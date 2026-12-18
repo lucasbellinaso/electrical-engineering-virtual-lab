@@ -30,6 +30,7 @@ import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
 import {commandNames, isCommandNet} from './wire-style.js?v=1.1.183';
+import {estimateMinTs} from '../../assets/js/fastsim/min-ts.js';
 import {withoutPeriodAnalyses} from '../../assets/js/fastsim/analysis.js';
 import {parseSignalText, signalCsv} from '../../assets/js/fastsim/signal-file.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
@@ -119,7 +120,15 @@ function clearSimulationResults({silent = false} = {}) {
 }
 /** An edit of the model or settings. A run in progress is cancelled and its partial output dropped; finished results of THIS tab are kept
  *  and marked as older than the edit (figure titles say so), until the next run replaces them. */
+/** Shortest Ts among the sampled / PWM systems: estimated from the diagram while editing (debounced), exact (engine) after a run. */
+let minTsEstimate = null, minTsExact = null, minTsTimer = 0;
+function scheduleMinTs() {
+  minTsExact = null;
+  clearTimeout(minTsTimer);
+  minTsTimer = setTimeout(() => { try { minTsEstimate = estimateMinTs(buildModel())?.Ts ?? null; } catch { minTsEstimate = null; } simulationSummary?.refresh(); }, 300);
+}
 function invalidateSimulationResults() {
+  scheduleMinTs();
   if (worker || $('#run-sim').disabled) { clearSimulationResults(); return; }
   runId++;
   sigInfo = {}; netMemo.state = null;
@@ -995,6 +1004,7 @@ async function runSimulation() {
       try { if (an.type === 'op') { showOp(msg); } else if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
+      if (msg.stats && 'minTs' in msg.stats) { minTsExact = msg.stats.minTs?.Ts ?? null; simulationSummary?.refresh(); }
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
       if (!L || msg.figures?.length) showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
@@ -1336,9 +1346,11 @@ async function boot() {
     const type=field('#sim-type');
     const dt=field('#sim-dt'), events=!!$('#sim-switchingEvents')?.checked, mode=$('#sim-resolution')?.value;
     const resolution=formatEventResolution({events,auto:mode==='auto',quant:mode==='custom'?field('#sim-eventQuant'):1/Number(mode)});
-    return {type,end:type==='ac'?field('#sim-ac-fstop'):field('#sim-tStop'),source:field('#sim-dc-param'),start:type==='ac'?field('#sim-ac-fstart'):field('#sim-dc-start'),stop:field('#sim-dc-stop'),points:field('#sim-dc-points'),continuous:$('#sim-continuous')?.checked,dt,resolution,
-      title:type==='tran'&&dt?[tr('sim.summaryStep'),resolution&&tr(mode==='auto'?'sim.summaryEventsAuto':'sim.summaryEvents')].filter(Boolean).join('\n'):undefined};
+    const minTs=minTsExact??minTsEstimate;
+    return {type,minTs,end:type==='ac'?field('#sim-ac-fstop'):field('#sim-tStop'),source:field('#sim-dc-param'),start:type==='ac'?field('#sim-ac-fstart'):field('#sim-dc-start'),stop:field('#sim-dc-stop'),points:field('#sim-dc-points'),continuous:$('#sim-continuous')?.checked,dt,resolution,
+      title:type==='tran'&&dt?[tr('sim.summaryStep'),minTs>0&&tr('sim.summaryMinTs'),resolution&&tr(mode==='auto'?'sim.summaryEventsAuto':'sim.summaryEvents')].filter(Boolean).join('\n'):undefined};
   }});
+  scheduleMinTs();
   initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-model') { if (!textDirty && !path.length && textEditor) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor?.refresh?.(); } });
   $('#tab-parts')?.addEventListener('click', () => selectTab('edit', 'components'));   // phone navigation: Components / Model open that tab of the left column
   $('#tab-netlist')?.addEventListener('click', () => selectTab('edit', 'model'));

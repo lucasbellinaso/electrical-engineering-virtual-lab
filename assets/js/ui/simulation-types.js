@@ -21,13 +21,14 @@ export function formatEventResolution({events, auto, quant} = {}) {
 }
 
 /** Human-readable summary; values remain in the units and notation supplied by the host. */
-export function formatSimulationSummary({type, end, source, start, stop, step, points, unit, continuous, dt, resolution} = {}) {
+export function formatSimulationSummary({type, end, source, start, stop, step, points, unit, continuous, dt, resolution, minTs} = {}) {
   const value = x => String(x ?? '').trim() || '—';
   const quantity = formatEngineeringQuantity;
   if (type === 'ac') return `f: ${quantity(start,'Hz')} → ${quantity(end,'Hz')}`;
   if (type === 'tran' && String(dt ?? '').trim()) {   // the host knows the fixed step: `t: step → end`, plus the event resolution when events are on
     const line = `t: ${formatCompactQuantity(dt, 's')} → ${continuous ? '∞' : quantity(end, 's')}`;
-    return resolution ? `${line}\n${resolution}` : line;
+    const lines = [line, resolution, minTs > 0 ? `Ts min: ${formatCompactQuantity(minTs, 's')}` : ''];   // minTs: shortest Ts among the sampled / PWM systems (seconds)
+    return lines.filter(Boolean).join('\n');
   }
   if (type === 'tran') return continuous ? 't = ∞' : `t ≤ ${quantity(end,'s')}`;
   if (type === 'dc') {

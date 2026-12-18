@@ -3,8 +3,8 @@
 // são apenas resultados de cálculo mostrados abaixo do bloco. A simulação usa o Ts já avaliado pelo motor (com as variáveis do init);
 // aqui só se avaliam expressões constantes (números, pi, + - * / ^ e parênteses). Com variáveis, devolve null (nada a mostrar).
 
-/** Valor numérico de uma expressão constante, ou null se tiver variáveis, funções ou erro de sintaxe. */
-export function evalConstant(src) {
+/** Valor numérico de uma expressão constante, ou null se tiver variáveis, funções ou erro de sintaxe. `vars` (opcional): valores numéricos de nomes simples. */
+export function evalConstant(src, vars) {
   const s = String(src ?? '').trim();
   if (!s || s.length > 200) return null;
   let i = 0;
@@ -16,6 +16,8 @@ export function evalConstant(src) {
     const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i));
     if (m) { i += m[0].length; return Number(m[0]); }
     if (/^pi(?![\w.])/.test(s.slice(i))) { i += 2; return Math.PI; }
+    const id = /^[A-Za-z_]\w*(?![\w.(])/.exec(s.slice(i));
+    if (id && vars && Object.prototype.hasOwnProperty.call(vars, id[0]) && Number.isFinite(vars[id[0]])) { i += id[0].length; return vars[id[0]]; }
     return bad();
   }
   function unary() { ws(); if (s[i] === '-') { i++; return -unary(); } if (s[i] === '+') { i++; return unary(); } return power(); }

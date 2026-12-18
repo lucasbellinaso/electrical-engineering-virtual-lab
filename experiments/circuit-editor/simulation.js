@@ -15,6 +15,7 @@ import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js'
 import {variableRow, measureRows} from './workspace-view.js?v=1.1.183';
 import {signalIdentifier, signalIdentifierCollisions} from '../../assets/js/circuits/circuit-workspace.js?v=1.1.183';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
+import {minSourcePeriod} from '../../assets/js/fastsim/min-ts.js';
 import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
 
 export const SIM_TYPES = Object.freeze(['op', 'dc', 'ac', 'tran']);
@@ -134,7 +135,8 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
     let dt=''; if(kind==='tran'){   // output step; empty means total time / AUTO_STEPS (the engine's internal step is adaptive)
       dt=field('tran','tstep'); if(!dt&&tstop){try{dt=String(parseEngineeringQuantity(tstop,'s')/AUTO_STEPS);}catch{}}
     }
-    return {type:kind,end:kind==='ac'?field('ac','fstop'):tstop,source,start:kind==='ac'?field('ac','fstart'):field('dc','start'),stop:field('dc','stop'),step:field('dc','step'),unit,dt,title:kind==='tran'&&dt?tr('sim_summary_step'):undefined};
+    const periodic=kind==='tran'?minSourcePeriod(doc.state.components,(v,unit)=>parseEngineeringQuantity(String(v),unit)):null;   // shortest period of the periodic sources (the PWM of SPICE)
+    return {type:kind,minTs:periodic?.Ts,end:kind==='ac'?field('ac','fstop'):tstop,source,start:kind==='ac'?field('ac','fstart'):field('dc','start'),stop:field('dc','stop'),step:field('dc','step'),unit,dt,title:kind==='tran'&&dt?[tr('sim_summary_step'),periodic&&tr('sim_summary_minTs')].filter(Boolean).join('\n'):undefined};
   }});
   const FIELDS = {dc: ['source', 'start', 'stop', 'step'], tran: ['tstop', 'tstep', 'tsave', 'tstart', 'tmax', 'uic'], ac: ['sweep', 'points', 'fstart', 'fstop']};
   const readForm = (kind) => Object.fromEntries(FIELDS[kind].map((k) => [k, k === 'uic' ? input(kind, k).checked : input(kind, k).value]));
