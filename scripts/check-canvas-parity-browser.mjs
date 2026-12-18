@@ -143,7 +143,7 @@ try {
         // the Workspace context menu: Plot / new figure / write the plot in the post script
         await ev(`(()=>{window.__fastSimTest.wsPanel.setRows([{name:'vo',kind:'signal',rows:3,cols:1,last:1,min:0,max:1}]);return true})()`);
         await ev(`(()=>{const r=document.querySelector('#ws-body tr');const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+10,clientY:b.top+5}));return true})()`);
-        assert.deepEqual(await ev("[...document.querySelectorAll('.ce-ctx .ce-ctx-item')].map((b)=>b.dataset.id)"), ['plot', 'plot-new', 'write']);
+        assert.deepEqual(await ev("[...document.querySelectorAll('.ce-ctx .ce-ctx-item')].map((b)=>b.dataset.id)"), ['origin', 'plot', 'plot-new', 'write']);
         await ev("document.querySelector('.ce-ctx [data-id=write]').click();true");
         assert.equal(await ev("document.querySelector('#stab-post').getAttribute('aria-selected')"), 'true', 'fastsim: post script opened');
         assert.match(await ev("window.__fastSimTest.buildModel().scripts.post"), /plot\(t, vo\)/);

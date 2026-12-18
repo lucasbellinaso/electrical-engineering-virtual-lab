@@ -3256,7 +3256,7 @@ try {
     const row = "[...document.querySelectorAll('#ws-body tr[data-group=result]')].find((r)=>/^V[(]/.test(r.dataset.name))";
     const tabs = await ev("document.querySelectorAll('#fig-host .s-fig-tab').length");
     await ev(`(()=>{const r=${row};const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+10,clientY:b.top+5}));return true})()`);
-    assert.deepEqual(await ev("[...document.querySelectorAll('.ce-ctx .ce-ctx-item')].map((b)=>b.dataset.id)"), ['plot', 'write']);
+    assert.deepEqual(await ev("[...document.querySelectorAll('.ce-ctx .ce-ctx-item')].map((b)=>b.dataset.id)"), ['origin', 'plot', 'write']);
     await ev("document.querySelector('.ce-ctx [data-id=plot]').click();true");
     await wait(() => ev(`document.querySelectorAll('#fig-host .s-fig-tab').length===${tabs + 1}`), 'the plot became a figure tab', 20000);
     assert.equal(await ev("!!document.querySelector('.ce-ctx')"), false, 'menu closed');
