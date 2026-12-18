@@ -19,6 +19,33 @@ export const MAX_HARMONIC_POINTS = 2 ** 20;
 export const MAX_HARMONICS = 200;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+/** Leva um ângulo (rad) para (−π, π]. */
+const wrapPi = (a) => { const r = a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); return r <= -Math.PI ? r + 2 * Math.PI : r; };
+const RAD2DEG = 180 / Math.PI;
+
+/** Janela padrão de medida (IEC 61000-4-30, referência didática): 200 ms = 10 ciclos em 50 Hz e 12 ciclos em 60 Hz. */
+export const WINDOW_SECONDS = 0.2;
+
+/**
+ * Janela de medida para a frequência f1: { cycles, seconds }. Em 50 e 60 Hz vale 200 ms (10 e 12 ciclos). Outras frequências
+ * usam 10 ciclos (200 ms deixaria de conter ciclos inteiros). `cycles` (inteiro ≥ 1) e `seconds` (> 0) substituem o padrão;
+ * com `seconds`, `cycles` = seconds·f1 e `integer` informa se é inteiro (senão há vazamento espectral).
+ */
+export function measurementWindow(f1, { cycles, seconds } = {}) {
+  if (!(f1 > 0) || !Number.isFinite(f1)) throw new RangeError('a frequência f1 deve ser finita e positiva.');
+  if (cycles !== undefined && seconds !== undefined) throw new RangeError("use 'cycles' ou 'seconds', não os dois.");
+  if (cycles !== undefined) {
+    if (!Number.isInteger(cycles) || cycles < 1) throw new RangeError('o número de ciclos deve ser um inteiro ≥ 1.');
+    return { cycles, seconds: cycles / f1, integer: true };
+  }
+  if (seconds !== undefined) {
+    if (!(seconds > 0) || !Number.isFinite(seconds)) throw new RangeError('a janela em segundos deve ser finita e positiva.');
+    const c = seconds * f1;
+    return { cycles: Math.round(c), seconds, integer: Math.abs(c - Math.round(c)) < 1e-6 && Math.round(c) >= 1 };
+  }
+  const c = Math.abs(f1 - 50) < 1e-9 ? 10 : Math.abs(f1 - 60) < 1e-9 ? 12 : 10;
+  return { cycles: c, seconds: c / f1, integer: true };
+}
 
 /** Valida o par (t, x): arrays do mesmo tamanho, finitos, t estritamente crescente, ao menos 2 amostras. */
 export function checkSignal(t, x) {
@@ -160,14 +187,19 @@ export function harmonics(t, x, f1, nh, opts = {}) {
   dc /= M;
   const cosT = new Float64Array(M); const sinT = new Float64Array(M);
   for (let i = 0; i < M; i++) { cosT[i] = Math.cos((2 * Math.PI * i) / M); sinT[i] = Math.sin((2 * Math.PI * i) / M); }
-  const A = new Array(nh);
+  const A = new Array(nh); const re = new Array(nh); const im = new Array(nh); const phaseAbs = new Array(nh);
   for (let k = 1; k <= nh; k++) {
     const step = (k * win.periods) % M;
-    let re = 0; let im = 0; let idx = 0;
-    for (let i = 0; i < M; i++) { re += xs[i] * cosT[idx]; im -= xs[i] * sinT[idx]; idx += step; if (idx >= M) idx -= M; }
-    A[k - 1] = (2 * Math.hypot(re, im)) / M;
+    let sr = 0; let si = 0; let idx = 0;
+    for (let i = 0; i < M; i++) { sr += xs[i] * cosT[idx]; si -= xs[i] * sinT[idx]; idx += step; if (idx >= M) idx -= M; }
+    A[k - 1] = (2 * Math.hypot(sr, si)) / M;
+    re[k - 1] = (2 * sr) / M; im[k - 1] = (2 * si) / M;
+    phaseAbs[k - 1] = A[k - 1] > 0 ? Math.atan2(si, sr) : 0;
   }
-  return { A, dc, f1, periods: win.periods, start: win.start, end: win.end, ppp, M, resampled: !isUniform(t) };
+  // Fase relativa à fundamental: φ_k − k·φ_1 (invariante ao instante de início da janela); NaN se a fundamental é nula.
+  const phase = new Array(nh);
+  for (let k = 1; k <= nh; k++) phase[k - 1] = A[0] > 0 ? wrapPi(phaseAbs[k - 1] - k * phaseAbs[0]) : NaN;
+  return { A, re, im, phaseAbs, phase, dc, f1, periods: win.periods, start: win.start, end: win.end, ppp, M, resampled: !isUniform(t) };
 }
 
 /** THD em % a partir das amplitudes dos harmônicos (A[0] é a fundamental): 100·sqrt(Σ_{k≥2} A_k²)/A_1. NaN se A_1 = 0. */
@@ -243,4 +275,42 @@ export function signalFrequency(t, x, { tstart, tend, method = 'zerocross' } = {
   if (cross.length < 2) return { f: NaN, T: NaN, crossings: cross.length };
   const T = (cross[cross.length - 1] - cross[0]) / (cross.length - 1);
   return { f: 1 / T, T, crossings: cross.length };
+}
+
+/** Fator de conversão de pico para eficaz de cada escala de módulo dos harmônicos. */
+const SCALE_FACTOR = { peak: 1, rms: Math.SQRT1_2 };
+export const HARMONIC_SCALES = Object.freeze(Object.keys(SCALE_FACTOR));
+
+/**
+ * Espectro de harmônicos de uma janela de ciclos inteiros: vetores de largura hmax + 1 (índice 0 = DC, índice h = harmônico h).
+ *  - mag: módulo, em valor eficaz (padrão, como a IEC) ou de pico (scale = 'peak'); o DC entra com |média| nas duas escalas;
+ *  - fase: graus, relativa à fundamental (índice 1 = 0 por definição; índice 0 = 0); NaN se a fundamental é nula.
+ * Janela: `cycles` ou `seconds` (padrão: measurementWindow(f1)), terminando em `tend` (padrão: fim do sinal).
+ * Devolve { mag, fase, thd, rms, rms1, dc, f1, window, hmax, scale, ... }; thd = THD-F em % (harmônicos 2…hmax sobre o 1).
+ * `rms` é o valor eficaz total da janela (DC + harmônicos 1…hmax); `rms1` o da fundamental.
+ */
+export function harmonicSpectrum(t, x, f1, { hmax = 50, scale = 'rms', cycles, seconds, tstart, tend } = {}) {
+  if (!Object.prototype.hasOwnProperty.call(SCALE_FACTOR, scale)) throw new RangeError(`scale deve ser ${HARMONIC_SCALES.map((k) => `'${k}'`).join(' ou ')}.`);
+  const w = measurementWindow(f1, { cycles, seconds });
+  if (!w.integer) throw new RangeError(`a janela de ${w.seconds} s não contém número inteiro de ciclos de ${f1} Hz; use 'cycles'.`);
+  const h = harmonics(t, x, f1, hmax, { tstart, tend, periods: w.cycles });
+  const k = SCALE_FACTOR[scale];
+  const mag = [Math.abs(h.dc), ...h.A.map((a) => a * k)];
+  const fase = [0, ...h.phase.map((p, i) => (i === 0 ? 0 : p * RAD2DEG))];
+  if (!(h.A[0] > 0)) for (let i = 2; i < fase.length; i++) fase[i] = NaN;
+  let s2 = h.dc * h.dc;
+  for (const a of h.A) s2 += (a * a) / 2;
+  return { mag, fase, thd: thdPercent(h.A), rms: Math.sqrt(s2), rms1: h.A[0] * Math.SQRT1_2, dc: h.dc, f1, window: w, hmax, scale,
+    re: h.re, im: h.im, phaseAbs: h.phaseAbs, start: h.start, end: h.end, resampled: h.resampled };
+}
+
+/**
+ * TDD (IEEE 519) em %: 100·sqrt(Σ_{h=2..hmax} I_h²)/IL, com I_h e IL em valor EFICAZ (A) e IL a corrente máxima de demanda.
+ * `Arms` = eficazes dos harmônicos a partir da fundamental (como `mag` sem o DC). IL deve ser finito e > 0 (senão RangeError).
+ */
+export function tddPercent(Arms, IL) {
+  if (!(IL > 0) || !Number.isFinite(IL)) throw new RangeError('IL (corrente máxima de demanda) deve ser finita e positiva.');
+  let s = 0;
+  for (let k = 1; k < Arms.length; k++) s += Arms[k] * Arms[k];
+  return (100 * Math.sqrt(s)) / IL;
 }

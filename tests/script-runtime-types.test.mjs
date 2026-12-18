@@ -79,7 +79,7 @@ const KNOWN_RULE_MISMATCHES = [];
  */
 const KNOWN_METADATA_MISMATCHES = [];
 /** Registry functions that never succeed with the generated arguments (need structured arguments, see the note). */
-const KNOWN_UNCOVERED = ['lqe', 'dlqe']; // lqe(A, G, C, Q, R) needs positive (semi)definite Q and R: random matrices are always rejected
+const KNOWN_UNCOVERED = ['lqe', 'dlqe', 'pq']; // lqe(A, G, C, Q, R) needs positive (semi)definite Q and R: random matrices are always rejected; pq(t, v, i, f1) needs t, v, i of the same length spanning at least one whole 200 ms window (covered by tests/script-analysis-functions.test.mjs)
 
 /**
  * Calls that used to never return (core/matrix.js expm: s = ceil(log2(nrm / 0.5)) + 1 was Infinity for a 1-norm above ~9e307).

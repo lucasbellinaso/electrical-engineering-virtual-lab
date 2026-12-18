@@ -435,3 +435,48 @@ test('erros de validação em spectrum: nfft < N já coberto; janela desconhecid
   assert.throws(() => SP.periodWindow([0, 0.1, 0.2], 50, { periods: 0 }), RangeError);
   assert.throws(() => SP.periodWindow([0, 0.1, 0.2], 50, { periods: 1.5 }), RangeError);
 });
+
+// ---- etapa 0 das medidas elétricas: janela padrão, fase, escala eficaz/pico e TDD ----
+import * as SPX from '../assets/js/core/spectrum.js';
+import * as PMX from '../assets/js/core/power-measure.js';
+
+test('measurementWindow: 200 ms = 10 ciclos em 50 Hz e 12 em 60 Hz; 10 ciclos em 400 Hz', () => {
+  assert.deepEqual(SPX.measurementWindow(50), { cycles: 10, seconds: 0.2, integer: true });
+  assert.equal(SPX.measurementWindow(60).cycles, 12);
+  assert.ok(Math.abs(SPX.measurementWindow(60).seconds - 0.2) < 1e-12);
+  assert.equal(SPX.measurementWindow(400).cycles, 10);
+  assert.equal(SPX.measurementWindow(400, { seconds: 0.2 }).integer, true);
+  assert.equal(SPX.measurementWindow(59.7, { seconds: 0.2 }).integer, false);
+  assert.throws(() => SPX.measurementWindow(0), RangeError);
+  assert.throws(() => SPX.measurementWindow(50, { cycles: 2, seconds: 0.1 }), RangeError);
+});
+
+test('harmonicSpectrum: mag eficaz/pico, fase em graus relativa à fundamental, TDD', () => {
+  const f = 60; const N = 24000; const t = []; const x = [];
+  for (let k = 0; k <= N; k++) { const tt = (k * 0.2) / N; t.push(tt); x.push(2 + 10 * Math.cos(2 * Math.PI * f * tt + 0.3) + 3 * Math.cos(2 * Math.PI * 3 * f * tt + 1.0)); }
+  const r = SPX.harmonicSpectrum(t, x, f, { hmax: 5 });
+  assert.equal(r.mag.length, 6); assert.equal(r.fase.length, 6);
+  assert.ok(Math.abs(r.mag[0] - 2) < 1e-6);
+  assert.ok(Math.abs(r.mag[1] - 10 / Math.SQRT2) < 1e-4);
+  assert.ok(Math.abs(r.mag[3] - 3 / Math.SQRT2) < 1e-4);
+  assert.equal(r.fase[1], 0);
+  assert.ok(Math.abs(r.fase[3] - ((1.0 - 3 * 0.3) * 180) / Math.PI) < 1e-2);
+  assert.ok(Math.abs(SPX.harmonicSpectrum(t, x, f, { hmax: 5, scale: 'peak' }).mag[1] - 10) < 1e-4);
+  assert.ok(Math.abs(r.thd - 30) < 1e-3);
+  assert.ok(Math.abs(SPX.tddPercent(r.mag.slice(1), 20) - (100 * (3 / Math.SQRT2)) / 20) < 1e-3);
+  assert.throws(() => SPX.tddPercent(r.mag.slice(1), 0), RangeError);
+  assert.throws(() => SPX.harmonicSpectrum(t, x, 59.7, { seconds: 0.2 }), RangeError);
+});
+
+test('powerSeries: janela parcial final descartada e simulação curta só avisa', () => {
+  const t = []; const v = []; const i = [];
+  for (let k = 0; k <= 5000; k++) { const tt = k * 1e-4; t.push(tt); v.push(100 * Math.sin(2 * Math.PI * 50 * tt)); i.push(5 * Math.sin(2 * Math.PI * 50 * tt)); }
+  const s = PMX.powerSeries(t, v, i, { f1: 50 });
+  assert.equal(s.results.length, 2);
+  assert.ok(Math.abs(s.results[0].P - 250) < 0.1);
+  const short = PMX.powerSeries(t.slice(0, 1000), v.slice(0, 1000), i.slice(0, 1000), { f1: 50 });
+  assert.equal(short.results.length, 0);
+  assert.equal(short.warnings[0].code, 'shortSimulation');
+  const dc = PMX.powerMeasures(t, v.map(() => 10), i.map(() => 2), { mode: 'dc' });
+  assert.ok(Math.abs(dc.P - 20) < 1e-12 && dc.Q === 0);
+});

@@ -337,7 +337,8 @@ export const DOCS = {
  "thd": "Armónicos y distorsión armónica total: [p, A, dc] = thd(t, x, f1, N) suma los armónicos 1 a N de f1 sobre períodos enteros (sin fuga). p es la THD en % de la fundamental (difiere del thd de MATLAB, que da dB), A(k) la amplitud del k-ésimo armónico, dc la media. Opciones 'tstart', 'tend', 'periods' (últimos períodos). Como instrucción, dibuja las barras y escribe la tabla.",
  "rms": "Valor eficaz sqrt(mean(abs(x).^2)) por columna de una matriz; un escalar para un vector. Para muestras con paso variable use winstats(t, x).",
  "winstats": "Medidas de una señal en una ventana, integrando en el tiempo (válido para paso variable): [rms, media, pp, xmax, xmin, xfinal] = winstats(t, x). Ventana por 'tstart'/'tend' o por períodos enteros: 'f' (frecuencia) y 'periods' (por defecto: todos los períodos enteros que caben, terminando en tend).",
- "sigfreq": "Frecuencia de la señal: [f, T] = sigfreq(t, x). Por defecto cuenta cruces ascendentes por la media (histéresis de 5% del pico a pico, interpolación lineal); 'method', 'fft' usa el pico del espectro. Opciones 'tstart', 'tend'. Da NaN, con aviso, si hay menos de 2 cruces."
+ "sigfreq": "Frecuencia de la señal: [f, T] = sigfreq(t, x). Por defecto cuenta cruces ascendentes por la media (histéresis de 5% del pico a pico, interpolación lineal); 'method', 'fft' usa el pico del espectro. Opciones 'tstart', 'tend'. Da NaN, con aviso, si hay menos de 2 cruces.",
+ "pq": "Potencias de tensión y corriente simuladas en la última ventana de 200 ms (10 ciclos en 50 Hz, 12 en 60 Hz): [P, Q, S, FP, cosphi, P1, Q1, S1, N, PH, DI, DV, DH] = pq(t, v, i, f1). FP = P/S usa los valores totales; cosphi = P1/S1 es el factor de desplazamiento de la fundamental (son salidas distintas). Q es Q1 (IEEE 1459, por defecto), la de Budeanu o N de Fryze, según 'method'. N = sqrt(S^2 - P^2); PH, DI, DV y DH son de la IEEE 1459. f1 = 0 pide corriente continua (Q = 0). Opciones: 'method' ('ieee1459', 'fryze', 'budeanu'), 'hmax' (por defecto 50), 'cycles' o 'window' (s), 'tend'. Referencia didáctica, sin declaración de conformidad con la IEEE 1459 ni con la IEC 61000-4-7."
 };
 
 export const FORMS = {
@@ -1677,5 +1678,6 @@ export const FORMS = {
  "thd": ["dibuja las amplitudes de los armónicos 1 a 5 de f1 = 1 Hz y escribe la tabla con la THD", "p = THD en % (difiere del thd de MATLAB, que da dB); A = amplitudes; dc = media", "solo el último período entero"],
  "rms": ["valor eficaz sqrt(mean(abs(x).^2)) de un vector, o por columna de una matriz"],
  "winstats": ["RMS, media, pico a pico, máximo, mínimo y valor final, integrando en el tiempo", "desde un instante (régimen permanente)", "períodos enteros de una señal de 1 Hz, terminando en tend", "solo el último período"],
- "sigfreq": ["frecuencia por los cruces ascendentes por la media", "frecuencia y período", "por el pico del espectro (ventana de Hann)"]
+ "sigfreq": ["frecuencia por los cruces ascendentes por la media", "frecuencia y período", "por el pico del espectro (ventana de Hann)"],
+ "pq": ["potencia activa en la última ventana de 200 ms (12 ciclos en 60 Hz; 10 ciclos en 50 Hz)", "FP = P/S (totales) y cosphi = P1/S1 (fundamental) son salidas distintas; Q = Q1 (IEEE 1459)", "descomposición de la IEEE 1459 (N = sqrt(S^2 - P^2))", "Q de Budeanu (también 'fryze', que da N, o 'ieee1459', el valor por defecto)", "6 ciclos que terminan en 0,3 s, con como máximo hmax armónicos (por defecto 50)", "corriente continua: P = media de v.*i, Q = 0"]
 };

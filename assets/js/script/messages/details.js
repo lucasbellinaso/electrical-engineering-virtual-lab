@@ -8,6 +8,8 @@
 export const DETAILS = [
  ["faltam argumentos: use (t, x, ...) ou (x, fs, ...).", "missing arguments: use (t, x, ...) or (x, fs, ...).", "faltan argumentos: use (t, x, ...) o (x, fs, ...)."],
  ["a taxa de amostragem fs deve ser finita e positiva.", "the sampling rate fs must be finite and positive.", "la tasa de muestreo fs debe ser finita y positiva."],
+ ["use pq(t, v, i, f1) (f1 = 0 para corrente contínua).", "use pq(t, v, i, f1) (f1 = 0 for direct current).", "use pq(t, v, i, f1) (f1 = 0 para corriente continua)."],
+ ["use 'cycles' ou 'window', não os dois.", "use 'cycles' or 'window', not both.", "use 'cycles' o 'window', no los dos."],
  ["as opções devem ser pares nome-valor.", "the options must be name-value pairs.", "las opciones deben ser pares nombre-valor."],
  ["o nome de uma opção deve ser um texto.", "the name of an option must be text.", "el nombre de una opción debe ser un texto."],
  ["opção '{1}' desconhecida (use {2}).", "unknown option '{1}' (use {2}).", "opción '{1}' desconocida (use {2})."],

@@ -234,3 +234,17 @@ test('erro de script carrega o código badArgument também em thd e sigfreq', as
   assert.equal((await run('thd([0 1 1], [1 2 3], 50, 3);')).error.code, 'badArgument');
   assert.equal((await run("sigfreq([0 1 2], [1 2 3], 'method', 'x');")).error.code, 'badArgument');
 });
+
+test('pq: P, Q, FP e cosphi distintos com corrente distorcida (última janela de 200 ms)', () => {
+  const N = 20000; const t = []; const v = []; const i = [];
+  for (let k = 0; k <= N; k++) { const tt = (k * 0.2) / N; t.push(tt); v.push(100 * Math.sin(2 * Math.PI * 60 * tt)); i.push(10 * Math.sin(2 * Math.PI * 60 * tt - Math.PI / 6) + 3 * Math.sin(2 * Math.PI * 180 * tt)); }
+  const row = (a) => build(1, a.length, Float64Array.from(a));
+  const out = callFunction('pq', [row(t), row(v), row(i), build(1, 1, Float64Array.of(60))], 5).map((m) => (typeof m === 'number' ? m : m.re[0]));
+  const [P, Q, S, FP, cosphi] = out;
+  assert.ok(Math.abs(P - 500 * Math.cos(Math.PI / 6)) < 1e-2);
+  assert.ok(Math.abs(Q - 250) < 1e-2);
+  assert.ok(Math.abs(cosphi - Math.cos(Math.PI / 6)) < 1e-6);
+  assert.ok(Math.abs(S - (100 / Math.SQRT2) * Math.sqrt(100 + 9) / Math.SQRT2) < 1e-2);
+  assert.ok(FP < cosphi - 0.01);
+  assert.throws(() => callFunction('pq', [row(t), row(v), row(i), build(1, 1, Float64Array.of(60)), 'method', 'x'], 1));
+});

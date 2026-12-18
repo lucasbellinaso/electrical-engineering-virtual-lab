@@ -1,4 +1,4 @@
-// Function Registry do EEVL Scripts: análise de sinais simulados (fftplot, thd, rms, winstats, sigfreq). Adaptadores sobre o núcleo
+// Function Registry do EEVL Scripts: análise de sinais simulados (fftplot, thd, rms, winstats, sigfreq, pq). Adaptadores sobre o núcleo
 // compartilhado core/spectrum.js (reamostragem uniforme, espectro de amplitude, harmônicos coerentes, medidas em janela).
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
@@ -13,11 +13,16 @@
 //     devolve a distorção em PORCENTAGEM da fundamental (100·sqrt(Σ_{k=2..N} A_k²)/A_1), e não em dBc; [p, A, dc] = thd(...).
 //  6. rms(x) = sqrt(mean(|x|²)) por coluna (como o MATLAB); winstats integra no tempo, vale para passo variável.
 //  7. Só vetores reais; NaN/Inf e t não crescente são erros.
+//  8. pq(t, v, i, f1) mede a ÚLTIMA janela de 200 ms (10 ciclos em 50 Hz, 12 em 60 Hz; outras frequências, 10 ciclos) que termina em tend
+//     (padrão: fim do sinal), com o núcleo core/power-measure.js: P, Q (método: ieee1459 → Q1, padrão; budeanu; fryze), S, FP = P/S (totais) e
+//     cos φ = P1/S1 (fundamental) como saídas distintas, mais a decomposição da IEEE 1459. f1 = 0 pede o modo DC (Q = 0). Referência didática,
+//     sem declaração de conformidade com a IEEE 1459 nem com a IEC 61000-4-7/-30.
 
 import { toRealScalar } from './value.js';
 import { numeric, build, bad, entry } from './fnlib.js';
 import { emitWarning } from './io.js';
 import * as SP from '../../core/spectrum.js';
+import * as PM from '../../core/power-measure.js';
 
 export const ENTRIES = [];
 
@@ -176,6 +181,33 @@ function sigfreqFn(args, nargout) {
   return [r.f, r.T].map(scalar).slice(0, Math.max(1, nargout));
 }
 
+// ---- pq ----------------------------------------------------------------------------------------------
+
+const PQ_OPTIONS = { method: PM.METHODS, hmax: 'int', cycles: 'int', window: 'num', tend: 'num' };
+const PQ_OUTPUTS = ['P', 'Q', 'S', 'FP', 'cosphi', 'P1', 'Q1', 'S1', 'N', 'PH', 'DI', 'DV', 'DH'];
+
+/** Calcula as medidas de pq (também útil a outros consumidores): devolve o objeto de powerMeasures com os campos de PQ_OUTPUTS. */
+export function computePq(fname, args) {
+  if (args.length < 4) bad(fname, 'use pq(t, v, i, f1) (f1 = 0 para corrente contínua).');
+  const tv = realVector(args[0], fname, 't'); const vv = realVector(args[1], fname, 'v'); const iv = realVector(args[2], fname, 'i');
+  const f1 = toRealScalar(args[3], 'f1');
+  const o = parseOptions(fname, args.slice(4), PQ_OPTIONS);
+  if (o.cycles !== undefined && o.window !== undefined) bad(fname, "use 'cycles' ou 'window', não os dois.");
+  return core(fname, () => {
+    if (!(f1 >= 0) || !Number.isFinite(f1)) throw new RangeError('f1 deve ser finito e ≥ 0 (0 = corrente contínua).');
+    const dc = f1 === 0;
+    const r = PM.powerMeasures(tv.data, vv.data, iv.data, { f1, mode: dc ? 'dc' : 'ac', method: o.method, hmax: o.hmax, cycles: o.cycles, seconds: o.window ?? (dc ? 0.2 : undefined), tend: o.tend });
+    for (const w of r.warnings) emitWarning(w.message, `Analysis:${w.code}`);
+    const e = r.ieee1459 ?? { PH: 0, DI: 0, DV: 0, DH: 0 };
+    return { ...r, PH: e.PH, DI: e.DI, DV: e.DV, DH: e.DH };
+  });
+}
+
+function pqFn(args, nargout) {
+  const r = computePq('pq', args);
+  return PQ_OUTPUTS.map((k) => scalar(r[k])).slice(0, Math.max(1, nargout));
+}
+
 ENTRIES.push(
   entry({
     name: 'fftplot', fn: fftplotFn, minIn: 2, maxIn: Infinity, maxOut: 3, retClass: 'alwaysReal', onComplex: 'error',
@@ -204,10 +236,16 @@ ENTRIES.push(
     doc: "Frequência do sinal: [f, T] = sigfreq(t, x). Por padrão conta cruzamentos ascendentes pela média (histerese de 5% do pico a pico, interpolação linear); 'method', 'fft' usa o pico do espectro. Opções 'tstart', 'tend'. Dá NaN, com aviso, se não houver 2 cruzamentos.",
     example: 'sigfreq(t, u)',
   }),
+  entry({
+    name: 'pq', fn: pqFn, minIn: 4, maxIn: Infinity, maxOut: PQ_OUTPUTS.length, retClass: 'alwaysReal', onComplex: 'error',
+    doc: "Potências de tensão e corrente simuladas na última janela de 200 ms (10 ciclos em 50 Hz, 12 em 60 Hz): [P, Q, S, FP, cosphi, P1, Q1, S1, N, PH, DI, DV, DH] = pq(t, v, i, f1). FP = P/S usa os valores totais; cosphi = P1/S1 é o fator de deslocamento da fundamental (são saídas distintas). Q é Q1 (IEEE 1459, padrão), a de Budeanu ou N de Fryze, conforme 'method'. N = sqrt(S^2 - P^2); PH, DI, DV e DH são da IEEE 1459. f1 = 0 pede corrente contínua (Q = 0). Opções: 'method' ('ieee1459', 'fryze', 'budeanu'), 'hmax' (padrão 50), 'cycles' ou 'window' (s), 'tend'. Referência didática, sem declaração de conformidade com a IEEE 1459 ou a IEC 61000-4-7.",
+    example: 'P = pq(t, v, i, 60)',
+  }),
 );
 
 const rowV = (...x) => build(1, x.length, Float64Array.from(x));
 export const SAMPLES = {
   fftplot: [rowV(0, 0.25, 0.5, 0.75), rowV(0, 1, 0, -1)], thd: [rowV(0, 0.25, 0.5, 0.75, 1), rowV(0, 1, 0, -1, 0), 1, 1],
+  pq: [rowV(0, 0.25, 0.5, 0.75, 1), rowV(0, 1, 0, -1, 0), rowV(0, 1, 0, -1, 0), 1, 'cycles', 1],
   rms: [rowV(1, -1, 1, -1)], winstats: [rowV(0, 1, 2, 3), rowV(1, 2, 3, 4)], sigfreq: [rowV(0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2), rowV(-1, 0, 1, 0, -1, 0, 1, 0, -1)],
 };

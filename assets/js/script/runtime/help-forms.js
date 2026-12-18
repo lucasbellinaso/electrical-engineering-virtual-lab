@@ -23,6 +23,7 @@ export const HELP_PRELUDE = `n = 3; m = 2; k = 1; N = 8; dim = 2; a = 0; b = 1; 
 x = [3 1 4 1 5]; y = [2 7 1 8 2]; z = 2 + 3i; S = [2 1 7]; mu = [2 1];
 t = 0:0.1:1; u = sin(2*pi*t); w = [0.1 1 10 100];
 A = [4 2; 2 3]; B = [0; 1]; C = [1 0]; D = 0; Q = eye(2); R = 1; Gw = eye(2); QN = eye(2); RN = 1; x0 = [1; 0];
+tp = 0:1e-4:0.4; vp = 100*sin(2*pi*60*tp); ip = 10*sin(2*pi*60*tp - pi/6);
 p = [1 -3 2]; q = [1 1]; r = [1 2]; c = 5; zi = 0; phi = [0 3 6 9]; cutoff = pi;
 X = [0 1; 2 0]; P = [1 0; 0 1; 0 0]; Nc = [0; 0]; num = [1 1]; den = [1 -0.5];
 G = tf(10, [1 2 10]); Gc = tf(2, [1 1]); L = tf(5, [1 3 3 1]); Gd = c2d(G, Ts); Gss = ss(G);
@@ -593,6 +594,14 @@ def('signals', 'winstats', [
   ["r = winstats(t, u, 'f', 1)", 'períodos inteiros de um sinal de 1 Hz, terminando em tend'],
   ["r = winstats(t, u, 'f', 1, 'periods', 1)", 'só o último período'],
 ], ['rms', 'fftplot', 'sigfreq']);
+def('signals', 'pq', [
+  ['P = pq(tp, vp, ip, 60)', 'potência ativa na última janela de 200 ms (12 ciclos em 60 Hz; 10 ciclos em 50 Hz)'],
+  ['[P, Q, S, FP, cosphi] = pq(tp, vp, ip, 60)', 'FP = P/S (totais) e cosphi = P1/S1 (fundamental) são saídas distintas; Q = Q1 (IEEE 1459)'],
+  ['[P, Q, S, FP, cosphi, P1, Q1, S1, N, PH, DI, DV, DH] = pq(tp, vp, ip, 60)', 'decomposição da IEEE 1459 (N = sqrt(S^2 - P^2))'],
+  ["Q = pq(tp, vp, ip, 60, 'method', 'budeanu')", "Q de Budeanu (também 'fryze', que dá N, ou 'ieee1459', o padrão)"],
+  ["P = pq(tp, vp, ip, 60, 'tend', 0.3, 'cycles', 6)", '6 ciclos terminando em 0,3 s, com no máximo hmax harmônicos (padrão 50)'],
+  ['P = pq(tp, vp, ip, 0)', 'corrente contínua: P = média de v.*i, Q = 0'],
+], ['thd', 'winstats', 'sigfreq']);
 def('signals', 'sigfreq', [
   ['f = sigfreq(t, u)', 'frequência pelos cruzamentos ascendentes pela média'],
   ['[f, T] = sigfreq(t, u)', 'frequência e período'],

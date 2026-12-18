@@ -337,7 +337,8 @@ export const DOCS = {
  "thd": "Harmonics and total harmonic distortion: [p, A, dc] = thd(t, x, f1, N) adds harmonics 1 to N of f1 over whole periods (no leakage). p is the THD in % of the fundamental (differs from MATLAB's thd, which gives dB), A(k) the amplitude of the k-th harmonic, dc the mean. Options 'tstart', 'tend', 'periods' (last periods). As a statement, it draws the bars and writes the table.",
  "rms": "Root mean square sqrt(mean(abs(x).^2)) per column of a matrix; a scalar for a vector. For samples with variable step use winstats(t, x).",
  "winstats": "Measures of a signal in a window, integrating over time (valid for variable step): [rms, media, pp, xmax, xmin, xfinal] = winstats(t, x). Window by 'tstart'/'tend' or by whole periods: 'f' (frequency) and 'periods' (default: all whole periods that fit, ending at tend).",
- "sigfreq": "Signal frequency: [f, T] = sigfreq(t, x). By default counts rising crossings of the mean (5% peak-to-peak hysteresis, linear interpolation); 'method', 'fft' uses the spectrum peak. Options 'tstart', 'tend'. Gives NaN, with a warning, if there are fewer than 2 crossings."
+ "sigfreq": "Signal frequency: [f, T] = sigfreq(t, x). By default counts rising crossings of the mean (5% peak-to-peak hysteresis, linear interpolation); 'method', 'fft' uses the spectrum peak. Options 'tstart', 'tend'. Gives NaN, with a warning, if there are fewer than 2 crossings.",
+ "pq": "Powers of simulated voltage and current in the last 200 ms window (10 cycles at 50 Hz, 12 at 60 Hz): [P, Q, S, FP, cosphi, P1, Q1, S1, N, PH, DI, DV, DH] = pq(t, v, i, f1). FP = P/S uses the total values; cosphi = P1/S1 is the displacement factor of the fundamental (they are distinct outputs). Q is Q1 (IEEE 1459, default), the Budeanu one or Fryze's N, according to 'method'. N = sqrt(S^2 - P^2); PH, DI, DV and DH are from IEEE 1459. f1 = 0 asks for direct current (Q = 0). Options: 'method' ('ieee1459', 'fryze', 'budeanu'), 'hmax' (default 50), 'cycles' or 'window' (s), 'tend'. Didactic reference, with no claim of conformity with IEEE 1459 or IEC 61000-4-7."
 };
 
 export const FORMS = {
@@ -1677,5 +1678,6 @@ export const FORMS = {
  "thd": ["draws the amplitudes of harmonics 1 to 5 of f1 = 1 Hz and writes the table with the THD", "p = THD in % (differs from MATLAB's thd, which gives dB); A = amplitudes; dc = mean", "only the last whole period"],
  "rms": ["root mean square sqrt(mean(abs(x).^2)) of a vector, or per column of a matrix"],
  "winstats": ["RMS, mean, peak-to-peak, maximum, minimum and final value, integrating over time", "from an instant on (steady state)", "whole periods of a 1 Hz signal, ending at tend", "only the last period"],
- "sigfreq": ["frequency from the rising crossings of the mean", "frequency and period", "from the spectrum peak (Hann window)"]
+ "sigfreq": ["frequency from the rising crossings of the mean", "frequency and period", "from the spectrum peak (Hann window)"],
+ "pq": ["active power in the last 200 ms window (12 cycles at 60 Hz; 10 cycles at 50 Hz)", "FP = P/S (totals) and cosphi = P1/S1 (fundamental) are distinct outputs; Q = Q1 (IEEE 1459)", "IEEE 1459 decomposition (N = sqrt(S^2 - P^2))", "Budeanu's Q (also 'fryze', which gives N, or 'ieee1459', the default)", "6 cycles ending at 0.3 s, with at most hmax harmonics (default 50)", "direct current: P = mean of v.*i, Q = 0"]
 };

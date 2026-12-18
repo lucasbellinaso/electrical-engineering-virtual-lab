@@ -336,7 +336,8 @@ export const REGISTRY_INDEX = Object.freeze({
     "thd",
     "rms",
     "winstats",
-    "sigfreq"
+    "sigfreq",
+    "pq"
   ],
   "entries": {
     "zeros": {
@@ -3356,6 +3357,15 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 2,
       "maxIn": Infinity,
       "maxOut": 2
+    },
+    "pq": {
+      "name": "pq",
+      "aliases": [],
+      "doc": "Potências de tensão e corrente simuladas na última janela de 200 ms (10 ciclos em 50 Hz, 12 em 60 Hz): [P, Q, S, FP, cosphi, P1, Q1, S1, N, PH, DI, DV, DH] = pq(t, v, i, f1). FP = P/S usa os valores totais; cosphi = P1/S1 é o fator de deslocamento da fundamental (são saídas distintas). Q é Q1 (IEEE 1459, padrão), a de Budeanu ou N de Fryze, conforme 'method'. N = sqrt(S^2 - P^2); PH, DI, DV e DH são da IEEE 1459. f1 = 0 pede corrente contínua (Q = 0). Opções: 'method' ('ieee1459', 'fryze', 'budeanu'), 'hmax' (padrão 50), 'cycles' ou 'window' (s), 'tend'. Referência didática, sem declaração de conformidade com a IEEE 1459 ou a IEC 61000-4-7.",
+      "example": "P = pq(t, v, i, 60)",
+      "minIn": 4,
+      "maxIn": Infinity,
+      "maxOut": 13
     }
   },
   "alias": {
