@@ -68,8 +68,11 @@ model synchronous-generators
     AMLa = ammeter(p=la, n=lar, i=ila)
     AMLc = ammeter(p=lc, n=lcr, i=ilc)
     RLa  = resistor(p=lar, n=0, R=Ra)
+    GND1 = ground(p=0)
     RLb  = resistor(p=lb, n=0, R=Rb)
+    GND2 = ground(p=0)
     RLc  = resistor(p=lcr, n=0, R=Rc)
+    GND3 = ground(p=0)
     GM   = step(y=gm, t0=t_motor, before=0, after=1)
     SMa  = switch(p=A, n=ma, g=gm)
     SMb  = switch(p=B, n=mb, g=gm)
@@ -104,6 +107,224 @@ model synchronous-generators
     fprintf('final: V = %.1f V, f = %.3f Hz, P = %.2f kW\n', mean(Vt(k)), pp*mean(wavg(k))/(2*pi), (mean(Pg1(k)) + mean(Pg2(k)) + mean(Pg3(k)))/1e3);
   end
   simulation tStop=26 dt=1e-4 decimation=50
+  layout
+    G1 at (300, 560)
+    G2 at (300, 780)
+    G3 at (300, 1000)
+    VMa at (40, 190)
+    VMb at (40, 330)
+    VMc at (40, 50)
+    RMa at (140, 200)
+    RMb at (140, 340)
+    RMc at (140, 60)
+    SVT at (270, 190)
+    GVT at (370, 200)
+    FVT at (470, 200)
+    RVS at (330, 120)
+    LVS at (450, 120)
+    CEV at (560, 110)
+    CIV at (660, 120)
+    CVR at (740, 30)
+    KWR at (800, 690)
+    WAV at (720, 770)
+    GWA at (820, 780)
+    CEW at (920, 680)
+    CIW at (1020, 690)
+    RP0 at (860, 600)
+    LP0 at (980, 600)
+    SPC at (1100, 590)
+    GL at (1340, 460)
+    SWa at (1430, 580)
+    SWb at (1430, 700)
+    SWc at (1430, 820)
+    AMLa at (1530, 590)
+    AMLc at (1530, 830)
+    RLa at (1610, 580)
+    RLb at (1610, 700)
+    RLc at (1610, 820)
+    GM at (1220, 860)
+    SMa at (1430, 940)
+    SMb at (1430, 1040)
+    SMc at (1430, 1140)
+    IM1 at (1550, 1030)
+    SPM at (1650, 1040)
+    TLM at (1810, 1040) mirror
+    STL at (1680, 960)
+    PR_Vt at (470, 270)
+    PR_wavg at (980, 780)
+    PR_pcag at (1160, 690)
+    PR_wm at (1660, 980) mirror
+    PR_ila at (1570, 630)
+    PR_ilc at (1570, 870)
+    PR_w1 at (500, 620)
+    PR_Pg1 at (500, 680)
+    PR_w2 at (500, 840)
+    PR_Pg2 at (500, 900)
+    PR_w3 at (500, 1060)
+    PR_Pg3 at (500, 1120)
+    GND1 at (1670, 620)
+    GND2 at (1670, 740)
+    GND3 at (1670, 860)
+  end
+  wires
+    label NL1 label 'A' at (400, 570)
+    label NL2 label 'A' at (400, 790)
+    label NL3 label 'A' at (400, 1010)
+    label NL4 label 'A' at (80, 160)
+    label NL5 label 'A' at (80, 120)
+    label NL6 label 'A' at (1410, 590) mirror
+    label NL7 label 'A' at (1410, 950) mirror
+    label NL8 label 'B' at (400, 590)
+    label NL9 label 'B' at (400, 810)
+    label NL10 label 'B' at (400, 1030)
+    label NL11 label 'B' at (80, 260)
+    label NL12 label 'B' at (80, 300)
+    label NL13 label 'B' at (1410, 710) mirror
+    label NL14 label 'B' at (1410, 1050) mirror
+    label NL15 label 'C' at (400, 610)
+    label NL16 label 'C' at (400, 830)
+    label NL17 label 'C' at (400, 1050)
+    label NL18 label 'C' at (80, 400)
+    label NL19 label 'C' at (80, 20)
+    label NL20 label 'C' at (1410, 830) mirror
+    label NL21 label 'C' at (1410, 1150) mirror
+    label NL22 label 'vrefc' at (280, 570) mirror
+    label NL23 label 'vrefc' at (280, 790) mirror
+    label NL24 label 'vrefc' at (280, 1010) mirror
+    label NL25 label 'vrefc' at (820, 50)
+    label NL26 label 'vtf' at (280, 590) mirror
+    label NL27 label 'vtf' at (280, 810) mirror
+    label NL28 label 'vtf' at (280, 1030) mirror
+    label NL29 label 'vtf' at (610, 210)
+    label NL30 label 'pc' at (280, 610) mirror
+    label NL31 label 'pc' at (280, 830) mirror
+    label NL32 label 'pc' at (280, 1050) mirror
+    label NL33 label 'pc' at (1180, 610)
+    label NL34 label 'w1' at (500, 590)
+    label NL35 label 'w1' at (700, 790) mirror
+    label NL36 label 'w2' at (500, 810)
+    label NL37 label 'w2' at (770, 840)
+    label NL38 label 'w3' at (500, 1030)
+    label NL39 label 'w3' at (770, 740)
+    label NL40 label 'gl' at (1440, 470)
+    label NL41 label 'gl' at (1440, 550) mirror
+    label NL42 label 'gl' at (1440, 670) mirror
+    label NL43 label 'gl' at (1440, 790) mirror
+    label NL44 label 'gm' at (1320, 870)
+    label NL45 label 'gm' at (1440, 910) mirror
+    label NL46 label 'gm' at (1440, 1010) mirror
+    label NL47 label 'gm' at (1440, 1110) mirror
+    junction J1 at (590, 220)
+    junction J2 at (490, 640)
+    junction J3 at (490, 860)
+    junction J4 at (490, 1080)
+    junction J5 at (450, 220)
+    junction J6 at (550, 140)
+    junction J7 at (950, 800)
+    junction J8 at (1130, 710)
+    W1 from G1.a to NL1.p
+    W2 from G2.a to NL2.p
+    W3 from G3.a to NL3.p
+    W4 from VMa.p to NL4.p via (60, 170)
+    W5 from VMc.n to NL5.p via (60, 130)
+    W6 from SWa.p to NL6.p
+    W7 from SMa.p to NL7.p
+    W8 from G1.b to NL8.p
+    W9 from G2.b to NL9.p
+    W10 from G3.b to NL10.p
+    W11 from VMa.n to NL11.p via (60, 270)
+    W12 from VMb.p to NL12.p via (60, 310)
+    W13 from SWb.p to NL13.p
+    W14 from SMb.p to NL14.p
+    W15 from G1.c to NL15.p
+    W16 from G2.c to NL16.p
+    W17 from G3.c to NL17.p
+    W18 from VMb.n to NL18.p via (60, 410)
+    W19 from VMc.p to NL19.p via (60, 30)
+    W20 from SWc.p to NL20.p
+    W21 from SMc.p to NL21.p
+    W22 from G1.vrefc to NL22.p
+    W23 from G2.vrefc to NL23.p
+    W24 from G3.vrefc to NL24.p
+    W25 from CVR.y to NL25.p
+    W26 from G1.vtf to NL26.p
+    W27 from G2.vtf to NL27.p
+    W28 from G3.vtf to NL28.p
+    W29 from FVT.y to J1
+    W30 from CEV.u2 to J1
+    W31 from NL29.p to J1
+    W32 from G1.pc to NL30.p
+    W33 from G2.pc to NL31.p
+    W34 from G3.pc to NL32.p
+    W35 from SPC.y to NL33.p
+    W36 from G1.w to J2
+    W37 from PR_w1.u to J2
+    W38 from NL34.p to J2 via (490, 600)
+    W39 from WAV.u1 to NL35.p
+    W40 from G1.Pg to PR_Pg1.u via (400, 660) (400, 700)
+    W41 from G2.w to J3
+    W42 from PR_w2.u to J3
+    W43 from NL36.p to J3 via (490, 820)
+    W44 from WAV.u2 to NL37.p via (750, 850)
+    W45 from G2.Pg to PR_Pg2.u via (400, 880) (400, 920)
+    W46 from G3.w to J4
+    W47 from PR_w3.u to J4
+    W48 from NL38.p to J4 via (490, 1040)
+    W49 from WAV.u3 to NL39.p via (750, 750)
+    W50 from G3.Pg to PR_Pg3.u via (400, 1100) (400, 1140)
+    W51 from VMa.v to RMa.u
+    W52 from VMb.v to RMb.u
+    W53 from VMc.v to RMc.u
+    W54 from RMa.rms to SVT.u1
+    W55 from RMb.rms to SVT.u2 via (300, 360)
+    W56 from RMc.rms to SVT.u3 via (300, 80)
+    W57 from SVT.y to GVT.u
+    W58 from GVT.y to J5
+    W59 from FVT.u to J5
+    W60 from PR_Vt.u to J5 via (450, 290)
+    W61 from RVS.y to LVS.u
+    W62 from LVS.y to J6
+    W63 from CEV.u1 to J6
+    W64 from CVR.u1 to J6 via (550, 60)
+    W65 from CEV.y to CIV.u
+    W66 from CIV.y to CVR.u2 via (770, 140)
+    W67 from KWR.y to CEW.u1
+    W68 from WAV.y to GWA.u
+    W69 from GWA.y to J7
+    W70 from CEW.u2 to J7
+    W71 from PR_wavg.u to J7
+    W72 from CEW.y to CIW.u
+    W73 from CIW.y to J8
+    W74 from SPC.u2 to J8
+    W75 from PR_pcag.u to J8
+    W76 from RP0.y to LP0.u
+    W77 from LP0.y to SPC.u1
+    W78 from GL.y to NL40.p
+    W79 from SWa.g to NL41.p via (1460, 560)
+    W80 from SWb.g to NL42.p via (1460, 680)
+    W81 from SWc.g to NL43.p via (1460, 800)
+    W82 from SWa.n to AMLa.p
+    W83 from SWb.n to RLb.p
+    W84 from SWc.n to AMLc.p
+    W85 from AMLa.n to RLa.p
+    W86 from AMLa.i to PR_ila.u via (1550, 650)
+    W87 from AMLc.n to RLc.p
+    W88 from AMLc.i to PR_ilc.u via (1550, 890)
+    W89 from RLa.n to GND1.p via (1690, 600)
+    W90 from RLb.n to GND2.p via (1690, 720)
+    W91 from RLc.n to GND3.p via (1690, 840)
+    W92 from GM.y to NL44.p
+    W93 from SMa.g to NL45.p via (1460, 920)
+    W94 from SMb.g to NL46.p via (1460, 1020)
+    W95 from SMc.g to NL47.p via (1460, 1120)
+    W96 from SMa.n to IM1.a via (1510, 960) (1510, 1040)
+    W97 from SMb.n to IM1.b
+    W98 from SMc.n to IM1.c via (1510, 1160) (1510, 1080)
+    W99 from IM1.shaft to SPM.p
+    W100 from SPM.p2 to TLM.p
+    W101 from SPM.w to PR_wm.u via (1680, 1020) (1670, 1020) (1670, 1000)
+    W102 from TLM.u to STL.y via (1780, 980)
+  end
 
   model gen_unit(a, b, c, vrefc, vtf, pc, w, Pg)
     title en 'Generating unit'
@@ -151,6 +372,7 @@ model synchronous-generators
     end
     netlist
       SM   = wfsm(a=ga, b=b, c=gc, shaft=sa, theta=th, f=fx, fn=0, Rs=Rs, Ls=Ls, Maf=Maf, Rf=Rf, Lf=Lf, p=np, theta0=0, J=Jg, B=Bg, w0=w0)
+      GND1 = ground(p=0)
       AGa  = ammeter(p=ga, n=a, i=ia)
       AGc  = ammeter(p=gc, n=c, i=ic)
       SPS  = speed_meter(p=sa, p2=sb, w=w)
@@ -175,6 +397,7 @@ model synchronous-generators
       EX   = tf(u=ef, y=ex, num='[1]', den='[Te 1]')
       EL   = saturation(u=ex, y=vf, lower=0, upper=Efmax)
       VC   = vcontrolled(p=fs, n=0, u=vf, gain=1)
+      GND2 = ground(p=0)
       AF   = ammeter(p=fs, n=fx, i=ifd)
       % --- potência ativa nos terminais (dois wattímetros: vab ia + vcb ic) ---
       VAB  = voltmeter(p=a, n=b, v=vab)
@@ -183,6 +406,131 @@ model synchronous-generators
       PC   = product(u1=vbc, u2=ic, y=pcc)
       PD   = sum(u1=pa, u2=pcc, y=pi, signs='+-')
       PM   = rms_mean(u=pi, mean=Pg)
+    end
+    layout
+      SM at (920, 410) mirror
+      AGa at (980, 330)
+      AGc at (980, 530)
+      SPS at (820, 460) rot 180
+      TQ at (660, 420)
+      KWR at (80, 40)
+      DW at (200, 30)
+      KD at (300, 40)
+      PS at (400, 30)
+      TU at (500, 40)
+      LM at (620, 40)
+      KT at (740, 40)
+      DT at (740, 110)
+      TM at (840, 30)
+      TMX at (940, 40)
+      EV at (140, 220)
+      CP at (240, 230)
+      KA at (360, 230)
+      KEF0 at (370, 290)
+      EO at (460, 220)
+      EX at (560, 230)
+      EL at (680, 230)
+      VC at (800, 280) rot 270
+      AF at (840, 290)
+      VAB at (1100, 370)
+      VBC at (1100, 470)
+      PA at (700, 630)
+      PC at (700, 770)
+      PD at (800, 630)
+      PM at (900, 640)
+      PORT_a at (1300, 320)
+      PORT_b at (1300, 420)
+      PORT_c at (1300, 520)
+      PORT_vrefc at (20, 230)
+      PORT_vtf at (20, 280)
+      PORT_pc at (20, 130)
+      PORT_w at (810, 480)
+      PORT_Pg at (1300, 660)
+      GND1 at (880, 390) rot 180
+      GND2 at (840, 200) rot 180
+    end
+    wires
+      label NL1 label 'ia' at (1020, 370)
+      label NL2 label 'ia' at (750, 700)
+      label NL3 label 'ic' at (1020, 570)
+      label NL4 label 'ic' at (750, 840)
+      label NL5 label 'w' at (770, 470) mirror
+      label NL6 label 'w' at (250, 100)
+      label NL7 label 'tmx' at (1020, 50)
+      label NL8 label 'tmx' at (710, 390)
+      label NL9 label 'vab' at (1180, 390)
+      label NL10 label 'vab' at (680, 650) mirror
+      label NL11 label 'vbc' at (1180, 490)
+      label NL12 label 'vbc' at (680, 790) mirror
+      junction J1 at (1120, 440)
+      junction J2 at (1120, 340)
+      junction J3 at (1120, 540)
+      junction J4 at (790, 480)
+      W1 from SM.a to AGa.p via (940, 420) (940, 340)
+      W2 from SM.b to J1
+      W3 from VAB.n to J1
+      W4 from VBC.p to J1
+      W5 from PORT_b.p to J1
+      W6 from SM.c to AGc.p via (940, 460) (940, 540)
+      W7 from SM.shaft to SPS.p
+      W8 from SM.f to AF.n via (900, 300)
+      W9 from SM.fn to GND1.p via (880, 400) (860, 400)
+      W10 from VC.n to GND2.p
+      W11 from AGa.n to J2
+      W12 from VAB.p to J2
+      W13 from PORT_a.p to J2
+      W14 from AGa.i to NL1.p via (1000, 380)
+      W15 from PA.u2 to NL2.p via (730, 710)
+      W16 from AGc.n to J3
+      W17 from VBC.n to J3
+      W18 from PORT_c.p to J3
+      W19 from AGc.i to NL3.p via (1000, 580)
+      W20 from PC.u2 to NL4.p via (730, 850)
+      W21 from SPS.p2 to TQ.p
+      W22 from SPS.w to J4
+      W23 from PORT_w.u to J4 via (790, 500)
+      W24 from NL5.p to J4
+      W25 from DW.u2 to NL6.p via (230, 110)
+      W26 from TMX.y to NL7.p
+      W27 from TQ.u to NL8.p via (690, 400)
+      W28 from KWR.y to DW.u1
+      W29 from DW.y to KD.u
+      W30 from KD.y to PS.u1
+      W31 from PS.u2 to PORT_pc.y via (430, 150)
+      W32 from PS.y to TU.u
+      W33 from TU.y to LM.u
+      W34 from LM.y to KT.u
+      W35 from KT.y to TM.u1
+      W36 from DT.y to TM.u2 via (870, 130)
+      W37 from TM.y to TMX.u
+      W38 from EV.u1 to PORT_vrefc.y
+      W39 from EV.u2 to PORT_vtf.y via (170, 300)
+      W40 from EV.y to CP.u
+      W41 from CP.y to KA.u
+      W42 from KA.y to EO.u1
+      W43 from KEF0.y to EO.u2 via (490, 310)
+      W44 from EO.y to EX.u
+      W45 from EX.y to EL.u
+      W46 from EL.y to VC.u
+      W47 from VC.p to AF.p via (820, 300)
+      W48 from VAB.v to NL9.p
+      W49 from PA.u1 to NL10.p
+      W50 from VBC.v to NL11.p
+      W51 from PC.u1 to NL12.p
+      W52 from PA.y to PD.u1
+      W53 from PC.y to PD.u2 via (830, 800)
+      W54 from PD.y to PM.u
+      W55 from PM.mean to PORT_Pg.u
+    end
+    external
+      port vrefc left 0
+      port vtf left 1
+      port pc left 2
+      port a right 0
+      port b right 1
+      port c right 2
+      port w right 3
+      port Pg right 4
     end
   end
 end

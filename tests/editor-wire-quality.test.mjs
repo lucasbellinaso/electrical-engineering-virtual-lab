@@ -10,7 +10,7 @@ import { EXAMPLES } from '../experiments/circuit-editor/examples.js';
 import { analyzeWires, hasUTurn, segmentInRect, crossPoint, wireQualityScore } from '../assets/js/editor/wire-quality.js';
 import { boxOf } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
-import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
+import { parseModelText, printModelText, mergeTextIntoModel } from '../assets/js/fastsim/text-model.js';
 import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
 import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 
@@ -37,7 +37,8 @@ const FAST_CEILING = {
   'rectifier-12-pulse.json': { throughBody: 3, uTurns: 2 },   // measured when added (12 diodes, three-winding transformer, GridRouter)
   'rectifier-12-pulse-scr.json': { throughBody: 6, uTurns: 6, crossings: 1 }, // automatic rebuild only, without stored gate labels
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
-  'synchronous-generators.evlm': { throughBody: 9, uTurns: 9, crossings: 3, crossingsNearPin: 3, overlaps: 3 },   // measured when added (auto-layout of a 110-block model; readability to improve)
+  // auto-layout of the bare netlist (110 blocks, three submodel instances); this test ignores `layout`/`wires`, so the ceiling is the automatic result with the unit symbol of the example (electrical pins on the right: was 9/9/3/3/0/3 with the default pin sides). The hand-arranged stored drawing is checked below.
+  'synchronous-generators.evlm': { throughBody: 6, uTurns: 3, crossings: 2, crossingsNearPin: 2 },
 };
 
 test('metrics: U-turns, segments through a rect, proper crossings', () => {
@@ -105,5 +106,23 @@ test('Fast Sim examples (rebuilt from their netlists): legibility ceilings', () 
     const c = counts(analyzeWires(state, r, { bodyOf: (k) => { const b = boxOf(k, sizeOf(k)); return { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }; } }));
     const ceil = FAST_CEILING[f] ?? {};
     for (const k of ['throughBody', 'uTurns', 'crossings', 'crossingsNearPin', 'pinsOnWire', 'overlaps']) assert.ok(c[k] <= (ceil[k] ?? 0), `${f}: ${k} = ${c[k]} (ceiling ${ceil[k] ?? 0})`);
+  }
+});
+
+test('synchronous-generators.evlm: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing', () => {
+  const text = readFileSync(new URL('../experiments/fast-sim/examples/synchronous-generators.evlm', import.meta.url), 'utf8');
+  const parsed = parseModelText(text);
+  assert.ok(parsed.ok && parsed.warnings.length === 0, JSON.stringify([parsed.errors, parsed.warnings]));
+  const merged = mergeTextIntoModel(null, parsed);
+  assert.deepEqual([merged.mode, merged.layout.placed, merged.layout.netsRouted, merged.layout.labelsAdded, merged.warnings], ['generated', 0, 0, 0, []], 'the stored wires are consistent with the netlist (nothing placed or re-routed)');
+  const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type); return { W: s.W, H: s.H }; };
+  const subs = merged.model.submodels, r = createFastsimRegistry(subs);
+  const levels = [['main', merged.model.diagram], ...Object.entries(subs).map(([k, m]) => [k, m.diagram])];
+  for (const [name, diagram] of levels) {
+    const state = fromJSON(diagram, r).state;
+    const a = analyzeWires(state, r, { bodyOf: (k) => { const b = boxOf(k, sizeOf(k)); return { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }; } });
+    assert.deepEqual([a.throughBody, a.uTurns, a.crossings, a.crossingsNearPin, a.pinsOnWire, a.overlaps, a.bodyOverlaps].map((l) => l.length), [0, 0, 0, 0, 0, 0, 0], `${name}: stored drawing`);
+    // the shaft chain (machine, speed meter, torque source) and the nets of the shafts are straight, with no net label on them
+    for (const c of state.components) if (c.type === 'label') assert.ok(!/^(sa|sb|sm1|sm2|sm\d?)$/.test(c.params.name), `${name}: label on a shaft net (${c.params.name})`);
   }
 });
