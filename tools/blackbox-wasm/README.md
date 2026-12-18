@@ -67,7 +67,7 @@ ferramenta); sem imports no módulo final.
 1. **Compilação:** chama o mesmo compilador WCC já vendorizado em `assets/vendor/wcc/1/` e o mesmo
    núcleo `assets/js/c-compiler/compile-core.js` que o Fast Sim usa no navegador — só que a partir
    do Node, não de um Worker. Nenhuma parte do compilador muda; só onde ele roda.
-2. **Ofuscação (`--level strip`):** chama o Binaryen (ver licença abaixo) para remover nomes de
+2. **Ofuscação (`--level strip`):** a lista de passes e a validação ficam no módulo compartilhado `assets/js/c-compiler/harden.js` (usado também pela página no navegador); a CLI só fornece o pacote npm. Chama o Binaryen (ver licença abaixo) para remover nomes de
    função/local/produtor, eliminar código morto e reordenar funções e variáveis locais. É o mesmo
    binário já vem compilado como `.wasm`; a ofuscação só reescreve esse `.wasm`, nunca lê o C.
 
