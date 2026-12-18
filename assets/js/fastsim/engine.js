@@ -8,6 +8,7 @@
  * da sua rede (atraso de um passo da rede para os blocos).
  * @module fastsim/engine
  */
+import { minSamplingPeriod } from './min-ts.js';
 import { BLOCKS, sigLength, sineFactor, sampleRate, latchNext, pairEdge } from './blocks.js';
 import { recordingStride } from '../core/recording.js';
 import { createMultiStage } from './multistage.js';
@@ -897,6 +898,6 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, times, rates, stats: { recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
+  return { t, signals: signalsOut, times, rates, stats: { minTs: minSamplingPeriod(plan.blocks.map((b) => ({ id: b.id, type: b.type, params: b.params }))), recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
     diodeLocalization, eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents + sourceEvents, sourceEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }

@@ -31,6 +31,7 @@ import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
 import {commandNames, isCommandNet} from './wire-style.js?v=1.1.183';
+import {estimateMinTs} from '../../assets/js/fastsim/min-ts.js';
 import {withoutPeriodAnalyses} from '../../assets/js/fastsim/analysis.js';
 import {parseSignalText, signalCsv} from '../../assets/js/fastsim/signal-file.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
@@ -40,6 +41,8 @@ import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
+import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
+import {fastSimOrigin} from '../../assets/js/fastsim/signal-origin.js?v=1.1.183';
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
@@ -120,7 +123,15 @@ function clearSimulationResults({silent = false} = {}) {
 }
 /** An edit of the model or settings. A run in progress is cancelled and its partial output dropped; finished results of THIS tab are kept
  *  and marked as older than the edit (figure titles say so), until the next run replaces them. */
+/** Shortest Ts among the sampled / PWM systems: estimated from the diagram while editing (debounced), exact (engine) after a run. */
+let minTsEstimate = null, minTsExact = null, minTsTimer = 0;
+function scheduleMinTs() {
+  minTsExact = null;
+  clearTimeout(minTsTimer);
+  minTsTimer = setTimeout(() => { try { minTsEstimate = estimateMinTs(buildModel())?.Ts ?? null; } catch { minTsEstimate = null; } simulationSummary?.refresh(); }, 300);
+}
 function invalidateSimulationResults() {
+  scheduleMinTs();
   if (worker || $('#run-sim').disabled) { clearSimulationResults(); return; }
   runId++;
   sigInfo = {}; netMemo.state = null;
@@ -996,6 +1007,7 @@ async function runSimulation() {
       try { if (an.type === 'op') { showOp(msg); } else if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
+      if (msg.stats && 'minTs' in msg.stats) { minTsExact = msg.stats.minTs?.Ts ?? null; simulationSummary?.refresh(); }
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
       if (!L || msg.figures?.length) showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
@@ -1235,6 +1247,39 @@ function buildSimpleCPanel(comp, {h,t,get,apply}) {
   return h('div',{class:'fs-simple-c-panel'},button,status);
 }
 
+
+// ---------- Workspace > "Show origin" (as the Highlight of Simulink) ----------
+/** Selects `keys` in the diagram and scrolls the view to the components `ids` when they are off screen. */
+function revealInDiagram(keys, ids) {
+  mobile?.showPanel('canvas');
+  view.setSelection(keys);
+  const next = viewBoxToShow(view.getViewBox(), sceneBox(view.getScene(), ids));
+  if (next) view.setViewBox(next);
+}
+/** Takes the person to where the Workspace row `row` came from: the meter / probe / block of a signal, the script line or the model entry of a variable. */
+function showOrigin(row) {
+  const m = captureContext();   // tables, the script on screen and the diagram as they are now
+  const o = fastSimOrigin(row.name, {components: doc.state.components, probes: probeList(), constants: m.constants, parameters: m.parameters, scripts: m.scripts}, {kind: row.kind, group: row.group});
+  if (!o) { say(tr('ws.originNone', {name: row.name})); return; }
+  if (o.kind === 'component') { revealInDiagram([`c:${o.id}`], [o.id]); say(tr('ws.originComponent', {name: row.name, id: o.id})); return; }
+  if (o.kind === 'wire-probe') {
+    const dot = o.net.lastIndexOf('.'), cid = dot > 0 && doc.getComponent(o.net.slice(0, dot)) ? o.net.slice(0, dot) : null;
+    const net = cid ? null : doc.nets().find((n) => n.id === o.net);
+    if (cid) revealInDiagram([`c:${cid}`], [cid]);
+    else if (net) revealInDiagram(net.wires.map((w) => `w:${w}`), []);
+    else { say(tr('ws.originNone', {name: row.name})); return; }
+    say(tr('ws.originProbe', {name: row.name, net: o.net})); return;
+  }
+  if (o.kind === 'model') {
+    shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'model');
+    modelPanel.focusRow(o.section, o.name); say(tr('ws.originModel', {name: o.name})); return;
+  }
+  shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'scripts');
+  const list = tabLists.scripts; list.select(list.tabs.find((t) => t.dataset.script === o.role));
+  codeEditor.refresh(); codeEditor.reveal(o.from, o.to); codeEditor.focus?.();
+  say(tr('ws.originScript', {name: row.name, script: tr(o.role === 'init' ? 'script.init' : 'script.post')}));
+}
+
 // ---------- script block -> its function definition ----------
 const SAMPLED_FN = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);
 /** Name of the user function a block calls (script blocks; sampled nonlinear blocks in `fn` mode), or null. */
@@ -1356,9 +1401,11 @@ async function boot() {
     const type=field('#sim-type');
     const dt=field('#sim-dt'), events=!!$('#sim-switchingEvents')?.checked, mode=$('#sim-resolution')?.value;
     const resolution=formatEventResolution({events,auto:mode==='auto',quant:mode==='custom'?field('#sim-eventQuant'):1/Number(mode)});
-    return {type,end:type==='ac'?field('#sim-ac-fstop'):field('#sim-tStop'),source:field('#sim-dc-param'),start:type==='ac'?field('#sim-ac-fstart'):field('#sim-dc-start'),stop:field('#sim-dc-stop'),points:field('#sim-dc-points'),continuous:$('#sim-continuous')?.checked,dt,resolution,
-      title:type==='tran'&&dt?[tr('sim.summaryStep'),resolution&&tr(mode==='auto'?'sim.summaryEventsAuto':'sim.summaryEvents')].filter(Boolean).join('\n'):undefined};
+    const minTs=minTsExact??minTsEstimate;
+    return {type,minTs,end:type==='ac'?field('#sim-ac-fstop'):field('#sim-tStop'),source:field('#sim-dc-param'),start:type==='ac'?field('#sim-ac-fstart'):field('#sim-dc-start'),stop:field('#sim-dc-stop'),points:field('#sim-dc-points'),continuous:$('#sim-continuous')?.checked,dt,resolution,
+      title:type==='tran'&&dt?[tr('sim.summaryStep'),minTs>0&&tr('sim.summaryMinTs'),resolution&&tr(mode==='auto'?'sim.summaryEventsAuto':'sim.summaryEvents')].filter(Boolean).join('\n'):undefined};
   }});
+  scheduleMinTs();
   initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-model') { if (!textDirty && !path.length && textEditor) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor?.refresh?.(); } });
   $('#tab-parts')?.addEventListener('click', () => selectTab('edit', 'components'));   // phone navigation: Components / Model open that tab of the left column
   $('#tab-netlist')?.addEventListener('click', () => selectTab('edit', 'model'));
@@ -1373,6 +1420,7 @@ async function boot() {
     const sig = row.kind === 'signal', id = row.name.replace(/[^A-Za-z0-9_]/g, '_');
     const lines = sig ? ['figure;', `plot(t, ${id});`, `title('${row.name}'); grid on;`] : ['figure;', `plot(${row.name});`, `title('${row.name}'); grid on;`];
     return [
+      {id: 'origin', label: tr('ws.menuOrigin'), run: () => showOrigin(row)},
       ...(sig ? [{id: 'plot', label: tr('ws.menuPlot'), run: () => plotSignals([row.name])}, {id: 'plot-new', label: tr('ws.menuPlotNew'), run: () => plotSignals([row.name], {fresh: true})}] : []),
       {id: 'write', label: tr('ws.menuWrite'), run: () => {
         if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();

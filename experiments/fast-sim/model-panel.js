@@ -119,15 +119,14 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
       states: Object.fromEntries(ok('states').map((r) => [r.name, r.expr.trim()])),
     };
   }
-  /** Focuses the value cell of the row `name` in a section (`constants` | `parameters` | `states`); false when there is none. */
+  refreshLabels();
+  /** Focuses the value of the row `name` of the section ('constants' | 'parameters' | 'states') and scrolls it into view; false when there is none. */
   function focusRow(section, name) {
     const i = rows[section]?.findIndex((r) => r.name === name) ?? -1;
-    const tr0 = bodies[section]?.children[i];
-    const input = i < 0 ? null : tr0?.querySelector(`input[data-col="${section === 'states' ? 'expr' : 'value'}"]`);
+    const input = i < 0 ? null : bodies[section].children[i]?.querySelector('input[data-col="value"], input[data-col="expr"]');
     if (!input) return false;
-    input.scrollIntoView?.({block: 'center'}); input.focus(); input.select?.();
+    input.scrollIntoView({block: 'center'}); input.focus(); input.select?.();
     return true;
   }
-  refreshLabels();
   return {setModel, getTables, hasErrors, refreshLabels, focusRow};
 }
