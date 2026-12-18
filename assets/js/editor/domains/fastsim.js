@@ -18,7 +18,7 @@ import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
-import {POWER_METER_OUTPUTS, powerMeterOutputs, powerMeterInput, powerMeterShownByDefault, powerSplitOutputs, powerSplitShownByDefault, POWER_SPLIT_ALL_OUTPUTS, harmonicMeterOutputs, harmonicMeterInput, harmonicMeterF1Pin, harmonicMeterShownByDefault, HARMONIC_METER_OUTPUTS, HARMONIC_METER_HMAX_LIST, showParam} from '../../fastsim/measure-pins.js';
+import {POWER_METER_OUTPUTS, powerMeterOutputs, powerMeterInput, powerMeterShownByDefault, powerSplitOutputs, powerSplitShownByDefault, POWER_SPLIT_ALL_OUTPUTS, harmonicMeterOutputs, harmonicMeterInput, harmonicMeterF1Pin, harmonicMeterShownByDefault, HARMONIC_METER_OUTPUTS, HARMONIC_METER_HMAX_LIST, RMS_MEAN_CHOICES, rmsMeanOutputs, rmsMeanPortCarry, showParam} from '../../fastsim/measure-pins.js';
 import {TF_FORMS, TF_FIELD_DEFAULTS, convertTfLayout} from '../../fastsim/tf-layouts.js';
 import {labelBoxParams} from './fastsim-label-size.js?v=1.1.183';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
@@ -522,7 +522,9 @@ block('backlash', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'varia
 // window (200 ms: 10 cycles at 50 Hz, 12 at 60 Hz; default), fullcycle / halfcycle (moving window on a circular buffer), lowpass (time constant `tau`, 1st or 2nd order).
 const RMS_METHOD_IDS = ['window', 'fullcycle', 'halfcycle', 'lowpass'];
 const WINDOWED = ['window', 'fullcycle', 'halfcycle'];
-block('rms_mean', ['u'], ['rms', 'mean'], {prefix: 'RMS', cat: 'measures', W: 90, params: {
+// `outputs` chooses the pins: both (default; files saved before it have both), only the RMS value or only the mean. Switching between the two single ones moves the wire (portCarry).
+dynBlock('rms_mean', (p) => ({ins: ['u'], outs: rmsMeanOutputs(p)}), {prefix: 'RMS', cat: 'measures', W: 90, portCarry: rmsMeanPortCarry, params: {
+  outputs: {type: 'enum', options: [...RMS_MEAN_CHOICES], default: 'both', since: true},
   method: {type: 'enum', options: RMS_METHOD_IDS, default: 'window'},
   f1: {...num('60', 'Hz'), when: {method: WINDOWED}},
   window: {...num('0', 's'), when: {method: ['window']}},
@@ -1075,7 +1077,7 @@ function descriptor(type, s) {
 }
 function descriptorWithoutFit(type, s) {
   return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
-    ...(s.check ? {check: s.check} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
+    ...(s.check ? {check: s.check} : {}), ...(s.portCarry ? {portCarry: s.portCarry} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
  * Join/split (mux/demux) detect their lines from the wiring, line by line. A member pin without a wire takes the kind of the port it is connected to (physical port -> that line

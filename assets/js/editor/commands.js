@@ -40,12 +40,12 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
   const mapVerts = (pts) => pts.slice(1, -1);
 
   /** Rubber-band: wires whose ends sit on moved components / junctions follow with minimal change. */
-  function followWires(prev, next, {components = new Set(), junctions = new Set()}) {
+  function followWires(prev, next, {components = new Set(), junctions = new Set(), origin = null}) {   // origin: Map(wire in `next` -> the same wire in `prev`, when an end changed port
     const moved = (e) => (e.componentId !== undefined && components.has(e.componentId)) || (e.junctionId !== undefined && junctions.has(e.junctionId));
     let changed = false;
     const wires = next.wires.map((w) => {
       if (!moved(w.from) && !moved(w.to)) return w;
-      const oldPts = fullPts(prev, w), a = pos(next, w.from), b = pos(next, w.to);
+      const oldPts = fullPts(prev, origin?.get(w) ?? w), a = pos(next, w.from), b = pos(next, w.to);
       let pts = followEnds(oldPts, a, b);
       // A straight branch whose end is a junction that travelled: keep it arriving along its own axis (a Z), instead of an L whose last leg runs
       // along the through line and would meet it away from the dot.
@@ -639,9 +639,13 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         // parameter-dependent ports (descriptor.portsFor): wires on the ports that disappear are removed (junctions tidied), the others follow their (possibly moved) ports
         const before = descriptorPorts(d, c.params), after = new Map(descriptorPorts(d, params).map((p) => [p.id, p]));
         const dead = new Set(before.filter((p) => !after.has(p.id) || after.get(p.id).kind !== p.kind || after.get(p.id).domain !== p.domain).map((p) => p.id));   // gone, or now of another kind/domain (e.g. bundle `kind`)
-        const gone = s.wires.filter((w) => [w.from, w.to].some((e) => e.componentId === id && dead.has(e.portId)));
-        const kept = {...next, wires: next.wires.filter((w) => !gone.includes(w))};
-        return {state: tidyJunctions(followWires(s, kept, {components: new Set([id])}), junctionsOf(gone)), result: true};
+        // descriptor.portCarry(before, after) -> {oldPortId: newPortId}: the wire of a pin that disappears moves to the pin that takes its place (rms_mean: rms <-> mean)
+        const carry = new Map(Object.entries(d.portCarry?.(c.params, params) ?? {}).filter(([from, to]) => dead.has(from) && after.has(to)));
+        const gone = s.wires.filter((w) => [w.from, w.to].some((e) => e.componentId === id && dead.has(e.portId) && !carry.has(e.portId)));
+        const moved = (e) => (e.componentId === id && carry.has(e.portId) ? {...e, portId: carry.get(e.portId)} : e);
+        const origin = new Map();
+        const kept = {...next, wires: next.wires.filter((w) => !gone.includes(w)).map((w) => { if (!carry.size) return w; const w2 = {...w, from: moved(w.from), to: moved(w.to)}; if (w2.from !== w.from || w2.to !== w.to) origin.set(w2, w); return w2; })};
+        return {state: tidyJunctions(followWires(s, kept, {components: new Set([id]), origin}), junctionsOf(gone)), result: true};
       });
     },
     /**

@@ -65,6 +65,7 @@ Seções repetíveis: só `title`/`description` (por idioma) e `model`. As demai
   (como `R1 = Resistor(p,n,R)` da PR). O impressor escreve sempre a forma nomeada e **omite parâmetros iguais ao padrão** do descritor.
 - Chaves de portas e de parâmetros são distinguidas pelo tipo (portas do descritor/`portSpecs`; `sum` usa `signs`, `mux`/`demux` usam `n`,
   `script` usa `nin`/`nout`). Chave desconhecida é erro com linha e coluna.
+  Também decidem portas: `rms_mean` usa `outputs` (`both` padrão, `rms`, `mean`; sem o parâmetro vale `both`, então `rms_mean(u=x, rms=r)` antigo continua válido), `power_meter`/`power_split`/`harmonic_meter` usam `input`, `mode`, `method` e `show_<saída>`, `voltmeter` usa `grounded`.
 - Valor de parâmetro numérico = **expressão em texto do EEVL Scripts**, guardada como string (avaliada depois do `init`): `V=Vdc`, `R=Rs*2`,
   `value=[1 2; 3 4]`. A forma entre aspas (`V='Vdc'`, da proposta) é aceita e equivale à sem aspas. Parâmetros de texto (`STRING_PARAMS`: `name`,
   `fn`, `state`, `signs`, `op`, `mode`, `portKind`, `to`, `round`, `dtype`) usam aspas: `name='vout'`, `fn='foc'`.

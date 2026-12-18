@@ -33,7 +33,7 @@ import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
 import { measurementWindow, harmonicSpectrum, windowMeasures, thdTotalPercent, tddPercent } from '../core/spectrum.js';
 import { powerMeasures, splitIntegral, METHODS as POWER_METHODS, ENERGY_UNITS } from '../core/power-measure.js';
-import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod, harmonicMeterOutputs, harmonicMeterHmax, harmonicMeterWidth, harmonicMeterF1Pin, flagOn } from './measure-pins.js';
+import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod, harmonicMeterOutputs, harmonicMeterHmax, harmonicMeterWidth, harmonicMeterF1Pin, rmsMeanOutputs, flagOn } from './measure-pins.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
 
@@ -1107,7 +1107,7 @@ BLOCKS.circbuf = {
 };
 
 /**
- * rms_mean (valor eficaz / média): entrada escalar `u`, saídas `rms` e `mean`, segundo o método `method` (docs/FAST-SIM.md, "Medidas elétricas"):
+ * rms_mean (valor eficaz / média): entrada escalar `u`, saídas `rms` e `mean` (`outputs` = both | rms | mean escolhe quais têm pino), segundo o método `method` (docs/FAST-SIM.md, "Medidas elétricas"):
  *  - window (padrão): janela sem sobreposição de 200 ms (10 ciclos em 50 Hz, 12 em 60 Hz; `core/spectrum.js` measurementWindow) ou de `window` segundos (0 = automático);
  *    a leitura é atualizada ao fim de cada janela e mantida entre elas. Na primeira janela a saída mostra o valor parcial (inclui o transitório).
  *  - fullcycle: média móvel sobre o último ciclo (T = 1/f1) num buffer circular; atualiza a cada passo, atraso de um ciclo.
@@ -1139,13 +1139,13 @@ class SegmentRing {
 }
 BLOCKS.rms_mean = {
   feedthrough: () => false, sampleTime: () => 0,
-  widths: () => [1, 1], defaultWidth: 1,
-  types: () => ['real', 'real'],
+  widths: (p) => rmsMeanOutputs(p).map(() => 1), defaultWidth: 1,
+  types: (p) => rmsMeanOutputs(p).map(() => 'real'),
   init: (p, c) => {
     const method = String(p.method ?? 'window').toLowerCase();
     if (!RMS_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: método inválido '${p.method}' (use ${RMS_METHODS.join(', ')})`);
     if (c.inW?.[0] > 1) throw new Error(`fastsim: ${c.id}: a entrada deve ser escalar`);
-    const s = { method, id: c.id, dt: c.dt, tPrev: NaN, xPrev: 0, rms: 0, mean: 0, k: 0 };
+    const s = { method, id: c.id, dt: c.dt, tPrev: NaN, xPrev: 0, rms: 0, mean: 0, k: 0, outs: rmsMeanOutputs(p) };
     if (method === 'lowpass') {
       s.tau = posFinite(scalar(p.tau ?? 0.05, 'tau', c.id), 'tau', c.id);
       s.order = Number(p.order ?? 1) === 2 ? 2 : 1;
@@ -1170,7 +1170,7 @@ BLOCKS.rms_mean = {
     s.ring = new SegmentRing(Math.ceil(T / c.dt) + 4);
     return s;
   },
-  output: (s, ins, outs) => { outs[0][0] = s.rms; outs[1][0] = s.mean; },
+  output: (s, ins, outs) => { for (let k = 0; k < s.outs.length; k++) outs[k][0] = s[s.outs[k]]; },
   update: (s, ins, c) => {
     const x = ins[0][0], t = c.t;
     if (c.dry) return;

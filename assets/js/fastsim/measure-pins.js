@@ -90,5 +90,22 @@ export const harmonicMeterShownByDefault = (id) => HM_SHOWN.includes(id);
 export const harmonicMeterF1Pin = (params) => flagOn(params?.f1pin);
 export const HARMONIC_METER_PORT_PARAMS = Object.freeze(['input', 'f1pin', 'hmaxList', 'hmax', ...HARMONIC_METER_OUTPUTS.map(showParam)]);
 
+/* ---- valor eficaz / média (rms_mean, RMS) ---- */
+/** Saídas do bloco, na ordem dos pinos: valor eficaz e valor médio. */
+export const RMS_MEAN_OUTPUTS = Object.freeze(['rms', 'mean']);
+/** Escolha das saídas (`outputs`): ambas (padrão; arquivos antigos têm as duas), só o valor eficaz ou só a média. */
+export const RMS_MEAN_CHOICES = Object.freeze(['both', 'rms', 'mean']);
+/** Escolha válida de `outputs` (valor desconhecido ou ausente = ambas). */
+export const rmsMeanChoice = (params) => { const v = String(params?.outputs ?? 'both').toLowerCase(); return v === 'rms' || v === 'mean' ? v : 'both'; };
+/** Saídas com pino do bloco `rms_mean`, na ordem dos pinos. */
+export const rmsMeanOutputs = (params) => { const c = rmsMeanChoice(params); return c === 'both' ? [...RMS_MEAN_OUTPUTS] : [c]; };
+/** Parâmetros que mudam os pinos do `rms_mean` (o texto do modelo precisa deles para saber as portas, text-model.js). */
+export const RMS_MEAN_PORT_PARAMS = Object.freeze(['outputs']);
+/** Troca de `outputs`: o fio do pino que some passa para o único pino que sobra (rms <-> mean); devolve {pinoAntigo: pinoNovo}. */
+export function rmsMeanPortCarry(before, after) {
+  const a = rmsMeanOutputs(before), b = rmsMeanOutputs(after);
+  return a.length === 1 && b.length === 1 && a[0] !== b[0] ? { [a[0]]: b[0] } : {};
+}
+
 /** Saídas de um medidor da categoria pelo tipo. */
 export const METER_OUTPUTS = Object.freeze({ power_meter: powerMeterOutputs, power_split: powerSplitOutputs, harmonic_meter: harmonicMeterOutputs });

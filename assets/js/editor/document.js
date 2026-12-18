@@ -303,6 +303,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     // computed read-only text under a field: fieldHint(paramName, rawText, params) -> string | null (pure; drawn by the inspector, redrawn as the field changes)
     ...(typeof d.fieldHint === 'function' ? {fieldHint: d.fieldHint} : {}),
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
+    ...(typeof d.portCarry === 'function' ? {portCarry: d.portCarry} : {}),
     ...(typeof d.fitDisplay === 'function' ? {fitDisplay: d.fitDisplay} : {}),
     ...(typeof d.displayMaxWidth === 'function' ? {displayMaxWidth: d.displayMaxWidth} : {}),
     // cross-field rules: check(params) -> null | {param, key, args?, message} (pure; run by the inspector before Apply, with key translated)
