@@ -22,3 +22,11 @@ test('mirror resource URLs stay within the application origin or raster data', (
   assert.equal(url('data:image/png;base64,abc'), 'data:image/png;base64,abc');
   for (const value of ['javascript:alert(1)', 'https://other.org/image.png', 'data:text/html,abc', 'data:image/svg+xml,abc']) assert.equal(url(value), null);
 });
+test('mirror keeps the popover state: closed popovers stay hidden in the inert copy', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../assets/js/presenter/mirror.js', import.meta.url), 'utf8');
+  assert.match(src, /\[':popover-open', 'mirror-popover-open'\]/);
+  assert.match(src, /hasAttribute\('popover'\)/);
+  assert.match(src, /\.replace\(\/:popover-open\\b\/g, '\.mirror-popover-open'\)/);
+  assert.match(src, /\.mirror-popover:not\(\.mirror-popover-open\)\{display:none!important\}/);
+});

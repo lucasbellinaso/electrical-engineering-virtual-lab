@@ -3,7 +3,9 @@
 import { HTML_TAGS, SVG_TAGS, safeAttribute, safeUrl, validMirror } from './mirror-schema.js?v=1.1.90';
 
 const SVG = 'http://www.w3.org/2000/svg';
-const rewriteStates = css => css.replace(/:hover\b/g, '.mirror-hover').replace(/:focus-visible\b/g, '.mirror-focus-visible').replace(/:focus\b/g, '.mirror-focus').replace(/:active\b/g, '.mirror-active');
+const rewriteStates = css => css.replace(/:hover\b/g, '.mirror-hover').replace(/:focus-visible\b/g, '.mirror-focus-visible').replace(/:focus\b/g, '.mirror-focus').replace(/:active\b/g, '.mirror-active').replace(/:popover-open\b/g, '.mirror-popover-open');
+// The popover attribute is not mirrored (the mirror is inert), so the UA rule that hides closed popovers is lost; restate it.
+const POPOVER_CSS = '.mirror-popover:not(.mirror-popover-open){display:none!important}';
 const styles = el => Object.fromEntries(Array.from(el.style || [], name => [name, el.style.getPropertyValue(name)]));
 function sheetsOf(sheets) {
   return Array.from(sheets || [], sheet => { try { return rewriteStates(Array.from(sheet.cssRules, r => r.cssText).join('\n')); } catch { return ''; } }).filter(Boolean);
@@ -47,9 +49,10 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
       } else if (safeAttribute(name)) attrs[name] = value;
     }
     let className = attrs.class || '';
-    for (const [pseudo, cls] of [[':hover', 'mirror-hover'], [':focus-visible', 'mirror-focus-visible'], [':focus', 'mirror-focus'], [':active', 'mirror-active']]) {
+    for (const [pseudo, cls] of [[':hover', 'mirror-hover'], [':focus-visible', 'mirror-focus-visible'], [':focus', 'mirror-focus'], [':active', 'mirror-active'], [':popover-open', 'mirror-popover-open']]) {
       try { if (node.matches(pseudo)) className += ` ${cls}`; } catch { /* browser without this pseudo */ }
     }
+    if (node.hasAttribute('popover')) className += ' mirror-popover';
     if (className) attrs.class = className;
     const result = { tag, ns: svg ? 'svg' : 'html', attrs, styles: styles(node), children: Array.from(node.childNodes, snapshot).filter(Boolean) };
     if (['input', 'select', 'textarea'].includes(tag)) result.value = tag === 'input' && node.type === 'file' ? '' : String(node.value);
@@ -70,7 +73,7 @@ export function createMirrorCapture({ source = window, exclude = () => false, cu
         const root = { className: document.body.className, styles: styles(document.documentElement), bodyStyles: styles(document.body), dataset: { ...document.body.dataset } };
         // Plotly's CSP shim installs its CSS as constructed document sheets.
         // Missing these places its overlay SVGs in normal flow, outside the plot.
-        const sheets = sheetsOf([...document.styleSheets, ...document.adoptedStyleSheets]);
+        const sheets = [...sheetsOf([...document.styleSheets, ...document.adoptedStyleSheets]), POPOVER_CSS];
         const serialized = JSON.stringify([width, height, root, tree, sheets]);
         if (serialized !== previous) { previous = serialized; revision++; }
         const nextContext = JSON.stringify(getContext(root));
