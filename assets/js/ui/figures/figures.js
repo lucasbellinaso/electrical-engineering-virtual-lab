@@ -8,8 +8,8 @@ import { svgToPng } from '../../graphics/image-export.js';
 // o Plotly então lança em `insertRule`). Em vez de afrouxar a CSP, `installStyleShim` entrega ao Plotly folhas de estilo construídas
 // (CSSStyleSheet + adoptedStyleSheets), que não são estilo inline. Detalhes em docs/SCRIPT-EXECUTION.md.
 import { DEFAULT_THEME } from './figures-plot.js';
-import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js?v=1.1.90';
-import { ensureFigureSprite, figureIcon } from './figure-icons.js?v=1.1.57';
+import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js?v=1.1.184';
+import { ensureFigureSprite, figureIcon } from './figure-icons.js?v=1.1.184';
 import { bindContextMenu } from './context-menu.js?v=1.1.57';
 import { showUndo } from './undo-toast.js';
 import { FIGURE_LIMITS } from '../../script/runtime/figures.js';
@@ -74,6 +74,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   const figs = new Map(); // id -> visão da figura (figure-view.js: id, spec, rev, div, pins, rendered, gridOverride, ...)
   let active = 0;
   let plotly = null;
+  let cursorMode = false; // ferramenta Cursores: o clique marca A e B; nunca ligada junto com o modo datatip
   let tipMode = true; // modo datatip: ligado por padrão (o clique sempre fixou); o botão desliga só a fixação por clique
   let overlay = null; // painel completo ampliado: {root, placeholder, opener}
   const state = { renders: 0, exports: [], errors: [] };
@@ -131,26 +132,34 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     return plotly;
   }
   const ctx = {
-    tr, theme, lang, num, announce, getPlotly, tipMode: () => tipMode, defaults: DEFAULT_THEME,
+    tr, theme, lang, num, announce, getPlotly, tipMode: () => tipMode, cursorMode: () => cursorMode, defaults: DEFAULT_THEME,
+    onCursors: (f) => { if (f.id === active) { renderNote(); refreshTools(); } postCursors(f.id); },
     onError: (e, kind) => { state.errors.push(String(e)); if (kind === 'load') note.textContent = tr('loadFailed'); else if (kind === 'render') note.textContent = tr('renderFailed', { message: e.message || e }); },
     onDrawn: () => { state.renders += 1; refreshTools(); },
     onExport: (i) => state.exports.push(i),
   };
 
   // ---- barra de ferramentas do painel
-  const tools = createToolbar(ctx, { names: ['grid', 'tip', 'clear', 'png', 'window'], prefix: 'fig-', actions: {
+  const tools = createToolbar(ctx, { names: ['grid', 'tip', 'cursors', 'clear', 'png', 'window'], prefix: 'fig-', actions: {
     grid: () => { const f = figs.get(active); if (f) { f.toggleGrid(); refreshTools(); } },
     tip: () => toggleTipMode(),
+    cursors: () => toggleCursorMode(),
     clear: () => clearPins(),
     png: () => { exportPng().catch((e) => state.errors.push(String(e))); },
     window: () => openWindow(),
   } });
   head.appendChild(tools.root);
 
-  function toggleTipMode() { tipMode = !tipMode; announce(tr(tipMode ? 'tipOnMsg' : 'tipOffMsg')); refreshTools(); }
+  function toggleCursorMode() {
+    const f = figs.get(active);
+    if (!cursorMode && f && !f.cursorsApplicable()) { announce(tr('cursorsNA')); return; }
+    cursorMode = !cursorMode; if (cursorMode) tipMode = false;
+    announce(tr(cursorMode ? 'cursorsOnMsg' : 'cursorsOffMsg')); refreshTools();
+  }
+  function toggleTipMode() { tipMode = !tipMode; if (tipMode) cursorMode = false; announce(tr(tipMode ? 'tipOnMsg' : 'tipOffMsg')); refreshTools(); }
   function refreshTools() {
     const f = figs.get(active);
-    tools.refresh({ has: !!f, grid: f ? f.grid() : false, tip: tipMode, pins: f ? f.pins.length : 0 });
+    tools.refresh({ has: !!f, grid: f ? f.grid() : false, tip: tipMode, pins: f ? f.pins.length : 0, cursors: cursorMode, cursorsOk: f ? f.cursorsApplicable() : true });
     expandButton.disabled = !f;
     expandButton.setAttribute('aria-expanded', String(!!overlay));
     const label = tr(overlay ? 'restorePanel' : 'expandPanel');
@@ -215,6 +224,8 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
       { id: 'legend', label: tr('legend'), checked: !!(f && f.legend()), disabled: !(f && f.legendAvailable()), disabledTip: tr('legendNone'), onSelect: () => { if (f) { select(id); f.toggleLegend(); } } },
       { id: 'tipmode', label: tr('tipMode'), checked: tipMode, onSelect: () => toggleTipMode() },
       { id: 'clear-tips', label: tr('clearTips'), disabled: !(f && f.pins.length), onSelect: () => clearPins(f) },
+      { id: 'cursors', label: tr('cursors'), checked: cursorMode, disabled: !(f && f.cursorsApplicable()), disabledTip: tr('cursorsNA'), onSelect: () => { select(id); toggleCursorMode(); } },
+      { id: 'clear-cursors', label: tr('clearCursors'), disabled: !(f && f.cursors.length), onSelect: () => f.clearCursors() },
       { separator: true },
       { id: 'expand', label: tr('expand'), onSelect: () => { select(id); openOverlay(id); } },
       { id: 'window', label: tr('newWindow'), onSelect: () => { openWindow(id); } },
@@ -266,7 +277,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     const ids = list.filter((i) => figs.has(i)).sort((a, b) => a - b);
     if (!ids.length) return false;
     const all = [...figs.keys()].sort((a, b) => a - b);
-    const saved = ids.map((i) => { const f = figs.get(i); return { id: i, spec: f.spec, pins: f.pins.map((p) => ({ ...p })), gridOverride: f.gridOverride, legendOverride: f.legendOverride }; });
+    const saved = ids.map((i) => { const f = figs.get(i); return { id: i, spec: f.spec, pins: f.pins.map((p) => ({ ...p })), cursors: f.cursors.map((c) => ({ ...c })), gridOverride: f.gridOverride, legendOverride: f.legendOverride }; });
     const wasActive = ids.includes(active); const was = active;
     const rest = all.filter((i) => !ids.includes(i));
     for (const i of ids) drop(i);
@@ -288,7 +299,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     for (const s of saved) {
       if (figs.has(s.id) || figs.size >= FIGURE_LIMITS.maxFigures) continue;
       if (runtime && !runtime.restoreFigure(s.spec)) continue;
-      const f = makeView(s.id, s.spec); f.pins = s.pins; f.gridOverride = s.gridOverride; f.legendOverride = s.legendOverride;
+      const f = makeView(s.id, s.spec); f.pins = s.pins; f.cursors = s.cursors || []; f.gridOverride = s.gridOverride; f.legendOverride = s.legendOverride;
       back.push(s.id);
     }
     if (!back.length) { toast(tr('figUndoTaken')); announce(tr('figUndoTaken')); return; }
@@ -305,7 +316,8 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   function renderNote() {
     const f = figs.get(active);
     const dec = f ? Math.max(0, ...f.spec.axes.flatMap((a) => a.traces.map((t) => t.decimated || 0))) : 0;
-    note.textContent = f ? `${tr(f.mode === '3d' ? 'hint3d' : 'hint')}${dec ? ` ${tr('decimated', { n: dec })}` : ''}` : '';
+    const readout = f && f.cursors.length && f.readoutBelow() ? f.cursorLines().join('  ·  ') : '';
+    note.textContent = readout || (f ? `${tr(f.mode === '3d' ? 'hint3d' : 'hint')}${dec ? ` ${tr('decimated', { n: dec })}` : ''}` : '');
   }
 
   const showActive = () => { for (const f of figs.values()) f.div.hidden = f.id !== active; };
@@ -374,7 +386,13 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   function postState(id) {
     if (!channel) return;
     const f = figs.get(id);
-    channel.postMessage({ type: 'state', fig: id, spec: f ? f.spec : null, lang: lang(), theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' });
+    channel.postMessage({ type: 'state', fig: id, spec: f ? f.spec : null, cursors: f ? f.cursors : [], lang: lang(), theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' });
+  }
+  /** Só os cursores mudaram: a janela destacada os atualiza sem refazer a especificação (e sem perder grade/legenda dela). */
+  function postCursors(id) {
+    if (!channel || !watchers.has(id)) return;
+    const f = figs.get(id);
+    if (f) channel.postMessage({ type: 'cursors', fig: id, cursors: f.cursors });
   }
   function openWindow(id = active) {
     const f = figs.get(id);
@@ -441,7 +459,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
 
   /** Figuras da aba (estado por aba do projeto): especificações, datatips e ajustes de grade/legenda; sem DOM nem Plotly. */
   function exportState() {
-    return { active, figures: [...figs.values()].map((f) => ({ id: f.id, spec: f.spec, pins: f.pins.map((p) => ({ ...p })), gridOverride: f.gridOverride, legendOverride: f.legendOverride })) };
+    return { active, figures: [...figs.values()].map((f) => ({ id: f.id, spec: f.spec, pins: f.pins.map((p) => ({ ...p })), cursors: f.cursors.map((c) => ({ ...c })), gridOverride: f.gridOverride, legendOverride: f.legendOverride })) };
   }
   /** Troca todas as figuras pelas de `state` (null = nenhuma). Não passa pelo runtime nem anuncia; janelas destacadas são atualizadas. */
   function importState(state) {
@@ -451,7 +469,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     const list = (state && Array.isArray(state.figures) ? state.figures : []).slice(0, FIGURE_LIMITS.maxFigures);
     for (const s of list) {
       const f = makeView(s.id, s.spec);
-      f.pins = (s.pins ?? []).map((p) => ({ ...p })); f.gridOverride = s.gridOverride; f.legendOverride = s.legendOverride;
+      f.pins = (s.pins ?? []).map((p) => ({ ...p })); f.cursors = (s.cursors ?? []).map((c) => ({ ...c })); f.gridOverride = s.gridOverride; f.legendOverride = s.legendOverride;
     }
     active = figs.has(state?.active) ? state.active : (figs.size ? Math.max(...figs.keys()) : 0);
     showActive(); renderTabs(); renderNote();
@@ -463,7 +481,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || overlay) return;
     const f = figs.get(active);
-    if (f && f.pins.length && (panel.matches(':hover') || panel.contains(document.activeElement))) { e.preventDefault(); clearPins(f); }
+    if (f && (f.cursors.length || f.pins.length) && (panel.matches(':hover') || panel.contains(document.activeElement))) { e.preventDefault(); if (f.cursors.length) f.clearCursors(); else clearPins(f); }
   });
   let raf = 0;
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
@@ -488,9 +506,10 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     /** Reavalia o que depende de haver execução (× das abas, menu). */
     refreshBusy: () => { if (busy() !== shownBusy) renderTabs(); },
  clearPins, ready, state, panel, navTab, openOverlay, closeOverlay, openWindow,
+    toggleCursorMode, setCursorMode: (on) => { if (cursorMode !== !!on) toggleCursorMode(); },
     setTipMode: (on) => { if (tipMode !== !!on) toggleTipMode(); },
     /** Estado para testes e depuração: figuras, aba ativa, datatips, modo datatip, grade efetiva. */
-    snapshot: () => ({ active, tipMode, overlay: overlay ? active : 0, figures: [...figs.values()].map((f) => ({ id: f.id, pins: f.pins.map((p) => ({ ...p })), rendered: f.rendered, grid: f.grid(), gridOverride: f.gridOverride, legend: f.legend(), legendOverride: f.legendOverride, spec: f.spec })) }),
+    snapshot: () => ({ active, tipMode, cursorMode, overlay: overlay ? active : 0, figures: [...figs.values()].map((f) => ({ id: f.id, pins: f.pins.map((p) => ({ ...p })), cursors: f.cursors.map((c) => ({ ...c })), rendered: f.rendered, grid: f.grid(), gridOverride: f.gridOverride, legend: f.legend(), legendOverride: f.legendOverride, spec: f.spec })) }),
     /** Visão da figura (testes): células 3-D, câmera, estatísticas. */
     plotView: (id = active) => figs.get(id) || null,
     plotDiv: (id = active) => (figs.get(id) || {}).div || null,

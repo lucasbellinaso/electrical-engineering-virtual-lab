@@ -30,7 +30,7 @@ test('figures.js: menu da figura com a ordem pedida e ligado ao gráfico sem toq
   const src = await read('figures.js');
   const body = src.slice(src.indexOf('function tabMenuItems'), src.indexOf('function closeByUser'));
   const ids = [...src.slice(src.indexOf('function tabMenuItems'), src.indexOf('bindContextMenu(tabs')).matchAll(/id: '([\w-]+)'|\{ separator: true \}/g)].map((m) => m[1] || '|');
-  assert.deepEqual(ids, ['grid', 'legend', 'tipmode', 'clear-tips', '|', 'expand', 'window', 'edit', '|', 'png', 'svg', '|', 'close', 'close-others', 'close-all']);
+  assert.deepEqual(ids, ['grid', 'legend', 'tipmode', 'clear-tips', 'cursors', 'clear-cursors', '|', 'expand', 'window', 'edit', '|', 'png', 'svg', '|', 'close', 'close-others', 'close-all']);
   assert.match(body, /id: 'grid'[^\n]*checked:/);
   assert.match(body, /id: 'legend'[^\n]*checked:[^\n]*disabled: !\(f && f\.legendAvailable\(\)\)/);
   assert.match(body, /id: 'tipmode'[^\n]*checked: tipMode/);

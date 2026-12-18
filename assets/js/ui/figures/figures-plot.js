@@ -7,6 +7,7 @@ import {plotlyStyle,ptToPx} from '../../graphics/figure-styles.js';
 import {scientificStyle,figureTheme,styledAxes} from './figure-style-adapter.js';
 import { dataTipText } from './figure-datatips.js';
 import { VIRIDIS_COLORS, colormapScale } from './colormaps.js';
+import { cursorLayers } from './figure-cursors.js';
 
 /** Ordem padrão de cores (documentada em docs/SCRIPT-EXECUTION.md): azul, laranja, verde, vermelho do site, mais roxo, ocre e ciano. */
 export const PALETTES = Object.freeze({
@@ -182,9 +183,10 @@ function axisLegend(ax, legendOverride) {
 
 /**
  * Dados e layout do Plotly para a especificação `spec`. `pins` são datatips fixos [{axes, x, y}] (valores dos dados); `gridOverride` e `legendOverride` ('on'|'off'|null) ligam/desligam a grade e a legenda só na visualização;
+ * `cursors` são os cursores A e B [{id, axes, trace, x, y, side}] e `cursorLines` as linhas da leitura (`cursorInside` false: a leitura fica fora do gráfico).
  * `tr` traz os textos {x, y}; `rev` mantém o zoom do usuário entre redesenhos (uirevision).
  */
-export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }, pins = [], rev = '', fmt = (v) => String(Number(v.toPrecision(6))), unitScales = {}, gridOverride = null, legendOverride = null } = {}) {
+export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }, pins = [], rev = '', fmt = (v) => String(Number(v.toPrecision(6))), unitScales = {}, gridOverride = null, legendOverride = null, cursors = [], cursorLines = [], cursorInside = true } = {}) {
   const stylePreset=scientificStyle(spec);theme=figureTheme(theme,spec);
   const data = []; const layout = {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: theme.paper, font: { color: theme.ink, size: 12 },
@@ -242,6 +244,10 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
       bgcolor: theme.paper, bordercolor: theme.blue, borderwidth: 1, borderpad: 3, font: { color: theme.ink, size: 11 }, captureevents: true, align: 'left',
     });
   });
+  if (cursors.length) { // medidor de dois cursores: linhas, marcadores e leitura (figure-cursors.js); saem no PNG e no SVG
+    const layers = cursorLayers(spec, cursors, { theme, text: cursorLines, inside: cursorInside });
+    layout.shapes = layers.shapes; data.push(...layers.traces); layout.annotations.push(...layers.annotations);
+  }
   if(stylePreset){
     const preset=plotlyStyle(stylePreset);
     Object.assign(layout,{font:preset.font,paper_bgcolor:preset.paper_bgcolor,plot_bgcolor:preset.plot_bgcolor,colorway:preset.colorway});
@@ -256,7 +262,7 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
       if(/^polar\d*$/.test(key))for(const q of [ax.angularaxis,ax.radialaxis])Object.assign(q,{tickfont:{size:ptToPx(stylePreset.tickPt)},linewidth:ptToPx(stylePreset.axisPt),ticklen:ptToPx(stylePreset.tickLengthPt)});
     }
     if(layout.legend)Object.assign(layout.legend,preset.legend,{bgcolor:stylePreset.background,bordercolor:stylePreset.ink});
-    for(const a of layout.annotations)if(!a.name?.startsWith('pin:'))a.font={...a.font,size:baseFont,color:stylePreset.ink};
+    for(const a of layout.annotations)if(!a.name?.startsWith('pin:')&&!a.name?.startsWith('cursor:'))a.font={...a.font,size:baseFont,color:stylePreset.ink};
   }
   return JSON.parse(JSON.stringify({ data, layout })); // sem chaves undefined (o Plotly não as aceita em alguns atributos)
 }

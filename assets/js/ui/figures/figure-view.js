@@ -8,12 +8,13 @@ import { hoverPlotlyAt } from '../../presenter/plotly-hover.js?v=1.1.90';
 // Regras (docs/SCRIPT-EXECUTION.md, "Figuras"): a grade do botão e o modo datatip são só visualização e não mudam o runtime.
 import { buildPlot, engineeringAxis, gridState, legendState, legendAvailable } from './figures-plot.js';
 import { nearestPoint } from './figure-nearest.js';
-import { ensureFigureSprite, figureIcon } from './figure-icons.js?v=1.1.57';
+import { cursorLayers, cursorTrace, cursorsApplicable, makeCursor, moveToX, moveBySamples, resampleCursors, readout, CURSOR_IDS } from './figure-cursors.js';
+import { ensureFigureSprite, figureIcon } from './figure-icons.js?v=1.1.184';
 import { hasAxes3d, cellFractions, composeFigureSvg } from './figure-3d-core.js';
 import { createAxes3dView } from './figure-3d.js';
 
 export const LANGS = ['pt-BR', 'en', 'es'];
-export const LOCALES_URL = new URL('./figures-locales.json?v=1.1.57', import.meta.url).href;
+export const LOCALES_URL = new URL('./figures-locales.json?v=1.1.184', import.meta.url).href;
 
 export const el = (tag, cls, attrs = {}) => {
   const e = document.createElement(tag);
@@ -56,7 +57,7 @@ export function registerPlotlyLocales(P, locales) {
  * Campos públicos: id, spec, rev, div, pins, dirty, rendered, gridOverride, legendOverride, wanted (função: ainda vale desenhar?).
  */
 export function createFigureView(ctx, id, spec, div) {
-  const v = { id, spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false, gridOverride: null, legendOverride: null, disposed: false, wanted: () => true,
+  const v = { id, spec, rev: 0, div, pins: [], cursors: [], cursorSel: 'A', dirty: true, bound: false, rendered: false, gridOverride: null, legendOverride: null, disposed: false, wanted: () => true,
     mode: '2d', cells: [], root3: null, sig3: '', cams: new Map(), active3: -1, usedPlotly: false, keyBound: false, unitScales: {}, unitSignature: null };
   let plotOperations = 0;
   const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
@@ -66,6 +67,12 @@ export function createFigureView(ctx, id, spec, div) {
     v.unitScales = {};
     v.cams.clear(); // a câmera do usuário (giro e zoom 3-D) vale até a próxima especificação, como o zoom do Plotly
     v.pins = v.pins.filter((p) => next.axes[p.axes]);
+    if (v.cursors.length) { // nova simulação: os cursores ficam no mesmo X e Y é reamostrado na curva de mesmo nome
+      const r = resampleCursors(v.cursors, next);
+      v.cursors = r.cursors;
+      if (r.lost.length) ctx.announce(ctx.tr('cursorLost', { id: r.lost.join(', ') }));
+      ctx.onCursors && ctx.onCursors(v);
+    }
     v.gridOverride = null; // regra: uma nova especificação do script vale de novo (docs/SCRIPT-EXECUTION.md)
     v.legendOverride = null; // idem para a legenda
   };
@@ -76,6 +83,66 @@ export function createFigureView(ctx, id, spec, div) {
   v.legendAvailable = () => legendAvailable(v.spec);
   v.toggleLegend = () => { v.legendOverride = v.legend() ? 'off' : 'on'; ctx.announce(ctx.tr(v.legend() ? 'legendOnMsg' : 'legendOffMsg')); return v.draw(); };
 
+  // ---- medidor de dois cursores (figure-cursors.js): estado em v.cursors, desenho junto com o gráfico, leitura em linhas de texto
+  const compactLayout = () => !!window.matchMedia && matchMedia('(max-width: 820px)').matches;
+  const cursorLabels = () => ({ t: ctx.tr('curT'), f: ctx.tr('curF'), x: ctx.tr('curX'), y: ctx.tr('curY'), dT: ctx.tr('curDT'), dY: ctx.tr('curDY'), invDT: ctx.tr('curInvDT'), dF: ctx.tr('curDF'), dX: ctx.tr('curDX'),
+    ratio: ctx.tr('curRatio'), decades: ctx.tr('curDecades'), octaves: ctx.tr('curOctaves'), slope: ctx.tr('curSlope') });
+  /** Linhas da leitura (A, B, diferenças) no idioma atual. */
+  v.cursorLines = () => (v.cursors.length ? readout(v.spec, v.cursors, cursorLabels(), ctx.lang()).lines : []);
+  /** No celular a leitura fica numa faixa fora do gráfico (o gráfico é pequeno demais para uma caixa sobre as curvas). */
+  v.readoutBelow = () => compactLayout();
+  const cursorOptions = () => (v.cursors.length ? { cursors: v.cursors, cursorLines: v.cursorLines(), cursorInside: !v.readoutBelow() } : {});
+  v.cursorsApplicable = () => v.mode === '2d' && cursorsApplicable(v.spec);
+  const cursorOn = () => !!(ctx.cursorMode && ctx.cursorMode());
+  let fastBusy = false; let fastAgain = false;
+  /** Redesenho barato durante o arraste: só linhas, marcadores e texto; muda de estrutura (cursor novo/removido) só com o desenho completo. */
+  async function cursorsChanged({ full = false } = {}) {
+    ctx.onCursors && ctx.onCursors(v);
+    if (full || !v.rendered || v.mode !== '2d') return v.draw();
+    if (fastBusy) { fastAgain = true; return undefined; }
+    fastBusy = true;
+    try {
+      do {
+        fastAgain = false;
+        const P = await ctx.getPlotly(); if (v.disposed) return undefined;
+        const layers = cursorLayers(v.spec, v.cursors, { theme: figureTheme(ctx.theme(), v.spec), text: v.cursorLines(), inside: !v.readoutBelow() });
+        const idx = (v.div.data || []).map((t, i) => (t.meta && t.meta.cursor ? i : -1)).filter((i) => i >= 0);
+        const ann = (v.div.layout.annotations || []).findIndex((a) => a.name === 'cursor:readout');
+        if (idx.length !== layers.traces.length || (ann >= 0) !== layers.annotations.length > 0 || idx.some((i, k) => v.div.data[i].meta.cursor !== layers.traces[k].meta.cursor)) { fastBusy = false; return v.draw(); }
+        plotOperations += 1;
+        try {
+          await P.restyle(v.div, { x: layers.traces.map((t) => t.x), y: layers.traces.map((t) => t.y) }, idx);
+          const rel = { shapes: layers.shapes }; if (ann >= 0) rel[`annotations[${ann}].text`] = layers.annotations[0].text;
+          await P.relayout(v.div, rel);
+        } finally { plotOperations -= 1; }
+      } while (fastAgain && !v.disposed);
+    } catch (e) { ctx.onError(e, 'render'); } finally { fastBusy = false; }
+    return undefined;
+  }
+  const announceCursor = (c) => ctx.announce(ctx.tr('cursorAnnounce', { id: c.id, text: readout(v.spec, [c], cursorLabels(), ctx.lang()).lines[0].replace(/^[^:]*: /, '') }));
+  const cursorIndex = (id) => v.cursors.findIndex((c) => c.id === id);
+  /** Clique do medidor sobre uma curva: 1º marca A, 2º marca B, depois move o cursor mais próximo; noutro gráfico recomeça com A. */
+  v.placeCursor = (hit) => {
+    const t = v.spec.axes[hit.axes]?.traces[hit.trace];
+    if (!cursorTrace(t)) return false;
+    const sameAxes = v.cursors.every((c) => c.axes === hit.axes && c.side === hit.side);
+    let id;
+    if (!v.cursors.length || !sameAxes) { id = 'A'; if (v.cursors.length) ctx.announce(ctx.tr('cursorRestart')); v.cursors = []; }
+    else if (v.cursors.length === 1) id = v.cursors[0].id === 'A' ? 'B' : 'A';
+    else {
+      const fl = v.div._fullLayout; const xa = fl[`xaxis${hit.axes ? hit.axes + 1 : ''}`]; const px = (x) => xa._offset + xa.d2p(x);
+      const target = px(hit.x); id = v.cursors.reduce((m, c) => (Math.abs(px(c.x) - target) < Math.abs(px(m.x) - target) ? c : m)).id;
+    }
+    const c = makeCursor(id, hit, v.spec);
+    v.cursors = [...v.cursors.filter((q) => q.id !== id), c].sort((a, b) => CURSOR_IDS.indexOf(a.id) - CURSOR_IDS.indexOf(b.id));
+    v.cursorSel = id;
+    announceCursor(c);
+    cursorsChanged({ full: true });
+    return true;
+  };
+  v.moveCursor = (id, change, { full = false } = {}) => { const i = cursorIndex(id); if (i < 0) return null; v.cursors[i] = change(v.cursors[i]); v.cursorSel = id; cursorsChanged({ full }); return v.cursors[i]; };
+  v.clearCursors = () => { if (!v.cursors.length) return undefined; v.cursors = []; ctx.announce(ctx.tr('cursorsCleared')); return cursorsChanged({ full: true }); };
+
   v.draw = async () => {
     if (v.disposed || !v.wanted()) return;
     if (hasAxes3d(v.spec)) { await draw3(); return; }
@@ -83,7 +150,7 @@ export function createFigureView(ctx, id, spec, div) {
     let P;
     try { P = await ctx.getPlotly(); } catch (e) { ctx.onError(e, 'load'); return; }
     if (v.disposed || !v.wanted()) return;
-    const { data, layout } = buildPlot(v.spec, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: v.pins, rev: String(v.rev), fmt: ctx.num, unitScales: v.unitScales, gridOverride: v.gridOverride, legendOverride: v.legendOverride });
+    const { data, layout } = buildPlot(v.spec, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: v.pins, rev: String(v.rev), fmt: ctx.num, unitScales: v.unitScales, gridOverride: v.gridOverride, legendOverride: v.legendOverride, ...cursorOptions() });
     try {
       // Ignore Plotly relayout events while react() and the matching presentation update run.
       // A queued autorange event here can start a second restyle/relayout against the same plot.
@@ -259,6 +326,7 @@ export function createFigureView(ctx, id, spec, div) {
   function bind() {
     if (v.bound) return;
     v.bound = true;
+    bindCursors();
     v.div.on('plotly_afterplot',()=>{renderMathLabels(v.div).catch(e=>ctx.onError(e,'render'));});
     v.div.on('plotly_hover',()=>{requestAnimationFrame(()=>{if(!v.disposed)renderMathLabels(v.div).catch(()=>{});});});
     v.div.on('plotly_relayout', (ev) => {
@@ -270,7 +338,7 @@ export function createFigureView(ctx, id, spec, div) {
       }
     });
     v.div.on('plotly_click', (ev) => {
-      if (!ctx.tipMode()) return; // modo datatip desligado: clicar num ponto não fixa nada
+      if (!ctx.tipMode() || cursorOn()) return; // modo datatip desligado (ou medidor ligado): clicar num ponto não fixa nada
       const p = ev && ev.points && ev.points[0];
       if (!p || !p.data || !p.data.meta || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
       v.togglePin(p.data.meta.axes, p.x, p.y, p.data.meta.side === 'right' ? 'right' : 'left', p.data.meta.trace, p.pointNumber);
@@ -278,6 +346,67 @@ export function createFigureView(ctx, id, spec, div) {
     v.div.on('plotly_clickannotation', (ev) => { // clicar num datatip fixo o remove, com o modo ligado ou não
       const m = /^pin:(\d+)$/.exec((ev && ev.annotation && ev.annotation.name) || '');
       if (m) { v.pins.splice(Number(m[1]), 1); ctx.announce(ctx.tr('pinRemoved')); v.draw(); }
+    });
+  }
+
+  // Ferramenta Cursores: o arraste que começa sobre um cursor o move (o Plotly não recebe o gesto); fora dele, o arraste continua sendo zoom/pan.
+  // Um toque ou clique sem movimento marca A, B ou move o cursor mais próximo. Teclado: [ e ] escolhem A ou B; setas andam uma amostra (Shift: 10).
+  function cursorPixel(c) {
+    const fl = v.div._fullLayout; const n = c.axes ? c.axes + 1 : ''; const xa = fl && fl[`xaxis${n}`]; const ya = fl && fl[`yaxis${n}`];
+    if (!xa || !ya || typeof xa.d2p !== 'function') return null;
+    return { x: xa._offset + xa.d2p(c.x), top: ya._offset, bottom: ya._offset + ya._length, xa };
+  }
+  function cursorAt(e) {
+    const r = v.div.getBoundingClientRect(); const px = e.clientX - r.left; const py = e.clientY - r.top;
+    const tol = e.pointerType === 'touch' ? 20 : 10;
+    let best = null;
+    for (const c of v.cursors) {
+      const p = cursorPixel(c); if (!p) continue;
+      const d = Math.abs(px - p.x);
+      if (d <= tol && py >= p.top - tol && py <= p.bottom + tol && (!best || d < best.d)) best = { c, d };
+    }
+    return best && best.c;
+  }
+  function bindCursors() {
+    if (typeof v.div.addEventListener !== 'function') return; // testes sem DOM
+    let swallow = false;
+    const stop = (e) => { if (swallow) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); } };
+    v.div.addEventListener('mousedown', stop, true); v.div.addEventListener('touchstart', stop, { capture: true, passive: false });
+    v.div.addEventListener('pointerdown', (e) => {
+      if (!cursorOn() || v.mode !== '2d' || !v.rendered || (e.pointerType === 'mouse' && e.button !== 0) || !e.isPrimary) return;
+      const grab = cursorAt(e);
+      const down = { x0: e.clientX, y0: e.clientY, grab, moved: false };
+      swallow = !!grab;
+      if (grab) { e.preventDefault(); v.cursorSel = grab.id; }
+      const move = (m) => {
+        if (!down.moved && Math.hypot(m.clientX - down.x0, m.clientY - down.y0) <= 4) return;
+        down.moved = true;
+        if (!down.grab) return;
+        const p = cursorPixel(down.grab); if (!p) return;
+        const r = v.div.getBoundingClientRect();
+        v.moveCursor(down.grab.id, (c) => moveToX(c, v.spec, p.xa.p2d(m.clientX - r.left - p.xa._offset)));
+        down.grab = v.cursors[cursorIndex(down.grab.id)] || down.grab;
+      };
+      const end = (u) => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+        swallow = false;
+        if (u.type === 'pointercancel') return;
+        if (!down.moved) { const at = v.curveAt(u.clientX, u.clientY); if (at) v.placeCursor(at); } else if (down.grab) announceCursor(v.cursors[cursorIndex(down.grab.id)] || down.grab);
+      };
+      addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    }, true);
+    v.div.addEventListener('keydown', (e) => {
+      if (!v.cursors.length || v.mode !== '2d' || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === '[' || e.key === ']') {
+        const id = e.key === '[' ? 'A' : 'B';
+        if (cursorIndex(id) >= 0) { v.cursorSel = id; announceCursor(v.cursors[cursorIndex(id)]); }
+        e.preventDefault(); return;
+      }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const id = cursorIndex(v.cursorSel) >= 0 ? v.cursorSel : v.cursors[0].id;
+      const c = v.moveCursor(id, (q) => moveBySamples(q, v.spec, (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)));
+      if (c) announceCursor(c);
+      e.preventDefault(); e.stopPropagation();
     });
   }
 
@@ -310,7 +439,7 @@ export function createFigureView(ctx, id, spec, div) {
     const r = v.div.getBoundingClientRect(); const px = clientX - r.left; const py = clientY - r.top;
     const curves = []; const src = [];
     for (const t of v.div.data) {
-      if (!t.meta || t.meta.polar || (t.type !== 'scatter' && t.type !== 'bar') || t.hoverinfo === 'skip' || t.visible === 'legendonly' || !Array.isArray(t.x)) continue;
+      if (!t.meta || t.meta.polar || t.meta.cursor || (t.type !== 'scatter' && t.type !== 'bar') || t.hoverinfo === 'skip' || t.visible === 'legendonly' || !Array.isArray(t.x)) continue;
       const xa = fl[`xaxis${(t.xaxis || 'x').slice(1)}`]; const ya = fl[`yaxis${(t.yaxis || 'y').slice(1)}`];
       if (!xa || !ya || typeof xa.d2p !== 'function') continue;
       const xs = t.x.map((x) => (Number.isFinite(x) ? xa._offset + xa.d2p(x) : NaN)); const ys = t.y.map((y) => (Number.isFinite(y) ? ya._offset + ya.d2p(y) : NaN));
@@ -395,6 +524,7 @@ export function createFigureView(ctx, id, spec, div) {
 const BUTTONS = {
   grid: { icon: 'f-grid', key: 'grid', tip: 'gridTip', id: 'grid', toggle: true },
   tip: { icon: 'f-tip', key: 'tipMode', tip: 'tipModeTip', id: 'tipmode', toggle: true },
+  cursors: { icon: 'f-cursor', key: 'cursors', tip: 'cursorsTip', id: 'cursors', toggle: true },
   clear: { icon: 'f-tip-clear', key: 'clearTips', tip: 'clearTipsTip', id: 'clear-tips' },
   png: { icon: 'f-png', key: 'exportPng', tip: 'exportPngTip', id: 'export' },
   expand: { icon: 'f-expand', key: 'expand', tip: 'expandTip', id: 'expand' },
@@ -427,9 +557,10 @@ export function createToolbar(ctx, { names, actions, prefix = 'fig-', titles = f
       if (titles) btns[n].title = t; else btns[n].dataset.tip = t;
     }
   };
-  /** `state`: {has: há figura, grid, tip, pins}. */
+  /** `state`: {has: há figura, grid, tip, pins, cursors: ferramenta ligada, cursorsOk: a figura aceita cursores}. */
   const refresh = (state) => {
     for (const n of names) if (n !== 'close') btns[n].disabled = !state.has;
+    if (btns.cursors) { btns.cursors.setAttribute('aria-pressed', String(!!state.cursors)); btns.cursors.disabled = !state.has || state.cursorsOk === false; }
     if (btns.grid) btns.grid.setAttribute('aria-pressed', String(!!state.grid));
     if (btns.tip) btns.tip.setAttribute('aria-pressed', String(!!state.tip));
   };

@@ -5,7 +5,7 @@
 // EEVL Scripts -> {type:'state', fig, spec|null, lang, theme} | {type:'prefs', lang, theme} | {type:'studio'}. Sem estilos nem scripts inline (CSP).
 import { loadPlotly, FIGURE_CHANNEL } from './figures.js?v=1.1.183';
 import { DEFAULT_THEME } from './figures-plot.js';
-import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js?v=1.1.90';
+import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js?v=1.1.184';
 
 const fig = Number(new URLSearchParams(location.search).get('fig'));
 const wid = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -19,7 +19,7 @@ root.lang = ['pt-BR', 'en', 'es'].includes(savedLang) ? savedLang : nav.startsWi
 const savedTheme = store.get('eevl-theme');
 root.dataset.theme = savedTheme === 'dark' || (savedTheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
 
-let locales = null; let plotly = null; let tipMode = true; let view = null; let gotState = false;
+let locales = null; let plotly = null; let tipMode = true; let cursorMode = false; let view = null; let gotState = false;
 const tr = makeTr(() => locales);
 const num = (v) => new Intl.NumberFormat('en', { maximumSignificantDigits: 6, useGrouping: false }).format(v);
 
@@ -33,27 +33,37 @@ const note = el('p', 's-fig-note');
 const state = { renders: 0, exports: [], errors: [] };
 
 const ctx = {
-  tr, theme: () => readTheme(DEFAULT_THEME), lang: currentLang, num, announce, tipMode: () => tipMode, defaults: DEFAULT_THEME,
+  tr, theme: () => readTheme(DEFAULT_THEME), lang: currentLang, num, announce, tipMode: () => tipMode, cursorMode: () => cursorMode, defaults: DEFAULT_THEME,
+  onCursors: () => { refresh(); renderNote(); },
   getPlotly: async () => { if (!plotly) { plotly = await loadPlotly(); registerPlotlyLocales(plotly, locales); } return plotly; },
   onError: (e, kind) => { state.errors.push(String(e)); msg.hidden = false; msg.textContent = kind === 'load' ? tr('loadFailed') : tr('renderFailed', { message: e.message || e }); },
   onDrawn: () => { state.renders += 1; refresh(); },
   onExport: (i) => state.exports.push(i),
 };
-const tools = createToolbar(ctx, { names: ['grid', 'tip', 'clear', 'png'], prefix: 'figwin-', titles: true, actions: {
+const tools = createToolbar(ctx, { names: ['grid', 'tip', 'cursors', 'clear', 'png'], prefix: 'figwin-', titles: true, actions: {
   grid: () => { if (view) { view.toggleGrid(); refresh(); } },
-  tip: () => { tipMode = !tipMode; announce(tr(tipMode ? 'tipOnMsg' : 'tipOffMsg')); refresh(); },
+  tip: () => { tipMode = !tipMode; if (tipMode) cursorMode = false; announce(tr(tipMode ? 'tipOnMsg' : 'tipOffMsg')); refresh(); },
+  cursors: () => {
+    if (!cursorMode && view && !view.cursorsApplicable()) { announce(tr('cursorsNA')); return; }
+    cursorMode = !cursorMode; if (cursorMode) tipMode = false;
+    announce(tr(cursorMode ? 'cursorsOnMsg' : 'cursorsOffMsg')); refresh();
+  },
   clear: () => { if (view) { view.clearPins(); refresh(); } },
   png: () => { view && view.exportPng().catch((e) => state.errors.push(String(e))); },
 } });
 head.append(h1, tools.root);
 document.body.append(head, main, msg, note, live);
 
-function refresh() { tools.refresh({ has: !!view && !view.hidden, grid: view ? view.grid() : false, tip: tipMode, pins: view ? view.pins.length : 0 }); }
+function refresh() { tools.refresh({ has: !!view && !view.hidden, grid: view ? view.grid() : false, tip: tipMode, pins: view ? view.pins.length : 0, cursors: cursorMode, cursorsOk: view ? view.cursorsApplicable() : true }); }
+function renderNote() {
+  const below = view && !view.hidden && view.cursors.length && view.readoutBelow() ? view.cursorLines().join('  ·  ') : '';
+  note.textContent = below || (view && !view.hidden ? tr('hint') : '');
+}
 function retext() {
   if (!locales) return;
   document.title = tr('winTitle', { n: fig });
   h1.textContent = tr('winTitle', { n: fig });
-  tools.retext(); note.textContent = view && !view.hidden ? tr('hint') : '';
+  tools.retext(); renderNote();
   if (!gotState) msg.textContent = tr('winWaiting');
   refresh();
 }
@@ -75,8 +85,10 @@ function onState(m) {
   if (!view) {
     const div = el('div', 's-fig-plot s-figwin-plot', { role: 'img', 'aria-label': tr('figCanvas', { n: fig }), 'data-fig': String(fig) });
     main.appendChild(div);
+    div.tabIndex = 0;
     view = createFigureView(ctx, fig, m.spec, div);
   } else { view.setSpec(m.spec); view.div.hidden = false; }
+  if (Array.isArray(m.cursors)) view.cursors = m.cursors.map((c) => ({ ...c })); // o painel é a fonte dos cursores
   view.hidden = false;
   retext(); refresh();
   view.draw();
@@ -85,12 +97,13 @@ if (channel) {
   channel.onmessage = (ev) => {
     const m = ev.data || {};
     if (m.type === 'state' && m.fig === fig) onState(m);
+    else if (m.type === 'cursors' && m.fig === fig && view && Array.isArray(m.cursors)) { view.cursors = m.cursors.map((c) => ({ ...c })); view.draw(); renderNote(); }
     else if (m.type === 'prefs') { applyPrefs(m); }
     else if (m.type === 'studio') hello();
   };
 }
 new MutationObserver(() => { retext(); if (view && !view.hidden) { view.rendered = false; view.draw(); } }).observe(root, { attributes: true, attributeFilter: ['lang', 'data-theme'] });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && view && view.pins.length) { e.preventDefault(); view.clearPins(); refresh(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && view && (view.cursors.length || view.pins.length)) { e.preventDefault(); if (view.cursors.length) view.clearCursors(); else view.clearPins(); refresh(); } });
 addEventListener('pagehide', () => { channel && channel.postMessage({ type: 'bye', fig, wid }); });
 
 loadLocales().then((j) => { locales = j; retext(); }).catch((e) => state.errors.push(String(e)));
