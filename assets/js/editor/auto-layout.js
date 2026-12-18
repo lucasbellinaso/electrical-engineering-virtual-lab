@@ -286,7 +286,15 @@ export function layoutMetrics(state, registry) {
     const H = a.h ? a : b, V = a.h ? b : a;
     if (V.x0 > H.x0 && V.x0 < H.x1 && H.y0 > V.y0 && H.y0 < V.y1) crossings++;
   }
-  return {wires: state.wires.length, junctions: state.junctions.length, length, bends, crossings};
+  // pins of one net that lie on a wire of another net (they read as a connection)
+  let pinsOnWire = 0;
+  const pinNet = new Map();
+  for (const n of nets) for (const r of n.ports) pinNet.set(`${r.componentId}.${r.portId}`, n.id);
+  for (const c of state.components) for (const port of componentPorts(registry, c)) {
+    const at = transformPoint(port.offset, c.rotation, c.mirror, c.position), own = pinNet.get(`${c.id}.${port.id}`);
+    if (segs.some((g) => g.net !== own && at.x >= g.x0 && at.x <= g.x1 && at.y >= g.y0 && at.y <= g.y1)) pinsOnWire++;
+  }
+  return {wires: state.wires.length, junctions: state.junctions.length, length, bends, crossings, pinsOnWire};
 }
 /** Routing class of a port: 'power' (electrical domain), 'mechanical', 'thermal' or 'signal'. Power wires are routed first and bend / cross least. */
 export function portClass(port) {
@@ -388,12 +396,19 @@ export function completeParams(registry, type, given = {}) {
  */
 export function autoLayout(args) {
   if (args.options?.orient === false) return autoLayoutOnce(args);
-  const plain = autoLayoutOnce({...args, options: {...args.options, orient: false}});
-  let oriented = null;
-  try { oriented = autoLayoutOnce({...args, options: {...args.options, orient: true}}); } catch { return plain; }
-  // keep the oriented layout only when it is not worse than the plain one (length + bends + crossings, with a warning count as the tie-break)
-  const score = (r) => r.stats.length + 60 * r.stats.bends + 300 * r.stats.crossings + 1000 * r.warnings.length;
-  return score(oriented) < score(plain) ? oriented : plain;
+  const once = (orient, shaftSlack = 0) => autoLayoutOnce({...args, options: {...args.options, orient, shaftSlack}});
+  // length + bends + crossings; a warning, a pin lying on a foreign wire or a shaft that could not be drawn straight count a lot more
+  const score = (r) => r.stats.length + 60 * r.stats.bends + 300 * r.stats.crossings + 1000 * r.warnings.length + 600 * (r.stats.pinsOnWire ?? 0) + 8000 * (r.stats.shaftsOpen ?? 0);
+  const best = (slack) => {
+    const plain = once(false, slack);
+    let oriented = null;
+    try { oriented = once(true, slack); } catch { return plain; }
+    return score(oriented) < score(plain) ? oriented : plain;   // the oriented layout only when it is not worse than the plain one
+  };
+  let winner = best(0);
+  // a pin that ended on a foreign wire: more distance between the components of a shaft changes the room of the other wires and may clear it
+  if (winner.stats.pinsOnWire) for (const slack of [20, 60]) { const r = best(slack); if (score(r) < score(winner)) winner = r; if (!winner.stats.pinsOnWire) break; }
+  return winner;
 }
 function autoLayoutOnce({registry, netlist, previous = null, positions = {}, options = {}}) {
   const G = options.grid ?? G_DEFAULT;
@@ -405,6 +420,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const routerKind = options.router ?? 'grid';
   const namedNets = new Set(options.namedNets ?? []);
   const warnings = [];
+  let shaftsOpen = 0;                          // shafts (mechanical nets) that could not be drawn straight
   const labels = findLabelTypes(registry);
   const isLabelType = (t) => !!registry.getType(t).netLabel;
 
@@ -493,6 +509,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     else incrementalPlacement(todo);
   }
   if (options.orient === true && todo.length) orientComponents(todo);
+  if (todo.length) alignShafts(todo);
   for (const c of comps.values()) { const p = placement.get(c.id); c.position = {x: p.x, y: p.y}; c.rotation = p.rotation; c.mirror = p.mirror; }
 
   /* ---------- 5. document pieces that survive; counters ---------- */
@@ -665,6 +682,8 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const labelCapable = (n) => {
     const kinds = new Set(n.pins.map((p) => (p.port.kind === 'electrical' ? 'e' : 's')));
     if (kinds.size !== 1) return false;
+    // a shaft (rotational mechanical net) is never drawn with net labels, only with wire; unless the net was named by the user (namedNets)
+    if (!isNamed(n) && n.pins.some((p) => p.port.domain === 'mechanical')) return false;
     return kinds.has('e') ? new Set(n.pins.map(domainOf)).size === 1 && labels.phys.has(n.pins[0].port.domain) : !!(labels.goto && labels.from);
   };
   const backward = (n) => {
@@ -729,7 +748,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const {state} = fromJSON(documentJSON, registry);
   assertConnectivity(state, registry, nets, groundSet, refNames);
   const m = layoutMetrics(state, registry);
-  Object.assign(stats, {wires: m.wires, junctions: m.junctions, crossings: m.crossings, length: m.length, bends: m.bends, warnings: warnings.length});
+  Object.assign(stats, {wires: m.wires, junctions: m.junctions, crossings: m.crossings, length: m.length, bends: m.bends, pinsOnWire: m.pinsOnWire, shaftsOpen, warnings: warnings.length});
   return {document: documentJSON, stats, warnings};
 
   /* ---------------------------------------------------------------------------------------------------------------- */
@@ -881,6 +900,90 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
         }
         if (best.pl !== base && start - best.cost > MARGIN) placement.set(c.id, best.pl);
       }
+    }
+  }
+  /**
+   * Shafts do not bend (a rotational wire is a straight segment between collinear pins; a gearbox is what turns the direction). After placement and
+   * orientation, every two-pin mechanical net between components placed here is made straight: starting from a component that stays put, its neighbour
+   * across the shaft takes the orientation (only when `options.orient === true`) and the distance along the shaft that put the two pins on one line facing
+   * each other, without overlapping another body or having a body on the segment. Chains and 90-degree gearboxes follow link by link. A shaft that cannot
+   * be aligned (pins already placed by the caller or by `previous`, a net of three or more pins, a loop) stays as it is and gets a warning.
+   */
+  function alignShafts(list) {
+    const movable = new Set(list.map((c) => c.id)), isMech = (p) => p.port.domain === 'mechanical';
+    const links = [];
+    for (const n of nets.values()) {
+      if (n.reference || n.pins.length < 2 || !n.pins.every(isMech)) continue;
+      const pins = n.pins;
+      if (pins.length === 2 && pins[0].comp.id !== pins[1].comp.id) links.push({net: n, pins});
+      else { shaftsOpen++; warnings.push(`rede ${n.name}: eixo com ${pins.length} pinos não pode ser traçado sem curvas`); }
+    }
+    if (!links.length) return;
+    const placedOf = (c, pl) => ({...c, position: {x: pl.x, y: pl.y}, rotation: pl.rotation, mirror: pl.mirror});
+    const exitOf = (c, port, pl) => { const pc = placedOf(c, pl); return portExit(registry, pc, port, boxOf(pc, sizeOf(c))); };
+    const anchored = new Set([...comps.keys()].filter((id) => !movable.has(id)));
+    const touched = new Set(links.flatMap((l) => l.pins.map((p) => p.comp.id)));
+    const pending = new Set(links);
+    const attach = (a, b) => {   // a: anchored pin, b: pin of the component to move
+      const ca = a.comp, cb = b.comp, ea = exitOf(ca, a.port, placement.get(ca.id));
+      const base = placement.get(cb.id), desc = registry.getType(cb.type);
+      const cur = exitOf(cb, b.port, base), Lcur = (cur.pos.x - ea.pos.x) * ea.dir[0] + (cur.pos.y - ea.pos.y) * ea.dir[1] + (options.shaftSlack ?? 0);
+      const orients = [{pl: base, change: 0}];
+      if (options.orient === true && !(desc.dynamicPorts && JSON.stringify(desc.portsFor(cb.params ?? {})) !== JSON.stringify(desc.ports))) {
+        for (const mirror of [false, true]) for (const rot of [0, 90, 180, 270]) {
+          if (mirror === base.mirror && rot === base.rotation) continue;
+          let q = {position: {x: base.x, y: base.y}, rotation: base.rotation, mirror: base.mirror};
+          try {
+            if (mirror !== base.mirror) q = placementAfter(desc, q, 'mirror');
+            const turn = (rot - q.rotation + 360) % 360;
+            if (turn) q = placementAfter(desc, q, {rotate: turn});
+          } catch { continue; }
+          if (q.rotation === rot && q.mirror === mirror) orients.push({pl: {x: q.position.x, y: q.position.y, rotation: rot, mirror}, change: 1});
+        }
+      }
+      const others = [...placement.entries()].filter(([id]) => id !== cb.id).map(([id, p]) => boxOf(placedOf(comps.get(id), p), sizeOf(comps.get(id))));
+      const cands = [];
+      for (const o of orients) {
+        const eb = exitOf(cb, b.port, o.pl);
+        if (eb.dir[0] !== -ea.dir[0] || eb.dir[1] !== -ea.dir[1]) continue;
+        for (let L = 40; L <= 400; L += G) {
+          const tx = ea.pos.x + ea.dir[0] * L, ty = ea.pos.y + ea.dir[1] * L, dx = tx - eb.pos.x, dy = ty - eb.pos.y;
+          if (dx % G || dy % G) continue;
+          cands.push({pl: {x: o.pl.x + dx, y: o.pl.y + dy, rotation: o.pl.rotation, mirror: o.pl.mirror}, cost: o.change * 30 + Math.abs(L - Math.max(40, Lcur)) / 10 + (Math.abs(dx) + Math.abs(dy)) / 40, a: ea.pos, bpos: {x: tx, y: ty}});
+        }
+      }
+      cands.sort((u, v) => u.cost - v.cost);
+      for (const k of cands) {
+        const box = boxOf(placedOf(cb, k.pl), sizeOf(cb));
+        if (others.some((o) => box.x0 < o.x1 + 20 && o.x0 < box.x1 + 20 && box.y0 < o.y1 + 20 && o.y0 < box.y1 + 20)) continue;
+        const sx0 = Math.min(k.a.x, k.bpos.x), sx1 = Math.max(k.a.x, k.bpos.x), sy0 = Math.min(k.a.y, k.bpos.y), sy1 = Math.max(k.a.y, k.bpos.y);
+        if (others.some((o) => o.x0 < sx1 && sx0 < o.x1 && o.y0 < sy1 && sy0 < o.y1)) continue;   // another body on the shaft
+        placement.set(cb.id, k.pl);
+        return true;
+      }
+      return false;
+    };
+    for (;;) {
+      let progress = false;
+      for (const l of [...pending]) {
+        const [p, q] = l.pins, ap = anchored.has(p.comp.id), aq = anchored.has(q.comp.id);
+        if (ap && aq) { pending.delete(l); if (!shaftStraight(p, q)) { shaftsOpen++; warnings.push(`rede ${l.net.name}: eixo entre ${p.ref} e ${q.ref} não pôde ser alinhado (componentes fixos)`); } continue; }
+        if (!ap && !aq) continue;
+        const [a, b] = ap ? [p, q] : [q, p];
+        pending.delete(l); progress = true;
+        if (attach(a, b)) anchored.add(b.comp.id);
+        else { anchored.add(b.comp.id); shaftsOpen++; warnings.push(`rede ${l.net.name}: sem espaço para alinhar o eixo entre ${a.ref} e ${b.ref}`); }
+      }
+      if (progress) continue;
+      // nothing is anchored in the remaining chains: the first component (netlist order) stays and the others follow
+      const next = [...pending][0];
+      if (!next) break;
+      anchored.add(next.pins[0].comp.id);
+    }
+    void touched;
+    function shaftStraight(p, q) {
+      const a = exitOf(p.comp, p.port, placement.get(p.comp.id)), b = exitOf(q.comp, q.port, placement.get(q.comp.id));
+      return (a.pos.x === b.pos.x || a.pos.y === b.pos.y) && a.dir[0] === -b.dir[0] && a.dir[1] === -b.dir[1];
     }
   }
   /** Places components next to the neighbours that already have a position. */
