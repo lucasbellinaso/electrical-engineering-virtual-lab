@@ -247,6 +247,14 @@ const DRAW = {
     shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M30 52V60`); add('circle', {...dot([cx, cy], r)});
     text('PM', cx, cy - 6, 12); text('3~', cx, cy + 8, 10);
   },
+  // wound-field synchronous machine: as the PM one, the field winding enters from the top (f, fn) through a coil to the rotor
+  wfsm: (g) => {
+    const {path, add, text} = g;
+    const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1), top = (x) => +(cy - Math.sqrt(r * r - (x - cx) ** 2)).toFixed(1);
+    shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M30 52V60`); add('circle', {...dot([cx, cy], r)});
+    path(`M20 0V${top(20)}M40 0V${top(40)}`);
+    text('SM', cx, cy - 4, 12); text('3~', cx, cy + 10, 10);
+  },
   // a wheel (seen from the side) on the shaft
   inertia: (g) => { shaft(g, 'M0 20H24M36 20H60'); g.add('rect', {x: 24, y: 2, width: 12, height: 36, rx: 3}); g.path('M30 2V38', {'stroke-width': 0.8}); },
   // external torque: turning arrow around the shaft, which goes through; its casing is grounded below, at 90 degrees to the shaft

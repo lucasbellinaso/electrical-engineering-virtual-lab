@@ -830,7 +830,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         const s = outSigOf(c, 'y');
         blocks.push({ id: c.id, type: 'constant', comp: { ...c, params: { value: 0 } }, outSig: [s], inSig: [] });
       }
-    } else if (c.type === 'pmsm') {   // ângulo elétrico do rotor (saída de sinal opcional)
+    } else if (c.type === 'pmsm' || c.type === 'wfsm') {   // ângulo elétrico do rotor (saída de sinal opcional)
       const s = outSigOf(c, 'theta');
       scalarSigs.push(s); thetaSig.set(c.id, s); record([`${c.id}.theta`], s);
     } else if (SIGNAL_SOURCE_SENSORS.has(c.type)) {
@@ -1158,7 +1158,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'ammeter':
         E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: 0, input: zero(E, 'e0') });
         E.probes.push({ id: `${id}.i`, type: 'i', element: id }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.i` }); break;
-      case 'induction_motor': case 'dc_machine': case 'pmsm': {
+      case 'induction_motor': case 'dc_machine': case 'pmsm': case 'wfsm': {
         const base = E.inputs.length, shaft = node(c, 'shaft');
         let motor, nph, nodes;
         if (t === 'induction_motor') {
@@ -1166,15 +1166,16 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
           for (const k of ['Rs', 'Rr', 'Ls', 'Lr', 'Lm', 'p']) mp[k] = num(c, k);
           mp.Rc = optNum(c, 'Rc');
           motor = createInductionMotor(mp); nph = 3;
-        } else if (t === 'pmsm') {
-          motor = createPmsm({ Rs: num(c, 'Rs'), Ls: optNum(c, 'Ls'), Ld: optNum(c, 'Ld'), Lq: optNum(c, 'Lq'), lambda: num(c, 'lambda'), p: num(c, 'p'), theta0: num(c, 'theta0') * Math.PI / 180, Rc: optNum(c, 'Rc') }); nph = 3;
+        } else if (t === 'pmsm' || t === 'wfsm') {   // wfsm: campo externo (Rf, Lf, Maf), com ou sem ímã (lambda)
+          const field = t === 'wfsm' ? { Rf: num(c, 'Rf'), Lf: num(c, 'Lf'), Maf: num(c, 'Maf') } : undefined;
+          motor = createPmsm({ Rs: num(c, 'Rs'), Ls: optNum(c, 'Ls'), Ld: optNum(c, 'Ld'), Lq: optNum(c, 'Lq'), lambda: field ? (optNum(c, 'lambda') ?? 0) : num(c, 'lambda'), p: num(c, 'p'), theta0: num(c, 'theta0') * Math.PI / 180, Rc: optNum(c, 'Rc'), ...(field ? { field } : {}) }); nph = 3;
         } else { motor = createDcMachine({ Ra: num(c, 'Ra'), La: num(c, 'La'), k: num(c, 'k') }); nph = 1; }
-        for (let k = 0; k < nph; k++) addIn(E, { kind: 'none' });
+        for (let k = 0; k < nph + (motor.hasField ? 1 : 0); k++) addIn(E, { kind: 'none' });   // fem de cada fase (+ a do campo)
         if (nph === 3) {
-          nodes = { a: node(c, 'a'), b: node(c, 'b'), c: node(c, 'c') };
+          nodes = { a: node(c, 'a'), b: node(c, 'b'), c: node(c, 'c'), ...(motor.hasField ? { f: node(c, 'f'), fn: node(c, 'fn') } : {}) };
           E.elements.push(...motor.electricalElements(id, nodes, base, { rpar: c.params.rpar ? num(c, 'rpar') : undefined }));
         } else E.elements.push(...motor.electricalElements(id, { a: node(c, 'a'), b: node(c, 'b') }, base));
-        const phs = nph === 3 ? ['a', 'b', 'c'] : ['a'];
+        const phs = nph === 3 ? ['a', 'b', 'c', ...(motor.hasField ? ['f'] : [])] : ['a'];
         const cur = (k) => (motor.currentElements ? motor.currentElements(id)[k] : `${id}_L${phs[k]}`);   // corrente do ramo da máquina (fluxo e torque)
         const iNames = phs.map((ph) => `${id}.i${ph}`);   // sinais `<id>.ia…`: corrente do terminal (igual à do ramo, salvo com perdas no ferro)
         const term = motor.terminalElements ? motor.terminalElements(id) : null;

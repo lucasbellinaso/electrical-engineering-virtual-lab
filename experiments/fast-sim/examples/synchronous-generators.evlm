@@ -1,0 +1,188 @@
+% EEVL Fast Sim: três geradores síncronos de campo externo em paralelo (acoplamento eletromecânico), com regulação de frequência (60 Hz) e de tensão (220 V).
+% Cada unidade geradora é o submodelo gen_unit: máquina, fonte de torque como acionador primário (turbina + distúrbio de torque), regulador de velocidade, AVR e medição de potência.
+model synchronous-generators
+  title en 'Three synchronous generators in parallel (governor, AVR, secondary control)'
+  title pt-BR 'Três geradores síncronos em paralelo (regulador de velocidade, AVR e controle secundário)'
+  title es 'Tres generadores síncronos en paralelo (regulador de velocidad, AVR y control secundario)'
+  description en 'Three identical 15 kVA round-rotor synchronous machines with external field, driven by torque sources (a first-order turbine model plus torque disturbances) as prime movers, feed an unbalanced resistive load and a three-phase induction motor started from the bus. Each unit (submodel gen_unit) has a speed governor with droop and a proportional AVR with transient gain reduction and exciter; a central generation control (AGC, integral) restores 60 Hz and a central voltage control (integral) restores 220 V line-to-line, as in the ANATEM manual models (DRGV, DRGT, AGC and CCT, simplified).'
+  description pt-BR 'Três máquinas síncronas idênticas de 15 kVA, de rotor liso e campo externo, acionadas por fontes de torque (turbina de primeira ordem mais distúrbios de torque) como máquinas primárias, alimentam uma carga resistiva desbalanceada e um motor de indução trifásico partido no barramento. Cada unidade (submodelo gen_unit) tem regulador de velocidade com estatismo e AVR proporcional com redução transitória de ganho e excitatriz; um controle automático de geração (CAG, integral) restitui 60 Hz e um controle centralizado de tensão (CCT, integral) restitui 220 V de linha, como nos modelos do manual do ANATEM (DRGV, DRGT, CAG e CCT, simplificados).'
+  description es 'Tres máquinas síncronas idénticas de 15 kVA, de rotor liso y campo externo, accionadas por fuentes de par (turbina de primer orden más perturbaciones de par) como máquinas primarias, alimentan una carga resistiva desbalanceada y un motor de inducción trifásico arrancado en la barra. Cada unidad (submodelo gen_unit) tiene regulador de velocidad con estatismo y AVR proporcional con reducción transitoria de ganancia y excitatriz; un control automático de generación (CAG, integral) restituye 60 Hz y un control centralizado de tensión (CCT, integral) restituye 220 V de línea, como en los modelos del manual de ANATEM (DRGV, DRGT, CAG y CCT, simplificados).'
+  parameters
+    Vn = 220   % [V] tensão nominal de linha (rms)
+    fn = 60   % [Hz] frequência nominal
+    pp = 2   % pares de polos de cada máquina (1800 rpm)
+    P0 = 0.5   % [pu] referência de carga das unidades (ligada com a carga)
+    Kcag = 0.1   % [pu/s por rad/s] ganho integral do CAG
+    Tm = 0.05   % [s] transdutor de tensão
+    Kcct = 0.5   % [V/(V s)] ganho integral do CCT
+    Dvmax = 20   % [V] faixa do CCT
+    Ra = 2.2   % [ohm] carga resistiva fase a
+    Rb = 2.8   % [ohm] carga resistiva fase b
+    Rc = 3.5   % [ohm] carga resistiva fase c
+    t_load = 3   % [s] fechamento da carga resistiva
+    t_motor = 9   % [s] partida do motor de indução
+    Tload = 12   % [N m] torque de carga do motor
+    t_d2 = 14   % [s] distúrbio de torque na unidade 2
+    dT2 = -20   % [N m] degrau de torque da turbina 2
+    t_d3 = 18   % [s] distúrbio de torque na unidade 3
+    dT3 = 15   % [N m] degrau de torque da turbina 3
+  end
+  init
+    w0 = 2*pi*fn/pp;                 % velocidade mecânica síncrona (rad/s)
+  end
+  netlist
+    % --- unidades geradoras em paralelo no barramento A-B-C ---
+    G1 = sub.gen_unit(a=A, b=B, c=C, vrefc=vrefc, vtf=vtf, pc=pc, w=w1, Pg=Pg1, np=pp, f_e=fn, t_dist=1e9, dT=0)
+    G2 = sub.gen_unit(a=A, b=B, c=C, vrefc=vrefc, vtf=vtf, pc=pc, w=w2, Pg=Pg2, np=pp, f_e=fn, t_dist=t_d2, dT=dT2)
+    G3 = sub.gen_unit(a=A, b=B, c=C, vrefc=vrefc, vtf=vtf, pc=pc, w=w3, Pg=Pg3, np=pp, f_e=fn, t_dist=t_d3, dT=dT3)
+    % --- medição da tensão do barramento (média das tensões de linha) ---
+    VMa  = voltmeter(p=A, n=B, v=vab)
+    VMb  = voltmeter(p=B, n=C, v=vbc)
+    VMc  = voltmeter(p=C, n=A, v=vca)
+    RMa  = rms_mean(u=vab, rms=rab)
+    RMb  = rms_mean(u=vbc, rms=rbc)
+    RMc  = rms_mean(u=vca, rms=rca)
+    SVT  = sum(u1=rab, u2=rbc, u3=rca, y=vsum, signs='+++')
+    GVT  = gain(u=vsum, y=vt, K=1/3)
+    FVT  = tf(u=vt, y=vtf, num='[1]', den='[Tm 1]')
+    % --- controle centralizado de tensão (CCT) ---
+    RVS  = ramp(y=vsr, slope=Vn/2, t0=0.1)
+    LVS  = saturation(u=vsr, y=vset, lower=0, upper=Vn)
+    CEV  = sum(u1=vset, u2=vtf, y=evc, signs='+-')
+    CIV  = integrator(u=evc, y=dvc, ki=Kcct, x0=0, lower=-Dvmax, upper=Dvmax)
+    CVR  = sum(u1=vset, u2=dvc, y=vrefc, signs='++')
+    % --- controle automático de geração (CAG) ---
+    KWR  = constant(y=wref, value=w0)
+    WAV  = sum(u1=w1, u2=w2, u3=w3, y=wsum, signs='+++')
+    GWA  = gain(u=wsum, y=wavg, K=1/3)
+    CEW  = sum(u1=wref, u2=wavg, y=ew, signs='+-')
+    CIW  = integrator(u=ew, y=pcag, ki=Kcag, x0=0, lower=-0.3, upper=0.3)
+    RP0  = ramp(y=p0r, slope=P0, t0=t_load)
+    LP0  = saturation(u=p0r, y=p0, lower=0, upper=P0)
+    SPC  = sum(u1=p0, u2=pcag, y=pc, signs='++')
+    % --- cargas: resistiva desbalanceada (neutro aterrado) e motor de indução com carga de torque constante ---
+    GL   = step(y=gl, t0=t_load, before=0, after=1)
+    SWa  = switch(p=A, n=la, g=gl)
+    SWb  = switch(p=B, n=lb, g=gl)
+    SWc  = switch(p=C, n=lc, g=gl)
+    AMLa = ammeter(p=la, n=lar, i=ila)
+    AMLc = ammeter(p=lc, n=lcr, i=ilc)
+    RLa  = resistor(p=lar, n=0, R=Ra)
+    RLb  = resistor(p=lb, n=0, R=Rb)
+    RLc  = resistor(p=lcr, n=0, R=Rc)
+    GM   = step(y=gm, t0=t_motor, before=0, after=1)
+    SMa  = switch(p=A, n=ma, g=gm)
+    SMb  = switch(p=B, n=mb, g=gm)
+    SMc  = switch(p=C, n=mc, g=gm)
+    IM1  = induction_motor(a=ma, b=mb, c=mc, shaft=sm1, Rs=0.6, Rr=0.5, Ls=3e-3, Lr=3e-3, Lm=80e-3, p=2, J=0.1, B=0.01)
+    SPM  = speed_meter(p=sm1, p2=sm2, w=wm)
+    TLM  = shaft_torque(p=sm2, u=tlm, gain=1)
+    STL  = step(y=tlm, t0=t_motor, before=0, after=-Tload)
+    % --- registros ---
+    PR_Vt = probe(u=vt, name='Vt')
+    PR_wavg = probe(u=wavg, name='wavg')
+    PR_pcag = probe(u=pcag, name='pcag')
+    PR_wm = probe(u=wm, name='wm')
+    PR_ila = probe(u=ila, name='ila')
+    PR_ilc = probe(u=ilc, name='ilc')
+    PR_w1 = probe(u=w1, name='w1')
+    PR_Pg1 = probe(u=Pg1, name='Pg1')
+    PR_w2 = probe(u=w2, name='w2')
+    PR_Pg2 = probe(u=Pg2, name='Pg2')
+    PR_w3 = probe(u=w3, name='w3')
+    PR_Pg3 = probe(u=Pg3, name='Pg3')
+  end
+  post
+    figure(1);
+    subplot(3,1,1); plot(t, Vt, t, Vn*ones(size(t))); ylabel('V_{LL} rms (V)'); grid on;
+    subplot(3,1,2); plot(t, pp*w1/(2*pi), t, pp*w2/(2*pi), t, pp*w3/(2*pi)); ylabel('f (Hz)'); grid on;
+    subplot(3,1,3); plot(t, Pg1/1e3, t, Pg2/1e3, t, Pg3/1e3); ylabel('P gerada (kW)'); xlabel('t (s)'); grid on;
+    figure(2);
+    subplot(2,1,1); plot(t, pp*w1/(2*pi) - fn); ylabel('desvio de f_1 (Hz)'); grid on;
+    subplot(2,1,2); plot(t, wm); ylabel('motor de indução (rad/s)'); xlabel('t (s)'); grid on;
+    k = find(t >= t(end) - 1);
+    fprintf('final: V = %.1f V, f = %.3f Hz, P = %.2f kW\n', mean(Vt(k)), pp*mean(wavg(k))/(2*pi), (mean(Pg1(k)) + mean(Pg2(k)) + mean(Pg3(k)))/1e3);
+  end
+  simulation tStop=26 dt=1e-4 decimation=50
+
+  model gen_unit(a, b, c, vrefc, vtf, pc, w, Pg)
+    title en 'Generating unit'
+    title pt-BR 'Unidade geradora'
+    title es 'Unidad generadora'
+    description en 'External-field synchronous machine, prime mover as a torque source (turbine lag, torque disturbance), speed governor with droop, proportional AVR with transient gain reduction and exciter, and terminal power measurement (two-wattmeter).'
+    description pt-BR 'Máquina síncrona de campo externo, máquina primária como fonte de torque (turbina e distúrbio de torque), regulador de velocidade com estatismo, AVR proporcional com redução transitória de ganho e excitatriz, e medição da potência nos terminais (dois wattímetros).'
+    description es 'Máquina síncrona de campo externo, máquina primaria como fuente de par (turbina y perturbación de par), regulador de velocidad con estatismo, AVR proporcional con reducción transitoria de ganancia y excitatriz, y medición de la potencia en los terminales (dos vatímetros).'
+    ports
+      electrical a
+      electrical b
+      electrical c
+      input vrefc
+      input vtf
+      input pc
+      output w
+      output Pg
+    end
+    parameters
+      Rs = 0.1   % [ohm] resistência do estator
+      Ls = 8.56e-3   % [H] indutância síncrona (Ld = Lq): 1,0 pu
+      Maf = 0.0953   % [H] indutância mútua campo-estator (pico por fase)
+      Rf = 4   % [ohm] resistência do campo
+      Lf = 3   % [H] indutância do campo: 1,5 Maf^2/(Ld Lf) = 0,53 < 1
+      np = 2   % pares de polos
+      f_e = 60   % [Hz] frequência nominal
+      Jg = 2.5   % [kg m^2] inércia do grupo turbina-gerador (H = 3 s)
+      Bg = 0.01   % [N m s/rad] atrito viscoso
+      Tn = 63.7   % [N m] torque nominal (12 kW a 1800 rpm)
+      Rdrp = 0.05   % [pu] estatismo do regulador de velocidade
+      Tt = 0.4   % [s] constante de tempo da turbina
+      Pmax = 1.1   % [pu] limite superior da potência mecânica
+      Ka = 1.5   % [V/V] ganho do AVR (tensão de campo por volt de erro)
+      Tc = 1   % [s] avanço do compensador (redução transitória de ganho)
+      Tb = 10   % [s] atraso do compensador
+      Te = 0.15   % [s] excitatriz
+      Ef0 = 20   % [V] tensão de campo em vazio nominal
+      Efmax = 60   % [V] teto da excitatriz (3 pu)
+      t_dist = 1e9   % [s] instante do distúrbio de torque
+      dT = 0   % [N m] degrau de torque aplicado pela turbina
+    end
+    init
+      w0 = 2*pi*f_e/np;                % velocidade mecânica síncrona (rad/s)
+      Kdroop = 1/(Rdrp*w0);            % pu de potência por rad/s de desvio
+    end
+    netlist
+      SM   = wfsm(a=ga, b=b, c=gc, shaft=sa, theta=th, f=fx, fn=0, Rs=Rs, Ls=Ls, Maf=Maf, Rf=Rf, Lf=Lf, p=np, theta0=0, J=Jg, B=Bg, w0=w0)
+      AGa  = ammeter(p=ga, n=a, i=ia)
+      AGc  = ammeter(p=gc, n=c, i=ic)
+      SPS  = speed_meter(p=sa, p2=sb, w=w)
+      TQ   = shaft_torque(p=sb, u=tmx, gain=1)
+      % --- regulador de velocidade e turbina ---
+      KWR  = constant(y=wref, value=w0)
+      DW   = sum(u1=wref, u2=w, y=dw, signs='+-')
+      KD   = gain(u=dw, y=pd, K=Kdroop)
+      PS   = sum(u1=pd, u2=pc, y=pm, signs='++')
+      TU   = tf(u=pm, y=pt, num='[1]', den='[Tt 1]')
+      LM   = saturation(u=pt, y=pl, lower=0, upper=Pmax)
+      KT   = gain(u=pl, y=tg, K=Tn)
+      DT   = step(y=dtq, t0=t_dist, before=0, after=dT)
+      TM   = sum(u1=tg, u2=dtq, y=tm, signs='++')
+      TMX  = gain(u=tm, y=tmx, K=1)
+      % --- AVR: erro, redução transitória de ganho, ganho, excitatriz e teto ---
+      EV   = sum(u1=vrefc, u2=vtf, y=ev, signs='+-')
+      CP   = tf(u=ev, y=ec, num='[Tc 1]', den='[Tb 1]')
+      KA   = gain(u=ec, y=ea, K=Ka)
+      KEF0 = constant(y=kef0, value=Ef0)
+      EO   = sum(u1=ea, u2=kef0, y=ef, signs='++')
+      EX   = tf(u=ef, y=ex, num='[1]', den='[Te 1]')
+      EL   = saturation(u=ex, y=vf, lower=0, upper=Efmax)
+      VC   = vcontrolled(p=fs, n=0, u=vf, gain=1)
+      AF   = ammeter(p=fs, n=fx, i=ifd)
+      % --- potência ativa nos terminais (dois wattímetros: vab ia + vcb ic) ---
+      VAB  = voltmeter(p=a, n=b, v=vab)
+      VBC  = voltmeter(p=b, n=c, v=vbc)
+      PA   = product(u1=vab, u2=ia, y=pa)
+      PC   = product(u1=vbc, u2=ic, y=pcc)
+      PD   = sum(u1=pa, u2=pcc, y=pi, signs='+-')
+      PM   = rms_mean(u=pi, mean=Pg)
+    end
+  end
+end

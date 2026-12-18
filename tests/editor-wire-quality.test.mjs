@@ -37,6 +37,7 @@ const FAST_CEILING = {
   'rectifier-12-pulse.json': { throughBody: 3, uTurns: 2 },   // measured when added (12 diodes, three-winding transformer, GridRouter)
   'rectifier-12-pulse-scr.json': { throughBody: 6, uTurns: 6, crossings: 1 }, // automatic rebuild only, without stored gate labels
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
+  'synchronous-generators.evlm': { throughBody: 9, uTurns: 9, crossings: 3, crossingsNearPin: 3, overlaps: 3 },   // measured when added (auto-layout of a 110-block model; readability to improve)
 };
 
 test('metrics: U-turns, segments through a rect, proper crossings', () => {

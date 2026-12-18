@@ -687,6 +687,16 @@ indução. Excitação constante (ímã permanente ou campo independente), sem e
   `Rs = 0,5 Ω`, `Ld = 16 mH`, `Lq = 4 mH`, 200 Hz o limite é 4,4·10⁻⁵ s; estável em `h` = limite/3 e divergente em 5× o limite; com `Rs = 0,05 Ω`, `Ld = 16 mH`, `Lq = 4 mH`, 400 Hz o limite é 1,1 µs (estável em 1 µs, divergente em 5 µs). Para máquinas típicas (`r ≈ 0,3`, `Rs ≥ 0,1 Ω`, até 200–400 Hz) o limite fica em 30–300 µs, acima dos `dt` de inversores (≤ 2 µs). Precisão em regime (fonte trifásica,
   velocidade fixa, `ωe dt` até 0,06): torque `Te` e correntes `id`, `iq` dentro de 0,1 % da solução dq algébrica, para `Ld < Lq` e `Ld > Lq`. Hipóteses: indutâncias constantes (sem saturação nem
   saturação cruzada), sem harmônicas de espaço, sem amortecimento.
+- **Máquina síncrona de campo externo (`wfsm`; a "Máquina síncrona" tem duas excitações no seletor por ícone: ímãs permanentes `pmsm` e campo externo `wfsm`).** Mesmo estator e as
+  mesmas convenções (motor, eixo d no fluxo do campo, `θe` de estado), mais um enrolamento de campo no eixo d, com pinos `f`/`fn` (acessíveis por cima), resistência `Rf`, indutância `Lf` e
+  indutância mútua `Maf` (pico por fase). Os cinco primeiros pinos são os do `pmsm` (a conversão mantém os fios). Fluxos: `λ_ef = λ + Maf if` (`λ` = ímãs, opcional, 0 = nenhum),
+  `ψf = Lf if + 1,5 Maf id`; fem do estator `e_k = −λ_ef ωe sen(θe − φ_k) + Maf (dif/dt) cos(θe − φ_k)`; tensão induzida no campo `ef = 1,5 Maf did/dt` (somada a `Rf if + Lf dif/dt`);
+  torque `Te = 1,5 p [(λ + Maf if) iq + (Ld − Lq) id iq]`. As derivadas entram com o atraso de um passo (diferença para trás), como a saliência. A fem rotacional no campo `1,5 Maf ωe iq`
+  é nula em regime e a transformação de `Σ di_k/dt cos(θe − φ_k)` com `ωe` a cancela exatamente; usar apenas `did/dt` evita o erro de fase `ωe h` do atraso de um passo. **Estabilidade
+  do acoplamento explícito:** `κ² = 1,5 Maf²/(Ld Lf) < 1` (validado na criação; `Lf` precisa exceder o campo refletido no estator). Hipóteses: sem enrolamentos amortecedores, sem
+  saturação nem saturação cruzada, `Ld`, `Lq` constantes. Validação (`tests/fastsim-wfsm.test.mjs`): fem em vazio `Maf if ωe` e 60 Hz,
+  balanço `Te ωm` = potência no estator, equivalência com o `pmsm` de `λ = Maf if`, degrau de campo com o estator em carga contra uma integração RK4 independente das equações dq (erro de `if`
+  < 3 %, de `id` < 5 %), e recusa de `κ² ≥ 1`.
 - **Perdas no ferro (`Rc` > 0, opcional).** Resistência `Rc` por fase em paralelo com o ramo (`L0` + fem), isto é, entre o nó após `Rs` e a estrela ("tensão do entreferro" `e = v − Rs i_s`);
   `i_s = i_m + e/Rc`; fluxo, torque e `e_sal` usam a corrente `i_m` do ramo da máquina, os sinais de corrente do terminal usam `i_s` (a de `Rs`). Registra `<id>.Pfe = Σ_fases v_G²/Rc` (W, instantânea;
   em regime dq `Pfe = 1,5 (ed² + eq²)/Rc`). Balanço: `P_terminal = Rs Σ i_s² + Pfe + Te ω_m + dW/dt`. `Rc` constante (sem dependência da frequência ou do fluxo).
@@ -935,6 +945,20 @@ fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs)
 
 `experiments/fast-sim/examples/buck-submodel.json` (gerado por `scripts/build-fastsim-examples.mjs`, verificado por `tests/fastsim-submodel.test.mjs`): fonte de
 
+
+**Exemplo `synchronous-generators.evlm` (três geradores síncronos em paralelo; categoria "Máquinas e Geradores").** Três máquinas `wfsm` de 15 kVA, 220 V de linha, 60 Hz, `p = 2`
+(`Ld = Lq = 8,56 mH` = 1 pu, `Rs = 0,1 Ω`, `Maf = 95,3 mH`, `Rf = 4 Ω`, `Lf = 3 H`, `J = 2,5 kg·m²`, H = 3 s) no barramento, cada uma no submodelo `gen_unit`. **Máquina primária: fonte de torque**
+(`shaft_torque`) alimentada pela saída de uma turbina de primeira ordem (`Tt = 0,4 s`, limite 0–1,1 pu) somada a um **distúrbio de torque** em degrau (unidade 2: −20 N·m em 14 s; unidade 3: +15 N·m em 18 s).
+**Regulador de velocidade** com estatismo de 5 % (`pu = Δω/(R ω0)`), inspirado no DRGV do ANATEM (modelo simplificado, sem servomotor). **AVR** proporcional por máquina
+(`Ka = 1,5 V/V`, redução transitória de ganho `(1 + s Tc)/(1 + s Tb)`, excitatriz `1/(1 + s Te)`, teto 3 pu) sobre uma fonte de tensão controlada no campo, inspirado no DRGT. Controle central:
+**CAG** integral (`Kcag`) sobre o desvio da velocidade média, aplicado igualmente às referências das turbinas, e **CCT** integral que ajusta a referência de tensão comum (tensão de linha média,
+`rms_mean`). Cargas ligadas por chaves: resistiva desbalanceada em Y sem neutro (2,2/2,8/3,5 Ω por fase, em 3 s) e motor de indução (`Rs = 0,6`, `Rr = 0,5`, `Lm = 80 mH`, `J = 0,1`) com torque
+de carga constante de 12 N·m (em 9 s). Potência por unidade: dois wattímetros e `rms_mean`. Resultados (`tests/fastsim-synchronous-generators.test.mjs`): regime final 220,0 V e 60,004 Hz; potência
+gerada (dois wattímetros por unidade) maior que a da carga resistiva (Σ R I²) mais a mecânica do motor e menor que 1,5× esse valor (perdas); a partida do motor derruba a tensão a ~175 V e a frequência a ~58,9 Hz,
+recuperadas pelo AVR/CAG/CCT; o distúrbio de torque desloca a divisão de carga conforme o torque (`ΔP` entre 3,3 e 4,2 kW para −20 N·m), sem que o regulador de estatismo a corrija (o CAG só restitui a frequência);
+mesmos resultados a menos de 0,3 V / 0,3 rad/s com `dt` = 1e-4 e 2e-4 (2,5e-5 concorda a 0,1 %). Simulação de 26 s: ~1,8 s de CPU. Limites: sem amortecedores nem saturação; o
+diagrama automático ainda tem muitos cruzamentos (tetos em `tests/editor-wire-quality.test.mjs`). Os sinais `<id>.Te` e `<id>.w` das máquinas são registrados, mas no texto só os pinos
+(nós) podem ser sondados; por isso a potência é medida nos terminais.
 
 **Exemplo `rectifier-12-pulse.json` (retificador de 12 pulsos).** Transformador trifásico de três enrolamentos (primário em Δ, secundário em Y, terciário em Δ) alimentando duas pontes de diodos em série e um capacitor com carga resistiva. O Y usa `n2 = 1/√3` para igualar a tensão de linha do Δ (`n1 = n3 = 1`); as duas pontes ficam em quadratura de 30° e o ripple da saída é pequeno. Cada enrolamento tem dispersão `ll = 1e-4 H`, que dá a indutância de comutação das pontes, e a simulação usa `maxSwitchIter = 30`: com 12 diodos, 8 iterações não bastam. Esperado: tensão média ≈ 2 · 3 · V<sub>linha,pico</sub> / π menos as quedas dos diodos (≈ 1018 V com 311 V de pico de fase). Diagrama desenhado à mão (não é gerado por `build-fastsim-examples.mjs`); testado em `tests/fastsim-transformer3ph.test.mjs`.
 

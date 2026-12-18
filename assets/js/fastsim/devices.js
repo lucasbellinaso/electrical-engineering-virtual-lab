@@ -226,25 +226,38 @@ export function createDcMachine(params) {
  * que amplifica por passo |1 + j x| com x = 2ωe r h e é amortecido por Rs: estável se h < Rs/(2 L0 ωe² r²) (aprox.; para r = 0 não há limite).
  * Perdas no ferro (opcional, `Rc` > 0 Ω por fase): resistência em paralelo ao ramo (L0 + fem), isto é, entre o nó depois de Rs (G) e a estrela (a "tensão do
  * entreferro" e = v − Rs i_s, que inclui a queda indutiva); Pfe = Σ v_G²/Rc, i_s = i_m + v_G/Rc. Torque e fluxo usam a corrente i_m do ramo da máquina.
- * Hipóteses: sem saturação (Ld, Lq constantes), fluxo do ímã senoidal, sem amortecimento, Rc constante; sequência zero ignorada (estrela isolada; `rpar` nos indutores).
- * @param {{Rs:number, Ls?:number, Ld?:number, Lq?:number, lambda:number, p:number, theta0?:number, Rc?:number}} params
+ * **Campo externo** (`field = {Rf, Lf, Maf}`, máquina síncrona de rotor bobinado; `lambda` do ímã pode somar-se): o enrolamento de campo, no eixo d, tem resistência Rf, indutância
+ *   própria Lf e indutância mútua de pico Maf com cada fase (Park invariante em amplitude: ψf = Lf if + 1,5 Maf id; ψ_k = … + Maf if cos(θe − φ_k)). O fluxo do ímã passa a
+ *   λ_ef = λ + Maf if, de modo que as equações dq e o torque são as do ímã com λ → λ_ef (Te = 1,5 p [λ_ef iq + (Ld − Lq) id iq]) e aparecem as fem de transformação:
+ *   no estator, e_k = −λ_ef ωe sen(θe − φ_k) + Maf (dif/dt) cos(θe − φ_k); no campo, e_f = 1,5 Maf did/dt (somada a Rf if + Lf dif/dt).
+ *   As derivadas entram com o atraso de um passo (diferença para trás), como a saliência. e_f usa did/dt da corrente de eixo d (e não a soma das di_k/dt mais o termo de
+ *   rotação 1,5 Maf ωe iq, que se cancelam em regime e deixariam um erro de fase ωe·h): em regime senoidal equilibrado id é constante e e_f = 0 sem erro de passo. Acoplamento explícito entre os dois enrolamentos: a recorrência tem raízes
+ *   ±κ, com κ² = 1,5 Maf²/(Ld Lf) < 1 (condição física de matriz de indutâncias definida positiva, exigida na criação): estável para qualquer dt; perde precisão quando κ → 1.
+ * Hipóteses: sem saturação (Ld, Lq, Maf constantes), fluxo do ímã/campo senoidal, sem enrolamentos amortecedores, Rc constante; sequência zero ignorada (estrela isolada; `rpar` nos indutores).
+ * @param {{Rs:number, Ls?:number, Ld?:number, Lq?:number, lambda:number, p:number, theta0?:number, Rc?:number, field?:{Rf:number, Lf:number, Maf:number}}} params
  *   `Ld`/`Lq` ausentes ou 0 valem `Ls`; se só um é dado, o outro vale `Ls`.
  */
 export function createPmsm(params) {
-  const { Rs, lambda, p } = params, theta0 = params.theta0 ?? 0, Rc = params.Rc ?? 0;
+  const { Rs, p } = params, lambda = params.lambda ?? 0, theta0 = params.theta0 ?? 0, Rc = params.Rc ?? 0, field = params.field ?? null;
   const Ld = params.Ld > 0 ? params.Ld : params.Ls, Lq = params.Lq > 0 ? params.Lq : params.Ls;
   for (const [n, v] of Object.entries({ Rs, p, Ld, Lq })) if (typeof v !== 'number' || !(v > 0)) throw new Error(`createPmsm: ${n === 'Ld' || n === 'Lq' ? `${n} (ou Ls)` : n} deve ser > 0`);
   if (!Number.isInteger(p)) throw new Error('createPmsm: p (pares de polos) deve ser inteiro');
   if (typeof lambda !== 'number' || !Number.isFinite(lambda)) throw new Error('createPmsm: lambda inválido');
   if (typeof Rc !== 'number' || !Number.isFinite(Rc) || Rc < 0) throw new Error('createPmsm: Rc deve ser >= 0 (0 = sem perdas no ferro)');
+  if (field) {
+    for (const [n, v] of Object.entries({ Rf: field.Rf, Lf: field.Lf })) if (typeof v !== 'number' || !(v > 0)) throw new Error(`createPmsm: ${n} do campo deve ser > 0`);
+    if (typeof field.Maf !== 'number' || !Number.isFinite(field.Maf)) throw new Error('createPmsm: Maf inválido');
+    if (!(1.5 * field.Maf * field.Maf < Ld * field.Lf)) throw new Error(`createPmsm: indutâncias incoerentes: 1,5·Maf² (${(1.5 * field.Maf * field.Maf).toPrecision(3)}) deve ser menor que Ld·Lf (${(Ld * field.Lf).toPrecision(3)})`);
+  }
+  const Maf = field ? field.Maf : 0;
   const L0 = 0.5 * (Ld + Lq), dL = 0.5 * (Ld - Lq), salient = dL !== 0;
   const PH = [0, 2 * Math.PI / 3, -2 * Math.PI / 3];
   const clarke = (i) => [(2 / 3) * (i[0] - 0.5 * i[1] - 0.5 * i[2]), (i[1] - i[2]) / S3];
   return {
-    params: { ...params }, nph: 3, Ld, Lq, L0, dL, Rc,
+    params: { ...params }, nph: 3, Ld, Lq, L0, dL, Rc, hasField: !!field,
     /** O motor avança θe (stepFlux) antes de calcular o torque: θe do fim do passo, como as correntes (reduz o erro de fase ωe·dt do torque). */
     lateTorque: true,
-    initialState() { return { theta: theta0, ia: 0, ib: 0, dia: 0, dib: 0 }; },
+    initialState() { return { theta: theta0, ia: 0, ib: 0, dia: 0, dib: 0, idp: 0, did: 0, if: 0, dif: 0 }; },
     electricalElements(prefix, nodes, inputIndexBase, opts = {}) {
       const rpar = opts.rpar ?? 1e6, star = `${prefix}_n`, out = [];
       ['a', 'b', 'c'].forEach((ph, k) => {
@@ -254,32 +267,45 @@ export function createPmsm(params) {
         out.push({ id: `${prefix}_L${ph}`, kind: 'L', a: n1, b: n2, value: L0, i0: 0, rpar });
         out.push({ id: `${prefix}_E${ph}`, kind: 'V', a: n2, b: star, input: inputIndexBase + k, gain: 1 });
       });
+      if (field) {   // campo: Rf + Lf em série com a fem induzida (entrada 3), entre nodes.f e nodes.fn
+        out.push({ id: `${prefix}_Rf`, kind: 'R', a: nodes.f, b: `${prefix}_rf`, value: field.Rf });
+        out.push({ id: `${prefix}_Lf`, kind: 'L', a: `${prefix}_rf`, b: `${prefix}_lf`, value: field.Lf, i0: 0, rpar });
+        out.push({ id: `${prefix}_Ef`, kind: 'V', a: `${prefix}_lf`, b: nodes.fn, input: inputIndexBase + 3, gain: 1 });
+      }
       return out;
     },
-    currentElements(prefix) { return ['a', 'b', 'c'].map((ph) => `${prefix}_L${ph}`); },
+    currentElements(prefix) { return [...['a', 'b', 'c'].map((ph) => `${prefix}_L${ph}`), ...(field ? [`${prefix}_Lf`] : [])]; },
     /** Elementos cuja corrente é a do terminal (só com Rc > 0: a corrente do terminal passa por Rs). */
-    terminalElements: Rc > 0 ? (prefix) => ['a', 'b', 'c'].map((ph) => `${prefix}_R${ph}`) : undefined,
+    terminalElements: Rc > 0 ? (prefix) => [...['a', 'b', 'c'].map((ph) => `${prefix}_R${ph}`), ...(field ? [`${prefix}_Lf`] : [])] : undefined,
     ironLoss: Rc > 0 ? { Rc, nodes: (prefix) => ['a', 'b', 'c'].map((ph) => ({ a: `${prefix}_r${ph}`, b: `${prefix}_n` })) } : undefined,
     /** fem das fases para o passo seguinte, mantida constante nele: ângulo no ponto médio do passo, θe + ωe h/2 (`h` = passo elétrico; 0 se omitido). */
     emf(state, wm, h = 0) {
-      const we = p * wm, th = state.theta + 0.5 * we * h, e = PH.map((f) => -lambda * we * Math.sin(th - f));
+      const we = p * wm, th = state.theta + 0.5 * we * h, lam = lambda + Maf * state.if;
+      const e = PH.map((f) => -lam * we * Math.sin(th - f) + (field ? Maf * state.dif * Math.cos(th - f) : 0));
+      if (field) e.push(1.5 * Maf * state.did);   // fem induzida no campo pela corrente de eixo d do estator (derivada atrasada)
       if (!salient) return e;
       // e_sal = ΔL e^{j2θ} (j 2ωe conj(i) + conj(di/dt)),  w = wr + j wi
       const wr = 2 * we * state.ib + state.dia, wi = 2 * we * state.ia - state.dib;
       const c2 = Math.cos(2 * th), s2 = Math.sin(2 * th);
       const ea = dL * (c2 * wr - s2 * wi), eb = dL * (c2 * wi + s2 * wr);
-      return [e[0] + ea, e[1] - 0.5 * ea + (S3 / 2) * eb, e[2] - 0.5 * ea - (S3 / 2) * eb];
+      const out = [e[0] + ea, e[1] - 0.5 * ea + (S3 / 2) * eb, e[2] - 0.5 * ea - (S3 / 2) * eb];
+      return field ? [...out, e[3]] : out;
     },
     /** θe ← θe + p ω_m h (ω_m constante no passo; exato), mantido em [0, 2π); guarda i e di/dt (diferença para trás) para a fem de saliência. */
     stepFlux(state, i, wm, h) {
       const t = (state.theta + p * wm * h) % (2 * Math.PI); state.theta = t < 0 ? t + 2 * Math.PI : t;
       if (salient) { const [ia, ib] = clarke(i); state.dia = (ia - state.ia) / h; state.dib = (ib - state.ib) / h; state.ia = ia; state.ib = ib; }
+      if (field) {
+        let id = 0; for (let k = 0; k < 3; k++) id += (2 / 3) * i[k] * Math.cos(state.theta - PH[k]);
+        state.did = (id - state.idp) / h; state.idp = id;
+        state.dif = (i[3] - state.if) / h; state.if = i[3];
+      }
       return state;
     },
     torque(state, i) {
       let iq = 0, id = 0;
       for (let k = 0; k < 3; k++) { iq -= (2 / 3) * i[k] * Math.sin(state.theta - PH[k]); id += (2 / 3) * i[k] * Math.cos(state.theta - PH[k]); }
-      return 1.5 * p * (lambda * iq + (Ld - Lq) * id * iq);
+      return 1.5 * p * ((lambda + (field ? Maf * i[3] : 0)) * iq + (Ld - Lq) * id * iq);
     },
     angle(state) { return state.theta; },
   };
