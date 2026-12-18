@@ -1,0 +1,35 @@
+/* Fast Sim · página de ajuda: só o que é dos componentes (variações, tabelas, referências). A casca é assets/css/help.css. */
+.h-comp{margin:0 0 26px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--paper);content-visibility:auto;contain-intrinsic-size:auto 420px}
+.h-comp:target,.h-var:target{border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 30%,transparent)}
+.h-comp h3{margin:0 0 6px;font-size:21px;line-height:1.3}
+.h-comp h4{margin:16px 0 6px;font-size:15px}
+.h-selector{margin:0 0 8px;font-size:13px;color:var(--muted)}
+.h-draft{display:inline-block;margin:0 0 8px;padding:1px 8px;border:1px dashed var(--line);border-radius:12px;font-size:12px;color:var(--muted)}
+.h-vars{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px;padding:0;list-style:none}
+.h-vars a{display:inline-block;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--soft);font-size:13px}
+.h-vars a:hover,.h-vars a[aria-current]{border-color:var(--blue);background:var(--blue-soft);color:var(--blue)}
+.h-var{margin:10px 0;border:1px solid var(--line);border-radius:6px}
+.h-var>summary{cursor:pointer;padding:9px 12px;font-weight:600;min-height:40px}
+.h-var>summary code{font-weight:400;color:var(--muted);margin-left:6px}
+.h-var-body{padding:0 12px 10px}
+.h-pname{font-weight:600}
+.h-pcode{display:block;font-family:var(--h-mono);font-size:12px;color:var(--muted)}
+.h-opts{margin:4px 0 0;font-size:12px;color:var(--muted)}
+.h-refs{margin:16px 0 0;padding-left:0;list-style:none;display:grid;gap:10px}
+.h-ref{padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px}
+.h-ref-n{font-weight:700;margin-right:6px}
+.h-ref-meta{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.h-ref-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.h-copy-text{border:1px solid var(--line);border-radius:6px;min-height:36px;padding:0 10px;gap:6px}
+.h-index{margin:0 0 18px}
+
+/* Celular: cada linha das tabelas vira um cartão (nome, unidade e padrão em cima; a explicação ocupa a largura toda). */
+@media (max-width:600px){
+  .h-stack{overflow:visible;border:0}
+  .h-stack table,.h-stack tbody,.h-stack tr,.h-stack th,.h-stack td{display:block;width:100%}
+  .h-stack thead{display:none}
+  .h-stack tr{margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:6px}
+  .h-stack th,.h-stack td{padding:2px 0;border:0}
+  .h-stack td[data-l]::before{content:attr(data-l) ": ";font-size:12px;font-weight:600;color:var(--muted)}
+  .h-stack td:empty{display:none}
+}

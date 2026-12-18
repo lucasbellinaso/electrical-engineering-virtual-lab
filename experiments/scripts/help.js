@@ -3,140 +3,39 @@
 // A página não executa código do usuário. Sem scripts nem estilos inline (CSP).
 import { allEntries, helpEntry, loadHelpLang, isHelpLangLoaded, searchText, matchesQuery, fold, CATEGORIES, HELP_PRELUDE } from './help-core.js';
 import { localizedSections } from './help-content/index.js';
+import { $, store, pickLanguage, applyStoredTheme, makeTranslator, el, createCopyKit, renderBlock as renderSharedBlock, blockText, setHidden, currentTarget, alignToTarget, wireMenu, createSearchDebounce } from '../../assets/js/help/shell.js';
 
-const LANGS = ['pt-BR', 'en', 'es'];
-const $ = (id) => document.getElementById(id);
 
-// ---- Idioma e tema (mesma chave do site e do EEVL Scripts) -------------------------------
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* sem persistência */ } },
-};
-function pickLanguage() {
-  const saved = store.get('eevl-language');
-  if (LANGS.includes(saved)) return saved;
-  const nav = (navigator.language || 'en').toLowerCase();
-  return nav.startsWith('pt') ? 'pt-BR' : nav.startsWith('es') ? 'es' : 'en';
-}
-{
-  const saved = store.get('eevl-theme');
-  const dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-}
+// ---- Idioma e tema (mesma chave do site e do EEVL Scripts; casca comum em assets/js/help/shell.js) ----
+applyStoredTheme();
 let lang = pickLanguage();
 let locales = {};
 let outputsBase = {};
 let outputsLang = {}; // en/es: só o que difere do pt-BR (mensagens de erro no idioma da página)
-function tr(key, params = {}) {
-  const raw = locales[lang]?.[key] ?? locales.en?.[key] ?? key;
-  return raw.replace(/\{(\w+)\}/g, (m, p) => (p in params ? String(params[p]) : m));
-}
-
-// ---- Construção de DOM (sempre textContent, nunca HTML dinâmico) ----------------------
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k === 'className') node.className = v;
-    else if (k === 'text') node.textContent = v;
-    else node.setAttribute(k, v === true ? '' : String(v));
-  }
-  for (const c of children) if (c) node.append(c);
-  return node;
-}
-/** Texto com `código` e **negrito** simples (o conteúdo é nosso, mas nunca vira HTML). */
-function rich(text) {
-  const frag = document.createDocumentFragment();
-  for (const part of text.split(/(`[^`]+`|\*\*[^*]+\*\*)/)) {
-    if (!part) continue;
-    if (part.startsWith('`')) frag.append(el('code', { text: part.slice(1, -1) }));
-    else if (part.startsWith('**')) frag.append(el('strong', { text: part.slice(2, -2) }));
-    else frag.append(part);
-  }
-  return frag;
-}
-const SVG_NS = 'http://www.w3.org/2000/svg';
-/** Ícone de copiar: dois quadrados sobrepostos. */
-function copyIcon() {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '18', height: '18', 'aria-hidden': 'true', focusable: 'false', class: 'h-copy-icon' })) svg.setAttribute(k, v);
-  const back = document.createElementNS(SVG_NS, 'rect');
-  for (const [k, v] of Object.entries({ x: '3', y: '3', width: '12', height: '12', rx: '2' })) back.setAttribute(k, v);
-  const front = document.createElementNS(SVG_NS, 'rect');
-  for (const [k, v] of Object.entries({ x: '9', y: '9', width: '12', height: '12', rx: '2' })) front.setAttribute(k, v);
-  svg.append(back, front);
-  return svg;
-}
-
-// ---- Copiar --------------------------------------------------------------------------
-let copyTimer = 0;
-function selectContents(node) {
-  const range = document.createRange();
-  range.selectNodeContents(node);
-  const sel = getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
-async function copyText(text, codeNode) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { /* tenta a seleção de texto */ }
-  const ta = el('textarea', { className: 'h-offscreen', 'aria-hidden': 'true', tabindex: '-1', readonly: true });
-  ta.value = text;
-  document.body.append(ta);
-  ta.select();
-  let ok = false;
-  try { ok = document.execCommand('copy'); } catch { ok = false; }
-  ta.remove();
-  if (!ok) selectContents(codeNode); // deixa o texto selecionado para Ctrl+C
-  return ok;
-}
-function announce(text) {
-  const live = $('h-copy-status');
-  live.textContent = '';
-  setTimeout(() => { live.textContent = text; }, 30);
-}
-function codeBlock(text, extraClass = '') {
-  const code = el('code', { text });
-  const pre = el('pre', { className: 'h-pre', tabindex: text.includes('\n') ? '0' : false }, code);
-  const label = el('span', { className: 'h-copied-label', 'aria-hidden': 'true', text: tr('helpCopied') });
-  const btn = el('button', { type: 'button', className: 'h-copy', 'aria-label': tr('helpCopy'), title: tr('helpCopy') }, copyIcon(), label);
-  btn.addEventListener('click', async () => {
-    const ok = await copyText(text, code);
-    clearTimeout(copyTimer);
-    for (const b of document.querySelectorAll('.h-copy.is-copied')) b.classList.remove('is-copied');
-    if (ok) btn.classList.add('is-copied');
-    announce(tr(ok ? 'helpCopied' : 'helpCopyFail'));
-    copyTimer = setTimeout(() => btn.classList.remove('is-copied'), 1800);
-  });
-  return el('div', { className: `h-code ${extraClass}`.trim() }, pre, btn);
-}
+const tr = makeTranslator(() => locales, () => lang);
+const { codeBlock } = createCopyKit(tr);
 
 // ---- Conteúdo: linguagem e tutoriais -------------------------------------------------
 function renderBlock(b) {
-  if (b.k === 'p') return el('p', {}, rich(b.t));
-  if (b.k === 'ul') return el('ul', { className: 'h-list' }, ...b.items.map((t) => el('li', {}, rich(t))));
-  if (b.k === 'table') {
-    const thead = el('thead', {}, el('tr', {}, ...b.head.map((h) => el('th', { scope: 'col', text: h }))));
-    const tbody = el('tbody', {}, ...b.rows.map((r) => el('tr', {}, ...r.map((c, i) => (i === 0 ? el('th', { scope: 'row' }, rich(c)) : el('td', {}, rich(c)))))));
-    return el('div', { className: 'h-table', tabindex: '0', role: 'region', 'aria-label': b.head[0] }, el('table', {}, thead, tbody));
-  }
-  if (b.k === 'code') {
-    const wrap = el('div', { className: 'h-example' }, codeBlock(b.code));
-    const o = outputsLang[b.id] ?? outputsBase[b.id];
-    if (o) {
-      if (o.out.trim()) wrap.append(el('div', { className: 'h-out' }, el('span', { className: 'h-out-label', text: tr('helpOutput') }), el('pre', { className: 'h-output', text: o.out.replace(/\n+$/, '') })));
-      if (o.error) wrap.append(el('p', { className: 'h-err' }, `${tr('helpErrorLabel')} (${tr('helpErrorLine', { line: o.error.line ?? '?' })}): ${o.error.message}`));
-      if (b.mode === 'debug') wrap.append(el('p', { className: 'h-note', text: tr('helpRunNote') }));
-    }
-    return wrap;
-  }
-  return null;
+  return renderSharedBlock(b, {
+    codeBlock,
+    renderCode(b) {
+      const wrap = el('div', { className: 'h-example' }, codeBlock(b.code));
+      const o = outputsLang[b.id] ?? outputsBase[b.id];
+      if (o) {
+        if (o.out.trim()) wrap.append(el('div', { className: 'h-out' }, el('span', { className: 'h-out-label', text: tr('helpOutput') }), el('pre', { className: 'h-output', text: o.out.replace(/\n+$/, '') })));
+        if (o.error) wrap.append(el('p', { className: 'h-err' }, `${tr('helpErrorLabel')} (${tr('helpErrorLine', { line: o.error.line ?? '?' })}): ${o.error.message}`));
+        if (b.mode === 'debug') wrap.append(el('p', { className: 'h-note', text: tr('helpRunNote') }));
+      }
+      return wrap;
+    },
+  });
 }
 function topicArticle(topic) {
   const art = el('article', { className: 'h-topic', id: topic.id }, el('h3', {}, el('a', { className: 'h-anchor', href: `#${topic.id}`, text: topic.title })));
   for (const b of topic.blocks) art.append(renderBlock(b));
   return art;
 }
-const blockText = (b) => (b.k === 'p' ? b.t : b.k === 'ul' ? b.items.join(' ') : b.k === 'table' ? [...b.head, ...b.rows.flat()].join(' ') : b.code);
 
 // ---- Funções ---------------------------------------------------------------------------
 function fnArticle(e) {
@@ -213,8 +112,6 @@ function build() {
 }
 
 // ---- Busca ---------------------------------------------------------------------------------
-// Escreve `hidden` só quando muda: cada escrita invalida estilo e layout de quem não mudou.
-function setHidden(node, hide) { if (node.hidden !== hide) node.hidden = hide; }
 function applyFilter() {
   const q = $('h-q').value.trim();
   let shown = 0;
@@ -251,27 +148,9 @@ function applyFilter() {
   if (empty.textContent !== text) empty.textContent = text;
 }
 // Digitação: espera 120 ms de pausa antes de filtrar. Limpar a busca filtra na hora.
-const SEARCH_DEBOUNCE_MS = 120;
-let filterTimer = 0;
-function scheduleFilter() {
-  clearTimeout(filterTimer);
-  filterTimer = 0;
-  if (!$('h-q').value.trim()) { applyFilter(); return; }
-  filterTimer = setTimeout(() => { filterTimer = 0; applyFilter(); }, SEARCH_DEBOUNCE_MS);
-}
-function flushFilter() {
-  if (!filterTimer) return;
-  clearTimeout(filterTimer);
-  filterTimer = 0;
-  applyFilter();
-}
+const { schedule: scheduleFilter, flush: flushFilter } = createSearchDebounce(applyFilter);
 
 // ---- Navegação por âncora ---------------------------------------------------------------
-function currentTarget() {
-  let id = location.hash.slice(1);
-  try { id = decodeURIComponent(id); } catch { /* mantém o texto */ }
-  return id;
-}
 function syncLocation(scroll) {
   const id = currentTarget();
   for (const a of document.querySelectorAll('#h-toc [aria-current]')) a.removeAttribute('aria-current');
@@ -290,26 +169,11 @@ function syncLocation(scroll) {
   if (scroll) alignToTarget(node, id);
   closeMenu();
 }
-// Com content-visibility, a altura do que está acima do alvo muda quando esses artigos são desenhados pela
-// primeira vez: o alvo sai do lugar. Realinha por alguns quadros, enquanto o alvo ainda for o da âncora.
-function alignToTarget(node, id, frames = 3) {
-  node.scrollIntoView({ block: 'start', behavior: 'instant' });
-  if (frames <= 1) return;
-  requestAnimationFrame(() => { if (currentTarget() === id) alignToTarget(node, id, frames - 1); });
-}
 // Mudança de âncora dentro da página (links da lateral, Voltar/Avançar): rola com o mesmo alinhamento da carga.
 window.addEventListener('hashchange', () => syncLocation(true));
 
 // ---- Menu (telas estreitas) ------------------------------------------------------------
-const menuBtn = $('h-menu-btn');
-function closeMenu() { $('h-side').classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false'); }
-menuBtn.addEventListener('click', () => {
-  const open = !$('h-side').classList.contains('open');
-  $('h-side').classList.toggle('open', open);
-  menuBtn.setAttribute('aria-expanded', String(open));
-  if (open) $('h-q').focus();
-});
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('h-side').classList.contains('open')) { closeMenu(); menuBtn.focus(); } });
+const { closeMenu } = wireMenu();
 
 $('h-q').addEventListener('input', scheduleFilter);
 $('h-q').addEventListener('keydown', (e) => {

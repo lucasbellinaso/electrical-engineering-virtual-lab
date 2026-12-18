@@ -17,6 +17,7 @@ import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
+import {componentHelpUrl} from '../../assets/js/help/component-help.js';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.183';
 import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
@@ -1136,6 +1137,9 @@ function resolveParamName(name) {
     go: () => { if (mobile?.isPhone()) view.inspector.hide(); shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'scripts'); const list = tabLists.scripts; list.select(list.tabs.find((x) => x.dataset.script === 'init')); codeEditor.refresh(); codeEditor.reveal(def.from, def.to); codeEditor.focus?.(); }};
 }
 const paramOrigin = (comp, name, raw) => describeOrigin(raw, resolveParamName, {format: formatScientificNumber});
+/** Base address of this app's help page (help.html, beside the editor): the inspector's Help button opens it on the component's page and variation. Labels, notes and drawings have no page. */
+const HELP_PAGE = 'help.html';
+const helpUrl = (comp) => { const d = registry.getType(comp.type); return d.netLabel || d.annotation || d.fixedLabel ? null : componentHelpUrl(HELP_PAGE, comp); };
 
 // ---------- inspector window (floating non-modal dialog on the selected component) ----------
 function mountInspector() {
@@ -1432,7 +1436,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {

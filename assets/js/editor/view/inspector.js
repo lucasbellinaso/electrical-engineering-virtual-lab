@@ -6,6 +6,7 @@
 import {VOLTMETER_STYLE_ROWS} from '../meter-symbols.js?v=1.1.183';
 import {EditorError, DISPLAY_TEXT_MAX, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup, paramActiveByWhen} from '../document.js?v=1.1.183';
 import {measureDisplayLabel, DISPLAY_MAX_WIDTH} from '../domains/display-label-layout.js?v=1.1.183';
+import {openHelp} from './help-panel.js?v=1.1.183';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -49,6 +50,8 @@ function fmt(numbers, v, unit) {
 /**
  * createInspector(container, {doc, stack, registry, i18n, numbers?, paramActive?, onMessage?, onRename?})
  * -> {show(componentId), hide(), focus(), destroy(), get componentId, get applying}
+ * `helpUrl(component) -> string | null` (optional, given by the app): the address of the component's help page. With it the form gets ONE Help button
+ * (no per-field "?") beside OK / Apply / Close; the address is asked at the click, so it follows the variation the form shows by then.
  * Fields: Name (the component id, applied with renameComponent; net labels have no id field: their `name` parameter IS the
  * label text and is listed first), the type's parameters and "Show name" / "Show value" (setDisplay). Apply commits everything
  * in ONE undoable transaction. onRename(from, to) is called right before a rename and onRename(null) when it is over, so the
@@ -103,7 +106,7 @@ function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.m
   return {row, update};
 }
 
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
   // text the person typed for a number (e.g. "10u"), by component and parameter: shown again as written while the stored value is still that number
   const typedText = new Map();
   const t = (k, p) => i18n.t(k, p);
@@ -574,7 +577,13 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const close = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.close')});
     close.dataset.action = 'close';
     close.addEventListener('click', () => closeInspector());
-    form.append(h('div', {class: 'eev-actions'}, ok, apply, close));
+    let help = null;
+    if (typeof helpUrl === 'function' && helpUrl(comp)) {
+      help = h('button', {type: 'button', class: 'eev-btn eev-help', text: t('inspector.help')});
+      help.dataset.action = 'help';
+      help.addEventListener('click', () => { const live = doc.getComponent(comp.id), url = live && helpUrl(live); if (url) openHelp(url, {t, opener: help}); });
+    }
+    form.append(h('div', {class: 'eev-actions'}, help, ok, apply, close));
     form.addEventListener('submit', async (e) => { e.preventDefault(); const closing = e.submitter !== apply; if (await applyMeasured(closing) && closing) closeInspector(); });
     root.append(form);
     updateVisibility();

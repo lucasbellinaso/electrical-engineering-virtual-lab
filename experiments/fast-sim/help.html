@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>EEVL Fast Sim · Ajuda</title>
+<link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/main.css">
+<link rel="stylesheet" href="../../assets/css/help.css">
+<link rel="stylesheet" href="help.css">
+<link rel="preload" href="help-locales.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="help.js">
+<link rel="modulepreload" href="../../assets/js/help/shell.js">
+<link rel="modulepreload" href="../../assets/js/help/component-help.js">
+</head>
+<body class="help">
+<a class="h-skip" href="#h-content" data-m="skip">Ir para o conteúdo</a>
+
+<header class="h-top">
+  <button type="button" id="h-menu-btn" class="h-btn h-menu-btn" aria-expanded="false" aria-controls="h-side" data-m-tip="helpMenuTip"><span data-m="helpMenu">Menu</span></button>
+  <div class="h-brand"><img src="../../logoEEVL.svg" alt="" width="28" height="28"><strong>EEVL</strong> <span data-m="brand">Fast Sim</span> <span class="h-badge" data-m="helpBrand">Ajuda</span></div>
+  <a class="h-btn h-back" href="index.html" data-m="helpBack">Voltar ao Fast Sim</a>
+  <div class="h-prefs">
+    <label class="sr-only" for="language" data-m="language">Idioma</label>
+    <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">Español</option></select>
+  </div>
+</header>
+
+<div class="h-layout">
+  <nav class="h-side" id="h-side" data-m-aria="helpNav" aria-label="Navegação da ajuda">
+    <div class="h-search">
+      <label for="h-q" data-m="helpSearch">Buscar</label>
+      <input type="search" id="h-q" autocomplete="off" spellcheck="false" data-m-placeholder="helpSearchPh" data-m-aria="helpSearchHint" aria-label="Busca por componente, parâmetro e descrição" aria-describedby="h-q-status">
+      <p class="h-qstatus" id="h-q-status" role="status" aria-live="polite"></p>
+    </div>
+    <div id="h-toc" class="h-toc"></div>
+  </nav>
+  <main class="h-main" id="h-content" tabindex="-1">
+    <noscript><p data-m="helpNoJs">Esta página precisa de JavaScript para montar a ajuda a partir dos arquivos de conteúdo.</p></noscript>
+    <p class="h-notice" id="h-notice" hidden></p>
+    <div id="h-doc"></div>
+    <p class="h-empty" id="h-empty" hidden></p>
+  </main>
+</div>
+<div class="sr-only" id="h-copy-status" role="status" aria-live="polite"></div>
+
+<script type="module" src="help.js"></script>
+</body>
+</html>

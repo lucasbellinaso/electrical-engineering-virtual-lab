@@ -10,8 +10,9 @@ export { HELP_PRELUDE, CATEGORIES, loadHelpLang, isHelpLangLoaded };
 
 const NAME_RE = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 
-/** Normaliza para busca: minúsculas e sem acentos. */
-export const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+// fold e matchesQuery vivem na casca comum das páginas de ajuda (também usada pelo Fast Sim).
+import { fold, matchesQuery } from '../../assets/js/help/shell.js';
+export { fold, matchesQuery };
 
 /**
  * Reconhece o comando `help` da Command Window. Devolve null se a linha não é um pedido de ajuda
@@ -140,10 +141,4 @@ export function formatNotFound(name, labels) {
 /** Texto pesquisável (sem acentos, minúsculo) de uma entrada: nome, nomes alternativos, doc e formas. */
 export function searchText(entry) {
   return fold([entry.name, ...entry.aliases, entry.doc, ...entry.forms.flatMap((f) => [f.call, f.text])].join('\n'));
-}
-
-/** Verdadeiro se todos os termos da consulta aparecem no texto (já normalizado com fold). */
-export function matchesQuery(folded, query) {
-  const terms = fold(query).split(/\s+/).filter(Boolean);
-  return terms.every((t) => folded.includes(t));
 }

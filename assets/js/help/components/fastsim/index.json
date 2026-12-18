@@ -1,0 +1,5 @@
+{
+  "app": "fastsim",
+  "pages": ["capacitor", "diode", "ground", "idc", "igbt", "inductor", "mosfet", "resistor", "thyristor", "transformer", "vdc", "vsine"],
+  "referencesRequired": []
+}

@@ -18,6 +18,7 @@ LaTeX em equações e variáveis de toda a UI e limites Y estáveis durante atua
 5. Registre o aplicativo em `data/simulators.json` e categorias novas em `data/categories.json`. Inclua os arquivos no caminho indicado. Não altere os originais fornecidos; preserve autoria, licenças e hashes de proveniência.
 6. Não edite `VERSION` em `service-worker.js`: ela é carimbada automaticamente a partir do conteúdo de todos os recursos em cache (`scripts/update-sw-version.mjs`, executado pelo workflow *Stamp service worker version* a cada push na `main`). Para conferir ou gerar localmente: `npm run sw:version`. Como a PR não toca nessa linha, não há conflito de `VERSION` entre PRs. Evite dependências de execução externas e mantenha caminhos relativos.
 7. Ao criar ou remover imports nos módulos de uma página que usa `modulepreload` (hoje o Fast Sim), rode `npm run preload:build`; veja "Carregamento de página" em [ARCHITECTURE.md](ARCHITECTURE.md). Use a mesma URL (`?v=`) em todos os importadores de um arquivo.
+8. Ao criar ou alterar um componente do Fast Sim (tipo, parâmetro, nível ou variação), atualize a página dele em `assets/js/help/components/fastsim/` no mesmo PR, se ela existir; `tests/component-help.test.mjs` reprova explicação de parâmetro que não existe mais e âncora do botão Help sem seção. Formato, referências (IEEE, só verificadas na fonte) e como adicionar uma página: [docs/COMPONENT-HELP.md](docs/COMPONENT-HELP.md).
 
 ## TypeScript
 

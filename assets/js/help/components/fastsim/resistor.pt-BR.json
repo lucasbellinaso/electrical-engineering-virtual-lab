@@ -12,12 +12,12 @@
   },
   "ports": [
     {
-      "id": "a",
+      "id": "p",
       "kind": "elétrica",
-      "text": "Terminal 1 (a corrente da curva não linear é contada de a para b)."
+      "text": "Terminal 1 (a corrente da curva não linear é contada de p para n)."
     },
     {
-      "id": "b",
+      "id": "n",
       "kind": "elétrica",
       "text": "Terminal 2."
     }

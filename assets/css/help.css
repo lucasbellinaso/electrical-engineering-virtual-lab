@@ -1,11 +1,23 @@
-/* EEVL Scripts · página de ajuda (experimental). Usa os tokens de assets/css/main.css e as classes de studio.css. */
+/* Casca comum das páginas de ajuda (EEVL Scripts e Fast Sim). Usa só os tokens de assets/css/main.css; o cabeçalho
+   (.h-top) é próprio, para que a página não dependa do CSS de nenhum aplicativo. */
+:root{--h-mono:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;--h-err:#b3261e}
+:root[data-theme=dark]{--h-err:#ff9a92}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 [hidden]{display:none!important}
 html{scroll-padding-top:72px}
 body.help{font-size:14px;line-height:1.55;min-height:100vh}
 .help .skip{z-index:50}
-.h-top{position:sticky;top:0;z-index:30}
+.h-top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:16px;padding:8px 14px;background:var(--paper);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.h-brand{display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap}
+.h-brand img{display:block}
+.h-badge{font-size:11px;padding:2px 8px;border-radius:20px;background:var(--blue-soft);color:var(--blue);font-weight:600}
+.h-prefs{margin-left:auto}
+.h-prefs select{border:1px solid var(--line);background:var(--soft);border-radius:6px;padding:7px 8px;min-height:36px;color:var(--ink);max-width:none}
+.h-btn{display:inline-flex;align-items:center;min-height:36px;min-width:36px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--soft);color:var(--ink);font-weight:600;font-size:13px}
+.h-btn:hover{border-color:var(--blue)}
 .h-back{display:inline-flex;align-items:center;text-decoration:none}
 .h-menu-btn{display:none}
+.h-skip{position:fixed;left:20px;top:-100px;background:var(--paper);padding:12px;z-index:50}.h-skip:focus{top:10px}
 
 .h-layout{display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);align-items:start;max-width:1400px;margin:0 auto}
 .h-side{position:sticky;top:53px;height:calc(100vh - 53px);height:calc(100dvh - 53px);overflow:auto;padding:12px 14px 24px;border-right:1px solid var(--line);background:var(--paper)}
@@ -22,7 +34,7 @@ body.help{font-size:14px;line-height:1.55;min-height:100vh}
 .h-cat-d>summary:hover{background:var(--blue-soft)}
 .h-fn-list{display:flex;flex-wrap:wrap;gap:2px 4px;padding:2px 0 6px 8px!important}
 .h-fn-list li{display:block}
-.h-fn-list a{font-family:var(--s-mono);font-size:12px;padding:3px 7px}
+.h-fn-list a{font-family:var(--h-mono);font-size:12px;padding:3px 7px}
 
 .h-main{min-width:0;padding:18px clamp(14px,3vw,36px) 60px;max-width:960px}
 .h-main:focus{outline:none}
@@ -39,7 +51,7 @@ body.help{font-size:14px;line-height:1.55;min-height:100vh}
 .h-topic{contain-intrinsic-size:auto 320px}
 .h-topic:target,.h-fn:target,.h-fn:has(.h-alias-anchor:target){border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 30%,transparent)}
 .h-topic h3,.h-fn h3{margin:0 0 6px;font-size:19px;line-height:1.3}
-.h-fn h3 a{font-family:var(--s-mono)}
+.h-fn h3 a{font-family:var(--h-mono)}
 .h-anchor{color:inherit}
 .h-anchor:hover{color:var(--blue);text-decoration:underline}
 .h-cat-h{font-size:20px;margin:26px 0 10px;color:var(--blue)}
@@ -51,7 +63,7 @@ body.help{font-size:14px;line-height:1.55;min-height:100vh}
 .h-related a{color:var(--blue);text-decoration:underline}
 .h-list{padding-left:20px}
 .h-list li{margin:4px 0}
-.h-main code{font-family:var(--s-mono);font-size:.92em}
+.h-main code{font-family:var(--h-mono);font-size:.92em}
 .h-table{overflow:auto;margin:10px 0;border:1px solid var(--line);border-radius:6px}
 .h-table table{margin:0;font-size:13px}
 .h-table th,.h-table td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -60,7 +72,7 @@ body.help{font-size:14px;line-height:1.55;min-height:100vh}
 
 /* Blocos de código com botão de copiar */
 .h-code{position:relative;display:flex;align-items:stretch;border:1px solid var(--line);border-radius:6px;background:var(--soft)}
-.h-pre{flex:1;min-width:0;margin:0;padding:9px 12px;border-radius:6px 0 0 6px;background:transparent;overflow:auto;font:13px/1.5 var(--s-mono);white-space:pre}
+.h-pre{flex:1;min-width:0;margin:0;padding:9px 12px;border-radius:6px 0 0 6px;background:transparent;overflow:auto;font:13px/1.5 var(--h-mono);white-space:pre}
 .h-pre code{font:inherit;background:none;padding:0;overflow-wrap:normal}
 .h-copy{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:40px;min-height:40px;padding:0 10px;border:0;border-left:1px solid var(--line);border-radius:0 6px 6px 0;background:var(--paper);color:var(--ink)}
 .h-copy:hover{background:var(--blue-soft);color:var(--blue)}
@@ -71,8 +83,8 @@ body.help{font-size:14px;line-height:1.55;min-height:100vh}
 .h-example{margin:12px 0}
 .h-out{margin-top:6px;border-left:3px solid var(--blue);padding-left:10px}
 .h-out-label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.h-output{margin:2px 0 0;padding:6px 0;background:none;font:13px/1.45 var(--s-mono);white-space:pre;overflow:auto}
-.h-err{margin:6px 0 0;color:var(--s-err);font-weight:700}
+.h-output{margin:2px 0 0;padding:6px 0;background:none;font:13px/1.45 var(--h-mono);white-space:pre;overflow:auto}
+.h-err{margin:6px 0 0;color:var(--h-err);font-weight:700}
 .h-note{margin:4px 0 0;font-size:12px;color:var(--muted)}
 .h-prelude{margin:0 0 18px;padding:8px 12px;border:1px solid var(--line);border-radius:6px}
 .h-prelude summary{cursor:pointer;font-weight:600}
@@ -92,3 +104,8 @@ body.help{font-size:14px;line-height:1.55;min-height:100vh}
 }
 @media (forced-colors:active){.h-copy.is-copied,.h-toc a[aria-current]{outline:2px solid Highlight}}
 @media print{.h-fn,.h-topic{content-visibility:visible;contain-intrinsic-size:none}}
+
+/* Página aberta dentro do painel lateral do editor (?embed=1): fica só o botão de menu. */
+body.h-embed .h-top .h-brand,body.h-embed .h-top .h-back,body.h-embed .h-top .h-prefs{display:none}
+body.h-embed .h-top{padding:6px 10px}
+body.h-embed .h-main{padding-top:12px}

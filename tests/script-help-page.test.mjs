@@ -29,9 +29,12 @@ test('help.js e help-core.js: sem eval, sem innerHTML, caminhos relativos', asyn
     assert.ok(!/innerHTML|insertAdjacentHTML|document\.write/.test(js), `${f}: HTML dinâmico`);
     for (const m of js.matchAll(/from '([^']+)'/g)) assert.ok(m[1].startsWith('./') || m[1].startsWith('../'), `import não relativo: ${m[1]}`);
   }
-  const js = await read('help.js');
-  assert.match(js, /navigator\.clipboard\.writeText/);
-  assert.match(js, /aria-live|copy-status/);
+  // a casca comum (assets/js/help/shell.js) tem o copiar e o anúncio; as páginas só a importam
+  const shell = await readFile(new URL('../assets/js/help/shell.js', import.meta.url), 'utf8');
+  assert.ok(!/\beval\s*\(/.test(shell) && !/new\s+Function/.test(shell) && !/innerHTML|insertAdjacentHTML|document\.write/.test(shell), 'shell.js: eval/HTML dinâmico');
+  assert.match(shell, /navigator\.clipboard\.writeText/);
+  assert.match(shell, /aria-live|copy-status/);
+  assert.match(await read('help.js'), /from '\.\.\/\.\.\/assets\/js\/help\/shell\.js'/);
 });
 
 test('chaves de tradução usadas por help.html, help.js e app.js existem em locales.json (inclusive categorias)', async () => {
