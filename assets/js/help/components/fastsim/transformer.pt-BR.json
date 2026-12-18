@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "transformer",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Transformador / indutores acoplados",
+  "summary": "Transformador de 2 a 6 enrolamentos ou indutores acoplados. O nível escolhe o modelo; o menu «Tipo» escolhe o número de enrolamentos ou converte em indutores acoplados.",
+  "selector": {
+    "kind": "param",
+    "key": "level",
+    "note": "Parâmetro «Nível do modelo». O menu «Tipo» (família) escolhe 2 a 6 enrolamentos, N indutores acoplados ou choke de modo comum."
+  },
+  "ports": [
+    {
+      "id": "a1, b1, a2, b2, …",
+      "kind": "elétrica",
+      "text": "Dois terminais por enrolamento (a, b), primários à esquerda e secundários à direita. As correntes são positivas entrando nos terminais com ponto."
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "transformer",
+      "label": "1 — Ideal: relação de transformação",
+      "summary": "Só a relação de espiras, sem estados nem perdas.",
+      "params": {
+        "n1": "Espiras do enrolamento 1 (e n2, n3… dos demais). Só a razão importa; precisam ser maiores que 0."
+      },
+      "notes": [
+        "Os campos de outros níveis são ignorados."
+      ]
+    },
+    "equivalent": {
+      "type": "transformer",
+      "label": "2 — Magnetização, dispersão e perdas",
+      "summary": "Transformador ideal com resistências e dispersões em série e ramo de magnetização.",
+      "params": {
+        "n1": "Espiras de cada enrolamento (n1, n2…).",
+        "r1": "Resistência série de cada enrolamento (r1, r2…).",
+        "ll1": "Indutância de dispersão de cada enrolamento (ll1, ll2…).",
+        "lm": "Indutância de magnetização, referida ao enrolamento 1. 0 desativa a magnetização.",
+        "rpar": "Resistência de perdas no núcleo, em paralelo (0 desativa). Não é a resistência do fio; padrão 100 MΩ."
+      },
+      "notes": [
+        "Valores positivos de rpar abaixo de 1 kΩ geram aviso.",
+        "Cada dispersão positiva recebe uma resistência paralela numérica de 1 GΩ para regularizar o cálculo.",
+        "Sem saturação, histerese nem dependência das perdas com a frequência."
+      ]
+    },
+    "coupled": {
+      "type": "transformer",
+      "label": "3 — Indutores acoplados (dois enrolamentos)",
+      "summary": "Indutâncias próprias, mútua e resistências em série.",
+      "params": {
+        "L1": "Indutância própria do primário.",
+        "L2": "Indutância própria do secundário.",
+        "k": "Fator de acoplamento, entre 0 e 1.",
+        "mut": "Indutância mútua, M = k·√(L1·L2). O inspetor recalcula mut ao editar L1, L2 ou k, e k ao editar mut, quando os campos são constantes.",
+        "r1": "Resistência série do primário (r2 do secundário)."
+      },
+      "notes": [
+        "Com k = 1 o modelo usa um transformador ideal de relação √(L1/L2) e magnetização L1 no primário (equivalência exata).",
+        "Expressões com variáveis não são recalculadas no inspetor: o motor usa k como entrada."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": [
+      "Transformadores de 3 a 6 enrolamentos e o banco trifásico têm os níveis 1 e 2.",
+      "O antigo tipo cinductor continua disponível para arquivos que já o usam."
+    ]
+  },
+  "seeAlso": [
+    "inductor",
+    "vsine"
+  ],
+  "todo": [
+    "Documentar o transformador trifásico (transformer3ph: ligações Y/Δ, 2 ou 3 enrolamentos) como componente próprio.",
+    "Confirmar o texto de r2/ll2 nos níveis 2 e 3."
+  ]
+}

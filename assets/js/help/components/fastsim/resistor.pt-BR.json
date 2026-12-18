@@ -1,0 +1,68 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "resistor",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Resistor",
+  "summary": "Resistência entre dois terminais. O nível do modelo escolhe entre o resistor linear e o não linear (tabela ou função).",
+  "selector": {
+    "kind": "level",
+    "note": "Lista «Nível do modelo» do inspetor; trocar converte o tipo e mantém os fios."
+  },
+  "ports": [
+    {
+      "id": "a",
+      "kind": "elétrica",
+      "text": "Terminal 1 (a corrente da curva não linear é contada de a para b)."
+    },
+    {
+      "id": "b",
+      "kind": "elétrica",
+      "text": "Terminal 2."
+    }
+  ],
+  "variations": {
+    "linear": {
+      "type": "resistor",
+      "label": "Linear",
+      "summary": "Resistor ideal, v = R·i.",
+      "params": {
+        "R": "Valor da resistência.",
+        "symbolStyle": "Topologia: só muda o desenho do símbolo (ziguezague ou retângulo), nunca o modelo."
+      },
+      "notes": []
+    },
+    "nonlinear": {
+      "type": "nl_resistor",
+      "label": "Não linear (tabela ou função)",
+      "summary": "Resistor com curva i = f(v) dada por tabela de pontos ou por uma função do script do modelo.",
+      "params": {
+        "mode": "«Tabela» usa os vetores v e i; «função» chama a função escolhida em fn.",
+        "v": "Tensões dos pontos da tabela, estritamente crescentes. Aceita números ou expressões do script de inicialização (por exemplo linspace(-2,3,501)).",
+        "i": "Correntes dos pontos, uma para cada tensão.",
+        "fn": "Nome da função do script do modelo (aba de funções), no formato y = f(x) com escalar, que dá a corrente para cada tensão. Chamada na compilação.",
+        "range": "Faixa [mín máx] de tensão em que a função é amostrada.",
+        "n": "Número de segmentos uniformes usados para amostrar a função (pontos da amostragem).",
+        "gmin": "Condutância mínima somada à curva (gmin·v), para evitar nó flutuante."
+      },
+      "notes": [
+        "A curva vira uma tabela linear por partes; os trechos além dos extremos continuam em linha reta.",
+        "A curva precisa ser monótona não decrescente (inclinação ≥ 0); curvas não monótonas são recusadas.",
+        "Quanto mais pontos, menor o erro; concentre pontos onde a curvatura é maior.",
+        "Se a tensão cruza a fronteira de um segmento dentro de um passo, há erro de ordem dt; use passo menor ou mais segmentos.",
+        "Ao converter de linear, a tabela inicial reproduz o resistor linear: v = [-1 0 1] e i = [-1/R 0 1/R]."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": []
+  },
+  "seeAlso": [
+    "diode",
+    "inductor",
+    "capacitor"
+  ],
+  "todo": []
+}

@@ -1,0 +1,39 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vdc",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Fonte CC de tensão",
+  "summary": "Fonte de tensão constante entre dois terminais.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "text": "Terminal positivo."
+    },
+    {
+      "id": "n",
+      "kind": "elétrica",
+      "text": "Terminal negativo."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "V": "Valor da tensão. Pode ser um número ou o nome de uma variável do script do modelo.",
+      "symbolStyle": "Símbolo: círculo CC ou bateria. Só muda o desenho."
+    },
+    "notes": [
+      "Uma fonte de tensão ideal não deve formar laço só com fontes ideais: a rede fica singular (FASTSIM_SINGULAR)."
+    ]
+  },
+  "seeAlso": [
+    "idc",
+    "vsine",
+    "ground"
+  ],
+  "todo": [
+    "Confirmar a polaridade do símbolo (qual terminal é p)."
+  ]
+}

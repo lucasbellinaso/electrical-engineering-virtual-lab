@@ -1,0 +1,31 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "ground",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Terra (GND)",
+  "summary": "Referência de potencial (0 V) do circuito elétrico. Toda parte do circuito que não esteja ligada galvanicamente a outra precisa ter uma referência.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "text": "Ponto de ligação ao nó de referência."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Se uma região isolada do circuito não tiver referência, a simulação para com o erro FASTSIM_MISSING_REFERENCE e o editor seleciona os componentes da região. Ligue um Terra a ela, ou uma resistência alta (por exemplo 100 MΩ) ao terra, o que introduz uma pequena fuga explícita. Nada é inserido automaticamente.",
+      "Fontes de corrente ideais, acoplamentos magnéticos, comandos e medidores de tensão não fornecem referência."
+    ]
+  },
+  "seeAlso": [
+    "vdc",
+    "resistor"
+  ],
+  "todo": [
+    "Confirmar se há mais de um Terra no mesmo circuito e como o editor trata Terras de nomes diferentes."
+  ]
+}

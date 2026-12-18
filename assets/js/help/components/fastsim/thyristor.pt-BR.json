@@ -1,0 +1,45 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thyristor",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Tiristor (SCR)",
+  "summary": "Diodo controlado: liga quando a tensão ânodo-cátodo passa de Vf e o gate está ativo, e continua ligado até a corrente cair abaixo da corrente de manutenção.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "elétrica",
+      "text": "Ânodo."
+    },
+    {
+      "id": "k",
+      "kind": "elétrica",
+      "text": "Cátodo."
+    },
+    {
+      "id": "g",
+      "kind": "sinal",
+      "text": "Gate: dispara quando maior que 0,5."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ron": "Resistência em condução.",
+      "Roff": "Resistência em bloqueio.",
+      "Vf": "Queda direta: limiar de disparo e de condução.",
+      "Ih": "Corrente de manutenção. O tiristor desliga quando a corrente fica abaixo de Ih (com Ih = 0, quando a corrente inverte, como no diodo)."
+    },
+    "notes": [
+      "Depois de ligado, não depende mais do gate (trava).",
+      "O ângulo de disparo é quantizado no passo de simulação (ou no instante do evento, com eventos de chaveamento).",
+      "Sem limites de di/dt e dv/dt, e sem tempos de recuperação e de desligamento."
+    ]
+  },
+  "seeAlso": [
+    "diode",
+    "igbt"
+  ],
+  "todo": []
+}

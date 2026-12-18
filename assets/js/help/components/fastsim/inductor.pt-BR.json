@@ -1,0 +1,74 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "inductor",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Indutor",
+  "summary": "Indutância entre dois terminais, com condição inicial de corrente. O nível do modelo escolhe entre o indutor linear e o saturável.",
+  "selector": {
+    "kind": "level",
+    "note": "Lista «Nível do modelo» do inspetor."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "text": "Terminal 1."
+    },
+    {
+      "id": "n",
+      "kind": "elétrica",
+      "text": "Terminal 2."
+    }
+  ],
+  "variations": {
+    "linear": {
+      "type": "inductor",
+      "label": "Linear",
+      "summary": "Indutor ideal, v = L·di/dt.",
+      "params": {
+        "L": "Indutância.",
+        "i0": "Condição inicial: corrente do indutor no instante inicial.",
+        "rser": "Resistência série.",
+        "rpar": "Resistência em paralelo; é uma regularização numérica (valor alto), não a resistência do fio.",
+        "symbolStyle": "Topologia: só muda o desenho do símbolo (núcleo de ar, núcleo de ferro ou série RL)."
+      },
+      "notes": []
+    },
+    "saturable": {
+      "type": "sat_inductor",
+      "label": "Saturável",
+      "summary": "Indutor cuja indutância cai quando a corrente aumenta; o fluxo λ é função única da corrente (sem histerese).",
+      "params": {
+        "mode": "«Simples», «tabela» ou «função».",
+        "Lunsat": "Indutância abaixo da saturação (modo simples).",
+        "Lsat": "Indutância incremental acima da saturação (modo simples).",
+        "Isat": "Corrente de saturação (modo simples). Até ±Isat vale λ = Lunsat·i; além, a inclinação passa a Lsat.",
+        "i": "Correntes dos pontos da tabela (modo tabela).",
+        "lambda": "Fluxos concatenados dos pontos da tabela, em Wb.",
+        "fn": "Função do script do modelo λ = f(i) (modo função).",
+        "range": "Faixa [mín máx] de corrente em que a função é amostrada.",
+        "n": "Número de segmentos da amostragem da função.",
+        "i0": "Condição inicial de corrente.",
+        "rpar": "Resistência em paralelo (regularização numérica)."
+      },
+      "notes": [
+        "A tabela é contínua, então o fluxo não salta na troca de segmento; a indutância incremental de cada segmento precisa ser positiva.",
+        "Se a corrente cruza uma fronteira dentro do passo, o passo é dividido no instante estimado do cruzamento.",
+        "Sem histerese magnética e sem dependência da temperatura."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": []
+  },
+  "seeAlso": [
+    "transformer",
+    "capacitor"
+  ],
+  "todo": [
+    "Confirmar se rser aparece no indutor saturável (no descritor só o indutor linear a declara)."
+  ]
+}

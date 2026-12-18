@@ -1,0 +1,87 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "mosfet",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "MOSFET",
+  "summary": "Chave controlada por sinal de porta, com diodo do corpo, perdas e junção térmica. Usa o mesmo elemento de rede do IGBT.",
+  "selector": {
+    "kind": "param",
+    "key": "level",
+    "note": "Parâmetro «Nível do modelo» (ideal ou básico)."
+  },
+  "ports": [
+    {
+      "id": "d",
+      "kind": "elétrica",
+      "text": "Dreno."
+    },
+    {
+      "id": "s",
+      "kind": "elétrica",
+      "text": "Fonte."
+    },
+    {
+      "id": "g",
+      "kind": "sinal",
+      "text": "Porta: sinal de comando."
+    },
+    {
+      "id": "j",
+      "kind": "térmica",
+      "text": "Pino térmico da junção; só com térmica «com pino»."
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "mosfet",
+      "label": "Nível 1 · Ideal",
+      "summary": "Chave ideal comandada pela porta.",
+      "params": {
+        "analysisSwitch": "Registra o comando da chave nos instantes de mudança."
+      },
+      "notes": []
+    },
+    "basic": {
+      "type": "mosfet",
+      "label": "Nível 2 · Básico",
+      "summary": "Canal Ron bidirecional com a porta ligada; desligado, conduz o diodo do corpo.",
+      "params": {
+        "Ron": "Resistência do canal em condução (nos dois sentidos).",
+        "Roff": "Resistência em bloqueio.",
+        "Vf": "Queda direta do diodo do corpo.",
+        "rf": "Resistência do diodo do corpo.",
+        "Eon": "Energia de ligar.",
+        "Eoff": "Energia de desligar.",
+        "Err": "Energia de recuperação reversa do diodo do corpo.",
+        "Vref": "Tensão de referência das energias.",
+        "Iref": "Corrente de referência das energias.",
+        "thermal": "Escolhe a conexão térmica: com pino térmico (aparece o pino j no símbolo), por rótulo (sem pino; a rede térmica é o nome escrito em «Rede térmica») ou sem dinâmica térmica (sem perdas térmicas nem Tj).",
+        "thermalNet": "Nome da rede térmica, como um rótulo de fio. Só aparece com a opção «por rótulo».",
+        "Rth_jc": "Resistência térmica junção-caixa. Só aparece com térmica ligada.",
+        "Cth_j": "Capacitância térmica da junção. Só aparece com térmica ligada.",
+        "Tj0": "Temperatura inicial da junção. Só aparece com térmica ligada.",
+        "T2": "Segunda temperatura dos valores «em duas temperaturas». Vazio = sem variação com a temperatura; os parâmetros principais valem na primeira temperatura (T1, padrão 25 °C).",
+        "measureP": "«Medir perdas»: grava a série de perdas do componente (<id>.Ploss) para a Workspace. Desligada por padrão, para não ocupar memória.",
+        "measureTj": "«Medir temperatura de junção»: grava a série de Tj (<id>.Tj). Desligada por padrão."
+      },
+      "notes": [
+        "O MOSFET sempre mantém o diodo do corpo.",
+        "Perdas de condução com a porta ligada: i²·Ron nos dois sentidos; desligado com i < 0: |i|·(Vf + rf·|i|).",
+        "Sem capacitâncias nem efeito Miller."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": []
+  },
+  "seeAlso": [
+    "igbt",
+    "diode"
+  ],
+  "todo": [
+    "Revisar a lista final de campos que cada nível mostra no inspetor."
+  ]
+}

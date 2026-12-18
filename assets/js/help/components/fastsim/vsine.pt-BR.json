@@ -1,0 +1,97 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vsine",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Fonte CA de tensão",
+  "summary": "Fonte senoidal de tensão. O tipo escolhe o número de fases (1, 2 ou 3) e se amplitude, frequência e fase vêm de sinais externos.",
+  "selector": {
+    "kind": "family",
+    "key": "phases",
+    "note": "Menu «Tipo» do inspetor; trocar converte o componente e mantém os fios."
+  },
+  "ports": [
+    {
+      "id": "p / a, b, c",
+      "kind": "elétrica",
+      "text": "Terminais de cada fonte; nas versões de 2 e 3 fases cada fase tem o terminal e o seu retorno (a/an, b/bn, c/cn)."
+    },
+    {
+      "id": "amp, f, ph",
+      "kind": "sinal",
+      "text": "Só nas versões controladas: entradas de sinal para amplitude, frequência (Hz) e fase (graus, comum às fases). Um pino sem fio usa o valor da propriedade."
+    }
+  ],
+  "variations": {
+    "1": {
+      "type": "vsine",
+      "label": "Monofásica",
+      "summary": "Uma fonte senoidal.",
+      "params": {},
+      "notes": []
+    },
+    "2": {
+      "type": "vsine2p",
+      "label": "Bifásica",
+      "summary": "Duas fontes defasadas.",
+      "params": {
+        "shift": "Defasagem entre as fases: 90°, 120° ou 180°."
+      },
+      "notes": []
+    },
+    "3": {
+      "type": "vsine3p",
+      "label": "Trifásica",
+      "summary": "Três fontes independentes, defasadas de 0°, −120° e +120°, cada uma com seus dois terminais (não há neutro interno).",
+      "params": {},
+      "notes": []
+    },
+    "1c": {
+      "type": "vsinec",
+      "label": "Monofásica controlada",
+      "summary": "Como a monofásica, com entradas de sinal para amplitude, frequência e fase.",
+      "params": {},
+      "notes": [
+        "Os campos de início (startTime, beforeStart) não existem nas versões controladas."
+      ]
+    },
+    "2c": {
+      "type": "vsine2pc",
+      "label": "Bifásica controlada",
+      "summary": "Bifásica com entradas de sinal.",
+      "params": {
+        "shift": "Defasagem entre as fases: 90°, 120° ou 180°."
+      },
+      "notes": []
+    },
+    "3c": {
+      "type": "vsine3pc",
+      "label": "Trifásica controlada",
+      "summary": "Trifásica com entradas de sinal; a fase é comum às três.",
+      "params": {},
+      "notes": []
+    }
+  },
+  "common": {
+    "params": {
+      "Vpk": "Amplitude (valor de pico) de cada fase.",
+      "f": "Frequência, em Hz.",
+      "phase": "Fase inicial, em graus.",
+      "offset": "Valor somado à senoide (nível CC).",
+      "startTime": "Instante em que a senoide começa.",
+      "beforeStart": "O que a fonte entrega antes do início: o valor inicial da senoide ou só o offset."
+    },
+    "notes": [
+      "Nas versões controladas, o valor da propriedade vale enquanto o pino de sinal está sem fio."
+    ]
+  },
+  "seeAlso": [
+    "vdc",
+    "transformer"
+  ],
+  "todo": [
+    "Confirmar se «Vpk» é pico fase-neutro nas trifásicas e a sequência de fases (a, b, c).",
+    "Confirmar o nome exibido de Vpk no inspetor."
+  ]
+}

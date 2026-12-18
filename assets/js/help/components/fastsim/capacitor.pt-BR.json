@@ -1,0 +1,68 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "capacitor",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Capacitor",
+  "summary": "Capacitância entre dois terminais, com tensão inicial. O nível do modelo escolhe entre o capacitor linear e o não linear.",
+  "selector": {
+    "kind": "level",
+    "note": "Lista «Nível do modelo» do inspetor."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "text": "Terminal 1."
+    },
+    {
+      "id": "n",
+      "kind": "elétrica",
+      "text": "Terminal 2."
+    }
+  ],
+  "variations": {
+    "linear": {
+      "type": "capacitor",
+      "label": "Linear",
+      "summary": "Capacitor ideal, i = C·dv/dt.",
+      "params": {
+        "C": "Capacitância.",
+        "v0": "Condição inicial: tensão do capacitor no instante inicial.",
+        "rser": "Resistência série equivalente (ESR).",
+        "symbolStyle": "Topologia: só muda o desenho (placas paralelas, polarizado ou série RC)."
+      },
+      "notes": []
+    },
+    "nonlinear": {
+      "type": "nl_capacitor",
+      "label": "Não linear (tabela ou função)",
+      "summary": "Capacitor com curva de carga q = f(v) dada por tabela ou função.",
+      "params": {
+        "mode": "«Tabela» ou «função».",
+        "v": "Tensões dos pontos da tabela, crescentes.",
+        "q": "Cargas dos pontos, em C.",
+        "fn": "Função do script do modelo q = f(v).",
+        "range": "Faixa [mín máx] de tensão da amostragem.",
+        "n": "Número de segmentos da amostragem.",
+        "v0": "Condição inicial de tensão.",
+        "rser": "Resistência série equivalente."
+      },
+      "notes": [
+        "A capacitância incremental de cada segmento (dq/dv) precisa ser positiva.",
+        "A tabela é contínua, então q não salta na troca de segmento.",
+        "Só no domínio elétrico."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": []
+  },
+  "seeAlso": [
+    "resistor",
+    "inductor"
+  ],
+  "todo": []
+}

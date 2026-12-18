@@ -1,0 +1,97 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "diode",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Diodo",
+  "summary": "Diodo entre ânodo (a) e cátodo (k), em três níveis de modelo: ideal, básico e curva exponencial.",
+  "selector": {
+    "kind": "level",
+    "note": "Lista «Nível do modelo»: nível 1 e 2 são o mesmo tipo (diode) com level=ideal|basic; o nível 3 é o tipo diode_curve."
+  },
+  "ports": [
+    {
+      "id": "a",
+      "kind": "elétrica",
+      "text": "Ânodo."
+    },
+    {
+      "id": "k",
+      "kind": "elétrica",
+      "text": "Cátodo."
+    },
+    {
+      "id": "j",
+      "kind": "térmica",
+      "text": "Pino térmico da junção; só existe com térmica «com pino»."
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "diode",
+      "label": "Nível 1 · Ideal",
+      "summary": "Diodo ideal. Os campos do nível 2 não aparecem.",
+      "params": {},
+      "notes": []
+    },
+    "basic": {
+      "type": "diode",
+      "label": "Nível 2 · Básico",
+      "summary": "Diodo com resistência de condução, queda de tensão e resistência de bloqueio; opcionalmente com perdas e junção térmica.",
+      "params": {
+        "Ron": "Resistência em condução.",
+        "Roff": "Resistência em bloqueio.",
+        "Vf": "Queda de tensão direta.",
+        "thermal": "Escolhe a conexão térmica: com pino térmico (aparece o pino j no símbolo), por rótulo (sem pino; a rede térmica é o nome escrito em «Rede térmica») ou sem dinâmica térmica (sem perdas térmicas nem Tj).",
+        "thermalNet": "Nome da rede térmica, como um rótulo de fio. Só aparece com a opção «por rótulo».",
+        "Err": "Energia de recuperação reversa por comutação, na tensão e corrente de referência. Só com térmica ligada.",
+        "Vref": "Tensão de referência da energia de comutação. Só com térmica ligada.",
+        "Iref": "Corrente de referência da energia de comutação. Só com térmica ligada.",
+        "Rth_jc": "Resistência térmica junção-caixa. Só aparece com térmica ligada.",
+        "Cth_j": "Capacitância térmica da junção. Só aparece com térmica ligada.",
+        "Tj0": "Temperatura inicial da junção. Só aparece com térmica ligada.",
+        "T2": "Segunda temperatura dos valores «em duas temperaturas». Vazio = sem variação com a temperatura; os parâmetros principais valem na primeira temperatura (T1, padrão 25 °C).",
+        "measureP": "«Medir perdas»: grava a série de perdas do componente (<id>.Ploss) para a Workspace. Desligada por padrão, para não ocupar memória.",
+        "measureTj": "«Medir temperatura de junção»: grava a série de Tj (<id>.Tj). Desligada por padrão.",
+        "bRr": "Expoente da recuperação reversa (dependência com a temperatura). Só com térmica ligada.",
+        "symbolStyle": "Estilo do símbolo: diodo padrão, Schottky, Zener ou TVS. Muda só o desenho, nunca o modelo."
+      },
+      "notes": [
+        "Com térmica, a perda de condução é Vf·i + Ron·i² e a de comutação vem de Err, escalada por |v|/Vref e |i|/Iref.",
+        "Um diodo isolado sem térmica não tem pino nem perdas."
+      ]
+    },
+    "curve": {
+      "type": "diode_curve",
+      "label": "Nível 3 · Curva exponencial (PWL)",
+      "summary": "Diodo de Shockley, i = Is·(e^(v/(n·Vt)) − 1), aproximado por uma tabela linear por partes.",
+      "params": {
+        "Is": "Corrente de saturação reversa.",
+        "n": "Fator de idealidade.",
+        "Vt": "Tensão térmica (≈ 25,85 mV a 300 K).",
+        "range": "Faixa [mín máx] de tensão em que a curva é amostrada.",
+        "segments": "Número de segmentos da aproximação.",
+        "gmin": "Condutância mínima somada à curva (padrão 1e-12 S); evita nó flutuante com o diodo bloqueado."
+      },
+      "notes": [
+        "Exemplo de erro: no ponto de operação, 8, 32 e 128 segmentos em [−1; 0,9] V dão erro relativo de 2,5e-1, 2,7e-2 e 3,1e-4.",
+        "Concentre segmentos onde a curva dobra; use passo pequeno se a tensão atravessa muitas fronteiras de segmento."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": [
+      "Diodos com condução inconsistente (corrente negativa em condução, tensão acima de Vf em bloqueio) são reavaliados no passo; se a inconsistência persistir, a simulação para."
+    ]
+  },
+  "seeAlso": [
+    "igbt",
+    "mosfet",
+    "thyristor"
+  ],
+  "todo": [
+    "Confirmar o que o nível 1 (ideal) assume para Ron/Vf, e se T1 é editável no nível 2."
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "igbt",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "IGBT",
+  "summary": "Chave controlada por sinal de porta, com diodo antiparalelo opcional, perdas de condução e comutação e junção térmica.",
+  "selector": {
+    "kind": "param",
+    "key": "level",
+    "note": "Parâmetro «Nível do modelo» (ideal ou básico)."
+  },
+  "ports": [
+    {
+      "id": "c",
+      "kind": "elétrica",
+      "text": "Coletor."
+    },
+    {
+      "id": "e",
+      "kind": "elétrica",
+      "text": "Emissor."
+    },
+    {
+      "id": "g",
+      "kind": "sinal",
+      "text": "Porta: sinal de comando (ligado quando maior que 0,5)."
+    },
+    {
+      "id": "j",
+      "kind": "térmica",
+      "text": "Pino térmico da junção; só com térmica «com pino»."
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "igbt",
+      "label": "Nível 1 · Ideal",
+      "summary": "Chave ideal comandada pela porta.",
+      "params": {
+        "analysisSwitch": "Registra o comando da chave (0 ou 1) nos instantes de mudança, para as análises."
+      },
+      "notes": []
+    },
+    "basic": {
+      "type": "igbt",
+      "label": "Nível 2 · Básico",
+      "summary": "Chave com resistências, quedas de tensão, perdas e térmica.",
+      "params": {
+        "Ron": "Resistência em condução da rede, com a porta ligada.",
+        "Roff": "Resistência em bloqueio.",
+        "Vce0": "Tensão de limiar em condução do IGBT (usada no cálculo das perdas).",
+        "rce": "Resistência de condução do IGBT nas perdas.",
+        "Vf": "Queda direta do diodo antiparalelo.",
+        "rf": "Resistência de condução do diodo antiparalelo.",
+        "Eon": "Energia de ligar, na tensão e corrente de referência.",
+        "Eoff": "Energia de desligar.",
+        "Err": "Energia de recuperação reversa do diodo.",
+        "Vref": "Tensão de referência das energias.",
+        "Iref": "Corrente de referência das energias.",
+        "thermal": "Escolhe a conexão térmica: com pino térmico (aparece o pino j no símbolo), por rótulo (sem pino; a rede térmica é o nome escrito em «Rede térmica») ou sem dinâmica térmica (sem perdas térmicas nem Tj).",
+        "thermalNet": "Nome da rede térmica, como um rótulo de fio. Só aparece com a opção «por rótulo».",
+        "Rth_jc": "Resistência térmica junção-caixa. Só aparece com térmica ligada.",
+        "Cth_j": "Capacitância térmica da junção. Só aparece com térmica ligada.",
+        "Tj0": "Temperatura inicial da junção. Só aparece com térmica ligada.",
+        "T2": "Segunda temperatura dos valores «em duas temperaturas». Vazio = sem variação com a temperatura; os parâmetros principais valem na primeira temperatura (T1, padrão 25 °C).",
+        "measureP": "«Medir perdas»: grava a série de perdas do componente (<id>.Ploss) para a Workspace. Desligada por padrão, para não ocupar memória.",
+        "measureTj": "«Medir temperatura de junção»: grava a série de Tj (<id>.Tj). Desligada por padrão.",
+        "symbolStyle": "Com diodo (padrão) ou sem diodo. Sem diodo, o símbolo não o desenha, o pino térmico fica junto do corpo e a corrente do emissor para o coletor é bloqueada por um diodo ideal em série; somem os campos do diodo."
+      },
+      "notes": [
+        "Perdas de condução com i ≥ 0: i·(Vce0 + rce·i). Com i < 0, no diodo: |i|·(Vf + rf·|i|).",
+        "Perdas de comutação: E = E(on|off|rr)·(|v|/Vref)·(|i|/Iref).",
+        "Sem capacitâncias nem efeito Miller: a comutação é ideal.",
+        "Com Tj ligada, os valores em T2 variam linearmente com a temperatura; o efeito entra na rede nos passos térmicos, com atraso de um passo térmico."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": []
+  },
+  "seeAlso": [
+    "mosfet",
+    "diode"
+  ],
+  "todo": [
+    "Confirmar se o nível 1 mostra analysisSwitch e se a térmica existe no nível 1 (no descritor, thermal e analysisSwitch valem para qualquer nível).",
+    "Revisar a lista final de campos que cada nível mostra no inspetor."
+  ]
+}
