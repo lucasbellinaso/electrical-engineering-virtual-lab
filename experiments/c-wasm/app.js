@@ -3,7 +3,7 @@
 // The source is never uploaded or stored; see docs/C-WASM-PAGE.md.
 import {initialize} from '../../assets/js/common.js';
 import {language as initialLanguage} from '../../assets/js/i18n.js';
-import {createCodeEditor} from '../../assets/js/ui/code-editor.js';
+import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {openCodeEditorWindow} from '../../assets/js/ui/code-editor-window.js';
 import {createCCompiler} from '../../assets/js/c-compiler/index.js';
 import {createHardener} from '../../assets/js/c-compiler/harden-client.js';

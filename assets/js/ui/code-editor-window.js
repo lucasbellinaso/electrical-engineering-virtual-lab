@@ -2,7 +2,7 @@
 // Needs `assets/css/editor-shell.css` on the page (the `.ce-win` window look, shared with the editors of the project); the sizing
 // rules below are adopted by this module itself (no inline <style>, which the page CSP `style-src 'self'` forbids).
 // The Fast Sim has its own copy of this pattern in `buildSimpleCPanel` (experiments/fast-sim/app.js); moving it here is left for a separate change.
-import {createCodeEditor} from './code-editor.js';
+import {createCodeEditor} from './code-editor.js?v=1.1.183';
 
 let sheetAdded = false;
 function ensureStyles() {
