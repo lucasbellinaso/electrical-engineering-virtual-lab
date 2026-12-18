@@ -15,7 +15,7 @@ export const SUB_PREFIX = 'sub.';
 export const KEY_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const NAME_RE = KEY_RE;
 /** Parâmetros de texto literal (não são expressões do EEVL Scripts); compartilhado por model.js e submodel.js. */
-export const STRING_PARAMS = new Set(['cSource', 'inNames', 'outNames', 'cWasm', 'cStamp', 'beforeStart', 'timingMode', 'priority', 'carrier', 'signs', 'op', 'fn', 'gn', 'domain', 'feedthrough', 'state', 'args', 'name', 'portKind', 'to', 'round', 'dtype', 'mode', 'ideal', 'criterion', 'method', 'dmethod', 'imethod', 'layout', 'measure', 'over', 'as', 'lines', 'zero', 'extrapolation', 'symbolStyle', 'signal', 'level', 'T2', 'thermal', 'thermalNet', 'show', 'file', 'fileData', 'timeColumn', 'interp', 'save', 'conn1', 'conn3', 'windings', 'connIcon', 'conn2', 'angle', 'invert', 'dist', 'timing', 'poles', 'scaling', 'zeroseq', 'refaxis', 'qaxis', 'expr', ...Array.from({ length: 15 }, (_, i) => `expr${i + 2}`)]);
+export const STRING_PARAMS = new Set(['initialState', 'cSource', 'inNames', 'outNames', 'cWasm', 'cStamp', 'beforeStart', 'timingMode', 'priority', 'carrier', 'signs', 'op', 'fn', 'gn', 'domain', 'feedthrough', 'state', 'args', 'name', 'portKind', 'to', 'round', 'dtype', 'mode', 'ideal', 'criterion', 'method', 'dmethod', 'imethod', 'layout', 'measure', 'over', 'as', 'lines', 'zero', 'extrapolation', 'symbolStyle', 'signal', 'level', 'T2', 'thermal', 'thermalNet', 'show', 'file', 'fileData', 'timeColumn', 'interp', 'save', 'conn1', 'conn3', 'windings', 'connIcon', 'conn2', 'angle', 'invert', 'dist', 'timing', 'poles', 'scaling', 'zeroseq', 'refaxis', 'qaxis', 'expr', ...Array.from({ length: 15 }, (_, i) => `expr${i + 2}`)]);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -422,3 +422,4 @@ export function renameSubmodel(model, from, to) {
   model.submodels = Object.fromEntries(Object.entries(subs).map(([k, s]) => [k === from ? to : k, k === from && s.name === from ? { ...s, name: to } : s]));
   return model;
 }
+

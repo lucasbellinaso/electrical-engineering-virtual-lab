@@ -57,9 +57,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -162,9 +162,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -179,9 +179,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -196,9 +196,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -225,9 +225,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -274,9 +274,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -310,9 +310,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -327,9 +327,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -356,9 +356,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -392,9 +392,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -409,9 +409,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -426,9 +426,9 @@
     "mirror": false,
     "params": {
      "Ron": "0.01",
-     "Roff": "1e5",
+     "Roff": "1e9",
      "Vf": "1",
-     "Ih": "0"
+     "Ih": "0.01"
     }
    },
    {
@@ -495,9 +495,9 @@
      "nin": 2,
      "nout": 12,
      "Ts": "5e-6",
-     "cSource": "// x1 = alpha [deg], x2 = grid angle [deg].\n// Natural firing angles for Y then delta, source wired C,B,A.\nstatic const float start[12] = {300,120,180,0,60,240,270,90,150,330,30,210};\nfor (int i = 0; i < 12; i++) {\n    float angle = x2 - start[i] - x1;\n    if (angle < 0) angle += 360;\n    if (angle < 0) angle += 360;\n    out[i] = angle < 90;\n}",
-     "cWasm": "AGFzbQEAAAABCAJgAAF/YAAAAwQDAAABBQMBAAEHOQQNX19lZXZsX2lucHV0cwAAC19fZWV2bF9zdGVwAAIOX19lZXZsX291dHB1dHMAAQZtZW1vcnkCAAqiAQMIAEHgwICAAAsIAEGwwICAAAuNAQIBfwF9QQAhAAJAA0ACQCAAQQxODQJB4MCAgABBBGoqAgBBgMCAgAAgAEEEbGoqAgCTQeDAgIAAKgIAkyEBIAFDAAAAAF0EQCABQwAAtEOSIQELIAFDAAAAAF0EQCABQwAAtEOSIQELQbDAgIAAIABBBGxqIAFDAAC0Ql2yOAIACyAAQQFqIQAMAAsLCws4AQBBgMAACzAAAJZDAADwQgAANEMAAAAAAABwQgAAcEMAAIdDAAC0QgAAFkMAAKVDAADwQQAAUkMAJARuYW1lABIRL3dvcmsvb3V0cHV0Lndhc20JCQEABmwuMDAwMQ==",
-     "cStamp": "[\"// x1 = alpha [deg], x2 = grid angle [deg].\\n// Natural firing angles for Y then delta, source wired C,B,A.\\nstatic const float start[12] = {300,120,180,0,60,240,270,90,150,330,30,210};\\nfor (int i = 0; i < 12; i++) {\\n    float angle = x2 - start[i] - x1;\\n    if (angle < 0) angle += 360;\\n    if (angle < 0) angle += 360;\\n    out[i] = angle < 90;\\n}\",2,12]"
+     "cSource": "// x1 = alpha [deg], x2 = grid angle [deg].\n// Natural firing angles for Y then delta, source wired C,B,A.\nstatic const float start[12] = {300,120,180,0,60,240,270,90,150,330,30,210};\nfor (int i = 0; i < 12; i++) {\n    float angle = x2 - start[i] - x1;\n    if (angle < 0) angle += 360;\n    if (angle < 0) angle += 360;\n    out[i] = angle < 120;\n}",
+     "cWasm": "AGFzbQEAAAABCAJgAAF/YAAAAwQDAAABBQMBAAEHOQQNX19lZXZsX2lucHV0cwAAC19fZWV2bF9zdGVwAAIOX19lZXZsX291dHB1dHMAAQZtZW1vcnkCAAqiAQMIAEHgwICAAAsIAEGwwICAAAuNAQIBfwF9QQAhAAJAA0ACQCAAQQxODQJB4MCAgABBBGoqAgBBgMCAgAAgAEEEbGoqAgCTQeDAgIAAKgIAkyEBIAFDAAAAAF0EQCABQwAAtEOSIQELIAFDAAAAAF0EQCABQwAAtEOSIQELQbDAgIAAIABBBGxqIAFDAADwQl2yOAIACyAAQQFqIQAMAAsLCws4AQBBgMAACzAAAJZDAADwQgAANEMAAAAAAABwQgAAcEMAAIdDAAC0QgAAFkMAAKVDAADwQQAAUkMAJARuYW1lABIRL3dvcmsvb3V0cHV0Lndhc20JCQEABmwuMDAwMQ==",
+     "cStamp": "[\"// x1 = alpha [deg], x2 = grid angle [deg].\\n// Natural firing angles for Y then delta, source wired C,B,A.\\nstatic const float start[12] = {300,120,180,0,60,240,270,90,150,330,30,210};\\nfor (int i = 0; i < 12; i++) {\\n    float angle = x2 - start[i] - x1;\\n    if (angle < 0) angle += 360;\\n    if (angle < 0) angle += 360;\\n    out[i] = angle < 120;\\n}\",2,12]"
     }
    },
    {
@@ -1913,3 +1913,4 @@
   }
  ]
 }
+

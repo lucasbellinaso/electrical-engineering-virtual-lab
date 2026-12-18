@@ -1087,7 +1087,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         break;
       }
       case 'thyristor':
-        E.elements.push({ id, kind: 'THY', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), ih: num(c, 'Ih') });
+        E.elements.push({ id, kind: 'THY', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), ih: num(c, 'Ih'), initialOn: c.params.initialState === 'on' });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
       case 'vgnd': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
       case 'cinductor': {
@@ -1375,3 +1375,4 @@ function implicitHoldWarnings(sorted, signals, physIns, warnings) {
 /** `args` of a script block keep their matrix shape (`number[][]` with more than one row or column reaches the function as a matrix); other values flatten as in toVecOrNum. */
 function toArgValue(v) { return Array.isArray(v) && Array.isArray(v[0]) && (v.length > 1 || v[0].length > 1) ? v.map((r) => r.slice()) : toVecOrNum(v); }
 function toVecOrNum(v) { if (typeof v === 'number') return v; const a = toVec(v); return a.length === 1 ? a[0] : a; }
+

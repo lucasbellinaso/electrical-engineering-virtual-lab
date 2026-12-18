@@ -686,6 +686,9 @@
   "type.vsine": "Fonte CA de tensão",
   "type.vsine3": "Fonte senoidal trifásica",
   "param.startTime": "Instante de início",
+  "param.initialState": "Estado inicial",
+  "opt.initialState.off": "Bloqueado",
+  "opt.initialState.on": "Conduzindo",
   "param.beforeStart": "Valor antes do início",
   "opt.beforeStart.initial": "Valor inicial da senoide",
   "opt.beforeStart.offset": "Offset",
@@ -1943,6 +1946,9 @@
   "type.vsine": "AC voltage source",
   "type.vsine3": "Three-phase sine source",
   "param.startTime": "Start time",
+  "param.initialState": "Initial state",
+  "opt.initialState.off": "Blocking",
+  "opt.initialState.on": "Conducting",
   "param.beforeStart": "Value before start",
   "opt.beforeStart.initial": "Initial sine value",
   "opt.beforeStart.offset": "Offset",
@@ -3271,6 +3277,9 @@
   "type.vsine": "Fuente CA de tensión",
   "type.vsine3": "Fuente senoidal trifásica",
   "param.startTime": "Instante de inicio",
+  "param.initialState": "Estado inicial",
+  "opt.initialState.off": "Bloqueado",
+  "opt.initialState.on": "Conduciendo",
   "param.beforeStart": "Valor antes del inicio",
   "opt.beforeStart.initial": "Valor inicial de la senoide",
   "opt.beforeStart.offset": "Offset",
@@ -3984,3 +3993,4 @@
   "runs.reference": "Usar como referencia ★"
  }
 }
+

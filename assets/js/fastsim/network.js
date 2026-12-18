@@ -79,7 +79,8 @@ function singularError(message, cause) {
  * @property {ArrayLike<number>} [x] @property {ArrayLike<number>} [y]  NR: pontos (v, i); NL: (i, λ); NC: (v, q); x estritamente crescente
  * @property {number} [gmin]  NR: condutância somada à tabela (i += gmin·v; regulariza trechos de inclinação ~0)
  * @property {string} [sa] @property {string} [sb]  XF (transformador ideal): nós do secundário; `a`,`b` = primário e `ratio` = n com v(a,b) = n·v(sa,sb), i(sa) = −n·i(a)
- * @property {number} [ih]  THY: corrente de manutenção (A); abaixo dela o tiristor desliga
+ * @property {number} [ih]  THY: corrente de manutenção (A) quando o gate está desligado
+ * @property {boolean} [initialOn] THY: initial conducting topology, subject to network consistency
  * @property {boolean} [tvar]  D/IGBTD/THY: `ron`/`vf` variáveis em execução (`stepper.setDeviceBins`; dependência da temperatura de junção, docs/FAST-SIM.md seção 8)
  */
 
@@ -176,7 +177,7 @@ export function createNetwork(spec) {
       SWs.push({ ...base, ron: num(e.ron, 'ron', e, 1e-3), roff: num(e.roff, 'roff', e, 1e6) });
     } else if (kind === 'D' || kind === 'IGBTD' || kind === 'THY') {
       { const ron = num(e.ron, 'ron', e, 1e-3), vf = num(e.vf, 'vf', e, 0);
-        Ds.push({ ...base, ron, roff: num(e.roff, 'roff', e, 1e6), vf, ron0: ron, vf0: vf, tvar: !!e.tvar, igbt: kind === 'IGBTD', thy: kind === 'THY', ih: kind === 'THY' ? num(e.ih, 'ih', e, 0) : 0 }); }
+        Ds.push({ ...base, ron, roff: num(e.roff, 'roff', e, 1e6), vf, ron0: ron, vf0: vf, tvar: !!e.tvar, igbt: kind === 'IGBTD', thy: kind === 'THY', ih: kind === 'THY' ? num(e.ih, 'ih', e, 0) : 0, initialOn: kind === 'THY' && e.initialOn === true }); }
     } else if (kind === 'E') {
       Es.push({ ...base, ...ctlNodes(), gain: num(e.gain, 'gain', e) });
     } else if (kind === 'G') {
@@ -305,8 +306,13 @@ export function createNetwork(spec) {
    * @param {Int32Array|number[]} [seg] segmentos ativos dos elementos não lineares (ordem de segEls)
    */
   function buildContinuous(sw, dio, seg = segInit) {
-    const M = Array.from({ length: nz }, () => new Array(nz).fill(0));
-    const R = Array.from({ length: nz }, () => new Array(ncol).fill(0));
+    // Use a branch-current unknown for each conducting SCR. Computing its current as
+    // (Va - Vk - Vf) / Ron loses the sign when Ron/Roff spans many orders of magnitude.
+    const thyRows = new Map();
+    for (let k = 0; k < ndio; k++) if (dioList[k].thy && dio[k]) thyRows.set(dioList[k].id, nz + thyRows.size);
+    const size = nz + thyRows.size;
+    const M = Array.from({ length: size }, () => new Array(size).fill(0));
+    const R = Array.from({ length: size }, () => new Array(ncol).fill(0));
     const stampG = (a, b, g) => {
       if (a >= 0) M[a][a] += g;
       if (b >= 0) M[b][b] += g;
@@ -328,6 +334,7 @@ export function createNetwork(spec) {
     for (const s of SWs) stampG(s.a, s.b, sw[swIndexOf.get(s.id)] ? 1 / s.ron : 1 / s.roff);
     for (let k = 0; k < ndio; k++) {
       const d = dioList[k];
+      if (thyRows.has(d.id)) continue; // stamped below as v(a)-v(b)-Ron*i = Vf
       let g, anode, cathode, vfOn = false;
       if (d.igbt && sw[swIndexOf.get(d.id)]) { g = 1 / d.ron; }
       else {
@@ -363,6 +370,7 @@ export function createNetwork(spec) {
       if (x.sb >= 0) { M[x.sb][row] += x.ratio; M[row][x.sb] += x.ratio; }
       row++;
     }
+    for (const d of dioList) if (thyRows.has(d.id)) sourceRow(d.a, d.b, d.ron, nx + nu, d.vf);
     for (const g of Gs) {
       for (const [n, sg] of [[g.a, 1], [g.b, -1]]) {
         if (n < 0) continue;
@@ -424,6 +432,7 @@ export function createNetwork(spec) {
           case 'SW': { const g = sw[swIndexOf.get(e.id)] ? 1 / e.ron : 1 / e.roff; const d = dv(); for (let c = 0; c < ncol; c++) r[c] = g * d[c]; break; }
           default: { // D / IGBTD
             const k = dioIndexOf.get(e.id);
+            if (thyRows.has(e.id)) { const z = Z[thyRows.get(e.id)]; for (let c = 0; c < ncol; c++) r[c] = z[c]; break; }
             const d = dv();
             if (e.igbt && sw[swIndexOf.get(e.id)]) { const g = 1 / e.ron; for (let c = 0; c < ncol; c++) r[c] = g * d[c]; break; }
             const on = dio[k], g = on ? 1 / e.ron : 1 / e.roff;
@@ -461,7 +470,7 @@ export function createNetwork(spec) {
     const kern = activeKernels(), wasmMv = kern && nx > 0 && nx * (nx + nb) >= (opts.wasmMinWork ?? WASM_MIN_WORK) ? kern.stateSpace(nx, nu) : null;
     /** @type {Map<string, Topology>} */
     const cache = new Map();
-    const diodeStates = new Uint8Array(ndio);
+    const diodeStates = Uint8Array.from(dioList, (d) => d.initialOn ? 1 : 0);
     const eff = new Uint8Array(ndio);          // estados efetivos (gate ligado ⇒ diodo do IGBTD não conta)
     const lastSw = new Uint8Array(nsw), lastEff = new Uint8Array(ndio);
     const swNorm = new Uint8Array(nsw);
@@ -508,13 +517,15 @@ export function createNetwork(spec) {
       return flips;
     }
     /** Conta (e, se apply, aplica) diodos e segmentos de NR inconsistentes em y; NR só é verificado no fim do passo (`atEnd`). */
+    // With gate asserted an SCR may establish current below Ih; without gate it must be latched.
+    const turnOffCurrent = (d) => d.thy >= 0 && gateThy[d.thy] ? 0 : d.ih;
     function flipDiodes(y, apply, atEnd) {
       let flips = 0;
       for (let k = 0; k < ndio; k++) {
         const d = dioOut[k];
         if (d.sw >= 0 && swNorm[d.sw]) continue;
         if (atEnd && dForce[k] >= 0) continue;   // cruzou zero no fim deste trecho encurtado: o novo estado vale a partir do próximo trecho
-        if (diodeStates[k]) { if (d.sign * y[d.cur] < d.ih - tolI) { flips++; if (!apply) inconsistency = `${dioList[k].id}: corrente abaixo do limite`; if (apply) diodeStates[k] = 0; } }
+        if (diodeStates[k]) { if (d.sign * y[d.cur] < turnOffCurrent(d) - tolI) { flips++; if (!apply) inconsistency = `${dioList[k].id}: corrente abaixo do limite`; if (apply) diodeStates[k] = 0; } }
         else if (d.sign * y[d.volt] > dvf[k] + tolV && (d.thy < 0 || gateThy[d.thy])) { flips++; if (!apply) inconsistency = `${dioList[k].id}: tensão acima de Vf`; if (apply) diodeStates[k] = 1; }
       }
       if (atEnd && nNR) flips += flipNR(y, apply);
@@ -780,7 +791,7 @@ export function createNetwork(spec) {
         for (let k = 0; k < ndio; k++) {
           const d = dioOut[k], on = !!diodeStates[k];
           if (d.sw >= 0 && swNorm[d.sw] || !on && d.thy >= 0 && !gateThy[d.thy]) continue;
-          const threshold = on ? d.ih : dvf[k], magTol = on ? tolI : tolV;
+          const threshold = on ? turnOffCurrent(d) : dvf[k], magTol = on ? tolI : tolV;
           let a = 0, b = mm;
           let ga = on ? threshold - d.sign*y0[d.cur] : d.sign*y0[d.volt] - threshold;
           let gb = on ? threshold - d.sign*y1[d.cur] : d.sign*y1[d.volt] - threshold;
@@ -844,7 +855,8 @@ export function createNetwork(spec) {
         let f = -1;
         if (diodeStates[k]) {
           const i0 = d.sign * y0[d.cur], i1 = d.sign * y1[d.cur];
-          if (i1 < d.ih - tolI && i0 >= d.ih - tolI) f = (i0 - d.ih) / (i0 - i1);
+          const threshold = turnOffCurrent(d);
+          if (i1 < threshold - tolI && i0 >= threshold - tolI) f = (i0 - threshold) / (i0 - i1);
         } else if (d.sign * y1[d.volt] > dvf[k] + tolV && (d.thy < 0 || gateThy[d.thy])) {
           const v0 = d.sign * y0[d.volt], v1 = d.sign * y1[d.volt];
           if (v0 <= dvf[k] + tolV) f = (dvf[k] - v0) / (v1 - v0);
@@ -1090,3 +1102,4 @@ export function createNetwork(spec) {
     continuousModel: (sw = new Uint8Array(nsw), dio = new Uint8Array(ndio)) => buildContinuous(sw, dio),
   };
 }
+
