@@ -12,7 +12,7 @@ const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 test('a categoria measures vem logo depois de electrical e reúne medidor de tensão, de corrente, valor eficaz, medidor de potência e Clarke/Park', () => {
   const ids = FASTSIM_CATEGORIES.map((c) => c.id);
   assert.equal(ids.indexOf('measures'), ids.indexOf('electrical') + 1);
-  assert.deepEqual(cat('measures'), ['voltmeter', 'ammeter', 'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'abc2dq']);
+  assert.deepEqual(cat('measures'), ['voltmeter', 'ammeter', 'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll', 'abc2dq']);
 });
 
 test('voltímetro, amperímetro e Clarke/Park saíram das categorias antigas; a Sonda não entra', () => {

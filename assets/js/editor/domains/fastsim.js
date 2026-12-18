@@ -18,7 +18,7 @@ import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
-import {POWER_METER_OUTPUTS, powerMeterOutputs, powerMeterInput, powerMeterShownByDefault, powerSplitOutputs, powerSplitShownByDefault, POWER_SPLIT_ALL_OUTPUTS, harmonicMeterOutputs, harmonicMeterInput, harmonicMeterF1Pin, harmonicMeterShownByDefault, HARMONIC_METER_OUTPUTS, HARMONIC_METER_HMAX_LIST, RMS_MEAN_CHOICES, rmsMeanOutputs, rmsMeanPortCarry, showParam} from '../../fastsim/measure-pins.js';
+import {POWER_METER_OUTPUTS, powerMeterOutputs, powerMeterInput, powerMeterShownByDefault, powerSplitOutputs, powerSplitShownByDefault, POWER_SPLIT_ALL_OUTPUTS, harmonicMeterOutputs, harmonicMeterInput, harmonicMeterF1Pin, harmonicMeterShownByDefault, HARMONIC_METER_OUTPUTS, HARMONIC_METER_HMAX_LIST, RMS_MEAN_CHOICES, rmsMeanOutputs, rmsMeanPortCarry, pllOutputs, pllInputPin, pllShownByDefault, PLL_OUTPUTS, showParam} from '../../fastsim/measure-pins.js';
 import {TF_FORMS, TF_FIELD_DEFAULTS, convertTfLayout} from '../../fastsim/tf-layouts.js';
 import {labelBoxParams} from './fastsim-label-size.js?v=1.1.183';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
@@ -602,6 +602,36 @@ function harmonicMeterLayout(p) {
   };
   const first = harmonicMeterLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
   def('harmonic_meter', {prefix: 'HM', cat: 'measures', layout: harmonicMeterLayout, W: first.W, H: first.H, ports: first.ports, params, vectorPins: ['mag', 'fase']});
+}
+// ---- pll (PLL, sincronismo com a rede): `fases` = 3 (vetor `abc`) | 1 (sinal `u`); `method` = srf (padrão) | dsogi (SOGI-PLL se fases = 1); ajuste do PI por `pi` = fnzeta | kpti. Saídas por
+// `show_<saída>`: theta, f (padrão), w, vd, vq, amp, locked. Sem pino de entrada de f1: a saída `f` liga no pino `f1` do medidor de harmônicas. docs/FAST-SIM.md, "Medidas elétricas".
+function pllLayout(p) {
+  const outs = pllOutputs(p), W = 100, n = Math.max(outs.length, 2), H = Math.max(80, 50 + 20 * n);
+  return {W, H, ports: [port('in', pllInputPin(p), 0, 40), ...outs.map((id, k) => port('out', id, W, 40 + 20 * k))]};
+}
+{
+  const params = {
+    fases: {type: 'enum', options: ['3', '1'], default: '3', since: true},
+    method: {type: 'enum', options: ['srf', 'dsogi'], default: 'srf', since: true},
+    quadratura: {type: 'enum', options: ['sogi', 'delay'], default: 'sogi', since: true, when: {fases: ['1'], method: ['srf']}},
+    f1: {...num('60', 'Hz'), since: true},
+    pi: {type: 'enum', options: ['fnzeta', 'kpti'], default: 'fnzeta', since: true},
+    fnat: {...num('20', 'Hz'), since: true, when: {pi: ['fnzeta']}},
+    zeta: {...num('0.707'), since: true, when: {pi: ['fnzeta']}},
+    Kp: {...num('177.7', 'rad/s'), since: true, when: {pi: ['kpti']}},
+    Ti: {...num('0.01125', 's'), since: true, when: {pi: ['kpti']}},
+    k: {...num('1.41421356'), since: true},
+    range: {...num('20', '%'), since: true},
+    theta0: {...num('0', 'rad'), since: true},
+    f0: {...num('0', 'Hz'), since: true},
+    scaling: {type: 'enum', options: ['amplitude', 'power'], default: 'amplitude', since: true, when: {fases: ['3']}},
+    lockvq: {...num('2', '%'), since: true},
+    lockdf: {...num('0.5', 'Hz'), since: true},
+    locktime: {...num('0.1', 's'), since: true},
+    ...Object.fromEntries(PLL_OUTPUTS.map((id) => [showParam(id), {type: 'boolean', default: pllShownByDefault(id), since: true}])),
+  };
+  const first = pllLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
+  def('pll', {prefix: 'PLL', cat: 'measures', layout: pllLayout, W: first.W, H: first.H, ports: first.ports, params, vectorPins: ['abc']});
 }
 // Clarke / Park: one palette item, six transforms chosen by icon. Vector in, vector out; the Park angle enters from below. Converting keeps the wires by role
 // (input, output, angle), whatever the pin is called.

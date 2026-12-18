@@ -90,6 +90,27 @@ export const harmonicMeterShownByDefault = (id) => HM_SHOWN.includes(id);
 export const harmonicMeterF1Pin = (params) => flagOn(params?.f1pin);
 export const HARMONIC_METER_PORT_PARAMS = Object.freeze(['input', 'f1pin', 'hmaxList', 'hmax', ...HARMONIC_METER_OUTPUTS.map(showParam)]);
 
+/* ---- PLL (pll): sincronismo com a rede (SRF-PLL e DSOGI-PLL; trifásica ou monofásica) ---- */
+/** Todas as saídas, na ordem dos pinos: ângulo θ (rad, em [−π, π)), ω (rad/s), f (Hz), vd e vq (Park), amplitude da sequência positiva e sinal de travamento (0/1). */
+export const PLL_OUTPUTS = Object.freeze(['theta', 'w', 'f', 'vd', 'vq', 'amp', 'locked']);
+const PLL_SHOWN = Object.freeze(['theta', 'f']);
+export const pllShownByDefault = (id) => PLL_SHOWN.includes(id);
+/** Número de fases da entrada: 3 (vetor abc, padrão) ou 1 (sinal `u`). */
+export const pllPhases = (params) => (String(params?.fases ?? '3') === '1' ? 1 : 3);
+/** Métodos: SRF-PLL (padrão) ou DSOGI-PLL (SOGI-PLL quando fases = 1). */
+export const pllMethod = (params) => (String(params?.method ?? 'srf').toLowerCase() === 'dsogi' ? 'dsogi' : 'srf');
+/** Ajuste do PI: 'fnzeta' (frequência natural e amortecimento, padrão) ou 'kpti' (ganho proporcional e tempo integral). */
+export const pllTuning = (params) => (String(params?.pi ?? 'fnzeta').toLowerCase() === 'kpti' ? 'kpti' : 'fnzeta');
+/** Gerador de quadratura da PLL monofásica com SRF: 'sogi' (padrão) ou 'delay' (atraso de 1/4 de ciclo). */
+export const pllQuadrature = (params) => (String(params?.quadratura ?? 'sogi').toLowerCase() === 'delay' ? 'delay' : 'sogi');
+/** Pino de entrada: `abc` (vetor) ou `u` (sinal). */
+export const pllInputPin = (params) => (pllPhases(params) === 1 ? 'u' : 'abc');
+export function pllOutputs(params, all = false) {
+  if (all || flagOn(params?.__all)) return [...PLL_OUTPUTS];
+  return PLL_OUTPUTS.filter((id) => flagOn(params?.[showParam(id)], PLL_SHOWN.includes(id)));
+}
+export const PLL_PORT_PARAMS = Object.freeze(['fases', ...PLL_OUTPUTS.map(showParam)]);
+
 /* ---- valor eficaz / média (rms_mean, RMS) ---- */
 /** Saídas do bloco, na ordem dos pinos: valor eficaz e valor médio. */
 export const RMS_MEAN_OUTPUTS = Object.freeze(['rms', 'mean']);

@@ -105,8 +105,8 @@ function powerMeterBody({add, path, text, W, H, spec}, glyph) {
     path([...outs.map((q) => `M${W - 10} ${q.offset.y}H${W}`), ...sigIns.map((q) => `M0 ${q.offset.y}H10`)].join(''));
     if (elec) path(`M0 20H${W}M30 ${H}V${H - 5}M70 ${H}V${H - 5}M30 ${H - 20}H70`, {'stroke-width': 1.4});
     text(glyph, W / 2, elec ? 44 : (H / 2) - 6, glyph.length > 1 ? 14 : 18, {tex: `\\mathrm{${glyph}}`});
-    const tex = {cosphi: '\\cos\\varphi', Ep: 'E_{+}', Em: 'E_{-}', Vrms: 'V_{rms}', Irms: 'I_{rms}', Vmean: 'V_{m}', Imean: 'I_{m}', P1: 'P_1', Q1: 'Q_1', S1: 'S_1', PH: 'P_H', SN: 'S_N', DI: 'D_I', DV: 'D_V', DH: 'D_H', Ia: 'I_a', Iq: 'I_q', mag: '|X_h|', fase: '\\angle X_h', thd: 'THD', tdd: 'TDD', rms1: 'X_{rms1}', dc: 'X_{dc}', f1out: 'f_1'},
-      shown = {mag: '|Xh|', fase: '∠Xh', thd: 'THD', tdd: 'TDD', rms: 'Xrms', rms1: 'Xrms1', dc: 'Xdc', f1out: 'f1', cosphi: 'cos φ', Ep: 'E+', Em: 'E−', Vrms: 'Vrms', Irms: 'Irms', Vmean: 'Vm', Imean: 'Im'};
+    const tex = {theta: '\\theta', w: '\\omega', vd: 'v_d', vq: 'v_q', cosphi: '\\cos\\varphi', Ep: 'E_{+}', Em: 'E_{-}', Vrms: 'V_{rms}', Irms: 'I_{rms}', Vmean: 'V_{m}', Imean: 'I_{m}', P1: 'P_1', Q1: 'Q_1', S1: 'S_1', PH: 'P_H', SN: 'S_N', DI: 'D_I', DV: 'D_V', DH: 'D_H', Ia: 'I_a', Iq: 'I_q', mag: '|X_h|', fase: '\\angle X_h', thd: 'THD', tdd: 'TDD', rms1: 'X_{rms1}', dc: 'X_{dc}', f1out: 'f_1'},
+      shown = {theta: 'θ', w: 'ω', amp: 'V⁺', locked: 'lock', mag: '|Xh|', fase: '∠Xh', thd: 'THD', tdd: 'TDD', rms: 'Xrms', rms1: 'Xrms1', dc: 'Xdc', f1out: 'f1', cosphi: 'cos φ', Ep: 'E+', Em: 'E−', Vrms: 'Vrms', Irms: 'Irms', Vmean: 'Vm', Imean: 'Im'};
     for (const q of outs) text(shown[q.id] ?? q.id, W - 13, q.offset.y, 9, {anchor: 'end', tex: tex[q.id] ?? q.id});
     for (const q of sigIns) text(q.id, 14, q.offset.y, 9, {anchor: 'start', tex: q.id});
     if (elec) { text('+', 8, 12, 9); text('+', 38, H - 26, 9); }
@@ -117,6 +117,7 @@ const DRAW = {
   // power meter (WM): box with the series (current) coil drawn across it in the electrical version; outputs named at their pins
   power_meter: (g) => powerMeterBody(g, 'W'),
   power_split: (g) => powerMeterBody(g, 'PS'),
+  pll: (g) => powerMeterBody(g, 'PLL'),
   harmonic_meter: (g) => powerMeterBody(g, 'HM'),  // sampler: open switch with a curved arrow across the blade (pins at y = 30) and Tₛ above it
   sampler: ({path, text, p}) => {
     path('M0 30H22L37 19M40 30H60');

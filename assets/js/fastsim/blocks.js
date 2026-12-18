@@ -33,7 +33,7 @@ import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
 import { measurementWindow, harmonicSpectrum, windowMeasures, thdTotalPercent, tddPercent } from '../core/spectrum.js';
 import { powerMeasures, splitIntegral, METHODS as POWER_METHODS, ENERGY_UNITS } from '../core/power-measure.js';
-import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod, harmonicMeterOutputs, harmonicMeterHmax, harmonicMeterWidth, harmonicMeterF1Pin, rmsMeanOutputs, flagOn } from './measure-pins.js';
+import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod, harmonicMeterOutputs, harmonicMeterHmax, harmonicMeterWidth, harmonicMeterF1Pin, rmsMeanOutputs, pllOutputs, pllPhases, pllMethod, pllTuning, pllQuadrature, flagOn } from './measure-pins.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
 
@@ -1410,6 +1410,103 @@ BLOCKS.harmonic_meter = {
     let j = s.bt.length - 1;   // a próxima janela começa em wEnd: guarda a última amostra em ou antes dele
     while (j > 0 && s.bt[j] > wEnd * (1 + 1e-12) + 1e-15) j--;
     if (j > 0) { s.bt.splice(0, j); s.bv.splice(0, j); }
+  },
+};
+
+/**
+ * pll (PLL, sincronismo com a rede; docs/FAST-SIM.md, "Medidas elétricas"). Estado passo a passo, sem janela.
+ *  - `fases` = 3: entrada vetorial `abc` (tensões de fase); `fases` = 1: sinal escalar `u` (precisa de um gerador de quadratura que cria o eixo β).
+ *  - `method` = srf (SRF-PLL, padrão): Clarke (αβ, amplitude invariante) → Park com o ângulo estimado θ → vq é o erro de fase. Não separa sequências: com desequilíbrio, vq tem ondulação de 2·f1.
+ *    `method` = dsogi: dois SOGI (em α e em β, integrados por Heun) mais o cálculo da sequência positiva, e o mesmo detector em dq; com `fases` = 1 vira um só SOGI (SOGI-PLL). Os SOGI usam a frequência estimada.
+ *  - Monofásica com SRF: `quadratura` = sogi (padrão) ou delay (atraso de T/4 com a frequência estimada, interpolado; só vale sem harmônicas e sem CC).
+ *  - Erro de fase e = vq/|v⁺| = sen(φ − θ) (normalizado pela amplitude, por isso o ajuste não depende da tensão). Ajuste do PI (`pi`): fnzeta (padrão; fnat, zeta): Kp = 2ζωn, Ki = ωn²,
+ *    ωn = 2π·fnat; kpti: Kp, Ti (Ki = Kp/Ti). ω = 2π·f1 (alimentação direta) + Kp·e + ∫Ki·e, limitada a ±`range` % de f1 (com anti-enrolamento), e θ̇ = ω, enrolado em [−π, π).
+ *  - Saídas por `show_<saída>`: theta (padrão), w, f (padrão), vd, vq, amp (amplitude da sequência positiva; de pico, ou √(3/2) vezes com scaling = power), locked (0/1).
+ *    Travada: |vq|/amp < lockvq (%) e |f − f filtrada| < lockdf (Hz; filtro de 1ª ordem de constante locktime) durante `locktime` segundos.
+ *  Convenção: θ é o ângulo do vetor de tensão de sequência positiva a partir do eixo α (fase a): para va = V·cos(ωt) dá θ = ωt, e para va = V·sen(ωt) dá θ = ωt − π/2.
+ *  Sem passagem direta: as saídas são os valores calculados no passo anterior (um passo de atraso em vd, vq, amp e locked).
+ */
+const PLL_SQ32 = Math.sqrt(1.5);
+const pllWrap = (a) => { const r = (a + Math.PI) % (2 * Math.PI); return (r < 0 ? r + 2 * Math.PI : r) - Math.PI; };
+BLOCKS.pll = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: (p, inW, c) => {
+    const n = pllPhases(p);
+    if (inW[0] !== undefined && inW[0] !== n) throw new Error(`fastsim: ${c?.id ?? 'pll'}: a entrada deve ter largura ${n} (fases = ${n})`);
+    return pllOutputs(p).map(() => 1);
+  },
+  defaultWidth: 1,
+  types: (p) => pllOutputs(p).map(() => 'real'),
+  init: (p, c) => {
+    const ids = pllOutputs(p), phases = pllPhases(p), method = pllMethod(p), tuning = pllTuning(p);
+    const f1 = posFinite(scalar(p.f1 ?? 60, 'f1', c.id), 'f1', c.id), w0 = 2 * Math.PI * f1;
+    const range = scalar(p.range ?? 20, 'range', c.id) / 100;
+    if (!(range > 0 && range < 1)) throw new Error(`fastsim: ${c.id}: range deve estar entre 0 e 100 %`);
+    let Kp, Ki;
+    if (tuning === 'kpti') {
+      Kp = posFinite(scalar(p.Kp ?? 177.7, 'Kp', c.id), 'Kp', c.id);
+      Ki = Kp / posFinite(scalar(p.Ti ?? 0.01125, 'Ti', c.id), 'Ti', c.id);
+    } else {
+      const wn = 2 * Math.PI * posFinite(scalar(p.fnat ?? 20, 'fnat', c.id), 'fnat', c.id), z = posFinite(scalar(p.zeta ?? 0.707, 'zeta', c.id), 'zeta', c.id);
+      Kp = 2 * z * wn; Ki = wn * wn;
+    }
+    const f0 = scalar(p.f0 ?? 0, 'f0', c.id), wInit = f0 > 0 ? 2 * Math.PI * f0 : w0;
+    const quad = phases === 1 && method === 'srf' ? pllQuadrature(p) : 'sogi';
+    const s = {
+      ids, phases, method, quad, w0, wmin: w0 * (1 - range), wmax: w0 * (1 + range), Kp, Ki, k: posFinite(scalar(p.k ?? Math.SQRT2, 'k', c.id), 'k', c.id),
+      power: String(p.scaling ?? 'amplitude') === 'power' && phases === 3, dt: c.dt,
+      theta: pllWrap(scalar(p.theta0 ?? 0, 'theta0', c.id)), wi: wInit - w0, w: wInit,
+      x: [0, 0, 0, 0], /* SOGI: v', qv' (α ou o único sinal), v', qv' (β) */
+      buf: { t: [], v: [], head: 0 }, vd: 0, vq: 0, amp: 0, locked: 0,
+      lockvq: scalar(p.lockvq ?? 2, 'lockvq', c.id) / 100, lockdf: scalar(p.lockdf ?? 0.5, 'lockdf', c.id), locktime: posFinite(scalar(p.locktime ?? 0.1, 'locktime', c.id), 'locktime', c.id), fl: wInit / (2 * Math.PI), tlock: 0, tPrev: NaN,
+    };
+    s.val = { theta: s.theta, w: s.w, f: s.w / (2 * Math.PI), vd: 0, vq: 0, amp: 0, locked: 0 };
+    return s;
+  },
+  output: (s, ins, outs) => { for (let k = 0; k < s.ids.length; k++) outs[k][0] = s.val[s.ids[k]]; },
+  update: (s, ins, c) => {
+    if (c.dry) return;
+    const dt = c.variable ? c.dt : s.dt, t = c.t, u = ins[0], th = s.theta, w = s.w, x = s.x;
+    let al, be;
+    const sogi = (v, o) => {   // integrador generalizado de 2ª ordem (Heun, entrada constante no passo): v' e qv' (qv' atrasa v' em 90°)
+      const a0 = x[o], b0 = x[o + 1], da = w * (s.k * (v - a0) - b0), db = w * a0;
+      const a1 = a0 + dt * da, b1 = b0 + dt * db;
+      x[o] = a0 + 0.5 * dt * (da + w * (s.k * (v - a1) - b1)); x[o + 1] = b0 + 0.5 * dt * (db + w * a1);
+    };
+    if (s.phases === 3) {
+      const a = u[0], b = u[1], cc = u[2], va = (2 / 3) * (a - (b + cc) / 2), vb = (2 / 3) * (Math.sqrt(3) / 2) * (b - cc);
+      if (s.method === 'dsogi') {
+        sogi(va, 0); sogi(vb, 2);
+        al = 0.5 * (x[0] - x[3]); be = 0.5 * (x[2] + x[1]);
+      } else { al = va; be = vb; }
+    } else if (s.method === 'dsogi' || s.quad === 'sogi') {
+      sogi(u[0], 0); al = x[0]; be = x[1];
+    } else {   // atraso de T/4 = (π/2)/ω com interpolação linear
+      const B = s.buf; B.t.push(t); B.v.push(u[0]);
+      const td = t - (Math.PI / 2) / w;
+      const n = B.t.length;
+      let v = 0;
+      if (td >= B.t[B.head]) {
+        let lo = B.head, hi = n - 1;
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (B.t[m] <= td) lo = m; else hi = m; }
+        const t0 = B.t[lo], t1 = B.t[hi];
+        v = t1 > t0 ? B.v[lo] + (B.v[hi] - B.v[lo]) * (td - t0) / (t1 - t0) : B.v[hi];
+        B.head = lo;
+        if (B.head > 4096) { B.t.splice(0, B.head); B.v.splice(0, B.head); B.head = 0; }
+      }
+      al = u[0]; be = v;
+    }
+    const tp = s.method === 'dsogi' || (s.phases === 1 && s.quad === 'sogi') ? th + 0.5 * w * dt : th;   // o estado dos SOGI (Heun com entrada constante) já está em t + dt/2 em média: compensa meio passo no ângulo de Park
+    const cs = Math.cos(tp), sn = Math.sin(tp), vd = al * cs + be * sn, vq = -al * sn + be * cs, amp = Math.hypot(vd, vq);
+    const e = amp > 1e-12 ? vq / amp : 0;
+    let wi = s.wi + s.Ki * e * dt, wn = s.w0 + s.Kp * e + wi;
+    if (wn > s.wmax) { wn = s.wmax; if (e > 0) wi = s.wi; } else if (wn < s.wmin) { wn = s.wmin; if (e < 0) wi = s.wi; }
+    s.wi = wi; s.w = wn;
+    s.theta = pllWrap(th + wn * dt);
+    const f = wn / (2 * Math.PI), kk = s.power ? PLL_SQ32 : 1;
+    s.fl += (dt / s.locktime) * (f - s.fl);
+    if (amp > 1e-12 && Math.abs(vq) / amp < s.lockvq && Math.abs(f - s.fl) < s.lockdf) s.tlock += dt; else s.tlock = 0;
+    s.val.theta = s.theta; s.val.w = wn; s.val.f = f; s.val.vd = vd * kk; s.val.vq = vq * kk; s.val.amp = amp * kk; s.val.locked = s.tlock >= s.locktime ? 1 : 0;
   },
 };
 
