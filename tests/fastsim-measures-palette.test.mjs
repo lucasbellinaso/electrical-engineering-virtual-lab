@@ -9,10 +9,10 @@ const loc = JSON.parse(readFileSync(new URL('../experiments/fast-sim/locales.jso
 const cat = (id) => FASTSIM_CATEGORIES.find((c) => c.id === id)?.types ?? [];
 const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-test('a categoria measures vem logo depois de electrical e reúne medidor de tensão, de corrente, valor eficaz e Clarke/Park', () => {
+test('a categoria measures vem logo depois de electrical e reúne medidor de tensão, de corrente, valor eficaz, medidor de potência e Clarke/Park', () => {
   const ids = FASTSIM_CATEGORIES.map((c) => c.id);
   assert.equal(ids.indexOf('measures'), ids.indexOf('electrical') + 1);
-  assert.deepEqual(cat('measures'), ['voltmeter', 'ammeter', 'rms_mean', 'abc2dq']);
+  assert.deepEqual(cat('measures'), ['voltmeter', 'ammeter', 'rms_mean', 'power_meter', 'abc2dq']);
 });
 
 test('voltímetro, amperímetro e Clarke/Park saíram das categorias antigas; a Sonda não entra', () => {
@@ -26,6 +26,7 @@ test('rótulos da categoria e do item nos 3 idiomas', () => {
   for (const lang of ['pt-BR', 'en', 'es']) {
     const d = loc[lang];
     for (const k of ['cat.measures', 'type.rms_mean', 'tip.rms_mean', 'palette.clarkepark', 'param.rms_mean.method', 'param.rms_mean.f1', 'param.rms_mean.tau', 'param.rms_mean.window',
+      'type.power_meter', 'tip.power_meter', 'param.power_meter.input', 'param.power_meter.mode', 'param.power_meter.show_P', 'param.power_meter.show_cosphi', 'opt.power_meter.electrical', 'opt.power_meter.signals', 'opt.power_meter.ieee1459',
       'opt.rms_mean.window', 'opt.rms_mean.fullcycle', 'opt.rms_mean.halfcycle', 'opt.rms_mean.lowpass']) assert.ok(d[k], `${lang}: ${k}`);
   }
   assert.equal(loc['pt-BR']['cat.measures'], 'Medidas elétricas');
@@ -33,4 +34,8 @@ test('rótulos da categoria e do item nos 3 idiomas', () => {
 
 test('a busca acha o valor eficaz por RMS, eficaz e média', () => {
   for (const q of ['rms', 'eficaz', 'media', 'mean']) assert.ok(aliasMatches('rms_mean', fold(q), fold) || fold('rms_mean').includes(fold(q)), q);
+});
+
+test('a busca acha o medidor de potência por wattímetro, potência, fator de potência, cos φ, energia e kWh', () => {
+  for (const q of ['wattimetro', 'potencia', 'fator de potencia', 'power factor', 'cos φ', 'energia', 'kwh', 'wm']) assert.ok(aliasMatches('power_meter', fold(q), fold), q);
 });

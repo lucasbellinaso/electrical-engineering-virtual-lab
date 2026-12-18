@@ -14,6 +14,7 @@ import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, norm
 import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate } from './blocks.js';
 import { createNetwork } from './network.js';
 import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
+import { expandPowerMeters } from './meter-expand.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
@@ -629,6 +630,8 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
   const list = flat.probes ?? [], warnings = [];
   const mres = withMeasures(flat, warnings);
   if (mres) flat = mres;
+  const pmx = expandPowerMeters(flat, warnings);
+  if (pmx) flat = pmx;
   if (!list.length) return { flat, warnings };
   const comps = [...flat.components], extra = [], used = new Set(flat.components.map((c) => c.id)), names = new Set(), midNets = [];
   const netOfPort = (ref) => {

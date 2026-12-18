@@ -2794,6 +2794,8 @@
         "assets/js/fastsim/engine.js",
         "assets/js/fastsim/equation.js",
         "assets/js/fastsim/live-buffer.js",
+        "assets/js/fastsim/measure-pins.js",
+        "assets/js/fastsim/meter-expand.js",
         "assets/js/fastsim/min-ts.js",
         "assets/js/fastsim/model.js",
         "assets/js/fastsim/multistage.js",

@@ -32,6 +32,8 @@ import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
 import { measurementWindow } from '../core/spectrum.js';
+import { powerMeasures, splitIntegral, METHODS as POWER_METHODS, ENERGY_UNITS } from '../core/power-measure.js';
+import { powerMeterOutputs, powerMeterMode, flagOn } from './measure-pins.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
 
@@ -1201,6 +1203,105 @@ BLOCKS.rms_mean = {
       s.mean = s.ring.A / s.ring.H; s.rms = Math.sqrt(Math.max(0, s.ring.B / s.ring.H));
     }
     s.tPrev = t; s.xPrev = x;
+  },
+};
+
+/**
+ * power_meter (medidor de potência, WM; docs/FAST-SIM.md, "Medidas elétricas"). Entradas escalares `v` e `i` (a versão elétrica de 4 pinos é expandida pelo
+ * modelo em um amperímetro e um voltímetro que alimentam este bloco: expandPowerMeters, model.js). Convenção de carga: P > 0 quando a corrente entra pelo
+ * terminal positivo da tensão. As saídas são as de `powerMeterOutputs` (measure-pins.js) e valem por janela, sem sobreposição:
+ *  - CA (padrão): janela de 200 ms (10 ciclos em 50 Hz, 12 em 60 Hz) ou `cycles` ciclos de f1 (ou `window` segundos); o núcleo é `powerMeasures` de core/power-measure.js
+ *    (P exata em ciclos inteiros; Q = Q1 da IEEE 1459, Budeanu ou N de Fryze conforme `method`; FP = P/S; cos φ = P1/S1; Vrms, Irms). A leitura é atualizada ao fim de
+ *    cada janela e mantida entre elas; antes da primeira janela completa as saídas valem 0. Uma simulação mais curta que a janela só gera aviso.
+ *  - CC (`mode` = dc): P = média de v·i, Vmean, Imean na janela (`window`, padrão 0,2 s); sem Q, S, FP, cos φ nem harmônicas.
+ *  - Energia: E = E0 + Ep − Em com Ep = ∫ p⁺ dt (consumida) e Em = ∫ p⁻ dt (devolvida, em módulo), integrada passo a passo (exata entre as amostras, v e i
+ *    lineares), independente da janela; unidade `unit` (J, Wh, kWh). A saída é amostrada no fim de cada janela (padrão) ou contínua (`econt`).
+ */
+BLOCKS.power_meter = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: (p, inW) => { if (inW.some((w) => w > 1)) throw new Error('fastsim: o medidor de potência aceita somente sinais escalares'); return powerMeterOutputs(p).map(() => 1); },
+  defaultWidth: 1,
+  types: (p) => powerMeterOutputs(p).map(() => 'real'),
+  init: (p, c) => {
+    const mode = powerMeterMode(p), ids = powerMeterOutputs(p), unit = String(p.unit ?? 'Wh');
+    if (!Object.prototype.hasOwnProperty.call(ENERGY_UNITS, unit)) throw new Error(`fastsim: ${c.id}: unidade de energia inválida '${p.unit}' (use ${Object.keys(ENERGY_UNITS).join(', ')})`);
+    const E0 = scalar(p.E0 ?? 0, 'E0', c.id);
+    if (!Number.isFinite(E0)) throw new Error(`fastsim: ${c.id}: E0 deve ser finito`);
+    const s = { id: c.id, mode, ids, u: ENERGY_UNITS[unit], E0, econt: flagOn(p.econt), tPrev: NaN, vPrev: 0, iPrev: 0, Ep: 0, Em: 0, cnt: 0,
+      val: Object.fromEntries(ids.map((k) => [k, 0])) };
+    s.val.E = E0;
+    const winParam = scalar(p.window ?? 0, 'window', c.id);
+    if (mode === 'dc') {
+      s.W = winParam === 0 ? 0.2 : posFinite(winParam, 'window', c.id);
+      s.iv = 0; s.ii = 0; s.ivi = 0;
+    } else {
+      const f1 = posFinite(scalar(p.f1 ?? 60, 'f1', c.id), 'f1', c.id), cyc = Number(p.cycles ?? 0);
+      if (!Number.isInteger(cyc) || cyc < 0) throw new Error(`fastsim: ${c.id}: cycles deve ser um inteiro ≥ 0 (0 = usar a janela em segundos)`);
+      let win;
+      if (cyc > 0) win = measurementWindow(f1, { cycles: cyc });
+      else if (winParam === 0) win = measurementWindow(f1);
+      else {
+        win = measurementWindow(f1, { seconds: posFinite(winParam, 'window', c.id) });
+        if (!win.integer) {
+          win = measurementWindow(f1, { cycles: Math.max(1, win.cycles) });
+          c.warn?.(`${c.id}: a janela de ${winParam} s não contém um número inteiro de ciclos de ${f1} Hz; usando ${win.cycles} ciclo(s) (${win.seconds} s)`);
+        }
+      }
+      const hmax = Number(p.hmax ?? 50), method = String(p.method ?? 'ieee1459').toLowerCase();
+      if (!Number.isInteger(hmax) || hmax < 1 || hmax > 200) throw new Error(`fastsim: ${c.id}: hmax deve ser um inteiro de 1 a 200`);
+      if (!POWER_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: método de Q inválido '${p.method}' (use ${POWER_METHODS.join(', ')})`);
+      if (!c.variable && c.dt > 1 / (2 * hmax * f1)) c.warn?.(`${c.id}: o passo ${c.dt} s é maior que 1/(2·hmax·f1) = ${1 / (2 * hmax * f1)} s; as harmônicas altas ficam sem resolução (aliasing) e afetam Q`);
+      Object.assign(s, { f1, cycles: win.cycles, W: win.seconds, hmax, method, bt: [], bv: [], bi: [] });
+    }
+    if (Number.isFinite(c.tStop) && c.tStop < s.W) c.warn?.(`${c.id}: a simulação (${c.tStop} s) é mais curta que a janela de ${s.W} s: nenhuma leitura (as saídas ficam em 0); simule por mais tempo ou reduza a janela`);
+    if (!c.variable && c.dt * 4 > s.W) c.warn?.(`${c.id}: passo grande demais para a janela de ${s.W} s`);
+    return s;
+  },
+  output: (s, ins, outs) => { for (let k = 0; k < s.ids.length; k++) outs[k][0] = s.val[s.ids[k]]; },
+  update: (s, ins, c) => {
+    if (c.dry) return;
+    const t = c.t, v = ins[0][0], i = ins[1][0];
+    if (!(t > s.tPrev)) {   // primeira amostra, ou instante repetido (evento): vale o último valor
+      if (Number.isNaN(s.tPrev)) { s.tPrev = t; s.vPrev = v; s.iPrev = i; if (s.mode === 'ac') { s.bt.push(t); s.bv.push(v); s.bi.push(i); } }
+      else { s.vPrev = v; s.iPrev = i; if (s.mode === 'ac') { s.bv[s.bv.length - 1] = v; s.bi[s.bi.length - 1] = i; } }
+      return;
+    }
+    const h = t - s.tPrev, v0 = s.vPrev, i0 = s.iPrev, unit = s.u;
+    const tEnd = (s.cnt + 1) * s.W, crosses = t >= tEnd - 1e-12 * s.W;
+    if (s.mode === 'ac') { s.bt.push(t); s.bv.push(v); s.bi.push(i); }
+    // energia: totais até o fim da janela (se a janela termina neste passo, no instante exato dela) e até o fim do passo
+    let sp = splitIntegral(h, v0, i0, v, i), Epw = s.Ep + sp.pos, Emw = s.Em + sp.neg;
+    if (crosses && t > tEnd) {
+      const f = (tEnd - s.tPrev) / h, q = splitIntegral(tEnd - s.tPrev, v0, i0, v0 + f * (v - v0), i0 + f * (i - i0));
+      Epw = s.Ep + q.pos; Emw = s.Em + q.neg;
+    }
+    if (s.mode === 'dc') {
+      let ta = s.tPrev, va = v0, ia = i0;
+      for (;;) {   // divide o passo nas fronteiras das janelas (v e i lineares entre as amostras)
+        const tE = (s.cnt + 1) * s.W, tb = Math.min(t, tE), f = (tb - s.tPrev) / h, vb = tb === t ? v : v0 + f * (v - v0), ib = tb === t ? i : i0 + f * (i - i0), hh = tb - ta;
+        if (hh > 0) { s.iv += hh * (va + vb) / 2; s.ii += hh * (ia + ib) / 2; s.ivi += hh * (2 * va * ia + va * ib + vb * ia + 2 * vb * ib) / 6; }
+        ta = tb; va = vb; ia = ib;
+        if (tb >= tE - 1e-12 * s.W) {
+          Object.assign(s.val, { P: s.ivi / s.W, Vmean: s.iv / s.W, Imean: s.ii / s.W });
+          s.iv = 0; s.ii = 0; s.ivi = 0; s.cnt++;
+          if (!s.econt) { s.val.Ep = Epw * unit; s.val.Em = Emw * unit; s.val.E = s.E0 + (Epw - Emw) * unit; }
+          if (t - tE < 1e-12 * s.W) break;
+          Epw = s.Ep + sp.pos; Emw = s.Em + sp.neg;   // outra janela no mesmo passo (passo maior que a janela): sem interpolação
+        } else break;
+      }
+    } else if (crosses) {
+      const bt = s.bt, r = powerMeasures(bt, s.bv, s.bi, { f1: s.f1, method: s.method, hmax: s.hmax, cycles: s.cycles, tend: tEnd });
+      const fin = (x) => (Number.isFinite(x) ? x : 0);
+      Object.assign(s.val, { P: r.P, Q: r.Q, S: r.S, FP: fin(r.FP), cosphi: fin(r.cosphi), Vrms: r.Vrms, Irms: r.Irms });
+      s.cnt++;
+      if (!s.econt) { s.val.Ep = Epw * unit; s.val.Em = Emw * unit; s.val.E = s.E0 + (Epw - Emw) * unit; }
+      let j = bt.length - 1;   // a próxima janela começa em tEnd: guarda a última amostra em ou antes dele
+      while (j > 0 && bt[j] > tEnd * (1 + 1e-12) + 1e-15) j--;
+      if (j > 0) { s.bt.splice(0, j); s.bv.splice(0, j); s.bi.splice(0, j); }
+    }
+    s.Ep += sp.pos; s.Em += sp.neg;
+    if (s.econt) { s.val.Ep = s.Ep * unit; s.val.Em = s.Em * unit; s.val.E = s.E0 + (s.Ep - s.Em) * unit; }
+    s.tPrev = t; s.vPrev = v; s.iPrev = i;
   },
 };
 
