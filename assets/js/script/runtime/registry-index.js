@@ -337,6 +337,8 @@ export const REGISTRY_INDEX = Object.freeze({
     "rms",
     "winstats",
     "sigfreq",
+    "mag2db",
+    "db2mag",
     "pq"
   ],
   "entries": {
@@ -3316,7 +3318,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "fftplot": {
       "name": "fftplot",
       "aliases": [],
-      "doc": "Espectro de amplitude de um lado de um sinal simulado: fftplot(t, x) ou fftplot(x, fs). Desenha como instrução; [f, A, dc] = fftplot(...) só calcula (f em Hz, A na amplitude do sinal, dc = média). Tempo não uniforme é reamostrado com aviso. Opções: 'window' ('rect', 'hann', 'hamming', 'blackman'), 'tstart', 'tend', 'fmax', 'scale' (eixo da frequência: 'linear' ou 'log'), 'detrend' (remove a média, padrão 1), 'nfft'.",
+      "doc": "Espectro de amplitude de um lado de um sinal simulado: fftplot(t, x) ou fftplot(x, fs). Desenha como instrução; [f, A, dc] = fftplot(...) só calcula (f em Hz, A na amplitude do sinal, dc = média). A amplitude é sempre linear; para ver o espectro em dB use mag2db(A). Tempo não uniforme é reamostrado com aviso. Opções: 'window' ('rect', 'hann', 'hamming', 'blackman'), 'tstart', 'tend', 'fmax', 'scale' (eixo da frequência: 'linear' ou 'log'), 'detrend' (remove a média, padrão 1), 'nfft'.",
       "example": "fftplot(t, u)",
       "minIn": 2,
       "maxIn": Infinity,
@@ -3357,6 +3359,24 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 2,
       "maxIn": Infinity,
       "maxOut": 2
+    },
+    "mag2db": {
+      "name": "mag2db",
+      "aliases": [],
+      "doc": "Magnitude linear para decibéis: mag2db(m) = 20*log10(m), elemento a elemento. m deve ser real e >= 0; mag2db(0) = -Inf. Para ver o espectro de fftplot em dB: [f, A] = fftplot(t, u); plot(f, mag2db(A)).",
+      "example": "mag2db([1 10 100])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "db2mag": {
+      "name": "db2mag",
+      "aliases": [],
+      "doc": "Decibéis para magnitude linear: db2mag(d) = 10^(d/20), elemento a elemento. Inversa de mag2db.",
+      "example": "db2mag([0 20 40])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
     },
     "pq": {
       "name": "pq",

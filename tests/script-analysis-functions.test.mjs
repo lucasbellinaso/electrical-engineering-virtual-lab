@@ -248,3 +248,23 @@ test('pq: P, Q, FP e cosphi distintos com corrente distorcida (última janela de
   assert.ok(FP < cosphi - 0.01);
   assert.throws(() => callFunction('pq', [row(t), row(v), row(i), build(1, 1, Float64Array.of(60)), 'method', 'x'], 1));
 });
+
+// mag2db / db2mag
+test('mag2db e db2mag: valores analíticos, vetores e inversa', async () => {
+  const r = await run("fprintf('%.12f %.12f %.12f\\n', mag2db([1 10 100])); fprintf('%.12f %.12f %.12f\\n', db2mag([0 20 40])); fprintf('%.12f\\n', mag2db(db2mag(-7.5)));");
+  assert.equal(r.error, null);
+  const nums = r.out.split(/\s+/).filter(Boolean).map(Number);
+  const ref = [0, 20, 40, 1, 10, 100, -7.5];
+  ref.forEach((v, i) => assert.ok(Math.abs(nums[i] - v) < 1e-9, `${i}: ${nums[i]} vs ${v}`));
+  assert.equal(callFunction('mag2db', [0], 1)[0], -Infinity);
+  assert.ok(Math.abs(callFunction('db2mag', [-3], 1)[0] - Math.pow(10, -3 / 20)) < 1e-15);
+});
+
+test('mag2db de valor negativo é erro; o espectro do fftplot converte para dB', async () => {
+  assert.throws(() => callFunction('mag2db', [-1], 1));
+  const r = await run("t = (0:999)/1000; u = 2*sin(2*pi*50*t); [f, A] = fftplot(t, u); [m, k] = max(A); fprintf('%.6f %.6f\\n', f(k), mag2db(m));");
+  assert.equal(r.error, null);
+  const [f, d] = r.out.trim().split(/\s+/).map(Number);
+  assert.ok(Math.abs(f - 50) < 1e-6);
+  assert.ok(Math.abs(d - 20 * Math.log10(2)) < 1e-3);
+});

@@ -1,4 +1,4 @@
-// Function Registry do EEVL Scripts: análise de sinais simulados (fftplot, thd, rms, winstats, sigfreq, pq). Adaptadores sobre o núcleo
+// Function Registry do EEVL Scripts: análise de sinais simulados (fftplot, thd, rms, winstats, sigfreq, pq, mag2db, db2mag). Adaptadores sobre o núcleo
 // compartilhado core/spectrum.js (reamostragem uniforme, espectro de amplitude, harmônicos coerentes, medidas em janela).
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
@@ -13,13 +13,15 @@
 //     devolve a distorção em PORCENTAGEM da fundamental (100·sqrt(Σ_{k=2..N} A_k²)/A_1), e não em dBc; [p, A, dc] = thd(...).
 //  6. rms(x) = sqrt(mean(|x|²)) por coluna (como o MATLAB); winstats integra no tempo, vale para passo variável.
 //  7. Só vetores reais; NaN/Inf e t não crescente são erros.
+//  9. mag2db(m) = 20·log10(m) e db2mag(d) = 10^(d/20), elemento a elemento (mesmas fórmulas de core/analysis.js). Real apenas: mag2db de valor
+//     negativo dá domainError (como log10); mag2db(0) = -Inf. É o caminho para ver o espectro do fftplot em dB: mag2db(A).
 //  8. pq(t, v, i, f1) mede a ÚLTIMA janela de 200 ms (10 ciclos em 50 Hz, 12 em 60 Hz; outras frequências, 10 ciclos) que termina em tend
 //     (padrão: fim do sinal), com o núcleo core/power-measure.js: P, Q (método: ieee1459 → Q1, padrão; budeanu; fryze), S, FP = P/S (totais) e
 //     cos φ = P1/S1 (fundamental) como saídas distintas, mais a decomposição da IEEE 1459. f1 = 0 pede o modo DC (Q = 0). Referência didática,
 //     sem declaração de conformidade com a IEEE 1459 nem com a IEC 61000-4-7/-30.
 
 import { toRealScalar } from './value.js';
-import { numeric, build, bad, entry } from './fnlib.js';
+import { numeric, build, bad, entry, unary, domain } from './fnlib.js';
 import { emitWarning } from './io.js';
 import * as SP from '../../core/spectrum.js';
 import * as PM from '../../core/power-measure.js';
@@ -208,11 +210,21 @@ function pqFn(args, nargout) {
   return PQ_OUTPUTS.map((k) => scalar(r[k])).slice(0, Math.max(1, nargout));
 }
 
+function realOnly(fname, v) {
+  const M = numeric(v, fname);
+  if (M.im) bad(fname, `${'x'} complexo não é suportado.`);
+  return M;
+}
+const mag2dbFn = (args) => unary('mag2db', realOnly('mag2db', args[0]), {
+  real: (m, idx) => (m < 0 ? domain('Magnitude negativa em mag2db', 'abs(x)')(m, idx) : 20 * Math.log10(m)),
+});
+const db2magFn = (args) => unary('db2mag', realOnly('db2mag', args[0]), { real: (d) => Math.pow(10, d / 20) });
+
 ENTRIES.push(
   entry({
     name: 'fftplot', fn: fftplotFn, minIn: 2, maxIn: Infinity, maxOut: 3, retClass: 'alwaysReal', onComplex: 'error',
     plotsWithoutOutput: '[f, A, dc] = fftplot(t, x)',
-    doc: "Espectro de amplitude de um lado de um sinal simulado: fftplot(t, x) ou fftplot(x, fs). Desenha como instrução; [f, A, dc] = fftplot(...) só calcula (f em Hz, A na amplitude do sinal, dc = média). Tempo não uniforme é reamostrado com aviso. Opções: 'window' ('rect', 'hann', 'hamming', 'blackman'), 'tstart', 'tend', 'fmax', 'scale' (eixo da frequência: 'linear' ou 'log'), 'detrend' (remove a média, padrão 1), 'nfft'.",
+    doc: "Espectro de amplitude de um lado de um sinal simulado: fftplot(t, x) ou fftplot(x, fs). Desenha como instrução; [f, A, dc] = fftplot(...) só calcula (f em Hz, A na amplitude do sinal, dc = média). A amplitude é sempre linear; para ver o espectro em dB use mag2db(A). Tempo não uniforme é reamostrado com aviso. Opções: 'window' ('rect', 'hann', 'hamming', 'blackman'), 'tstart', 'tend', 'fmax', 'scale' (eixo da frequência: 'linear' ou 'log'), 'detrend' (remove a média, padrão 1), 'nfft'.",
     example: 'fftplot(t, u)',
   }),
   entry({
@@ -237,6 +249,16 @@ ENTRIES.push(
     example: 'sigfreq(t, u)',
   }),
   entry({
+    name: 'mag2db', fn: mag2dbFn, minIn: 1, maxIn: 1, retClass: 'realToReal', onComplex: 'error',
+    doc: 'Magnitude linear para decibéis: mag2db(m) = 20*log10(m), elemento a elemento. m deve ser real e >= 0; mag2db(0) = -Inf. Para ver o espectro de fftplot em dB: [f, A] = fftplot(t, u); plot(f, mag2db(A)).',
+    example: 'mag2db([1 10 100])',
+  }),
+  entry({
+    name: 'db2mag', fn: db2magFn, minIn: 1, maxIn: 1, retClass: 'realToReal', onComplex: 'error',
+    doc: 'Decibéis para magnitude linear: db2mag(d) = 10^(d/20), elemento a elemento. Inversa de mag2db.',
+    example: 'db2mag([0 20 40])',
+  }),
+  entry({
     name: 'pq', fn: pqFn, minIn: 4, maxIn: Infinity, maxOut: PQ_OUTPUTS.length, retClass: 'alwaysReal', onComplex: 'error',
     doc: "Potências de tensão e corrente simuladas na última janela de 200 ms (10 ciclos em 50 Hz, 12 em 60 Hz): [P, Q, S, FP, cosphi, P1, Q1, S1, N, PH, DI, DV, DH] = pq(t, v, i, f1). FP = P/S usa os valores totais; cosphi = P1/S1 é o fator de deslocamento da fundamental (são saídas distintas). Q é Q1 (IEEE 1459, padrão), a de Budeanu ou N de Fryze, conforme 'method'. N = sqrt(S^2 - P^2); PH, DI, DV e DH são da IEEE 1459. f1 = 0 pede corrente contínua (Q = 0). Opções: 'method' ('ieee1459', 'fryze', 'budeanu'), 'hmax' (padrão 50), 'cycles' ou 'window' (s), 'tend'. Referência didática, sem declaração de conformidade com a IEEE 1459 ou a IEC 61000-4-7.",
     example: 'P = pq(t, v, i, 60)',
@@ -247,5 +269,6 @@ const rowV = (...x) => build(1, x.length, Float64Array.from(x));
 export const SAMPLES = {
   fftplot: [rowV(0, 0.25, 0.5, 0.75), rowV(0, 1, 0, -1)], thd: [rowV(0, 0.25, 0.5, 0.75, 1), rowV(0, 1, 0, -1, 0), 1, 1],
   pq: [rowV(0, 0.25, 0.5, 0.75, 1), rowV(0, 1, 0, -1, 0), rowV(0, 1, 0, -1, 0), 1, 'cycles', 1],
+  mag2db: [rowV(1, 10, 100)], db2mag: [rowV(0, 20, 40)],
   rms: [rowV(1, -1, 1, -1)], winstats: [rowV(0, 1, 2, 3), rowV(1, 2, 3, 4)], sigfreq: [rowV(0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2), rowV(-1, 0, 1, 0, -1, 0, 1, 0, -1)],
 };

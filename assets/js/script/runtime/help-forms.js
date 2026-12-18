@@ -577,9 +577,17 @@ def('signals', 'fftplot', [
   ['fftplot(u, 10)', 'sinal já uniforme, com taxa de amostragem fs = 10 Hz'],
   ["fftplot(t, u, 'window', 'hann', 'fmax', 5)", "janela de Hann e faixa até 5 Hz (também 'rect', 'hamming', 'blackman')"],
   ["fftplot(t, u, 'scale', 'log')", "eixo da frequência em escala logarítmica (padrão 'linear'); a amplitude é sempre linear"],
+  ["[f, A] = fftplot(t, u); plot(f, mag2db(A))", 'espectro em dB: a amplitude de fftplot é sempre linear, então converta com mag2db'],
   ["fftplot(t, u, 'tstart', 0.2, 'tend', 1)", 'só a janela de tempo escolhida (por exemplo, o regime permanente)'],
   ['[f, A, dc] = fftplot(t, u)', 'só calcula: frequências (Hz), amplitudes e componente DC (média)'],
-], ['fft', 'thd', 'winstats', 'sigfreq']);
+], ['fft', 'thd', 'winstats', 'sigfreq', 'mag2db']);
+def('signals', 'mag2db', [
+  ['mag2db(m)', '20*log10(m), elemento a elemento; m >= 0 (mag2db(0) = -Inf)'],
+  ['[f, A] = fftplot(t, u); plot(f, mag2db(A))', 'espectro em dB'],
+], ['db2mag', 'fftplot', 'log10']);
+def('signals', 'db2mag', [
+  ['db2mag(-3)', '10^(d/20), elemento a elemento; inversa de mag2db'],
+], ['mag2db', 'log10']);
 def('signals', 'thd', [
   ['thd(t, u, 1, 5)', 'desenha as amplitudes dos harmônicos 1 a 5 de f1 = 1 Hz e escreve a tabela com a THD'],
   ['[p, A, dc] = thd(t, u, 1, 5)', 'p = THD em % (diverge do thd do MATLAB, que dá dB); A = amplitudes; dc = média'],
