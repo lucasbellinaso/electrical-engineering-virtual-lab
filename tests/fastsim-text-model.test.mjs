@@ -278,3 +278,11 @@ test('análises pedidas num medidor sobrevivem ao texto (EVLM) e voltam ao padr�
   const patched = mergeTextIntoModel(m, parseModelText(printModelText(plain))).model.diagram.components.find((c) => c.id === vm.id).params;
   assert.deepEqual([patched.analysisRms, patched.analysisMean], [false, false]);
 });
+
+test('arquivo antigo com simulation.analysisPeriod (opção que saiu) ainda vira texto e volta sem erro', () => {
+  const m = ex('buck-submodel');
+  m.simulation = {...m.simulation, analysisPeriod: 0};
+  const text = printModelText(m);
+  assert.ok(!/analysisPeriod/.test(text));
+  assert.ok(parseModelText(text).ok);
+});

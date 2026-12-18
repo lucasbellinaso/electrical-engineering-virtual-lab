@@ -30,7 +30,6 @@
   "thermalDecimation": 1000,
   "decimation": 20,
   "recordInterval": 0,
-  "analysisPeriod": 0,
   "maxSwitchIter": 30,
   "cacheLimit": 4096,
   "switchingEvents": true,

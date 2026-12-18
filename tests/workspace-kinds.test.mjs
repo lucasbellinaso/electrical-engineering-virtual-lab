@@ -4,8 +4,8 @@ import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {runModel} from '../assets/js/fastsim/runner.js';
-import {workspaceRows, summarizeSignals} from '../assets/js/fastsim/workspace-summary.js';
-import {sortByKind, countKinds} from '../assets/js/ui/workspace-filter.js';
+import {workspaceRows, summarizeSignals, isAutoSignal} from '../assets/js/fastsim/workspace-summary.js';
+import {sortByKind, countKinds, createKindFilter, WORKSPACE_KINDS, DEFAULT_HIDDEN_KINDS} from '../assets/js/ui/workspace-filter.js';
 import {measureRows} from '../experiments/circuit-editor/workspace-view.js';
 import {makeLoader} from './helpers/harness.mjs';
 
@@ -41,4 +41,27 @@ test('Fast Sim: constants and parameters of submodel instances are listed as `in
   const r = await runModel(model, {}, {loader: makeLoader(mkdtempSync(join(tmpdir(), 'ws-kinds-sub-')))});
   const rows = Object.fromEntries(workspaceRows({initVars: r.initVars, postVars: r.postVars, constants: model.constants, parameters: model.parameters, instances: r.instances}).map((x) => [x.name, [x.group, x.value]]));
   assert.deepEqual(rows, {Vin: ['parameter', 4], 'b1/fsw': ['constant', 1000], 'b1/L': ['parameter', 8], 'b2/fsw': ['constant', 1000], 'b2/L': ['parameter', 1e-3]});
+});
+
+test('signals recorded by the simulator on its own (machines) are typed automatic and start hidden', () => {
+  for (const n of ['M1.w', 'M1.Te', 'PM.theta', 'M2.Pfe', 'X1/M1.w']) assert.equal(isAutoSignal(n), true, n);
+  for (const n of ['VM1', 'iload', 'Q1.Ploss', 'Q1.Tj', 'V_R1', 'analysis_VM1_mean', 'w', 'wref']) assert.equal(isAutoSignal(n), false, n);
+  assert.ok(WORKSPACE_KINDS.includes('auto') && DEFAULT_HIDDEN_KINDS.includes('auto'));
+  assert.deepEqual(sortByKind([{group: 'auto'}, {group: 'measure'}, {group: 'init'}]).map((r) => r.group), ['init', 'measure', 'auto']);
+});
+
+test('the filter starts with the default-hidden types off and remembers when the person turns one on', () => {
+  const store = new Map(), host = () => { const els = []; const mkEl = (tag) => { const e = {tag, children: [], listeners: {}, attrs: {}, append(...c) { this.children.push(...c); }, addEventListener(t, fn) { this.listeners[t] = fn; }, setAttribute(k, v) { this.attrs[k] = v; }}; return e; };
+    return {ownerDocument: {createElement: mkEl}, append(...c) { els.push(...c); }, setAttribute() {}, els}; };
+  globalThis.localStorage = {getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v)};
+  try {
+    const mount = () => { const h = host(); const f = createKindFilter({host: h, kinds: WORKSPACE_KINDS, tr: (k) => k, storageKey: 'k', defaultHidden: DEFAULT_HIDDEN_KINDS}); return {h, f}; };
+    let {h, f} = mount();
+    assert.equal(f.shows('measure'), true); assert.equal(f.shows('auto'), false);
+    const box = h.els[WORKSPACE_KINDS.indexOf('auto')].children[0];
+    box.checked = true; box.listeners.change();   // the person shows the automatic signals
+    assert.deepEqual(JSON.parse(store.get('k')), ['+auto']);
+    ({f} = mount());
+    assert.equal(f.shows('auto'), true);
+  } finally { delete globalThis.localStorage; }
 });

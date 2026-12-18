@@ -128,6 +128,18 @@ try {
         await ev("document.querySelector('#tab-model').click();true");
         assert.equal(await ev("!!document.querySelector('#pane-text') && document.querySelector('#pane-model-text').contains(document.querySelector('#pane-text'))"), true, 'fastsim: text editor lives in Model and text');
         assert.equal(await ev("document.querySelectorAll('#ws-table thead th').length"), 5);
+        {   // the signals the simulator records on its own (machines) start hidden; the Automáticos checkbox shows them
+          await ev(`(()=>{window.__fastSimTest.wsPanel.setRows([{name:'vo',kind:'signal',rows:3,cols:1,last:1,min:0,max:1},{name:'M1.w',kind:'signal',rows:3,cols:1,last:1,min:0,max:1}]);return true})()`);
+          const names = () => ev("[...document.querySelectorAll('#ws-body tr')].map((r)=>r.firstElementChild.textContent.replace(/^~/,''))");
+          assert.deepEqual(await names(), ['vo']);
+          assert.equal(await ev("document.querySelectorAll('#ws-filter input').length"), 6);
+          assert.equal(await ev("document.querySelector('#ws-filter input[value=auto]').checked"), false);
+          await ev("document.querySelector('#ws-filter input[value=auto]').click();true");
+          assert.deepEqual((await names()).sort(), ['M1.w', 'vo']);
+          await ev("document.querySelector('#ws-filter input[value=auto]').click();true");
+          assert.deepEqual(await names(), ['vo']);
+          console.log('PASS  fastsim: automatic (machine) signals start hidden in the Workspace and the filter shows them');
+        }
         // the Workspace context menu: Plot / new figure / write the plot in the post script
         await ev(`(()=>{window.__fastSimTest.wsPanel.setRows([{name:'vo',kind:'signal',rows:3,cols:1,last:1,min:0,max:1}]);return true})()`);
         await ev(`(()=>{const r=document.querySelector('#ws-body tr');const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+10,clientY:b.top+5}));return true})()`);

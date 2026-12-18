@@ -3,7 +3,8 @@
 // A click on a signal selects it and asks the page to plot it (replacing the workspace figure); Ctrl/Cmd/Shift+click adds or removes it from
 // the selection (overlay). Each row has a type (`group`, Type column) with the checkbox filter of workspace-filter.js. No innerHTML. A right click (menu key, long press) opens menu(row). API: setRows(rows), clear(), refreshLabels(), selected().
 import {bindRowMenu} from '../../assets/js/ui/context-menu.js?v=1.1.183';
-import {createKindFilter, countKinds, sortByKind, WORKSPACE_KINDS} from '../../assets/js/ui/workspace-filter.js?v=1.1.183';
+import {createKindFilter, countKinds, sortByKind, WORKSPACE_KINDS, DEFAULT_HIDDEN_KINDS} from '../../assets/js/ui/workspace-filter.js?v=1.1.183';
+import {isAutoSignal} from '../../assets/js/fastsim/workspace-summary.js';
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
 export function createWorkspacePanel({body, table, empty, newFig, filterHost, tr, getLang = () => 'en', onPlot, menu = () => []}) {
@@ -17,8 +18,8 @@ export function createWorkspacePanel({body, table, empty, newFig, filterHost, tr
     if (r.data) return `[${r.data.map((row) => row.map(num).join(' ')).join('; ')}]`;
     return Number.isFinite(r.min) && Number.isFinite(r.max) ? `${num(r.min)} … ${num(r.max)}` : '…';
   };
-  const filter = createKindFilter({host: filterHost, kinds: WORKSPACE_KINDS, tr, storageKey: 'eevl-fast-sim-ws-hidden', onChange: () => render()});
-  const groupOf = (r) => r.group ?? (r.kind === 'signal' ? 'measure' : 'init');
+  const filter = createKindFilter({host: filterHost, kinds: WORKSPACE_KINDS, tr, storageKey: 'eevl-fast-sim-ws-hidden', onChange: () => render(), defaultHidden: DEFAULT_HIDDEN_KINDS});
+  const groupOf = (r) => r.group ?? (r.kind === 'signal' ? (isAutoSignal(r.name) ? 'auto' : 'measure') : 'init');
   function render() {
     const nf = fmt(), num = (v) => (Number.isFinite(v) ? nf.format(v) : '–');
     body.replaceChildren();

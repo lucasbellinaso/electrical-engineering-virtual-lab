@@ -33,6 +33,8 @@ const KIND_WORD = Object.fromEntries(Object.entries(PORT_KINDS).map(([w, k]) => 
 const PORT_ID = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };
 const SIDES = { left: 'l', right: 'r', top: 't', bottom: 'b' };
 const SIDE_WORD = Object.fromEntries(Object.entries(SIDES).map(([w, s]) => [s, w]));
+/** Simulation settings that no longer exist (the period analyses are asked on each meter): files that still carry them open, and the text leaves them out. */
+const RETIRED_SIM_KEYS = ['analysisPeriod'];
 const SIM_KEYS = ['tStop', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'];
 const SIM_STR = new Set(['integration', 'diodeLocalization', 'physicalCoupling']);
 const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation', 'autoEventQuant']);
@@ -1067,7 +1069,7 @@ function printOne(m, reg, subs, { key, isRoot, wires = false }) {
   if (nl.instances.length) { L.push(I(base, 'netlist')); for (const c of nl.instances) L.push(I(base + 1, instanceLine(c, subs))); L.push(I(base, 'end')); }
   script('post');
   if (isObj(m.simulation) && Object.keys(m.simulation).length) {
-    const keys = [...SIM_KEYS.filter((k) => k in m.simulation), ...Object.keys(m.simulation).filter((k) => !SIM_KEYS.includes(k))];
+    const keys = [...SIM_KEYS.filter((k) => k in m.simulation), ...Object.keys(m.simulation).filter((k) => !SIM_KEYS.includes(k) && !RETIRED_SIM_KEYS.includes(k))];
     L.push(I(base, `simulation ${keys.map((k) => `${k}=${typeof m.simulation[k] === 'boolean' || typeof m.simulation[k] === 'string' ? m.simulation[k] : fmtNum(m.simulation[k])}`).join(' ')}`));
   }
   const lay = layoutOf(m, nl.instances, nl.ports);
