@@ -306,7 +306,7 @@ a saída é discreta e segue as regras de transição de taxa descritas adiante.
 (um bloco antigo com `q = 0`, que deixava o sinal passar, passa a quantizar com os padrões acima).
 Testes: `tests/fastsim-quantizer.test.mjs`, `tests/fastsim-dtypes.test.mjs`.
 
-**Simple C Function:** bloco discreto programável em C. Nas propriedades, escolha `Ts > 0`, a quantidade de entradas e saídas escalares (1 a 16), escreva o corpo da função e selecione **Compilar**. No código, `x1`, `x2`, … são aliases de `in[0]`, `in[1]`, …; `y1`, `y2`, … são aliases de `out[0]`, `out[1]`, …. Os sinais são convertidos para `float` (32 bits) na entrada e os resultados retornam ao Fast Sim. Exemplo:
+**Simple C Function:** bloco discreto programável em C. Nas propriedades, escolha `Ts > 0`, a quantidade de entradas e saídas escalares (1 a 16), escreva o corpo da função e selecione **Compilar**. No código, `x1`, `x2`, … são aliases de `in[0]`, `in[1]`, …; `y1`, `y2`, … são aliases de `out[0]`, `out[1]`, …. O código é editado com o CodeMirror (realce e indentação de C); **Ampliar editor** abre uma janela maior e redimensionável. Em **Nomes das entradas** e **Nomes das saídas** (listas separadas por vírgula, na ordem dos pinos; entrada vazia mantém `x1`/`y1`…) é possível trocar os aliases por nomes próprios (ex.: `erro, ref`), que também aparecem ao lado dos pinos; o nome substitui o alias padrão daquele pino, não pode repetir outro nem ser palavra do C, e mudar nomes exige compilar de novo. Os sinais são convertidos para `float` (32 bits) na entrada e os resultados retornam ao Fast Sim. Exemplo:
 
 ```c
 static float acumulador = 0.0f;

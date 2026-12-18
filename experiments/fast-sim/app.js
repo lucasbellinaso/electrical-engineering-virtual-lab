@@ -1242,31 +1242,57 @@ function showSimpleCError(message) {
   document.body.append(dialog);dialog.showModal();close.focus();
 }
 
-// Simple C Function: the editor supplies the function body, while the wrapper supplies the aliases.
-function buildSimpleCPanel(comp, {h,t,get,apply}) {
+// Simple C Function: the editor supplies the function body, while the wrapper supplies the aliases (x1.. / y1.. or the custom names of the ports).
+// The body is edited in a CodeMirror editor (C highlighting, indentation) that can also be opened in a larger resizable window; the text always lives in the
+// inspector's `cSource` field, so Apply / OK / Compile treat it as before.
+function buildSimpleCPanel(comp, {h,t,get,set,apply}) {
   if (comp.type !== 'simple_c') return null;
   const status=h('p',{class:'eev-field-hint',role:'status'});
   const button=h('button',{type:'button',class:'eev-btn',text:t('simpleC.compile')});
-  button.addEventListener('click',async()=>{
+  const setStatus=(text)=>{ status.textContent=text; };
+  const compile=async(onStatus=()=>{})=>{
     const source=String(get('cSource') ?? '');
     if (!apply()) return;
     const current=doc.getComponent(comp.id); if(!current || current.type!=='simple_c') return;
-    const nin=Number(current.params.nin), nout=Number(current.params.nout);
-    const signature=simpleCSignature(source,nin,nout);
-    const compiler=createCCompiler(); button.disabled=true; status.textContent=t('simpleC.compiling');
+    const nin=Number(current.params.nin), nout=Number(current.params.nout), inNames=String(current.params.inNames ?? ''), outNames=String(current.params.outNames ?? '');
+    const signature=simpleCSignature(source,nin,nout,inNames,outNames);
+    const compiler=createCCompiler(); button.disabled=true; setStatus(t('simpleC.compiling')); onStatus(status.textContent);
     try {
-      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout)},entryPoints:simpleCExports,noMain:true});
+      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout,inNames,outNames)},entryPoints:simpleCExports,noMain:true});
       if(result.exitCode!==0 || !result.wasm) throw new Error(result.stderr || result.stdout || 'Compilation failed');
       const latest=doc.getComponent(comp.id);
       const live=view.inspector.componentId===comp.id ? view.inspector.element : null;
-      const edited=live && (live.querySelector('[data-param=cSource]')?.value !== source || Number(live.querySelector('[data-param=nin]')?.value) !== nin || Number(live.querySelector('[data-param=nout]')?.value) !== nout);
-      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout)!==signature) throw new Error(t('simpleC.changed'));
+      const field=(n)=>live?.querySelector(`[data-param=${n}]`)?.value;
+      const edited=live && (field('cSource') !== source || Number(field('nin')) !== nin || Number(field('nout')) !== nout || String(field('inNames') ?? '').trim() !== inNames.trim() || String(field('outNames') ?? '').trim() !== outNames.trim());
+      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout,latest.params.inNames,latest.params.outNames)!==signature) throw new Error(t('simpleC.changed'));
       stack.transaction('Compile Simple C Function', tx => { tx.setParam(comp.id,'cWasm',bytesToBase64(result.wasm)); tx.setParam(comp.id,'cStamp',signature); });
-      status.textContent=t('simpleC.success'); say(t('simpleC.success'));
-    } catch(e) { const message=simpleCDiagnostics(String(e?.message ?? e),source,nin,nout); status.textContent=t('simpleC.error',{message}); say(status.textContent); log(status.textContent,'error'); showSimpleCError(message); }
-    finally {compiler.dispose();button.disabled=false;}
+      setStatus(t('simpleC.success')); say(t('simpleC.success'));
+    } catch(e) { const message=simpleCDiagnostics(String(e?.message ?? e),source,nin,nout); setStatus(t('simpleC.error',{message})); say(status.textContent); log(status.textContent,'error'); showSimpleCError(message); }
+    finally {compiler.dispose();button.disabled=false;onStatus(status.textContent);}
+  };
+  button.addEventListener('click',()=>compile());
+
+  // inline editor + "enlarge" button; the field of the inspector stays the single source of the text (and is hidden: the editor replaces it)
+  const mount=h('div',{class:'fs-simple-c-host'});
+  const expand=h('button',{type:'button',class:'eev-btn',text:t('simpleC.expand')});
+  let inline=null, big=null;
+  const push=(text,except)=>{ set('cSource',text); if (except!==inline) inline?.setText(text); if (except!==big) big?.setText(text); };
+  createCodeEditor({host:mount,label:t('simpleC.code'),language:'c',text:String(get('cSource') ?? ''),onChange:()=>push(inline.getText(),inline)}).then((ed)=>{ inline=ed; });
+  expand.addEventListener('click',async()=>{
+    const dialog=el('dialog',{class:'ce-win fs-simple-c-editor','aria-labelledby':'simple-c-editor-title'});
+    const head=el('div',{class:'ce-win-head'}), title=el('h2',{id:'simple-c-editor-title'},`${t('simpleC.code')} — ${comp.id}`);
+    const body=el('div',{class:'ce-win-body'}), host=el('div',{class:'fs-simple-c-big'});
+    const foot=el('div',{class:'ce-win-foot'}), dstatus=el('span',{class:'fs-simple-c-status',role:'status'}), compileBtn=el('button',{type:'button',class:'ce-btn'},t('simpleC.compile')), close=el('button',{type:'button',class:'ce-btn'},t('inspector.close'));
+    head.append(title);body.append(host);foot.append(dstatus,compileBtn,close);dialog.append(head,body,foot);
+    document.body.append(dialog);dialog.showModal();
+    big=await createCodeEditor({host,label:t('simpleC.code'),language:'c',text:String(get('cSource') ?? ''),onChange:()=>push(big.getText(),big)});
+    compileBtn.addEventListener('click',()=>compile((m)=>{dstatus.textContent=m;}));
+    close.addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('close',()=>{ big?.destroy(); big=null; dialog.remove(); inline?.refresh(); expand.focus(); },{once:true});
+    big.focus();
   });
-  return h('div',{class:'fs-simple-c-panel'},button,status);
+  const names=h('p',{class:'eev-field-hint',text:t('simpleC.namesHint')});
+  return h('div',{class:'fs-simple-c-panel'},mount,h('div',{class:'fs-simple-c-actions'},expand,button),names,status);
 }
 
 

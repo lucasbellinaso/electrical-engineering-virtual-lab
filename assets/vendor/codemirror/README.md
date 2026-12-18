@@ -6,7 +6,7 @@ Cópia local, sem npm e sem CDN, do CodeMirror 6 e de suas dependências diretas
 (`experiments/scripts/editor.js`, por `import()` dinâmico; se falhar, a página volta ao `<textarea>`).
 
 Ponto de entrada: `index.js` (reexporta state, view, commands, language, search, autocomplete, lint, o
-`basicSetup`/`minimalSetup`, o modo `octave` do legacy-modes e `Tag`/`tags`/`classHighlighter`/`tagHighlighter`
+`basicSetup`/`minimalSetup`, os modos `octave` e `c` (exportado como `cLanguage`) do legacy-modes e `Tag`/`tags`/`classHighlighter`/`tagHighlighter`
 do lezer/highlight). Uso: `import {EditorView, EditorState, basicSetup, StreamLanguage, octave} from '.../index.js'`.
 
 ## Versões (tags de release mais recentes na data da geração; commits conferidos pelo script)
@@ -33,8 +33,8 @@ do lezer/highlight). Uso: `import {EditorView, EditorState, basicSetup, StreamLa
 Compatibilidade verificada contra os campos `dependencies` de cada `package.json` (cópias na pasta de cada
 pacote): todas as faixas exigidas são satisfeitas pelas versões acima (por exemplo, `@codemirror/view` 6.41.0
 exige `@codemirror/state` ^6.6.0; `@codemirror/language` 6.12.3 exige `@lezer/common` ^1.5.0). O pacote
-`codemirror` (basic-setup) fica em `codemirror-basic-setup/`. De `@codemirror/legacy-modes` só se inclui
-`mode/octave.js` (os demais modos não são necessários).
+`codemirror` (basic-setup) fica em `codemirror-basic-setup/`. De `@codemirror/legacy-modes` só se incluem
+`mode/octave.js` e `mode/clike.js` (os demais modos não são necessários).
 
 ## Como foi gerado (reprodutível, sem npm)
 
@@ -49,7 +49,7 @@ o fixado e que a versão do package.json é a da tag; (2) converte cada `src/*.t
 transformados; sem bundler: a estrutura de arquivos do fonte é mantida); (3) remove especificadores de
 import/reexportação que são apenas tipos no fonte (o modo `transform` não os elimina); (4) reescreve todos os
 imports (`@codemirror/state`, `@lezer/common`, `style-mod`, ...) para caminhos relativos com extensão
-`.js`; (5) copia pacotes em JavaScript puro (style-mod, w3c-keyname, crelt, find-cluster-break, modo octave)
+`.js`; (5) copia pacotes em JavaScript puro (style-mod, w3c-keyname, crelt, find-cluster-break, modos octave e clike)
 e os LICENSE/package.json; (6) grava `index.js`, `MANIFEST.json` (SHA-256 de cada arquivo gerado e arquivo
 de origem) e este README. Os pacotes lezer não precisam de arquivos `.grammar` nem de gerador. Diferença em
 relação aos `dist/` publicados no npm: não há bundle único por pacote nem constantes inlinadas (`const enum`
@@ -58,7 +58,7 @@ comparação byte a byte com o npm, que não estava acessível.
 
 ## Tamanho
 
-Total em disco: 996 KiB em 127 arquivos (JavaScript: 944 KiB; 210 KiB comprimido com gzip). O que o navegador baixa depende dos imports estáticos do `index.js` (ele importa tudo; um ponto de entrada menor reduz o custo).
+Total em disco: 1034 KiB em 128 arquivos (JavaScript: 982 KiB; 219 KiB comprimido com gzip). O que o navegador baixa depende dos imports estáticos do `index.js` (ele importa tudo; um ponto de entrada menor reduz o custo).
 
 ## Content Security Policy (decisão tomada: ShadowRoot)
 

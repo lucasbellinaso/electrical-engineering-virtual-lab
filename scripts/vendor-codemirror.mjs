@@ -41,7 +41,7 @@ const PKGS = [
   { name: '@codemirror/autocomplete', repo: 'codemirror/autocomplete', tag: '6.20.1', commit: '7cbf7fd3b8126fd2b8f3d29a0cb150ac31506fd1', dir: 'codemirror-autocomplete', kind: 'ts', entry: 'index.js' },
   { name: '@codemirror/lint', repo: 'codemirror/lint', tag: '6.9.5', commit: '296d74376596acd4c7aa4cd1cf00e877cdd2ff52', dir: 'codemirror-lint', kind: 'ts', entry: 'lint.js' },
   { name: 'codemirror', repo: 'codemirror/basic-setup', tag: '6.0.2', commit: '76462c05acb10fe77e0f04edd7fcddfeb9987abd', dir: 'codemirror-basic-setup', kind: 'ts', entry: 'codemirror.js' },
-  { name: '@codemirror/legacy-modes', repo: 'codemirror/legacy-modes', tag: '6.5.2', commit: '693b4a3131352087ec6eed5e4b87094e45f86db5', dir: 'codemirror-legacy-modes', kind: 'js', files: ['mode/octave.js'], entry: null },
+  { name: '@codemirror/legacy-modes', repo: 'codemirror/legacy-modes', tag: '6.5.2', commit: '693b4a3131352087ec6eed5e4b87094e45f86db5', dir: 'codemirror-legacy-modes', kind: 'js', files: ['mode/octave.js', 'mode/clike.js'], entry: null },
   { name: '@lezer/common', repo: 'lezer-parser/common', tag: '1.5.2', commit: 'de5f96276a2954c249de1475e8b03f79c20d9ce4', dir: 'lezer-common', kind: 'ts', entry: 'index.js' },
   { name: '@lezer/highlight', repo: 'lezer-parser/highlight', tag: '1.2.3', commit: '37e3eef517edd8e8dc8790419d04b61a7ac28420', dir: 'lezer-highlight', kind: 'ts', entry: 'highlight.js' },
   { name: '@lezer/lr', repo: 'lezer-parser/lr', tag: '1.4.8', commit: 'f81d6a25c3482aa7fc12434e9adea9d75c56ad08', dir: 'lezer-lr', kind: 'ts', entry: 'index.js' },
@@ -215,6 +215,7 @@ export * from './codemirror-autocomplete/index.js';
 export * from './codemirror-lint/lint.js';
 export { basicSetup, minimalSetup } from './codemirror-basic-setup/codemirror.js';
 export { octave } from './codemirror-legacy-modes/mode/octave.js';
+export { c as cLanguage } from './codemirror-legacy-modes/mode/clike.js';
 export { Tree, NodeType, NodeProp } from './lezer-common/index.js';
 export { Tag, tags, classHighlighter, tagHighlighter, styleTags } from './lezer-highlight/highlight.js';
 `;
@@ -231,7 +232,7 @@ Cópia local, sem npm e sem CDN, do CodeMirror 6 e de suas dependências diretas
 (\`experiments/scripts/editor.js\`, por \`import()\` dinâmico; se falhar, a página volta ao \`<textarea>\`).
 
 Ponto de entrada: \`index.js\` (reexporta state, view, commands, language, search, autocomplete, lint, o
-\`basicSetup\`/\`minimalSetup\`, o modo \`octave\` do legacy-modes e \`Tag\`/\`tags\`/\`classHighlighter\`/\`tagHighlighter\`
+\`basicSetup\`/\`minimalSetup\`, os modos \`octave\` e \`c\` (exportado como \`cLanguage\`) do legacy-modes e \`Tag\`/\`tags\`/\`classHighlighter\`/\`tagHighlighter\`
 do lezer/highlight). Uso: \`import {EditorView, EditorState, basicSetup, StreamLanguage, octave} from '.../index.js'\`.
 
 ## Versões (tags de release mais recentes na data da geração; commits conferidos pelo script)
@@ -243,8 +244,8 @@ ${PKGS.map((p) => `| \`${p.name}\` | ${p.tag} | \`${p.commit}\` | https://github
 Compatibilidade verificada contra os campos \`dependencies\` de cada \`package.json\` (cópias na pasta de cada
 pacote): todas as faixas exigidas são satisfeitas pelas versões acima (por exemplo, \`@codemirror/view\` 6.41.0
 exige \`@codemirror/state\` ^6.6.0; \`@codemirror/language\` 6.12.3 exige \`@lezer/common\` ^1.5.0). O pacote
-\`codemirror\` (basic-setup) fica em \`codemirror-basic-setup/\`. De \`@codemirror/legacy-modes\` só se inclui
-\`mode/octave.js\` (os demais modos não são necessários).
+\`codemirror\` (basic-setup) fica em \`codemirror-basic-setup/\`. De \`@codemirror/legacy-modes\` só se incluem
+\`mode/octave.js\` e \`mode/clike.js\` (os demais modos não são necessários).
 
 ## Como foi gerado (reprodutível, sem npm)
 
@@ -259,7 +260,7 @@ o fixado e que a versão do package.json é a da tag; (2) converte cada \`src/*.
 transformados; sem bundler: a estrutura de arquivos do fonte é mantida); (3) remove especificadores de
 import/reexportação que são apenas tipos no fonte (o modo \`transform\` não os elimina); (4) reescreve todos os
 imports (\`@codemirror/state\`, \`@lezer/common\`, \`style-mod\`, ...) para caminhos relativos com extensão
-\`.js\`; (5) copia pacotes em JavaScript puro (style-mod, w3c-keyname, crelt, find-cluster-break, modo octave)
+\`.js\`; (5) copia pacotes em JavaScript puro (style-mod, w3c-keyname, crelt, find-cluster-break, modos octave e clike)
 e os LICENSE/package.json; (6) grava \`index.js\`, \`MANIFEST.json\` (SHA-256 de cada arquivo gerado e arquivo
 de origem) e este README. Os pacotes lezer não precisam de arquivos \`.grammar\` nem de gerador. Diferença em
 relação aos \`dist/\` publicados no npm: não há bundle único por pacote nem constantes inlinadas (\`const enum\`

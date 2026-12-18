@@ -9,5 +9,6 @@ export * from './codemirror-autocomplete/index.js';
 export * from './codemirror-lint/lint.js';
 export { basicSetup, minimalSetup } from './codemirror-basic-setup/codemirror.js';
 export { octave } from './codemirror-legacy-modes/mode/octave.js';
+export { c as cLanguage } from './codemirror-legacy-modes/mode/clike.js';
 export { Tree, NodeType, NodeProp } from './lezer-common/index.js';
 export { Tag, tags, classHighlighter, tagHighlighter, styleTags } from './lezer-highlight/highlight.js';

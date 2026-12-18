@@ -37,3 +37,34 @@ test('C diagnostics refer to the user body instead of the generated wrapper',asy
  assert.equal(simpleCDiagnostics('/work/controller.c(8): error\n/work/controller.c(2): wrapper','one\ntwo',1,1),'/work/controller.c(2): error\n/work/controller.c(2): wrapper');
  assert.equal(simpleCDiagnostics('/work/controller.c(10): error','one\ntwo',2,2),'/work/controller.c(2): error');
 });
+
+test('custom input/output names replace x1.. / y1.. and keep the stamp compatible',async()=>{
+ const {simpleCNames,simpleCPortNames}=await import('../assets/js/fastsim/simple-c.js');
+ assert.equal(simpleCSignature('y1=x1;',1,1),JSON.stringify(['y1=x1;',1,1]),'unnamed blocks keep their old stamp');
+ assert.notEqual(simpleCSignature('y1=x1;',1,1,'erro','sai'),simpleCSignature('y1=x1;',1,1));
+ assert.deepEqual(simpleCNames('erro, ,ref',3,'x'),['erro','x2','ref']);
+ assert.deepEqual(simpleCPortNames({nin:2,nout:1,inNames:'a',outNames:''}),{ins:['a','x2'],outs:['y1']});
+ assert.deepEqual(simpleCPortNames({nin:1,nout:1,inNames:'int',outNames:''}),{ins:['x1'],outs:['y1']},'invalid lists show the defaults on the symbol');
+ for (const bad of ['1a','a b','int','in','__x','x2']) assert.throws(()=>simpleCNames(bad,2,'x'),/Simple C Function/,bad);
+ assert.throws(()=>simpleCNames('a,a',2,'x'),/duplicate/);
+ assert.throws(()=>simpleCNames('a,b,c',2,'x'),/names for 2 ports/);
+ assert.throws(()=>simpleCSource('y1=0;',1,1,'a','a'),/duplicate/);
+ const src='static float s=0; s+=erro*ganho; sai=s; y2=-s;';
+ const inNames='erro,ganho', outNames='sai';
+ assert.throws(()=>simpleCSource(src,2,2,inNames,outNames+',y1'),/reserved/);
+ const code=simpleCSource(src,2,2,inNames,outNames);
+ assert.match(code,/#define erro in\[0\]\n#define ganho in\[1\]\n#define sai out\[0\]\n#define y2 out\[1\]/);
+ assert.equal(code.split('\n').indexOf('static float s=0; s+=erro*ganho; sai=s; y2=-s;'),2+2+4,'wrapper keeps the line offset of the diagnostics');
+ const r=await compileWithWcc({files:{'controller.c':code},entryPoints:simpleCExports,noMain:true},{wasmBytes,sysroot});assert.equal(r.exitCode,0,r.stderr);
+ const p={nin:2,nout:2,Ts:0.0001,inNames,outNames,cSource:src,cWasm:bytesToBase64(r.wasm),cStamp:simpleCSignature(src,2,2,inNames,outNames)};
+ const c=createSimpleCInstance(p),outs=[Float64Array.of(0),Float64Array.of(0)];
+ c.step([Float64Array.of(2),Float64Array.of(3)],outs);assert.deepEqual(outs.map(x=>x[0]),[6,-6]);
+ assert.throws(()=>createSimpleCInstance({...p,inNames:'a,b'}),/compile/,'renaming a port requires recompiling');
+});
+
+test('text models keep the custom port names',async()=>{
+ const {printModelText,parseModelText}=await import('../assets/js/fastsim/text-model.js');
+ const model={format:'eevl-fastsim-model',version:1,name:'m',constants:{},parameters:{},states:{},scripts:{init:'',functions:'',post:''},simulation:{tStop:0.001,dt:0.0001},netlist:{components:[{id:'C',type:'simple_c',params:{nin:2,nout:1,Ts:0.0001,cSource:'sai=erro;',inNames:'erro,ref',outNames:'sai'},ports:{u1:'u',u2:'v',y1:'y'}}]}};
+ const parsed=parseModelText(printModelText(model));assert.deepEqual(parsed.errors,[]);
+ const got=parsed.model.netlist.components[0].params;assert.equal(got.inNames,'erro,ref');assert.equal(got.outNames,'sai');
+});

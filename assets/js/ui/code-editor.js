@@ -4,12 +4,13 @@
 // API: {kind, getText, setText(text), focus, reveal(from, to), setLabel(text), destroy}  (reveal: select the range and scroll it into view). Colours follow the theme tokens (--ink, --paper, --blue...).
 const CM_URL = '../../vendor/codemirror/index.js';
 
-export async function createCodeEditor({host, label, text = '', onChange = () => {}}) {
-  try { return createCodeMirror({host, label, text, onChange}, await import(CM_URL)); }
+// language: 'octave' (default, the Scripts tabs) or 'c' (Simple C Function).
+export async function createCodeEditor({host, label, text = '', onChange = () => {}, language = 'octave'}) {
+  try { return createCodeMirror({host, label, text, onChange, language}, await import(CM_URL)); }
   catch (e) { console.warn('CodeMirror unavailable, using a textarea.', e); return createTextarea({host, label, text, onChange}); }
 }
 
-function createCodeMirror({host, label, text, onChange}, cm) {
+function createCodeMirror({host, label, text, onChange, language}, cm) {
   if (!('adoptedStyleSheets' in Document.prototype) || !('replaceSync' in CSSStyleSheet.prototype)) throw new Error('adoptedStyleSheets unavailable');
   const {EditorView, EditorState, Compartment, Annotation, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, history, historyKeymap,
     defaultKeymap, indentWithTab, StreamLanguage, octave, HighlightStyle, syntaxHighlighting, tags, bracketMatching, indentOnInput} = cm;
@@ -45,7 +46,7 @@ function createCodeMirror({host, label, text, onChange}, cm) {
     parent: mount,
     state: EditorState.create({doc: text, extensions: [
       lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), indentOnInput(),
-      StreamLanguage.define(octave), syntaxHighlighting(highlight), theme, labelComp.of(attrs(label)),
+      StreamLanguage.define(language === 'c' ? cm.cLanguage : octave), syntaxHighlighting(highlight), theme, labelComp.of(attrs(label)),
       keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((t) => t.annotation(programmatic))) onChange(); }),
     ]}),

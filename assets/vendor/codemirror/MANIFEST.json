@@ -469,6 +469,11 @@
           "file": "mode/octave.js",
           "source": "mode/octave.js",
           "sha256": "31116f7d1424838414843e7ef1579be4bbce76777c779e44650205a663132b03"
+        },
+        {
+          "file": "mode/clike.js",
+          "source": "mode/clike.js",
+          "sha256": "232a058c78968156d1df0985d481bda19ee3a191c7d562c8ba365478b1e93478"
         }
       ]
     },

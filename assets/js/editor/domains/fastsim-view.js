@@ -13,6 +13,9 @@ import {transformVector} from '../document.js?v=1.1.183';
 import {getSpec, sumLayout, productLayout, divideLayout, sigswitchLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
+import {simpleCPortNames} from '../../fastsim/simple-c.js';
+// Pin names of a Simple C Function (custom list or x1.. / y1..); a block with unusable counts keeps the defaults.
+const simpleCPortLabels = (p) => { try { return simpleCPortNames(p ?? {nin: 1, nout: 1}); } catch { return {ins: [], outs: []}; } };
 import {getDisplayLabelLayout, measureDisplayLabel} from './display-label-layout.js?v=1.1.183';
 import {gainDisplayArea, subDisplayArea, sizedSubSpec, subDisplayMaxWidth, GAIN_MAX_LABEL_WIDTH} from './fastsim-display-areas.js?v=1.1.183';
 import {parseComplexVector} from '../../fastsim/tf-layouts.js';
@@ -362,8 +365,9 @@ const BLOCK = {
       else text(q.id === 'u1' ? '1' : '0', 14, q.offset.y, 9, {anchor: 'start'});   // threshold: 1 = condition true (u1), 0 = false (u3)
     });
   },
-  simple_c: ({text, W, H, spec}) => {
-    for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=q.id.slice(1); text((input?'x':'y')+n,input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
+  simple_c: ({text, W, H, spec, p}) => {
+    const names=simpleCPortLabels(p);
+    for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=Number(q.id.slice(1))-1; text(short((input?names.ins:names.outs)[n] ?? (input?'x':'y')+(n+1),7),input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
     text('C',W/2,H/2,13,{tex:'C'});
   },
   script: ({text, p, W, spec, component}) => {
@@ -701,7 +705,7 @@ function blockBody(ctx, spec, component) {
         const input = q.id.startsWith('u');
         const named = [...labels.ins, ...labels.outs].find(l => l.id === q.id);
         const n = q.id.slice(1);
-        const fallback = (input ? (component.type === 'script' ? 'u' : 'x') : 'y') + n;
+        const fallback = component.type === 'simple_c' ? (simpleCPortLabels(ctx.p)[input ? 'ins' : 'outs'][Number(n) - 1] ?? (input ? 'x' : 'y') + n) : (input ? (component.type === 'script' ? 'u' : 'x') : 'y') + n;
         const nm = short(named?.name || fallback, 7);
         text(nm, input ? 14 : W - 14, q.offset.y, 9, {
           anchor: input ? 'start' : 'end',
