@@ -660,23 +660,6 @@ contrato de montagem, para a aula não ficar com visuais inconsistentes. Restri�
 - **Relação com o modo apresentador (L9):** gravar a narração durante uma apresentação ao vivo é uma variante a
   avaliar depois; a gravação **por slide** no editor é a primeira versão proposta.
 
-**Relato de prática (colega do autor; não verificado por mim):** neste semestre um colega criou aulas em HTML com
-IA, com um script que gera a narração de cada slide por **síntese de voz** (modelos como Chatterbox e Kokoro,
-testando alguns) e **comprime com ffmpeg** para qualidade aceitável, ficando **entre 5 e 10 MB** por aula. Isso
-sugere que:
-
-- A narração pode ser **gravada ou sintetizada**. Na proposta, o documento guarda um **texto de narração por
-  slide** (também serve de legenda/transcrição) e o **arquivo de áudio** associado, seja de qual origem for.
-- Uma ordem de grandeza plausível para o tamanho é **5–10 MB por aula** com compressão; o download completo (8)
-  continua viável nessa faixa, mas isso depende da duração e **precisa ser medido** no EEVL.
-- **Geração de áudio e compressão ficam fora do navegador** (hospedagem estática, sem servidor): o EEVL
-  **aceitaria o arquivo já pronto** (importar áudio) e documentaria um fluxo recomendado (IA/script externo).
-  Codificar no navegador (por exemplo, WebAssembly) seria um custo à parte, **não proposto**.
-- **Pendente:** licença e condições de uso de cada modelo de voz e das vozes geradas (**não auditadas aqui**);
-  o EEVL não deve embutir modelo nem código de síntese sem a auditoria exigida pelas diretrizes do repositório.
-- Sincronia: com áudio por slide, as marcas de tempo podem ser **derivadas** (um arquivo por slide, ou um
-  arquivo com os instantes de troca), sem editor de linha do tempo na primeira versão.
-
 **9.1.5 Fora do MVP [Proposta].** Tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte. **Importar ou exportar `.pptx`/`.odp` não está planejado** (o destino é o HTML, 7.3): a conversão fica com as IAs (7.3).
 
 ## 10. Plano de implementação em PRs pequenas **[Proposta]**
@@ -758,7 +741,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 13. **DeckCraft e LibreOffice Impress: decidido** em 19/12/2026 — **aproveitar ideias**, não código (5.3 e 5.4). Importar e exportar `.pptx`/`.odp` **não está planejado** (a princípio): a conversão fica com as IAs (7.3).
 14. **Download em HTML: decidido (direção)** em 19/12/2026 — o formato padrão da aula é HTML; o professor baixa o HTML completo (com simulador embutido) ou, para não gerar arquivo grande, uma versão leve com dependências no site (8). Pendente: validar com os aplicativos reais (L0/L10) e escolher o padrão de download.
 15. **Moodle:** confirmar se o uso em Moodle (HTML enviado e aberto pelo próprio Moodle) é requisito do MVP do download (o relato do autor com o SysOApp indica que scripts embutidos funcionam) e testar Workers e armazenamento no Moodle dele (8).
-16. **Narração em áudio (9.1.6):** confirmar se entra no MVP ou depois do modo apresentador; se o áudio é por slide ou contínuo; limite de duração/tamanho no download completo; se a legenda/transcrição por IA é desejada; e se a primeira versão aceita só **áudio pronto por slide** (gerado por TTS ou gravado fora) em vez de gravar no editor.
+16. **Narração em áudio (9.1.6):** confirmar se entra no MVP ou depois do modo apresentador; se o áudio é por slide ou contínuo; limite de duração/tamanho no download completo; e se a legenda/transcrição por IA é desejada.
 
 ### 12.2 Limitações desta investigação
 
