@@ -1,6 +1,6 @@
 # Padronização da linguagem `.evlm`
 
-Estado: **sintaxe congelada como candidata à versão 1.0** em 19/12/2026 (seções 4, 5 e 7); falta implementar. Nada aqui é lido pelo Fast Sim ainda; a sintaxe lida hoje está em [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
+Estado: **sintaxe congelada como candidata à versão 1.0** em 19/12/2026 (seções 4, 5 e 7); o Fast Sim abre e salva `.evlm` 1.0 ([FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md)).
 A referência ([README.md](README.md)) e os exemplos ([examples/pll_lab.evlm](examples/pll_lab.evlm) e [examples/buck_isr.evlm](examples/buck_isr.evlm)) já estão escritos nesta forma, para ver o resultado inteiro.
 
 Objetivo: uma regra só para todo o arquivo, com a forma de chamada do Python onde ela ajuda, e o resto igual ao EEVL Scripts, que a

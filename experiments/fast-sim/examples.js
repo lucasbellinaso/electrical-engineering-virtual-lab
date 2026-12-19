@@ -11,7 +11,7 @@ export const EXAMPLES = Object.freeze([
   {id: 'nlss-pendulum', path: 'examples/nlss-pendulum.evlm', format: 'text'},   // Non-linear state space block (S-Function style): f(x,u,t), g(x,u,t) in the functions script
   {id: 'nlss-van-der-pol', path: 'examples/nlss-van-der-pol.evlm', format: 'text'},
   {id: 'nlss-dc-motor-coulomb', path: 'examples/nlss-dc-motor-coulomb.evlm', format: 'text'},
-  {id: 'rl-pi', path: 'examples/rl-pi.evlm', format: 'text'},   // text model (docs/FAST-SIM-TEXT.md), parsed client-side
+  {id: 'rl-pi', path: 'examples/rl-pi.evlm', format: 'text'},   // .evlm model (docs/FAST-SIM-TEXT.md), read client-side
   {id: 'synchronous-generators', path: 'examples/synchronous-generators.evlm', format: 'text'},   // three wound-field synchronous machines in parallel: torque sources as prime movers, governor, AVR, AGC and central voltage control; unbalanced load and induction motor
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;

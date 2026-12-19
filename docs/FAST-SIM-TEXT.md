@@ -1,221 +1,100 @@
-# Linguagem textual do simulador rápido (front-end `model … end`)
+# Fast Sim e arquivos `.evlm`
 
-Estado: **experimental, implementado na `main`** em `assets/js/fastsim/text-model.js` (PR #190). É um **front-end textual** do formato
-`eevl-fastsim-model` ([FAST-SIM.md](FAST-SIM.md) seção 3): o texto compila para o mesmo JSON (forma `netlist`, seção 9) e um impressor faz o
-caminho inverso. **O motor não muda**: tudo que o texto expressa já existia no JSON. Parte da proposta preliminar da PR #27
-(`docs/MODELING-LANGUAGE.md` e `docs/NETLIST-GENERALIZADA.md` do ramo `docs/eevl-language-design`) e a adapta ao que o EEVL Scripts implementa
-([SCRIPT-GRAMMAR.md](SCRIPT-GRAMMAR.md), [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md)); divergências na seção 8.
+O Fast Sim salva e abre modelos em `.evlm`, a linguagem descrita em [evlm/README.md](evlm/README.md) (versão 1.0, arquivos que começam com
+`evlm 1`). Este documento diz como o editor do Fast Sim lê e escreve esses arquivos. A linguagem em si, os erros do validador e a
+representação intermediária estão em [evlm/README.md](evlm/README.md) e nos documentos ao lado dele.
 
-A próxima versão da linguagem (versão do arquivo, código entre cercas, janela de parâmetros, variantes, biblioteca com vínculo, subsistemas condicionados, código C) está em proposta: [evlm/README.md](evlm/README.md), com demonstração em `experiments/evlm-demo/`.
+- **Abrir** aceita `.evlm` 1.0 e `.json` (`eevl-fastsim-model`, [FAST-SIM.md](FAST-SIM.md) seção 3).
+- Um modelo aberto de um `.evlm` **é o próprio texto**. Ao salvar, as mudanças feitas no diagrama vão para as linhas delas, nos caracteres
+  exatos de cada declaração, e o resto do texto (comentários, expressões, formatação) fica como está. Abrir e salvar sem editar devolve o
+  arquivo byte a byte. O texto nunca é refeito a partir do modelo.
+- Um modelo sem texto ainda (aberto de um `.json`, ou novo) vira um **documento `.evlm` novo** na primeira vez que é salvo, com posições, fios,
+  rótulos, junções e desenhos; dali em diante ele é o texto.
+- A forma de texto anterior (`model … end` com `name`, `title en '…'`, `x = 5 % [V]`, `W1 from … to …`) não é mais lida: o Fast Sim está em
+  desenvolvimento e não mantém compatibilidade com ela. Os exemplos que a usavam foram convertidos.
+- Os exemplos embutidos continuam em JSON ou `.evlm`, como estão em `experiments/fast-sim/examples/`.
 
 ## 1. API
 
 | Função | Descrição |
 |---|---|
-| `parseModelText(text, {lang, validate})` | `{ok, model, errors:[{line, col, endLine, endCol, code, message}], warnings}`. `lang`: `en` (padrão), `pt-BR`, `es`. Erros de sintaxe, tipo/porta/parâmetro desconhecidos e sintaxe dos scripts; avisos: resultado de `validateModel` (porta não conectada…), mapeados para a linha da instância. |
-| `printModelText(model, {wires})` | JSON → texto (diagrama: netlist derivada da conectividade + `layout`; com `wires: true` também a seção `wires`, seção 10). |
-| `mergeTextIntoModel(model, parsed, {router})` | Aplica o texto a um modelo existente (política da seção 7). Não altera os argumentos. Retorna `{model, mode, topologyChanged, changes, layout:{placed, netsRouted, labelsAdded}, warnings}`. |
-| `sameTopology(netlistA, netlistB)` | Mesmas instâncias, tipos e conectividade (nomes de rede livres; redes de referência fundidas). |
+| `createEvlmDocument(text, {lang, values})` (`assets/js/evlm/edit.js`) | O documento: o texto, a vista que o editor desenha (`evlmView`), edições por operação, transações, revisões e uma só história de desfazer para texto e diagrama ([evlm/README.md](evlm/README.md), "Texto e editor"). |
+| `applyDiagram(doc, model, viewRevision)` (`assets/js/evlm/fastsim-sync.js`) | Escreve no texto as mudanças do modelo do editor desde a vista, como uma transação; recusa tudo, com os motivos, quando alguma não cabe fielmente no texto (seção 4). `diagramSteps(view, model)` dá as operações sem aplicar. |
+| `printEvlmModel(model)` (`assets/js/evlm/fastsim-print.js`) | Modelo do Fast Sim (forma `diagram` ou `netlist`) → `{text, notes}`, só para um modelo que ainda não tem texto. O texto sai pelo formatador (`formatEvlm`); `notes` lista nomes trocados para caberem na linguagem (um id `R-1` vira `R_1`). |
+| `parseEvlmModel(text, {lang, values})` (`assets/js/evlm/fastsim-view.js`) | `.evlm` → `{ok, model, errors, warnings}`: o modelo do Fast Sim em forma `netlist`, com `layout`, `wiring` e `drawings`, para quem só lê ou simula um texto (testes, exemplos). O que o Fast Sim ainda não roda é erro aqui. |
+| `mergeTextIntoModel(model, parsed, {router})` (`assets/js/fastsim/text-model.js`) | Desenha o diagrama de um modelo em forma `netlist`, sem alterar os argumentos. |
+| `sameTopology(netlistA, netlistB)` (`assets/js/fastsim/text-model.js`) | Mesmas instâncias, tipos e conectividade (nomes de rede livres; redes de referência fundidas). |
 
-Nada é executado: scripts embutidos são texto do EEVL Scripts, checados só com o parser (`assets/js/script/parser.js`); a execução continua no
-runner (Worker, Blob URL, sem `eval`).
+Nada é executado ao ler: os scripts (`` ```evls init|functions|post ``) são texto do EEVL Scripts e o código C fica nos blocos; a execução
+continua no runner (Worker, sem `eval`).
+O Fast Sim ainda não simula tudo o que a linguagem 1.0 escreve: bibliotecas (`library`), barramentos (`bus`), `c_function`, `blackbox`,
+`enable`, `trigger`, portas fasoriais, portas físicas com `size` maior que 1, `system` e `analysis`. No editor essas linhas são desenhadas
+como uma caixa com os pinos e só bloqueiam **Simular** (E116, com a linha); o modelo abre, é desenhado e editado.
 
-## 2. Gramática (EBNF)
+## 2. Do editor para o `.evlm`
 
-Comentários `%` até o fim da linha (fora de aspas). Espaços e quebras de linha são livres, exceto onde indicado "por linha".
-
-```ebnf
-file        = model ;
-model       = "model" name [ "(" header-list ")" ] EOL { item } "end" ;
-name        = ident-ext | string ;                 (* ident-ext: letras, dígitos, "_", "." e "-" *)
-header-list = header-item { "," header-item } ;
-header-item = ident                                (* porta, elétrica por padrão *)
-            | ident "=" literal ;                  (* parâmetro com padrão: igual a uma linha de `parameters` *)
-item        = prop | ports | constants | parameters | states | script | netlist
-            | simulation | layout | drawings | external | model ;      (* `model` interno = submodelo; um nível *)
-prop        = "name" text EOL | ("title" | "description") lang text EOL ;
-ports       = "ports" EOL { kind port-decl { "," port-decl } EOL } "end" ;
-kind        = "electrical" | "mechanical" | "thermal" | "input" | "output" ;
-port-decl   = ident [ "=" net ] ;                  (* rede da porta; padrão: a rede de mesmo nome *)
-constants   = "constants" EOL { ident "=" literal EOL } "end" ;
-parameters  = "parameters" EOL { ident "=" literal [ "%" [ "[" unit "]" ] description ] EOL } "end" ;
-states      = "states" EOL { ident "=" expr EOL } "end" ;     (* expr: texto do EEVL Scripts (init) *)
-script      = ("init" | "functions" | "post") EOL raw-script "end" ;
-raw-script  = texto do EEVL Scripts até o `end` que fecha a seção (ver seção 4) ;
-netlist     = "netlist" EOL { instance } "end" ;
-instance    = (ident | string) "=" type "(" [ arg { "," arg } ] ")" [ ";" ] EOL ;
-type        = ident [ "." ident ] ;                (* tipo da seção 4 de FAST-SIM.md, ou `sub.<chave>`, ou <chave> do submodelo *)
-arg         = [ ident "=" ] value ;                (* posicionais antes dos nomeados *)
-value       = net | expr | text ;                  (* porta -> rede; parâmetro -> expressão; parâmetros de texto -> 'texto' *)
-net         = ident | integer | string ;           (* "0" e "gnd" = referência *)
-simulation  = "simulation" { ident "=" (number | "true" | "false") [","] } EOL      (* uma linha *)
-            | "simulation" EOL { ident "=" ... } "end" ;                              (* ou em bloco *)
-layout      = "layout" EOL { (ident | string) "at" "(" number "," number ")" [ "rot" number ] [ "mirror" ] EOL } "end" ;
-drawings    = "drawings" EOL { json-drawing EOL } "end" ;
-external    = "external" EOL { "port" ident ("left"|"right"|"top"|"bottom") [ integer ] EOL
-                              | "symbol" "label" text EOL } "end" ;
-literal     = number | "inf" | "pi" | "[" matriz "]" ;       (* como `parseLiteral` de model.js *)
-text        = "'" ... "'" | '"' ... '"' ;                    (* aspa duplicada escapa a aspa *)
-```
-
-Seções repetíveis: só `title`/`description` (por idioma) e `model`. As demais aparecem no máximo uma vez por modelo.
-
-### Instâncias
-
-- Em `points(y=ref, t=[0 1], values=[400 800])`, `y` é a porta de saída e `values` representa o parâmetro JSON `params.y` da tabela.
-- No `harmonic_meter` com `f1pin=1`, `f1=` é o pino de entrada da frequência; a frequência nominal (parâmetro `f1`) se escreve `f1nom=` (aceito também sem `f1pin`).
-- `R1 = resistor(p=a, n=b, R=1e3)`; posicional na ordem declarada: portas e depois parâmetros do descritor, `R1 = resistor(a, b, 1e3)`
-  (como `R1 = Resistor(p,n,R)` da PR). O impressor escreve sempre a forma nomeada e **omite parâmetros iguais ao padrão** do descritor.
-- Chaves de portas e de parâmetros são distinguidas pelo tipo (portas do descritor/`portSpecs`; `sum` usa `signs`, `mux`/`demux` usam `n`,
-  `script` usa `nin`/`nout`). Chave desconhecida é erro com linha e coluna. Sem `nin`/`nout`, a contagem sai do maior pino numerado escrito:
-  `script(u1=a, u2=b, y1=c)` vale `nin=2, nout=1` (antes valia 1 e `u2` era recusado). O `gearbox` usa `angle` (`split` e `planetary` têm o pino `q`).
-  Também decidem portas: `rms_mean` usa `outputs` (`both` padrão, `rms`, `mean`; sem o parâmetro vale `both`, então `rms_mean(u=x, rms=r)` antigo continua válido), `power_meter`/`power_split`/`harmonic_meter` usam `input`, `mode`, `method` e `show_<saída>`, `voltmeter` usa `grounded`.
-- Valor de parâmetro numérico = **expressão em texto do EEVL Scripts**, guardada como string (avaliada depois do `init`): `V=Vdc`, `R=Rs*2`,
-  `value=[1 2; 3 4]`. A forma entre aspas (`V='Vdc'`, da proposta) é aceita e equivale à sem aspas. Parâmetros de texto (`STRING_PARAMS`: `name`,
-  `fn`, `state`, `signs`, `op`, `mode`, `portKind`, `to`, `round`, `dtype`) usam aspas: `name='vout'`, `fn='foc'`.
-- Redes: identificador, número ou texto entre aspas; `0`/`gnd` são a referência. Em submodelo, as portas `vin, g, …` são nomes de rede locais.
-- Submodelos: `X1 = sub.buck_stage(vin=n1, g=gate, vout=n2, gnd=0, Lbuck=2e-3)` (ou `X1 = buck_stage(...)`); as chaves de porta vêm do cabeçalho do
-  `model buck_stage(vin, g, vout, gnd)` interno, os parâmetros de `parameters`. Instâncias aninhadas dentro de submodelos usam a biblioteca da raiz
-  (como no motor).
-- `type` `port` não é escrito como instância: as portas externas são o cabeçalho + `ports` (geram componentes `port` com id `PORT_<nome>`).
-
-## 3. Exemplo
-
-```
-model rl_pi
-  parameters
-    R = 2          % [ohm] load resistance
-    Kp = 20        % [V/A] proportional gain
-  end
-  init
-    Ts = 1e-4;
-    Kpi = [Kp 4000 Ts -50 50];
-  end
-  functions
-    function v = picur(i, iref, t, P) persistent xi = 0 ... end
-  end
-  netlist
-    Vs  = vcontrolled(p=a, n=0, u=vcmd, gain=1)
-    R1  = resistor(p=a, n=b, R=R)
-    AM1 = ammeter(p=b, n=c, i=iload)
-    L1  = inductor(p=c, n=0, L=5e-3)
-    CTL = script(u1=iload, u2=iref, y1=vcmd, nin=2, nout=1, fn='picur', Ts=Ts, args='Kpi')   % args: expressions of the init workspace appended to the call; state= (legacy S vector) still accepted
-    P1  = probe(u=iload, name='i')
-  end
-  post ... end
-  simulation tStop=0.02 dt=1e-5 decimation=5
-  layout
-    Vs at (100, 120) rot 90
-  end
-end
-```
-
-Completo e executável em `experiments/fast-sim/examples/rl-pi.evlm` (menu Exemplos da página; os exemplos de texto são lidos no navegador).
-
-Em todo bloco que pode ser discreto, menos o `sampler`, `Ts=-1` herda o período de amostragem do bloco anterior (a caixa **Herdar** do inspetor): `D1 = delay(u=s, y=d, Ts=-1)`. Regras e erros em [FAST-SIM.md](FAST-SIM.md), "Ts herdado".
-
-O bloco **Non-linear state space** (`nlss`, [FAST-SIM.md](FAST-SIM.md) seção 18) se escreve como qualquer outro: `NL = nlss(u1=u, y1=th, y2=w, nin=1, nout=2, x0=x0, args='par')`, com `fn='f'` e `gn='g'` (padrões) nomeando funções de `functions`; `domain='discrete'` + `Ts=…` para o modo discreto. Exemplos: `nlss-*.evlm`.
-
-## 4. Scripts embutidos
-
-`init`, `functions` e `post` são texto do EEVL Scripts **verbatim**. O fim da seção é o primeiro `end` fora de bloco: o analisador usa o **lexer do
-EEVL Scripts** (`tokenize`) e conta `if/for/while/switch/parfor/function` (+1) e `end` (−1); `end` dentro de índice, strings e comentários não contam.
-Regra de recuo: o impressor recua o corpo em 2 níveis; o leitor remove o **prefixo de espaço em branco comum** a todas as linhas não vazias e os
-espaços/linhas finais. Logo `print(parse(print(m)))` é estável e os scripts voltam idênticos desde que o recuo mínimo original seja 0. Erros de sintaxe do script (parser do EEVL Scripts) aparecem com a
-linha/coluna do texto; erros de variável indefinida não são checados (dependem do workspace). `model` e `classdef` continuam palavras reservadas **dentro dos scripts**
-(`reservedWord`), como no EEVL Scripts.
-
-## 5. Mapeamento texto → JSON
-
-| Texto | Campo JSON |
+| Editor (JSON) | `.evlm` |
 |---|---|
-| `model Nome` / `name '…'` | `name` (submodelo: a chave em `submodels`; `name` só se diferir) |
-| `title en '…'`, `description pt-BR '…'` | `title.<lang>`, `description.<lang>` |
-| `constants` | `constants` (número ou matriz `number[][]`) |
-| `parameters`, `x = 5 % [V] texto` | `parameters.x = {value, unit?, description?}`; `par=val` do cabeçalho também |
-| `states` | `states` (expressões em texto) |
-| `init` / `functions` / `post` | `scripts.init/functions/post` |
-| `netlist` | `netlist.components[{id, type, params, ports}]` (parâmetros como strings; tipo de submodelo `sub.<chave>`) |
-| cabeçalho `(p, n)` + `ports` | componentes `port` (`params.name`, `params.portKind` `e|m|th|in|out`), submodelos |
-| `simulation k=v …` | `simulation` (só as chaves escritas; o app completa com os padrões) |
-| `layout` | campo extra `layout: {id: {x, y, rotation, mirror}}` (ignorado pelo motor) |
-| `external` | `external.ports[{id, side:l|r|t|b, order}]`, `external.symbol.label` |
-| `model X(...) … end` interno | `submodels.X` |
+| `name`, `title`, `description` | `model nome`, `title = text(pt_BR=…, en=…, es=…)`, `description = text(…)` |
+| `parameters.x = {value, unit?, description?}` | `x = param(valor, unit='…', label='…')` |
+| `constants`, `states` | `const(…)`, `state(…)` |
+| `scripts.init/functions/post` | cercas `` ```evls init ``, `` ```evls functions ``, `` ```evls post `` |
+| componentes e conectividade do `diagram` | `netlist`: um componente por linha, só os parâmetros diferentes do padrão, na ordem em que o tipo os declara |
+| componente `port` | seção `ports` (`electrical`, `mechanical`, `thermal`, `input`, `output`), na ordem do diagrama |
+| `simple_c` | o código C numa cerca `` ```c ID `` |
+| `Ts = -1` | `Ts=inherit` |
+| `simulation` | `simulation = transient(…)` |
+| posição, rotação e espelhamento | `layout`: `ID = place(x=…, y=…, rot=…, mirror=true)`; as portas depois dos componentes, pelo nome da porta |
+| fios, junções e rótulos de rede | `wires`: `wire(A.p, B.q, via=[x y; …])`, `junction(x=…, y=…)`, `net_label('nome', x=…, y=…)`; a ponta numa porta é o nome da porta, num ponto livre `[x y]` |
+| desenhos e notas | `drawings` |
+| `external` | `external` com `symbol = box(label=…)` e `pin(side=…, order=…)` |
+| `submodels` | `model … end` dentro do modelo |
 
-Impressão a partir de um `diagram`: `computeNets` dá a conectividade; as redes ganham nomes estáveis: `0` (terra elétrico; `gnd_m` mecânico, `gnd_th`
-térmico — redes distintas com terra viram uma só, que é a referência), o nome da porta externa, o nome de um rótulo de rede (`net_label`/`goto`/`from`), senão
-`n1, n2…` na ordem de aparição. Rótulos e fios não aparecem; o `layout` traz posição, rotação (graus) e espelhamento dos componentes.
+Nomes das redes: a de um símbolo de terra é `gnd` (uma porta chamada `gnd` é um pino como outro, e a rede dela ganha outro nome, como
+`gnd_2`); depois os nomes das portas, dos rótulos de rede e dos medidores com nome; o resto `n1`, `n2`… na ordem de aparição.
 
-## 6. Palavras reservadas para o futuro
+## 3. Do `.evlm` para o editor
 
-`equations`, `every`, `der`, `next` (e `classdef`) são reconhecidas só para dar o erro **"'x' is reserved for future versions … not supported yet"**
-(sempre com linha/coluna): como seção do modelo, ou `der(...)`/`next(...)` na netlist. Não há equações acausais, derivadas nem tarefas periódicas no texto:
-o comportamento vem de blocos (`integrator`, `tf`, `script`…) e scripts, exatamente como no JSON.
+O modelo compilado vem em forma `netlist`. `mergeTextIntoModel(null, parsed)` desenha o diagrama: com `layout` e `wires` completos, o
+desenho guardado é usado como está (nada é re-roteado) e os componentes ficam na ordem do texto; sem eles, o auto-layout compartilhado
+(`assets/js/editor/auto-layout.js`, adaptador `assets/js/fastsim/netlist-diagram.js`) posiciona e roteia.
 
-## 7. Política de ida e volta (aba Texto da página)
+O Fast Sim ainda não simula tudo o que a linguagem 1.0 escreve. O que ele não lê dá erro E116 com a linha, e o arquivo não abre pela
+metade: bibliotecas (`library`), barramentos (`bus`), `c_function`, `blackbox`, `enable`, `trigger` e portas físicas com `size` maior que 1
+(e as portas do domínio fasorial, quando ele entrar na linguagem). `analysis` dá aviso E116: o resto do modelo abre.
 
-- **Gerar do diagrama** escreve o texto do modelo atual. **Aplicar texto** lê o texto e atualiza tabelas, scripts, simulação, `external` e submodelos.
-- Texto com **a mesma topologia** (mesmas instâncias, tipos e conectividade; nomes de rede livres): o `diagram` é **mantido** e só recebe os parâmetros e as
-  posições/rotações do texto (`mode: 'patched'`; fios, junções e rótulos intactos).
-- Topologia diferente (instância criada/removida, tipo alterado, ligação trocada): a **netlist do texto manda** e o diagrama é **refeito de forma incremental**
-  pelo auto-layout compartilhado (`assets/js/editor/auto-layout.js`, adaptador `assets/js/fastsim/netlist-diagram.js`; método e métricas em
-  [VISUAL-EDITOR.md](VISUAL-EDITOR.md) "Auto-layout") e `mode: 'relaid'`: componentes existentes mantêm posição (a seção `layout` do texto vence), redes
-  inalteradas mantêm fios, junções e rótulos, componentes novos são colocados perto dos vizinhos e só as redes afetadas são re-roteadas. O resultado é
-  verificado com `computeNets` do editor (conectividade idêntica à do texto; senão lança e o modelo cai em `mode: 'netlist'` com aviso, sem diagrama). A
-  página não pede mais confirmação; mostra "Diagrama atualizado: N componente(s) posicionado(s), M rede(s) re-roteada(s)".
-- Terra: nós `0`/`gnd`/`GND` (e nós com componente `ground`/`mech_ground`/`thermal_ground`) ganham um símbolo de terra por pino; instâncias de terra do texto
-  são reutilizadas, e `sameTopology` ignora símbolos de terra (o diagrama sempre desenha um por pino). Redes de um só pino não entram na assinatura.
-- Modelos só em texto (exemplo `rl-pi`, arquivos `.evlm`) recebem um diagrama gerado (`mode: 'generated'`; o `layout` do texto, se houver, é respeitado). A execução usa o `diagram` gerado, cuja conectividade é a do texto.
-- Por padrão o texto não carrega fios; ids de instâncias são os do diagrama (`V1`, `Q3`…). Portas externas de submodelos são escritas como `PORT_<nome>` (também no `layout`). Com `wires: true` o texto inclui os fios (seção 10).
+## 4. Do editor para o texto
 
-## 8. Divergências em relação à PR #27 e por quê
+Ao salvar, ao **Gerar do diagrama** e ao abrir a aba Texto, o modelo do editor é comparado com a vista do texto (`applyDiagram`), nível por
+nível (o modelo raiz e cada submodelo escrito no texto):
 
-| PR #27 | Aqui | Motivo |
-|---|---|---|
-| `model [out]=Nome(portas, par=val)` com saídas de sinal | `model Nome(portas, par=val)`; saídas são portas `output` em `ports` | Um só mecanismo para portas físicas e de sinal do JSON (`port_in/port_out/port_e…`); saídas medidas são blocos `probe`/sensores. |
-| `ports electrical p, n;` | `ports` com `electrical|mechanical|thermal|input|output` e `=rede` opcional | Cobre os 5 tipos de porta do motor. Sem `;` obrigatório. |
-| `netlist … end` com `R1 = Resistor(p,n,R)` | `R1 = resistor(p=a, n=b, R=R)` (posicional aceito) | Tipos do motor em minúsculas (`resistor`, `igbt`…); nomes de tipo da biblioteca são os de FAST-SIM.md seção 4. |
-| `equations`, `der()`, `next()`, `every Ts` | reservados, erro "not supported yet" | Fora do escopo do motor atual (PWL + blocos). |
-| `states` com valor inicial no bloco | `states` = expressões para o `S` dos blocos `script` | É o que o motor tem (`states` do JSON). |
-| `layout=` como argumento da instância | seção `layout` separada (`ID at (x, y) rot r mirror`) | Topologia e geometria separadas (conceito da PR); o texto de topologia não muda ao mover símbolos. |
-| Redes `0` / `"gnd"` | `0`, `gnd`, `GND` ou texto entre aspas | Igual ao motor (`GROUND_NAMES`). Em submodelos, `gnd` é a mesma referência global do motor. |
-| Seções `%% INITIAL_SCRIPT/NETLIST/ANALYSIS_SCRIPT` | seções nomeadas `init/functions/netlist/post` | Mapeiam um-a-um em `scripts.*` e `netlist`. |
-| Fios, junções e IDs estáveis de trechos | opcionais: seção `wires` (seção 10) só com `printModelText(m, {wires:true})`; por padrão só IDs de instâncias | O motor simula a partir da conectividade; sem `wires` o roteamento é automático. |
-| `model` e `netlist` como palavras contextuais em scripts | `model` continua **reservada nos scripts** (EEVL Scripts) | Regra implementada em `lexer.js`; o texto de modelo não altera o EEVL Scripts. `netlist`, `ports`, `parameters`, `states`… só valem no nível do modelo. |
-| Unidade/descrição | comentário `% [unidade] descrição` na linha do parâmetro | Mantém o texto legível; vai para `parameters.x.unit/description`. |
+- mover, girar ou espelhar um componente escreve a linha dele em `layout` (uma instância de array, `S(2)`, tem a sua). Num nível que o
+  texto não posiciona, o primeiro movimento fixa todos os componentes dele onde o editor os mostra, para que o texto reaberto desenhe o mesmo;
+- um parâmetro mudado no inspetor vai para a linha do componente como expressão, e num array para a linha do `for`;
+- um fio guardado no texto (seção `wires`) redesenhado, acrescentado ou removido sem mudar as ligações escreve a linha dele. Sem seção
+  `wires`, os fios são roteados de novo pelo posicionamento automático;
+- tudo é uma transação: um só passo de desfazer do texto.
 
-Limitações: submodelos só um nível (biblioteca da raiz); strings multilinha em `title`/`description` viram uma linha; nomes de parâmetro de instância de submodelo não podem coincidir com
-nomes de porta; expressões não literais em `parameters`/`constants` são rejeitadas (use `states` ou parâmetros de componente); scripts com recuo mínimo > 0 perdem esse recuo comum.
+O que o texto não guarda fielmente é recusado com o motivo, e nada é salvo: acrescentar, remover ou religar componentes no diagrama (a netlist
+é editada na aba Texto por enquanto), mudar o tipo de um componente, o código e as listas de pinos de um bloco programável, desenhos e notas,
+junções e rótulos de rede, e os símbolos de terra e rótulos que o posicionamento automático desenha.
 
-## 9. Testes
+## 5. Aba Texto
 
-`tests/fastsim-text-model.test.mjs`: ida e volta de `inverter-motor.json` e `buck-submodel.json` (conectividade, parâmetros, scripts, tabelas, submodelos,
-layout, estabilidade do segundo ciclo); erros com linha/coluna; palavras reservadas; exemplo `rl-pi.evlm` rodando via `runModel` com resultados idênticos
-ao JSON equivalente; política de mesclagem (patch × diagrama refeito). `tests/fastsim-autolayout.test.mjs`: auto-layout (conectividade de netlists aleatórias com semente e dos exemplos reconstruídos, edição incremental, ida e volta de `wires`, métricas).
+- **Gerar do diagrama** mostra o texto com as mudanças do diagrama (seção 4). **Aplicar texto** faz do texto a nova revisão do documento e
+  redesenha o diagrama a partir dele.
+- Com erro de sintaxe, o diagrama fica o da última versão válida, para ver e selecionar; não é redesenhado nem recebe edições.
+- Os problemas aparecem em três níveis: sintaxe, significado (o modelo é desenhado e editado mesmo assim) e o que o Fast Sim ainda não roda
+  (só bloqueia **Simular**).
 
-## 10. Seção `wires` (opcional)
+## 6. Ida e volta
 
-`printModelText(model, {wires: true})` (caixa "incluir fios" da aba Texto) escreve, depois de `layout`, o desenho exato do diagrama com ids estáveis:
+- `tests/evlm-fastsim-examples.test.mjs`: todo exemplo `.evlm` abre e salva byte a byte; todo exemplo do Fast Sim (JSON e `.evlm`) vira um
+  documento novo que reabre com o mesmo desenho (posição, rotação, espelhamento, fios e junções), a mesma conectividade, os mesmos
+  parâmetros, a mesma simulação e os mesmos scripts; a impressão é estável; os exemplos `.evlm` estão guardados na forma impressa.
+- `tests/evlm-fastsim-sync.test.mjs`: em todos os exemplos da linguagem e do Fast Sim, em todos os níveis (hierarquia, variantes, arrays,
+  código C, parâmetros calculados e portas fasoriais), mover um componente muda só linhas de `layout`, e o texto reaberto significa o mesmo,
+  desenha o mesmo e salva byte a byte; parâmetros, fios guardados, desfazer e as recusas.
 
-```
-wires
-  label NL1 net_label 'Vbus' at (320, 120) mirror      % rótulos de rede (não fazem parte da netlist)
-  junction J1 at (480, 110)
-  W1 from AM1.n to L1.p via (540, 100)                 % extremidade: Comp.porta | Jn | (x, y) livre; via = vértices
-end
-```
-
-Ids de componentes são os de `netlist`/`layout` (portas de submodelo: `PORT_<nome>`). O leitor aceita a seção e `mergeTextIntoModel` a usa como diagrama anterior: o
-auto-layout mantém tudo o que for consistente com a netlist e re-roteia só o resto, então um texto impresso com fios reproduz o desenho exato (testado) e um texto
-editado à mão com fios desatualizados é reparado. Sem a seção (padrão) o roteamento é automático. Erro de sintaxe: linha/coluna (`wiresSyntax`).
-
-## Desenhos e notas
-
-A seção opcional `drawings` guarda um objeto JSON do Canvas por linha. Cada registro contém ID, tipo (`drawing` ou `note`), posição, transformação e parâmetros gráficos. O texto de uma nota é armazenado com o LaTeX original. Os registros são validados como objetos do editor e ficam fora da netlist. O exportador escreve a seção quando há desenhos, independentemente da opção **Incluir fios**.
-
-Ao aplicar um texto editado, omitir a seção preserva os desenhos existentes. Uma seção vazia explícita os remove. O mesmo contrato vale dentro de um submodelo.
-
-## Alinhamento com as decisões do EEVL Scripts
-
-- **Extensão:** modelos em texto usam `.evlm`, conforme a decisão 7 de [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (scripts `.evls`, modelos `.evlm`). A página ainda abre arquivos `.eevl` gerados por versões anteriores desta branch.
-- **Modelos como tipo:** SCRIPT-STUDIO.md prevê que modelos sejam um tipo especial de classe, com portas, parâmetros, estados e equações (`der`, `next`), registrado no registro de tipos do runtime. Este front-end ainda não registra esse tipo: o texto é traduzido para o JSON `eevl-fastsim-model` fora do runtime do EEVL Scripts. `der`, `next`, `every` e `equations` continuam reservados, à espera desse registro de tipos e de um motor acausal.
+Os testes de simulação dos exemplos `.evlm` (`fastsim-nlss`, `fastsim-synchronous-generators`, `fastsim-linear-systems`, `fastsim-text-model`
+e outros) leem os arquivos com `parseEvlmModel`, por `tests/helpers/fastsim-examples.mjs`.

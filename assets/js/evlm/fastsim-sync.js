@@ -109,6 +109,12 @@ function levelSteps(view, key, base, ed, lang, steps, refused) {
   }
   for (const id of bc.keys()) if (!ec.has(id)) refused.push(say(lang, isDrawingType(bc.get(id).type) ? 'drawing' : 'remove', { id }));
   if (refused.length) return;
+  // a component placed by hand among others the automatic layout places would move them all when the text is read again: the first move
+  // of a level fixes every component of it where the editor shows it (new layout lines; the lines already written stay as they are)
+  if (steps.some(([op, a]) => op === 'move' && a.model === key)) {
+    const placed = new Set(steps.filter(([op, a]) => op === 'move' && a.model === key).map(([, a]) => a.id));
+    for (const [id, c] of ec) if (named(id) && !sources[`layout:${id}`] && !placed.has(id) && !isDrawingType(c.type)) steps.push(['move', { id, model: key, ...pos(c) }]);
+  }
   // connections: the nets of the netlist must stay the same; only the drawing of the wires may change
   let topo = true;
   try { topo = sameTopology(toNetlist({ ...base.model, diagram: base.diagram, netlist: undefined }, base.reg), toNetlist({ ...ed.model, diagram: ed.diagram, netlist: undefined }, ed.reg)); }
