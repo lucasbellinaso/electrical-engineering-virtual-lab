@@ -48,6 +48,8 @@ resultado.
 
 Evolução registrada dos `checks` (revisão da #532, sem data): extremos (`peak`, `overshoot`, `steady`) medidos antes da decimação, no
 próprio motor, para não perder picos mais curtos que o intervalo de gravação. O `target` opcional de `settle`, da mesma revisão, já existe.
+Revisão da #533: uma tolerância absoluta `atol` somada à relativa, `abs(y - target) <= atol + within*abs(target)` em `settle` (e com `tol`
+em `mean` e `rms`), para referências nulas ou pequenas sem o caso especial de hoje (`within` absoluto quando a referência é 0).
 
 ## Contrato dos blocos programáveis
 

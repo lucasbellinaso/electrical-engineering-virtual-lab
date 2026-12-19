@@ -380,11 +380,13 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 - **Como cada um mede** (um só avaliador, `assets/js/evlm/checks.js`, para a página, o EEVL Scripts e a linha de comando), sobre as amostras
   gravadas na janela `after ≤ t ≤ before` (a simulação toda quando faltam):
   - `steady` e `peak`: a menor e a maior amostra; um limite que falta fica aberto. Um sinal vetorial é lido em todos os elementos.
-  - `settle`: o primeiro instante a partir do qual o sinal não sai mais da faixa ±`within`·|referência| (padrão 0,02; absoluto quando a
-    referência é 0). A referência é `target` quando dado; sem ele, a última amostra. Com `target`, um sinal que termina fora da faixa não
-    assenta e o check falha.
+  - `settle`: o primeiro instante a partir do qual o sinal não sai mais da faixa ±`within`·|referência| (padrão 0,02). A referência é
+    `target` quando dado; sem ele, a última amostra. Com `target`, um sinal que termina fora da faixa não assenta e o check falha. Com
+    referência 0 (`target=0`, ou sem `target` e a última amostra 0), `within` é absoluto, na unidade do sinal: `settle(i, target=0,
+    within=0.05)` é a faixa ±0,05 A, e a linha do check diz "faixa ±0.05 absoluta em torno de 0". Com referência negativa, a faixa é
+    `within`·|referência| em volta dela. O resultado traz a referência e a meia-largura da faixa usadas.
   - `rms` e `mean`: integral no tempo sobre a janela (trapézios; degraus para um sinal discreto, que segura cada amostra). Com `target`,
-    `tol` é relativa e vale 0,01 quando falta.
+    `tol` é relativa e vale 0,01 quando falta; com `target=0` ela não deixa margem, então use `min` e `max` para um valor perto de zero.
   - `overshoot`: a maior excursão além do valor final dividida por |valor final − primeiro valor|, a partir de `after` (0,1 = 10 %).
   - `expect`: verdadeiro em todos os elementos. Os sinais gravados chegam como vetores nos instantes `t` da simulação (um discreto, segurado
     entre suas amostras), com os parâmetros e constantes do workspace; `t` e os sinais são cortados à janela `after`–`before` antes de a

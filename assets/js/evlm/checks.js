@@ -16,8 +16,9 @@
  * What each type measures, over the window after ≤ t ≤ before (the whole run when they are not given):
  *   steady, peak: the smallest and the largest sample; passes when min ≤ smallest and largest ≤ max (a bound left out is open).
  *   settle: the settling time, the first instant after which the signal stays within ±within·|reference| of the reference (target
- *     when given, else the last sample; within is absolute when the reference is 0); passes when it is ≤ before. With target, a signal
- *     that is outside the band at the end never settles and fails.
+ *     when given, else the last sample; within is relative, |reference| times it, and absolute, in the signal's unit, when the reference
+ *     is 0); passes when it is ≤ before. With target, a signal that is outside the band at the end never settles and fails. The result
+ *     carries the reference and the band it used.
  *   rms, mean: the value over the window, integrated in time (trapezoids; steps for a discrete signal); passes when it is within
  *     tol·|target| of target (tol 0.01 when left out) or between min and max.
  *   overshoot: (largest excursion beyond the final value) / |final value − first value|, from after on; passes when it is ≤ max.
@@ -37,7 +38,7 @@ const MESSAGES = {
     vector: '{signal} é um vetor: {type} lê um sinal escalar', unknown: 'tipo de check desconhecido: {type}', error: 'a expressão não pôde ser avaliada: {message}',
     range: '{signal} de {lo} a {hi}', settle: '{signal} assenta em {value} s', settleNever: '{signal} não assenta na faixa', value: '{type}({signal}) = {value}',
     overshoot: 'sobressinal de {signal} = {value}', expectTrue: 'a expressão é verdadeira', expectFalse: 'a expressão é falsa',
-    limitRange: 'limite {min} a {max}', limitMax: 'limite ≤ {max}', limitMin: 'limite ≥ {min}', limitBefore: 'limite ≤ {before} s', band: 'faixa ±{within} de {target}', limitTarget: 'alvo {target} ± {tol}',
+    limitRange: 'limite {min} a {max}', limitMax: 'limite ≤ {max}', limitMin: 'limite ≥ {min}', limitBefore: 'limite ≤ {before} s', band: 'faixa ±{within} de {target}', bandAbs: 'faixa ±{within} absoluta em torno de 0', limitTarget: 'alvo {target} ± {tol}',
     none: 'sem limite',
   },
   en: {
@@ -45,7 +46,7 @@ const MESSAGES = {
     vector: '{signal} is a vector: {type} reads a scalar signal', unknown: 'unknown check type: {type}', error: 'the expression could not be evaluated: {message}',
     range: '{signal} from {lo} to {hi}', settle: '{signal} settles at {value} s', settleNever: '{signal} does not settle in the band', value: '{type}({signal}) = {value}',
     overshoot: 'overshoot of {signal} = {value}', expectTrue: 'the expression is true', expectFalse: 'the expression is false',
-    limitRange: 'limit {min} to {max}', limitMax: 'limit ≤ {max}', limitMin: 'limit ≥ {min}', limitBefore: 'limit ≤ {before} s', band: 'band ±{within} of {target}', limitTarget: 'target {target} ± {tol}',
+    limitRange: 'limit {min} to {max}', limitMax: 'limit ≤ {max}', limitMin: 'limit ≥ {min}', limitBefore: 'limit ≤ {before} s', band: 'band ±{within} of {target}', bandAbs: 'absolute band ±{within} around 0', limitTarget: 'target {target} ± {tol}',
     none: 'no limit',
   },
   es: {
@@ -53,7 +54,7 @@ const MESSAGES = {
     vector: '{signal} es un vector: {type} lee una señal escalar', unknown: 'tipo de check desconocido: {type}', error: 'la expresión no pudo evaluarse: {message}',
     range: '{signal} de {lo} a {hi}', settle: '{signal} se asienta en {value} s', settleNever: '{signal} no se asienta en la banda', value: '{type}({signal}) = {value}',
     overshoot: 'sobrepaso de {signal} = {value}', expectTrue: 'la expresión es verdadera', expectFalse: 'la expresión es falsa',
-    limitRange: 'límite {min} a {max}', limitMax: 'límite ≤ {max}', limitMin: 'límite ≥ {min}', limitBefore: 'límite ≤ {before} s', band: 'banda ±{within} de {target}', limitTarget: 'objetivo {target} ± {tol}',
+    limitRange: 'límite {min} a {max}', limitMax: 'límite ≤ {max}', limitMin: 'límite ≥ {min}', limitBefore: 'límite ≤ {before} s', band: 'banda ±{within} de {target}', bandAbs: 'banda absoluta ±{within} alrededor de 0', limitTarget: 'objetivo {target} ± {tol}',
     none: 'sin límite',
   },
 };
@@ -172,7 +173,7 @@ function evaluateOne(c, signal) {
       // k = the first sample of the last stretch inside the band; none when the last sample is outside (it does not settle there)
       const ts = finite && k < w.y.length ? w.t[k] : NaN;
       const passed = Number.isFinite(ts) && (c.before === undefined || ts <= c.before);
-      return { ...base, passed, measured: ts, limit: limitOf(c) };
+      return { ...base, passed, measured: ts, limit: limitOf(c), reference: ref, band };   // band: the half-width used, in the signal's unit
     }
     case 'overshoot': {
       const y0 = w.y[0], yf = w.y.at(-1), step = yf - y0;
@@ -205,7 +206,8 @@ export function formatCheck(r, lang = 'en') {
   else measured = say(lang, 'value', { type: r.type, signal: r.signal, value: n(r.measured) });
   let limit = '';
   if (r.type === 'settle') {
-    limit = [L.target !== undefined ? say(lang, 'band', { within: `${n(L.within * 100)}%`, target: n(L.target) }) : '',
+    // a target of 0 makes within an absolute half-width (a percentage of 0 would be no band at all): say so
+    limit = [L.target === undefined ? '' : L.target === 0 ? say(lang, 'bandAbs', { within: n(L.within) }) : say(lang, 'band', { within: `${n(L.within * 100)}%`, target: n(L.target) }),
       L.before !== undefined ? say(lang, 'limitBefore', { before: n(L.before) }) : ''].filter(Boolean).join(', ');
   }
   else if (L.target !== undefined) limit = say(lang, 'limitTarget', { target: n(L.target), tol: `${n(L.tol * 100)}%` });
