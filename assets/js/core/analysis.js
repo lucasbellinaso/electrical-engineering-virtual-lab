@@ -405,9 +405,24 @@ export function unwrap(angle, period = 2 * Math.PI) {
 const pmOf = (argDeg) => ((argDeg + 360) % 360) - 180;
 
 // Faixa de busca da margem: [1e-4, 1e4] vezes as magnitudes não nulas de polos e zeros.
-function marginRange(tf, dt) {
+/**
+ * Atraso de entrada em segundos: sys.inputDelay (contínuo, s ≥ 0; discreto, número inteiro de amostras ≥ 0,
+ * convertido em segundos com dt). Ausente: 0. O fator de atraso e^{−jωτ} (ou z^{−d}) tem módulo 1.
+ */
+export function delaySeconds(sys, dt = dtOf(sys)) {
+  if (sys.inputDelay === undefined || sys.inputDelay === 0) return 0;
+  const d = num(sys.inputDelay, 'inputDelay');
+  if (d < 0) throw new RangeError('inputDelay deve ser ≥ 0');
+  if (dt > 0) {
+    if (!Number.isInteger(d)) throw new RangeError('inputDelay discreto deve ser um número inteiro de amostras');
+    return d * dt;
+  }
+  return d;
+}
+
+function marginRange(tf, dt, tau = 0) {
   if (dt > 0) return [1e-6, Math.PI / dt * (1 - 1e-9)];
-  const mags = [...roots(tf.num), ...roots(tf.den)].map(magOf).filter(m => m > 0 && Number.isFinite(m));
+  const mags = [...roots(tf.num), ...roots(tf.den), ...(tau > 0 ? [[1 / tau, 0]] : [])].map(magOf).filter(m => m > 0 && Number.isFinite(m));
   const lo = mags.length ? Math.min(...mags) : 1;
   const hi = mags.length ? Math.max(...mags) : 1;
   return [1e-4 * lo, 1e4 * hi];
@@ -417,7 +432,8 @@ function marginRange(tf, dt) {
  * Margens de ganho e de fase (python-control margin / stability_margins, convenção documentada
  * em gen_analysis.py). gm: 1/|L| no cruzamento de fase (Re L < 0, Im L = 0); pm: 180° + arg L
  * no cruzamento de ganho (|L| = 1), em (−180, 180]. Com vários cruzamentos, gm mais próxima de 1
- * e pm de menor |pm|. Sem cruzamento: Infinity e NaN.
+ * e pm de menor |pm|. Sem cruzamento: Infinity e NaN. Atraso de entrada (sys.inputDelay, ver delaySeconds)
+ * entra exatamente como e^{−jωτ}; com atraso há infinitos cruzamentos de fase, e contam os da grade.
  * @param {object} sys
  * @returns {{gm: number, pm: number, wcg: number, wcp: number}}
  */
@@ -426,9 +442,18 @@ export function margin(sys) {
   const tf = tfOf(sys);
   const { num: n, den: d } = tf;
   if (n.length === 1 && n[0] === 0) return { gm: Infinity, pm: Infinity, wcg: NaN, wcp: NaN };
-  const [w0, w1] = marginRange(tf, dt);
-  const ws = logspace(Math.log10(w0), Math.log10(w1), MARGIN_GRID);
-  const L = (w) => evalTF(n, d, evalPoint(w, dt));
+  const tau = delaySeconds(sys, dt);
+  const [w0, w1] = marginRange(tf, dt, tau);
+  // Com atraso contínuo, Im L oscila com período 2π/τ em ω: a grade fica densa o bastante para que ωτ
+  // avance no máximo ~0,3 rad entre amostras até w1 (limite de 200 000 pontos; acima disso, cruzamentos de
+  // fase em frequências muito altas, onde |L| costuma ser pequeno, podem ficar fora da grade).
+  const nGrid = tau > 0 && dt === 0
+    ? Math.min(200000, Math.max(MARGIN_GRID, Math.ceil(Math.log(w1 / w0) / Math.log1p(0.3 / (w1 * tau)))))
+    : MARGIN_GRID;
+  const ws = logspace(Math.log10(w0), Math.log10(w1), nGrid);
+  const L = tau > 0
+    ? (w) => { const v = evalTF(n, d, evalPoint(w, dt)), c = Math.cos(w * tau), s = Math.sin(w * tau); return [v[0] * c + v[1] * s, v[1] * c - v[0] * s]; }
+    : (w) => evalTF(n, d, evalPoint(w, dt));
   const Lg = ws.map(L);
 
   const gc = [];   // cruzamentos de ganho: {w, pm}

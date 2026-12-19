@@ -36,7 +36,7 @@
       ],
       "params": {
         "B": {
-          "text": "Coeficiente de atrito viscoso entre o eixo e a carcaça. Precisa ser maior que zero (B = 0 ou negativo para a compilação; para não ter atrito, retire o componente).",
+          "text": "Coeficiente de atrito viscoso entre o eixo e a carcaça. B = 0 vale como sem atrito (eixo livre); negativo é erro de compilação.",
           "example": "1e-3"
         }
       },
@@ -85,7 +85,7 @@
       ],
       "params": {
         "B": {
-          "text": "Coeficiente de atrito viscoso entre os dois eixos. Precisa ser maior que zero.",
+          "text": "Coeficiente de atrito viscoso entre os dois eixos. B = 0 deixa os eixos soltos um do outro; negativo é erro de compilação.",
           "example": "0.05"
         }
       },

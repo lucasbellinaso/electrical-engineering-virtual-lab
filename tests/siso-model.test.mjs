@@ -116,7 +116,7 @@ test('tipo do sistema e constantes de erro: casos analíticos', () => {
   assert.equal(r.type, 1); assert.ok(Math.abs(r.kv - 1) < 1e-9, r.kv);
 });
 
-test('código EEVL Scripts reproduz polos de malha fechada e margem de fase do app', async () => {
+test('código EEVL Scripts reproduz polos de malha fechada (Padé com atraso contínuo) e margem de fase exata do app', async () => {
   const { runScript } = await import('./helpers/run-script.mjs');
   const Pm = await import('../assets/js/core/polynomial.js'), C = await import('../assets/js/core/control.js');
   const cases = [
@@ -132,7 +132,7 @@ test('código EEVL Scripts reproduz polos de malha fechada e margem de fase do a
     const code = M.eevlScriptsCode({
       domain: c.domain, Ts: P.Ts, K: 1, gc: c.gc, sensor: {num: P.fnum, den: P.fden},
       plant: c.domain === 'zoh' ? {num: M.parsePoly(cfg.num), den: M.parsePoly(cfg.den)} : {num: P.num, den: P.den},
-      delay: P.delay, padeOrder: P.padeOrder, pade: !P.discrete && P.delay > 0 ? C.pade(P.delay, P.padeOrder) : null,
+      delay: P.delay, padeOrder: P.padeOrder,
       delaySamples: P.discrete && cfg.delay > 0 ? Math.round(cfg.delay / P.Ts) : 0,
     });
     const r = await runScript(code + 'pr = real(p); pim = imag(p);');
@@ -146,10 +146,10 @@ test('código EEVL Scripts reproduz polos de malha fechada e margem de fase do a
       const v = Pm.polyvalComplex(ch, [x, im[i]]);
       assert.ok(Math.hypot(...(Array.isArray(v) ? v : [v.re, v.im])) <= 1e-7 * scale * Math.max(1, Math.hypot(x, im[i])) ** (ch.length - 1), `${c.domain}: polo ${x}+j${im[i]}`);
     });
-    if (!(P.delay > 0) && !P.discrete) {
+    if (!P.discrete) {   // margem de fase exata, com o atraso (o app usa o atraso exato no Bode e nas margens)
       const z = Pm.roots(Pm.pprod([c.gc.num, P.num, P.fnum])), p = Pm.roots(Pm.pprod([c.gc.den, P.den, P.fden]));
       const k = Pm.plead(Pm.pprod([c.gc.num, P.num, P.fnum])) / Pm.plead(Pm.pprod([c.gc.den, P.den, P.fden]));
-      const mg = C.margins(C.makeFR(z, p, k, false), 1e-4, 1e4);
+      const mg = C.margins(C.makeFR(z, p, k, false, 0, P.delay), 1e-4, 1e4);
       const pmS = Number(r.env.Pm.re?.[0] ?? r.env.Pm);
       if (Number.isFinite(mg.pm.pm)) assert.ok(Math.abs(pmS - mg.pm.pm) < 1e-6, `${c.domain}: Pm ${pmS} vs ${mg.pm.pm}`);
     }

@@ -39,7 +39,7 @@
     },
     {
       "tex": "u_m = \\begin{cases} u(t_m) & \\text{acoplamento explícito (padrão)} \\\\ \\dfrac{1}{h_T}\\displaystyle\\int_{t_m - h_T}^{t_m} u\\,dt & \\text{acoplamento preditivo} \\end{cases}",
-      "text": "Valor de $u$ que entra na rede térmica a cada atualização ($t_m$, a cada $h_T = N_T\\,\\Delta t$). No modo explícito (padrão) o motor usa o valor do sinal no passo em que a rede térmica avança, e o mantém no intervalo seguinte (ZOH). Com «Acoplamento físico» trapezoidal preditivo (`physicalCoupling = predictive`, experimental) usa a média de todos os passos elétricos do intervalo."
+      "text": "Valor de $u$ que entra na rede térmica a cada atualização ($t_m$, a cada $h_T = N_T\\,\\Delta t$). No modo explícito (padrão) o motor usa a média de $u$ ao longo do passo térmico (uma amostra por passo da grade), como faz com as perdas, e a mantém no intervalo seguinte. Com «Acoplamento físico» trapezoidal preditivo (`physicalCoupling = predictive`, experimental) usa a média de todos os passos elétricos do intervalo."
     },
     {
       "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
@@ -59,7 +59,7 @@
       }
     },
     "notes": [
-      "Cuidado com sinais que variam mais depressa que o passo térmico (PWM, pulsos, potência instantânea de chaveamento): no acoplamento explícito a fonte amostra $u$ só uma vez por passo térmico e pode errar muito a média. Exemplo verificado: pulso de 0/10 W a 100 Hz com passo térmico de 10 ms (sempre amostrado na mesma fase) aquece 0 W. Calcule a média antes (bloco de média por período ou filtro), use um passo térmico menor ou o acoplamento preditivo.",
+      "Sinais que variam mais depressa que o passo térmico (PWM, pulsos, potência instantânea de chaveamento) entram pela média de cada passo térmico, também no acoplamento explícito. A temperatura só muda a cada passo térmico; para ver a ondulação térmica dentro de um período, use um passo térmico menor.",
       "As perdas dos semicondutores com pino térmico j (IGBT, MOSFET, diodo) não passam por esta fonte: o motor já as injeta no nó de junção como potência média do intervalo.",
       "Um nó em que só há fontes de calor, sem resistência nem capacitância, fica sem caminho para o calor e a compilação falha com «rede singular (domínio thermal)».",
       "Não tem a opção de medida: para gravar a temperatura do nó use um Medidor de temperatura ou a medida «T» de outro componente ligado a ele.",

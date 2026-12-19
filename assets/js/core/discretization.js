@@ -104,7 +104,7 @@ function matched(s, T, inverse) {
 }
 
 /** Modelo contínuo TF/SS -> discreto, preservando a representação; matched só SISO. */
-export function c2dModel(sys, T, method = 'zoh', w) {
+function c2dRational(sys, T, method = 'zoh', w) {
   method = conversionMethod(method, w, T);
   const s = model(sys);
   if (s.dt > 0) throw new RangeError('O modelo deve ser contínuo.');
@@ -138,7 +138,7 @@ export function c2dModel(sys, T, method = 'zoh', w) {
 }
 
 /** Inversa por logaritmo principal em zoh/matched; Euler/Tustin/prewarp algébricos. */
-export function d2cModel(sys, method = 'zoh', w) {
+function d2cRational(sys, method = 'zoh', w) {
   const s = model(sys);
   const T = s.dt;
   method = conversionMethod(method, w, T);
@@ -153,12 +153,72 @@ export function d2cModel(sys, method = 'zoh', w) {
   return result(d2c({ ...c, dt: h }, method === 'prewarp' ? 'tustin' : method), isTF, 0);
 }
 
+/* ------------------------- atraso de entrada ------------------------- */
+// sys.inputDelay (opcional, comum a todas as entradas): contínuo em segundos; discreto em número inteiro de
+// amostras. c2d: τ = d·T + f. Com f = 0 (τ múltiplo de T, tolerância relativa 1e-9) o atraso vira d amostras
+// em qualquer método. Com 0 < f < T só 'zoh' é exato (modificação do ZOH, Franklin–Powell): a entrada
+// atrasada de d amostras w[k] = u[k−d] satisfaz x[k+1] = Φx[k] + Γ1·w[k−1] + Γ0·w[k], y[k] = Cx[k] + D·w[k−1],
+// com Φ = e^{AT}, Γ0 = ∫₀^{T−f} e^{As}ds·B, Γ1 = e^{A(T−f)}∫₀^{f} e^{As}ds·B; o estado aumentado
+// [x; w[k−1]] dá A' = [Φ Γ1; 0 0], B' = [Γ0; I], C' = [C D], D' = 0, com atraso inteiro d.
+// d2c: d amostras viram d·T segundos em qualquer método (a parte racional segue o método).
+
+function delayOf(sys) {
+  const d = sys.inputDelay;
+  if (d === undefined || d === 0) return 0;
+  if (typeof d !== 'number' || !Number.isFinite(d) || d < 0) throw new RangeError('inputDelay deve ser finito e ≥ 0.');
+  return d;
+}
+const rational = (sys) => { const { inputDelay, ...rest } = sys; return rest; };
+
+/** Contínuo → discreto, com atraso de entrada opcional (ver acima). */
+export function c2dModel(sys, T, method = 'zoh', w) {
+  const tau = delayOf(sys);
+  const r = c2dRational(rational(sys), T, method, w);
+  if (tau === 0) return r;
+  const ratio = tau / T, d = Math.round(ratio);
+  if (Math.abs(ratio - d) <= 1e-9 * Math.max(1, ratio)) return { ...r, inputDelay: d };
+  if (conversionMethod(method, w, T) !== 'zoh') throw new RangeError("Atraso que não é múltiplo de Ts só é suportado com o método 'zoh'.");
+  const dI = Math.floor(ratio), f = tau - dI * T;
+  const s = model(rational(sys));
+  const c = asSS(s);
+  const { A, B, C, D } = c;
+  const n = A.length, m = D[0].length, p = D.length;
+  let Phi = [], G0 = [], G1 = [];
+  if (n > 0) {
+    const a = c2d(A, B, T - f), b = c2d(A, B, f), full = c2d(A, B, T);
+    Phi = full.Ad; G0 = a.Bd; G1 = mmul(a.Ad, b.Bd);
+  }
+  const N = n + m;
+  const Aa = Array.from({ length: N }, (_, i) => Array.from({ length: N }, (_, j) => (i < n ? (j < n ? Phi[i][j] : G1[i][j - n]) : 0)));
+  const Ba = Array.from({ length: N }, (_, i) => Array.from({ length: m }, (_, j) => (i < n ? G0[i][j] : (i - n === j ? 1 : 0))));
+  const Da = Array.from({ length: p }, () => new Array(m).fill(0));
+  const Ca = Array.from({ length: p }, (_, i) => (n === 0 ? D[i].slice() : [...C[i], ...D[i]]));
+  const out = result({ A: Aa, B: Ba, C: Ca, D: Da }, s.A === undefined, T);
+  // O polo do estado aumentado está exatamente em z = 0; ss2tf deixa um resíduo de arredondamento no coeficiente final.
+  if (out.den) {
+    const mx = Math.max(...out.den.map(Math.abs));
+    const den = out.den.map((v) => (Math.abs(v) <= 1e-14 * mx ? 0 : v));
+    return { ...tf(out.num, den, T), inputDelay: dI };
+  }
+  return { ...out, inputDelay: dI };
+}
+
+/** Discreto → contínuo; d amostras de atraso viram d·Ts segundos. */
+export function d2cModel(sys, method = 'zoh', w) {
+  const d = delayOf(sys);
+  const r = d2cRational(rational(sys), method, w);
+  if (d === 0) return r;
+  if (!Number.isInteger(d)) throw new RangeError('inputDelay discreto deve ser um número inteiro de amostras.');
+  return { ...r, inputDelay: d * sys.dt };
+}
+
 /** Reamostragem via modelo contínuo intermediário com o MESMO método nas duas etapas. */
 export function d2dModel(sys, T, method = 'zoh', w) {
   const s = model(sys);
   conversionMethod(method, w, s.dt);
   conversionMethod(method, w, T);
   if (method === 'impulse') throw new RangeError('Impulse só é suportado na conversão contínua para discreta.');
-  if (s.dt === T) return s;
-  return c2dModel(d2cModel(s, method, w), T, method, w);
+  const d = delayOf(sys);
+  if (s.dt === T) return d ? { ...s, inputDelay: d } : s;
+  return c2dModel(d2cModel(d ? { ...s, inputDelay: d } : s, method, w), T, method, w);
 }

@@ -139,10 +139,11 @@ e Vin. Testes: `tests/siso-model.test.mjs` (parser, amostragem, validação) e `
 
 A aba Resultados mostra e copia um script do EEVL Scripts que define `Gc` (com K), `Gp`, `Gf`,
 `T = Gc*Gp*Gf` e `MF = feedback(Gc*Gp, Gf)`, e calcula `margin(T)`, `pole(MF)`, `stepinfo(MF)` e
-`step(MF)`. Com domínio ZOH, a planta contínua é discretizada por `c2d` no próprio script; o atraso
-discreto entra como z^(−d). O EEVL Scripts não representa atraso contínuo: ele entra pela mesma
-aproximação de Padé do lugar das raízes e das simulações do app, enquanto o Bode e as margens do app
-usam o atraso exato. `stepinfo` usa as próprias definições (subida 10–90%), diferentes das métricas
+`step(MF)`. O atraso da planta entra como `'InputDelay'`, exato em `T` e em `margin(T)` (iguais às
+margens do app). No contínuo, a malha fechada com atraso ainda não é representável no EEVL Scripts
+(atrasos internos, etapa 2): `MF` usa `pade(Gp, N)` com a mesma ordem de Padé das simulações do app. No
+discreto (e com ZOH, em que a planta contínua com o atraso arredondado para múltiplo de Ts é
+discretizada por `c2d` no próprio script), o atraso é inteiro e entra exatamente também em `MF`. `stepinfo` usa as próprias definições (subida 10–90%), diferentes das métricas
 do app. Teste: `tests/siso-model.test.mjs` executa o script gerado no runtime real do EEVL Scripts
 e confere os polos de malha fechada e a margem de fase em casos contínuos, com Padé, ZOH com atraso
 e discretos.

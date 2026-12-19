@@ -95,7 +95,7 @@
         "Harmônicos acima de $N$ não entram. Num conversor chaveado, a ondulação de chaveamento costuma estar muito acima da 10ª ordem: aumente $N$ (até 200) se ela importa. Muitos períodos com $N$ grande podem passar do teto de pontos e dar «períodos demais ou harmônicos demais para o teto de pontos; reduza periods ou N».",
         "A reamostragem é linear e não cria informação: o passo da simulação precisa resolver o maior harmônico pedido, $N f_1 \\ll 1/(2\\,\\Delta t)$.",
         "É a THD até $N$ (THD-F). Ela não inclui inter-harmônicas nem frequências que não são múltiplas de $f_1$. O medidor de harmônicas (`harmonic_meter`) mede durante a simulação, numa janela de 200 ms, e tem também a THD total.",
-        "Cada análise desenhada pelo menu limpa a figura atual do script: escreva `figure;` antes se o post tem mais de uma."
+        "Cada análise inserida pelo menu começa com `figure;` e desenha numa figura nova. Escrevendo à mão, ponha `figure;` antes de cada análise que desenha, senão a segunda limpa a primeira."
       ]
     }
   ],

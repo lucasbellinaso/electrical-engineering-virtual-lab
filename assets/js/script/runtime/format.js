@@ -66,18 +66,21 @@ const SYS_TEXTS = {
     zpkCt: 'Modelo zero/polo/ganho de tempo contínuo.', zpkDt: 'Modelo zero/polo/ganho de tempo discreto.',
     ssCt: 'Modelo em espaço de estados de tempo contínuo.', ssDt: 'Modelo em espaço de estados de tempo discreto.',
     gain: 'Ganho estático.', ts: (T) => `Tempo de amostragem: ${T} segundos`,
+    delay: (d, dt) => `Atraso de entrada: ${d} ${dt ? 'amostra(s)' : 'segundos'}`,
   },
   en: {
     tfCt: 'Continuous-time transfer function.', tfDt: 'Discrete-time transfer function.',
     zpkCt: 'Continuous-time zero/pole/gain model.', zpkDt: 'Discrete-time zero/pole/gain model.',
     ssCt: 'Continuous-time state-space model.', ssDt: 'Discrete-time state-space model.',
     gain: 'Static gain.', ts: (T) => `Sample time: ${T} seconds`,
+    delay: (d, dt) => `Input delay: ${d} ${dt ? 'sample(s)' : 'seconds'}`,
   },
   es: {
     tfCt: 'Función de transferencia de tiempo continuo.', tfDt: 'Función de transferencia de tiempo discreto.',
     zpkCt: 'Modelo cero/polo/ganancia de tiempo continuo.', zpkDt: 'Modelo cero/polo/ganancia de tiempo discreto.',
     ssCt: 'Modelo en espacio de estados de tiempo continuo.', ssDt: 'Modelo en espacio de estados de tiempo discreto.',
     gain: 'Ganancia estática.', ts: (T) => `Tiempo de muestreo: ${T} segundos`,
+    delay: (d, dt) => `Retardo de entrada: ${d} ${dt ? 'muestra(s)' : 'segundos'}`,
   },
 };
 
@@ -408,6 +411,7 @@ function sysBody(s, spec, lang) {
     footer = n === 0 ? T.gain : dt ? T.ssDt : T.ssCt;
   }
   lines.push(' ');
+  if (s.delay > 0) lines.push(T.delay(String(s.delay), dt));
   if (dt) lines.push(T.ts(String(s.Ts)));
   lines.push(footer);
   return lines.join('\n');

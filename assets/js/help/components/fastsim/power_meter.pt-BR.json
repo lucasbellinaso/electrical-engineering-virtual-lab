@@ -191,7 +191,13 @@
       "show_Vrms": "Liga o pino de saída Vrms. Só em CA.",
       "show_Irms": "Liga o pino de saída Irms. Só em CA.",
       "show_Vmean": "Liga o pino de saída da tensão média. Só em CC.",
-      "show_Imean": "Liga o pino de saída da corrente média. Só em CC."
+      "show_Imean": "Liga o pino de saída da corrente média. Só em CC.",
+      "domain": "Barra de botões Contínuo | Discreto, no topo das propriedades. «Contínuo» (padrão): o bloco lê a entrada a cada passo da simulação. «Discreto»: lê a entrada só nos instantes $t_n = t_{off} + n\\,T_s$, como o cálculo num processador digital, e segura a leitura entre eles; as saídas passam a ser sinais discretos (registro em pontos). O Ts e a caixa Herdar aparecem só no Discreto.",
+      "Ts": {
+        "text": "Período de amostragem (s), só no domínio Discreto: v e i são lidas a cada Ts e as janelas, a energia e as potências usam essas amostras (integrais trapezoidais entre elas). Use Ts bem menor que $1/(2\\,h_{max} f_1)$ para não perder harmônicas. A caixa Herdar, à direita do campo, usa o período do bloco anterior: o campo passa a mostrar, só para leitura, o Ts herdado, e abaixo dele $f_s$, $\\omega_s$ e o bloco de onde o período veio. Com várias entradas de períodos diferentes vale o menor.",
+        "example": "1e-4"
+      },
+      "offset": "Instante da primeira amostra no domínio Discreto, em [0, `Ts`) e múltiplo do passo (eventos desligados). Não aparece no inspetor; padrão 0."
     },
     "equations": [
       {
@@ -229,7 +235,8 @@
       "Só aceita sinais escalares (um medidor por fase).",
       "Quando S ou S1 é zero, FP ou cos φ ficam indefinidos e a saída vale 0.",
       "Avisos: simulação mais curta que a janela (nenhuma leitura, saídas em 0); janela em segundos arredondada para ciclos inteiros; passo maior que $1/(2\\,h_{max} f_1)$ (harmônicas altas sem resolução) ou maior que um quarto da janela.",
-      "Se f1 não for a frequência real do sinal, a janela não tem ciclos inteiros e P, Q e cos φ oscilam de uma leitura para a outra."
+      "Se f1 não for a frequência real do sinal, a janela não tem ciclos inteiros e P, Q e cos φ oscilam de uma leitura para a outra.",
+      "Herdar (caixa ao lado do Ts): o período e o instante da primeira amostra vêm do sinal de entrada, que precisa vir de um bloco amostrado (amostrador, zoh, atraso, controlador discreto…), passando por blocos sem estado (ganho, soma, mux…) e por outros blocos que também herdam. Com várias entradas de períodos diferentes vale o menor. Se a entrada for de tempo contínuo (fonte, função de transferência contínua, voltímetro, pinos elétricos de um medidor), só de constantes, ou de um laço sem nenhum bloco com Ts definido, a simulação para com um erro que diz o bloco e de onde vem a entrada: defina o Ts ou ponha um amostrador antes."
     ]
   },
   "examples": [

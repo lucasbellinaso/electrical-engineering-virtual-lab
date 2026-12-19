@@ -59,6 +59,13 @@
 //      lqr, dlqr, care e dare devolvem [K, S, e] / [X, L, G]: K e G ganho, S e X solução de Riccati,
 //      e/L autovalores de malha fechada (coluna complexa). R = I quando omitida em care e dare.
 //      lqr(sys, Q, R[, N]) e dlqr(sys, ...) também aceitam o sistema (ss, ou tf/zpk próprio).
+//  23. Atraso (etapa 1, SISO; representação em sys.js, divergência 10): tf/zpk/ss aceitam pares 'InputDelay',
+//      'OutputDelay', 'IODelay' (somados) depois dos demais argumentos; exp(-T*s) e pade também. Exatos com
+//      atraso: evalfr, freqresp, bode, nichols, nyquist e margin (fator e^{−jωτ}; discreto z^{−d}), step,
+//      impulse, lsim e stepinfo (core/timeresp.js) e c2d/d2c/d2d (ZOH modificado para atraso fracionário;
+//      demais métodos exigem atraso múltiplo de Ts). Ignoram o atraso, como o MATLAB: pole, zero, pzmap, damp,
+//      dcgain, isstable, order, tfdata/zpkdata/ssdata e initial (atraso só de entrada). Dão erro com atraso:
+//      feedback, paralelo com atrasos diferentes, inversa, rlocus e as funções de projeto (ctrb, obsv, lqr...).
 
 import { fail } from './errors.js';
 import { entry } from './fnlib.js';
@@ -75,6 +82,7 @@ import { ctrb as cCtrb, obsv as cObsv, place as cPlace, acker as cAcker, lyap as
 import { care as cCare, dare as cDare, lqr as cLqr, dlqr as cDlqr, lqe as cLqe, dlqe as cDlqe } from '../../core/riccati.js';
 import { logspace } from '../../core/numeric.js';
 import { mmul, madd, mscale, msolve, eye } from '../../core/matrix.js';
+import { pade as cPade } from '../../core/control.js';
 
 export const ENTRIES = [];
 
@@ -129,6 +137,23 @@ function pairsVec(v, name, what) {
   return Array.from({ length: n }, (_, k) => [m.re[k], m.im ? m.im[k] : 0]);
 }
 
+/** Pares 'InputDelay'/'OutputDelay'/'IODelay', valor no fim dos argumentos (a partir de start). [posicionais, atraso | null]. */
+const DELAY_KEYS = ['inputdelay', 'outputdelay', 'iodelay'];
+function delayArgs(args, name, start = 1) {
+  const i0 = args.findIndex((a, k) => k >= start && typeof a === 'string' && DELAY_KEYS.includes(a.toLowerCase()));
+  if (i0 < 0) return [args, null];
+  let d = 0;
+  for (let i = i0; i < args.length; i += 2) {
+    const key = args[i];
+    if (typeof key !== 'string') bad(name, 'o nome de uma opção deve ser um texto.');
+    if (!DELAY_KEYS.includes(key.toLowerCase())) bad(name, `opção '${key}' desconhecida (use ${"'InputDelay', 'OutputDelay' ou 'IODelay'"}).`);
+    if (i + 1 >= args.length) bad(name, 'as opções devem ser pares nome-valor.');
+    d += realScalar(args[i + 1], name, key);
+  }
+  return [args.slice(0, i0), d];
+}
+const applyDelay = (sys, d, name) => (d === null ? sys : S.withDelay(sys, d, name));
+
 const col = (arr) => S.vectorToValue(arr, true);
 const row = (arr) => S.vectorToValue(arr, false);
 const mat = (rows, r, c) => S.rowsToValue(rows, r, c);
@@ -137,7 +162,13 @@ const matOf = (rows) => { const [r, c] = dims(rows); return mat(rows, r, c); };
 
 // ---- construtores -------------------------------------------------------------------------------
 
-function tfFn(args) {
+function tfFn(argsIn) {
+  const name = 'tf';
+  const [args, d] = delayArgs(argsIn, name);
+  return [applyDelay(tfBase(args)[0], d, name)];
+}
+
+function tfBase(args) {
   const name = 'tf';
   const a = args[0];
   if (args.length === 1) {
@@ -159,7 +190,13 @@ function tfFn(args) {
   return [S.makeTF(realVec(a, name, 'num'), realVec(args[1], name, 'den'), Ts, name)];
 }
 
-function zpkFn(args) {
+function zpkFn(argsIn) {
+  const name = 'zpk';
+  const [args, d] = delayArgs(argsIn, name);
+  return [applyDelay(zpkBase(args)[0], d, name)];
+}
+
+function zpkBase(args) {
   const name = 'zpk';
   const a = args[0];
   if (args.length === 1) {
@@ -181,7 +218,12 @@ function zpkFn(args) {
   return [S.makeZPK(pairsVec(a, name, 'z'), pairsVec(args[1], name, 'p'), realScalar(args[2], name, 'k'), Ts, name)];
 }
 
-function ssFn(args, name = 'ss') {
+function ssFn(argsIn, name = 'ss') {
+  const [args, d] = delayArgs(argsIn, name);
+  return [applyDelay(ssBase(args, name)[0], d, name)];
+}
+
+function ssBase(args, name) {
   const a = args[0];
   if (args.length === 1) {
     if (S.isSys(a)) return [S.asKind(a, 'ss', name)];
@@ -208,17 +250,17 @@ function ssFn(args, name = 'ss') {
 
 ENTRIES.push(
   entry({
-    name: 'tf', fn: tfFn, minIn: 1, maxIn: 3, retKind: 'sys', onComplex: 'n/a',
-    doc: "Função de transferência: tf(num, den[, Ts]), tf('s'), tf('z', Ts) ou tf(sys). Impróprias são aceitas; só SISO.",
+    name: 'tf', fn: tfFn, minIn: 1, maxIn: 9, retKind: 'sys', onComplex: 'n/a',
+    doc: "Função de transferência: tf(num, den[, Ts]), tf('s'), tf('z', Ts) ou tf(sys), com 'InputDelay', T opcional (s; discreto: amostras). Impróprias são aceitas; só SISO.",
     example: 'G = tf(10, [1 2 10])',
   }),
   entry({
-    name: 'zpk', fn: zpkFn, minIn: 1, maxIn: 4, retKind: 'sys', onComplex: 'n/a',
+    name: 'zpk', fn: zpkFn, minIn: 1, maxIn: 10, retKind: 'sys', onComplex: 'n/a',
     doc: "Zeros, polos e ganho: zpk(z, p, k[, Ts]), zpk('s'), zpk('z', Ts) ou zpk(sys). Raízes complexas em pares conjugados.",
     example: 'G = zpk(-1, [-2 -3], 5)',
   }),
   entry({
-    name: 'ss', fn: (a) => ssFn(a), minIn: 1, maxIn: 5, retKind: 'sys', onComplex: 'n/a',
+    name: 'ss', fn: (a) => ssFn(a), minIn: 1, maxIn: 11, retKind: 'sys', onComplex: 'n/a',
     doc: 'Espaço de estados: ss(A, B, C, D[, Ts]), ss(D) (ganho estático) ou ss(sys). Aceita MIMO.',
     example: 'G = ss([0 1; -2 -3], [0; 1], [1 0], 0)',
   }),
@@ -392,6 +434,16 @@ ENTRIES.push(
 
 // ---- resposta em frequência ---------------------------------------------------------------------
 
+const R2D = 180 / Math.PI;
+/** Multiplica pares [re, im] por e^{−jωτ} (atraso em segundos; discreto: z^{−d} em z = e^{jωTs}). */
+function delayRotate(s, w, re, im) {
+  const tau = S.delaySeconds(s);
+  if (!(tau > 0)) return [re, im];
+  const r = [], i = [];
+  w.forEach((wk, k) => { const c = Math.cos(wk * tau), sn = Math.sin(wk * tau); r.push(re[k] * c + im[k] * sn); i.push(im[k] * c - re[k] * sn); });
+  return [r, i];
+}
+
 function defaultOmega(s) {
   const t = S.tfCore(s, 'bode');
   let lo;
@@ -400,7 +452,8 @@ function defaultOmega(s) {
     hi = Math.PI / s.Ts;
     lo = hi * 1e-3;
   } else {
-    const m = [...pRoots(t.num), ...pRoots(t.den)].map(mag).filter((x) => x > 0 && Number.isFinite(x));
+    const tau = S.delaySeconds(s);
+    const m = [...pRoots(t.num), ...pRoots(t.den), ...(tau > 0 ? [[1 / tau, 0]] : [])].map(mag).filter((x) => x > 0 && Number.isFinite(x));
     const mn = m.length ? Math.min(...m) : 1;
     const mx = m.length ? Math.max(...m) : 1;
     lo = 10 ** (Math.floor(Math.log10(mn)) - 1);
@@ -452,7 +505,7 @@ function defaultGains(t) {
 }
 
 function rlocusFn(args) {
-  const s = needSys(args[0], 'rlocus');
+  const s = S.noDelay(needSys(args[0], 'rlocus'), 'rlocus');
   S.needSISO(s, 'rlocus');
   const t = S.tfCore(s, 'rlocus');
   const ks = args.length > 1 ? realVec(args[1], 'rlocus', 'k') : defaultGains(t);
@@ -478,7 +531,14 @@ ENTRIES.push(
       const [pt] = pairsVec(a[1], 'evalfr', 's');
       if (!pt || pairsVec(a[1], 'evalfr', 's').length !== 1) bad('evalfr', 's deve ser um escalar.');
       const t = S.tfCore(s, 'evalfr');
-      const r = S.guard('evalfr', () => cEvalfr(t, pt));
+      let r = S.guard('evalfr', () => cEvalfr(t, pt));
+      if (S.delayOf(s) > 0) {   // e^{−sτ} (contínuo) ou z^{−d} (discreto) no ponto dado
+        const [a, b] = pt;
+        let fr, fi;
+        if (s.Ts > 0) { const d = S.delayOf(s), m = Math.hypot(a, b) ** -d, ang = -d * Math.atan2(b, a); fr = m * Math.cos(ang); fi = m * Math.sin(ang); }
+        else { const tau = S.delayOf(s), m = Math.exp(-a * tau); fr = m * Math.cos(b * tau); fi = -m * Math.sin(b * tau); }
+        r = [r[0] * fr - r[1] * fi, r[0] * fi + r[1] * fr];
+      }
       const cx = toMatrix(a[1]).im !== null;
       return [cx ? S.pairsToValue([r]) : r[0]];
     },
@@ -491,7 +551,8 @@ ENTRIES.push(
       S.needSISO(s, 'freqresp');
       const w = freqVec(s, a[1], 'freqresp');
       const r = S.guard('freqresp', () => cFreqresp(S.tfCore(s, 'freqresp'), w));
-      return [S.pairsToValue(r.re.map((x, i) => [x, r.im[i]]))];
+      const [re, im] = delayRotate(s, w, r.re, r.im);
+      return [S.pairsToValue(re.map((x, i) => [x, im[i]]))];
     },
     minIn: 2, maxIn: 2, retClass: 'alwaysComplex', onComplex: 'n/a',
     doc: 'Resposta em frequência H(jω) (ou H(e^{jωTs})) em um vetor de frequências rad/s; coluna complexa.', example: 'H = freqresp(G, [1 10 100])',
@@ -502,7 +563,8 @@ ENTRIES.push(
       S.needSISO(s, 'bode');
       const w = freqVec(s, a[1], 'bode');
       const r = S.guard('bode', () => cBode(S.tfCore(s, 'bode'), w, { deg: true }));
-      return [col(r.mag), col(r.phase), col(w)];
+      const tau = S.delaySeconds(s);   // fase do atraso somada analiticamente (sem desembrulhar)
+      return [col(r.mag), col(tau > 0 ? r.phase.map((ph, k) => ph - w[k] * tau * R2D) : r.phase), col(w)];
     },
     minIn: 1, maxIn: 2, maxOut: 3, onComplex: 'n/a',
     doc: '[mag, fase, w] = bode(sys[, w]): módulo absoluto, fase em graus (desembrulhada) e frequências rad/s. Sem gráfico.', example: '[mag, fase, w] = bode(G)',
@@ -513,7 +575,8 @@ ENTRIES.push(
       S.needSISO(s, 'nyquist');
       const w = freqVec(s, a[1], 'nyquist');
       const r = S.guard('nyquist', () => cNyquist(S.tfCore(s, 'nyquist'), w));
-      return [col(r.re), col(r.im), col(r.w)];
+      const [re, im] = delayRotate(s, r.w, r.re, r.im);
+      return [col(re), col(im), col(r.w)];
     },
     minIn: 1, maxIn: 2, maxOut: 3, onComplex: 'n/a', plotsWithoutOutput: '[re, im, w] = nyquist(G)',
     doc: '[re, im, w] = nyquist(sys[, w]): parte real e imaginária de G(jω) (ou G(e^{jωTs})) em ω > 0, em colunas, e as frequências rad/s. Sem gráfico (sem saídas dá erro até a fase 7).',
@@ -525,7 +588,8 @@ ENTRIES.push(
       S.needSISO(s, 'nichols');
       const w = freqVec(s, a[1], 'nichols');
       const r = S.guard('nichols', () => cBode(S.tfCore(s, 'nichols'), w, { deg: true }));
-      return [col(r.mag), col(r.phase), col(w)];
+      const tau = S.delaySeconds(s);
+      return [col(r.mag), col(tau > 0 ? r.phase.map((ph, k) => ph - w[k] * tau * R2D) : r.phase), col(w)];
     },
     minIn: 1, maxIn: 2, maxOut: 3, onComplex: 'n/a', plotsWithoutOutput: '[mag, phase, w] = nichols(G)',
     doc: '[mag, fase, w] = nichols(sys[, w]): módulo absoluto, fase em graus (desembrulhada) e frequências rad/s, como bode. Sem gráfico (sem saídas dá erro até a fase 7).',
@@ -552,7 +616,8 @@ ENTRIES.push(
     name: 'margin', plotsWithoutOutput: '[Gm, Pm, Wcg, Wcp] = margin(L)', fn: (a) => {
       const s = needSys(a[0], 'margin');
       S.needSISO(s, 'margin');
-      const m = S.guard('margin', () => cMargin(S.tfCore(s, 'margin')));
+      const d = S.delayOf(s);
+      const m = S.guard('margin', () => cMargin(d > 0 ? { ...S.tfCore(s, 'margin'), inputDelay: d } : S.tfCore(s, 'margin')));
       return [m.gm, m.pm, m.wcg, m.wcp];
     },
     minIn: 1, maxIn: 1, maxOut: 4, onComplex: 'n/a',
@@ -594,9 +659,13 @@ function out3(r, p, n) {
 
 /** Núcleo de step/impulse/lsim/initial: roda o core, ou o caso estático (sem estados). */
 function simulate(name, s, kind, t, extra) {
-  const c = S.ssCore(s, name);
+  const c0 = S.ssCore(s, name);
+  // Atraso de entrada (divergência 23): o core simula u(t − τ); initial não depende dele.
+  const d = kind === 'initial' ? 0 : S.delayOf(s);
+  const c = d > 0 ? { ...c0, inputDelay: d } : c0;
   const n = c.A.length;
   const p = c.D.length;
+  if (n === 0 && d > 0) return simulate(name, staticAsState(s, name), kind, t, extra);
   if (n === 0) {
     if (kind === 'initial') bad(name, 'o sistema não tem estados.');
     const tv = staticTime(s, t);
@@ -617,6 +686,13 @@ function simulate(name, s, kind, t, extra) {
     return cLsim(c, extra.u, t, extra.x0);
   });
   return out3(r, p, n);
+}
+
+/** Ganho estático com atraso: realização com um estado desacoplado (A = 0, B = 0, C = 0) para o core aplicar o atraso. */
+function staticAsState(s, name) {
+  const c = S.ssCore(s, name);
+  const m = c.D[0].length;
+  return S.withDelay(S.makeSS([[0]], [new Array(m).fill(0)], c.D.map(() => [0]), c.D, s.Ts, name), S.delayOf(s), name);
 }
 
 function respFn(kind) {
@@ -665,7 +741,7 @@ function stepinfoFn(a, nargout) {
     S.needSISO(s, name);
     const c = S.ssCore(s, name);
     if (c.A.length === 0) bad(name, 'sistema estático não tem resposta transitória.');
-    const r = S.guard(name, () => cStep(c));
+    const r = S.guard(name, () => cStep(S.delayOf(s) > 0 ? { ...c, inputDelay: S.delayOf(s) } : c));
     y = r.y;
     t = r.t;
     const dc = dcgainFn([s])[0];
@@ -705,6 +781,39 @@ ENTRIES.push(
   }),
 );
 
+// ---- atraso: aproximação de Padé ----------------------------------------------------------------
+
+/**
+ * pade(T, N): [num, den] da aproximação de Padé de ordem N de e^{−sT} (core control.pade).
+ * pade(sys, N): troca o atraso contínuo de sys pela aproximação (mesma forma; sem atraso, devolve sys).
+ */
+function padeFn(a, nargout) {
+  const name = 'pade';
+  const N = realScalar(a[1], name, 'N');
+  if (!(Number.isInteger(N) && N >= 1 && N <= 20)) bad(name, 'N deve ser um inteiro entre 1 e 20.');
+  if (S.isSys(a[0])) {
+    const s = a[0];
+    if (s.Ts > 0) fail('sysNotContinuous', { name });
+    const tau = S.delayOf(s);
+    if (!(tau > 0)) return [s];
+    const p = S.guard(name, () => cPade(tau, N));
+    const P = S.makeTF(p.num, p.den, 0, name);
+    return [S.sysOp('mtimes', S.withDelay(s, 0, name), S.asKind(P, s.kind, name))];
+  }
+  const T = realScalar(a[0], name, 'T');
+  if (!(T >= 0)) bad(name, 'T deve ser finito e não negativo.');
+  const p = S.guard(name, () => cPade(T, N));
+  return nargout > 1 ? [row(p.num), row(p.den)] : [row(p.num)];
+}
+
+ENTRIES.push(
+  entry({
+    name: 'pade', fn: padeFn, minIn: 2, maxIn: 2, maxOut: 2, onComplex: 'n/a',
+    doc: '[num, den] = pade(T, N): aproximação de Padé de ordem N de e^(-sT); pade(sys, N) troca o atraso contínuo de sys pela aproximação.',
+    example: 'Gp = pade(tf(1, [1 1], \'InputDelay\', 0.5), 4)',
+  }),
+);
+
 // ---- discretização ------------------------------------------------------------------------------
 
 function conversionArgs(method, frequency, T, name) {
@@ -724,18 +833,23 @@ function conversionArgs(method, frequency, T, name) {
 }
 
 function convertedModel(s, r, T, name) {
-  if (s.kind === 'ss') return S.makeSS(r.A, r.B, r.C, r.D, T, name);
-  const d = S.makeTF(r.num, r.den, T, name);
-  return s.kind === 'tf' ? d : S.asKind(d, 'zpk', name);
+  let out;
+  if (s.kind === 'ss') out = S.makeSS(r.A, r.B, r.C, r.D, T, name);
+  else {
+    const d = S.makeTF(r.num, r.den, T, name);
+    out = s.kind === 'tf' ? d : S.asKind(d, 'zpk', name);
+  }
+  return r.inputDelay > 0 ? S.withDelay(out, r.inputDelay, name) : out;
 }
 
 function modelCore(s, method, name) {
   if (method === 'matched') S.needSISO(s, name);
-  // Preserva sysImproper no contrato do EEVL Scripts antes de chamar o core.
-  if (s.kind === 'ss') return s.core;
+  // Preserva sysImproper no contrato do EEVL Scripts antes de chamar o core. O atraso vai como inputDelay.
+  const d = S.delayOf(s);
+  if (s.kind === 'ss') return d > 0 ? { ...s.core, inputDelay: d } : s.core;
   const t = S.tfCore(s, name);
   if (t.num.length > t.den.length) fail('sysImproper', { name });
-  return t;
+  return d > 0 ? { ...t, inputDelay: d } : t;
 }
 
 function c2dFn(a, name = 'c2d') {
@@ -817,7 +931,7 @@ const mt = (v, name, what) => realMat(v, name, what).rows;
 function ctrbObsv(fnName, core) {
   return (a) => {
     if (S.isSys(a[0])) {
-      const c = S.ssCore(a[0], fnName);
+      const c = S.ssCore(S.noDelay(a[0], fnName), fnName);
       if (c.A.length === 0) bad(fnName, 'o sistema não tem estados.');
       const r = S.guard(fnName, () => (fnName === 'ctrb' ? core(c.A, c.B) : core(c.A, c.C)));
       return [matOf(r)];
@@ -854,7 +968,7 @@ function lqFn(name, continuous) {
   return (a) => {
     let A; let B; let rest;
     if (S.isSys(a[0])) {
-      const s = a[0];
+      const s = S.noDelay(a[0], name);
       const c = S.ssCore(s, name);
       if (c.A.length === 0) bad(name, 'o sistema não tem estados.');
       if (continuous && s.Ts > 0) fail('sysNotContinuous', { name });
@@ -956,6 +1070,7 @@ ENTRIES.push(
     pole: [G], zero: [G], dcgain: [G], damp: [G], isstable: [G], order: [G], isct: [G], isdt: [Gd],
     evalfr: [G, 1], freqresp: [G, R([[1, 10]])], bode: [G], nyquist: [G], nichols: [G], pzmap: [G], rlocus: [G], margin: [G],
     step: [G], impulse: [G], lsim: [G, R([[1, 1, 1, 1]]), R([[0, 0.1, 0.2, 0.3]])], initial: [Gss, R([[1, 0]])],
+    pade: [0.5, 3],
     stepinfo: [Gss], c2dm: [10, R([[1, 30]]), 0.01, 'tustin'], c2d: [G, 0.1], d2c: [Gd], d2d: [Gd, 0.05],
     ctrb: [A, B], obsv: [A, C], place: [A, B, R([[-2, -3]])], acker: [A, B, R([[-2, -3]])],
     lyap: [A, I2], dlyap: [Ad, I2],

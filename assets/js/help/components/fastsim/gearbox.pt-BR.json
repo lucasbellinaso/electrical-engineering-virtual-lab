@@ -98,6 +98,11 @@
       "title": "Par externo com atrito",
       "text": "Mesmo redutor com `invert` e atrito de 1 N·m·s/rad no eixo rápido: a carga gira no sentido contrário e o eixo rápido tende a 2 rad/s com constante de tempo $J_{ref}/B$ = 0,5 s.",
       "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nGB1 = gearbox(p=a, n=b, ratio=4, invert='yes', B=1)\nJM1 = inertia(p=b, J=8)\nSPM1 = speed_meter(p=a, w=w1)\nSPM2 = speed_meter(p=b, w=w2)"
+    },
+    {
+      "title": "Divisor de três eixos",
+      "text": "2 N·m no eixo p, que aciona n pela relação 2:1 e q pela relação 4:1, cada um com 1 kg·m². A inércia refletida em p é $1/2^2 + 1/4^2 = 0{,}3125$ kg·m², então p acelera a 6,4 rad/s²: em 1 s p gira a 6,4 rad/s, n a 3,2 rad/s e q a 1,6 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nGB1 = gearbox(p=a, n=b, q=c, angle='split', ratio=2, ratio2=4)\nJM1 = inertia(p=b, J=1)\nJM2 = inertia(p=c, J=1)\nSPM1 = speed_meter(p=a, w=wa)\nSPM2 = speed_meter(p=b, w=wb)\nSPM3 = speed_meter(p=c, w=wc)"
     }
   ],
   "seeAlso": [
@@ -107,7 +112,5 @@
     "bearing",
     "transformer"
   ],
-  "todo": [
-    "No modelo de texto o pino q ainda não é aceito (o parser não trata `angle` como parâmetro que muda os pinos): divisor e planetário só podem ser montados pelo editor. Por isso esta página não tem exemplo de texto dessas topologias."
-  ]
+  "todo": []
 }

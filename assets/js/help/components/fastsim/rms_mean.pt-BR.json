@@ -49,7 +49,13 @@
         "text": "Constante de tempo τ do filtro passa-baixa (s). τ pequeno: resposta rápida e ondulada; τ grande: lenta e limpa. Para um sinal de 60 Hz, valores de 20 a 100 ms são comuns.",
         "example": "0.05"
       },
-      "order": "Ordem do passa-baixa: 1 (um estágio) ou 2 (dois estágios iguais em cascata, com o mesmo τ: menos ondulação, resposta mais lenta)."
+      "order": "Ordem do passa-baixa: 1 (um estágio) ou 2 (dois estágios iguais em cascata, com o mesmo τ: menos ondulação, resposta mais lenta).",
+      "domain": "Barra de botões Contínuo | Discreto, no topo das propriedades. «Contínuo» (padrão): o bloco lê a entrada a cada passo da simulação. «Discreto»: lê a entrada só nos instantes $t_n = t_{off} + n\\,T_s$, como o cálculo num processador digital, e segura a leitura entre eles; as saídas passam a ser sinais discretos (registro em pontos). O Ts e a caixa Herdar aparecem só no Discreto.",
+      "Ts": {
+        "text": "Período de amostragem (s), só no domínio Discreto. Ciclo completo e Meio ciclo guardam $N = \\mathrm{round}(T/T_s)$ amostras ($T = 1/f_1$ ou $1/(2 f_1)$) e fazem a média móvel retangular dessas amostras; aviso se $T/T_s$ não for inteiro ou se $N < 3$. Janela e Passa-baixa fazem as mesmas contas do contínuo sobre as amostras tiradas a cada Ts. A caixa Herdar, à direita do campo, usa o período do bloco anterior: o campo passa a mostrar, só para leitura, o Ts herdado, e abaixo dele $f_s$, $\\omega_s$ e o bloco de onde o período veio. Com várias entradas de períodos diferentes vale o menor.",
+        "example": "1e-4"
+      },
+      "offset": "Instante da primeira amostra no domínio Discreto, em [0, `Ts`) e múltiplo do passo (eventos desligados). Não aparece no inspetor; padrão 0."
     },
     "equations": [
       {
@@ -75,6 +81,10 @@
       {
         "tex": "m_2 \\leftarrow \\alpha\\, m_2 + (1-\\alpha)\\, m_1, \\qquad q_2 \\leftarrow \\alpha\\, q_2 + (1-\\alpha)\\, q_1, \\qquad \\bar u = m_2, \\quad U_{rms} = \\sqrt{q_2}",
         "text": "Ordem 2: um segundo estágio igual em cascata, $1/(\\tau s + 1)^2$. Para uma senoide, $u^2$ tem componente em $2f_1$, que aparece atenuada como ondulação no RMS."
+      },
+      {
+        "tex": "\\bar u[n] = \\frac{1}{N}\\sum_{j=0}^{N-1} u[n-j], \\qquad U_{rms}[n] = \\sqrt{\\frac{1}{N}\\sum_{j=0}^{N-1} u[n-j]^2}, \\qquad N = \\mathrm{round}\\!\\left(\\frac{T}{T_s}\\right)",
+        "text": "Ciclo completo e Meio ciclo no domínio Discreto: média móvel retangular das últimas $N$ amostras, atualizada a cada $T_s$ e segurada entre amostras. Exata para senoides de frequência $f_1$ com pelo menos 3 amostras por ciclo inteiro."
       }
     ],
     "notes": [
@@ -82,7 +92,8 @@
       "Meio ciclo com componente CC ou harmônicos pares dá leitura errada, sem erro nem aviso (a média de meio ciclo de uma senoide não é zero).",
       "Avisos: simulação mais curta que a janela (só valor parcial); janela em segundos sem número inteiro de ciclos; ciclo com menos de 2 passos. Com passo variável muito pequeno o buffer do ciclo pode passar de 5 milhões de segmentos, o que é erro.",
       "Para realimentação de controle prefira ciclo completo ou passa-baixa: o método Janela entrega a leitura com atraso de uma a duas janelas.",
-      "O voltímetro e o amperímetro têm a sua própria análise por período (média, RMS e integrais gravadas no Workspace); este bloco dá o valor como sinal, para usar no diagrama."
+      "O voltímetro e o amperímetro têm a sua própria análise por período (média, RMS e integrais gravadas no Workspace); este bloco dá o valor como sinal, para usar no diagrama.",
+      "Herdar (caixa ao lado do Ts): o período e o instante da primeira amostra vêm do sinal de entrada, que precisa vir de um bloco amostrado (amostrador, zoh, atraso, controlador discreto…), passando por blocos sem estado (ganho, soma, mux…) e por outros blocos que também herdam. Com várias entradas de períodos diferentes vale o menor. Se a entrada for de tempo contínuo (fonte, função de transferência contínua, voltímetro, pinos elétricos de um medidor), só de constantes, ou de um laço sem nenhum bloco com Ts definido, a simulação para com um erro que diz o bloco e de onde vem a entrada: defina o Ts ou ponha um amostrador antes."
     ]
   },
   "examples": [
@@ -95,6 +106,11 @@
       "title": "Só o RMS, filtro de 2ª ordem",
       "text": "Leitura contínua sem precisar de f1, com τ = 20 ms.",
       "code": "S1 = sine(y=v, amp=311, f=60)\nRMS1 = rms_mean(u=v, rms=vr, outputs='rms', method='lowpass', tau=0.02, order='2')"
+    },
+    {
+      "title": "Valor eficaz calculado num processador digital",
+      "text": "Ciclo completo no domínio Discreto, com Ts = 0,1 ms: a média móvel usa N = 200 amostras por ciclo de 50 Hz e a leitura sai em pontos a cada Ts. Depois do primeiro ciclo vale 170/√2 ≈ 120,2 V.",
+      "code": "V1 = sine(y=v, amp=170, f=50)\nRMS1 = rms_mean(u=v, rms=vr, outputs='rms', method='fullcycle', f1=50, domain='discrete', Ts=1e-4)\nP1 = probe(u=vr, name='vr')"
     }
   ],
   "seeAlso": [

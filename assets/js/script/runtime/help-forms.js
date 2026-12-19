@@ -198,7 +198,10 @@ def('elementary', 'sqrt', [
   ['y = realsqrt(x)', 'nome alternativo (alias) de sqrt'],
 ]);
 one('elementary', 'complexsqrt', 'y = complexsqrt(x)', 'raiz quadrada com resultado sempre complexo; aceita real negativo');
-one('elementary', 'exp', 'y = exp(x)', 'exponencial elemento a elemento');
+def('elementary', 'exp', [
+  ['y = exp(x)', 'exponencial elemento a elemento'],
+  ["s = tf('s'); Gt = exp(-0.5*s)*G", 'com s = tf(\'s\'), exp(-T*s) é o atraso puro de T segundos'],
+]);
 def('elementary', 'log', [
   ['y = log(x)', 'logaritmo natural; real negativo é erro, log(0) = -Inf'],
   ['y = reallog(x)', 'nome alternativo (alias) de log'],
@@ -808,6 +811,8 @@ def('control', 'tf', [
   ["s = tf('s'); G = 10/(s^2 + 2*s + 10)", "variável s para montar G com operadores"],
   ["zv = tf('z', Ts)", 'variável z (sistema discreto com período Ts)'],
   ['H = tf(Gss)', 'converte um sistema zpk ou ss em tf'],
+  ["Gt = tf(1, [1 1], 'InputDelay', 0.5)", 'com atraso de entrada de 0,5 s (em discreto, o atraso é um número inteiro de amostras)'],
+  ["s = tf('s'); Gt = exp(-0.5*s)/(s + 1)", 'o mesmo atraso escrito como exp(-T*s)'],
 ]);
 def('control', 'zpk', [
   ['G = zpk(-1, [-2 -3], 5)', 'zeros, polos e ganho (contínuo)'],
@@ -821,6 +826,7 @@ def('control', 'ss', [
   ['Sd = ss(A, B, C, D, Ts)', 'espaço de estados discreto com período Ts'],
   ['S = ss(2)', 'ganho estático'],
   ['S = ss(G)', 'converte um sistema tf ou zpk próprio em ss'],
+  ["S = ss(A, B, C, D, 'InputDelay', 0.2)", 'com atraso de entrada (só SISO)'],
 ]);
 def('control', 'tfdata', [
   ['[nm, dn] = tfdata(G)', 'numerador e denominador'],
@@ -934,6 +940,10 @@ def('control', 'c2dm', [
   ["num_z = c2dm(10, [1 30], 0.01, 'bilinear')","bilinear é alias de tustin; uma saída devolve só o numerador"],
 ]);
 
+def('control', 'pade', [
+  ['[nm, dn] = pade(0.5, 3)', 'numerador e denominador da aproximação de Padé de ordem 3 de exp(-0,5 s)'],
+  ["Gp = pade(tf(1, [1 1], 'InputDelay', 0.5), 4)", 'troca o atraso do sistema pela aproximação de ordem 4 (necessário em feedback)'],
+]);
 def('control', 'c2d', [
   ["Gd = c2d(G, Ts)","discretiza com retentor de ordem zero (zoh)"],
   ["Gd = c2d(G, Ts, 'tustin')","discretiza pelo método de Tustin"],

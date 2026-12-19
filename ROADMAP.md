@@ -184,6 +184,10 @@ aviso quando o erro em regime é lido antes da acomodação. Próximas etapas, n
 5. **Apresentador nativo** no lugar do espelhamento do iframe.
 6. **Validação** com referências independentes (python-control) para margens, raízes e respostas.
 7. **AI Connection:** ferramenta do SISO sobre a API do aplicativo.
+8. **Atraso exato na malha fechada (etapa 2 do atraso no EEVL Scripts):** atrasos internos em `ss`,
+   `feedback` e paralelo com atraso contínuo, simulação com memória do atraso; o SisoApp passa a simular
+   degrau e distúrbios com o atraso exato em vez de Padé. A etapa 1 (atraso de entrada exato em
+   frequência, margens, respostas de malha aberta e discretização) foi entregue em 19/12/2026.
 
 Fora do escopo por decisão do autor: simulação híbrida (planta contínua com controlador
 amostrado), que fica no Fast Sim. Adiados: blocos de avanço/atraso e PID e saturação com

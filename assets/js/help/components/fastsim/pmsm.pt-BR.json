@@ -188,7 +188,7 @@
         }
       ],
       "notes": [
-        "Os valores padrão do inspetor (Ls = 5 mH, Maf = 0,2 H, Lf = 3 H) não satisfazem $1{,}5\\,M_{af}^2 < L_d\\,L_f$: com eles a simulação para com o erro «indutâncias incoerentes». Ajuste Maf, Lf ou Ls/Ld antes de simular.",
+        "Os valores precisam satisfazer $1{,}5\\,M_{af}^2 < L_d\\,L_f$; fora disso a simulação para com o erro «indutâncias incoerentes». Os padrões do inspetor (Ls = 5 mH, Maf = 0,08 H, Lf = 3 H) satisfazem. Ao aumentar Maf, confira a condição.",
         "Sem enrolamentos amortecedores no rotor.",
         "O enrolamento de campo também recebe a resistência numérica paralela de 1 MΩ."
       ]
@@ -297,7 +297,6 @@
     "vsine"
   ],
   "todo": [
-    "Os padrões do wfsm no descritor (Ls = 5e-3, Maf = 0.2, Lf = 3) violam 1,5·Maf² < Ld·Lf e a simulação com eles falha: corrigir os padrões (fora do escopo desta página).",
     "docs/FAST-SIM.md seção 9 diz que só o pmsm grava `<id>.theta`; o wfsm também grava, e as máquinas com Rc > 0 gravam `<id>.Pfe`.",
     "Conferir no navegador o desenho dos pinos f e fn (em cima) e se os sinais automáticos listados como pinos ficam claros."
   ]

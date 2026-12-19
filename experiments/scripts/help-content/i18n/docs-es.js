@@ -35,7 +35,7 @@ export const DOCS = {
  "abs": "Valor absoluto (módulo, si es complejo). Siempre real.",
  "sqrt": "Raíz cuadrada. Un real negativo es un error (use complexsqrt); un complejo da un complejo.",
  "complexsqrt": "Raíz cuadrada con resultado siempre complejo.",
- "exp": "Exponencial elemento a elemento.",
+ "exp": "Exponencial elemento a elemento; exp(-T*s), con s = tf('s'), es el retardo puro de T segundos.",
  "log": "Logaritmo natural. Un real negativo es un error (use complexlog); log(0) = -Inf.",
  "complexlog": "Logaritmo natural con resultado siempre complejo.",
  "power": "Potencia elemento a elemento (a.^b). Una base negativa con exponente no entero es un error (use complexpower).",
@@ -233,7 +233,7 @@ export const DOCS = {
  "betaln": "Logaritmo de la función beta, z y w >= 0, con broadcasting.",
  "factorial": "Factorial de enteros no negativos, elemento a elemento; n > 170 da Inf.",
  "nchoosek": "nchoosek(n, k) es el coeficiente binomial; nchoosek(v, k) con un vector v lista las combinaciones de k elementos, una por fila.",
- "tf": "Función de transferencia: tf(num, den[, Ts]), tf('s'), tf('z', Ts) o tf(sys). Se aceptan las impropias; solo SISO.",
+ "tf": "Función de transferencia: tf(num, den[, Ts]), tf('s'), tf('z', Ts) o tf(sys), con 'InputDelay', T opcional (s; discreto: muestras). Se aceptan impropias; solo SISO.",
  "zpk": "Ceros, polos y ganancia: zpk(z, p, k[, Ts]), zpk('s'), zpk('z', Ts) o zpk(sys). Raíces complejas en pares conjugados.",
  "ss": "Espacio de estados: ss(A, B, C, D[, Ts]), ss(D) (ganancia estática) o ss(sys). Acepta MIMO.",
  "tfdata": "[num, den, Ts] = tfdata(sys, 'v'): coeficientes (filas, orden decreciente) y período de muestreo.",
@@ -264,6 +264,7 @@ export const DOCS = {
  "lsim": "[y, t, x] = lsim(sys, u, t[, x0]): simulación con entrada arbitraria (t uniforme; entrada mantenida entre muestras).",
  "initial": "[y, t, x] = initial(sys, x0[, t]): respuesta libre a la condición inicial x0 (sistema ss).",
  "stepinfo": "Métricas del escalón, fila [RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]; stepinfo(sys) o stepinfo(y, t).",
+ "pade": "[num, den] = pade(T, N): aproximación de Padé de orden N de e^(-sT); pade(sys, N) sustituye el retardo continuo de sys por la aproximación.",
  "c2d": "c2d(sys, Ts[, método[, Wc]]): discretiza conservando TF/SS/ZPK. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO), 'euler' (directo, didáctico) e 'impulse' (sistemas estrictamente propios).",
  "d2c": "d2c(sys[, método[, Wc]]): convierte discreto a continuo. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO, logaritmo principal) y 'euler' (inversa de Euler directo).",
  "ctrb": "Matriz de controlabilidad [B AB ... A^(n-1)B]: ctrb(A, B) o ctrb(sys).",
@@ -436,7 +437,8 @@ export const FORMS = {
   "raíz cuadrada con resultado siempre complejo; acepta un real negativo"
  ],
  "exp": [
-  "exponencial elemento a elemento"
+  "exponencial elemento a elemento",
+  "con s = tf('s'), exp(-T*s) es el retardo puro de T segundos"
  ],
  "log": [
   "logaritmo natural; un real negativo es un error, log(0) = -Inf",
@@ -1223,7 +1225,9 @@ export const FORMS = {
   "función de transferencia discreta con período Ts",
   "variable s para construir G con operadores",
   "variable z (sistema discreto con período Ts)",
-  "convierte un sistema zpk o ss en tf"
+  "convierte un sistema zpk o ss en tf",
+  "con retardo de entrada de 0,5 s (en tiempo discreto, el retardo es un número entero de muestras)",
+  "el mismo retardo escrito como exp(-T*s)"
  ],
  "zpk": [
   "ceros, polos y ganancia (continuo)",
@@ -1236,7 +1240,8 @@ export const FORMS = {
   "espacio de estados continuo (acepta MIMO)",
   "espacio de estados discreto con período Ts",
   "ganancia estática",
-  "convierte un sistema tf o zpk propio en ss"
+  "convierte un sistema tf o zpk propio en ss",
+  "con retardo de entrada (solo SISO)"
  ],
  "tfdata": [
   "numerador y denominador",
@@ -1372,6 +1377,10 @@ export const FORMS = {
   "mapeo de polos y ceros SISO, con ajuste de ganancia en DC",
   "Euler directo: sustituye s por (z-1)/Ts, para uso didáctico",
   "bilinear es un alias de tustin; una salida devuelve solo el numerador"
+ ],
+ "pade": [
+  "numerador y denominador de la aproximación de Padé de orden 3 de exp(-0,5 s)",
+  "sustituye el retardo del sistema por la aproximación de orden 4 (necesario en feedback)"
  ],
  "c2d": [
   "discretiza con retención de orden cero (zoh)",

@@ -65,6 +65,7 @@ import {
   roundHalfAway, unary, domain, zip, entry,
 } from './fnlib.js';
 import { ENTRIES as ELEMENTARY } from './fn-elementary.js';
+import { isSys, expSys } from './sys.js';
 import { ENTRIES as ARRAYS } from './fn-arrays.js';
 import { ENTRIES as PREDICATES_ENV } from './fn-env.js';
 import { ENTRIES as TEXT } from './fn-text.js';
@@ -427,7 +428,8 @@ const ENTRIES = [
     name: 'complexsqrt', fn: elementary('complexsqrt'), retClass: 'complexVariant', onComplex: 'complex',
     doc: 'Raiz quadrada com resultado sempre complexo.', example: 'complexsqrt(-4)',
   }),
-  entry({ name: 'exp', fn: elementary('exp'), doc: 'Exponencial elemento a elemento.', example: 'exp(1)' }),
+  // exp(-T*s) com s = tf('s') é o atraso puro (sys.js expSys); os demais argumentos seguem a exponencial elemento a elemento.
+  entry({ name: 'exp', fn: (a) => (isSys(a[0]) ? [expSys(a[0])] : elementary('exp')(a)), doc: 'Exponencial elemento a elemento; exp(-T*s), com s = tf(\'s\'), é o atraso puro de T segundos.', example: 'exp(1)' }),
   entry({
     name: 'log', fn: elementary('log'), aliases: ['reallog'], retClass: 'realToReal',
     doc: 'Logaritmo natural. Real negativo é erro (use complexlog); log(0) = -Inf.', example: 'log(10)',

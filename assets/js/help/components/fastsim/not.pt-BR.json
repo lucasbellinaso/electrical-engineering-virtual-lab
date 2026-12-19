@@ -38,7 +38,7 @@
       "Passagem direta e sem estado: um laço só de blocos lógicos sem atraso é recusado como laço algébrico; use um `delay` ou um `latch` para guardar estado.",
       "Com eventos de comutação, o instante exato de um comparador continua valendo através do `not` até o gate de uma chave.",
       "O critério «≠ 0 é verdadeiro» é o mesmo do bloco `logic`; o `latch` e o tempo morto usam outro limiar (≥ 0,5). Na dúvida, gere o sinal lógico com um comparador.",
-      "Diferença com o `logic`: no `not` um NaN vale falso (saída 1); no `logic` um NaN vale verdadeiro (NaN ≠ 0).",
+      "NaN vale falso (saída 1), como no `logic`, no `sigswitch` com «~=0» e no `datatype` para bool.",
       "Se a entrada é um sinal discreto, a saída herda a taxa (também é discreta)."
     ]
   },

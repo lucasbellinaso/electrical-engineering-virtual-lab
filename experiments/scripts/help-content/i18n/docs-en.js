@@ -34,7 +34,7 @@ export const DOCS = {
  "abs": "Absolute value (magnitude, if complex). Always real.",
  "sqrt": "Square root. A negative real is an error (use complexsqrt); a complex input gives a complex result.",
  "complexsqrt": "Square root with an always-complex result.",
- "exp": "Element-wise exponential.",
+ "exp": "Element-wise exponential; exp(-T*s), with s = tf('s'), is the pure delay of T seconds.",
  "log": "Natural logarithm. A negative real is an error (use complexlog); log(0) = -Inf.",
  "complexlog": "Natural logarithm with an always-complex result.",
  "power": "Element-wise power (a.^b). A negative base with a non-integer exponent is an error (use complexpower).",
@@ -232,7 +232,7 @@ export const DOCS = {
  "betaln": "Logarithm of the beta function, z and w >= 0, with broadcasting.",
  "factorial": "Factorial of non-negative integers, element by element; n > 170 gives Inf.",
  "nchoosek": "nchoosek(n, k) is the binomial coefficient; nchoosek(v, k) with a vector v lists the combinations of k elements, one per row.",
- "tf": "Transfer function: tf(num, den[, Ts]), tf('s'), tf('z', Ts) or tf(sys). Improper ones are accepted; SISO only.",
+ "tf": "Transfer function: tf(num, den[, Ts]), tf('s'), tf('z', Ts) or tf(sys), with optional 'InputDelay', T (s; discrete: samples). Improper ones are accepted; SISO only.",
  "zpk": "Zeros, poles and gain: zpk(z, p, k[, Ts]), zpk('s'), zpk('z', Ts) or zpk(sys). Complex roots in conjugate pairs.",
  "ss": "State space: ss(A, B, C, D[, Ts]), ss(D) (static gain) or ss(sys). Accepts MIMO.",
  "tfdata": "[num, den, Ts] = tfdata(sys, 'v'): coefficients (rows, descending order) and sample time.",
@@ -263,6 +263,7 @@ export const DOCS = {
  "lsim": "[y, t, x] = lsim(sys, u, t[, x0]): simulation with an arbitrary input (uniform t; input held between samples).",
  "initial": "[y, t, x] = initial(sys, x0[, t]): free response to the initial condition x0 (ss system).",
  "stepinfo": "Step metrics, row [RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]; stepinfo(sys) or stepinfo(y, t).",
+ "pade": "[num, den] = pade(T, N): Padé approximation of order N of e^(-sT); pade(sys, N) replaces the continuous delay of sys by the approximation.",
  "c2d": "c2d(sys, Ts[, method[, Wc]]): discretizes preserving TF/SS/ZPK. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO), 'euler' (forward, for teaching) and 'impulse' (strictly proper systems).",
  "d2c": "d2c(sys[, method[, Wc]]): converts discrete to continuous. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO, principal logarithm) and 'euler' (inverse of forward Euler).",
  "ctrb": "Controllability matrix [B AB ... A^(n-1)B]: ctrb(A, B) or ctrb(sys).",
@@ -435,7 +436,8 @@ export const FORMS = {
   "square root with an always-complex result; accepts a negative real"
  ],
  "exp": [
-  "element-wise exponential"
+  "element-wise exponential",
+  "with s = tf('s'), exp(-T*s) is the pure delay of T seconds"
  ],
  "log": [
   "natural logarithm; a negative real is an error, log(0) = -Inf",
@@ -1222,7 +1224,9 @@ export const FORMS = {
   "discrete transfer function with sample time Ts",
   "variable s to build G with operators",
   "variable z (discrete system with sample time Ts)",
-  "converts a zpk or ss system to tf"
+  "converts a zpk or ss system to tf",
+  "with an input delay of 0.5 s (in discrete time, the delay is an integer number of samples)",
+  "the same delay written as exp(-T*s)"
  ],
  "zpk": [
   "zeros, poles and gain (continuous)",
@@ -1235,7 +1239,8 @@ export const FORMS = {
   "continuous state space (accepts MIMO)",
   "discrete state space with sample time Ts",
   "static gain",
-  "converts a proper tf or zpk system to ss"
+  "converts a proper tf or zpk system to ss",
+  "with input delay (SISO only)"
  ],
  "tfdata": [
   "numerator and denominator",
@@ -1371,6 +1376,10 @@ export const FORMS = {
   "SISO pole-zero matching, with DC gain matching",
   "forward Euler: replace s with (z-1)/Ts, for teaching",
   "bilinear is an alias of tustin; one output returns only the numerator"
+ ],
+ "pade": [
+  "numerator and denominator of the order-3 Padé approximation of exp(-0.5 s)",
+  "replaces the system's delay by the order-4 approximation (needed in feedback)"
  ],
  "c2d": [
   "discretizes with a zero-order hold (zoh)",

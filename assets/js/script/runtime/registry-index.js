@@ -244,6 +244,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "lsim",
     "initial",
     "stepinfo",
+    "pade",
     "c2dm",
     "c2d",
     "d2c",
@@ -471,7 +472,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "exp": {
       "name": "exp",
       "aliases": [],
-      "doc": "Exponencial elemento a elemento.",
+      "doc": "Exponencial elemento a elemento; exp(-T*s), com s = tf('s'), é o atraso puro de T segundos.",
       "example": "exp(1)",
       "minIn": 1,
       "maxIn": 1,
@@ -2263,10 +2264,10 @@ export const REGISTRY_INDEX = Object.freeze({
     "tf": {
       "name": "tf",
       "aliases": [],
-      "doc": "Função de transferência: tf(num, den[, Ts]), tf('s'), tf('z', Ts) ou tf(sys). Impróprias são aceitas; só SISO.",
+      "doc": "Função de transferência: tf(num, den[, Ts]), tf('s'), tf('z', Ts) ou tf(sys), com 'InputDelay', T opcional (s; discreto: amostras). Impróprias são aceitas; só SISO.",
       "example": "G = tf(10, [1 2 10])",
       "minIn": 1,
-      "maxIn": 3,
+      "maxIn": 9,
       "maxOut": 1
     },
     "zpk": {
@@ -2275,7 +2276,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Zeros, polos e ganho: zpk(z, p, k[, Ts]), zpk('s'), zpk('z', Ts) ou zpk(sys). Raízes complexas em pares conjugados.",
       "example": "G = zpk(-1, [-2 -3], 5)",
       "minIn": 1,
-      "maxIn": 4,
+      "maxIn": 10,
       "maxOut": 1
     },
     "ss": {
@@ -2284,7 +2285,7 @@ export const REGISTRY_INDEX = Object.freeze({
       "doc": "Espaço de estados: ss(A, B, C, D[, Ts]), ss(D) (ganho estático) ou ss(sys). Aceita MIMO.",
       "example": "G = ss([0 1; -2 -3], [0; 1], [1 0], 0)",
       "minIn": 1,
-      "maxIn": 5,
+      "maxIn": 11,
       "maxOut": 1
     },
     "tfdata": {
@@ -2538,6 +2539,15 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 1,
       "maxIn": 3,
       "maxOut": 8
+    },
+    "pade": {
+      "name": "pade",
+      "aliases": [],
+      "doc": "[num, den] = pade(T, N): aproximação de Padé de ordem N de e^(-sT); pade(sys, N) troca o atraso contínuo de sys pela aproximação.",
+      "example": "Gp = pade(tf(1, [1 1], 'InputDelay', 0.5), 4)",
+      "minIn": 2,
+      "maxIn": 2,
+      "maxOut": 2
     },
     "c2dm": {
       "name": "c2dm",

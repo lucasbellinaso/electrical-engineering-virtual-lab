@@ -240,6 +240,8 @@ export const DETAILS = [
   ["x0 deve ser real.","x0 must be real.","x0 debe ser real."],
   ["x0 não pode ser vazio.","x0 cannot be empty.","x0 no puede estar vacío."],
   ["tol deve ser um escalar real não negativo.","tol must be a non-negative real scalar.","tol debe ser un escalar real no negativo."],
+ ["N deve ser um inteiro entre 1 e 20.","N must be an integer between 1 and 20.","N debe ser un entero entre 1 y 20."],
+ ["T deve ser finito e não negativo.","T must be finite and non-negative.","T debe ser finito y no negativo."],
   ["tipo de norma \"{1}\" desconhecido; use 'fro' ou 'inf'.","unknown norm type \"{1}\"; use 'fro' or 'inf'.","tipo de norma \"{1}\" desconocido; use 'fro' o 'inf'."],
   ["p não pode ser NaN.","p cannot be NaN.","p no puede ser NaN."],
   ["p deve ser positivo, Inf ou -Inf.","p must be positive, Inf or -Inf.","p debe ser positivo, Inf o -Inf."],

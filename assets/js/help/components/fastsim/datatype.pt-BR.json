@@ -27,7 +27,11 @@
   "variations": {},
   "common": {
     "params": {
-      "to": "Tipo de saída: «bool» dá 1 onde a entrada é diferente de zero e 0 onde é zero; «int» arredonda para o inteiro mais próximo; «real» só troca o rótulo de tipo (valor igual); «complex» cria $u + j0$."
+      "to": "Tipo de saída: «bool» dá 1 onde a entrada é diferente de zero e 0 onde é zero; «int» arredonda pela regra de «Arredondamento»; «real» só troca o rótulo de tipo (valor igual); «complex» cria $u + j0$.",
+      "round": {
+        "text": "Só com «int»: regra de arredondamento. «mais próximo» (`round`, padrão; o meio vai para cima: −2,5 dá −2), `floor` (para baixo), `ceil` (para cima) ou `trunc` (em direção ao zero).",
+        "example": "floor"
+      }
     },
     "equations": [
       {
@@ -41,7 +45,7 @@
     ],
     "notes": [
       "Bool e int são guardados como números reais (0/1 e inteiros). As conversões implícitas entre real, int e bool já são livres; use o bloco quando quiser fixar o tipo (por exemplo, para que uma soma de sinais lógicos fique inteira) ou arredondar.",
-      "Com entrada NaN, «bool» dá 1 (NaN é diferente de zero) e «int» dá NaN.",
+      "Com entrada NaN, «bool» dá 0 (NaN conta como falso, como no `not` e no `logic`) e «int» dá NaN.",
       "Com eventos de comutação ligados, o instante exato de uma comutação atravessa este bloco até a chave (como acontece com not, logic, latch, mux e demux).",
       "Bloco sem estado e sem taxa própria: com entrada discreta, a saída herda a taxa da entrada."
     ]
@@ -49,8 +53,8 @@
   "examples": [
     {
       "title": "Arredondar e binarizar",
-      "text": "Com a = [−2,5 −0,4 0 1,5 2,7], «int» dá [−2 0 0 2 3] e «bool» dá [1 1 0 1 1].",
-      "code": "K1 = constant(y=a, value=[-2.5 -0.4 0 1.5 2.7])\nD1 = datatype(u=a, y=i, to='int')\nD2 = datatype(u=a, y=b, to='bool')\nP1 = probe(u=i, name='i')\nP2 = probe(u=b, name='b')"
+      "text": "Com a = [−2,5 −0,4 0 1,5 2,7], «int» dá [−2 0 0 2 3] (o meio vai para cima), «int» com `floor` dá [−3 −1 0 1 2] e «bool» dá [1 1 0 1 1].",
+      "code": "K1 = constant(y=a, value=[-2.5 -0.4 0 1.5 2.7])\nD1 = datatype(u=a, y=i, to='int')\nD2 = datatype(u=a, y=b, to='bool')\nD3 = datatype(u=a, y=fl, to='int', round='floor')\nP1 = probe(u=i, name='i')\nP2 = probe(u=b, name='b')\nP3 = probe(u=fl, name='fl')"
     }
   ],
   "seeAlso": [
@@ -58,7 +62,5 @@
     "quantizer",
     "mathfn"
   ],
-  "todo": [
-    "O motor aceita um parâmetro `round` (round, floor, ceil ou trunc) para a conversão em int, mas ele não está no descritor nem no inspetor e o modelo de texto o recusa; hoje vale sempre round. Decidir se entra no descritor."
-  ]
+  "todo": []
 }
