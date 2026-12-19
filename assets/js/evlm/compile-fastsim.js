@@ -16,6 +16,7 @@
  * @module evlm/compile-fastsim
  */
 import { expandEvlm } from './expand.js';
+import { component } from './catalog.js';
 
 /** What the Fast Sim does not run yet: the kinds of E116 this compiler gives, each with its message. */
 export const ENGINE_LIMITS = Object.freeze(['library', 'language', 'unknown', 'phasor', 'size', 'port', 'system', 'analysis']);
@@ -213,45 +214,98 @@ export function compileEvlm(text, { lang = 'pt-BR', values, engine } = {}) {
 }
 
 /* ------------------------------------------------- kinds of change ------------------------------------------------- */
-/** What only draws: positions, wires and drawings, and the lines and characters where things were written. */
-const GRAPHIC_KEYS = new Set(['layout', 'wires', 'drawings', 'source', 'span', 'line']);
-/** What a number of the run can change without another structure: values of parameters and constants, and the settings of a run. */
-const NUMERIC_KEYS = new Set(['value', 'values']);
-const strip = (x, keys) => JSON.stringify(x, (k, v) => (keys.has(k) ? undefined : v));
-/** Values that change in place: [{model, path, from, to}], where path is like ['parameters', 'R'] or ['components', 'C1', 'C']. */
-function numericChanges(a, b) {
-  const out = [];
-  for (const [name, m] of Object.entries(b.models)) {
-    const p = a.models[name];
-    if (!p) continue;
-    for (const [k, e] of Object.entries(m.parameters ?? {})) if (JSON.stringify(e.value) !== JSON.stringify(p.parameters?.[k]?.value)) out.push({ model: name, path: ['parameters', k], from: p.parameters?.[k]?.value, to: e.value });
-    for (const [k, e] of Object.entries(m.constants ?? {})) if (JSON.stringify(e.value) !== JSON.stringify(p.constants?.[k]?.value)) out.push({ model: name, path: ['constants', k], from: p.constants?.[k]?.value, to: e.value });
-    for (const c of m.components ?? []) {
-      const q = p.components?.find((x) => x.name === c.name);
-      for (const [k, e] of Object.entries(c.params ?? {})) if (JSON.stringify(e?.value) !== JSON.stringify(q?.params?.[k]?.value)) out.push({ model: name, path: ['components', c.name, k], from: q?.params?.[k]?.value, to: e?.value });
-    }
-    if (JSON.stringify(m.simulation) !== JSON.stringify(p.simulation)) out.push({ model: name, path: ['simulation'], from: p.simulation, to: m.simulation });
-  }
-  return out;
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** Where something was written ({model, span, line, …}): the shape a `source` of the text has; a file's `source` is an address (a string). */
+const isTextSource = (v) => isObj(v) && Array.isArray(v.span) && typeof v.model === 'string';
+const dropAt = (o, keys) => { if (!isObj(o)) return o; const c = { ...o }; for (const k of keys) delete c[k]; if (isTextSource(o.source)) delete c.source; return c; };
+const mapValues = (o, f) => (isObj(o) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)])) : o);
+/**
+ * What a model means, without how it is drawn or where it is written, taken off by its place in the IR and not by the name of a key:
+ * the `layout`, `wires` and `drawings` of each model, and the position in the text (`source` of the text, `line`) of components, ports,
+ * parameters and constants. Everything else stays, an external file's `source` (its address) and any name a person chose included.
+ */
+function meaning(ir) {
+  const models = mapValues(ir.models, (m) => {
+    const { layout, wires, drawings, ...rest } = m;
+    void layout; void wires; void drawings;
+    return {
+      ...rest,
+      parameters: mapValues(m.parameters, (e) => dropAt(e, [])),
+      constants: mapValues(m.constants, (e) => dropAt(e, [])),
+      ports: (m.ports ?? []).map((x) => dropAt(x, ['line'])),
+      components: (m.components ?? []).map((c) => dropAt(c, ['line'])),
+    };
+  });
+  return { ...ir, models };
 }
+/** A value's shape: a scalar, or the size of a vector or a matrix (a change of shape changes coefficient matrices: structure). */
+const shapeOf = (v) => (Array.isArray(v) ? [v.length, ...(Array.isArray(v[0]) ? [v[0].length] : [])].join('x') : typeof v);
+const literalExpr = (e) => e === undefined || /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(e) || /^\s*\[[\d\s.,;eE+-]*\]\s*$/.test(e);
+/** Run settings a value change may take in place; any other setting (step, method, recording…) builds the run again. */
+const NUMERIC_SIMULATION = new Set(['tStop']);
 /**
  * What changed between two IRs (`compileEvlm(...).ir`), for Simulate and parametric runs:
  *   - 'none': the same model;
  *   - 'graphic': only the drawing (positions, wires, drawings) or where things are written; nothing to compile again;
- *   - 'numeric': only values (parameters, constants, component arguments, run settings), with the same components, nets, expressions
- *     and code; `numeric` lists them, so the engine can update values, coefficients and matrices in place;
- *   - 'structural': anything else (components, nets, types, expressions, code, submodels, structural counts): compile again.
+ *   - 'numeric': only numbers that take values in place: a parameter or constant that is not structural, keeps its shape and is written
+ *     as a literal (or keeps its expression, its value following what it uses), a component's numeric argument likewise, the end time;
+ *     `numeric` lists them ({model, path, from, to});
+ *   - 'structural': anything else, and anything in doubt: components, nets, pins, types, expressions, code, files, a structural
+ *     parameter, a vector or matrix that changes size, an integer, choice or text argument (port counts, sizes, modes), other settings.
  */
 export function classifyChange(before, after) {
-  if (!before || !after) return { kind: 'structural', numeric: [] };
-  if (strip(before, new Set()) === strip(after, new Set())) return { kind: 'none', numeric: [] };
-  if (strip(before, GRAPHIC_KEYS) === strip(after, GRAPHIC_KEYS)) return { kind: 'graphic', numeric: [] };
-  // the same structure: equal once values (and where things are written) are left out, and expressions equal where values are not literals
-  const noValues = new Set([...GRAPHIC_KEYS, ...NUMERIC_KEYS, 'expr', 'simulation']);
-  if (strip(before, noValues) !== strip(after, noValues)) return { kind: 'structural', numeric: [] };
-  // an expression that changed only as a literal (R = 10 to R = 12) is a value; one that changed its form (R = Rb to R = 2*Rb) is structure
-  const literal = (e) => e === undefined || /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(e) || /^\s*\[[\d\s.,;eE+-]*\]\s*$/.test(e) || /^\s*'.*'\s*$/.test(e) || /^(true|false)$/.test(e);
-  const exprs = (ir) => { const out = []; JSON.stringify(ir, (k, v) => { if (GRAPHIC_KEYS.has(k)) return undefined; if (k === 'expr' && typeof v === 'string' && !literal(v)) out.push(v); return v; }); return out.join('\u0000'); };
-  if (exprs(before) !== exprs(after)) return { kind: 'structural', numeric: [] };
-  return { kind: 'numeric', numeric: numericChanges(before, after) };
+  const structural = { kind: 'structural', numeric: [] };
+  if (!before || !after) return structural;
+  if (JSON.stringify(before) === JSON.stringify(after)) return { kind: 'none', numeric: [] };
+  const A = meaning(before), B = meaning(after);
+  if (JSON.stringify(A) === JSON.stringify(B)) return { kind: 'graphic', numeric: [] };
+  const numeric = [];
+  // with the numbers that may change in place taken out, the two must be the same; each number taken out is checked on its own
+  const strip = (ir, other, record) => ({ ...ir, models: mapValues(ir.models, (m, name) => {
+    const o = other.models[name];
+    if (!o) return m;
+    const take = (e, oe, path) => {
+      if (!isObj(e) || !isObj(oe) || JSON.stringify(e.value) === JSON.stringify(oe.value)) return e;
+      // a number written as a literal that changed, or the same expression whose value changed because what it uses changed
+      const written = (literalExpr(e.expr) && literalExpr(oe.expr)) || (e.expr !== undefined && e.expr === oe.expr);
+      const ok = written && !e.structural && !oe.structural && shapeOf(e.value) === shapeOf(oe.value) && typeof e.value !== 'string' && typeof e.value !== 'boolean';
+      if (!ok) return e;
+      if (record) numeric.push({ model: name, path, from: oe.value, to: e.value });
+      const { value, expr, ...rest } = e; void value; void expr;
+      return rest;
+    };
+    const comp = (c) => {
+      const oc = o.components?.find((x) => x.name === c.name);
+      if (!oc || oc.type !== c.type) return c;
+      const spec = component(c.type);
+      const params = mapValues(c.params, (e, k) => (spec?.params?.[k]?.kind === 'number' ? take(e, oc.params?.[k], ['components', c.name, k]) : e));
+      return { ...c, params };
+    };
+    const sim = isObj(m.simulation) && isObj(o.simulation) ? Object.fromEntries(Object.entries(m.simulation).filter(([k, v]) => {
+      if (!NUMERIC_SIMULATION.has(k) || JSON.stringify(v) === JSON.stringify(o.simulation[k]) || typeof v !== 'number' || typeof o.simulation[k] !== 'number') return true;
+      if (record) numeric.push({ model: name, path: ['simulation', k], from: o.simulation[k], to: v });
+      return false;
+    })) : m.simulation;
+    // checks and requirements are read after the run: an expression kept as written there only changes its result
+    const results = (x, ox) => {
+      if (Array.isArray(x)) return x.map((v, i) => results(v, ox?.[i]));
+      if (!isObj(x)) return x;
+      if (typeof x.expr === 'string' && x.expr === ox?.expr) { const { value, ok, ...rest } = x; void value; void ok; return mapValues(rest, (v, k) => results(v, ox?.[k])); }
+      return mapValues(x, (v, k) => results(v, ox?.[k]));
+    };
+    return {
+      ...m,
+      checks: results(m.checks, o.checks),
+      requirements: results(m.requirements, o.requirements),
+      parameters: mapValues(m.parameters, (e, k) => take(e, o.parameters?.[k], ['parameters', k])),
+      constants: mapValues(m.constants, (e, k) => take(e, o.constants?.[k], ['constants', k])),
+      components: (m.components ?? []).map(comp),
+      simulation: sim,
+    };
+  }) });
+  const sb = strip(B, A, true), sa = strip(A, B, false);
+  // a parameter's change reaches the components that use it: their resolved values are taken out the same way, so an equal remainder
+  // means only those numbers changed
+  if (JSON.stringify(sa) !== JSON.stringify(sb)) return structural;
+  return { kind: 'numeric', numeric };
 }

@@ -123,3 +123,44 @@ test('a language example the Fast Sim can run compiles and runs; one it cannot s
     assert.ok(isr.problems.engine.every((e) => e.line > 0 || ['system', 'analysis'].includes(e.kind)));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('kinds of change: graphic metadata is taken off by its place, never by the name of a key', () => {
+  const ir = (t) => compile(t).ir;
+  // an external file's source is its address: changing it, or a file's text, is structure, not drawing
+  const isr = read(DOCS, 'buck_isr.evlm'), url = isr.match(/https:\/\/raw\.githubusercontent\.com\/[^'"\s)]+/)?.[0];
+  assert.ok(url, 'buck_isr has an external file');
+  assert.equal(classifyChange(ir(isr), ir(isr.replace(url, url.replace('v1.0', 'v1.1')))).kind, 'structural');
+  assert.equal(classifyChange(ir(isr), ir(isr.replace('return clamp(x, DMIN, DMAX);', 'return clamp(x, DMIN, 0.9f);'))).kind, 'structural');
+  // names a person chose that match metadata keys (source, line, layout, span, wires) are model, not drawing
+  const named = [
+    'evlm 1', 'model nomes', '  parameters', '    source = param(5, unit=\'V\')', '    line = param(2, unit=\'ohm\')', '    span = param(3, unit=\'ohm\')', '  end',
+    '  netlist', '    layout = vdc(p=a, n=gnd, V=source)', '    wires = resistor(p=a, n=b, R=line)', '    drawings = resistor(p=b, n=gnd, R=span)', '  end', 'end', '',
+  ].join('\n');
+  const base = ir(named);
+  for (const [from, to, what] of [['source = param(5', 'source = param(6', 'source'], ['line = param(2', 'line = param(4', 'line'], ['span = param(3', 'span = param(7', 'span']]) {
+    const r = classifyChange(base, ir(named.replace(from, to)));
+    assert.equal(r.kind, 'numeric', what);
+    assert.ok(r.numeric.some((x) => x.path.join('/') === `parameters/${what}`), what);
+  }
+  assert.equal(classifyChange(base, ir(named.replace('    wires = resistor(p=a, n=b, R=line)', '    wires = resistor(p=a, n=gnd, R=line)'))).kind, 'structural', 'a component named wires rewired');
+  assert.equal(classifyChange(base, ir(named.replace(/\nend\n$/, '\n  layout\n    layout = place(x=10, y=20)\n  end\nend\n'))).kind, 'graphic', 'only its position');
+});
+
+test('kinds of change: a number that changes structure is structure, and in doubt the model is compiled again', () => {
+  const ir = (t) => compile(t).ir;
+  const text = read(DOCS, 'buck_interleaved.evlm');
+  // a structural parameter written as a literal
+  assert.equal(classifyChange(ir(text), ir(text.replace(/N = param\(4,/, 'N = param(6,'))).kind, 'structural');
+  // a vector or matrix that changes size; the same size is a value
+  const withM = text.replace("    R = param(1, unit='ohm', min=0.01, label='Carga')\n", "    R = param(1, unit='ohm', min=0.01, label='Carga')\n    G = param([1 2; 3 4])\n");
+  assert.equal(classifyChange(ir(withM), ir(withM.replace('[1 2; 3 4]', '[1 2 3; 4 5 6]'))).kind, 'structural');
+  assert.equal(classifyChange(ir(withM), ir(withM.replace('[1 2; 3 4]', '[1 2; 3 5]'))).kind, 'numeric');
+  // an integer argument (a size, a count of ports), a choice, a text: structure
+  const withB = text.replace('    C1 = capacitor', "    CB = circbuf(u=d, y=cb, size=4)\n    GA = gain(u=d, y=gd, K=2)\n    C1 = capacitor");
+  assert.equal(classifyChange(ir(withB), ir(withB.replace('size=4', 'size=5'))).kind, 'structural');
+  assert.equal(classifyChange(ir(withB), ir(withB.replace('K=2)', "K=2, symbolStyle='square')"))).kind, 'structural');
+  assert.equal(classifyChange(ir(withB), ir(withB.replace('K=2', 'K=3'))).kind, 'numeric');
+  // run settings other than the end time build the run again
+  assert.equal(classifyChange(ir(text), ir(text.replace('dt=1e-8', 'dt=2e-8'))).kind, 'structural');
+  assert.equal(classifyChange(ir(text), ir(text.replace('tStop=2e-3', 'tStop=4e-3'))).kind, 'numeric');
+});
