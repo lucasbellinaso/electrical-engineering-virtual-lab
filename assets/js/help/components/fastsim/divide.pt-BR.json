@@ -1,0 +1,87 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "divide",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Divisão",
+  "summary": "Divide o sinal N pelo sinal D, elemento a elemento: $y = n/d$. O que fazer quando o denominador é zero é um parâmetro explícito (erro, limitar ou zerar).",
+  "ports": [
+    {
+      "id": "n",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor (largura N)",
+      "unit": "a do numerador",
+      "text": "Numerador (marcado N no símbolo).",
+      "example": "n=v"
+    },
+    {
+      "id": "d",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor (largura N)",
+      "unit": "a do denominador",
+      "text": "Denominador (marcado D no símbolo). Um escalar divide todos os elementos de um N vetorial e vice-versa (broadcast).",
+      "example": "d=R"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real (complexo se n ou d for complexo); largura da maior entrada",
+      "unit": "a de n dividida pela de d (ex.: V/Ω = A)",
+      "text": "Quociente. Entradas inteiras ou lógicas dão saída real, sem truncamento ($7/2 = 3{,}5$).",
+      "example": "y=i"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = \\frac{n_i}{d_i}, \\qquad \\frac{a + jb}{c + jd} = \\frac{(ac + bd) + j\\,(bc - ad)}{c^2 + d^2}",
+      "text": "Divisão real ou complexa, a cada passo, sem estado. Se uma só entrada for complexa, a real entra com parte imaginária nula."
+    },
+    {
+      "tex": "\\text{clamp: } d' = \\begin{cases} +\\varepsilon, & 0 \\le d < \\varepsilon \\\\ -\\varepsilon, & -\\varepsilon < d < 0 \\\\ d, & |d| \\ge \\varepsilon \\end{cases} \\qquad \\text{complexo: } d' = d\\,\\frac{\\varepsilon}{|d|}\\ (0 < |d| < \\varepsilon), \\quad d' = \\varepsilon\\ (d = 0)",
+      "text": "Política «clamp»: denominadores pequenos são trocados por $\\pm\\varepsilon$ (o zero vira $+\\varepsilon$); no complexo a fase é preservada. Limita o quociente a $|n|/\\varepsilon$."
+    },
+    {
+      "tex": "\\text{zero: } y_i = 0 \\ \\text{ se } d_i = 0, \\qquad \\text{error: erro de simulação se } d_i = 0",
+      "text": "Política «zero»: só o zero exato é tratado; denominadores pequenos e não nulos são divididos normalmente. Política «error» (padrão): para a simulação com o id do bloco, o elemento e o instante."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "zero": "O que fazer com denominador nulo: «error» (padrão) para a simulação com uma mensagem (no passo de inicialização usa 0 sem erro; o erro sai no primeiro passo real com $d = 0$); «clamp» troca $|d| < \\varepsilon$ por $\\pm\\varepsilon$; «zero» dá $y = 0$ onde $d = 0$.",
+      "eps": {
+        "text": "$\\varepsilon$ da política «clamp» (finito e > 0, senão erro). Ignorado nas outras políticas.",
+        "example": "1e-6"
+      },
+      "symbolStyle": "Topologia do desenho: quadrado (N à esquerda e D embaixo) ou retangular (N e D à esquerda). Só muda o desenho e a posição dos pinos."
+    },
+    "equations": [],
+    "notes": [
+      "Passagem direta e sem estado. Herda a taxa de entradas discretas da mesma taxa.",
+      "NaN no denominador não é tratado por «clamp» nem por «zero»: o NaN passa para a saída.",
+      "Para dividir por uma constante, um `gain` com $K = 1/d$ é mais simples. Use o `divide` quando o denominador é um sinal (normalização por tensão medida, cálculo de resistência, razão cíclica).",
+      "Inteiros dão resultado real; para divisão inteira passe o resultado por um quantizador ou por `mathfn` (floor, round)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Corrente num resistor",
+      "text": "$i = v/R$ com R = 0,5 Ω: a senoide de 1 V dá 2 A de pico.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=R, value=0.5)\nDV1 = divide(n=v, d=R, y=i)\nP1 = probe(u=i, name='i')"
+    },
+    {
+      "title": "Denominador que passa por zero",
+      "text": "1/d com d = 100·t: em t = 0 o «clamp» com eps = 1e-3 dá 1000 em vez de erro; depois a divisão é normal (5 em 2 ms).",
+      "code": "R1 = ramp(y=d, slope=100)\nK1 = constant(y=one, value=1)\nDV1 = divide(n=one, d=d, y=g, zero='clamp', eps=1e-3)\nP1 = probe(u=g, name='g')"
+    }
+  ],
+  "seeAlso": [
+    "product",
+    "gain",
+    "expression",
+    "mathfn",
+    "lut"
+  ],
+  "todo": []
+}

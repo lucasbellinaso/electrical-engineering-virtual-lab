@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "lut",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Tabela 1-D (consulta)",
+  "summary": "Dá $y = f(u)$ a partir de uma tabela de pontos $(x_k, y_k)$: interpolação linear, ponto mais próximo ou degrau, e três regras fora da tabela. Serve para curvas medidas (B–H, eficiência, característica de sensor) e mapeamentos não lineares.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real (ou inteiro/lógico) escalar ou vetor (largura N); complexo não é aceito",
+      "unit": "a da abscissa da tabela (`xtab`)",
+      "text": "Valor procurado na tabela, elemento a elemento. NaN dá NaN.",
+      "example": "u=i"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real, mesma largura de u",
+      "unit": "a dos valores da tabela (`ytab`)",
+      "text": "Valor da tabela em u.",
+      "example": "y=L"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_k \\le u \\le x_{k+1}: \\qquad y = y_k + (u - x_k)\\,\\frac{y_{k+1} - y_k}{x_{k+1} - x_k}",
+      "text": "Método «linear» (padrão): interpolação linear por partes. O intervalo $k$ é achado por busca binária. Nos nós vale o valor do nó."
+    },
+    {
+      "tex": "\\text{nearest: } y = \\begin{cases} y_k, & u - x_k < x_{k+1} - u \\\\ y_{k+1}, & \\text{caso contrário} \\end{cases} \\qquad \\text{previous: } y = y_k \\ \\ (y = y_n \\text{ em } u = x_n)",
+      "text": "«nearest»: ponto mais próximo (empate vai para o ponto superior). «previous»: degrau que segura o valor do nó à esquerda."
+    },
+    {
+      "tex": "u < x_1 \\text{ ou } u > x_n:\\quad \\text{clamp: } y_1 \\text{ ou } y_n; \\qquad \\text{linear: } y = y_a + (u - x_a)\\,\\frac{y_{a+1} - y_a}{x_{a+1} - x_a},\\ a \\in \\{1,\\ n-1\\}",
+      "text": "Fora da tabela: «clamp» (padrão) segura o valor do extremo; «linear» prolonga o primeiro ou o último segmento (qualquer que seja o método); «error» para a simulação com o id do bloco e o valor de $u$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "xtab": {
+        "text": "Abscissas $x_1 < x_2 < \\dots < x_n$: vetor (linha ou coluna) estritamente crescente e finito, com pelo menos 2 pontos. Aceita expressões (`linspace(0, 10, 11)`).",
+        "example": "[0 1 2 5]"
+      },
+      "ytab": {
+        "text": "Valores $y_k$, um por abscissa (mesmo comprimento de `xtab`).",
+        "example": "[0 0.8 1.2 1.5]"
+      },
+      "method": "Interpolação dentro da tabela: «linear» (padrão), «nearest» (ponto mais próximo) ou «previous» (degrau à esquerda).",
+      "extrapolation": "Fora da tabela: «clamp» (valor do extremo, padrão), «linear» (prolonga o segmento da ponta) ou «error» (para a simulação; no passo de inicialização não para)."
+    },
+    "equations": [],
+    "notes": [
+      "Erros de construção: menos de 2 pontos, `xtab` e `ytab` com comprimentos diferentes, `xtab` não estritamente crescente ou não finito, matriz no lugar de vetor, método ou extrapolação inválidos.",
+      "Sem estado e com passagem direta. A tabela é fixa durante a simulação (os parâmetros são avaliados antes do passo 0).",
+      "Só 1-D: não há tabela 2-D, spline ou interpolação cúbica. Para uma curva analítica, a Equação pode ser mais simples.",
+      "Entrada complexa é erro de compilação; converta antes (por exemplo com o bloco de módulo e ângulo)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Clamp e extrapolação linear",
+      "text": "Tabela com $x = [-1\\ 0\\ 1]$ e $y = [-0{,}5\\ 0\\ 2]$ e entrada de amplitude 1,5. Em t = 3 ms ($u \\approx 1{,}21$) o «clamp» dá 2 e o «linear» dá 2,43.",
+      "code": "S1 = sine(y=v, amp=1.5, f=50)\nL1 = lut(u=v, y=vo, xtab=[-1 0 1], ytab=[-0.5 0 2], method='linear', extrapolation='clamp')\nL2 = lut(u=v, y=ve, xtab=[-1 0 1], ytab=[-0.5 0 2], extrapolation='linear')\nP1 = probe(u=vo, name='vo')\nP2 = probe(u=ve, name='ve')"
+    }
+  ],
+  "seeAlso": [
+    "saturation",
+    "quantizer",
+    "expression",
+    "divide"
+  ],
+  "todo": []
+}

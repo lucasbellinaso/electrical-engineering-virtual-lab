@@ -1,0 +1,81 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "tdelay",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Atraso de transporte",
+  "summary": "Atrasa o sinal de um tempo fixo τd: $y(t) = u(t - \\tau_d)$, a função de transferência $e^{-s\\tau_d}$. Guarda as amostras num buffer circular no passo da simulação e interpola quando τd não é múltiplo do passo. Antes de $t = \\tau_d$ a saída vale x0.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real ou complexo, escalar ou vetor de largura N",
+      "unit": "qualquer (a do sinal ligado)",
+      "text": "Sinal a atrasar. Vetores são atrasados elemento a elemento.",
+      "example": "u=yp"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "mesmo tipo e largura de u (ou a largura de x0, se x0 for vetor)",
+      "unit": "a de u",
+      "text": "Sinal atrasado de τd.",
+      "example": "y=yd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "tau": {
+        "text": "Atraso τd em segundos, ≥ 0. Número ou expressão do script de inicialização. Valores menores que um passo da simulação são trocados por um passo (com aviso).",
+        "example": "1e-3"
+      },
+      "x0": {
+        "text": "Saída antes de $t = \\tau_d$ (o conteúdo inicial do buffer). Escalar (repetido em todos os elementos) ou vetor; um vetor define a largura do bloco.",
+        "example": "[0 0 0]"
+      }
+    },
+    "equations": [
+      {
+        "tex": "y(t) = \\begin{cases} x_0, & t < \\tau_d \\\\ u(t - \\tau_d), & t \\ge \\tau_d \\end{cases} \\qquad\\Longleftrightarrow\\qquad Y(s) = e^{-s\\tau_d}\\,U(s)",
+        "text": "Modelo contínuo do atraso puro (para $t \\ge \\tau_d$; antes disso a saída é x0)."
+      },
+      {
+        "tex": "d = \\max\\!\\left(\\frac{\\tau_d}{\\Delta t},\\ 1\\right), \\qquad K = \\lfloor d \\rfloor, \\qquad \\mu = d - K",
+        "text": "Atraso em passos da simulação $\\Delta t$. Se $d$ está a menos de $10^{-6}$ de um inteiro, é arredondado. O buffer guarda $K + 1$ amostras (o produto pela largura do sinal é limitado a $10^7$ valores)."
+      },
+      {
+        "tex": "y_k = (1 - \\mu)\\, u_{k-K} + \\mu\\, u_{k-K-1}",
+        "text": "Saída no passo $k$: interpolação linear entre as duas amostras vizinhas de $t_k - \\tau_d$. Com τd múltiplo do passo ($\\mu = 0$), $y_k = u_{k-K}$ exatamente. Amostras anteriores a $t = 0$ valem x0."
+      }
+    ],
+    "notes": [
+      "Sem passagem direta: mesmo com τd = 0 o atraso mínimo é de um passo, e por isso o bloco pode fechar uma malha de realimentação sem laço algébrico.",
+      "O atraso é contado em passos de $\\Delta t$: com passo variável o buffer não acompanha o tempo real.",
+      "Atrasos longos com passo pequeno usam muita memória: acima de $10^7$ valores guardados a compilação para com erro (aumente o passo ou reduza τd).",
+      "A interpolação linear atenua um pouco as componentes de frequência alta quando τd não é múltiplo do passo.",
+      "Para um atraso de um período de amostragem num sistema discreto, use o bloco «Atraso unitário» ($z^{-1}$), que segue o seu próprio Ts."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Atraso de 1/4 de ciclo",
+      "text": "Senoide de 50 Hz atrasada 5 ms (90°): a saída fica em 0 até 5 ms e depois vale $\\sin(\\omega t - \\pi/2) = -\\cos(\\omega t)$; em $t = 10$ ms, $y = 1$.",
+      "code": "S1 = sine(y=u, amp=1, f=50)\nTD1 = tdelay(u=u, y=y, tau=5e-3, x0=0)\nP1 = probe(u=y, name='y')"
+    },
+    {
+      "title": "Malha com atraso de transporte",
+      "text": "Planta de 1ª ordem $2/(0{,}1s + 1)$ com 20 ms de atraso no retorno e referência unitária. A saída se acomoda em $2/3$. Com ganho 10 no lugar de 2 a mesma malha fica instável por causa do atraso.",
+      "code": "R1 = constant(y=r, value=1)\nE1 = sum(u1=r, u2=yd, y=e, signs='+-')\nG1 = tf(u=e, y=yp, num=[2], den=[0.1 1])\nTD1 = tdelay(u=yp, y=yd, tau=0.02)\nP1 = probe(u=yp, name='y')"
+    }
+  ],
+  "seeAlso": [
+    "tf",
+    "zoh",
+    "delay"
+  ],
+  "todo": [
+    "Comportamento com passo variável não testado: o buffer é dimensionado com o passo da simulação na compilação."
+  ]
+}

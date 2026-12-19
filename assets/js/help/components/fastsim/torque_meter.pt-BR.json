@@ -1,0 +1,70 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "torque_meter",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Medidor de torque",
+  "summary": "Flange de medição em série no eixo: lê o torque transmitido de um lado para o outro, sem mudar a velocidade. É o equivalente mecânico do amperímetro.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo",
+      "unit": "rad/s",
+      "text": "Lado de entrada do eixo. O torque é positivo quando passa do lado p para o lado n (o lado p aciona o lado n). Obrigatório.",
+      "example": "p=b"
+    },
+    {
+      "id": "n",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo",
+      "unit": "rad/s",
+      "text": "Lado de saída do eixo, com a mesma velocidade de p. Obrigatório.",
+      "example": "n=c"
+    },
+    {
+      "id": "T",
+      "kind": "sinal (saída)",
+      "var": "real escalar (largura 1)",
+      "unit": "N·m",
+      "text": "Leitura do torque transmitido de p para n. O pino pode ficar solto: a leitura é gravada no Workspace com o id do medidor (por exemplo `TQF1`).",
+      "example": "T=tq"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\omega_p = \\omega_n, \\qquad T = T_{p \\to n}",
+      "text": "O medidor é uma fonte de velocidade nula entre p e n (um eixo rígido); a leitura é o «fluxo» que atravessa essa fonte, o torque que vai do lado p para o lado n. Não muda velocidades nem torques do sistema."
+    },
+    {
+      "tex": "T[k] = T(t_k), \\qquad t_k = k\\,h_m",
+      "text": "O valor é lido no fim de cada passo mecânico ($h_m$ = `mechDecimation`·$\\Delta t$) e mantido até o próximo: os blocos que usam a leitura a recebem com até um passo mecânico de atraso."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Por ser um eixo rígido, o medidor em paralelo com outro caminho rígido (por exemplo com os dois lados também ligados por outro fio) cria um laço de fontes e a rede fica singular: ligue-o sempre em série.",
+      "Quando há inércias dos dois lados do medidor, o motor aplica a regularização de eixo rígido descrita na página da inércia; o medidor continua lendo o torque transmitido.",
+      "Para ler o torque que entra num pino sem desenhar o medidor, use a Sonda nesse pino com a variável T (ela insere um medidor de torque em série sem mudar o diagrama).",
+      "Mesmo sinal do antigo «Sensor de torque» (`torque_sensor`), que saiu da paleta."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Torque que chega à carga depois de uma redução",
+      "text": "2 N·m aceleram $J_1$ = 0,5 kg·m² e, por uma redução 4:1, $J_2$ = 8 kg·m² (refletida: 8/16 = 0,5). O medidor antes da engrenagem lê 1 N·m (o que vai para a carga); a velocidade da carga em 1 s é 0,5 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, p2=b, J=0.5)\nTQF1 = torque_meter(p=b, n=c, T=tq)\nGB1 = gearbox(p=c, n=d, ratio=4)\nJM2 = inertia(p=d, J=8)\nSPM1 = speed_meter(p=d, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "speed_meter",
+    "torque_sensor",
+    "gearbox",
+    "inertia",
+    "ammeter"
+  ],
+  "todo": []
+}

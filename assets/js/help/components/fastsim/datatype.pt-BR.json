@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "datatype",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Conversão de tipo",
+  "summary": "Converte o tipo de dado de um sinal para lógico (bool), inteiro (int), real ou complexo, elemento a elemento e sem estado. Útil para transformar um sinal analógico em comando 0/1, arredondar para inteiro ou passar um real para um bloco que trabalha com complexos.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro ou lógico; escalar ou vetor de largura N",
+      "unit": "a do sinal ligado",
+      "text": "Sinal a converter. Sinal complexo é erro de compilação: separe antes com «Complexo → real» ou «Módulo e ângulo».",
+      "example": "u=v"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "o tipo escolhido em «to»; largura N",
+      "unit": "a de u (lógico: adimensional)",
+      "text": "Sinal convertido, com a mesma largura da entrada.",
+      "example": "y=q"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "to": "Tipo de saída: «bool» dá 1 onde a entrada é diferente de zero e 0 onde é zero; «int» arredonda para o inteiro mais próximo; «real» só troca o rótulo de tipo (valor igual); «complex» cria $u + j0$."
+    },
+    "equations": [
+      {
+        "tex": "y_i = \\begin{cases} 1, & u_i \\ne 0 \\\\ 0, & u_i = 0 \\end{cases} \\quad (\\text{bool}), \\qquad y_i = \\operatorname{round}(u_i) \\quad (\\text{int})",
+        "text": "Conversão para lógico e para inteiro. O arredondamento é o de `Math.round`: o meio-inteiro vai para cima ($2{,}5 \\to 3$, $-2{,}5 \\to -2$), diferente do round da Função matemática, que afasta o meio-inteiro do zero."
+      },
+      {
+        "tex": "y_i = u_i \\quad (\\text{real}), \\qquad y_i = u_i + j\\,0 \\quad (\\text{complex})",
+        "text": "Para real o valor não muda; para complexo a parte imaginária é zero."
+      }
+    ],
+    "notes": [
+      "Bool e int são guardados como números reais (0/1 e inteiros). As conversões implícitas entre real, int e bool já são livres; use o bloco quando quiser fixar o tipo (por exemplo, para que uma soma de sinais lógicos fique inteira) ou arredondar.",
+      "Com entrada NaN, «bool» dá 1 (NaN é diferente de zero) e «int» dá NaN.",
+      "Com eventos de comutação ligados, o instante exato de uma comutação atravessa este bloco até a chave (como acontece com not, logic, latch, mux e demux).",
+      "Bloco sem estado e sem taxa própria: com entrada discreta, a saída herda a taxa da entrada."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Arredondar e binarizar",
+      "text": "Com a = [−2,5 −0,4 0 1,5 2,7], «int» dá [−2 0 0 2 3] e «bool» dá [1 1 0 1 1].",
+      "code": "K1 = constant(y=a, value=[-2.5 -0.4 0 1.5 2.7])\nD1 = datatype(u=a, y=i, to='int')\nD2 = datatype(u=a, y=b, to='bool')\nP1 = probe(u=i, name='i')\nP2 = probe(u=b, name='b')"
+    }
+  ],
+  "seeAlso": [
+    "real2complex",
+    "quantizer",
+    "mathfn"
+  ],
+  "todo": [
+    "O motor aceita um parâmetro `round` (round, floor, ceil ou trunc) para a conversão em int, mas ele não está no descritor nem no inspetor e o modelo de texto o recusa; hoje vale sempre round. Decidir se entra no descritor."
+  ]
+}

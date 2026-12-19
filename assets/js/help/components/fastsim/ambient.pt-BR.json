@@ -1,0 +1,63 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "ambient",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Temperatura ambiente",
+  "summary": "Fonte ideal de temperatura: fixa o nó em T (°C) em relação à referência de 0 °C, fornecendo ou absorvendo qualquer potência. É o equivalente térmico de uma fonte de tensão CC ligada ao terra.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nó térmico (temperatura)",
+      "unit": "°C",
+      "text": "Nó cuja temperatura fica fixa em T. A potência que a fonte absorve é a soma do calor que chega a esse nó.",
+      "example": "p=amb"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T_p = T",
+      "text": "Fonte de «tensão» térmica entre p e o nó de referência (0 °C), com valor constante: o motor a monta como fonte de tensão ideal na rede térmica. $T$ é lido uma vez, na compilação."
+    },
+    {
+      "tex": "P_{\\text{amb}} = \\sum_k \\frac{T_k - T}{R_{th,k}}",
+      "text": "Potência absorvida pelo ambiente: o calor que chega ao nó pelas resistências térmicas ligadas a ele (não é gravada; use um Medidor de potência térmica em série para vê-la)."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "Como a rede térmica é resolvida: é uma rede separada da elétrica, montada pelo mesmo código (temperatura no lugar da tensão, potência no lugar da corrente). Os estados $\\mathbf{x}$ são as temperaturas das capacitâncias térmicas. A rede avança só a cada $N_T$ passos elétricos (`thermalDecimation` nas configurações da simulação; $\\Delta t$ é o passo `dt`), com discretização exata por retenção de ordem zero (ZOH): as entradas $\\mathbf{u}_m$ (temperaturas impostas e potências injetadas) ficam constantes no intervalo $h_T$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "T": {
+        "text": "Temperatura imposta ao nó, em °C. Aceita número ou expressão do script de inicialização.",
+        "example": "25"
+      },
+      "measure": "Medida gravada no Workspace sem mudar o diagrama: «T» insere um medidor de temperatura sintético no pino p e grava a temperatura desse nó (em °C) como `T_<id>`. Vazio: nada é gravado."
+    },
+    "notes": [
+      "É sempre ideal: não há resistência interna. Ligar diretamente a uma Capacitância térmica, a um Dissipador ou a outra Temperatura ambiente no mesmo nó cria um laço de fontes/capacitores e a compilação falha com «rede singular (domínio thermal)». Ponha uma Resistência térmica entre eles.",
+      "Já fornece a referência da rede (liga-se ao nó 0 internamente), então a Referência térmica é opcional quando há um ambiente.",
+      "O valor é constante no tempo; não há entrada de sinal para variar a temperatura ambiente.",
+      "Toda rede térmica precisa de referência: algum elemento ligado ao nó de 0 °C (Referência térmica, Temperatura ambiente, Capacitância térmica, Dissipador, ou um terminal ligado a `0`). Sem ela a compilação para com «rede térmica sem referência (use thermal_ground/ambient)»."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Aquecimento de um corpo (RC térmico)",
+      "text": "10 W num corpo de 5 J/K ligado ao ar a 25 °C por 2 K/W: $T(t) = 25 + 20\\,(1 - e^{-t/10})$, com $\\tau = R_{th} C_{th} = 10$ s. Simule com `tStop` = 50 s, `dt` = 1 ms e `thermalDecimation` = 100: `T_CT1` chega a 44,9 °C.",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=amb, R=2)\nCT1 = thermal_capacitor(p=j, C=5, T0=25, measure='T')\nAMB1 = ambient(p=amb, T=25)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_ground",
+    "thermal_resistor",
+    "heatsink",
+    "vdc"
+  ],
+  "todo": []
+}

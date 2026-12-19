@@ -1,0 +1,52 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "mech_ground",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Carcaça (referência mecânica)",
+  "summary": "Referência da rede mecânica rotacional: o eixo ligado a ela fica parado ($\\omega = 0$). É o «terra» do domínio mecânico, em que a velocidade faz o papel da tensão e o torque o da corrente.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo (nó mecânico, fixado em 0)",
+      "unit": "rad/s",
+      "text": "Eixo preso à carcaça. A rede ligada a este pino vira o nó de referência mecânico, com velocidade nula. O torque que a carcaça precisa fazer para segurar o eixo (a reação) não é gravado; para lê-lo, ponha um medidor de torque entre o eixo e a carcaça.",
+      "example": "p=c0"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\omega_p = 0",
+      "text": "A rede do pino é unida ao nó de referência (o nó 0 da rede mecânica). Pela analogia da rede, é o mesmo que o terra elétrico: velocidade = potencial, torque = corrente."
+    },
+    {
+      "tex": "\\omega \\leftrightarrow v, \\qquad T \\leftrightarrow i, \\qquad J \\leftrightarrow C, \\qquad \\frac{1}{B} \\leftrightarrow R",
+      "text": "Analogia usada pelo motor para toda a rede mecânica: velocidade angular $\\omega$ (rad/s) como tensão, torque $T$ (N·m) como corrente, inércia $J$ (kg·m²) como capacitor ligado à referência e atrito viscoso $B$ (N·m·s/rad) como resistor de valor $1/B$. A carcaça é o nó de velocidade zero."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Toda rede mecânica precisa de pelo menos um elemento ligado à referência; sem isso a compilação para com «rede mecânica sem referência (use mech_ground)». A inércia, o mancal (atrito no eixo), o torque externo e o medidor de velocidade já se apoiam na carcaça por dentro, então a carcaça explícita só é necessária para prender um eixo (rotor travado, coroa parada de um planetário) ou para o outro lado de um amortecedor entre eixos.",
+      "Prender à carcaça um eixo em que há inércia, ou um eixo ligado a outro por engrenagem, trava o conjunto: a velocidade fica em zero e todo torque aplicado vira reação.",
+      "No modelo de texto, use um nó com nome (por exemplo `c0`) ligado à carcaça; evite chamar o nó mecânico de 0, que é o nome do terra elétrico."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Eixo travado: leitura do torque de reação",
+      "text": "Um torque externo de 5 N·m atua num eixo preso à carcaça por um medidor de torque. A velocidade fica em zero e o medidor `TQF1` grava 5 N·m, o torque que a carcaça devolve.",
+      "code": "K1 = constant(y=u, value=5)\nTQE1 = shaft_torque(p=a, u=u)\nTQF1 = torque_meter(p=a, n=c0, T=treac)\nMG1 = mech_ground(p=c0)"
+    }
+  ],
+  "seeAlso": [
+    "inertia",
+    "bearing",
+    "torque_meter",
+    "ground"
+  ],
+  "todo": []
+}

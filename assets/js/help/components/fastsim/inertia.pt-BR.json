@@ -1,0 +1,93 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "inertia",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Inércia",
+  "summary": "Massa girante (volante, rotor, carga) montada num eixo: acumula energia cinética e integra o torque líquido, $J\\,d\\omega/dt = \\sum T$. Na analogia do motor é um capacitor ligado à carcaça.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo",
+      "unit": "rad/s",
+      "text": "Eixo em que a roda está montada (obrigatório). A velocidade $\\omega$ deste eixo é o estado da inércia; velocidade positiva é o sentido de giro em que um torque externo positivo acelera o eixo.",
+      "example": "p=a"
+    },
+    {
+      "id": "p2",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo (o mesmo eixo de p)",
+      "unit": "rad/s",
+      "text": "Outro lado do mesmo eixo: o eixo atravessa a roda, então $\\omega_{p2} = \\omega_p$ e o torque passa de um lado ao outro. Pode ficar solto.",
+      "example": "p2=b"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "J\\,\\frac{d\\omega_p}{dt} = \\sum_k T_k, \\qquad \\omega_p(0) = \\omega_0",
+      "text": "Segunda lei de Newton para rotação. $T_k$ são os torques que os outros elementos aplicam ao eixo (positivos no sentido de $\\omega$): torque externo, máquinas, atrito (que entra com sinal negativo, $-B\\,\\omega$), engrenagens e eixos vizinhos. Na rede, é um capacitor de valor $J$ entre o eixo e a carcaça, com tensão inicial $\\omega_0$ (`w0`)."
+    },
+    {
+      "tex": "\\omega_{p2} = \\omega_p",
+      "text": "Com `p2` ligado, os dois lados são unidos por uma fonte de velocidade nula (eixo rígido), como um amperímetro elétrico."
+    },
+    {
+      "tex": "E_c = \\tfrac{1}{2}\\,J\\,\\omega_p^2",
+      "text": "Energia cinética armazenada (não é gravada automaticamente)."
+    },
+    {
+      "tex": "x_{k+1} = e^{A h_m}\\,x_k + \\int_0^{h_m} e^{A\\tau}\\,d\\tau\\;B\\,u_k, \\qquad h_m = N_m\\,\\Delta t",
+      "text": "Como o motor integra a rede mecânica inteira: as velocidades das inércias formam o estado $x$, e a rede é discretizada de forma exata (ZOH) com o passo mecânico $h_m$, em que $N_m$ é a decimação mecânica (`mechDecimation`, padrão 10) e $\\Delta t$ o passo elétrico. As entradas $u_k$ (torques comandados, torque das máquinas) ficam constantes dentro do passo."
+    },
+    {
+      "tex": "T_J = \\frac{J}{h_m}\\,\\bigl(\\omega_{\\text{eixo}} - \\omega_J\\bigr)",
+      "text": "Regularização automática: quando duas ou mais inércias ficam no mesmo eixo rígido (no mesmo nó, ou ligadas por `p2`, mancal, medidor ou engrenagem), o problema seria singular (dois estados para uma só velocidade). O motor liga então cada uma dessas inércias ao eixo por um acoplamento com constante de tempo de um passo mecânico, $J \\cdot (h_m/J) = h_m$. As velocidades diferem menos que um passo de aceleração e o medidor de torque lê o torque correto."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "J": {
+        "text": "Momento de inércia em relação ao eixo de giro. Precisa ser maior que zero (senão a compilação para com «C deve ser > 0»). Para referir ao eixo rápido uma inércia que está depois de uma redução N:1, divida por $N^2$.",
+        "example": "0.02"
+      },
+      "w0": {
+        "text": "Velocidade inicial do eixo, em rad/s (para converter de rpm, multiplique por $2\\pi/60$). Aceita expressão do script de inicialização.",
+        "example": "1800*2*pi/60"
+      },
+      "measure": "«Medição» gravada no Workspace sem mudar o diagrama: «w» grava a velocidade do eixo `p` como `W_<id>`, em rad/s, por um sensor de velocidade interno."
+    },
+    "notes": [
+      "A rede mecânica é resolvida separadamente da elétrica e da térmica, a cada `mechDecimation` passos elétricos. Torques comandados por sinal e o torque das máquinas entram como fontes constantes no passo mecânico; as velocidades lidas pelos medidores chegam aos blocos com até um passo mecânico de atraso. Se a dinâmica mecânica for rápida, diminua `mechDecimation`; o registro da simulação informa a decimação sugerida («mechanical: τmin=…, suggested decimation ≤ …»).",
+      "Com a regularização de duas inércias no mesmo eixo, a menor constante de tempo da rede passa a ser o próprio passo mecânico, e a decimação sugerida no registro fica bem menor que a atual (cerca de 1/20 dela, no mínimo 1), por causa da regularização e não da física. Quando possível, some as inércias de um mesmo eixo rígido numa só.",
+      "As máquinas (motor CC, síncrona, de indução) já têm a sua inércia `J` e atrito `B` próprios; a inércia da carga vai como componente à parte no eixo `shaft`.",
+      "Não há componente de mola (rigidez torsional) na biblioteca: dois eixos só se acoplam rigidamente, por engrenagem ou por atrito viscoso entre eles."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Partida de um volante com atrito",
+      "text": "Torque constante de 2 N·m num volante de 0,5 kg·m² com mancal de 0,1 N·m·s/rad: $\\omega(t) = 20\\,(1 - e^{-t/5})$ rad/s; em 1 s, `SPM1` ≈ 3,63 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=0.5)\nFR1 = bearing(p=a, B=0.1)\nSPM1 = speed_meter(p=a, w=w)"
+    },
+    {
+      "title": "Duas inércias num eixo passando por um medidor de torque",
+      "text": "2 N·m aceleram 0,5 + 1,5 = 2 kg·m²: em 1 s a velocidade é 1 rad/s, e o medidor entre as rodas lê o torque que vai para a segunda, 1,5 N·m. As duas rodas no mesmo eixo rígido recebem a regularização automática.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, p2=b, J=0.5)\nTQF1 = torque_meter(p=b, n=c, T=tq)\nJM2 = inertia(p=c, J=1.5)\nSPM1 = speed_meter(p=c, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "bearing",
+    "shaft_torque",
+    "speed_meter",
+    "torque_meter",
+    "gearbox",
+    "mech_ground",
+    "capacitor"
+  ],
+  "todo": [
+    "Conferir a interação da regularização de eixo rígido (calculada na compilação com o `mechDecimation` do modelo) com a decimação automática (`autoDecimation`), que pode trocar o passo mecânico depois."
+  ]
+}

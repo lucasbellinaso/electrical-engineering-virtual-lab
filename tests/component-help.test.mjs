@@ -148,7 +148,7 @@ test('helpHash, parseHelpHash e resolveTarget: pedido do inspetor, âncora canô
   assert.deepEqual(resolveTarget(plain, { type: 'diode', level: 'basic' }), { page: 'diode', variation: 'basic' });
   assert.deepEqual(resolveTarget(plain, { type: 'diode', level: null }), { page: 'diode', variation: 'ideal' }, 'sem nível: a primeira variação do tipo');
   assert.deepEqual(resolveTarget(plain, { type: 'diode', level: 'inexistente' }), { page: 'diode', variation: 'ideal' });
-  assert.equal(resolveTarget(plain, { type: 'pll' }), null, 'sem página: nulo (a página mostra o índice)');
+  assert.equal(resolveTarget(plain, { type: 'tipo_inexistente' }), null, 'sem página: nulo (a página mostra o índice)');
   assert.equal(resolveTarget(new Map(), { type: 'resistor' }), null);
 });
 
@@ -163,7 +163,7 @@ test('páginas e tipos do descritor: pendências (diagnóstico) e tipos já cobe
     undocumented += Object.keys(types[v.type].params).filter((n) => !known.has(n)).length;
   }
   t.diagnostic(`${covered.size} de ${all.length} tipos com página; ${without.length} sem página; ${undocumented} parâmetros ainda sem explicação nas páginas existentes`);
-  assert.ok(covered.size >= 70);
+  assert.deepEqual(without, [], 'todo tipo do descritor tem página de ajuda');
 });
 
 test('referências: formato, obrigatoriedade e BibTeX do mesmo registro', () => {

@@ -1,0 +1,83 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "circbuf",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Buffer circular",
+  "summary": "Guarda as últimas $B$ amostras de um sinal escalar e as entrega como um vetor, **a mais recente primeiro**: $y = [\\,u[n],\\ u[n-1],\\ \\dots,\\ u[n-B+1]\\,]$. Útil para médias móveis, filtros FIR em script, janelas de FFT e detecção de padrões.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real escalar (só o primeiro elemento de um vetor é lido; complexo não é aceito)",
+      "unit": "a do sinal ligado",
+      "text": "Sinal amostrado a cada `Ts`. A amostra do mesmo instante já entra na saída (passagem direta).",
+      "example": "u=i"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "vetor real de largura $B$ (= `size`); sinal discreto",
+      "unit": "a de u",
+      "text": "Elemento 1 = amostra atual, elemento 2 = amostra anterior, …, elemento $B$ = a mais antiga. Posições ainda sem amostra valem `x0`. Segurado entre amostras.",
+      "example": "y=janela"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_j[n] = \\begin{cases} u[n-j+1], & n - j + 1 \\ge 0 \\\\ x_0, & \\text{caso contrário} \\end{cases} \\qquad j = 1, \\dots, B, \\qquad t_n = t_{off} + n\\,T_s",
+      "text": "Índice $j$ a partir de 1 (como no EEVL Scripts): $y_1 = u[n]$ é a amostra atual e $y_B = u[n-B+1]$ a mais antiga. Antes da primeira amostra todo o vetor vale $x_0$."
+    },
+    {
+      "tex": "\\text{em } t_n:\\quad y_1 \\leftarrow u(t_n),\\quad y_j \\leftarrow r[(h - j + 1) \\bmod B]\\ \\ (j \\ge 2); \\qquad \\text{depois: } r[h] \\leftarrow u(t_n),\\ \\ h \\leftarrow (h+1) \\bmod B",
+      "text": "Implementação com fila circular $r$ de $B$ posições (preenchida com $x_0$) e índice $h$ da próxima escrita: a saída é montada com a amostra atual e as $B-1$ anteriores, e só então a amostra atual é gravada na fila."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período de amostragem, em segundos: número ou expressão com variáveis do script de inicialização (ex.: `1/fs`). O inspetor mostra $f_s = 1/T_s$ e $\\omega_s = 2\\pi/T_s$ abaixo do campo quando Ts é uma expressão constante. Precisa ser múltiplo inteiro do passo da simulação (eventos desligados).",
+        "example": "1e-3"
+      },
+      "size": {
+        "text": "Tamanho $B$ do buffer: inteiro ≥ 1 (número ou expressão); é a largura do vetor de saída. Com $B = 1$ o bloco se comporta como um amostrador.",
+        "example": "8"
+      },
+      "x0": {
+        "text": "Valor das posições ainda sem amostra (escalar).",
+        "example": "0"
+      },
+      "offset": "Instante da primeira amostra, em [0, `Ts`) e múltiplo do passo (eventos desligados). Não aparece no inspetor (só o `zoh` e o `sampler` mostram o campo); modelos que já o têm simulam igual. Padrão 0."
+    },
+    "equations": [],
+    "notes": [
+      "Tem passagem direta (a saída inclui $u(t_n)$), como o `zoh` e o `sampler`: num laço algébrico precisa de um `delay` ou de outro bloco sem passagem direta.",
+      "A ordem é a mais recente primeiro. Para uma convolução FIR $y = \\sum_j h_j\\,u[n-j+1]$, multiplique a linha de coeficientes pelo vetor, na mesma ordem: numa Equação, `[h1 h2 h3]*x1` (a entrada chega como coluna), ou num script.",
+      "Mesmas regras de taxa dos demais blocos discretos: Ts múltiplo inteiro do passo e do Ts de uma entrada discreta (eventos desligados); saída discreta, com aviso de D/A implícito se entrar na parte contínua sem `zoh`.",
+      "Para separar os elementos use um demux com n = size, ou o seletor para escolher alguns."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Últimas 4 amostras de uma rampa",
+      "text": "Com Ts = 1 ms a rampa amostrada vale 0, 1, 2, …; em t = 5 ms o vetor é [5 4 3 2].",
+      "code": "R1 = ramp(y=r, slope=1000)\nB1 = circbuf(u=r, y=buf, Ts=1e-3, size=4)\nP1 = probe(u=buf, name='buf')"
+    },
+    {
+      "title": "Média das 4 últimas amostras",
+      "text": "Uma Equação soma os 4 elementos do vetor e divide por 4 (média móvel). Em t = 5 ms a saída é a média das amostras de 2 a 5 ms, 0,837.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nB1 = circbuf(u=v, y=buf, Ts=1e-3, size=4)\nEQ1 = expression(u1=buf, y1=m, expr='sum(x1)/4')\nP1 = probe(u=m, name='m')"
+    }
+  ],
+  "seeAlso": [
+    "delayn",
+    "delay",
+    "sampler",
+    "demux",
+    "selector",
+    "expression"
+  ],
+  "todo": []
+}

@@ -1,6 +1,6 @@
 # Ajuda por componente (Fast Sim)
 
-Estado: implementado para o Fast Sim (39 páginas em rascunho, cobrindo 73 dos 135 tipos, e 5 tutoriais de funções); o Spice usa a mesma estrutura quando tiver página própria.
+Estado: implementado para o Fast Sim (92 páginas em rascunho, cobrindo os 135 tipos, e 5 tutoriais de funções); o Spice usa a mesma estrutura quando tiver página própria.
 
 ## Visão geral
 
@@ -46,4 +46,4 @@ Só entra referência verificada pelo autor do conteúdo (título, autores, ano 
 
 ## O que o teste cobre e o que ainda falta
 
-`tests/component-help.test.mjs`: índice igual aos arquivos; tipo, variações, parâmetros e portas existem no descritor; o seletor bate com `levels`, com o parâmetro `level` ou com a família; toda âncora usada pelo botão existe; registro de referências e BibTeX; CSP e ausência de código dinâmico na página; textos de interface completos nas três línguas. A lista de tipos ainda sem página e de parâmetros ainda sem explicação sai como diagnóstico do teste. O teste também compila no KaTeX todas as equações e a matemática em linha, passa os exemplos pelo parser do modelo de texto e confere os tutoriais (índice, esquema, código do EEVL Scripts, links). Ainda não é exigido que todo tipo tenha página (hoje 73 dos 135 tipos do descritor estão cobertos).
+`tests/component-help.test.mjs`: índice igual aos arquivos; tipo, variações, parâmetros e portas existem no descritor; o seletor bate com `levels`, com o parâmetro `level` ou com a família; toda âncora usada pelo botão existe; registro de referências e BibTeX; CSP e ausência de código dinâmico na página; textos de interface completos nas três línguas. A lista de tipos ainda sem página e de parâmetros ainda sem explicação sai como diagnóstico do teste. O teste também compila no KaTeX todas as equações e a matemática em linha, passa os exemplos pelo parser do modelo de texto e confere os tutoriais (índice, esquema, código do EEVL Scripts, links). O teste exige que todo tipo do descritor tenha página; os parâmetros ainda sem explicação saem como diagnóstico.

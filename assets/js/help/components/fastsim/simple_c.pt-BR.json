@@ -1,0 +1,93 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "simple_c",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Simple C Function",
+  "summary": "Bloco discreto programável em C, como o código de um microcontrolador: você escreve só o corpo da função, compila no inspetor (o compilador C roda no navegador e gera WebAssembly) e o bloco executa esse corpo uma vez a cada Ts, com entradas e saídas escalares em float de 32 bits.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "sinal (entrada)",
+      "var": "real escalar (convertido para float de 32 bits)",
+      "unit": "a do sinal ligado",
+      "text": "Entradas, uma por pino (nin pinos). No código, a entrada k é `xk` (x1 para u1, x2 para u2…) ou o nome dado em «Nomes das entradas». Vetor ou sinal complexo na entrada é erro de compilação do modelo.",
+      "example": "u1=erro"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "sinal (saída)",
+      "var": "real escalar (float de 32 bits devolvido como real)",
+      "unit": "a que o código calcular",
+      "text": "Saídas, uma por pino (nout pinos). No código, a saída k é `yk` ou o nome dado em «Nomes das saídas». O valor é segurado entre amostras.",
+      "example": "y1=duty"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período de amostragem em segundos: o corpo é executado nos instantes $k\\,T_s$. Precisa ser finito e maior que zero e, no passo fixo, múltiplo inteiro de dt.",
+        "example": "1e-4"
+      },
+      "nin": "Número de entradas escalares (pinos u1…un), de 1 a 16. Mudar exige compilar de novo.",
+      "nout": "Número de saídas escalares (pinos y1…ym), de 1 a 16. Mudar exige compilar de novo.",
+      "inNames": {
+        "text": "«Nomes das entradas»: lista separada por vírgula, na ordem dos pinos, que troca os apelidos x1, x2… por nomes próprios, também escritos ao lado dos pinos. Um item vazio mantém o apelido padrão. O nome precisa ser identificador C válido, não pode ser palavra do C, começar com «__», repetir outro nome nem usar o apelido de outro pino (como x2 no lugar de x1). Mudar exige compilar de novo.",
+        "example": "erro, ref"
+      },
+      "outNames": {
+        "text": "«Nomes das saídas»: como «Nomes das entradas», para y1, y2…; não pode repetir um nome de entrada.",
+        "example": "duty"
+      },
+      "cSource": {
+        "text": "«Código C»: o corpo da função chamada a cada amostra, editado com realce de C (botão «Ampliar editor» abre uma janela maior). Pode declarar variáveis `static` (memória entre amostras) e locais. Depois de editar, use «Compilar»: o código compilado fica guardado no bloco, e a simulação recusa um bloco cujo código ou número de portas mudou desde a última compilação.",
+        "example": "static float s = 0.0f; s += x1; y1 = s;"
+      },
+      "cWasm": "Código compilado (WebAssembly em base64), escrito pelo botão «Compilar»; não aparece no inspetor.",
+      "cStamp": "Assinatura do código e das portas usados na última compilação (não aparece no inspetor). Se o código, nin, nout ou os nomes mudarem, a assinatura deixa de bater e a simulação pede nova compilação.",
+      "cols": "Largura da caixa no desenho, em células de 20 px (5 a 20); só desenho.",
+      "rows": "Altura da caixa no desenho, em células de 20 px (2 a 24); só desenho."
+    },
+    "equations": [
+      {
+        "tex": "x_i[k] = \\operatorname{fl}_{32}\\big(u_i(k\\,T_s)\\big), \\quad i = 1, \\dots, n",
+        "text": "Em cada instante de amostragem $t_k = k\\,T_s$ as entradas do passo são arredondadas para float de 32 bits ($\\operatorname{fl}_{32}$, cerca de 7 algarismos significativos) e escritas em `in[0]`, `in[1]`…, que o código vê como x1, x2…"
+      },
+      {
+        "tex": "\\big(y[k],\\ m_{k+1}\\big) = \\text{corpo}\\big(x[k],\\ m_k\\big), \\qquad y(t) = y[k] \\ \\text{ para } t_k \\le t < t_{k+1}",
+        "text": "O corpo é executado uma vez por amostra. $m$ é a memória do bloco: as variáveis `static` e também o vetor de saídas, que mantém o último valor se o código não o escrever. A saída é segurada entre amostras (ZOH). A saída da amostra $k$ já usa as entradas da mesma amostra (passagem direta)."
+      },
+      {
+        "tex": "m_0 = \\text{valores iniciais das variáveis static}",
+        "text": "Cada instância tem a sua própria memória, criada de novo no início de cada simulação: duas cópias do bloco com o mesmo código não compartilham `static`, e uma nova simulação recomeça do zero."
+      }
+    ],
+    "notes": [
+      "Como funciona por dentro: o editor embrulha o corpo numa função C com `static float in[n], out[m]` e os `#define` dos apelidos (x1 = in[0], y1 = out[0]…), compila com o WCC (compilador C em WebAssembly, num Worker) e guarda o binário no bloco. Na simulação, cada bloco instancia o seu módulo WebAssembly, sem acesso a nada fora da sua memória.",
+      "Erros de compilação aparecem numa janela e no console, com o número da linha do código escrito no bloco.",
+      "O código não recebe parâmetros do modelo nem o tempo: constantes como ganhos e o próprio Ts precisam estar escritas no código (por exemplo `const float Ts = 1e-4f;`). Para controladores com ganhos editáveis use o bloco Script.",
+      "A biblioteca C do WCC é reduzida: faltam algumas funções matemáticas em float, como `sinf` e `sqrtf`. O WCC não implementa todos os recursos da linguagem C.",
+      "Só escalares: use demux antes e mux depois para trabalhar com vetores.",
+      "O bloco tem passagem direta: um laço fechado só por blocos sem atraso, passando por ele, dá erro de laço algébrico. Quebre o laço com delay, zoh, integrador ou pela rede física.",
+      "Com eventos de comutação ligados, os instantes de amostragem podem não coincidir com a grade de integração."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Acumulador com nomes próprios",
+      "text": "Duas entradas renomeadas para `erro` e `ref`; o código `static float s = 0.0f; s += erro; y1 = s;` soma o erro a cada 100 µs. Antes de simular, abra o bloco no inspetor e use «Compilar».",
+      "code": "K1 = constant(y=e, value=0.5)\nK2 = constant(y=r, value=1)\nC1 = simple_c(u1=e, u2=r, y1=u, nin=2, nout=1, Ts=1e-4, inNames='erro, ref', cSource='static float s = 0.0f; s += erro; y1 = s;')\nP1 = probe(u=u, name='u')"
+    }
+  ],
+  "seeAlso": [
+    "script",
+    "zoh",
+    "nlss"
+  ],
+  "todo": [
+    "Confirmar quais funções de math.h (versões double, como sin e sqrt) estão no sysroot do WCC.",
+    "Confirmar o comportamento com eventos de comutação ligados (relógios independentes): a frase vem de docs/FAST-SIM.md."
+  ]
+}

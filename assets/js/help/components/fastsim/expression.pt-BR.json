@@ -1,0 +1,153 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "expression",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Equação",
+  "summary": "Calcula uma ou mais saídas a partir das entradas e do tempo com equações escritas como no EEVL Scripts: $y_k = f_k(x_1, \\dots, x_N, t)$, uma linha por saída. Serve para funções algébricas que não têm bloco próprio (potência $v\\,i$, normalizações, leis de controle simples).",
+  "ports": [
+    {
+      "id": "u1, u2, …, uN",
+      "kind": "sinal (entrada)",
+      "var": "real ou complexo; escalar ou vetor (chega à equação como coluna)",
+      "unit": "a dos sinais ligados",
+      "text": "Entradas, chamadas x1, x2, …, xN nas equações (u1 é x1). Escalar chega como número; vetor de largura $w$ chega como vetor coluna $w\\times 1$.",
+      "example": "u1=v, u2=i"
+    },
+    {
+      "id": "y1, y2, …, yM",
+      "kind": "sinal (saída)",
+      "var": "real ou complexo; escalar ou vetor (largura e tipo descobertos antes da simulação)",
+      "unit": "a que a equação produz",
+      "text": "Valor de cada equação. A largura e o tipo de cada saída são descobertos numa chamada de teste antes da simulação, com todas as entradas iguais a 0; não podem mudar depois (erro «saída mudou de largura»).",
+      "example": "y1=p"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_k(t) = f_k\\big(x_1(t), \\dots, x_N(t),\\ t\\big), \\qquad k = 1, \\dots, M",
+      "text": "Sem estado: cada saída é função das entradas no mesmo instante, de $t$ (em segundos) e de constantes. Com `Ts` > 0, a equação é calculada só em $t_n = n\\,T_s$ e a saída fica segurada até $t_{n+1}$."
+    },
+    {
+      "tex": "\\text{ex.: } p = x_1\\,x_2, \\qquad y = (x_1 > 0)\\,.\\!*\\,x_1, \\qquad \\theta = \\operatorname{atan2}(x_2, x_1)",
+      "text": "Comparações dão 0 ou 1 e podem ser multiplicadas (retificador ideal no 2º exemplo). Não há `if` numa linha: use essas máscaras, `min`, `max`, `abs`, `sign`, `mod`."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "nin": {
+        "text": "Número de entradas $N$, de 1 a 16. Os pinos são u1…uN e, nas equações, as entradas se chamam x1…xN.",
+        "example": "2"
+      },
+      "nout": {
+        "text": "Número de saídas $M$, de 1 a 16: uma equação por saída (`expr`, `expr2`, …). Os pinos são y1…yM.",
+        "example": "1"
+      },
+      "expr": {
+        "text": "Equação da saída y1: só o lado direito, numa linha, na sintaxe do EEVL Scripts. Pode usar x1…xN, `t`, constantes (`pi`, `Inf`, `NaN`, `eps`, `i`, `j`, `true`, `false`), variáveis e constantes do modelo, parâmetros do submodelo e funções. Com vetores use as operações elemento a elemento `.*`, `./`, `.^`.",
+        "example": "x1.*x2/Vbase"
+      },
+      "expr2": {
+        "text": "Equação da saída y2 (aparece quando `nout` ≥ 2). Mesmas regras de `expr`.",
+        "example": "x1*x2"
+      },
+      "expr3": {
+        "text": "Equação da saída y3 (aparece quando `nout` ≥ 3). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr4": {
+        "text": "Equação da saída y4 (aparece quando `nout` ≥ 4). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr5": {
+        "text": "Equação da saída y5 (aparece quando `nout` ≥ 5). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr6": {
+        "text": "Equação da saída y6 (aparece quando `nout` ≥ 6). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr7": {
+        "text": "Equação da saída y7 (aparece quando `nout` ≥ 7). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr8": {
+        "text": "Equação da saída y8 (aparece quando `nout` ≥ 8). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr9": {
+        "text": "Equação da saída y9 (aparece quando `nout` ≥ 9). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr10": {
+        "text": "Equação da saída y10 (aparece quando `nout` ≥ 10). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr11": {
+        "text": "Equação da saída y11 (aparece quando `nout` ≥ 11). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr12": {
+        "text": "Equação da saída y12 (aparece quando `nout` ≥ 12). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr13": {
+        "text": "Equação da saída y13 (aparece quando `nout` ≥ 13). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr14": {
+        "text": "Equação da saída y14 (aparece quando `nout` ≥ 14). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr15": {
+        "text": "Equação da saída y15 (aparece quando `nout` ≥ 15). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "expr16": {
+        "text": "Equação da saída y16 (aparece quando `nout` ≥ 16). Mesmas regras de `expr`.",
+        "example": "x1"
+      },
+      "Ts": {
+        "text": "0 (padrão) = calcula a cada passo da simulação (saída contínua). > 0 = calcula só nos instantes $n\\,T_s$ e segura a saída (sinal discreto), como um controlador digital; múltiplo inteiro do passo (eventos desligados).",
+        "example": "1e-4"
+      },
+      "offset": "Instante da primeira amostra, em [0, `Ts`) e múltiplo do passo (eventos desligados). Não aparece no inspetor (só o `zoh` e o `sampler` mostram o campo); modelos que já o têm simulam igual. Padrão 0; só vale com `Ts` > 0.",
+      "cols": "Largura da caixa no desenho, em células de 20 px (5 a 20); só desenho, para caber o texto.",
+      "rows": "Altura da caixa no desenho, em células de 20 px (2 a 24); só desenho."
+    },
+    "equations": [],
+    "notes": [
+      "Sempre com passagem direta, mesmo com `Ts` > 0: uma equação dentro de uma malha só de blocos sem atraso dá laço algébrico; coloque um `delay`, `zoh`, integrador ou `tf` estritamente própria no laço.",
+      "Regras de escrita (erro de compilação com o id do bloco): uma linha só; sem `=` e sem `;` fora de colchetes; x_k com k ≤ nin; uma saída não pode usar outra (escreva y2 com as entradas, não com y1). Os erros do compilador de scripts aparecem com o número da saída.",
+      "Nomes que não são entradas (por exemplo `Vbase`, `Kp`) são lidos do script de inicialização, das constantes do modelo ou dos parâmetros do submodelo, avaliados no escopo do bloco antes da simulação: mudar a variável durante a simulação não muda a equação.",
+      "Pode chamar as funções da biblioteca do EEVL Scripts (sin, cos, exp, log, sqrt, abs, atan2, mod, min, max, floor, sum…) e as funções do modelo; não há `eval`: a equação é compilada como um bloco de script.",
+      "A chamada de teste usa entradas 0; se a equação falhar em 0 (ex.: `sqrt(x1 - 1)` com erro), o motor tenta NaN e depois 1 para descobrir as larguras.",
+      "Com `Ts` = 0 a saída é contínua (uma entrada discreta gera o aviso de D/A implícito); com `Ts` > 0 a saída é discreta."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Potência instantânea e retificação",
+      "text": "Com $v = 2\\,\\mathrm{sen}(2\\pi 50 t)$: $p = v^2/10$ (potência num resistor de 10 Ω) e uma meia-onda retificada com uma ondulação de 1 kHz somada (uso de `t`).",
+      "code": "S1 = sine(y=v, amp=2, f=50)\nEQ1 = expression(u1=v, y1=p, y2=r, nin=1, nout=2, expr='x1.^2/10', expr2='(x1 > 0).*x1 + 0.1*sin(2*pi*1e3*t)')\nP1 = probe(u=p, name='p')\nP2 = probe(u=r, name='r')"
+    },
+    {
+      "title": "Duas entradas",
+      "text": "Potência $p = v\\,i$ de dois sinais.",
+      "code": "S1 = sine(y=v, amp=10, f=50)\nS2 = sine(y=i, amp=2, f=50, phase=-30)\nEQ1 = expression(u1=v, u2=i, y1=p, nin=2, expr='x1*x2')\nP1 = probe(u=p, name='p')"
+    }
+  ],
+  "seeAlso": [
+    "mathfn",
+    "gain",
+    "product",
+    "divide",
+    "script",
+    "simple_c"
+  ],
+  "todo": [
+    "Confirmar a lista completa de funções da biblioteca do EEVL Scripts que podem ser chamadas numa equação (testadas aqui: max, min, abs, mod, atan2, sqrt, exp, log, floor, sin, sum)."
+  ]
+}

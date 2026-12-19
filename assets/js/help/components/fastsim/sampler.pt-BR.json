@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sampler",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Amostrador",
+  "summary": "Transforma um sinal em sinal discreto de período `Ts`: lê a entrada nos instantes $t_{off} + n\\,T_s$ e só esses valores existem na saída (gravada e desenhada como pontos). É a interface contínuo → discreto (conversor A/D ideal, sem quantização) ou entre taxas diferentes.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor (largura N)",
+      "unit": "a do sinal ligado",
+      "text": "Sinal a amostrar, contínuo ou discreto.",
+      "example": "u=v"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "mesmo tipo e largura de u; sinal discreto",
+      "unit": "a de u",
+      "text": "Amostras de $u$ nos instantes $t_n$. Entre amostras o motor segura o último valor (é o que a parte contínua vê), mas o registro e os gráficos mostram só os pontos.",
+      "example": "y=vs"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y[n] = u(t_n), \\qquad t_n = t_{off} + n\\,T_s, \\quad n = 0, 1, 2, \\dots",
+      "text": "Amostragem ideal. Tem passagem direta: no instante de amostragem a saída já é a entrada do mesmo instante. Antes da primeira amostra ($t < t_{off}$) o valor segurado é 0."
+    },
+    {
+      "tex": "y_k = \\begin{cases} u_k, & k \\ge k_0 \\ \\text{e} \\ (k - k_0) \\bmod N = 0 \\\\ y_{k-1}, & \\text{caso contrário} \\end{cases} \\qquad N = \\frac{T_s}{\\Delta t}, \\quad k_0 = \\frac{t_{off}}{\\Delta t}",
+      "text": "Como o motor executa na grade fixa (eventos desligados): $N$ e $k_0$ têm de ser inteiros. É a mesma conta do `zoh`; a diferença está só na natureza do sinal de saída (discreto aqui, contínuo em escada no `zoh`)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período de amostragem, em segundos: número ou expressão com variáveis do script de inicialização (ex.: `1/fs`). O inspetor mostra $f_s = 1/T_s$ e $\\omega_s = 2\\pi/T_s$ abaixo do campo quando Ts é uma expressão constante. É o único campo de taxa: `fs` e `ws` de modelos antigos são ignorados.",
+        "example": "1e-3"
+      },
+      "offset": {
+        "text": "Instante da 1ª amostra, em segundos, no intervalo $[0, T_s)$. Serve para defasar a amostragem (por exemplo, no meio do pulso PWM).",
+        "example": "5e-5"
+      }
+    },
+    "equations": [],
+    "notes": [
+      "Eventos desligados: Ts e offset têm de ser múltiplos inteiros do passo $\\Delta t$; se a entrada já for discreta, o Ts do amostrador tem de ser múltiplo inteiro (≥ 1) do Ts da entrada. Senão a compilação dá erro.",
+      "Eventos ligados («Eventos de fontes, PWM e relógios» no relógio): Ts e offset podem ficar fora da grade; o motor corta o passo nos instantes de amostragem e o amostrador lê o valor mais recente da entrada, mesmo com razão fracionária entre taxas.",
+      "A saída discreta que entra num bloco contínuo com estado (tf, ss, integrador), numa fonte controlada ou numa chave continua segurada, mas a compilação avisa (D/A implícito). Para um D/A explícito, em escada, use o `zoh`.",
+      "Blocos sem estado ligados depois do amostrador (ganho, soma, comparador…) herdam a taxa e também dão sinais discretos.",
+      "No registro, um sinal discreto `x` vem com os seus instantes em `x_t` (ex.: `stem(x_t, x)` no script de saída)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Senoide amostrada a 1 kHz",
+      "text": "A saída vs tem 21 pontos em 20 ms (um a cada 1 ms), desenhados como pontos.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nAM1 = sampler(u=v, y=vs, Ts=1e-3)\nP1 = probe(u=vs, name='vs')"
+    },
+    {
+      "title": "Amostragem defasada",
+      "text": "Dois amostradores do mesmo sinal, o segundo meio período depois (offset 0,5 ms).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nAM1 = sampler(u=v, y=va, Ts=1e-3)\nAM2 = sampler(u=v, y=vb, Ts=1e-3, offset=5e-4)"
+    }
+  ],
+  "seeAlso": [
+    "zoh",
+    "delay",
+    "quantizer",
+    "circbuf"
+  ],
+  "todo": []
+}

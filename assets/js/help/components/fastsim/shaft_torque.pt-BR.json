@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "shaft_torque",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Torque externo",
+  "summary": "Aplica num eixo um torque comandado por sinal, $T = \\text{gain}\\cdot u$, com a reação na carcaça. Serve de máquina primária, carga ou perturbação; na analogia do motor é uma fonte de corrente controlada.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo",
+      "unit": "rad/s",
+      "text": "Um lado do eixo que recebe o torque. O eixo atravessa o bloco: `p` e `p2` são o mesmo eixo, e pelo menos um deles precisa estar ligado.",
+      "example": "p=a"
+    },
+    {
+      "id": "p2",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo (o mesmo eixo de p)",
+      "unit": "rad/s",
+      "text": "Outro lado do mesmo eixo ($\\omega_{p2} = \\omega_p$). Pode ficar solto.",
+      "example": "p2=b"
+    },
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real escalar (largura 1)",
+      "unit": "adimensional ou a do sinal ligado (o torque é gain·u, em N·m)",
+      "text": "Comando do torque. Positivo acelera o eixo no sentido positivo de $\\omega$; negativo freia (ou acelera no sentido contrário). Precisa ser escalar real: vetor dá erro de compilação (use um bloco de separar) e sinal complexo não é aceito.",
+      "example": "u=Tload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T = \\text{gain}\\cdot u",
+      "text": "Torque aplicado ao eixo, em N·m, positivo no sentido de $\\omega$ (entra no eixo e sai da carcaça). Na rede mecânica é uma fonte de corrente da carcaça para o eixo, com valor $\\text{gain}\\cdot u$."
+    },
+    {
+      "tex": "J\\,\\frac{d\\omega}{dt} = T - B\\,\\omega - T_{\\text{carga}} + \\dots",
+      "text": "Como o torque aparece no balanço do eixo: soma-se aos demais torques aplicados às inércias ligadas a ele."
+    },
+    {
+      "tex": "u_k = u(t_k - \\Delta t) \\quad \\text{(explícito)}, \\qquad u_k = \\frac{1}{N_m}\\sum_{j=1}^{N_m} u_j \\quad \\text{(preditivo)}",
+      "text": "Valor usado no passo mecânico que termina em $t_k$ (duração $h_m = N_m\\,\\Delta t$, `mechDecimation`). No acoplamento explícito (padrão), vale o valor do sinal no último passo elétrico do intervalo, mantido no intervalo todo: um degrau pode ser antecipado em até um passo mecânico. No acoplamento «Trapezoidal preditivo» (`physicalCoupling`), entra a média dos passos elétricos do intervalo."
+    },
+    {
+      "tex": "P = T\\,\\omega",
+      "text": "Potência mecânica entregue ao eixo, em W (positiva quando o torque acelera; não é gravada automaticamente)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "gain": {
+        "text": "Ganho do comando: torque, em N·m, por unidade do sinal u. Com gain = 1 o sinal já é o torque em N·m; para um torque nominal, use o valor nominal e um sinal em pu.",
+        "example": "15"
+      }
+    },
+    "notes": [
+      "Um torque aplicado num eixo sem inércia, atrito nem outro caminho para a carcaça deixa a rede singular (é como uma fonte de corrente num nó isolado): ponha ao menos uma inércia ou um mancal no eixo.",
+      "Para uma carga que dependa da velocidade (bomba, ventilador), meça a velocidade com o medidor de velocidade, calcule o torque com blocos de sinal e aplique-o aqui com sinal negativo. Esse laço passa por sinais e tem o atraso de um passo mecânico; para carga proporcional à velocidade, o atrito viscoso é exato.",
+      "Substitui a antiga «Fonte de torque» (`torque_source`), que tem convenção de sinal diferente."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Degrau de carga num volante em movimento",
+      "text": "O volante parte a 10 rad/s e desacelera só pelo mancal ($J/B$ = 2 s). Em 0,5 s entra um torque de −1 N·m: a velocidade passa a tender a $T/B = -10$ rad/s, cruza zero e o eixo inverte o sentido de giro.",
+      "code": "S1 = step(y=u, t0=0.5, before=0, after=-1)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=0.2, w0=10)\nFR1 = bearing(p=a, B=0.1)\nSPM1 = speed_meter(p=a, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "inertia",
+    "bearing",
+    "torque_source",
+    "speed_meter",
+    "torque_meter"
+  ],
+  "todo": []
+}

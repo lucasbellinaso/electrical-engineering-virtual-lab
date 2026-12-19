@@ -1,0 +1,60 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "torque_sensor",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Sensor de torque (antigo)",
+  "summary": "Versão antiga do medidor de torque: em série no eixo, lê o torque transmitido de p para n. Saiu da paleta, mas continua abrindo e simulando em modelos salvos; para modelos novos, use o «Medidor de torque», que tem o mesmo modelo e o mesmo sinal.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo",
+      "unit": "rad/s",
+      "text": "Lado de entrada do eixo. O torque é positivo quando passa de p para n. Obrigatório.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo",
+      "unit": "rad/s",
+      "text": "Lado de saída, com a mesma velocidade de p. Obrigatório.",
+      "example": "n=b"
+    },
+    {
+      "id": "T",
+      "kind": "sinal (saída)",
+      "var": "real escalar (largura 1)",
+      "unit": "N·m",
+      "text": "Torque transmitido de p para n. O pino pode ficar solto: a leitura é gravada no Workspace com o id do sensor (por exemplo `TQM1`).",
+      "example": "T=tq"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\omega_p = \\omega_n, \\qquad T = T_{p \\to n}",
+      "text": "Fonte de velocidade nula entre p e n (eixo rígido); a leitura é o torque que a atravessa. Atualizada no fim de cada passo mecânico e mantida até o próximo."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Ligue sempre em série no eixo: em paralelo com outro caminho rígido a rede fica singular."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Torque que chega ao atrito",
+      "text": "Volante com velocidade inicial de 3 rad/s, acelerado por 2 N·m e ligado a um amortecedor por um sensor de torque. O sensor lê o torque que vai para o atrito, $B\\,\\omega$, que tende a 2 N·m.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=1, w0=3)\nTQM1 = torque_sensor(p=a, n=b, T=t1)\nFR1 = friction(p=b, B=1)"
+    }
+  ],
+  "seeAlso": [
+    "torque_meter",
+    "speed_sensor"
+  ],
+  "todo": []
+}

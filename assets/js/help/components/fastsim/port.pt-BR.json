@@ -1,0 +1,76 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "port",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Conexão de submodelo",
+  "summary": "Ponto de ligação entre o diagrama interno de um submodelo e o bloco que o representa no modelo pai. Cada conexão vira um pino da instância, com o nome dado em «name»; «portKind» decide se o pino é elétrico, mecânico, térmico, entrada de sinal ou saída de sinal. Não tem equação: só liga redes.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica, mecânica ou térmica (conforme portKind)",
+      "var": "nó elétrico (potencial), nó mecânico rotacional (velocidade angular) ou nó térmico (temperatura)",
+      "unit": "V, rad/s ou °C, conforme o tipo",
+      "text": "Aparece com portKind = e, m ou th. A rede interna ligada a p passa a ser a mesma rede ligada ao pino de mesmo nome da instância no pai (as duas viram um só nó). Não há fonte, carga nem medida no caminho: a tensão, a velocidade ou a temperatura dos dois lados são iguais, e a corrente, o torque ou o fluxo de calor passam inteiros.",
+      "example": "p=vin (rede interna vin)"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor (o que o pai ligar)",
+      "unit": "a do sinal ligado no pai",
+      "text": "Aparece com portKind = in. Dentro do submodelo, y entrega aos blocos internos o sinal que o pai liga no pino de entrada da instância. No símbolo da instância, este pino é uma entrada (lado esquerdo por padrão).",
+      "example": "y=cmd (rede interna cmd)"
+    },
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor",
+      "unit": "a do sinal interno",
+      "text": "Aparece com portKind = out. Recebe um sinal de dentro do submodelo e o leva ao pino de saída da instância, que o pai pode ligar a outros blocos. No símbolo da instância, este pino é uma saída (lado direito por padrão).",
+      "example": "u=med (rede interna med)"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "name": {
+        "text": "Nome da porta: é o id do pino da instância no pai e o rótulo escrito ao lado dele. Precisa começar com letra e ter só letras, dígitos e «_»; dois nomes iguais no mesmo submodelo não valem: a segunda conexão fica fora dos pinos da instância e é relatada como problema do submodelo.",
+        "example": "vin"
+      },
+      "portKind": "«Tipo da conexão»: «Porta elétrica» (e), «Porta mecânica rotacional» (m), «Porta térmica» (th), «Sinal de entrada» (in) ou «Sinal de saída» (out). Decide o pino da conexão (p, y ou u) e o tipo do pino na instância. Trocar o tipo troca o pino (o id passa a ser p, y ou u)."
+    },
+    "equations": [
+      {
+        "tex": "v_{\\text{pino}}^{\\text{pai}} = v_{p}^{\\text{interno}}, \\qquad \\sum i = 0 \\ \\text{(um só nó)}",
+        "text": "Portas físicas (e, m, th): na montagem do circuito (achatamento do modelo), a rede do pai ligada ao pino e a rede interna ligada a p são unidas em uma só. Vale o mesmo para velocidade e torque (m) e para temperatura e fluxo de calor (th)."
+      },
+      {
+        "tex": "y_{\\text{interno}}(t) = u_{\\text{pai}}(t), \\qquad y_{\\text{pai}}(t) = u_{\\text{interno}}(t)",
+        "text": "Portas de sinal: a entrada (in) copia para dentro o sinal ligado no pino da instância; a saída (out) copia para fora o sinal ligado a u. Não há atraso nem amostragem: é a mesma rede de sinal, com o mesmo tipo, largura e taxa."
+      }
+    ],
+    "notes": [
+      "Use a conexão só dentro de um submodelo (Modelo › Submodelos, ou «criar submodelo a partir da seleção»). O símbolo da instância é montado a partir das conexões: entradas de sinal à esquerda, saídas de sinal à direita e portas físicas alternando entre os dois lados, salvo quando o layout externo do submodelo define lado e ordem.",
+      "No modelo raiz (fora de um submodelo) a conexão não liga nada: uma porta in vale como constante 0, uma porta out só recebe o sinal, e uma porta física é apenas um nó. A simulação é sempre feita a partir do modelo raiz.",
+      "Pino da instância deixado sem fio: a rede interna continua existindo, só não fica ligada a nada do lado de fora. Uma entrada de sinal sem fio deixa os blocos internos sem fonte, o que a validação aponta.",
+      "Os parâmetros da instância são os parâmetros do submodelo. O filho não enxerga variáveis do pai que não tenham sido passadas por parâmetro.",
+      "No modelo de texto as conexões não se escrevem como instâncias na netlist (o parser recusa `port(...)`): elas vêm do cabeçalho do submodelo e da seção `ports`, com os tipos electrical, mechanical, thermal, input e output (e, m, th, in e out). Cada uma vira um componente `port` com id PORT_<nome>.",
+      "Os tipos antigos port_e, port_m, port_th, port_in e port_out abrem como esta conexão, com o portKind correspondente e os mesmos pinos."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Filtro RC como submodelo",
+      "text": "Um submodelo `rc` com quatro conexões: entrada e saida elétricas (portKind e), cmd de entrada de sinal (in) e med de saída de sinal (out). Em texto, o cabeçalho é `model rc(entrada, saida, cmd, med)` e a seção `ports` tem as linhas `electrical entrada, saida`, `input cmd` e `output med`; dentro, `R1 = resistor(p=entrada, n=saida, R=R)`, `C1 = capacitor(p=saida, n=0, C=C)` e `G1 = gain(u=cmd, y=med, K=2)`. No pai, `X1 = rc(entrada=a, saida=b, cmd=c, med=m, R=2000)` liga a fonte de 10 V em a; com C = 1 µF, a tensão em b chega a 6,32 V em 2 ms ($\\tau = RC = 2$ ms) e med vale o dobro de cmd."
+    }
+  ],
+  "seeAlso": [
+    "label",
+    "probe"
+  ],
+  "todo": [
+    "Conferir no navegador o que o editor faz com o fio quando portKind é trocado (o pino muda de id: p, y ou u)."
+  ]
+}

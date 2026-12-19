@@ -1,0 +1,108 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "quantizer",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Quantizador",
+  "summary": "Arredonda o sinal para um de $L$ níveis igualmente espaçados (resolução de $b$ bits, $L = 2^b$) numa faixa de entrada, e entrega o nível numa faixa de saída. Com `Ts` > 0 também amostra e segura: é o conversor A/D completo.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real (ou inteiro/lógico) escalar ou vetor (largura N); complexo não é aceito",
+      "unit": "a do sinal ligado (ex.: V na entrada do A/D)",
+      "text": "Sinal a quantizar. Fora de [`inMin`, `inMax`] satura no primeiro ou no último nível.",
+      "example": "u=vsense"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real, mesma largura de u; discreto se Ts > 0, senão herda a taxa de u",
+      "unit": "a da faixa de saída (ex.: contagens, V, pu)",
+      "text": "Valor do nível: $y \\in [\\text{outMin}, \\text{outMax}]$, em $L$ degraus.",
+      "example": "y=vq"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "M = L - 1, \\qquad i = \\min\\!\\Big(\\max\\!\\Big(\\operatorname{round}\\!\\Big(\\frac{u - \\text{inMin}}{\\text{inMax} - \\text{inMin}}\\,M\\Big),\\ 0\\Big),\\ \\lfloor M \\rfloor\\Big), \\qquad y = \\text{outMin} + i\\,\\frac{\\text{outMax} - \\text{outMin}}{M}",
+      "text": "$L$ = `levels` (o motor lê `levels`; o editor o mantém igual a $2^{\\text{bits}}$). $i$ é o índice do nível, de 0 a $\\lfloor M \\rfloor$. O arredondamento é para o inteiro mais próximo, com meio para cima ($\\operatorname{round}(3{,}5) = 4$). Com $L$ fracionário o último nível fica abaixo de `outMax`."
+    },
+    {
+      "tex": "q = \\frac{\\text{inMax} - \\text{inMin}}{L - 1}, \\qquad L = 2^{b}",
+      "text": "Passo de quantização na escala da entrada. Ex.: 10 bits em [0; 3,3] V dão $q = 3{,}3/1023 \\approx 3{,}23$ mV. Repare que a faixa é dividida em $L - 1$ intervalos e que os extremos são níveis: com $L$ par não há nível exatamente no centro da faixa (3 bits em [−1, 1] dão níveis ±1/7, ±3/7, ±5/7, ±1)."
+    },
+    {
+      "tex": "y = \\begin{cases} q\\,\\operatorname{round}(u/q), & q > 0 \\ \\ (\\text{legado}) \\\\ u, & q < 0 \\end{cases}",
+      "text": "Modo legado, usado só quando o campo `q` é diferente de 0 (modelos antigos)."
+    },
+    {
+      "tex": "T_s > 0:\\quad y(t) = Q\\big(u(t_n)\\big), \\quad t_n \\le t < t_{n+1}, \\qquad t_n = n\\,T_s",
+      "text": "Com `Ts` > 0 o bloco lê a entrada a cada $T_s$, quantiza e segura até a próxima amostra (A/D com amostra e retenção). A primeira amostra é em $t = 0$. Com `Ts` = 0 não há amostragem própria: o bloco quantiza a cada passo e a saída herda a taxa da entrada."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período de amostragem, em segundos. 0 (padrão) = sem amostragem própria (quantiza a cada passo; se a entrada for discreta, a saída também é, com a mesma taxa). > 0 = amostra, quantiza e segura; múltiplo inteiro do passo da simulação (eventos desligados).",
+        "example": "1/20e3"
+      },
+      "bits": {
+        "text": "Resolução $b$ em bits. Mesmo ajuste que `levels` ($L = 2^b$): mudar um no inspetor reescreve o outro quando o valor é constante. Pode ser fracionário (1,5 bit = 2,83 níveis).",
+        "example": "12"
+      },
+      "levels": {
+        "text": "Número de níveis $L$ (> 1). É o valor que o motor usa. Com uma expressão de variáveis em `bits`, confira `levels` à mão (o inspetor só sincroniza constantes).",
+        "example": "4096"
+      },
+      "inMin": {
+        "text": "Limite inferior da faixa de entrada (fundo de escala baixo do A/D). Entradas abaixo dele dão o primeiro nível.",
+        "example": "0"
+      },
+      "inMax": {
+        "text": "Limite superior da faixa de entrada; precisa ser maior que `inMin`, senão é erro.",
+        "example": "3.3"
+      },
+      "outMin": {
+        "text": "Valor de saída do primeiro nível. Para ler o código do A/D em contagens use 0.",
+        "example": "0"
+      },
+      "outMax": {
+        "text": "Valor de saída do último nível. Para contagens use $L - 1$ (ex.: 4095 em 12 bits); para manter a escala da entrada use os mesmos valores de `inMin`/`inMax`.",
+        "example": "4095"
+      },
+      "q": {
+        "text": "Passo fixo do modo legado. 0 (padrão dos blocos novos) usa bits, níveis e faixas; > 0 faz $y = q\\,\\operatorname{round}(u/q)$ sem faixa; < 0 deixa o sinal passar.",
+        "example": "0"
+      }
+    },
+    "equations": [],
+    "notes": [
+      "`levels` ≤ 1, valores não finitos ou `inMax` ≤ `inMin` dão erro de compilação.",
+      "Sem `Ts` o bloco não tem estado (passagem direta, sem atraso). Com `Ts` > 0 também tem passagem direta: na amostra a saída já é a entrada quantizada do mesmo instante.",
+      "Com `Ts` > 0 a saída é um sinal discreto (registro em pontos) e segue as regras de taxa dos blocos amostrados.",
+      "O motor também sabe entregar o índice inteiro $i$ do nível em vez do valor (opção `dtype = 'int'`), mas o inspetor não tem esse campo; para obter o código use `outMin` = 0 e `outMax` = $L - 1$."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Quantização de 3 bits",
+      "text": "Senoide de amplitude 1 quantizada em 8 níveis em [−1, 1]: a saída anda em degraus de 2/7.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nQ1 = quantizer(u=v, y=vq, bits=3, inMin=-1, inMax=1, outMin=-1, outMax=1)\nP1 = probe(u=vq, name='vq')"
+    },
+    {
+      "title": "A/D de 10 bits amostrado a 1 kHz",
+      "text": "Entrada em [0; 3,3] V, saída em contagens de 0 a 1023. Em t = 1 ms a senoide vale 0,309 V e o código é 96; a parte negativa satura em 0.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nQ2 = quantizer(u=v, y=code, Ts=1e-3, bits=10, inMin=0, inMax=3.3, outMin=0, outMax=1023)\nP1 = probe(u=code, name='code')"
+    }
+  ],
+  "seeAlso": [
+    "sampler",
+    "zoh",
+    "saturation",
+    "mathfn"
+  ],
+  "todo": []
+}

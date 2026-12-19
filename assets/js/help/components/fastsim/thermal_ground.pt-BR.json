@@ -1,0 +1,53 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thermal_ground",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Referência térmica (0 °C)",
+  "summary": "Nó de referência da rede térmica, fixo em 0 °C. Não é a temperatura ambiente: o ambiente entra por uma «Temperatura ambiente» ou pelo «Dissipador».",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nó térmico (temperatura)",
+      "unit": "°C",
+      "text": "Ponto de ligação. A rede ligada a ele passa a ser o nó de referência térmico, com $T = 0$ °C.",
+      "example": "p=tg (ou use o nó 0 na netlist)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T_{\\text{rede}} = 0\\ ^{\\circ}\\mathrm{C}",
+      "text": "Todas as redes ligadas a uma Referência térmica viram o nó «0» da rede térmica. As temperaturas do simulador são medidas a partir desse nó, em °C; diferenças de temperatura (em K) são iguais às diferenças em °C."
+    },
+    {
+      "tex": "T = 0 \\quad\\Rightarrow\\quad \\text{(analogia)}\\ v = 0",
+      "text": "Na analogia térmica (temperatura ↔ tensão, potência ↔ corrente) é o equivalente do Terra elétrico. A rede térmica é independente da elétrica: o nó 0 térmico não é ligado ao terra elétrico."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Erro comum: ligar uma resistência térmica a esta referência pensando que é o ar ambiente. Isso fixa o lado frio em 0 °C. Para um ambiente a 25 °C use «Temperatura ambiente» (T = 25) ou o «Dissipador» (Tamb).",
+      "Toda rede térmica precisa de referência: algum elemento ligado ao nó de 0 °C (Referência térmica, Temperatura ambiente, Capacitância térmica, Dissipador, ou um terminal ligado a `0`). Sem ela a compilação para com «rede térmica sem referência (use thermal_ground/ambient)».",
+      "Vários símbolos de Referência térmica no mesmo diagrama são o mesmo nó. Na netlist do modelo de texto, ligar um pino térmico a `0` tem o mesmo efeito.",
+      "Uma rede só com fluxos e resistências (sem capacitância) também precisa de referência; as capacitâncias térmicas, o Dissipador e a Temperatura ambiente já se ligam ao nó 0 internamente e bastam como referência."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Fonte de calor sobre resistência térmica",
+      "text": "10 W em 2 K/W até a referência: o nó j fica em $10 \\cdot 2 = 20$ °C acima de 0 °C. O sinal `TS1` grava 20.",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=tg, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=tg, R=2)\nTG1 = thermal_ground(p=tg)\nTS1 = temp_sensor(p=j, T=tj)"
+    }
+  ],
+  "seeAlso": [
+    "ambient",
+    "thermal_resistor",
+    "heatsink",
+    "ground"
+  ],
+  "todo": []
+}
