@@ -133,6 +133,19 @@ try {
       assert.equal(saved, await ev(`${H}.evlmDoc.text`));
       assert.equal(await ev(`${H}.textEditor.getText()`), saved);
       console.log(`PASS  ${app}: Simulate writes the diagram into the document, the Text tab and its download are the document that ran`);
+      // the checks of the document are read after the run (evlm/checks.js) and listed under the Text tab, each with its line
+      const ckText = "evlm 1\nmodel rc_checks\n  parameters\n    Vin = param(10, unit='V')\n  end\n  netlist\n    G = ground(p=gnd)\n    V1 = vdc(p=a, n=gnd, V=Vin)\n    R1 = resistor(p=a, n=vo, R=1000)\n    C1 = capacitor(p=vo, n=gnd, C=1e-6)\n  end\n  simulation = transient(tStop=6e-3, dt=1e-6)\n  checks\n    c1 = steady(vo, min=0.98*Vin, max=1.02*Vin, after=5e-3)\n    c2 = peak(vo, max=5)\n  end\nend\n";
+      assert.equal(await ev(`${H}.openModelText(${JSON.stringify(ckText)}, 'rc-checks.evlm').ok`), true, 'a document with checks opens');
+      await ev("window.__fastSimLastResult=null;document.querySelector('#run-sim').click();true");
+      await wait(() => ev(`!document.querySelector('#run-sim').disabled && !!window.__fastSimLastResult`), 'run with checks finished');
+      const results = await ev('JSON.stringify(window.__fastSimLastResult.checks.map((c)=>[c.name,c.passed]))');
+      assert.equal(results, JSON.stringify([['c1', true], ['c2', false]]), 'the run answers its checks');
+      const listed = await ev("document.querySelector('#text-problems [data-checks]')?.textContent ?? ''");
+      assert.match(listed, /14\D+✓ c1/, `c1 passes on line 14: ${listed}`);
+      assert.match(listed, /15\D+✗ c2/, `c2 fails on line 15 with what was measured: ${listed}`);
+      assert.match(listed, /vo\D+0\D+9\.9/, `the measured range is shown: ${listed}`);
+      assert.equal(await ev("Object.keys(window.__fastSimLastResult.signals).some((n)=>n.startsWith('__ck'))"), false, 'the probes of the checks stay hidden');
+      console.log(`PASS  ${app}: the checks of a document are read after the run and listed with their lines`);
       await cdp('Page.navigate', {url: `http://127.0.0.1:${port}${path}`});
       await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready after the document run`);
     }

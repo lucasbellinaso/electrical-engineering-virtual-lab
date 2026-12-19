@@ -68,7 +68,8 @@ test('nets, submodels, libraries, code and periods', () => {
   assert.match(top.code.files['limit.c'], /float limit\(float x\)/);
   assert.equal(top.simulation.type, 'transient');
   assert.equal(top.analysis.input, 'REF.y');
-  assert.deepEqual(top.checks[3], { name: 'c4', type: 'mean', signal: 'duty', target: { expr: 'Vref/Vdc', value: 0.25 }, tol: 0.1, after: 5e-3, label: 'Razão cíclica perto de Vref/Vdc' });
+  assert.deepEqual({ ...top.checks[3], source: undefined }, { source: undefined, name: 'c4', type: 'mean', signal: 'duty', target: { expr: 'Vref/Vdc', value: 0.25 }, tol: 0.1, after: 5e-3, label: 'Razão cíclica perto de Vref/Vdc' });
+  assert.equal(top.checks[3].source.line, 55, 'a check knows its line (the page marks it there)');
 
   const sampled = `evlm 1
 model rates

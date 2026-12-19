@@ -60,6 +60,7 @@ import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
 import {evlmSaveText} from '../../assets/js/evlm/fastsim-sync.js';
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
+import {formatCheck} from '../../assets/js/evlm/checks.js';
 import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
 /** The last run of each document ({ir, model}): Simulate takes only the numbers that changed into it (fastsim-run.js). */
 const lastRuns = new WeakMap();
@@ -900,6 +901,25 @@ function showViewProblems(v) {
   const p = v.problems;
   showProblems([...p.syntax, ...p.validation.filter((e) => e.severity === 'error')], [...p.validation.filter((e) => e.severity !== 'error'), ...p.engine]);
 }
+/**
+ * The checks of the last run (evlm/checks.js) under the Text tab, each with its line in the document as it is now (found by its name,
+ * so a line moved since the run is the line shown), and in the console: ✓ or ✗, what was measured and the limit.
+ */
+function showChecks(results) {
+  const box = $('#text-problems');
+  box.querySelector('[data-checks]')?.remove();
+  if (!results?.length) { box.hidden = !box.childElementCount; return; }
+  const v = evlmDoc?.view, lines = new Map((v?.ir?.models?.[v.root]?.checks ?? []).map((c) => [c.name, c.source?.line]));
+  const passed = results.filter((r) => r.passed).length, sec = el('section', {'data-checks': ''}), ul = el('ul');
+  for (const r of results) {
+    const line = lines.get(r.name) ?? r.line, text = formatCheck(r, lang);
+    ul.append(el('li', {'data-kind': r.passed ? 'ok' : 'warn'}, line ? tr('text.checkItem', {line, text}) : text));
+    log(text, r.passed ? 'info' : 'warn');
+  }
+  sec.append(el('h4', {}, tr('text.checks', {passed, n: results.length})), ul);
+  box.append(sec); box.hidden = false;
+  log(tr('run.checks', {passed, n: results.length}), passed === results.length ? 'info' : 'warn');
+}
 /** Shows the netlist-mode notice (no diagram) in the Text tab. */
 function refreshTextState() {
   const n = $('#text-notice'), mode = !!(model.netlist && !model.diagram);
@@ -1130,6 +1150,7 @@ async function runSimulation() {
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
       if (!L || msg.figures?.length) showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
       if (!path.length) saveRunFiles(msg);
+      showChecks(msg.checks);
       window.__fastSimLastResult = msg;
     }
   };

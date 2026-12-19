@@ -110,6 +110,8 @@ class Compiler {
     out.parameters = Object.fromEntries(Object.entries(m.parameters).map(([k, p]) => [k, { value: literalOf(this.E, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.label ? { description: p.label } : {}) }]));
     out.states = { ...m.states };
     if (m.probes.length) out.probes = m.probes.map((p) => ({ name: p.name, net: p.net, ...(p.vars ? { vars: p.vars } : {}) }));
+    // checks are read after the run (evlm/checks.js); an argument written as an expression goes as its text, evaluated in the run's workspace
+    if (m.checks?.length) out.checks = m.checks.map(({ source, ...c }) => ({ ...mapValues(c, (v) => (isObj(v) && 'expr' in v ? v.expr : v)), ...(source?.line ? { line: source.line } : {}) }));
     const script = (t) => (t ? `${t.replace(/\s+$/, '')}\n` : '');
     out.scripts = { init: script(m.code.init), functions: script(m.code.functions), post: script(m.code.post) };
     if (m.simulation) { const { type, ...rest } = m.simulation; void type; out.simulation = rest; } else out.simulation = {};
@@ -238,6 +240,7 @@ function meaning(ir) {
       ...rest,
       parameters: mapValues(m.parameters, (e) => dropAt(e, [])),
       constants: mapValues(m.constants, (e) => dropAt(e, [])),
+      ...(m.checks ? { checks: m.checks.map((x) => dropAt(x, [])) } : {}),
       ports: (m.ports ?? []).map((x) => dropAt(x, ['line'])),
       components: (m.components ?? []).map((c) => dropAt(c, ['line'])),
     };

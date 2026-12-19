@@ -3043,6 +3043,7 @@
         "assets/js/engineering-notation.js",
         "assets/js/evlm/catalog-data.js",
         "assets/js/evlm/catalog.js",
+        "assets/js/evlm/checks.js",
         "assets/js/evlm/compile-fastsim.js",
         "assets/js/evlm/edit.js",
         "assets/js/evlm/expand.js",

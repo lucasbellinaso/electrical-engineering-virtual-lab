@@ -78,7 +78,7 @@ self.onmessage = async (ev) => {
     add(r.t);
     for (const v of Object.values(r.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
     for (const v of Object.values(r.times ?? {})) add(v);
-    self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: r.figures, stats: r.stats, output: r.output, sigInfo: r.sigInfo, workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
+    self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: r.figures, stats: r.stats, output: r.output, sigInfo: r.sigInfo, checks: r.checks, workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
   } catch (e) {
     self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) });
   }

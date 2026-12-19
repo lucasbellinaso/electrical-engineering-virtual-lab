@@ -338,6 +338,7 @@ export function flattenModel(model, library) {
     scripts: { init: model.scripts?.init ?? '', functions: model.scripts?.functions ?? '', post: model.scripts?.post ?? '' },
     simulation: { ...DEFAULT_SIM, ...(model.simulation ?? {}) }, components: [], nets: [],
     probes: Array.isArray(model.probes) ? model.probes.map((p) => ({ net: String(p?.net ?? ''), name: String(p?.name ?? ''), ...(Array.isArray(p?.vars) && p.vars.length ? { vars: p.vars.map(String) } : {}) })) : [],
+    checks: Array.isArray(model.checks) ? structuredCloneSafe(model.checks) : [],   // read after the run (runner.js, evlm/checks.js); the root's only
   };
   if ('motorCoupling' in flat.simulation && !('physicalCoupling' in model.simulation)) flat.simulation.physicalCoupling = flat.simulation.motorCoupling;
   delete flat.simulation.motorCoupling;

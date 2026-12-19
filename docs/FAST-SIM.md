@@ -823,7 +823,7 @@ sem `j`, as perdas são calculadas mas não há `Tj`. Cada domínio precisa de r
 
 **APIs.** `flattenModel(model, library?)`, `validateModel(model)` -> `{ok, errors, warnings, flat}`, `compileModel(flat, {params:{id:{param:valor}}, states:{nome:valor}}, {scriptHost})` -> plano,
 `simulate(plano, {scriptHost, onProgress, signal, onLog})` -> `{t, signals, times, rates, stats:{mechDecimation, thermalDecimation, steps, wallMs, topologies, cacheHits, cacheMisses, scriptCalls}}`,
-`runModel(model, params, {loader, onProgress, onLog, signal})` (async; init -> funções -> simulação -> post). Limitações: complexo só nos blocos listados na seção 3 (sensores e redes físicas não têm complexo); `functions` não enxerga o workspace do `init`
+`runModel(model, params, {loader, onProgress, onLog, signal})` (async; init -> funções -> simulação -> post -> `checks`). Com `model.checks` (a seção `checks` de um `.evlm`, docs/evlm/README.md), o resultado traz `checks`: `[{name, type, passed, measured, limit, reason?}]`, do avaliador `assets/js/evlm/checks.js`; não rodam no modo contínuo nem nas varreduras. Limitações: complexo só nos blocos listados na seção 3 (sensores e redes físicas não têm complexo); `functions` não enxerga o workspace do `init`
 (passe ganhos pelo vetor de estado `states`); acoplamento entre domínios com atraso de um passo.
 
 ### Domínio contínuo, discretizado e discreto (`tf`, `ss`, `integrator`)

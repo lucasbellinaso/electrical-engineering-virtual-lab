@@ -198,7 +198,7 @@ class ModelExpander {
     });
     ir.checks = calls(this.section(items, 'checks')).map((s) => ({ name: s.name, type: s.value.callee, ...(s.value.args[0] ? { signal: formatExpr(s.value.args[0]) } : {}),
       ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.value.type === 'string' ? k.value.value : k.value.type === 'number' || (k.value.type === 'unary' && k.value.value.type === 'number')
-        ? valueOf(k.value, this.lookup) : exprEntry(k.value, this.lookup)])) }));   // an expression keeps its text: the window may change the parameters
+        ? valueOf(k.value, this.lookup) : exprEntry(k.value, this.lookup)])), source: this.source(s) }));   // an expression keeps its text: the window may change the parameters
     const layout = calls(this.section(items, 'layout')).filter((s) => s.value.callee === 'place');
     // S(2) = place(...): the position of one instance of an array
     const instance = (name, index) => (index ? `${name}(${index.map((i) => tryEval(i, this.lookup) ?? formatExpr(i)).join(',')})` : name);

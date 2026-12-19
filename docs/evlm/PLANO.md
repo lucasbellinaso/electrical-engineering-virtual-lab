@@ -40,6 +40,12 @@ Ordem aprovada em 19/12/2026 para as etapas 7 a 9: blocos `script` e `simple_c` 
 (parte da 8), AI Connection e linha de comando (9), `simulate()` no EEVL Scripts (resto da 8) e janela automática de parâmetros (resto
 da 7). Cada item é uma PR independente para a main.
 
+O avaliador dos `checks` (`assets/js/evlm/checks.js`) é puro: recebe os checks com os argumentos já em números e os sinais gravados, e
+devolve, para cada um, passou ou não, o valor medido e o limite. O runner do Fast Sim grava as redes e os pinos que os checks leem (sondas
+ocultas), avalia em EEVL Scripts os limites escritos como expressão e as expressões de `expect`, e devolve `r.checks`; a página lista os
+resultados sob a aba Texto, com a linha de cada um, e no console. A linha de comando, as ferramentas da IA e `simulate()` usam o mesmo
+resultado.
+
 ## Contrato dos blocos programáveis
 
 Quatro modalidades rodam código próprio dentro de uma simulação: `script` (função do EEVL Scripts), `simple_c` (corpo de uma função C),
