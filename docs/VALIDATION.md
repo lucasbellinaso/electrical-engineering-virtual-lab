@@ -46,6 +46,7 @@ Nova amostra de compatibilidade com arquivos SPICE da Diodes Inc.: [resultados e
 | Eletrostática | [electrostatics.md](validation/electrostatics.md) | soluções analíticas (Coulomb, Gauss), E = −∇V, simetria e superposição; sem FEM nem medições |
 | Modulação digital M-ária | [digital-modulation.md](validation/digital-modulation.md) | função Q/erfc por quadratura, normalização/Gray, Craig, Cho–Yoon, erro de fase e consistência Monte Carlo; sem hardware de RF |
 | ADC: Amostragem e quantização | [adc-sampling-quantization.md](validation/adc-sampling-quantization.md) | quantizadores mid-tread/mid-rise/truncate, aliasing analítico/FFT, SQNR/ENOB e filtro Butterworth 2ª ordem; sem hardware de aquisição |
+| SisoApp (cadeia de cálculo) | [siso-python-control.md](validation/siso-python-control.md) | python-control 0.10.2 em 11 casos: margens (com atraso exato), polos de malha fechada e degrau; sem distúrbios, lugar das raízes ou família; classificação no catálogo inalterada |
 | Legados | [INTEGRATION.md](INTEGRATION.md) e [SISO.md](SISO.md) | preservação; classificação experimental |
 
 Não transferir a evidência de um modelo a outro. API disponível em [API.md](API.md).

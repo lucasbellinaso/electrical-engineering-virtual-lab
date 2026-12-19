@@ -182,7 +182,7 @@ aviso quando o erro em regime é lido antes da acomodação. Próximas etapas, n
 4. **Idiomas nativos e LaTeX:** substituir a sobreposição de textos por i18n pt-BR/en/es e
    renderizar equações com KaTeX.
 5. **Apresentador nativo** no lugar do espelhamento do iframe.
-6. **Validação** com referências independentes (python-control) para margens, raízes e respostas.
+6. **Validação** com referências independentes (python-control) para margens, raízes e respostas. Primeira comparação entregue em 19/12/2026 ([relatório](docs/validation/siso-python-control.md)).
 7. **AI Connection:** ferramenta do SISO sobre a API do aplicativo.
 8. **Atraso exato na malha fechada:** o EEVL Scripts já tem atrasos internos (etapa 2: `feedback` e paralelo com
    atraso contínuo, resposta em frequência exata e simulação com memória do atraso, `core/delay-lft.js`). Falta o
