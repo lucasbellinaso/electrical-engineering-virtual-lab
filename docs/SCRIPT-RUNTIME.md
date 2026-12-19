@@ -218,9 +218,23 @@ Gp = pade(G, 4);                            % aproximação racional
   `c2d` (ZOH modificado: estado aumentado com a amostra anterior, exato nas amostras para entrada constante por partes;
   os demais métodos exigem atraso múltiplo de Ts), `d2c` e `d2d`.
 - **Séries e malhas:** série soma atrasos; paralelo exige atrasos iguais. Em tempo discreto, `feedback` e paralelo com
-  atrasos diferentes incorporam z^{−d} à parte racional (exato). Em tempo contínuo, `feedback`, paralelo com atrasos
-  diferentes e inversa dão erro (`sysDelayCombine`/`sysDelayNotSupported`): exigem atrasos internos, previstos para a
-  etapa 2; até lá use `pade(sys, N)`.
+  atrasos diferentes incorporam z^{−d} à parte racional (exato). Em tempo contínuo, inversa dá erro
+  (`sysDelayNotSupported`); `feedback`, paralelo com atrasos diferentes e série com sistemas desse tipo produzem
+  **atrasos internos** (etapa 2, abaixo).
+- **Atrasos internos (etapa 2, SISO contínuo):** representação LFT `ẋ = Ax + B1u + B2w`, `y = C1x + D11u + D12w`,
+  `z = C2x + D21u + D22w`, `w_i(t) = z_i(t − τ_i)` (`core/delay-lft.js`, como os *internal delays* do MATLAB); o
+  sistema é `ss` com propriedade `InternalDelay` (coluna τ, s). Laço algébrico mal posto (1 ∓ D11g·D11h = 0) dá erro.
+  Exatos: `evalfr`, `freqresp`, `bode`, `nyquist`, `nichols` (H = G11 + G12Δ(I − G22Δ)⁻¹G21, Δ = diag(e^{−sτ_i}); fase de
+  `bode`/`nichols` desembrulhada na grade, que por padrão tem 50 pontos por década) e `dcgain` (limite s → 0⁺ quando
+  há integrador interno cancelado pela malha). `step`, `impulse`, `lsim` e `stepinfo`: estado inicial nulo, t uniforme
+  a partir de 0; u com ZOH, sinais atrasados interpolados linearmente da história com limites laterais (os saltos de u
+  são preservados) e aplicados como rampa em subpassos h/m ≤ τ_min/2; exato quando os sinais atrasados são afins por
+  partes nos subpassos (ex.: degrau em `feedback(e^{−s}/s, 1)` em [0, 3], erro ~1e−15), senão erro O(h²) (teste de
+  convergência). Tempo padrão: o do degrau da aproximação de Padé de ordem 3. `pade(sys, N)` troca cada atraso pela
+  aproximação e devolve `ss` racional. Dão `sysDelayNotSupported`: `pole`, `zero`, `pzmap`, `damp`, `isstable`,
+  `margin`, `rlocus`, `minreal`, conversões (`tf`, `zpk`, `c2d`...), propriedades `num`/`den`/`A`..., `initial` e
+  projeto (o sistema tem infinitos polos; use `pade`). `order` dá o número de estados de A. Testes:
+  `tests/core-delay-lft.test.mjs` e `tests/script-internal-delay.test.mjs`.
 - **Ignoram o atraso, como o MATLAB:** `pole`, `zero`, `pzmap`, `damp`, `dcgain`, `isstable`, `order`, `tfdata`,
   `zpkdata`, `ssdata` e `initial` (o atraso é só de entrada). `rlocus` e as funções de projeto (`ctrb`, `obsv`, `lqr`,
   `place`...) recebendo sistema com atraso dão erro.

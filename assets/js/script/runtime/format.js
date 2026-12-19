@@ -67,6 +67,7 @@ const SYS_TEXTS = {
     ssCt: 'Modelo em espaço de estados de tempo contínuo.', ssDt: 'Modelo em espaço de estados de tempo discreto.',
     gain: 'Ganho estático.', ts: (T) => `Tempo de amostragem: ${T} segundos`,
     delay: (d, dt) => `Atraso de entrada: ${d} ${dt ? 'amostra(s)' : 'segundos'}`,
+    internal: (n, k, taus) => `Modelo contínuo com atrasos internos: ${n} estado(s), ${k} atraso(s) interno(s) [${taus}] segundos.\nResposta em frequência e simulação exatas; use pade(G, N) para uma aproximação racional.`,
   },
   en: {
     tfCt: 'Continuous-time transfer function.', tfDt: 'Discrete-time transfer function.',
@@ -74,6 +75,7 @@ const SYS_TEXTS = {
     ssCt: 'Continuous-time state-space model.', ssDt: 'Discrete-time state-space model.',
     gain: 'Static gain.', ts: (T) => `Sample time: ${T} seconds`,
     delay: (d, dt) => `Input delay: ${d} ${dt ? 'sample(s)' : 'seconds'}`,
+    internal: (n, k, taus) => `Continuous-time model with internal delays: ${n} state(s), ${k} internal delay(s) [${taus}] seconds.\nExact frequency response and simulation; use pade(G, N) for a rational approximation.`,
   },
   es: {
     tfCt: 'Función de transferencia de tiempo continuo.', tfDt: 'Función de transferencia de tiempo discreto.',
@@ -81,6 +83,7 @@ const SYS_TEXTS = {
     ssCt: 'Modelo en espacio de estados de tiempo continuo.', ssDt: 'Modelo en espacio de estados de tiempo discreto.',
     gain: 'Ganancia estática.', ts: (T) => `Tiempo de muestreo: ${T} segundos`,
     delay: (d, dt) => `Retardo de entrada: ${d} ${dt ? 'muestra(s)' : 'segundos'}`,
+    internal: (n, k, taus) => `Modelo continuo con retardos internos: ${n} estado(s), ${k} retardo(s) interno(s) [${taus}] segundos.\nRespuesta en frecuencia y simulación exactas; use pade(G, N) para una aproximación racional.`,
   },
 };
 
@@ -376,6 +379,10 @@ function ssBlock(label, M, rows, rl, cl, dig) {
 function sysBody(s, spec, lang) {
   const T = SYS_TEXTS[resolveLang(lang)];
   const dig = spec.dec === 4 ? 4 : 15;
+  if (s.internal) {
+    const L = s.internal;
+    return [' ', T.internal(L.A.length, L.tau.length, L.tau.map((t) => String(+t.toPrecision(dig))).join(' ')), ' '].join('\n');
+  }
   const dt = s.Ts > 0;
   const v = dt ? 'z' : 's';
   const lines = [' '];

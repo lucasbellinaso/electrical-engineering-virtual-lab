@@ -50,6 +50,7 @@ import {
 } from '../../core/control.js';
 import { tf2zpk, zpk2tf, minreal as cMinreal } from '../../core/analysis.js';
 import { ptrim } from '../../core/polynomial.js';
+import * as LFT from '../../core/delay-lft.js';
 import { inv as mInv, msolve } from '../../core/matrix.js';
 
 const RANK = { tf: 1, zpk: 2, ss: 3 };
@@ -117,11 +118,42 @@ function absorbDiscrete(s) {
   return seriesSame(stripDelay(s), asKind(zd, s.kind));
 }
 
-/** Erro padrão para funções e operações que ainda não aceitam atraso. */
+/** Erro padrão para funções e operações que ainda não aceitam atraso (de entrada ou interno). */
 export function noDelay(s, name) {
-  if (delayOf(s) > 0) fail('sysDelayNotSupported', { name });
+  if (delayOf(s) > 0 || s.internal) fail('sysDelayNotSupported', { name });
   return s;
 }
+
+// ---- atrasos internos (etapa 2, SISO contínuo; core/delay-lft.js) -------------------------------
+// Série, paralelo com atrasos diferentes e realimentação de sistemas contínuos com atraso produzem um sistema
+// ss com o campo `internal` (LFT com os canais de atraso). core guarda só a parte racional G11 (atrasos internos
+// tratados como zero não são o sistema!): por isso tfCore/zpkCore/ssCore recusam esses sistemas e cada função
+// que os aceita usa `internal` explicitamente.
+
+export const hasInternal = (s) => Boolean(s && s.internal);
+
+/** Recusa sistema com atrasos internos (sysDelayNotSupported com internal: true). */
+export function noInternal(s, name) {
+  if (s.internal) fail('sysDelayNotSupported', { name, internal: true });
+  return s;
+}
+
+/** LFT de um sistema SISO contínuo (com atraso de entrada, interno ou nenhum). Impróprio: sysImproper. */
+export function lftOf(s, name = 'feedback') {
+  if (s.internal) return s.internal;
+  needSISO(s, name);
+  const c = ssCore(stripDelay(s), name);
+  return LFT.fromIODelay({ A: c.A, B: c.B, C: c.C.length ? c.C : [[]], D: c.D[0][0] }, delayOf(s));
+}
+
+/** Sistema a partir de um LFT: sem atrasos vira ss racional; com atrasos, ss com `internal`. */
+export function fromLFT(L, name = 'feedback') {
+  if (!L.tau.length) return makeSS(L.A, L.B1.map((v) => [v]), [L.C1], [[L.D11]], 0, name);
+  const base = makeSS(L.A, L.B1.map((v) => [v]), [L.C1], [[L.D11]], 0, name);
+  return deepFreeze({ ...base, internal: L });
+}
+
+const needsLFT = (a, b) => !(a.Ts > 0) && (a.internal || b.internal);
 
 export const makeTF = (num, den, Ts = 0, name = 'tf') => guard(name, () => wrap('tf', cTf(num, den, Ts)));
 export const makeZPK = (z, p, k, Ts = 0, name = 'zpk') => guard(name, () => wrap('zpk', cZpk(z, p, k, Ts)));
@@ -152,6 +184,7 @@ export function isStatic(s) {
 /** Núcleo TF {num, den, dt?} de um sistema SISO (qualquer forma). */
 export function tfCore(s, name = 'tf') {
   needSISO(s, name);
+  noInternal(s, name);
   const c = s.core;
   if (s.kind === 'tf') return c;
   if (s.kind === 'zpk') return withDt(guard(name, () => zpk2tf(c.z, c.p, c.k)), s.Ts);
@@ -162,6 +195,7 @@ export function tfCore(s, name = 'tf') {
 /** Núcleo ZPK {z, p, k, dt?} de um sistema SISO. */
 export function zpkCore(s, name = 'zpk') {
   needSISO(s, name);
+  noInternal(s, name);
   if (s.kind === 'zpk') return s.core;
   const t = tfCore(s, name);
   return withDt(guard(name, () => tf2zpk(t.num, t.den)), s.Ts);
@@ -169,6 +203,7 @@ export function zpkCore(s, name = 'zpk') {
 
 /** Núcleo SS {A, B, C, D, dt?}; tf e zpk impróprios dão sysImproper. */
 export function ssCore(s, name = 'ss') {
+  noInternal(s, name);
   if (s.kind === 'ss') return s.core;
   const t = tfCore(s, name);
   if (t.num.length > t.den.length) fail('sysImproper', { name });
@@ -347,6 +382,7 @@ function seriesSame(f, s) {
 /** s*f: f primeiro, s depois. Exige saídas de f = entradas de s. Atrasos se somam (SISO). */
 export function seriesSys(f, s, sym = '*') {
   dimCheck(sym, s, f, s.nin === f.nout);
+  if (needsLFT(f, s)) return guard(sym, () => fromLFT(LFT.series(lftOf(f, sym), lftOf(s, sym)), sym));
   const d = delayOf(f) + delayOf(s);
   const r = seriesSame(stripDelay(f), stripDelay(s));
   return d ? withDelay(r, d, sym) : r;
@@ -371,12 +407,12 @@ export function parallelSys(a, b, sym = '+') {
   dimCheck(sym, a, b, a.nin === b.nin && a.nout === b.nout);
   if (delayOf(a) !== delayOf(b) && a.Ts > 0) return parallelSame(absorbDiscrete(a), absorbDiscrete(b));
   const d = delayOf(a);
-  if (d !== delayOf(b)) fail('sysDelayCombine', { op: sym });
+  if (needsLFT(a, b) || d !== delayOf(b)) return guard(sym, () => fromLFT(LFT.parallel(lftOf(a, sym), lftOf(b, sym)), sym));
   const r = parallelSame(stripDelay(a), stripDelay(b));
   return d ? withDelay(r, d, sym) : r;
 }
 
-export const negateSys = (s) => { const r = wrap(s.kind, cNegate(s.core)); return delayOf(s) ? withDelay(r, delayOf(s), '-') : r; };
+export const negateSys = (s) => { if (s.internal) return fromLFT(LFT.negate(s.internal), '-'); const r = wrap(s.kind, cNegate(s.core)); return delayOf(s) ? withDelay(r, delayOf(s), '-') : r; };
 
 export function invSys(s) {
   noDelay(s, 'inv');   // a inversa de um atraso não é causal
@@ -396,7 +432,9 @@ export function invSys(s) {
 export function feedbackSame(G, H, sign) {
   dimCheck('feedback', G, H, G.nout === H.nin && G.nin === H.nout);
   if ((delayOf(G) || delayOf(H)) && G.Ts > 0) return feedbackSame(absorbDiscrete(G), absorbDiscrete(H), sign);
-  if (delayOf(G) || delayOf(H)) fail('sysDelayCombine', { op: 'feedback' });
+  if (delayOf(G) || delayOf(H) || G.internal || H.internal) {
+    return guard('feedback', () => fromLFT(LFT.feedback(lftOf(G, 'feedback'), lftOf(H, 'feedback'), sign), 'feedback'));
+  }
   if (G.kind === 'ss') return feedbackSS(G, H, sign);
   const tg = tfCore(G);
   const th = tfCore(H);
@@ -418,6 +456,12 @@ export function powerSys(s, n) {
     return gainSys({ rows: ident(s.nin), r: s.nin, c: s.nin }, s.nin === 1 ? s.kind : 'ss', s.Ts);
   }
   if (s.nin !== s.nout) fail('sysDimMismatch', { op: '^', a: dimStr(s), b: dimStr(s) });
+  if (s.internal) {
+    if (n < 0) invSys(s);   // erro: a inversa de um atraso não é causal
+    let r = s;
+    for (let i = 1; i < n; i++) r = seriesSys(r, s, '^');
+    return r;
+  }
   let base = n < 0 ? invSys(s) : stripDelay(s);
   let k = Math.abs(n);
   let result = null;
@@ -432,6 +476,7 @@ export function powerSys(s, n) {
 /** minreal: cancela polos e zeros em tf/zpk e, em ss SISO, passa por tf e volta (realização mínima). */
 export function minrealSys(s, tol) {
   needSISO(s, 'minreal');
+  noInternal(s, 'minreal');
   const t = tfCore(s, 'minreal');
   const r = guard('minreal', () => (tol === undefined ? cMinreal(t) : cMinreal(t, tol)));
   let out;
@@ -482,7 +527,8 @@ export function sysOp(op, a, b) {
       return powerSys(a, m.re[0]);
     }
     case 'eq': case 'ne': {
-      const same = isSys(a) && isSys(b) && a.kind === b.kind && a.Ts === b.Ts && delayOf(a) === delayOf(b) && JSON.stringify(a.core) === JSON.stringify(b.core);
+      const same = isSys(a) && isSys(b) && a.kind === b.kind && a.Ts === b.Ts && delayOf(a) === delayOf(b) && JSON.stringify(a.core) === JSON.stringify(b.core)
+        && JSON.stringify(a.internal || null) === JSON.stringify(b.internal || null);
       return op === 'eq' ? same : !same;
     }
     case 'times': case 'rdivide': case 'ldivide': case 'power':
@@ -494,7 +540,7 @@ export function sysOp(op, a, b) {
 
 // ---- propriedades (G.num, G.A, ...) -------------------------------------------------------------
 
-export const PROPERTIES = ['num', 'den', 'z', 'p', 'k', 'A', 'B', 'C', 'D', 'Ts', 'nin', 'nout', 'InputDelay', 'OutputDelay', 'IODelay'];
+export const PROPERTIES = ['num', 'den', 'z', 'p', 'k', 'A', 'B', 'C', 'D', 'Ts', 'nin', 'nout', 'InputDelay', 'OutputDelay', 'IODelay', 'InternalDelay'];
 
 export function rowsToValue(rows, r, c) {
   const m = makeMatrix(r, c);
@@ -520,6 +566,7 @@ export function sysProperty(s, name) {
     case 'nin': return s.nin;
     case 'nout': return s.nout;
     case 'InputDelay': return delayOf(s);
+    case 'InternalDelay': return vectorToValue(s.internal ? s.internal.tau : [], true);
     case 'OutputDelay': case 'IODelay': return 0;   // somados em InputDelay (divergência 10)
     case 'num': return vectorToValue(tfCore(s, 'num').num);
     case 'den': return vectorToValue(tfCore(s, 'den').den);

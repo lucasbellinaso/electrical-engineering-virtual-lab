@@ -65,7 +65,10 @@
 //      impulse, lsim e stepinfo (core/timeresp.js) e c2d/d2c/d2d (ZOH modificado para atraso fracionário;
 //      demais métodos exigem atraso múltiplo de Ts). Ignoram o atraso, como o MATLAB: pole, zero, pzmap, damp,
 //      dcgain, isstable, order, tfdata/zpkdata/ssdata e initial (atraso só de entrada). Dão erro com atraso:
-//      feedback, paralelo com atrasos diferentes, inversa, rlocus e as funções de projeto (ctrb, obsv, lqr...).
+//      inversa, rlocus e as funções de projeto (ctrb, obsv, lqr...). Etapa 2: feedback e paralelo com atrasos
+//      diferentes (contínuo) geram atrasos internos (sys.internal, core/delay-lft.js): frequência e dcgain exatos,
+//      step/impulse/lsim/stepinfo simulados com memória do atraso, pade(sys, N) racionaliza; pole, zero, margin,
+//      conversões e projeto dão erro (ver SCRIPT-RUNTIME.md).
 
 import { fail } from './errors.js';
 import { entry } from './fnlib.js';
@@ -83,6 +86,46 @@ import { care as cCare, dare as cDare, lqr as cLqr, dlqr as cDlqr, lqe as cLqe, 
 import { logspace } from '../../core/numeric.js';
 import { mmul, madd, mscale, msolve, eye } from '../../core/matrix.js';
 import { pade as cPade } from '../../core/control.js';
+import * as LFT from '../../core/delay-lft.js';
+
+// ---- atrasos internos (etapa 2): resposta em frequência e no tempo pelo LFT (core/delay-lft.js) ------
+
+/** [re[], im[]] de H(jω) exata para um sistema com atrasos internos. */
+function internalFR(s, w, name) {
+  const re = [], im = [];
+  S.guard(name, () => w.forEach((wk) => { const v = LFT.evaluate(s.internal, { re: 0, im: wk }); re.push(v.re); im.push(v.im); }));
+  return [re, im];
+}
+
+/** Fase em graus desembrulhada ao longo de w (a grade precisa ser densa o bastante perto de cada salto). */
+function unwrapDeg(re, im) {
+  const out = [];
+  let prev = null;
+  for (let k = 0; k < re.length; k++) {
+    let ph = Math.atan2(im[k], re[k]) * R2D;
+    if (prev !== null) ph -= 360 * Math.round((ph - prev) / 360);
+    out.push(ph);
+    prev = ph;
+  }
+  return out;
+}
+
+/** Grade padrão: autovalores de A do LFT e 1/τ de cada atraso; 50 pontos por década para acompanhar a fase dos atrasos. */
+function internalOmega(s) {
+  const L = s.internal;
+  const m = [...(L.A.length ? eigvals(L.A) : []), ...L.tau.map((t) => [1 / t, 0])].map(mag).filter((x) => x > 0 && Number.isFinite(x));
+  const lo = 10 ** (Math.floor(Math.log10(Math.min(...m))) - 1);
+  const hi = 10 ** (Math.ceil(Math.log10(Math.max(...m))) + 1);
+  const a = Math.log10(lo), b = Math.log10(hi);
+  return logspace(a, b, Math.max(2, Math.round((b - a) * 50) + 1));
+}
+
+/** Instantes padrão: os do degrau da aproximação de Padé de ordem 3 (mesma heurística de step), passo uniforme. */
+function internalTime(s, name) {
+  const P = S.guard(name, () => LFT.pade(s.internal, 3));
+  const r = S.guard(name, () => cStep({ A: P.A, B: P.B, C: P.C, D: P.D }));
+  return r.t;
+}
 
 export const ENTRIES = [];
 
@@ -335,6 +378,7 @@ ENTRIES.push(
 // ---- polos, zeros e propriedades ----------------------------------------------------------------
 
 function polePairs(s) {
+  S.noInternal(s, 'pole');   // os polos de um sistema com atraso interno são infinitos (quase-polinômio)
   if (s.kind === 'ss') return s.core.A.length ? eigvals(s.core.A) : [];
   if (s.kind === 'zpk') return s.core.p.map((z) => [z[0], z[1]]);
   return pRoots(s.core.den);
@@ -373,6 +417,7 @@ function dampFn(a) {
 
 function dcgainFn(a) {
   const s = needSys(a[0], 'dcgain');
+  if (s.internal) return [S.guard('dcgain', () => LFT.dcgain(s.internal))];
   if (!S.isSISO(s) && s.kind === 'ss') {
     const { A, B, C, D } = s.core;
     const n = A.length;
@@ -418,7 +463,7 @@ ENTRIES.push(
   entry({
     name: 'order', fn: (a) => {
       const s = needSys(a[0], 'order');
-      return [s.kind === 'ss' ? s.core.A.length : s.kind === 'zpk' ? s.core.p.length : s.core.den.length - 1];
+      return [s.internal ? s.internal.A.length : s.kind === 'ss' ? s.core.A.length : s.kind === 'zpk' ? s.core.p.length : s.core.den.length - 1];
     },
     onComplex: 'n/a', doc: 'Ordem do sistema: grau do denominador (tf), número de polos (zpk) ou de estados (ss).', example: 'order(G)',
   }),
@@ -486,7 +531,7 @@ function refineResonances(t, grid, lo, hi) {
 }
 
 function freqVec(s, v, name) {
-  const w = v === undefined ? defaultOmega(s) : realVec(v, name, 'w');
+  const w = v === undefined ? (s.internal ? internalOmega(s) : defaultOmega(s)) : realVec(v, name, 'w');
   if (w.length === 0) bad(name, 'w não pode ser vazio.');
   return w;
 }
@@ -530,6 +575,10 @@ ENTRIES.push(
       S.needSISO(s, 'evalfr');
       const [pt] = pairsVec(a[1], 'evalfr', 's');
       if (!pt || pairsVec(a[1], 'evalfr', 's').length !== 1) bad('evalfr', 's deve ser um escalar.');
+      if (s.internal) {
+        const v = S.guard('evalfr', () => LFT.evaluate(s.internal, { re: pt[0], im: pt[1] }));
+        return [toMatrix(a[1]).im !== null ? S.pairsToValue([[v.re, v.im]]) : v.re];
+      }
       const t = S.tfCore(s, 'evalfr');
       let r = S.guard('evalfr', () => cEvalfr(t, pt));
       if (S.delayOf(s) > 0) {   // e^{−sτ} (contínuo) ou z^{−d} (discreto) no ponto dado
@@ -550,6 +599,7 @@ ENTRIES.push(
       const s = needSys(a[0], 'freqresp');
       S.needSISO(s, 'freqresp');
       const w = freqVec(s, a[1], 'freqresp');
+      if (s.internal) { const [re, im] = internalFR(s, w, 'freqresp'); return [S.pairsToValue(re.map((x, i) => [x, im[i]]))]; }
       const r = S.guard('freqresp', () => cFreqresp(S.tfCore(s, 'freqresp'), w));
       const [re, im] = delayRotate(s, w, r.re, r.im);
       return [S.pairsToValue(re.map((x, i) => [x, im[i]]))];
@@ -562,6 +612,7 @@ ENTRIES.push(
       const s = needSys(a[0], 'bode');
       S.needSISO(s, 'bode');
       const w = freqVec(s, a[1], 'bode');
+      if (s.internal) { const [re, im] = internalFR(s, w, 'bode'); return [col(re.map((x, i) => Math.hypot(x, im[i]))), col(unwrapDeg(re, im)), col(w)]; }
       const r = S.guard('bode', () => cBode(S.tfCore(s, 'bode'), w, { deg: true }));
       const tau = S.delaySeconds(s);   // fase do atraso somada analiticamente (sem desembrulhar)
       return [col(r.mag), col(tau > 0 ? r.phase.map((ph, k) => ph - w[k] * tau * R2D) : r.phase), col(w)];
@@ -574,6 +625,7 @@ ENTRIES.push(
       const s = needSys(a[0], 'nyquist');
       S.needSISO(s, 'nyquist');
       const w = freqVec(s, a[1], 'nyquist');
+      if (s.internal) { const [re, im] = internalFR(s, w, 'nyquist'); return [col(re), col(im), col(w)]; }
       const r = S.guard('nyquist', () => cNyquist(S.tfCore(s, 'nyquist'), w));
       const [re, im] = delayRotate(s, r.w, r.re, r.im);
       return [col(re), col(im), col(r.w)];
@@ -587,6 +639,7 @@ ENTRIES.push(
       const s = needSys(a[0], 'nichols');
       S.needSISO(s, 'nichols');
       const w = freqVec(s, a[1], 'nichols');
+      if (s.internal) { const [re, im] = internalFR(s, w, 'nichols'); return [col(re.map((x, i) => Math.hypot(x, im[i]))), col(unwrapDeg(re, im)), col(w)]; }
       const r = S.guard('nichols', () => cBode(S.tfCore(s, 'nichols'), w, { deg: true }));
       const tau = S.delaySeconds(s);
       return [col(r.mag), col(tau > 0 ? r.phase.map((ph, k) => ph - w[k] * tau * R2D) : r.phase), col(w)];
@@ -659,6 +712,7 @@ function out3(r, p, n) {
 
 /** Núcleo de step/impulse/lsim/initial: roda o core, ou o caso estático (sem estados). */
 function simulate(name, s, kind, t, extra) {
+  if (s.internal) return simulateInternal(name, s, kind, t, extra);
   const c0 = S.ssCore(s, name);
   // Atraso de entrada (divergência 23): o core simula u(t − τ); initial não depende dele.
   const d = kind === 'initial' ? 0 : S.delayOf(s);
@@ -686,6 +740,23 @@ function simulate(name, s, kind, t, extra) {
     return cLsim(c, extra.u, t, extra.x0);
   });
   return out3(r, p, n);
+}
+
+/**
+ * step/impulse/lsim de sistema com atrasos internos (core delay-lft.simulate): estado inicial nulo, t uniforme
+ * começando em 0. Sem a saída x (o estado inclui a história dos atrasos).
+ */
+function simulateInternal(name, s, kind, t, extra) {
+  if (kind === 'initial') S.noInternal(s, name);
+  if (extra && extra.x0 && extra.x0 !== 0) bad(name, 'x0 não é aceito em sistemas com atrasos internos.');
+  const tv = t === undefined ? internalTime(s, name) : t;
+  if (tv.length < 2 || tv[0] !== 0) bad(name, 't deve começar em 0 e ter ao menos dois instantes.');
+  const h = tv[1] - tv[0];
+  if (!tv.every((x, k) => Math.abs(x - k * h) <= 1e-9 * Math.max(1, Math.abs(x)))) bad(name, 't deve ser uniforme.');
+  if (kind === 'lsim' && extra.u.length !== tv.length) bad(name, `u deve ter uma linha por instante de t (u tem ${extra.u.length}, t tem ${tv.length}).`);
+  const u = kind === 'lsim' ? extra.u : tv.map(() => 1);
+  const r = S.guard(name, () => LFT.simulate(s.internal, u, tv, { impulse: kind === 'impulse' }));
+  return out3({ t: r.t, y: r.y }, 1, 0);
 }
 
 /** Ganho estático com atraso: realização com um estado desacoplado (A = 0, B = 0, C = 0) para o core aplicar o atraso. */
@@ -739,6 +810,14 @@ function stepinfoFn(a, nargout) {
   if (S.isSys(a[0])) {
     const s = a[0];
     S.needSISO(s, name);
+    if (s.internal) {
+      if (a.length > 1) bad(name, 'use stepinfo(sys) ou stepinfo(y, t[, yfinal]).');
+      const r = S.guard(name, () => LFT.simulate(s.internal, internalTime(s, name).map(() => 1), internalTime(s, name)));
+      const dc = S.guard(name, () => LFT.dcgain(s.internal));
+      const ri = S.guard(name, () => cStepinfo(r.y, r.t, Number.isFinite(dc) && dc !== 0 ? dc : undefined));
+      const v = [ri.riseTime, ri.settlingTime, ri.settlingMin, ri.settlingMax, ri.overshoot, ri.undershoot, ri.peak, ri.peakTime];
+      return nargout > 1 ? v : [row(v)];
+    }
     const c = S.ssCore(s, name);
     if (c.A.length === 0) bad(name, 'sistema estático não tem resposta transitória.');
     const r = S.guard(name, () => cStep(S.delayOf(s) > 0 ? { ...c, inputDelay: S.delayOf(s) } : c));
@@ -794,6 +873,7 @@ function padeFn(a, nargout) {
   if (S.isSys(a[0])) {
     const s = a[0];
     if (s.Ts > 0) fail('sysNotContinuous', { name });
+    if (s.internal) { const P = S.guard(name, () => LFT.pade(s.internal, N)); return [S.makeSS(P.A, P.B, P.C, P.D, 0, name)]; }
     const tau = S.delayOf(s);
     if (!(tau > 0)) return [s];
     const p = S.guard(name, () => cPade(tau, N));
@@ -845,6 +925,7 @@ function convertedModel(s, r, T, name) {
 function modelCore(s, method, name) {
   if (method === 'matched') S.needSISO(s, name);
   // Preserva sysImproper no contrato do EEVL Scripts antes de chamar o core. O atraso vai como inputDelay.
+  S.noInternal(s, name);
   const d = S.delayOf(s);
   if (s.kind === 'ss') return d > 0 ? { ...s.core, inputDelay: d } : s.core;
   const t = S.tfCore(s, name);
