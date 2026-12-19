@@ -45,7 +45,9 @@ test('variants keep only the case of the parameter value', () => {
   assert.deepEqual(srf.components[0].params.args.items.map((x) => x.expr), ['Kp', 'Ki', 'w0', 'Vpk', 'Ts']);
   const dsogi = rootOf(expandEvlm(text, { engine, values: { method: 'dsogi' } }));
   assert.equal(dsogi.components[0].fn, 'dsogi_pll');
-  assert.deepEqual(dsogi.ports.find((p) => p.name === 'locked'), { name: 'locked', kind: 'out', net: 'locked', when: 'showLock', active: true });
+  const { source, ...locked } = dsogi.ports.find((p) => p.name === 'locked');
+  assert.deepEqual(locked, { name: 'locked', kind: 'out', net: 'locked', when: 'showLock', active: true });
+  assert.equal(read('pll_lab.evlm').slice(...source.span).split('=')[0].trim(), 'locked');
 });
 
 test('nets, submodels, libraries, code and periods', () => {

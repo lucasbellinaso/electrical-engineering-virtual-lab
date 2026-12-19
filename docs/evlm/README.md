@@ -427,6 +427,23 @@ end
 Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos de desenho: `pen`, `highlight`, `line`, `arrow`, `box`,
 `circle`, `image`, `note`.
 
+### Texto e editor
+O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.
+- **Fonte:** a árvore sintática do texto escrito. Cada nó guarda `span`, os caracteres exatos que ocupa no arquivo, inclusive numa
+  declaração de várias linhas com comentários dentro. A representação intermediária ([IR.md](IR.md)) serve para desenhar e simular, e cada
+  item dela aponta para a declaração de onde veio (`source`), com o índice do `for` e o `case` de `variants`. O arquivo nunca é reescrito a
+  partir da IR, que perde o `for`, as variantes, as expressões e os comentários.
+- **Edição:** o editor troca só os caracteres do que mudou (um argumento, uma linha de `layout`, um fio) e mantém todos os outros, com
+  comentários e linhas em branco. Abrir e salvar sem editar devolve o arquivo byte a byte.
+- **Expressões:** um parâmetro escrito como `L=Lnom/N` continua expressão; a janela mostra o valor calculado ao lado.
+- **Arrays:** um parâmetro de `S(2)` é o do modelo do `for`: editá-lo muda as N instâncias, com aviso permanente na janela, que mostra a
+  expressão e o valor da instância. Para valores por instância, indexe um vetor (`Ron=Ron_v(k)`). Posição, rotação e fios são de cada
+  instância. Sobrescrever um parâmetro de uma instância só fica reservado.
+- **Variantes:** o desenho mostra o `case` da opção ativa; editar um componente dele muda a linha desse `case`.
+
+Funções em `assets/js/evlm/source.js`: `sourceText`, `lineRange` (as linhas inteiras de uma declaração), `applyEdits` (trocas por
+caracteres, sem sobreposição), `argumentOf`, `indentAt` e `lineBreakOf`.
+
 ## 4. Validação e erros comuns
 
 O validador lê o modelo sem simular e aponta cada problema com código, linha, coluna, o nome mais parecido e o que o componente

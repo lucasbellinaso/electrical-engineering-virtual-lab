@@ -34,4 +34,8 @@ Cada modelo:
   (herdado da origem discreta das entradas; com origens de períodos diferentes, o menor, com `from` listando todos e o aviso W205 ou W206),
   `{kind: 'triggered'}` (dentro de um modelo com `trigger`) ou `{kind: 'inherit'}` (vem de
   fora, pelas portas do submodelo).
+- **Origem no texto (`source`):** componentes, portas, parâmetros, constantes e linhas de `layout` levam
+  `source: {model, span, line, index?, loops?, case?}`. `span` são os caracteres exatos da declaração no arquivo; `index` dá o valor das
+  variáveis do `for` que geraram esta instância (`{k: 2}`) e `loops` o `span` de cada `for`; `case` é o `{param, value}` de `variants` em que
+  a declaração está. O editor grava as mudanças nesses caracteres ([README.md](README.md), "Texto e editor"); a IR nunca é impressa de volta.
 - **Desabilitado:** o componente fica na lista com `disabled: true`, mas não liga nenhuma rede.

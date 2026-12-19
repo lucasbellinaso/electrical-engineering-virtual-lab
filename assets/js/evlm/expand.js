@@ -65,12 +65,18 @@ class ModelExpander {
   /** Items of the model with the variant cases chosen by the parameter values. */
   items() {
     const out = [], chosen = {};
+    this.caseOf = new Map();   // statement -> the variants case it was written in ({param, value})
+    const mark = (node, where) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.type === 'statement' || node.type === 'fence') this.caseOf.set(node, where);
+      for (const k of ['items', 'statements']) for (const x of node[k] ?? []) mark(x, where);
+    };
     for (const it of this.model.items) {
       if (it.type !== 'variants') { out.push(it); continue; }
       const v = this.lookup(it.param);
       const c = it.cases.find((x) => (x.value.type === 'string' ? x.value.value : plain(x.value)) === v);
       chosen[it.param] = v;
-      if (c) out.push(...c.items);
+      if (c) { c.items.forEach((x) => mark(x, { param: it.param, value: v })); out.push(...c.items); }
     }
     this.chosen = chosen;
     return out;
@@ -114,10 +120,11 @@ class ModelExpander {
       const when = kwOf(c, 'when');
       if (when) p.when = formatExpr(when);
       if (plain(kwOf(c, 'structural')) === 'true') p.structural = true;
+      p.source = this.source(s);
       ir.parameters[name] = p;
     }
     ir.constants = {};
-    for (const [name, s] of this.constNodes) ir.constants[name] = { ...exprEntry(s.value.args[0], this.lookup), ...(kwOf(s.value, 'unit')?.type === 'string' ? { unit: kwOf(s.value, 'unit').value } : {}) };
+    for (const [name, s] of this.constNodes) ir.constants[name] = { ...exprEntry(s.value.args[0], this.lookup), ...(kwOf(s.value, 'unit')?.type === 'string' ? { unit: kwOf(s.value, 'unit').value } : {}), source: this.source(s) };
     // ports
     ir.ports = [];
     for (const s of calls(this.section(items, 'ports'))) {
@@ -136,6 +143,7 @@ class ModelExpander {
       for (const k of ['initial', 'runAtStart']) { const x = kwOf(c, k); if (x) port[k] = valueOf(x, this.lookup) ?? formatExpr(x); }
       const when = kwOf(c, 'when');
       if (when) { port.when = formatExpr(when); const w = tryEval(when, this.lookup); if (typeof w === 'boolean') port.active = w; }
+      port.source = this.source(s);
       ir.ports.push(port);
     }
     this.triggered = ir.ports.some((p) => p.kind === 'trigger');
@@ -156,17 +164,17 @@ class ModelExpander {
     ir.libraries = Object.fromEntries(m.items.filter((i) => i.type === 'statement' && i.value?.callee === 'library').map((s) => [s.name, s.value.args[0]?.type === 'string' ? s.value.args[0].value : formatExpr(s.value.args[0])]));
     // netlist
     ir.components = [];
-    const take = (list, env) => list.forEach((s) => {
+    const take = (list, env, loops = []) => list.forEach((s) => {
       if (s.type === 'for') {
         const at = (x) => (x ? tryEval(substitute(x, env), this.lookup) : undefined);
         const a = at(s.range.start), st = s.range.step ? at(s.range.step) : 1, b = at(s.range.stop);
         if (![a, st, b].every((v) => Number.isInteger(v)) || st === 0) return;   // the validator already reported it
-        for (let v = a, n = 0; (st > 0 ? v <= b : v >= b) && n < 10000; v += st, n++) take(s.statements, { ...env, [s.variable]: v });
+        for (let v = a, n = 0; (st > 0 ? v <= b : v >= b) && n < 10000; v += st, n++) take(s.statements, { ...env, [s.variable]: v }, [...loops, s]);
         return;
       }
       if (s.type !== 'statement' || s.value?.type !== 'call') return;
       const name = s.index ? `${s.name}(${s.index.map((i) => tryEval(substitute(i, env), this.lookup)).join(',')})` : s.name;
-      ir.components.push({ ...this.component(name, substitute(s.value, env), s.name), line: s.line });
+      ir.components.push({ ...this.component(name, substitute(s.value, env), s.name), line: s.line, source: this.source(s, env, loops) });
     });
     take(this.section(items, 'netlist'), {});
     ir.nets = this.nets(ir);
@@ -185,13 +193,25 @@ class ModelExpander {
       ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.value.type === 'string' ? k.value.value : k.value.type === 'number' || (k.value.type === 'unary' && k.value.value.type === 'number')
         ? valueOf(k.value, this.lookup) : exprEntry(k.value, this.lookup)])) }));   // an expression keeps its text: the window may change the parameters
     const layout = calls(this.section(items, 'layout')).filter((s) => s.value.callee === 'place');
-    if (layout.length) ir.layout = Object.fromEntries(layout.map((s) => [s.name, args(s.value)]));
+    if (layout.length) ir.layout = Object.fromEntries(layout.map((s) => [s.name, { ...args(s.value), source: this.source(s) }]));
     const ext = calls(this.section(items, 'external'));
     if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...args(s.value) }));
     return ir;
   }
 
   /** One netlist line as an IR component. */
+  /**
+   * Where an IR item was written (docs/evlm/IR.md, "Origem no texto"): the exact characters of its statement in the file (`span`), its line,
+   * the values of the `for` variables that made this instance (`index`, with the span of each `for`) and the variants case it belongs to.
+   * The editor writes its changes back to these characters; the IR itself is never printed back into the file.
+   */
+  source(s, env = {}, loops = []) {
+    const out = { model: this.model.name, span: s.span, line: s.line };
+    if (loops.length) out.index = Object.fromEntries(loops.map((l) => [l.variable, env[l.variable]])), out.loops = loops.map((l) => ({ variable: l.variable, span: l.span, line: l.line }));
+    const c = this.caseOf?.get(s);
+    if (c) out.case = c;
+    return out;
+  }
   component(name, call, base) {
     const c = { name, type: call.callee };
     if (base !== name) c.array = base;
