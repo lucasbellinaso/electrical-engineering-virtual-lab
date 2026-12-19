@@ -2765,6 +2765,8 @@
         "assets/js/fastsim/multistage.js",
         "assets/js/fastsim/netlist-diagram.js",
         "assets/js/fastsim/network.js",
+        "assets/js/fastsim/param-when.js",
+        "assets/js/fastsim/param-window.js",
         "assets/js/fastsim/period-analysis.js",
         "assets/js/fastsim/probe-vars.js",
         "assets/js/fastsim/reference.js",
