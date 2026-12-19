@@ -69,6 +69,7 @@ envelope comum de projetos (`application: "siso-design"`, `kind: "configuration"
 | `ctrl` | `kdb` (dB), `sign` (±1), `kmin`/`kmax` (faixa do controle, dB), `rows`: `{en, type, w, zeta}` com `w` em **rad/s** |
 | `req` | `os` (%), `tr`, `ts`, `tstep` (s); vazio desativa |
 | `dist` | `T`, `dt` (s) e `rows`: `{en, input: r/du/dy/dm, type, f (Hz), t, a, rate}` como na aba Distúrbios |
+| `params` | `rows`: `{name, nom, min, max}` (até 12; mínimo ≤ nominal ≤ máximo); `family`: `{mode: none/vertices/grid/montecarlo, n (2–10, grade), count (1–200, Monte Carlo), seed}` |
 
 `type` de fator: `integrator`, `real pole`, `complex pole`, `differentiator`, `real zero`,
 `complex zero`, `unit delay` (só discreto). Tipos de sinal: `steps`, `sine`, `square`,
@@ -91,7 +92,8 @@ não alteram o estado.
 | `setGain(k)` | ganho linear com sinal; amplia a faixa do controle se necessário |
 | `addFactor({type, w, zeta, en})`, `removeFactor(i)` | edita os fatores do controlador (`w` em rad/s) |
 | `getResults({series, maxPoints})` | resultados; com `series: true`, respostas amostradas (até `maxPoints`, padrão 2000) |
-| `factorTypes`, `disturbanceTypes`, `disturbanceInputs`, `version` | constantes do contrato (versão 1) |
+| `setParameters(rows)`, `setFamily(f)` | parâmetros variáveis e família de plantas (`f` parcial é mesclado) |
+| `factorTypes`, `disturbanceTypes`, `disturbanceInputs`, `familyModes`, `version` | constantes do contrato (versão 1) |
 
 `getResults()` devolve: `ok` e `messages` (planta, controlador, distúrbios, erro); `domain`, `Ts`,
 `delay`, `variable`; `gain` (`linear`, `dB`, `sign`); `plant`, `sensor`, `controller` (com `K`),
@@ -100,8 +102,38 @@ não alteram o estado.
 `gainCrossover` em rad/s, `gainDb`, `phaseCrossover` em rad/s; `null` quando não há cruzamento);
 `steadyState` (`type`, `kp`, `kv`, `ka`, `errors` ao degrau, rampa e parábola, `Infinity` quando
 ilimitado, `null` se a malha for instável); `step` (só se estável: `overshootPct`, `riseTime90`,
-`settlingTime2pct`, `settled`, `finalValue`, `steadyStateError`, `tFinal`, `requirements`).
+`settlingTime2pct`, `settled`, `finalValue`, `steadyStateError`, `tFinal`, `requirements`); com família,
+`family` (`count`, `invalid`, `unstable`, `worst` e `members`, cada um com os valores dos parâmetros,
+estabilidade, margens, sobressinal, acomodação e polos de malha fechada).
 A ferramenta de AI Connection para o SISO ainda não foi criada; esta API é a base para ela.
+
+### Planta paramétrica (19/12/2026)
+
+Acima da planta, "+ Incluir parâmetro variável" acrescenta linhas com nome, valor nominal, mínimo e máximo,
+uma lixeira e um controle deslizante que move o nominal entre o mínimo e o máximo. Os nomes valem no
+numerador e no denominador da planta, no sensor G_f e no atraso (que passa a aceitar expressão), por exemplo
+`Vin/(L*C s^2 + L/R s + 1)`; parâmetro e s se separam com `*` ou espaço (`Ls` é um nome, não L·s). Ts não é
+parâmetro: o controlador discreto é projetado para um Ts fixo. Sem parâmetros, o parser dá exatamente o
+resultado anterior (identificadores só viram parâmetro se estiverem declarados).
+
+A planta nominal (valores nominais) é a de todos os cálculos anteriores. Abaixo da tabela escolhe-se a
+família de plantas, com o mesmo controlador:
+
+- **Vértices:** todas as 2^k combinações de mínimo e máximo dos k parâmetros que variam;
+- **Grade:** n valores igualmente espaçados por parâmetro (n^k plantas);
+- **Monte Carlo:** `count` sorteios uniformes, reprodutíveis pela semente (mulberry32);
+- **Somente a nominal:** sem família. Parâmetros com mínimo = máximo ficam fixos.
+
+O limite é de 200 plantas (custo no navegador). Cada planta usa as grades da nominal: frequências do Bode,
+faixa das margens, tempo final do degrau (até 4001 pontos) e os mesmos sinais da simulação com distúrbios
+(só quando pontos × plantas ≤ 4·10⁶). A família aparece em traço fino no Bode (T), no lugar das raízes
+(polos de malha fechada no K atual), no degrau e na simulação com distúrbios. As métricas mostram o nominal
+e o **pior caso** (menores margens; maiores sobressinal, subida e acomodação; quantas plantas instáveis), e o
+✓ de um requisito exige que todas as plantas o atendam. Vértices nem sempre contêm o pior caso de sistemas
+não convexos nos parâmetros; Monte Carlo e grade ajudam a conferir. Os códigos MATLAB/Python/EEVL Scripts
+usam a planta nominal e listam os valores nominais em comentário. O exemplo "Buck paramétrico" usa L, C, R
+e Vin. Testes: `tests/siso-model.test.mjs` (parser, amostragem, validação) e `scripts/check-siso-browser.mjs`
+(família, pior caso igual ao mínimo entre as plantas, traços, reprodutibilidade).
 
 ### Código para o EEVL Scripts
 

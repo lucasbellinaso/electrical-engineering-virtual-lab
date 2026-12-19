@@ -76,7 +76,8 @@ try {
   await ref.until(metricsReady); await app.until(metricsReady);
 
   await check('métricas, polos e código MATLAB iguais ao original em todos os exemplos', async () => {
-    const n = await app.ev(`document.querySelectorAll('#preset option').length - 1`);
+    // Os exemplos do original vêm primeiro; os acrescentados depois (por exemplo, o buck paramétrico) não têm referência.
+    const n = await ref.ev(`document.querySelectorAll('#preset option').length - 1`);
     assert(n >= 10, `exemplos: ${n}`);
     for (let i = 0; i < n; i++) {
       const a = await app.ev(pickPreset(i)), b = await ref.ev(pickPreset(i));
@@ -132,6 +133,30 @@ try {
     assert(r.cl.length === 3 && r.cl.every((x) => char(x) < 1e-9), JSON.stringify(r.cl));
     assert(JSON.stringify(r.gc.num) === '[2,2]' && JSON.stringify(r.gc.den) === '[1,0]', JSON.stringify(r.gc));
     assert(!r.txt.includes('·K') && !r.info.includes('·K'), r.txt + ' | ' + r.info);
+  });
+
+  await check('planta paramétrica: família, pior caso, gráficos e validação', async () => {
+    const r = await app.ev(`(()=>{const s=window.siso; s.reset();
+      // G = k/(s(T s + 1)) com k e T variando; vértices: 4 plantas
+      let out = s.setConfig({plant:{num:'k', den:'s(T s + 1)'}, params:{rows:[{name:'k',nom:1,min:0.5,max:2},{name:'T',nom:0.5,min:0.2,max:1}], family:{mode:'vertices'}},
+        ctrl:{rows:[{type:'real zero', w:1},{type:'real pole', w:10}], kdb:0, sign:1}});
+      const fam = out.family, nominalPm = out.margins.phaseDeg;
+      const metrics = document.getElementById('metrics').innerText, info = document.getElementById('famInfo').innerText;
+      const traces = ['plotBode','plotRL','plotStep'].map(id => document.getElementById(id).data.filter(d => /família/.test(d.name||'')).length);
+      const grid = s.setFamily({mode:'grid', n:3}).family.count;
+      const mc = s.setFamily({mode:'montecarlo', count:20, seed:7}); const mc2 = s.setFamily({mode:'montecarlo', count:20, seed:7});
+      let err=''; try { s.setParameters([{name:'s',nom:1,min:0,max:2}]); } catch(e) { err=e.name; }
+      const rowsShown = document.querySelectorAll('#paramRows tr').length;
+      return {fam, nominalPm, metrics, info, traces, grid, mcSame: JSON.stringify(mc.family.members.map(m=>m.values))===JSON.stringify(mc2.family.members.map(m=>m.values)), mcCount: mc.family.count, err, rowsShown};})()`);
+    assert(r.fam && r.fam.count === 4, JSON.stringify(r.fam && r.fam.count));
+    // pior margem de fase: a menor entre as plantas; a nominal está entre elas
+    const pms = r.fam.members.map((m) => m.phaseDeg);
+    assert(Math.abs(r.fam.worst.phaseDeg - Math.min(...pms)) < 1e-9 && r.fam.worst.phaseDeg <= r.nominalPm, JSON.stringify(r.fam.worst));
+    assert(/pior:/.test(r.metrics) && /família: \d+ de 4/.test(r.metrics), r.metrics);
+    assert(/Família: 4 planta/.test(r.info), r.info);
+    assert(JSON.stringify(r.traces) === '[2,1,1]', JSON.stringify(r.traces));   // Bode: módulo e fase
+    assert(r.grid === 9 && r.mcCount === 20 && r.mcSame, JSON.stringify(r));
+    assert(r.err === 'TypeError' && r.rowsShown === 4, `${r.err} ${r.rowsShown}`);
   });
 
   await check('link #c= da configuração atual reabre a mesma configuração', async () => {

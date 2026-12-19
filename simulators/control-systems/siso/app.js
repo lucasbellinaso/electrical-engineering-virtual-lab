@@ -4,7 +4,8 @@ import { tf2ss, makeFR, margins, pade } from '../../../assets/js/core/control.js
 import { logspace } from '../../../assets/js/core/numeric.js';
 import { ptrim, fmt, fmtN, fmtC, closedLoopSS, simulate, parseList, computePlant, factorPoly,
   SISO_APPLICATION, FACTOR_TYPES, DIST_TYPE_KEYS, DIST_INPUTS, normalizeConfig, validateConfig, mergeConfig,
-  serializeConfig, encodeConfigHash, decodeConfigHash, errorConstants, eevlScriptsCode, parsePoly } from './model.js?v=2.0.0';
+  serializeConfig, encodeConfigHash, decodeConfigHash, errorConstants, eevlScriptsCode, parsePoly,
+  DEFAULT_PARAMS, normalizeParams, nominalValues, constValue, familySamples, FAMILY_MODES, PARAM_NAME, RESERVED_NAMES } from './model.js?v=2.0.0';
 import { createProjectControls } from '../../../assets/js/project-controls.js';
 import { messages as LEGACY_MESSAGES } from '../../../assets/js/legacy-locales/siso.js';
 /* =====================================================================
@@ -65,6 +66,9 @@ const PRESETS = [
   { name: 'Conversor buck (LC): 48/(LCs² + (L/R)s + 1)', domain: 'c', num: '48', den: '1e-3*100e-6 s^2 + 1e-3/10 s + 1' },
   { name: 'ZOH: 1/(s + 1), Ts = 0,1 s', domain: 'zoh', num: '1', den: 's + 1', Ts: 0.1 },
   { name: 'Discreto: 0,1/(z − 0,9), Ts = 0,1 s', domain: 'd', num: '0.1', den: 'z - 0.9', Ts: 0.1 },
+  { name: 'Buck paramétrico: Vin/(L·C s² + (L/R) s + 1), com variações', domain: 'c', num: 'Vin', den: 'L*C s^2 + L/R s + 1',
+    params: [ { name: 'L', nom: 1e-3, min: 0.8e-3, max: 1.2e-3 }, { name: 'C', nom: 100e-6, min: 80e-6, max: 120e-6 },
+              { name: 'R', nom: 10, min: 5, max: 20 }, { name: 'Vin', nom: 48, min: 40, max: 56 } ] },
 ];
 
 const state = {
@@ -76,8 +80,10 @@ const state = {
     { en: true, input: 'r', type: 'steps', f: 1, t: '0', a: '1', rate: '' },
     { en: true, input: 'du', type: 'steps', f: 1, t: '0, 10', a: '0, 0.5', rate: '' },
   ] },
+  params: structuredClone(DEFAULT_PARAMS),   // parâmetros variáveis e família de plantas (planta paramétrica)
 };
-let P = null;     // planta processada
+let P = null;     // planta processada (valores nominais dos parâmetros)
+let FAMP = null;  // família de plantas: { plants: [{v, P}], invalid, err }
 let CS = null;    // forma do controlador (sem K)
 let LOC = null;   // lugar das raízes em cache
 let lastGood = { P: null, CS: null };
@@ -262,7 +268,62 @@ function analyze() {
   const step = stepResponse(sys, Gp, tf, discrete, Ts, wfast);
   const dist = distResponse(sys, discrete, Ts);
   const ec = errorConstants(pprod([Nc, P.num, P.fnum]), pprod([CS.den, P.den, P.fden]), discrete, Ts);
-  R = { K, frT, bode, mg, cl, unstable, marginal, step, dist, Lzeros, Lpoles, wNy, ec };
+  const mRange = [wlo / 1000, discrete ? whi : whi * 1000];
+  R = { K, frT, bode, mg, cl, unstable, marginal, step, dist, Lzeros, Lpoles, wNy, ec, mRange };
+  R.family = analyzeFamily();
+}
+
+/* ------------------------- família de plantas (planta paramétrica) ------------------------- */
+// Cada planta da família usa o mesmo controlador (com K) e as mesmas grades do nominal: frequências do Bode,
+// faixa das margens, tempo final do degrau e sinais da simulação com distúrbios. O degrau da família usa até
+// 4001 pontos; a simulação com distúrbios da família só roda se (pontos × plantas) ≤ 4·10⁶.
+function buildFamily(prm) {
+  const out = { plants: [], invalid: 0, err: '' };
+  let samples = [];
+  try { samples = familySamples(prm.rows, prm.family); } catch (e) { out.err = e.message; return out; }
+  for (const v of samples) {
+    try { out.plants.push({ v, P: computePlant(state.plant, v) }); } catch { out.invalid++; }
+  }
+  return out;
+}
+const isUnstable = (p, d) => (d ? Math.hypot(p[0], p[1]) > 1 + 1e-9 : p[0] > 1e-9);
+const isMarginal = (p, d) => (d ? Math.abs(Math.hypot(p[0], p[1]) - 1) <= 1e-9 : Math.abs(p[0]) <= 1e-9);
+function analyzeFamily() {
+  if (!FAMP || (!FAMP.plants.length && !FAMP.invalid)) return null;
+  const K = R.K, Nc = pscale(CS.num, K), ws = R.bode.w, tf = R.step.tf;
+  const dist = R.dist.ok && R.dist.t.length * FAMP.plants.length <= 4e6 ? R.dist : null;
+  const trq = Number(state.req.tr);
+  const members = FAMP.plants.map(({ v, P: Pm }) => {
+    const d = Pm.discrete, Ts = Pm.Ts;
+    const Lz = CS.zeros.concat(Pm.zeros, Pm.fzeros), Lp = CS.poles.concat(Pm.poles, Pm.fpoles);
+    const kL = K * plead(CS.num) * plead(Pm.num) * plead(Pm.fnum) / (plead(CS.den) * plead(Pm.den) * plead(Pm.fden));
+    const frT = makeFR(Lz, Lp, kL, d, Ts, Pm.delay);
+    const mg = margins(frT, R.mRange[0], R.mRange[1]);
+    const cl = roots(padd(pprod([CS.den, Pm.denR, Pm.fden]), pprod([Nc, Pm.numR, Pm.fnum])));
+    const stable = !cl.some((p) => isUnstable(p, d) || isMarginal(p, d));
+    const m = { v, mg, cl, stable, bode: ws.map(frT), step: null, dist: null, riseOk: undefined };
+    if (stable) {
+      const Gp = { num: Pm.numR, den: Pm.denR };
+      const sys = closedLoopSS({ num: Nc, den: CS.den }, Gp, { num: Pm.fnum, den: Pm.fden });
+      let wfast = 0;
+      if (!d) for (const p of cl) wfast = Math.max(wfast, Math.hypot(p[0], p[1]));
+      m.step = stepResponse(sys, Gp, tf, d, Ts, wfast, 4001);
+      if (trq > 0) { m.riseOk = true; for (let k = 0; k < m.step.t.length; k++) if (m.step.t[k] >= trq && m.step.y[k] < 0.9) { m.riseOk = false; break; } }
+      if (dist) { const [y, u] = simulate(sys, [dist.r, dist.du, dist.dy, dist.dm], dist.t[1] - dist.t[0], d); m.dist = { y, u }; }
+    }
+    return m;
+  });
+  const st = members.filter((m) => m.stable);
+  const minOf = (arr) => (arr.length ? Math.min(...arr) : Infinity), maxOf = (arr) => (arr.length ? Math.max(...arr) : NaN);
+  const worst = {
+    pm: minOf(members.map((m) => m.mg.pm.pm).filter(Number.isFinite)),
+    gm: minOf(members.map((m) => m.mg.gm.gm).filter(Number.isFinite)),
+    os: maxOf(st.map((m) => m.step.os)),
+    t90: st.some((m) => !Number.isFinite(m.step.t90)) ? Infinity : maxOf(st.map((m) => m.step.t90)),
+    ts: st.some((m) => !(m.step.tsl < m.step.tf)) ? Infinity : maxOf(st.map((m) => m.step.tsl)),
+    riseOk: trq > 0 ? st.every((m) => m.riseOk) : undefined,
+  };
+  return { members, count: members.length, invalid: FAMP.invalid, unstable: members.length - st.length, worst, distShown: !!dist };
 }
 function autoTime(cl, discrete, Ts) {
   let sig = [];
@@ -281,10 +342,10 @@ function autoTime(cl, discrete, Ts) {
   if (discrete) tf = Math.max(tf, 20 * Ts);
   return Math.min(Math.max(tf, 1e-6), 1e5);
 }
-function stepResponse(sys, Gp, tf, discrete, Ts, wfast = 0) {
+function stepResponse(sys, Gp, tf, discrete, Ts, wfast = 0, kMax = 40001) {
   let dt, K;
   if (discrete) { dt = Ts; K = Math.min(Math.ceil(tf / Ts) + 1, 20000); }
-  else { K = Math.min(40001, Math.max(2001, Math.ceil(tf * wfast / 0.3) + 1)); dt = tf / (K - 1); }
+  else { K = Math.min(kMax, Math.max(Math.min(2001, kMax), Math.ceil(tf * wfast / 0.3) + 1)); dt = tf / (K - 1); }
   const t = new Float64Array(K); for (let k = 0; k < K; k++) t[k] = k * dt;
   const one = new Float64Array(K).fill(1), zero = new Float64Array(K);
   const [y, u] = simulate(sys, [one, zero, zero, zero], dt, discrete);
@@ -341,9 +402,21 @@ function pzMarkers(list, fr, f) {
   const ws = [...new Set(pts.map(w => w.toPrecision(10)))].map(Number);
   return { x: ws.map(w => w * f), mag: ws.map(w => fr(w).db), ph: ws.map(w => fr(w).ph) };
 }
+// Curvas da família num único traço por eixo, separadas por null (leve para o Plotly).
+const FAM_LINE = { color: 'rgba(37,125,224,0.28)', width: 1 };
+function joinCurves(xs, ys) {
+  const X = [], Y = [];
+  xs.forEach((x, i) => { for (let k = 0; k < x.length; k++) { X.push(x[k]); Y.push(ys[i][k]); } X.push(null); Y.push(null); });
+  return { x: X, y: Y };
+}
 function plotBode() {
   const f = fu(), b = R.bode, x = b.w.map(w => w * f);
   const tr = [];
+  if (R.family && R.family.count) {
+    const ms = R.family.members, mag = joinCurves(ms.map(() => x), ms.map((m) => m.bode.map((v) => v.db))), ph = joinCurves(ms.map(() => x), ms.map((m) => m.bode.map((v) => v.ph)));
+    tr.push({ ...mag, name: 'T (família)', legendgroup: 'F', type: 'scatter', mode: 'lines', line: FAM_LINE, xaxis: 'x', yaxis: 'y', hoverinfo: 'skip' });
+    tr.push({ ...ph, name: 'T (família)', legendgroup: 'F', showlegend: false, type: 'scatter', mode: 'lines', line: FAM_LINE, xaxis: 'x2', yaxis: 'y2', hoverinfo: 'skip' });
+  }
   const curve = (data, key, name, color, dash, vis, group) => {
     tr.push({ x, y: data.map(v => v.db), name, legendgroup: group, type: 'scatter', mode: 'lines', line: { color, width: 2, dash }, visible: vis, xaxis: 'x', yaxis: 'y', hovertemplate: `${name}<br>f = %{x:.4g} ${fuLabel()}<br>|·| = %{y:.2f} dB<extra></extra>` });
     tr.push({ x, y: data.map(v => v.ph), name, legendgroup: group, showlegend: false, type: 'scatter', mode: 'lines', line: { color, width: 2, dash }, visible: vis, xaxis: 'x2', yaxis: 'y2', hovertemplate: `${name}<br>f = %{x:.4g} ${fuLabel()}<br>∠ = %{y:.1f}°<extra></extra>` });
@@ -421,6 +494,10 @@ function plotRL() {
     if (!d) shapes.push({ type: 'line', xref: 'x', yref: 'paper', x0: -4 / ts, x1: -4 / ts, y0: 0, y1: 1, line: { color: COLORS.cl, width: 1, dash: 'dash' } });
     else { const r = Math.exp(-4 * P.Ts / ts); shapes.push({ type: 'circle', xref: 'x', yref: 'y', x0: -r, x1: r, y0: -r, y1: r, line: { color: COLORS.cl, width: 1, dash: 'dash' } }); }
   }
+  if (R.family && R.family.count) {
+    const pts = R.family.members.flatMap((m) => m.cl);
+    tr.push({ x: pts.map((p) => p[0]), y: pts.map((p) => p[1]), type: 'scatter', mode: 'markers', name: 'polos MF (família)', marker: { size: 5, color: 'rgba(106,76,226,0.35)' }, hovertemplate: 'σ = %{x:.4g}<br>ω = %{y:.4g}<extra>família</extra>' });
+  }
   tr.push({ x: LOC.xs, y: LOC.ys, customdata: LOC.ks, type: 'scattergl', mode: 'markers', marker: { size: 3, color: COLORS.T }, name: 'lugar das raízes', hovertemplate: 'σ = %{x:.4g}<br>ω = %{y:.4g}<br>K = %{customdata:.1f} dB<extra></extra>' });
   const pz = (list, sym, color, name) => tr.push({ x: list.map(r => r[0]), y: list.map(r => r[1]), type: 'scatter', mode: 'markers', name, marker: { symbol: sym, size: 11, color, line: { color, width: 2 } }, hovertemplate: `${name}<br>%{x:.4g} + j%{y:.4g}<extra></extra>` });
   pz(P.poles.concat(P.padePoles, P.fpoles), 'x-thin-open', COLORS.Gp, 'polos Gp·Gf');
@@ -482,11 +559,17 @@ function plotStep() {
   const s = R.step, shape = s.discrete ? 'hv' : 'linear';
   const [t, y, u, yol] = decimate([s.t, s.y, s.u, s.yol]);
   const ln = (yv, name, color, dash, ax, vis = true) => ({ x: t, y: yv, name, type: 'scatter', mode: 'lines', line: { color, width: 2, dash, shape }, xaxis: ax === 2 ? 'x2' : 'x', yaxis: ax === 2 ? 'y2' : 'y', visible: vis, hovertemplate: '%{y:.4g}' });
-  const tr = [
+  const tr = [];
+  if (R.family && R.family.count) {
+    const ms = R.family.members.filter((m) => m.step);
+    const parts = ms.map((m) => decimate([m.step.t, m.step.y], 600));
+    tr.push({ ...joinCurves(parts.map((q) => q[0]), parts.map((q) => q[1])), name: 'y (família)', type: 'scatter', mode: 'lines', line: { ...FAM_LINE, shape }, xaxis: 'x', yaxis: 'y', hoverinfo: 'skip' });
+  }
+  tr.push(
     ln(y, 'y (malha fechada)', COLORS.T, 'solid', 1),
     ln(yol, 'y (malha aberta, Gp)', COLORS.Gp, 'dash', 1, 'legendonly'),
     ln(u, 'u (esforço de controle)', COLORS.T, 'solid', 2),
-  ];
+  );
   const os = Number(state.req.os), trq = Number(state.req.tr), tsq = Number(state.req.ts);
   const top = os > 0 ? 1 + os / 100 : 1e9;
   const shapes = [];
@@ -507,14 +590,20 @@ function plotDist() {
   const [t, y, u, r, du, dy, dm] = decimate([d.t, d.y, d.u, d.r, d.du, d.dy, d.dm]);
   const used = (k) => state.dist.rows.some(row => row.en && row.input === k);
   const ln = (yv, name, color, dash, ax, vis = true) => ({ x: t, y: yv, name, type: 'scatter', mode: 'lines', line: { color, width: dash === 'solid' ? 2 : 1.5, dash, shape }, xaxis: ax === 2 ? 'x2' : 'x', yaxis: ax === 2 ? 'y2' : 'y', visible: vis, hovertemplate: '%{y:.4g}' });
-  const tr = [
+  const tr = [];
+  if (R.family && R.family.distShown) {
+    const ms = R.family.members.filter((m) => m.dist);
+    const parts = ms.map((m) => decimate([d.t, m.dist.y], 1500));
+    tr.push({ ...joinCurves(parts.map((q) => q[0]), parts.map((q) => q[1])), name: 'y (família)', type: 'scatter', mode: 'lines', line: { ...FAM_LINE, shape }, xaxis: 'x', yaxis: 'y', hoverinfo: 'skip' });
+  }
+  tr.push(
     ln(y, 'y', COLORS.T, 'solid', 1),
     ln(r, 'r', COLORS.ref, 'dash', 1, used('r') ? true : 'legendonly'),
     ln(dy, 'd_y', COLORS.dy, 'dash', 1, used('dy') ? true : 'legendonly'),
     ln(dm, 'd_m', COLORS.dm, 'dash', 1, used('dm') ? true : 'legendonly'),
     ln(u, 'u_c (controlador)', COLORS.T, 'solid', 2),
     ln(du, 'd_u', COLORS.du, 'dash', 2, used('du') ? true : 'legendonly'),
-  ];
+  );
   const lay = respLayout('Simulação com referência e distúrbios', 'y, r, d_y, d_m', 'u_c, d_u', d.t[d.t.length - 1], yRange([d.y, d.r], 0, 0));
   Plotly.react('plotDist', tr, lay, PCFG);
 }
@@ -528,26 +617,39 @@ function metric(lbl, val, okState) {
 function renderMetrics() {
   const s = R.step, os = Number(state.req.os), trq = Number(state.req.tr), tsq = Number(state.req.ts);
   const stable = R.unstable.length === 0 && R.marginal.length === 0;
+  const F = R.family, W = F && F.worst;
+  // Com família: o valor nominal e, abaixo, o pior caso; o ✓ exige que todas as plantas atendam.
+  const worstTxt = (txt) => (F ? ` <small class="worst">pior: ${txt}</small>` : '');
+  const allStable = stable && (!F || F.unstable === 0);
   let h = '';
-  h += metric('Malha fechada', stable ? 'estável' : (R.unstable.length ? 'instável' : 'marginal'), stable);
-  h += metric('Margem de fase', isFinite(R.mg.pm.pm) ? `${R.mg.pm.pm.toFixed(1)}°` : '∞');
-  h += metric('Margem de ganho', isFinite(R.mg.gm.gm) ? `${R.mg.gm.gm.toFixed(1)} dB` : '∞');
+  h += metric('Malha fechada', (stable ? 'estável' : (R.unstable.length ? 'instável' : 'marginal')) +
+    (F ? ` <small class="worst">família: ${F.unstable} de ${F.count} instáve${F.unstable === 1 ? 'l' : 'is'}</small>` : ''), allStable);
+  h += metric('Margem de fase', (isFinite(R.mg.pm.pm) ? `${R.mg.pm.pm.toFixed(1)}°` : '∞') + worstTxt(W && isFinite(W.pm) ? `${W.pm.toFixed(1)}°` : '∞'));
+  h += metric('Margem de ganho', (isFinite(R.mg.gm.gm) ? `${R.mg.gm.gm.toFixed(1)} dB` : '∞') + worstTxt(W && isFinite(W.gm) ? `${W.gm.toFixed(1)} dB` : '∞'));
   h += metric('Freq. de cruzamento', isFinite(R.mg.pm.w) ? fmtFreq(R.mg.pm.w) : '—');
   const ec = R.ec, kName = ['K<sub>p</sub>', 'K<sub>v</sub>', 'K<sub>a</sub>'][Math.min(ec.type, 2)];
   h += metric('Tipo do sistema', String(ec.type));
   if (ec.type <= 2) h += `<div class="metric"><span class="lbl">${kName}</span><b>${fmt([ec.kp, ec.kv, ec.ka][ec.type])}</b></div>`;
   if (stable) {
-    h += metric('Sobressinal', `${s.os.toFixed(1)} %`, os > 0 ? s.os <= os : undefined);
+    const famOk = (ok, wOk) => (ok === undefined ? undefined : ok && (!F || (F.unstable === 0 && wOk)));
+    h += metric('Sobressinal', `${s.os.toFixed(1)} %` + worstTxt(W && isFinite(W.os) ? `${W.os.toFixed(1)} %` : '—'), famOk(os > 0 ? s.os <= os : undefined, W && W.os <= os));
     let riseOk;
     if (trq > 0) { riseOk = true; for (let k = 0; k < s.t.length; k++) if (s.t[k] >= trq && s.y[k] < 0.9) { riseOk = false; break; } }
-    h += metric('Subida até 90%', isFinite(s.t90) ? `${fmt(s.t90)} s` : '—', riseOk);
+    h += metric('Subida até 90%', (isFinite(s.t90) ? `${fmt(s.t90)} s` : '—') + worstTxt(W && isFinite(W.t90) ? `${fmt(W.t90)} s` : '—'), famOk(riseOk, W && W.riseOk));
     const tsv = s.tsl === 0 ? 0 : s.tsl;
-    h += metric('Acomodação (2%)', isFinite(tsv) && tsv < s.tf ? `${fmt(tsv)} s` : `> ${fmt(s.tf)} s`, tsq > 0 ? (isFinite(tsv) && tsv <= tsq) : undefined);
+    h += metric('Acomodação (2%)', (isFinite(tsv) && tsv < s.tf ? `${fmt(tsv)} s` : `> ${fmt(s.tf)} s`) + worstTxt(W && isFinite(W.ts) ? `${fmt(W.ts)} s` : `> ${fmt(s.tf)} s`),
+      famOk(tsq > 0 ? (isFinite(tsv) && tsv <= tsq) : undefined, W && W.ts <= tsq));
     // Lido no fim da simulação: só é o regime permanente se a resposta já acomodou.
     const settled = isFinite(tsv) && tsv < s.tf;
     h += metric('Erro em regime (degrau)', settled ? fmt(1 - s.yfin, 3) : `${fmt(1 - s.yfin, 3)} <small>não acomodou</small>`, settled ? undefined : 'warn');
   }
   document.getElementById('metrics').innerHTML = h;
+}
+/** Atraso da planta em segundos, com os valores nominais dos parâmetros (o campo aceita expressão). */
+function delayValue() {
+  const v = Number(state.plant.delay);
+  if (Number.isFinite(v)) return Math.max(0, v);
+  try { return Math.max(0, constValue(state.plant.delay, nominalValues(state.params.rows))); } catch { return 0; }
 }
 function frac(n, d) { return `<span class="frac"><span>${n}</span><span>${d}</span></span>`; }
 function renderTexts() {
@@ -572,12 +674,13 @@ function renderTexts() {
   const arr = (p) => '[' + ptrim(p).map(fmtN).join(', ') + ']';
   const tsA = P.discrete ? `, ${fmtN(P.Ts)}` : '';
   const gpNum = P.discrete ? P.num : P.num, gpDen = P.discrete ? P.den : P.den;
-  let m = `% Gerado pelo SISO Design App\n`;
+  const prmTxt = state.params.rows.length ? state.params.rows.map((r) => `${r.name} = ${fmtN(r.nom)}`).join(', ') : '';
+  let m = `% Gerado pelo SISO Design App\n` + (prmTxt ? `% Planta com os valores nominais dos parâmetros: ${prmTxt}\n` : '');
   m += `Gc = tf(${arr(numK)}, ${arr(CS.den)}${tsA});\n`;
   m += `Gp = tf(${arr(gpNum)}, ${arr(gpDen)}${tsA}${P.delay > 0 ? `, 'InputDelay', ${fmtN(P.delay)}` : ''});\n`;
   m += `Gf = tf(${arr(P.fnum)}, ${arr(P.fden)}${tsA});\n`;
   m += `T  = Gc*Gp*Gf;              % malha aberta\nMF = feedback(Gc*Gp, Gf);    % r -> y\nmargin(T); figure; step(MF);\n`;
-  let py = `# Gerado pelo SISO Design App\nimport control as ct\n`;
+  let py = `# Gerado pelo SISO Design App\n` + (prmTxt ? `# Planta com os valores nominais dos parâmetros: ${prmTxt}\n` : '') + `import control as ct\n`;
   const dtA = P.discrete ? `, dt=${fmtN(P.Ts)}` : '';
   py += `Gc = ct.tf(${arr(numK)}, ${arr(CS.den)}${dtA})\n`;
   if (P.delay > 0 && !P.discrete) {
@@ -590,7 +693,7 @@ function renderTexts() {
   document.getElementById('codeS').textContent = eevlScriptsCode({
     domain: sp.domain, Ts: P.Ts, K, gc: { num: numK, den: CS.den }, plant: cont, sensor: { num: P.fnum, den: P.fden },
     delay: P.delay, padeOrder: P.padeOrder, pade: !P.discrete && P.delay > 0 ? pade(P.delay, P.padeOrder) : null,
-    delaySamples: P.discrete && Number(sp.delay) > 0 ? Math.round(Number(sp.delay) / P.Ts) : 0,
+    delaySamples: P.discrete ? Math.round(delayValue() / P.Ts) : 0,
   });
   document.getElementById('codeP').textContent = py;
 }
@@ -707,7 +810,13 @@ function run() {
   try {
     if (lvl >= LV_PLANT) {
       try {
-        P = computePlant(state.plant); lastGood.P = P;
+        let prm;
+        try { prm = normalizeParams(state.params); lastGood.prm = prm; setMsg('paramMsg', ''); }
+        catch (e) { prm = lastGood.prm || structuredClone(DEFAULT_PARAMS); setMsg('paramMsg', 'Parâmetros: ' + e.message); }
+        P = computePlant(state.plant, nominalValues(prm.rows)); lastGood.P = P;
+        FAMP = buildFamily(prm);
+        if (FAMP.err) setMsg('paramMsg', 'Família: ' + FAMP.err);
+        renderFamInfo();
         setMsg('plantMsg', P.warn, 'warn');
         document.querySelectorAll('#tab-plant input, #tab-plant select').forEach(el => el.classList.remove('err'));
       } catch (e) {
@@ -768,11 +877,69 @@ function bindPlantUI() {
   pre.addEventListener('change', () => {
     const p = PRESETS[pre.value]; if (!p) return;
     Object.assign(s, { domain: p.domain, num: p.num, den: p.den, delay: p.delay || 0, Ts: p.Ts || s.Ts, fnum: '1', fden: '1' });
+    state.params.rows = structuredClone(p.params || []);   // exemplo sem parâmetros limpa a tabela
+    renderParams();
     for (const [id, key] of Object.entries(map)) document.getElementById(id).value = s[key];
     updatePlantVis(); schedule(LV_PLANT);
     pre.value = '';
   });
 }
+/* ------------------------- UI: parâmetros variáveis ------------------------- */
+const TRASH = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4M6.7 6.5v5M9.3 6.5v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function paramChanged(rerender = false) { if (rerender) renderParams(); schedule(LV_PLANT); }
+function renderParams() {
+  const tb = document.getElementById('paramRows');
+  tb.innerHTML = '';
+  document.getElementById('paramTable').style.display = state.params.rows.length ? '' : 'none';
+  state.params.rows.forEach((r, i) => {
+    const tr1 = document.createElement('tr'), tr2 = document.createElement('tr');
+    tr1.innerHTML = `<td><input type="text" class="nm" value="${esc(r.name)}" aria-label="Nome do parâmetro"></td>
+      <td><input type="number" class="nom" step="any" value="${r.nom}" aria-label="Valor nominal"></td>
+      <td><input type="number" class="mn" step="any" value="${r.min}" aria-label="Mínimo"></td>
+      <td><input type="number" class="mx" step="any" value="${r.max}" aria-label="Máximo"></td>
+      <td><button class="rm" title="Excluir parâmetro" aria-label="Excluir parâmetro">${TRASH}</button></td>`;
+    tr2.className = 'slider';
+    const span = r.max - r.min;
+    tr2.innerHTML = `<td colspan="5"><input type="range" class="sl" min="${r.min}" max="${r.max}" step="${span > 0 ? span / 1000 : 'any'}" value="${r.nom}" ${span > 0 ? '' : 'disabled'} aria-label="Valor nominal de ${esc(r.name)}"></td>`;
+    const q = (c) => tr1.querySelector(c), num = (el) => { const v = Number(el.value); return el.value.trim() !== '' && Number.isFinite(v) ? v : null; };
+    q('.nm').addEventListener('change', (e) => { r.name = e.target.value.trim(); paramChanged(true); });
+    q('.nom').addEventListener('change', (e) => { const v = num(e.target); if (v !== null) { r.nom = v; paramChanged(true); } });
+    q('.mn').addEventListener('change', (e) => { const v = num(e.target); if (v !== null) { r.min = v; paramChanged(true); } });
+    q('.mx').addEventListener('change', (e) => { const v = num(e.target); if (v !== null) { r.max = v; paramChanged(true); } });
+    q('.rm').addEventListener('click', () => { state.params.rows.splice(i, 1); paramChanged(true); });
+    tr2.querySelector('.sl').addEventListener('input', (e) => { r.nom = +Number(e.target.value).toPrecision(8); q('.nom').value = r.nom; schedule(LV_PLANT); });
+    tb.appendChild(tr1); tb.appendChild(tr2);
+  });
+}
+function syncFamilyUI() {
+  const f = state.params.family;
+  document.getElementById('famMode').value = f.mode;
+  document.getElementById('famN').value = f.n;
+  document.getElementById('famCount').value = f.count;
+  document.getElementById('famSeed').value = f.seed;
+  document.getElementById('famGrid').style.display = f.mode === 'grid' ? '' : 'none';
+  document.getElementById('famMC').style.display = f.mode === 'montecarlo' ? '' : 'none';
+}
+function renderFamInfo() {
+  const el = document.getElementById('famInfo');
+  if (!FAMP || (!FAMP.plants.length && !FAMP.invalid)) { el.textContent = ''; return; }
+  el.textContent = `Família: ${FAMP.plants.length} planta(s)` + (FAMP.invalid ? ` · ${FAMP.invalid} com erro (excluídas)` : '');
+}
+function bindParamsUI() {
+  document.getElementById('addParam').addEventListener('click', () => {
+    const names = new Set(state.params.rows.map((r) => r.name));
+    let k = state.params.rows.length + 1; while (names.has(`p${k}`)) k++;
+    state.params.rows.push({ name: `p${k}`, nom: 1, min: 0.8, max: 1.2 });
+    paramChanged(true);
+  });
+  document.getElementById('famMode').addEventListener('change', (e) => { state.params.family.mode = e.target.value; syncFamilyUI(); schedule(LV_PLANT); });
+  for (const [id, key] of [['famN', 'n'], ['famCount', 'count'], ['famSeed', 'seed']]) {
+    document.getElementById(id).addEventListener('change', (e) => { const v = Number(e.target.value); if (Number.isInteger(v)) { state.params.family[key] = v; schedule(LV_PLANT); } });
+  }
+  renderParams(); syncFamilyUI();
+}
+
 function updatePlantVis() {
   const d = state.plant.domain;
   document.getElementById('fTs').style.display = d === 'c' ? 'none' : '';
@@ -850,7 +1017,7 @@ const DEFAULT_CONFIG = serializeConfig(state);
 // Substitui o conteúdo do estado mantendo os mesmos objetos (os controles guardam referências).
 function replaceConfig(cfg) {
   state.funit = cfg.funit;
-  for (const k of ['plant', 'ctrl', 'req', 'dist']) {
+  for (const k of ['plant', 'ctrl', 'req', 'dist', 'params']) {
     for (const key of Object.keys(state[k])) delete state[k][key];
     Object.assign(state[k], structuredClone(cfg[k]));
   }
@@ -862,6 +1029,7 @@ function refreshInputs() {
   document.getElementById('dT').value = state.dist.T; document.getElementById('dDt').value = state.dist.dt;
   document.getElementById('funit').value = state.funit;
   syncGainUI();
+  renderParams(); syncFamilyUI();
 }
 function applyConfig(cfg) { replaceConfig(cfg); refreshInputs(); flush(LV_PLANT); }
 
@@ -945,6 +1113,15 @@ function results(opts = {}) {
       requirements: { overshoot: c.overshoot, riseTime: c.riseTime, settlingTime: c.settlingTimeOk },
     };
   }
+  if (R.family) {
+    const F = R.family, W = F.worst;
+    out.family = {
+      count: F.count, invalid: F.invalid, unstable: F.unstable,
+      worst: { phaseDeg: finiteOrNull(W.pm), gainDb: finiteOrNull(W.gm), overshootPct: finiteOrNull(W.os), riseTime90: W.t90, settlingTime2pct: W.ts },
+      members: F.members.map((m) => ({ values: m.v, stable: m.stable, phaseDeg: finiteOrNull(m.mg.pm.pm), gainDb: finiteOrNull(m.mg.gm.gm),
+        overshootPct: m.step ? m.step.os : null, settlingTime2pct: m.step && m.step.tsl < m.step.tf ? m.step.tsl : null, closedLoopPoles: m.cl })),
+    };
+  }
   if (opts.series) {
     const n = Math.max(10, Math.min(20000, Number(opts.maxPoints) || 2000));
     if (R.step) { const [t, y, u] = series([R.step.t, R.step.y, R.step.u], n); out.stepResponse = { t, y, u }; }
@@ -980,12 +1157,15 @@ const api = Object.freeze({
   },
   setRequirements: (req) => apiSet({ req }),
   setDisturbances: (dist) => apiSet({ dist }),
+  setParameters: (rows) => apiSet({ params: { rows } }),
+  setFamily: (family) => apiSet({ params: { family } }),
+  familyModes: Object.freeze([...FAMILY_MODES]),
   getResults: (opts) => results(opts),
 });
 window.siso = api;
 
 /* ------------------------- início ------------------------- */
 loadFromHash();
-bindGlobalUI(); bindPlantUI(); bindCtrlUI(); bindReqUI(); bindDistUI();
+bindGlobalUI(); bindPlantUI(); bindParamsUI(); bindCtrlUI(); bindReqUI(); bindDistUI();
 setupProjects();
 schedule(LV_PLANT);

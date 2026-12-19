@@ -155,3 +155,54 @@ test('código EEVL Scripts reproduz polos de malha fechada e margem de fase do a
     }
   }
 });
+
+test('planta paramétrica: parser com parâmetros, atraso por expressão e erros', () => {
+  const p = {L: 1e-3, C: 100e-6, R: 10, Vin: 48, T: 0.25};
+  assert.deepEqual(M.parsePoly('L*C s^2 + L/R s + 1', p), M.parsePoly('1e-3*100e-6 s^2 + 1e-3/10 s + 1'));
+  assert.deepEqual(M.parsePoly('Vin', p), [48]);
+  assert.deepEqual(M.parsePoly('(T s + 1)^2', p), M.parsePoly('(0.25 s + 1)^2'));
+  // sem o mapa, os mesmos textos sem parâmetros dão exatamente o resultado do original
+  assert.deepEqual(M.parsePoly('s(0.5s + 1)'), plain(ref.parsePoly('s(0.5s + 1)')));
+  assert.throws(() => M.parsePoly('Ls + 1', p), /parâmetro "Ls" não definido/);
+  assert.throws(() => M.parsePoly('x + 1', p), /parâmetro "x" não definido/);
+  assert.equal(M.constValue('2*T', p), 0.5);
+  assert.throws(() => M.constValue('T s', p), /não pode conter s/);
+  const P = M.computePlant({domain: 'c', num: 'Vin', den: 'L*C s^2 + L/R s + 1', delay: 'T', pade: 2, fnum: '1', fden: '1', Ts: 0.1}, p);
+  assert.equal(P.delay, 0.25);
+  assert.deepEqual(P.num, [48]);
+});
+
+test('família de plantas: vértices, grade, Monte Carlo reprodutível e limites', () => {
+  const rows = [{name: 'a', nom: 1, min: 0.5, max: 2}, {name: 'b', nom: 3, min: 3, max: 3}, {name: 'c', nom: 0, min: -1, max: 1}];
+  const v = M.familySamples(rows, {mode: 'vertices', n: 3, count: 10, seed: 1});
+  assert.equal(v.length, 4);   // só a e c variam
+  assert.deepEqual(v.map((x) => [x.a, x.b, x.c]), [[0.5, 3, -1], [0.5, 3, 1], [2, 3, -1], [2, 3, 1]]);
+  const g = M.familySamples(rows, {mode: 'grid', n: 3, count: 10, seed: 1});
+  assert.equal(g.length, 9);
+  assert.deepEqual([...new Set(g.map((x) => x.a))], [0.5, 1.25, 2]);
+  const m1 = M.familySamples(rows, {mode: 'montecarlo', n: 3, count: 50, seed: 42}), m2 = M.familySamples(rows, {mode: 'montecarlo', n: 3, count: 50, seed: 42});
+  assert.deepEqual(m1, m2);
+  assert.notDeepEqual(m1, M.familySamples(rows, {mode: 'montecarlo', n: 3, count: 50, seed: 43}));
+  assert.ok(m1.every((x) => x.a >= 0.5 && x.a <= 2 && x.c >= -1 && x.c <= 1 && x.b === 3));
+  assert.deepEqual(M.familySamples(rows, {mode: 'none', n: 3, count: 10, seed: 1}), []);
+  assert.deepEqual(M.familySamples([{name: 'a', nom: 1, min: 1, max: 1}], {mode: 'vertices', n: 3, count: 10, seed: 1}), []);
+  const many = Array.from({length: 8}, (_, i) => ({name: `p${i}`, nom: 1, min: 0, max: 2}));
+  assert.throws(() => M.familySamples(many, {mode: 'vertices', n: 3, count: 10, seed: 1}), /256 plantas/);
+});
+
+test('configuração com parâmetros: padrão, validação e ida e volta pelo link', () => {
+  const cfg = base();
+  assert.deepEqual(cfg.params, {rows: [], family: {mode: 'vertices', n: 3, count: 50, seed: 1}});
+  const withP = M.mergeConfig(cfg, {params: {rows: [{name: 'K1', nom: 2, min: 1, max: 3}], family: {mode: 'grid'}}});
+  assert.deepEqual(withP.params.family, {mode: 'grid', n: 3, count: 50, seed: 1});   // família parcial mesclada
+  assert.deepEqual(M.decodeConfigHash('#' + M.encodeConfigHash(withP)), withP);
+  const bad = [
+    [{name: 's', nom: 1, min: 0, max: 2}], [{name: '2x', nom: 1, min: 0, max: 2}], [{name: 'a', nom: 3, min: 0, max: 2}],
+    [{name: 'a', nom: 1, min: 0, max: 2}, {name: 'a', nom: 1, min: 0, max: 2}], [{name: 'a', nom: NaN, min: 0, max: 2}],
+  ];
+  for (const rows of bad) assert.throws(() => M.mergeConfig(cfg, {params: {rows}}), TypeError, JSON.stringify(rows));
+  assert.throws(() => M.mergeConfig(cfg, {params: {family: {mode: 'all'}}}), TypeError);
+  assert.throws(() => M.mergeConfig(cfg, {params: {family: {count: 500}}}), TypeError);
+  // atraso como expressão é aceito na configuração
+  assert.equal(M.mergeConfig(cfg, {plant: {delay: '2*T'}}).plant.delay, '2*T');
+});

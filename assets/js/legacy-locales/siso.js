@@ -964,12 +964,96 @@ export const messages = {
   "Reproduz no EEVL Scripts a planta, o sensor e o controlador projetado, as margens, os polos de malha fechada e a resposta ao degrau.": [
     "Reproduces in EEVL Scripts the plant, the sensor and the designed controller, the margins, the closed-loop poles and the step response.",
     "Reproduce en EEVL Scripts la planta, el sensor y el controlador diseñado, los márgenes, los polos de lazo cerrado y la respuesta al escalón."
+  ],
+  "Parâmetros variáveis": [
+    "Variable parameters",
+    "Parámetros variables"
+  ],
+  "Nome": [
+    "Name",
+    "Nombre"
+  ],
+  "Nominal": [
+    "Nominal",
+    "Nominal"
+  ],
+  "Mínimo": [
+    "Minimum",
+    "Mínimo"
+  ],
+  "Máximo": [
+    "Maximum",
+    "Máximo"
+  ],
+  "+ Incluir parâmetro variável": [
+    "+ Add variable parameter",
+    "+ Añadir parámetro variable"
+  ],
+  "Família de plantas": [
+    "Plant family",
+    "Familia de plantas"
+  ],
+  "Somente a nominal": [
+    "Nominal only",
+    "Solo la nominal"
+  ],
+  "Vértices (mínimos e máximos)": [
+    "Vertices (minimums and maximums)",
+    "Vértices (mínimos y máximos)"
+  ],
+  "Grade": [
+    "Grid",
+    "Malla"
+  ],
+  "Monte Carlo": [
+    "Monte Carlo",
+    "Monte Carlo"
+  ],
+  "pontos por parâmetro": [
+    "points per parameter",
+    "puntos por parámetro"
+  ],
+  "plantas": [
+    "plants",
+    "plantas"
+  ],
+  "semente": [
+    "seed",
+    "semilla"
+  ],
+  "T (família)": [
+    "T (family)",
+    "T (familia)"
+  ],
+  "y (família)": [
+    "y (family)",
+    "y (familia)"
+  ],
+  "polos MF (família)": [
+    "CL poles (family)",
+    "polos LC (familia)"
+  ],
+  "Excluir parâmetro": [
+    "Delete parameter",
+    "Eliminar parámetro"
+  ],
+  "Use os nomes dos parâmetros na planta, no sensor e no atraso, por exemplo Vin/(L*C s^2 + L/R s + 1); separe parâmetro e s com * ou espaço. O controle deslizante move o valor nominal entre o mínimo e o máximo. A família aparece em traço fino nos gráficos e as métricas mostram o pior caso; o ✓ exige que todas as plantas atendam ao requisito.": [
+    "Use the parameter names in the plant, the sensor and the delay, for example Vin/(L*C s^2 + L/R s + 1); separate a parameter from s with * or a space. The slider moves the nominal value between the minimum and the maximum. The family is drawn with thin lines in the plots and the metrics show the worst case; the ✓ requires every plant to meet the requirement.",
+    "Use los nombres de los parámetros en la planta, el sensor y el retardo, por ejemplo Vin/(L*C s^2 + L/R s + 1); separe parámetro y s con * o espacio. El control deslizante mueve el valor nominal entre el mínimo y el máximo. La familia aparece con trazo fino en los gráficos y las métricas muestran el peor caso; el ✓ exige que todas las plantas cumplan el requisito."
   ]
 };
 
 // Dynamic strings generated from user input or computed quantities. Captures are
 // retained so that parser excerpts, formatted values and equations remain unchanged.
 export const patterns = [
+  { source: '^pior: (.*)$', en: 'worst: $1', es: 'peor: $1' },
+  { source: '^família: (\\d+) de (\\d+) instáve(?:l|is)$', en: 'family: $1 of $2 unstable', es: 'familia: $1 de $2 inestable(s)' },
+  { source: '^Família: (\\d+) planta\\(s\\)$', en: 'Family: $1 plant(s)', es: 'Familia: $1 planta(s)' },
+  { source: '^Família: (\\d+) planta\\(s\\) · (\\d+) com erro \\(excluídas\\)$', en: 'Family: $1 plant(s) · $2 with errors (excluded)', es: 'Familia: $1 planta(s) · $2 con error (excluidas)' },
+  { source: '^Parâmetros: ([\\s\\S]*)$', en: 'Parameters: $1', es: 'Parámetros: $1' },
+  { source: '^Família: ([\\s\\S]*)$', en: 'Family: $1', es: 'Familia: $1' },
+  { source: '^parâmetro "(.*)" não definido \\(separe parâmetros de s com \\* ou espaço, como L\\*s\\)$', en: 'parameter "$1" is not defined (separate parameters from s with * or a space, as in L*s)', es: 'parámetro "$1" no definido (separe parámetros de s con * o espacio, como L*s)' },
+  { source: '^a família teria (\\d+) plantas \\(máximo (\\d+)\\); reduza parâmetros ou pontos, ou use Monte Carlo$', en: 'the family would have $1 plants (maximum $2); reduce parameters or points, or use Monte Carlo', es: 'la familia tendría $1 plantas (máximo $2); reduzca parámetros o puntos, o use Monte Carlo' },
   { source: '^zeros: (.*)$', en: 'zeros: $1', es: 'ceros: $1' },
   { source: '^polos: (.*)$', en: 'poles: $1', es: 'polos: $1' },
   { source: '^ganho k \\(forma zpk\\): (.*)$', en: 'gain k (ZPK form): $1', es: 'ganancia k (forma ZPK): $1' },

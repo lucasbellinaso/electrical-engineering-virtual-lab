@@ -176,7 +176,8 @@ aviso quando o erro em regime é lido antes da acomodação. Próximas etapas, n
    e no Bode; clicar no lugar das raízes para escolher K.
 2. **Planta paramétrica:** parâmetros com valor nominal e faixa nos campos da planta; família
    de plantas (vértices, grade, Monte Carlo com semente) sobreposta nos gráficos e métricas de
-   pior caso para projetar considerando variações paramétricas.
+   pior caso para projetar considerando variações paramétricas. Entregue em 19/12/2026 ([SISO.md](docs/SISO.md#planta-paramétrica-19122026)); próximos passos possíveis: busca
+   do pior caso por otimização, sensibilidade das métricas a cada parâmetro e incerteza multiplicativa.
 3. **Nyquist/Nichols** em gráfico separado, aberto opcionalmente.
 4. **Idiomas nativos e LaTeX:** substituir a sobreposição de textos por i18n pt-BR/en/es e
    renderizar equações com KaTeX.

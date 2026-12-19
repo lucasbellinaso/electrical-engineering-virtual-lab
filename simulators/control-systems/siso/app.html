@@ -69,6 +69,19 @@
   .metric.ok { border-color: var(--ok); }
   .metric.bad { border-color: var(--bad); }
   .metric.warn { border-color: #c98a00; }
+  .metric small.worst { display: block; color: var(--text2); font-weight: 400; }
+  table.params { border-collapse: collapse; width: 100%; font-size: 12px; margin: 4px 0 6px; }
+  table.params th { text-align: left; color: var(--text2); font-weight: 400; padding: 2px; }
+  table.params td { padding: 2px; }
+  table.params input[type=text] { width: 70px; }
+  table.params input[type=number] { width: 78px; }
+  table.params input[type=range] { width: 100%; margin: 0 0 4px; }
+  table.params tr.slider td { border-bottom: 1px solid var(--border); }
+  table.params .rm { padding: 1px 6px; line-height: 0; }
+  table.params .rm svg { width: 14px; height: 14px; }
+  .famrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 2px; font-size: 12px; }
+  .famrow label { color: var(--text2); }
+  .famrow input.small { width: 64px; }
   .metric small { color: #9a5b00; font-size: 11px; font-weight: 600; }
   .metric .st { font-weight: 700; margin-left: 4px; }
   .metric.ok .st { color: var(--ok); }
@@ -173,10 +186,32 @@
       </select></div>
     <div class="field" id="fTs"><label for="Ts">Amostragem T<sub>s</sub> (s)</label><input type="number" id="Ts" value="0.1" step="any" min="0"></div>
 
+    <h3>Parâmetros variáveis</h3>
+    <table class="params" id="paramTable">
+      <thead><tr><th>Nome</th><th>Nominal</th><th>Mínimo</th><th>Máximo</th><th></th></tr></thead>
+      <tbody id="paramRows"></tbody>
+    </table>
+    <button id="addParam" class="primary">+ Incluir parâmetro variável</button>
+    <div class="famrow" id="famBox">
+      <label for="famMode">Família de plantas</label>
+      <select id="famMode">
+        <option value="none">Somente a nominal</option>
+        <option value="vertices">Vértices (mínimos e máximos)</option>
+        <option value="grid">Grade</option>
+        <option value="montecarlo">Monte Carlo</option>
+      </select>
+      <span id="famGrid"><label>pontos por parâmetro <input type="number" id="famN" min="2" max="10" step="1" class="small"></label></span>
+      <span id="famMC"><label>plantas <input type="number" id="famCount" min="1" max="200" step="1" class="small"></label>
+        <label>semente <input type="number" id="famSeed" min="0" step="1" class="small"></label></span>
+    </div>
+    <div class="msg" id="paramMsg"></div>
+    <div class="hint" id="famInfo"></div>
+    <div class="hint">Use os nomes dos parâmetros na planta, no sensor e no atraso, por exemplo Vin/(L*C s^2 + L/R s + 1); separe parâmetro e s com * ou espaço. O controle deslizante move o valor nominal entre o mínimo e o máximo. A família aparece em traço fino nos gráficos e as métricas mostram o pior caso; o ✓ exige que todas as plantas atendam ao requisito.</div>
+
     <h3>Planta G<sub>p</sub></h3>
     <div class="field"><label for="pnum">Numerador</label><input type="text" id="pnum" value="1"></div>
     <div class="field"><label for="pden">Denominador</label><input type="text" id="pden" value="s^2 + s + 1"></div>
-    <div class="field"><label for="pdelay">Atraso (s)</label><input type="number" id="pdelay" value="0" step="any" min="0"></div>
+    <div class="field"><label for="pdelay">Atraso (s)</label><input type="text" id="pdelay" value="0"></div>
     <div class="field" id="fPade"><label for="pade">Ordem de Padé</label><input type="number" id="pade" value="4" min="1" max="8" step="1"></div>
     <div class="hint">Aceita vetor de coeficientes (<code>1 2 3</code> ou <code>[1, 2, 3]</code>) ou expressão em <code>s</code>/<code>z</code>, por exemplo <code>(s+1)(s^2+2s+5)</code> ou <code>10*(0.5s+1)</code>.
       Atraso contínuo: exato no Bode e nas margens; aproximado por Padé no lugar das raízes e nas simulações. No discreto, o atraso é arredondado para múltiplos de T<sub>s</sub>.</div>

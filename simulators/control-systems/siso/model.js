@@ -84,7 +84,12 @@ export function simulate(sys, U, dt, discrete) {
 
 
 /* ------------------------- parser de polinômios ------------------------- */
-export function parsePoly(text) {
+// Parâmetros (planta paramétrica): `params` é um mapa nome → valor numérico. Um identificador só vira
+// parâmetro se estiver no mapa; os demais textos seguem as regras originais (s, z, pi, números), de modo que
+// expressões sem parâmetros têm exatamente o resultado anterior.
+export const PARAM_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
+export const RESERVED_NAMES = ['s', 'z', 'pi'];
+export function parsePoly(text, params = null) {
   const t = String(text).trim();
   if (t === '') throw new Error('campo vazio');
   if (/^[\s\[\],;0-9eE.+\-]*$/.test(t)) {
@@ -92,16 +97,37 @@ export function parsePoly(text) {
     const nums = parts.map(Number);
     if (nums.length && nums.every(v => isFinite(v))) return nums;
   }
-  return parseExpr(t);
+  return parseExpr(t, params);
 }
-export function parseExpr(src) {
+/** Valor de uma expressão constante (sem s ou z), por exemplo o atraso; aceita parâmetros. */
+export function constValue(text, params = null) {
+  if (typeof text === 'number') return text;
+  const p = ptrim(parsePoly(text, params));
+  if (p.length !== 1) throw new Error('a expressão não pode conter s ou z');
+  return p[0];
+}
+export function parseExpr(src, params = null) {
   const toks = [];
   const re = /\s*(?:((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|(pi)|([sz])|(\*\*|[-+*/^()]))/y;
+  const idRe = /\s*([A-Za-z_][A-Za-z0-9_]*)/y;
   let pos = 0;
   while (pos < src.length) {
+    if (params) {
+      idRe.lastIndex = pos;
+      const id = idRe.exec(src);
+      if (id && id.index === pos && Object.prototype.hasOwnProperty.call(params, id[1])) {
+        toks.push({ t: 'n', v: params[id[1]] }); pos = idRe.lastIndex; continue;
+      }
+    }
     re.lastIndex = pos;
     const m = re.exec(src);
-    if (!m || m.index !== pos) { if (/\s/.test(src.slice(pos))) { if (src.slice(pos).trim() === '') break; } throw new Error(`símbolo inválido perto de "${src.slice(pos, pos + 6)}"`); }
+    if (!m || m.index !== pos) {
+      if (/\s/.test(src.slice(pos))) { if (src.slice(pos).trim() === '') break; }
+      idRe.lastIndex = pos;
+      const id = idRe.exec(src);
+      if (id && id.index === pos) throw new Error(`parâmetro "${id[1]}" não definido (separe parâmetros de s com * ou espaço, como L*s)`);
+      throw new Error(`símbolo inválido perto de "${src.slice(pos, pos + 6)}"`);
+    }
     if (m[1]) toks.push({ t: 'n', v: parseFloat(m[1]) });
     else if (m[2]) toks.push({ t: 'n', v: Math.PI });
     else if (m[3]) toks.push({ t: 'v' });
@@ -181,16 +207,19 @@ export function parseList(str, complex) {
 
 
 /* ------------------------- planta ------------------------- */
-export function computePlant(s) {
+export function computePlant(s, params = null) {
   const discrete = s.domain !== 'c';
   const Ts = discrete ? Number(s.Ts) : 0;
   if (discrete && !(Ts > 0)) throw new Error('Ts deve ser > 0.');
-  let num = parsePoly(s.num), den = parsePoly(s.den);
+  let num = parsePoly(s.num, params), den = parsePoly(s.den, params);
   if (ptrim(den).length === 1 && ptrim(den)[0] === 0) throw new Error('Denominador da planta é zero.');
   if (ptrim(num).length === 1 && ptrim(num)[0] === 0) throw new Error('Numerador da planta é zero.');
   if (pdeg(num) > pdeg(den)) throw new Error('G_p deve ser própria (grau do numerador ≤ grau do denominador).');
   num = ptrim(num); den = ptrim(den);
-  const delay = Math.max(0, Number(s.delay) || 0);
+  // Atraso: número ou expressão constante (com parâmetros); vazio ou não numérico vale 0, como antes.
+  let delay = Number(s.delay);
+  if (!Number.isFinite(delay) && typeof s.delay === 'string' && s.delay.trim() !== '' && params) delay = constValue(s.delay, params);
+  delay = Math.max(0, delay || 0);
   let warn = '';
   const out = { discrete, Ts, delay: 0, padeOrder: 0 };
   if (s.domain === 'c') {
@@ -225,7 +254,7 @@ export function computePlant(s) {
   }
   out.zeros = roots(out.num); out.poles = roots(out.den);
   // Gf
-  let fn = parsePoly(s.fnum), fd = parsePoly(s.fden);
+  let fn = parsePoly(s.fnum, params), fd = parsePoly(s.fden, params);
   if (ptrim(fd).length === 1 && ptrim(fd)[0] === 0) throw new Error('Denominador de G_f é zero.');
   if (pdeg(fn) > pdeg(fd)) throw new Error('G_f deve ser própria.');
   out.fnum = ptrim(fn); out.fden = ptrim(fd);
@@ -262,6 +291,10 @@ export const FACTOR_TYPES = ['integrator', 'real pole', 'complex pole', 'differe
 export const DIST_TYPE_KEYS = ['steps', 'sine', 'square', 'triangle', 'PWL', 'P-PWL', 'noise'];
 export const DIST_INPUTS = ['r', 'du', 'dy', 'dm'];
 const MAX_ROWS = 64;
+export const FAMILY_MODES = ['none', 'vertices', 'grid', 'montecarlo'];
+export const MAX_FAMILY = 200;     // plantas na família (custo das respostas no navegador)
+export const MAX_PARAMS = 12;
+export const DEFAULT_PARAMS = Object.freeze({ rows: [], family: { mode: 'vertices', n: 3, count: 50, seed: 1 } });
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -285,10 +318,15 @@ export function normalizeConfig(d) {
     if (v === null || v.length > 2000) fail(`plant.${k} deve ser texto ou número`);
     plant[k] = v;
   }
-  for (const [k, def] of [['Ts', 0.1], ['delay', 0], ['pade', 4]]) {
+  for (const [k, def] of [['Ts', 0.1], ['pade', 4]]) {
     const v = p[k] ?? def;
     if (!numLike(v)) fail(`plant.${k} deve ser numérico`);
     plant[k] = v;
+  }
+  {   // atraso: número ou expressão constante com parâmetros
+    const v = field(p.delay ?? 0);
+    if (v === null || v.length > 2000) fail('plant.delay deve ser número ou expressão');
+    plant.delay = typeof p.delay === 'number' ? p.delay : v;
   }
   const c = d.ctrl;
   for (const k of ['kdb', 'kmin', 'kmax']) if (!fin(c[k] ?? (k === 'kdb' ? 0 : k === 'kmin' ? -80 : 80))) fail(`ctrl.${k} deve ser número finito`);
@@ -317,7 +355,70 @@ export function normalizeConfig(d) {
     for (const k of ['t', 'a', 'rate']) { const v = field(r[k] ?? ''); if (v === null || v.length > 20000) fail(`dist.rows[${i}].${k} deve ser texto`); out[k] = v; }
     return out;
   });
-  return { funit, plant, ctrl, req, dist: { T: Number(s.T ?? 20), dt: Number(s.dt ?? 0.001), rows: drows } };
+  return { funit, plant, ctrl, req, dist: { T: Number(s.T ?? 20), dt: Number(s.dt ?? 0.001), rows: drows }, params: normalizeParams(d.params) };
+}
+
+/** Parâmetros variáveis e família de plantas; ausentes, os padrões (sem parâmetros). */
+export function normalizeParams(pp) {
+  if (pp === undefined) return structuredClone(DEFAULT_PARAMS);
+  if (!isObj(pp)) fail('seção "params" deve ser um objeto');
+  const rowsIn = pp.rows ?? [];
+  if (!Array.isArray(rowsIn) || rowsIn.length > MAX_PARAMS) fail(`params.rows deve ser uma lista com até ${MAX_PARAMS} parâmetros`);
+  const seen = new Set();
+  const rows = rowsIn.map((r, i) => {
+    if (!isObj(r) || typeof r.name !== 'string' || !PARAM_NAME.test(r.name) || RESERVED_NAMES.includes(r.name)) fail(`params.rows[${i}].name inválido (letras, números e _, começando por letra; não use s, z ou pi)`);
+    if (seen.has(r.name)) fail(`params.rows[${i}].name repetido: ${r.name}`);
+    seen.add(r.name);
+    for (const k of ['nom', 'min', 'max']) if (!fin(r[k])) fail(`params.rows[${i}].${k} deve ser número finito`);
+    if (!(r.min <= r.nom && r.nom <= r.max)) fail(`params.rows[${i}]: deve valer mínimo ≤ nominal ≤ máximo`);
+    return { name: r.name, nom: r.nom, min: r.min, max: r.max };
+  });
+  const f = pp.family ?? {}, def = DEFAULT_PARAMS.family;
+  if (!isObj(f)) fail('params.family deve ser um objeto');
+  const family = { mode: f.mode ?? def.mode, n: f.n ?? def.n, count: f.count ?? def.count, seed: f.seed ?? def.seed };
+  if (!FAMILY_MODES.includes(family.mode)) fail(`params.family.mode deve ser ${FAMILY_MODES.join(', ')}`);
+  if (!Number.isInteger(family.n) || family.n < 2 || family.n > 10) fail('params.family.n deve ser inteiro de 2 a 10');
+  if (!Number.isInteger(family.count) || family.count < 1 || family.count > MAX_FAMILY) fail(`params.family.count deve ser inteiro de 1 a ${MAX_FAMILY}`);
+  if (!Number.isInteger(family.seed) || family.seed < 0 || family.seed > 2147483647) fail('params.family.seed deve ser inteiro ≥ 0');
+  return { rows, family };
+}
+
+/** Valores nominais: nome → valor. */
+export const nominalValues = (rows) => Object.fromEntries(rows.map((r) => [r.name, r.nom]));
+
+// Gerador pseudoaleatório reprodutível (mulberry32) para o Monte Carlo.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+/**
+ * Família de plantas: lista de mapas nome → valor. Só os parâmetros com máximo > mínimo variam; os demais
+ * ficam no nominal. 'vertices': todas as 2^k combinações de mínimo e máximo; 'grid': n valores igualmente
+ * espaçados por parâmetro (n^k plantas); 'montecarlo': count sorteios uniformes com a semente dada.
+ * Sem parâmetros variando, ou com 'none', a família é vazia. Acima de MAX_FAMILY plantas: erro.
+ */
+export function familySamples(rows, family) {
+  const vary = rows.filter((r) => r.max > r.min);
+  if (family.mode === 'none' || !vary.length) return [];
+  const base = nominalValues(rows);
+  const make = (vals) => { const m = { ...base }; vary.forEach((r, i) => { m[r.name] = vals[i]; }); return m; };
+  if (family.mode === 'montecarlo') {
+    const rnd = mulberry32(family.seed);
+    return Array.from({ length: family.count }, () => make(vary.map((r) => r.min + (r.max - r.min) * rnd())));
+  }
+  const levels = family.mode === 'vertices'
+    ? vary.map((r) => [r.min, r.max])
+    : vary.map((r) => Array.from({ length: family.n }, (_, i) => r.min + (r.max - r.min) * i / (family.n - 1)));
+  const total = levels.reduce((n, l) => n * l.length, 1);
+  if (total > MAX_FAMILY) throw new RangeError(`a família teria ${total} plantas (máximo ${MAX_FAMILY}); reduza parâmetros ou pontos, ou use Monte Carlo`);
+  const out = [];
+  const idx = new Array(levels.length).fill(0);
+  for (let k = 0; k < total; k++) {
+    out.push(make(levels.map((l, i) => l[idx[i]])));
+    for (let i = levels.length - 1; i >= 0; i--) { if (++idx[i] < levels[i].length) break; idx[i] = 0; }
+  }
+  return out;
 }
 export function validateConfig(d) { try { normalizeConfig(d); return true; } catch { return false; } }
 
@@ -326,16 +427,18 @@ export function mergeConfig(base, patch) {
   if (!isObj(patch)) fail('configuração deve ser um objeto');
   const out = structuredClone(base);
   if (patch.funit !== undefined) out.funit = patch.funit;
-  for (const k of ['plant', 'ctrl', 'req', 'dist']) if (patch[k] !== undefined) {
+  for (const k of ['plant', 'ctrl', 'req', 'dist', 'params']) if (patch[k] !== undefined) {
     if (!isObj(patch[k])) fail(`seção "${k}" deve ser um objeto`);
-    Object.assign(out[k], structuredClone(patch[k]));
+    const pk = structuredClone(patch[k]);
+    if (k === 'params' && isObj(pk.family)) pk.family = { ...out.params.family, ...pk.family };   // família parcial
+    Object.assign(out[k], pk);
   }
   return normalizeConfig(out);
 }
 
 /** Configuração para salvar: cópia sem campos internos (por exemplo, _err das linhas). */
 export function serializeConfig(state) {
-  return normalizeConfig({ funit: state.funit, plant: state.plant, ctrl: state.ctrl, req: state.req, dist: state.dist });
+  return normalizeConfig({ funit: state.funit, plant: state.plant, ctrl: state.ctrl, req: state.req, dist: state.dist, params: state.params });
 }
 
 const b64url = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
