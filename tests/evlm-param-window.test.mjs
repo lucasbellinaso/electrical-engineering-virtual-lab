@@ -15,6 +15,11 @@ import { compileEvlm } from '../assets/js/evlm/compile-fastsim.js';
 import { FASTSIM_ENGINE } from '../assets/js/evlm/fastsim-engine.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { makeLoader } from './helpers/harness.mjs';
+import { evlmValidate, evlmSimulate } from '../assets/js/evlm/tools.js';
+import { createEvlmDocument } from '../assets/js/evlm/edit.js';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const dir = mkdtempSync(join(tmpdir(), 'evlm-param-window-')), loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -143,3 +148,72 @@ test('text parameters reach the run, and changing an instance\'s value changes t
   const d = await run({}, { mode: "'slow'" });
   assert.equal(d.checks[0].passed, false, 'the window\'s value of a text parameter is the one the run uses');
 });
+
+const LIMITS = (inst, root = '') => `evlm 1
+model top
+  parameters
+    Kbase = param(50)${root}
+  end
+  netlist
+    G = ground(p=gnd)
+    ${inst}
+    R1 = resistor(p=n1, n=gnd, R=2)
+  end
+  simulation = transient(tStop=1e-5, dt=1e-6)
+
+  model stage
+    ports
+      a = electrical()
+    end
+    parameters
+      Kp = param(177.7, unit='V', min=0, max=Kmax)
+      Kmax = param(1000)
+      method = param('srf', choices=['srf', 'dsogi'])
+    end
+    netlist
+      V = vdc(p=a, n=gnd, V=Kp)
+      R = resistor(p=a, n=gnd, R=1)
+    end
+  end
+end
+`;
+const errorsOf = (text, values) => compileEvlm(text, { engine: FASTSIM_ENGINE, lang: 'en', values }).problems.validation.filter((p) => p.severity === 'error').map((p) => `${p.code} ${p.line}: ${p.message}`);
+
+test('an instance\'s value is checked against its submodel\'s min, max and choices after it is evaluated where it is written', () => {
+  const one = (inst, values) => errorsOf(LIMITS(`X1 = stage(a=n1, ${inst})`), values);
+  assert.deepEqual(one('Kp=2000'), ['E117 8: X1.Kp = 2000 is outside its limits (max = 1000).']);
+  assert.deepEqual(one('Kp=-1'), ['E117 8: X1.Kp = -1 is outside its limits (min = 0).']);
+  assert.deepEqual(one('Kp=Kbase*10'), [], '500: inside');
+  assert.deepEqual(one('Kp=Kbase*10', { Kbase: 200 }), ['E117 8: X1.Kp = 2000 is outside its limits (max = 1000).'], 'the root parameter given for the run (compiler values): 2000');
+  assert.deepEqual(errorsOf(LIMITS('X1 = stage(a=n1, Kp=Kbase*10)', '\n    Kbase2 = param(2100)').replace('Kp=Kbase*10', 'Kp=Kbase2*10')), ['E117 9: X1.Kp = 21000 is outside its limits (max = 1000).'], 'a root expression');
+  assert.deepEqual(one("method='abc'"), ['E106 8: abc is not an option of X1.method: use srf, dsogi.']);
+  assert.deepEqual(one("method='dsogi', Kp=1000"), [], 'the limit itself is inside');
+  // an array: each instance with its own value, the one outside named
+  const arr = errorsOf(LIMITS('for k = 1:3\n      X(k) = stage(a=n1, Kp=k*400)\n    end', '\n    Nx = param(3, structural=true)'));
+  assert.deepEqual(arr, ['E117 10: X(3).Kp = 1200 is outside its limits (max = 1000).']);
+});
+
+test('the limit check is the compiler\'s: the page, the AI Connection and the command line give the same problem, and the text keeps the expression', async () => {
+  const text = LIMITS('X1 = stage(a=n1, Kp=Kbase*10)');
+  // the page: the document's view with the values of the window
+  const doc = createEvlmDocument(text, { lang: 'en' });
+  assert.equal(doc.view.canSimulate, true, 'Kbase = 50: 500 is inside');
+  const page = compileEvlm(text, { engine: FASTSIM_ENGINE, lang: 'en', values: { Kbase: 200 } });
+  assert.equal(page.canSimulate, false);
+  const ai = await evlmSimulate({ text, parameters: { Kbase: 200 } }, { run: () => assert.fail('must not run') });
+  assert.equal(ai.ok, false);
+  const msg = 'X1.Kp = 2000 is outside its limits (max = 1000).';
+  assert.ok(ai.problems.some((p) => p.message === msg));
+  assert.ok(evlmValidate({ text, parameters: { Kbase: 200 } }).problems.some((p) => p.message === msg));
+  assert.ok(page.problems.validation.some((p) => p.message === msg));
+  const root = fileURLToPath(new URL('..', import.meta.url)), f = join(dir, 'limits.evlm');
+  writeFileSync(f, text);
+  const cli = spawnSync(process.execPath, [join(root, 'scripts/evlm.mjs'), 'validate', f, '--param', 'Kbase=200'], { encoding: 'utf8' });
+  assert.equal(cli.status, 1);
+  assert.ok(cli.stdout.includes(msg), cli.stdout);
+  assert.equal(spawnSync(process.execPath, [join(root, 'scripts/evlm.mjs'), 'validate', f], { encoding: 'utf8' }).status, 0);
+  // the document keeps what was written: the instance's expression, not its value
+  assert.match(doc.text, /X1 = stage\(a=n1, Kp=Kbase\*10\)/);
+  assert.equal((page.model.diagram ?? page.model.netlist).components.find((c) => c.id === 'X1').params.Kp, 'Kbase*10');
+});
+

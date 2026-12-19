@@ -160,11 +160,14 @@ netlist de novo; os outros parâmetros só mudam valores e não reconstroem o mo
 
 - `group` é a aba ou o grupo da janela; `when` é uma condição sobre outros parâmetros (`when=method=='dsogi'`) e o campo só aparece
   quando ela vale.
+- **Valor de uma instância:** o validador avalia o valor que cada instância dá a um parâmetro do submodelo onde ele está escrito (com os
+  parâmetros do modelo de cima, os valores pedidos para a simulação e o índice de um `for`) e o confere com `min`, `max` e `choices` do
+  `param`: fora deles é erro E117 ou E106 na linha da instância, igual na página, na linha de comando e na AI Connection. Com
+  `Kbase = 200` e `max=1000`, `X1 = estagio(..., Kp=Kbase*10)` dá "X1.Kp = 2000 is outside its limits", e o texto continua `Kp=Kbase*10`.
 - **Na janela de uma instância** (o inspetor de `X1 = meu_bloco(...)` no Fast Sim, `assets/js/fastsim/param-window.js`): cada `param` do
   submodelo vira um campo com o `label` (ou o nome), a unidade e o controle da tabela acima; os parâmetros sem `group` vêm primeiro e cada
   grupo ganha um título; `when` é avaliado com os valores da janela enquanto se edita (uma condição que não dá para avaliar, como uma
-  expressão de outro parâmetro, mostra o campo); `min` e `max` são conferidos quando o campo tem um número (uma expressão fica para a
-  simulação). Um texto fica entre aspas no modelo (`method='dsogi'`) e chega ao `init` e ao submodelo como texto; `inherit` e
+  expressão de outro parâmetro, mostra o campo); `min` e `max` são conferidos na hora quando o campo tem um número. Um texto fica entre aspas no modelo (`method='dsogi'`) e chega ao `init` e ao submodelo como texto; `inherit` e
   `continuous` chegam como a própria palavra.
 - `const` só existe em `constants`; `param` só em `parameters`. O leitor recusa a linha no lugar errado
   com uma mensagem clara (ex.: "`const` não pode ficar em `parameters`: mova para `constants`").

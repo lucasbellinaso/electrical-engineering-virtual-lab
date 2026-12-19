@@ -757,11 +757,11 @@ class ModelCheck {
   }
   submodelInstance(s, env, name, sub, endpoints, pin, once, universal, disabled) {
     const call = s.value;
-    const ports = new Map(), params = new Set();
+    const ports = new Map(), params = new Set(), specs = new Map();
     for (const it of sub.items) {
       if (it.type !== 'section') continue;
       if (it.name === 'ports') for (const p of callsOf(it.statements)) ports.set(p.name, p);
-      if (it.name === 'parameters') for (const p of callsOf(it.statements)) params.add(p.name);
+      if (it.name === 'parameters') for (const p of callsOf(it.statements)) { params.add(p.name); specs.set(p.name, p.value); }
     }
     const used = new Set();
     for (const k of call.kwargs) {
@@ -774,7 +774,7 @@ class ModelCheck {
         pin(k, isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in', PHYSICAL.has(role) && !isBus ? physicalAttrs(p.value, () => undefined) : {});
         continue;
       }
-      if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); continue; }
+      if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); if (specs.has(k.name)) this.checkInstanceValue(k, specs, env, name); continue; }
       once(() => { const names = [...ports.keys(), ...params]; this.add('unknownArg', k, { arg: k.name, type: call.callee, did: closest(k.name, names) ?? undefined, available: names.join(', ') || '-' }); });
     }
     if (!disabled) {
@@ -785,6 +785,37 @@ class ModelCheck {
       }
     }
     return { name, s, type: call.callee, endpoints, disabled };
+  }
+  /**
+   * The value an instance gives a parameter of its submodel, evaluated where it is written (the parent's parameters with the values of
+   * this run, and the index of a `for`), against that parameter's `min`, `max` and `choices`: `Kp=Kbase*10` with Kbase = 200 and max=1000
+   * is outside, as `Kp=2000` is. The text stays as written; an expression that cannot be evaluated here is left to the run. Each instance is
+   * reported once (an array reports the instance that is outside: X(3).Kp).
+   */
+  checkInstanceValue(k, specs, env, instance) {
+    const spec = specs.get(k.name), parent = this.env(), lookup = (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n));
+    const value = tryEval(k.value, lookup);
+    if (value === undefined) return;
+    this.reportedValues ??= new Set();
+    const key = `${instance}.${k.name}`;
+    if (this.reportedValues.has(key)) return;
+    // the limits are written in the submodel: they may use its own parameters (their defaults) and constants
+    const own = new Map([...specs].map(([n, c]) => [n, c.args[0]]));
+    const subEnv = (n) => (own.has(n) ? tryEval(own.get(n), () => undefined) : undefined);
+    const kwArg = (n) => spec.kwargs.find((x) => x.name === n)?.value;
+    for (const [lim, bad] of [['min', (v, l) => v < l], ['max', (v, l) => v > l]]) {
+      const l = kwArg(lim) ? tryEval(kwArg(lim), subEnv) : undefined;
+      if (typeof value === 'number' && typeof l === 'number' && bad(value, l)) {
+        this.reportedValues.add(key);
+        this.add('outOfRange', k.value, { name: key, value, limit: `${lim} = ${l}` });
+        return;
+      }
+    }
+    const choices = kwArg('choices');
+    if (choices?.type === 'list' && typeof value === 'string') {
+      const opts = choices.rows.flat().map((x) => (x.type === 'string' ? x.value : plain(x)));
+      if (!opts.includes(value)) { this.reportedValues.add(key); this.add('badChoice', k.value, { value, arg: key, choices: opts.join(', '), did: closest(value, opts) ?? undefined }); }
+    }
   }
   /** A field of a bus written in this netlist must be one of its arguments (a bus port's fields come from outside and are not checked). */
   checkBusMember(head, member, node, once = (fn) => fn()) {
