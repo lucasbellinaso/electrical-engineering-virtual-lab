@@ -150,8 +150,8 @@ test('anti-windup: integrador com limite e reset condicional fica limitado e sai
 
 test('exemplo anti-windup.evlm: o integrador pausado não "enrola"; o simples fica saturado após a referência cair', async () => {
   const { readFileSync } = await import('node:fs');
-  const { parseModelText } = await import('../assets/js/fastsim/text-model.js');
-  const r = parseModelText(readFileSync(new URL('../experiments/fast-sim/examples/anti-windup.evlm', import.meta.url), 'utf8'));
+  const { parseEvlmModel } = await import('../assets/js/evlm/fastsim-view.js');
+  const r = parseEvlmModel(readFileSync(new URL('../experiments/fast-sim/examples/anti-windup.evlm', import.meta.url), 'utf8'));
   assert.ok(r.ok, JSON.stringify(r.errors));
   const d = await runModel(r.model, {}, { loader });
   const t = Array.from(d.t), at = (x) => t.findIndex((v) => v >= x);

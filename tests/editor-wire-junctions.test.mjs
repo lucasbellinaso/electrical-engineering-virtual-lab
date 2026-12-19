@@ -2,6 +2,7 @@
 // gets its dot where they part; no wire end or dot sits on the middle of a wire it is not joined to. Runs over every Spice and Fast Sim example.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { parseExample, parseEvlmModel } from './helpers/fastsim-examples.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRegistry, fromJSON, computeNets, endpointPosition } from '../assets/js/editor/document.js';
 import { analogDomain } from '../assets/js/editor/domains/analog.js';
@@ -16,8 +17,7 @@ const spiceReg = createRegistry([analogDomain]);
 const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
 const bends = (state, reg) => state.wires.reduce((n, w) => n + Math.max(0, [endpointPosition(state, reg, w.from), ...w.vertices, endpointPosition(state, reg, w.to)].length - 2), 0);
 const fastCases = () => readdirSync(dir, {withFileTypes: true}).filter(e => e.isFile()).map(e => e.name).map((f) => {
-  const text = f.endsWith('.json') ? printModelText(JSON.parse(readFileSync(new URL(f, dir), 'utf8'))) : readFileSync(new URL(f, dir), 'utf8');
-  const model = parseModelText(text).model, subs = model.submodels ?? {}, reg = createFastsimRegistry(subs);
+  const model = parseExample(f).model, subs = model.submodels ?? {}, reg = createFastsimRegistry(subs);
   delete model.layout; delete model.wiring;
   return { name: f, reg, state: fromJSON(buildDiagram({ model, subs }).diagram, reg).state };
 });

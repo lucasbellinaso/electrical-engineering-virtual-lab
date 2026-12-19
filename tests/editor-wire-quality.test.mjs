@@ -2,6 +2,7 @@
 // component or along its plates, no U-turns, no avoidable crossings, no pin lying on the wire of another net. Per-example ceilings only go down.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { parseExample, parseEvlmModel } from './helpers/fastsim-examples.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRegistry, fromJSON } from '../assets/js/editor/document.js';
 import { analogDomain } from '../assets/js/editor/domains/analog.js';
@@ -99,8 +100,7 @@ test('Fast Sim examples (rebuilt from their netlists): legibility ceilings', () 
   const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
   const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type); return { W: s.W, H: s.H }; };
   for (const f of readdirSync(dir, {withFileTypes: true}).filter(e => e.isFile()).map(e => e.name)) {
-    const text = f.endsWith('.json') ? printModelText(JSON.parse(readFileSync(new URL(f, dir), 'utf8'))) : readFileSync(new URL(f, dir), 'utf8');
-    const model = parseModelText(text).model, subs = model.submodels ?? {}, r = createFastsimRegistry(subs);
+    const model = parseExample(f).model, subs = model.submodels ?? {}, r = createFastsimRegistry(subs);
     delete model.layout; delete model.wiring;
     const state = fromJSON(buildDiagram({ model, subs }).diagram, r).state;
     const c = counts(analyzeWires(state, r, { bodyOf: (k) => { const b = boxOf(k, sizeOf(k)); return { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }; } }));
@@ -110,8 +110,7 @@ test('Fast Sim examples (rebuilt from their netlists): legibility ceilings', () 
 });
 
 test('synchronous-generators.evlm: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing', () => {
-  const text = readFileSync(new URL('../experiments/fast-sim/examples/synchronous-generators.evlm', import.meta.url), 'utf8');
-  const parsed = parseModelText(text);
+  const parsed = parseExample('synchronous-generators.evlm');
   assert.ok(parsed.ok && parsed.warnings.length === 0, JSON.stringify([parsed.errors, parsed.warnings]));
   const merged = mergeTextIntoModel(null, parsed);
   assert.deepEqual([merged.mode, merged.layout.placed, merged.layout.netsRouted, merged.layout.labelsAdded, merged.warnings], ['generated', 0, 0, 0, []], 'the stored wires are consistent with the netlist (nothing placed or re-routed)');
