@@ -1,7 +1,8 @@
 import {readFile,readdir,stat} from 'node:fs/promises';
 import {resolve,relative,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {spawnSync} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
+import {availableParallelism} from 'node:os';
 const languages=['pt-BR','en','es'];
 const root=fileURLToPath(new URL('../',import.meta.url));
 const failures=[];const check=(value,message)=>{if(!value)failures.push(message);};
@@ -9,6 +10,10 @@ const load=async path=>JSON.parse(await readFile(resolve(root,path),'utf8'));
 async function walk(dir){let files=[];for(const entry of await readdir(dir,{withFileTypes:true})){if(['.git','node_modules','artifacts','__pycache__'].includes(entry.name))continue;const p=resolve(dir,entry.name);files.push(...(entry.isDirectory()?await walk(p):[p]));}return files;}
 const files=await walk(root),exists=async path=>{try{return (await stat(path)).isFile();}catch{return false;}};
 let jsCount=0,jsonCount=0,links=0;
+// Syntax checks run in parallel child processes (one `node --check` per script): same checks, a fraction of the time.
+const syntax=[];
+const runSyntax=({args,input})=>new Promise(done=>{const child=spawn(process.execPath,args,{stdio:['pipe','ignore','pipe']});let stderr='';child.stderr.setEncoding('utf8');child.stderr.on('data',d=>{stderr+=d;});child.on('error',error=>done({status:1,stderr:String(error)}));child.on('close',status=>done({status,stderr}));child.stdin.on('error',()=>{});child.stdin.end(input??'');});
+async function checkSyntax(){const results=new Array(syntax.length);let next=0;const worker=async()=>{while(next<syntax.length){const i=next++;results[i]=await runSyntax(syntax[i]);}};await Promise.all(Array.from({length:Math.max(1,Math.min(availableParallelism(),syntax.length))},worker));results.forEach((out,i)=>check(out.status===0,`${syntax[i].message}: ${out.stderr}`));}
 for(const file of files){
  const path=relative(root,file),ext=extname(file);
  if(ext==='.json'){try{JSON.parse(await readFile(file,'utf8'));jsonCount++;}catch{failures.push(`Invalid JSON: ${path}`);}}
@@ -20,13 +25,12 @@ for(const file of files){
    check(await exists(resolve(dirname(file),clean)),`Missing Markdown link: ${path}: ${link}`);links++;
   }
  }
- if(['.js','.mjs'].includes(ext)&&!path.includes('vendor')){const out=spawnSync(process.execPath,['--check',file],{encoding:'utf8'});check(out.status===0,`JavaScript syntax: ${path}: ${out.stderr}`);jsCount++;}
+ if(['.js','.mjs'].includes(ext)&&!path.includes('vendor')){syntax.push({args:['--check',file],message:`JavaScript syntax: ${path}`});jsCount++;}
  if(ext==='.html'){
   const html=await readFile(file,'utf8');let index=0;
   for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){
    if(/\bsrc\s*=/.test(match[1])||!match[2].trim())continue;
-   const out=spawnSync(process.execPath,['--check','--input-type='+(/type=["']module/.test(match[1])?'module':'commonjs')],{input:match[2],encoding:'utf8'});
-   check(out.status===0,`Inline JS ${path} #${++index}: ${out.stderr}`);jsCount++;
+   syntax.push({args:['--check','--input-type='+(/type=["']module/.test(match[1])?'module':'commonjs')],input:match[2],message:`Inline JS ${path} #${++index}`});jsCount++;
   }
   for(const match of html.matchAll(/\b(?:src|href)=["']([^"']+)["']/g)){
    const value=match[1];if(/^(?:https?:|data:|blob:|mailto:|#)/.test(value))continue;
@@ -37,6 +41,7 @@ for(const file of files){
   }
  }
 }
+await checkSyntax();
 const offlineCheck=spawnSync(process.execPath,[resolve(root,'scripts/build-offline-manifest.mjs'),'--check'],{encoding:'utf8'});check(offlineCheck.status===0,`Offline dependency manifest: ${offlineCheck.stderr}`);
 const [catalog,categories]=await Promise.all(['data/simulators.json','data/categories.json'].map(load));
 const dictionaries=Object.fromEntries(await Promise.all(languages.map(async code=>[code,await load(`locales/${code}.json`)])));

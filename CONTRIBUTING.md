@@ -115,13 +115,17 @@ Verifique esses contratos com `node --test tests/offline-button.test.mjs tests/o
 
 Execute `npm.cmd test` no Windows (ou `npm test`), com Node.js 22 ou superior; não é necessária instalação de pacotes. O comando executa até dois arquivos de teste em paralelo para reduzir interferência entre os testes de desempenho e de layout; ele mantém a mesma cobertura e os mesmos limites. Verifique os fluxos afetados, idiomas, teclado, responsividade e paths em subdiretório. Relate testes não executados e limites conhecidos.
 
-No GitHub Actions, `npm run test:ci` sempre executa as verificações de integridade e escolhe os testes a partir
-do diff: documentação e CSS usam uma base curta; os módulos de interface do canvas explicitamente listados em
-`scripts/run-ci-tests.mjs` também executam os testes do editor, FastSim e Spice. Alterações de matemática,
-outros códigos, testes, configuração ou caminhos não reconhecidos executam a suíte completa. Se o diff não
-estiver disponível, a suíte completa é a opção segura. A execução semanal e a manual também usam a suíte completa. O CI não
-instala o ngspice: as comparações externas são ignoradas lá e só rodam localmente, com `NGSPICE` definida. Os testes de navegador
-do canvas continuam em todas as PRs. `npm test` permanece disponível para validação completa local.
+No GitHub Actions, o workflow Verify portal sempre executa as verificações de integridade (`scripts/check.mjs`) e, em pull
+requests, escolhe os testes a partir do diff (`scripts/run-ci-tests.mjs`): os testes que importam ou leem os arquivos
+alterados, os testes do módulo afetado (.evlm, Fast Sim, Scripts, Spice, SISO, canvas) e uma base curta; as checagens de
+navegador rodam por grupo (canvas, Scripts, solver) quando o diff alcança as páginas delas. O mapa fica em
+`scripts/ci/test-map.mjs`. Infraestrutura compartilhada (core, util, gráficos, workers, WASM, vendor), arquivos do CI,
+caminhos sem módulo mapeado, arquivos removidos, diff indisponível ou uma seleção acima de 60% do tempo da suíte executam
+tudo. Na main, na execução semanal e na manual a suíte é sempre completa, em quatro grupos balanceados pelo tempo medido
+de cada arquivo, e uma auditoria registra os arquivos que cada teste realmente carrega, lê ou lista: se a mudança de algum
+deles não selecionaria o teste, o job falha e indica o arquivo, para corrigir o mapa. Um push novo cancela a execução
+anterior da mesma PR; execuções da main não são canceladas. O CI não instala o ngspice: as comparações externas são
+ignoradas lá e só rodam localmente, com `NGSPICE` definida. `npm test` permanece disponível para validação completa local.
 
 Abra um pull request descrevendo o comportamento, mudanças no modelo, hipóteses, testes e evidências. O fluxo de revisão **não faz merge automático**. Não faça push, publicação ou alterações destrutivas sem autorização. Não edite arquivos originais fornecidos para padronizar aparência ou código; integrações preservam proveniência conforme `docs/provenance.json`.
 
