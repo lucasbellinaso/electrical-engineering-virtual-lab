@@ -17,8 +17,9 @@ const MENU_TEXT = {
   es: {open:'Abrir…', exportFigure:'Exportar figura', all:'Todo', selection:'Selección', closeTab:'Cerrar pestaña', saveAs:'Guardar como…', rename:'Renombrar…', duplicate:'Duplicar', namePrompt:'Nombre de la pestaña:', saveAsPrompt:'Nombre del archivo:'},
 };
 
-/** Save a tab through the shared picker, with a named download fallback. */
-export async function saveCanvasProject({text, extension, mime, projectTabs, getLang, asNew = false, onError = console.error}) {
+/** Save a tab through the shared picker, with a named download fallback. `text` may be a function of the file name written (see saveProject);
+ *  `types` (optional) lists the picker's file types, the default being the one of `extension`. */
+export async function saveCanvasProject({text, extension, mime, types = null, projectTabs, getLang, asNew = false, onError = console.error}) {
   const lang=getLang(), labels=MENU_TEXT[lang] ?? MENU_TEXT.en;
   const fallback=extension==='cir'?'circuit':'model';
   let stem=String(projectTabs.activeName || fallback).replace(/\.(cir|net|sp|txt|asc|json|evlm|eevl)$/i,'').replace(/[^\p{L}\p{N} ._-]+/gu,'').trim().slice(0,100) || fallback;
@@ -31,7 +32,7 @@ export async function saveCanvasProject({text, extension, mime, projectTabs, get
   let guards=canvasSaveGuards.get(projectTabs);if(!guards){guards=new Map();canvasSaveGuards.set(projectTabs,guards);}
   let guard=guards.get(tabId);if(!guard){guard=createProjectSaveGuard();guards.set(tabId,guard);}const token=guard.begin();
   try {
-    const handle=await saveProject(text,name,asNew?null:projectTabs.fileHandle,{mime: mime+';charset=utf-8',types:[{description:extension.toUpperCase(),accept:{[mime]:['.'+extension]}}]});
+    const handle=await saveProject(text,name,asNew?null:projectTabs.fileHandle,{mime: mime+';charset=utf-8',types:types ?? [{description:extension.toUpperCase(),accept:{[mime]:['.'+extension]}}]});
     if(!guard.isCurrent(token) || projectTabs.activeId!==tabId || projectTabs.generation!==generation || projectTabs.activeName!==previousName)return false;
     projectTabs.setFileHandle(handle); if(projectTabs.activeName===previousName)projectTabs.setActiveName((handle?.name ?? name).replace(/\.[^.]+$/,''));
     if(projectTabs.revision!==revision)return false;

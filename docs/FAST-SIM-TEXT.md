@@ -161,6 +161,7 @@ o comportamento vem de blocos (`integrator`, `tf`, `script`…) e scripts, exata
   são reutilizadas, e `sameTopology` ignora símbolos de terra (o diagrama sempre desenha um por pino). Redes de um só pino não entram na assinatura.
 - Modelos só em texto (exemplo `rl-pi`, arquivos `.evlm`) recebem um diagrama gerado (`mode: 'generated'`; o `layout` do texto, se houver, é respeitado). A execução usa o `diagram` gerado, cuja conectividade é a do texto.
 - Por padrão o texto não carrega fios; ids de instâncias são os do diagrama (`V1`, `Q3`…). Portas externas de submodelos são escritas como `PORT_<nome>` (também no `layout`). Com `wires: true` o texto inclui os fios (seção 10).
+- Os arquivos que a página salva são sempre impressos com `wires: true`, para que reabrir devolva o desenho exato; a caixa "incluir fios" só vale para o texto mostrado na aba ([FAST-SIM.md](FAST-SIM.md), "Arquivos do modelo: salvar e abrir").
 
 ## 8. Divergências em relação à PR #27 e por quê
 

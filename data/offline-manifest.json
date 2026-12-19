@@ -3190,6 +3190,7 @@
         "experiments/fast-sim/integrator-panel.js",
         "experiments/fast-sim/locales.json",
         "experiments/fast-sim/model-core.js",
+        "experiments/fast-sim/model-file.js",
         "experiments/fast-sim/model-panel.js",
         "experiments/fast-sim/probe-layer.js",
         "experiments/fast-sim/script-functions.js",

@@ -10,16 +10,18 @@ export function decodeProject(text, application, validate) {
  if(typeof validate!=='function'||!validate(project.data))throw new TypeError('Invalid project data');
  return project.data;
 }
-/** Save is initiated by a user gesture. Without the API, the browser downloads a JSON file. */
+/** Save is initiated by a user gesture. Without the API, the browser downloads a JSON file.
+ *  `text` may be a function of the file name actually written (the handle's name, else `filename`), for formats chosen by extension. */
 export async function saveProject(text, filename, previousHandle=null, options={}) {
  const types=options.types??[{description:'JSON',accept:{'application/json':['.json']}}],mime=options.mime??'application/json;charset=utf-8';
+ const body=(name)=>typeof text==='function'?text(name):text;
  if(typeof window.showSaveFilePicker==='function'){
   const handle=previousHandle??await window.showSaveFilePicker({suggestedName:filename,types});
   const stream=await handle.createWritable();
-  try{await stream.write(text);await stream.close();}catch(error){await stream.abort().catch(()=>{});throw error;}
+  try{await stream.write(body(handle.name??filename));await stream.close();}catch(error){await stream.abort().catch(()=>{});throw error;}
   return handle;
  }
- const url=URL.createObjectURL(new Blob([text],{type:mime})),link=document.createElement('a');
+ const url=URL.createObjectURL(new Blob([body(filename)],{type:mime})),link=document.createElement('a');
  try{link.href=url;link.download=filename;link.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1500);}
  return null;
 }

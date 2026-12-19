@@ -45,6 +45,7 @@ import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
+import {MODEL_EXTENSIONS, MODEL_FILE_TYPES, modelFileText, readModelFile} from './model-file.js?v=1.1.183';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import {createAnalysisMenu} from '../../assets/js/ui/analysis-menu.js?v=1.1.183';
 import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
@@ -768,11 +769,23 @@ function saveRunFiles(msg) {
 function download(name, mime, text) {
   downloadBlob(new Blob([text], {type: mime + ';charset=utf-8'}), name, 2000);
 }
+/** Save (Ctrl+S), Save as (Ctrl+Shift+S) and the Save of the close dialog: the `.evlm` text with wires (model-file.js); a tab saved over a
+ *  `.json` file keeps writing JSON. Pending edits of the Text tab are applied first, so the file is what the page shows. */
 async function saveModelFile(asNew = false) {
-  const m = buildModel();
-  const ok=await saveCanvasProject({text:JSON.stringify(m,null,1)+'\n',extension:'json',mime:'application/json',projectTabs,getLang:()=>lang,asNew:asNew===true,onError:(e)=>say(e.message)});
-  if(ok)say(tr('file.saved', {name:projectTabs.activeName+'.json'}));
+  if (!applyPendingText()) return false;
+  const m = buildModel(), first = modelFileText(m, asNew === true ? null : projectTabs.fileHandle?.name ?? null);
+  let written = first;   // the format follows the name of the file actually written (the picker may return a .json file)
+  const text = (fileName) => (written = modelFileText(m, fileName)).text;
+  const ok=await saveCanvasProject({text,extension:first.format,mime:first.mime,types:MODEL_FILE_TYPES[first.format],projectTabs,getLang:()=>lang,asNew:asNew===true,onError:(e)=>say(e.message)});
+  if(ok)say(tr('file.saved', {name:projectTabs.activeName+written.extension}));
   return ok;
+}
+/** Applies the Text tab when it holds unapplied edits (root model only). False, with the problems listed, when the text does not apply. */
+function applyPendingText() {
+  if (!textDirty || path.length || !textEditor) return true;
+  applyText();
+  if (textDirty) { selectTab('edit', 'model'); say(tr('file.textPending')); return false; }
+  return true;
 }
 /** Opens model text (JSON or .evlm) in a new project tab (an untouched empty tab is reused). Returns {ok, message?}. */
 // ---------- "Buscar na pasta": component models (JSON) of the folder fill the level-2 parameters of a diode / IGBT / MOSFET block ----------
@@ -811,31 +824,27 @@ function openModelText(text, name, tabName, origin) {
   return projectTabs.open({origin, name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name)});
 }
 function openModelTextHere(text, name) {
-  try {
-    if (text.length > MAX_FILE_BYTES) throw new Error(tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
-    const isText = /\.(evlm|eevl)$/i.test(name) || /^(\s|%[^\n]*\n)*model\b/.test(text);
-    if (isText) {
-      const parsed = parseModelText(text, {lang});
-      textEditor?.setText(text); textDirty = true; showProblems(parsed.errors, parsed.warnings);
-      if (!parsed.ok) { selectTab('edit', 'model'); throw new Error(tr('text.item', parsed.errors[0])); }
-      const merged = mergeTextIntoModel(null, parsed);   // text-only models get a diagram from the shared auto-layout
-      for (const w of merged.warnings) log(w, 'warn');
-      const r = checkModel(merged.model);
-      if (!r.ok) throw new Error(r.message);
-      loadModel(r.model, tr('file.openUndo'));
-      textEditor?.setText(text); textDirty = false; showProblems([], parsed.warnings);
-      say(merged.mode === 'generated' ? tr('text.appliedLayout', {placed: merged.layout.placed, nets: merged.layout.netsRouted}) : tr('text.loadedAsText'));
-      return {ok: true};
+  const r = readModelFile(text, name, {lang});
+  if (!r.ok) {
+    if (r.tooBig) return fileError(name, tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
+    if (r.kind === 'text') {
+      textEditor?.setText(text); textDirty = true; showProblems(r.errors ?? [], r.warnings ?? []);
+      for (const w of r.layoutWarnings ?? []) log(w, 'warn');
+      if (r.errors?.length) { selectTab('edit', 'model'); return fileError(name, tr('text.item', r.errors[0])); }
     }
-    const r = checkModel(JSON.parse(text));
-    if (!r.ok) throw new Error(r.message);
-    loadModel(r.model, tr('file.openUndo'));
-  } catch (e) {
-    const message = String(e?.message ?? e); say(tr('file.error', {name, message})); log(tr('file.error', {name, message}), 'error');
-    return {ok: false, message};
+    return fileError(name, r.message);
   }
-  say(tr('file.opened', {name})); log(tr('file.opened', {name}));
+  for (const w of r.layoutWarnings) log(w, 'warn');
+  try { loadModel(r.model, tr('file.openUndo')); } catch (e) { return fileError(name, String(e?.message ?? e)); }
+  if (r.kind === 'text') { textEditor?.setText(text); textDirty = false; showProblems([], r.warnings); }
+  // a file saved by the page has its wires: the drawing comes back as it was; a text without them gets a diagram from the shared auto-layout
+  const msg = r.restored ? tr('file.opened', {name}) : r.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: r.layout.placed, nets: r.layout.netsRouted});
+  say(msg); log(r.restored ? msg : `${tr('file.opened', {name})} ${msg}`);
   return {ok: true};
+}
+function fileError(name, message) {
+  say(tr('file.error', {name, message})); log(tr('file.error', {name, message}), 'error');
+  return {ok: false, message};
 }
 function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { loadModel(newModel(), tr('file.newUndo')); return {ok: true}; }}); say(tr('file.newDone')); }
 function fillExamples() {
@@ -888,9 +897,11 @@ function applyText() {
   const msg = merged.mode === 'patched' ? tr('text.appliedPatched', {n: merged.changes}) : merged.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: merged.layout.placed, nets: merged.layout.netsRouted});
   say(msg); log(msg);
 }
+/** "Salvar .evlm" of the Text tab: the same file as Save (pending text applied first, wires included), always as .evlm. */
 function saveText() {
-  const text = textEditor.getText(), name = fileStem(model) + '.evlm';
-  download(name, 'text/plain', text); say(tr('file.saved', {name}));
+  if (path.length) { say(tr('text.inSubmodel')); return; }
+  const handle = projectTabs.fileHandle;
+  saveModelFile(!!handle && !/\.evlm$/i.test(handle.name ?? ''));   // a tab tied to a .json file asks where to put the new .evlm
 }
 
 // ---------- simulation (module Worker) ----------
@@ -1437,11 +1448,11 @@ function buildNlssPanel(comp, {t, get, h, fieldLine, apply}) {
   }
   return null;
 }
-/** What the Folder panel saves: the model JSON, or the .evlm text when the open file is a text model. */
+/** What the Folder panel saves: the .evlm text with wires (model-file.js); a file that is already .json stays JSON. Null when the Text tab holds edits that do not apply. */
 function saveText4Folder(name) {
-  const m = buildModel();
-  if (name && /\.evlm$/i.test(name)) return {name, text: printModelText(m, printOpts())};
-  return {name: fileStem(m) + '.json', text: JSON.stringify(m, null, 1) + '\n'};
+  if (!applyPendingText()) return null;
+  const f = modelFileText(buildModel(), name);
+  return {name: name || f.name, text: f.text};
 }
 
 // ---------- layout: folder / components / model on the left, canvas + console in the middle, workspace / figures on the right ----------
@@ -1564,7 +1575,7 @@ async function boot() {
   runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, selectable: false});
   $('#ws-saverun').addEventListener('click', saveCurrentRun);
   projectTabs.registerState('savedRuns', {capture: () => savedRuns.exportState(), restore: (st) => { savedRuns.importState(st); }, size: estimateBytes});
-  folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
+  folder = createFolderPanel({host: $('#folder-body'), tr, extensions: [...MODEL_EXTENSIONS], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
   // Collapsed rail: the small folder button picks (or reopens) a folder, then unfolds the dock on the Folder tab, as the rail of EEVL Scripts does.
   $('#dock-folder-pick').addEventListener('click', async () => { await folder.pick(); if (folder.hasFolder()) { shell.expand('left'); selectTab('edit', 'folder'); } });
