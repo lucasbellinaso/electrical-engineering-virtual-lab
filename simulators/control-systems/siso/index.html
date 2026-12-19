@@ -1,1 +1,389 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102e4a"><title>EEVL Laboratory</title><link rel="icon" href="../../../assets/branding/favicon.svg"><link rel="stylesheet" href="../../../assets/css/main.css"><script type="module" src="../../../assets/js/legacy-i18n.js"></script><script type="module" src="../../../assets/js/lab.js"></script><link rel="stylesheet" href="presenter.css?v=1.1.90"><script type="module" src="presenter.js?v=1.1.107"></script></head><body class="is-full" data-simulator="siso-design"><a class="skip" href="#main" data-i18n="skip">Skip to content</a><header class="sim-header"><a class="brand" href="../../../index.html"><img src="../../../assets/branding/logo-icon.svg" width="36" height="36" alt=""><span>EEVL</span></a><a class="back" href="../../../index.html#catalog" data-i18n="back">← Back to the catalog</a><div class="preferences"><select id="language" data-i18n-aria="language" aria-label="Language"><option value="en">EN</option><option value="pt-BR">PT-BR</option></select><select id="theme" data-i18n-aria="theme" aria-label="Theme"><option value="auto" data-i18n="auto">Auto</option><option value="light" data-i18n="light">Light</option><option value="dark" data-i18n="dark">Dark</option></select></div></header><main id="main" class="sim-wrapper"><div class="eyebrow" id="lab-category"></div><h1 id="lab-title"></h1><p id="lab-description"></p><p class="notice" data-i18n="originalNotice"></p><div class="actions"><a class="button primary" href="?full=1" data-i18n="fullscreen">Open full page ↗</a><a class="button" href="../../../docs/INTEGRATION.md" data-i18n="integrationNotes">Integration notes</a></div><p id="lab-metadata"></p><iframe class="legacy-frame" src="./app.html" title="Original simulator · Português" allow="clipboard-write" loading="eager"></iframe><section class="sim-docs"><h2 data-i18n="limitations"></h2><p data-i18n="legacyLimitations"></p><h2 data-i18n="references"></h2><p id="lab-references"></p></section></main><div class="update-bar" id="update" hidden role="status"><span data-i18n="updateReady"></span><button id="update-button" data-i18n="update"></button></div><div class="siso-presenter-launch"><button id="siso-presenter-btn" type="button" aria-haspopup="dialog" disabled></button><span id="siso-presenter-status" role="status" aria-live="polite"></span></div></body></html>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#102e4a">
+<title>SISO Design App — Projeto de Controladores</title>
+<link rel="icon" href="../../../assets/branding/favicon.svg">
+<link rel="manifest" href="../../../manifest.json">
+<script>/* tema antes da primeira pintura (mesma regra de assets/js/common.js) */try{const t=localStorage.getItem('eevl-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}catch{}</script>
+<link rel="stylesheet" href="presenter.css?v=1.1.90">
+<script type="module" src="./shell.js?v=2.1.0"></script>
+<script type="module" src="../../../assets/js/legacy-i18n.js"></script>
+<script type="module" src="presenter.js?v=1.2.0"></script>
+<link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
+<script src="../../../assets/vendor/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --surface: #ffffff; --panel: #f6f7f9; --border: #d9dce1;
+    --text: #191919; --text2: #666666; --accent: #257de0;
+    --s-T: #257de0; --s-Gp: #f47230; --s-Gc: #00b894; --s-cl: #6a4ce2; --s-ref: #7a7a7a;
+    --ok: #0a7d24; --bad: #c62828; --warn: #9a5b00; --warn-border: #c98a00;
+    --field: #ffffff; --hover: #eef3fb; --tabs: #eceef2; --bad-bg: #fff3f3; --accent-hover: #1b66bb;
+    /* nomes usados pelo apresentador comum (presenter.css) */
+    --blue: #1569a8; --blue-soft: #eaf3fa; --paper: #ffffff; --ink: #191919; --line: #d9dce1; --muted: #666666;
+  }
+  /* Modo escuro do EEVL (data-theme no <html>, definido por assets/js/common.js) */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface: #0f1a22; --panel: #15232d; --border: #2d4250;
+    --text: #e6eef3; --text2: #9fb2bf; --accent: #5aa7f0;
+    --s-T: #5aa7f0; --s-Gp: #ff8a4c; --s-Gc: #2fd3ad; --s-cl: #a08bff; --s-ref: #9aa7b0;
+    --ok: #4cc777; --bad: #ff6b6b; --warn: #f0b44c; --warn-border: #d9a033;
+    --field: #0c151c; --hover: #1d3242; --tabs: #112029; --bad-bg: #3a1a1d; --accent-hover: #3f8fdc;
+    --blue: #5aa7f0; --blue-soft: #16324a; --paper: #15232d; --ink: #e6eef3; --line: #2d4250; --muted: #9fb2bf;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--surface); }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: var(--text2); font-size: 12px; }
+  header .spacer { flex: 1; }
+  button { font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--field); color: var(--text); cursor: pointer; }
+  button:hover { background: var(--hover); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { background: var(--accent-hover); }
+  input, select { font: inherit; padding: 3px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--field); color: var(--text); }
+  input[type=number] { width: 90px; }
+  input.err, select.err { border-color: var(--bad); background: var(--bad-bg); }
+  main { display: grid; grid-template-columns: var(--aside-w, 480px) 6px 1fr; min-height: calc(100vh - 50px); }
+  .splitter { cursor: col-resize; background: var(--border); opacity: .5; touch-action: none; }
+  .splitter:hover, .splitter:focus-visible, .splitter.active { background: var(--accent); opacity: 1; outline: none; }
+  .exwrap { position: relative; }
+  #btnExamples { display: inline-flex; align-items: center; gap: 5px; }
+  #btnExamples svg { width: 15px; height: 15px; }
+  #exMenu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 320px; max-height: 70vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.25); padding: 4px; }
+  #exMenu button { display: block; width: 100%; text-align: left; border: none; border-radius: 6px; padding: 6px 10px; background: transparent; }
+  #exMenu button:hover, #exMenu button:focus-visible { background: var(--hover); }
+  #exMenu small { display: block; color: var(--text2); font-size: 11px; }
+  #btnNyq[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .nyqgrid { display: grid; grid-template-columns: 1fr 1fr; }
+  aside { border-right: 1px solid var(--border); background: var(--panel); padding: 0 0 20px; overflow-y: auto; max-height: calc(100vh - 50px); position: sticky; top: 0; }
+  .tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); background: var(--tabs); position: sticky; top: 0; z-index: 2; }
+  .tabs button { border: none; border-radius: 0; background: transparent; padding: 9px 11px; color: var(--text2); border-bottom: 2px solid transparent; }
+  .tabs button.active { color: var(--text); border-bottom-color: var(--accent); background: var(--panel); font-weight: 600; }
+  .tab { display: none; padding: 12px 14px; }
+  .tab.active { display: block; }
+  .field { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 6px; margin: 6px 0; }
+  .field label { color: var(--text2); }
+  .field input[type=text] { width: 100%; }
+  .hint { color: var(--text2); font-size: 12px; margin: 4px 0 8px; }
+  .msg { font-size: 13px; margin: 6px 0; min-height: 1em; }
+  .msg.error { color: var(--bad); }
+  .msg.warn { color: var(--warn); }
+  h3 { font-size: 14px; margin: 14px 0 6px; }
+  .tfbox { background: var(--field); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; white-space: nowrap; }
+  .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 2px; }
+  .frac > span:first-child { border-bottom: 1px solid var(--text); padding: 0 3px 1px; }
+  .frac > span:last-child { padding: 1px 3px 0; }
+  .pzrow { background: var(--field); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+  .pzrow.bad { border-color: var(--bad); }
+  .pzrow .line1 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .pzrow .line1 input[type=number] { width: 84px; }
+  .pzrow .line2 { display: flex; gap: 8px; align-items: center; margin-top: 4px; font-size: 12px; color: var(--text2); }
+  .pzrow .line2 input[type=range] { flex: 1; }
+  .pzrow .rm { margin-left: auto; padding: 1px 7px; }
+  .gainbox { background: var(--field); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+  .gainbox .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .gainbox input[type=range] { width: 100%; margin: 6px 0; }
+  .gainbox input.small { width: 64px; }
+  table.dist { border-collapse: collapse; width: 100%; font-size: 12px; }
+  table.dist td, table.dist th { padding: 2px 2px; text-align: left; }
+  table.dist input[type=text] { width: 70px; }
+  table.dist input[type=number] { width: 56px; }
+  .distdesc { font-size: 11px; color: var(--text2); padding-bottom: 6px !important; border-bottom: 1px solid var(--border); }
+  pre.code { background: var(--field); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 12px; overflow-x: auto; white-space: pre; }
+  .plots { padding: 8px 12px 24px; min-width: 0; }
+  .metrics { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .metric { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; font-size: 12px; }
+  .metric b { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .metric .lbl { color: var(--text2); display: block; font-size: 11px; }
+  .metric.ok { border-color: var(--ok); }
+  .metric.bad { border-color: var(--bad); }
+  .metric.warn { border-color: var(--warn-border); }
+  .metric small.worst { display: block; color: var(--text2); font-weight: 400; }
+  table.params { border-collapse: collapse; width: 100%; font-size: 12px; margin: 4px 0 6px; }
+  table.params th { text-align: left; color: var(--text2); font-weight: 400; padding: 2px; }
+  table.params td { padding: 2px; }
+  table.params input[type=text] { width: 70px; }
+  table.params input[type=number] { width: 78px; }
+  table.params input[type=range] { width: 100%; margin: 0 0 4px; }
+  table.params tr.slider td { border-bottom: 1px solid var(--border); }
+  table.params .rm { padding: 1px 6px; line-height: 0; }
+  table.params .rm svg { width: 14px; height: 14px; }
+  .famrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 2px; font-size: 12px; }
+  .famrow label { color: var(--text2); }
+  .famrow input.small { width: 64px; }
+  .metric small { color: var(--warn); font-size: 11px; font-weight: 600; }
+  .metric .st { font-weight: 700; margin-left: 4px; }
+  .metric.ok .st { color: var(--ok); }
+  .metric.bad .st { color: var(--bad); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .card { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-width: 0; }
+  .card.tall { grid-row: span 2; }
+  .card.wide { grid-column: span 2; }
+  .plot { width: 100%; }
+  #banner { display: none; background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; }
+  svg.bd { color: var(--text); }
+  svg.bd text { font: 12px system-ui, sans-serif; fill: var(--text); }
+  svg.bd .lbl { fill: var(--text2); font-size: 11px; }
+  #projectBox .project-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; }
+  #projectBox .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  #projectBox label { display: inline-flex; gap: 4px; align-items: center; }
+  #projectBox p { margin: 0; color: var(--text2); }
+  #projectBox p:empty, #projectBox [hidden] { display: none; }
+  @media (max-width: 1100px) {
+    main { grid-template-columns: 1fr; }
+    .splitter { display: none; }
+    .nyqgrid { grid-template-columns: 1fr; }
+    aside { position: static; max-height: none; border-right: none; border-bottom: 1px solid var(--border); }
+    .grid { grid-template-columns: 1fr; }
+    .card.tall, .card.wide { grid-row: auto; grid-column: auto; }
+  }
+  /* Barra do EEVL no próprio app */
+  .eevl-home { display: inline-flex; align-self: center; line-height: 0; border-radius: 6px; }
+  .eevl-prefs { display: flex; align-items: center; gap: 6px; }
+  .eevl-prefs select { max-width: 92px; }
+  .offline-button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; }
+  .update-bar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 12px 18px; background: var(--text); color: var(--surface); border-radius: 8px; z-index: 50; }
+</style>
+</head>
+<body data-simulator="siso-design" data-legacy-self>
+<header>
+  <a class="eevl-home" href="../../../index.html" target="_blank" rel="noopener" data-legacy-no-translate data-i18n-aria="homeLink" aria-label="EEVL" title="EEVL"><img src="../../../assets/branding/logo-icon.svg" width="26" height="26" alt=""></a>
+  <h1>SISO Design App</h1>
+  <div class="exwrap">
+    <button id="btnExamples" aria-haspopup="menu" aria-expanded="false" title="Exemplos prontos: planta, controlador e requisitos">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.2c1.8-.6 3.8-.4 6 .8 2.2-1.2 4.2-1.4 6-.8v9.6c-1.8-.6-3.8-.4-6 .8-2.2-1.2-4.2-1.4-6-.8zM8 4v9.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+      <span>Exemplos</span> ▾</button>
+    <div id="exMenu" role="menu" hidden></div>
+  </div>
+  <span class="sub">Projeto de controladores SISO — baseado no PythonSisoDesignApp (Prof. Lucas V. Bellinaso, UFSM)</span>
+  <span class="spacer"></span>
+  <button id="btnNyq" aria-pressed="false" title="Mostra ou oculta os diagramas de Nyquist e Nichols da malha aberta">Abrir Nyquist e Nichols</button>
+  <label class="sub">Frequência em
+    <select id="funit"><option value="Hz">Hz</option><option value="rad">rad/s</option></select>
+  </label>
+  <div id="projectBox"></div>
+  <button id="btnLink" title="Copia um link com planta, controlador e requisitos atuais">Copiar link da configuração</button>
+  <div class="eevl-prefs" data-legacy-no-translate>
+    <select id="language" data-i18n-aria="language" aria-label="Language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">ES</option></select>
+    <select id="theme" data-i18n-aria="theme" aria-label="Theme"><option value="auto" data-i18n="auto">Auto</option><option value="light" data-i18n="light">Light</option><option value="dark" data-i18n="dark">Dark</option></select>
+  </div>
+</header>
+<main>
+<aside>
+  <div class="tabs" id="tabs">
+    <button data-tab="plant" class="active">Planta</button>
+    <button data-tab="ctrl">Controlador</button>
+    <button data-tab="req">Requisitos</button>
+    <button data-tab="dist">Distúrbios</button>
+    <button data-tab="info">Resultados</button>
+  </div>
+
+  <!-- ===================== PLANTA ===================== -->
+  <section class="tab active" id="tab-plant">
+    <svg class="bd" viewBox="0 0 450 130" width="100%" aria-label="Diagrama de blocos da malha de controle">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <g stroke="currentColor" fill="none" stroke-width="1.2">
+        <line x1="18" y1="40" x2="45" y2="40" marker-end="url(#ah)"/>
+        <circle cx="55" cy="40" r="9"/>
+        <line x1="64" y1="40" x2="98" y2="40" marker-end="url(#ah)"/>
+        <rect x="98" y="27" width="46" height="26" rx="3"/>
+        <line x1="144" y1="40" x2="181" y2="40" marker-end="url(#ah)"/>
+        <circle cx="190" cy="40" r="9"/>
+        <line x1="190" y1="8" x2="190" y2="30" marker-end="url(#ah)"/>
+        <line x1="199" y1="40" x2="226" y2="40" marker-end="url(#ah)"/>
+        <rect x="226" y="27" width="46" height="26" rx="3"/>
+        <line x1="272" y1="40" x2="306" y2="40" marker-end="url(#ah)"/>
+        <circle cx="315" cy="40" r="9"/>
+        <line x1="315" y1="8" x2="315" y2="30" marker-end="url(#ah)"/>
+        <line x1="324" y1="40" x2="440" y2="40" marker-end="url(#ah)"/>
+        <line x1="380" y1="40" x2="380" y2="91"/>
+        <line x1="380" y1="91" x2="380" y2="91" marker-end="url(#ah)"/>
+        <circle cx="380" cy="100" r="9"/>
+        <line x1="420" y1="100" x2="390" y2="100" marker-end="url(#ah)"/>
+        <line x1="371" y1="100" x2="272" y2="100" marker-end="url(#ah)"/>
+        <rect x="226" y="87" width="46" height="26" rx="3"/>
+        <line x1="226" y1="100" x2="55" y2="100"/>
+        <line x1="55" y1="100" x2="55" y2="50" marker-end="url(#ah)"/>
+      </g>
+      <circle cx="380" cy="40" r="2.5" fill="currentColor"/>
+      <text x="4" y="44">r</text>
+      <text x="76" y="35" class="lbl">e</text>
+      <text x="113" y="45">G<tspan baseline-shift="sub" font-size="9">c</tspan></text>
+      <text x="158" y="35" class="lbl">u<tspan baseline-shift="sub" font-size="8">c</tspan></text>
+      <text x="195" y="16" class="lbl">d<tspan baseline-shift="sub" font-size="8">u</tspan></text>
+      <text x="206" y="35" class="lbl">u</text>
+      <text x="240" y="45">G<tspan baseline-shift="sub" font-size="9">p</tspan></text>
+      <text x="282" y="35" class="lbl">y<tspan baseline-shift="sub" font-size="8">p</tspan></text>
+      <text x="320" y="16" class="lbl">d<tspan baseline-shift="sub" font-size="8">y</tspan></text>
+      <text x="426" y="34">y</text>
+      <text x="408" y="95" class="lbl">d<tspan baseline-shift="sub" font-size="8">m</tspan></text>
+      <text x="330" y="95" class="lbl">y<tspan baseline-shift="sub" font-size="8">m</tspan></text>
+      <text x="242" y="105">G<tspan baseline-shift="sub" font-size="9">f</tspan></text>
+      <text x="150" y="95" class="lbl">y<tspan baseline-shift="sub" font-size="8">f</tspan></text>
+      <text x="38" y="62">−</text>
+      <text x="40" y="33">+</text>
+    </svg>
+    <div class="hint">Malha aberta: T = G<sub>c</sub>·G<sub>p</sub>·G<sub>f</sub>, com o ganho K incluído em G<sub>c</sub>. Entradas: referência r e distúrbios d<sub>u</sub>, d<sub>y</sub>, d<sub>m</sub>.</div>
+
+
+    <div class="field"><label for="domain">Domínio</label>
+      <select id="domain">
+        <option value="c">Contínuo, G(s)</option>
+        <option value="zoh">G(s) discretizada com ZOH → G(z)</option>
+        <option value="d">Discreto, G(z) direto</option>
+      </select></div>
+    <div class="field" id="fTs"><label for="Ts">Amostragem T<sub>s</sub> (s)</label><input type="number" id="Ts" value="0.1" step="any" min="0"></div>
+
+    <h3>Parâmetros variáveis</h3>
+    <table class="params" id="paramTable">
+      <thead><tr><th>Nome</th><th>Nominal</th><th>Mínimo</th><th>Máximo</th><th></th></tr></thead>
+      <tbody id="paramRows"></tbody>
+    </table>
+    <button id="addParam" class="primary">+ Incluir parâmetro variável</button>
+    <div class="famrow" id="famBox">
+      <label for="famMode">Família de plantas</label>
+      <select id="famMode">
+        <option value="none">Somente a nominal</option>
+        <option value="vertices">Vértices (mínimos e máximos)</option>
+        <option value="grid">Grade</option>
+        <option value="montecarlo">Monte Carlo</option>
+      </select>
+      <span id="famGrid"><label>pontos por parâmetro <input type="number" id="famN" min="2" max="10" step="1" class="small"></label></span>
+      <span id="famMC"><label>plantas <input type="number" id="famCount" min="1" max="200" step="1" class="small"></label>
+        <label>semente <input type="number" id="famSeed" min="0" step="1" class="small"></label></span>
+    </div>
+    <div class="msg" id="paramMsg"></div>
+    <div class="hint" id="famInfo"></div>
+    <div class="hint">Use os nomes dos parâmetros na planta, no sensor e no atraso, por exemplo Vin/(L*C s^2 + L/R s + 1); separe parâmetro e s com * ou espaço. O controle deslizante move o valor nominal entre o mínimo e o máximo. A família aparece em traço fino nos gráficos e as métricas mostram o pior caso; o ✓ exige que todas as plantas atendam ao requisito.</div>
+
+    <h3>Planta G<sub>p</sub></h3>
+    <div class="field"><label for="pnum">Numerador</label><input type="text" id="pnum" value="1"></div>
+    <div class="field"><label for="pden">Denominador</label><input type="text" id="pden" value="s^2 + s + 1"></div>
+    <div class="field"><label for="pdelay">Atraso (s)</label><input type="text" id="pdelay" value="0"></div>
+    <div class="field" id="fPade"><label for="pade">Ordem de Padé</label><input type="number" id="pade" value="4" min="1" max="8" step="1"></div>
+    <div class="hint">Aceita vetor de coeficientes (<code>1 2 3</code> ou <code>[1, 2, 3]</code>) ou expressão em <code>s</code>/<code>z</code>, por exemplo <code>(s+1)(s^2+2s+5)</code> ou <code>10*(0.5s+1)</code>.
+      Atraso contínuo: exato no Bode e nas margens; aproximado por Padé no lugar das raízes e nas simulações. No discreto, o atraso é arredondado para múltiplos de T<sub>s</sub>.</div>
+
+    <h3>Sensor / filtro de medição G<sub>f</sub></h3>
+    <div class="field"><label for="fnum">Numerador</label><input type="text" id="fnum" value="1"></div>
+    <div class="field"><label for="fden">Denominador</label><input type="text" id="fden" value="1"></div>
+    <div class="hint" id="gfhint">G<sub>f</sub> é definido no mesmo domínio do controlador.</div>
+
+    <div class="msg" id="plantMsg"></div>
+    <div class="tfbox" id="plantTF"></div>
+    <div class="hint" id="plantPZ"></div>
+  </section>
+
+  <!-- ===================== CONTROLADOR ===================== -->
+  <section class="tab" id="tab-ctrl">
+    <div class="gainbox">
+      <div class="row">
+        <b>Ganho K</b>
+        <input type="number" id="kdb" step="0.1" title="Ganho em dB"> dB
+        <span>=</span>
+        <input type="number" id="klin" step="any" title="Ganho linear">
+        <button id="ksign" title="Inverte o sinal do ganho">sinal: +</button>
+      </div>
+      <input type="range" id="kslider" step="0.05">
+      <div class="row hint" style="margin:0">Faixa do controle deslizante:
+        <input type="number" class="small" id="kmin" value="-80" step="10"> a
+        <input type="number" class="small" id="kmax" value="80" step="10"> dB
+      </div>
+    </div>
+    <div class="tfbox" id="ctrlTF"></div>
+    <div class="msg" id="ctrlMsg"></div>
+    <div id="pzlist"></div>
+    <div style="display:flex; gap:8px; margin-top:8px">
+      <button id="addPZ" class="primary">+ Adicionar polo/zero</button>
+      <button id="resetC">Limpar controlador</button>
+    </div>
+    <div class="hint" style="margin-top:10px">
+      Cada fator tem ganho DC unitário (ex.: polo real <code>1/(s/ω+1)</code>), então K é o ganho em baixa frequência da parte não integradora.
+      G<sub>c</sub> precisa ser própria: número de zeros ≤ número de polos.
+      Arraste o controle deslizante de frequência ou digite o valor; os gráficos atualizam na hora.
+    </div>
+    <div class="hint">Nos gráficos: arraste os polos e zeros do controlador no lugar das raízes (real: frequência; complexos: frequência e amortecimento) ou na horizontal no Bode; arraste a curva de módulo de T na vertical para mudar o ganho; clique perto do lugar das raízes para escolher o K daquele ponto.</div>
+  </section>
+
+  <!-- ===================== REQUISITOS ===================== -->
+  <section class="tab" id="tab-req">
+    <div class="hint">Os requisitos aparecem como regiões proibidas (cinza) na resposta ao degrau e como região desejada no lugar das raízes. Deixe em branco ou 0 para desativar.</div>
+    <div class="field"><label for="reqOS">Sobressinal máx. (%)</label><input type="number" id="reqOS" value="10" step="any" min="0"></div>
+    <div class="field"><label for="reqTr">Tempo de subida máx. (s)</label><input type="number" id="reqTr" value="" step="any" min="0"></div>
+    <div class="field"><label for="reqTs">Tempo de acomodação máx. (s)</label><input type="number" id="reqTs" value="" step="any" min="0"></div>
+    <div class="field"><label for="tStep">Tempo final do degrau (s)</label><input type="number" id="tStep" value="" step="any" min="0" placeholder="automático"></div>
+    <div class="hint">
+      Definições (referência r = 1): sobressinal = máximo de y acima de 1;
+      tempo de subida = instante em que y atinge 0,9 (e a partir do requisito y não pode ficar abaixo de 0,9);
+      tempo de acomodação = último instante em que y está fora da faixa 0,98–1,02.
+      No lugar das raízes: o sobressinal define ζ<sub>mín</sub> e o tempo de acomodação define σ = 4/t<sub>s</sub>.
+    </div>
+  </section>
+
+  <!-- ===================== DISTÚRBIOS ===================== -->
+  <section class="tab" id="tab-dist">
+    <div class="field"><label for="dT">Tempo total (s)</label><input type="number" id="dT" value="20" step="any" min="0"></div>
+    <div class="field" id="fdDt"><label for="dDt">Passo (s)</label><input type="number" id="dDt" value="0.001" step="any" min="0"></div>
+    <div style="display:flex; gap:8px; margin:6px 0">
+      <button id="dAuto">Ajustar tempo ao sistema</button>
+    </div>
+    <table class="dist">
+      <thead><tr><th></th><th>Entrada</th><th>Sinal</th><th>Freq (Hz)</th><th>Tempos (s)</th><th>Amplitudes</th><th>Máx dA/dt</th><th></th></tr></thead>
+      <tbody id="distRows"></tbody>
+    </table>
+    <button id="addDist" class="primary" style="margin-top:8px">+ Adicionar sinal</button>
+    <div class="msg" id="distMsg"></div>
+    <div class="hint">Os sinais de mesma entrada são somados. Tempos e amplitudes são listas separadas por vírgula.
+      No seno, a amplitude pode ser complexa (<code>a+bj</code>) para mudar a fase. Máx dA/dt vazio = mudança instantânea.</div>
+  </section>
+
+  <!-- ===================== RESULTADOS ===================== -->
+  <section class="tab" id="tab-info">
+    <h3>Controlador</h3>
+    <div class="tfbox" id="infoGc"></div>
+    <div class="hint" id="infoGcZpk"></div>
+    <h3>Forma paralela (PID)</h3>
+    <div class="tfbox" id="infoPid"></div>
+    <div class="hint" id="infoPidNote"></div>
+    <h3>Malha aberta T = G<sub>c</sub>·G<sub>p</sub>·G<sub>f</sub></h3>
+    <div class="tfbox" id="infoT"></div>
+    <div id="famMargins" hidden>
+      <h3>Família de plantas: margens mínimas</h3>
+      <div class="tfbox" id="infoFam" style="white-space:normal"></div>
+    </div>
+    <h3>Polos de malha fechada</h3>
+    <div class="tfbox" id="infoCL" style="white-space:normal"></div>
+    <h3>Erro em regime permanente</h3>
+    <div class="tfbox" id="infoErr" style="white-space:normal"></div>
+    <div class="hint">Constantes de erro estático da malha aberta T, para o erro na entrada do controlador (referência menos medição). Degrau: 1/(1 + Kp); rampa: 1/Kv; parábola: 1/Ka. O tipo N é o número de integradores de T (polos em s = 0, ou em z = 1 no discreto). Valem somente com a malha fechada estável; com sensor de ganho DC unitário, é o erro na saída y.</div>
+    <h3>Código EEVL Scripts</h3>
+    <pre class="code" id="codeS"></pre>
+    <button id="copyS">Copiar EEVL Scripts</button> <button id="openS" class="primary">Abrir no EEVL Scripts</button>
+    <div class="hint">Reproduz no EEVL Scripts a planta, o sensor e o controlador projetado (na forma paralela, quando é um PID), as margens, os polos de malha fechada e a resposta ao degrau. Com variação paramétrica, inclui a família de plantas no mesmo gráfico e as margens mínimas. O botão abre o EEVL Scripts em outra aba, com o código num arquivo novo (não executa sozinho).</div>
+  </section>
+</aside>
+<div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Largura do painel de configurações" tabindex="0" title="Arraste para mudar a largura do painel"></div>
+
+<section class="plots">
+  <div id="banner"></div>
+  <div class="metrics" id="metrics"></div>
+  <div class="grid">
+    <div class="card wide" id="cardNyq" hidden><div class="nyqgrid"><div id="plotNyq" class="plot" style="height:420px"></div><div id="plotNic" class="plot" style="height:420px"></div></div></div>
+    <div class="card tall"><div id="plotBode" class="plot" style="height:766px"></div></div>
+    <div class="card"><div id="plotRL" class="plot" style="height:380px"></div></div>
+    <div class="card"><div id="plotStep" class="plot" style="height:380px"></div></div>
+    <div class="card wide"><div id="plotDist" class="plot" style="height:420px"></div></div>
+  </div>
+</section>
+</main>
+
+<div class="update-bar" id="update" hidden role="status" data-legacy-no-translate><span data-i18n="updateReady"></span><button id="update-button" data-i18n="update"></button></div>
+<div class="siso-presenter-launch" data-legacy-no-translate><button id="siso-presenter-btn" type="button" aria-haspopup="dialog" disabled></button><span id="siso-presenter-status" role="status" aria-live="polite"></span></div>
+<script type="module" src="./app.js?v=2.1.0"></script>
+</body>
+</html>

@@ -220,6 +220,11 @@ function sourceText(saved, current, translate = translateText) {
 export function translateFrame(frame, language) {
   let doc;
   try { doc = frame.contentDocument; } catch { return; }
+  translateDocument(doc, language);
+}
+
+/** Traduz um documento inteiro (o do iframe legado ou, no modo data-legacy-self, o próprio). */
+export function translateDocument(doc, language) {
   if (!doc?.body) return;
   const walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   let n;
@@ -307,5 +312,24 @@ if (frame) {
     setup();
   });
   if (frame.contentDocument?.readyState === 'complete') setup();
+} else if (document.body?.hasAttribute('data-legacy-self')) {
+  // Aplicativo sem iframe (SISO desde 19/12/2026): a camada traduz o próprio documento; a barra do EEVL
+  // (data-legacy-no-translate) fica com o i18n do site.
+  let selected = document.querySelector('#language')?.value || 'en';
+  const update = () => translateDocument(document, selected);
+  installPresentationHooks(window, text => translateText(text, selected));
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; update(); });
+  }).observe(document.body, {subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder','alt','data-title','label']});
+  document.addEventListener('languagechange', () => {
+    selected = document.querySelector('#language')?.value || 'en';
+    update();
+    redrawPresentation(window);
+  });
+  update();
+  redrawPresentation(window);
 }
 }
