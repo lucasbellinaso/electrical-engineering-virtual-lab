@@ -231,7 +231,7 @@ em Canvas, ou de licença não MIT. Permanece o argumento contrário à adoção
 da etapa L3 revelarem conflitos** com Canvas escalado, foco ou sessões, o benefício do
 Reveal diminui, e B passa a ser razoável porque a camada de adaptação já isolará o motor.
 
-### 5.3 DeckCraft (Rust) como referência **[Verificado em parte]**
+### 5.3 DeckCraft (Rust) como referência de ideias **[Verificado em parte]**
 
 Estudado a pedido do autor, lendo `README.md`, `Cargo.toml`, `docs/architecture.md`,
 `ATTRIBUTION.md`, `NOTICE`, as licenças e a estrutura de `crates/` do commit de 19/12/2026
@@ -269,9 +269,34 @@ específicos; o que está abaixo sobre implementação é inferência a partir d
 | Abrir e salvar `.pptx` | Candidato futuro a **importar** `.pptx`; exigiria um módulo WebAssembly derivado dos *crates* de PPTX, e dependeria da auditoria de `craft-libs` (acima). Fora do MVP (9.1.5). |
 | WebAssembly como núcleo | O EEVL já prevê núcleos em WebAssembly ([WASM-KERNELS.md](WASM-KERNELS.md)); um núcleo derivado do DeckCraft é possível em tese, mas exigiria uma cadeia de construção Rust apenas de desenvolvimento, com artefato versionado e verificado. **[Hipótese]**, sem teste. |
 
-**Regras para qualquer reaproveitamento de código:** licença por arquivo e dependências
+**Decisão do autor (19/12/2026): aproveitar ideias.** **Regras para qualquer reaproveitamento de código:** licença por arquivo e dependências
 transitivas auditadas, atribuição preservada (MIT ou Apache-2.0, à escolha), adaptador em vez de
 modificar o original, e nada de marcas do ArtCraft. **Sem essa auditoria, só ideias.**
+
+### 5.4 LibreOffice Impress como referência de ideias **[Hipótese; não estudado]**
+
+**Decisão do autor (19/12/2026):** aproveitar **ideias** do DeckCraft (5.3) e do LibreOffice
+Impress. Diferentemente do DeckCraft, o LibreOffice **não foi examinado nesta investigação**:
+não houve acesso ao seu código nem à sua documentação, e a lista abaixo vem de conhecimento
+geral sobre o programa, a ser **conferida** antes de virar requisito (etapa L0).
+
+Ideias a examinar, por área:
+
+| Área | Ideia a examinar no Impress |
+|---|---|
+| Visões | Visão normal, **organizador de slides**, visão de **tópicos** (outline, texto corrido da aula), páginas de **notas** e de **folhetos**; a de tópicos combina com o formato textual e com a edição por IA |
+| Mestres | **Slides mestres** com estilos nomeados e campos de rodapé, número e data; painel de estilos; herança do mestre para o slide |
+| Formas | Mesclar, subtrair e intersectar formas; combinar; **recorte** de imagem; texto em forma (Fontwork); conectores que acompanham as formas |
+| Interação | Ação ao clicar, **hyperlinks internos** entre slides, apresentações personalizadas (sequências alternativas de slides: útil para aulas com navegação não linear) |
+| Formato | **ODF** (`.odp`) como formato aberto e documentado, em XML compactado: referência para o formato textual da seção 7, como o PPTX para o DeckCraft |
+| Exportação | PDF com notas/folhetos; exportação para HTML |
+
+**Cuidados de licença [Hipótese, a verificar]:** o LibreOffice é, pelo que se sabe, licenciado
+sob MPL-2.0 (cópia por arquivo), **não MIT**. Por isso valem as regras de AGENTS.md: o EEVL só
+reaproveita **ideias, comportamentos e formatos documentados**; nenhum código do LibreOffice
+é copiado. O formato ODF é uma especificação aberta, e a leitura e a escrita de `.odp` seriam
+implementações novas, fora do MVP (9.1.5). Nomes e marcas do LibreOffice e do PowerPoint não são
+usados no produto.
 
 ## 6. Sessões compartilhadas e o Reveal.js
 
@@ -637,7 +662,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 10. Confirmar que **LaTeX é o formato guardado** para equações, com um conjunto de macros do EEVL a definir.
 11. **Temas:** confirmar o modelo em camadas (9.1.4), se o tema do professor é distribuído com a aula, e o conjunto inicial de temas.
 12. **Recorte:** escopo inicial (retângulo, elipse, polígono) e se vale também para quadros de simulador (9.1.3).
-13. **DeckCraft:** usar apenas como referência de ideias (comandos com id estável, mestres, temas, recorte), ou investigar mais a fundo um núcleo WebAssembly para importar `.pptx` (5.3).
+13. **DeckCraft e LibreOffice Impress: decidido** em 19/12/2026 — **aproveitar ideias**, não código (5.3 e 5.4). Resta decidir se, no futuro, vale investigar um módulo WebAssembly para importar `.pptx` ou `.odp`.
 
 ### 12.2 Limitações desta investigação
 
@@ -645,6 +670,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 - Os experimentos cobrem **apenas Chrome headless**; Firefox, Safari, dispositivos móveis, leitores de tela e toque **não foram testados**.
 - Não houve medição de desempenho nem de memória.
 - A busca por alternativas foi feita no registro npm; repositórios do GitHub e catálogos de projetos não foram consultados.
+- O LibreOffice Impress **não foi estudado**; a seção 5.4 é uma lista de pontos a examinar, sem verificação.
 - O DeckCraft foi estudado apenas pela documentação, licenças e estrutura de pastas; seu código, testes e o repositório `craft-libs` não foram lidos.
 - O MathLive foi estudado pelo pacote publicado, com buscas no bundle e experimentos em Chrome headless; o código-fonte do projeto, a documentação, os issues e a acessibilidade (leitor de tela) **não** foram consultados.
 - As afirmações rotuladas **[Hipótese]** devem ser tratadas como perguntas a responder em L0.
@@ -658,6 +684,7 @@ para o leitor, **não lidas** nesta investigação:
 - Reveal.js — código-fonte: <https://github.com/hakimel/reveal.js>; documentação: <https://revealjs.com>; pacote: <https://www.npmjs.com/package/reveal.js>
 - Slides.com (serviço comercial dos mesmos autores, **fora da licença MIT**): <https://slides.com>
 - MathLive <https://github.com/arnog/mathlive> · <https://mathlive.io> (referências para o leitor, **não lidas**; o estudo usou o pacote npm `mathlive@0.111.4`)
+- LibreOffice <https://www.libreoffice.org> e a especificação ODF (OASIS) — referências para o leitor, **não lidas**
 - DeckCraft <https://github.com/storytold/deckcraft> (clone raso de 19/12/2026; leitura de documentação, licenças e estrutura)
 - impress.js <https://github.com/impress/impress.js> · Marp <https://marp.app> · Slidev <https://sli.dev> · Spectacle <https://github.com/FormidableLabs/spectacle> · Konva <https://konvajs.org> · Fabric.js <https://fabricjs.com> · Excalidraw <https://github.com/excalidraw/excalidraw> · tldraw <https://tldraw.dev> · GrapesJS <https://grapesjs.com> · PptxGenJS <https://gitbrent.github.io/PptxGenJS/>
 - Documentos do EEVL: [ARCHITECTURE.md](../ARCHITECTURE.md), [ROADMAP.md](../ROADMAP.md), [AGENTS.md](../AGENTS.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [API.md](API.md), [VISUAL-EDITOR.md](VISUAL-EDITOR.md), [PRESENTER-MODE.md](PRESENTER-MODE.md), [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md), [FILE-PROTOCOL.md](FILE-PROTOCOL.md), [AI-CONNECTION.md](AI-CONNECTION.md), [WORKER-EXECUTION.md](WORKER-EXECUTION.md), [UI-CONVENTIONS.md](UI-CONVENTIONS.md), [evlm/IR.md](evlm/IR.md)
