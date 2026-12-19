@@ -116,7 +116,8 @@ try {
       await wait(() => ev(`!!${H}.evlmDoc && /model rl_pi/.test(${H}.evlmDoc.text)`), 'rl-pi open as a document');
       await ev("document.querySelector('#tab-model').click();true");   // the Text tab stays open during the diagram change
       await wait(() => ev(`${H}.textEditor.getText() === ${H}.evlmDoc.text`), 'Text tab shows the document');
-      const grab = `(async()=>{const blobs=[],make=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;URL.createObjectURL=b=>{blobs.push(b);return make.call(URL,b)};HTMLAnchorElement.prototype.click=function(){};try{document.querySelector('#text-save').click();await new Promise(r=>setTimeout(r,50));return blobs.length?await blobs.at(-1).text():null}finally{URL.createObjectURL=make;HTMLAnchorElement.prototype.click=click}})()`;
+      // only the .evlm the tab saves (text/plain): the page makes other blobs too (a worker's script, say)
+      const grab = `(async()=>{const blobs=[],make=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;URL.createObjectURL=b=>{blobs.push(b);return make.call(URL,b)};HTMLAnchorElement.prototype.click=function(){};try{document.querySelector('#text-save').click();const text=()=>blobs.filter(b=>/^text\\/plain/.test(b.type));for(let i=0;i<40&&!text().length;i++)await new Promise(r=>setTimeout(r,25));return text().length?await text().at(-1).text():null}finally{URL.createObjectURL=make;HTMLAnchorElement.prototype.click=click}})()`;
       // a graphic change (an argument in the inspector) with the Text tab open, then Simulate
       await ev(`${H}.stack.setParam('R1','R','2*R');true`);
       await ev("window.__fastSimLastResult=null;document.querySelector('#run-sim').click();true");
