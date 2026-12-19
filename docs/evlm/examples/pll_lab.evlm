@@ -1,19 +1,19 @@
 evlm 1   % EEVL 1.1.183
 % PLL de laboratório: um bloco com duas variantes (SRF-PLL trifásico e DSOGI-PLL), a mesma janela de parâmetros e o mesmo símbolo.
 % Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
-model pll_lab(abc, theta, f, en)
+model pll_lab
   title = text(pt_BR='PLL de laboratório', en='Lab PLL')
   description = text(pt_BR='Sincronismo com a rede: SRF-PLL trifásico ou DSOGI-PLL, escolhido na janela do bloco.')
 
-  ports
-    abc = input(label='Tensões de fase')          % vetor de 3
+  ports                                         % as portas do bloco são estas, nesta ordem
+    abc = input(size=3, unit='V', label='Tensões de fase')
     theta = output(unit='rad', label='Ângulo')
     f = output(unit='Hz', label='Frequência')
-    en = enable(outputs='hold', states='hold')    % roda enquanto en > 0,5
+    en = enable(outputs=hold, states=hold)      % roda enquanto en > 0,5
   end
 
   constants
-    k = const(sqrt(2), unit='-', label='Ganho do SOGI')       % fixo: fora da janela do bloco
+    k = const(sqrt(2), label='Ganho do SOGI')   % fixo: fora da janela do bloco
   end
 
   parameters
@@ -21,18 +21,24 @@ model pll_lab(abc, theta, f, en)
     f1 = param(60, unit='Hz', min=1, max=1000, group='Rede', label='Frequência nominal')
     Vpk = param(311, unit='V', min=1, group='Rede', label='Pico da tensão de fase')
     fnat = param(20, unit='Hz', min=0.1, group='PI', label='Banda do PI')
-    zeta = param(0.707, unit='-', min=0, group='PI', label='Amortecimento')
-    range = param(20, unit='%', min=0, max=100, when=method=='dsogi', group='PI', label='Faixa de frequência do DSOGI')
+    zeta = param(0.707, min=0, group='PI', label='Amortecimento')
+    range = param(
+      20,
+      unit='%', min=0, max=100,
+      when=method == 'dsogi',                   % só aparece no DSOGI
+      group='PI',
+      label='Faixa de frequência do DSOGI',
+    )
     showLock = check(true, group='Saídas', label='Mostrar a saída locked')
-    Ts = sample(-1, unit='s', label='Período de amostragem')   % -1 = Herdar
+    Ts = sample(inherit, unit='s', label='Período de amostragem')
   end
 
   external
     symbol = box(width=120, height=80, label='PLL')
-    abc = pin(side='left', order=1)
-    en = pin(side='bottom', order=1)
-    theta = pin(side='right', order=1)
-    f = pin(side='right', order=2)
+    abc = pin(side=left, order=1)
+    en = pin(side=bottom, order=1)
+    theta = pin(side=right, order=1)
+    f = pin(side=right, order=2)
     L1 = line(points=[0 0; 15 -20; 30 0; 45 20; 60 0], color='#1264a2', x=30, y=50)
     T1 = note(text='$\theta$', size=14, x=92, y=12)
   end
@@ -45,41 +51,42 @@ model pll_lab(abc, theta, f, en)
   P = [Kp Ki 2*pi*f1 k range/100];
   ```
 
-  variant method == 'srf'
-    netlist
-      CTL = script(u1=abc, y1=theta, y2=f, fn='srf_pll', Ts=Ts, args='P', nin=1, nout=2)
-    end
-    ```evls functions
-    function [th, f] = srf_pll(abc, t, P)
-      persistent xi = 0
-      persistent th0 = 0
-      vq = -(2/3)*(abc(1)*sin(th0) + abc(2)*sin(th0 - 2*pi/3) + abc(3)*sin(th0 + 2*pi/3));
-      xi = xi + P(2)*vq*1e-4;
-      w = P(3) + P(1)*vq + xi;
-      th0 = mod(th0 + w*1e-4, 2*pi);
-      th = th0;
-      f = w/(2*pi);
-    end
-    ```
-  end
-
-  variant method == 'dsogi'
-    netlist
-      CTL = script(u1=abc, y1=theta, y2=f, fn='dsogi_pll', Ts=Ts, args='P', nin=1, nout=2)
-    end
-    ```evls functions
-    function [th, f] = dsogi_pll(abc, t, P)
-      % 'end' nas cercas é texto do script: o .evlm não o confunde com o fim de uma seção.
-      persistent th0 = 0
-      th = th0;
-      f = P(3)/(2*pi);
-    end
-    ```
+  variants method                               % um case para cada opção de method; faltar uma é erro
+    case 'srf'
+      netlist
+        CTL = script(fn=srf_pll, inputs={abc}, outputs={theta, f}, args={P, Ts}, Ts=Ts)
+      end
+      ```evls functions
+      function [th, f] = srf_pll(abc, t, P, Ts)
+        % Ts aqui é o período efetivo do bloco (já resolvido o Herdar).
+        persistent xi = 0
+        persistent th0 = 0
+        vq = -(2/3)*(abc(1)*sin(th0) + abc(2)*sin(th0 - 2*pi/3) + abc(3)*sin(th0 + 2*pi/3));
+        xi = xi + P(2)*vq*Ts;
+        w = P(3) + P(1)*vq + xi;
+        th0 = mod(th0 + w*Ts, 2*pi);
+        th = th0;
+        f = w/(2*pi);
+      end
+      ```
+    case 'dsogi'
+      netlist
+        CTL = script(fn=dsogi_pll, inputs={abc}, outputs={theta, f}, args={P, Ts}, Ts=Ts)
+      end
+      ```evls functions
+      function [th, f] = dsogi_pll(abc, t, P, Ts)
+        % 'end' nas cercas é texto do script: o .evlm não o confunde com o fim de uma seção.
+        persistent th0 = 0
+        th0 = mod(th0 + P(3)*Ts, 2*pi);
+        th = th0;
+        f = P(3)/(2*pi);
+      end
+      ```
   end
 
   simulation = transient(tStop=0.1, dt=1e-5)
 
   checks
-    c1 = steady('f', min=59.5, max=60.5, after=0.05, label='Trava em 60 Hz')
+    c1 = steady(f, min=59.5, max=60.5, after=0.05, label='Trava em 60 Hz')
   end
 end

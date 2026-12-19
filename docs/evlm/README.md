@@ -11,24 +11,36 @@ implementação está em [PLANO.md](PLANO.md).
 ## 1. Regras de ouro (para quem escreve, pessoa ou IA)
 
 1. **Toda linha é `nome = tipo(argumentos)`.** Portas, parâmetros, componentes, fios, desenhos e símbolo seguem a mesma forma. Primeiro
-   os argumentos posicionais que o tipo aceita, depois os nomeados (`chave=valor`), como no Python.
-2. **Escreva só o que define a simulação:** cabeçalho, `ports`, `parameters`, scripts, `netlist`, `simulation`, `checks` e, se precisar, `analysis`.
+   os argumentos posicionais que o tipo aceita, depois os nomeados (`chave=valor`), como no Python. Dentro de `()`, `[]` e `{}` a linha
+   pode quebrar à vontade, com vírgula final opcional e comentários entre os argumentos, sem `...`.
+2. **Cada informação num lugar só.** As portas ficam só em `ports` (o cabeçalho é só `model nome`); o número de entradas e saídas sai
+   das listas `inputs` e `outputs`; ganhos e períodos usados no código vêm de `parameters` e do `Ts` efetivo, **nunca escritos como
+   números dentro do C ou do script**.
+3. **Escreva só o que define a simulação:** `ports`, `parameters`, scripts, `netlist`, `simulation`, `checks` e, se precisar, `analysis`.
    **Sempre escreva `checks`:** é a prova de que o modelo faz o que promete.
    **Não escreva `layout`, `wires` nem `drawings`**: o desenho é opcional; a página posiciona e roteia sozinha, e a pessoa ajeita e salva.
-3. **Use pinos nomeados** na netlist: `R1 = resistor(p=a, n=b, R=1e3)`, nunca posicionais.
-4. **Valores são expressões do EEVL Scripts:** `1e3`, `[1 2; 3 4]`, `sqrt(2)`, `Rs*2`, `true`, `{'a', 'b'}`. Texto vai entre aspas
-   simples. Números em notação científica (`10e3`, não `10k`).
-5. **Todo código vai entre cercas** (`` ```evls init `` … `` ``` ``, `` ```c PI1 `` … `` ``` ``). Dentro da cerca o texto é literal:
+4. **Use pinos nomeados** na netlist: `R1 = resistor(p=a, n=gnd, R=1e3)`, nunca posicionais.
+5. **Referências sem aspas, texto com aspas.** Nomes de redes, sinais, parâmetros e funções vão sem aspas (`fn=srf_pll`, `args={P, Ts}`,
+   `out=vo`); só texto livre e nomes de arquivo vão entre aspas simples (`label='Ganho'`, `file='limit.c'`). Assim o validador confere
+   cada nome.
+6. **Valores são expressões do EEVL Scripts:** `1e3`, `[1 2; 3 4]` (matriz de números), `sqrt(2)`, `Rs*2`, `true`. Listas de nomes ou
+   de textos usam chaves (`{abc}`, `{'linha 1', 'linha 2'}`); associações, chaves com dois-pontos (`{vo: adc, vref: ref}`). Números
+   em notação científica (`10e3`, não `10k`).
+7. **Palavras no lugar de números mágicos:** `inherit` (herdar o período), `continuous`, `auto` (passo automático), `none`, `inf`, e as
+   opções fixas da linguagem (`hold`, `reset`, `rising`, `falling`, `both`, `left`, `right`, `top`, `bottom`). `gnd` e `0` são a
+   referência elétrica.
+8. **Todo código vai entre cercas** (`` ```evls init `` … `` ``` ``, `` ```c PI1 `` … `` ``` ``). Dentro da cerca o texto é literal:
    `end`, `%` e aspas pertencem ao código, não ao `.evlm`.
-6. **Base64 e hashes (`sha256=`) são calculados pela página:** não os invente; tokens nunca vão no arquivo. Escreva o código-fonte C; a página compila.
-7. **Nomes de rede** (`a`, `vo`, `n1`) ligam pinos: o mesmo nome = o mesmo nó. `0` e `gnd` são a referência.
-8. **Comentários** começam com `%` e vão até o fim da linha (fora das cercas e das aspas). Blocos fecham com `end`; o recuo é livre.
+9. **Base64 e hashes (`sha256=`) são calculados pela página:** não os invente; tokens nunca vão no arquivo. Escreva o código-fonte C; a página compila.
+10. **Nomes de rede** (`a`, `vo`, `n1`) ligam pinos: o mesmo nome = o mesmo nó.
+11. **Comentários** começam com `%` e vão até o fim da linha (fora das cercas e das aspas). Blocos fecham com `end`; o recuo é livre.
+12. **Valide antes de simular:** o validador aponta cada erro com código, linha, coluna e a correção sugerida (seção 4).
 
 ## 2. Estrutura do arquivo
 
 ```
 evlm 1   % EEVL 1.1.183                       ← versão do formato; o comentário depois é livre
-model nome(porta1, porta2, ...)               ← o modelo principal; as portas do cabeçalho são as do símbolo
+model nome                                    ← o modelo principal; as portas do bloco são as de `ports`
   title = text(pt_BR='...', en='...')         ← título e descrição por idioma
   description = text(pt_BR='...')
   lib = library('caminho.evlm')               ← outro .evlm usado por referência (arquivo ou link)
@@ -42,7 +54,7 @@ model nome(porta1, porta2, ...)               ← o modelo principal; as portas 
   ```evls functions ... ```                   ← funções usadas pelos blocos script/nlss
   ```evls post ... ```                        ← script depois da simulação
   netlist ... end                             ← instâncias
-  variant condição ... end                    ← implementações alternativas
+  variants parâmetro case ... end             ← implementações alternativas
   simulation = transient(...)                 ← simulação no tempo
   analysis = ac(...)                          ← análise padrão, se não for a simulação no tempo
   checks ... end                              ← resultados esperados, conferidos depois de simular
@@ -50,12 +62,12 @@ model nome(porta1, porta2, ...)               ← o modelo principal; as portas 
   layout ... end                              ← opcional: posição dos componentes
   wires ... end                               ← opcional: fios, junções, rótulos
   drawings ... end                            ← opcional: desenhos e notas
-  model sub(...) ... end                      ← submodelos
+  model sub ... end                           ← submodelos (portas no `ports` dele)
   ```c BLOCO``` / ```c file=x.c``` / ```base64 file=x.wasm sha256=...```   ← código C e binários
 end
 ```
 
-A ordem é livre; cada seção aparece no máximo uma vez por modelo (exceto `variant`, `model`, `library` e cercas).
+A ordem é livre; cada seção aparece no máximo uma vez por modelo (exceto `model`, `library` e cercas).
 
 ## 3. Seções
 
@@ -70,15 +82,17 @@ ports
   shaft = mechanical()               % eixo (velocidade e torque)
   case = thermal()                   % nó térmico
   ref = input(label='Referência')    % sinal de entrada (o bloco lê)
+  abc = input(size=3)                % vetor de 3
   y = output(unit='V')               % sinal de saída (o bloco escreve)
-  en = enable(outputs='hold', states='hold')    % roda enquanto en > 0,5
-  sync = trigger(edge='rising')                 % roda uma vez a cada borda
+  en = enable(outputs=hold, states=hold)    % roda enquanto en > 0,5
+  sync = trigger(edge=rising)               % roda uma vez a cada borda
 end
 ```
-- Uma porta por linha. A porta é a rede de mesmo nome, a menos que `net=` diga outra.
+- Uma porta por linha; a ordem aqui é a ordem dos pinos do bloco. A porta é a rede de mesmo nome, a menos que `net=` diga outra.
+- `unit=` e `label=` são opcionais e só documentam: não mudam a simulação.
 - O editor recusa misturar porta elétrica com sinal ou domínios físicos diferentes; uma rede de sinal tem uma só saída.
-- **enable**: desligado, as saídas mantêm o valor (`outputs='hold'`) ou voltam ao inicial (`'reset'`); `states=` idem ao religar.
-- **trigger**: `edge='rising'|'falling'|'both'`; só blocos discretos dentro. Ideal para imitar a interrupção de um microcontrolador.
+- **enable**: desligado, as saídas mantêm o valor (`outputs=hold`) ou voltam ao inicial (`reset`); `states=` idem ao religar.
+- **trigger**: `edge=rising|falling|both`; só blocos discretos dentro. Ideal para imitar a interrupção de um microcontrolador.
 
 ### `constants` e `parameters`
 ```
@@ -90,7 +104,7 @@ parameters
   f1 = param(60, unit='Hz', min=1, max=1000, group='Rede', label='Frequência nominal')
   Kp = param(177.7, unit='rad/s', min=0, when=method=='srf', group='PI', label='Ganho')
   showLock = check(true, label='Mostrar locked')
-  Ts = sample(-1, unit='s', label='Período')                % -1 = Herdar
+  Ts = sample(inherit, unit='s', label='Período')           % ou continuous, ou um número
 end
 ```
 O primeiro argumento é o valor padrão; os demais são sempre nomeados.
@@ -100,7 +114,7 @@ O primeiro argumento é o valor padrão; os demais são sempre nomeados.
 | `param(valor, ...)` | campo numérico | `unit`, `label`, `min`, `max`, `group`, `when` |
 | `choice('a', 'b', ...)` | lista; padrão é a primeira opção (ou `value='b'`) | `value`, `label`, `group`, `when` |
 | `check(true\|false, ...)` | caixa de marcar | `label`, `group`, `when` |
-| `sample(Ts, ...)` | seletor Contínuo \| Discreto com Herdar (`-1`) | `unit`, `label`, `group`, `when` |
+| `sample(Ts, ...)` | seletor Contínuo \| Discreto com Herdar (`inherit`, `continuous` ou o período) | `unit`, `label`, `group`, `when` |
 | `const(valor, ...)` | não aparece (protegida) | só `unit` e `label` |
 
 - `group` é a aba ou o grupo da janela; `when` é uma condição sobre outros parâmetros (`when=method=='dsogi'`) e o campo só aparece
@@ -134,24 +148,38 @@ Kpi = [Kp Ki Ts];
 netlist
   V1 = vdc(p=vin, n=0, V=Vdc)
   X1 = conv.buck_stage(vin=vin, g=gate, vout=vo, gnd=0)   % instância de modelo da biblioteca conv
-  CTL = script(u1=e, y1=d, fn='pictl', Ts=Ts, args='P', nin=1, nout=1)
-  RX = resistor(p=vo, n=0, R=1e3, disabled=true)          % fora da simulação
+  CTL = script(fn=pictl, inputs={e}, outputs={d}, args={P, Ts}, Ts=Ts)
+  PI1 = simple_c(
+    inputs={vo: vmeas, vref: ref},     % nome no código C: rede do modelo
+    outputs={d: duty},
+    parameters={Kp: Kp, Ki: Ki},
+    Ts=inherit,
+  )
+  RX = resistor(p=vo, n=gnd, R=1e3, disabled=true)        % fora da simulação
   FILT = gain(u=x, y=xf, K=0.5, bypass=true)              % entrada vai direto para a saída
 end
 ```
 - `ID = tipo(pino=rede, ..., parâmetro=valor, ...)`. Parâmetros numéricos são expressões (`R=Rs*2`); de texto, entre aspas.
+- **Blocos programáveis** (`script`, `simple_c`, `c_function`, `blackbox`): `inputs` e `outputs` dão as redes, em lista (`{e}`, na
+  ordem dos argumentos da função) ou com nomes (`{vo: vmeas}`, nome usado dentro do código). O número de entradas e saídas sai daí.
+  `parameters={Kp: Kp}` leva parâmetros para dentro do código C; `args={P, Ts}` para a função do script. **`Ts` dentro do código é
+  sempre o período efetivo** (já resolvido o `inherit`; num subsistema disparado, o tempo entre bordas).
 - Tipos: os da biblioteca do Fast Sim ([FAST-SIM.md](../FAST-SIM.md) seção 4), o nome de um submodelo, ou `lib.<modelo>` de uma biblioteca.
 - **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
   e uma saída. Os dois nomes são reservados em todos os componentes.
 
-### `variant`
+### `variants`
 ```
-variant method == 'srf'
-  netlist ... end
-  ```evls functions ... ```
+variants method
+  case 'srf'
+    netlist ... end
+    ```evls functions ... ```
+  case 'dsogi'
+    netlist ... end
 end
 ```
-A condição é a mesma expressão de `when=`. Portas, parâmetros e símbolo são comuns; cada variante tem a sua netlist e os seus scripts.
+Um `case` para cada opção do `choice` do parâmetro; faltar uma é erro. Portas, parâmetros e símbolo são comuns; cada caso tem a sua
+netlist, os seus scripts e, se quiser, os seus `checks`.
 
 ### Bibliotecas e arquivos por link
 ```
@@ -198,7 +226,7 @@ que o token não lê aquele repositório e sugere o pacote único.
 ### `simulation` e `analysis`
 ```
 simulation = transient(tStop=0.02, dt=1e-5, decimation=5)
-analysis = ac(input=REF.y, amp=0.1, out='vo', fstart=10, fstop=10e3, points=40)
+analysis = ac(input=REF.y, amp=0.1, out=vo, fstart=10, fstop=10e3, points=40)
 ```
 `analysis` é o padrão do modelo (só no modelo principal, só quando não é a simulação no tempo); só essa análise fica no arquivo.
 Quem simula pelo EEVL Scripts pode sobrescrevê-la. Tipos: `op()`, `dc(...)`, `ac(...)`, `transient()`.
@@ -206,34 +234,34 @@ Quem simula pelo EEVL Scripts pode sobrescrevê-la. Tipos: `op()`, `dc(...)`, `a
 ### `checks`
 ```
 checks
-  c1 = steady('vo', min=11.8, max=12.2, after=5e-3, label='Saída regulada')
-  c2 = settle('vo', within=0.02, before=4e-3)
-  c3 = peak('iL', max=8)
-  c4 = rms('iL', target=2.4, tol=0.05, after=5e-3)
-  c5 = expect('max(abs(vo(t > 5e-3) - Vref)) < 0.3', label='Erro pequeno')
+  c1 = steady(vo, min=11.8, max=12.2, after=5e-3, label='Saída regulada')
+  c2 = settle(vo, within=0.02, before=4e-3)
+  c3 = peak(iL, max=8)
+  c4 = rms(iL, target=2.4, tol=0.05, after=5e-3)
+  c5 = expect(max(abs(vo(t > 5e-3) - Vref)) < 0.3, label='Erro pequeno')
 end
 ```
 A página confere cada linha depois de simular. Um modelo escrito por IA deve trazer pelo menos um check do resultado principal.
 
 | Tipo | Passa quando | Argumentos nomeados |
 |---|---|---|
-| `steady('sinal', ...)` | o sinal fica entre `min` e `max` na janela | `min`, `max`, `after`, `before` |
-| `settle('sinal', ...)` | entra na faixa ±`within` (relativa) do valor final antes de `before` | `within`, `before` |
-| `peak('sinal', ...)` | máximo ≤ `max` e mínimo ≥ `min` | `min`, `max`, `after`, `before` |
-| `rms('sinal', ...)`, `mean('sinal', ...)` | valor eficaz ou médio igual a `target` com `tol` relativa, ou entre `min` e `max` | `target`, `tol`, `min`, `max`, `after`, `before` |
+| `steady(sinal, ...)` | o sinal fica entre `min` e `max` na janela | `min`, `max`, `after`, `before` |
+| `settle(sinal, ...)` | entra na faixa ±`within` (relativa) do valor final antes de `before` | `within`, `before` |
+| `peak(sinal, ...)` | máximo ≤ `max` e mínimo ≥ `min` | `min`, `max`, `after`, `before` |
+| `rms(sinal, ...)`, `mean(sinal, ...)` | valor eficaz ou médio igual a `target` com `tol` relativa, ou entre `min` e `max` | `target`, `tol`, `min`, `max`, `after`, `before` |
 | `overshoot('sinal', ...)` | sobressinal relativo ≤ `max` | `max`, `after` |
-| `expect('expressão', ...)` | a expressão do EEVL Scripts dá verdadeiro; os sinais são vetores e `t` é o tempo | `after`, `before` |
+| `expect(expressão, ...)` | a expressão do EEVL Scripts dá verdadeiro; os sinais são vetores e `t` é o tempo | `after`, `before` |
 
-- O sinal é o nome de uma ponta de prova ou de uma rede, entre aspas. Todos aceitam `label=`. `after` e `before` em segundos.
+- O sinal é o nome de uma rede ou de uma ponta de prova, sem aspas. Todos aceitam `label=`. `after` e `before` em segundos.
 - **Se falha:** a simulação termina normalmente; o editor marca a linha com ✗, o valor medido e o limite, e o painel lista todos os
   checks. Pelo EEVL Scripts, `r = simulate('modelo.evlm')` devolve `r.checks` (nome, passou, valor); com `strict=true`, para com erro.
-- Pode ficar dentro de uma `variant`, para verificar só aquela implementação.
+- Pode ficar dentro de um `case` de `variants`, para verificar só aquela implementação.
 
 ### `external` (símbolo do bloco)
 ```
 external
   symbol = box(width=120, height=80, label='PLL')
-  abc = pin(side='left', order=1)                          % lado e ordem de cada porta
+  abc = pin(side=left, order=1)                            % lado e ordem de cada porta
   L1 = line(points=[0 0; 30 -20; 60 0], x=30, y=50)        % desenho no símbolo
 end
 ```
@@ -241,12 +269,15 @@ Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas �
 
 ### Código C e binários
 ````
-```c PI1                     ← corpo do bloco simple_c PI1 (entradas e saídas pelos nomes dos pinos)
+```c PI1                     ← corpo do bloco simple_c PI1: usa os nomes de inputs, outputs e parameters, e Ts
+static float xi = 0.0f;
 float e = vref - vo;
-d = 0.05f * e;
+xi += Ki * Ts * e;
+d = Kp * e + xi;
 ```
-```c file=limit.c            ← arquivo .c/.h do projeto, usado por c_function(file='limit.c')
+```c file=limit.c            ← arquivo .c/.h do projeto, usado por c_function(fn=limit, file='limit.c')
 #include "limit.h"
+float limit(float x) { return clamp(x, DMIN, DMAX); }
 ```
 ```base64 file=observer.wasm sha256=...   ← binário de uma caixa-preta blackbox(file='observer.wasm'); a página gera
 AGFzbQEAAAA=
@@ -266,20 +297,33 @@ wires
 end
 drawings
   TXT1 = note(text={'linha 1', 'linha 2'}, size=14, x=200, y=380)
-  DRW1 = box(width=300, height=140, strokeStyle='dashed', x=180, y=260)
+  DRW1 = box(width=300, height=140, strokeStyle=dashed, x=180, y=260)
 end
 ```
 Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos de desenho: `pen`, `highlight`, `line`, `arrow`, `box`,
 `circle`, `image`, `note`.
 
-## 4. Erros comuns
+## 4. Validação e erros comuns
+
+O validador lê o modelo sem simular e aponta cada problema com código, linha, coluna e uma correção. Exemplo:
+```
+E104 — linha 23, coluna 28: propriedade desconhecida 'resistance' em resistor.
+Você quis dizer 'R'?   Assinatura: resistor(p, n, R)
+Correção: R1 = resistor(p=vo, n=gnd, R=10)
+```
+A lista completa de códigos está em [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md). Os nomes de componentes, pinos e parâmetros
+vêm de um catálogo único, gerado das definições do editor, que também alimenta a janela de propriedades, o autocompletar e a ajuda.
+
 
 | Erro | Certo |
 |---|---|
 | Pinos posicionais `resistor(a, b, 10)` | `resistor(p=a, n=b, R=10)` |
 | Script sem cerca contendo `end` de `if`/`function` | Script dentro de `` ```evls functions `` … `` ``` `` |
 | Cerca não fechada ou fechada com menos crases | Linha só com ```` ``` ```` (ou mais crases, se abriu com mais) |
-| Texto de parâmetro sem aspas `fn=pictl` | `fn='pictl'` |
+| Referência entre aspas `fn='pictl'`, `out='vo'` | Sem aspas: `fn=pictl`, `out=vo`; aspas só em texto e arquivos |
+| Ganho ou período escrito no código `d = 0.05f*e` | `parameters={Kp: Kp}` no bloco e `d = Kp*e` no código; `Ts` do bloco |
+| Portas no cabeçalho `model m(a, b)` | `model m` e as portas em `ports` |
+| `nin=2`, `nout=1`, `Ts=-1` | Inferidos de `inputs`/`outputs`; `Ts=inherit` |
 | Dois blocos escrevendo a mesma rede de sinal | Uma saída por rede; use outro nome de rede |
 | Misturar porta elétrica e sinal na mesma rede | Use um sensor (`voltmeter`, `ammeter`) ou uma fonte controlada |
 | Inventar base64, hash (`sha256=`) ou coordenadas de fios | Deixe para a página; escreva só o código, a netlist e o link |
@@ -290,7 +334,8 @@ Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos
 | `True` ou `#`, hábitos do Python (o leitor recusa) | `true` e `%` |
 | Sufixo do SPICE `10k`, `4u7`, `1meg` (o leitor recusa) | Notação científica: `10e3`, `4.7e-6`, `1e6` |
 | Constante que a pessoa precisa ajustar | Ponha em `parameters`; `constants` ficam fora da janela |
-| Modelo sem `checks`, ou `assert(...)` fora de script | `checks` com `steady`, `peak` ou `expect('...')` |
+| Modelo sem `checks`, ou `assert(...)` fora de script | `checks` com `steady`, `peak` ou `expect(...)` |
+| `variants` sem um `case` para cada opção | Um `case` por opção do `choice` |
 | `bypass=true` em bloco com duas entradas | Só blocos de sinal com uma entrada e uma saída |
 | Bloco contínuo dentro de modelo com `trigger` | Só blocos discretos num subsistema disparado |
 
@@ -302,31 +347,30 @@ model rc_pi
   parameters
     R = param(1e3, unit='ohm', min=0, label='Resistência')
     C = param(1e-6, unit='F', min=0, label='Capacitância')
-    Kp = param(0.5, unit='-', group='PI', label='Ganho proporcional')
+    Kp = param(0.5, group='PI', label='Ganho proporcional')
+    Ki = param(100, unit='1/s', group='PI', label='Ganho integral')
+    Ts = sample(1e-4, unit='s', label='Período do controle')
   end
-  ```evls init
-  Ts = 1e-4;
-  ```
   ```evls functions
-  function u = pi1(e, t, K)
+  function u = pi1(e, t, Kp, Ki, Ts)
     persistent xi = 0
-    xi = xi + K(2)*e;
-    u = K(1)*e + xi;
+    xi = xi + Ki*Ts*e;
+    u = Kp*e + xi;
   end
   ```
   netlist
-    V1 = vcontrolled(p=a, n=0, u=u)
+    V1 = vcontrolled(p=a, n=gnd, u=u)
     R1 = resistor(p=a, n=vc, R=R)
-    C1 = capacitor(p=vc, n=0, C=C)
-    VM = voltmeter(p=vc, n=0, v=y)
+    C1 = capacitor(p=vc, n=gnd, C=C)
+    VM = voltmeter(p=vc, n=gnd, v=y)
     REF = constant(y=r, value=1)
     ERR = sum(u1=r, u2=y, y=e, signs='+-')
-    CTL = script(u1=e, y1=u, fn='pi1', Ts=Ts, args='[Kp 0.01]', nin=1, nout=1)
+    CTL = script(fn=pi1, inputs={e}, outputs={u}, args={Kp, Ki, Ts}, Ts=Ts)
     P1 = probe(u=y, name='vc')
   end
   simulation = transient(tStop=0.02, dt=1e-5)
   checks
-    c1 = steady('vc', min=0.98, max=1.02, after=0.015, label='Segue a referência')
+    c1 = steady(y, min=0.98, max=1.02, after=0.015, label='Segue a referência')
   end
 end
 ````
