@@ -21,6 +21,27 @@ function svg(doc, tag, attrs) {
 
 function textLines(text) { return String(text ?? '').split('\n'); }
 
+/** Links written in a note as in Markdown, `[text](https://…)`: only http and https addresses; anything else stays plain text. */
+const LINK_RE = /\[([^\]\n]+)\]\(([^)\s]+)\)/g;
+/** The address of a link if it is a web page (http or https), normalized; null for anything else (javascript:, data:, a relative path…). */
+export function noteLinkHref(raw) {
+  try { const u = new URL(String(raw)); return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null; }
+  catch { return null; }
+}
+/** A plain part of a note split into runs of text, each with the address of its link (`href`) when it is the label of one. */
+export function noteLinkRuns(value) {
+  const out = []; let at = 0;
+  for (const m of String(value).matchAll(LINK_RE)) {
+    const href = noteLinkHref(m[2]);
+    if (!href) continue;
+    if (m.index > at) out.push({text: value.slice(at, m.index)});
+    out.push({text: m[1], href});
+    at = m.index + m[0].length;
+  }
+  if (at < value.length || !out.length) out.push({text: value.slice(at)});
+  return out;
+}
+
 /** Initial bounds of unformatted text, also used on platforms without text measurement. */
 export function canvasNoteBox(text, size, width = 0) {
   const lines = textLines(text), longest = Math.max(1, ...lines.map((line) => line.length));
@@ -84,8 +105,8 @@ function noteRows(doc, text, size, fontFamily, wrapWidth, bold, italic) {
     let parts;
     try { parts = line.includes('$') ? splitMathText(line) : [{kind: 'plain', value: line}]; }
     catch { parts = [{kind: 'plain', value: line}]; error = true; }
-    const runs = parts.map(({kind, value}) => {
-      if (kind === 'plain') return {text: value, width: widthOf(value)};
+    const runs = parts.flatMap(({kind, value}) => {
+      if (kind === 'plain') return noteLinkRuns(value).map((r) => ({...r, width: widthOf(r.text)}));
       const entry = ++formulaCount <= MAX_FORMULAS_PER_NOTE
         ? formulaOf(doc, formulas, value, size)
         : {failed: true};
@@ -100,7 +121,7 @@ function noteRows(doc, text, size, fontFamily, wrapWidth, bold, italic) {
     const limit = wrapWidth > 0 ? Math.max(1, wrapWidth - 8) : Infinity;
     const flush = () => { wrapped.push(current); current = []; width = 0; };
     for (const run of runs) {
-      const tokens = run.source ? [run] : (run.text.match(/\s+|\S+/gu) ?? ['']).map((text) => ({text, width: widthOf(text)}));
+      const tokens = run.source ? [run] : (run.text.match(/\s+|\S+/gu) ?? ['']).map((text) => ({text, width: widthOf(text), ...(run.href ? {href: run.href} : {})}));
       for (const token of tokens) {
         if (current.length && width + token.width > limit) flush();
         // Keep vector formulas intact; only long plain words are split at Unicode code points.
@@ -108,7 +129,7 @@ function noteRows(doc, text, size, fontFamily, wrapWidth, bold, italic) {
           for (const letter of token.text) {
             const w = widthOf(letter);
             if (current.length && width + w > limit) flush();
-            current.push({text: letter, width: w}); width += w;
+            current.push({text: letter, width: w, ...(token.href ? {href: token.href} : {})}); width += w;
           }
         } else { current.push(token); width += token.width; }
       }
@@ -153,7 +174,13 @@ function draw(g, doc, size, fontFamily, mirror, layout, {bold, italic, underline
         node.setAttribute('font-weight', bold ? 'bold' : 'normal');
         node.setAttribute('font-style', italic ? 'italic' : 'normal');
         node.textContent = run.text;
-        content.append(node);
+        if (run.href) {
+          // a link: underlined, and the editor opens it in a new tab on a click that is not a drag (editor-view.js); exported SVG keeps it
+          node.setAttribute('text-decoration', 'underline');
+          const a = svg(doc, 'a', {href: run.href, target: '_blank', rel: 'noopener noreferrer', class: 'eev-note-link', 'data-eevl-link': run.href});
+          a.append(node);
+          content.append(a);
+        } else content.append(node);
       }
       x += run.width;
       if (extra && index > 0 && index < runs.length - 1 && /^\s+$/u.test(run.text ?? '')) x += extra;

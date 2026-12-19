@@ -716,7 +716,9 @@ function plotDist() {
 function metric(lbl, val, okState) {
   const cls = okState === undefined ? '' : okState === 'warn' ? 'warn' : (okState ? 'ok' : 'bad');
   const st = okState === undefined || okState === 'warn' ? '' : `<span class="st">${okState ? '✓' : '✗'}</span>`;
-  return `<div class="metric ${cls}"><span class="lbl">${lbl}</span><b>${val}</b>${st}</div>`;
+  // title: texto completo, já que rótulos e linhas extras podem ser cortados com reticências.
+  const tip = `${lbl}: ${String(val).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()}`.replace(/"/g, '&quot;');
+  return `<div class="metric ${cls}" title="${tip}"><span class="lbl">${lbl}</span><b>${val}</b>${st}</div>`;
 }
 function renderMetrics() {
   const s = R.step, os = Number(state.req.os), trq = Number(state.req.tr), tsq = Number(state.req.ts);
@@ -728,14 +730,14 @@ function renderMetrics() {
   let h = '';
   h += metric('Malha fechada', (stable ? 'estável' : (R.unstable.length ? 'instável' : 'marginal')) +
     (F ? ` <small class="worst">família: ${F.unstable} de ${F.count} instáve${F.unstable === 1 ? 'l' : 'is'}</small>` : ''), allStable);
-  h += metric('Margem de fase', isFinite(R.mg.pm.pm) ? `${R.mg.pm.pm.toFixed(1)}°` : '∞');
-  if (F) h += metric('Margem de fase mínima', isFinite(W.pm) ? `${W.pm.toFixed(1)}°` : '∞');
-  h += metric('Margem de ganho', isFinite(R.mg.gm.gm) ? `${R.mg.gm.gm.toFixed(1)} dB` : '∞');
-  if (F) h += metric('Margem de ganho mínima', isFinite(W.gm) ? `${W.gm.toFixed(1)} dB` : '∞');
+  // Com família, a margem mínima vai na segunda linha do cartão (a Resultados mostra onde ocorre).
+  const minTxt = (txt) => (F ? ` <small class="worst">mínima: ${txt}</small>` : '');
+  h += metric('Margem de fase', (isFinite(R.mg.pm.pm) ? `${R.mg.pm.pm.toFixed(1)}°` : '∞') + minTxt(isFinite(W?.pm) ? `${W.pm.toFixed(1)}°` : '∞'));
+  h += metric('Margem de ganho', (isFinite(R.mg.gm.gm) ? `${R.mg.gm.gm.toFixed(1)} dB` : '∞') + minTxt(isFinite(W?.gm) ? `${W.gm.toFixed(1)} dB` : '∞'));
   h += metric('Freq. de cruzamento', isFinite(R.mg.pm.w) ? fmtFreq(R.mg.pm.w) : '—');
-  const ec = R.ec, kName = ['K<sub>p</sub>', 'K<sub>v</sub>', 'K<sub>a</sub>'][Math.min(ec.type, 2)];
+  const ec = R.ec;
+  // Só o tipo: Kp/Kv/Ka saíram da faixa (pedido do autor: teóricos demais para a visão rápida); continuam na Resultados.
   h += metric('Tipo do sistema', String(ec.type));
-  h += `<div class="metric"><span class="lbl">${kName}</span><b>${ec.type <= 2 ? fmt([ec.kp, ec.kv, ec.ka][ec.type]) : '—'}</b></div>`;
   // Mesmo conjunto de cartões com a malha estável ou não ("—" quando não há degrau): a faixa de métricas não muda
   // de tamanho ao mexer no ganho e os gráficos não pulam.
   if (!stable) for (const lbl of ['Sobressinal', 'Subida até 90%', 'Acomodação (2%)', 'Erro em regime (degrau)']) h += metric(lbl, '—');

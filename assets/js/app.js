@@ -49,6 +49,8 @@ function setupFeatured() {
   function show() {
     const slide = slides[index];
     title.textContent = localized(slide.title);
+    const names = slide.authors || [];
+    $('#featured-authors').textContent = names.length ? `${t(names.length > 1 ? 'cardAuthors' : 'cardAuthor')}: ${names.map((n) => displayName(n, people, t)).join(' · ')}` : '';
     categoryLabel.textContent = 'EEVL / ' + categoryName(slide.category).toLocaleUpperCase(language);
     $('#featured-image').src = safePath(slide.id === 'siso-design' ? 'assets/images/control-lab.svg' : slide.thumbnail);
     $('#featured-link').href = safePath(slide.path);
