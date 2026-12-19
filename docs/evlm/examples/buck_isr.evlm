@@ -1,21 +1,22 @@
 evlm 1   % EEVL 1.1.183
 % Buck com controle digital: a rotina de interrupção (ISR) roda uma vez por período do PWM, como num microcontrolador.
 % Mostra biblioteca com vínculo, subsistema disparado, C embutido (bloco simples e função completa com .h), caixa-preta Wasm,
-% componentes desabilitados, análise padrão, desenho opcional e pacote de binários.
+% arquivos por link (público e repositório privado), componentes desabilitados, análise padrão, checks e desenho opcional.
 % Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
 model buck_isr
-  title pt-BR 'Buck com ISR no PWM'
-  title en 'Buck with PWM-synchronous ISR'
+  title = text(pt_BR='Buck com ISR no PWM', en='Buck with PWM-synchronous ISR')
+  conv = library('lib/conversores.evlm')     % caminho relativo a este arquivo; o pacote único guarda uma cópia
 
-  library
-    conv = 'lib/conversores.evlm'       % caminho relativo a este arquivo; o pacote único guarda uma cópia
+  files                                      % arquivos de fora; a página acrescenta sha256= ao salvar
+    limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
+    obs = remote('github:lucasbellinaso/eevl-privado@v1.0/observer.wasm', name='observer.wasm', auth='github')   % privado: token pedido ao simular
   end
 
   parameters
-    Vdc = 48       min=0  group='Potência'          % [V] Tensão de entrada
-    Vref = 12      min=0  group='Controle'          % [V] Referência de saída
-    fsw = 20e3     min=1  group='Controle'          % [Hz] Frequência de chaveamento
-    Rload = 5      min=0.01  group='Potência'       % [ohm] Carga
+    Vdc = param(48, unit='V', min=0, group='Potência', label='Tensão de entrada')
+    Vref = param(12, unit='V', min=0, group='Controle', label='Referência de saída')
+    fsw = param(20e3, unit='Hz', min=1, group='Controle', label='Frequência de chaveamento')
+    Rload = param(5, unit='ohm', min=0.01, group='Potência', label='Carga')
   end
 
   ```evls init
@@ -31,45 +32,49 @@ model buck_isr
     PWM1 = pwm(m=duty, c=c, g=gate, n=1)
     ISR = isr(adc=vmeas, ref=vr, duty=duty, sync=gate)   % borda de subida do gate: uma vez por período
     REF = constant(y=vr, value=Vref)
-    RX = resistor(p=vo, n=0, R=1e3) disabled            % fora da simulação: pinos abertos
-    FILT = gain(u=vmeas, y=vf, K=0.5) bypass             % sinal passa direto: vf = vmeas
+    RX = resistor(p=vo, n=0, R=1e3, disabled=true)       % fora da simulação: pinos abertos
+    FILT = gain(u=vmeas, y=vf, K=0.5, bypass=true)       % sinal passa direto: vf = vmeas
     P1 = probe(u=vo, name='vo')
     P2 = probe(u=duty, name='duty')
   end
 
-  simulation tStop=0.01 dt=1e-7 decimation=10
+  simulation = transient(tStop=0.01, dt=1e-7, decimation=10)
+  analysis = ac(input=REF.y, amp=0.1, out='vo', fstart=10, fstop=10e3, points=40)
 
-  analysis
-    type = tran
-    ac input=REF.y amp=0.1 out='vo' fstart=10 fstop=10k points=40
+  checks                                   % conferidos depois de cada simulação; ✗ na linha se falhar
+    c1 = steady('vo', min=11.8, max=12.2, after=5e-3, label='Saída regulada em 12 V')
+    c2 = settle('vo', within=0.02, before=4e-3, label='Acomoda em 4 ms')
+    c3 = peak('duty', min=0.02, max=0.95, label='Razão cíclica dentro do limitador')
+    c4 = expect('mean(duty(t > 5e-3)) > 0.2', label='Razão cíclica perto de Vref/Vdc')
   end
 
   % --- desenho: opcional. Sem layout e wires, a página posiciona e roteia sozinha. ---
   layout
-    V1 at (60, 160) rot 90
-    X1 at (240, 120)
-    VM1 at (480, 160) rot 90
-    ISR at (240, 300)
+    V1 = place(x=60, y=160, rot=90)
+    X1 = place(x=240, y=120)
+    VM1 = place(x=480, y=160, rot=90)
+    ISR = place(x=240, y=300)
   end
   wires
-    W1 from V1.p to X1.vin via (60, 120)
-    W2 from X1.vout to VM1.p via (480, 120)
+    W1 = wire(V1.p, X1.vin, via=[60 120])
+    W2 = wire(X1.vout, VM1.p, via=[480 120])
   end
   drawings
-    TXT1 = note(text=['Controle digital'; 'ISR a cada período do PWM'], size=14) at (200, 380)
-    DRW1 = box(width=300, height=140, strokeStyle='dashed', behind=true) at (180, 260)
+    TXT1 = note(text={'Controle digital', 'ISR a cada período do PWM'}, size=14, x=200, y=380)
+    DRW1 = box(width=300, height=140, strokeStyle='dashed', behind=true, x=180, y=260)
   end
 
   % --- submodelo: a ISR, disparada pela borda de subida do pulso de sincronismo ---
   model isr(adc, ref, duty, sync)
     ports
-      input adc, ref
-      output duty
-      trigger sync  edge=rising              % roda uma vez a cada borda; dentro, só blocos discretos
+      adc = input()
+      ref = input()
+      duty = output()
+      sync = trigger(edge='rising')          % roda uma vez a cada borda; dentro, só blocos discretos
     end
     parameters
-      Kp = 0.05      group='PI'                % [1/V] Ganho proporcional
-      Ki = 200       group='PI'                % [1/(V s)] Ganho integral
+      Kp = param(0.05, unit='1/V', group='PI', label='Ganho proporcional')
+      Ki = param(200, unit='1/(V s)', group='PI', label='Ganho integral')
     end
     netlist
       PI1 = simple_c(u1=adc, u2=ref, y1=d0, nin=2, nout=1, Ts=-1, inNames='vo, vref', outNames='d')
@@ -87,19 +92,9 @@ model buck_isr
   end
 
   ```c file=limit.c
-  #include "limit.h"
+  #include "limit.h"            /* vem de files: limit_h */
   void step(const float *in, float *out) {
     out[0] = clamp(in[0], DMIN, DMAX);
   }
-  ```
-
-  ```c file=limit.h
-  #define DMIN 0.02f
-  #define DMAX 0.95f
-  static inline float clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
-  ```
-
-  ```base64 file=observer.wasm sha256=93a44bbb96c751218e4c00d479e4c14358122a389acca16205b1e4d0dc5f9476
-  AGFzbQEAAAA=
   ```
 end

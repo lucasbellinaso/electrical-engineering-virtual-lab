@@ -47,19 +47,17 @@ G1`);
   await fails("G = tf(1, [1 1], 'Foo', 1)", 'badArgument');
 });
 
-test('aritmética: série soma atrasos; paralelo só com atrasos iguais; feedback e inversa dão erro', async () => {
+test('aritmética: série soma atrasos; paralelo com atrasos iguais mantém atraso de entrada; inversa dá erro', async () => {
   const r = await run(`s = tf('s'); G = exp(-0.5*s)/(s + 1); H = exp(-0.2*s)*2;
 a = (G*H).InputDelay; b = (G^3).InputDelay; c = (G + G).InputDelay; d = minreal(G).InputDelay; e = (-G).InputDelay;
 f = ss(G).InputDelay; g = zpk(G).InputDelay; Gp = G + G; num = Gp.num;`);
   near(re(r.env.a)[0], 0.7, 1e-15, 'série');
   near(re(r.env.b)[0], 1.5, 1e-15, 'potência');
   for (const k of ['c', 'd', 'e', 'f', 'g']) near(re(r.env[k])[0], 0.5, 1e-15, k);
-  await fails("s = tf('s'); G = exp(-0.5*s)/(s + 1); T = feedback(G, 1)", 'sysDelayCombine');
   // discreto: o atraso de d amostras é incorporado exatamente (z^{−d}) em feedback e em paralelo
   const dz = await run(`Gd = tf(0.1, [1 -0.9], 0.1, 'InputDelay', 2); C = tf([2 -1.8], [1 -1], 0.1); T = feedback(C*Gd, 1); n = T.num; d = T.den; P = Gd + 1; pd = P.den;`);
   nearArr(re(dz.env.n), [0.2, -0.18], 1e-14, 'num'); nearArr(re(dz.env.d), [1, -1.9, 0.9, 0.2, -0.18], 1e-14, 'den');
   nearArr(re(dz.env.pd), [1, -0.9, 0, 0], 1e-15, 'paralelo');
-  await fails("s = tf('s'); G = exp(-0.5*s)/(s + 1); T = G + 1", 'sysDelayCombine');
   await fails("s = tf('s'); G = exp(-0.5*s)/(s + 1); T = 1/G", 'sysDelayNotSupported');
   await fails("s = tf('s'); G = exp(-0.5*s)/(s + 1); r = rlocus(G)", 'sysDelayNotSupported');
   await fails("s = tf('s'); G = ss(exp(-0.5*s)/(s + 1)); K = lqr(G, 1, 1)", 'sysDelayNotSupported');

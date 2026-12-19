@@ -22,25 +22,33 @@ function tokenize(text) {
 const styleOf = (lines, lineText, tokenText) => lines.find((l) => l.line.trim() === lineText.trim())?.tokens.find(([t]) => t.trim() === tokenText)?.[1];
 const EX = new URL('../docs/evlm/examples/', import.meta.url);
 
-test('sections, attributes, types, strings, numbers and comments', () => {
+test('sections, kinds, keyword arguments, conditions, strings, numbers and comments', () => {
+  const P = "    Kp = param(2.5e-3, unit='V', min=0, when=method=='srf', group='PI')   % gain";
   const { lines } = tokenize([
     "evlm 1   % EEVL",
     "model m(a, b)",
     "  parameters",
-    "    Kp = 2.5e-3  min=0 group='PI'   % [V] gain",
+    P,
     "  end",
     "  netlist",
-    "    R1 = resistor(p=a, n=b, R=10) disabled",
+    "    R1 = resistor(p=a, n=b, R=10, disabled=true)",
     "  end",
+    "  simulation = transient(tStop=0.02)",
     "end",
   ].join('\n'));
   assert.equal(styleOf(lines, 'model m(a, b)', 'model'), 'keyword');
-  assert.equal(styleOf(lines, '    Kp = 2.5e-3  min=0 group=\'PI\'   % [V] gain', '2.5e-3'), 'number');
-  assert.equal(styleOf(lines, '    Kp = 2.5e-3  min=0 group=\'PI\'   % [V] gain', 'group'), 'atom');
-  assert.equal(styleOf(lines, '    Kp = 2.5e-3  min=0 group=\'PI\'   % [V] gain', "'PI'"), 'string');
-  assert.equal(styleOf(lines, '    Kp = 2.5e-3  min=0 group=\'PI\'   % [V] gain', '% [V] gain'), 'comment');
-  assert.equal(styleOf(lines, '    R1 = resistor(p=a, n=b, R=10) disabled', 'resistor'), 'builtin');
-  assert.equal(styleOf(lines, '    R1 = resistor(p=a, n=b, R=10) disabled', 'disabled'), 'atom');
+  assert.equal(styleOf(lines, P, 'param'), 'builtin');
+  assert.equal(styleOf(lines, P, '2.5e-3'), 'number');
+  assert.equal(styleOf(lines, P, 'unit'), 'atom');
+  assert.equal(styleOf(lines, P, 'when'), 'atom');
+  assert.equal(styleOf(lines, P, 'method'), 'variableName', 'left side of == is a value, not a keyword argument');
+  assert.equal(styleOf(lines, P, "'PI'"), 'string');
+  assert.equal(styleOf(lines, P, '% gain'), 'comment');
+  assert.equal(styleOf(lines, '    R1 = resistor(p=a, n=b, R=10, disabled=true)', 'resistor'), 'builtin');
+  assert.equal(styleOf(lines, '    R1 = resistor(p=a, n=b, R=10, disabled=true)', 'disabled'), 'atom');
+  assert.equal(styleOf(lines, '    R1 = resistor(p=a, n=b, R=10, disabled=true)', 'true'), 'atom');
+  assert.equal(styleOf(lines, '    R1 = resistor(p=a, n=b, R=10, disabled=true)', 'R1'), 'variableName', 'name before = outside a call');
+  assert.equal(styleOf(lines, '  simulation = transient(tStop=0.02)', 'simulation'), 'keyword');
 });
 
 test('code in fences goes to the C and EEVL Scripts modes; end and % inside do not belong to the .evlm', () => {
@@ -82,5 +90,21 @@ test('the example files of docs/evlm close every fence and highlight their C and
     assert.match(lines[0].line, /^evlm \d+/, `${n}: version line first`);
     const opened = lines.filter((l) => /^\s*```[a-z]/.test(l.line)).length, closed = lines.filter((l) => /^\s*```\s*$/.test(l.line)).length;
     assert.equal(opened, closed, n);
+  }
+});
+
+test('the example files follow the one-line rule: name = kind(...), a block line, end or a fence', () => {
+  const BLOCK = /^(evlm \d+|model \w+(\(.*\))?|(ports|constants|parameters|states|probes|netlist|layout|wires|drawings|external|checks|files)|variant .+|end)$/;
+  const LINE = /^[A-Za-z_]\w*\s*=\s*[A-Za-z_][\w.]*\(.*\)$/;
+  for (const n of readdirSync(EX).filter((f) => f.endsWith('.evlm'))) {
+    let fence = 0;
+    for (const raw of readFileSync(new URL(n, EX), 'utf8').split('\n')) {
+      const ticks = /^\s*(`{3,})/.exec(raw);
+      if (fence) { if (ticks && ticks[1].length >= fence && !raw.trim().slice(ticks[1].length)) fence = 0; continue; }
+      if (ticks) { fence = ticks[1].length; continue; }
+      const line = raw.replace(/('[^']*'|"[^"]*")|\s*%.*$/g, (m, s) => s ?? '').trim();   // comment outside quotes
+      if (!line) continue;
+      assert.ok(BLOCK.test(line) || LINE.test(line), `${n}: "${line}"`);
+    }
   }
 });

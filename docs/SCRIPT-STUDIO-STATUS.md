@@ -14,8 +14,10 @@ trabalhar no EEVL Scripts.
 Pedido do autor ("é muito importante termos atraso"). Sistemas SISO aceitam `'InputDelay'` (e `'OutputDelay'`/`'IODelay'`,
 somados) em `tf`/`zpk`/`ss` e `exp(-T*s)`; resposta em frequência, `margin`, `step`/`impulse`/`lsim`/`stepinfo` e
 `c2d`/`d2c`/`d2d` são exatos; `pade(T, N)` e `pade(sys, N)` são novos. Discreto: `feedback` e paralelo incorporam z^{−d}.
-Contínuo: `feedback`, paralelo com atrasos diferentes e inversa com atraso dão erro até a **etapa 2** (atrasos internos e
-simulação da malha fechada com memória do atraso). Contrato e testes em
+Contínuo (**etapa 2**, atrasos internos): `feedback`, paralelo com atrasos diferentes e série com esses sistemas geram
+um `ss` com atrasos internos (`core/delay-lft.js`); resposta em frequência e `dcgain` exatos, `step`/`impulse`/`lsim`/
+`stepinfo` por simulação com memória do atraso, `pade(sys, N)` racionaliza. `pole`, `zero`, `margin`, conversões e
+projeto dão erro nesses sistemas; inversa com atraso continua erro. Contrato e testes em
 [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#atraso-de-transporte-etapa-1-19122026); o SisoApp gera o código com `'InputDelay'`.
 Não testado no navegador além dos testes de Node (Run e Fast Run).
 
