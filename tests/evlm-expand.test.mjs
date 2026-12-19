@@ -91,3 +91,41 @@ test('a model with errors does not expand', () => {
   assert.equal(r.ir, null);
   assert.deepEqual(r.errors.map((e) => e.code), ['E101']);
 });
+
+test('values given for the run are validated like the defaults', () => {
+  const buck = read('buck_interleaved.evlm'), pll = read('pll_lab.evlm');
+  const errs = (text, values) => { const r = expandEvlm(text, { engine, values }); return r.ok ? [] : r.errors.map((e) => [e.code, e.kind]); };
+  assert.deepEqual(errs(buck, { N: 2 }), []);
+  assert.deepEqual(errs(buck, { N: 3.5 }), [['E102', 'forNotInteger'], ['E102', 'forNotInteger']]);
+  assert.deepEqual(errs(buck, { N: 20 }), [['E117', 'outOfRange']]);
+  assert.deepEqual(errs(buck, { N: 'four' }), [['E117', 'wrongType']]);
+  assert.deepEqual(errs(buck, { D: 1.5 }), [['E115', 'requirementFailed'], ['E117', 'outOfRange']]);
+  const unknown = expandEvlm(buck, { engine, values: { Nn: 3 } });
+  assert.deepEqual(unknown.errors.map((e) => [e.code, e.kind, e.params.did]), [['E106', 'unknownValue', 'N']]);
+  assert.deepEqual(errs(pll, { method: 'inexistente' }), [['E106', 'badChoice']]);
+  assert.deepEqual(errs(pll, { method: 'dsogi' }), []);
+});
+
+test('an inherited period from several discrete sources: the smallest, with a warning', () => {
+  const model = (tb) => `evlm 1
+model rates
+  netlist
+    V = constant(y=u, value=1)
+    A = sampler(u=u, y=ua, Ts=1e-4)
+    B = sampler(u=u, y=ub, Ts=${tb})
+    S = script(fn=f, inputs=[ua, ub], outputs=[y], Ts=inherit)
+  end
+  \`\`\`evls functions
+  function y = f(a, b, t)
+    y = a + b;
+  end
+  \`\`\`
+end
+`;
+  const at = (tb) => { const r = expandEvlm(model(tb), { engine }); return [rootOf(r).components.find((c) => c.name === 'S').period, r.issues.map((i) => [i.code, i.line])]; };
+  assert.deepEqual(at('1e-4'), [{ kind: 'discrete', Ts: 1e-4, inherited: true }, []]);
+  assert.deepEqual(at('2e-4'), [{ kind: 'discrete', Ts: 1e-4, inherited: true, from: [1e-4, 2e-4] }, [['W205', 7]]]);
+  const [p, w] = at('1.5e-4');
+  assert.deepEqual([p.Ts, w], [1e-4, [['W206', 7]]]);
+  assert.match(expandEvlm(model('1.5e-4'), { engine, lang: 'en' }).issues[0].message, /not whole multiples \(0\.0001 s, 0\.00015 s\)/);
+});

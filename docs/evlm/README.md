@@ -243,6 +243,10 @@ taxas"), em cada instante:
 3. Atualização dos estados dos blocos que amostram nesse instante.
 4. Redes físicas (elétrica, mecânica, térmica).
 
+Um bloco com `Ts=inherit` alimentado por origens discretas de períodos diferentes herda o **menor** período, em qualquer motor. O validador
+avisa: W205 quando os períodos são múltiplos inteiros entre si (100 µs e 200 µs) e W206 quando não são (100 µs e 150 µs), porque então as
+amostras das entradas não coincidem com as do bloco. Para outra escolha, dê ao bloco um `Ts` numérico.
+
 Entre taxas, quem recebe lê o valor mais recente da entrada. Atraso de cálculo não é implícito: para imitar um microcontrolador que só
 aplica a nova razão cíclica no período seguinte do PWM, escreva o atraso no modelo, com um `delay` de um período ou com a ISR disparada
 por `tick` e a saída com `initial=`.
@@ -407,7 +411,10 @@ E104 · linha 23, coluna 31: Propriedade desconhecida r em resistor. Você quis 
 ```
 A lista completa de códigos está em [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md). O validador é a função
 `validateEvlm(texto)` de `assets/js/evlm/validate.js`; a página de demonstração o roda no botão Conferir modelo. Ele também
-confere os `requirements` com os valores padrão: um que não vale dá E115 com a mensagem do `require`. Os nomes de componentes, pinos e parâmetros
+confere os `requirements` com os valores padrão: um que não vale dá E115 com a mensagem do `require`. Com valores dados para uma
+simulação (`expandEvlm(texto, {values: {N: 6}})`, varreduras e otimização), tudo é conferido de novo com esses valores: o nome do
+parâmetro (E106), o tipo e os limites `min`/`max` (E117), as opções de `choices` (E106), o `N` inteiro de um `for` (E102) e os `requirements`
+(E115). Os nomes de componentes, pinos e parâmetros
 vêm de um catálogo único, gerado das definições do editor, que também alimenta a janela de propriedades, o autocompletar e a ajuda.
 
 

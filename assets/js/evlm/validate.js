@@ -17,6 +17,10 @@ import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INST
 /* ----------------------------- messages ----------------------------- */
 const MESSAGES = {
   'pt-BR': {
+    kinds: { number: 'um número', bool: 'true ou false', text: 'um texto', period: 'um período (número, inherit ou continuous)' },
+    unknownValue: '{name} não é parâmetro do modelo: não dá para trocar o valor.', outOfRange: '{name} = {value} está fora dos limites ({limit}).',
+    wrongType: '{name} espera {expected}, mas recebeu {value}.', mixedRates: '{name} herda o período de entradas com períodos diferentes ({periods}): fica com o menor.',
+    mixedRatesNotMultiple: '{name} herda o período de entradas cujos períodos não são múltiplos inteiros ({periods}): fica com o menor, e as amostras não coincidem.',
     unknownComponent: 'Componente desconhecido: {type}.', unknownFunction: '{name} não é uma linha de {section}.',
     wrongSection: '{name} não pode ficar em {section}: mova para {target}.', outsideSection: 'A linha {name} precisa estar numa seção (como parameters ou netlist).',
     wrongModelLine: '{name} = {callee}(...) não é aceito: use {expected}.', analysisTop: 'analysis só fica no modelo principal.',
@@ -41,6 +45,10 @@ const MESSAGES = {
     domain: { e: 'elétrica', m: 'mecânica', th: 'térmica', s: 'sinal' },
   },
   en: {
+    kinds: { number: 'a number', bool: 'true or false', text: 'a text', period: 'a period (number, inherit or continuous)' },
+    unknownValue: '{name} is not a parameter of the model: its value cannot be changed.', outOfRange: '{name} = {value} is outside its limits ({limit}).',
+    wrongType: '{name} expects {expected}, but got {value}.', mixedRates: '{name} inherits its period from inputs with different periods ({periods}): it takes the smallest.',
+    mixedRatesNotMultiple: '{name} inherits its period from inputs whose periods are not whole multiples ({periods}): it takes the smallest, and the samples do not coincide.',
     unknownComponent: 'Unknown component: {type}.', unknownFunction: '{name} is not a line of {section}.',
     wrongSection: '{name} cannot be in {section}: move it to {target}.', outsideSection: 'The line {name} must be inside a section (such as parameters or netlist).',
     wrongModelLine: '{name} = {callee}(...) is not accepted: use {expected}.', analysisTop: 'analysis only goes in the main model.',
@@ -65,6 +73,10 @@ const MESSAGES = {
     domain: { e: 'electrical', m: 'mechanical', th: 'thermal', s: 'signal' },
   },
   es: {
+    kinds: { number: 'un número', bool: 'true o false', text: 'un texto', period: 'un período (número, inherit o continuous)' },
+    unknownValue: '{name} no es un parámetro del modelo: no se puede cambiar su valor.', outOfRange: '{name} = {value} está fuera de sus límites ({limit}).',
+    wrongType: '{name} espera {expected}, pero recibió {value}.', mixedRates: '{name} hereda el período de entradas con períodos distintos ({periods}): toma el menor.',
+    mixedRatesNotMultiple: '{name} hereda el período de entradas cuyos períodos no son múltiplos enteros ({periods}): toma el menor, y las muestras no coinciden.',
     unknownComponent: 'Componente desconocido: {type}.', unknownFunction: '{name} no es una línea de {section}.',
     wrongSection: '{name} no puede estar en {section}: muévalo a {target}.', outsideSection: 'La línea {name} debe estar dentro de una sección (como parameters o netlist).',
     wrongModelLine: '{name} = {callee}(...) no se acepta: use {expected}.', analysisTop: 'analysis solo va en el modelo principal.',
@@ -95,7 +107,7 @@ const CODE = {
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
   mixedDomains: 'E108', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
-  variantUnknown: 'E112', requirementFailed: 'E115', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
+  variantUnknown: 'E112', requirementFailed: 'E115', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
 };
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
@@ -192,7 +204,7 @@ export const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) 
  * `{code, kind, severity:'error'|'warning', line, col, params, message}`; `requirements` with `{name, line, ok: true|false|null, message}`
  * (null when the condition needs a value only the simulation knows).
  */
-export function validateEvlm(text, { lang = 'pt-BR', engine = null } = {}) {
+export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {} } = {}) {
   const tree = parseEvlm(text, { lang });
   const issues = tree.errors.map((e) => ({ ...e, severity: 'error' }));
   const requirements = [];
@@ -204,15 +216,15 @@ export function validateEvlm(text, { lang = 'pt-BR', engine = null } = {}) {
     issues.push({ code, kind, severity: code[0] === 'W' ? 'warning' : 'error', line: at?.line ?? 1, col: at?.col ?? 1, params, message: validateMessage(kind, params, lang) });
   };
   if (tree.model && !tree.errors.some((e) => e.code === 'E113')) {
-    new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang }).run();
+    new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang, values }).run();
   }
   issues.sort((a, b) => a.line - b.line || a.col - b.col);
   return { ok: !issues.some((i) => i.severity === 'error'), issues, requirements, tree };
 }
 
 class ModelCheck {
-  constructor(model, { add, engine, requirements, parents, top, lang }) {
-    Object.assign(this, { model, add, engine, requirements, parents, top, lang });
+  constructor(model, { add, engine, requirements, parents, top, lang, values = {} }) {
+    Object.assign(this, { model, add, engine, requirements, parents, top, lang, values: top ? values : {} });
     this.signalRefs = [];
     this.sections = [];          // [{node, name, variant}] including the sections inside variant cases
     this.fences = [];
@@ -240,6 +252,7 @@ class ModelCheck {
 
   run() {
     this.collectDefinitions();
+    this.checkValues();
     this.checkModelLines();
     this.checkSections();
     this.checkNetlist();
@@ -319,6 +332,7 @@ class ModelCheck {
     const cache = new Map(), busy = new Set();
     const lookup = (name) => {
       if (Object.hasOwn(extra, name)) return extra[name];
+      if (this.validValues?.has(name)) return this.values[name];   // the value given for this run (expandEvlm values), when it has the right kind
       if (cache.has(name)) return cache.get(name);
       const s = this.params.get(name) ?? this.constants.get(name);
       if (!s || busy.has(name) || !s.value.args[0]) return undefined;
@@ -329,6 +343,24 @@ class ModelCheck {
       return v;
     };
     return lookup;
+  }
+
+  /** Values given for the run (expandEvlm `values`): each must name a parameter and have the kind of its default. */
+  checkValues() {
+    this.validValues = new Set();
+    const at = { line: this.model.line, col: this.model.col };
+    const kinds = (MESSAGES[this.lang] ?? MESSAGES['pt-BR']).kinds;
+    for (const [name, v] of Object.entries(this.values)) {
+      const s = this.params.get(name);
+      if (!s) { this.add('unknownValue', at, { name, did: closest(name, [...this.params.keys()]) ?? undefined }); continue; }
+      const d = s.value.args[0];
+      const expected = !d ? null : d.type === 'string' ? 'text' : d.type === 'name' && (d.name === 'true' || d.name === 'false') ? 'bool'
+        : d.type === 'name' && (d.name === 'inherit' || d.name === 'continuous') ? 'period' : 'number';
+      const ok = expected === null || (expected === 'text' && typeof v === 'string') || (expected === 'bool' && typeof v === 'boolean')
+        || (expected === 'number' && (typeof v === 'number' || Array.isArray(v))) || (expected === 'period' && (typeof v === 'number' || v === 'inherit' || v === 'continuous'));
+      if (!ok) this.add('wrongType', d ?? s, { name, expected: kinds[expected], value: JSON.stringify(v) });
+      else this.validValues.add(name);
+    }
   }
 
   /* ---------- argument shapes ---------- */
@@ -409,15 +441,22 @@ class ModelCheck {
       case 'parameters': {
         call.args.forEach((a) => this.checkExpr(a));
         if (plain(kw('structural')) === 'true' && call.args[0]) {
-          const v = tryEval(call.args[0], this.env());
+          const v = this.env()(s.name);
           if (typeof v === 'number' && !Number.isInteger(v)) this.add('forNotInteger', call.args[0], { name: s.name, value: v });
         }
         for (const k of call.kwargs) if (k.name === 'when' || k.name === 'min' || k.name === 'max') this.checkExpr(k.value);
         const choices = kw('choices'), dflt = call.args[0];
         if (choices?.type === 'list' && dflt) {
           const opts = choices.rows.flat().map((x) => (x.type === 'string' ? x.value : plain(x)));
-          const v = dflt.type === 'string' ? dflt.value : plain(dflt);
+          const given = this.validValues.has(s.name);
+          const v = given ? String(this.values[s.name]) : dflt.type === 'string' ? dflt.value : plain(dflt);
           if (v !== null && !opts.includes(v)) this.add('badChoice', dflt, { value: v, arg: s.name, choices: opts.join(', '), did: closest(v, opts) ?? undefined });
+        }
+        // min and max hold for the default and for a value given for the run
+        const value = this.env()(s.name);
+        for (const [k, bad] of [['min', (v, l) => v < l], ['max', (v, l) => v > l]]) {
+          const lim = kw(k) ? tryEval(kw(k), this.env()) : undefined;
+          if (typeof value === 'number' && typeof lim === 'number' && bad(value, lim)) this.add('outOfRange', dflt ?? s, { name: s.name, value, limit: `${k} = ${lim}` });
         }
         break;
       }

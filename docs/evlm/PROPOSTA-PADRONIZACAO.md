@@ -337,10 +337,13 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | E113 | Sintaxe: `#`, `True`, `10k`, cerca não fechada, parêntese sem par | erro |
 | E114 | Seção reservada para o futuro (`equations`, `events`, `initial`, `statemachine`, `domain`): lida como texto, ainda não simulada | erro |
 | E115 | `require(...)` não atendido com os valores da janela | erro |
+| E117 | Valor fora de `min`/`max`, ou de outro tipo que o padrão (um texto onde o padrão é número), no padrão ou num valor dado para a simulação | erro |
 | W201 | Parâmetro declarado e nunca usado | aviso |
 | W202 | Nó ligado a um único terminal | aviso |
 | W203 | Nome muito parecido com outro (`Vref` e `Vrf`) | aviso |
 | W204 | Número fixo no código C ou no script onde há parâmetro com o mesmo valor | aviso |
+| W205 | Bloco com `Ts=inherit` alimentado por origens discretas de períodos diferentes, múltiplos inteiros entre si: herda o menor | aviso |
+| W206 | Idem, com períodos que não são múltiplos inteiros (100 µs e 150 µs): herda o menor, e as amostras não coincidem | aviso |
 
 ### Catálogo único de componentes
 Um catálogo em JSON, gerado das definições do editor, descreve cada componente: pinos com tipo, parâmetros com tipo, unidade e limites.

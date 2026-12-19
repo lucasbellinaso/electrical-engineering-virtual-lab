@@ -13,7 +13,7 @@
  * The IR is plain JSON: a simulator compiles it (the Fast Sim in PR 8), the editor draws from it, an AI can read it.
  * @module evlm/expand
  */
-import { validateEvlm, tryEval } from './validate.js';
+import { validateEvlm, validateMessage, tryEval } from './validate.js';
 import { formatExpr } from './format.js';
 import { component, portsOf } from './catalog.js';
 import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, REFERENCE_NETS } from './language.js';
@@ -52,9 +52,13 @@ function valueOf(node, env) {
 const exprEntry = (node, env) => { const value = valueOf(node, env); return value === undefined ? { expr: formatExpr(node) } : { expr: formatExpr(node), value }; };
 
 class ModelExpander {
-  constructor(model, { lib, engine, values, top }) {
-    Object.assign(this, { model, lib, engine, values: values ?? {}, top });
+  constructor(model, { lib, engine, values, top, lang, issues }) {
+    Object.assign(this, { model, lib, engine, values: values ?? {}, top, lang, issues });
     this.errors = [];
+  }
+  warn(kind, line, params) {
+    const code = { mixedRates: 'W205', mixedRatesNotMultiple: 'W206' }[kind];
+    this.issues.push({ code, kind, severity: 'warning', line: line ?? 1, col: 1, params, message: validateMessage(kind, params, this.lang) });
   }
   /** Items of the model with the variant cases chosen by the parameter values. */
   items() {
@@ -154,7 +158,7 @@ class ModelExpander {
       }
       if (s.type !== 'statement' || s.value?.type !== 'call') return;
       const name = s.index ? `${s.name}(${s.index.map((i) => tryEval(substitute(i, env), this.lookup)).join(',')})` : s.name;
-      ir.components.push(this.component(name, substitute(s.value, env), s.name));
+      ir.components.push({ ...this.component(name, substitute(s.value, env), s.name), line: s.line });
     });
     take(this.section(items, 'netlist'), {});
     ir.nets = this.nets(ir);
@@ -285,8 +289,16 @@ class ModelExpander {
         if (c.period?.kind !== 'inherit') continue;
         const ins = Object.values(c.pins).filter((p) => p.kind === 'in').map((p) => p.net).concat((c.lists?.inputs ?? []).map((x) => x.net));
         const sources = ins.flatMap((n) => (ir.nets[n]?.endpoints ?? []).filter((e) => e.kind === 'out' && e.component)).map((e) => byName.get(e.component)?.period).filter(Boolean);
-        const periods = [...new Set(sources.filter((p) => p.kind === 'discrete').map((p) => p.Ts))];
-        if (periods.length) { c.period = { kind: 'discrete', Ts: Math.min(...periods), inherited: true }; changed = true; }
+        const periods = [...new Set(sources.filter((p) => p.kind === 'discrete').map((p) => p.Ts))].sort((a, b) => a - b);
+        if (!periods.length) continue;
+        // rule: the smallest period of the discrete sources; different periods give a warning, stronger when they are not whole multiples
+        c.period = { kind: 'discrete', Ts: periods[0], inherited: true };
+        changed = true;
+        if (periods.length > 1) {
+          const multiples = periods.every((p) => Math.abs(p / periods[0] - Math.round(p / periods[0])) < 1e-9);
+          c.period.from = periods;
+          this.warn(multiples ? 'mixedRates' : 'mixedRatesNotMultiple', c.line, { name: c.name, periods: periods.map((p) => `${p} s`).join(', ') });
+        }
       }
     }
   }
@@ -297,16 +309,17 @@ class ModelExpander {
  * the expansion; warnings come in `issues`.
  */
 export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {} } = {}) {
-  const v = validateEvlm(text, { lang, engine });
+  const v = validateEvlm(text, { lang, engine, values });   // validated with the values actually used: limits, types, structural counts, requirements, variants
   const errors = v.issues.filter((i) => i.severity === 'error' && i.code !== 'E114');
   if (errors.length || !v.tree.model) return { ok: false, ir: null, errors, issues: v.issues };
   const lib = {};
   const collect = (m) => m.items.filter((i) => i.type === 'model').forEach((s) => { lib[s.name] ??= s; collect(s); });
   collect(v.tree.model);
   const models = {};
-  const root = new ModelExpander(v.tree.model, { lib, engine, values, top: true }).expand();
-  for (const [name, s] of Object.entries(lib)) models[name] = new ModelExpander(s, { lib, engine, top: false }).expand();
+  const issues = [...v.issues];
+  const root = new ModelExpander(v.tree.model, { lib, engine, values, top: true, lang, issues }).expand();
+  for (const [name, s] of Object.entries(lib)) models[name] = new ModelExpander(s, { lib, engine, top: false, lang, issues }).expand();
   const reserved = v.tree.model.items.filter((i) => i.type === 'reserved').map((r) => r.name);
   const ir = { format: IR_FORMAT, version: IR_VERSION, root: root.name, models: { [root.name]: root, ...models }, ...(reserved.length ? { reserved } : {}) };
-  return { ok: true, ir, errors: [], issues: v.issues };
+  return { ok: true, ir, errors: [], issues: issues.sort((a, b) => a.line - b.line || a.col - b.col) };
 }

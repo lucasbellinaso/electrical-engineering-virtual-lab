@@ -104,6 +104,13 @@ test('structural counts are whole numbers; bus fields must exist', () => {
   assert.deepEqual(codes(run(bus.replace('M.vv', 'M.v'))), []);
 });
 
+test('E117 limits and kinds; values given for a run', () => {
+  only(swap("Vin = param(12, unit='V')", "Vin = param(12, unit='V', min=0, max=10)"), 'E117', 4);
+  assert.deepEqual(codes(run(swap("Vin = param(12, unit='V')", "Vin = param(12, unit='V', min=0, max=100)"))), []);
+  assert.deepEqual(codes(run(BASE, { values: { Vin: 5 } })), []);
+  assert.deepEqual(run(BASE, { values: { Vin: true, Vx: 1 } }).issues.map((i) => [i.code, i.kind]), [['E106', 'unknownValue'], ['E117', 'wrongType']]);
+});
+
 test('E112 variants and E115 requirements', () => {
   const variants = BASE.replace("    R = param(10, unit='ohm')\n", "    R = param(10, unit='ohm')\n    mode = param('a', choices=['a', 'b'])\n")
     .replace('  checks\n', "  variants mode\n    case 'a'\n      netlist\n        R2 = resistor(p=a, n=gnd, R=R)\n      end\n  end\n  checks\n");
