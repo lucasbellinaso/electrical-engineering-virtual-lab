@@ -7,8 +7,8 @@
  * where it was written (`sources`), so the editor can write its changes back to those characters (PR 6b.3). It is never printed back.
  *
  * Revisions: every text the view is asked about is one revision of the document (`revision`, counted from `previous`). The tree, the IR,
- * the diagram and every span in `sources` belong to `drawnRevision`, the last revision that could be read. The expanded view has its own
- * count, `viewRevision`, which also moves when only the values change (N = 4 to N = 6, another variant): the topology can change with the
+ * the diagram and every span in `sources` belong to `drawnRevision`, the last revision that could be read, whose text is `drawnText`. The expanded view has its own
+ * count, `viewRevision`, which also moves when only the values change (the view keeps its own copy of them, `values`) (N = 4 to N = 6, another variant): the topology can change with the
  * same text. A graphical edit carries the view revision it was made on and is refused when that is not the current one (spans and
  * instances of an older view point at the wrong things), and while the text has a syntax error the diagram can be zoomed, scrolled and
  * selected but not edited (`editable: false`).
@@ -218,15 +218,18 @@ export function checkRevision(view, viewRevision) {
   if (viewRevision !== view.viewRevision || view.drawnRevision !== view.revision) throw new Error(`evlm: edit made on view revision ${viewRevision}, the view is at revision ${view.viewRevision}`);
 }
 const sameValues = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+/** A copy of the values of the run that the caller cannot change afterwards (vectors and matrices included). */
+export const snapshotValues = (v) => (v === undefined || v === null ? v : Object.freeze(structuredClone(v)));
 
 export function evlmView(text, { lang = 'pt-BR', values, previous = null, revision } = {}) {
+  values = snapshotValues(values);
   const rev = revision ?? (previous ? (previous.text === text ? previous.revision : previous.revision + 1) : 1);
   const viewRev = previous ? (previous.text === text && sameValues(previous.values, values) ? previous.viewRevision : previous.viewRevision + 1) : 1;
   const x = expandEvlm(text, { lang, engine: { portSpecs, optionalPorts }, values, tolerant: true });
   const syntax = x.issues.filter((i) => i.code === 'E113');
   if (!x.ir) {
     const empty = { syntax: [], validation: [], engine: [] };
-    return { ...(previous ?? { ir: null, model: null, sources: {}, ids: {}, mode: null, drawnRevision: null }), text, values, revision: rev, viewRevision: viewRev, stale: true, editable: false, ok: false,
+    return { ...(previous ?? { ir: null, model: null, sources: {}, ids: {}, mode: null, drawnRevision: null }), text, values, revision: rev, viewRevision: viewRev, drawnText: previous?.drawnText ?? null, stale: true, editable: false, ok: false,
       problems: { ...(previous?.problems ?? empty), syntax: syntax.length ? syntax : x.errors }, canSimulate: false };
   }
   const validation = x.issues.filter((i) => i.code !== 'E113');
@@ -246,7 +249,7 @@ export function evlmView(text, { lang = 'pt-BR', values, previous = null, revisi
   const merged = mergeTextIntoModel(previous?.model ?? null, parsed);
   const errors = validation.filter((i) => i.severity === 'error' && i.code !== 'E114');
   return {
-    text, values, revision: rev, viewRevision: viewRev, drawnRevision: rev, stale: false, editable: true, ok: !errors.length, ir: x.ir, model: merged.model, mode: merged.mode, layout: merged.layout, root: x.ir.root, sources, ids,
+    text, values, revision: rev, viewRevision: viewRev, drawnRevision: rev, drawnText: text, stale: false, editable: true, ok: !errors.length, ir: x.ir, model: merged.model, mode: merged.mode, layout: merged.layout, root: x.ir.root, sources, ids,
     placeholders: b.placeholders, problems: { syntax: [], validation, engine: b.engine }, canSimulate: !errors.length && !b.engine.length && !x.ir.reserved,
   };
 }
