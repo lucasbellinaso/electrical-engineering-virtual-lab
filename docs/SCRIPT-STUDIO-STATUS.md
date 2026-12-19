@@ -9,6 +9,16 @@ trabalhar no EEVL Scripts.
 **Baseline histórico da abertura deste registro:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas); não representa o estado atual da `main`. Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/scripts/> (ajuda em `help.html`).
 
+## Atraso de transporte, etapa 1 (19/12/2026)
+
+Pedido do autor ("é muito importante termos atraso"). Sistemas SISO aceitam `'InputDelay'` (e `'OutputDelay'`/`'IODelay'`,
+somados) em `tf`/`zpk`/`ss` e `exp(-T*s)`; resposta em frequência, `margin`, `step`/`impulse`/`lsim`/`stepinfo` e
+`c2d`/`d2c`/`d2d` são exatos; `pade(T, N)` e `pade(sys, N)` são novos. Discreto: `feedback` e paralelo incorporam z^{−d}.
+Contínuo: `feedback`, paralelo com atrasos diferentes e inversa com atraso dão erro até a **etapa 2** (atrasos internos e
+simulação da malha fechada com memória do atraso). Contrato e testes em
+[SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#atraso-de-transporte-etapa-1-19122026); o SisoApp gera o código com `'InputDelay'`.
+Não testado no navegador além dos testes de Node (Run e Fast Run).
+
 ## Funções de sinais e espectro básicos (18/12/2026)
 
 Contribuição de Bruno B. Vizzotto: 18 funções novas em `assets/js/script/runtime/fn-dsp.js` (`mag2db`, `db2mag`, `pow2db`,

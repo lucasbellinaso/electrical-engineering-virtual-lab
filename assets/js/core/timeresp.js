@@ -21,6 +21,13 @@
  *   contínuo: 501 pontos em [0, 5τ], τ = maior 1/|Re λ| entre polos estáveis (Re λ < 0), τ = 1 sem polos estáveis;
  *   discreto: t_k = k·dt, k = 0..K, K = min(1000, max(10, ⌈5τ_d⌉)), τ_d = maior 1/(−ln|z|) com 0 < |z| < 1.
  * - stepinfo: segue a definição de control.step_info (python-control), ver a função.
+ * - Atraso de entrada (sys.inputDelay, opcional, comum a todas as entradas): contínuo em segundos (τ ≥ 0),
+ *   discreto em número inteiro de amostras (d ≥ 0). A entrada efetiva é u(t − τ), nula antes de τ.
+ *   Contínuo com ZOH: com τ = m·h + f (0 ≤ f < h), em [kh, (k+1)h) a entrada vale u[k−m−1] em [kh, kh+f) e
+ *   u[k−m] no resto, e a discretização é exata: x[k+1] = Φx[k] + Γ1·u[k−m−1] + Γ0·u[k−m], Φ = e^{Ah},
+ *   Γ0 = ∫₀^{h−f} e^{As} ds·B, Γ1 = e^{A(h−f)}·∫₀^{f} e^{As} ds·B; a saída usa u(kh − τ) no termo D.
+ *   Impulso contínuo: y(t) = C e^{A(t−τ)} B para t ≥ τ, 0 antes. initial não depende do atraso de entrada.
+ *   Grade automática: o intervalo inclui τ (contínuo: [0, 5τ_s + τ]; discreto: K + d amostras).
  *
  * Erros: TypeError para tipo inválido; RangeError para dimensão incompatível, valor não finito,
  * passo de t não uniforme ou fora da faixa permitida.
@@ -83,7 +90,13 @@ function normSys(sys) {
     D = copyMatrix(sys.D, 'D', p, m);
   }
   const dt = checkDt(sys.dt === undefined ? 0 : sys.dt);
-  return { A, B, C, D, n, m, p, dt };
+  let delay = 0;
+  if (sys.inputDelay !== undefined) {
+    delay = numero(sys.inputDelay, 'inputDelay');
+    if (delay < 0) throw new RangeError('inputDelay deve ser ≥ 0');
+    if (dt > 0 && !Number.isInteger(delay)) throw new RangeError('inputDelay discreto deve ser um número inteiro de amostras');
+  }
+  return { A, B, C, D, n, m, p, dt, delay };
 }
 
 function timeVector(t) {
@@ -157,15 +170,34 @@ function simulate(s0, h, U, x0In) {
   const N = U.length;
   const x = new Array(N);
   const y = new Array(N);
+  // Atraso de entrada: m amostras inteiras e fração f do passo (só contínuo; discreto: f = 0).
+  const { delay } = s0;
+  let mD = 0, f = 0, G0 = Bd, G1 = null;
+  if (delay > 0) {
+    if (dt > 0) mD = delay;
+    else {
+      mD = Math.floor(delay / h + 1e-9);
+      f = delay - mD * h;
+      if (f <= 1e-9 * h) f = 0;
+      if (f > 0) {
+        const a = c2d(A, B, h - f), b = c2d(A, B, f);
+        G0 = a.Bd;
+        G1 = a.Ad.map((row) => B[0].map((_, j) => row.reduce((acc, v, l) => acc + v * b.Bd[l][j], 0)));
+      }
+    }
+  }
+  const zeroU = new Array(m).fill(0);
+  const uAt = (i) => (i >= 0 ? U[i] : zeroU);
   let xk = x0.slice();
   for (let k = 0; k < N; k++) {
-    const uk = U[k];
+    const uk = delay > 0 ? uAt(k - mD) : U[k];
+    const ukOut = f > 0 ? uAt(k - mD - 1) : uk;   // u(kh − τ) no termo direto
     x[k] = dg ? xk.map((v, i) => v * dg[i]) : xk.slice();
     const yk = new Array(p);
     for (let i = 0; i < p; i++) {
       let acc = 0;
       for (let j = 0; j < n; j++) acc += C[i][j] * xk[j];
-      for (let j = 0; j < m; j++) acc += D[i][j] * uk[j];
+      for (let j = 0; j < m; j++) acc += D[i][j] * ukOut[j];
       yk[i] = acc;
     }
     y[k] = p === 1 ? yk[0] : yk;
@@ -174,7 +206,8 @@ function simulate(s0, h, U, x0In) {
       for (let i = 0; i < n; i++) {
         let acc = 0;
         for (let j = 0; j < n; j++) acc += Ad[i][j] * xk[j];
-        for (let j = 0; j < m; j++) acc += Bd[i][j] * uk[j];
+        for (let j = 0; j < m; j++) acc += G0[i][j] * uk[j];
+        if (G1) { const up = uAt(k - mD - 1); for (let j = 0; j < m; j++) acc += G1[i][j] * up[j]; }
         nx[i] = acc;
       }
       xk = nx;
@@ -185,6 +218,28 @@ function simulate(s0, h, U, x0In) {
 
 const zerosIn = (m) => new Array(m).fill(0);
 const unitIn = (m, j) => { const e = zerosIn(m); e[j] = 1; return e; };
+
+/**
+ * Impulso contínuo com atraso τ: y = 0 e x = 0 para t < τ; a partir da primeira amostra k0 com t[k0] ≥ τ,
+ * x(t[k0]) = e^{A(t[k0] − τ)}·B·e_j e a evolução livre segue com Φ = e^{Ah} (instantes relativos a t[0] = 0).
+ */
+function delayedImpulse(s, tv, h, x0, U) {
+  const t0 = tv[0], tau = s.delay;
+  let k0 = tv.findIndex((tk) => tk - t0 >= tau - 1e-9 * h);
+  if (k0 < 0) k0 = tv.length;
+  const n = s.n, p = s.p;
+  const zeroState = () => new Array(n).fill(0);
+  const zeroOut = () => (p === 1 ? 0 : new Array(p).fill(0));
+  const x = tv.map(zeroState), y = tv.map(zeroOut);
+  if (k0 < tv.length) {
+    const dly = Math.max(0, tv[k0] - t0 - tau);
+    const E = dly > 0 ? c2d(s.A, s.B, dly).Ad : null;
+    const xs = E ? E.map((row) => row.reduce((acc, v, l) => acc + v * x0[l], 0)) : x0.slice();
+    const rest = simulate({ ...s, delay: 0 }, h, U.slice(k0), xs);
+    for (let k = k0; k < tv.length; k++) { x[k] = rest.x[k - k0]; y[k] = rest.y[k - k0]; }
+  }
+  return { t: tv, y, x };
+}
 
 /* ------------------------- API pública ------------------------- */
 
@@ -217,7 +272,7 @@ export function defaultTime(sys) {
       if (re < -1e-9 * (1 + mod)) tau = Math.max(tau, 1 / -re);
     }
     if (tau === 0) tau = 1;
-    return linspace(0, 5 * tau, 501);
+    return linspace(0, 5 * tau + s.delay, 501);
   }
   let tauD = 0;
   for (const [re, im] of lam) {
@@ -225,7 +280,7 @@ export function defaultTime(sys) {
     if (mod > 1e-12 && mod < 1) tauD = Math.max(tauD, 1 / -Math.log(mod));
   }
   if (tauD === 0) tauD = 1;
-  const K = Math.min(1000, Math.max(10, Math.ceil(5 * tauD)));
+  const K = Math.min(1000, Math.max(10, Math.ceil(5 * tauD))) + s.delay;
   return Array.from({ length: K + 1 }, (_, k) => k * s.dt);
 }
 
@@ -273,6 +328,7 @@ export function impulse(sys, t, input = 0) {
   if (s.dt === 0) {
     const x0 = s.B.map((row) => row[j]);
     const U = tv.map(() => zerosIn(s.m));
+    if (s.delay > 0) return delayedImpulse(s, tv, h, x0, U);
     const { x, y } = simulate(s, h, U, x0);
     return { t: tv, y, x };
   }

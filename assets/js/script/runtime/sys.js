@@ -32,6 +32,13 @@
 //     falso, e não erro.
 //  9. G^n exige n inteiro escalar; n < 0 exige sistema inversível (D inversível em ss; numerador
 //     não nulo em tf/zpk). G^0 é o ganho estático 1 (ou a identidade, em ss MIMO quadrado).
+// 10. Atraso (etapa 1, só SISO): campo opcional `delay` fora do core, em segundos (contínuo) ou em número
+//     inteiro de amostras (discreto). InputDelay, OutputDelay e IODelay se somam num único atraso de
+//     entrada (equivalentes em SISO); as propriedades OutputDelay e IODelay leem 0. Série soma atrasos;
+//     paralelo exige atrasos iguais; feedback e inversa com atraso contínuo dão erro (atrasos internos ficam
+//     para a etapa 2: use pade). Em tempo discreto, feedback e paralelo com atrasos diferentes incorporam o
+//     atraso à parte racional (z^{−d}, exato), como o MATLAB. O core (models.js) não guarda atraso; as funções que o consideram recebem
+//     `inputDelay` (ver core/timeresp.js, core/analysis.js margin e core/discretization.js).
 
 import { fail, ScriptError } from './errors.js';
 import {
@@ -81,6 +88,39 @@ function wrap(kind, core) {
   let nout = 1;
   if (kind === 'ss') { nout = core.D.length; nin = core.D.length ? core.D[0].length : 0; }
   return deepFreeze({ type: 'sys', kind, Ts: core.dt || 0, nin, nout, core });
+}
+
+// ---- atraso (divergência 10) --------------------------------------------------------------------
+
+/** Atraso do sistema: segundos (contínuo) ou amostras (discreto); 0 sem atraso. */
+export const delayOf = (s) => s.delay || 0;
+/** Atraso em segundos (discreto: amostras·Ts). */
+export const delaySeconds = (s) => (s.Ts > 0 ? delayOf(s) * s.Ts : delayOf(s));
+
+/** Cópia de s com o atraso d (0 remove). Valida d conforme o domínio. */
+export function withDelay(s, d, name = 'tf') {
+  if (!(typeof d === 'number' && Number.isFinite(d) && d >= 0) || (s.Ts > 0 && !Number.isInteger(d))) {
+    return fail('sysDelayInvalid', { name, discrete: s.Ts > 0 });
+  }
+  if (d > 0 && !isSISO(s)) fail('sysDelayNotSupported', { name, mimo: true });
+  const { delay, ...rest } = s;
+  return deepFreeze(d > 0 ? { ...rest, delay: d } : rest);
+}
+
+const stripDelay = (s) => (s.delay ? withDelay(s, 0) : s);
+
+/** Discreto: incorpora o atraso de d amostras à parte racional (z^{−d}, exato), na mesma forma. */
+function absorbDiscrete(s) {
+  const d = delayOf(s);
+  if (!(s.Ts > 0) || !d) return s;
+  const zd = wrap('tf', cTf([1], [1, ...new Array(d).fill(0)], s.Ts));
+  return seriesSame(stripDelay(s), asKind(zd, s.kind));
+}
+
+/** Erro padrão para funções e operações que ainda não aceitam atraso. */
+export function noDelay(s, name) {
+  if (delayOf(s) > 0) fail('sysDelayNotSupported', { name });
+  return s;
 }
 
 export const makeTF = (num, den, Ts = 0, name = 'tf') => guard(name, () => wrap('tf', cTf(num, den, Ts)));
@@ -140,13 +180,17 @@ export function ssCore(s, name = 'ss') {
 /** Converte um sistema para a forma pedida ('tf' | 'zpk' | 'ss'). */
 export function asKind(s, kind, name = kind) {
   if (s.kind === kind) return s;
-  if (kind === 'tf') return guard(name, () => wrap('tf', cTf(tfCore(s, name).num, tfCore(s, name).den, s.Ts)));
-  if (kind === 'zpk') {
+  const d = delayOf(s);
+  let r;
+  if (kind === 'tf') r = guard(name, () => wrap('tf', cTf(tfCore(s, name).num, tfCore(s, name).den, s.Ts)));
+  else if (kind === 'zpk') {
     const z = zpkCore(s, name);
-    return guard(name, () => wrap('zpk', cZpk(z.z, z.p, z.k, s.Ts)));
+    r = guard(name, () => wrap('zpk', cZpk(z.z, z.p, z.k, s.Ts)));
+  } else {
+    const c = ssCore(s, name);
+    r = makeSS(c.A, c.B, c.C, c.D, s.Ts, name);
   }
-  const c = ssCore(s, name);
-  return makeSS(c.A, c.B, c.C, c.D, s.Ts, name);
+  return d ? withDelay(r, d, name) : r;
 }
 
 // ---- ganhos (números e matrizes reais) -----------------------------------------------------------
@@ -300,10 +344,12 @@ function seriesSame(f, s) {
   return seriesSS(f, s);
 }
 
-/** s*f: f primeiro, s depois. Exige saídas de f = entradas de s. */
+/** s*f: f primeiro, s depois. Exige saídas de f = entradas de s. Atrasos se somam (SISO). */
 export function seriesSys(f, s, sym = '*') {
   dimCheck(sym, s, f, s.nin === f.nout);
-  return seriesSame(f, s);
+  const d = delayOf(f) + delayOf(s);
+  const r = seriesSame(stripDelay(f), stripDelay(s));
+  return d ? withDelay(r, d, sym) : r;
 }
 
 function parallelSame(a, b) {
@@ -323,12 +369,17 @@ function parallelSame(a, b) {
 
 export function parallelSys(a, b, sym = '+') {
   dimCheck(sym, a, b, a.nin === b.nin && a.nout === b.nout);
-  return parallelSame(a, b);
+  if (delayOf(a) !== delayOf(b) && a.Ts > 0) return parallelSame(absorbDiscrete(a), absorbDiscrete(b));
+  const d = delayOf(a);
+  if (d !== delayOf(b)) fail('sysDelayCombine', { op: sym });
+  const r = parallelSame(stripDelay(a), stripDelay(b));
+  return d ? withDelay(r, d, sym) : r;
 }
 
-export const negateSys = (s) => wrap(s.kind, cNegate(s.core));
+export const negateSys = (s) => { const r = wrap(s.kind, cNegate(s.core)); return delayOf(s) ? withDelay(r, delayOf(s), '-') : r; };
 
 export function invSys(s) {
+  noDelay(s, 'inv');   // a inversa de um atraso não é causal
   if (s.kind === 'tf') {
     const { num, den } = s.core;
     if (num.length === 1 && num[0] === 0) fail('sysNotInvertible');
@@ -344,6 +395,8 @@ export function invSys(s) {
 /** feedback(G, H, sign): sign = -1 (padrão) realimentação negativa, +1 positiva. G e H de mesma forma e Ts. */
 export function feedbackSame(G, H, sign) {
   dimCheck('feedback', G, H, G.nout === H.nin && G.nin === H.nout);
+  if ((delayOf(G) || delayOf(H)) && G.Ts > 0) return feedbackSame(absorbDiscrete(G), absorbDiscrete(H), sign);
+  if (delayOf(G) || delayOf(H)) fail('sysDelayCombine', { op: 'feedback' });
   if (G.kind === 'ss') return feedbackSS(G, H, sign);
   const tg = tfCore(G);
   const th = tfCore(H);
@@ -365,7 +418,7 @@ export function powerSys(s, n) {
     return gainSys({ rows: ident(s.nin), r: s.nin, c: s.nin }, s.nin === 1 ? s.kind : 'ss', s.Ts);
   }
   if (s.nin !== s.nout) fail('sysDimMismatch', { op: '^', a: dimStr(s), b: dimStr(s) });
-  let base = n < 0 ? invSys(s) : s;
+  let base = n < 0 ? invSys(s) : stripDelay(s);
   let k = Math.abs(n);
   let result = null;
   while (k > 0) {
@@ -373,7 +426,7 @@ export function powerSys(s, n) {
     k = Math.floor(k / 2);
     if (k > 0) base = seriesSame(base, base);
   }
-  return result;
+  return delayOf(s) ? withDelay(result, delayOf(s) * n, '^') : result;
 }
 
 /** minreal: cancela polos e zeros em tf/zpk e, em ss SISO, passa por tf e volta (realização mínima). */
@@ -381,12 +434,13 @@ export function minrealSys(s, tol) {
   needSISO(s, 'minreal');
   const t = tfCore(s, 'minreal');
   const r = guard('minreal', () => (tol === undefined ? cMinreal(t) : cMinreal(t, tol)));
-  if (s.kind === 'tf') return makeTF(r.num, r.den, s.Ts, 'minreal');
-  if (s.kind === 'zpk') {
+  let out;
+  if (s.kind === 'tf') out = makeTF(r.num, r.den, s.Ts, 'minreal');
+  else if (s.kind === 'zpk') {
     const z = guard('minreal', () => tf2zpk(r.num, r.den));
-    return makeZPK(z.z, z.p, z.k, s.Ts, 'minreal');
-  }
-  return asKind(makeTF(r.num, r.den, s.Ts, 'minreal'), 'ss', 'minreal');
+    out = makeZPK(z.z, z.p, z.k, s.Ts, 'minreal');
+  } else out = asKind(makeTF(r.num, r.den, s.Ts, 'minreal'), 'ss', 'minreal');
+  return delayOf(s) ? withDelay(out, delayOf(s), 'minreal') : out;
 }
 
 // ---- operadores ---------------------------------------------------------------------------------
@@ -428,7 +482,7 @@ export function sysOp(op, a, b) {
       return powerSys(a, m.re[0]);
     }
     case 'eq': case 'ne': {
-      const same = isSys(a) && isSys(b) && a.kind === b.kind && a.Ts === b.Ts && JSON.stringify(a.core) === JSON.stringify(b.core);
+      const same = isSys(a) && isSys(b) && a.kind === b.kind && a.Ts === b.Ts && delayOf(a) === delayOf(b) && JSON.stringify(a.core) === JSON.stringify(b.core);
       return op === 'eq' ? same : !same;
     }
     case 'times': case 'rdivide': case 'ldivide': case 'power':
@@ -440,7 +494,7 @@ export function sysOp(op, a, b) {
 
 // ---- propriedades (G.num, G.A, ...) -------------------------------------------------------------
 
-export const PROPERTIES = ['num', 'den', 'z', 'p', 'k', 'A', 'B', 'C', 'D', 'Ts', 'nin', 'nout'];
+export const PROPERTIES = ['num', 'den', 'z', 'p', 'k', 'A', 'B', 'C', 'D', 'Ts', 'nin', 'nout', 'InputDelay', 'OutputDelay', 'IODelay'];
 
 export function rowsToValue(rows, r, c) {
   const m = makeMatrix(r, c);
@@ -465,6 +519,8 @@ export function sysProperty(s, name) {
     case 'Ts': return s.Ts;
     case 'nin': return s.nin;
     case 'nout': return s.nout;
+    case 'InputDelay': return delayOf(s);
+    case 'OutputDelay': case 'IODelay': return 0;   // somados em InputDelay (divergência 10)
     case 'num': return vectorToValue(tfCore(s, 'num').num);
     case 'den': return vectorToValue(tfCore(s, 'den').den);
     case 'z': return pairsToValue(zpkCore(s, 'z').z);
@@ -478,4 +534,23 @@ export function sysProperty(s, name) {
     }
     default: return fail('sysNoProperty', { name });
   }
+}
+
+// ---- exp(-T*s) e pade --------------------------------------------------------------------------
+
+/**
+ * exp(sys): só o atraso puro exp(-T*s), com sys = -T·s contínuo (T ≥ 0). Devolve o ganho 1 com atraso T
+ * (forma tf, ou a forma de sys quando zpk ou ss).
+ */
+export function expSys(s) {
+  if (s.Ts > 0 || !isSISO(s) || delayOf(s)) return fail('sysExpDelay');
+  const t = tfCore(s, 'exp');
+  const num = ptrim(t.num);
+  const den = ptrim(t.den);
+  if (den.length !== 1 || num.length > 2 || (num.length === 2 && num[1] !== 0)) return fail('sysExpDelay');
+  const T = num.length === 2 ? -num[0] / den[0] : 0;
+  if (num.length === 1 && num[0] !== 0) return fail('sysExpDelay');
+  if (!(T >= 0)) return fail('sysExpDelay');
+  const g = makeTF([1], [1], 0, 'exp');
+  return T > 0 ? withDelay(g, T, 'exp') : g;
 }

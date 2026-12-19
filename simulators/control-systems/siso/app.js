@@ -1,6 +1,6 @@
 'use strict';
 import { padd, pscale, plead, pprod, roots, matchRoots } from '../../../assets/js/core/polynomial.js';
-import { tf2ss, makeFR, margins, pade } from '../../../assets/js/core/control.js';
+import { tf2ss, makeFR, margins } from '../../../assets/js/core/control.js';
 import { logspace } from '../../../assets/js/core/numeric.js';
 import { ptrim, fmt, fmtN, fmtC, closedLoopSS, simulate, parseList, computePlant, factorPoly,
   SISO_APPLICATION, FACTOR_TYPES, DIST_TYPE_KEYS, DIST_INPUTS, normalizeConfig, validateConfig, mergeConfig,
@@ -589,7 +589,7 @@ function renderTexts() {
   const sp = state.plant, cont = sp.domain === 'zoh' ? { num: parsePoly(sp.num), den: parsePoly(sp.den) } : { num: P.num, den: P.den };
   document.getElementById('codeS').textContent = eevlScriptsCode({
     domain: sp.domain, Ts: P.Ts, K, gc: { num: numK, den: CS.den }, plant: cont, sensor: { num: P.fnum, den: P.fden },
-    delay: P.delay, padeOrder: P.padeOrder, pade: !P.discrete && P.delay > 0 ? pade(P.delay, P.padeOrder) : null,
+    delay: P.delay, padeOrder: P.padeOrder,
     delaySamples: P.discrete && Number(sp.delay) > 0 ? Math.round(Number(sp.delay) / P.Ts) : 0,
   });
   document.getElementById('codeP').textContent = py;

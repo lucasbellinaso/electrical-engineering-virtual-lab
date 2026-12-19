@@ -195,6 +195,45 @@ rng(5); idx = randperm(10, 3);              % reprodutível
 
 **Testes:** `tests/script-runtime-fn-stats.test.mjs` (analíticos, bordas, matrizes e `dim`, identidades como `normcdf(norminv(p)) = p`, `erf(erfinv(y)) = y`, `gamma(n + 1) = factorial(n)`; referências NumPy/SciPy em `tests/fixtures/script-stats-python.json`, gerado por `scripts/reference/gen_script_stats.py`), `tests/core-special-gamma.test.mjs` (core), o corpus dos dois modos (`tests/fixtures/script-fast-corpus.mjs`: depuração e rápido iguais), o teste de tipos (requisito 2; `type-table.json` só com acréscimos) e os casos `stat-*` do Octave. **Validação contra o Octave 10.2.0:** os 53 casos `stat-*` (`tier: 'STAT'`) têm referência e passam; `histcounts` não integra o corpus por não existir no Octave 10.2 e é coberta pelos testes analíticos e NumPy. O caso de broadcasting de `norminv` compara com entradas previamente expandidas no Octave. Divergências: `quantile` com x coluna e p linha dá 1×N no Octave e N×1 aqui (como no MATLAB); `erfinv`/`erfcinv` do Octave têm erro relativo de ~6e-13 e ~6e-10 nos extremos (o EEVL Scripts coincide com SciPy). Ver [o README do Octave](../tests/script-studio/octave/README.md).
 
+## Atraso de transporte (etapa 1, 19/12/2026)
+
+Sistemas SISO contínuos e discretos aceitam atraso de entrada, como no MATLAB:
+
+```matlab
+G = tf(1, [1 1], 'InputDelay', 0.5);        % atraso de 0,5 s
+s = tf('s'); G = exp(-0.5*s)/(s + 1);       % o mesmo sistema
+Gd = tf(0.1, [1 -0.9], 0.1, 'InputDelay', 3);   % discreto: 3 amostras
+[Gm, Pm, Wcg, Wcp] = margin(2*exp(-0.1*s)/s) % exato
+Gp = pade(G, 4);                            % aproximação racional
+```
+
+- **Representação** (`sys.js`, divergência 10): um único atraso de entrada por sistema SISO, em segundos (contínuo) ou
+  em número inteiro de amostras (discreto). `'InputDelay'`, `'OutputDelay'` e `'IODelay'` são aceitos em `tf`, `zpk` e
+  `ss` (depois dos demais argumentos) e se somam, pois são equivalentes em SISO; `G.InputDelay` lê o total e
+  `G.OutputDelay`/`G.IODelay` leem 0. `exp(-T*s)` com `s = tf('s')` (T ≥ 0) é o atraso puro. MIMO com atraso é erro.
+- **Exatos com atraso:** `freqresp`, `evalfr`, `bode`, `nichols`, `nyquist` (fator e^{−jωτ}; a fase do atraso é somada
+  analiticamente, sem desembrulhar), `margin` (avaliação direta de L com o atraso, em `core/analysis.js`; a grade fica
+  densa o bastante para que ωτ avance no máximo 0,3 rad entre amostras, até 200 000 pontos), `step`, `impulse`, `lsim`
+  e `stepinfo` (`core/timeresp.js`: entrada u(t − τ) com ZOH; atraso fracionário do passo discretizado exatamente),
+  `c2d` (ZOH modificado: estado aumentado com a amostra anterior, exato nas amostras para entrada constante por partes;
+  os demais métodos exigem atraso múltiplo de Ts), `d2c` e `d2d`.
+- **Séries e malhas:** série soma atrasos; paralelo exige atrasos iguais. Em tempo discreto, `feedback` e paralelo com
+  atrasos diferentes incorporam z^{−d} à parte racional (exato). Em tempo contínuo, `feedback`, paralelo com atrasos
+  diferentes e inversa dão erro (`sysDelayCombine`/`sysDelayNotSupported`): exigem atrasos internos, previstos para a
+  etapa 2; até lá use `pade(sys, N)`.
+- **Ignoram o atraso, como o MATLAB:** `pole`, `zero`, `pzmap`, `damp`, `dcgain`, `isstable`, `order`, `tfdata`,
+  `zpkdata`, `ssdata` e `initial` (o atraso é só de entrada). `rlocus` e as funções de projeto (`ctrb`, `obsv`, `lqr`,
+  `place`...) recebendo sistema com atraso dão erro.
+- **Exibição:** linha "Atraso de entrada: … segundos" (ou "amostra(s)") antes do período de amostragem.
+- **`pade(T, N)`** devolve `[num, den]` da aproximação de ordem N (1 a 20) de e^{−sT} (`core/control.js`);
+  **`pade(sys, N)`** troca o atraso contínuo de sys pela aproximação, na mesma forma.
+
+**Testes:** `tests/script-delay.test.mjs`, contra fórmulas fechadas: e^{−sτ}/(s + 1) em frequência (inclusive
+`evalfr` em ponto complexo) e no tempo (degrau e impulso com atraso fracionário; `lsim` contra uma grade 8 vezes mais
+fina sem atraso), margens de L = K·e^{−sτ}/s (Pm = 90° − Kτ, ω_cg = π/(2τ), Gm = ω_cg/K), c2d com atraso fracionário
+igual à resposta contínua nas amostras, discreto igual ao atraso incorporado como z^{−d}, Padé, erros e Run = Fast Run.
+Sem referência do Octave nesta etapa (o pacote control do Octave não representa atrasos da mesma forma).
+
 ## Conversões de sistemas e saída em coeficientes/matrizes
 
 O Function Registry expõe as mesmas conversões em Run e Fast Run:
