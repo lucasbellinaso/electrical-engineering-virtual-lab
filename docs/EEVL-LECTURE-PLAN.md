@@ -478,8 +478,14 @@ Em qualquer caso, o LaTeX é o formato guardado.
 **Decisão do autor (19/12/2026):** o EEVL **não** terá importadores nem exportadores de `.pptx`
 ou `.odp`. Quem quiser trazer uma apresentação existente ou levar uma aula para outro programa
 usa **uma IA**, que lê o arquivo de origem e **escreve o documento do Lecture** (ou o inverso)
-pelo formato textual da seção 7 e pelo AI Connection. Consequências para o desenho:
+pelo formato textual da seção 7 e pelo AI Connection. Motivo: **os professores já têm suas aulas**, geralmente em PowerPoint, PDF ou LibreOffice.
+O caso de uso principal é a **migração**: a IA transforma a aula existente para o formato do
+Lecture, e o professor a **edita depois** no editor visual, com equações em LaTeX, tema próprio e
+simuladores incorporados no lugar de figuras estáticas. Consequências para o desenho:
 
+- O resultado da conversão deve ser **editável como qualquer aula nativa** (objetos de verdade,
+  texto e equações, não imagens achatadas), e a IA deve **sugerir** onde um simulador do EEVL
+  substituiria uma figura.
 - O **formato textual** do Lecture precisa ser **bem documentado e autoexplicativo**: um esquema
   versionado, com exemplos e regras de validação publicados, para que uma IA consiga gerar e
   checar documentos sem ver o código do EEVL (critério reforçado na etapa L1).
@@ -627,7 +633,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L9 | **Modo apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores |
 | L10 | **Persistência e exportação** (projeto, pacote portátil, PDF estático com instantâneos, offline) | L8 | Pacote reabre offline; PDF com figuras; documentar o que não é suportado | `file://`; Workers | Testes de ida e volta; verificação do inventário offline |
 | L11 | **Exercícios e verificação automática** | L8 | Critérios declarativos sobre resultados de sessão | Segurança da verificação | Testes dos critérios |
-| L12 | **IA** (criação e edição de aulas via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação |
+| L12 | **IA** (criação, edição e **migração de aulas existentes** via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; uma aula existente é convertida em documento válido e editável no editor visual; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação |
 | Futuro | HTML autônomo, Canvas infinito, slides mestres, tabelas, copiar/colar entre aplicativos | L10 | — | — | — |
 
 ### 10.1 Marcos de execução **[Proposta]**
