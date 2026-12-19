@@ -41,7 +41,7 @@ model buck_isr
     REF = constant(y=vr, value=Vref)
     RX = resistor(p=vo, n=gnd, R=1e3, disabled=true)                  % fora da simulação: pinos abertos
     FILT = gain(u=vmeas, y=vf, K=0.5, bypass=true)                    % sinal passa direto: vf = vmeas
-    P1 = probe(u=vo, name='vo')
+    P1 = probe(u=vmeas, name='vo')
     P2 = probe(u=duty, name='duty')
   end
 

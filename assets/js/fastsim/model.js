@@ -452,6 +452,21 @@ function structuredCloneSafe(o) { return JSON.parse(JSON.stringify(o)); }
 
 /* ----------------------------- validação ----------------------------- */
 /** Verificações estruturais de um modelo achatado. Retorna {ok, errors:[string], warnings:[string]}. */
+/**
+ * Pins of a component that may stay unconnected (docs/FAST-SIM.md): thermal pin of the semiconductors, amplitude/frequency/phase inputs of the
+ * controlled AC sources, the neutrals of the three-phase transformer, the optional shaft sides, the contacts of a changeover or multi-pole switch
+ * (at least one must be wired: validateFlat checks it) and the command inputs that read 0 when open. `specs`: the pins (portSpecs) when known.
+ */
+export function optionalPorts(type, params = {}, specs = null) {
+  if (type === 'igbt' || type === 'mosfet' || type === 'diode') return new Set(['j']);
+  if (CONTROLLED_AC[type]) return new Set(['amp', 'f', 'ph']);
+  if (type === 'transformer3ph') return new Set(['N', 'n', 'tn']);
+  if (OPTIONAL_SHAFT[type]) return new Set(OPTIONAL_SHAFT[type]);
+  if (type === 'switch_spdt') return new Set(['n', 'q']);
+  if (COMMAND_PINS[type]) return new Set(COMMAND_PINS[type]);
+  if (poleCount(params) > 1 && CONTACTS[type]) return new Set((specs ?? portSpecs(type, params)).filter((p) => p.dir === 'e').map((p) => p.id));
+  return new Set();
+}
 export function validateFlat(flat) {
   const errors = [], warnings = [];
   const ids = new Set();
@@ -461,11 +476,11 @@ export function validateFlat(flat) {
     ids.add(c.id);
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
-    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : CONTROLLED_AC[c.type] ? new Set(['amp', 'f', 'ph']) : c.type === 'transformer3ph' ? new Set(['N', 'n', 'tn']) : OPTIONAL_SHAFT[c.type] ? new Set(OPTIONAL_SHAFT[c.type]) : c.type === 'switch_spdt' ? new Set(['n', 'q']) : poleCount(c.params) > 1 && CONTACTS[c.type] ? new Set(specs.filter((p) => p.dir === 'e').map((p) => p.id)) : new Set();
+    const optional = optionalPorts(c.type, c.params, specs);
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
-        if (optional.has(p.id) || COMMAND_PINS[c.type]?.includes(p.id)) continue;
+        if (optional.has(p.id)) continue;
         if (p.dir === 'out') continue;
         if (c.type === 'port') continue;
         errors.push(`${c.id}.${p.id}: porta não conectada`);

@@ -335,6 +335,8 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | E111 | Período de amostragem não resolvido (`inherit` sem origem discreta) | erro |
 | E112 | `variants` sem um `case` para alguma opção em `choices` | erro |
 | E113 | Sintaxe: `#`, `True`, `10k`, cerca não fechada, parêntese sem par | erro |
+| E114 | Seção reservada para o futuro (`equations`, `events`, `initial`, `statemachine`, `domain`): lida como texto, ainda não simulada | erro |
+| E115 | `require(...)` não atendido com os valores da janela | erro |
 | W201 | Parâmetro declarado e nunca usado | aviso |
 | W202 | Nó ligado a um único terminal | aviso |
 | W203 | Nome muito parecido com outro (`Vref` e `Vrf`) | aviso |
