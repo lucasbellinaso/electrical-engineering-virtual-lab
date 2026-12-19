@@ -8,7 +8,7 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {downloadBlob} from '../../assets/js/util.js?v=1.1.183';
 import {createExampleStore} from './example-store.js';
 import {validateEvlm} from '../../assets/js/evlm/validate.js';
-import {portSpecs} from '../../assets/js/fastsim/model.js';
+import {portSpecs, optionalPorts} from '../../assets/js/fastsim/model.js';
 
 const $ = (id) => document.getElementById(id);
 const EXAMPLES = Object.freeze(Object.fromEntries(['pll_lab', 'buck_isr', 'buck_interleaved', 'inverter_bus', 'supervisor_futuro']
@@ -26,7 +26,7 @@ const store = createExampleStore(async (id) => {
 });
 /** Validate the text and list the problems under the editor. */
 function check() {
-  const r = validateEvlm(editor.getText(), {lang, engine: {portSpecs}});
+  const r = validateEvlm(editor.getText(), {lang, engine: {portSpecs, optionalPorts}});
   const errors = r.issues.filter((i) => i.severity === 'error').length, warnings = r.issues.length - errors;
   $('issues').replaceChildren(...r.issues.map((i) => {
     const li = document.createElement('li');

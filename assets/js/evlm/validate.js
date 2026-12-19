@@ -11,7 +11,7 @@
 import { parseEvlm } from './parser.js';
 import { formatExpr } from './format.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
-import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
+import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
   REFERENCE_NETS } from './language.js';
 
 /* ----------------------------- messages ----------------------------- */
@@ -106,7 +106,6 @@ export function validateMessage(kind, params = {}, lang = 'pt-BR') {
 
 /* ----------------------------- helpers ----------------------------- */
 const PHYSICAL = new Set(['e', 'm', 'th']);
-const OPTIONAL_PINS = { transformer3ph: ['N', 'n', 'tn'] };
 const domainOf = (kind) => (PHYSICAL.has(kind) ? kind : 's');
 const plain = (n) => (n?.type === 'name' ? n.name : null);
 const callsOf = (statements) => statements.filter((s) => s.type === 'statement' && s.value?.type === 'call');
@@ -358,7 +357,7 @@ class ModelCheck {
         if (!spec) { this.add('wrongModelLine', call, { name: s.name, callee: call.callee, expected: Object.keys(allowed).map((k) => `${k}(...)`).join(', ') }); continue; }
         this.checkCallShape(call, spec);
         if (s.name === 'analysis') this.checkAnalysis(call);
-        else call.kwargs.forEach((k) => { if (s.name !== 'title' && s.name !== 'description') this.checkExpr(k.value); });
+        else call.kwargs.forEach((k) => { if (s.name !== 'title' && s.name !== 'description' && k.value.type !== 'name') this.checkExpr(k.value); });   // a bare word is an option (integration=tustin)
         continue;
       }
       const sec = ModelCheck.sectionOf(call.callee);
@@ -588,6 +587,7 @@ class ModelCheck {
       if (ext.fn && k.name === 'fn') { once(() => { this.refs.add(plain(k.value)); if (!this.functions.has(plain(k.value))) this.add('undefinedFunction', k.value, { name: plain(k.value) ?? formatExpr(k.value), did: closest(plain(k.value) ?? '', [...this.functions]) ?? undefined }); }); continue; }
       if (ext.file && k.name === 'file') { once(() => this.checkFile(k.value)); continue; }
       if (cat && Object.hasOwn(cat.params, k.name)) { once(() => this.checkParamValue(call.callee, cat.params[k.name], k)); continue; }
+      if (ext.aliases?.[k.name] && cat?.params[ext.aliases[k.name]]) { once(() => this.checkParamValue(call.callee, cat.params[ext.aliases[k.name]], k)); continue; }
       if (ports === null && cat?.portsFrom.length) { pin(k, '?'); continue; }   // pins depend on parameters and no engine: accept the name
       once(() => {
         const names = [...(ports ?? []).map((p) => p.id), ...Object.keys(ext.pins ?? {}), ...Object.keys(ext.nets ?? {}), ...(ext.params ?? []), ...(ext.fn ? ['fn'] : []), ...(ext.file ? ['file'] : []),
@@ -596,7 +596,11 @@ class ModelCheck {
       });
     }
     if (ports && !disabled && !replaced && !call.args.length) {
-      const optional = new Set(OPTIONAL_PINS[call.callee] ?? []), hasE = ports.some((p) => p.kind === 'e');
+      const defaults = Object.fromEntries(Object.entries(cat?.params ?? {}).map(([k, p]) => [k, p.default]));
+      let optional = null;
+      try { optional = cat ? this.engine?.optionalPorts?.(call.callee, { ...defaults, ...literals }) : null; } catch { optional = null; }
+      optional ??= new Set((cat?.ports ?? []).filter((p) => p.optional).map((p) => p.id));
+      const hasE = ports.some((p) => p.kind === 'e');
       const bySignal = cat && Object.hasOwn(cat.params, 'signal') && used.has('signal');
       for (const p of ports) {
         if (used.has(p.id) || optional.has(p.id) || p.kind === 'out' || (p.kind === 'th' && hasE) || (p.kind === 'in' && bySignal)) continue;
@@ -625,7 +629,7 @@ class ModelCheck {
         pin(k, isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in');
         continue;
       }
-      if (params.has(k.name)) { once(() => this.checkExpr(k.value)); continue; }
+      if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); continue; }
       once(() => { const names = [...ports.keys(), ...params]; this.add('unknownArg', k, { arg: k.name, type: call.callee, did: closest(k.name, names) ?? undefined, available: names.join(', ') || '-' }); });
     }
     if (!disabled) {
@@ -838,8 +842,7 @@ class ModelCheck {
     for (let i = 0; i < declared.length; i++) {
       for (let j = i + 1; j < declared.length; j++) {
         const a = declared[i], b = declared[j];
-        if (Math.min(a.length, b.length) < 3 || !levenshteinOne(a, b)) continue;
-        if (a.length === b.length && [...a].every((ch, k) => ch === b[k] || (/\d/.test(ch) && /\d/.test(b[k])))) continue;
+        if (Math.min(a.length, b.length) < 3 || Math.abs(a.length - b.length) !== 1 || !levenshteinOne(a, b)) continue;
         this.add('similarNames', this.params.get(b) ?? this.constants.get(b), { a, b });
       }
     }
@@ -848,7 +851,7 @@ class ModelCheck {
     for (const [name, s] of this.params) {
       const d = s.value.args[0];
       const v = d?.type === 'number' ? d.value : d?.type === 'unary' && d.op === '-' && d.value.type === 'number' ? -d.value.value : undefined;
-      if (v !== undefined && !TRIVIAL.has(v) && !values.has(v)) values.set(v, name);
+      if (v !== undefined && !Number.isInteger(v) && !TRIVIAL.has(v) && !values.has(v)) values.set(v, name);   // whole numbers repeat by chance (15 A, 60 Hz)
     }
     if (!values.size) return;
     for (const f of code) {
@@ -862,7 +865,7 @@ class ModelCheck {
     }
   }
 }
-/** Distance of at most one edit (the W203 rule: one letter added, dropped, swapped or changed, or only the case differs). */
+/** Distance of at most one edit: one letter added, dropped, swapped or changed, or only the case differs (W203 uses one letter added or dropped). */
 function levenshteinOne(a, b) {
   if (a.toLowerCase() === b.toLowerCase()) return true;
   const s = a, t = b;

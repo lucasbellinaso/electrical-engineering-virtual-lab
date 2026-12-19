@@ -4,9 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { validateEvlm, validateMessage } from '../assets/js/evlm/validate.js';
-import { portSpecs } from '../assets/js/fastsim/model.js';
+import { portSpecs, optionalPorts } from '../assets/js/fastsim/model.js';
 
-const engine = { portSpecs };
+const engine = { portSpecs, optionalPorts };
 const EX = new URL('../docs/evlm/examples/', import.meta.url);
 const examples = readdirSync(EX).filter((n) => n.endsWith('.evlm')).map((n) => [n, readFileSync(new URL(n, EX), 'utf8')]);
 
@@ -65,6 +65,8 @@ test('E101 to E105: components, sections, pins and arguments', () => {
   i = only(swap('R1 = resistor(p=a, n=gnd, R=R)', 'R1 = resistor(p=a, R=R)'), 'E103', 9);
   assert.equal(i.params.pin, 'n');
   only(swap('G = gain(u=va, y=vb, K=2)', 'G = gain(u=2, y=vb, K=2)'), 'E103', 11);
+  // pins the engine lets stay open (thermal pin of a MOSFET, command inputs of a latch) are not required
+  assert.deepEqual(codes(run(swap('    G = gain(', '    Q1 = mosfet(d=a, s=gnd, g=vb)\n    LT = latch(q=q1)\n    G = gain('))), []);
   i = only(swap('R1 = resistor(p=a, n=gnd, R=R)', 'R1 = resistor(p=a, n=gnd, r=R)'), 'E104', 9);
   assert.equal(i.params.did, 'R');
   assert.match(i.params.available, /p, n, R/);

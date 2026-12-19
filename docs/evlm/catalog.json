@@ -519,11 +519,13 @@
    "ports": [
     {
      "id": "p",
-     "kind": "m"
+     "kind": "m",
+     "optional": true
     },
     {
      "id": "n",
-     "kind": "m"
+     "kind": "m",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -1007,7 +1009,8 @@
    "ports": [
     {
      "id": "u",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "g",
@@ -1351,7 +1354,8 @@
     },
     {
      "id": "j",
-     "kind": "th"
+     "kind": "th",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -2542,7 +2546,8 @@
     },
     {
      "id": "n",
-     "kind": "m"
+     "kind": "m",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -3357,7 +3362,8 @@
     },
     {
      "id": "j",
-     "kind": "th"
+     "kind": "th",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -4022,7 +4028,8 @@
     },
     {
      "id": "p2",
-     "kind": "m"
+     "kind": "m",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -4318,15 +4325,18 @@
     },
     {
      "id": "amp",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "f",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "ph",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -4487,15 +4497,18 @@
     },
     {
      "id": "amp",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "f",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "ph",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -4543,15 +4556,18 @@
     },
     {
      "id": "amp",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "f",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "ph",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -4613,11 +4629,13 @@
    "ports": [
     {
      "id": "s",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "r",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "q",
@@ -4921,7 +4939,8 @@
     },
     {
      "id": "j",
-     "kind": "th"
+     "kind": "th",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -8495,11 +8514,13 @@
    "ports": [
     {
      "id": "p",
-     "kind": "m"
+     "kind": "m",
+     "optional": true
     },
     {
      "id": "p2",
-     "kind": "m"
+     "kind": "m",
+     "optional": true
     },
     {
      "id": "u",
@@ -8800,7 +8821,8 @@
     },
     {
      "id": "p2",
-     "kind": "m"
+     "kind": "m",
+     "optional": true
     },
     {
      "id": "w",
@@ -9203,7 +9225,8 @@
     },
     {
      "id": "n",
-     "kind": "e"
+     "kind": "e",
+     "optional": true
     },
     {
      "id": "g",
@@ -9211,7 +9234,8 @@
     },
     {
      "id": "q",
-     "kind": "e"
+     "kind": "e",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -9655,7 +9679,8 @@
     },
     {
      "id": "n",
-     "kind": "m"
+     "kind": "m",
+     "optional": true
     },
     {
      "id": "u",
@@ -10066,7 +10091,8 @@
     },
     {
      "id": "N",
-     "kind": "e"
+     "kind": "e",
+     "optional": true
     },
     {
      "id": "a",
@@ -10082,7 +10108,8 @@
     },
     {
      "id": "n",
-     "kind": "e"
+     "kind": "e",
+     "optional": true
     }
    ],
    "portsFrom": [
@@ -11597,15 +11624,18 @@
     },
     {
      "id": "amp",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "f",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "ph",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -11836,15 +11866,18 @@
     },
     {
      "id": "amp",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "f",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "ph",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     }
    ],
    "portsFrom": [],
@@ -11892,15 +11925,18 @@
     },
     {
      "id": "amp",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "f",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     },
     {
      "id": "ph",
-     "kind": "in"
+     "kind": "in",
+     "optional": true
     }
    ],
    "portsFrom": [],

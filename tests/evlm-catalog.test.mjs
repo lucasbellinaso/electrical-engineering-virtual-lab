@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildCatalog, catalogJson, catalogModule, CATALOG_JSON, CATALOG_JS } from '../scripts/build-evlm-catalog.mjs';
 import { FASTSIM_CATEGORIES, FASTSIM_MODEL_TYPES } from '../assets/js/editor/domains/fastsim.js';
-import { portSpecs } from '../assets/js/fastsim/model.js';
+import { portSpecs, optionalPorts } from '../assets/js/fastsim/model.js';
 import { CATALOG, component, paramOf, portsOf, closest, distance, suggestComponent, suggestParam, suggestPort, labelOf } from '../assets/js/evlm/catalog.js';
 
 const built = buildCatalog();
@@ -41,6 +41,8 @@ test('pins and parameters agree with the editor and the engine', () => {
       for (const w of Object.keys(p.when ?? {})) assert.ok(w in c.params, `${t}.${k}: when ${w}`);
     }
     for (const p of c.ports) assert.ok(pinKinds.has(p.kind), `${t}.${p.id}`);
+    const optional = optionalPorts(t, dflt);
+    assert.deepEqual(c.ports.filter((p) => p.optional).map((p) => p.id), c.ports.filter((p) => optional.has(p.id)).map((p) => p.id), `${t}: pinos opcionais`);
     for (const k of c.portsFrom) assert.ok(k in c.params, `${t}: portsFrom ${k}`);
   }
 });

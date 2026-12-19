@@ -55,7 +55,8 @@ export const SECTION_CALLS = Object.freeze({
 export const MODEL_LINES = Object.freeze({
   title: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
   description: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
-  simulation: { transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation'] } },
+  simulation: { transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter',
+    'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'] } },
   analysis: {
     op: { pos: [0, 0], kw: [] },
     dc: { pos: [0, 0], kw: null },
@@ -65,6 +66,8 @@ export const MODEL_LINES = Object.freeze({
 });
 export const LIBRARY_CALL = Object.freeze({ library: { pos: [1, 1], kw: [] } });
 
+/** Arguments of a submodel instance besides its ports and parameters: the size of its symbol box. */
+export const SUBMODEL_INSTANCE_ARGS = Object.freeze(['symbolCols', 'symbolRows']);
 /** Arguments every netlist component accepts. */
 export const UNIVERSAL_ARGS = Object.freeze({ disabled: 'bool', bypass: 'bool' });
 
@@ -74,6 +77,8 @@ export const UNIVERSAL_ARGS = Object.freeze({ disabled: 'bool', bypass: 'bool' }
  */
 export const NETLIST_EXTENSIONS = Object.freeze({
   carrier: { pins: { sync: 'out' } },
+  points: { aliases: { values: 'y' } },               // the table parameter y is written values (y is the output pin)
+  harmonic_meter: { aliases: { f1nom: 'f1' } },        // the nominal frequency, when f1 is the frequency input pin
   script: { nets: { inputs: 'in', outputs: 'out' }, replacesPins: true },
   simple_c: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
 });

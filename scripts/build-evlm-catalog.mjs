@@ -6,13 +6,13 @@
 //
 // The catalog is never edited by hand: it is read from the editor's own definitions (assets/js/editor/domains/fastsim.js), the engine's
 // pin list (portSpecs of assets/js/fastsim/model.js) and the names shown in the Fast Sim window (experiments/fast-sim/locales.json).
-// For each component: category, name prefix, pins (id, kind, vector), parameters (value kind, default, unit, limits, fixed choices,
+// For each component: category, name prefix, pins (id, kind, vector, optional: may stay unconnected), parameters (value kind, default, unit, limits, fixed choices,
 // condition `when`) and which parameters change the pins (`portsFrom`). docs/evlm/PLANO.md, PR 4.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FASTSIM_MODEL_TYPES, FASTSIM_CATEGORIES, vectorPinsOf } from '../assets/js/editor/domains/fastsim.js';
-import { portSpecs, STRING_PARAMS } from '../assets/js/fastsim/model.js';
+import { portSpecs, optionalPorts, STRING_PARAMS } from '../assets/js/fastsim/model.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const CATALOG_JSON = join(ROOT, 'docs', 'evlm', 'catalog.json');
@@ -73,6 +73,7 @@ export function buildCatalog() {
   for (const type of Object.keys(FASTSIM_MODEL_TYPES).sort()) {
     if (SKIP.has(type)) continue;
     const d = FASTSIM_MODEL_TYPES[type], base = pins(type, defaults(d)), vector = new Set(vectorPinsOf(type));
+    let optional; try { optional = optionalPorts(type, defaults(d), base ?? undefined); } catch { optional = new Set(); }
     const params = {};
     for (const [k, s] of Object.entries(d.params ?? {})) {
       const label = text(`param.${type}.${k}`);
@@ -85,7 +86,7 @@ export function buildCatalog() {
       ...(d.prefix ? { prefix: d.prefix } : {}),
       ...(Object.keys(name).length ? { name } : {}),
       ...(d.primaryValueParam ? { primary: d.primaryValueParam } : {}),
-      ports: base ? base.map((p) => ({ id: p.id, kind: p.dir, ...(vector.has(p.id) ? { vector: true } : {}) })) : [],
+      ports: base ? base.map((p) => ({ id: p.id, kind: p.dir, ...(vector.has(p.id) ? { vector: true } : {}), ...(optional.has(p.id) ? { optional: true } : {}) })) : [],
       portsFrom: base ? portsFrom(type, d, base) : [],
       params,
     };
