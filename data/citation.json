@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "platform": {
+    "title": "EEVL – Electrical Engineering Virtual Lab",
+    "authors": ["Lucas Vizzotto Bellinaso"],
+    "siteUrl": "https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/",
+    "repositoryUrl": "https://github.com/lucasbellinaso/electrical-engineering-virtual-lab",
+    "doi": ""
+  },
+  "units": {
+    "script-studio": { "doi": "" },
+    "siso-design": { "doi": "" },
+    "mrac-design": { "doi": "" },
+    "fast-sim": { "title": "EEVL Fastsim", "authors": ["Lucas Vizzotto Bellinaso"], "path": "experiments/fast-sim/index.html", "doi": "" },
+    "circuit-editor": { "title": "EEVL Spice", "authors": ["Lucas Vizzotto Bellinaso"], "path": "experiments/circuit-editor/index.html", "doi": "" }
+  }
+}
