@@ -18,7 +18,7 @@
 import { parseEvlm } from './parser.js';
 import { formatExpr } from './format.js';
 import { applyEdits, lineRange, indentAt, lineBreakOf, argumentOf } from './source.js';
-import { evlmView, checkRevision } from './fastsim-view.js';
+import { evlmView, checkRevision, snapshotValues } from './fastsim-view.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -205,6 +205,7 @@ const wireCall = (from, to, via) => `wire(${endText(from)}, ${endText(to)}${via.
  * byte; every change, undo and redo included, is a new revision, so spans of an older view never point into a newer text.
  */
 export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlmView } = {}) {
+  values = snapshotValues(values);
   let view = viewer(String(text), { lang, values });
   const past = [], future = [];
   const go = (next) => { view = viewer(next, { lang, values, previous: view }); return view; };
@@ -234,7 +235,7 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
     get viewRevision() { return view.viewRevision; },
     get values() { return values; },
     /** Values of the run (structural counts, the chosen variant): same text, another expanded view; diagram edits of the old one are refused. */
-    setValues(v) { values = v; return go(view.text); },
+    setValues(v) { values = snapshotValues(v); return go(view.text); },
     get canUndo() { return past.length > 0; },
     get canRedo() { return future.length > 0; },
     /** An edit made in the text: always accepted (a syntax error keeps the last diagram, read-only). */
@@ -255,13 +256,17 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
     redo() { if (!future.length) return view; past.push(view.text); return go(future.pop()); },
     /**
      * The inspector of a component: each argument as written in its line and its value for this instance; for an instance of an array,
-     * the template and how many instances an edit changes (the permanent notice); the variants case it belongs to.
+     * the template and how many instances an edit changes (the permanent notice); the variants case it belongs to. While the text has a
+     * syntax error the diagram is the last one that could be read, so the inspector reads that revision's text (`stale: true`), never the
+     * current one with spans that point at other characters.
      */
     inspect(id, model = view.root) {
-      const t = target(view, id, model), tree = parseEvlm(view.text, { lang }), st = statementAt(tree, t.src.span[0]);
-      const args = (st.value.kwargs ?? []).map((k) => ({ name: k.name, expr: view.text.slice(...k.value.span), value: t.ir?.params?.[k.name]?.value }));
+      const text = view.drawnText;
+      if (text === null || text === undefined) refuse('syntax', 'o texto tem erro de sintaxe e ainda não há diagrama para inspecionar.');
+      const t = target(view, id, model), tree = parseEvlm(text, { lang }), st = statementAt(tree, t.src.span[0]);
+      const args = (st.value.kwargs ?? []).map((k) => ({ name: k.name, expr: text.slice(...k.value.span), value: t.ir?.params?.[k.name]?.value }));
       return {
-        name: t.name, type: st.value.callee, line: t.src.line, args, ...(t.src.case ? { case: t.src.case } : {}),
+        name: t.name, revision: view.drawnRevision, stale: !!view.stale, type: st.value.callee, line: t.src.line, args, ...(t.src.case ? { case: t.src.case } : {}),
         ...(t.src.index ? { array: { template: `${st.name}(${(st.index ?? []).map(formatExpr).join(', ')})`, index: t.src.index, count: arrayCount(view, t) } } : {}),
       };
     },

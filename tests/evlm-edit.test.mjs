@@ -205,3 +205,43 @@ test('an edit that cannot be written faithfully in the text is refused with the 
   refused('nope', {}, /desconhecida/);
   assert.equal(doc.viewRevision, v);
 });
+
+test('the document keeps its own copy of the values: changing the caller\'s object and setting it again is a new view', () => {
+  const text = read('buck_interleaved.evlm').replace("    R = param(1, unit='ohm', min=0.01, label='Carga')\n", "    R = param(1, unit='ohm', min=0.01, label='Carga')\n    Lv = param([10e-6 12e-6 14e-6 16e-6], unit='H')\n    G = param([1 2; 3 4])\n");
+  const vals = { N: 4, Lv: [10e-6, 12e-6, 14e-6, 16e-6], G: [[1, 2], [3, 4]] };
+  const doc = createEvlmDocument(text, { values: vals });
+  let v = doc.viewRevision;
+  vals.N = 6;   // the caller changes its own object: the document does not see it until it is set again
+  assert.equal(doc.values.N, 4);
+  assert.ok(!doc.view.ids[doc.view.root].S_6);
+  doc.setValues(vals);
+  assert.equal(doc.viewRevision, ++v, 'a scalar changed in place');
+  assert.ok(doc.view.ids[doc.view.root].S_6);
+  vals.Lv[1] = 20e-6;
+  doc.setValues(vals);
+  assert.equal(doc.viewRevision, ++v, 'an element of a vector changed in place');
+  vals.G[1][0] = 9;
+  doc.setValues(vals);
+  assert.equal(doc.viewRevision, ++v, 'an element of a matrix changed in place');
+  assert.deepEqual(doc.values.G, [[1, 2], [9, 4]]);
+  assert.ok(Object.isFrozen(doc.values) && Object.isFrozen(doc.view.values));
+  doc.setValues(vals);
+  assert.equal(doc.viewRevision, v, 'the same values again: the same view');
+  assert.throws(() => doc.edit('move', { id: 'S_6', x: 1, y: 1 }, v - 1), /revision/);
+});
+
+test('while the text has a syntax error the inspector reads the revision that was drawn, never the current text', () => {
+  const doc = createEvlmDocument(read('buck_interleaved.evlm'));
+  const drawn = doc.revision, before = doc.inspect('C1');
+  assert.equal(before.stale, false);
+  // three lines before C1 and a broken line: the current text has C1 at other characters
+  doc.setText(doc.text.replace('    C1 = capacitor', '    % a\n    % b\n    X = resistor(p=vo,\n    C1 = capacitor'));
+  assert.equal(doc.view.editable, false);
+  const i = doc.inspect('C1');
+  assert.equal(i.stale, true);
+  assert.equal(i.revision, drawn);
+  assert.deepEqual(i.args, before.args);
+  assert.equal(i.line, before.line);
+  const blank = createEvlmDocument('evlm 1\nmodel m\n  netlist\n    R1 = resistor(p=a,\nend\n');
+  assert.throws(() => blank.inspect('R1'), (e) => e instanceof EvlmEditError && /sintaxe/.test(e.message));
+});

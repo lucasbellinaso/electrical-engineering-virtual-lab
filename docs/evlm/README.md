@@ -455,10 +455,11 @@ valores mudam (`N = 4` para `N = 6`, outra variante): com o mesmo texto, a topol
 da vista em que foi feita e é recusada se o texto ou os valores já mudaram (`checkRevision`), e com erro de sintaxe o diagrama aceita zoom, navegação e seleção, mas não edição (`editable: false`). A expansão do editor é tolerante (`expandEvlm(texto, {tolerant: true})`): dá a IR mesmo com erros de significado.
 
 As edições do diagrama estão em `assets/js/evlm/edit.js`: `createEvlmDocument(texto)` dá o documento, com `view`, `setText` (edição no
-texto), `setValues(valores)` (outra vista do mesmo texto), `edit(operação, argumentos, viewRevision)` (`move`, `setParam`, `setPin`, `add`, `remove`, `addWire`, `setWire`, `removeWire`),
+texto), `setValues(valores)` (outra vista do mesmo texto; o documento guarda a sua própria cópia, com vetores e matrizes, então mudar o
+objeto de quem chamou não muda a vista até `setValues` de novo), `edit(operação, argumentos, viewRevision)` (`move`, `setParam`, `setPin`, `add`, `remove`, `addWire`, `setWire`, `removeWire`),
 `transaction([[operação, argumentos], ...], viewRevision)` (uma edição composta, como pôr um componente e ligá-lo: todos os passos ou
 nenhum, e um só passo de desfazer), `inspect(id)` (cada argumento como está escrito e o valor desta instância; num array, o modelo do `for` e quantas instâncias a edição
-muda) e `undo`/`redo`, uma só história para as duas formas de editar, que devolve o texto byte a byte. Uma edição que o texto não comporta
+muda; com erro de sintaxe, lê o texto da revisão desenhada, `drawnText`, e marca `stale`) e `undo`/`redo`, uma só história para as duas formas de editar, que devolve o texto byte a byte. Uma edição que o texto não comporta
 é recusada com o motivo (`EvlmEditError`): religar ou apagar uma instância de array, uma expressão que não se lê, um nome repetido.
 Um parâmetro vetor indexado pela variável do `for` (`Ron=Ron_v(k)`) dá um valor por instância.
 
