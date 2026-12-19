@@ -186,9 +186,14 @@ Capacidades pretendidas, sem ordem de entrega:
   imagens, vídeos, hyperlinks, desenhos e anotações manuscritas; quadros interativos
   redimensionáveis e posicionáveis livremente.
   Equações com **editor visual** (tipo MathType, alternável para LaTeX) e guardadas como LaTeX,
-  de modo que pessoas e IAs editem o mesmo texto; o MathLive (MIT) é o candidato estudado, mas
-  **não renderiza sob a CSP atual** do EEVL e exige decisão do autor
+  de modo que pessoas e IAs editem o mesmo texto. Decisão do autor: editor próprio sobre o
+  KaTeX/SVG do EEVL, sem relaxar a CSP, reaproveitando e validando com o que for bom de outros
+  projetos; o MathLive (MIT) foi estudado e **não renderiza sob a CSP atual**
   ([plano, seção 7.2](docs/EEVL-LECTURE-PLAN.md#72-editor-visual-de-equações-e-princípio-textual)).
+- **Ferramentas de autoria:** visualização de slides (miniaturas e organizador), **ferramenta
+  Inserir simulador** (integral ou parte, nível de interação, sessão), **recorte** de imagens,
+  figuras e quadros por retângulo e por forma geométrica (não destrutivo) e **temas** em camadas
+  (padrão da pessoa e do professor); ver o [plano, seção 9.1](docs/EEVL-LECTURE-PLAN.md#91-ferramentas-essenciais-de-autoria).
 - **Aplicativos incorporados:** incorporação integral ou parcial de EEVL Spice, Fast Sim, EEVL
   Scripts, SISO Design, laboratórios de componentes semicondutores e demais miniaplicativos,
   atuais e futuros; mostrar somente o circuito, o gráfico, o workspace, o código ou os controles

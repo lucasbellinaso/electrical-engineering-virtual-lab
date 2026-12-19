@@ -66,9 +66,11 @@ Se o experimento da etapa L3 falhar nos critérios da seção 6.4, a alternativa
 mínimo) é viável, porque o adaptador e o documento independente já terão isolado o motor.
 
 **Editor de equações:** o professor deve poder escrever equações de forma visual, sem saber
-LaTeX, e editar o LaTeX quando quiser. O MathLive (MIT) é o candidato estudado (seção 7.2): ele
-funciona e preserva o LaTeX, mas **não renderiza sob a CSP atual do EEVL** (atributos `style`
-inline bloqueados). Depende de uma decisão do autor sobre a CSP ou de outro desenho.
+LaTeX, e editar o LaTeX quando quiser. O MathLive (MIT) foi estudado (seção 7.2): funciona e
+preserva o LaTeX, mas **não renderiza sob a CSP atual do EEVL**. **Decisão do autor
+(19/12/2026): construir um editor próprio sobre o KaTeX/SVG do EEVL**, reaproveitando de outros
+projetos o que for bom (ideias e, após auditoria de licença, código MIT) e usando-os para
+validar o resultado. A CSP não é relaxada.
 
 **Decisões que dependem do autor:** seção 12.1.
 
@@ -190,6 +192,7 @@ avaliações a partir do tipo de projeto, não de leitura do código dele.
 | tldraw | "SEE LICENSE IN LICENSE.md" (não MIT) | 5.7.0 / 11/12/2026 | Quadro infinito | **Excluído:** licença própria. |
 | GrapesJS | BSD-3-Clause | 0.23.9 / 03/11/2026 | Construtor visual de páginas HTML | Licença permissiva, **não MIT**. 5 dependências, 12 MB descompactados. Editor de páginas, não de slides; não prevê palco escalado. **[Hipótese]** Difícil de integrar ao modelo de componentes do EEVL. |
 | PptxGenJS | MIT | 4.0.1 / 06/2025 | Gerar `.pptx` | Apenas exportação de arquivos, **não** motor nem editor. Opção futura, fora do escopo. |
+| **DeckCraft** (`storytold/deckcraft`) | MIT OU Apache-2.0 | 0.20.0 / commit de 19/12/2026 | Editor e apresentador de slides **em Rust**, com formato `.pptx` | Alfa; não é web/DOM. **Referência de design e fonte de ideias**, não dependência. Ver 5.3. |
 | **MathLive** | MIT | 0.111.4 / 31/10/2026 | **Editor visual de equações** (`<math-field>`) | 0 dependências. Estudado na seção 7.2. |
 | MathQuill | MPL-2.0 | 0.10.1 / 08/2022 | Editor de equações | Licença não MIT e sem publicação desde 2022: não considerar. |
 
@@ -227,6 +230,48 @@ substituição do editor, é desvantajosa: os candidatos MIT são pesados, centr
 em Canvas, ou de licença não MIT. Permanece o argumento contrário à adoção: **se os testes
 da etapa L3 revelarem conflitos** com Canvas escalado, foco ou sessões, o benefício do
 Reveal diminui, e B passa a ser razoável porque a camada de adaptação já isolará o motor.
+
+### 5.3 DeckCraft (Rust) como referência **[Verificado em parte]**
+
+Estudado a pedido do autor, lendo `README.md`, `Cargo.toml`, `docs/architecture.md`,
+`ATTRIBUTION.md`, `NOTICE`, as licenças e a estrutura de `crates/` do commit de 19/12/2026
+(clone raso, somente leitura). **Não** foram lidos, compilados nem executados os códigos
+específicos; o que está abaixo sobre implementação é inferência a partir dessa documentação.
+
+**Fatos verificados:**
+
+- **Licença:** `LICENSE-MIT` e `LICENSE-APACHE` ("MIT OR Apache-2.0"). As marcas e logotipos do
+  ArtCraft **não** são código aberto (`docs/brand/LICENSE-brand.txt`) e não devem ser usados.
+- **Escopo:** apresentador e editor de slides nativo, escrito em Rust (≈190 mil linhas nos
+  `crates/`), com mestres e layouts com *placeholders* que herdam posição e formatação, temas com
+  esquemas de cor e fonte, seções, notas, 150+ formas predefinidas, conectores, mesclar formas
+  (união, combinar, fragmentar, interseção, subtração), recorte de imagens, tabelas, gráficos,
+  transições (inclusive *Morph*), animações, organizador de slides, modo apresentador, caneta,
+  abrir e salvar `.pptx` e exportar PDF. Declara-se em **alfa** (projeto afirma ≈55% de prontidão
+  estimada); versão 0.20.0.
+- **Comandos:** "toda ação é um comando com id estável" (200+ comandos, com desfazer), acionável
+  pela interface, por CLI, por canal de controle JSON e por **servidor MCP para agentes de IA**.
+- **Formato próprio:** `.deckcraft` (zip com `presentation.json` e `media/`).
+- **Web:** existe um aplicativo `deckcraft-web` (Rust compilado para WebAssembly com egui e
+  WebGPU/WebGL2); a interface é desenhada em **canvas**, não em DOM.
+- **Dependências:** vários componentes vêm de outro repositório do mesmo grupo, `craft-libs`
+  (por referência Git). **[Pendente]** licenças e conteúdo desse repositório não foram lidos.
+
+**O que dá para aproveitar [Proposta]:**
+
+| Aspecto | Aproveitamento |
+|---|---|
+| Linguagem e interface Rust/egui | **Não** reutilizar código: o EEVL é JavaScript no navegador, com DOM/SVG, e os simuladores do EEVL precisam estar no DOM da página. Uma interface em canvas isolaria os aplicativos incorporados e prejudicaria teclado, foco e acessibilidade. |
+| **Modelo de comandos com id estável** (interface, script e IA usam os mesmos verbos) | **Alta relevância.** Combina com o princípio textual da seção 7.2 e com a etapa L12: expor as operações do editor do Lecture como comandos nomeados, com desfazer, que a IA possa chamar (por AI Connection). Reaproveita-se a **ideia**, não o código. |
+| Mestres, layouts, placeholders que herdam, temas com esquema de cor e de fonte | Referência para o modelo de temas e, depois, de mestres (9.1.4). |
+| Recorte de imagens e **mesclar formas** (união/interseção/subtração) | Referência para o recorte por forma geométrica (9.1.3), inclusive operações booleanas entre formas. |
+| Organizador de slides, miniaturas, animações e *Morph*, caneta | Referência de experiência para 9.1.1 e para animações. |
+| Abrir e salvar `.pptx` | Candidato futuro a **importar** `.pptx`; exigiria um módulo WebAssembly derivado dos *crates* de PPTX, e dependeria da auditoria de `craft-libs` (acima). Fora do MVP (9.1.5). |
+| WebAssembly como núcleo | O EEVL já prevê núcleos em WebAssembly ([WASM-KERNELS.md](WASM-KERNELS.md)); um núcleo derivado do DeckCraft é possível em tese, mas exigiria uma cadeia de construção Rust apenas de desenvolvimento, com artefato versionado e verificado. **[Hipótese]**, sem teste. |
+
+**Regras para qualquer reaproveitamento de código:** licença por arquivo e dependências
+transitivas auditadas, atribuição preservada (MIT ou Apache-2.0, à escolha), adaptador em vez de
+modificar o original, e nada de marcas do ArtCraft. **Sem essa auditoria, só ideias.**
 
 ## 6. Sessões compartilhadas e o Reveal.js
 
@@ -366,16 +411,42 @@ Experimentos desta seção: E6 (CSP estrita: 761 violações e equação ausente
 `style-src-attr 'unsafe-inline'`: renderizou), E8 (11 expressões, ida e volta idêntica), E9
 (macros, tamanho e teclado virtual). Chrome 158 headless; sem medidas de desempenho.
 
-**Opções para a CSP [Proposta, decisão do autor]:**
+**Opções para a CSP consideradas:**
 
 1. **Aceitar `style-src-attr 'unsafe-inline'` apenas nas páginas de edição do Lecture** (não no apresentador nem nos demais aplicativos). Risco menor que `style-src 'unsafe-inline'` (não permite `<style>` nem scripts), mas **enfraquece** a política atual e exige ajustar as verificações de CSP existentes do EEVL.
 2. **Isolar o editor de equações num documento próprio** (iframe de mesma origem, com sua própria CSP), comunicando-se por mensagens; a página principal mantém a CSP estrita. Custa uma camada de comunicação e o foco entre documentos.
 3. **Editor próprio mais simples** sobre o KaTeX/SVG do EEVL (paleta de estruturas e campos preenchíveis), sem o MathLive. Mantém a CSP, mas é bem mais trabalho e dá uma experiência mais limitada.
 4. **Pedir ao projeto MathLive** uma opção sem atributos `style` inline. **[Pendente]** Não consultado o repositório nem os issues do projeto.
 
-**Recomendação provisória [Proposta]:** avaliar a opção 2 ou 1 num experimento (etapa L4b)
-antes de adotar; se nenhuma for aceitável, a opção 3 é o plano de contingência. Em qualquer caso, o
-LaTeX é o formato guardado.
+**Decisão do autor (19/12/2026): opção 3**, um editor próprio sobre o KaTeX/SVG do EEVL,
+**reaproveitando o que for bom de outros projetos para poder validar**. Consequências
+[Proposta, a detalhar na etapa L4b]:
+
+- **A CSP atual do EEVL é mantida**; nenhuma exceção `unsafe-inline` é criada para o editor.
+- **O MathLive não é dependência de execução.** Serve de referência: comportamento de edição
+  (navegação por teclado, campos a preencher, estruturas como fração e raiz, seleção), mapa de
+  atalhos e comandos LaTeX comuns, e como **referência de validação em desenvolvimento**: um
+  corpus de equações de Engenharia Elétrica é carregado, editado e relido nos dois, e as
+  divergências são analisadas. A comparação exige o MathLive só no ambiente de teste, e o
+  AGENTS.md pede que ferramentas de desenvolvimento não sejam requisitos de execução.
+- **Código de terceiros só com auditoria.** Antes de copiar qualquer trecho (MathLive ou outro
+  MIT), seguem-se as regras de AGENTS.md: licença por arquivo, proveniência, atribuição e
+  adaptador em vez de modificar o original. Sem auditoria, só ideias e comportamentos, não código.
+- **Renderização única:** a edição e a exibição usam o mesmo KaTeX/`latex-svg` do EEVL, o que
+  elimina as diferenças visuais entre editor e slide que seriam esperadas com o MathLive. O
+  editor precisa lidar com a CSP no que desenha (SVG e CSSOM, sem atributos `style` inline).
+- **Escopo inicial enxuto [Proposta]:** paleta de estruturas (fração, raiz, índices, somatório,
+  integral, matrizes, símbolos gregos e operadores), campos preenchíveis, navegação por teclado,
+  alternância visual ⇄ LaTeX, macros do EEVL. Funções avançadas (reconhecimento por caligrafia,
+  fala) ficam fora.
+- **Riscos [Hipótese]:** o custo de um editor de equações com cursor e seleção é alto (é o
+  motivo de projetos como o MathLive terem anos de desenvolvimento); acessibilidade e toque
+  exigem trabalho próprio; o escopo precisa ser contido por testes de ida e volta.
+- **Validação:** corpus de equações reais das aulas, ida e volta LaTeX → estrutura → LaTeX
+  idêntica (forma canônica própria), renderização sob a CSP sem violações, edição só por
+  teclado, comparação com o MathLive como referência de desenvolvimento.
+
+Em qualquer caso, o LaTeX é o formato guardado.
 
 ## 8. Distribuição e portabilidade
 
@@ -410,12 +481,15 @@ Meta: criar aulas como no PowerPoint, sem programar. Primeira versão simples
 | Capacidade | Origem prevista |
 |---|---|
 | Miniaturas, reordenar, criar/duplicar/excluir slides | **Nova** (lista de slides sobre o documento) |
-| Slides mestres, temas e modelos | **Nova**; temas aproveitam tokens de tema e identidade azul do EEVL; **pós-MVP** |
+| Temas (padrão do usuário e do professor) | **Novo**, na primeira versão; ver 9.1.4. Aproveitam tokens de tema e a identidade azul do EEVL |
+| Slides mestres e modelos (layouts) | **Nova**; **pós-MVP** |
 | Posicionar livremente, redimensionar, girar | **Extração** de geometria e gestos do editor existente |
 | Alinhar, distribuir, agrupar, camadas, guias e encaixe | **Nova** (encaixe/grade parcialmente existente em `geometry.js`) |
 | Texto formatado, Markdown, LaTeX | **Novo** (rich text); LaTeX **reutilizável** (KaTeX/latex-svg) para exibir |
-| **Equações com editor visual** (alternável para LaTeX), macros de engenharia | **Novo**; MathLive é o candidato (seção 7.2), **bloqueado pela CSP atual**; o documento guarda LaTeX |
+| **Equações com editor visual** (alternável para LaTeX), macros de engenharia | **Novo**; editor próprio sobre o KaTeX/SVG (decisão do autor), com o MathLive como referência de validação (seção 7.2); o documento guarda LaTeX |
 | Imagens, SVG, vídeos, hyperlinks | Imagem já tratada em `drawing.js` (limite 10 MB); vídeo e hyperlink **novos** |
+| **Recorte** de imagens, figuras e quadros, retangular e por forma geométrica | **Novo**; ver 9.1.3 |
+| **Inserir simulador** (integral ou parte, nível de interação, sessão) | **Novo**; ver 9.1.2 |
 | Formas, setas, desenhos | **Reutilizável** (`drawing.js`) |
 | Tabelas | **Nova**; **pós-MVP** |
 | Notas do professor | **Nova** no documento; exibição no Presenter |
@@ -423,6 +497,70 @@ Meta: criar aulas como no PowerPoint, sem programar. Primeira versão simples
 | Anotações durante a apresentação | **Reutilizável** (`assets/js/annotations/`) |
 | Canvas infinito e enquadramentos | **Futuro**; impress.js é uma referência de modelo, não de código |
 | Copiar e colar objetos de outros aplicativos | **Pendente** de contrato: a colagem exigiria um formato de objeto "componente/figura" comum; começar com **figuras exportadas** (SVG/PNG) e avançar a componentes vivos depois |
+
+### 9.1 Ferramentas essenciais de autoria **[Proposta]**
+
+Além do que o PowerPoint oferece de básico (desfazer/refazer, copiar, colar e duplicar,
+seleção múltipla, alinhar e distribuir, camadas, inspetor, atalhos conhecidos, texto alternativo
+em imagens), quatro ferramentas são centrais para o Lecture:
+
+**9.1.1 Visualizar os slides.** Painel lateral com **miniaturas** (criar, duplicar, excluir,
+arrastar para reordenar), **organizador em grade** (visão geral), modo de edição, modo de
+apresentação e um modo de **leitura/estudo** para o aluno. Miniaturas e visão geral de quadros
+com simulador usam um **instantâneo estático** (imagem/SVG), e não instâncias vivas, para não
+duplicar sessões nem consumir recursos (seção 6.2, item 2). **[Pendente]** O instantâneo exige
+um contrato de captura por componente, também necessário ao PDF (seção 8).
+
+**9.1.2 Inserir simulador.** Ferramenta de inserção guiada, sem programar:
+
+1. **Escolher o aplicativo** numa galeria alimentada pelo catálogo, com exemplos prontos.
+2. **Escolher integral ou parte:** aplicativo completo sem cabeçalho e menus, ou somente o
+   circuito, o gráfico, o workspace, o código ou os controles (seção 7 e ARCHITECTURE.md).
+3. **Escolher o nível de interação:** somente visualização, parâmetros e execução, ou edição completa.
+4. **Escolher a sessão:** nova ou **compartilhada com outro quadro da aula** (seção 6.3),
+   listando as sessões existentes por nome.
+5. **Carregar o conteúdo inicial** (exemplo, arquivo do projeto, `.evlm`, script) e **capturar
+   a figura** do estado atual como imagem estática.
+6. Moldura **redimensionável e posicionável** como qualquer objeto do slide, com
+   proporção preservável, **recorte** (9.1.3) e indicação das dependências offline do aplicativo.
+
+Depende do contrato de montagem (etapa L5) e, para a sessão compartilhada, de L8.
+**[Pendente]** O contrato mínimo entre a galeria e cada aplicativo (o que ele declara: partes,
+níveis, exemplos, dependências).
+
+**9.1.3 Recorte e máscaras.** Recortar imagens, SVG, figuras exportadas e quadros de simulador:
+
+- **Recorte retangular** (com proporção) e **recorte por forma geométrica**: elipse, retângulo
+  arredondado, polígono e outras formas do conjunto de formas do editor, mais, no futuro, caminho livre.
+- **Não destrutivo:** o original fica preservado e o recorte é um parâmetro do objeto no
+  documento (forma, posição e escala), reajustável e removível.
+- Aplicável a **quadros de simulador**: **[Hipótese]** o recorte apenas limita a área visível,
+  sem alterar o aplicativo; as interações do ponteiro devem respeitar a máscara. É diferente de
+  mostrar só uma **parte** do aplicativo (9.1.2), que muda o que é montado.
+- **Implementação provável [Hipótese, não testada]:** `clip-path` e `clipPath`/`mask` de SVG,
+  definidos por atributos de SVG e CSSOM, sem atributos `style` inline, para respeitar a CSP do
+  EEVL. A exportação em PDF e as miniaturas devem reproduzir o recorte.
+- Também útil para **recortar figuras geradas pelo EEVL Scripts** e circuitos do Spice e do Fast Sim.
+
+**9.1.4 Temas.** O professor define um **tema padrão** para suas aulas, e cada pessoa pode ter
+o seu. Modelo em camadas, em que a mais específica vence:
+
+1. **Tema da plataforma** (identidade azul, tokens, claro/escuro do EEVL).
+2. **Tema padrão da pessoa** (preferência local, fora do documento).
+3. **Tema padrão do professor ou do curso**, um arquivo de tema reutilizável referenciado pelo projeto.
+4. **Tema da aula**, referenciado ou embutido no documento.
+5. **Ajustes por slide** (e, depois, por slide mestre/layout).
+
+Um tema reúne cores, fontes, tamanhos, espaçamentos, fundo, estilos de texto, equação, código,
+formas, figuras e gráficos, e é **texto estruturado**, separado do conteúdo e legível por pessoas
+e por IAs. **Os simuladores incorporados devem receber o tema** (claro/escuro e paleta) pelo
+contrato de montagem, para a aula não ficar com visuais inconsistentes. Restrições a respeitar:
+**fontes somente locais** (offline) e com licença verificada; contraste legível em projetor
+(AGENTS.md: contraste e foco visíveis); sem atributos `style` inline por causa da CSP.
+**[Pendente]** Conjunto inicial de temas e se o tema do professor pode ser distribuído com a aula.
+
+**9.1.5 Fora do MVP [Proposta].** Importar `.pptx` (avaliar depois); exportar `.pptx` (PptxGenJS é
+opção); tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte.
 
 ## 10. Plano de implementação em PRs pequenas **[Proposta]**
 
@@ -434,11 +572,13 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 |---|---|---|---|---|---|
 | L0 | **Experimentos de viabilidade descartáveis** (E-sessão, E-escala, E-foco, E-`file://`, E-Workers, E-PDF, E-CSP do `notes`) com relatório em `docs/` | este plano | Cada critério de 6.4 e de 8 respondido com evidência reproduzível; decisão A × B registrada | Resultados inconclusivos | Scripts de navegador reprodutíveis, sem benchmarks inventados |
 | L1 | **Fundação do documento** e sua representação (modelo, esquema, versão, validação, serialização canônica, migrações; sem UI) | L0 | Documento independente de motor; ida e volta sem perdas; recusa de entradas inválidas; **nenhuma menção ao Reveal** | Formato prematuro | Casos analíticos, ida e volta, entradas inválidas, estabilidade da ordem canônica |
-| L2 | **Editor visual mínimo** (palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador |
+| L2 | **Editor visual mínimo** (palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides com miniaturas e organizador em grade) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador |
+| L2b | **Temas**: modelo de tema em camadas (plataforma, pessoa, professor/curso, aula, slide), tema padrão do professor, aplicação aos objetos do editor e à apresentação, contrato de tema para os componentes incorporados (claro/escuro e paleta) | L1, L2 | Trocar o tema muda toda a aula sem editar o conteúdo; tema padrão do professor aplicado a aulas novas; fontes locais; contraste verificado; sem atributos `style` inline | Escopo de estilos amplo demais | Testes de resolução de camadas; teste de navegador sob a CSP; verificação de contraste |
 | L3 | **Motor de apresentação**: adaptador para o Reveal.js (após auditoria de licença por arquivo), modo apresentar, navegação, tela cheia, escala; adaptador mínimo trocável | L1, L0 | Apresenta a aula de L2; o adaptador é a única parte que conhece o Reveal; CSP sem relaxamento; `scrollActivationWidth` definido; 6.4 (b),(c),(f) | Conflitos do palco escalado | Testes de contrato do adaptador; teste de navegador sob CSP |
 | L4 | **Textos, fórmulas e imagens** (rich text, LaTeX por KaTeX, Markdown, SVG, hyperlinks, formas e setas reutilizando `drawing.js`) | L2 | Equações legíveis e sem execução de HTML do usuário; sanitização | XSS por HTML do usuário | Testes de sanitização e de renderização |
-| L4b | **Editor visual de equações**: experimento de CSP (opções 1–3 da seção 7.2), auditoria de licença por arquivo, macros do EEVL, alternar entre visual e LaTeX, carga sob demanda | L4, decisão do autor sobre a CSP | A equação aparece e é editável sob a política de CSP decidida; o LaTeX gravado é canônico e idêntico após ida e volta; a IA lê e escreve o mesmo LaTeX; foco e teclado funcionam num palco escalado; teclado virtual em toque | Custo de 228 KB (gzip) e CSP; diferenças visuais MathLive × KaTeX | Ida e volta de LaTeX; teste de navegador sob a CSP escolhida; teste em palco escalado; verificação do tamanho carregado só no modo de edição |
-| L5 | **Primeiro miniaplicativo incorporado** (o mais isolado, ex.: um laboratório pequeno), contrato de montagem, níveis de interação, suspensão/retomada, liberação de recursos | L3, L4 | Aula com o miniaplicativo; navegar e voltar preserva o estado; fora da tela não consome CPU | Contrato errado generalizado cedo | Testes do ciclo de vida; verificação de vazamentos |
+| L4b | **Editor visual de equações próprio** sobre o KaTeX/SVG: modelo de árvore de equação ⇄ LaTeX, estruturas básicas, campos preenchíveis, cursor e seleção, navegação por teclado, alternância visual ⇄ LaTeX, macros do EEVL, carga sob demanda; auditoria de licença antes de reaproveitar qualquer código; comparação com o MathLive como referência de desenvolvimento. Pode se dividir em várias PRs (modelo e conversão; renderização e cursor; paleta e atalhos) | L4 | Equações do corpus de EE (L0) editáveis só com o teclado e só com o mouse; LaTeX gravado canônico e idêntico após ida e volta; a IA lê e escreve o mesmo LaTeX; **zero violações de CSP**; funciona num palco escalado; entrada por toque | Esforço maior que o previsto (cursor, seleção e acessibilidade); divergências com o LaTeX real | Ida e volta LaTeX ⇄ árvore; casos inválidos e comandos desconhecidos preservados; teste de navegador sob a CSP do EEVL; teste de teclado; teste em palco escalado; comparação com o MathLive só em desenvolvimento |
+| L4c | **Recorte e máscaras** de imagens, SVG e figuras (retangular e por formas geométricas, não destrutivo), com exportação em miniaturas e PDF | L2, L4 | Recortar uma imagem por retângulo, elipse e polígono e reajustar depois; original intacto; recorte presente nas miniaturas e na impressão; sem violações de CSP | Atributos SVG sob a CSP; ponteiro e máscara em quadros vivos | Testes de modelo do recorte; teste de navegador sob a CSP; comparação visual das miniaturas |
+| L5 | **Primeiro miniaplicativo incorporado** e a **ferramenta Inserir simulador** (galeria, integral ou parte, nível de interação, sessão, instantâneo), contrato de montagem, níveis de interação, suspensão/retomada, liberação de recursos | L3, L4 | Aula com o miniaplicativo inserido pela ferramenta, sem programar; navegar e voltar preserva o estado; fora da tela não consome CPU; instantâneo disponível | Contrato errado generalizado cedo | Testes do ciclo de vida; verificação de vazamentos |
 | L6 | **Fast Sim incorporado** (circuito e gráficos como quadros) | L5 | Slide com circuito, equações e formas de onda; só o Canvas, sem cabeçalho | Refatoração do Fast Sim | Regressão do Fast Sim + teste de navegador |
 | L7 | **EEVL Scripts parcial** (editor de código, workspace, uma figura) | L5 | Quadros independentes do Scripts; código executa pelo caminho seguro | Foco/teclado do editor | Regressão do Scripts + testes de foco |
 | L8 | **Sessões compartilhadas e comunicação** (gerenciador de sessões, vistas vinculadas, linha de base × alterações, restauração) | L6, L7 | Exemplo do buck em 4 slides funciona; fechar/descarregar uma vista não encerra a sessão; restaurar volta à linha de base | Escopo; condições de corrida | Testes do gerenciador (unidade); cenário de navegador |
@@ -447,6 +587,27 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L11 | **Exercícios e verificação automática** | L8 | Critérios declarativos sobre resultados de sessão | Segurança da verificação | Testes dos critérios |
 | L12 | **IA** (criação e edição de aulas via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação |
 | Futuro | HTML autônomo, Canvas infinito, slides mestres, tabelas, copiar/colar entre aplicativos | L10 | — | — | — |
+
+### 10.1 Marcos de execução **[Proposta]**
+
+As etapas se agrupam em marcos entregáveis. A **primeira versão utilizável** é o marco M1
+somado ao primeiro simulador ao vivo (L5); o restante refina e amplia. Não há estimativas de
+prazo neste documento.
+
+| Marco | Etapas | Resultado verificável |
+|---|---|---|
+| **M0. Viabilidade** | L0 | Perguntas em aberto das seções 3, 6.4 e 8 respondidas com evidência; decisão A × B registrada |
+| **M1. Aula estática** | L1, L2, L2b, L3, L4, L4c | Criar, temar, recortar figuras, salvar e **apresentar** uma aula com texto, LaTeX digitado, imagens e formas |
+| **M2. Equações** | L4b | Editor visual de equações próprio, com LaTeX guardado |
+| **M3. Primeiro simulador** | L5, L6 | Inserir um miniaplicativo e depois o Fast Sim, por parte, num slide |
+| **M4. Aula integrada** | L7, L8, L9 | EEVL Scripts parcial; sessões compartilhadas entre slides; modo apresentador e anotações com quadros vivos |
+| **M5. Distribuição e avaliação** | L10, L11 | Pacote portátil offline, PDF estático, exercícios com verificação automática |
+| **M6. IA e ampliações** | L12, futuro | Autoria assistida por IA; HTML autônomo, Canvas infinito, mestres, tabelas |
+
+Princípios de execução: cada etapa é uma PR pequena, com testes e critérios próprios; uma etapa
+só começa quando suas dependências estão aceitas; decisões pendentes (seção 12.1) são tomadas
+**antes** das etapas que dependem delas; o documento é atualizado a cada marco, mudando rótulos
+de **[Proposta]** para **[Verificado]** com evidência.
 
 ## 11. Aulas de validação futura **[Proposta]**
 
@@ -472,8 +633,11 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 6. Se o Lecture ficará na **plataforma principal** ou terá catálogo próprio (a PR atual não altera o catálogo).
 7. Política para **vídeos** (vinculados, tamanho máximo) e para **recursos de terceiros** em aulas distribuídas.
 8. Quais aplicativos serão **os primeiros** a oferecer o modo de montagem (sugestão: Fast Sim, por já ter núcleo e Worker).
-9. **CSP do editor de equações:** aceitar `style-src-attr 'unsafe-inline'` nas páginas de edição do Lecture, isolar o editor num documento próprio, ou construir um editor próprio (seção 7.2).
+9. **Editor de equações: decidido** em 19/12/2026 — editor próprio sobre o KaTeX/SVG, reaproveitando e validando com o que for bom de outros (seção 7.2). Resta definir o escopo inicial e se haverá toque e teclado virtual na primeira versão.
 10. Confirmar que **LaTeX é o formato guardado** para equações, com um conjunto de macros do EEVL a definir.
+11. **Temas:** confirmar o modelo em camadas (9.1.4), se o tema do professor é distribuído com a aula, e o conjunto inicial de temas.
+12. **Recorte:** escopo inicial (retângulo, elipse, polígono) e se vale também para quadros de simulador (9.1.3).
+13. **DeckCraft:** usar apenas como referência de ideias (comandos com id estável, mestres, temas, recorte), ou investigar mais a fundo um núcleo WebAssembly para importar `.pptx` (5.3).
 
 ### 12.2 Limitações desta investigação
 
@@ -481,6 +645,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 - Os experimentos cobrem **apenas Chrome headless**; Firefox, Safari, dispositivos móveis, leitores de tela e toque **não foram testados**.
 - Não houve medição de desempenho nem de memória.
 - A busca por alternativas foi feita no registro npm; repositórios do GitHub e catálogos de projetos não foram consultados.
+- O DeckCraft foi estudado apenas pela documentação, licenças e estrutura de pastas; seu código, testes e o repositório `craft-libs` não foram lidos.
 - O MathLive foi estudado pelo pacote publicado, com buscas no bundle e experimentos em Chrome headless; o código-fonte do projeto, a documentação, os issues e a acessibilidade (leitor de tela) **não** foram consultados.
 - As afirmações rotuladas **[Hipótese]** devem ser tratadas como perguntas a responder em L0.
 
@@ -493,5 +658,6 @@ para o leitor, **não lidas** nesta investigação:
 - Reveal.js — código-fonte: <https://github.com/hakimel/reveal.js>; documentação: <https://revealjs.com>; pacote: <https://www.npmjs.com/package/reveal.js>
 - Slides.com (serviço comercial dos mesmos autores, **fora da licença MIT**): <https://slides.com>
 - MathLive <https://github.com/arnog/mathlive> · <https://mathlive.io> (referências para o leitor, **não lidas**; o estudo usou o pacote npm `mathlive@0.111.4`)
+- DeckCraft <https://github.com/storytold/deckcraft> (clone raso de 19/12/2026; leitura de documentação, licenças e estrutura)
 - impress.js <https://github.com/impress/impress.js> · Marp <https://marp.app> · Slidev <https://sli.dev> · Spectacle <https://github.com/FormidableLabs/spectacle> · Konva <https://konvajs.org> · Fabric.js <https://fabricjs.com> · Excalidraw <https://github.com/excalidraw/excalidraw> · tldraw <https://tldraw.dev> · GrapesJS <https://grapesjs.com> · PptxGenJS <https://gitbrent.github.io/PptxGenJS/>
 - Documentos do EEVL: [ARCHITECTURE.md](../ARCHITECTURE.md), [ROADMAP.md](../ROADMAP.md), [AGENTS.md](../AGENTS.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [API.md](API.md), [VISUAL-EDITOR.md](VISUAL-EDITOR.md), [PRESENTER-MODE.md](PRESENTER-MODE.md), [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md), [FILE-PROTOCOL.md](FILE-PROTOCOL.md), [AI-CONNECTION.md](AI-CONNECTION.md), [WORKER-EXECUTION.md](WORKER-EXECUTION.md), [UI-CONVENTIONS.md](UI-CONVENTIONS.md), [evlm/IR.md](evlm/IR.md)
