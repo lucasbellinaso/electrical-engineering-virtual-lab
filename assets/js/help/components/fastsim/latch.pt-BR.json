@@ -1,0 +1,85 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "latch",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Latch SR",
+  "summary": "Memória de um bit: S (set) leva a saída q a 1, R (reset) leva a 0, e sem comando o valor é mantido. «Prioridade» decide o caso S = R = 1.",
+  "ports": [
+    {
+      "id": "s",
+      "kind": "sinal (entrada)",
+      "var": "lógico 0/1 (real; ≥ 0,5 é verdadeiro), escalar ou vetor",
+      "unit": "adimensional",
+      "text": "Set: com $s \\ge 0{,}5$ (e r abaixo de 0,5) a saída vai a 1. Sem ligação vale 0.",
+      "example": "s=liga"
+    },
+    {
+      "id": "r",
+      "kind": "sinal (entrada)",
+      "var": "lógico 0/1 (real; ≥ 0,5 é verdadeiro), escalar ou vetor",
+      "unit": "adimensional",
+      "text": "Reset: com $r \\ge 0{,}5$ (e s abaixo de 0,5) a saída vai a 0. Sem ligação vale 0.",
+      "example": "r=desliga"
+    },
+    {
+      "id": "q",
+      "kind": "sinal (saída)",
+      "var": "lógico 0/1 (bool), largura igual à maior das entradas",
+      "unit": "adimensional",
+      "text": "Estado do latch.",
+      "example": "q=g"
+    },
+    {
+      "id": "qn",
+      "kind": "sinal (saída)",
+      "var": "lógico 0/1 (bool), mesma largura de q",
+      "unit": "adimensional",
+      "text": "Complemento: $1 - q$.",
+      "example": "qn=gn"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "priority": "O que vale quando S e R estão ativos ao mesmo tempo: «Reset vence» (padrão) leva q a 0; «Set vence» leva q a 1.",
+      "q0": "Estado de q antes do primeiro passo (0 ou 1). Vale para todos os elementos de um latch vetorial."
+    },
+    "equations": [
+      {
+        "tex": "q[k] = \\begin{cases} 1, & S = 1,\\ R = 0 \\\\ 0, & S = 0,\\ R = 1 \\\\ q[k-1], & S = R = 0 \\\\ 1 \\ (\\text{set vence}) \\ \\text{ou} \\ 0 \\ (\\text{reset vence}), & S = R = 1 \\end{cases} \\qquad S = \\mathbf{1}[s \\ge 0{,}5],\\quad R = \\mathbf{1}[r \\ge 0{,}5]",
+        "text": "Avaliado a cada passo com as entradas do próprio passo (passagem direta): q muda no mesmo passo em que S ou R muda. Antes do primeiro passo, $q[-1] = q_0$. Com vetores, cada elemento tem o seu estado; uma entrada escalar vale para todos."
+      },
+      {
+        "tex": "\\bar q[k] = 1 - q[k]",
+        "text": "Saída qn."
+      }
+    ],
+    "notes": [
+      "É sensível a nível, não a borda: enquanto S = 1 e R = 0 a saída fica em 1. Para flip-flop por borda não há bloco próprio.",
+      "O limiar das entradas é 0,5 (o bloco logic usa ≠ 0).",
+      "Com eventos de comutação (`switchingEvents`), se q ou qn comanda uma chave e s e r vêm de pwm ou compare (diretamente ou por not, logic, mux, demux), o motor aplica S e R na ordem dos seus instantes dentro do passo e a chave comuta no instante exato. Uma entrada sem origem rastreável vale o que tinha no início do passo.",
+      "Como tem passagem direta, ligar q (ou qn) de volta a s ou r só por blocos sem estado forma um laço algébrico; ponha um atraso no caminho."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Set e reset ao mesmo tempo",
+      "text": "q sobe em 1 ms (set). A partir de 3 ms o reset também fica ativo: com «Set vence», como aqui, q continua em 1; com o padrão «Reset vence», q cairia a 0.",
+      "code": "T1 = step(y=s, t0=1e-3)\nT2 = step(y=r, t0=3e-3)\nLAT1 = latch(s=s, r=r, q=q, qn=qn, priority='set')"
+    },
+    {
+      "title": "Pulso por dois limiares",
+      "text": "Um dente de serra de 0 a 1 liga q ao passar de 0,25 e desliga ao passar de 0,75 (reset vence quando os dois estão ativos). No retorno da rampa os dois comparadores voltam a 0 e o latch mantém q = 0: pulso de 50 % atrasado de um quarto de período.",
+      "code": "C1 = carrier(y=c, f=50e3, min=0, max=1, duty=1)\nK1 = constant(y=on, value=0.25)\nK2 = constant(y=off, value=0.75)\nCMP1 = compare(a=c, b=on, y=s, op='>=')\nCMP2 = compare(a=c, b=off, y=r, op='>=')\nLAT1 = latch(s=s, r=r, q=q, qn=qn)"
+    }
+  ],
+  "seeAlso": [
+    "compare",
+    "logic",
+    "not",
+    "deadtime"
+  ],
+  "todo": []
+}

@@ -1,0 +1,79 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "zoh",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Retentor de ordem zero (ZOH)",
+  "summary": "Amostra a entrada a cada Ts e segura o valor até a amostra seguinte. A saída é um sinal contínuo em escada: é o conversor D/A explícito entre um controle discreto e a parte contínua do modelo.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor (largura N)",
+      "unit": "a do sinal ligado",
+      "text": "Sinal a amostrar, contínuo ou discreto.",
+      "example": "u=v"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "mesmo tipo e largura de u",
+      "unit": "a de u",
+      "text": "Valor segurado. Muda só nos instantes de amostragem $t_n = t_{off} + n\\,T_s$ e é tratado como sinal contínuo (gravado a cada passo, em escada).",
+      "example": "y=vs"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período de amostragem, em segundos: número ou expressão com variáveis do script de inicialização. O inspetor mostra $f_s = 1/T_s$ e $\\omega_s = 2\\pi/T_s$ abaixo do campo, quando Ts é uma expressão constante.",
+        "example": "1/20e3"
+      },
+      "offset": {
+        "text": "Instante da 1ª amostra, em segundos, no intervalo $[0, T_s)$. Serve para defasar a amostragem de vários controladores ou amostrar no meio do pulso PWM. Antes desse instante a saída vale 0.",
+        "example": "25e-6"
+      }
+    },
+    "equations": [
+      {
+        "tex": "y(t) = u(t_n), \\qquad t_n \\le t < t_n + T_s, \\qquad t_n = t_{off} + n\\,T_s,\\quad n = 0, 1, 2, \\dots",
+        "text": "Retenção de ordem zero: o valor lido no instante $t_n$ fica constante até $t_{n+1}$. Antes da primeira amostra ($t < t_{off}$) a saída vale 0. Tem passagem direta: no instante de amostragem a saída já é a entrada do mesmo instante."
+      },
+      {
+        "tex": "y[k] = \\begin{cases} u[k], & k \\ge k_0 \\ \\text{e} \\ (k - k_0) \\bmod N = 0 \\\\ y[k-1], & \\text{caso contrário} \\end{cases} \\qquad N = \\frac{T_s}{\\Delta t}, \\quad k_0 = \\frac{t_{off}}{\\Delta t}",
+        "text": "Forma usada pelo motor na grade fixa (eventos desligados): $N$ e $k_0$ precisam ser inteiros, isto é, Ts e o offset múltiplos inteiros do passo $\\Delta t$; senão a compilação dá erro."
+      },
+      {
+        "tex": "H_{ZOH}(s) = \\frac{1 - e^{-s T_s}}{s}",
+        "text": "Função de transferência do retentor ideal (amostrador com impulsos seguido do ZOH), útil na análise: em média o ZOH atrasa o sinal em $T_s/2$. O motor não usa esta forma; ele segura a amostra como na equação acima."
+      }
+    ],
+    "notes": [
+      "Eventos desligados: Ts e o offset devem ser múltiplos inteiros de dt. Se a entrada for um sinal discreto (de um bloco amostrado), o Ts do zoh deve ser um múltiplo inteiro ≥ 1 do Ts da entrada (a taxa só pode ser dividida por um inteiro); senão a compilação dá erro com a razão encontrada.",
+      "Eventos ligados («Eventos de fontes, PWM e relógios» no relógio): Ts e offset podem ficar fora da grade de dt; o motor corta o passo nos instantes de amostragem, e o zoh lê o valor mais recente da entrada, mesmo com razão fracionária entre as taxas.",
+      "Diferente do amostrador (sampler), cuja saída é discreta e aparece como pontos, a saída do zoh é contínua: aparece em escada nos gráficos e pode alimentar tf, integradores, fontes controladas e chaves sem o aviso de «ZOH implícito».",
+      "Em instantes coincidentes, o zoh vê a amostra do mesmo instante do bloco que o alimenta (as saídas são calculadas em ordem topológica antes dos estados serem atualizados).",
+      "Aceita vetores e sinais complexos (a largura e o tipo passam para a saída)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Senoide amostrada a 1 kHz",
+      "text": "A saída vs é uma escada de degraus de 1 ms que segue a senoide de 50 Hz.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nZOH1 = zoh(u=v, y=vs, Ts=1e-3)\nP1 = probe(u=vs, name='vs')"
+    },
+    {
+      "title": "Duas amostragens defasadas",
+      "text": "O segundo retentor amostra meio período depois do primeiro (offset de 0,5 ms).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nZOH1 = zoh(u=v, y=va, Ts=1e-3)\nZOH2 = zoh(u=v, y=vb, Ts=1e-3, offset=5e-4)"
+    }
+  ],
+  "seeAlso": [
+    "sampler",
+    "delay",
+    "pwm"
+  ],
+  "todo": []
+}

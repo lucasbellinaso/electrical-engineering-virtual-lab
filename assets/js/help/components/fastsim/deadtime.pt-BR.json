@@ -1,0 +1,85 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "deadtime",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Tempo morto / tempo vivo",
+  "summary": "Transforma um comando lógico num par complementar (g, gn) e insere um intervalo de duração fixa em cada troca: as duas saídas desligadas (tempo morto, para braços alimentados por fonte de tensão) ou as duas ligadas (tempo vivo, para fonte de corrente).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "lógico 0/1 (real; ≥ 0,5 é verdadeiro), escalar ou vetor (largura N)",
+      "unit": "adimensional",
+      "text": "Comando do braço: 1 pede a chave superior (g), 0 a inferior (gn). Um vetor gera um par por elemento. Sem ligação vale 0 (g = 0, gn = 1).",
+      "example": "u=cmd"
+    },
+    {
+      "id": "g",
+      "kind": "sinal (saída)",
+      "var": "lógico 0/1 (bool), mesma largura de u",
+      "unit": "adimensional",
+      "text": "Comando da chave superior: segue u, com o intervalo inserido em cada troca.",
+      "example": "g=gh"
+    },
+    {
+      "id": "gn",
+      "kind": "sinal (saída)",
+      "var": "lógico 0/1 (bool), mesma largura de u",
+      "unit": "adimensional",
+      "text": "Comando complementar (chave inferior): segue $1 - u$, com o mesmo intervalo.",
+      "example": "gn=gl"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "timingMode": "Tempo morto (fonte de tensão, padrão): na troca de comando o lado que desliga cai na hora e o que liga só sobe depois de «Tempo»; no intervalo $g = g_n = 0$ (nunca as duas chaves do braço ligadas). Tempo vivo (fonte de corrente): o lado que liga sobe na hora e o que desliga espera; no intervalo $g = g_n = 1$ (nunca as duas desligadas).",
+      "deadTime": {
+        "text": "Duração do intervalo de tempo morto ou vivo, em segundos: escalar finito e ≥ 0, número ou expressão. 0 dá comandos complementares ideais, sem intervalo.",
+        "example": "1e-6"
+      }
+    },
+    "equations": [
+      {
+        "tex": "\\sigma(t) = \\mathbf{1}\\big[u(t) \\ge 0{,}5\\big], \\qquad t_c = \\text{instante da última troca de } \\sigma",
+        "text": "O comando é lido com limiar 0,5. Cada elemento de um vetor tem o seu próprio $t_c$."
+      },
+      {
+        "tex": "g(t) = \\begin{cases} \\sigma(t), & t - t_c \\ge t_d \\\\ 0 \\ (\\text{morto}) \\ \\text{ou} \\ 1 \\ (\\text{vivo}), & t - t_c < t_d \\end{cases} \\qquad g_n(t) = \\begin{cases} 1 - \\sigma(t), & t - t_c \\ge t_d \\\\ 0 \\ (\\text{morto}) \\ \\text{ou} \\ 1 \\ (\\text{vivo}), & t - t_c < t_d \\end{cases}",
+        "text": "Modo morto: depois de cada troca, as duas saídas ficam em 0 por $t_d$ e só então a nova saída sobe (atraso das bordas de subida). Modo vivo: as duas ficam em 1 por $t_d$ e só então a saída antiga desce (atraso das bordas de descida)."
+      },
+      {
+        "tex": "t_d^{\\,ef} = \\left\\lceil \\frac{t_d - \\varepsilon}{\\Delta t} \\right\\rceil \\Delta t, \\qquad \\varepsilon = \\min\\!\\left(10^{-6}\\,\\Delta t,\\ \\tfrac{t_d}{4}\\right)",
+        "text": "Sem eventos de comutação, a troca e o fim do intervalo só são vistos na grade de dt: o intervalo efetivo é $t_d$ arredondado para cima a um múltiplo do passo $\\Delta t$ ($\\varepsilon$ é a tolerância de arredondamento do código)."
+      }
+    ],
+    "notes": [
+      "Uma inversão do comando antes do fim do intervalo cancela a borda pendente e reinicia a contagem. No modo morto, um pulso de u mais curto que $t_d$ não chega a nenhuma saída: as duas ficam em 0 até $t_d$ depois da última troca. Em empate, a nova borda vence.",
+      "No início da simulação o comando presente é considerado já estabelecido: não há intervalo em $t = 0$.",
+      "Com eventos de comutação (`switchingEvents`), se u vem de um pwm, compare, latch ou logic rastreável, o intervalo começa no instante localizado da troca e pode terminar dentro de outro passo; as chaves recebem os dois instantes exatos. Com «resolução automática» o motor escolhe dt/64, dt/128 ou dt/256 para ter 16 divisões no menor tempo morto.",
+      "O modo não verifica a topologia do circuito: escolha «morto» para braços com fonte de tensão (evita curto) e «vivo» para fonte de corrente (evita abrir o indutor).",
+      "O bloco pwm já tem os mesmos campos; use este bloco quando o comando vem de outro lugar (comparador, script, lógica)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Par complementar com 2 µs de tempo morto",
+      "text": "Um pulso de 10 kHz vira dois comandos que nunca ficam em 1 ao mesmo tempo.",
+      "code": "P1 = pulse(y=cmd, f=10e3, duty=0.5)\nDT1 = deadtime(u=cmd, g=gh, gn=gl, deadTime=2e-6)\nPH = probe(u=gh, name='gh')\nPL = probe(u=gl, name='gl')"
+    },
+    {
+      "title": "Tempo vivo",
+      "text": "Mesmo comando com sobreposição: g e gn ficam em 1 juntos por 2 µs em cada troca, como num inversor fonte de corrente.",
+      "code": "P1 = pulse(y=cmd, f=10e3, duty=0.5)\nDT1 = deadtime(u=cmd, g=gh, gn=gl, timingMode='overlap', deadTime=2e-6)"
+    }
+  ],
+  "seeAlso": [
+    "pwm",
+    "compare",
+    "latch",
+    "not"
+  ],
+  "todo": []
+}

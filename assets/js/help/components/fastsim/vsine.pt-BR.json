@@ -5,93 +5,204 @@
   "lang": "pt-BR",
   "status": "draft-for-review",
   "title": "Fonte CA de tensão",
-  "summary": "Fonte senoidal de tensão. O tipo escolhe o número de fases (1, 2 ou 3) e se amplitude, frequência e fase vêm de sinais externos.",
+  "summary": "Fonte senoidal de tensão. O menu «Tipo» escolhe o número de fases (1, 2 ou 3) e se amplitude, frequência e fase são propriedades fixas ou vêm de sinais externos (versões controladas).",
   "selector": {
     "kind": "family",
     "key": "phases",
-    "note": "Menu «Tipo» do inspetor; trocar converte o componente e mantém os fios."
+    "note": "Menu «Tipo» do inspetor; trocar converte o componente e mantém os fios (pino a pino, pela ordem)."
   },
   "ports": [
     {
-      "id": "p / a, b, c",
+      "id": "p",
       "kind": "elétrica",
-      "text": "Terminais de cada fonte; nas versões de 2 e 3 fases cada fase tem o terminal e o seu retorno (a/an, b/bn, c/cn)."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo (lado do «+» no desenho) das versões monofásicas: $v = v_p - v_n$.",
+      "example": "p=a"
     },
     {
-      "id": "amp, f, ph",
-      "kind": "sinal",
-      "text": "Só nas versões controladas: entradas de sinal para amplitude, frequência (Hz) e fase (graus, comum às fases). Um pino sem fio usa o valor da propriedade."
+      "id": "n",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo das versões monofásicas.",
+      "example": "n=0"
+    },
+    {
+      "id": "a, b, c",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo de cada fase nas versões de 2 fases (a, b) e 3 fases (a, b, c): $v_a = v_{a} - v_{an}$ etc.",
+      "example": "a=A, b=B, c=C"
+    },
+    {
+      "id": "an, bn, cn",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Retorno de cada fase. As fontes das fases são independentes (não há neutro interno): ligue an, bn e cn juntos para ter um neutro comum.",
+      "example": "an=0, bn=0, cn=0"
+    },
+    {
+      "id": "amp",
+      "kind": "sinal (entrada)",
+      "var": "real escalar",
+      "unit": "V",
+      "text": "Só nas versões controladas: amplitude de pico (Vpk) de cada fase, lida a cada passo. Sem fio, vale a propriedade Vpk.",
+      "example": "amp=vamp (ex.: 0 a 311)"
+    },
+    {
+      "id": "f",
+      "kind": "sinal (entrada)",
+      "var": "real escalar",
+      "unit": "Hz",
+      "text": "Só nas versões controladas: frequência, integrada no ângulo (a onda continua sem salto quando f muda). Sem fio, vale a propriedade f.",
+      "example": "f=freq (ex.: 50 a 60)"
+    },
+    {
+      "id": "ph",
+      "kind": "sinal (entrada)",
+      "var": "real escalar",
+      "unit": "°",
+      "text": "Só nas versões controladas: fase em graus, somada ao ângulo (comum às fases). Sem fio, vale a propriedade phase.",
+      "example": "ph=theta (ex.: −30 a 30)"
     }
   ],
   "variations": {
     "1": {
       "type": "vsine",
       "label": "Monofásica",
-      "summary": "Uma fonte senoidal.",
-      "params": {},
+      "summary": "Uma fonte senoidal de tensão entre p e n.",
+      "params": {
+        "measure": "Medida gravada no Workspace (só na versão monofásica): «v» grava $v_p - v_n$ como `V_<id>`; «i» insere um amperímetro em série no terminal p e grava a corrente que atravessa a fonte de p para n como `I_<id>`; «vi» grava as duas. Uma fonte que entrega potência tem corrente medida negativa."
+      },
+      "examples": [
+        {
+          "title": "Senoide que começa em 5 ms",
+          "text": "10 V de pico, 50 Hz, fase 90° e offset 1 V. Com beforeStart = offset a fonte fica em 1 V até 5 ms e então salta para 11 V; com initial ficaria em 11 V desde o início.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=10, f=50, phase=90, offset=1, startTime=0.005, beforeStart='offset', measure='v')\nR1 = resistor(p=a, n=0, R=10)"
+        }
+      ],
       "notes": []
     },
     "2": {
       "type": "vsine2p",
       "label": "Bifásica",
-      "summary": "Duas fontes defasadas.",
+      "summary": "Duas fontes independentes (a–an e b–bn); a fase b atrasa shift graus da fase a.",
       "params": {
-        "shift": "Defasagem entre as fases: 90°, 120° ou 180°."
+        "shift": "Defasagem da segunda fase em relação à primeira: 90° (componentes α e β), 120° ou 180°."
       },
       "notes": []
     },
     "3": {
       "type": "vsine3p",
       "label": "Trifásica",
-      "summary": "Três fontes independentes, defasadas de 0°, −120° e +120°, cada uma com seus dois terminais (não há neutro interno).",
+      "summary": "Três fontes independentes (a–an, b–bn, c–cn), defasadas de 0°, −120° e +120°. Vpk é o pico de cada fonte, isto é, o pico fase-neutro quando an, bn e cn estão ligados juntos.",
       "params": {},
+      "examples": [
+        {
+          "title": "Rede trifásica 220/380 V",
+          "text": "311 V de pico por fase (220 V eficazes) com neutro no terra: a tensão de linha tem pico $\\sqrt{3} \\cdot 311 \\approx 539$ V.",
+          "code": "VS = vsine3p(a=A, an=0, b=B, bn=0, c=C, cn=0, Vpk=311, f=60)\nRA = resistor(p=A, n=0, R=10, measure='vi')\nRB = resistor(p=B, n=0, R=10)\nRC = resistor(p=C, n=0, R=10)"
+        }
+      ],
       "notes": []
     },
     "1c": {
       "type": "vsinec",
-      "label": "Monofásica controlada",
-      "summary": "Como a monofásica, com entradas de sinal para amplitude, frequência e fase.",
+      "label": "Monofásica, controle externo",
+      "summary": "Como a monofásica, com entradas de sinal para amplitude (amp), frequência (f) e fase (ph).",
       "params": {},
+      "equations": [
+        {
+          "tex": "\\theta_{k+1} = \\big(\\theta_k + 2\\pi f_k\\,\\Delta t\\big) \\bmod 2\\pi, \\qquad \\theta_0 = 0",
+          "text": "Versões controladas: um bloco interno integra a frequência do pino f (ou da propriedade f) a cada passo. Por isso a onda é contínua quando a frequência muda; a nova frequência só entra no ângulo do passo seguinte."
+        },
+        {
+          "tex": "v_m(t_k) = V_{off} + A_k\\,\\sin\\!\\big(\\theta_k + \\varphi_k - m\\,\\delta\\big), \\qquad \\varphi_k = \\frac{\\pi}{180}\\,\\text{ph}_k",
+          "text": "$A_k$ vem do pino amp (ou de Vpk), $\\text{ph}_k$ do pino ph em graus (ou de phase) e $V_{off}$ da propriedade offset. $m$ e $\\delta$ como nas versões fixas (uma, duas ou três fases). Como toda fonte comandada por sinal, o valor calculado no passo $k$ é aplicado à rede durante o passo e aparece gravado um passo depois."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Salto de frequência sem salto de onda",
+          "text": "Amplitude fixa de 100 V pelo pino amp e frequência que passa de 50 Hz para 60 Hz em 50 ms; ph sem fio usa phase = 0.",
+          "code": "A1 = constant(y=amp, value=100)\nF1 = step(y=fr, t0=0.05, before=50, after=60)\nV1 = vsinec(p=a, n=0, amp=amp, f=fr, Vpk=311)\nR1 = resistor(p=a, n=0, R=10, measure='v')"
+        }
+      ],
       "notes": [
-        "Os campos de início (startTime, beforeStart) não existem nas versões controladas."
+        "Não tem startTime nem beforeStart: o ângulo começa em 0 no instante 0.",
+        "Os pinos aceitam só sinais escalares (largura 1).",
+        "Não tem a opção de medida (measure)."
       ]
     },
     "2c": {
       "type": "vsine2pc",
-      "label": "Bifásica controlada",
-      "summary": "Bifásica com entradas de sinal.",
+      "label": "Bifásica, controle externo",
+      "summary": "Bifásica com entradas de sinal; amplitude, frequência e fase são comuns às duas fases e a fase b atrasa shift graus. Mesmas equações da monofásica controlada, com $m = 0, 1$ e $\\delta$ = shift.",
       "params": {
-        "shift": "Defasagem entre as fases: 90°, 120° ou 180°."
+        "shift": "Defasagem da segunda fase: 90°, 120° ou 180°."
       },
       "notes": []
     },
     "3c": {
       "type": "vsine3pc",
-      "label": "Trifásica controlada",
-      "summary": "Trifásica com entradas de sinal; a fase é comum às três.",
+      "label": "Trifásica, controle externo",
+      "summary": "Trifásica com entradas de sinal comuns às três fases (a fase do pino ph soma-se às três). Mesmas equações da monofásica controlada, com $m = 0, 1, 2$ e $\\delta = 120°$.",
       "params": {},
       "notes": []
     }
   },
   "common": {
     "params": {
-      "Vpk": "Amplitude (valor de pico) de cada fase.",
-      "f": "Frequência, em Hz.",
-      "phase": "Fase inicial, em graus.",
-      "offset": "Valor somado à senoide (nível CC).",
-      "startTime": "Instante em que a senoide começa.",
-      "beforeStart": "O que a fonte entrega antes do início: o valor inicial da senoide ou só o offset."
+      "Vpk": {
+        "text": "Amplitude de pico de cada fase (não é o valor eficaz: 220 V eficazes são cerca de 311 V de pico). Nas versões controladas, vale enquanto o pino amp está sem fio.",
+        "example": "311"
+      },
+      "f": {
+        "text": "Frequência em Hz. Nas versões controladas, vale enquanto o pino f está sem fio.",
+        "example": "60"
+      },
+      "phase": {
+        "text": "Fase inicial em graus (da fase a). Nas versões controladas, vale enquanto o pino ph está sem fio.",
+        "example": "-30"
+      },
+      "offset": {
+        "text": "Valor constante somado à senoide (nível CC), em V. Nas versões controladas é sempre esta propriedade (não há pino).",
+        "example": "0"
+      },
+      "startTime": {
+        "text": "Instante de início da senoide, finito e ≥ 0. Só nas versões de valor fixo. Sem eventos de chaveamento, alinhe-o à grade de dt para que o salto não caia dentro de um passo.",
+        "example": "0.01"
+      },
+      "beforeStart": "O que a fonte entrega antes de startTime (só nas versões de valor fixo): o valor inicial da senoide (offset + amplitude·sen φ, sem salto no início) ou só o offset (pode haver salto no início)."
     },
+    "equations": [
+      {
+        "tex": "v(t) = \\begin{cases} V_{pk}\\,\\sin\\varphi + V_{off}, & t < t_s,\\ \\text{beforeStart} = \\text{initial} \\\\ V_{off}, & t < t_s,\\ \\text{beforeStart} = \\text{offset} \\\\ V_{pk}\\,\\sin\\!\\big(2\\pi f\\,(t - t_s) + \\varphi\\big) + V_{off}, & t \\ge t_s \\end{cases}",
+        "text": "Versões de valor fixo (1, 2 e 3 fases). $V_{pk}$ = Vpk, $f$ = f (Hz), $\\varphi$ = phase convertida de graus para radianos, $V_{off}$ = offset, $t_s$ = startTime. $v = v_p - v_n$. Antes do início a fonte fica parada no valor inicial da senoide ou só no offset."
+      },
+      {
+        "tex": "v_m(t) = V_{pk}\\,\\sin\\!\\big(2\\pi f\\,(t - t_s) + \\varphi - m\\,\\delta\\big) + V_{off}, \\qquad m = 0, 1, 2 \\;\\; (a, b, c)",
+        "text": "Fases das versões de 2 e 3 fases: a fase b atrasa $\\delta$ da fase a e a fase c atrasa $2\\delta$. Duas fases: $\\delta$ = shift (90°, 120° ou 180°). Três fases: $\\delta = 120°$, ou seja, a, b, c em sequência positiva (0°, −120°, +120°). Mesmo startTime e beforeStart para todas."
+      },
+      {
+        "tex": "u_k = v\\!\\left(t_k + \\tfrac{\\Delta t}{2}\\right), \\qquad v_{\\text{gravada}}(t_{k+1}) = v(t_{k+1})",
+        "text": "Como o motor usa a fonte: dentro de cada passo a rede avança com a tensão constante (ZOH) igual ao valor no meio do passo, o que reduz o erro de fase; a saída gravada no fim do passo usa o valor exato naquele instante. Com eventos de chaveamento ativos (switchingEvents), o passo também é dividido em startTime."
+      }
+    ],
     "notes": [
-      "Nas versões controladas, o valor da propriedade vale enquanto o pino de sinal está sem fio."
+      "Uma fonte de tensão ideal não deve formar laço só com fontes de tensão ou capacitores sem resistência: a rede fica singular (FASTSIM_SINGULAR).",
+      "As fontes de 2 e 3 fases não têm a opção de medida (measure): use voltímetros, amperímetros ou a medida das cargas."
     ]
   },
   "seeAlso": [
+    "isine",
     "vdc",
-    "transformer"
+    "transformer3ph"
   ],
   "todo": [
-    "Confirmar se «Vpk» é pico fase-neutro nas trifásicas e a sequência de fases (a, b, c).",
-    "Confirmar o nome exibido de Vpk no inspetor."
+    "Confirmar o instante exato em que a versão controlada aplica o sinal com o acoplamento preditivo ligado (o código usa a média do sinal no passo nesse modo)."
   ]
 }

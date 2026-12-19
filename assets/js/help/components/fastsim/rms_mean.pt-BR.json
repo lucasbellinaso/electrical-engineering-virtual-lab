@@ -1,0 +1,106 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "rms_mean",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Valor eficaz / média",
+  "summary": "Calcula o valor eficaz (RMS) e o valor médio de um sinal escalar. Quatro métodos: janela fixa de 200 ms (padrão), média móvel de um ciclo ou de meio ciclo, e filtro passa-baixa. Uso didático: não é um instrumento classe A ou S da IEC 61000-4-30.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real escalar (largura 1)",
+      "unit": "a do sinal ligado (V, A…)",
+      "text": "Sinal medido. Vetor é erro de compilação: para várias fases use um bloco por fase (com um separador antes).",
+      "example": "u=va"
+    },
+    {
+      "id": "rms",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "a de u",
+      "text": "Valor eficaz. Existe com «Saídas» = ambas (padrão) ou só RMS; no símbolo, marcado RMS.",
+      "example": "rms=Va_rms"
+    },
+    {
+      "id": "mean",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "a de u",
+      "text": "Valor médio (componente CC). Existe com «Saídas» = ambas ou só média; no símbolo, marcado x̄.",
+      "example": "mean=Va_med"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "outputs": "Quais saídas têm pino: ambas (padrão), só o RMS ou só a média. O cálculo é o mesmo; trocar entre «só RMS» e «só média» leva o fio para o pino que fica.",
+      "method": "Janela: leituras de janelas consecutivas sem sobreposição, atualizadas só no fim de cada janela (leitura estável, lenta). Ciclo completo: média móvel sobre o último período 1/f1, atualizada a cada passo (exata em regime para sinal periódico de frequência f1, com atraso de um ciclo). Meio ciclo: o mesmo sobre 1/(2·f1), mais rápido, mas só correto sem componente CC e com simetria de meia onda. Passa-baixa: filtra u e u², não precisa de f1, mas deixa ondulação.",
+      "f1": {
+        "text": "Frequência fundamental do sinal medido (Hz). Define o ciclo dos métodos ciclo completo e meio ciclo e a janela automática. Deve ser a frequência real do sinal: se não for, a leitura oscila.",
+        "example": "50"
+      },
+      "window": {
+        "text": "Duração da janela do método Janela (s). 0 = automática: 12 ciclos a 60 Hz e 10 ciclos nas outras frequências (200 ms a 50 e a 60 Hz). Uma janela que não contém um número inteiro de ciclos de f1 é usada assim mesmo, com aviso (a leitura oscila).",
+        "example": "0.1"
+      },
+      "tau": {
+        "text": "Constante de tempo τ do filtro passa-baixa (s). τ pequeno: resposta rápida e ondulada; τ grande: lenta e limpa. Para um sinal de 60 Hz, valores de 20 a 100 ms são comuns.",
+        "example": "0.05"
+      },
+      "order": "Ordem do passa-baixa: 1 (um estágio) ou 2 (dois estágios iguais em cascata, com o mesmo τ: menos ondulação, resposta mais lenta)."
+    },
+    "equations": [
+      {
+        "tex": "\\int_{t_{k-1}}^{t_k} u\\,dt = h\\,\\frac{u_{k-1} + u_k}{2}, \\qquad \\int_{t_{k-1}}^{t_k} u^2\\,dt = h\\,\\frac{u_{k-1}^2 + u_{k-1}u_k + u_k^2}{3}, \\qquad h = t_k - t_{k-1}",
+        "text": "Integrais de cada passo, com u linear entre as amostras (exatas para essa aproximação; passo variável é aceito). São usadas pelos métodos de janela, ciclo completo e meio ciclo."
+      },
+      {
+        "tex": "\\bar u_m = \\frac{1}{W}\\int_{mW}^{(m+1)W} u\\,dt, \\qquad U_{rms,m} = \\sqrt{\\frac{1}{W}\\int_{mW}^{(m+1)W} u^2\\,dt}",
+        "text": "Método Janela: janelas consecutivas de duração $W$ a partir de $t = 0$, sem sobreposição. A leitura da janela $m$ aparece no fim dela e fica constante até o fim da seguinte. Um passo que cruza a fronteira é cortado por interpolação linear. Na primeira janela divide pelo tempo já coberto, então mostra o valor parcial com o transitório."
+      },
+      {
+        "tex": "W = \\begin{cases} 12/f_1, & \\text{window} = 0,\\ f_1 = 60\\ \\text{Hz} \\\\ 10/f_1, & \\text{window} = 0,\\ \\text{outras } f_1 \\\\ \\text{window}, & \\text{window} > 0 \\end{cases}",
+        "text": "Duração da janela. Com 50 ou 60 Hz a janela automática é 200 ms."
+      },
+      {
+        "tex": "\\bar u = \\frac{1}{H}\\sum_{j} \\int_{\\text{passo } j} u\\,dt, \\qquad U_{rms} = \\sqrt{\\frac{1}{H}\\sum_{j} \\int_{\\text{passo } j} u^2\\,dt}, \\qquad H = \\sum_j h_j \\ge T",
+        "text": "Ciclo completo ($T = 1/f_1$) e meio ciclo ($T = 1/(2f_1)$): média móvel sobre os passos mais recentes que cobrem pelo menos $T$ (buffer circular; $H$ passa de $T$ em menos de um passo), atualizada a cada passo. Enquanto $t < T$, a média é sobre o tempo já simulado."
+      },
+      {
+        "tex": "\\alpha = e^{-h/\\tau}, \\qquad m_1 \\leftarrow \\alpha\\, m_1 + (1-\\alpha)\\,\\frac{u_{k-1} + u_k}{2}, \\qquad q_1 \\leftarrow \\alpha\\, q_1 + (1-\\alpha)\\,\\frac{u_{k-1}^2 + u_k^2}{2}",
+        "text": "Passa-baixa de 1ª ordem, $1/(\\tau s + 1)$, aplicado a $u$ e a $u^2$ (discretização exponencial com a média do passo como entrada). Começa de zero. Média $= m_1$, RMS $= \\sqrt{q_1}$."
+      },
+      {
+        "tex": "m_2 \\leftarrow \\alpha\\, m_2 + (1-\\alpha)\\, m_1, \\qquad q_2 \\leftarrow \\alpha\\, q_2 + (1-\\alpha)\\, q_1, \\qquad \\bar u = m_2, \\quad U_{rms} = \\sqrt{q_2}",
+        "text": "Ordem 2: um segundo estágio igual em cascata, $1/(\\tau s + 1)^2$. Para uma senoide, $u^2$ tem componente em $2f_1$, que aparece atenuada como ondulação no RMS."
+      }
+    ],
+    "notes": [
+      "Sem passagem direta: a saída no passo k reflete as amostras até o passo anterior. Todas as saídas começam em 0.",
+      "Meio ciclo com componente CC ou harmônicos pares dá leitura errada, sem erro nem aviso (a média de meio ciclo de uma senoide não é zero).",
+      "Avisos: simulação mais curta que a janela (só valor parcial); janela em segundos sem número inteiro de ciclos; ciclo com menos de 2 passos. Com passo variável muito pequeno o buffer do ciclo pode passar de 5 milhões de segmentos, o que é erro.",
+      "Para realimentação de controle prefira ciclo completo ou passa-baixa: o método Janela entrega a leitura com atraso de uma a duas janelas.",
+      "O voltímetro e o amperímetro têm a sua própria análise por período (média, RMS e integrais gravadas no Workspace); este bloco dá o valor como sinal, para usar no diagrama."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Tensão eficaz por ciclo completo",
+      "text": "Senoide de 311 V de pico a 60 Hz: depois do primeiro ciclo (16,7 ms) a saída vr fica em 311/√2 ≈ 219,9 V e vm em 0.",
+      "code": "S1 = sine(y=v, amp=311, f=60)\nRMS1 = rms_mean(u=v, rms=vr, mean=vm, method='fullcycle', f1=60)"
+    },
+    {
+      "title": "Só o RMS, filtro de 2ª ordem",
+      "text": "Leitura contínua sem precisar de f1, com τ = 20 ms.",
+      "code": "S1 = sine(y=v, amp=311, f=60)\nRMS1 = rms_mean(u=v, rms=vr, outputs='rms', method='lowpass', tau=0.02, order='2')"
+    }
+  ],
+  "seeAlso": [
+    "power_meter",
+    "voltmeter",
+    "ammeter"
+  ],
+  "todo": []
+}

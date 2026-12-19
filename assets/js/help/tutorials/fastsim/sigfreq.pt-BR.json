@@ -1,0 +1,110 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "sigfreq",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Frequência do sinal (sigfreq)",
+  "summary": "Mede a frequência e o período de um sinal simulado, por cruzamentos pela média (padrão) ou pelo pico da FFT. O item **Frequência do sinal** da lista **Análises ▾** escreve `[s_f, s_T] = sigfreq(t, s, ...)` e uma linha que imprime $f$ em Hz e $T$ em s.",
+  "where": "Aba **Scripts** → subaba **Pós-processamento (post)** → botão **Análises ▾** → **Frequência do sinal**. Precisa de uma simulação no tempo já feita.",
+  "keywords": [
+    "frequência",
+    "período",
+    "sigfreq",
+    "cruzamento por zero",
+    "cruzamentos pela média",
+    "pico da FFT",
+    "oscilação",
+    "Análises"
+  ],
+  "sections": [
+    {
+      "title": "Para que serve",
+      "text": "Dá um único valor de frequência para o trecho escolhido. Serve para conferir o que o circuito realmente faz e para descobrir a $f_1$ certa antes de medir harmônicos (`thd`) ou de medir sobre períodos inteiros (`winstats` com `'f'`).",
+      "items": [
+        "Frequência de um oscilador, de um ciclo limite (por exemplo o de van der Pol) ou de um conversor ressonante.",
+        "Frequência elétrica de um gerador ou de um motor em regime, para comparar com a velocidade.",
+        "Frequência da oscilação amortecida de um circuito RLC ou de uma malha de controle depois de um degrau."
+      ]
+    },
+    {
+      "title": "Passo a passo na interface",
+      "steps": [
+        "Grave o sinal (Sonda ou Scope) e rode uma simulação no tempo com vários períodos do sinal.",
+        "Em **Scripts** → **Pós-processamento (post)**, clique em **Análises ▾** → **Frequência do sinal**.",
+        "Escolha o **Sinal**, o **Método** e, se quiser, **A partir de (s)**.",
+        "Clique em **Inserir no script**. Para `vout` ficam as variáveis `vout_f` (Hz) e `vout_T` (s) e a linha «vout: f = … Hz, T = … s» na saída.",
+        "Rode o post (▶ ou nova simulação)."
+      ]
+    },
+    {
+      "title": "O que cada campo faz",
+      "items": [
+        "**Sinal**: um sinal gravado no vetor de tempo principal `t`.",
+        "**A partir de (s)** → `'tstart'`: o trecho vai desse instante ao fim; vazio usa o sinal todo. Só no código há também `'tend'`.",
+        "**Método** → **Cruzamentos pela média** (padrão; o código não escreve a opção) ou **Pico da FFT** (`'method', 'fft'`).",
+        "Saídas: `[f, T] = sigfreq(t, x, ...)`, com $f$ em Hz e $T = 1/f$ em s. Sem frequência mensurável, as duas são NaN e aparece um aviso."
+      ]
+    },
+    {
+      "title": "A matemática: cruzamentos pela média",
+      "text": "Função `signalFrequency` de `assets/js/core/spectrum.js`, método `'zerocross'`. Conta os cruzamentos para cima pelo valor médio do trecho, com histerese para não contar o mesmo cruzamento duas vezes por causa de ruído ou ondulação.",
+      "equations": [
+        {
+          "tex": "\\bar x = \\frac{1}{t_b - t_a}\\int_{t_a}^{t_b} x\\,dt, \\qquad x_{pp} = \\max x - \\min x, \\qquad h = 0{,}05\\, x_{pp}",
+          "text": "Média e pico a pico do trecho (as mesmas integrais de `winstats`) e a histerese de 5 % do pico a pico. Se $x_{pp} = 0$ (sinal constante), o resultado é NaN."
+        },
+        {
+          "tex": "\\text{conta em } i \\ \\text{se}\\ \\ x_{i-1} < \\bar x \\le x_i \\ \\ \\text{e o detector está armado}; \\qquad \\text{rearma quando } x_i < \\bar x - h",
+          "text": "O detector começa armado se a primeira amostra está abaixo da média. Depois de contar um cruzamento ele desarma e só volta a contar quando o sinal desce abaixo de $\\bar x - h$."
+        },
+        {
+          "tex": "\\tau_c = t_{i-1} + \\frac{\\bar x - x_{i-1}}{x_i - x_{i-1}}\\left(t_i - t_{i-1}\\right)",
+          "text": "Instante de cada cruzamento, por interpolação linear entre as duas amostras."
+        },
+        {
+          "tex": "T = \\frac{\\tau_{C} - \\tau_{1}}{C - 1}, \\qquad f = \\frac{1}{T}",
+          "text": "Período médio entre o primeiro e o último dos $C$ cruzamentos (precisa de $C \\ge 2$)."
+        }
+      ]
+    },
+    {
+      "title": "A matemática: pico da FFT",
+      "text": "Método `'fft'`: o trecho é reamostrado em passo constante (se preciso), a média é removida e o espectro de amplitude é calculado com a janela Hann, como em `fftplot`. Procura-se a maior raia $k^\\ast \\ge 1$ e refina-se a posição do pico com uma parábola pelas três raias em volta.",
+      "equations": [
+        {
+          "tex": "k^\\ast = \\arg\\max_{k \\ge 1} A_k, \\qquad \\delta = \\frac{1}{2}\\,\\frac{A_{k^\\ast-1} - A_{k^\\ast+1}}{A_{k^\\ast-1} - 2A_{k^\\ast} + A_{k^\\ast+1}}, \\qquad f = \\left(k^\\ast + \\delta\\right) \\Delta f, \\qquad T = \\frac{1}{f}",
+          "text": "$A_k$ são as amplitudes da FFT (janela Hann) e $\\Delta f = f_s/N$ a resolução; $\\delta$ fica entre −0,5 e 0,5 raia. A parábola é ajustada nas amplitudes lineares."
+        }
+      ]
+    },
+    {
+      "title": "Exemplo resolvido: quando cada método acerta",
+      "text": "Três sinais de teste. **1)** 60 Hz com 3ª harmônica e média 1, de 0,05 s ao fim: cruzamentos dão 60,0000 Hz e o pico da FFT 59,997 Hz. Com início em 0,02 s (4,8 períodos), os cruzamentos continuam em 60,000 Hz, mas o pico da FFT vai para 60,55 Hz, porque a raia mais alta fica a 12,5 Hz das vizinhas. **2)** Uma oscilação de 1 kHz amortecida, $e^{-t/4\\,\\text{ms}}\\sin(2\\pi\\,1000\\,t)$: a média do trecho não é o centro da oscilação, que decai, e os cruzamentos dão 997,8 Hz; o pico da FFT dá 999,98 Hz. **3)** 3 de pico em 60 Hz mais 5 de pico em 600 Hz: os dois métodos dão 600 Hz, porque medem a oscilação dominante, não a «fundamental» que você tinha em mente. **4)** 5 de pico em 60 Hz com uma ondulação de 0,5 de pico em 3 kHz: os cruzamentos dão 120 Hz (contam dois cruzamentos por período, veja os cuidados) e o pico da FFT dá 60,000 Hz.",
+      "code": "ts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts);\n[f1, T1] = sigfreq(ts, xs, 'tstart', 0.05);\nf1b = sigfreq(ts, xs, 'tstart', 0.05, 'method', 'fft');\nfprintf('1) cruzamentos: %.4f Hz (T = %g s); FFT: %.3f Hz\\n', f1, T1, f1b);\ntd = (0:1e-6:0.01)';\nyd = exp(-td/0.004).*sin(2*pi*1000*td);\nfprintf('2) cruzamentos: %.1f Hz; FFT: %.2f Hz\\n', sigfreq(td, yd), sigfreq(td, yd, 'method', 'fft'));\nzs = 3*sin(2*pi*60*ts) + 5*sin(2*pi*600*ts);\nfprintf('3) cruzamentos: %.1f Hz; FFT: %.1f Hz\\n', sigfreq(ts, zs), sigfreq(ts, zs, 'method', 'fft'));\nt4 = (0:1e-6:0.1)';\nw4 = 5*sin(2*pi*60*t4) + 0.5*sin(2*pi*3000*t4);\nfprintf('4) cruzamentos: %.1f Hz; FFT: %.3f Hz\\n', sigfreq(t4, w4), sigfreq(t4, w4, 'method', 'fft'));"
+    },
+    {
+      "title": "No seu modelo",
+      "text": "Frequência da tensão `va` de um gerador em regime, usada em seguida para medir harmônicos sobre períodos inteiros da frequência real.",
+      "code": "% Frequencia de va\n[va_f, va_T] = sigfreq(t, va, 'tstart', 0.5);\nfprintf('va: f = %g Hz, T = %g s\\n', va_f, va_T);\nfigure;\nthd(t, va, va_f, 15, 'tstart', 0.5);"
+    },
+    {
+      "title": "Cuidados",
+      "notes": [
+        "Com menos de 2 cruzamentos para cima no trecho (sinal constante, menos de um período, trecho curto demais), o resultado é NaN e aparece o aviso «não foi possível medir a frequência (menos de 2 cruzamentos ascendentes pela média na janela)». O mesmo aviso aparece quando o método FFT não acha pico.",
+        "Os cruzamentos são precisos quando o trecho tem muitos períodos e a média é estável. Transitório, deriva ou decaimento deslocam a média e o resultado: comece o trecho em regime.",
+        "O pico da FFT depende da resolução $\\Delta f \\approx 1/T_{\\text{trecho}}$; a parábola melhora, mas com poucos períodos o erro ainda aparece (60,55 Hz em vez de 60 Hz no exemplo 1, com 4,8 períodos). Prefira trechos longos.",
+        "Os dois métodos medem a oscilação que domina: os cruzamentos acompanham a componente que mais faz o sinal cruzar a média; a FFT, a de maior amplitude. Uma ondulação de chaveamento grande pode ser o que é medido.",
+        "A histerese de 5 % do pico a pico só segura ondulações pequenas. Na descida, uma ondulação rápida pode levar o sinal abaixo de $\\bar x - h$ e de volta acima da média, e isso conta como mais um cruzamento para cima: no exemplo 4, 0,5 de pico em 3 kHz sobre 5 de pico em 60 Hz já dá 120 Hz pelos cruzamentos (com 0,2 de pico dá 60 Hz). Nesses casos use o método **Pico da FFT** ou filtre o sinal antes.",
+        "O método FFT tem o mesmo limite de tamanho de `fftplot`: no máximo 524 288 amostras de passo constante no trecho (cerca de 0,52 s com passo de 1 µs). Acima disso há erro; encurte o trecho com `'tstart'`.",
+        "É um valor único para o trecho todo. Para acompanhar uma frequência que varia durante a simulação, use o bloco PLL (`pll`)."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "thd",
+    "winstats",
+    "fft",
+    "pll"
+  ]
+}

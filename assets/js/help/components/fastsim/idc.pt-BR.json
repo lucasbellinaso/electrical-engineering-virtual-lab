@@ -5,33 +5,56 @@
   "lang": "pt-BR",
   "status": "draft-for-review",
   "title": "Fonte CC de corrente",
-  "summary": "Fonte de corrente constante entre dois terminais.",
+  "summary": "Fonte de corrente constante ideal: força a corrente $I$ a atravessá-la de p para n (sentido da seta), qualquer que seja a tensão.",
   "ports": [
     {
       "id": "p",
       "kind": "elétrica",
-      "text": "Terminal 1."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal de onde sai a seta: a corrente $I$ entra na fonte por p (sai do circuito externo neste nó).",
+      "example": "p=0"
     },
     {
       "id": "n",
       "kind": "elétrica",
-      "text": "Terminal 2."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal para onde aponta a seta: a corrente $I$ sai da fonte por n e entra no circuito externo.",
+      "example": "n=a"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "i_{p \\to n} = I",
+      "text": "Corrente que atravessa a fonte de p para n. A tensão $v_p - v_n$ é a que o circuito impõe. Na matriz nodal a fonte é uma injeção de corrente: $-I$ no nó p e $+I$ no nó n."
     }
   ],
   "variations": {},
   "common": {
     "params": {
-      "I": "Valor da corrente."
+      "I": {
+        "text": "Valor da corrente (pode ser negativo, o que inverte o sentido). Número ou expressão / variável do script de inicialização.",
+        "example": "2"
+      },
+      "measure": "Medida gravada no Workspace sem mudar o diagrama: «v» grava a tensão $v_p - v_n$ como `V_<id>`; «i» insere um amperímetro em série no terminal p e grava a corrente que atravessa a fonte de p para n como `I_<id>`; «vi» grava as duas."
     },
     "notes": [
-      "Uma fonte de corrente ideal não fixa a diferença de potencial: ela não fornece referência. Cada região do circuito ainda precisa de um terra."
+      "Uma fonte de corrente ideal não fixa a diferença de potencial: ela não fornece referência. Cada região do circuito ainda precisa de um terra.",
+      "Fonte de corrente em série com um indutor ou com outra fonte de corrente deixa a rede singular (FASTSIM_SINGULAR); com um terminal solto, o nó fica sem referência (FASTSIM_MISSING_REFERENCE). Ofereça um caminho à corrente (por exemplo, um resistor em paralelo ou rpar no indutor)."
     ]
   },
+  "examples": [
+    {
+      "title": "Corrente injetada num resistor",
+      "text": "Com p no terra e n no nó a, os 2 A entram no nó a e o resistor de 10 Ω fica com $v_a = +20$ V. A medida «v» da fonte grava `V_I1` = $v_p - v_n$ = −20 V.",
+      "code": "I1 = idc(p=0, n=a, I=2, measure='vi')\nR1 = resistor(p=a, n=0, R=10, measure='v')"
+    }
+  ],
   "seeAlso": [
     "vdc",
+    "isine",
     "ground"
   ],
-  "todo": [
-    "Confirmar o sentido da corrente em relação aos terminais."
-  ]
+  "todo": []
 }

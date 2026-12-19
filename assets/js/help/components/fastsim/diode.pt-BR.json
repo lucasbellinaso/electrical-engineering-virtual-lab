@@ -5,93 +5,192 @@
   "lang": "pt-BR",
   "status": "draft-for-review",
   "title": "Diodo",
-  "summary": "Diodo entre ânodo (a) e cátodo (k), em três níveis de modelo: ideal, básico e curva exponencial.",
+  "summary": "Diodo entre ânodo (a) e cátodo (k), em três níveis de modelo: ideal, básico (linear por partes, com perdas e junção térmica opcionais) e curva exponencial de Shockley aproximada por tabela.",
   "selector": {
     "kind": "level",
-    "note": "Lista «Nível do modelo»: nível 1 e 2 são o mesmo tipo (diode) com level=ideal|basic; o nível 3 é o tipo diode_curve."
+    "note": "Lista «Nível do modelo»: os níveis 1 e 2 são o mesmo tipo (diode) com level=ideal|basic; o nível 3 é o tipo diode_curve. Trocar o nível mantém os fios."
   },
   "ports": [
     {
       "id": "a",
       "kind": "elétrica",
-      "text": "Ânodo."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Ânodo. A tensão do diodo é $v_D = v_a - v_k$ e a corrente $i_D$ é positiva do ânodo para o cátodo (sentido de condução).",
+      "example": "a=ac"
     },
     {
       "id": "k",
       "kind": "elétrica",
-      "text": "Cátodo."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Cátodo.",
+      "example": "k=dc"
     },
     {
       "id": "j",
       "kind": "térmica",
-      "text": "Pino térmico da junção; só existe com térmica «com pino»."
+      "var": "nó térmico (temperatura)",
+      "unit": "°C (o fluxo de calor que sai pelo pino é em W)",
+      "text": "Pino térmico: o nó da caixa (encapsulamento) do diodo. Aparece no símbolo com «Térmica» = «com pino»; com «por rótulo» o mesmo nó é a rede térmica escrita em «Rede térmica». A perda média do diodo entra na junção e chega a este nó através de $R_{th,jc}$. Só tem efeito no nível 2: no nível 1 o pino é ignorado (sem perdas) e o nível 3 não o tem.",
+      "example": "j=hs (ligado a um dissipador, heatsink)"
     }
   ],
   "variations": {
     "ideal": {
       "type": "diode",
       "label": "Nível 1 · Ideal",
-      "summary": "Diodo ideal. Os campos do nível 2 não aparecem.",
+      "summary": "Diodo ideal: conduz com corrente direta e bloqueia com tensão reversa, sem queda de tensão nem perdas. O motor usa internamente $R_{on} = 1\\,\\mu\\Omega$, $R_{off} = 1\\,\\text{G}\\Omega$ e $V_f = 0$; os campos do nível 2 ficam ocultos e são ignorados.",
       "params": {},
-      "notes": []
+      "equations": [
+        {
+          "tex": "i_D = \\begin{cases} \\dfrac{v_D}{R_{on}}, & \\text{conduzindo} \\\\[6pt] \\dfrac{v_D}{R_{off}}, & \\text{bloqueado} \\end{cases} \\qquad R_{on} = 10^{-6}\\,\\Omega,\\quad R_{off} = 10^{9}\\,\\Omega",
+          "text": "O diodo ideal é o mesmo elemento linear por partes do nível 2 com $V_f = 0$ e resistências extremas (só para a matriz da rede não ficar singular). As condições de comutação são as das «Equações comuns»."
+        }
+      ],
+      "notes": [
+        "Com «Térmica» = «com pino» o pino j aparece no símbolo, mas no nível 1 ele não é usado: não há perdas, Tj nem séries Ploss/Tj."
+      ]
     },
     "basic": {
       "type": "diode",
       "label": "Nível 2 · Básico",
-      "summary": "Diodo com resistência de condução, queda de tensão e resistência de bloqueio; opcionalmente com perdas e junção térmica.",
+      "summary": "Diodo linear por partes: resistência $R_{on}$ em série com a queda $V_f$ quando conduz e resistência $R_{off}$ quando bloqueia. Com a térmica ligada ganha perdas de condução, energia de recuperação reversa, junção térmica e parâmetros que variam com a temperatura.",
       "params": {
-        "Ron": "Resistência em condução.",
-        "Roff": "Resistência em bloqueio.",
-        "Vf": "Queda de tensão direta.",
-        "thermal": "Escolhe a conexão térmica: com pino térmico (aparece o pino j no símbolo), por rótulo (sem pino; a rede térmica é o nome escrito em «Rede térmica») ou sem dinâmica térmica (sem perdas térmicas nem Tj).",
-        "thermalNet": "Nome da rede térmica, como um rótulo de fio. Só aparece com a opção «por rótulo».",
-        "Err": "Energia de recuperação reversa por comutação, na tensão e corrente de referência. Só com térmica ligada.",
-        "Vref": "Tensão de referência da energia de comutação. Só com térmica ligada.",
-        "Iref": "Corrente de referência da energia de comutação. Só com térmica ligada.",
-        "Rth_jc": "Resistência térmica junção-caixa. Só aparece com térmica ligada.",
-        "Cth_j": "Capacitância térmica da junção. Só aparece com térmica ligada.",
-        "Tj0": "Temperatura inicial da junção. Só aparece com térmica ligada.",
-        "T2": "Segunda temperatura dos valores «em duas temperaturas». Vazio = sem variação com a temperatura; os parâmetros principais valem na primeira temperatura (T1, padrão 25 °C).",
-        "measureP": "«Medir perdas»: grava a série de perdas do componente (<id>.Ploss) para a Workspace. Desligada por padrão, para não ocupar memória.",
-        "measureTj": "«Medir temperatura de junção»: grava a série de Tj (<id>.Tj). Desligada por padrão.",
-        "bRr": "Expoente da recuperação reversa (dependência com a temperatura). Só com térmica ligada.",
-        "symbolStyle": "Estilo do símbolo: diodo padrão, Schottky, Zener ou TVS. Muda só o desenho, nunca o modelo."
+        "Ron": {"text": "Resistência em condução (inclinação da reta acima de $V_f$). É também a resistência usada nas perdas de condução ($R_{on}\\,i_D^2$).", "example": "10e-3"},
+        "Roff": {"text": "Resistência em bloqueio (corrente de fuga $v_D/R_{off}$). Use um valor grande, mas finito: evita nó flutuante.", "example": "1e7"},
+        "Vf": {"text": "Queda de tensão direta: o diodo passa a conduzir quando $v_D > V_f$ e, conduzindo, vale $v_D = V_f + R_{on}\\,i_D$.", "example": "0.7"},
+        "Err": {"text": "Energia de recuperação reversa por desligamento, medida na tensão Vref e na corrente Iref (valor em T1). Só aparece com a térmica ligada.", "example": "1e-4"},
+        "Vref": {"text": "Tensão de referência de Err (tensão reversa do ensaio do fabricante). Só com a térmica ligada.", "example": "400"},
+        "Iref": {"text": "Corrente de referência de Err (corrente direta do ensaio). Só com a térmica ligada.", "example": "20"},
+        "Rth_jc": {"text": "Resistência térmica junção-caixa, entre o nó interno da junção e o pino j. Com 0 a junção é o próprio pino j. Só com a térmica ligada.", "example": "1"},
+        "Cth_j": {"text": "Capacitância térmica da junção, ligada da junção à referência térmica. Com 0 (padrão) não há capacitor: a junção responde na hora à perda média, $T_j = T_c + R_{th,jc} P$. Só com a térmica ligada.", "example": "0.01"},
+        "Tj0": {"text": "Temperatura inicial da junção: tensão inicial do capacitor $C_{th,j}$. Só tem efeito com $C_{th,j} > 0$. Só com a térmica ligada.", "example": "25"},
+        "measureP": "«Medir perdas»: grava a perda média do diodo em cada passo térmico como a série `<id>.Ploss` (no script de saída, `<id>_Ploss`, em W). Desligada por padrão, para não ocupar memória; o cálculo térmico é o mesmo sem ela.",
+        "measureTj": "«Medir temperatura de junção»: grava a série `<id>.Tj` (no script de saída, `<id>_Tj`, em °C). Desligada por padrão.",
+        "T1": {"text": "Primeira temperatura de junção: a temperatura em que valem Vf, Ron e Err. Só aparece com a térmica ligada.", "example": "25"},
+        "T2": {"text": "Segunda temperatura (texto). Vazio = sem variação com a temperatura. Com um número diferente de T1, os valores Vf_2, Ron_2 e Err_2 valem em T2 e o motor interpola em linha reta entre T1 e T2 (e extrapola fora). T2 igual a T1 ou não numérico é erro.", "example": "125"},
+        "Vf_2": {"text": "Queda direta $V_f$ na temperatura T2. Só é usada com T2 preenchido.", "example": "0.6"},
+        "Ron_2": {"text": "Resistência em condução na temperatura T2. Só é usada com T2 preenchido.", "example": "15e-3"},
+        "Err_2": {"text": "Energia de recuperação reversa na temperatura T2 (em Vref e Iref). Só é usada com T2 preenchido.", "example": "1.5e-4"},
+        "bRr": {"text": "Expoente da corrente na energia de recuperação: $E = E_{rr}\\,(|v|/V_{ref})\\,(|i|/I_{ref})^{b_{rr}}$. Com 1 (padrão) a energia é proporcional à corrente.", "example": "0.6"}
       },
+      "equations": [
+        {
+          "tex": "i_D = \\begin{cases} \\dfrac{v_D - V_f}{R_{on}}, & \\text{conduzindo} \\\\[6pt] \\dfrac{v_D}{R_{off}}, & \\text{bloqueado} \\end{cases}",
+          "text": "Modelo linear por partes (PWL). Conduzindo, o diodo entra na matriz da rede (MNA) como um equivalente de Norton: condutância $1/R_{on}$ em paralelo com uma fonte de corrente $V_f/R_{on}$ (na coluna constante do sistema). Cada combinação de estados de chaves e diodos é uma topologia, montada e discretizada uma vez e guardada em cache."
+        },
+        {
+          "tex": "P_{cond} = V_f\\,|i_D| + R_{on}\\,i_D^2 \\qquad (i_D > 0)",
+          "text": "Perda de condução instantânea, só com a térmica ligada. O compilador monta o diodo com térmica com a mesma rotina do IGBT, com a porta sempre desligada: o diodo é o «diodo antiparalelo» desse IGBT, com $r_f = R_{on}$."
+        },
+        {
+          "tex": "E_{rec} = E_{rr}\\,\\frac{|v_D|}{V_{ref}}\\left(\\frac{|i_D^{-}|}{I_{ref}}\\right)^{b_{rr}}",
+          "text": "Energia de recuperação reversa, somada uma vez quando o diodo deixa de conduzir: $i_D^{-}$ é a corrente direta antes do desligamento (no passo anterior) e $v_D$ a tensão logo depois. O diodo é dado como desligado quando a corrente direta cai abaixo de $10^{-6} I_{ref}$. A dinâmica da recuperação (corrente reversa, $t_{rr}$) não é simulada: só a energia entra nas perdas."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Retificador de meia onda",
+          "text": "Fonte de 311 V de pico em 60 Hz, diodo do nível 2 e carga de 100 Ω; a opção `measure='v'` do resistor grava a tensão retificada como `V_R1`.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=311, f=60)\nD1 = diode(a=a, k=b, Vf=0.7, Ron=10e-3)\nR1 = resistor(p=b, n=0, R=100, measure='v')"
+        },
+        {
+          "title": "Diodo com junção térmica e dissipador",
+          "text": "O pino j vai a um dissipador (40 °C de ambiente). As séries `D1_Ploss` e `D1_Tj` ficam na Workspace porque as opções de medida estão marcadas.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=311, f=60)\nD1 = diode(a=a, k=b, thermal='pin', j=hs, Rth_jc=1, Cth_j=0.01, measureP=true, measureTj=true)\nR1 = resistor(p=b, n=0, R=10)\nHS1 = heatsink(p=hs, Rth=2, Cth=50, Tamb=40)"
+        }
+      ],
       "notes": [
-        "Com térmica, a perda de condução é Vf·i + Ron·i² e a de comutação vem de Err, escalada por |v|/Vref e |i|/Iref.",
-        "Um diodo isolado sem térmica não tem pino nem perdas."
+        "Sem térmica («Sem dinâmica térmica», o padrão do diodo) não há pino j, perdas nem Tj.",
+        "A rede não usa Err: as perdas só aquecem a junção. Já Ron e Vf mudam com a temperatura (com T2 preenchido) e esse efeito volta para a rede, como descrito nas «Equações comuns».",
+        "Com «por rótulo» e «Rede térmica» vazia, o compilador não liga a junção a nenhuma rede: o diodo fica sem térmica."
       ]
     },
     "curve": {
       "type": "diode_curve",
       "label": "Nível 3 · Curva exponencial (PWL)",
-      "summary": "Diodo de Shockley, i = Is·(e^(v/(n·Vt)) − 1), aproximado por uma tabela linear por partes.",
+      "summary": "Diodo de Shockley, $i = I_s\\,(e^{v/(n V_t)} - 1)$, amostrado uma vez, na compilação, numa tabela linear por partes. Sem perdas nem térmica.",
       "params": {
-        "Is": "Corrente de saturação reversa.",
-        "n": "Fator de idealidade.",
-        "Vt": "Tensão térmica (≈ 25,85 mV a 300 K).",
-        "range": "Faixa [mín máx] de tensão em que a curva é amostrada.",
-        "segments": "Número de segmentos da aproximação.",
-        "gmin": "Condutância mínima somada à curva (padrão 1e-12 S); evita nó flutuante com o diodo bloqueado."
+        "Is": {"text": "Corrente de saturação reversa; precisa ser maior que zero.", "example": "1e-12"},
+        "n": {"text": "Fator de idealidade (em geral entre 1 e 2); precisa ser maior que zero.", "example": "1.8"},
+        "Vt": {"text": "Tensão térmica $V_t = kT/q$ (≈ 25,85 mV a 300 K); precisa ser maior que zero.", "example": "25.85e-3"},
+        "range": {"text": "Faixa [mín máx] de tensão em que a curva é amostrada. Fora dela valem os segmentos extremos, prolongados em linha reta.", "example": "[-1 0.9]"},
+        "segments": {"text": "Número de segmentos uniformes da aproximação (a tabela tem segments + 1 pontos).", "example": "128"},
+        "gmin": {"text": "Condutância mínima somada à curva ($g_{min}\\,v$); evita nó flutuante com o diodo bloqueado.", "example": "1e-12"}
       },
+      "equations": [
+        {
+          "tex": "i = I_s\\left(e^{\\,v/(n V_t)} - 1\\right) + g_{min}\\,v, \\qquad v = v_a - v_k",
+          "text": "Curva de Shockley mais a condutância mínima."
+        },
+        {
+          "tex": "v_j = v_{min} + j\\,\\frac{v_{max} - v_{min}}{N}, \\quad i_j = I_s\\left(e^{\\,v_j/(n V_t)} - 1\\right), \\quad j = 0, \\dots, N",
+          "text": "Amostragem uniforme na faixa `range` com $N$ = `segments` segmentos."
+        },
+        {
+          "tex": "i = s_j\\,v + c_j, \\quad s_j = \\frac{i_{j+1} - i_j}{v_{j+1} - v_j}, \\quad c_j = i_j - s_j v_j \\quad (v_j \\le v \\le v_{j+1})",
+          "text": "Em cada segmento o diodo é um Norton (condutância $s_j$ e fonte $c_j$). O segmento ativo é decidido pela tensão no fim do passo: se ela saiu do segmento, o motor troca de segmento e refaz o passo (até maxSwitchIter vezes); o segmento inicial é o de $v = 0$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Retificador com diodo exponencial",
+          "text": "Retificador de meia onda de 5 V de pico com a curva exponencial em 128 segmentos.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=5, f=60)\nD1 = diode_curve(a=a, k=b, Is=1e-12, n=1, segments=128)\nR1 = resistor(p=b, n=0, R=100, measure='v')"
+        }
+      ],
       "notes": [
-        "Exemplo de erro: no ponto de operação, 8, 32 e 128 segmentos em [−1; 0,9] V dão erro relativo de 2,5e-1, 2,7e-2 e 3,1e-4.",
-        "Concentre segmentos onde a curva dobra; use passo pequeno se a tensão atravessa muitas fronteiras de segmento."
+        "Erro da tabela uniforme no ponto de operação: 8, 32 e 128 segmentos em [−1; 0,9] V dão erro relativo de 2,5e-1, 2,7e-2 e 3,1e-4.",
+        "Se a tensão atravessa uma fronteira de segmento dentro do passo, o erro é de ordem dt; use passo menor ou mais segmentos.",
+        "Uma faixa que vai muito acima da tensão de condução gera correntes enormes nos últimos pontos e segmentos largos onde importa; ajuste `range` à tensão que o diodo realmente vê.",
+        "Is, n e Vt precisam ser maiores que zero; senão a compilação para com erro."
       ]
     }
   },
   "common": {
-    "params": {},
+    "params": {
+      "level": "Nível do modelo: 1 = ideal, 2 = básico. O nível 3 (curva exponencial) troca o tipo para diode_curve, mantendo os fios.",
+      "thermal": "Conexão térmica (níveis 1 e 2): «com pino térmico» (aparece o pino j no símbolo), «por rótulo» (sem pino; a junção é ligada à rede térmica cujo nome está em «Rede térmica») ou «sem dinâmica térmica» (padrão: sem perdas nem Tj). Só no nível 2 a térmica tem efeito.",
+      "thermalNet": {"text": "Nome da rede térmica, como um rótulo de fio (letra, depois letras, dígitos ou _). Só aparece com «por rótulo».", "example": "Tcase"},
+      "symbolStyle": "Desenho do símbolo: diodo padrão, Schottky, Zener ou TVS. Muda só o desenho, nunca o modelo (um «Zener» aqui não tem tensão de ruptura).",
+      "measure": "Medida gravada na Workspace sem mudar o diagrama (todos os níveis): «v» grava $v_a - v_k$ como `V_<id>`; «i» insere um amperímetro em série no ânodo e grava a corrente do ânodo para o cátodo como `I_<id>`; «vi» grava as duas."
+    },
+    "equations": [
+      {
+        "tex": "\\text{conduzindo} \\to \\text{bloqueado se } i_D < -\\varepsilon_I, \\qquad \\text{bloqueado} \\to \\text{conduzindo se } v_D > V_f + \\varepsilon_V",
+        "text": "Condições de comutação dos níveis 1 e 2, com $\\varepsilon_I = 10^{-12}$ A e $\\varepsilon_V = 10^{-9}$ V. No início de cada passo (estados $x$ conhecidos) o motor avalia as saídas algébricas e, se algum diodo está inconsistente, troca o estado e reavalia. No fim do passo a consistência é resolvida na fronteira com os estados fixos: o novo estado vale a partir do passo seguinte. Com «Eventos de fontes, PWM e relógios» ligado e a «Localização de eventos de diodos» rápida ou precisa, o instante do cruzamento é interpolado e o passo é dividido nele."
+      },
+      {
+        "tex": "P = \\frac{1}{T_{th}}\\left(\\int_{T_{th}} P_{cond}\\,dt + \\sum E_{rec}\\right), \\qquad T_{th} = N_{th}\\,\\Delta t",
+        "text": "Nível 2 com térmica: a perda média de cada passo térmico ($N_{th}$ = decimação térmica da simulação, padrão 1000 passos elétricos) é a fonte de calor da junção e é o valor gravado em Ploss."
+      },
+      {
+        "tex": "C_{th,j}\\,\\frac{dT_j}{dt} = P - \\frac{T_j - T_c}{R_{th,jc}}, \\qquad T_j(0) = T_{j0}",
+        "text": "Junção térmica: $T_c$ é a temperatura do pino j (caixa). A rede térmica usa o mesmo método da elétrica (temperatura ↔ tensão, potência ↔ corrente, $R_{th}$ ↔ resistor, $C_{th}$ ↔ capacitor ligado à referência térmica de 0 °C) e avança um passo a cada $T_{th}$."
+      },
+      {
+        "tex": "x(T_j) = x_1 + \\frac{x_2 - x_1}{T_2 - T_1}\\,(T_j - T_1), \\qquad x \\in \\{V_f,\\ R_{on},\\ E_{rr}\\}",
+        "text": "Valores em duas temperaturas: $x_1$ é o parâmetro (em T1) e $x_2$ o valor `_2` (em T2). Interpolação linear, extrapolada fora de T1–T2, com mínimo zero ($R_{on}$ no mínimo 10 % do valor em T1)."
+      },
+      {
+        "tex": "R_{on,q} = R_{on}\\,(1 + 0{,}01\\,n_R), \\quad n_R = \\operatorname{round}\\!\\left(\\frac{R_{on}(T_j)/R_{on} - 1}{0{,}01}\\right); \\qquad V_{f,q} = V_f\\,(1 + 0{,}01\\,n_V)",
+        "text": "Na rede, $R_{on}$ e $V_f$ dependentes de $T_j$ são quantizados em degraus de 1 % ($n_V$ é calculado do mesmo modo com $V_f(T_j)/V_f$), para que cada degrau seja uma topologia em cache. Eles só mudam nos passos térmicos, com a $T_j$ do fim do passo térmico anterior (atraso de um passo térmico). As perdas usam os mesmos valores quantizados; a energia usa o valor exato."
+      }
+    ],
     "notes": [
-      "Diodos com condução inconsistente (corrente negativa em condução, tensão acima de Vf em bloqueio) são reavaliados no passo; se a inconsistência persistir, a simulação para."
+      "Diodos inconsistentes (corrente negativa em condução, tensão acima de Vf em bloqueio) são reavaliados no passo. Se a inconsistência persiste por maxSwitchIter iterações (padrão 8), a simulação para com o erro «não convergiu em 8 iterações … corrente abaixo do limite» ou «… tensão acima de Vf». Pontes de diodos ligadas a fontes ou transformadores sem indutância costumam oscilar: acrescente indutância de comutação.",
+      "O modelo não tem capacitância de junção, ruptura reversa nem corrente de recuperação: a comutação é instantânea.",
+      "Para reaproveitar os valores de uma folha de dados, um arquivo `eevl-fastsim-component` (kind diode) na pasta do projeto preenche os parâmetros do nível 2 pelo botão «Buscar na pasta»."
     ]
   },
   "seeAlso": [
     "igbt",
     "mosfet",
-    "thyristor"
+    "thyristor",
+    "resistor"
   ],
   "todo": [
-    "Confirmar o que o nível 1 (ideal) assume para Ron/Vf, e se T1 é editável no nível 2."
+    "No nível 1 (ideal) com «Térmica» = «com pino», o símbolo ainda mostra o pino j, que o modelo ignora; confirmar se o pino deveria sumir."
   ]
 }

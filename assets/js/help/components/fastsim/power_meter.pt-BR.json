@@ -1,0 +1,255 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "power_meter",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Medidor de potência (wattímetro)",
+  "summary": "Mede potência ativa, reativa e aparente, fator de potência, cos φ, energia e valores eficazes ou médios de uma tensão e uma corrente, ligado ao circuito como um wattímetro (corrente em série, tensão em paralelo) ou a dois sinais. Uma leitura por janela (200 ms por padrão); a energia é integrada passo a passo. Uso didático: não é um instrumento classe A ou S da IEC 61000-4-30.",
+  "ports": [
+    {
+      "id": "ip",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Entrada da bobina de corrente, em série com a carga: a corrente medida $i$ entra por ip e sai por in (amperímetro ideal, queda de 0 V). Só com «Entrada» = Elétrica.",
+      "example": "ip=a"
+    },
+    {
+      "id": "in",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Saída da bobina de corrente.",
+      "example": "in=b"
+    },
+    {
+      "id": "vp",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo da bobina de tensão, em paralelo (voltímetro ideal): $v = v_{vp} - v_{vn}$.",
+      "example": "vp=b"
+    },
+    {
+      "id": "vn",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo da bobina de tensão.",
+      "example": "vn=0"
+    },
+    {
+      "id": "v",
+      "kind": "sinal (entrada)",
+      "var": "real escalar",
+      "unit": "V",
+      "text": "Tensão instantânea. Só com «Entrada» = Sinais v e i (no lugar dos 4 pinos elétricos).",
+      "example": "v=vload"
+    },
+    {
+      "id": "i",
+      "kind": "sinal (entrada)",
+      "var": "real escalar",
+      "unit": "A",
+      "text": "Corrente instantânea, no sentido em que entra pelo terminal positivo da tensão (convenção de carga).",
+      "example": "i=iload"
+    },
+    {
+      "id": "P",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "W",
+      "text": "Potência ativa: média de $v\\,i$ na janela. Positiva quando a energia vai para a carga.",
+      "example": "P=p"
+    },
+    {
+      "id": "Q",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "var",
+      "text": "Potência reativa, conforme «Método de Q». Só em CA.",
+      "example": "Q=q"
+    },
+    {
+      "id": "S",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "VA",
+      "text": "Potência aparente $V_{rms} I_{rms}$. Só em CA.",
+      "example": "S=s"
+    },
+    {
+      "id": "FP",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "adimensional",
+      "text": "Fator de potência $P/S$, com todas as componentes. Só em CA.",
+      "example": "FP=fp"
+    },
+    {
+      "id": "cosphi",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "adimensional",
+      "text": "Fator de deslocamento $\\cos\\varphi_1 = P_1/S_1$, só da fundamental. Só em CA.",
+      "example": "cosphi=cphi"
+    },
+    {
+      "id": "E",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "Wh, J ou kWh (parâmetro «Unidade»)",
+      "text": "Energia líquida $E_0 + E^{+} - E^{-}$.",
+      "example": "E=e"
+    },
+    {
+      "id": "Ep",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "Wh, J ou kWh",
+      "text": "Energia consumida $E^{+}$ (só os trechos com $p > 0$). Pino desligado por padrão.",
+      "example": "Ep=econs"
+    },
+    {
+      "id": "Em",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "Wh, J ou kWh",
+      "text": "Energia devolvida $E^{-}$, em módulo (trechos com $p < 0$). Pino desligado por padrão.",
+      "example": "Em=edev"
+    },
+    {
+      "id": "Vrms",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "V",
+      "text": "Tensão eficaz na janela. Só em CA; pino desligado por padrão.",
+      "example": "Vrms=vr"
+    },
+    {
+      "id": "Irms",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "A",
+      "text": "Corrente eficaz na janela. Só em CA; pino desligado por padrão.",
+      "example": "Irms=ir"
+    },
+    {
+      "id": "Vmean",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "V",
+      "text": "Tensão média na janela. Só em CC; pino desligado por padrão.",
+      "example": "Vmean=vm"
+    },
+    {
+      "id": "Imean",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "A",
+      "text": "Corrente média na janela. Só em CC; pino desligado por padrão.",
+      "example": "Imean=im"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "input": "Elétrica: 4 pinos, corrente em série (ip → in) e tensão em paralelo (vp → vn), como um wattímetro; o modelo insere internamente um amperímetro e um voltímetro ideais, sem mudar o circuito. Sinais v e i: o medidor lê dois sinais já medidos (por exemplo saídas de sensores ou de um script).",
+      "mode": "CA (padrão): P, Q, S, FP, cos φ, energia, Vrms e Irms, em janelas de número inteiro de ciclos de f1. CC: só P, energia, Vmean e Imean; não existem Q, S, FP, cos φ nem harmônicas.",
+      "f1": {
+        "text": "Frequência fundamental (Hz). Define o ciclo da janela e a fundamental usada em P1, Q1, S1 e cos φ. Deve ser a frequência real da rede.",
+        "example": "50"
+      },
+      "cycles": {
+        "text": "Janela em número inteiro de ciclos de f1. 0 = usar «Janela» em segundos.",
+        "example": "6"
+      },
+      "window": {
+        "text": "Janela em segundos (0 = automática). Em CA, 0 dá 12 ciclos a 60 Hz e 10 ciclos nas outras frequências (200 ms a 50 e a 60 Hz); um valor que não dá um número inteiro de ciclos é arredondado para o inteiro mais próximo, com aviso. Em CC, 0 dá 0,2 s.",
+        "example": "0.1"
+      },
+      "method": "O que a saída Q mostra. Q1 da IEEE 1459 (padrão): reativa da fundamental, com sinal. Budeanu: soma $\\sum_h V_h I_h \\sin\\varphi_h$ até hmax, com sinal. Fryze: potência não ativa $N = \\sqrt{S^2 - P^2}$, sem sinal (≥ 0).",
+      "hmax": {
+        "text": "Ordem harmônica máxima da análise (1 a 200). Entra na soma de Budeanu e no aviso de passo grande ($\\Delta t > 1/(2\\,h_{max} f_1)$). P1, Q1 e cos φ usam só a fundamental, e Vrms e Irms usam o sinal inteiro.",
+        "example": "50"
+      },
+      "unit": "Unidade das saídas de energia E, Ep e Em: Wh (padrão), J ou kWh.",
+      "E0": {
+        "text": "Energia inicial somada a E, na unidade escolhida em «Unidade».",
+        "example": "0"
+      },
+      "econt": "Desligado (padrão): E, Ep e Em são atualizadas no fim de cada janela, como as outras saídas. Ligado: atualizadas a cada passo (energia contínua).",
+      "show_P": "Liga o pino de saída P (potência ativa).",
+      "show_Q": "Liga o pino de saída Q (potência reativa). Só em CA.",
+      "show_S": "Liga o pino de saída S (potência aparente). Só em CA.",
+      "show_FP": "Liga o pino de saída FP (fator de potência P/S). Só em CA.",
+      "show_cosphi": "Liga o pino de saída cos φ (fator de deslocamento P1/S1). Só em CA.",
+      "show_E": "Liga o pino de saída E (energia líquida).",
+      "show_Ep": "Liga o pino de saída E+ (energia consumida).",
+      "show_Em": "Liga o pino de saída E− (energia devolvida).",
+      "show_Vrms": "Liga o pino de saída Vrms. Só em CA.",
+      "show_Irms": "Liga o pino de saída Irms. Só em CA.",
+      "show_Vmean": "Liga o pino de saída da tensão média. Só em CC.",
+      "show_Imean": "Liga o pino de saída da corrente média. Só em CC."
+    },
+    "equations": [
+      {
+        "tex": "p(t) = v(t)\\,i(t), \\qquad P = \\frac{1}{W}\\int_{t_e - W}^{t_e} v\\,i\\,dt, \\qquad \\int_{t_{k-1}}^{t_k} v\\,i\\,dt = h\\,\\frac{2v_{k-1}i_{k-1} + v_{k-1}i_k + v_k i_{k-1} + 2v_k i_k}{6}",
+        "text": "Convenção de carga: $P > 0$ quando a corrente entra pelo terminal positivo da tensão (ip → in com $v = v_{vp} - v_{vn}$). $v$ e $i$ são lineares entre as amostras, então as integrais são exatas para essa aproximação e $P$ é exata em ciclos inteiros. $t_e$ é o fim da janela."
+      },
+      {
+        "tex": "V_{rms} = \\sqrt{\\frac{1}{W}\\int v^2\\,dt}, \\quad I_{rms} = \\sqrt{\\frac{1}{W}\\int i^2\\,dt}, \\quad S = V_{rms} I_{rms}, \\quad FP = \\frac{P}{S}",
+        "text": "Valores totais na janela (incluem CC e todas as harmônicas). FP é o fator de potência verdadeiro."
+      },
+      {
+        "tex": "S_1 = V_1 I_1, \\quad P_1 = V_1 I_1 \\cos\\varphi_1, \\quad Q_1 = V_1 I_1 \\sin\\varphi_1, \\quad \\cos\\varphi = \\frac{P_1}{S_1}, \\quad \\varphi_1 = \\angle V_1 - \\angle I_1",
+        "text": "Fundamental: $V_1$ e $I_1$ (eficazes) e as fases vêm de uma transformada de Fourier coerente na janela (número inteiro de ciclos, sem vazamento). Corrente atrasada (carga indutiva): $\\varphi_1 > 0$ e $Q_1 > 0$. FP e cos φ só coincidem com senoides puras."
+      },
+      {
+        "tex": "Q = \\begin{cases} Q_1, & \\text{IEEE 1459 (padrão)} \\\\ \\displaystyle\\sum_{h=1}^{h_{max}} V_h I_h \\sin\\varphi_h, & \\text{Budeanu} \\\\ N = \\sqrt{S^2 - P^2}, & \\text{Fryze} \\end{cases}",
+        "text": "Saída Q conforme «Método de Q». $V_h$, $I_h$ e $\\varphi_h$ são o eficaz e a defasagem da harmônica $h$."
+      },
+      {
+        "tex": "E = E_0 + k_u\\,(E^{+} - E^{-}), \\quad E^{+} = \\int \\max(p, 0)\\,dt, \\quad E^{-} = \\int \\max(-p, 0)\\,dt, \\quad k_u = \\begin{cases} 1, & \\text{J} \\\\ 1/3600, & \\text{Wh} \\\\ 1/(3{,}6\\times 10^{6}), & \\text{kWh} \\end{cases}",
+        "text": "Energia integrada a cada passo desde $t = 0$, independente da janela, com $v$ e $i$ lineares no passo (o passo é dividido onde $p$ troca de sinal). Ep $= k_u E^{+}$ e Em $= k_u E^{-}$."
+      },
+      {
+        "tex": "P = \\frac{1}{W}\\int v\\,i\\,dt, \\qquad V_{mean} = \\frac{1}{W}\\int v\\,dt, \\qquad I_{mean} = \\frac{1}{W}\\int i\\,dt \\qquad (\\text{CC})",
+        "text": "Modo CC: médias na janela, com as mesmas integrais exatas por passo."
+      },
+      {
+        "tex": "W = \\begin{cases} \\text{cycles}/f_1, & \\text{cycles} > 0 \\\\ 12/f_1 \\ (60\\ \\text{Hz}) \\ \\text{ou} \\ 10/f_1, & \\text{window} = 0 \\\\ \\operatorname{round}(\\text{window}\\cdot f_1)/f_1, & \\text{window} > 0 \\end{cases} \\qquad t_e = m\\,W,\\ m = 1, 2, \\dots",
+        "text": "Janela em CA (em CC: window, ou 0,2 s). As janelas são consecutivas, sem sobreposição, a partir de $t = 0$; cada leitura aparece no fim da sua janela e fica constante até a próxima. Antes da primeira janela completa as saídas valem 0."
+      }
+    ],
+    "notes": [
+      "Sem passagem direta e com uma leitura por janela: o medidor atrasa de uma a duas janelas (200 a 400 ms no padrão). Não serve como realimentação rápida de controle; para isso use o bloco «Valor eficaz / média» com ciclo completo ou passa-baixa.",
+      "Toda saída, com ou sem pino, é gravada como sinal `<medidor>_<saída>` (WM1_P, WM1_Q, WM1_cosphi…) no Workspace.",
+      "Só aceita sinais escalares (um medidor por fase).",
+      "Quando S ou S1 é zero, FP ou cos φ ficam indefinidos e a saída vale 0.",
+      "Avisos: simulação mais curta que a janela (nenhuma leitura, saídas em 0); janela em segundos arredondada para ciclos inteiros; passo maior que $1/(2\\,h_{max} f_1)$ (harmônicas altas sem resolução) ou maior que um quarto da janela.",
+      "Se f1 não for a frequência real do sinal, a janela não tem ciclos inteiros e P, Q e cos φ oscilam de uma leitura para a outra."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Carga RL monofásica",
+      "text": "Rede de 220 V eficazes (311 V de pico) a 60 Hz alimentando R = 10 Ω em série com L = 20 mH. A corrente passa de a para b pela bobina de corrente e a tensão é medida sobre a carga (b para a terra). Em regime ($|Z| \\approx 12{,}5\\ \\Omega$, $I \\approx 17{,}6$ A): P ≈ 3,08 kW, Q ≈ 2,32 kvar, cos φ ≈ 0,80; a primeira leitura sai em 200 ms.",
+      "code": "V1 = vsine(p=a, n=0, Vpk=311, f=60)\nWM1 = power_meter(ip=a, in=b, vp=b, vn=0, P=p, Q=q, S=s, FP=fp, cosphi=cphi, E=e, f1=60)\nR1 = resistor(p=b, n=c, R=10)\nL1 = inductor(p=c, n=0, L=20e-3)"
+    },
+    {
+      "title": "Potência CC por sinais",
+      "text": "Modo CC com sinais: 48 V e 2 A dão P = 96 W, e a energia sai em joules.",
+      "code": "K1 = constant(y=v, value=48)\nK2 = constant(y=i, value=2)\nWM1 = power_meter(input='signals', v=v, i=i, mode='dc', P=p, E=e, unit='J')"
+    }
+  ],
+  "seeAlso": [
+    "rms_mean",
+    "voltmeter",
+    "ammeter"
+  ],
+  "todo": [
+    "Confirmar se um pino elétrico sem ligação é erro ou só aviso: meter-expand.js registra aviso e mantém o componente, e docs/FAST-SIM.md fala em erro de validação."
+  ]
+}

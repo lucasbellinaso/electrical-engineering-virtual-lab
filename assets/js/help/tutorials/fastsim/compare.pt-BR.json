@@ -1,0 +1,139 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "compare",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Comparar execuções (Salvar execução e aba Comparar)",
+  "summary": "Guarda cópias de simulações na memória e compara a execução atual com uma delas: as figuras sobrepostas, os parâmetros e as variáveis que mudaram e, se você pedir, uma métrica de erro de um sinal (erro máximo, erro RMS ou diferença do valor final).",
+  "where": "Painel da direita (**Workspace e figuras**). O botão **Salvar execução** fica na linha das abas **Workspace** e **Comparar**; o menu de uma linha do Workspace também tem **Salvar esta execução**. A aba **Comparar** fica ao lado de Workspace e traz a lista **Execuções salvas**.",
+  "keywords": [
+    "comparar",
+    "compare",
+    "salvar execução",
+    "execução salva",
+    "referência",
+    "erro máximo",
+    "erro RMS",
+    "diferença do valor final",
+    "sobrepor curvas",
+    "varredura de parâmetro",
+    "run"
+  ],
+  "sections": [
+    {
+      "title": "Para que serve",
+      "text": "Quando você muda um parâmetro e simula de novo, a simulação anterior se perde. Salvar a execução guarda uma cópia dos sinais gravados, das variáveis do workspace e dos parâmetros escalares daquele momento, para colocar ao lado das próximas simulações. A simulação mais recente é sempre a **Atual**; as salvas são as referências.",
+      "items": [
+        "Ver o efeito de um parâmetro: a tensão de saída de um conversor com $R = 10\\,\\Omega$ e com $R = 5\\,\\Omega$ na mesma figura.",
+        "Validar um modelo simplificado (médio, sem chaveamento) contra o modelo detalhado: erro RMS de uma corrente.",
+        "Testar a convergência: a mesma simulação com passo `dt` menor deve dar erro máximo pequeno contra a anterior.",
+        "Comparar sintonias de um controlador: o erro do valor final mostra quem chega ao mesmo regime permanente."
+      ]
+    },
+    {
+      "title": "Passo a passo",
+      "steps": [
+        "Grave os sinais que quer comparar (Sonda numa rede, Scope num bloco ou medidas dos componentes) e rode uma simulação no tempo.",
+        "Clique em **Salvar execução**. A barra de estado confirma, por exemplo, «Execução \"Run 1\" salva na memória desta aba.» O botão fica desabilitado enquanto não há resultado ou enquanto a simulação roda.",
+        "Abra a aba **Comparar**. Na lista **Execuções salvas**, use **Renomear** para dar um nome que diga o que mudou (por exemplo `R = 10 Ω`) e clique na estrela ☆ para torná-la a **referência** ★.",
+        "Mude o parâmetro e simule de novo. Não é preciso salvar a nova simulação: ela é a execução **Atual**.",
+        "Em **Figuras**, marque as execuções que quer ver. As figuras do painel Figuras são redesenhadas com a atual em traço cheio e as salvas tracejadas, com a legenda `curva [execução]`.",
+        "Se quiser outra referência sem mexer na ★, escolha-a na lista **Referência**.",
+        "Para medir a diferença, clique em **Adicionar métrica**, escolha o **Sinal** e a **Métrica**. Aparecem o valor, o gráfico (referência tracejada, atual cheia) e, embaixo, o erro `atual − referência`. **Remover métrica** esconde tudo de novo.",
+        "Desça até **Parâmetros que diferem** e **Variáveis do workspace** para ver o que mudou entre as duas execuções."
+      ]
+    },
+    {
+      "title": "O que a aba Comparar mostra",
+      "items": [
+        "**Figuras**: cópias das figuras abertas no painel Figuras (subplots, eixos e rótulos LaTeX). Só se repetem as curvas cujo nome é o de um sinal gravado; um gráfico x–y feito no script, por exemplo, aparece só da execução atual. A caixa **Atual (execução atual)** esconde ou mostra a simulação mais recente.",
+        "**Referência**: a execução salva contra a qual a atual é comparada. Começa na ★ (ou na primeira da lista, se não houver ★).",
+        "**Sinal e erro** (depois de **Adicionar métrica**): a lista **Sinal** só oferece sinais que existem nas duas execuções, pelo nome. Um sinal vetorial aparece coluna a coluna, como `nome(1)`, `nome(2)`.",
+        "**Parâmetros que diferem**: as variáveis escalares do workspace no momento da execução (constantes, parâmetros, variáveis dos scripts init e post e parâmetros das instâncias de submodelo) e o tipo de simulação (`sim.type`). **Mostrar todos** lista também os iguais; um nome que só existe numa execução aparece com — na outra.",
+        "**Variáveis do workspace**: as mesmas variáveis escalares, com a diferença e a variação percentual, das maiores mudanças para as menores."
+      ]
+    },
+    {
+      "title": "Execuções salvas: o que fica guardado e os limites",
+      "items": [
+        "Tudo fica só na memória do navegador, separado por aba de projeto. Nada vai para o arquivo do modelo; fechar a aba do navegador apaga as execuções.",
+        "Cada curva é guardada com no máximo cerca de 20 000 pontos. Uma curva mais longa é reduzida (decimada): o tempo é dividido em 10 000 trechos e de cada trecho ficam a amostra mínima e a máxima, mais a primeira e a última amostra do sinal. O envelope (picos e vales) é preservado; os pontos intermediários não. Curvas com até 20 000 pontos são guardadas inteiras. Passe o mouse sobre o nome da execução na lista: a dica mostra a hora, o tamanho e, se houve redução, «reduzida a ≤20 000 pontos por curva».",
+        "Cabem até 8 execuções por aba de projeto, somando no máximo 150 MB. Ao passar do limite, a execução mais antiga que não é a referência ★ é removida, com o aviso «Limite atingido: removida(s) …». Uma execução que sozinha passa de 150 MB não é salva.",
+        "Os nomes automáticos são `Run 1`, `Run 2`…; o título da lista mostra quantas execuções há (por exemplo 3/8) e quanta memória ocupam. **Limpar todas** apaga a lista."
+      ]
+    },
+    {
+      "title": "A matemática das métricas",
+      "text": "O cálculo está em `compare-core.js`. A comparação usa só o trecho de tempo que as duas execuções cobrem e os instantes da execução atual. A referência é interpolada nesses instantes apenas para o cálculo; o gráfico mostra os pontos originais.",
+      "equations": [
+        {
+          "tex": "t_0 = \\max\\left(\\tau_1,\\ t_1^{\\text{cur}}\\right), \\qquad t_f = \\min\\left(\\tau_{M},\\ t_{n}^{\\text{cur}}\\right), \\qquad \\{t_i\\} = \\{\\, t^{\\text{cur}}_j : t_0 \\le t^{\\text{cur}}_j \\le t_f \\,\\}",
+          "text": "Janela comum: $\\tau_1 \\dots \\tau_M$ são os instantes da referência e $t^{\\text{cur}}_j$ os da execução atual. Se as janelas não se cruzam, a aba avisa «As janelas de tempo das duas execuções não se cruzam»; se só parte coincide, avisa «Comparado só no trecho comum»."
+        },
+        {
+          "tex": "\\hat y_{\\text{ref}}(t) = \\begin{cases} y_k + \\left(y_{k+1} - y_k\\right)\\dfrac{t - \\tau_k}{\\tau_{k+1} - \\tau_k}, & \\text{sinal contínuo} \\\\[4pt] y_k, & \\text{sinal discreto (retenção)} \\end{cases} \\qquad \\tau_k \\le t < \\tau_{k+1}",
+          "text": "Interpolação linear da referência; um sinal de tempo discreto (gravado na própria taxa de amostragem) mantém a última amostra."
+        },
+        {
+          "tex": "e_i = y_{\\text{cur}}(t_i) - \\hat y_{\\text{ref}}(t_i), \\qquad i = 1, \\dots, n",
+          "text": "Erro com sinal: positivo quando a execução atual está acima da referência. Fica na unidade do sinal."
+        },
+        {
+          "tex": "E_{\\max} = e_{i^\\ast}, \\qquad i^\\ast = \\arg\\max_i \\left| e_i \\right|",
+          "text": "**Erro máximo**: o erro de maior módulo, devolvido com o seu sinal (−0,3 V quer dizer que a atual ficou 0,3 V abaixo da referência no pior instante)."
+        },
+        {
+          "tex": "E_{\\text{RMS}} = \\sqrt{\\frac{1}{t_n - t_1}\\sum_{i=2}^{n} \\frac{e_i^2 + e_{i-1}^2}{2}\\,\\left(t_i - t_{i-1}\\right)}",
+          "text": "**Erro RMS** ponderado no tempo (regra do trapézio sobre $e^2$): passos de tempo variáveis, como os de uma simulação com eventos de chaveamento, não pesam mais onde há mais pontos. Com um único ponto, vale $|e_1|$."
+        },
+        {
+          "tex": "\\Delta_{\\text{final}} = e_n = y_{\\text{cur}}(t_n) - \\hat y_{\\text{ref}}(t_n)",
+          "text": "**Diferença do valor final**: o erro no último instante da janela comum. Mede o desvio de regime permanente se as duas simulações terminam em regime."
+        },
+        {
+          "tex": "\\Delta = x_{\\text{cur}} - x_{\\text{ref}}, \\qquad \\% = 100\\,\\frac{x_{\\text{cur}} - x_{\\text{ref}}}{\\left| x_{\\text{ref}} \\right|}",
+          "text": "Colunas Diferença e % da tabela de variáveis do workspace. Com referência igual a zero, o percentual aparece como —."
+        }
+      ]
+    },
+    {
+      "title": "Exemplo resolvido (números pequenos, para conferir à mão)",
+      "text": "A referência gravou $v_{out}$ em $\\tau = 0, 1, 2$ s com os valores $0, 2, 4$ V. A execução atual, com outro passo, gravou em $t = 0;\\ 0{,}5;\\ 1;\\ 1{,}5;\\ 2;\\ 2{,}5$ s os valores $0;\\ 1{,}2;\\ 2{,}1;\\ 3{,}0;\\ 3{,}9;\\ 4{,}5$ V. A janela comum é de 0 a 2 s (a aba avisa que comparou só o trecho comum) e o instante 2,5 s fica de fora.",
+      "equations": [
+        {
+          "tex": "\\hat y_{\\text{ref}} = (0,\\ 1,\\ 2,\\ 3,\\ 4)\\ \\text{V}, \\qquad e = (0,\\ 0{,}2,\\ 0{,}1,\\ 0,\\ -0{,}1)\\ \\text{V}",
+          "text": "A referência interpolada nos instantes da atual e o erro ponto a ponto."
+        },
+        {
+          "tex": "E_{\\max} = 0{,}2\\ \\text{V}, \\qquad \\Delta_{\\text{final}} = -0{,}1\\ \\text{V}",
+          "text": "O maior módulo é 0,2 V, em t = 0,5 s; no fim da janela (2 s) a atual está 0,1 V abaixo."
+        },
+        {
+          "tex": "E_{\\text{RMS}} = \\sqrt{\\frac{0{,}5}{2}\\left(\\frac{0 + 0{,}04}{2} + \\frac{0{,}04 + 0{,}01}{2} + \\frac{0{,}01 + 0}{2} + \\frac{0 + 0{,}01}{2}\\right)} = \\sqrt{0{,}01375} \\approx 0{,}117\\ \\text{V}",
+          "text": "Os quatro trapézios têm largura 0,5 s; a soma é dividida pela duração da janela, 2 s."
+        }
+      ]
+    },
+    {
+      "title": "Cuidados",
+      "notes": [
+        "As métricas usam as curvas reduzidas a cerca de 20 000 pontos, tanto da execução salva quanto da atual. Em sinais longos com chaveamento, os pontos que sobram são os mínimos e máximos de cada trecho, e o erro ponto a ponto pode refletir essa redução e não só a diferença entre os modelos. Para um erro fino, compare um intervalo que caiba em 20 000 pontos por sinal (por exemplo, menos tempo simulado).",
+        "Os sinais são casados pelo nome. Se você renomear uma sonda entre as execuções, a aba diz «As execuções não têm sinais em comum».",
+        "O erro é sempre `atual − referência`. Para inverter o papel, salve a execução atual e escolha a outra como referência.",
+        "Passos de tempo diferentes não atrapalham: a referência é interpolada nos instantes da atual. Mas um evento rápido (uma borda de chaveamento) que a referência amostrou em outro instante gera um pico de erro estreito no erro máximo; o erro RMS é menos sensível a isso.",
+        "No Fast Sim as curvas tracejadas das execuções salvas aparecem só nas figuras da aba Comparar; o painel Figuras continua mostrando só a execução atual.",
+        "Gráficos que não são de sinais gravados (por exemplo um plot x–y do script post) não são repetidos para as execuções salvas.",
+        "Por enquanto a comparação existe só no Fast Sim; a lista de métricas não tem sobressinal nem tempo de acomodação."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "winstats",
+    "fft",
+    "probe"
+  ],
+  "todo": [
+    "Confirmar com o autor se as execuções salvas devem sobreviver a recarregar a página (o código guarda o estado por aba de projeto; a dica do botão diz que se perdem ao fechar a aba)."
+  ]
+}

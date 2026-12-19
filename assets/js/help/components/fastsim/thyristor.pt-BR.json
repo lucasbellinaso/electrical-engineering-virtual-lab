@@ -5,41 +5,75 @@
   "lang": "pt-BR",
   "status": "draft-for-review",
   "title": "Tiristor (SCR)",
-  "summary": "Diodo controlado: liga quando a tensão ânodo-cátodo passa de Vf e o gate está ativo, e continua ligado até a corrente cair abaixo da corrente de manutenção.",
+  "summary": "Diodo controlado: liga quando a tensão ânodo-cátodo passa de Vf com o gate ativo e continua ligado (trava) até a corrente cair abaixo da corrente de manutenção Ih. Sem perdas nem térmica.",
   "ports": [
     {
       "id": "a",
       "kind": "elétrica",
-      "text": "Ânodo."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Ânodo. A tensão do tiristor é $v_{AK} = v_a - v_k$ e a corrente $i_A$ é positiva do ânodo para o cátodo.",
+      "example": "a=ac"
     },
     {
       "id": "k",
       "kind": "elétrica",
-      "text": "Cátodo."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Cátodo.",
+      "example": "k=load"
     },
     {
       "id": "g",
-      "kind": "sinal",
-      "text": "Gate: dispara quando maior que 0,5."
+      "kind": "sinal (entrada)",
+      "var": "real escalar (largura 1), lido como lógico: ativo se > 0,5",
+      "unit": "adimensional",
+      "text": "Gate: com $g > 0{,}5$ o tiristor pode disparar (se $v_{AK} > V_f$). É um sinal de comando, não uma corrente de gate. Um pulso curto basta: depois de travado, o tiristor não depende mais do gate.",
+      "example": "g=fire (pulso de disparo, 0 ou 1)"
     }
   ],
   "variations": {},
   "common": {
     "params": {
-      "Ron": "Resistência em condução.",
-      "Roff": "Resistência em bloqueio.",
-      "Vf": "Queda direta: limiar de disparo e de condução.",
-      "Ih": "Corrente de manutenção. O tiristor desliga quando a corrente fica abaixo de Ih (com Ih = 0, quando a corrente inverte, como no diodo)."
+      "Ron": {"text": "Resistência em condução: conduzindo, $v_{AK} = V_f + R_{on}\\,i_A$.", "example": "1e-3"},
+      "Roff": {"text": "Resistência em bloqueio (direto e reverso): $i_A = v_{AK}/R_{off}$.", "example": "1e7"},
+      "Vf": {"text": "Queda direta: limiar de disparo (o tiristor só liga com $v_{AK} > V_f$) e queda em condução.", "example": "1"},
+      "Ih": {"text": "Corrente de manutenção. Sem gate, o tiristor desliga quando a corrente fica abaixo de Ih; com o gate ativo, só quando ela fica negativa. Também faz o papel da corrente de travamento (não há parâmetro separado). Com Ih = 0, desliga quando a corrente inverte, como um diodo.", "example": "0.01"},
+      "initialState": "Estado inicial: bloqueado («off», padrão) ou conduzindo («on»). A consistência com o circuito e com o gate é verificada já no início e pode mudar o estado imediatamente; para um início energizado, ajuste também as condições iniciais de indutores e capacitores."
     },
+    "equations": [
+      {
+        "tex": "\\text{conduzindo: } v_{AK} - R_{on}\\,i_A = V_f, \\qquad \\text{bloqueado: } i_A = \\frac{v_{AK}}{R_{off}}",
+        "text": "Conduzindo, a corrente do tiristor é uma incógnita própria da MNA, com a restrição $v_{AK} - R_{on} i_A = V_f$ (evita subtrair tensões quase iguais e dividir por $R_{on}$ para decidir a comutação). Bloqueado, é a condutância $1/R_{off}$."
+      },
+      {
+        "tex": "\\text{bloqueado} \\to \\text{conduzindo se } v_{AK} > V_f \\ \\text{e}\\ g > 0{,}5",
+        "text": "Disparo: exige as duas condições no mesmo instante. Com tensão reversa ou abaixo de $V_f$, o gate ativo não faz nada."
+      },
+      {
+        "tex": "\\text{conduzindo} \\to \\text{bloqueado se } i_A < I_{lim}, \\qquad I_{lim} = \\begin{cases} 0, & g > 0{,}5 \\\\ I_h, & g \\le 0{,}5 \\end{cases}",
+        "text": "Desligamento (comutação natural ou forçada pelo circuito): com o gate ativo o tiristor continua ligado enquanto a corrente direta não fica negativa, mesmo que ainda esteja abaixo de $I_h$ (subindo); sem gate, precisa manter $i_A \\ge I_h$. Não há desligamento pelo gate."
+      }
+    ],
     "notes": [
-      "Depois de ligado, não depende mais do gate (trava).",
-      "O ângulo de disparo é quantizado no passo de simulação (ou no instante do evento, com eventos de chaveamento).",
-      "Sem limites de di/dt e dv/dt, e sem tempos de recuperação e de desligamento."
+      "O gate não entra na chave de topologia (só o estado de condução importa); a verificação segue o esquema dos diodos: no início e no fim de cada passo, até maxSwitchIter iterações.",
+      "O ângulo de disparo é quantizado no passo dt (ou no instante do evento, com «Eventos de fontes, PWM e relógios» ligado).",
+      "Sem di/dt e dv/dt críticos, sem tempo de recuperação reversa (trr) nem de desligamento (tq): o tiristor bloqueia de novo assim que a corrente zera e pode disparar logo em seguida.",
+      "Abrir um ramo indutivo com corrente não zera o estado do indutor: a tensão e a dissipação dependem dos caminhos de descarga e das resistências finitas (Roff, snubbers).",
+      "O tiristor não tem perdas calculadas nem pino térmico."
     ]
   },
+  "examples": [
+    {
+      "title": "Retificador controlado de meia onda",
+      "text": "Rede de 60 Hz e ângulo de disparo de 100°: o pulso de gate começa em $t_d = \\alpha/(360\\,f) = 100/(360 \\cdot 60) \\approx 4{,}63$ ms, dura 1 ms e se repete a cada período.",
+      "code": "V1 = vsine(p=a, n=0, Vpk=311, f=60)\nS1 = pulse(y=g, timing='times', v1=0, v2=1, td=4.63e-3, pw=1e-3, per=16.667e-3)\nT1 = thyristor(a=a, k=b, g=g)\nR1 = resistor(p=b, n=0, R=10, measure='v')"
+    }
+  ],
   "seeAlso": [
     "diode",
-    "igbt"
+    "igbt",
+    "switch"
   ],
   "todo": []
 }

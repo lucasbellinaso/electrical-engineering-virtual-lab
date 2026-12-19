@@ -5,70 +5,171 @@
   "lang": "pt-BR",
   "status": "draft-for-review",
   "title": "Indutor",
-  "summary": "Indutância entre dois terminais, com condição inicial de corrente. O nível do modelo escolhe entre o indutor linear e o saturável.",
+  "summary": "Indutância entre dois terminais, com corrente inicial e resistências série e paralela opcionais. O nível do modelo escolhe entre o indutor linear ($v = L\\,di/dt$) e o saturável, com fluxo concatenado $\\lambda(i)$ simples, por tabela ou por função.",
   "selector": {
     "kind": "level",
-    "note": "Lista «Nível do modelo» do inspetor."
+    "note": "Lista «Nível do modelo» do inspetor; trocar converte o tipo e mantém os fios."
   },
   "ports": [
     {
       "id": "p",
       "kind": "elétrica",
-      "text": "Terminal 1."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 1. A tensão $v = v_p - v_n$ e a corrente $i$, contada de p para n por dentro do indutor, usam este terminal como referência positiva.",
+      "example": "p=a"
     },
     {
       "id": "n",
       "kind": "elétrica",
-      "text": "Terminal 2."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 2.",
+      "example": "n=b"
     }
   ],
   "variations": {
     "linear": {
       "type": "inductor",
       "label": "Linear",
-      "summary": "Indutor ideal, v = L·di/dt.",
+      "summary": "Indutor ideal $v_L = L\\,di_L/dt$, com resistência série $r_{ser}$ e resistência paralela $r_{par}$ opcionais e corrente inicial $i_0$.",
       "params": {
-        "L": "Indutância.",
-        "i0": "Condição inicial: corrente do indutor no instante inicial.",
-        "rser": "Resistência série.",
-        "rpar": "Resistência em paralelo; é uma regularização numérica (valor alto), não a resistência do fio.",
-        "symbolStyle": "Topologia: só muda o desenho do símbolo (núcleo de ar, núcleo de ferro ou série RL)."
+        "L": {
+          "text": "Indutância; precisa ser maior que zero. Aceita número ou expressão do script de inicialização.",
+          "example": "10e-3"
+        },
+        "i0": {
+          "text": "Condição inicial: corrente $i_L$ da indutância no instante 0, de p para n.",
+          "example": "0"
+        },
+        "rser": {
+          "text": "Resistência série (resistência do fio, DCR), entre o terminal p e a indutância. Valor único, sem dependência da temperatura nem da frequência. 0 = sem resistência.",
+          "example": "0.05"
+        },
+        "rpar": {
+          "text": "Resistência em paralelo com a indutância (depois de $r_{ser}$). 0 = sem resistência. Não é a resistência do fio: use um valor alto (por exemplo 1 MΩ) para regularizar um indutor em série com uma fonte de corrente ou com uma chave aberta, que sem ela dá rede singular. Ela desvia uma pequena corrente $v_L/r_{par}$.",
+          "example": "1e6"
+        },
+        "symbolStyle": "Topologia: só muda o desenho do símbolo (núcleo de ar, núcleo de ferro ou série RL), nunca o modelo. Para ter a resistência do fio na simulação, preencha rser."
       },
-      "notes": []
+      "equations": [
+        {
+          "tex": "v_p - v_n = r_{ser}\\, i + v_L, \\qquad v_L = L\\,\\frac{di_L}{dt}, \\qquad i = i_L + \\frac{v_L}{r_{par}}, \\qquad i_L(0) = i_0",
+          "text": "$i_L$ é a corrente da indutância ideal (variável de estado) e $i$ a corrente nos terminais, de p para n. Com $r_{ser} = 0$ ou $r_{par} = 0$ o termo correspondente some (0 desativa, não é curto). No motor o indutor é uma fonte de corrente de valor $i_L$, e a tensão que a rede impõe dá $di_L/dt = v_L/L$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Circuito RL",
+          "text": "Degrau de 10 V em $L = 10$ mH com $r_{ser} = 0{,}5$ Ω e carga de 4,5 Ω: $\\tau = L/(R + r_{ser}) = 2$ ms e a corrente gravada em `I_L1` tende a 2 A.",
+          "code": "V1 = vdc(p=a, n=0, V=10)\nL1 = inductor(p=a, n=b, L=10e-3, rser=0.5, measure='i')\nR1 = resistor(p=b, n=0, R=4.5)"
+        }
+      ],
+      "notes": [
+        "L precisa ser maior que zero; caso contrário a compilação para com erro.",
+        "Corte só de indutores e fontes de corrente (por exemplo, indutor em série com uma fonte de corrente ideal) deixa a rede singular (FASTSIM_SINGULAR). Use $r_{par} > 0$ ou ofereça outro caminho à corrente.",
+        "A medida «i» grava a corrente nos terminais, $i = i_L + v_L/r_{par}$; com $r_{par} = 0$ ela é a própria $i_L$."
+      ]
     },
     "saturable": {
       "type": "sat_inductor",
       "label": "Saturável",
-      "summary": "Indutor cuja indutância cai quando a corrente aumenta; o fluxo λ é função única da corrente (sem histerese).",
+      "summary": "Indutor cujo fluxo concatenado $\\lambda$ é uma função linear por partes (PWL) da corrente: a indutância incremental cai quando a corrente passa da saturação. Sem histerese: $\\lambda$ é função única de $i_L$.",
       "params": {
-        "mode": "«Simples», «tabela» ou «função».",
-        "Lunsat": "Indutância abaixo da saturação (modo simples).",
-        "Lsat": "Indutância incremental acima da saturação (modo simples).",
-        "Isat": "Corrente de saturação (modo simples). Até ±Isat vale λ = Lunsat·i; além, a inclinação passa a Lsat.",
-        "i": "Correntes dos pontos da tabela (modo tabela).",
-        "lambda": "Fluxos concatenados dos pontos da tabela, em Wb.",
-        "fn": "Função do script do modelo λ = f(i) (modo função).",
-        "range": "Faixa [mín máx] de corrente em que a função é amostrada.",
-        "n": "Número de segmentos da amostragem da função.",
-        "i0": "Condição inicial de corrente.",
-        "rpar": "Resistência em paralelo (regularização numérica)."
+        "mode": "«Simples» usa Lunsat, Lsat e Isat (curva de dois trechos simétrica); «tabela» usa os vetores i e lambda; «função» chama a função escolhida em fn e a amostra em range com n segmentos.",
+        "Lunsat": {
+          "text": "Modo simples: indutância abaixo da saturação ($|i_L| \\le I_{sat}$). Precisa ser maior que zero.",
+          "example": "10e-3"
+        },
+        "Lsat": {
+          "text": "Modo simples: indutância incremental acima da saturação ($|i_L| > I_{sat}$), em geral bem menor que Lunsat. Precisa ser maior que zero.",
+          "example": "1e-3"
+        },
+        "Isat": {
+          "text": "Modo simples: corrente em que a inclinação muda de Lunsat para Lsat (nos dois sentidos). Precisa ser maior que zero.",
+          "example": "5"
+        },
+        "i": {
+          "text": "Modo tabela: correntes dos pontos, estritamente crescentes. Aceita números ou expressões do script de inicialização.",
+          "example": "[-10 -5 5 10]"
+        },
+        "lambda": {
+          "text": "Modo tabela: fluxos concatenados dos pontos (Wb), um para cada corrente, estritamente crescentes. Só as inclinações $d\\lambda/di$ entram na dinâmica.",
+          "example": "[-0.055 -0.05 0.05 0.055]"
+        },
+        "fn": "Modo função: nome de uma função da aba de funções do script do modelo, no formato lambda = f(i) com entrada e saída escalares. É chamada ponto a ponto, uma vez, na compilação.",
+        "range": {
+          "text": "Modo função: faixa [mín máx] de corrente em que a função é amostrada; precisa ter mín < máx.",
+          "example": "[-10 10]"
+        },
+        "n": "Modo função: número de segmentos uniformes da amostragem; a função é avaliada em $n + 1$ pontos. Inteiro de 1 a 100000.",
+        "i0": {
+          "text": "Condição inicial: corrente $i_L$ no instante 0; escolhe também o segmento inicial da curva.",
+          "example": "0"
+        },
+        "rpar": {
+          "text": "Resistência em paralelo (0 = sem resistência). Mesma função de regularização do indutor linear. O indutor saturável não tem resistência série: para a resistência do fio, ponha um resistor em série.",
+          "example": "1e6"
+        }
       },
+      "equations": [
+        {
+          "tex": "\\lambda = f(i_L), \\qquad v = v_p - v_n = \\frac{d\\lambda}{dt} = L_k\\,\\frac{di_L}{dt}, \\qquad L_k = \\frac{\\lambda_{k+1} - \\lambda_k}{i_{k+1} - i_k} \\quad (i_k \\le i_L \\le i_{k+1})",
+          "text": "Em cada segmento $k$ o indutor é linear, com indutância incremental $L_k$. O estado é a corrente $i_L$; quando ela cruza a fronteira de um segmento, o motor divide o passo no instante estimado do cruzamento e troca $L_k$. Fora da tabela vale o primeiro ou o último segmento, prolongado em linha reta."
+        },
+        {
+          "tex": "i = i_L + \\frac{v}{r_{par}}, \\qquad i_L(0) = i_0",
+          "text": "Corrente nos terminais; o termo de $r_{par}$ some com $r_{par} = 0$."
+        },
+        {
+          "tex": "\\lambda(i) = \\begin{cases} L_{unsat}\\, i, & |i| \\le I_{sat} \\\\ \\operatorname{sign}(i)\\,\\big[ L_{unsat}\\, I_{sat} + L_{sat}\\,(|i| - I_{sat}) \\big], & |i| > I_{sat} \\end{cases}",
+          "text": "Modo simples. O código monta uma tabela de quatro pontos, $\\pm I_{sat}$ e $\\pm 100\\, I_{sat}$; além deles a extrapolação mantém a inclinação $L_{sat}$, então a curva acima vale para qualquer corrente."
+        },
+        {
+          "tex": "i_k = i_{min} + k\\,\\frac{i_{max} - i_{min}}{n}, \\qquad \\lambda_k = f(i_k), \\qquad k = 0, \\dots, n",
+          "text": "Modo função: amostragem uniforme da faixa range em $n$ segmentos."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Indutor entrando na saturação",
+          "text": "Com 10 V aplicados, a corrente sobe a cerca de 1000 A/s ($V/L_{unsat}$) até 5 A e depois cerca de 10 vezes mais rápido ($V/L_{sat}$), até o resistor limitar.",
+          "code": "V1 = vdc(p=a, n=0, V=10)\nL1 = sat_inductor(p=a, n=b, mode='simple', Lunsat=10e-3, Lsat=1e-3, Isat=5, measure='i')\nR1 = resistor(p=b, n=0, R=0.1)"
+        }
+      ],
       "notes": [
-        "A tabela é contínua, então o fluxo não salta na troca de segmento; a indutância incremental de cada segmento precisa ser positiva.",
-        "Se a corrente cruza uma fronteira dentro do passo, o passo é dividido no instante estimado do cruzamento.",
-        "Sem histerese magnética e sem dependência da temperatura."
+        "Cada segmento precisa ter $L_k > 0$ ($\\lambda$ estritamente crescente); senão a compilação para com o erro «λ(i) deve ser estritamente crescente». A tabela precisa de pelo menos 2 pontos, i e lambda do mesmo tamanho.",
+        "A curva é contínua: o fluxo não salta na troca de segmento, só a inclinação muda.",
+        "Para não vibrar na fronteira, o segmento atual só é abandonado quando $i_L$ passa dela por mais de $10^{-9}$ da largura da tabela.",
+        "Ao converter de linear, o modo simples começa com Lunsat = Lsat = L (mesmo indutor linear até você mudar Lsat).",
+        "Sem histerese magnética, sem perdas no núcleo e sem dependência da temperatura."
       ]
     }
   },
   "common": {
-    "params": {},
-    "notes": []
+    "params": {
+      "measure": "Medida gravada no Workspace sem mudar o diagrama: «v» grava a tensão $v_p - v_n$ como `V_<id>`; «i» insere um amperímetro em série no terminal p e grava a corrente de p para n como `I_<id>`; «vi» grava as duas."
+    },
+    "equations": [
+      {
+        "tex": "\\dot{x} = A_\\sigma\\, x + B_\\sigma \\begin{bmatrix} u \\\\ 1 \\end{bmatrix}, \\qquad x = \\begin{bmatrix} i_L \\\\ v_C \\end{bmatrix}",
+        "text": "Como o motor vê a rede elétrica: as correntes dos indutores ($i_L$) e as tensões dos capacitores ($v_C$) são os estados; $u$ são as fontes. Para cada topologia $\\sigma$ (estado das chaves, diodos e segmentos das tabelas não lineares) a rede resistiva é resolvida uma vez (MNA) e dá as matrizes $A_\\sigma$ e $B_\\sigma$."
+      },
+      {
+        "tex": "x_{k+1} = e^{A_\\sigma \\Delta t}\\, x_k + \\left( \\int_0^{\\Delta t} e^{A_\\sigma \\tau}\\, d\\tau \\right) B_\\sigma \\begin{bmatrix} u_k \\\\ 1 \\end{bmatrix}",
+        "text": "Discretização exata por segurador de ordem zero (ZOH), guardada em cache por topologia: dentro do passo $\\Delta t$ as fontes ficam constantes e a resposta do circuito linear é exata, sem erro de integração. O erro vem só de as fontes variarem dentro do passo e das trocas de topologia."
+      }
+    ],
+    "notes": [
+      "No motor, cada indutor é uma variável de estado (a corrente $i_L$); a integração é exata dentro do passo (ver as equações acima)."
+    ]
   },
   "seeAlso": [
     "transformer",
-    "capacitor"
+    "capacitor",
+    "resistor"
   ],
   "todo": [
-    "Confirmar se rser aparece no indutor saturável (no descritor só o indutor linear a declara)."
+    "O rótulo do inspetor para n («Pontos da amostragem») difere do código, em que n é o número de segmentos (n + 1 pontos): alinhar o rótulo ou este texto."
   ]
 }

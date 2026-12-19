@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "mathfn",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Função matemática",
+  "summary": "Aplica a função escolhida em «fn» a cada elemento da entrada: valor absoluto, raiz, exponencial, logaritmo, trigonométricas, sinal, arredondamentos, quadrado, inverso e conjugado, e as funções de duas entradas atan2 e mod.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor (largura N)",
+      "unit": "a do sinal ligado (ângulos em rad nas trigonométricas)",
+      "text": "Argumento da função, elemento a elemento. Complexo só em abs, conj, exp, log, sqrt, square e reciprocal.",
+      "example": "u=x"
+    },
+    {
+      "id": "v",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro ou lógico; escalar ou vetor",
+      "unit": "a de u",
+      "text": "Segunda entrada, só com fn = atan2 (coordenada x) ou mod (divisor). Um escalar vale para todos os elementos de u.",
+      "example": "v=xb"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real (ou inteiro, ou complexo; ver notas), mesma largura da entrada",
+      "unit": "depende da função (rad em atan e atan2)",
+      "text": "Resultado $y_i = f(u_i)$ ou $f(u_i, v_i)$.",
+      "example": "y=ax"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "fn": {
+        "text": "Função aplicada: abs, sqrt, exp, log (natural), sin, cos, tan, atan, sign, floor, ceil, round, square, reciprocal, conj, atan2 ou mod. Com atan2 e mod o bloco ganha a entrada v.",
+        "example": "atan2"
+      }
+    },
+    "equations": [
+      {
+        "tex": "\\begin{array}{ll} \\text{abs} & |u| \\\\ \\text{sqrt} & \\sqrt{u} \\\\ \\text{exp} & e^{u} \\\\ \\text{log} & \\ln u \\\\ \\text{sin, cos, tan} & \\sin u,\\ \\cos u,\\ \\tan u \\\\ \\text{atan} & \\arctan u \\in (-\\pi/2,\\ \\pi/2) \\\\ \\text{sign} & \\operatorname{sign}(u) \\in \\{-1,\\ 0,\\ 1\\} \\\\ \\text{floor, ceil} & \\lfloor u \\rfloor,\\ \\lceil u \\rceil \\\\ \\text{round} & \\operatorname{sign}(u)\\,\\lfloor |u| + \\tfrac12 \\rfloor \\\\ \\text{square} & u^2 \\\\ \\text{reciprocal} & 1/u \\\\ \\text{conj} & u \\ (\\text{real}),\\ \\bar u \\ (\\text{complexo}) \\end{array}",
+        "text": "Funções de uma entrada, para entrada real. «round» arredonda o meio para longe de zero (2,5 → 3; −2,5 → −3). sqrt e log de número negativo dão NaN; log(0) dá $-\\infty$ e reciprocal(0) dá $\\infty$."
+      },
+      {
+        "tex": "\\operatorname{atan2}(u, v) = \\angle (v + j\\,u) \\in [-\\pi,\\ \\pi], \\qquad \\operatorname{mod}(u, v) = \\begin{cases} u - v\\,\\lfloor u/v \\rfloor, & v \\ne 0 \\\\ u, & v = 0 \\end{cases}",
+        "text": "Funções de duas entradas: atan2 dá o ângulo do ponto $(x, y) = (v, u)$, em radianos, com o quadrante correto; mod dá o resto com o sinal de v, como no MATLAB (mod(−1, 3) = 2)."
+      },
+      {
+        "tex": "z = a + j\\,b: \\quad |z| = \\sqrt{a^2 + b^2}, \\quad e^{z} = e^{a}(\\cos b + j \\sin b), \\quad \\ln z = \\ln|z| + j\\,\\operatorname{atan2}(b, a), \\quad \\frac{1}{z} = \\frac{a - j\\,b}{a^2 + b^2}",
+        "text": "Entrada complexa: abs dá real; conj, exp, log (ramo principal), sqrt (raiz principal), square e reciprocal dão complexo. As outras funções com entrada complexa são erro de compilação (use antes complex2real ou abs_angle)."
+      }
+    ],
+    "notes": [
+      "Bloco sem estado e com passagem direta: se a entrada é discreta, a saída herda a taxa dela.",
+      "Tipo da saída: abs, sign, floor, ceil, round, square e conj de entrada inteira ou lógica dão inteiro; mod de duas entradas inteiras ou lógicas dá inteiro; os demais dão real.",
+      "atan2 e mod não aceitam entrada complexa.",
+      "tan perto de ±π/2 e reciprocal perto de 0 dão valores enormes, que podem prejudicar a simulação se forem usados como comando."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Retificação ideal de onda completa",
+      "text": "O valor absoluto de uma senoide de 2 de pico: ax vai de 0 a 2 com o dobro da frequência.",
+      "code": "S1 = sine(y=x, amp=2, f=50)\nF1 = mathfn(u=x, y=ax, fn='abs')"
+    },
+    {
+      "title": "Ângulo de um par seno/cosseno",
+      "text": "Com u = seno e v = cosseno, atan2 reconstrói a fase $\\omega t$ dentro de $[-\\pi, \\pi]$ (dente de serra de 50 Hz).",
+      "code": "S1 = sine(y=ys, amp=1, f=50)\nS2 = sine(y=yc, amp=1, f=50, phase=90)\nF1 = mathfn(u=ys, v=yc, y=th, fn='atan2')"
+    }
+  ],
+  "seeAlso": [
+    "unwrap",
+    "minmax",
+    "divide"
+  ],
+  "todo": []
+}

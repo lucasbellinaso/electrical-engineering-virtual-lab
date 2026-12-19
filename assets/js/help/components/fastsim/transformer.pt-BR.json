@@ -5,78 +5,376 @@
   "lang": "pt-BR",
   "status": "draft-for-review",
   "title": "Transformador / indutores acoplados",
-  "summary": "Transformador de 2 a 6 enrolamentos ou indutores acoplados. O nível escolhe o modelo; o menu «Tipo» escolhe o número de enrolamentos ou converte em indutores acoplados.",
+  "summary": "Transformador de 2 a 6 enrolamentos ou indutores acoplados. O «Nível do modelo» escolhe o modelo (ideal, com magnetização e perdas, ou indutores acoplados); o menu «Tipo» escolhe o número de enrolamentos ou o tipo antigo de indutores acoplados.",
   "selector": {
     "kind": "param",
     "key": "level",
-    "note": "Parâmetro «Nível do modelo». O menu «Tipo» (família) escolhe 2 a 6 enrolamentos, N indutores acoplados ou choke de modo comum."
+    "note": "Lista «Nível do modelo» do inspetor (parâmetro level) (1 ideal, 2 equivalente, 3 indutores acoplados, só com dois enrolamentos). O menu «Tipo» troca o número de enrolamentos (2 a 6) ou converte para o tipo antigo de indutores acoplados, mantendo os fios."
   },
   "ports": [
     {
-      "id": "a1, b1, a2, b2, …",
+      "id": "p1",
       "kind": "elétrica",
-      "text": "Dois terminais por enrolamento (a, b), primários à esquerda e secundários à direita. As correntes são positivas entrando nos terminais com ponto."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Enrolamento 1 (primário), terminal com ponto. $v_1 = v_{p1} - v_{p2}$; a corrente $i_1$ é positiva entrando por p1.",
+      "example": "p1=a"
+    },
+    {
+      "id": "p2",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Enrolamento 1, outro terminal.",
+      "example": "p2=0"
+    },
+    {
+      "id": "s1",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Enrolamento 2 (secundário), terminal com ponto. $v_2 = v_{s1} - v_{s2}$; $i_2$ positiva entrando por s1.",
+      "example": "s1=b"
+    },
+    {
+      "id": "s2",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Enrolamento 2, outro terminal. O transformador não liga galvanicamente os lados: o secundário precisa da sua própria referência (terra ou ligação ao primário).",
+      "example": "s2=0"
     }
   ],
   "variations": {
+    "3": {
+      "type": "transformer3",
+      "label": "3 enrolamentos",
+      "summary": "Transformador de 3 enrolamentos: 1 primário à esquerda e 2 secundários à direita. Tem os níveis 1 (ideal) e 2 (magnetização, dispersão e perdas), com as equações acima para $N = 3$; n1, r1, ll1, n2, r2, ll2, lm, rpar e level estão nos parâmetros comuns.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w3a, w3b",
+          "kind": "elétrica",
+          "var": "nó elétrico (potencial)",
+          "unit": "V",
+          "text": "Dois terminais por enrolamento $k$: `wka` (com ponto) e `wkb`. Enrolamentos 1 a 1 à esquerda, os demais à direita.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Espiras do enrolamento 3 (níveis 1 e 2); só a razão com n1 importa. Maior que 0.",
+        "r3": "Resistência série do enrolamento 3 (nível 2), em Ω; ≥ 0.",
+        "ll3": "Indutância de dispersão do enrolamento 3 (nível 2), em H; ≥ 0."
+      },
+      "equations": [
+        {
+          "tex": "\\frac{v_1}{n_1} = \\frac{v_2}{n_2} = \\cdots = \\frac{v_N}{n_N}, \\qquad \\sum_{k=1}^{N} n_k\\, i_k = 0",
+          "text": "$v_k$ é a tensão do enrolamento $k$ (terminal com ponto menos o outro) e $i_k$ a corrente que entra pelo terminal com ponto. Só a razão das espiras importa. Não há estados: a potência que entra sai no mesmo instante."
+        },
+        {
+          "tex": "v_k = r_k\\, i_k + \\ell_k\\,\\frac{di_k}{dt} + e_k, \\qquad e_k = \\frac{n_k}{n_1}\\, e_1",
+          "text": "Cada enrolamento tem resistência série $r_k$ e dispersão $\\ell_k$ (parâmetros r e ll) antes do transformador ideal; $e_k$ é a tensão induzida."
+        },
+        {
+          "tex": "e_1 = L_m\\,\\frac{di_m}{dt}, \\qquad i_c = \\frac{e_1}{r_{par}}, \\qquad n_1\\,(i_1 - i_m - i_c) + \\sum_{k=2}^{N} n_k\\, i_k = 0",
+          "text": "Ramo de magnetização $L_m$ (lm) em paralelo com a resistência de perdas no núcleo $r_{par}$, ligado no enrolamento 1 depois de $r_1$ e $\\ell_1$ (referido ao enrolamento 1). $L_m = 0$ tira a magnetização; $r_{par} = 0$ tira as perdas. Todas as correntes de indutância começam em zero."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Três enrolamentos ideais",
+          "text": "Primário de 100 V de pico e dois secundários de relações 1:0,5 e 1:0,25 (50 V e 25 V de pico).",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=60)\nT1 = transformer3(w1a=a, w1b=0, w2a=b, w2b=0, w3a=c, w3b=0, level='ideal', n1=1, n2=0.5, n3=0.25)\nR2 = resistor(p=b, n=0, R=10, measure='v')\nR3 = resistor(p=c, n=0, R=10, measure='v')"
+        }
+      ],
+      "notes": [
+        "Não tem o nível 3 (indutores acoplados): ele só existe com dois enrolamentos."
+      ]
+    },
+    "4": {
+      "type": "transformer4",
+      "label": "4 enrolamentos",
+      "summary": "Transformador de 4 enrolamentos: 2 primários à esquerda e 2 secundários à direita. Tem os níveis 1 (ideal) e 2 (magnetização, dispersão e perdas), com as equações acima para $N = 4$; n1, r1, ll1, n2, r2, ll2, lm, rpar e level estão nos parâmetros comuns.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w4a, w4b",
+          "kind": "elétrica",
+          "var": "nó elétrico (potencial)",
+          "unit": "V",
+          "text": "Dois terminais por enrolamento $k$: `wka` (com ponto) e `wkb`. Enrolamentos 1 a 2 à esquerda, os demais à direita.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Espiras do enrolamento 3 (níveis 1 e 2); só a razão com n1 importa. Maior que 0.",
+        "r3": "Resistência série do enrolamento 3 (nível 2), em Ω; ≥ 0.",
+        "ll3": "Indutância de dispersão do enrolamento 3 (nível 2), em H; ≥ 0.",
+        "n4": "Espiras do enrolamento 4 (níveis 1 e 2); só a razão com n1 importa. Maior que 0.",
+        "r4": "Resistência série do enrolamento 4 (nível 2), em Ω; ≥ 0.",
+        "ll4": "Indutância de dispersão do enrolamento 4 (nível 2), em H; ≥ 0."
+      },
+      "notes": []
+    },
+    "5": {
+      "type": "transformer5",
+      "label": "5 enrolamentos",
+      "summary": "Transformador de 5 enrolamentos: 2 primários à esquerda e 3 secundários à direita. Tem os níveis 1 (ideal) e 2 (magnetização, dispersão e perdas), com as equações acima para $N = 5$; n1, r1, ll1, n2, r2, ll2, lm, rpar e level estão nos parâmetros comuns.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w5a, w5b",
+          "kind": "elétrica",
+          "var": "nó elétrico (potencial)",
+          "unit": "V",
+          "text": "Dois terminais por enrolamento $k$: `wka` (com ponto) e `wkb`. Enrolamentos 1 a 2 à esquerda, os demais à direita.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Espiras do enrolamento 3 (níveis 1 e 2); só a razão com n1 importa. Maior que 0.",
+        "r3": "Resistência série do enrolamento 3 (nível 2), em Ω; ≥ 0.",
+        "ll3": "Indutância de dispersão do enrolamento 3 (nível 2), em H; ≥ 0.",
+        "n4": "Espiras do enrolamento 4 (níveis 1 e 2); só a razão com n1 importa. Maior que 0.",
+        "r4": "Resistência série do enrolamento 4 (nível 2), em Ω; ≥ 0.",
+        "ll4": "Indutância de dispersão do enrolamento 4 (nível 2), em H; ≥ 0.",
+        "n5": "Espiras do enrolamento 5 (níveis 1 e 2); só a razão com n1 importa. Maior que 0.",
+        "r5": "Resistência série do enrolamento 5 (nível 2), em Ω; ≥ 0.",
+        "ll5": "Indutância de dispersão do enrolamento 5 (nível 2), em H; ≥ 0."
+      },
+      "notes": []
+    },
+    "6": {
+      "type": "transformer6",
+      "label": "6 enrolamentos",
+      "summary": "Transformador de 6 enrolamentos: 3 primários à esquerda e 3 secundários à direita. Tem os níveis 1 (ideal) e 2 (magnetização, dispersão e perdas), com as equações acima para $N = 6$; n1, r1, ll1, n2, r2, ll2, lm, rpar e level estão nos parâmetros comuns.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w6a, w6b",
+          "kind": "elétrica",
+          "var": "nó elétrico (potencial)",
+          "unit": "V",
+          "text": "Dois terminais por enrolamento $k$: `wka` (com ponto) e `wkb`. Enrolamentos 1 a 3 à esquerda, os demais à direita.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Espiras do enrolamento 3 (níveis 1 e 2); só a razão com n1 importa. Maior que 0.",
+        "r3": "Resistência série do enrolamento 3 (nível 2), em Ω; ≥ 0.",
+        "ll3": "Indutância de dispersão do enrolamento 3 (nível 2), em H; ≥ 0.",
+        "n4": "Espiras do enrolamento 4 (níveis 1 e 2); só a razão com n1 importa. Maior que 0.",
+        "r4": "Resistência série do enrolamento 4 (nível 2), em Ω; ≥ 0.",
+        "ll4": "Indutância de dispersão do enrolamento 4 (nível 2), em H; ≥ 0.",
+        "n5": "Espiras do enrolamento 5 (níveis 1 e 2); só a razão com n1 importa. Maior que 0.",
+        "r5": "Resistência série do enrolamento 5 (nível 2), em Ω; ≥ 0.",
+        "ll5": "Indutância de dispersão do enrolamento 5 (nível 2), em H; ≥ 0.",
+        "n6": "Espiras do enrolamento 6 (níveis 1 e 2); só a razão com n1 importa. Maior que 0.",
+        "r6": "Resistência série do enrolamento 6 (nível 2), em Ω; ≥ 0.",
+        "ll6": "Indutância de dispersão do enrolamento 6 (nível 2), em H; ≥ 0."
+      },
+      "notes": []
+    },
     "ideal": {
       "type": "transformer",
       "label": "1 — Ideal: relação de transformação",
-      "summary": "Só a relação de espiras, sem estados nem perdas.",
-      "params": {
-        "n1": "Espiras do enrolamento 1 (e n2, n3… dos demais). Só a razão importa; precisam ser maiores que 0."
-      },
+      "summary": "Só a relação de espiras, sem estados, sem perdas e sem magnetização. Os campos dos outros níveis ficam escondidos e são ignorados.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\frac{v_1}{n_1} = \\frac{v_2}{n_2} = \\cdots = \\frac{v_N}{n_N}, \\qquad \\sum_{k=1}^{N} n_k\\, i_k = 0",
+          "text": "$v_k$ é a tensão do enrolamento $k$ (terminal com ponto menos o outro) e $i_k$ a corrente que entra pelo terminal com ponto. Só a razão das espiras importa. Não há estados: a potência que entra sai no mesmo instante."
+        },
+        {
+          "tex": "v_1 = \\frac{n_1}{n_k}\\, v_k, \\qquad k = 2, \\dots, N",
+          "text": "Como o motor monta: um elemento de transformador ideal (XF) liga o enrolamento 1 a cada enrolamento $k \\ge 2$, com relação $n_1/n_k$. São só linhas de restrição na matriz nodal."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Abaixador 2:1",
+          "text": "Com n1 = 2 e n2 = 1, 100 V de pico no primário dão 50 V de pico no secundário e 5 A de pico no resistor de 10 Ω.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=50)\nT1 = transformer(p1=a, p2=0, s1=b, s2=0, level='ideal', n1=2, n2=1)\nR1 = resistor(p=b, n=0, R=10, measure='vi')"
+        }
+      ],
       "notes": [
-        "Os campos de outros níveis são ignorados."
+        "Em vazio a corrente do primário é zero (não há corrente de magnetização).",
+        "Fontes de tensão ideais nos dois lados formam um laço de fontes e deixam a rede singular (FASTSIM_SINGULAR): ponha uma impedância em série ou use o nível 2 com r ou ll > 0."
       ]
     },
     "equivalent": {
       "type": "transformer",
       "label": "2 — Magnetização, dispersão e perdas",
-      "summary": "Transformador ideal com resistências e dispersões em série e ramo de magnetização.",
-      "params": {
-        "n1": "Espiras de cada enrolamento (n1, n2…).",
-        "r1": "Resistência série de cada enrolamento (r1, r2…).",
-        "ll1": "Indutância de dispersão de cada enrolamento (ll1, ll2…).",
-        "lm": "Indutância de magnetização, referida ao enrolamento 1. 0 desativa a magnetização.",
-        "rpar": "Resistência de perdas no núcleo, em paralelo (0 desativa). Não é a resistência do fio; padrão 100 MΩ."
-      },
+      "summary": "Transformador ideal com resistência e dispersão em série em cada enrolamento e ramo de magnetização $L_m \\parallel r_{par}$ referido ao enrolamento 1. É o nível padrão.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "v_k = r_k\\, i_k + \\ell_k\\,\\frac{di_k}{dt} + e_k, \\qquad e_k = \\frac{n_k}{n_1}\\, e_1",
+          "text": "Cada enrolamento tem resistência série $r_k$ e dispersão $\\ell_k$ (parâmetros r e ll) antes do transformador ideal; $e_k$ é a tensão induzida."
+        },
+        {
+          "tex": "e_1 = L_m\\,\\frac{di_m}{dt}, \\qquad i_c = \\frac{e_1}{r_{par}}, \\qquad n_1\\,(i_1 - i_m - i_c) + \\sum_{k=2}^{N} n_k\\, i_k = 0",
+          "text": "Ramo de magnetização $L_m$ (lm) em paralelo com a resistência de perdas no núcleo $r_{par}$, ligado no enrolamento 1 depois de $r_1$ e $\\ell_1$ (referido ao enrolamento 1). $L_m = 0$ tira a magnetização; $r_{par} = 0$ tira as perdas. Todas as correntes de indutância começam em zero."
+        },
+        {
+          "tex": "\\ell_k > 0 \\;\\Rightarrow\\; \\ell_k \\parallel 1\\ \\text{G}\\Omega",
+          "text": "Cada dispersão positiva recebe uma resistência paralela numérica de 1 GΩ, para regularizar cortes de indutores (por exemplo, neutro de Y solto com diodos bloqueados). É uma fuga explícita e pequena; com $\\ell_k = 0$ nada é acrescentado."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Com magnetização e perdas",
+          "text": "Mesmo abaixador 2:1, agora com Lm = 10 H, 0,1 Ω e 1 mH de dispersão em cada lado e perdas no núcleo de 100 kΩ.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=50)\nT1 = transformer(p1=a, p2=0, s1=b, s2=0, level='equivalent', n1=2, n2=1, r1=0.1, r2=0.1, ll1=1e-3, ll2=1e-3, lm=10, rpar=1e5)\nR1 = resistor(p=b, n=0, R=10, measure='vi')"
+        }
+      ],
       "notes": [
-        "Valores positivos de rpar abaixo de 1 kΩ geram aviso.",
-        "Cada dispersão positiva recebe uma resistência paralela numérica de 1 GΩ para regularizar o cálculo.",
-        "Sem saturação, histerese nem dependência das perdas com a frequência."
+        "Espiras > 0; lm, rpar, r e ll ≥ 0, senão a compilação para com erro.",
+        "rpar positivo abaixo de 1 kΩ gera aviso (pode curto-circuitar o enrolamento); o valor escrito é mantido, nunca corrigido.",
+        "Sem saturação, sem histerese e sem perdas que dependam da frequência."
       ]
     },
     "coupled": {
       "type": "transformer",
       "label": "3 — Indutores acoplados (dois enrolamentos)",
-      "summary": "Indutâncias próprias, mútua e resistências em série.",
-      "params": {
-        "L1": "Indutância própria do primário.",
-        "L2": "Indutância própria do secundário.",
-        "k": "Fator de acoplamento, entre 0 e 1.",
-        "mut": "Indutância mútua, M = k·√(L1·L2). O inspetor recalcula mut ao editar L1, L2 ou k, e k ao editar mut, quando os campos são constantes.",
-        "r1": "Resistência série do primário (r2 do secundário)."
-      },
+      "summary": "Dois indutores acoplados descritos por $L_1$, $L_2$ e o fator de acoplamento $k$, com resistências série $r_1$ e $r_2$. Só existe no transformador de dois enrolamentos.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\begin{bmatrix} v_1 \\\\ v_2 \\end{bmatrix} = \\begin{bmatrix} r_1 & 0 \\\\ 0 & r_2 \\end{bmatrix} \\begin{bmatrix} i_1 \\\\ i_2 \\end{bmatrix} + \\begin{bmatrix} L_1 & M \\\\ M & L_2 \\end{bmatrix} \\frac{d}{dt} \\begin{bmatrix} i_1 \\\\ i_2 \\end{bmatrix}, \\qquad M = k\\sqrt{L_1 L_2}",
+          "text": "Para $k < 1$: dois indutores com mútua; o motor usa $\\frac{di}{dt} = \\mathcal{L}^{-1}(v - r\\,i)$ com a matriz de indutâncias $\\mathcal{L}$. Correntes entram pelos terminais com ponto (p1 e s1) e começam em zero."
+        },
+        {
+          "tex": "k = 1: \\quad e_2 = \\sqrt{\\frac{L_2}{L_1}}\\; e_1, \\qquad e_1 = L_1\\,\\frac{di_m}{dt}, \\qquad i_1 - i_m + \\sqrt{\\frac{L_2}{L_1}}\\; i_2 = 0, \\qquad e_j = v_j - r_j\\, i_j",
+          "text": "Com acoplamento perfeito a matriz $\\mathcal{L}$ é singular; o motor usa a equivalência exata: transformador ideal de relação $\\sqrt{L_1/L_2}$ com magnetização $L_1$ no primário."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Acoplamento forte",
+          "text": "$L_1 = 0{,}1$ H, $L_2 = 0{,}025$ H e $k = 0{,}99$: relação de tensões perto de $\\sqrt{L_2/L_1} = 0{,}5$.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=50)\nT1 = transformer(p1=a, p2=0, s1=b, s2=0, level='coupled', L1=0.1, L2=0.025, k=0.99, mut=0.0495, r1=0.1, r2=0.05)\nR1 = resistor(p=b, n=0, R=10, measure='v')"
+        }
+      ],
       "notes": [
-        "Com k = 1 o modelo usa um transformador ideal de relação √(L1/L2) e magnetização L1 no primário (equivalência exata).",
-        "Expressões com variáveis não são recalculadas no inspetor: o motor usa k como entrada."
+        "Exige L1 > 0, L2 > 0 e 0 ≤ k ≤ 1 (k negativo é recusado aqui; para inverter a polaridade, troque os fios de um enrolamento).",
+        "n, ll, lm e rpar não valem neste nível."
+      ]
+    },
+    "cinductor": {
+      "type": "cinductor",
+      "label": "Indutores acoplados (tipo antigo)",
+      "summary": "Tipo antigo de dois indutores acoplados (opção «Indutores acoplados» do menu Tipo), mantido para arquivos que já o usam. Difere do nível 3: aceita correntes iniciais e $k$ negativo, tem $r_{par}$ em cada bobina e não tem resistência série.",
+      "ports": [
+        {
+          "id": "a1, b1",
+          "kind": "elétrica",
+          "var": "nó elétrico (potencial)",
+          "unit": "V",
+          "text": "Bobina 1: a1 é o terminal com ponto; $v_1 = v_{a1} - v_{b1}$ e $i_1$ entra por a1.",
+          "example": "a1=a, b1=0"
+        },
+        {
+          "id": "a2, b2",
+          "kind": "elétrica",
+          "var": "nó elétrico (potencial)",
+          "unit": "V",
+          "text": "Bobina 2, mesma convenção.",
+          "example": "a2=b, b2=0"
+        }
+      ],
+      "params": {
+        "L1": {
+          "text": "Indutância própria da bobina 1. Maior que 0.",
+          "example": "1e-3"
+        },
+        "L2": {
+          "text": "Indutância própria da bobina 2. Maior que 0.",
+          "example": "4e-3"
+        },
+        "k": {
+          "text": "Fator de acoplamento, $|k| < 1$ (o valor 1 é recusado; k negativo inverte o sentido do acoplamento).",
+          "example": "0.95"
+        },
+        "i1": "Condição inicial: corrente $i_{L1}$ da bobina 1 no instante 0.",
+        "i2": "Condição inicial: corrente $i_{L2}$ da bobina 2 no instante 0.",
+        "rpar": "Resistência em paralelo com cada bobina (a mesma nas duas); 0 = sem resistência. Regularização numérica, não a resistência do fio."
+      },
+      "equations": [
+        {
+          "tex": "v_1 = L_1\\,\\frac{di_{L1}}{dt} + M\\,\\frac{di_{L2}}{dt}, \\qquad v_2 = M\\,\\frac{di_{L1}}{dt} + L_2\\,\\frac{di_{L2}}{dt}, \\qquad M = k\\sqrt{L_1 L_2}",
+          "text": "$i_{Lj}(0) = i_j$. Com $r_{par} > 0$ a corrente nos terminais é $i_j = i_{Lj} + v_j/r_{par}$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Dois indutores acoplados",
+          "code": "V1 = vsine(p=a, n=0, Vpk=10, f=1000)\nK1 = cinductor(a1=a, b1=0, a2=b, b2=0, L1=1e-3, L2=4e-3, k=0.95)\nR1 = resistor(p=b, n=0, R=100, measure='v')"
+        }
+      ],
+      "notes": [
+        "Para modelos novos, prefira o transformador no nível 3, que tem resistências série."
       ]
     }
   },
   "common": {
-    "params": {},
+    "params": {
+      "level": "Nível do modelo (no inspetor, a lista «Nível do modelo» no topo do formulário): 1 ideal, 2 com magnetização, dispersão e perdas (padrão) ou 3 indutores acoplados (só com dois enrolamentos). Os campos que não valem no nível escolhido ficam escondidos e são ignorados.",
+      "n1": {
+        "text": "Espiras do enrolamento 1 (níveis 1 e 2). Só as razões n1 : n2 : … importam; maior que 0.",
+        "example": "2"
+      },
+      "n2": {
+        "text": "Espiras do enrolamento 2 (níveis 1 e 2); maior que 0.",
+        "example": "1"
+      },
+      "r1": {
+        "text": "Resistência série do enrolamento 1 (níveis 2 e 3), em Ω; ≥ 0.",
+        "example": "0.1"
+      },
+      "r2": {
+        "text": "Resistência série do enrolamento 2 (níveis 2 e 3), em Ω; ≥ 0.",
+        "example": "0.1"
+      },
+      "ll1": {
+        "text": "Indutância de dispersão do enrolamento 1 (nível 2); ≥ 0. 0 = sem dispersão.",
+        "example": "1e-3"
+      },
+      "ll2": {
+        "text": "Indutância de dispersão do enrolamento 2 (nível 2); ≥ 0.",
+        "example": "1e-3"
+      },
+      "lm": {
+        "text": "Indutância de magnetização (nível 2), referida ao enrolamento 1 e ligada depois de r1 e ll1. 0 desativa a magnetização.",
+        "example": "10"
+      },
+      "rpar": {
+        "text": "Resistência de perdas no núcleo (nível 2), em paralelo com lm; 0 desativa. Não é a resistência do fio: use valor alto (o padrão é 100 MΩ).",
+        "example": "1e5"
+      },
+      "L1": {
+        "text": "Nível 3: indutância própria do enrolamento 1 (primário, p1–p2). Maior que 0.",
+        "example": "0.1"
+      },
+      "L2": {
+        "text": "Nível 3: indutância própria do enrolamento 2 (secundário, s1–s2). Maior que 0.",
+        "example": "0.025"
+      },
+      "k": {
+        "text": "Nível 3: fator de acoplamento, $0 \\le k \\le 1$. É o valor que o motor usa para calcular $M$.",
+        "example": "0.99"
+      },
+      "mut": "Nível 3: indutância mútua $M = k\\sqrt{L_1 L_2}$, só para consulta e edição: o inspetor recalcula mut ao editar L1, L2 ou k, e recalcula k ao editar mut, quando os campos são números. Com expressões não há recálculo, e o motor sempre usa k."
+    },
     "notes": [
-      "Transformadores de 3 a 6 enrolamentos e o banco trifásico têm os níveis 1 e 2.",
-      "O antigo tipo cinductor continua disponível para arquivos que já o usam."
+      "Convenção dos pontos: em todo enrolamento o primeiro terminal (p1, s1, wka, a1, a2) é o do ponto, e a corrente é positiva entrando por ele.",
+      "O acoplamento magnético não dá referência de potencial: cada lado isolado precisa de um terra, senão a simulação para com FASTSIM_MISSING_REFERENCE.",
+      "O transformador não tem a opção de medida (measure): use voltímetro, amperímetro ou a medida dos componentes ligados a ele.",
+      "O antigo parâmetro ideal (auto/true/false) foi substituído por level; um arquivo com ideal=true ou false é recusado com orientação para escolher o nível."
     ]
   },
   "seeAlso": [
+    "transformer3ph",
     "inductor",
     "vsine"
   ],
   "todo": [
-    "Documentar o transformador trifásico (transformer3ph: ligações Y/Δ, 2 ou 3 enrolamentos) como componente próprio.",
-    "Confirmar o texto de r2/ll2 nos níveis 2 e 3."
+    "Conferir no navegador se a lista de variações (níveis e número de enrolamentos na mesma página) fica clara para o aluno."
   ]
 }
