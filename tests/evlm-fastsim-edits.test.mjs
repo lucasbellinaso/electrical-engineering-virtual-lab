@@ -20,6 +20,11 @@ const pinWire = (m, from, to, y0 = 6000 + 20 * m.diagram.wires.length) => {
   const a = pinAt(m, ...from), b = pinAt(m, ...to);
   return { id: `Wt${m.diagram.wires.length + 1}`, from: { componentId: from[0], portId: from[1] }, to: { componentId: to[0], portId: to[1] }, vertices: [{ x: a.x, y: y0 }, { x: b.x, y: y0 }] };
 };
+/** What the editor's renameComponent does: the component and the ends of its wires take the new id. */
+const renameIn = (m, from, to) => {
+  comp(m, from).id = to;
+  for (const w of m.diagram.wires ?? []) for (const e of [w.from, w.to]) if (e?.componentId === from) e.componentId = to;
+};
 const meaning = (doc) => JSON.stringify(doc.view.ir, (k, v) => (['source', 'span', 'line', 'layout', 'wires'].includes(k) ? undefined : v));
 const SMALL = `evlm 1
 model small
@@ -129,4 +134,53 @@ test('a submodel made from a selection: its block, the instance in place of the 
   assert.match(doc.text, /\n {2}model load\n[^]*AM1 = ammeter\(p=AM1_p, n=n1, i=AM1_i\)/);
   doc.undo();
   assert.equal(doc.text, text);
+});
+
+test('a renamed component keeps every association by name: its C fence, a Name.pin in the analysis; a name it cannot follow refuses the rename', () => {
+  const p = 'docs/evlm/examples/buck_isr.evlm', text = read(p);
+  // PI1, the simple_c block of the submodel isr, and its fence ```c PI1
+  let doc = createEvlmDocument(text), m = structuredClone(doc.view.model);
+  renameIn(m.submodels.isr, 'PI1', 'PIctl');
+  applyDiagram(doc, m, doc.viewRevision);
+  let d = diff(text, doc.text);
+  assert.deepEqual(d.added.map((l) => l.trim()), ['PIctl = simple_c(', '```c PIctl']);
+  assert.equal(d.gone.length, 2);
+  const after = createEvlmDocument(doc.text).view;
+  assert.ok(after.ir.models.isr.components.some((c) => c.name === 'PIctl'));
+  assert.equal(meaning(createEvlmDocument(doc.text)).replaceAll('PIctl', 'PI1'), meaning(createEvlmDocument(text)), 'the same model, with the code still on its block');
+  // REF, cited by the analysis as REF.y
+  doc = createEvlmDocument(text); m = structuredClone(doc.view.model);
+  renameIn(m, 'REF', 'VREF');
+  applyDiagram(doc, m, doc.viewRevision);
+  d = diff(text, doc.text);
+  assert.ok(d.added.some((l) => /^\s+analysis = ac\(input=VREF\.y,/.test(l)) && d.added.some((l) => /^\s+VREF = constant\(y=vr, value=Vref\)$/.test(l)));
+  // a script that mentions the old name: the rename is refused and nothing changes
+  const small = SMALL.replace('  simulation =', '  ```evls post\n  disp(R2)\n  ```\n  simulation =');
+  doc = createEvlmDocument(small); m = structuredClone(doc.view.model);
+  renameIn(m, 'R2', 'Rmid');
+  assert.throws(() => applyDiagram(doc, m, doc.viewRevision), (e) => e instanceof EvlmEditError && /R2 é citado/.test(e.message));
+  assert.equal(doc.text, small);
+});
+
+test('an edit refused after it was written (its connections differ) leaves the text, the revisions, undo and redo as they were', () => {
+  const doc = createEvlmDocument(SMALL);
+  doc.setText(SMALL.replace('R=3', 'R=4'));
+  doc.setText(SMALL.replace('R=3', 'R=5'));
+  doc.undo();   // one step to redo
+  const before = { text: doc.text, revision: doc.revision, viewRevision: doc.viewRevision, view: doc.view, canUndo: doc.canUndo, canRedo: doc.canRedo };
+  const m = structuredClone(doc.view.model);
+  comp(m, 'R2').position.x += 4000;
+  // the check sees the new view and refuses it
+  assert.throws(() => doc.transaction([['move', { id: 'R2', x: 4000, y: 0 }]], doc.viewRevision, { accept: () => { throw new EvlmEditError('diagram', 'refused'); } }), /refused/);
+  // a rename the text cannot follow is refused inside the transaction
+  const s2 = createEvlmDocument(SMALL.replace('  simulation =', '  ```evls post\n  disp(R2)\n  ```\n  simulation ='));
+  const h2 = { text: s2.text, revision: s2.revision, canUndo: s2.canUndo, canRedo: s2.canRedo };
+  const m2 = structuredClone(s2.view.model); renameIn(m2, 'R2', 'Rmid');
+  assert.throws(() => applyDiagram(s2, m2, s2.viewRevision));
+  assert.deepEqual({ text: s2.text, revision: s2.revision, canUndo: s2.canUndo, canRedo: s2.canRedo }, h2);
+  assert.deepEqual({ text: doc.text, revision: doc.revision, viewRevision: doc.viewRevision, view: doc.view, canUndo: doc.canUndo, canRedo: doc.canRedo }, before);
+  doc.redo();
+  assert.equal(doc.text, SMALL.replace('R=3', 'R=5'), 'the redo history is still there');
+  doc.undo(); doc.undo();
+  assert.equal(doc.text, SMALL);
 });

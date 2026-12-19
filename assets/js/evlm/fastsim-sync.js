@@ -160,7 +160,10 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
   // connections: each net of the editor is a net of the text (its name comes from the pins the text already has), or a new net
   let topoChanged, E;
   try {
-    topoChanged = added.length || removed.length || retyped.length || !sameTopology(toNetlist({ ...base.model, diagram: base.diagram, netlist: undefined }, base.reg), toNetlist({ ...ed.model, diagram: ed.diagram, netlist: undefined }, ed.reg));
+    // a renamed component is compared under the name it had: a rename alone changes no connection
+    const edNl = toNetlist({ ...ed.model, diagram: ed.diagram, netlist: undefined }, ed.reg);
+    if (renamed.size) edNl.components = edNl.components.map((c) => ({ ...c, id: was(c.id) }));
+    topoChanged = added.length || removed.length || retyped.length || !sameTopology(toNetlist({ ...base.model, diagram: base.diagram, netlist: undefined }, base.reg), edNl);
     if (topoChanged) E = pinNets(ed);
   } catch (e) { refused.push(String(e?.message ?? e)); return; }
   if (topoChanged) {
@@ -299,7 +302,12 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     const e = ew.get(id);
     if (gone(w)) { if (e && ends(e)) steps.push(['addWire', { model: key, name: id, ...call(e) }]); continue; }
     if (e && wireKey(e) === wireKey(w)) continue;
-    if (!sources[`wire:${id}`]) { refused.push(say(lang, 'junction')); return; }
+    if (!sources[`wire:${id}`]) {
+      // a wire the layout draws: only the new name of a renamed component at its ends may change
+      const back = (x) => (x?.componentId !== undefined ? { ...x, componentId: was(x.componentId) } : x);
+      if (e && wireKey({ ...e, from: back(e.from), to: back(e.to) }) === wireKey(w)) continue;
+      refused.push(say(lang, 'junction')); return;
+    }
     steps.push(e && ends(e) ? ['setWire', { model: key, name: id, ...call(e) }] : ['removeWire', { model: key, name: id }]);
   }
   for (const [id, w] of ew) if (!bw.has(id) && ends(w)) steps.push(['addWire', { model: key, ...call(w) }]);
@@ -451,13 +459,15 @@ export function applyDiagram(doc, edited, viewRevision, { lang = 'pt-BR' } = {})
   if (refused.length) throw new EvlmEditError('diagram', refused.join('\n'));
   if (!steps.length) return { view: doc.view, steps, notes, redraw: false };
   const clean = steps.map(([op, a]) => [op, Object.fromEntries(Object.entries(a).filter(([k]) => k !== '_new'))]);
+  // the text read again must have the connections of the diagram: checked on the new view before it is kept, so a refused save leaves
+  // the document, its revisions and its undo and redo as they were
+  const accept = (v) => { if (!redraw && !sameConnections(v, edited)) throw new EvlmEditError('diagram', say(lang, 'topology')); };
   let r;
-  try { r = doc.transaction(clean, viewRevision); }
+  try { r = doc.transaction(clean, viewRevision, { accept }); }
   catch (e) {
     if (e instanceof EvlmEditError) throw e;
     throw new EvlmEditError('diagram', say(lang, 'unwritable', { what: steps.map(([op, a]) => a.id ?? a.name ?? op).join(', '), message: e.message }));
   }
-  if (!redraw && !sameConnections(doc.view, edited)) { doc.undo(); throw new EvlmEditError('diagram', say(lang, 'topology')); }
   return { ...r, steps, notes, redraw };
 }
 

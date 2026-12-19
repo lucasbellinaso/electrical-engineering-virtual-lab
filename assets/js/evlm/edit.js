@@ -163,24 +163,50 @@ const OPS = {
     return { edits: spans.filter(Boolean).map((s) => ({ span: lineRange(text, s) ?? s, text: '' })) };
   },
   /**
-   * A component's new name: the name of its line, of its layout line and of the ends of the wires drawn on it. Anything else that names
-   * it (an expression, a script) is the person's text and stays as written. One instance of an array is named by its for.
+   * A component's new name, and every place of its model that names it: its line, its layout line, the ends of the wires drawn on it,
+   * each `Name.pin` in an expression (an analysis, a check, a state, a requirement) and the C fence of its block (```c Name). A name the
+   * text uses in a way that cannot be told apart (a bare name that is not a net, a parameter, a constant or a state; a script or another
+   * block's code that mentions it) refuses the rename, so no association is lost. One instance of an array is named by its for.
    */
   rename(view, tree, text, { id, model = view.root, name }) {
     const t = target(view, id, model);
     if (t.src.index) refuse('array', `${t.name} é uma instância de um for: o nome vem da linha do for.`);
     if (!IDENT.test(name)) refuse('name', `${name} não é um nome de componente.`);
     if (name === t.name) return { edits: [] };
-    if (view.ir.models[model].components.some((c) => c.name === name || c.array === name)) refuse('duplicate', `${name} já existe.`);
-    const nameOf = (st) => ({ span: [st.span[0], st.span[0] + st.name.length], text: name });
-    const edits = [nameOf(statementAt(tree, t.src.span[0]))];
+    const ir = view.ir.models[model], old = t.name;
+    if (ir.components.some((c) => c.name === name || c.array === name)) refuse('duplicate', `${name} já existe.`);
+    const other = new Set([...Object.keys(ir.nets ?? {}), ...Object.keys(ir.parameters ?? {}), ...Object.keys(ir.constants ?? {}), ...Object.keys(ir.states ?? {}),
+      ...(ir.ports ?? []).map((p) => p.name), ...(ir.wires ?? []).map((w) => w.name)]);
+    const word = new RegExp(`(^|[^A-Za-z0-9_])${old}(?![A-Za-z0-9_])`);
+    const edits = [], where = [];
+    const own = statementAt(tree, t.src.span[0]);
+    edits.push({ span: [own.span[0], own.span[0] + old.length], text: name });
     const lay = view.sources[model][`layout:${id}`];
-    if (lay) edits.push(nameOf(statementAt(tree, lay.span[0])));
-    const end = (e) => (e?.component === t.name ? { component: name, pin: e.pin } : e);
-    for (const w of view.ir.models[model].wires ?? []) {
-      if (w.type !== 'wire' || ![w.from, w.to].some((e) => e?.component === t.name)) continue;
-      edits.push({ span: statementAt(tree, w.source.span[0]).value.span, text: wireCall(end(w.from), end(w.to), (w.via ?? []).map(([x, y]) => ({ x, y }))) });
-    }
+    if (lay) { const st = statementAt(tree, lay.span[0]); edits.push({ span: [st.span[0], st.span[0] + old.length], text: name }); }
+    const walk = (n, inSt) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach((x) => walk(x, inSt)); return; }
+      if (n.type === 'model' && n !== modelNode(tree, model)) return;   // another model: its names are its own
+      if (n.type === 'fence') {
+        if (n.lang === 'c' && n.target === old) {
+          const head = text.slice(n.span[0], text.indexOf('\n', n.span[0]) < 0 ? text.length : text.indexOf('\n', n.span[0]));
+          const m = new RegExp(`^(\`+\\s*\\S+\\s+(?:\\S+\\s+)*?)${old}(?=\\s|$)`).exec(head);
+          if (m) edits.push({ span: [n.span[0] + m[1].length, n.span[0] + m[1].length + old.length], text: name });
+          else where.push(`\`\`\`${n.info}`);
+        } else if (word.test(n.text ?? '')) where.push(`\`\`\`${n.info}`);
+        return;
+      }
+      if (n.type === 'member' && n.object?.type === 'name' && n.object.name === old) {
+        edits.push({ span: [n.object.span[0], n.object.span[0] + old.length], text: name });
+        return;
+      }
+      // a dotted name (REF.y, a wire's end R1.n) is one name node
+      if (n.type === 'name' && n.name.startsWith(`${old}.`)) { edits.push({ span: [n.span[0], n.span[0] + old.length], text: name }); return; }
+      if (n.type === 'name' && n.name === old && !other.has(old)) { where.push(`${text.slice(...lineRange(text, n.span) ?? n.span).trim()}`); return; }
+      for (const [k, v] of Object.entries(n)) if (k !== 'span' && v && typeof v === 'object') walk(v);
+    };
+    walk(modelNode(tree, model).items);
+    if (where.length) refuse('reference', `${old} é citado onde o nome não pode ser trocado com segurança (${[...new Set(where)].slice(0, 3).join('; ')}); renomeie no texto.`);
     return { edits };
   },
   /** A submodel's new name: its `model` line and every instance of it (the name its lines are called by), in every model of the file. */
@@ -392,9 +418,12 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
       return { ...r.info, view: commit(r.text) };
     },
     /** A composed diagram edit (place a component and wire it, say): all steps or none, and one step of undo and redo. */
-    transaction(steps, viewRevision) {
+    transaction(steps, viewRevision, { accept } = {}) {
       checkRevision(view, viewRevision);
       const r = run(steps);
+      // `accept(view)` sees the view of the new text before anything is kept: when it throws, the document, its revisions and both
+      // histories stay exactly as they were
+      if (accept && r.text !== view.text) accept(viewer(r.text, { lang, values, previous: view }));
       return { ...r.info, view: commit(r.text) };
     },
     undo() { if (!past.length) return view; future.push(view.text); return go(past.pop()); },
