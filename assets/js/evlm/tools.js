@@ -3,9 +3,14 @@
  * evaluator as the Fast Sim page, so a model an AI writes is read, simulated and checked exactly as the page would.
  *
  *   evlmCatalog({type?, category?, lang?})                   -> the components the Fast Sim runs: a list, or one with its pins and arguments
- *   evlmValidate({text, lang?})                               -> {ok, canSimulate, problems, root, parameters, checks}
+ *   evlmValidate({text, parameters?, lang?})                  -> {ok, canSimulate, problems, root, parameters, checks}
  *   await evlmSimulate({text, parameters?, signals?, maxPoints?, lang?}, {run, compileC}) ->
  *     {ok, canSimulate, problems, passed, checks, t, signals, output, stats}
+ *
+ * `parameters` ({name: number | matrix | text | true/false}) are the values of the root model's parameters for this run. They go to the
+ * compiler (its `values`), so validation, requirements, limits, the structural expansion (`for`), the variants and the sizes use them,
+ * and the run gets the same values: one set of effective values from the text to the simulation. `passed` is true when every check
+ * passed, false when one failed, and null when the model has no checks (a run with nothing to check is not a run that passed).
  *
  * `run(model, params)` runs a Fast Sim model and answers what runModel answers ({t, signals, times, checks, output, stats}): runModel
  * itself in Node, the Fast Sim Worker in the browser. `compileC(job)` compiles the C of simple_c blocks (wcc), only when the model has
@@ -77,9 +82,21 @@ function problemsOf(c) {
   return [...c.problems.syntax.map((p) => problemOf(p, 'syntax')), ...c.problems.validation.map((p) => problemOf(p, 'validation')),
     ...c.problems.engine.map((p) => problemOf({ ...p, severity: 'error' }, 'engine'))];
 }
+/** The values asked for the root parameters, checked for their JSON shape (their kind and limits are the compiler's to check). */
+function valuesOf(parameters) {
+  if (parameters === undefined) return {};
+  if (!object(parameters)) throw new Error('Invalid parameters: an object {name: number | matrix | text | true/false}');
+  const num = (x) => typeof x === 'number' && Number.isFinite(x);
+  for (const [k, v] of Object.entries(parameters)) {
+    const ok = num(v) || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 1000)
+      || (Array.isArray(v) && v.length <= 4096 && v.every((r) => num(r) || (Array.isArray(r) && r.length <= 4096 && r.every(num))));
+    if (!ok) throw new Error(`Invalid value for parameter ${k}: a finite number, vector or matrix, a text or true/false`);
+  }
+  return parameters;
+}
 export function evlmValidate(input) {
-  fields(input, ['text', 'lang']);
-  const lang = langOf(input.lang), c = compileEvlm(textOf(input.text), { engine: FASTSIM_ENGINE, lang });
+  fields(input, ['text', 'parameters', 'lang']);
+  const lang = langOf(input.lang), c = compileEvlm(textOf(input.text), { engine: FASTSIM_ENGINE, lang, values: valuesOf(input.parameters) });
   const problems = problemsOf(c);
   const root = c.ir?.root, m = c.ir?.models?.[root];
   return {
@@ -108,20 +125,12 @@ function sampleAt(y, tt, t, at) {
 }
 export async function evlmSimulate(input, { run, compileC } = {}) {
   fields(input, ['text', 'parameters', 'signals', 'maxPoints', 'lang']);
-  const lang = langOf(input.lang), c = compileEvlm(textOf(input.text), { engine: FASTSIM_ENGINE, lang });
+  const values = valuesOf(input.parameters);
+  // the values go to the compiler: an unknown name, a wrong kind, a value outside its limits, a requirement or a structural count that
+  // fails is a problem of this model with these values, answered like any other, and nothing runs
+  const lang = langOf(input.lang), c = compileEvlm(textOf(input.text), { engine: FASTSIM_ENGINE, lang, values });
   const problems = problemsOf(c);
   if (!c.canSimulate) return { ok: false, canSimulate: false, problems };
-  const root = c.ir.models[c.ir.root];
-  const params = {};
-  if (input.parameters !== undefined) {
-    if (!object(input.parameters)) throw new Error('Invalid parameters: an object {name: number}');
-    for (const [k, v] of Object.entries(input.parameters)) {
-      if (!Object.hasOwn(root.parameters ?? {}, k)) throw new Error(`Unknown parameter: ${k} (the model has: ${Object.keys(root.parameters ?? {}).join(', ') || 'none'})`);
-      const ok = (x) => typeof x === 'number' && Number.isFinite(x);
-      if (!(ok(v) || (Array.isArray(v) && v.length <= 4096 && v.every((r) => ok(r) || (Array.isArray(r) && r.length <= 4096 && r.every(ok)))))) throw new Error(`Invalid value for parameter ${k}: a finite number, vector or matrix`);
-      params[k] = v;
-    }
-  }
   const maxPoints = input.maxPoints ?? 200;
   if (!Number.isInteger(maxPoints) || maxPoints < 2 || maxPoints > 5000) throw new Error('Invalid maxPoints: an integer from 2 to 5000');
   if (input.signals !== undefined && !(Array.isArray(input.signals) && input.signals.length <= 64 && input.signals.every((s) => typeof s === 'string'))) {
@@ -129,16 +138,18 @@ export async function evlmSimulate(input, { run, compileC } = {}) {
   }
   if (typeof run !== 'function') throw new Error('evlm.simulate: no runner');
   const model = structuredClone(c.model);
-  const values = Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, p.value]));
+  // the run gets the compiler's values (the model was built with them), a text as an expression in quotes, which the init evaluates to text
+  const textParams = new Set(Object.entries(c.ir.models[c.ir.root].parameters ?? {}).filter(([k, p]) => typeof p.value === 'string' && (typeof values[k] === 'string' || /^'.*'$/s.test(String(p.expr ?? '').trim()))).map(([k]) => k));
+  const params = Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, textParams.has(k) && !/^'.*'$/s.test(String(p.value)) ? `'${String(p.value).replace(/'/g, "''")}'` : p.value]));
   await buildSimpleC(model, compileC ?? (() => { throw new Error('this model has simple_c blocks and no C compiler is available here'); }));
-  const r = await run(model, { ...values, ...params });
+  const r = await run(model, params);
   const names = input.signals ?? Object.keys(r.signals);
   const missing = names.filter((n) => !(n in r.signals));
   if (missing.length) throw new Error(`Unknown signals: ${missing.join(', ')} (recorded: ${Object.keys(r.signals).join(', ')})`);
   const at = spread(r.t.length, maxPoints);
   const checks = (r.checks ?? []).map((x) => ({ ...x, text: formatCheck(x, lang) }));
   return {
-    ok: true, canSimulate: true, problems, passed: checks.every((x) => x.passed), checks,
+    ok: true, canSimulate: true, problems, passed: checks.length ? checks.every((x) => x.passed) : null, checks,
     t: at.map((i) => r.t[i]), signals: Object.fromEntries(names.map((n) => [n, sampleAt(r.signals[n], r.times?.[n], r.t, at)])),
     points: { recorded: r.t.length, returned: at.length }, output: r.output ?? [], stats: r.stats ? { steps: r.stats.steps, wallMs: Math.round(r.stats.wallMs ?? 0) } : undefined,
   };

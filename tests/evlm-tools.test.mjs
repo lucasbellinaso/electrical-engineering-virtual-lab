@@ -109,8 +109,14 @@ test('evlm.simulate: the checks the page gets, parameters, signals and points', 
   assert.equal(high.passed, false);
   assert.deepEqual(high.checks[0].limit, { min: 11.76, max: 12.24 });
   assert.deepEqual(Object.keys(high.signals).sort(), ['VM', 'vout'], 'every recorded signal, the hidden probes of the checks not among them');
-  await assert.rejects(evlmSimulate({ text: RC(), parameters: { Vx: 1 } }, { run }), /Unknown parameter: Vx/);
-  await assert.rejects(evlmSimulate({ text: RC(), parameters: { Vin: 'a' } }, { run }), /Invalid value for parameter Vin/);
+  // the values go to the compiler: an unknown name or a wrong kind is a problem of the model, and nothing runs
+  for (const [parameters, code] of [[{ Vx: 1 }, /Vx is not a parameter/], [{ Vin: 'a' }, /expects a number/]]) {
+    const r = await evlmSimulate({ text: RC(), parameters }, { run: () => assert.fail('must not run') });
+    assert.equal(r.ok, false);
+    assert.ok(r.problems.some((p) => p.severity === 'error' && code.test(p.message)), JSON.stringify(r.problems));
+  }
+  await assert.rejects(evlmSimulate({ text: RC(), parameters: { Vin: { a: 1 } } }, { run }), /Invalid value for parameter Vin/);
+  await assert.rejects(evlmSimulate({ text: RC(), parameters: { Vin: NaN } }, { run }), /Invalid value for parameter Vin/);
   await assert.rejects(evlmSimulate({ text: RC(), signals: ['nada'] }, { run }), /Unknown signals: nada/);
   await assert.rejects(evlmSimulate({ text: RC(), maxPoints: 1 }, { run }), /Invalid maxPoints/);
   // a model the Fast Sim cannot run is answered with its problems, not run
@@ -194,9 +200,121 @@ test('the command line validates, simulates and fails on a broken check', () => 
   assert.equal(out.t.length, 3);
   assert.equal(out.passed, true);
   r = cli('simulate', good, '--param', 'Vx=1');
-  assert.equal(r.status, 2);
-  assert.match(r.stderr, /Unknown parameter: Vx/);
+  assert.equal(r.status, 2, 'an unknown parameter: not simulated');
+  assert.equal(JSON.parse(r.stdout).ok, false);
+  r = cli('check', good, '--param', 'Vin=-1');
+  assert.equal(r.status, 2, 'a value outside its limits (min=0): not simulated');
+  assert.match(r.stdout, /Vin = -1 is outside its limits/);
+  const none = f('none.evlm', RC().replace(/  checks\n[\s\S]*?  end\n/, ''));
+  r = cli('check', none);
+  assert.equal(r.status, 0, 'no checks is not a failure');
+  assert.match(r.stdout, /none\.evlm: no checks/);
   assert.equal(cli('frobnicate', good).status, 2);
   assert.equal(cli('check').status, 2);
   assert.equal(cli('check', join(dir, 'missing.evlm')).status, 2);
 });
+
+const buck = readFileSync(join(root, 'docs/evlm/examples/buck_interleaved.evlm'), 'utf8');
+const arms = (model) => ((model.netlist ?? model.diagram).components ?? []).filter((c) => c.type === 'switch').length / 2;
+
+test('parameters go to the compiler: N = 6 builds six arms, and validation, requirements, variants and the run use the same values', async () => {
+  // the run sees the model the compiler built with N = 6; a short stand-in run keeps the test fast (the structure is what is checked)
+  let seen = null;
+  const record = async (model, params) => { seen = { model, params }; return { t: Float64Array.from([0, 1]), signals: {}, times: {}, checks: [], output: [] }; };
+  const six = await evlmSimulate({ text: buck, parameters: { N: 6 } }, { run: record });
+  assert.equal(six.ok, true, JSON.stringify(six.problems));
+  assert.equal(arms(seen.model), 6, 'six arms in the plant that runs');
+  assert.equal(seen.params.N, 6, 'and N = 6 in its workspace');
+  assert.equal(six.passed, null, 'no checks came back from this run: null, not true');
+  await evlmSimulate({ text: buck }, { run: record });
+  assert.equal(arms(seen.model), 4, 'the default stays 4');
+  assert.deepEqual(evlmValidate({ text: buck, parameters: { N: 6 } }).parameters.find((p) => p.name === 'N'), { name: 'N', value: 6, min: 1, max: 12 });
+  // invalid, fractional, outside the limits and violated requirements: problems with their codes, and nothing runs
+  const refuse = async (parameters, codes) => {
+    const r = await evlmSimulate({ text: buck, parameters }, { run: () => assert.fail(`must not run with ${JSON.stringify(parameters)}`) });
+    assert.equal(r.ok, false, JSON.stringify(parameters));
+    for (const code of codes) assert.ok(r.problems.some((p) => p.code === code && p.severity === 'error'), `${JSON.stringify(parameters)}: ${code} in ${JSON.stringify(r.problems.map((p) => p.code))}`);
+    const v = evlmValidate({ text: buck, parameters });
+    assert.equal(v.ok, false, 'evlm.validate says the same');
+  };
+  await refuse({ N: 2.5 }, ['E102']);
+  await refuse({ N: 0 }, ['E115', 'E117']);
+  await refuse({ N: 20 }, ['E117']);
+  await refuse({ D: 1.5 }, ['E115', 'E117']);
+  await refuse({ N: 'six' }, ['E117']);
+  // the same through the command line, with a real run of the six arms
+  const cli = spawnSync(process.execPath, [join(root, 'scripts/evlm.mjs'), 'validate', join(root, 'docs/evlm/examples/buck_interleaved.evlm'), '--param', 'N=2.5'], { encoding: 'utf8' });
+  assert.equal(cli.status, 1);
+  assert.match(cli.stdout, /E102/);
+});
+
+test('text and true/false parameters: a variant chosen by its text, a flag, through the tools and the command line', async () => {
+  const text = `evlm 1
+model pick
+  parameters
+    level = param('low', choices=['low', 'high'])
+    double = param(false)
+  end
+  netlist
+    G = ground(p=gnd)
+    V1 = vdc(p=a, n=gnd, V=1)
+    AM = ammeter(p=a, n=b, i=i1)
+    P = probe(u=i1, name='i')
+  end
+  variants level
+    case 'low'
+      netlist
+        R1 = resistor(p=b, n=gnd, R=2)
+      end
+    case 'high'
+      netlist
+        R1 = resistor(p=b, n=gnd, R=0.5)
+      end
+  end
+  simulation = transient(tStop=1e-4, dt=1e-6)
+  checks
+    c1 = expect(~double)
+  end
+end
+`;
+  const at = async (parameters) => { const r = await evlmSimulate({ text, parameters, signals: ['i'], maxPoints: 2 }, { run }); assert.equal(r.ok, true, JSON.stringify(r.problems)); return r; };
+  assert.ok(Math.abs((await at({})).signals.i[1] - 0.5) < 1e-9, 'low: 2 Ω');
+  const high = await at({ level: 'high' });
+  assert.ok(Math.abs(high.signals.i[1] - 2) < 1e-9, 'high: the other variant, 0.5 Ω');
+  assert.equal(high.passed, true, JSON.stringify(high.checks));
+  assert.equal((await at({ level: 'high', double: true })).passed, false, 'the flag reaches the run');
+  const bad = await evlmSimulate({ text, parameters: { level: 'medium' } }, { run });
+  assert.equal(bad.ok, false, 'a text outside the choices');
+  const bool = await evlmSimulate({ text, parameters: { double: 1 } }, { run });
+  assert.equal(bool.ok, false, 'a number for a true/false parameter');
+  const p = join(dir, 'pick.evlm');
+  writeFileSync(p, text);
+  const cli = (...args) => spawnSync(process.execPath, [join(root, 'scripts/evlm.mjs'), ...args], { encoding: 'utf8' });
+  let r = cli('simulate', p, '--param', 'level=high', '--signals', 'i', '--points', '2');
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(Math.abs(JSON.parse(r.stdout).signals.i[1] - 2) < 1e-9);
+  r = cli('check', p, '--param', "level='high'", '--param', 'double=true');
+  assert.equal(r.status, 1, r.stdout);
+  r = cli('check', p, '--param', 'level=medium');
+  assert.equal(r.status, 2);
+});
+
+test('settle(target=...) reaches every path: the tools, the command line and the check lines', async () => {
+  const text = RC().replace("c2 = peak(vout, max=10.5)", "c2 = settle(vo, target=Vin, within=0.02, before=5e-3)");
+  const r = await evlmSimulate({ text, maxPoints: 2 }, { run });
+  const c2 = r.checks.find((x) => x.name === 'c2');
+  assert.equal(c2.passed, true, c2.text);
+  assert.equal(c2.limit.target, 10);
+  assert.match(c2.text, /\(band ±2% of 10, limit ≤ 0\.005 s\)$/);
+  const zero = await evlmSimulate({ text: text.replace('target=Vin', 'target=0'), maxPoints: 2 }, { run });
+  assert.match(zero.checks.find((x) => x.name === 'c2').text, /absolute band ±0\.02 around 0/);
+  assert.equal(evlmValidate({ text }).ok, true);
+});
+
+test('the checks read every recorded sample, whatever maxPoints returns', async () => {
+  const a = await evlmSimulate({ text: RC(), maxPoints: 2 }, { run }), b = await evlmSimulate({ text: RC(), maxPoints: 5000 }, { run });
+  assert.deepEqual(a.checks, b.checks);
+  assert.equal(a.points.returned, 2);
+  assert.ok(b.points.returned > 500);
+});
+

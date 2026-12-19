@@ -571,7 +571,9 @@ As mesmas funções da página (compilador, Fast Sim e avaliador dos `checks`, e
 
 - **AI Connection** ([tools.json](../../experiments/ai-connection/tools.json)): `evlm.catalog` (componentes, ou um com pinos e argumentos),
   `evlm.validate` (os problemas com linha e coluna, sem simular) e `evlm.simulate` (simula no Worker do Fast Sim, com `parameters`,
-  `signals` e `maxPoints`, e devolve os checks com a linha de cada um).
+  `signals` e `maxPoints`, e devolve os checks com a linha de cada um). `parameters` (número, matriz, texto ou `true`/`false`) vai ao
+  compilador: validação, `requirements`, limites, `for`, variantes e simulação usam os mesmos valores, e um valor que viola um deles
+  devolve o problema sem simular. `passed` é `null` quando o modelo não tem checks.
 - **Terminal**, na raiz do repositório, só com modelos de confiança (o código EEVL Scripts e o C deles rodam na máquina):
   ```
   node scripts/evlm.mjs validate modelo.evlm
@@ -579,7 +581,8 @@ As mesmas funções da página (compilador, Fast Sim e avaliador dos `checks`, e
   node scripts/evlm.mjs simulate modelo.evlm --points 100 --signals vout,iL
   ```
   `check` lista cada check com ✓ ou ✗ e sai com 1 quando um falha (2 quando um arquivo não pode ser simulado), base para conferir os
-  modelos a cada PR; `--json` dá uma linha JSON por arquivo.
+  modelos a cada PR; `--json` dá uma linha JSON por arquivo. `--param` aceita número, `[1 2; 3 4]`, `true`/`false` e texto (`mode=srf`
+  ou `mode='srf'`), com o mesmo efeito de `parameters`: `--param N=6` monta seis fases.
 
 ## 5. Exemplo mínimo completo
 

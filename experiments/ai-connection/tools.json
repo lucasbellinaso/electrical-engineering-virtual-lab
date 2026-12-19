@@ -134,6 +134,7 @@
       },
       "input": {
         "text": "the .evlm file as a string, max 524288 characters",
+        "parameters": "optional {name: value}: the same as evlm.simulate, so the problems are those of the model with these values (limits, requirements, structural counts, variants)",
         "lang": "optional \"en\" (default), \"pt-BR\" or \"es\" for the messages"
       },
       "output": "{ok (no error in the text), canSimulate (the Fast Sim runs all of it), problems:[{where: syntax|validation|engine, severity, code, line, col, message}], root, models, parameters:[{name, value, unit, min, max}], checks:[{name, type, signal, line}]}. Envelope ok is false when the text has an error."
@@ -159,12 +160,12 @@
       },
       "input": {
         "text": "the .evlm file as a string, max 524288 characters",
-        "parameters": "optional {name: number | vector | matrix}: values of the model's parameters for this run (unknown names are an error)",
+        "parameters": "optional {name: number | vector | matrix | text | true/false}: the root parameters for this run. They go to the compiler, so validation, requirements, limits, the structural expansion (for N phases), the variants (a text choice) and the simulation all use these values. An unknown name, a wrong kind, a value outside its limits or a violated requirement answers ok false with the problem, and nothing runs.",
         "signals": "optional list of up to 64 recorded signal names to return (default: all)",
         "maxPoints": "optional 2 to 5000 (default 200): instants returned, spread over the run; checks always read every recorded sample",
         "lang": "optional \"en\" (default), \"pt-BR\" or \"es\" for messages and check lines"
       },
-      "output": "{ok, canSimulate, problems, passed (every check passed), checks:[{name, type, signal, line, passed, measured, limit, reason?, text}], t, signals:{name: values at t (a discrete signal held between its samples)}, points:{recorded, returned}, output (post script), stats}. When the model cannot be simulated: ok false with its problems. Timeout 60 s. The same result from the command line: node scripts/evlm.mjs simulate|check model.evlm (repository root, trusted models only)."
+      "output": "{ok, canSimulate, problems, passed (true: every check passed; false: one failed; null: the model has no checks), checks:[{name, type, signal, line, passed, measured, limit, reason?, text}], t, signals:{name: values at t (a discrete signal held between its samples)}, points:{recorded, returned}, output (post script), stats}. When the model cannot be simulated: ok false with its problems. Timeout 60 s. The same result from the command line: node scripts/evlm.mjs simulate|check model.evlm (repository root, trusted models only)."
     }
   ],
   "repository": "lucasbellinaso/electrical-engineering-virtual-lab"

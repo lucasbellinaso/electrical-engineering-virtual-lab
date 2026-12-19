@@ -6,9 +6,10 @@
 //   node scripts/evlm.mjs simulate <file.evlm> [options]    one simulation, the tool's JSON result on stdout
 //   node scripts/evlm.mjs check <file.evlm>... [options]    simulates each file and lists its checks; fails when one fails
 //
-// Options: --param name=value (repeatable; a number, or [1 2 3]), --lang en|pt-BR|es, --points N (simulate), --signals a,b (simulate),
+// Options: --param name=value (repeatable; a number, [1 2 3], true/false or a text: dsogi or 'dsogi'), --lang en|pt-BR|es, --points N (simulate), --signals a,b (simulate),
 // --json (validate and check: one JSON line per file).
-// Exit code: 0 all good; 1 a check failed or a file has an error; 2 a file could not be simulated or the command line is wrong.
+// Exit code: 0 all good (a model with no checks included: it says so); 1 a check failed or a file has an error; 2 a file could not be
+// simulated (with these --param values too: they go to the compiler, so a violated requirement or limit stops it) or the command line is wrong.
 // Trusted models only: their EEVL Scripts code (init, post, script blocks) and their C run on this machine.
 import { readFileSync } from 'node:fs';
 import { evlmValidate, evlmSimulate, LANGS } from '../assets/js/evlm/tools.js';
@@ -30,17 +31,21 @@ async function compileC(job) {
 }
 const run = (model, params) => runModel(model, params, { loader });
 
-/** --param values: a number or a MATLAB-like vector or matrix of numbers. */
+/** --param values: a number, a MATLAB-like vector or matrix, true or false, or a text ('srf' in quotes, or a bare word: srf). */
 function value(text) {
   const s = text.trim();
+  if (s === 'true' || s === 'false') return s === 'true';
+  const q = /^'((?:[^']|'')*)'$/s.exec(s) ?? /^"([^"]*)"$/s.exec(s);
+  if (q) return q[1].replace(/''/g, "'");
   if (/^\[.*\]$/s.test(s)) {
     const rows = s.slice(1, -1).split(';').map((r) => r.trim().split(/[\s,]+/).filter(Boolean).map(Number));
     if (rows.flat().some((x) => !Number.isFinite(x))) throw new Error(`--param: not a vector of numbers: ${text}`);
     return rows.length === 1 ? rows[0] : rows;
   }
   const x = Number(s);
-  if (!s || !Number.isFinite(x)) throw new Error(`--param: not a number: ${text}`);
-  return x;
+  if (s && Number.isFinite(x)) return x;
+  if (/^[A-Za-z_][\w.-]*$/.test(s)) return s;   // a bare word is a text (a choice, a variant)
+  throw new Error(`--param: not a number, a matrix, true/false or a text: ${text}`);
 }
 function parse(argv) {
   const [command, ...rest] = argv, o = { command, files: [], parameters: {}, lang: 'en', json: false };
@@ -70,7 +75,7 @@ async function main() {
     try { text = readFileSync(file, 'utf8'); } catch (e) { console.error(`${file}: ${e.message}`); worst = 2; continue; }
     try {
       if (o.command === 'validate') {
-        const r = evlmValidate({ text, lang: o.lang });
+        const r = evlmValidate({ text, lang: o.lang, ...params });
         if (o.json) console.log(JSON.stringify({ file, ...r }));
         else {
           for (const p of r.problems) console.log(`${file}:${where(p)}: ${p.severity === 'error' ? 'error' : 'warning'} ${p.code}: ${p.message}`);
@@ -95,7 +100,7 @@ async function main() {
           for (const c of r.checks) console.log(`${file}:${c.line ?? '?'}: ${c.text}`);
           console.log(`${file}: ${r.checks.length ? `${r.checks.filter((c) => c.passed).length} of ${r.checks.length} checks passed` : 'no checks'}`);
         }
-        if (!r.passed) worst = Math.max(worst, 1);
+        if (r.passed === false) worst = Math.max(worst, 1);   // null: no checks, which is not a failure
       }
     } catch (e) { console.error(`${file}: ${String(e.message ?? e)}`); worst = 2; }
   }
