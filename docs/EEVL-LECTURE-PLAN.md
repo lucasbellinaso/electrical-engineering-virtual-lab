@@ -525,6 +525,11 @@ do validador publicados. O **nível 3 (HTML livre)** deixa de ser um objetivo de
 nível 2. O caminho principal para aulas feitas antes é, portanto, **pedir à IA que gere HTML para o Lecture**,
 não um importador universal.
 
+**Formato de registro (19/12/2026):** depois que a IA converte uma aula (de PowerPoint, por exemplo) para o HTML do
+Lecture, **esse HTML é o arquivo da aula**: o editor o abre e o salva **no mesmo formato**, sem passar por outro.
+Não há conversão de ida e volta nem formato intermediário. Para isso valer ao longo do tempo, o formato precisa de
+**versão** e de **migrações** (aulas antigas continuam abrindo quando a convenção evoluir; L1).
+
 Consequências para o desenho:
 
 - **A convenção do nível 2 é o contrato que torna uma aula "editável"**, e deve ser publicada e versionada como o
