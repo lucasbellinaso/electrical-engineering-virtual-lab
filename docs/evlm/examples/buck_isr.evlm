@@ -1,15 +1,19 @@
 evlm 1   % EEVL 1.1.183
 % Buck com controle digital: a rotina de interrupção (ISR) roda uma vez por período do PWM, como num microcontrolador.
-% Mostra biblioteca com vínculo, subsistema disparado, C embutido (bloco simples e função completa com .h), caixa-preta Wasm,
-% arquivos por link (público e repositório privado), componentes desabilitados, análise padrão, checks e desenho opcional.
+% Mostra biblioteca com vínculo, subsistema disparado, C embutido com entradas, saídas e parâmetros nomeados, função C com .h,
+% caixa-preta Wasm, arquivos por link (público e repositório privado), componentes desabilitados, análise padrão, checks e desenho.
 % Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
 model buck_isr
   title = text(pt_BR='Buck com ISR no PWM', en='Buck with PWM-synchronous ISR')
-  conv = library('lib/conversores.evlm')     % caminho relativo a este arquivo; o pacote único guarda uma cópia
+  conv = library('lib/conversores.evlm')       % caminho relativo a este arquivo; o pacote único guarda uma cópia
 
-  files                                      % arquivos de fora; a página acrescenta sha256= ao salvar
+  files                                        % arquivos de fora; a página acrescenta sha256= ao salvar
     limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
-    obs = remote('github:lucasbellinaso/eevl-privado@v1.0/observer.wasm', name='observer.wasm', auth='github')   % privado: token pedido ao simular
+    obs = remote(
+      'github:lucasbellinaso/eevl-privado@v1.0/observer.wasm',
+      name='observer.wasm',
+      auth='github',                           % privado: o token é pedido ao simular
+    )
   end
 
   parameters
@@ -17,35 +21,32 @@ model buck_isr
     Vref = param(12, unit='V', min=0, group='Controle', label='Referência de saída')
     fsw = param(20e3, unit='Hz', min=1, group='Controle', label='Frequência de chaveamento')
     Rload = param(5, unit='ohm', min=0.01, group='Potência', label='Carga')
+    Kp = param(0.05, unit='1/V', group='PI', label='Ganho proporcional')
+    Ki = param(200, unit='1/(V s)', group='PI', label='Ganho integral')
   end
 
-  ```evls init
-  Ts = 1/fsw;
-  D0 = Vref/Vdc;
-  ```
-
   netlist
-    V1 = vdc(p=vin, n=0, V=Vdc)
-    X1 = conv.buck_stage(vin=vin, g=gate, vout=vo, iL=iL, gnd=0, Rload=Rload)
-    VM1 = voltmeter(p=vo, n=0, v=vmeas)
+    V1 = vdc(p=vin, n=gnd, V=Vdc)
+    X1 = conv.buck_stage(vin=vin, g=gate, vout=vo, iL=iL, gnd=gnd, Rload=Rload)
+    VM1 = voltmeter(p=vo, n=gnd, v=vmeas)
     CAR = carrier(y=c, f=fsw, min=0)
-    PWM1 = pwm(m=duty, c=c, g=gate, n=1)
-    ISR = isr(adc=vmeas, ref=vr, duty=duty, sync=gate)   % borda de subida do gate: uma vez por período
+    PWM1 = pwm(m=duty, c=c, g=gate)
+    ISR = isr(adc=vmeas, ref=vr, duty=duty, sync=gate, Kp=Kp, Ki=Ki)   % borda de subida do gate: uma vez por período
     REF = constant(y=vr, value=Vref)
-    RX = resistor(p=vo, n=0, R=1e3, disabled=true)       % fora da simulação: pinos abertos
-    FILT = gain(u=vmeas, y=vf, K=0.5, bypass=true)       % sinal passa direto: vf = vmeas
+    RX = resistor(p=vo, n=gnd, R=1e3, disabled=true)                  % fora da simulação: pinos abertos
+    FILT = gain(u=vmeas, y=vf, K=0.5, bypass=true)                    % sinal passa direto: vf = vmeas
     P1 = probe(u=vo, name='vo')
     P2 = probe(u=duty, name='duty')
   end
 
   simulation = transient(tStop=0.01, dt=1e-7, decimation=10)
-  analysis = ac(input=REF.y, amp=0.1, out='vo', fstart=10, fstop=10e3, points=40)
+  analysis = ac(input=REF.y, amp=0.1, out=vo, fstart=10, fstop=10e3, points=40)
 
-  checks                                   % conferidos depois de cada simulação; ✗ na linha se falhar
-    c1 = steady('vo', min=11.8, max=12.2, after=5e-3, label='Saída regulada em 12 V')
-    c2 = settle('vo', within=0.02, before=4e-3, label='Acomoda em 4 ms')
-    c3 = peak('duty', min=0.02, max=0.95, label='Razão cíclica dentro do limitador')
-    c4 = expect('mean(duty(t > 5e-3)) > 0.2', label='Razão cíclica perto de Vref/Vdc')
+  checks                                       % conferidos depois de cada simulação; ✗ na linha se falhar
+    c1 = steady(vo, min=11.8, max=12.2, after=5e-3, label='Saída regulada em 12 V')
+    c2 = settle(vo, within=0.02, before=4e-3, label='Acomoda em 4 ms')
+    c3 = peak(duty, min=0.02, max=0.95, label='Razão cíclica dentro do limitador')
+    c4 = expect(mean(duty(t > 5e-3)) > 0.2, label='Razão cíclica perto de Vref/Vdc')
   end
 
   % --- desenho: opcional. Sem layout e wires, a página posiciona e roteia sozinha. ---
@@ -61,40 +62,45 @@ model buck_isr
   end
   drawings
     TXT1 = note(text={'Controle digital', 'ISR a cada período do PWM'}, size=14, x=200, y=380)
-    DRW1 = box(width=300, height=140, strokeStyle='dashed', behind=true, x=180, y=260)
+    DRW1 = box(width=300, height=140, strokeStyle=dashed, behind=true, x=180, y=260)
   end
 
   % --- submodelo: a ISR, disparada pela borda de subida do pulso de sincronismo ---
-  model isr(adc, ref, duty, sync)
+  model isr
     ports
       adc = input()
       ref = input()
       duty = output()
-      sync = trigger(edge='rising')          % roda uma vez a cada borda; dentro, só blocos discretos
+      sync = trigger(edge=rising)              % roda uma vez a cada borda; dentro, só blocos discretos
     end
     parameters
-      Kp = param(0.05, unit='1/V', group='PI', label='Ganho proporcional')
-      Ki = param(200, unit='1/(V s)', group='PI', label='Ganho integral')
+      Kp = param(0.05, unit='1/V', label='Ganho proporcional')
+      Ki = param(200, unit='1/(V s)', label='Ganho integral')
     end
     netlist
-      PI1 = simple_c(u1=adc, u2=ref, y1=d0, nin=2, nout=1, Ts=-1, inNames='vo, vref', outNames='d')
-      LIM = c_function(u1=d0, y1=duty, file='limit.c')
-      OBS = blackbox(u1=adc, y1=est, file='observer.wasm')
+      PI1 = simple_c(
+        inputs={vo: adc, vref: ref},           % nomes no código C: rede do modelo
+        outputs={d: d0},
+        parameters={Kp: Kp, Ki: Ki},
+        Ts=inherit,                            % num subsistema disparado: o tempo entre bordas
+      )
+      LIM = c_function(fn=limit, inputs={d0}, outputs={duty}, file='limit.c')
+      OBS = blackbox(inputs={adc}, outputs={est}, file='observer.wasm')
     end
 
     ```c PI1
-    /* corpo do bloco Simple C: vo, vref -> d */
+    /* corpo do bloco Simple C: entradas vo, vref; saída d; parâmetros Kp, Ki; Ts é o período efetivo */
     static float xi = 0.0f;
     float e = vref - vo;
-    xi += 200.0f * e * 5e-5f;
-    d = 0.05f * e + xi;
+    xi += Ki * Ts * e;
+    d = Kp * e + xi;
     ```
   end
 
   ```c file=limit.c
   #include "limit.h"            /* vem de files: limit_h */
-  void step(const float *in, float *out) {
-    out[0] = clamp(in[0], DMIN, DMAX);
+  float limit(float x) {
+    return clamp(x, DMIN, DMAX);
   }
   ```
 end

@@ -93,18 +93,25 @@ test('the example files of docs/evlm close every fence and highlight their C and
   }
 });
 
-test('the example files follow the one-line rule: name = kind(...), a block line, end or a fence', () => {
-  const BLOCK = /^(evlm \d+|model \w+(\(.*\))?|(ports|constants|parameters|states|probes|netlist|layout|wires|drawings|external|checks|files)|variant .+|end)$/;
-  const LINE = /^[A-Za-z_]\w*\s*=\s*[A-Za-z_][\w.]*\(.*\)$/;
+test('the example files follow the rule: name = kind(...) (a call may span lines), a block line, end or a fence', () => {
+  const BLOCK = /^(evlm \d+|model \w+|(ports|constants|parameters|states|probes|netlist|layout|wires|drawings|external|checks|files)|variants \w+|case .+|end)$/;
+  const LINE = /^[A-Za-z_]\w*\s*=\s*[A-Za-z_][\w.]*\(.*\)$/s;
+  const strip = (raw) => raw.replace(/('[^']*'|"[^"]*")|\s*%.*$/g, (m, s) => s ?? '').trim();   // comment outside quotes
+  const depth = (s) => [...s.replace(/'[^']*'|"[^"]*"/g, '')].reduce((d, c) => d + ('([{'.includes(c) ? 1 : ')]}'.includes(c) ? -1 : 0), 0);
   for (const n of readdirSync(EX).filter((f) => f.endsWith('.evlm'))) {
-    let fence = 0;
+    let fence = 0, open = '', level = 0;
     for (const raw of readFileSync(new URL(n, EX), 'utf8').split('\n')) {
       const ticks = /^\s*(`{3,})/.exec(raw);
       if (fence) { if (ticks && ticks[1].length >= fence && !raw.trim().slice(ticks[1].length)) fence = 0; continue; }
-      if (ticks) { fence = ticks[1].length; continue; }
-      const line = raw.replace(/('[^']*'|"[^"]*")|\s*%.*$/g, (m, s) => s ?? '').trim();   // comment outside quotes
+      if (ticks && !open) { fence = ticks[1].length; continue; }
+      const line = strip(raw);
       if (!line) continue;
-      assert.ok(BLOCK.test(line) || LINE.test(line), `${n}: "${line}"`);
+      open = open ? `${open} ${line}` : line; level += depth(line);
+      if (level > 0) continue;                       // a call still open: join the next line
+      assert.equal(level, 0, `${n}: unbalanced "${open}"`);
+      assert.ok(BLOCK.test(open) || LINE.test(open), `${n}: "${open}"`);
+      open = '';
     }
+    assert.equal(open, '', `${n}: call not closed`);
   }
 });

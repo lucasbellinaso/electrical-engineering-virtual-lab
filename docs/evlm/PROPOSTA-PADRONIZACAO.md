@@ -15,7 +15,7 @@ pessoa já escreve dentro das cercas. Quanto menos formas de linha, menos uma IA
    posicionais aceita (o valor de um `param`, as opções de um `choice`, as duas pontas de um `wire`); o resto é sempre nomeado.
    Pinos de componente são sempre nomeados.
 3. **Valores são expressões do EEVL Scripts:** números (`1e3`, `0.707`), matrizes (`[1 2; 3 4]`), `pi`, `inf`, `sqrt(2)`, nomes de
-   parâmetros e comparações (`method=='dsogi'`). Assim o que vai num valor é o mesmo que vai no `init`.
+   parâmetros e comparações (`method == 'dsogi'`). Assim o que vai num valor é o mesmo que vai no `init`.
 4. **Seções agrupam linhas do mesmo tipo** e fecham com `end`. A seção é organização: o leitor confere que o tipo combina com ela.
 5. **Código vai entre cercas** do Markdown (`` ```evls init ``, `` ```c PI1 ``). Dentro delas o texto é literal.
 
@@ -30,7 +30,7 @@ pessoa já escreve dentro das cercas. Quanto menos formas de linha, menos uma IA
 | Números | `10e3`, `1e-6`; sem sufixos (`10k`, `1u`). **Decidido.** O leitor recusa `10k` com a mensagem "use 10e3". | `m` e `M` confundem (mili ou mega); notação científica é inequívoca. |
 | Listas de números | matriz `[x y; x y]` | É o valor que o EEVL Scripts entende; serve para pontos, vias e vetores. |
 | Listas de texto | `{'linha 1', 'linha 2'}` | Célula do EEVL Scripts; não exige linhas do mesmo tamanho, como `['a'; 'b']` exigiria. |
-| Condições | `==`, `~=`, `&&`, `\|\|` | Iguais às do EEVL Scripts; `variant` e `when=` usam a mesma expressão. |
+| Condições | `==`, `~=`, `&&`, `\|\|` | Iguais às do EEVL Scripts; `when=` usa a mesma expressão. |
 | Idiomas | `text(pt_BR='...', en='...')` | Argumento nomeado; o código do idioma troca `-` por `_` (`pt_BR` = `pt-BR`). |
 | Versão | primeira linha `evlm 1` | É uma marca de arquivo, como `%YAML 1.2`: tem de ser lida antes de qualquer outra regra. |
 
@@ -39,11 +39,11 @@ pessoa já escreve dentro das cercas. Quanto menos formas de linha, menos uma IA
 ### Cabeçalho, título e descrição
 ```
 % antes                                  % depois
-model pll_lab(abc, theta, f, en)          model pll_lab(abc, theta, f, en)
+model pll_lab(abc, theta, f, en)          model pll_lab
   title pt-BR 'PLL de laboratório'          title = text(pt_BR='PLL de laboratório', en='Lab PLL')
   title en 'Lab PLL'                        description = text(pt_BR='...')
 ```
-O cabeçalho `model nome(portas)` fica como está (igual a `function` do EEVL Scripts e `def` do Python).
+O cabeçalho é só `model nome`: as portas ficam só em `ports`, na ordem dos pinos do bloco (revisão de 19/12/2026, seção 5).
 
 ### `ports`
 ```
@@ -51,18 +51,19 @@ O cabeçalho `model nome(portas)` fica como está (igual a `function` do EEVL Sc
 ports                                     ports
   electrical vin, vout                      vin = electrical()
   input abc                                 vout = electrical(net=n1)        % liga a porta a outra rede
-  output theta, f                           abc = input(label='Tensões de fase')
+  output theta, f                           abc = input(size=3, label='Tensões de fase')
   enable en  outputs=hold  states=hold      theta = output(unit='rad')
-  trigger sync  edge=rising                 en = enable(outputs='hold', states='hold')
-end                                         sync = trigger(edge='rising')
+  trigger sync  edge=rising                 en = enable(outputs=hold, states=hold)
+end                                         sync = trigger(edge=rising)
                                           end
 ```
-Tipos: `electrical`, `mechanical`, `thermal`, `input`, `output`, `enable`, `trigger`. Uma porta por linha.
+Tipos: `electrical`, `mechanical`, `thermal`, `input`, `output`, `enable`, `trigger`. Uma porta por linha. `unit=` e `label=` são
+opcionais e só documentam.
 
 ### `constants` e `parameters` (forma 3, já decidida)
 ```
 % antes                                                     % depois
-Kp = 177.7   when(method='srf') group='PI'  % [rad/s] Ganho  Kp = param(177.7, unit='rad/s', when=method=='srf', group='PI', label='Ganho')
+Kp = 177.7   when(method='srf') group='PI'  % [rad/s] Ganho  Kp = param(177.7, unit='rad/s', when=method == 'srf', group='PI', label='Ganho')
 method = 'srf'  choice('srf', 'dsogi')       % Método        method = choice('srf', 'dsogi', label='Método')
 showLock = true  check                                       showLock = check(true, label='Mostrar locked')
 Ts = -1  sample                              % [s] Período   Ts = sample(-1, unit='s', label='Período')
@@ -94,7 +95,7 @@ A linha do componente já estava na forma de chamada; só as marcas viram argume
 ```
 % antes                                          % depois
 simulation tStop=0.02 dt=1e-5                     simulation = transient(tStop=0.02, dt=1e-5)
-analysis                                          analysis = ac(input=REF.y, amp=0.1, out='vo', fstart=10, fstop=10e3, points=40)
+analysis                                          analysis = ac(input=REF.y, amp=0.1, out=vo, fstart=10, fstop=10e3, points=40)
   type = ac
   ac input=REF.y amp=0.1 out='vo' ...
 end
@@ -196,14 +197,17 @@ Entrar com a conta do GitHub sem colar token exigiria um pequeno servidor interm
 login sozinha; fica fora desta proposta. Para esconder o código de uma caixa-preta, publique só o `.wasm` compilado e guarde o fonte C
 no repositório privado.
 
-### `variant`
+### `variants`
 ```
 % antes                                  % depois
-variant method='srf'                      variant method == 'srf'
-  netlist ... end                           netlist ... end
+variant method='srf'                      variants method
+  netlist ... end                           case 'srf'
+end                                           netlist ... end
+variant method='dsogi'                      case 'dsogi'
+  netlist ... end                             netlist ... end
 end                                       end
 ```
-A condição é a mesma expressão de `when=`.
+Um `case` para cada opção do `choice`; o validador dá erro se faltar uma (revisão de 19/12/2026).
 
 ### Desenho: `layout`, `wires`, `drawings`
 ```
@@ -224,27 +228,27 @@ Resultados esperados que a página confere depois de cada simulação. Um modelo
 na hora se o que ele promete acontece.
 ```
 checks
-  c1 = steady('vo', min=11.8, max=12.2, after=5e-3, label='Saída regulada')
-  c2 = settle('vo', within=0.02, before=4e-3)
-  c3 = peak('iL', max=8)
-  c4 = rms('iL', target=2.4, tol=0.05, after=5e-3)
-  c5 = expect('max(abs(vo(t > 5e-3) - Vref)) < 0.3', label='Erro pequeno')
+  c1 = steady(vo, min=11.8, max=12.2, after=5e-3, label='Saída regulada')
+  c2 = settle(vo, within=0.02, before=4e-3)
+  c3 = peak(iL, max=8)
+  c4 = rms(iL, target=2.4, tol=0.05, after=5e-3)
+  c5 = expect(max(abs(vo(t > 5e-3) - Vref)) < 0.3, label='Erro pequeno')
 end
 ```
-- O primeiro argumento é o sinal: nome de uma ponta de prova ou de uma rede, entre aspas.
+- O primeiro argumento é o sinal: nome de uma rede ou de uma ponta de prova, sem aspas.
 - `after=` e `before=` limitam a janela de tempo (em segundos). Tipos: `steady` (fica entre `min` e `max`), `settle` (entra na faixa
   de ±`within` do valor final antes de `before`), `peak` (máximo e mínimo), `rms` e `mean` (`target` com `tol` relativa, ou
-  `min`/`max`), `overshoot` (`max` relativo), `expect` (uma expressão do EEVL Scripts, como texto, avaliada com os sinais e `t`).
+  `min`/`max`), `overshoot` (`max` relativo), `expect` (uma expressão do EEVL Scripts avaliada com os sinais como vetores e `t`).
 - **Se um falha:** a simulação termina normalmente; o editor marca a linha do check com ✗, o valor medido e o limite; o painel de
   resultados lista os checks com ✓ ou ✗. Pelo EEVL Scripts, `r = simulate('modelo.evlm')` devolve `r.checks` (nome, passou, valor);
   `simulate(..., strict=true)` para com erro no primeiro que falhar, para usar em testes e provas.
-- `checks` também pode ficar dentro de uma `variant`, para verificar só aquela implementação.
+- `checks` também pode ficar dentro de um `case` de `variants`, para verificar só aquela implementação.
 
 ### `external` (símbolo do bloco)
 ```
 % antes                                          % depois
 size 120 x 80                                     symbol = box(width=120, height=80, label='PLL')
-label 'PLL'                                       abc = pin(side='left', order=1)
+label 'PLL'                                       abc = pin(side=left, order=1)  
 port abc left 1                                   L1 = line(points=[0 0; 30 -20], x=30, y=50)
 draw L1 = line(points=[0 0; 30 -20]) at (30, 50)
 ```
@@ -263,7 +267,91 @@ Lucas escolheu:
 4. **Números só em notação científica:** `10k` é erro, com a mensagem "use 10e3".
 5. **Parâmetros e constantes na forma de chamada** (`param(...)`, `const(...)`), a forma 3.
 
-## 5. O que muda na implementação
+## 5. Revisão de 19/12/2026 (aprovada)
+
+Uma revisão externa apontou riscos de um modelo ser escrito certo e simular outra coisa. Lucas aprovou as mudanças abaixo; o README e
+os exemplos já estão nesta forma.
+
+### Quebra de linha dentro de parênteses
+Dentro de `()`, `[]` e `{}` a linha quebra à vontade, sem `...`, com vírgula final opcional e comentários entre os argumentos:
+```
+PI1 = simple_c(
+  inputs={vo: adc, vref: ref},      % nome no código C: rede do modelo
+  outputs={d: d0},
+  parameters={Kp: Kp, Ki: Ki},
+  Ts=inherit,
+)
+```
+Uma IA muda um argumento sem reescrever a linha inteira.
+
+### Cada informação num lugar só
+| Antes | Agora |
+|---|---|
+| `model pll_lab(abc, theta, f, en)` e as mesmas portas em `ports` | `model pll_lab`; portas só em `ports` |
+| `nin=2`, `nout=1` | Inferidos de `inputs` e `outputs` |
+| `inNames='vo, vref'`, `outNames='d'` | `inputs={vo: adc, vref: ref}`, `outputs={d: d0}` |
+| `fn='srf_pll'`, `args='P'`, `out='vo'`, `steady('vo', ...)` | `fn=srf_pll`, `args={P, Ts}`, `out=vo`, `steady(vo, ...)`: referências sem aspas, que o validador confere |
+| `Ts=-1`, `Ts=0` | `Ts=inherit`, `Ts=continuous`; também `dt=auto`, `none` |
+| `outputs='hold'`, `edge='rising'`, `side='left'` | `outputs=hold`, `edge=rising`, `side=left`: opções fixas da linguagem sem aspas |
+
+Aspas ficam só para texto livre (`label=`, opções de um `choice`) e nomes de arquivo. Listas de nomes ou textos usam chaves (`{P, Ts}`,
+`{'a', 'b'}`); associações usam dois-pontos (`{vo: adc}`); colchetes continuam sendo matrizes de números (`[1 2; 3 4]`).
+
+### Blocos programáveis com entradas, saídas e parâmetros nomeados
+O código C de um `simple_c` usa os nomes de `inputs`, `outputs` e `parameters`, e `Ts`, que é sempre o período efetivo do bloco (já
+resolvido o `inherit`; num subsistema disparado, o tempo entre bordas). Uma função de `script` recebe o mesmo por `args`.
+```c
+static float xi = 0.0f;
+float e = vref - vo;
+xi += Ki * Ts * e;           /* antes: xi += 200.0f * e * 5e-5f; mudar Ki ou fsw na janela não mudava nada */
+d = Kp * e + xi;
+```
+Os dois exemplos tinham esse erro silencioso (ganhos e período escritos como números no C do buck e `1e-4` no PLL); foram corrigidos.
+
+### Validador semântico
+Lê o modelo sem simular e responde com código, linha, coluna, explicação e correção sugerida, para uma IA corrigir sozinha:
+```
+E104 — linha 23, coluna 28: propriedade desconhecida 'resistance' em resistor.
+Você quis dizer 'R'?   Assinatura: resistor(p, n, R)
+Correção: R1 = resistor(p=vo, n=gnd, R=10)
+```
+
+| Código | Situação | Nível |
+|---|---|---|
+| E101 | Componente inexistente (com sugestão de nome) | erro |
+| E102 | Seção ou tipo de linha no lugar errado (`const` em `parameters`) | erro |
+| E103 | Pino obrigatório ausente | erro |
+| E104 | Propriedade desconhecida (com as disponíveis e a mais parecida) | erro |
+| E105 | Argumento repetido, ou posicional depois de nomeado | erro |
+| E106 | Nome não definido (rede de sinal sem origem, parâmetro, função) | erro |
+| E107 | Duas saídas na mesma rede de sinal | erro |
+| E108 | Porta elétrica ligada a sinal, ou domínios físicos diferentes | erro |
+| E109 | Dimensões incompatíveis (vetor de 3 num pino escalar) | erro |
+| E110 | Rede elétrica sem referência | erro |
+| E111 | Período de amostragem não resolvido (`inherit` sem origem discreta) | erro |
+| E112 | `variants` sem um `case` para alguma opção do `choice` | erro |
+| E113 | Sintaxe: `#`, `True`, `10k`, cerca não fechada, parêntese sem par | erro |
+| W201 | Parâmetro declarado e nunca usado | aviso |
+| W202 | Nó ligado a um único terminal | aviso |
+| W203 | Nome muito parecido com outro (`Vref` e `Vrf`) | aviso |
+| W204 | Número fixo no código C ou no script onde há parâmetro com o mesmo valor | aviso |
+
+### Catálogo único de componentes
+Um catálogo em JSON, gerado das definições do editor, descreve cada componente: pinos com tipo, parâmetros com tipo, unidade e limites.
+```json
+{"resistor": {"ports": {"p": {"type": "electrical"}, "n": {"type": "electrical"}},
+              "parameters": {"R": {"type": "real", "unit": "ohm", "exclusiveMin": 0}}}}
+```
+O mesmo catálogo alimenta a janela de propriedades, o autocompletar, a ajuda, o validador, a leitura e escrita do `.evlm` e as IAs.
+Mais adiante, três ferramentas para IAs: `evlm.catalog` (consultar componentes), `evlm.validate` (validar sem simular) e
+`evlm.simulate` (simular e devolver resultados e `checks`).
+
+### O que a revisão sugeriu e ficou como estava
+- **Tipos de parâmetro explícitos** (`choice`, `check`, `sample`), como na forma 3 que você escolheu. A revisão sugeria inferir pelo
+  valor (`param(true)` vira caixa de marcar) e permitir `R = 10` sem metadados; fica para você decidir se quer isso também.
+- **Unidade nas portas:** opcional, só documenta.
+
+## 6. O que muda na implementação
 
 O plano, em PRs pequenas e na ordem, está em [PLANO.md](PLANO.md). O leitor e o impressor do Fast Sim
 ([text-model.js](../../assets/js/fastsim/text-model.js)) passam a falar a forma nova; como o Fast Sim ainda é experimental, a forma
