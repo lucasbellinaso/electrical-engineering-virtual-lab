@@ -191,7 +191,7 @@ avaliações a partir do tipo de projeto, não de leitura do código dele.
 | Excalidraw (`@excalidraw/excalidraw`) | MIT | 0.18.1 / 17/12/2026 | Quadro de desenho | React, 31 dependências, 47 MB descompactados. Fora do padrão. |
 | tldraw | "SEE LICENSE IN LICENSE.md" (não MIT) | 5.7.0 / 11/12/2026 | Quadro infinito | **Excluído:** licença própria. |
 | GrapesJS | BSD-3-Clause | 0.23.9 / 03/11/2026 | Construtor visual de páginas HTML | Licença permissiva, **não MIT**. 5 dependências, 12 MB descompactados. Editor de páginas, não de slides; não prevê palco escalado. **[Hipótese]** Difícil de integrar ao modelo de componentes do EEVL. |
-| PptxGenJS | MIT | 4.0.1 / 06/2025 | Gerar `.pptx` | Apenas exportação de arquivos, **não** motor nem editor. Opção futura, fora do escopo. |
+| PptxGenJS | MIT | 4.0.1 / 06/2025 | Gerar `.pptx` | Apenas exportação de arquivos, **não** motor nem editor. Fora do escopo (a conversão será feita por IAs, 7.3). |
 | **DeckCraft** (`storytold/deckcraft`) | MIT OU Apache-2.0 | 0.20.0 / commit de 19/12/2026 | Editor e apresentador de slides **em Rust**, com formato `.pptx` | Alfa; não é web/DOM. **Referência de design e fonte de ideias**, não dependência. Ver 5.3. |
 | **MathLive** | MIT | 0.111.4 / 31/10/2026 | **Editor visual de equações** (`<math-field>`) | 0 dependências. Estudado na seção 7.2. |
 | MathQuill | MPL-2.0 | 0.10.1 / 08/2022 | Editor de equações | Licença não MIT e sem publicação desde 2022: não considerar. |
@@ -266,7 +266,7 @@ específicos; o que está abaixo sobre implementação é inferência a partir d
 | Mestres, layouts, placeholders que herdam, temas com esquema de cor e de fonte | Referência para o modelo de temas e, depois, de mestres (9.1.4). |
 | Recorte de imagens e **mesclar formas** (união/interseção/subtração) | Referência para o recorte por forma geométrica (9.1.3), inclusive operações booleanas entre formas. |
 | Organizador de slides, miniaturas, animações e *Morph*, caneta | Referência de experiência para 9.1.1 e para animações. |
-| Abrir e salvar `.pptx` | Candidato futuro a **importar** `.pptx`; exigiria um módulo WebAssembly derivado dos *crates* de PPTX, e dependeria da auditoria de `craft-libs` (acima). Fora do MVP (9.1.5). |
+| Abrir e salvar `.pptx` | **Não será implementado** (decisão do autor, 19/12/2026): a conversão entre formatos será feita **por IAs**, a partir do formato textual do Lecture (ver 7.3). |
 | WebAssembly como núcleo | O EEVL já prevê núcleos em WebAssembly ([WASM-KERNELS.md](WASM-KERNELS.md)); um núcleo derivado do DeckCraft é possível em tese, mas exigiria uma cadeia de construção Rust apenas de desenvolvimento, com artefato versionado e verificado. **[Hipótese]**, sem teste. |
 
 **Decisão do autor (19/12/2026): aproveitar ideias.** **Regras para qualquer reaproveitamento de código:** licença por arquivo e dependências
@@ -294,8 +294,8 @@ Ideias a examinar, por área:
 **Cuidados de licença [Hipótese, a verificar]:** o LibreOffice é, pelo que se sabe, licenciado
 sob MPL-2.0 (cópia por arquivo), **não MIT**. Por isso valem as regras de AGENTS.md: o EEVL só
 reaproveita **ideias, comportamentos e formatos documentados**; nenhum código do LibreOffice
-é copiado. O formato ODF é uma especificação aberta, e a leitura e a escrita de `.odp` seriam
-implementações novas, fora do MVP (9.1.5). Nomes e marcas do LibreOffice e do PowerPoint não são
+é copiado. O formato ODF é uma especificação aberta, mas a leitura e a escrita de `.odp` **não serão
+implementadas** (decisão do autor, 19/12/2026; ver 7.3). Nomes e marcas do LibreOffice e do PowerPoint não são
 usados no produto.
 
 ## 6. Sessões compartilhadas e o Reveal.js
@@ -473,6 +473,24 @@ Experimentos desta seção: E6 (CSP estrita: 761 violações e equação ausente
 
 Em qualquer caso, o LaTeX é o formato guardado.
 
+### 7.3 Conversão de e para outros formatos, feita por IAs **[Proposta]**
+
+**Decisão do autor (19/12/2026):** o EEVL **não** terá importadores nem exportadores de `.pptx`
+ou `.odp`. Quem quiser trazer uma apresentação existente ou levar uma aula para outro programa
+usa **uma IA**, que lê o arquivo de origem e **escreve o documento do Lecture** (ou o inverso)
+pelo formato textual da seção 7 e pelo AI Connection. Consequências para o desenho:
+
+- O **formato textual** do Lecture precisa ser **bem documentado e autoexplicativo**: um esquema
+  versionado, com exemplos e regras de validação publicados, para que uma IA consiga gerar e
+  checar documentos sem ver o código do EEVL (critério reforçado na etapa L1).
+- Deve haver **validação determinística** (o EEVL recusa e explica documentos inválidos), e a IA
+  usa o resultado para se corrigir, em vez de depender de um conversor.
+- O catálogo do AI Connection deve expor as operações de criar, ler, validar e alterar aulas (etapa L12).
+- O que não tem equivalente no formato (animações complexas, SmartArt, macros) é **perdido ou
+  aproximado**, e a IA deve avisar; **não se promete fidelidade** na conversão.
+- Um recurso de **exportação estática** continua previsto: PDF e imagens (seção 8), que não
+  dependem de IA.
+
 ## 8. Distribuição e portabilidade
 
 | Meta | Situação |
@@ -584,8 +602,7 @@ contrato de montagem, para a aula não ficar com visuais inconsistentes. Restri�
 (AGENTS.md: contraste e foco visíveis); sem atributos `style` inline por causa da CSP.
 **[Pendente]** Conjunto inicial de temas e se o tema do professor pode ser distribuído com a aula.
 
-**9.1.5 Fora do MVP [Proposta].** Importar `.pptx` (avaliar depois); exportar `.pptx` (PptxGenJS é
-opção); tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte.
+**9.1.5 Fora do MVP [Proposta].** Tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte. **Importar ou exportar `.pptx`/`.odp` não está planejado:** a conversão fica com as IAs (7.3).
 
 ## 10. Plano de implementação em PRs pequenas **[Proposta]**
 
@@ -596,7 +613,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | # | Etapa | Depende de | Critérios de aceitação | Riscos | Testes |
 |---|---|---|---|---|---|
 | L0 | **Experimentos de viabilidade descartáveis** (E-sessão, E-escala, E-foco, E-`file://`, E-Workers, E-PDF, E-CSP do `notes`) com relatório em `docs/` | este plano | Cada critério de 6.4 e de 8 respondido com evidência reproduzível; decisão A × B registrada | Resultados inconclusivos | Scripts de navegador reprodutíveis, sem benchmarks inventados |
-| L1 | **Fundação do documento** e sua representação (modelo, esquema, versão, validação, serialização canônica, migrações; sem UI) | L0 | Documento independente de motor; ida e volta sem perdas; recusa de entradas inválidas; **nenhuma menção ao Reveal** | Formato prematuro | Casos analíticos, ida e volta, entradas inválidas, estabilidade da ordem canônica |
+| L1 | **Fundação do documento** e sua representação (modelo, esquema, versão, validação, serialização canônica, migrações; sem UI), com **esquema e exemplos publicados** para que IAs gerem e validem documentos (7.3) | L0 | Documento independente de motor; ida e volta sem perdas; esquema documentado o bastante para uma IA gerar um documento válido; recusa de entradas inválidas; **nenhuma menção ao Reveal** | Formato prematuro | Casos analíticos, ida e volta, entradas inválidas, estabilidade da ordem canônica |
 | L2 | **Editor visual mínimo** (palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides com miniaturas e organizador em grade) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador |
 | L2b | **Temas**: modelo de tema em camadas (plataforma, pessoa, professor/curso, aula, slide), tema padrão do professor, aplicação aos objetos do editor e à apresentação, contrato de tema para os componentes incorporados (claro/escuro e paleta) | L1, L2 | Trocar o tema muda toda a aula sem editar o conteúdo; tema padrão do professor aplicado a aulas novas; fontes locais; contraste verificado; sem atributos `style` inline | Escopo de estilos amplo demais | Testes de resolução de camadas; teste de navegador sob a CSP; verificação de contraste |
 | L3 | **Motor de apresentação**: adaptador para o Reveal.js (após auditoria de licença por arquivo), modo apresentar, navegação, tela cheia, escala; adaptador mínimo trocável | L1, L0 | Apresenta a aula de L2; o adaptador é a única parte que conhece o Reveal; CSP sem relaxamento; `scrollActivationWidth` definido; 6.4 (b),(c),(f) | Conflitos do palco escalado | Testes de contrato do adaptador; teste de navegador sob CSP |
@@ -662,7 +679,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 10. Confirmar que **LaTeX é o formato guardado** para equações, com um conjunto de macros do EEVL a definir.
 11. **Temas:** confirmar o modelo em camadas (9.1.4), se o tema do professor é distribuído com a aula, e o conjunto inicial de temas.
 12. **Recorte:** escopo inicial (retângulo, elipse, polígono) e se vale também para quadros de simulador (9.1.3).
-13. **DeckCraft e LibreOffice Impress: decidido** em 19/12/2026 — **aproveitar ideias**, não código (5.3 e 5.4). Resta decidir se, no futuro, vale investigar um módulo WebAssembly para importar `.pptx` ou `.odp`.
+13. **DeckCraft e LibreOffice Impress: decidido** em 19/12/2026 — **aproveitar ideias**, não código (5.3 e 5.4). Importar e exportar `.pptx`/`.odp` **não será implementado**: a conversão fica com as IAs (7.3).
 
 ### 12.2 Limitações desta investigação
 
