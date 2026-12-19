@@ -50,6 +50,35 @@ Evolução registrada dos `checks` (revisão da #532, sem data): `target` opcion
 com `target` explícito, reprovação quando o sinal não fica na faixa até o fim; e extremos (`peak`, `overshoot`, `steady`) medidos antes da
 decimação, no próprio motor, para não perder picos mais curtos que o intervalo de gravação.
 
+## `simulate()` no EEVL Scripts: o que falta decidir
+
+A forma do README, `r = simulate('modelo.evlm')` com `r.t`, `r.signals` e `r.checks`, pede duas coisas que o EEVL Scripts ainda não
+tem. Por isso a etapa ficou como proposta, sem código.
+
+1. **Estruturas.** Hoje um valor é número, lógico, texto, matriz, sistema ou função; não há `r.campo`, e também não há células para uma
+   lista de nomes.
+2. **Uma chamada que espera.** Simular é assíncrono (o motor e o compilador C rodam em Workers). O código gerado é síncrono, e só o
+   `parfor` faz `main` assíncrona, num comando do script principal; dentro de uma função do usuário não há como esperar.
+
+Dois caminhos:
+
+- **A. Sem estruturas, como o `post` do Fast Sim (proposto como primeiro passo).** `simulate` vira um comando do script principal, como o
+  `parfor`. Ele roda o modelo no Worker do Fast Sim, com o mesmo `assets/js/evlm/tools.js` da AI Connection, e põe no workspace o que o
+  `post` já recebe:
+  - `t` e um vetor por sinal gravado (`vout`, e `vout_t` para um sinal discreto);
+  - `checks_ok`, um vetor lógico na ordem da seção `checks`;
+  - uma linha por check na saída, com ✓ ou ✗.
+
+  Exemplos: `simulate('buck.evlm', 'Vin', 12)` e `ok = simulate('buck.evlm', 'strict', true)`; com `strict`, um check que falha para o
+  script com erro. Mexe no gerador de código (modo rápido e depuração), no validador do tradutor, no Conductor (`io.simulate`) e no
+  Worker do EEVL Scripts (leitura do `.evlm` pelos arquivos do projeto, e o compilador C para `simple_c`). `validate('modelo.evlm')` é
+  síncrono e pode vir antes, sozinho: devolve verdadeiro ou falso e lista os problemas como avisos.
+- **B. Estruturas no EEVL Scripts.** É o que torna possível o `r.checks` do README. Pede o tipo novo no runtime (`value.js`), indexação
+  `r.campo`, exibição, workspace e as funções `struct` e `fieldnames`, além do item 2. É uma mudança da linguagem, maior que esta etapa.
+
+Recomendação: A agora e, se as estruturas entrarem um dia, `r = simulate(...)` como forma a mais, sem mudar A. O README será ajustado
+para a forma escolhida.
+
 ## Contrato dos blocos programáveis
 
 Quatro modalidades rodam código próprio dentro de uma simulação: `script` (função do EEVL Scripts), `simple_c` (corpo de uma função C),
