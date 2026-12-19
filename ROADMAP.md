@@ -207,6 +207,7 @@ Capacidades pretendidas, sem ordem de entrega:
 - **Avaliação:** exercícios interativos e critérios automáticos de verificação de resultados.
 - **Distribuição:** aulas editáveis e interativas com os recursos necessários para execução
   offline, na mesma arquitetura estática e modular do EEVL.
+- **Narração em áudio (proposta):** a aula poderá ter áudio gravado com marcas de tempo que conduzem os slides para o aluno (plano, seção 9.1.6); sem testes ainda.
 - **Destino e futuro:** o **HTML interativo** é o destino das aulas (com aplicações JavaScript
   dentro delas); não há importação nem exportação de PowerPoint/ODP planejada, e a migração de
   aulas existentes é feita por IAs. Formato padrão da aula é HTML: o professor poderá baixá-lo **completo** (com simulador embutido) ou **leve** (dependências carregadas do site, para não gerar HTML grande); viabilidade com os aplicativos reais ainda a validar (plano, seção 8). PDF estático também; autoria e edição de

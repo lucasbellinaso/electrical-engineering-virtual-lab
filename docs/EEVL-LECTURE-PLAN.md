@@ -636,6 +636,30 @@ contrato de montagem, para a aula não ficar com visuais inconsistentes. Restri�
 (AGENTS.md: contraste e foco visíveis); sem atributos `style` inline por causa da CSP.
 **[Pendente]** Conjunto inicial de temas e se o tema do professor pode ser distribuído com a aula.
 
+**9.1.6 Narração em áudio [Proposta, ideia do autor; nada testado].** A aula pode ter **áudio gravado**
+(do professor) que conduz a apresentação: o aluno aperta play e a aula **passa sozinha**, no ritmo da fala.
+
+- **Modelo:** a narração é um recurso da aula, com **marcas de tempo** (cue points) ligadas a eventos do documento
+  (troca de slide, fragmento, anotação). Tudo textual e editável por pessoas e IAs, como o resto (7.1).
+- **Reprodução:** o áudio é o relógio; as marcas disparam a navegação pelo adaptador do motor (não pelo Reveal
+  diretamente). O aluno pode **pausar, voltar, avançar para um slide** (o áudio salta para a marca dele) e
+  **interagir** com o simulador (a narração pausa ou continua, escolha do autor da aula).
+- **Gravação no editor:** gravar por slide ou contínuo, regravar um trecho, ajustar marcas visualmente numa linha
+  do tempo. Depende de `getUserMedia` (microfone), que exige contexto seguro e permissão; **[Pendente]** testar no
+  site, em `file://` e no Moodle (quadro incorporado pode bloquear o microfone, mas não a reprodução).
+- **Formato:** o navegador grava em WebM/Opus; Safari pode exigir MP4/AAC. **[Pendente]** escolher o formato e
+  verificar a compatibilidade; sem conversão de áudio no servidor (hospedagem estática).
+- **Tamanho:** áudio é o que mais engorda o HTML. No download **completo** (8) ele iria embutido (base64) e o
+  arquivo cresce com a duração; no **leve**, o áudio fica em arquivo vinculado. **[Pendente]** medir e definir
+  limite/aviso (o Moodle também limita upload).
+- **Estado do simulador:** a narração pode **referir-se** a um simulador, mas reproduzir automaticamente as
+  mudanças feitas no simulador durante a gravação é outro problema (exigiria registrar eventos e reexecutar de
+  forma determinística). **Não proposto** no início; no máximo, **instantâneos** de estado por slide (já em L5).
+- **Acessibilidade:** previsão de **legenda/transcrição** textual por slide (pode ser gerada por IA e revisada
+  pelo professor), útil também para busca e para alunos surdos. **[Pendente]** escopo.
+- **Relação com o modo apresentador (L9):** gravar a narração durante uma apresentação ao vivo é uma variante a
+  avaliar depois; a gravação **por slide** no editor é a primeira versão proposta.
+
 **9.1.5 Fora do MVP [Proposta].** Tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte. **Importar ou exportar `.pptx`/`.odp` não está planejado** (o destino é o HTML, 7.3): a conversão fica com as IAs (7.3).
 
 ## 10. Plano de implementação em PRs pequenas **[Proposta]**
@@ -659,6 +683,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L7 | **EEVL Scripts parcial** (editor de código, workspace, uma figura) | L5 | Quadros independentes do Scripts; código executa pelo caminho seguro | Foco/teclado do editor | Regressão do Scripts + testes de foco |
 | L8 | **Sessões compartilhadas e comunicação** (gerenciador de sessões, vistas vinculadas, linha de base × alterações, restauração) | L6, L7 | Exemplo do buck em 4 slides funciona; fechar/descarregar uma vista não encerra a sessão; restaurar volta à linha de base | Escopo; condições de corrida | Testes do gerenciador (unidade); cenário de navegador |
 | L9 | **Modo apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores |
+| L9b | **Narração em áudio** (gravar, marcas de tempo, reprodução guiada, legenda/transcrição) | L3, L8 | Aula com áudio passa os slides sozinha; pausar, voltar e pular funcionam; áudio no download completo e no leve; medida de tamanho | Microfone em `file://`/Moodle; tamanho; formatos entre navegadores | Testes do modelo de marcas; teste de navegador de reprodução; verificação de compatibilidade de formato |
 | L10 | **Persistência e download em HTML** (projeto; HTML **completo** com simulador embutido e HTML **leve** com dependências no site; PDF estático com instantâneos; offline) | L8 | Aula baixada abre e o simulador roda, nos dois modos; PDF com figuras; documentar o que não é suportado e o tamanho dos arquivos | `file://`; Workers; empacotamento de módulos ES; tamanho | Testes de ida e volta; verificação do inventário offline |
 | L11 | **Exercícios e verificação automática** | L8 | Critérios declarativos sobre resultados de sessão | Segurança da verificação | Testes dos critérios |
 | L12 | **IA** (criação, edição e **migração de aulas existentes** via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; uma aula existente é convertida em documento válido e editável no editor visual; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação |
@@ -716,6 +741,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 13. **DeckCraft e LibreOffice Impress: decidido** em 19/12/2026 — **aproveitar ideias**, não código (5.3 e 5.4). Importar e exportar `.pptx`/`.odp` **não está planejado** (a princípio): a conversão fica com as IAs (7.3).
 14. **Download em HTML: decidido (direção)** em 19/12/2026 — o formato padrão da aula é HTML; o professor baixa o HTML completo (com simulador embutido) ou, para não gerar arquivo grande, uma versão leve com dependências no site (8). Pendente: validar com os aplicativos reais (L0/L10) e escolher o padrão de download.
 15. **Moodle:** confirmar se o uso em Moodle (HTML enviado e aberto pelo próprio Moodle) é requisito do MVP do download (o relato do autor com o SysOApp indica que scripts embutidos funcionam) e testar Workers e armazenamento no Moodle dele (8).
+16. **Narração em áudio (9.1.6):** confirmar se entra no MVP ou depois do modo apresentador; se o áudio é por slide ou contínuo; limite de duração/tamanho no download completo; e se a legenda/transcrição por IA é desejada.
 
 ### 12.2 Limitações desta investigação
 
