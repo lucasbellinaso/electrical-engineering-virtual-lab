@@ -30,7 +30,7 @@ export const SECTION_CALLS = Object.freeze({
   files: { remote: { pos: [1, 1], kw: ['name', 'auth', 'sha256', 'commit'] } },
   checks: {
     steady: { pos: [1, 1], kw: ['min', 'max', ...CHECK_TIME] },
-    settle: { pos: [1, 1], kw: ['within', 'before', 'label'] },
+    settle: { pos: [1, 1], kw: ['within', 'target', 'before', 'label'] },
     peak: { pos: [1, 1], kw: ['min', 'max', ...CHECK_TIME] },
     rms: { pos: [1, 1], kw: ['target', 'tol', 'min', 'max', ...CHECK_TIME] },
     mean: { pos: [1, 1], kw: ['target', 'tol', 'min', 'max', ...CHECK_TIME] },

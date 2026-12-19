@@ -370,7 +370,7 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 | Tipo | Passa quando | Argumentos nomeados |
 |---|---|---|
 | `steady(sinal, ...)` | o sinal fica entre `min` e `max` na janela | `min`, `max`, `after`, `before` |
-| `settle(sinal, ...)` | entra na faixa ±`within` (relativa) do valor final antes de `before` | `within`, `before` |
+| `settle(sinal, ...)` | entra na faixa ±`within` (relativa) do valor final, ou de `target`, e fica nela até o fim, antes de `before` | `within`, `target`, `before` |
 | `peak(sinal, ...)` | máximo ≤ `max` e mínimo ≥ `min` | `min`, `max`, `after`, `before` |
 | `rms(sinal, ...)`, `mean(sinal, ...)` | valor eficaz ou médio igual a `target` com `tol` relativa, ou entre `min` e `max` | `target`, `tol`, `min`, `max`, `after`, `before` |
 | `overshoot(sinal, ...)` | sobressinal relativo ≤ `max` | `max`, `after` |
@@ -380,8 +380,9 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 - **Como cada um mede** (um só avaliador, `assets/js/evlm/checks.js`, para a página, o EEVL Scripts e a linha de comando), sobre as amostras
   gravadas na janela `after ≤ t ≤ before` (a simulação toda quando faltam):
   - `steady` e `peak`: a menor e a maior amostra; um limite que falta fica aberto. Um sinal vetorial é lido em todos os elementos.
-  - `settle`: o primeiro instante a partir do qual o sinal não sai mais da faixa ±`within`·|valor final| (o valor final é a última amostra;
-    `within` vale como absoluto quando o valor final é 0; padrão 0,02).
+  - `settle`: o primeiro instante a partir do qual o sinal não sai mais da faixa ±`within`·|referência| (padrão 0,02; absoluto quando a
+    referência é 0). A referência é `target` quando dado; sem ele, a última amostra. Com `target`, um sinal que termina fora da faixa não
+    assenta e o check falha.
   - `rms` e `mean`: integral no tempo sobre a janela (trapézios; degraus para um sinal discreto, que segura cada amostra). Com `target`,
     `tol` é relativa e vale 0,01 quando falta.
   - `overshoot`: a maior excursão além do valor final dividida por |valor final − primeiro valor|, a partir de `after` (0,1 = 10 %).
