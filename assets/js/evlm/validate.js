@@ -1,0 +1,874 @@
+/**
+ * Semantic validator of .evlm (docs/evlm/README.md, section 4; codes in docs/evlm/PROPOSTA-PADRONIZACAO.md): reads a model without
+ * simulating and reports each problem with code, line, column and, where it can, the closest name. Syntax errors come from the reader
+ * (E113, E105, E114); this module adds E101 to E112, E115 (requirement not met) and the warnings W201 to W204, and evaluates the
+ * `requirements` with the default parameter values.
+ *
+ * `validateEvlm(text, {lang, engine})` -> {ok, issues, requirements, tree}. `engine.portSpecs(type, params)` gives the exact pins of the
+ * components whose pins depend on parameters (the Fast Sim passes assets/js/fastsim/model.js); without it those pins are not checked.
+ * @module evlm/validate
+ */
+import { parseEvlm } from './parser.js';
+import { formatExpr } from './format.js';
+import { component, portsOf, componentTypes, closest } from './catalog.js';
+import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
+  REFERENCE_NETS } from './language.js';
+
+/* ----------------------------- messages ----------------------------- */
+const MESSAGES = {
+  'pt-BR': {
+    unknownComponent: 'Componente desconhecido: {type}.', unknownFunction: '{name} não é uma linha de {section}.',
+    wrongSection: '{name} não pode ficar em {section}: mova para {target}.', outsideSection: 'A linha {name} precisa estar numa seção (como parameters ou netlist).',
+    wrongModelLine: '{name} = {callee}(...) não é aceito: use {expected}.', analysisTop: 'analysis só fica no modelo principal.',
+    forNotStructural: 'O for usa {name}, que não é parâmetro estrutural: declare {name} = param(..., structural=true).',
+    missingPin: 'Falta ligar o pino {pin} de {name} ({type}).', pinNotNet: 'O pino {pin} de {name} recebe o nome de uma rede, não um valor; para um valor fixo, use constant.',
+    missingValue: '{callee} precisa do valor como primeiro argumento.', unknownArg: 'Propriedade desconhecida {arg} em {type}.',
+    positionalPin: 'Os argumentos de {type} são nomeados: escreva pino=rede e parâmetro=valor.', tooManyPositional: '{callee} aceita {max} argumento(s) sem nome; nomeie os demais.',
+    duplicateName: 'O nome {name} já foi usado na linha {line}.', undefinedName: 'Nome não definido: {name}.', undefinedFunction: 'Função não definida: {name}.',
+    noSource: 'A rede de sinal {net} não tem origem: nenhum bloco escreve nela.', badChoice: '{value} não é opção de {arg}: use {choices}.',
+    unknownFile: 'Arquivo não encontrado: {file}. Declare em files ou numa cerca com file={file}.', unknownSignal: 'Sinal não encontrado: {name}.',
+    unknownPort: '{name} não é porta deste modelo.', unknownComponentRef: '{name} não é componente da netlist.', unknownPinRef: '{comp} não tem o pino {pin}.',
+    twoSources: 'A rede de sinal {net} tem duas saídas: {first} e {second}.', mixedDomains: 'A rede {net} mistura {a} ({first}) e {b} ({second}).',
+    vectorScalar: 'A rede {net} leva um vetor ({from}) a um pino escalar ({to}).', noReference: 'A rede elétrica {net} não chega ao gnd: ligue o circuito à referência.',
+    inheritNoSource: '{name} herda o período, mas nenhuma origem discreta alimenta suas entradas: dê um Ts numérico.',
+    variantsParam: 'variants {param} precisa de um parâmetro com choices.', variantMissing: 'Falta case {value} em variants {param}.',
+    variantUnknown: '{value} não é opção de {param}: as opções são {choices}.', requirementFailed: 'Requisito não atendido: {message}',
+    unused: '{name} é declarado e nunca usado.', singleTerminal: 'A rede {net} liga um só terminal ({pin}).',
+    similarNames: '{a} e {b} são quase iguais: confira se é o mesmo nome.',
+    literalInCode: 'O número {value} no código é o valor de {param}: passe {param} como parâmetro do bloco.',
+    did: 'Você quis dizer {did}?', available: 'Disponíveis: {available}.',
+    domain: { e: 'elétrica', m: 'mecânica', th: 'térmica', s: 'sinal' },
+  },
+  en: {
+    unknownComponent: 'Unknown component: {type}.', unknownFunction: '{name} is not a line of {section}.',
+    wrongSection: '{name} cannot be in {section}: move it to {target}.', outsideSection: 'The line {name} must be inside a section (such as parameters or netlist).',
+    wrongModelLine: '{name} = {callee}(...) is not accepted: use {expected}.', analysisTop: 'analysis only goes in the main model.',
+    forNotStructural: 'The for uses {name}, which is not a structural parameter: declare {name} = param(..., structural=true).',
+    missingPin: 'Pin {pin} of {name} ({type}) is not connected.', pinNotNet: 'Pin {pin} of {name} takes a net name, not a value; for a fixed value, use constant.',
+    missingValue: '{callee} needs the value as its first argument.', unknownArg: 'Unknown property {arg} in {type}.',
+    positionalPin: 'The arguments of {type} are named: write pin=net and parameter=value.', tooManyPositional: '{callee} takes {max} unnamed argument(s); name the others.',
+    duplicateName: 'The name {name} is already used on line {line}.', undefinedName: 'Undefined name: {name}.', undefinedFunction: 'Undefined function: {name}.',
+    noSource: 'The signal net {net} has no source: no block writes it.', badChoice: '{value} is not an option of {arg}: use {choices}.',
+    unknownFile: 'File not found: {file}. Declare it in files or in a fence with file={file}.', unknownSignal: 'Signal not found: {name}.',
+    unknownPort: '{name} is not a port of this model.', unknownComponentRef: '{name} is not a netlist component.', unknownPinRef: '{comp} has no pin {pin}.',
+    twoSources: 'The signal net {net} has two outputs: {first} and {second}.', mixedDomains: 'The net {net} mixes {a} ({first}) and {b} ({second}).',
+    vectorScalar: 'The net {net} takes a vector ({from}) to a scalar pin ({to}).', noReference: 'The electrical net {net} does not reach gnd: connect the circuit to the reference.',
+    inheritNoSource: '{name} inherits its period, but no discrete source feeds its inputs: give it a numeric Ts.',
+    variantsParam: 'variants {param} needs a parameter with choices.', variantMissing: 'case {value} is missing in variants {param}.',
+    variantUnknown: '{value} is not an option of {param}: the options are {choices}.', requirementFailed: 'Requirement not met: {message}',
+    unused: '{name} is declared and never used.', singleTerminal: 'The net {net} connects a single terminal ({pin}).',
+    similarNames: '{a} and {b} are almost the same: check whether they are the same name.',
+    literalInCode: 'The number {value} in the code is the value of {param}: pass {param} as a block parameter.',
+    did: 'Did you mean {did}?', available: 'Available: {available}.',
+    domain: { e: 'electrical', m: 'mechanical', th: 'thermal', s: 'signal' },
+  },
+  es: {
+    unknownComponent: 'Componente desconocido: {type}.', unknownFunction: '{name} no es una línea de {section}.',
+    wrongSection: '{name} no puede estar en {section}: muévalo a {target}.', outsideSection: 'La línea {name} debe estar dentro de una sección (como parameters o netlist).',
+    wrongModelLine: '{name} = {callee}(...) no se acepta: use {expected}.', analysisTop: 'analysis solo va en el modelo principal.',
+    forNotStructural: 'El for usa {name}, que no es un parámetro estructural: declare {name} = param(..., structural=true).',
+    missingPin: 'Falta conectar el pin {pin} de {name} ({type}).', pinNotNet: 'El pin {pin} de {name} recibe el nombre de una red, no un valor; para un valor fijo, use constant.',
+    missingValue: '{callee} necesita el valor como primer argumento.', unknownArg: 'Propiedad desconocida {arg} en {type}.',
+    positionalPin: 'Los argumentos de {type} tienen nombre: escriba pin=red y parámetro=valor.', tooManyPositional: '{callee} acepta {max} argumento(s) sin nombre; nombre los demás.',
+    duplicateName: 'El nombre {name} ya se usó en la línea {line}.', undefinedName: 'Nombre no definido: {name}.', undefinedFunction: 'Función no definida: {name}.',
+    noSource: 'La red de señal {net} no tiene origen: ningún bloque escribe en ella.', badChoice: '{value} no es una opción de {arg}: use {choices}.',
+    unknownFile: 'Archivo no encontrado: {file}. Declárelo en files o en un bloque de código con file={file}.', unknownSignal: 'Señal no encontrada: {name}.',
+    unknownPort: '{name} no es un puerto de este modelo.', unknownComponentRef: '{name} no es un componente de la netlist.', unknownPinRef: '{comp} no tiene el pin {pin}.',
+    twoSources: 'La red de señal {net} tiene dos salidas: {first} y {second}.', mixedDomains: 'La red {net} mezcla {a} ({first}) y {b} ({second}).',
+    vectorScalar: 'La red {net} lleva un vector ({from}) a un pin escalar ({to}).', noReference: 'La red eléctrica {net} no llega a gnd: conecte el circuito a la referencia.',
+    inheritNoSource: '{name} hereda el período, pero ningún origen discreto alimenta sus entradas: dele un Ts numérico.',
+    variantsParam: 'variants {param} necesita un parámetro con choices.', variantMissing: 'Falta case {value} en variants {param}.',
+    variantUnknown: '{value} no es una opción de {param}: las opciones son {choices}.', requirementFailed: 'Requisito no cumplido: {message}',
+    unused: '{name} se declara y nunca se usa.', singleTerminal: 'La red {net} conecta un solo terminal ({pin}).',
+    similarNames: '{a} y {b} son casi iguales: verifique si es el mismo nombre.',
+    literalInCode: 'El número {value} en el código es el valor de {param}: pase {param} como parámetro del bloque.',
+    did: '¿Quiso decir {did}?', available: 'Disponibles: {available}.',
+    domain: { e: 'eléctrica', m: 'mecánica', th: 'térmica', s: 'señal' },
+  },
+};
+const CODE = {
+  unknownComponent: 'E101', unknownFunction: 'E101', wrongSection: 'E102', outsideSection: 'E102', wrongModelLine: 'E102', analysisTop: 'E102',
+  forNotStructural: 'E102', missingPin: 'E103', pinNotNet: 'E103', missingValue: 'E103', unknownArg: 'E104', positionalPin: 'E105',
+  tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
+  unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
+  mixedDomains: 'E108', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
+  variantUnknown: 'E112', requirementFailed: 'E115', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
+};
+/** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
+export function validateMessage(kind, params = {}, lang = 'pt-BR') {
+  const M = MESSAGES[lang] ?? MESSAGES.en;
+  const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? String(params[k]) : m));
+  let text = fill(M[kind] ?? kind);
+  if (params.did) text += ' ' + fill(M.did);
+  if (params.available) text += ' ' + fill(M.available);
+  return text;
+}
+
+/* ----------------------------- helpers ----------------------------- */
+const PHYSICAL = new Set(['e', 'm', 'th']);
+const OPTIONAL_PINS = { transformer3ph: ['N', 'n', 'tn'] };
+const domainOf = (kind) => (PHYSICAL.has(kind) ? kind : 's');
+const plain = (n) => (n?.type === 'name' ? n.name : null);
+const callsOf = (statements) => statements.filter((s) => s.type === 'statement' && s.value?.type === 'call');
+
+/** Walk every expression node under `node`, calling `fn(n)`. */
+function walk(node, fn) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) { node.forEach((x) => walk(x, fn)); return; }
+  fn(node);
+  switch (node.type) {
+    case 'call': walk(node.args, fn); node.kwargs.forEach((k) => walk(k.value, fn)); break;
+    case 'list': node.rows.forEach((r) => walk(r, fn)); break;
+    case 'map': node.entries.forEach((e) => walk(e.value, fn)); break;
+    case 'binary': walk(node.left, fn); walk(node.right, fn); break;
+    case 'unary': case 'group': walk(node.value, fn); break;
+    case 'range': walk(node.start, fn); walk(node.step, fn); walk(node.stop, fn); break;
+    default: break;
+  }
+}
+/** Names a C or EEVL Scripts fence defines: functions and, for `evls init`, the variables it assigns. */
+function fenceNames(f) {
+  const out = { functions: [], variables: [] };
+  if (f.lang === 'evls') {
+    for (const m of f.text.matchAll(/\bfunction\s+(?:(?:\[[^\]]*\]|[A-Za-z_]\w*)\s*=\s*)?([A-Za-z_]\w*)\s*\(/g)) out.functions.push(m[1]);
+    if (f.target === 'init' || !f.target) {
+      for (const m of f.text.matchAll(/^\s*([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*=(?!=)/gm)) out.variables.push(m[1]);
+      for (const m of f.text.matchAll(/^\s*\[([^\]]*)\]\s*=(?!=)/gm)) out.variables.push(...m[1].split(/[\s,]+/).filter(Boolean));
+    }
+  } else if (f.lang === 'c') {
+    for (const m of f.text.matchAll(/\b(?:float|double|int|void|bool|char|long|short|unsigned|u?int\d+_t)\s+\**([A-Za-z_]\w*)\s*\(/g)) out.functions.push(m[1]);
+  }
+  return out;
+}
+
+/* --------------------------- evaluation ---------------------------- */
+const FN = { sqrt: Math.sqrt, abs: Math.abs, sin: Math.sin, cos: Math.cos, tan: Math.tan, exp: Math.exp, log: Math.log, log10: Math.log10,
+  floor: Math.floor, ceil: Math.ceil, round: Math.round, min: Math.min, max: Math.max, atan2: Math.atan2, mod: (a, b) => a - Math.floor(a / b) * b };
+class NotEvaluable extends Error {}
+/** Value of an expression with `env(name)` for names; throws NotEvaluable when it uses something only the simulation knows. */
+function evaluate(n, env) {
+  const ev = (x) => evaluate(x, env);
+  switch (n?.type) {
+    case 'number': return n.value;
+    case 'string': return n.value;
+    case 'group': return ev(n.value);
+    case 'name': {
+      if (n.name === 'true') return true;
+      if (n.name === 'false') return false;
+      if (n.name === 'pi') return Math.PI;
+      if (n.name === 'inf' || n.name === 'Inf') return Infinity;
+      const v = env(n.name);
+      if (v === undefined) throw new NotEvaluable(n.name);
+      return v;
+    }
+    case 'unary': { const v = ev(n.value); return n.op === '-' ? -v : n.op === '~' ? !v : +v; }
+    case 'binary': {
+      if (n.op === '&&') return ev(n.left) && ev(n.right);
+      if (n.op === '||') return ev(n.left) || ev(n.right);
+      const a = ev(n.left), b = ev(n.right);
+      if (typeof a === 'object' || typeof b === 'object') throw new NotEvaluable('matrix');
+      switch (n.op) {
+        case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b; case '^': return a ** b;
+        case '==': return a === b; case '~=': return a !== b; case '<': return a < b; case '<=': return a <= b; case '>': return a > b; case '>=': return a >= b;
+        default: throw new NotEvaluable(n.op);
+      }
+    }
+    case 'call': {
+      if (!FN[n.callee] || n.kwargs.length) throw new NotEvaluable(n.callee);
+      return FN[n.callee](...n.args.map(ev));
+    }
+    case 'list': if (n.rows.length === 1 && n.rows[0].length === 1) return ev(n.rows[0][0]); throw new NotEvaluable('list');
+    default: throw new NotEvaluable(n?.type ?? 'empty');
+  }
+}
+const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) { if (e instanceof NotEvaluable) return undefined; throw e; } };
+
+/* ----------------------------- validator ----------------------------- */
+/**
+ * Validate an .evlm text. Returns `{ok, issues, requirements, tree}`: `issues` sorted by line, each
+ * `{code, kind, severity:'error'|'warning', line, col, params, message}`; `requirements` with `{name, line, ok: true|false|null, message}`
+ * (null when the condition needs a value only the simulation knows).
+ */
+export function validateEvlm(text, { lang = 'pt-BR', engine = null } = {}) {
+  const tree = parseEvlm(text, { lang });
+  const issues = tree.errors.map((e) => ({ ...e, severity: 'error' }));
+  const requirements = [];
+  const seen = new Set(issues.map((i) => `${i.code}:${i.line}:${i.col}`));
+  const add = (kind, at, params = {}) => {
+    const code = CODE[kind], key = `${code}:${at?.line}:${at?.col}:${kind}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    issues.push({ code, kind, severity: code[0] === 'W' ? 'warning' : 'error', line: at?.line ?? 1, col: at?.col ?? 1, params, message: validateMessage(kind, params, lang) });
+  };
+  if (tree.model && !tree.errors.some((e) => e.code === 'E113')) {
+    new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang }).run();
+  }
+  issues.sort((a, b) => a.line - b.line || a.col - b.col);
+  return { ok: !issues.some((i) => i.severity === 'error'), issues, requirements, tree };
+}
+
+class ModelCheck {
+  constructor(model, { add, engine, requirements, parents, top, lang }) {
+    Object.assign(this, { model, add, engine, requirements, parents, top, lang });
+    this.signalRefs = [];
+    this.sections = [];          // [{node, name, variant}] including the sections inside variant cases
+    this.fences = [];
+    this.lines = [];             // model-level statements
+    this.children = model.items.filter((i) => i.type === 'model');
+    this.variants = model.items.filter((i) => i.type === 'variants');
+    for (const it of model.items) {
+      if (it.type === 'section') this.sections.push({ node: it, name: it.name, variant: null });
+      else if (it.type === 'fence') this.fences.push(it);
+      else if (it.type === 'statement') this.lines.push(it);
+    }
+    this.variants.forEach((v, vi) => v.cases.forEach((c, ci) => c.items.forEach((it) => {
+      if (it.type === 'section') this.sections.push({ node: it, name: it.name, variant: [vi, ci] });
+      else if (it.type === 'fence') this.fences.push(it);
+    })));
+    this.refs = new Set();       // every name read anywhere (W201)
+  }
+  section(name) { return this.sections.filter((s) => s.name === name); }
+  statementsOf(name, { flatFor = true } = {}) {
+    const out = [];
+    const take = (list) => list.forEach((s) => { if (s.type === 'for' && flatFor) take(s.statements); else out.push(s); });
+    this.section(name).forEach((s) => take(s.node.statements));
+    return out;
+  }
+
+  run() {
+    this.collectDefinitions();
+    this.checkModelLines();
+    this.checkSections();
+    this.checkNetlist();
+    this.checkReferences();
+    this.checkVariants();
+    this.checkRequirements();
+    this.checkWarnings();
+    for (const child of this.children) {
+      new ModelCheck(child, { add: this.add, engine: this.engine, requirements: this.requirements, parents: [...this.parents, this.model], top: false, lang: this.lang }).run();
+    }
+  }
+
+  /* ---------- names ---------- */
+  collectDefinitions() {
+    const defs = new Map();
+    const define = (name, node) => {
+      const prev = defs.get(name);
+      if (prev && prev !== node) this.add('duplicateName', node, { name, line: prev.line });
+      else defs.set(name, node);
+    };
+    this.params = new Map(); this.constants = new Map(); this.ports = new Map();
+    for (const s of callsOf(this.statementsOf('parameters'))) { this.params.set(s.name, s); define(s.name, s); }
+    for (const s of callsOf(this.statementsOf('constants'))) { this.constants.set(s.name, s); define(s.name, s); }
+    for (const s of callsOf(this.statementsOf('ports'))) { this.ports.set(s.name, s); define(s.name, s); }
+    this.functions = new Set(); this.initVars = new Set();
+    for (const f of this.fences) { const n = fenceNames(f); n.functions.forEach((x) => this.functions.add(x)); n.variables.forEach((x) => this.initVars.add(x)); }
+    for (const m of this.parents) for (const f of m.items) if (f.type === 'fence' && (f.lang === 'c' || f.target === 'functions')) fenceNames(f).functions.forEach((x) => this.functions.add(x));
+    // a reserved section (statemachine, equations, ...) is read as text: the names in it count as used, and the outputs it may write as written
+    this.reservedWords = new Set(this.model.items.filter((i) => i.type === 'reserved').flatMap((i) => `${i.head ?? ''}\n${i.text ?? ''}`.match(/[A-Za-z_]\w*/g) ?? []));
+    this.files = new Set();
+    for (const f of this.fences) if (f.attrs?.file) this.files.add(String(f.attrs.file));
+    const scope = [this.model, ...this.parents];
+    for (const m of scope) {
+      for (const it of m.items) {
+        if (it.type === 'fence' && it.attrs?.file) this.files.add(String(it.attrs.file));
+        if (it.type === 'section' && it.name === 'files') {
+          for (const s of callsOf(it.statements)) { this.files.add(s.name); const nm = s.value.kwargs.find((k) => k.name === 'name'); if (nm?.value.type === 'string') this.files.add(nm.value.value); }
+        }
+      }
+    }
+    this.libraries = new Set(this.lines.filter((s) => s.value?.type === 'call' && s.value.callee === 'library').map((s) => s.name));
+    this.states = new Set(callsOf(this.statementsOf('states')).map((s) => s.name));
+    this.probeNames = new Set(callsOf(this.statementsOf('probes')).map((s) => s.name));
+    this.submodels = new Map();
+    for (const m of scope) for (const it of m.items) if (it.type === 'model' && !this.submodels.has(it.name)) this.submodels.set(it.name, it);
+    // components of every netlist (base and cases)
+    this.components = new Map();
+    for (const s of callsOf(this.statementsOf('netlist'))) if (!this.components.has(s.name)) this.components.set(s.name, s);
+    this.buses = new Set([...this.components.values()].filter((s) => s.value.callee === 'bus').map((s) => s.name));
+    for (const [n, p] of this.ports) if (p.value.kwargs.some((k) => k.name === 'type' && plain(k.value) === 'bus')) this.buses.add(n);
+    this.triggered = [...this.ports.values()].some((p) => p.value.callee === 'trigger');
+  }
+  /** Is `name` defined for an expression (parameter, constant, init variable, function, port, component, ...)? */
+  known(name, extra) {
+    return VALUE_WORDS.includes(name) || this.params.has(name) || this.constants.has(name) || this.initVars.has(name) || this.functions.has(name)
+      || this.states.has(name) || this.probeNames.has(name) || this.libraries.has(name) || this.components.has(name) || this.ports.has(name)
+      || this.files.has(name) || Boolean(extra?.has?.(name)) || Boolean(this.loopEnv && Object.hasOwn(this.loopEnv, name));
+  }
+  expressionNames() {
+    return [...this.params.keys(), ...this.constants.keys(), ...this.initVars, ...this.functions, ...this.ports.keys(), ...this.components.keys()];
+  }
+  /** E106 for names an expression uses that nothing defines. */
+  checkExpr(node, extra) {
+    walk(node, (n) => {
+      if (n.type === 'name') {
+        const head = n.name.split('.')[0];
+        this.refs.add(head);
+        if (!this.known(head, extra)) this.add('undefinedName', n, { name: head, did: closest(head, this.expressionNames()) ?? undefined });
+      } else if (n.type === 'call') {
+        this.refs.add(n.callee);
+        if (!MATH_FUNCTIONS.includes(n.callee) && !this.known(n.callee, extra)) this.add('undefinedFunction', n, { name: n.callee, did: closest(n.callee, [...MATH_FUNCTIONS, ...this.functions]) ?? undefined });
+      }
+    });
+  }
+  /** Value of a parameter or constant by its default (`env` for evaluate). */
+  env(extra = {}) {
+    const cache = new Map(), busy = new Set();
+    const lookup = (name) => {
+      if (Object.hasOwn(extra, name)) return extra[name];
+      if (cache.has(name)) return cache.get(name);
+      const s = this.params.get(name) ?? this.constants.get(name);
+      if (!s || busy.has(name) || !s.value.args[0]) return undefined;
+      busy.add(name);
+      const v = tryEval(s.value.args[0], lookup);
+      busy.delete(name);
+      cache.set(name, v);
+      return v;
+    };
+    return lookup;
+  }
+
+  /* ---------- argument shapes ---------- */
+  /** Positional counts and named arguments of a language call (E103, E105, E104). */
+  checkCallShape(call, spec, label) {
+    const [min, max] = spec.pos;
+    if (call.args.length < min) this.add('missingValue', call, { callee: call.callee });
+    if (call.args.length > max) this.add('tooManyPositional', call.args[max], { callee: call.callee, max });
+    if (spec.kw) {
+      for (const k of call.kwargs) {
+        if (!spec.kw.includes(k.name)) this.add('unknownArg', k, { arg: k.name, type: label ?? call.callee, did: closest(k.name, spec.kw) ?? undefined, available: spec.kw.join(', ') || '-' });
+      }
+    }
+  }
+  /** Section a language callee belongs to, if any (for E102). */
+  static sectionOf(callee) {
+    for (const [sec, calls] of Object.entries(SECTION_CALLS)) if (Object.hasOwn(calls, callee)) return sec;
+    return null;
+  }
+
+  checkModelLines() {
+    for (const s of this.lines) {
+      const call = s.value;
+      if (call?.type !== 'call') { this.add('outsideSection', s, { name: s.name }); continue; }
+      if (call.callee === 'library') { this.checkCallShape(call, LIBRARY_CALL.library); continue; }
+      const allowed = MODEL_LINES[s.name];
+      if (allowed) {
+        if (s.name === 'analysis' && !this.top) this.add('analysisTop', s);
+        const spec = allowed[call.callee];
+        if (!spec) { this.add('wrongModelLine', call, { name: s.name, callee: call.callee, expected: Object.keys(allowed).map((k) => `${k}(...)`).join(', ') }); continue; }
+        this.checkCallShape(call, spec);
+        if (s.name === 'analysis') this.checkAnalysis(call);
+        else call.kwargs.forEach((k) => { if (s.name !== 'title' && s.name !== 'description') this.checkExpr(k.value); });
+        continue;
+      }
+      const sec = ModelCheck.sectionOf(call.callee);
+      if (sec) this.add('wrongSection', s, { name: call.callee, section: 'model', target: sec });
+      else if (component(call.callee) || this.submodels.has(call.callee)) this.add('wrongSection', s, { name: call.callee, section: 'model', target: 'netlist' });
+      else this.add('outsideSection', s, { name: s.name });
+    }
+  }
+  checkAnalysis(call) {
+    for (const k of call.kwargs) {
+      if (k.name === 'input' || k.name === 'out') this.signalRefs.push({ node: k.value, kind: k.name });
+      else this.checkExpr(k.value);
+    }
+  }
+
+  checkSections() {
+    this.signalRefs = this.signalRefs ?? [];
+    for (const { node, name } of this.sections) {
+      if (name === 'netlist') continue;
+      const calls = SECTION_CALLS[name];
+      if (!calls) continue;
+      const take = (list) => list.forEach((s) => {
+        if (s.type === 'for') {
+          if (s.statements) take(s.statements);
+          return;
+        }
+        if (s.value?.type !== 'call') { this.add('unknownFunction', s, { name: s.name, section: name }); return; }
+        const call = s.value, spec = calls[call.callee];
+        if (!spec) {
+          const sec = ModelCheck.sectionOf(call.callee);
+          if (sec) this.add('wrongSection', call, { name: call.callee, section: name, target: sec });
+          else if (component(call.callee) || this.submodels.has(call.callee)) this.add('wrongSection', call, { name: call.callee, section: name, target: 'netlist' });
+          else this.add('unknownFunction', call, { name: call.callee, section: name, did: closest(call.callee, Object.keys(calls)) ?? undefined });
+          return;
+        }
+        this.checkCallShape(call, spec);
+        this.checkSectionLine(name, s, call, spec);
+      });
+      take(node.statements);
+    }
+  }
+  checkSectionLine(section, s, call, spec) {
+    const kw = (n) => call.kwargs.find((k) => k.name === n)?.value;
+    switch (section) {
+      case 'parameters': {
+        call.args.forEach((a) => this.checkExpr(a));
+        for (const k of call.kwargs) if (k.name === 'when' || k.name === 'min' || k.name === 'max') this.checkExpr(k.value);
+        const choices = kw('choices'), dflt = call.args[0];
+        if (choices?.type === 'list' && dflt) {
+          const opts = choices.rows.flat().map((x) => (x.type === 'string' ? x.value : plain(x)));
+          const v = dflt.type === 'string' ? dflt.value : plain(dflt);
+          if (v !== null && !opts.includes(v)) this.add('badChoice', dflt, { value: v, arg: s.name, choices: opts.join(', '), did: closest(v, opts) ?? undefined });
+        }
+        break;
+      }
+      case 'constants': case 'states': call.args.forEach((a) => this.checkExpr(a)); break;
+      case 'requirements': call.args.forEach((a) => this.checkExpr(a)); break;
+      case 'ports': for (const k of call.kwargs) if (k.name === 'when' || k.name === 'size' || k.name === 'initial') this.checkExpr(k.value); break;
+      case 'probes': { const n = kw('net'); if (n) this.signalRefs.push({ node: n, kind: 'probe' }); break; }
+      case 'checks':
+        if (spec.expression) { /* expect(...): an EEVL Scripts expression over the simulated signals */ }
+        else if (call.args[0]) this.signalRefs.push({ node: call.args[0], kind: 'check' });
+        for (const k of call.kwargs) if (k.name !== 'label') this.checkExpr(k.value);
+        break;
+      case 'layout': this.layoutRefs.push(s); break;
+      case 'wires': if (call.callee === 'wire') call.args.forEach((a) => this.wireRefs.push(a)); break;
+      case 'external': if (call.callee === 'pin' && !this.ports.has(s.name)) this.add('unknownPort', s, { name: s.name, did: closest(s.name, [...this.ports.keys()]) ?? undefined }); break;
+      default: break;
+    }
+  }
+  get layoutRefs() { return this._layout ?? (this._layout = []); }
+  get wireRefs() { return this._wires ?? (this._wires = []); }
+
+  /* ---------- netlist ---------- */
+  /** Netlist statements of one variant combination, with the `for` expanded: [{s, env, name}] (`env` holds the loop variable). */
+  expand(combo) {
+    const out = [];
+    const lookup = this.env();
+    const take = (list, env) => list.forEach((s) => {
+      if (s.type !== 'for') { out.push({ s, env, name: s.index ? `${s.name}(${s.index.map((i) => tryEval(i, (n) => env[n] ?? lookup(n)) ?? '?').join(',')})` : s.name }); return; }
+      for (const n of new Set([s.range.start, s.range.step, s.range.stop].flatMap((x) => { const names = []; walk(x, (y) => { if (y.type === 'name') names.push(y); }); return names; }))) {
+        this.refs.add(n.name);
+        const p = this.params.get(n.name);
+        if (p && !p.value.kwargs.some((k) => k.name === 'structural' && plain(k.value) === 'true')) this.add('forNotStructural', n, { name: n.name });
+        else if (!p && !this.constants.has(n.name)) this.add('undefinedName', n, { name: n.name });
+      }
+      const at = (x) => (x ? tryEval(x, (n) => env[n] ?? lookup(n)) : undefined);
+      const a = at(s.range.start), st = s.range.step ? at(s.range.step) : 1, b = at(s.range.stop);
+      const values = [a, st, b].every((v) => typeof v === 'number' && Number.isFinite(v)) && st !== 0
+        ? Array.from({ length: Math.max(0, Math.min(64, Math.floor((b - a) / st) + 1)) }, (_, i) => a + i * st) : [1];
+      for (const v of values) take(s.statements, { ...env, [s.variable]: v });
+    });
+    this.sections.forEach((sec) => {
+      if (sec.name !== 'netlist') return;
+      if (sec.variant && combo[sec.variant[0]] !== sec.variant[1]) return;
+      take(sec.node.statements, {});
+    });
+    return out;
+  }
+  combos() {
+    let list = [[]];
+    for (const v of this.variants) list = list.flatMap((c) => v.cases.map((_, i) => [...c, i])).slice(0, 32);
+    return list.length ? list : [[]];
+  }
+  /** Net name of a pin argument, or null when it is not a net. */
+  netName(node, env) {
+    const lookup = this.env(env);
+    if (node.type === 'name') return { net: node.name, dotted: node.name.includes('.') };
+    if (node.type === 'call' && !node.kwargs.length && node.args.length) {
+      return { net: `${node.callee}(${node.args.map((a) => tryEval(a, (n) => env[n] ?? lookup(n)) ?? '?').join(',')})`, dotted: false };
+    }
+    return null;
+  }
+  /** Literal value of an argument for the pin rules (portSpecs). */
+  literal(node, env) {
+    if (node.type === 'name' && !this.params.has(node.name) && !this.constants.has(node.name) && !VALUE_WORDS.includes(node.name)) return node.name;   // a choice word
+    const v = tryEval(node, (n) => env[n] ?? this.env()(n));
+    return v === undefined ? undefined : typeof v === 'number' ? v : v;
+  }
+
+  checkNetlist() {
+    this.checked = new Set();
+    this.allNets = new Set();
+    this.netKinds = new Map();
+    for (const combo of this.combos()) {
+      const items = this.expand(combo), nets = new Map(), comps = [];
+      const names = new Map();
+      for (const { s, env, name } of items) {
+        if (s.value?.type !== 'call') { if (!this.checked.has(s)) { this.checked.add(s); this.add('unknownComponent', s, { type: '?' }); } continue; }
+        const prev = names.get(name);
+        if (prev && prev !== s) this.add('duplicateName', s, { name, line: prev.line });
+        names.set(name, s);
+        const c = this.componentInstance(s, env, name);
+        if (c) comps.push(c);
+      }
+      for (const c of comps) for (const e of c.endpoints) {
+        if (!nets.has(e.net)) nets.set(e.net, []);
+        nets.get(e.net).push(e);
+      }
+      this.addPorts(nets);
+      for (const [net, eps] of nets) { this.allNets.add(net); const k = this.netKinds.get(net) ?? new Set(); eps.forEach((e) => k.add(e.kind)); this.netKinds.set(net, k); }
+      this.netRules(nets, comps);
+    }
+    this.loopEnv = null;
+  }
+  addPorts(nets) {
+    for (const [name, p] of this.ports) {
+      const role = SECTION_CALLS.ports[p.value.callee]?.role;
+      if (!role) continue;
+      const netArg = p.value.kwargs.find((k) => k.name === 'net'), net = netArg ? plain(netArg.value) ?? name : name;
+      const size = tryEval(p.value.kwargs.find((k) => k.name === 'size')?.value ?? { type: 'number', value: 1 }, this.env());
+      const isBus = p.value.kwargs.some((k) => k.name === 'type' && plain(k.value) === 'bus');
+      const kind = isBus ? '?' : role === 'in' || role === 'enable' || role === 'trigger' ? 'out' : role === 'out' ? 'in' : role;
+      if (!nets.has(net)) nets.set(net, []);
+      nets.get(net).push({ net, kind, comp: name, pin: name, port: true, node: p, vector: typeof size === 'number' && size > 1 ? true : undefined });
+      if (role === 'out' && this.reservedWords.has(name)) nets.get(net).push({ net, kind: '?', comp: name, pin: name, node: p });
+    }
+  }
+
+  /** Arguments, pins and endpoints of one netlist line. */
+  componentInstance(s, env, name) {
+    const call = s.value, first = !this.checked.has(s);
+    this.loopEnv = env;
+    this.checked.add(s);
+    const once = (fn) => { if (first) fn(); };
+    const kwv = (n) => call.kwargs.find((k) => k.name === n)?.value;
+    const disabled = plain(kwv('disabled')) === 'true';
+    const endpoints = [];
+    const pin = (k, kind, extra = {}) => {
+      const r = this.netName(k.value, env);
+      if (!r) { once(() => this.add('pinNotNet', k.value, { pin: k.name, name })); return; }
+      if (r.dotted) { const head = r.net.split('.')[0]; this.refs.add(head); if (!this.buses.has(head) && !this.components.has(head)) once(() => this.add('undefinedName', k.value, { name: head })); }
+      if (!disabled) endpoints.push({ net: r.net, kind: r.dotted ? '?' : kind, comp: name, pin: k.name, node: k.value, ...extra });
+    };
+    for (const k of call.kwargs) walk(k.value, (n) => { if (n.type === 'name') this.refs.add(n.name.split('.')[0]); });
+    const misplaced = !component(call.callee) && !this.submodels.has(call.callee) && ModelCheck.sectionOf(call.callee);
+    if (misplaced) { once(() => this.add('wrongSection', call, { name: call.callee, section: 'netlist', target: misplaced })); return null; }
+    if (call.args.length) once(() => this.add('positionalPin', call.args[0], { type: call.callee }));
+    const universal = (k) => { if (Object.hasOwn(UNIVERSAL_ARGS, k.name)) { once(() => this.checkExpr(k.value)); return true; } return false; };
+    const lang = NETLIST_LANGUAGE_COMPONENTS[call.callee];
+    const cat = component(call.callee), sub = this.submodels.get(call.callee);
+    const lib = call.callee.includes('.') && this.libraries.has(call.callee.split('.')[0]);
+    if (lib) {
+      this.refs.add(call.callee.split('.')[0]);
+      for (const k of call.kwargs) {
+        if (universal(k)) continue;
+        const v = k.value;
+        if (v.type === 'name' && !this.known(v.name.split('.')[0])) pin(k, '?');
+        else if (v.type === 'name' && (this.params.has(v.name) || this.constants.has(v.name))) once(() => this.checkExpr(v));
+        else if (v.type === 'name') pin(k, '?');
+        else once(() => this.checkExpr(v));
+      }
+      return { name, s, type: call.callee, endpoints, disabled, unknownPins: true };
+    }
+    if (lang?.reserved) {
+      for (const k of call.kwargs) { const r = this.netName(k.value, env); if (r) endpoints.push({ net: r.net, kind: '?', comp: name, pin: k.name, node: k.value }); else once(() => this.checkExpr(k.value)); }
+      return { name, s, type: call.callee, endpoints, disabled };
+    }
+    if (sub) return this.submodelInstance(s, env, name, sub, endpoints, pin, once, universal, disabled);
+    if (!cat && !lang) {
+      once(() => this.add('unknownComponent', call, { type: call.callee, did: closest(call.callee, [...componentTypes(), ...this.submodels.keys(), ...Object.keys(NETLIST_LANGUAGE_COMPONENTS)]) ?? undefined }));
+      for (const k of call.kwargs) {
+        if (k.value.type === 'name' && !this.known(k.value.name)) pin(k, '?');
+        else walk(k.value, (n) => { if (n.type === 'name') this.refs.add(n.name.split('.')[0]); });
+      }
+      return { name, s, type: call.callee, endpoints, disabled, unknownPins: true };
+    }
+    const ext = cat ? NETLIST_EXTENSIONS[call.callee] ?? {} : lang;
+    const literals = {};
+    if (cat) for (const k of call.kwargs) if (Object.hasOwn(cat.params, k.name)) { const v = this.literal(k.value, env); if (v !== undefined) literals[k.name] = v; }
+    const ports = cat ? portsOf(call.callee, literals, this.engine) : [];
+    const replaced = ext.replacesPins && call.kwargs.some((k) => k.name === 'inputs' || k.name === 'outputs');
+    const pinById = new Map((ports ?? []).map((p) => [p.id, p]));
+    const vectorComp = (cat?.ports ?? []).some((p) => p.vector);
+    const used = new Set();
+    for (const k of call.kwargs) {
+      used.add(k.name);
+      if (universal(k)) continue;
+      if (pinById.has(k.name)) { const p = pinById.get(k.name); pin(k, p.kind, { vector: p.vector ? true : vectorComp ? false : undefined }); continue; }
+      if (ext.pins?.[k.name]) { pin(k, ext.pins[k.name]); continue; }
+      if (ext.nets?.[k.name]) {
+        const kind = ext.nets[k.name], items = k.value.type === 'list' ? k.value.rows.flat() : k.value.type === 'map' ? k.value.entries.map((e) => e.value) : [k.value];
+        for (const it of items) pin({ name: k.name, value: it }, kind);
+        continue;
+      }
+      if (ext.params?.includes(k.name)) { once(() => this.checkExpr(k.value)); continue; }
+      if (ext.fn && k.name === 'fn') { once(() => { this.refs.add(plain(k.value)); if (!this.functions.has(plain(k.value))) this.add('undefinedFunction', k.value, { name: plain(k.value) ?? formatExpr(k.value), did: closest(plain(k.value) ?? '', [...this.functions]) ?? undefined }); }); continue; }
+      if (ext.file && k.name === 'file') { once(() => this.checkFile(k.value)); continue; }
+      if (cat && Object.hasOwn(cat.params, k.name)) { once(() => this.checkParamValue(call.callee, cat.params[k.name], k)); continue; }
+      if (ports === null && cat?.portsFrom.length) { pin(k, '?'); continue; }   // pins depend on parameters and no engine: accept the name
+      once(() => {
+        const names = [...(ports ?? []).map((p) => p.id), ...Object.keys(ext.pins ?? {}), ...Object.keys(ext.nets ?? {}), ...(ext.params ?? []), ...(ext.fn ? ['fn'] : []), ...(ext.file ? ['file'] : []),
+          ...Object.entries(cat?.params ?? {}).filter(([, p]) => !p.hidden).map(([n]) => n)];
+        this.add('unknownArg', k, { arg: k.name, type: call.callee, did: closest(k.name, names) ?? undefined, available: names.slice(0, 16).join(', ') + (names.length > 16 ? ', ...' : '') });
+      });
+    }
+    if (ports && !disabled && !replaced && !call.args.length) {
+      const optional = new Set(OPTIONAL_PINS[call.callee] ?? []), hasE = ports.some((p) => p.kind === 'e');
+      const bySignal = cat && Object.hasOwn(cat.params, 'signal') && used.has('signal');
+      for (const p of ports) {
+        if (used.has(p.id) || optional.has(p.id) || p.kind === 'out' || (p.kind === 'th' && hasE) || (p.kind === 'in' && bySignal)) continue;
+        once(() => this.add('missingPin', call, { pin: p.id, name, type: call.callee }));
+      }
+    }
+    const ts = this.periodOf(call, cat, env);
+    return { name, s, type: call.callee, endpoints, disabled, ts };
+  }
+  submodelInstance(s, env, name, sub, endpoints, pin, once, universal, disabled) {
+    const call = s.value;
+    const ports = new Map(), params = new Set();
+    for (const it of sub.items) {
+      if (it.type !== 'section') continue;
+      if (it.name === 'ports') for (const p of callsOf(it.statements)) ports.set(p.name, p);
+      if (it.name === 'parameters') for (const p of callsOf(it.statements)) params.add(p.name);
+    }
+    const used = new Set();
+    for (const k of call.kwargs) {
+      used.add(k.name);
+      if (universal(k)) continue;
+      const p = ports.get(k.name);
+      if (p) {
+        const role = SECTION_CALLS.ports[p.value.callee]?.role;
+        const isBus = p.value.kwargs.some((x) => x.name === 'type' && plain(x.value) === 'bus');
+        pin(k, isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in');
+        continue;
+      }
+      if (params.has(k.name)) { once(() => this.checkExpr(k.value)); continue; }
+      once(() => { const names = [...ports.keys(), ...params]; this.add('unknownArg', k, { arg: k.name, type: call.callee, did: closest(k.name, names) ?? undefined, available: names.join(', ') || '-' }); });
+    }
+    if (!disabled) {
+      for (const [id, p] of ports) {
+        const role = SECTION_CALLS.ports[p.value.callee]?.role;
+        if (used.has(id) || role === 'out' || role === 'enable' || p.value.kwargs.some((k) => k.name === 'when')) continue;
+        once(() => this.add('missingPin', call, { pin: id, name, type: call.callee }));
+      }
+    }
+    return { name, s, type: call.callee, endpoints, disabled };
+  }
+  checkFile(v) {
+    const f = v.type === 'string' ? v.value : plain(v);
+    if (f && !this.files.has(f)) this.add('unknownFile', v, { file: f, did: closest(f, [...this.files]) ?? undefined });
+  }
+  checkParamValue(type, spec, k) {
+    const v = k.value;
+    if (spec.kind === 'choice') {
+      const word = v.type === 'string' ? v.value : plain(v);
+      if (word !== null && spec.choices.includes(word)) return;
+      if (v.type === 'name' && (this.params.has(word) || this.constants.has(word))) { this.refs.add(word); return; }
+      if (word !== null) { this.add('badChoice', v, { value: word, arg: k.name, choices: spec.choices.filter(Boolean).join(', '), did: closest(word, spec.choices.filter(Boolean)) ?? undefined }); return; }
+      this.checkExpr(v);
+      return;
+    }
+    if (spec.kind === 'text' && v.type === 'name') {
+      this.refs.add(v.name);
+      if (!this.known(v.name)) this.add('undefinedName', v, { name: v.name, did: closest(v.name, [...this.functions, ...this.params.keys()]) ?? undefined });
+      return;
+    }
+    this.checkExpr(v);
+  }
+  /** Sample period of a block: 'inherit', 'discrete', 'continuous' or null (no period). */
+  periodOf(call, cat, env) {
+    if (!cat || !Object.hasOwn(cat.params, 'Ts')) return null;
+    const arg = call.kwargs.find((k) => k.name === 'Ts');
+    const resolve = (node, depth = 0) => {
+      if (!node || depth > 8) return 'unknown';
+      if (node.type === 'name') {
+        if (node.name === 'inherit') return 'inherit';
+        if (node.name === 'continuous') return 'continuous';
+        const p = this.params.get(node.name) ?? this.constants.get(node.name);
+        if (p) return resolve(p.value.args[0], depth + 1);
+        return 'unknown';
+      }
+      const v = tryEval(node, (n) => env[n] ?? this.env()(n));
+      return typeof v === 'number' ? (v > 0 ? 'discrete' : v === -1 ? 'inherit' : 'continuous') : 'unknown';
+    };
+    if (arg) return { kind: resolve(arg.value), node: arg };
+    const d = Number(cat.params.Ts.default);
+    return { kind: Number.isFinite(d) ? (d > 0 ? 'discrete' : d === -1 ? 'inherit' : 'continuous') : 'unknown', node: call };
+  }
+
+  /** E107, E108, E109, E106 (signal without source), E110, E111, W202 for one variant combination. */
+  netRules(nets, comps) {
+    const D = MESSAGES.en.domain;
+    for (const [net, eps] of nets) {
+      if (REFERENCE_NETS.includes(net)) continue;
+      const known = eps.filter((e) => e.kind !== '?');
+      const phys = known.filter((e) => PHYSICAL.has(e.kind)), sig = known.filter((e) => !PHYSICAL.has(e.kind));
+      const domains = [...new Set(known.map((e) => domainOf(e.kind)))];
+      if (domains.length > 1) {
+        const a = known.find((e) => domainOf(e.kind) === domains[0]), b = known.find((e) => domainOf(e.kind) === domains[1]);
+        const words = (MESSAGES[this.lang] ?? MESSAGES['pt-BR']).domain ?? D;
+        this.add('mixedDomains', b.node, { net, a: words[domains[0]] ?? domains[0], b: words[domains[1]] ?? domains[1], first: `${a.comp}.${a.pin}`, second: `${b.comp}.${b.pin}` });
+        continue;
+      }
+      if (sig.length) {
+        const outs = sig.filter((e) => e.kind === 'out');
+        if (outs.length > 1) this.add('twoSources', outs[1].node, { net, first: `${outs[0].comp}.${outs[0].pin}`, second: `${outs[1].comp}.${outs[1].pin}` });
+        if (!outs.length && known.length === eps.length) {
+          const sources = [...nets].filter(([, x]) => x.some((e) => e.kind === 'out')).map(([n]) => n);
+          const first = sig.find((e) => e.kind === 'in');
+          if (first) this.add('noSource', first.node, { net, did: closest(net, sources) ?? undefined });
+        }
+        const vec = sig.find((e) => e.vector === true), sc = sig.find((e) => e.vector === false);
+        if (vec && sc) this.add('vectorScalar', sc.node, { net, from: `${vec.comp}.${vec.pin}`, to: `${sc.comp}.${sc.pin}` });
+      }
+      if (phys.length === 1 && eps.length === 1 && !phys[0].port && !this.mentioned(net)) {
+        const others = [...nets].filter(([n, x]) => n !== net && x.some((e) => PHYSICAL.has(e.kind))).map(([n]) => n);
+        this.add('singleTerminal', phys[0].node, { net, pin: `${phys[0].comp}.${phys[0].pin}`, did: closest(net, others) ?? undefined });
+      }
+    }
+    // E110: electrical islands (pins of one component are joined) without gnd, a port or a pin we cannot see
+    const parent = new Map(), find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+    const join = (a, b) => { [a, b].forEach((x) => { if (!parent.has(x)) parent.set(x, x); }); parent.set(find(a), find(b)); };
+    for (const c of comps) {
+      const e = c.endpoints.filter((x) => x.kind === 'e' || (c.unknownPins && x.kind === '?'));
+      e.forEach((x) => join(x.net, e[0].net));
+    }
+    const grounded = new Set();
+    for (const [net, eps] of nets) {
+      if (!parent.has(net)) continue;
+      if (REFERENCE_NETS.includes(net) || eps.some((e) => e.port || e.kind === '?')) grounded.add(find(net));
+    }
+    const reported = new Set();
+    for (const [net, eps] of nets) {
+      if (!parent.has(net) || grounded.has(find(net)) || reported.has(find(net))) continue;
+      reported.add(find(net));
+      const e = eps.find((x) => x.kind === 'e');
+      if (e) this.add('noReference', e.node, { net });
+    }
+    // E111: inherit with no discrete origin (outside a triggered model)
+    if (this.triggered) return;
+    const discrete = new Set(comps.filter((c) => c.ts?.kind === 'discrete' || c.ts?.kind === 'unknown').map((c) => c.name));
+    const byName = new Map(comps.map((c) => [c.name, c]));
+    const sourcesOf = (c) => c.endpoints.filter((e) => e.kind === 'in').flatMap((e) => (nets.get(e.net) ?? []).filter((x) => x.kind === 'out' || x.kind === '?'));
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const c of comps) {
+        if (c.ts?.kind !== 'inherit' || discrete.has(c.name)) continue;
+        if (sourcesOf(c).some((x) => x.port || x.kind === '?' || discrete.has(x.comp) || byName.get(x.comp)?.unknownPins)) { discrete.add(c.name); changed = true; }
+      }
+    }
+    for (const c of comps) if (c.ts?.kind === 'inherit' && !discrete.has(c.name) && !c.disabled) this.add('inheritNoSource', c.ts.node, { name: c.name });
+  }
+  mentioned(net) { return (this.mentions ?? (this.mentions = this.collectMentions())).has(net); }
+  collectMentions() {
+    const out = new Set();
+    for (const r of [...(this.signalRefs ?? []), ...this.wireRefs.map((node) => ({ node }))]) walk(r.node, (n) => { if (n.type === 'name') out.add(n.name.split('.')[0]); });
+    return out;
+  }
+
+  /* ---------- references to nets and components ---------- */
+  checkReferences() {
+    const nets = [...this.allNets];
+    for (const r of this.signalRefs ?? []) {
+      const n = r.node;
+      if (n.type === 'name') {
+        const [head, pin] = n.name.split('.');
+        this.refs.add(head);
+        if (pin !== undefined) {
+          if (this.buses.has(head)) continue;
+          const c = this.components.get(head);
+          if (!c) { this.add('unknownSignal', n, { name: n.name, did: closest(head, [...this.components.keys()]) ?? undefined }); continue; }
+          this.checkPinRef(head, pin, n);
+          continue;
+        }
+        if (this.allNets.has(head) || this.probeNames.has(head) || this.ports.has(head) || this.probeComponentName(head)) continue;
+        this.add('unknownSignal', n, { name: head, did: closest(head, [...nets, ...this.probeNames]) ?? undefined });
+      } else if (n.type === 'call' && !n.kwargs.length) {
+        const lookup = this.env();
+        const net = `${n.callee}(${n.args.map((a) => tryEval(a, lookup) ?? '?').join(',')})`;
+        if (!this.allNets.has(net)) this.add('unknownSignal', n, { name: net, did: closest(net, nets) ?? undefined });
+      } else if (r.kind !== 'probe') this.checkExpr(n);
+    }
+    for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
+    for (const a of this.wireRefs) {
+      if (a.type !== 'name') continue;
+      const [head, pin] = a.name.split('.');
+      if (pin === undefined) continue;   // a junction or a net label
+      if (!this.components.has(head)) { this.add('unknownComponentRef', a, { name: head, did: closest(head, [...this.components.keys()]) ?? undefined }); continue; }
+      this.checkPinRef(head, pin, a);
+    }
+  }
+  expandedName(name) { const m = /^([A-Za-z_]\w*)\(/.exec(name); return m && this.components.has(m[1]); }
+  probeComponentName(name) {
+    return [...this.components.values()].some((s) => s.value.callee === 'probe' && s.value.kwargs.some((k) => k.name === 'name' && k.value.type === 'string' && k.value.value === name));
+  }
+  checkPinRef(compName, pin, node) {
+    const s = this.components.get(compName), call = s.value, cat = component(call.callee), sub = this.submodels.get(call.callee);
+    let ids = null;
+    if (cat) {
+      const literals = {};
+      for (const k of call.kwargs) if (Object.hasOwn(cat.params, k.name)) { const v = this.literal(k.value, {}); if (v !== undefined) literals[k.name] = v; }
+      const p = portsOf(call.callee, literals, this.engine);
+      if (p) ids = [...p.map((x) => x.id), ...Object.keys(NETLIST_EXTENSIONS[call.callee]?.pins ?? {})];
+    } else if (sub) {
+      ids = sub.items.filter((i) => i.type === 'section' && i.name === 'ports').flatMap((i) => callsOf(i.statements).map((p) => p.name));
+    }
+    if (ids && !ids.includes(pin)) this.add('unknownPinRef', node, { comp: compName, pin, did: closest(pin, ids) ?? undefined });
+  }
+
+  /* ---------- variants ---------- */
+  checkVariants() {
+    for (const v of this.variants) {
+      this.refs.add(v.param);
+      const p = this.params.get(v.param), choices = p?.value.kwargs.find((k) => k.name === 'choices')?.value;
+      if (!p || choices?.type !== 'list') { this.add('variantsParam', v, { param: v.param }); continue; }
+      const opts = choices.rows.flat().map((x) => (x.type === 'string' ? x.value : plain(x)));
+      const cases = v.cases.map((c) => ({ c, value: c.value.type === 'string' ? c.value.value : plain(c.value) }));
+      for (const { c, value } of cases) if (!opts.includes(value)) this.add('variantUnknown', c.value, { value, param: v.param, choices: opts.join(', '), did: closest(String(value), opts) ?? undefined });
+      for (const o of opts) if (!cases.some((x) => x.value === o)) this.add('variantMissing', v, { value: `'${o}'`, param: v.param });
+    }
+  }
+
+  /* ---------- requirements ---------- */
+  checkRequirements() {
+    const lookup = this.env();
+    for (const s of callsOf(this.statementsOf('requirements'))) {
+      if (s.value.callee !== 'require' || !s.value.args[0]) continue;
+      const v = tryEval(s.value.args[0], lookup);
+      const msg = s.value.kwargs.find((k) => k.name === 'message')?.value;
+      const message = msg?.type === 'string' ? msg.value : formatExpr(s.value.args[0]);
+      const ok = v === undefined ? null : Boolean(v);
+      this.requirements.push({ model: this.model.name, name: s.name, line: s.line, ok, message });
+      if (ok === false) this.add('requirementFailed', s, { message });
+    }
+  }
+
+  /* ---------- warnings ---------- */
+  checkWarnings() {
+    const code = this.fences.filter((f) => f.lang === 'c' || f.lang === 'evls');
+    const words = new Set([...code.flatMap((f) => f.text.match(/[A-Za-z_]\w*/g) ?? []), ...this.reservedWords]);
+    for (const [name, s] of [...this.params, ...this.constants]) {
+      if (!this.refs.has(name) && !words.has(name)) this.add('unused', s, { name });
+    }
+    const declared = [...this.params.keys(), ...this.constants.keys()];
+    for (let i = 0; i < declared.length; i++) {
+      for (let j = i + 1; j < declared.length; j++) {
+        const a = declared[i], b = declared[j];
+        if (Math.min(a.length, b.length) < 3 || !levenshteinOne(a, b)) continue;
+        if (a.length === b.length && [...a].every((ch, k) => ch === b[k] || (/\d/.test(ch) && /\d/.test(b[k])))) continue;
+        this.add('similarNames', this.params.get(b) ?? this.constants.get(b), { a, b });
+      }
+    }
+    const TRIVIAL = new Set([0, 1, 2, -1, 0.5]);
+    const values = new Map();
+    for (const [name, s] of this.params) {
+      const d = s.value.args[0];
+      const v = d?.type === 'number' ? d.value : d?.type === 'unary' && d.op === '-' && d.value.type === 'number' ? -d.value.value : undefined;
+      if (v !== undefined && !TRIVIAL.has(v) && !values.has(v)) values.set(v, name);
+    }
+    if (!values.size) return;
+    for (const f of code) {
+      f.text.split('\n').forEach((line, i) => {
+        const body = line.replace(f.lang === 'c' ? /\/\/.*$|\/\*.*?\*\//g : /%.*$/g, '');
+        for (const m of body.matchAll(/(?<![\w.])(\d+\.?\d*(?:[eE][-+]?\d+)?)[fF]?(?![\w.])/g)) {
+          const param = values.get(Number(m[1]));
+          if (param) this.add('literalInCode', { line: f.line + 1 + i, col: (f.col ?? 1) + m.index }, { value: m[1], param });
+        }
+      });
+    }
+  }
+}
+/** Distance of at most one edit (the W203 rule: one letter added, dropped, swapped or changed, or only the case differs). */
+function levenshteinOne(a, b) {
+  if (a.toLowerCase() === b.toLowerCase()) return true;
+  const s = a, t = b;
+  if (Math.abs(s.length - t.length) > 1) return false;
+  let i = 0;
+  while (i < s.length && i < t.length && s[i] === t[i]) i++;
+  if (s.length === t.length) return s.slice(i + 1) === t.slice(i + 1) || (s[i] === t[i + 1] && s[i + 1] === t[i] && s.slice(i + 2) === t.slice(i + 2));
+  return s.length > t.length ? s.slice(i + 1) === t.slice(i) : s.slice(i) === t.slice(i + 1);
+}

@@ -1,0 +1,93 @@
+/**
+ * Built-in calls of the .evlm language (docs/evlm/README.md): what each section accepts, with the named arguments of each call.
+ * Components come from the catalog (catalog.js); this table is the language itself and is written by hand, next to the reference.
+ * `pos` is the number of positional arguments the call takes ([min, max]); `kw` the named arguments, or null when any name is accepted
+ * (drawings keep their style arguments open).
+ * @module evlm/language
+ */
+
+const PLACE = ['x', 'y', 'rot', 'mirror'];
+const DRAW = null;   // drawings: free style arguments (color, size, strokeStyle, ...)
+const CHECK_TIME = ['after', 'before', 'label'];
+
+/** Calls accepted in each section. */
+export const SECTION_CALLS = Object.freeze({
+  ports: {
+    input: { pos: [0, 0], kw: ['size', 'unit', 'label', 'type', 'when', 'net'], role: 'in' },
+    output: { pos: [0, 0], kw: ['size', 'unit', 'label', 'type', 'when', 'net', 'initial'], role: 'out' },
+    electrical: { pos: [0, 0], kw: ['net', 'unit', 'label', 'when'], role: 'e' },
+    mechanical: { pos: [0, 0], kw: ['net', 'unit', 'label', 'when'], role: 'm' },
+    thermal: { pos: [0, 0], kw: ['net', 'unit', 'label', 'when'], role: 'th' },
+    enable: { pos: [0, 0], kw: ['outputs', 'states', 'label'], role: 'enable' },
+    trigger: { pos: [0, 0], kw: ['edge', 'runAtStart', 'label'], role: 'trigger' },
+  },
+  constants: { const: { pos: [1, 1], kw: ['unit', 'label'] } },
+  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'group', 'when', 'structural'] } },
+  requirements: { require: { pos: [1, 1], kw: ['message'] } },
+  states: { state: { pos: [1, 1], kw: [] } },
+  probes: { probe: { pos: [0, 0], kw: ['net', 'vars', 'label'] } },
+  files: { remote: { pos: [1, 1], kw: ['name', 'auth', 'sha256', 'commit'] } },
+  checks: {
+    steady: { pos: [1, 1], kw: ['min', 'max', ...CHECK_TIME] },
+    settle: { pos: [1, 1], kw: ['within', 'before', 'label'] },
+    peak: { pos: [1, 1], kw: ['min', 'max', ...CHECK_TIME] },
+    rms: { pos: [1, 1], kw: ['target', 'tol', 'min', 'max', ...CHECK_TIME] },
+    mean: { pos: [1, 1], kw: ['target', 'tol', 'min', 'max', ...CHECK_TIME] },
+    overshoot: { pos: [1, 1], kw: ['max', 'after', 'label'] },
+    expect: { pos: [1, 1], kw: CHECK_TIME, expression: true },
+  },
+  external: {
+    box: { pos: [0, 0], kw: ['width', 'height', 'label'] },
+    pin: { pos: [0, 0], kw: ['side', 'order'] },
+    pen: { pos: [0, 0], kw: DRAW }, highlight: { pos: [0, 0], kw: DRAW }, line: { pos: [0, 0], kw: DRAW }, arrow: { pos: [0, 0], kw: DRAW },
+    circle: { pos: [0, 0], kw: DRAW }, image: { pos: [0, 0], kw: DRAW }, note: { pos: [0, 0], kw: DRAW },
+  },
+  layout: { place: { pos: [0, 0], kw: PLACE } },
+  wires: {
+    wire: { pos: [2, 2], kw: ['via'] },
+    junction: { pos: [0, 0], kw: ['x', 'y'] },
+    net_label: { pos: [1, 1], kw: PLACE },
+  },
+  drawings: Object.fromEntries(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image', 'note'].map((k) => [k, { pos: [0, 0], kw: DRAW }])),
+});
+
+/** Lines of a model outside the sections: `title = text(...)`, `simulation = transient(...)`, `alias = library('file.evlm')`. */
+export const MODEL_LINES = Object.freeze({
+  title: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
+  description: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
+  simulation: { transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation'] } },
+  analysis: {
+    op: { pos: [0, 0], kw: [] },
+    dc: { pos: [0, 0], kw: null },
+    ac: { pos: [0, 0], kw: ['input', 'amp', 'out', 'fstart', 'fstop', 'points'] },
+    transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation'] },
+  },
+});
+export const LIBRARY_CALL = Object.freeze({ library: { pos: [1, 1], kw: [] } });
+
+/** Arguments every netlist component accepts. */
+export const UNIVERSAL_ARGS = Object.freeze({ disabled: 'bool', bypass: 'bool' });
+
+/**
+ * Netlist arguments and components of the language 1.0 that the catalog does not list yet (docs/evlm/PLANO.md, PRs 7 and 13).
+ * `pins` are nets (kind), `nets` take a list or map of nets, `params` an expression, `fn` a function name, `file` a file name.
+ */
+export const NETLIST_EXTENSIONS = Object.freeze({
+  carrier: { pins: { sync: 'out' } },
+  script: { nets: { inputs: 'in', outputs: 'out' }, replacesPins: true },
+  simple_c: { nets: { inputs: 'in', outputs: 'out' }, params: ['parameters'], replacesPins: true },
+});
+export const NETLIST_LANGUAGE_COMPONENTS = Object.freeze({
+  c_function: { nets: { inputs: 'in', outputs: 'out' }, fn: true, file: true, params: ['parameters'] },
+  blackbox: { nets: { inputs: 'in', outputs: 'out' }, file: true, params: ['parameters'] },
+  bus: { reserved: true },
+});
+
+/** Words that are values in any expression. */
+export const VALUE_WORDS = Object.freeze(['true', 'false', 'inf', 'pi', 'none', 'inherit', 'continuous', 'auto', 'gnd', 'Inf', 'NaN', 'eps']);
+/** Functions accepted in expressions of parameters, requirements and checks. */
+export const MATH_FUNCTIONS = Object.freeze(['sqrt', 'abs', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'exp',
+  'log', 'log10', 'log2', 'min', 'max', 'floor', 'ceil', 'round', 'fix', 'mod', 'rem', 'sign', 'real', 'imag', 'conj', 'angle', 'deg2rad',
+  'rad2deg', 'mean', 'rms', 'sum', 'prod', 'numel', 'length', 'size', 'zeros', 'ones', 'eye', 'linspace', 'any', 'all', 'isempty']);
+/** Nets that are the reference of every physical domain. */
+export const REFERENCE_NETS = Object.freeze(['gnd', '0']);
