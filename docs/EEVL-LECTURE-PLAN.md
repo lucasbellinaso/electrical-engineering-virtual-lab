@@ -366,7 +366,7 @@ Componentes incorporados  ── montam/desmontam, recebem uma sessão e um nív
       │
 Sessões de execução  ── gerenciador fora dos slides (Workers, estado, resultados)
       │
-Persistência e exportação  ── projeto, arquivos, pacotes, PDF, HTML autônomo
+Persistência e exportação  ── projeto, arquivos, pacotes, PDF, download em HTML (completo/leve)
 ```
 
 - **Documento:** descreve slides, objetos, posições, camadas, textos, referências a
@@ -498,14 +498,16 @@ simuladores incorporados no lugar de figuras estáticas. Consequências para o d
 - O que não tem equivalente no formato (animações complexas, SmartArt, macros) é **perdido ou
   aproximado**, e a IA deve avisar; **não se promete fidelidade** na conversão.
 - O **HTML interativo** é o destino principal, e a **exportação estática** (PDF e imagens, seção 8) continua
-  prevista como alternativa para impressão. **Não se promete** HTML de arquivo único (seção 8).
+  prevista como alternativa para impressão. O **download em HTML** (completo ou leve) é o formato de distribuição previsto (seção 8); sua viabilidade com os aplicativos reais ainda precisa de teste (E6 é só um experimento mínimo).
 
 ## 8. Distribuição e portabilidade
 
 | Meta | Situação |
 |---|---|
 | Projeto editável (documento + recursos) | **[Proposta]** Pasta/projeto no armazenamento do EEVL, pelos contratos de arquivo existentes. |
-| HTML interativo autônomo | **[Pendente]** Não demonstrado. Depende do runtime dos aplicativos, dos Workers e de módulos ES. |
+| **Formato padrão da aula: HTML** | **[Proposta, decisão do autor]** A aula é, por padrão, um documento HTML; o professor pode **baixá-la**, inclusive com simulador embutido. |
+| Download **completo** (autossuficiente) | **[Proposta]** HTML com o documento, os recursos pequenos e o código dos aplicativos usados **embutidos**. Viabilidade com os aplicativos reais: **[Pendente]** (ver E6 abaixo e limites). |
+| Download **leve** (dependências no site) | **[Proposta, decisão do autor]** HTML com o documento e os recursos da aula, que **carrega do site do EEVL** o runtime e os aplicativos (bibliotecas grandes como KaTeX/Plotly ficam fora). Aceito para não gerar HTML muito grande; exige conexão ou cache offline. |
 | Pacote portátil com recursos locais | **[Proposta]** Pasta ou ZIP com documento, recursos e o runtime necessário, servido estaticamente (qualquer servidor estático, ou o próprio site do EEVL). |
 | Compartilhamento por URL | **[Proposta]** URL do site com o documento **vinculado** (arquivo hospedado) — um estado grande no próprio endereço não é proposto. |
 | PDF estático | **[Verificado, parcial]** O Reveal imprime pelo navegador; componentes interativos precisam de um **instantâneo estático** (imagem/SVG da figura), que o EEVL já sabe exportar para gráficos e circuitos. **[Pendente]** qualidade. |
@@ -519,11 +521,20 @@ simuladores incorporados no lugar de figuras estáticas. Consequências para o d
   prometida**. O build UMD do Reveal não resolve isso para os aplicativos.
 - Web Workers e Blob URLs sob `file://`, service worker (exige `https:` ou `localhost`) e
   restrições de origem para `localStorage`/IndexedDB: **[Pendente]** testes específicos.
-- CSP: o HTML exportado precisa manter `script-src 'self' blob:` e `style-src 'self'`;
-  um arquivo único com tudo embutido exigiria `unsafe-inline` ou dados `data:`/`blob:`
-  e **não é prometido**.
-- **HTML autônomo de arquivo único: não demonstrado** e **não deve ser anunciado** antes de
-  um experimento que mostre viabilidade com os Workers e a CSP.
+- **E6 [Verificado, escopo mínimo]:** uma página HTML **única**, aberta por `file://` em Chrome 158
+  headless, com CSP restritiva por **hash** (`default-src 'none'`, `script-src` só com hashes SHA-256 dos
+  scripts embutidos, `worker-src blob:`, `style-src` por hash) executou um `<script type="module">` embutido,
+  criou um **Worker por Blob URL** e obteve resposta, e `localStorage` e IndexedDB funcionaram. `import()` de
+  `data:` **falhou** (e gerou violação). Isso mostra que o **mecanismo** (script embutido por hash + Worker por
+  Blob) é compatível com a CSP, **sem** `unsafe-inline`. **Não** testado: os aplicativos reais do EEVL
+  (módulos ES com `import` entre arquivos precisariam ser **empacotados** em um só módulo), Plotly/KaTeX
+  embutidos, Firefox/Safari, tamanho final, service worker (indisponível em `file://`).
+- CSP: o HTML baixado deve declarar sua própria CSP, preferencialmente por **hash** dos scripts embutidos
+  (E6), em vez de `unsafe-inline`. Isso exige **gerar** o HTML no momento do download (cálculo dos hashes).
+- Modo completo: exige um **empacotamento** (bundle) dos módulos dos aplicativos usados; o tamanho cresce com
+  as bibliotecas. O modo leve existe justamente para evitar HTML grande; o autor aceita dependências no site.
+- Modo leve aberto por `file://`: carregar módulos do site depende de CORS e de `import()` entre origens;
+  **[Pendente]** testar. Como alternativa, o modo leve pode ser servido/aberto pelo próprio site.
 
 ## 9. Experiência de autoria visual **[Proposta]**
 
@@ -634,10 +645,10 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L7 | **EEVL Scripts parcial** (editor de código, workspace, uma figura) | L5 | Quadros independentes do Scripts; código executa pelo caminho seguro | Foco/teclado do editor | Regressão do Scripts + testes de foco |
 | L8 | **Sessões compartilhadas e comunicação** (gerenciador de sessões, vistas vinculadas, linha de base × alterações, restauração) | L6, L7 | Exemplo do buck em 4 slides funciona; fechar/descarregar uma vista não encerra a sessão; restaurar volta à linha de base | Escopo; condições de corrida | Testes do gerenciador (unidade); cenário de navegador |
 | L9 | **Modo apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores |
-| L10 | **Persistência e exportação** (projeto, pacote portátil, PDF estático com instantâneos, offline) | L8 | Pacote reabre offline; PDF com figuras; documentar o que não é suportado | `file://`; Workers | Testes de ida e volta; verificação do inventário offline |
+| L10 | **Persistência e download em HTML** (projeto; HTML **completo** com simulador embutido e HTML **leve** com dependências no site; PDF estático com instantâneos; offline) | L8 | Aula baixada abre e o simulador roda, nos dois modos; PDF com figuras; documentar o que não é suportado e o tamanho dos arquivos | `file://`; Workers; empacotamento de módulos ES; tamanho | Testes de ida e volta; verificação do inventário offline |
 | L11 | **Exercícios e verificação automática** | L8 | Critérios declarativos sobre resultados de sessão | Segurança da verificação | Testes dos critérios |
 | L12 | **IA** (criação, edição e **migração de aulas existentes** via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; uma aula existente é convertida em documento válido e editável no editor visual; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação |
-| Futuro | HTML autônomo, Canvas infinito, slides mestres, tabelas, copiar/colar entre aplicativos | L10 | — | — | — |
+| Futuro | Canvas infinito, slides mestres, tabelas, copiar/colar entre aplicativos | L10 | — | — | — |
 
 ### 10.1 Marcos de execução **[Proposta]**
 
@@ -652,8 +663,8 @@ prazo neste documento.
 | **M2. Equações** | L4b | Editor visual de equações próprio, com LaTeX guardado |
 | **M3. Primeiro simulador** | L5, L6 | Inserir um miniaplicativo e depois o Fast Sim, por parte, num slide |
 | **M4. Aula integrada** | L7, L8, L9 | EEVL Scripts parcial; sessões compartilhadas entre slides; modo apresentador e anotações com quadros vivos |
-| **M5. Distribuição e avaliação** | L10, L11 | Pacote portátil offline, PDF estático, exercícios com verificação automática |
-| **M6. IA e ampliações** | L12, futuro | Autoria assistida por IA; HTML autônomo, Canvas infinito, mestres, tabelas |
+| **M5. Distribuição e avaliação** | L10, L11 | Download em HTML (completo e leve), offline, PDF estático, exercícios com verificação automática |
+| **M6. IA e ampliações** | L12, futuro | Autoria assistida por IA; Canvas infinito, mestres, tabelas |
 
 Princípios de execução: cada etapa é uma PR pequena, com testes e critérios próprios; uma etapa
 só começa quando suas dependências estão aceitas; decisões pendentes (seção 12.1) são tomadas
@@ -689,6 +700,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 11. **Temas:** confirmar o modelo em camadas (9.1.4), se o tema do professor é distribuído com a aula, e o conjunto inicial de temas.
 12. **Recorte:** escopo inicial (retângulo, elipse, polígono) e se vale também para quadros de simulador (9.1.3).
 13. **DeckCraft e LibreOffice Impress: decidido** em 19/12/2026 — **aproveitar ideias**, não código (5.3 e 5.4). Importar e exportar `.pptx`/`.odp` **não está planejado** (a princípio): a conversão fica com as IAs (7.3).
+14. **Download em HTML: decidido (direção)** em 19/12/2026 — o formato padrão da aula é HTML; o professor baixa o HTML completo (com simulador embutido) ou, para não gerar arquivo grande, uma versão leve com dependências no site (8). Pendente: validar com os aplicativos reais (L0/L10) e escolher o padrão de download.
 
 ### 12.2 Limitações desta investigação
 

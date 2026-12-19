@@ -209,7 +209,7 @@ Capacidades pretendidas, sem ordem de entrega:
   offline, na mesma arquitetura estática e modular do EEVL.
 - **Destino e futuro:** o **HTML interativo** é o destino das aulas (com aplicações JavaScript
   dentro delas); não há importação nem exportação de PowerPoint/ODP planejada, e a migração de
-  aulas existentes é feita por IAs. Exportação HTML autônoma (sem promessa de arquivo único) e PDF estático; autoria e edição de
+  aulas existentes é feita por IAs. Formato padrão da aula é HTML: o professor poderá baixá-lo **completo** (com simulador embutido) ou **leve** (dependências carregadas do site, para não gerar HTML grande); viabilidade com os aplicativos reais ainda a validar (plano, seção 8). PDF estático também; autoria e edição de
   aulas por inteligência artificial, com as mesmas exigências de inspeção e reprodutibilidade
   da seção de IA.
 
