@@ -2,7 +2,7 @@
 
 O Fast Sim salva e abre modelos em `.evlm`, a linguagem descrita em [evlm/README.md](evlm/README.md) (versão 1.0, arquivos que começam com
 `evlm 1`). Este documento diz como o editor do Fast Sim lê e escreve esses arquivos. A linguagem em si, os erros do validador e a
-representação intermediária estão em [evlm/](evlm/).
+representação intermediária estão em [evlm/README.md](evlm/README.md) e nos documentos ao lado dele.
 
 - **Salvar** grava sempre o `.evlm` 1.0, com posições, fios, rótulos, junções e desenhos: o arquivo reabre com o mesmo desenho.
 - **Abrir** aceita `.evlm` 1.0 e `.json` (`eevl-fastsim-model`, [FAST-SIM.md](FAST-SIM.md) seção 3).
