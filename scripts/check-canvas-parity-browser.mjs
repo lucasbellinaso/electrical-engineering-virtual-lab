@@ -111,6 +111,30 @@ try {
       await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready again`);
       console.log(`PASS  ${app}: figures stay visible when a saved Workspace height is too tall for the window`);
     }
+    if (app === 'fastsim') {   // Simulate runs the .evlm document in memory; the Text tab and its download are that document (6c.3)
+      await ev(`${H}.openExample('rl-pi').then(()=>true)`);
+      await wait(() => ev(`!!${H}.evlmDoc && /model rl_pi/.test(${H}.evlmDoc.text)`), 'rl-pi open as a document');
+      await ev("document.querySelector('#tab-model').click();true");   // the Text tab stays open during the diagram change
+      await wait(() => ev(`${H}.textEditor.getText() === ${H}.evlmDoc.text`), 'Text tab shows the document');
+      const grab = `(async()=>{const blobs=[],make=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;URL.createObjectURL=b=>{blobs.push(b);return make.call(URL,b)};HTMLAnchorElement.prototype.click=function(){};try{document.querySelector('#text-save').click();await new Promise(r=>setTimeout(r,50));return blobs.length?await blobs.at(-1).text():null}finally{URL.createObjectURL=make;HTMLAnchorElement.prototype.click=click}})()`;
+      // a graphic change (an argument in the inspector) with the Text tab open, then Simulate
+      await ev(`${H}.stack.setParam('R1','R','2*R');true`);
+      await ev("window.__fastSimLastResult=null;document.querySelector('#run-sim').click();true");
+      await wait(() => ev(`!document.querySelector('#run-sim').disabled && !!window.__fastSimLastResult`), 'run finished');
+      const ran = await ev(`${H}.evlmDoc.text`);
+      assert.match(ran, /R1 = resistor\(p=n1, n=n2, R=2\*R\)/, 'the diagram change went into the document that ran');
+      assert.equal(await ev(`${H}.textEditor.getText()`), ran, 'the Text tab shows the document that ran');
+      assert.equal(await ev(grab), ran, 'the downloaded file is the document that ran');
+      // another graphic change and a download with no run in between: the file holds it too
+      await ev(`${H}.stack.setParam('R1','R','3*R');true`);
+      const saved = await ev(grab);
+      assert.match(saved, /R=3\*R\)/);
+      assert.equal(saved, await ev(`${H}.evlmDoc.text`));
+      assert.equal(await ev(`${H}.textEditor.getText()`), saved);
+      console.log(`PASS  ${app}: Simulate writes the diagram into the document, the Text tab and its download are the document that ran`);
+      await cdp('Page.navigate', {url: `http://127.0.0.1:${port}${path}`});
+      await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready after the document run`);
+    }
     {   // the left column of both simulators: icon-only tabs, one panel at a time, collapsible component categories, the Workspace context menu
       const tabIds = app === 'spice' ? ['ltab-folder', 'ltab-parts', 'ltab-netlist', 'ltab-scripts'] : ['tab-folder', 'tab-components', 'tab-scripts', 'tab-model'];
       const info = await ev(`[...document.querySelectorAll('.ce-ltabs-ico [role=tab]')].map((b)=>({id:b.id,text:b.textContent.trim(),svg:!!b.querySelector('svg'),label:b.getAttribute('aria-label')||''}))`);

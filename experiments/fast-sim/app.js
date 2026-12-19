@@ -929,8 +929,16 @@ function applyText() {
   const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
   say(msg); log(msg);
 }
+/** The Text tab shows the document as it is now, unless it holds text not applied: that text is the person's and is never replaced. */
+function showDocumentText() {
+  if (!textEditor || textDirty || path.length || !evlmDoc) return;
+  if (textEditor.getText() !== evlmDoc.text) { textEditor.setText(evlmDoc.text); showViewProblems(evlmDoc.view); }
+}
+/** Download of the Text tab: text not applied as typed; otherwise the document, with the diagram's pending changes written into it first. */
 function saveText() {
-  const text = textEditor.getText(), name = fileStem(model) + '.evlm';
+  const name = fileStem(model) + '.evlm';
+  let text = textEditor.getText();
+  if (!textDirty && !path.length) { text = modelEvlmText({withDraft: false}); if (text === null) return; showDocumentText(); }
   download(name, 'text/plain', text); say(tr('file.saved', {name}));
 }
 
@@ -1068,6 +1076,7 @@ async function runSimulation() {
     const r = prepareDocumentRun({doc: evlmDoc, generated: evlmGenerated, textDirty, model: m, lang, create: (t) => createEvlmDocument(t, {lang}),
       print: (x) => printEvlmModel(x).text, last: lastRuns.get(evlmDoc) ?? null});
     evlmDoc = r.doc; evlmGenerated = r.generated;
+    showDocumentText();   // the diagram's changes went into the document: the Text tab shows what runs (or what was refused)
     if (!r.ok) { const text = tr('run.invalid', {message: r.reason.line ? tr('text.item', r.reason) : r.reason.message}); say(text); log(text, 'error'); return; }
     for (const n of r.notes) log(n, 'warn');
     if (r.redraw && evlmDoc.view.model) { const c = checkModel(evlmDoc.view.model); if (c.ok) loadModel(c.model, tr('file.openUndo')); }
