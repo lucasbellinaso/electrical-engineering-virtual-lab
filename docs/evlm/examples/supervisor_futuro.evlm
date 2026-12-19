@@ -1,0 +1,49 @@
+evlm 1  % EEVL 1.1.183
+% Supervisor de um inversor fotovoltaico como máquina de estados: RESERVADO PARA O FUTURO.
+% Na 1.0 o leitor reconhece a seção statemachine e responde "ainda não suportado" (E114); a sintaxe abaixo é um esboço para discussão.
+model supervisor_fv
+  title = text(pt_BR='Supervisor de inversor FV (esboço)', en='PV inverter supervisor (sketch)')
+
+  ports
+    start = input(type=bool)
+    stop = input(type=bool)
+    Vdc = input(unit='V')
+    pll_locked = input(type=bool)
+    overcurrent = input(type=bool)
+    enable = output(type=bool, initial=false)
+  end
+
+  parameters
+    Vmin = param(350, unit='V', label='Tensão mínima para sincronizar')
+  end
+
+  statemachine supervisor
+    initial OFF
+    state OFF
+      entry
+        enable = false
+      end
+      transition(PRECHARGE, when=start)
+    end
+    state PRECHARGE
+      transition(SYNC, when=Vdc > Vmin)
+      transition(FAULT, after=2)
+    end
+    state SYNC
+      transition(RUN, when=pll_locked)
+    end
+    state RUN
+      entry
+        enable = true
+      end
+      transition(FAULT, when=overcurrent)
+      transition(OFF, when=stop)
+    end
+    state FAULT
+      entry
+        enable = false
+      end
+      transition(OFF, when=~start)
+    end
+  end
+end

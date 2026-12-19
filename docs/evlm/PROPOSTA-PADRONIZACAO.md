@@ -385,3 +385,24 @@ O que entrou:
 
 A partir daqui, nada de construções novas sem necessidade: a confiabilidade para IAs vem da validação automática, das mensagens de erro e
 de uma só forma recomendada de escrever cada coisa.
+
+## 8. Comparação com Modelica e Simulink (19/12/2026)
+
+Uma terceira revisão comparou o `.evlm` com OpenModelica, Simulink, Simscape e Stateflow. Lucas aprovou incluir já na gramática o que
+mudaria o leitor depois, e deixar o resto como extensão:
+
+| Recurso | Na 1.0 |
+|---|---|
+| Arrays de componentes com `for k = 1:N` e `S(k) =`, expandidos antes de simular | Lido e formatado; expansão na conversão para o editor |
+| Parâmetros estruturais (`structural=true`), que reconstroem a topologia | Lido; regra do validador: limites de `for` só com estruturais |
+| Barramentos `bus(...)` com acesso `M.Vdc`, inclusive aninhados | Reservado: o leitor aceita, a simulação vem depois |
+| Tipos nas portas: `type=uint16`, `float32`, `bool`, `fixed(16, 12)`, `bus` | Reservado |
+| Seções `equations`, `events`, `initial`, `statemachine`, `domain` | Reservadas: lidas como texto, erro E114 "ainda não simulada" |
+
+Decisões que acompanham:
+- **O `.evlm` é independente do Fast Sim.** A especificação é da linguagem; cada motor diz o que suporta. Assim o mesmo modelo pode ir
+  para outros motores, e a linguagem pode chegar perto do Modelica sem ser redesenhada.
+- **Ordem de execução e transição entre taxas são regras do motor**, não da sintaxe: quando dois eventos coincidem, que valor é lido,
+  atraso de cálculo e atualização no próximo período do PWM entram na especificação de cada motor.
+- Ficam para depois, como infraestrutura própria: resolvedor geral de equações algébrico-diferenciais, redução de índice, código
+  embarcado, FMI/FMU, simulação em ponto fixo e cossimulação.

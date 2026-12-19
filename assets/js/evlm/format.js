@@ -68,7 +68,7 @@ export function formatEvlm(text, {width = 120, lang = 'pt-BR'} = {}) {
   const closeBlock = () => { pendingBlank = false; };
 
   function statement(s, depth) {
-    const head = `${pad(depth)}${s.name} = `;
+    const head = `${pad(depth)}${s.name}${s.index ? `(${s.index.map(formatExpr).join(', ')})` : ''} = `;
     const one = head + formatExpr(s.value);
     const inner = s.value.type === 'call' && [...Array(Math.max(0, s.endLine - s.line)).keys()].some((k) => (byLine.get(s.line + k) ?? []).length)
       || (s.value.type === 'call' && s.endLine > s.line && (byLine.get(s.endLine) ?? []).some((c) => c.whole));
@@ -112,6 +112,13 @@ export function formatEvlm(text, {width = 120, lang = 'pt-BR'} = {}) {
         items(it.statements, depth + 1, it.line, it.endLine);
         emit(`${pad(depth)}end`, trailing(it.endLine));
         break;
+      case 'for': {
+        const r = it.range;
+        emit(`${pad(depth)}for ${it.variable} = ${formatExpr(r.start)}:${r.step ? `${formatExpr(r.step)}:` : ''}${formatExpr(r.stop)}`, trailing(it.line));
+        items(it.statements, depth + 1, it.line, it.endLine);
+        emit(`${pad(depth)}end`, trailing(it.endLine));
+        break;
+      }
       case 'variants': {
         emit(`${pad(depth)}variants ${it.param}`, trailing(it.line));
         let prev = it.line;

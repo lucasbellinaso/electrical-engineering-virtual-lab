@@ -1,0 +1,44 @@
+evlm 1  % EEVL 1.1.183
+% Buck interleaved de N fases: o número de braços é um parâmetro estrutural e o for monta a netlist.
+% Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
+model buck_interleaved
+  title = text(pt_BR='Buck interleaved de N fases', en='N-phase interleaved buck')
+
+  requirements
+    r1 = require(N >= 1, message='Precisa de pelo menos uma fase')
+    r2 = require(D > 0 && D < 1, message='A razão cíclica fica entre 0 e 1')
+  end
+
+  parameters
+    N = param(4, min=1, max=12, structural=true, label='Número de fases')  % muda a topologia: a netlist é montada de novo
+    Vdc = param(48, unit='V', min=0, label='Tensão de entrada')
+    D = param(0.25, min=0, max=1, label='Razão cíclica')
+    fsw = param(100e3, unit='Hz', min=1, label='Frequência de chaveamento de cada fase')
+    L = param(10e-6, unit='H', min=0, label='Indutância de cada fase')
+    C = param(100e-6, unit='F', min=0, label='Capacitância de saída')
+    R = param(1, unit='ohm', min=0.01, label='Carga')
+  end
+
+  netlist
+    V1 = vdc(p=vin, n=gnd, V=Vdc)
+    REF = constant(y=d, value=D)
+    for k = 1:N  % expandido antes de simular: S(1), S(2), ... e redes sw(1), sw(2), ...
+      CAR(k) = carrier(y=c(k), f=fsw, min=0, max=1, phase=360*(k - 1)/N)  % portadoras defasadas de 360/N graus
+      PWM(k) = pwm(m=d, c=c(k), g=g(k), gn=gl(k))
+      S(k) = switch(p=vin, n=sw(k), g=g(k))
+      SL(k) = switch(p=sw(k), n=gnd, g=gl(k))
+      AM(k) = ammeter(p=sw(k), n=x(k), i=iL(k))
+      IND(k) = inductor(p=x(k), n=vo, L=L)
+    end
+    C1 = capacitor(p=vo, n=gnd, C=C)
+    R1 = resistor(p=vo, n=gnd, R=R)
+    VM = voltmeter(p=vo, n=gnd, v=vout)
+  end
+
+  simulation = transient(tStop=2e-3, dt=1e-8, decimation=20)
+
+  checks
+    c1 = mean(vout, target=D*Vdc, tol=0.05, after=1e-3, label='Saída perto de D*Vdc')
+    c2 = mean(iL(1), target=D*Vdc/R/N, tol=0.1, after=1e-3, label='Corrente dividida entre as fases')
+  end
+end

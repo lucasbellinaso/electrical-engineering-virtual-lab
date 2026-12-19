@@ -94,13 +94,16 @@ test('the example files of docs/evlm close every fence and highlight their C and
 });
 
 test('the example files follow the rule: name = kind(...) (a call may span lines), a block line, end or a fence', () => {
-  const BLOCK = /^(evlm \d+|model \w+|(ports|constants|parameters|states|probes|netlist|layout|wires|drawings|external|checks|requirements|files)|variants \w+|case .+|end)$/;
-  const LINE = /^[A-Za-z_]\w*\s*=\s*[A-Za-z_][\w.]*\(.*\)$/s;
+  const BLOCK = /^(evlm \d+|model \w+|(ports|constants|parameters|states|probes|netlist|layout|wires|drawings|external|checks|requirements|files)|variants \w+|case .+|for \w+ = .+|end)$/;
+  const LINE = /^[A-Za-z_]\w*(\([^=]*\))?\s*=\s*[A-Za-z_][\w.]*\(.*\)$/s;
+  const RESERVED = /^(equations|events|initial|statemachine|domain)\b(?!\s*=)/, OPENERS = /^(state|entry|exit|during|when|for|if|while|function)\b/;
   const strip = (raw) => raw.replace(/('[^']*'|"[^"]*")|\s*%.*$/g, (m, s) => s ?? '').trim();   // comment outside quotes
   const depth = (s) => [...s.replace(/'[^']*'|"[^"]*"/g, '')].reduce((d, c) => d + ('([{'.includes(c) ? 1 : ')]}'.includes(c) ? -1 : 0), 0);
   for (const n of readdirSync(EX).filter((f) => f.endsWith('.evlm'))) {
-    let fence = 0, open = '', level = 0;
+    let fence = 0, open = '', level = 0, reserved = -1;   // reserved: nesting depth inside a reserved section (kept as text)
     for (const raw of readFileSync(new URL(n, EX), 'utf8').split('\n')) {
+      if (reserved >= 0) { const w = raw.trim(); if (/^end\b/.test(w)) reserved--; else if (OPENERS.test(w)) reserved++; continue; }
+      if (!open && RESERVED.test(raw.trim())) { reserved = 0; continue; }
       const ticks = /^\s*(`{3,})/.exec(raw);
       if (fence) { if (ticks && ticks[1].length >= fence && !raw.trim().slice(ticks[1].length)) fence = 0; continue; }
       if (ticks && !open) { fence = ticks[1].length; continue; }

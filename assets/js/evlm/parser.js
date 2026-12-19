@@ -8,6 +8,10 @@ export const EVLM_VERSION = 1;
 export const EVLM_SECTIONS = Object.freeze(['ports', 'requirements', 'constants', 'parameters', 'states', 'probes', 'files', 'netlist', 'checks',
   'external', 'layout', 'wires', 'drawings']);
 const SECTION = new Set(EVLM_SECTIONS);
+/** Sections reserved for later versions (equations, events, initialization, state machines, physical domains): read and kept as text,
+ * reported as not supported yet (E114). Their blocks nest by these words at the start of a line. */
+export const EVLM_RESERVED = Object.freeze(['equations', 'events', 'initial', 'statemachine', 'domain']);
+const RESERVED_OPENERS = new Set(['state', 'entry', 'exit', 'during', 'when', 'for', 'if', 'while', 'function']);
 
 const MESSAGES = {
   'pt-BR': {
@@ -19,7 +23,7 @@ const MESSAGES = {
     positionalAfterKeyword: 'Argumento posicional depois de um nomeado: ponha os posicionais primeiro.', duplicateKeyword: 'O argumento {name} aparece duas vezes.',
     duplicateKey: 'A chave {name} aparece duas vezes na associação.', badString: 'Texto sem a aspa de fechamento.', badChar: 'Caractere inesperado: {char}.',
     lineAfter: 'Sobrou texto depois do fim da linha: {found}.', modelOutside: 'Submodelo só pode ficar dentro de um model.',
-    caseOutside: 'case só pode ficar dentro de variants.', headerPorts: 'As portas ficam só em ports: escreva "model {name}" sem a lista entre parênteses.',
+    notSupportedYet: 'A seção {name} está reservada para uma versão futura do .evlm e ainda não é simulada.', forOutside: 'for só pode ficar dentro de uma seção (como netlist).', caseOutside: 'case só pode ficar dentro de variants.', headerPorts: 'As portas ficam só em ports: escreva "model {name}" sem a lista entre parênteses.',
   },
   en: {
     version: 'The first line must be "evlm 1".', versionTooNew: 'This file is from version {version} of the language; this page reads up to version {max}.',
@@ -30,7 +34,7 @@ const MESSAGES = {
     positionalAfterKeyword: 'Positional argument after a named one: put the positional ones first.', duplicateKeyword: 'The argument {name} appears twice.',
     duplicateKey: 'The key {name} appears twice in the map.', badString: 'Text without its closing quote.', badChar: 'Unexpected character: {char}.',
     lineAfter: 'Text left after the end of the line: {found}.', modelOutside: 'A submodel can only be inside a model.',
-    caseOutside: 'case can only be inside variants.', headerPorts: 'Ports go only in ports: write "model {name}" without the list in parentheses.',
+    notSupportedYet: 'The section {name} is reserved for a future version of .evlm and is not simulated yet.', forOutside: 'for can only be inside a section (such as netlist).', caseOutside: 'case can only be inside variants.', headerPorts: 'Ports go only in ports: write "model {name}" without the list in parentheses.',
   },
   es: {
     version: 'La primera línea debe ser "evlm 1".', versionTooNew: 'Este archivo es de la versión {version} del lenguaje; esta página lee hasta la versión {max}.',
@@ -41,7 +45,7 @@ const MESSAGES = {
     positionalAfterKeyword: 'Argumento posicional después de uno con nombre: ponga primero los posicionales.', duplicateKeyword: 'El argumento {name} aparece dos veces.',
     duplicateKey: 'La clave {name} aparece dos veces en la asociación.', badString: 'Texto sin la comilla de cierre.', badChar: 'Carácter inesperado: {char}.',
     lineAfter: 'Sobró texto después del fin de la línea: {found}.', modelOutside: 'Un submodelo solo puede estar dentro de un model.',
-    caseOutside: 'case solo puede estar dentro de variants.', headerPorts: 'Los puertos van solo en ports: escriba "model {name}" sin la lista entre paréntesis.',
+    notSupportedYet: 'La sección {name} está reservada para una versión futura de .evlm y todavía no se simula.', forOutside: 'for solo puede estar dentro de una sección (como netlist).', caseOutside: 'case solo puede estar dentro de variants.', headerPorts: 'Los puertos van solo en ports: escriba "model {name}" sin la lista entre paréntesis.',
   },
 };
 const WORDS = {
@@ -52,7 +56,7 @@ const WORDS = {
   es: {eof: 'fin del archivo', eol: 'fin de la línea', fence: 'bloque de código', value: 'un valor', name: 'un nombre', modelName: 'el nombre del modelo',
     paramName: 'el nombre del parámetro', item: 'una sección, un nombre o un bloque de código', commaParen: '"," o ")"', commaBrace: '"," o "}"', caseEnd: '"case" o "end"', or: 'o'},
 };
-const KIND_CODE = {positionalAfterKeyword: 'E105', duplicateKeyword: 'E105', duplicateKey: 'E105'};
+const KIND_CODE = {positionalAfterKeyword: 'E105', duplicateKeyword: 'E105', duplicateKey: 'E105', notSupportedYet: 'E114'};
 
 /** Message text of a diagnostic in a language (pt-BR, en, es; falls back to en). */
 export function evlmMessage(kind, params = {}, lang = 'pt-BR') {
@@ -81,6 +85,19 @@ function tokenize(text, report) {
       if (end >= lines.length) report('unclosedFence', line, fence[1].length + 1, {ticks: '`'.repeat(ticks)});
       push('fence', info, line, fence[1].length + 1, {ticks, text: dedent(body), endLine: Math.min(end, lines.length) + 1});
       if (stack.length === 0) push('nl', '\n', line, src.length + 1);
+      li = end;
+      continue;
+    }
+    const reserved = stack.length === 0 && new RegExp(`^(\\s*)(${EVLM_RESERVED.join('|')})\\b(?!\\s*=)(.*)$`).exec(src);
+    if (reserved) {
+      let depth = 0, end = li + 1;
+      for (; end < lines.length; end++) {
+        const word = /^\s*([A-Za-z_]\w*)/.exec(lines[end].replace(/%.*$/, ''))?.[1];
+        if (word === 'end') { if (depth === 0) break; depth--; } else if (RESERVED_OPENERS.has(word)) depth++;
+      }
+      push('reserved', reserved[2], line, reserved[1].length + 1, {head: reserved[3].replace(/%.*$/, '').trim(),
+        text: lines.slice(li + 1, end).join('\n'), endLine: Math.min(end, lines.length - 1) + 1});
+      push('nl', '\n', line, src.length + 1);
       li = end;
       continue;
     }
@@ -266,10 +283,24 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
   // ---- lines and blocks ----
   function statement() {
     const t = expect('ident', undefined, W.name);
+    let index = null;
+    if (is('op', '(')) index = callArgs({type: 'name', name: t.value, ...at(t)}).args;   // L(k) = ...: one instance of an array
     expect('op', '=', '"="');
     const value = expr(), last = tokens[p - 1];
     endLine();
-    return {type: 'statement', name: t.value, value, endLine: last.line, ...at(t)};
+    return {type: 'statement', name: t.value, ...(index ? {index} : {}), value, endLine: last.line, ...at(t)};
+  }
+  /** for k = a:b (or a:step:b) ... end inside a section; expanded before simulation, not here. */
+  function forBlock() {
+    const t = next(), variable = expect('ident', undefined, W.name);
+    expect('op', '=', '"="');
+    const start = expr();
+    expect('op', ':', '":"');
+    let stop = expr(), step = null;
+    if (is('op', ':')) { next(); step = stop; stop = expr(); }
+    endLine();
+    const body = sectionBody('for');
+    return {type: 'for', variable: variable.value, range: {type: 'range', start, step, stop}, statements: body.statements, endLine: body.endLine, ...at(t)};
   }
   function fenceItem() {
     const t = next(), parts = t.value.split(/\s+/).filter(Boolean), lang = (parts.shift() ?? '').toLowerCase(), attrs = {};
@@ -302,6 +333,7 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
       if (is('ident', 'end') && !is('op', '=', peek(1))) { next(); endLineSoft(); return {statements, endLine: t.line}; }
       try {
         if (t.type === 'fence') { statements.push(fenceItem()); continue; }
+        if (is('ident', 'for') && !is('op', '=', peek(1))) { statements.push(forBlock()); continue; }
         statements.push(statement());
       } catch (e) { if (e !== SKIP) throw e; skipLine(); }
     }
@@ -310,6 +342,12 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
   function item(ctx) {
     const t = peek();
     if (t.type === 'fence') return fenceItem();
+    if (t.type === 'reserved') {
+      next(); if (is('nl')) next();
+      report('notSupportedYet', t.line, t.col, {name: t.value});
+      return {type: 'reserved', name: t.value, head: t.head, text: t.text, endLine: t.endLine, ...at(t)};
+    }
+    if (t.type === 'ident' && t.value === 'for' && !is('op', '=', peek(1))) { report('forOutside', t.line, t.col); return forBlock(); }
     if (t.type !== 'ident') fail(W.item);
     const word = t.value, assigns = is('op', '=', peek(1));
     if (!assigns && SECTION.has(word)) { next(); endLine(); return {type: 'section', name: word, ...sectionBody(word), ...at(t)}; }

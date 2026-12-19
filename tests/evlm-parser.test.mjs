@@ -15,9 +15,10 @@ test('the example files parse without errors', () => {
   assert.ok(files.length >= 2);
   for (const n of files) {
     const r = parseEvlm(readFileSync(new URL(n, EX), 'utf8'));
-    assert.deepEqual(r.errors, [], n);
+    if (n.includes('futuro')) assert.deepEqual(r.errors.map((e) => e.code), ['E114'], n);   // a sketch of a reserved section
+    else assert.deepEqual(r.errors, [], n);
     assert.equal(r.version, 1, n);
-    assert.ok(r.model?.items.length > 5, n);
+    assert.ok(r.model?.items.length >= 3, n);
   }
 });
 
@@ -165,4 +166,54 @@ test('messages in the three languages', () => {
   }
   assert.match(evlmMessage('hashComment', {}, 'en'), /%/);
   assert.ok(EVLM_SECTIONS.includes('requirements'));
+});
+
+test('structural for: indexed instances and nets, a:b and a:step:b ranges; for outside a section is an error', () => {
+  const r = parseEvlm(readFileSync(new URL('buck_interleaved.evlm', EX), 'utf8'));
+  assert.deepEqual(r.errors, []);
+  const loop = r.model.items.find((i) => i.name === 'netlist').statements.find((s) => s.type === 'for');
+  assert.deepEqual([loop.variable, loop.range.start.value, loop.range.step, loop.range.stop.name], ['k', 1, null, 'N']);
+  const s = loop.statements.find((st) => st.name === 'S');
+  assert.deepEqual(s.index.map((x) => x.name), ['k']);
+  const pin = s.value.kwargs.find((k) => k.name === 'n').value;
+  assert.deepEqual([pin.type, pin.callee, pin.args[0].name], ['call', 'sw', 'k']);   // net sw(k): an indexed net, read as a call
+  const n = r.model.items.find((i) => i.name === 'parameters').statements.find((st) => st.name === 'N');
+  assert.equal(n.value.kwargs.find((k) => k.name === 'structural').value.name, 'true');
+  const step = parseEvlm('netlist\n  for j = 0:2:8\n    for i = 1:3\n      X(i, j) = f(a=1)\n    end\n  end\nend', { fragment: true });
+  assert.deepEqual(step.errors, []);
+  const outer = step.items[0].statements[0];
+  assert.deepEqual([outer.range.start.value, outer.range.step.value, outer.range.stop.value, outer.statements[0].type], [0, 2, 8, 'for']);
+  assert.equal(outer.statements[0].statements[0].index.length, 2);
+  assert.deepEqual(parseEvlm('for k = 1:3\n  x = f()\nend', { fragment: true }).errors.map((e) => e.kind), ['forOutside']);
+});
+
+test('reserved sections are read as text and reported as not supported yet (E114)', () => {
+  for (const name of ['equations', 'events', 'initial', 'domain']) {
+    const r = parseEvlm(`evlm 1\nmodel m\n  ${name}${name === 'domain' ? ' hydraulic' : ''}\n    when h <= 0 and v < 0\n      reinit(v, -e*v)\n    end\n    p.i + n.i = 0\n  end\n  x = param(1)\nend\n`);
+    assert.deepEqual(r.errors.map((e) => [e.code, e.params.name, e.line]), [['E114', name, 3]], name);
+    const node = r.model.items[0];
+    assert.equal(node.type, 'reserved');
+    assert.match(node.text, /reinit\(v, -e\*v\)/);
+    assert.equal(r.model.items[1].name, 'x', 'the line after the reserved block is read normally');
+  }
+  const sm = parseEvlm(readFileSync(new URL('supervisor_futuro.evlm', EX), 'utf8'));
+  const node = sm.model.items.find((i) => i.type === 'reserved');
+  assert.deepEqual([node.name, node.head], ['statemachine', 'supervisor']);
+  assert.equal(sm.model.items.at(-1), node, 'the nested state/entry ... end blocks close inside it');
+  assert.equal(parseEvlm('evlm 1\nmodel m\n  initial = param(1)\nend').errors.length, 0, 'initial = ... is an ordinary name');
+});
+
+test('reserved values: bus(...) and dotted access, type= on ports', () => {
+  const r = parseEvlm(readFileSync(new URL('inverter_bus.evlm', EX), 'utf8'));
+  assert.deepEqual(r.errors, []);
+  const m = r.model.items.find((i) => i.name === 'netlist').statements.find((s) => s.name === 'M');
+  assert.equal(m.value.callee, 'bus');
+  assert.deepEqual(m.value.kwargs.map((k) => k.name), ['vabc', 'iabc', 'Vdc', 'theta', 'temperature', 'fault']);
+  const ctrl = r.model.items.find((i) => i.type === 'model');
+  const port = ctrl.items.find((i) => i.name === 'ports').statements[0].value.kwargs[0];
+  assert.deepEqual([port.name, port.value.name], ['type', 'bus']);
+  const dq = ctrl.items.find((i) => i.name === 'netlist').statements[0].value.kwargs[0].value;
+  assert.equal(dq.name, 'measurements.iabc');
+  const fx = parseEvlm('x = input(type=fixed(16, 12))', { fragment: true }).items[0].value.kwargs[0].value;
+  assert.deepEqual([fx.callee, fx.args.map((a) => a.value)], ['fixed', [16, 12]]);
 });

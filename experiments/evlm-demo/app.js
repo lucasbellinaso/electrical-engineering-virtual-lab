@@ -1,4 +1,4 @@
-// Demonstration of the PROPOSED .evlm model language (docs/evlm/README.md): two complete example files in the EEVL CodeMirror editor with
+// Demonstration of the PROPOSED .evlm model language (docs/evlm/README.md): five example files in the EEVL CodeMirror editor with
 // the .evlm highlighting (assets/js/ui/evlm-mode.js), C and EEVL Scripts highlighted inside fences. Nothing is simulated or sent anywhere;
 // Fast Sim does not read this syntax yet. The text can be edited and downloaded; the examples are read from docs/evlm/examples/.
 import {initialize} from '../../assets/js/common.js';
@@ -8,7 +8,8 @@ import {downloadBlob} from '../../assets/js/util.js?v=1.1.183';
 import {createExampleStore} from './example-store.js';
 
 const $ = (id) => document.getElementById(id);
-const EXAMPLES = Object.freeze({pll_lab: '../../docs/evlm/examples/pll_lab.evlm', buck_isr: '../../docs/evlm/examples/buck_isr.evlm'});
+const EXAMPLES = Object.freeze(Object.fromEntries(['pll_lab', 'buck_isr', 'buck_interleaved', 'inverter_bus', 'supervisor_futuro']
+  .map((id) => [id, `../../docs/evlm/examples/${id}.evlm`])));
 const locales = await (await fetch('locales.json')).json();
 let lang = initialLanguage in locales ? initialLanguage : 'en';
 const tr = (key, vars = {}) => Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), locales[lang]?.[key] ?? locales.en[key] ?? key);

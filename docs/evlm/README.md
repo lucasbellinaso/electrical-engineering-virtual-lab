@@ -5,6 +5,9 @@ Estado: **sintaxe congelada como candidata à versão 1.0** (19/12/2026); falta 
 Página de demonstração com cores: `experiments/evlm-demo/index.html`. Exemplos completos: [examples/pll_lab.evlm](examples/pll_lab.evlm) e
 [examples/buck_isr.evlm](examples/buck_isr.evlm).
 
+O `.evlm` tem especificação própria, independente do Fast Sim: o mesmo arquivo pode alimentar outros motores de simulação. A ordem
+de execução entre taxas de amostragem e a transição entre elas são regras de cada motor, não da linguagem.
+
 Este texto também é o guia para IAs que escrevem modelos: as regras abaixo bastam para produzir um arquivo válido. O plano de
 implementação está em [PLANO.md](PLANO.md); a gramática formal, em [GRAMATICA.md](GRAMATICA.md).
 
@@ -144,7 +147,10 @@ escolhe o controle pelo valor:
 | `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
 | `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
 
-Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`.
+Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural`.
+
+**Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
+netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.
 
 - `group` é a aba ou o grupo da janela; `when` é uma condição sobre outros parâmetros (`when=method=='dsogi'`) e o campo só aparece
   quando ela vale.
@@ -196,6 +202,39 @@ end
 - Tipos: os da biblioteca do Fast Sim ([FAST-SIM.md](../FAST-SIM.md) seção 4), o nome de um submodelo, ou `lib.<modelo>` de uma biblioteca.
 - **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
   e uma saída. Os dois nomes são reservados em todos os componentes.
+
+### Arrays de componentes: `for` estrutural
+```
+parameters
+  N = param(4, min=1, structural=true, label='Número de fases')
+end
+netlist
+  for k = 1:N
+    S(k) = switch(p=vin, n=sw(k), g=g(k))
+    IND(k) = inductor(p=sw(k), n=vo, L=L)
+  end
+end
+```
+- `for variável = início:fim` (ou `início:passo:fim`) dentro de uma seção, com `end`; pode ter outro `for` dentro.
+- `S(k)` é uma instância de um array e `sw(k)` uma rede indexada. O `for` é expandido **antes de simular**: com `N = 4` viram
+  `S(1)` a `S(4)` e `sw(1)` a `sw(4)`.
+- Os limites só podem usar parâmetros estruturais e números. Exemplo completo: [buck_interleaved.evlm](examples/buck_interleaved.evlm).
+
+### Reservado na 1.0: barramentos e tipos nas portas
+O leitor já aceita estas formas, para que modelos escritos hoje continuem válidos; a simulação vem depois.
+```
+M = bus(vabc=vabc, iabc=iabc, Vdc=vdc_meas, temperature=Tj)   % agrupa sinais com nome (na netlist)
+DQ = abc2dq(abc=M.iabc, theta=M.theta, dq=idq)                % cada campo pelo nome; pode haver barramento dentro de barramento
+measurements = input(type=bus)                                % tipo da porta
+adc = input(type=uint16)                                      % também float32, bool, fixed(16, 12)
+```
+Exemplo: [inverter_bus.evlm](examples/inverter_bus.evlm).
+
+### Seções reservadas para o futuro
+`equations` (equações físicas definidas pelo usuário, com `der()`), `events` (eventos e `reinit`), `initial` (inicialização por
+equações ou regime periódico), `statemachine` (máquinas de estados) e `domain` (domínios físicos novos). O leitor as reconhece, guarda o
+texto e responde **E114: seção reservada, ainda não simulada**. O resto do modelo é lido normalmente. Esboço:
+[supervisor_futuro.evlm](examples/supervisor_futuro.evlm).
 
 ### `variants`
 ```
@@ -378,6 +417,8 @@ vêm de um catálogo único, gerado das definições do editor, que também alim
 | Constante que a pessoa precisa ajustar | Ponha em `parameters`; `constants` ficam fora da janela |
 | Modelo sem `checks`, ou `assert(...)` fora de script | `checks` com `steady`, `peak` ou `expect(...)` |
 | `variants` sem um `case` para cada opção | Um `case` por opção em `choices` |
+| `for k = 1:N` com `N` sem `structural=true` | `N = param(4, structural=true)` |
+| Repetir a mesma linha para cada fase (`S1 =`, `S2 =`, ...) | `for k = 1:N` com `S(k) =` |
 | `check(true)`, `choice('a', 'b')`, `sample(-1)` | `param(true)`, `param('a', choices=['a', 'b'])`, `param(inherit)` |
 | `bypass=true` em bloco com duas entradas | Só blocos de sinal com uma entrada e uma saída |
 | Bloco contínuo dentro de modelo com `trigger` | Só blocos discretos num subsistema disparado |

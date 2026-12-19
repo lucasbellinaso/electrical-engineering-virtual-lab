@@ -16,7 +16,7 @@ const commentTexts = (text) => parseEvlm(text).comments.map((c) => c.text.trim()
 test('the example files are already formatted', () => {
   for (const [n, text] of examples) {
     const r = formatEvlm(text);
-    assert.deepEqual(r.errors, [], n);
+    assert.deepEqual(r.errors.map((e) => e.code).filter((c) => c !== 'E114'), [], n);
     assert.equal(r.text, text, n);
     assert.equal(r.changed, false, n);
   }
@@ -109,4 +109,9 @@ test('expressions: one spelling for operators, lists, maps and strings', () => {
   assert.equal(e('{x:1,y:z}'), '{x: 1, y: z}');
   assert.equal(e('"it\'s"'), "'it''s'");
   assert.equal(e('f(a,b=2)'), 'f(a, b=2)');
+});
+
+test('for blocks and indexed names are formatted', () => {
+  const out = formatEvlm('evlm 1\nmodel m\n  netlist\n  for k=1 : 2:N   % loop\n  S( k )=switch(p=a,n=sw(k))\n  end\n  end\nend\n').text;
+  assert.equal(out, 'evlm 1\nmodel m\n  netlist\n    for k = 1:2:N  % loop\n      S(k) = switch(p=a, n=sw(k))\n    end\n  end\nend\n');
 });

@@ -13,6 +13,9 @@ Esta é a gramática que o leitor [assets/js/evlm/parser.js](../../assets/js/evl
 - **Texto:** entre `'` ou `"`; a aspa repetida escapa a aspa (`'it''s'`). Sem barra invertida: `'$\theta$'` é literal.
 - **Cerca:** uma linha que começa com três ou mais crases, fora de parênteses, abre uma cerca; ela fecha numa linha só com crases, no
   mínimo tantas quantas abriram. O texto de dentro é literal e não passa pelo léxico. Cerca não fechada é erro (E113).
+- **Seções reservadas:** `equations`, `events`, `initial`, `statemachine` e `domain` no começo de uma linha, sem `=` depois, abrem um
+  bloco guardado como texto até o `end` que o fecha (contando `state`, `entry`, `exit`, `during`, `when`, `for`, `if`, `while`); o
+  leitor responde E114 e continua.
 - **Palavras de linha:** `evlm`, `model`, `end`, os nomes de seção, `variants` e `case` só têm esse papel no começo de uma linha e sem
   `=` depois; `title = ...` é uma instrução comum. `True` e `False` são erro (E113, "use true/false").
 
@@ -22,13 +25,16 @@ Esta é a gramática que o leitor [assets/js/evlm/parser.js](../../assets/js/evl
 file        = version NL { NL } model { NL } ;
 version     = "evlm" integer ;                                  (* maior que a versão do leitor: E113 *)
 model       = "model" name NL { item } "end" NL ;              (* "model m(a, b)": E113, portas só em ports *)
-item        = section | variants | fence | model | statement | NL ;
-section     = section-name NL { statement | fence | NL } "end" NL ;
+item        = section | variants | reserved | fence | model | statement | NL ;
+section     = section-name NL { statement | for | fence | NL } "end" NL ;
+for         = "for" name "=" expr ":" expr [ ":" expr ] NL { statement | for | NL } "end" NL ;   (* início:fim ou início:passo:fim *)
+reserved    = reserved-name [ name ] NL { raw-line } "end" NL ;    (* E114; aninha por state, entry, exit, during, when, for, if, while *)
+reserved-name = "equations" | "events" | "initial" | "statemachine" | "domain" ;
 section-name= "ports" | "requirements" | "constants" | "parameters" | "states" | "probes" | "files" | "netlist"
             | "checks" | "external" | "layout" | "wires" | "drawings" ;
 variants    = "variants" name NL { NL } { case } "end" NL ;
 case        = "case" expr NL { item } ;                         (* sem submodelo dentro de um case *)
-statement   = name "=" expr NL ;                                (* na prática, expr é uma chamada: nome = tipo(...) *)
+statement   = name [ "(" args ")" ] "=" expr NL ;               (* nome = tipo(...); L(k) = ... é um item de array *)
 fence       = ticks info NL { raw-line } ticks NL ;             (* info = linguagem [alvo] { chave=valor } *)
 
 expr        = or ;
@@ -67,9 +73,11 @@ decide pelo argumento: `listItems()` dá os itens de uma lista, e uma matriz man
 | `file` | `version`, `model`, `comments`, `errors` |
 | `model` | `name`, `items` |
 | `section` | `name`, `statements` |
-| `statement` | `name`, `value` |
+| `statement` | `name`, `index` (num item de array), `value` |
 | `variants` | `param`, `cases` (`{value, items}`) |
-| `fence` | `lang`, `target`, `attrs`, `text`, `ticks` |
+| `fence` | `lang`, `target`, `attrs`, `info`, `text`, `ticks` |
+| `for` | `variable`, `range` (`{start, step, stop}`), `statements` |
+| `reserved` | `name`, `head`, `text` |
 | `call` | `callee`, `args`, `kwargs` (`{name, value}`) |
 | `list` | `rows` |
 | `map` | `entries` (`{key, value}`) |

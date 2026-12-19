@@ -6,7 +6,8 @@
 
 /** Words that open or close a block, and the reserved names of the model-level lines (title = text(...), simulation = transient(...)). */
 export const EVLM_SECTIONS = Object.freeze(['evlm', 'model', 'end', 'ports', 'constants', 'parameters', 'states', 'probes', 'netlist', 'layout', 'wires',
-  'drawings', 'external', 'checks', 'requirements', 'files', 'variant', 'variants', 'case', 'title', 'description', 'simulation', 'analysis', 'init', 'functions', 'post']);
+  'drawings', 'external', 'checks', 'requirements', 'files', 'variant', 'variants', 'case', 'for', 'equations', 'events', 'initial',
+  'statemachine', 'domain', 'state', 'entry', 'exit', 'during', 'title', 'description', 'simulation', 'analysis', 'init', 'functions', 'post']);
 /** Literal and reserved words (inherit, continuous, auto, none replace magic numbers; gnd is the reference net). Every other construct is a call (`name = kind(arg, key=value)`): the kind is styled by the `name(` rule and the name of a
  * keyword argument (`key=` inside parentheses, not `key==`) as an atom. */
 export const EVLM_WORDS = Object.freeze(['true', 'false', 'inf', 'pi', 'none', 'inherit', 'continuous', 'auto', 'gnd']);
@@ -62,10 +63,10 @@ export function createEvlmMode({octave = null, c = null, languages = {}} = {}) {
       const w = stream.match(/^[A-Za-z_][A-Za-z0-9_.]*/);
       if (w) {
         const word = w[0];
+        if (s.depth > 0 && /^\s*=(?!=)/.test(stream.string.slice(stream.pos))) return 'atom';   // keyword argument (same color as true/false in the shared editor theme)
         if (SECTION.has(word)) return 'keyword';
         if (WORD.has(word)) return 'atom';
         if (stream.peek() === '(') return 'builtin';   // kind of the line: component, parameter, port, wire, drawing...
-        if (s.depth > 0 && /^\s*=(?!=)/.test(stream.string.slice(stream.pos))) return 'atom';   // keyword argument (same color as true/false in the shared editor theme)
         return 'variableName';
       }
       const c = stream.next();

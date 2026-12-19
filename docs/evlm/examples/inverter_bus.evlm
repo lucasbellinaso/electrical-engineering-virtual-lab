@@ -1,0 +1,49 @@
+evlm 1  % EEVL 1.1.183
+% Inversor trifásico com as medições agrupadas num barramento: o controlador recebe um sinal só e lê cada campo pelo nome.
+% Exemplo da PROPOSTA de linguagem .evlm, em esboço: só o caminho das medições. O barramento (bus) está reservado na 1.0: o leitor aceita,
+% a simulação ainda não.
+model inverter_bus
+  title = text(pt_BR='Inversor com barramento de medições', en='Inverter with a measurement bus')
+
+  parameters
+    Vdc = param(400, unit='V', min=0, label='Tensão do barramento CC')
+    Vll = param(220, unit='V', min=0, label='Tensão de linha da rede (rms)')
+    fsw = param(20e3, unit='Hz', min=1, label='Frequência de chaveamento')
+    Ts = param(inherit, unit='s', label='Período do controle')
+  end
+
+  netlist
+    GRID = vsine3(a=ga, b=gb, c=gc, n=gnd, Vll=Vll, f=60)
+    PLL1 = pll(abc=vabc, theta=theta, f=fgrid)
+    VM = voltmeter(p=ga, n=gnd, v=va)
+    M = bus(  % agrupa sinais de tamanhos e significados diferentes
+      vabc=vabc,
+      iabc=iabc,
+      Vdc=vdc_meas,
+      theta=theta,
+      temperature=Tj,
+      fault=fault,
+    )
+    CTRL = controller(measurements=M, reference=iref, gates=gates)
+  end
+
+  % --- submodelo: o controlador lê os campos do barramento pelo nome ---
+  model controller
+    ports
+      measurements = input(type=bus)  % reservado: tipo da porta
+      reference = input(size=2)
+      gates = output(size=6, type=bool)
+    end
+    netlist
+      DQ = abc2dq(abc=measurements.iabc, theta=measurements.theta, dq=idq)
+      ERR = sum(u1=reference, u2=idq, y=e, signs='+-')
+      PROT = compare(u1=measurements.temperature, u2=100, y=hot)
+    end
+  end
+
+  simulation = transient(tStop=0.1, dt=1e-6)
+
+  checks
+    c1 = peak(M.temperature, max=125, label='Junção abaixo de 125 °C')
+  end
+end
