@@ -116,7 +116,7 @@ test('motor: com duas entradas de períodos diferentes herda o menor; atraso em 
 test('motor: entrada contínua, só constante, laço sem Ts e amostrador com -1 dão erro claro', async () => {
   const sine = C('Sn', 'sine', { y: 'u' }, { amp: 1, f: 500 });
   await assert.rejects(run(model([sine, C('D', 'delay', { u: 'u', y: 'd' }, { Ts: -1 }), P('d')])),
-    /D: não foi possível herdar o período de amostragem \(Ts = -1\): a entrada 1 vem de Sn, que é de tempo contínuo/);
+    /D: não foi possível herdar o período de amostragem: a entrada 1 vem de Sn, que é de tempo contínuo/);
   await assert.rejects(run(model([C('K', 'constant', { y: 'k' }, { value: 1 }), C('D', 'delay', { u: 'k', y: 'd' }, { Ts: -1 }), P('d')])), /D: .*só recebem constantes/);
   await assert.rejects(run(model([C('K', 'constant', { y: 'k' }, { value: 1 }), C('S', 'sum', { u1: 'k', u2: 'd', y: 's' }, { signs: '++' }), C('D', 'delay', { u: 's', y: 'd' }, { Ts: -1 }), P('d')])), /D: .*laço sem nenhum bloco com Ts definido/);
   await assert.rejects(run(model([sine, C('A', 'sampler', { u: 'u', y: 'a' }, { Ts: -1 }), P('a')])), /A: o amostrador define o período de amostragem e não herda/);
@@ -352,4 +352,24 @@ test('Discretizado (parâmetros contínuos, bloco em tempo discreto): mostra Ts 
     P('d'), P('t2')], { tStop: 2e-3, dt: 1e-5 }));
   assert.deepEqual(r.rates.d, { Ts, offset: 0 });
   assert.deepEqual(r.rates.t2, { Ts, offset: 0 });
+});
+
+test('o -1 gravado nunca aparece na tela: canvas sem "Ts", caixa "mostrar" escondida, dica e mensagens sem -1', async () => {
+  const { valueText } = await import('../assets/js/editor/domains/fastsim-view.js');
+  assert.equal(valueText({ type: 'zoh', params: { Ts: '-1' } }), '');
+  assert.equal(valueText({ type: 'delay', params: { Ts: '-1' } }), '');
+  assert.equal(valueText({ type: 'delayn', params: { N: '3', Ts: '-1' } }), 'N = 3');
+  assert.equal(valueText({ type: 'delay', params: { Ts: '1e-4' } }), '1e-4s');
+  const src = (await import('node:fs')).readFileSync(new URL('../assets/js/editor/domains/fastsim-view.js', import.meta.url), 'utf8');
+  assert.match(src, /isInheritTs\(component\.params\?\.Ts\) \? \{hideParams: \['Ts'\]\}/, 'o desenho não escreve o parâmetro Ts herdado');
+  const { attachInheritTs } = await import('../experiments/fast-sim/inherit-ts-panel.js');
+  const r = inspectorRow('-1');
+  attachInheritTs({ id: 'D1', type: 'delay', params: { Ts: '-1' } }, r.api, { estimate: () => ({ Ts: 2e-4, offset: 0, from: 'A1' }), defaultTs: () => '1e-4' });
+  const visible = r.row.children.flatMap(function walk(e) { return e.hidden ? [] : [e, ...e.children.flatMap(walk)]; });
+  assert.ok(!visible.some((e) => /-1/.test(String(e.value ?? '')) || /-1/.test(String(e.textContent ?? ''))), 'nada visível com -1');
+  assert.equal(r.line.querySelector('.eev-show-param').hidden, true);
+  assert.equal(r.row.querySelector('.eev-inherit-value').value, '0.0002 s');
+  const loc = JSON.parse((await import('node:fs')).readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));
+  for (const lang of ['pt-BR', 'en', 'es']) for (const [k, v] of Object.entries(loc[lang])) if (k.startsWith('inherit.')) assert.ok(!/-1/.test(v), `${lang} ${k}`);
+  await assert.rejects(run(model([C('Sn', 'sine', { y: 'u' }, { amp: 1, f: 50 }), C('D', 'delay', { u: 'u', y: 'd' }, { Ts: -1 }), P('d')])), (e) => !/-1/.test(e.message));
 });

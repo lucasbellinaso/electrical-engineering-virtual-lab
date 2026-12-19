@@ -39,7 +39,7 @@ const short = (s, n = 11) => { s = String(s ?? ''); return s.length > n ? s.slic
 /** Text shown under the id: the main parameter with its unit. */
 export function valueText(component) {
   if (component.type === 'sampler') { const v = component.params?.Ts; return v === undefined || v === '' ? '' : short(v + (/^[-+0-9.eE]+$/.test(String(v)) ? ' s' : ''), 24); }   // Ts only; fs and ωs are drawn under the block (rateReadoutLines)
-  if (component.type === 'delayn') { const n = component.params?.N, t = component.params?.Ts; return short(`N = ${n ?? ''}${t === undefined || t === '' ? '' : `, Ts = ${t}${/^[-+0-9.eE]+$/.test(String(t)) && !isInheritTs(t) ? ' s' : ''}`}`, 28); }
+  if (component.type === 'delayn') { const n = component.params?.N, t = component.params?.Ts; return short(`N = ${n ?? ''}${t === undefined || t === '' || isInheritTs(t) ? '' : `, Ts = ${t}${/^[-+0-9.eE]+$/.test(String(t)) ? ' s' : ''}`}`, 28); }
   if (component.type === 'quantizer') { const p = component.params ?? {}; if (Number(p.q) > 0) return short(`q = ${p.q}`, 18); const b = p.bits; return b === undefined || b === '' ? '' : short(`${b} bits`, 18); }
   const spec = getSpec(component.type);
   if (!spec?.val) return '';
@@ -50,7 +50,7 @@ export function valueText(component) {
   }
   const [name, unit] = spec.val;
   const v = component.params?.[name];
-  if (name === 'Ts' && isInheritTs(v)) return 'Ts = -1';   // inherited period (the Herdar box): no unit, the value comes from the block before
+  if (name === 'Ts' && isInheritTs(v)) return '';   // inherited period (the Herdar box): the value is shown, read-only, in the inspector; the stored -1 is never drawn
   return v === undefined || v === '' ? '' : short(v + (unit && /^[-+0-9.eE]+$/.test(String(v)) ? unit : ''), 18);
 }
 
@@ -568,7 +568,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   else blockBody(ctx, spec, component);
   pinDots(add, spec, W);
   measureArrow(add, spec, p);
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), ...(isInheritTs(component.params?.Ts) ? {hideParams: ['Ts']} : {}), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
 }
 /**
  * Reference direction of a measured current (`measure` = i or vi): a small arrow beside the body, along the line from the first terminal to the second,

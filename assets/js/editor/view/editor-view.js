@@ -51,7 +51,7 @@ function isStraight(points) {
 
 /**
  * createEditorView(container, {doc, stack, registry, symbolRenderer, i18n, grid=10, numbers, paramActive, onMessage, onSelection})
- * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?}
+ * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hideParams?: parameter names never written beside the symbol}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
 export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
@@ -248,7 +248,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         }
         continue;
       }
-      const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params).map((k) => `${k}=${paramText(c.params[k])}`);
+      const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params && !out.hideParams?.includes(k)).map((k) => `${k}=${paramText(c.params[k])}`);
       const displayText = out.internalDisplayText ? '' : disp.text;
       const items = out.labelText !== undefined ? [displayText || out.labelText, ...shownParams] : out.hideLabel ? shownParams : [disp.name ? c.id : '', disp.value ? (displayText || (out.internalDisplayText ? '' : out.valueText)) : '', ...shownParams];
       const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});

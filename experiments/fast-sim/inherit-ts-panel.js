@@ -47,6 +47,7 @@ export function attachInheritTs(comp, {h, t, set, apply, fieldLine}, {estimate, 
   const sync = () => {
     const on = isInheritTs(input.value);
     box.checked = on; input.hidden = on; shown.hidden = !on; hint.hidden = !on;
+    const show = line.querySelector('.eev-show-param'); if (show) show.hidden = on;   // the canvas never writes the stored -1 (hideParams of the renderer)
     if (!on) return;
     let r; try { r = estimate(comp); } catch { r = undefined; }
     const txt = inheritedText(r, t);

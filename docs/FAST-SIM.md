@@ -919,7 +919,7 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
 Todo bloco que pode ser discreto, menos o amostrador (`sampler`) e o arquivo de sinais (`from_file`), aceita `Ts = -1`: o período de amostragem vem do
 bloco anterior, como o `-1` do Simulink. No inspetor é a caixa **Herdar**, à direita do campo `Ts`: marcada, ela grava `-1`, e o campo mostra, só para
 leitura, o `Ts` herdado e, logo abaixo, `fₛ`, `ωₛ` e o bloco de onde o período veio. Diferente do Simulink, o valor herdado aparece no editor antes de simular.
-O texto do modelo (`.evlm`) e o JSON guardam só o `-1`, então quem escreve o modelo à mão (ou uma IA) usa `Ts=-1` sem campo extra.
+O `-1` nunca aparece na tela: o campo mostra o valor herdado (ou o motivo de não haver um), o desenho do bloco não escreve o `Ts` herdado e as mensagens não citam o `-1`. Ele existe só no arquivo: o texto do modelo (`.evlm`) e o JSON guardam `Ts=-1`, então quem escreve o modelo à mão (ou uma IA) usa `Ts=-1` sem campo extra.
 
 Blocos que herdam: `zoh`, `delay`, `delayn`, `circbuf`, `quantizer`, `tf`/`ss`/`integrator` com `domain` = `discrete` ou `discretized` (e `zpk`, `rpk`,
 `dtf`, `dss`, `dintegrator` no motor), `script`, `simple_c`, `expression`, `nlss` com `domain = discrete` e os blocos de medidas `rms_mean`, `power_meter`,

@@ -1373,7 +1373,7 @@ function assignRates(sorted, signals, independent) {
  */
 function inheritSampleTimes(blocks, signals) {
   for (const b of blocks) {
-    if (b.type === 'sampler' && isInheritTs(b.params?.Ts)) throw new Error(`fastsim: ${b.id}: o amostrador define o período de amostragem e não herda; defina Ts > 0`);
+    if (b.type === 'sampler' && isInheritTs(b.params?.Ts)) throw new Error(`fastsim: ${b.id}: o amostrador define o período de amostragem e não herda; defina o Ts dele`);
   }
   if (!blocks.some((b) => inheritsTs(b.type, b.params))) return;
   const driver = new Map();

@@ -100,7 +100,7 @@ export function resolveInheritedTs(nodes) {
 
 /** Texto (pt-BR) de um erro de `resolveInheritedTs`, para a mensagem do motor. */
 export function inheritErrorText(e) {
-  const head = `${e.id}: não foi possível herdar o período de amostragem (Ts = -1)`;
+  const head = `${e.id}: não foi possível herdar o período de amostragem`;
   if (e.reason === 'continuous' && /^__wm/.test(String(e.from))) return `${head}: a entrada vem dos pinos elétricos do medidor, uma medida contínua; defina Ts no bloco ou use a entrada por sinais depois de um amostrador`;
   if (e.reason === 'continuous') return `${head}: a entrada ${(e.input ?? 0) + 1} vem de ${e.from}, que é de tempo contínuo; defina Ts no bloco ou ponha um amostrador antes`;
   if (e.reason === 'const') return `${head}: as entradas só recebem constantes; defina Ts no bloco`;
