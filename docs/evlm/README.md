@@ -386,8 +386,14 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
     `tol` é relativa e vale 0,01 quando falta.
   - `overshoot`: a maior excursão além do valor final dividida por |valor final − primeiro valor|, a partir de `after` (0,1 = 10 %).
   - `expect`: verdadeiro em todos os elementos. Os sinais gravados chegam como vetores nos instantes `t` da simulação (um discreto, segurado
-    entre suas amostras), com os parâmetros e constantes do workspace.
-- Um limite pode ser uma expressão dos parâmetros (`max=1.02*Vref`): é avaliado a cada simulação, com os valores da janela.
+    entre suas amostras), com os parâmetros e constantes do workspace; `t` e os sinais são cortados à janela `after`–`before` antes de a
+    expressão ser avaliada, então um transitório fora dela não é lido. Uma janela sem instantes faz o check falhar.
+- Um limite pode ser uma expressão dos parâmetros (`max=1.02*Vref`): é avaliado a cada simulação, com os valores da janela. Um argumento
+  que não pode ser avaliado faz o check falhar com o erro original; um que não é número (um vetor, NaN) também falha, nunca vira limite
+  aberto. `inf` vale como limite ou janela aberta, mas não em `within`, `target` ou `tol`.
+- **Decimação:** os checks leem as amostras gravadas, depois da decimação (`decimation`, a cada quantos passos uma amostra é gravada).
+  Um pico mais curto que o intervalo de gravação pode não aparecer em `peak` ou `overshoot`, e `settle` tem a resolução desse
+  intervalo. Para conferir extremos rápidos, grave com `decimation=1` ou um passo menor.
 - Uma rede ou um pino (`R1.n`) que nenhuma ponta de prova grava ganha uma sonda oculta, que não aparece entre os sinais. Um sinal que não
   foi gravado, uma janela sem amostras ou um valor que não é número fazem o check falhar, com o motivo.
 - Valem os checks do modelo principal; os de um submodelo ainda não são lidos.

@@ -87,6 +87,42 @@ test('expect, a missing signal, an empty window and a limit that is not a number
   assert.equal(one({ type: 'nope', signal: 'x' }, s).reason, 'unknown');
 });
 
+test('a run of more than 500 000 samples: extremes in one pass, no spread of the samples', () => {
+  const n = 600000, s = { x: sampled((t) => 1 - Math.exp(-5 * t) * Math.cos(20 * t), 3, n) };
+  assert.equal(s.x.y.length, n + 1);
+  const r = evaluateChecks(['steady', 'peak', 'overshoot', 'settle', 'mean', 'rms'].map((type) => ({ name: type, type, signal: 'x', min: -10, max: 10 })),
+    { signal: (name) => s[name] });
+  assert.ok(r.every((x) => x.passed && !x.reason), JSON.stringify(r.map((x) => [x.name, x.passed, x.reason])));
+  const tp = (Math.PI - Math.atan(0.25)) / 20, peak = 1 - Math.exp(-5 * tp) * Math.cos(20 * tp);   // dy/dt = 0: tan(20t) = -1/4
+  assert.ok(Math.abs(r[0].measured[1] - peak) < 1e-6, `the largest sample is the first peak: ${r[0].measured[1]} vs ${peak}`);
+});
+
+test('a limit or a window that is NaN, not a number or not finite where it must be fails, with its reason', () => {
+  const s = { x: sampled((t) => 1 - Math.exp(-t / 0.1)) };
+  for (const [check, reason] of [
+    [{ type: 'steady', signal: 'x', min: NaN }, 'notNumber'],
+    [{ type: 'peak', signal: 'x', max: NaN }, 'notNumber'],
+    [{ type: 'steady', signal: 'x', min: 0, after: NaN }, 'notNumber'],   // a window of NaN would read the whole run
+    [{ type: 'settle', signal: 'x', within: NaN }, 'notNumber'],          // a band of NaN would settle at the last sample
+    [{ type: 'settle', signal: 'x', within: 0.02, before: NaN }, 'notNumber'],
+    [{ type: 'rms', signal: 'x', target: 1, tol: NaN }, 'notNumber'],
+    [{ type: 'mean', signal: 'x', target: Infinity }, 'notFinite'],
+    [{ type: 'settle', signal: 'x', within: Infinity }, 'notFinite'],
+    [{ type: 'overshoot', signal: 'x', max: [0.1] }, 'notNumber'],
+    [{ type: 'expect', signal: 'x > 0', ok: true, after: NaN }, 'notNumber'],
+  ]) {
+    const r = one(check, s);
+    assert.equal(r.passed, false, JSON.stringify(check));
+    assert.equal(r.reason, reason, JSON.stringify(check));
+  }
+  // an open bound or window is ±inf
+  assert.equal(one({ type: 'peak', signal: 'x', min: -Infinity, max: Infinity, before: Infinity }, s).passed, true);
+  // the reason an argument could not be evaluated is kept as it came
+  const err = one({ type: 'steady', signal: 'x', max: 'Vx*2', error: "max = Vx*2: Função ou variável 'Vx' não definida." }, s);
+  assert.equal(err.reason, 'error');
+  assert.match(formatCheck(err, 'pt-BR'), /✗ c: a expressão não pôde ser avaliada: max = Vx\*2: Função ou variável 'Vx' não definida\./);
+});
+
 test('one line per result: ✓ or ✗, the name, the label, what was measured and the limit', () => {
   const s = { vo: sampled((t) => 12 + 0.1 * Math.sin(50 * t)) };
   const r = evaluateChecks([{ name: 'c1', type: 'steady', signal: 'vo', min: 11.8, max: 12.2, label: 'Saída regulada' },
@@ -153,6 +189,34 @@ test('a run answers its checks: probes, nets, pins, limits written with paramete
   assert.deepEqual(lower.r.checks.map((x) => [x.name, x.passed]), [['c1', true], ['c2', true], ['c3', true], ['c4', true], ['c5', true], ['c6', true]],
     lower.r.checks.map((x) => formatCheck(x)).join('\n'));
   assert.deepEqual(lower.r.checks[0].limit, { min: 4.9, max: 5.1 });
+});
+
+test('expect reads t and the signals only inside its window; arguments that cannot be evaluated fail with the reason', async () => {
+  const c = compileEvlm(RC(), { engine: FASTSIM_ENGINE });
+  const model = structuredClone(c.model);
+  model.checks = [
+    { name: 'w1', type: 'expect', signal: 'all(vo > 0.95*Vin)', after: 4e-3 },                 // the charge before 3 ms is outside
+    { name: 'w2', type: 'expect', signal: 'all(vo > 0.95*Vin)' },                              // the same, with the charge
+    { name: 'w3', type: 'expect', signal: 'min(t) >= 4e-3 && max(t) <= 7e-3 && numel(t) == numel(vo)', after: '4e-3', before: '7*R*C' },
+    { name: 'w4', type: 'expect', signal: 'all(vo > 0)', after: 1 },                           // after the end: no instant
+    { name: 'e1', type: 'steady', signal: 'vo', max: 'Vx*2' },
+    { name: 'e2', type: 'peak', signal: 'vo', max: '[1 2]' },
+    { name: 'e3', type: 'expect', signal: 'all(vo > Vx)' },
+    { name: 'e4', type: 'settle', signal: 'vo', within: '0/0' },
+  ];
+  const r = await runModel(model, {}, { loader });
+  const got = Object.fromEntries(r.checks.map((x) => [x.name, x]));
+  assert.equal(got.w1.passed, true, formatCheck(got.w1));
+  assert.equal(got.w2.passed, false, formatCheck(got.w2));
+  assert.equal(got.w3.passed, true, formatCheck(got.w3));
+  assert.equal(got.w4.reason, 'emptyWindow');
+  assert.equal(got.e1.reason, 'error');
+  assert.match(got.e1.reasonParams.message, /^max = Vx\*2: .*Vx/);
+  assert.equal(got.e2.reason, 'notNumber', 'a vector is not a limit');
+  assert.equal(got.e3.reason, 'error');
+  assert.match(got.e3.reasonParams.message, /Vx/);
+  assert.equal(got.e4.reason, 'notNumber', '0/0 is NaN, never a band');
+  assert.ok(r.checks.every((x) => x.name.startsWith('w') || !x.passed), 'no silent pass');
 });
 
 test('the model the page runs (drawn, with no net names) reads the same checks: a net is found by a pin on it', async () => {

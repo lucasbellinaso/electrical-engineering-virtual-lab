@@ -266,7 +266,8 @@ function holdOn(t, tt, y) {
 /**
  * The checks of a run, evaluated after post (evlm/checks.js): an argument written as an expression and the expression of `expect` are
  * evaluated as EEVL Scripts in the init workspace (the parameters of this run), with `t` the run's instants and each recorded signal a
- * vector on them (a discrete one held between its samples). Returns [] when the model has none.
+ * vector on them (a discrete one held between its samples); for `expect`, `t` and the signals are cut to its window. An argument that
+ * cannot be evaluated fails its check with the error, prefixed by the argument. Returns [] when the model has none.
  */
 async function runChecks(flat, init, sim, extra, { loader }) {
   if (!flat.checks?.length) return [];
@@ -275,41 +276,64 @@ async function runChecks(flat, init, sim, extra, { loader }) {
     if (extra[name]) return { t: extra[name].times ?? sim.t, y: extra[name].y, held: !!extra[name].times };
     return null;
   };
-  let pin = null;
-  const inputs = () => {
-    if (pin) return pin;
-    pin = {};
-    for (const [k, v] of Object.entries(init.initVars ?? {})) if (typeof v === 'number' || Array.isArray(v)) pin[k] = v;
+  // the workspace of the expressions: the init's numbers and matrices, `t`, and each recorded signal as a vector on `t` (a discrete
+  // one held between its samples; a discrete vector signal is left out), built once
+  let base = null;
+  const baseOf = () => {
+    if (base) return base;
+    base = { vars: {}, sigs: new Map() };
+    for (const [k, v] of Object.entries(init.initVars ?? {})) if (typeof v === 'number' || Array.isArray(v)) base.vars[k] = v;
     const put = (name, y, tt) => {
       const id = name.replace(/[^A-Za-z0-9_]/g, '_');
-      if (!IDENT.test(id) || id in pin) return;
-      if (y instanceof Float64Array) pin[id] = tt ? holdOn(sim.t, tt, y) : y;
-      else if (!tt) putSignal(pin, id, y);
+      if (!IDENT.test(id) || id === 't' || id in base.vars || base.sigs.has(id)) return;
+      if (y instanceof Float64Array) base.sigs.set(id, tt ? holdOn(sim.t, tt, y) : y);
+      else if (!tt && Array.isArray(y)) base.sigs.set(id, y);
     };
     for (const [name, y] of Object.entries(sim.signals)) put(name, y, sim.times?.[name]);
     for (const [name, x] of Object.entries(extra)) put(name, x.y, x.times);
-    pin.t = sim.t;
+    return base;
+  };
+  /** The workspace over the window after ≤ t ≤ before (the whole run when both are left out): `t` and every signal cut to it, or null when no instant is in it. */
+  const inputs = (after, before) => {
+    const b = baseOf(), t = sim.t, lo = after ?? -Infinity, hi = before ?? Infinity;
+    const tol = 1e-12 * Math.max(1, ...[lo, hi].filter(Number.isFinite).map(Math.abs));
+    let i0 = 0, i1 = t.length;
+    while (i0 < t.length && t[i0] < lo - tol) i0++;
+    while (i1 > i0 && t[i1 - 1] > hi + tol) i1--;
+    if (i1 <= i0) return null;
+    const cut = (v) => (i0 === 0 && i1 === t.length ? v : v.subarray(i0, i1));
+    const pin = { ...b.vars };
+    for (const [id, y] of b.sigs) { if (y instanceof Float64Array) pin[id] = cut(y); else putSignal(pin, id, y.map(cut)); }
+    pin.t = cut(t);
     return pin;
   };
-  const evaluate = async (expr, wrap) => {
-    const cp = compileScript(`__ck_v = ${wrap(`(${expr})`)};`, { knownVariables: Object.keys(inputs()), name: 'checks' });
+  const evaluate = async (expr, wrap, pin) => {
+    const cp = compileScript(`__ck_v = ${wrap(`(${expr})`)};`, { knownVariables: Object.keys(pin), name: 'checks' });
     if (!cp.ok) throw new Error(cp.errors.map((e) => e.message ?? e.code).join('; '));
-    const rp = await runMain(await loadModule(cp.code, { loader }), createScriptContext(), { inputs: inputs() });
+    const rp = await runMain(await loadModule(cp.code, { loader }), createScriptContext(), { inputs: pin });
     if (!rp.ok) throw new Error(rp.error?.message ?? String(rp.error));
     return rp.vars.__ck_v;
   };
   const ready = [];
   for (const c of flat.checks) {
     const x = { ...c };
+    let at = '';
     try {
+      // the arguments first (limits and the window may use the parameters), with the whole run
       for (const k of CHECK_NUMBERS) {
         if (typeof x[k] !== 'string') continue;
-        const v = await evaluate(x[k], (e) => e);
-        x[k] = typeof v === 'number' ? v : NaN;
+        at = `${k} = ${x[k]}: `;
+        const v = await evaluate(x[k], (e) => e, inputs());
+        x[k] = typeof v === 'number' ? v : NaN;   // a vector or a text: "not a number", never a limit
       }
-      if (x.type === 'expect') x.ok = (await evaluate(String(x.signal ?? ''), (e) => `all(all(${e}))`)) === 1;
-    } catch (e) { x.error = String(e?.message ?? e); }
-    if (x.error && x.type !== 'expect') { for (const k of CHECK_NUMBERS) if (typeof x[k] === 'string') x[k] = NaN; }
+      if (x.type === 'expect' && CHECK_NUMBERS.every((k) => typeof x[k] !== 'number' || !Number.isNaN(x[k]))) {
+        // the expression over the window: t and every signal cut to after ≤ t ≤ before, so a transient outside it is not read
+        at = '';
+        const pin = inputs(x.after, x.before);
+        if (pin) x.ok = (await evaluate(String(x.signal ?? ''), (e) => `all(all(${e}))`, pin)) === 1;
+        else x.emptyWindow = true;
+      }
+    } catch (e) { x.error = `${at}${String(e?.message ?? e)}`; }
     ready.push(x);
   }
   return evaluateChecks(ready, { signal: read });

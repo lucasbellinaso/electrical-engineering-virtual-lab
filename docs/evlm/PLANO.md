@@ -46,6 +46,10 @@ ocultas), avalia em EEVL Scripts os limites escritos como expressão e as expres
 resultados sob a aba Texto, com a linha de cada um, e no console. A linha de comando, as ferramentas da IA e `simulate()` usam o mesmo
 resultado.
 
+Evolução registrada dos `checks` (revisão da #532, sem data): `target` opcional em `settle`, com a última amostra como referência padrão e,
+com `target` explícito, reprovação quando o sinal não fica na faixa até o fim; e extremos (`peak`, `overshoot`, `steady`) medidos antes da
+decimação, no próprio motor, para não perder picos mais curtos que o intervalo de gravação.
+
 ## Contrato dos blocos programáveis
 
 Quatro modalidades rodam código próprio dentro de uma simulação: `script` (função do EEVL Scripts), `simple_c` (corpo de uma função C),

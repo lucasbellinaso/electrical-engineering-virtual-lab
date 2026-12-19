@@ -8,7 +8,8 @@
  *
  * `checks` are the model's checks with every argument already a number (the runner evaluates the ones written as expressions in the
  * workspace of the run, so a parameter changed in the window is the one a limit uses); an `expect` check arrives with `ok` (the value of
- * its expression) or `error`. `signal(name)` answers {t, y, held} for a recorded signal, or null: `t` the instants, `y` the samples
+ * its expression over its window) or `emptyWindow`, and any check whose arguments could not be evaluated with `error` (its reason, kept).
+ * An argument that is not a number, or is NaN, fails the check; ±inf is an open bound or window, never a band, a target or a tolerance. `signal(name)` answers {t, y, held} for a recorded signal, or null: `t` the instants, `y` the samples
  * (a Float64Array; a vector signal comes as an array of columns), `held` true when the signal is discrete (it holds each sample until
  * the next instant). The module has no state and reads nothing else.
  *
@@ -31,7 +32,7 @@ const DEFAULT_TOL = 0.01;
 
 const MESSAGES = {
   'pt-BR': {
-    noSignal: 'o sinal {signal} não foi gravado nesta simulação', empty: 'nenhuma amostra de {signal} na janela', notNumber: '{arg} não é um número',
+    noSignal: 'o sinal {signal} não foi gravado nesta simulação', empty: 'nenhuma amostra de {signal} na janela', notNumber: '{arg} não é um número', notFinite: '{arg} precisa ser finito', emptyWindow: 'nenhum instante na janela',
     vector: '{signal} é um vetor: {type} lê um sinal escalar', unknown: 'tipo de check desconhecido: {type}', error: 'a expressão não pôde ser avaliada: {message}',
     range: '{signal} de {lo} a {hi}', settle: '{signal} assenta em {value} s', settleNever: '{signal} não assenta na faixa', value: '{type}({signal}) = {value}',
     overshoot: 'sobressinal de {signal} = {value}', expectTrue: 'a expressão é verdadeira', expectFalse: 'a expressão é falsa',
@@ -39,7 +40,7 @@ const MESSAGES = {
     none: 'sem limite',
   },
   en: {
-    noSignal: 'the signal {signal} was not recorded in this run', empty: 'no sample of {signal} in the window', notNumber: '{arg} is not a number',
+    noSignal: 'the signal {signal} was not recorded in this run', empty: 'no sample of {signal} in the window', notNumber: '{arg} is not a number', notFinite: '{arg} must be finite', emptyWindow: 'no instant in the window',
     vector: '{signal} is a vector: {type} reads a scalar signal', unknown: 'unknown check type: {type}', error: 'the expression could not be evaluated: {message}',
     range: '{signal} from {lo} to {hi}', settle: '{signal} settles at {value} s', settleNever: '{signal} does not settle in the band', value: '{type}({signal}) = {value}',
     overshoot: 'overshoot of {signal} = {value}', expectTrue: 'the expression is true', expectFalse: 'the expression is false',
@@ -47,7 +48,7 @@ const MESSAGES = {
     none: 'no limit',
   },
   es: {
-    noSignal: 'la señal {signal} no se grabó en esta simulación', empty: 'ninguna muestra de {signal} en la ventana', notNumber: '{arg} no es un número',
+    noSignal: 'la señal {signal} no se grabó en esta simulación', empty: 'ninguna muestra de {signal} en la ventana', notNumber: '{arg} no es un número', notFinite: '{arg} debe ser finito', emptyWindow: 'ningún instante en la ventana',
     vector: '{signal} es un vector: {type} lee una señal escalar', unknown: 'tipo de check desconocido: {type}', error: 'la expresión no pudo evaluarse: {message}',
     range: '{signal} de {lo} a {hi}', settle: '{signal} se asienta en {value} s', settleNever: '{signal} no se asienta en la banda', value: '{type}({signal}) = {value}',
     overshoot: 'sobrepaso de {signal} = {value}', expectTrue: 'la expresión es verdadera', expectFalse: 'la expresión es falsa',
@@ -97,6 +98,13 @@ function integrate(t, y, held, f) {
   }
   return s;
 }
+/** The smallest and the largest sample, in one pass (no spread: a run can have millions of samples). */
+function extremes(y) {
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < y.length; k++) { const v = y[k]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  return [lo, hi];
+}
+const FINITE_ONLY = new Set(['within', 'target', 'tol']);
 const bounded = (v, lo, hi) => (lo === undefined || v >= lo) && (hi === undefined || v <= hi);
 
 /**
@@ -112,9 +120,16 @@ function evaluateOne(c, signal) {
     ...(c.line !== undefined ? { line: c.line } : {}) };
   const fail = (reason, params = {}) => ({ ...base, passed: false, limit: limitOf(c), reason, reasonParams: params });
   if (!CHECK_TYPES.includes(c.type)) return fail('unknown', { type: c.type });
-  for (const k of CHECK_NUMBERS) if (c[k] !== undefined && typeof c[k] !== 'number') return fail('notNumber', { arg: k });
+  // an argument that could not be evaluated fails with its own reason; NaN is never a limit (it would make every comparison false, and
+  // a window or a band of NaN would read as no limit at all); ±inf is an open bound or window, but not a band, a target or a tolerance
+  if (c.error) return fail('error', { message: c.error });
+  for (const k of CHECK_NUMBERS) {
+    if (c[k] === undefined) continue;
+    if (typeof c[k] !== 'number' || Number.isNaN(c[k])) return fail('notNumber', { arg: k });
+    if (!Number.isFinite(c[k]) && FINITE_ONLY.has(k)) return fail('notFinite', { arg: k });
+  }
   if (c.type === 'expect') {
-    if (c.error) return fail('error', { message: c.error });
+    if (c.emptyWindow) return fail('emptyWindow');
     return { ...base, passed: c.ok === true, measured: c.ok === true, limit: limitOf(c) };
   }
   const sig = signal(String(c.signal));
@@ -136,7 +151,7 @@ function evaluateOne(c, signal) {
   const finite = w.y.every(Number.isFinite);
   switch (c.type) {
     case 'steady': case 'peak': {
-      const lo = Math.min(...w.y), hi = Math.max(...w.y);
+      const [lo, hi] = extremes(w.y);
       return { ...base, passed: finite && bounded(lo, c.min, undefined) && bounded(hi, undefined, c.max), measured: [lo, hi], limit: limitOf(c) };
     }
     case 'rms': case 'mean': {
@@ -158,7 +173,7 @@ function evaluateOne(c, signal) {
     }
     case 'overshoot': {
       const y0 = w.y[0], yf = w.y.at(-1), step = yf - y0;
-      const beyond = step >= 0 ? Math.max(...w.y) - yf : yf - Math.min(...w.y);
+      const [lo, hi] = extremes(w.y), beyond = step >= 0 ? hi - yf : yf - lo;
       const os = step !== 0 ? Math.max(0, beyond) / Math.abs(step) : beyond > 0 ? Infinity : 0;
       return { ...base, passed: finite && bounded(os, undefined, c.max), measured: os, limit: limitOf(c) };
     }
