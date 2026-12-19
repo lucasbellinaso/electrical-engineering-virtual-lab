@@ -80,16 +80,27 @@ Num documento escrito, ao salvar, ao **Gerar do diagrama** e ao abrir a aba Text
 - um componente novo ganha a sua linha em `netlist`, com as redes do texto: cada pino ligado a um pino que o texto já tem leva o nome daquela
   rede (`gnd` onde há um símbolo de terra), e um pino solto ou ligado só a componentes novos ganha uma rede nova (`n1`, `n2`…);
 - um componente removido leva a sua linha, a de `layout` e os fios dele;
-- uma rede do texto partida em duas no diagrama: a parte maior fica com o nome, e os pinos da outra ganham uma rede nova na linha deles;
+- um componente renomeado troca o nome na linha dele, na de `layout` e nas pontas dos fios guardados; o resto do texto que o cita
+  (expressões, scripts) fica como foi escrito;
+- um componente de outro tipo tem a linha escrita de novo, com as redes dele e os argumentos que o editor manteve; o comentário da linha fica;
+- duas redes do texto juntadas por um fio: fica o nome que o texto usa fora dos pinos (`gnd`, a rede de uma porta ou de uma ponta de prova),
+  ou o da rede com mais pinos, e os pinos da outra passam a ele;
+- uma rede do texto partida em duas no diagrama: a parte com a porta ou a terra, ou a maior, fica com o nome, e os pinos da outra ganham uma
+  rede nova na linha deles;
 - desenhos e notas: a linha inteira de cada um, acrescentada, trocada ou removida;
-- um fio guardado no texto (seção `wires`) redesenhado, acrescentado ou removido escreve a linha dele. Sem seção `wires`, os fios são
-  roteados de novo pelo posicionamento automático, e a posição de um símbolo que ele desenha (terra, rótulo) não fica no texto (aviso no
-  console).
+- um fio, uma junção ou um rótulo de rede guardado no texto (seção `wires`) movido, acrescentado ou removido escreve a linha dele. Sem seção
+  `wires`, os fios são roteados de novo pelo posicionamento automático, e a posição de um símbolo que ele desenha (terra, rótulo) não fica no
+  texto (aviso no console);
+- um submodelo criado na página (novo ou a partir da seleção) ganha o seu bloco `model`; um renomeado troca o nome na linha `model` e em
+  cada instância, e o resto do bloco fica como foi escrito; um apagado leva o bloco;
+- fora do diagrama: a tabela de parâmetros (valor, unidade, descrição, linhas novas e apagadas), constantes, estados, pontas de prova, os
+  scripts (cada cerca `evls`), a simulação, título e descrição, e o símbolo externo de um submodelo (rótulo, lado e ordem dos pinos), cada
+  mudança no seu argumento ou na sua linha. Um parâmetro estrutural (o número de fases, digamos) redesenha o diagrama a partir do texto;
+  por isso não se mistura, no mesmo salvar, com mudanças do diagrama.
 
 Depois de escrever, o texto é lido de novo e tem de ter as ligações do diagrama; senão nada fica escrito. O que o texto não guarda fielmente é
-recusado com o motivo, e nada é salvo: juntar duas redes do texto (renomeie uma delas no texto), religar uma instância de array (as ligações
-vêm da linha do `for`), mudar o tipo de um componente, o código e as listas de pinos de um bloco programável, e junções e rótulos de rede
-guardados.
+recusado com o motivo, e nada é salvo: juntar duas redes que o texto usa pelo nome (terra, porta, ponta de prova), religar ou mudar o tipo
+de uma instância de array (vêm da linha do `for`), e o código e as listas de pinos de um bloco programável.
 
 ## 5. Aba Texto
 

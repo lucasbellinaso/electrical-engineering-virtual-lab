@@ -131,6 +131,9 @@ export function instanceLine(c, id, subs, fences) {
   return `${id} = ${c.type}(${args.join(', ')})`;
 }
 /** A drawing or note of the diagram as one .evlm line. */
+/** The value of a junction's or a net label's line of the `wires` section, from the editor (a junction, or a label component). */
+export const junctionValue = (j) => `junction(x=${num(j.position.x)}, y=${num(j.position.y)})`;
+export const labelValue = (c) => `net_label(${quote(c.params?.name ?? '')}, ${place({ x: c.position.x, y: c.position.y, rotation: c.rotation, mirror: c.mirror })})`;
 export function drawingLine(c, id) {
   const note = c.type === DRAWING_NOTE_TYPE, spec = (note ? canvasNoteDescriptor : canvasDrawingDescriptor).params;
   const kind = note ? 'note' : c.params?.kind ?? 'line', args = [];
@@ -247,8 +250,8 @@ export function modelLines(model, { key, isRoot, subs, notes, depth }) {
       if (e.junctionId !== undefined) return e.junctionId;
       return `[${num(e.point.x)} ${num(e.point.y)}]`;
     };
-    for (const c of d.components ?? []) if (LABEL_TYPES.includes(c.type)) W.push(`${identOf(c.id, drawn)} = net_label(${quote(c.params?.name ?? '')}, ${place({ x: c.position.x, y: c.position.y, rotation: c.rotation, mirror: c.mirror })})`);
-    for (const j of d.junctions ?? []) W.push(`${identOf(j.id, drawn)} = junction(x=${num(j.position.x)}, y=${num(j.position.y)})`);
+    for (const c of d.components ?? []) if (LABEL_TYPES.includes(c.type)) W.push(`${identOf(c.id, drawn)} = ${labelValue(c)}`);
+    for (const j of d.junctions ?? []) W.push(`${identOf(j.id, drawn)} = ${junctionValue(j)}`);
     for (const w of d.wires ?? []) W.push(`${identOf(w.id, drawn)} = wire(${end(w.from)}, ${end(w.to)}${w.vertices?.length ? `, via=[${w.vertices.map((p) => `${num(p.x)} ${num(p.y)}`).join('; ')}]` : ''})`);
     if (W.length) { L.push(`${I(1)}wires`); L.push(...W.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
     const D = (d.components ?? []).filter((c) => isDrawingType(c.type)).map((c) => drawingLine(c, identOf(c.id, drawn)));

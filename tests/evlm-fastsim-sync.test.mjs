@@ -84,8 +84,9 @@ test('what the text cannot hold is refused with the reason and writes nothing', 
     assert.throws(() => applyDiagram(doc, m, v), (e) => e instanceof EvlmEditError && re.test(e.message));
     assert.equal(doc.text, text);
   };
-  refuse((m) => { m.diagram.wires.push(pinWire(m, ['V1', 'p'], ['C1', 'p'])); }, /junta as redes (vin e vo|vo e vin)/);
-  refuse((m) => { comp(m, 'C1').type = 'resistor'; }, /C1: o tipo/);
+  // joining vin and vo moves the pins of an array's instances off their net, and those come from the line of the for
+  refuse((m) => { m.diagram.wires.push(pinWire(m, ['V1', 'p'], ['C1', 'p'])); }, /S_\d: as ligações de uma instância de array/);
+  refuse((m) => { comp(m, 'IND_2').type = 'resistor'; }, /IND_2: o tipo de uma instância de array/);
   // an instance of an array taken off its net: its connections come from the line of the for
   refuse((m) => { comp(m, 'IND_2').position.x += 4000; m.diagram.wires = m.diagram.wires.filter((w) => !wiresOf(m, 'IND_2').includes(w)); }, /IND_2: as ligações de uma instância de array/);
   refuse((m) => { comp(m, 'PWM_1').params.nin = 3; }, /PWM_1: nin|nin vem/);

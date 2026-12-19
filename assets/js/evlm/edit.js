@@ -5,7 +5,9 @@
  *   doc.view                        the editor's view of the current text (fastsim-view.js)
  *   doc.setText(text)               an edit made in the text
  *   doc.setValues(values)           values of the run (N = 6, another variant): a new view of the same text, with a new view revision
- *   doc.edit(op, args, viewRev)     an edit made in the diagram: move, setParam, setPin, add, remove, addWire, removeWire, setWire
+ *   doc.edit(op, args, viewRev)     an edit made in the diagram: move, setParam, setPin, add, remove, rename, addWire, removeWire, setWire,
+ *                                   addLine, setLine, removeLine, setStatementArgs, removeStatement, setTop, setTopArgs, setFence,
+ *                                   addModel, removeModel, renameModel
  *   doc.transaction(steps, viewRev) several diagram edits as one: all or none, one step of undo
  *   doc.inspect(id)                 what the inspector shows: each argument as written and its value for this instance, array and case
  *   doc.undo(), doc.redo()          the same history for both kinds of edit, byte for byte
@@ -159,6 +161,45 @@ const OPS = {
     const wires = view.ir.models[model].wires ?? [];
     for (const w of wires) if ([w.from, w.to].some((e) => e?.component === t.name || (id.startsWith('PORT_') && e?.junction === t.name))) spans.push(w.source.span);
     return { edits: spans.filter(Boolean).map((s) => ({ span: lineRange(text, s) ?? s, text: '' })) };
+  },
+  /**
+   * A component's new name: the name of its line, of its layout line and of the ends of the wires drawn on it. Anything else that names
+   * it (an expression, a script) is the person's text and stays as written. One instance of an array is named by its for.
+   */
+  rename(view, tree, text, { id, model = view.root, name }) {
+    const t = target(view, id, model);
+    if (t.src.index) refuse('array', `${t.name} é uma instância de um for: o nome vem da linha do for.`);
+    if (!IDENT.test(name)) refuse('name', `${name} não é um nome de componente.`);
+    if (name === t.name) return { edits: [] };
+    if (view.ir.models[model].components.some((c) => c.name === name || c.array === name)) refuse('duplicate', `${name} já existe.`);
+    const nameOf = (st) => ({ span: [st.span[0], st.span[0] + st.name.length], text: name });
+    const edits = [nameOf(statementAt(tree, t.src.span[0]))];
+    const lay = view.sources[model][`layout:${id}`];
+    if (lay) edits.push(nameOf(statementAt(tree, lay.span[0])));
+    const end = (e) => (e?.component === t.name ? { component: name, pin: e.pin } : e);
+    for (const w of view.ir.models[model].wires ?? []) {
+      if (w.type !== 'wire' || ![w.from, w.to].some((e) => e?.component === t.name)) continue;
+      edits.push({ span: statementAt(tree, w.source.span[0]).value.span, text: wireCall(end(w.from), end(w.to), (w.via ?? []).map(([x, y]) => ({ x, y }))) });
+    }
+    return { edits };
+  },
+  /** A submodel's new name: its `model` line and every instance of it (the name its lines are called by), in every model of the file. */
+  renameModel(view, tree, text, { from, to }) {
+    const m = modelNode(tree, from) ?? refuse('unknown', `o modelo ${from} não está no texto.`);
+    if (m === tree.model) refuse('unknown', 'o modelo principal não é renomeado aqui.');
+    if (!IDENT.test(to)) refuse('name', `${to} não é um nome de modelo.`);
+    if (from === to) return { edits: [] };
+    if (modelNode(tree, to)) refuse('duplicate', `${to} já existe.`);
+    const head = /^model\s+/.exec(text.slice(m.span[0]));
+    const edits = [{ span: [m.span[0] + head[0].length, m.span[0] + head[0].length + from.length], text: to }];
+    const walk = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (n.type === 'call' && n.callee === from && text.startsWith(from, n.span[0])) edits.push({ span: [n.span[0], n.span[0] + from.length], text: to });
+      for (const [k, v] of Object.entries(n)) if (k !== 'span' && v && typeof v === 'object') walk(v);
+    };
+    walk(tree.model);
+    return { edits };
   },
   /** A wire between two ends ({component, pin} with the name in the text, {junction}, {port} or {point: {x, y}}), with its vertices. */
   addWire(view, tree, text, { model = view.root, name, from, to, via = [] }) {
