@@ -434,9 +434,9 @@ class ModelCheck {
       const allowed = MODEL_LINES[s.name];
       if (allowed) {
         if (s.name === 'analysis' && !this.top) this.add('analysisTop', s);
-        if (s.name === 'system') { this.checkSystem(s, call); continue; }
         const spec = allowed[call.callee];
         if (!spec) { this.add('wrongModelLine', call, { name: s.name, callee: call.callee, expected: Object.keys(allowed).map((k) => `${k}(...)`).join(', ') }); continue; }
+        if (s.name === 'system') { this.checkSystem(s, call); continue; }
         this.checkCallShape(call, spec);
         if (s.name === 'analysis') this.checkAnalysis(call);
         else call.kwargs.forEach((k) => { if (s.name !== 'title' && s.name !== 'description' && k.value.type !== 'name') this.checkExpr(k.value); });   // a bare word is an option (integration=tustin)

@@ -159,7 +159,7 @@ class ModelExpander {
       const vars = kwOf(s.value, 'vars');
       return { name: s.name, net: formatExpr(kwOf(s.value, 'net') ?? { type: 'name', name: s.name }), ...(vars?.type === 'list' ? { vars: vars.rows.flat().map((v) => (v.type === 'string' ? v.value : formatExpr(v))) } : {}) };
     });
-    ir.files = calls(this.section(items, 'files')).map((s) => ({ name: s.name, source: s.value.args[0]?.type === 'string' ? s.value.args[0].value : formatExpr(s.value.args[0]),
+    ir.files = calls(this.section(items, 'files')).map((s) => ({ name: s.name, source: s.value.args[0]?.type === 'string' ? s.value.args[0].value : s.value.args[0] ? formatExpr(s.value.args[0]) : '',
       ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.value.type === 'string' ? k.value.value : formatExpr(k.value)])) }));
     ir.libraries = Object.fromEntries(m.items.filter((i) => i.type === 'statement' && i.value?.callee === 'library').map((s) => [s.name, s.value.args[0]?.type === 'string' ? s.value.args[0].value : formatExpr(s.value.args[0])]));
     // netlist
@@ -174,7 +174,14 @@ class ModelExpander {
       }
       if (s.type !== 'statement' || s.value?.type !== 'call') return;
       const name = s.index ? `${s.name}(${s.index.map((i) => tryEval(substitute(i, env), this.lookup)).join(',')})` : s.name;
-      ir.components.push({ ...this.component(name, substitute(s.value, env), s.name), line: s.line, source: this.source(s, env, loops) });
+      let c;
+      try { c = this.component(name, substitute(s.value, env), s.name); } catch (e) {
+        // only with errors of meaning (tolerant expansion): keep the line, with the pins it names, so the editor can still draw it
+        const call = s.value, pins = {};
+        for (const k of call.kwargs ?? []) if (k.value.type === 'name') pins[k.name] = { net: k.value.name, kind: '?' };
+        c = { name, type: call.callee, origin: 'unknown', pins, params: {} };
+      }
+      ir.components.push({ ...c, line: s.line, source: this.source(s, env, loops) });
     });
     take(this.section(items, 'netlist'), {});
     ir.nets = this.nets(ir);
@@ -343,10 +350,12 @@ class ModelExpander {
  * Expand an .evlm text into the IR. `values` overrides root parameter values (a variant, a structural count). Errors of the validator stop
  * the expansion; warnings come in `issues`.
  */
-export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {} } = {}) {
+export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, tolerant = false } = {}) {
   const v = validateEvlm(text, { lang, engine, values });   // validated with the values actually used: limits, types, structural counts, requirements, variants
   const errors = v.issues.filter((i) => i.severity === 'error' && i.code !== 'E114');
-  if (errors.length || !v.tree.model) return { ok: false, ir: null, errors, issues: v.issues };
+  // tolerant (the editor): a model with errors of meaning still expands, so it can be drawn and edited; only a syntax error stops
+  const syntax = v.tree.errors?.some((e) => e.code === 'E113');
+  if (!v.tree.model || syntax || (errors.length && !tolerant)) return { ok: false, ir: null, errors, issues: v.issues };
   const lib = {};
   const collect = (m) => m.items.filter((i) => i.type === 'model').forEach((s) => { lib[s.name] ??= s; collect(s); });
   collect(v.tree.model);
@@ -356,5 +365,5 @@ export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {} } 
   for (const [name, s] of Object.entries(lib)) models[name] = new ModelExpander(s, { lib, engine, top: false, lang, issues }).expand();
   const reserved = v.tree.model.items.filter((i) => i.type === 'reserved').map((r) => r.name);
   const ir = { format: IR_FORMAT, version: IR_VERSION, root: root.name, models: { [root.name]: root, ...models }, ...(reserved.length ? { reserved } : {}) };
-  return { ok: true, ir, errors: [], issues: issues.sort((a, b) => a.line - b.line || a.col - b.col) };
+  return { ok: !errors.length, ir, errors, issues: issues.sort((a, b) => a.line - b.line || a.col - b.col) };
 }
