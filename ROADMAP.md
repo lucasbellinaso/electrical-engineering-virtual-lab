@@ -185,6 +185,10 @@ Capacidades pretendidas, sem ordem de entrega:
   Canvas infinito com enquadramentos de apresentação; textos formatados, Markdown, LaTeX,
   imagens, vídeos, hyperlinks, desenhos e anotações manuscritas; quadros interativos
   redimensionáveis e posicionáveis livremente.
+  Equações com **editor visual** (tipo MathType, alternável para LaTeX) e guardadas como LaTeX,
+  de modo que pessoas e IAs editem o mesmo texto; o MathLive (MIT) é o candidato estudado, mas
+  **não renderiza sob a CSP atual** do EEVL e exige decisão do autor
+  ([plano, seção 7.2](docs/EEVL-LECTURE-PLAN.md#72-editor-visual-de-equações-e-princípio-textual)).
 - **Aplicativos incorporados:** incorporação integral ou parcial de EEVL Spice, Fast Sim, EEVL
   Scripts, SISO Design, laboratórios de componentes semicondutores e demais miniaplicativos,
   atuais e futuros; mostrar somente o circuito, o gráfico, o workspace, o código ou os controles
