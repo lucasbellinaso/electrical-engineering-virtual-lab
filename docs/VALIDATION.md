@@ -179,12 +179,13 @@ experimental do aplicativo SISO ou dos outros legados.
 `npm test` usa apenas Node.js (22+). A execução local limita a concorrência a dois arquivos de teste para reduzir interferência nos testes sensíveis ao tempo e no layout; os casos e critérios permanecem os mesmos. `scripts/check.mjs` verifica sintaxe JS e
 scripts inline, JSON, chaves e placeholders de tradução, metadados, arquivos,
 identificadores únicos, categorias, links locais e dimensões dos PNGs.
-No CI, `npm run test:ci` preserva essas verificações e seleciona uma base curta apenas para mudanças de
-documentação e CSS, ou testes dos consumidores para os poucos módulos de interface do canvas explicitamente
-listados em `scripts/run-ci-tests.mjs`. Mudanças de matemática, outros códigos, testes ou configurações e diffs
-indisponíveis executam a suíte completa. Execuções semanais e manuais também são completas. O CI não instala o ngspice,
-então as comparações externas com ele são ignoradas lá. A seleção curta não substitui as evidências e os testes específicos
-exigidos para mudanças de modelos ou algoritmos.
+No CI, as verificações de integridade rodam sempre. Em pull requests, `scripts/run-ci-tests.mjs` seleciona os testes que
+alcançam os arquivos alterados (grafo de imports e de caminhos lidos), os testes do módulo afetado e uma base curta;
+infraestrutura compartilhada, arquivos do CI, caminhos não mapeados, remoções, diffs indisponíveis e seleções amplas executam
+a suíte completa. Na main e nas execuções semanais e manuais a suíte é sempre completa, e uma auditoria compara os arquivos
+que cada teste usou de fato com o mapa de seleção (`scripts/ci/test-map.mjs`), falhando quando uma mudança deixaria de
+selecionar um teste que depende dela. O CI não instala o ngspice, então as comparações externas com ele são ignoradas lá.
+A seleção não substitui as evidências e os testes específicos exigidos para mudanças de modelos ou algoritmos.
 No ambiente local, as comparações com ngspice só rodam quando `NGSPICE` é definida (um `ngspice` no PATH é ignorado). `NGSPICE` pode apontar para o executável e `NGSPICE_CODEMODELS` para o arquivo `analog.cm`.
 Sem eles, as comparações correspondentes são ignoradas e não contam como validação externa. Registre a versão do ngspice usada.
 `tests/preservation.test.mjs` compara hashes dos originais e dependência Plotly e
