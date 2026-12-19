@@ -1,44 +1,67 @@
-% EEVL Fast Sim text model (docs/FAST-SIM-TEXT.md): simple pendulum with viscous friction in a Non-linear state space block (S-Function style).
+evlm 1
+% EEVL Fast Sim model in .evlm (docs/evlm/README.md): simple pendulum with viscous friction in a Non-linear state space block (S-Function style).
 % x = [theta; omega],  dx/dt = f(x,u,t),  y = g(x,u,t).  The solver (RK4) integrates the states; f and g are plain functions of the 'functions' script.
 model nlss_pendulum
-  title en 'Non-linear state space: pendulum with friction'
-  title pt-BR 'Espaço de estados não linear: pêndulo com atrito'
-  title es 'Espacio de estados no lineal: péndulo con fricción'
-  description en 'theta'' = omega, omega'' = -(g/L) sin(theta) - c omega + u/(m L^2). The torque u is a step at t = 4 s. The Non-linear state space block holds the equations (functions f and g in the functions script); the solver integrates the states with RK4. Compare with the linear model (sin theta ~ theta) by raising theta0.'
-  description pt-BR 'theta'' = omega, omega'' = -(g/L) sen(theta) - c omega + u/(m L^2). O torque u é um degrau em t = 4 s. O bloco Espaço de estados não linear contém as equações (funções f e g no script de funções); o solver integra os estados com RK4. Compare com o modelo linear (sen theta ~ theta) aumentando theta0.'
+  title = text(
+    en='Non-linear state space: pendulum with friction',
+    pt_BR='Espaço de estados não linear: pêndulo com atrito',
+    es='Espacio de estados no lineal: péndulo con fricción',
+  )
+  description = text(
+    en='theta'' = omega, omega'' = -(g/L) sin(theta) - c omega + u/(m L^2). The torque u is a step at t = 4 s. The Non-linear state space block holds the equations (functions f and g in the functions script); the solver integrates the states with RK4. Compare with the linear model (sin theta ~ theta) by raising theta0.',
+    pt_BR='theta'' = omega, omega'' = -(g/L) sen(theta) - c omega + u/(m L^2). O torque u é um degrau em t = 4 s. O bloco Espaço de estados não linear contém as equações (funções f e g no script de funções); o solver integra os estados com RK4. Compare com o modelo linear (sen theta ~ theta) aumentando theta0.',
+  )
   parameters
-    g = 9.81       % [m/s^2] gravity
-    L = 0.5        % [m] rod length
-    m = 0.2        % [kg] mass
-    c = 0.15       % [1/s] viscous friction
-    theta0 = 2.5   % [rad] initial angle (large: strongly non-linear)
-    T0 = 0.3       % [N m] torque step applied at t = 4 s
-  end
-  init
-    x0 = [theta0; 0];
-    par = [g L m c];
-  end
-  functions
-    function dx = f(x, u, t, par)
-      % state derivative: x = [theta; omega]
-      dx = [x(2); -(par(1)/par(2))*sin(x(1)) - par(4)*x(2) + u/(par(3)*par(2)^2)];
-    end
-    function y = g(x, u, t, par)
-      % output: angle (rad) and angular speed (rad/s)
-      y = [x(1); x(2)];
-    end
+    g = param(9.81, unit='m/s^2', label='gravity')
+    L = param(0.5, unit='m', label='rod length')
+    m = param(0.2, unit='kg', label='mass')
+    c = param(0.15, unit='1/s', label='viscous friction')
+    theta0 = param(2.5, unit='rad', label='initial angle (large: strongly non-linear)')
+    T0 = param(0.3, unit='N m', label='torque step applied at t = 4 s')
   end
   netlist
-    TQ = step(y=u, t0=4, before=0, after=T0)
-    NL = nlss(u1=u, y1=th, y2=w, nin=1, nout=2, x0=x0, args='par')
-    P1 = probe(u=th, name='theta')
-    P2 = probe(u=w, name='omega')
-    P3 = probe(u=u, name='torque')
+    TQ = step(y=n1, t0=4, after=T0)
+    NL = nlss(u1=n1, y1=n2, y2=n3, nout=2, x0=x0, args='par')
+    P1 = probe(u=n2, name='theta')
+    P2 = probe(u=n3, name='omega')
+    P3 = probe(u=n1, name='torque')
   end
-  post
-    figure(1);
-    subplot(2,1,1); plot(t, theta); ylabel('\theta (rad)'); grid on;
-    subplot(2,1,2); plot(t, omega); xlabel('t (s)'); ylabel('\omega (rad/s)'); grid on;
+  simulation = transient(tStop=8, dt=0.001, decimation=5)
+  layout
+    TQ = place(x=40, y=60)
+    NL = place(x=270, y=60)
+    P1 = place(x=540, y=60)
+    P2 = place(x=540, y=180)
+    P3 = place(x=300, y=200)
   end
-  simulation tStop=8 dt=1e-3 decimation=5
+  wires
+    J1 = junction(x=250, y=80)
+    W1 = wire(NL.y1, P1.u)
+    W2 = wire(NL.y2, P2.u, via=[410 100; 410 200])
+    W3 = wire(TQ.y, J1)
+    W4 = wire(NL.u1, J1)
+    W5 = wire(P3.u, J1, via=[250 220])
+  end
+
+  ```evls init
+  x0 = [theta0; 0];
+  par = [g L m c];
+  ```
+
+  ```evls functions
+  function dx = f(x, u, t, par)
+    % state derivative: x = [theta; omega]
+    dx = [x(2); -(par(1)/par(2))*sin(x(1)) - par(4)*x(2) + u/(par(3)*par(2)^2)];
+  end
+  function y = g(x, u, t, par)
+    % output: angle (rad) and angular speed (rad/s)
+    y = [x(1); x(2)];
+  end
+  ```
+
+  ```evls post
+  figure(1);
+  subplot(2,1,1); plot(t, theta); ylabel('\theta (rad)'); grid on;
+  subplot(2,1,2); plot(t, omega); xlabel('t (s)'); ylabel('\omega (rad/s)'); grid on;
+  ```
 end

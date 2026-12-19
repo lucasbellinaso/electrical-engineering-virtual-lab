@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { parseEvlmModel } from '../assets/js/evlm/fastsim.js';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -182,7 +183,7 @@ const rlJson = () => ({
 });
 
 test('rl-pi.evlm (text only) runs and matches its JSON equivalent exactly', async () => {
-  const r = parseModelText(rlText());
+  const r = parseEvlmModel(rlText());
   assert.ok(r.ok, JSON.stringify(r.errors));
   assert.deepEqual(r.warnings, []);
   const ra = await runModel(r.model, {}, { loader });
@@ -225,13 +226,13 @@ test('merge: parameter edits patch the diagram; topology edits rebuild the diagr
   const t3 = printModelText(r2.model);
   assert.equal(printModelText(parseModelText(t3).model), t3);
   // 3) text-only target: a diagram is generated
-  const r3 = mergeTextIntoModel(null, parseModelText(rlText()));
+  const r3 = mergeTextIntoModel(null, parseEvlmModel(rlText()));
   assert.equal(r3.mode, 'generated'); assert.ok(r3.model.diagram);
 });
 
 test('pendulum-observer.evlm: nonlinear continuous plant function + external integrator, discrete servo/observer stabilize the inverted pendulum', async () => {
   const text = readFileSync(new URL('../experiments/fast-sim/examples/pendulum-observer.evlm', import.meta.url), 'utf8');
-  const r = parseModelText(text);
+  const r = parseEvlmModel(text);
   assert.ok(r.ok, JSON.stringify(r.errors));
   const res = await runModel(r.model, {}, { loader });
   const s = res.signals, n = s.y.length - 1;

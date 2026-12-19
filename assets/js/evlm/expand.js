@@ -177,6 +177,32 @@ class ModelExpander {
         ? valueOf(k.value, this.lookup) : exprEntry(k.value, this.lookup)])) }));   // an expression keeps its text: the window may change the parameters
     const layout = calls(this.section(items, 'layout')).filter((s) => s.value.callee === 'place');
     if (layout.length) ir.layout = Object.fromEntries(layout.map((s) => [s.name, args(s.value)]));
+    // drawing of the diagram: wires, junctions, net labels and free drawings, as plain values
+    const plainValue = (v) => {
+      if (v.type === 'string') return v.value;
+      if (v.type === 'list') { const rows = v.rows.map((r) => r.map(plainValue)); return rows.length === 1 && v.rows[0].every((x) => x.type === 'string') ? rows[0] : rows.length === 1 && rows[0].length !== 2 ? rows[0] : rows; }
+      if (v.type === 'name') return v.name === 'true' ? true : v.name === 'false' ? false : v.name;
+      return valueOf(v, this.lookup) ?? formatExpr(v);
+    };
+    const end = (v) => {
+      if (v.type === 'list') { const [x, y] = v.rows[0].map((n) => valueOf(n, this.lookup)); return { point: { x, y } }; }
+      const [head, pin] = (plain(v) ?? formatExpr(v)).split('.');
+      return pin === undefined ? { junction: head } : { component: head, pin };
+    };
+    const wires = calls(this.section(items, 'wires'));
+    if (wires.length) {
+      ir.wires = wires.map((s) => {
+        const c = s.value, a = Object.fromEntries(c.kwargs.map((k) => [k.name, plainValue(k.value)]));
+        if (c.callee === 'wire') {
+          const via = kwOf(c, 'via');
+          return { name: s.name, type: 'wire', from: end(c.args[0]), to: end(c.args[1]), via: via?.type === 'list' ? via.rows.map((r) => r.map((n) => valueOf(n, this.lookup))) : [] };
+        }
+        if (c.callee === 'net_label') return { name: s.name, type: 'net_label', label: c.args[0] ? plainValue(c.args[0]) : '', ...a };
+        return { name: s.name, type: c.callee, ...a };
+      });
+    }
+    const drawings = calls(this.section(items, 'drawings'));
+    if (drawings.length) ir.drawings = drawings.map((s) => ({ name: s.name, type: s.value.callee, ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.name === 'points' && k.value.type === 'list' ? k.value.rows.map((r) => r.map((n) => valueOf(n, this.lookup))) : plainValue(k.value)])) }));
     const ext = calls(this.section(items, 'external'));
     if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...args(s.value) }));
     return ir;

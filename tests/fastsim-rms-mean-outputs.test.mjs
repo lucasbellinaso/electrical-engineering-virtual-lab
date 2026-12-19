@@ -111,7 +111,8 @@ end`;
 
 test('exemplo dos geradores síncronos: continua carregando com rms_mean de uma só saída ligada (escolha = ambas, geometria antiga)', async () => {
   const text = readFileSync(new URL('../experiments/fast-sim/examples/synchronous-generators.evlm', import.meta.url), 'utf8');
-  const r = parseModelText(text, { lang: 'en' });
+  const { parseEvlmModel } = await import('../assets/js/evlm/fastsim.js');
+  const r = parseEvlmModel(text, { lang: 'en' });
   assert.ok(r.ok, JSON.stringify(r.errors));
   assert.ok(r.model.netlist.components.some((c) => c.type === 'rms_mean'));
 });

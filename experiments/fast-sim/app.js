@@ -57,7 +57,8 @@ import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/f
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
-import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.183';
+import {mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.183';
+import {parseEvlmModel, printEvlmModel} from '../../assets/js/evlm/fastsim.js';
 import {componentModelCatalog, looksLikeComponentModel} from '../../assets/js/fastsim/component-models.js?v=1.1.183';
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 import {downloadBlob} from '../../assets/js/util.js?v=1.1.183';
@@ -770,10 +771,12 @@ function saveRunFiles(msg) {
 function download(name, mime, text) {
   downloadBlob(new Blob([text], {type: mime + ';charset=utf-8'}), name, 2000);
 }
+/** Saving always writes .evlm 1.0 (docs/evlm/README.md), with positions, wires, labels and drawings: opening it gives the same diagram. */
 async function saveModelFile(asNew = false) {
-  const m = buildModel();
-  const ok=await saveCanvasProject({text:JSON.stringify(m,null,1)+'\n',extension:'json',mime:'application/json',projectTabs,getLang:()=>lang,asNew:asNew===true,onError:(e)=>say(e.message)});
-  if(ok)say(tr('file.saved', {name:projectTabs.activeName+'.json'}));
+  let text;
+  try { text = printEvlmModel(buildModel()).text; } catch (e) { say(String(e?.message ?? e)); return false; }
+  const ok=await saveCanvasProject({text,extension:'evlm',mime:'text/plain',projectTabs,getLang:()=>lang,asNew:asNew===true,onError:(e)=>say(e.message)});
+  if(ok)say(tr('file.saved', {name:projectTabs.activeName+'.evlm'}));
   return ok;
 }
 /** Opens model text (JSON or .evlm) in a new project tab (an untouched empty tab is reused). Returns {ok, message?}. */
@@ -815,9 +818,9 @@ function openModelText(text, name, tabName, origin) {
 function openModelTextHere(text, name) {
   try {
     if (text.length > MAX_FILE_BYTES) throw new Error(tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
-    const isText = /\.(evlm|eevl)$/i.test(name) || /^(\s|%[^\n]*\n)*model\b/.test(text);
+    const isText = /\.(evlm|eevl)$/i.test(name) || /^(\s|%[^\n]*\n)*(evlm|model)\b/.test(text);
     if (isText) {
-      const parsed = parseModelText(text, {lang});
+      const parsed = parseEvlmModel(text, {lang});
       textEditor?.setText(text); textDirty = true; showProblems(parsed.errors, parsed.warnings);
       if (!parsed.ok) { selectTab('edit', 'model'); throw new Error(tr('text.item', parsed.errors[0])); }
       const merged = mergeTextIntoModel(null, parsed);   // text-only models get a diagram from the shared auto-layout
@@ -870,15 +873,14 @@ function refreshTextState() {
   n.hidden = !mode; n.textContent = mode ? tr('text.netlistMode') : '';
   textConfirm = null;
 }
-const printOpts = () => ({wires: !!$('#text-wires')?.checked});
 function generateText() {
   if (path.length) { say(tr('text.inSubmodel')); return; }
-  try { textEditor.setText(printModelText(buildModel(), printOpts())); textDirty = false; showProblems([], []); textConfirm = null; say(tr('text.generated')); }
+  try { textEditor.setText(printEvlmModel(buildModel()).text); textDirty = false; showProblems([], []); textConfirm = null; say(tr('text.generated')); }
   catch (e) { const message = String(e?.message ?? e); say(message); log(message, 'error'); }
 }
 function applyText() {
   if (path.length) { say(tr('text.inSubmodel')); return; }
-  const text = textEditor.getText(), parsed = parseModelText(text, {lang});
+  const text = textEditor.getText(), parsed = parseEvlmModel(text, {lang});
   showProblems(parsed.errors, parsed.warnings);
   if (!parsed.ok) { say(tr('text.item', parsed.errors[0])); return; }
   const current = buildModel(), merged = mergeTextIntoModel(current.diagram || current.netlist ? current : null, parsed);
@@ -1444,11 +1446,10 @@ const inheritTsOptions = {
   estimate: (comp) => estimateInheritedTs(captureContext(), model.submodels).get(comp.id),
   defaultTs: (type) => registry.getType(type)?.params?.Ts?.default,
 };
-/** What the Folder panel saves: the model JSON, or the .evlm text when the open file is a text model. */
+/** What the Folder panel saves: always the .evlm text (a .json opened from the folder is saved as .evlm next to it). */
 function saveText4Folder(name) {
   const m = buildModel();
-  if (name && /\.evlm$/i.test(name)) return {name, text: printModelText(m, printOpts())};
-  return {name: fileStem(m) + '.json', text: JSON.stringify(m, null, 1) + '\n'};
+  return {name: name && /\.evlm$/i.test(name) ? name : fileStem(m) + '.evlm', text: printEvlmModel(m).text};
 }
 
 // ---------- layout: folder / components / model on the left, canvas + console in the middle, workspace / figures on the right ----------
@@ -1528,7 +1529,7 @@ async function boot() {
       title:type==='tran'&&dt?[tr('sim.summaryStep'),minTs>0&&tr('sim.summaryMinTs'),resolution&&tr(mode==='auto'?'sim.summaryEventsAuto':'sim.summaryEvents')].filter(Boolean).join('\n'):undefined};
   }});
   scheduleMinTs();
-  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-model') { if (!textDirty && !path.length && textEditor) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor?.refresh?.(); } });
+  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-model') { if (!textDirty && !path.length && textEditor) { try { textEditor.setText(printEvlmModel(buildModel()).text); } catch (e) { say(String(e?.message ?? e)); } } textEditor?.refresh?.(); } });
   $('#tab-parts')?.addEventListener('click', () => selectTab('edit', 'components'));   // phone navigation: Components / Model open that tab of the left column
   $('#tab-netlist')?.addEventListener('click', () => selectTab('edit', 'model'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
@@ -1616,7 +1617,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
+    window.__fastSimTest = {projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseEvlmModel, printEvlmModel};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#example-select'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});

@@ -565,7 +565,7 @@ try {
         const reopened = await ev(`${H}.openModelText(JSON.stringify(${H}.buildModel()), 'drawing.json').ok`);
         assert.equal(reopened, true, 'Fast Sim reopens drawing from JSON');
         assert.deepEqual(await artwork(), savedArtwork, 'Fast Sim JSON preserves drawing data');
-        const reopenedText = await ev(`${H}.openModelText(${H}.printModelText(${H}.buildModel(), {wires: true}), 'drawing.evlm').ok`);
+        const reopenedText = await ev(`${H}.openModelText(${H}.printEvlmModel(${H}.buildModel()).text, 'drawing.evlm').ok`);
         assert.equal(reopenedText, true, 'Fast Sim reopens drawing from .evlm');
       }
       assert.equal(await shapeCount(), 6, `${app}: all drawing tools persist on reload`);
@@ -721,7 +721,7 @@ try {
     console.log(`PASS  ${app} shared tab context menu and ordering`);
     await ev(`(()=>{window.__originalPrompt=window.prompt;window.prompt=()=> 'Projeto Teste';document.querySelector('#ce-menu-btn').click();document.querySelector('[data-menu-action="rename"]').click();return true})()`);
     assert.equal(await ev(`document.querySelector('.eev-tab[aria-selected="true"] .eev-tab-name').textContent`),'Projeto Teste',`${app}: rename updates the active tab`);
-    await ev(`(()=>{window.__originalPicker=window.showSaveFilePicker;window.__pickerCount=0;window.__savedTexts=[];window.showSaveFilePicker=async()=>{window.__pickerCount++;return {name:${JSON.stringify(app==='spice'?'Projeto Salvo.cir':'Projeto Salvo.json')},createWritable:async()=>({write:async(text)=>{window.__savedTexts.push(text);if(window.__holdSave)await new Promise(resolve=>window.__releaseSave=resolve)},close:async()=>{},abort:async()=>{}})}};document.querySelector('#ce-menu-btn').click();document.querySelector('[data-menu-action="save-as"]').click();return true})()`);
+    await ev(`(()=>{window.__originalPicker=window.showSaveFilePicker;window.__pickerCount=0;window.__savedTexts=[];window.showSaveFilePicker=async()=>{window.__pickerCount++;return {name:${JSON.stringify(app==='spice'?'Projeto Salvo.cir':'Projeto Salvo.evlm')},createWritable:async()=>({write:async(text)=>{window.__savedTexts.push(text);if(window.__holdSave)await new Promise(resolve=>window.__releaseSave=resolve)},close:async()=>{},abort:async()=>{}})}};document.querySelector('#ce-menu-btn').click();document.querySelector('[data-menu-action="save-as"]').click();return true})()`);
     await wait(()=>ev(`window.__savedTexts.length===1`),`${app} Save as writes selected file`);
     await wait(()=>ev(`document.querySelector('.eev-tab[aria-selected="true"] .eev-tab-name').textContent==='Projeto Salvo'`),`${app} Save as updates name`);
     await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('[data-menu-action="save"]').click();true`);

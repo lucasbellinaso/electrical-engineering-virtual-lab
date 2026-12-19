@@ -1,45 +1,72 @@
-% EEVL Fast Sim text model (docs/FAST-SIM-TEXT.md): armature-controlled DC motor with Coulomb friction in a Non-linear state space block.
+evlm 1
+% EEVL Fast Sim model in .evlm (docs/evlm/README.md): armature-controlled DC motor with Coulomb friction in a Non-linear state space block.
 % x = [i; w]:  L di/dt = u - R i - Ke w,   J dw/dt = Kt i - B w - Tc tanh(w/wc).   Coulomb friction Tc sign(w) is smoothed by tanh(w/wc) (wc small).
 model nlss_dc_motor_coulomb
-  title en 'Non-linear state space: DC motor with Coulomb friction'
-  title pt-BR 'Espaço de estados não linear: motor CC com atrito de Coulomb'
-  title es 'Espacio de estados no lineal: motor CC con fricción de Coulomb'
-  description en 'The armature voltage steps 0 -> 0.15 V at 0.2 s, then to 12 V at 0.6 s. Below Tc R/Ke = 0.2 V the motor torque Kt*i cannot overcome the Coulomb friction (stiction): the rotor stays (almost) at rest at 0.15 V, then accelerates at 12 V. The Coulomb term Tc sign(w) is regularised as Tc tanh(w/wc), wc = 0.05 rad/s.'
-  description pt-BR 'A tensão de armadura dá degrau 0 -> 0,15 V em 0,2 s e depois para 12 V em 0,6 s. Abaixo de Tc R/Ke = 0,2 V o torque do motor Kt*i não vence o atrito de Coulomb (aderência): o rotor fica (quase) parado em 0,15 V e acelera em 12 V. O termo de Coulomb Tc sinal(w) é regularizado como Tc tanh(w/wc), wc = 0,05 rad/s.'
+  title = text(
+    en='Non-linear state space: DC motor with Coulomb friction',
+    pt_BR='Espaço de estados não linear: motor CC com atrito de Coulomb',
+    es='Espacio de estados no lineal: motor CC con fricción de Coulomb',
+  )
+  description = text(
+    en='The armature voltage steps 0 -> 0.15 V at 0.2 s, then to 12 V at 0.6 s. Below Tc R/Ke = 0.2 V the motor torque Kt*i cannot overcome the Coulomb friction (stiction): the rotor stays (almost) at rest at 0.15 V, then accelerates at 12 V. The Coulomb term Tc sign(w) is regularised as Tc tanh(w/wc), wc = 0.05 rad/s.',
+    pt_BR='A tensão de armadura dá degrau 0 -> 0,15 V em 0,2 s e depois para 12 V em 0,6 s. Abaixo de Tc R/Ke = 0,2 V o torque do motor Kt*i não vence o atrito de Coulomb (aderência): o rotor fica (quase) parado em 0,15 V e acelera em 12 V. O termo de Coulomb Tc sinal(w) é regularizado como Tc tanh(w/wc), wc = 0,05 rad/s.',
+  )
   parameters
-    R  = 1         % [ohm] armature resistance
-    L  = 5e-3      % [H] armature inductance
-    Ke = 0.1       % [V s/rad] back-EMF constant (= Kt in SI)
-    J  = 1e-3      % [kg m^2] inertia
-    B  = 1e-4      % [N m s/rad] viscous friction
-    Tc = 0.02      % [N m] Coulomb friction torque
-    wc = 0.05      % [rad/s] regularisation width of sign(w)
-  end
-  init
-    x0 = [0; 0];
-    par = [R L Ke J B Tc wc];
-  end
-  functions
-    function dx = motor(x, u, t, p)
-      R = p(1); L = p(2); Ke = p(3); J = p(4); B = p(5); Tc = p(6); wc = p(7);
-      dx = [(u - R*x(1) - Ke*x(2))/L; (Ke*x(1) - B*x(2) - Tc*tanh(x(2)/wc))/J];
-    end
+    R = param(1, unit='ohm', label='armature resistance')
+    L = param(0.005, unit='H', label='armature inductance')
+    Ke = param(0.1, unit='V s/rad', label='back-EMF constant (= Kt in SI)')
+    J = param(0.001, unit='kg m^2', label='inertia')
+    B = param(0.0001, unit='N m s/rad', label='viscous friction')
+    Tc = param(0.02, unit='N m', label='Coulomb friction torque')
+    wc = param(0.05, unit='rad/s', label='regularisation width of sign(w)')
   end
   netlist
-    S1 = step(y=u1, t0=0.2, before=0, after=0.15)
-    S2 = step(y=u2, t0=0.6, before=0, after=11.85)
-    SU = sum(u1=u1, u2=u2, y=v, signs='++')
-    NL = nlss(u1=v, y1=ia, y2=w, nin=1, nout=2, fn='motor', gn='', x0=x0, args='par')
-    P1 = probe(u=ia, name='i')
-    P2 = probe(u=w, name='w')
-    P3 = probe(u=v, name='v')
+    S1 = step(y=n1, t0=0.2, after=0.15)
+    S2 = step(y=n2, t0=0.6, after=11.85)
+    SU = sum(u1=n1, u2=n2, y=n3, signs='++')
+    NL = nlss(u1=n3, y1=n4, y2=n5, nout=2, x0=x0, fn=motor, gn='', args='par')
+    P1 = probe(u=n4, name='i')
+    P2 = probe(u=n5, name='w')
+    P3 = probe(u=n3, name='v')
   end
-  post
-    figure(1);
-    subplot(3,1,1); plot(t, v); ylabel('v (V)'); grid on;
-    subplot(3,1,2); plot(t, i); ylabel('i (A)'); grid on;
-    subplot(3,1,3); plot(t, w); xlabel('t (s)'); ylabel('\omega (rad/s)'); grid on;
-    fprintf('final speed = %.2f rad/s\n', w(end));
+  simulation = transient(tStop=1, dt=0.0001, decimation=10)
+  layout
+    S1 = place(x=40, y=60)
+    S2 = place(x=40, y=180)
+    SU = place(x=270, y=100)
+    NL = place(x=480, y=110)
+    P1 = place(x=750, y=110)
+    P2 = place(x=750, y=230)
+    P3 = place(x=510, y=250)
   end
-  simulation tStop=1 dt=1e-4 decimation=10
+  wires
+    J1 = junction(x=460, y=130)
+    W1 = wire(NL.y1, P1.u)
+    W2 = wire(S1.y, SU.u1, via=[140 80; 140 130])
+    W3 = wire(S2.y, SU.u2, via=[300 200])
+    W4 = wire(NL.y2, P2.u, via=[620 150; 620 250])
+    W5 = wire(SU.y, J1)
+    W6 = wire(NL.u1, J1)
+    W7 = wire(P3.u, J1, via=[460 270])
+  end
+
+  ```evls init
+  x0 = [0; 0];
+  par = [R L Ke J B Tc wc];
+  ```
+
+  ```evls functions
+  function dx = motor(x, u, t, p)
+    R = p(1); L = p(2); Ke = p(3); J = p(4); B = p(5); Tc = p(6); wc = p(7);
+    dx = [(u - R*x(1) - Ke*x(2))/L; (Ke*x(1) - B*x(2) - Tc*tanh(x(2)/wc))/J];
+  end
+  ```
+
+  ```evls post
+  figure(1);
+  subplot(3,1,1); plot(t, v); ylabel('v (V)'); grid on;
+  subplot(3,1,2); plot(t, i); ylabel('i (A)'); grid on;
+  subplot(3,1,3); plot(t, w); xlabel('t (s)'); ylabel('\omega (rad/s)'); grid on;
+  fprintf('final speed = %.2f rad/s\n', w(end));
+  ```
 end

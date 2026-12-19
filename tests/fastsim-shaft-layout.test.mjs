@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, endpointPosition, componentPorts } from '../assets/js/editor/document.js';
 import { parseModelText } from '../assets/js/fastsim/text-model.js';
+import { parseEvlmModel } from '../assets/js/evlm/fastsim.js';
 import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
 import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
 
-const example = parseModelText(readFileSync(new URL('../experiments/fast-sim/examples/synchronous-generators.evlm', import.meta.url), 'utf8')).model;
+const example = parseEvlmModel(readFileSync(new URL('../experiments/fast-sim/examples/synchronous-generators.evlm', import.meta.url), 'utf8')).model;
 
 /** Mechanical (shaft) wires of a diagram and the label components sitting on a mechanical net. */
 function shaftReport(diagram, reg) {

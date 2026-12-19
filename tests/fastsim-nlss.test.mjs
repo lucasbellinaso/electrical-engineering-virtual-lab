@@ -117,9 +117,10 @@ import { parseModelText, printModelText, mergeTextIntoModel } from '../assets/js
 import { createRegistry } from '../assets/js/editor/document.js';
 import { fastsimDomain, getSpec, FASTSIM_CATEGORIES } from '../assets/js/editor/domains/fastsim.js';
 import { EXAMPLES } from '../experiments/fast-sim/examples.js';
+import { parseEvlmModel, printEvlmModel } from '../assets/js/evlm/fastsim.js';
 import { makeLoader } from './helpers/harness.mjs';
 
-const example = (id) => { const p = parseModelText(readFileSync(new URL(`../experiments/fast-sim/examples/${id}.evlm`, import.meta.url), 'utf8')); assert.equal(p.ok, true, JSON.stringify(p.errors)); return mergeTextIntoModel(null, p).model; };
+const example = (id) => { const p = parseEvlmModel(readFileSync(new URL(`../experiments/fast-sim/examples/${id}.evlm`, import.meta.url), 'utf8')); assert.equal(p.ok, true, JSON.stringify(p.errors)); return mergeTextIntoModel(null, p).model; };
 
 test('exemplo pêndulo: contra RK4 de passo fino', async () => {
   const r = await run(example('nlss-pendulum'));
@@ -151,10 +152,10 @@ test('exemplo motor CC com atrito de Coulomb: aderência abaixo de Tc·R/Ke (0,2
 
 test('texto: nlss imprime e relê (idempotente) e roda igual', async () => {
   const m1 = example('nlss-van-der-pol');
-  const text = printModelText(m1), p2 = parseModelText(text);
+  const text = printEvlmModel(m1).text, p2 = parseEvlmModel(text);
   assert.equal(p2.ok, true, JSON.stringify(p2.errors));
   const m2 = mergeTextIntoModel(null, p2).model;
-  assert.equal(printModelText(m2), text);
+  assert.equal(printEvlmModel(m2).text, text);
   assert.match(text, /nlss\(/);
   const a = await run(m1), b = await run(m2);
   assert.deepEqual(Array.from(a.signals.x1), Array.from(b.signals.x1));

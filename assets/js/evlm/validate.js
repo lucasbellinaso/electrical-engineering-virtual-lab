@@ -839,11 +839,16 @@ class ModelCheck {
         if (!this.allNets.has(net)) this.add('unknownSignal', n, { name: net, did: closest(net, nets) ?? undefined });
       } else if (r.kind !== 'probe') this.checkExpr(n);
     }
-    for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
+    for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.ports.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
+    const joints = new Set(callsOf(this.statementsOf('wires')).filter((s) => s.value.callee !== 'wire').map((s) => s.name));
     for (const a of this.wireRefs) {
       if (a.type !== 'name') continue;
       const [head, pin] = a.name.split('.');
-      if (pin === undefined) continue;   // a junction or a net label
+      if (pin === undefined) {   // a junction of this section or a port of the model
+        if (!joints.has(head) && !this.ports.has(head)) this.add('unknownComponentRef', a, { name: head, did: closest(head, [...joints, ...this.ports.keys()]) ?? undefined });
+        continue;
+      }
+      if (joints.has(head)) continue;   // the pin of a net label
       if (!this.components.has(head)) { this.add('unknownComponentRef', a, { name: head, did: closest(head, [...this.components.keys()]) ?? undefined }); continue; }
       this.checkPinRef(head, pin, a);
     }
