@@ -463,6 +463,15 @@ muda; com erro de sintaxe, lê o texto da revisão desenhada, `drawnText`, e mar
 é recusada com o motivo (`EvlmEditError`): religar ou apagar uma instância de array, uma expressão que não se lê, um nome repetido.
 Um parâmetro vetor indexado pela variável do `for` (`Ron=Ron_v(k)`) dá um valor por instância.
 
+A compilação para o Fast Sim é uma só, em `assets/js/evlm/compile-fastsim.js`: `compileEvlm(texto, {values, engine})` dá o modelo do
+Fast Sim sem desenho, os problemas nos três níveis e `canSimulate`. O editor desenha a partir dela (a vista só acrescenta `layout`, fios e
+desenhos), e a simulação e as ferramentas de IA rodam o que ela dá. O módulo não depende da página nem do desenho: o que ele precisa saber
+do Fast Sim (descritores dos componentes, regras de portas, literais) entra como `engine`, de `assets/js/evlm/fastsim-engine.js`. O que o
+Fast Sim ainda não roda é uma lista só, `ENGINE_LIMITS` (E116 com a linha). `classifyChange(irAntes, irDepois)` diz se uma mudança é só
+gráfica (posições, fios, desenhos, comentários), numérica (valores de parâmetros, constantes, argumentos literais e ajustes da simulação,
+com a lista do que mudou, para atualizar valores sem compilar de novo) ou estrutural (componentes, redes, tipos, expressões, código,
+contagens estruturais, variante).
+
 Na página do Fast Sim, `assets/js/evlm/fastsim-sync.js` escreve no texto as mudanças do diagrama (`applyDiagram`, uma transação, ou a
 recusa com os motivos) e `assets/js/evlm/fastsim-print.js` imprime um documento novo para um modelo que ainda não tem texto (um `.json`, um
 modelo novo); ver [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
