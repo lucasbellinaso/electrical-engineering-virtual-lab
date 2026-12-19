@@ -1112,6 +1112,9 @@ BLOCKS.circbuf = {
  *    a leitura é atualizada ao fim de cada janela e mantida entre elas. Na primeira janela a saída mostra o valor parcial (inclui o transitório).
  *  - fullcycle: média móvel sobre o último ciclo (T = 1/f1) num buffer circular; atualiza a cada passo, atraso de um ciclo.
  *  - halfcycle: o mesmo sobre meio ciclo; só vale sem componente DC e com simetria de meia onda (com DC ou harmônicos pares a leitura sai errada, sem erro).
+ *    Nos dois, `Ts` > 0 (com `offset`) amostra u a cada Ts, como um medidor digital: o buffer guarda N = round(T/Ts) amostras, mean = Σu/N e rms = √(Σu²/N)
+ *    (soma retangular, exata para senoides com N ≥ 3 amostras por ciclo inteiro), e a saída fica segura entre as amostras; T/Ts não inteiro gera aviso.
+ *    Ts = 0 (padrão) integra a cada passo da simulação.
  *  - lowpass: rms = √LP(u²), mean = LP(u), com filtro passa-baixa de 1ª ou 2ª ordem (2 estágios iguais) de constante de tempo `tau`; não precisa de f1.
  * As integrais são trapezoidais entre as amostras, com passo variável permitido. A saída reflete as amostras até o passo anterior (sem passagem direta).
  */
@@ -1137,8 +1140,10 @@ class SegmentRing {
     }
   }
 }
+const RMS_BUFFERED = ['fullcycle', 'halfcycle'];
+const rmsTs = (p) => (RMS_BUFFERED.includes(String(p.method ?? 'window').toLowerCase()) ? Number(p.Ts ?? 0) || 0 : 0);
 BLOCKS.rms_mean = {
-  feedthrough: () => false, sampleTime: () => 0,
+  feedthrough: () => false, sampleTime: rmsTs,
   widths: (p) => rmsMeanOutputs(p).map(() => 1), defaultWidth: 1,
   types: (p) => rmsMeanOutputs(p).map(() => 'real'),
   init: (p, c) => {
@@ -1165,6 +1170,15 @@ BLOCKS.rms_mean = {
     }
     if (method === 'halfcycle') T /= 2;
     s.T = T;
+    const Ts = rmsTs(p);
+    if (Ts !== 0) {   // amostrado: média móvel discreta de N amostras
+      posFinite(Ts, 'Ts', c.id);
+      const N = Math.max(1, Math.round(T / Ts));
+      if (Math.abs(N * Ts - T) > 1e-6 * T) c.warn?.(`${c.id}: a janela de ${T} s não é múltiplo inteiro de Ts = ${Ts} s; usando N = ${N} amostras (${N * Ts} s) e a leitura oscila`);
+      if (N < 3) c.warn?.(`${c.id}: só ${N} amostra(s) por janela; use Ts menor`);
+      Object.assign(s, { sampled: true, N, buf: new Float64Array(N), head: 0, filled: 0, s1: 0, s2: 0, ...schedule(p, c.dt, c.id, c.clock) });
+      return s;
+    }
     if (Number.isFinite(c.tStop) && c.tStop < T) c.warn?.(`${c.id}: a simulação (${c.tStop} s) é mais curta que a janela de ${T} s; a leitura mostra só o valor parcial`);
     if (!c.variable && T / c.dt < 2) c.warn?.(`${c.id}: passo grande demais para a janela de ${T} s (${T / c.dt} passos)`);
     s.ring = new SegmentRing(Math.ceil(T / c.dt) + 4);
@@ -1174,6 +1188,16 @@ BLOCKS.rms_mean = {
   update: (s, ins, c) => {
     const x = ins[0][0], t = c.t;
     if (c.dry) return;
+    if (s.sampled) {
+      if (!hit(s, c.k)) return;
+      const old = s.buf[s.head];
+      s.buf[s.head] = x; s.head = (s.head + 1) % s.N;
+      if (s.filled < s.N) { s.filled++; s.s1 += x; s.s2 += x * x; }
+      else if (s.head === 0) { s.s1 = 0; s.s2 = 0; for (const v of s.buf) { s.s1 += v; s.s2 += v * v; } }   // soma refeita a cada volta: sem deriva de arredondamento
+      else { s.s1 += x - old; s.s2 += x * x - old * old; }
+      s.mean = s.s1 / s.filled; s.rms = Math.sqrt(Math.max(0, s.s2 / s.filled));
+      return;
+    }
     if (!(t > s.tPrev)) { if (Number.isNaN(s.tPrev)) { s.tPrev = t; s.xPrev = x; } else s.xPrev = x; return; }   // primeira amostra (ou instante repetido: vale o último valor)
     const h = t - s.tPrev, x0 = s.xPrev;
     if (s.method === 'lowpass') {
