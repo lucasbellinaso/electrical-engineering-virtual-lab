@@ -19,12 +19,13 @@ import { STRING_PARAMS, createFastsimRegistry, subKeyOf } from '../fastsim/submo
 import { sameTopology } from '../fastsim/text-model.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
-import { instanceLine, drawingLine } from './fastsim-print.js';
+import { instanceLine, drawingLine, literalText, quote, textMap, exprText, modelLines, SIDE_WORD } from './fastsim-print.js';
 
 /** Parameters the view derives from the text (pin lists, code, function name): changed only in the text. */
 const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'fn', 'cSource', 'cWasm', 'cStamp']);
 const MESSAGES = {
   'pt-BR': {
+    structuralMix: 'Mudar {names} redesenha o diagrama: salve primeiro essa mudança da tabela, e depois as do diagrama.',
     stale: 'O texto tem erro de sintaxe: corrija-o na aba Texto, ou salve o texto como está.',
     reserved: 'O modelo usa seções reservadas que o Fast Sim ainda não simula: {names}.',
     type: '{id}: o tipo de um componente é mudado no texto.',
@@ -39,6 +40,7 @@ const MESSAGES = {
     unwritable: '{what}: {message}',
   },
   en: {
+    structuralMix: 'Changing {names} redraws the diagram: save that table change first, then the diagram\'s.',
     stale: 'The text has a syntax error: fix it in the Text tab, or save the text as it is.',
     reserved: 'The model uses reserved sections the Fast Sim does not simulate yet: {names}.',
     type: '{id}: the type of a component is changed in the text.',
@@ -53,6 +55,7 @@ const MESSAGES = {
     unwritable: '{what}: {message}',
   },
   es: {
+    structuralMix: 'Cambiar {names} redibuja el diagrama: guarde primero ese cambio de la tabla y después los del diagrama.',
     stale: 'El texto tiene un error de sintaxis: corríjalo en la pestaña Texto, o guarde el texto como está.',
     reserved: 'El modelo usa secciones reservadas que el Fast Sim todavía no simula: {names}.',
     type: '{id}: el tipo de un componente se cambia en el texto.',
@@ -228,19 +231,114 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
   for (const [id, w] of ew) if (!bw.has(id) && ends(w)) steps.push(['addWire', { model: key, ...call(w) }]);
 }
 
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const valueOf = (p) => (isObj(p) && 'value' in p ? p.value : p);
+const oneLine = (t) => String(t).replace(/\s*\n\s*/g, ' ');
+const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** A run setting as the text writes it (the printer's form). */
+const simValue = (v) => (typeof v === 'string' ? (IDENT_RE.test(v) ? v : quote(v)) : literalText(v));
+
+/**
+ * Steps that write what the page edits outside the diagram, for one level: the parameters table (value, unit, description; rows added
+ * and taken out), constants, states, probes, the scripts (```evls init, functions, post), the run settings, the title and description,
+ * and the external symbol of a submodel (its label and the side and order of each pin). Each change goes to its own line or argument.
+ */
+function dataSteps(view, key, base, ed, steps, structural = []) {
+  const named = (section, bmap, emap, line, args) => {
+    for (const [k, e] of Object.entries(emap ?? {})) {
+      if (!(k in (bmap ?? {}))) { steps.push(['addLine', { model: key, section, line: line(k, e) }]); continue; }
+      const a = args(bmap[k], e, k);
+      if (a) steps.push(['setStatementArgs', { model: key, section, name: k, ...a }]);
+    }
+    for (const k of Object.keys(bmap ?? {})) if (!(k in (emap ?? {}))) steps.push(['removeStatement', { model: key, section, name: k }]);
+  };
+  named('parameters', base.parameters, ed.parameters,
+    (k, p) => `${k} = param(${[literalText(valueOf(p)), ...(p?.unit ? [`unit=${quote(p.unit)}`] : []), ...(p?.description ? [`label=${quote(oneLine(p.description))}`] : [])].join(', ')})`,
+    (b, p, k) => {
+      const args = {}, drop = [];
+      if (JSON.stringify(valueOf(b)) !== JSON.stringify(valueOf(p))) {
+        args['0'] = literalText(valueOf(p));
+        if (view.ir?.models?.[key]?.parameters?.[k]?.structural) structural.push(k);   // the topology follows: the diagram is drawn again
+      }
+      if ((b?.unit ?? '') !== (p?.unit ?? '')) { if (p?.unit) args.unit = quote(p.unit); else drop.push('unit'); }
+      if ((b?.description ?? '') !== (p?.description ?? '')) { if (p?.description) args.label = quote(oneLine(p.description)); else drop.push('label'); }
+      return Object.keys(args).length || drop.length ? { args, drop } : null;
+    });
+  named('constants', base.constants, ed.constants, (k, v) => `${k} = const(${literalText(valueOf(v))})`,
+    (b, v) => (JSON.stringify(valueOf(b)) !== JSON.stringify(valueOf(v)) ? { args: { 0: literalText(valueOf(v)) } } : null));
+  named('states', base.states, ed.states, (k, e) => `${k} = state(${exprText(e)})`,
+    (b, e) => (String(b) !== String(e) ? { args: { 0: exprText(e) } } : null));
+  // probes: a probe line is short, so a changed one is written again whole
+  const bp = new Map((base.probes ?? []).map((p) => [p.name, p])), ep = new Map((ed.probes ?? []).map((p) => [p.name, p]));
+  const probeLine = (p) => `${p.name} = probe(net=${p.net}${Array.isArray(p.vars) && p.vars.length ? `, vars=[${p.vars.map(quote).join(', ')}]` : ''})`;
+  for (const [n, p] of ep) {
+    if (bp.has(n) && JSON.stringify(bp.get(n)) === JSON.stringify(p)) continue;
+    if (bp.has(n)) steps.push(['removeStatement', { model: key, section: 'probes', name: n }]);
+    steps.push(['addLine', { model: key, section: 'probes', line: probeLine(p) }]);
+  }
+  for (const n of bp.keys()) if (!ep.has(n)) steps.push(['removeStatement', { model: key, section: 'probes', name: n }]);
+  for (const w of ['init', 'functions', 'post']) {
+    const b = String(base.scripts?.[w] ?? '').replace(/\s+$/, ''), e = String(ed.scripts?.[w] ?? '').replace(/\s+$/, '');
+    if (b !== e) steps.push(['setFence', { model: key, lang: 'evls', target: w, code: e }]);
+  }
+  if (key === view.root || isObj(ed.simulation) && Object.keys(ed.simulation).length) {
+    const bs = isObj(base.simulation) ? base.simulation : {}, es = isObj(ed.simulation) ? ed.simulation : {};
+    if (JSON.stringify(bs) !== JSON.stringify(es)) {
+      const ir = view.ir?.models?.[key];
+      if (!ir?.simulation) { if (Object.keys(es).length) steps.push(['setTop', { model: key, name: 'simulation', value: `transient(${Object.entries(es).map(([k, v]) => `${k}=${simValue(v)}`).join(', ')})` }]); }
+      else {
+        const args = {}, drop = [];
+        for (const [k, v] of Object.entries(es)) if (JSON.stringify(bs[k]) !== JSON.stringify(v)) args[k] = simValue(v);
+        for (const k of Object.keys(bs)) if (!(k in es)) drop.push(k);
+        steps.push(['setTopArgs', { model: key, name: 'simulation', args, drop }]);
+      }
+    }
+  }
+  for (const f of ['title', 'description']) {
+    if (JSON.stringify(base[f] ?? {}) === JSON.stringify(ed[f] ?? {})) continue;
+    const t = textMap(ed[f]);
+    if (t) steps.push(['setTop', { model: key, name: f, value: `text(${t})` }]);
+  }
+  const bx = base.external ?? {}, ex = ed.external ?? {};
+  if ((bx.symbol?.label ?? '') !== (ex.symbol?.label ?? '')) {
+    const has = (view.ir?.models?.[key]?.external ?? []).some((e) => e.name === 'symbol');
+    if (has) steps.push(['setStatementArgs', { model: key, section: 'external', name: 'symbol', args: ex.symbol?.label ? { label: quote(ex.symbol.label) } : {}, drop: ex.symbol?.label ? [] : ['label'] }]);
+    else if (ex.symbol?.label) steps.push(['addLine', { model: key, section: 'external', line: `symbol = box(label=${quote(ex.symbol.label)})` }]);
+  }
+  const pins = (x) => new Map((x.ports ?? []).filter((p) => SIDE_WORD[p.side]).map((p) => [p.id, p]));
+  const bpins = pins(bx), epins = pins(ex), irPins = new Set((view.ir?.models?.[key]?.external ?? []).filter((e) => e.type === 'pin').map((e) => e.name));
+  const pinArgs = (p) => ({ side: SIDE_WORD[p.side], ...(Number.isInteger(p.order) ? { order: String(p.order + 1) } : {}) });
+  for (const [id, p] of epins) {
+    const b = bpins.get(id);
+    if (b && b.side === p.side && b.order === p.order) continue;
+    if (irPins.has(id)) steps.push(['setStatementArgs', { model: key, section: 'external', name: id, args: pinArgs(p), drop: Number.isInteger(p.order) ? [] : ['order'] }]);
+    else steps.push(['addLine', { model: key, section: 'external', line: `${id} = pin(${Object.entries(pinArgs(p)).map(([k, v]) => `${k}=${v}`).join(', ')})` }]);
+  }
+  for (const id of bpins.keys()) if (!epins.has(id) && irPins.has(id)) steps.push(['removeStatement', { model: key, section: 'external', name: id }]);
+}
+
 /** The edits that write the editor's model `edited` into the text of `view`, and the reasons for what cannot be written (nothing then). */
 export function diagramSteps(view, edited, { lang = 'pt-BR' } = {}) {
-  const steps = [], refused = [], notes = [];
-  if (!view?.model) return { steps, refused, notes };
-  const keys = [view.root, ...Object.keys({ ...(view.model.submodels ?? {}), ...(edited.submodels ?? {}) })];
+  const steps = [], refused = [], notes = [], structural = [];
+  if (!view?.model) return { steps, refused, notes, redraw: false };
+  const placeholder = (k) => k in (view.placeholders ?? {});
+  const keys = [view.root, ...Object.keys({ ...(view.model.submodels ?? {}), ...(edited.submodels ?? {}) })].filter((k) => !placeholder(k));
   for (const key of new Set(keys)) {
     const base = level(view.model, key, view.root), ed = level(edited, key, view.root);
-    if (!base || !ed) { if (base?.diagram || ed?.diagram) refused.push(say(lang, 'level', { key })); continue; }
+    if (!base && ed) {   // a submodel made in the page: its whole block, printed, before the end of the root model
+      if (IDENT_RE.test(key)) steps.push(['addModel', { model: view.root, lines: modelLines(ed.model, { key, isRoot: false, subs: edited.submodels ?? {}, notes: [], depth: 0 }) }]);
+      else refused.push(say(lang, 'name', { id: key }));
+      continue;
+    }
+    if (base && !ed) { steps.push(['removeModel', { model: key }]); continue; }
+    if (!view.sources[key]) { if (!same(base.diagram, ed.diagram)) refused.push(say(lang, 'level', { key })); continue; }
+    dataSteps(view, key, base.model, ed.model, steps, structural);
     if (same(base.diagram, ed.diagram)) continue;
-    if (!view.sources[key]) { refused.push(say(lang, 'level', { key })); continue; }
+    if (structural.length) { refused.push(say(lang, 'structuralMix', { names: structural.join(', ') })); continue; }
     levelSteps(view, key, base, ed, lang, steps, refused, notes);
   }
-  return refused.length ? { steps: [], refused, notes } : { steps, refused, notes };
+  // a structural parameter changed (a count of phases, say): the text holds the change, and the diagram is drawn again from it
+  return refused.length ? { steps: [], refused, notes, redraw: false } : { steps, refused, notes, redraw: structural.length > 0 };
 }
 
 /** True when every level of `view` has the connections of the editor's model (the check that the text now holds the diagram). */
@@ -259,9 +357,9 @@ function sameConnections(view, edited) {
  * a symbol the automatic layout draws), for the page to say.
  */
 export function applyDiagram(doc, edited, viewRevision, { lang = 'pt-BR' } = {}) {
-  const { steps, refused, notes } = diagramSteps(doc.view, edited, { lang });
+  const { steps, refused, notes, redraw } = diagramSteps(doc.view, edited, { lang });
   if (refused.length) throw new EvlmEditError('diagram', refused.join('\n'));
-  if (!steps.length) return { view: doc.view, steps, notes };
+  if (!steps.length) return { view: doc.view, steps, notes, redraw: false };
   const clean = steps.map(([op, a]) => [op, Object.fromEntries(Object.entries(a).filter(([k]) => k !== '_new'))]);
   let r;
   try { r = doc.transaction(clean, viewRevision); }
@@ -269,8 +367,8 @@ export function applyDiagram(doc, edited, viewRevision, { lang = 'pt-BR' } = {})
     if (e instanceof EvlmEditError) throw e;
     throw new EvlmEditError('diagram', say(lang, 'unwritable', { what: steps.map(([op, a]) => a.id ?? a.name ?? op).join(', '), message: e.message }));
   }
-  if (!sameConnections(doc.view, edited)) { doc.undo(); throw new EvlmEditError('diagram', say(lang, 'topology')); }
-  return { ...r, steps, notes };
+  if (!redraw && !sameConnections(doc.view, edited)) { doc.undo(); throw new EvlmEditError('diagram', say(lang, 'topology')); }
+  return { ...r, steps, notes, redraw };
 }
 
 /**
@@ -296,7 +394,7 @@ export function evlmSaveText({ doc = null, generated = false, dirtyText = null, 
   }
   if (!doc.view.editable) throw new EvlmEditError('syntax', (MESSAGES[lang] ?? MESSAGES.en).stale);
   const r = applyDiagram(doc, model, doc.viewRevision, { lang });
-  return { text: doc.text, doc, generated: false, notes: r.notes ?? [] };
+  return { text: doc.text, doc, generated: false, notes: r.notes ?? [], redraw: !!r.redraw };
 }
 
 /** Why the current view cannot be simulated (the first error, what the Fast Sim does not run yet, a reserved section), or null. */

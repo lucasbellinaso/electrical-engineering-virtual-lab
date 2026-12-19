@@ -17,7 +17,7 @@ const comp = (m, id) => m.diagram.components.find((c) => c.id === id);
 test('an untouched diagram writes nothing', () => {
   for (const n of ['buck_interleaved.evlm', 'pll_lab.evlm', 'buck_isr.evlm', 'inverter_bus.evlm', 'geracao_distribuida.evlm']) {
     const doc = createEvlmDocument(read(n));
-    assert.deepEqual(diagramSteps(doc.view, editorCopy(doc)), { steps: [], refused: [], notes: [] }, n);
+    assert.deepEqual(diagramSteps(doc.view, editorCopy(doc)), { steps: [], refused: [], notes: [], redraw: false }, n);
   }
 });
 

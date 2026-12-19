@@ -64,7 +64,7 @@ test('every .evlm example opens and saves back byte for byte, and an untouched d
     const text = raw(f), doc = createEvlmDocument(text);
     assert.ok(doc.view.ok, `${f}: ${JSON.stringify(doc.view.problems)}`);
     assert.equal(doc.text, text, f);
-    assert.deepEqual(diagramSteps(doc.view, structuredClone(doc.view.model)), { steps: [], refused: [], notes: [] }, f);
+    assert.deepEqual(diagramSteps(doc.view, structuredClone(doc.view.model)), { steps: [], refused: [], notes: [], redraw: false }, f);
   }
 });
 

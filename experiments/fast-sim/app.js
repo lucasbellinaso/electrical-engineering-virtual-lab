@@ -786,6 +786,8 @@ function modelEvlmText({withDraft = true} = {}) {
       model: buildModel(), lang, create: (t) => createEvlmDocument(t, {lang}), print: (m) => printEvlmModel(m).text});
     evlmDoc = r.doc; evlmGenerated = r.generated;
     for (const n of r.notes) log(n, 'warn');
+    // a structural parameter changed in the table (a count of phases, say): the diagram is drawn again from the text that now holds it
+    if (r.redraw && evlmDoc.view.model) { const c = checkModel(evlmDoc.view.model); if (c.ok) loadModel(c.model, tr('file.openUndo')); }
     return r.text;
   } catch (e) {
     const message = e instanceof EvlmEditError && e.kind === 'diagram' ? tr('text.notWritten', {message: e.message}) : String(e?.message ?? e);

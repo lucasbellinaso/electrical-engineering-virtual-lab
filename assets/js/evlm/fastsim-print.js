@@ -25,7 +25,7 @@ export const SIM_KEYS = Object.freeze(['tStop', 'dt', 'decimation', 'recordInter
   'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant']);
 const PORT_WORD = { e: 'electrical', m: 'mechanical', th: 'thermal', in: 'input', out: 'output' };
 const PORT_PIN = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };
-const SIDE_WORD = { l: 'left', r: 'right', t: 'top', b: 'bottom' };
+export const SIDE_WORD = { l: 'left', r: 'right', t: 'top', b: 'bottom' };
 /** A parameter named like a pin takes another name in the text. */
 const PARAM_ALIAS = { points: { y: 'values' }, harmonic_meter: { f1: 'f1nom' } };
 const SUB_INSTANCE_ARGS = ['symbolCols', 'symbolRows'];
@@ -35,7 +35,7 @@ const GROUND_TYPES = new Set(['ground', 'mech_ground', 'thermal_ground']);
 /* ======================================================================================================
  *  Fast Sim model -> .evlm
  * ==================================================================================================== */
-const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+export const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 /** A free name as a .evlm identifier, unique in `used`. */
 function identOf(name, used) {
   let base = String(name).replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'n';
@@ -47,7 +47,7 @@ function identOf(name, used) {
   return out;
 }
 /** EEVL Scripts text as a .evlm expression: the text itself when .evlm reads it the same, else quoted. */
-function exprText(text) {
+export function exprText(text) {
   const s = String(text).trim();
   if (!s) return "''";
   const r = parseEvlm(`x = ${s}`, { fragment: true });
@@ -55,8 +55,8 @@ function exprText(text) {
   return !r.errors.length && r.items?.length === 1 && st?.type === 'statement' && st.endLine === 1 ? formatExpr(st.value) : quote(s);
 }
 const num = (v) => (v === Infinity ? 'inf' : v === -Infinity ? '-inf' : String(v));
-const literalText = (v) => (typeof v === 'boolean' ? String(v) : typeof v === 'number' ? num(v) : Array.isArray(v) ? exprText(fmtValue(v)) : exprText(v));
-const textMap = (o) => Object.entries(o ?? {}).filter(([l, t]) => LANGS[l] && typeof t === 'string' && t).map(([l, t]) => `${LANGS[l]}=${quote(t.replace(/\s*\n\s*/g, ' '))}`).join(', ');
+export const literalText = (v) => (typeof v === 'boolean' ? String(v) : typeof v === 'number' ? num(v) : Array.isArray(v) ? exprText(fmtValue(v)) : exprText(v));
+export const textMap = (o) => Object.entries(o ?? {}).filter(([l, t]) => LANGS[l] && typeof t === 'string' && t).map(([l, t]) => `${LANGS[l]}=${quote(t.replace(/\s*\n\s*/g, ' '))}`).join(', ');
 const defaultsOf = (type) => Object.fromEntries(Object.entries(FASTSIM_MODEL_TYPES[type]?.params ?? {}).map(([k, s]) => [k, s.default]));
 const sameValue = (a, b) => String(a) === String(b) || (a !== '' && b !== '' && !Number.isNaN(Number(a)) && Number(a) === Number(b));
 const place = (p) => [`x=${num(p.x)}`, `y=${num(p.y)}`, ...(p.rotation ? [`rot=${p.rotation}`] : []), ...(p.mirror ? ['mirror=true'] : [])].join(', ');
@@ -154,7 +154,7 @@ const fence = (f, pad) => {
   return [`${pad}${ticks}${f.lang} ${f.target}`, ...String(f.text).replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((l) => (l.trim() ? pad + l : '')), `${pad}${ticks}`];
 };
 
-function modelLines(model, { key, isRoot, subs, notes, depth }) {
+export function modelLines(model, { key, isRoot, subs, notes, depth }) {
   const pad = '  '.repeat(depth), I = (n) => '  '.repeat(depth + n), L = [];
   const name = isRoot ? identOf(model.name || 'model') : key;
   L.push(`${pad}model ${name}`);

@@ -189,11 +189,97 @@ const OPS = {
     const src = view.sources[model]?.[key] ?? refuse('unknown', `${key} não está no texto desta revisão.`);
     return { edits: [{ span: lineRange(text, src.span) ?? src.span, text: '' }] };
   },
+  /**
+   * Arguments of a statement of a section (a parameter, a constant, a state): `args` maps a position ('0') or a name to its new text;
+   * `drop` names arguments to take out. The rest of the line (other arguments, comments, layout) stays as written.
+   */
+  setStatementArgs(view, tree, text, { model = view.root, section, name, args = {}, drop = [] }) {
+    const st = namedStatement(tree, model, section, name) ?? refuse('unknown', `${name} não está em ${section} desta revisão.`);
+    const call = st.value;
+    if (call?.type !== 'call') refuse('expression', `${name}: a linha não é uma chamada.`);
+    const edits = [];
+    for (const [k, v] of Object.entries(args)) {
+      if (/^\d+$/.test(k)) { const a = call.args[Number(k)] ?? refuse('expression', `${name}: falta o argumento ${Number(k) + 1}.`); edits.push({ span: a.span, text: expression(v, name) }); }
+      else edits.push(setArgument(text, call, k, expression(v, k)));
+    }
+    for (const k of drop) { const a = argumentOf(call, k); if (a) edits.push(dropArgument(text, call, a)); }
+    return { edits: mergeInserts(edits) };
+  },
+  /** One statement of a section, by its name, with its line. */
+  removeStatement(view, tree, text, { model = view.root, section, name }) {
+    const st = namedStatement(tree, model, section, name) ?? refuse('unknown', `${name} não está em ${section} desta revisão.`);
+    return { edits: [{ span: lineRange(text, st.span) ?? st.span, text: '' }] };
+  },
+  /** A statement written directly in a model (title, description, simulation): its value replaced, or a new line before the model's end. */
+  setTop(view, tree, text, { model = view.root, name, value }) {
+    const st = topStatement(tree, model, name);
+    if (st) return { edits: [{ span: st.value.span, text: expression(value, name) }] };
+    return { edits: [beforeModelEnd(text, modelNode(tree, model), [`${name} = ${expression(value, name)}`])] };
+  },
+  /** Arguments of a statement written directly in a model (the run settings): as setStatementArgs. */
+  setTopArgs(view, tree, text, { model = view.root, name, args = {}, drop = [] }) {
+    const st = topStatement(tree, model, name) ?? refuse('unknown', `${name} não está no texto desta revisão.`);
+    const call = st.value, edits = [];
+    for (const [k, v] of Object.entries(args)) edits.push(setArgument(text, call, k, expression(v, k)));
+    for (const k of drop) { const a = argumentOf(call, k); if (a) edits.push(dropArgument(text, call, a)); }
+    return { edits: mergeInserts(edits) };
+  },
+  /** The code of a fence (```evls init, functions, post): replaced, written before the model's end when there is none, taken out when empty. */
+  setFence(view, tree, text, { model = view.root, lang = 'evls', target, code }) {
+    const m = modelNode(tree, model) ?? refuse('unknown', `o modelo ${model} não está no texto.`);
+    const f = m.items.find((i) => i.type === 'fence' && i.lang === lang && i.target === target);
+    const body = String(code ?? '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+    const br = lineBreakOf(text);
+    if (f) {
+      if (!body) return { edits: [{ span: lineRange(text, f.span) ?? f.span, text: '' }] };
+      const pad = indentAt(text, f.span[0]), ticks = '`'.repeat(Math.max(f.ticks ?? 3, ...[...body.matchAll(/`{3,}/g)].map((x) => x[0].length + 1)));
+      const head = text.slice(f.span[0], text.indexOf('\n', f.span[0]) < 0 ? f.span[1] : text.indexOf('\n', f.span[0])).replace(/\r$/, '').replace(/^`+/, ticks);
+      return { edits: [{ span: f.span, text: [head, ...body.split('\n').map((l) => (l.trim() ? pad + l : '')), pad + ticks].join(br) }] };
+    }
+    if (!body) return { edits: [] };
+    const ticks = '`'.repeat(Math.max(3, ...[...body.matchAll(/`{3,}/g)].map((x) => x[0].length + 1)));
+    return { edits: [beforeModelEnd(text, m, ['', `${ticks}${lang} ${target}`, ...body.split('\n'), ticks])] };
+  },
+  /** A submodel's whole block, taken out (the page deleted it; its instances were taken out of the diagram first). */
+  removeModel(view, tree, text, { model }) {
+    const m = modelNode(tree, model) ?? refuse('unknown', `o modelo ${model} não está no texto.`);
+    if (m === tree.model) refuse('unknown', 'o modelo principal não pode ser apagado.');
+    const [a, b] = lineRange(text, m.span) ?? m.span;
+    // the blank line that separated the block from what came before goes with it
+    const before = text.slice(0, a), blank = /(?:\r\n|\n|\r)[ \t]*(?:\r\n|\n|\r)$/.exec(before);
+    return { edits: [{ span: [blank ? a - blank[0].length + (/^(\r\n|\n|\r)/.exec(blank[0])[0].length) : a, b], text: '' }] };
+  },
+  /** A whole model block written by the editor (a new submodel), before the end of the model that holds it. */
+  addModel(view, tree, text, { model = view.root, lines }) {
+    return { edits: [beforeModelEnd(text, modelNode(tree, model), ['', ...lines])] };
+  },
   removeWire(view, tree, text, { model = view.root, name }) {
     const src = view.sources[model][`wire:${name}`] ?? refuse('unknown', `${name} não está no texto desta revisão.`);
     return { edits: [{ span: lineRange(text, src.span) ?? src.span, text: '' }] };
   },
 };
+/** The statement `name` of the section `section` of a model (a parameter, a constant, a state, a pin of external), or null. */
+function namedStatement(tree, model, section, name) {
+  const m = modelNode(tree, model) ?? refuse('unknown', `o modelo ${model} não está no texto.`);
+  for (const sec of sectionsOf(m.items, section)) for (const st of sec.statements ?? []) if (st.type === 'statement' && st.name === name) return st;
+  return null;
+}
+/** A statement written directly in a model (title, description, simulation), or null. */
+const topStatement = (tree, model, name) => (modelNode(tree, model)?.items ?? []).find((i) => i.type === 'statement' && i.name === name) ?? null;
+/** The edit that takes one argument out of a call, with the comma and space that separate it from its neighbour. */
+function dropArgument(text, call, arg) {
+  const all = [...call.args, ...call.kwargs].sort((a, b) => a.span[0] - b.span[0]), i = all.indexOf(arg);
+  if (i > 0) return { span: [all[i - 1].span[1], arg.span[1]], text: '' };
+  if (all.length > 1) return { span: [arg.span[0], all[1].span[0]], text: '' };
+  return { span: arg.span, text: '' };
+}
+/** Lines to add before the `end` of a model, indented like its items. */
+function beforeModelEnd(text, m, lines) {
+  const br = lineBreakOf(text), at = lineStartOf(text, m.span[1] - 3), first = m.items.find((i) => i.span);
+  const ind = first ? indentAt(text, first.span[0]) : indentAt(text, m.span[0]) + '  ';
+  return { span: [at, at], text: lines.map((l) => (l ? ind + l : '') + br).join('') };
+}
+
 /** The model, or the case of its variants that `inCase` ({param, value}) names. */
 function caseHolder(m, inCase) {
   if (!inCase) return m;
