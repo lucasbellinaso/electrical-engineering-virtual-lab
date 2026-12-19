@@ -107,6 +107,21 @@ ilimitado, `null` se a malha for instável); `step` (só se estável: `overshoot
 estabilidade, margens, sobressinal, acomodação e polos de malha fechada).
 A ferramenta de AI Connection para o SISO ainda não foi criada; esta API é a base para ela.
 
+### Interação direta nos gráficos (19/12/2026)
+
+- **Lugar das raízes:** arrastar um polo ou zero do controlador muda a linha correspondente da tabela: fator
+  real, a frequência (raiz em −ω; no discreto, em e^{−ωTs}); par complexo, ωn e ζ a partir do ponto (o
+  conjugado acompanha). Integrador, derivador e z⁻¹ não se arrastam. Clicar (sem arrastar) a até 25 px do
+  lugar escolhe o K do ponto mais próximo do lugar.
+- **Bode:** arrastar horizontalmente o marcador de um polo ou zero do controlador muda a frequência (ζ
+  mantido); arrastar verticalmente a curva de módulo de T muda o ganho K pela diferença em dB.
+- Durante o arraste os eixos ficam fixos; no fim, a tabela e o ganho são atualizados. Fora desses alvos, o
+  zoom e o deslocamento do Plotly continuam como antes. Limites: frequências positivas e, no discreto, abaixo
+  de 0,999 vezes a de Nyquist; ζ entre 0 e 0,999.
+- Teste de navegador (`scripts/check-siso-browser.mjs`): arraste de zero no lugar das raízes (−1 → −3) e no
+  Bode (ω = 3 → 10 rad/s), clique no lugar (K do ponto) e arraste do módulo (+10 dB), por eventos de mouse
+  reais via DevTools.
+
 ### Planta paramétrica (19/12/2026)
 
 Acima da planta, "+ Incluir parâmetro variável" acrescenta linhas com nome, valor nominal, mínimo e máximo,

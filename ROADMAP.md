@@ -173,7 +173,7 @@ das cópias internas, arquivo JSON e link, API `window.siso`, tipo do sistema e 
 aviso quando o erro em regime é lido antes da acomodação. Próximas etapas, nesta ordem:
 
 1. **Interação direta nos gráficos:** arrastar polos e zeros do controlador no lugar das raízes
-   e no Bode; clicar no lugar das raízes para escolher K.
+   e no Bode; clicar no lugar das raízes para escolher K. Entregue em 19/12/2026 ([SISO.md](docs/SISO.md#interação-direta-nos-gráficos-19122026)).
 2. **Planta paramétrica:** parâmetros com valor nominal e faixa nos campos da planta; família
    de plantas (vértices, grade, Monte Carlo com semente) sobreposta nos gráficos e métricas de
    pior caso para projetar considerando variações paramétricas. Entregue em 19/12/2026 ([SISO.md](docs/SISO.md#planta-paramétrica-19122026)); próximos passos possíveis: busca

@@ -100,6 +100,7 @@ function computeController() {
   const discrete = P.discrete, Ts = P.Ts;
   const nyq = discrete ? Math.PI / Ts : Infinity;
   let numF = [], denF = [], zeros = [], poles = [], numS = [], denS = [], order = 0;
+  const poleRow = [], zeroRow = [];   // linha da tabela de cada raiz (arraste nos gráficos)
   const bad = new Set();
   let err = '';
   state.ctrl.rows.forEach((r, idx) => {
@@ -113,14 +114,14 @@ function computeController() {
     const f = factorPoly(r.type, r.w, r.zeta, discrete, Ts);
     const rts = roots(f);
     const str = factorStr(r.type, r.w, r.zeta, discrete, Ts);
-    if (T.pole) { denF.push(f); poles.push(...rts); denS.push(str); order += T.ord; }
-    else { numF.push(f); zeros.push(...rts); numS.push(str); order -= T.ord; }
+    if (T.pole) { denF.push(f); poles.push(...rts); rts.forEach(() => poleRow.push(idx)); denS.push(str); order += T.ord; }
+    else { numF.push(f); zeros.push(...rts); rts.forEach(() => zeroRow.push(idx)); numS.push(str); order -= T.ord; }
   });
   if (order < 0) {
     err = 'G_c imprópria: há mais zeros que polos. Acrescente polos antes dos zeros.';
     state.ctrl.rows.forEach((r, i) => { if (r.en && !PZ_TYPES[r.type].pole) bad.add(i); });
   }
-  return { num: pprod(numF), den: pprod(denF), zeros, poles, numS, denS, err, bad };
+  return { num: pprod(numF), den: pprod(denF), zeros, poles, poleRow, zeroRow, numS, denS, err, bad };
 }
 function Kval() { return state.ctrl.sign * Math.pow(10, state.ctrl.kdb / 20); }
 
@@ -457,10 +458,11 @@ function plotBode() {
     ...baseLayout('Diagrama de Bode'),
     xaxis: { ...AX, type: 'log', anchor: 'y', showticklabels: false, exponentformat: 'power' },
     xaxis2: { ...AX, type: 'log', anchor: 'y2', matches: 'x', title: { ...AX.title, text: `frequência (${fuLabel()})` }, exponentformat: 'power' },
-    yaxis: { ...AX, domain: [0.54, 1], title: { ...AX.title, text: 'magnitude (dB)' }, range: [mlo - pad, mhi + pad] },
+    yaxis: { ...AX, domain: [0.54, 1], title: { ...AX.title, text: 'magnitude (dB)' }, range: FROZEN.bode ? FROZEN.bode.y : [mlo - pad, mhi + pad] },
     yaxis2: { ...AX, domain: [0, 0.46], title: { ...AX.title, text: 'fase (°)' }, tick0: 0, dtick },
     shapes, annotations: ann, legend: { orientation: 'h', y: -0.08, yanchor: 'top', x: 0, font: { size: 11 } }, margin: { l: 58, r: 14, t: 34, b: 95 },
   };
+  if (FROZEN.bode) { lay.xaxis.range = FROZEN.bode.x; lay.xaxis.autorange = false; lay.yaxis2.range = FROZEN.bode.y2; }
   Plotly.react('plotBode', tr, lay, PCFG);
 }
 function plotRL() {
@@ -531,6 +533,7 @@ function plotRL() {
     yaxis: { ...AX, range: yr, title: { ...AX.title, text: 'imaginário' }, scaleanchor: 'x', scaleratio: 1 },
     shapes, annotations: ann, legend: { orientation: 'h', y: -0.2, yanchor: 'top', x: 0, font: { size: 11 } }, margin: { l: 58, r: 14, t: 34, b: 95 },
   };
+  if (FROZEN.rl) { lay.xaxis.range = FROZEN.rl.x; lay.yaxis.range = FROZEN.rl.y; }
   Plotly.react('plotRL', tr, lay, PCFG);
 }
 function clDesc(p) {
@@ -793,6 +796,146 @@ function renderDistRows() {
     q('.rm').addEventListener('click', () => { state.dist.rows.splice(i, 1); distChanged(true); });
     tb.appendChild(tr1); tb.appendChild(tr2);
   });
+}
+
+/* ------------------------- interação direta nos gráficos ------------------------- */
+// Lugar das raízes: arrastar um polo ou zero do controlador muda a linha correspondente da tabela (real: ω;
+// complexo: ωn e ζ; integrador, derivador e z⁻¹ ficam fixos); clicar perto do lugar escolhe o K daquele
+// ponto. Bode: arrastar horizontalmente um polo ou zero do controlador muda ω (ζ mantido); arrastar a curva
+// de módulo de T verticalmente muda o ganho K. Durante o arraste os eixos ficam fixos. Coordenadas pela
+// conversão de pixels do Plotly (eixos lineares: valor; log: log10 do valor).
+const FROZEN = { rl: null, bode: null };
+const HIT = 12, CLICK_TOL = 4, LOCUS_HIT = 25;
+let drag = null;
+function pointerData(gd, ev, xName = 'xaxis', yName = 'yaxis') {
+  const L = gd._fullLayout, xa = L && L[xName], ya = L && L[yName];
+  if (!xa || !ya) return null;
+  const r = gd.getBoundingClientRect(), px = ev.clientX - r.left - xa._offset, py = ev.clientY - r.top - ya._offset;
+  return { xa, ya, px, py, x: xa.p2l(px), y: ya.p2l(py), inside: px >= 0 && px <= xa._length && py >= 0 && py <= ya._length };
+}
+/** Raízes arrastáveis do controlador: {root, row, pole}. */
+function draggableRoots() {
+  const out = [];
+  CS.poles.forEach((r, i) => { const row = state.ctrl.rows[CS.poleRow?.[i]]; if (row && PZ_TYPES[row.type].f) out.push({ root: r, rowIdx: CS.poleRow[i] }); });
+  CS.zeros.forEach((r, i) => { const row = state.ctrl.rows[CS.zeroRow?.[i]]; if (row && PZ_TYPES[row.type].f) out.push({ root: r, rowIdx: CS.zeroRow[i] }); });
+  return out;
+}
+/** Novo ω (e ζ) de uma linha a partir de uma raiz no plano s ou z. */
+function rowFromRoot(row, x, y) {
+  const T = PZ_TYPES[row.type], d = P.discrete, Ts = P.Ts, nyq = d ? 0.999 * Math.PI / Ts : Infinity;
+  let sr = x, si = y;
+  if (d) { const m = Math.hypot(x, y); if (!(m > 1e-9)) return; sr = Math.log(m) / Ts; si = Math.atan2(Math.abs(y), x) / Ts; }
+  if (T.z) {
+    const wn = Math.hypot(sr, si); if (!(wn > 0)) return;
+    row.w = Math.min(wn, nyq); row.zeta = Math.min(0.999, Math.max(0, -sr / wn));
+  } else row.w = Math.min(Math.max(-sr, 1e-9), nyq);
+}
+function nearest(list, dist) { let best = null, bd = Infinity; list.forEach((it, i) => { const dd = dist(it, i); if (dd < bd) { bd = dd; best = it; } }); return { best, d: bd }; }
+function endDrag() {
+  if (!drag) return;
+  drag = null; FROZEN.rl = null; FROZEN.bode = null;
+  renderRows(); syncGainUI(); schedule(LV_CTRL);
+}
+function bindPlotInteraction() {
+  const rl = document.getElementById('plotRL'), bd = document.getElementById('plotBode');
+  rl.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0 || !CS || !LOC) return;
+    const q = pointerData(rl, ev); if (!q || !q.inside) return;
+    const { best, d } = nearest(draggableRoots(), (it) => Math.hypot(q.xa.l2p(it.root[0]) - q.px, q.ya.l2p(it.root[1]) - q.py));
+    if (best && d <= HIT) {
+      ev.preventDefault(); ev.stopPropagation(); rl.setPointerCapture(ev.pointerId);
+      FROZEN.rl = { x: rl._fullLayout.xaxis.range.slice(), y: rl._fullLayout.yaxis.range.slice() };
+      drag = { kind: 'rl', rowIdx: best.rowIdx, conj: best.root[1] < 0 };
+    } else drag = { kind: 'rlclick', x0: ev.clientX, y0: ev.clientY };
+  }, true);
+  rl.addEventListener('pointermove', (ev) => {
+    if (drag && drag.kind === 'rl') {
+      const q = pointerData(rl, ev); if (!q) return;
+      rowFromRoot(state.ctrl.rows[drag.rowIdx], q.x, drag.conj ? -q.y : q.y);
+      ctrlChanged();
+    } else if (!drag && CS) {
+      const q = pointerData(rl, ev), layer = rl.querySelector('.nsewdrag');
+      if (!q || !layer) return;
+      const { d } = nearest(draggableRoots(), (it) => Math.hypot(q.xa.l2p(it.root[0]) - q.px, q.ya.l2p(it.root[1]) - q.py));
+      layer.style.cursor = q.inside && d <= HIT ? 'grab' : '';
+    }
+  });
+  rl.addEventListener('pointerup', (ev) => {
+    if (drag && drag.kind === 'rlclick' && Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0) <= CLICK_TOL) {
+      drag = null;
+      const q = pointerData(rl, ev);
+      if (q && q.inside && LOC.xs.length) {
+        let bi = -1, bd2 = Infinity;
+        for (let i = 0; i < LOC.xs.length; i++) { const dd = Math.hypot(q.xa.l2p(LOC.xs[i]) - q.px, q.ya.l2p(LOC.ys[i]) - q.py); if (dd < bd2) { bd2 = dd; bi = i; } }
+        if (bi >= 0 && bd2 <= LOCUS_HIT && isFinite(LOC.ks[bi])) setGainDb(LOC.ks[bi]);
+      }
+      return;
+    }
+    if (drag && drag.kind === 'rlclick') { drag = null; return; }
+    if (drag && drag.kind === 'rl') endDrag();
+  });
+  rl.addEventListener('pointercancel', () => { if (drag && drag.kind === 'rlclick') drag = null; else endDrag(); });
+
+  // Bode: marcadores dos fatores do controlador e curva de módulo de T
+  const bodeHits = (q, q2) => {
+    const f = fu(), hits = [];
+    state.ctrl.rows.forEach((row, i) => {
+      if (!row.en || !PZ_TYPES[row.type].f || CS.bad.has(i)) return;
+      const v = R.frT(row.w), lx = Math.log10(row.w * f);
+      hits.push({ i, d: Math.min(Math.hypot(q.xa.l2p(lx) - q.px, q.ya.l2p(v.db) - q.py), Math.hypot(q2.xa.l2p(lx) - q2.px, q2.ya.l2p(v.ph) - q2.py)) });
+    });
+    return hits.sort((a, b) => a.d - b.d)[0];
+  };
+  bd.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0 || !CS || !R.frT) return;
+    const q = pointerData(bd, ev), q2 = pointerData(bd, ev, 'xaxis2', 'yaxis2'); if (!q || !q2) return;
+    if (!q.inside && !q2.inside) return;
+    const h = bodeHits(q, q2);
+    const freeze = () => { FROZEN.bode = { x: bd._fullLayout.xaxis.range.slice(), y: bd._fullLayout.yaxis.range.slice(), y2: bd._fullLayout.yaxis2.range.slice() }; };
+    if (h && h.d <= HIT) {
+      ev.preventDefault(); ev.stopPropagation(); bd.setPointerCapture(ev.pointerId); freeze();
+      drag = { kind: 'bodepz', rowIdx: h.i };
+      return;
+    }
+    if (q.inside) {   // perto da curva de módulo de T: arrastar muda o ganho
+      const w = Math.pow(10, q.x) / fu(), db = R.frT(w).db;
+      if (Math.abs(q.ya.l2p(db) - q.py) <= HIT) {
+        ev.preventDefault(); ev.stopPropagation(); bd.setPointerCapture(ev.pointerId); freeze();
+        drag = { kind: 'gain', y0: q.y, kdb0: state.ctrl.kdb };
+      }
+    }
+  }, true);
+  bd.addEventListener('pointermove', (ev) => {
+    if (drag && drag.kind === 'bodepz') {
+      const q = pointerData(bd, ev); if (!q) return;
+      const row = state.ctrl.rows[drag.rowIdx], nyq = P.discrete ? 0.999 * Math.PI / P.Ts : Infinity;
+      row.w = Math.min(Math.max(Math.pow(10, q.x) / fu(), 1e-12), nyq);
+      ctrlChanged();
+    } else if (drag && drag.kind === 'gain') {
+      const q = pointerData(bd, ev); if (!q) return;
+      setGainDb(drag.kdb0 + (q.y - drag.y0), false);
+    } else if (!drag && CS && R.frT) {
+      const q = pointerData(bd, ev), q2 = pointerData(bd, ev, 'xaxis2', 'yaxis2');
+      const layers = bd.querySelectorAll('.nsewdrag'); if (!q || !q2 || !layers.length) return;
+      const h = bodeHits(q, q2);
+      let cur = '';
+      if (h && h.d <= HIT) cur = 'ew-resize';
+      else if (q.inside) { const db = R.frT(Math.pow(10, q.x) / fu()).db; if (Math.abs(q.ya.l2p(db) - q.py) <= HIT) cur = 'ns-resize'; }
+      layers.forEach((l) => { l.style.cursor = cur; });
+    }
+  });
+  const bodeEnd = () => { if (drag && (drag.kind === 'bodepz' || drag.kind === 'gain')) endDrag(); };
+  bd.addEventListener('pointerup', bodeEnd);
+  bd.addEventListener('pointercancel', bodeEnd);
+}
+/** Ganho em dB (sinal mantido), ampliando a faixa do controle deslizante se preciso. */
+function setGainDb(kdb, sync = true) {
+  const c = state.ctrl;
+  c.kdb = +kdb.toFixed(4);
+  if (c.kdb < Math.min(c.kmin, c.kmax)) c.kmin = Math.floor(c.kdb / 10) * 10;
+  if (c.kdb > Math.max(c.kmin, c.kmax)) c.kmax = Math.ceil(c.kdb / 10) * 10;
+  if (sync) syncGainUI(); else document.getElementById('kdb').value = +c.kdb.toFixed(2);
+  schedule(LV_GAIN);
 }
 
 /* ------------------------- ciclo de atualização ------------------------- */
@@ -1166,6 +1309,6 @@ window.siso = api;
 
 /* ------------------------- início ------------------------- */
 loadFromHash();
-bindGlobalUI(); bindPlantUI(); bindParamsUI(); bindCtrlUI(); bindReqUI(); bindDistUI();
+bindGlobalUI(); bindPlantUI(); bindParamsUI(); bindCtrlUI(); bindReqUI(); bindDistUI(); bindPlotInteraction();
 setupProjects();
 schedule(LV_PLANT);

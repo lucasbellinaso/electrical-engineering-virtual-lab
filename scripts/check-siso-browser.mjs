@@ -60,7 +60,7 @@ async function open(url) {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.navigate', { url });
   const until = async (expr, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await ev(expr)) return; } catch { /* ainda carregando */ } await sleep(50); } throw new Error('tempo esgotado: ' + expr); };
-  return { ev, until, errors, close: () => ws.close() };
+  return { ev, cdp, until, errors, close: () => ws.close() };
 }
 
 const results = [];
@@ -157,6 +157,39 @@ try {
     assert(JSON.stringify(r.traces) === '[2,1,1]', JSON.stringify(r.traces));   // Bode: módulo e fase
     assert(r.grid === 9 && r.mcCount === 20 && r.mcSame, JSON.stringify(r));
     assert(r.err === 'TypeError' && r.rowsShown === 4, `${r.err} ${r.rowsShown}`);
+  });
+
+  await check('interação: arrastar zero no lugar das raízes e no Bode, clicar no lugar para K e arrastar o ganho', async () => {
+    const mouse = async (type, x, y) => app.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const dragTo = async (a, b) => { await mouse('mousePressed', a.x, a.y); for (let k = 1; k <= 5; k++) await mouse('mouseMoved', a.x + (b.x - a.x) * k / 5, a.y + (b.y - a.y) * k / 5); await mouse('mouseReleased', b.x, b.y); await app.ev('new Promise(r=>setTimeout(r,200))'); };
+    const px = (id, xv, yv, xn = 'xaxis', yn = 'yaxis') => app.ev(`(()=>{const gd=document.getElementById('${id}');gd.scrollIntoView({block:'center'});const L=gd._fullLayout,r=gd.getBoundingClientRect();return {x:r.left+L.${xn}._offset+L.${xn}.l2p(${xv}),y:r.top+L.${yn}._offset+L.${yn}.l2p(${yv})};})()`);
+    await app.ev(`(()=>{const s=window.siso; s.reset(); s.setConfig({funit:'rad', plant:{num:'1', den:'s^2 + s + 1'}, ctrl:{rows:[{type:'integrator'},{type:'real zero', w:1}], kdb:0, sign:1}}); return new Promise(r=>setTimeout(r,300));})()`);
+    // 1) zero em s = −1 arrastado até s = −3 no lugar das raízes
+    const a = await px('plotRL', -1, 0), b = await px('plotRL', -3, 0);
+    await dragTo(a, b);
+    const w1 = await app.ev('window.siso.getConfig().ctrl.rows[1].w');
+    assert(Math.abs(w1 - 3) < 0.15, `zero após arraste no lugar das raízes: ${w1}`);
+    // 2) clique sobre um ponto do lugar escolhe o K desse ponto
+    const loc = await app.ev(`(()=>{const gd=document.getElementById('plotRL'), L=gd._fullLayout, tr=gd.data.find(d=>d.name==='lugar das raízes');
+      const inR=(v,r)=>v>Math.min(...r)&&v<Math.max(...r); const i=tr.x.findIndex((x,k)=>tr.customdata[k]>5&&tr.customdata[k]<15&&inR(x,L.xaxis.range)&&inR(tr.y[k],L.yaxis.range)&&Math.abs(tr.y[k])>0.2);
+      return {x:tr.x[i], y:tr.y[i], k:tr.customdata[i]};})()`);
+    const c = await px('plotRL', loc.x, loc.y);
+    await mouse('mousePressed', c.x, c.y); await mouse('mouseReleased', c.x, c.y); await app.ev('new Promise(r=>setTimeout(r,200))');
+    const kdb = await app.ev('window.siso.getConfig().ctrl.kdb');
+    assert(Math.abs(kdb - loc.k) < 0.05, `K pelo clique: ${kdb} dB, esperado perto de ${loc.k} dB`);
+    // 3) zero no Bode (fase) arrastado de ω = 3 para ω = 10 rad/s
+    const ph = await app.ev(`(()=>{const tr=document.getElementById('plotBode').data.find(d=>d.name==='T (malha aberta)'&&d.yaxis==='y2'); let i=0,b=Infinity; tr.x.forEach((x,k)=>{const d=Math.abs(Math.log10(x)-Math.log10(${w1}));if(d<b){b=d;i=k;}}); return tr.y[i];})()`);
+    const d0 = await px('plotBode', Math.log10(w1), ph, 'xaxis2', 'yaxis2'), d1 = { x: (await px('plotBode', 1, ph, 'xaxis2', 'yaxis2')).x, y: d0.y };
+    await dragTo(d0, d1);
+    const w2 = await app.ev('window.siso.getConfig().ctrl.rows[1].w');
+    assert(Math.abs(Math.log10(w2) - 1) < 0.03, `zero após arraste no Bode: ${w2}`);
+    // 4) curva de módulo de T arrastada 10 dB para cima: ganho +10 dB
+    const k0 = await app.ev('window.siso.getConfig().ctrl.kdb');
+    const mg = await app.ev(`(()=>{const tr=document.getElementById('plotBode').data.find(d=>d.name==='T (malha aberta)'&&d.yaxis==='y'); const i=Math.floor(tr.x.length*0.3); return {lx:Math.log10(tr.x[i]), db:tr.y[i]};})()`);
+    const g0 = await px('plotBode', mg.lx, mg.db), g1 = await px('plotBode', mg.lx, mg.db + 10);
+    await dragTo(g0, g1);
+    const k1 = await app.ev('window.siso.getConfig().ctrl.kdb');
+    assert(Math.abs(k1 - k0 - 10) < 0.3, `ganho: ${k0} → ${k1}`);
   });
 
   await check('link #c= da configuração atual reabre a mesma configuração', async () => {

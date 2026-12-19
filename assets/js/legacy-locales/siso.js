@@ -1040,6 +1040,10 @@ export const messages = {
   "Use os nomes dos parâmetros na planta, no sensor e no atraso, por exemplo Vin/(L*C s^2 + L/R s + 1); separe parâmetro e s com * ou espaço. O controle deslizante move o valor nominal entre o mínimo e o máximo. A família aparece em traço fino nos gráficos e as métricas mostram o pior caso; o ✓ exige que todas as plantas atendam ao requisito.": [
     "Use the parameter names in the plant, the sensor and the delay, for example Vin/(L*C s^2 + L/R s + 1); separate a parameter from s with * or a space. The slider moves the nominal value between the minimum and the maximum. The family is drawn with thin lines in the plots and the metrics show the worst case; the ✓ requires every plant to meet the requirement.",
     "Use los nombres de los parámetros en la planta, el sensor y el retardo, por ejemplo Vin/(L*C s^2 + L/R s + 1); separe parámetro y s con * o espacio. El control deslizante mueve el valor nominal entre el mínimo y el máximo. La familia aparece con trazo fino en los gráficos y las métricas muestran el peor caso; el ✓ exige que todas las plantas cumplan el requisito."
+  ],
+  "Nos gráficos: arraste os polos e zeros do controlador no lugar das raízes (real: frequência; complexos: frequência e amortecimento) ou na horizontal no Bode; arraste a curva de módulo de T na vertical para mudar o ganho; clique perto do lugar das raízes para escolher o K daquele ponto.": [
+    "In the plots: drag the controller poles and zeros in the root locus (real: frequency; complex: frequency and damping) or horizontally in the Bode plot; drag the magnitude curve of T vertically to change the gain; click near the root locus to choose the K of that point.",
+    "En los gráficos: arrastre los polos y ceros del controlador en el lugar de las raíces (real: frecuencia; complejos: frecuencia y amortiguamiento) o en horizontal en el Bode; arrastre la curva de módulo de T en vertical para cambiar la ganancia; haga clic cerca del lugar de las raíces para elegir la K de ese punto."
   ]
 };
 
