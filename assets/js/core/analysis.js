@@ -34,10 +34,10 @@
  *   Cancelamento aproximado pode deixar um resíduo de ordem tol.
  * - margin varre ω numa grade logarítmica de 4000 pontos e refina cada cruzamento por bisseção.
  *   A faixa é [1e-4, 1e4] vezes as magnitudes não nulas de polos e zeros (discreto: [1e-6, π/dt]).
- *   Não reutiliza control.margins: ela soma fases de fatores (makeFR). Verificado com
- *   L = 20(s² − 2s + 5)/((s+1)(s+2)(s+3)): control.margins aponta cruzamento de fase em ω = 2,0,
- *   onde Im(L) = 2,23 (o salto de atan2 do zero 1 ± 2j ocorre exatamente ali); o cruzamento
- *   real está em ω ≈ 1,6255 (Im L ≈ 0, Re L < 0). Aqui |L| e Im(L) são avaliados diretamente.
+ *   Não reutiliza control.margins: ela soma fases de fatores (makeFR). Até 19/12/2026 o salto de
+ *   atan2 de raízes no semiplano direito gerava cruzamentos espúrios (L = 20(s² − 2s + 5)/((s+1)(s+2)(s+3)):
+ *   ω = 2,0 em vez de ω ≈ 1,6255); makeFR agora torna a fase contínua, e as duas funções concordam
+ *   (teste aleatório em core-control). Aqui |L| e Im(L) são avaliados diretamente.
  * - gangof4 usa aritmética complexa local com pares [re, im] (complex.js usa {re, im}).
  *
  * Erros: TypeError para tipo incorreto; RangeError para valor ou forma inválidos

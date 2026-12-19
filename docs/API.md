@@ -1137,10 +1137,14 @@ defeituosas, repetidas, mal escaladas e simétricas) e por propriedades (A·V = 
 Convenções que diferem do control de propósito: `lsim` contínuo usa ZOH (o control interpola a entrada
 linearmente, FOH; coincide com `scipy.signal.lsim(interp=True)`); `impulse` discreto usa delta de
 Kronecker (o control usa impulso de área unitária, `u[0] = 1/dt`); em `stepinfo`, `settlingMin/Max` seguem
-o control (mínimo e máximo de y a partir do fim da subida, limitados por yfinal). `margin` não reutiliza
-`control.margins`, porque este, portado verbatim do SISO, acusa cruzamento de fase espúrio
-quando o atan2 salta (zero de fase não mínima); o caso está coberto por teste e a função do
-SISO original permanece intacta.
+o control (mínimo e máximo de y a partir do fim da subida, limitados por yfinal). `margin` avalia L
+diretamente e não reutiliza `control.margins`. Desde 19/12/2026, `control.makeFR` soma ∓2π
+após cada ponto em que o atan2 de um fator saltava (raízes no semiplano direito com Im > 0;
+no discreto, fora da região à esquerda do ponto do círculo na mesma altura), tornando a fase
+contínua; sem esses pontos o resultado é idêntico ao original. Com isso `control.margins` deixou
+de acusar cruzamentos de fase espúrios e concorda com `margin` (teste aleatório com 300
+sistemas em core-control; o método do original divergia em cerca de 64% deles). O original
+fornecido do SISO permanece intacto.
 
 Diferenças deliberadas: `logspace(a,b,1)` devolve `[10^b]` (o SISO devolve NaN);
 `mean`/`std` de vetor vazio lançam erro (MATLAB devolve NaN); `dcgain` devolve ±Infinity

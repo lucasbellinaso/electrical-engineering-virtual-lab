@@ -52,12 +52,59 @@ test('pade idêntico ao original', () => {
   for (const T of [0.05, 0.5, 2]) for (const N of [1, 2, 3, 4]) assert.deepEqual(C.pade(T, N), siso.pade(T, N));
 });
 
-test('makeFR idêntico ao original (contínuo e discreto)', () => {
+// makeFR torna a fase contínua onde o atan2 do original saltava 2π (raízes no semiplano direito
+// com Im > 0; no discreto, à direita do ponto do círculo na mesma altura). A magnitude é idêntica;
+// a fase difere do original por múltiplos inteiros de 360°, e só depois de um cruzamento.
+test('makeFR: magnitude idêntica e fase igual ao original a menos de múltiplos de 360°', () => {
   for (const c of frCases) {
     const ref = siso.makeFR(c.z, c.p, c.k, c.disc, c.Ts, c.delay);
     const got = C.makeFR(c.z, c.p, c.k, c.disc, c.Ts, c.delay);
-    for (const w of W) assert.deepEqual(got(w), ref(w), `${c.name} w=${w}`);
+    for (const w of W) {
+      const a = got(w), b = ref(w), turns = (a.ph - b.ph) / 360;
+      assert.equal(a.db, b.db, `${c.name} w=${w}`);
+      assert.ok(Math.abs(turns - Math.round(turns)) < 1e-9, `${c.name} w=${w}: ${a.ph} vs ${b.ph}`);
+      // Sem raízes que provoquem salto antes de w, o resultado é idêntico ao original.
+      if (c.name !== 'discreto' || w * c.Ts < Math.PI - Math.asin(0.5)) assert.deepEqual(a, b, `${c.name} w=${w}`);
+    }
   }
+});
+
+test('makeFR: fase contínua com zeros e polos no semiplano direito e fora do círculo unitário', () => {
+  const cases = [
+    {z: [[1, 2], [1, -2]], p: [[-1, 0], [-2, 0], [-3, 0]], disc: false, w: [1e-2, 1e2]},
+    {z: [[0.5, 3], [0.5, -3]], p: [[2, 1], [2, -1], [-1, 0]], disc: false, w: [1e-2, 1e2]},
+    {z: [[1.2, 0.6], [1.2, -0.6]], p: [[0.5, 0.5], [0.5, -0.5], [0.9, 0]], disc: true, Ts: 0.1, w: [1e-2, 0.9999 * Math.PI / 0.1]},
+    {z: [[0.3, 0.9], [0.3, -0.9]], p: [[1.5, 0.4], [1.5, -0.4], [0.2, 0]], disc: true, Ts: 0.05, w: [1e-2, 0.9999 * Math.PI / 0.05]},
+  ];
+  for (const c of cases) {
+    const fr = C.makeFR(c.z, c.p, 1, c.disc, c.Ts);
+    const n = 20000, ws = Array.from({length: n}, (_, i) => c.w[0] * Math.pow(c.w[1] / c.w[0], i / (n - 1)));
+    let prev = fr(ws[0]).ph;
+    for (const w of ws.slice(1)) { const ph = fr(w).ph; assert.ok(Math.abs(ph - prev) < 20, `salto de ${ph - prev}° em w=${w}`); prev = ph; }
+    // A fase continua sendo o ângulo de L(jω) (ou L(e^{jωTs})), a menos de 360°.
+    for (const w of [ws[100], ws[9000], ws[19000]]) {
+      const x = c.disc ? [Math.cos(w * c.Ts), Math.sin(w * c.Ts)] : [0, w];
+      let ang = 0;
+      for (const z of c.z) ang += Math.atan2(x[1] - z[1], x[0] - z[0]);
+      for (const p of c.p) ang -= Math.atan2(x[1] - p[1], x[0] - p[0]);
+      const turns = (fr(w).ph - ang * R2D) / 360;
+      assert.ok(Math.abs(turns - Math.round(turns)) < 1e-9, `w=${w}`);
+    }
+  }
+});
+
+test('margins: zero complexo no semiplano direito não gera cruzamento de fase espúrio', () => {
+  // L = 20(s² − 2s + 5)/((s+1)(s+2)(s+3)): o original apontava cruzamento em ω = 2 (salto do zero 1 ± 2j).
+  // Cruzamento real: Im L = 0 e Re L < 0 em ω ≈ 1,6255; margem de ganho = −20·log10|L|.
+  const z = [[1, 2], [1, -2]], p = [[-1, 0], [-2, 0], [-3, 0]];
+  const m = C.margins(C.makeFR(z, p, 20, false), 1e-3, 1e3);
+  const L = (w) => { let re = 20, im = 0; const mul = (a, b, inv) => { const d = inv ? a * a + b * b : 1; const [x, y] = inv ? [a / d, -b / d] : [a, b]; [re, im] = [re * x - im * y, re * y + im * x]; };
+    for (const r of z) mul(-r[0], w - r[1], false); for (const r of p) mul(-r[0], w - r[1], true); return [re, im]; };
+  const v = L(m.gm.w);
+  near(v[1], 0, 1e-9 * Math.hypot(...v));
+  assert.ok(v[0] < 0);
+  near(m.gm.gm, -20 * Math.log10(Math.hypot(...v)), 1e-9);
+  assert.ok(Math.abs(m.gm.w - 2) > 0.1, `cruzamento em ${m.gm.w}`);
 });
 
 test('margins idêntico ao original (contínuo e discreto)', () => {
@@ -182,4 +229,27 @@ test('entradas inválidas lançam TypeError/RangeError', () => {
   assert.throws(() => C.dcgain([1, 'a'], [1]), TypeError);
   assert.throws(() => C.evalTF([1], [1], 'a'), TypeError);
   assert.throws(() => C.evalTF([1, NaN], [1], [0, 1]), RangeError);
+});
+
+test('margins concorda com analysis.margin (avaliação direta de L) em sistemas aleatórios', async () => {
+  // Raízes complexas nos dois semiplanos (contínuo) e dentro/fora do círculo unitário (discreto).
+  // Antes da correção de continuidade da fase, o método do original divergia em ~64% destes casos.
+  const A = await import('../assets/js/core/analysis.js'), Pm = await import('../assets/js/core/polynomial.js');
+  let s = 12345; const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  let tot = 0;
+  for (let it = 0; it < 300; it++) {
+    const disc = it % 2 === 1, Ts = 0.1;
+    const mk = (n) => { const r = []; for (let i = 0; i < n; i++) { if (rnd() < 0.5) { const re = (rnd() * 4 - 2) * (disc ? 0.4 : 1), im = rnd() * 3 * (disc ? 0.3 : 1); r.push([disc ? re + 0.3 : re, im], [disc ? re + 0.3 : re, -im]); } else r.push([disc ? rnd() * 2 - 0.8 : rnd() * 6 - 4, 0]); } return r; };
+    const z = mk(1 + Math.floor(rnd() * 2)), p = mk(2 + Math.floor(rnd() * 2));
+    if (z.length >= p.length) continue;
+    const k = (rnd() * 20 + 0.5) * (rnd() < 0.2 ? -1 : 1);
+    const num = Pm.pscale(Pm.polyFromRoots(z), k), den = Pm.polyFromRoots(p);
+    let a; try { a = A.margin(disc ? {num, den, dt: Ts} : {num, den}); } catch { continue; }
+    const m = C.margins(C.makeFR(z, p, k, disc, Ts), 1e-4, disc ? 0.9999 * Math.PI / Ts : 1e4);
+    const gmA = Number.isFinite(a.gm) ? 20 * Math.log10(a.gm) : Infinity;
+    if (Number.isFinite(gmA)) near(m.gm.gm, gmA, 1e-6 * Math.max(1, Math.abs(gmA)), `gm caso ${it}`); else assert.equal(m.gm.gm, Infinity, `gm caso ${it}`);
+    if (Number.isFinite(a.pm)) near(m.pm.pm, a.pm, 1e-6, `pm caso ${it}`); else assert.equal(m.pm.pm, Infinity, `pm caso ${it}`);
+    tot++;
+  }
+  assert.ok(tot > 200, `casos: ${tot}`);
 });

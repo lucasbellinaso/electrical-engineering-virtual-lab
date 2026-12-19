@@ -191,7 +191,15 @@ export function pade(T, N) {
 }
 
 /* ------------------------- resposta em frequência ------------------------- */
-// Fase calculada como soma de ângulos dos fatores → contínua, sem "unwrap".
+// Fase calculada como soma de ângulos dos fatores, sem "unwrap" numa grade.
+// O ângulo de (x − r), com x = jω (contínuo) ou e^{jωTs} (discreto, ωTs ∈ [0, π]), salta 2π
+// no atan2 quando x passa à esquerda de r na horizontal (Re x < Re r, Im x = Im r). Isso só
+// ocorre para raízes no semiplano direito com Im r > 0 (contínuo) ou com 0 < Im r ≤ 1 e
+// Re r > cos θ no cruzamento (discreto). A correção soma ∓2π a partir de cada cruzamento,
+// tornando a fase contínua em ω. Sem esses cruzamentos o resultado é idêntico ao original
+// do SISO; com eles, o original tinha saltos de ±360° que geravam margens de ganho espúrias
+// (por exemplo, zeros 1 ± 2j: cruzamento falso em ω = 2). Raízes sobre o eixo jω (ou sobre
+// o círculo unitário) mantêm o salto real de 180°.
 export function makeFR(zeros, poles, k, discrete, Ts, delay = 0) {
   if (!Array.isArray(zeros)) throw new TypeError('zeros deve ser array de [re, im]');
   if (!Array.isArray(poles)) throw new TypeError('poles deve ser array de [re, im]');
@@ -204,12 +212,25 @@ export function makeFR(zeros, poles, k, discrete, Ts, delay = 0) {
   finite(delay, 'delay');
   if (delay < 0) throw new RangeError('delay deve ser ≥ 0');
   const lk = Math.log10(Math.abs(k)), phk = k < 0 ? -180 : 0;
+  // Cruzamentos que fazem o atan2 saltar: {w (rad/s), d (correção em rad após w)}; sinal ±1 (zero/polo).
+  const jumps = [];
+  const addJumps = (r, sign) => {
+    const [pr, pi] = r;
+    if (!discrete) { if (pr > 0 && pi > 0) jumps.push({ w: pi, d: -2 * Math.PI * sign }); return; }
+    if (!(pi > 0 && pi <= 1)) return;
+    const t1 = Math.asin(pi), t2 = Math.PI - t1;
+    if (Math.cos(t1) < pr) jumps.push({ w: t1 / Ts, d: -2 * Math.PI * sign });   // Im(x − r) passa de − a +
+    if (Math.cos(t2) < pr) jumps.push({ w: t2 / Ts, d: 2 * Math.PI * sign });    // Im(x − r) passa de + a −
+  };
+  zeros.forEach(z => addJumps(z, 1));
+  poles.forEach(p => addJumps(p, -1));
   return function (w) {
     let lm = lk, ph = 0;
     let xr, xi;
     if (discrete) { xr = Math.cos(w * Ts); xi = Math.sin(w * Ts); } else { xr = 0; xi = w; }
     for (const z of zeros) { const a = xr - z[0], b = xi - z[1]; lm += 0.5 * Math.log10(a * a + b * b); ph += Math.atan2(b, a); }
     for (const p of poles) { const a = xr - p[0], b = xi - p[1]; lm -= 0.5 * Math.log10(a * a + b * b); ph -= Math.atan2(b, a); }
+    for (const j of jumps) if (w >= j.w) ph += j.d;
     return { db: 20 * lm, ph: phk + ph * R2D - (discrete ? 0 : w * delay * R2D) };
   };
 }

@@ -621,9 +621,9 @@ export const messages = {
     "Gp (plant)",
     "Gp (planta)"
   ],
-  "Gc·K (controlador)": [
-    "Gc·K (controller)",
-    "Gc·K (controlador)"
+  "Gc (controlador)": [
+    "Gc (controller)",
+    "Gc (controlador)"
   ],
   "y (malha fechada)": [
     "y (closed loop)",
@@ -948,6 +948,22 @@ export const messages = {
   "Constantes de erro estático da malha aberta T, para o erro na entrada do controlador (referência menos medição). Degrau: 1/(1 + Kp); rampa: 1/Kv; parábola: 1/Ka. O tipo N é o número de integradores de T (polos em s = 0, ou em z = 1 no discreto). Valem somente com a malha fechada estável; com sensor de ganho DC unitário, é o erro na saída y.": [
     "Static error constants of the open loop T, for the error at the controller input (reference minus measurement). Step: 1/(1 + Kp); ramp: 1/Kv; parabola: 1/Ka. The type N is the number of integrators in T (poles at s = 0, or at z = 1 in discrete time). Valid only when the closed loop is stable; with a sensor of unit DC gain, it is the error at the output y.",
     "Constantes de error estático del lazo abierto T, para el error a la entrada del controlador (referencia menos medición). Escalón: 1/(1 + Kp); rampa: 1/Kv; parábola: 1/Ka. El tipo N es el número de integradores de T (polos en s = 0, o en z = 1 en tiempo discreto). Son válidas solo con el lazo cerrado estable; con un sensor de ganancia DC unitaria, es el error en la salida y."
+  ],
+  ", com o ganho K incluído em G": [
+    ", with the gain K included in G",
+    ", con la ganancia K incluida en G"
+  ],
+  "Código EEVL Scripts": [
+    "EEVL Scripts code",
+    "Código de EEVL Scripts"
+  ],
+  "Copiar EEVL Scripts": [
+    "Copy EEVL Scripts",
+    "Copiar EEVL Scripts"
+  ],
+  "Reproduz no EEVL Scripts a planta, o sensor e o controlador projetado, as margens, os polos de malha fechada e a resposta ao degrau.": [
+    "Reproduces in EEVL Scripts the plant, the sensor and the designed controller, the margins, the closed-loop poles and the step response.",
+    "Reproduce en EEVL Scripts la planta, el sensor y el controlador diseñado, los márgenes, los polos de lazo cerrado y la respuesta al escalón."
   ]
 };
 

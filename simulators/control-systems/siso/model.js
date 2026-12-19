@@ -373,3 +373,32 @@ export function errorConstants(num, den, discrete, Ts) {
   const kp = type === 0 ? KN : Infinity, kv = type === 0 ? 0 : type === 1 ? KN : Infinity, ka = type < 2 ? 0 : type === 2 ? KN : Infinity;
   return { type, kp, kv, ka, step: 1 / (1 + kp), ramp: 1 / kv, parabola: 1 / ka };
 }
+
+/* ------------------------- código para o EEVL Scripts ------------------------- */
+// Reproduz no EEVL Scripts a planta, o sensor e o controlador projetado (com K), a malha aberta
+// T = Gc·Gp·Gf e a malha fechada r → y. Coeficientes em ordem decrescente, com 8 algarismos.
+// O EEVL Scripts não representa atraso puro: o atraso contínuo entra pela mesma aproximação de
+// Padé usada no lugar das raízes e nas simulações do app (o Bode e as margens do app usam o
+// atraso exato). No discreto, o atraso entra como z^(−d). Com 'zoh', a planta contínua é
+// discretizada por c2d no próprio EEVL Scripts.
+export function eevlScriptsCode(o) {
+  const arr = (p) => '[' + ptrim(p).map(fmtN).join(' ') + ']';
+  const disc = o.domain !== 'c', tsA = disc ? ', Ts' : '';
+  let c = '% Gerado pelo SISO Design App (EEVL) para o EEVL Scripts\n';
+  if (disc) c += `Ts = ${fmtN(o.Ts)};   % período de amostragem (s)\n`;
+  c += `Gc = tf(${arr(o.gc.num)}, ${arr(o.gc.den)}${tsA});   % controlador, com o ganho K = ${fmtN(o.K)}\n`;
+  if (o.domain === 'c') {
+    c += `Gp = tf(${arr(o.plant.num)}, ${arr(o.plant.den)});   % planta\n`;
+    if (o.delay > 0 && o.pade) c += `% atraso de ${fmtN(o.delay)} s aproximado por Padé de ordem ${o.padeOrder} (o Bode e as margens do app usam o atraso exato)\nGp = Gp*tf(${arr(o.pade.num)}, ${arr(o.pade.den)});\n`;
+  } else if (o.domain === 'zoh') c += `Gp = c2d(tf(${arr(o.plant.num)}, ${arr(o.plant.den)}), Ts);   % planta contínua discretizada com ZOH\n`;
+  else c += `Gp = tf(${arr(o.plant.num)}, ${arr(o.plant.den)}, Ts);   % planta\n`;
+  if (disc && o.delaySamples > 0) c += `Gp = Gp*tf(1, ${arr([1, ...new Array(o.delaySamples).fill(0)])}, Ts);   % atraso de ${o.delaySamples} amostra(s)\n`;
+  c += `Gf = tf(${arr(o.sensor.num)}, ${arr(o.sensor.den)}${tsA});   % sensor / filtro de medição\n`;
+  c += 'T = Gc*Gp*Gf;              % malha aberta\n';
+  c += 'MF = feedback(Gc*Gp, Gf);  % malha fechada, r -> y\n';
+  c += '[Gm, Pm, Wcg, Wcp] = margin(T)   % Gm absoluta (em dB: 20*log10(Gm)); frequências em rad/s\n';
+  c += 'p = pole(MF)\n';
+  c += 'S = stepinfo(MF)   % definições do stepinfo (subida 10–90%), diferentes das métricas do app\n';
+  c += 'step(MF)\n';
+  return c;
+}

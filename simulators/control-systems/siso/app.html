@@ -145,7 +145,7 @@
       <circle cx="380" cy="40" r="2.5" fill="#333"/>
       <text x="4" y="44">r</text>
       <text x="76" y="35" class="lbl">e</text>
-      <text x="107" y="45">G<tspan baseline-shift="sub" font-size="9">c</tspan>·K</text>
+      <text x="113" y="45">G<tspan baseline-shift="sub" font-size="9">c</tspan></text>
       <text x="158" y="35" class="lbl">u<tspan baseline-shift="sub" font-size="8">c</tspan></text>
       <text x="195" y="16" class="lbl">d<tspan baseline-shift="sub" font-size="8">u</tspan></text>
       <text x="206" y="35" class="lbl">u</text>
@@ -160,7 +160,7 @@
       <text x="38" y="62">−</text>
       <text x="40" y="33">+</text>
     </svg>
-    <div class="hint">Malha aberta: T = G<sub>c</sub>·K·G<sub>p</sub>·G<sub>f</sub>. Entradas: referência r e distúrbios d<sub>u</sub>, d<sub>y</sub>, d<sub>m</sub>.</div>
+    <div class="hint">Malha aberta: T = G<sub>c</sub>·G<sub>p</sub>·G<sub>f</sub>, com o ganho K incluído em G<sub>c</sub>. Entradas: referência r e distúrbios d<sub>u</sub>, d<sub>y</sub>, d<sub>m</sub>.</div>
 
     <div class="field"><label for="preset">Exemplo</label>
       <select id="preset"><option value="">— escolher um exemplo —</option></select></div>
@@ -258,13 +258,17 @@
     <h3>Controlador</h3>
     <div class="tfbox" id="infoGc"></div>
     <div class="hint" id="infoGcZpk"></div>
-    <h3>Malha aberta T = G<sub>c</sub>·K·G<sub>p</sub>·G<sub>f</sub></h3>
+    <h3>Malha aberta T = G<sub>c</sub>·G<sub>p</sub>·G<sub>f</sub></h3>
     <div class="tfbox" id="infoT"></div>
     <h3>Polos de malha fechada</h3>
     <div class="tfbox" id="infoCL" style="white-space:normal"></div>
     <h3>Erro em regime permanente</h3>
     <div class="tfbox" id="infoErr" style="white-space:normal"></div>
     <div class="hint">Constantes de erro estático da malha aberta T, para o erro na entrada do controlador (referência menos medição). Degrau: 1/(1 + Kp); rampa: 1/Kv; parábola: 1/Ka. O tipo N é o número de integradores de T (polos em s = 0, ou em z = 1 no discreto). Valem somente com a malha fechada estável; com sensor de ganho DC unitário, é o erro na saída y.</div>
+    <h3>Código EEVL Scripts</h3>
+    <pre class="code" id="codeS"></pre>
+    <button id="copyS">Copiar EEVL Scripts</button>
+    <div class="hint">Reproduz no EEVL Scripts a planta, o sensor e o controlador projetado, as margens, os polos de malha fechada e a resposta ao degrau.</div>
     <h3>Código MATLAB</h3>
     <pre class="code" id="codeM"></pre>
     <h3>Código Python (python-control)</h3>

@@ -115,3 +115,43 @@ test('tipo do sistema e constantes de erro: casos analíticos', () => {
   r = ec(P.num, P.den, true, 0.1);
   assert.equal(r.type, 1); assert.ok(Math.abs(r.kv - 1) < 1e-9, r.kv);
 });
+
+test('código EEVL Scripts reproduz polos de malha fechada e margem de fase do app', async () => {
+  const { runScript } = await import('./helpers/run-script.mjs');
+  const Pm = await import('../assets/js/core/polynomial.js'), C = await import('../assets/js/core/control.js');
+  const cases = [
+    {domain: 'c', plant: {num: '1', den: 's^2 + s + 1'}, gc: {num: [2, 2], den: [1, 0]}},
+    {domain: 'c', plant: {num: '1 - s', den: '(s + 1)(s + 2)', fden: '0.05 s + 1'}, gc: {num: [-0.3, -0.6], den: [1, 0]}},
+    {domain: 'c', plant: {num: '1', den: 's + 1', delay: 0.5, pade: 4}, gc: {num: [0.5, 0.5], den: [1, 0]}},
+    {domain: 'zoh', plant: {num: '1', den: 's(0.5s + 1)', Ts: 0.1, delay: 0.2}, gc: {num: [2, -1.8], den: [1, -0.5]}},
+    {domain: 'd', plant: {num: '0.1', den: 'z - 0.9', Ts: 0.1, fnum: '1', fden: 'z'}, gc: {num: [1, -0.8], den: [1, -1]}},
+  ];
+  for (const c of cases) {
+    const cfg = {domain: c.domain, Ts: 0.1, delay: 0, pade: 4, fnum: '1', fden: '1', ...c.plant};
+    const P = M.computePlant(cfg);
+    const code = M.eevlScriptsCode({
+      domain: c.domain, Ts: P.Ts, K: 1, gc: c.gc, sensor: {num: P.fnum, den: P.fden},
+      plant: c.domain === 'zoh' ? {num: M.parsePoly(cfg.num), den: M.parsePoly(cfg.den)} : {num: P.num, den: P.den},
+      delay: P.delay, padeOrder: P.padeOrder, pade: !P.discrete && P.delay > 0 ? C.pade(P.delay, P.padeOrder) : null,
+      delaySamples: P.discrete && cfg.delay > 0 ? Math.round(cfg.delay / P.Ts) : 0,
+    });
+    const r = await runScript(code + 'pr = real(p); pim = imag(p);');
+    assert.ok(r.ok, `${c.domain}: ${JSON.stringify(r.error)}\n${code}`);
+    // Polos do app: raízes de Dc·Dp·Df + Nc·Np·Nf (Padé incluído em numR/denR).
+    const ch = Pm.padd(Pm.pprod([c.gc.den, P.denR, P.fden]), Pm.pprod([c.gc.num, P.numR, P.fnum]));
+    const re = [...(r.env.pr.re ?? r.env.pr.data ?? [r.env.pr])].map(Number), im = [...(r.env.pim.re ?? r.env.pim.data ?? [r.env.pim])].map(Number);
+    assert.equal(re.length, ch.length - 1, `${c.domain}: número de polos`);
+    const scale = ch.reduce((s, x) => s + Math.abs(x), 0);
+    re.forEach((x, i) => {
+      const v = Pm.polyvalComplex(ch, [x, im[i]]);
+      assert.ok(Math.hypot(...(Array.isArray(v) ? v : [v.re, v.im])) <= 1e-7 * scale * Math.max(1, Math.hypot(x, im[i])) ** (ch.length - 1), `${c.domain}: polo ${x}+j${im[i]}`);
+    });
+    if (!(P.delay > 0) && !P.discrete) {
+      const z = Pm.roots(Pm.pprod([c.gc.num, P.num, P.fnum])), p = Pm.roots(Pm.pprod([c.gc.den, P.den, P.fden]));
+      const k = Pm.plead(Pm.pprod([c.gc.num, P.num, P.fnum])) / Pm.plead(Pm.pprod([c.gc.den, P.den, P.fden]));
+      const mg = C.margins(C.makeFR(z, p, k, false), 1e-4, 1e4);
+      const pmS = Number(r.env.Pm.re?.[0] ?? r.env.Pm);
+      if (Number.isFinite(mg.pm.pm)) assert.ok(Math.abs(pmS - mg.pm.pm) < 1e-6, `${c.domain}: Pm ${pmS} vs ${mg.pm.pm}`);
+    }
+  }
+});

@@ -1,10 +1,10 @@
 'use strict';
 import { padd, pscale, plead, pprod, roots, matchRoots } from '../../../assets/js/core/polynomial.js';
-import { tf2ss, makeFR, margins } from '../../../assets/js/core/control.js';
+import { tf2ss, makeFR, margins, pade } from '../../../assets/js/core/control.js';
 import { logspace } from '../../../assets/js/core/numeric.js';
 import { ptrim, fmt, fmtN, fmtC, closedLoopSS, simulate, parseList, computePlant, factorPoly,
   SISO_APPLICATION, FACTOR_TYPES, DIST_TYPE_KEYS, DIST_INPUTS, normalizeConfig, validateConfig, mergeConfig,
-  serializeConfig, encodeConfigHash, decodeConfigHash, errorConstants } from './model.js?v=2.0.0';
+  serializeConfig, encodeConfigHash, decodeConfigHash, errorConstants, eevlScriptsCode, parsePoly } from './model.js?v=2.0.0';
 import { createProjectControls } from '../../../assets/js/project-controls.js';
 import { messages as LEGACY_MESSAGES } from '../../../assets/js/legacy-locales/siso.js';
 /* =====================================================================
@@ -350,7 +350,7 @@ function plotBode() {
   };
   curve(b.T, 'T', 'T (malha aberta)', COLORS.T, 'solid', true, 'T');
   curve(b.G, 'G', 'Gp (planta)', COLORS.Gp, 'dash', true, 'G');
-  curve(b.C, 'C', 'Gc·K (controlador)', COLORS.Gc, 'dot', 'legendonly', 'C');
+  curve(b.C, 'C', 'Gc (controlador)', COLORS.Gc, 'dot', 'legendonly', 'C');
   const mk = (list, sym, color, name, group) => {
     const m = pzMarkers(list, R.frT, f);
     const common = { type: 'scatter', mode: 'markers', legendgroup: group, marker: { symbol: sym, size: 10, color, line: { color, width: 2 } } };
@@ -553,10 +553,10 @@ function frac(n, d) { return `<span class="frac"><span>${n}</span><span>${d}</sp
 function renderTexts() {
   const v = P.v, K = Kval();
   const Kstr = `${K < 0 ? '−' : ''}${fmt(Math.abs(K))}`;
-  const gcHtml = `G<sub>c</sub>(${v})·K = ${Kstr} · ${frac(CS.numS.join(' ') || '1', CS.denS.join(' ') || '1')}`;
+  const gcHtml = `G<sub>c</sub>(${v}) = ${Kstr} · ${frac(CS.numS.join(' ') || '1', CS.denS.join(' ') || '1')}`;
   document.getElementById('ctrlTF').innerHTML = gcHtml;
   const numK = pscale(CS.num, K);
-  document.getElementById('infoGc').innerHTML = `G<sub>c</sub>(${v})·K = ${frac(polyStr(numK, v), polyStr(CS.den, v))}`;
+  document.getElementById('infoGc').innerHTML = `G<sub>c</sub>(${v}) = ${frac(polyStr(numK, v), polyStr(CS.den, v))}`;
   const kz = plead(numK) / plead(CS.den);
   document.getElementById('infoGcZpk').innerHTML =
     `zeros: ${CS.zeros.length ? CS.zeros.map(fmtC).join(', ') : '—'}<br>polos: ${CS.poles.length ? CS.poles.map(fmtC).join(', ') : '—'}<br>ganho k (forma zpk): ${fmt(kz)}`;
@@ -586,6 +586,12 @@ function renderTexts() {
   py += `Gf = ct.tf(${arr(P.fnum)}, ${arr(P.fden)}${dtA})\n`;
   py += `T = Gc*Gp*Gf                  # malha aberta\nMF = ct.feedback(Gc*Gp, Gf)    # r -> y\nprint(ct.stability_margins(T))\n`;
   document.getElementById('codeM').textContent = m;
+  const sp = state.plant, cont = sp.domain === 'zoh' ? { num: parsePoly(sp.num), den: parsePoly(sp.den) } : { num: P.num, den: P.den };
+  document.getElementById('codeS').textContent = eevlScriptsCode({
+    domain: sp.domain, Ts: P.Ts, K, gc: { num: numK, den: CS.den }, plant: cont, sensor: { num: P.fnum, den: P.fden },
+    delay: P.delay, padeOrder: P.padeOrder, pade: !P.discrete && P.delay > 0 ? pade(P.delay, P.padeOrder) : null,
+    delaySamples: P.discrete && Number(sp.delay) > 0 ? Math.round(Number(sp.delay) / P.Ts) : 0,
+  });
   document.getElementById('codeP').textContent = py;
 }
 function renderPlantInfo() {
@@ -827,7 +833,7 @@ function bindGlobalUI() {
     try { await navigator.clipboard.writeText(url); flash('btnLink', 'Link copiado!'); } catch { prompt('Copie o link:', url); }
   });
   const copy = (id, btn) => document.getElementById(btn).addEventListener('click', async () => { try { await navigator.clipboard.writeText(document.getElementById(id).textContent); flash(btn, 'Copiado!'); } catch {} });
-  copy('codeM', 'copyM'); copy('codeP', 'copyP');
+  copy('codeS', 'copyS'); copy('codeM', 'copyM'); copy('codeP', 'copyP');
 }
 function flash(id, txt) { const b = document.getElementById(id), o = b.textContent; b.textContent = txt; setTimeout(() => b.textContent = o, 1500); }
 function loadFromHash() {

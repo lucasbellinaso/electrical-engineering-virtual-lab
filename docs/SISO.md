@@ -21,10 +21,15 @@ proteção de `renderRows()` enquanto `P` é `null`). Agora o aplicativo é:
 - funções numéricas gerais importadas de `assets/js/core/` (polinômios e raízes, matrizes,
   `tf2ss`, `c2d`, `pade`, `makeFR`, `margins`, `logspace`) em vez das cópias internas.
 
-As equações, parâmetros e métodos não foram alterados. A única diferença numérica conhecida vem
-do `c2d` do núcleo, que balanceia A antes da exponencial matricial (diferenças de arredondamento
-da ordem de 1e-13 nos casos bem condicionados; ver [API.md](API.md)). A regressão compara o
-integrado com o original:
+As equações, parâmetros e métodos não foram alterados, com duas exceções documentadas. O `c2d` do
+núcleo balanceia A antes da exponencial matricial (arredondamento da ordem de 1e-13 nos casos bem
+condicionados; ver [API.md](API.md)). E a fase da resposta em frequência (`makeFR`) passou a ser
+contínua: o original somava atan2 dos fatores, que salta 360° quando ω passa por uma raiz no
+semiplano direito com parte imaginária (ou, no discreto, por uma raiz à direita do círculo na mesma
+altura). Esse salto deslocava o Bode de fase e gerava cruzamentos de fase e margens de ganho
+espúrios, por exemplo com zeros 1 ± 2j. Sem essas raízes o resultado é idêntico ao original; com
+elas, as margens agora coincidem com a avaliação direta de L (`analysis.margin`). A regressão
+compara o integrado com o original:
 
 - `tests/siso-model.test.mjs`: parser, planta processada (contínua, com Padé, ZOH com atraso,
   discreta, com G_f), fatores, malha fechada e simulação contra as funções do original
@@ -42,8 +47,8 @@ integrado com o original:
 Classificação atual: **experimental**. A regressão mostra igualdade com o original, não validação
 científica; não foram fornecidas comparações analíticas independentes do aplicativo completo nem
 medições. Os testes analíticos das funções do núcleo estão em `tests/core-*.test.mjs`.
-Limitação conhecida e preservada: `margins` (portada do original) pode acusar cruzamento de fase
-espúrio com zero de fase não mínima; a correção será tratada à parte, com comparação antes/depois.
+A notação passou a ser G_c com o ganho K incluído (T = G_c·G_p·G_f), como já faziam os códigos
+MATLAB e Python gerados; o cálculo sempre aplicou K uma única vez.
 
 Plotly 2.35.2 é uma dependência herdada necessária aos gráficos; sua licença MIT está em
 `assets/vendor/plotly-LICENSE`. A tradução continua pela sobreposição de textos
@@ -98,9 +103,21 @@ ilimitado, `null` se a malha for instável); `step` (só se estável: `overshoot
 `settlingTime2pct`, `settled`, `finalValue`, `steadyStateError`, `tFinal`, `requirements`).
 A ferramenta de AI Connection para o SISO ainda não foi criada; esta API é a base para ela.
 
+### Código para o EEVL Scripts
+
+A aba Resultados mostra e copia um script do EEVL Scripts que define `Gc` (com K), `Gp`, `Gf`,
+`T = Gc*Gp*Gf` e `MF = feedback(Gc*Gp, Gf)`, e calcula `margin(T)`, `pole(MF)`, `stepinfo(MF)` e
+`step(MF)`. Com domínio ZOH, a planta contínua é discretizada por `c2d` no próprio script; o atraso
+discreto entra como z^(−d). O EEVL Scripts não representa atraso contínuo: ele entra pela mesma
+aproximação de Padé do lugar das raízes e das simulações do app, enquanto o Bode e as margens do app
+usam o atraso exato. `stepinfo` usa as próprias definições (subida 10–90%), diferentes das métricas
+do app. Teste: `tests/siso-model.test.mjs` executa o script gerado no runtime real do EEVL Scripts
+e confere os polos de malha fechada e a margem de fase em casos contínuos, com Padé, ZOH com atraso
+e discretos.
+
 ### Erro em regime permanente
 
-A aba Resultados e as métricas mostram o tipo N de T = G_c·K·G_p·G_f e as constantes de erro
+A aba Resultados e as métricas mostram o tipo N de T = G_c·G_p·G_f (G_c inclui o ganho K) e as constantes de erro
 estático. Contínuo: N é o número de polos em s = 0, contado exatamente pelos coeficientes finais
 nulos, e K_N = lim s^N·T(s). Discreto: N é o número de polos em z = 1 (deflação por z − 1 enquanto
 |p(1)| ≤ 1e-9·Σ|p_i|) e K_N = lim ((z − 1)/T_s)^N·T(z). O atraso contínuo vale 1 em s = 0. Para o

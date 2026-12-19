@@ -22,6 +22,7 @@ test('SISO text-node fragments split by inline markup are translated', () => {
   const cases = [
     ['Malha aberta: T = G', 'Open loop: T = G', 'Lazo abierto: T = G'],
     ['. Entradas: referência r e distúrbios d', '. Inputs: reference r and disturbances d', '. Entradas: referencia r y perturbaciones d'],
+    [', com o ganho K incluído em G', ', with the gain K included in G', ', con la ganancia K incluida en G'],
     [') ou expressão em ', ') or an expression in ', ') o una expresión en '],
     ['Planta G', 'Plant G', 'Planta G'],
     ['+ Adicionar polo/zero', '+ Add pole/zero', '+ Añadir polo/cero'],

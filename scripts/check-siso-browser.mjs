@@ -121,6 +121,19 @@ try {
     assert(out.n <= 201 && out.json > 0, `séries: ${out.n}`);
   });
 
+  await check('ganho K entra uma única vez: polos de malha fechada e G_c exibido', async () => {
+    // G_c = 2·(s + 1)/s e G_p = 1/(s² + s + 1): 1 + G_c·G_p = 0 ⇒ s³ + s² + 3s + 2 = 0.
+    const r = await app.ev(`(()=>{const s=window.siso; s.reset(); s.setPlant({num:'1', den:'s^2 + s + 1'});
+      s.setController({rows:[{type:'integrator'},{type:'real zero', w:1}]}); const out=s.setGain(2);
+      return {cl:out.closedLoopPoles, gc:out.controller, txt:document.getElementById('ctrlTF').innerText, info:document.getElementById('infoGc').innerText};})()`);
+    const char = (x) => { let re = 1, im = 0; const [a, b] = x; const mul = (c, d) => { [re, im] = [re * c - im * d, re * d + im * c]; };
+      // avalia s³ + s² + 3s + 2 por Horner
+      let pr = 1, pi = 0; for (const c of [1, 3, 2]) { [pr, pi] = [pr * a - pi * b + c, pr * b + pi * a]; } return Math.hypot(pr, pi); };
+    assert(r.cl.length === 3 && r.cl.every((x) => char(x) < 1e-9), JSON.stringify(r.cl));
+    assert(JSON.stringify(r.gc.num) === '[2,2]' && JSON.stringify(r.gc.den) === '[1,0]', JSON.stringify(r.gc));
+    assert(!r.txt.includes('·K') && !r.info.includes('·K'), r.txt + ' | ' + r.info);
+  });
+
   await check('link #c= da configuração atual reabre a mesma configuração', async () => {
     const { url, cfg } = await app.ev(`(async()=>{navigator.clipboard.writeText=async()=>{};window.siso.setPlant({den:'(s + 1)^3'});document.getElementById('btnLink').click();await new Promise(r=>setTimeout(r,100));return {url:location.href, cfg:window.siso.getConfig()};})()`);
     assert(url.includes('#c='), 'link sem configuração');
