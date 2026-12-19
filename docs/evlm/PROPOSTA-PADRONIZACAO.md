@@ -1,6 +1,6 @@
 # Padronização da linguagem `.evlm`
 
-Estado: **proposta para decisão**. Nada aqui é lido pelo Fast Sim ainda; a sintaxe lida hoje está em [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
+Estado: **decidida em 19/12/2026, falta implementar** (ver seção 4). Nada aqui é lido pelo Fast Sim ainda; a sintaxe lida hoje está em [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
 A referência ([README.md](README.md)) e os exemplos ([examples/pll_lab.evlm](examples/pll_lab.evlm) e [examples/buck_isr.evlm](examples/buck_isr.evlm)) já estão escritos nesta forma, para ver o resultado inteiro.
 
 Objetivo: uma regra só para todo o arquivo, com a forma de chamada do Python onde ela ajuda, e o resto igual ao EEVL Scripts, que a
@@ -21,12 +21,12 @@ pessoa já escreve dentro das cercas. Quanto menos formas de linha, menos uma IA
 
 ## 2. Escolhas de base
 
-| Assunto | Decidido na proposta | Por quê |
+| Assunto | Regra | Por quê |
 |---|---|---|
 | Fim de bloco | `end` | Igual ao EEVL Scripts; não depende de recuo, então colar, mover ou editar um trecho no meio do arquivo não muda o sentido. Recuo errado é o erro mais comum de IA em arquivo longo. |
-| Comentário | `%` até o fim da linha | Igual ao `.evls` (lá `#` não é comentário). Um caractere só nos dois arquivos. |
+| Comentário | `%` até o fim da linha. **Decidido.** | Igual ao `.evls` (lá `#` não é comentário). Um caractere só nos dois arquivos. |
 | Texto | `'aspas simples'`; `"duplas"` também valem; aspa repetida escapa (`'it''s'`) | Igual ao EEVL Scripts. Sem barra invertida: `'$\theta$'` é LaTeX literal. |
-| Lógicos | `true` / `false` | Igual ao EEVL Scripts e ao JSON. |
+| Lógicos | `true` / `false`. **Decidido.** | Igual ao EEVL Scripts e ao JSON. |
 | Números | `10e3`, `1e-6`; sem sufixos (`10k`, `1u`). **Decidido.** O leitor recusa `10k` com a mensagem "use 10e3". | `m` e `M` confundem (mili ou mega); notação científica é inequívoca. |
 | Listas de números | matriz `[x y; x y]` | É o valor que o EEVL Scripts entende; serve para pontos, vias e vetores. |
 | Listas de texto | `{'linha 1', 'linha 2'}` | Célula do EEVL Scripts; não exige linhas do mesmo tamanho, como `['a'; 'b']` exigiria. |
@@ -162,18 +162,14 @@ Os desenhos do símbolo usam os mesmos tipos e argumentos da seção `drawings`.
 Ficam como estão: `` ```evls init ``, `` ```evls functions ``, `` ```evls post ``, `` ```c PI1 ``, `` ```c file=limit.c ``,
 `` ```base64 file=x.wasm sha256=... ``. Depois da linguagem vem o alvo (um nome) ou pares `chave=valor` sem aspas, como no Markdown.
 
-## 4. Escolhas que ficam com você
+## 4. Decisões de 19/12/2026
 
-Já decidido: números só em notação científica, sem sufixos.
-
-
-1. **Comentário `%` ou `#`.** Proponho `%`, igual ao `.evls`. `#` é o do Python e de quase todo arquivo de configuração, mas aí o
-   modelo e o script teriam comentários diferentes no mesmo arquivo.
-2. **Lógicos `true`/`false` ou `True`/`False`.** Proponho `true`/`false`, iguais ao EEVL Scripts. Uma IA treinada em Python às vezes
-   escreve `True`; o leitor pode aceitar as duas e salvar em minúsculas.
-3. **Configurações das análises que não são a padrão.** Na proposta, `analysis = ac(...)` guarda só a análise escolhida; os valores
-   que a pessoa preencheu para `dc` ficam fora do arquivo. A alternativa é uma linha por tipo, com uma marca de padrão:
-   `analysis = ac(..., default=true)` e `dc = dc(...)`. Mais completo, uma regra a mais.
+Lucas escolheu:
+1. **Comentário com `%`**, igual ao `.evls`. `#` é erro, com a mensagem "use %".
+2. **Lógicos `true` e `false`**, iguais ao EEVL Scripts. `True` e `False` são erro, com a mensagem "use true/false".
+3. **Só a análise padrão fica no arquivo:** `analysis = ac(...)`. Os valores preenchidos para as outras análises não são salvos.
+4. **Números só em notação científica:** `10k` é erro, com a mensagem "use 10e3".
+5. **Parâmetros e constantes na forma de chamada** (`param(...)`, `const(...)`), a forma 3.
 
 ## 5. O que muda na implementação
 

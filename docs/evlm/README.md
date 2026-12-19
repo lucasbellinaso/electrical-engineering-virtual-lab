@@ -1,7 +1,7 @@
 # Linguagem `.evlm`: referência para escrever modelos
 
-Estado: **proposta em demonstração**. A sintaxe deste texto segue a [proposta de padronização](PROPOSTA-PADRONIZACAO.md) e ainda não é
-lida por nenhum aplicativo; o Fast Sim lê hoje a forma anterior, descrita em [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
+Estado: **decidida, falta implementar**. A sintaxe deste texto segue a [padronização](PROPOSTA-PADRONIZACAO.md) decidida em 19/12/2026 e
+ainda não é lida por nenhum aplicativo; o Fast Sim lê hoje a forma anterior, descrita em [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
 Página de demonstração com cores: `experiments/evlm-demo/index.html`. Exemplos completos: [examples/pll_lab.evlm](examples/pll_lab.evlm) e
 [examples/buck_isr.evlm](examples/buck_isr.evlm).
 
@@ -163,8 +163,8 @@ dentro do arquivo, com hash, para provas offline.
 simulation = transient(tStop=0.02, dt=1e-5, decimation=5)
 analysis = ac(input=REF.y, amp=0.1, out='vo', fstart=10, fstop=10e3, points=40)
 ```
-`analysis` é o padrão do modelo (só no modelo principal, só quando não é a simulação no tempo); quem simula pelo EEVL Scripts pode
-sobrescrevê-lo. Tipos: `op()`, `dc(...)`, `ac(...)`, `transient()`.
+`analysis` é o padrão do modelo (só no modelo principal, só quando não é a simulação no tempo); só essa análise fica no arquivo.
+Quem simula pelo EEVL Scripts pode sobrescrevê-la. Tipos: `op()`, `dc(...)`, `ac(...)`, `transient()`.
 
 ### `checks`
 ```
@@ -250,7 +250,7 @@ Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos
 | `const(...)` em `parameters` ou `param(...)` em `constants` | Cada tipo na sua seção |
 | Argumento posicional depois de um nomeado `param(unit='V', 2)` | Posicionais primeiro: `param(2, unit='V')` |
 | Várias portas numa linha `input a, b` | Uma por linha: `a = input()` e `b = input()` |
-| `True` ou `#`, hábitos do Python | `true` e `%` |
+| `True` ou `#`, hábitos do Python (o leitor recusa) | `true` e `%` |
 | Sufixo do SPICE `10k`, `4u7`, `1meg` (o leitor recusa) | Notação científica: `10e3`, `4.7e-6`, `1e6` |
 | Constante que a pessoa precisa ajustar | Ponha em `parameters`; `constants` ficam fora da janela |
 | Modelo sem `checks`, ou `assert(...)` fora de script | `checks` com `steady`, `peak` ou `expect('...')` |
