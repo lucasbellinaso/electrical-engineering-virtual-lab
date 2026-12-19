@@ -155,6 +155,8 @@ restrições adicionais devem ser especificadas e testadas separadamente. O obje
 é garantir uma experiência local, determinística e independente de serviços externos,
 adequada para atividades didáticas e avaliações em que essa condição seja suficiente.
 
+A composição de aulas que reúnam texto, equações e aplicativos interativos em um só ambiente está registrada, como proposta, em [EEVL Lecture](#eevl-lecture-planejado-sem-implementação).
+
 ## Modo Apresentador (entregue; manutenção incremental)
 
 A extração compartilhada para EEVL Scripts e SISO foi integrada pela PR #128; as 10
@@ -164,6 +166,52 @@ escopo e limitações em [SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md)
 [PRESENTER-MODE.md](docs/PRESENTER-MODE.md). Ensaios de acessibilidade e outros
 navegadores podem ampliar a cobertura; não são pré-requisito retroativo para
 encerrar este plano. A classificação experimental do EEVL Scripts permanece.
+
+## EEVL Lecture (planejado; sem implementação)
+
+Proposta de um aplicativo de **autoria e apresentação de aulas interativas** de Engenharia
+Elétrica em HTML (no catálogo, simplesmente "Lecture"). O professor apresentaria teoria,
+equações, circuitos, códigos e simulações no mesmo ambiente; o aluno abriria depois a mesma
+aula, alteraria parâmetros e reproduziria os experimentos no navegador. **Nada disso existe
+hoje**: não há código, formato de arquivo, API ou entrada no catálogo, e o Modo Apresentador
+(acima) é outra funcionalidade, que projeta e anota aplicativos já existentes. A escolha de
+tecnologia de incorporação e dos formatos fica para a etapa de especificação, com consumidores
+reais; o que se registra aqui é a intenção. A diretriz que orienta, desde já, os demais
+desenvolvimentos está em [Composição e incorporação de aplicativos](ARCHITECTURE.md#composição-e-incorporação-de-aplicativos).
+
+Capacidades pretendidas, sem ordem de entrega:
+
+- **Autoria:** editor visual de apresentações interativas em HTML; slides e, opcionalmente,
+  Canvas infinito com enquadramentos de apresentação; textos formatados, Markdown, LaTeX,
+  imagens, vídeos, hyperlinks, desenhos e anotações manuscritas; quadros interativos
+  redimensionáveis e posicionáveis livremente.
+- **Aplicativos incorporados:** incorporação integral ou parcial de EEVL Spice, Fast Sim, EEVL
+  Scripts, SISO Design, laboratórios de componentes semicondutores e demais miniaplicativos,
+  atuais e futuros; mostrar somente o circuito, o gráfico, o workspace, o código ou os controles
+  de um aplicativo.
+- **Sessões e comunicação:** mesma sessão compartilhada entre quadros e slides; comunicação
+  entre quadros, por exemplo um script que projeta um controlador, o Fast Sim que executa a
+  simulação e outro quadro que apresenta os resultados.
+- **Uso em aula e depois dela:** modos de visualização, de alteração de parâmetros e de edição
+  completa; preservar as modificações feitas na aula ou restaurar as condições originais do
+  professor; apresentação em tela cheia, navegação por teclado, zoom e anotações.
+- **Avaliação:** exercícios interativos e critérios automáticos de verificação de resultados.
+- **Distribuição:** aulas editáveis e interativas com os recursos necessários para execução
+  offline, na mesma arquitetura estática e modular do EEVL.
+- **Futuro mais distante:** exportação HTML autônoma e PDF estático; autoria e edição de
+  aulas por inteligência artificial, com as mesmas exigências de inspeção e reprodutibilidade
+  da seção de IA.
+
+Exemplos que o desenho deve poder atender: aula de conversores estáticos com circuito do Fast
+Sim, equações e formas de onda no mesmo slide; aula de controle com código do EEVL Scripts,
+workspace e resposta temporal; aula de eletrônica com laboratório interativo de FET no slide;
+aula de sistemas elétricos de potência com diagrama unifilar e simulação de estabilidade
+transitória na própria apresentação.
+
+Limites do planejamento: nenhum aplicativo existente é refatorado em função do Lecture, o
+catálogo não muda e nenhuma tecnologia específica de incorporação é imposta. Cada etapa
+futura deve partir das diretrizes de arquitetura, de consumidores reais e de testes, em PRs
+pequenas, como o restante deste roadmap.
 
 ## SisoApp (em evolução desde 19/12/2026)
 

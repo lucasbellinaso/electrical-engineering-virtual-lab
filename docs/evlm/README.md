@@ -463,6 +463,19 @@ muda; com erro de sintaxe, lê o texto da revisão desenhada, `drawnText`, e mar
 é recusada com o motivo (`EvlmEditError`): religar ou apagar uma instância de array, uma expressão que não se lê, um nome repetido.
 Um parâmetro vetor indexado pela variável do `for` (`Ron=Ron_v(k)`) dá um valor por instância.
 
+A compilação para o Fast Sim é uma só, em `assets/js/evlm/compile-fastsim.js`: `compileEvlm(texto, {values, engine})` dá o modelo do
+Fast Sim sem desenho, os problemas nos três níveis e `canSimulate`. O editor desenha a partir dela (a vista só acrescenta `layout`, fios e
+desenhos), e a simulação e as ferramentas de IA rodam o que ela dá. O módulo não depende da página nem do desenho: o que ele precisa saber
+do Fast Sim (descritores dos componentes, regras de portas, literais) entra como `engine`, de `assets/js/evlm/fastsim-engine.js`. O que o
+Fast Sim ainda não roda é uma lista só, `ENGINE_LIMITS` (E116 com a linha). `classifyChange(irAntes, irDepois)` diz se uma mudança é só
+gráfica (posições, fios, desenhos, comentários), numérica (com a lista do que mudou, para atualizar valores sem compilar de novo) ou
+estrutural. Os metadados gráficos saem pelo lugar deles na IR (`layout`, `wires` e `drawings` de cada modelo, e a posição no texto de
+componentes, portas, parâmetros e constantes), nunca pelo nome da chave: o `source` de um arquivo externo é o endereço dele, e um nome
+escolhido por alguém (`source`, `line`, `layout`) é modelo. Numérica é só o número que muda no lugar: parâmetro ou constante não
+estrutural, com o mesmo tamanho, escrito como literal ou com a mesma expressão; argumento numérico de componente do mesmo jeito; `tStop`.
+Uma contagem estrutural, um vetor ou matriz que muda de tamanho, um argumento inteiro, de escolha ou de texto (portas, tamanhos, modos),
+outros ajustes da simulação, expressões, código e arquivos são estruturais; na dúvida, compila de novo.
+
 Na página do Fast Sim, `assets/js/evlm/fastsim-sync.js` escreve no texto as mudanças do diagrama (`applyDiagram`, uma transação, ou a
 recusa com os motivos) e `assets/js/evlm/fastsim-print.js` imprime um documento novo para um modelo que ainda não tem texto (um `.json`, um
 modelo novo); ver [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).

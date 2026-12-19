@@ -1,0 +1,311 @@
+/**
+ * The .evlm compiler for the Fast Sim (docs/evlm/PLANO.md, PR 6c): IR -> Fast Sim model, with no drawing.
+ *
+ *   compileEvlm(text, {lang, values, engine}) -> {ok, ir, model, sources, ids, placeholders, problems, canSimulate}
+ *   compileIr(ir, {lang, engine}) -> {model, sources, ids, placeholders, engine}
+ *   classifyChange(before, after) -> {kind: 'none'|'graphic'|'numeric'|'structural', numeric: [...]}
+ *
+ * One path for the editor, the text and the AI: the editor's view (fastsim-view.js) adds only the drawing (layout, wires, drawings) to what
+ * this module gives, and Simulate, the command line and the AI tools run what it gives. The module knows nothing of the page or of the
+ * drawing: the engine's own knowledge (its component descriptors, its port rules, its literals) comes in as `engine`
+ * (fastsim-engine.js gives the Fast Sim's).
+ *
+ * What the Fast Sim does not run yet is one list, ENGINE_LIMITS: each case is drawn as a box with the pins of its line and stops Simulate
+ * with E116 and the line (library instances, bus, c_function, blackbox, enable and trigger ports, phasor ports, physical ports with
+ * size > 1, system, analysis). An unknown type stops Simulate too.
+ * @module evlm/compile-fastsim
+ */
+import { expandEvlm } from './expand.js';
+import { component } from './catalog.js';
+
+/** What the Fast Sim does not run yet: the kinds of E116 this compiler gives, each with its message. */
+export const ENGINE_LIMITS = Object.freeze(['library', 'language', 'unknown', 'phasor', 'size', 'port', 'system', 'analysis']);
+
+const PORT_KIND = { e: 'e', m: 'm', th: 'th', in: 'in', out: 'out' };
+/** Pin of a port component by its kind (port_in writes `y` inside the model, port_out reads `u`). */
+const PORT_PIN = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };
+const SIDE_CODE = { left: 'l', right: 'r', top: 't', bottom: 'b' };
+const SUB_INSTANCE_ARGS = ['symbolCols', 'symbolRows'];
+/** How a pin the Fast Sim cannot see is drawn on a placeholder: physical pins keep their domain (a phasor pin is drawn electrical). */
+const DRAW_KIND = { e: 'e', m: 'm', th: 'th', ph: 'e', in: 'in', out: 'out', '?': 'in' };
+
+const MESSAGES = {
+  'pt-BR': {
+    library: '{name}: bibliotecas ainda não são simuladas pelo Fast Sim ({type}).', language: '{name}: {type} ainda não é simulado pelo Fast Sim.',
+    unknown: '{name}: {type} não pôde ser lido; corrija a linha para simular.', phasor: 'porta {name}: o domínio fasorial ainda não é simulado pelo Fast Sim.',
+    size: 'porta {name}: size={size} ainda não é simulado pelo Fast Sim.', port: 'porta {name}: {kind} ainda não é simulada pelo Fast Sim.',
+    system: 'system (domínio fasorial) ainda não é lido pelo Fast Sim.', analysis: 'analysis ainda não é lida pelo Fast Sim.',
+  },
+  en: {
+    library: '{name}: libraries are not simulated by the Fast Sim yet ({type}).', language: '{name}: {type} is not simulated by the Fast Sim yet.',
+    unknown: '{name}: {type} could not be read; fix the line to simulate.', phasor: 'port {name}: the phasor domain is not simulated by the Fast Sim yet.',
+    size: 'port {name}: size={size} is not simulated by the Fast Sim yet.', port: 'port {name}: {kind} is not simulated by the Fast Sim yet.',
+    system: 'system (phasor domain) is not read by the Fast Sim yet.', analysis: 'analysis is not read by the Fast Sim yet.',
+  },
+  es: {
+    library: '{name}: las bibliotecas todavía no se simulan en el Fast Sim ({type}).', language: '{name}: {type} todavía no se simula en el Fast Sim.',
+    unknown: '{name}: {type} no se pudo leer; corrija la línea para simular.', phasor: 'puerto {name}: el dominio fasorial todavía no se simula en el Fast Sim.',
+    size: 'puerto {name}: size={size} todavía no se simula en el Fast Sim.', port: 'puerto {name}: {kind} todavía no se simula en el Fast Sim.',
+    system: 'system (dominio fasorial) todavía no lo lee el Fast Sim.', analysis: 'analysis todavía no la lee el Fast Sim.',
+  },
+};
+const say = (lang, kind, params) => (MESSAGES[lang] ?? MESSAGES.en)[kind].replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+
+/** Literal value of an IR entry for parameters and constants: number, matrix, true/false or text; an expression stays text. */
+function literalOf(E, entry) {
+  if (entry.value !== undefined) return entry.value;
+  try { return E.parseLiteral(entry.expr); } catch { return entry.expr; }
+}
+/** Engine value of a component parameter from its IR entry, by the descriptor's type: the expression as written, not its value. */
+function engineParam(E, spec, name, entry) {
+  if (entry.items) return entry.items.map((x) => x.expr).join(', ');
+  if (spec.type === 'boolean') return entry.value === true || entry.value === 1 || entry.expr === 'true';
+  if (spec.type === 'integer') return typeof entry.value === 'number' ? entry.value : entry.expr;
+  if (spec.type === 'enum') return String(entry.value ?? entry.expr);
+  if (E.stringParams.has(name)) return String(entry.value ?? entry.expr);
+  return /^'.*'$/s.test(entry.expr) ? String(entry.value) : entry.expr;
+}
+
+class Compiler {
+  constructor(lang, E) { Object.assign(this, { lang, E, engine: [], placeholders: {} }); }
+  block(source, kind, params) { this.engine.push({ code: 'E116', line: source?.line ?? 1, col: 1, kind, params, message: say(this.lang, kind, params), source }); }
+
+  /** A box with the pins of a line the Fast Sim cannot draw or run: an empty submodel, so the diagram keeps it and its wires. */
+  placeholder(c, taken, nets) {
+    let key = `evlm_${String(c.name).replace(/[^A-Za-z0-9_]+/g, '_')}`.replace(/_+$/, '');
+    if (!this.E.keyRe.test(key)) key = 'evlm_block';
+    while (taken.has(key)) key += '_';
+    taken.add(key);
+    // a pin only a library knows (?) takes the domain of its net: physical if the net is, else the opposite of who drives it
+    const guess = (net) => {
+      const kinds = (nets[net]?.endpoints ?? []).map((e) => e.kind).filter((k) => k && k !== '?');
+      return kinds.find((k) => ['e', 'm', 'th', 'ph'].includes(k)) ?? (kinds.includes('out') ? 'in' : kinds.includes('in') ? 'out' : 'in');
+    };
+    const ports = Object.entries(c.pins ?? {}).map(([pin, x]) => {
+      const kind = DRAW_KIND[x.kind === '?' ? guess(x.net) : x.kind] ?? 'in';
+      return { id: `PORT_${pin}`, type: 'port', params: { name: pin, portKind: kind }, ports: { [PORT_PIN[kind]]: pin } };
+    });
+    this.placeholders[key] = { component: c.name, type: c.type };
+    return { key, model: { format: this.E.format, version: 1, name: key, title: {}, description: {}, constants: {}, parameters: {}, states: {},
+      scripts: { init: '', functions: '', post: '' }, simulation: {}, netlist: { components: ports }, external: { ports: [], symbol: { label: String(c.type) } }, submodels: {} } };
+  }
+
+  model(m, subsOut, taken) {
+    const out = { format: this.E.format, version: 1, name: m.name, title: m.title ?? {}, description: m.description ?? {} };
+    const sources = {}, ids = {};
+    // editor ids are plain names: an instance of an array, S(2), is drawn as S_2 (ids maps the editor id back to the name in the text)
+    const used = new Set(m.components.map((c) => c.name).filter((n) => this.E.keyRe.test(n)));
+    const eid = (name) => {
+      if (this.E.keyRe.test(name)) return name;
+      let base = String(name).replace(/[^A-Za-z0-9_]+/g, '_').replace(/_+$/, '');
+      if (!/^[A-Za-z]/.test(base)) base = `c${base}`;
+      let id = base;
+      while (used.has(id)) id += '_';
+      used.add(id);
+      ids[id] = name;
+      return id;
+    };
+    const idOfName = new Map(m.components.map((c) => [c.name, eid(c.name)]));
+    out.constants = Object.fromEntries(Object.entries(m.constants).map(([k, e]) => [k, literalOf(this.E, e)]));
+    out.parameters = Object.fromEntries(Object.entries(m.parameters).map(([k, p]) => [k, { value: literalOf(this.E, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.label ? { description: p.label } : {}) }]));
+    out.states = { ...m.states };
+    if (m.probes.length) out.probes = m.probes.map((p) => ({ name: p.name, net: p.net, ...(p.vars ? { vars: p.vars } : {}) }));
+    const script = (t) => (t ? `${t.replace(/\s+$/, '')}\n` : '');
+    out.scripts = { init: script(m.code.init), functions: script(m.code.functions), post: script(m.code.post) };
+    if (m.simulation) { const { type, ...rest } = m.simulation; void type; out.simulation = rest; } else out.simulation = {};
+    const comps = [];
+    for (const c of m.components) {
+      const id = idOfName.get(c.name);
+      sources[id] = c.source;
+      const ports = Object.fromEntries(Object.entries(c.pins).map(([p, x]) => [p, x.net]));
+      if (c.origin === 'submodel') {
+        comps.push({ id, type: this.E.subTypeName(c.type), params: Object.fromEntries(Object.entries(c.params).map(([k, e]) => [k, SUB_INSTANCE_ARGS.includes(k) ? Number(e.value ?? e.expr) : e.value !== undefined && typeof e.value !== 'string' ? e.expr : String(e.value ?? e.expr)])), ports });
+        continue;
+      }
+      const desc = c.origin === 'catalog' ? this.E.types[c.type] : null;
+      if (!desc) {
+        this.block(c.source, c.origin === 'library' ? 'library' : c.origin === 'language' ? 'language' : 'unknown', { name: c.name, type: c.type });
+        const ph = this.placeholder(c, taken, m.nets);
+        subsOut[ph.key] = ph.model;
+        comps.push({ id, type: this.E.subTypeName(ph.key), params: {}, ports });
+        continue;
+      }
+      const params = {};
+      for (const [k, e] of Object.entries(c.params)) if (desc.params?.[k]) params[k] = engineParam(this.E, desc.params[k], k, e);
+      if (c.fn) params.fn = c.fn;
+      if (c.code !== undefined && desc.params?.cSource) params.cSource = c.code;
+      // inputs=[...] / outputs=[...] of programmable blocks -> numbered pins and counts (names in the code for Simple C)
+      for (const [list, pre, count, names] of [['inputs', 'u', 'nin', 'inNames'], ['outputs', 'y', 'nout', 'outNames']]) {
+        const items = c.lists?.[list];
+        if (!items) continue;
+        items.forEach((x, i) => { ports[`${pre}${i + 1}`] = x.net; });
+        params[count] = desc.params?.[count]?.type === 'integer' ? items.length : String(items.length);
+        if (desc.params?.[names] && items.every((x) => x.name)) params[names] = items.map((x) => x.name).join(', ');
+      }
+      const highest = (pre) => Math.max(0, ...Object.keys(ports).map((p) => new RegExp(`^${pre}(\\d+)$`).exec(p)).filter(Boolean).map((x) => Number(x[1])));
+      if (['script', 'expression', 'simple_c', 'nlss'].includes(c.type)) {
+        if (!('nin' in params) && highest('u')) params.nin = desc.params.nin?.type === 'integer' ? highest('u') : String(highest('u'));
+        if (!('nout' in params) && highest('y')) params.nout = desc.params.nout?.type === 'integer' ? highest('y') : String(highest('y'));
+      }
+      if (params.Ts === 'inherit') params.Ts = '-1';
+      comps.push({ id, type: c.type, params, ports });
+    }
+    const portKinds = {};
+    for (const p of m.ports) {
+      let kind = PORT_KIND[p.kind];
+      if (p.kind === 'ph') { this.block(p.source, 'phasor', { name: p.name }); kind = 'e'; }
+      else if (!kind) { this.block(p.source, 'port', { name: p.name, kind: p.kind }); kind = 'in'; }   // enable, trigger: drawn as an input
+      else if (typeof p.size === 'number' && p.size > 1 && ['e', 'm', 'th'].includes(p.kind)) this.block(p.source, 'size', { name: p.name, size: p.size });
+      portKinds[p.name] = kind;
+      sources[`PORT_${p.name}`] = p.source;
+      comps.push({ id: `PORT_${p.name}`, type: 'port', params: { name: p.name, portKind: kind }, ports: { [PORT_PIN[kind]]: p.net } });
+    }
+    out.netlist = { components: comps };
+    out.external = { ports: [], symbol: {} };
+    for (const e of m.external ?? []) {
+      if (e.type === 'box' && e.name === 'symbol' && typeof e.label === 'string') out.external.symbol.label = e.label;
+      if (e.type === 'pin') out.external.ports.push({ id: e.name, side: SIDE_CODE[e.side] ?? 'l', ...(typeof e.order === 'number' ? { order: e.order - 1 } : {}) });
+    }
+    const idOf = (n) => (n in portKinds ? `PORT_${n}` : idOfName.get(n) ?? n);
+    out.submodels = {};
+    return { model: out, sources, ids, idOf, portKinds };
+  }
+}
+
+
+/**
+ * The Fast Sim model of an IR, in netlist form, with no drawing: `{model, sources, ids, placeholders, engine, levels}`. `sources[model][id]`
+ * is where each component and port was written, `ids[model][editorId]` the name in the text of an editor id (S(2) is S_2), `levels[model]`
+ * what the view needs to add the drawing of that level (idOf, portKinds).
+ */
+export function compileIr(ir, { lang = 'pt-BR', engine } = {}) {
+  if (!engine) throw new Error('evlm: compileIr needs the engine (fastsim-engine.js)');
+  const b = new Compiler(lang, engine), subs = {}, taken = new Set(Object.keys(ir.models)), sources = {}, ids = {}, levels = {};
+  const root = b.model(ir.models[ir.root], subs, taken);
+  sources[ir.root] = root.sources; ids[ir.root] = root.ids; levels[ir.root] = { model: root.model, idOf: root.idOf, portKinds: root.portKinds };
+  for (const [k, m] of Object.entries(ir.models)) {
+    if (k === ir.root) continue;
+    const s = b.model(m, subs, taken);
+    s.model.name = k; subs[k] = s.model; sources[k] = s.sources; ids[k] = s.ids; levels[k] = { model: s.model, idOf: s.idOf, portKinds: s.portKinds };
+  }
+  root.model.submodels = subs;
+  const top = ir.models[ir.root];
+  if (top.system) b.block(null, 'system', {});
+  if (top.analysis) b.block(null, 'analysis', {});
+  return { model: root.model, sources, ids, placeholders: b.placeholders, engine: b.engine, levels };
+}
+
+/**
+ * An .evlm text compiled for the Fast Sim: `{ok, ir, model, sources, ids, placeholders, problems: {syntax, validation, engine},
+ * canSimulate, levels}`. With a syntax error there is no IR and no model. `canSimulate` is false with a meaning error, a line the Fast
+ * Sim does not run yet or a reserved section.
+ */
+export function compileEvlm(text, { lang = 'pt-BR', values, engine } = {}) {
+  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts }, values, tolerant: true });
+  const syntax = x.issues.filter((i) => i.code === 'E113');
+  if (!x.ir) return { ok: false, ir: null, model: null, sources: {}, ids: {}, placeholders: {}, levels: {}, problems: { syntax: syntax.length ? syntax : x.errors, validation: [], engine: [] }, canSimulate: false };
+  const validation = x.issues.filter((i) => i.code !== 'E113');
+  const c = compileIr(x.ir, { lang, engine });
+  const errors = validation.filter((i) => i.severity === 'error' && i.code !== 'E114');
+  return {
+    ok: !errors.length, ir: x.ir, model: c.model, sources: c.sources, ids: c.ids, placeholders: c.placeholders, levels: c.levels,
+    problems: { syntax: [], validation, engine: c.engine }, canSimulate: !errors.length && !c.engine.length && !x.ir.reserved,
+  };
+}
+
+/* ------------------------------------------------- kinds of change ------------------------------------------------- */
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** Where something was written ({model, span, line, …}): the shape a `source` of the text has; a file's `source` is an address (a string). */
+const isTextSource = (v) => isObj(v) && Array.isArray(v.span) && typeof v.model === 'string';
+const dropAt = (o, keys) => { if (!isObj(o)) return o; const c = { ...o }; for (const k of keys) delete c[k]; if (isTextSource(o.source)) delete c.source; return c; };
+const mapValues = (o, f) => (isObj(o) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)])) : o);
+/**
+ * What a model means, without how it is drawn or where it is written, taken off by its place in the IR and not by the name of a key:
+ * the `layout`, `wires` and `drawings` of each model, and the position in the text (`source` of the text, `line`) of components, ports,
+ * parameters and constants. Everything else stays, an external file's `source` (its address) and any name a person chose included.
+ */
+function meaning(ir) {
+  const models = mapValues(ir.models, (m) => {
+    const { layout, wires, drawings, ...rest } = m;
+    void layout; void wires; void drawings;
+    return {
+      ...rest,
+      parameters: mapValues(m.parameters, (e) => dropAt(e, [])),
+      constants: mapValues(m.constants, (e) => dropAt(e, [])),
+      ports: (m.ports ?? []).map((x) => dropAt(x, ['line'])),
+      components: (m.components ?? []).map((c) => dropAt(c, ['line'])),
+    };
+  });
+  return { ...ir, models };
+}
+/** A value's shape: a scalar, or the size of a vector or a matrix (a change of shape changes coefficient matrices: structure). */
+const shapeOf = (v) => (Array.isArray(v) ? [v.length, ...(Array.isArray(v[0]) ? [v[0].length] : [])].join('x') : typeof v);
+const literalExpr = (e) => e === undefined || /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(e) || /^\s*\[[\d\s.,;eE+-]*\]\s*$/.test(e);
+/** Run settings a value change may take in place; any other setting (step, method, recording…) builds the run again. */
+const NUMERIC_SIMULATION = new Set(['tStop']);
+/**
+ * What changed between two IRs (`compileEvlm(...).ir`), for Simulate and parametric runs:
+ *   - 'none': the same model;
+ *   - 'graphic': only the drawing (positions, wires, drawings) or where things are written; nothing to compile again;
+ *   - 'numeric': only numbers that take values in place: a parameter or constant that is not structural, keeps its shape and is written
+ *     as a literal (or keeps its expression, its value following what it uses), a component's numeric argument likewise, the end time;
+ *     `numeric` lists them ({model, path, from, to});
+ *   - 'structural': anything else, and anything in doubt: components, nets, pins, types, expressions, code, files, a structural
+ *     parameter, a vector or matrix that changes size, an integer, choice or text argument (port counts, sizes, modes), other settings.
+ */
+export function classifyChange(before, after) {
+  const structural = { kind: 'structural', numeric: [] };
+  if (!before || !after) return structural;
+  if (JSON.stringify(before) === JSON.stringify(after)) return { kind: 'none', numeric: [] };
+  const A = meaning(before), B = meaning(after);
+  if (JSON.stringify(A) === JSON.stringify(B)) return { kind: 'graphic', numeric: [] };
+  const numeric = [];
+  // with the numbers that may change in place taken out, the two must be the same; each number taken out is checked on its own
+  const strip = (ir, other, record) => ({ ...ir, models: mapValues(ir.models, (m, name) => {
+    const o = other.models[name];
+    if (!o) return m;
+    const take = (e, oe, path) => {
+      if (!isObj(e) || !isObj(oe) || JSON.stringify(e.value) === JSON.stringify(oe.value)) return e;
+      // a number written as a literal that changed, or the same expression whose value changed because what it uses changed
+      const written = (literalExpr(e.expr) && literalExpr(oe.expr)) || (e.expr !== undefined && e.expr === oe.expr);
+      const ok = written && !e.structural && !oe.structural && shapeOf(e.value) === shapeOf(oe.value) && typeof e.value !== 'string' && typeof e.value !== 'boolean';
+      if (!ok) return e;
+      if (record) numeric.push({ model: name, path, from: oe.value, to: e.value });
+      const { value, expr, ...rest } = e; void value; void expr;
+      return rest;
+    };
+    const comp = (c) => {
+      const oc = o.components?.find((x) => x.name === c.name);
+      if (!oc || oc.type !== c.type) return c;
+      const spec = component(c.type);
+      const params = mapValues(c.params, (e, k) => (spec?.params?.[k]?.kind === 'number' ? take(e, oc.params?.[k], ['components', c.name, k]) : e));
+      return { ...c, params };
+    };
+    const sim = isObj(m.simulation) && isObj(o.simulation) ? Object.fromEntries(Object.entries(m.simulation).filter(([k, v]) => {
+      if (!NUMERIC_SIMULATION.has(k) || JSON.stringify(v) === JSON.stringify(o.simulation[k]) || typeof v !== 'number' || typeof o.simulation[k] !== 'number') return true;
+      if (record) numeric.push({ model: name, path: ['simulation', k], from: o.simulation[k], to: v });
+      return false;
+    })) : m.simulation;
+    // checks and requirements are read after the run: an expression kept as written there only changes its result
+    const results = (x, ox) => {
+      if (Array.isArray(x)) return x.map((v, i) => results(v, ox?.[i]));
+      if (!isObj(x)) return x;
+      if (typeof x.expr === 'string' && x.expr === ox?.expr) { const { value, ok, ...rest } = x; void value; void ok; return mapValues(rest, (v, k) => results(v, ox?.[k])); }
+      return mapValues(x, (v, k) => results(v, ox?.[k]));
+    };
+    return {
+      ...m,
+      checks: results(m.checks, o.checks),
+      requirements: results(m.requirements, o.requirements),
+      parameters: mapValues(m.parameters, (e, k) => take(e, o.parameters?.[k], ['parameters', k])),
+      constants: mapValues(m.constants, (e, k) => take(e, o.constants?.[k], ['constants', k])),
+      components: (m.components ?? []).map(comp),
+      simulation: sim,
+    };
+  }) });
+  const sb = strip(B, A, true), sa = strip(A, B, false);
+  // a parameter's change reaches the components that use it: their resolved values are taken out the same way, so an equal remainder
+  // means only those numbers changed
+  if (JSON.stringify(sa) !== JSON.stringify(sb)) return structural;
+  return { kind: 'numeric', numeric };
+}
