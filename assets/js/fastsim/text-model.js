@@ -13,6 +13,8 @@ import { createLocator, isIdentStart, isIdentChar, tokenize } from '../script/le
 import { parse as parseScript } from '../script/parser.js';
 import { FORMAT, emptyState, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
+import { parseDrawingLine, printDrawingLine } from './drawing-text.js';
+import { ANALYSIS_TEXT_KEYS, DEFAULT_ANALYSIS, checkAnalysis, isDefaultAnalysis } from './analysis-settings.js';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js?v=1.1.183';
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName, METER_SIGNAL_PORT } from './model.js';
 import { buildDiagram } from './netlist-diagram.js';
@@ -26,7 +28,7 @@ const isDrawing = (c) => isDrawingType(c?.type);
 const GROUND_ALIASES = new Set(['0', 'gnd', 'GND']);
 /** Reserved for the future modelling language (docs/MODELING-LANGUAGE.md of PR #27): recognised only to give a clear error. */
 export const FUTURE_WORDS = Object.freeze(['equations', 'every', 'der', 'next', 'classdef']);
-export const SECTION_WORDS = Object.freeze(['name', 'title', 'description', 'ports', 'constants', 'parameters', 'states', 'probes', 'init', 'functions', 'netlist', 'post', 'simulation', 'layout', 'wires', 'drawings', 'external', 'model']);
+export const SECTION_WORDS = Object.freeze(['name', 'title', 'description', 'ports', 'constants', 'parameters', 'states', 'probes', 'init', 'functions', 'netlist', 'post', 'simulation', 'analysis', 'layout', 'wires', 'drawings', 'external', 'model']);
 const SCRIPT_SECTIONS = new Set(['init', 'functions', 'post']);
 const BLOCK_WORDS = new Set(['if', 'for', 'while', 'switch', 'parfor', 'function', 'try', 'spmd']);
 const PORT_KINDS = { electrical: 'e', mechanical: 'm', thermal: 'th', input: 'in', output: 'out' };
@@ -79,8 +81,10 @@ const MSG = {
     simKey: (p) => `Unknown simulation setting '${p.key}'. Known: ${SIM_KEYS.join(', ')}.`,
     simValue: (p) => `Simulation setting '${p.key}': ${p.bool ? 'true or false' : 'a number'} expected, found '${p.text}'.`,
     layoutSyntax: () => "Layout line: 'ID at (x, y) [rot degrees] [mirror]'.",
+    analysisSyntax: () => "Analysis line: 'type = op|dc|ac|tran', 'dc param=NAME start=0 stop=1 points=11 out=NAMES' or 'ac input=BLOCK.PIN amp=0.01 fstart=0.1 fstop=10 points=20 settle=5 measure=5 out=NAMES', only in the main model.",
     layoutUnknown: (p) => `Layout of '${p.id}', which is not an instance of the netlist.`,
-    drawingSyntax: () => 'Invalid drawing record. Each line in drawings must contain a JSON note or shape.',
+    drawingSyntax: () => "Drawing line: 'ID = kind(param=value, ...) at (x, y) [rot r] [mirror]', with kind pen, highlight, line, arrow, box, circle, image or note.",
+    drawingParam: (p) => `Drawing parameter '${p.param}': unknown, repeated or with a value of the wrong kind (number, true/false, 'text', [x y; x y] for points, ['line'; 'line'] for text).`,
     wiresSyntax: () => "Wires line: 'W1 from C1.p to J1 via (x, y) ...', 'junction J1 at (x, y)' or 'label NL1 net_label \"name\" at (x, y) [rot r] [mirror]'.",
     extSyntax: () => "External line: 'port NAME left|right|top|bottom [order]' or 'symbol label \"text\"'.",
     portDecl: () => "Port declaration: 'electrical|mechanical|thermal|input|output name[=net], ...'.",
@@ -119,9 +123,11 @@ const MSG = {
     script: (p) => `Script da seção '${p.section}': ${p.message}`,
     simKey: (p) => `Ajuste de simulação desconhecido '${p.key}'. Conhecidos: ${SIM_KEYS.join(', ')}.`,
     simValue: (p) => `Ajuste de simulação '${p.key}': esperava ${p.bool ? 'true ou false' : 'um número'}, encontrou '${p.text}'.`,
+    analysisSyntax: () => "Linha de analysis: 'type = op|dc|ac|tran', 'dc param=NOME start=0 stop=1 points=11 out=NOMES' ou 'ac input=BLOCO.PINO amp=0.01 fstart=0.1 fstop=10 points=20 settle=5 measure=5 out=NOMES', só no modelo principal.",
     layoutSyntax: () => "Linha de layout: 'ID at (x, y) [rot graus] [mirror]'.",
     layoutUnknown: (p) => `Layout de '${p.id}', que não é instância da netlist.`,
-    drawingSyntax: () => 'Registro de desenho inválido. Cada linha em drawings deve conter uma nota ou forma em JSON.',
+    drawingSyntax: () => "Linha de drawings: 'ID = tipo(parâmetro=valor, ...) at (x, y) [rot r] [mirror]', com tipo pen, highlight, line, arrow, box, circle, image ou note.",
+    drawingParam: (p) => `Parâmetro de desenho '${p.param}': desconhecido, repetido ou com valor do tipo errado (número, true/false, 'texto', [x y; x y] em points, ['linha'; 'linha'] em text).`,
     wiresSyntax: () => "Linha de wires: 'W1 from C1.p to J1 via (x, y) ...', 'junction J1 at (x, y)' ou 'label NL1 net_label \"nome\" at (x, y) [rot r] [mirror]'.",
     extSyntax: () => "Linha de external: 'port NOME left|right|top|bottom [ordem]' ou 'symbol label \"texto\"'.",
     portDecl: () => "Declaração de portas: 'electrical|mechanical|thermal|input|output nome[=rede], ...'.",
@@ -160,9 +166,11 @@ const MSG = {
     script: (p) => `Script de la sección '${p.section}': ${p.message}`,
     simKey: (p) => `Ajuste de simulación desconocido '${p.key}'. Conocidos: ${SIM_KEYS.join(', ')}.`,
     simValue: (p) => `Ajuste de simulación '${p.key}': se esperaba ${p.bool ? 'true o false' : 'un número'}, se encontró '${p.text}'.`,
+    analysisSyntax: () => "Línea de analysis: 'type = op|dc|ac|tran', 'dc param=NOMBRE start=0 stop=1 points=11 out=NOMBRES' o 'ac input=BLOQUE.PIN amp=0.01 fstart=0.1 fstop=10 points=20 settle=5 measure=5 out=NOMBRES', solo en el modelo principal.",
     layoutSyntax: () => "Línea de layout: 'ID at (x, y) [rot grados] [mirror]'.",
     layoutUnknown: (p) => `Layout de '${p.id}', que no es instancia de la netlist.`,
-    drawingSyntax: () => 'Registro de dibujo no válido. Cada línea en drawings debe contener una nota o forma en JSON.',
+    drawingSyntax: () => "Línea de drawings: 'ID = tipo(parámetro=valor, ...) at (x, y) [rot r] [mirror]', con tipo pen, highlight, line, arrow, box, circle, image o note.",
+    drawingParam: (p) => `Parámetro de dibujo '${p.param}': desconocido, repetido o con un valor del tipo incorrecto (número, true/false, 'texto', [x y; x y] en points, ['línea'; 'línea'] en text).`,
     wiresSyntax: () => "Línea de wires: 'W1 from C1.p to J1 via (x, y) ...', 'junction J1 at (x, y)' o 'label NL1 net_label \"nombre\" at (x, y) [rot r] [mirror]'.",
     extSyntax: () => "Línea de external: 'port NOMBRE left|right|top|bottom [orden]' o 'symbol label \"texto\"'.",
     portDecl: () => "Declaración de puertos: 'electrical|mechanical|thermal|input|output nombre[=red], ...'.",
@@ -423,6 +431,7 @@ class TextParser {
       if (M.seen.has(w)) this.err('dupSection', { word: w }, at, at + w.length);
       M.seen.add(w);
     }
+    if (this.opts.simulationOnly && (w === 'layout' || w === 'wires' || w === 'drawings')) { this.skipBlock(at); if (this.i < this.n) this.i++; return; }   // the drawing is not read
     this.skipInline();
     switch (w) {
       case 'name': { M.nameProp = this.readTextValue(); this.endOfLine("'name'"); break; }
@@ -442,6 +451,7 @@ class TextParser {
       case 'parameters': this.blockLines(M, w, at, () => this.valueLine(M, 'parameters')); break;
       case 'states': this.blockLines(M, w, at, () => this.stateLine(M)); break;
       case 'probes': this.blockLines(M, w, at, () => this.probeLine(M)); break;
+      case 'analysis': M.analysis = {}; M.analysisAt = at; if (M.nested) this.err('analysisSyntax', {}, at, at + w.length); this.blockLines(M, w, at, () => this.analysisLine(M)); break;
       case 'layout': this.blockLines(M, w, at, () => this.layoutLine(M)); break;
       case 'wires': M.wiring = { labels: [], junctions: [], wires: [] }; this.blockLines(M, w, at, () => this.wiresLine(M)); break;
       case 'drawings': M.drawings = []; this.blockLines(M, w, at, () => this.drawingLine(M)); break;
@@ -542,6 +552,30 @@ class TextParser {
     }
     this.endOfLine('the port declaration');
   }
+  /** One line of `analysis` (docs/FAST-SIM-TEXT.md): `type = ac`, `dc param=R start=0 ...` or `ac input=V1.y amp=0.01 ...`. Values: a number,
+   *  quoted text or a word without spaces (`10k`, `V1.y`); names (param, input, out) are always text. */
+  analysisLine(M) {
+    const at = this.i, r = this.scanExpr('line');
+    this.endOfLine('the analysis line');
+    const bad = (a = at, b = r.end) => this.err('analysisSyntax', {}, a, Math.max(a + 1, b));
+    let m = /^type\s*=?\s*([A-Za-z]+)$/.exec(r.text);
+    if (m) { M.analysis.type = m[1]; return; }
+    m = /^(dc|ac)\s+(.*)$/.exec(r.text);
+    if (!m) return bad();
+    const kind = m[1], sweep = (M.analysis[kind] ??= {});
+    const re = /([A-Za-z]+)\s*=\s*('(?:[^']|'')*'|"(?:[^"]|"")*"|[^\s'"]+)\s*/y;
+    let rest = m[2].trim(), j = 0;
+    while (j < rest.length) {
+      re.lastIndex = j;
+      const kv = re.exec(rest);
+      if (!kv) return bad();
+      j = re.lastIndex;
+      const key = kv[1], raw = kv[2], q = raw[0];
+      if (!(key in DEFAULT_ANALYSIS[kind])) return bad();
+      const text = q === "'" || q === '"' ? raw.slice(1, -1).split(q + q).join(q) : raw;
+      sweep[key] = !ANALYSIS_TEXT_KEYS[kind].includes(key) && /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text) ? Number(text) : text;
+    }
+  }
   layoutLine(M) {
     const at = this.i;
     let id;
@@ -605,16 +639,24 @@ class TextParser {
     }
     bad();
   }
+  /** One line of `drawings`: `ID = kind(param=value, ...) at (x, y) [rot r] [mirror]` (drawing-text.js). A line that starts with `{` is a
+   *  JSON object of the editor, as written by earlier versions. Quoted text keeps its spaces and backslashes (LaTeX), so the line is read raw. */
   drawingLine(M) {
     const at = this.i;
     this.skipToEol();
-    const end = this.i;
-    this.endOfLine('the drawing line');
-    let component;
-    // Raw JSON already escapes newlines and quotes. The expression scanner uses different quoting rules.
-    try { component = JSON.parse(this.s.slice(at, end)); } catch { /* diagnosed below */ }
-    if (!isDrawing(component)) this.err('drawingSyntax', {}, at, Math.max(at + 1, end));
-    else M.drawings.push({component, at, end});
+    const end = this.i, line = this.s.slice(at, end);
+    if (line[0] === '{') {
+      this.endOfLine('the drawing line');
+      let component;
+      try { component = JSON.parse(line); } catch { /* diagnosed below */ }
+      if (!isDrawing(component)) this.err('drawingSyntax', {}, at, Math.max(at + 1, end));
+      else M.drawings.push({component, at, end});
+      return;
+    }
+    if (this.s[this.i] === '\n') this.i++;
+    const r = parseDrawingLine(line);
+    if (r.error) { if (r.error.param) this.err('drawingParam', {param: r.error.param}, at + r.error.from, at + r.error.to); else this.err('drawingSyntax', {}, at + r.error.from, at + r.error.to); return; }
+    M.drawings.push({component: r.component, at, end});
   }
   externalLine(M) {
     const at = this.i, w = this.readWord(), bad = () => { this.err('extSyntax', {}, at, Math.max(at + 1, this.i)); this.skipToEol(); this.endOfLine('the entry'); };
@@ -851,6 +893,10 @@ function assemble(P, M, lib, isRoot) {
   if (M.probes.length) out.probes = M.probes;
   out.scripts = { init: M.scripts.init ?? '', functions: M.scripts.functions ?? '', post: M.scripts.post ?? '' };
   if (M.simulation || isRoot) out.simulation = M.simulation ?? {};
+  if (M.analysis && !M.nested) {
+    const a = checkAnalysis(M.analysis);
+    if (a.ok) out.analysis = a.analysis; else P.err('analysisSyntax', {}, M.analysisAt, M.analysisAt + 8);
+  }
   // ports: header order, then ports declared only in the `ports` section
   const decl = new Map();
   for (const d of M.portDecls) { if (decl.has(d.name)) P.err('dupName', { name: d.name, where: 'ports' }, d.at, d.at + d.name.length); decl.set(d.name, d); }
@@ -1100,6 +1146,19 @@ function printOne(m, reg, subs, { key, isRoot, wires = false }) {
     const keys = [...SIM_KEYS.filter((k) => k in m.simulation), ...Object.keys(m.simulation).filter((k) => !SIM_KEYS.includes(k) && !RETIRED_SIM_KEYS.includes(k))];
     L.push(I(base, `simulation ${keys.map((k) => `${k}=${typeof m.simulation[k] === 'boolean' || typeof m.simulation[k] === 'string' ? m.simulation[k] : fmtNum(m.simulation[k])}`).join(' ')}`));
   }
+  if (isRoot && m.analysis && !isDefaultAnalysis(m.analysis)) {
+    const a = checkAnalysis(m.analysis);
+    if (a.ok) {
+      const val = (v) => (typeof v === 'number' ? fmtNum(v) : /^[^\s'"%;,]+$/.test(v) && !/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(v) ? v : `'${String(v).split("'").join("''")}'`);
+      L.push(I(base, 'analysis'));
+      if (a.analysis.type !== DEFAULT_ANALYSIS.type) L.push(I(base + 1, `type = ${a.analysis.type}`));
+      for (const kind of ['dc', 'ac']) {
+        const kv = Object.entries(a.analysis[kind]).filter(([k, v]) => v !== DEFAULT_ANALYSIS[kind][k]);
+        if (kv.length) L.push(I(base + 1, `${kind} ${kv.map(([k, v]) => `${k}=${val(v)}`).join(' ')}`));
+      }
+      L.push(I(base, 'end'));
+    }
+  }
   const lay = layoutOf(m, nl.instances, nl.ports);
   if (lay.length) {
     L.push(I(base, 'layout'));
@@ -1113,7 +1172,7 @@ function printOne(m, reg, subs, { key, isRoot, wires = false }) {
   const drawings = isObj(m.diagram) ? m.diagram.components?.filter(isDrawing) : m.drawings;
   if (drawings?.length) {
     L.push(I(base, 'drawings'));
-    for (const item of drawings) L.push(I(base + 1, JSON.stringify(item)));
+    for (const item of drawings) L.push(I(base + 1, printDrawingLine(item)));
     L.push(I(base, 'end'));
   }
   const ext = m.external;

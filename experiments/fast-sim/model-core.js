@@ -1,6 +1,7 @@
 // Pure model logic of the Fast Sim page (no DOM): the `eevl-fastsim-model` JSON of docs/FAST-SIM.md section 3, defaults, validation,
 // value parsing (numbers and number[][] matrices) and the payload posted to the simulation Worker.
 import { recordingStride } from '../../assets/js/fastsim/sample-rate.js';
+import { checkAnalysis } from '../../assets/js/fastsim/analysis-settings.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const MODEL_VERSION = 1;
@@ -84,6 +85,7 @@ export function checkModel(data) {
   for (const p of m.probes) if (!isObj(p) || typeof p.net !== 'string' || !p.net || !NAME_RE.test(String(p.name))) return fail(`probe "${p?.name}"`);
   for (const p of m.probes) if (p.vars !== undefined && (!Array.isArray(p.vars) || p.vars.some((v) => typeof v !== 'string'))) return fail(`probe "${p.name}" vars`);   // optional: variables of a pin (assets/js/fastsim/probe-vars.js)
   if (m.diagram !== null && !isObj(m.diagram)) return fail('diagram');
+  if (data.analysis !== undefined) { const an = checkAnalysis(data.analysis); if (!an.ok) return fail(an.message); m.analysis = an.analysis; }   // the model's analysis (docs/FAST-SIM.md section 17)
   return {ok: true, model: m};
 }
 

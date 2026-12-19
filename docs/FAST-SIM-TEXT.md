@@ -30,7 +30,7 @@ header-list = header-item { "," header-item } ;
 header-item = ident                                (* porta, elétrica por padrão *)
             | ident "=" literal ;                  (* parâmetro com padrão: igual a uma linha de `parameters` *)
 item        = prop | ports | constants | parameters | states | script | netlist
-            | simulation | layout | drawings | external | model ;      (* `model` interno = submodelo; um nível *)
+            | simulation | analysis | layout | wires | drawings | external | model ;      (* `model` interno = submodelo; um nível *)
 prop        = "name" text EOL | ("title" | "description") lang text EOL ;
 ports       = "ports" EOL { kind port-decl { "," port-decl } EOL } "end" ;
 kind        = "electrical" | "mechanical" | "thermal" | "input" | "output" ;
@@ -49,7 +49,11 @@ net         = ident | integer | string ;           (* "0" e "gnd" = referência 
 simulation  = "simulation" { ident "=" (number | "true" | "false") [","] } EOL      (* uma linha *)
             | "simulation" EOL { ident "=" ... } "end" ;                              (* ou em bloco *)
 layout      = "layout" EOL { (ident | string) "at" "(" number "," number ")" [ "rot" number ] [ "mirror" ] EOL } "end" ;
-drawings    = "drawings" EOL { json-drawing EOL } "end" ;
+analysis    = "analysis" EOL { ("type" "=" ("op"|"dc"|"ac"|"tran") | ("dc"|"ac") { ident "=" (number | text | word) }) EOL } "end" ;   (* só no modelo principal *)
+drawings    = "drawings" EOL { drawing EOL } "end" ;
+drawing     = (ident | string) "=" kind "(" [ ident "=" dvalue { "," ident "=" dvalue } ] ")" "at" "(" number "," number ")" [ "rot" number ] [ "mirror" ] ;
+kind        = "pen" | "highlight" | "line" | "arrow" | "box" | "circle" | "image" | "note" ;
+dvalue      = number | "true" | "false" | text | "[" number number { ";" number number } "]" | "[" text { ";" text } "]" ;
 external    = "external" EOL { "port" ident ("left"|"right"|"top"|"bottom") [ integer ] EOL
                               | "symbol" "label" text EOL } "end" ;
 literal     = number | "inf" | "pi" | "[" matriz "]" ;       (* como `parseLiteral` de model.js *)
@@ -210,9 +214,33 @@ editado à mão com fios desatualizados é reparado. Sem a seção (padrão) o r
 
 ## Desenhos e notas
 
-A seção opcional `drawings` guarda um objeto JSON do Canvas por linha. Cada registro contém ID, tipo (`drawing` ou `note`), posição, transformação e parâmetros gráficos. O texto de uma nota é armazenado com o LaTeX original. Os registros são validados como objetos do editor e ficam fora da netlist. O exportador escreve a seção quando há desenhos, independentemente da opção **Incluir fios**.
+A seção opcional `drawings` guarda os desenhos e as notas do Canvas, um por linha, no mesmo estilo da netlist e do `layout` (`assets/js/fastsim/drawing-text.js`):
+
+```
+drawings
+  DRW1 = box(fill='#aabbcc', behind=true) at (20, 40)
+  DRW2 = pen(points=[0 0; 3.5 -2; 10 4], strokeStyle='dashed') at (0, 0) rot 90
+  TXT1 = note(text=['Tensão de saída'; '$v_o = D\,V_{in}$'], size=20) at (140, 200)
+end
+```
+
+O nome da função é o tipo do desenho (`pen`, `highlight`, `line`, `arrow`, `box`, `circle`, `image`) ou `note`. Só os parâmetros diferentes do padrão do editor são escritos. Valores: números, `true`/`false`, texto entre aspas (`'...'` com `''` para a aspa, ou `"..."`), `points` como matriz de linhas `x y` e o `text` de uma nota como um texto ou uma coluna de linhas `['linha 1'; 'linha 2']`, sem escapes: o LaTeX fica como foi escrito. Cada registro é validado como objeto do editor; erro de sintaxe ou parâmetro desconhecido aparece com linha e coluna (`drawingSyntax`, `drawingParam`). Uma linha que começa com `{` é lida como o objeto JSON escrito por versões anteriores. O exportador escreve a seção quando há desenhos, independentemente da opção **Incluir fios**.
 
 Ao aplicar um texto editado, omitir a seção preserva os desenhos existentes. Uma seção vazia explícita os remove. O mesmo contrato vale dentro de um submodelo.
+
+## Análise (`analysis`)
+
+Tipo de simulação e configurações das varreduras ([FAST-SIM.md](FAST-SIM.md) seção 17), só no modelo principal e só quando diferem do padrão (simulação no tempo):
+
+```
+analysis
+  type = ac
+  dc param=Vdc stop=10k points=5
+  ac input=X1.g amp=0.02 out='vo, iL' fstart=1 fstop=1000
+end
+```
+
+Valores: número, texto entre aspas ou uma palavra sem espaços (`10k`, `X1.g`). São o padrão do modelo; `readSimulationModel(text, {analysis})` (`assets/js/fastsim/simulation-model.js`) lê só a parte de simulação do arquivo (cabeçalho, parâmetros, scripts, netlist, submodelos, `simulation` e `analysis`), pula `layout`, `wires` e `drawings` sem lê-los e aplica as sobrescritas de quem chama.
 
 ## Alinhamento com as decisões do EEVL Scripts
 

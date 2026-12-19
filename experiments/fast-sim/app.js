@@ -46,6 +46,7 @@ import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
 import {MODEL_EXTENSIONS, MODEL_FILE_TYPES, modelFileText, readModelFile} from './model-file.js?v=1.1.183';
+import {ANALYSIS_TEXT_KEYS, checkAnalysis, defaultAnalysis} from '../../assets/js/fastsim/analysis-settings.js';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import {createAnalysisMenu} from '../../assets/js/ui/analysis-menu.js?v=1.1.183';
 import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
@@ -355,7 +356,7 @@ function fillAnLists() {
     for (const q of doc.ports(c.id)) if (q.kind === 'signal-out') outs.push(`${c.id}.${q.id}`);
   }
   an.ac.input = fill('#sim-ac-input', outs, an.ac.input) ?? '';
-  saveAn();
+  saveAn({quiet: true});   // the lists only pick a valid name: not a change of the user
   simulationSummary?.refresh();
 }
 function showSimFields() {
@@ -622,6 +623,7 @@ function loadModel(m, undoLabel, {silent = false} = {}) {
   try { if (m.diagram) loaded = fromJSON(m.diagram, registry); }   // throws EditorError with a readable message: nothing changes then
   catch (e) { registry.setSubmodels(previous); throw e; }
   model = {...m, submodels: subs, scripts: {...m.scripts}, simulation: {...m.simulation}};
+  an = analysisOf(m); syncSimIcon();
   path = [];
   stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), undoLabel);
   stack.clearHistory();
@@ -911,15 +913,23 @@ let worker = null, runId = 0, shownFigs = [], nextFig = 1;
 const LIVE_KEY = 'eevl-fast-sim-live', CONT_KEY = 'eevl-fast-sim-continuous', WIN_KEY = 'eevl-fast-sim-window', RT_KEY = 'eevl-fast-sim-realtime';
 let liveOn = store.get(LIVE_KEY) === '1', contOn = store.get(CONT_KEY) === '1', realtimeOn = store.get(RT_KEY) === '1', windowSec = Number(store.get(WIN_KEY)) > 0 ? Number(store.get(WIN_KEY)) : 1;
 let paused = false;
-/** Analysis type (same four as the circuit editor: op, dc, ac, tran) and the settings of the DC and AC sweeps; kept in the browser, not in the model. */
-const AN_KEY = 'eevl-fast-sim-analysis';
-const AN_DEFAULT = {type: 'tran', dc: {param: '', start: 0, stop: 1, points: 11, out: ''}, ac: {input: '', amp: 0.01, out: '', fstart: 0.1, fstop: 10, points: 20, settle: 5, measure: 5}};
-let an = (() => { try { const s = JSON.parse(store.get(AN_KEY) ?? 'null'); return {...AN_DEFAULT, ...s, dc: {...AN_DEFAULT.dc, ...s?.dc}, ac: {...AN_DEFAULT.ac, ...s?.ac}}; } catch { return structuredClone(AN_DEFAULT); } })();
-const saveAn = () => store.set(AN_KEY, JSON.stringify(an));
+/** Analysis type (same four as the circuit editor: op, dc, ac, tran) and the settings of the DC and AC sweeps. Part of the model
+ *  (`model.analysis`, section `analysis` of the .evlm; assets/js/fastsim/analysis-settings.js): each model keeps its own, saved with it. */
+let an = defaultAnalysis();
+/** The analysis of the model being loaded: its own, or the default (transient). */
+function analysisOf(m) { const r = checkAnalysis(m?.analysis); return r.ok ? r.analysis : defaultAnalysis(); }
+/** Writes the settings of the dialog into the root model (numbers typed as text become numbers); marks the tab changed when they changed. */
+function saveAn({quiet = false} = {}) {
+  const next = structuredClone(an);
+  for (const kind of ['dc', 'ac']) for (const [k, v] of Object.entries(next[kind])) if (!ANALYSIS_TEXT_KEYS[kind].includes(k) && typeof v === 'string' && /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(v.trim())) next[kind][k] = Number(v.trim());
+  const r = checkAnalysis(next); if (!r.ok) return;
+  const same = JSON.stringify(analysisOf(model)) === JSON.stringify(r.analysis);
+  model.analysis = r.analysis;
+  if (!same && !quiet) projectTabs.markDirty();
+}
 const AN_TYPES = ['op', 'dc', 'ac', 'tran'];
 /** Analyses disabled for now: operating point, parameter sweep and AC (future work: with PWM switching they must work on average values). Empty the set to re-enable them; engine code and tests stay. */
 const FUTURE_ANALYSES = new Set(['op', 'dc', 'ac']);
-if (FUTURE_ANALYSES.has(an.type)) { an.type = 'tran'; saveAn(); }
 function syncSimIcon() {
   const b = $('#sim-config'), name = `${tr('tb.simConfigTip')}: ${tr('an.' + an.type)}`;
   b.replaceChildren(strokeIcon('sim-' + an.type, {className: 'ce-icon'})); b.title = name; b.setAttribute('aria-label', name);
