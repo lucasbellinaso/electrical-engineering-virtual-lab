@@ -9,7 +9,8 @@ O `.evlm` tem especificação própria, independente do Fast Sim: o mesmo arquiv
 de execução entre taxas de amostragem e a transição entre elas são regras de cada motor, não da linguagem.
 
 Este texto também é o guia para IAs que escrevem modelos: as regras abaixo bastam para produzir um arquivo válido. O plano de
-implementação está em [PLANO.md](PLANO.md); a gramática formal, em [GRAMATICA.md](GRAMATICA.md).
+implementação está em [PLANO.md](PLANO.md); a gramática formal, em [GRAMATICA.md](GRAMATICA.md); os componentes, com
+pinos e parâmetros, em [catalog.json](catalog.json) (gerado do editor, nunca editado à mão).
 
 ## 1. Regras de ouro (para quem escreve, pessoa ou IA)
 
@@ -422,6 +423,19 @@ vêm de um catálogo único, gerado das definições do editor, que também alim
 | `check(true)`, `choice('a', 'b')`, `sample(-1)` | `param(true)`, `param('a', choices=['a', 'b'])`, `param(inherit)` |
 | `bypass=true` em bloco com duas entradas | Só blocos de sinal com uma entrada e uma saída |
 | Bloco contínuo dentro de modelo com `trigger` | Só blocos discretos num subsistema disparado |
+
+### Catálogo de componentes
+
+[catalog.json](catalog.json) lista cada componente que o `netlist` aceita, com o que o validador confere:
+
+- **`ports`:** os pinos (`id`) e o tipo de cada um: `e` elétrico, `m` mecânico, `th` térmico, `in` e `out` sinais; `vector: true` marca o
+  pino que leva um vetor (por exemplo `abc` do `abc2dq`).
+- **`portsFrom`:** os parâmetros que mudam os pinos (`signs` do `sum`, `n` do `pwm`); com eles, os pinos vêm do simulador.
+- **`params`:** cada parâmetro com `kind` (`number`, `integer`, `bool`, `choice` ou `text`), `default`, `unit`, `min`, `max`, `choices`
+  (palavras sem aspas) e `when` (quando ele vale).
+- **`name` e `label`:** os nomes mostrados no Fast Sim, em português, inglês e espanhol.
+
+Ele é gerado das definições do editor (`node scripts/build-evlm-catalog.mjs`); um teste falha se ficar diferente do gerado.
 
 ## 5. Exemplo mínimo completo
 
