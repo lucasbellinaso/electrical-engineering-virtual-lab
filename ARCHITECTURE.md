@@ -315,6 +315,81 @@ otimização sem também carregar FFT, ODE ou SPICE, enquanto outro reutiliza ex
 módulos compartilhados. O objetivo é reduzir download, atualização e armazenamento offline sem
 duplicar implementação nem transformar o EEVL em um conjunto de bundles monolíticos.
 
+## Composição e incorporação de aplicativos
+
+Diretriz permanente de **orientação**: os aplicativos e workspaces devem poder ser compostos
+em outros ambientes do EEVL, em especial o futuro **EEVL Lecture** (aulas interativas em
+HTML; ver [ROADMAP.md](ROADMAP.md)). Nada aqui descreve funcionalidade implementada, define
+API, formato de arquivo ou tecnologia obrigatória de incorporação (iframe, Web Components,
+módulo ES, Shadow DOM ou outra). Não exige refatorar os aplicativos existentes nem
+generalizar antes de haver consumidor real; aplica-se a novos desenvolvimentos e a
+alterações arquiteturais relevantes. Os contratos que surgirem devem seguir a regra de
+extração por consumidores reais da seção anterior e ser documentados ao serem adotados.
+
+**Separação de camadas.** Em cada aplicativo, distinguir (1) *estado* serializável, (2)
+*processamento matemático* sem DOM, (3) *controles* e (4) *visualizações*. O processamento
+não depende da interface; controles e visualizações operam sobre o estado e os resultados
+por contratos explícitos. Isso já é a regra para matemática e traduções (ver
+[AGENTS.md](AGENTS.md)) e é o que torna cada camada reutilizável isoladamente.
+
+**Incorporação integral.** Um aplicativo deve poder ser exibido sem cabeçalho, menus
+globais, barra EEVL e demais elementos que só fazem sentido na página completa. O que for
+"casca" da página (navegação, idioma, tema, instalação, citação) fica separável do que é
+o aplicativo.
+
+**Incorporação parcial.** Componentes visuais úteis por si só devem poder ser exibidos
+de forma independente: Canvas/esquemático, gráficos, workspace, editor de código, console,
+inspetor de propriedades, parâmetros e controles de simulação. Cada componente declara de
+que estado e de quais resultados depende, e não de outro componente da mesma página.
+
+**Instâncias e sessões.**
+
+- O mesmo aplicativo pode existir em várias instâncias independentes na mesma página; nenhuma
+  instância pode afetar outra por estado global mutável, identificadores DOM globais
+  (`id` fixos, `document.getElementById`), seletores globais, atalhos de teclado
+  capturados globalmente ou armazenamento sem chave de instância.
+- Várias visualizações podem se vincular à **mesma sessão** de simulação ou cálculo, inclusive
+  em quadros ou slides diferentes. A sessão (estado + execução + resultados) é distinta de
+  cada visualização que a observa; fechar uma visualização não encerra a sessão.
+
+**Comunicação programática.** A troca entre aplicativos ou componentes (por exemplo, um
+script que projeta um controlador, um simulador que o executa e outro quadro que apresenta os
+resultados) deve usar canais explícitos, com compartilhamento **controlado** de parâmetros,
+sinais e resultados: o que é exposto é declarado, tipado, com unidades, e validado nos dois
+lados. Não automatizar cliques nem acessar o DOM de outro componente. Reutilizar contratos
+existentes antes de criar outros, entre eles os modelos/APIs dos núcleos, o transporte de
+arquivos ([FILE-PROTOCOL.md](docs/FILE-PROTOCOL.md)), o protocolo de execução de Workers
+([WORKER-EXECUTION.md](docs/WORKER-EXECUTION.md)), a captura e o estado do Presenter Mode
+([PRESENTER-INTEGRATION.md](docs/PRESENTER-INTEGRATION.md)) e, quando pertinente, o
+contrato de entrada/saída de [AI Connection](docs/AI-CONNECTION.md).
+
+**Ciclo de vida do estado.** O estado do aplicativo ou componente deve poder ser carregado,
+exportado, restaurado e reinicializado **em memória**, sem depender de página, arquivo em
+disco ou armazenamento do navegador; persistência continua sendo decisão do ambiente que
+hospeda (projetos, arquivos e recuperação, conforme "Projetos e armazenamento"). Restaurar
+as condições originais definidas por quem preparou o conteúdo deve ser possível.
+
+**Layout e recursos.**
+
+- Componentes se adaptam ao tamanho do contêiner em que são colocados, e não apenas à janela
+  (layout responsivo ao contêiner, redesenho de gráficos e Canvas no redimensionamento).
+- Execução **suspensa e retomada**: laços de animação, simulações contínuas, temporizadores e
+  Workers de componentes não visíveis (quadro fora da tela, slide inativo, aba oculta) devem
+  poder pausar sem perder o estado e retomar depois, evitando consumo desnecessário.
+
+**Hospedagem e offline.** A incorporação não pode exigir servidor, backend ou rede: preserva
+hospedagem estática, caminhos relativos, CSP (sem `unsafe-eval`; ver [AGENTS.md](AGENTS.md))
+e o funcionamento offline por módulos. Um ambiente que componha vários aplicativos
+declara suas dependências para o inventário offline, que continua seletivo e sem
+precache global de aplicativos.
+
+**O que evitar.** Acoplamento desnecessário com a página completa (o aplicativo só
+funcionar com seu `index.html`), estado global mutável, identificadores DOM globais,
+efeitos colaterais na importação do módulo e dependência do processamento matemático em
+relação à interface. Uma restrição particular da tecnologia de incorporação (por exemplo,
+isolamento de origem, CSP ou comunicação entre contextos) deve ser avaliada quando a
+escolha for feita, não pressuposta aqui.
+
 ## Biblioteca compartilhada de componentes
 
 A identidade de um componente físico deve ser independente do motor de simulação quando a

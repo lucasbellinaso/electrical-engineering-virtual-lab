@@ -16,6 +16,7 @@
 - Antes de implementar cálculos, consulte [docs/API.md](docs/API.md) e `assets/js/core/`. Reutilize funções adequadas e proponha na PR a inclusão de funções gerais ausentes, conforme o guia de contribuição.
 - **Separação entre infraestrutura compartilhada e funcionalidades específicas:** algoritmos, serviços, gerenciadores e componentes de propósito geral, cuja responsabilidade seja independente de um aplicativo específico, devem ser implementados em módulos compartilhados, com APIs bem definidas e testes próprios, mesmo quando inicialmente utilizados por apenas um aplicativo.
 - Funcionalidades vinculadas à lógica, aos requisitos, à interface ou ao fluxo de trabalho de um aplicativo devem permanecer em seus módulos específicos.
+- **Incorporação:** preserve a possibilidade de incorporar os aplicativos, integral ou parcialmente, em outros ambientes do EEVL, em especial o futuro EEVL Lecture. Ao criar ou alterar aplicativos, siga [Composição e incorporação de aplicativos](ARCHITECTURE.md#composição-e-incorporação-de-aplicativos); não é preciso refatorar o que existe nem generalizar antes de haver consumidor.
 - Antes de criar uma infraestrutura, verifique se já existe uma equivalente. Evite tanto a duplicação de funcionalidades genéricas quanto a generalização prematura de funcionalidades específicas. A infraestrutura compartilhada não deve depender dos aplicativos que a utilizam.
 - Leia e grave textos em UTF-8; preserve acentos, símbolos e traduções. Confira o conteúdo gravado ao usar ferramentas ou shells com codificação diferente.
 
