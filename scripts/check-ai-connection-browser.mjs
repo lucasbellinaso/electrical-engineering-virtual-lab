@@ -98,6 +98,20 @@ try {
     await ev("document.getElementById('forget-folder').click();true");
     await wait(() => ev("/No folder chosen/.test(document.getElementById('folder-status').textContent)"), 'forgotten');
   });
+  await step('evlm: the catalog\'s .evlm examples run in the page, the simulation in the Fast Sim Worker, with the checks evaluated', async () => {
+    const catalog = JSON.parse(await ev("fetch('tools.json').then((r)=>r.text())"));
+    for (const id of ['evlm.catalog', 'evlm.validate', 'evlm.simulate']) {
+      const r = await run(catalog.tools.find((t) => t.id === id).example);
+      assert.equal(r.ok, true, `${id}: ${JSON.stringify(r).slice(0, 400)}`);
+    }
+    const r = await run({tool: 'evlm.simulate', input: {...catalog.tools.find((t) => t.id === 'evlm.simulate').example.input, parameters: {Vin: 12}}});
+    assert.equal(r.result.passed, true, JSON.stringify(r.result.checks));
+    assert.deepEqual(r.result.checks[0].limit, {min: 11.76, max: 12.24});
+    assert.equal(r.result.t.length, 50);
+    const bad = await run({tool: 'evlm.validate', input: {text: 'evlm 1\nmodel x\n  netlist\n    R1 = resistr(p=a, n=gnd, R=1)\n  end\nend\n'}});
+    assert.equal(bad.ok, false);
+    assert.equal(bad.result.problems[0].code, 'E101');
+  });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
   failed = results.some(([ok]) => !ok);
   console.log(`Browser: ${(await json('/json/version')).Browser}; ${results.filter(([ok]) => ok).length}/${results.length} passed`);

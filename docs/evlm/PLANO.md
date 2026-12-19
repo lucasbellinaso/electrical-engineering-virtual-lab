@@ -46,6 +46,10 @@ ocultas), avalia em EEVL Scripts os limites escritos como expressão e as expres
 resultados sob a aba Texto, com a linha de cada um, e no console. A linha de comando, as ferramentas da IA e `simulate()` usam o mesmo
 resultado.
 
+As ferramentas da IA (`evlm.catalog`, `evlm.validate`, `evlm.simulate`) e a linha de comando (`node scripts/evlm.mjs validate|simulate|check`)
+chamam o mesmo `assets/js/evlm/tools.js`, que usa o compilador, o runner e o avaliador da página; a Action que roda `check` a cada PR fica
+para quando for pedida.
+
 Evolução registrada dos `checks` (revisão da #532, sem data): `target` opcional em `settle`, com a última amostra como referência padrão e,
 com `target` explícito, reprovação quando o sinal não fica na faixa até o fim; e extremos (`peak`, `overshoot`, `steady`) medidos antes da
 decimação, no próprio motor, para não perder picos mais curtos que o intervalo de gravação.

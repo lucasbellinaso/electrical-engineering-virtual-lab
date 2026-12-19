@@ -562,6 +562,22 @@ vêm de um catálogo único, gerado das definições do editor, que também alim
 
 Ele é gerado das definições do editor (`node scripts/build-evlm-catalog.mjs`); um teste falha se ficar diferente do gerado.
 
+### Pela IA e pela linha de comando
+
+As mesmas funções da página (compilador, Fast Sim e avaliador dos `checks`, em `assets/js/evlm/tools.js`) respondem a uma IA e ao terminal:
+
+- **AI Connection** ([tools.json](../../experiments/ai-connection/tools.json)): `evlm.catalog` (componentes, ou um com pinos e argumentos),
+  `evlm.validate` (os problemas com linha e coluna, sem simular) e `evlm.simulate` (simula no Worker do Fast Sim, com `parameters`,
+  `signals` e `maxPoints`, e devolve os checks com a linha de cada um).
+- **Terminal**, na raiz do repositório, só com modelos de confiança (o código EEVL Scripts e o C deles rodam na máquina):
+  ```
+  node scripts/evlm.mjs validate modelo.evlm
+  node scripts/evlm.mjs check modelo.evlm outro.evlm --param Vin=12 --lang pt-BR
+  node scripts/evlm.mjs simulate modelo.evlm --points 100 --signals vout,iL
+  ```
+  `check` lista cada check com ✓ ou ✗ e sai com 1 quando um falha (2 quando um arquivo não pode ser simulado), base para conferir os
+  modelos a cada PR; `--json` dá uma linha JSON por arquivo.
+
 ## 5. Exemplo mínimo completo
 
 ````
