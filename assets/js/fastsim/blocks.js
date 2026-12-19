@@ -2271,7 +2271,11 @@ BLOCKS.simple_c = {
   feedthrough: () => true,
   sampleTime: p => Number(p.Ts),
   widths: (p,inW,c) => { if (!known(inW)) return null; if (inW.some(w => w !== 1)) throw new Error(`fastsim: ${c.id}: Simple C Function accepts scalar inputs only`); return Array(Number(p.nout)).fill(1); },
-  init: (p,c) => { posFinite(Number(p.Ts), 'Ts', c.id); return {controller:createSimpleCInstance(p), held:c.outW.map(()=>new Float64Array(1)), lastTick:-1, ...schedule(p,c.dt,c.id,c.clock)}; },
+  init: (p,c) => {
+    posFinite(Number(p.Ts), 'Ts', c.id);
+    // named parameters (parNames) take the values of `args`, scalars; Ts is the effective period (an inherited one already resolved)
+    const values = (c.A ?? []).map((v, i) => { const x = typeof v === 'number' ? v : v?.length === 1 ? v[0] : NaN; if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: Simple C Function: parameter ${i + 1} must be a finite scalar`); return x; });
+    return {controller:createSimpleCInstance(p, {values, Ts: Number(p.Ts)}), held:c.outW.map(()=>new Float64Array(1)), lastTick:-1, ...schedule(p,c.dt,c.id,c.clock)}; },
   output: (s,ins,outs,c) => {
     if (!c.dry && hit(s,c.k) && s.lastTick !== c.k) { s.controller.step(ins,s.held); s.lastTick=c.k; }
     for(let i=0;i<outs.length;i++) outs[i].set(s.held[i]);

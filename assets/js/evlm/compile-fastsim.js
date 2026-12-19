@@ -142,6 +142,12 @@ class Compiler {
         params[count] = desc.params?.[count]?.type === 'integer' ? items.length : String(items.length);
         if (desc.params?.[names] && items.every((x) => x.name)) params[names] = items.map((x) => x.name).join(', ');
       }
+      // parameters={Kp: Kp} of a Simple C block: the names the C code uses, with the expressions their values come from (in order)
+      const named = c.params?.parameters;
+      if (c.type === 'simple_c' && named && typeof named === 'object' && !Array.isArray(named) && Object.keys(named).length) {
+        params.parNames = Object.keys(named).join(', ');
+        params.args = Object.values(named).map((e) => (e?.expr !== undefined ? e.expr : String(e?.value ?? e))).join(', ');
+      }
       const highest = (pre) => Math.max(0, ...Object.keys(ports).map((p) => new RegExp(`^${pre}(\\d+)$`).exec(p)).filter(Boolean).map((x) => Number(x[1])));
       if (['script', 'expression', 'simple_c', 'nlss'].includes(c.type)) {
         if (!('nin' in params) && highest('u')) params.nin = desc.params.nin?.type === 'integer' ? highest('u') : String(highest('u'));

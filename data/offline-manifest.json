@@ -3081,6 +3081,7 @@
         "assets/js/fastsim/signal-file.js",
         "assets/js/fastsim/signal-origin.js",
         "assets/js/fastsim/sim-worker.js",
+        "assets/js/fastsim/simple-c-build.js",
         "assets/js/fastsim/simple-c.js",
         "assets/js/fastsim/submodel.js",
         "assets/js/fastsim/text-model.js",

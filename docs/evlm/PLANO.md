@@ -36,6 +36,48 @@ Chromium. Nenhuma faz merge sozinha.
 | 18 | Repositório privado do GitHub | `auth='github'`: cadeado ao abrir, janela do token ao simular, token só no navegador; Configurações > Tokens do GitHub. | Sem token, token válido, 401/404, apagar; o token nunca vai para o `.evlm`. |
 | 19 | Código C e caixa-preta | `c_function(fn=, file=)` com `.c`/`.h` (locais ou por link), `blackbox(file='x.wasm')`. | Compilação e simulação; `#include` resolvido por cerca e por `files`. |
 
+Ordem aprovada em 19/12/2026 para as etapas 7 a 9: blocos `script` e `simple_c` (parte da 7), avaliador compartilhado de `checks`
+(parte da 8), AI Connection e linha de comando (9), `simulate()` no EEVL Scripts (resto da 8) e janela automática de parâmetros (resto
+da 7). Cada item é uma PR independente para a main.
+
+## Contrato dos blocos programáveis
+
+Quatro modalidades rodam código próprio dentro de uma simulação: `script` (função do EEVL Scripts), `simple_c` (corpo de uma função C),
+`c_function` (C completo, futuro) e `blackbox` (módulo `.wasm` compilado fora, futuro). O simulador conhece só o contrato abaixo; cada
+modalidade é um jeito de produzir algo que o cumpra, para que as duas futuras entrem sem reformular o motor.
+
+- **Declaração.** Entradas e saídas nomeadas (`inputs={vo: vmeas}`; a ordem dá os pinos `u1…`, `y1…`), parâmetros nomeados
+  (`parameters={Kp: Kp}` em C, `args=[...]` no script; valores do workspace do `init`) e o período efetivo `Ts` (com `inherit`, já
+  resolvido antes de instanciar; `Ts` sozinho num valor entregue ao código é esse período).
+- **Ciclo de vida.** A cada execução, cada bloco ganha uma instância nova; parâmetros e `Ts` são escritos uma vez, antes do primeiro
+  passo; `step` roda a cada instante de amostragem e as saídas ficam retidas entre eles. Mudar só valores não recompila (o módulo
+  compilado vem de um cache pelo carimbo: código, portas e nomes).
+- **Isolamento.** Nada é compartilhado entre instâncias, nem quando usam o mesmo código ou a mesma biblioteca: o script tem o contexto
+  próprio do bloco (`persistent`), e o código compilado, uma `WebAssembly.Instance` por bloco e por execução (`static`).
+- **Determinismo.** Mesmas entradas, mesmas saídas: o módulo não tem importações (sem relógio, sorteio ou E/S) nem seção de início.
+  O C de hoje roda em `float` (32 bits), como num controlador embarcado; precisão dupla seria uma opção futura do bloco.
+- **Limites.** O código roda dentro do Worker da simulação, que Parar encerra; um laço que não termina não trava a página. Limite de
+  memória e de instruções por passo ficam para o carregador de `blackbox`.
+- **Workers e simulações paralelas.** O módulo compilado (bytes) é um dado imutável, que pode ir a vários Workers; cada Worker cria as
+  suas instâncias. Nenhum estado global.
+- **Interface em WebAssembly** (a que o `simple_c` gera e o `blackbox` vai documentar): `memory`, `__eevl_inputs()` e `__eevl_outputs()`
+  (endereços de `float[n]`), `__eevl_step()` obrigatórios; `__eevl_period()` (endereço do `float Ts`) e `__eevl_param(i)` (endereço do
+  parâmetro `i`) opcionais, desde a etapa 7b. Módulos antigos, sem os opcionais, continuam válidos quando não têm parâmetros.
+- **Vetores e matrizes.** O script já recebe e devolve vetores (sinais planos); matrizes, por enquanto, só nos `args`. O C é escalar
+  hoje; a interface reserva larguras por porta (`__eevl_widths`, tamanhos declarados em `inputs`) para vetores e matrizes.
+- **`c_function` (futuro).** C completo: vários `.c` e `.h` (cercas `file=` ou a pasta autorizada do projeto), funções auxiliares,
+  estruturas e bibliotecas; o mesmo compilador e um envoltório que gera a mesma interface. Não entra antes do compilador completo.
+- **`blackbox` (futuro).** Carrega um `.wasm` sem o código-fonte; confere a interface (`inspectBlackBoxModule`, já existente) e
+  documenta entradas, saídas, parâmetros e estados. Não entra antes do carregador.
+
+## DSPs e microcontroladores (futuro)
+
+O algoritmo de controle roda nos mesmos blocos programáveis (`simple_c`, `c_function` ou `blackbox`); os periféricos ficam à parte, em
+blocos que o cercam, sem um segundo mecanismo de execução de C. Primeiro, ADC e DAC como amostragem, retenção, saturação, escala e
+quantização, com os blocos que já existem. Depois: resolução do PWM, disparo do ADC sincronizado com a portadora, tempo de conversão,
+atraso computacional, interrupções (o subsistema disparado da etapa 13) e atualização sincronizada das saídas. O código poderá receber
+valores físicos ou códigos inteiros quantizados, como no controlador real. Nada disso amplia a etapa 7.
+
 Em paralelo, sem depender das PRs acima: melhorar o posicionamento e o roteamento automáticos, porque o desenho é opcional e um modelo
 escrito por IA chega sem `layout` e sem `wires`.
 

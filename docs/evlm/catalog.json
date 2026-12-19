@@ -8711,6 +8711,24 @@
       "es": "Nombres de las salidas"
      }
     },
+    "parNames": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Nomes dos parâmetros",
+      "en": "Parameter names",
+      "es": "Nombres de los parámetros"
+     }
+    },
+    "args": {
+     "kind": "text",
+     "default": "",
+     "label": {
+      "pt-BR": "Valores dos parâmetros",
+      "en": "Parameter values",
+      "es": "Valores de los parámetros"
+     }
+    },
     "cSource": {
      "kind": "text",
      "default": "y1 = x1;",

@@ -6,7 +6,9 @@
 import { compileScript, loadModule, createScriptContext, runMain, bindFunction } from '../script/exec/function-module.js';
 import { lowerEquations } from './equation.js';
 import { makeMatrix } from '../script/runtime/value.js';
-import { injectSine, flattenModel, validateModel, compileModel, pendingExpressions, parseLiteral, isLiteral } from './model.js';
+import { injectSine, flattenModel, validateModel, compileModel, pendingExpressions, parseLiteral, isLiteral, EFFECTIVE_TS } from './model.js';
+/** Blocks whose `args` are expressions of the init workspace, one per argument (simple_c: the values of its named parameters). */
+const ARG_BLOCKS = new Set(['script', 'nlss', 'simple_c']);
 import { simulate, simulateSteps } from './engine.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -124,11 +126,12 @@ async function initStage(flat, params, { loader, log }) {
     }
     const mine = pend.map((p, i) => ({ p, i })).filter(({ p }) => (p.scope ?? '') === sc.tag);
     for (const { p, i } of mine) { const v = temp(); expressionTemps.set(i, v); lines.push(`${v} = ${p.expr};`); }
-    const argVars = [];                  // `args` dos blocos script deste escopo: uma expressão por argumento
+    const argVars = [];                  // `args` dos blocos programáveis deste escopo (script, nlss, simple_c): uma expressão por argumento
     for (const c of flat.components) {
-      if ((c.type !== 'script' && c.type !== 'nlss') || (c.scope ?? '') !== sc.tag || !String(c.params.args ?? '').trim()) continue;
+      if (!ARG_BLOCKS.has(c.type) || (c.scope ?? '') !== sc.tag || !String(c.params.args ?? '').trim()) continue;
       const exprs = splitArgs(c.params.args);
-      argVars.push({ id: c.id, names: exprs.map((e) => { const v = temp(); lines.push(`${v} = ${e};`); return v; }) });
+      // `Ts` sozinho é o período efetivo do bloco (já resolvido o herdado): fica marcado e o modelo o troca depois da herança
+      argVars.push({ id: c.id, names: exprs.map((e) => { if (e.trim() === 'Ts' && c.type !== 'nlss') return null; const v = temp(); lines.push(`${v} = ${e};`); return v; }) });
     }
     const stateVars = [];
     for (const [sName, e] of Object.entries(flat.states)) {
@@ -151,7 +154,7 @@ async function initStage(flat, params, { loader, log }) {
       const cx = (typeOf.get(p.id) === 'zpk' || typeOf.get(p.id) === 'rpk') && COMPLEX_VECTOR_PARAMS.has(p.param) && v && typeof v === 'object' && !Array.isArray(v);
       (resolved.params[p.id] ??= {})[p.param] = cx ? complexVector(name, v) : realValue(name, v);
     });
-    for (const { id, names } of argVars) (resolved.params[id] ??= {}).args = names.map((v, j) => realValue(`${id}.args(${j + 1})`, ri.vars[v]));
+    for (const { id, names } of argVars) (resolved.params[id] ??= {}).args = names.map((v, j) => (v === null ? EFFECTIVE_TS : realValue(`${id}.args(${j + 1})`, ri.vars[v])));
     stateVars.forEach(({ name, temp: v }) => { resolved.states[name] = realValue(`states.${name}`, ri.vars[v]); });
     for (const { ch, k, v } of childReq) { if (!fromParent.has(ch.tag)) fromParent.set(ch.tag, new Map()); fromParent.get(ch.tag).set(k, realValue(`${ch.tag}${k}`, ri.vars[v])); }
     for (const name of internalVars) delete ri.vars[name];

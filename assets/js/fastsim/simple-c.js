@@ -27,16 +27,40 @@ export function simpleCPortNames(params) {
   try { const ins=simpleCNames(params.inNames,ni,'x'); return {ins, outs:simpleCNames(params.outNames,no,'y',ins)}; }
   catch { return {ins:Array.from({length:ni},(_,i)=>`x${i+1}`), outs:Array.from({length:no},(_,i)=>`y${i+1}`)}; }
 }
-export function simpleCSignature(source, nin, nout, inNames='', outNames='') {
-  const base=[String(source), count(nin), count(nout)];
-  return JSON.stringify(hasNames(inNames,outNames) ? [...base, String(inNames ?? '').trim(), String(outNames ?? '').trim()] : base);
+/**
+ * Names of the block's parameters (`parameters={Kp: Kp}` in .evlm): a comma-separated list. Each becomes a `static float` the engine
+ * writes once, before the first step, from the value of its expression (`args`, in the same order); none may repeat a port name or `Ts`.
+ */
+export function simpleCParamNames(list, ports=[]) {
+  const names=String(list ?? '').trim()==='' ? [] : String(list).split(',').map(x=>x.trim());
+  if (names.length>MAX_PORTS) throw new Error(`Simple C Function: at most ${MAX_PORTS} parameters`);
+  for (const name of names) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || name.startsWith('__') || C_WORDS.has(name) || name==='Ts') throw new Error(`Simple C Function: invalid parameter name "${name}"`);
+    if (ports.includes(name) || names.indexOf(name)!==names.lastIndexOf(name)) throw new Error(`Simple C Function: duplicate name "${name}"`);
+  }
+  return names;
 }
-export function simpleCSource(source, nin, nout, inNames='', outNames='') {
+export function simpleCSignature(source, nin, nout, inNames='', outNames='', parNames='') {
+  const base=[String(source), count(nin), count(nout)];
+  const pars=String(parNames ?? '').trim();
+  return JSON.stringify(hasNames(inNames,outNames) || pars ? [...base, String(inNames ?? '').trim(), String(outNames ?? '').trim(), ...(pars ? [pars] : [])] : base);
+}
+/**
+ * The C file of a block: the body becomes `__eevl_step`, the ports `in[]`/`out[]` (with their names), and the program contract of the
+ * Fast Sim's compiled blocks (docs/evlm/PLANO.md, "Contrato dos blocos programáveis"): `__eevl_inputs`, `__eevl_outputs`, `__eevl_step`,
+ * and, from this version, `__eevl_period` (the effective period `Ts`, written before the first step) and `__eevl_param(i)` (the address
+ * of parameter i). The wrapper keeps its line count, so diagnostics of the body keep their offset.
+ */
+export function simpleCSource(source, nin, nout, inNames='', outNames='', parNames='') {
   nin=count(nin); nout=count(nout);
   const ins=simpleCNames(inNames,nin,'x'), outs=simpleCNames(outNames,nout,'y',ins);
+  if (ins.includes('Ts') || outs.includes('Ts')) throw new Error('Simple C Function: "Ts" is the effective period, not a port name');
+  const pars=simpleCParamNames(parNames,[...ins,...outs]);
   const inputs=ins.map((n,i)=>`#define ${n} in[${i}]`).join('\n');
   const outputs=outs.map((n,i)=>`#define ${n} out[${i}]`).join('\n');
-  return `static float in[${nin}], out[${nout}];\n${inputs}\n${outputs}\nfloat *__eevl_inputs(void){return in;}\nfloat *__eevl_outputs(void){return out;}\nvoid __eevl_step(void){\n${String(source)}\n}\n`;
+  const decl=`static float in[${nin}], out[${nout}], Ts${pars.map((n)=>`, ${n}`).join('')};`;
+  const param=`float *__eevl_param(int i){${pars.length ? `float *p[${pars.length}]={${pars.map((n)=>`&${n}`).join(',')}};return i>=0&&i<${pars.length}?p[i]:0;` : 'return 0;'}}`;
+  return `${decl}\n${inputs}\n${outputs}\nfloat *__eevl_inputs(void){return in;} float *__eevl_period(void){return &Ts;} ${param}\nfloat *__eevl_outputs(void){return out;}\nvoid __eevl_step(void){\n${String(source)}\n}\n`;
 }
 /** Translate only diagnostics that refer to the user body; wrapper diagnostics retain their actual line. */
 export function simpleCDiagnostics(message, source, nin, nout) {
@@ -46,15 +70,29 @@ export function simpleCDiagnostics(message, source, nin, nout) {
   });
 }
 export const simpleCExports=['__eevl_inputs','__eevl_outputs','__eevl_step'];
+/** Exports a module may add to the three required ones (older compilations and black boxes may have none of them). */
+export const simpleCOptionalExports=['__eevl_period','__eevl_param'];
+/** What the compiler keeps of a Simple C wrapper: the required and the optional exports. */
+export const simpleCEntryPoints=[...simpleCExports, ...simpleCOptionalExports];
 export function bytesToBase64(bytes) { let s=''; for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); return btoa(s); }
-export function createSimpleCInstance(params) {
-  if (!params.cWasm || params.cStamp !== simpleCSignature(params.cSource,params.nin,params.nout,params.inNames,params.outNames)) throw new Error('Simple C Function: compile the current code and port configuration before simulation');
+
+/**
+ * One running instance of a compiled block: its own WebAssembly.Instance, so its statics belong to it alone and a new run starts from
+ * the code's initial values. `values` are the parameters (in the order of `parNames`) and `Ts` the effective period, written once.
+ */
+export function createSimpleCInstance(params, {values=[], Ts=Number(params.Ts)}={}) {
+  if (!params.cWasm || params.cStamp !== simpleCSignature(params.cSource,params.nin,params.nout,params.inNames,params.outNames,params.parNames)) throw new Error('Simple C Function: compile the current code and port configuration before simulation');
   let bytes; try { bytes=Uint8Array.from(atob(params.cWasm), c=>c.charCodeAt(0)); } catch { throw new Error('Simple C Function: invalid compiled code'); }
   const module=new WebAssembly.Module(bytes), inst=new WebAssembly.Instance(module,{}), e=inst.exports;
   if (!(e.memory instanceof WebAssembly.Memory) || simpleCExports.some(k=>typeof e[k] !== 'function')) throw new Error('Simple C Function: incompatible compiled module');
-  const ni=count(params.nin), no=count(params.nout);
-  const ip=e.__eevl_inputs(), op=e.__eevl_outputs();
-  if (ip%4 || op%4 || ip<0 || op<0 || ip+ni*4>e.memory.buffer.byteLength || op+no*4>e.memory.buffer.byteLength) throw new Error('Simple C Function: invalid module memory');
+  const ni=count(params.nin), no=count(params.nout), pars=simpleCParamNames(params.parNames);
+  if (values.length!==pars.length) throw new Error(`Simple C Function: ${pars.length} parameters (${pars.join(', ')}), ${values.length} values`);
+  const ip=e.__eevl_inputs(), op=e.__eevl_outputs(), size=e.memory.buffer.byteLength;
+  if (ip%4 || op%4 || ip<0 || op<0 || ip+ni*4>size || op+no*4>size) throw new Error('Simple C Function: invalid module memory');
+  const write=(ptr, v, what)=>{ if (!Number.isInteger(ptr) || ptr<=0 || ptr%4 || ptr+4>size) throw new Error(`Simple C Function: invalid address of ${what}`); new Float32Array(e.memory.buffer)[ptr/4]=v; };
+  if (typeof e.__eevl_period==='function') write(e.__eevl_period(), Ts, 'Ts');
+  if (pars.length && typeof e.__eevl_param!=='function') throw new Error('Simple C Function: compile the current code and port configuration before simulation');
+  pars.forEach((n,i)=>{ const v=Number(values[i]); if (!Number.isFinite(v)) throw new Error(`Simple C Function: parameter ${n} is not a finite number`); write(e.__eevl_param(i), v, n); });
   return {step(ins, outs) {
     let memory=new Float32Array(e.memory.buffer); for(let i=0;i<ni;i++) memory[ip/4+i]=ins[i][0];
     e.__eevl_step(); memory=new Float32Array(e.memory.buffer);

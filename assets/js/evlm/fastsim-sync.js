@@ -24,14 +24,14 @@ import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v
 import { instanceLine, drawingLine, junctionValue, labelValue, literalText, quote, textMap, exprText, modelLines, SIDE_WORD } from './fastsim-print.js';
 
 /** Parameters the view derives from the text (pin lists, code, function name): changed only in the text. */
-const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'fn', 'cSource', 'cWasm', 'cStamp']);
+const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'parNames', 'fn', 'cSource', 'cWasm', 'cStamp']);
 const MESSAGES = {
   'pt-BR': {
     structuralMix: 'Mudar {names} redesenha o diagrama: salve primeiro essa mudança da tabela, e depois as do diagrama.',
     stale: 'O texto tem erro de sintaxe: corrija-o na aba Texto, ou salve o texto como está.',
     reserved: 'O modelo usa seções reservadas que o Fast Sim ainda não simula: {names}.',
     type: '{id}: o tipo de uma instância de array vem da linha do for; edite-a no texto.',
-    derived: '{id}: {name} vem das listas inputs/outputs ou do código no texto; edite lá.',
+    derived: '{id}: {name} vem das listas inputs, outputs e parameters ou do código no texto; edite lá.',
     auto: '{id}: este símbolo é desenhado pelo posicionamento automático e a posição dele não fica no texto.',
     junction: 'Um fio que o texto não guarda mudou; edite os fios no texto.',
     merge: 'A ligação em {what} junta {a} e {b}, redes que o texto usa pelo nome (terra, porta ou ponta de prova); para juntá-las, edite o texto (aba Texto).',
@@ -46,7 +46,7 @@ const MESSAGES = {
     stale: 'The text has a syntax error: fix it in the Text tab, or save the text as it is.',
     reserved: 'The model uses reserved sections the Fast Sim does not simulate yet: {names}.',
     type: '{id}: the type of an instance of an array comes from the line of the for; edit it in the text.',
-    derived: '{id}: {name} comes from the inputs/outputs lists or from the code in the text; edit it there.',
+    derived: '{id}: {name} comes from the inputs, outputs and parameters lists or from the code in the text; edit it there.',
     auto: '{id}: this symbol is drawn by the automatic layout and its position is not kept in the text.',
     junction: 'A wire the text does not keep changed; edit the wires in the text.',
     merge: 'The connection at {what} joins {a} and {b}, nets the text uses by name (ground, port or probe); to join them, edit the text (Text tab).',
@@ -61,7 +61,7 @@ const MESSAGES = {
     stale: 'El texto tiene un error de sintaxis: corríjalo en la pestaña Texto, o guarde el texto como está.',
     reserved: 'El modelo usa secciones reservadas que el Fast Sim todavía no simula: {names}.',
     type: '{id}: el tipo de una instancia de array viene de la línea del for; edítela en el texto.',
-    derived: '{id}: {name} viene de las listas inputs/outputs o del código en el texto; edítelo allí.',
+    derived: '{id}: {name} viene de las listas inputs, outputs y parameters o del código en el texto; edítelo allí.',
     auto: '{id}: este símbolo lo dibuja el posicionamiento automático y su posición no queda en el texto.',
     junction: 'Cambió un cable que el texto no guarda; edite los cables en el texto.',
     merge: 'La conexión en {what} une {a} y {b}, redes que el texto usa por nombre (tierra, puerto o sonda); para unirlas, edite el texto (pestaña Texto).',
@@ -141,7 +141,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     const changed = Object.keys({ ...b.params, ...c.params }).filter((k) => !same(b.params?.[k], c.params?.[k]));
     const desc = FASTSIM_MODEL_TYPES[c.type] ?? null, irc = irModel?.components.find((x) => x.name === textName(id));
     for (const k of changed) {
-      if (id.startsWith('PORT_') || DERIVED.has(k) || (desc && !desc.params?.[k] && subKeyOf(c.type) === null)) { refused.push(say(lang, 'derived', { id, name: k })); continue; }
+      if (id.startsWith('PORT_') || DERIVED.has(k) || (k === 'args' && c.type === 'simple_c') || (desc && !desc.params?.[k] && subKeyOf(c.type) === null)) { refused.push(say(lang, 'derived', { id, name: k })); continue; }
       steps.push(['setParam', { id, model: key, name: k, value: valueText(desc?.params?.[k], k, c.params[k], irc?.params?.[k]?.expr) }]);
     }
   }

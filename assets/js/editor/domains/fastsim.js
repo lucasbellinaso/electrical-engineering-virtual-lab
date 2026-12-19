@@ -855,7 +855,7 @@ const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
   {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), offset: OFFSET, state: txt(''), args: {...txt(''), since: true}, withTime: {...txt('1'), since: true}, nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
 dynBlock('simple_c', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
-  {prefix:'C', cat:'scripts', W:100, params:{Ts:num('1e-4','s'), nin:count(1,1,MAXN), nout:count(1,1,MAXN), inNames:{...txt(''),since:true}, outNames:{...txt(''),since:true}, cSource:{...txt('y1 = x1;'),multiline:true}, cWasm:{...txt(''),hidden:true}, cStamp:{...txt(''),hidden:true}}});
+  {prefix:'C', cat:'scripts', W:100, params:{Ts:num('1e-4','s'), nin:count(1,1,MAXN), nout:count(1,1,MAXN), inNames:{...txt(''),since:true}, outNames:{...txt(''),since:true}, parNames:{...txt(''),since:true}, args:{...txt(''),since:true}, cSource:{...txt('y1 = x1;'),multiline:true}, cWasm:{...txt(''),hidden:true}, cStamp:{...txt(''),hidden:true}}});
 // Non-linear state space (S-Function style): dx/dt = f(x,u,t), y = g(x,u,t) (continuous, integrated by the solver) or x[k+1] = f(x,u,k), y = g(x,u,k) (discrete, every Ts).
 // f and g (`fn`, `gn`) are functions of scripts.functions; the face of the block shows only the standard equation. nin / nout are the signal ports (u1.., y1..).
 const NLSS_DISCRETE = {when: {domain: ['discrete']}}, NLSS_CONTINUOUS = {when: {domain: ['continuous']}};

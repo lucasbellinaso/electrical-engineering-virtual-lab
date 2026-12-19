@@ -21,6 +21,8 @@ import { createInductionMotor, createDcMachine, createPmsm } from './devices.js'
 export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, diodeLocalization: 'fast', autoEventQuant: false, physicalCoupling: 'explicit', eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false, integration: 'tustin' });
 const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
+/** An argument written as `Ts` alone: the block's effective period, known only once inherited periods are resolved (programmable blocks). */
+export const EFFECTIVE_TS = Object.freeze({ effectiveTs: true });
 
 const registry = createRegistry([fastsimDomain]);
 const DESC = FASTSIM_MODEL_TYPES;   // editor types + the canonical voltage sensor voltmeter (p, n, v; grounded=1: p, v)
@@ -880,7 +882,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     b.params = b.comp.params;
     if (b.type === 'integrator') b.params = { ...b.params, method: sim.integration };   // the method is a simulation setting (simulation.integration), not a block parameter
     b.S0 = undefined;
-    b.A = Array.isArray(b.params.args) ? b.params.args.map(toArgValue) : [];   // `args` do bloco script (avaliados pelo runner)
+    b.A = Array.isArray(b.params.args) ? b.params.args.map((v) => (v === EFFECTIVE_TS ? v : toArgValue(v))) : [];   // `args` dos blocos programáveis (avaliados pelo runner)
     if (b.type === 'script') {
       const st = String(b.params.state ?? '');
       if (st) {
@@ -892,6 +894,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
 
   /* 1b) período herdado (Ts = -1): resolvido antes da ordenação, pois a passagem direta de alguns blocos depende de Ts (zpk/rpk, nlss) */
   inheritSampleTimes(blocks, signals);
+  for (const b of blocks) if (b.A.includes(EFFECTIVE_TS)) b.A = b.A.map((v) => (v === EFFECTIVE_TS ? Number(b.params.Ts) || 0 : v));
 
   /* 2) ordenação topológica */
   const driverBlock = new Map();

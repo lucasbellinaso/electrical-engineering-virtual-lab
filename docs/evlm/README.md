@@ -203,8 +203,8 @@ end
 - `ID = tipo(pino=rede, ..., parâmetro=valor, ...)`. Parâmetros numéricos são expressões (`R=Rs*2`); de texto, entre aspas.
 - **Blocos programáveis** (`script`, `simple_c`, `c_function`, `blackbox`): `inputs` e `outputs` dão as redes, em lista (`[e]`, na
   ordem dos argumentos da função) ou com nomes (`{vo: vmeas}`, nome usado dentro do código). O número de entradas e saídas sai daí.
-  `parameters={Kp: Kp}` leva parâmetros para dentro do código C; `args=[P, Ts]` para a função do script. **`Ts` dentro do código é
-  sempre o período efetivo** (já resolvido o `inherit`; num subsistema disparado, o tempo entre bordas).
+  `parameters={Kp: Kp}` leva parâmetros para dentro do código C; `args=[P, Ts]` para a função do script. **`Ts` dentro do código, e
+  `Ts` sozinho em `args` ou `parameters`, é sempre o período efetivo** (já resolvido o `inherit`; num subsistema disparado, o tempo entre bordas).
 - Tipos: os da biblioteca do Fast Sim ([FAST-SIM.md](../FAST-SIM.md) seção 4), o nome de um submodelo, ou `lib.<modelo>` de uma biblioteca.
 - **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
   e uma saída. Os dois nomes são reservados em todos os componentes.

@@ -1,6 +1,6 @@
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import {createCCompiler} from '../../assets/js/c-compiler/index.js';
-import {simpleCSource, simpleCSignature, simpleCExports, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
+import {simpleCSource, simpleCSignature, simpleCEntryPoints, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
 import {buildIntegratorPanel} from './integrator-panel.js';
 import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
 import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
@@ -60,6 +60,7 @@ import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
 import {evlmSaveText} from '../../assets/js/evlm/fastsim-sync.js';
 import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
+import {buildSimpleC} from '../../assets/js/fastsim/simple-c-build.js';
 /** The last run of each document ({ir, model}): Simulate takes only the numbers that changed into it (fastsim-run.js). */
 const lastRuns = new WeakMap();
 import {printEvlmModel} from '../../assets/js/evlm/fastsim-print.js';
@@ -1086,6 +1087,7 @@ async function runSimulation() {
   }
   const check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
+  if (!await compileSimpleCBlocks(m)) return;
   if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const prevSel = wsPanel.selected();
   clearSimulationResults({silent: true});
@@ -1140,6 +1142,13 @@ async function runSimulation() {
   if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
   out.engine = kernelEngine();
   w.postMessage(out);
+}
+/** Simple C blocks whose code changed since they were compiled (a document holds only their code) are compiled before the run. */
+async function compileSimpleCBlocks(m) {
+  let compiler = null;
+  try { await buildSimpleC(m, (job) => (compiler ??= createCCompiler()).compile(job)); return true; }
+  catch (e) { const text = tr('run.invalid', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); return false; }
+  finally { compiler?.dispose(); }
 }
 /** Operating point: the simulation runs to the stop time and the values it settles to (last sample of every scalar signal) are listed. */
 function showOp(msg) {
@@ -1386,17 +1395,17 @@ function buildSimpleCPanel(comp, {h,t,get,set,apply}) {
     const source=String(get('cSource') ?? '');
     if (!apply()) return;
     const current=doc.getComponent(comp.id); if(!current || current.type!=='simple_c') return;
-    const nin=Number(current.params.nin), nout=Number(current.params.nout), inNames=String(current.params.inNames ?? ''), outNames=String(current.params.outNames ?? '');
-    const signature=simpleCSignature(source,nin,nout,inNames,outNames);
+    const nin=Number(current.params.nin), nout=Number(current.params.nout), inNames=String(current.params.inNames ?? ''), outNames=String(current.params.outNames ?? ''), parNames=String(current.params.parNames ?? '');
+    const signature=simpleCSignature(source,nin,nout,inNames,outNames,parNames);
     const compiler=createCCompiler(); button.disabled=true; setStatus(t('simpleC.compiling')); onStatus(status.textContent);
     try {
-      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout,inNames,outNames)},entryPoints:simpleCExports,noMain:true});
+      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout,inNames,outNames,parNames)},entryPoints:simpleCEntryPoints,noMain:true});
       if(result.exitCode!==0 || !result.wasm) throw new Error(result.stderr || result.stdout || 'Compilation failed');
       const latest=doc.getComponent(comp.id);
       const live=view.inspector.componentId===comp.id ? view.inspector.element : null;
       const field=(n)=>live?.querySelector(`[data-param=${n}]`)?.value;
       const edited=live && (field('cSource') !== source || Number(field('nin')) !== nin || Number(field('nout')) !== nout || String(field('inNames') ?? '').trim() !== inNames.trim() || String(field('outNames') ?? '').trim() !== outNames.trim());
-      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout,latest.params.inNames,latest.params.outNames)!==signature) throw new Error(t('simpleC.changed'));
+      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout,latest.params.inNames,latest.params.outNames,latest.params.parNames)!==signature) throw new Error(t('simpleC.changed'));
       stack.transaction('Compile Simple C Function', tx => { tx.setParam(comp.id,'cWasm',bytesToBase64(result.wasm)); tx.setParam(comp.id,'cStamp',signature); });
       setStatus(t('simpleC.success')); say(t('simpleC.success'));
     } catch(e) { const message=simpleCDiagnostics(String(e?.message ?? e),source,nin,nout); setStatus(t('simpleC.error',{message})); say(status.textContent); log(status.textContent,'error'); showSimpleCError(message); }

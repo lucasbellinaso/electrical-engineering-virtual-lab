@@ -15,6 +15,9 @@ import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INST
   REFERENCE_NETS, PHASOR_REPRESENTATIONS, PHASOR_FRAMES } from './language.js';
 
 /* ----------------------------- messages ----------------------------- */
+/** Blocks that run code of their own: in the values they hand it (args, parameters), `Ts` alone is their effective period. */
+const PROGRAMMABLE = new Set(['script', 'simple_c', 'c_function', 'blackbox']);
+const EFFECTIVE_TS = new Set(['Ts']);
 const MESSAGES = {
   'pt-BR': {
     kinds: { number: 'um número', bool: 'true ou false', text: 'um texto', period: 'um período (número, inherit ou continuous)' },
@@ -723,10 +726,12 @@ class ModelCheck {
         for (const it of items) pin({ name: k.name, value: it }, kind);
         continue;
       }
-      if (ext.params?.includes(k.name)) { once(() => this.checkExpr(k.value)); continue; }
+      // in the values a programmable block hands its code (args, parameters), `Ts` alone is the block's effective period
+      const own = PROGRAMMABLE.has(call.callee) && (k.name === 'args' || k.name === 'parameters') ? EFFECTIVE_TS : undefined;
+      if (ext.params?.includes(k.name)) { once(() => this.checkExpr(k.value, own)); continue; }
       if (ext.fn && k.name === 'fn') { once(() => { this.refs.add(plain(k.value)); if (!this.functions.has(plain(k.value))) this.add('undefinedFunction', k.value, { name: plain(k.value) ?? formatExpr(k.value), did: closest(plain(k.value) ?? '', [...this.functions]) ?? undefined }); }); continue; }
       if (ext.file && k.name === 'file') { once(() => this.checkFile(k.value)); continue; }
-      if (cat && Object.hasOwn(cat.params, k.name)) { once(() => this.checkParamValue(call.callee, cat.params[k.name], k)); continue; }
+      if (cat && Object.hasOwn(cat.params, k.name)) { once(() => this.checkParamValue(call.callee, cat.params[k.name], k, own)); continue; }
       if (ext.aliases?.[k.name] && cat?.params[ext.aliases[k.name]]) { once(() => this.checkParamValue(call.callee, cat.params[ext.aliases[k.name]], k)); continue; }
       if (ports === null && cat?.portsFrom.length) { pin(k, '?'); continue; }   // pins depend on parameters and no engine: accept the name
       once(() => {
@@ -792,7 +797,7 @@ class ModelCheck {
     const f = v.type === 'string' ? v.value : plain(v);
     if (f && !this.files.has(f)) this.add('unknownFile', v, { file: f, did: closest(f, [...this.files]) ?? undefined });
   }
-  checkParamValue(type, spec, k) {
+  checkParamValue(type, spec, k, extra) {
     const v = k.value;
     if (spec.kind === 'choice') {
       const word = v.type === 'string' ? v.value : plain(v);
@@ -804,10 +809,10 @@ class ModelCheck {
     }
     if (spec.kind === 'text' && v.type === 'name') {
       this.refs.add(v.name);
-      if (!this.known(v.name)) this.add('undefinedName', v, { name: v.name, did: closest(v.name, [...this.functions, ...this.params.keys()]) ?? undefined });
+      if (!this.known(v.name, extra)) this.add('undefinedName', v, { name: v.name, did: closest(v.name, [...this.functions, ...this.params.keys()]) ?? undefined });
       return;
     }
-    this.checkExpr(v);
+    this.checkExpr(v, extra);
   }
   /** Sample period of a block: 'inherit', 'discrete', 'continuous' or null (no period). */
   periodOf(call, cat, env) {
