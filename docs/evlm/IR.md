@@ -1,0 +1,33 @@
+# Representação intermediária do `.evlm` (IR)
+
+`expandEvlm(texto, {lang, engine, values})` (`assets/js/evlm/expand.js`) valida o modelo e, sem erros, o expande numa representação
+plana em JSON, que não depende de nenhum simulador. Um motor (o Fast Sim, na PR 6c) a compila; o editor desenha a partir dela; uma IA pode
+lê-la para conferir o que o modelo significa. `values` troca o valor de parâmetros do modelo principal (uma variante, um número de fases).
+
+```
+{ format: 'evlm-ir', version: 1, root: 'buck_isr', reserved: ['statemachine'],
+  models: { <nome>: modelo, ... } }      % o principal e cada submodelo
+```
+
+Cada modelo:
+
+| Campo | Conteúdo |
+|---|---|
+| `parameters`, `constants` | `{nome: {expr, value?, unit?, label?, min?, max?, choices?, group?, when?, structural?}}`: `expr` é o texto; `value`, quando dá para calcular sem simular |
+| `variants` | o `case` escolhido de cada `variants`: `{method: 'srf'}`; só os itens desse `case` entram no resto |
+| `ports` | `[{name, kind: e, m, th, in, out, enable ou trigger, net, size?, type?, initial?, when?, active?}]`, na ordem do arquivo |
+| `components` | `[{name, type, origin, array?, pins, lists?, params, fn?, file?, code?, disabled?, bypass?, period?}]` |
+| `nets` | `{rede: {endpoints: [{component, pin, kind} ou {port, kind}]}}` |
+| `code` | `init`, `functions` e `post` (EEVL Scripts), `c` (código C por bloco) e `files` (cercas com `file=`) |
+| `states`, `probes`, `files`, `libraries` | como no arquivo, já em texto e números |
+| `simulation`, `analysis`, `requirements`, `checks`, `layout`, `external` | argumentos já avaliados; uma expressão fica `{expr, value?}` |
+
+- **`for`:** desenrolado com o valor dos parâmetros estruturais. `S(k)` vira `S(1)`, `S(2)`... com `array: 'S'`; a rede `sw(k)` vira `sw(1)`...
+- **`origin` de um componente:** `catalog` (do catálogo), `submodel` (modelo do arquivo), `library` (de uma `library(...)`, ainda só a
+  referência) ou `language` (`bus` reservado, `c_function`, `blackbox`).
+- **Pinos:** `pins: {pino: {net, kind, vector?}}`, com `kind` `e`, `m`, `th`, `in`, `out` ou `?` (pino que só a biblioteca ou o barramento
+  conhecem). `lists` guarda `inputs`/`outputs` dos blocos programáveis, na ordem, com o nome no código quando é uma associação.
+- **Período (`period`) dos blocos com `Ts`:** `{kind: 'continuous'}`, `{kind: 'discrete', Ts}`, `{kind: 'discrete', Ts, inherited: true}`
+  (herdado da origem discreta das entradas), `{kind: 'triggered'}` (dentro de um modelo com `trigger`) ou `{kind: 'inherit'}` (vem de
+  fora, pelas portas do submodelo).
+- **Desabilitado:** o componente fica na lista com `disabled: true`, mas não liga nenhuma rede.

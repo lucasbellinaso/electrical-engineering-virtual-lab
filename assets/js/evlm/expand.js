@@ -1,0 +1,312 @@
+/**
+ * Structural expansion of .evlm into a flat intermediate representation (IR) that does not depend on any simulator (docs/evlm/PLANO.md, PR 6).
+ *
+ *   expandEvlm(text, {lang, engine, values}) -> {ok, ir, errors, issues}
+ *
+ * The model is validated first (validate.js); with no error it is expanded:
+ *   - `for` loops unrolled with the structural parameters (S(1), S(2), ... and nets sw(1), sw(2), ...);
+ *   - `variants` replaced by the `case` of the parameter's value (its default, or `values`);
+ *   - parameters and constants evaluated where they can be (expression kept as text, value when known);
+ *   - every pin mapped to a net, every net listing its endpoints with the pin kind (e, m, th, in, out);
+ *   - the sample period of each block resolved: continuous, discrete (with its value), inherited from its discrete sources, or triggered;
+ *   - library instances kept as references (the library is read in PR 14).
+ * The IR is plain JSON: a simulator compiles it (the Fast Sim in PR 8), the editor draws from it, an AI can read it.
+ * @module evlm/expand
+ */
+import { validateEvlm, tryEval } from './validate.js';
+import { formatExpr } from './format.js';
+import { component, portsOf } from './catalog.js';
+import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, REFERENCE_NETS } from './language.js';
+
+export const IR_FORMAT = 'evlm-ir';
+export const IR_VERSION = 1;
+const PHYSICAL = new Set(['e', 'm', 'th']);
+const plain = (n) => (n?.type === 'name' ? n.name : null);
+const calls = (list) => list.filter((s) => s.type === 'statement' && s.value?.type === 'call');
+const kwOf = (call, name) => call.kwargs.find((k) => k.name === name)?.value;
+const json = (v) => (v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? undefined : v);
+
+/** Replace loop variables by their values (a new tree; the original is untouched). */
+function substitute(node, env) {
+  if (!node || typeof node !== 'object' || !Object.keys(env).length) return node;
+  if (Array.isArray(node)) return node.map((n) => substitute(n, env));
+  if (node.type === 'name' && Object.hasOwn(env, node.name)) return { type: 'number', value: env[node.name], raw: String(env[node.name]), line: node.line, col: node.col };
+  const out = { ...node };
+  for (const k of ['args', 'left', 'right', 'value', 'rows', 'start', 'step', 'stop']) if (out[k] && typeof out[k] === 'object') out[k] = substitute(out[k], env);
+  if (out.kwargs) out.kwargs = out.kwargs.map((a) => ({ ...a, value: substitute(a.value, env) }));
+  if (out.entries) out.entries = out.entries.map((e) => ({ ...e, value: substitute(e.value, env) }));
+  return out;
+}
+/** Literal JSON value of a constant expression (number, matrix as rows, true/false, text), or undefined. */
+function valueOf(node, env) {
+  if (!node) return undefined;
+  if (node.type === 'string') return node.value;
+  if (node.type === 'list') {
+    const rows = node.rows.map((r) => r.map((x) => valueOf(x, env)));
+    if (rows.flat().some((x) => typeof x !== 'number')) return undefined;
+    return rows.length === 1 ? rows[0] : rows;
+  }
+  const v = tryEval(node, env);
+  return typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string' ? json(v) : undefined;
+}
+const exprEntry = (node, env) => { const value = valueOf(node, env); return value === undefined ? { expr: formatExpr(node) } : { expr: formatExpr(node), value }; };
+
+class ModelExpander {
+  constructor(model, { lib, engine, values, top }) {
+    Object.assign(this, { model, lib, engine, values: values ?? {}, top });
+    this.errors = [];
+  }
+  /** Items of the model with the variant cases chosen by the parameter values. */
+  items() {
+    const out = [], chosen = {};
+    for (const it of this.model.items) {
+      if (it.type !== 'variants') { out.push(it); continue; }
+      const v = this.lookup(it.param);
+      const c = it.cases.find((x) => (x.value.type === 'string' ? x.value.value : plain(x.value)) === v);
+      chosen[it.param] = v;
+      if (c) out.push(...c.items);
+    }
+    this.chosen = chosen;
+    return out;
+  }
+  section(items, name) { return items.filter((i) => i.type === 'section' && i.name === name).flatMap((s) => s.statements); }
+
+  expand() {
+    const m = this.model;
+    // parameters and constants first: everything else is evaluated with them
+    this.paramNodes = new Map(calls(m.items.filter((i) => i.type === 'section' && i.name === 'parameters').flatMap((s) => s.statements)).map((s) => [s.name, s]));
+    this.constNodes = new Map(calls(m.items.filter((i) => i.type === 'section' && i.name === 'constants').flatMap((s) => s.statements)).map((s) => [s.name, s]));
+    const cache = new Map(), busy = new Set();
+    this.lookup = (name) => {
+      if (this.top && Object.hasOwn(this.values, name)) return this.values[name];
+      if (cache.has(name)) return cache.get(name);
+      const s = this.paramNodes.get(name) ?? this.constNodes.get(name);
+      if (!s?.value.args[0] || busy.has(name)) return undefined;
+      busy.add(name);
+      const a = s.value.args[0];
+      const v = a.type === 'string' ? a.value : a.type === 'name' && (a.name === 'inherit' || a.name === 'continuous') ? a.name : tryEval(a, this.lookup);
+      busy.delete(name);
+      cache.set(name, v);
+      return v;
+    };
+    const items = this.items();
+    const ir = { name: m.name };
+    if (Object.keys(this.chosen).length) ir.variants = this.chosen;
+    for (const f of ['title', 'description']) {
+      const t = m.items.find((i) => i.type === 'statement' && i.name === f)?.value;
+      if (t?.type === 'call') ir[f] = Object.fromEntries(t.kwargs.filter((k) => k.value.type === 'string').map((k) => [k.name.replace('_', '-'), k.value.value]));
+    }
+    ir.parameters = {};
+    for (const [name, s] of this.paramNodes) {
+      const c = s.value, p = { expr: c.args[0] ? formatExpr(c.args[0]) : '' };
+      const v = this.lookup(name);
+      if (json(v) !== undefined) p.value = v;
+      for (const k of ['unit', 'label', 'group']) { const x = kwOf(c, k); if (x?.type === 'string') p[k] = x.value; }
+      for (const k of ['min', 'max']) { const x = kwOf(c, k); if (x) Object.assign(p, { [k]: valueOf(x, this.lookup) ?? formatExpr(x) }); }
+      const ch = kwOf(c, 'choices');
+      if (ch?.type === 'list') p.choices = ch.rows.flat().map((x) => (x.type === 'string' ? x.value : formatExpr(x)));
+      const when = kwOf(c, 'when');
+      if (when) p.when = formatExpr(when);
+      if (plain(kwOf(c, 'structural')) === 'true') p.structural = true;
+      ir.parameters[name] = p;
+    }
+    ir.constants = {};
+    for (const [name, s] of this.constNodes) ir.constants[name] = { ...exprEntry(s.value.args[0], this.lookup), ...(kwOf(s.value, 'unit')?.type === 'string' ? { unit: kwOf(s.value, 'unit').value } : {}) };
+    // ports
+    ir.ports = [];
+    for (const s of calls(this.section(items, 'ports'))) {
+      const c = s.value, role = SECTION_CALLS.ports[c.callee]?.role;
+      if (!role) continue;
+      const port = { name: s.name, kind: role, net: plain(kwOf(c, 'net')) ?? s.name };
+      const size = valueOf(kwOf(c, 'size'), this.lookup);
+      if (typeof size === 'number') port.size = size;
+      for (const k of ['type', 'edge', 'outputs', 'states']) { const x = kwOf(c, k); if (x) port[k] = x.type === 'string' ? x.value : formatExpr(x); }
+      for (const k of ['initial', 'runAtStart']) { const x = kwOf(c, k); if (x) port[k] = valueOf(x, this.lookup) ?? formatExpr(x); }
+      const when = kwOf(c, 'when');
+      if (when) { port.when = formatExpr(when); const w = tryEval(when, this.lookup); if (typeof w === 'boolean') port.active = w; }
+      ir.ports.push(port);
+    }
+    this.triggered = ir.ports.some((p) => p.kind === 'trigger');
+    // code in fences: EEVL Scripts by role, C by target block or file
+    ir.code = { init: '', functions: '', post: '', c: {}, files: {} };
+    for (const f of items.filter((i) => i.type === 'fence')) {
+      if (f.lang === 'evls') { const k = ['init', 'functions', 'post'].includes(f.target) ? f.target : 'init'; ir.code[k] += (ir.code[k] ? '\n' : '') + f.text; }
+      else if (f.attrs?.file) ir.code.files[String(f.attrs.file)] = f.text;
+      else if (f.target) ir.code.c[f.target] = f.text;
+    }
+    ir.states = Object.fromEntries(calls(this.section(items, 'states')).map((s) => [s.name, formatExpr(s.value.args[0])]));
+    ir.probes = calls(this.section(items, 'probes')).map((s) => {
+      const vars = kwOf(s.value, 'vars');
+      return { name: s.name, net: formatExpr(kwOf(s.value, 'net') ?? { type: 'name', name: s.name }), ...(vars?.type === 'list' ? { vars: vars.rows.flat().map((v) => (v.type === 'string' ? v.value : formatExpr(v))) } : {}) };
+    });
+    ir.files = calls(this.section(items, 'files')).map((s) => ({ name: s.name, source: s.value.args[0]?.type === 'string' ? s.value.args[0].value : formatExpr(s.value.args[0]),
+      ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.value.type === 'string' ? k.value.value : formatExpr(k.value)])) }));
+    ir.libraries = Object.fromEntries(m.items.filter((i) => i.type === 'statement' && i.value?.callee === 'library').map((s) => [s.name, s.value.args[0]?.type === 'string' ? s.value.args[0].value : formatExpr(s.value.args[0])]));
+    // netlist
+    ir.components = [];
+    const take = (list, env) => list.forEach((s) => {
+      if (s.type === 'for') {
+        const at = (x) => (x ? tryEval(substitute(x, env), this.lookup) : undefined);
+        const a = at(s.range.start), st = s.range.step ? at(s.range.step) : 1, b = at(s.range.stop);
+        if (![a, st, b].every((v) => Number.isInteger(v)) || st === 0) return;   // the validator already reported it
+        for (let v = a, n = 0; (st > 0 ? v <= b : v >= b) && n < 10000; v += st, n++) take(s.statements, { ...env, [s.variable]: v });
+        return;
+      }
+      if (s.type !== 'statement' || s.value?.type !== 'call') return;
+      const name = s.index ? `${s.name}(${s.index.map((i) => tryEval(substitute(i, env), this.lookup)).join(',')})` : s.name;
+      ir.components.push(this.component(name, substitute(s.value, env), s.name));
+    });
+    take(this.section(items, 'netlist'), {});
+    ir.nets = this.nets(ir);
+    this.resolvePeriods(ir);
+    // the rest, as plain values
+    const simLine = (n) => m.items.find((i) => i.type === 'statement' && i.name === n)?.value;
+    const args = (c) => Object.fromEntries(c.kwargs.map((k) => [k.name, k.value.type === 'name' && !['true', 'false', 'inf'].includes(k.value.name) ? k.value.name : valueOf(k.value, this.lookup) ?? formatExpr(k.value)]));
+    if (simLine('simulation')?.type === 'call') ir.simulation = { type: simLine('simulation').callee, ...args(simLine('simulation')) };
+    if (simLine('analysis')?.type === 'call') ir.analysis = { type: simLine('analysis').callee, ...args(simLine('analysis')) };
+    ir.requirements = calls(this.section(items, 'requirements')).map((s) => {
+      const v = s.value.args[0] ? tryEval(s.value.args[0], this.lookup) : undefined, msg = kwOf(s.value, 'message');
+      return { name: s.name, expr: s.value.args[0] ? formatExpr(s.value.args[0]) : '', ok: typeof v === 'boolean' ? v : null, ...(msg?.type === 'string' ? { message: msg.value } : {}) };
+    });
+    ir.checks = calls(this.section(items, 'checks')).map((s) => ({ name: s.name, type: s.value.callee, ...(s.value.args[0] ? { signal: formatExpr(s.value.args[0]) } : {}),
+      ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.value.type === 'string' ? k.value.value : k.value.type === 'number' || (k.value.type === 'unary' && k.value.value.type === 'number')
+        ? valueOf(k.value, this.lookup) : exprEntry(k.value, this.lookup)])) }));   // an expression keeps its text: the window may change the parameters
+    const layout = calls(this.section(items, 'layout')).filter((s) => s.value.callee === 'place');
+    if (layout.length) ir.layout = Object.fromEntries(layout.map((s) => [s.name, args(s.value)]));
+    const ext = calls(this.section(items, 'external'));
+    if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...args(s.value) }));
+    return ir;
+  }
+
+  /** One netlist line as an IR component. */
+  component(name, call, base) {
+    const c = { name, type: call.callee };
+    if (base !== name) c.array = base;
+    const pins = {}, params = {}, lists = {};
+    const net = (v) => {
+      if (v.type === 'name') return v.name;
+      if (v.type === 'call' && !v.kwargs.length) return `${v.callee}(${v.args.map((a) => tryEval(a, this.lookup) ?? formatExpr(a)).join(',')})`;
+      return null;
+    };
+    const flag = (k) => { if (Object.hasOwn(UNIVERSAL_ARGS, k.name)) { if (plain(k.value) === 'true') c[k.name] = true; return true; } return false; };
+    const head = call.callee.split('.')[0];
+    if (call.callee.includes('.') && this.libraryNames().has(head)) {
+      c.origin = 'library'; c.library = head;
+      for (const k of call.kwargs) if (!flag(k)) { const n = net(k.value); if (n && !this.isValueName(k.value)) pins[k.name] = { net: n, kind: '?' }; else params[k.name] = exprEntry(k.value, this.lookup); }
+    } else if (NETLIST_LANGUAGE_COMPONENTS[call.callee]?.reserved) {
+      c.origin = 'language';
+      for (const k of call.kwargs) { const n = net(k.value); if (n) pins[k.name] = { net: n, kind: '?' }; }
+    } else if (this.lib[call.callee]) {
+      c.origin = 'submodel';
+      const sub = this.lib[call.callee], ports = new Map(), names = new Set();
+      for (const it of sub.items.filter((i) => i.type === 'section')) {
+        if (it.name === 'ports') for (const p of calls(it.statements)) ports.set(p.name, p);
+        if (it.name === 'parameters') for (const p of calls(it.statements)) names.add(p.name);
+      }
+      for (const k of call.kwargs) {
+        if (flag(k)) continue;
+        const p = ports.get(k.name);
+        if (p) {
+          const role = SECTION_CALLS.ports[p.value.callee]?.role;
+          const isBus = plain(kwOf(p.value, 'type')) === 'bus';
+          pins[k.name] = { net: net(k.value), kind: isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in' };
+        } else if (names.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) params[k.name] = exprEntry(k.value, this.lookup);
+      }
+    } else {
+      const cat = component(call.callee), ext = cat ? NETLIST_EXTENSIONS[call.callee] ?? {} : NETLIST_LANGUAGE_COMPONENTS[call.callee] ?? {};
+      c.origin = cat ? 'catalog' : 'language';
+      const literals = {};
+      if (cat) for (const k of call.kwargs) if (Object.hasOwn(cat.params, k.name)) { const v = k.value.type === 'name' && !this.isValueName(k.value) ? k.value.name : valueOf(k.value, this.lookup); if (v !== undefined) literals[k.name] = v; }
+      const ports = cat ? portsOf(call.callee, literals, this.engine) ?? cat.ports : [];
+      const byId = new Map(ports.map((p) => [p.id, p]));
+      for (const k of call.kwargs) {
+        if (flag(k)) continue;
+        if (byId.has(k.name)) { const p = byId.get(k.name); pins[k.name] = { net: net(k.value), kind: p.kind, ...(p.vector ? { vector: true } : {}) }; continue; }
+        if (ext.pins?.[k.name]) { pins[k.name] = { net: net(k.value), kind: ext.pins[k.name] }; continue; }
+        if (ext.nets?.[k.name]) {
+          const items = k.value.type === 'list' ? k.value.rows.flat().map((x) => ({ net: net(x) })) : k.value.type === 'map' ? k.value.entries.map((e) => ({ name: e.key, net: net(e.value) })) : [{ net: net(k.value) }];
+          lists[k.name] = items.map((x) => ({ ...x, kind: ext.nets[k.name] }));
+          continue;
+        }
+        if (k.name === 'fn' || k.name === 'file') { c[k.name] = k.value.type === 'string' ? k.value.value : formatExpr(k.value); continue; }
+        if (ext.params?.includes(k.name) && k.value.type === 'map') { params[k.name] = Object.fromEntries(k.value.entries.map((e) => [e.key, exprEntry(e.value, this.lookup)])); continue; }
+        const pname = ext.aliases?.[k.name] ?? k.name;
+        const spec = cat?.params[pname];
+        if (k.value.type === 'list' && spec?.kind === 'text') { params[pname] = { expr: formatExpr(k.value), items: k.value.rows.flat().map((x) => exprEntry(x, this.lookup)) }; continue; }   // args=[Kp, Ki, Ts]
+        if (spec?.kind === 'choice' || spec?.kind === 'text') params[pname] = { expr: formatExpr(k.value), value: k.value.type === 'string' ? k.value.value : k.value.type === 'name' ? k.value.name : formatExpr(k.value) };
+        else params[pname] = exprEntry(k.value, this.lookup);
+      }
+      this.cCode ??= this.fenceTargets();
+      const code = this.cCode[name] ?? (c.array ? this.cCode[c.array] : undefined);
+      if (code !== undefined) c.code = code;
+    }
+    c.pins = pins;
+    if (Object.keys(lists).length) c.lists = lists;
+    c.params = params;
+    return c;
+  }
+  fenceTargets() { return Object.fromEntries(this.model.items.filter((i) => i.type === 'fence' && i.lang === 'c' && i.target && !i.attrs?.file).map((f) => [f.target, f.text])); }
+  libraryNames() { return new Set(this.model.items.filter((i) => i.type === 'statement' && i.value?.callee === 'library').map((s) => s.name)); }
+  isValueName(node) { return node.type === 'name' && (this.paramNodes.has(node.name) || this.constNodes.has(node.name) || ['true', 'false', 'inf', 'pi', 'inherit', 'continuous', 'auto', 'none'].includes(node.name)); }
+
+  /** Nets with their endpoints; ports of the model are endpoints too (`component` empty). */
+  nets(ir) {
+    const nets = {};
+    const add = (netName, e) => { if (netName === null || netName === undefined) return; (nets[netName] ??= []).push(e); };
+    for (const c of ir.components) {
+      if (c.disabled) continue;
+      for (const [pin, p] of Object.entries(c.pins)) add(p.net, { component: c.name, pin, kind: p.kind });
+      for (const [list, items] of Object.entries(c.lists ?? {})) items.forEach((x, i) => add(x.net, { component: c.name, pin: `${list}[${i + 1}]`, kind: x.kind }));
+    }
+    for (const p of ir.ports) {
+      const kind = p.kind === 'in' || p.kind === 'enable' || p.kind === 'trigger' ? 'out' : p.kind === 'out' ? 'in' : p.kind;
+      add(p.net, { port: p.name, kind });
+    }
+    return Object.fromEntries(Object.entries(nets).map(([k, v]) => [k, { endpoints: [...v], ...(REFERENCE_NETS.includes(k) ? { reference: true } : {}) }]));
+  }
+
+  /** Sample period of each block: continuous, discrete with its value, inherited from its discrete sources, or triggered. */
+  resolvePeriods(ir) {
+    const byName = new Map(ir.components.map((c) => [c.name, c]));
+    for (const c of ir.components) {
+      const cat = c.origin === 'catalog' ? component(c.type) : null;
+      if (!cat || !Object.hasOwn(cat.params, 'Ts')) continue;
+      const given = c.params.Ts, raw = given ? given.value ?? given.expr : cat.params.Ts.default;
+      const word = typeof raw === 'string' ? raw : null, num = typeof raw === 'number' ? raw : Number(raw);
+      const viaParam = word && this.lookup(word) !== undefined ? this.lookup(word) : undefined;
+      const v = viaParam ?? (word === 'inherit' || word === 'continuous' ? word : num);
+      c.period = v === 'inherit' || v === -1 ? { kind: 'inherit' } : v === 'continuous' || v === 0 ? { kind: 'continuous' } : typeof v === 'number' && v > 0 ? { kind: 'discrete', Ts: v } : { kind: 'unknown', expr: String(raw) };
+      if (this.triggered && c.period.kind === 'inherit') c.period = { kind: 'triggered' };
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const c of ir.components) {
+        if (c.period?.kind !== 'inherit') continue;
+        const ins = Object.values(c.pins).filter((p) => p.kind === 'in').map((p) => p.net).concat((c.lists?.inputs ?? []).map((x) => x.net));
+        const sources = ins.flatMap((n) => (ir.nets[n]?.endpoints ?? []).filter((e) => e.kind === 'out' && e.component)).map((e) => byName.get(e.component)?.period).filter(Boolean);
+        const periods = [...new Set(sources.filter((p) => p.kind === 'discrete').map((p) => p.Ts))];
+        if (periods.length) { c.period = { kind: 'discrete', Ts: Math.min(...periods), inherited: true }; changed = true; }
+      }
+    }
+  }
+}
+
+/**
+ * Expand an .evlm text into the IR. `values` overrides root parameter values (a variant, a structural count). Errors of the validator stop
+ * the expansion; warnings come in `issues`.
+ */
+export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {} } = {}) {
+  const v = validateEvlm(text, { lang, engine });
+  const errors = v.issues.filter((i) => i.severity === 'error' && i.code !== 'E114');
+  if (errors.length || !v.tree.model) return { ok: false, ir: null, errors, issues: v.issues };
+  const lib = {};
+  const collect = (m) => m.items.filter((i) => i.type === 'model').forEach((s) => { lib[s.name] ??= s; collect(s); });
+  collect(v.tree.model);
+  const models = {};
+  const root = new ModelExpander(v.tree.model, { lib, engine, values, top: true }).expand();
+  for (const [name, s] of Object.entries(lib)) models[name] = new ModelExpander(s, { lib, engine, top: false }).expand();
+  const reserved = v.tree.model.items.filter((i) => i.type === 'reserved').map((r) => r.name);
+  const ir = { format: IR_FORMAT, version: IR_VERSION, root: root.name, models: { [root.name]: root, ...models }, ...(reserved.length ? { reserved } : {}) };
+  return { ok: true, ir, errors: [], issues: v.issues };
+}

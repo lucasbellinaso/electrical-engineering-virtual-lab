@@ -1,0 +1,93 @@
+// Structural expansion of .evlm into the simulator-independent IR (assets/js/evlm/expand.js): every example expands; the `for` unrolls
+// with the structural values (default or given); `variants` keeps only the chosen case; pins become nets with endpoint kinds; the sample
+// period of each block is resolved (discrete, inherited from its source, triggered); invalid models do not expand; the IR is plain JSON.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { expandEvlm, IR_FORMAT } from '../assets/js/evlm/expand.js';
+import { portSpecs, optionalPorts } from '../assets/js/fastsim/model.js';
+
+const engine = { portSpecs, optionalPorts };
+const EX = new URL('../docs/evlm/examples/', import.meta.url);
+const read = (n) => readFileSync(new URL(n, EX), 'utf8');
+const rootOf = (r) => r.ir.models[r.ir.root];
+
+test('every example expands into plain JSON', () => {
+  for (const n of readdirSync(EX).filter((x) => x.endsWith('.evlm'))) {
+    const r = expandEvlm(read(n), { engine });
+    assert.ok(r.ok, `${n}: ${r.errors.map((e) => e.message).join('; ')}`);
+    assert.equal(r.ir.format, IR_FORMAT);
+    assert.deepEqual(JSON.parse(JSON.stringify(r.ir)), r.ir, n);
+  }
+  assert.deepEqual(expandEvlm(read('supervisor_futuro.evlm')).ir.reserved, ['statemachine']);
+});
+
+test('for unrolls with the structural parameter, default or given', () => {
+  const text = read('buck_interleaved.evlm');
+  const four = rootOf(expandEvlm(text, { engine }));
+  assert.equal(four.components.filter((c) => c.array === 'S').length, 4);
+  const two = rootOf(expandEvlm(text, { engine, values: { N: 2 } }));
+  assert.deepEqual(two.components.filter((c) => c.array).map((c) => c.name), ['CAR(1)', 'PWM(1)', 'S(1)', 'SL(1)', 'AM(1)', 'IND(1)', 'CAR(2)', 'PWM(2)', 'S(2)', 'SL(2)', 'AM(2)', 'IND(2)']);
+  const car2 = two.components.find((c) => c.name === 'CAR(2)');
+  assert.deepEqual(car2.pins.y, { net: 'c(2)', kind: 'out' });
+  assert.deepEqual(car2.params.phase, { expr: '360*(2 - 1)/N', value: 180 });
+  assert.deepEqual(two.nets['sw(2)'].endpoints.map((e) => `${e.component}.${e.pin}`), ['S(2).n', 'SL(2).p', 'AM(2).p']);
+  assert.deepEqual(two.requirements.map((q) => q.ok), [true, true]);
+});
+
+test('variants keep only the case of the parameter value', () => {
+  const text = read('pll_lab.evlm');
+  const srf = rootOf(expandEvlm(text, { engine }));
+  assert.deepEqual(srf.variants, { method: 'srf' });
+  assert.equal(srf.components[0].fn, 'srf_pll');
+  assert.match(srf.code.functions, /function \[th, f, lk\] = srf_pll/);
+  assert.doesNotMatch(srf.code.functions, /dsogi_pll/);
+  assert.deepEqual(srf.components[0].params.args.items.map((x) => x.expr), ['Kp', 'Ki', 'w0', 'Vpk', 'Ts']);
+  const dsogi = rootOf(expandEvlm(text, { engine, values: { method: 'dsogi' } }));
+  assert.equal(dsogi.components[0].fn, 'dsogi_pll');
+  assert.deepEqual(dsogi.ports.find((p) => p.name === 'locked'), { name: 'locked', kind: 'out', net: 'locked', when: 'showLock', active: true });
+});
+
+test('nets, submodels, libraries, code and periods', () => {
+  const r = expandEvlm(read('buck_isr.evlm'), { engine });
+  const top = rootOf(r), isr = r.ir.models.isr;
+  assert.equal(top.components.find((c) => c.name === 'X1').origin, 'library');
+  assert.equal(top.libraries.conv, 'lib/conversores.evlm');
+  const ISR = top.components.find((c) => c.name === 'ISR');
+  assert.equal(ISR.origin, 'submodel');
+  assert.deepEqual(ISR.pins.duty, { net: 'duty', kind: 'out' });
+  assert.deepEqual(top.nets.tick.endpoints.map((e) => `${e.component}.${e.pin}:${e.kind}`), ['CAR.sync:out', 'ISR.sync:in']);
+  assert.equal(top.components.find((c) => c.name === 'RX').disabled, true);
+  assert.ok(!top.nets.vo.endpoints.some((e) => e.component === 'RX'), 'um componente desabilitado não liga nada');
+  const pi = isr.components.find((c) => c.name === 'PI1');
+  assert.deepEqual(pi.period, { kind: 'triggered' });
+  assert.match(pi.code, /d = Kp \* e \+ xi;/);
+  assert.deepEqual(pi.lists.inputs, [{ name: 'vo', net: 'adc', kind: 'in' }, { name: 'vref', net: 'ref', kind: 'in' }]);
+  assert.match(top.code.files['limit.c'], /float limit\(float x\)/);
+  assert.equal(top.simulation.type, 'transient');
+  assert.equal(top.analysis.input, 'REF.y');
+  assert.deepEqual(top.checks[3], { name: 'c4', type: 'mean', signal: 'duty', target: { expr: 'Vref/Vdc', value: 0.25 }, tol: 0.1, after: 5e-3, label: 'Razão cíclica perto de Vref/Vdc' });
+
+  const sampled = `evlm 1
+model rates
+  parameters
+    T = param(1e-3)
+  end
+  netlist
+    V = constant(y=u, value=1)
+    S = sampler(u=u, y=us, Ts=T)
+    Z = zoh(u=us, y=uz, Ts=inherit)
+  end
+end
+`;
+  const m = rootOf(expandEvlm(sampled, { engine }));
+  assert.deepEqual(m.components.find((c) => c.name === 'S').period, { kind: 'discrete', Ts: 1e-3 });
+  assert.deepEqual(m.components.find((c) => c.name === 'Z').period, { kind: 'discrete', Ts: 1e-3, inherited: true });
+});
+
+test('a model with errors does not expand', () => {
+  const r = expandEvlm('evlm 1\nmodel m\n  netlist\n    R1 = resistr(p=a, n=gnd)\n  end\nend\n');
+  assert.equal(r.ok, false);
+  assert.equal(r.ir, null);
+  assert.deepEqual(r.errors.map((e) => e.code), ['E101']);
+});

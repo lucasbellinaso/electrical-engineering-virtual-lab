@@ -114,7 +114,7 @@ const plain = (n) => (n?.type === 'name' ? n.name : null);
 const callsOf = (statements) => statements.filter((s) => s.type === 'statement' && s.value?.type === 'call');
 
 /** Walk every expression node under `node`, calling `fn(n)`. */
-function walk(node, fn) {
+export function walk(node, fn) {
   if (!node || typeof node !== 'object') return;
   if (Array.isArray(node)) { node.forEach((x) => walk(x, fn)); return; }
   fn(node);
@@ -183,7 +183,8 @@ function evaluate(n, env) {
     default: throw new NotEvaluable(n?.type ?? 'empty');
   }
 }
-const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) { if (e instanceof NotEvaluable) return undefined; throw e; } };
+/** Value of an expression with `env(name)`, or undefined when it needs something only the simulation knows (init variables, signals). */
+export const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) { if (e instanceof NotEvaluable) return undefined; throw e; } };
 
 /* ----------------------------- validator ----------------------------- */
 /**

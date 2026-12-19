@@ -10,7 +10,8 @@ de execução entre taxas de amostragem e a transição entre elas são regras d
 
 Este texto também é o guia para IAs que escrevem modelos: as regras abaixo bastam para produzir um arquivo válido. O plano de
 implementação está em [PLANO.md](PLANO.md); a gramática formal, em [GRAMATICA.md](GRAMATICA.md); os componentes, com
-pinos e parâmetros, em [catalog.json](catalog.json) (gerado do editor, nunca editado à mão).
+pinos e parâmetros, em [catalog.json](catalog.json) (gerado do editor, nunca editado à mão); o modelo expandido, independente do
+simulador, em [IR.md](IR.md).
 
 ## 1. Regras de ouro (para quem escreve, pessoa ou IA)
 
