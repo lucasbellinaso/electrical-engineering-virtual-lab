@@ -518,6 +518,13 @@ Três níveis de aula em HTML, do mais ao menos editável **[Proposta]**:
 | **2. Segue uma convenção documentada** | HTML escrito à mão ou por IA conforme a **convenção publicada do Lecture** (estrutura de slides, objetos, equações em LaTeX, quadros de simulador) | **Estrutural**: o editor lê a estrutura e edita os objetos; valida e recusa/explica o que não cabe. |
 | **3. HTML livre** | Qualquer HTML/JavaScript feito sem conhecer o Lecture | **Importado como bloco opaco** por slide (visível e posicionável, mas editado só como código), ou **convertido por IA** para o nível 2, com aviso do que se perdeu. Sem promessa de fidelidade. |
 
+**Conclusão do autor (19/12/2026): não é qualquer HTML.** Para ser editável, a aula tem de ser **pensada para o
+Lecture**: a IA (ou a pessoa) já escreve o HTML **na convenção do Lecture** (nível 2), a partir da documentação e
+do validador publicados. O **nível 3 (HTML livre)** deixa de ser um objetivo de edição: fica, no máximo, como
+**bloco opaco** (preservado e visível, não editável visualmente) ou como entrada que uma IA **reescreve** para o
+nível 2. O caminho principal para aulas feitas antes é, portanto, **pedir à IA que gere HTML para o Lecture**,
+não um importador universal.
+
 Consequências para o desenho:
 
 - **A convenção do nível 2 é o contrato que torna uma aula "editável"**, e deve ser publicada e versionada como o
@@ -541,8 +548,8 @@ Consequências para o desenho:
 - O **editor visual** e a **entrada por HTML** compartilham o mesmo modelo de documento; o importador é uma etapa
   do roteiro (L1b), depois do modelo (L1) e do editor básico (L2).
 
-**Pendente (decisão do autor):** o conteúdo mínimo da convenção do nível 2; se o nível 3 entra como bloco opaco já
-na primeira versão; e a política de segurança do importador (isolamento do código importado).
+**Pendente (decisão do autor):** o conteúdo mínimo da convenção do nível 2 (é o foco); se o nível 3 entra como bloco opaco já
+na primeira versão ou fica só com reescrita por IA; e a política de segurança do importador (isolamento do código importado).
 
 ## 8. Distribuição e portabilidade
 
