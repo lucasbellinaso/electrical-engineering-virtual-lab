@@ -1,4 +1,5 @@
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
+import {setupCiteButton} from '../../assets/js/cite-button.js';
 // EEVL Spice (experimental page; folder experiments/circuit-editor/): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
 import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/document.js?v=1.1.183';
@@ -693,3 +694,5 @@ async function boot() {
   document.documentElement.dataset.ready = '1';
 }
 boot().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });
+// Botão "Citar" na barra (assets/js/cite-button.js).
+setupCiteButton({parent: document.querySelector('.ce-brand')}).catch(() => {});

@@ -63,6 +63,7 @@ import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 import {downloadBlob} from '../../assets/js/util.js?v=1.1.183';
 import {registerPWA} from '../../assets/js/common.js';
 import {setupOfflineButton} from '../../assets/js/offline.js';
+import {setupCiteButton} from '../../assets/js/cite-button.js';
 import {attachInheritTs} from './inherit-ts-panel.js';
 import {estimateInheritedTs} from '../../assets/js/fastsim/inherit-ts-estimate.js';
 import {createMirrorPresenter} from '../../assets/js/presenter/mirror-presenter.js?v=1.1.107';
@@ -1504,6 +1505,7 @@ async function boot() {
   settingsSlot.before($('#presenter-btn'));
   registerPWA();
   setupOfflineButton({before: settingsSlot, translate: tr});
+  setupCiteButton({parent: document.querySelector('.ce-brand')}).catch(() => {});
   translateStatic();
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
   view.svg.addEventListener('eev-tool', syncToolButtons);

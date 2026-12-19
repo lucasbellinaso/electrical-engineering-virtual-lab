@@ -83,7 +83,7 @@ Os textos abaixo ilustram o formato completo. Ajuste `languages` à implementaç
 }
 ```
 
-A página principal abre todos os aplicativos em nova aba (cards, recentes e destaque), para não perder o catálogo. Autores e contribuidores são escritos em `authors`/`contributors` exatamente como em `data/people.json`, onde cada pessoa tem título (chave de tradução, por exemplo `titleProfDr`) e instituição; a página principal mostra "Autor:"/"Autores:" com o título no padrão de cada idioma.
+A página principal abre todos os aplicativos em nova aba (cards, recentes e destaque), para não perder o catálogo. Autores e contribuidores são escritos em `authors`/`contributors` exatamente como em `data/people.json`, onde cada pessoa tem título (chave de tradução, por exemplo `titleProfDr`) e instituição; a página principal mostra "Autor:"/"Autores:" com o título no padrão de cada idioma. Citação: cada aplicativo tem o botão **Citar** (`assets/js/cite-button.js`, ABNT/APA/BibTeX); aplicativos maiores e autônomos com registro e DOI próprios ficam em `units` de `data/citation.json` (os demais usam o DOI da plataforma). Depois de mudar autores, aplicativos ou DOIs, rode `node scripts/build-citation.mjs` para regenerar o [CITATION.md](CITATION.md).
 
 Para registros `planned`, use `path: null`, versão nula e validação vazia; não apresente recursos planejados como disponíveis. Títulos, descrições e palavras-chave do catálogo podem ter traduções em espanhol independentemente dos idiomas efetivos do app. Consulte o contrato vigente em [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/I18N.md](docs/I18N.md).
 

@@ -65,7 +65,8 @@ export function buildCitation(entry, citation, accessed = new Date()) {
 export function findCitationEntry(path, catalog, citation, localize = (t) => (typeof t === 'string' ? t : t?.['pt-BR'] || t?.en || '')) {
   const app = catalog.find((s) => s.path === path && s.status === 'available');
   if (app) {
-    return { id: app.id, title: localize(app.title), authors: app.authors || [], version: app.version, year: Number(String(app.updated || app.created || '').slice(0, 4)) || undefined, path: app.path };
+    // Versões internas como 'original-2026-11-25' (cópia do original) não são versões de software: ficam de fora.
+    return { id: app.id, title: localize(app.title), authors: app.authors || [], version: /^\d/.test(app.version || '') ? app.version : undefined, year: Number(String(app.updated || app.created || '').slice(0, 4)) || undefined, path: app.path };
   }
   for (const [id, u] of Object.entries(citation.units || {})) {
     if (u.path === path) return { id, title: localize(u.title), authors: u.authors || [], version: u.version, year: u.year, path: u.path };
