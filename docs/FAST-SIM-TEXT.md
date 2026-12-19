@@ -14,7 +14,13 @@ representação intermediária estão em [evlm/README.md](evlm/README.md) e nos 
   delas.
 - Texto editado na aba Texto e **não aplicado** é o que se salva (Ctrl+S, Salvar, Salvar como, Baixar, pasta), como foi digitado, mesmo com
   erro de sintaxe; o diagrama anterior não o sobrescreve.
-- **Simular** segue a vista atual do texto: um erro de significado, uma linha que o Fast Sim ainda não roda ou uma seção reservada bloqueiam.
+- **Simular** roda o documento em memória, sem precisar salvar o arquivo (`assets/js/evlm/fastsim-run.js`): as mudanças do diagrama que
+  ainda não estão no texto vão para ele primeiro (sem mudança pendente, o texto, as revisões e o histórico de desfazer ficam como estão), e o
+  que roda é o modelo que o texto compila (o mesmo caminho do editor e da IA). Texto da aba Texto não aplicado, uma mudança do diagrama que
+  o texto não guarda, um erro de significado, uma linha que o Fast Sim ainda não roda ou uma seção reservada bloqueiam, com o motivo e a
+  linha; uma versão anterior do modelo nunca roda no lugar. Entre duas simulações, se só números mudaram (o valor de um parâmetro, um
+  argumento numérico, o tempo final), o modelo da anterior é reaproveitado com os valores novos, em vez de montado de novo; o console diz
+  quais. Uma aba de `.json` sem documento roda o modelo do editor.
 - A forma de texto anterior (`model … end` com `name`, `title en '…'`, `x = 5 % [V]`, `W1 from … to …`) não é mais lida: o Fast Sim está em
   desenvolvimento e não mantém compatibilidade com ela. Os exemplos que a usavam foram convertidos.
 - Os exemplos embutidos continuam em JSON ou `.evlm`, como estão em `experiments/fast-sim/examples/`.

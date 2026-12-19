@@ -58,7 +58,10 @@ import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './pro
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
-import {evlmSaveText, simulateBlock} from '../../assets/js/evlm/fastsim-sync.js';
+import {evlmSaveText} from '../../assets/js/evlm/fastsim-sync.js';
+import {prepareDocumentRun} from '../../assets/js/evlm/fastsim-run.js';
+/** The last run of each document ({ir, model}): Simulate takes only the numbers that changed into it (fastsim-run.js). */
+const lastRuns = new WeakMap();
 import {printEvlmModel} from '../../assets/js/evlm/fastsim-print.js';
 import {componentModelCatalog, looksLikeComponentModel} from '../../assets/js/fastsim/component-models.js?v=1.1.183';
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
@@ -1056,13 +1059,23 @@ async function runSimulation() {
   if (FUTURE_ANALYSES.has(an.type)) { const m = tr('an.futureTip'); say(m); log(m, 'warn'); return; }
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
-  // the .evlm view decides: a meaning error, a line the Fast Sim does not run yet (a library, bus, phasor port...) or a reserved section
-  // stops Simulate (a generated document is printed again first, so its view is the diagram's)
-  if (evlmDoc && evlmGenerated && !textDirty) modelEvlmText();
-  const blocked = simulateBlock(evlmDoc?.view, {lang});
-  if (blocked) { const m = tr('run.invalid', {message: tr('text.item', blocked)}); say(m); log(m, 'error'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
-  const m = buildModel(), check = checkModel(m);
+  // a tab with an .evlm document runs what the document compiles to (assets/js/evlm/fastsim-run.js): the diagram's pending changes go into
+  // it first, and text not applied, a change that cannot be written, an error or a line the Fast Sim does not run yet stop Simulate with
+  // the reason; an older model never runs in their place. A .json tab runs the editor's model.
+  let m = buildModel();
+  if (evlmDoc) {
+    const r = prepareDocumentRun({doc: evlmDoc, generated: evlmGenerated, textDirty, model: m, lang, create: (t) => createEvlmDocument(t, {lang}),
+      print: (x) => printEvlmModel(x).text, last: lastRuns.get(evlmDoc) ?? null});
+    evlmDoc = r.doc; evlmGenerated = r.generated;
+    if (!r.ok) { const text = tr('run.invalid', {message: r.reason.line ? tr('text.item', r.reason) : r.reason.message}); say(text); log(text, 'error'); return; }
+    for (const n of r.notes) log(n, 'warn');
+    if (r.redraw && evlmDoc.view.model) { const c = checkModel(evlmDoc.view.model); if (c.ok) loadModel(c.model, tr('file.openUndo')); }
+    lastRuns.set(evlmDoc, {ir: r.ir, model: r.model});
+    if (r.kind === 'numeric') log(tr('run.numeric', {names: r.numeric.map((x) => x.path.slice(1).join('.')).join(', ')}));
+    m = structuredClone(r.model);
+  }
+  const check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const prevSel = wsPanel.selected();
