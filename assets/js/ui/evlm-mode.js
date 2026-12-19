@@ -4,13 +4,12 @@
 // other language is shown as plain text. A fence closes on a line made only of at least as many backticks as opened it.
 // Pure module: the inner modes are passed in (from the vendored CodeMirror: `octave`, `cLanguage`), so Node tests can drive it.
 
-/** Words that open or close a section or a block. */
-export const EVLM_SECTIONS = Object.freeze(['evlm', 'model', 'end', 'title', 'description', 'name', 'ports', 'constants', 'parameters', 'states', 'probes',
-  'library', 'netlist', 'simulation', 'analysis', 'layout', 'wires', 'drawings', 'external', 'variant', 'init', 'functions', 'post']);
-/** Words with a meaning inside a line (port kinds, layout, wires, symbol, parameter attributes, instance flags). */
-export const EVLM_WORDS = Object.freeze(['electrical', 'mechanical', 'thermal', 'input', 'output', 'enable', 'trigger', 'at', 'rot', 'mirror', 'from', 'to',
-  'via', 'junction', 'label', 'port', 'size', 'draw', 'symbol', 'left', 'right', 'top', 'bottom', 'disabled', 'bypass', 'type', 'choice', 'check',
-  'min', 'max', 'when', 'group', 'sample', 'true', 'false']);
+/** Words that open or close a block, and the reserved names of the model-level lines (title = text(...), simulation = transient(...)). */
+export const EVLM_SECTIONS = Object.freeze(['evlm', 'model', 'end', 'ports', 'constants', 'parameters', 'states', 'probes', 'netlist', 'layout', 'wires',
+  'drawings', 'external', 'checks', 'variant', 'title', 'description', 'simulation', 'analysis', 'init', 'functions', 'post']);
+/** Literal words. Every other construct is a call (`name = kind(arg, key=value)`): the kind is styled by the `name(` rule and the name of a
+ * keyword argument (`key=` inside parentheses, not `key==`) as an atom. */
+export const EVLM_WORDS = Object.freeze(['true', 'false', 'inf', 'pi']);
 const SECTION = new Set(EVLM_SECTIONS), WORD = new Set(EVLM_WORDS);
 const FENCE_OPEN = /^\s*(`{3,})\s*([A-Za-z0-9_+-]*)/, NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?[a-zA-Zµ]?/;
 
@@ -27,8 +26,8 @@ export function createEvlmMode({octave = null, c = null, languages = {}} = {}) {
   const inner = {evls: octave, m: octave, octave, c, h: c, ...languages};
   return {
     name: 'evlm',
-    startState: () => ({fence: null, lang: '', mode: null, inner: null}),
-    copyState: (s) => ({fence: s.fence, lang: s.lang, mode: s.mode, inner: s.mode ? copy(s.mode, s.inner) : null}),
+    startState: () => ({fence: null, lang: '', mode: null, inner: null, depth: 0}),
+    copyState: (s) => ({fence: s.fence, lang: s.lang, mode: s.mode, inner: s.mode ? copy(s.mode, s.inner) : null, depth: s.depth}),
     blankLine(s, indent) { if (s.mode?.blankLine) s.mode.blankLine(s.inner, indent); },
     token(stream, s) {
       if (s.fence) {
@@ -65,10 +64,13 @@ export function createEvlmMode({octave = null, c = null, languages = {}} = {}) {
         const word = w[0];
         if (SECTION.has(word)) return 'keyword';
         if (WORD.has(word)) return 'atom';
-        if (stream.peek() === '(') return 'builtin';   // component, drawing or function type
+        if (stream.peek() === '(') return 'builtin';   // kind of the line: component, parameter, port, wire, drawing...
+        if (s.depth > 0 && /^\s*=(?!=)/.test(stream.string.slice(stream.pos))) return 'atom';   // keyword argument (same color as true/false in the shared editor theme)
         return 'variableName';
       }
-      stream.next();
+      const c = stream.next();
+      if (c === '(' || c === '[' || c === '{') s.depth++;
+      else if ((c === ')' || c === ']' || c === '}') && s.depth > 0) s.depth--;
       return null;
     },
   };

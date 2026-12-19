@@ -2,40 +2,39 @@ evlm 1   % EEVL 1.1.183
 % PLL de laboratório: um bloco com duas variantes (SRF-PLL trifásico e DSOGI-PLL), a mesma janela de parâmetros e o mesmo símbolo.
 % Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
 model pll_lab(abc, theta, f, en)
-  title pt-BR 'PLL de laboratório'
-  title en 'Lab PLL'
-  description pt-BR 'Sincronismo com a rede: SRF-PLL trifásico ou DSOGI-PLL, escolhido na janela do bloco.'
+  title = text(pt_BR='PLL de laboratório', en='Lab PLL')
+  description = text(pt_BR='Sincronismo com a rede: SRF-PLL trifásico ou DSOGI-PLL, escolhido na janela do bloco.')
 
   ports
-    input abc                                 % tensões de fase (vetor de 3)
-    output theta, f                           % ângulo (rad) e frequência (Hz)
-    enable en  outputs=hold  states=hold      % roda enquanto en > 0,5
+    abc = input(label='Tensões de fase')          % vetor de 3
+    theta = output(unit='rad', label='Ângulo')
+    f = output(unit='Hz', label='Frequência')
+    en = enable(outputs='hold', states='hold')    % roda enquanto en > 0,5
   end
 
   constants
-    k = 1.41421356                            % ganho do SOGI: fixo, fora da janela
+    k = const(sqrt(2), unit='-', label='Ganho do SOGI')       % fixo: fora da janela do bloco
   end
 
   parameters
-    method = 'srf'   choice('srf', 'dsogi')                      % Método
-    f1 = 60          min=1  max=1000  group='Rede'               % [Hz] Frequência nominal
-    Vpk = 311        min=1  group='Rede'                         % [V] Pico da tensão de fase
-    fnat = 20        min=0.1  group='PI'                         % [Hz] Banda do PI
-    zeta = 0.707     min=0  group='PI'                           % [-] Amortecimento
-    range = 20       min=0  max=100  when(method='dsogi')  group='PI'   % [%] Faixa de frequência do DSOGI
-    showLock = true  check  group='Saídas'                       % Mostrar a saída locked
-    Ts = -1          sample                                      % [s] Período de amostragem (-1 = Herdar)
+    method = choice('srf', 'dsogi', label='Método')
+    f1 = param(60, unit='Hz', min=1, max=1000, group='Rede', label='Frequência nominal')
+    Vpk = param(311, unit='V', min=1, group='Rede', label='Pico da tensão de fase')
+    fnat = param(20, unit='Hz', min=0.1, group='PI', label='Banda do PI')
+    zeta = param(0.707, unit='-', min=0, group='PI', label='Amortecimento')
+    range = param(20, unit='%', min=0, max=100, when=method=='dsogi', group='PI', label='Faixa de frequência do DSOGI')
+    showLock = check(true, group='Saídas', label='Mostrar a saída locked')
+    Ts = sample(-1, unit='s', label='Período de amostragem')   % -1 = Herdar
   end
 
   external
-    size 120 x 80
-    label 'PLL'
-    port abc left 1
-    port en bottom 1
-    port theta right 1
-    port f right 2
-    draw L1 = line(points=[0 0; 15 -20; 30 0; 45 20; 60 0], color='#1264a2') at (30, 50)
-    draw T1 = note(text='$\theta$', size=14) at (92, 12)
+    symbol = box(width=120, height=80, label='PLL')
+    abc = pin(side='left', order=1)
+    en = pin(side='bottom', order=1)
+    theta = pin(side='right', order=1)
+    f = pin(side='right', order=2)
+    L1 = line(points=[0 0; 15 -20; 30 0; 45 20; 60 0], color='#1264a2', x=30, y=50)
+    T1 = note(text='$\theta$', size=14, x=92, y=12)
   end
 
   ```evls init
@@ -46,7 +45,7 @@ model pll_lab(abc, theta, f, en)
   P = [Kp Ki 2*pi*f1 k range/100];
   ```
 
-  variant method='srf'
+  variant method == 'srf'
     netlist
       CTL = script(u1=abc, y1=theta, y2=f, fn='srf_pll', Ts=Ts, args='P', nin=1, nout=2)
     end
@@ -64,7 +63,7 @@ model pll_lab(abc, theta, f, en)
     ```
   end
 
-  variant method='dsogi'
+  variant method == 'dsogi'
     netlist
       CTL = script(u1=abc, y1=theta, y2=f, fn='dsogi_pll', Ts=Ts, args='P', nin=1, nout=2)
     end
@@ -78,5 +77,9 @@ model pll_lab(abc, theta, f, en)
     ```
   end
 
-  simulation tStop=0.1 dt=1e-5
+  simulation = transient(tStop=0.1, dt=1e-5)
+
+  checks
+    c1 = steady('f', min=59.5, max=60.5, after=0.05, label='Trava em 60 Hz')
+  end
 end
