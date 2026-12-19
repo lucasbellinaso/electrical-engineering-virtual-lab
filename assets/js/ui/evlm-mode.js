@@ -6,7 +6,7 @@
 
 /** Words that open or close a block, and the reserved names of the model-level lines (title = text(...), simulation = transient(...)). */
 export const EVLM_SECTIONS = Object.freeze(['evlm', 'model', 'end', 'ports', 'constants', 'parameters', 'states', 'probes', 'netlist', 'layout', 'wires',
-  'drawings', 'external', 'checks', 'files', 'variant', 'variants', 'case', 'title', 'description', 'simulation', 'analysis', 'init', 'functions', 'post']);
+  'drawings', 'external', 'checks', 'requirements', 'files', 'variant', 'variants', 'case', 'title', 'description', 'simulation', 'analysis', 'init', 'functions', 'post']);
 /** Literal and reserved words (inherit, continuous, auto, none replace magic numbers; gnd is the reference net). Every other construct is a call (`name = kind(arg, key=value)`): the kind is styled by the `name(` rule and the name of a
  * keyword argument (`key=` inside parentheses, not `key==`) as an atom. */
 export const EVLM_WORDS = Object.freeze(['true', 'false', 'inf', 'pi', 'none', 'inherit', 'continuous', 'auto', 'gnd']);

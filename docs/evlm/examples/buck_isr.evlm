@@ -16,6 +16,12 @@ model buck_isr
     )
   end
 
+  requirements                                 % conferidos antes de simular; a simulação não começa se um falhar
+    r1 = require(Vdc > 0, message='A tensão de entrada deve ser positiva')
+    r2 = require(Vref < Vdc, message='O buck só abaixa: Vref tem de ser menor que Vdc')
+    r3 = require(fsw > 0, message='A frequência de chaveamento deve ser positiva')
+  end
+
   parameters
     Vdc = param(48, unit='V', min=0, group='Potência', label='Tensão de entrada')
     Vref = param(12, unit='V', min=0, group='Controle', label='Referência de saída')
@@ -29,9 +35,9 @@ model buck_isr
     V1 = vdc(p=vin, n=gnd, V=Vdc)
     X1 = conv.buck_stage(vin=vin, g=gate, vout=vo, iL=iL, gnd=gnd, Rload=Rload)
     VM1 = voltmeter(p=vo, n=gnd, v=vmeas)
-    CAR = carrier(y=c, f=fsw, min=0)
+    CAR = carrier(y=c, sync=tick, f=fsw, min=0, max=1)   % tick: evento no início de cada período da portadora
     PWM1 = pwm(m=duty, c=c, g=gate)
-    ISR = isr(adc=vmeas, ref=vr, duty=duty, sync=gate, Kp=Kp, Ki=Ki)   % borda de subida do gate: uma vez por período
+    ISR = isr(adc=vmeas, ref=vr, duty=duty, sync=tick, Kp=Kp, Ki=Ki)   % roda a cada período, mesmo com 0 % ou 100 %
     REF = constant(y=vr, value=Vref)
     RX = resistor(p=vo, n=gnd, R=1e3, disabled=true)                  % fora da simulação: pinos abertos
     FILT = gain(u=vmeas, y=vf, K=0.5, bypass=true)                    % sinal passa direto: vf = vmeas
@@ -46,7 +52,7 @@ model buck_isr
     c1 = steady(vo, min=11.8, max=12.2, after=5e-3, label='Saída regulada em 12 V')
     c2 = settle(vo, within=0.02, before=4e-3, label='Acomoda em 4 ms')
     c3 = peak(duty, min=0.02, max=0.95, label='Razão cíclica dentro do limitador')
-    c4 = expect(mean(duty(t > 5e-3)) > 0.2, label='Razão cíclica perto de Vref/Vdc')
+    c4 = mean(duty, target=Vref/Vdc, tol=0.1, after=5e-3, label='Razão cíclica perto de Vref/Vdc')
   end
 
   % --- desenho: opcional. Sem layout e wires, a página posiciona e roteia sozinha. ---
@@ -70,8 +76,8 @@ model buck_isr
     ports
       adc = input()
       ref = input()
-      duty = output()
-      sync = trigger(edge=rising)              % roda uma vez a cada borda; dentro, só blocos discretos
+      duty = output(initial=0.25)              % valor antes da primeira execução
+      sync = trigger(edge=rising, runAtStart=true)   % roda em t = 0 e a cada borda; dentro, só blocos discretos
     end
     parameters
       Kp = param(0.05, unit='1/V', label='Ganho proporcional')
@@ -82,7 +88,7 @@ model buck_isr
         inputs={vo: adc, vref: ref},           % nomes no código C: rede do modelo
         outputs={d: d0},
         parameters={Kp: Kp, Ki: Ki},
-        Ts=inherit,                            % num subsistema disparado: o tempo entre bordas
+        Ts=inherit,                            % num subsistema disparado: o período da origem do disparo (1/fsw)
       )
       LIM = c_function(fn=limit, inputs=[d0], outputs=[duty], file='limit.c')
       OBS = blackbox(inputs=[adc], outputs=[est], file='observer.wasm')

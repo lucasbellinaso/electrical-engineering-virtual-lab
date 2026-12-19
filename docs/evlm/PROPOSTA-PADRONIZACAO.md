@@ -1,6 +1,6 @@
 # Padronização da linguagem `.evlm`
 
-Estado: **decidida em 19/12/2026, falta implementar** (ver seção 4). Nada aqui é lido pelo Fast Sim ainda; a sintaxe lida hoje está em [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
+Estado: **sintaxe congelada como candidata à versão 1.0** em 19/12/2026 (seções 4, 5 e 7); falta implementar. Nada aqui é lido pelo Fast Sim ainda; a sintaxe lida hoje está em [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
 A referência ([README.md](README.md)) e os exemplos ([examples/pll_lab.evlm](examples/pll_lab.evlm) e [examples/buck_isr.evlm](examples/buck_isr.evlm)) já estão escritos nesta forma, para ver o resultado inteiro.
 
 Objetivo: uma regra só para todo o arquivo, com a forma de chamada do Python onde ela ajuda, e o resto igual ao EEVL Scripts, que a
@@ -360,3 +360,28 @@ O plano, em PRs pequenas e na ordem, está em [PLANO.md](PLANO.md). O leitor e o
 ([text-model.js](../../assets/js/fastsim/text-model.js)) passam a falar a forma nova; como o Fast Sim ainda é experimental, a forma
 antiga deixa de ser lida. A PR #483 (salvar e abrir `.evlm` com fios, desenhos e análise) usa a forma antiga; ela pode entrar como está
 e ser convertida junto com o resto.
+
+## 7. Segunda revisão de 19/12/2026: candidata à versão 1.0
+
+Lucas concordou com a segunda revisão externa: a sintaxe fica congelada e o investimento vai para o leitor, o formatador e o validador.
+O que entrou:
+
+- **Tabela de sinais:** `()` chamadas e agrupamento; `[]` listas, vetores e matrizes; `{}` associações com nome; `=` atribuição e
+  argumento nomeado; `==` comparação; `:` associação dentro de `{}`; `%` comentário; `end` fim de seção.
+- **Colchetes pelo contexto:** num argumento de bloco, `args=[P, Ts]` são dois itens separados, mesmo que `P` seja uma matriz; numa
+  cerca `evls`, `A = [P, Ts]` é concatenação de matrizes. O leitor decide pelo lugar, nunca pelo conteúdo.
+- **Parâmetros com nome nos scripts:** `args=[Kp, Ki, w0, Ts]` e `Ki*vq*Ts` no script, em vez de `P(2)*vq*Ts`; trocar a ordem de um
+  vetor era um erro silencioso.
+- **Partida dos subsistemas disparados:** `output(initial=0.25)` dá o valor antes da primeira execução; `trigger(runAtStart=true)` roda
+  em t = 0 sem esperar uma borda. O `Ts` efetivo é o período da origem do disparo (inclusive na primeira execução); sem período
+  conhecido, o bloco precisa de `Ts` numérico (E111).
+- **Evento da portadora:** `carrier(y=c, sync=tick, f=fsw)` gera `tick` no início de cada período, como o PWM de um microcontrolador; a
+  ISR dispara por `tick` e continua rodando com razão cíclica de 0 % ou 100 %, quando o pulso não tem bordas.
+- **`requirements` com `require(condição, message='...')`:** conferidos antes de simular, com os valores da janela; `checks` continuam
+  depois da simulação.
+- **Porta condicional:** `locked = output(when=showLock)`; o mesmo `when=` dos parâmetros.
+- **Exemplos corrigidos:** o PLL implementa a saída `locked` e um DSOGI de verdade (dois SOGI, sequência positiva, faixa de frequência);
+  o buck dispara a ISR pelo `tick` da portadora, começa com `duty` em 0,25 e confere a razão cíclica contra `Vref/Vdc` com tolerância.
+
+A partir daqui, nada de construções novas sem necessidade: a confiabilidade para IAs vem da validação automática, das mensagens de erro e
+de uma só forma recomendada de escrever cada coisa.

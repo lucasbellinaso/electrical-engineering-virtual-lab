@@ -94,7 +94,7 @@ test('the example files of docs/evlm close every fence and highlight their C and
 });
 
 test('the example files follow the rule: name = kind(...) (a call may span lines), a block line, end or a fence', () => {
-  const BLOCK = /^(evlm \d+|model \w+|(ports|constants|parameters|states|probes|netlist|layout|wires|drawings|external|checks|files)|variants \w+|case .+|end)$/;
+  const BLOCK = /^(evlm \d+|model \w+|(ports|constants|parameters|states|probes|netlist|layout|wires|drawings|external|checks|requirements|files)|variants \w+|case .+|end)$/;
   const LINE = /^[A-Za-z_]\w*\s*=\s*[A-Za-z_][\w.]*\(.*\)$/s;
   const strip = (raw) => raw.replace(/('[^']*'|"[^"]*")|\s*%.*$/g, (m, s) => s ?? '').trim();   // comment outside quotes
   const depth = (s) => [...s.replace(/'[^']*'|"[^"]*"/g, '')].reduce((d, c) => d + ('([{'.includes(c) ? 1 : ')]}'.includes(c) ? -1 : 0), 0);

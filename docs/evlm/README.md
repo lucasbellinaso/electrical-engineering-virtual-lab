@@ -1,7 +1,7 @@
 # Linguagem `.evlm`: referência para escrever modelos
 
-Estado: **decidida, falta implementar**. A sintaxe deste texto segue a [padronização](PROPOSTA-PADRONIZACAO.md) decidida em 19/12/2026 e
-ainda não é lida por nenhum aplicativo; o Fast Sim lê hoje a forma anterior, descrita em [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
+Estado: **sintaxe congelada como candidata à versão 1.0** (19/12/2026); falta implementar. Segue a
+[padronização](PROPOSTA-PADRONIZACAO.md) e ainda não é lida por nenhum aplicativo; o Fast Sim lê hoje a forma anterior, descrita em [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
 Página de demonstração com cores: `experiments/evlm-demo/index.html`. Exemplos completos: [examples/pll_lab.evlm](examples/pll_lab.evlm) e
 [examples/buck_isr.evlm](examples/buck_isr.evlm).
 
@@ -15,8 +15,10 @@ implementação está em [PLANO.md](PLANO.md).
    pode quebrar à vontade, com vírgula final opcional e comentários entre os argumentos, sem `...`.
 2. **Cada informação num lugar só.** As portas ficam só em `ports` (o cabeçalho é só `model nome`); o número de entradas e saídas sai
    das listas `inputs` e `outputs`; ganhos e períodos usados no código vêm de `parameters` e do `Ts` efetivo, **nunca escritos como
-   números dentro do C ou do script**.
-3. **Escreva só o que define a simulação:** `ports`, `parameters`, scripts, `netlist`, `simulation`, `checks` e, se precisar, `analysis`.
+   números dentro do C ou do script**. Passe cada parâmetro com o seu nome (`args=[Kp, Ki, Ts]` e `Kp*vq` no script), não um vetor
+   indexado (`P(1)`), para não trocar a ordem.
+3. **Escreva só o que define a simulação:** `ports`, `parameters`, scripts, `netlist`, `simulation`, `checks` e, se precisar,
+   `requirements` e `analysis`.
    **Sempre escreva `checks`:** é a prova de que o modelo faz o que promete.
    **Não escreva `layout`, `wires` nem `drawings`**: o desenho é opcional; a página posiciona e roteia sozinha, e a pessoa ajeita e salva.
 4. **Use pinos nomeados** na netlist: `R1 = resistor(p=a, n=gnd, R=1e3)`, nunca posicionais.
@@ -24,9 +26,10 @@ implementação está em [PLANO.md](PLANO.md).
    `out=vo`); só texto livre e nomes de arquivo vão entre aspas simples (`label='Ganho'`, `file='limit.c'`). Assim o validador confere
    cada nome.
 6. **Valores são expressões do EEVL Scripts:** `1e3`, `[1 2; 3 4]` (matriz de números), `sqrt(2)`, `Rs*2`, `true`. **Toda lista usa
-   colchetes:** de números (`[1 2; 3 4]`), de nomes (`[P, Ts]`) ou de textos (`['srf', 'dsogi']`); numa lista de nomes ou textos
-   cada item fica separado, não é juntado como no EEVL Scripts. Chaves só nas associações dos blocos programáveis (`{vo: adc}`). Números
-   em notação científica (`10e3`, não `10k`).
+   colchetes:** de números (`[1 2; 3 4]`), de nomes (`[P, Ts]`) ou de textos (`['srf', 'dsogi']`). Chaves só nas associações dos
+   blocos programáveis (`{vo: adc}`). Números em notação científica (`10e3`, não `10k`).
+   **Colchetes dependem do lugar:** num argumento de bloco, `args=[P, Ts]` é uma lista de dois itens separados, mesmo que `P` seja
+   uma matriz; dentro de uma cerca `evls`, `A = [P, Ts]` é a concatenação de matrizes do EEVL Scripts.
 7. **Palavras no lugar de números mágicos:** `inherit` (herdar o período), `continuous`, `auto` (passo automático), `none`, `inf`, e as
    opções fixas da linguagem (`hold`, `reset`, `rising`, `falling`, `both`, `left`, `right`, `top`, `bottom`). `gnd` e `0` são a
    referência elétrica.
@@ -36,6 +39,19 @@ implementação está em [PLANO.md](PLANO.md).
 10. **Nomes de rede** (`a`, `vo`, `n1`) ligam pinos: o mesmo nome = o mesmo nó.
 11. **Comentários** começam com `%` e vão até o fim da linha (fora das cercas e das aspas). Blocos fecham com `end`; o recuo é livre.
 12. **Valide antes de simular:** o validador aponta cada erro com código, linha, coluna e a correção sugerida (seção 4).
+
+### Os sinais da linguagem
+
+| Sinal | Uso |
+|---|---|
+| `()` | Chamadas e agrupamento |
+| `[]` | Listas, vetores e matrizes |
+| `{}` | Associações com nome (`{vo: adc}`) |
+| `=` | Atribuição e argumento nomeado |
+| `==` | Comparação |
+| `:` | Associação entre nomes, dentro de `{}` |
+| `%` | Comentário até o fim da linha |
+| `end` | Fim de seção ou bloco |
 
 ## 2. Estrutura do arquivo
 
@@ -47,6 +63,7 @@ model nome                                    ← o modelo principal; as portas 
   lib = library('caminho.evlm')               ← outro .evlm usado por referência (arquivo ou link)
   files ... end                               ← .h, .c e .wasm por link
   ports ... end                               ← tipo de cada porta
+  requirements ... end                        ← condições dos parâmetros, conferidas antes de simular
   constants ... end                           ← valores fixos, fora da janela do bloco
   parameters ... end                          ← valores e campos da janela do bloco
   states ... end                              ← estados iniciais dos blocos script
@@ -85,8 +102,10 @@ ports
   ref = input(label='Referência')    % sinal de entrada (o bloco lê)
   abc = input(size=3)                % vetor de 3
   y = output(unit='V')               % sinal de saída (o bloco escreve)
+  d = output(initial=0.25)           % valor antes da primeira execução do bloco
+  lk = output(when=showLock)         % porta que só existe quando a condição vale
   en = enable(outputs=hold, states=hold)    % roda enquanto en > 0,5
-  sync = trigger(edge=rising)               % roda uma vez a cada borda
+  sync = trigger(edge=rising, runAtStart=true)   % roda em t = 0 e a cada borda
 end
 ```
 - Uma porta por linha; a ordem aqui é a ordem dos pinos do bloco. A porta é a rede de mesmo nome, a menos que `net=` diga outra.
@@ -94,6 +113,12 @@ end
 - O editor recusa misturar porta elétrica com sinal ou domínios físicos diferentes; uma rede de sinal tem uma só saída.
 - **enable**: desligado, as saídas mantêm o valor (`outputs=hold`) ou voltam ao inicial (`reset`); `states=` idem ao religar.
 - **trigger**: `edge=rising|falling|both`; só blocos discretos dentro. Ideal para imitar a interrupção de um microcontrolador.
+  `runAtStart=true` roda uma vez em t = 0, sem esperar a primeira borda; antes de cada saída ser calculada, ela vale `initial=` (0 se
+  omitido). O `Ts` efetivo dentro do subsistema é o período da origem do disparo, quando ela o declara (o `tick` de uma portadora com
+  `f=fsw` dá `1/fsw`), inclusive na primeira execução; se a origem não tem período, o bloco precisa de `Ts` numérico (erro E111).
+- **Sincronismo pela portadora:** `carrier(y=c, sync=tick, f=fsw)` gera o evento `tick` no início de cada período, como o periférico
+  PWM de um microcontrolador. Dispare a ISR por `tick`, não pelo pulso do PWM: com razão cíclica de 0 % ou 100 % o pulso não tem bordas
+  e a ISR pararia.
 
 ### `constants` e `parameters`
 ```
@@ -235,6 +260,16 @@ analysis = ac(input=REF.y, amp=0.1, out=vo, fstart=10, fstop=10e3, points=40)
 `analysis` é o padrão do modelo (só no modelo principal, só quando não é a simulação no tempo); só essa análise fica no arquivo.
 Quem simula pelo EEVL Scripts pode sobrescrevê-la. Tipos: `op()`, `dc(...)`, `ac(...)`, `transient()`.
 
+### `requirements`
+```
+requirements
+  r1 = require(Vdc > 0, message='A tensão de entrada deve ser positiva')
+  r2 = require(Vref < Vdc, message='O buck só abaixa: Vref tem de ser menor que Vdc')
+end
+```
+Conferidos **antes** de simular, com os valores da janela: se um falha, a simulação não começa e a mensagem aparece na linha. Úteis em
+varreduras de parâmetros e para uma IA saber o que o modelo aceita. `require` vem antes da simulação; `checks` (abaixo), depois.
+
 ### `checks`
 ```
 checks
@@ -253,7 +288,7 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 | `settle(sinal, ...)` | entra na faixa ±`within` (relativa) do valor final antes de `before` | `within`, `before` |
 | `peak(sinal, ...)` | máximo ≤ `max` e mínimo ≥ `min` | `min`, `max`, `after`, `before` |
 | `rms(sinal, ...)`, `mean(sinal, ...)` | valor eficaz ou médio igual a `target` com `tol` relativa, ou entre `min` e `max` | `target`, `tol`, `min`, `max`, `after`, `before` |
-| `overshoot('sinal', ...)` | sobressinal relativo ≤ `max` | `max`, `after` |
+| `overshoot(sinal, ...)` | sobressinal relativo ≤ `max` | `max`, `after` |
 | `expect(expressão, ...)` | a expressão do EEVL Scripts dá verdadeiro; os sinais são vetores e `t` é o tempo | `after`, `before` |
 
 - O sinal é o nome de uma rede ou de uma ponta de prova, sem aspas. Todos aceitam `label=`. `after` e `before` em segundos.
@@ -325,6 +360,9 @@ vêm de um catálogo único, gerado das definições do editor, que também alim
 | Script sem cerca contendo `end` de `if`/`function` | Script dentro de `` ```evls functions `` … `` ``` `` |
 | Cerca não fechada ou fechada com menos crases | Linha só com ```` ``` ```` (ou mais crases, se abriu com mais) |
 | Referência entre aspas `fn='pictl'`, `out='vo'` | Sem aspas: `fn=pictl`, `out=vo`; aspas só em texto e arquivos |
+| Vetor indexado nos argumentos `args=[P]` e `P(2)*vq` no script | Um argumento por parâmetro: `args=[Kp, Ki, Ts]` e `Ki*vq` |
+| ISR disparada pelo pulso do PWM `sync=gate` | `carrier(..., sync=tick)` e a ISR por `tick`: funciona com 0 % e 100 % |
+| Check que não mede o que diz: `expect(mean(d) > 0.2)` para "perto de Vref/Vdc" | `mean(d, target=Vref/Vdc, tol=0.1)` |
 | Ganho ou período escrito no código `d = 0.05f*e` | `parameters={Kp: Kp}` no bloco e `d = Kp*e` no código; `Ts` do bloco |
 | Portas no cabeçalho `model m(a, b)` | `model m` e as portas em `ports` |
 | `nin=2`, `nout=1`, `Ts=-1` | Inferidos de `inputs`/`outputs`; `Ts=inherit` |
