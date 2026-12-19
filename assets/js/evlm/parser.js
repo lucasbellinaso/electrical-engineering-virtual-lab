@@ -66,7 +66,7 @@ export function evlmMessage(kind, params = {}, lang = 'pt-BR') {
 
 const SUFFIX = {f: 'e-15', p: 'e-12', n: 'e-9', u: 'e-6', µ: 'e-6', m: 'e-3', k: 'e3', K: 'e3', M: 'e6', meg: 'e6', Meg: 'e6', MEG: 'e6', G: 'e9', g: 'e9', T: 'e12'};
 const CLOSE = {'(': ')', '[': ']', '{': '}'};
-const OPS = ['==', '~=', '!=', '<=', '>=', '&&', '||', '.*', './', '.^', '+', '-', '*', '/', '^', '<', '>', '~', '!', '=', ':', ',', ';', '(', ')', '[', ']', '{', '}'];
+const OPS = ['==', '~=', '!=', '<=', '>=', '&&', '||', '.*', './', '.^', '.', '+', '-', '*', '/', '^', '<', '>', '~', '!', '=', ':', ',', ';', '(', ')', '[', ']', '{', '}'];
 
 /**
  * Tokens of the text outside fences. Newlines are tokens only at bracket depth 0 (a call, list or map may span lines); inside square brackets
@@ -74,7 +74,11 @@ const OPS = ['==', '~=', '!=', '<=', '>=', '&&', '||', '.*', './', '.^', '+', '-
  */
 function tokenize(text, report) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n'), tokens = [], comments = [], stack = [];
-  const push = (type, value, line, col, extra) => tokens.push({type, value, line, col, ...extra});
+  // offset of each line in the original text (line breaks \n, \r\n or \r), so spans point at the exact characters of the file
+  const lineStart = [0];
+  for (const m of text.matchAll(/\r\n|\r|\n/g)) lineStart.push(m.index + m[0].length);
+  const off = (line, col) => lineStart[line - 1] + col - 1;
+  const push = (type, value, line, col, extra) => tokens.push({type, value, line, col, start: off(line, col), end: off(line, col) + String(extra?.raw ?? value).length, ...extra});
   for (let li = 0; li < lines.length; li++) {
     const src = lines[li], line = li + 1;
     const fence = stack.length === 0 && /^(\s*)(`{3,})(.*)$/.exec(src);
@@ -83,8 +87,10 @@ function tokenize(text, report) {
       let end = li + 1;
       while (end < lines.length && !new RegExp(`^\\s*\`{${ticks},}\\s*$`).test(lines[end])) body.push(lines[end++]);
       if (end >= lines.length) report('unclosedFence', line, fence[1].length + 1, {ticks: '`'.repeat(ticks)});
+      const last = Math.min(end, lines.length - 1);
       push('fence', info, line, fence[1].length + 1, {ticks, text: dedent(body), endLine: Math.min(end, lines.length) + 1});
-      if (stack.length === 0) push('nl', '\n', line, src.length + 1);
+      tokens[tokens.length - 1].end = lineStart[last] + lines[last].length;
+      if (stack.length === 0) push('nl', '\n', line, src.length + 1, {raw: ''});
       li = end;
       continue;
     }
@@ -95,9 +101,11 @@ function tokenize(text, report) {
         const word = /^\s*([A-Za-z_]\w*)/.exec(lines[end].replace(/%.*$/, ''))?.[1];
         if (word === 'end') { if (depth === 0) break; depth--; } else if (RESERVED_OPENERS.has(word)) depth++;
       }
+      const last = Math.min(end, lines.length - 1);
       push('reserved', reserved[2], line, reserved[1].length + 1, {head: reserved[3].replace(/%.*$/, '').trim(),
-        text: lines.slice(li + 1, end).join('\n'), endLine: Math.min(end, lines.length - 1) + 1});
-      push('nl', '\n', line, src.length + 1);
+        text: lines.slice(li + 1, end).join('\n'), endLine: last + 1});
+      tokens[tokens.length - 1].end = lineStart[last] + lines[last].length;
+      push('nl', '\n', line, src.length + 1, {raw: ''});
       li = end;
       continue;
     }
@@ -105,8 +113,8 @@ function tokenize(text, report) {
     while (i < src.length) {
       const c = src[i], col = i + 1;
       if (c === ' ' || c === '\t') { i++; spaced = true; continue; }
-      if (c === '%') { comments.push({line, col, text: src.slice(i), depth: stack.length}); break; }
-      if (c === '#') { report('hashComment', line, col); comments.push({line, col, text: src.slice(i), depth: stack.length}); break; }
+      if (c === '%') { comments.push({line, col, text: src.slice(i), depth: stack.length, span: [off(line, col), off(line, col) + src.length - i]}); break; }
+      if (c === '#') { report('hashComment', line, col); comments.push({line, col, text: src.slice(i), depth: stack.length, span: [off(line, col), off(line, col) + src.length - i]}); break; }
       const top = stack[stack.length - 1];
       if (c === "'" || c === '"') {
         let j = i + 1, value = '', closed = false;
@@ -115,12 +123,12 @@ function tokenize(text, report) {
           value += src[j++];
         }
         if (!closed) report('badString', line, col);
-        push('string', value, line, col, {spaced}); i = j; spaced = false; continue;
+        push('string', value, line, col, {spaced, raw: src.slice(i, j)}); i = j; spaced = false; continue;
       }
       const num = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?([A-Za-zµ]\w*)?/.exec(src.slice(i));
       if (num && /[\d.]/.test(c) && (c !== '.' || /\d/.test(src[i + 1] ?? ''))) {
         if (num[3]) report('siSuffix', line, col, {fix: suffixFix(num[1], num[3])});
-        push('number', num[1] + (num[2] ?? ''), line, col, {spaced}); i += num[0].length; spaced = false; continue;
+        push('number', num[1] + (num[2] ?? ''), line, col, {spaced, raw: num[0]}); i += num[0].length; spaced = false; continue;
       }
       const word = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*/.exec(src.slice(i));
       if (word) {
@@ -138,14 +146,14 @@ function tokenize(text, report) {
       i += op.length; spaced = false;
     }
     const top = stack[stack.length - 1];
-    if (!top) push('nl', '\n', line, src.length + 1);
+    if (!top) push('nl', '\n', line, src.length + 1, {raw: ''});
     else if (top.open === '[') {
       const last = tokens[tokens.length - 1];
-      if (!(last && last.type === 'op' && (last.value === ',' || last.value === ';' || last.value === '['))) push('op', ';', line, src.length + 1, {spaced: true, row: true});
+      if (!(last && last.type === 'op' && (last.value === ',' || last.value === ';' || last.value === '['))) push('op', ';', line, src.length + 1, {spaced: true, row: true, raw: ''});
     }
   }
   for (const open of stack) report('unclosed', open.line, open.col, {open: open.open, line: open.line});
-  push('eof', '', lines.length, (lines[lines.length - 1] ?? '').length + 1);
+  push('eof', '', lines.length, (lines[lines.length - 1] ?? '').length + 1, {raw: ''});
   return {tokens, comments};
 }
 
@@ -174,7 +182,10 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
   const {tokens, comments} = tokenize(String(text ?? ''), report);
   let p = 0;
   const peek = (k = 0) => tokens[Math.min(p + k, tokens.length - 1)];
-  const next = () => tokens[Math.min(p++, tokens.length - 1)];
+  let lastEnd = 0;   // end offset of the last token consumed (newlines and the end of file do not count)
+  const next = () => { const t = tokens[Math.min(p++, tokens.length - 1)]; if (t.type !== 'nl' && t.type !== 'eof') lastEnd = t.end; return t; };
+  /** `span: [start, end]`: the exact characters of the node in the original text, up to the last token consumed. */
+  const fin = (node, start) => { node.span = [start, lastEnd]; return node; };
   const is = (type, value, t = peek()) => t.type === type && (value === undefined || t.value === value);
   const W = WORDS[lang] || WORDS.en;
   const show = (t) => (t.type === 'eof' ? W.eof : t.type === 'nl' ? W.eol : t.type === 'fence' ? W.fence : JSON.stringify(t.value));
@@ -198,26 +209,34 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
       if (inMatrix && t.spaced && t.tight && (t.value === '+' || t.value === '-')) break;   // [1 -2]: two elements; [1 - 2]: one
       next();
       const right = expr(t.value === '^' || t.value === '.^' ? PREC[t.value] - 1 : PREC[t.value]);
-      left = {type: 'binary', op: t.value === '!=' ? '~=' : t.value, left, right, ...at(t)};
+      left = fin({type: 'binary', op: t.value === '!=' ? '~=' : t.value, left, right, ...at(t)}, left.span[0]);
     }
     return left;
   }
   function unary() {
     const t = peek();
-    if (is('op', '-') || is('op', '+') || is('op', '~') || is('op', '!')) { next(); return {type: 'unary', op: t.value === '!' ? '~' : t.value, value: expr(6), ...at(t)}; }
+    if (is('op', '-') || is('op', '+') || is('op', '~') || is('op', '!')) { next(); return fin({type: 'unary', op: t.value === '!' ? '~' : t.value, value: expr(6), ...at(t)}, t.start); }
     return postfix(primary());
   }
   function postfix(node) {
-    while (is('op', '(') && !(inMatrix && peek().spaced)) node = callArgs(node);
-    return node;
+    for (;;) {
+      if (is('op', '(') && !(inMatrix && peek().spaced)) { node = callArgs(node); continue; }
+      // S(2).p: a pin of one instance of an array (wires); the dot touches both sides
+      if (is('op', '.') && !peek().spaced && node.type === 'call' && peek(1).type === 'ident' && !peek(1).spaced) {
+        next(); const name = next();
+        node = fin({type: 'member', object: node, name: name.value, ...at(name)}, node.span[0]);
+        continue;
+      }
+      return node;
+    }
   }
   let inMatrix = false;
   function primary() {
     const t = peek();
-    if (t.type === 'number') { next(); return {type: 'number', value: Number(t.value), raw: t.value, ...at(t)}; }
-    if (t.type === 'string') { next(); return {type: 'string', value: t.value, ...at(t)}; }
-    if (t.type === 'ident') { next(); return {type: 'name', name: t.value, ...at(t)}; }
-    if (is('op', '(')) { next(); const saved = inMatrix; inMatrix = false; const e = expr(); inMatrix = saved; expect('op', ')', '")"'); return {type: 'group', value: e, ...at(t)}; }
+    if (t.type === 'number') { next(); return fin({type: 'number', value: Number(t.value), raw: t.value, ...at(t)}, t.start); }
+    if (t.type === 'string') { next(); return fin({type: 'string', value: t.value, ...at(t)}, t.start); }
+    if (t.type === 'ident') { next(); return fin({type: 'name', name: t.value, ...at(t)}, t.start); }
+    if (is('op', '(')) { next(); const saved = inMatrix; inMatrix = false; const e = expr(); inMatrix = saved; expect('op', ')', '")"'); return fin({type: 'group', value: e, ...at(t)}, t.start); }
     if (is('op', '[')) return list();
     if (is('op', '{')) return map();
     return fail(W.value);
@@ -232,7 +251,7 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
         next(); next();
         if (seen.has(t.value)) report('duplicateKeyword', t.line, t.col, {name: t.value});
         seen.add(t.value);
-        kwargs.push({name: t.value, value: expr(), ...at(t)});
+        kwargs.push(fin({name: t.value, value: expr(), ...at(t)}, t.start));
       } else {
         if (kwargs.length) report('positionalAfterKeyword', t.line, t.col);
         args.push(expr());
@@ -240,7 +259,7 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
       if (is('op', ',')) next(); else if (!is('op', ')')) fail(W.commaParen);
     }
     next(); inMatrix = saved;
-    return {type: 'call', callee: callee.type === 'name' ? callee.name : callee, args, kwargs, ...at(callee.line ? callee : open)};
+    return fin({type: 'call', callee: callee.type === 'name' ? callee.name : callee, args, kwargs, ...at(callee.line ? callee : open)}, callee.span?.[0] ?? open.start);
   }
   function list() {
     const open = next(), rows = [[]];
@@ -253,7 +272,7 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
     }
     next(); inMatrix = saved;
     if (!rows[rows.length - 1].length) rows.pop();
-    return {type: 'list', rows, ...at(open)};
+    return fin({type: 'list', rows, ...at(open)}, open.start);
   }
   function map() {
     const open = next(), entries = [], seen = new Set();
@@ -265,7 +284,7 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
         next(); next();
         if (seen.has(t.value)) report('duplicateKey', t.line, t.col, {name: t.value});
         seen.add(t.value);
-        entries.push({key: t.value, value: expr(), ...at(t)});
+        entries.push(fin({key: t.value, value: expr(), ...at(t)}, t.start));
       } else {
         // {a, b}: a list written with braces.
         const items = [];
@@ -277,18 +296,19 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
     }
     if (is('op', '}')) next();
     inMatrix = saved;
-    return {type: 'map', entries, ...at(open)};
+    return fin({type: 'map', entries, ...at(open)}, open.start);
   }
 
   // ---- lines and blocks ----
   function statement() {
     const t = expect('ident', undefined, W.name);
     let index = null;
-    if (is('op', '(')) index = callArgs({type: 'name', name: t.value, ...at(t)}).args;   // L(k) = ...: one instance of an array
+    if (is('op', '(')) index = callArgs(fin({type: 'name', name: t.value, ...at(t)}, t.start)).args;   // L(k) = ...: one instance of an array
     expect('op', '=', '"="');
     const value = expr(), last = tokens[p - 1];
+    const node = fin({type: 'statement', name: t.value, ...(index ? {index} : {}), value, endLine: last.line, ...at(t)}, t.start);
     endLine();
-    return {type: 'statement', name: t.value, ...(index ? {index} : {}), value, endLine: last.line, ...at(t)};
+    return node;
   }
   /** for k = a:b (or a:step:b) ... end inside a section; expanded before simulation, not here. */
   function forBlock() {
@@ -300,14 +320,15 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
     if (is('op', ':')) { next(); step = stop; stop = expr(); }
     endLine();
     const body = sectionBody('for');
-    return {type: 'for', variable: variable.value, range: {type: 'range', start, step, stop}, statements: body.statements, endLine: body.endLine, ...at(t)};
+    return fin({type: 'for', variable: variable.value, range: {type: 'range', start, step, stop}, statements: body.statements, endLine: body.endLine, ...at(t)}, t.start);
   }
   function fenceItem() {
     const t = next(), parts = t.value.split(/\s+/).filter(Boolean), lang = (parts.shift() ?? '').toLowerCase(), attrs = {};
     let target = null;
     for (const part of parts) { const m = /^([\w-]+)=(.*)$/.exec(part); if (m) attrs[m[1]] = m[2].replace(/^'(.*)'$/, '$1'); else if (target === null) target = part; }
+    const node = fin({type: 'fence', lang, target, attrs, info: t.value, text: t.text, ticks: t.ticks, endLine: t.endLine, ...at(t)}, t.start);
     if (is('nl')) next();
-    return {type: 'fence', lang, target, attrs, info: t.value, text: t.text, ticks: t.ticks, endLine: t.endLine, ...at(t)};
+    return node;
   }
   function block(endWords, ctx) {
     const items = [];
@@ -329,8 +350,8 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
     for (;;) {
       blank();
       const t = peek();
-      if (t.type === 'eof') { report('unexpectedEnd', t.line, t.col, {what: name}); return {statements, endLine: t.line}; }
-      if (is('ident', 'end') && !is('op', '=', peek(1))) { next(); endLineSoft(); return {statements, endLine: t.line}; }
+      if (t.type === 'eof') { report('unexpectedEnd', t.line, t.col, {what: name}); return {statements, endLine: t.line, endAt: lastEnd}; }
+      if (is('ident', 'end') && !is('op', '=', peek(1))) { next(); const endAt = lastEnd; endLineSoft(); return {statements, endLine: t.line, endAt}; }
       try {
         if (t.type === 'fence') { statements.push(fenceItem()); continue; }
         if (is('ident', 'for') && !is('op', '=', peek(1))) { statements.push(forBlock()); continue; }
@@ -343,14 +364,20 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
     const t = peek();
     if (t.type === 'fence') return fenceItem();
     if (t.type === 'reserved') {
-      next(); if (is('nl')) next();
+      next();
+      const node = fin({type: 'reserved', name: t.value, head: t.head, text: t.text, endLine: t.endLine, ...at(t)}, t.start);
+      if (is('nl')) next();
       report('notSupportedYet', t.line, t.col, {name: t.value});
-      return {type: 'reserved', name: t.value, head: t.head, text: t.text, endLine: t.endLine, ...at(t)};
+      return node;
     }
     if (t.type === 'ident' && t.value === 'for' && !is('op', '=', peek(1))) { report('forOutside', t.line, t.col); return forBlock(); }
     if (t.type !== 'ident') fail(W.item);
     const word = t.value, assigns = is('op', '=', peek(1));
-    if (!assigns && SECTION.has(word)) { next(); endLine(); return {type: 'section', name: word, ...sectionBody(word), ...at(t)}; }
+    if (!assigns && SECTION.has(word)) {
+      next(); endLine();
+      const {endAt, ...body} = sectionBody(word);
+      return {type: 'section', name: word, ...body, ...at(t), span: [t.start, endAt]};
+    }
     if (!assigns && word === 'variants') {
       next(); const param = expect('ident', undefined, W.paramName); endLine();
       const cases = [];
@@ -359,14 +386,16 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
         blank();
         if (is('ident', 'case')) {
           const c = next(), value = expr(); endLine();
-          cases.push({type: 'case', value, items: block(['case', 'end'], 'case'), ...at(c)});
+          cases.push(fin({type: 'case', value, items: block(['case', 'end'], 'case'), ...at(c)}, c.start));
           continue;
         }
-        if (is('ident', 'end')) { endAt = peek().line; next(); endLineSoft(); break; }
+        if (is('ident', 'end')) { endAt = peek().line; next(); break; }
         if (is('eof')) { endAt = peek().line; report('unexpectedEnd', peek().line, peek().col, {what: 'variants'}); break; }
         fail(W.caseEnd);
       }
-      return {type: 'variants', param: param.value, cases, endLine: endAt, ...at(t)};
+      const node = fin({type: 'variants', param: param.value, cases, endLine: endAt, ...at(t)}, t.start);
+      endLineSoft();
+      return node;
     }
     if (!assigns && word === 'model') {
       if (ctx === 'case') report('modelOutside', t.line, t.col);
@@ -380,8 +409,10 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
     if (is('op', '(')) { report('headerPorts', peek().line, peek().col, {name: name.value}); while (!is('nl') && !is('eof')) next(); }
     endLine();
     const items = block(['end'], 'model'), endAt = peek().line;
-    if (is('ident', 'end')) { next(); endLineSoft(); }
-    return {type: 'model', name: name.value, items, endLine: endAt, ...at(t)};
+    if (is('ident', 'end')) next();
+    const node = fin({type: 'model', name: name.value, items, endLine: endAt, ...at(t)}, t.start);
+    endLineSoft();
+    return node;
   }
 
   let version = null, model = null, items = null;

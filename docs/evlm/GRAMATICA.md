@@ -45,7 +45,7 @@ add         = mul { ("+" | "-") mul } ;
 mul         = unary { ("*" | "/" | ".*" | "./") unary } ;
 unary       = ("-" | "+" | "~" | "!") unary | power ;
 power       = postfix [ ("^" | ".^") unary ] ;                 (* associa à direita *)
-postfix     = primary { "(" [ args ] ")" } ;                    (* chamada ou índice: f(x), vo(t > 5e-3) *)
+postfix     = primary { "(" [ args ] ")" | "." name } ;         (* chamada ou índice: f(x), vo(t > 5e-3); pino de uma instância: S(2).p *)
 primary     = number | text | name | "(" expr ")" | list | map ;
 args        = arg { "," arg } [ "," ] ;
 arg         = name "=" expr | expr ;                            (* posicionais antes dos nomeados (E105); nome repetido: E105 *)

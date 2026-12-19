@@ -15,9 +15,10 @@ export const SECTION_CALLS = Object.freeze({
   ports: {
     input: { pos: [0, 0], kw: ['size', 'unit', 'label', 'type', 'when', 'net'], role: 'in' },
     output: { pos: [0, 0], kw: ['size', 'unit', 'label', 'type', 'when', 'net', 'initial'], role: 'out' },
-    electrical: { pos: [0, 0], kw: ['net', 'unit', 'label', 'when'], role: 'e' },
+    electrical: { pos: [0, 0], kw: ['size', 'net', 'unit', 'label', 'when'], role: 'e' },
     mechanical: { pos: [0, 0], kw: ['net', 'unit', 'label', 'when'], role: 'm' },
     thermal: { pos: [0, 0], kw: ['net', 'unit', 'label', 'when'], role: 'th' },
+    phasor: { pos: [0, 0], kw: ['size', 'representation', 'V_base', 'net', 'unit', 'label', 'when'], role: 'ph' },   // phasor domain (docs/evlm/FASORIAL.md)
     enable: { pos: [0, 0], kw: ['outputs', 'states', 'label'], role: 'enable' },
     trigger: { pos: [0, 0], kw: ['edge', 'runAtStart', 'label'], role: 'trigger' },
   },
@@ -57,6 +58,7 @@ export const MODEL_LINES = Object.freeze({
   description: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
   simulation: { transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter',
     'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'] } },
+  system: { power_system: { pos: [0, 0], kw: ['f_nom', 'S_base', 'frame', 'angle_ref'] } },   // settings of the phasor domain (docs/evlm/FASORIAL.md)
   analysis: {
     op: { pos: [0, 0], kw: [] },
     dc: { pos: [0, 0], kw: null },
@@ -64,6 +66,13 @@ export const MODEL_LINES = Object.freeze({
     transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation'] },
   },
 });
+/**
+ * Representations of a phasor port (`phasor(representation=...)`): one phasor per terminal in positive, negative or zero sequence, or
+ * three per terminal as phases (abc) or as the sequences 0, 1, 2 (012). The default is positive. Reserved in 1.0: no engine solves them yet.
+ */
+export const PHASOR_REPRESENTATIONS = Object.freeze(['positive', 'negative', 'zero', 'abc', '012']);
+/** Frames of the phasor domain (`system = power_system(frame=...)`); 1.0 has the synchronous frame at the nominal frequency. */
+export const PHASOR_FRAMES = Object.freeze(['synchronous']);
 export const LIBRARY_CALL = Object.freeze({ library: { pos: [1, 1], kw: [] } });
 
 /** Arguments of a submodel instance besides its ports and parameters: the size of its symbol box. */

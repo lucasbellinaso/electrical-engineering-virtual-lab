@@ -45,7 +45,9 @@ test('variants keep only the case of the parameter value', () => {
   assert.deepEqual(srf.components[0].params.args.items.map((x) => x.expr), ['Kp', 'Ki', 'w0', 'Vpk', 'Ts']);
   const dsogi = rootOf(expandEvlm(text, { engine, values: { method: 'dsogi' } }));
   assert.equal(dsogi.components[0].fn, 'dsogi_pll');
-  assert.deepEqual(dsogi.ports.find((p) => p.name === 'locked'), { name: 'locked', kind: 'out', net: 'locked', when: 'showLock', active: true });
+  const { source, ...locked } = dsogi.ports.find((p) => p.name === 'locked');
+  assert.deepEqual(locked, { name: 'locked', kind: 'out', net: 'locked', when: 'showLock', active: true });
+  assert.equal(read('pll_lab.evlm').slice(...source.span).split('=')[0].trim(), 'locked');
 });
 
 test('nets, submodels, libraries, code and periods', () => {
@@ -128,4 +130,43 @@ end
   const [p, w] = at('1.5e-4');
   assert.deepEqual([p.Ts, w], [1e-4, [['W206', 7]]]);
   assert.match(expandEvlm(model('1.5e-4'), { engine, lang: 'en' }).issues[0].message, /not whole multiples \(0\.0001 s, 0\.00015 s\)/);
+});
+
+test('phasor domain in the IR: port kind ph, size, representation, base voltage, net domain and system settings', () => {
+  const r = expandEvlm(read('geracao_distribuida.evlm'));
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  const top = r.ir.models[r.ir.root];
+  assert.deepEqual(top.system, { type: 'power_system', frame: 'synchronous', f_nom: 60, S_base: 10e6, angle_ref: 'sub' });
+  assert.equal(top.nets.b3.domain, 'ph');
+  assert.deepEqual(top.nets.b3.endpoints.map((e) => e.kind), ['ph', 'ph', 'ph']);
+  assert.deepEqual(r.ir.models.transformer.ports.map((p) => [p.name, p.kind, p.representation, p.V_base]), [['hv', 'ph', 'positive', 69e3], ['lv', 'ph', 'positive', 13.8e3]]);
+  const t = expandEvlm("evlm 1\nmodel m\n  ports\n    g = phasor(size=3, representation='abc')\n    v = electrical(size=3)\n  end\n  netlist\n    U = u(bus=g)\n  end\n  model u\n    ports\n      bus = phasor(size=3, representation='abc')\n    end\n  end\nend\n");
+  assert.ok(t.ok, JSON.stringify(t.errors));
+  const m = t.ir.models.m;
+  assert.deepEqual(m.ports.map((p) => [p.name, p.kind, p.size, p.representation]), [['g', 'ph', 3, 'abc'], ['v', 'e', 3, undefined]]);
+  assert.deepEqual(m.components[0].pins.bus, { net: 'g', kind: 'ph', size: 3, representation: 'abc' });
+  assert.equal(m.nets.v.domain, 'e');
+});
+
+test('tolerant expansion (the editor): errors of meaning still give an IR, a syntax error does not, nothing throws', () => {
+  const text = read('buck_interleaved.evlm');
+  const wrong = text.replace('R1 = resistor(p=vo, n=gnd, R=R)', 'R1 = resistr(p=vo, n=gnd, R=R)');
+  assert.equal(expandEvlm(wrong).ir, null);
+  const t = expandEvlm(wrong, { tolerant: true });
+  assert.equal(t.ok, false);
+  assert.ok(t.ir);
+  const r1 = t.ir.models[t.ir.root].components.find((c) => c.name === 'R1');
+  assert.deepEqual([r1.origin, r1.pins.p.net], ['unknown', 'vo']);
+  assert.equal(expandEvlm(text.replace('C=C)', 'C='), { tolerant: true }).ir, null);
+  // every line of every example broken in a few ways: never throws
+  for (const n of readdirSync(EX).filter((x) => x.endsWith('.evlm'))) {
+    const lines = read(n).split('\n');
+    lines.forEach((l, i) => {
+      for (const m of [l.replace(/=\s*(\w+)\(/, '= bogus('), l.replace(/(\w+)=(\w+)/, '$1=undefined_x'), '']) {
+        if (m === l) continue;
+        const copy = [...lines]; copy[i] = m;
+        assert.doesNotThrow(() => expandEvlm(copy.join('\n'), { tolerant: true }), `${n}:${i + 1}`);
+      }
+    });
+  }
 });

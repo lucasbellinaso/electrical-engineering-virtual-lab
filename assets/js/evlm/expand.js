@@ -20,7 +20,9 @@ import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERS
 
 export const IR_FORMAT = 'evlm-ir';
 export const IR_VERSION = 1;
-const PHYSICAL = new Set(['e', 'm', 'th']);
+const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
+/** Domain of a net from the kinds of its pins: e, m, th, ph (phasor) or signal. */
+const DOMAIN = { e: 'e', m: 'm', th: 'th', ph: 'ph', in: 'signal', out: 'signal' };
 const plain = (n) => (n?.type === 'name' ? n.name : null);
 const calls = (list) => list.filter((s) => s.type === 'statement' && s.value?.type === 'call');
 const kwOf = (call, name) => call.kwargs.find((k) => k.name === name)?.value;
@@ -32,7 +34,7 @@ function substitute(node, env) {
   if (Array.isArray(node)) return node.map((n) => substitute(n, env));
   if (node.type === 'name' && Object.hasOwn(env, node.name)) return { type: 'number', value: env[node.name], raw: String(env[node.name]), line: node.line, col: node.col };
   const out = { ...node };
-  for (const k of ['args', 'left', 'right', 'value', 'rows', 'start', 'step', 'stop']) if (out[k] && typeof out[k] === 'object') out[k] = substitute(out[k], env);
+  for (const k of ['args', 'left', 'right', 'value', 'rows', 'start', 'step', 'stop', 'object']) if (out[k] && typeof out[k] === 'object') out[k] = substitute(out[k], env);
   if (out.kwargs) out.kwargs = out.kwargs.map((a) => ({ ...a, value: substitute(a.value, env) }));
   if (out.entries) out.entries = out.entries.map((e) => ({ ...e, value: substitute(e.value, env) }));
   return out;
@@ -63,12 +65,18 @@ class ModelExpander {
   /** Items of the model with the variant cases chosen by the parameter values. */
   items() {
     const out = [], chosen = {};
+    this.caseOf = new Map();   // statement -> the variants case it was written in ({param, value})
+    const mark = (node, where) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.type === 'statement' || node.type === 'fence') this.caseOf.set(node, where);
+      for (const k of ['items', 'statements']) for (const x of node[k] ?? []) mark(x, where);
+    };
     for (const it of this.model.items) {
       if (it.type !== 'variants') { out.push(it); continue; }
       const v = this.lookup(it.param);
       const c = it.cases.find((x) => (x.value.type === 'string' ? x.value.value : plain(x.value)) === v);
       chosen[it.param] = v;
-      if (c) out.push(...c.items);
+      if (c) { c.items.forEach((x) => mark(x, { param: it.param, value: v })); out.push(...c.items); }
     }
     this.chosen = chosen;
     return out;
@@ -88,7 +96,7 @@ class ModelExpander {
       if (!s?.value.args[0] || busy.has(name)) return undefined;
       busy.add(name);
       const a = s.value.args[0];
-      const v = a.type === 'string' ? a.value : a.type === 'name' && (a.name === 'inherit' || a.name === 'continuous') ? a.name : tryEval(a, this.lookup);
+      const v = a.type === 'string' ? a.value : a.type === 'name' && (a.name === 'inherit' || a.name === 'continuous') ? a.name : a.type === 'list' ? valueOf(a, this.lookup) : tryEval(a, this.lookup);
       busy.delete(name);
       cache.set(name, v);
       return v;
@@ -112,10 +120,11 @@ class ModelExpander {
       const when = kwOf(c, 'when');
       if (when) p.when = formatExpr(when);
       if (plain(kwOf(c, 'structural')) === 'true') p.structural = true;
+      p.source = this.source(s);
       ir.parameters[name] = p;
     }
     ir.constants = {};
-    for (const [name, s] of this.constNodes) ir.constants[name] = { ...exprEntry(s.value.args[0], this.lookup), ...(kwOf(s.value, 'unit')?.type === 'string' ? { unit: kwOf(s.value, 'unit').value } : {}) };
+    for (const [name, s] of this.constNodes) ir.constants[name] = { ...exprEntry(s.value.args[0], this.lookup), ...(kwOf(s.value, 'unit')?.type === 'string' ? { unit: kwOf(s.value, 'unit').value } : {}), source: this.source(s) };
     // ports
     ir.ports = [];
     for (const s of calls(this.section(items, 'ports'))) {
@@ -125,9 +134,16 @@ class ModelExpander {
       const size = valueOf(kwOf(c, 'size'), this.lookup);
       if (typeof size === 'number') port.size = size;
       for (const k of ['type', 'edge', 'outputs', 'states']) { const x = kwOf(c, k); if (x) port[k] = x.type === 'string' ? x.value : formatExpr(x); }
+      if (role === 'ph') {
+        const r = kwOf(c, 'representation');
+        port.representation = r ? (r.type === 'string' ? r.value : r.type === 'name' ? r.name : formatExpr(r)) : 'positive';
+        const vb = kwOf(c, 'V_base');
+        if (vb) port.V_base = valueOf(vb, this.lookup) ?? formatExpr(vb);
+      }
       for (const k of ['initial', 'runAtStart']) { const x = kwOf(c, k); if (x) port[k] = valueOf(x, this.lookup) ?? formatExpr(x); }
       const when = kwOf(c, 'when');
       if (when) { port.when = formatExpr(when); const w = tryEval(when, this.lookup); if (typeof w === 'boolean') port.active = w; }
+      port.source = this.source(s);
       ir.ports.push(port);
     }
     this.triggered = ir.ports.some((p) => p.kind === 'trigger');
@@ -143,22 +159,29 @@ class ModelExpander {
       const vars = kwOf(s.value, 'vars');
       return { name: s.name, net: formatExpr(kwOf(s.value, 'net') ?? { type: 'name', name: s.name }), ...(vars?.type === 'list' ? { vars: vars.rows.flat().map((v) => (v.type === 'string' ? v.value : formatExpr(v))) } : {}) };
     });
-    ir.files = calls(this.section(items, 'files')).map((s) => ({ name: s.name, source: s.value.args[0]?.type === 'string' ? s.value.args[0].value : formatExpr(s.value.args[0]),
+    ir.files = calls(this.section(items, 'files')).map((s) => ({ name: s.name, source: s.value.args[0]?.type === 'string' ? s.value.args[0].value : s.value.args[0] ? formatExpr(s.value.args[0]) : '',
       ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.value.type === 'string' ? k.value.value : formatExpr(k.value)])) }));
     ir.libraries = Object.fromEntries(m.items.filter((i) => i.type === 'statement' && i.value?.callee === 'library').map((s) => [s.name, s.value.args[0]?.type === 'string' ? s.value.args[0].value : formatExpr(s.value.args[0])]));
     // netlist
     ir.components = [];
-    const take = (list, env) => list.forEach((s) => {
+    const take = (list, env, loops = []) => list.forEach((s) => {
       if (s.type === 'for') {
         const at = (x) => (x ? tryEval(substitute(x, env), this.lookup) : undefined);
         const a = at(s.range.start), st = s.range.step ? at(s.range.step) : 1, b = at(s.range.stop);
         if (![a, st, b].every((v) => Number.isInteger(v)) || st === 0) return;   // the validator already reported it
-        for (let v = a, n = 0; (st > 0 ? v <= b : v >= b) && n < 10000; v += st, n++) take(s.statements, { ...env, [s.variable]: v });
+        for (let v = a, n = 0; (st > 0 ? v <= b : v >= b) && n < 10000; v += st, n++) take(s.statements, { ...env, [s.variable]: v }, [...loops, s]);
         return;
       }
       if (s.type !== 'statement' || s.value?.type !== 'call') return;
       const name = s.index ? `${s.name}(${s.index.map((i) => tryEval(substitute(i, env), this.lookup)).join(',')})` : s.name;
-      ir.components.push({ ...this.component(name, substitute(s.value, env), s.name), line: s.line });
+      let c;
+      try { c = this.component(name, substitute(s.value, env), s.name); } catch (e) {
+        // only with errors of meaning (tolerant expansion): keep the line, with the pins it names, so the editor can still draw it
+        const call = s.value, pins = {};
+        for (const k of call.kwargs ?? []) if (k.value.type === 'name') pins[k.name] = { net: k.value.name, kind: '?' };
+        c = { name, type: call.callee, origin: 'unknown', pins, params: {} };
+      }
+      ir.components.push({ ...c, line: s.line, source: this.source(s, env, loops) });
     });
     take(this.section(items, 'netlist'), {});
     ir.nets = this.nets(ir);
@@ -167,6 +190,7 @@ class ModelExpander {
     const simLine = (n) => m.items.find((i) => i.type === 'statement' && i.name === n)?.value;
     const args = (c) => Object.fromEntries(c.kwargs.map((k) => [k.name, k.value.type === 'name' && !['true', 'false', 'inf'].includes(k.value.name) ? k.value.name : valueOf(k.value, this.lookup) ?? formatExpr(k.value)]));
     if (simLine('simulation')?.type === 'call') ir.simulation = { type: simLine('simulation').callee, ...args(simLine('simulation')) };
+    if (simLine('system')?.type === 'call') ir.system = { type: simLine('system').callee, frame: 'synchronous', ...args(simLine('system')) };
     if (simLine('analysis')?.type === 'call') ir.analysis = { type: simLine('analysis').callee, ...args(simLine('analysis')) };
     ir.requirements = calls(this.section(items, 'requirements')).map((s) => {
       const v = s.value.args[0] ? tryEval(s.value.args[0], this.lookup) : undefined, msg = kwOf(s.value, 'message');
@@ -176,13 +200,54 @@ class ModelExpander {
       ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.value.type === 'string' ? k.value.value : k.value.type === 'number' || (k.value.type === 'unary' && k.value.value.type === 'number')
         ? valueOf(k.value, this.lookup) : exprEntry(k.value, this.lookup)])) }));   // an expression keeps its text: the window may change the parameters
     const layout = calls(this.section(items, 'layout')).filter((s) => s.value.callee === 'place');
-    if (layout.length) ir.layout = Object.fromEntries(layout.map((s) => [s.name, args(s.value)]));
+    // S(2) = place(...): the position of one instance of an array
+    const instance = (name, index) => (index ? `${name}(${index.map((i) => tryEval(i, this.lookup) ?? formatExpr(i)).join(',')})` : name);
+    if (layout.length) ir.layout = Object.fromEntries(layout.map((s) => [instance(s.name, s.index), { ...args(s.value), source: this.source(s) }]));
+    // drawing of the diagram: wires, junctions, net labels and free drawings, as plain values
+    const plainValue = (v) => {
+      if (v.type === 'string') return v.value;
+      if (v.type === 'list') { const rows = v.rows.map((r) => r.map(plainValue)); return rows.length === 1 && v.rows[0].every((x) => x.type === 'string') ? rows[0] : rows.length === 1 && rows[0].length !== 2 ? rows[0] : rows; }
+      if (v.type === 'name') return v.name === 'true' ? true : v.name === 'false' ? false : v.name;
+      return valueOf(v, this.lookup) ?? formatExpr(v);
+    };
+    const end = (v) => {
+      if (v.type === 'list') { const [x, y] = v.rows[0].map((n) => valueOf(n, this.lookup)); return { point: { x, y } }; }
+      if (v.type === 'member' && v.object?.type === 'call') return { component: instance(v.object.callee, v.object.args), pin: v.name };
+      const [head, pin] = (plain(v) ?? formatExpr(v)).split('.');
+      return pin === undefined ? { junction: head } : { component: head, pin };
+    };
+    const wires = calls(this.section(items, 'wires'));
+    if (wires.length) {
+      ir.wires = wires.map((s) => {
+        const c = s.value, a = Object.fromEntries(c.kwargs.map((k) => [k.name, plainValue(k.value)]));
+        if (c.callee === 'wire') {
+          const via = kwOf(c, 'via');
+          return { name: s.name, type: 'wire', from: c.args[0] ? end(c.args[0]) : null, to: c.args[1] ? end(c.args[1]) : null, via: via?.type === 'list' ? via.rows.map((r) => r.map((n) => valueOf(n, this.lookup))) : [], source: this.source(s) };
+        }
+        if (c.callee === 'net_label') return { name: s.name, type: 'net_label', label: c.args[0] ? plainValue(c.args[0]) : '', ...a, source: this.source(s) };
+        return { name: s.name, type: c.callee, ...a, source: this.source(s) };
+      });
+    }
+    const drawings = calls(this.section(items, 'drawings'));
+    if (drawings.length) ir.drawings = drawings.map((s) => ({ name: s.name, type: s.value.callee, ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.name === 'points' && k.value.type === 'list' ? k.value.rows.map((r) => r.map((n) => valueOf(n, this.lookup))) : plainValue(k.value)])), source: this.source(s) }));
     const ext = calls(this.section(items, 'external'));
     if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...args(s.value) }));
     return ir;
   }
 
   /** One netlist line as an IR component. */
+  /**
+   * Where an IR item was written (docs/evlm/IR.md, "Origem no texto"): the exact characters of its statement in the file (`span`), its line,
+   * the values of the `for` variables that made this instance (`index`, with the span of each `for`) and the variants case it belongs to.
+   * The editor writes its changes back to these characters; the IR itself is never printed back into the file.
+   */
+  source(s, env = {}, loops = []) {
+    const out = { model: this.model.name, span: s.span, line: s.line };
+    if (loops.length) out.index = Object.fromEntries(loops.map((l) => [l.variable, env[l.variable]])), out.loops = loops.map((l) => ({ variable: l.variable, span: l.span, line: l.line }));
+    const c = this.caseOf?.get(s);
+    if (c) out.case = c;
+    return out;
+  }
   component(name, call, base) {
     const c = { name, type: call.callee };
     if (base !== name) c.array = base;
@@ -214,11 +279,22 @@ class ModelExpander {
           const role = SECTION_CALLS.ports[p.value.callee]?.role;
           const isBus = plain(kwOf(p.value, 'type')) === 'bus';
           pins[k.name] = { net: net(k.value), kind: isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in' };
+          if (PHYSICAL.has(role) && !isBus) {
+            const size = valueOf(kwOf(p.value, 'size'), () => undefined);
+            if (typeof size === 'number' && size !== 1) pins[k.name].size = size;
+            if (role === 'ph') { const r = kwOf(p.value, 'representation'); pins[k.name].representation = r ? (r.type === 'string' ? r.value : r.name ?? formatExpr(r)) : 'positive'; }
+          }
         } else if (names.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) params[k.name] = exprEntry(k.value, this.lookup);
       }
     } else {
       const cat = component(call.callee), ext = cat ? NETLIST_EXTENSIONS[call.callee] ?? {} : NETLIST_LANGUAGE_COMPONENTS[call.callee] ?? {};
       c.origin = cat ? 'catalog' : 'language';
+      if (!cat && !NETLIST_LANGUAGE_COMPONENTS[call.callee]) {
+        // a type nobody knows (only with tolerant expansion, the validator reported E101): the names it is given are taken as its pins
+        c.origin = 'unknown';
+        for (const k of call.kwargs) if (!flag(k) && k.value.type === 'name' && !this.isValueName(k.value)) pins[k.name] = { net: net(k.value), kind: '?' };
+        return Object.assign(c, { pins, params });
+      }
       const literals = {};
       if (cat) for (const k of call.kwargs) if (Object.hasOwn(cat.params, k.name)) { const v = k.value.type === 'name' && !this.isValueName(k.value) ? k.value.name : valueOf(k.value, this.lookup); if (v !== undefined) literals[k.name] = v; }
       const ports = cat ? portsOf(call.callee, literals, this.engine) ?? cat.ports : [];
@@ -266,7 +342,8 @@ class ModelExpander {
       const kind = p.kind === 'in' || p.kind === 'enable' || p.kind === 'trigger' ? 'out' : p.kind === 'out' ? 'in' : p.kind;
       add(p.net, { port: p.name, kind });
     }
-    return Object.fromEntries(Object.entries(nets).map(([k, v]) => [k, { endpoints: [...v], ...(REFERENCE_NETS.includes(k) ? { reference: true } : {}) }]));
+    const domainOf = (eps) => { const d = [...new Set(eps.map((e) => DOMAIN[e.kind]).filter(Boolean))]; return d.length === 1 ? d[0] : undefined; };
+    return Object.fromEntries(Object.entries(nets).map(([k, v]) => [k, { endpoints: [...v], ...(domainOf(v) ? { domain: domainOf(v) } : {}), ...(REFERENCE_NETS.includes(k) ? { reference: true } : {}) }]));
   }
 
   /** Sample period of each block: continuous, discrete with its value, inherited from its discrete sources, or triggered. */
@@ -308,10 +385,12 @@ class ModelExpander {
  * Expand an .evlm text into the IR. `values` overrides root parameter values (a variant, a structural count). Errors of the validator stop
  * the expansion; warnings come in `issues`.
  */
-export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {} } = {}) {
+export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, tolerant = false } = {}) {
   const v = validateEvlm(text, { lang, engine, values });   // validated with the values actually used: limits, types, structural counts, requirements, variants
   const errors = v.issues.filter((i) => i.severity === 'error' && i.code !== 'E114');
-  if (errors.length || !v.tree.model) return { ok: false, ir: null, errors, issues: v.issues };
+  // tolerant (the editor): a model with errors of meaning still expands, so it can be drawn and edited; only a syntax error stops
+  const syntax = v.tree.errors?.some((e) => e.code === 'E113');
+  if (!v.tree.model || syntax || (errors.length && !tolerant)) return { ok: false, ir: null, errors, issues: v.issues };
   const lib = {};
   const collect = (m) => m.items.filter((i) => i.type === 'model').forEach((s) => { lib[s.name] ??= s; collect(s); });
   collect(v.tree.model);
@@ -321,5 +400,5 @@ export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {} } 
   for (const [name, s] of Object.entries(lib)) models[name] = new ModelExpander(s, { lib, engine, top: false, lang, issues }).expand();
   const reserved = v.tree.model.items.filter((i) => i.type === 'reserved').map((r) => r.name);
   const ir = { format: IR_FORMAT, version: IR_VERSION, root: root.name, models: { [root.name]: root, ...models }, ...(reserved.length ? { reserved } : {}) };
-  return { ok: true, ir, errors: [], issues: issues.sort((a, b) => a.line - b.line || a.col - b.col) };
+  return { ok: !errors.length, ir, errors, issues: issues.sort((a, b) => a.line - b.line || a.col - b.col) };
 }

@@ -10,7 +10,7 @@ import { parseEvlm } from '../assets/js/evlm/parser.js';
 const EX = new URL('../docs/evlm/examples/', import.meta.url);
 const examples = readdirSync(EX).filter((n) => n.endsWith('.evlm')).map((n) => [n, readFileSync(new URL(n, EX), 'utf8')]);
 /** The tree without positions, comments or fence indentation: what the model means. */
-const meaning = (text) => JSON.stringify(parseEvlm(text).model, (k, v) => (['line', 'col', 'endLine'].includes(k) ? undefined : v));
+const meaning = (text) => JSON.stringify(parseEvlm(text).model, (k, v) => (['line', 'col', 'endLine', 'span'].includes(k) ? undefined : v));
 const commentTexts = (text) => parseEvlm(text).comments.map((c) => c.text.trim()).sort();
 
 test('the example files are already formatted', () => {

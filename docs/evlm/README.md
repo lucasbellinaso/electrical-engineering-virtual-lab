@@ -102,8 +102,10 @@ Primeira linha: `evlm 1`. O leitor recusa uma versão maior que a sua, com mensa
 ports
   vin = electrical()                 % nó elétrico (tensão e corrente já vêm da porta)
   vout = electrical(net=n1)          % liga a porta à rede n1, em vez da rede de mesmo nome
+  abc = electrical(size=3)           % três terminais elétricos (a linha trifásica)
   shaft = mechanical()               % eixo (velocidade e torque)
   case = thermal()                   % nó térmico
+  pcc = phasor(V_base=13.8e3)        % barra fasorial (reservado: veja abaixo)
   ref = input(label='Referência')    % sinal de entrada (o bloco lê)
   abc = input(size=3)                % vetor de 3
   y = output(unit='V')               % sinal de saída (o bloco escreve)
@@ -116,6 +118,8 @@ end
 - Uma porta por linha; a ordem aqui é a ordem dos pinos do bloco. A porta é a rede de mesmo nome, a menos que `net=` diga outra.
 - `unit=` e `label=` são opcionais e só documentam: não mudam a simulação.
 - O editor recusa misturar porta elétrica com sinal ou domínios físicos diferentes; uma rede de sinal tem uma só saída.
+- `size=N` numa porta física são N terminais do mesmo domínio. Portas ligadas na mesma rede precisam do mesmo `size` (E118); um pino do
+  catálogo é um terminal só.
 - **enable**: desligado, as saídas mantêm o valor (`outputs=hold`) ou voltam ao inicial (`reset`); `states=` idem ao religar.
 - **trigger**: `edge=rising|falling|both`; só blocos discretos dentro. Ideal para imitar a interrupção de um microcontrolador.
   `runAtStart=true` roda uma vez em t = 0, sem esperar a primeira borda; antes de cada saída ser calculada, ela vale `initial=` (0 se
@@ -231,6 +235,27 @@ measurements = input(type=bus)                                % tipo da porta
 adc = input(type=uint16)                                      % também float32, bool, fixed(16, 12)
 ```
 Exemplo: [inverter_bus.evlm](examples/inverter_bus.evlm).
+
+### Reservado na 1.0: domínio fasorial
+Para fluxo de carga e estabilidade eletromecânica (geração distribuída, proteção de frequência, estatismo, PLL), a linguagem já tem o
+domínio fasorial; o solucionador vem depois. Convenções completas em [FASORIAL.md](FASORIAL.md).
+```
+system = power_system(f_nom=60, S_base=10e6, frame=synchronous, angle_ref=sub)   % só no modelo principal
+
+ports
+  abc = electrical(size=3)                            % instantâneo: três terminais
+  grid = phasor()                                     % um fasor de sequência positiva (padrão)
+  buses = phasor(size=4)                              % quatro terminais de sequência positiva, não um sistema trifásico
+  grid_abc = phasor(size=3, representation='abc')     % três fases
+  grid_seq = phasor(size=3, representation='012')     % sequências zero, positiva e negativa
+  hv = phasor(V_base=69e3)                            % tensão-base desta barra
+end
+```
+- `size` e `representation` são independentes: `phasor(size=3)` são três terminais de sequência positiva. `abc` e `012` pedem `size=3`.
+- Porta fasorial não liga em porta elétrica instantânea (E108): a interface entre os dois domínios será um bloco próprio. Portas fasoriais
+  ligadas precisam da mesma representação (E118); com `V_base` diferente na mesma barra, aviso W207.
+- A potência-base `S_base` é do sistema; a tensão-base é de cada barra (`V_base` na porta), porque os transformadores mudam o nível.
+- Exemplo: [geracao_distribuida.evlm](examples/geracao_distribuida.evlm).
 
 ### Ordem de execução e taxas de amostragem (regra do motor)
 A linguagem diz o que cada bloco calcula e com que período (`Ts`, `inherit`, `trigger`); a ordem em que blocos de taxas diferentes
@@ -391,6 +416,8 @@ layout
 end
 wires
   W1 = wire(V1.p, X1.vin, via=[60 120])            % pontas: Comp.pino, junção ou ponto [x y]; via: um vértice por linha
+  W2 = wire(S(2).n, IND(2).p)                       % pino de uma instância de array
+  S(2) = place(x=300, y=80)                         % (em layout) posição de uma instância de array
   J1 = junction(x=480, y=110)
   NL1 = net_label('Vbus', x=320, y=120, mirror=true)
 end
@@ -401,6 +428,43 @@ end
 ```
 Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos de desenho: `pen`, `highlight`, `line`, `arrow`, `box`,
 `circle`, `image`, `note`.
+
+### Texto e editor
+O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.
+- **Fonte:** a árvore sintática do texto escrito. Cada nó guarda `span`, os caracteres exatos que ocupa no arquivo, inclusive numa
+  declaração de várias linhas com comentários dentro. A representação intermediária ([IR.md](IR.md)) serve para desenhar e simular, e cada
+  item dela aponta para a declaração de onde veio (`source`), com o índice do `for` e o `case` de `variants`. O arquivo nunca é reescrito a
+  partir da IR, que perde o `for`, as variantes, as expressões e os comentários.
+- **Edição:** o editor troca só os caracteres do que mudou (um argumento, uma linha de `layout`, um fio) e mantém todos os outros, com
+  comentários e linhas em branco. Abrir e salvar sem editar devolve o arquivo byte a byte.
+- **Expressões:** um parâmetro escrito como `L=Lnom/N` continua expressão; a janela mostra o valor calculado ao lado.
+- **Arrays:** um parâmetro de `S(2)` é o do modelo do `for`: editá-lo muda as N instâncias, com aviso permanente na janela, que mostra a
+  expressão e o valor da instância. Para valores por instância, indexe um vetor (`Ron=Ron_v(k)`). Posição, rotação e fios são de cada
+  instância. Sobrescrever um parâmetro de uma instância só fica reservado.
+- **Variantes:** o desenho mostra o `case` da opção ativa; editar um componente dele muda a linha desse `case`.
+- **Erros em três níveis:** um erro de sintaxe (E113) mantém o último diagrama válido, para que uma linha digitada pela metade não apague
+  o desenho; um erro de significado (E101 a E118) não impede abrir, desenhar e editar, e fica na lista de problemas; o que o motor ainda não
+  roda (E116: bibliotecas, `bus`, `c_function`, `blackbox`, `enable`, `trigger`, portas fasoriais ou com `size` > 1, `system`, `analysis`)
+  aparece como uma caixa com os pinos e só bloqueia Simular.
+
+A vista do editor do Fast Sim é `evlmView(texto, {previous})` em `assets/js/evlm/fastsim-view.js`: o modelo desenhado, a origem de cada
+item no texto (`sources`), os nomes do texto de cada id do editor (`ids`: a instância `S(2)` é desenhada como `S_2`), os problemas nos três
+níveis e `canSimulate`. Cada texto é uma revisão (`revision`); a árvore, a IR, o diagrama e os caracteres de `sources` são da última
+revisão que pôde ser lida (`drawnRevision`). A vista expandida tem a sua própria contagem (`viewRevision`), que também anda quando só os
+valores mudam (`N = 4` para `N = 6`, outra variante): com o mesmo texto, a topologia pode ser outra. Uma edição no diagrama leva a revisão
+da vista em que foi feita e é recusada se o texto ou os valores já mudaram (`checkRevision`), e com erro de sintaxe o diagrama aceita zoom, navegação e seleção, mas não edição (`editable: false`). A expansão do editor é tolerante (`expandEvlm(texto, {tolerant: true})`): dá a IR mesmo com erros de significado.
+
+As edições do diagrama estão em `assets/js/evlm/edit.js`: `createEvlmDocument(texto)` dá o documento, com `view`, `setText` (edição no
+texto), `setValues(valores)` (outra vista do mesmo texto; o documento guarda a sua própria cópia, com vetores e matrizes, então mudar o
+objeto de quem chamou não muda a vista até `setValues` de novo), `edit(operação, argumentos, viewRevision)` (`move`, `setParam`, `setPin`, `add`, `remove`, `addWire`, `setWire`, `removeWire`),
+`transaction([[operação, argumentos], ...], viewRevision)` (uma edição composta, como pôr um componente e ligá-lo: todos os passos ou
+nenhum, e um só passo de desfazer), `inspect(id)` (cada argumento como está escrito e o valor desta instância; num array, o modelo do `for` e quantas instâncias a edição
+muda; com erro de sintaxe, lê o texto da revisão desenhada, `drawnText`, e marca `stale`) e `undo`/`redo`, uma só história para as duas formas de editar, que devolve o texto byte a byte. Uma edição que o texto não comporta
+é recusada com o motivo (`EvlmEditError`): religar ou apagar uma instância de array, uma expressão que não se lê, um nome repetido.
+Um parâmetro vetor indexado pela variável do `for` (`Ron=Ron_v(k)`) dá um valor por instância.
+
+Funções em `assets/js/evlm/source.js`: `sourceText`, `lineRange` (as linhas inteiras de uma declaração), `applyEdits` (trocas por
+caracteres, sem sobreposição), `argumentOf`, `indentAt` e `lineBreakOf`.
 
 ## 4. Validação e erros comuns
 

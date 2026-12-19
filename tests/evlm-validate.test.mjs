@@ -153,3 +153,80 @@ test('syntax errors stop the semantic check; messages in three languages', () =>
   assert.match(run(typo, { lang: 'es' }).issues[0].message, /Componente desconocido: resistr\. ¿Quiso decir resistor\?/);
   assert.equal(validateMessage('unused', { name: 'x' }, 'en'), 'x is declared and never used.');
 });
+
+/** Phasor domain (docs/evlm/FASORIAL.md): ports, size, representation, system settings and the checks of the nets. */
+const PH = `evlm 1
+model top
+  system = power_system(f_nom=60, S_base=10e6, frame=synchronous, angle_ref=sub)
+  ports
+    abc = electrical(size=3)
+  end
+  netlist
+    S = source(bus=sub)
+    L = line(a=sub, b=b2)
+    D = der(bus=b2)
+  end
+  model source
+    ports
+      bus = phasor(V_base=13.8e3)
+    end
+  end
+  model line
+    ports
+      a = phasor(V_base=13.8e3)
+      b = phasor(V_base=13.8e3)
+    end
+  end
+  model der
+    ports
+      bus = phasor(V_base=13.8e3)
+    end
+  end
+end
+`;
+const phSwap = (from, to) => { assert.ok(PH.includes(from), from); return PH.replace(from, to); };
+
+test('phasor domain: ports with size and representation, system settings', () => {
+  assert.deepEqual(run(PH).issues, []);
+  const ports = `evlm 1\nmodel m\n  ports\n    abc = electrical(size=3)\n    grid = phasor()\n    buses = phasor(size=4)\n    grid_abc = phasor(size=3, representation='abc')\n    grid_seq = phasor(size=3, representation='012')\n    neg = phasor(representation=negative)\n  end\nend\n`;
+  assert.deepEqual(run(ports).issues, [], 'size is independent of the representation: phasor(size=4) are four positive-sequence terminals');
+  let i = only(phSwap('phasor(V_base=13.8e3)\n    end\n  end\n  model line', "phasor(V_base=13.8e3, representation='abd')\n    end\n  end\n  model line"), 'E106', 14);
+  assert.equal(i.params.did, 'abc');
+  only(phSwap("abc = electrical(size=3)", "abc = phasor(size=2, representation='012')"), 'E118', 5);
+  only(phSwap("abc = electrical(size=3)", 'abc = electrical(size=1.5)'), 'E117', 5);
+  only(phSwap('S_base=10e6', 'S_base=0'), 'E117', 3);
+  i = only(phSwap('frame=synchronous', 'frame=rotating'), 'E106', 3);
+  assert.match(i.message, /synchronous/);
+  only(phSwap('angle_ref=sub', 'angle_ref=nowhere'), 'E106', 3);
+  only(phSwap('  model der\n    ports', '  model der\n    system = power_system(f_nom=50)\n    ports'), 'E102', 24);
+});
+
+test('phasor domain: a phasor port does not join an instantaneous electrical one; size, representation and base voltage must agree', () => {
+  let i = only(phSwap('D = der(bus=b2)', 'D = der(bus=b2)\n    R1 = resistor(p=b2, n=gnd, R=1)'), 'E108', 11);
+  assert.match(i.message, /fasorial.*elétrica instantânea/);
+  assert.match(run(phSwap('D = der(bus=b2)', 'D = der(bus=b2)\n    R1 = resistor(p=b2, n=gnd, R=1)'), { lang: 'en' }).issues[0].message, /phasor port \(L\.b\).*instantaneous electrical port \(R1\.p\)/);
+  i = only(phSwap('      bus = phasor(V_base=13.8e3)\n    end\n  end\nend', '      bus = phasor(size=3, V_base=13.8e3)\n    end\n  end\nend'), 'E118', 10);
+  assert.deepEqual([i.kind, i.params.a, i.params.b], ['sizeMismatch', 1, 3]);
+  i = only(phSwap('      bus = phasor(V_base=13.8e3)\n    end\n  end\nend', "      bus = phasor(representation=negative, V_base=13.8e3)\n    end\n  end\nend"), 'E118', 10);
+  assert.deepEqual([i.kind, i.params.a, i.params.b], ['representationMismatch', 'positive', 'negative']);
+  i = only(phSwap('      bus = phasor(V_base=13.8e3)\n    end\n  end\nend', '      bus = phasor(V_base=380)\n    end\n  end\nend'), 'W207', 10);
+  assert.equal(i.severity, 'warning');
+  // a sized electrical port joined to a one-terminal pin of the catalog
+  only(BASE.replace('model t\n', 'model t\n  ports\n    a = electrical(size=3)\n  end\n'), 'E118');
+});
+
+test('a wire can end on a pin of one instance of an array: S(2).p', () => {
+  const text = readFileSync(new URL('buck_interleaved.evlm', EX), 'utf8').replace('  simulation =', '  layout\n    S(2) = place(x=100, y=40)\n  end\n  wires\n    W1 = wire(S(2).n, IND(2).p, via=[1 2])\n  end\n  simulation =');
+  assert.deepEqual(codes(run(text)), []);
+  const i = only(text.replace('wire(S(2).n,', 'wire(S(2).q,'), 'E106');
+  assert.match(i.message, /S não tem o pino q\. Você quis dizer p\?|S não tem o pino q/);
+  only(text.replace('wire(S(2).n,', 'wire(SS(2).n,'), 'E106');
+  // a script's pins u1.. and y1.. follow its inputs and outputs lists
+  const pll = readFileSync(new URL('pll_lab.evlm', EX), 'utf8').replace(/\nend\n$/, '\n  wires\n    W1 = wire(CTL.y3, CTL.u1)\n  end\nend\n');
+  assert.deepEqual(codes(run(pll)), []);
+});
+
+test('system with another call is reported, not a crash', () => {
+  const r = run(PH.replace('power_system(f_nom=60, S_base=10e6, frame=synchronous, angle_ref=sub)', 'bogus(f_nom=60)'));
+  assert.deepEqual(codes(r), ['E102']);
+});

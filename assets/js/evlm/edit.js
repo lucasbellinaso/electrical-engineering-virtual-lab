@@ -1,0 +1,275 @@
+/**
+ * Editing an .evlm document from the diagram (docs/evlm/README.md, "Texto e editor"; docs/evlm/PLANO.md, PR 6b.3).
+ *
+ *   const doc = createEvlmDocument(text)
+ *   doc.view                        the editor's view of the current text (fastsim-view.js)
+ *   doc.setText(text)               an edit made in the text
+ *   doc.setValues(values)           values of the run (N = 6, another variant): a new view of the same text, with a new view revision
+ *   doc.edit(op, args, viewRev)     an edit made in the diagram: move, setParam, setPin, add, remove, addWire, removeWire, setWire
+ *   doc.transaction(steps, viewRev) several diagram edits as one: all or none, one step of undo
+ *   doc.inspect(id)                 what the inspector shows: each argument as written and its value for this instance, array and case
+ *   doc.undo(), doc.redo()          the same history for both kinds of edit, byte for byte
+ *
+ * The text is the document. A diagram edit changes only the characters of what it touches, found by the spans of the current revision
+ * (`view.sources`), and is refused when it was made on another revision or while the text has a syntax error. Everything else in the file,
+ * comments, blank lines and the order of the lines included, stays as it was. The IR is never printed back.
+ * @module evlm/edit
+ */
+import { parseEvlm } from './parser.js';
+import { formatExpr } from './format.js';
+import { applyEdits, lineRange, indentAt, lineBreakOf, argumentOf } from './source.js';
+import { evlmView, checkRevision, snapshotValues } from './fastsim-view.js';
+
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Error of an edit the editor cannot make, with a reason the page can show. */
+export class EvlmEditError extends Error {
+  constructor(kind, message) { super(message); this.kind = kind; }
+}
+const refuse = (kind, message) => { throw new EvlmEditError(kind, message); };
+
+/* ----------------------------- the tree of the current text ----------------------------- */
+function modelNode(tree, name) {
+  const find = (m) => (m.name === name ? m : m.items.filter((i) => i.type === 'model').map(find).find(Boolean) ?? null);
+  return tree.model ? find(tree.model) : null;
+}
+/** The statement whose characters start at `start` (a source span of the current revision). */
+function statementAt(tree, start) {
+  let hit = null;
+  const walk = (n) => {
+    if (hit || !n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(walk); return; }
+    if (n.type === 'statement' && n.span?.[0] === start) { hit = n; return; }
+    for (const k of ['items', 'statements', 'cases']) if (n[k]) walk(n[k]);
+  };
+  walk(tree.model);
+  return hit;
+}
+/** Sections of a model (or of a variants case) by name; the last one is where new lines go. */
+const sectionsOf = (items, name) => items.filter((i) => i.type === 'section' && i.name === name);
+/** Offset of the start of the line holding `offset`. */
+function lineStartOf(text, offset) {
+  let a = offset;
+  while (a > 0 && text[a - 1] !== '\n' && text[a - 1] !== '\r') a--;
+  return a;
+}
+/** An expression as the text will hold it: must read as one expression. */
+function expression(src, what) {
+  const s = String(src).trim();
+  const t = parseEvlm(`x = ${s}`, { fragment: true });
+  if (!s || t.errors.length || t.items?.length !== 1) refuse('expression', `${what}: ${s || '(vazio)'} não é uma expressão do .evlm.`);
+  return s;
+}
+const num = (v) => (v === Infinity ? 'inf' : String(v));
+const placeText = (p) => `place(${[`x=${num(p.x)}`, `y=${num(p.y)}`, ...(p.rotation ? [`rot=${p.rotation}`] : []), ...(p.mirror ? ['mirror=true'] : [])].join(', ')})`;
+
+/**
+ * Edit that adds `lines` at the end of the section `name` of a model (or of a variants case), creating the section before the `end`
+ * of the model (or of the case) when there is none.
+ */
+function appendToSection(text, holder, name, lines) {
+  const br = lineBreakOf(text);
+  const secs = sectionsOf(holder.items, name);
+  if (secs.length) {
+    const sec = secs[secs.length - 1], endAt = lineStartOf(text, sec.span[1] - 3);
+    const ind = sec.statements.length ? indentAt(text, sec.statements[sec.statements.length - 1].span[0]) : indentAt(text, sec.span[0]) + '  ';
+    return { span: [endAt, endAt], text: lines.map((l) => ind + l + br).join('') };
+  }
+  // no such section: a new one, before the end of the model (a case ends where the next case or the end of variants starts)
+  const at = holder.type === 'model' ? lineStartOf(text, holder.span[1] - 3) : lineStartOf(text, holder.span[1]) === holder.span[1] ? holder.span[1] : nextLine(text, holder.span[1]);
+  const first = holder.items.find((i) => i.span);
+  const ind = first ? indentAt(text, first.span[0]) : indentAt(text, holder.span[0]) + '  ';
+  return { span: [at, at], text: [`${ind}${name}`, ...lines.map((l) => `${ind}  ${l}`), `${ind}end`].map((l) => l + br).join('') };
+}
+function nextLine(text, offset) {
+  const m = /\r\n|\r|\n/.exec(text.slice(offset));
+  return m ? offset + m.index + m[0].length : text.length;
+}
+
+/** The holder (model or variants case) where a statement of the current view lives. */
+function holderOf(tree, source) {
+  const m = modelNode(tree, source.model);
+  if (!source.case) return m;
+  const v = m.items.find((i) => i.type === 'variants' && i.param === source.case.param);
+  return v?.cases.find((c) => (c.value.type === 'string' ? c.value.value : c.value.name) === source.case.value) ?? m;
+}
+
+/** Edit that sets the argument `name` of a call to `value` (text), replacing it or adding it before the closing parenthesis. */
+function setArgument(text, call, name, value) {
+  const k = argumentOf(call, name);
+  if (k) return { span: k.value.span, text: value };
+  const close = call.span[1] - 1, args = [...call.args, ...call.kwargs];
+  if (!args.length) return { span: [close, close], text: `${name}=${value}` };
+  const last = args[args.length - 1], between = text.slice(last.span[1], close);
+  if (/[\r\n]/.test(between)) {   // a call of one argument per line: a new line, in the same style (trailing comma or not)
+    const br = lineBreakOf(text), ind = indentAt(text, last.span[0]), trailing = between.trimStart().startsWith(',');
+    const at = lineStartOf(text, close);
+    return trailing ? { span: [at, at], text: `${ind}${name}=${value},${br}` } : { span: [last.span[1], last.span[1]], text: `,${br}${ind}${name}=${value}` };
+  }
+  return { span: [last.span[1], last.span[1]], text: `, ${name}=${value}` };
+}
+
+/* ----------------------------- operations ----------------------------- */
+/** What an editor id stands for in the current view: the name in the text, its source, the IR item. */
+function target(view, id, model = view.root) {
+  const src = view.sources[model]?.[id];
+  if (!src) refuse('unknown', `${id} não está no texto desta revisão.`);
+  const name = id.startsWith('PORT_') ? id.slice(5) : view.ids[model]?.[id] ?? id;
+  const ir = view.ir.models[model].components.find((c) => c.name === name) ?? null;
+  return { src, name, ir, model };
+}
+const arrayCount = (view, t) => view.ir.models[t.model].components.filter((c) => c.source?.span?.[0] === t.src.span[0]).length;
+
+const OPS = {
+  /** Position, rotation and mirror of one component or port: its own layout line (also for one instance of an array). */
+  move(view, tree, text, { id, model = view.root, x, y, rotation = 0, mirror = false }) {
+    const t = target(view, id, model), line = view.sources[model][`layout:${id}`], call = placeText({ x, y, rotation, mirror });
+    if (line) return { edits: [{ span: statementAt(tree, line.span[0]).value.span, text: call }] };
+    return { edits: [appendToSection(text, modelNode(tree, model), 'layout', [`${t.name} = ${call}`])] };
+  },
+  /** An argument of a component, as an expression: written in its line, never as its value. On an array, the line of the for. */
+  setParam(view, tree, text, { id, model = view.root, name, value }) {
+    const t = target(view, id, model), st = statementAt(tree, t.src.span[0]);
+    if (!IDENT.test(name)) refuse('name', `${name} não é um nome de argumento.`);
+    const info = t.src.index ? { scope: 'array', count: arrayCount(view, t), template: st.name, index: t.src.index } : { scope: 'instance' };
+    return { edits: [setArgument(text, st.value, name, expression(value, name))], info };
+  },
+  /** The net of one pin. One instance of an array cannot be wired on its own: its nets come from the line of the for. */
+  setPin(view, tree, text, { id, model = view.root, pin, net }) {
+    const t = target(view, id, model);
+    if (t.src.index) refuse('array', `${t.name} é uma instância de ${statementAt(tree, t.src.span[0]).name}(${Object.keys(t.src.index).join(', ')}): as ligações vêm da linha do for e valem para todas as instâncias. Edite a linha do for no texto.`);
+    if (!IDENT.test(net)) refuse('net', `${net} não é um nome de rede.`);
+    return { edits: [setArgument(text, statementAt(tree, t.src.span[0]).value, pin, net)] };
+  },
+  /** A new component: its netlist line (in the active case of a variants when `inCase`) and its layout line. */
+  add(view, tree, text, { model = view.root, name, type, args = {}, at = null, inCase = null }) {
+    if (!IDENT.test(name) || !IDENT.test(type)) refuse('name', `${name} = ${type}(...) não é uma linha válida.`);
+    if (view.ir.models[model].components.some((c) => c.name === name || c.array === name)) refuse('duplicate', `${name} já existe.`);
+    const list = Object.entries(args).map(([k, v]) => `${k}=${expression(v, k)}`).join(', ');
+    const m = modelNode(tree, model);
+    let holder = m;
+    if (inCase) {
+      const v = m.items.find((i) => i.type === 'variants' && i.param === inCase.param);
+      holder = v?.cases.find((c) => (c.value.type === 'string' ? c.value.value : c.value.name) === inCase.value) ?? refuse('case', `case ${inCase.value} de ${inCase.param} não existe.`);
+    }
+    const edits = [appendToSection(text, holder, 'netlist', [`${name} = ${type}(${list})`])];
+    if (at) edits.push(appendToSection(text, m, 'layout', [`${name} = ${placeText(at)}`]));
+    return { edits: mergeInserts(edits) };
+  },
+  /** A component with its layout line and the wires that end on it. One instance of an array cannot be removed on its own. */
+  remove(view, tree, text, { id, model = view.root }) {
+    const t = target(view, id, model);
+    if (t.src.index) refuse('array', `${t.name} é uma instância de um for: para ter menos instâncias, mude o parâmetro que conta o for.`);
+    const spans = [t.src.span, view.sources[model][`layout:${id}`]?.span];
+    const wires = view.ir.models[model].wires ?? [];
+    for (const w of wires) if ([w.from, w.to].some((e) => e?.component === t.name || (id.startsWith('PORT_') && e?.junction === t.name))) spans.push(w.source.span);
+    return { edits: spans.filter(Boolean).map((s) => ({ span: lineRange(text, s) ?? s, text: '' })) };
+  },
+  /** A wire between two ends ({component, pin} with the name in the text, {junction}, {port} or {point: {x, y}}), with its vertices. */
+  addWire(view, tree, text, { model = view.root, name, from, to, via = [] }) {
+    const used = new Set((view.ir.models[model].wires ?? []).map((w) => w.name));
+    let n = name;
+    if (!n) { let k = 1; while (used.has(`W${k}`)) k++; n = `W${k}`; }
+    if (used.has(n)) refuse('duplicate', `${n} já existe.`);
+    return { edits: [appendToSection(text, modelNode(tree, model), 'wires', [`${n} = ${wireCall(from, to, via)}`])], info: { name: n } };
+  },
+  setWire(view, tree, text, { model = view.root, name, from, to, via = [] }) {
+    const src = view.sources[model][`wire:${name}`] ?? refuse('unknown', `${name} não está no texto desta revisão.`);
+    return { edits: [{ span: statementAt(tree, src.span[0]).value.span, text: wireCall(from, to, via) }] };
+  },
+  removeWire(view, tree, text, { model = view.root, name }) {
+    const src = view.sources[model][`wire:${name}`] ?? refuse('unknown', `${name} não está no texto desta revisão.`);
+    return { edits: [{ span: lineRange(text, src.span) ?? src.span, text: '' }] };
+  },
+};
+/** Two insertions at the same offset (a new section and its layout, say) become one edit, in order. */
+function mergeInserts(edits) {
+  const out = [];
+  for (const e of edits) {
+    const same = out.find((o) => o.span[0] === e.span[0] && o.span[1] === e.span[1] && o.span[0] === o.span[1]);
+    if (same) same.text += e.text; else out.push({ ...e });
+  }
+  return out;
+}
+function endText(e) {
+  if (e.point) return `[${num(e.point.x)} ${num(e.point.y)}]`;
+  if (e.junction !== undefined) return e.junction;
+  if (e.port !== undefined) return e.port;
+  return `${e.component}.${e.pin}`;
+}
+const wireCall = (from, to, via) => `wire(${endText(from)}, ${endText(to)}${via.length ? `, via=[${via.map((p) => `${num(p.x)} ${num(p.y)}`).join('; ')}]` : ''})`;
+
+/* ----------------------------- the document ----------------------------- */
+/**
+ * A document: the text, its view and one history for edits made in the text and in the diagram. Undo and redo restore the text byte for
+ * byte; every change, undo and redo included, is a new revision, so spans of an older view never point into a newer text.
+ */
+export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlmView } = {}) {
+  values = snapshotValues(values);
+  let view = viewer(String(text), { lang, values });
+  const past = [], future = [];
+  const go = (next) => { view = viewer(next, { lang, values, previous: view }); return view; };
+  /** Applies diagram edits one after the other, each on the view of the text the previous one left; nothing is committed here. */
+  const run = (steps) => {
+    let v = view, info = {};
+    for (const [op, args] of steps) {
+      const fn = OPS[op] ?? refuse('op', `operação desconhecida: ${op}`);
+      if (!v.editable) refuse('syntax', 'o texto ficou com erro de sintaxe no meio da operação.');
+      const tree = parseEvlm(v.text, { lang });
+      const r = fn(v, tree, v.text, args);
+      info = { ...info, ...(r.info ?? {}) };
+      const next = applyEdits(v.text, r.edits);
+      v = next === v.text ? v : viewer(next, { lang, values, previous: v });
+    }
+    return { text: v.text, info };
+  };
+  const commit = (next) => {
+    if (next === view.text) return view;
+    past.push(view.text); future.length = 0;
+    return go(next);
+  };
+  return {
+    get view() { return view; },
+    get text() { return view.text; },
+    get revision() { return view.revision; },
+    get viewRevision() { return view.viewRevision; },
+    get values() { return values; },
+    /** Values of the run (structural counts, the chosen variant): same text, another expanded view; diagram edits of the old one are refused. */
+    setValues(v) { values = snapshotValues(v); return go(view.text); },
+    get canUndo() { return past.length > 0; },
+    get canRedo() { return future.length > 0; },
+    /** An edit made in the text: always accepted (a syntax error keeps the last diagram, read-only). */
+    setText(t) { return commit(String(t)); },
+    /** An edit made in the diagram, on `revision`: `{view, ...info}`; throws EvlmEditError or the revision error, changing nothing. */
+    edit(op, args, viewRevision) {
+      checkRevision(view, viewRevision);
+      const r = run([[op, args]]);
+      return { ...r.info, view: commit(r.text) };
+    },
+    /** A composed diagram edit (place a component and wire it, say): all steps or none, and one step of undo and redo. */
+    transaction(steps, viewRevision) {
+      checkRevision(view, viewRevision);
+      const r = run(steps);
+      return { ...r.info, view: commit(r.text) };
+    },
+    undo() { if (!past.length) return view; future.push(view.text); return go(past.pop()); },
+    redo() { if (!future.length) return view; past.push(view.text); return go(future.pop()); },
+    /**
+     * The inspector of a component: each argument as written in its line and its value for this instance; for an instance of an array,
+     * the template and how many instances an edit changes (the permanent notice); the variants case it belongs to. While the text has a
+     * syntax error the diagram is the last one that could be read, so the inspector reads that revision's text (`stale: true`), never the
+     * current one with spans that point at other characters.
+     */
+    inspect(id, model = view.root) {
+      const text = view.drawnText;
+      if (text === null || text === undefined) refuse('syntax', 'o texto tem erro de sintaxe e ainda não há diagrama para inspecionar.');
+      const t = target(view, id, model), tree = parseEvlm(text, { lang }), st = statementAt(tree, t.src.span[0]);
+      const args = (st.value.kwargs ?? []).map((k) => ({ name: k.name, expr: text.slice(...k.value.span), value: t.ir?.params?.[k.name]?.value }));
+      return {
+        name: t.name, revision: view.drawnRevision, stale: !!view.stale, type: st.value.callee, line: t.src.line, args, ...(t.src.case ? { case: t.src.case } : {}),
+        ...(t.src.index ? { array: { template: `${st.name}(${(st.index ?? []).map(formatExpr).join(', ')})`, index: t.src.index, count: arrayCount(view, t) } } : {}),
+      };
+    },
+  };
+}
+export { OPS as EVLM_EDIT_OPS };

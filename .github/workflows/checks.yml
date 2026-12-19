@@ -1,4 +1,8 @@
 name: Verify portal
+# Pull requests run what their diff can affect (scripts/run-ci-tests.mjs, map in scripts/ci/test-map.mjs); shared or CI
+# files, unmapped or removed paths and unavailable diffs run everything. Main, the weekly run and manual runs are complete,
+# split into groups balanced by recorded times, and audit that the map ties every file a test reads to that test.
+# The computational-modules workflow keeps running on every push: AI Connection finds its artifacts by workflow name.
 on:
   push:
     branches: [main]
@@ -6,16 +10,105 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '17 6 * * 0'
-# Keep only the newest validation for each workflow and pull request or ref.
+# A new push to a pull request cancels its older run. Runs on main get one group per commit and are never cancelled, so
+# every merge is fully verified (a shared group would still drop the waiting run of an earlier merge).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 jobs:
-  canvas-browser:
+  plan:
+    name: Plan tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      audit: ${{ steps.plan.outputs.audit }}
+      shards: ${{ steps.plan.outputs.shards }}
+      browser: ${{ steps.plan.outputs.browser }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-eevl
+      - name: Restore test times recorded on main
+        uses: actions/cache/restore@v4
+        with:
+          path: artifacts/ci/test-timings.json
+          key: ci-test-timings-${{ github.run_id }}
+          restore-keys: ci-test-timings-
+      - name: Choose tests from the diff
+        id: plan
+        env:
+          EEVL_CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/run-ci-tests.mjs plan
+
+  integrity:
+    name: Integrity checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+      - name: Syntax, JSON, links, translations, catalog and offline manifest
+        run: node scripts/check.mjs
+
+  node-tests:
+    name: Node tests (${{ matrix.shard }})
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
+      - name: Run test files of this group
+        env:
+          EEVL_CI_FILES: ${{ matrix.files }}
+          EEVL_CI_TRACE_DIR: ${{ needs.plan.outputs.audit == 'true' && 'artifacts/ci/trace' || '' }}
+        run: node scripts/run-ci-tests.mjs run
+      - if: needs.plan.outputs.audit == 'true' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-trace-${{ strategy.job-index }}
+          path: artifacts/ci/trace/
+          if-no-files-found: error
+          retention-days: 7
+
+  audit:
+    name: Dependency audit and test times
+    needs: [plan, node-tests]
+    if: needs.plan.outputs.audit == 'true' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: test-trace-*
+          path: artifacts/ci/trace
+          merge-multiple: true
+      - name: Every file a test used must select that test
+        run: node scripts/ci/audit-test-deps.mjs artifacts/ci/trace artifacts/ci/test-timings.json
+      - name: Keep the measured times for the next plans
+        if: always() && hashFiles('artifacts/ci/test-timings.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: artifacts/ci/test-timings.json
+          key: ci-test-timings-${{ github.run_id }}
+
+  browser-canvas:
     name: Spice and shared canvas in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'canvas')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -29,20 +122,18 @@ jobs:
       - name: Verify shared canvas in Spice and FastSim
         timeout-minutes: 8
         run: node scripts/check-canvas-parity-browser.mjs
-  check:
+
+  browser-scripts:
+    name: EEVL Scripts in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'scripts')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: ./.github/actions/setup-eevl
         with:
           browser: 'true'
-      - name: Verify integrity and select tests conservatively
-        env:
-          EEVL_CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: npm run test:ci
       - name: Verify EEVL Scripts execution and external-file debugging in Chromium
         timeout-minutes: 5
         run: node scripts/check-script-studio-browser.mjs --only-execution
@@ -55,6 +146,31 @@ jobs:
       - name: Verify portable math SVG and PNG in Chromium
         timeout-minutes: 5
         run: node scripts/check-worker-browser.mjs --math-export
+      - name: EEVL Scripts benchmark regression smoke
+        env:
+          BENCH_REPS: '2'
+          BENCH_JSON: artifacts/benchmark/script-studio.json
+        run: |
+          mkdir -p artifacts/benchmark
+          node scripts/bench-script-studio.mjs "declarada real"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: script-studio-benchmark-smoke
+          path: artifacts/benchmark/script-studio.json
+          if-no-files-found: error
+          retention-days: 14
+
+  browser-solver:
+    name: Sparse solver, netlists and schematics in Chromium
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.browser), 'solver')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-eevl
+        with:
+          browser: 'true'
       - name: Verify reproducible MIT sparse solver
         run: |
           npm install --prefix artifacts/benchmark-tools --no-audit --no-fund --ignore-scripts --save-exact typescript@5.9.3
@@ -100,14 +216,20 @@ jobs:
           path: artifacts/benchmark/
           if-no-files-found: error
           retention-days: 14
-      - name: EEVL Scripts benchmark regression smoke
+
+  result:
+    name: Verify portal result
+    needs: [plan, integrity, node-tests, audit, browser-canvas, browser-scripts, browser-solver]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Every planned job passed (skipped means not needed for this diff)
         env:
-          BENCH_REPS: '2'
-          BENCH_JSON: artifacts/benchmark/script-studio.json
-        run: node scripts/bench-script-studio.mjs "declarada real"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: script-studio-benchmark-smoke
-          path: artifacts/benchmark/script-studio.json
-          if-no-files-found: error
-          retention-days: 14
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node --input-type=module -e "
+          const needs = JSON.parse(process.env.RESULTS);
+          const bad = Object.entries(needs).filter(([name, job]) => !['success', 'skipped'].includes(job.result) || (name === 'plan' && job.result !== 'success'));
+          for (const [name, job] of Object.entries(needs)) console.log(name.padEnd(16), job.result);
+          if (bad.length) { console.error('Failed or cancelled: ' + bad.map(([name]) => name).join(', ')); process.exit(1); }"
