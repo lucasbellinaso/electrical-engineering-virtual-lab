@@ -49,7 +49,7 @@ async function build(entry){
 const simulators={};for(const entry of catalogue.filter(e=>e.status==='available'))simulators[entry.id]={path:entry.path,files:await build(entry)};
 // Integration resources are packaged independently of the simulator catalogue.
 const integrationEntries=[
- {id:'ai-connection',path:'experiments/ai-connection/index.html',offlineDependencies:['assets/js/script/','assets/js/core/']},
+ {id:'ai-connection',path:'experiments/ai-connection/index.html',offlineDependencies:['assets/js/script/','assets/js/core/','assets/js/fastsim/','assets/vendor/wcc/']},
  // Fastsim: not in the catalogue (experimental); the page loads its Worker, compiler and locales at run time.
  {id:'fast-sim',path:'experiments/fast-sim/index.html',offlineDependencies:['assets/js/fastsim/','assets/js/help/','assets/js/script/','assets/js/core/','assets/js/c-compiler/','assets/vendor/wcc/','assets/presenter/']},
 ];

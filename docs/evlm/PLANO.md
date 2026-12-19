@@ -46,6 +46,10 @@ ocultas), avalia em EEVL Scripts os limites escritos como expressão e as expres
 resultados sob a aba Texto, com a linha de cada um, e no console. A linha de comando, as ferramentas da IA e `simulate()` usam o mesmo
 resultado.
 
+As ferramentas da IA (`evlm.catalog`, `evlm.validate`, `evlm.simulate`) e a linha de comando (`node scripts/evlm.mjs validate|simulate|check`)
+chamam o mesmo `assets/js/evlm/tools.js`, que usa o compilador, o runner e o avaliador da página; a Action que roda `check` a cada PR fica
+para quando for pedida.
+
 Janela de parâmetros (resto da etapa 7): o inspetor de uma instância de submodelo é montado dos `param` dele
 (`assets/js/fastsim/param-window.js` e `param-when.js`): caixa para `true`/`false`, lista para texto com `choices`, campo de texto com
 unidade e faixa para o resto; rótulo, grupos com título e `when` avaliado ao editar. O seletor Contínuo | Discreto para um parâmetro de
