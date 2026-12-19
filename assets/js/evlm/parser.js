@@ -267,16 +267,16 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
   function statement() {
     const t = expect('ident', undefined, W.name);
     expect('op', '=', '"="');
-    const value = expr();
+    const value = expr(), last = tokens[p - 1];
     endLine();
-    return {type: 'statement', name: t.value, value, ...at(t)};
+    return {type: 'statement', name: t.value, value, endLine: last.line, ...at(t)};
   }
   function fenceItem() {
     const t = next(), parts = t.value.split(/\s+/).filter(Boolean), lang = (parts.shift() ?? '').toLowerCase(), attrs = {};
     let target = null;
     for (const part of parts) { const m = /^([\w-]+)=(.*)$/.exec(part); if (m) attrs[m[1]] = m[2].replace(/^'(.*)'$/, '$1'); else if (target === null) target = part; }
     if (is('nl')) next();
-    return {type: 'fence', lang, target, attrs, text: t.text, ticks: t.ticks, endLine: t.endLine, ...at(t)};
+    return {type: 'fence', lang, target, attrs, info: t.value, text: t.text, ticks: t.ticks, endLine: t.endLine, ...at(t)};
   }
   function block(endWords, ctx) {
     const items = [];
@@ -293,13 +293,13 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
       }
     }
   }
-  function sectionBody(name, start) {
+  function sectionBody(name) {
     const statements = [];
     for (;;) {
       blank();
       const t = peek();
-      if (t.type === 'eof') { report('unexpectedEnd', t.line, t.col, {what: name}); return statements; }
-      if (is('ident', 'end') && !is('op', '=', peek(1))) { next(); endLineSoft(); return statements; }
+      if (t.type === 'eof') { report('unexpectedEnd', t.line, t.col, {what: name}); return {statements, endLine: t.line}; }
+      if (is('ident', 'end') && !is('op', '=', peek(1))) { next(); endLineSoft(); return {statements, endLine: t.line}; }
       try {
         if (t.type === 'fence') { statements.push(fenceItem()); continue; }
         statements.push(statement());
@@ -312,10 +312,11 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
     if (t.type === 'fence') return fenceItem();
     if (t.type !== 'ident') fail(W.item);
     const word = t.value, assigns = is('op', '=', peek(1));
-    if (!assigns && SECTION.has(word)) { next(); endLine(); return {type: 'section', name: word, statements: sectionBody(word, t), ...at(t)}; }
+    if (!assigns && SECTION.has(word)) { next(); endLine(); return {type: 'section', name: word, ...sectionBody(word), ...at(t)}; }
     if (!assigns && word === 'variants') {
       next(); const param = expect('ident', undefined, W.paramName); endLine();
       const cases = [];
+      let endAt = peek().line;
       for (;;) {
         blank();
         if (is('ident', 'case')) {
@@ -323,11 +324,11 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
           cases.push({type: 'case', value, items: block(['case', 'end'], 'case'), ...at(c)});
           continue;
         }
-        if (is('ident', 'end')) { next(); endLineSoft(); break; }
-        if (is('eof')) { report('unexpectedEnd', peek().line, peek().col, {what: 'variants'}); break; }
+        if (is('ident', 'end')) { endAt = peek().line; next(); endLineSoft(); break; }
+        if (is('eof')) { endAt = peek().line; report('unexpectedEnd', peek().line, peek().col, {what: 'variants'}); break; }
         fail(W.caseEnd);
       }
-      return {type: 'variants', param: param.value, cases, ...at(t)};
+      return {type: 'variants', param: param.value, cases, endLine: endAt, ...at(t)};
     }
     if (!assigns && word === 'model') {
       if (ctx === 'case') report('modelOutside', t.line, t.col);
@@ -340,9 +341,9 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
     const t = next(), name = expect('ident', undefined, W.modelName);
     if (is('op', '(')) { report('headerPorts', peek().line, peek().col, {name: name.value}); while (!is('nl') && !is('eof')) next(); }
     endLine();
-    const items = block(['end'], 'model');
+    const items = block(['end'], 'model'), endAt = peek().line;
     if (is('ident', 'end')) { next(); endLineSoft(); }
-    return {type: 'model', name: name.value, items, ...at(t)};
+    return {type: 'model', name: name.value, items, endLine: endAt, ...at(t)};
   }
 
   let version = null, model = null, items = null;

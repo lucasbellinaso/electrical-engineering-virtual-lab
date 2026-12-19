@@ -1,20 +1,20 @@
-evlm 1   % EEVL 1.1.183
+evlm 1  % EEVL 1.1.183
 % PLL de laboratório: um bloco com duas variantes (SRF-PLL trifásico e DSOGI-PLL), a mesma janela de parâmetros e o mesmo símbolo.
 % Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
 model pll_lab
   title = text(pt_BR='PLL de laboratório', en='Lab PLL')
   description = text(pt_BR='Sincronismo com a rede: SRF-PLL trifásico ou DSOGI-PLL, escolhido na janela do bloco.')
 
-  ports                                         % as portas do bloco são estas, nesta ordem
+  ports  % as portas do bloco são estas, nesta ordem
     abc = input(size=3, unit='V', label='Tensões de fase')
     theta = output(unit='rad', label='Ângulo')
     f = output(unit='Hz', label='Frequência')
-    locked = output(when=showLock, label='Travado')   % só existe com showLock marcado
-    en = enable(outputs=hold, states=hold)      % roda enquanto en > 0,5
+    locked = output(when=showLock, label='Travado')  % só existe com showLock marcado
+    en = enable(outputs=hold, states=hold)           % roda enquanto en > 0,5
   end
 
   constants
-    k = const(sqrt(2), label='Ganho do SOGI')   % fixo: fora da janela do bloco
+    k = const(sqrt(2), label='Ganho do SOGI')  % fixo: fora da janela do bloco
   end
 
   parameters
@@ -25,12 +25,14 @@ model pll_lab
     zeta = param(0.707, min=0, group='PI', label='Amortecimento')
     range = param(
       20,
-      unit='%', min=0, max=100,
-      when=method == 'dsogi',                   % só aparece no DSOGI
+      unit='%',
+      min=0,
+      max=100,
+      when=method == 'dsogi',  % só aparece no DSOGI
       group='PI',
       label='Faixa de frequência do DSOGI',
     )
-    showLock = param(true, group='Saídas', label='Mostrar a saída locked')   % booleano: caixa de marcar
+    showLock = param(true, group='Saídas', label='Mostrar a saída locked')  % booleano: caixa de marcar
     Ts = param(inherit, unit='s', label='Período de amostragem')            % inherit: seletor com Herdar
   end
 
@@ -53,14 +55,14 @@ model pll_lab
   dw = w0*range/100;            % desvio máximo de frequência aceito pelo DSOGI
   ```
 
-  variants method                               % um case para cada opção em choices; faltar uma é erro
+  variants method  % um case para cada opção em choices; faltar uma é erro
     case 'srf'
       netlist
         CTL = script(
           fn=srf_pll,
           inputs=[abc],
           outputs=[theta, f, locked],
-          args=[Kp, Ki, w0, Vpk, Ts],               % cada item é um argumento separado da função
+          args=[Kp, Ki, w0, Vpk, Ts],  % cada item é um argumento separado da função
           Ts=Ts,
         )
       end
@@ -80,13 +82,7 @@ model pll_lab
       ```
     case 'dsogi'
       netlist
-        CTL = script(
-          fn=dsogi_pll,
-          inputs=[abc],
-          outputs=[theta, f, locked],
-          args=[Kp, Ki, w0, dw, k, Vpk, Ts],
-          Ts=Ts,
-        )
+        CTL = script(fn=dsogi_pll, inputs=[abc], outputs=[theta, f, locked], args=[Kp, Ki, w0, dw, k, Vpk, Ts], Ts=Ts)
       end
       ```evls functions
       function [th, f, lk] = dsogi_pll(abc, t, Kp, Ki, w0, dw, k, Vpk, Ts)

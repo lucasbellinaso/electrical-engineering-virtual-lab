@@ -1,22 +1,22 @@
-evlm 1   % EEVL 1.1.183
+evlm 1  % EEVL 1.1.183
 % Buck com controle digital: a rotina de interrupção (ISR) roda uma vez por período do PWM, como num microcontrolador.
 % Mostra biblioteca com vínculo, subsistema disparado, C embutido com entradas, saídas e parâmetros nomeados, função C com .h,
 % caixa-preta Wasm, arquivos por link (público e repositório privado), componentes desabilitados, análise padrão, checks e desenho.
 % Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
 model buck_isr
   title = text(pt_BR='Buck com ISR no PWM', en='Buck with PWM-synchronous ISR')
-  conv = library('lib/conversores.evlm')       % caminho relativo a este arquivo; o pacote único guarda uma cópia
+  conv = library('lib/conversores.evlm')  % caminho relativo a este arquivo; o pacote único guarda uma cópia
 
-  files                                        % arquivos de fora; a página acrescenta sha256= ao salvar
+  files  % arquivos de fora; a página acrescenta sha256= ao salvar
     limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
     obs = remote(
       'github:lucasbellinaso/eevl-privado@v1.0/observer.wasm',
       name='observer.wasm',
-      auth='github',                           % privado: o token é pedido ao simular
+      auth='github',  % privado: o token é pedido ao simular
     )
   end
 
-  requirements                                 % conferidos antes de simular; a simulação não começa se um falhar
+  requirements  % conferidos antes de simular; a simulação não começa se um falhar
     r1 = require(Vdc > 0, message='A tensão de entrada deve ser positiva')
     r2 = require(Vref < Vdc, message='O buck só abaixa: Vref tem de ser menor que Vdc')
     r3 = require(fsw > 0, message='A frequência de chaveamento deve ser positiva')
@@ -35,9 +35,9 @@ model buck_isr
     V1 = vdc(p=vin, n=gnd, V=Vdc)
     X1 = conv.buck_stage(vin=vin, g=gate, vout=vo, iL=iL, gnd=gnd, Rload=Rload)
     VM1 = voltmeter(p=vo, n=gnd, v=vmeas)
-    CAR = carrier(y=c, sync=tick, f=fsw, min=0, max=1)   % tick: evento no início de cada período da portadora
+    CAR = carrier(y=c, sync=tick, f=fsw, min=0, max=1)                % tick: evento no início de cada período da portadora
     PWM1 = pwm(m=duty, c=c, g=gate)
-    ISR = isr(adc=vmeas, ref=vr, duty=duty, sync=tick, Kp=Kp, Ki=Ki)   % roda a cada período, mesmo com 0 % ou 100 %
+    ISR = isr(adc=vmeas, ref=vr, duty=duty, sync=tick, Kp=Kp, Ki=Ki)  % roda a cada período, mesmo com 0 % ou 100 %
     REF = constant(y=vr, value=Vref)
     RX = resistor(p=vo, n=gnd, R=1e3, disabled=true)                  % fora da simulação: pinos abertos
     FILT = gain(u=vmeas, y=vf, K=0.5, bypass=true)                    % sinal passa direto: vf = vmeas
@@ -48,7 +48,7 @@ model buck_isr
   simulation = transient(tStop=0.01, dt=1e-7, decimation=10)
   analysis = ac(input=REF.y, amp=0.1, out=vo, fstart=10, fstop=10e3, points=40)
 
-  checks                                       % conferidos depois de cada simulação; ✗ na linha se falhar
+  checks  % conferidos depois de cada simulação; ✗ na linha se falhar
     c1 = steady(vo, min=11.8, max=12.2, after=5e-3, label='Saída regulada em 12 V')
     c2 = settle(vo, within=0.02, before=4e-3, label='Acomoda em 4 ms')
     c3 = peak(duty, min=0.02, max=0.95, label='Razão cíclica dentro do limitador')
@@ -76,8 +76,8 @@ model buck_isr
     ports
       adc = input()
       ref = input()
-      duty = output(initial=0.25)              % valor antes da primeira execução
-      sync = trigger(edge=rising, runAtStart=true)   % roda em t = 0 e a cada borda; dentro, só blocos discretos
+      duty = output(initial=0.25)                   % valor antes da primeira execução
+      sync = trigger(edge=rising, runAtStart=true)  % roda em t = 0 e a cada borda; dentro, só blocos discretos
     end
     parameters
       Kp = param(0.05, unit='1/V', label='Ganho proporcional')
@@ -85,10 +85,10 @@ model buck_isr
     end
     netlist
       PI1 = simple_c(
-        inputs={vo: adc, vref: ref},           % nomes no código C: rede do modelo
+        inputs={vo: adc, vref: ref},  % nomes no código C: rede do modelo
         outputs={d: d0},
         parameters={Kp: Kp, Ki: Ki},
-        Ts=inherit,                            % num subsistema disparado: o período da origem do disparo (1/fsw)
+        Ts=inherit,                   % num subsistema disparado: o período da origem do disparo (1/fsw)
       )
       LIM = c_function(fn=limit, inputs=[d0], outputs=[duty], file='limit.c')
       OBS = blackbox(inputs=[adc], outputs=[est], file='observer.wasm')

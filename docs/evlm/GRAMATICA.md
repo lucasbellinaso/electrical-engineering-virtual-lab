@@ -76,3 +76,18 @@ decide pelo argumento: `listItems()` dá os itens de uma lista, e uma matriz man
 | `binary`, `unary`, `group`, `name`, `number`, `string` | operador e operandos, nome, valor |
 
 Todo nó tem `line` e `col` (contados a partir de 1). Cada erro tem `code`, `kind`, `line`, `col` e `message` em pt-BR, en ou es.
+
+## Forma recomendada (formatador)
+
+[assets/js/evlm/format.js](../../assets/js/evlm/format.js) escreve qualquer texto válido na forma recomendada, sem mudar a árvore nem
+perder comentários:
+
+- Recuo de dois espaços por nível; uma instrução por linha; uma linha em branco entre grupos onde havia uma ou mais.
+- Chamada que passa de 120 caracteres (sem contar o comentário), ou que tem comentários dentro, quebra com um argumento por linha e
+  vírgula final; uma chamada curta sem comentários fica numa linha.
+- Espaços em volta de `==`, `~=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `+` e `-`; nenhum em volta de `*`, `/` e `^`; `k=v` sem espaços.
+- Listas com `, `; uma linha só de números mantém espaços (`[0 0; 15 -20]`); associações `{a: b}`; textos com aspas simples.
+- Comentários de fim de linha alinhados numa coluna nas linhas seguidas de mesmo recuo (até a coluna 100); o texto do comentário fica
+  como foi escrito.
+- O texto das cercas não muda; só o recuo acompanha o bloco.
+- Um texto com erro de sintaxe volta como estava, com os erros.
