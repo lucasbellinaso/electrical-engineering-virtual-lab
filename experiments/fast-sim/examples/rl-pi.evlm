@@ -1,56 +1,99 @@
-% EEVL Fast Sim text model (docs/FAST-SIM-TEXT.md): RL load driven by a controlled voltage source, PI current control in a script block.
+evlm 1
+% EEVL Fast Sim model in .evlm (docs/evlm/README.md): RL load driven by a controlled voltage source, PI current control in a script block.
 model rl_pi
-  title en 'RL load with PI current control (text model)'
-  title pt-BR 'Carga RL com controle PI de corrente (modelo em texto)'
-  title es 'Carga RL con control PI de corriente (modelo en texto)'
-  description en 'Written entirely in text: netlist, parameters, init/functions/post scripts and simulation settings.'
+  title = text(
+    en='RL load with PI current control (text model)',
+    pt_BR='Carga RL com controle PI de corrente (modelo em texto)',
+    es='Carga RL con control PI de corriente (modelo en texto)',
+  )
+  description = text(
+    en='Written entirely in text: netlist, parameters, init/functions/post scripts and simulation settings.',
+  )
   parameters
-    R = 2          % [ohm] load resistance
-    L = 5e-3       % [H] load inductance
-    Kp = 20        % [V/A] proportional gain
-    Ki = 4000      % [V/(A s)] integral gain
-    Iref = 5       % [A] current step
-    Vmax = 50      % [V] voltage limit of the source
-  end
-  init
-    Ts = 1e-4;                     % the PI runs at 10 kHz
-    Kpi = [Kp Ki Ts -Vmax Vmax];     % block args: [Kp Ki Ts umin umax]
-    fprintf('tau = L/R = %g ms\n', 1e3*L/R);
-  end
-  functions
-    function v = picur(i, iref, t, P)
-      persistent xi = 0                % integrator: per-block persistent state
-      e = iref - i;
-      u = P(1)*e + xi + P(2)*P(3)*e;
-      v = min(max(u, P(4)), P(5));
-      if u == v
-        xi = xi + P(2)*P(3)*e;         % conditional integration (anti-windup)
-      end
-    end
+    R = param(2, unit='ohm', label='load resistance')
+    L = param(0.005, unit='H', label='load inductance')
+    Kp = param(20, unit='V/A', label='proportional gain')
+    Ki = param(4000, unit='V/(A s)', label='integral gain')
+    Iref = param(5, unit='A', label='current step')
+    Vmax = param(50, unit='V', label='voltage limit of the source')
   end
   netlist
-    Vs  = vcontrolled(p=a, n=0, u=vda, gain=1)
-    R1  = resistor(p=a, n=b, R=R)
-    AM1 = ammeter(p=b, n=c, i=iload)
-    L1  = inductor(p=c, n=0, L=L)
-    STP = step(y=iref, t0=0.002, before=0, after=Iref)
-    CTL = script(u1=iload, u2=iref, y1=vcmd, nin=2, nout=1, fn='picur', Ts=Ts, args='Kpi')
-    ZH  = zoh(u=vcmd, y=vda, Ts=Ts)   % D/A: the discrete command held between samples drives the source
-    P1  = probe(u=iload, name='i')
-    P2  = probe(u=iref, name='iref')
-    P3  = probe(u=vcmd, name='v')
+    Vs = vcontrolled(p=n1, n=gnd, u=vda)
+    R1 = resistor(p=n1, n=n2, R=R)
+    AM1 = ammeter(p=n2, n=n3, i=n4)
+    L1 = inductor(p=n3, n=gnd, L=L)
+    STP = step(y=n5, t0=0.002, after=Iref)
+    CTL = script(u1=n4, u2=n5, y1=vcmd, fn=picur, Ts=Ts, args='Kpi', nout=1)
+    ZH = zoh(u=vcmd, y=vda, Ts=Ts)
+    P1 = probe(u=n4, name='i')
+    P2 = probe(u=n5, name='iref')
+    P3 = probe(u=vcmd, name='v')
+    GND1 = ground(p=gnd)
+    GND2 = ground(p=gnd)
   end
-  post
-    figure(1);
-    subplot(2,1,1); plot(1000*t, i, 1000*t, iref); ylabel('i (A)'); grid on;
-    subplot(2,1,2); stem(1000*v_t, v, '.'); xlabel('t (ms)'); ylabel('v (V)'); grid on;
-    fprintf('final current = %.3f A (reference %.1f A)\n', i(end), Iref);
-  end
-  simulation tStop=0.02 dt=1e-5 decimation=5
+  simulation = transient(tStop=0.02, dt=0.00001, decimation=5)
   layout
-    Vs at (100, 120) rot 90
-    R1 at (240, 80)
-    AM1 at (400, 80)
-    L1 at (560, 120) rot 90
+    Vs = place(x=100, y=120, rot=90)
+    R1 = place(x=240, y=80)
+    AM1 = place(x=400, y=80)
+    L1 = place(x=560, y=120, rot=90)
+    STP = place(x=490, y=0)
+    CTL = place(x=610, y=90)
+    ZH = place(x=370, y=160)
+    P1 = place(x=760, y=90)
+    P2 = place(x=760, y=0)
+    P3 = place(x=760, y=180)
+    GND1 = place(x=60, y=200)
+    GND2 = place(x=520, y=200)
   end
+  wires
+    NL1 = net_label('vda', x=120, y=140)
+    NL2 = net_label('vda', x=480, y=200, rot=90)
+    NL3 = net_label('vcmd', x=740, y=130, rot=90)
+    NL4 = net_label('vcmd', x=350, y=170, mirror=true)
+    NL5 = net_label('vcmd', x=700, y=190, mirror=true)
+    J1 = junction(x=590, y=20)
+    J2 = junction(x=600, y=110)
+    W1 = wire(Vs.n, GND1.p)
+    W2 = wire(L1.n, GND2.p)
+    W3 = wire(R1.n, AM1.p, via=[320 100; 320 90])
+    W4 = wire(AM1.n, L1.p, via=[540 90])
+    W5 = wire(Vs.p, R1.p, via=[80 100])
+    W6 = wire(STP.y, J1)
+    W7 = wire(CTL.u2, J1, via=[590 130])
+    W8 = wire(P2.u, J1)
+    W9 = wire(AM1.i, J2, via=[420 120; 460 120; 460 110])
+    W10 = wire(CTL.u1, J2)
+    W11 = wire(P1.u, J2, via=[730 110; 730 70; 600 70])
+    W12 = wire(Vs.u, NL1.p)
+    W13 = wire(ZH.y, NL2.p, via=[470 180])
+    W14 = wire(CTL.y1, NL3.p, via=[720 110; 720 120; 730 120])
+    W15 = wire(ZH.u, NL4.p)
+    W16 = wire(P3.u, NL5.p, via=[750 200; 750 210; 710 210; 710 200])
+  end
+
+  ```evls init
+  Ts = 1e-4;                     % the PI runs at 10 kHz
+  Kpi = [Kp Ki Ts -Vmax Vmax];     % block args: [Kp Ki Ts umin umax]
+  fprintf('tau = L/R = %g ms\n', 1e3*L/R);
+  ```
+
+  ```evls functions
+  function v = picur(i, iref, t, P)
+    persistent xi = 0                % integrator: per-block persistent state
+    e = iref - i;
+    u = P(1)*e + xi + P(2)*P(3)*e;
+    v = min(max(u, P(4)), P(5));
+    if u == v
+      xi = xi + P(2)*P(3)*e;         % conditional integration (anti-windup)
+    end
+  end
+  ```
+
+  ```evls post
+  figure(1);
+  subplot(2,1,1); plot(1000*t, i, 1000*t, iref); ylabel('i (A)'); grid on;
+  subplot(2,1,2); stem(1000*v_t, v, '.'); xlabel('t (ms)'); ylabel('v (V)'); grid on;
+  fprintf('final current = %.3f A (reference %.1f A)\n', i(end), Iref);
+  ```
 end

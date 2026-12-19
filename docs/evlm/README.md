@@ -1,7 +1,7 @@
 # Linguagem `.evlm`: referência para escrever modelos
 
-Estado: **sintaxe congelada como candidata à versão 1.0** (19/12/2026); falta implementar. Segue a
-[padronização](PROPOSTA-PADRONIZACAO.md) e ainda não é lida por nenhum aplicativo; o Fast Sim lê hoje a forma anterior, descrita em [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
+Estado: **sintaxe congelada como candidata à versão 1.0** (19/12/2026). Segue a [padronização](PROPOSTA-PADRONIZACAO.md). O Fast Sim
+abre e salva `.evlm` 1.0 ([FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md)); a simulação ainda não cobre tudo o que a linguagem escreve.
 Página de demonstração com cores: `experiments/evlm-demo/index.html`. Exemplos completos: [examples/pll_lab.evlm](examples/pll_lab.evlm) e
 [examples/buck_isr.evlm](examples/buck_isr.evlm).
 
@@ -462,6 +462,10 @@ nenhum, e um só passo de desfazer), `inspect(id)` (cada argumento como está es
 muda; com erro de sintaxe, lê o texto da revisão desenhada, `drawnText`, e marca `stale`) e `undo`/`redo`, uma só história para as duas formas de editar, que devolve o texto byte a byte. Uma edição que o texto não comporta
 é recusada com o motivo (`EvlmEditError`): religar ou apagar uma instância de array, uma expressão que não se lê, um nome repetido.
 Um parâmetro vetor indexado pela variável do `for` (`Ron=Ron_v(k)`) dá um valor por instância.
+
+Na página do Fast Sim, `assets/js/evlm/fastsim-sync.js` escreve no texto as mudanças do diagrama (`applyDiagram`, uma transação, ou a
+recusa com os motivos) e `assets/js/evlm/fastsim-print.js` imprime um documento novo para um modelo que ainda não tem texto (um `.json`, um
+modelo novo); ver [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
 
 Funções em `assets/js/evlm/source.js`: `sourceText`, `lineRange` (as linhas inteiras de uma declaração), `applyEdits` (trocas por
 caracteres, sem sobreposição), `argumentOf`, `indentAt` e `lineBreakOf`.

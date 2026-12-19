@@ -565,7 +565,7 @@ try {
         const reopened = await ev(`${H}.openModelText(JSON.stringify(${H}.buildModel()), 'drawing.json').ok`);
         assert.equal(reopened, true, 'Fast Sim reopens drawing from JSON');
         assert.deepEqual(await artwork(), savedArtwork, 'Fast Sim JSON preserves drawing data');
-        const reopenedText = await ev(`${H}.openModelText(${H}.printModelText(${H}.buildModel(), {wires: true}), 'drawing.evlm').ok`);
+        const reopenedText = await ev(`${H}.openModelText(${H}.printEvlmModel(${H}.buildModel()).text, 'drawing.evlm').ok`);
         assert.equal(reopenedText, true, 'Fast Sim reopens drawing from .evlm');
       }
       assert.equal(await shapeCount(), 6, `${app}: all drawing tools persist on reload`);

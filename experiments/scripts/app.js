@@ -6,6 +6,7 @@ import { setupTheme, registerPWA } from '../../assets/js/common.js';
 import { resolveVariableLatex } from '../../assets/js/graphics/figure-text.js';
 import { renderLatexSvg } from '../../assets/js/graphics/latex-svg.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
+import { setupCiteButton } from '../../assets/js/cite-button.js';
 // EEVL Scripts · fase 3: interface mínima (console, workspace, editor).
 // Página experimental. O editor é o CodeMirror 6 (editor.js, num ShadowRoot); o <textarea> abaixo é a reserva usada se o
 // CodeMirror não carregar. Sem scripts nem estilos inline (CSP).
@@ -2809,6 +2810,7 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
   if (handoffId) await openHandoff(handoffId);
   registerPWA();
   setupOfflineButton({ before: document.querySelector('.s-prefs'), translate: tr });
+  setupCiteButton({ parent: document.querySelector('.s-brand') }).catch(() => {});
   updateCursor();
   persistSoon();
   await restoreFolder();

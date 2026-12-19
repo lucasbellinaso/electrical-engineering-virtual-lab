@@ -221,7 +221,7 @@ const sameValues = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {})
 /** A copy of the values of the run that the caller cannot change afterwards (vectors and matrices included). */
 export const snapshotValues = (v) => (v === undefined || v === null ? v : Object.freeze(structuredClone(v)));
 
-export function evlmView(text, { lang = 'pt-BR', values, previous = null, revision } = {}) {
+export function evlmView(text, { lang = 'pt-BR', values, previous = null, revision, merge = true } = {}) {
   values = snapshotValues(values);
   const rev = revision ?? (previous ? (previous.text === text ? previous.revision : previous.revision + 1) : 1);
   const viewRev = previous ? (previous.text === text && sameValues(previous.values, values) ? previous.viewRevision : previous.viewRevision + 1) : 1;
@@ -246,10 +246,21 @@ export function evlmView(text, { lang = 'pt-BR', values, previous = null, revisi
   if (top.system) b.block(null, 'system', {});
   if (top.analysis) b.block(null, 'analysis', {});
   const parsed = { ok: true, model: root.model, errors: [], warnings: [] };
-  const merged = mergeTextIntoModel(previous?.model ?? null, parsed);
+  const merged = merge ? mergeTextIntoModel(previous?.model ?? null, parsed) : { model: root.model, mode: 'netlist', layout: null };
   const errors = validation.filter((i) => i.severity === 'error' && i.code !== 'E114');
   return {
     text, values, revision: rev, viewRevision: viewRev, drawnRevision: rev, drawnText: text, stale: false, editable: true, ok: !errors.length, ir: x.ir, model: merged.model, mode: merged.mode, layout: merged.layout, root: x.ir.root, sources, ids,
     placeholders: b.placeholders, problems: { syntax: [], validation, engine: b.engine }, canSimulate: !errors.length && !b.engine.length && !x.ir.reserved,
   };
+}
+
+/**
+ * The Fast Sim model of an .evlm text in netlist form, with its `layout`, `wiring` and `drawings` (the form mergeTextIntoModel draws):
+ * `{ok, model, errors, warnings}`. What the Fast Sim does not run yet (E116) is an error here, with its line, so a caller that simulates
+ * the text never drops a line silently. The editor uses evlmView; this is for code that only reads or runs a text (tests, the examples).
+ */
+export function parseEvlmModel(text, { lang = 'pt-BR', values } = {}) {
+  const v = evlmView(String(text), { lang, values, merge: false });
+  const p = v.problems, errors = [...p.syntax, ...p.validation.filter((i) => i.severity === 'error'), ...p.engine];
+  return { ok: !!v.model && !errors.length, model: v.model, errors, warnings: p.validation.filter((i) => i.severity !== 'error') };
 }

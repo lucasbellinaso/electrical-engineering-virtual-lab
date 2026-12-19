@@ -73,10 +73,10 @@ test('simulation.integration selects the rule of every integrator (there is no b
 
 test('multi-stage: sampled controller and stateless plant function in the loop (pendulum example) give the same closed loop with rk4, heun and rosenbrock', async () => {
   const { readFileSync } = await import('node:fs');
-  const { parseModelText } = await import('../assets/js/fastsim/text-model.js');
+  const { parseEvlmModel } = await import('../assets/js/evlm/fastsim-view.js');
   const text = readFileSync(new URL('../experiments/fast-sim/examples/pendulum-observer.evlm', import.meta.url), 'utf8');
   for (const m of ['rk4', 'heun', 'rosenbrock']) {
-    const r = parseModelText(text.replace('integration=predictive', `integration=${m}`));
+    const r = parseEvlmModel(text.replace('integration=predictive', `integration=${m}`));
     assert.ok(r.ok, JSON.stringify(r.errors));
     const res = await runModel(r.model, {}, { loader });
     assert.ok(Math.abs(res.signals.y.at(-1) - 0.5) < 0.01 && Math.abs(res.signals.th.at(-1) - Math.PI) < 0.01, `${m}: y=${res.signals.y.at(-1)}`);

@@ -8,10 +8,10 @@ import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
 import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
+import { parseExample } from './helpers/fastsim-examples.mjs';
 import { parseModelText, printModelText, mergeTextIntoModel, sameTopology } from '../assets/js/fastsim/text-model.js';
 
 const ex = (n) => JSON.parse(readFileSync(new URL(`../experiments/fast-sim/examples/${n}.json`, import.meta.url), 'utf8'));
-const exText = (n) => readFileSync(new URL(`../experiments/fast-sim/examples/${n}.evlm`, import.meta.url), 'utf8');
 const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type); return { W: s.W, H: s.H }; };
 const log = (...a) => console.log('  [metrics]', ...a);
 
@@ -38,7 +38,7 @@ test('examples rebuilt from their netlists keep the connectivity (both routers)'
       log(name, router, JSON.stringify({ ms: Date.now() - t, comps: r.diagram.components.length, labels: r.stats.labelsAdded, ...metrics }), r.warnings.length ? `warnings=${r.warnings.length}` : '');
     }
   }
-  const t = parseModelText(exText('rl-pi')); delete t.model.layout;
+  const t = parseExample('rl-pi.evlm'); delete t.model.layout;
   const { metrics } = (() => { const r = buildDiagram({ model: t.model }); const reg = createFastsimRegistry({}); return { metrics: layoutMetrics(fromJSON(r.diagram, reg).state, reg) }; })();
   log('rl-pi (text only)', JSON.stringify(metrics));
 });
@@ -101,7 +101,7 @@ test('incremental edit in the text keeps unchanged components and nets', () => {
   assert.ok(!r2.model.diagram.components.some((c) => c.id === 'PRB9'));
   assert.ok(sameTopology(toNetlist(r2.model, createFastsimRegistry(r2.model.submodels)), toNetlist(m, createFastsimRegistry(m.submodels))));
   // a text-only model gets a diagram
-  const g = mergeTextIntoModel(null, parseModelText(exText('rl-pi')));
+  const g = mergeTextIntoModel(null, parseExample('rl-pi.evlm'));
   assert.equal(g.mode, 'generated'); assert.ok(g.model.diagram.wires.length > 0);
   assert.equal(g.model.diagram.components.find((c) => c.id === 'Vs').position.x, 100, 'layout of the text is kept');
 });

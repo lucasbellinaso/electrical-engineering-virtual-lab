@@ -1139,7 +1139,7 @@ export function printModelText(model, opts = {}) {
 }
 
 /* ============================================================================================================================
- *  TEXT -> EXISTING MODEL (merge policy, docs/FAST-SIM-TEXT.md section 7)
+ *  TEXT -> EXISTING MODEL (merge policy, docs/FAST-SIM-TEXT.md section 3)
  * ========================================================================================================================== */
 const canonType = (t) => { const k = subKeyOf(t); return k !== null ? t : t; };
 /** Connectivity signature of a netlist: instances by id (+type, structural parameters), ports by name, and the partition of pins into nets.
@@ -1215,7 +1215,7 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
 }
 
 /**
- * Applies parsed text to an existing model without mutating either. Policy (docs/FAST-SIM-TEXT.md section 7):
+ * Applies parsed text to an existing model without mutating either. Policy (docs/FAST-SIM-TEXT.md section 3):
  *  - tables, scripts, simulation settings, external layout and titles always come from the text;
  *  - the text netlist is authoritative for connectivity. If the model has a `diagram` and the text has the same topology (same
  *    instances/types/connectivity) and no `wires` section, the diagram is kept and only its parameters and positions are patched
