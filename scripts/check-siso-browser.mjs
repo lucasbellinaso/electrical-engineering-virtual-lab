@@ -21,7 +21,7 @@ const server = http.createServer(async (req, res) => {
     if (path === '/favicon.ico') { res.writeHead(204).end(); return; }
     const file = resolve(root, '.' + path), rel = relative(root, file);
     if (rel.startsWith('..') || isAbsolute(rel)) { res.writeHead(403).end(); return; }
-    let body = await readFile(file);
+    let body = await readFile(path.endsWith('/') ? join(file, 'index.html') : file);
     // O original usa Plotly por CDN; a verificação o serve com a mesma versão local, sem rede.
     // Também recebe a proteção de inicialização aprovada pelo autor (renderRows antes da planta),
     // a mesma da integração anterior; sem ela o original para com TypeError ao abrir.
@@ -69,7 +69,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
 const base = `http://127.0.0.1:${port}`;
 const metricsReady = `document.querySelectorAll('#metrics .metric').length > 0 && !!document.querySelector('#plotBode .main-svg')`;
 // Seleciona um exemplo e aguarda dois quadros de animação (o cálculo roda em requestAnimationFrame).
-const readOut = `const m={};for(const d of document.querySelectorAll('#metrics .metric'))m[d.querySelector('.lbl').textContent]=d.querySelector('b').textContent;return {m, rest:document.getElementById('infoCL').innerText+'\\n'+document.getElementById('codeM').textContent};`;
+const readOut = `const m={};for(const d of document.querySelectorAll('#metrics .metric'))m[d.querySelector('.lbl').textContent]=d.querySelector('b').textContent;return {m, rest:document.getElementById('infoCL').innerText};`;
 // Original: escolhe o exemplo de planta e devolve os campos da planta e as saídas. Integrado: aplica os mesmos
 // campos pela API (o integrado trocou o seletor de planta pelo menu de exemplos completos).
 const pickPreset = (i) => `(async()=>{const s=document.getElementById('preset');s.value='${i}';s.dispatchEvent(new Event('change'));for(let k=0;k<3;k++)await new Promise(r=>requestAnimationFrame(r));const plant={};for(const [id,key] of [['domain','domain'],['Ts','Ts'],['pnum','num'],['pden','den'],['pdelay','delay'],['pade','pade'],['fnum','fnum'],['fden','fden']])plant[key]=document.getElementById(id).value;${readOut.replace('return {m,', 'return {plant, m,')}})()`;
@@ -237,6 +237,32 @@ try {
     const cfg2 = await other.ev('window.siso.getConfig()');
     assert(JSON.stringify(cfg2) === JSON.stringify(cfg), 'configuração diferente após abrir o link');
     other.close();
+  });
+
+  await check('forma paralela PID, margens mínimas da família e abrir o código no EEVL Scripts', async () => {
+    const r = await app.ev(`(async()=>{
+      window.siso.loadConfig(window.siso.getConfig());
+      window.siso.setConfig({params:{rows:[{name:'k',nom:1.5,min:1,max:2},{name:'a',nom:2,min:1,max:3}], family:{mode:'vertices'}}, plant:{domain:'c', num:'k', den:'(s + a)(s + 2)', delay:'0'}});
+      window.siso.setController({rows:[{type:'integrator',en:true},{type:'real zero',w:1,en:true},{type:'real zero',w:3,en:true},{type:'real pole',w:20,en:true}]});
+      await new Promise(r=>setTimeout(r,300));
+      const res = window.siso.getResults();
+      let opened=''; window.open=(u)=>{opened=u; return null;};
+      document.getElementById('openS').click();
+      return {pid:res.pid, worst:res.family&&res.family.worst, fam:document.getElementById('infoFam').innerText,
+        tiles:[...document.querySelectorAll('#metrics .lbl')].map(x=>x.textContent), pidTxt:document.getElementById('infoPid').innerText,
+        code:document.getElementById('codeS').textContent, opened};})()`);
+    assert(r.pid && r.pid.form === 'PID' && r.pid.Tf > 0, `pid: ${JSON.stringify(r.pid)}`);
+    assert(r.tiles.includes('Margem de fase mínima') && r.tiles.includes('Margem de ganho mínima'), `métricas: ${r.tiles}`);
+    assert(/Margem de fase mínima: .*°/.test(r.fam) && /k = /.test(r.fam), `família: ${r.fam}`);
+    assert(/Kp = .*Ki = .*Kd = .*Tf = /.test(r.code) && /for k = 1:4/.test(r.code) && /\[PmMin, iPm\] = min\(Pmf\)/.test(r.code), 'código sem PID ou família');
+    assert(/experiments\/scripts\/index\.html\?import=[a-z0-9]+$/.test(r.opened), `url: ${r.opened}`);
+    const sc = await open(r.opened);
+    await sc.until(`document.body.dataset.ready === '1'`, 30000);
+    const got = await sc.ev(`(()=>{const host=document.querySelector('.s-cm-host'); const t=(host&&host.shadowRoot||document).querySelector('.cm-content') || host; return {txt: t ? t.innerText : document.querySelector('textarea')?.value, url: location.href,
+      tabs:[...document.querySelectorAll('[role=tab]')].map(x=>x.textContent.trim()), msg: document.getElementById('announce')?.textContent || ''};})()`);
+    assert(got.txt && got.txt.includes('Kp = ') && got.tabs.some((x) => x.includes('projeto_SISO')), `o EEVL Scripts não abriu o código: ${JSON.stringify(got).slice(0, 400)}`);
+    assert(!got.url.includes('import='), 'import= continua na URL');
+    sc.close();
   });
 
   await check('controles de arquivo presentes e configuração inválida não é salva', async () => {

@@ -1,6 +1,74 @@
 // Text-only translation overlay for the preserved Portuguese SISO application.
 // Mathematical symbols, variable names, units, code and attribution stay intact.
 export const messages = {
+  "Forma paralela (PID)": [
+    "Parallel form (PID)",
+    "Forma paralela (PID)"
+  ],
+  "Família de plantas: margens mínimas": [
+    "Plant family: minimum margins",
+    "Familia de plantas: márgenes mínimos"
+  ],
+  "Margem de fase mínima": [
+    "Minimum phase margin",
+    "Margen de fase mínimo"
+  ],
+  "Margem de ganho mínima": [
+    "Minimum gain margin",
+    "Margen de ganancia mínimo"
+  ],
+  "Abrir no EEVL Scripts": [
+    "Open in EEVL Scripts",
+    "Abrir en EEVL Scripts"
+  ],
+  "Não foi possível": [
+    "Not possible",
+    "No fue posible"
+  ],
+  "Sem forma PID:": [
+    "No PID form:",
+    "Sin forma PID:"
+  ],
+  "G_c é nula.": [
+    "G_c is zero.",
+    "G_c es nula."
+  ],
+  "G_c é imprópria.": [
+    "G_c is improper.",
+    "G_c es impropia."
+  ],
+  "G_c tem mais de dois polos; um PID tem no máximo o integrador e o polo do filtro da derivada.": [
+    "G_c has more than two poles; a PID has at most the integrator and the derivative filter pole.",
+    "G_c tiene más de dos polos; un PID tiene como máximo el integrador y el polo del filtro de la derivada."
+  ],
+  "G_c tem mais de um integrador; um PID tem no máximo um.": [
+    "G_c has more than one integrator; a PID has at most one.",
+    "G_c tiene más de un integrador; un PID tiene como máximo uno."
+  ],
+  "G_c tem polos complexos; o polo do filtro da derivada de um PID é real.": [
+    "G_c has complex poles; the derivative filter pole of a PID is real.",
+    "G_c tiene polos complejos; el polo del filtro de la derivada de un PID es real."
+  ],
+  "G_c tem dois polos sem integrador; um PID tem no máximo o integrador e um polo de filtro.": [
+    "G_c has two poles and no integrator; a PID has at most the integrator and one filter pole.",
+    "G_c tiene dos polos sin integrador; un PID tiene como máximo el integrador y un polo de filtro."
+  ],
+  "o polo que faria o papel do filtro da derivada é instável (Tf seria negativo).": [
+    "the pole that would act as the derivative filter is unstable (Tf would be negative).",
+    "el polo que haría de filtro de la derivada es inestable (Tf sería negativo)."
+  ],
+  "Integral e derivada por Euler progressivo, como pid(Kp, Ki, Kd, Tf, Ts) do MATLAB.": [
+    "Integral and derivative by forward Euler, as in MATLAB's pid(Kp, Ki, Kd, Tf, Ts).",
+    "Integral y derivada por Euler progresivo, como pid(Kp, Ki, Kd, Tf, Ts) de MATLAB."
+  ],
+  "Kd negativo: o termo com filtro atua como atraso de fase.": [
+    "Negative Kd: the filtered term acts as a phase lag.",
+    "Kd negativo: el término con filtro actúa como atraso de fase."
+  ],
+  "Reproduz no EEVL Scripts a planta, o sensor e o controlador projetado (na forma paralela, quando é um PID), as margens, os polos de malha fechada e a resposta ao degrau. Com variação paramétrica, inclui a família de plantas no mesmo gráfico e as margens mínimas. O botão abre o EEVL Scripts em outra aba, com o código num arquivo novo (não executa sozinho).": [
+    "Reproduces in EEVL Scripts the plant, the sensor and the designed controller (in parallel form when it is a PID), the margins, the closed-loop poles and the step response. With parameter variation, it includes the plant family in the same plot and the minimum margins. The button opens EEVL Scripts in another tab with the code in a new file (it does not run by itself).",
+    "Reproduce en EEVL Scripts la planta, el sensor y el controlador diseñado (en forma paralela, cuando es un PID), los márgenes, los polos de lazo cerrado y la respuesta al escalón. Con variación paramétrica, incluye la familia de plantas en el mismo gráfico y los márgenes mínimos. El botón abre EEVL Scripts en otra pestaña con el código en un archivo nuevo (no se ejecuta solo)."
+  ],
   "SISO Design App — Projeto de Controladores": [
     "SISO Design App — Controller Design",
     "SISO Design App — Diseño de controladores"
@@ -380,22 +448,6 @@ export const messages = {
   "Polos de malha fechada": [
     "Closed-loop poles",
     "Polos de lazo cerrado"
-  ],
-  "Código MATLAB": [
-    "MATLAB code",
-    "Código MATLAB"
-  ],
-  "Código Python (python-control)": [
-    "Python code (python-control)",
-    "Código Python (python-control)"
-  ],
-  "Copiar MATLAB": [
-    "Copy MATLAB",
-    "Copiar MATLAB"
-  ],
-  "Copiar Python": [
-    "Copy Python",
-    "Copiar Python"
   ],
   "Integrador": [
     "Integrator",
@@ -961,10 +1013,6 @@ export const messages = {
     "Copy EEVL Scripts",
     "Copiar EEVL Scripts"
   ],
-  "Reproduz no EEVL Scripts a planta, o sensor e o controlador projetado, as margens, os polos de malha fechada e a resposta ao degrau.": [
-    "Reproduces in EEVL Scripts the plant, the sensor and the designed controller, the margins, the closed-loop poles and the step response.",
-    "Reproduce en EEVL Scripts la planta, el sensor y el controlador diseñado, los márgenes, los polos de lazo cerrado y la respuesta al escalón."
-  ],
   "Parâmetros variáveis": [
     "Variable parameters",
     "Parámetros variables"
@@ -1186,6 +1234,9 @@ export const messages = {
 // Dynamic strings generated from user input or computed quantities. Captures are
 // retained so that parser excerpts, formatted values and equations remain unchanged.
 export const patterns = [
+  { source: '^Controlador (P|PI|PD|PID), com o ganho K incluído\\.$', en: '$1 controller, with the gain K included.', es: 'Controlador $1, con la ganancia K incluida.' },
+  { source: '^Forma padrão: Ti = Kp/Ki = (.*) s, Td = Kd/Kp = (.*) s\\.$', en: 'Standard form: Ti = Kp/Ki = $1 s, Td = Kd/Kp = $2 s.', es: 'Forma estándar: Ti = Kp/Ki = $1 s, Td = Kd/Kp = $2 s.' },
+  { source: '^(\\d+) planta\\(s\\); nominal: MF = (.*), MG = (.*)$', en: '$1 plant(s); nominal: PM = $2, GM = $3', es: '$1 planta(s); nominal: MF = $2, MG = $3' },
   { source: '^pior: (.*)$', en: 'worst: $1', es: 'peor: $1' },
   { source: '^família: (\\d+) de (\\d+) instáve(?:l|is)$', en: 'family: $1 of $2 unstable', es: 'familia: $1 de $2 inestable(s)' },
   { source: '^Família: (\\d+) planta\\(s\\)$', en: 'Family: $1 plant(s)', es: 'Familia: $1 planta(s)' },

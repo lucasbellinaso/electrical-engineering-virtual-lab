@@ -477,43 +477,146 @@ export function errorConstants(num, den, discrete, Ts) {
   return { type, kp, kv, ka, step: 1 / (1 + kp), ramp: 1 / kv, parabola: 1 / ka };
 }
 
+/* ------------------------- forma paralela (PID) ------------------------- */
+// Separa G_c (com o ganho K) em termos proporcional, integral e derivativo com filtro, quando a estrutura permite:
+//   contínuo: G_c(s) = Kp + Ki/s + Kd·s/(Tf·s + 1);
+//   discreto: G_c(z) = Kp + Ki·Ts/(z − 1) + Kd/(Tf + Ts/(z − 1))  (integral e derivada por Euler progressivo,
+//             como pid(Kp, Ki, Kd, Tf, Ts) do MATLAB com os padrões ForwardEuler).
+// Método: frações parciais exatas de G_c = N/D com D mônico de grau ≤ 2 e polos simples. Termo direto c0;
+// resíduo r = N(p)/D'(p) em cada polo. Integrador (s = 0 ou z = 1): Ki = r (contínuo) ou r/Ts (discreto).
+// Polo real de filtro p: contínuo Tf = −1/p (exige p < 0) e Kd = −r·Tf²; discreto Tf = Ts/(1 − p)
+// (exige −1 < p < 1) e Kd = Tf·r/(p − 1). Kp = c0 − Kd/Tf (sem filtro: Kp = c0).
+// Não é PID: imprópria, mais de dois polos, dois integradores, polo complexo ou polo de filtro instável.
+const PID_TOL = 1e-9;
+function pevalC(p, z) { let re = 0, im = 0; for (const c of p) { const r = re * z[0] - im * z[1] + c; im = re * z[1] + im * z[0]; re = r; } return [re, im]; }
+export function pidParallel(numIn, denIn, discrete = false, Ts = 0) {
+  const num = ptrim(numIn), den = ptrim(denIn);
+  const dn = den.length - 1, nn = num.length - 1;
+  if (num.length === 1 && num[0] === 0) return { ok: false, reason: 'zero' };
+  if (nn > dn) return { ok: false, reason: 'improper' };
+  if (dn > 2) return { ok: false, reason: 'order', order: dn };
+  const D = den.map((v) => v / den[0]), N = num.map((v) => v / den[0]);
+  const Np = new Array(dn + 1 - N.length).fill(0).concat(N);
+  const c0 = Np[0];
+  const poles = dn ? roots(D) : [];
+  const atInt = (q) => (discrete ? Math.hypot(q[0] - 1, q[1]) : Math.hypot(q[0], q[1])) < PID_TOL;
+  const ints = poles.filter(atInt), others = poles.filter((q) => !atInt(q));
+  if (ints.length > 1) return { ok: false, reason: 'integrators' };
+  if (others.some((q) => Math.abs(q[1]) > PID_TOL)) return { ok: false, reason: 'complex' };
+  if (dn === 2 && others.length === 2) return { ok: false, reason: 'poles' };
+  if (dn === 2 && Math.abs(others[0][0] - (discrete ? 1 : 0)) < 1e-6) return { ok: false, reason: 'integrators' };
+  const dD = D.slice(0, -1).map((v, i) => v * (dn - i));
+  const residue = (q) => { const n = pevalC(Np, q), d = pevalC(dD, q); return n[0] / d[0]; };
+  const out = { ok: true, discrete, Ts: discrete ? Ts : 0, Kp: c0, Ki: 0, Kd: 0, Tf: 0, hasI: ints.length === 1, hasD: others.length === 1 };
+  if (out.hasI) out.Ki = discrete ? residue(ints[0]) / Ts : residue(ints[0]);
+  if (out.hasD) {
+    const q = [others[0][0], 0], r = residue(q), p0 = q[0];
+    if (discrete ? !(p0 > -1 && p0 < 1) : !(p0 < 0)) return { ok: false, reason: 'filterPole', pole: p0 };
+    out.Tf = discrete ? Ts / (1 - p0) : -1 / p0;
+    out.Kd = discrete ? out.Tf * r / (p0 - 1) : -r * out.Tf * out.Tf;
+    out.Kp = c0 - out.Kd / out.Tf;
+  }
+  out.kind = 'P' + (out.hasI ? 'I' : '') + (out.hasD ? 'D' : '');
+  return out;
+}
+/** Reconstrói {num, den} da forma paralela (para conferência). */
+export function pidToTf(g) {
+  const terms = [{ num: [g.Kp], den: [1] }];
+  if (g.hasI) terms.push(g.discrete ? { num: [g.Ki * g.Ts], den: [1, -1] } : { num: [g.Ki], den: [1, 0] });
+  if (g.hasD) terms.push(g.discrete ? { num: [g.Kd, -g.Kd], den: [g.Tf, g.Ts - g.Tf] } : { num: [g.Kd, 0], den: [g.Tf, 1] });
+  return terms.reduce((a, t) => ({ num: padd(pmul(a.num, t.den), pmul(t.num, a.den)), den: pmul(a.den, t.den) }));
+}
+
 /* ------------------------- código para o EEVL Scripts ------------------------- */
 // Reproduz no EEVL Scripts a planta, o sensor e o controlador projetado (com K), a malha aberta
 // T = Gc·Gp·Gf e a malha fechada r → y. Coeficientes em ordem decrescente, com 8 algarismos.
+// Controlador: pela forma paralela PID (o.pid, de pidParallel) quando existe; senão, tf com os coeficientes.
 // Atraso: a planta recebe 'InputDelay' (exato no EEVL Scripts em margin, bode, step da malha aberta e c2d).
-// Contínuo: a malha fechada com atraso exige atrasos internos, ainda não disponíveis no EEVL Scripts; MF usa
-// a mesma aproximação de Padé do lugar das raízes e das simulações do app. Discreto: o atraso é um número
+// Contínuo: MF usa a mesma aproximação de Padé do lugar das raízes e das simulações do app, para os números
+// conferirem com o app (o EEVL Scripts também aceita feedback com o atraso exato). Discreto: o atraso é um número
 // inteiro de amostras (o app arredonda delay/Ts) e entra exatamente também na malha fechada. Com 'zoh', a
 // planta contínua com o atraso arredondado é discretizada por c2d no próprio EEVL Scripts.
+// Família (o.family): {names, values[k][j], plants[k] = {num, den, fnum, fden, delay, delaySamples}} com a planta
+// de cada amostra (contínua em 'zoh'); gera um laço com margens, degrau e Bode de todas no mesmo gráfico e o pior caso.
 export function eevlScriptsCode(o) {
   const arr = (p) => '[' + ptrim(p).map(fmtN).join(' ') + ']';
   const disc = o.domain !== 'c', tsA = disc ? ', Ts' : '';
   const contDelay = !disc && o.delay > 0, dS = disc ? o.delaySamples || 0 : 0;
   let c = '% Gerado pelo SISO Design App (EEVL) para o EEVL Scripts\n';
   if (disc) c += `Ts = ${fmtN(o.Ts)};   % período de amostragem (s)\n`;
-  c += `Gc = tf(${arr(o.gc.num)}, ${arr(o.gc.den)}${tsA});   % controlador, com o ganho K = ${fmtN(o.K)}\n`;
-  if (o.domain === 'c') {
-    c += contDelay
-      ? `Gp = tf(${arr(o.plant.num)}, ${arr(o.plant.den)}, 'InputDelay', ${fmtN(o.delay)});   % planta com atraso exato de ${fmtN(o.delay)} s\n`
-      : `Gp = tf(${arr(o.plant.num)}, ${arr(o.plant.den)});   % planta\n`;
-  } else if (o.domain === 'zoh') {
-    c += dS > 0
-      ? `Gp = c2d(tf(${arr(o.plant.num)}, ${arr(o.plant.den)}, 'InputDelay', ${dS}*Ts), Ts);   % planta contínua com atraso de ${dS} amostra(s), discretizada com ZOH\n`
-      : `Gp = c2d(tf(${arr(o.plant.num)}, ${arr(o.plant.den)}), Ts);   % planta contínua discretizada com ZOH\n`;
+  const g = o.pid && o.pid.ok ? o.pid : null;
+  if (g) {
+    c += `% Controlador na forma paralela (${g.kind}), com o ganho K = ${fmtN(o.K)} incluído\n`;
+    c += `Kp = ${fmtN(g.Kp)};` + (g.hasI ? ` Ki = ${fmtN(g.Ki)};` : '') + (g.hasD ? ` Kd = ${fmtN(g.Kd)}; Tf = ${fmtN(g.Tf)};` : '') + '\n';
+    if (!g.hasI && !g.hasD) c += `Gc = tf(Kp, 1${tsA});\n`;
+    else if (disc) {
+      c += "z = tf('z', Ts);\n";
+      c += `Gc = Kp${g.hasI ? ' + Ki*Ts/(z - 1)' : ''}${g.hasD ? ' + Kd*(z - 1)/(Tf*(z - 1) + Ts)' : ''};   % Euler progressivo, como pid(Kp, Ki, Kd, Tf, Ts)\n`;
+    } else {
+      c += "s = tf('s');\n";
+      c += `Gc = Kp${g.hasI ? ' + Ki/s' : ''}${g.hasD ? ' + Kd*s/(Tf*s + 1)' : ''};\n`;
+    }
+    c += `% o mesmo que Gc = tf(${arr(o.gc.num)}, ${arr(o.gc.den)}${tsA})\n`;
   } else {
-    c += dS > 0
-      ? `Gp = tf(${arr(o.plant.num)}, ${arr(o.plant.den)}, Ts, 'InputDelay', ${dS});   % planta com atraso de ${dS} amostra(s)\n`
-      : `Gp = tf(${arr(o.plant.num)}, ${arr(o.plant.den)}, Ts);   % planta\n`;
+    c += `Gc = tf(${arr(o.gc.num)}, ${arr(o.gc.den)}${tsA});   % controlador, com o ganho K = ${fmtN(o.K)}\n`;
   }
+  const plantLine = (num, den, delay, dSamp) => {   // delay e dSamp em texto ('0' = sem atraso)
+    if (o.domain === 'c') return delay !== '0' ? `tf(${num}, ${den}, 'InputDelay', ${delay})` : `tf(${num}, ${den})`;
+    if (o.domain === 'zoh') return dSamp !== '0' ? `c2d(tf(${num}, ${den}, 'InputDelay', ${dSamp}*Ts), Ts)` : `c2d(tf(${num}, ${den}), Ts)`;
+    return dSamp !== '0' ? `tf(${num}, ${den}, Ts, 'InputDelay', ${dSamp})` : `tf(${num}, ${den}, Ts)`;
+  };
+  const note = o.domain === 'c' ? (contDelay ? `planta com atraso exato de ${fmtN(o.delay)} s` : 'planta')
+    : o.domain === 'zoh' ? (dS > 0 ? `planta contínua com atraso de ${dS} amostra(s), discretizada com ZOH` : 'planta contínua discretizada com ZOH')
+      : (dS > 0 ? `planta com atraso de ${dS} amostra(s)` : 'planta');
+  c += `Gp = ${plantLine(arr(o.plant.num), arr(o.plant.den), fmtN(o.delay), String(dS))};   % ${note}${o.family ? ' (valores nominais)' : ''}\n`;
   c += `Gf = tf(${arr(o.sensor.num)}, ${arr(o.sensor.den)}${tsA});   % sensor / filtro de medição\n`;
   c += 'T = Gc*Gp*Gf;              % malha aberta (com o atraso exato)\n';
   if (contDelay) {
-    c += `% A malha fechada com atraso contínuo ainda exige a aproximação de Padé no EEVL Scripts (ordem ${o.padeOrder}, como no app)\n`;
+    c += `% Malha fechada com a aproximação de Padé de ordem ${o.padeOrder}, como nas simulações do app\n`;
+    c += `% (o EEVL Scripts também aceita o atraso exato: feedback(Gc*Gp, Gf))\n`;
     c += `MF = feedback(Gc*pade(Gp, ${o.padeOrder}), Gf);  % malha fechada, r -> y\n`;
   } else c += 'MF = feedback(Gc*Gp, Gf);  % malha fechada, r -> y\n';
   c += '[Gm, Pm, Wcg, Wcp] = margin(T)   % Gm absoluta (em dB: 20*log10(Gm)); frequências em rad/s\n';
   c += 'p = pole(MF)\n';
   c += 'S = stepinfo(MF)   % definições do stepinfo (subida 10–90%), diferentes das métricas do app\n';
-  c += 'step(MF)\n';
+  if (!o.family) { c += 'step(MF)\n'; return c; }
+  c += familyCode(o, arr, plantLine);
+  return c;
+}
+function familyCode(o, arr, plantLine) {
+  const F = o.family, n = F.plants.length, disc = o.domain !== 'c', tsA = disc ? ', Ts' : '';
+  const pad = (rows) => { const L = Math.max(...rows.map((r) => ptrim(r).length)); return rows.map((r) => new Array(L - ptrim(r).length).fill(0).concat(ptrim(r))); };
+  const mat = (rows) => '[' + rows.map((r) => r.map(fmtN).join(' ')).join('; ') + ']';
+  const same = (key) => F.plants.every((p) => JSON.stringify(ptrim(p[key])) === JSON.stringify(ptrim(F.plants[0][key])));
+  const sensorVaries = !(same('fnum') && same('fden'));
+  const delays = F.plants.map((p) => (disc ? p.delaySamples || 0 : p.delay || 0));
+  const anyDelay = delays.some((d) => d > 0);
+  let c = `\n% ---- Família de plantas: ${n} planta(s) (${F.label}), uma por linha ----\n`;
+  c += `% Colunas de PAR: ${F.names.join(', ')}\n`;
+  c += `PAR = ${mat(F.values)};\n`;
+  c += `NUM = ${mat(pad(F.plants.map((p) => p.num)))};   % zeros à esquerda completam o grau\n`;
+  c += `DEN = ${mat(pad(F.plants.map((p) => p.den)))};\n`;
+  if (anyDelay) c += `ATRASO = [${delays.map(fmtN).join(' ')}];   % ${disc ? 'amostras' : 's'}\n`;
+  if (sensorVaries) {
+    c += `NUMF = ${mat(pad(F.plants.map((p) => p.fnum)))};\n`;
+    c += `DENF = ${mat(pad(F.plants.map((p) => p.fden)))};\n`;
+  }
+  c += `Pmf = zeros(${n}, 1); Gmf = zeros(${n}, 1);\n`;
+  c += 'figure(1); step(MF); hold on       % degrau: nominal e família\n';
+  c += 'figure(2); bode(T); hold on        % Bode da malha aberta: nominal e família\n';
+  c += `for k = 1:${n}\n`;
+  const dk = anyDelay ? 'ATRASO(k)' : '0';
+  c += `  Gk = ${plantLine('NUM(k,:)', 'DEN(k,:)', dk, dk)};\n`;
+  c += sensorVaries ? `  Gfk = tf(NUMF(k,:), DENF(k,:)${tsA});\n` : '  Gfk = Gf;\n';
+  c += '  Tk = Gc*Gk*Gfk;\n';
+  c += '  [a, b] = margin(Tk); Gmf(k) = a; Pmf(k) = b;\n';
+  c += !disc && anyDelay ? `  MFk = feedback(Gc*pade(Gk, ${o.padeOrder}), Gfk);\n` : '  MFk = feedback(Gc*Gk, Gfk);\n';
+  c += '  figure(1); step(MFk);\n';
+  c += '  figure(2); bode(Tk);\n';
+  c += 'end\n';
+  c += '[PmMin, iPm] = min(Pmf)   % margem de fase mínima da família (graus) e a planta em que ocorre\n';
+  c += 'PAR(iPm, :)\n';
+  c += '[GmMin, iGm] = min(Gmf)   % margem de ganho mínima (absoluta; em dB: 20*log10(GmMin))\n';
+  c += 'PAR(iGm, :)\n';
   return c;
 }

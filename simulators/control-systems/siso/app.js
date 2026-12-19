@@ -4,9 +4,10 @@ import { tf2ss, makeFR, margins } from '../../../assets/js/core/control.js';
 import { logspace } from '../../../assets/js/core/numeric.js';
 import { ptrim, fmt, fmtN, fmtC, closedLoopSS, simulate, parseList, computePlant, factorPoly,
   SISO_APPLICATION, FACTOR_TYPES, DIST_TYPE_KEYS, DIST_INPUTS, normalizeConfig, validateConfig, mergeConfig,
-  serializeConfig, encodeConfigHash, decodeConfigHash, errorConstants, eevlScriptsCode, parsePoly,
+  serializeConfig, encodeConfigHash, decodeConfigHash, errorConstants, eevlScriptsCode, parsePoly, pidParallel,
   DEFAULT_PARAMS, normalizeParams, nominalValues, constValue, familySamples, FAMILY_MODES, PARAM_NAME, RESERVED_NAMES } from './model.js?v=2.0.0';
 import { createProjectControls } from '../../../assets/js/project-controls.js';
+import { putScriptsHandoff } from '../../../assets/js/scripts-handoff.js';
 import { messages as LEGACY_MESSAGES } from '../../../assets/js/legacy-locales/siso.js';
 /* =====================================================================
    SISO Design App (JavaScript) — conversão do PythonSisoDesignApp
@@ -356,6 +357,8 @@ function buildFamily(prm) {
 }
 const isUnstable = (p, d) => (d ? Math.hypot(p[0], p[1]) > 1 + 1e-9 : p[0] > 1e-9);
 const isMarginal = (p, d) => (d ? Math.abs(Math.hypot(p[0], p[1]) - 1) <= 1e-9 : Math.abs(p[0]) <= 1e-9);
+/** Índice do menor valor finito (−1 se nenhum). */
+function argMin(a) { let k = -1; a.forEach((x, i) => { if (Number.isFinite(x) && (k < 0 || x < a[k])) k = i; }); return k; }
 function analyzeFamily() {
   if (!FAMP || (!FAMP.plants.length && !FAMP.invalid)) return null;
   const K = R.K, Nc = pscale(CS.num, K), ws = R.bode.w, tf = R.step.tf;
@@ -386,6 +389,8 @@ function analyzeFamily() {
   const worst = {
     pm: minOf(members.map((m) => m.mg.pm.pm).filter(Number.isFinite)),
     gm: minOf(members.map((m) => m.mg.gm.gm).filter(Number.isFinite)),
+    pmAt: argMin(members.map((m) => m.mg.pm.pm)),
+    gmAt: argMin(members.map((m) => m.mg.gm.gm)),
     os: maxOf(st.map((m) => m.step.os)),
     t90: st.some((m) => !Number.isFinite(m.step.t90)) ? Infinity : maxOf(st.map((m) => m.step.t90)),
     ts: st.some((m) => !(m.step.tsl < m.step.tf)) ? Infinity : maxOf(st.map((m) => m.step.tsl)),
@@ -696,8 +701,10 @@ function renderMetrics() {
   let h = '';
   h += metric('Malha fechada', (stable ? 'estável' : (R.unstable.length ? 'instável' : 'marginal')) +
     (F ? ` <small class="worst">família: ${F.unstable} de ${F.count} instáve${F.unstable === 1 ? 'l' : 'is'}</small>` : ''), allStable);
-  h += metric('Margem de fase', (isFinite(R.mg.pm.pm) ? `${R.mg.pm.pm.toFixed(1)}°` : '∞') + worstTxt(W && isFinite(W.pm) ? `${W.pm.toFixed(1)}°` : '∞'));
-  h += metric('Margem de ganho', (isFinite(R.mg.gm.gm) ? `${R.mg.gm.gm.toFixed(1)} dB` : '∞') + worstTxt(W && isFinite(W.gm) ? `${W.gm.toFixed(1)} dB` : '∞'));
+  h += metric('Margem de fase', isFinite(R.mg.pm.pm) ? `${R.mg.pm.pm.toFixed(1)}°` : '∞');
+  if (F) h += metric('Margem de fase mínima', isFinite(W.pm) ? `${W.pm.toFixed(1)}°` : '∞');
+  h += metric('Margem de ganho', isFinite(R.mg.gm.gm) ? `${R.mg.gm.gm.toFixed(1)} dB` : '∞');
+  if (F) h += metric('Margem de ganho mínima', isFinite(W.gm) ? `${W.gm.toFixed(1)} dB` : '∞');
   h += metric('Freq. de cruzamento', isFinite(R.mg.pm.w) ? fmtFreq(R.mg.pm.w) : '—');
   const ec = R.ec, kName = ['K<sub>p</sub>', 'K<sub>v</sub>', 'K<sub>a</sub>'][Math.min(ec.type, 2)];
   h += metric('Tipo do sistema', String(ec.type));
@@ -745,32 +752,83 @@ function renderTexts() {
     `<b>Tipo do sistema</b>: N = ${ec.type} &nbsp; K<sub>p</sub> = ${fmt(ec.kp)} &nbsp; K<sub>v</sub> = ${fmt(ec.kv)} &nbsp; K<sub>a</sub> = ${fmt(ec.ka)}<br>` +
     (stableCL ? `<b>Erro ao degrau</b>: ${fmt(ec.step)} &nbsp; <b>Erro à rampa</b>: ${fmt(ec.ramp)} &nbsp; <b>Erro à parábola</b>: ${fmt(ec.parabola)}`
               : `<b>Malha fechada instável</b>`);
-  // código
-  const arr = (p) => '[' + ptrim(p).map(fmtN).join(', ') + ']';
-  const tsA = P.discrete ? `, ${fmtN(P.Ts)}` : '';
-  const gpNum = P.discrete ? P.num : P.num, gpDen = P.discrete ? P.den : P.den;
-  const prmTxt = state.params.rows.length ? state.params.rows.map((r) => `${r.name} = ${fmtN(r.nom)}`).join(', ') : '';
-  let m = `% Gerado pelo SISO Design App\n` + (prmTxt ? `% Planta com os valores nominais dos parâmetros: ${prmTxt}\n` : '');
-  m += `Gc = tf(${arr(numK)}, ${arr(CS.den)}${tsA});\n`;
-  m += `Gp = tf(${arr(gpNum)}, ${arr(gpDen)}${tsA}${P.delay > 0 ? `, 'InputDelay', ${fmtN(P.delay)}` : ''});\n`;
-  m += `Gf = tf(${arr(P.fnum)}, ${arr(P.fden)}${tsA});\n`;
-  m += `T  = Gc*Gp*Gf;              % malha aberta\nMF = feedback(Gc*Gp, Gf);    % r -> y\nmargin(T); figure; step(MF);\n`;
-  let py = `# Gerado pelo SISO Design App\n` + (prmTxt ? `# Planta com os valores nominais dos parâmetros: ${prmTxt}\n` : '') + `import control as ct\n`;
-  const dtA = P.discrete ? `, dt=${fmtN(P.Ts)}` : '';
-  py += `Gc = ct.tf(${arr(numK)}, ${arr(CS.den)}${dtA})\n`;
-  if (P.delay > 0 && !P.discrete) {
-    py += `num_d, den_d = ct.pade(${fmtN(P.delay)}, ${P.padeOrder})\nGp = ct.tf(${arr(gpNum)}, ${arr(gpDen)}) * ct.tf(num_d, den_d)\n`;
-  } else py += `Gp = ct.tf(${arr(gpNum)}, ${arr(gpDen)}${dtA})\n`;
-  py += `Gf = ct.tf(${arr(P.fnum)}, ${arr(P.fden)}${dtA})\n`;
-  py += `T = Gc*Gp*Gf                  # malha aberta\nMF = ct.feedback(Gc*Gp, Gf)    # r -> y\nprint(ct.stability_margins(T))\n`;
-  document.getElementById('codeM').textContent = m;
-  const sp = state.plant, cont = sp.domain === 'zoh' ? { num: parsePoly(sp.num), den: parsePoly(sp.den) } : { num: P.num, den: P.den };
-  document.getElementById('codeS').textContent = eevlScriptsCode({
-    domain: sp.domain, Ts: P.Ts, K, gc: { num: numK, den: CS.den }, plant: cont, sensor: { num: P.fnum, den: P.fden },
-    delay: P.delay, padeOrder: P.padeOrder,
-    delaySamples: P.discrete ? Math.round(delayValue() / P.Ts) : 0,
+  renderPid(numK);
+  renderFamilyMargins();
+  let code = '';
+  try { code = scriptsCode(numK, K); } catch (e) { code = `% Código indisponível: ${e.message}`; }
+  document.getElementById('codeS').textContent = code;
+}
+/** Planta para o código: contínua em 'zoh'; em 'd', sem o fator z^−d (o atraso vai em 'InputDelay'). */
+function codePlant(v) {
+  const sp = state.plant;
+  const P1 = computePlant(sp, v);
+  const raw = sp.domain === 'c' ? { num: P1.num, den: P1.den } : { num: parsePoly(sp.num, v), den: parsePoly(sp.den, v) };
+  let delay = Number(sp.delay);
+  if (!Number.isFinite(delay)) { try { delay = constValue(sp.delay, v); } catch { delay = 0; } }
+  delay = Math.max(0, delay || 0);
+  return { ...raw, fnum: P1.fnum, fden: P1.fden, delay: P1.discrete ? 0 : delay, delaySamples: P1.discrete ? Math.round(delay / P1.Ts) : 0 };
+}
+const FAMILY_TEXT = { vertices: 'vértices', grid: 'grade', montecarlo: 'Monte Carlo' };
+function scriptsCode(numK, K) {
+  const sp = state.plant, nom = nominalValues(state.params.rows), cp = codePlant(nom);
+  let family = null;
+  if (FAMP && FAMP.plants.length) {
+    const vary = state.params.rows.filter((r) => r.max > r.min).map((r) => r.name);
+    family = { names: vary, label: FAMILY_TEXT[state.params.family.mode] || state.params.family.mode,
+      values: FAMP.plants.map(({ v }) => vary.map((nm) => v[nm])), plants: FAMP.plants.map(({ v }) => codePlant(v)) };
+  }
+  return eevlScriptsCode({
+    domain: sp.domain, Ts: P.Ts, K, gc: { num: numK, den: CS.den }, plant: { num: cp.num, den: cp.den }, sensor: { num: P.fnum, den: P.fden },
+    delay: cp.delay, padeOrder: P.padeOrder, delaySamples: cp.delaySamples,
+    pid: pidParallel(numK, CS.den, P.discrete, P.Ts), family,
   });
-  document.getElementById('codeP').textContent = py;
+}
+const PID_REASON = {
+  zero: 'G_c é nula.',
+  improper: 'G_c é imprópria.',
+  order: 'G_c tem mais de dois polos; um PID tem no máximo o integrador e o polo do filtro da derivada.',
+  integrators: 'G_c tem mais de um integrador; um PID tem no máximo um.',
+  complex: 'G_c tem polos complexos; o polo do filtro da derivada de um PID é real.',
+  poles: 'G_c tem dois polos sem integrador; um PID tem no máximo o integrador e um polo de filtro.',
+  filterPole: 'o polo que faria o papel do filtro da derivada é instável (Tf seria negativo).',
+};
+function renderPid(numK) {
+  const g = pidParallel(numK, CS.den, P.discrete, P.Ts), v = P.v;
+  const note = document.getElementById('infoPidNote');
+  if (!g.ok) {
+    setTex('infoPid', '\\text{—}', '—');
+    note.innerHTML = `<span>Sem forma PID:</span> <span>${PID_REASON[g.reason] || g.reason}</span>`;
+    return;
+  }
+  const n = (x) => texNum(x);
+  let form, vals;
+  if (P.discrete) {
+    form = `G_c(z) = K_p${g.hasI ? ' + K_i\\,\\dfrac{T_s}{z-1}' : ''}${g.hasD ? ' + \\dfrac{K_d}{T_f + \\dfrac{T_s}{z-1}}' : ''}`;
+  } else {
+    form = `G_c(s) = K_p${g.hasI ? ' + \\dfrac{K_i}{s}' : ''}${g.hasD ? ' + \\dfrac{K_d\\,s}{T_f\\,s + 1}' : ''}`;
+  }
+  vals = `K_p = ${n(g.Kp)}${g.hasI ? `,\\; K_i = ${n(g.Ki)}` : ''}${g.hasD ? `\\\\ K_d = ${n(g.Kd)},\\; T_f = ${n(g.Tf)}` : ''}`;   // derivada na linha de baixo
+  const html = `${g.kind}: K<sub>p</sub> = ${fmt(g.Kp)}${g.hasI ? `, K<sub>i</sub> = ${fmt(g.Ki)}` : ''}${g.hasD ? `, K<sub>d</sub> = ${fmt(g.Kd)}, T<sub>f</sub> = ${fmt(g.Tf)}` : ''}`;
+  setTex('infoPid', `\\begin{gathered}${form}\\\\[4pt] ${vals}\\end{gathered}`, html);
+  const t = [`Controlador ${g.kind}, com o ganho K incluído.`];
+  if (g.hasI && g.hasD && g.Kp > 0) t.push(`Forma padrão: Ti = Kp/Ki = ${fmt(g.Kp / g.Ki)} s, Td = Kd/Kp = ${fmt(g.Kd / g.Kp)} s.`);
+  if (P.discrete && (g.hasI || g.hasD)) t.push('Integral e derivada por Euler progressivo, como pid(Kp, Ki, Kd, Tf, Ts) do MATLAB.');
+  if (g.hasD && g.Kd < 0) t.push('Kd negativo: o termo com filtro atua como atraso de fase.');
+  note.innerHTML = t.map((x) => `<span>${x}</span>`).join(' ');
+}
+function renderFamilyMargins() {
+  const F = R.family, box = document.getElementById('famMargins');
+  box.hidden = !F || !F.count;
+  if (box.hidden) return;
+  const W = F.worst, at = (i) => (i >= 0 ? ` <small>(${paramsText(F.members[i].v)})</small>` : '');
+  document.getElementById('infoFam').innerHTML =
+    `<b>Margem de fase mínima</b>: ${isFinite(W.pm) ? `${W.pm.toFixed(1)}°` : '∞'}${at(W.pmAt)}<br>` +
+    `<b>Margem de ganho mínima</b>: ${isFinite(W.gm) ? `${W.gm.toFixed(1)} dB` : '∞'}${at(W.gmAt)}<br>` +
+    `<span>${F.count} planta(s); nominal: MF = ${isFinite(R.mg.pm.pm) ? `${R.mg.pm.pm.toFixed(1)}°` : '∞'}, MG = ${isFinite(R.mg.gm.gm) ? `${R.mg.gm.gm.toFixed(1)} dB` : '∞'}</span>`;
+}
+/** Valores dos parâmetros que variam, em texto: "L = 1e-3, C = 1e-4". */
+function paramsText(v) {
+  return state.params.rows.filter((r) => r.max > r.min).map((r) => `${r.name} = ${fmt(v[r.name])}`).join(', ');
 }
 function renderPlantInfo() {
   const v = P.v;
@@ -1325,7 +1383,15 @@ function bindGlobalUI() {
     try { await navigator.clipboard.writeText(url); flash('btnLink', 'Link copiado!'); } catch { prompt('Copie o link:', url); }
   });
   const copy = (id, btn) => document.getElementById(btn).addEventListener('click', async () => { try { await navigator.clipboard.writeText(document.getElementById(id).textContent); flash(btn, 'Copiado!'); } catch {} });
-  copy('codeS', 'copyS'); copy('codeM', 'copyM'); copy('codeP', 'copyP');
+  copy('codeS', 'copyS');
+  // Abre o EEVL Scripts em outra aba com o código num arquivo novo (passagem por localStorage, mesma origem).
+  document.getElementById('openS').addEventListener('click', () => {
+    let id;
+    try { id = putScriptsHandoff(window.localStorage, { name: 'projeto_SISO', text: document.getElementById('codeS').textContent, source: 'siso-design' }); }
+    catch { flash('openS', 'Não foi possível'); return; }
+    const url = new URL(`../../../experiments/scripts/index.html?import=${id}`, location.href).href;
+    window.open(url, '_blank', 'noopener');   // com noopener, window.open devolve null mesmo quando abre
+  });
 }
 function flash(id, txt) { const b = document.getElementById(id), o = b.textContent; b.textContent = txt; setTimeout(() => b.textContent = o, 1500); }
 function loadFromHash() {
@@ -1438,11 +1504,16 @@ function results(opts = {}) {
       requirements: { overshoot: c.overshoot, riseTime: c.riseTime, settlingTime: c.settlingTimeOk },
     };
   }
+  {
+    const numK = pscale(CS.num, R.K), g = pidParallel(numK, CS.den, P.discrete, P.Ts);
+    out.pid = g.ok ? { form: g.kind, Kp: g.Kp, Ki: g.Ki, Kd: g.Kd, Tf: g.Tf, discrete: g.discrete, Ts: g.Ts } : { form: null, reason: g.reason };
+    try { out.scriptsCode = scriptsCode(numK, R.K); } catch { out.scriptsCode = null; }
+  }
   if (R.family) {
     const F = R.family, W = F.worst;
     out.family = {
       count: F.count, invalid: F.invalid, unstable: F.unstable,
-      worst: { phaseDeg: finiteOrNull(W.pm), gainDb: finiteOrNull(W.gm), overshootPct: finiteOrNull(W.os), riseTime90: W.t90, settlingTime2pct: W.ts },
+      worst: { phaseDeg: finiteOrNull(W.pm), gainDb: finiteOrNull(W.gm), phaseAt: W.pmAt, gainAt: W.gmAt, overshootPct: finiteOrNull(W.os), riseTime90: W.t90, settlingTime2pct: W.ts },
       members: F.members.map((m) => ({ values: m.v, stable: m.stable, phaseDeg: finiteOrNull(m.mg.pm.pm), gainDb: finiteOrNull(m.mg.gm.gm),
         overshootPct: m.step ? m.step.os : null, settlingTime2pct: m.step && m.step.tsl < m.step.tf ? m.step.tsl : null, closedLoopPoles: m.cl })),
     };

@@ -313,8 +313,15 @@
     <h3>Controlador</h3>
     <div class="tfbox" id="infoGc"></div>
     <div class="hint" id="infoGcZpk"></div>
+    <h3>Forma paralela (PID)</h3>
+    <div class="tfbox" id="infoPid"></div>
+    <div class="hint" id="infoPidNote"></div>
     <h3>Malha aberta T = G<sub>c</sub>·G<sub>p</sub>·G<sub>f</sub></h3>
     <div class="tfbox" id="infoT"></div>
+    <div id="famMargins" hidden>
+      <h3>Família de plantas: margens mínimas</h3>
+      <div class="tfbox" id="infoFam" style="white-space:normal"></div>
+    </div>
     <h3>Polos de malha fechada</h3>
     <div class="tfbox" id="infoCL" style="white-space:normal"></div>
     <h3>Erro em regime permanente</h3>
@@ -322,13 +329,8 @@
     <div class="hint">Constantes de erro estático da malha aberta T, para o erro na entrada do controlador (referência menos medição). Degrau: 1/(1 + Kp); rampa: 1/Kv; parábola: 1/Ka. O tipo N é o número de integradores de T (polos em s = 0, ou em z = 1 no discreto). Valem somente com a malha fechada estável; com sensor de ganho DC unitário, é o erro na saída y.</div>
     <h3>Código EEVL Scripts</h3>
     <pre class="code" id="codeS"></pre>
-    <button id="copyS">Copiar EEVL Scripts</button>
-    <div class="hint">Reproduz no EEVL Scripts a planta, o sensor e o controlador projetado, as margens, os polos de malha fechada e a resposta ao degrau.</div>
-    <h3>Código MATLAB</h3>
-    <pre class="code" id="codeM"></pre>
-    <h3>Código Python (python-control)</h3>
-    <pre class="code" id="codeP"></pre>
-    <button id="copyM">Copiar MATLAB</button> <button id="copyP">Copiar Python</button>
+    <button id="copyS">Copiar EEVL Scripts</button> <button id="openS" class="primary">Abrir no EEVL Scripts</button>
+    <div class="hint">Reproduz no EEVL Scripts a planta, o sensor e o controlador projetado (na forma paralela, quando é um PID), as margens, os polos de malha fechada e a resposta ao degrau. Com variação paramétrica, inclui a família de plantas no mesmo gráfico e as margens mínimas. O botão abre o EEVL Scripts em outra aba, com o código num arquivo novo (não executa sozinho).</div>
   </section>
 </aside>
 <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Largura do painel de configurações" tabindex="0" title="Arraste para mudar a largura do painel"></div>

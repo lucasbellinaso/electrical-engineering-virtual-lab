@@ -206,3 +206,82 @@ test('configuração com parâmetros: padrão, validação e ida e volta pelo li
   // atraso como expressão é aceito na configuração
   assert.equal(M.mergeConfig(cfg, {plant: {delay: '2*T'}}).plant.delay, '2*T');
 });
+
+test('forma paralela PID: contínuo e discreto reconstroem G_c; estruturas que não são PID', async () => {
+  const Pm = await import('../assets/js/core/polynomial.js');
+  const same = (a, b, msg) => {   // mesmo G_c: N1·D2 = N2·D1
+    const x = Pm.ptrim(Pm.padd(Pm.pmul(a.num, b.den), Pm.pscale(Pm.pmul(b.num, a.den), -1)));
+    const sc = Math.max(...Pm.pmul(a.num, b.den).map(Math.abs));
+    assert.ok(x.every((v) => Math.abs(v) <= 1e-12 * sc), `${msg}: ${x}`);
+  };
+  const cases = [
+    { num: [0.7, 2.1, 1], den: [0.1, 1, 0], d: false, kind: 'PID', ref: { Kp: 2, Ki: 1, Kd: 0.5, Tf: 0.1 } },
+    { num: [6, 3], den: [3, 0], d: false, kind: 'PI', ref: { Kp: 2, Ki: 1 } },
+    { num: [1.5, 2], den: [0.5, 1], d: false, kind: "PD", ref: { Kp: 2, Kd: 0.5, Tf: 0.5 } },   // 2 + 0.5s/(0.5s+1) = (1.5s+2)/(0.5s+1)
+    { num: [5], den: [2], d: false, kind: 'P', ref: { Kp: 2.5 } },
+    { num: [0.9, -1.58, 0.69], den: [0.2, -0.3, 0.1], d: true, Ts: 0.1, kind: 'PID', ref: { Kp: 2, Ki: 1, Kd: 0.5, Tf: 0.2 } },
+    { num: [2, -1.8], den: [1, -1], d: true, Ts: 0.1, kind: 'PI', ref: { Kp: 2, Ki: 2 } },
+  ];
+  for (const c of cases) {
+    const g = M.pidParallel(c.num, c.den, c.d, c.Ts || 0);
+    assert.ok(g.ok, JSON.stringify(g));
+    assert.equal(g.kind, c.kind);
+    for (const [k, v] of Object.entries(c.ref)) assert.ok(Math.abs(g[k] - v) < 1e-12 * Math.max(1, Math.abs(v)), `${c.kind} ${k}: ${g[k]} vs ${v}`);
+    same(M.pidToTf(g), { num: c.num, den: c.den }, c.kind);
+  }
+  const no = (num, den, d, reason) => assert.equal(M.pidParallel(num, den, d, 0.1).reason, reason);
+  no([1], [1, 0, 0], false, 'integrators');
+  no([1, 1], [1, 2, 5], false, 'complex');
+  no([1], [1, 3, 2], false, 'poles');
+  no([1, 1], [1, 1, 0, 0], false, 'order');
+  no([1, 0], [1, -2], false, 'filterPole');
+  no([1, 0, 0], [1, 0], false, 'improper');
+  no([1], [1, -2, 1], true, 'integrators');
+});
+
+test('código do EEVL Scripts: PID na forma paralela e família de plantas com margens mínimas', async () => {
+  const { runScript } = await import('./helpers/run-script.mjs');
+  const Pm = await import('../assets/js/core/polynomial.js'), C = await import('../assets/js/core/control.js');
+  const num = (v) => Number(v?.re?.[0] ?? v);
+  const marginOf = (gc, p) => {
+    const N = Pm.pprod([gc.num, p.num, p.fnum]), D = Pm.pprod([gc.den, p.den, p.fden]);
+    return C.margins(C.makeFR(Pm.roots(N), Pm.roots(D), Pm.plead(N) / Pm.plead(D), false, 0, p.delay || 0), 1e-4, 1e4);
+  };
+  const gc = { num: [0.7, 2.1, 1], den: [0.1, 1, 0] };
+  const pid = M.pidParallel(gc.num, gc.den, false, 0);
+  const cfg = { domain: 'c', num: 'k', den: '(s + a)(s + 2)', delay: 'T', pade: 4, fnum: '1', fden: '1', Ts: 0.1 };
+  const vals = [{ k: 1, a: 1, T: 0.1 }, { k: 2, a: 1, T: 0.1 }, { k: 1, a: 3, T: 0.2 }, { k: 2, a: 3, T: 0.2 }];
+  const plants = vals.map((v) => { const P = M.computePlant(cfg, v); return { num: P.num, den: P.den, fnum: P.fnum, fden: P.fden, delay: P.delay, delaySamples: 0 }; });
+  const nomP = M.computePlant(cfg, { k: 1.5, a: 2, T: 0.15 });
+  const code = M.eevlScriptsCode({
+    domain: 'c', Ts: 0, K: 1, gc, pid, plant: { num: nomP.num, den: nomP.den }, sensor: { num: [1], den: [1] },
+    delay: nomP.delay, padeOrder: 4, delaySamples: 0,
+    family: { names: ['k', 'a', 'T'], label: 'vértices', values: vals.map((v) => [v.k, v.a, v.T]), plants },
+  });
+  assert.match(code, /Kp = 2; Ki = 1; Kd = 0\.5; Tf = 0\.1;/);
+  assert.match(code, /Gc = Kp \+ Ki\/s \+ Kd\*s\/\(Tf\*s \+ 1\);/);
+  const r = await runScript(code);
+  assert.ok(r.ok, `${JSON.stringify(r.error)}\n${code}`);
+  const mgs = plants.map((p) => marginOf(gc, p));
+  const pmMin = Math.min(...mgs.map((m) => m.pm.pm)), iPm = mgs.findIndex((m) => m.pm.pm === pmMin);
+  assert.ok(Math.abs(num(r.env.PmMin) - pmMin) < 1e-6, `PmMin ${num(r.env.PmMin)} vs ${pmMin}`);
+  assert.equal(num(r.env.iPm), iPm + 1);
+  assert.ok(Math.abs(num(r.env.Pm) - marginOf(gc, { ...nomP, fnum: [1], fden: [1] }).pm.pm) < 1e-6, 'Pm nominal');
+});
+
+test('código do EEVL Scripts: discreto com atraso de amostras não duplica o atraso', async () => {
+  const { runScript } = await import('./helpers/run-script.mjs');
+  const cfg = { domain: 'd', num: '0.1', den: 'z - 0.9', Ts: 0.1, delay: 0.2, pade: 4, fnum: '1', fden: '1' };
+  const P = M.computePlant(cfg);
+  const gc = { num: [2, -1.8], den: [1, -1] };
+  const code = M.eevlScriptsCode({
+    domain: 'd', Ts: 0.1, K: 1, gc, pid: M.pidParallel(gc.num, gc.den, true, 0.1),
+    plant: { num: M.parsePoly(cfg.num), den: M.parsePoly(cfg.den) }, sensor: { num: [1], den: [1] }, delay: 0, padeOrder: 0, delaySamples: 2,
+  });
+  const r = await runScript(code + 'pr = real(p); pim = imag(p);');
+  assert.ok(r.ok, JSON.stringify(r.error));
+  // Polos do app: Dc·Dp(z)·z² + Nc·Np (o atraso já está em P.den)
+  const Pm = await import('../assets/js/core/polynomial.js');
+  const ch = Pm.padd(Pm.pmul(gc.den, P.den), Pm.pmul(gc.num, P.num));
+  assert.equal(Array.from(r.env.pr.re ?? [r.env.pr]).length, ch.length - 1);
+});

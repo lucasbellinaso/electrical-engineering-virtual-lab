@@ -1,4 +1,5 @@
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
+import { handoffIdFrom, peekScriptsHandoff, dropScriptsHandoff } from '../../assets/js/scripts-handoff.js';
 import { parse as parseProjectSource } from '../../assets/js/script/parser.js';
 import { createSizePicker } from '../../assets/js/size-picker.js?v=1.1.87';
 import { setupTheme, registerPWA } from '../../assets/js/common.js';
@@ -2449,6 +2450,27 @@ function openExample(id) {
   edFocus();
   say('exOpened', { name: model.active.name });
 }
+// Código enviado por outro aplicativo do EEVL (assets/js/scripts-handoff.js): abre num arquivo novo, sem executar,
+// tira ?import= da URL e só apaga a entrada depois de gravar as abas (um recarregamento no meio não perde o código).
+async function openHandoff(id) {
+  let h = null, done = null;
+  try { h = peekScriptsHandoff(window.localStorage, id); } catch { h = null; }
+  try { done = sessionStorage.getItem(`eevl-scripts-handoff-done:${id}`); } catch { done = null; }
+  try { const u = new URL(location.href); u.searchParams.delete('import'); window.history.replaceState(window.history.state, '', u.href); } catch { /* mantém a URL */ }   // window.: 'history' é nome local neste módulo
+  // Já aberto nesta aba do navegador antes de um recarregamento (o service worker recarrega na primeira visita):
+  // só ativa o arquivo gravado.
+  const opened = done && model.tabs.find((t) => t.name === done);
+  if (opened) { activateTab(opened.id, true); say('importOpened', { name: opened.name }); return; }
+  if (!h) { say('importMissing', {}, true); return; }
+  syncActive();
+  try { model.add({ name: uniqueName(h.name, model.tabs.map((t) => t.name)), text: h.text }); } catch (e) { say(errorKey(e), e.params || {}, true); return; }
+  loadActive();
+  try { await persistNow(); } catch { /* sem armazenamento: o arquivo fica só nesta aba */ }
+  try { sessionStorage.setItem(`eevl-scripts-handoff-done:${id}`, model.active.name); } catch { /* sem sessionStorage */ }
+  try { dropScriptsHandoff(window.localStorage, id); } catch { /* sem armazenamento */ }
+  edFocus();
+  say('importOpened', { name: model.active.name });
+}
 function openExamplesMenu(anchor, { focusFirst = true } = {}) {
   const btn = $('examples-btn');
   const items = exampleMenuItems(EXAMPLES, lang).map((it) => ({ ...it, onSelect: () => openExample(it.exampleId) }));
@@ -2781,6 +2803,9 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
   panelControls = initPanelControls({ layout, tr, onResize: () => { cm?.refresh(); panes?.refresh(); } });
   loadActive();
   applyLanguage();
+  // Código enviado por outro aplicativo: antes do service worker, que pode recarregar a página na primeira visita.
+  const handoffId = handoffIdFrom(location.href);
+  if (handoffId) await openHandoff(handoffId);
   registerPWA();
   setupOfflineButton({ before: document.querySelector('.s-prefs'), translate: tr });
   updateCursor();

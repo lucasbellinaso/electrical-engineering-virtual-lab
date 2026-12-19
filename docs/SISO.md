@@ -36,7 +36,8 @@ compara o integrado com o original:
   carregadas em `vm` por `tests/helpers/siso-reference.mjs` (tolerância relativa 1e-12 na
   planta e 1e-10 na simulação contínua; igualdade exata no discreto);
 - `node scripts/check-siso-browser.mjs` (Chrome/Edge headless): para todos os exemplos, as
-  métricas exibidas, os polos de malha fechada e o código MATLAB gerado são iguais aos do original
+  métricas exibidas e os polos de malha fechada são iguais aos do original (o código MATLAB, que também era
+  comparado, saiu da interface em 19/12/2026)
   (servido com Plotly local e a mesma proteção de inicialização); também testa a API, o link e os
   controles de arquivo;
 - `node scripts/check-presenter-browser.mjs --only-siso`: modo apresentador e uso offline.
@@ -162,25 +163,55 @@ O limite é de 200 plantas (custo no navegador). Cada planta usa as grades da no
 faixa das margens, tempo final do degrau (até 4001 pontos) e os mesmos sinais da simulação com distúrbios
 (só quando pontos × plantas ≤ 4·10⁶). A família aparece em traço fino no Bode (T), no lugar das raízes
 (polos de malha fechada no K atual), no degrau e na simulação com distúrbios. As métricas mostram o nominal
-e o **pior caso** (menores margens; maiores sobressinal, subida e acomodação; quantas plantas instáveis), e o
+e o **pior caso** (as **margens de fase e de ganho mínimas** aparecem em cartões próprios e, na aba Resultados,
+com os valores dos parâmetros em que ocorrem; maiores sobressinal, subida e acomodação; quantas plantas instáveis), e o
 ✓ de um requisito exige que todas as plantas o atendam. Vértices nem sempre contêm o pior caso de sistemas
-não convexos nos parâmetros; Monte Carlo e grade ajudam a conferir. Os códigos MATLAB/Python/EEVL Scripts
-usam a planta nominal e listam os valores nominais em comentário. O exemplo "Buck paramétrico" usa L, C, R
+não convexos nos parâmetros; Monte Carlo e grade ajudam a conferir. O código do EEVL Scripts usa a planta
+nominal e inclui a família (ver abaixo). O exemplo "Buck paramétrico" usa L, C, R
 e Vin. Testes: `tests/siso-model.test.mjs` (parser, amostragem, validação) e `scripts/check-siso-browser.mjs`
 (família, pior caso igual ao mínimo entre as plantas, traços, reprodutibilidade).
 
+### Forma paralela do controlador (PID) (19/12/2026)
+
+A aba Resultados separa G_c (com K) na forma paralela quando a estrutura é de um P, PI, PD ou PID:
+contínuo `G_c(s) = Kp + Ki/s + Kd·s/(Tf·s + 1)`; discreto `G_c(z) = Kp + Ki·Ts/(z − 1) + Kd/(Tf + Ts/(z − 1))`
+(integral e derivada por Euler progressivo, como `pid(Kp, Ki, Kd, Tf, Ts)` do MATLAB com os padrões). Método
+(`pidParallel` em `model.js`): frações parciais exatas de G_c = N/D, D mônico de grau ≤ 2 com polos simples;
+termo direto c0 e resíduo r = N(p)/D'(p) de cada polo. Integrador (s = 0 ou z = 1): Ki = r (contínuo) ou r/Ts.
+Polo real de filtro p: contínuo Tf = −1/p e Kd = −r·Tf²; discreto Tf = Ts/(1 − p) e Kd = Tf·r/(p − 1);
+Kp = c0 − Kd/Tf. Não é PID (e a aba diz por quê): imprópria, mais de dois polos, dois integradores, polo
+complexo ou polo de filtro instável. Também mostra a forma padrão Ti = Kp/Ki e Td = Kd/Kp e avisa quando
+Kd < 0 (o termo com filtro atua como atraso de fase). A API devolve `pid` em `getResults()`. Testes de
+reconstrução exata e dos casos recusados em `tests/siso-model.test.mjs`.
+
 ### Código para o EEVL Scripts
 
-A aba Resultados mostra e copia um script do EEVL Scripts que define `Gc` (com K), `Gp`, `Gf`,
+A aba Resultados mostra o código do EEVL Scripts (os códigos MATLAB e Python saíram em 19/12/2026, a pedido
+do autor), com **Copiar** e **Abrir no EEVL Scripts**: o botão abre o EEVL Scripts em outra aba, com o código
+num arquivo novo `projeto_SISO.m`, sem executar. A passagem usa o localStorage da mesma origem
+(`assets/js/scripts-handoff.js`: chave de uso único, expira em 10 minutos, até 2 milhões de caracteres;
+o EEVL Scripts lê `?import=<id>`, abre o arquivo, grava as abas e só então apaga a entrada, de modo que
+o recarregamento feito pelo service worker na primeira visita não perde o código). Quando G_c tem forma PID,
+o script define `Kp`, `Ki`, `Kd`, `Tf` e `Gc = Kp + Ki/s + Kd*s/(Tf*s + 1)` (discreto com `z = tf('z', Ts)`),
+com a função de transferência equivalente em comentário. Com variação paramétrica, o script inclui a
+família: matriz `PAR` com os parâmetros de cada planta, `NUM`/`DEN` (e `ATRASO`, `NUMF`/`DENF` quando variam)
+calculados pelo app, um laço que acumula `step` da malha fechada e `bode` da malha aberta de todas as plantas
+nas figuras 1 e 2 junto com a nominal, e `[PmMin, iPm] = min(Pmf)` e `[GmMin, iGm] = min(Gmf)` com
+`PAR(iPm, :)`, que devem conferir com as margens mínimas do app. A API devolve o texto em
+`getResults().scriptsCode`.
+
+O script define `Gc` (com K), `Gp`, `Gf`,
 `T = Gc*Gp*Gf` e `MF = feedback(Gc*Gp, Gf)`, e calcula `margin(T)`, `pole(MF)`, `stepinfo(MF)` e
 `step(MF)`. O atraso da planta entra como `'InputDelay'`, exato em `T` e em `margin(T)` (iguais às
-margens do app). No contínuo, a malha fechada com atraso ainda não é representável no EEVL Scripts
-(atrasos internos, etapa 2): `MF` usa `pade(Gp, N)` com a mesma ordem de Padé das simulações do app. No
+margens do app). No contínuo, `MF` usa `pade(Gp, N)` com a mesma ordem de Padé das simulações do app, para
+os números conferirem (o EEVL Scripts já aceita a malha fechada com o atraso exato). No
 discreto (e com ZOH, em que a planta contínua com o atraso arredondado para múltiplo de Ts é
 discretizada por `c2d` no próprio script), o atraso é inteiro e entra exatamente também em `MF`. `stepinfo` usa as próprias definições (subida 10–90%), diferentes das métricas
 do app. Teste: `tests/siso-model.test.mjs` executa o script gerado no runtime real do EEVL Scripts
 e confere os polos de malha fechada e a margem de fase em casos contínuos, com Padé, ZOH com atraso
-e discretos.
+e discretos (inclusive discreto com atraso de amostras: o código passa a planta sem o fator z^−d, que entra
+uma única vez por `'InputDelay'`), e a margem de fase mínima da família contra o cálculo do app.
+`scripts/check-siso-browser.mjs` confere a forma PID, as margens mínimas e a abertura do código no EEVL Scripts.
 
 ### Funções de transferência em LaTeX (19/12/2026)
 
@@ -207,7 +238,9 @@ The supplied source is preserved byte for byte and is the regression reference. 
 `assets/js/core/` instead of internal copies. Equations, parameters and methods are unchanged;
 the only known numerical difference is the core `c2d` balancing (about 1e-13 round-off).
 `tests/siso-model.test.mjs` and `scripts/check-siso-browser.mjs` compare the integrated app with
-the original (all examples show the same metrics, closed-loop poles and MATLAB code). The app adds
+the original (all examples show the same metrics and closed-loop poles). Since 2026-12-19 the Results
+tab shows the parallel (PID) form of G_c, the minimum phase and gain margins of the plant family, and only the
+EEVL Scripts code (with the PID gains and the family loop), with a button that opens it in EEVL Scripts. The app adds
 shared JSON project files, the `window.siso` API and steady-state error constants (see the
 Portuguese section for the contracts). Regression is not scientific validation; the laboratory
 remains **experimental**. Author attribution is preserved.
