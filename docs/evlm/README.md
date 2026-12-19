@@ -6,7 +6,7 @@ Página de demonstração com cores: `experiments/evlm-demo/index.html`. Exemplo
 [examples/buck_isr.evlm](examples/buck_isr.evlm).
 
 Este texto também é o guia para IAs que escrevem modelos: as regras abaixo bastam para produzir um arquivo válido. O plano de
-implementação está em [PLANO.md](PLANO.md).
+implementação está em [PLANO.md](PLANO.md); a gramática formal, em [GRAMATICA.md](GRAMATICA.md).
 
 ## 1. Regras de ouro (para quem escreve, pessoa ou IA)
 
