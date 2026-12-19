@@ -80,8 +80,9 @@ Num documento escrito, ao salvar, ao **Gerar do diagrama** e ao abrir a aba Text
 - um componente novo ganha a sua linha em `netlist`, com as redes do texto: cada pino ligado a um pino que o texto já tem leva o nome daquela
   rede (`gnd` onde há um símbolo de terra), e um pino solto ou ligado só a componentes novos ganha uma rede nova (`n1`, `n2`…);
 - um componente removido leva a sua linha, a de `layout` e os fios dele;
-- um componente renomeado troca o nome na linha dele, na de `layout` e nas pontas dos fios guardados; o resto do texto que o cita
-  (expressões, scripts) fica como foi escrito;
+- um componente renomeado troca o nome em tudo o que o associa a ele: a linha dele, a de `layout`, as pontas dos fios, cada `Nome.pino`
+  numa expressão (análise, checks, estados) e a cerca de código C do bloco (```` ```c Nome ````). Se um script ou o código de outro bloco
+  cita o nome, ou ele aparece sozinho onde não se sabe se é o componente, a renomeação é recusada, para nenhuma associação se perder;
 - um componente de outro tipo tem a linha escrita de novo, com as redes dele e os argumentos que o editor manteve; o comentário da linha fica;
 - duas redes do texto juntadas por um fio: fica o nome que o texto usa fora dos pinos (`gnd`, a rede de uma porta ou de uma ponta de prova),
   ou o da rede com mais pinos, e os pinos da outra passam a ele;
@@ -98,7 +99,8 @@ Num documento escrito, ao salvar, ao **Gerar do diagrama** e ao abrir a aba Text
   mudança no seu argumento ou na sua linha. Um parâmetro estrutural (o número de fases, digamos) redesenha o diagrama a partir do texto;
   por isso não se mistura, no mesmo salvar, com mudanças do diagrama.
 
-Depois de escrever, o texto é lido de novo e tem de ter as ligações do diagrama; senão nada fica escrito. O que o texto não guarda fielmente é
+Depois de escrever, o texto é lido de novo e tem de ter as ligações do diagrama; senão nada fica escrito, e o documento, as revisões e o
+histórico de desfazer e refazer ficam como estavam. O que o texto não guarda fielmente é
 recusado com o motivo, e nada é salvo: juntar duas redes que o texto usa pelo nome (terra, porta, ponta de prova), religar ou mudar o tipo
 de uma instância de array (vêm da linha do `for`), e o código e as listas de pinos de um bloco programável.
 
