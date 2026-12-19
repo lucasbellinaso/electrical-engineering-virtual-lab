@@ -63,6 +63,8 @@ import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 import {downloadBlob} from '../../assets/js/util.js?v=1.1.183';
 import {registerPWA} from '../../assets/js/common.js';
 import {setupOfflineButton} from '../../assets/js/offline.js';
+import {attachInheritTs} from './inherit-ts-panel.js';
+import {estimateInheritedTs} from '../../assets/js/fastsim/inherit-ts-estimate.js';
 import {createMirrorPresenter} from '../../assets/js/presenter/mirror-presenter.js?v=1.1.107';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -1437,6 +1439,11 @@ function buildNlssPanel(comp, {t, get, h, fieldLine, apply}) {
   }
   return null;
 }
+/** Herdar box beside Ts (inherit-ts-panel.js): the inherited period is estimated on the model being edited (root or open submodel), before simulating. */
+const inheritTsOptions = {
+  estimate: (comp) => estimateInheritedTs(captureContext(), model.submodels).get(comp.id),
+  defaultTs: (type) => registry.getType(type)?.params?.Ts?.default,
+};
 /** What the Folder panel saves: the model JSON, or the .evlm text when the open file is a text model. */
 function saveText4Folder(name) {
   const m = buildModel();
@@ -1479,7 +1486,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {

@@ -27,6 +27,7 @@
  * @module fastsim/blocks
  */
 import { createSimpleCInstance } from './simple-c.js';
+import { isInheritTs } from './inherit-ts.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
@@ -88,6 +89,18 @@ export function sampleRate(type, p) {
   const Ts = B?.sampleTime ? Number(B.sampleTime(p ?? {})) : 0;
   if (!(Ts > 0) || !Number.isFinite(Ts)) return null;
   return { Ts, offset: Number(p?.offset ?? 0) || 0 };
+}
+/**
+ * Tipos do motor que aceitam Ts = -1 (período herdado do bloco anterior; fastsim/inherit-ts.js, resolvido em model.js antes da ordenação):
+ * todo bloco que pode ser discreto, menos o amostrador (`sampler`), que define a taxa, e o `from_file`, cujo Ts é o do arquivo.
+ * O `nlss` só herda no domínio discreto.
+ */
+export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'zpk', 'rpk', 'script', 'simple_c', 'nlss',
+  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']));
+/** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
+export function inheritsTs(type, p) {
+  if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
+  return type !== 'nlss' || String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
 }
 const bcast = (a, b, id) => {
   if (a === b) return a;
@@ -1107,6 +1120,33 @@ BLOCKS.circbuf = {
 };
 
 /**
+ * Medidas com período de amostragem (rms_mean, power_meter, power_split, harmonic_meter, pll; docs/FAST-SIM.md, "Medidas elétricas"): com `Ts` = 0 (padrão) o bloco
+ * lê a entrada a cada passo da simulação, como antes; com `Ts` > 0 lê só nos instantes offset + n·Ts (como o cálculo num processador digital) e segura a leitura
+ * entre eles: as mesmas contas, agora sobre as amostras (integrais trapezoidais entre amostras, janelas pelos mesmos instantes, PLL integrada com passo Ts).
+ * Os avisos de passo grande e os tamanhos de buffer passam a usar Ts no lugar de dt. Ts = -1 herda o período (inherit-ts.js), resolvido antes de chegar aqui.
+ */
+function sampledMeasure(B, own = () => false) {
+  const { init, update } = B;
+  return {
+    ...B,
+    sampleTime: (p) => Number(p.Ts ?? 0) || 0,
+    init: (p, c) => {
+      const Ts = Number(p.Ts ?? 0) || 0;
+      if (!(Ts > 0) || own(p)) return init(p, c);   // `own`: the block samples by itself (rms_mean fullcycle / halfcycle)
+      const sched = schedule(p, c.dt, c.id, c.clock);
+      const s = init(p, { ...c, dt: Ts, variable: false });
+      s.sched = sched; s.Ts = Ts;
+      return s;
+    },
+    update: (s, ins, c) => {
+      if (!s.sched) return update(s, ins, c);
+      if (c.dry || !hit(s.sched, c.k)) return undefined;
+      return update(s, ins, { ...c, dt: s.Ts, variable: false });
+    },
+  };
+}
+
+/**
  * rms_mean (valor eficaz / média): entrada escalar `u`, saídas `rms` e `mean` (`outputs` = both | rms | mean escolhe quais têm pino), segundo o método `method` (docs/FAST-SIM.md, "Medidas elétricas"):
  *  - window (padrão): janela sem sobreposição de 200 ms (10 ciclos em 50 Hz, 12 em 60 Hz; `core/spectrum.js` measurementWindow) ou de `window` segundos (0 = automático);
  *    a leitura é atualizada ao fim de cada janela e mantida entre elas. Na primeira janela a saída mostra o valor parcial (inclui o transitório).
@@ -1142,8 +1182,9 @@ class SegmentRing {
 }
 const RMS_BUFFERED = ['fullcycle', 'halfcycle'];
 const rmsTs = (p) => (RMS_BUFFERED.includes(String(p.method ?? 'window').toLowerCase()) ? Number(p.Ts ?? 0) || 0 : 0);
-BLOCKS.rms_mean = {
-  feedthrough: () => false, sampleTime: rmsTs,
+// fullcycle / halfcycle sampled (Ts > 0): their own discrete moving average of N = T/Ts samples (rmsTs, below); window and lowpass: sampledMeasure
+BLOCKS.rms_mean = sampledMeasure({
+  feedthrough: () => false,
   widths: (p) => rmsMeanOutputs(p).map(() => 1), defaultWidth: 1,
   types: (p) => rmsMeanOutputs(p).map(() => 'real'),
   init: (p, c) => {
@@ -1228,7 +1269,8 @@ BLOCKS.rms_mean = {
     }
     s.tPrev = t; s.xPrev = x;
   },
-};
+}, (p) => rmsTs(p) > 0);
+
 
 /** Janela de medida em CA dos medidores de potência (power_meter, power_split): f1, número de ciclos, hmax, método de Q e buffers (t, v, i) da janela corrente. */
 function acWindowInit(p, c, winParam) {
@@ -1270,8 +1312,8 @@ function acWindowClose(s, tEnd) {
  *  - Energia: E = E0 + Ep − Em com Ep = ∫ p⁺ dt (consumida) e Em = ∫ p⁻ dt (devolvida, em módulo), integrada passo a passo (exata entre as amostras, v e i
  *    lineares), independente da janela; unidade `unit` (J, Wh, kWh). A saída é amostrada no fim de cada janela (padrão) ou contínua (`econt`).
  */
-BLOCKS.power_meter = {
-  feedthrough: () => false, sampleTime: () => 0,
+BLOCKS.power_meter = sampledMeasure({
+  feedthrough: () => false,
   widths: (p, inW) => { if (inW.some((w) => w > 1)) throw new Error('fastsim: o medidor de potência aceita somente sinais escalares'); return powerMeterOutputs(p).map(() => 1); },
   defaultWidth: 1,
   types: (p) => powerMeterOutputs(p).map(() => 'real'),
@@ -1336,7 +1378,7 @@ BLOCKS.power_meter = {
     if (s.econt) { s.val.Ep = s.Ep * unit; s.val.Em = s.Em * unit; s.val.E = s.E0 + (s.Ep - s.Em) * unit; }
     s.tPrev = t; s.vPrev = v; s.iPrev = i;
   },
-};
+});
 
 /**
  * power_split (separador de potências, PS; docs/FAST-SIM.md, "Medidas elétricas"). Entradas escalares `v` e `i` (a versão elétrica é expandida como a do power_meter) e
@@ -1345,8 +1387,8 @@ BLOCKS.power_meter = {
  *  - fryze: P, S, N = Vrms·Iq, FP, correntes ativa Ia = P/Vrms e não ativa Iq;
  *  - budeanu: P, S, Q (= Q_B, soma por harmônico), D (= D_B) e FP.
  */
-BLOCKS.power_split = {
-  feedthrough: () => false, sampleTime: () => 0,
+BLOCKS.power_split = sampledMeasure({
+  feedthrough: () => false,
   widths: (p, inW) => { if (inW.some((w) => w > 1)) throw new Error('fastsim: o separador de potências aceita somente sinais escalares'); return powerSplitOutputs(p).map(() => 1); },
   defaultWidth: 1,
   types: (p) => powerSplitOutputs(p).map(() => 'real'),
@@ -1374,7 +1416,7 @@ BLOCKS.power_split = {
     for (const k of s.ids) s.val[k] = fin(all[k]);
     s.cnt++;
   },
-};
+});
 
 /**
  * harmonic_meter (medidor de harmônicas e THD, HM; docs/FAST-SIM.md, "Medidas elétricas"). Entrada escalar `u` (a versão com pinos elétricos é expandida em voltímetro ou amperímetro,
@@ -1386,8 +1428,8 @@ BLOCKS.power_split = {
  *  - `rms` (total da janela), `rms1` (fundamental), `dc` (média) e `f1out` (frequência usada na janela).
  * Com `f1pin` a janela dura N/f1 lido no início dela, com N ciclos da frequência nominal `f1`.
  */
-BLOCKS.harmonic_meter = {
-  feedthrough: () => false, sampleTime: () => 0,
+BLOCKS.harmonic_meter = sampledMeasure({
+  feedthrough: () => false,
   widths: (p, inW) => { if (inW.some((w) => w > 1)) throw new Error('fastsim: o medidor de harmônicas aceita somente sinais escalares'); return harmonicMeterOutputs(p).map((id) => harmonicMeterWidth(id, p)); },
   defaultWidth: 1,
   types: (p) => harmonicMeterOutputs(p).map(() => 'real'),
@@ -1435,7 +1477,7 @@ BLOCKS.harmonic_meter = {
     while (j > 0 && s.bt[j] > wEnd * (1 + 1e-12) + 1e-15) j--;
     if (j > 0) { s.bt.splice(0, j); s.bv.splice(0, j); }
   },
-};
+});
 
 /**
  * pll (PLL, sincronismo com a rede; docs/FAST-SIM.md, "Medidas elétricas"). Estado passo a passo, sem janela.
@@ -1452,8 +1494,8 @@ BLOCKS.harmonic_meter = {
  */
 const PLL_SQ32 = Math.sqrt(1.5);
 const pllWrap = (a) => { const r = (a + Math.PI) % (2 * Math.PI); return (r < 0 ? r + 2 * Math.PI : r) - Math.PI; };
-BLOCKS.pll = {
-  feedthrough: () => false, sampleTime: () => 0,
+BLOCKS.pll = sampledMeasure({
+  feedthrough: () => false,
   widths: (p, inW, c) => {
     const n = pllPhases(p);
     if (inW[0] !== undefined && inW[0] !== n) throw new Error(`fastsim: ${c?.id ?? 'pll'}: a entrada deve ter largura ${n} (fases = ${n})`);
@@ -1532,7 +1574,7 @@ BLOCKS.pll = {
     if (amp > 1e-12 && Math.abs(vq) / amp < s.lockvq && Math.abs(f - s.fl) < s.lockdf) s.tlock += dt; else s.tlock = 0;
     s.val.theta = s.theta; s.val.w = wn; s.val.f = f; s.val.vd = vd * kk; s.val.vq = vq * kk; s.val.amp = amp * kk; s.val.locked = s.tlock >= s.locktime ? 1 : 0;
   },
-};
+});
 
 /**
  * tdelay: transport delay e^{-s tau}, y(t) = u(t - tau), on a circular buffer sampled at the simulation step. A tau that is not a multiple of the step is

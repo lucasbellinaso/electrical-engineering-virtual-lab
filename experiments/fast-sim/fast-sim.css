@@ -174,3 +174,9 @@
 #dock-right-body.fs-cmp-on #panel-workspace{flex:1 1 auto}
 #dock-right-body.fs-cmp-on #split-ws,#dock-right-body.fs-cmp-on #fig-host{display:none}
 .fs-cmp{flex:1 1 auto;min-height:0}
+/* Herdar (inherit-ts-panel.js): box to the right of the Ts field; checked, the field shows the inherited Ts read-only and fs / ωs below it */
+.eev-input-line>input.eev-inherit-value{flex:1;min-width:0;background:var(--soft);color:var(--muted);cursor:default}
+.eev-inherit{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}.eev-inherit>input{margin:0}
+.eev-inherit-hint.eev-inherit-error{color:#ba3535}[data-theme=dark] .eev-inherit-hint.eev-inherit-error{color:#ff9a9a}
+.ce-insp-win .eev-field>.eev-inherit-hint{grid-column:2;margin:0}
+@media(max-width:900px){.ce-insp-win .eev-field>.eev-inherit-hint{grid-column:1}}

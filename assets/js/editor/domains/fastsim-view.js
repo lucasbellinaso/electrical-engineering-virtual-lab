@@ -1,4 +1,5 @@
 import {transformerSymbolGeometry} from '../transformer-symbol.js?v=1.1.183';
+import {isInheritTs} from '../../fastsim/inherit-ts.js';
 // Symbol renderer of the fastsim domain for the generic editor view (docs/FAST-SIM.md): Simulink-like rectangles for signal blocks,
 // simple electrical / mechanical / thermal symbols, an IGBT with its antiparallel diode, an induction motor, a heatsink...
 // Pins follow the descriptors of fastsim.js (getSpec); a coloured dot marks each pin by domain (classes fs-dom-*, painted by the app CSS:
@@ -38,7 +39,7 @@ const short = (s, n = 11) => { s = String(s ?? ''); return s.length > n ? s.slic
 /** Text shown under the id: the main parameter with its unit. */
 export function valueText(component) {
   if (component.type === 'sampler') { const v = component.params?.Ts; return v === undefined || v === '' ? '' : short(v + (/^[-+0-9.eE]+$/.test(String(v)) ? ' s' : ''), 24); }   // Ts only; fs and ωs are drawn under the block (rateReadoutLines)
-  if (component.type === 'delayn') { const n = component.params?.N, t = component.params?.Ts; return short(`N = ${n ?? ''}${t === undefined || t === '' ? '' : `, Ts = ${t}${/^[-+0-9.eE]+$/.test(String(t)) ? ' s' : ''}`}`, 28); }
+  if (component.type === 'delayn') { const n = component.params?.N, t = component.params?.Ts; return short(`N = ${n ?? ''}${t === undefined || t === '' ? '' : `, Ts = ${t}${/^[-+0-9.eE]+$/.test(String(t)) && !isInheritTs(t) ? ' s' : ''}`}`, 28); }
   if (component.type === 'quantizer') { const p = component.params ?? {}; if (Number(p.q) > 0) return short(`q = ${p.q}`, 18); const b = p.bits; return b === undefined || b === '' ? '' : short(`${b} bits`, 18); }
   const spec = getSpec(component.type);
   if (!spec?.val) return '';
@@ -49,6 +50,7 @@ export function valueText(component) {
   }
   const [name, unit] = spec.val;
   const v = component.params?.[name];
+  if (name === 'Ts' && isInheritTs(v)) return 'Ts = -1';   // inherited period (the Herdar box): no unit, the value comes from the block before
   return v === undefined || v === '' ? '' : short(v + (unit && /^[-+0-9.eE]+$/.test(String(v)) ? unit : ''), 18);
 }
 

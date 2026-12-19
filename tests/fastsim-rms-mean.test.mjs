@@ -133,16 +133,16 @@ test('fullcycle com Ts: amostra a cada Ts, N = T/Ts amostras, saída segura entr
   for (let i = 2; i < tr.length; i++) assert.ok(Math.abs(tr[i] - tr[i - 1] - Ts) < 1e-9, `passo ${tr[i] - tr[i - 1]}`);
 });
 
-test('Ts do rms_mean: no texto do modelo, só nos métodos de buffer circular, e Ts que não divide o ciclo gera aviso', async () => {
+test('Ts do rms_mean: no texto do modelo, em todos os métodos (buffer circular com média de N amostras), e Ts que não divide o ciclo gera aviso', async () => {
   const { parseModelText } = await import('../assets/js/fastsim/text-model.js');
   const { getSpec } = await import('../assets/js/editor/domains/fastsim.js');
   const p = parseModelText("model t\nnetlist\n  S = sine(y=u, amp=1, f=60)\n  M = rms_mean(u=u, rms=r, method='halfcycle', Ts=1e-4)\nend\nend\n", { lang: 'en' });
   assert.ok(p.ok, JSON.stringify(p.errors));
-  assert.deepEqual(getSpec('rms_mean').params.Ts.when, { method: ['fullcycle', 'halfcycle'] });
+  assert.equal(getSpec('rms_mean').params.Ts.when, undefined);   // todos os blocos de medidas têm Ts (fastsim-inherit-ts.test.mjs)
   assert.equal(getSpec('rms_mean').params.Ts.default, '0');
   const { sampleRate } = await import('../assets/js/fastsim/blocks.js');
   assert.deepEqual(sampleRate('rms_mean', { method: 'fullcycle', Ts: 1e-3 }), { Ts: 1e-3, offset: 0 });
-  assert.equal(sampleRate('rms_mean', { method: 'window', Ts: 1e-3 }), null);
+  assert.deepEqual(sampleRate('rms_mean', { method: 'window', Ts: 1e-3 }), { Ts: 1e-3, offset: 0 });
   assert.equal(sampleRate('rms_mean', { method: 'fullcycle' }), null);
   const warns = [];
   await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components: [C('S', 'sine', { y: 'u' }, { amp: 1, f: 60 }), C('M', 'rms_mean', { u: 'u', rms: 'r' }, { method: 'fullcycle', f1: 60, Ts: 1e-3 }), C('P', 'probe', { u: 'r' }, { name: 'r' })] },

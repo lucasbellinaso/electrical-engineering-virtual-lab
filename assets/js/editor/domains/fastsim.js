@@ -518,6 +518,10 @@ block('rate_limiter', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'v
 block('deadzone', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {start: txt('-0.5'), end: txt('0.5')}});
 block('relay', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
 block('backlash', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {width: txt('0.2'), y0: txt('0')}});
+// Sampling period of the measurement blocks (rms_mean, power_meter, power_split, harmonic_meter, pll): 0 (default) = continuous, they read the input at every
+// simulation step as before; > 0 = they read it only every Ts (the calculation of a digital processor) and hold the reading; -1 = inherited from the block before
+// (the Herdar box of the inspector). The voltmeter and the ammeter stay raw continuous measurements. blocks.js, sampledMeasure.
+const MEASURE_TS = {Ts: {...num('0', 's'), since: true}, offset: {...OFFSET, since: true}};
 // ---- rms_mean (valor eficaz / média): component of the "Medidas elétricas" category (Fast Sim only). `method` picks the estimator (core/spectrum.js windows, docs/FAST-SIM.md):
 // window (10 cycles of f1, 12 at 60 Hz; default), fullcycle / halfcycle (moving window on a circular buffer, every step or sampled every Ts), lowpass (time constant `tau`, 1st or 2nd order).
 const RMS_METHOD_IDS = ['window', 'fullcycle', 'halfcycle', 'lowpass'];
@@ -528,11 +532,11 @@ dynBlock('rms_mean', (p) => ({ins: ['u'], outs: rmsMeanOutputs(p)}), {prefix: 'R
   method: {type: 'enum', options: RMS_METHOD_IDS, default: 'window'},
   f1: {...num('60', 'Hz'), when: {method: WINDOWED}},
   window: {...num('0', 's'), when: {method: ['window']}},
-  // sampling period of the circular buffer (fullcycle / halfcycle): 0 = every simulation step (integrated, as before); Ts > 0 = N = T/Ts samples (discrete moving average)
-  Ts: {...num('0', 's'), since: true, when: {method: ['fullcycle', 'halfcycle']}},
-  offset: {...OFFSET, since: true, when: {method: ['fullcycle', 'halfcycle']}},
   tau: {...num('0.05', 's'), when: {method: ['lowpass']}},
   order: {type: 'enum', options: ['1', '2'], default: '1', when: {method: ['lowpass']}},
+  // Ts in every method (MEASURE_TS). fullcycle / halfcycle with Ts > 0: N = T/Ts samples in the circular buffer (discrete moving average); window and lowpass:
+  // the same calculation on the samples taken every Ts (blocks.js, sampledMeasure)
+  ...MEASURE_TS,
 }});
 // ---- power_meter (medidor de potência, WM): component of the "Medidas elétricas" category (Fast Sim only; the Spice gets no component). `input` picks 4 electrical pins
 // (current in series ip/in, voltage in parallel vp/vn, like a wattmeter; the model expands it into an ammeter and a voltmeter: fastsim/meter-expand.js) or two signals `v`
@@ -560,6 +564,7 @@ function meterBoxLayout(outs, p) {
     unit: {type: 'enum', options: ['Wh', 'J', 'kWh'], default: 'Wh', since: true},
     E0: {...num('0'), since: true},
     econt: {type: 'boolean', default: false, since: true},
+    ...MEASURE_TS,
     ...Object.fromEntries(allOutputs.map((id) => [showParam(id), {type: 'boolean', default: powerMeterShownByDefault(id), since: true, ...(POWER_METER_SHOW_WHEN[id] ?? {})}])),
   };
   const first = powerMeterLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
@@ -575,6 +580,7 @@ function meterBoxLayout(outs, p) {
     window: {...num('0', 's'), since: true},
     method: {type: 'enum', options: ['ieee1459', 'fryze', 'budeanu'], default: 'ieee1459', since: true},
     hmax: {...intTxt('50', 1, 200), since: true},
+    ...MEASURE_TS,
     ...Object.fromEntries(POWER_SPLIT_ALL_OUTPUTS.map((id) => [showParam(id), {type: 'boolean', default: powerSplitShownByDefault(id), since: true}])),
   };
   const first = powerSplitLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
@@ -601,6 +607,7 @@ function harmonicMeterLayout(p) {
     scale: {type: 'enum', options: ['rms', 'peak'], default: 'rms', since: true},
     thdmethod: {type: 'enum', options: ['thdf', 'total'], default: 'thdf', since: true},
     IL: {...num('0', 'A'), since: true},
+    ...MEASURE_TS,
     ...Object.fromEntries(HARMONIC_METER_OUTPUTS.map((id) => [showParam(id), {type: 'boolean', default: harmonicMeterShownByDefault(id), since: true}])),
   };
   const first = harmonicMeterLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
@@ -631,6 +638,7 @@ function pllLayout(p) {
     lockvq: {...num('2', '%'), since: true},
     lockdf: {...num('0.5', 'Hz'), since: true},
     locktime: {...num('0.1', 's'), since: true},
+    ...MEASURE_TS,
     ...Object.fromEntries(PLL_OUTPUTS.map((id) => [showParam(id), {type: 'boolean', default: pllShownByDefault(id), since: true}])),
   };
   const first = pllLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
@@ -1076,15 +1084,17 @@ const transformerDerive = (p, changed) => {
 };
 const derive = (type) => type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
 
+/** Measurement blocks with a sampling period (0 = continuous). */
+export const MEASURE_TYPES = Object.freeze(['rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']);
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c'].includes(c.type) || (c.type === 'rms_mean' && ['fullcycle', 'halfcycle'].includes(c.params?.method)) || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'expression', ...MEASURE_TYPES].includes(c.type) || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'nlss', 'tf', 'ss', 'integrator', 'rms_mean']);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'expression', 'nlss', 'tf', 'ss', 'integrator', ...MEASURE_TYPES]);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);
