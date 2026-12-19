@@ -10,6 +10,7 @@ import { evaluateChecks, formatCheck, checkSignalNames } from '../assets/js/evlm
 import { compileEvlm, classifyChange } from '../assets/js/evlm/compile-fastsim.js';
 import { FASTSIM_ENGINE } from '../assets/js/evlm/fastsim-engine.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
+import { createEvlmDocument } from '../assets/js/evlm/edit.js';
 import { makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'evlm-checks-')), loader = makeLoader(dir);
@@ -152,6 +153,16 @@ test('a run answers its checks: probes, nets, pins, limits written with paramete
   assert.deepEqual(lower.r.checks.map((x) => [x.name, x.passed]), [['c1', true], ['c2', true], ['c3', true], ['c4', true], ['c5', true], ['c6', true]],
     lower.r.checks.map((x) => formatCheck(x)).join('\n'));
   assert.deepEqual(lower.r.checks[0].limit, { min: 4.9, max: 5.1 });
+});
+
+test('the model the page runs (drawn, with no net names) reads the same checks: a net is found by a pin on it', async () => {
+  const view = createEvlmDocument(RC(), { lang: 'en' }).view;
+  assert.ok(view.model.diagram, 'the page runs a drawn model');
+  const r = await runModel(structuredClone(view.model), { Vin: 10 }, { loader });
+  assert.deepEqual(r.checks.map((x) => [x.name, x.passed]), [['c1', true], ['c2', true], ['c3', true], ['c4', true], ['c5', false], ['c6', true]],
+    r.checks.map((x) => formatCheck(x)).join('\n'));
+  assert.deepEqual(view.model.checks.find((x) => x.name === 'c3').at, { vo: 'R1.n' });
+  assert.ok(!Object.keys(r.signals).some((n) => n.startsWith('__ck')));
 });
 
 test('the overshoot of an underdamped series RLC matches the closed form', async () => {

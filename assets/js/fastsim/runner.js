@@ -220,10 +220,11 @@ async function postStage(flat, init, sim, { loader, log, continuous = false }) {
 
 /**
  * Checks (`model.checks`, from the `checks` of an .evlm; evlm/checks.js): a net or a pin they read gets a hidden wire probe, so it is
- * recorded without a probe of the person's own. Returns the net or pin of each such probe by its hidden name (`__ck<k>`).
+ * recorded without a probe of the person's own; `at` gives, for a net, a pin on it (a drawn model has no net names). Returns the name each
+ * check reads by the hidden name of its probe (`__ck<k>`).
  */
 function addCheckProbes(flat) {
-  const hidden = new Map();
+  const hidden = new Map(), refs = [];
   if (!flat.checks?.length) return hidden;
   const nets = new Set(flat.components.flatMap((c) => Object.values(c.ports ?? {})));
   const ids = new Set(flat.components.map((c) => c.id));
@@ -231,12 +232,13 @@ function addCheckProbes(flat) {
   for (const c of flat.checks) {
     for (const name of checkSignalNames(c)) {
       if ([...hidden.values()].includes(name) || recorded.has(name)) continue;
-      const dot = name.lastIndexOf('.');
-      if (!(dot > 0 && ids.has(name.slice(0, dot))) && !(nets.has(name) && name !== '0')) continue;
+      const ref = c.at?.[name] ?? name, dot = ref.lastIndexOf('.');
+      if (!(dot > 0 && ids.has(ref.slice(0, dot))) && !(nets.has(ref) && ref !== '0')) continue;
       hidden.set(`__ck${hidden.size}`, name);
+      refs.push(ref);
     }
   }
-  if (hidden.size) flat.probes = [...flat.probes, ...[...hidden].map(([name, net]) => ({ name, net }))];
+  if (hidden.size) flat.probes = [...flat.probes, ...[...hidden.keys()].map((name, k) => ({ name, net: refs[k] }))];
   return hidden;
 }
 /** Takes the hidden check probes out of the run's signals: {net or pin: {y, times}}. */

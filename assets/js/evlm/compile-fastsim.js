@@ -17,6 +17,8 @@
  */
 import { expandEvlm } from './expand.js';
 import { component } from './catalog.js';
+import { REFERENCE_NETS } from './language.js';
+import { checkSignalNames } from './checks.js';
 
 /** What the Fast Sim does not run yet: the kinds of E116 this compiler gives, each with its message. */
 export const ENGINE_LIMITS = Object.freeze(['library', 'language', 'unknown', 'phasor', 'size', 'port', 'system', 'analysis']);
@@ -111,7 +113,20 @@ class Compiler {
     out.states = { ...m.states };
     if (m.probes.length) out.probes = m.probes.map((p) => ({ name: p.name, net: p.net, ...(p.vars ? { vars: p.vars } : {}) }));
     // checks are read after the run (evlm/checks.js); an argument written as an expression goes as its text, evaluated in the run's workspace
-    if (m.checks?.length) out.checks = m.checks.map(({ source, ...c }) => ({ ...mapValues(c, (v) => (isObj(v) && 'expr' in v ? v.expr : v)), ...(source?.line ? { line: source.line } : {}) }));
+    // `at`: a net a check reads, as a pin on it (a drawn model has no net names; the runner records that pin with a hidden probe)
+    const pinOn = (name) => {
+      const head = name.split('.')[0];
+      if (name.includes('.')) return idOfName.has(head) && idOfName.get(head) !== head ? `${idOfName.get(head)}.${name.slice(head.length + 1)}` : undefined;
+      if (REFERENCE_NETS.includes(name) || m.probes.some((p) => p.name === name)) return undefined;
+      const e = (m.nets?.[name]?.endpoints ?? []).find((x) => x.component && m.components.find((c) => c.name === x.component)?.origin === 'catalog');
+      return e ? `${idOfName.get(e.component)}.${e.pin}` : undefined;
+    };
+    if (m.checks?.length) {
+      out.checks = m.checks.map(({ source, ...c }) => {
+        const at = Object.fromEntries(checkSignalNames(c).map((n) => [n, pinOn(n)]).filter(([, v]) => v));
+        return { ...mapValues(c, (v) => (isObj(v) && 'expr' in v ? v.expr : v)), ...(Object.keys(at).length ? { at } : {}), ...(source?.line ? { line: source.line } : {}) };
+      });
+    }
     const script = (t) => (t ? `${t.replace(/\s+$/, '')}\n` : '');
     out.scripts = { init: script(m.code.init), functions: script(m.code.functions), post: script(m.code.post) };
     if (m.simulation) { const { type, ...rest } = m.simulation; void type; out.simulation = rest; } else out.simulation = {};
