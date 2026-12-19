@@ -51,9 +51,10 @@ Janela de parâmetros (resto da etapa 7): o inspetor de uma instância de submod
 unidade e faixa para o resto; rótulo, grupos com título e `when` avaliado ao editar. O seletor Contínuo | Discreto para um parâmetro de
 período (`param(inherit)`) e as abas por grupo ficam para depois; hoje o período é um campo de texto e os grupos são títulos.
 
-Evolução registrada dos `checks` (revisão da #532, sem data): `target` opcional em `settle`, com a última amostra como referência padrão e,
-com `target` explícito, reprovação quando o sinal não fica na faixa até o fim; e extremos (`peak`, `overshoot`, `steady`) medidos antes da
-decimação, no próprio motor, para não perder picos mais curtos que o intervalo de gravação.
+Evolução registrada dos `checks` (revisão da #532, sem data): extremos (`peak`, `overshoot`, `steady`) medidos antes da decimação, no
+próprio motor, para não perder picos mais curtos que o intervalo de gravação. O `target` opcional de `settle`, da mesma revisão, já existe.
+Revisão da #533: uma tolerância absoluta `atol` somada à relativa, `abs(y - target) <= atol + within*abs(target)` em `settle` (e com `tol`
+em `mean` e `rms`), para referências nulas ou pequenas sem o caso especial de hoje (`within` absoluto quando a referência é 0).
 
 ## Contrato dos blocos programáveis
 
