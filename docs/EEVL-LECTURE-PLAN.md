@@ -266,7 +266,7 @@ específicos; o que está abaixo sobre implementação é inferência a partir d
 | Mestres, layouts, placeholders que herdam, temas com esquema de cor e de fonte | Referência para o modelo de temas e, depois, de mestres (9.1.4). |
 | Recorte de imagens e **mesclar formas** (união/interseção/subtração) | Referência para o recorte por forma geométrica (9.1.3), inclusive operações booleanas entre formas. |
 | Organizador de slides, miniaturas, animações e *Morph*, caneta | Referência de experiência para 9.1.1 e para animações. |
-| Abrir e salvar `.pptx` | **Não será implementado** (decisão do autor, 19/12/2026): a conversão entre formatos será feita **por IAs**, a partir do formato textual do Lecture (ver 7.3). |
+| Abrir e salvar `.pptx` | **Não está planejado** (decisão do autor, 19/12/2026: a princípio não será feito, sem excluir reavaliação): a conversão entre formatos é feita **por IAs**, a partir do formato textual do Lecture (ver 7.3). |
 | WebAssembly como núcleo | O EEVL já prevê núcleos em WebAssembly ([WASM-KERNELS.md](WASM-KERNELS.md)); um núcleo derivado do DeckCraft é possível em tese, mas exigiria uma cadeia de construção Rust apenas de desenvolvimento, com artefato versionado e verificado. **[Hipótese]**, sem teste. |
 
 **Decisão do autor (19/12/2026): aproveitar ideias.** **Regras para qualquer reaproveitamento de código:** licença por arquivo e dependências
@@ -294,8 +294,8 @@ Ideias a examinar, por área:
 **Cuidados de licença [Hipótese, a verificar]:** o LibreOffice é, pelo que se sabe, licenciado
 sob MPL-2.0 (cópia por arquivo), **não MIT**. Por isso valem as regras de AGENTS.md: o EEVL só
 reaproveita **ideias, comportamentos e formatos documentados**; nenhum código do LibreOffice
-é copiado. O formato ODF é uma especificação aberta, mas a leitura e a escrita de `.odp` **não serão
-implementadas** (decisão do autor, 19/12/2026; ver 7.3). Nomes e marcas do LibreOffice e do PowerPoint não são
+é copiado. O formato ODF é uma especificação aberta, mas a leitura e a escrita de `.odp` **não estão
+planejadas** (a princípio, por decisão do autor em 19/12/2026; ver 7.3). Nomes e marcas do LibreOffice e do PowerPoint não são
 usados no produto.
 
 ## 6. Sessões compartilhadas e o Reveal.js
@@ -475,8 +475,8 @@ Em qualquer caso, o LaTeX é o formato guardado.
 
 ### 7.3 Conversão de e para outros formatos, feita por IAs **[Proposta]**
 
-**Decisão do autor (19/12/2026):** o EEVL **não** terá importadores nem exportadores de `.pptx`
-ou `.odp`. Quem quiser trazer uma apresentação existente ou levar uma aula para outro programa
+**Decisão do autor (19/12/2026):** **a princípio** o EEVL não terá importadores nem exportadores de `.pptx`
+ou `.odp`, sem que isso seja uma proibição: pode ser reavaliado se a conversão por IA se mostrar insuficiente. Quem quiser trazer uma apresentação existente ou levar uma aula para outro programa
 usa **uma IA**, que lê o arquivo de origem e **escreve o documento do Lecture** (ou o inverso)
 pelo formato textual da seção 7 e pelo AI Connection. Motivo: **os professores já têm suas aulas**, geralmente em PowerPoint, PDF ou LibreOffice.
 O caso de uso principal é a **migração**: a IA transforma a aula existente para o formato do
@@ -685,7 +685,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 10. Confirmar que **LaTeX é o formato guardado** para equações, com um conjunto de macros do EEVL a definir.
 11. **Temas:** confirmar o modelo em camadas (9.1.4), se o tema do professor é distribuído com a aula, e o conjunto inicial de temas.
 12. **Recorte:** escopo inicial (retângulo, elipse, polígono) e se vale também para quadros de simulador (9.1.3).
-13. **DeckCraft e LibreOffice Impress: decidido** em 19/12/2026 — **aproveitar ideias**, não código (5.3 e 5.4). Importar e exportar `.pptx`/`.odp` **não será implementado**: a conversão fica com as IAs (7.3).
+13. **DeckCraft e LibreOffice Impress: decidido** em 19/12/2026 — **aproveitar ideias**, não código (5.3 e 5.4). Importar e exportar `.pptx`/`.odp` **não está planejado** (a princípio): a conversão fica com as IAs (7.3).
 
 ### 12.2 Limitações desta investigação
 
