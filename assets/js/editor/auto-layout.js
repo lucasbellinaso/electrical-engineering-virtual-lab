@@ -1,4 +1,4 @@
-// Shared automatic layout + routing of editor documents (docs/VISUAL-EDITOR.md "Auto-layout", docs/FAST-SIM-TEXT.md section 7).
+// Shared automatic layout + routing of editor documents (docs/VISUAL-EDITOR.md "Auto-layout", docs/FAST-SIM-TEXT.md section 4).
 // Pure module (no DOM, no domain knowledge): given an editor registry (descriptors with port offsets) and a NETLIST (components with
 // port -> net name) it produces an `eevl-editor-document` whose nets, computed by the editor's own `computeNets`, are exactly the
 // netlist's connectivity (asserted; a mismatch throws). It can also work incrementally on top of a previous document.

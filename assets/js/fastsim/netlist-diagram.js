@@ -126,5 +126,12 @@ export function buildDiagram({ model, previous = null, subs = {}, router = 'grid
     if (router === 'pair') throw e;
     try { r = run('pair'); extra = [`grid layout failed (${e.message}); simple routing used`]; } catch { throw e; }
   }
+  // with a stored drawing, the components keep the order of the text (the layout appends ground symbols after the rest), so saving
+  // the model again gives the same text
+  if (fromWiring && r.document?.components) {
+    const order = new Map(fromWiring.components.map((c, i) => [c.id, i]));
+    const at = (c) => order.get(c.id) ?? Infinity;
+    r.document.components = r.document.components.map((c, i) => [c, i]).sort((a, b) => (at(a[0]) - at(b[0])) || (a[1] - b[1])).map(([c]) => c);
+  }
   return { diagram: r.document, stats: r.stats, warnings: [...r.warnings, ...extra] };
 }
