@@ -5,7 +5,8 @@ ainda não é lida por nenhum aplicativo; o Fast Sim lê hoje a forma anterior, 
 Página de demonstração com cores: `experiments/evlm-demo/index.html`. Exemplos completos: [examples/pll_lab.evlm](examples/pll_lab.evlm) e
 [examples/buck_isr.evlm](examples/buck_isr.evlm).
 
-Este texto também é o guia para IAs que escrevem modelos: as regras abaixo bastam para produzir um arquivo válido.
+Este texto também é o guia para IAs que escrevem modelos: as regras abaixo bastam para produzir um arquivo válido. O plano de
+implementação está em [PLANO.md](PLANO.md).
 
 ## 1. Regras de ouro (para quem escreve, pessoa ou IA)
 
@@ -166,8 +167,10 @@ end
   se resolve primeiro numa cerca do próprio modelo, depois em `files`.
 - Links: `https://...`, `github:dono/repo@versão/caminho` (público, ou privado com `auth='github'`) e link público do Google Drive.
   `raw.githubusercontent.com` funciona direto no navegador, sem GitHub Pages.
-- `@main` acompanha a última versão; `@v1.2` ou um commit congela, e aí `sha256=` trava o arquivo testado (a página o escreve ao
-  salvar e avisa quando o arquivo do link mudou). O resultado da simulação registra o commit exato usado. Antes de baixar de um site
+- `@main` acompanha a última versão; `@v1.2` ou um commit congela, e aí `sha256=` trava o arquivo testado. A página escreve
+  `commit=` e `sha256=` ao salvar e registra no resultado o commit exato usado.
+- **Versão nova:** quando o `@main` tem commit mais novo que o gravado, uma faixa mostra o que mudou, com **Atualizar**, **Manter a
+  versão atual**, **Ver mudanças** (compare do GitHub) e **Comparar versões** (simula as duas e abre na aba Comparar, com os checks). Antes de baixar de um site
   novo, a página pergunta. "Salvar como pacote único" troca os links por cercas com o conteúdo, para provas offline.
 - Detalhes, Google Drive incluído, em [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md).
 

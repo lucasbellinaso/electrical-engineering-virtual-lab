@@ -119,8 +119,8 @@ end
 - **Formas de link:** `https://...` (qualquer site); `github:dono/repositório@versão/caminho`, atalho para `raw.githubusercontent.com`
   (público) ou para a API do GitHub (privado, com `auth='github'`); link público do Google Drive.
 - **Acompanhar ou congelar:** cada referência escolhe.
-  - `@main` (ou outro ramo) **acompanha** a última versão: mesclou uma PR no controlador, todos simulam com ele na próxima vez. Sem
-    `sha256=`, para não avisar a cada mudança.
+  - `@main` (ou outro ramo) **acompanha** a última versão: mesclou uma PR no controlador, todos podem passar a simular com ele.
+    A página escreve ao salvar o commit em uso (`commit='a1b2c3d'`), como uma trava, e avisa quando há um mais novo (abaixo).
   - `@v1.2` ou um commit **congela** uma versão, para um artigo ou uma prova em que o resultado não pode mudar. Aqui `sha256=` trava o
     arquivo testado: a página o escreve ao salvar (ninguém o digita) e avisa, sem trocar nada sozinha, quando o arquivo do link não bate
     mais; a pessoa escolhe entre a cópia guardada e a versão nova.
@@ -138,6 +138,18 @@ end
 | Outro site | Depende do site | Se o navegador bloquear, a página explica e oferece abrir o arquivo baixado à mão, mantendo o link e o hash. |
 
 O `.evlm` guarda o link como a pessoa colou; a conversão do Drive e do atalho `github:` é feita só na hora de baixar.
+
+#### Aviso de versão nova
+Ao abrir e antes de simular, o Fast Sim confere se cada referência que acompanha um ramo (`@main`) tem commit mais novo que o gravado:
+pela API do GitHub (o mesmo token, se for privado) ou, num link comum, pelo cabeçalho `ETag` e pelo hash. As consultas ficam guardadas
+por alguns minutos, para respeitar o limite de consultas da API. Se há versão nova, aparece uma faixa com o bloco que mudou, a mensagem
+do commit, o autor e a data, e quatro opções:
+
+- **Atualizar:** passa a usar o commit novo e marca o arquivo como modificado (o `commit=` muda ao salvar).
+- **Manter a versão atual:** continua no commit gravado; a faixa não volta para esse mesmo commit.
+- **Ver mudanças:** abre o compare do GitHub entre os dois commits.
+- **Comparar versões:** simula com o commit gravado e com o novo e abre os dois resultados na aba **Comparar** do Fast Sim, sobrepostos
+  e rotulados pelos hashes curtos, com os `checks` de cada um (✓ ou ✗). Assim dá para ver as duas simulações antes de decidir.
 
 #### Abrir um `.evlm` por link
 - **Fast Sim > Abrir > Abrir de link:** aceita os mesmos links (`https://...`, `github:dono/repo@versão/caminho`, Google Drive). Um
@@ -253,7 +265,7 @@ Lucas escolheu:
 
 ## 5. O que muda na implementação
 
-O leitor e o impressor do Fast Sim ([text-model.js](../../assets/js/fastsim/text-model.js)) passam a falar a forma nova numa PR
-própria, depois desta decisão. Como o Fast Sim ainda é experimental, a forma antiga pode deixar de ser lida.
-A PR #483 (salvar e abrir `.evlm` com fios, desenhos e análise) usa a forma antiga; ela pode entrar como está e ser convertida
-junto com o resto.
+O plano, em PRs pequenas e na ordem, está em [PLANO.md](PLANO.md). O leitor e o impressor do Fast Sim
+([text-model.js](../../assets/js/fastsim/text-model.js)) passam a falar a forma nova; como o Fast Sim ainda é experimental, a forma
+antiga deixa de ser lida. A PR #483 (salvar e abrir `.evlm` com fios, desenhos e análise) usa a forma antiga; ela pode entrar como está
+e ser convertida junto com o resto.
