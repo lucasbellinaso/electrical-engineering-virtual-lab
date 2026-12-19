@@ -384,13 +384,14 @@ Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos
 
 ## 4. Validação e erros comuns
 
-O validador lê o modelo sem simular e aponta cada problema com código, linha, coluna e uma correção. Exemplo:
+O validador lê o modelo sem simular e aponta cada problema com código, linha, coluna, o nome mais parecido e o que o componente
+aceita. Exemplo, para `R1 = resistor(p=vo, n=gnd, r=10)`:
 ```
-E104 — linha 23, coluna 28: propriedade desconhecida 'resistance' em resistor.
-Você quis dizer 'R'?   Assinatura: resistor(p, n, R)
-Correção: R1 = resistor(p=vo, n=gnd, R=10)
+E104 · linha 23, coluna 31: Propriedade desconhecida r em resistor. Você quis dizer R? Disponíveis: p, n, R, symbolStyle, measure.
 ```
-A lista completa de códigos está em [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md). Os nomes de componentes, pinos e parâmetros
+A lista completa de códigos está em [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md). O validador é a função
+`validateEvlm(texto)` de `assets/js/evlm/validate.js`; a página de demonstração o roda no botão Conferir modelo. Ele também
+confere os `requirements` com os valores padrão: um que não vale dá E115 com a mensagem do `require`. Os nomes de componentes, pinos e parâmetros
 vêm de um catálogo único, gerado das definições do editor, que também alimenta a janela de propriedades, o autocompletar e a ajuda.
 
 

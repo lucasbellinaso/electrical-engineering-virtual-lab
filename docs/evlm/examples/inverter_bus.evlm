@@ -8,23 +8,21 @@ model inverter_bus
   parameters
     Vdc = param(400, unit='V', min=0, label='Tensão do barramento CC')
     Vll = param(220, unit='V', min=0, label='Tensão de linha da rede (rms)')
-    fsw = param(20e3, unit='Hz', min=1, label='Frequência de chaveamento')
-    Ts = param(inherit, unit='s', label='Período do controle')
+    Tmax = param(100, unit='°C', label='Temperatura de proteção')
   end
 
   netlist
     GRID = vsine3(a=ga, b=gb, c=gc, n=gnd, Vll=Vll, f=60)
+    VA = voltmeter(p=ga, n=gnd, v=va)
+    VB = voltmeter(p=gb, n=gnd, v=vb)
+    VC = voltmeter(p=gc, n=gnd, v=vc)
+    VABC = mux(u1=va, u2=vb, u3=vc, y=vabc, n=3)
     PLL1 = pll(abc=vabc, theta=theta, f=fgrid)
-    VM = voltmeter(p=ga, n=gnd, v=va)
-    M = bus(  % agrupa sinais de tamanhos e significados diferentes
-      vabc=vabc,
-      iabc=iabc,
-      Vdc=vdc_meas,
-      theta=theta,
-      temperature=Tj,
-      fault=fault,
-    )
-    CTRL = controller(measurements=M, reference=iref, gates=gates)
+    VDC = constant(y=vdc_meas, value=Vdc)  % esboço: no inversor completo, a medição do barramento CC
+    % o barramento agrupa sinais de tamanhos e significados diferentes
+    M = bus(vabc=vabc, iabc=iabc, Vdc=vdc_meas, theta=theta, temperature=Tj, fault=fault)
+    IREF = constant(y=iref, value=[10 0])
+    CTRL = controller(measurements=M, reference=iref, vdq=vdq, Tmax=Tmax)
   end
 
   % --- submodelo: o controlador lê os campos do barramento pelo nome ---
@@ -32,12 +30,18 @@ model inverter_bus
     ports
       measurements = input(type=bus)  % reservado: tipo da porta
       reference = input(size=2)
-      gates = output(size=6, type=bool)
+      vdq = output(size=2)
+    end
+    parameters
+      Kp = param(0.5, label='Ganho do controle de corrente')
+      Tmax = param(100, unit='°C', label='Temperatura de proteção')
     end
     netlist
       DQ = abc2dq(abc=measurements.iabc, theta=measurements.theta, dq=idq)
       ERR = sum(u1=reference, u2=idq, y=e, signs='+-')
-      PROT = compare(u1=measurements.temperature, u2=100, y=hot)
+      PI = gain(u=e, y=vdq, K=Kp)
+      TMAX = constant(y=tmax, value=Tmax)
+      PROT = compare(a=measurements.temperature, b=tmax, y=hot)
     end
   end
 
