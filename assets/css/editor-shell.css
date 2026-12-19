@@ -296,6 +296,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-field input[aria-invalid=true]{border-color:#ba3535}.eev-unit{color:var(--muted)}
 .eev-field.eev-check{display:flex;align-items:center;gap:8px;margin-bottom:4px}.eev-field.eev-check input{width:18px;height:18px;margin:0}
 .eev-field-origin{display:flex;flex-wrap:wrap;gap:2px 12px;margin:0;font-size:11px;color:var(--muted)}.eev-field-origin[hidden]{display:none}.eev-origin-text{color:var(--ink);font-variant-numeric:tabular-nums}.eev-origin-go{min-width:28px;min-height:24px;padding:0 6px;line-height:1}
+.eev-param-group{margin:12px 0 6px;font-size:12px;font-weight:600;color:var(--muted,inherit);border-bottom:1px solid var(--line);padding-bottom:2px}.eev-param-group[hidden]{display:none}
 .eev-field-error{color:#ba3535;font-size:11px;min-height:0}[data-theme=dark] .eev-field-error{color:#ff9a9a}
 .eev-actions{display:flex;gap:8px;margin-top:6px}
 .eev-actions .eev-help{margin-right:auto}   /* the one Help button of the form: at the left of OK / Apply / Close */

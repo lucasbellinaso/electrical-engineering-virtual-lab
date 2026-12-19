@@ -160,6 +160,12 @@ netlist de novo; os outros parâmetros só mudam valores e não reconstroem o mo
 
 - `group` é a aba ou o grupo da janela; `when` é uma condição sobre outros parâmetros (`when=method=='dsogi'`) e o campo só aparece
   quando ela vale.
+- **Na janela de uma instância** (o inspetor de `X1 = meu_bloco(...)` no Fast Sim, `assets/js/fastsim/param-window.js`): cada `param` do
+  submodelo vira um campo com o `label` (ou o nome), a unidade e o controle da tabela acima; os parâmetros sem `group` vêm primeiro e cada
+  grupo ganha um título; `when` é avaliado com os valores da janela enquanto se edita (uma condição que não dá para avaliar, como uma
+  expressão de outro parâmetro, mostra o campo); `min` e `max` são conferidos quando o campo tem um número (uma expressão fica para a
+  simulação). Um texto fica entre aspas no modelo (`method='dsogi'`) e chega ao `init` e ao submodelo como texto; `inherit` e
+  `continuous` chegam como a própria palavra.
 - `const` só existe em `constants`; `param` só em `parameters`. O leitor recusa a linha no lugar errado
   com uma mensagem clara (ex.: "`const` não pode ficar em `parameters`: mova para `constants`").
 - Cada instância roda o `init` num workspace próprio, com os parâmetros dela.

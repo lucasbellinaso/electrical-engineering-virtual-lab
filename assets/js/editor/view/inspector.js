@@ -36,8 +36,14 @@ export function parseField(schema, raw, numbers) {
     }
     case 'boolean': return {ok: true, value: raw === true || raw === 'true'};
     case 'string': {
-      try { return {ok: true, value: numbers?.parseExpression ? numbers.parseExpression(String(raw), schema) : String(raw)}; }
+      let value;
+      try { value = numbers?.parseExpression ? numbers.parseExpression(String(raw), schema) : String(raw); }
       catch { return {ok: false, key: 'inspector.invalidNumber'}; }
+      // range of a number written as text (a submodel's param(min=, max=)): checked when the text is a plain number, an expression is left to the run
+      const v = schema.range && /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(String(value)) ? Number(value) : NaN;
+      if (Number.isFinite(v) && schema.range.min !== undefined && v < schema.range.min) return {ok: false, key: 'inspector.belowMin', params: {min: fmt(numbers, schema.range.min, schema.unit)}};
+      if (Number.isFinite(v) && schema.range.max !== undefined && v > schema.range.max) return {ok: false, key: 'inspector.aboveMax', params: {max: fmt(numbers, schema.range.max, schema.unit)}};
+      return {ok: true, value};
     }
     default: return {ok: true, value: String(raw)};
   }
@@ -113,7 +119,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
-  let folderFm = null, current = null, fields = new Map(), nameField = null, showName = null, showValue = null, textField = null, posField = null, applying = false, rendered = null, placeRows = [], folderSelect = null, folderRow = null, folderModels = [];
+  let folderFm = null, current = null, fields = new Map(), nameField = null, showName = null, showValue = null, textField = null, posField = null, applying = false, rendered = null, placeRows = [], groupTitles = [], folderSelect = null, folderRow = null, folderModels = [];
 
   const signature = (c) => { const g = groupOf(c); return JSON.stringify([c.id, c.type, c.params, displayOf(c), g ? g.members.map((m) => [m.id, m.params, m.rotation, m.mirror]) : null]); };
   /** The coupled components tied to `comp` (descriptor.link.group), seen as the equivalent transformer: {ids, members, vd, vparams, g} or null. */
@@ -183,13 +189,13 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     function addField(sd, params, name, isGroup) {
       const s = sd.params[name], id = `eev-p-${comp.id}-${name}`, errId = id + '-err';
       // label: `param.<type>.<name>` when a type names a shared parameter differently (Latch / Flip-flop `kind` = Type, a drawing's = Shape), else `param.<name>`
-      const own = `param.${comp.type}.${name}`, label = h('label', {for: id, text: t(own) !== own ? t(own) : t('param.' + name) === 'param.' + name ? name : t('param.' + name)});
+      const own = `param.${comp.type}.${name}`, label = h('label', {for: id, text: s.label ?? (t(own) !== own ? t(own) : t('param.' + name) === 'param.' + name ? name : t('param.' + name))});   // s.label: given by the host (a submodel's param(label=))
       if (s.unit) label.append(h('span', {class: 'eev-unit', text: ` (${s.unit === "ohm" ? "Ω" : s.unit})`}));
       let input;
       const value = params[name];
       // option text: `opt.<type>.<value>` (a type naming the options of its own symbol, e.g. the voltmeter's circle / amplifier / name / signs),
       // then `opt.<param>.<value>` (a value that needs a label of its own for that parameter, e.g. fn = sin), then `opt.<value>`
-      const optText = (o) => [`opt.${comp.type}.${o}`, `opt.${name}.${o}`, 'opt.' + o].map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1] ?? o;
+      const optText = (o) => s.optionLabels?.[o] ?? [`opt.${comp.type}.${o}`, `opt.${name}.${o}`, 'opt.' + o].map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1] ?? o;
       // options that draw the same symbol (`sameSymbol: [[a, b]]`, e.g. the diode's automatic and standard styles): one icon per group, the stored one when it belongs to it
       const shownOptions = s.type === 'enum' ? s.options.filter((o) => { const g = (s.sameSymbol ?? []).find((x) => x.includes(o)); return !g || (g.includes(value) ? o === value : g[0] === o); }) : null;
       if (s.type === 'enum') {
@@ -518,11 +524,20 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       input.addEventListener('input', () => { if (s.type !== 'enum' && s.type !== 'boolean') entry.edited = true; if (validateOne(name).ok) linkFields(name); });
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
       if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', () => { updateVisibility(); const linked = linkFields(name); if (!isGroup) applyChoices(linked); });   // a choice applies at once
-      else if (controlsWhen(sd, s, name)) input.addEventListener('input', updateVisibility);
+      else if (controlsWhen(sd, s, name) || conditionUses(sd, name)) input.addEventListener('input', updateVisibility);
     }
     for (const name of groupNames) addField(grp.vd, grp.vparams, name, true);
     if (grp) form.append(buildPlacement(comp, grp));
-    for (const name of ownNames) addField(d, comp.params, name, false);
+    // a title before each group of a type that groups its parameters (a submodel's param(group=)); it hides with the last of its fields
+    groupTitles = [];
+    let lastGroup;
+    for (const name of ownNames) {
+      const g = d.params[name].group;
+      if (g && g !== lastGroup) { const title = h('h4', {class: 'eev-param-group', text: g}); form.append(title); groupTitles.push({title, names: []}); }
+      if (g) groupTitles.at(-1).names.push(name);
+      lastGroup = g;
+      addField(d, comp.params, name, false);
+    }
     for (const field of fields.values()) field.input.addEventListener('change', () => fieldHintUpdates.forEach(update => update()));
     fieldHintUpdates.forEach(update => update());
     originUpdates.forEach(update => update());
@@ -722,10 +737,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   function closeInspector() { hide(); onMessage(null); container.dispatchEvent(new CustomEvent('eev-inspector-close', {bubbles: true})); }
   /** Component as it would be with the selectors' current values (not yet applied); `group`: the equivalent transformer of a coupled group. */
   const controlsWhen = (d, s, name) => s.type === 'integer' && Object.values(d?.params ?? {}).some((q) => q.when && name in q.when);
+  /** A field named in a condition the host evaluates (`whenExpr`): typing in it shows or hides the others as it goes. */
+  const conditionUses = (d, name) => Object.values(d?.params ?? {}).some((q) => typeof q.whenExpr === 'string' && new RegExp(`(^|[^\\w.])${name}(?![\\w])`).test(q.whenExpr));
   function draftComponent(group = false) {
     const comp = doc.getComponent(current), grp = group ? groupOf(comp) : null;
     const params = {...(grp ? grp.vparams : comp.params)};
-    for (const [name, f] of fields) if (!!f.group === !!grp && (f.s.type === 'enum' || f.s.type === 'boolean')) params[name] = rawOf(f);
+    for (const [name, f] of fields) if (!!f.group === !!grp && (f.s.type === 'enum' || f.s.type === 'boolean' || (!grp && conditionUses(registry.getType(comp.type), name)))) params[name] = rawOf(f);
     for (const [name, f] of fields) if (!!f.group === !!grp && controlsWhen(registry.getType(comp.type), f.s, name)) {   // a count that shows fields (e.g. outputs -> one equation each)
       const n = Number(rawOf(f));
       if (Number.isInteger(n) && n >= f.s.min && n <= f.s.max) params[name] = n;
@@ -748,6 +765,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       } else if (folderFm?.params.includes(name)) f.input.disabled = draft.params[folderFm.key] === folderFm.level;   // BJT / MOSFET: these values belong to the model of the file
       if (!f.active) { f.err.textContent = ''; f.input.setAttribute('aria-invalid', 'false'); }
     }
+    for (const g of groupTitles) g.title.hidden = g.names.every((n) => fields.get(n)?.row.hidden);
   }
   /** Linked parameters of the type (descriptor.derive): the fields that follow the one just edited are filled in right away, before Apply. */
   function linkFields(changed) {

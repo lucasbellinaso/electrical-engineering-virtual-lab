@@ -8,7 +8,8 @@ import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/
 // EEVL Fastsim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createDocument, fromJSON, emptyState, componentPorts} from '../../assets/js/editor/document.js?v=1.1.183';
+import {createDocument, fromJSON, emptyState, componentPorts, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
+import {whenActive} from '../../assets/js/fastsim/param-when.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
@@ -1164,6 +1165,16 @@ async function runSimulation() {
   out.engine = kernelEngine();
   w.postMessage(out);
 }
+/**
+ * Whether a field of the inspector is shown: a submodel instance's field follows the condition of its param (when=, fastsim/param-when.js),
+ * evaluated with the values in the window (the instance's, else the submodel's); any other field follows the `when` of its type.
+ */
+function fieldActive(c, name) {
+  const d = registry.getType(c.type), s = d?.params?.[name];
+  if (!s?.whenExpr) return paramActiveByWhen(d, c.params, name);
+  const values = Object.fromEntries(Object.entries(d.params).map(([k, p]) => [k, c.params?.[k] ?? p.default]));
+  return whenActive(s.whenExpr, values);
+}
 /** Simple C blocks whose code changed since they were compiled (a document holds only their code) are compiled before the run. */
 async function compileSimpleCBlocks(m) {
   let compiler = null;
@@ -1579,7 +1590,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {

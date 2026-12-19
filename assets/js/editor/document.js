@@ -117,6 +117,18 @@ function normalizeParamSchema(name, s, where) {
     }
     if (out.min !== undefined && out.max !== undefined && out.min > out.max) fail('invalid-descriptor', `${where}.${name}: min > max.`);
   }
+  // presentation given by the host for a type it builds (a submodel instance's window, fastsim/param-window.js): the field's label, the title
+  // of its group, a condition the host evaluates (paramActive), the text of each option, and the range of a number written as text
+  if (typeof s.label === 'string' && s.label) out.label = s.label;
+  if (typeof s.group === 'string' && s.group) out.group = s.group;
+  if (typeof s.whenExpr === 'string' && s.whenExpr) out.whenExpr = s.whenExpr;
+  if (s.type === 'enum' && isObj(s.optionLabels)) out.optionLabels = Object.freeze(Object.fromEntries(Object.entries(s.optionLabels).filter(([, v]) => typeof v === 'string')));
+  if (s.type === 'string' && isObj(s.range)) {
+    const r = {};
+    for (const k of ['min', 'max']) if (s.range[k] !== undefined) { if (typeof s.range[k] !== 'number' || !Number.isFinite(s.range[k])) fail('invalid-descriptor', `${where}.${name}: range.${k} deve ser finito.`); r[k] = s.range[k]; }
+    if (r.min !== undefined && r.max !== undefined && r.min > r.max) fail('invalid-descriptor', `${where}.${name}: range min > max.`);
+    out.range = Object.freeze(r);
+  }
   if (s.type === 'string' && s.integer === true) {   // whole number written as text (may be an expression): − / + in the inspector, limits only for the steps
     out.integer = true;
     for (const k of ['min', 'max']) {

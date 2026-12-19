@@ -46,6 +46,11 @@ ocultas), avalia em EEVL Scripts os limites escritos como expressão e as expres
 resultados sob a aba Texto, com a linha de cada um, e no console. A linha de comando, as ferramentas da IA e `simulate()` usam o mesmo
 resultado.
 
+Janela de parâmetros (resto da etapa 7): o inspetor de uma instância de submodelo é montado dos `param` dele
+(`assets/js/fastsim/param-window.js` e `param-when.js`): caixa para `true`/`false`, lista para texto com `choices`, campo de texto com
+unidade e faixa para o resto; rótulo, grupos com título e `when` avaliado ao editar. O seletor Contínuo | Discreto para um parâmetro de
+período (`param(inherit)`) e as abas por grupo ficam para depois; hoje o período é um campo de texto e os grupos são títulos.
+
 Evolução registrada dos `checks` (revisão da #532, sem data): `target` opcional em `settle`, com a última amostra como referência padrão e,
 com `target` explícito, reprovação quando o sinal não fica na faixa até o fim; e extremos (`peak`, `overshoot`, `steady`) medidos antes da
 decimação, no próprio motor, para não perder picos mais curtos que o intervalo de gravação.

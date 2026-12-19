@@ -133,6 +133,23 @@ try {
       assert.equal(saved, await ev(`${H}.evlmDoc.text`));
       assert.equal(await ev(`${H}.textEditor.getText()`), saved);
       console.log(`PASS  ${app}: Simulate writes the diagram into the document, the Text tab and its download are the document that ran`);
+      {   // the window of a submodel instance comes from the param(...) of the submodel (docs/evlm/README.md, `parameters`)
+        const winText = "evlm 1\nmodel top\n  netlist\n    G = ground(p=gnd)\n    X1 = stage(a=n1, method='dsogi', Kp=3)\n    R1 = resistor(p=n1, n=gnd, R=2)\n  end\n  simulation = transient(tStop=1e-4, dt=1e-6)\n\n  model stage\n    ports\n      a = electrical()\n    end\n    parameters\n      show = param(true, label='Show')\n      Kp = param(177.7, unit='V', min=0, max=1000, when=method == 'srf', group='PI', label='Gain')\n      method = param('srf', choices=['srf', 'dsogi'], group='Method', label='Method')\n    end\n    netlist\n      V = vdc(p=a, n=gnd, V=Kp)\n    end\n  end\nend\n";
+        assert.equal(await ev(`${H}.openModelText(${JSON.stringify(winText)}, 'window.evlm').ok`), true, 'a document with a submodel opens');
+        await ev(`${H}.view.selectComponents(['X1']);${H}.view.editParams('X1');true`);
+        const shown = () => ev(`[...document.querySelectorAll('.eev-inspector [data-param]')].filter((i)=>!i.closest('.eev-field').hidden).map((i)=>i.dataset.param+':'+(i.tagName==='SELECT'?'select':i.type)).join(',')`);
+        assert.equal(await shown(), 'show:checkbox,method:select', 'dsogi hides Kp (when=method == srf)');
+        assert.equal(await ev(`[...document.querySelectorAll('.eev-inspector select[data-param=method] option')].map((o)=>o.textContent+'='+o.value).join(',')`), "srf='srf',dsogi='dsogi'", 'the choices, shown without quotes');
+        assert.equal(await ev(`[...document.querySelectorAll('.eev-inspector .eev-param-group')].filter((g)=>!g.hidden).map((g)=>g.textContent).join(',')`), 'Method', 'the PI group has no field shown, so no title');
+        assert.equal(await ev(`document.querySelector('.eev-inspector label[for$="-show"]').textContent`), 'Show', 'the label of the param');
+        await ev(`(()=>{const s=document.querySelector('.eev-inspector select[data-param=method]');s.value="'srf'";s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+        await wait(() => ev(`!!document.querySelector('.eev-inspector [data-param=Kp]') && !document.querySelector('.eev-inspector [data-param=Kp]').closest('.eev-field').hidden`), 'Kp shown with srf');
+        assert.match(await ev(`document.querySelector('.eev-inspector label[for$="-Kp"]').textContent`), /^Gain \(V\)$/);
+        await ev(`(()=>{const i=document.querySelector('.eev-inspector [data-param=Kp]');i.value='2000';i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+        assert.match(await ev(`document.querySelector('.eev-inspector [data-param=Kp]').closest('.eev-field').querySelector('.eev-field-error').textContent`), /1000/, 'out of range: the field says the limit');
+        assert.equal(await ev(`${H}.doc.getComponent('X1').params.method`), "'srf'", 'the choice applies at once, in quotes');
+        console.log(`PASS  ${app}: a submodel instance's window: control by value, labels, groups, condition and range`);
+      }
       // the checks of the document are read after the run (evlm/checks.js) and listed under the Text tab, each with its line
       const ckText = "evlm 1\nmodel rc_checks\n  parameters\n    Vin = param(10, unit='V')\n  end\n  netlist\n    G = ground(p=gnd)\n    V1 = vdc(p=a, n=gnd, V=Vin)\n    R1 = resistor(p=a, n=vo, R=1000)\n    C1 = capacitor(p=vo, n=gnd, C=1e-6)\n  end\n  simulation = transient(tStop=6e-3, dt=1e-6)\n  checks\n    c1 = steady(vo, min=0.98*Vin, max=1.02*Vin, after=5e-3)\n    c2 = peak(vo, max=5)\n  end\nend\n";
       assert.equal(await ev(`${H}.openModelText(${JSON.stringify(ckText)}, 'rc-checks.evlm').ok`), true, 'a document with checks opens');

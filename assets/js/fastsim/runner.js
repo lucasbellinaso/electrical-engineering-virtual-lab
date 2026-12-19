@@ -52,7 +52,15 @@ export function splitArgs(text) {
   if (cur.trim()) out.push(cur.trim());
   return out;
 }
-const asInput = (v) => (isLiteral(v) ? parseLiteral(v) : undefined);
+/** A parameter's value as an input of an init: a numeric literal, or a text in quotes ('srf', with '' for a quote), which the workspace keeps as text. */
+const asInput = (v) => {
+  if (typeof v === 'string') {
+    const m = /^\s*'((?:[^']|'')*)'\s*$/s.exec(v);
+    if (m) return m[1].replace(/''/g, "'");
+    if (/^\s*(inherit|continuous)\s*$/.test(v)) return v.trim();   // a period parameter (param(inherit)) is the word itself
+  }
+  return isLiteral(v) ? parseLiteral(v) : undefined;
+};
 
 /**
  * Ponte síncrona entre blocos script e as funções compiladas do usuário. Cada instância de bloco chama por um contexto de
@@ -147,6 +155,7 @@ async function initStage(flat, params, { loader, log }) {
     if (!ci.ok) throw new Error(fmtErrors(label, ci.errors));
     const ri = await runMain(await loadModule(ci.code, { loader }), createScriptContext(), { inputs });
     if (!ri.ok) throw new Error(fmtErrors(label, [ri.error]));
+    Object.assign(ri.vars, ri.texts ?? {});   // a text parameter ('srf') reaches the submodels, the checks and the workspace as text
     for (const line of ri.output) log(typeof line === 'string' ? line : line.warning ?? '');
     const typeOf = new Map(flat.components.map((c) => [c.id, c.type]));
     mine.forEach(({ p, i }) => {
@@ -282,7 +291,7 @@ async function runChecks(flat, init, sim, extra, { loader }) {
   const baseOf = () => {
     if (base) return base;
     base = { vars: {}, sigs: new Map() };
-    for (const [k, v] of Object.entries(init.initVars ?? {})) if (typeof v === 'number' || Array.isArray(v)) base.vars[k] = v;
+    for (const [k, v] of Object.entries(init.initVars ?? {})) if (typeof v === 'number' || typeof v === 'string' || Array.isArray(v)) base.vars[k] = v;
     const put = (name, y, tt) => {
       const id = name.replace(/[^A-Za-z0-9_]/g, '_');
       if (!IDENT.test(id) || id === 't' || id in base.vars || base.sigs.has(id)) return;

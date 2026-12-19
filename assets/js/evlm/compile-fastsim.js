@@ -54,7 +54,10 @@ const MESSAGES = {
 const say = (lang, kind, params) => (MESSAGES[lang] ?? MESSAGES.en)[kind].replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
 
 /** Literal value of an IR entry for parameters and constants: number, matrix, true/false or text; an expression stays text. */
+/** A text written in quotes stays an expression in quotes ('srf'): the run evaluates a parameter's value, and a bare srf would be a name. */
+const quotedText = (entry) => typeof entry?.value === 'string' && typeof entry.expr === 'string' && /^'.*'$/s.test(entry.expr.trim());
 function literalOf(E, entry) {
+  if (quotedText(entry)) return entry.expr.trim();
   if (entry.value !== undefined) return entry.value;
   try { return E.parseLiteral(entry.expr); } catch { return entry.expr; }
 }
@@ -109,7 +112,10 @@ class Compiler {
     };
     const idOfName = new Map(m.components.map((c) => [c.name, eid(c.name)]));
     out.constants = Object.fromEntries(Object.entries(m.constants).map(([k, e]) => [k, literalOf(this.E, e)]));
-    out.parameters = Object.fromEntries(Object.entries(m.parameters).map(([k, p]) => [k, { value: literalOf(this.E, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.label ? { description: p.label } : {}) }]));
+    // what the parameter window needs (docs/evlm/README.md, `parameters`): the control comes from the value, then range, choices, group, condition
+    out.parameters = Object.fromEntries(Object.entries(m.parameters).map(([k, p]) => [k, { value: literalOf(this.E, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.label ? { description: p.label } : {}),
+      ...(typeof p.min === 'number' ? { min: p.min } : {}), ...(typeof p.max === 'number' ? { max: p.max } : {}), ...(Array.isArray(p.choices) ? { choices: p.choices.map(String) } : {}),
+      ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}) }]));
     out.states = { ...m.states };
     if (m.probes.length) out.probes = m.probes.map((p) => ({ name: p.name, net: p.net, ...(p.vars ? { vars: p.vars } : {}) }));
     // checks are read after the run (evlm/checks.js); an argument written as an expression goes as its text, evaluated in the run's workspace
@@ -136,7 +142,7 @@ class Compiler {
       sources[id] = c.source;
       const ports = Object.fromEntries(Object.entries(c.pins).map(([p, x]) => [p, x.net]));
       if (c.origin === 'submodel') {
-        comps.push({ id, type: this.E.subTypeName(c.type), params: Object.fromEntries(Object.entries(c.params).map(([k, e]) => [k, SUB_INSTANCE_ARGS.includes(k) ? Number(e.value ?? e.expr) : e.value !== undefined && typeof e.value !== 'string' ? e.expr : String(e.value ?? e.expr)])), ports });
+        comps.push({ id, type: this.E.subTypeName(c.type), params: Object.fromEntries(Object.entries(c.params).map(([k, e]) => [k, SUB_INSTANCE_ARGS.includes(k) ? Number(e.value ?? e.expr) : quotedText(e) || (e.value !== undefined && typeof e.value !== 'string') ? e.expr : String(e.value ?? e.expr)])), ports });
         continue;
       }
       const desc = c.origin === 'catalog' ? this.E.types[c.type] : null;
