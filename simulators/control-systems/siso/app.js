@@ -36,6 +36,52 @@ function polyStr(p, v, html = true) {
   return s || '0';
 }
 
+/* ------------------------- LaTeX (KaTeX local) ------------------------- */
+// As fórmulas são escritas primeiro em HTML simples (funciona sem KaTeX) e trocadas pela versão KaTeX
+// quando o módulo local carrega. A matemática é a mesma; só muda a apresentação.
+function texNum(x) {
+  const t = fmt(x);
+  if (t === '∞') return '\\infty';
+  const m = /^(-?[\d.]+)e(-?\d+)$/.exec(t);
+  return m ? `${m[1]}\\cdot 10^{${m[2]}}` : t;
+}
+function polyTex(p, v) {
+  p = ptrim(p);
+  const n = p.length - 1;
+  let s = '';
+  p.forEach((c, i) => {
+    const k = n - i;
+    if (c === 0 && n > 0) return;
+    const neg = c < 0, a = Math.abs(c);
+    const coef = (a === 1 && k > 0) ? '' : texNum(a);
+    const term = k === 0 ? texNum(a) : `${coef}${coef ? '\\,' : ''}${v}${k > 1 ? `^{${k}}` : ''}`;
+    if (s === '') s = (neg ? '-' : '') + term;
+    else s += (neg ? ' - ' : ' + ') + term;
+  });
+  return s || '0';
+}
+const fracTex = (n, d) => `\\dfrac{${n}}{${d}}`;
+const delayTex = (tau) => (tau > 0 ? `\\,e^{-${texNum(tau)}\\,s}` : '');
+
+let katexLib = null;
+const texTargets = new Map();   // id → LaTeX pendente (renderizado quando o KaTeX carregar)
+function setTex(id, latex, html) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  texTargets.set(id, latex);
+  if (katexLib) {
+    try { katexLib.render(latex, el, { throwOnError: false, displayMode: false, output: 'htmlAndMathml' }); return; } catch { /* volta ao HTML */ }
+  }
+  el.innerHTML = html;
+}
+import('../../../assets/vendor/katex/katex.mjs').then((m) => {
+  katexLib = m.default;
+  for (const [id, latex] of texTargets) {
+    const el = document.getElementById(id);
+    if (el) try { katexLib.render(latex, el, { throwOnError: false, displayMode: false, output: 'htmlAndMathml' }); } catch { /* mantém o HTML */ }
+  }
+}).catch(() => { /* sem KaTeX: fica o HTML simples */ });
+
 /* ------------------------- estado da aplicação ------------------------- */
 const PZ_TYPES = {
   'integrator':     { label: 'Integrador',       pole: true,  ord: 1, f: false, z: false },
@@ -101,6 +147,14 @@ let CS = null;    // forma do controlador (sem K)
 let LOC = null;   // lugar das raízes em cache
 let lastGood = { P: null, CS: null };
 
+function factorTex(type, w, zeta, discrete, Ts) {
+  if (!discrete) {
+    if (type === 'integrator' || type === 'differentiator') return 's';
+    if (type === 'real pole' || type === 'real zero') return `\\left(\\dfrac{s}{${texNum(w)}} + 1\\right)`;
+    return `\\left(\\dfrac{s^{2}}{${texNum(w * w)}}${zeta > 0 ? ` + ${texNum(2 * zeta / w)}\\,s` : ''} + 1\\right)`;
+  }
+  return `\\left(${polyTex(factorPoly(type, w, zeta, true, Ts), 'z')}\\right)`;
+}
 function factorStr(type, w, zeta, discrete, Ts) {
   if (!discrete) {
     if (type === 'integrator' || type === 'differentiator') return 's';
@@ -112,7 +166,7 @@ function factorStr(type, w, zeta, discrete, Ts) {
 function computeController() {
   const discrete = P.discrete, Ts = P.Ts;
   const nyq = discrete ? Math.PI / Ts : Infinity;
-  let numF = [], denF = [], zeros = [], poles = [], numS = [], denS = [], order = 0;
+  let numF = [], denF = [], zeros = [], poles = [], numS = [], denS = [], numT = [], denT = [], order = 0;
   const poleRow = [], zeroRow = [];   // linha da tabela de cada raiz (arraste nos gráficos)
   const bad = new Set();
   let err = '';
@@ -126,15 +180,15 @@ function computeController() {
     if (T.z && !(r.zeta >= 0 && r.zeta < 1)) { bad.add(idx); err = 'ζ deve estar entre 0 e 0,999.'; return; }
     const f = factorPoly(r.type, r.w, r.zeta, discrete, Ts);
     const rts = roots(f);
-    const str = factorStr(r.type, r.w, r.zeta, discrete, Ts);
-    if (T.pole) { denF.push(f); poles.push(...rts); rts.forEach(() => poleRow.push(idx)); denS.push(str); order += T.ord; }
-    else { numF.push(f); zeros.push(...rts); rts.forEach(() => zeroRow.push(idx)); numS.push(str); order -= T.ord; }
+    const str = factorStr(r.type, r.w, r.zeta, discrete, Ts), tex = factorTex(r.type, r.w, r.zeta, discrete, Ts);
+    if (T.pole) { denF.push(f); poles.push(...rts); rts.forEach(() => poleRow.push(idx)); denS.push(str); denT.push(tex); order += T.ord; }
+    else { numF.push(f); zeros.push(...rts); rts.forEach(() => zeroRow.push(idx)); numS.push(str); numT.push(tex); order -= T.ord; }
   });
   if (order < 0) {
     err = 'G_c imprópria: há mais zeros que polos. Acrescente polos antes dos zeros.';
     state.ctrl.rows.forEach((r, i) => { if (r.en && !PZ_TYPES[r.type].pole) bad.add(i); });
   }
-  return { num: pprod(numF), den: pprod(denF), zeros, poles, poleRow, zeroRow, numS, denS, err, bad };
+  return { num: pprod(numF), den: pprod(denF), zeros, poles, poleRow, zeroRow, numS, denS, numT, denT, err, bad };
 }
 function Kval() { return state.ctrl.sign * Math.pow(10, state.ctrl.kdb / 20); }
 
@@ -674,14 +728,17 @@ function renderTexts() {
   const v = P.v, K = Kval();
   const Kstr = `${K < 0 ? '−' : ''}${fmt(Math.abs(K))}`;
   const gcHtml = `G<sub>c</sub>(${v}) = ${Kstr} · ${frac(CS.numS.join(' ') || '1', CS.denS.join(' ') || '1')}`;
-  document.getElementById('ctrlTF').innerHTML = gcHtml;
+  const numT = (CS.numT || []).join(''), denT = (CS.denT || []).join('');
+  const ctrlTex = `G_c(${v}) = ${K < 0 ? '-' : ''}${texNum(Math.abs(K))}${numT || denT ? `\\cdot ${fracTex(numT || '1', denT || '1')}` : ''}`;
+  setTex('ctrlTF', ctrlTex, gcHtml);
   const numK = pscale(CS.num, K);
-  document.getElementById('infoGc').innerHTML = `G<sub>c</sub>(${v}) = ${frac(polyStr(numK, v), polyStr(CS.den, v))}`;
+  setTex('infoGc', `G_c(${v}) = ${fracTex(polyTex(numK, v), polyTex(CS.den, v))}`, `G<sub>c</sub>(${v}) = ${frac(polyStr(numK, v), polyStr(CS.den, v))}`);
   const kz = plead(numK) / plead(CS.den);
   document.getElementById('infoGcZpk').innerHTML =
     `zeros: ${CS.zeros.length ? CS.zeros.map(fmtC).join(', ') : '—'}<br>polos: ${CS.poles.length ? CS.poles.map(fmtC).join(', ') : '—'}<br>ganho k (forma zpk): ${fmt(kz)}`;
   const Tn = pprod([numK, P.num, P.fnum]), Td = pprod([CS.den, P.den, P.fden]);
-  document.getElementById('infoT').innerHTML = `T(${v}) = ${frac(polyStr(Tn, v), polyStr(Td, v))}${P.delay > 0 ? ` · e<sup>−${fmt(P.delay)}s</sup>` : ''}`;
+  setTex('infoT', `T(${v}) = ${fracTex(polyTex(Tn, v), polyTex(Td, v))}${delayTex(P.delay)}`,
+    `T(${v}) = ${frac(polyStr(Tn, v), polyStr(Td, v))}${P.delay > 0 ? ` · e<sup>−${fmt(P.delay)}s</sup>` : ''}`);
   document.getElementById('infoCL').innerHTML = R.cl.map(p => clDesc(p).replace('<br>', ' → ')).join('<br>') || '—';
   const ec = R.ec, stableCL = R.unstable.length === 0 && R.marginal.length === 0;
   document.getElementById('infoErr').innerHTML =
@@ -720,7 +777,9 @@ function renderPlantInfo() {
   let h = `G<sub>p</sub>(${v}) = ${frac(polyStr(P.num, v), polyStr(P.den, v))}`;
   if (P.delay > 0) h += ` · e<sup>−${fmt(P.delay)}s</sup>`;
   if (!(P.fnum.length === 1 && P.fden.length === 1 && P.fnum[0] === P.fden[0])) h += `&nbsp;&nbsp;&nbsp; G<sub>f</sub>(${v}) = ${frac(polyStr(P.fnum, v), polyStr(P.fden, v))}`;
-  document.getElementById('plantTF').innerHTML = h;
+  let tex = `G_p(${v}) = ${fracTex(polyTex(P.num, v), polyTex(P.den, v))}${delayTex(P.delay)}`;
+  if (!(P.fnum.length === 1 && P.fden.length === 1 && P.fnum[0] === P.fden[0])) tex += `\\qquad G_f(${v}) = ${fracTex(polyTex(P.fnum, v), polyTex(P.fden, v))}`;
+  setTex('plantTF', tex, h);
   document.getElementById('plantPZ').innerHTML =
     `polos: ${P.poles.length ? P.poles.map(fmtC).join(', ') : '—'}<br>zeros: ${P.zeros.length ? P.zeros.map(fmtC).join(', ') : '—'}` +
     (P.discrete ? `<br>Nyquist: ${fmtFreq(Math.PI / P.Ts)}` : '');
@@ -1110,7 +1169,7 @@ function run() {
       if (cs.err) {
         setMsg('ctrlMsg', cs.err);
         CS = lastGood.CS && lastGood.CS.discrete === P.discrete && lastGood.CS.Ts === P.Ts ? lastGood.CS : null;
-        if (!CS) { CS = { num: [1], den: [1], zeros: [], poles: [], numS: [], denS: [], bad: cs.bad, discrete: P.discrete, Ts: P.Ts }; }
+        if (!CS) { CS = { num: [1], den: [1], zeros: [], poles: [], numS: [], denS: [], numT: [], denT: [], bad: cs.bad, discrete: P.discrete, Ts: P.Ts }; }
         CS = { ...CS, bad: cs.bad };
       } else {
         setMsg('ctrlMsg', '');

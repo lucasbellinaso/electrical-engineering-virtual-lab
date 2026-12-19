@@ -182,6 +182,13 @@ do app. Teste: `tests/siso-model.test.mjs` executa o script gerado no runtime re
 e confere os polos de malha fechada e a margem de fase em casos contínuos, com Padé, ZOH com atraso
 e discretos.
 
+### Funções de transferência em LaTeX (19/12/2026)
+
+G_p e G_f (aba Planta), G_c com os fatores da tabela (aba Controlador), G_c expandido e T (aba Resultados) são
+renderizados com o KaTeX local (`assets/vendor/katex`), carregado por import dinâmico. Antes de o KaTeX carregar,
+ou se ele falhar, fica a versão em HTML simples de antes. Só a apresentação muda: os números vêm das mesmas
+funções (`fmt`, com notação científica escrita como `·10^{n}`).
+
 ### Erro em regime permanente
 
 A aba Resultados e as métricas mostram o tipo N de T = G_c·G_p·G_f (G_c inclui o ganho K) e as constantes de erro

@@ -179,9 +179,11 @@ aviso quando o erro em regime é lido antes da acomodação. Próximas etapas, n
    pior caso para projetar considerando variações paramétricas. Entregue em 19/12/2026 ([SISO.md](docs/SISO.md#planta-paramétrica-19122026)); próximos passos possíveis: busca
    do pior caso por otimização, sensibilidade das métricas a cada parâmetro e incerteza multiplicativa.
 3. **Nyquist/Nichols** em gráfico separado, aberto opcionalmente.
-4. **Idiomas nativos e LaTeX:** substituir a sobreposição de textos por i18n pt-BR/en/es e
-   renderizar equações com KaTeX.
-5. **Apresentador nativo** no lugar do espelhamento do iframe.
+4. **Idiomas nativos:** substituir a sobreposição de textos por i18n pt-BR/en/es. Adiado por decisão do
+   autor (a sobreposição já traduz o app). As funções de transferência já são renderizadas com KaTeX local
+   desde 19/12/2026 (Gp, Gf, Gc com os fatores, Gc expandido e T), com HTML simples como alternativa.
+5. **Apresentador nativo** no lugar do espelhamento do iframe. Adiado por decisão do autor (o
+   espelhamento atual funciona).
 6. **Validação** com referências independentes (python-control) para margens, raízes e respostas.
 7. **AI Connection:** ferramenta do SISO sobre a API do aplicativo.
 8. **Atraso exato na malha fechada (etapa 2 do atraso no EEVL Scripts):** atrasos internos em `ss`,
