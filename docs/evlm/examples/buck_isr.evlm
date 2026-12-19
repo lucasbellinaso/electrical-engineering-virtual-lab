@@ -61,7 +61,7 @@ model buck_isr
     W2 = wire(X1.vout, VM1.p, via=[480 120])
   end
   drawings
-    TXT1 = note(text={'Controle digital', 'ISR a cada período do PWM'}, size=14, x=200, y=380)
+    TXT1 = note(text=['Controle digital', 'ISR a cada período do PWM'], size=14, x=200, y=380)
     DRW1 = box(width=300, height=140, strokeStyle=dashed, behind=true, x=180, y=260)
   end
 
@@ -84,8 +84,8 @@ model buck_isr
         parameters={Kp: Kp, Ki: Ki},
         Ts=inherit,                            % num subsistema disparado: o tempo entre bordas
       )
-      LIM = c_function(fn=limit, inputs={d0}, outputs={duty}, file='limit.c')
-      OBS = blackbox(inputs={adc}, outputs={est}, file='observer.wasm')
+      LIM = c_function(fn=limit, inputs=[d0], outputs=[duty], file='limit.c')
+      OBS = blackbox(inputs=[adc], outputs=[est], file='observer.wasm')
     end
 
     ```c PI1

@@ -20,11 +20,12 @@ implementação está em [PLANO.md](PLANO.md).
    **Sempre escreva `checks`:** é a prova de que o modelo faz o que promete.
    **Não escreva `layout`, `wires` nem `drawings`**: o desenho é opcional; a página posiciona e roteia sozinha, e a pessoa ajeita e salva.
 4. **Use pinos nomeados** na netlist: `R1 = resistor(p=a, n=gnd, R=1e3)`, nunca posicionais.
-5. **Referências sem aspas, texto com aspas.** Nomes de redes, sinais, parâmetros e funções vão sem aspas (`fn=srf_pll`, `args={P, Ts}`,
+5. **Referências sem aspas, texto com aspas.** Nomes de redes, sinais, parâmetros e funções vão sem aspas (`fn=srf_pll`, `args=[P, Ts]`,
    `out=vo`); só texto livre e nomes de arquivo vão entre aspas simples (`label='Ganho'`, `file='limit.c'`). Assim o validador confere
    cada nome.
-6. **Valores são expressões do EEVL Scripts:** `1e3`, `[1 2; 3 4]` (matriz de números), `sqrt(2)`, `Rs*2`, `true`. Listas de nomes ou
-   de textos usam chaves (`{abc}`, `{'linha 1', 'linha 2'}`); associações, chaves com dois-pontos (`{vo: adc, vref: ref}`). Números
+6. **Valores são expressões do EEVL Scripts:** `1e3`, `[1 2; 3 4]` (matriz de números), `sqrt(2)`, `Rs*2`, `true`. **Toda lista usa
+   colchetes:** de números (`[1 2; 3 4]`), de nomes (`[P, Ts]`) ou de textos (`['srf', 'dsogi']`); numa lista de nomes ou textos
+   cada item fica separado, não é juntado como no EEVL Scripts. Chaves só nas associações dos blocos programáveis (`{vo: adc}`). Números
    em notação científica (`10e3`, não `10k`).
 7. **Palavras no lugar de números mágicos:** `inherit` (herdar o período), `continuous`, `auto` (passo automático), `none`, `inf`, e as
    opções fixas da linguagem (`hold`, `reset`, `rising`, `falling`, `both`, `left`, `right`, `top`, `bottom`). `gnd` e `0` são a
@@ -100,7 +101,7 @@ constants
   k = const(sqrt(2), unit='-', label='Fator de pico')        % protegida: não aparece na janela do bloco
 end
 parameters
-  method = param('srf', choices={'srf', 'dsogi'}, label='Método')
+  method = param('srf', choices=['srf', 'dsogi'], label='Método')
   f1 = param(60, unit='Hz', min=1, max=1000, group='Rede', label='Frequência nominal')
   Kp = param(177.7, unit='rad/s', min=0, when=method == 'srf', group='PI', label='Ganho')
   showLock = param(true, label='Mostrar locked')
@@ -114,7 +115,7 @@ escolhe o controle pelo valor:
 |---|---|
 | número, matriz ou expressão (`60`, `[1 0]`, `2*pi*f1`) | campo numérico, com `min` e `max` |
 | `true` ou `false` | caixa de marcar |
-| texto com `choices={'a', 'b'}` | lista de opções; o valor padrão tem de ser uma delas |
+| texto com `choices=['a', 'b']` | lista de opções; o valor padrão tem de ser uma delas |
 | `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
 | `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
 
@@ -132,7 +133,7 @@ states
   S1 = state([0 0])                      % estado inicial de um bloco script
 end
 probes
-  vo = probe(net=n3, vars={'v', 'i'})    % ponta de prova com nome
+  vo = probe(net=n3, vars=['v', 'i'])    % ponta de prova com nome
 end
 ```
 
@@ -151,7 +152,7 @@ Kpi = [Kp Ki Ts];
 netlist
   V1 = vdc(p=vin, n=0, V=Vdc)
   X1 = conv.buck_stage(vin=vin, g=gate, vout=vo, gnd=0)   % instância de modelo da biblioteca conv
-  CTL = script(fn=pictl, inputs={e}, outputs={d}, args={P, Ts}, Ts=Ts)
+  CTL = script(fn=pictl, inputs=[e], outputs=[d], args=[P, Ts], Ts=Ts)
   PI1 = simple_c(
     inputs={vo: vmeas, vref: ref},     % nome no código C: rede do modelo
     outputs={d: duty},
@@ -163,9 +164,9 @@ netlist
 end
 ```
 - `ID = tipo(pino=rede, ..., parâmetro=valor, ...)`. Parâmetros numéricos são expressões (`R=Rs*2`); de texto, entre aspas.
-- **Blocos programáveis** (`script`, `simple_c`, `c_function`, `blackbox`): `inputs` e `outputs` dão as redes, em lista (`{e}`, na
+- **Blocos programáveis** (`script`, `simple_c`, `c_function`, `blackbox`): `inputs` e `outputs` dão as redes, em lista (`[e]`, na
   ordem dos argumentos da função) ou com nomes (`{vo: vmeas}`, nome usado dentro do código). O número de entradas e saídas sai daí.
-  `parameters={Kp: Kp}` leva parâmetros para dentro do código C; `args={P, Ts}` para a função do script. **`Ts` dentro do código é
+  `parameters={Kp: Kp}` leva parâmetros para dentro do código C; `args=[P, Ts]` para a função do script. **`Ts` dentro do código é
   sempre o período efetivo** (já resolvido o `inherit`; num subsistema disparado, o tempo entre bordas).
 - Tipos: os da biblioteca do Fast Sim ([FAST-SIM.md](../FAST-SIM.md) seção 4), o nome de um submodelo, ou `lib.<modelo>` de uma biblioteca.
 - **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
@@ -299,7 +300,7 @@ wires
   NL1 = net_label('Vbus', x=320, y=120, mirror=true)
 end
 drawings
-  TXT1 = note(text={'linha 1', 'linha 2'}, size=14, x=200, y=380)
+  TXT1 = note(text=['linha 1', 'linha 2'], size=14, x=200, y=380)
   DRW1 = box(width=300, height=140, strokeStyle=dashed, x=180, y=260)
 end
 ```
@@ -339,7 +340,7 @@ vêm de um catálogo único, gerado das definições do editor, que também alim
 | Constante que a pessoa precisa ajustar | Ponha em `parameters`; `constants` ficam fora da janela |
 | Modelo sem `checks`, ou `assert(...)` fora de script | `checks` com `steady`, `peak` ou `expect(...)` |
 | `variants` sem um `case` para cada opção | Um `case` por opção em `choices` |
-| `check(true)`, `choice('a', 'b')`, `sample(-1)` | `param(true)`, `param('a', choices={'a', 'b'})`, `param(inherit)` |
+| `check(true)`, `choice('a', 'b')`, `sample(-1)` | `param(true)`, `param('a', choices=['a', 'b'])`, `param(inherit)` |
 | `bypass=true` em bloco com duas entradas | Só blocos de sinal com uma entrada e uma saída |
 | Bloco contínuo dentro de modelo com `trigger` | Só blocos discretos num subsistema disparado |
 
@@ -369,7 +370,7 @@ model rc_pi
     VM = voltmeter(p=vc, n=gnd, v=y)
     REF = constant(y=r, value=1)
     ERR = sum(u1=r, u2=y, y=e, signs='+-')
-    CTL = script(fn=pi1, inputs={e}, outputs={u}, args={Kp, Ki, Ts}, Ts=Ts)
+    CTL = script(fn=pi1, inputs=[e], outputs=[u], args=[Kp, Ki, Ts], Ts=Ts)
     P1 = probe(u=y, name='vc')
   end
   simulation = transient(tStop=0.02, dt=1e-5)
