@@ -18,6 +18,10 @@ Os cinco parâmetros são ajustados a partir dos quatro pontos de catálogo e do
 
 O segundo modelo usa as expressões fornecidas pelo usuário para corrente, tensão, irradiância e temperatura, com os fatores de forma derivados da ficha de catálogo. Os coeficientes de temperatura podem ser alterados; seus valores iniciais correspondem aos do trecho fornecido. O ajuste empírico não garante reproduzir exatamente os valores STC informados. `R_d` atua somente fora do quadrante gerador. O gráfico exibe apenas o quadrante gerador. A seção de equações apresenta as razões de tensão e corrente em STC, os parâmetros calculados para as condições atuais e as constantes fornecidas, com até 10 algarismos significativos. O parâmetro de tensão da equação não necessariamente é igual à tensão de circuito aberto da curva. IEC 62891:2020 trata de ensaios da eficiência de MPPT; a identificação desta opção não declara conformidade com a norma.
 
+## Componente do Fast Sim
+
+O gerador fotovoltaico do Fast Sim (`pv_generator`, categoria Geradores e máquinas; [FAST-SIM.md](FAST-SIM.md)) usa os mesmos dados de catálogo, os mesmos dois modelos e o mesmo código, que vive em `assets/js/core/photovoltaic.js` (o aplicativo o reexporta de `simulators/renewable-energy/photovoltaic/model.js`). O componente acrescenta a corrente em qualquer tensão (reversa e acima de Voc), o arranjo por `Ns` e `Np` e a escolha entre irradiância e temperatura como parâmetros ou como entradas de sinal. As limitações de cima valem também para ele.
+
 ## Evidências
 
 `scripts/reference/gen_photovoltaic.py` gera `tests/fixtures/photovoltaic-pvlib.json` com pvlib 0.16.1. O ajuste de referência usa estimativas iniciais explícitas para o solucionador SciPy; casos em várias irradiâncias e temperaturas comparam corrente de curto-circuito, tensão de circuito aberto, ponto de máxima potência e pontos da curva. Os testes também cobrem as equações IEC fornecidas, sua inversa, zero irradiância, escala do arranjo e entradas inválidas. Isso é validação numérica de exemplos, não validação por ensaio.

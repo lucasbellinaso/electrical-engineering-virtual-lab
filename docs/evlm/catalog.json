@@ -7345,6 +7345,267 @@
     }
    }
   },
+  "pv_generator": {
+   "category": "machines",
+   "palette": true,
+   "prefix": "PV",
+   "name": {
+    "pt-BR": "Gerador fotovoltaico",
+    "en": "Photovoltaic generator",
+    "es": "Generador fotovoltaico"
+   },
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "pvModel": {
+     "kind": "choice",
+     "default": "desoto",
+     "choices": [
+      "desoto",
+      "iec"
+     ],
+     "label": {
+      "pt-BR": "Modelo",
+      "en": "Model",
+      "es": "Modelo"
+     }
+    },
+    "Voc": {
+     "kind": "number",
+     "default": "49.5",
+     "unit": "V"
+    },
+    "Isc": {
+     "kind": "number",
+     "default": "13.9",
+     "unit": "A"
+    },
+    "Vmp": {
+     "kind": "number",
+     "default": "41.5",
+     "unit": "V"
+    },
+    "Imp": {
+     "kind": "number",
+     "default": "13",
+     "unit": "A"
+    },
+    "alpha": {
+     "kind": "number",
+     "default": "0.045",
+     "unit": "%/°C"
+    },
+    "beta": {
+     "kind": "number",
+     "default": "-0.275",
+     "unit": "%/°C"
+    },
+    "cells": {
+     "kind": "integer",
+     "default": "72",
+     "min": 1,
+     "max": 300
+    },
+    "Ns": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 100,
+     "label": {
+      "pt-BR": "Módulos em série (Ns)",
+      "en": "Series modules (Ns)",
+      "es": "Módulos en serie (Ns)"
+     }
+    },
+    "Np": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 100,
+     "label": {
+      "pt-BR": "Ramos em paralelo (Np)",
+      "en": "Parallel strings (Np)",
+      "es": "Ramas en paralelo (Np)"
+     }
+    },
+    "Rd": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω",
+     "when": {
+      "pvModel": [
+       "iec"
+      ]
+     },
+     "label": {
+      "pt-BR": "Rd (fora do quadrante gerador)",
+      "en": "Rd (outside the generator quadrant)",
+      "es": "Rd (fuera del cuadrante generador)"
+     }
+    },
+    "G": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W/m²",
+     "label": {
+      "pt-BR": "Irradiância (G)",
+      "en": "Irradiance (G)",
+      "es": "Irradiancia (G)"
+     }
+    },
+    "T": {
+     "kind": "number",
+     "default": "25",
+     "unit": "°C",
+     "label": {
+      "pt-BR": "Temperatura da célula (T)",
+      "en": "Cell temperature (T)",
+      "es": "Temperatura de la célula (T)"
+     }
+    },
+    "measure": {
+     "kind": "choice",
+     "default": "",
+     "choices": [
+      "",
+      "v",
+      "i",
+      "vi"
+     ],
+     "label": {
+      "pt-BR": "Medição",
+      "en": "Measurement",
+      "es": "Medición"
+     }
+    }
+   }
+  },
+  "pv_generatorc": {
+   "category": null,
+   "palette": false,
+   "prefix": "PV",
+   "name": {
+    "pt-BR": "Gerador fotovoltaico (entradas G e T)",
+    "en": "Photovoltaic generator (inputs G and T)",
+    "es": "Generador fotovoltaico (entradas G y T)"
+   },
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    },
+    {
+     "id": "G",
+     "kind": "in"
+    },
+    {
+     "id": "T",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "pvModel": {
+     "kind": "choice",
+     "default": "desoto",
+     "choices": [
+      "desoto",
+      "iec"
+     ],
+     "label": {
+      "pt-BR": "Modelo",
+      "en": "Model",
+      "es": "Modelo"
+     }
+    },
+    "Voc": {
+     "kind": "number",
+     "default": "49.5",
+     "unit": "V"
+    },
+    "Isc": {
+     "kind": "number",
+     "default": "13.9",
+     "unit": "A"
+    },
+    "Vmp": {
+     "kind": "number",
+     "default": "41.5",
+     "unit": "V"
+    },
+    "Imp": {
+     "kind": "number",
+     "default": "13",
+     "unit": "A"
+    },
+    "alpha": {
+     "kind": "number",
+     "default": "0.045",
+     "unit": "%/°C"
+    },
+    "beta": {
+     "kind": "number",
+     "default": "-0.275",
+     "unit": "%/°C"
+    },
+    "cells": {
+     "kind": "integer",
+     "default": "72",
+     "min": 1,
+     "max": 300
+    },
+    "Ns": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 100,
+     "label": {
+      "pt-BR": "Módulos em série (Ns)",
+      "en": "Series modules (Ns)",
+      "es": "Módulos en serie (Ns)"
+     }
+    },
+    "Np": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 100,
+     "label": {
+      "pt-BR": "Ramos em paralelo (Np)",
+      "en": "Parallel strings (Np)",
+      "es": "Ramas en paralelo (Np)"
+     }
+    },
+    "Rd": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω",
+     "when": {
+      "pvModel": [
+       "iec"
+      ]
+     },
+     "label": {
+      "pt-BR": "Rd (fora do quadrante gerador)",
+      "en": "Rd (outside the generator quadrant)",
+      "es": "Rd (fuera del cuadrante generador)"
+     }
+    }
+   }
+  },
   "pwm": {
    "category": "logic",
    "palette": true,

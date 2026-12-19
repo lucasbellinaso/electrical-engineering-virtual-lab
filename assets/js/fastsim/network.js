@@ -165,7 +165,7 @@ export function createNetwork(spec) {
       const xs = Array.from(e.x ?? []);
       const tbl = makeTable(xs, Array.from(e.y ?? [], (yy, k) => yy + gmin * xs[k]), `${e.id}`);
       if (tbl.slope.some((s) => !(s >= 0))) throw new Error(`fastsim: ${e.id}: i(v) deve ser não decrescente (inclinação >= 0)`);
-      NRs.push({ ...base, tbl });
+      NRs.push({ ...base, tbl, gmin, bank: !!e.bank });
     } else if (kind === 'C') {
       const value = num(e.value, 'value', e);
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: C deve ser > 0`);
@@ -272,6 +272,7 @@ export function createNetwork(spec) {
   const nrOut = NRs.map((r) => ({ volt: outputIndex.get(`${r.id}.v`), si: r.si, tbl: r.tbl }));
   const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, sw: d.igbt ? swIndexOf.get(d.id) : -1, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
   const varDev = dioList.filter((d) => d.tvar), nvar = varDev.length, varIndexOf = new Map(varDev.map((d, k) => [d.id, k]));
+  const bankNR = NRs.filter((r) => r.bank), nbank = bankNR.length, bankIndexOf = new Map(bankNR.map((r, k) => [r.id, k]));
   const isThy = switchIds.map((id) => !!elementById.get(id).thy);
   let sealed = false;
 
@@ -489,6 +490,8 @@ export function createNetwork(spec) {
     // parâmetros dependentes da temperatura: bins relativos (ron = ron0·(1 + w·rBin), vf = vf0·(1 + w·vBin)); parte da chave de topologia
     const binW = opts.binWidth ?? 0.01;
     const bins = new Int32Array(2 * nvar), lastBins = new Int32Array(2 * nvar);
+    // curve of each NR with `bank` (docs/FAST-SIM.md, gerador fotovoltaico): the id of the curve in use is part of the topology key, so every curve builds its matrices once
+    const nrBin = new Int32Array(nbank), lastNrBin = new Int32Array(nbank), bankSet = new Uint8Array(nbank);
     const dvf = Float64Array.from(dioList, (d) => d.vf);
     const splitQ = Math.max(1, Math.floor(Math.round(1 / (opts.tauQuant ?? 1e-6)) / 64));   // resolução do instante de cruzamento (unidades de dt/nq)
     const xs = new Float64Array(nx), xn = new Float64Array(nx), ys = new Float64Array(ny), y0 = new Float64Array(ny);
@@ -560,15 +563,17 @@ export function createNetwork(spec) {
         if (!changed) for (let k = 0; k < ndio; k++) if (eff[k] !== lastEff[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < nseg; k++) if (segState[k] !== lastSeg[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < bins.length; k++) if (bins[k] !== lastBins[k]) { changed = true; break; }
+        if (!changed) for (let k = 0; k < nbank; k++) if (nrBin[k] !== lastNrBin[k]) { changed = true; break; }
       }
       if (!changed) { st.cacheHits++; return topo; }
-      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins);
+      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins); lastNrBin.set(nrBin);
       let key = '';
       for (let k = 0; k < nsw; k++) key += swNorm[k];
       key += '|';
       for (let k = 0; k < ndio; k++) key += eff[k];
       if (nseg) key += `|${segState.join(',')}`;   // segmentos ativos dos elementos NR/NL/NC fazem parte da topologia
       if (nvar) key += `|T${bins.join(',')}`;     // bins de Ron/Vf dependentes da temperatura também
+      if (nbank) key += `|N${nrBin.join(',')}`;   // curva em uso de cada NR com `bank`
       let t = cache.get(key);
       if (t) { cache.delete(key); cache.set(key, t); st.cacheHits++; topo = t; return t; }
       st.cacheMisses++;
@@ -1047,6 +1052,22 @@ export function createNetwork(spec) {
         const d = varDev[k];
         d.ron = d.ron0 * (1 + binW * rb); d.vf = d.vf0 * (1 + binW * vb);
         dvf[dioIndexOf.get(id)] = d.vf;
+        return true;
+      },
+      /**
+       * Troca a curva do resistor não linear `id` (elemento com `bank`): `curve` = corrente absorvida nos mesmos pontos x da tabela original (a gmin do elemento é somada aqui),
+       * `bin` = identificador da curva (inteiro; a mesma curva deve sempre ter o mesmo identificador, pois ele entra na chave de topologia). Os pontos x não mudam, então o
+       * segmento ativo continua válido. Chamar antes de avançar o passo; devolve se algo mudou.
+       */
+      setNrCurve(id, bin, curve) {
+        const k = bankIndexOf.get(id);
+        if (k === undefined) throw new Error(`fastsim: '${id}' não é um resistor não linear com curva variável (bank)`);
+        if (nrBin[k] === bin && bankSet[k]) return false;
+        const r = bankNR[k], tb = r.tbl;
+        if (!curve || curve.length !== tb.n) throw new Error(`fastsim: ${id}: a curva deve ter ${tb.n} pontos`);
+        for (let j = 0; j < tb.n; j++) tb.y[j] = curve[j] + r.gmin * tb.x[j];
+        for (let j = 0; j < tb.nseg; j++) { tb.slope[j] = (tb.y[j + 1] - tb.y[j]) / (tb.x[j + 1] - tb.x[j]); tb.off[j] = tb.y[j] - tb.slope[j] * tb.x[j]; }
+        nrBin[k] = bin; bankSet[k] = 1;
         return true;
       },
       /** Resolve the right limit after an input jump without advancing time or accumulating losses. */

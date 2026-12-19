@@ -98,6 +98,8 @@ const AC_I = family('phases', [['1', 'isine', 'variant.ac1'], ['2', 'isine2p', '
 const SIGNAL = family('signal', ['constant', 'step', 'pulse', 'sine', 'ramp', 'carrier', 'points', 'random'].map((t) => [t, t, 'variant.signal.' + t]));
 // Synchronous machine: one palette item; the excitation (internal permanent magnets | external field winding) is picked in the properties, keeping the wires (ports by index).
 const SYNC = family('excitation', [['magnets', 'pmsm', 'variant.sync.magnets'], ['field', 'wfsm', 'variant.sync.field']]);
+// PV generator: one palette item; the irradiance and the temperature are properties (`internal`) or two signal inputs (`inputs`), picked in the properties keeping the wires (ports by index).
+const PV_SOURCE = family('conditions', [['internal', 'pv_generator', 'variant.pv.internal'], ['inputs', 'pv_generatorc', 'variant.pv.inputs']]);
 const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
 
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
@@ -388,6 +390,13 @@ def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port
   params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
 def('dc_machine', {prefix: 'MD', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 50), port('m', 'shaft', 60, 30)],
   params: {Ra: num('0.5', 'Ω'), La: num('5e-3', 'H'), k: num('0.5', 'V·s/rad'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
+// ---- photovoltaic generator (docs/FAST-SIM.md): the module datasheet of the photovoltaic app (docs/PHOTOVOLTAIC.md), one of its two models, an array of Ns x Np modules.
+// The terminal is a nonlinear resistor i(v) = -I_pv(v) that generates current out of p. Default values: an illustrative 540 W-class 72-cell module (not a product).
+const pvParams = () => ({pvModel: {type: 'enum', options: ['desoto', 'iec'], default: 'desoto'}, Voc: num('49.5', 'V'), Isc: num('13.9', 'A'), Vmp: num('41.5', 'V'), Imp: num('13', 'A'),
+  alpha: num('0.045', '%/°C'), beta: num('-0.275', '%/°C'), cells: intTxt('72', 1, 300), Ns: intTxt('1', 1, 100), Np: intTxt('1', 1, 100), Rd: {...num('1', 'Ω'), when: {pvModel: ['iec']}}});
+const PV_PORTS = [port('e', 'p', 20, 0), port('e', 'n', 20, 80)];
+def('pv_generator', {prefix: 'PV', variants: PV_SOURCE, cat: 'machines', W: 40, H: 80, ports: PV_PORTS, params: {...pvParams(), G: num('1000', 'W/m²'), T: num('25', '°C')}});
+def('pv_generatorc', {prefix: 'PV', variants: PV_SOURCE, cat: 'variant', W: 40, H: 80, ports: [...PV_PORTS, port('in', 'G', 0, 40), port('in', 'T', 0, 60)], params: pvParams()});
 def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
   params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
     Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss

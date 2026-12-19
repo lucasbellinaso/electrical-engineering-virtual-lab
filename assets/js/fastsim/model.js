@@ -17,6 +17,7 @@ import { createNetwork } from './network.js';
 import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
+import { curveSource } from '../core/photovoltaic.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, diodeLocalization: 'fast', autoEventQuant: false, physicalCoupling: 'explicit', eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false, integration: 'tustin' });
@@ -552,6 +553,12 @@ const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', '
 const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', torque_meter: 'T', speed_meter: 'w', temp_sensor: 'T', heat_meter: 'q' };
 const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 
+/** Gerador fotovoltaico: mensagens dos erros do modelo compartilhado (`assets/js/core/photovoltaic.js`) e condutância mínima somada à tabela (inclinação estritamente positiva na cauda limitada). */
+const PV_ERRORS = { invalid: 'parâmetros inválidos (todos devem ser números finitos; Rd de 0 a 100000 Ω)', datasheet: 'dados de catálogo inconsistentes (0 < Vmp < Voc e 0 < Imp < Isc)',
+  coefficients: 'coeficientes fora da faixa (alpha de 0 a 1 %/°C, beta de −2 a 0 %/°C)', cells: 'cells deve ser inteiro de 1 a 300', environment: 'G deve estar em 0–1400 W/m² e T em −40–100 °C',
+  array: 'Ns e Np devem ser inteiros de 1 a 100', fit: 'o ajuste De Soto não convergiu para estes dados de catálogo', iec: 'as equações IEC não têm solução para estes dados' };
+const PV_GMIN = 1e-9;
+
 /* ----------------------------- tabelas PWL (elementos não lineares) ----------------------------- */
 /** Amostra `f` em n+1 pontos uniformes de [lo, hi] (n segmentos). */
 function sampleGrid(c, f) {
@@ -970,7 +977,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   assignRates(sorted, signals, sim.switchingEvents);
 
   /* 4) redes físicas */
-  const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [] };
+  const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [], pvs: [] };
   const M = { elements: [], probes: [], inputs: [], sensors: [] };
   const T = { elements: [], probes: [], inputs: [], sensors: [] };
   const needSig = (c, port) => {
@@ -1028,6 +1035,18 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'vsine3': {
         const timing = sineTiming(c.params, id), vp = num(c, 'Vll') * Math.sqrt(2 / 3), ph = num(c, 'phase') * Math.PI / 180;
         ['a', 'b', 'c'].forEach((p, k) => E.elements.push({ id: `${id}_${p}`, kind: 'V', a: node(c, p), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...timing, amp: vp, w: 2 * Math.PI * num(c, 'f'), ph: ph - k * 2 * Math.PI / 3, off: 0 }) }));
+        break;
+      }
+      case 'pv_generator': case 'pv_generatorc': {   // docs/FAST-SIM.md, gerador fotovoltaico: resistor não linear i(v) = -I_pv(v), curva do modelo compartilhado do aplicativo fotovoltaico
+        const model = String(c.params.pvModel ?? 'desoto'), withInputs = t === 'pv_generatorc';
+        if (model !== 'desoto' && model !== 'iec') throw new Error(`fastsim: ${id}: pvModel deve ser desoto ou iec`);
+        const input = { voc: num(c, 'Voc'), isc: num(c, 'Isc'), vmp: num(c, 'Vmp'), imp: num(c, 'Imp'), alpha: num(c, 'alpha'), beta: num(c, 'beta'), cells: num(c, 'cells'),
+          series: num(c, 'Ns'), parallel: num(c, 'Np'), rd: num(c, 'Rd'), irradiance: withInputs ? 1000 : num(c, 'G'), temperature: withInputs ? 25 : num(c, 'T') };
+        let src, y0;
+        try { src = curveSource(model, input); y0 = withInputs ? src.curveOfBin(src.binOf(input.irradiance, input.temperature)) : src.exact(input.irradiance, input.temperature); }
+        catch (e) { throw new Error(`fastsim: ${id}: ${PV_ERRORS[e?.message] ?? e?.message ?? e}`); }
+        E.elements.push({ id, kind: 'NR', a: node(c, 'p'), b: node(c, 'n'), x: src.x, y: y0, gmin: PV_GMIN, ...(withInputs ? { bank: true } : {}) });
+        if (withInputs) E.pvs.push({ id, gSig: needSig(c, 'G'), tSig: needSig(c, 'T'), source: src });
         break;
       }
       case 'idc': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'I') }) }); break;
@@ -1313,6 +1332,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       net: eNet, inputs: E.inputs, swSig: eNet.switchIds.map((id) => gates[id]), swInv: eNet.switchIds.map((id) => !!E.inverted?.has(id)),
       sensors: E.sensors.map((s) => ({ sig: s.sig, out: out(eNet, s.probe) })),
       motors: motors.map((m) => ({ ...m, iOut: m.imNames.map((n) => out(eNet, n)), ...(m.iron ? { pfeOut: m.iron.vNames.map((n) => out(eNet, n)) } : {}) })),
+      pvs: E.pvs,
       igbts: igbtList.map((q) => ({ ...q, c: undefined, iOut: out(eNet, `${q.id}.i`), vOut: out(eNet, `${q.id}.v`), gate: eNet.switchIds.indexOf(q.id) })),
     };
   } else if (igbtList.length || motors.length) throw new Error('fastsim: IGBT/motor sem rede elétrica');
