@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {messages, patterns} from '../assets/js/legacy-locales/siso.js';
 
-const html = readFileSync(new URL('../simulators/control-systems/siso/app.html', import.meta.url), 'utf8')
+const html = readFileSync(new URL('../simulators/control-systems/siso/index.html', import.meta.url), 'utf8')
   .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
   .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
 const sourceTextNodes = html.split(/<[^>]*>/).map(value => value.trim()).filter(Boolean);

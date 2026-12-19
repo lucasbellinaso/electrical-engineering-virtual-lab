@@ -1,8 +1,9 @@
 // Browser regression for the second consumer, including static subdirectory hosting.
 export async function runSisoPresenterChecks({ teacher, connect, json, wait, check, assert, base, setOffline }) {
   const url = `${base}/simulators/control-systems/siso/?full=1`;
-  const ready = () => teacher.ev("window.__controlledAtStart && !!window.__sisoPresenter && !document.querySelector('#siso-presenter-btn').disabled && document.querySelector('.legacy-frame').contentDocument.querySelectorAll('.js-plotly-plot').length>0");
-  const sourceValues = "JSON.stringify([...document.querySelector('.legacy-frame').contentDocument.querySelectorAll('input,select,textarea')].map(e=>[e.id,e.value,e.checked]))";
+  // Desde 19/12/2026 o SISO roda na própria página (sem iframe): o espelho captura esta janela.
+  const ready = () => teacher.ev("window.__controlledAtStart && !!window.__sisoPresenter && !document.querySelector('#siso-presenter-btn').disabled && document.querySelectorAll('.js-plotly-plot').length>0");
+  const sourceValues = "JSON.stringify([...document.querySelectorAll('main input,main select,main textarea')].map(e=>[e.id,e.value,e.checked]))";
   let audience, annotation, target;
   try {
     await teacher.cdp('Page.navigate', { url });
@@ -20,7 +21,7 @@ export async function runSisoPresenterChecks({ teacher, connect, json, wait, che
     });
     await check('SISO mirror is passive and does not execute the numerical app', async () => {
       assert(await audience.ev("(()=>{const f=document.querySelector('#mirror-frame');return !f.contentWindow.Plotly && !f.contentDocument.querySelector('script[src*=app]') && !f.contentDocument.querySelector('iframe')})()"), 'app execution copied');
-      assert(await teacher.ev("!!document.querySelector('.legacy-frame').contentWindow.Plotly"), 'source app missing');
+      assert(await teacher.ev("!!window.Plotly && !document.querySelector('iframe.legacy-frame')"), 'source app missing');
     });
     const previewTarget = await json(`/json/new?${encodeURIComponent(`${target.url}&preview=1`)}`, { method: 'PUT' });
     annotation = await connect(previewTarget);
@@ -41,16 +42,15 @@ export async function runSisoPresenterChecks({ teacher, connect, json, wait, che
       await teacher.ev("document.documentElement.lang='en';document.documentElement.dataset.theme='dark';true");
       await wait(() => audience.ev("window.__presenter.snapshot().lang==='en' && window.__presenter.snapshot().theme==='dark'"), 'theme and language');
     });
-    await check('SISO source reload reconnects capture without losing presenter session', async () => {
-      // The original app schedules its first plot in requestAnimationFrame;
-      // initialize the visible source, as a teacher would when reloading it.
+    await check('SISO recalculation updates the mirror in the same session', async () => {
+      // Sem iframe (19/12/2026), a fonte é a própria página: um novo cálculo atualiza o espelho na mesma sessão.
+      // (Recarregar a página com a apresentação aberta pede confirmação ao professor; a reabertura é coberta abaixo.)
       await teacher.cdp('Page.bringToFront');
       await teacher.ev('window.__sisoPresenter.closeAnnotations();true');
-      await teacher.ev("document.querySelector('.legacy-frame').contentWindow.location.reload();true");
-      await wait(() => audience.ev('window.__presenter.snapshot().state.mirror.revision>1'), 'source recapture');
-      try { await wait(ready, 'SISO source reload ready'); }
-      catch (error) { throw new Error(`${error.message}: ${JSON.stringify(await teacher.ev("({controlled:window.__controlledAtStart,button:document.querySelector('#siso-presenter-btn').disabled,url:document.querySelector('.legacy-frame').contentWindow.location.href,plots:document.querySelector('.legacy-frame').contentDocument.querySelectorAll('.js-plotly-plot').length,body:document.querySelector('.legacy-frame').contentDocument.body?.textContent.slice(0,200),errors:window.__csp})"))}; ${JSON.stringify(teacher.events.filter(e=>e.method==='Runtime.exceptionThrown').map(e=>e.params.exceptionDetails.exception?.description))}`); }
-      assert(await teacher.ev('window.__sisoPresenter.snapshot().session') === session, 'session changed on source reload');
+      const rev = await audience.ev('window.__presenter.snapshot().state.mirror.revision');
+      await teacher.ev("window.siso.setPlant({den:'(s + 1)^3'});true");
+      await wait(() => audience.ev(`window.__presenter.snapshot().state.mirror.revision>${rev}`), 'mirror after recalculation');
+      assert(await teacher.ev('window.__sisoPresenter.snapshot().session') === session, 'session changed on recalculation');
     });
     await check('SISO prepares its shared presentation resources on demand', async () => {
       await wait(() => teacher.ev("document.querySelector('.offline-button') && !document.querySelector('.offline-button').disabled"), 'offline control');
@@ -60,7 +60,10 @@ export async function runSisoPresenterChecks({ teacher, connect, json, wait, che
     await check('SISO and presenter reopen when the HTTP server is unavailable', async () => {
       setOffline(true);
       await teacher.cdp('Page.bringToFront');
-      await teacher.cdp('Page.navigate', { url });
+      // Sem iframe, a página de origem é a que navega: encerra a apresentação antes, como o professor faria,
+      // e não espera a resposta de Page.navigate (vem só depois da troca de documento); espera o SISO pronto.
+      await teacher.ev('window.__sisoPresenter.close();true').catch(() => {});
+      teacher.cdp('Page.navigate', { url }).catch(() => {});
       await wait(ready, 'offline SISO', 40000);
       await teacher.ev("document.querySelector('#siso-presenter-btn').click();true");
       const nextSession = await teacher.ev('window.__sisoPresenter.snapshot().session');

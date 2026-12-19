@@ -29,7 +29,6 @@
         "assets/js/core/polynomial.js",
         "assets/js/core/wasm-kernels.js",
         "assets/js/i18n.js",
-        "assets/js/lab.js",
         "assets/js/legacy-i18n.js",
         "assets/js/legacy-locales/bjt-amp.js",
         "assets/js/legacy-locales/bjt-lab.js",
@@ -48,6 +47,7 @@
         "assets/js/presenter/manager.js",
         "assets/js/presenter/messages.js",
         "assets/js/presenter/mirror-entry.js",
+        "assets/js/presenter/mirror-presenter.js",
         "assets/js/presenter/mirror-schema.js",
         "assets/js/presenter/mirror-view.js",
         "assets/js/presenter/mirror.js",
@@ -148,7 +148,8 @@
         "simulators/control-systems/siso/index.html",
         "simulators/control-systems/siso/model.js",
         "simulators/control-systems/siso/presenter.css",
-        "simulators/control-systems/siso/presenter.js"
+        "simulators/control-systems/siso/presenter.js",
+        "simulators/control-systems/siso/shell.js"
       ]
     },
     "buck-steady": {

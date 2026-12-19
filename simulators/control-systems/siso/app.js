@@ -16,7 +16,23 @@ import { messages as LEGACY_MESSAGES } from '../../../assets/js/legacy-locales/s
    frequência, margens); o modelo específico do SISO está em model.js.
    ===================================================================== */
 
-const COLORS = { T: '#257de0', Gp: '#f47230', Gc: '#00b894', cl: '#6a4ce2', ref: '#7a7a7a', dm: '#6a4ce2', dy: '#00b894', du: '#f47230' };
+// Cores dos gráficos por tema (claro/escuro do EEVL: data-theme no <html>). Os objetos são mutados no lugar por
+// applyThemeColors(), para que todo o código de desenho continue lendo COLORS, AX, FAM_LINE e TH.
+const PALETTES = {
+  light: { T: '#257de0', Gp: '#f47230', Gc: '#00b894', cl: '#6a4ce2', ref: '#7a7a7a', dm: '#6a4ce2', dy: '#00b894', du: '#f47230',
+    bg: '#ffffff', text: '#191919', axis: '#555555', grid: '#ececec', zero: '#cfcfcf', line: '#bdbdbd', guide: '#bbbbbb',
+    guide2: '#999999', strong: '#191919', note: '#444444', annBg: 'rgba(255,255,255,0.85)', shade: 'rgba(0,0,0,0.06)',
+    shade2: 'rgba(0,0,0,0.09)', unit: '#888888', ok: '#0a7d24', bad: '#c62828', markerEdge: '#ffffff',
+    fam: 'rgba(37,125,224,0.28)', famPole: 'rgba(106,76,226,0.35)' },
+  dark: { T: '#5aa7f0', Gp: '#ff8a4c', Gc: '#2fd3ad', cl: '#a08bff', ref: '#9aa7b0', dm: '#a08bff', dy: '#2fd3ad', du: '#ff8a4c',
+    bg: '#15232d', text: '#e6eef3', axis: '#a9bac6', grid: '#243642', zero: '#3a5060', line: '#4a6070', guide: '#5b7181',
+    guide2: '#7b909e', strong: '#e6eef3', note: '#c9d6df', annBg: 'rgba(21,35,45,0.88)', shade: 'rgba(255,255,255,0.07)',
+    shade2: 'rgba(255,255,255,0.10)', unit: '#7b909e', ok: '#4cc777', bad: '#ff6b6b', markerEdge: '#15232d',
+    fam: 'rgba(90,167,240,0.35)', famPole: 'rgba(160,139,255,0.45)' },
+};
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+const TH = {};
+const COLORS = {};
 const TWO_PI = 2 * Math.PI, R2D = 180 / Math.PI;
 
 function sup(k) { return k > 1 ? `<sup>${k}</sup>` : ''; }
@@ -456,11 +472,11 @@ function distResponse(sys, discrete, Ts) {
 
 /* ------------------------- gráficos ------------------------- */
 const PCFG = { responsive: true, displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d'] };
-const AX = { gridcolor: '#ececec', zerolinecolor: '#cfcfcf', linecolor: '#bdbdbd', tickfont: { size: 11, color: '#555' }, title: { font: { size: 12, color: '#555' } } };
+const AX = { tickfont: { size: 11 }, title: { font: { size: 12 } } };
 const baseLayout = (title) => ({
   title: { text: title, font: { size: 14 }, x: 0.01, xanchor: 'left' },
-  margin: { l: 58, r: 14, t: 34, b: 95 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff',
-  font: { family: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif', color: '#191919' },
+  margin: { l: 58, r: 14, t: 34, b: 95 }, paper_bgcolor: TH.bg, plot_bgcolor: TH.bg,
+  font: { family: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif', color: TH.text },
   legend: { orientation: 'h', y: -0.2, yanchor: 'top', x: 0, font: { size: 11 } }, hovermode: 'closest',
 });
 function decimate(arrs, maxPts = 5000) {
@@ -476,7 +492,18 @@ function pzMarkers(list, fr, f) {
   return { x: ws.map(w => w * f), mag: ws.map(w => fr(w).db), ph: ws.map(w => fr(w).ph) };
 }
 // Curvas da família num único traço por eixo, separadas por null (leve para o Plotly).
-const FAM_LINE = { color: 'rgba(37,125,224,0.28)', width: 1 };
+const FAM_LINE = { width: 1 };
+function applyThemeColors() {
+  const p = PALETTES[isDark() ? 'dark' : 'light'];
+  Object.assign(TH, p);
+  for (const k of ['T', 'Gp', 'Gc', 'cl', 'ref', 'dm', 'dy', 'du']) COLORS[k] = p[k];
+  Object.assign(AX, { gridcolor: p.grid, zerolinecolor: p.zero, linecolor: p.line });
+  AX.tickfont.color = p.axis; AX.title.font.color = p.axis;
+  FAM_LINE.color = p.fam;
+}
+applyThemeColors();
+// Troca de tema pela barra do EEVL (ou pelo sistema, no modo Auto): novas cores e gráficos redesenhados.
+new MutationObserver(() => { applyThemeColors(); if (P && CS) run(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 function joinCurves(xs, ys) {
   const X = [], Y = [];
   xs.forEach((x, i) => { for (let k = 0; k < x.length; k++) { X.push(x[k]); Y.push(ys[i][k]); } X.push(null); Y.push(null); });
@@ -509,17 +536,17 @@ function plotBode() {
   mk(CS.zeros, 'circle-open', COLORS.Gc, 'zeros Gc', 'zC');
   const shapes = [], ann = [];
   const vline = (w, color, dash) => { for (const [xr, yr] of [['x', 'y domain'], ['x2', 'y2 domain']]) shapes.push({ type: 'line', xref: xr, yref: yr, x0: w * f, x1: w * f, y0: 0, y1: 1, line: { color, width: 1, dash } }); };
-  if (isFinite(R.mg.pm.w)) vline(R.mg.pm.w, '#555', 'dot');
-  if (isFinite(R.mg.gm.w)) vline(R.mg.gm.w, '#999', 'dot');
-  if (P.discrete) vline(Math.PI / P.Ts, '#191919', 'dash');
-  shapes.push({ type: 'line', xref: 'x domain', yref: 'y', x0: 0, x1: 1, y0: 0, y1: 0, line: { color: '#bbb', width: 1 } });
+  if (isFinite(R.mg.pm.w)) vline(R.mg.pm.w, TH.axis, 'dot');
+  if (isFinite(R.mg.gm.w)) vline(R.mg.gm.w, TH.guide2, 'dot');
+  if (P.discrete) vline(Math.PI / P.Ts, TH.strong, 'dash');
+  shapes.push({ type: 'line', xref: 'x domain', yref: 'y', x0: 0, x1: 1, y0: 0, y1: 0, line: { color: TH.guide, width: 1 } });
   const allPh = b.T.map(v => v.ph).concat(b.G.map(v => v.ph)).filter(isFinite);
   const phMin = Math.min(...allPh), phMax = Math.max(...allPh);
-  for (let lv = -180 - 360 * 3; lv <= 540; lv += 360) if (lv >= phMin - 30 && lv <= phMax + 30) shapes.push({ type: 'line', xref: 'x2 domain', yref: 'y2', x0: 0, x1: 1, y0: lv, y1: lv, line: { color: '#bbb', width: 1 } });
+  for (let lv = -180 - 360 * 3; lv <= 540; lv += 360) if (lv >= phMin - 30 && lv <= phMax + 30) shapes.push({ type: 'line', xref: 'x2 domain', yref: 'y2', x0: 0, x1: 1, y0: lv, y1: lv, line: { color: TH.guide, width: 1 } });
   const pmTxt = isFinite(R.mg.pm.pm) ? `MF = ${R.mg.pm.pm.toFixed(1)}° em ${fmtFreq(R.mg.pm.w)}` : 'MF = ∞';
   const gmTxt = isFinite(R.mg.gm.gm) ? `MG = ${R.mg.gm.gm.toFixed(1)} dB em ${fmtFreq(R.mg.gm.w)}` : 'MG = ∞';
-  ann.push({ xref: 'x2 domain', yref: 'y2 domain', x: 0.01, y: 0.02, xanchor: 'left', yanchor: 'bottom', text: `${pmTxt}<br>${gmTxt}`, showarrow: false, align: 'left', font: { size: 11 }, bgcolor: 'rgba(255,255,255,0.85)' });
-  if (P.discrete) ann.push({ xref: 'x', yref: 'y domain', x: Math.log10(Math.PI / P.Ts * f), y: 1, text: 'Nyquist', showarrow: false, xanchor: 'right', yanchor: 'top', font: { size: 10, color: '#555' } });
+  ann.push({ xref: 'x2 domain', yref: 'y2 domain', x: 0.01, y: 0.02, xanchor: 'left', yanchor: 'bottom', text: `${pmTxt}<br>${gmTxt}`, showarrow: false, align: 'left', font: { size: 11 }, bgcolor: TH.annBg });
+  if (P.discrete) ann.push({ xref: 'x', yref: 'y domain', x: Math.log10(Math.PI / P.Ts * f), y: 1, text: 'Nyquist', showarrow: false, xanchor: 'right', yanchor: 'top', font: { size: 10, color: TH.axis } });
   const allMag = b.T.map(v => v.db).concat(b.G.map(v => v.db)).filter(isFinite);
   let mlo = Math.min(...allMag), mhi = Math.max(...allMag);
   mlo = Math.max(mlo, mhi - 200);
@@ -541,14 +568,14 @@ function plotRL() {
   const tr = [], shapes = [], ann = [];
   const d = P.discrete;
   // região de instabilidade
-  if (!d) shapes.push({ type: 'rect', xref: 'x', yref: 'paper', x0: 0, x1: 1e9, y0: 0, y1: 1, fillcolor: 'rgba(0,0,0,0.06)', line: { width: 0 }, layer: 'below' });
+  if (!d) shapes.push({ type: 'rect', xref: 'x', yref: 'paper', x0: 0, x1: 1e9, y0: 0, y1: 1, fillcolor: TH.shade, line: { width: 0 }, layer: 'below' });
   else {
     // quadrado externo num sentido e círculo unitário no sentido oposto → "furo" no círculo
     let path = 'M -1e3,-1e3 L 1e3,-1e3 L 1e3,1e3 L -1e3,1e3 Z M 1,0';
     for (let i = 1; i <= 120; i++) { const th = -TWO_PI * i / 120; path += ` L ${Math.cos(th).toFixed(5)},${Math.sin(th).toFixed(5)}`; }
     path += ' Z';
-    shapes.push({ type: 'path', path, xref: 'x', yref: 'y', fillcolor: 'rgba(0,0,0,0.06)', line: { width: 0 }, layer: 'below' });
-    shapes.push({ type: 'circle', xref: 'x', yref: 'y', x0: -1, x1: 1, y0: -1, y1: 1, line: { color: '#888', width: 1 }, layer: 'below' });
+    shapes.push({ type: 'path', path, xref: 'x', yref: 'y', fillcolor: TH.shade, line: { width: 0 }, layer: 'below' });
+    shapes.push({ type: 'circle', xref: 'x', yref: 'y', x0: -1, x1: 1, y0: -1, y1: 1, line: { color: TH.unit, width: 1 }, layer: 'below' });
   }
   // região desejada a partir dos requisitos
   const os = Number(state.req.os), ts = Number(state.req.ts);
@@ -562,7 +589,7 @@ function plotRL() {
       for (let i = 0; i <= 100; i++) { const b = Math.PI * i / 100; const sr = -z / Math.sqrt(1 - z * z) * b; const m = Math.exp(sr); xs.push(m * Math.cos(b)); ys.push(m * Math.sin(b)); }
       tr.push({ x: xs.concat(xs.slice().reverse()), y: ys.concat(ys.slice().reverse().map(v => -v)), type: 'scatter', mode: 'lines', line: { color: COLORS.cl, width: 1, dash: 'dash' }, name: `ζ = ${z.toFixed(3)}`, hoverinfo: 'skip', showlegend: false });
     }
-    ann.push({ xref: 'paper', yref: 'paper', x: 0.01, y: 0.99, xanchor: 'left', yanchor: 'top', text: `ζ<sub>mín</sub> = ${z.toFixed(3)}${ts > 0 ? `, σ<sub>mín</sub> = ${fmt(4 / ts)}` : ''}`, showarrow: false, font: { size: 11, color: '#444' }, bgcolor: 'rgba(255,255,255,0.85)' });
+    ann.push({ xref: 'paper', yref: 'paper', x: 0.01, y: 0.99, xanchor: 'left', yanchor: 'top', text: `ζ<sub>mín</sub> = ${z.toFixed(3)}${ts > 0 ? `, σ<sub>mín</sub> = ${fmt(4 / ts)}` : ''}`, showarrow: false, font: { size: 11, color: TH.note }, bgcolor: TH.annBg });
   }
   if (ts > 0) {
     if (!d) shapes.push({ type: 'line', xref: 'x', yref: 'paper', x0: -4 / ts, x1: -4 / ts, y0: 0, y1: 1, line: { color: COLORS.cl, width: 1, dash: 'dash' } });
@@ -570,7 +597,7 @@ function plotRL() {
   }
   if (R.family && R.family.count) {
     const pts = R.family.members.flatMap((m) => m.cl);
-    tr.push({ x: pts.map((p) => p[0]), y: pts.map((p) => p[1]), type: 'scatter', mode: 'markers', name: 'polos MF (família)', marker: { size: 5, color: 'rgba(106,76,226,0.35)' }, hovertemplate: 'σ = %{x:.4g}<br>ω = %{y:.4g}<extra>família</extra>' });
+    tr.push({ x: pts.map((p) => p[0]), y: pts.map((p) => p[1]), type: 'scatter', mode: 'markers', name: 'polos MF (família)', marker: { size: 5, color: TH.famPole }, hovertemplate: 'σ = %{x:.4g}<br>ω = %{y:.4g}<extra>família</extra>' });
   }
   let lx = LOC.xs, ly = LOC.ys, lk = LOC.ks;
   if (!HAS_WEBGL && lx.length > 8000) { const st = Math.ceil(lx.length / 8000); const keep = (a) => a.filter((_, i) => i % st === 0); lx = keep(lx); ly = keep(ly); lk = keep(lk); }
@@ -581,7 +608,7 @@ function plotRL() {
   pz(CS.poles, 'x-thin-open', COLORS.Gc, 'polos Gc');
   pz(CS.zeros, 'circle-open', COLORS.Gc, 'zeros Gc');
   const clInfo = R.cl.map(p => clDesc(p));
-  tr.push({ x: R.cl.map(p => p[0]), y: R.cl.map(p => p[1]), text: clInfo, type: 'scatter', mode: 'markers', name: 'polos MF (K atual)', marker: { symbol: 'square', size: 9, color: COLORS.cl, line: { color: '#fff', width: 1.5 } }, hovertemplate: '%{text}<extra>polo MF</extra>' });
+  tr.push({ x: R.cl.map(p => p[0]), y: R.cl.map(p => p[1]), text: clInfo, type: 'scatter', mode: 'markers', name: 'polos MF (K atual)', marker: { symbol: 'square', size: 9, color: COLORS.cl, line: { color: TH.markerEdge, width: 1.5 } }, hovertemplate: '%{text}<extra>polo MF</extra>' });
   // faixa dos eixos
   const ref = P.poles.concat(P.zeros, P.fpoles, P.fzeros, CS.poles, CS.zeros);
   let rmax = 0; for (const r of ref) rmax = Math.max(rmax, Math.hypot(r[0], r[1]));
@@ -600,7 +627,7 @@ function plotRL() {
   }
   const stable = R.unstable.length === 0 && R.marginal.length === 0;
   const stTxt = R.unstable.length ? 'Malha fechada INSTÁVEL' : (R.marginal.length ? 'Malha fechada marginalmente estável' : 'Malha fechada estável');
-  ann.push({ xref: 'paper', yref: 'paper', x: 0.99, y: 0.99, xanchor: 'right', yanchor: 'top', text: (stable ? '✓ ' : '✗ ') + stTxt + (P.padeOrder ? ' (Padé)' : ''), showarrow: false, font: { size: 11, color: stable ? '#0a7d24' : '#c62828' }, bgcolor: 'rgba(255,255,255,0.9)' });
+  ann.push({ xref: 'paper', yref: 'paper', x: 0.99, y: 0.99, xanchor: 'right', yanchor: 'top', text: (stable ? '✓ ' : '✗ ') + stTxt + (P.padeOrder ? ' (Padé)' : ''), showarrow: false, font: { size: 11, color: stable ? TH.ok : TH.bad }, bgcolor: TH.annBg });
   const lay = {
     ...baseLayout('Lugar das raízes'),
     xaxis: { ...AX, range: xr, title: { ...AX.title, text: 'real' } },
@@ -650,11 +677,11 @@ function plotStep() {
   const os = Number(state.req.os), trq = Number(state.req.tr), tsq = Number(state.req.ts);
   const top = os > 0 ? 1 + os / 100 : 1e9;
   const shapes = [];
-  const rect = (x0, x1, y0, y1) => shapes.push({ type: 'rect', xref: 'x', yref: 'y', x0, x1, y0, y1, fillcolor: 'rgba(0,0,0,0.09)', line: { width: 0 }, layer: 'below' });
+  const rect = (x0, x1, y0, y1) => shapes.push({ type: 'rect', xref: 'x', yref: 'y', x0, x1, y0, y1, fillcolor: TH.shade2, line: { width: 0 }, layer: 'below' });
   if (os > 0) rect(0, 1e9, top, 1e9);
   if (trq > 0) rect(trq, 1e9, -1e9, 0.9);
   if (tsq > 0) { rect(tsq, 1e9, 0.9, 0.98); rect(tsq, 1e9, 1.02, top); }
-  shapes.push({ type: 'line', xref: 'x domain', yref: 'y', x0: 0, x1: 1, y0: 1, y1: 1, line: { color: '#999', width: 1, dash: 'dot' } });
+  shapes.push({ type: 'line', xref: 'x domain', yref: 'y', x0: 0, x1: 1, y0: 1, y1: 1, line: { color: TH.guide2, width: 1, dash: 'dot' } });
   const yr = yRange([s.y], -0.05, Math.max(1.15, os > 0 ? top + 0.05 : 1.15));
   const lay = respLayout('Resposta ao degrau (r = 1)', 'y', 'u', s.tf, yr);
   lay.shapes = shapes;
@@ -992,13 +1019,13 @@ function plotNyquist() {
   const fx = R.bode.w.map((w) => w * f);
   tr.push({ x: T.map((p) => p[0]), y: T.map((p) => p[1]), customdata: fx, type: 'scatter', mode: 'lines', name: 'T, ω > 0', line: { color: COLORS.T, width: 2 }, hovertemplate: `Re = %{x:.4g}<br>Im = %{y:.4g}<br>f = %{customdata:.4g} ${fuLabel()}<extra></extra>` });
   tr.push({ x: T.map((p) => p[0]), y: T.map((p) => -p[1]), type: 'scatter', mode: 'lines', name: 'T, ω < 0', line: { color: COLORS.T, width: 1, dash: 'dash' }, hoverinfo: 'skip' });
-  tr.push({ x: [-1], y: [0], type: 'scatter', mode: 'markers', name: 'ponto crítico −1', marker: { symbol: 'x', size: 11, color: COLORS.bad || '#c62828' }, hovertemplate: '−1<extra></extra>' });
+  tr.push({ x: [-1], y: [0], type: 'scatter', mode: 'markers', name: 'ponto crítico −1', marker: { symbol: 'x', size: 11, color: TH.bad }, hovertemplate: '−1<extra></extra>' });
   const circ = Array.from({ length: 121 }, (_, i) => 2 * Math.PI * i / 120);
   const lay = {
     ...baseLayout('Diagrama de Nyquist (malha aberta T)'),
     xaxis: { ...AX, range: [-Rr, Rr], title: { ...AX.title, text: 'real' }, zeroline: true },
     yaxis: { ...AX, range: [-Rr, Rr], title: { ...AX.title, text: 'imaginário' }, scaleanchor: 'x', scaleratio: 1, zeroline: true },
-    shapes: [{ type: 'path', path: 'M ' + circ.map((a) => `${Math.cos(a).toFixed(4)},${Math.sin(a).toFixed(4)}`).join(' L ') + ' Z', xref: 'x', yref: 'y', line: { color: '#bbb', width: 1, dash: 'dot' } }],
+    shapes: [{ type: 'path', path: 'M ' + circ.map((a) => `${Math.cos(a).toFixed(4)},${Math.sin(a).toFixed(4)}`).join(' L ') + ' Z', xref: 'x', yref: 'y', line: { color: TH.guide, width: 1, dash: 'dot' } }],
   };
   Plotly.react('plotNyq', tr, lay, PCFG);
   const ntr = [];
@@ -1010,7 +1037,7 @@ function plotNyquist() {
   const phs = R.bode.T.map((v) => v.ph).filter(isFinite), dbs = R.bode.T.map((v) => v.db).filter(isFinite);
   const crit = [];
   for (let lv = -180 - 360 * 4; lv <= 540; lv += 360) if (lv >= Math.min(...phs) - 90 && lv <= Math.max(...phs) + 90) crit.push(lv);
-  ntr.push({ x: crit, y: crit.map(() => 0), type: 'scatter', mode: 'markers', name: 'ponto crítico (−180°, 0 dB)', marker: { symbol: 'x', size: 11, color: '#c62828' }, hovertemplate: '%{x}°, 0 dB<extra></extra>' });
+  ntr.push({ x: crit, y: crit.map(() => 0), type: 'scatter', mode: 'markers', name: 'ponto crítico (−180°, 0 dB)', marker: { symbol: 'x', size: 11, color: TH.bad }, hovertemplate: '%{x}°, 0 dB<extra></extra>' });
   const dlo = Math.max(Math.min(...dbs), Math.max(...dbs) - 160);
   Plotly.react('plotNic', ntr, {
     ...baseLayout('Diagrama de Nichols (malha aberta T)'),

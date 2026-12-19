@@ -85,9 +85,9 @@
       "author": "Lucas V. Bellinaso",
       "source": "Control Systems/SisoApp - projeto de controladores.html",
       "sourceSha256": "ce1b89602dd8379414b91d67c06e4ec167ef30a4d631de250e3c0a062ac05852",
-      "integrated": "simulators/control-systems/siso/app.html",
+      "integrated": "simulators/control-systems/siso/index.html",
       "documentation": "docs/SISO.md",
-      "notes": "Since 2026-12-19 the integrated SISO evolves (shared core numerics, app.js/model.js, file and API). The supplied original stays byte-identical and is the numerical regression reference (tests/helpers/siso-reference.mjs, tests/siso-model.test.mjs)."
+      "notes": "Since 2026-12-19 the integrated SISO evolves (shared core numerics, app.js/model.js, file and API). Since 2026-12-19 it also runs directly in index.html (no iframe; app.html redirects). The supplied original stays byte-identical and is the numerical regression reference (tests/helpers/siso-reference.mjs, tests/siso-model.test.mjs)."
     },
     {
       "id": "mrac-design",

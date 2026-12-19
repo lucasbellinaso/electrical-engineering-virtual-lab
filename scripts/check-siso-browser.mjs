@@ -58,6 +58,8 @@ async function open(url) {
   const ev = async (expression) => { await front(); const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+  // O SISO segue o idioma do EEVL (desde 19/12/2026 roda direto, com a camada de tradução): as comparações são em pt-BR.
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.setItem('eevl-language','pt-BR')}catch{}" });
   await cdp('Page.navigate', { url });
   const until = async (expr, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await ev(expr)) return; } catch { /* ainda carregando */ } await sleep(50); } throw new Error('tempo esgotado: ' + expr); };
   return { ev, cdp, until, errors, close: () => ws.close() };
@@ -76,7 +78,7 @@ const pickPreset = (i) => `(async()=>{const s=document.getElementById('preset');
 const applyPlant = (plant) => `(async()=>{const s=window.siso; s.reset(); const p=${JSON.stringify('PLANT')}; s.setPlant(JSON.parse(p)); for(let k=0;k<3;k++)await new Promise(r=>requestAnimationFrame(r)); ${readOut}})()`;
 
 try {
-  const ref = await open(base + encodeURI(ORIGINAL)), app = await open(`${base}/simulators/control-systems/siso/app.html`);
+  const ref = await open(base + encodeURI(ORIGINAL)), app = await open(`${base}/simulators/control-systems/siso/index.html`);
   await ref.until(metricsReady); await app.until(metricsReady);
 
   await check('métricas, polos e código MATLAB iguais ao original em todos os exemplos', async () => {
@@ -206,6 +208,7 @@ try {
       return out;})()`);
     assert(r.length >= 10, `exemplos: ${r.length}`);
     for (const e of r) assert(e.ok && e.st === 'stable' && (e.pm === null || e.pm > 20), `${e.name}: ${JSON.stringify(e)}`);
+    // endereço antigo (app.html) redireciona para index.html mantendo ?example=
     const other = await open(`${base}/simulators/control-systems/siso/app.html?example=dc-motor-lead`); await other.until(metricsReady);
     const den = await other.ev(`window.siso.getConfig().plant.den`);
     assert(den === 's(0.5s + 1)', den);
