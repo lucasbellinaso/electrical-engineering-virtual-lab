@@ -201,3 +201,34 @@ end
   const c = text.replace(/S1 = script\(fn=rot, inputs=\[abc\], outputs=\[bca\], args=\[Ts\], Ts=1e-4\)/, 'S1 = simple_c(inputs={x: abc}, outputs={y: bca}, Ts=1e-4)').replace(/```evls functions[^]*?```\n/, '```c S1\n  y = x;\n  ```\n');
   await assert.rejects(run(c), /S1: Simple C Function accepts scalar inputs only/);
 });
+
+test('ports and parameters called i and p reach the code and keep their values (the generated code uses only reserved names)', async () => {
+  const model = (block, code) => `evlm 1
+model names
+  parameters
+    Ki = param(3)
+    Kp = param(5)
+  end
+  netlist
+    A = constant(y=a, value=2)
+    B = constant(y=b, value=7)
+    ${block}
+    P1 = probe(u=y1, name='y1')
+    P2 = probe(u=y2, name='y2')
+  end
+  simulation = transient(tStop=1e-3, dt=1e-5, decimation=1)
+
+  \`\`\`c C1
+  ${code}
+  \`\`\`
+end
+`;
+  // an input called i and an output called p, with a parameter: y1 = p = 3*i + b, y2 = i
+  let { r } = await run(model('C1 = simple_c(inputs={i: a, q: b}, outputs={p: y1, o: y2}, parameters={k: Ki}, Ts=1e-4)', 'p = k * i + q; o = i;'));
+  assert.equal(r.signals.y1.at(-1), 3 * 2 + 7);
+  assert.equal(r.signals.y2.at(-1), 2);
+  // parameters called i and p: y1 = i*x + p = 3*2 + 5, y2 = p - i
+  ({ r } = await run(model('C1 = simple_c(inputs={x: a, z: b}, outputs={y: y1, w: y2}, parameters={i: Ki, p: Kp}, Ts=1e-4)', 'y = i * x + p; w = p - i;')));
+  assert.equal(r.signals.y1.at(-1), 3 * 2 + 5);
+  assert.equal(r.signals.y2.at(-1), 5 - 3);
+});

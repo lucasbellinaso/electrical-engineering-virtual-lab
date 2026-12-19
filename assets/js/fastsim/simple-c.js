@@ -59,7 +59,8 @@ export function simpleCSource(source, nin, nout, inNames='', outNames='', parNam
   const inputs=ins.map((n,i)=>`#define ${n} in[${i}]`).join('\n');
   const outputs=outs.map((n,i)=>`#define ${n} out[${i}]`).join('\n');
   const decl=`static float in[${nin}], out[${nout}], Ts${pars.map((n)=>`, ${n}`).join('')};`;
-  const param=`float *__eevl_param(int i){${pars.length ? `float *p[${pars.length}]={${pars.map((n)=>`&${n}`).join(',')}};return i>=0&&i<${pars.length}?p[i]:0;` : 'return 0;'}}`;
+  // only names with the reserved prefix inside the generated code: a port or parameter called i or p (and its #define) cannot reach it
+  const param=`float *__eevl_param(int __eevl_i){${pars.length ? `float *__eevl_p[${pars.length}]={${pars.map((n)=>`&${n}`).join(',')}};return __eevl_i>=0&&__eevl_i<${pars.length}?__eevl_p[__eevl_i]:0;` : 'return 0;'}}`;
   return `${decl}\n${inputs}\n${outputs}\nfloat *__eevl_inputs(void){return in;} float *__eevl_period(void){return &Ts;} ${param}\nfloat *__eevl_outputs(void){return out;}\nvoid __eevl_step(void){\n${String(source)}\n}\n`;
 }
 /** Translate only diagnostics that refer to the user body; wrapper diagnostics retain their actual line. */
