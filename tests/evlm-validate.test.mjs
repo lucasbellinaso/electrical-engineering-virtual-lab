@@ -92,6 +92,18 @@ test('E106 to E111: names, signal nets, domains, vectors, reference, period', ()
   assert.deepEqual(codes(run(sampled.replace('Z = zoh(u=vb, y=vz, Ts=inherit)', 'S = sampler(u=vb, y=vs, Ts=1e-3)\n    Z = zoh(u=vs, y=vz, Ts=inherit)'))), []);
 });
 
+test('structural counts are whole numbers; bus fields must exist', () => {
+  const arr = BASE.replace("    R = param(10, unit='ohm')\n", "    R = param(10, unit='ohm')\n    N = param(3.5, structural=true)\n")
+    .replace('    G = gain(u=va, y=vb, K=2)\n', '    G = gain(u=va, y=vb, K=2)\n    for k = 1:N\n      RL(k) = resistor(p=a, n=gnd, R=R)\n    end\n');
+  const r = run(arr);
+  assert.deepEqual(r.issues.map((i) => [i.code, i.kind, i.line]), [['E102', 'forNotInteger', 6], ['E102', 'forNotInteger', 13]]);
+  assert.deepEqual(codes(run(arr.replace('param(3.5,', 'param(3,'))), []);
+  const bus = BASE.replace('    G = gain(u=va, y=vb, K=2)\n', '    G = gain(u=va, y=vb, K=2)\n    M = bus(v=va, w=vb)\n    H = gain(u=M.vv, y=vc, K=1)\n');
+  const i = only(bus, 'E106', 13);
+  assert.equal(i.params.did, 'v');
+  assert.deepEqual(codes(run(bus.replace('M.vv', 'M.v'))), []);
+});
+
 test('E112 variants and E115 requirements', () => {
   const variants = BASE.replace("    R = param(10, unit='ohm')\n", "    R = param(10, unit='ohm')\n    mode = param('a', choices=['a', 'b'])\n")
     .replace('  checks\n', "  variants mode\n    case 'a'\n      netlist\n        R2 = resistor(p=a, n=gnd, R=R)\n      end\n  end\n  checks\n");

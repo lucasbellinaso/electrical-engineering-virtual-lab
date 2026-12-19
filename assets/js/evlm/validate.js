@@ -21,6 +21,7 @@ const MESSAGES = {
     wrongSection: '{name} não pode ficar em {section}: mova para {target}.', outsideSection: 'A linha {name} precisa estar numa seção (como parameters ou netlist).',
     wrongModelLine: '{name} = {callee}(...) não é aceito: use {expected}.', analysisTop: 'analysis só fica no modelo principal.',
     forNotStructural: 'O for usa {name}, que não é parâmetro estrutural: declare {name} = param(..., structural=true).',
+    forNotInteger: 'O for conta instâncias: {name} vale {value}; use um número inteiro.',
     missingPin: 'Falta ligar o pino {pin} de {name} ({type}).', pinNotNet: 'O pino {pin} de {name} recebe o nome de uma rede, não um valor; para um valor fixo, use constant.',
     missingValue: '{callee} precisa do valor como primeiro argumento.', unknownArg: 'Propriedade desconhecida {arg} em {type}.',
     positionalPin: 'Os argumentos de {type} são nomeados: escreva pino=rede e parâmetro=valor.', tooManyPositional: '{callee} aceita {max} argumento(s) sem nome; nomeie os demais.',
@@ -44,6 +45,7 @@ const MESSAGES = {
     wrongSection: '{name} cannot be in {section}: move it to {target}.', outsideSection: 'The line {name} must be inside a section (such as parameters or netlist).',
     wrongModelLine: '{name} = {callee}(...) is not accepted: use {expected}.', analysisTop: 'analysis only goes in the main model.',
     forNotStructural: 'The for uses {name}, which is not a structural parameter: declare {name} = param(..., structural=true).',
+    forNotInteger: 'The for counts instances: {name} is {value}; use a whole number.',
     missingPin: 'Pin {pin} of {name} ({type}) is not connected.', pinNotNet: 'Pin {pin} of {name} takes a net name, not a value; for a fixed value, use constant.',
     missingValue: '{callee} needs the value as its first argument.', unknownArg: 'Unknown property {arg} in {type}.',
     positionalPin: 'The arguments of {type} are named: write pin=net and parameter=value.', tooManyPositional: '{callee} takes {max} unnamed argument(s); name the others.',
@@ -67,6 +69,7 @@ const MESSAGES = {
     wrongSection: '{name} no puede estar en {section}: muévalo a {target}.', outsideSection: 'La línea {name} debe estar dentro de una sección (como parameters o netlist).',
     wrongModelLine: '{name} = {callee}(...) no se acepta: use {expected}.', analysisTop: 'analysis solo va en el modelo principal.',
     forNotStructural: 'El for usa {name}, que no es un parámetro estructural: declare {name} = param(..., structural=true).',
+    forNotInteger: 'El for cuenta instancias: {name} vale {value}; use un número entero.',
     missingPin: 'Falta conectar el pin {pin} de {name} ({type}).', pinNotNet: 'El pin {pin} de {name} recibe el nombre de una red, no un valor; para un valor fijo, use constant.',
     missingValue: '{callee} necesita el valor como primer argumento.', unknownArg: 'Propiedad desconocida {arg} en {type}.',
     positionalPin: 'Los argumentos de {type} tienen nombre: escriba pin=red y parámetro=valor.', tooManyPositional: '{callee} acepta {max} argumento(s) sin nombre; nombre los demás.',
@@ -88,7 +91,7 @@ const MESSAGES = {
 };
 const CODE = {
   unknownComponent: 'E101', unknownFunction: 'E101', wrongSection: 'E102', outsideSection: 'E102', wrongModelLine: 'E102', analysisTop: 'E102',
-  forNotStructural: 'E102', missingPin: 'E103', pinNotNet: 'E103', missingValue: 'E103', unknownArg: 'E104', positionalPin: 'E105',
+  forNotStructural: 'E102', forNotInteger: 'E102', missingPin: 'E103', pinNotNet: 'E103', missingValue: 'E103', unknownArg: 'E104', positionalPin: 'E105',
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
   mixedDomains: 'E108', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
@@ -404,6 +407,10 @@ class ModelCheck {
     switch (section) {
       case 'parameters': {
         call.args.forEach((a) => this.checkExpr(a));
+        if (plain(kw('structural')) === 'true' && call.args[0]) {
+          const v = tryEval(call.args[0], this.env());
+          if (typeof v === 'number' && !Number.isInteger(v)) this.add('forNotInteger', call.args[0], { name: s.name, value: v });
+        }
         for (const k of call.kwargs) if (k.name === 'when' || k.name === 'min' || k.name === 'max') this.checkExpr(k.value);
         const choices = kw('choices'), dflt = call.args[0];
         if (choices?.type === 'list' && dflt) {
@@ -446,6 +453,9 @@ class ModelCheck {
       }
       const at = (x) => (x ? tryEval(x, (n) => env[n] ?? lookup(n)) : undefined);
       const a = at(s.range.start), st = s.range.step ? at(s.range.step) : 1, b = at(s.range.stop);
+      for (const [node, v] of [[s.range.start, a], [s.range.step, st], [s.range.stop, b]]) {
+        if (node && typeof v === 'number' && !Number.isInteger(v)) this.add('forNotInteger', node, { name: formatExpr(node), value: v });
+      }
       const values = [a, st, b].every((v) => typeof v === 'number' && Number.isFinite(v)) && st !== 0
         ? Array.from({ length: Math.max(0, Math.min(64, Math.floor((b - a) / st) + 1)) }, (_, i) => a + i * st) : [1];
       for (const v of values) take(s.statements, { ...env, [s.variable]: v });
@@ -529,7 +539,12 @@ class ModelCheck {
     const pin = (k, kind, extra = {}) => {
       const r = this.netName(k.value, env);
       if (!r) { once(() => this.add('pinNotNet', k.value, { pin: k.name, name })); return; }
-      if (r.dotted) { const head = r.net.split('.')[0]; this.refs.add(head); if (!this.buses.has(head) && !this.components.has(head)) once(() => this.add('undefinedName', k.value, { name: head })); }
+      if (r.dotted) {
+        const [head, member] = r.net.split('.');
+        this.refs.add(head);
+        if (!this.buses.has(head) && !this.components.has(head)) once(() => this.add('undefinedName', k.value, { name: head }));
+        else this.checkBusMember(head, member, k.value, once);
+      }
       if (!disabled) endpoints.push({ net: r.net, kind: r.dotted ? '?' : kind, comp: name, pin: k.name, node: k.value, ...extra });
     };
     for (const k of call.kwargs) walk(k.value, (n) => { if (n.type === 'name') this.refs.add(n.name.split('.')[0]); });
@@ -640,6 +655,13 @@ class ModelCheck {
       }
     }
     return { name, s, type: call.callee, endpoints, disabled };
+  }
+  /** A field of a bus written in this netlist must be one of its arguments (a bus port's fields come from outside and are not checked). */
+  checkBusMember(head, member, node, once = (fn) => fn()) {
+    const bus = this.components.get(head);
+    if (bus?.value.callee !== 'bus' || member === undefined) return;
+    const fields = bus.value.kwargs.map((k) => k.name);
+    if (!fields.includes(member)) once(() => this.add('unknownSignal', node, { name: `${head}.${member}`, did: closest(member, fields) ?? undefined }));
   }
   checkFile(v) {
     const f = v.type === 'string' ? v.value : plain(v);
@@ -763,7 +785,7 @@ class ModelCheck {
         const [head, pin] = n.name.split('.');
         this.refs.add(head);
         if (pin !== undefined) {
-          if (this.buses.has(head)) continue;
+          if (this.buses.has(head)) { this.checkBusMember(head, pin, n); continue; }
           const c = this.components.get(head);
           if (!c) { this.add('unknownSignal', n, { name: n.name, did: closest(head, [...this.components.keys()]) ?? undefined }); continue; }
           this.checkPinRef(head, pin, n);

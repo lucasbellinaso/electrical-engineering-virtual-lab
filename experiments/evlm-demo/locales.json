@@ -20,7 +20,9 @@
   "validate": "Conferir modelo",
   "position": "linha {line}, coluna {col}",
   "noIssues": "Nenhum problema encontrado.",
-  "issuesFound": "{errors} erro(s) e {warnings} aviso(s)."
+  "issuesFound": "{errors} erro(s) e {warnings} aviso(s).",
+  "sketch": "esboço",
+  "future": "futuro"
  },
  "en": {
   "title": ".evlm language (proposal)",
@@ -43,7 +45,9 @@
   "validate": "Check model",
   "position": "line {line}, column {col}",
   "noIssues": "No problems found.",
-  "issuesFound": "{errors} error(s) and {warnings} warning(s)."
+  "issuesFound": "{errors} error(s) and {warnings} warning(s).",
+  "sketch": "sketch",
+  "future": "future"
  },
  "es": {
   "title": "Lenguaje .evlm (propuesta)",
@@ -66,6 +70,8 @@
   "validate": "Revisar modelo",
   "position": "línea {line}, columna {col}",
   "noIssues": "No se encontraron problemas.",
-  "issuesFound": "{errors} error(es) y {warnings} aviso(s)."
+  "issuesFound": "{errors} error(es) y {warnings} aviso(s).",
+  "sketch": "boceto",
+  "future": "futuro"
  }
 }

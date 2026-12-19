@@ -42,8 +42,11 @@ async function show(id) {
   catch (e) { editor.setText(''); setState('loadError', {message: String(e?.message ?? e)}); }
   check();
 }
+/** Example labels: the inverter is a sketch (the bus is reserved) and the supervisor is a future section. */
+const TAGS = {inverter_bus: 'sketch', supervisor_futuro: 'future'};
 function applyLanguage() {
   document.documentElement.lang = lang;
+  for (const o of $('example').options) o.textContent = `${o.value}.evlm${TAGS[o.value] ? ` (${tr(TAGS[o.value])})` : ''}`;
   document.querySelectorAll('[data-local]').forEach((n) => { n.textContent = tr(n.dataset.local); });
   editor?.setLabel(tr('editorLabel'));
   if (stateKey) setState(stateKey);

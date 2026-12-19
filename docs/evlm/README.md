@@ -224,12 +224,27 @@ end
 ### Reservado na 1.0: barramentos e tipos nas portas
 O leitor já aceita estas formas, para que modelos escritos hoje continuem válidos; a simulação vem depois.
 ```
-M = bus(vabc=vabc, iabc=iabc, Vdc=vdc_meas, temperature=Tj)   % agrupa sinais com nome (na netlist)
+M = bus(vabc=vabc, iabc=iabc, theta=th, temperature=Tj)       % agrupa sinais com nome (na netlist)
 DQ = abc2dq(abc=M.iabc, theta=M.theta, dq=idq)                % cada campo pelo nome; pode haver barramento dentro de barramento
 measurements = input(type=bus)                                % tipo da porta
 adc = input(type=uint16)                                      % também float32, bool, fixed(16, 12)
 ```
 Exemplo: [inverter_bus.evlm](examples/inverter_bus.evlm).
+
+### Ordem de execução e taxas de amostragem (regra do motor)
+A linguagem diz o que cada bloco calcula e com que período (`Ts`, `inherit`, `trigger`); a ordem em que blocos de taxas diferentes
+rodam quando seus instantes coincidem, e o que um bloco lê de outro de taxa diferente, são regras do motor. Cada motor as declara, e o
+mesmo modelo dá sempre o mesmo resultado no mesmo motor. No Fast Sim ([FAST-SIM.md](../FAST-SIM.md), "Tempo discreto e múltiplas
+taxas"), em cada instante:
+
+1. Saídas de todos os blocos em ordem topológica: um bloco discreto com passagem direta vê a amostra do mesmo instante de quem o alimenta.
+2. Registro dos sinais.
+3. Atualização dos estados dos blocos que amostram nesse instante.
+4. Redes físicas (elétrica, mecânica, térmica).
+
+Entre taxas, quem recebe lê o valor mais recente da entrada. Atraso de cálculo não é implícito: para imitar um microcontrolador que só
+aplica a nova razão cíclica no período seguinte do PWM, escreva o atraso no modelo, com um `delay` de um período ou com a ISR disparada
+por `tick` e a saída com `initial=`.
 
 ### Seções reservadas para o futuro
 `equations` (equações físicas definidas pelo usuário, com `der()`), `events` (eventos e `reinit`), `initial` (inicialização por
