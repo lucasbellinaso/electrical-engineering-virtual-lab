@@ -1,50 +1,153 @@
-% EEVL Fast Sim text model (docs/FAST-SIM-TEXT.md): anti-windup by conditional integration, with the integrator's pause input.
+evlm 1
+% EEVL Fast Sim model in .evlm (docs/evlm/README.md): anti-windup by conditional integration, with the integrator's pause input.
 model anti_windup
-  title en 'Anti-windup with the integrator pause input'
-  title pt-BR 'Anti-windup com a entrada de pausa do integrador'
-  title es 'Anti-windup con la entrada de pausa del integrador'
-  description en 'First-order plant 1/(s+1) with a PI controller and an actuator limited to ±1. Loop A: plain integrator (winds up). Loop B: the integrator is paused while the actuator is saturated (conditional integration), so it does not wind up.'
+  title = text(
+    en='Anti-windup with the integrator pause input',
+    pt_BR='Anti-windup com a entrada de pausa do integrador',
+    es='Anti-windup con la entrada de pausa del integrador',
+  )
+  description = text(
+    en='First-order plant 1/(s+1) with a PI controller and an actuator limited to ±1. Loop A: plain integrator (winds up). Loop B: the integrator is paused while the actuator is saturated (conditional integration), so it does not wind up.',
+  )
   parameters
-    Kp = 2         % proportional gain
-    Ki = 4         % integral gain [1/s]
-    Rhi = 3        % high reference: needs u > Umax (the actuator saturates)
-    Rlo = 0.8      % final reference: reachable (u = 0.8 in steady state)
-    Tdrop = 1.5    % [s] instant at which the reference drops
-    Umax = 1       % actuator limit
+    Kp = param(2, label='proportional gain')
+    Ki = param(4, label='integral gain [1/s]')
+    Rhi = param(3, label='high reference: needs u > Umax (the actuator saturates)')
+    Rlo = param(0.8, label='final reference: reachable (u = 0.8 in steady state)')
+    Tdrop = param(1.5, unit='s', label='instant at which the reference drops')
+    Umax = param(1, label='actuator limit')
   end
   netlist
-    REF1 = step(y=r1, t0=0.2, before=0, after=Rhi)
-    REF2 = step(y=r2, t0=Tdrop, before=0, after=Rhi-Rlo)
-    REF  = sum(u1=r1, u2=r2, y=r, signs='+-')
-    % loop A: no anti-windup
-    EA  = sum(u1=r, u2=ya, y=ea, signs='+-')
-    PA  = gain(u=ea, y=pa, K=Kp)
-    IA  = integrator(u=ea, y=xa, x0=0, lower=-inf, upper=inf)
-    GIA = gain(u=xa, y=ia, K=Ki)
-    UA  = sum(u1=pa, u2=ia, y=ua, signs='++')
-    SA  = saturation(u=ua, y=sa, lower=-Umax, upper=Umax)
-    PLA = tf(u=sa, y=ya, num='[1]', den='[1 1]')
-    % loop B: integrator paused while the actuator is saturated (|u - sat(u)| > 0)
-    EB  = sum(u1=r, u2=yb, y=eb, signs='+-')
-    PB  = gain(u=eb, y=pb, K=Kp)
-    IB  = integrator(u=eb, r=norst, h=hold, y=xb, x0=0, lower=-inf, upper=inf, layout='reset-pause')
-    NO  = constant(y=norst, value=0)          % reset command not used here
-    GIB = gain(u=xb, y=ib, K=Ki)
-    UB  = sum(u1=pb, u2=ib, y=ub, signs='++')
-    SB  = saturation(u=ub, y=sb, lower=-Umax, upper=Umax)
-    DB  = sum(u1=ub, u2=sb, y=db, signs='+-')
-    AB  = mathfn(u=db, y=adb, fn='abs')
+    REF1 = step(y=n1, t0=0.2, after=Rhi)
+    REF2 = step(y=n2, t0=Tdrop, after=Rhi - Rlo)
+    REF = sum(u1=n1, u2=n2, y=n3)
+    EA = sum(u1=n3, u2=ya, y=n4)
+    PA = gain(u=n4, y=pa, K=Kp)
+    IA = integrator(u=n4, y=n5)
+    GIA = gain(u=n5, y=n6, K=Ki)
+    UA = sum(u1=pa, u2=n6, y=n7, signs='++')
+    SA = saturation(u=n7, y=n8, lower=-Umax, upper=Umax)
+    PLA = tf(u=n8, y=ya, den=[1 1])
+    EB = sum(u1=n3, u2=yb, y=eb)
+    PB = gain(u=eb, y=n9, K=Kp)
+    IB = integrator(u=eb, r=norst, h=n10, y=n11, layout='reset-pause')
+    NO = constant(y=norst, value=0)
+    GIB = gain(u=n11, y=ib, K=Ki)
+    UB = sum(u1=n9, u2=ib, y=ub, signs='++')
+    SB = saturation(u=ub, y=n12, lower=-Umax, upper=Umax)
+    DB = sum(u1=ub, u2=n12, y=n13)
+    AB = mathfn(u=n13, y=n14)
     EPS = constant(y=eps, value=1e-9)
-    CB  = compare(a=adb, b=eps, y=hold, op='>')
-    PLB = tf(u=sb, y=yb, num='[1]', den='[1 1]')
-    P1  = probe(u=r, name='r')
-    P2  = probe(u=ya, name='yA')
-    P3  = probe(u=yb, name='yB')
-    P4  = probe(u=xb, name='integral_B')
+    CB = compare(a=n14, b=eps, y=n10)
+    PLB = tf(u=n12, y=yb, den=[1 1])
+    P1 = probe(u=n3, name='r')
+    P2 = probe(u=ya, name='yA')
+    P3 = probe(u=yb, name='yB')
+    P4 = probe(u=n11, name='integral_B')
   end
-  post
-    figure(1);
-    plot(t, r, t, yA, t, yB); legend('r', 'A: plain', 'B: paused'); xlabel('t (s)'); title('Anti-windup by conditional integration'); grid on;
+  simulation = transient(tStop=6, dt=0.001, decimation=10)
+  layout
+    REF1 = place(x=40, y=60)
+    REF2 = place(x=40, y=180)
+    REF = place(x=270, y=100)
+    EA = place(x=480, y=100)
+    PA = place(x=700, y=110)
+    IA = place(x=690, y=230)
+    GIA = place(x=920, y=230)
+    UA = place(x=1140, y=150)
+    SA = place(x=1360, y=160)
+    PLA = place(x=1590, y=150)
+    EB = place(x=480, y=240)
+    PB = place(x=700, y=350)
+    IB = place(x=2030, y=320)
+    NO = place(x=40, y=300)
+    GIB = place(x=2260, y=440)
+    UB = place(x=920, y=350)
+    SB = place(x=1130, y=360)
+    DB = place(x=1370, y=500, rot=180, mirror=true)
+    AB = place(x=1590, y=450)
+    EPS = place(x=40, y=420)
+    CB = place(x=1820, y=490, rot=180, mirror=true)
+    PLB = place(x=1380, y=380, rot=270)
+    P1 = place(x=480, y=380)
+    P2 = place(x=1820, y=150)
+    P3 = place(x=1600, y=300)
+    P4 = place(x=2260, y=320)
   end
-  simulation tStop=6 dt=1e-3 decimation=10
+  wires
+    NL1 = net_label('pa', x=780, y=120)
+    NL2 = net_label('pa', x=1120, y=170, mirror=true)
+    NL3 = net_label('ub', x=1000, y=370)
+    NL4 = net_label('ub', x=1120, y=400, rot=90)
+    NL5 = net_label('ub', x=1350, y=460, mirror=true)
+    NL6 = net_label('yb', x=530, y=310)
+    NL7 = net_label('yb', x=1390, y=280, rot=270)
+    NL8 = net_label('yb', x=1580, y=310, mirror=true)
+    NL9 = net_label('ya', x=530, y=170)
+    NL10 = net_label('ya', x=1690, y=160)
+    NL11 = net_label('ya', x=1810, y=190, rot=90)
+    NL12 = net_label('ib', x=2340, y=450)
+    NL13 = net_label('ib', x=960, y=430, rot=90)
+    NL14 = net_label('eb', x=560, y=260)
+    NL15 = net_label('eb', x=680, y=360, mirror=true)
+    NL16 = net_label('eb', x=2010, y=330, mirror=true)
+    NL17 = net_label('eps', x=140, y=430)
+    NL18 = net_label('eps', x=1800, y=440, mirror=true)
+    NL19 = net_label('norst', x=2070, y=400, rot=90)
+    NL20 = net_label('norst', x=140, y=310)
+    J1 = junction(x=1400, y=390)
+    J2 = junction(x=2240, y=340)
+    J3 = junction(x=680, y=130)
+    J4 = junction(x=460, y=130)
+    J5 = junction(x=460, y=270)
+    W1 = wire(IA.y, GIA.u)
+    W2 = wire(AB.y, CB.a)
+    W3 = wire(UA.y, SA.u)
+    W4 = wire(SA.y, PLA.u, via=[1460 180; 1460 170])
+    W5 = wire(DB.y, AB.u)
+    W6 = wire(PB.y, UB.u1, via=[780 370; 780 380])
+    W7 = wire(REF1.y, REF.u1, via=[140 80; 140 130])
+    W8 = wire(REF2.y, REF.u2, via=[300 200])
+    W9 = wire(GIA.y, UA.u2, via=[1170 250])
+    W10 = wire(SB.y, J1, via=[1230 380; 1230 390])
+    W11 = wire(DB.u2, J1)
+    W12 = wire(PLB.u, J1)
+    W13 = wire(IB.y, J2)
+    W14 = wire(GIB.u, J2, via=[2240 460])
+    W15 = wire(P4.u, J2)
+    W16 = wire(EA.y, J3)
+    W17 = wire(PA.u, J3)
+    W18 = wire(IA.u, J3, via=[680 250])
+    W19 = wire(IB.h, CB.y, via=[2080 460])
+    W20 = wire(REF.y, J4)
+    W21 = wire(EA.u1, J4)
+    W22 = wire(EB.u1, J5)
+    W23 = wire(P1.u, J5, via=[460 400])
+    W24 = wire(J4, J5)
+    W25 = wire(PA.y, NL1.p)
+    W26 = wire(UA.u1, NL2.p)
+    W27 = wire(UB.y, NL3.p)
+    W28 = wire(SB.u, NL4.p, via=[1110 380])
+    W29 = wire(DB.u1, NL5.p)
+    W30 = wire(EB.u2, NL6.p, via=[510 320])
+    W31 = wire(PLB.y, NL7.p)
+    W32 = wire(P3.u, NL8.p)
+    W33 = wire(EA.u2, NL9.p, via=[510 180])
+    W34 = wire(PLA.y, NL10.p)
+    W35 = wire(P2.u, NL11.p, via=[1800 170])
+    W36 = wire(GIB.y, NL12.p)
+    W37 = wire(UB.u2, NL13.p)
+    W38 = wire(EB.y, NL14.p)
+    W39 = wire(PB.u, NL15.p)
+    W40 = wire(IB.u, NL16.p)
+    W41 = wire(EPS.y, NL17.p)
+    W42 = wire(CB.b, NL18.p)
+    W43 = wire(IB.r, NL19.p)
+    W44 = wire(NO.y, NL20.p)
+  end
+
+  ```evls post
+  figure(1);
+  plot(t, r, t, yA, t, yB); legend('r', 'A: plain', 'B: paused'); xlabel('t (s)'); title('Anti-windup by conditional integration'); grid on;
+  ```
 end
