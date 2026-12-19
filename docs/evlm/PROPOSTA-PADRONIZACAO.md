@@ -29,7 +29,7 @@ pessoa já escreve dentro das cercas. Quanto menos formas de linha, menos uma IA
 | Lógicos | `true` / `false`. **Decidido.** | Igual ao EEVL Scripts e ao JSON. |
 | Números | `10e3`, `1e-6`; sem sufixos (`10k`, `1u`). **Decidido.** O leitor recusa `10k` com a mensagem "use 10e3". | `m` e `M` confundem (mili ou mega); notação científica é inequívoca. |
 | Listas de números | matriz `[x y; x y]` | É o valor que o EEVL Scripts entende; serve para pontos, vias e vetores. |
-| Listas de texto | `{'linha 1', 'linha 2'}` | Célula do EEVL Scripts; não exige linhas do mesmo tamanho, como `['a'; 'b']` exigiria. |
+| Listas | Sempre colchetes: `[1 2; 3 4]`, `[P, Ts]`, `['linha 1', 'linha 2']`. **Decidido.** | Um sinal só para listas, como no Python. Numa lista de nomes ou textos cada item fica separado (não é juntado como no EEVL Scripts), então as linhas de uma nota não precisam ter o mesmo tamanho. Chaves só nas associações `{vo: adc}`. |
 | Condições | `==`, `~=`, `&&`, `\|\|` | Iguais às do EEVL Scripts; `when=` usa a mesma expressão. |
 | Idiomas | `text(pt_BR='...', en='...')` | Argumento nomeado; o código do idioma troca `-` por `_` (`pt_BR` = `pt-BR`). |
 | Versão | primeira linha `evlm 1` | É uma marca de arquivo, como `%YAML 1.2`: tem de ser lida antes de qualquer outra regra. |
@@ -64,7 +64,7 @@ opcionais e só documentam.
 ```
 % antes                                                     % depois
 Kp = 177.7   when(method='srf') group='PI'  % [rad/s] Ganho  Kp = param(177.7, unit='rad/s', when=method == 'srf', group='PI', label='Ganho')
-method = 'srf'  choice('srf', 'dsogi')       % Método        method = param('srf', choices={'srf', 'dsogi'}, label='Método')
+method = 'srf'  choice('srf', 'dsogi')       % Método        method = param('srf', choices=['srf', 'dsogi'], label='Método')
 showLock = true  check                                       showLock = param(true, label='Mostrar locked')
 Ts = -1  sample                              % [s] Período   Ts = param(inherit, unit='s', label='Período')
 k = 1.41421356                                               k = const(sqrt(2), unit='-', label='Fator de pico')
@@ -80,7 +80,7 @@ states                                    states
   S1 = [0 0]                                S1 = state([0 0])
 end                                       end
 probes                                    probes
-  vo = n3:v,i                               vo = probe(net=n3, vars={'v', 'i'})
+  vo = n3:v,i                               vo = probe(net=n3, vars=['v', 'i'])
 end                                       end
 ```
 
@@ -218,7 +218,7 @@ V1 at (60, 160) rot 90                            V1 = place(x=60, y=160, rot=90
 W1 from V1.p to X1.vin via (60, 120)              W1 = wire(V1.p, X1.vin, via=[60 120])
 junction J1 at (480, 110)                         J1 = junction(x=480, y=110)
 label NL1 net_label 'Vbus' at (320, 120) mirror   NL1 = net_label('Vbus', x=320, y=120, mirror=true)
-TXT1 = note(text=['a'; 'b']) at (200, 380)        TXT1 = note(text={'a', 'b'}, x=200, y=380)
+TXT1 = note(text=['a'; 'b']) at (200, 380)        TXT1 = note(text=['a', 'b'], x=200, y=380)
 ```
 Uma IA não precisa escrever nada disso: a página posiciona e roteia sozinha, então coordenadas nunca são um problema para quem
 escreve o modelo. As seções de desenho existem para guardar o que a pessoa ajeitou à mão.
@@ -269,6 +269,7 @@ Lucas escolheu:
 4. **Números só em notação científica:** `10k` é erro, com a mensagem "use 10e3".
 5. **Parâmetros e constantes na forma de chamada** (`param(...)`, `const(...)`), a forma 3.
 6. **Só `param`:** sem `choice`, `check` e `sample`; a janela deduz o controle pelo valor e por `choices=`.
+7. **Listas com colchetes:** `choices=['srf', 'dsogi']`, `inputs=[abc]`, `text=['a', 'b']`. Chaves só nas associações `{vo: adc}`.
 
 ## 5. Revisão de 19/12/2026 (aprovada)
 
@@ -293,12 +294,12 @@ Uma IA muda um argumento sem reescrever a linha inteira.
 | `model pll_lab(abc, theta, f, en)` e as mesmas portas em `ports` | `model pll_lab`; portas só em `ports` |
 | `nin=2`, `nout=1` | Inferidos de `inputs` e `outputs` |
 | `inNames='vo, vref'`, `outNames='d'` | `inputs={vo: adc, vref: ref}`, `outputs={d: d0}` |
-| `fn='srf_pll'`, `args='P'`, `out='vo'`, `steady('vo', ...)` | `fn=srf_pll`, `args={P, Ts}`, `out=vo`, `steady(vo, ...)`: referências sem aspas, que o validador confere |
+| `fn='srf_pll'`, `args='P'`, `out='vo'`, `steady('vo', ...)` | `fn=srf_pll`, `args=[P, Ts]`, `out=vo`, `steady(vo, ...)`: referências sem aspas, que o validador confere |
 | `Ts=-1`, `Ts=0` | `Ts=inherit`, `Ts=continuous`; também `dt=auto`, `none` |
 | `outputs='hold'`, `edge='rising'`, `side='left'` | `outputs=hold`, `edge=rising`, `side=left`: opções fixas da linguagem sem aspas |
 
-Aspas ficam só para texto livre (`label=`, opções em `choices`) e nomes de arquivo. Listas de nomes ou textos usam chaves (`{P, Ts}`,
-`{'a', 'b'}`); associações usam dois-pontos (`{vo: adc}`); colchetes continuam sendo matrizes de números (`[1 2; 3 4]`).
+Aspas ficam só para texto livre (`label=`, opções em `choices`) e nomes de arquivo. Toda lista usa colchetes (`[P, Ts]`,
+`['a', 'b']`, `[1 2; 3 4]`); chaves ficam só para associações com dois-pontos (`{vo: adc}`).
 
 ### Blocos programáveis com entradas, saídas e parâmetros nomeados
 O código C de um `simple_c` usa os nomes de `inputs`, `outputs` e `parameters`, e `Ts`, que é sempre o período efetivo do bloco (já

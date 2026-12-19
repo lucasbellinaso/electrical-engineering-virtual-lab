@@ -17,7 +17,7 @@ model pll_lab
   end
 
   parameters
-    method = param('srf', choices={'srf', 'dsogi'}, label='Método')
+    method = param('srf', choices=['srf', 'dsogi'], label='Método')
     f1 = param(60, unit='Hz', min=1, max=1000, group='Rede', label='Frequência nominal')
     Vpk = param(311, unit='V', min=1, group='Rede', label='Pico da tensão de fase')
     fnat = param(20, unit='Hz', min=0.1, group='PI', label='Banda do PI')
@@ -54,7 +54,7 @@ model pll_lab
   variants method                               % um case para cada opção em choices; faltar uma é erro
     case 'srf'
       netlist
-        CTL = script(fn=srf_pll, inputs={abc}, outputs={theta, f}, args={P, Ts}, Ts=Ts)
+        CTL = script(fn=srf_pll, inputs=[abc], outputs=[theta, f], args=[P, Ts], Ts=Ts)
       end
       ```evls functions
       function [th, f] = srf_pll(abc, t, P, Ts)
@@ -71,7 +71,7 @@ model pll_lab
       ```
     case 'dsogi'
       netlist
-        CTL = script(fn=dsogi_pll, inputs={abc}, outputs={theta, f}, args={P, Ts}, Ts=Ts)
+        CTL = script(fn=dsogi_pll, inputs=[abc], outputs=[theta, f], args=[P, Ts], Ts=Ts)
       end
       ```evls functions
       function [th, f] = dsogi_pll(abc, t, P, Ts)
