@@ -520,9 +520,11 @@ incorporado). Nada disso foi testado; o que se sabe e o que falta:
 
 - O modo **completo** é o mais adequado: não depende de acesso do Moodle ao site do EEVL. O modo **leve**
   exigiria que o site do EEVL aceite carregamento de outra origem (CORS) e que o Moodle permita conectar a ele.
-- **[Pendente]** Como o Moodle serve e exibe o HTML (origem, cabeçalhos, CSP próprios, `sandbox` de quadro
-  incorporado). Isso pode bloquear scripts embutidos, Workers por Blob ou armazenamento; a CSP por hash do E6
-  pode ser sobreposta por cabeçalhos do servidor. Testar em uma instalação real de Moodle antes de prometer.
+- **[Relato do autor, não verificado por mim]** O HTML completo do SysOApp, com scripts embutidos, foi
+  colocado no Moodle e **funcionou**. Isso indica que o Moodle em uso aceita scripts embutidos.
+- **[Pendente]** O que o relato não cobre: **Workers por Blob**, `localStorage`/IndexedDB, `sandbox` de quadro
+  incorporado e cabeçalhos/CSP do servidor, que podem variar por instalação. Testar com uma página de prova
+  parecida com a do E6 no Moodle do autor, antes de prometer.
 - **[Pendente]** Tamanho máximo de arquivo do Moodle (varia por instalação) versus o tamanho do modo completo.
 - Pacotes padronizados (SCORM, LTI, H5P) **não estão planejados**; seriam uma decisão futura, à parte.
 
