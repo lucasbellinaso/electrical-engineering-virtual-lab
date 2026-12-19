@@ -61,7 +61,7 @@ const toEditorComponent = (c) => {
     const domain = !sampled ? 'continuous' : dmethod ? 'discretized' : 'discrete';
     return { id: c.id, type: 'tf', params: { ...rest, form: c.type === 'zpk' ? 'zpk' : 'parallel', formSeen: c.type === 'zpk' ? 'zpk' : 'parallel', domain, ...(sampled ? { Ts, ...(offset !== undefined ? { offset } : {}), ...(dmethod ? { dmethod } : {}), ...(wc !== undefined && dmethod === 'prewarp' ? { wc } : {}) } : {}) }, ports: c.ports ?? {} };
   }
-  if (MEASURE_TYPES.includes(c.type) && c.params?.domain === undefined) {   // a measurement block written with Ts (and no domain) is discrete in the editor
+  if (MEASURE_TYPES.includes(c.type)) {   // engine form -> editor: a measurement block with Ts is the discrete domain (normalizeComponent dropped `domain`), as dtf -> tf above
     const Ts = c.params?.Ts, discrete = Ts !== undefined && String(Ts).trim() !== '' && Number(Ts) !== 0;
     return { id: c.id, type: c.type, params: { ...c.params, domain: discrete ? 'discrete' : 'continuous' }, ports: c.ports ?? {} };
   }

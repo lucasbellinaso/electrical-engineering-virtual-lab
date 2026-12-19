@@ -119,7 +119,7 @@ test('simulação mais curta que a janela de 0,2 s com method window não lança
 test('fullcycle com Ts: amostra a cada Ts, N = T/Ts amostras, saída segura entre amostras e igual à soma discreta das últimas N amostras', async () => {
   const Ts = 1 / (60 * 32);   // 32 amostras por ciclo
   const dt = Ts / 4;
-  const { t, r, m, tr, tm } = await runRms({ method: 'fullcycle', f1: 60, Ts }, { offset: 2, tStop: 0.1, dt });
+  const { t, r, m, tr, tm } = await runRms({ method: 'fullcycle', f1: 60, domain: 'discrete', Ts }, { offset: 2, tStop: 0.1, dt });
   assert.ok(r.length < t.length / 2, `gravado na taxa de Ts: ${r.length} de ${t.length}`);
   // referência independente: amostras do seno nos instantes k·Ts, média e eficaz das 32 últimas antes de cada instante
   const N = 32, ks = Math.floor((t[t.length - 1] - 1e-12) / Ts) - 1;   // último instante de amostra cujo valor já aparece na saída
@@ -136,7 +136,7 @@ test('fullcycle com Ts: amostra a cada Ts, N = T/Ts amostras, saída segura entr
 test('Ts do rms_mean: no texto do modelo, em todos os métodos (buffer circular com média de N amostras), e Ts que não divide o ciclo gera aviso', async () => {
   const { parseModelText } = await import('../assets/js/fastsim/text-model.js');
   const { getSpec } = await import('../assets/js/editor/domains/fastsim.js');
-  const p = parseModelText("model t\nnetlist\n  S = sine(y=u, amp=1, f=60)\n  M = rms_mean(u=u, rms=r, method='halfcycle', Ts=1e-4)\nend\nend\n", { lang: 'en' });
+  const p = parseModelText("model t\nnetlist\n  S = sine(y=u, amp=1, f=60)\n  M = rms_mean(u=u, rms=r, method='halfcycle', domain='discrete', Ts=1e-4)\nend\nend\n", { lang: 'en' });
   assert.ok(p.ok, JSON.stringify(p.errors));
   assert.deepEqual(getSpec('rms_mean').params.Ts.when, { domain: ['discrete'] });   // todos os métodos; Ts só no domínio discreto (fastsim-inherit-ts.test.mjs)
   assert.equal(getSpec('rms_mean').params.Ts.default, '1e-4');
@@ -146,7 +146,7 @@ test('Ts do rms_mean: no texto do modelo, em todos os métodos (buffer circular 
   assert.deepEqual(sampleRate('rms_mean', { method: 'window', Ts: 1e-3 }), { Ts: 1e-3, offset: 0 });
   assert.equal(sampleRate('rms_mean', { method: 'fullcycle' }), null);
   const warns = [];
-  await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components: [C('S', 'sine', { y: 'u' }, { amp: 1, f: 60 }), C('M', 'rms_mean', { u: 'u', rms: 'r' }, { method: 'fullcycle', f1: 60, Ts: 1e-3 }), C('P', 'probe', { u: 'r' }, { name: 'r' })] },
+  await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components: [C('S', 'sine', { y: 'u' }, { amp: 1, f: 60 }), C('M', 'rms_mean', { u: 'u', rms: 'r' }, { method: 'fullcycle', f1: 60, domain: 'discrete', Ts: 1e-3 }), C('P', 'probe', { u: 'r' }, { name: 'r' })] },
     simulation: { tStop: 0.05, dt: 1e-4 } }, {}, { loader, onLog: (s) => warns.push(s) });
   assert.ok(warns.some((w) => /não é múltiplo inteiro de Ts/.test(w)), warns.join(' | '));
 });

@@ -5,7 +5,6 @@ import { flattenModel, portSpecs } from './model.js';
 import { BLOCKS, inheritsTs, sampleRate } from './blocks.js';
 import { evalConstant } from './sample-rate.js';
 import { resolveInheritedTs, isInheritTs } from './inherit-ts.js';
-import { normalizeComponent } from '../editor/domains/fastsim.js?v=1.1.183';
 
 /** Valores escalares numéricos de constantes/parâmetros de um modelo. */
 function scalarsOf(m) {
@@ -36,9 +35,7 @@ export function estimateInheritedTs(model, library) {
   const vars = scalarsOf(model);
   const ev = (v) => (typeof v === 'number' ? v : evalConstant(v, vars));
   const driver = new Map(), comps = [];
-  for (const c0 of flat.components) {
-    let c;
-    try { c = normalizeComponent(c0); } catch { c = c0; }
+  for (const c of flat.components) {   // already in the engine form (flattenModel normalizes, as for the simulation)
     let specs;
     try { specs = portSpecs(c.type, c.params ?? {}); } catch { continue; }
     comps.push({ c, specs });

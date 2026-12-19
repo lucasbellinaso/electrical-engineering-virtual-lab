@@ -136,7 +136,7 @@ test('editor: estimativa do Ts herdado antes de simular (constantes do modelo; T
       C('T', 'tf', { u: 'd', y: 'tt' }, { domain: 'discrete', num: '[1]', den: '[1 -0.5]', Ts: '-1' }),
       C('I', 'integrator', { u: 'tt', y: 'ii' }, { domain: 'discretized', Ts: '-1' }),
       C('E', 'expression', { u1: 'ii', y1: 'ee' }, { nin: 1, nout: 1, expr: 'x1', Ts: '-1' }),
-      C('R', 'rms_mean', { u: 'ee', rms: 'r', mean: 'mm' }, { Ts: '-1' }),
+      C('R', 'rms_mean', { u: 'ee', rms: 'r', mean: 'mm' }, { domain: 'discrete', Ts: '-1' }),
       C('SC', 'script', { u1: 'u', y1: 'sc' }, { fn: 'f', Ts: 'Tc', nin: 1, nout: 1 }),
       C('D2', 'delay', { u: 'sc', y: 'd2' }, { Ts: '-1' }),
       C('D3', 'zoh', { u: 'u', y: 'd3' }, { Ts: '-1' }),
@@ -164,11 +164,11 @@ test('medidas com Ts: rms_mean, power_meter, power_split, harmonic_meter e pll l
     C('SA', 'sine', { y: 'a' }, { amp: A, f }), C('SB', 'sine', { y: 'b' }, { amp: A, f, phase: -120 }), C('SC', 'sine', { y: 'c' }, { amp: A, f, phase: 120 }),
     C('MX', 'mux', { u1: 'a', u2: 'b', u3: 'c', y: 'abc' }, { n: 3 })];
   const r = await meas([...src,
-    C('RM', 'rms_mean', { u: 'v', rms: 'rms', mean: 'mean' }, { method: 'fullcycle', f1: f, Ts }),
-    C('WM', 'power_meter', { v: 'v', i: 'i' }, { input: 'signals', f1: f, Ts, show_P: true }),
-    C('PS', 'power_split', { v: 'v', i: 'i' }, { input: 'signals', f1: f, Ts }),
-    C('HM', 'harmonic_meter', { u: 'v' }, { input: 'signal', f1: f, Ts, show_rms1: true }),
-    C('PL', 'pll', { abc: 'abc', f: 'pf' }, { fases: '3', f1: f, Ts, show_f: true }),
+    C('RM', 'rms_mean', { u: 'v', rms: 'rms', mean: 'mean' }, { domain: 'discrete', method: 'fullcycle', f1: f, Ts }),
+    C('WM', 'power_meter', { v: 'v', i: 'i' }, { domain: 'discrete', input: 'signals', f1: f, Ts, show_P: true }),
+    C('PS', 'power_split', { v: 'v', i: 'i' }, { domain: 'discrete', input: 'signals', f1: f, Ts }),
+    C('HM', 'harmonic_meter', { u: 'v' }, { domain: 'discrete', input: 'signal', f1: f, Ts, show_rms1: true }),
+    C('PL', 'pll', { abc: 'abc', f: 'pf' }, { domain: 'discrete', fases: '3', f1: f, Ts, show_f: true }),
     P('rms'), P('pf')], 0.5);
   for (const n of ['rms', 'pf', 'WM_P', 'HM_rms1']) assert.deepEqual(r.rates[n], { Ts, offset: 0 }, `taxa de ${n}`);
   assert.equal(r.signals.rms.length, Math.round(0.5 / Ts) + 1);
@@ -182,15 +182,15 @@ test('medidas com Ts = 0 (padrão) continuam contínuas; Ts = -1 herda do amostr
   const src = [C('SV', 'sine', { y: 'v' }, { amp: 1, f: 60 }), C('AM', 'sampler', { u: 'v', y: 'vs' }, { Ts: 2e-4 })];
   const c = await meas([...src, C('RM', 'rms_mean', { u: 'v', rms: 'rms' }, { method: 'fullcycle', f1: 60, outputs: 'rms' }), P('rms')], 0.05);
   assert.equal(c.rates.rms, undefined);
-  const build = (Ts) => [...src, C('RM', 'rms_mean', { u: 'vs', rms: 'rms' }, { method: 'fullcycle', f1: 60, outputs: 'rms', Ts }),
-    C('PL', 'pll', { u: 'vs', f: 'pf' }, { fases: '1', f1: 60, Ts, show_f: true }), P('rms'), P('pf')];
+  const build = (Ts) => [...src, C('RM', 'rms_mean', { u: 'vs', rms: 'rms' }, { domain: 'discrete', method: 'fullcycle', f1: 60, outputs: 'rms', Ts }),
+    C('PL', 'pll', { u: 'vs', f: 'pf' }, { domain: 'discrete', fases: '1', f1: 60, Ts, show_f: true }), P('rms'), P('pf')];
   const a = await meas(build(-1), 0.2), b = await meas(build(2e-4), 0.2);
   for (const n of ['rms', 'pf']) { assert.deepEqual(a.rates[n], { Ts: 2e-4, offset: 0 }); assert.deepEqual(Array.from(a.signals[n]), Array.from(b.signals[n]), n); }
 });
 
 test('medidor com pinos elétricos e Ts = -1: erro que fala dos pinos elétricos', async () => {
   await assert.rejects(meas([C('V', 'vsine', { p: 'n1', n: '0' }, { Vpk: 100, f: 60, phase: 0, offset: 0 }), C('R', 'resistor', { p: 'n1', n: '0' }, { R: 10 }),
-    C('HM', 'harmonic_meter', { p: 'n1', n: '0' }, { input: 'voltage', f1: 60, Ts: -1 })], 0.01), /HM: .*pinos elétricos do medidor/);
+    C('HM', 'harmonic_meter', { p: 'n1', n: '0' }, { domain: 'discrete', input: 'voltage', f1: 60, Ts: -1 })], 0.01), /HM: .*pinos elétricos do medidor/);
 });
 
 test('motor: tf, ss e integrador do editor (discreto e discretizado), zpk, script, expressão e nlss discreto herdam como se o Ts fosse escrito', async () => {
@@ -297,7 +297,7 @@ test('medidas no editor: seletor de domínio (contínuo padrão) como no tf; Ts 
     assert.equal(inspectorParamOrder(type, names)[0], 'domain', `${type}: o domínio vem primeiro no inspetor`);
     assert.deepEqual(normalizeComponent({ id: 'M', type, params: { domain: 'continuous', Ts: '1e-4', offset: '0' } }).params, {}, type);
     assert.deepEqual(normalizeComponent({ id: 'M', type, params: { domain: 'discrete', Ts: '-1', offset: '0' } }).params, { Ts: '-1', offset: '0' }, type);
-    assert.deepEqual(normalizeComponent({ id: 'M', type, params: { Ts: '2e-4' } }).params, { Ts: '2e-4' }, `${type}: netlist sem domain mantém o Ts`);
+    assert.deepEqual(normalizeComponent({ id: 'M', type, params: { Ts: '2e-4' } }).params, {}, `${type}: sem domain é contínuo`);
     assert.equal(hasPeriod({ type, params: { domain: 'continuous', Ts: '1e-4' } }), false);
     assert.equal(hasPeriod({ type, params: { domain: 'discrete', Ts: '1e-4' } }), true);
   }
@@ -306,14 +306,14 @@ test('medidas no editor: seletor de domínio (contínuo padrão) como no tf; Ts 
   assert.deepEqual(inspectorParamOrder('tf', tfNames), tfNames);
 });
 
-test('medidas: modelo do editor com domínio contínuo ignora o Ts; discreto amostra; texto sem domain com Ts vira discreto no diagrama', async () => {
+test('medidas: domínio contínuo ignora o Ts; discreto amostra; o texto guarda o domínio', async () => {
   const { mergeTextIntoModel, parseModelText } = await import('../assets/js/fastsim/text-model.js');
   const sim = { tStop: 0.05, dt: 1e-5, decimation: 10 };
   const comps = (domain) => [C('S', 'sine', { y: 'u' }, { amp: 1, f: 60 }), C('R', 'rms_mean', { u: 'u', rms: 'r' }, { outputs: 'rms', method: 'fullcycle', f1: 60, domain, Ts: '2e-4' }), P('r')];
   const cont = await run(model(comps('continuous'), sim)), disc = await run(model(comps('discrete'), sim));
   assert.equal(cont.rates.r, undefined);
   assert.deepEqual(disc.rates.r, { Ts: 2e-4, offset: 0 });
-  const parsed = parseModelText("model t\nnetlist\n  S = sine(y=u, amp=1, f=60)\n  R = rms_mean(u=u, rms=r, outputs='rms', Ts=2e-4)\n  K = rms_mean(u=u, rms=k, outputs='rms')\nend\nend\n", { lang: 'en' });
+  const parsed = parseModelText("model t\nnetlist\n  S = sine(y=u, amp=1, f=60)\n  R = rms_mean(u=u, rms=r, outputs='rms', domain='discrete', Ts=2e-4)\n  K = rms_mean(u=u, rms=k, outputs='rms')\nend\nend\n", { lang: 'en' });
   assert.ok(parsed.ok, JSON.stringify(parsed.errors));
   const merged = mergeTextIntoModel(null, parsed);
   const byId = Object.fromEntries((merged.model ?? merged).diagram.components.map((c) => [c.id, c]));
@@ -337,4 +337,19 @@ test('seletor de domínio em barra de botões (Contínuo | Discreto) no tf, ss, 
   assert.equal(reg.getType('pwm').params.carrier?.segmented, undefined);   // só os seletores de domínio
   const loc = JSON.parse((await import('node:fs')).readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));
   for (const lang of ['pt-BR', 'en', 'es']) for (const k of ['opt.continuous', 'opt.discrete', 'opt.domain.discretized', 'inherit.box']) assert.ok(loc[lang][k], `${lang} ${k}`);
+});
+
+test('Discretizado (parâmetros contínuos, bloco em tempo discreto): mostra Ts e Herdar como o Discreto, e quem vem depois herda o Ts dele', async () => {
+  const { getSpec } = await import('../assets/js/editor/domains/fastsim.js');
+  for (const type of ['tf', 'ss', 'integrator']) assert.deepEqual(getSpec(type).params.Ts.when, { domain: ['discretized', 'discrete'] }, type);
+  const Ts = 1e-4;
+  const r = await run(model([
+    C('Sn', 'sine', { y: 'u' }, { amp: 1, f: 100 }),
+    C('A', 'sampler', { u: 'u', y: 's' }, { Ts }),
+    C('T', 'tf', { u: 's', y: 'tt' }, { domain: 'discretized', num: '[1]', den: '[1e-3 1]', dmethod: 'tustin', Ts }),
+    C('D', 'delay', { u: 'tt', y: 'd' }, { Ts: -1 }),
+    C('T2', 'tf', { u: 'd', y: 't2' }, { domain: 'discretized', num: '[1]', den: '[1e-3 1]', Ts: -1 }),
+    P('d'), P('t2')], { tStop: 2e-3, dt: 1e-5 }));
+  assert.deepEqual(r.rates.d, { Ts, offset: 0 });
+  assert.deepEqual(r.rates.t2, { Ts, offset: 0 });
 });

@@ -521,8 +521,8 @@ block('backlash', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'varia
 // Time domain of the measurement blocks (rms_mean, power_meter, power_split, harmonic_meter, pll), chosen like the domain of tf / ss / integrator / nlss:
 // continuous (default) = they read the input at every simulation step, as before; discrete = they read it only every Ts (the calculation of a digital processor)
 // and hold the reading; Ts = -1 inherits the period of the block before (the Herdar box of the inspector). `domain` never reaches the engine (measureToEngine):
-// continuous drops Ts. A netlist or text model without `domain` keeps its Ts (netlist-diagram.js picks the domain from it). The voltmeter and the ammeter stay
-// raw continuous measurements. blocks.js, sampledMeasure.
+// only domain = discrete keeps Ts (a netlist or text model writes domain='discrete' too). The voltmeter and the ammeter stay raw continuous measurements.
+// blocks.js, sampledMeasure.
 const MEASURE_DISCRETE = {when: {domain: ['discrete']}};
 const MEASURE_TS = {domain: {type: 'enum', options: ['continuous', 'discrete'], default: 'continuous', since: true, segmented: true}, Ts: {...num('1e-4', 's'), since: true, ...MEASURE_DISCRETE}, offset: {...OFFSET, since: true, ...MEASURE_DISCRETE}};
 // ---- rms_mean (valor eficaz / média): component of the "Medidas elétricas" category (Fast Sim only). `method` picks the estimator (core/spectrum.js windows, docs/FAST-SIM.md):
@@ -956,10 +956,10 @@ export function normalizeComponent(c) {
   if (c.type in BOX_ALIASES && String(c.params?.dmethod ?? '').trim()) alias = {...alias, params: {domain: 'discretized'}};
   return measureToEngine(quantizerToEngine(boxToEngine(alias ? {...c, type: alias.type, params: {...c.params, ...(alias.params ?? {})}} : meterToCanonical(c))));
 }
-/** Measurement block -> engine: `domain` = continuous drops Ts and offset (the block reads every step); discrete keeps them; no `domain` (netlist, text) keeps what is written. */
+/** Measurement block -> engine: `domain` = discrete keeps Ts and offset; continuous (or no `domain`) drops them: the block reads every step. */
 function measureToEngine(c) {
-  if (!MEASURE_TYPES.includes(c.type) || c.params?.domain === undefined) return c;
-  const {domain, ...params} = c.params;
+  if (!MEASURE_TYPES.includes(c.type)) return c;
+  const {domain, ...params} = c.params ?? {};
   if (domain !== 'discrete') { delete params.Ts; delete params.offset; }
   return {...c, params};
 }
