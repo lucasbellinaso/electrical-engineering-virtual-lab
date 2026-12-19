@@ -152,8 +152,9 @@ aplicativo ou editor e exige extração gradual com regressão; "novo" significa
 
 **Conclusão do inventário [Proposta]:** há infraestrutura suficiente para **texto de código,
 LaTeX, gráficos, formas e anotações, arquivos, projetos, i18n e offline**; faltam, e são
-trabalho novo e genérico, o **documento de slides**, o **palco de edição** (seleção
-múltipla, alinhar/distribuir, camadas, guias), o **texto formatado**, o **gerenciador de
+trabalho novo, o **documento de slides**, o **palco de edição** (a seleção por
+retângulo e o encaixe em grade já existem; faltam alinhar, distribuir, camadas e guias, que
+são acréscimos relativamente simples sobre o Canvas compartilhado), o **texto formatado**, o **gerenciador de
 sessões** e a **interface de montagem dos aplicativos**. O que for genérico (palco de edição,
 gerenciador de sessões) segue a regra de AGENTS.md: módulos compartilhados com testes próprios; o
 que depende do conteúdo de slides fica no pacote do Lecture. Funções de geometria e de
