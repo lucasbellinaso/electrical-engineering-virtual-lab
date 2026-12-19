@@ -14,49 +14,56 @@
  * @module evlm/fastsim-sync
  */
 import { EvlmEditError } from './edit.js';
-import { toNetlist } from '../fastsim/model.js';
+import { toNetlist, portSpecs } from '../fastsim/model.js';
 import { STRING_PARAMS, createFastsimRegistry, subKeyOf } from '../fastsim/submodel.js';
 import { sameTopology } from '../fastsim/text-model.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
+import { instanceLine, drawingLine } from './fastsim-print.js';
 
 /** Parameters the view derives from the text (pin lists, code, function name): changed only in the text. */
 const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'fn', 'cSource', 'cWasm', 'cStamp']);
 const MESSAGES = {
   'pt-BR': {
-    add: '{id}: componentes novos ainda são acrescentados no texto (aba Texto), na seção netlist.',
-    remove: '{id}: para tirar um componente, apague a linha dele no texto (aba Texto).',
+    stale: 'O texto tem erro de sintaxe: corrija-o na aba Texto, ou salve o texto como está.',
+    reserved: 'O modelo usa seções reservadas que o Fast Sim ainda não simula: {names}.',
     type: '{id}: o tipo de um componente é mudado no texto.',
-    rewire: 'As ligações mudaram no diagrama: no .evlm elas vêm das redes da netlist; ligue ou desligue pinos no texto (aba Texto).',
     derived: '{id}: {name} vem das listas inputs/outputs ou do código no texto; edite lá.',
-    auto: '{id}: este símbolo é desenhado pelo posicionamento automático e não está no texto.',
-    drawing: '{id}: desenhos e notas ainda são editados no texto.',
+    auto: '{id}: este símbolo é desenhado pelo posicionamento automático e a posição dele não fica no texto.',
     junction: 'Junções e rótulos de rede ainda são editados no texto.',
+    merge: 'A ligação em {what} junta as redes {a} e {b} do texto; para juntar duas redes, renomeie uma delas no texto (aba Texto).',
+    arrayWire: '{id}: as ligações de uma instância de array vêm da linha do for; edite-as no texto.',
+    name: '{id}: o nome de um componente novo tem de ser um nome livre do .evlm (letras, números e _).',
     level: 'O submodelo {key} não está no texto: as mudanças dentro dele não podem ser escritas.',
+    topology: 'As ligações escritas no texto não ficaram iguais às do diagrama; nada foi salvo. Edite as ligações na aba Texto.',
     unwritable: '{what}: {message}',
   },
   en: {
-    add: '{id}: new components are still added in the text (Text tab), in the netlist section.',
-    remove: '{id}: to take a component out, delete its line in the text (Text tab).',
+    stale: 'The text has a syntax error: fix it in the Text tab, or save the text as it is.',
+    reserved: 'The model uses reserved sections the Fast Sim does not simulate yet: {names}.',
     type: '{id}: the type of a component is changed in the text.',
-    rewire: 'The connections changed in the diagram: in .evlm they come from the nets of the netlist; connect or disconnect pins in the text (Text tab).',
     derived: '{id}: {name} comes from the inputs/outputs lists or from the code in the text; edit it there.',
-    auto: '{id}: this symbol is drawn by the automatic layout and is not in the text.',
-    drawing: '{id}: drawings and notes are still edited in the text.',
+    auto: '{id}: this symbol is drawn by the automatic layout and its position is not kept in the text.',
     junction: 'Junctions and net labels are still edited in the text.',
+    merge: 'The connection at {what} joins the text nets {a} and {b}; to join two nets, rename one of them in the text (Text tab).',
+    arrayWire: '{id}: the connections of an array instance come from the line of the for; edit them in the text.',
+    name: '{id}: the name of a new component must be a free .evlm name (letters, digits and _).',
     level: 'Submodel {key} is not in the text: changes inside it cannot be written.',
+    topology: 'The connections written in the text did not come out the same as the diagram\'s; nothing was saved. Edit the connections in the Text tab.',
     unwritable: '{what}: {message}',
   },
   es: {
-    add: '{id}: los componentes nuevos todavía se agregan en el texto (pestaña Texto), en la sección netlist.',
-    remove: '{id}: para quitar un componente, borre su línea en el texto (pestaña Texto).',
+    stale: 'El texto tiene un error de sintaxis: corríjalo en la pestaña Texto, o guarde el texto como está.',
+    reserved: 'El modelo usa secciones reservadas que el Fast Sim todavía no simula: {names}.',
     type: '{id}: el tipo de un componente se cambia en el texto.',
-    rewire: 'Las conexiones cambiaron en el diagrama: en .evlm vienen de las redes de la netlist; conecte o desconecte pines en el texto (pestaña Texto).',
     derived: '{id}: {name} viene de las listas inputs/outputs o del código en el texto; edítelo allí.',
-    auto: '{id}: este símbolo lo dibuja el posicionamiento automático y no está en el texto.',
-    drawing: '{id}: los dibujos y notas todavía se editan en el texto.',
+    auto: '{id}: este símbolo lo dibuja el posicionamiento automático y su posición no queda en el texto.',
     junction: 'Las uniones y etiquetas de red todavía se editan en el texto.',
+    merge: 'La conexión en {what} une las redes {a} y {b} del texto; para unir dos redes, renombre una de ellas en el texto (pestaña Texto).',
+    arrayWire: '{id}: las conexiones de una instancia de array vienen de la línea del for; edítelas en el texto.',
+    name: '{id}: el nombre de un componente nuevo debe ser un nombre libre del .evlm (letras, números y _).',
     level: 'El submodelo {key} no está en el texto: los cambios dentro de él no se pueden escribir.',
+    topology: 'Las conexiones escritas en el texto no quedaron iguales a las del diagrama; no se guardó nada. Edite las conexiones en la pestaña Texto.',
     unwritable: '{what}: {message}',
   },
 };
@@ -87,76 +94,217 @@ function endOf(e, ids) {
 }
 const wireKey = (w) => JSON.stringify([w.from, w.to, (w.vertices ?? []).map((p) => [p.x, p.y])]);
 
+const GROUND = new Set(['ground', 'mech_ground', 'thermal_ground']);
+/** Pin -> net of the editor's netlist of one level: `${id}.${pin}` -> net, with the nets of each component. */
+function pinNets(level) {
+  const nl = toNetlist({ ...level.model, diagram: level.diagram, netlist: undefined }, level.reg), at = new Map(), comps = new Map();
+  for (const c of nl.components) { comps.set(c.id, c); for (const [p, n] of Object.entries(c.ports ?? {})) at.set(`${c.id}.${p}`, String(n)); }
+  return { at, comps };
+}
+
 /** Steps that write the editor's changes of one level into the text, and the reasons for what cannot be written. */
-function levelSteps(view, key, base, ed, lang, steps, refused) {
+function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
   const sources = view.sources[key] ?? {}, ids = view.ids[key] ?? {}, irModel = view.ir?.models?.[key];
   const named = (id) => sources[id] !== undefined;
+  const textName = (id) => ids[id] ?? id;
+  const stored = Object.keys(sources).some((k) => k.startsWith('wire:'));   // the text holds the drawing of its wires
   const bc = new Map((base.diagram?.components ?? []).map((c) => [c.id, c])), ec = new Map((ed.diagram?.components ?? []).map((c) => [c.id, c]));
+  const isAuto = (c) => !named(c.id) && !isDrawingType(c.type);   // a symbol the automatic layout draws (ground, net label)
+  const added = [], removed = [];
+  // drawings and notes: their whole line, printed from the editor
   for (const [id, c] of ec) {
+    if (!isDrawingType(c.type)) continue;
+    const b = bc.get(id), src = sources[`drawing:${id}`];
+    if (b && src && same(pos(b), pos(c)) && same(b.params, c.params)) continue;
+    const line = drawingLine(c, id), value = line.slice(line.indexOf('=') + 1).trim();
+    if (src) steps.push(['setLine', { model: key, key: `drawing:${id}`, value }]);
+    else steps.push(['addLine', { model: key, section: 'drawings', line }]);
+  }
+  for (const [id, c] of bc) if (isDrawingType(c.type) && !ec.has(id) && sources[`drawing:${id}`]) steps.push(['removeLine', { model: key, key: `drawing:${id}` }]);
+  for (const [id, c] of ec) {
+    if (isDrawingType(c.type)) continue;
     const b = bc.get(id);
-    if (isDrawingType(c.type)) { if (!b || !same(pos(b), pos(c)) || !same(b.params, c.params)) refused.push(say(lang, 'drawing', { id })); continue; }
-    if (!b) { refused.push(say(lang, 'add', { id })); continue; }
+    if (!b) { if (!(GROUND.has(c.type) && !stored)) added.push(c); continue; }   // a ground added where the layout draws grounds only marks gnd
+    if (isAuto(b)) { if (!same(pos(b), pos(c))) notes.push(say(lang, 'auto', { id })); continue; }
     if (b.type !== c.type) { refused.push(say(lang, 'type', { id })); continue; }
     const moved = !same(pos(b), pos(c)), changed = Object.keys({ ...b.params, ...c.params }).filter((k) => !same(b.params?.[k], c.params?.[k]));
-    if (!moved && !changed.length) continue;
-    if (!named(id)) { refused.push(say(lang, 'auto', { id })); continue; }
     if (moved) steps.push(['move', { id, model: key, ...pos(c) }]);
-    const desc = FASTSIM_MODEL_TYPES[c.type] ?? null, irc = irModel?.components.find((x) => x.name === (ids[id] ?? id));
+    const desc = FASTSIM_MODEL_TYPES[c.type] ?? null, irc = irModel?.components.find((x) => x.name === textName(id));
     for (const k of changed) {
       if (id.startsWith('PORT_') || DERIVED.has(k) || (desc && !desc.params?.[k] && subKeyOf(c.type) === null)) { refused.push(say(lang, 'derived', { id, name: k })); continue; }
       steps.push(['setParam', { id, model: key, name: k, value: valueText(desc?.params?.[k], k, c.params[k], irc?.params?.[k]?.expr) }]);
     }
   }
-  for (const id of bc.keys()) if (!ec.has(id)) refused.push(say(lang, isDrawingType(bc.get(id).type) ? 'drawing' : 'remove', { id }));
+  for (const [id, b] of bc) if (!ec.has(id) && !isDrawingType(b.type) && named(id)) removed.push(id);
   if (refused.length) return;
-  // a component placed by hand among others the automatic layout places would move them all when the text is read again: the first move
-  // of a level fixes every component of it where the editor shows it (new layout lines; the lines already written stay as they are)
+
+  // connections: each net of the editor is a net of the text (its name comes from the pins the text already has), or a new net
+  let topoChanged, E;
+  try {
+    topoChanged = added.length || removed.length || !sameTopology(toNetlist({ ...base.model, diagram: base.diagram, netlist: undefined }, base.reg), toNetlist({ ...ed.model, diagram: ed.diagram, netlist: undefined }, ed.reg));
+    if (topoChanged) E = pinNets(ed);
+  } catch (e) { refused.push(String(e?.message ?? e)); return; }
+  if (topoChanged) {
+    const grounded = new Set(), merged = new Set(), textNet = new Map(), used = new Set(Object.keys(irModel?.nets ?? {}));
+    const claim = (enet, tnet, what) => {
+      if (!textNet.has(enet)) { textNet.set(enet, tnet); return; }
+      if (textNet.get(enet) === tnet) return;
+      const pair = [textNet.get(enet), tnet].sort().join(' ');
+      if (!merged.has(pair)) { merged.add(pair); refused.push(say(lang, 'merge', { a: textNet.get(enet), b: tnet, what })); }
+    };
+    for (const c of E.comps.values()) {
+      if (GROUND.has(c.type)) { for (const n of Object.values(c.ports ?? {})) { grounded.add(String(n)); claim(String(n), 'gnd', c.id); } continue; }
+      if (!named(c.id)) continue;
+      if (c.type === 'port' || c.id.startsWith('PORT_')) {
+        const port = irModel?.ports.find((p) => `PORT_${p.name}` === c.id);
+        for (const n of Object.values(c.ports ?? {})) if (port) claim(String(n), port.net, c.id);
+        continue;
+      }
+      const irc = irModel?.components.find((x) => x.name === textName(c.id));
+      for (const [pin, x] of Object.entries(irc?.pins ?? {})) {
+        // a pin the editor leaves unconnected is a net of its own
+        let n = c.ports?.[pin];
+        if (n === undefined) { n = `~${c.id}.${pin}`; E.at.set(`${c.id}.${pin}`, n); }
+        claim(String(n), x.net, `${c.id}.${pin}`);
+      }
+    }
+    // a text net split over two editor nets: the pins away from the larger part get a new net, where their line can take it
+    const parts = new Map();
+    for (const [enet, tnet] of textNet) parts.set(tnet, [...(parts.get(tnet) ?? []), enet]);
+    let k = 1;
+    const fresh = () => { while (used.has(`n${k}`)) k++; used.add(`n${k}`); return `n${k}`; };
+    for (const [tnet, enets] of parts) {
+      if (enets.length < 2) continue;
+      const size = (e) => [...E.at.values()].filter((x) => x === e).length;
+      // every ground symbol is the same reference net: only the pins no ground reaches leave gnd
+      const others = tnet === 'gnd' && enets.some((e) => grounded.has(e)) ? enets.filter((e) => !grounded.has(e)) : [...enets].sort((a, b) => size(b) - size(a)).slice(1);
+      for (const e of others) {
+        const t = fresh();
+        textNet.set(e, t);
+        for (const [pinKey, n] of E.at) {
+          if (n !== e) continue;
+          const [id, pin] = [pinKey.slice(0, pinKey.lastIndexOf('.')), pinKey.slice(pinKey.lastIndexOf('.') + 1)];
+          if (!named(id) || E.comps.get(id)?.type === 'port' || GROUND.has(E.comps.get(id)?.type)) continue;
+          if (sources[id]?.index) { refused.push(say(lang, 'arrayWire', { id })); continue; }
+          steps.push(['setPin', { id, model: key, pin, net: t }]);
+        }
+      }
+    }
+    for (const id of removed) steps.push(['remove', { id, model: key }]);
+    for (const c of added) {
+      const name = textName(c.id);
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || irModel?.components.some((x) => x.name === name || x.array === name)) { refused.push(say(lang, 'name', { id: c.id })); continue; }
+      const ports = {}, wired = E.comps.get(c.id)?.ports ?? {};
+      let pins = Object.keys(wired);
+      try { pins = [...new Set([...portSpecs(c.type, c.params ?? {}).map((x) => x.id), ...pins])]; } catch { /* a submodel: the pins it has */ }
+      for (const pin of pins) {
+        const n = wired[pin] === undefined ? `~${c.id}.${pin}` : String(wired[pin]);   // an unconnected pin gets a net of its own
+        if (!textNet.has(n)) textNet.set(n, fresh());
+        ports[pin] = textNet.get(n);
+      }
+      if (Object.values(ports).some((n) => /\(/.test(n))) { refused.push(say(lang, 'arrayWire', { id: c.id })); continue; }
+      steps.push(['addLine', { model: key, section: 'netlist', line: instanceLine({ ...c, ports }, name, base.model.submodels ?? {}, []) }]);
+      steps.push(['move', { id: c.id, model: key, ...pos(c), _new: name }]);
+    }
+    if (refused.length) return;
+  }
+  // in a level the text does not place, the first move or new component fixes every component where the editor shows it, so the text
+  // read again draws the same (new layout lines; the lines already written stay as they are)
   if (steps.some(([op, a]) => op === 'move' && a.model === key)) {
     const placed = new Set(steps.filter(([op, a]) => op === 'move' && a.model === key).map(([, a]) => a.id));
     for (const [id, c] of ec) if (named(id) && !sources[`layout:${id}`] && !placed.has(id) && !isDrawingType(c.type)) steps.push(['move', { id, model: key, ...pos(c) }]);
   }
-  // connections: the nets of the netlist must stay the same; only the drawing of the wires may change
-  let topo = true;
-  try { topo = sameTopology(toNetlist({ ...base.model, diagram: base.diagram, netlist: undefined }, base.reg), toNetlist({ ...ed.model, diagram: ed.diagram, netlist: undefined }, ed.reg)); }
-  catch { topo = false; }
-  if (!topo) { refused.push(say(lang, 'rewire')); return; }
-  const stored = Object.keys(sources).some((k) => k.startsWith('wire:'));
   if (!stored) return;   // the text has no wires: they are drawn again by the automatic layout
   if (!same((base.diagram.junctions ?? []).map((j) => [j.id, j.position]), (ed.diagram.junctions ?? []).map((j) => [j.id, j.position]))) { refused.push(say(lang, 'junction')); return; }
   const bw = new Map((base.diagram.wires ?? []).map((w) => [w.id, w])), ew = new Map((ed.diagram.wires ?? []).map((w) => [w.id, w]));
   const call = (w) => ({ from: endOf(w.from, ids), to: endOf(w.to, ids), via: (w.vertices ?? []).map((p) => ({ x: p.x, y: p.y })) });
+  const ends = (w) => [w.from, w.to].every((e) => !e?.componentId || named(e.componentId) || ec.get(e.componentId) && added.includes(ec.get(e.componentId)));
   for (const [id, w] of bw) {
     const e = ew.get(id);
     if (e && wireKey(e) === wireKey(w)) continue;
     if (!sources[`wire:${id}`]) { refused.push(say(lang, 'junction')); return; }
-    steps.push(e ? ['setWire', { model: key, name: id, ...call(e) }] : ['removeWire', { model: key, name: id }]);
+    steps.push(e && ends(e) ? ['setWire', { model: key, name: id, ...call(e) }] : ['removeWire', { model: key, name: id }]);
   }
-  for (const [id, w] of ew) if (!bw.has(id)) steps.push(['addWire', { model: key, ...call(w) }]);
+  for (const [id, w] of ew) if (!bw.has(id) && ends(w)) steps.push(['addWire', { model: key, ...call(w) }]);
 }
 
 /** The edits that write the editor's model `edited` into the text of `view`, and the reasons for what cannot be written (nothing then). */
 export function diagramSteps(view, edited, { lang = 'pt-BR' } = {}) {
-  const steps = [], refused = [];
-  if (!view?.model) return { steps, refused };
+  const steps = [], refused = [], notes = [];
+  if (!view?.model) return { steps, refused, notes };
   const keys = [view.root, ...Object.keys({ ...(view.model.submodels ?? {}), ...(edited.submodels ?? {}) })];
   for (const key of new Set(keys)) {
     const base = level(view.model, key, view.root), ed = level(edited, key, view.root);
     if (!base || !ed) { if (base?.diagram || ed?.diagram) refused.push(say(lang, 'level', { key })); continue; }
     if (same(base.diagram, ed.diagram)) continue;
     if (!view.sources[key]) { refused.push(say(lang, 'level', { key })); continue; }
-    levelSteps(view, key, base, ed, lang, steps, refused);
+    levelSteps(view, key, base, ed, lang, steps, refused, notes);
   }
-  return refused.length ? { steps: [], refused } : { steps, refused };
+  return refused.length ? { steps: [], refused, notes } : { steps, refused, notes };
 }
 
-/** Writes the editor's changes into the document as one transaction (one step of undo), or refuses all of them with the reasons. */
+/** True when every level of `view` has the connections of the editor's model (the check that the text now holds the diagram). */
+function sameConnections(view, edited) {
+  for (const key of [view.root, ...Object.keys(view.model?.submodels ?? {})]) {
+    const a = level(view.model, key, view.root), b = level(edited, key, view.root);
+    if (!a?.diagram || !b?.diagram || !view.sources[key]) continue;
+    try { if (!sameTopology(toNetlist({ ...a.model, diagram: a.diagram, netlist: undefined }, a.reg), toNetlist({ ...b.model, diagram: b.diagram, netlist: undefined }, b.reg))) return false; }
+    catch { return false; }
+  }
+  return true;
+}
+/**
+ * Writes the editor's changes into the document as one transaction (one step of undo), or refuses all of them with the reasons. The text
+ * read again must have the connections of the diagram, or nothing is written. `notes` lists what the text does not keep (the position of
+ * a symbol the automatic layout draws), for the page to say.
+ */
 export function applyDiagram(doc, edited, viewRevision, { lang = 'pt-BR' } = {}) {
-  const { steps, refused } = diagramSteps(doc.view, edited, { lang });
+  const { steps, refused, notes } = diagramSteps(doc.view, edited, { lang });
   if (refused.length) throw new EvlmEditError('diagram', refused.join('\n'));
-  if (!steps.length) return { view: doc.view, steps };
-  try { return { ...doc.transaction(steps, viewRevision), steps }; }
+  if (!steps.length) return { view: doc.view, steps, notes };
+  const clean = steps.map(([op, a]) => [op, Object.fromEntries(Object.entries(a).filter(([k]) => k !== '_new'))]);
+  let r;
+  try { r = doc.transaction(clean, viewRevision); }
   catch (e) {
     if (e instanceof EvlmEditError) throw e;
     throw new EvlmEditError('diagram', say(lang, 'unwritable', { what: steps.map(([op, a]) => a.id ?? a.name ?? op).join(', '), message: e.message }));
   }
+  if (!sameConnections(doc.view, edited)) { doc.undo(); throw new EvlmEditError('diagram', say(lang, 'topology')); }
+  return { ...r, steps, notes };
+}
+
+/**
+ * What a save writes, and the document the page keeps after it (docs/FAST-SIM-TEXT.md, "Salvar"):
+ *   - text edited in the Text tab and not applied (`dirtyText`): that text, as typed, even with a syntax error; it becomes the document;
+ *   - a document the editor generated and nobody wrote in (`generated`), or no document yet (a .json, a new model): printed again from the
+ *     editor's model, so components can be added, removed and reconnected freely;
+ *   - a document someone wrote: the diagram's changes go into their own lines (applyDiagram), or the save is refused with the reasons.
+ * Returns {text, doc, generated, notes}; throws EvlmEditError when nothing can be written.
+ */
+export function evlmSaveText({ doc = null, generated = false, dirtyText = null, model, lang = 'pt-BR', create, print }) {
+  if (dirtyText !== null && dirtyText !== undefined) {
+    const d = doc ?? create(dirtyText);
+    if (d.text !== dirtyText) d.setText(dirtyText);
+    return { text: dirtyText, doc: d, generated: false, notes: [] };
+  }
+  if (!doc || generated) {
+    const text = print(model);
+    if (doc && doc.text === text) return { text, doc, generated: true, notes: [] };
+    const d = doc ?? create(text);
+    if (d.text !== text) d.setText(text);
+    return { text, doc: d, generated: true, notes: [] };
+  }
+  if (!doc.view.editable) throw new EvlmEditError('syntax', (MESSAGES[lang] ?? MESSAGES.en).stale);
+  const r = applyDiagram(doc, model, doc.viewRevision, { lang });
+  return { text: doc.text, doc, generated: false, notes: r.notes ?? [] };
+}
+
+/** Why the current view cannot be simulated (the first error, what the Fast Sim does not run yet, a reserved section), or null. */
+export function simulateBlock(view, { lang = 'pt-BR' } = {}) {
+  if (!view) return null;
+  if (view.canSimulate) return null;
+  const p = view.problems ?? {};
+  const first = p.syntax?.[0] ?? (p.validation ?? []).find((e) => e.severity === 'error') ?? p.engine?.[0];
+  if (first) return first;
+  return { code: 'E116', line: 1, col: 1, message: say(lang, 'reserved', { names: (view.ir?.reserved ?? []).join(', ') }) };
 }

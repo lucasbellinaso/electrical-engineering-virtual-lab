@@ -103,7 +103,7 @@ const ordered = (params, keys) => {
   const at = new Map(keys.map((k, i) => [k, i])), e = Object.entries(params ?? {});
   return e.map((x, i) => [x, i]).sort((a, b) => ((at.get(a[0][0]) ?? Infinity) - (at.get(b[0][0]) ?? Infinity)) || (a[1] - b[1])).map(([x]) => x);
 };
-function instanceLine(c, id, subs, fences) {
+export function instanceLine(c, id, subs, fences) {
   const key = subKeyOf(c.type);
   const args = [];
   let pins;
@@ -131,7 +131,7 @@ function instanceLine(c, id, subs, fences) {
   return `${id} = ${c.type}(${args.join(', ')})`;
 }
 /** A drawing or note of the diagram as one .evlm line. */
-function drawingLine(c, id) {
+export function drawingLine(c, id) {
   const note = c.type === DRAWING_NOTE_TYPE, spec = (note ? canvasNoteDescriptor : canvasDrawingDescriptor).params;
   const kind = note ? 'note' : c.params?.kind ?? 'line', args = [];
   for (const [k, s] of Object.entries(spec)) {

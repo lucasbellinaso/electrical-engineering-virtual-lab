@@ -8,8 +8,13 @@ representação intermediária estão em [evlm/README.md](evlm/README.md) e nos 
 - Um modelo aberto de um `.evlm` **é o próprio texto**. Ao salvar, as mudanças feitas no diagrama vão para as linhas delas, nos caracteres
   exatos de cada declaração, e o resto do texto (comentários, expressões, formatação) fica como está. Abrir e salvar sem editar devolve o
   arquivo byte a byte. O texto nunca é refeito a partir do modelo.
-- Um modelo sem texto ainda (aberto de um `.json`, ou novo) vira um **documento `.evlm` novo** na primeira vez que é salvo, com posições, fios,
-  rótulos, junções e desenhos; dali em diante ele é o texto.
+- Um modelo sem texto ainda (aberto de um `.json`, ou novo) vira um **documento gerado** na primeira vez que é salvo ou que a aba Texto é
+  aberta, com posições, fios, rótulos, junções e desenhos. Enquanto ninguém escreve nele, cada salvar o imprime de novo a partir do diagrama.
+  Depois que o texto é aplicado ou salvo pela aba Texto, ele passa a ser um documento escrito, e as mudanças do diagrama vão para as linhas
+  delas.
+- Texto editado na aba Texto e **não aplicado** é o que se salva (Ctrl+S, Salvar, Salvar como, Baixar, pasta), como foi digitado, mesmo com
+  erro de sintaxe; o diagrama anterior não o sobrescreve.
+- **Simular** segue a vista atual do texto: um erro de significado, uma linha que o Fast Sim ainda não roda ou uma seção reservada bloqueiam.
 - A forma de texto anterior (`model … end` com `name`, `title en '…'`, `x = 5 % [V]`, `W1 from … to …`) não é mais lida: o Fast Sim está em
   desenvolvimento e não mantém compatibilidade com ela. Os exemplos que a usavam foram convertidos.
 - Os exemplos embutidos continuam em JSON ou `.evlm`, como estão em `experiments/fast-sim/examples/`.
@@ -65,19 +70,26 @@ metade: bibliotecas (`library`), barramentos (`bus`), `c_function`, `blackbox`, 
 
 ## 4. Do editor para o texto
 
-Ao salvar, ao **Gerar do diagrama** e ao abrir a aba Texto, o modelo do editor é comparado com a vista do texto (`applyDiagram`), nível por
-nível (o modelo raiz e cada submodelo escrito no texto):
+Num documento escrito, ao salvar, ao **Gerar do diagrama** e ao abrir a aba Texto, o modelo do editor é comparado com a vista do texto
+(`applyDiagram`), nível por nível (o modelo raiz e cada submodelo escrito no texto). Tudo vira uma transação, um só passo de desfazer do texto:
 
-- mover, girar ou espelhar um componente escreve a linha dele em `layout` (uma instância de array, `S(2)`, tem a sua). Num nível que o
-  texto não posiciona, o primeiro movimento fixa todos os componentes dele onde o editor os mostra, para que o texto reaberto desenhe o mesmo;
+- mover, girar ou espelhar um componente escreve a linha dele em `layout` (uma instância de array, `S(2)`, tem a sua). Num nível que o texto
+  não posiciona, o primeiro movimento ou componente novo fixa todos os componentes dele onde o editor os mostra, para que o texto reaberto
+  desenhe o mesmo;
 - um parâmetro mudado no inspetor vai para a linha do componente como expressão, e num array para a linha do `for`;
-- um fio guardado no texto (seção `wires`) redesenhado, acrescentado ou removido sem mudar as ligações escreve a linha dele. Sem seção
-  `wires`, os fios são roteados de novo pelo posicionamento automático;
-- tudo é uma transação: um só passo de desfazer do texto.
+- um componente novo ganha a sua linha em `netlist`, com as redes do texto: cada pino ligado a um pino que o texto já tem leva o nome daquela
+  rede (`gnd` onde há um símbolo de terra), e um pino solto ou ligado só a componentes novos ganha uma rede nova (`n1`, `n2`…);
+- um componente removido leva a sua linha, a de `layout` e os fios dele;
+- uma rede do texto partida em duas no diagrama: a parte maior fica com o nome, e os pinos da outra ganham uma rede nova na linha deles;
+- desenhos e notas: a linha inteira de cada um, acrescentada, trocada ou removida;
+- um fio guardado no texto (seção `wires`) redesenhado, acrescentado ou removido escreve a linha dele. Sem seção `wires`, os fios são
+  roteados de novo pelo posicionamento automático, e a posição de um símbolo que ele desenha (terra, rótulo) não fica no texto (aviso no
+  console).
 
-O que o texto não guarda fielmente é recusado com o motivo, e nada é salvo: acrescentar, remover ou religar componentes no diagrama (a netlist
-é editada na aba Texto por enquanto), mudar o tipo de um componente, o código e as listas de pinos de um bloco programável, desenhos e notas,
-junções e rótulos de rede, e os símbolos de terra e rótulos que o posicionamento automático desenha.
+Depois de escrever, o texto é lido de novo e tem de ter as ligações do diagrama; senão nada fica escrito. O que o texto não guarda fielmente é
+recusado com o motivo, e nada é salvo: juntar duas redes do texto (renomeie uma delas no texto), religar uma instância de array (as ligações
+vêm da linha do `for`), mudar o tipo de um componente, o código e as listas de pinos de um bloco programável, e junções e rótulos de rede
+guardados.
 
 ## 5. Aba Texto
 

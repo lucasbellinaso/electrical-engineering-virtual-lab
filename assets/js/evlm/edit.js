@@ -146,12 +146,7 @@ const OPS = {
     if (!IDENT.test(name) || !IDENT.test(type)) refuse('name', `${name} = ${type}(...) não é uma linha válida.`);
     if (view.ir.models[model].components.some((c) => c.name === name || c.array === name)) refuse('duplicate', `${name} já existe.`);
     const list = Object.entries(args).map(([k, v]) => `${k}=${expression(v, k)}`).join(', ');
-    const m = modelNode(tree, model);
-    let holder = m;
-    if (inCase) {
-      const v = m.items.find((i) => i.type === 'variants' && i.param === inCase.param);
-      holder = v?.cases.find((c) => (c.value.type === 'string' ? c.value.value : c.value.name) === inCase.value) ?? refuse('case', `case ${inCase.value} de ${inCase.param} não existe.`);
-    }
+    const m = modelNode(tree, model), holder = caseHolder(m, inCase);
     const edits = [appendToSection(text, holder, 'netlist', [`${name} = ${type}(${list})`])];
     if (at) edits.push(appendToSection(text, m, 'layout', [`${name} = ${placeText(at)}`]));
     return { edits: mergeInserts(edits) };
@@ -177,11 +172,34 @@ const OPS = {
     const src = view.sources[model][`wire:${name}`] ?? refuse('unknown', `${name} não está no texto desta revisão.`);
     return { edits: [{ span: statementAt(tree, src.span[0]).value.span, text: wireCall(from, to, via) }] };
   },
+  /** A whole line the editor wrote (a drawing, a component with its nets), at the end of a section of the model or of the active case. */
+  addLine(view, tree, text, { model = view.root, section, line, inCase = null }) {
+    if (!IDENT.test(section)) refuse('name', `${section} não é uma seção.`);
+    const st = parseEvlm(String(line), { fragment: true });
+    if (st.errors.length || st.items?.length !== 1) refuse('expression', `${line} não é uma linha do .evlm.`);
+    return { edits: [appendToSection(text, caseHolder(modelNode(tree, model), inCase), section, [String(line).trim()])] };
+  },
+  /** The value of one statement (what follows its `=`), by its key in `sources` (a component id, 'drawing:NAME'). */
+  setLine(view, tree, text, { model = view.root, key, value }) {
+    const src = view.sources[model]?.[key] ?? refuse('unknown', `${key} não está no texto desta revisão.`);
+    return { edits: [{ span: statementAt(tree, src.span[0]).value.span, text: expression(value, key) }] };
+  },
+  /** One statement and its line, by its key in `sources`. */
+  removeLine(view, tree, text, { model = view.root, key }) {
+    const src = view.sources[model]?.[key] ?? refuse('unknown', `${key} não está no texto desta revisão.`);
+    return { edits: [{ span: lineRange(text, src.span) ?? src.span, text: '' }] };
+  },
   removeWire(view, tree, text, { model = view.root, name }) {
     const src = view.sources[model][`wire:${name}`] ?? refuse('unknown', `${name} não está no texto desta revisão.`);
     return { edits: [{ span: lineRange(text, src.span) ?? src.span, text: '' }] };
   },
 };
+/** The model, or the case of its variants that `inCase` ({param, value}) names. */
+function caseHolder(m, inCase) {
+  if (!inCase) return m;
+  const v = m.items.find((i) => i.type === 'variants' && i.param === inCase.param);
+  return v?.cases.find((c) => (c.value.type === 'string' ? c.value.value : c.value.name) === inCase.value) ?? refuse('case', `case ${inCase.value} de ${inCase.param} não existe.`);
+}
 /** Two insertions at the same offset (a new section and its layout, say) become one edit, in order. */
 function mergeInserts(edits) {
   const out = [];

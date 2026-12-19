@@ -58,7 +58,7 @@ import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './pro
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
-import {applyDiagram} from '../../assets/js/evlm/fastsim-sync.js';
+import {evlmSaveText, simulateBlock} from '../../assets/js/evlm/fastsim-sync.js';
 import {printEvlmModel} from '../../assets/js/evlm/fastsim-print.js';
 import {componentModelCatalog, looksLikeComponentModel} from '../../assets/js/fastsim/component-models.js?v=1.1.183';
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
@@ -112,7 +112,7 @@ const applyTheme = createThemeApplier(system);
 const registry = createFastsimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, evlmDoc = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
 /** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
 let simStale = false;
@@ -183,7 +183,7 @@ let exampleLinks;
 const projectTabs = createDocTabs({onChange: id => exampleLinks?.select(id), host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
-  capture: () => ({model:structuredClone(buildModel()), path:[...path], history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null}),
+  capture: () => ({model:structuredClone(buildModel()), path:[...path], history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated}),
   restore: (snap) => {
     loadModel(structuredClone(snap.model), tr('file.openUndo'), {silent: true});
     path = [...snap.path];
@@ -192,7 +192,7 @@ const projectTabs = createDocTabs({onChange: id => exampleLinks?.select(id), hos
     view.setViewBox(snap.viewport); view.setSelection(snap.selection);
     script = snap.script; showScript();
     textEditor?.setText(snap.textDraft ?? ''); textDirty = snap.textDirty;
-    evlmDoc = snap.evlmText == null ? null : createEvlmDocument(snap.evlmText, {lang});
+    evlmDoc = snap.evlmText == null ? null : createEvlmDocument(snap.evlmText, {lang}); evlmGenerated = !!snap.evlmGenerated;
   },
   isPristine: () => !path.length && !doc.state.components.length && !model.netlist && !textDirty});
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
@@ -774,19 +774,19 @@ function download(name, mime, text) {
   downloadBlob(new Blob([text], {type: mime + ';charset=utf-8'}), name, 2000);
 }
 /**
- * The .evlm text of the model in the editor (docs/evlm/README.md, "Texto e editor"). A model opened from an .evlm file is its own text: the
- * diagram's changes are written into their lines (fastsim-sync.js), as one step of the text's undo, and a change the text cannot hold
- * faithfully stops the save with the reason. A model with no text yet (a .json file, a new model) becomes a new .evlm document.
+ * The .evlm text of the model in the editor (docs/FAST-SIM-TEXT.md, "Salvar"; evlmSaveText). Text edited in the Text tab and not applied is
+ * what is saved, as typed, even with a syntax error (`withDraft`; "Gerar do diagrama" leaves it out). A document the editor generated and
+ * nobody wrote in is printed again from the model, so components can still be added, removed and reconnected; a document someone wrote gets
+ * the diagram's changes in their own lines, and a change the text cannot hold faithfully stops the save with the reason.
  * Returns the text, or null (with the reason said and logged) when nothing can be written.
  */
-function modelEvlmText() {
-  const m = buildModel();
+function modelEvlmText({withDraft = true} = {}) {
   try {
-    if (evlmDoc && evlmDoc.view.editable) { applyDiagram(evlmDoc, m, evlmDoc.viewRevision, {lang}); return evlmDoc.text; }
-    if (evlmDoc) throw new EvlmEditError('syntax', tr('text.staleDiagram'));
-    const text = printEvlmModel(m).text;
-    evlmDoc = createEvlmDocument(text, {lang});
-    return text;
+    const r = evlmSaveText({doc: evlmDoc, generated: evlmGenerated, dirtyText: withDraft && textDirty && textEditor ? textEditor.getText() : null,
+      model: buildModel(), lang, create: (t) => createEvlmDocument(t, {lang}), print: (m) => printEvlmModel(m).text});
+    evlmDoc = r.doc; evlmGenerated = r.generated;
+    for (const n of r.notes) log(n, 'warn');
+    return r.text;
   } catch (e) {
     const message = e instanceof EvlmEditError && e.kind === 'diagram' ? tr('text.notWritten', {message: e.message}) : String(e?.message ?? e);
     say(message); log(message, 'error');
@@ -848,14 +848,14 @@ function openModelTextHere(text, name) {
       const r = checkModel(v.model);
       if (!r.ok) throw new Error(r.message);
       loadModel(r.model, tr('file.openUndo'));
-      evlmDoc = d; textEditor?.setText(text); textDirty = false; showViewProblems(v);
+      evlmDoc = d; evlmGenerated = false; textEditor?.setText(text); textDirty = false; showViewProblems(v);
       say(v.mode === 'generated' ? tr('text.appliedLayout', {placed: v.layout.placed, nets: v.layout.netsRouted}) : tr('text.loadedAsText'));
       return {ok: true};
     }
     const r = checkModel(JSON.parse(text));
     if (!r.ok) throw new Error(r.message);
     loadModel(r.model, tr('file.openUndo'));
-    evlmDoc = null;   // a .json model has no text yet: saving makes its .evlm document
+    evlmDoc = null; evlmGenerated = false;   // a .json model has no text yet: saving makes its .evlm document
   } catch (e) {
     const message = String(e?.message ?? e); say(tr('file.error', {name, message})); log(tr('file.error', {name, message}), 'error');
     return {ok: false, message};
@@ -863,7 +863,7 @@ function openModelTextHere(text, name) {
   say(tr('file.opened', {name})); log(tr('file.opened', {name}));
   return {ok: true};
 }
-function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; return {ok: true}; }}); say(tr('file.newDone')); }
+function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; evlmGenerated = false; return {ok: true}; }}); say(tr('file.newDone')); }
 function fillExamples() {
   const sel = $('#example-select');
   sel.replaceChildren(el('option', {value: ''}, tr('tb.examples')), ...EXAMPLES.map((e) => el('option', {value: e.id}, tr('example.name.' + e.id))));
@@ -901,7 +901,7 @@ function refreshTextState() {
 }
 function generateText() {
   if (path.length) { say(tr('text.inSubmodel')); return; }
-  const text = modelEvlmText();
+  const text = modelEvlmText({withDraft: false});
   if (text === null) return;
   textEditor.setText(text); textDirty = false; showViewProblems(evlmDoc.view); textConfirm = null; say(tr('text.generated'));
 }
@@ -914,11 +914,12 @@ function applyText() {
   if (d.text !== text) d.setText(text);
   const v = d.view;
   showViewProblems(v);
-  if (v.stale || !v.model) { say(v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram')); evlmDoc = d; return; }
+  evlmDoc = d; evlmGenerated = false;   // text written by a person: from now on its changes go into their own lines
+  if (v.stale || !v.model) { say(v.problems.syntax[0] ? tr('text.item', v.problems.syntax[0]) : tr('text.staleDiagram')); return; }
   const r = checkModel(v.model);
   if (!r.ok) { say(tr('run.invalid', {message: r.message})); return; }
   try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
-  evlmDoc = d; textEditor.setText(text); textDirty = false;
+  textEditor.setText(text); textDirty = false;
   const msg = v.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: v.layout?.placed ?? 0, nets: v.layout?.netsRouted ?? 0});
   say(msg); log(msg);
 }
@@ -1052,9 +1053,11 @@ async function runSimulation() {
   if (FUTURE_ANALYSES.has(an.type)) { const m = tr('an.futureTip'); say(m); log(m, 'warn'); return; }
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
-  // an .evlm line the Fast Sim does not run yet (a library, bus, phasor port...) is drawn as a box and only stops Simulate
-  const engine = evlmDoc?.view?.problems?.engine ?? [];
-  if (engine.length) { const m = tr('run.invalid', {message: tr('text.item', engine[0])}); say(m); log(m, 'error'); return; }
+  // the .evlm view decides: a meaning error, a line the Fast Sim does not run yet (a library, bus, phasor port...) or a reserved section
+  // stops Simulate (a generated document is printed again first, so its view is the diagram's)
+  if (evlmDoc && evlmGenerated && !textDirty) modelEvlmText();
+  const blocked = simulateBlock(evlmDoc?.view, {lang});
+  if (blocked) { const m = tr('run.invalid', {message: tr('text.item', blocked)}); say(m); log(m, 'error'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   const m = buildModel(), check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
