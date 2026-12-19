@@ -32,7 +32,7 @@
         "example": "picur"
       },
       "Ts": {
-        "text": "Período de amostragem em segundos. 0 chama a função em todo passo dt; Ts > 0 chama nos instantes de amostragem e segura as saídas entre eles (bloco discreto). Precisa ser múltiplo inteiro de dt. Aceita número ou expressão do script de inicialização.",
+        "text": "Período de amostragem em segundos. 0 chama a função em todo passo dt; Ts > 0 chama nos instantes de amostragem e segura as saídas entre eles (bloco discreto). Precisa ser múltiplo inteiro de dt. Aceita número ou expressão do script de inicialização. A caixa Herdar, à direita do campo, usa o período do bloco anterior: o campo passa a mostrar, só para leitura, o Ts herdado, e abaixo dele $f_s$, $\\omega_s$ e o bloco de onde o período veio. Com várias entradas de períodos diferentes vale o menor. Herdar faz o bloco discreto, nunca contínuo.",
         "example": "1e-4"
       },
       "offset": "Instante da primeira amostra (de 0 a Ts, sem incluir Ts), com Ts > 0. Não aparece no inspetor; vale 0 nos blocos novos.",
@@ -76,7 +76,8 @@
       "Com Ts > 0, o registro do sinal de saída guarda só as amostras (sinal discreto) e os blocos sem estado alimentados só por ele herdam essa taxa.",
       "Com Ts = 0 dentro de uma malha de integradores Heun, RK4 ou Rosenbrock, o bloco pode ser chamado várias vezes por passo (estágios do método): nesse caso não use `persistent`.",
       "Com eventos de comutação ligados, a saída de um script é tratada como constante dentro do passo.",
-      "Os tipos antigos script1, script3, script4 e script6 abrem como Script com nin = nout = 1, 3, 4 ou 6."
+      "Os tipos antigos script1, script3, script4 e script6 abrem como Script com nin = nout = 1, 3, 4 ou 6.",
+      "Herdar (caixa ao lado do Ts): o período e o instante da primeira amostra vêm do sinal de entrada, que precisa vir de um bloco amostrado (amostrador, zoh, atraso, controlador discreto…), passando por blocos sem estado (ganho, soma, mux…) e por outros blocos que também herdam. Com várias entradas de períodos diferentes vale o menor. Se a entrada for de tempo contínuo (fonte, função de transferência contínua, voltímetro, pinos elétricos de um medidor), só de constantes, ou de um laço sem nenhum bloco com Ts definido, a simulação para com um erro que diz o bloco e de onde vem a entrada: defina o Ts ou ponha um amostrador antes."
     ]
   },
   "examples": [

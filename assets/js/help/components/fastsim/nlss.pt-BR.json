@@ -27,7 +27,7 @@
   "variations": {},
   "common": {
     "params": {
-      "domain": "«Domínio»: «Contínuo» (equação diferencial, integrada pelo solver a cada passo dt) ou «Discreto» (equação de diferenças, executada nos instantes de amostragem e segurada entre eles).",
+      "domain": "Barra de botões Contínuo | Discreto, no topo das propriedades. «Contínuo»: equação diferencial, integrada pelo solver a cada passo dt. «Discreto»: equação de diferenças, executada nos instantes de amostragem e segurada entre eles; só nele aparecem o Ts e a caixa Herdar.",
       "nin": "Número de pinos de entrada (u1…un), de 1 a 16.",
       "nout": "Número de pinos de saída (y1…ym), de 1 a 16. Com gn vazio, precisa ser igual ao número de estados.",
       "x0": {
@@ -49,7 +49,7 @@
       "feedthrough": "«Passagem direta (u em g)»: «Não» (padrão) faz g receber $u = 0$, de modo que a saída só depende do estado e o bloco quebra laços algébricos, como um integrador. «Sim» passa a entrada do passo a g; um laço fechado só por blocos com passagem direta dá erro de laço algébrico.",
       "method": "«Método» de integração (só contínuo): Runge-Kutta 4 (padrão, 4ª ordem), Heun (2ª ordem), Rosenbrock ROS2 (2ª ordem, linearmente implícito, para sistemas rígidos) ou Euler progressivo (1ª ordem). Se o modelo tem integradores com método de vários estágios, todos usam o método deles (ajuste `simulation.integration`); sem integradores, vale o method do primeiro bloco nlss.",
       "Ts": {
-        "text": "Período de amostragem em segundos (só discreto). Precisa ser múltiplo inteiro de dt.",
+        "text": "Período de amostragem em segundos (só discreto). Precisa ser múltiplo inteiro de dt. A caixa Herdar, à direita do campo, usa o período do bloco anterior: o campo passa a mostrar, só para leitura, o Ts herdado, e abaixo dele $f_s$, $\\omega_s$ e o bloco de onde o período veio. Com várias entradas de períodos diferentes vale o menor.",
         "example": "1e-3"
       },
       "offset": "Instante da primeira amostra no modo discreto, de 0 a Ts (sem incluir Ts). Não aparece no inspetor; vale 0 nos blocos novos."
@@ -92,7 +92,8 @@
       "Descontinuidades dentro de f (atrito de Coulomb ideal, relé) só são resolvidas no nível de dt. Prefira regularizar, por exemplo $\\tanh(\\omega/\\omega_c)$ no lugar de $\\operatorname{sign}(\\omega)$, ou reduzir dt.",
       "Segurança: f e g são funções do EEVL Scripts traduzidas a partir da árvore sintática validada e executadas dentro do Worker da simulação, sem eval. O bloco roda só em JavaScript (não usa os núcleos Rust/WebAssembly).",
       "Com eventos de comutação ligados, a saída do nlss contínuo é extrapolada linearmente dentro do passo, como a de um integrador ou tf.",
-      "Duplo clique no bloco abre a função f no editor de scripts."
+      "Duplo clique no bloco abre a função f no editor de scripts.",
+      "Herdar (caixa ao lado do Ts): o período e o instante da primeira amostra vêm do sinal de entrada, que precisa vir de um bloco amostrado (amostrador, zoh, atraso, controlador discreto…), passando por blocos sem estado (ganho, soma, mux…) e por outros blocos que também herdam. Com várias entradas de períodos diferentes vale o menor. Se a entrada for de tempo contínuo (fonte, função de transferência contínua, voltímetro, pinos elétricos de um medidor), só de constantes, ou de um laço sem nenhum bloco com Ts definido, a simulação para com um erro que diz o bloco e de onde vem a entrada: defina o Ts ou ponha um amostrador antes."
     ]
   },
   "examples": [

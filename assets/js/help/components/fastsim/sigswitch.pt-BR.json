@@ -51,7 +51,7 @@
   "equations": [
     {
       "tex": "y_i = \\begin{cases} u_{1,i}, & c_i \\;\\mathcal{R}\\; \\theta \\\\ u_{3,i}, & \\text{caso contrário} \\end{cases} \\qquad \\mathcal{R} \\in \\{\\ge,\\ >\\}, \\qquad \\text{ou } c_i \\ne 0 \\ (\\text{critério} \\sim\\!=0)",
-      "text": "Modo limiar: $c$ = `ctrl`, $\\theta$ = `threshold`. Com «~=0» o limiar é ignorado e qualquer comando não nulo (inclusive NaN) escolhe $u_1$; com «>=» e «>» um NaN escolhe $u_3$."
+      "text": "Modo limiar: $c$ = `ctrl`, $\\theta$ = `threshold`. Com «~=0» o limiar é ignorado e qualquer comando não nulo escolhe $u_1$. Nos três critérios um NaN escolhe $u_3$."
     },
     {
       "tex": "k_i = \\min\\!\\big(\\max(\\operatorname{round}(c_i) - b,\\ 0),\\ n - 1\\big), \\qquad y_i = u_{k_i + 1,\\,i}",

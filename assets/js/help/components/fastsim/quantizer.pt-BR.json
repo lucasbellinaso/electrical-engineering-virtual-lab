@@ -46,7 +46,7 @@
   "common": {
     "params": {
       "Ts": {
-        "text": "Período de amostragem, em segundos. 0 (padrão) = sem amostragem própria (quantiza a cada passo; se a entrada for discreta, a saída também é, com a mesma taxa). > 0 = amostra, quantiza e segura; múltiplo inteiro do passo da simulação (eventos desligados).",
+        "text": "Período de amostragem, em segundos. 0 (padrão) = sem amostragem própria (quantiza a cada passo; se a entrada for discreta, a saída também é, com a mesma taxa). > 0 = amostra, quantiza e segura; múltiplo inteiro do passo da simulação (eventos desligados). Com a caixa Herdar marcada, amostra, quantiza e segura no período do bloco anterior: o campo mostra, só para leitura, o Ts herdado, e abaixo dele $f_s$, $\\omega_s$ e o bloco de onde veio.",
         "example": "1/20e3"
       },
       "bits": {
@@ -83,7 +83,8 @@
       "`levels` ≤ 1, valores não finitos ou `inMax` ≤ `inMin` dão erro de compilação.",
       "Sem `Ts` o bloco não tem estado (passagem direta, sem atraso). Com `Ts` > 0 também tem passagem direta: na amostra a saída já é a entrada quantizada do mesmo instante.",
       "Com `Ts` > 0 a saída é um sinal discreto (registro em pontos) e segue as regras de taxa dos blocos amostrados.",
-      "O motor também sabe entregar o índice inteiro $i$ do nível em vez do valor (opção `dtype = 'int'`), mas o inspetor não tem esse campo; para obter o código use `outMin` = 0 e `outMax` = $L - 1$."
+      "O motor também sabe entregar o índice inteiro $i$ do nível em vez do valor (opção `dtype = 'int'`), mas o inspetor não tem esse campo; para obter o código use `outMin` = 0 e `outMax` = $L - 1$.",
+      "Herdar (caixa ao lado do Ts): o período e o instante da primeira amostra vêm do sinal de entrada, que precisa vir de um bloco amostrado (amostrador, zoh, atraso, controlador discreto…), passando por blocos sem estado (ganho, soma, mux…) e por outros blocos que também herdam. Com várias entradas de períodos diferentes vale o menor. Se a entrada for de tempo contínuo (fonte, função de transferência contínua, voltímetro, pinos elétricos de um medidor), só de constantes, ou de um laço sem nenhum bloco com Ts definido, a simulação para com um erro que diz o bloco e de onde vem a entrada: defina o Ts ou ponha um amostrador antes."
     ]
   },
   "examples": [

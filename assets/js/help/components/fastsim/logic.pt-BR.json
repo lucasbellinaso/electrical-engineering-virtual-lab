@@ -12,7 +12,7 @@
       "kind": "sinal (entrada)",
       "var": "lógico 0/1, inteiro ou real; escalar ou vetor (largura N); complexo não é aceito",
       "unit": "adimensional",
-      "text": "Entradas (há $n$ pinos). Valor diferente de zero é verdadeiro (inclusive NaN); só o zero exato é falso. Uma entrada escalar vale para todos os elementos das vetoriais (broadcast).",
+      "text": "Entradas (há $n$ pinos). Valor diferente de zero é verdadeiro; o zero exato e NaN são falsos. Uma entrada escalar vale para todos os elementos das vetoriais (broadcast).",
       "example": "u1=qa, u2=qb"
     },
     {

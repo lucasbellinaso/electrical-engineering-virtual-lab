@@ -108,8 +108,8 @@
         "Nyquist: nada acima de $f_s/2 = 1/(2\\,\\Delta t)$ aparece. Com passo de 1 µs, $f_s/2 = 500$ kHz. Para ver o chaveamento e alguns múltiplos dele, o passo da simulação precisa ser bem menor que o período de chaveamento.",
         "Passo variável (eventos de chaveamento): a reamostragem por interpolação linear suaviza as frequências mais altas. O aviso diz o passo usado e se o teto de 262 144 pontos foi atingido.",
         "Componente contínua: com a média removida (padrão), $A(1) \\approx 0$; a média aparece no título e na saída `dc`. Use `'detrend', 0` para ver o DC em `A(1)`.",
-        "Cada análise inserida pelo menu desenha na figura atual do script e a limpa antes. Se o post tem duas análises seguidas (por exemplo FFT e depois THD), só a última fica visível: escreva `figure;` antes de cada uma.",
-        "Tamanho: um trecho de passo constante vai inteiro para a FFT, e ela aceita no máximo 524 288 amostras. Com passo de 1 µs, isso é cerca de 0,52 s; acima disso aparece o erro «nfft deve ser um inteiro entre … (número de amostras) e 524288». Encurte o trecho com `'tstart'` ou `'tend'`. (O teto de 262 144 pontos vale só para o sinal reamostrado.)",
+        "Cada análise inserida pelo menu começa com `figure;` e desenha numa figura nova, então FFT e THD seguidas ficam as duas visíveis. Escrevendo à mão, ponha `figure;` antes de cada análise: sem ela, a segunda limpa a figura da primeira.",
+        "Tamanho: um trecho de passo constante vai inteiro para a FFT, e ela aceita no máximo 524 288 amostras. Com passo de 1 µs, isso é cerca de 0,52 s; acima disso aparece o erro «o sinal tem … amostras, acima do limite de 524288 da FFT». Encurte o trecho com `'tstart'` ou `'tend'`, ou grave menos pontos (decimação maior). (O teto de 262 144 pontos vale só para o sinal reamostrado.)",
         "Sinais de tempo discreto, gravados na própria taxa, chegam ao post como `x` (amostras) e `x_t` (instantes). Escreva a chamada à mão: `fftplot(x_t, x)`."
       ]
     }

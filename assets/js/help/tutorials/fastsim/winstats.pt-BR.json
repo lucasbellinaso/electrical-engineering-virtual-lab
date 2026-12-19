@@ -35,7 +35,7 @@
       "steps": [
         "Grave o sinal (Sonda ou Scope) e rode uma simulação no tempo.",
         "Em **Scripts** → **Pós-processamento (post)**, clique em **Análises ▾** → **Medidas na janela (RMS, média, ondulação)**.",
-        "Escolha o **Sinal**. Preencha **A partir de (s)** para pular o transitório, ou **Frequência do sinal (Hz)** para medir sobre períodos inteiros (leia o cuidado sobre os dois campos juntos).",
+        "Escolha o **Sinal**. Preencha **A partir de (s)** para pular o transitório, ou **Frequência do sinal (Hz)** para medir sobre períodos inteiros (os dois juntos dão períodos inteiros depois do início).",
         "Clique em **Inserir no script**. Para o sinal `vout`, o código cria as variáveis `vout_rms`, `vout_avg` e `vout_pp` e imprime, por exemplo, «vout: RMS = 12, média = 12, pico a pico = 0.08, ondulação = 0.667 %».",
         "Rode o post (▶ ou nova simulação). A linha aparece na saída do console, e as três variáveis ficam no Workspace (grupo Script final), onde a aba Comparar também as compara entre execuções."
       ]
@@ -86,7 +86,7 @@
     },
     {
       "title": "Exemplo resolvido: transitório e períodos inteiros",
-      "text": "O sinal de teste tem média 1, 10 de pico em 60 Hz, 2 de pico em 180 Hz e um transitório $5\\,e^{-t/5\\,\\text{ms}}$ na partida. Em regime, a teoria dá $X_{\\text{RMS}} = \\sqrt{1^2 + 10^2/2 + 2^2/2} = \\sqrt{53} \\approx 7{,}280$ e média 1. Com só `'f', 60` (o que o menu escreve quando a frequência é preenchida), o trecho tem os 6 períodos desde $t = 0$ e inclui o transitório: RMS 7,508, média 1,250 e pico a pico 20,52. Com `'tstart', 0.03, 'f', 60` ficam 4 períodos inteiros, a partir de 0,0333 s: RMS 7,280, média 1,0005 e pico a pico 17,42. Sem o transitório e com um trecho de 4,8 períodos (`'tstart', 0.02` sem `'f'`), a média sai 0,731: períodos incompletos também distorcem a média.",
+      "text": "O sinal de teste tem média 1, 10 de pico em 60 Hz, 2 de pico em 180 Hz e um transitório $5\\,e^{-t/5\\,\\text{ms}}$ na partida. Em regime, a teoria dá $X_{\\text{RMS}} = \\sqrt{1^2 + 10^2/2 + 2^2/2} = \\sqrt{53} \\approx 7{,}280$ e média 1. Com só `'f', 60`, o trecho tem os 6 períodos desde $t = 0$ e inclui o transitório: RMS 7,508, média 1,250 e pico a pico 20,52. Com `'tstart', 0.03, 'f', 60` (o que o menu escreve com os dois campos preenchidos) ficam 4 períodos inteiros, a partir de 0,0333 s: RMS 7,280, média 1,0005 e pico a pico 17,42. Sem o transitório e com um trecho de 4,8 períodos (`'tstart', 0.02` sem `'f'`), a média sai 0,731: períodos incompletos também distorcem a média.",
       "code": "ts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts) + 5*exp(-ts/0.005);\n% So a frequencia: periodos inteiros desde o inicio (inclui o transitorio)\n[a_rms, a_avg, a_pp] = winstats(ts, xs, 'f', 60);\n% Inicio e frequencia: periodos inteiros depois de 0,03 s\n[b_rms, b_avg, b_pp] = winstats(ts, xs, 'tstart', 0.03, 'f', 60);\nfprintf('com transitorio: RMS = %g, media = %g, pp = %g\\n', a_rms, a_avg, a_pp);\nfprintf('sem transitorio: RMS = %g, media = %g, pp = %g\\n', b_rms, b_avg, b_pp);\nfprintf('teoria: RMS = %g, media = 1\\n', sqrt(1 + 10^2/2 + 2^2/2));"
     },
     {
@@ -97,7 +97,7 @@
     {
       "title": "Cuidados",
       "notes": [
-        "**A partir de (s) e Frequência do sinal juntos**: o código que o menu gera só leva `'f'` quando a frequência é preenchida, e o início digitado é descartado. Aí o trecho usa todos os períodos inteiros desde o começo da simulação, transitório incluído. Para pular o transitório com períodos inteiros, edite a linha para `winstats(t, vout, 'tstart', 0.02, 'f', 60)` ou use `'periods'`.",
+        "**A partir de (s) e Frequência do sinal juntos**: o código leva `'tstart'` e `'f'`, e o trecho é o maior número inteiro de períodos depois do início. Com só a frequência, o trecho conta desde o começo da simulação, transitório incluído.",
         "O pico a pico pega o maior e o menor ponto do trecho: um pico de comutação ou o fim do transitório entra inteiro. Comece o trecho depois da partida.",
         "A ondulação em % divide pela média: num sinal alternado de média quase nula ela não tem sentido (fica enorme ou infinita).",
         "Para sinais periódicos, prefira períodos inteiros (`'f'`): um pedaço de período a mais ou a menos muda a média e o RMS, como mostra o exemplo (0,731 em vez de 1).",

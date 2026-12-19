@@ -108,7 +108,7 @@
   "common": {
     "params": {
       "input": "Sinal u (padrão): analisa um sinal do diagrama. Tensão: pinos elétricos p e n, lidos por um voltímetro ideal interno. Corrente: pinos p e n em série com o ramo, lidos por um amperímetro ideal interno. Os medidores internos não alteram o circuito.",
-      "f1pin": "Liga o pino de entrada f1 (frequência vinda de uma PLL). A janela passa a durar N ciclos da frequência lida no início de cada janela; N vem de f1 nominal (cycles, window ou o padrão). No modelo de texto, com o pino ligado o nome f1 designa o pino, e o parâmetro f1 fica no padrão.",
+      "f1pin": "Liga o pino de entrada f1 (frequência vinda de uma PLL). A janela passa a durar N ciclos da frequência lida no início de cada janela; N vem de f1 nominal (cycles, window ou o padrão). No modelo de texto, com o pino ligado `f1=` liga o pino e o f1 nominal vai em `f1nom=`.",
       "f1": {
         "text": "Frequência fundamental (Hz). Com «Pino f1» ligado é só a nominal: define N e é usada enquanto o pino não traz um valor válido. Deve ser a frequência real do sinal; se não for, a janela não tem ciclos inteiros e há vazamento espectral.",
         "example": "50"
@@ -139,7 +139,13 @@
       "show_rms": "Liga o pino de saída rms (eficaz total).",
       "show_rms1": "Liga o pino de saída rms1 (eficaz da fundamental).",
       "show_dc": "Liga o pino de saída dc (média).",
-      "show_f1out": "Liga o pino de saída f1out (frequência usada)."
+      "show_f1out": "Liga o pino de saída f1out (frequência usada).",
+      "domain": "Barra de botões Contínuo | Discreto, no topo das propriedades. «Contínuo» (padrão): o bloco lê a entrada a cada passo da simulação. «Discreto»: lê a entrada só nos instantes $t_n = t_{off} + n\\,T_s$, como o cálculo num processador digital, e segura a leitura entre eles; as saídas passam a ser sinais discretos (registro em pontos). O Ts e a caixa Herdar aparecem só no Discreto.",
+      "Ts": {
+        "text": "Período de amostragem (s), só no domínio Discreto: a FFT de cada janela usa as amostras tiradas a cada Ts. Use Ts menor que $1/(2\\,h_{max} f_1)$, senão as harmônicas altas sofrem aliasing (o aviso de passo grande passa a usar Ts). A caixa Herdar, à direita do campo, usa o período do bloco anterior: o campo passa a mostrar, só para leitura, o Ts herdado, e abaixo dele $f_s$, $\\omega_s$ e o bloco de onde o período veio. Com várias entradas de períodos diferentes vale o menor.",
+        "example": "1e-4"
+      },
+      "offset": "Instante da primeira amostra no domínio Discreto, em [0, `Ts`) e múltiplo do passo (eventos desligados). Não aparece no inspetor; padrão 0."
     },
     "equations": [
       {
@@ -174,7 +180,8 @@
       "Aviso quando o passo da simulação é maior que $1/(2\\,h_{max} f_1)$: as harmônicas altas ficam sem resolução (aliasing). Também há aviso para simulação mais curta que a janela (saídas em 0) e passo maior que 1/4 da janela.",
       "Todas as saídas, com ou sem pino, são gravadas como sinais `<medidor>_<saída>` (HM1_thd, HM1_rms1…); os vetores mag e fase são gravados com um elemento por índice.",
       "Só aceita sinal escalar. Para as três fases use três medidores.",
-      "No modelo de texto, com f1pin = true o nome f1 passa a ser o pino: não dá para escrever também o parâmetro f1 na mesma linha (argumento repetido)."
+      "No modelo de texto, com f1pin = true, `f1=` é o pino e o f1 nominal vai em `f1nom=` (aceito também com o pino desligado), por exemplo `harmonic_meter(u=v, f1=fr, f1pin=true, f1nom=50)`.",
+      "Herdar (caixa ao lado do Ts): o período e o instante da primeira amostra vêm do sinal de entrada, que precisa vir de um bloco amostrado (amostrador, zoh, atraso, controlador discreto…), passando por blocos sem estado (ganho, soma, mux…) e por outros blocos que também herdam. Com várias entradas de períodos diferentes vale o menor. Se a entrada for de tempo contínuo (fonte, função de transferência contínua, voltímetro, pinos elétricos de um medidor), só de constantes, ou de um laço sem nenhum bloco com Ts definido, a simulação para com um erro que diz o bloco e de onde vem a entrada: defina o Ts ou ponha um amostrador antes."
     ]
   },
   "examples": [

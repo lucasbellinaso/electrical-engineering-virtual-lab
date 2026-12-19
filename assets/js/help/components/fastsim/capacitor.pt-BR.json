@@ -147,7 +147,5 @@
     "inductor",
     "vdc"
   ],
-  "todo": [
-    "O rótulo do inspetor para n («Pontos da amostragem») difere do código, em que n é o número de segmentos (n + 1 pontos): alinhar o rótulo ou este texto."
-  ]
+  "todo": []
 }

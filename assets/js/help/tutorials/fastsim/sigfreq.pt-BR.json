@@ -51,8 +51,8 @@
       "text": "Função `signalFrequency` de `assets/js/core/spectrum.js`, método `'zerocross'`. Conta os cruzamentos para cima pelo valor médio do trecho, com histerese para não contar o mesmo cruzamento duas vezes por causa de ruído ou ondulação.",
       "equations": [
         {
-          "tex": "\\bar x = \\frac{1}{t_b - t_a}\\int_{t_a}^{t_b} x\\,dt, \\qquad x_{pp} = \\max x - \\min x, \\qquad h = 0{,}05\\, x_{pp}",
-          "text": "Média e pico a pico do trecho (as mesmas integrais de `winstats`) e a histerese de 5 % do pico a pico. Se $x_{pp} = 0$ (sinal constante), o resultado é NaN."
+          "tex": "\\bar x = \\frac{1}{t_b - t_a}\\int_{t_a}^{t_b} x\\,dt, \\qquad x_{pp} = \\max x - \\min x, \\qquad h = 0{,}25\\, x_{pp}",
+          "text": "Média e pico a pico do trecho (as mesmas integrais de `winstats`) e a histerese de 25 % do pico a pico. Se $x_{pp} = 0$ (sinal constante), o resultado é NaN."
         },
         {
           "tex": "\\text{conta em } i \\ \\text{se}\\ \\ x_{i-1} < \\bar x \\le x_i \\ \\ \\text{e o detector está armado}; \\qquad \\text{rearma quando } x_i < \\bar x - h",
@@ -80,7 +80,7 @@
     },
     {
       "title": "Exemplo resolvido: quando cada método acerta",
-      "text": "Três sinais de teste. **1)** 60 Hz com 3ª harmônica e média 1, de 0,05 s ao fim: cruzamentos dão 60,0000 Hz e o pico da FFT 59,997 Hz. Com início em 0,02 s (4,8 períodos), os cruzamentos continuam em 60,000 Hz, mas o pico da FFT vai para 60,55 Hz, porque a raia mais alta fica a 12,5 Hz das vizinhas. **2)** Uma oscilação de 1 kHz amortecida, $e^{-t/4\\,\\text{ms}}\\sin(2\\pi\\,1000\\,t)$: a média do trecho não é o centro da oscilação, que decai, e os cruzamentos dão 997,8 Hz; o pico da FFT dá 999,98 Hz. **3)** 3 de pico em 60 Hz mais 5 de pico em 600 Hz: os dois métodos dão 600 Hz, porque medem a oscilação dominante, não a «fundamental» que você tinha em mente. **4)** 5 de pico em 60 Hz com uma ondulação de 0,5 de pico em 3 kHz: os cruzamentos dão 120 Hz (contam dois cruzamentos por período, veja os cuidados) e o pico da FFT dá 60,000 Hz.",
+      "text": "Três sinais de teste. **1)** 60 Hz com 3ª harmônica e média 1, de 0,05 s ao fim: cruzamentos dão 60,0000 Hz e o pico da FFT 59,997 Hz. Com início em 0,02 s (4,8 períodos), os cruzamentos continuam em 60,000 Hz, mas o pico da FFT vai para 60,55 Hz, porque a raia mais alta fica a 12,5 Hz das vizinhas. **2)** Uma oscilação de 1 kHz amortecida, $e^{-t/4\\,\\text{ms}}\\sin(2\\pi\\,1000\\,t)$: a média do trecho não é o centro da oscilação, que decai, e os cruzamentos dão 999,1 Hz; o pico da FFT dá 999,98 Hz. **3)** 3 de pico em 60 Hz mais 5 de pico em 600 Hz: o pico da FFT dá 600 Hz, a oscilação dominante, e os cruzamentos dão 360 Hz, porque a histerese pula parte dos ciclos de 600 Hz. Nenhum dos dois dá a «fundamental» de 60 Hz que você tinha em mente. **4)** 5 de pico em 60 Hz com uma ondulação de 0,5 de pico em 3 kHz: os dois métodos dão 60 Hz. Com 2 de pico na ondulação, os cruzamentos já dariam 121 Hz (veja os cuidados).",
       "code": "ts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts);\n[f1, T1] = sigfreq(ts, xs, 'tstart', 0.05);\nf1b = sigfreq(ts, xs, 'tstart', 0.05, 'method', 'fft');\nfprintf('1) cruzamentos: %.4f Hz (T = %g s); FFT: %.3f Hz\\n', f1, T1, f1b);\ntd = (0:1e-6:0.01)';\nyd = exp(-td/0.004).*sin(2*pi*1000*td);\nfprintf('2) cruzamentos: %.1f Hz; FFT: %.2f Hz\\n', sigfreq(td, yd), sigfreq(td, yd, 'method', 'fft'));\nzs = 3*sin(2*pi*60*ts) + 5*sin(2*pi*600*ts);\nfprintf('3) cruzamentos: %.1f Hz; FFT: %.1f Hz\\n', sigfreq(ts, zs), sigfreq(ts, zs, 'method', 'fft'));\nt4 = (0:1e-6:0.1)';\nw4 = 5*sin(2*pi*60*t4) + 0.5*sin(2*pi*3000*t4);\nfprintf('4) cruzamentos: %.1f Hz; FFT: %.3f Hz\\n', sigfreq(t4, w4), sigfreq(t4, w4, 'method', 'fft'));"
     },
     {
@@ -95,8 +95,8 @@
         "Os cruzamentos são precisos quando o trecho tem muitos períodos e a média é estável. Transitório, deriva ou decaimento deslocam a média e o resultado: comece o trecho em regime.",
         "O pico da FFT depende da resolução $\\Delta f \\approx 1/T_{\\text{trecho}}$; a parábola melhora, mas com poucos períodos o erro ainda aparece (60,55 Hz em vez de 60 Hz no exemplo 1, com 4,8 períodos). Prefira trechos longos.",
         "Os dois métodos medem a oscilação que domina: os cruzamentos acompanham a componente que mais faz o sinal cruzar a média; a FFT, a de maior amplitude. Uma ondulação de chaveamento grande pode ser o que é medido.",
-        "A histerese de 5 % do pico a pico só segura ondulações pequenas. Na descida, uma ondulação rápida pode levar o sinal abaixo de $\\bar x - h$ e de volta acima da média, e isso conta como mais um cruzamento para cima: no exemplo 4, 0,5 de pico em 3 kHz sobre 5 de pico em 60 Hz já dá 120 Hz pelos cruzamentos (com 0,2 de pico dá 60 Hz). Nesses casos use o método **Pico da FFT** ou filtre o sinal antes.",
-        "O método FFT tem o mesmo limite de tamanho de `fftplot`: no máximo 524 288 amostras de passo constante no trecho (cerca de 0,52 s com passo de 1 µs). Acima disso há erro; encurte o trecho com `'tstart'`.",
+        "A histerese de 25 % do pico a pico segura ondulações moderadas, mas não grandes. Na descida, uma ondulação rápida pode levar o sinal abaixo de $\\bar x - h$ e de volta acima da média, e isso conta como mais um cruzamento para cima: sobre 5 de pico em 60 Hz, uma ondulação de 0,5 de pico em 3 kHz ainda dá 60 Hz, 1 de pico dá 60,2 Hz e 2 de pico já dá 121 Hz. Nesses casos use o método **Pico da FFT** ou filtre o sinal antes.",
+        "O método FFT tem o mesmo limite de tamanho de `fftplot`: no máximo 524 288 amostras de passo constante no trecho (cerca de 0,52 s com passo de 1 µs). Acima disso há erro; encurte o trecho com `'tstart'` ou `'tend'`, ou grave menos pontos (decimação maior).",
         "É um valor único para o trecho todo. Para acompanhar uma frequência que varia durante a simulação, use o bloco PLL (`pll`)."
       ]
     }

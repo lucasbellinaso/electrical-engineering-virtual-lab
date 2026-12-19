@@ -142,13 +142,28 @@
   },
   "common": {
     "params": {
-      "Ron": {"text": "Resistência do contato fechado. Use um valor maior que zero: com 0 a condutância $1/R_{on}$ fica infinita, e o motor não confere esse valor.", "example": "1e-3"},
-      "Roff": {"text": "Resistência do contato aberto; grande, mas finita, para não deixar nó flutuante.", "example": "1e7"},
-      "tdOn": {"text": "Atraso para fechar um contato, em segundos (0 = sem atraso). Contado em passos: a mudança chega depois de $\\lceil t_{dOn}/\\Delta t \\rceil$ passos.", "example": "1e-3"},
-      "tdOff": {"text": "Atraso para abrir um contato, em segundos (0 = sem atraso), também contado em passos.", "example": "0"},
+      "Ron": {
+        "text": "Resistência do contato fechado. Use um valor maior que zero: com 0 a condutância $1/R_{on}$ fica infinita, e o motor não confere esse valor.",
+        "example": "1e-3"
+      },
+      "Roff": {
+        "text": "Resistência do contato aberto; grande, mas finita, para não deixar nó flutuante.",
+        "example": "1e7"
+      },
+      "tdOn": {
+        "text": "Atraso para fechar um contato, em segundos (0 = sem atraso). Contado em passos: a mudança chega depois de $\\lceil t_{dOn}/\\Delta t \\rceil$ passos.",
+        "example": "1e-3"
+      },
+      "tdOff": {
+        "text": "Atraso para abrir um contato, em segundos (0 = sem atraso), também contado em passos.",
+        "example": "0"
+      },
       "poles": "Número de polos da NA e da NF: monopolar, bipolar, tripolar ou tetrapolar (três fases e neutro). Os polos extras aparecem como p2/n2, p3/n3, p4/n4, todos com o mesmo comando.",
       "symbolStyle": "«Comando»: «pino» (padrão, o sinal entra pelo pino g em cima) ou «nome» (sem pino; o comando é o sinal escrito em «Sinal», desenhado ao lado do símbolo).",
-      "signal": {"text": "Nome do sinal de comando com «Comando» = «nome»: o nome de um rótulo de rede ou de um medidor nomeado (letra, depois letras, dígitos ou _). Medidas como I(X) ou V(X) não são aceitas aqui.", "example": "cmd"},
+      "signal": {
+        "text": "Nome do sinal de comando com «Comando» = «nome»: o nome de um rótulo de rede ou de um medidor nomeado (letra, depois letras, dígitos ou _). Medidas como I(X) ou V(X) não são aceitas aqui.",
+        "example": "cmd"
+      },
       "analysisSwitch": "«Registrar o comando da chave»: grava o comando efetivamente aplicado (0/1) nos instantes em que muda, como `analysis_<id>_switch`, com os instantes em `analysis_<id>_switch_t`. Exige «Eventos de fontes, PWM e relógios» ligado; senão a compilação para com erro."
     },
     "equations": [
@@ -167,7 +182,7 @@
     ],
     "notes": [
       "Sem perdas, arco nem tempo de rebote: o contato só troca de resistência.",
-      "Com atraso, o comando passa pelo bloco gatedelay, que compara com $g \\ge 0{,}5$; sem atraso, o motor usa $g > 0{,}5$. Os dois só diferem para um comando exatamente igual a 0,5.",
+      "Com ou sem atraso (tdOn, tdOff), o comando liga a chave quando $g > 0{,}5$: o atraso nunca muda quais comandos ligam a chave.",
       "Mesmo com eventos ligados, os atrasos tdOn/tdOff continuam contados em passos inteiros de dt."
     ]
   },
