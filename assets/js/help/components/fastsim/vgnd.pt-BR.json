@@ -1,0 +1,51 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vgnd",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Fonte de tensão ao terra (antiga)",
+  "summary": "Fonte de tensão constante entre o seu único pino e o terra: $v_p = V$. Tipo antigo: saiu da paleta, mas continua abrindo e simulando em modelos e netlists antigos. Em modelos novos use a fonte CC de tensão (vdc) com o terminal n no terra.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo; o negativo é o terra (nó 0), ligado internamente.",
+      "example": "p=a"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "V": {
+        "text": "Tensão do pino em relação ao terra (pode ser negativa). Número ou expressão do script de inicialização.",
+        "example": "12"
+      }
+    },
+    "equations": [
+      {
+        "tex": "v_p - v_0 = V",
+        "text": "Compilada exatamente como uma fonte CC de tensão ideal com o terminal negativo no nó 0 (terra). Mesma convenção de corrente da vdc: contada do pino p para o terra por dentro da fonte, negativa quando a fonte entrega potência."
+      }
+    ],
+    "notes": [
+      "Tipo legado: não aparece na paleta. Para trocar por vdc, ligue p ao mesmo nó e n ao terra; o comportamento é o mesmo.",
+      "Não tem a opção de medida (measure): meça a tensão ou a corrente no resto do circuito.",
+      "Como toda fonte de tensão ideal, não pode formar laço só com fontes de tensão ou capacitores (rede singular)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Fonte de 12 V ao terra",
+      "text": "12 V sobre 6 Ω: o resistor grava 12 V e 2 A.",
+      "code": "V1 = vgnd(p=a, V=12)\nR1 = resistor(p=a, n=0, R=6, measure='vi')"
+    }
+  ],
+  "seeAlso": [
+    "vdc",
+    "ground"
+  ],
+  "todo": []
+}

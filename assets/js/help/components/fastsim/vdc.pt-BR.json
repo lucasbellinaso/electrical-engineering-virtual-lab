@@ -5,35 +5,61 @@
   "lang": "pt-BR",
   "status": "draft-for-review",
   "title": "Fonte CC de tensão",
-  "summary": "Fonte de tensão constante entre dois terminais.",
+  "summary": "Fonte de tensão constante ideal entre dois terminais: $v_p - v_n = V$, qualquer que seja a corrente.",
   "ports": [
     {
       "id": "p",
       "kind": "elétrica",
-      "text": "Terminal positivo."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo (lado do «+» no desenho; no desenho de bateria, a placa longa).",
+      "example": "p=a"
     },
     {
       "id": "n",
       "kind": "elétrica",
-      "text": "Terminal negativo."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo.",
+      "example": "n=0 (terra)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v_p - v_n = V",
+      "text": "Restrição ideal: a corrente é a que o circuito impõe. Na matriz nodal (MNA) a fonte acrescenta uma linha com a sua corrente de ramo."
+    },
+    {
+      "tex": "i_{p \\to n} < 0 \\;\\text{ quando a fonte entrega potência}",
+      "text": "Convenção de sinais do motor: a corrente da fonte é contada de p para n por dentro dela (convenção de receptor). Uma fonte que alimenta uma carga tem corrente medida negativa; a potência entregue é $-V\\,i_{p \\to n}$."
     }
   ],
   "variations": {},
   "common": {
     "params": {
-      "V": "Valor da tensão. Pode ser um número ou o nome de uma variável do script do modelo.",
-      "symbolStyle": "Símbolo: círculo CC ou bateria. Só muda o desenho."
+      "V": {
+        "text": "Valor da tensão (pode ser negativo). Número ou expressão / variável do script de inicialização do modelo.",
+        "example": "Vdc/2"
+      },
+      "symbolStyle": "Desenho: símbolo de fonte (círculo com + e −) ou bateria. Só muda o desenho.",
+      "measure": "Medida gravada no Workspace sem mudar o diagrama: «v» grava a tensão $v_p - v_n$ como `V_<id>`; «i» insere um amperímetro em série no terminal p e grava a corrente que atravessa a fonte de p para n como `I_<id>`; «vi» grava as duas."
     },
     "notes": [
-      "Uma fonte de tensão ideal não deve formar laço só com fontes ideais: a rede fica singular (FASTSIM_SINGULAR)."
+      "Duas fontes de tensão ideais em paralelo, ou um laço só de fontes de tensão e capacitores, deixam a rede singular (FASTSIM_SINGULAR). Ponha uma resistência em série ou use rser no capacitor.",
+      "Para uma tensão que varia no tempo use a fonte CA ou a fonte controlada por sinal."
     ]
   },
+  "examples": [
+    {
+      "title": "Fonte alimentando uma carga",
+      "text": "12 V sobre 6 Ω: a medida «i» grava `I_V1` = −2 A, porque a corrente é contada de p para n por dentro da fonte.",
+      "code": "V1 = vdc(p=a, n=0, V=12, measure='i')\nR1 = resistor(p=a, n=0, R=6)"
+    }
+  ],
   "seeAlso": [
     "idc",
     "vsine",
     "ground"
   ],
-  "todo": [
-    "Confirmar a polaridade do símbolo (qual terminal é p)."
-  ]
+  "todo": []
 }

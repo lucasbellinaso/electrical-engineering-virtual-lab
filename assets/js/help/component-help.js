@@ -10,6 +10,15 @@ export const REFERENCE_ROLES = Object.freeze(['method', 'model', 'validation', '
 
 /** Id da âncora de uma página de componente (`c-resistor`) ou de uma de suas variações (`c-resistor/nonlinear`). */
 export const pageAnchor = (page, variation = null) => (variation == null || variation === '' ? `c-${page}` : `c-${page}/${variation}`);
+/** Id da âncora de um tutorial de função do aplicativo (`u-compare`), em assets/js/help/tutorials/<app>/. */
+export const tutorialAnchor = (id) => `u-${id}`;
+
+/**
+ * Explicação de um parâmetro: texto simples ou `{text, example}` (o exemplo é um valor que se digita no inspetor, como
+ * `10e-6` ou `[1 2 1]`). As duas formas valem nas páginas; `paramText`/`paramExample` leem qualquer uma.
+ */
+export const paramText = (p) => (p && typeof p === 'object' ? String(p.text ?? '') : String(p ?? ''));
+export const paramExample = (p) => (p && typeof p === 'object' && p.example !== undefined && p.example !== '' ? String(p.example) : '');
 
 /**
  * Pedido do inspetor, na forma `#t=<tipo>[&level=<nível>]`: o inspetor só conhece o tipo do componente e o parâmetro
@@ -24,7 +33,7 @@ export function helpHash(comp) {
 /** Endereço do botão Help: `base` (informado pelo app, relativo à página do editor) mais o pedido do componente. */
 export const componentHelpUrl = (base, comp) => `${base}${helpHash(comp)}`;
 
-/** Lê o hash da página: {kind:'request', type, level} (do botão), {kind:'anchor', page, variation} (âncora canônica) ou null. */
+/** Lê o hash da página: {kind:'request', type, level} (do botão), {kind:'anchor', page, variation} (âncora canônica), {kind:'tutorial', id} ou null. */
 export function parseHelpHash(hash) {
   let h = String(hash || '').replace(/^#/, '');
   try { h = decodeURIComponent(h); } catch { /* mantém o texto */ }
@@ -34,6 +43,8 @@ export function parseHelpHash(hash) {
     const type = q.get('t');
     return type ? { kind: 'request', type, level: q.get('level') || null } : null;
   }
+  const u = /^u-([\w-]+)$/.exec(h);
+  if (u) return { kind: 'tutorial', id: u[1] };
   const m = /^c-([^/]+)(?:\/(.+))?$/.exec(h);
   return m ? { kind: 'anchor', page: m[1], variation: m[2] ?? null } : null;
 }

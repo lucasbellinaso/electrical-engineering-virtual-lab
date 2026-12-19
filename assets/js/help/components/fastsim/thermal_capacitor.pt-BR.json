@@ -1,0 +1,67 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thermal_capacitor",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Capacitância térmica",
+  "summary": "Capacidade térmica (massa × calor específico) de um corpo, em J/K. Tem um só pino: armazena energia em relação à referência de 0 °C e dá a dinâmica (constantes de tempo) da rede térmica.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nó térmico (temperatura)",
+      "unit": "°C",
+      "text": "Nó do corpo. A capacitância fica entre p e o nó de referência (0 °C); a potência líquida que entra em p aquece o corpo. A medida «T» lê a temperatura deste nó.",
+      "example": "p=j"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "C_{th}\\,\\frac{dT_p}{dt} = P_{\\text{entra}}, \\qquad T_p(0) = T_0",
+      "text": "Balanço de energia do corpo: $P_{\\text{entra}}$ é a soma das potências que chegam ao nó p (W). Montada como capacitor do nó p ao nó 0 da rede térmica, com tensão inicial $T_0$; a temperatura do capacitor é um estado da rede."
+    },
+    {
+      "tex": "\\tau = R_{th}\\,C_{th}, \\qquad T(t) = T_\\infty + (T_0 - T_\\infty)\\,e^{-t/\\tau}",
+      "text": "Com uma resistência $R_{th}$ até um ambiente $T_a$ e potência constante $P$: $T_\\infty = T_a + P R_{th}$."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "Como a rede térmica é resolvida: é uma rede separada da elétrica, montada pelo mesmo código (temperatura no lugar da tensão, potência no lugar da corrente). Os estados $\\mathbf{x}$ são as temperaturas das capacitâncias térmicas. A rede avança só a cada $N_T$ passos elétricos (`thermalDecimation` nas configurações da simulação; $\\Delta t$ é o passo `dt`), com discretização exata por retenção de ordem zero (ZOH): as entradas $\\mathbf{u}_m$ (temperaturas impostas e potências injetadas) ficam constantes no intervalo $h_T$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "C": {
+        "text": "Capacidade térmica $C_{th}$, em J/K; precisa ser maior que zero. Para um corpo homogêneo, $C_{th} = m\\,c_p$ (por exemplo 0,1 kg de alumínio, $c_p \\approx 900$ J/(kg·K), dá 90 J/K).",
+        "example": "90"
+      },
+      "T0": {
+        "text": "Temperatura inicial do corpo em t = 0, em °C (absoluta, em relação a 0 °C). Normalmente igual à temperatura ambiente do circuito.",
+        "example": "25"
+      },
+      "measure": "Medida gravada no Workspace sem mudar o diagrama: «T» insere um medidor de temperatura sintético no pino p e grava a temperatura desse nó (em °C) como `T_<id>`. Vazio: nada é gravado."
+    },
+    "notes": [
+      "Como fica sempre ligada ao nó 0, a temperatura guardada é absoluta (em °C) e não a diferença entre dois nós. Não há capacitância «flutuante» entre dois nós.",
+      "Ligá-la direto a uma Temperatura ambiente (ou a outra fonte de temperatura) no mesmo nó dá «rede singular»: ponha uma Resistência térmica entre elas.",
+      "Uma Capacitância térmica sem caminho resistivo até o ambiente acumula todo o calor: a temperatura sobe sem parar (integrador).",
+      "Escolha de `thermalDecimation`: o motor sugere no registro o maior $N_T$ com $N_T\\,\\Delta t \\le \\tau_{min}/20$ ($\\tau_{min}$ = menor constante de tempo da rede térmica). Com «decimação automática» ligada esse valor é adotado. Entre duas atualizações, as temperaturas e fluxos vistos pelos blocos ficam parados (degraus de duração $h_T$)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Corpo aquecido por 10 W",
+      "text": "$\\tau = 2 \\cdot 5 = 10$ s e $T_\\infty = 45$ °C. Com `tStop` = 50 s, `dt` = 1 ms e `thermalDecimation` = 100, `T_CT1` vale 39,3 °C em 12,5 s e 44,9 °C em 50 s, como a fórmula.",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=amb, R=2)\nCT1 = thermal_capacitor(p=j, C=5, T0=25, measure='T')\nAMB1 = ambient(p=amb, T=25)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_resistor",
+    "heatsink",
+    "heat_source",
+    "capacitor"
+  ],
+  "todo": []
+}

@@ -245,7 +245,7 @@ ENTRIES.push(
   }),
   entry({
     name: 'sigfreq', fn: sigfreqFn, minIn: 2, maxIn: Infinity, maxOut: 2, retClass: 'alwaysReal', onComplex: 'error',
-    doc: "Frequência do sinal: [f, T] = sigfreq(t, x). Por padrão conta cruzamentos ascendentes pela média (histerese de 5% do pico a pico, interpolação linear); 'method', 'fft' usa o pico do espectro. Opções 'tstart', 'tend'. Dá NaN, com aviso, se não houver 2 cruzamentos.",
+    doc: "Frequência do sinal: [f, T] = sigfreq(t, x). Por padrão conta cruzamentos ascendentes pela média (histerese de 25% do pico a pico, interpolação linear); 'method', 'fft' usa o pico do espectro. Opções 'tstart', 'tend'. Dá NaN, com aviso, se não houver 2 cruzamentos.",
     example: 'sigfreq(t, u)',
   }),
   entry({

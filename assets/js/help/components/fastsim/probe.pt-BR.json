@@ -1,0 +1,54 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "probe",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Scope (gravar sinal)",
+  "summary": "Grava no Workspace o sinal ligado à entrada u, com o nome dado. Não tem saída e não abre janela: os gráficos e o script de pós-processamento (post) usam o sinal gravado.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor de largura w",
+      "unit": "a do sinal ligado",
+      "text": "Sinal a gravar. A largura e o tipo são os do sinal ligado.",
+      "example": "u=iload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j), \\qquad t_j = j\\,D\\,dt, \\quad j = 0, 1, 2, \\dots",
+      "text": "O sinal é gravado na grade comum de gravação: um instante a cada $D$ passos (`decimation` das configurações). Um sinal discreto (amostrado) é gravado só nos instantes das suas amostras, que chegam ao post em `<nome>_t`."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "name": {
+        "text": "Nome sob o qual o sinal é gravado; vazio usa o id do bloco. Dentro de um submodelo ganha o prefixo da instância (`pai/nome`). No post, pontos e outros símbolos viram _ (`Q1.Tj` vira `Q1_Tj`). Um nome repetido entre os sinais gravados (outro Scope, um medidor com nome) é erro de compilação.",
+        "example": "i_carga"
+      }
+    },
+    "notes": [
+      "Um vetor de largura w chega ao post como matriz n×w (n = número de instantes gravados); `t` é o vetor de tempos.",
+      "Não tem passagem direta nem saída, então nunca participa de laço algébrico.",
+      "O Scope grava a saída de um bloco. Para medir uma rede (tensão, velocidade, temperatura ou sinal) sem pôr bloco, use a Sonda (menu do fio ou item «Sonda» da paleta), que também pode gravar tensão e corrente de um pino."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Gravar um sinal calculado",
+      "text": "O ganho calcula 3·2 = 6 e o Scope grava o resultado como `y3`.",
+      "code": "S1 = constant(y=x, value=2)\nG1 = gain(u=x, y=y, K=3)\nP1 = probe(u=y, name='y3')"
+    }
+  ],
+  "seeAlso": [
+    "voltmeter",
+    "ammeter",
+    "mux"
+  ],
+  "todo": [
+    "Confirmar se há regra de caracteres para `name` além da troca de símbolos por _ no post."
+  ]
+}

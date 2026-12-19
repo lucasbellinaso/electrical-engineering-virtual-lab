@@ -1,0 +1,123 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "fft",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "FFT: espectro de amplitude de um sinal simulado (fftplot)",
+  "summary": "Mostra de que frequências um sinal da simulação é feito e com que amplitude. O item **FFT (espectro de amplitude)** da lista **Análises ▾** escreve no script de saída uma chamada `fftplot(t, sinal, ...)`, que desenha o espectro de um lado, com a amplitude de pico na unidade do sinal (V, A, rad/s…).",
+  "where": "Aba **Scripts** → subaba **Pós-processamento (post)** → botão **Análises ▾**, na barra acima do editor, ao lado do ▶ → **FFT (espectro de amplitude)**. O botão só aparece no script post e só oferece as análises depois de uma simulação no tempo; antes disso ele diz «Simule no tempo primeiro».",
+  "keywords": [
+    "FFT",
+    "espectro",
+    "fftplot",
+    "transformada de Fourier",
+    "DFT",
+    "janela",
+    "Hann",
+    "Hamming",
+    "Blackman",
+    "vazamento espectral",
+    "resolução em frequência",
+    "Nyquist",
+    "Análises"
+  ],
+  "sections": [
+    {
+      "title": "Para que serve",
+      "text": "A FFT decompõe o trecho escolhido do sinal em senoides de frequências $f_k = k\\,\\Delta f$ e mostra a amplitude de cada uma. Use quando não sabe de antemão quais frequências existem no sinal. Quando você já sabe a fundamental e quer as amplitudes exatas dos múltiplos dela, prefira **Harmônicos e THD**.",
+      "items": [
+        "Ver os harmônicos de chaveamento na tensão de saída de um inversor ou na corrente de um retificador.",
+        "Conferir quanto um filtro LC atenua a frequência de chaveamento de um conversor CC-CC.",
+        "Achar a frequência de uma oscilação mal amortecida ou de uma ressonância depois de um degrau."
+      ]
+    },
+    {
+      "title": "Passo a passo na interface",
+      "steps": [
+        "Grave o sinal com uma Sonda (rede elétrica) ou um Scope (saída de bloco) e rode uma simulação no tempo.",
+        "Abra **Scripts** → **Pós-processamento (post)**. Se quiser o código num ponto do script, clique no editor ali antes; sem foco no editor, o código vai para o fim do script.",
+        "Clique em **Análises ▾** → **FFT (espectro de amplitude)**.",
+        "Escolha o **Sinal** e preencha as opções (veja a próxima seção). Só o sinal é obrigatório.",
+        "Clique em **Inserir no script**. Aparece «Análise inserida no script de saída.» e duas linhas: um comentário `% FFT de vout` e a chamada `fftplot(...)`.",
+        "Rode o script: o ▶ ao lado de **Análises ▾** («Executar este script») roda só o post sobre o último resultado, sem simular de novo. O post também roda sozinho ao fim de cada simulação. O espectro aparece no painel de figuras.",
+        "O código inserido é a análise: edite à vontade (troque a janela, o início, acrescente opções que o formulário não tem)."
+      ]
+    },
+    {
+      "title": "O que cada campo faz",
+      "items": [
+        "**Sinal**: os sinais gravados no vetor de tempo principal `t`. Caracteres que não são letra, dígito ou `_` viram `_` no nome da variável (o sinal `M1.w` vira `M1_w`). Sinais de tempo discreto, gravados na própria taxa, não aparecem na lista.",
+        "**Janela** → `'window'`: **Retangular** (`rect`, o padrão, que o código nem escreve), **Hann**, **Hamming** ou **Blackman**. A retangular dá o pico mais estreito e é exata quando o trecho tem um número inteiro de períodos; as outras reduzem o vazamento quando não tem, ao custo de picos mais largos.",
+        "**A partir de (s)** → `'tstart'`: início do trecho analisado; vazio usa o sinal inteiro. Use para pular o transitório da partida.",
+        "**Frequência máxima (Hz)** → `'fmax'`: só corta o gráfico (e os vetores devolvidos) em $f \\le f_{\\max}$. Não muda a resolução nem a amostragem. Acima de $f_s/2$ gera o aviso de que a faixa útil termina em $f_s/2$.",
+        "**Eixo da frequência** → `'scale'`: **Linear** ou **Logarítmico** (`'log'`). Em escala log o ponto $f = 0$ não é desenhado. A amplitude é sempre linear; para dB use `mag2db(A)` (exemplo abaixo).",
+        "Só no código: `'tend'` (fim do trecho), `'detrend'` (padrão 1: remove a média antes da FFT; 0 mantém) e `'nfft'` (número de pontos da FFT, de N a 524 288, completando com zeros).",
+        "Com saídas, `[f, A, dc] = fftplot(...)` só calcula e não desenha: `f` em Hz, `A` na unidade do sinal (amplitude de pico) e `dc` a média do trecho. A forma `fftplot(x, fs)` aceita um vetor amostrado na taxa `fs` (Hz)."
+      ]
+    },
+    {
+      "title": "A matemática implementada",
+      "text": "O cálculo está em `assets/js/core/spectrum.js` (funções `sliceWindow`, `resampleUniform` e `amplitudeSpectrum`), chamado por `fftplot` em `fn-analysis.js`. A convenção de amplitude é a do aplicativo DFT Spectrum do EEVL.",
+      "equations": [
+        {
+          "tex": "\\mathcal{J} = \\left\\{ (t_i, x_i) : t_{\\text{start}} \\le t_i \\le t_{\\text{end}} \\right\\}",
+          "text": "Recorte: ficam as amostras dentro do trecho (padrão: o sinal todo). Precisa haver pelo menos 2; $t$ tem de ser estritamente crescente e sem NaN ou Inf."
+        },
+        {
+          "tex": "\\Delta t = \\frac{t_{\\text{fim}} - t_{\\text{ini}}}{N - 1}, \\qquad N = \\left\\lfloor \\frac{t_{\\text{fim}} - t_{\\text{ini}}}{\\min_i \\left(t_i - t_{i-1}\\right)} \\right\\rfloor + 1 \\le 2^{18}, \\qquad x_n = x\\!\\left(t_{\\text{ini}} + n\\,\\Delta t\\right)",
+          "text": "A FFT precisa de passo constante. O passo é considerado constante se o maior e o menor diferem em até $10^{-6}$ do passo médio; senão (por exemplo, com eventos de chaveamento) o trecho é reamostrado no menor passo por interpolação linear, com o aviso «sinal não uniforme: reamostrado…». Se o teto de $2^{18} = 262\\,144$ pontos for atingido, o passo aumenta e o aviso diz isso."
+        },
+        {
+          "tex": "f_s = \\frac{1}{\\Delta t} = \\frac{N-1}{t_{\\text{fim}} - t_{\\text{ini}}}, \\qquad \\bar x = \\frac{1}{N}\\sum_{n=0}^{N-1} x_n, \\qquad u_n = \\begin{cases} \\left(x_n - \\bar x\\right) w_n, & 0 \\le n < N \\\\ 0, & N \\le n < N_{\\text{fft}} \\end{cases}",
+          "text": "Taxa de amostragem, média (a saída `dc`) e o sinal sem a média e multiplicado pela janela $w_n$. Com `'detrend', 0` a média não é subtraída. Sem `'nfft'`, $N_{\\text{fft}} = N$."
+        },
+        {
+          "tex": "X_k = \\sum_{n=0}^{N_{\\text{fft}}-1} u_n\\, e^{-j 2\\pi k n / N_{\\text{fft}}}, \\qquad f_k = k\\,\\frac{f_s}{N_{\\text{fft}}}, \\qquad k = 0, 1, \\dots, \\left\\lfloor N_{\\text{fft}}/2 \\right\\rfloor",
+          "text": "Transformada discreta de Fourier (calculada pela FFT) e a frequência de cada raia; o espectro vai de 0 a $f_s/2$."
+        },
+        {
+          "tex": "A_k = \\begin{cases} \\dfrac{\\left|X_k\\right|}{N\\,g}, & k = 0 \\ \\text{ou}\\ k = N_{\\text{fft}}/2 \\ (N_{\\text{fft}}\\ \\text{par}) \\\\[6pt] \\dfrac{2\\left|X_k\\right|}{N\\,g}, & \\text{demais } k \\end{cases} \\qquad g = \\frac{1}{N}\\sum_{n=0}^{N-1} w_n",
+          "text": "Amplitude de um lado: o fator 2 soma as frequências negativas; a divisão pelo ganho coerente $g$ da janela faz o pico de uma senoide $a\\sin(2\\pi f t)$ valer $a$ quando $f$ cai sobre uma raia. A normalização é sempre por $N$ (amostras do sinal), mesmo com zeros completados."
+        },
+        {
+          "tex": "w_n = a_0 - a_1 \\cos\\frac{2\\pi n}{N} + a_2 \\cos\\frac{4\\pi n}{N}, \\quad n = 0,\\dots,N-1 \\qquad \\begin{array}{l|ccc|c} \\text{janela} & a_0 & a_1 & a_2 & g \\\\ \\hline \\text{rect} & 1 & 0 & 0 & 1 \\\\ \\text{hann} & 0{,}5 & 0{,}5 & 0 & 0{,}5 \\\\ \\text{hamming} & 0{,}54 & 0{,}46 & 0 & 0{,}54 \\\\ \\text{blackman} & 0{,}42 & 0{,}5 & 0{,}08 & 0{,}42 \\end{array}",
+          "text": "Janelas na forma periódica (a simétrica de N + 1 pontos sem o último, como o MATLAB), adequada à análise espectral. Na forma periódica o ganho coerente é exatamente $a_0$."
+        },
+        {
+          "tex": "\\Delta f = \\frac{f_s}{N_{\\text{fft}}} \\approx \\frac{1}{T_{\\text{trecho}}}, \\qquad f_{\\text{Nyquist}} = \\frac{f_s}{2} = \\frac{1}{2\\,\\Delta t}",
+          "text": "Resolução e maior frequência representável. O título da figura mostra a janela usada, $\\Delta f$, $f_s/2$ e a média (DC). Só um trecho mais longo melhora $\\Delta f$; `'nfft'` maior apenas interpola o desenho."
+        }
+      ]
+    },
+    {
+      "title": "Exemplo resolvido: um sinal de conteúdo conhecido",
+      "text": "Cole no script post (ou no EEVL Scripts) e rode. O sinal tem média 1 V, 10 V de pico em 60 Hz e 2 V em 180 Hz, amostrado a $f_s = 100$ kHz por 0,1 s. Os nomes `ts` e `xs` evitam sobrescrever o `t` da simulação. **1ª figura**, de 0,05 a 0,1 s: são 3 períodos inteiros de 60 Hz e 5001 amostras, $\\Delta f = 19{,}996$ Hz, e a janela retangular dá 10,00 V na raia de 60 Hz (59,99 Hz) e 2,00 V na de 180 Hz, com as raias vizinhas abaixo de 0,01 V. **2ª figura**, de 0,02 a 0,1 s: são 4,8 períodos, $\\Delta f \\approx 12{,}5$ Hz, e 60 Hz cai entre duas raias. O maior pico sai em 62,5 Hz com 9,75 V na Hann (9,38 V na retangular, 9,69 V na Hamming e 9,80 V na Blackman), e a média do trecho dá 0,73 V em vez de 1 V. Com a Hann e períodos inteiros, o pico continua 10,00 V, mas a raia vizinha (80 Hz) mostra 5,0 V, porque o lóbulo principal da Hann ocupa duas raias de cada lado.",
+      "code": "% Sinal de teste: 1 V de media, 10 V em 60 Hz e 2 V em 180 Hz\nts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts);\n% 1) 3 periodos inteiros (0,05 a 0,1 s), janela retangular\nfigure;\nfftplot(ts, xs, 'tstart', 0.05, 'fmax', 400);\n% 2) 4,8 periodos (0,02 a 0,1 s): vazamento; a Hann reduz o erro do pico\nfigure;\nfftplot(ts, xs, 'window', 'hann', 'tstart', 0.02, 'fmax', 400);\n% 3) So calcular: frequencias, amplitudes e media\n[f, A, dc] = fftplot(ts, xs, 'tstart', 0.05);\n[Apico, k] = max(A);\nfprintf('pico de %g V em %g Hz; media %g V\\n', Apico, f(k), dc);"
+    },
+    {
+      "title": "No seu modelo",
+      "text": "Com o sinal `vout` gravado, esta é a linha que o menu escreve com a janela Hann, início em 0,02 s e corte em 5 kHz, seguida da mesma análise em dB. `A(1)` é a raia de 0 Hz, quase nula porque a média foi removida; ela fica de fora do gráfico em dB, já que `mag2db(0)` dá `-Inf`.",
+      "code": "% FFT de vout\nfftplot(t, vout, 'window', 'hann', 'tstart', 0.02, 'fmax', 5000);\n% O mesmo espectro em dB numa nova figura\n[f, A] = fftplot(t, vout, 'window', 'hann', 'tstart', 0.02, 'fmax', 5000);\nfigure;\nplot(f(2:end), mag2db(A(2:end))); grid on;\nxlabel('f (Hz)'); ylabel('|V| (dB)');"
+    },
+    {
+      "title": "Cuidados",
+      "notes": [
+        "Vazamento espectral: se o trecho não tem um número inteiro de períodos, a energia de uma senoide se espalha pelas raias vizinhas e o pico fica menor que a amplitude real (até 36 % menor com a janela retangular). Ajuste **A partir de (s)** para que o trecho até o fim da simulação tenha períodos inteiros, ou use Hann, Hamming ou Blackman. Para amplitudes de harmônicos de uma fundamental conhecida, use **Harmônicos e THD**, que não tem vazamento.",
+        "Resolução: $\\Delta f \\approx 1/T_{\\text{trecho}}$. Para separar 60 Hz de 70 Hz são precisos bem mais que 0,1 s de sinal. **Frequência máxima** e `nfft` não melhoram a resolução.",
+        "Nyquist: nada acima de $f_s/2 = 1/(2\\,\\Delta t)$ aparece. Com passo de 1 µs, $f_s/2 = 500$ kHz. Para ver o chaveamento e alguns múltiplos dele, o passo da simulação precisa ser bem menor que o período de chaveamento.",
+        "Passo variável (eventos de chaveamento): a reamostragem por interpolação linear suaviza as frequências mais altas. O aviso diz o passo usado e se o teto de 262 144 pontos foi atingido.",
+        "Componente contínua: com a média removida (padrão), $A(1) \\approx 0$; a média aparece no título e na saída `dc`. Use `'detrend', 0` para ver o DC em `A(1)`.",
+        "Cada análise inserida pelo menu desenha na figura atual do script e a limpa antes. Se o post tem duas análises seguidas (por exemplo FFT e depois THD), só a última fica visível: escreva `figure;` antes de cada uma.",
+        "Tamanho: um trecho de passo constante vai inteiro para a FFT, e ela aceita no máximo 524 288 amostras. Com passo de 1 µs, isso é cerca de 0,52 s; acima disso aparece o erro «nfft deve ser um inteiro entre … (número de amostras) e 524288». Encurte o trecho com `'tstart'` ou `'tend'`. (O teto de 262 144 pontos vale só para o sinal reamostrado.)",
+        "Sinais de tempo discreto, gravados na própria taxa, chegam ao post como `x` (amostras) e `x_t` (instantes). Escreva a chamada à mão: `fftplot(x_t, x)`."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "thd",
+    "sigfreq",
+    "winstats",
+    "harmonic_meter"
+  ]
+}

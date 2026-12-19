@@ -165,6 +165,29 @@ escopo e limitações em [SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md)
 navegadores podem ampliar a cobertura; não são pré-requisito retroativo para
 encerrar este plano. A classificação experimental do EEVL Scripts permanece.
 
+## SisoApp (em evolução desde 19/12/2026)
+
+O autor decidiu que o SISO integrado passa a evoluir, com o original como referência de
+regressão ([SISO.md](docs/SISO.md)). Entregue na primeira etapa: núcleo compartilhado no lugar
+das cópias internas, arquivo JSON e link, API `window.siso`, tipo do sistema e constantes de erro,
+aviso quando o erro em regime é lido antes da acomodação. Próximas etapas, nesta ordem:
+
+1. **Interação direta nos gráficos:** arrastar polos e zeros do controlador no lugar das raízes
+   e no Bode; clicar no lugar das raízes para escolher K.
+2. **Planta paramétrica:** parâmetros com valor nominal e faixa nos campos da planta; família
+   de plantas (vértices, grade, Monte Carlo com semente) sobreposta nos gráficos e métricas de
+   pior caso para projetar considerando variações paramétricas.
+3. **Nyquist/Nichols** em gráfico separado, aberto opcionalmente.
+4. **Idiomas nativos e LaTeX:** substituir a sobreposição de textos por i18n pt-BR/en/es e
+   renderizar equações com KaTeX.
+5. **Apresentador nativo** no lugar do espelhamento do iframe.
+6. **Validação** com referências independentes (python-control) para margens, raízes e respostas.
+7. **AI Connection:** ferramenta do SISO sobre a API do aplicativo.
+
+Fora do escopo por decisão do autor: simulação híbrida (planta contínua com controlador
+amostrado), que fica no Fast Sim. Adiados: blocos de avanço/atraso e PID e saturação com
+anti-windup; funções de sensibilidade, a avaliar.
+
 ## EEVL Spice (em desenvolvimento)
 
 **EEVL Spice** é a frente de simulador de circuitos e dispositivos do EEVL. O editor

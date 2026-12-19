@@ -1,0 +1,75 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "torque_source",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Fonte de torque (antiga)",
+  "summary": "Fonte de torque comandada por sinal entre dois eixos, com a convenção de uma fonte de corrente: o torque sai de p e entra em n. Saiu da paleta, mas continua abrindo e simulando em modelos salvos; para modelos novos, use o «Torque externo».",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo",
+      "unit": "rad/s",
+      "text": "Eixo de onde o torque é retirado (obrigatório). Com u > 0, a fonte freia este eixo.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo",
+      "unit": "rad/s",
+      "text": "Eixo que recebe o torque. Com u > 0, a fonte acelera este eixo. Solto, vale a carcaça ($\\omega_n = 0$): então a fonte só age sobre p, como uma carga.",
+      "example": "n=b"
+    },
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real escalar (largura 1)",
+      "unit": "adimensional ou a do sinal ligado (o torque é gain·u, em N·m)",
+      "text": "Comando do torque. Precisa ser escalar real: vetor dá erro de compilação.",
+      "example": "u=Tload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T = \\text{gain}\\cdot u \\quad \\text{(de p para n)}",
+      "text": "Fonte de corrente da rede mecânica com $a = p$ e $b = n$: o torque $T$ entra no eixo n e sai do eixo p. Em cada eixo: $J_n\\,\\dot\\omega_n = +T + \\dots$ e $J_p\\,\\dot\\omega_p = -T + \\dots$"
+    },
+    {
+      "tex": "\\text{torque\\_source}(p = a,\\ n\\ \\text{solto}) \\equiv \\text{shaft\\_torque}(p = a)\\ \\text{com}\\ u \\to -u",
+      "text": "Relação com o componente novo: com n solto, u positivo é uma carga que freia o eixo p; o «Torque externo» usa a convenção oposta (u positivo acelera)."
+    },
+    {
+      "tex": "u_k = u(t_k - \\Delta t) \\quad \\text{(explícito)}, \\qquad u_k = \\frac{1}{N_m}\\sum_{j=1}^{N_m} u_j \\quad \\text{(preditivo)}",
+      "text": "Valor usado em cada passo mecânico, como no torque externo: o do último passo elétrico do intervalo no acoplamento explícito (padrão), ou a média do intervalo no preditivo."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "gain": {
+        "text": "Ganho do comando: torque, em N·m, por unidade do sinal u.",
+        "example": "15"
+      }
+    },
+    "notes": [
+      "Atenção ao converter modelos antigos para o torque externo: troque o sinal do comando (ou de `gain`) quando `n` estava solto.",
+      "Com `n` ligado a outro eixo, a fonte age entre os dois (ação e reação), o que o torque externo não faz: ele sempre reage na carcaça."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Motor e carga num volante",
+      "text": "O torque externo aplica 5 N·m e a fonte antiga, com n solto, uma carga de 2 N·m: o volante de 1 kg·m² acelera com 3 rad/s² e chega a 3 rad/s em 1 s.",
+      "code": "K1 = constant(y=um, value=5)\nK2 = constant(y=ul, value=2)\nTQE1 = shaft_torque(p=a, u=um)\nTQS1 = torque_source(p=a, u=ul)\nJM1 = inertia(p=a, J=1)\nSPM1 = speed_meter(p=a, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "shaft_torque",
+    "torque_sensor",
+    "idc"
+  ],
+  "todo": []
+}

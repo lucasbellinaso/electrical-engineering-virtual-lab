@@ -1,0 +1,101 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "real2complex",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Funções complexas",
+  "summary": "Um item da paleta com quatro blocos para trabalhar com sinais complexos (fasores, vetores espaciais $\\alpha\\beta$ como $\\alpha + j\\beta$): montar um complexo a partir das partes real e imaginária, separar as partes, obter módulo e ângulo, ou só o módulo. São blocos sem estado, calculados a cada passo, elemento a elemento.",
+  "selector": {
+    "kind": "family",
+    "key": "complex",
+    "note": "Ícones «Tipo» do inspetor; trocar converte o bloco e mantém os fios por posição (1ª entrada na 1ª entrada, 1ª saída na 1ª saída)."
+  },
+  "ports": [],
+  "variations": {
+    "real2complex": {
+      "type": "real2complex",
+      "label": "Real → complexo",
+      "summary": "Monta $z = \\mathrm{re} + j\\,\\mathrm{im}$.",
+      "ports": [
+        { "id": "re", "kind": "sinal (entrada)", "var": "real (ou inteiro/lógico), escalar ou vetor", "unit": "a do sinal ligado", "text": "Parte real.", "example": "re=valpha" },
+        { "id": "im", "kind": "sinal (entrada)", "var": "real (ou inteiro/lógico), escalar ou vetor", "unit": "a mesma de re", "text": "Parte imaginária.", "example": "im=vbeta" },
+        { "id": "z", "kind": "sinal (saída)", "var": "complexo, largura igual à maior das entradas", "unit": "a das entradas", "text": "Sinal complexo. No registro vira duas séries, nome.re e nome.im.", "example": "z=vab" }
+      ],
+      "params": {},
+      "equations": [
+        { "tex": "z_i = \\mathrm{re}_i + j\\,\\mathrm{im}_i", "text": "Elemento a elemento. Uma entrada escalar vale para todos os elementos da outra (broadcast); larguras diferentes e maiores que 1 são erro de compilação." }
+      ],
+      "examples": [
+        { "title": "Fasor de um par αβ constante", "text": "z = 3 + j4; o bloco «Módulo e ângulo» dá 5 e 0,9273 rad (53,13°).", "code": "K1 = constant(y=a, value=3)\nK2 = constant(y=b, value=4)\nZ1 = real2complex(re=a, im=b, z=z)\nA1 = abs_angle(z=z, abs=m, ang=ph)\nP1 = probe(u=m, name='m')\nP2 = probe(u=ph, name='ph')" }
+      ],
+      "notes": [
+        "Entrada complexa em re ou im é erro de compilação: o bloco só aceita sinais reais, inteiros ou lógicos."
+      ]
+    },
+    "complex2real": {
+      "type": "complex2real",
+      "label": "Complexo → real",
+      "summary": "Separa as partes real e imaginária de $z$.",
+      "ports": [
+        { "id": "z", "kind": "sinal (entrada)", "var": "complexo ou real, escalar ou vetor de largura N", "unit": "a do sinal ligado", "text": "Sinal a separar. Um sinal real é aceito como $z = x + j0$. Sinal lógico (bool) é erro.", "example": "z=ialphabeta" },
+        { "id": "re", "kind": "sinal (saída)", "var": "real, largura N", "unit": "a de z", "text": "Parte real, $\\operatorname{Re} z$.", "example": "re=ialpha" },
+        { "id": "im", "kind": "sinal (saída)", "var": "real, largura N", "unit": "a de z", "text": "Parte imaginária, $\\operatorname{Im} z$.", "example": "im=ibeta" }
+      ],
+      "params": {},
+      "equations": [
+        { "tex": "\\mathrm{re}_i = \\operatorname{Re} z_i, \\qquad \\mathrm{im}_i = \\operatorname{Im} z_i", "text": "Elemento a elemento; com entrada real, $\\mathrm{im} = 0$." }
+      ],
+      "examples": [],
+      "notes": []
+    },
+    "abs_angle": {
+      "type": "abs_angle",
+      "label": "Módulo e ângulo",
+      "summary": "Forma polar: $|z|$ e $\\angle z$ em radianos.",
+      "ports": [
+        { "id": "z", "kind": "sinal (entrada)", "var": "complexo ou real, escalar ou vetor de largura N", "unit": "a do sinal ligado", "text": "Sinal complexo. Um sinal real é aceito como $z = x + j0$. Sinal lógico (bool) é erro.", "example": "z=vab" },
+        { "id": "abs", "kind": "sinal (saída)", "var": "real ≥ 0, largura N", "unit": "a de z", "text": "Módulo $|z|$.", "example": "abs=vmag" },
+        { "id": "ang", "kind": "sinal (saída)", "var": "real, largura N", "unit": "rad", "text": "Ângulo $\\angle z$, na faixa de $-\\pi$ a $\\pi$.", "example": "ang=theta" }
+      ],
+      "params": {},
+      "equations": [
+        { "tex": "|z| = \\sqrt{a^2 + b^2}, \\qquad \\angle z = \\operatorname{atan2}(b,\\ a) \\in [-\\pi,\\ \\pi], \\qquad z = a + jb", "text": "Elemento a elemento. O módulo é calculado sem estouro intermediário (hypot). Para $z = 0$ o ângulo vale 0; com entrada real negativa, $\\pi$." }
+      ],
+      "examples": [],
+      "notes": [
+        "O ângulo salta de $+\\pi$ para $-\\pi$ quando $z$ cruza o semieixo real negativo. Para acompanhar uma fase que gira, use um PLL ou um integrador com volta (wrap)."
+      ]
+    },
+    "absval": {
+      "type": "absval",
+      "label": "Valor absoluto",
+      "summary": "Só o módulo $|z|$ de um sinal complexo.",
+      "ports": [
+        { "id": "u", "kind": "sinal (entrada)", "var": "complexo, escalar ou vetor de largura N", "unit": "a do sinal ligado", "text": "Sinal complexo. Sinal real é recusado: para o valor absoluto de um real use a Função matemática com fn = abs.", "example": "u=vab" },
+        { "id": "y", "kind": "sinal (saída)", "var": "real ≥ 0, largura N", "unit": "a de u", "text": "Módulo de cada elemento.", "example": "y=vmag" }
+      ],
+      "params": {},
+      "equations": [
+        { "tex": "y_i = |u_i| = \\sqrt{(\\operatorname{Re} u_i)^2 + (\\operatorname{Im} u_i)^2}", "text": "Mesmo cálculo da Função matemática com fn = abs para entrada complexa." }
+      ],
+      "examples": [],
+      "notes": [
+        "Entrada real dá erro ao iniciar a simulação: «o valor absoluto das funções complexas exige entrada complexa»."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": [
+      "Sinais complexos são guardados como pares [re, im] intercalados e a largura conta elementos complexos. Um sinal complexo gravado por uma sonda vira duas séries, nome.re e nome.im (no pós-processamento, nome_re e nome_im).",
+      "Blocos que não aceitam complexo (comparador, relé, zona morta, fontes e chaves físicas…) dão erro de compilação com entrada complexa: separe antes com «Complexo → real» ou «Módulo e ângulo».",
+      "Para converter um real em complexo com parte imaginária nula também serve a Conversão de tipo com to = complex."
+    ]
+  },
+  "seeAlso": [
+    "datatype",
+    "mathfn"
+  ],
+  "todo": []
+}

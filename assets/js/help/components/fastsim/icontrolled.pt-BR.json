@@ -1,0 +1,83 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "icontrolled",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Fonte de corrente controlada",
+  "summary": "Fonte de corrente ideal cujo valor é o ganho vezes um sinal de controle u. A corrente circula de p para n por dentro da fonte, isto é, sai pelo terminal n para o circuito externo.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal por onde a corrente $g\\,u$ volta para dentro da fonte.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal por onde a corrente $g\\,u$ sai da fonte para o circuito (a seta do símbolo aponta para n).",
+      "example": "n=0"
+    },
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real escalar (largura 1)",
+      "unit": "a do sinal ligado",
+      "text": "Sinal de controle. Só existe com «Tipo» = «Pino de controle» (no topo do losango). Com «Sinal escrito dentro» não há pino: u é a rede do nome escrito em `signal`.",
+      "example": "u=vref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "i_{p \\to n} = g\\,u",
+      "text": "Corrente imposta, contada de p para n por dentro da fonte: ela é retirada do nó p e injetada no nó n (como na fonte CC de corrente). A tensão entre os terminais fica livre (a que o circuito impuser)."
+    },
+    {
+      "tex": "i(t_{k+1}) = g\\,u(t_k) \\quad \\text{(acoplamento explícito, padrão)}",
+      "text": "Discretização ($i$ é a grandeza imposta pela fonte, da equação acima): a rede elétrica avança de $t_k$ para $t_{k+1}$ com o sinal de controle retido no valor de $t_k$. Por isso a saída da fonte responde um passo depois do sinal (atraso de $dt$), como toda fonte controlada por sinal do Fast Sim."
+    },
+    {
+      "tex": "i(t_{k+1}) = g\\,\\frac{u(t_k) + \\hat u(t_{k+1})}{2} \\quad \\text{(trapezoidal preditivo)}",
+      "text": "Com «Acoplamento entre sistemas físicos» = «Trapezoidal preditivo», a fonte usa a média do valor inicial e do valor previsto $\\hat u$ no fim do passo (caminhos que não têm previsão mantêm o valor atual)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "symbolStyle": "«Tipo», escolhido por ícone. «Pino de controle»: o sinal entra pelo pino u, no topo. «Sinal escrito dentro»: sem pino; o sinal é o nome do parâmetro `signal`, desenhado acima do losango e precedido do ganho quando ele não é 1 (por exemplo «2.5 i_L2»). Trocar de pino para nome só remove o pino u.",
+      "signal": {
+        "text": "«Sinal de controle» (só com «Sinal escrito dentro», obrigatório): nome de um rótulo «Ligação remota» ou de um medidor com nome (voltímetro Nome/Sinais, amperímetro Seta/Hall com nome); o inspetor sugere os nomes existentes no diagrama. Precisa ser um nome de sinal: letra, depois letras, dígitos ou _, até 24 caracteres. As formas I(R1) e V(C1) do EEVL Spice não valem no Fast Sim. No texto do modelo, `symbolStyle=name, signal='ref'` pode dispensar `u=`; se `u=` for dado, precisa ser a mesma rede.",
+        "example": "vref"
+      },
+      "gain": {
+        "text": "Ganho $g$, em ampères por unidade de u (o descritor mostra A/V, que vale quando u é uma tensão medida). Pode ser negativo; aceita número ou expressão do script de inicialização e precisa ser escalar.",
+        "example": "0.01"
+      }
+    },
+    "notes": [
+      "O sinal de controle precisa ter largura 1: um vetor em u dá erro de compilação (use Separar/demux ou o Seletor de elementos para tirar um elemento).",
+      "No Fast Sim o controle é um sinal, não a tensão de um nó (diferente do EEVL Spice). Para controlar por uma tensão ou corrente do circuito, ligue em u a saída de um voltímetro ou amperímetro, ou cite o nome de um medidor com nome.",
+      "O atraso de um passo vale também dentro de malhas de controle: use $dt$ bem menor que as constantes de tempo do laço.",
+      "Ligue a fonte a uma carga que dê caminho à corrente e a uma rede com referência (nó 0): sem isso a compilação falha (por exemplo, «circuito sem referência de potencial»)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Fonte de corrente comandada",
+      "text": "Com u = 1 e g = 2, a fonte injeta 2 A no nó b; sobre R1 = 1 Ω a medida `V_R1` vale 2 V (o comando é constante, então já vale em t = 0).",
+      "code": "S1 = constant(y=ref, value=1)\nIC1 = icontrolled(p=0, n=b, u=ref, gain=2)\nR1 = resistor(p=b, n=0, R=1, measure='v')"
+    }
+  ],
+  "seeAlso": [
+    "vcontrolled",
+    "idc",
+    "ammeter",
+    "label"
+  ],
+  "todo": []
+}

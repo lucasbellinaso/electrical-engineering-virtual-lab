@@ -1,0 +1,166 @@
+// Verificação do SISO integrado no navegador (Chrome/Edge headless via DevTools):
+// 1. regressão de interface: para cada exemplo, as métricas exibidas pelo app integrado
+//    coincidem com as do arquivo original fornecido (servido com Plotly local);
+// 2. API window.siso: leitura, alteração, validação sem efeito colateral e link "#c=".
+// Uso: node scripts/check-siso-browser.mjs   (CHROME=/caminho/do/navegador opcional)
+import http from 'node:http';
+import net from 'node:net';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { resolve, join, relative, isAbsolute, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
+const ORIGINAL = '/Control Systems/SisoApp - projeto de controladores.html';
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const missing = [];
+const server = http.createServer(async (req, res) => {
+  try {
+    const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if (path === '/favicon.ico') { res.writeHead(204).end(); return; }
+    const file = resolve(root, '.' + path), rel = relative(root, file);
+    if (rel.startsWith('..') || isAbsolute(rel)) { res.writeHead(403).end(); return; }
+    let body = await readFile(file);
+    // O original usa Plotly por CDN; a verificação o serve com a mesma versão local, sem rede.
+    // Também recebe a proteção de inicialização aprovada pelo autor (renderRows antes da planta),
+    // a mesma da integração anterior; sem ela o original para com TypeError ao abrir.
+    if (path === ORIGINAL) body = Buffer.from(body.toString('utf8')
+      .replace('https://cdn.plot.ly/plotly-2.35.2.min.js', '/assets/vendor/plotly-2.35.2.min.js')
+      .replace("function renderRows() {\n", "function renderRows() {\n  if (!P) return;\n"));
+    res.writeHead(200, { 'content-type': mime[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }).end(body);
+  } catch { missing.push(req.url); res.writeHead(404).end(); }
+});
+const listen = (s) => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(s.address().port)));
+const freePort = async () => { const s = net.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; };
+const port = await listen(server), debugPort = await freePort();
+const profile = await mkdtemp(join(tmpdir(), 'eevl-siso-'));
+const browser = process.env.CHROME || '/usr/bin/google-chrome';
+const chrome = spawn(browser, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--disable-dev-shm-usage', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+const json = async (p, o) => { const r = await fetch(`http://127.0.0.1:${debugPort}${p}`, o); if (!r.ok) throw new Error(`DevTools ${r.status}`); return r.json(); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function open(url) {
+  let t;
+  for (let i = 0; i < 100; i++) { try { t = await json(`/json/new?${encodeURIComponent('about:blank')}`, { method: 'PUT' }); break; } catch { await sleep(100); } }
+  const ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = fail; });
+  let id = 0; const pending = new Map(), errors = [];
+  const front = async () => { await fetch(`http://127.0.0.1:${debugPort}/json/activate/${t.id}`); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && pending.has(m.id)) { const { ok, fail } = pending.get(m.id); pending.delete(m.id); m.error ? fail(new Error(m.error.message)) : ok(m.result); }
+    else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text);
+  };
+  const cdp = (method, params = {}) => new Promise((ok, fail) => { const n = ++id; pending.set(n, { ok, fail }); ws.send(JSON.stringify({ id: n, method, params })); });
+  // Abas em segundo plano não recebem requestAnimationFrame, de que o app depende: traz a aba à frente.
+  const ev = async (expression) => { await front(); const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+  await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Page.enable');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+  await cdp('Page.navigate', { url });
+  const until = async (expr, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await ev(expr)) return; } catch { /* ainda carregando */ } await sleep(50); } throw new Error('tempo esgotado: ' + expr); };
+  return { ev, until, errors, close: () => ws.close() };
+}
+
+const results = [];
+async function check(name, fn) { try { await fn(); results.push(['PASS', name]); } catch (e) { results.push(['FAIL', `${name}: ${e.message}`]); } }
+const assert = (c, m) => { if (!c) throw new Error(m); };
+const base = `http://127.0.0.1:${port}`;
+const metricsReady = `document.querySelectorAll('#metrics .metric').length > 0 && !!document.querySelector('#plotBode .main-svg')`;
+// Seleciona um exemplo e aguarda dois quadros de animação (o cálculo roda em requestAnimationFrame).
+const pickPreset = (i) => `(async()=>{const s=document.getElementById('preset');s.value='${i}';s.dispatchEvent(new Event('change'));for(let k=0;k<3;k++)await new Promise(r=>requestAnimationFrame(r));const m={};for(const d of document.querySelectorAll('#metrics .metric'))m[d.querySelector('.lbl').textContent]=d.querySelector('b').textContent;return {m, rest:document.getElementById('infoCL').innerText+'\\n'+document.getElementById('codeM').textContent};})()`;
+
+try {
+  const ref = await open(base + encodeURI(ORIGINAL)), app = await open(`${base}/simulators/control-systems/siso/app.html`);
+  await ref.until(metricsReady); await app.until(metricsReady);
+
+  await check('métricas, polos e código MATLAB iguais ao original em todos os exemplos', async () => {
+    const n = await app.ev(`document.querySelectorAll('#preset option').length - 1`);
+    assert(n >= 10, `exemplos: ${n}`);
+    for (let i = 0; i < n; i++) {
+      const a = await app.ev(pickPreset(i)), b = await ref.ev(pickPreset(i));
+      // Métricas novas do integrado (tipo, constantes de erro) não existem no original.
+      for (const [k, v] of Object.entries(b.m)) {
+        // O integrado acrescenta o aviso "não acomodou" ao erro lido antes da acomodação.
+        const got = (a.m[k] ?? '').replace(/ ?não acomodou$/, '');
+        assert(got === v, `exemplo ${i}, ${k}: integrado "${a.m[k]}", original "${v}"`);
+      }
+      assert(a.rest === b.rest, `exemplo ${i}: polos ou código diferentes\n${a.rest}\n---\n${b.rest}`);
+    }
+  });
+
+  await check('API window.siso: resultados coerentes com a tela', async () => {
+    const r = await app.ev(`(()=>{const r=window.siso.reset();return {r, m:document.getElementById('metrics').innerText};})()`);
+    assert(r.r.ok && r.r.stability === 'stable', JSON.stringify(r.r.messages));
+    assert(r.m.includes(r.r.margins.phaseDeg.toFixed(1) + '°'), `margem de fase ${r.r.margins.phaseDeg} ausente em ${r.m}`);
+    assert(Math.abs(r.r.step.finalValue - 1) < 0.02, `valor final ${r.r.step.finalValue}`);
+    const st = await app.ev(`(()=>{const r=window.siso.setPlant({num:'1', den:'s(0.5s + 1)'});return {t:r.steadyState, txt:document.getElementById('infoErr').innerText, m:document.getElementById('metrics').innerText};})()`);
+    // Controlador padrão (integrador e zero real) com motor CC (um integrador): tipo 2.
+    assert(st.t.type === 2 && st.t.errors?.ramp === 0, JSON.stringify(st.t));
+    assert(st.txt.includes('N = 2') && st.m.includes('Tipo do sistema'), st.txt);
+  });
+
+  await check('API: alterar planta, ganho e fatores; erros não alteram o estado', async () => {
+    const out = await app.ev(`(()=>{
+      const s=window.siso; s.reset();
+      const a=s.setPlant({num:'1', den:'s(0.5s + 1)'});
+      const b=s.setController({rows:[{type:'integrator'}]}); const g=s.setGain(2);
+      const f=s.addFactor({type:'real zero', w:4}); const cfg=s.getConfig();
+      let err=''; try { s.setPlant({domain:'x'}); } catch(e) { err=e.name; }
+      const same=JSON.stringify(s.getConfig())===JSON.stringify(cfg);
+      const shown=document.getElementById('pden').value, gainShown=document.getElementById('klin').value;
+      const series=s.getResults({series:true, maxPoints:200});
+      return {a:a.plant.den, g:g.gain.linear, rows:f.controller.zeros.length, err, same, shown, gainShown, n:series.stepResponse.t.length, json:JSON.stringify(series).length};
+    })()`);
+    assert(JSON.stringify(out.a) === JSON.stringify([0.5, 1, 0]), `den ${out.a}`);
+    assert(Math.abs(out.g - 2) < 1e-12 && out.gainShown === '2', `ganho ${out.g} / ${out.gainShown}`);
+    assert(out.rows === 1, 'zero do controlador');
+    assert(out.err === 'TypeError' && out.same, 'erro deve ser TypeError e não alterar a configuração');
+    assert(out.shown === 's(0.5s + 1)', `campo da planta: ${out.shown}`);
+    assert(out.n <= 201 && out.json > 0, `séries: ${out.n}`);
+  });
+
+  await check('ganho K entra uma única vez: polos de malha fechada e G_c exibido', async () => {
+    // G_c = 2·(s + 1)/s e G_p = 1/(s² + s + 1): 1 + G_c·G_p = 0 ⇒ s³ + s² + 3s + 2 = 0.
+    const r = await app.ev(`(()=>{const s=window.siso; s.reset(); s.setPlant({num:'1', den:'s^2 + s + 1'});
+      s.setController({rows:[{type:'integrator'},{type:'real zero', w:1}]}); const out=s.setGain(2);
+      return {cl:out.closedLoopPoles, gc:out.controller, txt:document.getElementById('ctrlTF').innerText, info:document.getElementById('infoGc').innerText};})()`);
+    const char = (x) => { let re = 1, im = 0; const [a, b] = x; const mul = (c, d) => { [re, im] = [re * c - im * d, re * d + im * c]; };
+      // avalia s³ + s² + 3s + 2 por Horner
+      let pr = 1, pi = 0; for (const c of [1, 3, 2]) { [pr, pi] = [pr * a - pi * b + c, pr * b + pi * a]; } return Math.hypot(pr, pi); };
+    assert(r.cl.length === 3 && r.cl.every((x) => char(x) < 1e-9), JSON.stringify(r.cl));
+    assert(JSON.stringify(r.gc.num) === '[2,2]' && JSON.stringify(r.gc.den) === '[1,0]', JSON.stringify(r.gc));
+    assert(!r.txt.includes('·K') && !r.info.includes('·K'), r.txt + ' | ' + r.info);
+  });
+
+  await check('link #c= da configuração atual reabre a mesma configuração', async () => {
+    const { url, cfg } = await app.ev(`(async()=>{navigator.clipboard.writeText=async()=>{};window.siso.setPlant({den:'(s + 1)^3'});document.getElementById('btnLink').click();await new Promise(r=>setTimeout(r,100));return {url:location.href, cfg:window.siso.getConfig()};})()`);
+    assert(url.includes('#c='), 'link sem configuração');
+    const other = await open(url); await other.until(metricsReady);
+    const cfg2 = await other.ev('window.siso.getConfig()');
+    assert(JSON.stringify(cfg2) === JSON.stringify(cfg), 'configuração diferente após abrir o link');
+    other.close();
+  });
+
+  await check('controles de arquivo presentes e configuração inválida não é salva', async () => {
+    const r = await app.ev(`(()=>{const b=[...document.querySelectorAll('#projectBox [data-project]')].map(x=>x.dataset.project);
+      const el=document.getElementById('Ts'); el.value=''; el.dispatchEvent(new Event('change'));
+      let err=''; try { window.siso.getConfig(); } catch(e) { err=e.name; }
+      el.value='0.1'; el.dispatchEvent(new Event('change'));
+      return {b, err, txt:document.querySelector('#projectBox [data-project=save]').textContent};})()`);
+    for (const k of ['new', 'open', 'save', 'saveAs']) assert(r.b.includes(k), `botão ${k}`);
+    assert(r.err === 'TypeError', 'Ts vazio deveria invalidar a configuração');
+    assert(r.txt === 'Salvar', `texto: ${r.txt}`);
+  });
+
+  await check('sem erros no console', async () => { assert(!app.errors.length && !missing.length, [...app.errors, ...missing].join('\n')); });
+  ref.close(); app.close();
+} finally {
+  chrome.kill(); server.close();
+  await rm(profile, { recursive: true, force: true }).catch(() => {});
+}
+for (const [s, n] of results) console.log(`${s}  ${n}`);
+const failed = results.filter(([s]) => s === 'FAIL').length;
+console.log(`\n${results.length - failed} PASS, ${failed} FAIL`);
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,131 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "dc_machine",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Máquina CC",
+  "summary": "Máquina de corrente contínua de excitação constante (ímã permanente ou campo independente fixo): armadura R–L com força contraeletromotriz $k\\,\\omega_m$ e eixo mecânico próprio (J, B). Funciona como motor ou como gerador, conforme o sentido da potência.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo da armadura. A tensão da máquina é $v = v_a - v_b$ e a corrente $i$ é positiva entrando por a e saindo por b (convenção de motor: $v\\,i > 0$ é potência entrando na máquina).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo da armadura.",
+      "example": "b=0"
+    },
+    {
+      "id": "shaft",
+      "kind": "mecânica",
+      "var": "nó mecânico rotacional (velocidade angular)",
+      "unit": "rad/s (o torque que passa pelo pino é em N·m)",
+      "text": "Eixo. O «potencial» do nó mecânico é a velocidade angular mecânica $\\omega_m$ em relação à carcaça parada. A máquina injeta neste nó o torque eletromagnético $T_e$ (positivo acelera no sentido positivo); a inércia J e o atrito B da própria máquina já estão ligados entre o eixo e a referência mecânica, então o pino pode ficar só com a carga (fonte de torque, inércia, atrito, medidor de velocidade, outra máquina).",
+      "example": "shaft=s"
+    },
+    {
+      "id": "<id>.w",
+      "kind": "sinal (saída)",
+      "var": "real escalar (sinal automático, sem pino)",
+      "unit": "rad/s",
+      "text": "Velocidade mecânica do eixo $\\omega_m$, gravada a cada passo da rede mecânica. Aparece no Workspace com o tipo «Automáticos» (escondidos até marcar a caixa Automáticos) e, no script de saída, como `<id>_w`.",
+      "example": "M1.w (no script de saída: M1_w)"
+    },
+    {
+      "id": "<id>.Te",
+      "kind": "sinal (saída)",
+      "var": "real escalar (sinal automático, sem pino)",
+      "unit": "N·m",
+      "text": "Torque eletromagnético $T_e$ no fim do último passo elétrico (convenção de motor: positivo acelera o eixo no sentido positivo). Workspace «Automáticos»; no script de saída, `<id>_Te`.",
+      "example": "M1.Te (no script de saída: M1_Te)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v = R_a\\, i + L_a\\,\\frac{di}{dt} + e, \\qquad e = k\\,\\omega_m",
+      "text": "Circuito da armadura, montado na rede como resistor $R_a$, indutor $L_a$ e fonte de tensão $e$ em série, de a para b. $k$ é a constante da máquina (fluxo de campo constante) e $\\omega_m$ a velocidade do eixo. A corrente começa em zero."
+    },
+    {
+      "tex": "T_e = k\\, i",
+      "text": "Torque eletromagnético, com a mesma constante $k$ (V·s/rad = N·m/A) e a corrente do fim do passo elétrico. Assim a potência convertida é $e\\,i = T_e\\,\\omega_m$."
+    },
+    {
+      "tex": "v\\, i = R_a\\, i^2 + \\frac{d}{dt}\\left(\\frac{1}{2} L_a\\, i^2\\right) + T_e\\,\\omega_m",
+      "text": "Balanço de potência que decorre das equações: a potência elétrica de entrada vai para o cobre, para a energia do indutor e para o eixo. Como gerador (eixo acionado de fora), $T_e\\,\\omega_m < 0$ e a potência sai pelos terminais."
+    },
+    {
+      "tex": "\\omega_m = \\frac{k\\,V - R_a\\, T_L}{k^2 + R_a\\, B}, \\qquad i = \\frac{B\\,\\omega_m + T_L}{k}",
+      "text": "Regime permanente com tensão constante $V$ e torque de carga constante $T_L$ (que freia; no eixo entra como $T_{ext} = -T_L$). Útil para conferir o exemplo; não é uma equação à parte do modelo."
+    },
+    {
+      "tex": "J\\,\\frac{d\\omega_m}{dt} = T_e - B\\,\\omega_m + T_{ext}",
+      "text": "Equação do eixo, resolvida na rede mecânica: J é um capacitor entre o eixo e a referência mecânica (carcaça), B uma resistência $1/B$ em paralelo e $T_e$ uma fonte de corrente (torque) que injeta no eixo. $T_{ext}$ é a soma dos torques que os outros elementos ligados ao eixo aplicam (uma carga que freia entra com sinal negativo, por exemplo `shaft_torque` com $u < 0$)."
+    },
+    {
+      "tex": "\\bar T_e = \\frac{1}{N_m}\\sum_{j=1}^{N_m} T_e(t_{k+j}), \\qquad \\Delta t_m = N_m\\,\\Delta t, \\qquad e(t) = e\\big(x(t_k),\\ \\omega_m^{\\text{último}}\\big)\\ \\text{constante em}\\ [t_k,\\ t_k + \\Delta t]",
+      "text": "Acoplamento entre os domínios (modo explícito, o padrão). A parte elétrica da máquina é um ramo R–L em série com uma fonte de tensão interna (a força contraeletromotriz) por fase; a cada passo elétrico $\\Delta t$ essas fontes recebem o valor calculado com o estado no início do passo e com a última velocidade da rede mecânica, e ficam constantes durante o passo (atraso de um passo). O torque é calculado com as correntes do fim de cada passo elétrico e a rede mecânica avança a cada $N_m$ = «Decimação mecânica» (mechDecimation, padrão 10) passos com o torque médio $\\bar T_e$; nesse intervalo a velocidade vista pela parte elétrica fica retida. Cada rede é discretizada de forma exata (ZOH) com as suas entradas retidas."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ra": {
+        "text": "Resistência da armadura (com escovas, se quiser incluí-las). Maior que 0.",
+        "example": "0.5"
+      },
+      "La": {
+        "text": "Indutância da armadura. Maior que 0. A constante de tempo elétrica é $L_a/R_a$.",
+        "example": "5e-3"
+      },
+      "k": {
+        "text": "Constante da máquina, a mesma nos dois papéis: fem $e = k\\,\\omega_m$ (V·s/rad) e torque $T_e = k\\,i$ (N·m/A). Já inclui o fluxo de campo, que é fixo. Precisa ser um número finito; negativo inverte o sentido de giro.",
+        "example": "0.5"
+      },
+      "J": {
+        "text": "Momento de inércia do rotor. Maior que 0 (é o capacitor da rede mecânica).",
+        "example": "0.01"
+      },
+      "B": {
+        "text": "Coeficiente de atrito viscoso: torque de perda $B\\,\\omega_m$. 0 = sem atrito.",
+        "example": "1e-3"
+      },
+      "w0": {
+        "text": "Velocidade inicial do eixo $\\omega_m(0)$ (condição inicial da inércia J). Com w0 ≠ 0 a máquina começa girando e com fem $k\\,w_0$.",
+        "example": "100"
+      }
+    },
+    "notes": [
+      "Excitação constante: o campo não é modelado (não há pino de campo nem enfraquecimento de campo). Para variar o fluxo, use outro modelo ou uma tensão de armadura equivalente.",
+      "Sem queda nas escovas, sem comutação, sem reação de armadura e sem saturação.",
+      "Na compilação: Ra e La têm de ser > 0, k finito e J > 0; senão a simulação para com erro.",
+      "Diferente das máquinas trifásicas, a armadura não tem resistência paralela numérica: um terminal solto deixa o indutor em corte e a simulação para com «rede singular» (FASTSIM_SINGULAR). Feche o circuito da armadura (fonte, resistor ou chave com Roff finito).",
+      "Atraso entre domínios: a força contraeletromotriz usa a velocidade da rede mecânica, atualizada só a cada «Decimação mecânica» (mechDecimation) passos elétricos, e o torque entra no eixo pela média desse intervalo. Em transitórios rápidos de velocidade, reduza a decimação mecânica (1 = rede mecânica a cada passo) e confira a convergência diminuindo dt.",
+      "Com «Acoplamento entre sistemas físicos» = trapezoidal preditivo (simulation physicalCoupling='predictive', experimental), o eixo recebe a média dos torques do início e do fim de cada passo e a velocidade usada na fem e no avanço do rotor é extrapolada para o meio do passo elétrico.",
+      "Se outra inércia estiver no mesmo eixo, o simulador acrescenta a cada inércia uma pequena resistência série numérica $\\Delta t_m/J$ para o laço de capacitores (inércias em paralelo) não ficar singular.",
+      "A máquina não tem a opção de medida (measure): para tensões e correntes de fase use voltímetros e amperímetros nos fios; velocidade e torque já vêm nos sinais automáticos."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Partida em vazio e com carga",
+      "text": "Armadura em 24 V com um amperímetro em série. Sem carga, o regime é $\\omega_m \\approx 47{,}9$ rad/s e $i \\approx 0{,}096$ A (só o atrito B). Com a carga de 2 N·m abaixo, $\\omega_m \\approx 43{,}9$ rad/s e $i \\approx 4{,}09$ A, como dá a fórmula de regime (tStop = 2 s, dt = 100 µs). Para ver a partida em vazio, apague as duas últimas linhas.",
+      "code": "V1 = vdc(p=v, n=0, V=24)\nA1 = ammeter(p=v, n=a, i=ia)\nM1 = dc_machine(a=a, b=0, shaft=s, Ra=0.5, La=5e-3, k=0.5, J=0.01, B=1e-3)\nTL = constant(y=tl, value=-2)\nQ1 = shaft_torque(p=s, u=tl, gain=1)"
+    }
+  ],
+  "seeAlso": [
+    "vdc",
+    "shaft_torque",
+    "inertia",
+    "induction_motor",
+    "pmsm"
+  ],
+  "todo": []
+}

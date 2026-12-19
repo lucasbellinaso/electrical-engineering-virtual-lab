@@ -76,6 +76,7 @@ export function iconRowsOf(ids, groups = null) {
 export function inspectorParamOrder(type, names) {
   if (type === 'switch' || type === 'switch_nc') return [...names.filter((n) => n === 'poles'), ...names.filter((n) => n !== 'poles')];   // beside the contact type
   if (type === 'integrator') return ['layout', ...names.filter((n) => n !== 'layout')];   // the kind (icons) first
+  if (names.includes('domain')) return ['domain', ...names.filter((n) => n !== 'domain')];   // the time domain (continuous / discrete) first, as in tf and ss
   if (type !== 'resistor') return names;
   const priority = ['value', 'R', 'symbolStyle', 'modelLevel', 'measure', 'measureV', 'measureI', 'showPolarity'];
   const rank = new Map(priority.map((name, index) => [name, index]));
@@ -419,6 +420,27 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           wrap.addEventListener('focusout', (e) => { if (!wrap.contains(e.relatedTarget)) { list.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
           update(); wrap.append(btn, list); line.append(wrap);
           }
+        }
+        if (s.type === 'enum' && s.segmented) {
+          // segmented control (e.g. Contínuo | Discreto): the options side by side in one bar, the chosen one filled (pressed); the hidden <select> stays the
+          // field, so a click is a choice that applies at once, like the other choices of the inspector
+          const bar = h('div', {class: 'eev-segmented', role: 'radiogroup', 'aria-label': label.textContent});
+          const btns = shownOptions.map((o) => h('button', {type: 'button', role: 'radio', class: 'eev-seg-opt', 'data-choice': o, 'data-field': `seg:${name}:${o}`, text: optText(o)}));
+          const sync = () => { for (const b of btns) { const on = b.dataset.choice === input.value; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; } };
+          const pick = (o) => { if (input.value !== o) { input.value = o; input.dispatchEvent(new Event('change', {bubbles: true})); } sync(); };
+          btns.forEach((b, i) => {
+            b.addEventListener('click', () => pick(b.dataset.choice));
+            b.addEventListener('keydown', (e) => {   // radio-group keys: moving is choosing
+              const j = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? btns.length - 1 : null;
+              if (j === null) return;
+              e.preventDefault();
+              const k = (j + btns.length) % btns.length;
+              pick(btns[k].dataset.choice); btns[k].focus?.();
+            });
+          });
+          input.addEventListener('change', sync); input.addEventListener('eev-linked', sync);
+          input.hidden = true;
+          bar.append(...btns); line.prepend(bar); sync();
         }
         const isValue = name === primary;
         if (!d.netLabel && !d.annotation && !d.drawing && !['symbolStyle', 'modelLevel', 'bjtModel'].includes(name) && !s.unique && s.unit !== 'px' && (!isGroup || isValue)) {

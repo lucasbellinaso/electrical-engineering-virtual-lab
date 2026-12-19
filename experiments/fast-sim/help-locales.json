@@ -20,7 +20,7 @@
     "helpResultsOne": "1 resultado",
     "helpNoResults": "Nada encontrado para «{q}».",
     "helpComponents": "Componentes",
-    "helpIntro": "Ajuda dos componentes do Fast Sim. Cada página explica as portas, os parâmetros e as variações do componente; o botão Ajuda do inspetor abre a página já na variação selecionada.",
+    "helpIntro": "Ajuda do Fast Sim. Os tutoriais explicam as funções do aplicativo (Comparar, Análises com FFT e outras). Cada página de componente mostra os pinos (tipo de variável, unidade e exemplo), os parâmetros, as equações que o simulador resolve e as variações; o botão Ajuda do inspetor abre a página já na variação selecionada.",
     "helpNoPage": "Ainda não há página de ajuda para o componente «{type}». Escolha outro na lista.",
     "helpLoading": "Carregando a ajuda…",
     "helpLoadFail": "Não foi possível carregar o conteúdo da ajuda.",
@@ -49,7 +49,14 @@
     "helpRefRole_method": "método",
     "helpRefRole_model": "modelo",
     "helpRefRole_validation": "validação",
-    "helpRefRole_background": "leitura de apoio"
+    "helpRefRole_background": "leitura de apoio",
+    "helpEquations": "Equações implementadas",
+    "helpExample": "Exemplo",
+    "helpExamples": "Exemplos",
+    "helpVarType": "Tipo de variável",
+    "helpTodo": "A conferir (rascunho)",
+    "helpTutorials": "Funções e tutoriais",
+    "helpWhere": "Onde fica"
   },
   "en": {
     "skip": "Skip to content",
@@ -72,7 +79,7 @@
     "helpResultsOne": "1 result",
     "helpNoResults": "Nothing found for “{q}”.",
     "helpComponents": "Components",
-    "helpIntro": "Help for the Fast Sim components. Each page explains the component's ports, parameters and variations; the inspector's Help button opens the page already on the selected variation.",
+    "helpIntro": "Fast Sim help. The tutorials explain the app functions (Compare, Analyses with FFT and others). Each component page shows the pins (variable type, unit and example), the parameters, the equations the simulator solves and the variations; the inspector Help button opens the page at the selected variation.",
     "helpNoPage": "There is no help page yet for the component “{type}”. Pick another one from the list.",
     "helpLoading": "Loading help…",
     "helpLoadFail": "Could not load the help content.",
@@ -101,7 +108,14 @@
     "helpRefRole_method": "method",
     "helpRefRole_model": "model",
     "helpRefRole_validation": "validation",
-    "helpRefRole_background": "background reading"
+    "helpRefRole_background": "background reading",
+    "helpEquations": "Implemented equations",
+    "helpExample": "Example",
+    "helpExamples": "Examples",
+    "helpVarType": "Variable type",
+    "helpTodo": "To be checked (draft)",
+    "helpTutorials": "Functions and tutorials",
+    "helpWhere": "Where to find it"
   },
   "es": {
     "skip": "Ir al contenido",
@@ -124,7 +138,7 @@
     "helpResultsOne": "1 resultado",
     "helpNoResults": "No se encontró nada para «{q}».",
     "helpComponents": "Componentes",
-    "helpIntro": "Ayuda de los componentes de Fast Sim. Cada página explica los puertos, los parámetros y las variaciones del componente; el botón Ayuda del inspector abre la página ya en la variación seleccionada.",
+    "helpIntro": "Ayuda del Fast Sim. Los tutoriales explican las funciones de la aplicación (Comparar, Análisis con FFT y otras). Cada página de componente muestra los pines (tipo de variable, unidad y ejemplo), los parámetros, las ecuaciones que resuelve el simulador y las variaciones; el botón Ayuda del inspector abre la página en la variación seleccionada.",
     "helpNoPage": "Todavía no hay página de ayuda para el componente «{type}». Elija otro de la lista.",
     "helpLoading": "Cargando la ayuda…",
     "helpLoadFail": "No se pudo cargar el contenido de la ayuda.",
@@ -153,6 +167,13 @@
     "helpRefRole_method": "método",
     "helpRefRole_model": "modelo",
     "helpRefRole_validation": "validación",
-    "helpRefRole_background": "lectura de apoyo"
+    "helpRefRole_background": "lectura de apoyo",
+    "helpEquations": "Ecuaciones implementadas",
+    "helpExample": "Ejemplo",
+    "helpExamples": "Ejemplos",
+    "helpVarType": "Tipo de variable",
+    "helpTodo": "Por verificar (borrador)",
+    "helpTutorials": "Funciones y tutoriales",
+    "helpWhere": "Dónde está"
   }
 }

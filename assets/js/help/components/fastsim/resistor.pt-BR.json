@@ -14,40 +14,57 @@
     {
       "id": "p",
       "kind": "elétrica",
-      "text": "Terminal 1 (a corrente da curva não linear é contada de p para n)."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 1. A tensão $v = v_p - v_n$ e a corrente $i$ (de p para n) usam este terminal como referência positiva.",
+      "example": "p=a"
     },
     {
       "id": "n",
       "kind": "elétrica",
-      "text": "Terminal 2."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 2.",
+      "example": "n=0 (terra)"
     }
   ],
   "variations": {
     "linear": {
       "type": "resistor",
       "label": "Linear",
-      "summary": "Resistor ideal, v = R·i.",
+      "summary": "Resistor ideal, $v = R\\,i$.",
       "params": {
-        "R": "Valor da resistência.",
+        "R": { "text": "Valor da resistência; precisa ser maior que zero.", "example": "10" },
         "symbolStyle": "Topologia: só muda o desenho do símbolo (ziguezague ou retângulo), nunca o modelo."
       },
+      "equations": [
+        { "tex": "v_p - v_n = R\\, i", "text": "Lei de Ohm, com $i$ contada de p para n. Entra como condutância $1/R$ na matriz nodal (MNA) de cada topologia." },
+        { "tex": "p(t) = R\\, i^2 = \\frac{(v_p - v_n)^2}{R}", "text": "Potência dissipada (não é gravada automaticamente; use a medida ou um bloco de produto)." }
+      ],
+      "examples": [
+        { "title": "Divisor resistivo", "text": "Fonte de 12 V sobre dois resistores; a medida `v` do segundo grava a tensão de saída como `V_R2`.", "code": "V1 = vdc(p=a, n=0, V=12)\nR1 = resistor(p=a, n=b, R=10)\nR2 = resistor(p=b, n=0, R=20, measure='v')" }
+      ],
       "notes": []
     },
     "nonlinear": {
       "type": "nl_resistor",
       "label": "Não linear (tabela ou função)",
-      "summary": "Resistor com curva i = f(v) dada por tabela de pontos ou por uma função do script do modelo.",
+      "summary": "Resistor com curva $i = f(v)$ dada por tabela de pontos ou por uma função do script do modelo.",
       "params": {
         "mode": "«Tabela» usa os vetores v e i; «função» chama a função escolhida em fn.",
-        "v": "Tensões dos pontos da tabela, estritamente crescentes. Aceita números ou expressões do script de inicialização (por exemplo linspace(-2,3,501)).",
-        "i": "Correntes dos pontos, uma para cada tensão.",
+        "v": { "text": "Tensões dos pontos da tabela, estritamente crescentes. Aceita números ou expressões do script de inicialização.", "example": "linspace(-2,3,501)" },
+        "i": { "text": "Correntes dos pontos, uma para cada tensão.", "example": "[-0.1 0 0.1]" },
         "fn": "Nome da função do script do modelo (aba de funções), no formato y = f(x) com escalar, que dá a corrente para cada tensão. Chamada na compilação.",
-        "range": "Faixa [mín máx] de tensão em que a função é amostrada.",
+        "range": { "text": "Faixa [mín máx] de tensão em que a função é amostrada.", "example": "[-1 1]" },
         "n": "Número de segmentos uniformes usados para amostrar a função (pontos da amostragem).",
-        "gmin": "Condutância mínima somada à curva (gmin·v), para evitar nó flutuante."
+        "gmin": "Condutância mínima somada à curva ($g_{min}\\,v$), para evitar nó flutuante."
       },
+      "equations": [
+        { "tex": "i = f(v) + g_{min}\\,v, \\qquad v = v_p - v_n", "text": "Curva usada pelo motor: a tabela (ou a função amostrada) mais a condutância mínima." },
+        { "tex": "i = s_k\\, v + o_k, \\quad s_k = \\frac{i_{k+1} - i_k}{v_{k+1} - v_k}, \\quad o_k = i_k - s_k v_k \\quad (v_k \\le v \\le v_{k+1})", "text": "Linear por partes (PWL): em cada segmento $k$ o resistor é uma condutância $s_k$ em paralelo com uma fonte de corrente $o_k$. Fora da tabela vale o primeiro ou o último segmento, prolongado em linha reta." },
+        { "tex": "v_k = v_{min} + k\\,\\frac{v_{max} - v_{min}}{n}, \\quad i_k = f(v_k), \\quad k = 0, \\dots, n", "text": "Modo função: a função é amostrada em $n$ segmentos uniformes da faixa `range`, uma vez, na compilação." }
+      ],
       "notes": [
-        "A curva vira uma tabela linear por partes; os trechos além dos extremos continuam em linha reta.",
         "A curva precisa ser monótona não decrescente (inclinação ≥ 0); curvas não monótonas são recusadas.",
         "Quanto mais pontos, menor o erro; concentre pontos onde a curvatura é maior.",
         "Se a tensão cruza a fronteira de um segmento dentro de um passo, há erro de ordem dt; use passo menor ou mais segmentos.",
@@ -56,7 +73,9 @@
     }
   },
   "common": {
-    "params": {},
+    "params": {
+      "measure": "Medida gravada no Workspace sem mudar o diagrama: «v» grava a tensão $v_p - v_n$ como `V_<id>`; «i» insere um amperímetro em série no terminal p e grava a corrente de p para n como `I_<id>`; «vi» grava as duas."
+    },
     "notes": []
   },
   "seeAlso": [

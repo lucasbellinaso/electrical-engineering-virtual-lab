@@ -1,0 +1,60 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "to_file",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Salvamento em arquivo",
+  "summary": "Grava o sinal ligado à entrada, como uma sonda, e depois da simulação gera um arquivo CSV com a coluna de tempo e uma coluna por elemento do sinal. O arquivo é baixado pelo navegador ao fim de cada simulação ou só quando você pede, conforme «Quando salvar».",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro ou lógico; escalar ou vetor de largura N",
+      "unit": "a do sinal ligado",
+      "text": "Sinal gravado. Um escalar vira uma coluna; um vetor de largura N vira N colunas, nome(1) … nome(N).",
+      "example": "u=vout"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "file": {
+        "text": "«Nome do arquivo CSV». Sem a extensão .csv, é também o nome do sinal gravado (aparece no Workspace e no script de pós-processamento, como o nome de uma sonda). No arquivo baixado, caracteres fora de letras, dígitos, espaço, «.», «_» e «-» viram «_». Dentro de um submodelo, o nome ganha o caminho da instância como prefixo.",
+        "example": "saida.csv"
+      },
+      "save": "«Quando salvar»: «Ao terminar cada simulação» baixa o CSV automaticamente no fim de cada simulação rodada a partir do diagrama raiz; «Só pelo botão» só gera o arquivo com o botão «Baixar CSV da última simulação» das propriedades."
+    },
+    "equations": [
+      {
+        "tex": "\\texttt{t},\\ \\texttt{nome(1)},\\ \\dots,\\ \\texttt{nome(N)} \\qquad\\longrightarrow\\qquad t_k,\\ u_1(t_k),\\ \\dots,\\ u_N(t_k)",
+        "text": "Conteúdo do CSV: uma linha de cabeçalho e uma linha por instante gravado $t_k$ da grade comum (passos dt com o «passo de salvamento» da simulação), separadas por vírgula, com ponto decimal. Para um sinal escalar o cabeçalho é `t,nome`."
+      },
+      {
+        "tex": "u(t_k) = u[j] \\quad \\text{para } \\tau_j \\le t_k < \\tau_{j+1}",
+        "text": "Sinal discreto (com taxa própria, instantes de amostragem $\\tau_j$): no CSV cada linha da grade comum recebe a última amostra disponível, segurada entre amostras."
+      }
+    ],
+    "notes": [
+      "O bloco não altera a simulação: só grava. O arquivo vem da última simulação; se o bloco ainda não tem dados, o botão avisa «Ainda não há dados deste bloco: rode a simulação».",
+      "O download automático vale para os blocos do diagrama raiz e só quando a simulação é rodada a partir dele. Blocos dentro de submodelos gravam o sinal (com o prefixo da instância), mas não baixam o arquivo sozinhos.",
+      "O CSV gerado é lido de volta pelo bloco «Leitura de arquivo» (primeira coluna como tempo, cabeçalho pulado).",
+      "Para economizar memória em simulações longas, aumente o passo de salvamento da simulação: o CSV usa a mesma grade gravada."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Gravar a referência de uma tabela",
+      "text": "O sinal r, lido de uma tabela, é gravado como `ref` e baixado como ref.csv ao fim da simulação, com as colunas t, ref(1) e ref(2).",
+      "code": "F1 = from_file(y=r, fileData='0 0 1;0.01 10 2;0.02 10 3')\nT1 = to_file(u=r, file='ref.csv')"
+    }
+  ],
+  "seeAlso": [
+    "from_file",
+    "probe"
+  ],
+  "todo": [
+    "Sinal complexo na entrada: o registro guarda nome.re e nome.im, e o botão parece não achar dados com o nome do arquivo; confirmar se sai algum CSV.",
+    "Confirmar a formatação numérica do CSV (o código usa a conversão padrão de número do JavaScript, por exemplo 1e-7)."
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "from_file",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Leitura de arquivo",
+  "summary": "Fonte de sinal lida de uma tabela de texto (CSV, TSV ou colunas separadas por espaço): uma amostra por linha, com ou sem coluna de tempo. Entre as amostras a saída é interpolada em linha reta ou segurada em degraus. Use para reproduzir medições, perfis de carga ou referências gravadas.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real; escalar (uma coluna de sinal) ou vetor (várias colunas)",
+      "unit": "a dos dados do arquivo",
+      "text": "Valor da tabela no instante atual. A largura é o número de colunas de sinal: todas as colunas, ou todas menos a primeira quando ela é o tempo. Com várias colunas, use demux ou selector para separar.",
+      "example": "y=ref"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "file": {
+        "text": "«Arquivo»: nome do arquivo escolhido com o botão das propriedades, só para identificação (aparece no símbolo). A tabela lida fica guardada no próprio bloco; o arquivo não é relido a cada simulação. Para trocar os dados, escolha o arquivo de novo.",
+        "example": "perfil.csv"
+      },
+      "fileData": "Tabela lida, guardada no bloco (não aparece no inspetor). Formato interno: linhas separadas por «;» e valores por espaço, por exemplo `0 0;0.01 10;0.02 10`. Também pode ser escrita diretamente no modelo de texto.",
+      "timeColumn": "«Primeira coluna é o tempo»: «Sim» lê a primeira coluna como instante de cada linha, em segundos, estritamente crescente (precisa de pelo menos 2 colunas). «Não» trata todas as colunas como sinal, amostrado a cada Ts a partir de $t = 0$.",
+      "Ts": {
+        "text": "«Período de amostragem» (s), só sem coluna de tempo: a linha $k$ (contando de 0) vale no instante $k\\,T_s$. Precisa ser maior que zero.",
+        "example": "1e-3"
+      },
+      "interp": "«Entre amostras»: «Linear (PWL)» liga as amostras com retas; «Degraus» segura cada amostra até a próxima (retenção de ordem zero)."
+    },
+    "equations": [
+      {
+        "tex": "y(t) = r_k + \\frac{t - t_k}{t_{k+1} - t_k}\\,(r_{k+1} - r_k), \\qquad t_k \\le t < t_{k+1}",
+        "text": "Modo «Linear (PWL)»: $t_k$ é o instante da linha $k$ e $r_k$ o seu vetor de valores; cada coluna é interpolada separadamente."
+      },
+      {
+        "tex": "y(t) = r_k, \\qquad t_k \\le t < t_{k+1}",
+        "text": "Modo «Degraus»: no próprio instante $t_k$ a saída já vale a nova amostra."
+      },
+      {
+        "tex": "y(t) = r_0 \\ \\ (t < t_0), \\qquad y(t) = r_N \\ \\ (t \\ge t_N), \\qquad t_k = k\\,T_s \\ \\text{sem coluna de tempo}",
+        "text": "Fora da tabela não há extrapolação: antes do primeiro instante vale a primeira linha e depois do último a última linha fica segurada."
+      }
+    ],
+    "notes": [
+      "Formato aceito: uma amostra por linha. Separadores: vírgula ou espaços; se a linha tem «;» ou tabulação, esses passam a ser os separadores e a vírgula vira vírgula decimal (planilhas em português ou espanhol). Linhas vazias são ignoradas.",
+      "Linhas não numéricas no começo (cabeçalho, comentários) são puladas; uma linha não numérica no meio dos dados é erro. Todas as linhas precisam ter o mesmo número de colunas.",
+      "O tempo precisa crescer a cada linha; tempo repetido ou decrescente é erro, com o número da linha.",
+      "Limite de cerca de 2 MB para a tabela guardada no bloco. Para séries longas, reduza o número de linhas (o simulador interpola entre elas).",
+      "O bloco não tem entradas e a saída é tratada como sinal contínuo, calculada só nos instantes da grade de passos: no modo «Degraus», uma amostra que dura menos que dt pode não aparecer.",
+      "Sem tabela carregada a simulação para com o erro «nenhum arquivo carregado»."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Rampa e patamar com coluna de tempo",
+      "text": "Tabela com três linhas (t, sinal 1, sinal 2): de 0 a 10 ms o primeiro sinal sobe de 0 a 10 e depois fica em 10; o segundo vai de 1 a 3. Com PWL, em 5 ms a saída é [5 1,5]; com «Degraus» seria [0 1].",
+      "code": "F1 = from_file(y=r, fileData='0 0 1;0.01 10 2;0.02 10 3', interp='pwl')\nP1 = probe(u=r, name='r')"
+    },
+    {
+      "title": "Amostras sem coluna de tempo",
+      "text": "Uma coluna com os valores 1, 2 e 3 a cada 10 ms: com PWL, a saída vale 1,5 em 5 ms, 2 em 10 ms e fica em 3 a partir de 20 ms.",
+      "code": "F2 = from_file(y=w, fileData='1;2;3', timeColumn='no', Ts=0.01)\nP2 = probe(u=w, name='w')"
+    }
+  ],
+  "seeAlso": [
+    "to_file",
+    "constant",
+    "demux"
+  ],
+  "todo": []
+}

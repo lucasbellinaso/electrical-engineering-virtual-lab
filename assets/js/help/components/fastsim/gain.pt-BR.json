@@ -1,0 +1,74 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "gain",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Ganho",
+  "summary": "Multiplica o sinal de entrada por uma constante $K$ (escalar) ou por uma matriz (y = K·u).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real ou complexo, escalar ou vetor (largura m)",
+      "unit": "a do sinal ligado",
+      "text": "Entrada. Com $K$ escalar, qualquer largura; com $K$ matriz $r \\times m$, a largura precisa ser igual ao número de colunas $m$.",
+      "example": "u=erro"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real ou complexo, mesma largura de u (K escalar) ou largura r (K matriz r×m)",
+      "unit": "a da entrada vezes a de K",
+      "text": "Saída $y = K\\,u$. É complexa quando a entrada é complexa.",
+      "example": "y=comando"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y = K\\,u \\qquad (K \\text{ escalar: } y_i = K\\,u_i)",
+      "text": "Ganho escalar: cada elemento (e, num sinal complexo, as partes real e imaginária) é multiplicado por $K$."
+    },
+    {
+      "tex": "y_i = \\sum_{j=1}^{m} K_{ij}\\,u_j, \\qquad i = 1, \\dots, r",
+      "text": "Ganho matricial $K$ de $r$ linhas e $m$ colunas: produto matriz × vetor. Um vetor linha `[1 2 3]` é uma matriz $1 \\times 3$ (produto escalar com uma entrada de largura 3); um vetor coluna `[1; 2; 3]` é $3 \\times 1$ (uma entrada escalar vira um vetor de 3)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "K": {
+        "text": "Ganho: número, expressão (ex.: `Kp*2`) ou matriz na sintaxe do EEVL Scripts (`[a b; c d]`). Coeficientes reais.",
+        "example": "[1 0; 0 -1]"
+      },
+      "symbolStyle": "Topologia: só o desenho (triângulo ou quadrado); o modelo é o mesmo.",
+      "cols": "Largura da caixa no desenho quadrado, em células de 20 px (só desenho, para caber o texto de $K$).",
+      "rows": "Altura da caixa no desenho quadrado, em células de 20 px (só desenho)."
+    },
+    "notes": [
+      "Bloco sem estado e com passagem direta: a saída do passo depende da entrada do mesmo passo. Num laço fechado só com ganho, soma, produto e saturação o motor acusa «laço algébrico»; inclua um integrador, uma função de transferência estritamente própria, um atraso ou um bloco amostrado no laço.",
+      "Com $K$ matriz, uma entrada de largura diferente do número de colunas dá erro de compilação."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ganho proporcional",
+      "text": "Erro entre a referência e a medida, multiplicado por $K_p = 2$.",
+      "code": "R1 = constant(y=ref, value=1)\nM1 = constant(y=med, value=0.8)\nSUM1 = sum(u1=ref, u2=med, y=e, signs='+-')\nG1 = gain(u=e, y=u, K=2)"
+    },
+    {
+      "title": "Ganho matricial",
+      "text": "Matriz $2 \\times 3$ aplicada a um vetor de 3 elementos: a saída tem largura 2.",
+      "code": "V1 = constant(y=abc, value=[1 -0.5 -0.5])\nG1 = gain(u=abc, y=ab, K=[1 -0.5 -0.5; 0 0.866 -0.866])"
+    }
+  ],
+  "seeAlso": [
+    "sum",
+    "product",
+    "tf",
+    "integrator"
+  ],
+  "todo": [
+    "Confirmar se $K$ complexo é aceito (o código trata só coeficientes reais)."
+  ]
+}

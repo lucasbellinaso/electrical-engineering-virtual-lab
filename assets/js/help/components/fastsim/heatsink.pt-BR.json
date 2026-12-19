@@ -1,0 +1,87 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "heatsink",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Dissipador de calor",
+  "summary": "Dissipador com ar ambiente embutido: uma resistência térmica dissipador–ambiente, uma capacitância térmica e a temperatura do ar, num só bloco de um pino. É um modelo RC de primeira ordem (não é Foster nem Cauer de várias células).",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nó térmico (temperatura)",
+      "unit": "°C",
+      "text": "Base do dissipador, onde se liga o pino j (caixa) dos semicondutores ou uma resistência caixa–dissipador. A medida «T» lê a temperatura deste nó.",
+      "example": "p=hs"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "C_{th}\\,\\frac{dT_s}{dt} = P_{\\text{entra}} - \\frac{T_s - T_{amb}}{R_{th}}, \\qquad T_s(0) = T_{amb}",
+      "text": "$T_s$ é a temperatura do pino p. O motor monta três elementos: resistência $R_{th}$ de p a um nó interno, fonte de temperatura $T_{amb}$ nesse nó (até 0 °C) e capacitância $C_{th}$ de p a 0 °C, que começa em $T_{amb}$."
+    },
+    {
+      "tex": "\\tau = R_{th}\\,C_{th}, \\qquad T_s(\\infty) = T_{amb} + R_{th}\\,\\bar{P}",
+      "text": "Constante de tempo e regime permanente com potência média $\\bar P$. Com os valores padrão (0,1 K/W e 500 J/K), $\\tau = 50$ s: escolha `tStop` e `thermalDecimation` de acordo."
+    },
+    {
+      "tex": "T_j = T_s + R_{th,jc}\\,P",
+      "text": "Com um semicondutor ligado pelo pino j: o motor cria o nó de junção com $R_{th,jc}$ (e $C_{th,j}$, se > 0) até p, e injeta nele a potência média de perdas."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "Como a rede térmica é resolvida: é uma rede separada da elétrica, montada pelo mesmo código (temperatura no lugar da tensão, potência no lugar da corrente). Os estados $\\mathbf{x}$ são as temperaturas das capacitâncias térmicas. A rede avança só a cada $N_T$ passos elétricos (`thermalDecimation` nas configurações da simulação; $\\Delta t$ é o passo `dt`), com discretização exata por retenção de ordem zero (ZOH): as entradas $\\mathbf{u}_m$ (temperaturas impostas e potências injetadas) ficam constantes no intervalo $h_T$."
+    },
+    {
+      "tex": "\\bar{P}_m = \\frac{E_m}{h_T} = \\frac{1}{h_T}\\int_{t_m}^{t_m + h_T} p_{\\text{perdas}}(t)\\,dt",
+      "text": "Acoplamento com as perdas dos semicondutores (IGBT, MOSFET e diodo com térmica): a energia de condução e de comutação $E_m$ é acumulada a cada passo elétrico e entra na rede térmica como a potência média do intervalo, injetada no nó de junção."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Rth": {
+        "text": "Resistência térmica dissipador–ambiente, em K/W; precisa ser maior que zero. Vem da folha de dados do dissipador (para a ventilação usada).",
+        "example": "0.4"
+      },
+      "Cth": {
+        "text": "Capacidade térmica do dissipador, em J/K ($m\\,c_p$ do metal); precisa ser maior que zero. Define a lentidão do aquecimento.",
+        "example": "200"
+      },
+      "Tamb": {
+        "text": "Temperatura do ar ambiente, em °C. Também é a temperatura inicial do dissipador.",
+        "example": "40"
+      },
+      "measure": "Medida gravada no Workspace sem mudar o diagrama: «T» insere um medidor de temperatura sintético no pino p e grava a temperatura desse nó (em °C) como `T_<id>`. Vazio: nada é gravado."
+    },
+    "notes": [
+      "Para um modelo de várias constantes de tempo, monte a escada com Resistências e Capacitâncias térmicas: como a Capacitância térmica sempre se liga a 0 °C, a forma direta é a de Cauer (capacitâncias de cada nó ao referencial). A forma de Foster (capacitâncias em paralelo com cada resistência, entre dois nós) não pode ser desenhada diretamente.",
+      "O ar ambiente está dentro do bloco: não ligue uma Temperatura ambiente no mesmo pino (dá «rede singular») e não precisa de Referência térmica.",
+      "Vários semicondutores podem compartilhar o mesmo dissipador ligando todos os pinos j ao mesmo pino p.",
+      "Escolha de `thermalDecimation`: o motor sugere no registro o maior $N_T$ com $N_T\\,\\Delta t \\le \\tau_{min}/20$ ($\\tau_{min}$ = menor constante de tempo da rede térmica). Com «decimação automática» ligada esse valor é adotado. Entre duas atualizações, as temperaturas e fluxos vistos pelos blocos ficam parados (degraus de duração $h_T$).",
+      "Dependência da temperatura: a temperatura de junção $T_j$ lida na rede térmica só atualiza os parâmetros elétricos dos semicondutores (Ron, Vf, energias) nos passos térmicos, com atraso de um passo térmico, e quantizada em degraus de 1 %."
+    ]
+  },
+  "examples": [
+    {
+      "title": "MOSFET em condução num dissipador",
+      "text": "12 V em 1 Ω com o MOSFET sempre ligado (Ron = 20 mΩ): $I \\approx 11{,}76$ A e perdas $I^2 R_{on} \\approx 2{,}77$ W. Em regime, $T_s \\approx 40 + 2 \\cdot 2{,}77 = 45{,}5$ °C e $T_j \\approx 48{,}3$ °C ($\\tau = 20$ s; simule 100 s com `dt` = 0,1 ms e `thermalDecimation` = 1000). Grava `T_HS1`, `MQ1.Ploss` e `MQ1.Tj`.",
+      "code": "V1 = vdc(p=a, n=0, V=12)\nR1 = resistor(p=a, n=d, R=1)\nK1 = constant(y=g, value=1)\nMQ1 = mosfet(d=d, s=0, g=g, j=hs, Ron=0.02, Rth_jc=1, measureP=1, measureTj=1)\nHS1 = heatsink(p=hs, Rth=2, Cth=10, Tamb=40, measure='T')"
+    },
+    {
+      "title": "Fonte de calor e medidor de fluxo",
+      "text": "50 W passam por 0,5 K/W até o dissipador (0,4 K/W, 200 J/K, 40 °C): $\\tau = 80$ s, o dissipador vai a 60 °C e a junção a 85 °C; `HFM1` grava os 50 W que entram no dissipador.",
+      "code": "K1 = constant(y=pw, value=50)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=c, R=0.5)\nHFM1 = heat_meter(p=c, n=hs, q=qflow)\nHS1 = heatsink(p=hs, Rth=0.4, Cth=200, Tamb=40, measure='T')\nTS1 = temp_sensor(p=j, T=tj)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_resistor",
+    "thermal_capacitor",
+    "ambient",
+    "igbt",
+    "mosfet",
+    "diode"
+  ],
+  "todo": []
+}

@@ -5,64 +5,149 @@
   "lang": "pt-BR",
   "status": "draft-for-review",
   "title": "Capacitor",
-  "summary": "Capacitância entre dois terminais, com tensão inicial. O nível do modelo escolhe entre o capacitor linear e o não linear.",
+  "summary": "Capacitância entre dois terminais, com tensão inicial e resistência série (ESR) opcional. O nível do modelo escolhe entre o capacitor linear ($i = C\\,dv/dt$) e o não linear, com curva de carga $q(v)$ por tabela ou função.",
   "selector": {
     "kind": "level",
-    "note": "Lista «Nível do modelo» do inspetor."
+    "note": "Lista «Nível do modelo» do inspetor; trocar converte o tipo e mantém os fios."
   },
   "ports": [
     {
       "id": "p",
       "kind": "elétrica",
-      "text": "Terminal 1."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 1 (o «+» da convenção). A tensão $v = v_p - v_n$ e a corrente $i$, contada de p para n por dentro do capacitor, usam este terminal como referência positiva.",
+      "example": "p=b"
     },
     {
       "id": "n",
       "kind": "elétrica",
-      "text": "Terminal 2."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 2.",
+      "example": "n=0 (terra)"
     }
   ],
   "variations": {
     "linear": {
       "type": "capacitor",
       "label": "Linear",
-      "summary": "Capacitor ideal, i = C·dv/dt.",
+      "summary": "Capacitor ideal $i = C\\,dv_C/dt$, com resistência série $r_{ser}$ opcional e tensão inicial $v_0$.",
       "params": {
-        "C": "Capacitância.",
-        "v0": "Condição inicial: tensão do capacitor no instante inicial.",
-        "rser": "Resistência série equivalente (ESR).",
-        "symbolStyle": "Topologia: só muda o desenho (placas paralelas, polarizado ou série RC)."
+        "C": {
+          "text": "Capacitância; precisa ser maior que zero. Aceita número ou expressão do script de inicialização.",
+          "example": "100e-6"
+        },
+        "v0": {
+          "text": "Condição inicial: tensão $v_C$ da capacitância no instante 0. Com $r_{ser} > 0$, a tensão nos terminais em $t = 0$ ainda inclui a queda $r_{ser}\\,i$.",
+          "example": "0"
+        },
+        "rser": {
+          "text": "Resistência série equivalente (ESR), entre o terminal p e a capacitância. 0 = sem resistência. Um valor pequeno (mΩ) também regulariza um capacitor ligado diretamente a uma fonte de tensão ou a outro capacitor em paralelo, que sem ela dá rede singular.",
+          "example": "0.01"
+        },
+        "symbolStyle": "Topologia: só muda o desenho do símbolo (placas paralelas, polarizado ou série RC), nunca o modelo. Para ter a ESR na simulação, preencha rser."
       },
-      "notes": []
+      "equations": [
+        {
+          "tex": "v_p - v_n = v_C + r_{ser}\\, i, \\qquad i = C\\,\\frac{dv_C}{dt}, \\qquad v_C(0) = v_0",
+          "text": "$v_C$ é a tensão da capacitância ideal (variável de estado), $i$ a corrente de p para n. No motor o capacitor é uma fonte de tensão de valor $v_C$ com a resistência $r_{ser}$ na mesma linha da matriz; a corrente que a rede impõe dá $dv_C/dt = i/C$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Carga RC",
+          "text": "Fonte de 10 V, resistor de 1 kΩ e capacitor de 1 µF: $\\tau = RC = 1$ ms. A medida «vi» grava `V_C1` (sobe até 10 V) e `I_C1` (começa em 10 mA e cai com $e^{-t/\\tau}$).",
+          "code": "V1 = vdc(p=a, n=0, V=10)\nR1 = resistor(p=a, n=b, R=1000)\nC1 = capacitor(p=b, n=0, C=1e-6, v0=0, measure='vi')"
+        }
+      ],
+      "notes": [
+        "C precisa ser maior que zero; caso contrário a compilação para com erro.",
+        "Laço só de capacitores e fontes de tensão (por exemplo, capacitor direto nos terminais de uma fonte) sem $r_{ser}$ deixa a rede singular (FASTSIM_SINGULAR). Use $r_{ser} > 0$.",
+        "A medida «v» grava $v_p - v_n$, que inclui a queda em $r_{ser}$; com $r_{ser} = 0$ ela é a própria $v_C$."
+      ]
     },
     "nonlinear": {
       "type": "nl_capacitor",
       "label": "Não linear (tabela ou função)",
-      "summary": "Capacitor com curva de carga q = f(v) dada por tabela ou função.",
+      "summary": "Capacitor com curva de carga $q = f(v)$, linear por partes (PWL), dada por tabela de pontos ou por uma função do script do modelo amostrada na compilação.",
       "params": {
-        "mode": "«Tabela» ou «função».",
-        "v": "Tensões dos pontos da tabela, crescentes.",
-        "q": "Cargas dos pontos, em C.",
-        "fn": "Função do script do modelo q = f(v).",
-        "range": "Faixa [mín máx] de tensão da amostragem.",
-        "n": "Número de segmentos da amostragem.",
-        "v0": "Condição inicial de tensão.",
-        "rser": "Resistência série equivalente."
+        "mode": "«Tabela» usa os vetores v e q; «função» chama a função escolhida em fn e a amostra em range com n segmentos.",
+        "v": {
+          "text": "Tensões dos pontos da tabela, estritamente crescentes. Aceita números ou expressões do script de inicialização.",
+          "example": "[-10 -5 5 10]"
+        },
+        "q": {
+          "text": "Cargas dos pontos (C), uma para cada tensão, estritamente crescentes. Só as inclinações $dq/dv$ entram na dinâmica: somar uma constante a todas as cargas não muda a simulação.",
+          "example": "[-7.5e-6 -5e-6 5e-6 7.5e-6]"
+        },
+        "fn": "Nome de uma função da aba de funções do script do modelo, no formato q = f(v) com entrada e saída escalares. É chamada ponto a ponto, uma vez, na compilação.",
+        "range": {
+          "text": "Faixa [mín máx] de tensão em que a função é amostrada (modo função); precisa ter mín < máx.",
+          "example": "[-10 10]"
+        },
+        "n": "Número de segmentos uniformes da amostragem (modo função): a função é avaliada em $n + 1$ pontos. Inteiro de 1 a 100000.",
+        "v0": {
+          "text": "Condição inicial: tensão $v_C$ no instante 0. Ela escolhe também o segmento inicial da tabela.",
+          "example": "0"
+        },
+        "rser": "Resistência série equivalente (ESR), como no capacitor linear. 0 = sem resistência."
       },
+      "equations": [
+        {
+          "tex": "q = f(v_C), \\qquad i = \\frac{dq}{dt} = C_k\\,\\frac{dv_C}{dt}, \\qquad C_k = \\frac{q_{k+1} - q_k}{v_{k+1} - v_k} \\quad (v_k \\le v_C \\le v_{k+1})",
+          "text": "Em cada segmento $k$ o capacitor é linear, com capacitância incremental $C_k$. O estado continua sendo a tensão $v_C$; quando ela cruza a fronteira de um segmento, o motor divide o passo no instante estimado do cruzamento e troca $C_k$. Fora da tabela vale o primeiro ou o último segmento, prolongado em linha reta."
+        },
+        {
+          "tex": "v_p - v_n = v_C + r_{ser}\\, i, \\qquad v_C(0) = v_0",
+          "text": "Mesma ligação terminal do capacitor linear."
+        },
+        {
+          "tex": "v_k = v_{min} + k\\,\\frac{v_{max} - v_{min}}{n}, \\qquad q_k = f(v_k), \\qquad k = 0, \\dots, n",
+          "text": "Modo função: amostragem uniforme da faixa range em $n$ segmentos."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Tabela de três segmentos",
+          "text": "Capacitância incremental de 0,5 µF abaixo de −5 V e acima de 5 V e de 1 µF entre −5 V e 5 V (é a tabela padrão do componente).",
+          "code": "V1 = vdc(p=a, n=0, V=8)\nR1 = resistor(p=a, n=b, R=1000)\nC1 = nl_capacitor(p=b, n=0, mode='table', v=[-10 -5 5 10], q=[-7.5e-6 -5e-6 5e-6 7.5e-6], measure='v')"
+        }
+      ],
       "notes": [
-        "A capacitância incremental de cada segmento (dq/dv) precisa ser positiva.",
-        "A tabela é contínua, então q não salta na troca de segmento.",
-        "Só no domínio elétrico."
+        "Cada segmento precisa ter $C_k > 0$ (q estritamente crescente); senão a compilação para com o erro «q(v) deve ser estritamente crescente».",
+        "A tabela precisa de pelo menos 2 pontos, v e q do mesmo tamanho e v estritamente crescente.",
+        "A curva é contínua: a carga não salta na troca de segmento, só a inclinação muda. Concentre pontos onde a curva muda mais.",
+        "Para não vibrar na fronteira, o segmento atual só é abandonado quando $v_C$ passa dela por mais de $10^{-9}$ da largura da tabela.",
+        "Ao converter de linear, a tabela inicial reproduz o capacitor linear: v = [-10 -5 5 10] e q = C·v.",
+        "Só no domínio elétrico; sem histerese do dielétrico e sem dependência da temperatura."
       ]
     }
   },
   "common": {
-    "params": {},
-    "notes": []
+    "params": {
+      "measure": "Medida gravada no Workspace sem mudar o diagrama: «v» grava a tensão $v_p - v_n$ como `V_<id>`; «i» insere um amperímetro em série no terminal p e grava a corrente de p para n como `I_<id>`; «vi» grava as duas."
+    },
+    "equations": [
+      {
+        "tex": "\\dot{x} = A_\\sigma\\, x + B_\\sigma \\begin{bmatrix} u \\\\ 1 \\end{bmatrix}, \\qquad x = \\begin{bmatrix} i_L \\\\ v_C \\end{bmatrix}",
+        "text": "Como o motor vê a rede elétrica: as correntes dos indutores ($i_L$) e as tensões dos capacitores ($v_C$) são os estados; $u$ são as fontes. Para cada topologia $\\sigma$ (estado das chaves, diodos e segmentos das tabelas não lineares) a rede resistiva é resolvida uma vez (MNA) e dá as matrizes $A_\\sigma$ e $B_\\sigma$."
+      },
+      {
+        "tex": "x_{k+1} = e^{A_\\sigma \\Delta t}\\, x_k + \\left( \\int_0^{\\Delta t} e^{A_\\sigma \\tau}\\, d\\tau \\right) B_\\sigma \\begin{bmatrix} u_k \\\\ 1 \\end{bmatrix}",
+        "text": "Discretização exata por segurador de ordem zero (ZOH), guardada em cache por topologia: dentro do passo $\\Delta t$ as fontes ficam constantes e a resposta do circuito linear é exata, sem erro de integração. O erro vem só de as fontes variarem dentro do passo e das trocas de topologia."
+      }
+    ],
+    "notes": [
+      "No motor, cada capacitor é uma variável de estado (a tensão $v_C$); a integração é exata dentro do passo (ver as equações acima)."
+    ]
   },
   "seeAlso": [
     "resistor",
-    "inductor"
+    "inductor",
+    "vdc"
   ],
-  "todo": []
+  "todo": [
+    "O rótulo do inspetor para n («Pontos da amostragem») difere do código, em que n é o número de segmentos (n + 1 pontos): alinhar o rótulo ou este texto."
+  ]
 }

@@ -869,8 +869,8 @@ O [contrato do FastSim](FAST-SIM.md) detalha a integração, as grades e as limi
 
 Módulos ESM puros (sem DOM, sem dependências, importáveis em Node e no navegador),
 extraídos gradualmente do SISO. O laboratório de LT consome complex.js, cmatrix.js e numeric.js; o SISO integrado
-continua usando suas funções internas, intactas. As funções portadas mantêm a aritmética
-original e são comparadas por igualdade exata com `app.html` (tests/helpers/siso-reference.mjs).
+usa polynomial.js, matrix.js, control.js e numeric.js desde 19/12/2026 ([SISO.md](SISO.md)). As funções portadas mantêm a aritmética
+original e são comparadas por igualdade exata com o original fornecido (tests/helpers/siso-reference.mjs).
 Convenções: polinômios em ordem decrescente, matrizes por linhas, raízes e pontos `s`
 como `[re, im]`, frequências em rad/s, fase em graus. Entradas inválidas lançam
 TypeError/RangeError; os kernels portados não validam resultados intermediários
@@ -1137,16 +1137,21 @@ defeituosas, repetidas, mal escaladas e simétricas) e por propriedades (A·V = 
 Convenções que diferem do control de propósito: `lsim` contínuo usa ZOH (o control interpola a entrada
 linearmente, FOH; coincide com `scipy.signal.lsim(interp=True)`); `impulse` discreto usa delta de
 Kronecker (o control usa impulso de área unitária, `u[0] = 1/dt`); em `stepinfo`, `settlingMin/Max` seguem
-o control (mínimo e máximo de y a partir do fim da subida, limitados por yfinal). `margin` não reutiliza
-`control.margins`, porque este, portado verbatim do SISO, acusa cruzamento de fase espúrio
-quando o atan2 salta (zero de fase não mínima); o caso está coberto por teste e a função do
-SISO original permanece intacta.
+o control (mínimo e máximo de y a partir do fim da subida, limitados por yfinal). `margin` avalia L
+diretamente e não reutiliza `control.margins`. Desde 19/12/2026, `control.makeFR` soma ∓2π
+após cada ponto em que o atan2 de um fator saltava (raízes no semiplano direito com Im > 0;
+no discreto, fora da região à esquerda do ponto do círculo na mesma altura), tornando a fase
+contínua; sem esses pontos o resultado é idêntico ao original. Com isso `control.margins` deixou
+de acusar cruzamentos de fase espúrios e concorda com `margin` (teste aleatório com 300
+sistemas em core-control; o método do original divergia em cerca de 64% deles). O original
+fornecido do SISO permanece intacto.
 
 Diferenças deliberadas: `logspace(a,b,1)` devolve `[10^b]` (o SISO devolve NaN);
 `mean`/`std` de vetor vazio lançam erro (MATLAB devolve NaN); `dcgain` devolve ±Infinity
 ou NaN conforme o sinal do numerador em s=0; `complex.fromPolar` usa **radianos**, ao passo
-que `cx.fromPolar` de nodal-analysis-ac usa graus. Ainda **não extraídos** do SISO: closedLoopSS,
-simulate, computeLocus, stepResponse (acoplados ao estado/UI do SISO). Testes:
+que `cx.fromPolar` de nodal-analysis-ac usa graus. Ainda **não extraídos** para o núcleo: closedLoopSS,
+simulate (em `simulators/control-systems/siso/model.js`), computeLocus e stepResponse (em `app.js`,
+acoplados ao estado/UI do SISO). Testes:
 tests/core-*.test.mjs. Comparações analíticas e de regressão não validam o SISO
 cientificamente (classificação continua experimental).
 
@@ -1264,7 +1269,8 @@ não fornece uma referência reabrível e não entra na lista. A disponibilidade
 navegador e do armazenamento local; pasta e ZIP ainda não foram implementados. Nenhum
 arquivo é enviado ao GitHub.
 
-SISO, Buck, DAB, amp-ops e Buck PID não exportam módulos numéricos públicos. Funções
+Buck, DAB, amp-ops e Buck PID não exportam módulos numéricos públicos. O SISO tem um modelo
+específico em `simulators/control-systems/siso/model.js` e a API `window.siso` ([SISO.md](SISO.md#api)), não uma API geral. Funções
 com nomes conhecidos no HTML não são imports de uma API geral. Inventário, assinatura
 e estratégia de extração em [SISO.md](SISO.md). Modelos, convenções e testes de cada
 aplicativo ficam em seus relatórios, sem promessa de compatibilidade MATLAB completa.

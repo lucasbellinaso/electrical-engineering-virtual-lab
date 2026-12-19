@@ -1,0 +1,61 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "demux",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Separar (demux)",
+  "summary": "Divide um vetor em n partes iguais (modo vetor) ou abre um feixe nas suas n linhas (modo feixe, só visual).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "vetor de largura W (múltiplo de n); real, inteiro, lógico ou complexo",
+      "unit": "a do sinal ligado",
+      "text": "Vetor a separar. No modo feixe é o pino de feixe (fio grosso).",
+      "example": "u=iabc"
+    },
+    {
+      "id": "y1, y2, …, yn",
+      "kind": "sinal (saída)",
+      "var": "vetor de largura W/n (escalar quando W = n)",
+      "unit": "a da entrada",
+      "text": "Partes do vetor, na ordem (y1 recebe os primeiros elementos). No modo feixe cada pino assume o tipo da sua linha.",
+      "example": "y1=ia, y2=ib, y3=ic"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_k[i] = u\\big[(k-1)\\,w + i\\big], \\qquad w = \\frac{W}{n}, \\quad i = 1, \\dots, w, \\quad k = 1, \\dots, n",
+      "text": "Cada saída recebe um bloco contíguo de $w$ elementos da entrada, com o mesmo tipo dela (inclusive complexo). Sem estado nem atraso."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": "«Quantidade» de saídas (no editor, de 2 a 16). Mudar n acrescenta ou remove pinos; fios em pinos removidos são apagados.",
+      "as": "«Saída»: «Vetor numérico» (padrão) separa um vetor; «Feixe» abre um feixe de linhas de qualquer tipo. O bloco vira feixe sozinho quando uma linha física é ligada."
+    },
+    "notes": [
+      "Se a largura da entrada não é múltipla de n, a compilação dá erro («demux de n saídas exige largura múltipla»). Para escolher elementos soltos ou partes de tamanhos diferentes, use o Seletor de elementos.",
+      "Modo feixe (só visual): o simulador nunca vê o feixe. Antes de simular, a linha k de todos os blocos Agrupar/Separar ligados a uma mesma rede de feixe vira uma só rede, e os blocos somem do netlist.",
+      "O tipo de cada linha (elétrica, mecânica, térmica ou sinal) é detectado ao ligar o fio no pino da linha e guardado no parâmetro oculto `lines`; pino já ligado não muda de tipo, e uma ligação de outro tipo é recusada (X vermelho). Só feixes com as mesmas linhas, na mesma ordem, se ligam; rótulos podem nomear feixes. Com o pino do vetor já ligado a um sinal, ligar uma linha física é recusado.",
+      "Os tipos antigos demux3, demux4 e demux6 abrem como Separar com n = 3, 4 ou 6."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Vetor de 4 em duas metades",
+      "text": "A entrada [1 2 3 4] dá y1 = [1; 2] e y2 = [3; 4]; o Scope grava a segunda metade.",
+      "code": "S1 = constant(y=w, value='[1 2 3 4]')\nSP1 = demux(u=w, y1=a, y2=b, n=2)\nP1 = probe(u=b, name='b')"
+    }
+  ],
+  "seeAlso": [
+    "mux",
+    "selector",
+    "label"
+  ],
+  "todo": [
+    "FAST-SIM.md (seção 4) e countOf aceitam n de 1 a 16; o descritor do editor tem mínimo 2. Confirmar qual vale."
+  ]
+}

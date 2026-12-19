@@ -1,0 +1,191 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "induction_motor",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Motor de indução trifásico",
+  "summary": "Motor de indução trifásico de rotor em gaiola, com modelo dinâmico linear no referencial estacionário αβ (fluxo rotórico como estado) e eixo mecânico próprio (inércia J e atrito B). O estator é uma estrela com neutro interno isolado; as perdas no ferro (Rc) são opcionais.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal da fase a do estator. O estator é uma estrela com neutro interno isolado (sem pino): a tensão de fase é $v_a = v(a) - v_n$, com $v_n$ o neutro interno. Convenção de motor: a corrente $i_a$ é positiva entrando pelo pino.",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal da fase b do estator. O estator é uma estrela com neutro interno isolado (sem pino): a tensão de fase é $v_b = v(b) - v_n$, com $v_n$ o neutro interno. Convenção de motor: a corrente $i_b$ é positiva entrando pelo pino.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal da fase c do estator. O estator é uma estrela com neutro interno isolado (sem pino): a tensão de fase é $v_c = v(c) - v_n$, com $v_n$ o neutro interno. Convenção de motor: a corrente $i_c$ é positiva entrando pelo pino.",
+      "example": "c=c"
+    },
+    {
+      "id": "shaft",
+      "kind": "mecânica",
+      "var": "nó mecânico rotacional (velocidade angular)",
+      "unit": "rad/s (o torque que passa pelo pino é em N·m)",
+      "text": "Eixo. O «potencial» do nó mecânico é a velocidade angular mecânica $\\omega_m$ em relação à carcaça parada. A máquina injeta neste nó o torque eletromagnético $T_e$ (positivo acelera no sentido positivo); a inércia J e o atrito B da própria máquina já estão ligados entre o eixo e a referência mecânica, então o pino pode ficar só com a carga (fonte de torque, inércia, atrito, medidor de velocidade, outra máquina).",
+      "example": "shaft=s"
+    },
+    {
+      "id": "<id>.w",
+      "kind": "sinal (saída)",
+      "var": "real escalar (sinal automático, sem pino)",
+      "unit": "rad/s",
+      "text": "Velocidade mecânica do eixo $\\omega_m$, gravada a cada passo da rede mecânica. Aparece no Workspace com o tipo «Automáticos» (escondidos até marcar a caixa Automáticos) e, no script de saída, como `<id>_w`.",
+      "example": "M1.w (no script de saída: M1_w)"
+    },
+    {
+      "id": "<id>.Te",
+      "kind": "sinal (saída)",
+      "var": "real escalar (sinal automático, sem pino)",
+      "unit": "N·m",
+      "text": "Torque eletromagnético $T_e$ no fim do último passo elétrico (convenção de motor: positivo acelera o eixo no sentido positivo). Workspace «Automáticos»; no script de saída, `<id>_Te`.",
+      "example": "M1.Te (no script de saída: M1_Te)"
+    },
+    {
+      "id": "<id>.Pfe",
+      "kind": "sinal (saída)",
+      "var": "real escalar (sinal automático, sem pino)",
+      "unit": "W",
+      "text": "Só com Rc > 0: potência instantânea dissipada nas resistências de perdas no ferro, $P_{fe} = \\sum_k v_{G,k}^2/R_c$. Workspace «Automáticos»; no script de saída, `<id>_Pfe`.",
+      "example": "M1.Pfe"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_\\alpha = \\frac{2}{3}\\left(x_a - \\frac{x_b}{2} - \\frac{x_c}{2}\\right), \\qquad x_\\beta = \\frac{x_b - x_c}{\\sqrt{3}}; \\qquad x_a = x_\\alpha,\\quad x_{b,c} = -\\frac{x_\\alpha}{2} \\pm \\frac{\\sqrt{3}}{2}\\,x_\\beta",
+      "text": "Transformação de Clarke invariante em amplitude (o pico de $x_\\alpha$ é o pico de fase) e a inversa usada para devolver a fem às fases. A sequência zero é ignorada: o neutro é isolado."
+    },
+    {
+      "tex": "L_{ss} = L_s + L_m, \\quad L_{rr} = L_r + L_m, \\quad \\sigma = 1 - \\frac{L_m^2}{L_{ss}\\,L_{rr}}, \\quad k_r = \\frac{L_m}{L_{rr}}, \\quad \\omega_e = p\\,\\omega_m",
+      "text": "$L_s$ e $L_r$ (parâmetros Ls e Lr) são as indutâncias de dispersão, $L_m$ a de magnetização; $L_{ss}$ e $L_{rr}$ são as próprias. $\\sigma$ é o coeficiente de dispersão, $p$ o número de pares de polos e $\\omega_e$ a velocidade elétrica do rotor."
+    },
+    {
+      "tex": "v_k = R_{eq}\\, i_k + L_{eq}\\,\\frac{di_k}{dt} + e_k, \\qquad R_{eq} = R_s + k_r^2 R_r, \\qquad L_{eq} = \\sigma L_{ss}, \\qquad k \\in \\{a, b, c\\}",
+      "text": "Modelo «tensão atrás da indutância transitória»: em cada fase a rede vê um resistor $R_{eq}$, um indutor $L_{eq}$ e uma fonte de tensão $e_k$ em série, do pino ao neutro interno. $v_k$ é a tensão fase-neutro e $i_k$ a corrente que entra pelo pino. As correntes começam em zero."
+    },
+    {
+      "tex": "\\frac{d\\psi_r}{dt} = -\\frac{R_r}{L_{rr}}\\,\\psi_r + j\\,\\omega_e\\,\\psi_r + \\frac{L_m R_r}{L_{rr}}\\, i_s, \\qquad \\psi_r = \\psi_\\alpha + j\\,\\psi_\\beta, \\quad i_s = i_\\alpha + j\\, i_\\beta",
+      "text": "Fluxo rotórico (o estado do motor, em αβ). Começa em zero: o motor parte desmagnetizado."
+    },
+    {
+      "tex": "e_s = e_\\alpha + j\\,e_\\beta = k_r\\left(-\\frac{R_r}{L_{rr}} + j\\,\\omega_e\\right)\\psi_r",
+      "text": "Força contraeletromotriz em αβ; $e_a$, $e_b$ e $e_c$ saem pela Clarke inversa e alimentam as fontes internas de cada fase."
+    },
+    {
+      "tex": "T_e = \\frac{3}{2}\\, p\\, k_r \\left(\\psi_\\alpha\\, i_\\beta - \\psi_\\beta\\, i_\\alpha\\right)",
+      "text": "Torque eletromagnético (N·m), com as correntes do fim do passo elétrico. Positivo acelera o eixo no sentido do campo girante da sequência a-b-c."
+    },
+    {
+      "tex": "\\psi_r(t + h) = \\mathrm{e}^{\\lambda h}\\,\\psi_r(t) + \\frac{L_m R_r}{L_{rr}}\\,\\frac{\\mathrm{e}^{\\lambda h} - 1}{\\lambda}\\; i_s, \\qquad \\lambda = -\\frac{R_r}{L_{rr}} + j\\,\\omega_e",
+      "text": "Como o motor integra o fluxo: solução exata da equação de $\\psi_r$ num passo $h = \\Delta t$, com $i_s$ (correntes do fim do passo) e $\\omega_e$ mantidos constantes. No modo preditivo, $i_s$ é a média das correntes do início e do fim do passo e a fem aplicada é a média da inicial e da prevista com $\\psi_r + h\\,d\\psi_r/dt$."
+    },
+    {
+      "tex": "R_c > 0:\\quad \\text{pino} \\to R_s \\to L_s \\to G, \\qquad G \\to n:\\ R_c \\parallel \\left(R' + L' + e_k\\right), \\qquad R' = k_r^2 R_r, \\quad L' = \\frac{L_m L_r}{L_{rr}}, \\qquad P_{fe} = \\sum_k \\frac{v_{G,k}^2}{R_c}",
+      "text": "Perdas no ferro (forma «L» do circuito equivalente): por fase, o pino passa por $R_s$ e pela dispersão $L_s$ até o nó do entreferro G; de G ao neutro, $R_c$ fica em paralelo com o ramo da máquina sem $R_s$ e $L_s$. O fluxo e o torque usam a corrente desse ramo, não a do pino. $v_{G,k}$ é a tensão do entreferro e $P_{fe}$ é gravada como `<id>.Pfe`. Com Rc = 0 vale o modelo das equações acima."
+    },
+    {
+      "tex": "\\underline{Z} = R_s + jX_{ls} + \\left[\\, R_c \\parallel jX_m \\parallel \\left(\\frac{R_r}{s} + jX_{lr}\\right) \\right], \\qquad s = \\frac{\\omega_s - \\omega_m}{\\omega_s}, \\quad \\omega_s = \\frac{2\\pi f}{p}",
+      "text": "Em regime senoidal equilibrado, as equações acima equivalem ao circuito equivalente clássico por fase ($X = 2\\pi f L$, $s$ o escorregamento, $\\omega_s$ a velocidade síncrona). Sem Rc, tire $R_c$ do paralelo. Útil para conferir correntes e torque de regime."
+    },
+    {
+      "tex": "J\\,\\frac{d\\omega_m}{dt} = T_e - B\\,\\omega_m + T_{ext}",
+      "text": "Equação do eixo, resolvida na rede mecânica: J é um capacitor entre o eixo e a referência mecânica (carcaça), B uma resistência $1/B$ em paralelo e $T_e$ uma fonte de corrente (torque) que injeta no eixo. $T_{ext}$ é a soma dos torques que os outros elementos ligados ao eixo aplicam (uma carga que freia entra com sinal negativo, por exemplo `shaft_torque` com $u < 0$)."
+    },
+    {
+      "tex": "\\bar T_e = \\frac{1}{N_m}\\sum_{j=1}^{N_m} T_e(t_{k+j}), \\qquad \\Delta t_m = N_m\\,\\Delta t, \\qquad e(t) = e\\big(x(t_k),\\ \\omega_m^{\\text{último}}\\big)\\ \\text{constante em}\\ [t_k,\\ t_k + \\Delta t]",
+      "text": "Acoplamento entre os domínios (modo explícito, o padrão). A parte elétrica da máquina é um ramo R–L em série com uma fonte de tensão interna (a força contraeletromotriz) por fase; a cada passo elétrico $\\Delta t$ essas fontes recebem o valor calculado com o estado no início do passo e com a última velocidade da rede mecânica, e ficam constantes durante o passo (atraso de um passo). O torque é calculado com as correntes do fim de cada passo elétrico e a rede mecânica avança a cada $N_m$ = «Decimação mecânica» (mechDecimation, padrão 10) passos com o torque médio $\\bar T_e$; nesse intervalo a velocidade vista pela parte elétrica fica retida. Cada rede é discretizada de forma exata (ZOH) com as suas entradas retidas."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Rs": {
+        "text": "Resistência de cada fase do estator. Maior que 0.",
+        "example": "1.405"
+      },
+      "Rr": {
+        "text": "Resistência do rotor por fase, referida ao estator. Maior que 0. Com $L_{rr}$ define a constante de tempo rotórica $\\tau_r = L_{rr}/R_r$.",
+        "example": "1.395"
+      },
+      "Ls": {
+        "text": "Indutância de dispersão do estator por fase (não é a indutância própria, que é $L_s + L_m$). Maior que 0.",
+        "example": "5.839e-3"
+      },
+      "Lr": {
+        "text": "Indutância de dispersão do rotor por fase, referida ao estator. Maior que 0.",
+        "example": "5.839e-3"
+      },
+      "Lm": {
+        "text": "Indutância de magnetização (mútua estator-rotor) por fase. Maior que 0. Fixa a corrente em vazio.",
+        "example": "0.1722"
+      },
+      "p": {
+        "text": "Número de pares de polos, inteiro ≥ 1 (um motor de 4 polos tem p = 2). $\\omega_e = p\\,\\omega_m$: a velocidade síncrona é $2\\pi f/p$ rad/s.",
+        "example": "2"
+      },
+      "J": {
+        "text": "Momento de inércia do rotor. Maior que 0 (é o capacitor da rede mecânica). Pode incluir a inércia da carga presa ao eixo.",
+        "example": "0.0131"
+      },
+      "B": {
+        "text": "Coeficiente de atrito viscoso: torque de perda $B\\,\\omega_m$. 0 = sem atrito.",
+        "example": "0.003"
+      },
+      "Rc": {
+        "text": "Resistência de perdas no ferro por fase, em paralelo com o ramo de magnetização (tensão do entreferro). 0 = sem perdas no ferro. Com Rc > 0 o simulador grava também `<id>.Pfe`. É constante: não depende da frequência nem do fluxo.",
+        "example": "600"
+      }
+    },
+    "notes": [
+      "O estator é sempre uma estrela com neutro interno isolado: não há pino de neutro nem ligação em triângulo. Para o neutro flutuante não deixar a rede singular, cada indutor interno recebe uma resistência numérica de 1 MΩ em paralelo; a sequência zero é ignorada.",
+      "Começa parado e desmagnetizado: correntes, fluxo rotórico e velocidade iniciais são zero. Este tipo não tem o parâmetro w0.",
+      "Sentido de giro: a sequência a-b-c (fase b atrasada 120° da a) gira no sentido positivo; trocar dois fios inverte o sentido.",
+      "Modelo linear: sem saturação magnética, sem efeito pelicular nas barras, sem harmônicas de espaço e com Rc constante.",
+      "Na compilação: Rs, Rr, Ls, Lr e Lm têm de ser > 0, p inteiro > 0, Rc ≥ 0 e J > 0; senão a simulação para com erro que nomeia o parâmetro.",
+      "Atraso entre domínios: a força contraeletromotriz usa a velocidade da rede mecânica, atualizada só a cada «Decimação mecânica» (mechDecimation) passos elétricos, e o torque entra no eixo pela média desse intervalo. Em transitórios rápidos de velocidade, reduza a decimação mecânica (1 = rede mecânica a cada passo) e confira a convergência diminuindo dt.",
+      "Com «Acoplamento entre sistemas físicos» = trapezoidal preditivo (simulation physicalCoupling='predictive', experimental), o eixo recebe a média dos torques do início e do fim de cada passo e a velocidade usada na fem e no avanço do rotor é extrapolada para o meio do passo elétrico.",
+      "Se outra inércia estiver no mesmo eixo, o simulador acrescenta a cada inércia uma pequena resistência série numérica $\\Delta t_m/J$ para o laço de capacitores (inércias em paralelo) não ficar singular.",
+      "A máquina não tem a opção de medida (measure): para tensões e correntes de fase use voltímetros e amperímetros nos fios; velocidade e torque já vêm nos sinais automáticos."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Partida direta com carga",
+      "text": "Motor de 4 kW, 4 polos, ligado direto a 380 V de linha e 50 Hz (310 V de pico por fase), contra uma carga constante de 10 N·m. Com tStop = 1 s e dt = 20 µs, o regime fica em $\\omega_m \\approx 154{,}3$ rad/s (síncrona 157,1 rad/s, escorregamento ≈ 1,75 %) e $T_e \\approx 10{,}46$ N·m (carga mais $B\\,\\omega_m$). Plote `M1.w` e `M1.Te`.",
+      "code": "VS1 = vsine3p(a=a, an=0, b=b, bn=0, c=c, cn=0, Vpk=310, f=50)\nM1 = induction_motor(a=a, b=b, c=c, shaft=s, Rs=1.405, Rr=1.395, Ls=5.839e-3, Lr=5.839e-3, Lm=0.1722, p=2, J=0.0131, B=0.003)\nTL = constant(y=tl, value=-10)\nQ1 = shaft_torque(p=s, u=tl, gain=1)"
+    },
+    {
+      "title": "Com perdas no ferro",
+      "text": "O mesmo motor com Rc = 600 Ω por fase: velocidade e torque quase não mudam e o sinal `M1.Pfe` mostra ≈ 216 W de perdas no ferro em regime.",
+      "code": "VS1 = vsine3p(a=a, an=0, b=b, bn=0, c=c, cn=0, Vpk=310, f=50)\nM1 = induction_motor(a=a, b=b, c=c, shaft=s, Rs=1.405, Rr=1.395, Ls=5.839e-3, Lr=5.839e-3, Lm=0.1722, p=2, J=0.0131, B=0.003, Rc=600)\nTL = constant(y=tl, value=-10)\nQ1 = shaft_torque(p=s, u=tl, gain=1)"
+    }
+  ],
+  "seeAlso": [
+    "vsine",
+    "shaft_torque",
+    "inertia",
+    "pmsm",
+    "dc_machine",
+    "ammeter"
+  ],
+  "todo": [
+    "docs/FAST-SIM.md (seções 4 e 8) ainda diz que Rc não aparece no inspetor do induction_motor, mas o descritor já tem Rc: conferir no navegador e atualizar a doc.",
+    "O motor de indução não tem w0 (o compilador lê w0 se existir, mas o parser do texto e o descritor não o aceitam): conferir se é intencional.",
+    "model.js lê um parâmetro rpar para os indutores internos, que nem o descritor nem o texto aceitam; a página só cita o valor padrão de 1 MΩ.",
+    "Conferir no navegador se os sinais automáticos listados como pinos (<id>.w, <id>.Te, <id>.Pfe) ficam claros na tabela de pinos."
+  ]
+}

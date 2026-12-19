@@ -33,7 +33,9 @@ async function runRms(params, { f = 60, offset = 0, tStop = 0.5, dt = DT, amp = 
     simulation: { tStop, dt, decimation: 1 },
   };
   const r = await runModel(model, {}, { loader });
-  return { t: Array.from(r.t), u: Array.from(r.signals.u), r: Array.from(r.signals.r), m: Array.from(r.signals.m) };
+  // sinais amostrados (rms_mean com Ts) são gravados nos instantes de amostra, com o vetor de tempo próprio em `times`
+  const tOf = (k) => Array.from(r.times?.[k] ?? r.t);
+  return { t: Array.from(r.t), u: Array.from(r.signals.u), r: Array.from(r.signals.r), m: Array.from(r.signals.m), tr: tOf('r'), tm: tOf('m') };
 }
 
 // Valor segurado no instante `tq`: última amostra com t <= tq.
@@ -110,4 +112,41 @@ test('simulação mais curta que a janela de 0,2 s com method window não lança
   const { r, t } = await runRms({ method: 'window' }, { tStop: 0.15 });
   assert.ok(r.length === t.length && r.length > 0);
   assert.ok(r.every((v) => Number.isFinite(v)));   // mostra o valor parcial, sem NaN
+});
+
+// Período de amostragem do buffer circular (fullcycle / halfcycle): com Ts > 0 o bloco amostra u a cada Ts e guarda N = T/Ts amostras (média móvel discreta,
+// como num DSP: mean = Σu/N, rms = √(Σu²/N)); a saída fica segura entre amostras. Ts = 0 (padrão) mantém a integração a cada passo.
+test('fullcycle com Ts: amostra a cada Ts, N = T/Ts amostras, saída segura entre amostras e igual à soma discreta das últimas N amostras', async () => {
+  const Ts = 1 / (60 * 32);   // 32 amostras por ciclo
+  const dt = Ts / 4;
+  const { t, r, m, tr, tm } = await runRms({ method: 'fullcycle', f1: 60, domain: 'discrete', Ts }, { offset: 2, tStop: 0.1, dt });
+  assert.ok(r.length < t.length / 2, `gravado na taxa de Ts: ${r.length} de ${t.length}`);
+  // referência independente: amostras do seno nos instantes k·Ts, média e eficaz das 32 últimas antes de cada instante
+  const N = 32, ks = Math.floor((t[t.length - 1] - 1e-12) / Ts) - 1;   // último instante de amostra cujo valor já aparece na saída
+  const samp = Array.from({ length: N }, (_, j) => 2 + A * Math.sin(2 * Math.PI * 60 * (ks - j) * Ts));
+  const mean = samp.reduce((a, b) => a + b, 0) / N, rms = Math.sqrt(samp.reduce((a, b) => a + b * b, 0) / N);
+  const tq = (ks + 1) * Ts + dt / 2;
+  assert.ok(relErr(at(tm, m, tq), mean) < 1e-9, `mean ${at(tm, m, tq)} vs ${mean}`);
+  assert.ok(relErr(at(tr, r, tq), rms) < 1e-9, `rms ${at(tr, r, tq)} vs ${rms}`);
+  assert.ok(relErr(rms, Math.sqrt(4 + A * A / 2)) < 1e-9);   // 32 amostras por ciclo inteiro: exato para seno + DC
+  // gravado só nos instantes de amostra (a saída fica segura entre eles): passo de tempo Ts
+  for (let i = 2; i < tr.length; i++) assert.ok(Math.abs(tr[i] - tr[i - 1] - Ts) < 1e-9, `passo ${tr[i] - tr[i - 1]}`);
+});
+
+test('Ts do rms_mean: no texto do modelo, em todos os métodos (buffer circular com média de N amostras), e Ts que não divide o ciclo gera aviso', async () => {
+  const { parseModelText } = await import('../assets/js/fastsim/text-model.js');
+  const { getSpec } = await import('../assets/js/editor/domains/fastsim.js');
+  const p = parseModelText("model t\nnetlist\n  S = sine(y=u, amp=1, f=60)\n  M = rms_mean(u=u, rms=r, method='halfcycle', domain='discrete', Ts=1e-4)\nend\nend\n", { lang: 'en' });
+  assert.ok(p.ok, JSON.stringify(p.errors));
+  assert.deepEqual(getSpec('rms_mean').params.Ts.when, { domain: ['discrete'] });   // todos os métodos; Ts só no domínio discreto (fastsim-inherit-ts.test.mjs)
+  assert.equal(getSpec('rms_mean').params.Ts.default, '1e-4');
+  assert.equal(getSpec('rms_mean').params.domain.default, 'continuous');
+  const { sampleRate } = await import('../assets/js/fastsim/blocks.js');
+  assert.deepEqual(sampleRate('rms_mean', { method: 'fullcycle', Ts: 1e-3 }), { Ts: 1e-3, offset: 0 });
+  assert.deepEqual(sampleRate('rms_mean', { method: 'window', Ts: 1e-3 }), { Ts: 1e-3, offset: 0 });
+  assert.equal(sampleRate('rms_mean', { method: 'fullcycle' }), null);
+  const warns = [];
+  await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components: [C('S', 'sine', { y: 'u' }, { amp: 1, f: 60 }), C('M', 'rms_mean', { u: 'u', rms: 'r' }, { method: 'fullcycle', f1: 60, domain: 'discrete', Ts: 1e-3 }), C('P', 'probe', { u: 'r' }, { name: 'r' })] },
+    simulation: { tStop: 0.05, dt: 1e-4 } }, {}, { loader, onLog: (s) => warns.push(s) });
+  assert.ok(warns.some((w) => /não é múltiplo inteiro de Ts/.test(w)), warns.join(' | '));
 });

@@ -61,10 +61,12 @@ Seções repetíveis: só `title`/`description` (por idioma) e `model`. As demai
 ### Instâncias
 
 - Em `points(y=ref, t=[0 1], values=[400 800])`, `y` é a porta de saída e `values` representa o parâmetro JSON `params.y` da tabela.
+- No `harmonic_meter` com `f1pin=1`, `f1=` é o pino de entrada da frequência; a frequência nominal (parâmetro `f1`) se escreve `f1nom=` (aceito também sem `f1pin`).
 - `R1 = resistor(p=a, n=b, R=1e3)`; posicional na ordem declarada: portas e depois parâmetros do descritor, `R1 = resistor(a, b, 1e3)`
   (como `R1 = Resistor(p,n,R)` da PR). O impressor escreve sempre a forma nomeada e **omite parâmetros iguais ao padrão** do descritor.
 - Chaves de portas e de parâmetros são distinguidas pelo tipo (portas do descritor/`portSpecs`; `sum` usa `signs`, `mux`/`demux` usam `n`,
-  `script` usa `nin`/`nout`). Chave desconhecida é erro com linha e coluna.
+  `script` usa `nin`/`nout`). Chave desconhecida é erro com linha e coluna. Sem `nin`/`nout`, a contagem sai do maior pino numerado escrito:
+  `script(u1=a, u2=b, y1=c)` vale `nin=2, nout=1` (antes valia 1 e `u2` era recusado). O `gearbox` usa `angle` (`split` e `planetary` têm o pino `q`).
   Também decidem portas: `rms_mean` usa `outputs` (`both` padrão, `rms`, `mean`; sem o parâmetro vale `both`, então `rms_mean(u=x, rms=r)` antigo continua válido), `power_meter`/`power_split`/`harmonic_meter` usam `input`, `mode`, `method` e `show_<saída>`, `voltmeter` usa `grounded`.
 - Valor de parâmetro numérico = **expressão em texto do EEVL Scripts**, guardada como string (avaliada depois do `init`): `V=Vdc`, `R=Rs*2`,
   `value=[1 2; 3 4]`. A forma entre aspas (`V='Vdc'`, da proposta) é aceita e equivale à sem aspas. Parâmetros de texto (`STRING_PARAMS`: `name`,
@@ -107,6 +109,8 @@ end
 ```
 
 Completo e executável em `experiments/fast-sim/examples/rl-pi.evlm` (menu Exemplos da página; os exemplos de texto são lidos no navegador).
+
+Em todo bloco que pode ser discreto, menos o `sampler`, `Ts=-1` herda o período de amostragem do bloco anterior (a caixa **Herdar** do inspetor): `D1 = delay(u=s, y=d, Ts=-1)`. Regras e erros em [FAST-SIM.md](FAST-SIM.md), "Ts herdado".
 
 O bloco **Non-linear state space** (`nlss`, [FAST-SIM.md](FAST-SIM.md) seção 18) se escreve como qualquer outro: `NL = nlss(u1=u, y1=th, y2=w, nin=1, nout=2, x0=x0, args='par')`, com `fn='f'` e `gn='g'` (padrões) nomeando funções de `functions`; `domain='discrete'` + `Ts=…` para o modo discreto. Exemplos: `nlss-*.evlm`.
 

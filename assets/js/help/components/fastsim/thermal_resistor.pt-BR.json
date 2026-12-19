@@ -1,0 +1,76 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thermal_resistor",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Resistência térmica",
+  "summary": "Resistência à passagem de calor entre dois nós térmicos, em K/W. É o resistor da analogia térmica: o fluxo de calor é proporcional à diferença de temperatura.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nó térmico (temperatura)",
+      "unit": "°C",
+      "text": "Terminal 1. O fluxo $P$ é positivo de p para n, isto é, quando $T_p > T_n$. A medida «T» lê a temperatura deste terminal.",
+      "example": "p=j"
+    },
+    {
+      "id": "n",
+      "kind": "térmica",
+      "var": "nó térmico (temperatura)",
+      "unit": "°C",
+      "text": "Terminal 2.",
+      "example": "n=amb"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "P = \\frac{T_p - T_n}{R_{th}}",
+      "text": "Lei de Fourier em forma concentrada (análoga à lei de Ohm). $P$ em W, de p para n; $T$ em °C (a diferença em K é a mesma); $R_{th}$ em K/W. Entra como condutância $1/R_{th}$ na matriz nodal da rede térmica."
+    },
+    {
+      "tex": "T_j = T_a + P\\,(R_{jc} + R_{cs} + R_{sa})",
+      "text": "Resistências em série somam: o regime permanente de uma cadeia junção–caixa–dissipador–ambiente percorrida pela mesma potência $P$."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "Como a rede térmica é resolvida: é uma rede separada da elétrica, montada pelo mesmo código (temperatura no lugar da tensão, potência no lugar da corrente). Os estados $\\mathbf{x}$ são as temperaturas das capacitâncias térmicas. A rede avança só a cada $N_T$ passos elétricos (`thermalDecimation` nas configurações da simulação; $\\Delta t$ é o passo `dt`), com discretização exata por retenção de ordem zero (ZOH): as entradas $\\mathbf{u}_m$ (temperaturas impostas e potências injetadas) ficam constantes no intervalo $h_T$."
+    },
+    {
+      "tex": "\\bar{P}_m = \\frac{E_m}{h_T} = \\frac{1}{h_T}\\int_{t_m}^{t_m + h_T} p_{\\text{perdas}}(t)\\,dt",
+      "text": "Acoplamento com as perdas dos semicondutores (IGBT, MOSFET e diodo com térmica): a energia de condução e de comutação $E_m$ é acumulada a cada passo elétrico e entra na rede térmica como a potência média do intervalo, injetada no nó de junção."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "R": {
+        "text": "Resistência térmica $R_{th}$, em K/W; precisa ser maior que zero (a compilação recusa zero ou negativo). Aceita número ou expressão.",
+        "example": "0.5"
+      },
+      "measure": "Medida gravada no Workspace sem mudar o diagrama: «T» insere um medidor de temperatura sintético no pino p e grava a temperatura desse nó (em °C) como `T_<id>`. Vazio: nada é gravado."
+    },
+    "notes": [
+      "Não guarda energia: sem nenhuma Capacitância térmica (ou Dissipador) a rede é puramente resistiva e as temperaturas acompanham a potência instantaneamente, a cada passo térmico.",
+      "Para ligar uma resistência a «zero kelvin» de forma consciente use a Referência térmica; para o ar ambiente use a Temperatura ambiente no terminal frio.",
+      "Escolha de `thermalDecimation`: o motor sugere no registro o maior $N_T$ com $N_T\\,\\Delta t \\le \\tau_{min}/20$ ($\\tau_{min}$ = menor constante de tempo da rede térmica). Com «decimação automática» ligada esse valor é adotado. Entre duas atualizações, as temperaturas e fluxos vistos pelos blocos ficam parados (degraus de duração $h_T$).",
+      "Dependência da temperatura: a temperatura de junção $T_j$ lida na rede térmica só atualiza os parâmetros elétricos dos semicondutores (Ron, Vf, energias) nos passos térmicos, com atraso de um passo térmico, e quantizada em degraus de 1 %."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Cadeia junção–caixa–ambiente",
+      "text": "10 W em 0,5 K/W + 1,5 K/W até 25 °C: $T_c = 25 + 10 \\cdot 1{,}5 = 40$ °C e $T_j = 45$ °C. `T_RT1` grava a temperatura de j e `HFM1` o fluxo de 10 W de a para amb (o ambiente).",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=c, R=0.5, measure='T')\nRT2 = thermal_resistor(p=c, n=a, R=1.5)\nHFM1 = heat_meter(p=a, n=amb, q=qa)\nAMB1 = ambient(p=amb, T=25)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_capacitor",
+    "heatsink",
+    "ambient",
+    "heat_source",
+    "resistor"
+  ],
+  "todo": []
+}

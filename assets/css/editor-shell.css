@@ -516,3 +516,5 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-frow .eevl-directory-action svg{width:15px;height:15px}
 .ce-frow .eevl-directory-action:hover{background:var(--blue-soft);color:var(--blue)}.ce-frow .eevl-directory-action.is-danger:hover{color:#ba3535}
 .ce-frow .eevl-directory-action:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.eev-segmented{display:inline-flex;flex:1;min-width:0;border:1px solid var(--blue);border-radius:6px;overflow:hidden}.eev-seg-opt{flex:1 1 0;min-width:0;min-height:30px;padding:3px 10px;border:0;border-left:1px solid var(--blue);background:var(--paper);color:var(--blue);font:inherit;font-size:12.5px;cursor:pointer;line-height:1.2;overflow-wrap:anywhere}.eev-seg-opt:first-child{border-left:0}.eev-seg-opt:hover{background:var(--blue-soft)}.eev-seg-opt[aria-checked=true]{background:var(--blue);color:#fff;font-weight:600}.eev-seg-opt:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+@media(max-width:900px){.eev-seg-opt{min-height:44px;font-size:15px}}

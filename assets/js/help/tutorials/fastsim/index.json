@@ -1,0 +1,10 @@
+{
+  "app": "fastsim",
+  "pages": [
+    "compare",
+    "fft",
+    "thd",
+    "winstats",
+    "sigfreq"
+  ]
+}

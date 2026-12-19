@@ -7,7 +7,7 @@ Todos foram preservados; veja hashes SHA-256 em `provenance.json`.
 
 | Original | Cópia de execução | Alterações |
 |---|---|---|
-| Control Systems/SisoApp - projeto de controladores.html | simulators/control-systems/siso/app.html | URL Plotly CDN → biblioteca local 2.35.2; `renderRows()` retorna cedo enquanto `P` é `null` (correção de um `TypeError`, aprovada pelo autor) |
+| Control Systems/SisoApp - projeto de controladores.html | simulators/control-systems/siso/ | Até 18/12/2026: Plotly local 2.35.2 e proteção em `renderRows()`. Desde 19/12/2026 o integrado evolui (núcleo compartilhado, arquivo, API); o original é a referência de regressão. Ver [SISO.md](SISO.md) |
 | Power Electronics/simulador_buck.html | simulators/power-electronics/buck/app.html | Nenhuma; cópia idêntica |
 | Power Electronics/dab_dinamico.html | simulators/power-electronics/dab/app.html | Nenhuma; cópia idêntica |
 | Fundamental Eletronics and Electrical Circuits/laboratorio_ampop.html | simulators/analog-electronics/opamp/app.html | Nenhuma; cópia idêntica |
@@ -327,7 +327,8 @@ permanece após o transiente na prévia atualizada.
 ## English
 
 Six supplied HTML files were integrated. Four execution copies are byte-identical.
-SISO uses the same-version local Plotly and an initialization guard. Buck PID removes
+SISO used the same-version local Plotly and an initialization guard until 2026-12-18; since
+2026-12-19 it evolves on the shared core, with the original as regression reference (SISO.md). Buck PID removes
 two Google Fonts links and adds cumulative voltage/current Y limits through a local
 presentation helper. Its numerical function bodies and immutable original source
 remain unchanged. Exact source-to-integrated transformations and original/integrated

@@ -1,0 +1,54 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "note",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Nota (texto no canvas)",
+  "summary": "Texto livre no canvas, com fórmulas em LaTeX entre cifrões, para explicar o circuito, anotar valores de projeto ou escrever o enunciado de um exercício ao lado do diagrama. É só anotação: não tem pinos e não entra na simulação.",
+  "ports": [],
+  "variations": {},
+  "common": {
+    "params": {
+      "text": {
+        "text": "«Texto da anotação». Aceita várias linhas e trechos em LaTeX entre cifrões, desenhados como fórmulas vetoriais (até 32 fórmulas por nota). Para escrever um cifrão literal use `\\$`. Um cifrão sem par, ou uma fórmula que não compila, faz o trecho aparecer como texto, com os cifrões.",
+        "example": "Corte em $f_c = \\frac{1}{2\\pi RC}$"
+      },
+      "size": {
+        "text": "«Tamanho do texto», em pixels (8 a 96). As fórmulas acompanham o tamanho.",
+        "example": "16"
+      },
+      "color": {
+        "text": "Cor do texto: currentColor (padrão) segue o tema claro ou escuro da página; uma cor #rrggbb fica fixa. Cores definidas dentro do LaTeX são mantidas.",
+        "example": "#b91c1c"
+      },
+      "fontFamily": "«Fonte» do texto comum: a do sistema (padrão), Arial, Times New Roman, Georgia, Courier New ou Verdana. Não muda a fonte das fórmulas.",
+      "width": {
+        "text": "Largura da caixa de texto em pixels. 0 (padrão) não quebra linhas: cada linha do texto vira uma linha na tela. Com largura maior que zero o texto quebra entre palavras para caber, sem partir fórmulas.",
+        "example": "240"
+      },
+      "bold": "Negrito no texto comum.",
+      "italic": "Itálico no texto comum.",
+      "underline": "Sublinha cada linha.",
+      "align": "Alinhamento das linhas: à esquerda, centralizado, à direita ou justificado (o justificado só estica linhas quebradas pela largura, não a última de cada parágrafo)."
+    },
+    "notes": [
+      "Notas e desenhos são ignorados na montagem do modelo para simulação: mudar uma nota nunca altera resultados.",
+      "O texto é guardado como foi digitado, com o LaTeX original, e pode ser editado de novo a qualquer momento.",
+      "No modelo de texto as notas ficam na seção `drawings`, um registro por linha, fora da netlist.",
+      "Para escrever texto no próprio símbolo de um bloco use o campo «Texto no símbolo» do bloco; a nota é um objeto à parte no canvas."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Valores de projeto ao lado do filtro",
+      "text": "Uma nota com duas linhas: «Filtro LC de saída» e «$f_0 = \\frac{1}{2\\pi\\sqrt{LC}} \\approx 1{,}6$ kHz para L = 1 mH e C = 10 µF». Com largura 0 cada linha fica inteira; com largura 200 o texto quebra entre palavras e a fórmula fica inteira."
+    }
+  ],
+  "seeAlso": [
+    "drawing"
+  ],
+  "todo": [
+    "Confirmar o rótulo do campo «Texto no símbolo» citado nas notas (vem de docs/FAST-SIM.md)."
+  ]
+}

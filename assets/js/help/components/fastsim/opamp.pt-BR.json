@@ -1,0 +1,112 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "opamp",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Amplificador operacional (Amp-op)",
+  "summary": "Amplificador de tensão com entradas + (p) e − (n) e saída o referida à terra. Nível 1: ganho de 10⁶ sem polo; nível 2: ganho em malha aberta, um polo pelo produto ganho-banda e resistência de saída. Não satura nas alimentações.",
+  "selector": {
+    "kind": "param",
+    "key": "level",
+    "note": "Parâmetro «Nível do modelo» (1 · Ideal, padrão, ou 2 · Básico)."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Entrada não inversora (+). Não absorve corrente (impedância de entrada infinita): o amp-op só lê a tensão do nó.",
+      "example": "p=0 (terra) ou p=vin"
+    },
+    {
+      "id": "n",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Entrada inversora (−). Também sem corrente de entrada. A tensão diferencial é $v_d = v_p - v_n$.",
+      "example": "n=m"
+    },
+    {
+      "id": "o",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Saída: uma fonte de tensão controlada entre o nó o e a terra (nó 0), sem pinos de alimentação. O circuito precisa ter o nó de terra.",
+      "example": "o=vout"
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "opamp",
+      "label": "Nível 1 · Ideal",
+      "summary": "Fonte de tensão controlada por tensão (VCVS) com ganho fixo de $10^6$, sem polo e sem resistência de saída. Os campos do nível 2 ficam ocultos e são ignorados.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "v_o = A\\,(v_p - v_n), \\qquad A = 10^{6}",
+          "text": "Equação algébrica (sem estado) na MNA. Com realimentação negativa, $v_p - v_n = v_o/10^6 \\approx 0$ (o curto-circuito virtual) e o circuito externo define o ganho, por exemplo $-R_2/R_1$ no inversor."
+        }
+      ],
+      "notes": [
+        "Sem polo, a resposta é instantânea em qualquer frequência: bom para circuitos com realimentação negativa; em malha aberta ou com realimentação positiva a saída vai a valores enormes (não há saturação)."
+      ]
+    },
+    "basic": {
+      "type": "opamp",
+      "label": "Nível 2 · Básico",
+      "summary": "Ganho em malha aberta $A_{ol}$ com um polo dominante em $GBW/A_{ol}$ e resistência de saída $R_{out}$.",
+      "params": {
+        "gain": {
+          "text": "Ganho em malha aberta $A_{ol}$ (em CC); precisa ser maior que zero.",
+          "example": "1e5"
+        },
+        "gbw": {
+          "text": "Produto ganho-banda, em Hz: frequência em que o ganho em malha aberta cai a 1. O polo fica em $GBW/A_{ol}$; precisa ser maior que zero.",
+          "example": "1e6"
+        },
+        "rout": {
+          "text": "Resistência de saída em malha aberta, em série com a saída (≥ 0; 0 = saída ideal).",
+          "example": "50"
+        }
+      },
+      "equations": [
+        {
+          "tex": "V_o(s) = \\frac{A_{ol}}{1 + s/\\omega_p}\\,\\big(V_p(s) - V_n(s)\\big) - R_{out}\\,I_o(s), \\qquad \\omega_p = \\frac{2\\pi\\,GBW}{A_{ol}}",
+          "text": "Modelo de um polo: $I_o$ é a corrente que sai do pino o para a carga. Com realimentação, a banda em malha fechada de um amplificador de ganho $G$ fica perto de $GBW/G$."
+        },
+        {
+          "tex": "\\tau\\,\\frac{dv_q}{dt} + v_q = A_{ol}\\,(v_p - v_n), \\qquad \\tau = R\\,C = 1\\,\\Omega \\cdot \\frac{A_{ol}}{2\\pi\\,GBW}, \\qquad v_o = v_q - R_{out}\\,i_o",
+          "text": "Como o motor monta o modelo na rede: uma VCVS de ganho $A_{ol}$, um filtro RC interno ($R = 1\\,\\Omega$, $C = A_{ol}/(2\\pi\\,GBW)$, tensão inicial 0) que cria o polo, um seguidor de ganho 1 e $R_{out}$ em série com a saída (sem $R_{out}$ quando ela é 0). O capacitor interno é um estado da rede, discretizado como os demais."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Amplificador inversor de ganho −10",
+          "text": "Entrada de 0,1 V de pico em 1 kHz; com GBW = 1 MHz a banda em malha fechada fica perto de 90 kHz, então em 1 kHz o ganho é praticamente −10.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=0.1, f=1e3)\nR1 = resistor(p=a, n=m, R=1e3)\nR2 = resistor(p=m, n=o, R=10e3)\nOA1 = opamp(p=0, n=m, o=o, level='basic', gain=1e5, gbw=1e6, rout=50)\nRL = resistor(p=o, n=0, R=1e3, measure='v')"
+        }
+      ],
+      "notes": [
+        "gain e gbw precisam ser maiores que zero e rout ≥ 0; senão a compilação para com erro."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "level": "Nível do modelo: 1 = ideal (padrão: ganho 10⁶ sem polo nem resistência de saída), 2 = básico (gain, gbw e rout)."
+    },
+    "notes": [
+      "Não há saturação nas alimentações (a saída não fica limitada a ±Vcc), slew rate, tensão de offset, correntes de polarização, impedância de entrada finita nem rejeição de modo comum finita.",
+      "Para comparar sinais (comparador), use o bloco compare no domínio de sinais em vez do amp-op em malha aberta.",
+      "A saída é referida ao nó 0 (terra): os pinos de alimentação do símbolo real não existem aqui."
+    ]
+  },
+  "seeAlso": [
+    "vcontrolled",
+    "resistor",
+    "capacitor"
+  ],
+  "todo": []
+}

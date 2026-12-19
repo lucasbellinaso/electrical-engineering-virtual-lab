@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "compare",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Comparador",
+  "summary": "Compara duas entradas e dá 1 quando a relação escolhida em «op» é verdadeira e 0 quando é falsa. Não tem estado nem histerese; com eventos de comutação ligados, o instante do cruzamento é calculado dentro do passo.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "sinal (entrada)",
+      "var": "real escalar ou vetor (largura N)",
+      "unit": "a do sinal ligado",
+      "text": "Primeira entrada. Com vetores a comparação é elemento a elemento; uma entrada escalar é usada para todos os elementos da outra (broadcast). Sinal complexo é erro de compilação.",
+      "example": "a=v"
+    },
+    {
+      "id": "b",
+      "kind": "sinal (entrada)",
+      "var": "real escalar ou vetor (largura N)",
+      "unit": "a mesma de a",
+      "text": "Segunda entrada: em geral o limiar ou a referência (por exemplo uma constante ou uma portadora).",
+      "example": "b=vref"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "lógico 0/1 (bool), largura igual à maior das entradas",
+      "unit": "adimensional",
+      "text": "1 quando $a \\;\\mathrm{op}\\; b$ é verdadeira, 0 quando é falsa. Pode comandar o gate de uma chave, um latch, um bloco lógico ou o tempo morto.",
+      "example": "y=q"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "op": {
+        "text": "Relação testada: «>» ($a > b$), «<» ($a < b$), «>=» ($a \\ge b$) ou «<=» ($a \\le b$). No símbolo, o sinal + marca a entrada que precisa ser a maior (a em > e >=; b em < e <=). A diferença entre > e >= só aparece na igualdade exata.",
+        "example": ">="
+      }
+    },
+    "equations": [
+      {
+        "tex": "y_i = \\begin{cases} 1, & a_i \\;\\mathrm{op}\\; b_i \\\\ 0, & \\text{caso contrário} \\end{cases} \\qquad \\mathrm{op} \\in \\{>,\\ <,\\ \\ge,\\ \\le\\}",
+        "text": "Avaliado a cada passo de simulação, sem memória do passo anterior. Com «>» a igualdade $a = b$ dá 0; com «>=» dá 1. O índice $i$ percorre os elementos; uma entrada escalar vale para todos."
+      },
+      {
+        "tex": "d(\\tau) = a(\\tau) - b(\\tau), \\qquad \\tau^{*} = \\tau_j + (\\tau_{j+1} - \\tau_j)\\,\\frac{d_j}{d_j - d_{j+1}}",
+        "text": "Com eventos de comutação (relógio da simulação: «Eventos de fontes, PWM e relógios», `switchingEvents`): quando o resultado muda entre duas amostras $\\tau_j$ e $\\tau_{j+1}$ do passo, o instante do cruzamento $\\tau^{*}$ é a raiz da interpolação linear de $d = a - b$ entre elas. Se $d_j = d_{j+1}$ (salto), vale $\\tau_{j+1}$. As amostras internas do passo vêm da avaliação antecipada dos blocos sem estado que alimentam o bloco (fontes, portadora, ganho, soma, saturação, mux…); sinais de integradores e funções de transferência são extrapolados linearmente; sinais de blocos amostrados (script com Ts, zoh, dtf), de relé, folga, limitador de taxa e de sensores ficam constantes no passo."
+      }
+    ],
+    "notes": [
+      "Sem eventos de comutação a saída só muda na grade de dt: o cruzamento é visto no primeiro passo depois dele (erro de até um passo). Para comandar chaves use dt muito menor que o período de chaveamento, ou ligue os eventos.",
+      "O instante exato só chega às chaves cujo gate é rastreável até este comparador, diretamente ou através de not, logic, latch, deadtime, mux, demux e datatype. O sinal y gravado continua amostrado na grade de dt.",
+      "Não há histerese: com ruído ou ondulação perto do limiar a saída pode trocar a cada passo. Para histerese use o relé (Não linearidade → relé, limiares on e off) ou dois comparadores com um latch.",
+      "Bloco sem estado: se as duas entradas são sinais discretos da mesma taxa, a saída também é discreta (herda Ts e offset); com uma entrada contínua, a saída é contínua.",
+      "A saída é do tipo bool (0 ou 1). O latch e o tempo morto consideram verdadeira uma entrada ≥ 0,5; o bloco logic, uma entrada ≠ 0."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Detector de limiar",
+      "text": "A saída q vale 1 enquanto a senoide passa de 0,5 (cerca de um terço de cada período).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=lim, value=0.5)\nCMP1 = compare(a=v, b=lim, y=q, op='>')\nP1 = probe(u=q, name='q')"
+    },
+    {
+      "title": "PWM com comparador e dente de serra",
+      "text": "A razão cíclica constante 0,3 comparada com um dente de serra de 0 a 1 liga a chave durante 30 % de cada período de 100 µs. Com eventos de comutação ligados, a borda de desligamento cai no instante exato.",
+      "code": "K1 = constant(y=d, value=0.3)\nC1 = carrier(y=c, f=10e3, min=0, max=1, duty=1)\nCMP1 = compare(a=d, b=c, y=g, op='>')\nV1 = vdc(p=a, n=0, V=12)\nSW1 = switch(p=a, n=b, g=g)\nR1 = resistor(p=b, n=0, R=10)"
+    }
+  ],
+  "seeAlso": [
+    "pwm",
+    "latch",
+    "logic",
+    "not",
+    "relay",
+    "deadtime"
+  ],
+  "todo": []
+}

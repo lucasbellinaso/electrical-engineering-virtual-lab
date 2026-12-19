@@ -1,0 +1,66 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "drawing",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Desenho",
+  "summary": "Anotação gráfica no canvas: traço livre, marca-texto, linha, seta, retângulo, círculo ou imagem. Serve para destacar partes do circuito, indicar fluxos e montar figuras para aula. Não tem pinos e não entra na simulação.",
+  "ports": [],
+  "variations": {},
+  "common": {
+    "params": {
+      "kind": "Forma do desenho, escolhida pela ferramenta usada na barra de desenho (não aparece no inspetor): traço livre (pen), marca-texto (highlight, amarelo e semitransparente), linha (line), seta (arrow), retângulo (box), círculo (circle) ou imagem (image).",
+      "width": {
+        "text": "Largura da imagem, em pixels do canvas (de 1 a 16384). Só vale para imagens; as outras formas são definidas pelos pontos desenhados.",
+        "example": "160"
+      },
+      "height": {
+        "text": "Altura da imagem, em pixels do canvas (de 1 a 16384). Só vale para imagens.",
+        "example": "120"
+      },
+      "color": {
+        "text": "«Cor do traço», em hexadecimal #rrggbb. Também é a cor das pontas de seta.",
+        "example": "#2563eb"
+      },
+      "fill": {
+        "text": "«Preenchimento» do retângulo ou do círculo: none (sem preenchimento) ou uma cor #rrggbb.",
+        "example": "#fde68a"
+      },
+      "opacity": {
+        "text": "«Opacidade», de 0 (invisível) a 1 (opaco). No inspetor de desenho aparece para retângulo e círculo; o marca-texto já nasce com 0,35.",
+        "example": "0.35"
+      },
+      "strokeWidth": {
+        "text": "«Espessura» do traço, em pixels (1 a 32).",
+        "example": "3"
+      },
+      "strokeStyle": "«Estilo do traço»: contínuo, tracejado ou pontilhado; «none» tira o contorno de retângulos e círculos (fica só o preenchimento).",
+      "arrowStart": "«Início da seta» (só setas): sem ponta, aberta, fechada (cheia) ou ponto.",
+      "arrowEnd": "«Fim da seta» (só setas): sem ponta, aberta (padrão), fechada ou ponto.",
+      "cornerRadius": {
+        "text": "«Cantos» do retângulo: raio de arredondamento em pixels (0 a 256; 0 = canto vivo). Fica limitado à metade do lado menor.",
+        "example": "8"
+      },
+      "behind": "Camada: marcado, o desenho fica atrás dos componentes e fios (o retângulo nasce assim, para servir de fundo a um grupo de blocos); desmarcado, fica na frente."
+    },
+    "notes": [
+      "Desenhos e notas não fazem parte do circuito: são ignorados na montagem do modelo para simulação, não têm pinos e não podem ser ligados a fios. Mover, apagar ou mudar um desenho nunca altera resultados.",
+      "Imagens: só figuras raster PNG, JPEG, WebP ou GIF embutidas no próprio desenho, de até 10 MB. SVG e endereços externos não são aceitos.",
+      "Um traço livre guarda no máximo 1000 pontos.",
+      "No modelo de texto os desenhos ficam numa seção própria (`drawings`), um registro por linha, fora da netlist; não se escrevem como instâncias."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Destacar o estágio de potência",
+      "text": "Com a ferramenta retângulo, desenhe uma caixa em volta das chaves e do indutor e escolha um preenchimento claro: como ela nasce atrás dos componentes, os blocos continuam visíveis e clicáveis. Uma seta com «Fim da seta» fechada pode indicar o sentido da potência."
+    }
+  ],
+  "seeAlso": [
+    "note"
+  ],
+  "todo": [
+    "Conferir no navegador em que formas o campo de opacidade aparece no inspetor (o código mostra só para retângulo e círculo, mas a opacidade vale para todas as formas)."
+  ]
+}

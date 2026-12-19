@@ -1,0 +1,104 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sigswitch",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Chave de sinal",
+  "summary": "Escolhe qual sinal passa para a saída. Modo limiar: $y = u_1$ quando o comando `ctrl` cumpre o critério (≥, > ou ≠ 0 em relação ao limiar) e $y = u_3$ caso contrário. Modo índice: chave de $n$ posições em que o valor inteiro de `ctrl` escolhe a entrada.",
+  "ports": [
+    {
+      "id": "u1",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor (largura N)",
+      "unit": "a do sinal ligado",
+      "text": "Modo limiar: entrada que passa quando o critério é verdadeiro (marcada 1 no símbolo). Modo índice: primeira entrada (comando 0, ou 1 com base 1).",
+      "example": "u1=vmeas"
+    },
+    {
+      "id": "u3",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor (largura N)",
+      "unit": "a de u1",
+      "text": "Modo limiar: entrada que passa quando o critério é falso (marcada 0 no símbolo). No modo índice é a 3ª entrada.",
+      "example": "u3=vsim"
+    },
+    {
+      "id": "u2, u4, …, un",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor",
+      "unit": "a de u1",
+      "text": "Só no modo índice («index»): entradas 2 a $n$ ($n$ até 16).",
+      "example": "u2=b"
+    },
+    {
+      "id": "ctrl",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro ou lógico; escalar ou vetor (complexo não é aceito)",
+      "unit": "a do limiar (modo limiar) ou adimensional (índice)",
+      "text": "Comando, embaixo do símbolo. Um comando vetorial escolhe elemento a elemento; um escalar vale para todos.",
+      "example": "ctrl=modo"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "tipo mais geral das entradas de dados; largura da maior entrada",
+      "unit": "a das entradas de dados",
+      "text": "Sinal escolhido.",
+      "example": "y=v"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = \\begin{cases} u_{1,i}, & c_i \\;\\mathcal{R}\\; \\theta \\\\ u_{3,i}, & \\text{caso contrário} \\end{cases} \\qquad \\mathcal{R} \\in \\{\\ge,\\ >\\}, \\qquad \\text{ou } c_i \\ne 0 \\ (\\text{critério} \\sim\\!=0)",
+      "text": "Modo limiar: $c$ = `ctrl`, $\\theta$ = `threshold`. Com «~=0» o limiar é ignorado e qualquer comando não nulo (inclusive NaN) escolhe $u_1$; com «>=» e «>» um NaN escolhe $u_3$."
+    },
+    {
+      "tex": "k_i = \\min\\!\\big(\\max(\\operatorname{round}(c_i) - b,\\ 0),\\ n - 1\\big), \\qquad y_i = u_{k_i + 1,\\,i}",
+      "text": "Modo índice: $b$ = `base` (0 ou 1). Com base 0 o comando 0 escolhe $u_1$, 1 escolhe $u_2$…; com base 1 o comando 1 escolhe $u_1$. O comando é arredondado ao inteiro mais próximo; fora da faixa vale a primeira ou a última entrada, sem erro nem aviso; NaN escolhe a primeira."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "criterion": "Critério: «>=» ($c \\ge \\theta$, padrão), «>» ($c > \\theta$), «~=0» ($c \\ne 0$) ou «index» (chave de $n$ posições). Atenção: no modo limiar o critério verdadeiro escolhe $u_1$; no modo índice, o comando 0 (base 0) escolhe $u_1$.",
+      "threshold": {
+        "text": "Limiar $\\theta$ dos critérios «>=» e «>», na unidade de `ctrl`. Ignorado em «~=0» e «index».",
+        "example": "0.5"
+      },
+      "n": {
+        "text": "Só no modo índice: número de entradas de dados, de 2 a 16. Com mais de 3 o desenho passa a ser o retângulo.",
+        "example": "4"
+      },
+      "base": "Só no modo índice: numeração do comando, «0» (0, 1, 2…, padrão) ou «1» (1, 2, 3…, como índices do EEVL Scripts).",
+      "symbolStyle": "Desenho: chave desenhada (2 ou 3 entradas, todas à esquerda, comando embaixo) ou retângulo (até 16 entradas). Os valores antigos «blade-lb» e «blade-tlb» são desenhados como a chave. Só muda o desenho; os fios seguem os ids dos pinos."
+    },
+    "equations": [],
+    "notes": [
+      "Sem estado e com passagem direta: a troca acontece no mesmo passo em que o comando muda, sem histerese. Para evitar trocas repetidas com ruído, gere o comando com um relé ou latch.",
+      "A chave não interpola: a saída pula de um sinal para o outro. Não é uma chave elétrica (para isso use o `switch`).",
+      "Entradas de dados complexas são aceitas; `ctrl` complexo é erro de compilação.",
+      "Larguras por broadcast escalar entre entradas e comando; larguras diferentes e maiores que 1 são erro."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Retificador ideal de meia onda",
+      "text": "Passa a senoide quando ela é ≥ 0 e 0 nos outros instantes (o próprio sinal é o comando).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=z, value=0)\nSW1 = sigswitch(u1=v, ctrl=v, u3=z, y=vr, criterion='>=', threshold=0)\nP1 = probe(u=vr, name='vr')"
+    },
+    {
+      "title": "Chave de 3 posições",
+      "text": "O comando vale 0 até 5 ms (escolhe 10) e depois 2 (escolhe 30).",
+      "code": "K1 = constant(y=a, value=10)\nK2 = constant(y=b, value=20)\nK3 = constant(y=c, value=30)\nST = step(y=k, t0=5e-3, before=0, after=2)\nSW1 = sigswitch(u1=a, u2=b, u3=c, ctrl=k, y=sel, criterion='index', n=3)\nP1 = probe(u=sel, name='sel')"
+    }
+  ],
+  "seeAlso": [
+    "selector",
+    "switch",
+    "compare",
+    "relay",
+    "mux"
+  ],
+  "todo": []
+}

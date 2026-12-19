@@ -1,0 +1,201 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "harmonic_meter",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Medidor de harmônicas e THD",
+  "summary": "Espectro harmônico de um sinal, de uma tensão ou de uma corrente por transformada de Fourier coerente sobre um número inteiro de ciclos de f1 (200 ms por padrão: 10 ciclos a 50 Hz, 12 a 60 Hz). Dá os vetores de módulo e fase de cada harmônica, o THD, o TDD, os valores eficazes e a média. Uma leitura por janela. Uso didático: não é um instrumento classe A ou S da IEC 61000-4-7/-30.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real escalar (largura 1)",
+      "unit": "a do sinal ligado (V, A…)",
+      "text": "Sinal analisado. Existe com «Entrada» = sinal u (padrão). Vetor é erro de compilação: use um medidor por fase.",
+      "example": "u=va"
+    },
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Com «Entrada» = tensão: terminal positivo do voltímetro ideal interno ($u = v_p - v_n$). Com «Entrada» = corrente: entrada do amperímetro ideal em série ($u$ = corrente de p para n, queda de 0 V).",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo do voltímetro, ou saída do amperímetro em série.",
+      "example": "n=0"
+    },
+    {
+      "id": "f1",
+      "kind": "sinal (entrada)",
+      "var": "real escalar",
+      "unit": "Hz",
+      "text": "Só com «Pino f1» ligado: frequência fundamental medida (por exemplo a saída f de uma PLL). É lida no início de cada janela; valor não finito ou ≤ 0 usa o f1 nominal.",
+      "example": "f1=fr"
+    },
+    {
+      "id": "mag",
+      "kind": "sinal (saída)",
+      "var": "vetor real de largura hmax + 1",
+      "unit": "a de u (eficaz ou de pico)",
+      "text": "Módulo de cada componente: índice 0 = CC ($|\\text{média}|$), índice $h$ = harmônica $h$ (índice 1 = fundamental). Eficaz por padrão, de pico com «Escala» = pico. Pino ligado por padrão.",
+      "example": "mag=m (largura 51 com hmax = 50)"
+    },
+    {
+      "id": "fase",
+      "kind": "sinal (saída)",
+      "var": "vetor real de largura hmax + 1",
+      "unit": "° (graus)",
+      "text": "Fase de cada harmônica relativa à fundamental, em graus, em referência cosseno: $\\varphi_h - h\\,\\varphi_1$. Índices 0 e 1 valem 0. Pino ligado por padrão.",
+      "example": "fase=ph"
+    },
+    {
+      "id": "thd",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "%",
+      "text": "Distorção harmônica total: THD-F (padrão) ou THD total (parâmetro «Método do THD»). Pino ligado por padrão.",
+      "example": "thd=thd (ex.: 5)"
+    },
+    {
+      "id": "tdd",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "%",
+      "text": "Distorção de demanda total (IEEE 519): harmônicas 2 a hmax em valor eficaz sobre IL. Sem IL > 0 vale 0 (com aviso). Pino desligado por padrão.",
+      "example": "tdd=tdd"
+    },
+    {
+      "id": "rms",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "a de u",
+      "text": "Valor eficaz total da janela, integrado no tempo (inclui CC, harmônicas, inter-harmônicas e tudo acima de hmax). Pino desligado por padrão.",
+      "example": "rms=vr"
+    },
+    {
+      "id": "rms1",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "a de u",
+      "text": "Valor eficaz da fundamental. Pino desligado por padrão.",
+      "example": "rms1=v1"
+    },
+    {
+      "id": "dc",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "a de u",
+      "text": "Valor médio (componente CC) da janela, com sinal. Pino desligado por padrão.",
+      "example": "dc=vdc"
+    },
+    {
+      "id": "f1out",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "Hz",
+      "text": "Frequência fundamental usada na última janela (f1 nominal ou a lida no pino f1). Pino desligado por padrão.",
+      "example": "f1out=fu"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "input": "Sinal u (padrão): analisa um sinal do diagrama. Tensão: pinos elétricos p e n, lidos por um voltímetro ideal interno. Corrente: pinos p e n em série com o ramo, lidos por um amperímetro ideal interno. Os medidores internos não alteram o circuito.",
+      "f1pin": "Liga o pino de entrada f1 (frequência vinda de uma PLL). A janela passa a durar N ciclos da frequência lida no início de cada janela; N vem de f1 nominal (cycles, window ou o padrão). No modelo de texto, com o pino ligado o nome f1 designa o pino, e o parâmetro f1 fica no padrão.",
+      "f1": {
+        "text": "Frequência fundamental (Hz). Com «Pino f1» ligado é só a nominal: define N e é usada enquanto o pino não traz um valor válido. Deve ser a frequência real do sinal; se não for, a janela não tem ciclos inteiros e há vazamento espectral.",
+        "example": "50"
+      },
+      "cycles": {
+        "text": "Janela em número inteiro N de ciclos de f1. 0 = usar «Janela» em segundos.",
+        "example": "10"
+      },
+      "window": {
+        "text": "Janela em segundos (0 = automática: 12 ciclos a 60 Hz e 10 ciclos nas outras frequências; 200 ms a 50 e a 60 Hz). Um valor que não dá um número inteiro de ciclos é arredondado para o inteiro mais próximo (no mínimo 1), com aviso.",
+        "example": "0.1"
+      },
+      "hmaxList": "Ordem harmônica máxima: 25, 33, 40, 50 (padrão) ou personalizada (campo hmax). Define a largura dos vetores mag e fase (hmax + 1) e as harmônicas somadas no THD-F e no TDD.",
+      "hmax": {
+        "text": "Ordem máxima personalizada, inteiro de 1 a 200 (só com hmaxList = personalizado).",
+        "example": "100"
+      },
+      "scale": "Escala de mag: eficaz (padrão) ou pico. O índice 0 (CC) é a média em módulo nas duas escalas. THD e TDD não mudam.",
+      "thdmethod": "THD-F (padrão): harmônicas 2 a hmax sobre a fundamental. THD total: valor eficaz total da janela (inclui inter-harmônicas, CC e o que passa de hmax) sobre a fundamental; é sempre ≥ THD-F e pode passar de 100 %.",
+      "IL": {
+        "text": "Corrente máxima de demanda da IEEE 519, em A eficazes, base do TDD. 0 = sem TDD (a saída tdd fica em 0).",
+        "example": "100"
+      },
+      "show_mag": "Liga o pino de saída mag (vetor de módulos).",
+      "show_fase": "Liga o pino de saída fase (vetor de fases, graus).",
+      "show_thd": "Liga o pino de saída thd (%).",
+      "show_tdd": "Liga o pino de saída tdd (%; precisa de IL).",
+      "show_rms": "Liga o pino de saída rms (eficaz total).",
+      "show_rms1": "Liga o pino de saída rms1 (eficaz da fundamental).",
+      "show_dc": "Liga o pino de saída dc (média).",
+      "show_f1out": "Liga o pino de saída f1out (frequência usada)."
+    },
+    "equations": [
+      {
+        "tex": "T_w = \\frac{N}{f_1}, \\qquad N = \\begin{cases} \\text{cycles}, & \\text{cycles} > 0 \\\\ 12 \\ (f_1 = 60\\ \\text{Hz}) \\ \\text{ou} \\ 10, & \\text{window} = 0 \\\\ \\operatorname{round}(\\text{window}\\cdot f_1), & \\text{window} > 0 \\end{cases}",
+        "text": "Duração da janela. As janelas são consecutivas, sem sobreposição, a partir da primeira amostra; cada leitura aparece no fim da sua janela e fica constante até a próxima. Antes da primeira janela todas as saídas valem 0. Com «Pino f1», $f_1$ é o valor lido no início de cada janela."
+      },
+      {
+        "tex": "x_i = x\\!\\left(t_s + i\\,\\frac{T_1}{p}\\right), \\quad i = 0, \\dots, M - 1, \\qquad M = p\\,N, \\qquad p = \\max\\!\\left(\\left\\lceil \\frac{T_1}{\\Delta t_{min}} \\right\\rceil,\\ 4\\,(h_{max} + 1)\\right)",
+        "text": "Reamostragem uniforme por interpolação linear das amostras da simulação ($T_1 = 1/f_1$, $t_s$ = início da janela, $\\Delta t_{min}$ = menor passo na janela). Vale para passo variável. $M$ é limitado a $2^{20}$ pontos."
+      },
+      {
+        "tex": "X_h = \\frac{2}{M}\\sum_{i=0}^{M-1} x_i\\, e^{-j\\,2\\pi h i / p}, \\qquad A_h = |X_h|, \\quad \\varphi_h = \\arg X_h, \\qquad X_0 = \\frac{1}{M}\\sum_{i=0}^{M-1} x_i",
+        "text": "Transformada de Fourier coerente só nas frequências $h f_1$, $h = 1, \\dots, h_{max}$: com número inteiro de ciclos não há vazamento espectral. $A_h$ é a amplitude de pico de $A_h\\cos(h\\omega_1 t + \\varphi_h)$. Não calcula as raias entre harmônicas (inter-harmônicas)."
+      },
+      {
+        "tex": "\\text{mag}_0 = |X_0|, \\qquad \\text{mag}_h = \\begin{cases} A_h/\\sqrt{2}, & \\text{scale} = \\text{rms} \\\\ A_h, & \\text{scale} = \\text{peak} \\end{cases}, \\qquad \\text{fase}_h = \\frac{180}{\\pi}\\,\\operatorname{wrap}_{(-\\pi,\\pi]}\\!\\big(\\varphi_h - h\\,\\varphi_1\\big)",
+        "text": "Saídas vetoriais. A fase relativa à fundamental não depende do instante em que a janela começa. Se a fundamental é nula, as fases das harmônicas valem 0."
+      },
+      {
+        "tex": "\\text{THD-F} = 100\\,\\frac{\\sqrt{\\sum_{h=2}^{h_{max}} A_h^2}}{A_1}, \\qquad \\text{THD}_{total} = 100\\,\\frac{\\sqrt{X_{rms}^2 - X_1^2}}{X_1}",
+        "text": "THD em %. $X_1 = A_1/\\sqrt{2}$ é o eficaz da fundamental e $X_{rms}$ o eficaz total da janela (abaixo). O THD-F ignora tudo acima de hmax, como o chaveamento em alta frequência; o total inclui."
+      },
+      {
+        "tex": "X_{rms} = \\sqrt{\\frac{1}{T_w}\\int_{t_s}^{t_s + T_w} x^2\\,dt}, \\qquad \\text{TDD} = 100\\,\\frac{\\sqrt{\\sum_{h=2}^{h_{max}} I_h^2}}{I_L}",
+        "text": "Saída rms: integral exata para $x$ linear entre amostras (trapézio do quadrado). TDD (IEEE 519): $I_h$ = eficaz da harmônica $h$, $I_L$ = IL. As demais saídas: rms1 $= A_1/\\sqrt{2}$, dc $= X_0$ e f1out $= f_1$ da janela."
+      }
+    ],
+    "notes": [
+      "Uma leitura por janela, sem passagem direta: o valor de uma janela aparece no fim dela. Com 200 ms o medidor não serve para realimentação rápida de controle.",
+      "Se f1 não for a frequência real, a janela não contém ciclos inteiros e a energia da fundamental vaza para as harmônicas vizinhas: o THD e o rms1 ficam errados. Com rede de frequência variável, ligue o pino f1 a uma PLL.",
+      "A fase de uma harmônica de módulo praticamente nulo é ruído numérico: só leia fase onde mag é significativo.",
+      "Aviso quando o passo da simulação é maior que $1/(2\\,h_{max} f_1)$: as harmônicas altas ficam sem resolução (aliasing). Também há aviso para simulação mais curta que a janela (saídas em 0) e passo maior que 1/4 da janela.",
+      "Todas as saídas, com ou sem pino, são gravadas como sinais `<medidor>_<saída>` (HM1_thd, HM1_rms1…); os vetores mag e fase são gravados com um elemento por índice.",
+      "Só aceita sinal escalar. Para as três fases use três medidores.",
+      "No modelo de texto, com f1pin = true o nome f1 passa a ser o pino: não dá para escrever também o parâmetro f1 na mesma linha (argumento repetido)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Fundamental com 20 % de 5ª harmônica",
+      "text": "100 V de pico a 60 Hz mais 20 V a 300 Hz com fase 30°. Depois da primeira janela (200 ms): thd ≈ 20 %, mag(1) ≈ 70,71, mag(5) ≈ 14,14 (eficazes), fase(5) ≈ 30° e rms ≈ 72,1.",
+      "code": "S1 = sine(y=u1, amp=100, f=60)\nS5 = sine(y=u5, amp=20, f=300, phase=30)\nSM = sum(u1=u1, u2=u5, y=u, signs='++')\nHM1 = harmonic_meter(u=u, mag=m, fase=ph, thd=thd, rms=vr, show_rms=true, f1=60, hmaxList='25')"
+    },
+    {
+      "title": "Tensão a 59 Hz, janela guiada por uma PLL",
+      "text": "A rede está em 59 Hz com 5 % de 5ª harmônica. A PLL monofásica estima f e o medidor usa esse valor no pino f1: o THD fica perto de 5 % e o eficaz da fundamental perto de 220 V. Com f1 fixo em 60 Hz (sem o pino) a janela não teria ciclos inteiros e o mesmo sinal daria THD ≈ 1,5 % e rms1 ≈ 204 V.",
+      "code": "V1 = vsine(p=a, n=0, Vpk=311, f=59)\nV5 = vsine(p=b, n=a, Vpk=15.55, f=295)\nR1 = resistor(p=b, n=0, R=10)\nVM = voltmeter(p=b, n=0, v=vb)\nPLL1 = pll(u=vb, f=fr, fases='1', fnat=5, f1=60)\nHM1 = harmonic_meter(input='voltage', p=b, n=0, f1pin=true, f1=fr, thd=thd, rms1=v1, show_rms1=true)"
+    }
+  ],
+  "seeAlso": [
+    "pll",
+    "power_split",
+    "power_meter",
+    "rms_mean",
+    "voltmeter",
+    "ammeter"
+  ],
+  "todo": []
+}

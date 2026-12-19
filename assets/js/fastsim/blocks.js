@@ -27,6 +27,7 @@
  * @module fastsim/blocks
  */
 import { createSimpleCInstance } from './simple-c.js';
+import { isInheritTs } from './inherit-ts.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
@@ -88,6 +89,18 @@ export function sampleRate(type, p) {
   const Ts = B?.sampleTime ? Number(B.sampleTime(p ?? {})) : 0;
   if (!(Ts > 0) || !Number.isFinite(Ts)) return null;
   return { Ts, offset: Number(p?.offset ?? 0) || 0 };
+}
+/**
+ * Tipos do motor que aceitam Ts = -1 (período herdado do bloco anterior; fastsim/inherit-ts.js, resolvido em model.js antes da ordenação):
+ * todo bloco que pode ser discreto, menos o amostrador (`sampler`), que define a taxa, e o `from_file`, cujo Ts é o do arquivo.
+ * O `nlss` só herda no domínio discreto.
+ */
+export const INHERITS_TS = Object.freeze(new Set(['zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'quantizer_s', 'dtf', 'dss', 'dintegrator', 'zpk', 'rpk', 'script', 'simple_c', 'nlss',
+  'rms_mean', 'power_meter', 'power_split', 'harmonic_meter', 'pll']));
+/** O bloco pede o Ts herdado (Ts = -1 num tipo de INHERITS_TS). */
+export function inheritsTs(type, p) {
+  if (!INHERITS_TS.has(type) || !isInheritTs(p?.Ts)) return false;
+  return type !== 'nlss' || String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
 }
 const bcast = (a, b, id) => {
   if (a === b) return a;
@@ -1107,11 +1120,41 @@ BLOCKS.circbuf = {
 };
 
 /**
+ * Medidas com período de amostragem (rms_mean, power_meter, power_split, harmonic_meter, pll; docs/FAST-SIM.md, "Medidas elétricas"): com `Ts` = 0 (padrão) o bloco
+ * lê a entrada a cada passo da simulação, como antes; com `Ts` > 0 lê só nos instantes offset + n·Ts (como o cálculo num processador digital) e segura a leitura
+ * entre eles: as mesmas contas, agora sobre as amostras (integrais trapezoidais entre amostras, janelas pelos mesmos instantes, PLL integrada com passo Ts).
+ * Os avisos de passo grande e os tamanhos de buffer passam a usar Ts no lugar de dt. Ts = -1 herda o período (inherit-ts.js), resolvido antes de chegar aqui.
+ */
+function sampledMeasure(B, own = () => false) {
+  const { init, update } = B;
+  return {
+    ...B,
+    sampleTime: (p) => Number(p.Ts ?? 0) || 0,
+    init: (p, c) => {
+      const Ts = Number(p.Ts ?? 0) || 0;
+      if (!(Ts > 0) || own(p)) return init(p, c);   // `own`: the block samples by itself (rms_mean fullcycle / halfcycle)
+      const sched = schedule(p, c.dt, c.id, c.clock);
+      const s = init(p, { ...c, dt: Ts, variable: false });
+      s.sched = sched; s.Ts = Ts;
+      return s;
+    },
+    update: (s, ins, c) => {
+      if (!s.sched) return update(s, ins, c);
+      if (c.dry || !hit(s.sched, c.k)) return undefined;
+      return update(s, ins, { ...c, dt: s.Ts, variable: false });
+    },
+  };
+}
+
+/**
  * rms_mean (valor eficaz / média): entrada escalar `u`, saídas `rms` e `mean` (`outputs` = both | rms | mean escolhe quais têm pino), segundo o método `method` (docs/FAST-SIM.md, "Medidas elétricas"):
  *  - window (padrão): janela sem sobreposição de 200 ms (10 ciclos em 50 Hz, 12 em 60 Hz; `core/spectrum.js` measurementWindow) ou de `window` segundos (0 = automático);
  *    a leitura é atualizada ao fim de cada janela e mantida entre elas. Na primeira janela a saída mostra o valor parcial (inclui o transitório).
  *  - fullcycle: média móvel sobre o último ciclo (T = 1/f1) num buffer circular; atualiza a cada passo, atraso de um ciclo.
  *  - halfcycle: o mesmo sobre meio ciclo; só vale sem componente DC e com simetria de meia onda (com DC ou harmônicos pares a leitura sai errada, sem erro).
+ *    Nos dois, `Ts` > 0 (com `offset`) amostra u a cada Ts, como um medidor digital: o buffer guarda N = round(T/Ts) amostras, mean = Σu/N e rms = √(Σu²/N)
+ *    (soma retangular, exata para senoides com N ≥ 3 amostras por ciclo inteiro), e a saída fica segura entre as amostras; T/Ts não inteiro gera aviso.
+ *    Ts = 0 (padrão) integra a cada passo da simulação.
  *  - lowpass: rms = √LP(u²), mean = LP(u), com filtro passa-baixa de 1ª ou 2ª ordem (2 estágios iguais) de constante de tempo `tau`; não precisa de f1.
  * As integrais são trapezoidais entre as amostras, com passo variável permitido. A saída reflete as amostras até o passo anterior (sem passagem direta).
  */
@@ -1137,8 +1180,11 @@ class SegmentRing {
     }
   }
 }
-BLOCKS.rms_mean = {
-  feedthrough: () => false, sampleTime: () => 0,
+const RMS_BUFFERED = ['fullcycle', 'halfcycle'];
+const rmsTs = (p) => (RMS_BUFFERED.includes(String(p.method ?? 'window').toLowerCase()) ? Number(p.Ts ?? 0) || 0 : 0);
+// fullcycle / halfcycle sampled (Ts > 0): their own discrete moving average of N = T/Ts samples (rmsTs, below); window and lowpass: sampledMeasure
+BLOCKS.rms_mean = sampledMeasure({
+  feedthrough: () => false,
   widths: (p) => rmsMeanOutputs(p).map(() => 1), defaultWidth: 1,
   types: (p) => rmsMeanOutputs(p).map(() => 'real'),
   init: (p, c) => {
@@ -1165,6 +1211,15 @@ BLOCKS.rms_mean = {
     }
     if (method === 'halfcycle') T /= 2;
     s.T = T;
+    const Ts = rmsTs(p);
+    if (Ts !== 0) {   // amostrado: média móvel discreta de N amostras
+      posFinite(Ts, 'Ts', c.id);
+      const N = Math.max(1, Math.round(T / Ts));
+      if (Math.abs(N * Ts - T) > 1e-6 * T) c.warn?.(`${c.id}: a janela de ${T} s não é múltiplo inteiro de Ts = ${Ts} s; usando N = ${N} amostras (${N * Ts} s) e a leitura oscila`);
+      if (N < 3) c.warn?.(`${c.id}: só ${N} amostra(s) por janela; use Ts menor`);
+      Object.assign(s, { sampled: true, N, buf: new Float64Array(N), head: 0, filled: 0, s1: 0, s2: 0, ...schedule(p, c.dt, c.id, c.clock) });
+      return s;
+    }
     if (Number.isFinite(c.tStop) && c.tStop < T) c.warn?.(`${c.id}: a simulação (${c.tStop} s) é mais curta que a janela de ${T} s; a leitura mostra só o valor parcial`);
     if (!c.variable && T / c.dt < 2) c.warn?.(`${c.id}: passo grande demais para a janela de ${T} s (${T / c.dt} passos)`);
     s.ring = new SegmentRing(Math.ceil(T / c.dt) + 4);
@@ -1174,6 +1229,16 @@ BLOCKS.rms_mean = {
   update: (s, ins, c) => {
     const x = ins[0][0], t = c.t;
     if (c.dry) return;
+    if (s.sampled) {
+      if (!hit(s, c.k)) return;
+      const old = s.buf[s.head];
+      s.buf[s.head] = x; s.head = (s.head + 1) % s.N;
+      if (s.filled < s.N) { s.filled++; s.s1 += x; s.s2 += x * x; }
+      else if (s.head === 0) { s.s1 = 0; s.s2 = 0; for (const v of s.buf) { s.s1 += v; s.s2 += v * v; } }   // soma refeita a cada volta: sem deriva de arredondamento
+      else { s.s1 += x - old; s.s2 += x * x - old * old; }
+      s.mean = s.s1 / s.filled; s.rms = Math.sqrt(Math.max(0, s.s2 / s.filled));
+      return;
+    }
     if (!(t > s.tPrev)) { if (Number.isNaN(s.tPrev)) { s.tPrev = t; s.xPrev = x; } else s.xPrev = x; return; }   // primeira amostra (ou instante repetido: vale o último valor)
     const h = t - s.tPrev, x0 = s.xPrev;
     if (s.method === 'lowpass') {
@@ -1204,7 +1269,8 @@ BLOCKS.rms_mean = {
     }
     s.tPrev = t; s.xPrev = x;
   },
-};
+}, (p) => rmsTs(p) > 0);
+
 
 /** Janela de medida em CA dos medidores de potência (power_meter, power_split): f1, número de ciclos, hmax, método de Q e buffers (t, v, i) da janela corrente. */
 function acWindowInit(p, c, winParam) {
@@ -1246,8 +1312,8 @@ function acWindowClose(s, tEnd) {
  *  - Energia: E = E0 + Ep − Em com Ep = ∫ p⁺ dt (consumida) e Em = ∫ p⁻ dt (devolvida, em módulo), integrada passo a passo (exata entre as amostras, v e i
  *    lineares), independente da janela; unidade `unit` (J, Wh, kWh). A saída é amostrada no fim de cada janela (padrão) ou contínua (`econt`).
  */
-BLOCKS.power_meter = {
-  feedthrough: () => false, sampleTime: () => 0,
+BLOCKS.power_meter = sampledMeasure({
+  feedthrough: () => false,
   widths: (p, inW) => { if (inW.some((w) => w > 1)) throw new Error('fastsim: o medidor de potência aceita somente sinais escalares'); return powerMeterOutputs(p).map(() => 1); },
   defaultWidth: 1,
   types: (p) => powerMeterOutputs(p).map(() => 'real'),
@@ -1312,7 +1378,7 @@ BLOCKS.power_meter = {
     if (s.econt) { s.val.Ep = s.Ep * unit; s.val.Em = s.Em * unit; s.val.E = s.E0 + (s.Ep - s.Em) * unit; }
     s.tPrev = t; s.vPrev = v; s.iPrev = i;
   },
-};
+});
 
 /**
  * power_split (separador de potências, PS; docs/FAST-SIM.md, "Medidas elétricas"). Entradas escalares `v` e `i` (a versão elétrica é expandida como a do power_meter) e
@@ -1321,8 +1387,8 @@ BLOCKS.power_meter = {
  *  - fryze: P, S, N = Vrms·Iq, FP, correntes ativa Ia = P/Vrms e não ativa Iq;
  *  - budeanu: P, S, Q (= Q_B, soma por harmônico), D (= D_B) e FP.
  */
-BLOCKS.power_split = {
-  feedthrough: () => false, sampleTime: () => 0,
+BLOCKS.power_split = sampledMeasure({
+  feedthrough: () => false,
   widths: (p, inW) => { if (inW.some((w) => w > 1)) throw new Error('fastsim: o separador de potências aceita somente sinais escalares'); return powerSplitOutputs(p).map(() => 1); },
   defaultWidth: 1,
   types: (p) => powerSplitOutputs(p).map(() => 'real'),
@@ -1350,7 +1416,7 @@ BLOCKS.power_split = {
     for (const k of s.ids) s.val[k] = fin(all[k]);
     s.cnt++;
   },
-};
+});
 
 /**
  * harmonic_meter (medidor de harmônicas e THD, HM; docs/FAST-SIM.md, "Medidas elétricas"). Entrada escalar `u` (a versão com pinos elétricos é expandida em voltímetro ou amperímetro,
@@ -1362,8 +1428,8 @@ BLOCKS.power_split = {
  *  - `rms` (total da janela), `rms1` (fundamental), `dc` (média) e `f1out` (frequência usada na janela).
  * Com `f1pin` a janela dura N/f1 lido no início dela, com N ciclos da frequência nominal `f1`.
  */
-BLOCKS.harmonic_meter = {
-  feedthrough: () => false, sampleTime: () => 0,
+BLOCKS.harmonic_meter = sampledMeasure({
+  feedthrough: () => false,
   widths: (p, inW) => { if (inW.some((w) => w > 1)) throw new Error('fastsim: o medidor de harmônicas aceita somente sinais escalares'); return harmonicMeterOutputs(p).map((id) => harmonicMeterWidth(id, p)); },
   defaultWidth: 1,
   types: (p) => harmonicMeterOutputs(p).map(() => 'real'),
@@ -1411,7 +1477,7 @@ BLOCKS.harmonic_meter = {
     while (j > 0 && s.bt[j] > wEnd * (1 + 1e-12) + 1e-15) j--;
     if (j > 0) { s.bt.splice(0, j); s.bv.splice(0, j); }
   },
-};
+});
 
 /**
  * pll (PLL, sincronismo com a rede; docs/FAST-SIM.md, "Medidas elétricas"). Estado passo a passo, sem janela.
@@ -1428,8 +1494,8 @@ BLOCKS.harmonic_meter = {
  */
 const PLL_SQ32 = Math.sqrt(1.5);
 const pllWrap = (a) => { const r = (a + Math.PI) % (2 * Math.PI); return (r < 0 ? r + 2 * Math.PI : r) - Math.PI; };
-BLOCKS.pll = {
-  feedthrough: () => false, sampleTime: () => 0,
+BLOCKS.pll = sampledMeasure({
+  feedthrough: () => false,
   widths: (p, inW, c) => {
     const n = pllPhases(p);
     if (inW[0] !== undefined && inW[0] !== n) throw new Error(`fastsim: ${c?.id ?? 'pll'}: a entrada deve ter largura ${n} (fases = ${n})`);
@@ -1508,7 +1574,7 @@ BLOCKS.pll = {
     if (amp > 1e-12 && Math.abs(vq) / amp < s.lockvq && Math.abs(f - s.fl) < s.lockdf) s.tlock += dt; else s.tlock = 0;
     s.val.theta = s.theta; s.val.w = wn; s.val.f = f; s.val.vd = vd * kk; s.val.vq = vq * kk; s.val.amp = amp * kk; s.val.locked = s.tlock >= s.locktime ? 1 : 0;
   },
-};
+});
 
 /**
  * tdelay: transport delay e^{-s tau}, y(t) = u(t - tau), on a circular buffer sampled at the simulation step. A tau that is not a multiple of the step is
@@ -1560,7 +1626,7 @@ BLOCKS.acgen = {
 
 /**
  * gatedelay: turn-on / turn-off delay of a switch command (internal block of the `switch` with tdOn / tdOff > 0; docs/FAST-SIM.md). The command is
- * `u >= 0.5`; a change of it reaches the output after tdOn (0 -> 1) or tdOff (1 -> 0) seconds, counted in steps; a change that is withdrawn before the
+ * `u > 0.5` (the switch's own rule, engine.js, so that a delay never changes which commands turn it on); a change of it reaches the output after tdOn (0 -> 1) or tdOff (1 -> 0) seconds, counted in steps; a change that is withdrawn before the
  * delay ends is ignored. With both delays 0 it is a plain threshold. The first step has no delay.
  */
 BLOCKS.gatedelay = {
@@ -1569,7 +1635,7 @@ BLOCKS.gatedelay = {
   defaultWidth: 1,
   init: (p) => ({ y: 0, t: 0, ny: 0, nt: 0, first: true, tOn: Number(p.tdOn) || 0, tOff: Number(p.tdOff) || 0, inv: p.invert === true }),
   output: (s, ins, outs, c) => {
-    const d = (ins[0][0] >= 0.5) !== s.inv ? 1 : 0;
+    const d = (ins[0][0] > 0.5) !== s.inv ? 1 : 0;
     let y = s.y, t = 0;
     if (s.first) y = d;
     else if (d !== y) { t = s.t; if (t + 1e-12 * c.dt >= (d ? s.tOn : s.tOff)) { y = d; t = 0; } }
@@ -1577,7 +1643,7 @@ BLOCKS.gatedelay = {
     outs[0][0] = y;
   },
   update: (s, ins, c) => {
-    const d = (ins[0][0] >= 0.5) !== s.inv ? 1 : 0;
+    const d = (ins[0][0] > 0.5) !== s.inv ? 1 : 0;
     s.first = false;
     s.y = s.ny; s.t = d !== s.ny ? s.nt + c.dt : 0;
   },
@@ -1732,7 +1798,8 @@ BLOCKS.demux = {
 };
 /* ------------------------------ seleção, lógica n-ária, min/max, funções, chave de sinal ------------------------------ */
 const nOf = (p, name, dflt = 2) => { const n = Number(p.n ?? dflt); if (!Number.isInteger(n) || n < 1) throw new Error(`fastsim: ${name}: n inválido '${p.n}'`); return n; };
-const bool01 = (v) => (v !== 0 ? 1 : 0);
+/** Truth value of a signal for the logic blocks: != 0 is true and NaN is false, as in `not`, the `sigswitch` with ~=0, `datatype` to bool and the gate events. */
+const bool01 = (v) => (v !== 0 && v === v ? 1 : 0);
 
 /**
  * selector: y = u(indices), índices de 1 em diante (como no MATLAB). `mode: 'fixed'` (padrão) usa `indices` (vetor/expressão, p. ex. '[1 3]' ou '2:4';
@@ -2001,7 +2068,7 @@ BLOCKS.lut = {
  * criterion 'index': chave de n posições (2 a 16; entradas u1..un, ctrl por último). O comando inteiro k (arredondado) escolhe u(k + 1 - base): `base` 0 (padrão: 0, 1, 2, ...) ou 1.
  * Comando real: arredonda para o inteiro mais próximo; fora de 0..n-1 (ou 1..n com base 1) vale a primeira ou a última entrada (limitado, sem erro; NaN = primeira). dtype = tipo comum de u1..un.
  */
-const SWC = { '>=': (c, t) => c >= t, '>': (c, t) => c > t, '~=0': (c) => c !== 0 };
+const SWC = { '>=': (c, t) => c >= t, '>': (c, t) => c > t, '~=0': (c) => c !== 0 && c === c };   // NaN: false in all three (u3)
 const swIndexOf = (p, id) => {
   const base = Number(p.base ?? 0);
   if (base !== 0 && base !== 1) throw new Error(`fastsim: ${id} (sigswitch): base inválida '${p.base}' (0 ou 1)`);
@@ -2340,7 +2407,7 @@ BLOCKS.datatype = {
   output: (s, ins, outs) => {
     const u = ins[0], y = outs[0];
     if (s.to === 'complex') { for (let i = 0; i < u.length; i++) { y[2 * i] = u[i]; y[2 * i + 1] = 0; } return; }
-    for (let i = 0; i < y.length; i++) y[i] = s.to === 'bool' ? (u[i] !== 0 ? 1 : 0) : s.to === 'int' ? s.r(u[i]) : u[i];
+    for (let i = 0; i < y.length; i++) y[i] = s.to === 'bool' ? bool01(u[i]) : s.to === 'int' ? s.r(u[i]) : u[i];
   },
 };
 

@@ -6,14 +6,14 @@ import { analysisCode } from '../assets/js/ui/analysis-snippets.js';
 const tx = (k, p = {}) => `${k}${p.sig ? `(${p.sig})` : ''}`;
 
 test('FFT: chamada mínima e com opções (a escala de amplitude não existe)', () => {
-  assert.deepEqual(analysisCode('fft', { signal: 'vo', time: 't' }, tx), ['% analysis.cFft(vo)', 'fftplot(t, vo);']);
+  assert.deepEqual(analysisCode('fft', { signal: 'vo', time: 't' }, tx), ['% analysis.cFft(vo)', 'figure;', 'fftplot(t, vo);']);
   const l = analysisCode('fft', { signal: 'vo', time: 't', window: 'hann', tstart: 0.01, fmax: 5000, fscale: 'log' }, tx);
-  assert.equal(l[1], "fftplot(t, vo, 'window', 'hann', 'tstart', 0.01, 'fmax', 5000, 'scale', 'log');");
-  assert.ok(!analysisCode('fft', { signal: 'vo', fscale: 'linear' }, tx)[1].includes('scale'));
+  assert.equal(l[2], "fftplot(t, vo, 'window', 'hann', 'tstart', 0.01, 'fmax', 5000, 'scale', 'log');");
+  assert.ok(!analysisCode('fft', { signal: 'vo', fscale: 'linear' }, tx)[2].includes('scale'));
 });
 test('THD: f1 obrigatório, N padrão 10', () => {
-  assert.equal(analysisCode('thd', { signal: 'i', f1: 60 }, tx)[1], 'thd(t, i, 60, 10);');
-  assert.equal(analysisCode('thd', { signal: 'i', f1: 60, nharm: 5, tstart: 0.1 }, tx)[1], "thd(t, i, 60, 5, 'tstart', 0.1);");
+  assert.equal(analysisCode('thd', { signal: 'i', f1: 60 }, tx)[2], 'thd(t, i, 60, 10);');
+  assert.equal(analysisCode('thd', { signal: 'i', f1: 60, nharm: 5, tstart: 0.1 }, tx)[2], "thd(t, i, 60, 5, 'tstart', 0.1);");
   assert.throws(() => analysisCode('thd', { signal: 'i' }, tx), (e) => e.field === 'f1');
   assert.throws(() => analysisCode('thd', { signal: 'i', f1: -1 }, tx), (e) => e.field === 'f1');
 });

@@ -1,0 +1,224 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "saturation",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Limitador e não linearidades",
+  "summary": "Bloco de não linearidade estática ou com memória: o menu «Tipo» escolhe saturação, saturação dinâmica, limitador de derivada, zona morta, relé ou folga.",
+  "selector": {
+    "kind": "family",
+    "key": "nonlinear",
+    "note": "Menu «Tipo» do inspetor (ícones); trocar converte o bloco e mantém os fios pelo nome do pino."
+  },
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real escalar ou vetor (na saturação também complexo)",
+      "unit": "a do sinal ligado",
+      "text": "Entrada.",
+      "example": "u=v_ref"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real, mesma largura de u",
+      "unit": "a da entrada",
+      "text": "Saída limitada ou transformada.",
+      "example": "y=v_lim"
+    }
+  ],
+  "variations": {
+    "saturation": {
+      "type": "saturation",
+      "label": "Saturação",
+      "summary": "Limita o sinal entre `lower` e `upper`.",
+      "params": {
+        "lower": {
+          "text": "Limite inferior. Escalar ou vetor com a largura do sinal (um limite por elemento). Aceita `-inf`.",
+          "example": "-1"
+        },
+        "upper": {
+          "text": "Limite superior; precisa ser maior que `lower` em todos os elementos.",
+          "example": "[1 2 2]"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y = \\operatorname{sat}(u) = \\min\\!\\big(\\max(u,\\ \\ell),\\ h\\big)",
+          "text": "Elemento a elemento, $\\ell$ = `lower`, $h$ = `upper`."
+        },
+        {
+          "tex": "|y| = \\min\\!\\big(\\max(|u|,\\ \\ell),\\ h\\big), \\qquad \\angle y = \\angle u",
+          "text": "Entrada complexa: limita o módulo e preserva o ângulo. $\\ell \\le 0$ não limita por baixo; $u = 0$ com $\\ell > 0$ vira $\\ell + 0j$."
+        }
+      ],
+      "notes": [
+        "`lower` ≥ `upper` em algum elemento é erro ao iniciar a simulação.",
+        "Sem estado: não é anti-windup. Para limitar um integrador use os limites do próprio integrador."
+      ]
+    },
+    "dynamic_saturation": {
+      "type": "dynamic_saturation",
+      "label": "Saturação dinâmica",
+      "summary": "Saturação com limites vindos de sinais (pinos `up` e `lo`).",
+      "ports": [
+        {
+          "id": "up",
+          "kind": "sinal (entrada)",
+          "var": "real, escalar ou vetor",
+          "unit": "a de u",
+          "text": "Limite superior, variável no tempo.",
+          "example": "up=imax"
+        },
+        {
+          "id": "lo",
+          "kind": "sinal (entrada)",
+          "var": "real, escalar ou vetor",
+          "unit": "a de u",
+          "text": "Limite inferior, variável no tempo.",
+          "example": "lo=imin"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "y = \\min\\!\\big(\\max(u,\\ lo),\\ up\\big)",
+          "text": "Elemento a elemento, com broadcast de escalares entre `u`, `up` e `lo`. Se $lo > up$, vale $up$."
+        }
+      ],
+      "notes": [
+        "Sem parâmetros: os limites são os sinais ligados aos pinos."
+      ]
+    },
+    "rate_limiter": {
+      "type": "rate_limiter",
+      "label": "Limitador de derivada",
+      "summary": "Limita a taxa de variação da saída (subida e descida).",
+      "params": {
+        "rising": {
+          "text": "Taxa máxima de subida, em unidades do sinal por segundo (≥ 0).",
+          "example": "1e3"
+        },
+        "falling": {
+          "text": "Taxa máxima de descida, em unidades por segundo, negativa como no Simulink; um valor positivo vale como $-|\\text{falling}|$.",
+          "example": "-500"
+        },
+        "y0": {
+          "text": "Saída no primeiro passo (sem limitação).",
+          "example": "0"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y_k = y_{k-1} + \\min\\!\\Big(\\max\\big(u_k - y_{k-1},\\ -|R_f|\\,\\Delta t\\big),\\ R_r\\,\\Delta t\\Big), \\qquad y_0 = \\text{y0}",
+          "text": "$R_r$ = `rising`, $R_f$ = `falling`, $\\Delta t$ = passo da simulação. O limite é por passo, logo depende do passo."
+        }
+      ],
+      "notes": [
+        "Com passagem direta e estado (a saída anterior)."
+      ]
+    },
+    "deadzone": {
+      "type": "deadzone",
+      "label": "Zona morta",
+      "summary": "Saída nula numa faixa em torno de zero e deslocada fora dela.",
+      "params": {
+        "start": {
+          "text": "Início da zona morta (limite inferior).",
+          "example": "-0.5"
+        },
+        "end": {
+          "text": "Fim da zona morta (limite superior); `start` ≤ `end`.",
+          "example": "0.5"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y = \\begin{cases} u - e, & u > e \\\\ 0, & s \\le u \\le e \\\\ u - s, & u < s \\end{cases}",
+          "text": "$s$ = `start`, $e$ = `end`, por elemento (escalares ou vetores da largura do sinal)."
+        }
+      ],
+      "notes": []
+    },
+    "relay": {
+      "type": "relay",
+      "label": "Relé (histerese)",
+      "summary": "Saída de dois níveis com histerese entre os limiares de ligar e desligar.",
+      "params": {
+        "on": {
+          "text": "Limiar de ligar: com $u \\ge$ `on` a saída vai a `yon`.",
+          "example": "0.5"
+        },
+        "off": {
+          "text": "Limiar de desligar: com $u \\le$ `off` a saída vai a `yoff`; `off` ≤ `on`.",
+          "example": "-0.5"
+        },
+        "yon": {
+          "text": "Saída no estado ligado.",
+          "example": "1"
+        },
+        "yoff": {
+          "text": "Saída no estado desligado.",
+          "example": "0"
+        },
+        "y0": {
+          "text": "Saída inicial: o estado inicial é o de `yon` ou `yoff` mais próximo deste valor.",
+          "example": "0"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y_k = \\begin{cases} y_{on}, & u_k \\ge \\text{on} \\\\ y_{off}, & u_k \\le \\text{off} \\\\ y_{k-1}, & \\text{off} < u_k < \\text{on} \\end{cases}",
+          "text": "Entre os limiares a saída mantém o estado anterior (histerese)."
+        }
+      ],
+      "notes": [
+        "O relé decide na grade do passo; não localiza o cruzamento dentro do passo como o comparador."
+      ]
+    },
+    "backlash": {
+      "type": "backlash",
+      "label": "Folga (backlash)",
+      "summary": "Folga mecânica: a saída só se move quando a entrada vence uma banda de largura `width`.",
+      "params": {
+        "width": {
+          "text": "Largura total da folga (≥ 0).",
+          "example": "0.2"
+        },
+        "y0": {
+          "text": "Saída inicial.",
+          "example": "0"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y_k = \\begin{cases} u_k - w/2, & u_k > y_{k-1} + w/2 \\\\ u_k + w/2, & u_k < y_{k-1} - w/2 \\\\ y_{k-1}, & \\text{caso contrário} \\end{cases}",
+          "text": "$w$ = `width`."
+        }
+      ],
+      "notes": []
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": [
+      "Todos têm passagem direta. Limites e parâmetros podem ser escalares (valem para todos os elementos) ou vetores com a largura do sinal.",
+      "No modelo de texto os tipos são `saturation`, `dynamic_saturation`, `rate_limiter`, `deadzone`, `relay` e `backlash`."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Referência saturada e com rampa limitada",
+      "text": "Degrau de 0 para 5 limitado a ±2 e com taxa de subida máxima de 1000 por segundo.",
+      "code": "S1 = step(y=r, t0=0, before=0, after=5)\nNLN1 = saturation(u=r, y=rs, lower=-2, upper=2)\nNLN2 = rate_limiter(u=rs, y=rr, rising=1e3, falling=-1e3, y0=0)"
+    }
+  ],
+  "seeAlso": [
+    "integrator",
+    "compare",
+    "sum"
+  ],
+  "todo": []
+}

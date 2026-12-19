@@ -1,0 +1,225 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "pll",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "PLL (sincronismo com a rede)",
+  "summary": "Estima, passo a passo, o ângulo θ, a frequência e a amplitude da tensão da rede. Dois métodos: SRF-PLL (padrão; Clarke, Park e um PI que zera vq) e DSOGI-PLL (dois SOGI e cálculo da sequência positiva antes do mesmo detector; com uma fase vira SOGI-PLL). Entrada trifásica (vetor abc) ou monofásica (sinal u). Não usa janela: responde a cada passo, com um passo de atraso.",
+  "ports": [
+    {
+      "id": "abc",
+      "kind": "sinal (entrada)",
+      "var": "vetor real de largura 3",
+      "unit": "V (a do sinal ligado)",
+      "text": "Tensões de fase $[v_a\\ v_b\\ v_c]$, em sequência positiva a, b, c. Existe com «Fases da entrada» = trifásica (padrão). Largura diferente de 3 é erro de compilação. Monte o vetor com um multiplexador (mux de 3 entradas).",
+      "example": "abc=vabc (ex.: mux de três voltímetros)"
+    },
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real escalar (largura 1)",
+      "unit": "V (a do sinal ligado)",
+      "text": "Tensão monofásica. Existe com «Fases da entrada» = monofásica, no lugar de abc. O eixo β é criado internamente por um SOGI ou por um atraso de 1/4 de ciclo.",
+      "example": "u=vrede"
+    },
+    {
+      "id": "theta",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "rad",
+      "text": "Ângulo estimado do vetor de tensão de sequência positiva a partir do eixo α (fase a), enrolado em $[-\\pi, \\pi)$. Para $v_a = V\\cos(\\omega t)$, $\\theta = \\omega t$; para $v_a = V\\sin(\\omega t)$, $\\theta = \\omega t - \\pi/2$. Pino ligado por padrão.",
+      "example": "theta=th (liga no pino theta do abc2dq)"
+    },
+    {
+      "id": "w",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "rad/s",
+      "text": "Frequência angular estimada $\\omega$ (já limitada pela faixa de captura). Pino desligado por padrão.",
+      "example": "w=wg (ex.: 377)"
+    },
+    {
+      "id": "f",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "Hz",
+      "text": "Frequência estimada $f = \\omega/2\\pi$. Pino ligado por padrão; pode alimentar o pino f1 do medidor de harmônicas.",
+      "example": "f=fr (ex.: 59,8 a 60,2)"
+    },
+    {
+      "id": "vd",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "V (a da entrada)",
+      "text": "Componente d (Park) da tensão usada no detector, com o ângulo estimado. Travada, vale a amplitude de pico ($\\sqrt{3/2}$ vezes com «Escala do Clarke» = potência invariante). Pino desligado por padrão.",
+      "example": "vd=vd"
+    },
+    {
+      "id": "vq",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "V (a da entrada)",
+      "text": "Componente q (Park): é o erro de fase antes da normalização; tende a 0 quando a PLL trava. Com SRF e rede desequilibrada, oscila em $2f_1$. Pino desligado por padrão.",
+      "example": "vq=vq"
+    },
+    {
+      "id": "amp",
+      "kind": "sinal (saída)",
+      "var": "real escalar",
+      "unit": "V (a da entrada)",
+      "text": "Amplitude $\\sqrt{v_d^2 + v_q^2}$ do vetor usado no detector: de pico (amplitude invariante) ou $\\sqrt{3/2}$ vezes isso (potência invariante, só trifásica). No DSOGI é a amplitude da sequência positiva. Pino desligado por padrão.",
+      "example": "amp=vpk (ex.: 311)"
+    },
+    {
+      "id": "locked",
+      "kind": "sinal (saída)",
+      "var": "lógico 0/1 (real)",
+      "unit": "adimensional",
+      "text": "1 quando a PLL está travada (critérios de lockvq, lockdf e locktime), 0 caso contrário. Pino desligado por padrão.",
+      "example": "locked=ok"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "fases": "Trifásica: entrada vetorial abc (tensões de fase). Monofásica: entrada escalar u. Muda o pino de entrada.",
+      "method": "SRF-PLL (padrão): Clarke direto na entrada, Park com o ângulo estimado e um PI sobre o erro de fase; simples e rápida, mas não separa sequências (desequilíbrio e harmônicas aparecem como ondulação em vq, f e θ). DSOGI-PLL: filtra α e β com dois SOGI e calcula a sequência positiva antes do detector, o que reduz a ondulação por desequilíbrio e por harmônicas. Com «Fases» = monofásica, DSOGI é um SOGI-PLL (um só SOGI).",
+      "quadratura": "Só na monofásica com SRF: como criar o eixo β. SOGI (padrão): $\\beta = qv'$, sinal filtrado e 90° atrasado. Atraso de 1/4 de ciclo: $\\beta = u(t - T/4)$, com $T/4 = (\\pi/2)/\\omega$ calculado com a frequência estimada e interpolação linear entre amostras; só funciona bem sem harmônicas e sem componente CC.",
+      "f1": {
+        "text": "Frequência nominal (Hz): alimentação direta do PI ($\\omega_0 = 2\\pi f_1$), centro da faixa de captura e frequência inicial quando f0 = 0.",
+        "example": "50"
+      },
+      "pi": "Como informar o PI. Frequência natural e amortecimento (padrão): o bloco calcula $K_p = 2\\zeta\\omega_n$ e $K_i = \\omega_n^2$. Kp e Ti: ganhos diretos, com $K_i = K_p/T_i$. Os valores padrão das duas formas dão o mesmo PI.",
+      "fnat": {
+        "text": "Frequência natural $f_n$ (Hz) da malha linearizada, com $\\omega_n = 2\\pi f_n$. Maior: trava mais rápido, mas deixa passar mais ondulação e ruído. Só com «Ajuste do PI» = fn e ζ.",
+        "example": "20"
+      },
+      "zeta": {
+        "text": "Amortecimento ζ da malha linearizada (adimensional). 0,707 dá pouca sobrelevação. Só com «Ajuste do PI» = fn e ζ.",
+        "example": "0.707"
+      },
+      "Kp": {
+        "text": "Ganho proporcional (rad/s por unidade de erro; o erro é $\\sin(\\varphi - \\theta)$, adimensional). Só com «Ajuste do PI» = Kp e Ti.",
+        "example": "177.7"
+      },
+      "Ti": {
+        "text": "Tempo integral (s); $K_i = K_p/T_i$. Só com «Ajuste do PI» = Kp e Ti.",
+        "example": "0.01125"
+      },
+      "k": {
+        "text": "Ganho $k$ do SOGI (usado no DSOGI e na monofásica com quadratura SOGI). Maior: SOGI mais rápido e menos seletivo; menor: filtra mais e responde mais devagar.",
+        "example": "1.41421356"
+      },
+      "range": {
+        "text": "Faixa de captura em ± % de f1: $\\omega$ fica entre $\\omega_0(1 - r)$ e $\\omega_0(1 + r)$, com anti-enrolamento do integrador. Precisa estar entre 0 e 100 % (exclusive).",
+        "example": "20"
+      },
+      "theta0": {
+        "text": "Ângulo inicial θ (rad), enrolado em $[-\\pi, \\pi)$.",
+        "example": "0"
+      },
+      "f0": {
+        "text": "Frequência inicial (Hz). 0 = começa em f1. Um valor > 0 inicializa o integrador do PI para que $\\omega(0) = 2\\pi f_0$.",
+        "example": "0"
+      },
+      "scaling": "Só trifásica: escala das saídas vd, vq e amp. Amplitude (padrão): valores de pico (Clarke invariante em amplitude). Potência invariante: as três saídas multiplicadas por $\\sqrt{3/2}$. O detector (erro normalizado) não muda.",
+      "lockvq": {
+        "text": "Critério de travamento: $|v_q|/\\text{amp}$ abaixo deste valor (%).",
+        "example": "2"
+      },
+      "lockdf": {
+        "text": "Critério de travamento: $|f - f_{filt}|$ abaixo deste valor (Hz), em que $f_{filt}$ é f filtrada por um passa-baixa de 1ª ordem de constante locktime.",
+        "example": "0.5"
+      },
+      "locktime": {
+        "text": "Tempo (s) que os dois critérios precisam ficar satisfeitos sem interrupção para locked ir a 1; também é a constante de tempo do filtro de $f_{filt}$.",
+        "example": "0.1"
+      },
+      "show_theta": "Liga o pino de saída theta (ângulo, rad).",
+      "show_w": "Liga o pino de saída w (frequência angular, rad/s).",
+      "show_f": "Liga o pino de saída f (frequência, Hz).",
+      "show_vd": "Liga o pino de saída vd.",
+      "show_vq": "Liga o pino de saída vq.",
+      "show_amp": "Liga o pino de saída amp (amplitude da sequência positiva).",
+      "show_locked": "Liga o pino de saída locked (0/1)."
+    },
+    "equations": [
+      {
+        "tex": "v_\\alpha = \\frac{2}{3}\\left(v_a - \\frac{v_b + v_c}{2}\\right), \\qquad v_\\beta = \\frac{1}{\\sqrt{3}}\\,(v_b - v_c)",
+        "text": "Trifásica: Clarke invariante em amplitude (o mesmo do bloco abc2ab). Com tensões equilibradas de pico $V$, o vetor $(v_\\alpha, v_\\beta)$ tem módulo $V$. A componente zero é descartada."
+      },
+      {
+        "tex": "\\dot v' = \\omega\\,\\big[k\\,(v - v') - qv'\\big], \\qquad \\dot{qv}' = \\omega\\, v'",
+        "text": "SOGI (integrador generalizado de 2ª ordem): $v'$ acompanha a componente de frequência $\\omega$ de $v$ e $qv'$ é a mesma componente atrasada de 90°. $\\omega$ é a frequência estimada no passo anterior. Integrado pelo método de Heun (trapézio explícito), com a entrada constante no passo."
+      },
+      {
+        "tex": "v^{+}_\\alpha = \\tfrac{1}{2}\\,\\big(v'_\\alpha - qv'_\\beta\\big), \\qquad v^{+}_\\beta = \\tfrac{1}{2}\\,\\big(v'_\\beta + qv'_\\alpha\\big)",
+        "text": "DSOGI trifásico: um SOGI em $v_\\alpha$ e outro em $v_\\beta$; a sequência positiva é calculada com as componentes em quadratura e vai para o detector no lugar de $(v_\\alpha, v_\\beta)$."
+      },
+      {
+        "tex": "(\\alpha, \\beta) = \\begin{cases} (v', \\; qv'), & \\text{monofásica com SOGI (SRF ou DSOGI)} \\\\ \\big(u(t), \\; u(t - \\tfrac{\\pi}{2\\omega})\\big), & \\text{monofásica com atraso de } T/4 \\end{cases}",
+        "text": "Monofásica: o eixo β é a quadratura de $u$. No atraso, o valor atrasado é interpolado linearmente entre as amostras guardadas; antes de haver $T/4$ de histórico, β vale 0."
+      },
+      {
+        "tex": "v_d = \\alpha\\cos\\theta_p + \\beta\\sin\\theta_p, \\qquad v_q = -\\alpha\\sin\\theta_p + \\beta\\cos\\theta_p, \\qquad |v| = \\sqrt{v_d^2 + v_q^2}",
+        "text": "Park com o ângulo estimado (eixo d alinhado com a fase a em $\\theta = 0$, q adiantado 90°). $\\theta_p = \\theta_k$ no SRF trifásico e na monofásica com atraso; quando há SOGI, $\\theta_p = \\theta_k + \\omega_k\\,\\Delta t/2$ (compensa o meio passo do estado do SOGI)."
+      },
+      {
+        "tex": "e = \\frac{v_q}{|v|} = \\sin(\\varphi - \\theta) \\;\\approx\\; \\varphi - \\theta",
+        "text": "Erro de fase normalizado: $\\varphi$ é o ângulo real do vetor de tensão. Como o erro é dividido pela amplitude, o ajuste do PI não depende do nível de tensão. Se $|v| < 10^{-12}$ o erro é 0."
+      },
+      {
+        "tex": "\\omega_{i,k+1} = \\omega_{i,k} + K_i\\, e_k\\, \\Delta t, \\qquad \\omega_{k+1} = \\operatorname{sat}_{[\\omega_0(1-r),\\ \\omega_0(1+r)]}\\!\\big(\\omega_0 + K_p\\, e_k + \\omega_{i,k+1}\\big), \\qquad \\omega_0 = 2\\pi f_1",
+        "text": "PI com alimentação direta da frequência nominal, limitado pela faixa de captura $r$ (range/100). Anti-enrolamento: quando $\\omega$ satura e o erro empurra para fora da faixa, o integrador $\\omega_i$ não é atualizado. Valor inicial: $\\omega_{i,0} = 2\\pi f_0 - \\omega_0$ se $f_0 > 0$, senão 0."
+      },
+      {
+        "tex": "K_p = 2\\zeta\\omega_n, \\quad K_i = \\omega_n^2, \\quad \\omega_n = 2\\pi f_n \\qquad \\text{ou} \\qquad K_i = \\frac{K_p}{T_i}",
+        "text": "Ajuste do PI (fn e ζ, ou Kp e Ti). Para erro pequeno, $e \\approx \\varphi - \\theta$ e a malha fica $\\dfrac{\\theta}{\\varphi} = \\dfrac{K_p s + K_i}{s^2 + K_p s + K_i}$, de 2ª ordem com $\\omega_n$ e $\\zeta$. Os padrões (20 Hz e 0,707) dão $K_p \\approx 177{,}7$ rad/s e $T_i \\approx 11{,}25$ ms, os padrões da outra forma."
+      },
+      {
+        "tex": "\\theta_{k+1} = \\operatorname{wrap}_{[-\\pi,\\pi)}\\!\\big(\\theta_k + \\omega_{k+1}\\,\\Delta t\\big), \\qquad f = \\frac{\\omega}{2\\pi}",
+        "text": "Integração do ângulo (Euler) e saída de frequência."
+      },
+      {
+        "tex": "\\text{vd} = \\kappa\\, v_d, \\quad \\text{vq} = \\kappa\\, v_q, \\quad \\text{amp} = \\kappa\\,|v|, \\qquad \\kappa = \\begin{cases} \\sqrt{3/2}, & \\text{scaling} = \\text{power (trifásica)} \\\\ 1, & \\text{caso contrário} \\end{cases}",
+        "text": "Escala das saídas de tensão. Não há passagem direta: em $t_{k+1}$ as saídas mostram o que foi calculado com as amostras de $t_k$ (θ já avançado de $\\omega\\,\\Delta t$)."
+      },
+      {
+        "tex": "f_{filt} \\leftarrow f_{filt} + \\frac{\\Delta t}{T_l}\\,(f - f_{filt}), \\qquad \\text{locked} = 1 \\iff \\frac{|v_q|}{|v|} < \\text{lockvq} \\;\\text{ e }\\; |f - f_{filt}| < \\text{lockdf} \\;\\text{ durante } T_l",
+        "text": "Detector de travamento: $T_l$ = locktime. Qualquer passo que viole um dos critérios zera a contagem de tempo."
+      }
+    ],
+    "notes": [
+      "Sem passagem direta: as saídas têm um passo de atraso, então a PLL pode fechar malhas de controle sem laço algébrico.",
+      "SRF-PLL com rede desequilibrada: $v_q$, $f$ e $\\theta$ oscilam em $2f_1$ (a sequência negativa aparece como componente de $2f_1$ no referencial dq). Reduza fnat ou use DSOGI.",
+      "O SOGI com $k = \\sqrt{2}$ atenua as harmônicas, mas não as elimina: o DSOGI reduz a ondulação causada por harmônicas sem zerá-la.",
+      "A quadratura por atraso de 1/4 de ciclo só vale para senoide pura: harmônicas e componente CC passam direto para o eixo β.",
+      "A entrada deve ter a largura que «Fases» pede (3 ou 1); outra largura é erro de compilação. range fora de (0, 100) %, f1, fnat, ζ, Kp, Ti, k ou locktime não positivos também são erro.",
+      "A saída f pode ligar no pino f1 do medidor de harmônicas (opção «Pino f1»), para que a janela acompanhe a frequência real.",
+      "Toda saída com pino pode ser gravada com uma sonda; θ é enrolado, então para comparar ângulos use a diferença enrolada ($\\operatorname{atan2}(\\sin\\Delta, \\cos\\Delta)$)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Rede trifásica a 59 Hz (f1 = 60 Hz)",
+      "text": "Três senoides de 311 V de pico a 59 Hz entram por um mux. A SRF-PLL parte de 60 Hz, chega a 59 Hz em cerca de 0,1 s e indica travamento (locked = 1) perto de 0,3 s; amp vale 311 V.",
+      "code": "SA = sine(y=a, amp=311, f=59)\nSB = sine(y=b, amp=311, f=59, phase=-120)\nSC = sine(y=c, amp=311, f=59, phase=120)\nMX = mux(u1=a, u2=b, u3=c, y=abc, n=3)\nPLL1 = pll(abc=abc, theta=th, f=fr, amp=vm, locked=ok, show_amp=true, show_locked=true, f1=60)\nP1 = probe(u=fr, name='freq')\nP2 = probe(u=ok, name='trav')"
+    },
+    {
+      "title": "SOGI-PLL monofásica a 50 Hz",
+      "text": "Uma fase de 179,6 V de pico (127 V eficazes) com o método DSOGI, que na monofásica é um SOGI-PLL. Em regime f = 50 Hz e, como a entrada é $\\sin(\\omega t)$, θ fica $\\pi/2$ atrás de $\\omega t$ (em $t = 0{,}4$ s, θ ≈ −1,571 rad).",
+      "code": "SU = sine(y=u, amp=179.6, f=50)\nPLL1 = pll(u=u, theta=th, f=fr, locked=ok, show_locked=true, fases='1', method='dsogi', f1=50)\nP1 = probe(u=th, name='theta')\nP2 = probe(u=fr, name='freq')"
+    }
+  ],
+  "seeAlso": [
+    "abc2dq",
+    "harmonic_meter",
+    "rms_mean",
+    "integrator"
+  ],
+  "todo": [
+    "Referências do SRF-PLL e do DSOGI-PLL ainda não verificadas (docs/FAST-SIM.md cita trabalhos do plano sem leitura); a seção de referências fica vazia.",
+    "Com passo variável o bloco usa o passo corrente em SOGI, PI e integração do ângulo; não foi testado aqui."
+  ]
+}

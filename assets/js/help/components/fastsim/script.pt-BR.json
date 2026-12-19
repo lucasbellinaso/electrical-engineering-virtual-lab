@@ -1,0 +1,103 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "script",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Script",
+  "summary": "Bloco programável em EEVL Scripts: a cada passo (ou a cada Ts) chama uma função do script «Funções» do modelo com as entradas, o tempo e argumentos fixos, e segura as saídas até a próxima chamada. Serve para controladores digitais, máquinas de estado, lógicas e qualquer cálculo que não exista como bloco pronto.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "sinal (entrada)",
+      "var": "real, inteiro, lógico ou complexo; escalar ou vetor de largura $w_k$",
+      "unit": "a do sinal ligado",
+      "text": "Entradas, na ordem dos argumentos da função: u1 é o primeiro argumento. Há nin pinos. Um escalar chega à função como número; um vetor, como vetor coluna. Sinal complexo chega como valor complexo do EEVL Scripts.",
+      "example": "u1=iload, u2=iref"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "sinal (saída)",
+      "var": "real ou complexo; escalar ou vetor (largura descoberta na compilação)",
+      "unit": "a que a função calcular",
+      "text": "Saídas, na ordem das saídas da função: y1 é a primeira. Há nout pinos. A largura e o tipo de cada saída são descobertos por uma chamada de teste na compilação e não podem mudar durante a simulação.",
+      "example": "y1=vcmd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "fn": {
+        "text": "Nome da função chamada, definida no script «Funções» do modelo (Modelo › Scripts › Funções). Dentro de um submodelo vale a função do próprio submodelo, mesmo que o modelo raiz tenha outra com o mesmo nome.",
+        "example": "picur"
+      },
+      "Ts": {
+        "text": "Período de amostragem em segundos. 0 chama a função em todo passo dt; Ts > 0 chama nos instantes de amostragem e segura as saídas entre eles (bloco discreto). Precisa ser múltiplo inteiro de dt. Aceita número ou expressão do script de inicialização.",
+        "example": "1e-4"
+      },
+      "offset": "Instante da primeira amostra (de 0 a Ts, sem incluir Ts), com Ts > 0. Não aparece no inspetor; vale 0 nos blocos novos.",
+      "state": {
+        "text": "Forma antiga, mantida por compatibilidade: nome de um vetor da tabela de estados do modelo. Preenchido, a função recebe $S$ depois de $t$ e devolve o novo $S$ como saída extra: `[y1, …, ym, S] = fn(u1, …, un, t, S, args…)`. Vazio (recomendado): guarde o estado em variáveis `persistent` da função.",
+        "example": "S0"
+      },
+      "args": {
+        "text": "Lista de expressões separadas por vírgula, avaliadas uma vez no espaço de trabalho do script de inicialização e passadas depois dos sinais e de $t$. É o jeito de entregar ganhos e parâmetros à função, que não enxerga o espaço de trabalho. Os valores precisam ser reais; matrizes chegam como matrizes.",
+        "example": "Kp, Ki, Ts"
+      },
+      "withTime": "Só vale quando a função usa `varargin` ou o número de entradas declarado não é conhecido: 1 passa $t$ depois dos sinais, 0 não passa. Com uma lista de entradas declarada, o bloco decide sozinho (ver equações). Com `state` preenchido, $t$ é sempre passado.",
+      "nin": "Número de entradas (pinos u1…un), de 1 a 16.",
+      "nout": "Número de saídas (pinos y1…ym), de 1 a 16. A função precisa devolver pelo menos esse número de valores.",
+      "cols": "Largura da caixa no desenho, em células de 20 px (5 a 20); só desenho, para caber o nome da função ou o texto no símbolo.",
+      "rows": "Altura da caixa no desenho, em células de 20 px (2 a 24); só desenho."
+    },
+    "equations": [
+      {
+        "tex": "[\\,y_1[k], \\dots, y_m[k]\\,] = \\mathrm{fn}\\big(u_1(t_k), \\dots, u_n(t_k),\\ t_k,\\ a_1, \\dots, a_p\\big)",
+        "text": "Chamada feita pelo motor em cada instante de execução $t_k$: os $n$ sinais de entrada daquele passo, o tempo $t_k$ (s, quando a função o recebe) e os $p$ valores de `args` ($a_1, \\dots, a_p$, fixos durante toda a simulação). A função é chamada uma vez por passo, na ordem topológica dos blocos, depois dos blocos que a alimentam."
+      },
+      {
+        "tex": "t_k = \\begin{cases} k\\,\\Delta t, & T_s = 0 \\\\ t_{\\text{off}} + k\\,T_s, & T_s > 0 \\end{cases} \\qquad y(t) = y[k] \\ \\text{ para } t_k \\le t < t_{k+1}",
+        "text": "Instantes de execução e retenção de ordem zero (ZOH): com $T_s > 0$ a saída é segurada entre amostras, como a saída de um D/A. $\\Delta t$ é o passo da simulação e $t_{\\text{off}}$ o parâmetro `offset`."
+      },
+      {
+        "tex": "\\text{$t$ é passado} \\iff N_{\\text{decl}} - n - p \\ge 1",
+        "text": "Regra do tempo: $N_{\\text{decl}}$ é o número de entradas que a função declara. Se sobra pelo menos um argumento depois dos $n$ sinais e dos $p$ args, o bloco passa $t$ logo depois dos sinais. Se a função declara menos entradas que $n + p$, a compilação dá erro. Com `varargin`, vale o parâmetro `withTime`."
+      },
+      {
+        "tex": "[\\,y[k],\\ S_{k+1}\\,] = \\mathrm{fn}\\big(u(t_k),\\ t_k,\\ S_k,\\ a_1, \\dots\\big), \\qquad S_0 = \\texttt{states}[\\text{state}]",
+        "text": "Forma antiga (parâmetro `state` preenchido): o estado $S$ é um vetor real do bloco, iniciado pela tabela de estados e devolvido pela função como última saída."
+      }
+    ],
+    "notes": [
+      "Estado: cada bloco tem o seu próprio contexto de execução, então variáveis `persistent` são por bloco (dois blocos com a mesma função não compartilham estado) e voltam ao valor inicial a cada simulação.",
+      "Segurança: o código não é executado com eval. A função é traduzida pelo tradutor do EEVL Scripts a partir da árvore sintática validada, carregada como módulo dentro do Worker da simulação e só então chamada. O aplicativo não gera nem executa outro JavaScript.",
+      "Larguras: na compilação o bloco faz uma chamada de teste com todas as entradas nulas em $t = 0$ (num contexto à parte, sem tocar no estado do bloco). Se essa chamada falhar (divisão por zero, índice fora da faixa…), as saídas são consideradas escalares e aparece um aviso. Uma saída que mude de largura, ou que passe a ser complexa, durante a simulação é erro.",
+      "O bloco tem passagem direta, mesmo com Ts > 0: um laço fechado só por blocos sem atraso, passando pelo script, dá o erro de laço algébrico. Quebre o laço com delay, zoh, integrador, tf ou pela rede elétrica (sensor).",
+      "Com Ts > 0, o registro do sinal de saída guarda só as amostras (sinal discreto) e os blocos sem estado alimentados só por ele herdam essa taxa.",
+      "Com Ts = 0 dentro de uma malha de integradores Heun, RK4 ou Rosenbrock, o bloco pode ser chamado várias vezes por passo (estágios do método): nesse caso não use `persistent`.",
+      "Com eventos de comutação ligados, a saída de um script é tratada como constante dentro do passo.",
+      "Os tipos antigos script1, script3, script4 e script6 abrem como Script com nin = nout = 1, 3, 4 ou 6."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Acumulador discreto com ganho em args",
+      "text": "Função em «Funções»: `function y = acum(u, t, K)`, com `persistent s = 0`, `s = s + K*u;` e `y = s;`. O script de inicialização define `K = 2;`. A função declara 3 entradas para 1 sinal e 1 arg, então recebe $t$. Com entrada 1 e Ts = 1 ms, a saída vale 2 em $t = 0$, 4 em 1 ms e 12 em 5 ms (uma chamada por amostra, segurada entre elas).",
+      "code": "E1 = constant(y=u, value=1)\nS1 = script(u1=u, y1=y, nin=1, nout=1, fn='acum', Ts=1e-3, args='K')\nP1 = probe(u=y, name='y')"
+    },
+    {
+      "title": "Duas entradas e duas saídas, sem tempo",
+      "text": "Função `function [y1, y2] = dois(a, b)` com `y1 = a + b;` e `y2 = a .* b;`. Ela declara só as 2 entradas, então não recebe $t$. Com a = 1 e b = [1 2 3], as saídas são os vetores [2 3 4] e [1 2 3]: a largura de cada saída vem da chamada de teste.",
+      "code": "K1 = constant(y=a, value=1)\nK2 = constant(y=b, value=[1 2 3])\nS2 = script(u1=a, u2=b, y1=s, y2=p, nin=2, nout=2, fn='dois')\nP1 = probe(u=s, name='s')\nP2 = probe(u=p, name='p')"
+    }
+  ],
+  "seeAlso": [
+    "simple_c",
+    "nlss",
+    "zoh"
+  ],
+  "todo": [
+    "Conferir o texto exato do aviso de sondagem e do erro de aridade como aparecem no log da página.",
+    "Confirmar se args aceita valores complexos (o runner usa realValue, o que sugere que não)."
+  ]
+}

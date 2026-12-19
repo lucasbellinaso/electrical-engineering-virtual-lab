@@ -1,0 +1,144 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "tf",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Função de transferência",
+  "summary": "Sistema linear SISO dado por função de transferência em $s$ ou em $z$, em três layouts (polinomial, série zpk e paralela) e três domínios (contínuo, contínuo discretizado e discreto).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "real escalar ou vetor (polinomial: também complexo); zpk e paralela: real escalar",
+      "unit": "a do sinal ligado",
+      "text": "Entrada. No layout polinomial, um vetor de largura $w$ é filtrado elemento a elemento por $w$ cópias independentes do mesmo filtro; um sinal complexo é filtrado nas partes real e imaginária separadamente (coeficientes reais).",
+      "example": "u=e"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "real (ou complexo), mesma largura de u",
+      "unit": "a de u vezes a do ganho de H",
+      "text": "Saída filtrada. Estado inicial nulo.",
+      "example": "y=vf"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "H(s) = \\frac{Y(s)}{U(s)} = \\frac{b_0 s^m + b_1 s^{m-1} + \\dots + b_m}{a_0 s^n + a_1 s^{n-1} + \\dots + a_n}, \\qquad m \\le n",
+      "text": "Layout polinomial: `num` = $[b_0 \\ \\dots \\ b_m]$ e `den` = $[a_0 \\ \\dots \\ a_n]$, em potências decrescentes. Precisa ser própria ($m \\le n$)."
+    },
+    {
+      "tex": "H(s) = k\\,\\frac{\\prod_i (s - z_i)}{\\prod_j (s - p_j)}",
+      "text": "Layout série (zpk): zeros `z`, polos `p` e ganho `k`. Raízes complexas em pares conjugados."
+    },
+    {
+      "tex": "H(s) = \\sum_j \\frac{r_j}{s - p_j} + d",
+      "text": "Layout paralelo: resíduos `r` (um por polo, na ordem de `p`) e termo direto `d`, como a saída de `residue`. Polos repetidos não são aceitos (use zpk)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "domain": "«Contínuo»: o modelo em $s$, discretizado exatamente com o passo da simulação. «Contínuo discretizado»: você digita o modelo em $s$ e o bloco o converte para $z$ com período `Ts` e método `dmethod`. «Discreto»: os coeficientes já estão em $z$. Trocar o domínio não converte os coeficientes.",
+      "form": "Layout: polinomial (`num`, `den`), série (`z`, `p`, `k`) ou paralela (`r`, `p`, `d`). Trocar converte os dados só quando é seguro (polinomial → zpk por raízes, grau ≤ 10; zpk → paralela com polos distintos); nos outros casos os campos do novo layout ficam como estavam e nada do antigo é apagado.",
+      "num": {
+        "text": "Coeficientes do numerador, em potências decrescentes de $s$ (ou de $z$). Aceita expressões do script de inicialização.",
+        "example": "[1]"
+      },
+      "den": {
+        "text": "Coeficientes do denominador, em potências decrescentes. O primeiro não pode ser nulo depois de retirar zeros à esquerda.",
+        "example": "[1e-3 1]"
+      },
+      "z": {
+        "text": "Zeros, reais ou complexos na sintaxe do EEVL Scripts, sem espaços dentro de um elemento. `[]` = sem zeros.",
+        "example": "[-5 -1+2j -1-2j]"
+      },
+      "p": {
+        "text": "Polos (zpk e paralela), reais ou complexos em pares conjugados.",
+        "example": "[-100 -50]"
+      },
+      "k": {
+        "text": "Ganho do layout série.",
+        "example": "5000"
+      },
+      "r": {
+        "text": "Resíduos do layout paralelo, um por polo, na mesma ordem de `p`.",
+        "example": "[100 -50]"
+      },
+      "d": {
+        "text": "Termo direto do layout paralelo (passagem direta).",
+        "example": "0"
+      },
+      "formSeen": "Interno (nunca mostrado): layout em que os campos estavam pela última vez, usado na conversão ao trocar o layout.",
+      "Ts": {
+        "text": "Período de amostragem nos domínios discretizado e discreto, em segundos; múltiplo inteiro do passo da simulação.",
+        "example": "1e-4"
+      },
+      "offset": "Instante da primeira amostra, em [0, `Ts`) (só no arquivo do modelo; não aparece no inspetor).",
+      "dmethod": "Só no domínio discretizado: método de conversão de $s$ para $z$ — Tustin (padrão), ZOH, Euler, Tustin com prewarp ou matched (ver equações). `matched` não vale nos layouts série e paralelo.",
+      "wc": {
+        "text": "Frequência de prewarp $\\omega_c$, em rad/s, só com o método prewarp; $0 < \\omega_c < \\pi/T_s$.",
+        "example": "2*pi*1e3"
+      },
+      "cols": "Largura da caixa no desenho, em células de 20 px (4 a 20); só desenho.",
+      "rows": "Altura da caixa no desenho, em células de 20 px (2 a 12); só desenho."
+    },
+    "equations": [
+      {
+        "tex": "\\dot x = A\\,x + B\\,u, \\qquad y = C\\,x + D\\,u",
+        "text": "Domínio contínuo, polinomial: realização canônica controlável de $H(s)$, com $D = b_0/a_0$ se $m = n$ (senão $D = 0$). zpk e paralela viram seções de 1ª e 2ª ordem combinadas num único espaço de estados (cascata ou soma), sem expandir polinômios."
+      },
+      {
+        "tex": "x_{k+1} = e^{A\\Delta t}\\,x_k + \\left(\\int_0^{\\Delta t} e^{A\\tau}\\,d\\tau\\right) B\\,u_k, \\qquad y_k = C\\,x_k + D\\,u_k, \\qquad x_0 = 0",
+        "text": "Como o motor discretiza o domínio contínuo: ZOH exato com o passo $\\Delta t$ (exponencial de matriz). É exato quando a entrada é constante durante o passo. Com passo variável (eventos), as matrizes são recalculadas para o passo usado."
+      },
+      {
+        "tex": "\\sum_{i=0}^{n} a_i\\,y[k-i] = \\sum_{i=0}^{n} \\beta_i\\,u[k-i]",
+        "text": "Domínio discreto, polinomial: $H(z) = \\dfrac{b_0 z^m + \\dots + b_m}{a_0 z^n + \\dots + a_n}$ (potências decrescentes de $z$), com o numerador completado com zeros à esquerda até $n+1$ coeficientes $\\beta_i$. Ex.: `num=[0.1]`, `den=[1 -0.9]` é $0{,}1/(z - 0{,}9)$, com uma amostra de atraso. Calculada nos instantes $\\text{offset} + n\\,T_s$ (forma direta II transposta) e segurada entre amostras."
+      },
+      {
+        "tex": "H(z) = \\sum_j \\frac{r_j}{1 - p_j z^{-1}} + d",
+        "text": "Paralela no domínio discreto (forma de `residuez`). Polo em $z = 0$ não é aceito."
+      },
+      {
+        "tex": "s \\leftarrow \\frac{2}{T_s}\\,\\frac{z - 1}{z + 1}\\ \\ (\\text{Tustin}), \\qquad s \\leftarrow \\frac{\\omega_c}{\\tan(\\omega_c T_s/2)}\\,\\frac{z - 1}{z + 1}\\ \\ (\\text{prewarp}), \\qquad s \\leftarrow \\frac{z - 1}{T_s}\\ \\ (\\text{Euler})",
+        "text": "Domínio discretizado: substituições usadas pelas rotinas de discretização do EEVL Scripts. Tustin e prewarp falham se $I - A\\,h/2$ for singular."
+      },
+      {
+        "tex": "A_d = e^{A T_s}, \\quad B_d = \\int_0^{T_s} e^{A\\tau}d\\tau\\,B\\ \\ (\\text{ZOH}); \\qquad z_i = e^{s_i T_s}\\ \\ (\\text{matched})",
+        "text": "ZOH: exato para entrada segurada no período. Matched: polos e zeros mapeados por $z = e^{sT_s}$, zeros extras em $z = -1$ e ganho igualado em baixa frequência (só polinomial, SISO e própria)."
+      }
+    ],
+    "notes": [
+      "Passagem direta só quando $D \\ne 0$ (grau do numerador igual ao do denominador, ou `d` ≠ 0 na paralela). Uma função estritamente própria quebra laços algébricos; uma biprópria num laço só com blocos de passagem direta é recusada como laço algébrico.",
+      "O estado inicial é sempre nulo. Para partir de outro estado use o bloco de espaço de estados (`ss`, com `x0`).",
+      "`Ts` fora dos múltiplos inteiros do passo dá erro. Um sinal discreto que entra numa `tf` contínua sem bloco ZOH gera aviso de D/A implícito.",
+      "Raízes complexas sem o par conjugado, mais zeros que polos ou `r` e `p` de tamanhos diferentes são erros de modelo; pares conjugados com pequena diferença (até 1e-3 relativo) são aceitos e simetrizados com aviso.",
+      "Quando a saída alimenta um PWM ou comparador, o motor a extrapola linearmente dentro do passo para achar o cruzamento.",
+      "No modelo de texto e na netlist o domínio contínuo polinomial é `tf(num, den)`; o discreto é `dtf(num, den, Ts)`; os layouts série e paralelo são os tipos `zpk(z, p, k)` e `rpk(r, p, d)` (com `Ts` > 0 ficam discretos)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Filtro passa-baixas de 1ª ordem",
+      "text": "$H(s) = 1/(10^{-3}s + 1)$ (constante de tempo de 1 ms) aplicado a um degrau unitário.",
+      "code": "S1 = step(y=u, t0=0, before=0, after=1)\nTF1 = tf(u=u, y=y, num=[1], den=[1e-3 1])"
+    },
+    {
+      "title": "Discreto e série",
+      "text": "Média exponencial discreta $0{,}1/(z - 0{,}9)$ amostrada a 10 kHz, e um filtro de 3ª ordem dado por polos e ganho (layout série, tipo `zpk` no texto).",
+      "code": "S1 = step(y=u, t0=0, before=0, after=1)\nTF1 = dtf(u=u, y=ym, num=[0.1], den=[1 -0.9], Ts=1e-4)\nTF2 = zpk(u=u, y=yz, z=[], p=[-100 -50+200j -50-200j], k=4.25e6)"
+    }
+  ],
+  "seeAlso": [
+    "integrator",
+    "gain",
+    "sum"
+  ],
+  "todo": [
+    "No modelo de texto, `dtf(..., dmethod=...)` perde o `dmethod` ao simular (o alias do pacote leva `dtf` a `tf` discreto, que descarta `dmethod`): o domínio discretizado hoje só funciona pelo editor ou por netlist JSON com `domain`. Confirmar antes de documentar o discretizado no texto.",
+    "Confirmar a mensagem exata do aviso de pares conjugados quase iguais (tolerâncias 1e-8 e 1e-3 tiradas de docs/FAST-SIM.md)."
+  ]
+}

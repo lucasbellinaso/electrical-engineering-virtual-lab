@@ -1,0 +1,94 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "ammeter",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Amperímetro",
+  "summary": "Mede a corrente que entra por p e sai por n, ligado em série no ramo (queda de tensão nula), e a entrega como sinal real, em ampères.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal por onde a corrente positiva entra (marcado pelo ponto de polaridade no círculo; nos outros tipos, a seta aponta de p para n).",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal por onde a corrente positiva sai. Os dois terminais existem em todos os tipos.",
+      "example": "n=b"
+    },
+    {
+      "id": "i",
+      "kind": "sinal (saída)",
+      "var": "real escalar (largura 1)",
+      "unit": "A",
+      "text": "Leitura $i$, positiva de p para n. No «Círculo» só aparece com «Saída de sinal» ligada; o «Sensor Hall» tem sempre; a «Seta e nome» não tem pino (o sinal é publicado sob o nome). O valor do sinal é a própria corrente, em A.",
+      "example": "i=iload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v_p - v_n = 0, \\qquad i = i_{p \\to n}",
+      "text": "O amperímetro é uma fonte de tensão de 0 V entre p e n (um ramo de tensão da análise nodal modificada); a leitura é a corrente desse ramo, positiva quando entra por p. Não muda tensões nem correntes do circuito."
+    },
+    {
+      "tex": "\\bar{i}_m = \\frac{1}{T}\\int_{mT}^{(m+1)T} i\\,dt, \\qquad I_{\\mathrm{rms},m} = \\sqrt{\\frac{1}{T}\\int_{mT}^{(m+1)T} i^2\\,dt}",
+      "text": "Análises por período (opcionais): média e valor eficaz da leitura $i$ na janela $m$ de duração $T$ (`analysisPeriod`). As séries «integral» e «integral do quadrado» gravam as duas integrais sem dividir por $T$. Cada valor é gravado no instante do fim da sua janela; só janelas completas entram."
+    },
+    {
+      "tex": "\\int_{t_k}^{t_{k+1}} i\\,dt = h\\,\\frac{a+b}{2}, \\qquad \\int_{t_k}^{t_{k+1}} i^2\\,dt = h\\,\\frac{a^2 + a b + b^2}{3}",
+      "text": "Como as integrais são acumuladas: entre dois instantes aceitos pelo motor (separados por $h$) a leitura é tomada como reta entre $a = i(t_k)$ e $b = i(t_{k+1})$; o intervalo é cortado nas bordas das janelas. Nas descontinuidades entram o limite à esquerda e o à direita."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "symbolStyle": "«Tipo», escolhido por ícone. «Círculo»: círculo com A; saída i opcional. «Seta e nome»: só uma seta sobre o fio e o nome; sem pino de sinal, publica a leitura sob o nome (obrigatório). «Sensor Hall»: oval em volta do fio, pino i sempre presente e nome opcional; com nome, a rede do pino i recebe esse nome. Os três têm p e n a 40 px um do outro, então trocar o tipo mantém os fios.",
+      "output": "«Saída de sinal» (só no Círculo): liga o pino i. Desligada, a leitura continua gravada no Workspace com o id (por exemplo `AM1`). No texto do modelo, um círculo com saída ligada e nada em i é escrito com `output=1`.",
+      "name": {
+        "text": "«Nome do sinal» (Seta, obrigatório; Hall, opcional): a leitura é gravada com esse nome e publicada como rede de sinal com esse nome, que todo rótulo «Ligação remota» igual recebe. Regras do nome: começa por letra, depois letras, dígitos ou _, até 24 caracteres; não pode ser um nome automático de nó (N001, n2) nem gnd; precisa ser único entre os sinais do diagrama, sem distinguir maiúsculas de minúsculas, e diferente do id de qualquer componente. `v_C1` é desenhado como v com índice C1.",
+        "example": "i_L1"
+      },
+      "analysisMean": "«Média por período»: grava a média da leitura em cada janela de duração T (`analysisPeriod`) como a série `analysis_<nome>_mean`, em A. `<nome>` é o nome do sinal do medidor (ou o id, sem nome); símbolos viram _ e, se o nome já existir, recebe o sufixo _2, _3…",
+      "analysisRms": "«RMS por período»: grava o valor eficaz da leitura em cada janela como `analysis_<nome>_rms`, em A.",
+      "analysisIntegral": "«Integral por período»: grava $\\int i\\,dt$ em cada janela como `analysis_<nome>_integral`, em A·s.",
+      "analysisIntegral2": "«Integral do quadrado por período»: grava $\\int i^2\\,dt$ em cada janela como `analysis_<nome>_integral2`, em A²·s.",
+      "analysisPeriod": {
+        "text": "«Período de análise» T, em segundos: duração de cada janela das análises acima. As janelas começam em t = 0, são consecutivas e sem sobreposição. Aceita número ou expressão do script de inicialização; precisa ser positivo e finito. Só vale quando alguma análise está marcada.",
+        "example": "1/60"
+      }
+    },
+    "notes": [
+      "Por ser uma fonte de 0 V, o amperímetro fecha um curto entre p e n: ligue-o em série, nunca em paralelo com um componente ou com uma fonte de tensão (em paralelo com fonte de tensão forma um laço só de fontes, e a rede fica singular).",
+      "Erros de compilação dos medidores com nome (nomes comparados sem distinguir maiúsculas): dois medidores com o mesmo nome (voltímetros e amperímetros dividem o mesmo espaço de nomes); nome igual ao id de um componente; rótulo ou rede cujo nome difere do sinal só em maiúsculas/minúsculas; o nome usado num rótulo de rede física ou numa rede que já tem outro produtor de sinal. Também é erro um amperímetro com nome ter o pino i noutra rede (no Hall com nome, a rede do pino é a do nome; com rótulo de outro nome no pino, também é erro).",
+      "A dica do inspetor menciona «1 V por A», herança do EEVL Spice (onde a saída é um nó de tensão). No Fast Sim a saída i é um sinal e vale a corrente em A.",
+      "As análises por período exigem a opção «Eventos de fontes, PWM e relógios» ligada nas configurações da simulação (senão a compilação dá erro) e não funcionam na «Simulação contínua». O motor limita o número de janelas e de valores gravados: se aparecer o erro de limite, reduza a duração da simulação ou aumente o período.",
+      "Para medir a corrente que entra num pino sem pôr um amperímetro, use a Sonda num pino com a variável i (ela insere um amperímetro em série sem mudar o diagrama); resistores, indutores etc. também têm a opção «medida» = i."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Corrente de carga em um bloco",
+      "text": "O amperímetro em série grava `AM1` = 1,2 A e entrega o sinal `ia` (mesma corrente) a um ganho que calcula a potência $12\\,i$ = 14,4 W.",
+      "code": "V1 = vdc(p=a, n=0, V=12)\nAM1 = ammeter(p=a, n=b, i=ia)\nR1 = resistor(p=b, n=0, R=10)\nG1 = gain(u=ia, y=pot, K=12)"
+    },
+    {
+      "title": "Seta com nome num circuito RL",
+      "text": "Tipo «Seta e nome»: a corrente do indutor é gravada como `iL` e chega ao ganho pela rede de mesmo nome (sobe até 6 A com constante de tempo de 0,5 ms).",
+      "code": "V1 = vdc(p=a, n=0, V=12)\nAM1 = ammeter(p=a, n=b, name='iL', symbolStyle='arrow')\nR1 = resistor(p=b, n=c, R=2)\nL1 = inductor(p=c, n=0, L=1e-3)\nG1 = gain(u=iL, y=y, K=0.5)"
+    }
+  ],
+  "seeAlso": [
+    "voltmeter",
+    "label",
+    "probe",
+    "power_meter"
+  ],
+  "todo": []
+}

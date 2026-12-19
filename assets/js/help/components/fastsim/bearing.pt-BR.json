@@ -1,0 +1,136 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "bearing",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Atrito viscoso",
+  "summary": "Atrito proporcional à velocidade, $T = B\\,\\omega$. O menu «Tipo» escolhe a montagem: mancal no eixo (atrito contra a carcaça) ou amortecedor entre dois eixos (atrito proporcional à diferença de velocidades).",
+  "selector": {
+    "kind": "family",
+    "key": "mount",
+    "note": "Menu «Tipo» do inspetor; trocar converte o componente e mantém os fios (pinos p e n)."
+  },
+  "variations": {
+    "bearing": {
+      "type": "bearing",
+      "label": "Mancal (no eixo)",
+      "summary": "O eixo atravessa o mancal (p e n são o mesmo eixo) e o atrito atua entre o eixo e a carcaça parada.",
+      "ports": [
+        {
+          "id": "p",
+          "kind": "mecânica",
+          "var": "velocidade angular do eixo",
+          "unit": "rad/s",
+          "text": "Um lado do eixo. Pode ficar solto se `n` estiver ligado (um dos dois é obrigatório).",
+          "example": "p=a"
+        },
+        {
+          "id": "n",
+          "kind": "mecânica",
+          "var": "velocidade angular do eixo (o mesmo eixo de p)",
+          "unit": "rad/s",
+          "text": "Outro lado do mesmo eixo: $\\omega_n = \\omega_p$, o torque passa através do mancal. Pode ficar solto.",
+          "example": "n=b"
+        }
+      ],
+      "params": {
+        "B": {
+          "text": "Coeficiente de atrito viscoso entre o eixo e a carcaça. Precisa ser maior que zero (B = 0 ou negativo para a compilação; para não ter atrito, retire o componente).",
+          "example": "1e-3"
+        }
+      },
+      "equations": [
+        {
+          "tex": "T_B = B\\,\\omega, \\qquad \\omega = \\omega_p = \\omega_n",
+          "text": "Torque de atrito que o mancal tira do eixo (freia o giro nos dois sentidos). Na rede é um resistor de valor $1/B$ entre o eixo e a carcaça. Com p e n ligados em redes diferentes, eles são unidos por uma fonte de velocidade nula (eixo rígido)."
+        },
+        {
+          "tex": "P_B = B\\,\\omega^2",
+          "text": "Potência dissipada no mancal, em W (não é gravada automaticamente)."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Constante de tempo J/B",
+          "text": "Torque de 2 N·m num volante de 2 kg·m² com mancal de 2 N·m·s/rad: $\\omega = 1 - e^{-t}$; em 1 s, `SPM1` ≈ 0,632 rad/s. O mancal fica entre o torque e o volante, com o eixo passando por ele.",
+          "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nFR1 = bearing(p=a, n=b, B=2)\nJM1 = inertia(p=b, J=2)\nSPM1 = speed_meter(p=b, w=w)"
+        }
+      ],
+      "notes": [
+        "Como o mancal já se apoia na carcaça, ele sozinho serve de referência da rede mecânica."
+      ]
+    },
+    "between": {
+      "type": "friction",
+      "label": "Entre dois eixos",
+      "summary": "Amortecedor (embreagem viscosa) entre dois eixos: o torque é proporcional à diferença das velocidades. Com `n` solto, o segundo eixo é a carcaça.",
+      "ports": [
+        {
+          "id": "p",
+          "kind": "mecânica",
+          "var": "velocidade angular do eixo 1",
+          "unit": "rad/s",
+          "text": "Primeiro eixo (obrigatório). O torque $T_B$ sai deste eixo quando ele gira mais rápido que o eixo n.",
+          "example": "p=a"
+        },
+        {
+          "id": "n",
+          "kind": "mecânica",
+          "var": "velocidade angular do eixo 2",
+          "unit": "rad/s",
+          "text": "Segundo eixo, que recebe o torque $T_B$. Solto, vale a carcaça ($\\omega_n = 0$) e o componente vira um mancal.",
+          "example": "n=b"
+        }
+      ],
+      "params": {
+        "B": {
+          "text": "Coeficiente de atrito viscoso entre os dois eixos. Precisa ser maior que zero.",
+          "example": "0.05"
+        }
+      },
+      "equations": [
+        {
+          "tex": "T_B = B\\,(\\omega_p - \\omega_n)",
+          "text": "Torque transmitido do eixo p para o eixo n. Freia o eixo mais rápido e arrasta o mais lento. Na rede é um resistor de valor $1/B$ entre os dois eixos (entre p e a carcaça, se n estiver solto)."
+        },
+        {
+          "tex": "P_B = B\\,(\\omega_p - \\omega_n)^2",
+          "text": "Potência dissipada pelo escorregamento entre os eixos."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Acoplamento viscoso entre dois volantes",
+          "text": "O primeiro volante parte com 10 rad/s e arrasta o segundo, parado, até as duas velocidades se igualarem em 5 rad/s (constante de tempo $J_1 J_2 / (B\\,(J_1 + J_2))$ = 1 s).",
+          "code": "JM1 = inertia(p=a, J=1, w0=10)\nFR1 = friction(p=a, n=b, B=0.5)\nJM2 = inertia(p=b, J=1)\nSPM1 = speed_meter(p=a, w=w1)\nSPM2 = speed_meter(p=b, w=w2)"
+        }
+      ],
+      "notes": [
+        "É o único dos dois tipos que existia nos primeiros modelos: arquivos antigos com atrito continuam abrindo com este comportamento."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "measure": "«Medição» gravada no Workspace sem mudar o diagrama: «w» grava a velocidade do primeiro pino (`p`) como `W_<id>`, em rad/s. No mancal com `p` solto não há o que medir (aviso)."
+    },
+    "equations": [
+      {
+        "tex": "\\frac{1}{B} \\leftrightarrow R, \\qquad \\omega \\leftrightarrow v, \\qquad T \\leftrightarrow i",
+        "text": "Na analogia do motor, o atrito viscoso é um resistor de valor $1/B$ da rede mecânica, que é integrada de forma exata a cada passo mecânico $h_m = N_m\\,\\Delta t$ (`mechDecimation`)."
+      }
+    ],
+    "notes": [
+      "O modelo é só viscoso (linear). Não há atrito de Coulomb (seco) nem de partida: para um atrito não linear, use um bloco que calcule o torque a partir da velocidade medida (por exemplo uma tabela ou um modelo `nlss`) e aplique-o com um torque externo; esse caminho passa por sinais e tem o atraso de um passo mecânico."
+    ]
+  },
+  "seeAlso": [
+    "inertia",
+    "gearbox",
+    "shaft_torque",
+    "mech_ground",
+    "resistor"
+  ],
+  "todo": []
+}

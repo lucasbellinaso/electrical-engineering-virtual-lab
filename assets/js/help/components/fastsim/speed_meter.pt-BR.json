@@ -1,0 +1,73 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "speed_meter",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Medidor de velocidade angular",
+  "summary": "Lê a velocidade angular de um eixo (em relação à carcaça parada) e a entrega como sinal, sem carregar o eixo. É o equivalente mecânico de um voltímetro ligado ao terra.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo",
+      "unit": "rad/s",
+      "text": "Eixo medido (obrigatório).",
+      "example": "p=a"
+    },
+    {
+      "id": "p2",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo (o mesmo eixo de p)",
+      "unit": "rad/s",
+      "text": "Outro lado do mesmo eixo: o eixo atravessa o medidor ($\\omega_{p2} = \\omega_p$). Pode ficar solto.",
+      "example": "p2=b"
+    },
+    {
+      "id": "w",
+      "kind": "sinal (saída)",
+      "var": "real escalar (largura 1)",
+      "unit": "rad/s",
+      "text": "Velocidade do eixo, positiva no sentido em que um torque externo positivo acelera. O pino pode ficar solto: a leitura é gravada no Workspace com o id do medidor (por exemplo `SPM1`).",
+      "example": "w=wm"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "w = \\omega_p - \\omega_{\\text{carcaça}} = \\omega_p",
+      "text": "Leitura da «tensão» do nó mecânico em relação à referência. Não aplica torque nenhum ao eixo. Para rpm, multiplique por $60/(2\\pi)$; a frequência de giro em Hz é $\\omega/(2\\pi)$."
+    },
+    {
+      "tex": "w[k] = \\omega_p(t_k), \\qquad t_k = k\\,h_m, \\quad h_m = N_m\\,\\Delta t",
+      "text": "O valor é atualizado no fim de cada passo mecânico (`mechDecimation` passos elétricos) e mantido até o próximo. Em $t = 0$ vale a velocidade inicial das inércias. Um controlador que usa esta leitura a recebe com até um passo mecânico de atraso."
+    },
+    {
+      "tex": "\\theta(t) = \\int_0^t w\\,d\\tau",
+      "text": "Posição angular, se precisar: ligue a saída a um integrador. (A Sonda num pino mecânico também grava `theta`, a integral de $\\omega$ a partir de 0.)"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Mede sempre em relação à carcaça. Para a velocidade relativa entre dois eixos, use dois medidores e um somador.",
+      "Também se pode gravar a velocidade sem desenhar o medidor: a opção «Medição» = w da inércia, do atrito e do gearbox, ou a Sonda num fio mecânico.",
+      "Substitui o antigo «Sensor de velocidade» (`speed_sensor`), que tinha só um pino de eixo."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Velocidade de um volante em rpm",
+      "text": "Volante acelerado por 1 N·m com mancal: a leitura `w` em rad/s é convertida em rpm por um ganho.",
+      "code": "K1 = constant(y=u, value=1)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=0.1)\nFR1 = bearing(p=a, B=0.01)\nSPM1 = speed_meter(p=a, w=w)\nG1 = gain(u=w, y=rpm, K=60/(2*pi))"
+    }
+  ],
+  "seeAlso": [
+    "torque_meter",
+    "speed_sensor",
+    "inertia",
+    "integrator",
+    "voltmeter"
+  ],
+  "todo": []
+}

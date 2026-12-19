@@ -1,0 +1,62 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "label",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Ligação remota (rótulo de rede)",
+  "summary": "Dá nome a uma rede do diagrama: todos os rótulos com o mesmo nome formam uma só rede, sem fio entre eles. Vale para qualquer domínio (elétrico, mecânico, térmico, sinal) e também para feixes.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "qualquer (curinga)",
+      "var": "assume o tipo da rede em que é ligado: nó elétrico, eixo mecânico, nó térmico, sinal ou feixe",
+      "unit": "a da rede ligada (V, rad/s, °C ou a do sinal)",
+      "text": "Ponto de ligação da bandeira (o lado do fio). O pino não conta nas regras de tipo, domínio e produtor de sinal: quem decide é o resto da rede.",
+      "example": "fio da rede «Vbus»"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{nome}(R_1) = \\text{nome}(R_2) \\;\\Longrightarrow\\; R_1 \\equiv R_2",
+      "text": "Duas redes $R_1$ e $R_2$ com rótulos de mesmo nome são a mesma rede: mesmo potencial (ou velocidade, temperatura) e, em sinais, o mesmo valor. O rótulo não acrescenta elemento nenhum: no netlist da simulação ele é removido e só sobra a ligação."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "name": {
+        "text": "Nome da rede. Começa por letra ou _, depois letras, dígitos ou _, até 24 caracteres, sem espaços. Maiúsculas e minúsculas distinguem (Vbus e vbus são redes diferentes no editor), mas um rótulo que difere do nome de um medidor só em maiúsculas é erro de simulação.",
+        "example": "Vbus"
+      }
+    },
+    "notes": [
+      "O editor recusa (X vermelho com o motivo, ao arrastar o fio ou ao aplicar o nome) a ligação ou o nome que juntaria tipos diferentes (elétrica com sinal, elétrica com mecânica…) ou que poria dois produtores de sinal na mesma rede.",
+      "Recebe a leitura de medidores com nome: um rótulo com o nome de um voltímetro (tipos Nome ou Sinais) ou de um amperímetro (Seta, ou Hall com nome) recebe esse sinal. Fontes controladas e chaves com sinal escrito dentro também citam nomes de rótulos, e o IGBT, o MOSFET e o diodo com térmica «Por rótulo» usam o mesmo nome em `thermalNet`.",
+      "No texto do modelo não existe o componente rótulo (o parser recusa `label`): dê o mesmo nome à rede em todas as portas. Ao gerar o texto a partir do diagrama, a rede recebe o nome do rótulo quando ele é um identificador válido e não é nome de terra (0, gnd).",
+      "Rótulos também nomeiam feixes de Agrupar/Separar; só feixes com as mesmas linhas, na mesma ordem, se ligam.",
+      "Tipos antigos (net_label, netlabel, th_label, goto, from) abrem como este rótulo."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Barramento por nome (texto do modelo)",
+      "text": "No diagrama, a fonte e as duas cargas podem ficar longe umas das outras, cada uma com um rótulo «bus»; no texto, a mesma ligação é escrita dando o nome `bus` à rede nas três portas.",
+      "code": "V1 = vdc(p=bus, n=0, V=48)\nR1 = resistor(p=bus, n=0, R=10)\nR2 = resistor(p=bus, n=0, R=20)"
+    },
+    {
+      "title": "Sinal distribuído",
+      "text": "Um rótulo «ref» na saída da constante e outros dois nas entradas dos ganhos equivalem, no texto, à rede `ref` usada nos três blocos.",
+      "code": "S1 = constant(y=ref, value=1)\nG1 = gain(u=ref, y=y1, K=2)\nG2 = gain(u=ref, y=y2, K=3)"
+    }
+  ],
+  "seeAlso": [
+    "voltmeter",
+    "ammeter",
+    "mux",
+    "vcontrolled"
+  ],
+  "todo": [
+    "O comentário do descritor (domains/fastsim.js) diz que a simulação confere se cada nome é usado ao menos duas vezes; não achei essa verificação em model.js. Confirmar."
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "not",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "NÃO (inversor lógico)",
+  "summary": "Inverte um sinal lógico: dá 1 quando a entrada é 0 e 0 quando a entrada é diferente de zero. Sem estado e sem parâmetros.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "sinal (entrada)",
+      "var": "lógico 0/1, inteiro ou real; escalar ou vetor (largura N); complexo não é aceito",
+      "unit": "adimensional",
+      "text": "Entrada. Qualquer valor diferente de zero conta como verdadeiro (1, 0,5, −3…); só o zero exato é falso. NaN conta como falso.",
+      "example": "u=q"
+    },
+    {
+      "id": "y",
+      "kind": "sinal (saída)",
+      "var": "lógico 0/1 (bool), mesma largura de u",
+      "unit": "adimensional",
+      "text": "Negação de $u$, elemento a elemento.",
+      "example": "y=qn"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = \\begin{cases} 1, & u_i = 0 \\\\ 0, & u_i \\ne 0 \\end{cases}",
+      "text": "Avaliado a cada passo, sem memória. Com vetor, elemento a elemento."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "equations": [],
+    "notes": [
+      "Passagem direta e sem estado: um laço só de blocos lógicos sem atraso é recusado como laço algébrico; use um `delay` ou um `latch` para guardar estado.",
+      "Com eventos de comutação, o instante exato de um comparador continua valendo através do `not` até o gate de uma chave.",
+      "O critério «≠ 0 é verdadeiro» é o mesmo do bloco `logic`; o `latch` e o tempo morto usam outro limiar (≥ 0,5). Na dúvida, gere o sinal lógico com um comparador.",
+      "Diferença com o `logic`: no `not` um NaN vale falso (saída 1); no `logic` um NaN vale verdadeiro (NaN ≠ 0).",
+      "Se a entrada é um sinal discreto, a saída herda a taxa (também é discreta)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Pulso complementar",
+      "text": "O comparador dá q = 1 enquanto a senoide é positiva; o `not` dá o complemento qn.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=z, value=0)\nCMP1 = compare(a=v, b=z, y=q, op='>')\nN1 = not(u=q, y=qn)\nP1 = probe(u=qn, name='qn')"
+    }
+  ],
+  "seeAlso": [
+    "logic",
+    "compare",
+    "latch",
+    "deadtime"
+  ],
+  "todo": []
+}

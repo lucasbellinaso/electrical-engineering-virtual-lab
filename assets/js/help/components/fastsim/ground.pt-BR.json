@@ -10,22 +10,39 @@
     {
       "id": "p",
       "kind": "elétrica",
-      "text": "Ponto de ligação ao nó de referência."
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Ponto de ligação. A rede ligada a ele passa a ser o nó de referência, com $v = 0$.",
+      "example": "p=g (ou simplesmente use o nó 0 na netlist)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v_{\\text{rede}} = 0",
+      "text": "Todas as redes ligadas a um Terra são o mesmo nó de referência «0» do motor; os nomes 0, gnd e GND na netlist também são esse nó."
     }
   ],
   "variations": {},
   "common": {
     "params": {},
     "notes": [
+      "Vários símbolos de Terra no mesmo diagrama são todos o mesmo nó: o Terra não tem nome, e ligar dois Terras equivale a um fio entre eles.",
       "Se uma região isolada do circuito não tiver referência, a simulação para com o erro FASTSIM_MISSING_REFERENCE e o editor seleciona os componentes da região. Ligue um Terra a ela, ou uma resistência alta (por exemplo 100 MΩ) ao terra, o que introduz uma pequena fuga explícita. Nada é inserido automaticamente.",
-      "Fontes de corrente ideais, acoplamentos magnéticos, comandos e medidores de tensão não fornecem referência."
+      "Fontes de corrente ideais, acoplamentos magnéticos (transformadores, indutores acoplados), comandos e medidores de tensão não fornecem referência: o secundário de um transformador precisa do seu próprio Terra.",
+      "É o terra elétrico. Os domínios mecânico e térmico têm referências próprias (mech_ground e thermal_ground)."
     ]
   },
+  "examples": [
+    {
+      "title": "Terra num nó com nome",
+      "text": "O Terra G1 faz da rede g a referência; é o mesmo que escrever n=0 na fonte e no resistor.",
+      "code": "V1 = vdc(p=a, n=g, V=5)\nR1 = resistor(p=a, n=g, R=100, measure='vi')\nG1 = ground(p=g)"
+    }
+  ],
   "seeAlso": [
     "vdc",
-    "resistor"
+    "resistor",
+    "transformer"
   ],
-  "todo": [
-    "Confirmar se há mais de um Terra no mesmo circuito e como o editor trata Terras de nomes diferentes."
-  ]
+  "todo": []
 }

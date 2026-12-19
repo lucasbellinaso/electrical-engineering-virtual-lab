@@ -1,0 +1,113 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "gearbox",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Gearbox (engrenagens)",
+  "summary": "Transmissão ideal por engrenagens: impõe uma relação fixa entre as velocidades dos eixos e conserva a potência (só há perda no atrito viscoso B). A «Topologia» escolhe par em linha ou a 90°, divisor de três eixos ou trem planetário/diferencial. Na analogia do motor é um transformador ideal.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo de entrada",
+      "unit": "rad/s",
+      "text": "Eixo de entrada (no planetário, a engrenagem solar). Nos pares, é o eixo rápido quando N > 1. O atrito B atua neste eixo.",
+      "example": "p=motor"
+    },
+    {
+      "id": "n",
+      "kind": "mecânica",
+      "var": "velocidade angular do eixo de saída",
+      "unit": "rad/s",
+      "text": "Eixo de saída (no planetário, o braço porta-satélites). Na topologia 90° o pino sai por baixo; o modelo é o mesmo da 180°.",
+      "example": "n=carga"
+    },
+    {
+      "id": "q",
+      "kind": "mecânica",
+      "var": "velocidade angular do terceiro eixo",
+      "unit": "rad/s",
+      "text": "Só aparece nas topologias «Divisor (3 eixos)» (segunda saída) e «Planetário / diferencial» (coroa, a engrenagem anelar). Para segurar a coroa, ligue este pino à carcaça.",
+      "example": "q=coroa"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "angle": "«Topologia» (o nome do parâmetro ficou da primeira versão). «180° (em linha)» e «90°»: par de engrenagens entre p e n; as duas são o mesmo modelo, só muda o desenho e a posição do pino n. «Divisor (3 eixos)»: o eixo p aciona n pela relação N e q pela relação N₂. «Planetário / diferencial»: trem epicicloidal com p = solar, n = braço e q = coroa, pela razão ρ.",
+      "ratio": {
+        "text": "«Relação N (entrada : saída)»: $\\omega_p = N\\,\\omega_n$. N > 1 é redutor (a saída gira mais devagar e com mais torque); N < 1 é multiplicador. Precisa ser maior que zero. Não aparece no planetário.",
+        "example": "4"
+      },
+      "ratio2": {
+        "text": "Só no divisor: relação do eixo p para o terceiro eixo, $\\omega_p = N_2\\,\\omega_q$. Precisa ser maior que zero.",
+        "example": "2"
+      },
+      "rho": {
+        "text": "Só no planetário: razão entre o número de dentes da coroa e o da solar, $\\rho = Z_{\\text{coroa}}/Z_{\\text{solar}}$. Precisa ser maior que zero (valores típicos de 1,5 a 12; ρ = 1 é o diferencial de rodas iguais).",
+        "example": "3"
+      },
+      "invert": "Nos pares e no divisor: «Sim» inverte o sentido de giro da saída (par externo de engrenagens, $\\omega_n$ com sinal trocado). «Não»: mesmo sentido (par com engrenagem intermediária ou trem em linha). Não aparece no planetário.",
+      "B": {
+        "text": "Atrito viscoso do conjunto de engrenagens, referido ao eixo de entrada p, em N·m·s/rad. 0 = sem perdas (transmissão ideal); precisa ser ≥ 0.",
+        "example": "0.01"
+      },
+      "measure": "«Medição» gravada no Workspace sem mudar o diagrama: «w» grava a velocidade do eixo de entrada `p` como `W_<id>`, em rad/s."
+    },
+    "equations": [
+      {
+        "tex": "\\omega_p = s\\,N\\,\\omega_n, \\qquad T_n = s\\,N\\,T_p, \\qquad s = \\begin{cases} +1 & \\text{invert = não} \\\\ -1 & \\text{invert = sim} \\end{cases}",
+        "text": "Par (180° ou 90°). $T_p$ é o torque que o eixo p entrega às engrenagens e $T_n$ o que as engrenagens entregam ao eixo n. A potência se conserva: $\\omega_p T_p = \\omega_n T_n$. Na rede é um transformador ideal (elemento XF) entre os dois eixos e a carcaça."
+      },
+      {
+        "tex": "J_{\\text{ref}} = J_p + \\frac{J_n}{N^2}, \\qquad B_{\\text{ref}} = B_p + \\frac{B_n}{N^2}",
+        "text": "Consequência útil: vista do eixo p, uma inércia (ou atrito) do lado n aparece dividida por $N^2$."
+      },
+      {
+        "tex": "\\omega_p = s\\,N\\,\\omega_n = s\\,N_2\\,\\omega_q, \\qquad T_p = s\\left(\\frac{T_n}{N} + \\frac{T_q}{N_2}\\right)",
+        "text": "Divisor (3 eixos): duas relações fixas a partir do eixo p, cada uma um transformador ideal. O torque de entrada se divide entre as duas saídas e a potência se conserva: $\\omega_p T_p = \\omega_n T_n + \\omega_q T_q$."
+      },
+      {
+        "tex": "\\omega_p + \\rho\\,\\omega_q = (1 + \\rho)\\,\\omega_n",
+        "text": "Planetário / diferencial (equação de Willis), com p = solar, n = braço, q = coroa. Implementado como $\\omega_p - \\omega_n = -\\rho\\,(\\omega_q - \\omega_n)$ (transformador ideal de razão $-\\rho$ entre solar e coroa, com o braço como referência). Coroa presa ($\\omega_q = 0$): $\\omega_n = \\omega_p/(1+\\rho)$, um redutor de relação $1+\\rho$."
+      },
+      {
+        "tex": "T_q = \\rho\\,T_p, \\qquad T_n = (1 + \\rho)\\,T_p",
+        "text": "Torques no planetário: $T_p$ e $T_q$ entram no trem pelos eixos solar e coroa e $T_n$ sai pelo braço (proporções 1 : ρ : 1+ρ, soma nula). Com a coroa presa, a carcaça faz o torque $\\rho\\,T_p$ de reação."
+      },
+      {
+        "tex": "T_B = B\\,\\omega_p",
+        "text": "Atrito das engrenagens, aplicado ao eixo p contra a carcaça (resistor $1/B$ da rede). É a única perda: não há rendimento percentual, folga nem rigidez dos dentes."
+      }
+    ],
+    "notes": [
+      "Engrenagens transmitem torque nos dois sentidos: a carga também pode acionar o motor (frenagem regenerativa).",
+      "As relações precisam ser maiores que zero; o sentido de giro só se troca com `invert`.",
+      "Inércias dos dois lados da engrenagem formam um só eixo rígido para o motor, que aplica a regularização descrita na página da inércia (constante de tempo de um passo mecânico).",
+      "Os fios mecânicos não fazem curva no editor: para virar um eixo, use a topologia 90°."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Redutor 4:1 com inércia refletida",
+      "text": "2 N·m no eixo rápido, carga de 8 kg·m² depois de uma redução 4:1 (refletida: 0,5 kg·m²). Em 1 s o eixo rápido gira a 4 rad/s e a carga a 1 rad/s; o medidor depois da engrenagem lê 8 N·m ($N\\cdot T_p$).",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nGB1 = gearbox(p=a, n=c, ratio=4)\nTQF1 = torque_meter(p=c, n=d, T=tq)\nJM1 = inertia(p=d, J=8)\nSPM1 = speed_meter(p=a, w=w1)\nSPM2 = speed_meter(p=d, w=w2)"
+    },
+    {
+      "title": "Par externo com atrito",
+      "text": "Mesmo redutor com `invert` e atrito de 1 N·m·s/rad no eixo rápido: a carga gira no sentido contrário e o eixo rápido tende a 2 rad/s com constante de tempo $J_{ref}/B$ = 0,5 s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nGB1 = gearbox(p=a, n=b, ratio=4, invert='yes', B=1)\nJM1 = inertia(p=b, J=8)\nSPM1 = speed_meter(p=a, w=w1)\nSPM2 = speed_meter(p=b, w=w2)"
+    }
+  ],
+  "seeAlso": [
+    "inertia",
+    "torque_meter",
+    "speed_meter",
+    "bearing",
+    "transformer"
+  ],
+  "todo": [
+    "No modelo de texto o pino q ainda não é aceito (o parser não trata `angle` como parâmetro que muda os pinos): divisor e planetário só podem ser montados pelo editor. Por isso esta página não tem exemplo de texto dessas topologias."
+  ]
+}

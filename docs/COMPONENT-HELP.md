@@ -1,6 +1,6 @@
 # Ajuda por componente (Fast Sim)
 
-Estado: implementado para o Fast Sim (12 componentes em rascunho); o Spice usa a mesma estrutura quando tiver página própria.
+Estado: implementado para o Fast Sim (92 páginas em rascunho, cobrindo os 135 tipos, e 5 tutoriais de funções); o Spice usa a mesma estrutura quando tiver página própria.
 
 ## Visão geral
 
@@ -9,6 +9,23 @@ Estado: implementado para o Fast Sim (12 componentes em rascunho); o Spice usa a
 - **Página:** `experiments/fast-sim/help.html` (`help.js`, `help.css`, textos de interface em `help-locales.json`). Casca comum com o EEVL Scripts: `assets/css/help.css` e `assets/js/help/shell.js` (busca, idioma, tema, copiar, menu).
 - **Conteúdo:** `assets/js/help/components/fastsim/<tipo>.<idioma>.json` (esquema `eevl-help-component/0-draft`) e `index.json` (páginas e lista `referencesRequired`). Em en/es, arquivos `<tipo>.en.json` e `<tipo>.es.json`; enquanto não existirem, a página mostra o texto em português com um aviso.
 - **Fatos vêm do descritor.** Unidade, valor padrão e opções de cada parâmetro são lidos de `fastsimDomain.types` (`domains/fastsim.js`) na hora de montar a página; o JSON só explica. Rótulos de parâmetros e de tipos são os do inspetor (`locales.json` do editor).
+
+## Equações, pinos, exemplos e tutoriais
+
+- **Equações** (`equations`: lista de `{tex, text}`) na página, em `common` ou em cada variação: o modelo que o motor realmente
+  implementa, tirado do código (`assets/js/fastsim/model.js`, `network.js`, `devices.js`, `blocks.js`, `engine.js`), nunca de
+  memória. A página desenha o LaTeX com o KaTeX local (`assets/vendor/katex/`, por DOM, sem HTML em texto, sob a mesma CSP); sem
+  o KaTeX, mostra o código LaTeX. Nos textos, matemática em linha vai entre cifrões (`$v_p - v_n$`).
+- **Pinos** (`ports`): além de `id`, `kind` e `text`, cada pino diz `var` (tipo de variável: nó elétrico, real escalar, vetor de
+  largura N, lógico 0/1…), `unit` e `example`. Uma variação pode ter `ports` próprios.
+- **Parâmetros**: a explicação é texto ou `{text, example}` (valor digitado no inspetor, como `[1 2 1]`).
+- **Exemplos** (`examples`: `{title, text, code}`): `code` é netlist do modelo de texto ([FAST-SIM-TEXT.md](FAST-SIM-TEXT.md)); o
+  teste passa cada exemplo pelo `parseModelText`.
+- **Pendências** (`todo`): o que não foi confirmado no código aparece na página como «A conferir (rascunho)».
+- **Tutoriais das funções** (Comparar, Análises: FFT, THD, medidas, frequência): `assets/js/help/tutorials/fastsim/<id>.<idioma>.json`
+  (esquema `eevl-help-tutorial/0-draft`: `title`, `summary`, `where`, `keywords`, `sections[]` com `title`, `text`, `steps`,
+  `items`, `equations`, `code` em EEVL Scripts e `notes`; `seeAlso`; `todo`) e `index.json` (ordem didática). Âncora `#u-<id>`.
+  O teste compila todo o LaTeX no KaTeX e passa o código pelo parser do EEVL Scripts.
 
 ## Endereços
 
@@ -29,4 +46,4 @@ Só entra referência verificada pelo autor do conteúdo (título, autores, ano 
 
 ## O que o teste cobre e o que ainda falta
 
-`tests/component-help.test.mjs`: índice igual aos arquivos; tipo, variações, parâmetros e portas existem no descritor; o seletor bate com `levels`, com o parâmetro `level` ou com a família; toda âncora usada pelo botão existe; registro de referências e BibTeX; CSP e ausência de código dinâmico na página; textos de interface completos nas três línguas. A lista de tipos ainda sem página e de parâmetros ainda sem explicação sai como diagnóstico do teste. Ainda não é exigido que todo tipo tenha página (hoje 21 dos 129 tipos do descritor estão cobertos).
+`tests/component-help.test.mjs`: índice igual aos arquivos; tipo, variações, parâmetros e portas existem no descritor; o seletor bate com `levels`, com o parâmetro `level` ou com a família; toda âncora usada pelo botão existe; registro de referências e BibTeX; CSP e ausência de código dinâmico na página; textos de interface completos nas três línguas. A lista de tipos ainda sem página e de parâmetros ainda sem explicação sai como diagnóstico do teste. O teste também compila no KaTeX todas as equações e a matemática em linha, passa os exemplos pelo parser do modelo de texto e confere os tutoriais (índice, esquema, código do EEVL Scripts, links). O teste exige que todo tipo do descritor tenha página; os parâmetros ainda sem explicação saem como diagnóstico.

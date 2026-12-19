@@ -1,0 +1,231 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "transformer3ph",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Transformador trifásico",
+  "summary": "Banco de três transformadores monofásicos (uma perna por fase), com primário, secundário e terciário opcional ligados em estrela (Y) ou triângulo (Δ). Cada perna usa o modelo do transformador de 2 ou 3 enrolamentos; o núcleo pode ser independente por fase ou compartilhado (indutância de sequência zero $l_{m0}$).",
+  "selector": {
+    "kind": "level",
+    "note": "Lista «Nível do modelo» do inspetor: 1 ideal ou 2 com magnetização, dispersão e perdas (padrão). O número de enrolamentos por fase, as ligações e o desenho são parâmetros comuns."
+  },
+  "ports": [
+    {
+      "id": "A",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Fase A do primário, terminal com ponto da perna a. Em Y, o enrolamento da perna a fica entre A e N; em Δ, entre A e B.",
+      "example": "A=A"
+    },
+    {
+      "id": "B",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Fase B do primário (perna b: B–N em Y, B–C em Δ).",
+      "example": "B=B"
+    },
+    {
+      "id": "C",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Fase C do primário (perna c: C–N em Y, C–A em Δ).",
+      "example": "C=C"
+    },
+    {
+      "id": "N",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Neutro do primário; só existe com conn1 = Y. Solto, é um nó interno flutuante (os três enrolamentos se juntam nele).",
+      "example": "N=0"
+    },
+    {
+      "id": "a",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Fase a do secundário, mesma regra de ligação com conn2.",
+      "example": "a=x"
+    },
+    {
+      "id": "b",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Fase b do secundário.",
+      "example": "b=y"
+    },
+    {
+      "id": "c",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Fase c do secundário.",
+      "example": "c=z"
+    },
+    {
+      "id": "n",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Neutro do secundário; só existe com conn2 = Y.",
+      "example": "n=0"
+    },
+    {
+      "id": "t1",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Fase 1 do terciário; só com windings = 3 (pinos t1, t2, t3, ligação conn3).",
+      "example": "t1=u"
+    },
+    {
+      "id": "t2",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Fase 2 do terciário; só com windings = 3.",
+      "example": "t2=v"
+    },
+    {
+      "id": "t3",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Fase 3 do terciário; só com windings = 3.",
+      "example": "t3=w"
+    },
+    {
+      "id": "tn",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Neutro do terciário; só com windings = 3 e conn3 = Y.",
+      "example": "tn=0"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{Y:}\\; v_{j,k} = v_{X_k} - v_{N_j} \\qquad\\quad \\Delta\\text{:}\\; v_{j,k} = v_{X_k} - v_{X_{k+1}}, \\qquad (X_1, X_2, X_3) = (A, B, C),\\; X_4 = X_1",
+      "text": "Tensão do enrolamento $j$ (1 primário, 2 secundário, 3 terciário) na perna $k$, com os nomes das fases do lado correspondente (A B C, a b c ou t1 t2 t3). Em Y o enrolamento vai da fase ao neutro; em Δ, da fase $k$ à fase seguinte."
+    },
+    {
+      "tex": "\\frac{v_{1,k}}{n_1} = \\frac{v_{2,k}}{n_2} = \\frac{v_{3,k}}{n_3}, \\qquad n_1\\, i_{1,k} + n_2\\, i_{2,k} + n_3\\, i_{3,k} = 0",
+      "text": "Cada perna no nível 1 (sem o termo 3 quando há dois enrolamentos): $n_1 : n_2$ é a relação de um enrolamento, não a relação entre tensões de linha. No nível 2 entram $r$, $\\ell$, $L_m$ e $r_{par}$ como no transformador monofásico."
+    },
+    {
+      "tex": "\\text{Yd: } \\hat V_{an} = \\frac{1}{\\sqrt{3}}\\,\\frac{n_2}{n_1}\\,\\hat V_{AN}\\,\\angle{-30^\\circ} \\qquad\\quad \\text{Dy: } \\hat V_{an} = \\sqrt{3}\\,\\frac{n_2}{n_1}\\,\\hat V_{AN}\\,\\angle{+30^\\circ}",
+      "text": "Consequência das ligações acima para sequência positiva (b atrasa a de 120°), no nível ideal: no Yd a tensão de fase equivalente do secundário atrasa 30° da do primário; no Dy adianta 30°. Yy e Dd não defasam. Conferido por simulação com a fonte trifásica."
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "transformer3ph",
+      "label": "1 — Ideal: relação de transformação",
+      "summary": "Cada perna é um transformador ideal de relação $n_1 : n_2$ (e $n_3$): sem estados, sem magnetização e sem perdas. r, ll, lm, lm0 e rpar ficam escondidos e são ignorados.",
+      "params": {},
+      "examples": [
+        {
+          "title": "Defasagem do Yd",
+          "text": "Primário em Y com neutro solto, secundário em Δ e carga em estrela aterrada. `V_Rx` (tensão de linha a–b do secundário) fica em fase com a tensão de fase A do primário; `V_R1` (fase a ao terra) atrasa 30° e vale $1/\\sqrt{3}$ dela.",
+          "code": "VS = vsine3p(a=A, an=0, b=B, bn=0, c=C, cn=0, Vpk=100, f=50)\nT1 = transformer3ph(A=A, B=B, C=C, a=x, b=y, c=z, conn1='Y', conn2='D', level='ideal', n1=1, n2=1)\nRx = resistor(p=x, n=y, R=100, measure='v')\nR1 = resistor(p=x, n=0, R=10, measure='v')\nR2 = resistor(p=y, n=0, R=10)\nR3 = resistor(p=z, n=0, R=10)"
+        }
+      ],
+      "notes": [
+        "Dois lados ou mais em Δ sem nenhuma impedância série (nível ideal, ou r = 0 e ll = 0) deixam indeterminada a corrente que circula nos triângulos: a compilação recusa com uma mensagem. Use o nível 2 com r > 0 ou ll > 0 em algum enrolamento.",
+        "Um lado em Δ com o neutro de outro lado em Y ligado ao terra (por exemplo Y aterrado–Δ) também deixa a corrente de sequência zero indeterminada no nível ideal: o motor responde «rede singular». Deixe esse neutro solto, use o nível 2 com r ou ll, ou aterre por uma impedância."
+      ]
+    },
+    "equivalent": {
+      "type": "transformer3ph",
+      "label": "2 — Magnetização, dispersão e perdas",
+      "summary": "Cada perna é o transformador equivalente (resistência e dispersão em série em cada enrolamento, $L_m \\parallel r_{par}$ referido ao enrolamento 1). Com $l_{m0} > 0$ as magnetizações das três pernas ficam acopladas por um núcleo comum.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\mathbf{L}_m = \\begin{bmatrix} a & b & b \\\\ b & a & b \\\\ b & b & a \\end{bmatrix}, \\qquad a = \\frac{l_{m0} + 2\\, l_m}{3}, \\qquad b = \\frac{l_{m0} - l_m}{3}",
+          "text": "Com $l_{m0} > 0$, as indutâncias de magnetização das três pernas formam esta matriz simétrica (indutâncias mútuas $b$ entre pernas). Assim a sequência positiva vê $a - b = l_m$ e a sequência zero vê $a + 2b = l_{m0}$. Só muda o resultado com sequência zero (carga desequilibrada, neutro, triângulos); em regime equilibrado nada muda."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Abaixador Dy aterrado",
+          "text": "Primário em Δ, secundário em Y com neutro no terra, $n_1 : n_2 = 1 : 0{,}1$. Pelo Dy, o pico de fase do secundário fica perto de $\\sqrt{3} \\cdot 311 \\cdot 0{,}1 \\approx 54$ V, um pouco menos pelas quedas em r e ll.",
+          "code": "VS = vsine3p(a=A, an=0, b=B, bn=0, c=C, cn=0, Vpk=311, f=60)\nT1 = transformer3ph(A=A, B=B, C=C, a=x, b=y, c=z, n=0, conn1='D', conn2='Y', level='equivalent', n1=1, n2=0.1, r1=0.5, r2=0.005, ll1=1e-3, ll2=1e-5, lm=2, rpar=1e5)\nRL1 = resistor(p=x, n=0, R=1, measure='vi')\nRL2 = resistor(p=y, n=0, R=1)\nRL3 = resistor(p=z, n=0, R=1)"
+        }
+      ],
+      "notes": [
+        "Modelo simétrico: as três colunas são iguais; núcleos de cinco colunas não são representados. Sem saturação nem histerese.",
+        "lm0 só vale no nível 2; no nível ideal é ignorado."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "level": "Nível do modelo (no inspetor, a lista «Nível do modelo» no topo do formulário): 1 ideal ou 2 com magnetização, dispersão e perdas (padrão). Os campos que não valem no nível ficam escondidos e são ignorados.",
+      "windings": "Enrolamentos por fase: dois (primário e secundário) ou três (acrescenta o terciário, com pinos t1 t2 t3 e tn). Com três, cada perna é um transformador de três enrolamentos e o desenho é sempre o de três círculos.",
+      "conn1": "Ligação do primário: Y (estrela; cada enrolamento da fase ao neutro N) ou Δ (triângulo; da fase k à fase k+1, sem pino N).",
+      "conn2": "Ligação do secundário, mesma regra (neutro n).",
+      "conn3": "Ligação do terciário (só com windings = 3; neutro tn).",
+      "symbolStyle": "Desenho (só com dois enrolamentos): pernas, uma por fase, ou dois círculos sobrepostos. Cada desenho tem posições de pino próprias; os fios acompanham. Não muda o modelo.",
+      "connIcon": "Ícone da ligação de cada lado: desenhado (Y e Δ) ou sem ícone. Só desenho; segue conn1/conn2, não os muda.",
+      "n1": {
+        "text": "Espiras de cada enrolamento do primário. Só a razão com n2 (e n3) importa; maior que 0.",
+        "example": "1"
+      },
+      "n2": {
+        "text": "Espiras de cada enrolamento do secundário; maior que 0. É a relação de um enrolamento: para igualar tensões de linha de um Y e um Δ use, por exemplo, n2 = 1/√3 no Y.",
+        "example": "0.1"
+      },
+      "n3": "Espiras de cada enrolamento do terciário (só com windings = 3); maior que 0.",
+      "r1": {
+        "text": "Nível 2: resistência série de cada enrolamento do primário, em Ω; ≥ 0.",
+        "example": "0.5"
+      },
+      "r2": {
+        "text": "Nível 2: resistência série de cada enrolamento do secundário, em Ω; ≥ 0.",
+        "example": "0.005"
+      },
+      "r3": "Nível 2: resistência série de cada enrolamento do terciário (só com windings = 3); ≥ 0.",
+      "ll1": {
+        "text": "Nível 2: dispersão de cada enrolamento do primário, em H; ≥ 0. Recebe 1 GΩ em paralelo (regularização) quando > 0.",
+        "example": "1e-3"
+      },
+      "ll2": {
+        "text": "Nível 2: dispersão de cada enrolamento do secundário, em H; ≥ 0.",
+        "example": "1e-5"
+      },
+      "ll3": "Nível 2: dispersão de cada enrolamento do terciário (só com windings = 3); ≥ 0.",
+      "lm": {
+        "text": "Nível 2: indutância de magnetização de sequência positiva de cada perna, referida ao enrolamento 1. 0 desativa a magnetização.",
+        "example": "2"
+      },
+      "lm0": {
+        "text": "Nível 2: indutância de magnetização de sequência zero, referida ao enrolamento 1. 0 (padrão) = pernas independentes (banco de três unidades ou núcleo envolvente). Valor > 0 acopla as pernas por um núcleo comum (por exemplo, três colunas, em que o fluxo de sequência zero fecha pelo ar); exige lm > 0. $l_{m0} = l_m$ equivale a pernas independentes.",
+        "example": "0.05"
+      },
+      "rpar": {
+        "text": "Nível 2: resistência de perdas no núcleo de cada perna, em paralelo com lm; 0 desativa. Não é a resistência do fio (padrão 100 MΩ). Positiva abaixo de 1 kΩ gera aviso.",
+        "example": "1e5"
+      }
+    },
+    "notes": [
+      "Ao trocar uma ligação para Δ, o pino de neutro daquele lado some do símbolo e um fio ligado a ele é removido (o desfazer o devolve).",
+      "Cada lado isolado galvanicamente precisa da sua referência (terra, neutro aterrado ou ligação a outra parte aterrada); o acoplamento magnético não dá referência.",
+      "Não tem a opção de medida (measure): use voltímetros, amperímetros ou a medida das cargas."
+    ]
+  },
+  "seeAlso": [
+    "transformer",
+    "vsine",
+    "isine"
+  ],
+  "todo": [
+    "Confirmar se Yd e Dy devem ser nomeados também pelo índice horário (Yd1, Dy11) no texto, depois de revisar a convenção com o professor.",
+    "docs/FAST-SIM.md ainda cita o antigo parâmetro ideal (ideal=auto/false) nos parágrafos do trifásico; o código usa level."
+  ]
+}

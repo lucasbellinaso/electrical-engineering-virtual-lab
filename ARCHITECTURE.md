@@ -349,13 +349,14 @@ sinais tipados do Fast Sim — está em [docs/SHARED-COMPONENTS.md](docs/SHARED-
 
 ## SISO: referência e reutilização
 
-`simulators/control-systems/siso/app.html` permanece a aplicação integrada; o original
-de referência continua em `Control Systems/`, com hashes em `docs/provenance.json`.
+`simulators/control-systems/siso/` é a aplicação integrada e, desde 19/12/2026, evolui
+(`app.html`, `app.js`, `model.js`, núcleo compartilhado); o original de referência continua
+em `Control Systems/`, com hash em `docs/provenance.json` (`adaptations`).
 O [inventário confirmado](docs/SISO.md) distingue funções numéricas de funções ligadas
 à UI. Extrair, generalizar, adaptar convenções, testar e migrar progressivamente,
 comparando comportamento antes/depois. Não criar outro app que duplique o SISO.
-O núcleo já reúne funções extraídas e ampliadas, com contratos e testes próprios;
-o SISO integrado ainda conserva suas implementações internas. As funções ainda não
+O núcleo já reúne funções extraídas e ampliadas, com contratos e testes próprios,
+e o SISO integrado as usa, com regressão contra o original. As funções ainda não
 extraídas estão identificadas em [docs/SISO.md](docs/SISO.md). Interface funcional
 e regressão numérica não provam validação científica completa.
 

@@ -128,6 +128,8 @@ export function amplitudeSpectrum(x, fs, { window = 'rect', nfft, detrend = true
   const n = x.length;
   if (n < 2) throw new RangeError('o sinal precisa de ao menos 2 amostras.');
   if (!(fs > 0) || !Number.isFinite(fs)) throw new RangeError('a taxa de amostragem fs deve ser finita e positiva.');
+  // too many samples for the FFT: say so in terms of the signal (the message about nfft confused when nfft was not given)
+  if (n > MAX_POINTS * 2) throw new RangeError(`o sinal tem ${n} amostras, acima do limite de ${MAX_POINTS * 2} da FFT; encurte a janela com 'tstart' (ou 'tend') ou grave menos pontos (decimação maior).`);
   const nf = nfft === undefined ? n : nfft;
   if (!Number.isInteger(nf) || nf < n || nf > MAX_POINTS * 2) throw new RangeError(`nfft deve ser um inteiro entre ${n} (número de amostras) e ${MAX_POINTS * 2}.`);
   let mean = 0;
@@ -240,7 +242,9 @@ export function windowMeasures(t, x, opts = {}) {
 }
 
 /**
- * Frequência do sinal. method 'zerocross' (padrão): cruzamentos ascendentes pela média da janela, com histerese de 5% do pico a pico
+ * Frequência do sinal. method 'zerocross' (padrão): cruzamentos ascendentes pela média da janela, com histerese de 25% do pico a pico
+ * (com 5% uma ondulação rápida acima de ~11% da fundamental rearmava o detector e contava cruzamentos dela; com 25% só uma ondulação maior que a própria
+ * fundamental faz isso)
  * e interpolação linear; f = (cruzamentos - 1)/(último - primeiro). 'fft': pico do espectro (janela Hann, sem DC) refinado por parábola.
  * Devolve { f, T, crossings } (f = NaN se não há ao menos 2 cruzamentos / um pico).
  */
@@ -261,7 +265,7 @@ export function signalFrequency(t, x, { tstart, tend, method = 'zerocross' } = {
   }
   if (method !== 'zerocross') throw new RangeError("method deve ser 'zerocross' ou 'fft'.");
   const m = windowMeasures(w.t, w.x);
-  const hys = 0.05 * m.pp;
+  const hys = 0.25 * m.pp;
   if (!(hys > 0)) return { f: NaN, T: NaN, crossings: 0 };
   const lo = m.mean - hys;
   const cross = []; let armed = w.x[0] < m.mean;

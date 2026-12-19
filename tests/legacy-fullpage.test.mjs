@@ -5,7 +5,8 @@ import {readFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
 const read=path=>readFile(new URL(path,root),'utf8');
 const catalog=JSON.parse(await read('data/simulators.json'));
-const legacy=catalog.filter(item=>item.version?.startsWith('original-'));
+// O SISO evolui desde 19/12/2026 (versão própria), mas mantém a página com tradução sobreposta até ter i18n nativo.
+const legacy=catalog.filter(item=>item.version?.startsWith('original-')||item.id==='siso-design');
 
 test('Legacy full-page button opens the translated wrapper mode, not the raw original',async()=>{
  assert.equal(legacy.length,6);
