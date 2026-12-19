@@ -653,7 +653,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 1. Aprovar ou não a direção **A** (editor próprio + Reveal.js como motor trocável, após L3) como linha de base do planejamento.
 2. O **idioma do conteúdo** de uma aula (um idioma por aula? traduções por slide?) e o das ferramentas.
 3. Escolha do **formato textual** (JSON canônico, texto em linhas, Markdown com blocos) e do nome/extensão.
-4. Inclusão no MVP de **slides mestres e temas**, ou só um tema padrão.
+4. **Slides mestres e modelos (layouts):** manter fora do MVP, como proposto (9.1.5), já que os **temas** entram na primeira versão (item 11)?
 5. Prioridade do **Canvas infinito** (posterior ao modelo de slides?).
 6. Se o Lecture ficará na **plataforma principal** ou terá catálogo próprio (a PR atual não altera o catálogo).
 7. Política para **vídeos** (vinculados, tamanho máximo) e para **recursos de terceiros** em aulas distribuídas.
