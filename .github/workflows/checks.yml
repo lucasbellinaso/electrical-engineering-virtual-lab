@@ -150,7 +150,9 @@ jobs:
         env:
           BENCH_REPS: '2'
           BENCH_JSON: artifacts/benchmark/script-studio.json
-        run: node scripts/bench-script-studio.mjs "declarada real"
+        run: |
+          mkdir -p artifacts/benchmark
+          node scripts/bench-script-studio.mjs "declarada real"
       - uses: actions/upload-artifact@v4
         with:
           name: script-studio-benchmark-smoke

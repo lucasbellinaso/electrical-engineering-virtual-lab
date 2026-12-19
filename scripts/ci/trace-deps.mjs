@@ -1,6 +1,7 @@
 // Loaded with --import in every Node process of a traced test run (main only; scripts/run-ci-tests.mjs sets NODE_OPTIONS).
 // Records which repository files each test file loads, reads or lists, and how long it ran, for audit-test-deps.mjs.
 // Processes started by a test inherit its name through EEVL_CI_TRACE_OWNER; the test runner itself records nothing.
+import {randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import module from 'node:module';
 import {relative, resolve, sep} from 'node:path';
@@ -57,6 +58,7 @@ if (dir && owner) {
   process.on('exit', () => {
     const entry = {owner, self, modules: hooks, seconds: self ? (performance.now() - started) / 1000 : null,
       reads: [...reads].sort(), lists: [...lists].sort()};
-    try { fs.writeFileSync(resolve(dir, `${process.pid}-${threadId}.json`), JSON.stringify(entry)); } catch { /* best effort */ }
+    // Unique name: the groups run on different machines, where process ids repeat, and their traces are merged.
+    try { fs.writeFileSync(resolve(dir, `${process.pid}-${threadId}-${randomUUID()}.json`), JSON.stringify(entry)); } catch { /* best effort */ }
   });
 }
