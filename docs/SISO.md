@@ -107,6 +107,25 @@ ilimitado, `null` se a malha for instável); `step` (só se estável: `overshoot
 estabilidade, margens, sobressinal, acomodação e polos de malha fechada).
 A ferramenta de AI Connection para o SISO ainda não foi criada; esta API é a base para ela.
 
+### Exemplos, Nyquist/Nichols e layout (19/12/2026)
+
+- **Exemplos no topo** (botão "Exemplos", como no EEVL Scripts e no Fast Sim): dez configurações completas
+  (planta, controlador, requisitos e, no buck paramétrico, parâmetros), todas com malha fechada estável e
+  margem de fase acima de 20° (conferido pelo teste de navegador). Substituem o seletor de planta da aba
+  Planta. Link direto: `app.html?example=<id>` (por exemplo, `dc-motor-lead`).
+- **Nyquist e Nichols** sob demanda: o botão "Abrir Nyquist e Nichols", à esquerda da unidade de
+  frequência, mostra um cartão acima do Bode com T(jω) (ω > 0 contínuo, ω < 0 tracejado, ponto −1 e círculo
+  unitário) e o diagrama de Nichols (fase × módulo, pontos críticos em −180° + k·360°, 0 dB), ambos na grade
+  de frequências do Bode e com a família de plantas em traço fino. A faixa do Nyquist vai até 1,5 vez o maior
+  |T| ≤ 20 (mínimo ±2); ramos que vão ao infinito (integradores) saem da área.
+- **Painel lateral ajustável:** o divisor entre o painel de configurações e os gráficos pode ser arrastado
+  (ou movido com as setas do teclado); a largura fica guardada neste navegador.
+- **Sem WebGL** (por exemplo, aceleração de hardware desligada no Edge), o lugar das raízes usa SVG com até
+  8000 pontos em vez de `scattergl`, que mostrava "WebGL is not supported".
+- **Entrada direta:** a página do SISO abre em página inteira (sem a apresentação prévia), mantendo a barra do
+  EEVL com idioma, tema, preparo offline e o botão do apresentador; o catálogo abre o SISO em nova aba
+  (campo `newTab` em `data/simulators.json`).
+
 ### Interação direta nos gráficos (19/12/2026)
 
 - **Lugar das raízes:** arrastar um polo ou zero do controlador muda a linha correspondente da tabela: fator

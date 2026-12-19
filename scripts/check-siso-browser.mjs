@@ -69,7 +69,11 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
 const base = `http://127.0.0.1:${port}`;
 const metricsReady = `document.querySelectorAll('#metrics .metric').length > 0 && !!document.querySelector('#plotBode .main-svg')`;
 // Seleciona um exemplo e aguarda dois quadros de animação (o cálculo roda em requestAnimationFrame).
-const pickPreset = (i) => `(async()=>{const s=document.getElementById('preset');s.value='${i}';s.dispatchEvent(new Event('change'));for(let k=0;k<3;k++)await new Promise(r=>requestAnimationFrame(r));const m={};for(const d of document.querySelectorAll('#metrics .metric'))m[d.querySelector('.lbl').textContent]=d.querySelector('b').textContent;return {m, rest:document.getElementById('infoCL').innerText+'\\n'+document.getElementById('codeM').textContent};})()`;
+const readOut = `const m={};for(const d of document.querySelectorAll('#metrics .metric'))m[d.querySelector('.lbl').textContent]=d.querySelector('b').textContent;return {m, rest:document.getElementById('infoCL').innerText+'\\n'+document.getElementById('codeM').textContent};`;
+// Original: escolhe o exemplo de planta e devolve os campos da planta e as saídas. Integrado: aplica os mesmos
+// campos pela API (o integrado trocou o seletor de planta pelo menu de exemplos completos).
+const pickPreset = (i) => `(async()=>{const s=document.getElementById('preset');s.value='${i}';s.dispatchEvent(new Event('change'));for(let k=0;k<3;k++)await new Promise(r=>requestAnimationFrame(r));const plant={};for(const [id,key] of [['domain','domain'],['Ts','Ts'],['pnum','num'],['pden','den'],['pdelay','delay'],['pade','pade'],['fnum','fnum'],['fden','fden']])plant[key]=document.getElementById(id).value;${readOut.replace('return {m,', 'return {plant, m,')}})()`;
+const applyPlant = (plant) => `(async()=>{const s=window.siso; s.reset(); const p=${JSON.stringify('PLANT')}; s.setPlant(JSON.parse(p)); for(let k=0;k<3;k++)await new Promise(r=>requestAnimationFrame(r)); ${readOut}})()`;
 
 try {
   const ref = await open(base + encodeURI(ORIGINAL)), app = await open(`${base}/simulators/control-systems/siso/app.html`);
@@ -77,10 +81,12 @@ try {
 
   await check('métricas, polos e código MATLAB iguais ao original em todos os exemplos', async () => {
     // Os exemplos do original vêm primeiro; os acrescentados depois (por exemplo, o buck paramétrico) não têm referência.
-    const n = await ref.ev(`document.querySelectorAll('#preset option').length - 1`);
+    const n = await ref.ev(`document.querySelectorAll('#preset option').length - 1`);   // exemplos de planta do original
     assert(n >= 10, `exemplos: ${n}`);
     for (let i = 0; i < n; i++) {
-      const a = await app.ev(pickPreset(i)), b = await ref.ev(pickPreset(i));
+      const b = await ref.ev(pickPreset(i));
+      const plant = { ...b.plant, Ts: Number(b.plant.Ts), pade: Number(b.plant.pade) };
+      const a = await app.ev(applyPlant().replace('"PLANT"', JSON.stringify(JSON.stringify(plant))));
       // Métricas novas do integrado (tipo, constantes de erro) não existem no original.
       for (const [k, v] of Object.entries(b.m)) {
         // O integrado acrescenta o aviso "não acomodou" ao erro lido antes da acomodação.
@@ -190,6 +196,38 @@ try {
     await dragTo(g0, g1);
     const k1 = await app.ev('window.siso.getConfig().ctrl.kdb');
     assert(Math.abs(k1 - k0 - 10) < 0.3, `ganho: ${k0} → ${k1}`);
+  });
+
+  await check('exemplos do topo: todos carregam, com malha fechada estável; ?example= abre um exemplo', async () => {
+    const r = await app.ev(`(async()=>{const btn=document.getElementById('btnExamples'); const out=[];
+      const n=document.querySelectorAll('#exMenu button').length;
+      for(let i=0;i<n;i++){ btn.click(); document.querySelectorAll('#exMenu button')[i].click(); for(let k=0;k<3;k++)await new Promise(r=>requestAnimationFrame(r));
+        const res=window.siso.getResults(); out.push({name:document.querySelectorAll('#exMenu button')[i].firstChild.textContent, ok:res.ok, st:res.stability, pm:res.margins.phaseDeg}); }
+      return out;})()`);
+    assert(r.length >= 10, `exemplos: ${r.length}`);
+    for (const e of r) assert(e.ok && e.st === 'stable' && (e.pm === null || e.pm > 20), `${e.name}: ${JSON.stringify(e)}`);
+    const other = await open(`${base}/simulators/control-systems/siso/app.html?example=dc-motor-lead`); await other.until(metricsReady);
+    const den = await other.ev(`window.siso.getConfig().plant.den`);
+    assert(den === 's(0.5s + 1)', den);
+    other.close();
+  });
+
+  await check('Nyquist e Nichols sob demanda, painel lateral ajustável e lugar das raízes sem WebGL', async () => {
+    const r = await app.ev(`(async()=>{const card=document.getElementById('cardNyq'); const hidden0=card.hidden;
+      document.getElementById('btnNyq').click(); for(let k=0;k<3;k++)await new Promise(r=>requestAnimationFrame(r));
+      const nyq=document.getElementById('plotNyq').data.map(d=>d.name), nic=document.getElementById('plotNic').data.map(d=>d.name);
+      // ponto crítico e curva: o primeiro ponto da curva de Nyquist vale T(jω) na menor frequência do Bode
+      const tr=document.getElementById('plotNyq').data.find(d=>d.name==='T, ω > 0');
+      document.getElementById('btnNyq').click();
+      const aside=document.querySelector('aside'), w0=aside.getBoundingClientRect().width, sp=document.getElementById('splitter');
+      sp.focus(); for(let k=0;k<3;k++) sp.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+      const w1=aside.getBoundingClientRect().width;
+      const rlType=document.getElementById('plotRL').data.find(d=>d.name==='lugar das raízes').type;
+      return {hidden0, hidden1:card.hidden, nyq, nic, n:tr.x.length, w0, w1, rlType, webgl:/WebGL/.test(document.getElementById('plotRL').innerText)};})()`);
+    assert(r.hidden0 && r.hidden1, 'cartão de Nyquist deve começar e terminar oculto');
+    assert(r.nyq.includes('ponto crítico −1') && r.nyq.includes('T, ω < 0') && r.nic.includes('T'), JSON.stringify(r));
+    assert(Math.abs(r.w1 - r.w0 - 60) < 2, `largura do painel: ${r.w0} → ${r.w1}`);
+    assert(r.rlType === 'scatter' && !r.webgl, `sem WebGL o lugar usa SVG: ${r.rlType}`);
   });
 
   await check('link #c= da configuração atual reabre a mesma configuração', async () => {

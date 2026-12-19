@@ -18,7 +18,7 @@ function renderCategories() {
 }
 function card(s) {
   const available = s.status === 'available' && safePath(s.path);
-  return `<article class="sim-card ${available ? '':'is-planned'}"><div class="card-art"><img src="${safePath(s.thumbnail)}" alt="" loading="lazy" width="480" height="230"><span class="status ${available ? 'available':''}">${available ? '<span class="live-dot"></span>':''}${t(s.status)}</span></div><div class="card-body"><div class="card-category">${escape(categoryName(s.category))}</div><h3>${escape(localized(s.title))}</h3><p>${escape(localized(s.description))}</p><div class="card-tags"><span>▥ ${t(s.difficulty)}</span><span>${s.languages.length ? s.languages.map(languageLabel).join(' / ') : t('notDefined')}</span></div><div class="card-footer">${available ? `<a class="open-link" href="${safePath(s.path)}">${t('openSimulator')} <span aria-hidden="true">↗</span></a>` : `<span class="planned-label">${t('awaitingFiles')}</span>`}<span class="validation" title="${escape(t('experimentalHelp'))}">${t(s.validation[0] || 'noValidation')}</span></div>${available && !s.languages.includes(language) ? `<p class="language-note">${escape(languageAvailability(s.languages))}</p>` : ''}</div></article>`;
+  return `<article class="sim-card ${available ? '':'is-planned'}"><div class="card-art"><img src="${safePath(s.thumbnail)}" alt="" loading="lazy" width="480" height="230"><span class="status ${available ? 'available':''}">${available ? '<span class="live-dot"></span>':''}${t(s.status)}</span></div><div class="card-body"><div class="card-category">${escape(categoryName(s.category))}</div><h3>${escape(localized(s.title))}</h3><p>${escape(localized(s.description))}</p><div class="card-tags"><span>▥ ${t(s.difficulty)}</span><span>${s.languages.length ? s.languages.map(languageLabel).join(' / ') : t('notDefined')}</span></div><div class="card-footer">${available ? `<a class="open-link" href="${safePath(s.path)}"${s.newTab ? ' target="_blank" rel="noopener"' : ''}>${t('openSimulator')} <span aria-hidden="true">↗</span></a>` : `<span class="planned-label">${t('awaitingFiles')}</span>`}<span class="validation" title="${escape(t('experimentalHelp'))}">${t(s.validation[0] || 'noValidation')}</span></div>${available && !s.languages.includes(language) ? `<p class="language-note">${escape(languageAvailability(s.languages))}</p>` : ''}</div></article>`;
 }
 function render() {
   renderCategories();
@@ -29,7 +29,7 @@ function render() {
   $('#results-count').textContent = t('resultCount',{count:formatNumber(filtered.length),total:formatNumber(catalog.length)});
   $('#available-count').textContent = t('availableCount',{count:formatNumber(catalog.filter(s => s.status === 'available').length)});
   const recent = catalog.filter(s => s.status === 'available').sort((a,b) => b.created.localeCompare(a.created)).slice(0,3);
-  $('#recent').innerHTML = recent.map(s => `<a class="recent-item" href="${safePath(s.path)}"><img src="${safePath(s.thumbnail)}" alt="" width="150" height="85"><div><span class="eyebrow">${escape(categoryName(s.category))}</span><h3>${escape(localized(s.title))}</h3><span>${new Intl.DateTimeFormat(language,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(s.created))} · ${t(s.validation[0] || 'noValidation')}</span></div><span aria-hidden="true">↗</span></a>`).join('');
+  $('#recent').innerHTML = recent.map(s => `<a class="recent-item" href="${safePath(s.path)}"${s.newTab ? ' target="_blank" rel="noopener"' : ''}><img src="${safePath(s.thumbnail)}" alt="" width="150" height="85"><div><span class="eyebrow">${escape(categoryName(s.category))}</span><h3>${escape(localized(s.title))}</h3><span>${new Intl.DateTimeFormat(language,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(s.created))} · ${t(s.validation[0] || 'noValidation')}</span></div><span aria-hidden="true">↗</span></a>`).join('');
 }
 function setupFeatured() {
   const slides = ['script-studio','siso-design','mrac-design'].map(id => catalog.find(s => s.id === id && s.status === 'available')).filter(Boolean);
@@ -44,6 +44,7 @@ function setupFeatured() {
     categoryLabel.textContent = 'EEVL / ' + categoryName(slide.category).toLocaleUpperCase(language);
     $('#featured-image').src = safePath(slide.id === 'siso-design' ? 'assets/images/control-lab.svg' : slide.thumbnail);
     $('#featured-link').href = safePath(slide.path);
+    if (slide.newTab) { $('#featured-link').target = '_blank'; $('#featured-link').rel = 'noopener'; } else { $('#featured-link').removeAttribute('target'); $('#featured-link').removeAttribute('rel'); }
     pause.textContent = paused ? '▶' : 'Ⅱ';
     pause.setAttribute('aria-pressed', String(paused));
     pause.setAttribute('aria-label', t(paused ? 'featuredResume' : 'featuredPause'));

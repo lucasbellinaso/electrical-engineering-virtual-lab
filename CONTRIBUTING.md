@@ -83,6 +83,8 @@ Os textos abaixo ilustram o formato completo. Ajuste `languages` à implementaç
 }
 ```
 
+O campo opcional `newTab: true` faz o catálogo abrir o aplicativo em nova aba.
+
 Para registros `planned`, use `path: null`, versão nula e validação vazia; não apresente recursos planejados como disponíveis. Títulos, descrições e palavras-chave do catálogo podem ter traduções em espanhol independentemente dos idiomas efetivos do app. Consulte o contrato vigente em [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/I18N.md](docs/I18N.md).
 
 ## Dependências para uso offline

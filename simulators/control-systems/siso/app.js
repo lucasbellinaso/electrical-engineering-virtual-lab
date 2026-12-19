@@ -55,20 +55,33 @@ const DIST_TYPES = {
   'P-PWL':    { label: 'PWL periódica', f: false, rate: false, t: '0, 0.5, 1', a: '0, 1, 0', desc: 'PWL periódica; período = último tempo.' },
   'noise':    { label: 'ruído',    f: true,  rate: true,  t: '0',    a: '0.05',   desc: 'Ruído gaussiano: amplitude = desvio padrão; Freq = banda do filtro passa-baixas de 1ª ordem.' },
 };
-const PRESETS = [
-  { name: '2ª ordem: 1/(s² + s + 1)', domain: 'c', num: '1', den: 's^2 + s + 1' },
-  { name: '1ª ordem: 1/(s + 1)', domain: 'c', num: '1', den: 's + 1' },
-  { name: 'Motor CC (posição): 1/(s(0,5s + 1))', domain: 'c', num: '1', den: 's(0.5s + 1)' },
-  { name: 'Três polos: 1/(s + 1)³', domain: 'c', num: '1', den: '(s + 1)^3' },
-  { name: 'Fase não mínima: (1 − s)/((s + 1)(s + 2))', domain: 'c', num: '1 - s', den: '(s + 1)(s + 2)' },
-  { name: 'Instável: 1/(s − 1)', domain: 'c', num: '1', den: 's - 1' },
-  { name: 'Com atraso: e^(−0,5s)/(s + 1)', domain: 'c', num: '1', den: 's + 1', delay: 0.5 },
-  { name: 'Conversor buck (LC): 48/(LCs² + (L/R)s + 1)', domain: 'c', num: '48', den: '1e-3*100e-6 s^2 + 1e-3/10 s + 1' },
-  { name: 'ZOH: 1/(s + 1), Ts = 0,1 s', domain: 'zoh', num: '1', den: 's + 1', Ts: 0.1 },
-  { name: 'Discreto: 0,1/(z − 0,9), Ts = 0,1 s', domain: 'd', num: '0.1', den: 'z - 0.9', Ts: 0.1 },
-  { name: 'Buck paramétrico: Vin/(L·C s² + (L/R) s + 1), com variações', domain: 'c', num: 'Vin', den: 'L*C s^2 + L/R s + 1',
+// Exemplos completos (menu "Exemplos" do topo): planta, controlador, requisitos e, quando houver, parâmetros.
+// Os campos omitidos usam a configuração inicial. Abrir por link: app.html?example=<id>.
+const EXAMPLES = [
+  { id: 'second-order-pi', name: 'Segunda ordem com PI', desc: '1/(s² + s + 1), zero do PI no polo dominante',
+    plant: { domain: 'c', num: '1', den: 's^2 + s + 1' }, ctrl: { rows: [{ type: 'integrator' }, { type: 'real zero', w: 1 }], kdb: 0 } },
+  { id: 'dc-motor-lead', name: 'Motor CC (posição) com avanço de fase', desc: '1/(s(0,5s + 1)), zero em 2 rad/s e polo em 20 rad/s',
+    plant: { domain: 'c', num: '1', den: 's(0.5s + 1)' }, ctrl: { rows: [{ type: 'real zero', w: 2 }, { type: 'real pole', w: 20 }], kdb: 20 } },
+  { id: 'three-poles-pi', name: 'Três polos com PI', desc: '1/(s + 1)³ com ganho reduzido',
+    plant: { domain: 'c', num: '1', den: '(s + 1)^3' }, ctrl: { rows: [{ type: 'integrator' }, { type: 'real zero', w: 0.5 }], kdb: -6 } },
+  { id: 'nonminimum-phase', name: 'Fase não mínima com PI', desc: '(1 − s)/((s + 1)(s + 2)): limite de banda pelo zero no semiplano direito',
+    plant: { domain: 'c', num: '1 - s', den: '(s + 1)(s + 2)' }, ctrl: { rows: [{ type: 'integrator' }, { type: 'real zero', w: 1 }], kdb: -6 } },
+  { id: 'unstable-pi', name: 'Planta instável estabilizada por PI', desc: '1/(s − 1): com ganho suficiente, o PI estabiliza a planta',
+    plant: { domain: 'c', num: '1', den: 's - 1' }, ctrl: { rows: [{ type: 'integrator' }, { type: 'real zero', w: 0.5 }], kdb: 12 } },
+  { id: 'delay-pi', name: 'Planta com atraso e PI', desc: 'e^(−0,5s)/(s + 1): margem de fase limitada pelo atraso',
+    plant: { domain: 'c', num: '1', den: 's + 1', delay: 0.5 }, ctrl: { rows: [{ type: 'integrator' }, { type: 'real zero', w: 1 }], kdb: -3 } },
+  { id: 'buck-pid', name: 'Conversor buck (LC) com PID', desc: '48/(LCs² + (L/R)s + 1): zeros complexos na ressonância',
+    plant: { domain: 'c', num: '48', den: '1e-3*100e-6 s^2 + 1e-3/10 s + 1' },
+    ctrl: { rows: [{ type: 'integrator' }, { type: 'complex zero', w: 3162, zeta: 0.5 }, { type: 'real pole', w: 30000 }], kdb: -6 } },
+  { id: 'buck-parametric', name: 'Buck paramétrico com variações', desc: 'Vin/(L·C s² + (L/R) s + 1): família de 16 plantas (vértices)',
+    plant: { domain: 'c', num: 'Vin', den: 'L*C s^2 + L/R s + 1' },
     params: [ { name: 'L', nom: 1e-3, min: 0.8e-3, max: 1.2e-3 }, { name: 'C', nom: 100e-6, min: 80e-6, max: 120e-6 },
-              { name: 'R', nom: 10, min: 5, max: 20 }, { name: 'Vin', nom: 48, min: 40, max: 56 } ] },
+              { name: 'R', nom: 10, min: 5, max: 20 }, { name: 'Vin', nom: 48, min: 40, max: 56 } ],
+    ctrl: { rows: [{ type: 'integrator' }, { type: 'complex zero', w: 3162, zeta: 0.5 }, { type: 'real pole', w: 30000 }], kdb: -6 } },
+  { id: 'zoh-pi', name: 'Planta amostrada (ZOH) com PI discreto', desc: '1/(s + 1) com Ts = 0,1 s',
+    plant: { domain: 'zoh', num: '1', den: 's + 1', Ts: 0.1 }, ctrl: { rows: [{ type: 'integrator' }, { type: 'real zero', w: 1 }], kdb: 0 } },
+  { id: 'discrete-pi', name: 'Planta discreta com PI', desc: '0,1/(z − 0,9), Ts = 0,1 s, zero sobre o polo da planta',
+    plant: { domain: 'd', num: '0.1', den: 'z - 0.9', Ts: 0.1 }, ctrl: { rows: [{ type: 'integrator' }, { type: 'real zero', w: 1.0536 }], kdb: 0 } },
 ];
 
 const state = {
@@ -500,7 +513,9 @@ function plotRL() {
     const pts = R.family.members.flatMap((m) => m.cl);
     tr.push({ x: pts.map((p) => p[0]), y: pts.map((p) => p[1]), type: 'scatter', mode: 'markers', name: 'polos MF (família)', marker: { size: 5, color: 'rgba(106,76,226,0.35)' }, hovertemplate: 'σ = %{x:.4g}<br>ω = %{y:.4g}<extra>família</extra>' });
   }
-  tr.push({ x: LOC.xs, y: LOC.ys, customdata: LOC.ks, type: 'scattergl', mode: 'markers', marker: { size: 3, color: COLORS.T }, name: 'lugar das raízes', hovertemplate: 'σ = %{x:.4g}<br>ω = %{y:.4g}<br>K = %{customdata:.1f} dB<extra></extra>' });
+  let lx = LOC.xs, ly = LOC.ys, lk = LOC.ks;
+  if (!HAS_WEBGL && lx.length > 8000) { const st = Math.ceil(lx.length / 8000); const keep = (a) => a.filter((_, i) => i % st === 0); lx = keep(lx); ly = keep(ly); lk = keep(lk); }
+  tr.push({ x: lx, y: ly, customdata: lk, type: HAS_WEBGL ? 'scattergl' : 'scatter', mode: 'markers', marker: { size: 3, color: COLORS.T }, name: 'lugar das raízes', hovertemplate: 'σ = %{x:.4g}<br>ω = %{y:.4g}<br>K = %{customdata:.1f} dB<extra></extra>' });
   const pz = (list, sym, color, name) => tr.push({ x: list.map(r => r[0]), y: list.map(r => r[1]), type: 'scatter', mode: 'markers', name, marker: { symbol: sym, size: 11, color, line: { color, width: 2 } }, hovertemplate: `${name}<br>%{x:.4g} + j%{y:.4g}<extra></extra>` });
   pz(P.poles.concat(P.padePoles, P.fpoles), 'x-thin-open', COLORS.Gp, 'polos Gp·Gf');
   pz(P.zeros.concat(P.padeZeros, P.fzeros), 'circle-open', COLORS.Gp, 'zeros Gp·Gf');
@@ -798,6 +813,125 @@ function renderDistRows() {
   });
 }
 
+/* ------------------------- exemplos, Nyquist/Nichols, painel ajustável ------------------------- */
+function loadExample(ex) {
+  const base = structuredClone(DEFAULT_CONFIG);
+  const cfg = mergeConfig(base, {
+    plant: { ...base.plant, delay: 0, Ts: 0.1, fnum: '1', fden: '1', ...ex.plant },
+    ctrl: { ...base.ctrl, sign: 1, ...ex.ctrl },
+    req: { ...base.req, ...(ex.req || {}) },
+    params: { rows: ex.params || [] },
+  });
+  applyConfig(cfg);
+}
+function bindExamplesUI() {
+  const btn = document.getElementById('btnExamples'), menu = document.getElementById('exMenu');
+  menu.innerHTML = EXAMPLES.map((ex, i) => `<button role="menuitem" data-i="${i}">${esc(ex.name)}<small>${esc(ex.desc)}</small></button>`).join('');
+  const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('click', () => { const open = menu.hidden; menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); if (open) menu.querySelector('button')?.focus(); });
+  menu.addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (!b) return; close(); loadExample(EXAMPLES[Number(b.dataset.i)]); });
+  menu.addEventListener('keydown', (e) => {
+    const items = [...menu.querySelectorAll('button')], k = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { close(); btn.focus(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); items[(k + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(k - 1 + items.length) % items.length].focus(); }
+  });
+  document.addEventListener('click', (e) => { if (!menu.hidden && !e.target.closest('.exwrap')) close(); });
+}
+/** ?example=<id> abre um exemplo (links compartilháveis, como no EEVL Scripts). */
+function exampleFromQuery() {
+  const id = new URLSearchParams(location.search).get('example');
+  const ex = id && EXAMPLES.find((x) => x.id === id);
+  if (ex) loadExample(ex);
+}
+
+let nyqOpen = false;
+function bindNyquistUI() {
+  const btn = document.getElementById('btnNyq');
+  btn.addEventListener('click', () => {
+    nyqOpen = !nyqOpen;
+    btn.setAttribute('aria-pressed', String(nyqOpen));
+    btn.textContent = nyqOpen ? 'Fechar Nyquist e Nichols' : 'Abrir Nyquist e Nichols';
+    document.getElementById('cardNyq').hidden = !nyqOpen;
+    if (nyqOpen) { plotNyquist(); document.getElementById('cardNyq').scrollIntoView({ block: 'nearest' }); }
+  });
+}
+// Nyquist: T(jω) (ou T(e^{jωTs}) até Nyquist) na grade do Bode, ω > 0 contínuo e o ramo espelhado (ω < 0)
+// tracejado; ponto crítico −1. Nichols: fase (°) × módulo (dB) com o ponto (−180°, 0 dB). Família em traço fino.
+function plotNyquist() {
+  if (!nyqOpen || !R.bode) return;
+  const f = fu();
+  const toC = (v) => { const m = Math.pow(10, v.db / 20), a = v.ph * Math.PI / 180; return [m * Math.cos(a), m * Math.sin(a)]; };
+  const T = R.bode.T.map(toC);
+  const finite = T.filter(([x, y]) => isFinite(x) && isFinite(y));
+  // faixa: até 1,5× o maior módulo entre os pontos com |T| ≤ 20, no mínimo 2 (o ponto −1 sempre visível)
+  const mags = finite.map(([x, y]) => Math.hypot(x, y)).filter((m) => m <= 20);
+  const Rr = Math.min(20, Math.max(2, 1.5 * (mags.length ? Math.max(...mags) : 1)));
+  const tr = [];
+  if (R.family && R.family.count) {
+    const ms = R.family.members.map((m) => m.bode.map(toC));
+    tr.push({ ...joinCurves(ms.map((c) => c.map((p) => p[0])), ms.map((c) => c.map((p) => p[1]))), type: 'scatter', mode: 'lines', name: 'T (família)', line: FAM_LINE, hoverinfo: 'skip' });
+  }
+  const fx = R.bode.w.map((w) => w * f);
+  tr.push({ x: T.map((p) => p[0]), y: T.map((p) => p[1]), customdata: fx, type: 'scatter', mode: 'lines', name: 'T, ω > 0', line: { color: COLORS.T, width: 2 }, hovertemplate: `Re = %{x:.4g}<br>Im = %{y:.4g}<br>f = %{customdata:.4g} ${fuLabel()}<extra></extra>` });
+  tr.push({ x: T.map((p) => p[0]), y: T.map((p) => -p[1]), type: 'scatter', mode: 'lines', name: 'T, ω < 0', line: { color: COLORS.T, width: 1, dash: 'dash' }, hoverinfo: 'skip' });
+  tr.push({ x: [-1], y: [0], type: 'scatter', mode: 'markers', name: 'ponto crítico −1', marker: { symbol: 'x', size: 11, color: COLORS.bad || '#c62828' }, hovertemplate: '−1<extra></extra>' });
+  const circ = Array.from({ length: 121 }, (_, i) => 2 * Math.PI * i / 120);
+  const lay = {
+    ...baseLayout('Diagrama de Nyquist (malha aberta T)'),
+    xaxis: { ...AX, range: [-Rr, Rr], title: { ...AX.title, text: 'real' }, zeroline: true },
+    yaxis: { ...AX, range: [-Rr, Rr], title: { ...AX.title, text: 'imaginário' }, scaleanchor: 'x', scaleratio: 1, zeroline: true },
+    shapes: [{ type: 'path', path: 'M ' + circ.map((a) => `${Math.cos(a).toFixed(4)},${Math.sin(a).toFixed(4)}`).join(' L ') + ' Z', xref: 'x', yref: 'y', line: { color: '#bbb', width: 1, dash: 'dot' } }],
+  };
+  Plotly.react('plotNyq', tr, lay, PCFG);
+  const ntr = [];
+  if (R.family && R.family.count) {
+    const ms = R.family.members;
+    ntr.push({ ...joinCurves(ms.map((m) => m.bode.map((v) => v.ph)), ms.map((m) => m.bode.map((v) => v.db))), type: 'scatter', mode: 'lines', name: 'T (família)', line: FAM_LINE, hoverinfo: 'skip' });
+  }
+  ntr.push({ x: R.bode.T.map((v) => v.ph), y: R.bode.T.map((v) => v.db), customdata: fx, type: 'scatter', mode: 'lines', name: 'T', line: { color: COLORS.T, width: 2 }, hovertemplate: `fase = %{x:.4g}°<br>módulo = %{y:.4g} dB<br>f = %{customdata:.4g} ${fuLabel()}<extra></extra>` });
+  const phs = R.bode.T.map((v) => v.ph).filter(isFinite), dbs = R.bode.T.map((v) => v.db).filter(isFinite);
+  const crit = [];
+  for (let lv = -180 - 360 * 4; lv <= 540; lv += 360) if (lv >= Math.min(...phs) - 90 && lv <= Math.max(...phs) + 90) crit.push(lv);
+  ntr.push({ x: crit, y: crit.map(() => 0), type: 'scatter', mode: 'markers', name: 'ponto crítico (−180°, 0 dB)', marker: { symbol: 'x', size: 11, color: '#c62828' }, hovertemplate: '%{x}°, 0 dB<extra></extra>' });
+  const dlo = Math.max(Math.min(...dbs), Math.max(...dbs) - 160);
+  Plotly.react('plotNic', ntr, {
+    ...baseLayout('Diagrama de Nichols (malha aberta T)'),
+    xaxis: { ...AX, title: { ...AX.title, text: 'fase (°)' }, dtick: 45 },
+    yaxis: { ...AX, title: { ...AX.title, text: 'módulo (dB)' }, range: [dlo - 5, Math.max(...dbs) + 5] },
+  }, PCFG);
+}
+
+const ASIDE_KEY = 'eevl-siso-aside-width';
+function setAsideWidth(px) {
+  const w = Math.round(Math.min(Math.max(px, 300), Math.max(320, window.innerWidth * 0.7)));
+  document.querySelector('main').style.setProperty('--aside-w', w + 'px');
+  return w;
+}
+function resizePlots() { for (const id of ['plotBode', 'plotRL', 'plotStep', 'plotDist', 'plotNyq', 'plotNic']) { const gd = document.getElementById(id); if (gd && gd.data) Plotly.Plots.resize(gd); } }
+function bindSplitter() {
+  const sp = document.getElementById('splitter'), aside = document.querySelector('aside');
+  try { const v = Number(localStorage.getItem(ASIDE_KEY)); if (v > 0) setAsideWidth(v); } catch { /* armazenamento indisponível */ }
+  const save = (w) => { try { localStorage.setItem(ASIDE_KEY, String(w)); } catch { /* sem armazenamento */ } };
+  let raf2 = 0;
+  sp.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.classList.add('active');
+    const x0 = e.clientX, w0 = aside.getBoundingClientRect().width;
+    const move = (ev) => { setAsideWidth(w0 + ev.clientX - x0); if (!raf2) raf2 = requestAnimationFrame(() => { raf2 = 0; resizePlots(); }); };
+    const up = () => { sp.classList.remove('active'); sp.removeEventListener('pointermove', move); sp.removeEventListener('pointerup', up); save(Math.round(aside.getBoundingClientRect().width)); resizePlots(); };
+    sp.addEventListener('pointermove', move); sp.addEventListener('pointerup', up);
+  });
+  sp.addEventListener('keydown', (e) => {   // teclado: setas mudam a largura em 20 px
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const w = setAsideWidth(aside.getBoundingClientRect().width + (e.key === 'ArrowRight' ? 20 : -20));
+    save(w); resizePlots();
+  });
+}
+// Sem WebGL (por exemplo, aceleração de hardware desligada no navegador), o lugar das raízes usa SVG
+// com no máximo 8000 pontos, em vez de 'scattergl', que mostraria "WebGL is not supported".
+const HAS_WEBGL = (() => { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl'))); } catch { return false; } })();
+
 /* ------------------------- interação direta nos gráficos ------------------------- */
 // Lugar das raízes: arrastar um polo ou zero do controlador muda a linha correspondente da tabela (real: ω;
 // complexo: ωn e ζ; integrador, derivador e z⁻¹ ficam fixos); clicar perto do lugar escolhe o K daquele
@@ -988,7 +1122,7 @@ function run() {
     analyze();
     banner('');
     renderTexts(); renderMetrics();
-    plotBode(); plotRL(); plotStep(); plotDist();
+    plotBode(); plotRL(); plotStep(); plotDist(); plotNyquist();
     setMsg('distMsg', R.dist.msg);
     if (lvl >= LV_CTRL) {
       document.querySelectorAll('#distRows .distdesc').forEach((td, i) => {
@@ -1015,17 +1149,6 @@ function bindPlantUI() {
     el.addEventListener('change', () => { s[key] = el.value; updatePlantVis(); schedule(LV_PLANT); });
   }
   updatePlantVis();
-  const pre = document.getElementById('preset');
-  PRESETS.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p.name; pre.appendChild(o); });
-  pre.addEventListener('change', () => {
-    const p = PRESETS[pre.value]; if (!p) return;
-    Object.assign(s, { domain: p.domain, num: p.num, den: p.den, delay: p.delay || 0, Ts: p.Ts || s.Ts, fnum: '1', fden: '1' });
-    state.params.rows = structuredClone(p.params || []);   // exemplo sem parâmetros limpa a tabela
-    renderParams();
-    for (const [id, key] of Object.entries(map)) document.getElementById(id).value = s[key];
-    updatePlantVis(); schedule(LV_PLANT);
-    pre.value = '';
-  });
 }
 /* ------------------------- UI: parâmetros variáveis ------------------------- */
 const TRASH = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4M6.7 6.5v5M9.3 6.5v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1310,5 +1433,7 @@ window.siso = api;
 /* ------------------------- início ------------------------- */
 loadFromHash();
 bindGlobalUI(); bindPlantUI(); bindParamsUI(); bindCtrlUI(); bindReqUI(); bindDistUI(); bindPlotInteraction();
+bindExamplesUI(); bindNyquistUI(); bindSplitter();
+exampleFromQuery();
 setupProjects();
 schedule(LV_PLANT);

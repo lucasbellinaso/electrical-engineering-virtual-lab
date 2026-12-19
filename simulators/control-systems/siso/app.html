@@ -25,7 +25,18 @@
   input, select { font: inherit; padding: 3px 5px; border: 1px solid var(--border); border-radius: 4px; background: #fff; }
   input[type=number] { width: 90px; }
   input.err, select.err { border-color: var(--bad); background: #fff3f3; }
-  main { display: grid; grid-template-columns: 480px 1fr; min-height: calc(100vh - 50px); }
+  main { display: grid; grid-template-columns: var(--aside-w, 480px) 6px 1fr; min-height: calc(100vh - 50px); }
+  .splitter { cursor: col-resize; background: var(--border); opacity: .5; touch-action: none; }
+  .splitter:hover, .splitter:focus-visible, .splitter.active { background: var(--accent); opacity: 1; outline: none; }
+  .exwrap { position: relative; }
+  #btnExamples { display: inline-flex; align-items: center; gap: 5px; }
+  #btnExamples svg { width: 15px; height: 15px; }
+  #exMenu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 320px; max-height: 70vh; overflow-y: auto; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.15); padding: 4px; }
+  #exMenu button { display: block; width: 100%; text-align: left; border: none; border-radius: 6px; padding: 6px 10px; background: transparent; }
+  #exMenu button:hover, #exMenu button:focus-visible { background: #eef3fb; }
+  #exMenu small { display: block; color: var(--text2); font-size: 11px; }
+  #btnNyq[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .nyqgrid { display: grid; grid-template-columns: 1fr 1fr; }
   aside { border-right: 1px solid var(--border); background: var(--panel); padding: 0 0 20px; overflow-y: auto; max-height: calc(100vh - 50px); position: sticky; top: 0; }
   .tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); background: #eceef2; position: sticky; top: 0; z-index: 2; }
   .tabs button { border: none; border-radius: 0; background: transparent; padding: 9px 11px; color: var(--text2); border-bottom: 2px solid transparent; }
@@ -101,6 +112,8 @@
   #projectBox p:empty, #projectBox [hidden] { display: none; }
   @media (max-width: 1100px) {
     main { grid-template-columns: 1fr; }
+    .splitter { display: none; }
+    .nyqgrid { grid-template-columns: 1fr; }
     aside { position: static; max-height: none; border-right: none; border-bottom: 1px solid var(--border); }
     .grid { grid-template-columns: 1fr; }
     .card.tall, .card.wide { grid-row: auto; grid-column: auto; }
@@ -110,8 +123,15 @@
 <body>
 <header>
   <h1>SISO Design App</h1>
+  <div class="exwrap">
+    <button id="btnExamples" aria-haspopup="menu" aria-expanded="false" title="Exemplos prontos: planta, controlador e requisitos">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.2c1.8-.6 3.8-.4 6 .8 2.2-1.2 4.2-1.4 6-.8v9.6c-1.8-.6-3.8-.4-6 .8-2.2-1.2-4.2-1.4-6-.8zM8 4v9.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+      <span>Exemplos</span> ▾</button>
+    <div id="exMenu" role="menu" hidden></div>
+  </div>
   <span class="sub">Projeto de controladores SISO — baseado no PythonSisoDesignApp (Prof. Lucas V. Bellinaso, UFSM)</span>
   <span class="spacer"></span>
+  <button id="btnNyq" aria-pressed="false" title="Mostra ou oculta os diagramas de Nyquist e Nichols da malha aberta">Abrir Nyquist e Nichols</button>
   <label class="sub">Frequência em
     <select id="funit"><option value="Hz">Hz</option><option value="rad">rad/s</option></select>
   </label>
@@ -175,8 +195,6 @@
     </svg>
     <div class="hint">Malha aberta: T = G<sub>c</sub>·G<sub>p</sub>·G<sub>f</sub>, com o ganho K incluído em G<sub>c</sub>. Entradas: referência r e distúrbios d<sub>u</sub>, d<sub>y</sub>, d<sub>m</sub>.</div>
 
-    <div class="field"><label for="preset">Exemplo</label>
-      <select id="preset"><option value="">— escolher um exemplo —</option></select></div>
 
     <div class="field"><label for="domain">Domínio</label>
       <select id="domain">
@@ -312,11 +330,13 @@
     <button id="copyM">Copiar MATLAB</button> <button id="copyP">Copiar Python</button>
   </section>
 </aside>
+<div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Largura do painel de configurações" tabindex="0" title="Arraste para mudar a largura do painel"></div>
 
 <section class="plots">
   <div id="banner"></div>
   <div class="metrics" id="metrics"></div>
   <div class="grid">
+    <div class="card wide" id="cardNyq" hidden><div class="nyqgrid"><div id="plotNyq" class="plot" style="height:420px"></div><div id="plotNic" class="plot" style="height:420px"></div></div></div>
     <div class="card tall"><div id="plotBode" class="plot" style="height:766px"></div></div>
     <div class="card"><div id="plotRL" class="plot" style="height:380px"></div></div>
     <div class="card"><div id="plotStep" class="plot" style="height:380px"></div></div>

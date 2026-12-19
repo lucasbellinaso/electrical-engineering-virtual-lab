@@ -1044,6 +1044,142 @@ export const messages = {
   "Nos gráficos: arraste os polos e zeros do controlador no lugar das raízes (real: frequência; complexos: frequência e amortecimento) ou na horizontal no Bode; arraste a curva de módulo de T na vertical para mudar o ganho; clique perto do lugar das raízes para escolher o K daquele ponto.": [
     "In the plots: drag the controller poles and zeros in the root locus (real: frequency; complex: frequency and damping) or horizontally in the Bode plot; drag the magnitude curve of T vertically to change the gain; click near the root locus to choose the K of that point.",
     "En los gráficos: arrastre los polos y ceros del controlador en el lugar de las raíces (real: frecuencia; complejos: frecuencia y amortiguamiento) o en horizontal en el Bode; arrastre la curva de módulo de T en vertical para cambiar la ganancia; haga clic cerca del lugar de las raíces para elegir la K de ese punto."
+  ],
+  "Exemplos": [
+    "Examples",
+    "Ejemplos"
+  ],
+  "Exemplos prontos: planta, controlador e requisitos": [
+    "Ready-made examples: plant, controller and requirements",
+    "Ejemplos listos: planta, controlador y requisitos"
+  ],
+  "Abrir Nyquist e Nichols": [
+    "Open Nyquist and Nichols",
+    "Abrir Nyquist y Nichols"
+  ],
+  "Fechar Nyquist e Nichols": [
+    "Close Nyquist and Nichols",
+    "Cerrar Nyquist y Nichols"
+  ],
+  "Mostra ou oculta os diagramas de Nyquist e Nichols da malha aberta": [
+    "Shows or hides the open-loop Nyquist and Nichols diagrams",
+    "Muestra u oculta los diagramas de Nyquist y Nichols del lazo abierto"
+  ],
+  "Diagrama de Nyquist (malha aberta T)": [
+    "Nyquist diagram (open loop T)",
+    "Diagrama de Nyquist (lazo abierto T)"
+  ],
+  "Diagrama de Nichols (malha aberta T)": [
+    "Nichols diagram (open loop T)",
+    "Diagrama de Nichols (lazo abierto T)"
+  ],
+  "T, ω > 0": [
+    "T, ω > 0",
+    "T, ω > 0"
+  ],
+  "T, ω < 0": [
+    "T, ω < 0",
+    "T, ω < 0"
+  ],
+  "ponto crítico −1": [
+    "critical point −1",
+    "punto crítico −1"
+  ],
+  "ponto crítico (−180°, 0 dB)": [
+    "critical point (−180°, 0 dB)",
+    "punto crítico (−180°, 0 dB)"
+  ],
+  "módulo (dB)": [
+    "magnitude (dB)",
+    "módulo (dB)"
+  ],
+  "Largura do painel de configurações": [
+    "Width of the settings panel",
+    "Ancho del panel de configuración"
+  ],
+  "Arraste para mudar a largura do painel": [
+    "Drag to change the panel width",
+    "Arrastre para cambiar el ancho del panel"
+  ],
+  "Segunda ordem com PI": [
+    "Second order with PI",
+    "Segundo orden con PI"
+  ],
+  "1/(s² + s + 1), zero do PI no polo dominante": [
+    "1/(s² + s + 1), PI zero at the dominant pole",
+    "1/(s² + s + 1), cero del PI en el polo dominante"
+  ],
+  "Motor CC (posição) com avanço de fase": [
+    "DC motor (position) with phase lead",
+    "Motor CC (posición) con adelanto de fase"
+  ],
+  "1/(s(0,5s + 1)), zero em 2 rad/s e polo em 20 rad/s": [
+    "1/(s(0.5s + 1)), zero at 2 rad/s and pole at 20 rad/s",
+    "1/(s(0,5s + 1)), cero en 2 rad/s y polo en 20 rad/s"
+  ],
+  "Três polos com PI": [
+    "Three poles with PI",
+    "Tres polos con PI"
+  ],
+  "1/(s + 1)³ com ganho reduzido": [
+    "1/(s + 1)³ with reduced gain",
+    "1/(s + 1)³ con ganancia reducida"
+  ],
+  "Fase não mínima com PI": [
+    "Non-minimum phase with PI",
+    "Fase no mínima con PI"
+  ],
+  "(1 − s)/((s + 1)(s + 2)): limite de banda pelo zero no semiplano direito": [
+    "(1 − s)/((s + 1)(s + 2)): bandwidth limited by the right-half-plane zero",
+    "(1 − s)/((s + 1)(s + 2)): ancho de banda limitado por el cero en el semiplano derecho"
+  ],
+  "Planta instável estabilizada por PI": [
+    "Unstable plant stabilized by PI",
+    "Planta inestable estabilizada por PI"
+  ],
+  "1/(s − 1): com ganho suficiente, o PI estabiliza a planta": [
+    "1/(s − 1): with enough gain, the PI stabilizes the plant",
+    "1/(s − 1): con ganancia suficiente, el PI estabiliza la planta"
+  ],
+  "Planta com atraso e PI": [
+    "Plant with delay and PI",
+    "Planta con retardo y PI"
+  ],
+  "e^(−0,5s)/(s + 1): margem de fase limitada pelo atraso": [
+    "e^(−0.5s)/(s + 1): phase margin limited by the delay",
+    "e^(−0,5s)/(s + 1): margen de fase limitado por el retardo"
+  ],
+  "Conversor buck (LC) com PID": [
+    "Buck converter (LC) with PID",
+    "Convertidor buck (LC) con PID"
+  ],
+  "48/(LCs² + (L/R)s + 1): zeros complexos na ressonância": [
+    "48/(LCs² + (L/R)s + 1): complex zeros at the resonance",
+    "48/(LCs² + (L/R)s + 1): ceros complejos en la resonancia"
+  ],
+  "Buck paramétrico com variações": [
+    "Parametric buck with variations",
+    "Buck paramétrico con variaciones"
+  ],
+  "Vin/(L·C s² + (L/R) s + 1): família de 16 plantas (vértices)": [
+    "Vin/(L·C s² + (L/R) s + 1): family of 16 plants (vertices)",
+    "Vin/(L·C s² + (L/R) s + 1): familia de 16 plantas (vértices)"
+  ],
+  "Planta amostrada (ZOH) com PI discreto": [
+    "Sampled plant (ZOH) with discrete PI",
+    "Planta muestreada (ZOH) con PI discreto"
+  ],
+  "1/(s + 1) com Ts = 0,1 s": [
+    "1/(s + 1) with Ts = 0.1 s",
+    "1/(s + 1) con Ts = 0,1 s"
+  ],
+  "Planta discreta com PI": [
+    "Discrete plant with PI",
+    "Planta discreta con PI"
+  ],
+  "0,1/(z − 0,9), Ts = 0,1 s, zero sobre o polo da planta": [
+    "0.1/(z − 0.9), Ts = 0.1 s, zero on the plant pole",
+    "0,1/(z − 0,9), Ts = 0,1 s, cero sobre el polo de la planta"
   ]
 };
 
