@@ -234,8 +234,16 @@ function evaluate(n, env) {
       }
     }
     case 'call': {
-      if (!FN[n.callee] || n.kwargs.length) throw new NotEvaluable(n.callee);
-      return FN[n.callee](...n.args.map(ev));
+      if (FN[n.callee] && !n.kwargs.length) return FN[n.callee](...n.args.map(ev));
+      // Ron(k), M(i, j): an element of a vector or matrix parameter, counted from 1 (one value per instance of an array)
+      const arr = typeof n.callee === 'string' && !n.kwargs.length && (n.args.length === 1 || n.args.length === 2) ? env(n.callee) : undefined;
+      if (Array.isArray(arr)) {
+        const idx = n.args.map(ev), rows = Array.isArray(arr[0]) ? arr : [arr];
+        const flat = rows.length === 1 ? rows[0] : rows.every((r) => r.length === 1) ? rows.map((r) => r[0]) : null;
+        const v = idx.every(Number.isInteger) ? (idx.length === 1 ? flat?.[idx[0] - 1] : rows[idx[0] - 1]?.[idx[1] - 1]) : undefined;
+        if (typeof v === 'number') return v;
+      }
+      throw new NotEvaluable(n.callee);
     }
     case 'list': if (n.rows.length === 1 && n.rows[0].length === 1) return ev(n.rows[0][0]); throw new NotEvaluable('list');
     default: throw new NotEvaluable(n?.type ?? 'empty');

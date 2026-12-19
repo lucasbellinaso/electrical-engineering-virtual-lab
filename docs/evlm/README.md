@@ -450,8 +450,17 @@ O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.
 A vista do editor do Fast Sim é `evlmView(texto, {previous})` em `assets/js/evlm/fastsim-view.js`: o modelo desenhado, a origem de cada
 item no texto (`sources`), os nomes do texto de cada id do editor (`ids`: a instância `S(2)` é desenhada como `S_2`), os problemas nos três
 níveis e `canSimulate`. Cada texto é uma revisão (`revision`); a árvore, a IR, o diagrama e os caracteres de `sources` são da última
-revisão que pôde ser lida (`drawnRevision`). Uma edição no diagrama leva a revisão em que foi feita e é recusada se o texto já mudou
-(`checkRevision`), e com erro de sintaxe o diagrama aceita zoom, navegação e seleção, mas não edição (`editable: false`). A expansão do editor é tolerante (`expandEvlm(texto, {tolerant: true})`): dá a IR mesmo com erros de significado.
+revisão que pôde ser lida (`drawnRevision`). A vista expandida tem a sua própria contagem (`viewRevision`), que também anda quando só os
+valores mudam (`N = 4` para `N = 6`, outra variante): com o mesmo texto, a topologia pode ser outra. Uma edição no diagrama leva a revisão
+da vista em que foi feita e é recusada se o texto ou os valores já mudaram (`checkRevision`), e com erro de sintaxe o diagrama aceita zoom, navegação e seleção, mas não edição (`editable: false`). A expansão do editor é tolerante (`expandEvlm(texto, {tolerant: true})`): dá a IR mesmo com erros de significado.
+
+As edições do diagrama estão em `assets/js/evlm/edit.js`: `createEvlmDocument(texto)` dá o documento, com `view`, `setText` (edição no
+texto), `setValues(valores)` (outra vista do mesmo texto), `edit(operação, argumentos, viewRevision)` (`move`, `setParam`, `setPin`, `add`, `remove`, `addWire`, `setWire`, `removeWire`),
+`transaction([[operação, argumentos], ...], viewRevision)` (uma edição composta, como pôr um componente e ligá-lo: todos os passos ou
+nenhum, e um só passo de desfazer), `inspect(id)` (cada argumento como está escrito e o valor desta instância; num array, o modelo do `for` e quantas instâncias a edição
+muda) e `undo`/`redo`, uma só história para as duas formas de editar, que devolve o texto byte a byte. Uma edição que o texto não comporta
+é recusada com o motivo (`EvlmEditError`): religar ou apagar uma instância de array, uma expressão que não se lê, um nome repetido.
+Um parâmetro vetor indexado pela variável do `for` (`Ron=Ron_v(k)`) dá um valor por instância.
 
 Funções em `assets/js/evlm/source.js`: `sourceText`, `lineRange` (as linhas inteiras de uma declaração), `applyEdits` (trocas por
 caracteres, sem sobreposição), `argumentOf`, `indentAt` e `lineBreakOf`.

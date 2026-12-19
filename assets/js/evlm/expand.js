@@ -96,7 +96,7 @@ class ModelExpander {
       if (!s?.value.args[0] || busy.has(name)) return undefined;
       busy.add(name);
       const a = s.value.args[0];
-      const v = a.type === 'string' ? a.value : a.type === 'name' && (a.name === 'inherit' || a.name === 'continuous') ? a.name : tryEval(a, this.lookup);
+      const v = a.type === 'string' ? a.value : a.type === 'name' && (a.name === 'inherit' || a.name === 'continuous') ? a.name : a.type === 'list' ? valueOf(a, this.lookup) : tryEval(a, this.lookup);
       busy.delete(name);
       cache.set(name, v);
       return v;

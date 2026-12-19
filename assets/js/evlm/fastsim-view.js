@@ -7,9 +7,11 @@
  * where it was written (`sources`), so the editor can write its changes back to those characters (PR 6b.3). It is never printed back.
  *
  * Revisions: every text the view is asked about is one revision of the document (`revision`, counted from `previous`). The tree, the IR,
- * the diagram and every span in `sources` belong to `drawnRevision`, the last revision that could be read. A graphical edit carries the
- * revision it was made on and is refused when that is not the current one (spans of an older text point at the wrong characters), and
- * while the text has a syntax error the diagram can be zoomed, scrolled and selected but not edited (`editable: false`).
+ * the diagram and every span in `sources` belong to `drawnRevision`, the last revision that could be read. The expanded view has its own
+ * count, `viewRevision`, which also moves when only the values change (N = 4 to N = 6, another variant): the topology can change with the
+ * same text. A graphical edit carries the view revision it was made on and is refused when that is not the current one (spans and
+ * instances of an older view point at the wrong things), and while the text has a syntax error the diagram can be zoomed, scrolled and
+ * selected but not edited (`editable: false`).
  *
  * Errors come in three levels, and only the first stops the drawing:
  *   - syntax (E113): the view stays the last valid one (`stale: true`), so a half-typed line never erases the diagram;
@@ -211,18 +213,20 @@ class ViewBuilder {
  * view is `previous`, marked stale, with the new syntax problems; with no previous view, `model` is null.
  */
 /** Throws when a graphical edit was made on another revision than the view's, or while the text cannot be read. */
-export function checkRevision(view, revision) {
+export function checkRevision(view, viewRevision) {
   if (!view?.editable) throw new Error('evlm: the text has a syntax error; fix it before editing the diagram');
-  if (revision !== view.revision || view.drawnRevision !== view.revision) throw new Error(`evlm: edit made on revision ${revision}, the text is at revision ${view.revision}`);
+  if (viewRevision !== view.viewRevision || view.drawnRevision !== view.revision) throw new Error(`evlm: edit made on view revision ${viewRevision}, the view is at revision ${view.viewRevision}`);
 }
+const sameValues = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
 export function evlmView(text, { lang = 'pt-BR', values, previous = null, revision } = {}) {
   const rev = revision ?? (previous ? (previous.text === text ? previous.revision : previous.revision + 1) : 1);
+  const viewRev = previous ? (previous.text === text && sameValues(previous.values, values) ? previous.viewRevision : previous.viewRevision + 1) : 1;
   const x = expandEvlm(text, { lang, engine: { portSpecs, optionalPorts }, values, tolerant: true });
   const syntax = x.issues.filter((i) => i.code === 'E113');
   if (!x.ir) {
     const empty = { syntax: [], validation: [], engine: [] };
-    return { ...(previous ?? { ir: null, model: null, sources: {}, ids: {}, mode: null, drawnRevision: null }), text, revision: rev, stale: true, editable: false, ok: false,
+    return { ...(previous ?? { ir: null, model: null, sources: {}, ids: {}, mode: null, drawnRevision: null }), text, values, revision: rev, viewRevision: viewRev, stale: true, editable: false, ok: false,
       problems: { ...(previous?.problems ?? empty), syntax: syntax.length ? syntax : x.errors }, canSimulate: false };
   }
   const validation = x.issues.filter((i) => i.code !== 'E113');
@@ -242,7 +246,7 @@ export function evlmView(text, { lang = 'pt-BR', values, previous = null, revisi
   const merged = mergeTextIntoModel(previous?.model ?? null, parsed);
   const errors = validation.filter((i) => i.severity === 'error' && i.code !== 'E114');
   return {
-    text, revision: rev, drawnRevision: rev, stale: false, editable: true, ok: !errors.length, ir: x.ir, model: merged.model, mode: merged.mode, layout: merged.layout, root: x.ir.root, sources, ids,
+    text, values, revision: rev, viewRevision: viewRev, drawnRevision: rev, stale: false, editable: true, ok: !errors.length, ir: x.ir, model: merged.model, mode: merged.mode, layout: merged.layout, root: x.ir.root, sources, ids,
     placeholders: b.placeholders, problems: { syntax: [], validation, engine: b.engine }, canSimulate: !errors.length && !b.engine.length && !x.ir.reserved,
   };
 }
