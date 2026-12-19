@@ -125,7 +125,7 @@ A ferramenta de AI Connection para o SISO ainda não foi criada; esta API é a b
   8000 pontos em vez de `scattergl`, que mostrava "WebGL is not supported".
 - **Entrada direta:** a página do SISO abre em página inteira (sem a apresentação prévia), mantendo a barra do
   EEVL com idioma, tema, preparo offline e o botão do apresentador; o catálogo abre o SISO em nova aba
-  (campo `newTab` em `data/simulators.json`).
+  (desde 19/12/2026, todos os aplicativos abrem em nova aba a partir da página principal).
 
 ### Interação direta nos gráficos (19/12/2026)
 

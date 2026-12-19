@@ -22,3 +22,5 @@ body.is-full{display:flex;flex-direction:column;height:100vh;overflow:hidden}bod
 
 /* Four portal destinations must fit or wrap on small screens. */
 @media(max-width:760px){.header nav{flex-wrap:wrap;gap:0 18px}.header nav a{white-space:nowrap;padding:9px 0}}
+.card-body>p.card-authors{font-size:11px;color:var(--ink);margin:-8px 0 15px}
+.eevl-home{display:inline-flex;line-height:0;border-radius:6px}

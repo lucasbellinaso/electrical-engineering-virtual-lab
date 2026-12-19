@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
 const pathOf=file=>relative(root,file).split(sep).join('/');
 const catalogue=JSON.parse(await readFile(resolve(root,'data/simulators.json'),'utf8'));
-const common=['index.html','manifest.json','assets/css/main.css','assets/js/common.js','assets/js/i18n.js','assets/js/app.js','assets/js/offline.js','data/config.json','data/categories.json','data/simulators.json','data/offline-manifest.json','locales/en.json','locales/pt-BR.json','locales/es.json','assets/branding/logo-icon.svg','assets/branding/favicon.svg'];
+const common=['index.html','manifest.json','assets/css/main.css','assets/js/common.js','assets/js/i18n.js','assets/js/app.js','assets/js/offline.js','data/config.json','data/categories.json','data/simulators.json','data/people.json','data/offline-manifest.json','locales/en.json','locales/pt-BR.json','locales/es.json','assets/branding/logo-icon.svg','assets/branding/favicon.svg'];
 async function files(dir){const out=[];for(const e of await readdir(dir,{withFileTypes:true})){const p=resolve(dir,e.name);if(e.isDirectory())out.push(...await files(p));else if(e.isFile())out.push(p);}return out;}
 async function build(entry){
  const seen=new Set(), queue=[];

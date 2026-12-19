@@ -83,7 +83,7 @@ Os textos abaixo ilustram o formato completo. Ajuste `languages` à implementaç
 }
 ```
 
-O campo opcional `newTab: true` faz o catálogo abrir o aplicativo em nova aba.
+A página principal abre todos os aplicativos em nova aba (cards, recentes e destaque), para não perder o catálogo. Autores e contribuidores são escritos em `authors`/`contributors` exatamente como em `data/people.json`, onde cada pessoa tem título (chave de tradução, por exemplo `titleProfDr`) e instituição; a página principal mostra "Autor:"/"Autores:" com o título no padrão de cada idioma.
 
 Para registros `planned`, use `path: null`, versão nula e validação vazia; não apresente recursos planejados como disponíveis. Títulos, descrições e palavras-chave do catálogo podem ter traduções em espanhol independentemente dos idiomas efetivos do app. Consulte o contrato vigente em [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/I18N.md](docs/I18N.md).
 

@@ -1,9 +1,16 @@
 import {initialize, siteRoot} from './common.js';
 import {t, localized, language, languageLabel, languageAvailability, formatNumber} from './i18n.js';
-let catalog = [], categories = [], category = '';
+let catalog = [], categories = [], people = [], category = '';
 const $ = s => document.querySelector(s);
 import {escapeHtml as escape} from './util.js?v=1.1.183';
+import {parsePeople, displayName} from './contributors.js';
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+/** "Autor: Prof. Dr. Nome" ou "Autores: …", com os títulos de data/people.json. */
+function authorsLine(s) {
+  const names = s.authors || [];
+  if (!names.length) return '';
+  return `<p class="card-authors">${t(names.length > 1 ? 'cardAuthors' : 'cardAuthor')}: ${names.map((n) => escape(displayName(n, people, t))).join(' · ')}</p>`;
+}
 function categoryName(id) { return localized(categories.find(c => c.id === id)?.name) || id; }
 function safePath(path) { if (!path || path.includes('..') || /^(?:[a-z]+:|\/|\\)/i.test(path)) return ''; return new URL(path, siteRoot).href; }
 function categoryIcon(id) {
@@ -16,20 +23,21 @@ function renderCategories() {
   $('#categories').innerHTML = options.map(c => `<button class="category ${category === c.id ? 'selected':''}" data-category="${escape(c.id)}" aria-pressed="${category === c.id}"><span class="category-icon" aria-hidden="true">${categoryIcon(c.id)}</span><span>${escape(localized(c.name))}</span><span class="category-count">${formatNumber(catalog.filter(s => !c.id || s.category === c.id).length)}</span></button>`).join('');
   $('#categories').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { category = b.dataset.category; render(); }));
 }
+// Todo aplicativo aberto pela página principal abre em nova aba (pedido do autor, 19/12/2026): a página principal fica aberta.
 function card(s) {
   const available = s.status === 'available' && safePath(s.path);
-  return `<article class="sim-card ${available ? '':'is-planned'}"><div class="card-art"><img src="${safePath(s.thumbnail)}" alt="" loading="lazy" width="480" height="230"><span class="status ${available ? 'available':''}">${available ? '<span class="live-dot"></span>':''}${t(s.status)}</span></div><div class="card-body"><div class="card-category">${escape(categoryName(s.category))}</div><h3>${escape(localized(s.title))}</h3><p>${escape(localized(s.description))}</p><div class="card-tags"><span>▥ ${t(s.difficulty)}</span><span>${s.languages.length ? s.languages.map(languageLabel).join(' / ') : t('notDefined')}</span></div><div class="card-footer">${available ? `<a class="open-link" href="${safePath(s.path)}"${s.newTab ? ' target="_blank" rel="noopener"' : ''}>${t('openSimulator')} <span aria-hidden="true">↗</span></a>` : `<span class="planned-label">${t('awaitingFiles')}</span>`}<span class="validation" title="${escape(t('experimentalHelp'))}">${t(s.validation[0] || 'noValidation')}</span></div>${available && !s.languages.includes(language) ? `<p class="language-note">${escape(languageAvailability(s.languages))}</p>` : ''}</div></article>`;
+  return `<article class="sim-card ${available ? '':'is-planned'}"><div class="card-art"><img src="${safePath(s.thumbnail)}" alt="" loading="lazy" width="480" height="230"><span class="status ${available ? 'available':''}">${available ? '<span class="live-dot"></span>':''}${t(s.status)}</span></div><div class="card-body"><div class="card-category">${escape(categoryName(s.category))}</div><h3>${escape(localized(s.title))}</h3><p>${escape(localized(s.description))}</p>${authorsLine(s)}<div class="card-tags"><span>▥ ${t(s.difficulty)}</span><span>${s.languages.length ? s.languages.map(languageLabel).join(' / ') : t('notDefined')}</span></div><div class="card-footer">${available ? `<a class="open-link" href="${safePath(s.path)}" target="_blank" rel="noopener">${t('openSimulator')} <span aria-hidden="true">↗</span></a>` : `<span class="planned-label">${t('awaitingFiles')}</span>`}<span class="validation" title="${escape(t('experimentalHelp'))}">${t(s.validation[0] || 'noValidation')}</span></div>${available && !s.languages.includes(language) ? `<p class="language-note">${escape(languageAvailability(s.languages))}</p>` : ''}</div></article>`;
 }
 function render() {
   renderCategories();
   const query = normalize($('#search').value.trim());
-  const filtered = catalog.filter(s => (!category || s.category === category) && (!$('#difficulty').value || s.difficulty === $('#difficulty').value) && (!$('#status').value || s.status === $('#status').value) && normalize([...Object.values(s.title),...Object.values(s.description),...Object.values(s.keywords).flat(),categoryName(s.category)].join(' ')).includes(query));
+  const filtered = catalog.filter(s => (!category || s.category === category) && (!$('#difficulty').value || s.difficulty === $('#difficulty').value) && (!$('#status').value || s.status === $('#status').value) && normalize([...Object.values(s.title),...Object.values(s.description),...Object.values(s.keywords).flat(),categoryName(s.category),...(s.authors||[])].join(' ')).includes(query));
   filtered.sort($('#sort').value === 'title' ? (a,b) => localized(a.title).localeCompare(localized(b.title),language) : (a,b) => (a.status === b.status ? b.updated.localeCompare(a.updated) : a.status === 'available' ? -1:1));
   $('#simulators').innerHTML = filtered.map(card).join(''); $('#empty').hidden = filtered.length > 0;
   $('#results-count').textContent = t('resultCount',{count:formatNumber(filtered.length),total:formatNumber(catalog.length)});
   $('#available-count').textContent = t('availableCount',{count:formatNumber(catalog.filter(s => s.status === 'available').length)});
   const recent = catalog.filter(s => s.status === 'available').sort((a,b) => b.created.localeCompare(a.created)).slice(0,3);
-  $('#recent').innerHTML = recent.map(s => `<a class="recent-item" href="${safePath(s.path)}"${s.newTab ? ' target="_blank" rel="noopener"' : ''}><img src="${safePath(s.thumbnail)}" alt="" width="150" height="85"><div><span class="eyebrow">${escape(categoryName(s.category))}</span><h3>${escape(localized(s.title))}</h3><span>${new Intl.DateTimeFormat(language,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(s.created))} · ${t(s.validation[0] || 'noValidation')}</span></div><span aria-hidden="true">↗</span></a>`).join('');
+  $('#recent').innerHTML = recent.map(s => `<a class="recent-item" href="${safePath(s.path)}" target="_blank" rel="noopener"><img src="${safePath(s.thumbnail)}" alt="" width="150" height="85"><div><span class="eyebrow">${escape(categoryName(s.category))}</span><h3>${escape(localized(s.title))}</h3><span>${new Intl.DateTimeFormat(language,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(s.created))} · ${t(s.validation[0] || 'noValidation')}</span></div><span aria-hidden="true">↗</span></a>`).join('');
 }
 function setupFeatured() {
   const slides = ['script-studio','siso-design','mrac-design'].map(id => catalog.find(s => s.id === id && s.status === 'available')).filter(Boolean);
@@ -44,7 +52,6 @@ function setupFeatured() {
     categoryLabel.textContent = 'EEVL / ' + categoryName(slide.category).toLocaleUpperCase(language);
     $('#featured-image').src = safePath(slide.id === 'siso-design' ? 'assets/images/control-lab.svg' : slide.thumbnail);
     $('#featured-link').href = safePath(slide.path);
-    if (slide.newTab) { $('#featured-link').target = '_blank'; $('#featured-link').rel = 'noopener'; } else { $('#featured-link').removeAttribute('target'); $('#featured-link').removeAttribute('rel'); }
     pause.textContent = paused ? '▶' : 'Ⅱ';
     pause.setAttribute('aria-pressed', String(paused));
     pause.setAttribute('aria-label', t(paused ? 'featuredResume' : 'featuredPause'));
@@ -64,9 +71,11 @@ function setupFeatured() {
 }
 async function start() {
   await initialize();
-  const responses = await Promise.all(['data/simulators.json','data/categories.json'].map(p => fetch(new URL(p,siteRoot))));
-  if (responses.some(r => !r.ok)) throw new Error('Catalog unavailable');
-  [catalog,categories] = await Promise.all(responses.map(r => r.json()));
+  const responses = await Promise.all(['data/simulators.json','data/categories.json','data/people.json'].map(p => fetch(new URL(p,siteRoot))));
+  if (responses.slice(0, 2).some(r => !r.ok)) throw new Error('Catalog unavailable');
+  let peopleData;
+  [catalog,categories,peopleData] = await Promise.all(responses.map(r => (r.ok ? r.json() : null)));
+  try { people = parsePeople(peopleData); } catch { people = []; }   // sem o cadastro, os nomes aparecem sem título
   render(); setupFeatured(); document.addEventListener('languagechange',render);
   $('#filters').addEventListener('submit',e => e.preventDefault());
   ['search','difficulty','status','sort'].forEach(id => $('#'+id).addEventListener(id === 'search' ? 'input':'change',render));

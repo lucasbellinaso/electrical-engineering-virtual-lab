@@ -2,6 +2,7 @@
  "pt-BR": {
   "skip": "Ir para o editor",
   "experimental": "Experimental",
+  "homeLink": "Página principal do EEVL (abre em nova aba)",
   "language": "Idioma",
   "theme": "Tema",
   "themeAuto": "Automático",
@@ -1528,6 +1529,7 @@
  "en": {
   "skip": "Skip to the editor",
   "experimental": "Experimental",
+  "homeLink": "EEVL home page (opens in a new tab)",
   "language": "Language",
   "theme": "Theme",
   "themeAuto": "Automatic",
@@ -3054,6 +3056,7 @@
  "es": {
   "skip": "Ir al editor",
   "experimental": "Experimental",
+  "homeLink": "Página principal de EEVL (se abre en una pestaña nueva)",
   "language": "Idioma",
   "theme": "Tema",
   "themeAuto": "Automático",

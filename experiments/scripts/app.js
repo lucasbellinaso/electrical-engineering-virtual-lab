@@ -98,6 +98,7 @@ function applyLanguage() {
   document.title = tr('pageTitle');
   for (const el of document.querySelectorAll('[data-m]')) el.textContent = tr(el.dataset.m);
   for (const el of document.querySelectorAll('[data-m-aria]')) el.setAttribute('aria-label', tr(el.dataset.mAria));
+  for (const el of document.querySelectorAll('[data-m-title]')) el.title = tr(el.dataset.mTitle);
   for (const el of document.querySelectorAll('[data-m-placeholder]')) el.setAttribute('placeholder', tr(el.dataset.mPlaceholder));
   for (const el of document.querySelectorAll('[data-m-tip]')) el.dataset.tip = tr(el.dataset.mTip);
   for (const b of document.querySelectorAll('.s-greek-btn')) b.setAttribute('aria-label', tr('greekButton'));
