@@ -96,8 +96,11 @@
   .distdesc { font-size: 11px; color: var(--text2); padding-bottom: 6px !important; border-bottom: 1px solid var(--border); }
   pre.code { background: var(--field); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 12px; overflow-x: auto; white-space: pre; }
   .plots { padding: 8px 12px 24px; min-width: 0; }
-  .metrics { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-  .metric { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; font-size: 12px; }
+  /* Grade de largura fixa: o número de colunas depende só da largura da janela, não dos valores, e cada cartão
+     reserva a linha extra (pior caso, "não acomodou"); assim a faixa não muda de tamanho ao mexer no ganho. */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 6px; margin-bottom: 6px; }
+  .metric { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; font-size: 12px; height: 62px; min-width: 0; overflow: hidden; position: relative; }
+  .metric b, .metric .lbl, .metric small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .metric b { font-size: 14px; font-variant-numeric: tabular-nums; }
   .metric .lbl { color: var(--text2); display: block; font-size: 11px; }
   .metric.ok { border-color: var(--ok); }
@@ -117,7 +120,7 @@
   .famrow label { color: var(--text2); }
   .famrow input.small { width: 64px; }
   .metric small { color: var(--warn); font-size: 11px; font-weight: 600; }
-  .metric .st { font-weight: 700; margin-left: 4px; }
+  .metric .st { font-weight: 700; position: absolute; top: 3px; right: 7px; }   /* ✓/✗ no canto: não quebra linha */
   .metric.ok .st { color: var(--ok); }
   .metric.bad .st { color: var(--bad); }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

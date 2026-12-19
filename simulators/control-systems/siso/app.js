@@ -735,7 +735,10 @@ function renderMetrics() {
   h += metric('Freq. de cruzamento', isFinite(R.mg.pm.w) ? fmtFreq(R.mg.pm.w) : '—');
   const ec = R.ec, kName = ['K<sub>p</sub>', 'K<sub>v</sub>', 'K<sub>a</sub>'][Math.min(ec.type, 2)];
   h += metric('Tipo do sistema', String(ec.type));
-  if (ec.type <= 2) h += `<div class="metric"><span class="lbl">${kName}</span><b>${fmt([ec.kp, ec.kv, ec.ka][ec.type])}</b></div>`;
+  h += `<div class="metric"><span class="lbl">${kName}</span><b>${ec.type <= 2 ? fmt([ec.kp, ec.kv, ec.ka][ec.type]) : '—'}</b></div>`;
+  // Mesmo conjunto de cartões com a malha estável ou não ("—" quando não há degrau): a faixa de métricas não muda
+  // de tamanho ao mexer no ganho e os gráficos não pulam.
+  if (!stable) for (const lbl of ['Sobressinal', 'Subida até 90%', 'Acomodação (2%)', 'Erro em regime (degrau)']) h += metric(lbl, '—');
   if (stable) {
     const famOk = (ok, wOk) => (ok === undefined ? undefined : ok && (!F || (F.unstable === 0 && wOk)));
     h += metric('Sobressinal', `${s.os.toFixed(1)} %` + worstTxt(W && isFinite(W.os) ? `${W.os.toFixed(1)} %` : '—'), famOk(os > 0 ? s.os <= os : undefined, W && W.os <= os));
