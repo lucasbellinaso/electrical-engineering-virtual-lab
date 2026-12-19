@@ -1,0 +1,82 @@
+evlm 1   % EEVL 1.1.183
+% PLL de laboratório: um bloco com duas variantes (SRF-PLL trifásico e DSOGI-PLL), a mesma janela de parâmetros e o mesmo símbolo.
+% Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
+model pll_lab(abc, theta, f, en)
+  title pt-BR 'PLL de laboratório'
+  title en 'Lab PLL'
+  description pt-BR 'Sincronismo com a rede: SRF-PLL trifásico ou DSOGI-PLL, escolhido na janela do bloco.'
+
+  ports
+    input abc                                 % tensões de fase (vetor de 3)
+    output theta, f                           % ângulo (rad) e frequência (Hz)
+    enable en  outputs=hold  states=hold      % roda enquanto en > 0,5
+  end
+
+  constants
+    k = 1.41421356                            % ganho do SOGI: fixo, fora da janela
+  end
+
+  parameters
+    method = 'srf'   choice('srf', 'dsogi')                      % Método
+    f1 = 60          min=1  max=1000  group='Rede'               % [Hz] Frequência nominal
+    Vpk = 311        min=1  group='Rede'                         % [V] Pico da tensão de fase
+    fnat = 20        min=0.1  group='PI'                         % [Hz] Banda do PI
+    zeta = 0.707     min=0  group='PI'                           % [-] Amortecimento
+    range = 20       min=0  max=100  when(method='dsogi')  group='PI'   % [%] Faixa de frequência do DSOGI
+    showLock = true  check  group='Saídas'                       % Mostrar a saída locked
+    Ts = -1          sample                                      % [s] Período de amostragem (-1 = Herdar)
+  end
+
+  external
+    size 120 x 80
+    label 'PLL'
+    port abc left 1
+    port en bottom 1
+    port theta right 1
+    port f right 2
+    draw L1 = line(points=[0 0; 15 -20; 30 0; 45 20; 60 0], color='#1264a2') at (30, 50)
+    draw T1 = note(text='$\theta$', size=14) at (92, 12)
+  end
+
+  ```evls init
+  % Projeto do PI a partir da banda e do amortecimento (comum às duas variantes).
+  wn = 2*pi*fnat;
+  Kp = 2*zeta*wn/Vpk;
+  Ki = wn^2/Vpk;
+  P = [Kp Ki 2*pi*f1 k range/100];
+  ```
+
+  variant method='srf'
+    netlist
+      CTL = script(u1=abc, y1=theta, y2=f, fn='srf_pll', Ts=Ts, args='P', nin=1, nout=2)
+    end
+    ```evls functions
+    function [th, f] = srf_pll(abc, t, P)
+      persistent xi = 0
+      persistent th0 = 0
+      vq = -(2/3)*(abc(1)*sin(th0) + abc(2)*sin(th0 - 2*pi/3) + abc(3)*sin(th0 + 2*pi/3));
+      xi = xi + P(2)*vq*1e-4;
+      w = P(3) + P(1)*vq + xi;
+      th0 = mod(th0 + w*1e-4, 2*pi);
+      th = th0;
+      f = w/(2*pi);
+    end
+    ```
+  end
+
+  variant method='dsogi'
+    netlist
+      CTL = script(u1=abc, y1=theta, y2=f, fn='dsogi_pll', Ts=Ts, args='P', nin=1, nout=2)
+    end
+    ```evls functions
+    function [th, f] = dsogi_pll(abc, t, P)
+      % 'end' nas cercas é texto do script: o .evlm não o confunde com o fim de uma seção.
+      persistent th0 = 0
+      th = th0;
+      f = P(3)/(2*pi);
+    end
+    ```
+  end
+
+  simulation tStop=0.1 dt=1e-5
+end

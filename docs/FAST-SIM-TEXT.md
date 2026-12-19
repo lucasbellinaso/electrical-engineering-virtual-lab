@@ -6,6 +6,8 @@ caminho inverso. **O motor não muda**: tudo que o texto expressa já existia no
 (`docs/MODELING-LANGUAGE.md` e `docs/NETLIST-GENERALIZADA.md` do ramo `docs/eevl-language-design`) e a adapta ao que o EEVL Scripts implementa
 ([SCRIPT-GRAMMAR.md](SCRIPT-GRAMMAR.md), [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md)); divergências na seção 8.
 
+A próxima versão da linguagem (versão do arquivo, código entre cercas, janela de parâmetros, variantes, biblioteca com vínculo, subsistemas condicionados, código C) está em proposta: [evlm/README.md](evlm/README.md), com demonstração em `experiments/evlm-demo/`.
+
 ## 1. API
 
 | Função | Descrição |

@@ -3049,6 +3049,7 @@
         "assets/js/ui/editor-mobile.js",
         "assets/js/ui/editor-prefs.js",
         "assets/js/ui/editor-shell.js",
+        "assets/js/ui/evlm-mode.js",
         "assets/js/ui/example-links.js",
         "assets/js/ui/figures/colormaps.js",
         "assets/js/ui/figures/context-menu.js",

@@ -4,13 +4,17 @@
 // API: {kind, getText, setText(text), focus, hasFocus, insertLines(lines), reveal(from, to), setLabel(text), destroy}  (reveal: select the range and scroll it into view). Colours follow the theme tokens (--ink, --paper, --blue...).
 const CM_URL = '../../vendor/codemirror/index.js';
 
-// language: 'octave' (default, the Scripts tabs) or 'c' (Simple C Function).
+// language: 'octave' (default, the Scripts tabs), 'c' (Simple C Function) or 'evlm' (model text, docs/evlm/README.md: C and scripts inside fences).
 export async function createCodeEditor({host, label, text = '', onChange = () => {}, language = 'octave'}) {
-  try { return createCodeMirror({host, label, text, onChange, language}, await import(CM_URL)); }
+  try {
+    const cm = await import(CM_URL);
+    const evlm = language === 'evlm' ? (await import('./evlm-mode.js')).createEvlmMode({octave: cm.octave, c: cm.cLanguage}) : null;
+    return createCodeMirror({host, label, text, onChange, language, evlm}, cm);
+  }
   catch (e) { console.warn('CodeMirror unavailable, using a textarea.', e); return createTextarea({host, label, text, onChange}); }
 }
 
-function createCodeMirror({host, label, text, onChange, language}, cm) {
+function createCodeMirror({host, label, text, onChange, language, evlm = null}, cm) {
   if (!('adoptedStyleSheets' in Document.prototype) || !('replaceSync' in CSSStyleSheet.prototype)) throw new Error('adoptedStyleSheets unavailable');
   const {EditorView, EditorState, Compartment, Annotation, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, history, historyKeymap,
     defaultKeymap, indentWithTab, StreamLanguage, octave, HighlightStyle, syntaxHighlighting, tags, bracketMatching, indentOnInput} = cm;
@@ -46,7 +50,7 @@ function createCodeMirror({host, label, text, onChange, language}, cm) {
     parent: mount,
     state: EditorState.create({doc: text, extensions: [
       lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), indentOnInput(),
-      StreamLanguage.define(language === 'c' ? cm.cLanguage : octave), syntaxHighlighting(highlight), theme, labelComp.of(attrs(label)),
+      StreamLanguage.define(evlm ?? (language === 'c' ? cm.cLanguage : octave)), syntaxHighlighting(highlight), theme, labelComp.of(attrs(label)),
       keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((t) => t.annotation(programmatic))) onChange(); }),
     ]}),
