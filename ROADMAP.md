@@ -184,7 +184,7 @@ aviso quando o erro em regime é lido antes da acomodação. Próximas etapas, n
    desde 19/12/2026 (Gp, Gf, Gc com os fatores, Gc expandido e T), com HTML simples como alternativa.
 5. **Apresentador nativo** no lugar do espelhamento do iframe. Adiado por decisão do autor (o
    espelhamento atual funciona).
-6. **Validação** com referências independentes (python-control) para margens, raízes e respostas.
+6. **Validação** com referências independentes (python-control) para margens, raízes e respostas. Primeira comparação entregue em 19/12/2026 ([relatório](docs/validation/siso-python-control.md)).
 7. **AI Connection:** ferramenta do SISO sobre a API do aplicativo.
 8. **Atraso exato na malha fechada (etapa 2 do atraso no EEVL Scripts):** atrasos internos em `ss`,
    `feedback` e paralelo com atraso contínuo, simulação com memória do atraso; o SisoApp passa a simular
