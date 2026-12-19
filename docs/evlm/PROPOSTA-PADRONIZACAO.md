@@ -27,7 +27,7 @@ pessoa já escreve dentro das cercas. Quanto menos formas de linha, menos uma IA
 | Comentário | `%` até o fim da linha | Igual ao `.evls` (lá `#` não é comentário). Um caractere só nos dois arquivos. |
 | Texto | `'aspas simples'`; `"duplas"` também valem; aspa repetida escapa (`'it''s'`) | Igual ao EEVL Scripts. Sem barra invertida: `'$\theta$'` é LaTeX literal. |
 | Lógicos | `true` / `false` | Igual ao EEVL Scripts e ao JSON. |
-| Números | `10e3`, `1e-6`; sem sufixos (`10k`, `1u`) | `m` e `M` confundem (mili ou mega); notação científica é inequívoca. |
+| Números | `10e3`, `1e-6`; sem sufixos (`10k`, `1u`). **Decidido.** O leitor recusa `10k` com a mensagem "use 10e3". | `m` e `M` confundem (mili ou mega); notação científica é inequívoca. |
 | Listas de números | matriz `[x y; x y]` | É o valor que o EEVL Scripts entende; serve para pontos, vias e vetores. |
 | Listas de texto | `{'linha 1', 'linha 2'}` | Célula do EEVL Scripts; não exige linhas do mesmo tamanho, como `['a'; 'b']` exigiria. |
 | Condições | `==`, `~=`, `&&`, `\|\|` | Iguais às do EEVL Scripts; `variant` e `when=` usam a mesma expressão. |
@@ -164,6 +164,9 @@ Ficam como estão: `` ```evls init ``, `` ```evls functions ``, `` ```evls post 
 
 ## 4. Escolhas que ficam com você
 
+Já decidido: números só em notação científica, sem sufixos.
+
+
 1. **Comentário `%` ou `#`.** Proponho `%`, igual ao `.evls`. `#` é o do Python e de quase todo arquivo de configuração, mas aí o
    modelo e o script teriam comentários diferentes no mesmo arquivo.
 2. **Lógicos `true`/`false` ou `True`/`False`.** Proponho `true`/`false`, iguais ao EEVL Scripts. Uma IA treinada em Python às vezes
@@ -171,8 +174,6 @@ Ficam como estão: `` ```evls init ``, `` ```evls functions ``, `` ```evls post 
 3. **Configurações das análises que não são a padrão.** Na proposta, `analysis = ac(...)` guarda só a análise escolhida; os valores
    que a pessoa preencheu para `dc` ficam fora do arquivo. A alternativa é uma linha por tipo, com uma marca de padrão:
    `analysis = ac(..., default=true)` e `dc = dc(...)`. Mais completo, uma regra a mais.
-4. **Sufixos de unidade nos números (`10k`, `4u7`).** Proponho não aceitar: só notação científica. A alternativa é aceitar ao ler e
-   sempre salvar em notação científica.
 
 ## 5. O que muda na implementação
 

@@ -250,7 +250,8 @@ Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos
 | `const(...)` em `parameters` ou `param(...)` em `constants` | Cada tipo na sua seção |
 | Argumento posicional depois de um nomeado `param(unit='V', 2)` | Posicionais primeiro: `param(2, unit='V')` |
 | Várias portas numa linha `input a, b` | Uma por linha: `a = input()` e `b = input()` |
-| `True`, `#` ou `10k`, hábitos do Python e do SPICE | `true`, `%` e `10e3` |
+| `True` ou `#`, hábitos do Python | `true` e `%` |
+| Sufixo do SPICE `10k`, `4u7`, `1meg` (o leitor recusa) | Notação científica: `10e3`, `4.7e-6`, `1e6` |
 | Constante que a pessoa precisa ajustar | Ponha em `parameters`; `constants` ficam fora da janela |
 | Modelo sem `checks`, ou `assert(...)` fora de script | `checks` com `steady`, `peak` ou `expect('...')` |
 | `bypass=true` em bloco com duas entradas | Só blocos de sinal com uma entrada e uma saída |
