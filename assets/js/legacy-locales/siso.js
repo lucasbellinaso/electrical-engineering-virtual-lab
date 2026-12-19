@@ -1238,6 +1238,7 @@ export const patterns = [
   { source: '^Forma padrão: Ti = Kp/Ki = (.*) s, Td = Kd/Kp = (.*) s\\.$', en: 'Standard form: Ti = Kp/Ki = $1 s, Td = Kd/Kp = $2 s.', es: 'Forma estándar: Ti = Kp/Ki = $1 s, Td = Kd/Kp = $2 s.' },
   { source: '^(\\d+) planta\\(s\\); nominal: MF = (.*), MG = (.*)$', en: '$1 plant(s); nominal: PM = $2, GM = $3', es: '$1 planta(s); nominal: MF = $2, MG = $3' },
   { source: '^pior: (.*)$', en: 'worst: $1', es: 'peor: $1' },
+  { source: '^mínima: (.*)$', en: 'minimum: $1', es: 'mínimo: $1' },
   { source: '^família: (\\d+) de (\\d+) instáve(?:l|is)$', en: 'family: $1 of $2 unstable', es: 'familia: $1 de $2 inestable(s)' },
   { source: '^Família: (\\d+) planta\\(s\\)$', en: 'Family: $1 plant(s)', es: 'Familia: $1 planta(s)' },
   { source: '^Família: (\\d+) planta\\(s\\) · (\\d+) com erro \\(excluídas\\)$', en: 'Family: $1 plant(s) · $2 with errors (excluded)', es: 'Familia: $1 planta(s) · $2 con error (excluidas)' },

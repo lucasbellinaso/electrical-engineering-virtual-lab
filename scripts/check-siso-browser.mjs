@@ -252,10 +252,10 @@ try {
       let opened=''; window.open=(u)=>{opened=u; return null;};
       document.getElementById('openS').click();
       return {pid:res.pid, worst:res.family&&res.family.worst, fam:document.getElementById('infoFam').innerText,
-        tiles:[...document.querySelectorAll('#metrics .lbl')].map(x=>x.textContent), pidTxt:document.getElementById('infoPid').innerText,
+        tiles:[...document.querySelectorAll('#metrics .lbl')].map(x=>x.textContent), mtext:document.getElementById('metrics').innerText, pidTxt:document.getElementById('infoPid').innerText,
         code:document.getElementById('codeS').textContent, opened};})()`);
     assert(r.pid && r.pid.form === 'PID' && r.pid.Tf > 0, `pid: ${JSON.stringify(r.pid)}`);
-    assert(r.tiles.includes('Margem de fase mínima') && r.tiles.includes('Margem de ganho mínima'), `métricas: ${r.tiles}`);
+    assert(/mínima: .*°/.test(r.mtext) && /mínima: /.test(r.mtext.split('Margem de ganho')[1] || ''), `métricas: ${r.mtext}`);
     assert(/Margem de fase mínima: .*°/.test(r.fam) && /k = /.test(r.fam), `família: ${r.fam}`);
     assert(/Kp = .*Ki = .*Kd = .*Tf = /.test(r.code) && /for k = 1:4/.test(r.code) && /\[PmMin, iPm\] = min\(Pmf\)/.test(r.code), 'código sem PID ou família');
     assert(/experiments\/scripts\/index\.html\?import=[a-z0-9]+$/.test(r.opened), `url: ${r.opened}`);
