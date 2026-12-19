@@ -9,7 +9,8 @@ O `.evlm` tem especificação própria, independente do Fast Sim: o mesmo arquiv
 de execução entre taxas de amostragem e a transição entre elas são regras de cada motor, não da linguagem.
 
 Este texto também é o guia para IAs que escrevem modelos: as regras abaixo bastam para produzir um arquivo válido. O plano de
-implementação está em [PLANO.md](PLANO.md); a gramática formal, em [GRAMATICA.md](GRAMATICA.md).
+implementação está em [PLANO.md](PLANO.md); a gramática formal, em [GRAMATICA.md](GRAMATICA.md); os componentes, com
+pinos e parâmetros, em [catalog.json](catalog.json) (gerado do editor, nunca editado à mão).
 
 ## 1. Regras de ouro (para quem escreve, pessoa ou IA)
 
@@ -223,12 +224,27 @@ end
 ### Reservado na 1.0: barramentos e tipos nas portas
 O leitor já aceita estas formas, para que modelos escritos hoje continuem válidos; a simulação vem depois.
 ```
-M = bus(vabc=vabc, iabc=iabc, Vdc=vdc_meas, temperature=Tj)   % agrupa sinais com nome (na netlist)
+M = bus(vabc=vabc, iabc=iabc, theta=th, temperature=Tj)       % agrupa sinais com nome (na netlist)
 DQ = abc2dq(abc=M.iabc, theta=M.theta, dq=idq)                % cada campo pelo nome; pode haver barramento dentro de barramento
 measurements = input(type=bus)                                % tipo da porta
 adc = input(type=uint16)                                      % também float32, bool, fixed(16, 12)
 ```
 Exemplo: [inverter_bus.evlm](examples/inverter_bus.evlm).
+
+### Ordem de execução e taxas de amostragem (regra do motor)
+A linguagem diz o que cada bloco calcula e com que período (`Ts`, `inherit`, `trigger`); a ordem em que blocos de taxas diferentes
+rodam quando seus instantes coincidem, e o que um bloco lê de outro de taxa diferente, são regras do motor. Cada motor as declara, e o
+mesmo modelo dá sempre o mesmo resultado no mesmo motor. No Fast Sim ([FAST-SIM.md](../FAST-SIM.md), "Tempo discreto e múltiplas
+taxas"), em cada instante:
+
+1. Saídas de todos os blocos em ordem topológica: um bloco discreto com passagem direta vê a amostra do mesmo instante de quem o alimenta.
+2. Registro dos sinais.
+3. Atualização dos estados dos blocos que amostram nesse instante.
+4. Redes físicas (elétrica, mecânica, térmica).
+
+Entre taxas, quem recebe lê o valor mais recente da entrada. Atraso de cálculo não é implícito: para imitar um microcontrolador que só
+aplica a nova razão cíclica no período seguinte do PWM, escreva o atraso no modelo, com um `delay` de um período ou com a ISR disparada
+por `tick` e a saída com `initial=`.
 
 ### Seções reservadas para o futuro
 `equations` (equações físicas definidas pelo usuário, com `der()`), `events` (eventos e `reinit`), `initial` (inicialização por
@@ -383,13 +399,14 @@ Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos
 
 ## 4. Validação e erros comuns
 
-O validador lê o modelo sem simular e aponta cada problema com código, linha, coluna e uma correção. Exemplo:
+O validador lê o modelo sem simular e aponta cada problema com código, linha, coluna, o nome mais parecido e o que o componente
+aceita. Exemplo, para `R1 = resistor(p=vo, n=gnd, r=10)`:
 ```
-E104 — linha 23, coluna 28: propriedade desconhecida 'resistance' em resistor.
-Você quis dizer 'R'?   Assinatura: resistor(p, n, R)
-Correção: R1 = resistor(p=vo, n=gnd, R=10)
+E104 · linha 23, coluna 31: Propriedade desconhecida r em resistor. Você quis dizer R? Disponíveis: p, n, R, symbolStyle, measure.
 ```
-A lista completa de códigos está em [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md). Os nomes de componentes, pinos e parâmetros
+A lista completa de códigos está em [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md). O validador é a função
+`validateEvlm(texto)` de `assets/js/evlm/validate.js`; a página de demonstração o roda no botão Conferir modelo. Ele também
+confere os `requirements` com os valores padrão: um que não vale dá E115 com a mensagem do `require`. Os nomes de componentes, pinos e parâmetros
 vêm de um catálogo único, gerado das definições do editor, que também alimenta a janela de propriedades, o autocompletar e a ajuda.
 
 
@@ -422,6 +439,19 @@ vêm de um catálogo único, gerado das definições do editor, que também alim
 | `check(true)`, `choice('a', 'b')`, `sample(-1)` | `param(true)`, `param('a', choices=['a', 'b'])`, `param(inherit)` |
 | `bypass=true` em bloco com duas entradas | Só blocos de sinal com uma entrada e uma saída |
 | Bloco contínuo dentro de modelo com `trigger` | Só blocos discretos num subsistema disparado |
+
+### Catálogo de componentes
+
+[catalog.json](catalog.json) lista cada componente que o `netlist` aceita, com o que o validador confere:
+
+- **`ports`:** os pinos (`id`) e o tipo de cada um: `e` elétrico, `m` mecânico, `th` térmico, `in` e `out` sinais; `vector: true` marca o
+  pino que leva um vetor (por exemplo `abc` do `abc2dq`).
+- **`portsFrom`:** os parâmetros que mudam os pinos (`signs` do `sum`, `n` do `pwm`); com eles, os pinos vêm do simulador.
+- **`params`:** cada parâmetro com `kind` (`number`, `integer`, `bool`, `choice` ou `text`), `default`, `unit`, `min`, `max`, `choices`
+  (palavras sem aspas) e `when` (quando ele vale).
+- **`name` e `label`:** os nomes mostrados no Fast Sim, em português, inglês e espanhol.
+
+Ele é gerado das definições do editor (`node scripts/build-evlm-catalog.mjs`); um teste falha se ficar diferente do gerado.
 
 ## 5. Exemplo mínimo completo
 
