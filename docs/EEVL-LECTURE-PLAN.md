@@ -500,6 +500,50 @@ simuladores incorporados no lugar de figuras estáticas. Consequências para o d
 - O **HTML interativo** é o destino principal, e a **exportação estática** (PDF e imagens, seção 8) continua
   prevista como alternativa para impressão. O **download em HTML** (completo ou leve) é o formato de distribuição previsto (seção 8); sua viabilidade com os aplicativos reais ainda precisa de teste (E6 é só um experimento mínimo).
 
+### 7.4 O Lecture é um editor de aulas em HTML: trazer uma aula HTML já pronta **[Proposta, requisito do autor]**
+
+**Requisito do autor (19/12/2026):** o Lecture é, antes de tudo, **um editor de aulas em HTML**. Uma pessoa pode
+ter feito a aula em HTML **antes** (à mão ou com ajuda de IA), fora do Lecture, e depois **trazê-la para o editor e
+continuar editando**. Isso muda o desenho em relação à seção 7.3 (que previa trazer aulas de PowerPoint por IA):
+**o HTML passa a ser também a entrada**, não só a saída.
+
+**O problema central [Verificado como raciocínio, não como teste]:** um HTML qualquer **não** pode ser editado
+visualmente com garantia. O editor só edita o que **entende**; o resto precisa ser **preservado** e **isolado**.
+
+Três níveis de aula em HTML, do mais ao menos editável **[Proposta]**:
+
+| Nível | O que é | Edição no editor |
+|---|---|---|
+| **1. Gerada pelo Lecture** | HTML baixado do próprio editor (seção 8), com o **documento embutido como dados** (por exemplo, um bloco JSON versionado) além da parte visível | **Sem perdas**: reabre exatamente o documento (ida e volta). |
+| **2. Segue uma convenção documentada** | HTML escrito à mão ou por IA conforme a **convenção publicada do Lecture** (estrutura de slides, objetos, equações em LaTeX, quadros de simulador) | **Estrutural**: o editor lê a estrutura e edita os objetos; valida e recusa/explica o que não cabe. |
+| **3. HTML livre** | Qualquer HTML/JavaScript feito sem conhecer o Lecture | **Importado como bloco opaco** por slide (visível e posicionável, mas editado só como código), ou **convertido por IA** para o nível 2, com aviso do que se perdeu. Sem promessa de fidelidade. |
+
+Consequências para o desenho:
+
+- **A convenção do nível 2 é o contrato que torna uma aula "editável"**, e deve ser publicada e versionada como o
+  formato da seção 7 (L1), de modo que uma IA ou uma pessoa **escreva HTML já compatível**. A mesma fonte deve
+  valer para o editor, o validador e o AI Connection.
+- **Ida e volta (round-trip):** o que o editor lê precisa voltar a ser HTML **sem corromper** o que não entende.
+  Elementos, atributos e scripts desconhecidos são **preservados como blocos opacos**, nunca descartados em
+  silêncio. Hipótese de trabalho: **o documento é a fonte da verdade** e o HTML é uma serialização dele (nível 1),
+  em vez de editar o DOM diretamente.
+- **Segurança (regra do repositório: nunca `eval`/`Function` sobre código do usuário; CSP sem `unsafe-eval`):** o
+  JavaScript de uma aula importada é **código de terceiro**. **Não** deve ser executado na origem do editor.
+  Hipótese: pré-visualizá-lo num **quadro isolado** (`iframe` com `sandbox`) e tratar o editor como não confiável
+  para o conteúdo importado. **[Pendente]** testar sob a CSP do EEVL e dentro do Moodle (7.1, 8).
+- **Simuladores em aulas importadas:** quadros de simulador do EEVL (nível 2) são reconhecidos e passam a ser
+  objetos editáveis com o contrato de montagem; bibliotecas externas de terceiros dentro do HTML livre ficam
+  como bloco opaco, sujeitas à regra de licenças do repositório.
+- **Equações:** `<math>`/KaTeX/MathJax de uma aula importada são lidos, quando possível, para **LaTeX** (7.2); o que
+  não for reconhecido permanece como bloco opaco.
+- **IA:** a IA é a ferramenta natural para levar o nível 3 ao nível 2 (e para o PowerPoint, 7.3). O que torna isso
+  confiável é o **validador determinístico** (7.3), não o conversor.
+- O **editor visual** e a **entrada por HTML** compartilham o mesmo modelo de documento; o importador é uma etapa
+  do roteiro (L1b), depois do modelo (L1) e do editor básico (L2).
+
+**Pendente (decisão do autor):** o conteúdo mínimo da convenção do nível 2; se o nível 3 entra como bloco opaco já
+na primeira versão; e a política de segurança do importador (isolamento do código importado).
+
 ## 8. Distribuição e portabilidade
 
 | Meta | Situação |
@@ -689,6 +733,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 |---|---|---|---|---|---|
 | L0 | **Experimentos de viabilidade descartáveis** (E-sessão, E-escala, E-foco, E-`file://`, E-Workers, E-PDF, E-CSP do `notes`) com relatório em `docs/` | este plano | Cada critério de 6.4 e de 8 respondido com evidência reproduzível; decisão A × B registrada | Resultados inconclusivos | Scripts de navegador reprodutíveis, sem benchmarks inventados |
 | L1 | **Fundação do documento** e sua representação (modelo, esquema, versão, validação, serialização canônica, migrações; sem UI), com **esquema e exemplos publicados** para que IAs gerem e validem documentos (7.3) | L0 | Documento independente de motor; ida e volta sem perdas; esquema documentado o bastante para uma IA gerar um documento válido; recusa de entradas inválidas; **nenhuma menção ao Reveal** | Formato prematuro | Casos analíticos, ida e volta, entradas inválidas, estabilidade da ordem canônica |
+| L1b | **Importar aula em HTML** (convenção do nível 2, leitura do nível 1 sem perdas, blocos opacos do nível 3, validação, relatório do que foi preservado/perdido, pré-visualização isolada) | L1, L2 | Aula do Lecture reabre sem perdas; HTML na convenção abre e é editável; HTML livre abre com blocos opacos e nada é descartado em silêncio; código importado não roda na origem do editor | Fidelidade; segurança do código de terceiros; escopo | Ida e volta nível 1; corpus de aulas de exemplo (nível 2 e 3); teste de navegador sob a CSP; teste de isolamento |
 | L2 | **Editor visual mínimo** (palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides com miniaturas e organizador em grade) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador |
 | L2b | **Temas**: modelo de tema em camadas (plataforma, pessoa, professor/curso, aula, slide), tema padrão do professor, aplicação aos objetos do editor e à apresentação, contrato de tema para os componentes incorporados (claro/escuro e paleta) | L1, L2 | Trocar o tema muda toda a aula sem editar o conteúdo; tema padrão do professor aplicado a aulas novas; fontes locais; contraste verificado; sem atributos `style` inline | Escopo de estilos amplo demais | Testes de resolução de camadas; teste de navegador sob a CSP; verificação de contraste |
 | L3 | **Motor de apresentação**: adaptador para o Reveal.js (após auditoria de licença por arquivo), modo apresentar, navegação, tela cheia, escala; adaptador mínimo trocável | L1, L0 | Apresenta a aula de L2; o adaptador é a única parte que conhece o Reveal; CSP sem relaxamento; `scrollActivationWidth` definido; 6.4 (b),(c),(f) | Conflitos do palco escalado | Testes de contrato do adaptador; teste de navegador sob CSP |
@@ -759,6 +804,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 14. **Download em HTML: decidido (direção)** em 19/12/2026 — o formato padrão da aula é HTML; o professor baixa o HTML completo (com simulador embutido) ou, para não gerar arquivo grande, uma versão leve com dependências no site (8). Pendente: validar com os aplicativos reais (L0/L10) e escolher o padrão de download.
 15. **Moodle:** confirmar se o uso em Moodle (HTML enviado e aberto pelo próprio Moodle) é requisito do MVP do download (o relato do autor com o SysOApp indica que scripts embutidos funcionam) e testar Workers e armazenamento no Moodle dele (8).
 16. **Narração em áudio (9.1.6):** confirmar se entra no MVP ou depois do modo apresentador; se o áudio é por slide ou contínuo; limite de duração/tamanho no download completo; se a legenda/transcrição por IA é desejada; e se a primeira versão aceita só **áudio pronto por slide** (gerado por IA ou gravado fora) em vez de gravar no editor.
+17. **Importar aula em HTML (7.4):** confirmar os três níveis, o conteúdo mínimo da convenção de HTML editável (nível 2), se o HTML livre entra como bloco opaco na primeira versão, e a política de isolamento do código importado.
 
 ### 12.2 Limitações desta investigação
 
