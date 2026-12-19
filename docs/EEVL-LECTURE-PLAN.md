@@ -1,0 +1,437 @@
+# EEVL Lecture — investigação técnica e plano de implementação
+
+**Estado: planejamento. Nada neste documento está implementado.** Não há código do
+EEVL Lecture, código do Reveal.js, formato de arquivo, API ou entrada no catálogo. Este
+texto registra uma investigação (19/12/2026), uma recomendação e um plano incremental, para
+orientar PRs futuras. A diretriz arquitetural geral está em
+[ARCHITECTURE.md](../ARCHITECTURE.md#composição-e-incorporação-de-aplicativos); o resumo do
+produto, em [ROADMAP.md](../ROADMAP.md#eevl-lecture-planejado-sem-implementação).
+
+## 0. Como ler este documento
+
+Cada afirmação relevante tem um rótulo:
+
+- **[Verificado]** — conferido no código-fonte, no pacote publicado ou num experimento
+  descrito na seção 3, ou lido no repositório do EEVL.
+- **[Hipótese]** — plausível pelo que se leu, mas não demonstrada.
+- **[Proposta]** — decisão sugerida por este documento, ainda sujeita à aprovação do autor.
+- **[Pendente]** — depende de experimentação futura ou de decisão do autor.
+
+### Método e limites da investigação
+
+- O código do Reveal.js foi lido a partir do **pacote npm `reveal.js@6.0.2`** (publicado em
+  10/09/2026), baixado e extraído numa pasta temporária fora do repositório, junto com seu
+  `package.json`, `LICENSE`, `README.md`, `dist/` e `js/`. Os experimentos usaram esse
+  pacote, Google Chrome for Testing 158 em modo headless e um servidor HTTP local.
+- **Não foram consultados** o site de documentação (revealjs.com), as páginas de issues e
+  releases do GitHub, os termos de uso do Slides.com, nem a documentação dos demais projetos
+  comparados. Os metadados dos demais projetos (versão, licença, data de publicação, tamanho
+  descompactado, número de dependências diretas) vêm do registro npm. Os links da seção 12
+  são referências para o leitor; seu conteúdo não foi lido aqui.
+- Os experimentos são **verificações de viabilidade**, não benchmarks. Não há medições de
+  desempenho neste documento. Os arquivos dos experimentos não fazem parte desta PR.
+- Tamanhos "descompactados" do npm incluem testes, tipos e fontes, e **não** são o que o
+  navegador baixaria; os tamanhos úteis estão na seção 2.1.
+
+## 1. Resumo e recomendação
+
+**Recomendação [Proposta]:** o EEVL Lecture deve ter **documento, editor, sessões e
+persistência próprios do EEVL**, e usar o **Reveal.js apenas como um motor de apresentação
+substituível, atrás de um adaptador**, depois de um experimento curto (etapa L3) que confirme
+as hipóteses da seção 6. Não vale a pena adotar o Reveal.js como formato, como editor nem
+como dono do estado dos aplicativos.
+
+Por que o Reveal.js é uma boa opção como motor:
+
+- **[Verificado]** Licença MIT, sem dependências de execução, módulos ES (`dist/reveal.mjs`),
+  sem `eval` nem `new Function`, e funcionou sob a CSP do EEVL sem nenhuma violação.
+- **[Verificado]** O núcleo é pequeno: ~34 KB (gzip) de JavaScript e ~11 KB (gzip) de CSS.
+- **[Verificado]** Duas instâncias coexistem na mesma página; há API programática, eventos
+  de slide, fragments, transições, visão geral, tela cheia, rolagem, toque, teclado e
+  impressão em PDF pelo navegador.
+- Resolve um conjunto de problemas (palco com escala, navegação, fragments, transições,
+  impressão) que o EEVL teria de reescrever e manter.
+
+Por que ele **não** deve ser a base do produto:
+
+- Não é um editor: o editor visual de slides do mesmo autor é o Slides.com, um serviço
+  comercial separado, **fora** da licença MIT e **não utilizável** aqui.
+- O modelo de estado dele (HTML em `<section>`, índices, atributos `data-*`) é um formato de
+  renderização, não de documento. Usá-lo como formato prenderia os projetos a ele.
+- Os pontos de atrito com o diferencial do EEVL — sessões compartilhadas entre slides e
+  componentes interativos ao vivo — estão na seção 6 e exigem arquitetura própria
+  independentemente do motor.
+
+Se o experimento da etapa L3 falhar nos critérios da seção 6.4, a alternativa B (motor próprio
+mínimo) é viável, porque o adaptador e o documento independente já terão isolado o motor.
+
+**Decisões que dependem do autor:** seção 12.1.
+
+## 2. Auditoria do Reveal.js
+
+### 2.1 Licença, proveniência, tamanho e dependências
+
+| Item | Resultado |
+|---|---|
+| Licença | **[Verificado]** MIT, "Copyright (C) 2011-2026 Hakim El Hattab, http://hakim.se, and reveal.js contributors" (arquivo `LICENSE` do pacote; campo `license` do `package.json`). |
+| Versão auditada | **[Verificado]** 6.0.2, publicada em 10/09/2026; `dist-tags.latest = 6.0.2`, `beta = 6.0.0-beta.1`. |
+| Dependências de execução | **[Verificado]** Nenhuma (`dependencies` ausente). As `devDependencies` (vite, typescript, esbuild, marked, highlight.js, puppeteer…) servem à construção e ao teste e já vêm embutidas em `dist/`. |
+| Distribuição pré-compilada | **[Verificado]** O pacote traz `dist/reveal.mjs` (ES), `dist/reveal.js` (UMD/clássico), tipos `.d.ts`, `reset.css`, `reveal.css`, 14 temas e plugins `highlight`, `markdown`, `math`, `notes`, `search`, `zoom`, cada um em `.mjs` e `.js`. |
+| Tamanho útil (bruto / gzip -9) | **[Verificado]** `reveal.mjs` 141.133 B / 33.752 B; `reveal.css` 53.963 B / 11.400 B; `reset.css` 594 B / 375 B. Plugins: `markdown` 49.498 B / 15.112 B; `notes` 67.789 B / 19.282 B; `math` 4.015 B / 1.313 B; `search` 2.870 B / 1.486 B; `zoom` 2.877 B / 1.182 B; `highlight` **920.644 B / 303.561 B**. O pacote `dist/` inteiro tem 5,1 MB por incluir os temas e o `highlight`. |
+| Licença por arquivo e transitivas | **[Pendente]** Os bundles de `plugin/markdown` (marked) e `plugin/highlight` (highlight.js) incorporam código de terceiros; suas licenças e avisos devem ser inventariados arquivo a arquivo **antes** de qualquer inclusão, como exige [AGENTS.md](../AGENTS.md). Se só o núcleo for usado, esse inventário se reduz ao núcleo e aos temas escolhidos. |
+| Slides.com | **[Verificado]** O `README.md` apenas recomenda o Slides.com como editor visual, "feito pelos mesmos autores". **[Pendente]** Os termos do Slides.com não foram lidos; trate-o como serviço comercial de terceiros: nenhuma parte dele é usada, replicada ou presumida MIT. |
+
+### 2.2 Compatibilidade com a arquitetura do EEVL
+
+| Requisito | Resultado |
+|---|---|
+| Incorporação local, sem CDN, npm ou backend em execução | **[Verificado]** O núcleo não carrega nada externo. O plugin `math` busca KaTeX ou MathJax em `cdn.jsdelivr.net` por padrão (`katex.local` troca a origem). O plugin `math` espera `<local>/dist/katex.min.js` como script clássico, e `assets/vendor/katex/` do EEVL só tem `katex.mjs`: **não é compatível sem adaptação**, e o EEVL já tem renderização própria de LaTeX, de modo que o plugin não deve ser usado. |
+| CSP do EEVL, sem `unsafe-eval` | **[Verificado]** Nenhum `eval(`/`Function(` nos bundles do núcleo nem dos plugins. Núcleo e plugin `markdown` rodaram sob `default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:` (a mesma do EEVL Scripts) com **zero** eventos `securitypolicyviolation`. O Reveal altera estilos pelo CSSOM (`element.style…`), que `style-src 'self'` permite; atributos `style` no HTML escrito à mão e `<style>` injetado seriam bloqueados. |
+| Plugin `notes` (visão do orador do Reveal) | **[Hipótese]** Abre `about:blank` com `window.open` e escreve nele um HTML que contém `<script>` por `document.write`. Isso tende a ser bloqueado por `script-src` sem `unsafe-inline`. **Não testado.** O EEVL já tem Presenter Mode e anotações; recomenda-se **não usar** o plugin `notes`. |
+| Módulos ES e JavaScript puro | **[Verificado]** `import Reveal from './dist/reveal.mjs'` e `new Reveal(elemento, config)`, sem framework. Há também o build UMD. |
+| Hospedagem estática, PWA, offline | **[Verificado]** São arquivos estáticos locais. Integração com `data/offline-manifest.json` e com o service worker é trabalho de integração, não limitação do Reveal. |
+| Estabilidade das APIs, manutenção e maturidade | **[Verificado, parcial]** Projeto de 2011, com publicação em 2026 e tipos TypeScript próprios; a API pública (`initialize`, `slide`, `next`, `sync`, `layout`, `configure`, `getState`/`setState`, `on`/`off`, `registerPlugin`, `destroy`) existe no código. **[Pendente]** Histórico de quebras entre versões maiores, atividade de issues e contribuidores não foram consultados. |
+
+### 2.3 Comportamentos relevantes
+
+| Pergunta | Resultado |
+|---|---|
+| Várias instâncias na mesma página | **[Verificado]** `new Reveal(el, {embedded: true, …})` permite duas decks independentes; não há `window.Reveal` global no build ES (`typeof window.Reveal === 'undefined'`). Cada instância navegou sem afetar a outra. Cuidados: vários `keydown`/`pointerdown`/`wheel`/`resize`/`hashchange` ficam registrados em `document` ou `window` por instância; use `keyboardCondition: 'focused'` e `hash: false`. **[Hipótese]** Muitas instâncias simultâneas multiplicam esses *listeners*; não medido. |
+| Controle programático | **[Verificado]** API acima. |
+| Eventos de entrada e saída de slide | **[Verificado]** `ready`, `slidechanged`, `slidetransitionend`, `beforeslidechange` (cancelável), `fragmentshown`/`fragmenthidden`, `overviewshown`, `paused`, `resize`. Os eventos de entrada e saída observados no experimento foram `slidechanged` e `slidetransitionend`. |
+| Carregamento sob demanda | **[Verificado]** `data-src` em `img`, `video`, `audio` e `iframe` carrega o recurso quando o slide fica perto (`viewDistance`, `mobileViewDistance`). Ao sair, apenas `iframe[data-src]` é **descarregado** (`src` removido), e com `unloadIframes: true`. Ver conflito na seção 6. |
+| Foco, teclado, mouse e toque | **[Verificado]** Controladores separados para teclado, toque, ponteiro, foco e roda do mouse, com `keyboard`, `touch`, `mouseWheel`, `keyboardCondition` e `controls` configuráveis. **[Pendente]** Disputa de teclado e foco com componentes incorporados (editor de código, Canvas): requer teste. |
+| Desativar comportamentos nativos | **[Verificado]** Opções `controls`, `progress`, `keyboard`, `touch`, `overview`, `help`, `pause`, `jumpToSlide`, `hash`, `history`, `mouseWheel`, `postMessage`, `disableLayout`. |
+| Tela cheia, modo orador, segundo monitor, notas | **[Verificado]** Tela cheia no núcleo; visão do orador e notas no plugin `notes` (ver acima). O EEVL tem seu próprio Presenter Mode para dois monitores. |
+| Transições, animações, fragments, navegação não linear | **[Verificado]** `transition`, `backgroundTransition`, `autoAnimate`, `fragments`, slides verticais (`navigationMode: 'default'|'linear'|'grid'`), `shuffle`, visão geral. Navegação por índices `h/v/f`; saltos por `slide(h, v, f)`. |
+| PDF e distribuição | **[Verificado, parcial]** Existem `view: 'print'`, `pdfMaxPagesPerSlide`, `pdfSeparateFragments`, `pdfPageHeightOffset` e o `printview`, ou seja, o PDF sai pela impressão do navegador. **[Pendente]** Qualidade do PDF com Canvas, SVG e gráficos científicos; componentes interativos precisam de uma imagem estática (seção 8). |
+| Escala e Canvas, SVG, gráficos e aplicativos | **[Verificado]** O palco tem tamanho de projeto fixo (`width: 960`, `height: 700` por padrão), e é escalado com `transform: scale(...)` (`minScale: 0.2`, `maxScale: 2.0`). No experimento, um `<canvas>` de 400 px de largura (layout) ocupava 188 px na tela com escala 0,47. Consequências **[Hipótese]**: coordenadas de ponteiro de componentes que usam `getBoundingClientRect()` dividido por `offsetWidth` já se corrigem sozinhas, mas código que assume 1:1 entre pixel de layout e de tela, bitmaps de Canvas sem `devicePixelRatio × escala` (borrados) e bibliotecas que medem o DOM (por exemplo Plotly) precisam de teste. O `zoom` CSS aparece como alternativa interna do Reveal (`dom.slides.style.zoom`). |
+| Contêiner estreito | **[Verificado]** Com `scrollActivationWidth` padrão de **435 px**, uma instância num contêiner de 300 px **entrou sozinha em modo de rolagem**, e `slide()`/`next()` deixaram de mudar o slide. Com `scrollActivationWidth: 0` funcionou. Importante para celulares e para quadros pequenos: o EEVL deve definir esse valor explicitamente. |
+
+## 3. Experimentos de viabilidade realizados (temporários, fora desta PR)
+
+Ambiente: Google Chrome for Testing 158.0.8127.107, headless, servidor HTTP local,
+`reveal.js@6.0.2`. **Resultados qualitativos; sem medidas de desempenho.**
+
+| # | Experimento | Resultado |
+|---|---|---|
+| E1 | Duas instâncias `embedded` na mesma página, sob a CSP do EEVL Scripts, com `slide()` e eventos | Zero violações de CSP; ambas inicializaram (`isReady`); `window.Reveal` indefinido; navegação independente (após ajustar E2). |
+| E2 | Mesma página, contêiner de 300 px de largura | Segunda instância não navegava; causa confirmada: modo de rolagem automático (`scrollActivationWidth` 435). Com `0`, navegou normalmente. Foram necessárias quatro tentativas para isolar a causa; a primeira leitura (instância "quebrada") era artefato do experimento. |
+| E3 | `<canvas>` de 400 px dentro do palco escalado | Escala 0,47: largura na tela 188 px (razão 0,47), `transform: translate(-50%, -50%) scale(0.47)` no elemento `.slides`. |
+| E4 | Plugin `markdown` (`data-markdown`/`<textarea data-template>`) sob a CSP do EEVL | Renderizou título e lista; zero violações. |
+| E5 | `import()` de `dist/reveal.mjs` a partir de uma página `file://` | **Falhou** ("Failed to fetch dynamically imported module"). O build UMD clássico (`dist/reveal.js`) existe, mas **não foi testado** sob `file://`. |
+
+**Não testados:** plugin `notes` (janela do orador), PDF, `highlight`, toque, leitores de
+tela, Firefox e Safari, iframes dentro de slides, Plotly e Canvas do EEVL dentro do palco
+escalado, desempenho com várias instâncias, Workers e Blob URLs sob `file://`.
+
+## 4. Inventário da infraestrutura existente do EEVL
+
+Estado conferido no repositório em 19/12/2026. "Reutilizável" significa que existe e é
+independente de um aplicativo; "extração" significa que existe, mas está acoplado a um
+aplicativo ou editor e exige extração gradual com regressão; "novo" significa que não existe.
+
+| Capacidade | Onde está | Situação para o Lecture |
+|---|---|---|
+| Canvas/editor visual | `assets/js/editor/` (núcleo agnóstico de domínio, documento versionado, comandos, vista SVG com zoom/pan por `viewBox`), [VISUAL-EDITOR.md](VISUAL-EDITOR.md) | **Extração.** É um editor de grafo de componentes com portas e fios, usado por EEVL Spice e Fast Sim; o *documento* de slides não é um grafo de portas. Reutilizar ideias e módulos de baixo nível, não o documento. |
+| Geometria, seleção, mover, girar, redimensionar | `assets/js/editor/view/geometry.js` (snap, `viewBox`, hit-test, marquee), `interaction.js`, `artwork-resize.js`, `commands.js` | **Extração.** Funções de geometria são reutilizáveis; os gestos estão ligados à vista do circuito. |
+| Agrupar, alinhar, distribuir, ordem de sobreposição | Não encontrados no código do editor (busca textual por alinhar, distribuir e ordem de sobreposição). O roadmap do Spice prevê "ordem visual" para desenhos, ainda não implementada | **Novo.** |
+| Desenhos e anotações no Canvas | `assets/js/editor/drawing.js` (`pen`, `highlight`, `line`, `arrow`, `box`, `circle`, `image`, notas; limites de pontos e de imagem de 10 MB) e `assets/js/annotations/` (sessão, esquema, renderizador, vista) | **Reutilizável / extração.** Base natural para formas, setas, imagens e anotações manuscritas. |
+| Inspetor de propriedades | `assets/js/editor/view/inspector.js`, esquema declarativo de parâmetros | **Extração.** Inspetor gerado de esquema; o esquema de objetos de slide seria novo. |
+| Desfazer/refazer | `assets/js/editor/commands.js` (pilha com instantâneos imutáveis e agrupamento por chave), `assets/js/graphics/figure-editor.js` (histórico próprio) | **Extração.** Padrão existente e testado; o histórico do Lecture usaria o mesmo padrão sobre o documento da aula. |
+| Editor de texto e de código | `assets/js/ui/code-editor.js`, CodeMirror 6 em `assets/vendor/codemirror/` (≈1,4 MB), `experiments/scripts/editor*.js` | **Reutilizável** para código. **Novo:** texto formatado (rich text) para slides; o editor atual é de código. |
+| LaTeX/KaTeX | `assets/vendor/katex/` (≈1,8 MB, importado dinamicamente), `assets/js/graphics/latex-svg.js`, `math-text.js`; [UI-CONVENTIONS.md](UI-CONVENTIONS.md) | **Reutilizável.** Usar no lugar do plugin `math` do Reveal. |
+| Gráficos científicos | Plotly 2.35.2 (≈4,4 MB, `assets/vendor/`), `assets/js/graphics/` (SVG cartesiano, eixos de engenharia, exportação científica e de imagem) | **Reutilizável.** A exportação em imagem serve de base para o PDF estático. |
+| Modo Apresentador e anotações | `assets/js/presenter/` e `assets/js/annotations/`; [PRESENTER-MODE.md](PRESENTER-MODE.md), [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md) | **Reutilizável, com limite.** A projeção é um **espelho do DOM** (`mirror.js`, `mirror-schema.js`); com Lecture a projeção teria de espelhar um palco com vários componentes ao vivo. É a maior incógnita aqui. |
+| Arquivos e workspace | `assets/js/virtual-files.js`, [FILE-PROTOCOL.md](FILE-PROTOCOL.md), `project-files.js`, `project-directory*.js`, `project-recovery.js`, `project-sessions.js`, `ui/folder-panel.js`, `ui/doc-tabs.js` | **Reutilizável.** Projeto, pasta, recuperação, sessão e transporte de arquivos binários (`eevl-files/1`) cobrem a necessidade de guardar imagens, `.evlm` e scripts. |
+| i18n e temas | `assets/js/i18n.js`, [I18N.md](I18N.md), tokens de tema | **Reutilizável.** Textos da interface do editor em pt-BR/en/es; o *conteúdo* da aula tem idioma próprio (decisão do autor, seção 12.1). |
+| Offline | `data/offline-manifest.json`, `npm run offline:manifest`, service worker, [ARCHITECTURE.md](../ARCHITECTURE.md) | **Reutilizável.** O Lecture declara suas dependências; aulas com aplicativos incorporados dependem dos módulos desses aplicativos. |
+| Comunicação programática | AI Connection ([AI-CONNECTION.md](AI-CONNECTION.md)); `assets/js/scripts-handoff.js` (entrega de código ao Scripts por `localStorage`, com prazo); `assets/js/workers/task-manager.js` ([WORKER-EXECUTION.md](WORKER-EXECUTION.md)) | **Extração.** São precedentes, não um barramento de sessões. Um canal entre quadros é **novo**. |
+| Execução de código do usuário | EEVL Scripts em Worker por Blob URL, sem `eval` ([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md)) | **Reutilizável.** Mantém a política: o Lecture nunca executa texto do usuário como JavaScript fora desse caminho. |
+| Componentes dos aplicativos | EEVL Spice, Fast Sim, Scripts, SISO etc. | **Extração caso a caso.** Hoje cada um é uma página completa. O SISO foi convertido de iframe para página direta em 19/12/2026, e o Presenter usa um adaptador de página única (`createMirrorPresenter`). Nenhum dos aplicativos tem hoje um modo "somente o Canvas, sem cabeçalho" nem uma interface de montagem num contêiner. |
+
+**Conclusão do inventário [Proposta]:** há infraestrutura suficiente para **texto de código,
+LaTeX, gráficos, formas e anotações, arquivos, projetos, i18n e offline**; faltam, e são
+trabalho novo e genérico, o **documento de slides**, o **palco de edição** (seleção
+múltipla, alinhar/distribuir, camadas, guias), o **texto formatado**, o **gerenciador de
+sessões** e a **interface de montagem dos aplicativos**. O que for genérico (palco de edição,
+gerenciador de sessões) segue a regra de AGENTS.md: módulos compartilhados com testes próprios; o
+que depende do conteúdo de slides fica no pacote do Lecture. Funções de geometria e de
+histórico devem ser extraídas do editor existente **com regressão**, sem duplicá-las.
+
+## 5. Comparação das alternativas
+
+Dados de pacote: registro npm em 19/12/2026 (versão, licença, última publicação, tamanho
+**descompactado**, dependências diretas). Itens de qualidade marcados **[Hipótese]** são
+avaliações a partir do tipo de projeto, não de leitura do código dele.
+
+### 5.1 Candidatos
+
+| Projeto | Licença | Versão / última publicação | Papel | Observação |
+|---|---|---|---|---|
+| **Reveal.js** | MIT | 6.0.2 / 10/09/2026 | Motor de apresentação | 0 dependências de execução. Ver seção 2. |
+| impress.js | MIT | 1.1.0 / 19/06/2022 | Motor com palco 3D "infinito" | 0 dependências; sem publicação desde 2022. Útil como referência para o Canvas infinito. |
+| Marp (`@marp-team/marp-core`) | MIT | 4.4.0 / 04/09/2026 | Markdown → slides | 7 dependências; **sem editor visual**; Markdown é o modelo, o que conflita com posicionamento livre. |
+| Slidev (`@slidev/cli`) | MIT | 53.5.1 / 17/12/2026 | Slides em Markdown/Vue | 69 dependências; exige ferramenta de construção (Vite/Vue). **Incompatível** com "sem compilação no navegador/backend" do EEVL. |
+| Spectacle | MIT | 10.2.4 / 27/10/2026 | Slides em React | 23 dependências, React. Fora do padrão (JavaScript puro, sem framework). |
+| Shower (`shower-core`) | MIT | 2.1.0 / 01/2025 | Motor mínimo | **[Hipótese]** Muito menos recursos que o Reveal. |
+| Bespoke.js | campo de licença **ausente** no npm | 1.1.0 / 2022 | Motor mínimo | Licença não verificada: **não considerar**. |
+| Konva | MIT | 10.14.0 / 09/12/2026 | Canvas 2D com objetos, seleção, transformações | 0 dependências. Candidato a **palco de edição**, não a motor de slides. |
+| Fabric.js | MIT | 7.4.0 / 12/12/2026 | Editor de objetos em Canvas | 0 dependências; pacote grande (22 MB descompactados). Edita bitmaps/objetos em Canvas, mas **o conteúdo do EEVL é DOM/SVG** e se misturaria mal. |
+| Excalidraw (`@excalidraw/excalidraw`) | MIT | 0.18.1 / 17/12/2026 | Quadro de desenho | React, 31 dependências, 47 MB descompactados. Fora do padrão. |
+| tldraw | "SEE LICENSE IN LICENSE.md" (não MIT) | 5.7.0 / 11/12/2026 | Quadro infinito | **Excluído:** licença própria. |
+| GrapesJS | BSD-3-Clause | 0.23.9 / 03/11/2026 | Construtor visual de páginas HTML | Licença permissiva, **não MIT**. 5 dependências, 12 MB descompactados. Editor de páginas, não de slides; não prevê palco escalado. **[Hipótese]** Difícil de integrar ao modelo de componentes do EEVL. |
+| PptxGenJS | MIT | 4.0.1 / 06/2025 | Gerar `.pptx` | Apenas exportação de arquivos, **não** motor nem editor. Opção futura, fora do escopo. |
+
+Não foram encontrados, nesta investigação, editores visuais de slides HTML **MIT, mantidos e
+sem framework** que possam ser incorporados diretamente. A busca foi feita apenas no registro
+npm; é provável que existam projetos que a busca por nome não cobriu: **[Pendente]** nova busca
+antes da etapa L3, incluindo repositórios no GitHub, que não foram acessados.
+
+### 5.2 Avaliação das alternativas A, B e C
+
+A — **editor próprio do EEVL + Reveal.js como motor**; B — **tudo próprio, com a
+infraestrutura existente**; C — **adotar um editor/motor de terceiros** (as melhores
+candidatas são Konva para o palco de edição e impress.js/Shower para o motor, ou GrapesJS como
+base do editor).
+
+| Critério | A. Editor próprio + Reveal.js | B. Tudo próprio | C. Editor/motor de terceiros |
+|---|---|---|---|
+| Complexidade de implementação | Média: palco de edição e adaptador; o motor já existe | **Alta:** palco, navegação, fragments, transições, escala, impressão, além do editor | Média a alta, mais a adaptação de um modelo alheio ao EEVL |
+| Manutenção futura | Menor para o motor; o adaptador isola mudanças de versão | Maior e totalmente nossa | Depende do projeto e do seu modelo de dados; risco de abandono (impress.js, Bespoke) |
+| Dependências | 1 de execução (Reveal), sem sub-dependências | Nenhuma nova | Variável; React/Vue/Vite excluem várias |
+| Tamanho (núcleo) | ≈ 34 KB + 11 KB (gzip) | Código nosso (estimativa não feita) | Konva ≈ 2 MB descompactados; Fabric ≈ 22 MB; GrapesJS ≈ 12 MB |
+| Desempenho | **[Pendente]** não medido | **[Pendente]** | **[Pendente]** |
+| Liberdade de personalização | Alta no conteúdo e no editor; o motor impõe seu modelo de navegação e de DOM | Total | Limitada ao modelo do projeto |
+| Experiência de autoria visual | Totalmente nossa (o motor não ajuda aqui) | Totalmente nossa | Pode acelerar um editor de objetos, mas com uma identidade de interface alheia ao EEVL |
+| Integração com aplicativos do EEVL | Via contêineres de componentes; **conflitos de sessão** tratáveis fora do motor (seção 6) | Mais direta; sem conflitos de motor | O DOM/SVG do EEVL se mistura mal com editores de Canvas (Fabric/Konva) |
+| Funcionamento offline | Sim | Sim | Depende do projeto |
+| Acessibilidade | Reveal tem foco, teclado e ARIA básicos **[Hipótese; não testado com leitor de tela]**; o editor precisa de trabalho próprio | Totalmente nossa | Heterogênea; editores de Canvas costumam ser pouco acessíveis |
+| Segurança | CSP do EEVL respeitada (E1, E4); plugin `notes` a evitar | Controlada | Mais código de terceiros para auditar |
+| Dispositivos móveis | Toque e rolagem no motor; mas contêineres estreitos mudam de modo (E2) | Nossa responsabilidade | Heterogênea |
+| Distribuição independente | O HTML exportado precisaria do Reveal e do runtime dos aplicativos; `file://` não funciona com módulos (E5) | Idem, sem o Reveal | Idem |
+
+**Julgamento [Proposta]:** A supera B porque o motor de apresentação é um problema bem
+resolvido, pequeno e MIT; o ganho de B (controle total) é pequeno diante do custo. C, como
+substituição do editor, é desvantajosa: os candidatos MIT são pesados, centrados em React ou
+em Canvas, ou de licença não MIT. Permanece o argumento contrário à adoção: **se os testes
+da etapa L3 revelarem conflitos** com Canvas escalado, foco ou sessões, o benefício do
+Reveal diminui, e B passa a ser razoável porque a camada de adaptação já isolará o motor.
+
+## 6. Sessões compartilhadas e o Reveal.js
+
+### 6.1 O problema
+
+Vários quadros, em slides diferentes, devem enxergar a mesma sessão de um aplicativo
+(exemplo: buck com circuito no slide 1, parâmetros no 2, gráficos no 3 e controlador no 4).
+Alterar um parâmetro num quadro atualiza os demais.
+
+### 6.2 Conflitos com o gerenciamento de slides do Reveal.js
+
+1. **Ciclo de vida do DOM.** **[Verificado]** O Reveal mantém só os slides próximos no DOM
+   ativo (`viewDistance`) e esconde os demais; `iframe[data-src]` é **descarregado** ao sair
+   do slide (a `src` é removida). Qualquer estado dentro desses iframes é perdido.
+2. **Visão geral, rolagem e impressão.** **[Hipótese]** Nesses modos vários slides são
+   exibidos ao mesmo tempo; N visualizações ao vivo de uma mesma sessão seriam renderizadas
+   simultaneamente, ou seria preciso mostrar imagens estáticas. Isso exige tratamento
+   explícito.
+3. **Escala do palco.** **[Verificado]** O palco usa `transform: scale`. Componentes que
+   medem o DOM precisam ser testados.
+4. **Foco e teclado.** **[Hipótese]** As setas do teclado navegam slides; um editor de código
+   ou um Canvas focado precisam capturá-las. `keyboardCondition: 'focused'` ajuda; o resto
+   depende de teste.
+5. **Contêiner estreito.** **[Verificado]** E2.
+
+### 6.3 Modelo proposto [Proposta]
+
+- A **sessão** é um objeto próprio (estado + execução + resultados), mantido por um
+  **gerenciador de sessões fora do DOM dos slides e fora do Reveal**. É o único dono do
+  estado. Possivelmente executa em Worker, como já ocorre no Fast Sim e no Scripts.
+- Cada quadro é uma **visualização** (vista) que se **vincula** a uma sessão, por um
+  contrato de montagem do componente. O Reveal só decide **quando** uma vista está montada
+  ou visível; **fechar ou descarregar uma vista não encerra a sessão**.
+- O motor informa visibilidade por eventos (`slidechanged`, e para a visão geral/impressão,
+  os modos correspondentes); o adaptador traduz isso em **suspender/retomar** vistas
+  (`pause`/`resume`), sem perder estado.
+- Nenhum quadro depende de `iframe[data-src]` para guardar estado; se algum aplicativo for
+  incorporado por iframe, a sessão continua no gerenciador e o iframe apenas a exibe.
+- **Estado do professor × alterações da aula:** cada sessão tem uma *linha de base* (estado
+  preparado pelo professor, parte do documento) e uma *camada de alterações* (feitas durante a
+  aula, em memória). **Restaurar** descarta a camada; **preservar** a exporta como um
+  instantâneo à parte, nunca sobrescrevendo a linha de base sem ação explícita.
+- Três níveis de interatividade por quadro: **somente visualização**, **parâmetros e
+  execução**, **edição completa**; o nível é propriedade do quadro, não do aplicativo.
+
+### 6.4 Critérios de saída do experimento L3 [Proposta]
+
+O Reveal só segue como motor se, em protótipo descartável: (a) dois quadros em slides
+diferentes compartilham uma sessão simulada e o estado sobrevive à navegação; (b) um Canvas e
+um gráfico do EEVL funcionam, com ponteiro correto e imagem nítida, num palco escalado; (c)
+um editor de código recebe as setas sem navegar o slide; (d) a visão geral e a impressão não
+instanciam sessões duplicadas; (e) a CSP não é relaxada; (f) o adaptador é pequeno e o
+documento nada sabe sobre o Reveal.
+
+## 7. Arquitetura futura
+
+Camadas separadas, cada uma com contrato próprio **[Proposta]**:
+
+```text
+Documento da aula  ──(independente de qualquer motor)
+      │
+Editor visual  ── lê e escreve o documento por comandos (desfazer/refazer)
+      │
+Motor de apresentação  ── adaptador "documento → palco": Reveal.js (hipótese) ou outro
+      │
+Componentes incorporados  ── montam/desmontam, recebem uma sessão e um nível de interação
+      │
+Sessões de execução  ── gerenciador fora dos slides (Workers, estado, resultados)
+      │
+Persistência e exportação  ── projeto, arquivos, pacotes, PDF, HTML autônomo
+```
+
+- **Documento:** descreve slides, objetos, posições, camadas, textos, referências a
+  componentes e a sessões, notas, animações (revelação), nível de interação e linha de base
+  das sessões. **Nada** do formato interno do Reveal (índices `h/v`, atributos `data-*`,
+  classes) entra no documento; o adaptador gera o HTML do motor **a partir** do documento,
+  como o front-end `.evlm` gera a representação intermediária que o Fast Sim consome
+  ([docs/evlm/IR.md](evlm/IR.md)). Trocar de motor não altera os projetos.
+- **Formato textual [Proposta, sem sintaxe definida]:** aberto, versionável (diferenças
+  legíveis no Git), legível por pessoas e por IAs. Critérios para a escolha futura:
+  identificadores estáveis de objetos; conteúdo separado de layout e de tema; ordem
+  canônica de chaves; versão de formato com migrações; recursos (imagens, `.evlm`, scripts)
+  incorporados **ou** vinculados por caminho relativo e hash; metadados de autoria e
+  licença; nenhum código executável. Candidatos a comparar: JSON canônico, texto em linhas
+  no estilo do `.evlm`, Markdown com blocos. **Decisão pendente do autor (seção 12.1)**, e
+  nenhuma extensão ou sintaxe é fixada aqui.
+- **Componentes incorporados:** a interface de montagem é um **contrato do EEVL**
+  (`montar(contêiner, {sessão, nível, parte})` → alça com `pausar`, `retomar`,
+  `redimensionar`, `exportarEstado`, `restaurarEstado`, `destruir`; nome meramente ilustrativo).
+  A tecnologia que o implementa (seção 7.1) é escolha de cada aplicativo e reversível.
+
+### 7.1 Mecanismos de incorporação — comparação **[Hipótese, sem testes]**
+
+Nenhum é adotado como obrigatório (ver [ARCHITECTURE.md](../ARCHITECTURE.md)).
+
+| Mecanismo | Vantagens | Riscos |
+|---|---|---|
+| **iframe** (página do aplicativo em modo "embutido") | Isolamento de CSS, de identificadores DOM e de falhas; reaproveita a página existente; origem e CSP próprias | Estado se perde se o quadro for descarregado; comunicação por `postMessage` (serialização); sessão compartilhada exige que a sessão more **fora** do iframe ou num único iframe; custo de memória por quadro; incorporação **parcial** exige que o aplicativo tenha um modo de exibir só uma parte |
+| **Módulo ES montado num contêiner** (`montar`) | Mesma origem e memória; sessões compartilhadas diretas; menos custo; melhor para offline e para *sessões em Worker*; tamanho e escala controláveis | Colisão de CSS e de `id`; exige disciplina de AGENTS.md/ARCHITECTURE.md (sem DOM global); mais trabalho de refatoração por aplicativo |
+| **Web Components / Shadow DOM** | Encapsulamento de estilo e DOM; elemento declarativo no documento | A CSP `style-src 'self'` e a carga de folhas dentro da raiz sombra precisam ser testadas; bibliotecas que medem ou consultam o documento (Plotly, CodeMirror) podem ter atrito |
+| **Sessão sem interface (Worker) + vistas leves** | A sessão independe de qualquer vista, o que resolve o estado entre slides | Só serve a aplicativos cujo núcleo já seja separável (Fast Sim, SISO e Scripts têm núcleo e Worker; outros, não) |
+
+**Inclinação [Proposta]:** *sessão sem interface + vistas montadas como módulos ES*, com
+iframe como solução intermediária para aplicativos ainda não refatorados. É apenas uma
+inclinação para orientar a ordem de trabalho, a ser revista após L5–L7.
+
+## 8. Distribuição e portabilidade
+
+| Meta | Situação |
+|---|---|
+| Projeto editável (documento + recursos) | **[Proposta]** Pasta/projeto no armazenamento do EEVL, pelos contratos de arquivo existentes. |
+| HTML interativo autônomo | **[Pendente]** Não demonstrado. Depende do runtime dos aplicativos, dos Workers e de módulos ES. |
+| Pacote portátil com recursos locais | **[Proposta]** Pasta ou ZIP com documento, recursos e o runtime necessário, servido estaticamente (qualquer servidor estático, ou o próprio site do EEVL). |
+| Compartilhamento por URL | **[Proposta]** URL do site com o documento **vinculado** (arquivo hospedado) — um estado grande no próprio endereço não é proposto. |
+| PDF estático | **[Verificado, parcial]** O Reveal imprime pelo navegador; componentes interativos precisam de um **instantâneo estático** (imagem/SVG da figura), que o EEVL já sabe exportar para gráficos e circuitos. **[Pendente]** qualidade. |
+| Execução offline | **[Proposta]** Pelo mecanismo de módulos offline existente; uma aula declara os aplicativos de que depende. |
+| Recursos incorporados × vinculados | **[Proposta]** Pequenos e essenciais (imagens, `.evlm`, scripts) **incorporados** ao projeto por padrão; grandes (vídeos) **vinculados**, com aviso no pacote. |
+
+**Limitações técnicas [Verificado / Pendente]:**
+
+- `file://`: **[Verificado]** `import()` de módulo ES falha (E5). Os aplicativos do EEVL são
+  módulos ES com Workers por Blob URL; uma apresentação aberta por duplo clique **não deve ser
+  prometida**. O build UMD do Reveal não resolve isso para os aplicativos.
+- Web Workers e Blob URLs sob `file://`, service worker (exige `https:` ou `localhost`) e
+  restrições de origem para `localStorage`/IndexedDB: **[Pendente]** testes específicos.
+- CSP: o HTML exportado precisa manter `script-src 'self' blob:` e `style-src 'self'`;
+  um arquivo único com tudo embutido exigiria `unsafe-inline` ou dados `data:`/`blob:`
+  e **não é prometido**.
+- **HTML autônomo de arquivo único: não demonstrado** e **não deve ser anunciado** antes de
+  um experimento que mostre viabilidade com os Workers e a CSP.
+
+## 9. Experiência de autoria visual **[Proposta]**
+
+Meta: criar aulas como no PowerPoint, sem programar. Primeira versão simples
+(**não** reproduzir tudo do PowerPoint):
+
+| Capacidade | Origem prevista |
+|---|---|
+| Miniaturas, reordenar, criar/duplicar/excluir slides | **Nova** (lista de slides sobre o documento) |
+| Slides mestres, temas e modelos | **Nova**; temas aproveitam tokens de tema e identidade azul do EEVL; **pós-MVP** |
+| Posicionar livremente, redimensionar, girar | **Extração** de geometria e gestos do editor existente |
+| Alinhar, distribuir, agrupar, camadas, guias e encaixe | **Nova** (encaixe/grade parcialmente existente em `geometry.js`) |
+| Texto formatado, Markdown, LaTeX | **Novo** (rich text); LaTeX **reutilizável** (KaTeX/latex-svg) |
+| Imagens, SVG, vídeos, hyperlinks | Imagem já tratada em `drawing.js` (limite 10 MB); vídeo e hyperlink **novos** |
+| Formas, setas, desenhos | **Reutilizável** (`drawing.js`) |
+| Tabelas | **Nova**; **pós-MVP** |
+| Notas do professor | **Nova** no documento; exibição no Presenter |
+| Animações e revelação progressiva | **Nova**; mapeia em *fragments* do motor |
+| Anotações durante a apresentação | **Reutilizável** (`assets/js/annotations/`) |
+| Canvas infinito e enquadramentos | **Futuro**; impress.js é uma referência de modelo, não de código |
+| Copiar e colar objetos de outros aplicativos | **Pendente** de contrato: a colagem exigiria um formato de objeto "componente/figura" comum; começar com **figuras exportadas** (SVG/PNG) e avançar a componentes vivos depois |
+
+## 10. Plano de implementação em PRs pequenas **[Proposta]**
+
+Prioridade: **uma primeira versão funcional e simples** — uma aula com texto, LaTeX, imagem e
+**um** miniaplicativo ao vivo. Cada etapa é uma PR (ou poucas) independente; todas respeitam
+[AGENTS.md](../AGENTS.md) e só adicionam dependências após a auditoria exigida.
+
+| # | Etapa | Depende de | Critérios de aceitação | Riscos | Testes |
+|---|---|---|---|---|---|
+| L0 | **Experimentos de viabilidade descartáveis** (E-sessão, E-escala, E-foco, E-`file://`, E-Workers, E-PDF, E-CSP do `notes`) com relatório em `docs/` | este plano | Cada critério de 6.4 e de 8 respondido com evidência reproduzível; decisão A × B registrada | Resultados inconclusivos | Scripts de navegador reprodutíveis, sem benchmarks inventados |
+| L1 | **Fundação do documento** e sua representação (modelo, esquema, versão, validação, serialização canônica, migrações; sem UI) | L0 | Documento independente de motor; ida e volta sem perdas; recusa de entradas inválidas; **nenhuma menção ao Reveal** | Formato prematuro | Casos analíticos, ida e volta, entradas inválidas, estabilidade da ordem canônica |
+| L2 | **Editor visual mínimo** (palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador |
+| L3 | **Motor de apresentação**: adaptador para o Reveal.js (após auditoria de licença por arquivo), modo apresentar, navegação, tela cheia, escala; adaptador mínimo trocável | L1, L0 | Apresenta a aula de L2; o adaptador é a única parte que conhece o Reveal; CSP sem relaxamento; `scrollActivationWidth` definido; 6.4 (b),(c),(f) | Conflitos do palco escalado | Testes de contrato do adaptador; teste de navegador sob CSP |
+| L4 | **Textos, fórmulas e imagens** (rich text, LaTeX por KaTeX, Markdown, SVG, hyperlinks, formas e setas reutilizando `drawing.js`) | L2 | Equações legíveis e sem execução de HTML do usuário; sanitização | XSS por HTML do usuário | Testes de sanitização e de renderização |
+| L5 | **Primeiro miniaplicativo incorporado** (o mais isolado, ex.: um laboratório pequeno), contrato de montagem, níveis de interação, suspensão/retomada, liberação de recursos | L3, L4 | Aula com o miniaplicativo; navegar e voltar preserva o estado; fora da tela não consome CPU | Contrato errado generalizado cedo | Testes do ciclo de vida; verificação de vazamentos |
+| L6 | **Fast Sim incorporado** (circuito e gráficos como quadros) | L5 | Slide com circuito, equações e formas de onda; só o Canvas, sem cabeçalho | Refatoração do Fast Sim | Regressão do Fast Sim + teste de navegador |
+| L7 | **EEVL Scripts parcial** (editor de código, workspace, uma figura) | L5 | Quadros independentes do Scripts; código executa pelo caminho seguro | Foco/teclado do editor | Regressão do Scripts + testes de foco |
+| L8 | **Sessões compartilhadas e comunicação** (gerenciador de sessões, vistas vinculadas, linha de base × alterações, restauração) | L6, L7 | Exemplo do buck em 4 slides funciona; fechar/descarregar uma vista não encerra a sessão; restaurar volta à linha de base | Escopo; condições de corrida | Testes do gerenciador (unidade); cenário de navegador |
+| L9 | **Modo apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores |
+| L10 | **Persistência e exportação** (projeto, pacote portátil, PDF estático com instantâneos, offline) | L8 | Pacote reabre offline; PDF com figuras; documentar o que não é suportado | `file://`; Workers | Testes de ida e volta; verificação do inventário offline |
+| L11 | **Exercícios e verificação automática** | L8 | Critérios declarativos sobre resultados de sessão | Segurança da verificação | Testes dos critérios |
+| L12 | **IA** (criação e edição de aulas via AI Connection e formato textual) | L1, L11 | IA lê e escreve o documento e valida; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação |
+| Futuro | HTML autônomo, Canvas infinito, slides mestres, tabelas, copiar/colar entre aplicativos | L10 | — | — | — |
+
+## 11. Aulas de validação futura **[Proposta]**
+
+| Aula | Valida |
+|---|---|
+| Eletrônica de potência — **conversor Buck**: circuito, equações, parâmetros, gráficos | Sessão compartilhada entre quadros; Fast Sim; LaTeX; restauração |
+| **Controle digital**: projeto do controlador no EEVL Scripts e validação no Fast Sim | Comunicação entre quadros (script → simulação → gráfico) |
+| Eletrônica analógica — **laboratório interativo de FET** | Incorporação integral; nível "parâmetros e execução" |
+| Sistemas elétricos de potência — **diagrama unifilar, falta trifásica e estabilidade transitória** | Aplicativo ainda inexistente: depende do futuro app de SEP; valida a abstração |
+
+Os resultados esperados devem ser definidos com base em referências da disciplina e em
+[VALIDATION.md](VALIDATION.md); **não há resultados nem medidas neste documento**.
+
+## 12. Decisões pendentes e limitações
+
+### 12.1 Decisões que dependem do autor
+
+1. Aprovar ou não a direção **A** (editor próprio + Reveal.js como motor trocável, após L3) como linha de base do planejamento.
+2. O **idioma do conteúdo** de uma aula (um idioma por aula? traduções por slide?) e o das ferramentas.
+3. Escolha do **formato textual** (JSON canônico, texto em linhas, Markdown com blocos) e do nome/extensão.
+4. Inclusão no MVP de **slides mestres e temas**, ou só um tema padrão.
+5. Prioridade do **Canvas infinito** (posterior ao modelo de slides?).
+6. Se o Lecture ficará na **plataforma principal** ou terá catálogo próprio (a PR atual não altera o catálogo).
+7. Política para **vídeos** (vinculados, tamanho máximo) e para **recursos de terceiros** em aulas distribuídas.
+8. Quais aplicativos serão **os primeiros** a oferecer o modo de montagem (sugestão: Fast Sim, por já ter núcleo e Worker).
+
+### 12.2 Limitações desta investigação
+
+- Documentação oficial (revealjs.com), histórico de issues, versões anteriores do Reveal e termos do Slides.com **não foram lidos**; a avaliação de estabilidade de API e de manutenção é, por isso, parcial.
+- Os experimentos cobrem **apenas Chrome headless**; Firefox, Safari, dispositivos móveis, leitores de tela e toque **não foram testados**.
+- Não houve medição de desempenho nem de memória.
+- A busca por alternativas foi feita no registro npm; repositórios do GitHub e catálogos de projetos não foram consultados.
+- As afirmações rotuladas **[Hipótese]** devem ser tratadas como perguntas a responder em L0.
+
+## 13. Referências
+
+Consultadas: **pacote npm `reveal.js@6.0.2`** (código, `package.json`, `LICENSE`,
+`README.md`, `dist/`, `js/`) e **registro npm** para as demais bibliotecas. Referências
+para o leitor, **não lidas** nesta investigação:
+
+- Reveal.js — código-fonte: <https://github.com/hakimel/reveal.js>; documentação: <https://revealjs.com>; pacote: <https://www.npmjs.com/package/reveal.js>
+- Slides.com (serviço comercial dos mesmos autores, **fora da licença MIT**): <https://slides.com>
+- impress.js <https://github.com/impress/impress.js> · Marp <https://marp.app> · Slidev <https://sli.dev> · Spectacle <https://github.com/FormidableLabs/spectacle> · Konva <https://konvajs.org> · Fabric.js <https://fabricjs.com> · Excalidraw <https://github.com/excalidraw/excalidraw> · tldraw <https://tldraw.dev> · GrapesJS <https://grapesjs.com> · PptxGenJS <https://gitbrent.github.io/PptxGenJS/>
+- Documentos do EEVL: [ARCHITECTURE.md](../ARCHITECTURE.md), [ROADMAP.md](../ROADMAP.md), [AGENTS.md](../AGENTS.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [API.md](API.md), [VISUAL-EDITOR.md](VISUAL-EDITOR.md), [PRESENTER-MODE.md](PRESENTER-MODE.md), [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md), [FILE-PROTOCOL.md](FILE-PROTOCOL.md), [AI-CONNECTION.md](AI-CONNECTION.md), [WORKER-EXECUTION.md](WORKER-EXECUTION.md), [UI-CONVENTIONS.md](UI-CONVENTIONS.md), [evlm/IR.md](evlm/IR.md)
