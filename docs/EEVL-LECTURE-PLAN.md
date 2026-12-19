@@ -289,7 +289,7 @@ Ideias a examinar, por área:
 | Formas | Mesclar, subtrair e intersectar formas; combinar; **recorte** de imagem; texto em forma (Fontwork); conectores que acompanham as formas |
 | Interação | Ação ao clicar, **hyperlinks internos** entre slides, apresentações personalizadas (sequências alternativas de slides: útil para aulas com navegação não linear) |
 | Formato | **ODF** (`.odp`) como formato aberto e documentado, em XML compactado: referência para o formato textual da seção 7, como o PPTX para o DeckCraft |
-| Exportação | PDF com notas/folhetos; exportação para HTML |
+| Exportação | PDF com notas/folhetos; exportação para HTML (no EEVL, o HTML é o destino das aulas; 7.3) |
 
 **Cuidados de licença [Hipótese, a verificar]:** o LibreOffice é, pelo que se sabe, licenciado
 sob MPL-2.0 (cópia por arquivo), **não MIT**. Por isso valem as regras de AGENTS.md: o EEVL só
@@ -473,12 +473,15 @@ Experimentos desta seção: E6 (CSP estrita: 761 violações e equação ausente
 
 Em qualquer caso, o LaTeX é o formato guardado.
 
-### 7.3 Conversão de e para outros formatos, feita por IAs **[Proposta]**
+### 7.3 HTML como destino; migração de aulas existentes por IAs **[Proposta]**
 
 **Decisão do autor (19/12/2026):** **a princípio** o EEVL não terá importadores nem exportadores de `.pptx`
-ou `.odp`, sem que isso seja uma proibição: pode ser reavaliado se a conversão por IA se mostrar insuficiente. Quem quiser trazer uma apresentação existente ou levar uma aula para outro programa
-usa **uma IA**, que lê o arquivo de origem e **escreve o documento do Lecture** (ou o inverso)
-pelo formato textual da seção 7 e pelo AI Connection. Motivo: **os professores já têm suas aulas**, geralmente em PowerPoint, PDF ou LibreOffice.
+ou `.odp`, sem que isso seja uma proibição: pode ser reavaliado. **O destino das aulas é o HTML**:
+o autor entende que o HTML é o futuro das aulas, porque comporta **aplicações JavaScript dentro
+da aula**, o que o PowerPoint e o ODP não comportam. Por isso **não se converte de volta** para
+esses formatos (eles perderiam justamente o que torna a aula interativa). Quem quiser **trazer**
+uma apresentação existente usa **uma IA**, que lê o arquivo de origem e **escreve o documento do
+Lecture** pelo formato textual da seção 7 e pelo AI Connection. Motivo: **os professores já têm suas aulas**, geralmente em PowerPoint, PDF ou LibreOffice.
 O caso de uso principal é a **migração**: a IA transforma a aula existente para o formato do
 Lecture, e o professor a **edita depois** no editor visual, com equações em LaTeX, tema próprio e
 simuladores incorporados no lugar de figuras estáticas. Consequências para o desenho:
@@ -494,8 +497,8 @@ simuladores incorporados no lugar de figuras estáticas. Consequências para o d
 - O catálogo do AI Connection deve expor as operações de criar, ler, validar e alterar aulas (etapa L12).
 - O que não tem equivalente no formato (animações complexas, SmartArt, macros) é **perdido ou
   aproximado**, e a IA deve avisar; **não se promete fidelidade** na conversão.
-- Um recurso de **exportação estática** continua previsto: PDF e imagens (seção 8), que não
-  dependem de IA.
+- O **HTML interativo** é o destino principal, e a **exportação estática** (PDF e imagens, seção 8) continua
+  prevista como alternativa para impressão. **Não se promete** HTML de arquivo único (seção 8).
 
 ## 8. Distribuição e portabilidade
 
@@ -608,7 +611,7 @@ contrato de montagem, para a aula não ficar com visuais inconsistentes. Restri�
 (AGENTS.md: contraste e foco visíveis); sem atributos `style` inline por causa da CSP.
 **[Pendente]** Conjunto inicial de temas e se o tema do professor pode ser distribuído com a aula.
 
-**9.1.5 Fora do MVP [Proposta].** Tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte. **Importar ou exportar `.pptx`/`.odp` não está planejado:** a conversão fica com as IAs (7.3).
+**9.1.5 Fora do MVP [Proposta].** Tabelas; slides mestres e modelos; Canvas infinito; vídeo incorporado de grande porte. **Importar ou exportar `.pptx`/`.odp` não está planejado** (o destino é o HTML, 7.3): a conversão fica com as IAs (7.3).
 
 ## 10. Plano de implementação em PRs pequenas **[Proposta]**
 

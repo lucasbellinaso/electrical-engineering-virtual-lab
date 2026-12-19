@@ -207,7 +207,9 @@ Capacidades pretendidas, sem ordem de entrega:
 - **Avaliação:** exercícios interativos e critérios automáticos de verificação de resultados.
 - **Distribuição:** aulas editáveis e interativas com os recursos necessários para execução
   offline, na mesma arquitetura estática e modular do EEVL.
-- **Futuro mais distante:** exportação HTML autônoma e PDF estático; autoria e edição de
+- **Destino e futuro:** o **HTML interativo** é o destino das aulas (com aplicações JavaScript
+  dentro delas); não há importação nem exportação de PowerPoint/ODP planejada, e a migração de
+  aulas existentes é feita por IAs. Exportação HTML autônoma (sem promessa de arquivo único) e PDF estático; autoria e edição de
   aulas por inteligência artificial, com as mesmas exigências de inspeção e reprodutibilidade
   da seção de IA.
 
