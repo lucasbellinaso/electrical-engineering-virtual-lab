@@ -12,7 +12,7 @@ pessoa já escreve dentro das cercas. Quanto menos formas de linha, menos uma IA
    de prova, verificações (`checks`), componentes, posições, fios, desenhos, símbolo e as linhas do nível do modelo (`title`, `simulation`, `analysis`, bibliotecas).
    O `tipo` diz o que a linha é, então a linha se entende sozinha, sem olhar o cabeçalho da seção.
 2. **Argumentos como no Python:** primeiro os posicionais, depois os nomeados (`chave=valor`), em qualquer ordem. Cada tipo diz quais
-   posicionais aceita (o valor de um `param`, as opções de um `choice`, as duas pontas de um `wire`); o resto é sempre nomeado.
+   posicionais aceita (o valor de um `param`, as duas pontas de um `wire`); o resto é sempre nomeado.
    Pinos de componente são sempre nomeados.
 3. **Valores são expressões do EEVL Scripts:** números (`1e3`, `0.707`), matrizes (`[1 2; 3 4]`), `pi`, `inf`, `sqrt(2)`, nomes de
    parâmetros e comparações (`method == 'dsogi'`). Assim o que vai num valor é o mesmo que vai no `init`.
@@ -64,12 +64,14 @@ opcionais e só documentam.
 ```
 % antes                                                     % depois
 Kp = 177.7   when(method='srf') group='PI'  % [rad/s] Ganho  Kp = param(177.7, unit='rad/s', when=method == 'srf', group='PI', label='Ganho')
-method = 'srf'  choice('srf', 'dsogi')       % Método        method = choice('srf', 'dsogi', label='Método')
-showLock = true  check                                       showLock = check(true, label='Mostrar locked')
-Ts = -1  sample                              % [s] Período   Ts = sample(-1, unit='s', label='Período')
+method = 'srf'  choice('srf', 'dsogi')       % Método        method = param('srf', choices={'srf', 'dsogi'}, label='Método')
+showLock = true  check                                       showLock = param(true, label='Mostrar locked')
+Ts = -1  sample                              % [s] Período   Ts = param(inherit, unit='s', label='Período')
 k = 1.41421356                                               k = const(sqrt(2), unit='-', label='Fator de pico')
 ```
-`const` só em `constants`; os demais só em `parameters`. O leitor recusa no lugar errado, com mensagem clara.
+`const` só em `constants`; `param` só em `parameters`. O leitor recusa no lugar errado, com mensagem clara. A janela escolhe o
+controle pelo valor: booleano vira caixa de marcar, `choices=` vira lista, `inherit`/`continuous` vira o seletor de período, número
+vira campo (decisão de 19/12/2026).
 
 ### `states` e `probes`
 ```
@@ -207,7 +209,7 @@ variant method='dsogi'                      case 'dsogi'
   netlist ... end                             netlist ... end
 end                                       end
 ```
-Um `case` para cada opção do `choice`; o validador dá erro se faltar uma (revisão de 19/12/2026).
+Um `case` para cada opção em `choices`; o validador dá erro se faltar uma (revisão de 19/12/2026).
 
 ### Desenho: `layout`, `wires`, `drawings`
 ```
@@ -266,6 +268,7 @@ Lucas escolheu:
 3. **Só a análise padrão fica no arquivo:** `analysis = ac(...)`. Os valores preenchidos para as outras análises não são salvos.
 4. **Números só em notação científica:** `10k` é erro, com a mensagem "use 10e3".
 5. **Parâmetros e constantes na forma de chamada** (`param(...)`, `const(...)`), a forma 3.
+6. **Só `param`:** sem `choice`, `check` e `sample`; a janela deduz o controle pelo valor e por `choices=`.
 
 ## 5. Revisão de 19/12/2026 (aprovada)
 
@@ -294,7 +297,7 @@ Uma IA muda um argumento sem reescrever a linha inteira.
 | `Ts=-1`, `Ts=0` | `Ts=inherit`, `Ts=continuous`; também `dt=auto`, `none` |
 | `outputs='hold'`, `edge='rising'`, `side='left'` | `outputs=hold`, `edge=rising`, `side=left`: opções fixas da linguagem sem aspas |
 
-Aspas ficam só para texto livre (`label=`, opções de um `choice`) e nomes de arquivo. Listas de nomes ou textos usam chaves (`{P, Ts}`,
+Aspas ficam só para texto livre (`label=`, opções em `choices`) e nomes de arquivo. Listas de nomes ou textos usam chaves (`{P, Ts}`,
 `{'a', 'b'}`); associações usam dois-pontos (`{vo: adc}`); colchetes continuam sendo matrizes de números (`[1 2; 3 4]`).
 
 ### Blocos programáveis com entradas, saídas e parâmetros nomeados
@@ -329,7 +332,7 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | E109 | Dimensões incompatíveis (vetor de 3 num pino escalar) | erro |
 | E110 | Rede elétrica sem referência | erro |
 | E111 | Período de amostragem não resolvido (`inherit` sem origem discreta) | erro |
-| E112 | `variants` sem um `case` para alguma opção do `choice` | erro |
+| E112 | `variants` sem um `case` para alguma opção em `choices` | erro |
 | E113 | Sintaxe: `#`, `True`, `10k`, cerca não fechada, parêntese sem par | erro |
 | W201 | Parâmetro declarado e nunca usado | aviso |
 | W202 | Nó ligado a um único terminal | aviso |
@@ -347,8 +350,7 @@ Mais adiante, três ferramentas para IAs: `evlm.catalog` (consultar componentes)
 `evlm.simulate` (simular e devolver resultados e `checks`).
 
 ### O que a revisão sugeriu e ficou como estava
-- **Tipos de parâmetro explícitos** (`choice`, `check`, `sample`), como na forma 3 que você escolheu. A revisão sugeria inferir pelo
-  valor (`param(true)` vira caixa de marcar) e permitir `R = 10` sem metadados; fica para você decidir se quer isso também.
+- **`R = 10` sem metadados:** não entra; todo parâmetro é `param(...)`, para cada linha dizer o que é.
 - **Unidade nas portas:** opcional, só documenta.
 
 ## 6. O que muda na implementação

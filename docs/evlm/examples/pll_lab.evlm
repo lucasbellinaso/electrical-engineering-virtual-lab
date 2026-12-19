@@ -17,7 +17,7 @@ model pll_lab
   end
 
   parameters
-    method = choice('srf', 'dsogi', label='Método')
+    method = param('srf', choices={'srf', 'dsogi'}, label='Método')
     f1 = param(60, unit='Hz', min=1, max=1000, group='Rede', label='Frequência nominal')
     Vpk = param(311, unit='V', min=1, group='Rede', label='Pico da tensão de fase')
     fnat = param(20, unit='Hz', min=0.1, group='PI', label='Banda do PI')
@@ -29,8 +29,8 @@ model pll_lab
       group='PI',
       label='Faixa de frequência do DSOGI',
     )
-    showLock = check(true, group='Saídas', label='Mostrar a saída locked')
-    Ts = sample(inherit, unit='s', label='Período de amostragem')
+    showLock = param(true, group='Saídas', label='Mostrar a saída locked')   % booleano: caixa de marcar
+    Ts = param(inherit, unit='s', label='Período de amostragem')            % inherit: seletor com Herdar
   end
 
   external
@@ -51,7 +51,7 @@ model pll_lab
   P = [Kp Ki 2*pi*f1 k range/100];
   ```
 
-  variants method                               % um case para cada opção de method; faltar uma é erro
+  variants method                               % um case para cada opção em choices; faltar uma é erro
     case 'srf'
       netlist
         CTL = script(fn=srf_pll, inputs={abc}, outputs={theta, f}, args={P, Ts}, Ts=Ts)

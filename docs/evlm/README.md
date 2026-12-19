@@ -100,26 +100,29 @@ constants
   k = const(sqrt(2), unit='-', label='Fator de pico')        % protegida: não aparece na janela do bloco
 end
 parameters
-  method = choice('srf', 'dsogi', label='Método')
+  method = param('srf', choices={'srf', 'dsogi'}, label='Método')
   f1 = param(60, unit='Hz', min=1, max=1000, group='Rede', label='Frequência nominal')
-  Kp = param(177.7, unit='rad/s', min=0, when=method=='srf', group='PI', label='Ganho')
-  showLock = check(true, label='Mostrar locked')
-  Ts = sample(inherit, unit='s', label='Período')           % ou continuous, ou um número
+  Kp = param(177.7, unit='rad/s', min=0, when=method == 'srf', group='PI', label='Ganho')
+  showLock = param(true, label='Mostrar locked')
+  Ts = param(inherit, unit='s', label='Período')            % ou continuous, ou um número
 end
 ```
-O primeiro argumento é o valor padrão; os demais são sempre nomeados.
+**Todo parâmetro é `param(valor, ...)`.** O primeiro argumento é o valor padrão; os demais são sempre nomeados. A janela do bloco
+escolhe o controle pelo valor:
 
-| Tipo | Na janela do bloco | Argumentos nomeados |
-|---|---|---|
-| `param(valor, ...)` | campo numérico | `unit`, `label`, `min`, `max`, `group`, `when` |
-| `choice('a', 'b', ...)` | lista; padrão é a primeira opção (ou `value='b'`) | `value`, `label`, `group`, `when` |
-| `check(true\|false, ...)` | caixa de marcar | `label`, `group`, `when` |
-| `sample(Ts, ...)` | seletor Contínuo \| Discreto com Herdar (`inherit`, `continuous` ou o período) | `unit`, `label`, `group`, `when` |
-| `const(valor, ...)` | não aparece (protegida) | só `unit` e `label` |
+| Valor padrão | Controle na janela |
+|---|---|
+| número, matriz ou expressão (`60`, `[1 0]`, `2*pi*f1`) | campo numérico, com `min` e `max` |
+| `true` ou `false` | caixa de marcar |
+| texto com `choices={'a', 'b'}` | lista de opções; o valor padrão tem de ser uma delas |
+| `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
+| `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
+
+Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`.
 
 - `group` é a aba ou o grupo da janela; `when` é uma condição sobre outros parâmetros (`when=method=='dsogi'`) e o campo só aparece
   quando ela vale.
-- `const` só existe em `constants`; `param`, `choice`, `check` e `sample` só em `parameters`. O leitor recusa a linha no lugar errado
+- `const` só existe em `constants`; `param` só em `parameters`. O leitor recusa a linha no lugar errado
   com uma mensagem clara (ex.: "`const` não pode ficar em `parameters`: mova para `constants`").
 - Cada instância roda o `init` num workspace próprio, com os parâmetros dela.
 
@@ -178,7 +181,7 @@ variants method
     netlist ... end
 end
 ```
-Um `case` para cada opção do `choice` do parâmetro; faltar uma é erro. Portas, parâmetros e símbolo são comuns; cada caso tem a sua
+Um `case` para cada opção em `choices` do parâmetro; faltar uma é erro. Portas, parâmetros e símbolo são comuns; cada caso tem a sua
 netlist, os seus scripts e, se quiser, os seus `checks`.
 
 ### Bibliotecas e arquivos por link
@@ -335,7 +338,8 @@ vêm de um catálogo único, gerado das definições do editor, que também alim
 | Sufixo do SPICE `10k`, `4u7`, `1meg` (o leitor recusa) | Notação científica: `10e3`, `4.7e-6`, `1e6` |
 | Constante que a pessoa precisa ajustar | Ponha em `parameters`; `constants` ficam fora da janela |
 | Modelo sem `checks`, ou `assert(...)` fora de script | `checks` com `steady`, `peak` ou `expect(...)` |
-| `variants` sem um `case` para cada opção | Um `case` por opção do `choice` |
+| `variants` sem um `case` para cada opção | Um `case` por opção em `choices` |
+| `check(true)`, `choice('a', 'b')`, `sample(-1)` | `param(true)`, `param('a', choices={'a', 'b'})`, `param(inherit)` |
 | `bypass=true` em bloco com duas entradas | Só blocos de sinal com uma entrada e uma saída |
 | Bloco contínuo dentro de modelo com `trigger` | Só blocos discretos num subsistema disparado |
 
@@ -349,7 +353,7 @@ model rc_pi
     C = param(1e-6, unit='F', min=0, label='Capacitância')
     Kp = param(0.5, group='PI', label='Ganho proporcional')
     Ki = param(100, unit='1/s', group='PI', label='Ganho integral')
-    Ts = sample(1e-4, unit='s', label='Período do controle')
+    Ts = param(1e-4, unit='s', label='Período do controle')
   end
   ```evls functions
   function u = pi1(e, t, Kp, Ki, Ts)
