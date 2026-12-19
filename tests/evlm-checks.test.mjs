@@ -46,6 +46,61 @@ test('settle: the first instant after which the signal stays in the band around 
   assert.equal(one({ type: 'settle', signal: 'x', within: 0.001, before: 0.9 }, s).passed, true);
 });
 
+test('settle with a target: the band is around it, and a signal that ends outside it never settles', () => {
+  const tau = 0.1, s = { x: sampled((t) => 1 - Math.exp(-t / tau), 1, 10000), off: sampled((t) => 0.9 * (1 - Math.exp(-t / tau)), 1, 10000) };
+  // toward 1: the band of 2% around the target 1 is entered for good at -tau ln(0.02), earlier than around the last sample
+  const exact = -tau * Math.log(0.02);
+  const r = one({ type: 'settle', signal: 'x', target: 1, within: 0.02, before: 0.5 }, s);
+  assert.equal(r.passed, true);
+  assert.ok(r.measured >= exact && r.measured - exact <= 1e-4, `${r.measured} vs ${exact}`);
+  // a signal that ends at 0.9 never enters the band of 2% around 1: it fails, whatever before is
+  const never = one({ type: 'settle', signal: 'off', target: 1, within: 0.02 }, s);
+  assert.equal(never.passed, false);
+  assert.ok(Number.isNaN(never.measured));
+  assert.equal(formatCheck({ ...never, name: 'c' }, 'pt-BR'), '✗ c: off não assenta na faixa (faixa ±2% de 1)');
+  // without a target the same signal settles around its own last sample
+  assert.equal(one({ type: 'settle', signal: 'off', within: 0.02, before: 0.5 }, s).passed, true);
+  // a signal that leaves the band before the end does not settle at the earlier instant
+  const leaves = { y: sampled((t) => (t < 0.9 ? 1 : 1.5)) };
+  assert.equal(one({ type: 'settle', signal: 'y', target: 1, within: 0.02 }, leaves).passed, false);
+  assert.equal(formatCheck(one({ type: 'settle', signal: 'x', target: 1, within: 0.02, before: 0.5 }, s), 'en'),
+    `✓ c: x settles at ${Number(r.measured.toPrecision(4))} s (band ±2% of 1, limit ≤ 0.5 s)`);
+  assert.equal(one({ type: 'settle', signal: 'x', target: NaN }, s).reason, 'notNumber');
+});
+
+test('settle around a reference of 0 or a negative one: within is absolute at 0 and relative to |reference| otherwise', () => {
+  const tau = 0.1, exact = -tau * Math.log(0.02);
+  const s = { down: sampled((t) => Math.exp(-t / tau), 1, 10000), neg: sampled((t) => -1 + Math.exp(-t / tau), 1, 10000),
+    negBig: sampled((t) => -5 + 5 * Math.exp(-t / tau), 1, 10000) };
+  // target 0: the band is ±0.02 in the signal's unit; a percentage of 0 would be no band at all
+  const zero = one({ type: 'settle', signal: 'down', target: 0, within: 0.02, before: 0.5 }, s);
+  assert.equal(zero.passed, true);
+  assert.equal(zero.band, 0.02);
+  assert.ok(zero.measured >= exact && zero.measured - exact <= 1e-4, `${zero.measured} vs ${exact}`);
+  assert.equal(formatCheck({ ...zero, name: 'c' }, 'pt-BR'), `✓ c: down assenta em ${Number(zero.measured.toPrecision(4))} s (faixa ±0.02 absoluta em torno de 0, limite ≤ 0.5 s)`);
+  assert.match(formatCheck({ ...zero, name: 'c' }, 'en'), /\(absolute band ±0\.02 around 0, limit ≤ 0\.5 s\)$/);
+  assert.match(formatCheck({ ...zero, name: 'c' }, 'es'), /\(banda absoluta ±0\.02 alrededor de 0, límite ≤ 0\.5 s\)$/);
+  assert.equal(one({ type: 'settle', signal: 'down', target: 0, within: 0.001, before: 0.5 }, s).passed, false, 'a narrower absolute band, later');
+  // a negative target: the band is within·|target| around it
+  const neg = one({ type: 'settle', signal: 'neg', target: -1, within: 0.02 }, s);
+  assert.equal(neg.band, 0.02);
+  assert.ok(neg.measured >= exact && neg.measured - exact <= 1e-4);
+  assert.equal(formatCheck({ ...neg, name: 'c' }, 'en'), `✓ c: neg settles at ${Number(neg.measured.toPrecision(4))} s (band ±2% of -1)`);
+  const big = one({ type: 'settle', signal: 'negBig', target: -5, within: 0.02 }, s);
+  assert.equal(big.band, 0.1);
+  assert.ok(Math.abs(big.measured - neg.measured) < 1e-9, 'the same relative band around -5 is entered at the same instant');
+  assert.equal(one({ type: 'settle', signal: 'neg', target: 1, within: 0.02 }, s).passed, false, 'the wrong sign never settles');
+  // no target: the reference is the last sample, negative here, and within stays relative to it
+  const last = one({ type: 'settle', signal: 'negBig', within: 0.02 }, s);
+  assert.equal(last.reference, s.negBig.y.at(-1));
+  assert.ok(Math.abs(last.band - 0.02 * Math.abs(s.negBig.y.at(-1))) < 1e-15);
+  // no target and a last sample of exactly 0: within is absolute, like target 0
+  const toZero = { z: { t: Float64Array.from([0, 1, 2, 3]), y: Float64Array.from([1, 0.5, 0.01, 0]) } };
+  const z = one({ type: 'settle', signal: 'z', within: 0.02 }, toZero);
+  assert.equal(z.band, 0.02);
+  assert.equal(z.measured, 2);
+});
+
 test('rms and mean: time integrals over the window, with a target and tolerance or with bounds', () => {
   const s = { x: sampled((t) => 2 * Math.sin(2 * Math.PI * 50 * t), 0.1, 20000) };
   const rms = one({ type: 'rms', signal: 'x', target: Math.SQRT2, tol: 0.001 }, s);
@@ -217,6 +272,16 @@ test('expect reads t and the signals only inside its window; arguments that cann
   assert.match(got.e3.reasonParams.message, /Vx/);
   assert.equal(got.e4.reason, 'notNumber', '0/0 is NaN, never a band');
   assert.ok(r.checks.every((x) => x.name.startsWith('w') || !x.passed), 'no silent pass');
+});
+
+test('settle(target=...) is written in .evlm and its target may use the parameters', async () => {
+  const text = (target) => RC().replace('c3 = settle(vo, within=0.02, before=4e-3)', `c3 = settle(vo, target=${target}, within=0.02, before=5e-3)`);
+  const ok = (await run(text('Vin'))).r.checks.find((x) => x.name === 'c3');
+  assert.equal(ok.passed, true, formatCheck(ok));
+  assert.ok(Math.abs(ok.measured + 1e-3 * Math.log(0.02)) <= 1e-5 + 1e-9, `${ok.measured}`);   // RC ln(50), to the recorded 10 µs
+  const off = (await run(text('1.1*Vin'))).r.checks.find((x) => x.name === 'c3');
+  assert.equal(off.passed, false, formatCheck(off));
+  assert.equal(off.limit.target, 11);
 });
 
 test('the model the page runs (drawn, with no net names) reads the same checks: a net is found by a pin on it', async () => {
