@@ -102,8 +102,10 @@ Primeira linha: `evlm 1`. O leitor recusa uma versão maior que a sua, com mensa
 ports
   vin = electrical()                 % nó elétrico (tensão e corrente já vêm da porta)
   vout = electrical(net=n1)          % liga a porta à rede n1, em vez da rede de mesmo nome
+  abc = electrical(size=3)           % três terminais elétricos (a linha trifásica)
   shaft = mechanical()               % eixo (velocidade e torque)
   case = thermal()                   % nó térmico
+  pcc = phasor(V_base=13.8e3)        % barra fasorial (reservado: veja abaixo)
   ref = input(label='Referência')    % sinal de entrada (o bloco lê)
   abc = input(size=3)                % vetor de 3
   y = output(unit='V')               % sinal de saída (o bloco escreve)
@@ -116,6 +118,8 @@ end
 - Uma porta por linha; a ordem aqui é a ordem dos pinos do bloco. A porta é a rede de mesmo nome, a menos que `net=` diga outra.
 - `unit=` e `label=` são opcionais e só documentam: não mudam a simulação.
 - O editor recusa misturar porta elétrica com sinal ou domínios físicos diferentes; uma rede de sinal tem uma só saída.
+- `size=N` numa porta física são N terminais do mesmo domínio. Portas ligadas na mesma rede precisam do mesmo `size` (E118); um pino do
+  catálogo é um terminal só.
 - **enable**: desligado, as saídas mantêm o valor (`outputs=hold`) ou voltam ao inicial (`reset`); `states=` idem ao religar.
 - **trigger**: `edge=rising|falling|both`; só blocos discretos dentro. Ideal para imitar a interrupção de um microcontrolador.
   `runAtStart=true` roda uma vez em t = 0, sem esperar a primeira borda; antes de cada saída ser calculada, ela vale `initial=` (0 se
@@ -231,6 +235,27 @@ measurements = input(type=bus)                                % tipo da porta
 adc = input(type=uint16)                                      % também float32, bool, fixed(16, 12)
 ```
 Exemplo: [inverter_bus.evlm](examples/inverter_bus.evlm).
+
+### Reservado na 1.0: domínio fasorial
+Para fluxo de carga e estabilidade eletromecânica (geração distribuída, proteção de frequência, estatismo, PLL), a linguagem já tem o
+domínio fasorial; o solucionador vem depois. Convenções completas em [FASORIAL.md](FASORIAL.md).
+```
+system = power_system(f_nom=60, S_base=10e6, frame=synchronous, angle_ref=sub)   % só no modelo principal
+
+ports
+  abc = electrical(size=3)                            % instantâneo: três terminais
+  grid = phasor()                                     % um fasor de sequência positiva (padrão)
+  buses = phasor(size=4)                              % quatro terminais de sequência positiva, não um sistema trifásico
+  grid_abc = phasor(size=3, representation='abc')     % três fases
+  grid_seq = phasor(size=3, representation='012')     % sequências zero, positiva e negativa
+  hv = phasor(V_base=69e3)                            % tensão-base desta barra
+end
+```
+- `size` e `representation` são independentes: `phasor(size=3)` são três terminais de sequência positiva. `abc` e `012` pedem `size=3`.
+- Porta fasorial não liga em porta elétrica instantânea (E108): a interface entre os dois domínios será um bloco próprio. Portas fasoriais
+  ligadas precisam da mesma representação (E118); com `V_base` diferente na mesma barra, aviso W207.
+- A potência-base `S_base` é do sistema; a tensão-base é de cada barra (`V_base` na porta), porque os transformadores mudam o nível.
+- Exemplo: [geracao_distribuida.evlm](examples/geracao_distribuida.evlm).
 
 ### Ordem de execução e taxas de amostragem (regra do motor)
 A linguagem diz o que cada bloco calcula e com que período (`Ts`, `inherit`, `trigger`); a ordem em que blocos de taxas diferentes

@@ -20,7 +20,9 @@ import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERS
 
 export const IR_FORMAT = 'evlm-ir';
 export const IR_VERSION = 1;
-const PHYSICAL = new Set(['e', 'm', 'th']);
+const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
+/** Domain of a net from the kinds of its pins: e, m, th, ph (phasor) or signal. */
+const DOMAIN = { e: 'e', m: 'm', th: 'th', ph: 'ph', in: 'signal', out: 'signal' };
 const plain = (n) => (n?.type === 'name' ? n.name : null);
 const calls = (list) => list.filter((s) => s.type === 'statement' && s.value?.type === 'call');
 const kwOf = (call, name) => call.kwargs.find((k) => k.name === name)?.value;
@@ -125,6 +127,12 @@ class ModelExpander {
       const size = valueOf(kwOf(c, 'size'), this.lookup);
       if (typeof size === 'number') port.size = size;
       for (const k of ['type', 'edge', 'outputs', 'states']) { const x = kwOf(c, k); if (x) port[k] = x.type === 'string' ? x.value : formatExpr(x); }
+      if (role === 'ph') {
+        const r = kwOf(c, 'representation');
+        port.representation = r ? (r.type === 'string' ? r.value : r.type === 'name' ? r.name : formatExpr(r)) : 'positive';
+        const vb = kwOf(c, 'V_base');
+        if (vb) port.V_base = valueOf(vb, this.lookup) ?? formatExpr(vb);
+      }
       for (const k of ['initial', 'runAtStart']) { const x = kwOf(c, k); if (x) port[k] = valueOf(x, this.lookup) ?? formatExpr(x); }
       const when = kwOf(c, 'when');
       if (when) { port.when = formatExpr(when); const w = tryEval(when, this.lookup); if (typeof w === 'boolean') port.active = w; }
@@ -167,6 +175,7 @@ class ModelExpander {
     const simLine = (n) => m.items.find((i) => i.type === 'statement' && i.name === n)?.value;
     const args = (c) => Object.fromEntries(c.kwargs.map((k) => [k.name, k.value.type === 'name' && !['true', 'false', 'inf'].includes(k.value.name) ? k.value.name : valueOf(k.value, this.lookup) ?? formatExpr(k.value)]));
     if (simLine('simulation')?.type === 'call') ir.simulation = { type: simLine('simulation').callee, ...args(simLine('simulation')) };
+    if (simLine('system')?.type === 'call') ir.system = { type: simLine('system').callee, frame: 'synchronous', ...args(simLine('system')) };
     if (simLine('analysis')?.type === 'call') ir.analysis = { type: simLine('analysis').callee, ...args(simLine('analysis')) };
     ir.requirements = calls(this.section(items, 'requirements')).map((s) => {
       const v = s.value.args[0] ? tryEval(s.value.args[0], this.lookup) : undefined, msg = kwOf(s.value, 'message');
@@ -214,6 +223,11 @@ class ModelExpander {
           const role = SECTION_CALLS.ports[p.value.callee]?.role;
           const isBus = plain(kwOf(p.value, 'type')) === 'bus';
           pins[k.name] = { net: net(k.value), kind: isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in' };
+          if (PHYSICAL.has(role) && !isBus) {
+            const size = valueOf(kwOf(p.value, 'size'), () => undefined);
+            if (typeof size === 'number' && size !== 1) pins[k.name].size = size;
+            if (role === 'ph') { const r = kwOf(p.value, 'representation'); pins[k.name].representation = r ? (r.type === 'string' ? r.value : r.name ?? formatExpr(r)) : 'positive'; }
+          }
         } else if (names.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) params[k.name] = exprEntry(k.value, this.lookup);
       }
     } else {
@@ -266,7 +280,8 @@ class ModelExpander {
       const kind = p.kind === 'in' || p.kind === 'enable' || p.kind === 'trigger' ? 'out' : p.kind === 'out' ? 'in' : p.kind;
       add(p.net, { port: p.name, kind });
     }
-    return Object.fromEntries(Object.entries(nets).map(([k, v]) => [k, { endpoints: [...v], ...(REFERENCE_NETS.includes(k) ? { reference: true } : {}) }]));
+    const domainOf = (eps) => { const d = [...new Set(eps.map((e) => DOMAIN[e.kind]).filter(Boolean))]; return d.length === 1 ? d[0] : undefined; };
+    return Object.fromEntries(Object.entries(nets).map(([k, v]) => [k, { endpoints: [...v], ...(domainOf(v) ? { domain: domainOf(v) } : {}), ...(REFERENCE_NETS.includes(k) ? { reference: true } : {}) }]));
   }
 
   /** Sample period of each block: continuous, discrete with its value, inherited from its discrete sources, or triggered. */

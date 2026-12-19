@@ -1,0 +1,121 @@
+evlm 1  % EEVL 1.1.183
+% Geração distribuída num alimentador de 13,8 kV, no domínio fasorial (sequência positiva, valores eficazes).
+% RESERVADO na 1.0: o leitor, o validador e a representação intermediária já conhecem as portas fasoriais; os componentes fasoriais e o
+% solucionador (fluxo de carga e estabilidade eletromecânica) vêm depois. Por isso os blocos abaixo são submodelos só com portas,
+% parâmetros e requisitos. Convenções em docs/evlm/FASORIAL.md.
+model alimentador_gd
+  title = text(pt_BR='Geração distribuída num alimentador (fasorial)', en='Distributed generation on a feeder (phasor)')
+  system = power_system(f_nom=60, S_base=10e6, frame=synchronous, angle_ref=sub)
+
+  parameters
+    P_pv = param(1.5e6, unit='W', label='Potência ativa do inversor FV', min=0)
+    P_dg = param(2e6, unit='W', label='Potência ativa do gerador síncrono', min=0)
+    P_load = param(3e6, unit='W', label='Carga ativa por barra', min=0)
+  end
+
+  netlist
+    GRID = grid_equivalent(bus=sub, S_sc=500e6)
+    T1 = transformer(hv=sub, lv=b1, S_nom=20e6, x=0.08)
+    L1 = feeder_line(a=b1, b=b2, length=5e3)
+    L2 = feeder_line(a=b2, b=b3, length=3e3)
+    DG = sync_generator(bus=b2, P=P_dg, S_nom=2.5e6, H=1.5)
+    PV = pv_inverter(bus=b3, P=P_pv, S_nom=2e6, f_min=57.5, f_max=62, droop=0.05)
+    LD2 = load(bus=b2, P=P_load, Q=0.3*P_load)
+    LD3 = load(bus=b3, P=P_load, Q=0.3*P_load)
+  end
+
+  % Equivalente de Thévenin da rede de 69 kV, que dá a referência angular do sistema
+  model grid_equivalent
+    ports
+      bus = phasor(V_base=69e3)
+    end
+    parameters
+      S_sc = param(500e6, unit='VA', label='Potência de curto-circuito')
+    end
+    requirements
+      r1 = require(S_sc > 0, message='A potência de curto-circuito precisa ser positiva.')
+    end
+  end
+
+  % Transformador abaixador: cada lado tem a sua tensão-base, a potência-base é a do sistema
+  model transformer
+    ports
+      hv = phasor(V_base=69e3)
+      lv = phasor(V_base=13.8e3)
+    end
+    parameters
+      S_nom = param(20e6, unit='VA', label='Potência nominal')
+      x = param(0.08, label='Reatância de dispersão (pu na base do transformador)')
+    end
+    requirements
+      r1 = require(S_nom > 0, message='A potência nominal precisa ser positiva.')
+      r2 = require(x > 0, message='A reatância precisa ser positiva.')
+    end
+  end
+
+  model feeder_line
+    ports
+      a = phasor(V_base=13.8e3)
+      b = phasor(V_base=13.8e3)
+    end
+    parameters
+      length = param(1e3, unit='m', label='Comprimento')
+      r = param(0.2e-3, unit='Ω/m', label='Resistência de sequência positiva')
+      x = param(0.4e-3, unit='Ω/m', label='Reatância de sequência positiva')
+    end
+    requirements
+      r1 = require(length > 0, message='O comprimento precisa ser positivo.')
+      r2 = require(r >= 0, message='A resistência não pode ser negativa.')
+      r3 = require(x > 0, message='A reatância precisa ser positiva.')
+    end
+  end
+
+  % Gerador síncrono: a inércia H define a frequência elétrica local durante os transitórios
+  model sync_generator
+    ports
+      bus = phasor(V_base=13.8e3)
+    end
+    parameters
+      P = param(1e6, unit='W', label='Potência ativa de despacho')
+      S_nom = param(2.5e6, unit='VA', label='Potência nominal')
+      H = param(1.5, unit='s', label='Constante de inércia')
+    end
+    requirements
+      r1 = require(P <= S_nom, message='O despacho passa da potência nominal.')
+      r2 = require(H > 0, message='A constante de inércia precisa ser positiva.')
+    end
+  end
+
+  % Inversor fotovoltaico: estatismo de frequência e proteção de sub e sobrefrequência pela frequência local medida pelo PLL
+  model pv_inverter
+    ports
+      bus = phasor(V_base=13.8e3)
+    end
+    parameters
+      P = param(1e6, unit='W', label='Potência ativa disponível')
+      S_nom = param(2e6, unit='VA', label='Potência nominal')
+      f_min = param(57.5, unit='Hz', label='Proteção de subfrequência')
+      f_max = param(62, unit='Hz', label='Proteção de sobrefrequência')
+      droop = param(0.05, label='Estatismo de frequência (pu)')
+    end
+    requirements
+      r1 = require(P <= S_nom, message='A potência ativa passa da potência nominal.')
+      r2 = require(f_min < f_max, message='A faixa de frequência está invertida.')
+      r3 = require(droop > 0, message='O estatismo precisa ser positivo.')
+    end
+  end
+
+  model load
+    ports
+      bus = phasor(V_base=13.8e3)
+    end
+    parameters
+      P = param(1e6, unit='W', label='Potência ativa')
+      Q = param(0, unit='var', label='Potência reativa')
+    end
+    requirements
+      r1 = require(P >= 0, message='A carga ativa não pode ser negativa.')
+      r2 = require(Q >= -P, message='A carga é capacitiva demais.')
+    end
+  end
+end

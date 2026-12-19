@@ -57,7 +57,8 @@ ports                                     ports
 end                                         sync = trigger(edge=rising)
                                           end
 ```
-Tipos: `electrical`, `mechanical`, `thermal`, `input`, `output`, `enable`, `trigger`. Uma porta por linha. `unit=` e `label=` são
+Tipos: `electrical`, `mechanical`, `thermal`, `phasor` (reservado: domínio fasorial, [FASORIAL.md](FASORIAL.md)), `input`, `output`,
+`enable`, `trigger`. Uma porta por linha. `unit=` e `label=` são
 opcionais e só documentam.
 
 ### `constants` e `parameters` (forma 3, já decidida)
@@ -323,13 +324,13 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | Código | Situação | Nível |
 |---|---|---|
 | E101 | Componente inexistente (com sugestão de nome) | erro |
-| E102 | Seção ou tipo de linha no lugar errado (`const` em `parameters`) | erro |
+| E102 | Seção ou tipo de linha no lugar errado (`const` em `parameters`; `system` fora do modelo principal) | erro |
 | E103 | Pino obrigatório ausente | erro |
 | E104 | Propriedade desconhecida (com as disponíveis e a mais parecida) | erro |
 | E105 | Argumento repetido, ou posicional depois de nomeado | erro |
 | E106 | Nome não definido (rede de sinal sem origem, parâmetro, função) | erro |
 | E107 | Duas saídas na mesma rede de sinal | erro |
-| E108 | Porta elétrica ligada a sinal, ou domínios físicos diferentes | erro |
+| E108 | Porta elétrica ligada a sinal, ou domínios físicos diferentes (porta fasorial em porta elétrica instantânea) | erro |
 | E109 | Dimensões incompatíveis (vetor de 3 num pino escalar) | erro |
 | E110 | Rede elétrica sem referência | erro |
 | E111 | Período de amostragem não resolvido (`inherit` sem origem discreta) | erro |
@@ -337,13 +338,15 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | E113 | Sintaxe: `#`, `True`, `10k`, cerca não fechada, parêntese sem par | erro |
 | E114 | Seção reservada para o futuro (`equations`, `events`, `initial`, `statemachine`, `domain`): lida como texto, ainda não simulada | erro |
 | E115 | `require(...)` não atendido com os valores da janela | erro |
-| E117 | Valor fora de `min`/`max`, ou de outro tipo que o padrão (um texto onde o padrão é número), no padrão ou num valor dado para a simulação | erro |
+| E117 | Valor fora de `min`/`max`, ou de outro tipo que o padrão (um texto onde o padrão é número), no padrão ou num valor dado para a simulação; `size` que não é inteiro ≥ 1; `f_nom`, `S_base` ou `V_base` que não é positivo | erro |
+| E118 | Portas físicas ligadas com `size` diferente, portas fasoriais com `representation` diferente, ou `abc`/`012` sem `size=3` | erro |
 | W201 | Parâmetro declarado e nunca usado | aviso |
 | W202 | Nó ligado a um único terminal | aviso |
 | W203 | Nome muito parecido com outro (`Vref` e `Vrf`) | aviso |
 | W204 | Número fixo no código C ou no script onde há parâmetro com o mesmo valor | aviso |
 | W205 | Bloco com `Ts=inherit` alimentado por origens discretas de períodos diferentes, múltiplos inteiros entre si: herda o menor | aviso |
 | W206 | Idem, com períodos que não são múltiplos inteiros (100 µs e 150 µs): herda o menor, e as amostras não coincidem | aviso |
+| W207 | Portas fasoriais com `V_base` diferente na mesma barra: a mudança de nível de tensão fica num transformador | aviso |
 
 ### Catálogo único de componentes
 Um catálogo em JSON, gerado das definições do editor, descreve cada componente: pinos com tipo, parâmetros com tipo, unidade e limites.

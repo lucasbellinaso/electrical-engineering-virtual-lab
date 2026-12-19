@@ -12,7 +12,7 @@ import { parseEvlm } from './parser.js';
 import { formatExpr } from './format.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
-  REFERENCE_NETS } from './language.js';
+  REFERENCE_NETS, PHASOR_REPRESENTATIONS, PHASOR_FRAMES } from './language.js';
 
 /* ----------------------------- messages ----------------------------- */
 const MESSAGES = {
@@ -42,7 +42,15 @@ const MESSAGES = {
     similarNames: '{a} e {b} são quase iguais: confira se é o mesmo nome.',
     literalInCode: 'O número {value} no código é o valor de {param}: passe {param} como parâmetro do bloco.',
     did: 'Você quis dizer {did}?', available: 'Disponíveis: {available}.',
-    domain: { e: 'elétrica', m: 'mecânica', th: 'térmica', s: 'sinal' },
+    phasorInstant: 'A rede {net} liga uma porta fasorial ({first}) a uma porta elétrica instantânea ({second}): os dois domínios não se ligam direto; a interface entre eles será um bloco próprio.',
+    sizeMismatch: 'A rede {net} liga {first} (size={a}) a {second} (size={b}): portas físicas ligadas precisam do mesmo size.',
+    representationMismatch: 'A rede {net} liga {first} ({a}) a {second} ({b}): portas fasoriais ligadas precisam da mesma representação.',
+    representationSize: 'A representação {representation} de {name} tem um fasor por fase ou sequência: use size=3.',
+    badSize: 'size de {name} precisa ser um número inteiro ≥ 1, mas vale {value}.',
+    baseMismatch: 'A rede {net} liga {first} (V_base={a}) a {second} (V_base={b}): uma barra tem uma só tensão-base; a mudança de nível fica num transformador.',
+    systemTop: 'system só fica no modelo principal: a frequência e as bases valem para o sistema todo.',
+    notPositive: '{name} precisa ser maior que zero, mas vale {value}.',
+    domain: { e: 'elétrica', m: 'mecânica', th: 'térmica', ph: 'fasorial', s: 'sinal' },
   },
   en: {
     kinds: { number: 'a number', bool: 'true or false', text: 'a text', period: 'a period (number, inherit or continuous)' },
@@ -70,7 +78,15 @@ const MESSAGES = {
     similarNames: '{a} and {b} are almost the same: check whether they are the same name.',
     literalInCode: 'The number {value} in the code is the value of {param}: pass {param} as a block parameter.',
     did: 'Did you mean {did}?', available: 'Available: {available}.',
-    domain: { e: 'electrical', m: 'mechanical', th: 'thermal', s: 'signal' },
+    phasorInstant: 'The net {net} joins a phasor port ({first}) to an instantaneous electrical port ({second}): the two domains do not connect directly; the interface between them will be a block of its own.',
+    sizeMismatch: 'The net {net} joins {first} (size={a}) to {second} (size={b}): connected physical ports need the same size.',
+    representationMismatch: 'The net {net} joins {first} ({a}) to {second} ({b}): connected phasor ports need the same representation.',
+    representationSize: 'The representation {representation} of {name} has one phasor per phase or sequence: use size=3.',
+    badSize: 'size of {name} must be a whole number ≥ 1, but it is {value}.',
+    baseMismatch: 'The net {net} joins {first} (V_base={a}) to {second} (V_base={b}): a bus has one base voltage; the change of level goes in a transformer.',
+    systemTop: 'system only goes in the main model: the frequency and the bases hold for the whole system.',
+    notPositive: '{name} must be greater than zero, but it is {value}.',
+    domain: { e: 'electrical', m: 'mechanical', th: 'thermal', ph: 'phasor', s: 'signal' },
   },
   es: {
     kinds: { number: 'un número', bool: 'true o false', text: 'un texto', period: 'un período (número, inherit o continuous)' },
@@ -98,7 +114,15 @@ const MESSAGES = {
     similarNames: '{a} y {b} son casi iguales: verifique si es el mismo nombre.',
     literalInCode: 'El número {value} en el código es el valor de {param}: pase {param} como parámetro del bloque.',
     did: '¿Quiso decir {did}?', available: 'Disponibles: {available}.',
-    domain: { e: 'eléctrica', m: 'mecánica', th: 'térmica', s: 'señal' },
+    phasorInstant: 'La red {net} une un puerto fasorial ({first}) a un puerto eléctrico instantáneo ({second}): los dos dominios no se unen directamente; la interfaz entre ellos será un bloque propio.',
+    sizeMismatch: 'La red {net} une {first} (size={a}) a {second} (size={b}): los puertos físicos unidos necesitan el mismo size.',
+    representationMismatch: 'La red {net} une {first} ({a}) a {second} ({b}): los puertos fasoriales unidos necesitan la misma representación.',
+    representationSize: 'La representación {representation} de {name} tiene un fasor por fase o secuencia: use size=3.',
+    badSize: 'size de {name} debe ser un número entero ≥ 1, pero vale {value}.',
+    baseMismatch: 'La red {net} une {first} (V_base={a}) a {second} (V_base={b}): una barra tiene una sola tensión base; el cambio de nivel va en un transformador.',
+    systemTop: 'system solo va en el modelo principal: la frecuencia y las bases valen para todo el sistema.',
+    notPositive: '{name} debe ser mayor que cero, pero vale {value}.',
+    domain: { e: 'eléctrica', m: 'mecánica', th: 'térmica', ph: 'fasorial', s: 'señal' },
   },
 };
 const CODE = {
@@ -106,7 +130,8 @@ const CODE = {
   forNotStructural: 'E102', forNotInteger: 'E102', missingPin: 'E103', pinNotNet: 'E103', missingValue: 'E103', unknownArg: 'E104', positionalPin: 'E105',
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
-  mixedDomains: 'E108', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
+  mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117',
+  systemTop: 'E102', notPositive: 'E117', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
 };
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
@@ -120,8 +145,28 @@ export function validateMessage(kind, params = {}, lang = 'pt-BR') {
 }
 
 /* ----------------------------- helpers ----------------------------- */
-const PHYSICAL = new Set(['e', 'm', 'th']);
+const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
 const domainOf = (kind) => (PHYSICAL.has(kind) ? kind : 's');
+/** Word of an option written bare (`frame=synchronous`) or in quotes (`representation='012'`). */
+/** Where an endpoint is, for messages: the port name, or component.pin. */
+const at = (e) => (e.port ? e.comp : `${e.comp}.${e.pin}`);
+const wordOf = (n) => (n?.type === 'string' ? n.value : n?.type === 'name' ? n.name : null);
+/**
+ * Size and representation of a physical port (`electrical(size=3)`, `phasor(size=3, representation='abc')`), for the checks of the nets:
+ * size 1 when omitted and null when it cannot be computed here; representation only for phasor ports, positive when omitted.
+ */
+function physicalAttrs(call, env) {
+  const node = call.kwargs.find((k) => k.name === 'size')?.value;
+  const v = node ? tryEval(node, env) : 1;
+  const out = { size: typeof v === 'number' ? v : null };
+  if (SECTION_CALLS.ports[call.callee]?.role === 'ph') {
+    const r = wordOf(call.kwargs.find((k) => k.name === 'representation')?.value) ?? 'positive';
+    if (PHASOR_REPRESENTATIONS.includes(r)) out.representation = r;   // a wrong word is reported once, on the port
+    const vb = call.kwargs.find((k) => k.name === 'V_base')?.value, b = vb ? tryEval(vb, env) : undefined;
+    if (typeof b === 'number') out.V_base = b;
+  }
+  return out;
+}
 const plain = (n) => (n?.type === 'name' ? n.name : null);
 const callsOf = (statements) => statements.filter((s) => s.type === 'statement' && s.value?.type === 'call');
 
@@ -389,6 +434,7 @@ class ModelCheck {
       const allowed = MODEL_LINES[s.name];
       if (allowed) {
         if (s.name === 'analysis' && !this.top) this.add('analysisTop', s);
+        if (s.name === 'system') { this.checkSystem(s, call); continue; }
         const spec = allowed[call.callee];
         if (!spec) { this.add('wrongModelLine', call, { name: s.name, callee: call.callee, expected: Object.keys(allowed).map((k) => `${k}(...)`).join(', ') }); continue; }
         this.checkCallShape(call, spec);
@@ -400,6 +446,22 @@ class ModelCheck {
       if (sec) this.add('wrongSection', s, { name: call.callee, section: 'model', target: sec });
       else if (component(call.callee) || this.submodels.has(call.callee)) this.add('wrongSection', s, { name: call.callee, section: 'model', target: 'netlist' });
       else this.add('outsideSection', s, { name: s.name });
+    }
+  }
+  /** `system = power_system(f_nom=60, S_base=100e6, frame=synchronous, angle_ref=G1)`: the settings of the phasor domain (docs/evlm/FASORIAL.md). */
+  checkSystem(s, call) {
+    if (!this.top) this.add('systemTop', s);
+    this.checkCallShape(call, MODEL_LINES.system[call.callee]);
+    for (const k of call.kwargs) {
+      if (k.name === 'frame') {
+        const word = wordOf(k.value);
+        if (!PHASOR_FRAMES.includes(word)) this.add('badChoice', k.value, { value: word ?? formatExpr(k.value), arg: 'frame', choices: PHASOR_FRAMES.join(', '), did: word ? closest(word, PHASOR_FRAMES) ?? undefined : undefined });
+      } else if (k.name === 'angle_ref') this.signalRefs.push({ node: k.value, kind: 'angle_ref' });
+      else {
+        this.checkExpr(k.value);
+        const v = tryEval(k.value, this.env());
+        if (typeof v === 'number' && !(v > 0)) this.add('notPositive', k.value, { name: k.name, value: v });
+      }
     }
   }
   checkAnalysis(call) {
@@ -462,7 +524,20 @@ class ModelCheck {
       }
       case 'constants': case 'states': call.args.forEach((a) => this.checkExpr(a)); break;
       case 'requirements': call.args.forEach((a) => this.checkExpr(a)); break;
-      case 'ports': for (const k of call.kwargs) if (k.name === 'when' || k.name === 'size' || k.name === 'initial') this.checkExpr(k.value); break;
+      case 'ports': {
+        for (const k of call.kwargs) if (k.name === 'when' || k.name === 'size' || k.name === 'initial' || k.name === 'V_base') this.checkExpr(k.value);
+        const size = kw('size') ? tryEval(kw('size'), this.env()) : 1;
+        if (typeof size === 'number' && !(Number.isInteger(size) && size >= 1)) this.add('badSize', kw('size'), { name: s.name, value: size });
+        const vb = kw('V_base') ? tryEval(kw('V_base'), this.env()) : undefined;
+        if (typeof vb === 'number' && !(vb > 0)) this.add('notPositive', kw('V_base'), { name: `${s.name}.V_base`, value: vb });
+        const rep = kw('representation');
+        if (rep) {
+          const word = wordOf(rep);
+          if (word === null || !PHASOR_REPRESENTATIONS.includes(word)) this.add('badChoice', rep, { value: word ?? formatExpr(rep), arg: 'representation', choices: PHASOR_REPRESENTATIONS.join(', '), did: word ? closest(word, PHASOR_REPRESENTATIONS) ?? undefined : undefined });
+          else if ((word === 'abc' || word === '012') && typeof size === 'number' && size !== 3) this.add('representationSize', rep, { name: s.name, representation: word });
+        }
+        break;
+      }
       case 'probes': { const n = kw('net'); if (n) this.signalRefs.push({ node: n, kind: 'probe' }); break; }
       case 'checks':
         if (spec.expression) { /* expect(...): an EEVL Scripts expression over the simulated signals */ }
@@ -562,7 +637,8 @@ class ModelCheck {
       const isBus = p.value.kwargs.some((k) => k.name === 'type' && plain(k.value) === 'bus');
       const kind = isBus ? '?' : role === 'in' || role === 'enable' || role === 'trigger' ? 'out' : role === 'out' ? 'in' : role;
       if (!nets.has(net)) nets.set(net, []);
-      nets.get(net).push({ net, kind, comp: name, pin: name, port: true, node: p, vector: typeof size === 'number' && size > 1 ? true : undefined });
+      const attrs = PHYSICAL.has(role) ? physicalAttrs(p.value, this.env()) : {};
+      nets.get(net).push({ net, kind, comp: name, pin: name, port: true, node: p, vector: typeof size === 'number' && size > 1 ? true : undefined, ...attrs });
       if (role === 'out' && this.reservedWords.has(name)) nets.get(net).push({ net, kind: '?', comp: name, pin: name, node: p });
     }
   }
@@ -681,7 +757,7 @@ class ModelCheck {
       if (p) {
         const role = SECTION_CALLS.ports[p.value.callee]?.role;
         const isBus = p.value.kwargs.some((x) => x.name === 'type' && plain(x.value) === 'bus');
-        pin(k, isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in');
+        pin(k, isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in', PHYSICAL.has(role) && !isBus ? physicalAttrs(p.value, () => undefined) : {});
         continue;
       }
       if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); continue; }
@@ -753,11 +829,26 @@ class ModelCheck {
       const known = eps.filter((e) => e.kind !== '?');
       const phys = known.filter((e) => PHYSICAL.has(e.kind)), sig = known.filter((e) => !PHYSICAL.has(e.kind));
       const domains = [...new Set(known.map((e) => domainOf(e.kind)))];
+      if (domains.length === 2 && domains.includes('e') && domains.includes('ph')) {
+        const a = known.find((e) => e.kind === 'ph'), b = known.find((e) => e.kind === 'e');
+        this.add('phasorInstant', a === known[0] ? b.node : a.node, { net, first: at(a), second: at(b) });
+        continue;
+      }
       if (domains.length > 1) {
         const a = known.find((e) => domainOf(e.kind) === domains[0]), b = known.find((e) => domainOf(e.kind) === domains[1]);
         const words = (MESSAGES[this.lang] ?? MESSAGES['pt-BR']).domain ?? D;
         this.add('mixedDomains', b.node, { net, a: words[domains[0]] ?? domains[0], b: words[domains[1]] ?? domains[1], first: `${a.comp}.${a.pin}`, second: `${b.comp}.${b.pin}` });
         continue;
+      }
+      if (phys.length > 1) {
+        // a catalog pin is one terminal (size 1); a size that cannot be computed here (null) is not compared
+        const sized = phys.map((e) => ({ e, size: e.size === undefined ? 1 : e.size })).filter((x) => typeof x.size === 'number');
+        const other = sized.find((x) => x.size !== sized[0].size);
+        if (other) this.add('sizeMismatch', other.e.node, { net, first: at(sized[0].e), a: sized[0].size, second: at(other.e), b: other.size });
+        const ph = phys.filter((e) => e.kind === 'ph' && e.representation), diff = ph.find((e) => e.representation !== ph[0]?.representation);
+        if (diff) this.add('representationMismatch', diff.node, { net, first: at(ph[0]), a: ph[0].representation, second: at(diff), b: diff.representation });
+        const based = ph.filter((e) => e.V_base !== undefined), other2 = based.find((e) => e.V_base !== based[0].V_base);
+        if (other2) this.add('baseMismatch', other2.node, { net, first: at(based[0]), a: based[0].V_base, second: at(other2), b: other2.V_base });
       }
       if (sig.length) {
         const outs = sig.filter((e) => e.kind === 'out');

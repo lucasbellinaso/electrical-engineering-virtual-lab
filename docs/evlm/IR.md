@@ -16,9 +16,10 @@ Cada modelo:
 |---|---|
 | `parameters`, `constants` | `{nome: {expr, value?, unit?, label?, min?, max?, choices?, group?, when?, structural?}}`: `expr` é o texto; `value`, quando dá para calcular sem simular |
 | `variants` | o `case` escolhido de cada `variants`: `{method: 'srf'}`; só os itens desse `case` entram no resto |
-| `ports` | `[{name, kind: e, m, th, in, out, enable ou trigger, net, size?, type?, initial?, when?, active?}]`, na ordem do arquivo |
+| `ports` | `[{name, kind: e, m, th, ph, in, out, enable ou trigger, net, size?, representation?, V_base?, type?, initial?, when?, active?}]`, na ordem do arquivo; `representation` (padrão `positive`) e `V_base` só nas portas fasoriais (`ph`) |
 | `components` | `[{name, type, origin, array?, pins, lists?, params, fn?, file?, code?, disabled?, bypass?, period?, line}]` (`line`: a linha no arquivo) |
-| `nets` | `{rede: {endpoints: [{component, pin, kind} ou {port, kind}]}}` |
+| `nets` | `{rede: {endpoints: [{component, pin, kind} ou {port, kind}], domain?}}`; `domain` é `e`, `m`, `th`, `ph` (fasorial) ou `signal`, quando todos os pinos concordam |
+| `system` | só no modelo principal: `{type: 'power_system', frame, f_nom?, S_base?, angle_ref?}`, a configuração do domínio fasorial ([FASORIAL.md](FASORIAL.md)) |
 | `code` | `init`, `functions` e `post` (EEVL Scripts), `c` (código C por bloco) e `files` (cercas com `file=`) |
 | `states`, `probes`, `files`, `libraries` | como no arquivo, já em texto e números |
 | `simulation`, `analysis`, `requirements`, `checks`, `layout`, `external` | argumentos já avaliados; uma expressão fica `{expr, value?}` |
@@ -26,8 +27,9 @@ Cada modelo:
 - **`for`:** desenrolado com o valor dos parâmetros estruturais. `S(k)` vira `S(1)`, `S(2)`... com `array: 'S'`; a rede `sw(k)` vira `sw(1)`...
 - **`origin` de um componente:** `catalog` (do catálogo), `submodel` (modelo do arquivo), `library` (de uma `library(...)`, ainda só a
   referência) ou `language` (`bus` reservado, `c_function`, `blackbox`).
-- **Pinos:** `pins: {pino: {net, kind, vector?}}`, com `kind` `e`, `m`, `th`, `in`, `out` ou `?` (pino que só a biblioteca ou o barramento
-  conhecem). `lists` guarda `inputs`/`outputs` dos blocos programáveis, na ordem, com o nome no código quando é uma associação.
+- **Pinos:** `pins: {pino: {net, kind, vector?, size?, representation?}}`, com `kind` `e`, `m`, `th`, `ph`, `in`, `out` ou `?` (pino que só a
+  biblioteca ou o barramento conhecem). `size` aparece quando a porta física do submodelo tem mais de um terminal, e `representation` nos
+  pinos fasoriais. `lists` guarda `inputs`/`outputs` dos blocos programáveis, na ordem, com o nome no código quando é uma associação.
 - **Período (`period`) dos blocos com `Ts`:** `{kind: 'continuous'}`, `{kind: 'discrete', Ts}`, `{kind: 'discrete', Ts, inherited: true}`
   (herdado da origem discreta das entradas; com origens de períodos diferentes, o menor, com `from` listando todos e o aviso W205 ou W206),
   `{kind: 'triggered'}` (dentro de um modelo com `trigger`) ou `{kind: 'inherit'}` (vem de

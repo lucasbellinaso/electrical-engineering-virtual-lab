@@ -129,3 +129,19 @@ end
   assert.deepEqual([p.Ts, w], [1e-4, [['W206', 7]]]);
   assert.match(expandEvlm(model('1.5e-4'), { engine, lang: 'en' }).issues[0].message, /not whole multiples \(0\.0001 s, 0\.00015 s\)/);
 });
+
+test('phasor domain in the IR: port kind ph, size, representation, base voltage, net domain and system settings', () => {
+  const r = expandEvlm(read('geracao_distribuida.evlm'));
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  const top = r.ir.models[r.ir.root];
+  assert.deepEqual(top.system, { type: 'power_system', frame: 'synchronous', f_nom: 60, S_base: 10e6, angle_ref: 'sub' });
+  assert.equal(top.nets.b3.domain, 'ph');
+  assert.deepEqual(top.nets.b3.endpoints.map((e) => e.kind), ['ph', 'ph', 'ph']);
+  assert.deepEqual(r.ir.models.transformer.ports.map((p) => [p.name, p.kind, p.representation, p.V_base]), [['hv', 'ph', 'positive', 69e3], ['lv', 'ph', 'positive', 13.8e3]]);
+  const t = expandEvlm("evlm 1\nmodel m\n  ports\n    g = phasor(size=3, representation='abc')\n    v = electrical(size=3)\n  end\n  netlist\n    U = u(bus=g)\n  end\n  model u\n    ports\n      bus = phasor(size=3, representation='abc')\n    end\n  end\nend\n");
+  assert.ok(t.ok, JSON.stringify(t.errors));
+  const m = t.ir.models.m;
+  assert.deepEqual(m.ports.map((p) => [p.name, p.kind, p.size, p.representation]), [['g', 'ph', 3, 'abc'], ['v', 'e', 3, undefined]]);
+  assert.deepEqual(m.components[0].pins.bus, { net: 'g', kind: 'ph', size: 3, representation: 'abc' });
+  assert.equal(m.nets.v.domain, 'e');
+});
