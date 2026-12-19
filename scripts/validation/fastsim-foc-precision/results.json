@@ -1,0 +1,541 @@
+{
+  "scilab_control_samples_verified": 9021,
+  "results": [
+    {
+      "window_s": 0.1,
+      "fast_step_us": 1,
+      "gate_edges": 240,
+      "openmodelica": {
+        "ia": {
+          "max_abs": 4.7456744978191523e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 2.548557930932675e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 2.2230297958003575e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 1.2737098803917876e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 2.522656665782108e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 1.2784647924344522e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.1984002412646078e-07,
+          "at_s": 0.100079,
+          "rms": 4.8542984986420313e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.4744987879566906e-06,
+          "at_s": 0.10197500000000001,
+          "rms": 7.63845604670887e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 3.38050181625249e-07,
+          "at_s": 0.10025,
+          "rms": 1.3605367375705554e-07,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      },
+      "adjacent_grid": {
+        "before": {
+          "samples": 240,
+          "current_max_A": 4.6925008145848324e-07,
+          "voltage_max_V": 1.1984002412646078e-07,
+          "voltage_max_at_s": 0.100079
+        },
+        "after": {
+          "samples": 240,
+          "current_max_A": 4.703986085097256e-07,
+          "voltage_max_V": 1.1981990155618405e-07,
+          "voltage_max_at_s": 0.100078
+        }
+      },
+      "scilab": {
+        "ia": {
+          "max_abs": 0.016367458654371614,
+          "rms": 0.00814213993907342
+        },
+        "ib": {
+          "max_abs": 0.015640385159541914,
+          "rms": 0.008476862414987362
+        },
+        "ic": {
+          "max_abs": 0.010470510050347048,
+          "rms": 0.004440379706127412
+        },
+        "vab": {
+          "max_abs": 1.0091666652785938,
+          "rms": 0.20191113818681614
+        },
+        "current_three_phase_rms_A": 0.007254162279332421,
+        "voltage_samples_over_100V": 0
+      }
+    },
+    {
+      "window_s": 0.1,
+      "fast_step_us": 0.5,
+      "gate_edges": 240,
+      "openmodelica": {
+        "ia": {
+          "max_abs": 4.762846201877835e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 2.592261208488489e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 2.2371652619312954e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 1.2969954853355564e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 2.5256929170325293e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 1.2986212902204546e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.198359314003028e-07,
+          "at_s": 0.100079,
+          "rms": 4.853956755992931e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.4306042332989932e-06,
+          "at_s": 0.10197500000000001,
+          "rms": 7.720559579945232e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 1.693778344247221e-07,
+          "at_s": 0.10192000000000001,
+          "rms": 7.926005848664754e-08,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      },
+      "adjacent_grid": {
+        "before": {
+          "samples": 240,
+          "current_max_A": 4.709247365397573e-07,
+          "voltage_max_V": 1.198359314003028e-07,
+          "voltage_max_at_s": 0.100079
+        },
+        "after": {
+          "samples": 240,
+          "current_max_A": 4.720870760976936e-07,
+          "voltage_max_V": 1.1981580883002607e-07,
+          "voltage_max_at_s": 0.100078
+        }
+      }
+    },
+    {
+      "window_s": 0.6,
+      "fast_step_us": 1,
+      "gate_edges": 240,
+      "openmodelica": {
+        "ia": {
+          "max_abs": 6.387405903751642e-06,
+          "at_s": 0.60002,
+          "rms": 4.569544790535526e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 8.31424882186127e-06,
+          "at_s": 0.60002,
+          "rms": 5.105723647859661e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 1.926842319477373e-06,
+          "at_s": 0.60002,
+          "rms": 8.58356315268078e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 0.009811226878753132,
+          "at_s": 0.601642,
+          "rms": 0.00021933089464107458,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 2.5803112997825964e-05,
+          "at_s": 0.60002,
+          "rms": 1.672075320323204e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 2.303295616457035e-06,
+          "at_s": 0.60195,
+          "rms": 1.2268121847111928e-06,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      },
+      "adjacent_grid": {
+        "before": {
+          "samples": 240,
+          "current_max_A": 8.241745436787795e-06,
+          "voltage_max_V": 0.009811226878753132,
+          "voltage_max_at_s": 0.601642
+        },
+        "after": {
+          "samples": 240,
+          "current_max_A": 8.226016100731925e-06,
+          "voltage_max_V": 0.009811226878753132,
+          "voltage_max_at_s": 0.601642
+        }
+      },
+      "scilab": {
+        "ia": {
+          "max_abs": 0.020336236867092516,
+          "rms": 0.007552851539022706
+        },
+        "ib": {
+          "max_abs": 0.01876875373691611,
+          "rms": 0.0072994482589355085
+        },
+        "ic": {
+          "max_abs": 0.009331112899522154,
+          "rms": 0.004259440845380203
+        },
+        "vab": {
+          "max_abs": 601.0014077901187,
+          "rms": 33.7356534374859
+        },
+        "current_three_phase_rms_A": 0.006543962804771216,
+        "voltage_samples_over_100V": 7
+      }
+    },
+    {
+      "window_s": 0.6,
+      "fast_step_us": 0.5,
+      "gate_edges": 240,
+      "openmodelica": {
+        "ia": {
+          "max_abs": 6.392452834180773e-06,
+          "at_s": 0.60002,
+          "rms": 4.5166171551537345e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 8.30887930680646e-06,
+          "at_s": 0.60002,
+          "rms": 5.034764497686353e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 1.9164258739934326e-06,
+          "at_s": 0.60002,
+          "rms": 8.265766256437002e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 0.005079305094000119,
+          "at_s": 0.601642,
+          "rms": 0.00011354836614714321,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 2.5716526244242907e-05,
+          "at_s": 0.60002,
+          "rms": 1.6498481430965538e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 2.15869391695378e-06,
+          "at_s": 0.60175,
+          "rms": 1.451990020454649e-06,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      },
+      "adjacent_grid": {
+        "before": {
+          "samples": 240,
+          "current_max_A": 8.237710065195358e-06,
+          "voltage_max_V": 0.005079305094000119,
+          "voltage_max_at_s": 0.601642
+        },
+        "after": {
+          "samples": 240,
+          "current_max_A": 8.221382590933857e-06,
+          "voltage_max_V": 0.005079305094000119,
+          "voltage_max_at_s": 0.601642
+        }
+      }
+    },
+    {
+      "window_s": 0.9,
+      "fast_step_us": 1,
+      "gate_edges": 240,
+      "openmodelica": {
+        "ia": {
+          "max_abs": 9.882920837256393e-08,
+          "at_s": 0.90192,
+          "rms": 3.01395764751052e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 4.3602584742785666e-07,
+          "at_s": 0.90192,
+          "rms": 1.8026963505185412e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 3.3719783054664276e-07,
+          "at_s": 0.90192,
+          "rms": 1.7257134739331936e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.200257884192979e-07,
+          "at_s": 0.90134,
+          "rms": 7.906197676334591e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.3576293067529832e-06,
+          "at_s": 0.90192,
+          "rms": 6.114293081960036e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 9.520187660427837e-07,
+          "at_s": 0.90162,
+          "rms": 5.552705582076966e-07,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      },
+      "adjacent_grid": {
+        "before": {
+          "samples": 240,
+          "current_max_A": 3.220659614555643e-07,
+          "voltage_max_V": 1.200257884192979e-07,
+          "voltage_max_at_s": 0.90134
+        },
+        "after": {
+          "samples": 240,
+          "current_max_A": 3.3592658965631017e-07,
+          "voltage_max_V": 1.199226744574844e-07,
+          "voltage_max_at_s": 0.901383
+        }
+      },
+      "scilab": {
+        "ia": {
+          "max_abs": 0.014296269288302188,
+          "rms": 0.006727944860635244
+        },
+        "ib": {
+          "max_abs": 0.015222998604697224,
+          "rms": 0.004657622796421717
+        },
+        "ic": {
+          "max_abs": 0.013178553980301544,
+          "rms": 0.005972994731572428
+        },
+        "vab": {
+          "max_abs": 601.0017104257628,
+          "rms": 40.279483530945164
+        },
+        "current_three_phase_rms_A": 0.0058490842082297365,
+        "voltage_samples_over_100V": 9
+      }
+    },
+    {
+      "window_s": 0.9,
+      "fast_step_us": 0.5,
+      "gate_edges": 240,
+      "openmodelica": {
+        "ia": {
+          "max_abs": 9.144049650799957e-08,
+          "at_s": 0.9017930000000001,
+          "rms": 3.2329601499701364e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 2.3948879768198594e-07,
+          "at_s": 0.90192,
+          "rms": 1.1786277445598698e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 2.5297867267681795e-07,
+          "at_s": 0.90002,
+          "rms": 9.786913821237145e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.2019745554425754e-07,
+          "at_s": 0.90164,
+          "rms": 7.914858050684511e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 8.430040239204573e-07,
+          "at_s": 0.90002,
+          "rms": 3.8030151588526963e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 3.801876857778552e-07,
+          "at_s": 0.9018200000000001,
+          "rms": 1.964506087507193e-07,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      },
+      "adjacent_grid": {
+        "before": {
+          "samples": 240,
+          "current_max_A": 2.386298252332608e-07,
+          "voltage_max_V": 1.2019745554425754e-07,
+          "voltage_max_at_s": 0.90164
+        },
+        "after": {
+          "samples": 240,
+          "current_max_A": 2.295402685703607e-07,
+          "voltage_max_V": 1.2010434602416353e-07,
+          "voltage_max_at_s": 0.901786
+        }
+      }
+    }
+  ],
+  "tolerance_refinement": [
+    {
+      "fast_step_us": 1,
+      "tolerance": 1e-11,
+      "metrics": {
+        "ia": {
+          "max_abs": 6.385722812751737e-06,
+          "at_s": 0.60002,
+          "rms": 4.530391674438087e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 8.312166599910853e-06,
+          "at_s": 0.60002,
+          "rms": 5.093809788229147e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 1.92644318897095e-06,
+          "at_s": 0.60002,
+          "rms": 8.635881778874344e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 0.009812516912006686,
+          "at_s": 0.601642,
+          "rms": 0.00021935973346667108,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 2.5796791262456403e-05,
+          "at_s": 0.60002,
+          "rms": 1.663748923912652e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 2.3537227207270917e-06,
+          "at_s": 0.60195,
+          "rms": 1.2465562250813687e-06,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "fast_step_us": 0.5,
+      "tolerance": 1e-11,
+      "metrics": {
+        "ia": {
+          "max_abs": 6.3897786670708e-06,
+          "at_s": 0.60002,
+          "rms": 4.48026507330615e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 8.30733541778983e-06,
+          "at_s": 0.60002,
+          "rms": 5.025934746209188e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 1.9177092500655135e-06,
+          "at_s": 0.6000099999999999,
+          "rms": 8.319995357538301e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 0.004907808769644362,
+          "at_s": 0.601642,
+          "rms": 0.00010971455134075713,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 2.571030602791305e-05,
+          "at_s": 0.60002,
+          "rms": 1.6425316938116545e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 2.1827548124520035e-06,
+          "at_s": 0.60185,
+          "rms": 1.460725211498524e-06,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    }
+  ]
+}

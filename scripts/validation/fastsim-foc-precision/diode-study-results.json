@@ -1,0 +1,309 @@
+{
+  "revision": "3ad336c7a9e02a8b7b13686554cd45255a535bd3",
+  "node": "v24.24.0",
+  "openmodelica": "v1.28.0-dev.beta.1.29+g92298d6.cmake",
+  "scope": "1 GOhm, recorded gates and separately controlled local FastSim snapshot; experimental fine split uses disposable JS modules",
+  "local_restarts": [
+    {
+      "case": "local-original",
+      "initial_snapshot_s": 0.601641,
+      "reference_event_s": 0.6016416903387416,
+      "fast_event_s": 0.601641703125,
+      "difference_ns": 12.786258385411031,
+      "reference_current_A": -6.020000036669471e-07,
+      "reference_vab_before": 1.005179746529279,
+      "reference_vab_after": 1.005179739957953,
+      "fast_signals": {
+        "AM1": {
+          "before": 0.00018074646505505942,
+          "after": 4.796026536590253e-07
+        },
+        "AM2": {
+          "before": 5.179580861007903,
+          "after": 5.179670994440137
+        },
+        "AM3": {
+          "before": -5.179761607474756,
+          "after": -5.179671474042522
+        },
+        "VM1": {
+          "before": 1.005179400113471,
+          "after": -539.7961471579038
+        }
+      }
+    },
+    {
+      "case": "local-fine",
+      "initial_snapshot_s": 0.601641,
+      "reference_event_s": 0.6016416813236506,
+      "fast_event_s": 0.6016416855468749,
+      "difference_ns": 4.223224325805575,
+      "reference_current_A": -6.019999969085832e-07,
+      "reference_vab_before": 1.005179706921922,
+      "reference_vab_after": 1.005179706347121,
+      "fast_signals": {
+        "AM1": {
+          "before": 5.932876663927722e-05,
+          "after": -2.445595434479725e-07
+        },
+        "AM2": {
+          "before": 5.179651987206095,
+          "after": 5.179681773870855
+        },
+        "AM3": {
+          "before": -5.179711315974532,
+          "after": -5.179681529309774
+        },
+        "VM1": {
+          "before": 1.0051795926573677,
+          "after": -177.71504859346896
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "case": "diode-1",
+      "event": {
+        "time_s": 0.601641703125,
+        "diodes": [
+          {
+            "id": "Q1",
+            "before": 1,
+            "after": 0
+          }
+        ],
+        "switch_states": [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        "signals": {
+          "AM1": {
+            "before": 0.00018074646505505942,
+            "after": 4.796026536590253e-07
+          },
+          "AM2": {
+            "before": 5.179580861007903,
+            "after": 5.179670994440137
+          },
+          "AM3": {
+            "before": -5.179761607474756,
+            "after": -5.179671474042522
+          },
+          "VM1": {
+            "before": 1.005179400113471,
+            "after": -539.7961471579038
+          }
+        }
+      }
+    },
+    {
+      "case": "diode-0.5",
+      "event": {
+        "time_s": 0.6016416874999999,
+        "diodes": [
+          {
+            "id": "Q1",
+            "before": 1,
+            "after": 0
+          }
+        ],
+        "switch_states": [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        "signals": {
+          "AM1": {
+            "before": 4.5633620491813964e-05,
+            "after": -3.2624044543540925e-07
+          },
+          "AM2": {
+            "before": 5.17959188414755,
+            "after": 5.179614864079758
+          },
+          "AM3": {
+            "before": -5.179637517769839,
+            "after": -5.179614537837633
+          },
+          "VM1": {
+            "before": 1.0051795462494553,
+            "after": -136.87459766678512
+          }
+        }
+      }
+    },
+    {
+      "case": "diode-1-4096",
+      "event": {
+        "time_s": 0.6016416870117187,
+        "diodes": [
+          {
+            "id": "Q1",
+            "before": 1,
+            "after": 0
+          }
+        ],
+        "switch_states": [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        "signals": {
+          "AM1": {
+            "before": 8.836916108501125e-05,
+            "after": -7.135616271383011e-08
+          },
+          "AM2": {
+            "before": 5.17962769990366,
+            "after": 5.1796719201638
+          },
+          "AM3": {
+            "before": -5.179716069066542,
+            "after": -5.179671848806403
+          },
+          "VM1": {
+            "before": 1.0051795393296707,
+            "after": -264.31673897011206
+          }
+        }
+      }
+    },
+    {
+      "case": "diode-0.5-4096",
+      "event": {
+        "time_s": 0.6016416874999999,
+        "diodes": [
+          {
+            "id": "Q1",
+            "before": 1,
+            "after": 0
+          }
+        ],
+        "switch_states": [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        "signals": {
+          "AM1": {
+            "before": 8.384759044866019e-05,
+            "after": -9.832381709252297e-08
+          },
+          "AM2": {
+            "before": 5.179629028172853,
+            "after": 5.179671001131525
+          },
+          "AM3": {
+            "before": -5.179712875765098,
+            "after": -5.179670902806427
+          },
+          "VM1": {
+            "before": 1.0051795451795107,
+            "after": -250.8329117819667
+          }
+        }
+      }
+    },
+    {
+      "case": "fine2-diode-256",
+      "event": {
+        "time_s": 0.6016416953125,
+        "diodes": [
+          {
+            "id": "Q1",
+            "before": 1,
+            "after": 0
+          }
+        ],
+        "switch_states": [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        "signals": {
+          "AM1": {
+            "before": 6.48864201618915e-05,
+            "after": -2.1141245996631614e-07
+          },
+          "AM2": {
+            "before": 5.179677398096162,
+            "after": 5.179709947014112
+          },
+          "AM3": {
+            "before": -5.179742284518122,
+            "after": -5.179709735600174
+          },
+          "VM1": {
+            "before": 1.0051796125106043,
+            "after": -194.28859030641615
+          }
+        }
+      }
+    },
+    {
+      "case": "fine2-diode-4096",
+      "event": {
+        "time_s": 0.6016416855468749,
+        "diodes": [
+          {
+            "id": "Q1",
+            "before": 1,
+            "after": 0
+          }
+        ],
+        "switch_states": [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        "signals": {
+          "AM1": {
+            "before": 5.932876663927722e-05,
+            "after": -2.445595434479725e-07
+          },
+          "AM2": {
+            "before": 5.179651987206095,
+            "after": 5.179681773870855
+          },
+          "AM3": {
+            "before": -5.179711315974532,
+            "after": -5.179681529309774
+          },
+          "VM1": {
+            "before": 1.0051795926573677,
+            "after": -177.71504859346896
+          }
+        }
+      }
+    }
+  ],
+  "accepted_segment_analysis": {
+    "start_s": 0.6016416875,
+    "end_s": 0.601641703125,
+    "i_start_A": -4.080990776567095e-05,
+    "i_end_A": 0.00018074646505505942,
+    "threshold_A": -6.02e-07,
+    "posthoc_linear_crossing_s": 0.601641690335615,
+    "sourceSampler": false
+  }
+}
