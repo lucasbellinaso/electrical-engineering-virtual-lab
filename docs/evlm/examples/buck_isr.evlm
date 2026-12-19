@@ -1,11 +1,16 @@
 evlm 1   % EEVL 1.1.183
 % Buck com controle digital: a rotina de interrupção (ISR) roda uma vez por período do PWM, como num microcontrolador.
 % Mostra biblioteca com vínculo, subsistema disparado, C embutido (bloco simples e função completa com .h), caixa-preta Wasm,
-% componentes desabilitados, análise padrão, desenho opcional e pacote de binários.
+% arquivos por link (público e repositório privado), componentes desabilitados, análise padrão, checks e desenho opcional.
 % Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
 model buck_isr
   title = text(pt_BR='Buck com ISR no PWM', en='Buck with PWM-synchronous ISR')
   conv = library('lib/conversores.evlm')     % caminho relativo a este arquivo; o pacote único guarda uma cópia
+
+  files                                      % arquivos de fora; a página acrescenta sha256= ao salvar
+    limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
+    obs = remote('github:lucasbellinaso/eevl-privado@v1.0/observer.wasm', name='observer.wasm', auth='github')   % privado: token pedido ao simular
+  end
 
   parameters
     Vdc = param(48, unit='V', min=0, group='Potência', label='Tensão de entrada')
@@ -87,19 +92,9 @@ model buck_isr
   end
 
   ```c file=limit.c
-  #include "limit.h"
+  #include "limit.h"            /* vem de files: limit_h */
   void step(const float *in, float *out) {
     out[0] = clamp(in[0], DMIN, DMAX);
   }
-  ```
-
-  ```c file=limit.h
-  #define DMIN 0.02f
-  #define DMAX 0.95f
-  static inline float clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
-  ```
-
-  ```base64 file=observer.wasm sha256=93a44bbb96c751218e4c00d479e4c14358122a389acca16205b1e4d0dc5f9476
-  AGFzbQEAAAA=
   ```
 end

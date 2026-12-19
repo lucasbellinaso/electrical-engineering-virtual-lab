@@ -104,6 +104,86 @@ end
 ```
 Tipos de `analysis`: `op()`, `dc(...)`, `ac(...)`, `transient()` (o padrão, que pode ser omitido).
 
+### Arquivos e bibliotecas por link (novo)
+Tudo que um modelo usa de fora, outro `.evlm`, um `.h` ou `.c`, uma caixa-preta `.wasm`, pode vir de um link. A regra é a mesma para
+todos: o nome do arquivo se resolve primeiro numa cerca do próprio modelo (`` ```c file=limit.h ``) e depois numa linha de `files`.
+```
+conv = library('lib/conversores.evlm')                                            % arquivo ao lado deste
+ctl = library('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/controle.evlm', sha256='9f2c...')
+files
+  limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
+  obs = remote('github:lucasbellinaso/eevl-privado@v1.0/observer.wasm', name='observer.wasm', auth='github')
+end
+```
+- `#include "limit.h"` numa cerca C e `blackbox(file='observer.wasm')` na netlist usam esses arquivos pelo `name=`.
+- **Formas de link:** `https://...` (qualquer site); `github:dono/repositório@versão/caminho`, atalho para `raw.githubusercontent.com`
+  (público) ou para a API do GitHub (privado, com `auth='github'`); link público do Google Drive.
+- **Acompanhar ou congelar:** cada referência escolhe.
+  - `@main` (ou outro ramo) **acompanha** a última versão: mesclou uma PR no controlador, todos simulam com ele na próxima vez. Sem
+    `sha256=`, para não avisar a cada mudança.
+  - `@v1.2` ou um commit **congela** uma versão, para um artigo ou uma prova em que o resultado não pode mudar. Aqui `sha256=` trava o
+    arquivo testado: a página o escreve ao salvar (ninguém o digita) e avisa, sem trocar nada sozinha, quando o arquivo do link não bate
+    mais; a pessoa escolhe entre a cópia guardada e a versão nova.
+  - Nos dois casos, o resultado da simulação registra o commit exato de cada arquivo usado, para repetir as mesmas condições depois.
+- **Offline:** a página guarda uma cópia de cada arquivo baixado. "Salvar como pacote único" troca cada link por uma cerca com o
+  conteúdo (`` ```c file=limit.h ``, `` ```base64 file=observer.wasm sha256=... ``), para provas sem internet.
+- **Segurança:** C e WASM rodam no navegador. Antes de baixar de um site novo, a página pergunta e mostra o endereço; o site do
+  próprio EEVL já vem liberado, e a pessoa pode liberar outros (lista guardada no navegador).
+
+| Onde está o arquivo | Funciona direto no navegador? | Como a página faz |
+|---|---|---|
+| `raw.githubusercontent.com` e GitHub Pages | Sim: respondem com `Access-Control-Allow-Origin: *` (conferido em `raw.githubusercontent.com`); não precisa de GitHub Pages | Busca o link como está. É o caminho recomendado. |
+| Repositório privado do GitHub | Sim, com um token só de leitura (abaixo) | Baixa pela API do GitHub (`api.github.com/repos/<dono>/<repo>/contents/<caminho>?ref=<versão>`). |
+| Google Drive, link "qualquer pessoa com o link" | Não como está: o link de compartilhamento abre uma página do Drive, não o arquivo, e o download do Drive em geral não libera a leitura por outro site | Reconhece o link do Drive, extrai o id e baixa pela API do Drive (`googleapis.com/drive/v3/files/<id>?alt=media&key=...`), que aceita arquivos públicos com uma chave do EEVL restrita ao domínio do EEVL. A confirmar na implementação; não deu para testar daqui. |
+| Outro site | Depende do site | Se o navegador bloquear, a página explica e oferece abrir o arquivo baixado à mão, mantendo o link e o hash. |
+
+O `.evlm` guarda o link como a pessoa colou; a conversão do Drive e do atalho `github:` é feita só na hora de baixar.
+
+#### Abrir um `.evlm` por link
+- **Fast Sim > Abrir > Abrir de link:** aceita os mesmos links (`https://...`, `github:dono/repo@versão/caminho`, Google Drive). Um
+  repositório privado usa o mesmo token e a mesma janela, pedida ao simular.
+- **Link direto para a aula:** `experiments/fast-sim/?model=<link>` abre o modelo ao carregar a página; o professor manda um link só.
+  O endereço é mostrado antes de baixar de um site ainda não liberado, como nas bibliotecas.
+- O modelo aberto por link não é alterado na origem: **Salvar** grava um arquivo local (ou outra pasta escolhida), e o arquivo lembra de
+  onde veio.
+
+#### Testes automáticos com `checks` (opcional)
+Um modelo num repositório pode ter uma Action do GitHub que simula cada `.evlm` a cada PR e recusa a mudança se algum check falhar.
+Assim uma alteração no controlador que quebre um resultado esperado não entra na versão `@main` que todos usam.
+
+#### Repositório privado: o token nunca vai no `.evlm`
+O modelo só marca a origem como privada (`auth='github'`). O token fica guardado só no navegador de quem simula, um por
+dono/repositório, então o `.evlm` pode ser compartilhado sem expor nada.
+
+1. **Ao abrir:** nada é pedido. Um bloco cujo arquivo privado ainda não foi baixado aparece com um cadeado. Os pinos vêm da linha da
+   instância na netlist e o símbolo da cópia guardada, se houver; senão, uma caixa simples.
+2. **Ao simular** (botão Simular do Fast Sim ou `simulate()` do EEVL Scripts), se falta o token daquele repositório, abre a janela
+   abaixo com um campo para colar. Com o token, a simulação continua de onde parou. Sem tela (EEVL Scripts rodando sem janela),
+   `simulate()` termina com o mesmo texto como erro.
+3. **Sem permissão** (o GitHub responde 401 ou 404): a página diz que este token não lê aquele repositório e sugere pedir acesso ou
+   usar o pacote único, que embute os arquivos.
+4. **Configurações > Tokens do GitHub** lista os repositórios com token guardado, com a validade, e permite apagar cada um.
+
+Texto da janela:
+- **pt-BR:** "Este modelo usa arquivos de um repositório privado do GitHub: {dono}/{repo}. Para simular, cole um token de acesso
+  só de leitura. Ele fica guardado apenas neste navegador e nunca vai para o arquivo .evlm."
+- **en:** "This model uses files from a private GitHub repository: {owner}/{repo}. To simulate, paste a read-only access token. It is
+  kept only in this browser and is never written to the .evlm file."
+- **es:** "Este modelo usa archivos de un repositorio privado de GitHub: {dueño}/{repo}. Para simular, pegue un token de acceso de
+  solo lectura. Se guarda solo en este navegador y nunca se escribe en el archivo .evlm."
+
+Como criar o token (passos mostrados na janela, com link para a página do GitHub):
+1. No GitHub: **Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token**.
+2. Dê um nome (ex.: "EEVL leitura") e uma validade (ex.: 90 dias).
+3. Em **Resource owner**, escolha o dono do repositório (a organização, se for de uma). Em **Repository access**, escolha
+   **Only select repositories** e marque {dono}/{repo}.
+4. Em **Permissions > Repository permissions**, ponha **Contents** em **Read-only** (Metadata read-only vem junto).
+5. Clique em **Generate token**, copie e cole no campo da janela.
+
+Entrar com a conta do GitHub sem colar token exigiria um pequeno servidor intermediário, porque o GitHub não deixa a página fazer esse
+login sozinha; fica fora desta proposta. Para esconder o código de uma caixa-preta, publique só o `.wasm` compilado e guarde o fonte C
+no repositório privado.
+
 ### `variant`
 ```
 % antes                                  % depois

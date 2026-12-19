@@ -94,7 +94,7 @@ test('the example files of docs/evlm close every fence and highlight their C and
 });
 
 test('the example files follow the one-line rule: name = kind(...), a block line, end or a fence', () => {
-  const BLOCK = /^(evlm \d+|model \w+(\(.*\))?|(ports|constants|parameters|states|probes|netlist|layout|wires|drawings|external|checks)|variant .+|end)$/;
+  const BLOCK = /^(evlm \d+|model \w+(\(.*\))?|(ports|constants|parameters|states|probes|netlist|layout|wires|drawings|external|checks|files)|variant .+|end)$/;
   const LINE = /^[A-Za-z_]\w*\s*=\s*[A-Za-z_][\w.]*\(.*\)$/;
   for (const n of readdirSync(EX).filter((f) => f.endsWith('.evlm'))) {
     let fence = 0;

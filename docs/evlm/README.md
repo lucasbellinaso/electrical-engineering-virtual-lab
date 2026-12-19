@@ -19,7 +19,7 @@ Este texto também é o guia para IAs que escrevem modelos: as regras abaixo bas
    simples. Números em notação científica (`10e3`, não `10k`).
 5. **Todo código vai entre cercas** (`` ```evls init `` … `` ``` ``, `` ```c PI1 `` … `` ``` ``). Dentro da cerca o texto é literal:
    `end`, `%` e aspas pertencem ao código, não ao `.evlm`.
-6. **Base64 e hashes são calculados pela página:** não os invente. Escreva o código-fonte C; a página compila.
+6. **Base64 e hashes (`sha256=`) são calculados pela página:** não os invente; tokens nunca vão no arquivo. Escreva o código-fonte C; a página compila.
 7. **Nomes de rede** (`a`, `vo`, `n1`) ligam pinos: o mesmo nome = o mesmo nó. `0` e `gnd` são a referência.
 8. **Comentários** começam com `%` e vão até o fim da linha (fora das cercas e das aspas). Blocos fecham com `end`; o recuo é livre.
 
@@ -30,7 +30,8 @@ evlm 1   % EEVL 1.1.183                       ← versão do formato; o comentá
 model nome(porta1, porta2, ...)               ← o modelo principal; as portas do cabeçalho são as do símbolo
   title = text(pt_BR='...', en='...')         ← título e descrição por idioma
   description = text(pt_BR='...')
-  lib = library('caminho.evlm')               ← outro .evlm usado por referência (uma linha por biblioteca)
+  lib = library('caminho.evlm')               ← outro .evlm usado por referência (arquivo ou link)
+  files ... end                               ← .h, .c e .wasm por link
   ports ... end                               ← tipo de cada porta
   constants ... end                           ← valores fixos, fora da janela do bloco
   parameters ... end                          ← valores e campos da janela do bloco
@@ -151,12 +152,45 @@ end
 ```
 A condição é a mesma expressão de `when=`. Portas, parâmetros e símbolo são comuns; cada variante tem a sua netlist e os seus scripts.
 
-### Bibliotecas
+### Bibliotecas e arquivos por link
 ```
-conv = library('lib/conversores.evlm')      % caminho relativo a este arquivo
+conv = library('lib/conversores.evlm')                                   % caminho relativo a este arquivo
+ctl = library('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/controle.evlm')
+files
+  limit_h = remote('https://raw.githubusercontent.com/lucasbellinaso/eevl-lib/v1.0/c/limit.h', name='limit.h')
+  obs = remote('github:lucasbellinaso/eevl-privado@v1.0/observer.wasm', name='observer.wasm', auth='github')
+end
 ```
-Instâncias `conv.<modelo>` usam o modelo do outro arquivo; mudanças lá valem para todas. "Salvar como pacote único" copia a biblioteca para
-dentro do arquivo, com hash, para provas offline.
+- Instâncias `conv.<modelo>` usam o modelo do outro arquivo; mudanças lá valem para todas.
+- `files` traz `.h`, `.c` e `.wasm` de fora; `#include "limit.h"` e `blackbox(file='observer.wasm')` os acham pelo `name=`. Um nome
+  se resolve primeiro numa cerca do próprio modelo, depois em `files`.
+- Links: `https://...`, `github:dono/repo@versão/caminho` (público, ou privado com `auth='github'`) e link público do Google Drive.
+  `raw.githubusercontent.com` funciona direto no navegador, sem GitHub Pages.
+- `@main` acompanha a última versão; `@v1.2` ou um commit congela, e aí `sha256=` trava o arquivo testado (a página o escreve ao
+  salvar e avisa quando o arquivo do link mudou). O resultado da simulação registra o commit exato usado. Antes de baixar de um site
+  novo, a página pergunta. "Salvar como pacote único" troca os links por cercas com o conteúdo, para provas offline.
+- Detalhes, Google Drive incluído, em [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md).
+
+**Abrir por link:** Fast Sim > Abrir > Abrir de link, ou `experiments/fast-sim/?model=<link>` para mandar um modelo direto a uma turma.
+O arquivo de origem não muda: Salvar grava um arquivo local.
+
+#### Repositório privado do GitHub
+O `.evlm` só diz `auth='github'`; **o token nunca vai no arquivo**. Ao abrir, um bloco privado ainda não baixado aparece com um cadeado.
+Ao simular (botão Simular ou `simulate()`), se falta o token daquele repositório, a página abre uma janela com este texto e um campo
+para colar:
+
+> Este modelo usa arquivos de um repositório privado do GitHub: {dono}/{repo}. Para simular, cole um token de acesso só de leitura.
+> Ele fica guardado apenas neste navegador e nunca vai para o arquivo .evlm.
+
+Como criar o token:
+1. No GitHub: **Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token**.
+2. Dê um nome (ex.: "EEVL leitura") e uma validade (ex.: 90 dias).
+3. Em **Resource owner**, o dono do repositório; em **Repository access**, **Only select repositories** e marque o repositório.
+4. Em **Permissions > Repository permissions**, **Contents: Read-only**.
+5. **Generate token**, copie e cole na janela.
+
+O token fica só naquele navegador, um por repositório; **Configurações > Tokens do GitHub** mostra e apaga. Sem permissão, a página diz
+que o token não lê aquele repositório e sugere o pacote único.
 
 ### `simulation` e `analysis`
 ```
@@ -245,7 +279,7 @@ Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos
 | Texto de parâmetro sem aspas `fn=pictl` | `fn='pictl'` |
 | Dois blocos escrevendo a mesma rede de sinal | Uma saída por rede; use outro nome de rede |
 | Misturar porta elétrica e sinal na mesma rede | Use um sensor (`voltmeter`, `ammeter`) ou uma fonte controlada |
-| Inventar base64, hash ou coordenadas de fios | Deixe para a página; escreva só o código e a netlist |
+| Inventar base64, hash (`sha256=`) ou coordenadas de fios | Deixe para a página; escreva só o código, a netlist e o link |
 | Unidade e descrição no comentário `Kp = 2 % [V] Ganho` | `Kp = param(2, unit='V', label='Ganho')` |
 | `const(...)` em `parameters` ou `param(...)` em `constants` | Cada tipo na sua seção |
 | Argumento posicional depois de um nomeado `param(unit='V', 2)` | Posicionais primeiro: `param(2, unit='V')` |
