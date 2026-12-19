@@ -941,10 +941,20 @@ alguns blocos depende de `Ts`):
 
 Testes: `tests/fastsim-inherit-ts.test.mjs`.
 
+### Seletor de domínio no inspetor
+
+O `domain` de `tf`, `ss`, `integrator`, `nlss` e dos blocos de medidas aparece no inspetor como uma barra de botões colados (**Contínuo | Discreto**, e
+**Discretizado** no `tf`, `ss` e `integrator`): o escolhido fica preenchido com a cor de destaque, o outro só com o contorno; um clique ou as setas trocam e a
+escolha vale na hora. Com Discreto (ou Discretizado), o campo `Ts` e a caixa Herdar aparecem embaixo; com Contínuo, somem. Os valores salvos são os mesmos
+de antes (`continuous`, `discretized`, `discrete`). Implementação: parâmetro `enum` com `segmented: true` (`editor/document.js`) desenhado por
+`editor/view/inspector.js`; o domínio vem primeiro na lista de propriedades.
+
 ### Período de amostragem dos blocos de medidas
 
-`rms_mean`, `power_meter`, `power_split`, `harmonic_meter` e `pll` têm `Ts` (s, padrão 0) e `offset` (oculto). Com `Ts = 0` leem a entrada a cada passo da
-simulação, como antes (arquivos antigos não mudam). Com `Ts > 0` leem só nos instantes `offset + n·Ts`, como o cálculo num processador digital, e seguram a
+`rms_mean`, `power_meter`, `power_split`, `harmonic_meter` e `pll` têm, como `tf`, `ss`, `integrator` e `nlss`, o seletor de domínio `domain`
+(`continuous`, padrão, ou `discrete`), mais `Ts` (s, padrão 1e-4, só no discreto) e `offset` (oculto). O `domain` não chega ao motor (`normalizeComponent`):
+no contínuo o `Ts` é descartado e o bloco lê a entrada a cada passo da simulação, como antes (arquivos antigos não mudam). Uma netlist ou texto sem `domain`
+vale pelo `Ts` escrito (`Ts` ausente ou 0 = contínuo), e ao virar diagrama o editor marca `discrete` quando há `Ts`. No discreto leem só nos instantes `offset + n·Ts`, como o cálculo num processador digital, e seguram a
 leitura entre eles: as mesmas contas sobre as amostras (integrais trapezoidais entre amostras, janelas pelos mesmos instantes, PLL integrada com passo `Ts`),
 e as saídas são sinais discretos (gravados como pontos). Os avisos de passo grande e os tamanhos de buffer passam a usar `Ts`. `Ts = -1` herda o período.
 O voltímetro e o amperímetro continuam medidas contínuas, sem `Ts`: para amostrá-los, um `sampler` depois deles. Implementação: `sampledMeasure` em

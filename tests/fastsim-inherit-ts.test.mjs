@@ -283,3 +283,58 @@ test('painel Herdar: caixa à direita do Ts; marcada grava -1 na hora e mostra o
   b2.checked = false; b2.dispatch('change');
   assert.deepEqual(r2.calls, [['set', 'Ts', '0'], ['apply']]);
 });
+
+test('medidas no editor: seletor de domínio (contínuo padrão) como no tf; Ts só no discreto; o motor não recebe `domain`', async () => {
+  const { getSpec, normalizeComponent, hasPeriod, MEASURE_TYPES } = await import('../assets/js/editor/domains/fastsim.js');
+  const { inspectorParamOrder } = await import('../assets/js/editor/view/inspector.js');
+  const { diagramFromNetlist } = await import('../assets/js/fastsim/netlist-diagram.js').then((m) => ({ diagramFromNetlist: m.netlistToDiagram ?? m.diagramFromNetlist ?? null, m }));
+  for (const type of MEASURE_TYPES) {
+    const p = getSpec(type).params;
+    assert.deepEqual(p.domain.options, ['continuous', 'discrete'], type);
+    assert.equal(p.domain.default, 'continuous', type);
+    assert.deepEqual(p.Ts.when, { domain: ['discrete'] }, type);
+    const names = Object.keys(p);
+    assert.equal(inspectorParamOrder(type, names)[0], 'domain', `${type}: o domínio vem primeiro no inspetor`);
+    assert.deepEqual(normalizeComponent({ id: 'M', type, params: { domain: 'continuous', Ts: '1e-4', offset: '0' } }).params, {}, type);
+    assert.deepEqual(normalizeComponent({ id: 'M', type, params: { domain: 'discrete', Ts: '-1', offset: '0' } }).params, { Ts: '-1', offset: '0' }, type);
+    assert.deepEqual(normalizeComponent({ id: 'M', type, params: { Ts: '2e-4' } }).params, { Ts: '2e-4' }, `${type}: netlist sem domain mantém o Ts`);
+    assert.equal(hasPeriod({ type, params: { domain: 'continuous', Ts: '1e-4' } }), false);
+    assert.equal(hasPeriod({ type, params: { domain: 'discrete', Ts: '1e-4' } }), true);
+  }
+  // o tf não muda de ordem (o domínio já vinha primeiro)
+  const tfNames = Object.keys(getSpec('tf').params);
+  assert.deepEqual(inspectorParamOrder('tf', tfNames), tfNames);
+});
+
+test('medidas: modelo do editor com domínio contínuo ignora o Ts; discreto amostra; texto sem domain com Ts vira discreto no diagrama', async () => {
+  const { mergeTextIntoModel, parseModelText } = await import('../assets/js/fastsim/text-model.js');
+  const sim = { tStop: 0.05, dt: 1e-5, decimation: 10 };
+  const comps = (domain) => [C('S', 'sine', { y: 'u' }, { amp: 1, f: 60 }), C('R', 'rms_mean', { u: 'u', rms: 'r' }, { outputs: 'rms', method: 'fullcycle', f1: 60, domain, Ts: '2e-4' }), P('r')];
+  const cont = await run(model(comps('continuous'), sim)), disc = await run(model(comps('discrete'), sim));
+  assert.equal(cont.rates.r, undefined);
+  assert.deepEqual(disc.rates.r, { Ts: 2e-4, offset: 0 });
+  const parsed = parseModelText("model t\nnetlist\n  S = sine(y=u, amp=1, f=60)\n  R = rms_mean(u=u, rms=r, outputs='rms', Ts=2e-4)\n  K = rms_mean(u=u, rms=k, outputs='rms')\nend\nend\n", { lang: 'en' });
+  assert.ok(parsed.ok, JSON.stringify(parsed.errors));
+  const merged = mergeTextIntoModel(null, parsed);
+  const byId = Object.fromEntries((merged.model ?? merged).diagram.components.map((c) => [c.id, c]));
+  assert.equal(byId.R.params.domain, 'discrete');
+  assert.equal(byId.R.params.Ts, '2e-4');
+  assert.equal(byId.K.params.domain, 'continuous');
+});
+
+test('seletor de domínio em barra de botões (Contínuo | Discreto) no tf, ss, integrador, nlss e nas medidas; os valores salvos não mudam', async () => {
+  const { createRegistry } = await import('../assets/js/editor/document.js');
+  const { fastsimDomain, MEASURE_TYPES } = await import('../assets/js/editor/domains/fastsim.js');
+  const reg = createRegistry([fastsimDomain]);
+  for (const type of ['tf', 'ss', 'integrator', 'nlss', ...MEASURE_TYPES]) {
+    const d = reg.getType(type).params.domain;
+    assert.equal(d.type, 'enum', type);
+    assert.equal(d.segmented, true, type);
+    assert.equal(d.default, 'continuous', type);
+  }
+  assert.deepEqual(reg.getType('tf').params.domain.options, ['continuous', 'discretized', 'discrete']);
+  assert.deepEqual(reg.getType('nlss').params.domain.options, ['continuous', 'discrete']);
+  assert.equal(reg.getType('pwm').params.carrier?.segmented, undefined);   // só os seletores de domínio
+  const loc = JSON.parse((await import('node:fs')).readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));
+  for (const lang of ['pt-BR', 'en', 'es']) for (const k of ['opt.continuous', 'opt.discrete', 'opt.domain.discretized', 'inherit.box']) assert.ok(loc[lang][k], `${lang} ${k}`);
+});

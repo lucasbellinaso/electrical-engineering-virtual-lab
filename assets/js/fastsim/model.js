@@ -10,7 +10,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
-import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js?v=1.1.183';
+import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs } from './blocks.js';
 import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.js';
 import { createNetwork } from './network.js';
@@ -96,13 +96,15 @@ export function portSpecs(type, params = {}) {
     }
   }
 }
-const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.params ?? {}).map(([k, s]) => [k, s.default]));
+// the editor's domain / Ts of a measurement block are not engine defaults: without Ts the block reads every step (continuous), as before
+const MEASURE_EDITOR_ONLY = new Set(['domain', 'Ts', 'offset']);
+const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.params ?? {}).filter(([k]) => !(MEASURE_TYPES.includes(type) && MEASURE_EDITOR_ONLY.has(k))).map(([k, s]) => [k, s.default]));
 
 /* ----------------------------- netlist ----------------------------- */
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const normComp = (c) => {
   const alias = FASTSIM_ALIASES[c.type];
-  const n = alias || isUnifiedBox(c.type) || c.type === 'quantizer' ? normalizeComponent(c) : { ...c };
+  const n = alias || isUnifiedBox(c.type) || c.type === 'quantizer' || MEASURE_TYPES.includes(c.type) ? normalizeComponent(c) : { ...c };
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
 };
 /** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */

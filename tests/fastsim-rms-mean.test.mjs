@@ -138,8 +138,9 @@ test('Ts do rms_mean: no texto do modelo, em todos os métodos (buffer circular 
   const { getSpec } = await import('../assets/js/editor/domains/fastsim.js');
   const p = parseModelText("model t\nnetlist\n  S = sine(y=u, amp=1, f=60)\n  M = rms_mean(u=u, rms=r, method='halfcycle', Ts=1e-4)\nend\nend\n", { lang: 'en' });
   assert.ok(p.ok, JSON.stringify(p.errors));
-  assert.equal(getSpec('rms_mean').params.Ts.when, undefined);   // todos os blocos de medidas têm Ts (fastsim-inherit-ts.test.mjs)
-  assert.equal(getSpec('rms_mean').params.Ts.default, '0');
+  assert.deepEqual(getSpec('rms_mean').params.Ts.when, { domain: ['discrete'] });   // todos os métodos; Ts só no domínio discreto (fastsim-inherit-ts.test.mjs)
+  assert.equal(getSpec('rms_mean').params.Ts.default, '1e-4');
+  assert.equal(getSpec('rms_mean').params.domain.default, 'continuous');
   const { sampleRate } = await import('../assets/js/fastsim/blocks.js');
   assert.deepEqual(sampleRate('rms_mean', { method: 'fullcycle', Ts: 1e-3 }), { Ts: 1e-3, offset: 0 });
   assert.deepEqual(sampleRate('rms_mean', { method: 'window', Ts: 1e-3 }), { Ts: 1e-3, offset: 0 });

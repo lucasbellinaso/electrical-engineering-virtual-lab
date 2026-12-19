@@ -4,7 +4,7 @@
  * @module fastsim/netlist-diagram
  */
 import { autoLayout, completeParams } from '../editor/auto-layout.js';
-import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js?v=1.1.183';
+import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { createFastsimRegistry, getSubSpec } from './submodel.js';
 import { toNetlist } from './model.js';
 
@@ -60,6 +60,10 @@ const toEditorComponent = (c) => {
     const sampled = Ts !== undefined && String(Ts).trim() !== '' && String(Ts).trim() !== '0';
     const domain = !sampled ? 'continuous' : dmethod ? 'discretized' : 'discrete';
     return { id: c.id, type: 'tf', params: { ...rest, form: c.type === 'zpk' ? 'zpk' : 'parallel', formSeen: c.type === 'zpk' ? 'zpk' : 'parallel', domain, ...(sampled ? { Ts, ...(offset !== undefined ? { offset } : {}), ...(dmethod ? { dmethod } : {}), ...(wc !== undefined && dmethod === 'prewarp' ? { wc } : {}) } : {}) }, ports: c.ports ?? {} };
+  }
+  if (MEASURE_TYPES.includes(c.type) && c.params?.domain === undefined) {   // a measurement block written with Ts (and no domain) is discrete in the editor
+    const Ts = c.params?.Ts, discrete = Ts !== undefined && String(Ts).trim() !== '' && Number(Ts) !== 0;
+    return { id: c.id, type: c.type, params: { ...c.params, domain: discrete ? 'discrete' : 'continuous' }, ports: c.ports ?? {} };
   }
   return { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} };
 };
