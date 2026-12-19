@@ -15,23 +15,6 @@ const lang = () => (TEXT[document.documentElement.lang] ? document.documentEleme
 const tr = (k) => TEXT[lang()][k];
 const QUOTE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"/></svg>';
 
-const STYLE = `
-.eevl-cite-btn{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:12px;padding:3px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit;opacity:.8;cursor:pointer}
-.eevl-cite-btn:hover,.eevl-cite-btn:focus-visible{opacity:1;border-color:currentColor}
-dialog.eevl-cite{max-width:min(720px,94vw);width:100%;border:1px solid #c9d3da;border-radius:10px;padding:0;color:#17283a;background:#fff;box-shadow:0 18px 50px #0003}
-:root[data-theme="dark"] dialog.eevl-cite{color:#e6eef3;background:#15232d;border-color:#2d4250}
-dialog.eevl-cite::backdrop{background:#0006}
-.eevl-cite header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid #c9d3da55}
-.eevl-cite h2{font-size:16px;margin:0}
-.eevl-cite .body{padding:12px 16px 16px;font-size:13px;line-height:1.45}
-.eevl-cite .meta{margin:0 0 10px;opacity:.85}
-.eevl-cite h3{font-size:12px;margin:12px 0 4px;letter-spacing:.3px}
-.eevl-cite pre{white-space:pre-wrap;word-break:break-word;margin:0;padding:8px 10px;border:1px solid #c9d3da88;border-radius:6px;font:12px/1.45 ui-monospace,Consolas,monospace;background:#0000000a}
-:root[data-theme="dark"] .eevl-cite pre{background:#ffffff0a}
-.eevl-cite .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.eevl-cite button{font:inherit;font-size:12px;padding:3px 10px;border:1px solid #c9d3da;border-radius:6px;background:transparent;color:inherit;cursor:pointer}
-.eevl-cite a{color:inherit}
-.eevl-cite .note{font-size:12px;opacity:.8;margin:8px 0 0}`;
 
 let cache = null;
 async function loadData() {
@@ -58,8 +41,8 @@ export async function setupCiteButton({ before = null, parent = null } = {}) {
   const pick = (t) => (typeof t === 'string' ? t : t?.[lang()] || t?.en || t?.['pt-BR'] || '');
   const entry = findCitationEntry(currentPath(), catalog, citation, pick);
   if (!entry) return null;
-  if (!document.getElementById('eevl-cite-style')) {
-    const st = document.createElement('style'); st.id = 'eevl-cite-style'; st.textContent = STYLE; document.head.append(st);
+  if (!document.getElementById('eevl-cite-style')) {   // folha externa (CSP sem 'unsafe-inline')
+    const link = document.createElement('link'); link.id = 'eevl-cite-style'; link.rel = 'stylesheet'; link.href = new URL('assets/css/cite.css', root).href; document.head.append(link);
   }
   const button = document.createElement('button');
   button.type = 'button'; button.className = 'eevl-cite-btn'; button.setAttribute('data-legacy-no-translate', '');

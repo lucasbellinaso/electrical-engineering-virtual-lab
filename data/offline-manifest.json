@@ -7,6 +7,7 @@
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
         "assets/css/annotations.css",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/css/presenter/host.css",
         "assets/css/presenter/view.css",
@@ -160,6 +161,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -200,6 +202,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -240,6 +243,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -280,6 +284,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -320,6 +325,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -360,6 +366,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -400,6 +407,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -440,6 +448,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -480,6 +489,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -522,6 +532,7 @@
         "LICENSE",
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -629,6 +640,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -729,6 +741,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -832,6 +845,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -935,6 +949,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -1035,6 +1050,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -1135,6 +1151,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -1232,6 +1249,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -1332,6 +1350,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -1433,6 +1452,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -1532,6 +1552,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -1631,6 +1652,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -1736,6 +1758,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -1843,6 +1866,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -1949,6 +1973,7 @@
         "assets/branding/logo-icon.svg",
         "assets/css/annotations.css",
         "assets/css/bottom-tabs.css",
+        "assets/css/cite.css",
         "assets/css/help.css",
         "assets/css/main.css",
         "assets/css/page-loading.css",
@@ -2440,6 +2465,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -2543,6 +2569,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -2645,6 +2672,7 @@
       "files": [
         "assets/branding/favicon.svg",
         "assets/branding/logo-icon.svg",
+        "assets/css/cite.css",
         "assets/css/main.css",
         "assets/images/control-lab.svg",
         "assets/js/app.js",
@@ -2904,6 +2932,7 @@
         "assets/css/annotations.css",
         "assets/css/bottom-tabs.css",
         "assets/css/canvas-workspace.css",
+        "assets/css/cite.css",
         "assets/css/drawing-properties.css",
         "assets/css/editor-shell.css",
         "assets/css/help.css",
