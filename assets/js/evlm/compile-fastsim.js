@@ -57,7 +57,9 @@ const say = (lang, kind, params) => (MESSAGES[lang] ?? MESSAGES.en)[kind].replac
 /** A text written in quotes stays an expression in quotes ('srf'): the run evaluates a parameter's value, and a bare srf would be a name. */
 const quotedText = (entry) => typeof entry?.value === 'string' && typeof entry.expr === 'string' && /^'.*'$/s.test(entry.expr.trim());
 function literalOf(E, entry) {
-  if (quotedText(entry)) return entry.expr.trim();
+  // the value, not the text as written: a value given for the run (compileEvlm `values`, a variant chosen by the AI or the command line)
+  // replaces the default and keeps the quotes
+  if (quotedText(entry)) return `'${entry.value.replace(/'/g, "''")}'`;
   if (entry.value !== undefined) return entry.value;
   try { return E.parseLiteral(entry.expr); } catch { return entry.expr; }
 }

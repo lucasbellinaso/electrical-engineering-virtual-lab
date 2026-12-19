@@ -133,6 +133,13 @@ test('text parameters reach the run, and changing an instance\'s value changes t
   assert.equal(b.instances.find((i) => i.tag === 'X1/').vars.show, 0);
   const c = await run({ inst: 'Kp=Kroot', root: '\n    Kroot = param(5)' }, { Kroot: 9 });
   assert.ok(Math.abs(iOf(c) - 9 / 1e9) < 1e-15, 'an instance value written with a root parameter follows the window');
+  // a text given for the run (compileEvlm values, as evlm.simulate and the command line do) replaces the default in quotes
+  const given = compileEvlm(TEXT(), { engine: FASTSIM_ENGINE, lang: 'en', values: { mode: 'slow' } });
+  assert.ok(given.canSimulate, JSON.stringify(given.problems));
+  assert.equal(given.model.parameters.mode.value, "'slow'");
+  const g = await runModel(given.model, {}, { loader });
+  assert.equal(g.checks[0].passed, false);
+  assert.equal(g.initVars.mode, 'slow');
   const d = await run({}, { mode: "'slow'" });
   assert.equal(d.checks[0].passed, false, 'the window\'s value of a text parameter is the one the run uses');
 });
