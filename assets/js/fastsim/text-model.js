@@ -43,8 +43,8 @@ const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation', 'autoEventQuant']
 const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
 const COUNTS = ['n', 'nin', 'nout'];
-/** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`; voltmeter.grounded=1 drops `n`; transformer3ph.windings=3 adds t1 t2 t3 tn). */
-const PORT_PARAMS = { power_meter: POWER_METER_PORT_PARAMS, power_split: POWER_SPLIT_PORT_PARAMS, harmonic_meter: HARMONIC_METER_PORT_PARAMS, rms_mean: RMS_MEAN_PORT_PARAMS, pll: PLL_PORT_PARAMS, selector: ['mode'], sigswitch: ['criterion'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'], transformer3ph: ['windings'] };
+/** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`; voltmeter.grounded=1 drops `n`; transformer3ph.windings=3 adds t1 t2 t3 tn; gearbox.angle=split/planetary adds q). */
+const PORT_PARAMS = { power_meter: POWER_METER_PORT_PARAMS, power_split: POWER_SPLIT_PORT_PARAMS, harmonic_meter: HARMONIC_METER_PORT_PARAMS, rms_mean: RMS_MEAN_PORT_PARAMS, pll: PLL_PORT_PARAMS, selector: ['mode'], sigswitch: ['criterion'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'], transformer3ph: ['windings'], gearbox: ['angle'] };
 const structKeys = (type) => (PORT_PARAMS[type] ? [...STRUCTURAL, ...PORT_PARAMS[type]] : STRUCTURAL);
 
 /* ----------------------------- messages (en, pt-BR, es) ----------------------------- */
@@ -750,6 +750,30 @@ class TextParser {
 }
 
 /* ----------------------------- resolution of instances (needs the library) ----------------------------- */
+/**
+ * Text names of parameters that share their name with a pin. `points.y` (the table) is always `values`; `harmonic_meter.f1` (nominal frequency) is `f1nom`
+ * when the `f1` input pin exists (f1pin on), so that `f1=` names the pin and the nominal value is not lost; `f1nom` is accepted in any case.
+ */
+const TEXT_PARAM_ALIAS = { points: { y: 'values' }, harmonic_meter: { f1: 'f1nom' } };
+const ALWAYS_ALIASED = { points: new Set(['y']) };
+const textParamName = (type, k, ports = []) => { const a = TEXT_PARAM_ALIAS[type]?.[k]; return a && (ALWAYS_ALIASED[type]?.has(k) || ports.includes(k)) ? a : k; };
+const paramOfTextName = (type, name) => Object.entries(TEXT_PARAM_ALIAS[type] ?? {}).find(([, a]) => a === name)?.[0] ?? name;
+/** Pin prefix of each port count whose pins are numbered (u1..u<nin>, y1..y<nout>). */
+const COUNT_PIN = { nin: 'u', nout: 'y' };
+/**
+ * Port counts left out of an instance whose numbered pins are named: `script(u1=a, u2=b, y1=c)` means nin = 2, nout = 1. Without this the engine's default
+ * (1) applied and u2 was refused, while the editor's script starts with 2 inputs and 2 outputs. Only counts the type has and the text did not give.
+ */
+function inferCounts(type, named, given) {
+  const out = {};
+  for (const [key, prefix] of Object.entries(COUNT_PIN)) {
+    if (!(key in (DESC[type]?.params ?? {})) || given[key] !== undefined) continue;
+    const re = new RegExp(`^${prefix}([1-9]\\d*)$`);
+    const n = Math.max(0, ...named.map((a) => Number(re.exec(a.name)?.[1] ?? 0)));
+    if (n > 1) out[key] = String(n);
+  }
+  return out;
+}
 function resolveInstances(P, M, lib) {
   const comps = [], seen = new Set();
   for (const inst of M.instances ?? []) {
@@ -759,7 +783,7 @@ function resolveInstances(P, M, lib) {
     const pos = args.filter((a) => a.name === null), named = args.filter((a) => a.name !== null);
     const firstNamed = args.findIndex((a) => a.name !== null);
     if (firstNamed >= 0 && args.slice(firstNamed).some((a) => a.name === null)) { const a = args.slice(firstNamed).find((x) => x.name === null); P.err('posAfterNamed', {}, a.start, a.end); }
-    let canon = type, spec = null, isSub = false;
+    let canon = type, spec = null, isSub = false, inferred = {};
     const key = subKeyOf(type) ?? (!DESC[type] && lib[type] ? type : null);
     if (key !== null) {
       if (!lib[key]) { P.err('unknownSub', { key }, inst.typeAt, inst.typeAt + type.length); continue; }
@@ -772,10 +796,13 @@ function resolveInstances(P, M, lib) {
     else {
       const given = {};
       for (const a of named) if (structKeys(type).includes(a.name)) given[a.name] = isQuoted(a.text) ? unquote(a.text) : a.text;
+      inferred = inferCounts(type, named, given);
+      Object.assign(given, inferred);
       spec = builtinSpec(type, given);
     }
-    // The points block has both an output y and a table parameter y.
-    const slots = [...spec.ports, ...spec.params.map(k => type === 'points' && k === 'y' ? 'values' : k)];
+    // A parameter named like a pin is written with its text name (points: table `y` -> `values`; harmonic_meter with f1pin: nominal `f1` -> `f1nom`).
+    const slots = [...spec.ports, ...spec.params.map((k) => textParamName(type, k, spec.ports))];
+    if (!isSub && TEXT_PARAM_ALIAS[type]) for (const [k, alias] of Object.entries(TEXT_PARAM_ALIAS[type])) if (spec.params.includes(k) && !slots.includes(alias)) slots.push(alias);
     const ports = {}, params = {}, usedBy = new Set();
     const assign = (name, a) => {
       if (usedBy.has(name)) { P.err('argTwice', { name, type }, a.nameStart ?? a.start, a.end); return; }
@@ -794,7 +821,7 @@ function resolveInstances(P, M, lib) {
         }
         else if (/^[A-Za-z0-9_][A-Za-z0-9_.]*$/.test(a.text)) params[name] = a.text;
         else P.err('badString', { name }, a.start, a.end);
-      } else params[type === 'points' && name === 'values' ? 'y' : name] = isQuoted(a.text) ? unquote(a.text) : a.text;
+      } else params[paramOfTextName(type, name)] = isQuoted(a.text) ? unquote(a.text) : a.text;
     };
     pos.forEach((a, k) => {
       if (k >= slots.length) { if (k === slots.length) P.err('tooMany', { type, max: slots.length }, a.start, a.end); return; }
@@ -807,7 +834,7 @@ function resolveInstances(P, M, lib) {
       }
       assign(a.name, a);
     }
-    comps.push({ id, type: canon, params, ports });
+    comps.push({ id, type: canon, params: { ...inferred, ...params }, ports });
   }
   return comps;
 }
@@ -993,7 +1020,7 @@ function instanceLine(c, subs) {
     const preserve = c.type === 'simple_c' && (k === 'cSource' || k === 'cStamp');
     const s = typeof v === 'string' ? (preserve ? '__eevl_utf8__' + encodeURIComponent(v) : v.trim()) : Array.isArray(v) ? fmtValue(v) : typeof v === 'boolean' ? (v ? '1' : '0') : fmtNum(v);
     if (dflt !== undefined && paramDefault(dflt) === s) continue;
-    parts.push(`${c.type === 'points' && k === 'y' ? 'values' : k}=${STRING_PARAMS.has(k) && key === null ? quote(oneLine(s)) : s === '' ? "''" : oneLine(s)}`);
+    parts.push(`${key === null ? textParamName(c.type, k, portIds) : k}=${STRING_PARAMS.has(k) && key === null ? quote(oneLine(s)) : s === '' ? "''" : oneLine(s)}`);
   }
   return `${idText(c.id)} = ${key !== null ? subTypeName(key) : c.type}(${parts.join(', ')})`;
 }

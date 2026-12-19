@@ -377,11 +377,20 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     }
   };
   for (const mo of motors) mo.teSum = 0;
+  // explicit coupling: signal inputs of the thermal network (heat_source) enter as their mean over the thermal step (one sample per grid step,
+  // accumulated in thAcc), as the losses do; the predictive coupling already integrates their trajectory (physical.take)
+  const thAcc = T ? new Float64Array(T.inputs.length) : null;
+  let thCount = 0;
+  const accumulateTherm = () => {
+    for (let i = 0; i < T.inputs.length; i++) if (T.inputs[i].kind === 'sig') thAcc[i] += sigs[T.inputs[i].sig][0];
+    thCount++;
+  };
   const fillTherm = (advance = false) => {
     for (let i = 0; i < T.inputs.length; i++) {
       const s = T.inputs[i];
-      ut[i] = s.kind === 'dc' ? s.value : s.kind === 'sig' ? (advance && predictive ? physical.take(s, thDec) : sigs[s.sig][0]) : s.kind === 'ploss' ? igbts[s.q].P : 0;
+      ut[i] = s.kind === 'dc' ? s.value : s.kind === 'sig' ? (advance && predictive ? physical.take(s, thDec) : advance && thCount ? thAcc[i] / thCount : sigs[s.sig][0]) : s.kind === 'ploss' ? igbts[s.q].P : 0;
     }
+    if (advance) { thAcc?.fill(0); thCount = 0; }
   };
   const readSensors = (list, y) => { for (let i = 0; i < list.length; i++) sigs[list[i].sig][0] = y[list[i].out]; };
 
@@ -845,6 +854,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       for (let m = 0; m < motors.length; m++) { motors[m].teSum = 0; sigs[motors[m].m.wmSig][0] = ym[M.motors[m].wOut]; }
       teCount = 0;
     } else if (!M && k % mechDec === 0) { teCount = 0; }
+    if (T && !predictive) accumulateTherm();
     if (k % thDec === 0) {
       for (let g = 0; g < igbts.length; g++) { igbts[g].P = igbts[g].e / dtt; igbts[g].e = 0; sigs[igbts[g].q.plossSig][0] = igbts[g].P; }
       if (T) {

@@ -961,6 +961,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const igbtList = [];
   const opt1 = (c, k) => (c.params[k] === undefined ? 1 : num(c, k));
   const num = (c, k) => { const x = c.params[k]; if (typeof x !== 'number') throw new Error(`fastsim: ${c.id}.${k} deve ser escalar`); return x; };
+  /** Viscous friction coefficient B (N·m·s/rad) of a bearing / damper: finite and >= 0 (0 = no friction). */
+  const viscous = (c) => { const B = num(c, 'B'); if (!(Number.isFinite(B) && B >= 0)) throw new Error(`fastsim: ${c.id}: o atrito B deve ser >= 0`); return B; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
 
   for (const c0 of [...comps.values()].flatMap(transformerBank)) {
@@ -1223,11 +1225,16 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         if (B > 0) M.elements.push({ id: `${id}_B`, kind: 'R', a: node(c, 'p'), b: '0', value: 1 / B });
         break;
       }
-      case 'friction': M.elements.push({ id, kind: 'R', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), value: 1 / num(c, 'B') }); break;
-      case 'bearing': {   // the shaft goes through; the friction acts between it and the grounded casing
-        const side = c.ports.p === undefined ? 'n' : 'p';
+      case 'friction': {   // B = 0: no friction (open between the shafts)
+        const B = viscous(c);
+        if (B > 0) M.elements.push({ id, kind: 'R', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), value: 1 / B });
+        break;
+      }
+      case 'bearing': {   // the shaft goes through; the friction acts between it and the grounded casing (B = 0: a free shaft)
+        const side = c.ports.p === undefined ? 'n' : 'p', B = viscous(c);
         if (side === 'p' && c.ports.n !== undefined && node(c, 'n') !== node(c, 'p')) M.elements.push({ id: `${id}_shaft`, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: 0, input: zero(M, 'm0') });
-        M.elements.push({ id, kind: 'R', a: node(c, side), b: '0', value: 1 / num(c, 'B') }); break;
+        if (B > 0) M.elements.push({ id, kind: 'R', a: node(c, side), b: '0', value: 1 / B });
+        break;
       }
       case 'torque_source': M.elements.push({ id, kind: 'I', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'speed_meter':
