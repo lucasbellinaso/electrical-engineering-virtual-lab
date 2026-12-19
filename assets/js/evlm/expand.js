@@ -34,7 +34,7 @@ function substitute(node, env) {
   if (Array.isArray(node)) return node.map((n) => substitute(n, env));
   if (node.type === 'name' && Object.hasOwn(env, node.name)) return { type: 'number', value: env[node.name], raw: String(env[node.name]), line: node.line, col: node.col };
   const out = { ...node };
-  for (const k of ['args', 'left', 'right', 'value', 'rows', 'start', 'step', 'stop']) if (out[k] && typeof out[k] === 'object') out[k] = substitute(out[k], env);
+  for (const k of ['args', 'left', 'right', 'value', 'rows', 'start', 'step', 'stop', 'object']) if (out[k] && typeof out[k] === 'object') out[k] = substitute(out[k], env);
   if (out.kwargs) out.kwargs = out.kwargs.map((a) => ({ ...a, value: substitute(a.value, env) }));
   if (out.entries) out.entries = out.entries.map((e) => ({ ...e, value: substitute(e.value, env) }));
   return out;
@@ -200,7 +200,36 @@ class ModelExpander {
       ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.value.type === 'string' ? k.value.value : k.value.type === 'number' || (k.value.type === 'unary' && k.value.value.type === 'number')
         ? valueOf(k.value, this.lookup) : exprEntry(k.value, this.lookup)])) }));   // an expression keeps its text: the window may change the parameters
     const layout = calls(this.section(items, 'layout')).filter((s) => s.value.callee === 'place');
-    if (layout.length) ir.layout = Object.fromEntries(layout.map((s) => [s.name, { ...args(s.value), source: this.source(s) }]));
+    // S(2) = place(...): the position of one instance of an array
+    const instance = (name, index) => (index ? `${name}(${index.map((i) => tryEval(i, this.lookup) ?? formatExpr(i)).join(',')})` : name);
+    if (layout.length) ir.layout = Object.fromEntries(layout.map((s) => [instance(s.name, s.index), { ...args(s.value), source: this.source(s) }]));
+    // drawing of the diagram: wires, junctions, net labels and free drawings, as plain values
+    const plainValue = (v) => {
+      if (v.type === 'string') return v.value;
+      if (v.type === 'list') { const rows = v.rows.map((r) => r.map(plainValue)); return rows.length === 1 && v.rows[0].every((x) => x.type === 'string') ? rows[0] : rows.length === 1 && rows[0].length !== 2 ? rows[0] : rows; }
+      if (v.type === 'name') return v.name === 'true' ? true : v.name === 'false' ? false : v.name;
+      return valueOf(v, this.lookup) ?? formatExpr(v);
+    };
+    const end = (v) => {
+      if (v.type === 'list') { const [x, y] = v.rows[0].map((n) => valueOf(n, this.lookup)); return { point: { x, y } }; }
+      if (v.type === 'member' && v.object?.type === 'call') return { component: instance(v.object.callee, v.object.args), pin: v.name };
+      const [head, pin] = (plain(v) ?? formatExpr(v)).split('.');
+      return pin === undefined ? { junction: head } : { component: head, pin };
+    };
+    const wires = calls(this.section(items, 'wires'));
+    if (wires.length) {
+      ir.wires = wires.map((s) => {
+        const c = s.value, a = Object.fromEntries(c.kwargs.map((k) => [k.name, plainValue(k.value)]));
+        if (c.callee === 'wire') {
+          const via = kwOf(c, 'via');
+          return { name: s.name, type: 'wire', from: c.args[0] ? end(c.args[0]) : null, to: c.args[1] ? end(c.args[1]) : null, via: via?.type === 'list' ? via.rows.map((r) => r.map((n) => valueOf(n, this.lookup))) : [], source: this.source(s) };
+        }
+        if (c.callee === 'net_label') return { name: s.name, type: 'net_label', label: c.args[0] ? plainValue(c.args[0]) : '', ...a, source: this.source(s) };
+        return { name: s.name, type: c.callee, ...a, source: this.source(s) };
+      });
+    }
+    const drawings = calls(this.section(items, 'drawings'));
+    if (drawings.length) ir.drawings = drawings.map((s) => ({ name: s.name, type: s.value.callee, ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.name === 'points' && k.value.type === 'list' ? k.value.rows.map((r) => r.map((n) => valueOf(n, this.lookup))) : plainValue(k.value)])), source: this.source(s) }));
     const ext = calls(this.section(items, 'external'));
     if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...args(s.value) }));
     return ir;
@@ -260,6 +289,12 @@ class ModelExpander {
     } else {
       const cat = component(call.callee), ext = cat ? NETLIST_EXTENSIONS[call.callee] ?? {} : NETLIST_LANGUAGE_COMPONENTS[call.callee] ?? {};
       c.origin = cat ? 'catalog' : 'language';
+      if (!cat && !NETLIST_LANGUAGE_COMPONENTS[call.callee]) {
+        // a type nobody knows (only with tolerant expansion, the validator reported E101): the names it is given are taken as its pins
+        c.origin = 'unknown';
+        for (const k of call.kwargs) if (!flag(k) && k.value.type === 'name' && !this.isValueName(k.value)) pins[k.name] = { net: net(k.value), kind: '?' };
+        return Object.assign(c, { pins, params });
+      }
       const literals = {};
       if (cat) for (const k of call.kwargs) if (Object.hasOwn(cat.params, k.name)) { const v = k.value.type === 'name' && !this.isValueName(k.value) ? k.value.name : valueOf(k.value, this.lookup); if (v !== undefined) literals[k.name] = v; }
       const ports = cat ? portsOf(call.callee, literals, this.engine) ?? cat.ports : [];

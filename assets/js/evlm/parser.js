@@ -66,7 +66,7 @@ export function evlmMessage(kind, params = {}, lang = 'pt-BR') {
 
 const SUFFIX = {f: 'e-15', p: 'e-12', n: 'e-9', u: 'e-6', µ: 'e-6', m: 'e-3', k: 'e3', K: 'e3', M: 'e6', meg: 'e6', Meg: 'e6', MEG: 'e6', G: 'e9', g: 'e9', T: 'e12'};
 const CLOSE = {'(': ')', '[': ']', '{': '}'};
-const OPS = ['==', '~=', '!=', '<=', '>=', '&&', '||', '.*', './', '.^', '+', '-', '*', '/', '^', '<', '>', '~', '!', '=', ':', ',', ';', '(', ')', '[', ']', '{', '}'];
+const OPS = ['==', '~=', '!=', '<=', '>=', '&&', '||', '.*', './', '.^', '.', '+', '-', '*', '/', '^', '<', '>', '~', '!', '=', ':', ',', ';', '(', ')', '[', ']', '{', '}'];
 
 /**
  * Tokens of the text outside fences. Newlines are tokens only at bracket depth 0 (a call, list or map may span lines); inside square brackets
@@ -219,8 +219,16 @@ export function parseEvlm(text, {lang = 'pt-BR', fragment = false} = {}) {
     return postfix(primary());
   }
   function postfix(node) {
-    while (is('op', '(') && !(inMatrix && peek().spaced)) node = callArgs(node);
-    return node;
+    for (;;) {
+      if (is('op', '(') && !(inMatrix && peek().spaced)) { node = callArgs(node); continue; }
+      // S(2).p: a pin of one instance of an array (wires); the dot touches both sides
+      if (is('op', '.') && !peek().spaced && node.type === 'call' && peek(1).type === 'ident' && !peek(1).spaced) {
+        next(); const name = next();
+        node = fin({type: 'member', object: node, name: name.value, ...at(name)}, node.span[0]);
+        continue;
+      }
+      return node;
+    }
   }
   let inMatrix = false;
   function primary() {

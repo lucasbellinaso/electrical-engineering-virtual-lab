@@ -16,6 +16,7 @@ export function formatExpr(n) {
     case 'number': return n.raw;
     case 'string': return quote(n.value);
     case 'name': return n.name;
+    case 'member': return `${formatExpr(n.object)}.${n.name}`;
     case 'group': return `(${formatExpr(n.value)})`;
     case 'unary': return n.op + formatExpr(n.value);
     case 'binary': return SPACED.has(n.op) ? `${formatExpr(n.left)} ${n.op} ${formatExpr(n.right)}` : `${formatExpr(n.left)}${n.op}${formatExpr(n.right)}`;

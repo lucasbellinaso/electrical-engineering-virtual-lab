@@ -147,3 +147,26 @@ test('phasor domain in the IR: port kind ph, size, representation, base voltage,
   assert.deepEqual(m.components[0].pins.bus, { net: 'g', kind: 'ph', size: 3, representation: 'abc' });
   assert.equal(m.nets.v.domain, 'e');
 });
+
+test('tolerant expansion (the editor): errors of meaning still give an IR, a syntax error does not, nothing throws', () => {
+  const text = read('buck_interleaved.evlm');
+  const wrong = text.replace('R1 = resistor(p=vo, n=gnd, R=R)', 'R1 = resistr(p=vo, n=gnd, R=R)');
+  assert.equal(expandEvlm(wrong).ir, null);
+  const t = expandEvlm(wrong, { tolerant: true });
+  assert.equal(t.ok, false);
+  assert.ok(t.ir);
+  const r1 = t.ir.models[t.ir.root].components.find((c) => c.name === 'R1');
+  assert.deepEqual([r1.origin, r1.pins.p.net], ['unknown', 'vo']);
+  assert.equal(expandEvlm(text.replace('C=C)', 'C='), { tolerant: true }).ir, null);
+  // every line of every example broken in a few ways: never throws
+  for (const n of readdirSync(EX).filter((x) => x.endsWith('.evlm'))) {
+    const lines = read(n).split('\n');
+    lines.forEach((l, i) => {
+      for (const m of [l.replace(/=\s*(\w+)\(/, '= bogus('), l.replace(/(\w+)=(\w+)/, '$1=undefined_x'), '']) {
+        if (m === l) continue;
+        const copy = [...lines]; copy[i] = m;
+        assert.doesNotThrow(() => expandEvlm(copy.join('\n'), { tolerant: true }), `${n}:${i + 1}`);
+      }
+    });
+  }
+});

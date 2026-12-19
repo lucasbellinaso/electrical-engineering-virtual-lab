@@ -181,6 +181,7 @@ export function walk(node, fn) {
     case 'map': node.entries.forEach((e) => walk(e.value, fn)); break;
     case 'binary': walk(node.left, fn); walk(node.right, fn); break;
     case 'unary': case 'group': walk(node.value, fn); break;
+    case 'member': walk(node.object, fn); break;
     case 'range': walk(node.start, fn); walk(node.step, fn); walk(node.stop, fn); break;
     default: break;
   }
@@ -930,11 +931,22 @@ class ModelCheck {
         if (!this.allNets.has(net)) this.add('unknownSignal', n, { name: net, did: closest(net, nets) ?? undefined });
       } else if (r.kind !== 'probe') this.checkExpr(n);
     }
-    for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
+    for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.ports.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
+    const joints = new Set(callsOf(this.statementsOf('wires')).filter((s) => s.value.callee !== 'wire').map((s) => s.name));
     for (const a of this.wireRefs) {
+      if (a.type === 'member' && a.object?.type === 'call' && typeof a.object.callee === 'string') {   // S(2).p: a pin of one instance of an array
+        const head = a.object.callee;
+        if (!this.components.has(head)) this.add('unknownComponentRef', a, { name: head, did: closest(head, [...this.components.keys()]) ?? undefined });
+        else this.checkPinRef(head, a.name, a);
+        continue;
+      }
       if (a.type !== 'name') continue;
       const [head, pin] = a.name.split('.');
-      if (pin === undefined) continue;   // a junction or a net label
+      if (pin === undefined) {   // a junction of this section or a port of the model
+        if (!joints.has(head) && !this.ports.has(head)) this.add('unknownComponentRef', a, { name: head, did: closest(head, [...joints, ...this.ports.keys()]) ?? undefined });
+        continue;
+      }
+      if (joints.has(head)) continue;   // the pin of a net label
       if (!this.components.has(head)) { this.add('unknownComponentRef', a, { name: head, did: closest(head, [...this.components.keys()]) ?? undefined }); continue; }
       this.checkPinRef(head, pin, a);
     }
@@ -949,6 +961,12 @@ class ModelCheck {
     if (cat) {
       const literals = {};
       for (const k of call.kwargs) if (Object.hasOwn(cat.params, k.name)) { const v = this.literal(k.value, {}); if (v !== undefined) literals[k.name] = v; }
+      // inputs=[...] and outputs=[...] of programmable blocks give the counts of the numbered pins u1.. and y1..
+      for (const [list, count] of [['inputs', 'nin'], ['outputs', 'nout']]) {
+        const v = call.kwargs.find((k) => k.name === list)?.value;
+        const n = v?.type === 'list' ? v.rows.flat().length : v?.type === 'map' ? v.entries.length : null;
+        if (n !== null && Object.hasOwn(cat.params, count) && !(count in literals)) literals[count] = n;
+      }
       const p = portsOf(call.callee, literals, this.engine);
       if (p) ids = [...p.map((x) => x.id), ...Object.keys(NETLIST_EXTENSIONS[call.callee]?.pins ?? {})];
     } else if (sub) {

@@ -214,3 +214,19 @@ test('phasor domain: a phasor port does not join an instantaneous electrical one
   // a sized electrical port joined to a one-terminal pin of the catalog
   only(BASE.replace('model t\n', 'model t\n  ports\n    a = electrical(size=3)\n  end\n'), 'E118');
 });
+
+test('a wire can end on a pin of one instance of an array: S(2).p', () => {
+  const text = readFileSync(new URL('buck_interleaved.evlm', EX), 'utf8').replace('  simulation =', '  layout\n    S(2) = place(x=100, y=40)\n  end\n  wires\n    W1 = wire(S(2).n, IND(2).p, via=[1 2])\n  end\n  simulation =');
+  assert.deepEqual(codes(run(text)), []);
+  const i = only(text.replace('wire(S(2).n,', 'wire(S(2).q,'), 'E106');
+  assert.match(i.message, /S não tem o pino q\. Você quis dizer p\?|S não tem o pino q/);
+  only(text.replace('wire(S(2).n,', 'wire(SS(2).n,'), 'E106');
+  // a script's pins u1.. and y1.. follow its inputs and outputs lists
+  const pll = readFileSync(new URL('pll_lab.evlm', EX), 'utf8').replace(/\nend\n$/, '\n  wires\n    W1 = wire(CTL.y3, CTL.u1)\n  end\nend\n');
+  assert.deepEqual(codes(run(pll)), []);
+});
+
+test('system with another call is reported, not a crash', () => {
+  const r = run(PH.replace('power_system(f_nom=60, S_base=10e6, frame=synchronous, angle_ref=sub)', 'bogus(f_nom=60)'));
+  assert.deepEqual(codes(r), ['E102']);
+});

@@ -416,6 +416,8 @@ layout
 end
 wires
   W1 = wire(V1.p, X1.vin, via=[60 120])            % pontas: Comp.pino, junção ou ponto [x y]; via: um vértice por linha
+  W2 = wire(S(2).n, IND(2).p)                       % pino de uma instância de array
+  S(2) = place(x=300, y=80)                         % (em layout) posição de uma instância de array
   J1 = junction(x=480, y=110)
   NL1 = net_label('Vbus', x=320, y=120, mirror=true)
 end
@@ -440,6 +442,16 @@ O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.
   expressão e o valor da instância. Para valores por instância, indexe um vetor (`Ron=Ron_v(k)`). Posição, rotação e fios são de cada
   instância. Sobrescrever um parâmetro de uma instância só fica reservado.
 - **Variantes:** o desenho mostra o `case` da opção ativa; editar um componente dele muda a linha desse `case`.
+- **Erros em três níveis:** um erro de sintaxe (E113) mantém o último diagrama válido, para que uma linha digitada pela metade não apague
+  o desenho; um erro de significado (E101 a E118) não impede abrir, desenhar e editar, e fica na lista de problemas; o que o motor ainda não
+  roda (E116: bibliotecas, `bus`, `c_function`, `blackbox`, `enable`, `trigger`, portas fasoriais ou com `size` > 1, `system`, `analysis`)
+  aparece como uma caixa com os pinos e só bloqueia Simular.
+
+A vista do editor do Fast Sim é `evlmView(texto, {previous})` em `assets/js/evlm/fastsim-view.js`: o modelo desenhado, a origem de cada
+item no texto (`sources`), os nomes do texto de cada id do editor (`ids`: a instância `S(2)` é desenhada como `S_2`), os problemas nos três
+níveis e `canSimulate`. Cada texto é uma revisão (`revision`); a árvore, a IR, o diagrama e os caracteres de `sources` são da última
+revisão que pôde ser lida (`drawnRevision`). Uma edição no diagrama leva a revisão em que foi feita e é recusada se o texto já mudou
+(`checkRevision`), e com erro de sintaxe o diagrama aceita zoom, navegação e seleção, mas não edição (`editable: false`). A expansão do editor é tolerante (`expandEvlm(texto, {tolerant: true})`): dá a IR mesmo com erros de significado.
 
 Funções em `assets/js/evlm/source.js`: `sourceText`, `lineRange` (as linhas inteiras de uma declaração), `applyEdits` (trocas por
 caracteres, sem sobreposição), `argumentOf`, `indentAt` e `lineBreakOf`.

@@ -23,6 +23,7 @@ Cada modelo:
 | `code` | `init`, `functions` e `post` (EEVL Scripts), `c` (código C por bloco) e `files` (cercas com `file=`) |
 | `states`, `probes`, `files`, `libraries` | como no arquivo, já em texto e números |
 | `simulation`, `analysis`, `requirements`, `checks`, `layout`, `external` | argumentos já avaliados; uma expressão fica `{expr, value?}` |
+| `wires`, `drawings` | o desenho: `{name, type: 'wire', from, to, via: [[x, y], ...]}` (pontas `{component, pin}`, `{junction}` ou `{point}`), `junction` e `net_label` com `x`, `y`; desenhos com seus argumentos e `points` como `[[x, y], ...]` |
 
 - **`for`:** desenrolado com o valor dos parâmetros estruturais. `S(k)` vira `S(1)`, `S(2)`... com `array: 'S'`; a rede `sw(k)` vira `sw(1)`...
 - **`origin` de um componente:** `catalog` (do catálogo), `submodel` (modelo do arquivo), `library` (de uma `library(...)`, ainda só a
@@ -38,4 +39,6 @@ Cada modelo:
   `source: {model, span, line, index?, loops?, case?}`. `span` são os caracteres exatos da declaração no arquivo; `index` dá o valor das
   variáveis do `for` que geraram esta instância (`{k: 2}`) e `loops` o `span` de cada `for`; `case` é o `{param, value}` de `variants` em que
   a declaração está. O editor grava as mudanças nesses caracteres ([README.md](README.md), "Texto e editor"); a IR nunca é impressa de volta.
+- **Expansão tolerante (`{tolerant: true}`, o editor):** com erros de significado a IR sai mesmo assim (`ok: false`); uma linha de tipo
+  desconhecido fica com `origin: 'unknown'` e os nomes que recebe como pinos (`kind: '?'`). Só um erro de sintaxe deixa a IR nula.
 - **Desabilitado:** o componente fica na lista com `disabled: true`, mas não liga nenhuma rede.
