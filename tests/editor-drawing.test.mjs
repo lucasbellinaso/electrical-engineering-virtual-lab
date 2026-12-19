@@ -6,7 +6,7 @@ import {DRAWING_KINDS, MAX_DRAWING_POINTS, isRasterDataURL, MAX_IMAGE_DATA_URL_L
 import {analogDomain, buildNetlist, visualOnlyTypes} from '../assets/js/editor/domains/analog.js';
 import {applyNetlistText, parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
 import {fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
-import {renderCanvasNote} from '../assets/js/editor/view/canvas-note.js';
+import {renderCanvasNote, noteLinkHref, noteLinkRuns} from '../assets/js/editor/view/canvas-note.js';
 import {renderCanvasDrawing} from '../assets/js/editor/view/canvas-drawing.js';
 import {toNetlist} from '../assets/js/fastsim/model.js';
 
@@ -199,4 +199,32 @@ test('image renderer uses embedded raster only and reports its local bounds with
   const unsafe = doc.createElementNS('', 'g');
   renderCanvasDrawing(unsafe,{params:{...component.params,src:'https://example.com/image.png'}},doc);
   assert.equal(unsafe.children.length,0);
+});
+
+test('a link in a note, [text](https://…), is drawn as its underlined text inside an <a> that opens a new tab with no access back', () => {
+  const doc = drawingDOM(), group = doc.createElementNS('', 'g');
+  renderCanvasNote(group, {params:{text:'Veja o [datasheet](https://exemplo.com/ds.pdf) e $x^2$\n[mau](javascript:alert(1)) [relativo](ds.pdf)', size:12, width:0}}, doc);
+  const content = group.children[1].children, links = content.filter((n) => n.name === 'a');
+  assert.equal(links.length, 1, 'only http and https addresses become links');
+  assert.equal(links[0].attrs.href, 'https://exemplo.com/ds.pdf');
+  assert.equal(links[0].attrs.target, '_blank');
+  assert.equal(links[0].attrs.rel, 'noopener noreferrer');
+  assert.equal(links[0].children.map((n) => n.textContent).join(''), 'datasheet');
+  assert.equal(links[0].children[0].attrs['text-decoration'], 'underline');
+  const plain = content.filter((n) => n.name === 'text').map((n) => n.textContent).join('');
+  assert.ok(plain.includes('[mau](javascript:alert(1))') && plain.includes('[relativo](ds.pdf)'), 'anything else stays as written');
+  assert.ok(!plain.includes('https://'), 'the address itself is not drawn');
+});
+
+test('note links: only web addresses, and the label wraps like the rest of the text', () => {
+  assert.equal(noteLinkHref('https://a.org/x?y=1'), 'https://a.org/x?y=1');
+  assert.equal(noteLinkHref('http://a.org'), 'http://a.org/');
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'ds.pdf', '//a.org']) assert.equal(noteLinkHref(bad), null, bad);
+  assert.deepEqual(noteLinkRuns('a [b](https://x.org) c'), [{text: 'a '}, {text: 'b', href: 'https://x.org/'}, {text: ' c'}]);
+  assert.deepEqual(noteLinkRuns('sem link'), [{text: 'sem link'}]);
+  const doc = drawingDOM(), group = doc.createElementNS('', 'g');
+  renderCanvasNote(group, {params:{text:'[um rótulo bem comprido](https://x.org)', size:10, width:40}}, doc);
+  const rows = group.children[1].children.filter((n) => n.name === 'a');
+  assert.ok(rows.length > 1, 'the label wraps over rows, each piece a link');
+  assert.ok(rows.every((a) => a.attrs.href === 'https://x.org/'));
 });

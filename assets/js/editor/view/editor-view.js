@@ -1174,11 +1174,19 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     gesture = {...base, spec};
   }
 
+  let linkDown = null;
+  /** Opens a note's link in a new tab, with no access back to this page (noopener); only http and https addresses get here. */
+  function openNoteLink(href) {
+    if (!/^https?:\/\//i.test(href)) return;
+    try { svg.ownerDocument.defaultView?.open(href, '_blank', 'noopener,noreferrer'); } catch { /* blocked popup */ }
+  }
   function onPointerDown(e) {
     lastPointerType = e.pointerType || 'mouse'; lastClientPos = clientPt(e);
     closeMenu({restoreFocus: false});
     svg.focus({preventScroll: true});
     pointers.set(e.pointerId, {x: e.clientX, y: e.clientY, type: e.pointerType});
+    // a link in a note: opened on pointerup when the pointer did not move (the capture below sends the click to the canvas)
+    linkDown = e.button === 0 ? {href: e.target?.closest?.('[data-eevl-link]')?.getAttribute('data-eevl-link') ?? null, x: e.clientX, y: e.clientY, pointerId: e.pointerId} : null;
     try { svg.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     if (pointers.size === 2) { startPinch(); e.preventDefault(); return; }
     if (pointers.size > 2) return;
@@ -1372,6 +1380,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
 
   function onPointerUp(e) {
     pointers.delete(e.pointerId);
+    const link = linkDown; linkDown = null;
+    if (link?.href && link.pointerId === e.pointerId && Math.hypot(e.clientX - link.x, e.clientY - link.y) < 5) openNoteLink(link.href);
     try { svg.releasePointerCapture(e.pointerId); } catch { /* not captured */ }
     lastClientPos = clientPt(e);
     const g = gesture;

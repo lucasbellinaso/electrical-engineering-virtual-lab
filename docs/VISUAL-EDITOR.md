@@ -400,6 +400,11 @@ Selecione dois ou mais objetos gráficos e use **Agrupar desenhos** no menu de c
 
 Notas aceitam texto e trechos LaTeX delimitados por `$`. Por exemplo, `Divisor: $\\frac{1}{2}$` mostra a palavra e a fração na mesma nota. Ao editar, a caixa se expande para mostrar o texto fonte, sem modificar a largura da nota; conteúdo maior que a área disponível pode ser percorrido. Uma fórmula inválida continua legível como código. A exportação SVG do EEVL Spice inclui os desenhos e as fórmulas vetoriais.
 
+Notas também aceitam links no formato do Markdown, `[texto](https://…)`, para documentar o desenho (um datasheet, uma norma, uma página de
+aula). O canvas mostra só o texto, sublinhado; um clique sem arrastar abre o endereço numa aba nova, sem acesso de volta à página (`noopener`).
+Só endereços `http://` e `https://` viram link; qualquer outro trecho entre colchetes continua como texto. O link fica no próprio texto da
+nota, então o `.evlm`, o JSON e a netlist o guardam sem sintaxe nova, e a exportação SVG o mantém clicável.
+
 ## Copiar, colar, duplicar e recortar
 
 Com os componentes selecionados: **Ctrl+C** copia, **Ctrl+V** cola, **Ctrl+D** duplica e **Ctrl+X** recorta (também no menu de contexto: Copiar, Duplicar e, no fundo da folha, Colar). A área de transferência é interna ao editor: leva exatamente a seleção: os componentes (tipo, posição, giro, espelho, parâmetros), os fios selecionados e os que ligam dois deles, com suas junções (a ponta de um fio ligada a algo não copiado vira ponta solta). O Ctrl+V sempre cola o **último** Ctrl+C; copiar sem nada selecionado esvazia a área de transferência do editor; as cópias ganham nomes novos, entram deslocadas duas casas da grade a mais a cada colagem e ficam selecionadas. Cada colagem é **uma** entrada de desfazer. Rótulos de rede mantêm o nome, então um rótulo colado continua ligado à rede de mesmo nome.
