@@ -1,17 +1,6 @@
 {
   "files": [
     {
-      "id": "siso-design",
-      "source": "Control Systems/SisoApp - projeto de controladores.html",
-      "sourceSha256": "ce1b89602dd8379414b91d67c06e4ec167ef30a4d631de250e3c0a062ac05852",
-      "integrated": "simulators/control-systems/siso/app.html",
-      "integratedSha256": "b2f06a86f576b896b53dd5414e0b6815554c57f343d8dbc3d18ec39a20223f2f",
-      "changes": [
-        "Plotly 2.35.2 CDN URL replaced with the local same-version copy.",
-        "renderRows() returns early while P is still null, avoiding a TypeError on P.poles (approved by the author; numerical code unchanged)."
-      ]
-    },
-    {
       "id": "buck-steady",
       "source": "Power Electronics/simulador_buck.html",
       "sourceSha256": "449c2e2cc5a2039627a73f5c5a13b5246f53fc4dc9f6372813a529d31498c518",
@@ -91,6 +80,15 @@
     }
   ],
   "adaptations": [
+    {
+      "id": "siso-design",
+      "author": "Lucas V. Bellinaso",
+      "source": "Control Systems/SisoApp - projeto de controladores.html",
+      "sourceSha256": "ce1b89602dd8379414b91d67c06e4ec167ef30a4d631de250e3c0a062ac05852",
+      "integrated": "simulators/control-systems/siso/app.html",
+      "documentation": "docs/SISO.md",
+      "notes": "Since 2026-12-19 the integrated SISO evolves (shared core numerics, app.js/model.js, file and API). The supplied original stays byte-identical and is the numerical regression reference (tests/helpers/siso-reference.mjs, tests/siso-model.test.mjs)."
+    },
     {
       "id": "mrac-design",
       "author": "Rodrigo Varella Tambara",

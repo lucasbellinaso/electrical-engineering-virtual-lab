@@ -869,8 +869,8 @@ O [contrato do FastSim](FAST-SIM.md) detalha a integração, as grades e as limi
 
 Módulos ESM puros (sem DOM, sem dependências, importáveis em Node e no navegador),
 extraídos gradualmente do SISO. O laboratório de LT consome complex.js, cmatrix.js e numeric.js; o SISO integrado
-continua usando suas funções internas, intactas. As funções portadas mantêm a aritmética
-original e são comparadas por igualdade exata com `app.html` (tests/helpers/siso-reference.mjs).
+usa polynomial.js, matrix.js, control.js e numeric.js desde 19/12/2026 ([SISO.md](SISO.md)). As funções portadas mantêm a aritmética
+original e são comparadas por igualdade exata com o original fornecido (tests/helpers/siso-reference.mjs).
 Convenções: polinômios em ordem decrescente, matrizes por linhas, raízes e pontos `s`
 como `[re, im]`, frequências em rad/s, fase em graus. Entradas inválidas lançam
 TypeError/RangeError; os kernels portados não validam resultados intermediários
@@ -1145,8 +1145,9 @@ SISO original permanece intacta.
 Diferenças deliberadas: `logspace(a,b,1)` devolve `[10^b]` (o SISO devolve NaN);
 `mean`/`std` de vetor vazio lançam erro (MATLAB devolve NaN); `dcgain` devolve ±Infinity
 ou NaN conforme o sinal do numerador em s=0; `complex.fromPolar` usa **radianos**, ao passo
-que `cx.fromPolar` de nodal-analysis-ac usa graus. Ainda **não extraídos** do SISO: closedLoopSS,
-simulate, computeLocus, stepResponse (acoplados ao estado/UI do SISO). Testes:
+que `cx.fromPolar` de nodal-analysis-ac usa graus. Ainda **não extraídos** para o núcleo: closedLoopSS,
+simulate (em `simulators/control-systems/siso/model.js`), computeLocus e stepResponse (em `app.js`,
+acoplados ao estado/UI do SISO). Testes:
 tests/core-*.test.mjs. Comparações analíticas e de regressão não validam o SISO
 cientificamente (classificação continua experimental).
 
@@ -1264,7 +1265,8 @@ não fornece uma referência reabrível e não entra na lista. A disponibilidade
 navegador e do armazenamento local; pasta e ZIP ainda não foram implementados. Nenhum
 arquivo é enviado ao GitHub.
 
-SISO, Buck, DAB, amp-ops e Buck PID não exportam módulos numéricos públicos. Funções
+Buck, DAB, amp-ops e Buck PID não exportam módulos numéricos públicos. O SISO tem um modelo
+específico em `simulators/control-systems/siso/model.js` e a API `window.siso` ([SISO.md](SISO.md#api)), não uma API geral. Funções
 com nomes conhecidos no HTML não são imports de uma API geral. Inventário, assinatura
 e estratégia de extração em [SISO.md](SISO.md). Modelos, convenções e testes de cada
 aplicativo ficam em seus relatórios, sem promessa de compatibilidade MATLAB completa.

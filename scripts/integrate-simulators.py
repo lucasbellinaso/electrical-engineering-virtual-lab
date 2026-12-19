@@ -1,9 +1,11 @@
-"""Reproduce integration copies without touching supplied files or numerical code."""
+"""Reproduce integration copies without touching supplied files or numerical code.
+
+The SISO Design App is no longer regenerated here: since 2026-12-19 its integrated copy
+evolves (docs/SISO.md); the supplied original remains the regression reference."""
 from pathlib import Path
 import hashlib, json, re
 root = Path(__file__).resolve().parents[1]
 entries = [
- ('siso-design','Control Systems/SisoApp - projeto de controladores.html','control-systems/siso'),
  ('buck-steady','Power Electronics/simulador_buck.html','power-electronics/buck'),
  ('dab-battery','Power Electronics/dab_dinamico.html','power-electronics/dab'),
  ('opamp-lab','Fundamental Eletronics and Electrical Circuits/laboratorio_ampop.html','analog-electronics/opamp'),
@@ -14,11 +16,6 @@ header = '''<a class="skip" href="#main" data-i18n="skip">Skip to content</a><he
 provenance = {'files':[], 'logoSource':'logoEEVL.svg','logoSourceSha256':hashlib.sha256((root/'logoEEVL.svg').read_bytes()).hexdigest(),'plotlySha256':hashlib.sha256((root/'assets/vendor/plotly-2.35.2.min.js').read_bytes()).hexdigest()}
 for id, source, folder in entries:
     original=(root/source).read_bytes(); integrated=original; changes=[]
-    if id=='siso-design':
-        old=b'https://cdn.plot.ly/plotly-2.35.2.min.js'
-        assert integrated.count(old)==1
-        integrated=integrated.replace(old,b'../../../assets/vendor/plotly-2.35.2.min.js')
-        changes.append('Plotly 2.35.2 CDN URL replaced with the local same-version copy.')
     if id=='buck-pid':
         integrated=re.sub(rb'<link[^>]+href="https://fonts\.googleapis\.com[^>]+>\r?\n?',b'',integrated)
         changes.append('Removed two external Google Fonts link tags; existing CSS font fallback applies.')

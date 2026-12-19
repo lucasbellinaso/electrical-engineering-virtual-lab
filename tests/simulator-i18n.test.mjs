@@ -54,7 +54,8 @@ test('Both nodal dictionaries cover every English entry and preserve interpolati
 });
 
 test('Original imported apps declare PT-BR, EN and ES after the reviewed presentation layer',()=>{
- const legacy=catalog.filter(item=>item.version?.startsWith('original-'));
+ // O SISO evolui desde 19/12/2026 (versão própria), mas mantém a página com tradução sobreposta até ter i18n nativo.
+ const legacy=catalog.filter(item=>item.version?.startsWith('original-')||item.id==='siso-design');
  assert.equal(legacy.length,6);
  for(const item of legacy)assert.deepEqual([...item.languages].sort(),['en','es','pt-BR'],item.id);
 });
