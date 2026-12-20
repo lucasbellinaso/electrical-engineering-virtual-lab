@@ -93,29 +93,45 @@ export function withField(s, name, value) {
   return makeStruct(fields, [m]);
 }
 
+/** Níveis de estruturas aninhadas que o workspace e o snapshot guardam; mais fundo, a variável fica só no resumo (como uma grande). */
+export const MAX_SNAPSHOT_DEPTH = 64;
+
 /**
- * Número de elementos guardados, para os limites do workspace e do snapshot: cada elemento de um array de estruturas conta 1,
- * mais o que os seus campos guardam (assim um array grande com campos vazios, ou sem campos, também conta o seu tamanho).
- * Para de contar ao passar de `cap` (o chamador só quer saber se passou do limite).
+ * Elementos de um valor contando as estruturas por dentro: cada elemento de uma estrutura conta 1, mais o conteúdo dos campos (uma
+ * matriz conta rows·cols, um texto o comprimento, o resto 1). Sem recursão: uma pilha própria, para qualquer profundidade. Para assim
+ * que passa de `cap` (devolve um número maior que `cap`, não o total). Com `maxDepth`, uma estrutura no nível `maxDepth` ou abaixo
+ * (a de fora é o nível 0) faz a conta devolver Infinity: quem guarda o valor trata isso como acima do limite.
  */
-export function deepElementCount(v, cap = Infinity, depth = 0) {
-  if (isMatrix(v)) return v.rows * v.cols;
-  if (typeof v === 'string') return v.length;
-  if (!isStruct(v) || depth > 64) return 1;
-  let n = v.elems.length;
-  for (const m of v.elems) {
+export function deepElementCount(v, cap = Infinity, maxDepth = Infinity) {
+  let n = 0;
+  const stack = [v], depths = [0];
+  while (stack.length) {
+    const x = stack.pop(), d = depths.pop();
+    if (isMatrix(x)) n += x.rows * x.cols;
+    else if (typeof x === 'string') n += x.length;
+    else if (isStruct(x)) {
+      if (d >= maxDepth) return Infinity;
+      n += x.elems.length;
+      if (n > cap) return n;
+      for (const m of x.elems) for (const y of m.values()) { stack.push(y); depths.push(d + 1); }
+    } else n += 1;
     if (n > cap) return n;
-    for (const x of m.values()) n += deepElementCount(x, cap - n, depth + 1);
   }
   return n;
 }
 
 /** Igualdade de estruturas: mesmo tamanho, mesmos campos (em qualquer ordem) e valores iguais por `equal`. */
 export function structEqual(a, b, equal) {
-  if (!isStruct(a) || !isStruct(b)) return false;
-  if (a.rows !== b.rows || a.cols !== b.cols || !sameFields(a.fields, b.fields)) return false;
-  for (let k = 0; k < a.elems.length; k++) {
-    for (const f of a.fields) if (!equal(a.elems[k].get(f), b.elems[k].get(f))) return false;
+  // sem recursão (uma pilha de pares), para qualquer profundidade; `equal` só compara valores que não são estruturas
+  const stack = [a, b];
+  while (stack.length) {
+    const y = stack.pop(), x = stack.pop();
+    if (!isStruct(x) || !isStruct(y)) {
+      if (isStruct(x) || isStruct(y) || !equal(x, y)) return false;
+      continue;
+    }
+    if (x.rows !== y.rows || x.cols !== y.cols || !sameFields(x.fields, y.fields)) return false;
+    for (let k = 0; k < x.elems.length; k++) for (const f of x.fields) stack.push(x.elems[k].get(f), y.elems[k].get(f));
   }
   return true;
 }

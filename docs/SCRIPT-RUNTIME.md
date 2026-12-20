@@ -491,7 +491,10 @@ Valores com campos nomeados, como no MATLAB: `r.a = 1`, `r.b.c = [1 2 3]`, `r.b.
 - **Workspace.** A coluna Valor mostra `1×1 struct`; o botão ao lado abre os campos (ou os elementos de um array) em linhas abaixo,
   só para leitura. O snapshot copia campo a campo; uma estrutura que guarda uma função fica fora do snapshot, como uma variável
   que é função. Para os limites do painel (10⁶ elementos) e do snapshot (2,5·10⁷), cada elemento de um array de estruturas conta
-  1, mais o que os seus campos guardam: um array grande com campos vazios, ou sem campos, conta o seu tamanho.
+  1, mais o que os seus campos guardam: um array grande com campos vazios, ou sem campos, conta o seu tamanho. A contagem
+  (`deepElementCount`) usa uma pilha própria, sem recursão, e é exata em qualquer profundidade. Uma estrutura com mais de 64 níveis
+  de aninhamento (`MAX_SNAPSHOT_DEPTH`) conta como acima dos dois limites: o painel recebe só o resumo e o snapshot a deixa de fora,
+  e assim nem a cópia nem o `postMessage` percorrem uma árvore funda. `isequal` compara estruturas sem recursão.
 - **Limite de tamanho.** Quem cresce ou junta arrays (`s(k) = t`, `s(k).a = v`, `[s, t]`) confere o número final de elementos
   antes de alocar: acima de `maxElements` (10⁷) é `matrixTooLarge`, como numa matriz, e `s(1e9).a = 1` para sem tentar alocar.
 
@@ -517,8 +520,10 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
 - **`r`:** `t` (coluna); `signals.<nome>` (coluna, ou uma coluna por canal num sinal vetorial); `time.<nome>` para cada sinal com base
   de tempo própria (discreto); `checks`, array de estruturas 1×N com os campos do avaliador (`name`, `type`, `label`, `signal`, `line`,
   `passed`, `measured`, `limit`, `text`...); `passed` (lógico, ou `[]` sem checks); `params`, os valores efetivos dos parâmetros do modelo
-  principal; `info` (`file`, `points`, `steps`, `wallMs`, `output` com o texto de `init`/`post`, `warnings`). Um nome de sinal que não é
-  identificador vira campo com `_` no lugar dos caracteres inválidos, e `info.signalNames` guarda o original.
+  principal; `info` (`file`, `points`, `steps`, `wallMs`, `output` com o texto de `init`/`post`, `warnings`). Um nome de sinal que já é nome
+  de campo válido (`vo_` inclusive) fica como está; um que não é vira campo com `_` no lugar dos caracteres inválidos, sem tomar o
+  nome de um válido (sufixo `_2`, `_3`...), e `info.signalNames` guarda o original. A base de tempo própria de um sinal fica em
+  `r.time` com o mesmo nome de campo do sinal.
 - **`validate`:** `ok` é verdadeiro quando o modelo, com esses valores, não tem erro e o Fast Sim o simula; `problemas` é um array de
   estruturas com `where`, `severity`, `code`, `line`, `col` e `message` (1×0 quando não há). Sem saída, mostra os problemas.
 - **Onde roda:** o Worker do script só monta o pedido (lê o arquivo, converte os valores) e o resultado. A página compila e simula no
