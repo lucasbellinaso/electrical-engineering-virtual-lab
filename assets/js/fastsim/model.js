@@ -1094,10 +1094,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         // IGBT without the antiparallel diode (`symbolStyle: no-diode`): a reverse-blocking diode (ideal: Vf 0, 1 µΩ) in series with the collector, so no current flows emitter -> collector
         let collector = node(c, pc);
         if (!mos && c.params.symbolStyle === 'no-diode') { E.elements.push({ id: `${id}_Dblk`, kind: 'D', a: collector, b: `${id}.cx`, ron: 1e-6, roff: num(c, 'Roff'), vf: 0 }); collector = `${id}.cx`; }
-        E.elements.push({ id, kind: 'IGBTD', a: collector, b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), tvar: thActive && (th.alphaR !== 0 || th.kVf !== 0) });
+        E.elements.push({ id, kind: 'IGBTD', a: collector, b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), reverseBlock: !mos, tvar: thActive && (th.alphaR !== 0 || th.kVf !== 0) });
         E.gates = E.gates || {}; E.gates[id] = c._gate ?? needSig(c, 'g');
         // MOSFET: mesma rede (canal Ron nos dois sentidos + diodo do corpo Vf/Ron); perda de condução i²·Ron (Vce0 = 0, rce = Ron)
-        const q = { id, c, p: { Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), bOn: opt1(c, 'bOn'), bOff: opt1(c, 'bOff'), bRr: opt1(c, 'bRr'), ...(mos ? { mos: true } : {}) } };
+        const q = { id, c, p: { mos, Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), bOn: opt1(c, 'bOn'), bOff: opt1(c, 'bOff'), bRr: opt1(c, 'bRr'), ...(mos ? { mos: true } : {}) } };
         if (thActive) q.th = th;
         q.plossSig = newSig(`${id}.Ploss`, 1); scalarSigs.push(q.plossSig);
         if (c.ports.j !== undefined && isOn(c.params.measureP)) record([`${id}.Ploss`], q.plossSig);   // stored only on request (option `measureP`, thermal model only)
