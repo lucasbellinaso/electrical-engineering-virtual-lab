@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { parseEvlmModel } from '../assets/js/evlm/fastsim-view.js';
 import { fastsimDomain, getSpec } from '../assets/js/editor/domains/fastsim.js';
-import { defaults, simulate, simulateIEC, moduleCurve, absorbedCurrentTable, curveGrid, curveSource, limitTail, TABLE_CAP_ISC, arrayOpenCircuitVoltage, maxOpenCircuitVoltage, fitModule } from '../assets/js/core/photovoltaic.js';
+import { defaults, simulate, simulateIEC, moduleCurve, absorbedCurrentTable, curveGrid, curveSource, limitTail, TABLE_CAP_ISC, arrayOpenCircuitVoltage, maxOpenCircuitVoltage, fitModule, desotoAt, desotoCurrent, iecCurrentAtVoltage } from '../assets/js/core/photovoltaic.js';
 import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-pv-'));
@@ -55,11 +55,38 @@ test('núcleo: a tabela do arranjo é não decrescente, finita, limitada e escal
   }
 });
 
+test('núcleo: forma fechada — De Soto por Lambert W confere com a bisseção e o IEC com as funções do modelo, em qualquer sinal de tensão', () => {
+  const fit = fitModule(datasheet);
+  const bisect = (q, v) => { const f = (i) => { const u = v + i * q.rs; return i + q.io * Math.expm1(Math.min(u / q.a, 700)) + u / q.rsh - q.il; }; let lo = -200, hi = 200; for (let n = 0; n < 200; n++) { const m = (lo + hi) / 2; if (f(m) > 0) hi = m; else lo = m; } return (lo + hi) / 2; };
+  for (const G of [0, 5, 100, 600, 1000, 1400]) for (const T of [-40, 25, 100]) {
+    const q = desotoAt(fit, G, T);
+    for (const v of [-30, -5, 0, 10, 30, 42, 47, 50, 55, 62]) near(desotoCurrent(q, v), bisect(q, v), 1e-9, 1e-9, `De Soto G=${G} T=${T} v=${v}`);
+    const e = moduleCurve('iec', { ...datasheet, irradiance: G, temperature: T });
+    for (const v of [-30, -1, 0, 10, 40, 49]) if (G > 0) near(e.current(v), iecCurrentAtVoltage(v, { ...datasheet, irradiance: G, temperature: T }), 1e-12, 1e-12, `IEC G=${G} T=${T} v=${v}`);
+  }
+});
+
+test('núcleo: faixa relativa — o erro de Pmp do arredondamento fica abaixo de 0,35 % de 12 a 1400 W/m², e o cache de curvas é limitado (LRU)', () => {
+  const pmp = (m, g, t) => { const e = moduleCurve(m, { ...datasheet, irradiance: g, temperature: t }); let best = 0; for (let k = 1; k < 400; k++) { const v = e.voc * k / 400; best = Math.max(best, v * e.current(v)); } return best; };
+  for (const m of MODELS) {
+    const s = curveSource(m, datasheet);
+    for (const g of [12, 40, 100, 300, 800, 1300]) for (const t of [-20, 33.07, 71.93]) {
+      const c = s.conditionOf(s.binOf(g, t));
+      assert.ok(Math.abs(pmp(m, c.irradiance, c.temperature) / pmp(m, g, t) - 1) < 3.5e-3, `${m} G=${g} T=${t}: bin ${c.irradiance}/${c.temperature}`);
+    }
+    const small = curveSource(m, datasheet, { maxCurves: 8 }), first = small.binOf(300, 25);
+    for (let k = 0; k < 30; k++) small.curveOfBin(small.binOf(300 + 4 * k, 25));
+    assert.equal(small.size(), 8, 'o cache de curvas nunca passa de maxCurves');
+    assert.equal(small.curveOfBin(first).length, small.x.length);   // regenerada depois de expulsa
+  }
+});
+
 test('núcleo: faixas de G e T — curva exata guardada, mesma faixa devolve a mesma tabela e as extremidades são limitadas', () => {
   for (const m of MODELS) {
-    const s = curveSource(m, datasheet), b = s.binOf(640, 33);
-    assert.equal(s.binOf(641.9, 33.1), b);   // mesma faixa de 5 W/m² e 0,5 °C
-    assert.notEqual(s.binOf(650, 33), b);
+    const s = curveSource(m, datasheet), b = s.binOf(640, 33), c0 = s.conditionOf(b);
+    assert.equal(s.binOf(c0.irradiance * 1.002, c0.temperature + 0.09), b);   // mesma faixa: ±0,25 % em G e ±0,1 °C
+    assert.notEqual(s.binOf(c0.irradiance * 1.008, c0.temperature), b);
+    assert.notEqual(s.binOf(c0.irradiance, c0.temperature + 0.25), b);
     assert.equal(s.curveOfBin(b), s.curveOfBin(b), 'a curva da faixa fica guardada');
     const c = s.conditionOf(b), cap = TABLE_CAP_ISC * moduleCurve(m, { ...datasheet, irradiance: 1400, temperature: -40 }).isc;
     const want = limitTail(absorbedCurrentTable(m, { ...datasheet, irradiance: c.irradiance, temperature: c.temperature }, s.x), s.x, cap), got = s.curveOfBin(b);
@@ -240,9 +267,12 @@ test('entradas G e T: degrau de irradiância e de temperatura seguem a curva exa
       C('GS', 'points', { y: 'g' }, { t: '[0 0.01 0.02]', y: '[1000 400 1000]', interp: 'steps' }), C('TS', 'step', { y: 'tc' }, { t0: 0.015, before: 25, after: 60 })], { tStop: 0.03, dt: 1e-5, decimation: 1 }));
     const at = (x) => r.signals.VM[r.t.findIndex((v) => v >= x)];
     const solve = (g, t) => { const c = moduleCurve(m, { ...datasheet, irradiance: g, temperature: t }); let lo = 0, hi = c.voc; for (let i = 0; i < 100; i++) { const mid = (lo + hi) / 2; if (c.current(mid) > mid / R) lo = mid; else hi = mid; } return lo; };
-    near(at(0.009), solve(1000, 25), 1e-3, 1e-3, `${m} antes`);
-    near(at(0.0149), solve(400, 25), 1e-3, 1e-3, `${m} sombreado`);
-    near(at(0.0299), solve(1000, 60), 1e-3, 1e-3, `${m} de volta, mais quente`);
+    const src = curveSource(m, datasheet), centre = (g, t) => { const c = src.conditionOf(src.binOf(g, t)); return solve(c.irradiance, c.temperature); };
+    // a curva usada é a do centro da faixa (±0,25 % em G, ±0,1 °C): confere com ela e fica a menos de 0,5 % do ponto exato
+    for (const [x, g, t, name] of [[0.009, 1000, 25, 'antes'], [0.0149, 400, 25, 'sombreado'], [0.0299, 1000, 60, 'de volta, mais quente']]) {
+      near(at(x), centre(g, t), 1e-3, 1e-3, `${m} ${name}`);
+      assert.ok(Math.abs(at(x) / solve(g, t) - 1) < 5e-3, `${m} ${name}: ${at(x)} vs ${solve(g, t)}`);
+    }
     assert.ok(at(0.0299) < at(0.009), `${m}: mais quente gera menos tensão`);
   }
 });

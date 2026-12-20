@@ -86,7 +86,7 @@
       "equations": [
         {
           "tex": "\\Delta G = 5\\ \\mathrm{W/m^2}, \\qquad \\Delta T = 0{,}5\\ ^\\circ\\mathrm{C}",
-          "text": "A curva $i(v)$ usada é a das condições do início do passo, arredondadas a faixas de 5 W/m² e 0,5 °C. A curva de cada faixa é calculada com o modelo exato (sem interpolação) na primeira vez em que a faixa aparece e fica guardada. O arredondamento de 2,5 W/m² no máximo equivale a 0,25 % de $I_{sc}$ em 1000 W/m²."
+          "text": "A curva $i(v)$ usada é a das condições do início do passo, arredondadas ao centro de uma faixa relativa de 0,5 % em G (0,05 W/m² perto de zero, 3 W/m² em 600 W/m²) e de 0,2 °C em T. A curva de cada faixa é calculada com o modelo exato (sem interpolação) na primeira vez em que a faixa aparece e fica num cache limitado de 512 curvas. O arredondamento causa erro de $P_{mp}$ abaixo de 0,35 % de 12 a 1400 W/m²."
         }
       ],
       "examples": [
