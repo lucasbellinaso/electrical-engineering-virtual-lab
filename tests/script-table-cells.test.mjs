@@ -127,3 +127,23 @@ test('o parfor recusa células; o Workspace guarda a célula posição a posiç�
   assert.equal(s.type, 'cell'); assert.equal(s.items[1], 'a'); assert.notEqual(s.items[0].re, c.items[0].re, 'cópia das matrizes');
   assert.equal(snapshotValue({ type: 'cell', rows: 1, cols: 1, items: [() => 1] }), null, 'uma função dentro deixa a célula de fora');
 });
+
+// Regressões da revisão da PR #558.
+test('num2cell de texto com caractere fora do plano básico: a célula tem o tamanho do texto (como size)', async () => {
+  const r = await both("s = 'A😀'; c = num2cell(s); disp(size(s)); disp(size(c)); disp(c{1}); disp(numel(c));");
+  assert.deepEqual(lines(r.text), ['1     3', '1     3', 'A', '3']);
+});
+
+test('concatenação vertical e horizontal de células vazias com largura/altura em comum soma as dimensões', async () => {
+  const r = await both(`disp(size([cell(2, 0); cell(3, 0)])); disp(size([cell(0, 2), cell(0, 3)]));
+disp(size([cell(0, 3); cell(0, 3)])); disp(size([{}; cell(2, 0)])); disp(size([cell(2, 1); {1; 2}]));`);
+  assert.deepEqual(lines(r.text), ['5     0', '0     5', '0     3', '2     0', '4     1']);
+  await fails('x = [cell(2, 0); cell(3, 1)];', 'concatMismatch');
+});
+
+test('cell2mat com 200 mil elementos numa linha ou numa coluna não estoura a pilha (abaixo do teto de 10 milhões)', async () => {
+  const r = await both(`c = num2cell(1:200000); A = cell2mat(c); disp(size(A)); disp(sum(A) == 200000 * 200001 / 2);
+B = cell2mat(c'); disp(size(B)); disp(B(end));
+D = cell2mat(num2cell(reshape(1:200000, 400, 500))); disp(size(D)); disp(D(400, 500));`);
+  assert.deepEqual(lines(r.text), ['1   200000', '1', '200000        1', '200000', '400   500', '200000']);
+});
