@@ -71,3 +71,33 @@ Os demais exemplos do Fast Sim com IGBT passam na suíte, sem reavaliação indi
 - **Limitações.** Os bins de `Ron` do canal e do diodo são o mesmo (um único `alphaR`); não há `alphaR` separado para canal e diodo. A faixa de
   validade segue a de `thermalParams` (`Ron ≥ 10 %` do nominal). Sem comparação com referência externa.
 
+## Exemplos de inversores e motores: comparação explícita antes/depois
+
+Comparação executada com a mesma `dt`, a mesma `decimation` e o mesmo script, sobre o **simulador antes** da #553 (commit `a45d8222`) e **depois** (commit `b0d5d775`, que inclui a correção térmica). Estatísticas da última quarta parte de cada execução (regime). Ambiente: Node 26 no Windows; 1,5 s (DAB) e 3,3 s (inversor) por execução.
+
+**`dab-battery.json`** (`tStop = 4 ms`, `dt = 50 ns`, 80 001 amostras, 8 IGBTs): **resultados idênticos** em todos os sinais (corrente das pontes, tensões, `V_C1…V_C9`, corrente da bateria), incluindo máximos e mínimos até o 5º dígito. O exemplo não tem corrente reversa com a porta alta, então a mudança não o altera.
+
+**`inverter-motor.json`** (`tStop = 1 s`, `dt = 1 µs`, `decimation = 49`, 20 409 amostras, motor de indução com térmica):
+
+| Grandeza | Antes | Depois | Variação |
+| --- | --- | --- | --- |
+| Velocidade `M1.w`, `SPS1` (média) | 104,72 rad/s | 104,72 rad/s | 0,00 % |
+| Conjugado `M1.Te` (média; máx.; mín.) | 15,315; 16,238; 14,458 N·m | 15,314; 16,224; 14,389 N·m | 0,00 %; 0,09 %; 0,5 % |
+| Corrente de fase `AM1` (máx.; mín.) | 7,955; −7,958 A | 7,941; −7,968 A | 0,18 %; 0,13 % |
+| Corrente de fase `AM2` (máx.; mín.) | 7,977; −7,948 A | 8,001; −7,949 A | 0,30 %; 0,00 % |
+| Corrente de fase `AM3` (máx.; mín.) | 7,964; −7,965 A | 7,964; −7,992 A | 0,00 %; 0,34 % |
+| Corrente do barramento `AM4` (média; máx.) | 3,0085; 7,941 A | 3,0030; 8,001 A | 0,18 %; 0,75 % |
+| Tensão `VM1` (máx.; mín.; média) | 602,01; −601,01; 11,995 V | 602,01; −602,01; 11,404 V | 0,00 %; 0,17 %; 0,6 V em 602 V |
+| Perda média `Q1…Q6.Ploss` | 5,18 a 5,56 W | 5,90 a 6,24 W | +11,7 % a +13,8 % |
+| Perda mínima `Q1…Q6.Ploss` | 0,14 a 0,16 W | 0,22 a 0,24 W | — |
+| Perda máxima `Q1…Q6.Ploss` | 15,37 a 15,42 W | 15,37 a 15,45 W | ≤ 0,27 % |
+| Temperatura de junção `Q1.Tj`, `Q2.Tj` (média; máx.) | 41,65; 42,35 °C e 41,69; 42,35 °C | 41,87; 42,51 °C e 41,90; 42,52 °C | +0,2 °C; +0,2 °C |
+| Temperatura do dissipador `Ths` (média) | 40,046 °C | 40,055 °C | +0,009 °C |
+
+Leitura: o ciclo (velocidade, conjugado, amplitudes de corrente e tensão) não muda além de 1 %; as médias de `AM1` e `VM1` são valores quase nulos
+(diferenças absolutas de 1,3 mA e 0,6 V) e a variação percentual delas não é significativa. O efeito esperado e confirmado é a perda: durante a roda livre com a porta
+alta, o diodo (`Vf = 0,7 V`) substitui o canal (`Ron`), então a perda média por IGBT sobe cerca de 12 % e a junção esquenta cerca de 0,2 K. Não há referência externa para essas perdas; os números são
+comparação de duas versões do mesmo modelo, não validação física.
+
+**Também verificado:** CI da PR (#553), todos os jobs em sucesso no último commit antes do merge; `docs/FAST-SIM.md` já descreve o IGBT convencional, o MOSFET, a dependência da temperatura do canal (`setDeviceBins`) e aponta para este registro; os testes de inversores com motor e FOC (`fastsim-*`, `evlm-fastsim-examples`) continuam passando.
+
