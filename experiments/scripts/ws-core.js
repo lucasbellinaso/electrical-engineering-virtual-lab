@@ -114,7 +114,7 @@ export function varInfo({ value, summary }) {
   if (value === null || value === undefined) {
     const s = summary || {};
     const [rows, cols] = Array.isArray(s.size) ? s.size : [1, 1];
-    const cls = s.class === 'logical' ? 'logical' : s.class === 'function' ? 'function' : s.class === 'char' ? 'char' : s.class === 'struct' ? 'struct' : 'double';
+    const cls = s.class === 'logical' ? 'logical' : s.class === 'function' ? 'function' : s.class === 'char' ? 'char' : ['struct', 'table', 'cell'].includes(s.class) ? s.class : 'double';
     return { cls, rows, cols, n: rows * cols, complex: !!s.complex, hasValue: false };
   }
   if (typeof value === 'number') return { cls: 'double', rows: 1, cols: 1, n: 1, complex: false, hasValue: true };

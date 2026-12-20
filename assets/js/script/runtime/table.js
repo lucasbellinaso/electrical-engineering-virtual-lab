@@ -1,8 +1,14 @@
 // Column-oriented numeric table primitives. Numeric variables retain their full width.
-import { KEYWORDS } from '../lexer.js';
+import { KEYWORDS, isIdentChar, isIdentStart, GREEK_LOOKALIKES, GREEK_VARIANTS } from '../lexer.js';
 import { fail } from './errors.js';
 import { isMatrix, limits, makeMatrix, sizeOf, toMatrix, canon } from './value.js';
-import { isFieldName } from './struct.js';
+
+// Keep only canonical spellings that the lexer can read back after a dot.
+function validName(name) {
+  return typeof name === 'string' && name.length > 0 && name.length <= 63 &&
+    isIdentStart(name[0]) && !KEYWORDS.has(name) && name !== 'Properties' &&
+    [...name].every(c => isIdentChar(c) && !GREEK_LOOKALIKES[c] && !GREEK_VARIANTS[c]);
+}
 
 export const isTable = (value) => value !== null && typeof value === 'object' && value.type === 'table';
 
@@ -39,7 +45,7 @@ export function makeTable(names, columns, height = columns.length ? sizeOf(colum
   let total = 0;
   for (let i = 0; i < columns.length; i++) {
     const name = names[i], value = columns[i];
-    if (!isFieldName(name) || KEYWORDS.has(name) || name === 'Properties' || seen.has(name)) fail('tableNames');
+    if (!validName(name) || seen.has(name)) fail('tableNames');
     seen.add(name);
     if (!(typeof value === 'number' || typeof value === 'boolean' || isMatrix(value))) fail('tableSchema');
     const [rows, cols] = sizeOf(value);
@@ -89,6 +95,7 @@ export function withTableColumn(table, name, value) {
 /** Concatenate numeric tables, validating the full result before allocating buffers. */
 export function concatTables(tables, direction) {
   if (!tables.length || tables.some((v) => !isTable(v))) fail('tableSchema');
+  if (tables.length === 1) return tables[0];
   if (direction === 'h') {
     const height = tables[0].rows;
     if (tables.some((t) => t.rows !== height)) fail('tableHeight');

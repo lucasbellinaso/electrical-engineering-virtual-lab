@@ -4,6 +4,7 @@ import { makeTable, selectTable, withTableColumn, concatTables } from '../assets
 import { fromRows, makeMatrix, setLimits, toRows, COLON } from '../assets/js/script/runtime/value.js';
 import { subsref, horzcat, vertcat } from '../assets/js/script/runtime/indexing.js';
 import { snapshotValue, wsEntry } from '../assets/js/script/exec/conductor.js';
+import { varInfo, plotKind } from '../experiments/scripts/ws-core.js';
 import { runScript } from './helpers/run-script.mjs';
 import { scalarStruct } from '../assets/js/script/runtime/struct.js';
 
@@ -11,8 +12,13 @@ test('table validates names, heights and the aggregate limit before selection', 
   assert.throws(() => makeTable(['x', 'x'], [1, 2]), { code: 'tableNames' });
   assert.throws(() => makeTable(['Properties'], [1]), { code: 'tableNames' });
   assert.throws(() => makeTable(['x', 'y'], [1, fromRows([[1], [2]])]), { code: 'tableHeight' });
+  const base = makeTable(['x'], [fromRows([[1, 2]])]);
+  const complex = makeMatrix(2, 1, null, true);
   setLimits({ maxElements: 3 });
   try {
+    assert.throws(() => selectTable(base, [0, 0], [0]), { code: 'matrixTooLarge' });
+    assert.throws(() => vertcat(base, base), { code: 'matrixTooLarge' });
+    assert.throws(() => makeTable(['z'], [complex]), { code: 'matrixTooLarge' });
     assert.throws(() => makeTable(['x', 'y'], [fromRows([[1], [2]]), fromRows([[3], [4]])]), { code: 'matrixTooLarge' });
   } finally { setLimits({ maxElements: 1e7 }); }
 });
@@ -63,6 +69,8 @@ test('table snapshots copy column buffers and workspace limits count nested colu
   const entry = wsEntry('t', large);
   assert.equal(entry.value, null);
   assert.equal(entry.summary.class, 'table');
+  assert.equal(varInfo(entry).cls, 'table');
+  assert.equal(plotKind(varInfo(entry)), null);
   assert.deepEqual(entry.summary.size, [1_000_001, 1]);
   assert.equal(wsEntry('nested', scalarStruct([['table', large]])).value, null);
 });
@@ -109,7 +117,7 @@ for (const mode of ['debug', 'fast']) {
     assert.deepEqual(toRows(R.columns[0]), [[5],[4]]);
   });
   test('invalid schemas in ' + mode, async () => {
-    for (const source of ["x=1; T=table(x,x);", "T=table(1,[1;2]);", "T=table(1,'VariableNames',{'end'});", "T=table(1,'VariableNames',{'a','b'});"]) {
+    for (const source of ["T=table(1,'VariableNames',{'Tensão'});", "x=1; T=table(x,x);", "T=table(1,[1;2]);", "T=table(1,'VariableNames',{'end'});", "T=table(1,'VariableNames',{'a','b'});"]) {
       for (const lang of ['en','es','pt-BR']) assert.match((await runScript(source,{mode,lang})).error.code,/^table(Height|Names)$/);
     }
   });
