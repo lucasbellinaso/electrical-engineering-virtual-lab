@@ -22,21 +22,26 @@ const dut = (extra = {}) => createNetwork({elements: [{id: 'I1', kind: 'I', a: '
 const reference = () => createNetwork({elements: [{id: 'I1', kind: 'I', a: '0', b: 'c', input: 0},
   {id: 'S', kind: 'SW', a: 'c', b: 'm', ron: RON - 1e-6, roff: 1e9}, {id: 'Dch', kind: 'D', a: 'm', b: '0', ron: 1e-6, roff: 1e18, vf: 0},
   {id: 'Dap', kind: 'D', a: '0', b: 'c', ron: RON, roff: 1e9, vf: VF}]});
-const settle = (net, i, gate, name = 'T1') => {
+const settle = (net, i, gate, name = 'T1', probes = []) => {
   const st = net.stepper(1e-6), x = net.x0(), y = new Float64Array(net.ny);
   for (let k = 0; k < 6; k++) st.step(x, [i], [gate], y);
   const o = (n) => (net.outputIndex(n) >= 0 ? y[net.outputIndex(n)] : undefined);
-  return {v: o(`${name}.v`), i: o(`${name}.i`), ich: o('T1_ch.i')};
+  return {v: o(`${name}.v`), i: o(`${name}.i`), ich: o('T1_ch.i'), probes: Object.fromEntries(probes.map((n) => [n, o(n)]))};
 };
 
-test('reference network assembled from a switch and two diodes: same Vce and current as the IGBT element for -10, -1, 0, 1, 10 A and both gate states', () => {
+test('reference network assembled from a switch and two diodes: same Vce, channel current and diode current as the IGBT element for -10, -1, 0, 1, 10 A and both gate states', () => {
+  const probed = (net) => { net.addProbe({id: 'vce', type: 'v', a: 'c', b: '0'}); return net; };
   for (const gate of [0, 1]) for (const i of [-10, -1, 0, 1, 10]) {
     if (!gate && i > 0) continue;   // a forced forward current through a blocking device is not a physical circuit (see the voltage-driven test below)
-    const d = settle(dut(), i, gate), r = settle(reference(), i, gate, 'Dap');
-    const vRef = i >= 0 && gate ? settle(reference(), i, gate, 'S').v + settle(reference(), i, gate, 'Dch').v : (i < 0 ? -(VF + RON * -i) : 0);   // forward: switch + diode drops
-    assert.ok(Math.abs(d.v - vRef) < 1e-3, `i=${i} gate=${gate}: Vce ${d.v} vs ${vRef}`);
+    const d = settle(probed(dut()), i, gate, 'T1', ['vce']), r = settle(probed(reference()), i, gate, 'Dap', ['vce']), s = settle(reference(), i, gate, 'S');
+    const diodeRef = -r.i;   // the antiparallel diode of the reference runs 0 -> c: its current is minus the current into the device
+    // the explicit network is the reference for every current; the analytic value below is an additional check
+    assert.ok(Math.abs(d.probes.vce - r.probes.vce) < 1e-6, `i=${i} gate=${gate}: Vce ${d.probes.vce} vs reference network ${r.probes.vce}`);
+    assert.ok(Math.abs(d.ich - s.i) < 1e-6, `i=${i} gate=${gate}: channel ${d.ich} vs reference switch ${s.i}`);
+    assert.ok(Math.abs((d.i - d.ich) - diodeRef) < 1e-6, `i=${i} gate=${gate}: diode current ${d.i - d.ich} vs reference ${diodeRef}`);
+    const vAnalytic = i < 0 ? -(VF + RON * -i) : (gate ? RON * i : 0);
+    assert.ok(Math.abs(d.probes.vce - vAnalytic) < 1e-3, `i=${i} gate=${gate}: Vce ${d.probes.vce} vs analytic ${vAnalytic}`);
     assert.ok(Math.abs(d.i - i) < 1e-6, `i=${i} gate=${gate}: i ${d.i}`);
-    void r;
   }
 });
 
@@ -115,23 +120,21 @@ test('half bridge, inductive load, dead time: continuous load current, Tellegen 
   for (const [id, el] of [['iVd', 'Vd'], ['iVm', 'Vm'], ['iR', 'R1']]) net.addProbe({id, type: 'i', element: el});
   net.addProbe({id: 'vVd', type: 'v', a: 'p', b: '0'}); net.addProbe({id: 'vVm', type: 'v', a: 'o', b: '0'}); net.addProbe({id: 'vR', type: 'v', a: 'sw', b: 'm'});
   const st = net.stepper(dt), x = net.x0(), y = new Float64Array(net.ny), o = (n) => net.outputIndex(n);
-  const E = {sources: 0, R: 0, QH: 0, QL: 0, ch: {QH: 0, QL: 0}, di: {QH: 0, QL: 0}, loss: {QH: 0, QL: 0}, lossRef: {QH: 0, QL: 0}};
+  const E = {ichPos: {QH: 0, QL: 0}, lossVce0: {QH: 0, QL: 0}, sources: 0, R: 0, QH: 0, QL: 0, ch: {QH: 0, QL: 0}, di: {QH: 0, QL: 0}, loss: {QH: 0, QL: 0}, lossRef: {QH: 0, QL: 0}};
   const prev = {i: x[0], P: null}; let maxJump = 0, iMin = Infinity, iMax = -Infinity, e0 = 0.5 * L * x[0] ** 2, overlap = 0;
   const pw = () => ({vd: y[o('vVd')] * y[o('iVd')], vm: y[o('vVm')] * y[o('iVm')], r: y[o('vR')] * y[o('iR')], h: y[o('QH.v')] * y[o('QH.i')], l: y[o('QL.v')] * y[o('QL.i')]});
-  let last = null;
   for (let k = 0; k < steps; k++) {
     const ph = (k * dt) % T, gH = ph < 0.5 * T - dead ? 1 : 0, gL = ph >= 0.5 * T && ph < T - dead ? 1 : 0;
     st.step(x, [Vd, Vm], [gH, gL], y);
-    const p = pw(), now = [p.vd + p.vm + p.r + p.h + p.l];
+    const p = pw();
     E.sources += (p.vd + p.vm) * dt; E.R += p.r * dt; E.QH += p.h * dt; E.QL += p.l * dt;
     for (const q of ['QH', 'QL']) {
       const i = y[o(`${q}.i`)], v = y[o(`${q}.v`)], ich = y[o(`${q}_ch.i`)], idi = i - ich, gate = q === 'QH' ? gH : gL;
       E.ch[q] += v * ich * dt; E.di[q] += v * idi * dt;
-      const l = igbtConductionLoss(i, P, !!gate); E.loss[q] += (l.igbt + l.diode) * dt; E.lossRef[q] += (Math.abs(ich) > 1e-9 ? ich * ich * RON : 0) * dt + (idi < -1e-9 ? -idi * (VF + RON * -idi) : 0) * dt;
+      const l = igbtConductionLoss(i, P, !!gate); E.loss[q] += (l.igbt + l.diode) * dt; { const l8 = igbtConductionLoss(i, {...P, Vce0: 0.8}, !!gate); E.lossVce0[q] += (l8.igbt + l8.diode) * dt; E.ichPos[q] += Math.max(0, i) * dt; } E.lossRef[q] += (Math.abs(ich) > 1e-9 ? ich * ich * RON : 0) * dt + (idi < -1e-9 ? -idi * (VF + RON * -idi) : 0) * dt;
       if (Math.abs(ich) > 1e-6 && idi < -1e-6) overlap++;
     }
     maxJump = Math.max(maxJump, Math.abs(x[0] - prev.i)); prev.i = x[0]; iMin = Math.min(iMin, x[0]); iMax = Math.max(iMax, x[0]);
-    last = now;
   }
   assert.ok(iMin < 0 && iMax > 0, `the load current crosses zero: [${iMin}, ${iMax}]`);   // reverse conduction occurs in both devices
   assert.ok(maxJump < 1e-2, `continuous current: largest step ${maxJump} A`);
@@ -147,6 +150,10 @@ test('half bridge, inductive load, dead time: continuous load current, Tellegen 
     assert.ok(Math.abs(E.loss[q] - E.lossRef[q]) < 2e-3 * E.lossRef[q], `${q}: thermal-model conduction loss ${E.loss[q]} vs paths ${E.lossRef[q]}`);
     assert.ok(E.ch[q] > 0 && E.di[q] > 0, `${q}: both paths conduct during the run`);
   }
-  // the electrical model and the loss curves are distinct: with Vce0 = 0.8 V the thermal-model loss is larger by about Vce0·∫i⁺ dt, the electrical balance unchanged
-  void last;
+  // the electrical model and the loss curves are distinct: raising Vce0 to 0.8 V in the loss curves adds exactly Vce0·∫i⁺ dt to each device's conduction loss, and the
+  // electrical balance above (which does not use Vce0) is unchanged
+  for (const q of ['QH', 'QL']) {
+    const extra = E.lossVce0[q] - E.loss[q], expected = 0.8 * E.ichPos[q];
+    assert.ok(E.ichPos[q] > 0 && Math.abs(extra - expected) <= 1e-9 * expected, `${q}: Vce0 adds ${extra} J, expected ${expected} J`);
+  }
 });
