@@ -55,6 +55,7 @@
     "power_split",
     "probe",
     "product",
+    "pv_generator",
     "pwm",
     "quantizer",
     "real2complex",

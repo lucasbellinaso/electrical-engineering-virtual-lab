@@ -54,6 +54,8 @@
     "helpExample": "Exemplo",
     "helpExamples": "Exemplos",
     "helpVarType": "Tipo de variável",
+    "helpApps": "Mini aplicativo",
+    "helpApp_photovoltaic": "Arranjo fotovoltaico (curvas I–V e P–V)",
     "helpTodo": "A conferir (rascunho)",
     "helpTutorials": "Funções e tutoriais",
     "helpWhere": "Onde fica"
@@ -113,6 +115,8 @@
     "helpExample": "Example",
     "helpExamples": "Examples",
     "helpVarType": "Variable type",
+    "helpApps": "Mini app",
+    "helpApp_photovoltaic": "Photovoltaic array (I–V and P–V curves)",
     "helpTodo": "To be checked (draft)",
     "helpTutorials": "Functions and tutorials",
     "helpWhere": "Where to find it"
@@ -172,6 +176,8 @@
     "helpExample": "Ejemplo",
     "helpExamples": "Ejemplos",
     "helpVarType": "Tipo de variable",
+    "helpApps": "Mini aplicación",
+    "helpApp_photovoltaic": "Arreglo fotovoltaico (curvas I–V y P–V)",
     "helpTodo": "Por verificar (borrador)",
     "helpTutorials": "Funciones y tutoriales",
     "helpWhere": "Dónde está"

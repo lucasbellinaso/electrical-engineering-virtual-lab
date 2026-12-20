@@ -34,3 +34,40 @@ Registro de validação conforme [VALIDATION.md](../VALIDATION.md). Origem: tema
 a separação de perdas usa o sinal da corrente total, equivalente à soma das correntes do canal (`<id>_ch.i`) e do diodo porque os
 dois caminhos são exclusivos no modelo ideal. Sem comparação com ngspice ou folha de dados; não valida comutação com capacitâncias.
 Os demais exemplos do Fast Sim com IGBT passam na suíte, sem reavaliação individual de resultados.
+
+## Revisão da #553: dependência da temperatura do canal interno
+
+- **Diagnóstico.** O canal `<id>_ch` nascia com `Ron` próprio e `tvar`, mas `stepper.setDeviceBins(id, rBin, vBin)` (chamado por `engine.js` a cada
+  atualização térmica) só atualizava o `Ron`/`Vf` do elemento principal. O `Ron` elétrico do canal ficava no valor nominal enquanto a junção
+  esquentava. A queda de tensão direta e o ponto de equilíbrio elétrico-térmico mudavam; o ramo do diodo não era afetado.
+- **Reprodução (rede, `reverseBlock`, `tvar`, `Ron = 10 mΩ`, `Roff = 1e9 Ω`, `Vf = 0,7 V`, `binWidth = 1 %`, porta alta, +10 A):**
+  `Vce` inicial 0,10 V; após `setDeviceBins('T1', 20, 0)`, **0,10 V (esperado 0,12 V)**. Com −10 A: −0,80 V → −0,82 V (o diodo já seguia).
+- **Correção (no núcleo da rede, `setDeviceBins`).** Quando o elemento é um IGBT convencional, o mesmo `rBin` é aplicado ao `Ron` do canal e
+  gravado nos bins do próprio canal (que fazem parte da chave de topologia, como os do elemento principal); `vBin` nunca chega ao canal, cujo `Vf`
+  é 0. Assim `A → B → A` volta à topologia já em cache e a resposta é idêntica. `engine.js` e `model.js` não mudam: o chamador continua informando só o id do IGBT.
+- **Consistência elétrica, perdas e térmica.** O `Ron` elétrico (rede) segue `alphaR` (bins de 1 %); as perdas continuam usando `Vce0`, `rce` e
+  `rf` escalados por `thermalParams`. Ensaio integrado (IGBT, `Ron = 50 mΩ ≠ rce = 10 mΩ`, `Vce0 = 1 V`, 20 A, `Rth_jc = 1 K/W`, `Tref = 25 °C`, `alphaR = 0,01`):
+  ponto fixo analítico `ΔT = 24 + 0,04 ΔT` ⇒ `Tj = 50 °C`, `Vce = I·Ron(1 + alphaR·ΔT) = 1,25 V`, `P = 25 W`.
+
+| Ensaio integrado (400 ms, `dt = 100 µs`) | Antes da correção | Depois |
+| --- | --- | --- |
+| +20 A, porta alta: `Tj` / `Vce` / `P` | 50,00 °C / **1,000 V** / 25,0 W | 50,00 °C / **1,250 V** / 25,0 W |
+| −20 A, porta alta (diodo): `Tj` / `Vce` / `P` | 40,75 °C / −1,832 V / 15,76 W | idêntico (o diodo já seguia a temperatura) |
+| MOSFET, −20 A, porta alta (controle): `Tj` / `Vds` / `P` | 50,00 °C / −1,250 V / 25,0 W | idêntico |
+
+  Para −20 A, `Vce` previsto com `Tj = 40,75 °C` e `kVf = −2 mV/K`: `−(Vf(Tj) + Ron(Tj)·20) = −1,826 V` (medido −1,832 V; tolerância do teste 0,02 V,
+  limitada pelo bin de 1 %).
+- **Convergência com o modo cuidadoso da #538.** A mesclagem com a `main` manteve `carefulStep`, `configResidual` e a detecção de ciclos; o canal
+  é mais um estado do tipo diodo (`diodeStates`), e a rotina que decide se a porta fixa o estado (`gateHolds`) também vale em `configResidual`
+  (antes um canal desabilitado pela porta baixa poderia contar como resíduo). Ensaios: meia ponte chaveada a 20 kHz, tempo morto de 1 µs, 200 períodos,
+  `dt = 0,1 µs`, em três modos (`locateDiodes` desligado, ligado e preciso): sem exceção de convergência e `iL` mínima/máxima concordando em 2 %;
+  varredura de corrente de −3 A a +3 A em passos de 0,05 A com a porta alta e baixa: canal e diodo nunca conduzem em oposição.
+- **Testes novos** (`tests/fastsim-igbt-reverse.test.mjs`): Ron térmico com +10 A (quente, frio, retorno e contagem de topologias), −10 A com `rBin` e `vBin`
+  nas duas portas (e `vBin` sem efeito no canal), MOSFET como controle (sem canal interno), meia ponte quente, três ensaios integrados e os dois de
+  convergência. Antes da correção, os dois que exercitam o canal térmico falhavam (0,10 V e 1,000 V no lugar de 0,12 V e 1,250 V). Nenhuma tolerância
+  nem referência existente foi alterada.
+- **Exemplos.** `inverter-motor.json` roda sem exceção e os exemplos com inversores e motores permanecem nos testes da suíte (`evlm-fastsim-examples`,
+  `fastsim-*`); não foi feita nova reavaliação individual dos resultados além da já registrada acima.
+- **Limitações.** Os bins de `Ron` do canal e do diodo são o mesmo (um único `alphaR`); não há `alphaR` separado para canal e diodo. A faixa de
+  validade segue a de `thermalParams` (`Ron ≥ 10 %` do nominal). Sem comparação com referência externa.
+
