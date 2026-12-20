@@ -192,5 +192,8 @@
   "todo": [
     "Conferir no navegador o desenho do símbolo (retângulo com triângulo para baixo; pinos G e T na lateral esquerda) e a posição do «+».",
     "Sem referências verificadas nesta página: as do modelo estão em docs/PHOTOVOLTAIC.md."
+  ],
+  "apps": [
+    "photovoltaic"
   ]
 }

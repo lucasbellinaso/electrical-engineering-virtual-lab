@@ -490,10 +490,34 @@ test('convergência com o padrão maxSwitchIter = 8: série de 3 módulos × 2 f
       comps.push(C(`IS${s}`, 'ammeter', { p: nodes[3], n: blocking ? `s${s}x` : 'bus', i: `is${s}` }));
       if (blocking) comps.push(C(`DB${s}`, 'diode', { a: `s${s}x`, k: 'bus' }));
     }
-    comps.push(C('CB', 'capacitor', { p: 'bus', n: '0' }, { C: 470e-6, v0: 0 }), C('RL', 'resistor', { p: 'bus', n: '0' }, { R: 6 }), C('VB', 'voltmeter', { p: 'bus', v: 'vbus' }, { grounded: 1 }));
+    comps.push(C('CB', 'capacitor', { p: 'bus', n: '0' }, { C: 470e-6, v0: 0 }), C('RL', 'resistor', { p: 'bus', n: '0' }, { R: 6 }), C('VB', 'voltmeter', { p: 'bus', v: 'vbus' }, { grounded: 1 }),
+      C('VX', 'voltmeter', { p: 's1b', v: 'vx' }, { grounded: 1 }), C('VY', 'voltmeter', { p: 's1c', v: 'vy' }, { grounded: 1 }));
     if (dynamic) comps.push(C('GS', 'constant', { y: 'g' }, { value: G }), C('TS', 'constant', { y: 'tc' }, { value: 25 }));
     const r = await run(model(comps, { tStop: 0.03, dt: 1e-4, decimation: 1 }));
     assert.ok(r.signals.VB.every(Number.isFinite), `${m} bypass=${bypass} bloqueio=${blocking} G=${G} dinâmico=${dynamic}`);
     assert.ok(last(r.signals.VB) > 0, `${m} G=${G}: o barramento carrega`);
+    // resíduos físicos no regime (o barramento já carregou: 0,03 s = 10 constantes de tempo): não basta ser finito e positivo
+    const tag = `${m} bypass=${bypass} bloqueio=${blocking} G=${G} dinâmico=${dynamic}`;
+    const vbus = last(r.signals.VB), i1 = last(r.signals.IS1), i2 = last(r.signals.IS2), vsh = last(r.signals.VY) - last(r.signals.VX), tolI = 3e-3 * 13.9;
+    // 1) lei de Kirchhoff das correntes no barramento (capacitor em regime): i1 + i2 = vbus / R
+    assert.ok(Math.abs(i1 + i2 - vbus / 6) < tolI, `${tag}: KCL do barramento ${i1} + ${i2} != ${vbus / 6}`);
+    // 2) bloqueio: um diodo em série impede corrente reversa em cada fileira
+    if (blocking) assert.ok(i1 > -1e-3 && i2 > -1e-3, `${tag}: corrente reversa ${i1}, ${i2}`);
+    // 3) fileira 2 (3 módulos a 1000 W/m²) sem bypass conduzindo: a corrente é a da curva I-V exata na tensão medida de cada módulo
+    if (!blocking) {
+      const vm = vbus / 3;
+      assert.ok(vm > 0 && Math.abs(i2 - exact(m, 1000, 25, vm)) < tolI, `${tag}: curva I-V da fileira 2 ${i2} vs ${exact(m, 1000, 25, vm)} em ${vm} V`);
+    }
+    // 4) módulo sombreado: sua corrente segue a curva I-V exata na tensão medida; se a fileira pede mais que o Isc sombreado, o bypass conduz (tensão ≈ -Vf) ou, sem bypass, o módulo opera em reverso
+    const isc = exact(m, G, 25, 0);
+    if (i1 > isc + tolI) {
+      assert.ok(vsh < 0, `${tag}: fileira 1 pede ${i1} A (> Isc sombreado ${isc}) e o módulo deveria estar em reverso, v = ${vsh}`);
+      if (bypass) assert.ok(vsh > -1.5 && vsh < -0.3, `${tag}: bypass deveria conduzir (≈ -Vf), v = ${vsh}`);
+      else assert.ok(Math.abs(i1 - exact(m, G, 25, vsh)) < tolI, `${tag}: reverso sem bypass: ${i1} vs ${exact(m, G, 25, vsh)} em ${vsh} V`);
+    } else if (i1 > 1e-3) {
+      // abaixo do Isc sombreado (com a faixa de tolerância em torno dele) o módulo gera ou está no joelho do reverso, e nunca com o bypass conduzindo
+      if (i1 < isc - tolI) assert.ok(vsh > -0.05, `${tag}: abaixo do Isc sombreado o módulo gera (v = ${vsh})`);
+      assert.ok(Math.abs(i1 - exact(m, G, 25, vsh)) < tolI, `${tag}: curva I-V do módulo sombreado ${i1} vs ${exact(m, G, 25, vsh)} em ${vsh} V`);
+    }
   }
 });
