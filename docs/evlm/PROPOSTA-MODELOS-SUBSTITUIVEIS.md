@@ -134,6 +134,22 @@ as `choices` do exemplo acima, o valor `{source: 'catalog', ref: 'igbt', params:
 
 O mapeamento é sempre `{porta da interface: porta do modelo}`; as portas da interface que ele não cita são procuradas pelo mesmo nome.
 
+### 3.5 O nome `pins`
+
+`pins` é reservado **só dentro de `component(...)`**: ali, no .evlm (`pins={p: d}`) e no EEVL Scripts (`'pins', estrutura`), ele é
+sempre o mapeamento de portas. Fora disso nada muda: um submodelo pode continuar tendo um parâmetro chamado `pins`, e os modelos que
+já existem não precisam de nenhuma alteração (nenhum componente do catálogo tem um parâmetro com esse nome hoje).
+
+Um parâmetro interno chamado `pins` do modelo escolhido recebe valor por um destes caminhos, nunca por `component(..., pins=...)`:
+
+| Onde | Como |
+| --- | --- |
+| na instância, pelo pai (nível 2 da precedência) | `X1 = Load(p=a, n=b, pins=4)`: na instância, `pins` é um parâmetro como outro qualquer |
+| no valor dado de fora (janela, linha de comando, AI Connection) | no campo `params` do descritor canônico: `{source: 'local', ref: 'banco', params: {pins: 4}}`; o campo `pins` do descritor continua sendo o mapeamento |
+| no EEVL Scripts | no campo `params` do envelope: `B = component('#banco'); B.params.pins = 4;` (o conteúdo de `params` é conferido como qualquer parâmetro interno; `evlm`, `source` e `ref` continuam protegidos) |
+
+Um `component(m, pins=4)` cujo `pins=` não é um mapa continua sendo erro (E119) com a mensagem que aponta esses três caminhos.
+
 ## 4. EEVL Scripts
 
 ```matlab
@@ -147,7 +163,7 @@ r = simulate('buck.evlm', p);
 
 Q(1) = component('mosfet', 'Ron', 0.05);              % arrays de descritores
 Q(2) = component('igbt', 'Vce0', 1.2);
-Q(3) = component('chaves/sic_1200v.evlm');
+Q(3) = component('chaves/ideal.evlm');              % os três estão nas choices de SwitchModel (seção 3.2)
 for k = 1:3
     r = simulate('buck.evlm', 'SwitchModel', Q(k));
 end
@@ -162,8 +178,7 @@ pins.n = 's';
 Q = component('mosfet', 'Ron', 0.05, 'pins', pins);
 ```
 
-`'pins'` é um nome reservado entre os pares nome/valor de `component` (nenhum componente do catálogo tem um parâmetro com esse nome;
-um submodelo que declare `pins` em `parameters` é recusado pelo validador). Sem `'pins'`, vale o mapeamento do candidato de `choices`
+`'pins'` é reservado só entre os argumentos de `component` (seção 3.5). Sem `'pins'`, vale o mapeamento do candidato de `choices`
 de mesma identidade, com as regras de ambiguidade e conflito da seção 3.4. Um valor que não é texto, ou uma estrutura com mais de um
 elemento, é erro no próprio `component`, antes de qualquer simulação.
 
@@ -179,8 +194,8 @@ estruturas da #539 (mesmos campos), com semântica de valor, `structuredClone` e
 | `pins` | estrutura com o mapeamento de portas, `{porta da interface: 'porta do modelo'}` (vazia se não houver) |
 
 `ismodel(x)` confere o envelope. No workspace o descritor aparece como uma estrutura, com
-`ref` à vista. O envelope é validado no `simulate`/`validate`: um campo alterado à mão dá erro claro, nunca um modelo diferente em
-silêncio. Nada de função, DOM ou objeto do solver dentro dele.
+`ref` à vista. O envelope é validado no `simulate`/`validate`: `evlm`, `source` e `ref` alterados à mão (ou um campo a mais) dão erro
+claro, nunca um modelo diferente em silêncio; `params` e `pins` são dados que o script pode mudar, conferidos como os de `component`. Nada de função, DOM ou objeto do solver dentro dele.
 
 ## 5. Contrato de portas
 
@@ -284,4 +299,5 @@ Cada PR com testes nos dois modos, `node scripts/check.mjs`, a suíte e o navega
    referência resolvida são as de um candidato; os parâmetros internos podem ser sobrescritos e continuam com as suas validações e o
    contrato de portas. O `pins=` do candidato é reaproveitado por um descritor sem mapeamento próprio; candidatos repetidos e
    mapeamentos diferentes são erros (tabela da seção 3.4). No Scripts, o mapeamento é uma estrutura (`pins.p = 'd'`) passada como
-   `'pins'` a `component`.
+   `'pins'` a `component`. `pins` é reservado só dentro de `component(...)`; um parâmetro interno homônimo continua permitido e recebe
+   valor pela instância ou pelo campo `params` (seção 3.5).
