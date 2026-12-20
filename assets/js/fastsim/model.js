@@ -556,7 +556,7 @@ const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 /** Gerador fotovoltaico: mensagens dos erros do modelo compartilhado (`assets/js/core/photovoltaic.js`) e condutância mínima somada à tabela (inclinação estritamente positiva na cauda limitada). */
 const PV_ERRORS = { invalid: 'parâmetros inválidos (todos devem ser números finitos; Rd de 0 a 100000 Ω)', datasheet: 'dados de catálogo inconsistentes (0 < Vmp < Voc e 0 < Imp < Isc)',
   coefficients: 'coeficientes fora da faixa (alpha de 0 a 1 %/°C, beta de −2 a 0 %/°C)', cells: 'cells deve ser inteiro de 1 a 300', environment: 'G deve estar em 0–1400 W/m² e T em −40–100 °C',
-  array: 'Ns e Np devem ser inteiros de 1 a 100', fit: 'o ajuste De Soto não convergiu para estes dados de catálogo', iec: 'as equações IEC não têm solução para estes dados' };
+  array: 'Ns e Np devem ser inteiros de 1 a 100', fit: 'o ajuste De Soto não convergiu para estes dados de catálogo', iec: 'as equações IEC não têm solução para estes dados', curve: 'a curva I–V não é finita ou monótona para estes dados' };
 const PV_GMIN = 1e-9;
 
 /* ----------------------------- tabelas PWL (elementos não lineares) ----------------------------- */

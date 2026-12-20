@@ -128,6 +128,33 @@ export function desotoCurve(q) {
  const k=q.rs+q.rsh, c=q.rsh/(q.a*k), lnc=Math.log(q.rs*q.rsh*q.io/(q.a*k)), c2=q.rsh*(q.il+q.io), c3=c*q.rs*(q.il+q.io), ar=q.a/q.rs;
  return v=>(c2-v)/k-ar*lambertWexp(lnc+c3+c*v);
 }
+/** De Soto fit of the datasheet, memoised; `undefined` when the datasheet cannot be fitted (then `darkDiode` uses a closed-form reference). */
+const referenceMemo=new Map();
+export function referenceFit(p){
+ const key=[p.voc,p.isc,p.vmp,p.imp,p.alpha,p.beta,p.cells].join('|');
+ if(referenceMemo.has(key))return referenceMemo.get(key);
+ let fit;try{fit=fitModule(p);}catch{fit=undefined;}
+ if(referenceMemo.size>=16)referenceMemo.delete(referenceMemo.keys().next().value);
+ referenceMemo.set(key,fit);
+ return fit;
+}
+/**
+ * Reference dark diode with series resistance of one module at temperature `p.temperature`: V = Rs·i + a·ln(1 + i/Io). It is the dark branch of the De Soto fit of the
+ * datasheet (shunt resistance left out) or, when the fit does not exist, a diode through (Voc, Isc) at 1000 W/m² with the voltage scale of the IEC curve and
+ * Rs = (Voc − Vmp)/(4·Imp) limited to Voc/(2·Isc). It is not part of IEC 62891: it is the EEVL extension of the IEC curve above Voc (see `moduleCurve`).
+ */
+function darkDiode(p,fit){
+ if(fit){const q=desotoAt(fit,0,p.temperature);return {a:q.a,io:q.io,rs:Math.max(q.rs,1e-6)};}
+ const r=iecParameters({...p,irradiance:1000}), a=r.voltageScale*r.caq, voc=a*Math.log1p(r.isc/r.io), rs=Math.min(0.25*(p.voc-p.vmp)/p.imp,0.5*voc/r.isc);
+ return {a,io:r.isc/Math.expm1((voc-rs*r.isc)/a),rs};
+}
+/** Current of the dark diode with Rs at voltage v ≥ 0, by Lambert W: i = (a/Rs)·W(Rs·Io/a·exp((v + Rs·Io)/a)) − Io. Never overflows, and i ≤ v/Rs. */
+function darkCurve(d){
+ const lk=Math.log(d.rs*d.io/d.a), c=d.a/d.rs;
+ const f=v=>c*lambertWexp(lk+(v+d.rs*d.io)/d.a)-d.io;
+ f.slope=i=>{const u=(i+d.io)/d.a;return u/(1+d.rs*u);};   // di/dv at the current i
+ return f;
+}
 /**
  * Function I(V) of one module and its open-circuit voltage for the given conditions. `model` is `'desoto'` (single diode fitted from the datasheet,
  * pass the `fit` of `fitModule` to avoid refitting) or `'iec'` (equations of IEC 62891 as supplied; `rd` acts only for negative voltage).
@@ -137,10 +164,14 @@ export function moduleCurve(model, input, fit) {
  const p=validate(input);
  if(model==='iec'){
   const q=iecParameters(p);
-  if(q.isc===0)return {current:v=>v<=0?-v/p.rd:0,voc:0,isc:0};
-  const voc=q.voltageScale*q.caq*Math.log1p(q.isc/q.io);
-  const scale=q.voltageScale*q.caq;   // parameters computed once per curve, not per point (same equations as iecCurrentAtVoltage)
-  return {current:v=>{if(typeof v!=='number'||!Number.isFinite(v))fail('invalid');return v<=0?q.isc-v/p.rd:q.isc+q.io-q.io*Math.exp(v/scale);},voc,isc:q.isc};
+  const dark=darkCurve(darkDiode(p,fit??referenceFit(p))), check=v=>{if(typeof v!=='number'||!Number.isFinite(v))fail('invalid');};
+  // G = 0: the generation quadrant is empty; the module is its dark diode (V > 0) or Rd (V < 0)
+  if(q.isc===0)return {current:v=>{check(v);return v<=0?-v/p.rd:-dark(v);},voc:0,isc:0};
+  const scale=q.voltageScale*q.caq, voc=scale*Math.log1p(q.isc/q.io), d0=dark(voc);   // parameters computed once per curve (same equations as iecCurrentAtVoltage)
+  // V > Voc (EEVL extension, not in the standard): I = D(Voc) − D(V), D = dark diode with Rs (reference parameters at G = 0). I(Voc) = 0, the differential
+  // conductance is bounded by 1/Rs and, since D does not depend on G, I(V) is monotone in V and in G and tends continuously to the dark curve as G → 0.
+  // 0 ≤ V ≤ Voc: the IEC 62891 equation. V < 0: Rd.
+  return {current:v=>{check(v);return v<=0?q.isc-v/p.rd:v<=voc?q.isc+q.io-q.io*Math.exp(v/scale):d0-dark(v);},voc,isc:q.isc};
  }
  if(model!=='desoto')fail('model');
  const q=desotoAt(fit??fitModule(p),p.irradiance,p.temperature);
@@ -178,16 +209,19 @@ export function maxOpenCircuitVoltage(model, input, fit) {
 }
 export const irradianceRange=Object.freeze({min:0,max:1400}), temperatureRange=Object.freeze({min:-40,max:100});
 /** Where the exponential of the diode stops being followed, in multiples of the array short-circuit current at the brightest and coldest condition (see `limitTail`). */
-export const TABLE_CAP_ISC=3;
+export const TABLE_CAP_ISC=12;
 /**
  * Keeps the table finite where the diode current grows exponentially: from the first point above `cap` on, the curve continues as a straight line with the slope of the
  * last step below it (a steep line, never a flat one: a flat tail makes the piecewise-linear solve of a series or open-circuit operating point oscillate). Non-decreasing in, non-decreasing out.
  */
 export function limitTail(y,x,cap){
- const k=y.findIndex(v=>v>cap);
- if(k<1)return y;
- const s=(y[k]-y[k-1])/(x[k]-x[k-1]);
- for(let j=k+1;j<y.length;j++)y[j]=y[k]+s*(x[j]-x[k]);
+ const k=y.findIndex(v=>!(v<=cap));   // also catches NaN and ±Infinity
+ if(k<0)return y;
+ if(k<2)fail('curve');
+ // continue with the slope of the last segment whose two ends are finite and below the cap (never of the one that crosses it)
+ const s=(y[k-1]-y[k-2])/(x[k-1]-x[k-2]);
+ if(!(s>=0&&Number.isFinite(s)))fail('curve');
+ for(let j=k;j<y.length;j++)y[j]=y[k-1]+s*(x[j]-x[k-1]);
  return y;
 }
 /**
@@ -197,10 +231,10 @@ export function limitTail(y,x,cap){
  * bin is `tBin` °C. `binOf(g, t)` returns the integer bin id (clamped to the ranges), `conditionOf(bin)` its centre, `curveOfBin(bin)` the table on `x`.
  */
 export function curveSource(model, input, {gRel = 0.005, tBin = 0.2, gScale = 10, maxCurves = 512} = {}) {
- const p=validate(input), fit=model==='desoto'?fitModule(p):undefined;
+ const p=validate(input), fit=model==='desoto'?fitModule(p):referenceFit(p);
  const bright={...p,irradiance:irradianceRange.max,temperature:temperatureRange.min}, x=curveGrid(1.25*arrayOpenCircuitVoltage(model,bright,fit));
  const cap=TABLE_CAP_ISC*p.parallel*moduleCurve(model,bright,fit).isc, tSpan=Math.round((temperatureRange.max-temperatureRange.min)/tBin)+1, cache=new Map();
- const exact=(g,t)=>limitTail(absorbedCurrentTable(model,{...p,irradiance:g,temperature:t},x,fit),x,cap);
+ const exact=(g,t)=>{const y=absorbedCurrentTable(model,{...p,irradiance:g,temperature:t},x,fit);if(!y.every(Number.isFinite))fail('curve');return limitTail(y,x,cap);};
  const clamp=(v,r)=>Math.min(Math.max(Number.isFinite(v)?v:r.min,r.min),r.max);
  const gOf=k=>gScale*Math.expm1(k*gRel);
  const conditionOf=bin=>({irradiance:Math.min(gOf(Math.floor(bin/tSpan)),irradianceRange.max),temperature:temperatureRange.min+(bin%tSpan)*tBin});
