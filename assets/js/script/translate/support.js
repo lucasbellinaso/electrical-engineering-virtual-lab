@@ -7,8 +7,8 @@
 // Erros novos (mensagens pt-BR na tabela SUPPORT_MESSAGES_PT; só `code` e `params` são estáveis):
 //   execução: internalError, recursionTooDeep, noOutput, outputNotAssigned, outputsMissing,
 //             scalarLogicalRequired, switchSubject, fieldAccess, fieldNotFound, argClass, argSize,
-//             argValidator;
-//   compilação (usados por resolve.js): structAssignNotSupported, nestedIndexAssign, breakOutsideLoop,
+//             argValidator; as estruturas usam os erros do runtime (noSuchField, fieldOnNonStruct... em runtime/errors.js);
+//   compilação (usados por resolve.js): nestedIndexAssign, breakOutsideLoop,
 //             endInFunctionCall, endOutsideIndex, duplicateFunction, duplicateParam, varargUnsupported,
 //             argumentsUnsupported, argumentsUnknownName, namedArgNotSupported, handleQualified,
 //             declAfterUse, nameCollision, unsupportedMode, generatedCodeRejected;
@@ -21,10 +21,12 @@ import { SUPPORT_MESSAGES_PT } from './support-messages.js';
 import {
   truthy, empty, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar, COLON,
 } from '../runtime/value.js';
-import { subsref, subsasgn as rtSubsasgn, rangeSpec } from '../runtime/indexing.js';
+import { subsref, subsasgn as rtSubsasgn, rangeSpec, structPositionsOf } from '../runtime/indexing.js';
+import { isStruct, fieldOf, withField, emptyScalarStruct, makeStruct, elementAt, blankElement, unionFields, checkStructSize } from '../runtime/struct.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { writeOutput } from '../runtime/io.js';
+import { evlmRequest, simulateResult, validateResult } from '../runtime/fn-evlm.js';
 import { drawAuto } from '../runtime/figures-auto.js';
 import { sysProperty as rtSysProperty } from '../runtime/sys.js';
 import { formatValue } from '../runtime/format.js';
@@ -171,6 +173,7 @@ export function* forValues(v) {
     for (let i = 0; i < n; i++) yield v[i];
     return;
   }
+  if (isStruct(v)) { for (let k = 0; k < v.elems.length; k++) yield elementAt(v, k); return; } // um elemento por passo
   if (!isMatrix(v)) { yield v; return; }
   const { rows, cols, re, im, logical } = v;
   if (rows === 0 || cols === 0) return;
@@ -228,8 +231,29 @@ const isFunctionValue = (v) => v !== null && typeof v === 'object' && v.type ===
 /** callSync de um valor de função: consome o gerador até o fim (ignora pausas) e devolve o array de saídas. */
 function runSync(it) {
   let r = it.next();
-  while (!r.done) r = it.next();
+  while (!r.done) {
+    // um pedido adiado (rt.callAsync: simulate/validate) dentro de algo que chama sem esperar (ode45, integral...): o erro entra no
+    // gerador, na linha da chamada, e o pedido nunca é feito; uma promessa comum é abandonada sem virar rejeição sem tratamento
+    if (r.value && typeof r.value.then === 'function') {
+      if (!isDeferred(r.value)) r.value.then(null, () => {});
+      r = it.throw(new ScriptError('asyncInSyncCall', {}));
+      continue;
+    }
+    r = it.next();
+  }
   return r.value;
+}
+
+// Pedido adiado: um thenable que só começa (chama `start`) quando alguém o espera (`then`: o `await` do modo rápido, o condutor da
+// depuração ao receber o `yield`). Quem chama sem esperar (runSync) o reconhece e recusa antes de qualquer pedido à página.
+const DEFERRED = Symbol('deferred');
+const isDeferred = (v) => v !== null && typeof v === 'object' && v[DEFERRED] === true;
+function deferred(start) {
+  let p = null;
+  return Object.freeze({
+    [DEFERRED]: true,
+    then(ok, ko) { p ??= new Promise((resolve) => resolve(start())); return p.then(ok, ko); },
+  });
 }
 
 // `io` da execução corrente, instalado pelo condutor a cada execução (setActiveIo). Um handle guardado no
@@ -315,6 +339,41 @@ export function makeAnonSync(text, nparams, fn, io) {
     }, io);
 }
 
+// ---- valores de função que esperam, modo rápido (translate/async.js) ----------------------------------------------------
+// Uma anônima ou um handle de função que chama simulate/validate (direto ou não) vira um valor com `callAsync` (devolve a promessa das
+// saídas). `call` rende a promessa, que a depuração espera como qualquer outra; `callSync` (ode45, integral, arrayfun...) é o erro
+// asyncInSyncCall, sem começar a simulação.
+
+function makeFunctionValueAsync(fields, fn, io) {
+  return Object.freeze({
+    type: 'function', ...fields, waits: true,
+    call: function* call(args, nargout, io2) { return yield deferred(() => fn(args, nargout, io2 === undefined ? (activeIo || io) : io2)); },
+    callSync() { throw new ScriptError('asyncInSyncCall', {}); },
+    callAsync(args, nargout = 1, io2) { return fn(args, nargout, io2 || activeIo || io); },
+  });
+}
+
+/** Handle (`@nome`) de uma função do usuário que espera; `fn` é a async function uf_<nome>(rt, io, nargout, args). */
+export function userHandleAsync(rt, name, fn, io) {
+  return makeFunctionValueAsync({ kind: 'handle', name, text: `@${name}`, nargin: -1 },
+    (args, nargout, io2) => fn(rt, io2, nargout, args), io);
+}
+
+/** Função anônima que espera: `fn(args, nargout, io)` é o corpo, uma async function que devolve o array de saídas. */
+export function makeAnonAsync(text, nparams, fn, io) {
+  return makeFunctionValueAsync({ kind: 'anonymous', name: null, text, nargin: nparams },
+    async (args, nargout, io2) => {
+      if (args.length > nparams) fail('tooManyInputs', { name: text, max: nparams });
+      return fn(args, nargout, io2);
+    }, io);
+}
+
+/** Chamada de uma variável que pode guardar uma função que espera (o código gerado espera o resultado com await). */
+export function indexOrCallAwait(value, args, nargout, io) {
+  if (isFunctionValue(value) && typeof value.callAsync === 'function') return value.callAsync(args, nargout, io);
+  return indexOrCallSync(value, args, nargout, io);
+}
+
 /** Índice ou chamada, modo rápido: devolve SEMPRE um array de saídas. */
 export function indexOrCallSync(value, args, nargout, io) {
   if (isFunctionValue(value)) return value.callSync(args, nargout);
@@ -339,10 +398,140 @@ export function callValueSync(fn, args, nargout, io) {
   return runSync(fn.call(args, nargout, io));
 }
 
-/** Campo de um valor (`x.nome`): `sys` lê a propriedade (sysProperty); os demais valores não têm campos na v1. */
+/** Campo de um valor (`x.nome`): estrutura 1×1 (struct.js) ou propriedade de `sys` (sysProperty); os demais não têm campos. */
 export function getField(value, name) {
+  if (isStruct(value)) return fieldOf(value, name);
   if (value !== null && typeof value === 'object' && value.type === 'sys') return rtSysProperty(value, name);
   return fail('fieldAccess', { name, type: describe(value) });
+}
+
+// ---- atribuição por caminho (estruturas) ---------------------------------------------------------------
+// `r.a.b(3) = v` vira `v_r = rt.setPath(v_r, ["a", "b", [3]], v)`: cada passo é um nome de campo (texto) ou os índices de
+// um parêntese (array). O valor antigo nunca é alterado: o caminho que muda é montado de novo e o resto é reaproveitado.
+
+const isEmptyDouble = (v) => isMatrix(v) && v.rows === 0 && v.cols === 0;
+
+function setAt(base, steps, i, value) {
+  if (i === steps.length) return value;
+  const step = steps[i];
+  if (typeof step === 'string') {
+    let s;
+    if (base === undefined || isEmptyDouble(base)) s = emptyScalarStruct();
+    else if (isStruct(base)) s = base;
+    else return rtFail('fieldOnNonStruct', { name: step, type: describe(base) });
+    if (s.elems.length !== 1) return rtFail('structArrayField', { name: step, size: `${s.rows}×${s.cols}` });
+    const m = s.elems[0];
+    return withField(s, step, setAt(m.has(step) ? m.get(step) : undefined, steps, i + 1, value));
+  }
+  // parêntese: o último passo é a atribuição indexada comum; antes de um campo, escolhe UM elemento de um array de estruturas
+  if (i === steps.length - 1) return rtSubsasgn(base, step, value);
+  const next = steps[i + 1];
+  if (base !== undefined && !isStruct(base) && !isEmptyDouble(base)) return rtFail('fieldOnNonStruct', { name: String(next), type: describe(base) });
+  const s = isStruct(base) ? base : null;
+  const list = structPositionsOf(s ?? undefined, step, true);
+  if (list.length !== 1) return rtFail('structArrayField', { name: String(next), size: `1×${list.length}` });
+  const k = list[0];
+  const n = s ? s.elems.length : 0;
+  checkStructSize(Math.max(n, k + 1)); // antes de alocar e de descer no caminho: s(1e9).a = v é erro de tamanho
+  const fields = s ? s.fields : [];
+  const elem = k < n ? elementAt(s, k) : makeStruct(fields, [blankElement(fields)]);
+  const changed = setAt(elem, steps, i + 1, value);
+  const all = unionFields(fields, changed.fields);
+  const size = Math.max(n, k + 1);
+  const elems = new Array(size);
+  for (let t = 0; t < size; t++) {
+    if (t === k) { elems[t] = new Map(all.map((f) => [f, changed.elems[0].get(f)])); continue; }
+    const old = t < n ? s.elems[t] : blankElement(fields);
+    elems[t] = all.length === fields.length ? old : new Map(all.map((f) => [f, old.has(f) ? old.get(f) : empty()]));
+  }
+  return makeStruct(all, elems, 1, size);
+}
+
+/** Valor novo da variável depois de `raiz<passos> = value` (ver o comentário acima). `root` undefined: variável nova. */
+export function setPath(root, steps, value) {
+  return setAt(root, steps, 0, value);
+}
+
+/** Valor no caminho, ou undefined se ele ainda não existe (base de `end` em `s(end+1).a = ...` e `r.x(end+1) = ...`). */
+export function peekPath(root, steps) {
+  let v = root;
+  for (const step of steps) {
+    if (v === undefined) return undefined;
+    if (typeof step === 'string') {
+      if (!isStruct(v) || v.elems.length !== 1 || !v.elems[0].has(step)) return undefined;
+      v = v.elems[0].get(step);
+    } else {
+      try { v = subsref(v, step); } catch { return undefined; }
+    }
+  }
+  return v;
+}
+
+// ---- chamadas que esperam (translate/async.js) ---------------------------------------------------------
+/**
+ * simulate/validate: monta o pedido (arquivo da pasta e valores; um erro aqui sai na hora, na linha da chamada), pede ao host por
+ * `io.evlm` e devolve a promessa das saídas. O código gerado espera com `yield` (depuração) ou `await` (rápido).
+ */
+export function callAsync(name, args, nargout, io) {
+  const req = evlmRequest(name, args);
+  if (!io || typeof io.evlm !== 'function') return rtFail('noEnvironment', { name });
+  // o pedido à página só sai quando alguém espera (deferred): uma chamada sem espera é recusada antes de simular
+  return deferred(() => Promise.resolve(io.evlm({ op: req.op, text: req.text, values: req.values, lang: io.lang }))
+    .catch((e) => rtFail('evlmFailed', { file: req.file, detail: String(e?.message ?? e) }))
+    .then((raw) => (name === 'simulate'
+      ? [simulateResult(raw, req.file)]
+      : validateResult(raw, Number(nargout) || 0, writeOutput))));
+}
+
+// ---- fminsearch, fminbnd e fzero esperando a função objetivo ----------------------------------------------------------
+// A entrada do registro tem `steps(args)`: um gerador que rende cada avaliação como {fn, args} e recebe a primeira saída
+// (runtime/fn-handles.js). Aqui ele é conduzido esperando a função quando ela espera (simulate na função objetivo).
+
+/** Entrada com `steps` e a quantidade de saídas a devolver, com as mesmas verificações de callFunction. */
+function steppedEntry(name, args, nargout) {
+  const e = lookup(name);
+  if (!e || typeof e.steps !== 'function') return rtFail('undefinedFunction', { name });
+  if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
+  if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });
+  const want = Math.max(1, Number(nargout) || 0);
+  if (want > e.maxOut) rtFail('tooManyOutputs', { name: e.name, max: e.maxOut });
+  return { e, want };
+}
+
+/**
+ * Depuração: roda o gerador da função; cada avaliação roda o gerador da função do usuário como callSync (pausas e linhas são
+ * ignoradas), mas uma promessa (simulate, validate) sobe ao condutor, que espera e devolve o valor ou lança o erro ali.
+ */
+export function* callSteps(name, args, nargout, io) {
+  const { e, want } = steppedEntry(name, args, nargout);
+  const it = e.steps(args);
+  let r = it.next();
+  while (!r.done) {
+    const g = r.value.fn.call(r.value.args, 1, io || activeIo || undefined); // o io de quem chama: a execução corrente
+    let s = g.next();
+    while (!s.done) {
+      if (s.value && typeof s.value.then === 'function') {
+        let value, error, failed = false;
+        try { value = yield s.value; } catch (err) { error = err; failed = true; }
+        s = failed ? g.throw(error) : g.next(value);
+      } else s = g.next();
+    }
+    r = it.next(s.value[0]);
+  }
+  return r.value.slice(0, want);
+}
+
+/** Modo rápido: o mesmo, esperando com await a função que espera (callAsync); as demais são chamadas direto. */
+export async function callStepsAsync(name, args, nargout, io) {
+  const { e, want } = steppedEntry(name, args, nargout);
+  const it = e.steps(args);
+  let r = it.next();
+  while (!r.done) {
+    const { fn, args: a } = r.value;
+    const out = typeof fn.callAsync === 'function' ? await fn.callAsync(a, 1, io) : fn.callSync(a, 1);
+    r = it.next(out[0]);
+  }
+  return r.value.slice(0, want);
 }
 
 // ---- chamadas do registro -----------------------------------------------------------------------------

@@ -483,4 +483,58 @@ for(const mode of ['debug','fast'])await test('external source errors identify f
  must(e?.file==='sub/badcalc.m'&&e.line===2,JSON.stringify(e));
  }finally{t.s.dispose();}
 },{needsReal:true});
+// Estruturas: a variável chega ao painel como estrutura (Map por elemento, depois do postMessage), e o Stop a restaura do snapshot
+await test('struct: workspace recebe a estrutura e o Stop a restaura do snapshot', async () => {
+  const t = newSession();
+  try {
+    let from = await t.runAndWait("r.a = 5; r.b.c = [1 2 3]; r.b.d = 'x';\nr\n");
+    must(!t.msgs.slice(from).some((m) => m.type === 'error'), JSON.stringify(t.msgs.slice(from).find((m) => m.type === 'error')));
+    must(/struct com campos:/.test(t.text(from)), t.text(from));
+    const ws = t.msgs.slice(from).find((m) => m.type === 'ws' && m.vars.some((v) => v.name === 'r'));
+    const r = ws && ws.vars.find((v) => v.name === 'r').value;
+    must(r && r.type === 'struct' && r.elems[0] instanceof Map && r.elems[0].get('b').fields.join() === 'c,d', JSON.stringify(ws));
+    from = t.msgs.length;
+    t.s.run('r.a = 99;\nwhile true\nend');
+    await t.waitFor((m) => m.type === 'line' || m.type === 'out', 5000, from);
+    await sleep(150);
+    t.s.stop();
+    await t.waitFor((m) => m.type === 'stopped', 5000, from);
+    from = await t.runAndWait('disp(r.a); disp(r.b.c(3))');
+    must(t.text(from) === '5\n3\n', `restaurado: ${JSON.stringify(t.text(from))}`);
+    from = await t.runAndWait('s(2).x = 4; disp(numel(s)); disp(s(2).x)', { mode: 'fast' });
+    must(t.text(from) === '2\n4\n', `rápido: ${JSON.stringify(t.text(from))}`);
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
+// simulate: o Worker do script pede, a página compila o .evlm e simula no Worker do Fast Sim (exec/evlm-host.js), com todas as amostras
+await test('simulate: o script recebe a estrutura do Fast Sim, nos dois modos, e validate os problemas', async () => {
+  const t = newSession();
+  try {
+    const text = await (await fetch('../../docs/evlm/examples/buck_interleaved.evlm')).text();
+    const files = { 'buck.evlm': text };
+    for (const mode of ['debug', 'fast']) {
+      const from = await t.runAndWait("r = simulate('buck.evlm', 'N', 2);\ndisp(r.params.N); disp(numel(r.t) > 5000); disp(r.passed); disp(isfield(r.signals, 'AM_2'))\n[ok, p] = validate('buck.evlm', 'N', 0); disp(ok); disp(numel(p) > 0)", { mode, files, folder: 'proj' });
+      const err = t.msgs.slice(from).find((m) => m.type === 'error');
+      must(!err, `${mode}: ${JSON.stringify(err)}`);
+      must(t.text(from) === '2\n1\n1\n1\n0\n1\n', `${mode}: ${JSON.stringify(t.text(from))}`);
+    }
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
+// fminbnd com uma função objetivo que simula: o otimizador espera cada simulação, nos dois modos, com o mesmo resultado
+await test('fminbnd espera a simulação da função objetivo, nos dois modos', async () => {
+  const t = newSession();
+  try {
+    const rc = "evlm 1\nmodel rc\n  parameters\n    R = param(500, unit='ohm', min=1)\n  end\n  netlist\n    G = ground(p=gnd)\n    V1 = vdc(p=a, n=gnd, V=10)\n    R1 = resistor(p=a, n=vo, R=R)\n    C1 = capacitor(p=vo, n=gnd, C=1e-6)\n    VM = voltmeter(p=vo, n=gnd, v=vm)\n  end\n  simulation = transient(tStop=1e-3, dt=1e-5)\nend\n";
+    // direto e por uma função intermediária que recebe a função objetivo como parâmetro
+    const src = "f = @(R) (vfinal(R) - 6.3212)^2;\nR = fminbnd(f, 200, 5000);\nfprintf('%.4f\\n', R);\nR2 = otimiza(f);\nfprintf('%.4f\\n', R2);\nfunction R = otimiza(g)\n  R = fminbnd(g, 200, 5000);\nend\nfunction v = vfinal(R)\n  r = simulate('rc.evlm', 'R', R);\n  v = r.signals.VM(end);\nend";
+    const out = [];
+    for (const mode of ['debug', 'fast']) {
+      const from = await t.runAndWait(src, { mode, files: { 'rc.evlm': rc }, folder: 'proj' });
+      const err = t.msgs.slice(from).find((m) => m.type === 'error');
+      must(!err, `${mode}: ${JSON.stringify(err)}`);
+      out.push(t.text(from));
+    }
+    const vals = out[0].trim().split('\n').map(Number);
+    must(out[0] === out[1] && vals.length === 2 && vals[0] === vals[1] && Math.abs(vals[0] - 1000) < 1, JSON.stringify(out));
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
 window.__scriptExec.done = true;

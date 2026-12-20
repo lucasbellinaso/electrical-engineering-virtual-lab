@@ -154,7 +154,7 @@ test('formatter indents parfor as a block without changing its code',async()=>{
 });
 
 for(const mode of ['debug','fast'])test(`parfor ${mode}: independent local simulations and transitive functions match serial`,async()=>{
- const source='n=8; y=zeros(1,n); parfor (i=1:n, workers=4); y(i)=simulate(i); end; disp(y);\nfunction j=simulate(k)\nx=0;\nfor t=1:100\nx=advance(x,k);\nend\nif x>0\nj=x*x;\nelse\nj=0;\nend\nend\nfunction z=advance(x,k)\nz=x+0.01*(k-x);\nend';
+ const source='n=8; y=zeros(1,n); parfor (i=1:n, workers=4); y(i)=simular(i); end; disp(y);\nfunction j=simular(k)\nx=0;\nfor t=1:100\nx=advance(x,k);\nend\nif x>0\nj=x*x;\nelse\nj=0;\nend\nend\nfunction z=advance(x,k)\nz=x+0.01*(k-x);\nend';
  const parallel=await runScript(source,{mode,parfor}), serial=await runScript(source.replace('parfor (i=1:n, workers=4)','for i=1:n'),{mode});
  assert.equal(parallel.ok,true,JSON.stringify(parallel.error));assert.equal(serial.ok,true,JSON.stringify(serial.error));assert.deepEqual(parallel.env.y.re,serial.env.y.re);
 });
@@ -170,7 +170,7 @@ test('forged dependency source is rejected by child validation',async()=>{
 });
 
 for(const mode of ['debug','fast'])test(`parfor ${mode}: vector slices, matrix results flattened and multiple outputs`,async()=>{
- const source='n=4; Y=zeros(3,n); U=zeros(n,2); M=zeros(4,n); J=zeros(1,n); parfor i=1:n; [Y(:,i),U(i,:),J(i),v]=simulate(i); M(:,i)=v(:); end; disp(Y); disp(U); disp(M); disp(J);\nfunction [y,u,j,m]=simulate(k)\ny=[k;k+1;k+2];\nu=[2*k,3*k];\nj=k^2;\nm=[k,2*k;3*k,4*k];\nend';
+ const source='n=4; Y=zeros(3,n); U=zeros(n,2); M=zeros(4,n); J=zeros(1,n); parfor i=1:n; [Y(:,i),U(i,:),J(i),v]=simular(i); M(:,i)=v(:); end; disp(Y); disp(U); disp(M); disp(J);\nfunction [y,u,j,m]=simular(k)\ny=[k;k+1;k+2];\nu=[2*k,3*k];\nj=k^2;\nm=[k,2*k;3*k,4*k];\nend';
  const p=await runScript(source,{mode,parfor}),s=await runScript(source.replace('parfor','for'),{mode});
  assert.equal(p.ok,true,JSON.stringify(p.error));assert.equal(s.ok,true,JSON.stringify(s.error));
  for(const name of ['Y','U','M','J'])assert.deepEqual(p.env[name].re,s.env[name].re,name);
@@ -180,7 +180,7 @@ test('slice shape failure preserves all outputs',async()=>{
  assert.equal(p.ok,false);assert.deepEqual([...p.env.Y.re],[1,1,1,1,1,1]);assert.deepEqual([...p.env.J.re],[1,1]);
 });
 
-const batchSimulationSource = "N=8; T=20; dt=0.05;\nR=ones(T,N); D=zeros(T,N); P=zeros(2,N); X0=zeros(2,N);\nfor k=1:N\n    R(:,k)=k*ones(T,1);\n    R(11:T,k)=2*k;\n    D(6:T,k)=0.1*k;\n    P(:,k)=[1+0.1*k;0.5+0.05*k];\n    X0(:,k)=[0.1*k;-0.05*k];\nend\nY=zeros(T,N); U=zeros(T,N); X=zeros(2*T,N); J=zeros(1,N);\nparfor (i=1:N, workers=4)\n    [Y(:,i),U(:,i),states,J(i)]=simulate(R(:,i),D(:,i),P(:,i),X0(:,i),dt);\n    X(:,i)=states(:);\nend\ndisp(Y); disp(U); disp(X); disp(J);\nfunction [y,u,xhist,j]=simulate(r,d,p,x,dt)\n    n=length(r);\n    y=zeros(n,1); u=zeros(n,1); xhist=zeros(2,n); j=0;\n    for t=1:n\n        u(t)=p(1)*(r(t)-x(1))-p(2)*x(2);\n        x=x+dt*[x(2);u(t)+d(t)-x(1)];\n        y(t)=x(1);\n        xhist(:,t)=x;\n        j=j+dt*(r(t)-y(t))^2;\n    end\nend";
+const batchSimulationSource = "N=8; T=20; dt=0.05;\nR=ones(T,N); D=zeros(T,N); P=zeros(2,N); X0=zeros(2,N);\nfor k=1:N\n    R(:,k)=k*ones(T,1);\n    R(11:T,k)=2*k;\n    D(6:T,k)=0.1*k;\n    P(:,k)=[1+0.1*k;0.5+0.05*k];\n    X0(:,k)=[0.1*k;-0.05*k];\nend\nY=zeros(T,N); U=zeros(T,N); X=zeros(2*T,N); J=zeros(1,N);\nparfor (i=1:N, workers=4)\n    [Y(:,i),U(:,i),states,J(i)]=simular(R(:,i),D(:,i),P(:,i),X0(:,i),dt);\n    X(:,i)=states(:);\nend\ndisp(Y); disp(U); disp(X); disp(J);\nfunction [y,u,xhist,j]=simular(r,d,p,x,dt)\n    n=length(r);\n    y=zeros(n,1); u=zeros(n,1); xhist=zeros(2,n); j=0;\n    for t=1:n\n        u(t)=p(1)*(r(t)-x(1))-p(2)*x(2);\n        x=x+dt*[x(2);u(t)+d(t)-x(1)];\n        y(t)=x(1);\n        xhist(:,t)=x;\n        j=j+dt*(r(t)-y(t))^2;\n    end\nend";
 for(const mode of ['debug','fast'])test(`parfor ${mode}: batch trajectories with independent references, disturbances, parameters and initial states`,async()=>{
  const p=await runScript(batchSimulationSource,{mode,parfor}),s=await runScript(batchSimulationSource.replace('parfor (i=1:N, workers=4)','for i=1:N'),{mode});
  assert.equal(p.ok,true,JSON.stringify(p.error));assert.equal(s.ok,true,JSON.stringify(s.error));
@@ -197,13 +197,13 @@ for(const mode of ['debug','fast'])test(`parfor ${mode}: batch trajectories with
 });
 
 for(const mode of ['debug','fast'])test('parfor '+mode+': external transitive private helper functions',async()=>{
- const externalFiles={'lib/simulate.m':'function y=simulate(x)\ny=helper(x);\nend\nfunction y=helper(x)\ny=x^2+1;\nend'};
- const source='y=zeros(1,4); parfor i=1:4; y(i)=simulate(i); end';
+ const externalFiles={'lib/simular.m':'function y=simular(x)\ny=helper(x);\nend\nfunction y=helper(x)\ny=x^2+1;\nend'};
+ const source='y=zeros(1,4); parfor i=1:4; y(i)=simular(i); end';
  const p=await runScript(source,{mode,parfor,externalFiles}),s=await runScript(source.replace('parfor','for'),{mode,externalFiles});
  assert.equal(p.ok,true,JSON.stringify(p.error));assert.equal(s.ok,true,JSON.stringify(s.error));assert.deepEqual([...p.env.y.re],[2,5,10,17]);assert.deepEqual(p.env.y.re,s.env.y.re);
 });
 test('parallel child plans reject linked script control-flow markers explicitly',()=>{
- const source='y=zeros(1,2); parfor i=1:2; y(i)=simulate(i); end';
- const externalFiles={'simulate.m':'function y=simulate(x)\nsetup;\ny=x;\nend','setup.m':'x=x+1;\nreturn;'};
+ const source='y=zeros(1,2); parfor i=1:2; y(i)=simular(i); end';
+ const externalFiles={'simular.m':'function y=simular(x)\nsetup;\ny=x;\nend','setup.m':'x=x+1;\nreturn;'};
  assert.equal(translate(source,{externalFiles}).errors[0].code,'parforUnsupported');
 });

@@ -33,6 +33,7 @@
 //     '' (0×0) não é vetor. ismatrix é sempre verdadeiro (só existem valores 2-D).
 // 10. isnumeric é verdadeiro só para double (não para lógico nem texto); isfloat idem.
 
+import { isStruct, structEqual } from './struct.js';
 import { fail } from './errors.js';
 import { makeMatrix, canon, complexScalar, classOf, sizeOf, isMatrix, isNumericLike, toMatrix, toRealScalar } from './value.js';
 import { numeric, bad, parseDims, entry } from './fnlib.js';
@@ -146,6 +147,7 @@ elemPred('isfinite', (a, b) => Number.isFinite(a) && Number.isFinite(b), 'Elemen
 // ---- isequal, ismember, xor ------------------------------------------------------------------------
 
 function equalPair(x, y) {
+  if (isStruct(x) || isStruct(y)) return structEqual(x, y, equalPair);
   if (!isNumericLike(x) || !isNumericLike(y)) return x === y;
   const [r1, c1] = sizeOf(x);
   const [r2, c2] = sizeOf(y);
@@ -167,7 +169,7 @@ add({
     return [true];
   },
   minIn: 2, maxIn: Infinity, onComplex: 'real', retKind: 'logical',
-  doc: 'Verdadeiro se todos os argumentos têm o mesmo tamanho e valores iguais (qualquer classe numérica, texto ou lógico); NaN ≠ NaN.',
+  doc: 'Verdadeiro se todos os argumentos têm o mesmo tamanho e valores iguais (qualquer classe numérica, texto ou lógico; estruturas com os mesmos campos, em qualquer ordem); NaN ≠ NaN.',
   example: 'isequal([1 2 3], [1 2 3])',
 });
 

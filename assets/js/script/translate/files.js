@@ -1,7 +1,7 @@
 // Nomes de arquivo literais usados pelo script (EEVL Scripts, leitura/escrita de dados delimitados). Módulo ESM puro.
 //
 // `collectFileNames(ast, info)` -> {read: [...], write: [...], dynamic: boolean}
-//   read     nomes lidos: 1.º argumento de readmatrix, csvread e dlmread;
+//   read     nomes lidos: 1.º argumento de readmatrix, csvread, dlmread, simulate e validate (o modelo .evlm);
 //   write    nomes gravados: 2.º argumento de writematrix, 1.º de csvwrite e dlmwrite;
 //   dynamic  true se alguma chamada de LEITURA tem nome que não se resolve a texto constante (o host então envia todos os
 //            arquivos da raiz da pasta, com limite), ou se uma dessas funções é usada como valor (@readmatrix, feval('readmatrix', ...)).
@@ -14,9 +14,9 @@
 import { parse } from '../parser.js';
 import { resolve } from './resolve.js';
 
-export const FILE_READ_FNS = Object.freeze({ readmatrix: 0, csvread: 0, dlmread: 0 }); // índice (0-based) do argumento do arquivo
+export const FILE_READ_FNS = Object.freeze({ readmatrix: 0, csvread: 0, dlmread: 0, simulate: 0, validate: 0 }); // índice (0-based) do argumento do arquivo (simulate/validate: o .evlm)
 export const FILE_WRITE_FNS = Object.freeze({ writematrix: 1, csvwrite: 0, dlmwrite: 0 });
-const QUICK = /readmatrix|csvread|dlmread|writematrix|csvwrite|dlmwrite/;
+const QUICK = /readmatrix|csvread|dlmread|writematrix|csvwrite|dlmwrite|simulate|validate/;
 export const NO_FILES = Object.freeze({ read: Object.freeze([]), write: Object.freeze([]), dynamic: false });
 
 /** Verificação barata do texto: o script pode usar alguma função de arquivo? */

@@ -356,7 +356,12 @@ export const REGISTRY_INDEX = Object.freeze({
     "pwelch",
     "bandpower",
     "qfunc",
-    "qfuncinv"
+    "qfuncinv",
+    "struct",
+    "isstruct",
+    "isfield",
+    "simulate",
+    "validate"
   ],
   "entries": {
     "zeros": {
@@ -1180,7 +1185,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "isequal": {
       "name": "isequal",
       "aliases": [],
-      "doc": "Verdadeiro se todos os argumentos têm o mesmo tamanho e valores iguais (qualquer classe numérica, texto ou lógico); NaN ≠ NaN.",
+      "doc": "Verdadeiro se todos os argumentos têm o mesmo tamanho e valores iguais (qualquer classe numérica, texto ou lógico; estruturas com os mesmos campos, em qualquer ordem); NaN ≠ NaN.",
       "example": "isequal([1 2 3], [1 2 3])",
       "minIn": 2,
       "maxIn": Infinity,
@@ -3556,6 +3561,51 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 1,
       "maxIn": 1,
       "maxOut": 1
+    },
+    "struct": {
+      "name": "struct",
+      "aliases": [],
+      "doc": "Estrutura 1×1 com campos nomeados: struct('a', 1, 'b', 'texto'); struct() não tem campos.",
+      "example": "s = struct('Kp', 10, 'nome', 'PI')",
+      "minIn": 0,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "isstruct": {
+      "name": "isstruct",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é uma estrutura (ou um array de estruturas).",
+      "example": "isstruct(struct('a', 1))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "isfield": {
+      "name": "isfield",
+      "aliases": [],
+      "doc": "Verdadeiro se a estrutura tem o campo com esse nome; falso se o valor não é estrutura.",
+      "example": "isfield(struct('a', 1), 'a')",
+      "minIn": 2,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "simulate": {
+      "name": "simulate",
+      "aliases": [],
+      "doc": "Simula um modelo .evlm da pasta aberta: r = simulate('modelo.evlm', 'Kp', 10) dá r.t, r.signals, r.time, r.checks, r.passed, r.params e r.info, com todas as amostras gravadas.",
+      "example": "r = simulate('modelo.evlm', 'Kp', 10)",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "validate": {
+      "name": "validate",
+      "aliases": [],
+      "doc": "Confere um modelo .evlm da pasta aberta com os valores dados, sem simular: [ok, problemas] = validate('modelo.evlm', 'Kp', 2000).",
+      "example": "[ok, problemas] = validate('modelo.evlm', 'Kp', 2000)",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 2
     }
   },
   "alias": {

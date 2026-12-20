@@ -8,6 +8,8 @@
 | --- | --- |
 | `runtime.js` | Ponto de entrada: reexporta tudo abaixo (o objeto `rt` do código gerado) |
 | `value.js` | Formas canônicas, `makeMatrix`, `canon`, conversões (`toMatrix`, `fromRows`, `toRows`), `COLON`, limites (`setLimits`) |
+| `fn-evlm.js` | `simulate` e `validate` de modelos `.evlm` (seção "Modelos .evlm") |
+| `struct.js`, `fn-struct.js` | Estruturas e arrays de estruturas 1×N; `struct`, `isstruct`, `isfield` (seção "Estruturas") |
 | `errors.js` | `ScriptError` com `code` e `params` estáveis; mensagens em pt-BR |
 | `ops.js` | Operadores elemento a elemento com broadcasting, comparações, lógicos, transpostas e operações matriciais (`*`, `/`, `\`, `^`) |
 | `indexing.js` | `subsref`, `subsasgn` (com crescimento e remoção por `[]`), `endValue`, `colon` (intervalos), `horzcat`/`vertcat` |
@@ -331,7 +333,7 @@ Erros novos: `noEnvironment`, `badFormat`, `noOutput` (este é lançado pelo exe
 
 ## Funções com handle (`fn-handles.js`)
 
-Recebem um valor função `{ type: 'function', callSync(args, nargout) → saídas }` e usam `callSync(args, 1)[0]`. Erros da função do usuário (`ScriptError`) atravessam sem alteração; erros dos algoritmos do core viram `badArgument` com a mensagem original. Metadados: `pure: false` (chamam código do usuário, que pode ter efeitos como `disp`; o executor não deve avaliá-las em tempo de compilação), `retClass: 'alwaysReal'`, `onComplex: 'n/a'`. Sem structs na v1, as opções vão como **pares nome/valor** no fim (sem diferenciar maiúsculas); nome desconhecido dá `badArgument`.
+Recebem um valor função `{ type: 'function', callSync(args, nargout) → saídas }` e usam `callSync(args, 1)[0]`. Erros da função do usuário (`ScriptError`) atravessam sem alteração; erros dos algoritmos do core viram `badArgument` com a mensagem original. Metadados: `pure: false` (chamam código do usuário, que pode ter efeitos como `disp`; o executor não deve avaliá-las em tempo de compilação), `retClass: 'alwaysReal'`, `onComplex: 'n/a'`. As opções vão como **pares nome/valor** no fim (sem diferenciar maiúsculas); nome desconhecido dá `badArgument`.
 
 | Assinatura | Notas |
 | --- | --- |
@@ -457,6 +459,100 @@ O Plotly 3-D usa WebGL/regl, que gera código com `new Function` e precisa de `u
 - **Eixos 2-D e 3-D não se misturam** no mesmo conjunto de eixos (`badArgument`; use `subplot` ou `hold('off')`). O MATLAB aceita `plot` com `hold on` sobre eixos 3-D (z = 0); aqui isso é erro. Uma figura pode ter eixos 2-D e 3-D em `subplot`s diferentes.
 - **Limites:** superfícies até **200 × 200 faces** (201 × 201 vértices, `FIGURE_LIMITS.maxSurfFaces`); acima, a matriz é **subamostrada por passo inteiro** por direção (sempre com a primeira e a última linha/coluna) e sai o aviso `Graphics:decimated3` ("superfície de R×C pontos reduzida a r×c..."); os dados do workspace não mudam. `plot3` e `scatter3` acima de 20 000 pontos são subamostrados por passo (com o último ponto) e avisam com `Graphics:decimated`. Contam para os 500 000 pontos por figura e 100 séries por eixos.
 - **Referências do Octave:** as referências do repositório (`scripts/build-e2e-refs.mjs`, `scripts/build-octave-refs.mjs`) comparam variáveis do workspace; dados de figura (especificações) não são variáveis e o Octave deste ambiente não está disponível para gráficos 3-D (a comparação seria só de `get(h, 'ZData')` por handle, que o EEVL Scripts não tem). Os testes conferem os dados contra valores analíticos (`meshgrid`, `peaks` simples, hélice) em `tests/script-figures3d.test.mjs`, com paridade Run × Fast Run.
+
+## Estruturas (`struct.js`, `fn-struct.js`)
+
+Valores com campos nomeados, como no MATLAB: `r.a = 1`, `r.b.c = [1 2 3]`, `r.b.c(end+1) = 4`, `s(3).nome = 'x'`.
+
+- **Forma.** `{type: 'struct', rows, cols, fields, elems}`: `fields` são os nomes na ordem de criação (a exibição segue essa
+  ordem) e `elems` tem um `Map` por elemento, com exatamente esses nomes. Uma estrutura 1×1 é um array 1×1. Nesta versão os
+  arrays de estruturas são vetores linha 1×N (ou vazios); `[s; t]` e `s(2, 1)` dão `structShape`.
+- **Valor.** Nada é alterado depois de criado: `r2 = r; r2.a = 100` não muda `r`, e uma função que recebe `o` e faz `o.a = -1`
+  devolve outra estrutura. A atribuição por caminho (`rt.setPath` em `translate/support.js`) monta de novo só o caminho que muda e
+  reaproveita o resto. Cada atribuição copia a lista de campos do nível alterado e, num campo que é matriz, a própria matriz
+  (`r.x(k) = v` copia `r.x`): encher um vetor grande elemento a elemento dentro de um campo custa O(n²); use uma variável e
+  guarde o vetor pronto (`x = zeros(1, n); ...; r.x = x`).
+- **Atribuição.** Criar o primeiro campo cria a variável; `x.a = 2` com `x` número é `fieldOnNonStruct`. `s(k).campo = v` cresce
+  o array e põe `[]` nos campos dos elementos novos; um campo novo num elemento aparece vazio nos demais. `s(k) = t` pede `t`
+  estrutura com os mesmos campos (em qualquer ordem; senão `structMismatch`); `s(k) = []` remove. `[s, t]` junta arrays com os
+  mesmos campos. `end` dentro de um caminho vale o tamanho do que ele indexa (`s(end+1).a`, `r.x(end+1)`, também quando `r.x`
+  ainda não existe). `a(1)(2) = v` continua recusado (`nestedIndexAssign`).
+- **Leitura.** `r.a` pede uma estrutura 1×1 (`structArrayField` aponta `s(k).a`); campo ausente é `noSuchField`, com os campos
+  existentes. `s(k)`, `s(i:j)`, `s(end)` e `for e = s` (um elemento por passo) funcionam como em matrizes linha.
+- **Funções.** `struct()` (sem campos), `struct('a', 1, 'b', 'texto')` (pares; nome de campo começa por letra, até 63
+  caracteres, senão `badFieldName`), `isstruct`, `isfield(s, 'nome')` (falso para quem não é estrutura), `isequal` (mesmo tamanho,
+  mesmos campos em qualquer ordem e valores iguais), `class` (`'struct'`), `size`, `numel`, `isempty`. Operação numérica com
+  estrutura é `typeError`. Células, `fieldnames`, `s.(nome)`, `getfield`/`setfield` e estruturas no `parfor` ficam para depois.
+- **Segurança.** Os campos ficam num `Map`, nunca em propriedades de objeto, e um nome de campo precisa começar por letra:
+  `__proto__`, `constructor` e afins não chegam a protótipos (`tests/script-security.test.mjs`).
+- **Exibição.** `s = ...` sem `;` mostra `struct com campos:` e um campo por linha, com os nomes alinhados pelo `:`; número,
+  lógico, texto de até 60 caracteres e vetor linha real de até 10 elementos aparecem inteiros, o resto como `[3×3 double]`,
+  `[1×1 struct]` ou `[1×200 char]`. `disp(s)` mostra só os campos. Um array mostra o tamanho e os nomes dos campos.
+- **Workspace.** A coluna Valor mostra `1×1 struct`; o botão ao lado abre os campos (ou os elementos de um array) em linhas abaixo,
+  só para leitura. O snapshot copia campo a campo; uma estrutura que guarda uma função fica fora do snapshot, como uma variável
+  que é função. Para os limites do painel (10⁶ elementos) e do snapshot (2,5·10⁷), cada elemento de um array de estruturas conta
+  1, mais o que os seus campos guardam: um array grande com campos vazios, ou sem campos, conta o seu tamanho. A contagem
+  (`deepElementCount`) usa uma pilha própria, sem recursão, e é exata em qualquer profundidade. Uma estrutura com mais de 64 níveis
+  de aninhamento (`MAX_SNAPSHOT_DEPTH`) conta como acima dos dois limites: o painel recebe só o resumo e o snapshot a deixa de fora,
+  e assim nem a cópia nem o `postMessage` percorrem uma árvore funda. `isequal` compara estruturas sem recursão.
+- **Limite de tamanho.** Quem cresce ou junta arrays (`s(k) = t`, `s(k).a = v`, `[s, t]`) confere o número final de elementos
+  antes de alocar: acima de `maxElements` (10⁷) é `matrixTooLarge`, como numa matriz, e `s(1e9).a = 1` para sem tentar alocar.
+
+Testes: `tests/script-struct.test.mjs` (os dois modos, exibição, workspace e mensagens nos três idiomas).
+
+## Modelos .evlm: simulate e validate (`fn-evlm.js`)
+
+Um modelo `.evlm` da pasta aberta roda no mesmo compilador, simulador e avaliador de checks da página do Fast Sim, do terminal e da AI
+Connection (`assets/js/evlm/run.js`). A redução de pontos da AI Connection (200 por padrão, no máximo 5000) não vale aqui: o script
+recebe todas as amostras gravadas.
+
+```matlab
+r = simulate('buck.evlm', 'N', 3, 'D', 0.4);   % ou p.N = 3; p.D = 0.4; r = simulate('buck.evlm', p)
+plot(r.t, r.signals.VM)
+disp(r.passed)                                  % [] quando o modelo não tem checks
+[ok, problemas] = validate('buck.evlm', 'N', 0) % sem simular
+```
+
+- **Parâmetros:** pares nome, valor ou uma estrutura 1×1 (um campo por parâmetro). Valores: número, vetor ou matriz real, texto,
+  `true`/`false`. Vão ao compilador como os `values` da AI Connection: tipo, `min`/`max`, `choices`, `requirements`, `for` e variantes
+  usam os mesmos valores, e um valor que viola um deles para o script com `evlmInvalid`, com os problemas e as linhas. O EEVL Scripts não
+  tem `try/catch`: para seguir adiante com um valor duvidoso, confira antes com `validate`.
+- **`r`:** `t` (coluna); `signals.<nome>` (coluna, ou uma coluna por canal num sinal vetorial); `time.<nome>` para cada sinal com base
+  de tempo própria (discreto); `checks`, array de estruturas 1×N com os campos do avaliador (`name`, `type`, `label`, `signal`, `line`,
+  `passed`, `measured`, `limit`, `text`...); `passed` (lógico, ou `[]` sem checks); `params`, os valores efetivos dos parâmetros do modelo
+  principal; `info` (`file`, `points`, `steps`, `wallMs`, `output` com o texto de `init`/`post`, `warnings`). Um nome de sinal que já é nome
+  de campo válido (`vo_` inclusive) fica como está; um que não é vira campo com `_` no lugar dos caracteres inválidos, sem tomar o
+  nome de um válido (sufixo `_2`, `_3`...), e `info.signalNames` guarda o original. A base de tempo própria de um sinal fica em
+  `r.time` com o mesmo nome de campo do sinal.
+- **`validate`:** `ok` é verdadeiro quando o modelo, com esses valores, não tem erro e o Fast Sim o simula; `problemas` é um array de
+  estruturas com `where`, `severity`, `code`, `line`, `col` e `message` (1×0 quando não há). Sem saída, mostra os problemas.
+- **Onde roda:** o Worker do script só monta o pedido (lê o arquivo, converte os valores) e o resultado. A página compila e simula no
+  Worker do Fast Sim (`exec/evlm-host.js`), como a AI Connection; um Stop encerra esse Worker. O código gerado chama `rt.callAsync` e
+  espera a resposta (ver SCRIPT-EXECUTION.md, "Chamadas que esperam").
+- **Otimização:** a função objetivo de `fminsearch`, `fminbnd` e `fzero` pode simular; o otimizador espera cada simulação e avalia os
+  mesmos pontos que com uma função comum.
+
+  ```matlab
+  R = fminbnd(@(R) (vfinal(R) - 6.3212)^2, 200, 5000)
+  function v = vfinal(R)
+    r = simulate('rc.evlm', 'R', R);
+    v = r.signals.VM(end);
+  end
+  ```
+
+  A função pode ser nomeada (`@custo`), anônima, estar numa variável ou chegar ao otimizador como parâmetro de outra função sua
+  (inclusive por várias), nos dois modos. Guardada num campo de estrutura, ela só funciona no Run.
+- **Isolamento:** cada `simulate` começa do estado inicial do modelo: o estado `persistent` dos blocos `script` e o `static` dos blocos
+  `simple_c` não passam de uma chamada para a outra (`tests/evlm-run-isolation.test.mjs`: A, B, A dão a primeira e a terceira iguais bit
+  a bit). O Worker do Fast Sim é reaproveitado entre as chamadas e o C de um `simple_c` é compilado uma vez por código.
+- **Limites:** `simulate`/`validate` são chamadas pelo nome, no script, em funções do usuário (inclusive em cadeia) e em anônimas. Por
+  handle (`@simulate`) ou `feval` são erro (`asyncOnly`; `asyncHandle` na tradução do Fast Run). `ode45`, `integral`, `arrayfun` e afins
+  chamam sem esperar: uma função que simula ali é `asyncInSyncCall`, antes de qualquer simulação. Dentro de `parfor` são `parforWaits` (próxima etapa,
+  docs/evlm/PLANO.md).
+
+Testes: `tests/script-evlm.test.mjs` (os dois modos, igualdade com o núcleo e com a AI Connection, otimização, erros e mensagens),
+`tests/evlm-run-isolation.test.mjs` (isolamento entre execuções) e
+`tests/browser/script-exec.js` (o caminho completo pela página e pelo Worker do Fast Sim).
 
 ## Erros
 

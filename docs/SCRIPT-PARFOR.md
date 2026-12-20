@@ -51,6 +51,8 @@ As restrições locais acima são mais estreitas e constituem o contrato dispon�
 
 O corpo de atribuições pode chamar funções locais numéricas, incluindo outras funções locais. O tradutor valida transitivamente as dependências e o auxiliar recompila somente as funções necessárias uma vez por bloco. Dentro das funções são permitidos laços sequenciais, condicionais, matrizes e múltiplos resultados locais. As atribuições devem terminar com ponto e vírgula; não há console, arquivos, gráficos, aleatoriedade, declarações, handles, recursão ou parfor aninhado. As saídas podem ser escalares e vetores reais em matrizes prealocadas. Funções locais não recebem o workspace do script.
 
+`simulate` e `validate` (modelos .evlm) ainda não rodam numa iteração: a chamada, direta ou numa função local, é recusada na tradução com `parforWaits`. Rode as simulações com `for` (ou antes do `parfor`) e deixe no `parfor` só a parte numérica.
+
 ```matlab
 K = linspace(0.1,10,100);
 J = zeros(1,numel(K));

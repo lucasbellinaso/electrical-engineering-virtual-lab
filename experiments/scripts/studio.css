@@ -78,6 +78,8 @@ body.studio{display:flex;flex-direction:column;height:100vh;height:100dvh;overfl
 .s-ws th,.s-ws td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .s-ws tbody th{font-family:var(--s-mono);font-weight:700;white-space:nowrap}
 .s-ws-val{font-family:var(--s-mono);overflow-wrap:anywhere}
+.s-ws-toggle{border:0;background:none;color:inherit;padding:0 4px 0 0;font:inherit;cursor:pointer}
+.s-ws tbody tr.s-ws-child th{font-weight:400}
 .s-empty{margin:0;padding:14px 12px;color:var(--muted);font-size:12px}
 
 /* Paleta, sugestões e dica */

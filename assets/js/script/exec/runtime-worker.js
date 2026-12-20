@@ -43,6 +43,15 @@ async function requestParfor(text, bounds, inputs, outputs, workers = PARFOR_LIM
   });
   return mergeParfor(outputs, bounds, values, plan);
 }
+// simulate/validate (translate/async.js): o pedido vai à página (exec/evlm-host.js), que responde `evlm-result`
+let evlmSequence = 0;
+const evlmRequests = new Map();
+function requestEvlm({ op, text, values, lang }) {
+  return new Promise((resolve, reject) => {
+    const id = ++evlmSequence; evlmRequests.set(id, { resolve, reject });
+    rawPost({ type: 'evlm', id, op, text, values, lang: lang || session.lang });
+  });
+}
 async function iterationTask(message) {
   try {
     rt.setWarningSink(()=>{throw parforError('warnings unsupported in parallel iteration');});
@@ -257,6 +266,7 @@ async function doRun(m) {
       rt,
       files: fileConfig(m),
       parfor: requestParfor,
+      evlm: requestEvlm,
     });
     if (Array.isArray(m.breakpoints)) breakpoints = m.breakpoints;
     lastExecLines = tr.executableLines;
@@ -321,6 +331,7 @@ async function doRunFast(m) {
       rt,
       files: fileConfig(m),
       parfor: requestParfor,
+      evlm: requestEvlm,
     });
     await conductor.runFast(() => mod.main(rt, session.env, conductor.io));
   } finally {
@@ -334,6 +345,7 @@ self.onmessage = (ev) => {
   switch (m && m.type) {
     case 'parfor-task': if (!busy) { busy=true; iterationTask(m).finally(()=>{busy=false;}); } break;
     case 'parfor-result': { const request=parallelRequests.get(m.id); if(request){ parallelRequests.delete(m.id); m.error ? request.reject(Object.assign(new rt.ScriptError(m.error.code || 'parforFailed',m.error.params),m.error)) : request.resolve(m.values); } break; }
+    case 'evlm-result': { const request = evlmRequests.get(m.id); if (request) { evlmRequests.delete(m.id); if (m.error) request.reject(new Error(m.error)); else request.resolve(m.result); } break; }
     case 'run': if (!busy) { if (m.mode === 'fast') doRunFast(m); else doRun(m); } break;
     case 'pause': case 'step': case 'continue':
       if (busy && m.type === 'pause' && (!conductor || conductor.state === 'idle')) pendingPause = true;

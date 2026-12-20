@@ -430,7 +430,7 @@ Essa regra entra no contrato semântico (seção 8) e nos testes: alterar uma c�
 - **Lógico:** matriz com marcação `logical`.
 - **Texto (`char`):** `string` do JavaScript, convertida em códigos de caractere só quando há indexação ou aritmética (seção 6.1). **Sistema (`sys`):** objeto imutável de formato fixo (seção 7.2).
 - **Função** (handle ou anônima): objeto com referência à implementação e às variáveis capturadas.
-- **Cell e struct:** fora da v1, com a marcação de tipo já reservada.
+- **Struct:** estruturas com campos nomeados e arrays de estruturas 1×N ([SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#estruturas-structjs-fn-structjs)). **Cell:** fora da v1, com a marcação de tipo já reservada.
 
 **Adaptadores na fronteira com o core:**
 

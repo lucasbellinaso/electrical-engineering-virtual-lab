@@ -278,10 +278,18 @@ test('tentativas de poluição via sintaxe: campo, ponto, chaves, atribuição i
     "y = 'abc'.constructor", "y = 'abc'.length", "y = 'abc'.__proto__", 'y = pi.constructor', 'y = @sin.constructor',
     'y = sin.constructor.constructor("return globalThis")()', 'y = true.__proto__',
   ];
+  // estruturas: estes criam uma variável com campos (nomes comuns guardados num Map), sem tocar em protótipos
+  const structs = new Set(['__proto__.x = 1;', 'constructor.prototype.x = 1;', 'x.constructor.prototype.z = 1;', 'x.y.z = 1;', 's = struct();', 's = struct("a", 1);']);
   for (const src of srcs) {
     const r = await attempt(src);
     assertContained(r, src);
-    assert.ok(r.rejected || r.error, `${src} deveria falhar (não há structs na v1)`);
+    if (structs.has(src)) {
+      assert.ok(!r.rejected && !r.error, `${src}: ${r.error && r.error.message}`);
+      const v = Object.values(r.env).find((x) => x && x.type === 'struct');
+      assert.ok(v && v.elems.every((m) => m instanceof Map), `${src}: esperava uma estrutura`);
+      continue;
+    }
+    assert.ok(r.rejected || r.error, `${src} deveria falhar`);
   }
 });
 
@@ -447,6 +455,8 @@ test('comentários e seções com texto de código nunca chegam ao código gerad
       assert.equal(r.error, null, r.error && r.error.message);
       assert.equal(r.env.x, 1);
       assert.equal(globalThis.pwn, undefined);
+      // '\' no fim de um comentário não continua a linha: ` globalThis.pwn=1` é código e cria a estrutura `globalThis` do script
+      if (r.env.globalThis !== undefined) { assert.equal(r.env.globalThis.type, 'struct'); continue; }
       // o texto do comentário não aparece no código emitido (nem como string): títulos de seção ficam em `sections`
       assert.ok(!r.code.includes('pwn'), `texto de comentário vazou para o código: ${JSON.stringify(text)}`);
       assert.ok(!r.code.includes('evil.js'));

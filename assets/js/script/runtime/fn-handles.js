@@ -4,6 +4,8 @@
 // Valor função (contrato do tradutor): { type: 'function', name, text, call, callSync(args, nargout) → array de saídas }.
 // Aqui só se usa `callSync(args, 1)[0]`; ScriptErrors lançados pela função do usuário atravessam os algoritmos
 // sem alteração. Erros dos algoritmos do core (RangeError/TypeError/Error) viram `badArgument` com a mensagem original.
+// fzero, fminsearch e fminbnd também têm `steps(args)` (gerador que pede cada avaliação a quem chama): o tradutor usa esse caminho
+// para esperar uma função objetivo que simula (`simulate`; translate/support.js callSteps e callStepsAsync).
 //
 // Assinaturas (sem structs na v1: opções vão como pares nome/valor no fim, sem diferenciar maiúsculas):
 //   [t, y] = ode45(f, tspan, y0, 'RelTol', v, 'AbsTol', v|vetor, 'InitialStep', v, 'MaxStep', v, 'Refine', k)
@@ -48,7 +50,7 @@ import { makeMatrix, canon, toRealScalar } from './value.js';
 import { numeric, bad, entry } from './fnlib.js';
 import { emitWarning } from './io.js';
 import { ode45 as coreOde45, ode23 as coreOde23 } from '../../core/ode.js';
-import { fzero as coreFzero, fsolve as coreFsolve, fminbnd as coreFminbnd } from '../../core/solvers.js';
+import { fzeroSteps, fsolve as coreFsolve, fminbndSteps, driveSteps } from '../../core/solvers.js';
 import { quad as coreQuad } from '../../core/numeric.js';
 
 export const ENTRIES = [];
@@ -84,6 +86,29 @@ function realVector(v, name, what) {
 function realOut(res, name) {
   if (res === undefined) return bad(name, 'a função não devolveu valor.');
   return toRealScalar(res, `valor da função em ${name}`);
+}
+
+// ---- avaliação pedida a quem chama (fzero, fminsearch, fminbnd) ------------------------------------------------------
+// Os três rodam como gerador: a entrada do registro tem `steps(args)`, que rende cada avaliação como {fn, args} e recebe a primeira
+// saída da função. `fn` conduz o gerador chamando a função direto (callSync); o tradutor usa `steps` quando a função pode esperar uma
+// simulação (simulate dentro da função objetivo): translate/support.js callSteps (depuração) e callStepsAsync (rápido).
+
+/** Roda um algoritmo-gerador do core pedindo f(argOf(x)) a quem chama; os erros do algoritmo viram erro da função (como guarded). */
+function* evaluating(name, steps, f, argOf) {
+  let r = guarded(name, () => steps.next());
+  while (!r.done) {
+    const out = yield { fn: f, args: [argOf(r.value)] };
+    const y = realOut(out, name);
+    r = guarded(name, () => steps.next(y));
+  }
+  return r.value;
+}
+
+/** Conduz o gerador `steps` de uma entrada chamando cada função pedida de forma síncrona. */
+export function runStepsSync(it) {
+  let r = it.next();
+  while (!r.done) r = it.next(r.value.fn.callSync(r.value.args, 1)[0]);
+  return r.value;
 }
 
 /** Pares nome/valor → objeto com as chaves canônicas. `spec`: nome minúsculo → { key, vector? }. */
@@ -149,16 +174,16 @@ add({
 
 const FZERO_OPTS = { tolx: { key: 'TolX' }, maxiter: { key: 'MaxIter' }, maxfunevals: { key: 'MaxFunEvals' } };
 
-function fzeroFn(args) {
+function* fzeroGen(args) {
   const f = needFn(args[0], 'fzero');
   const x0v = realVector(args[1], 'fzero', 'x0');
   if (x0v.length !== 1 && x0v.length !== 2) bad('fzero', 'x0 deve ser um escalar ou um intervalo [a b].');
   const opts = parseOptions(args.slice(2), 'fzero', FZERO_OPTS);
-  const r = guarded('fzero', () => coreFzero((x) => realOut(f.callSync([x], 1)[0], 'fzero'), x0v.length === 1 ? x0v[0] : x0v, opts));
+  const r = yield* evaluating('fzero', fzeroSteps(x0v.length === 1 ? x0v[0] : x0v, opts), f, (x) => x);
   return [r.x, r.fval, r.exitflag];
 }
 add({
-  name: 'fzero', fn: fzeroFn, minIn: 2, maxOut: 3,
+  name: 'fzero', fn: (args) => runStepsSync(fzeroGen(args)), steps: fzeroGen, minIn: 2, maxOut: 3,
   doc: '[x, fval, exitflag] = fzero(f, x0): raiz de f(x) = 0 (Brent–Dekker) a partir de um ponto x0 ou de um intervalo [a b] com mudança de sinal. Opções em pares: "TolX", "MaxIter", "MaxFunEvals".',
   example: '[x, fval] = fzero(@(x) cos(x) - x, 0.5)',
 });
@@ -260,20 +285,23 @@ const FMIN_OPTS = { tolx: { key: 'TolX' }, tolfun: { key: 'TolFun' }, maxiter: {
 const EPS = 2.220446049250313e-16;
 
 /** Simplex de Nelder–Mead. fun(arrayDeNúmeros) → número. Devolve { x, fval, exitflag, iterations, funcCount }. */
-export function nelderMead(fun, x0, { TolX = 1e-4, TolFun = 1e-4, MaxIter, MaxFunEvals } = {}) {
+export function nelderMead(fun, x0, opts) { return driveSteps(nelderMeadSteps(x0, opts), fun); }
+
+/** Nelder–Mead como gerador (como fzeroSteps em core/solvers.js): rende cada ponto (array novo) e recebe o valor da função nele. */
+export function* nelderMeadSteps(x0, { TolX = 1e-4, TolFun = 1e-4, MaxIter, MaxFunEvals } = {}) {
   const n = x0.length;
   const maxIter = MaxIter ?? 200 * n;
   const maxFun = MaxFunEvals ?? 200 * n;
   const rho = 1, chi = 2, psi = 0.5, sigma = 0.5;
   let funcCount = 0;
-  const F = (x) => { funcCount++; return fun(x.slice()); };
+  const F = function* (x) { funcCount++; return yield x.slice(); };
   let v = [x0.slice()];
-  let fv = [F(x0)];
+  let fv = [yield* F(x0)];
   for (let j = 0; j < n; j++) {
     const y = x0.slice();
     y[j] = y[j] !== 0 ? 1.05 * y[j] : 0.00025;
     v.push(y);
-    fv.push(F(y));
+    fv.push(yield* F(y));
   }
   const sortSimplex = () => {
     const idx = fv.map((_, i) => i).sort((p, q) => (fv[p] - fv[q]) || (p - q)); // estável; NaN vai para o fim
@@ -294,27 +322,27 @@ export function nelderMead(fun, x0, { TolX = 1e-4, TolFun = 1e-4, MaxIter, MaxFu
     const xbar = v[0].map((_, i) => { let s = 0; for (let k = 0; k < n; k++) s += v[k][i]; return s / n; });
     const last = v[n];
     const xr = comb(xbar, rho, last);
-    const fxr = F(xr);
+    const fxr = yield* F(xr);
     let shrink = false;
     if (fxr < fv[0]) {
       const xe = comb(xbar, rho * chi, last);
-      const fxe = F(xe);
+      const fxe = yield* F(xe);
       if (fxe < fxr) { v[n] = xe; fv[n] = fxe; } else { v[n] = xr; fv[n] = fxr; }
     } else if (fxr < fv[n - 1]) {
       v[n] = xr; fv[n] = fxr;
     } else if (fxr < fv[n]) {
       const xc = comb(xbar, psi * rho, last);
-      const fxc = F(xc);
+      const fxc = yield* F(xc);
       if (fxc <= fxr) { v[n] = xc; fv[n] = fxc; } else shrink = true;
     } else {
       const xcc = xbar.map((xb, i) => (1 - psi) * xb + psi * last[i]);
-      const fxcc = F(xcc);
+      const fxcc = yield* F(xcc);
       if (fxcc < fv[n]) { v[n] = xcc; fv[n] = fxcc; } else shrink = true;
     }
     if (shrink) {
       for (let k = 1; k <= n; k++) {
         v[k] = v[k].map((xk, i) => v[0][i] + sigma * (xk - v[0][i]));
-        fv[k] = F(v[k]);
+        fv[k] = yield* F(v[k]);
       }
     }
     sortSimplex();
@@ -323,7 +351,7 @@ export function nelderMead(fun, x0, { TolX = 1e-4, TolFun = 1e-4, MaxIter, MaxFu
   return { x: v[0], fval: fv[0], exitflag: funcCount < maxFun && iter < maxIter ? 1 : 0, iterations: iter, funcCount };
 }
 
-function fminsearchFn(args) {
+function* fminsearchGen(args) {
   const f = needFn(args[0], 'fminsearch');
   const X0 = numeric(args[1], 'fminsearch');
   if (X0.im) bad('fminsearch', 'x0 deve ser real.');
@@ -332,11 +360,11 @@ function fminsearchFn(args) {
   const opts = parseOptions(args.slice(2), 'fminsearch', FMIN_OPTS);
   const { rows, cols } = X0;
   const shape = (x) => (x.length === 1 ? x[0] : canon(makeMatrix(rows, cols, Float64Array.from(x))));
-  const r = guarded('fminsearch', () => nelderMead((x) => realOut(f.callSync([shape(x)], 1)[0], 'fminsearch'), x0, opts));
+  const r = yield* evaluating('fminsearch', nelderMeadSteps(x0, opts), f, shape);
   return [shape(r.x), r.fval, r.exitflag];
 }
 add({
-  name: 'fminsearch', fn: fminsearchFn, minIn: 2, maxOut: 3,
+  name: 'fminsearch', fn: (args) => runStepsSync(fminsearchGen(args)), steps: fminsearchGen, minIn: 2, maxOut: 3,
   doc: '[x, fval, exitflag] = fminsearch(f, x0): mínimo local sem derivadas (simplex de Nelder–Mead). f recebe x com o formato de x0. Opções em pares: "TolX", "TolFun", "MaxIter", "MaxFunEvals".',
   example: '[x, fval] = fminsearch(@(x) (x(1)-1)^2 + (x(2)-2)^2, [0 0])',
 });
@@ -345,16 +373,16 @@ add({
 
 const FMINBND_OPTS = { tolx: { key: 'TolX' }, maxiter: { key: 'MaxIter' }, maxfunevals: { key: 'MaxFunEvals' } };
 
-function fminbndFn(args) {
+function* fminbndGen(args) {
   const f = needFn(args[0], 'fminbnd');
   const x1 = toRealScalar(args[1], 'x1');
   const x2 = toRealScalar(args[2], 'x2');
   const opts = parseOptions(args.slice(3), 'fminbnd', FMINBND_OPTS);
-  const r = guarded('fminbnd', () => coreFminbnd((x) => realOut(f.callSync([x], 1)[0], 'fminbnd'), x1, x2, opts));
+  const r = yield* evaluating('fminbnd', fminbndSteps(x1, x2, opts), f, (x) => x);
   return [r.x, r.fval, r.exitflag];
 }
 add({
-  name: 'fminbnd', fn: fminbndFn, minIn: 3, maxOut: 3,
+  name: 'fminbnd', fn: (args) => runStepsSync(fminbndGen(args)), steps: fminbndGen, minIn: 3, maxOut: 3,
   doc: '[x, fval, exitflag] = fminbnd(f, x1, x2): mínimo local de f(x) no intervalo [x1, x2] (Brent: seção áurea e parábola). f nunca é avaliada nos extremos. Opções em pares: "TolX" (1e-4), "MaxIter", "MaxFunEvals".',
   example: '[x, fval] = fminbnd(@(x) (x - 2).^2, 0, 5)',
 });

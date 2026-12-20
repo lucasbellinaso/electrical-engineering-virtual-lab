@@ -676,7 +676,7 @@ function describeBase({ value, summary }, nf) {
   if (value === null || value === undefined) {
     const s = summary || {};
     const size = Array.isArray(s.size) ? s.size.join(times) : String(s.size ?? '?');
-    const cls = s.complex ? tr('classComplex') : tr(s.class === 'logical' ? 'classLogical' : 'classDouble');
+    const cls = s.complex ? tr('classComplex') : tr(s.class === 'logical' ? 'classLogical' : s.class === 'struct' ? 'classStruct' : 'classDouble');
     const txt = Number.isFinite(s.min) && Number.isFinite(s.max) ? `${nf(s.min)} … ${nf(s.max)}` : '…';
     return { text: txt, size, cls };
   }
@@ -709,6 +709,7 @@ function describeBase({ value, summary }, nf) {
     }
     return { text, size: `${rows}${times}${cols}`, cls };
   }
+  if (value && value.type === 'struct') return { text: `${value.rows}${times}${value.cols} struct`, size: `${value.rows}${times}${value.cols}`, cls: tr('classStruct') };
   const cls = typeof value === 'function' ? tr('classFunction') : (value && value.type) || typeof value;
   return { text: `[${cls}]`, size: `1${times}1`, cls: String(cls) };
 }
@@ -716,6 +717,48 @@ function describeBase({ value, summary }, nf) {
 let workspaceNotation={mode:'auto',names:[]};
 function workspaceLatex(name,entry){
   return resolveVariableLatex(name,entry.value??entry.summary,workspaceNotation.mode,new Map(workspaceNotation.names).get(name));
+}
+// Estruturas: um botão abre os campos (1×1) ou os elementos (1×N) em linhas abaixo, só para leitura (sem menu nem foco de linha).
+const wsOpen = new Set(); // caminhos abertos, por tabela ("ws-body r.signals")
+const WS_CHILDREN = 200;
+function structChildren(v) {
+  if (v.rows * v.cols === 1) return v.fields.map((f) => [`.${f}`, v.elems[0].get(f)]);
+  return v.elems.slice(0, WS_CHILDREN).map((m, k) => [`(${k + 1})`, { type: 'struct', rows: 1, cols: 1, fields: v.fields, elems: [m] }]);
+}
+function structToggle(body, path, vars) {
+  const key = `${body.id} ${path}`;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 's-ws-toggle';
+  b.setAttribute('aria-expanded', String(wsOpen.has(key)));
+  b.setAttribute('aria-label', tr(wsOpen.has(key) ? 'wsCollapse' : 'wsExpand', { name: path }));
+  b.textContent = wsOpen.has(key) ? '▾' : '▸';
+  b.addEventListener('click', (e) => { e.stopPropagation(); if (wsOpen.has(key)) wsOpen.delete(key); else wsOpen.add(key); fillVarRows(body, vars); });
+  return b;
+}
+function addStructRows(body, value, path, depth, vars) {
+  if (!wsOpen.has(`${body.id} ${path}`) || depth > 12) return;
+  const kids = structChildren(value);
+  for (const [label, child] of kids) {
+    const row = document.createElement('tr');
+    row.className = 's-ws-child';
+    const th = document.createElement('th'); th.scope = 'row'; th.style.paddingInlineStart = `${8 + depth * 14}px`;
+    const childPath = `${path}${label}`;
+    const isS = child && child.type === 'struct';
+    if (isS) th.append(structToggle(body, childPath, vars));
+    th.append(label);
+    const d = describe({ value: child });
+    const v = document.createElement('td'); v.className = 's-ws-val'; v.textContent = d.text;
+    const sz = document.createElement('td'); sz.textContent = d.size;
+    const c = document.createElement('td'); c.textContent = d.cls;
+    row.append(th, v, sz, c);
+    body.appendChild(row);
+    if (isS) addStructRows(body, child, childPath, depth + 1, vars);
+  }
+  if (value.rows * value.cols > WS_CHILDREN && value.rows * value.cols !== 1) {
+    const row = document.createElement('tr'); row.className = 's-ws-child';
+    const td = document.createElement('td'); td.colSpan = 4; td.textContent = '…'; td.style.paddingInlineStart = `${8 + depth * 14}px`;
+    row.append(td); body.appendChild(row);
+  }
 }
 function fillVarRows(body, vars) {
   const hadFocus = body.contains(document.activeElement) && document.activeElement.closest('tr[data-name]');
@@ -738,6 +781,8 @@ function fillVarRows(body, vars) {
     const c = document.createElement('td'); c.textContent = d.cls;
     tr_.append(th, v, s, c);
     body.appendChild(tr_);
+    const value = vars.get(name).value;
+    if (value && value.type === 'struct') { v.prepend(structToggle(body, name, vars)); addStructRows(body, value, name, 1, vars); }
     if (name === focusName) tr_.focus({ preventScroll: true });
   }
   body.dataset.sel = sel || '';

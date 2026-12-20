@@ -410,7 +410,8 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
   foi gravado, uma janela sem amostras ou um valor que não é número fazem o check falhar, com o motivo.
 - Valem os checks do modelo principal; os de um submodelo ainda não são lidos.
 - **Se falha:** a simulação termina normalmente; o editor marca a linha com ✗, o valor medido e o limite, e o painel lista todos os
-  checks. Pelo EEVL Scripts, `r = simulate('modelo.evlm')` devolve `r.checks` (nome, passou, valor); com `strict=true`, para com erro.
+  checks. Pelo EEVL Scripts, `r = simulate('modelo.evlm')` devolve `r.checks` (um elemento por check, com `name`, `passed`, `measured`,
+  `limit` e `text`) e `r.passed`.
 - Pode ficar dentro de um `case` de `variants`, para verificar só aquela implementação.
 
 ### `external` (símbolo do bloco)
@@ -576,7 +577,8 @@ Ele é gerado das definições do editor (`node scripts/build-evlm-catalog.mjs`)
 
 ### Pela IA e pela linha de comando
 
-As mesmas funções da página (compilador, Fast Sim e avaliador dos `checks`, em `assets/js/evlm/tools.js`) respondem a uma IA e ao terminal:
+As mesmas funções da página (compilador, Fast Sim e avaliador dos `checks`; o núcleo comum é `assets/js/evlm/run.js`) respondem a uma IA,
+ao terminal e ao EEVL Scripts:
 
 - **AI Connection** ([tools.json](../../experiments/ai-connection/tools.json)): `evlm.catalog` (componentes, ou um com pinos e argumentos),
   `evlm.validate` (os problemas com linha e coluna, sem simular) e `evlm.simulate` (simula no Worker do Fast Sim, com `parameters`,
@@ -592,6 +594,11 @@ As mesmas funções da página (compilador, Fast Sim e avaliador dos `checks`, e
   `check` lista cada check com ✓ ou ✗ e sai com 1 quando um falha (2 quando um arquivo não pode ser simulado), base para conferir os
   modelos a cada PR; `--json` dá uma linha JSON por arquivo. `--param` aceita número, `[1 2; 3 4]`, `true`/`false` e texto (`mode=srf`
   ou `mode='srf'`), com o mesmo efeito de `parameters`: `--param N=6` monta seis fases.
+- **EEVL Scripts:** `r = simulate('modelo.evlm', 'N', 6)` (ou `simulate('modelo.evlm', p)`, com `p` uma estrutura) devolve uma
+  estrutura com `t`, `signals`, `time`, `checks`, `passed`, `params` (os valores efetivos) e `info`, com **todas** as amostras gravadas
+  (sem os 200 pontos nem o teto de 5000 da AI Connection, que reduz o mesmo resultado só depois). `[ok, problemas] = validate(...)`
+  confere sem simular. O arquivo vem da pasta aberta, como em `readmatrix`; ver
+  [SCRIPT-RUNTIME.md](../SCRIPT-RUNTIME.md#modelos-evlm-simulate-e-validate-fn-evlmjs).
 
 ## 5. Exemplo mínimo completo
 

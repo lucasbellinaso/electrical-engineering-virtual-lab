@@ -301,6 +301,7 @@ function fmt(v) {
   if (typeof v === 'boolean') return String(v);
   if (typeof v === 'string') return JSON.stringify(v);
   if (v && v.type === 'sys') return `sys(${v.kind}, Ts=${v.Ts}, ${v.nout}x${v.nin}, ${JSON.stringify(v.core).slice(0, 120)})`;
+  if (v && v.type === 'struct') return `struct ${v.rows}x${v.cols} {${v.fields.join(', ')}}`;
   if (!isMatrix(v)) return String(v);
   if (v.rows * v.cols === 0) return `zeros(${v.rows},${v.cols})${v.im ? ' (complex)' : ''}`;
   if (v.rows * v.cols > 12) return `<${v.rows}x${v.cols}${v.im ? ' complex' : ''}${v.logical ? ' logical' : ''}, first elements ${Array.from(v.re.subarray(0, 4), fmtNum).join(' ')}...>`;
@@ -330,6 +331,11 @@ function canonProblem(v) {
   }
   if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') return null;
   if (v && v.type === 'sys') return null;
+  if (v && v.type === 'struct') { // array de estruturas (runtime/struct.js): um Map por elemento, com exatamente os campos
+    if (v.rows * v.cols !== v.elems.length) return 'struct size does not match elems';
+    if (!v.elems.every((m) => m instanceof Map && m.size === v.fields.length && v.fields.every((f) => m.has(f)))) return 'struct element fields differ';
+    return null;
+  }
   return `unexpected JS value of type ${typeof v}`;
 }
 

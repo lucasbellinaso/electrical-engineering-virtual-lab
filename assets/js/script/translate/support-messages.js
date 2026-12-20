@@ -13,13 +13,13 @@ export const SUPPORT_MESSAGES_PT = {
   outputsMissing: (p) => `A atribuição múltipla precisa de pelo menos ${p.index} valor(es), mas a expressão devolveu ${p.got}.`,
   scalarLogicalRequired: (p) => `Os operandos de ${q(p.op)} devem ser escalares lógicos. Para arranjos, use '${p.op === '&&' ? '&' : '|'}' ou all(...)/any(...).`,
   switchSubject: () => "A expressão do 'switch' deve ser um escalar ou um texto.",
-  fieldAccess: (p) => `Não é possível acessar o campo ${q(p.name)} de ${p.type}: só objetos 'sys' têm campos nesta versão.`,
+  fieldAccess: (p) => `Não é possível acessar o campo ${q(p.name)} de ${p.type}: só estruturas e objetos 'sys' têm campos.`,
   fieldNotFound: (p) => `O objeto 'sys' não tem o campo ${q(p.name)}.`,
   argClass: (p) => `${q(p.func)}: o argumento ${q(p.name)} deve ser da classe ${p.expected}, mas é ${p.got}.`,
   argSize: (p) => `${q(p.func)}: o argumento ${q(p.name)} deve ter tamanho ${p.expected}, mas tem ${p.r}×${p.c}.`,
   argValidator: (p) => `${q(p.func)}: o argumento ${q(p.name)} não satisfaz ${p.validator}.`,
   // Compilação
-  structAssignNotSupported: (p) => `Atribuição a campo ('${p.name}.campo = ...') não é suportada nesta versão: registros (struct) estão fora da v1.`,
+  asyncHandle: (p) => `Um handle (@${p.name}) não pode apontar para simulate ou validate; chame-a pelo nome, numa função sua se precisar de um handle.`,
   nestedIndexAssign: () => 'Atribuição indexada aninhada, como a(1)(2) = x, não é suportada; use uma variável intermediária.',
   breakOutsideLoop: (p) => `'${p.word}' só pode ser usado dentro de um laço for ou while.`,
   endInFunctionCall: (p) => `'end' só vale dentro do índice de uma variável; aqui ${q(p.name)} é uma função.`,
@@ -39,6 +39,7 @@ export const SUPPORT_MESSAGES_PT = {
   nameCollision: (p) => `Os nomes ${q(p.a)} e ${q(p.b)} geram o mesmo identificador interno; renomeie um deles.`,
   parforFailed: p => parforMessage(p, 'pt-BR'),
   parforUnsupported: () => 'parfor exige atribuições independentes y(i), temporários locais e funções numéricas sem efeitos colaterais.',
+  parforWaits: (p) => `${p.name} ainda não roda dentro de parfor: ele espera o simulador da página. Use for, ou rode as simulações antes e o parfor só com os números.`,
   unsupportedMode: (p) => `Modo de tradução ${q(p.mode)} não é suportado por este tradutor ('debug' e 'fast').`,
   // Depuração (docs/SCRIPT-EXECUTION.md, "Depuração")
   noSection: (p) => `Não há seção (%%) na linha ${p.line}.`,

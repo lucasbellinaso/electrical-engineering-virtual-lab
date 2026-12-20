@@ -44,6 +44,13 @@ const COMPARE = new Set(['==', '~=', '<', '<=', '>', '>=']);
 const LOGICAL = new Set(['&', '|']);
 
 // Ordem: bottom < num < rd < unknown; bool só junta com ele mesmo (bool com num ou rd dá unknown).
+/** Variável que um alvo de atribuição altera (x em x(2), x.a, x(k).a(3)). */
+function rootOf(t) {
+  let c = t;
+  while (c.type === 'Field' || c.type === 'CallOrIndex') c = c.type === 'Field' ? c.object : c.callee;
+  return c.name;
+}
+
 export function join(a, b) {
   if (a === b) return a;
   if (a === 'bottom') return b;
@@ -94,7 +101,7 @@ export function inferScope(body, info, seedUnknown = []) {
             // A(idx) = v com v number: a variável passa a ser (ou continua) um double real; qualquer outro valor
             // (complexo, lógico, texto, [] que remove elementos...) pode mudar a classe: 'unknown'.
             set(s.targets[0].callee.name, typeOf(s.value) === 'num' ? 'rd' : 'unknown');
-          } else for (const t of s.targets) { if (t.type === 'Ident') set(t.name, 'unknown'); else if (t.type !== 'Ignore') set(t.callee.name, 'unknown'); }
+          } else for (const t of s.targets) { if (t.type === 'Ident') set(t.name, 'unknown'); else if (t.type !== 'Ignore') set(rootOf(t), 'unknown'); }
           break;
         case 'ExprStmt': set('ans', 'unknown'); break;
         case 'Decl': if (!s.persistent) for (const d of s.declarators) if (d.init) set(d.name, typeOf(d.init)); break;

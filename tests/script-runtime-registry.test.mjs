@@ -14,6 +14,7 @@ import { SAMPLES as SPECIAL_SAMPLES } from '../assets/js/script/runtime/fn-speci
 import { SAMPLES as FILEIO_SAMPLES } from '../assets/js/script/runtime/fn-fileio.js';
 import { SAMPLES as ANALYSIS_SAMPLES } from '../assets/js/script/runtime/fn-analysis.js';
 import { SAMPLES as DSP_SAMPLES } from '../assets/js/script/runtime/fn-dsp.js';
+import { SAMPLES as STRUCT_SAMPLES } from '../assets/js/script/runtime/fn-struct.js';
 
 const call = (name, ...args) => callFunction(name, args)[0];
 const err = (fn) => { try { fn(); } catch (e) { assert.ok(e instanceof ScriptError, String(e)); return e; } return assert.fail('esperava ScriptError'); };
@@ -32,7 +33,7 @@ function assertCanonical(v) {
     if (v.im) assert.equal(v.logical, false);
     assert.equal(v.re.length, v.rows * v.cols);
   } else {
-    assert.ok(['number', 'boolean', 'string'].includes(typeof v) || (v && v.type === 'sys'));
+    assert.ok(['number', 'boolean', 'string'].includes(typeof v) || (v && (v.type === 'sys' || v.type === 'struct')));
   }
 }
 
@@ -574,10 +575,11 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     plot3: [1, 2, 3], scatter3: [1, 2, 3], surf: [fromRows([[1, 2], [3, 4]])], mesh: [fromRows([[1, 2], [3, 4]])], shading: ['flat'], zlabel: ['z'],
     zlim: [fromRows([[0, 1]])], view: [2], colorbar: [], colormap: ['jet'],
   });
-  Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES, FILEIO_SAMPLES, ANALYSIS_SAMPLES, DSP_SAMPLES);
+  Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES, FILEIO_SAMPLES, ANALYSIS_SAMPLES, DSP_SAMPLES, STRUCT_SAMPLES);
   setFileSession({ files: { 't.csv': '1,2\n3,4\n' } });
   for (const n of names()) {
     if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs
+    if (lookup(n).waits) { assert.throws(() => callFunction(n, ['m.evlm'], 1), (e) => e.code === 'asyncOnly'); continue; } // simulate/validate: tests/script-evlm.test.mjs
     const args = sample[n] || [2];
     if (n === 'exportgraphics') { args[0] = call('gcf'); }
     if (n === 'exist') { // consulta a sessão

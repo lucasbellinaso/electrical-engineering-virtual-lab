@@ -31,6 +31,7 @@ import {
   makeMatrix, canon, isMatrix, toMatrix, COLON, sizeOf, limits, describe,
   newReal,
 } from './value.js';
+import { isStruct, makeStruct, blankElement, sameFields, alignElems, checkStructSize } from './struct.js';
 
 // ---- utilidades internas ---------------------------------------------------------------------
 
@@ -143,6 +144,7 @@ function linearShape(aRows, aCols, idx) {
 
 /** A(subs...): `subs` é um array com 0, 1 ou 2 índices (number, boolean, Matrix, COLON). */
 export function subsref(A, subs) {
+  if (isStruct(A)) return structSubsref(A, subs);
   const a = view(A, '()');
   if (subs.length === 0) return A;
   if (subs.length > 2) fail('tooManyDims');
@@ -213,6 +215,7 @@ const nonSingleton = (r, c) => [r, c].filter((d) => d !== 1);
 export function subsasgn(A, subs, V) {
   if (subs.length === 0) fail('badArgument', { name: 'atribuição', detail: 'índice ausente.' });
   if (subs.length > 2) fail('tooManyDims');
+  if (isStruct(A) || (isStruct(V) && (A === undefined || (isMatrix(A) && A.rows === 0 && A.cols === 0)))) return structSubsasgn(A, subs, V);
   const a = A === undefined ? null : view(A, '()');
   const v = view(V, 'atribuição');
   const src = a || emptyView();
@@ -419,6 +422,7 @@ export function colon(a, b, c) {
 
 function concat(values, dir) {
   if (values.length === 0) return makeMatrix(0, 0);
+  if (values.some(isStruct)) return structConcat(values, dir);
   if (values.every((x) => typeof x === 'string')) {
     const total = values.reduce((t, x) => t + x.length, 0);
     if (total > limits.maxElements) fail('matrixTooLarge', { n: total, mb: Math.round((total * 8) / 1e6), limit: limits.maxElements });
@@ -475,3 +479,83 @@ export function horzcat(...values) { return concat(values, 'h'); }
 
 /** [a; b; ...]: concatenação vertical. */
 export function vertcat(...values) { return concat(values, 'v'); }
+
+// ---- arrays de estruturas (struct.js) ----------------------------------------------------------------
+// Vetores linha 1×N (ou vazios): s(k), s(1, k), s(i:j), s(end+1) = t, s(k) = [] e [s, t]. Os elementos são os Maps de
+// struct.js, nunca alterados: cada operação monta um array novo que reaproveita os Maps que não mudam.
+
+const isEmptyDouble = (v) => isMatrix(v) && v.rows === 0 && v.cols === 0;
+
+/** Posições 0-base de s(subs) num array de estruturas (A undefined: array vazio); `grow` aceita posições novas. */
+export function structPositionsOf(A, subs, grow) {
+  if (subs.length > 2) fail('tooManyDims');
+  return isStruct(A) ? structPositions(A.rows, A.cols, subs, grow) : structPositions(0, 0, subs, grow);
+}
+
+/** Posições 0-base (array de números) de s(subs) num array de estruturas com n elementos. */
+function structPositions(rows, cols, subs, grow) {
+  const n = rows * cols;
+  if (rows > 1) fail('structShape');
+  if (subs.length === 1) {
+    const idx = resolveIndex(subs[0], n, 0, grow);
+    return Array.from(idx.list.subarray(0, idx.k));
+  }
+  const I = resolveIndex(subs[0], 1, 1, false);
+  if (I.k !== 1 || I.list[0] !== 0) fail('structShape');
+  const J = resolveIndex(subs[1], n, 2, grow);
+  return Array.from(J.list.subarray(0, J.k));
+}
+
+/** s(subs...): array 1×k com os elementos escolhidos (1×1 para um índice só). */
+function structSubsref(s, subs) {
+  if (subs.length === 0) return s;
+  if (subs.length > 2) fail('tooManyDims');
+  const list = structPositions(s.rows, s.cols, subs, false);
+  return makeStruct(s.fields, list.map((k) => s.elems[k]), 1, list.length);
+}
+
+/** s(subs...) = V: V é uma estrutura (1×1, ou 1×k com k igual ao número de posições) ou [] para remover. */
+function structSubsasgn(A, subs, V) {
+  const s = isStruct(A) ? A : null;
+  const rows = s ? s.rows : 0, cols = s ? s.cols : 0, n = rows * cols;
+  if (s && isEmptyDouble(V)) {
+    const gone = new Set(structPositions(rows, cols, subs, false));
+    const kept = s.elems.filter((_, k) => !gone.has(k));
+    return makeStruct(s.fields, kept, 1, kept.length);
+  }
+  if (!isStruct(V)) fail('structAssignValue', { type: describe(V) });
+  // sem elementos, o array recebe os campos de V; com elementos, V precisa dos mesmos campos (em qualquer ordem)
+  const fields = s && n > 0 ? s.fields : V.fields;
+  if (s && n > 0 && !sameFields(fields, V.fields)) fail('structMismatch', { a: fields.join(', '), b: V.fields.join(', ') });
+  const list = structPositions(rows, cols, subs, true);
+  const vElems = alignElems(V, fields);
+  if (vElems.length !== 1 && vElems.length !== list.length) fail('assignCountMismatch', { left: list.length, right: vElems.length });
+  let size = n;
+  for (const k of list) if (k + 1 > size) size = k + 1;
+  checkStructSize(size); // antes de alocar: s(1e9) = t é erro de tamanho, não um array enorme
+  const elems = new Array(size);
+  for (let k = 0; k < size; k++) elems[k] = k < n ? s.elems[k] : blankElement(fields);
+  list.forEach((k, t) => { elems[k] = vElems.length === 1 ? vElems[0] : vElems[t]; });
+  return makeStruct(fields, elems, 1, size);
+}
+
+/** [s, t, ...] com estruturas: só concatenação horizontal de arrays com os mesmos campos; [] é ignorado. */
+function structConcat(values, dir) {
+  const parts = values.filter((x) => !isEmptyDouble(x));
+  for (const x of parts) if (!isStruct(x)) fail('typeError', { op: 'concatenação', type: describe(x) });
+  const nonEmpty = parts.filter((x) => x.elems.length > 0);
+  if (nonEmpty.length === 0) return parts[0];
+  if (nonEmpty.length === 1) return nonEmpty[0];
+  if (dir === 'v') fail('structShape');
+  const fields = nonEmpty[0].fields;
+  let total = 0;
+  for (const x of nonEmpty) {
+    if (!sameFields(fields, x.fields)) fail('structMismatch', { a: fields.join(', '), b: x.fields.join(', ') });
+    total += x.elems.length;
+  }
+  checkStructSize(total); // antes de alocar
+  const elems = new Array(total);
+  let k = 0;
+  for (const x of nonEmpty) for (const m of alignElems(x, fields)) elems[k++] = m; // um a um: sem espalhar milhões de argumentos numa chamada
+  return makeStruct(fields, elems, 1, total);
+}

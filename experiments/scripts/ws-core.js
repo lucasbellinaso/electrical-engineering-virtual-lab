@@ -114,7 +114,7 @@ export function varInfo({ value, summary }) {
   if (value === null || value === undefined) {
     const s = summary || {};
     const [rows, cols] = Array.isArray(s.size) ? s.size : [1, 1];
-    const cls = s.class === 'logical' ? 'logical' : s.class === 'function' ? 'function' : s.class === 'char' ? 'char' : 'double';
+    const cls = s.class === 'logical' ? 'logical' : s.class === 'function' ? 'function' : s.class === 'char' ? 'char' : s.class === 'struct' ? 'struct' : 'double';
     return { cls, rows, cols, n: rows * cols, complex: !!s.complex, hasValue: false };
   }
   if (typeof value === 'number') return { cls: 'double', rows: 1, cols: 1, n: 1, complex: false, hasValue: true };
@@ -122,6 +122,7 @@ export function varInfo({ value, summary }) {
   if (typeof value === 'string') return { cls: 'char', rows: value ? 1 : 0, cols: value ? value.length : 0, n: value.length, complex: false, hasValue: true };
   if (value.type === 'matrix') return { cls: value.logical ? 'logical' : 'double', rows: value.rows, cols: value.cols, n: value.rows * value.cols, complex: !!value.im, hasValue: true };
   if (value.type === 'sys') return { cls: 'sys', kind: value.kind, rows: 1, cols: 1, n: 1, complex: false, hasValue: true };
+  if (value.type === 'struct') return { cls: 'struct', rows: value.rows, cols: value.cols, n: value.rows * value.cols, complex: false, hasValue: true };
   return { cls: 'function', rows: 1, cols: 1, n: 1, complex: false, hasValue: true };
 }
 

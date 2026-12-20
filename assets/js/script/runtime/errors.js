@@ -95,6 +95,24 @@ export const RUNTIME_MESSAGES_PT = {
   fileNotSent: (p) => `O arquivo ${q(p.name)} não foi enviado ao script: o nome não é um texto literal e os arquivos da pasta passam de ${p.limit} MB no total. Escreva o nome entre aspas na chamada.`,
   tooManyFiles: (p) => `Arquivos demais gravados por um script (limite ${p.limit}).`,
   // ---- fim arquivos ----
+  // ---- estruturas (struct.js) ----
+  noSuchField: (p) => `A estrutura não tem o campo ${q(p.name)}${p.fields ? ` (campos: ${p.fields})` : ' (ela não tem campos)'}.`,
+  structArrayField: (p) => `${q('.' + p.name)} pede uma estrutura 1×1, mas esta é ${p.size}; use s(k).${p.name} para um elemento.`,
+  badFieldName: (p) => `Nome de campo inválido ${q(p.name)}: use uma letra seguida de letras, dígitos ou _ (até 63 caracteres).`,
+  fieldOnNonStruct: (p) => `Não é possível criar o campo ${q(p.name)} em ${p.type}: só uma estrutura, ou uma variável nova, recebe campos.`,
+  structMismatch: (p) => `As estruturas têm campos diferentes (${p.a || 'nenhum'} e ${p.b || 'nenhum'}); todos os elementos de um array de estruturas têm os mesmos campos.`,
+  structShape: () => 'Arrays de estruturas são vetores linha (1×N) nesta versão; use um índice só, s(k), ou s(1, k).',
+  structAssignValue: (p) => `s(k) = valor pede uma estrutura, ou [] para remover elementos; o valor é ${p.type}.`,
+  structArgs: () => "struct precisa de pares nome, valor, por exemplo struct('a', 1, 'b', 'texto').",
+  // ---- fim estruturas ----
+  // ---- modelos .evlm (fn-evlm.js) ----
+  evlmArgs: (p) => `${q(p.name)} recebe o arquivo .evlm e os parâmetros em pares nome, valor ou numa estrutura: ${p.name}('modelo.evlm', 'Kp', 10) ou ${p.name}('modelo.evlm', p).`,
+  evlmBadValue: (p) => `O valor do parâmetro ${q(p.name)} deve ser um número, um vetor ou matriz real, um texto ou true/false; é ${p.type}.`,
+  evlmInvalid: (p) => `O modelo ${q(p.file)} não pode ser simulado com esses valores:\n${p.detail}`,
+  evlmFailed: (p) => `A simulação de ${q(p.file)} falhou: ${p.detail}`,
+  asyncOnly: (p) => `${q(p.name)} espera o resultado do simulador e só pode ser chamada pelo nome, num script ou numa função; não por feval nem por handle (@${p.name}).`,
+  asyncInSyncCall: () => 'Uma função que chama simulate ou validate não pode ser usada aqui: ode45, integral, arrayfun e afins a chamam sem esperar. fminsearch, fminbnd e fzero esperam; no Fast Run, passe a função direto a elas (@f, @(x) ... ou uma variável do mesmo script ou função) ou use o Run.',
+  // ---- fim modelos .evlm ----
 };
 
 export function formatRuntimeMessage(code, params = {}) {

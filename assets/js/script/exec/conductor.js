@@ -13,6 +13,7 @@
 
 import { parforError } from './parfor-data.js';
 import { formatValue } from '../runtime/format.js';
+import { isStruct, deepElementCount, MAX_SNAPSHOT_DEPTH } from '../runtime/struct.js';
 import { resolveBreakpoints } from './debug.js';
 import { createFileSession } from './files-session.js';
 import { localizeError, localizeWarning } from '../messages/index.js';
@@ -41,6 +42,8 @@ const isMatrix = (v) => v !== null && typeof v === 'object' && v.type === 'matri
 function elementCount(v) {
   if (isMatrix(v)) return v.rows * v.cols;
   if (typeof v === 'string') return v.length;
+  // basta saber se passa do maior limite; uma estrutura mais funda que MAX_SNAPSHOT_DEPTH conta como acima dele (Infinity)
+  if (isStruct(v)) return deepElementCount(v, MAX_SNAPSHOT_ELEMENTS, MAX_SNAPSHOT_DEPTH);
   return 1;
 }
 
@@ -50,11 +53,30 @@ function classOfValue(v) {
   if (typeof v === 'string') return 'char';
   if (v && v.type === 'sys') return 'sys';
   if (v && v.type === 'function') return 'function';
+  if (isStruct(v)) return 'struct';
   return 'unknown';
 }
 
-/** Cópia estruturalmente clonável de um valor (matrizes copiadas; valores opacos viram `null`). */
-export function snapshotValue(v, copy = true) {
+/**
+ * Cópia estruturalmente clonável de um valor (matrizes copiadas; valores opacos viram `null`). Uma estrutura com mais de
+ * MAX_SNAPSHOT_DEPTH níveis também vira `null` (fica de fora, como um valor opaco): a recursão daqui, e a do postMessage, ficam limitadas.
+ */
+export function snapshotValue(v, copy = true, depth = 0) {
+  if (isStruct(v)) {
+    if (depth >= MAX_SNAPSHOT_DEPTH) return null;
+    // campo a campo: uma estrutura com um valor opaco (função) fica toda de fora, como uma variável que é função
+    const elems = [];
+    for (const m of v.elems) {
+      const e = new Map();
+      for (const [f, x] of m) {
+        const c = snapshotValue(x, copy, depth + 1);
+        if (c === null && x !== null) return null;
+        e.set(f, c);
+      }
+      elems.push(e);
+    }
+    return { type: 'struct', rows: v.rows, cols: v.cols, fields: [...v.fields], elems };
+  }
   if (isMatrix(v)) {
     return copy ? { ...v, re: v.re.slice(), im: v.im ? v.im.slice() : null } : { ...v };
   }
@@ -64,7 +86,7 @@ export function snapshotValue(v, copy = true) {
 
 /** Resumo de um valor grande: {size, class, complex, min, max, first}. */
 export function summarizeValue(v) {
-  const size = isMatrix(v) ? [v.rows, v.cols] : typeof v === 'string' ? (v.length ? [1, v.length] : [0, 0]) : [1, 1];
+  const size = isMatrix(v) || isStruct(v) ? [v.rows, v.cols] : typeof v === 'string' ? (v.length ? [1, v.length] : [0, 0]) : [1, 1];
   const out = { size, class: classOfValue(v), complex: isMatrix(v) && v.im !== null, min: null, max: null, first: [] };
   if (isMatrix(v)) {
     const { re, im } = v;
@@ -82,6 +104,8 @@ export function summarizeValue(v) {
     out.first = [v.slice(0, 50)];
   } else if (out.class === 'function') {
     out.text = typeof v.text === 'string' ? v.text : '@';
+  } else if (out.class === 'struct') {
+    out.fields = v.fields.slice(0, 50);
   }
   return out;
 }
@@ -194,6 +218,7 @@ export class Conductor {
     this.timeFlush = false; // modo rápido: a saída é descarregada por tempo (a cada flushMs), não por instrução
     this.rt = o.rt || null; // runtime (módulo ou objeto congelado); sem ele o condutor não instala canais
     this.parfor = o.parfor || (() => Promise.reject(parforError('parfor execution is unavailable')));
+    this.evlm = o.evlm || null; // simulate/validate: pedido à página (runtime-worker.js -> exec/evlm-host.js)
     this.fileCfg = o.files || null; // sessão de arquivos da execução ({files, folder, problems}); ver runtime/files.js
     this.fileSess = null; // sessão de arquivos da execução em curso (files-session.js)
     this.filesSentAt = -Infinity; // instante do último `files-out` (envio parcial limitado por tempo)
@@ -255,6 +280,7 @@ export class Conductor {
     const self = this;
     return {
       parfor: (...args) => self.parfor(...args),
+      ...(self.evlm ? { evlm: (req) => self.evlm(req) } : {}),
       env: self.env,
       decls: self.decls,
       get format() { return self.format; },

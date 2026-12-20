@@ -109,7 +109,7 @@ function* uf_<nome>(rt, io, nargout, args) { ... }        // uma por função lo
 - O validador do JavaScript emitido permite `env` inteiro apenas na assinatura de `main`, rejeita deslocamentos de bits e aceita `yield` de depuração em pontos de pausa, delegação ou `io.parfor`. A expressão de sequência e o retorno de listas continuam permitidos, pois o gerador os utiliza. A geração controlada continua sendo a defesa principal; o validador é uma verificação adicional, não um parser JavaScript completo.
 - Antes de cada instrução, `yield (ln = <linha>)`. Cada gerador fica num `try/catch` que chama `rt.atLine(e, ln, função)`: o quadro mais interno define a linha do erro.
 - Funções do registro pedidas como valor: `rt.callFunction(nome, args, nargout)`; como instrução: `rt.callStmt(nome, args, io)`, que aplica as regras de [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md) ("Integração com o executor"): `toc` sem saída escreve `Elapsed time is X seconds.`, os valores de `tic`, `rng`, `fprintf`, `warning`, `error` e `assert` são descartados, e funções sem saída (`disp`, `clc`...) não criam `ans`. Pedir valor de função sem saída dá `noOutput`. Funções do usuário: `yield* uf_x(...)`; valores de função: `yield* rt.indexOrCall(...)`.
-- Campos: `G.num` vira `rt.getField(G, "num")`, que só aceita sistemas e usa `sysProperty`; em outros valores é `fieldAccess` (structs estão fora da v1).
+- Campos: `G.num` vira `rt.getField(G, "num")`, que lê o campo de uma estrutura 1×1 ou a propriedade de um sistema (`sysProperty`); em outros valores é `fieldAccess`. Um alvo com campo (`r.a.b(3) = v`, `s(k).a = v`) vira `v_r = rt.setPath(v_r, ["a", "b", t1], v)`, com os índices de cada parêntese num temporário avaliado antes do valor; um parêntese com `end` lê antes o que ele indexa com `rt.peekPath` (ver SCRIPT-RUNTIME.md, "Estruturas").
 - Valores de função (`@sin`, `@minhaFuncao`, `@(x) x.^2`): `{type: 'function', name, text, call, callSync}`. `call` é gerador (permite passo a passo); `callSync` roda até o fim e é usado por `ode45`, `ode23`, `fzero`, `fsolve`, `integral`, `fminsearch` e `fminbnd`. Funções anônimas capturam por valor as variáveis usadas no momento da criação.
 - Exibição e publicação seguem a seção 9: `io.display` sem `;`, `ans` para expressões, `io.publish` em `disp(x)`/`print(x)` no escopo do script. Uma variável sozinha (`x`) é exibida com o próprio nome e não altera `ans`, como no MATLAB. **Só as variáveis exibidas são publicadas no painel do workspace** (decisão do autor): o `;` serve também para não encher o painel com variáveis auxiliares que não precisam ser acompanhadas. Todas continuam no workspace da sessão: a linha de comando, a execução seguinte e `who` enxergam todas.
 - Declarações: `io.decls` guarda os registros de `decl.js`; toda atribuição a variável declarada passa por `rt.checkAssign`.
@@ -440,6 +440,50 @@ Eixos com `dim3` (criados por `plot3`, `scatter3`, `surf`, `mesh`, `zlabel`, `zl
 - **Interação:** arrastar gira; roda ou pinça dá zoom; duplo clique restaura; com foco, setas giram 5°, `+`/`-` dão zoom e `Home` restaura; hover mostra o vértice mais próximo (x, y, z) e, com o Modo datatip ligado, o clique o fixa (Esc remove). Menu da figura, Grade, Legenda, Ampliar, nova janela, PNG e SVG funcionam; PNG e SVG usam o SVG próprio (`standaloneSvg`/`composeFigureSvg`). Redesenho por `requestAnimationFrame`; tema claro/escuro, `forced-colors` e alvos de 44 px seguem o restante do painel.
 - **Limitações:** sem iluminação (`light`/`camlight`) nem `surfc`/`contour3`/`waterfall`/`trisurf`; ordenação do pintor aproxima a oclusão (faces que se cortam podem se sobrepor de forma imperfeita); no celular o rótulo Z pode encostar na borda; em figuras mistas os eixos 2-D não têm datatip fixo por clique nem "Inserir datatip aqui".
 - **Desempenho medido** (Chrome sem interface em CPU lenta, `--only-3d`): 50×50 faces cerca de 13-20 ms por quadro completo; 200×200 faces (40000 faces, 2,3 MB de SVG) cerca de 210-290 ms por quadro completo e 75-110 ms por quadro durante o arrasto (LOD). A meta de 60 fps vale para 50×50; 200×200 é aceitável (arrasto fluido por LOD).
+
+## Chamadas que esperam (`simulate`, `validate`)
+
+`simulate` e `validate` (runtime/fn-evlm.js) devolvem o resultado depois: o Worker do script manda `{type: 'evlm', id, op, text, values,
+lang}` à página, que responde `{type: 'evlm-result', id, result | error}` (exec/evlm-host.js compila e simula no Worker do Fast Sim,
+com os Float64Array transferidos sem cópia). O tradutor (`translate/async.js`) marca as funções do usuário que chamam uma delas, direto
+ou por outra função marcada, e gera:
+
+- **Depuração:** `(yield rt.callAsync("simulate", [...], 1, io))`. O condutor recebe a promessa, espera e retoma o gerador com o valor
+  (ou com o erro, que sai na linha da chamada). As funções do usuário já são geradores: a espera atravessa `yield*` sem mudança.
+- **Rápido:** `(await rt.callAsync(...))`, e só as funções marcadas viram `async function uf_x`, chamadas com `(await uf_x(...))`; as
+  demais continuam síncronas e com a mesma velocidade. `main` fica `async` quando chama uma delas (como já ficava com `parfor`).
+- **Pedido adiado.** `rt.callAsync` monta o pedido (lê o arquivo e confere os valores, com o erro na linha da chamada) e devolve um
+  thenable adiado: o pedido à página (`io.evlm`) só sai quando alguém o espera (o `await` do rápido, o condutor da depuração ao
+  receber o `yield`). Quem chama sem esperar (`callSync`, por `ode45`, `integral`, `arrayfun`) reconhece o pedido adiado e recusa com
+  `asyncInSyncCall` antes de qualquer simulação; o mesmo vale para um valor de função que espera criado no rápido (`call` rende um
+  pedido adiado, `callSync` recusa direto).
+- **Otimização:** `fminsearch`, `fminbnd` e `fzero` rodam como gerador (a entrada do registro tem `steps(args)`, que rende cada
+  avaliação como `{fn, args}` e recebe a primeira saída; o algoritmo é o mesmo de `fn`, que conduz o gerador com `callSync`). Na
+  depuração elas sempre são chamadas por `(yield* rt.callSteps(...))`: cada avaliação roda o gerador da função do usuário como
+  `callSync` (pausas e linhas ignoradas), mas um pedido adiado sobe ao condutor. No rápido, `translate/async.js` marca o que espera:
+  - a anônima cujo corpo espera vira `rt.makeAnonAsync(..., async function (...) {...})`, o `@f` de uma função que espera vira
+    `rt.userHandleAsync(...)`, e uma variável que recebeu uma delas no mesmo escopo também conta;
+  - a chamada de otimizador cujo primeiro argumento é uma delas vira `(await rt.callStepsAsync(...))`, e a da variável
+    `(await rt.indexOrCallAwait(...))`;
+  - uma função que só espera quando recebe uma função que espera num parâmetro (`function R = otimiza(f)` com `fminbnd(f, ...)`,
+    inclusive passando-a adiante a outra função ou capturando-a numa anônima) ganha uma segunda versão, `async function
+    ufw_otimiza`, gerada só quando alguma chamada a usa: `otimiza(@custo)` chama `(await ufw_otimiza(...))`, e `otimiza(@(x) x^2)`
+    continua chamando a `uf_otimiza` síncrona, com a mesma velocidade de antes. Uma função que já espera por natureza (chama
+    `simulate`/`validate`) só tem a versão `async`; nela, um parâmetro é tratado como função que espera quando alguma chamada lhe passa
+    uma (assim `x(2)` numa matriz recebida continua síncrono).
+
+  Os pontos avaliados são os mesmos nos dois modos e iguais aos do caminho síncrono.
+- O validador do código emitido aceita `yield`/`await` só nessas formas, e `async` só em `main`, em `uf_x`/`ufw_x` marcadas e na
+  anônima de `rt.makeAnonAsync`.
+- Um valor de função que espera e chega a quem chama sem esperar (`ode45`, `integral`, `arrayfun`; no rápido, também uma função
+  guardada onde a tradução não acompanha, como um campo de estrutura) dá `asyncInSyncCall` sem começar a simulação: na linha do
+  `simulate` na depuração, na da chamada no rápido. Um handle para `simulate`/`validate` (`@simulate`) é `asyncHandle` na tradução do
+  rápido e `asyncOnly` na depuração.
+- **Stop** durante uma otimização encerra o Worker do script e o de simulação; uma resposta atrasada do Worker de simulação encerrado
+  não chega a ninguém, e a execução seguinte cria outro.
+- `simulate`/`validate` dentro de `parfor` (direto ou numa função chamada) é `parforWaits` na tradução: a iteração roda num Worker de
+  cálculo, sem o simulador da página. Pendência registrada em docs/evlm/PLANO.md (etapa 8), para uma PR própria.
+- Pausa durante uma simulação vale quando ela devolve; Stop encerra também o Worker de simulação.
 
 ## Testes
 

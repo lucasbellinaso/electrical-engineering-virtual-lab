@@ -397,6 +397,7 @@ export const PHRASES = {
   "um texto": ["a text","un texto"],
   "um sistema": ["a system","un sistema"],
   "uma função": ["a function","una función"],
+  "uma estrutura": ["a structure","una estructura"],
   "um valor desconhecido": ["an unknown value","un valor desconocido"],
   "este valor": ["this value","este valor"],
   "valores complexos": ["complex values","valores complejos"],

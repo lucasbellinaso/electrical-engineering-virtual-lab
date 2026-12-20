@@ -104,8 +104,12 @@ function tokenize(code, problems) {
   return { tokens, lineAt };
 }
 
-export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {}) {
+// Chamadas do runtime que o modo rápido espera com await (translate/async.js).
+const AWAITED_RT = new Set(['callAsync', 'callStepsAsync', 'indexOrCallAwait']);
+
+export function validateGenerated(code, { allowedRt = null, mode = 'debug', asyncFunctions = [] } = {}) {
   const fast = mode === 'fast';
+  const waiting = new Set(asyncFunctions); // modo rápido: as funções uf_x que esperam (translate/async.js); só elas podem ser async
   const problems = [];
   if (typeof code !== 'string') return { ok: false, problems: [{ message: 'código não é texto', index: 0, line: 1 }] };
   const allowRt = allowedRt ? new Set(allowedRt) : null;
@@ -280,15 +284,23 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
             && ['{', '}', ';'].some(x => isPunct(prev, x));
           const parfor = isPunct(prev, '=') && /^t\d+$/.test(T(k - 2).value) && next.value === 'io'
             && isPunct(T(k + 2), '.') && T(k + 3).value === 'parfor' && isPunct(T(k + 4), '(');
-          if (!pause && !parfor && !isPunct(next, '*')) bad("'yield' só com ponto de pausa, parfor ou delegação", t);
+          const waits = isPunct(prev, '(') && next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'callAsync' && isPunct(T(k + 4), '(');
+          if (!pause && !parfor && !waits && !isPunct(next, '*')) bad("'yield' só com ponto de pausa, parfor, rt.callAsync ou delegação", t);
         }
-        if (v === 'async' && !(fast && prev.value === 'export' && next.value === 'function' && T(k+2).value === 'main')) bad('async somente em main do modo rápido', t);
-        if (v === 'await' && !(fast && next.value === 'io' && T(k+2).value === '.' && T(k+3).value === 'parfor')) bad('await somente em io.parfor', t);
+        // anônima que espera: só como 3.º argumento de rt.makeAnonAsync(texto, n, async function (...
+        const asyncAnon = next.value === 'function' && isPunct(T(k + 2), '(') && isPunct(prev, ',') && T(k - 2).type === 'num'
+          && isPunct(T(k - 3), ',') && isPunct(T(k - 5), '(') && T(k - 6).value === 'makeAnonAsync' && isPunct(T(k - 7), '.') && T(k - 8).value === 'rt';
+        const asyncFn = next.value === 'function' && ((prev.value === 'export' && T(k + 2).value === 'main') || (prev.value !== 'export' && waiting.has(T(k + 2).value)) || asyncAnon);
+        if (v === 'async' && !(fast && asyncFn)) bad('async somente em main, numa função uf_ do modo rápido ou em rt.makeAnonAsync', t);
+        const awaited = (next.value === 'io' && T(k + 2).value === '.' && T(k + 3).value === 'parfor')
+          || (isPunct(prev, '(') && next.value === 'rt' && isPunct(T(k + 2), '.') && AWAITED_RT.has(T(k + 3).value) && isPunct(T(k + 4), '('))
+          || (isPunct(prev, '(') && waiting.has(next.value) && isPunct(T(k + 2), '('));
+        if (v === 'await' && !(fast && awaited)) bad('await somente em io.parfor, rt.callAsync, rt.callStepsAsync, rt.indexOrCallAwait ou numa função uf_', t);
         if (v === 'export' && !(next.type === 'word' && (next.value === 'function' || (fast && next.value === 'async')))) bad("'export' só antes de function", t);
         if (v === 'function' && fast) {
           // Modo rápido: só funções comuns: function main(, function uf_x( ou function ( dos corpos anônimos.
-          const named = next.type === 'word' && (next.value === 'main' || /^uf_[A-Za-z0-9_]+$/.test(next.value)) && isPunct(T(k + 2), '(');
-          const anon = isPunct(next, '(') && isPunct(prev, ',');
+          const named = next.type === 'word' && (next.value === 'main' || /^ufw?_[A-Za-z0-9_]+$/.test(next.value)) && isPunct(T(k + 2), '(');
+          const anon = isPunct(next, '(') && (isPunct(prev, ',') || (prev.value === 'async' && isPunct(T(k - 2), ',')));
           if (!named && !anon) bad("'function' só como function main(, function uf_x( ou function ( anônima", t);
         } else {
           // Só geradores: function* main, function* uf_x ou function* (...) das funções anônimas.
@@ -305,7 +317,7 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
         if(!definition&&!exit)bad('invalid external script label',t);
         continue;
       }
-      if (BARE.has(v) || /^uf_[A-Za-z0-9_]+$/.test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v) || (fast && /^a\d+$/.test(v))) {
+      if (BARE.has(v) || (fast ? /^ufw?_[A-Za-z0-9_]+$/ : /^uf_[A-Za-z0-9_]+$/).test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v) || (fast && /^a\d+$/.test(v))) {
         if (v === 'env') {
           // O workspace inteiro aparece apenas na assinatura main(rt, env, io); usos no corpo são indexados.
           const signature = isPunct(prev, ',') && T(k - 2).value === 'rt' && isPunct(T(k - 3), '(')
