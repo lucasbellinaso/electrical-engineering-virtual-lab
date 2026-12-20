@@ -269,6 +269,8 @@ export function createNetwork(spec) {
     addOutput({ name: `${r.id}.i`, kind: 'ielem', el: r });
     addOutput({ name: `${r.id}.v`, kind: 'v', a: r.a, b: r.b });
   }
+  // Terminal current of every inductor, positive a -> b: iL (the state, probe `type:'i'`) plus the current of the parallel resistance, vL/Rpar (equal to iL without `rpar`)
+  for (const l of Ls) addOutput({ name: `${l.id}.iTerminal`, kind: 'ielem', el: l, term: true });
   const nrOut = NRs.map((r) => ({ volt: outputIndex.get(`${r.id}.v`), si: r.si, tbl: r.tbl }));
   const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, sw: d.igbt ? swIndexOf.get(d.id) : -1, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
   const varDev = dioList.filter((d) => d.tvar), nvar = varDev.length, varIndexOf = new Map(varDev.map((d, k) => [d.id, k]));
@@ -420,7 +422,7 @@ export function createNetwork(spec) {
         const dv = () => { const va = V(e.a), vb = V(e.b); return va.map((x, c) => x - vb[c]); };
         switch (e.kind) {
           case 'R': { const d = dv(); for (let c = 0; c < ncol; c++) r[c] = e.g * d[c]; break; }
-          case 'L': r[lIndex.get(e.id)] = 1; break;
+          case 'L': { r[lIndex.get(e.id)] = 1; if (o.term && e.gpar) { const d = dv(); for (let c = 0; c < ncol; c++) r[c] += e.gpar * d[c]; } break; }
           case 'C': { const z = Z[nn + Vs.length + cIndex.get(e.id)]; for (let c = 0; c < ncol; c++) r[c] = z[c]; break; }
           case 'V': { const z = Z[nn + vIndex.get(e.id)]; for (let c = 0; c < ncol; c++) r[c] = z[c]; break; }
           case 'E': case 'H': { const z = Z[nn + Vs.length + nC + vdepIndex.get(e.id)]; for (let c = 0; c < ncol; c++) r[c] = z[c]; break; }
