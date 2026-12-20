@@ -140,19 +140,26 @@ F = fillmissing(Medidas, 'linear', 'SamplePoints', Medidas.t);       % 'EndValue
 ~~~
 
 - **Ausente:** NaN num número (real ou complexo) e `''` numa célula de textos; lógicos e estruturas nunca são ausentes.
-- **groupsummary:** uma linha por combinação das variáveis de grupo (números ou lógicos de uma coluna, ou textos), na ordem
-  crescente de `sortrows`, com `GroupCount` e uma variável `método_dado` por método (`mean`, `sum`, `min`, `max`, `range`,
+- **groupsummary:** uma linha por combinação das variáveis de grupo (números ou lógicos de uma coluna, ou textos), em ordem
+  lexicográfica estável, a 1.ª variável sendo a chave principal (a mesma comparação de `sortrows`), com `GroupCount` e uma variável `método_dado` por método (`mean`, `sum`, `min`, `max`, `range`,
   `median`, `std`, `var`, `nnz`, `nummissing`) e variável de dados (números e lógicos; sem dados, todas as numéricas que não são
-  grupo). Os métodos ignoram os NaN; um grupo só com NaN dá NaN (0 em `sum` e `nnz`). Um valor ausente na chave forma um grupo
+  grupo). Os métodos ignoram os NaN; um grupo só com NaN dá NaN (0 em `sum` e `nnz`). `min`, `max` e `range` percorrem os valores em um
+  laço (grupos de milhões de linhas); `mean`, `median`, `var` e `std` não estouram sem necessidade (`mean` de `[1e308 1e308]`
+  é `1e308`, `std` de `[-1e308 1e308]` é `1.4142135623730951e308`); só a variância que não cabe no double, e a soma, dão
+  `Inf`. `var` e `std` com `Inf` dão NaN. Os nomes de saída (`GroupCount`, `método_dado`) são cortados em 63 caracteres e,
+  se repetirem, ganham `_1`, `_2`… Um valor ausente na chave forma um grupo
   próprio, no fim; `'IncludeMissingGroups', false` o tira. Uma tabela sem linhas dá zero grupos com o esquema completo.
 - **join:** acrescenta a `A` as variáveis de `B` da linha com a mesma chave, mantendo a ordem e as repetições de `A`. Chave padrão:
   as variáveis de mesmo nome; `'Keys'`, ou `'LeftKeys'` com `'RightKeys'`, escolhem. Cada chave de `A` precisa existir em `B`,
-  e as de `B` não se repetem; o erro mostra a chave e a linha. Uma variável que não é chave e existe dos dois lados ganha os
-  sufixos `_left` e `_right` (o MATLAB usa os nomes das tabelas).
+  e as de `B` não se repetem; o erro mostra a chave e a linha. Chaves compostas não colidem (texto com separadores ou NUL);
+  chave ausente (NaN ou `''`) não combina com nada, nem com outra ausente (erro se estiver em `A`); texto e número não se
+  juntam. Uma variável que não é chave e existe dos dois lados ganha os
+  sufixos `_left` e `_right` (o MATLAB usa os nomes das tabelas), cortando o nome para caber em 63 caracteres e numerando se
+  o resultado já existir.
 - **rmmissing:** tira as linhas com algum ausente (num vetor, os elementos); `'MinNumMissing', n` e `'DataVariables'`. A 2.ª saída
-  marca as linhas tiradas.
+  marca as linhas tiradas, com a orientação do vetor (linha para vetor linha, coluna nos demais casos).
 - **fillmissing:** coluna a coluna, `'constant'` v, `'previous'`, `'next'`, `'nearest'` (empate: o seguinte) ou `'linear'` (pela
-  posição ou por `'SamplePoints'`, crescente). `'EndValues'`: `'extrap'` (padrão: o método também nas pontas; `linear` prolonga a
+  posição ou por `'SamplePoints'`, finito e crescente; a interpolação não estoura, e `[-1e308 NaN 1e308]` dá `0` no meio). `'EndValues'`: `'extrap'` (padrão: o método também nas pontas; `linear` prolonga a
   reta dos dois pontos mais próximos), `'none'`, `'previous'`, `'next'` ou um número. Texto só com `'constant'` e um texto,
   `'previous'`, `'next'` e `'nearest'`; complexo é recusado. A 2.ª saída marca o que foi preenchido.
 
@@ -178,7 +185,13 @@ U = retime(Cmd, Med.Time, 'previous');                            % comando disc
   - tempos repetidos: erro, que diz o instante, até que `'RepeatedTimes'` diga `'first'`, `'last'`, `'mean'` ou `'step'`. Com
     `'step'` o instante repetido é um degrau, com o valor de antes e o de depois: a interpolação não o atravessa, e no instante vale
     o de depois. É a forma de não interpolar através de uma descontinuidade.
-  - base nova: um vetor crescente, `'regular'` com `'TimeStep'` ou `'SampleRate'` (do primeiro ao último instante); em
+    Na agregação (`mean`, `sum`, `min`, `max`, `count`) a opção vale quando dita (`'error'` recusa; `'first'`, `'last'` e `'mean'`
+    reduzem o grupo a uma amostra); sem ela, todas as amostras contam, como em `'step'`.
+  - robustez: a interpolação usa pesos quando `yb - ya` ou a distância entre instantes estouram (`[-1e308 1e308]` dá `0` no meio),
+    e `mean`, `min`, `max` e `sum` vêm de `robust-stats.js` (sem `Math.max(...x)`, que estoura a pilha com centenas de milhares de
+    amostras).
+  - base nova: um vetor crescente, `'regular'` com `'TimeStep'` ou `'SampleRate'` (do primeiro ao último instante); um instante gerado
+    que difere de um instante dos dados por menos de `1e-9 * TimeStep` (erro de `0.1 * 3`) passa a ser o do dado, e a última amostra não se perde; em
     `synchronize`, também `'union'` (padrão), `'intersection'`, `'first'` e `'last'`. Os tempos dos dados precisam estar em ordem
     crescente (`sortrows(TT)`). Nomes repetidos entre timetables ganham `_1`, `_2`.
 - **Verificação** (`tests/script-timetable.test.mjs`): duas bases conhecidas (seno a 100 Hz e cosseno a 1/0,013 Hz) alinhadas com

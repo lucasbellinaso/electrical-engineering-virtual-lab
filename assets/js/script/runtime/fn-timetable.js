@@ -18,6 +18,7 @@ import { isMatrix, makeMatrix, toMatrix, canon } from './value.js';
 import { isTable, isTimetable, asTimetable, makeTable, columnKind } from './table.js';
 import { isCell, cellTexts } from './cell-core.js';
 import { isStruct } from './struct.js';
+import { extent, meanOf, plainSum, gap, lerp } from './robust-stats.js';
 
 function options(args, start, allowed, f) {
   const out = {};
@@ -108,7 +109,7 @@ const AGG = ['mean', 'sum', 'min', 'max', 'count'];
  * Amostras de uma subcoluna preparadas pela política de tempos repetidos: {t, left, right} com tempos únicos crescentes; `left` é o
  * valor que vale à esquerda do instante (antes do degrau) e `right` no instante e depois.
  */
-function prepare(time, y, repeated, f) {
+function prepare(time, y, repeated) {
   const n = time.length, t = [], left = [], right = [];
   for (let i = 0; i < n;) {
     let j = i + 1;
@@ -118,7 +119,7 @@ function prepare(time, y, repeated, f) {
       const group = Array.from(y.subarray(i, j));
       if (repeated === 'first') { left.push(group[0]); right.push(group[0]); }
       else if (repeated === 'last') { left.push(group.at(-1)); right.push(group.at(-1)); }
-      else if (repeated === 'mean') { const g = group.filter((x) => !Number.isNaN(x)); const m = g.length ? g.reduce((a, b) => a + b, 0) / g.length : NaN; left.push(m); right.push(m); }
+      else if (repeated === 'mean') { const m = meanOf(Float64Array.from(group.filter((x) => !Number.isNaN(x)))); left.push(m); right.push(m); }
       else { left.push(group[0]); right.push(group.at(-1)); } // step
     } else { left.push(y[i]); right.push(y[i]); }
     t.push(time[i]);
@@ -139,7 +140,7 @@ function interpolate(s, q, method, endValues, constant) {
     if (method === 'linear') {
       if (n < 2) return right[0];
       const [a, b] = q < t[0] ? [0, 1] : [n - 2, n - 1];
-      return right[a] + (left[b] - right[a]) * (q - t[a]) / (t[b] - t[a]);
+      return lerp(right[a], left[b], t[a], t[b], q);
     }
     if (method === 'previous') return q > t[n - 1] ? right[n - 1] : NaN;
     if (method === 'next') return q < t[0] ? left[0] : NaN;
@@ -153,25 +154,33 @@ function interpolate(s, q, method, endValues, constant) {
   const a = lo, b = lo + 1;
   if (method === 'previous') return right[a];
   if (method === 'next') return left[b];
-  if (method === 'nearest') return q - t[a] < t[b] - q ? right[a] : left[b];
-  return right[a] + (left[b] - right[a]) * (q - t[a]) / (t[b] - t[a]); // linear, sem atravessar degraus (right/left)
+  if (method === 'nearest') return gap(t[a], q) < gap(q, t[b]) ? right[a] : left[b];
+  return lerp(right[a], left[b], t[a], t[b], q); // linear, sem atravessar degraus (right/left)
 }
 
-/** Agregação por intervalo [q(i), q(i+1)); o último intervalo tem a largura do anterior (ou fecha em q(end) com um só instante). */
-function aggregate(time, y, q, method) {
+/**
+ * Agregação por intervalo [q(i), q(i+1)); o último intervalo tem a largura do anterior (ou fecha em q(end) com um só instante).
+ * Tempos repetidos seguem 'RepeatedTimes' quando dito: 'error' recusa, 'first'/'last'/'mean' reduzem cada grupo a uma amostra e 'step'
+ * mantém todas as amostras (cada uma entra no intervalo do seu instante). Sem a opção, todas as amostras contam (como 'step').
+ */
+function aggregate(time, y0, q, method, repeated) {
+  let t = time, y = y0;
+  if (repeated !== 'step') { const s = prepare(time, y0, repeated); t = Float64Array.from(s.t); y = Float64Array.from(s.right); }
   const out = new Float64Array(q.length);
   const edge = (i) => (i + 1 < q.length ? q[i + 1] : q.length > 1 ? q[i] + (q[i] - q[i - 1]) : q[i]);
   let k = 0;
   for (let i = 0; i < q.length; i++) {
-    const a = q[i], b = edge(i), vals = [];
-    while (k < time.length && time[k] < a) k++;
-    let j = k;
-    while (j < time.length && (time[j] < b || (q.length === 1 && time[j] === a))) { if (!Number.isNaN(y[j])) vals.push(y[j]); j++; }
-    if (method === 'count') out[i] = vals.length;
-    else if (method === 'sum') out[i] = vals.reduce((s, x) => s + x, 0);
-    else if (!vals.length) out[i] = NaN;
-    else if (method === 'mean') out[i] = vals.reduce((s, x) => s + x, 0) / vals.length;
-    else out[i] = method === 'min' ? Math.min(...vals) : Math.max(...vals);
+    const a = q[i], b = edge(i);
+    while (k < t.length && t[k] < a) k++;
+    let j = k, count = 0;
+    const vals = new Float64Array(Math.max(0, t.length - k));
+    while (j < t.length && (t[j] < b || (q.length === 1 && t[j] === a))) { if (!Number.isNaN(y[j])) vals[count++] = y[j]; j++; }
+    const v = vals.subarray(0, count);
+    if (method === 'count') out[i] = count;
+    else if (method === 'sum') out[i] = plainSum(v);
+    else if (!count) out[i] = NaN;
+    else if (method === 'mean') out[i] = meanOf(v);
+    else out[i] = extent(v)[method === 'min' ? 0 : 1];
   }
   return out;
 }
@@ -184,15 +193,15 @@ function policy(opts, f) {
     else if (typeof e === 'string' && ['none', 'extrap'].includes(e.toLowerCase())) endValues = e.toLowerCase();
     else bad(f, "EndValues deve ser 'none', 'extrap' ou um número.");
   }
-  let repeated = 'error';
+  let repeated = 'error', repeatedGiven = false;
   if ('repeatedtimes' in opts) {
     const r = typeof opts.repeatedtimes === 'string' ? opts.repeatedtimes.toLowerCase() : '';
     if (!['error', 'first', 'last', 'mean', 'step'].includes(r)) bad(f, "RepeatedTimes deve ser 'error', 'first', 'last', 'mean' ou 'step'.");
-    repeated = r;
+    repeated = r; repeatedGiven = true;
   }
   let constant = NaN;
   if ('constant' in opts) { if (typeof opts.constant !== 'number') bad(f, 'Constant deve ser um número.'); constant = opts.constant; }
-  return { endValues, repeated, constant };
+  return { endValues, repeated, repeatedGiven, constant };
 }
 
 function methodOf(v, f) {
@@ -201,8 +210,27 @@ function methodOf(v, f) {
   return m;
 }
 
+/**
+ * Encaixa a base regular nos instantes originais: um instante gerado por t0 + i * dt que difere de um instante dos dados por menos de
+ * 1e-9 * dt (erro de arredondamento do passo, como 0.1 * 3 = 0.30000000000000004 contra 0.3) passa a ser esse instante, e não cai
+ * fora do último dado por 1 ulp. `grids`: vetores crescentes de instantes dos dados.
+ */
+function snapToTimes(q, dt, grids) {
+  const tol = 1e-9 * dt;
+  for (let i = 0; i < q.length; i++) {
+    let best = q[i], bestD = tol;
+    for (const t of grids) {
+      let lo = 0, hi = t.length; // primeiro índice com t[idx] >= q[i]
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (t[mid] < q[i]) lo = mid + 1; else hi = mid; }
+      for (const idx of [lo - 1, lo]) if (idx >= 0 && idx < t.length && Math.abs(t[idx] - q[i]) <= bestD) { bestD = Math.abs(t[idx] - q[i]); best = t[idx]; }
+    }
+    q[i] = best;
+  }
+  return q;
+}
+
 /** Nova base de tempo: vetor crescente, ou 'regular' com 'TimeStep'/'SampleRate' entre o primeiro e o último instante. */
-function newBasis(spec, opts, span, f) {
+function newBasis(spec, opts, span, f, grids = []) {
   if (typeof spec === 'string') {
     if (spec.toLowerCase() !== 'regular') return null;
     if (('timestep' in opts) === ('samplerate' in opts)) bad(f, "'regular' pede 'TimeStep' ou 'SampleRate'.");
@@ -210,7 +238,7 @@ function newBasis(spec, opts, span, f) {
     const [a, b] = span;
     if (!Number.isFinite(a)) return new Float64Array(0);
     const n = Math.floor((b - a) / dt * (1 + 1e-12) + 1e-9) + 1;
-    return regular(a, dt, n);
+    return snapToTimes(regular(a, dt, n), dt, grids);
   }
   const q = realVector(spec, f, 'a nova base de tempo');
   for (let i = 1; i < q.length; i++) if (!(q[i] > q[i - 1])) bad(f, 'a nova base de tempo deve ser crescente, sem repetições.');
@@ -233,9 +261,9 @@ function retimeColumns(TT, q, method, pol, f) {
     const out = makeMatrix(q.length, m.cols);
     for (let col = 0; col < m.cols; col++) {
       const y = m.re.subarray(col * m.rows, (col + 1) * m.rows);
-      if (AGG.includes(method)) out.re.set(aggregate(time, y, q, method), col * q.length);
+      if (AGG.includes(method)) out.re.set(aggregate(time, y, q, method, pol.repeatedGiven ? pol.repeated : 'step'), col * q.length);
       else {
-        const s = prepare(time, y, pol.repeated, f);
+        const s = prepare(time, y, pol.repeated);
         for (let i = 0; i < q.length; i++) out.re[col * q.length + i] = interpolate(s, q[i], method, pol.endValues, pol.constant);
       }
     }
@@ -253,7 +281,7 @@ function retime(args) {
   if (k < args.length && typeof args[k] === 'string' && !RETIME_OPTS.includes(args[k].toLowerCase())) method = methodOf(args[k++], f);
   const opts = options(args, k, RETIME_OPTS, f);
   const time = timesOf(TT);
-  const q = newBasis(args[1], opts, [time[0], time[time.length - 1]], f);
+  const q = newBasis(args[1], opts, [time[0], time[time.length - 1]], f, [time]);
   if (!q) bad(f, "a nova base de tempo deve ser um vetor crescente ou 'regular'.");
   if (method === 'fillwithconstant' && !('constant' in opts)) bad(f, "'fillwithconstant' pede 'Constant', c.");
   const pol = policy(opts, f);
@@ -287,7 +315,7 @@ function synchronize(args) {
     else {
       const all = times.filter((t) => t.length);
       const span = all.length ? [Math.min(...all.map((t) => t[0])), Math.max(...all.map((t) => t[t.length - 1]))] : [NaN, NaN];
-      q = newBasis('regular', opts, span, f);
+      q = newBasis('regular', opts, span, f, all);
     }
   } else q = newBasis(basis, opts, [0, 0], f);
   if (method === 'fillwithconstant' && !('constant' in opts)) bad(f, "'fillwithconstant' pede 'Constant', c.");
