@@ -90,7 +90,13 @@ export function analyzeAsync(ast, info, mode) {
       }
       if (n.type === 'CallOrIndex' && n.callee.type === 'Ident') {
         const k = info.call.get(n);
-        if ((k === 'builtin' && ASYNC_FUNCTIONS.has(n.callee.name)) || (k === 'func' && functions.has(n.callee.name))) found = true;
+        if (k === 'func' && functions.has(n.callee.name)) {
+          found = true;
+          // função que espera por natureza recebendo uma função que espera num parâmetro que importa: esse parâmetro passa a ser
+          // tratado, dentro dela, como função que espera (asyncSeeds)
+          const idx = paramWaits.get(n.callee.name);
+          if (record && idx) n.args.forEach((a, i) => { if (idx.has(i) && fnValueWaits(a, vars)) record.seeds.push([n.callee.name, i]); });
+        } else if (k === 'builtin' && ASYNC_FUNCTIONS.has(n.callee.name)) found = true;
         else if (k === 'func') { if (variantCallWaits(n, vars)) { found = true; record?.variantCalls.add(n); } }
         else if (valueCallWaits(n, vars)) { found = true; record?.calls.add(n); }
       } else if (n.type === 'Ident') {
@@ -117,35 +123,62 @@ export function analyzeAsync(ast, info, mode) {
   }
   const waitingParams = (f) => [...paramWaits.get(f.name)].map((i) => f.params[i].name);
 
-  // ponto fixo: funções que sempre esperam e parâmetros que fazem esperar (um parâmetro passado adiante, inclusive em cadeia)
+  const newRecord = () => ({ calls: new Set(), anons: new Set(), variantCalls: new Set(), seeds: [] });
+  const recordOf = (f, seed) => { const rec = newRecord(); waitsIn(f.body, scopeVars(f.body, seed), rec); return rec; };
+  const size = (rec) => rec.calls.size + rec.anons.size + rec.variantCalls.size;
+  /**
+   * O parâmetro `p` faz o corpo de `f` esperar quando recebe uma função que espera? Numa função comum: o corpo passa a esperar. Numa que
+   * já espera por natureza (chama simulate/validate): há mais chamadas ou anônimas que esperam do que sem ele.
+   */
+  const paramMatters = (f, p) => (functions.has(f.name)
+    ? size(recordOf(f, [p])) > size(recordOf(f, []))
+    : waitsIn(f.body, scopeVars(f.body, [p])));
+
+  // ponto fixo: funções que sempre esperam e parâmetros que fazem esperar (um parâmetro passado adiante, inclusive em cadeia). Uma função
+  // pode esperar por natureza e também ter parâmetros que fazem esperar: os dois são acompanhados.
   for (let changed = true; changed;) {
     changed = false;
     for (const [name, f] of info.funcs) {
-      if (functions.has(name)) continue;
-      if (waitsIn(f.body, scopeVars(f.body))) { functions.add(name); paramWaits.delete(name); changed = true; continue; }
+      if (!functions.has(name) && waitsIn(f.body, scopeVars(f.body))) { functions.add(name); changed = true; }
       const idx = paramWaits.get(name) ?? new Set();
       f.params.forEach((p, i) => {
         if (p.ignored || idx.has(i)) return;
-        if (waitsIn(f.body, scopeVars(f.body, [p.name]))) { idx.add(i); changed = true; }
+        if (paramMatters(f, p.name)) { idx.add(i); changed = true; }
       });
       if (idx.size) paramWaits.set(name, idx);
     }
   }
-  const newRecord = () => ({ calls: new Set(), anons: new Set(), variantCalls: new Set() });
-  const record = newRecord();
-  for (const f of info.funcs.values()) waitsIn(f.body, scopeVars(f.body), record);
-  const main = waitsIn(ast.body, scopeVars(ast.body), record);
-  // a versão que espera de cada função de paramWaits: os parâmetros que fazem esperar entram como variáveis que guardam uma função que espera
-  // só as que alguma chamada usa (a partir do script e das funções, e de uma versão para outra): sem uso, o código não muda
-  const variants = new Map();
-  const pending = [...record.variantCalls].map((n) => n.callee.name);
-  while (pending.length) {
-    const name = pending.pop();
-    if (variants.has(name)) continue;
-    const f = info.funcs.get(name), rec = newRecord(), params = waitingParams(f);
-    waitsIn(f.body, scopeVars(f.body, params), rec);
-    variants.set(name, { params, ...rec });
-    for (const n of rec.variantCalls) pending.push(n.callee.name);
+  // Registros finais. Numa função que espera por natureza (só a versão async), um parâmetro é tratado como função que espera apenas se
+  // alguma chamada lhe passa uma (asyncSeeds): assim `x(2)` numa matriz recebida continua síncrono. Como os registros de uma função
+  // dependem dessas sementes e as sementes vêm das chamadas registradas, repete até parar de mudar.
+  const asyncSeeds = new Map();
+  let record, main, variants;
+  for (let changed = true; changed;) {
+    changed = false;
+    record = newRecord();
+    for (const f of info.funcs.values()) {
+      const seed = [...(asyncSeeds.get(f.name) ?? [])].map((i) => f.params[i].name);
+      waitsIn(f.body, scopeVars(f.body, functions.has(f.name) ? seed : []), record);
+    }
+    main = waitsIn(ast.body, scopeVars(ast.body), record);
+    // a versão que espera (ufw_) de uma função comum de paramWaits, só as que alguma chamada usa (a partir do script, das funções e de uma
+    // versão para outra): os parâmetros que fazem esperar entram como variáveis que guardam uma função que espera; sem uso, o código não muda
+    variants = new Map();
+    const seeds = [...record.seeds];
+    const pending = [...record.variantCalls].map((n) => n.callee.name);
+    while (pending.length) {
+      const name = pending.pop();
+      if (variants.has(name)) continue;
+      const f = info.funcs.get(name), rec = newRecord(), params = waitingParams(f);
+      waitsIn(f.body, scopeVars(f.body, params), rec);
+      variants.set(name, { params, calls: rec.calls, anons: rec.anons, variantCalls: rec.variantCalls });
+      seeds.push(...rec.seeds);
+      for (const n of rec.variantCalls) pending.push(n.callee.name);
+    }
+    for (const [name, i] of seeds) {
+      const set = asyncSeeds.get(name) ?? new Set();
+      if (!set.has(i)) { set.add(i); asyncSeeds.set(name, set); changed = true; }
+    }
   }
 
   const errors = [];

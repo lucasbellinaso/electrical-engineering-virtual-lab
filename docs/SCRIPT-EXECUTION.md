@@ -468,7 +468,9 @@ ou por outra função marcada, e gera:
   - uma função que só espera quando recebe uma função que espera num parâmetro (`function R = otimiza(f)` com `fminbnd(f, ...)`,
     inclusive passando-a adiante a outra função ou capturando-a numa anônima) ganha uma segunda versão, `async function
     ufw_otimiza`, gerada só quando alguma chamada a usa: `otimiza(@custo)` chama `(await ufw_otimiza(...))`, e `otimiza(@(x) x^2)`
-    continua chamando a `uf_otimiza` síncrona, com a mesma velocidade de antes.
+    continua chamando a `uf_otimiza` síncrona, com a mesma velocidade de antes. Uma função que já espera por natureza (chama
+    `simulate`/`validate`) só tem a versão `async`; nela, um parâmetro é tratado como função que espera quando alguma chamada lhe passa
+    uma (assim `x(2)` numa matriz recebida continua síncrono).
 
   Os pontos avaliados são os mesmos nos dois modos e iguais aos do caminho síncrono.
 - O validador do código emitido aceita `yield`/`await` só nessas formas, e `async` só em `main`, em `uf_x`/`ufw_x` marcadas e na

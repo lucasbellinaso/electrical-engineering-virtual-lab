@@ -569,3 +569,25 @@ test('Stop durante uma otimização encerra o Worker de simulação e descarta a
   s.dispose();
   assert.ok(sim2.terminated);
 });
+
+test('uma função que já espera (chama validate ou simulate) e também recebe a função objetivo por argumento, nas três rotinas', async () => {
+  const cases = [
+    "R = otimiza(@custo);\nfunction R = otimiza(f)\n  ok = validate('rc.evlm');\n  R = fminbnd(f, 200, 5000);\nend" + CUSTO, // o caso da revisão
+    "R = otimiza(@(x) custo(x));\nfunction R = otimiza(f)\n  r0 = simulate('rc.evlm', 'R', 500);\n  R = fminsearch(f, 500) + 0*r0.signals.VM(1);\nend" + CUSTO,
+    "R = raiz(@erro);\nfunction R = raiz(g)\n  ok = validate('rc.evlm', 'R', 800);\n  h = g;\n  R = fzero(h, [200 5000]);\nend" + ERRO,
+    // o parâmetro passado adiante a uma função comum que otimiza: a chamada usa a versão ufw_ dela
+    "R = otimiza(@custo);\nfunction R = otimiza(f)\n  ok = validate('rc.evlm');\n  R = passo(f);\nend\nfunction R = passo(f)\n  R = fminbnd(f, 200, 5000);\nend" + CUSTO,
+  ];
+  for (const src of cases) {
+    const { d } = await sameInBoth(src, ['R']);
+    assert.ok(Math.abs(d.env.R - 1000) < 1, `${src}: R = ${d.env.R}`);
+  }
+  // com uma função comum, a mesma função que já espera continua funcionando (callStepsAsync chama direto)
+  const plain = "R = otimiza(@(x) (x - 3)^2);\nfunction R = otimiza(f)\n  ok = validate('rc.evlm');\n  R = fminbnd(f, 0, 5);\nend";
+  const { d } = await sameInBoth(plain, ['R']);
+  assert.ok(Math.abs(d.env.R - 3) < 1e-3);
+  // um índice numa matriz recebida como parâmetro não vira espera: só os parâmetros que podem receber uma função que espera
+  const t = translate("y = f(rand(1, 3));\nfunction y = f(x)\n  ok = validate('rc.evlm');\n  y = x(2);\nend", { mode: 'fast', validate: true });
+  assert.ok(t.ok, JSON.stringify(t.errors));
+  assert.ok(!/indexOrCallAwait|callStepsAsync/.test(t.code), 'x(2) continua síncrono');
+});
