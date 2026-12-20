@@ -20,6 +20,7 @@ export const SUPPORT_MESSAGES_PT = {
   argValidator: (p) => `${q(p.func)}: o argumento ${q(p.name)} não satisfaz ${p.validator}.`,
   // Compilação
   asyncHandle: (p) => `Um handle (@${p.name}) não pode apontar para simulate ou validate; chame-a pelo nome, numa função sua se precisar de um handle.`,
+  braceOnFunction: (p) => `${p.name} é uma função: chaves {…} só indexam uma variável (célula ou tabela).`,
   nestedIndexAssign: () => 'Atribuição indexada aninhada, como a(1)(2) = x, não é suportada; use uma variável intermediária.',
   breakOutsideLoop: (p) => `'${p.word}' só pode ser usado dentro de um laço for ou while.`,
   endInFunctionCall: (p) => `'end' só vale dentro do índice de uma variável; aqui ${q(p.name)} é uma função.`,

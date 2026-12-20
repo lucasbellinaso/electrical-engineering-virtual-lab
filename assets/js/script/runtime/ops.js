@@ -18,6 +18,7 @@ import {
 import { msolve, lstsq } from '../../core/matrix.js';
 import { activeKernels } from '../../core/wasm-kernels.js';
 import { isSys, sysOp } from './sys.js';
+import { isCell, cellTranspose } from './cell-core.js';
 
 const SYMBOL = {
   plus: '+', minus: '-', times: '.*', rdivide: './', ldivide: '.\\', power: '.^',
@@ -323,6 +324,7 @@ export function uplus(a) {
 }
 
 function transposeImpl(a, conjugate) {
+  if (isCell(a)) return cellTranspose(a);   // c': a mesma célula de lado (os itens não mudam)
   if (typeof a === 'number' || typeof a === 'boolean') return a;
   if (typeof a === 'string') {
     if (a.length <= 1) return a;

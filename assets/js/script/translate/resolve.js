@@ -135,7 +135,7 @@ export function resolve(ast, { knownVariables = [], externalFunctionNames = new 
       case 'Binary': expr(n.left, scope, ctx); expr(n.right, scope, ctx); return;
       case 'Unary': case 'Postfix': expr(n.operand, scope, ctx); return;
       case 'Paren': expr(n.expression, scope, ctx); return;
-      case 'Matrix': for (const row of n.rows) for (const e of row) expr(e, scope, ctx); return;
+      case 'Matrix': case 'Cell': for (const row of n.rows) for (const e of row) expr(e, scope, ctx); return;
       case 'NamedArg': err('namedArgNotSupported', { name: n.name }, n); expr(n.value, scope, ctx); return;
       case 'Field': expr(n.object, scope, ctx); return;
       case 'CallOrIndex': callOrIndex(n, scope, ctx); return;
@@ -157,6 +157,8 @@ export function resolve(ast, { knownVariables = [], externalFunctionNames = new 
       const k = classify(n.callee.name, scope);
       info.ident.set(n.callee, k);
       kind = k === 'var' ? 'index' : (k === 'func' || k === 'builtin' || k === 'undefined') ? k : 'undefined';
+      // c{i} só numa variável: f{1} de uma função não existe (o nome ainda não atribuído continua erro na execução)
+      if (n.brace && (kind === 'func' || kind === 'builtin')) err('braceOnFunction', { name: n.callee.name }, n);
     } else expr(n.callee, scope, ctx);
     info.call.set(n, kind);
     if (kind === 'index') {
@@ -204,6 +206,7 @@ export function resolve(ast, { knownVariables = [], externalFunctionNames = new 
       return;
     }
     if (t.type === 'CallOrIndex') {
+      if (t.brace) { pathTarget(t, scope, ctx); return; }
       if (t.callee.type === 'Ident') {
         t.args.forEach((a, i) => {
           ctx.ends.push({ owner: t, k: i + 1, n: t.args.length });
@@ -216,7 +219,7 @@ export function resolve(ast, { knownVariables = [], externalFunctionNames = new 
         scope.assignedHere.add(t.callee.name);
         return;
       }
-      if (t.callee.type === 'Field') { pathTarget(t, scope, ctx); return; }
+      if (t.callee.type === 'Field' || t.callee.brace) { pathTarget(t, scope, ctx); return; }
       err('nestedIndexAssign', {}, t);
       return;
     }
@@ -232,7 +235,7 @@ export function resolve(ast, { knownVariables = [], externalFunctionNames = new 
     const chain = [];
     let c = t;
     while (c.type === 'Field' || c.type === 'CallOrIndex') {
-      if (c.type === 'CallOrIndex' && c.callee.type === 'CallOrIndex') { err('nestedIndexAssign', {}, t); return; }
+      if (c.type === 'CallOrIndex' && c.callee.type === 'CallOrIndex' && !c.callee.brace) { err('nestedIndexAssign', {}, t); return; }
       chain.push(c);
       c = c.type === 'Field' ? c.object : c.callee;
     }

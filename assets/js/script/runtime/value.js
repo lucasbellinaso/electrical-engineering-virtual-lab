@@ -120,6 +120,7 @@ export function describe(v) {
   if (c === 'sys') return 'um sistema';
   if (c === 'function') return 'uma função';
   if (c === 'struct') return 'uma estrutura';
+  if (c === 'cell') return 'uma célula';
   if (c === 'table') return 'uma tabela';
   return 'um valor desconhecido';
 }

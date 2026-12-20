@@ -54,6 +54,35 @@
 //     Tipos desconhecidos: `<function>` etc.
 
 import { isMatrix } from './value.js';
+
+// ---- células: uma grade com o resumo de cada posição ({[1]}, {'abc'}, {2×3 double}) -------------------------------------------
+const CELL_MAX_ROWS = 50, CELL_MAX_COLS = 12;
+const shortNumber = (x) => (Number.isInteger(x) ? String(x) : Number.isFinite(x) ? String(Number(x.toPrecision(5))) : x > 0 ? 'Inf' : x < 0 ? '-Inf' : 'NaN');
+function cellClass(v) {
+  if (typeof v === 'string') return 'char';
+  if (typeof v === 'boolean') return 'logical';
+  if (isMatrix(v)) return v.logical ? 'logical' : 'double';
+  return v?.type === 'function' ? 'function_handle' : v?.type ?? typeof v;
+}
+function cellItem(v) {
+  if (typeof v === 'string') return v.length <= 40 && !v.includes('\n') ? `{'${v}'}` : `{1×${v.length} char}`;
+  if (typeof v === 'number') return `{[${shortNumber(v)}]}`;
+  if (typeof v === 'boolean') return `{[${v ? 1 : 0}]}`;
+  if (isMatrix(v) && !v.im && v.rows === 1 && v.cols >= 1 && v.cols <= 6) return `{[${Array.from(v.re, shortNumber).join(' ')}]}`;
+  if (isMatrix(v) && v.im && v.rows * v.cols === 1) return `{[${shortNumber(v.re[0])}${v.im[0] < 0 ? '-' : '+'}${shortNumber(Math.abs(v.im[0]))}i]}`;
+  const r = v?.rows ?? 1, c = v?.cols ?? 1;
+  return `{${r}×${c} ${cellClass(v)}}`;
+}
+function cellBody(c) {
+  if (c.rows * c.cols === 0) return `  ${c.rows}×${c.cols} cell`;
+  const rows = Math.min(c.rows, CELL_MAX_ROWS), cols = Math.min(c.cols, CELL_MAX_COLS);
+  const grid = Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => cellItem(c.items[j * c.rows + i])));
+  const width = Array.from({ length: cols }, (_, j) => Math.max(...grid.map((r) => r[j].length)));
+  const lines = grid.map((r) => '    ' + r.map((t, j) => t.padEnd(width[j])).join('    ').trimEnd());
+  if (c.cols > cols) lines[0] += '    …';
+  if (c.rows > rows) lines.push('    …');
+  return [`  ${c.rows}×${c.cols} cell`, '', ...lines].join('\n');
+}
 import { tfCore, zpkCore, ssCore } from './sys.js';
 
 // ---- textos fixos traduzidos -------------------------------------------------------------------
@@ -505,10 +534,11 @@ function body(value, o, forDisp) {
     }
     return { text: matrixBody(value, spec, texts, o.width, intLimit), scalar: false };
   }
-  if (value?.type === 'table' || value?.type === 'cell') {
-    const names = value.names ?? value.items;
+  if (value?.type === 'cell') return { text: cellBody(value), scalar: false };
+  if (value?.type === 'table') {
+    const names = value.names;
     const list = names.slice(0, 32).join(', ') + (names.length > 32 ? ', …' : '');
-    return { text: value.type === 'cell' ? '{' + list + '}' : value.rows + '×' + value.cols + ' table [' + list + ']', scalar: false };
+    return { text: value.rows + '×' + value.cols + ' table [' + list + ']', scalar: false };
   }
   if (value && value.type === 'struct') return { text: structBody(value, o, texts, forDisp), scalar: false };
   if (value && value.type === 'sys' && value.core) return { text: sysBody(value, spec, o.lang), scalar: false };

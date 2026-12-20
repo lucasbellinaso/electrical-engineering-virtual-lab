@@ -131,7 +131,7 @@ function analyzeScope(body, ctx, scope) {
         case 'Binary': visit(n.left); visit(n.right); return;
         case 'Unary': case 'Postfix': visit(n.operand); return;
         case 'Paren': visit(n.expression); return;
-        case 'Matrix': for (const r of n.rows) for (const x of r) visit(x); return;
+        case 'Matrix': case 'Cell': for (const r of n.rows) for (const x of r) visit(x); return;
         case 'NamedArg': visit(n.value); return;
         case 'Field': visit(n.object); return;
         case 'CallOrIndex': visit(n.callee); for (const a of n.args) visit(a); return;

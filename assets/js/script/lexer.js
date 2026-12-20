@@ -138,7 +138,7 @@ export function tokenize(source, options = {}) {
       const l = last();
       if (l && !(l.type === 'op' && (l.value === ';' || l.value === ',' || l.value === '[' || l.value === '{'))) virtual(';', pos);
     } else {
-      if (top === '(') stack.length = 0; // recuperação: parêntese não fechado na linha
+      if (top === '(' || top === '{i') stack.length = 0; // recuperação: parêntese não fechado na linha
       push('nl', '\n', pos, pos + 1);
     }
   }
@@ -328,10 +328,13 @@ export function tokenize(source, options = {}) {
     const two = source.substr(i, 2);
     if (TWO_OPS.has(two)) { push('op', two, i, i + 2); i += 2; continue; }
     if (ONE_OPS.has(c)) {
-      if (c === '(' || c === '[' || c === '{') stack.push(c);
+      // c{i} (logo depois de um valor, sem espaço numa matriz): índice de célula, que separa como um parêntese, não como {a b}
+      if (c === '{' && isValueEnd(last()) && !(space && inMatrix())) stack.push('{i');
+      else if (c === '(' || c === '[' || c === '{') stack.push(c);
       else if (c === ')' || c === ']' || c === '}') {
         const open = c === ')' ? '(' : c === ']' ? '[' : '{';
-        const k = stack.lastIndexOf(open);
+        let k = stack.length - 1;
+        while (k >= 0 && stack[k] !== open && !(open === '{' && stack[k] === '{i')) k--;
         if (k >= 0) stack.length = k;
       }
       push('op', c, i, i + 1);

@@ -34,6 +34,7 @@
 // 10. isnumeric é verdadeiro só para double (não para lógico nem texto); isfloat idem.
 
 import { isStruct, structEqual } from './struct.js';
+import { isCell, cellTexts } from './cell-core.js';
 import { fail } from './errors.js';
 import { makeMatrix, canon, complexScalar, classOf, sizeOf, isMatrix, isNumericLike, toMatrix, toRealScalar } from './value.js';
 import { numeric, bad, parseDims, entry } from './fnlib.js';
@@ -152,7 +153,7 @@ function equalPair(x, y) {
       x.names.every((n, i) => n === y.names[i] && equalPair(x.columns[i], y.columns[i]));
   }
   if (x?.type === 'cell' || y?.type === 'cell') {
-    return x?.type === y?.type && x.cols === y.cols && x.items.every((n, i) => n === y.items[i]);
+    return x?.type === y?.type && x.rows === y.rows && x.cols === y.cols && x.items.every((n, i) => equalPair(n, y.items[i]));
   }
   if (isStruct(x) || isStruct(y)) return structEqual(x, y, equalPair);
   if (!isNumericLike(x) || !isNumericLike(y)) return x === y;
@@ -180,7 +181,19 @@ add({
   example: 'isequal([1 2 3], [1 2 3])',
 });
 
+/** ismember com textos: 'a' em {'a','b'} (um lógico) ou a célula A posição a posição; loc é o primeiro índice em S (0 se ausente). */
+function ismemberText(a, S) {
+  const set = typeof S === 'string' ? [S] : cellTexts(S);
+  if (!set || !(typeof a === 'string' || cellTexts(a))) fail('typeError', { op: 'ismember', type: 'textos misturados com outros valores' });
+  const first = new Map();
+  set.forEach((x, k) => { if (!first.has(x)) first.set(x, k + 1); });
+  if (typeof a === 'string') return [first.has(a), first.get(a) ?? 0];
+  const tf = Float64Array.from(a.items, (x) => (first.has(x) ? 1 : 0)), loc = Float64Array.from(a.items, (x) => first.get(x) ?? 0);
+  return [logicalMatrix(a.rows, a.cols, tf), canon(makeMatrix(a.rows, a.cols, loc))];
+}
+
 function ismember(args) {
+  if (isCell(args[0]) || isCell(args[1])) return ismemberText(args[0], args[1]);
   const A = numeric(args[0], 'ismember');
   const S = numeric(args[1], 'ismember');
   const cplx = A.im !== null || S.im !== null;

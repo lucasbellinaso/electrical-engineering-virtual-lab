@@ -40,6 +40,7 @@ function collectFunction(name, info, source, dependencies, visiting, reject, cal
   for (const statement of fn.body) walk(statement, (node, parent) => {
     if (node.externalScriptLabel||node.externalScriptExit||!FUNCTION_NODES.has(node.type)) reject(node);
     if (node.type === 'Assign' && node.display) reject(node);
+    if (node.brace) reject(node);   // células não entram na iteração
     evlmLiteral(node, evlm);
     const target = parent?.type === 'Assign' && parent.targets.includes(node);
     if (target && node.type === 'Field' || node.type === 'CallOrIndex' && node.callee.type !== 'Ident') {
@@ -73,7 +74,7 @@ function collectFunction(name, info, source, dependencies, visiting, reject, cal
     else if (kind === 'builtin' ? !CONSTANTS.has(node.name) : kind !== 'var' && kind !== 'nargin' && kind !== 'nargout') reject(node);
   }
   function validateExpression(node, parent) {
-    if (!FUNCTION_NODES.has(node.type)) reject(node);
+    if (!FUNCTION_NODES.has(node.type) || node.brace) reject(node);
     evlmLiteral(node, evlm);
     if (node.type === 'CallOrIndex' && node.callee.type !== 'Ident') {
       const base = chainBase(node);
@@ -103,7 +104,7 @@ export function analyzeParfors(ast, info, source) {
     try {
       if (!ast.body.includes(node) || node.iterable.type !== 'Range' || !node.body.length) reject(node);
       const index = node.variable.name, outputs = [], slices = [], targets = [], temporary = new Set(), inputs = new Set(), dependencies = new Map(), visiting = new Set(), evlm = { files: new Set(), waits: false };
-      const fieldTarget = target => target.type === 'Field' || target.type === 'CallOrIndex' && target.callee.type !== 'Ident';
+      const fieldTarget = target => target.type === 'Field' || target.type === 'CallOrIndex' && (target.callee.type !== 'Ident' || target.brace);
       for (const statement of node.body) {
         if (statement.type !== 'Assign' || !statement.targets.length) reject(statement);
         for (const target of statement.targets) {
@@ -140,7 +141,7 @@ export function analyzeParfors(ast, info, source) {
       }
       function read(value) {
         walk(value, v => {
-          if (['AnonFn', 'FuncHandle'].includes(v.type) || v.type === 'CallOrIndex' && v.callee.name === index) reject(v);
+          if (['AnonFn', 'FuncHandle', 'Cell'].includes(v.type) || v.type === 'CallOrIndex' && (v.brace || v.callee.name === index)) reject(v);
           evlmLiteral(v, evlm);
           if (v.type === 'CallOrIndex' && v.callee.type === 'Ident' && info.call.get(v) !== 'index') {
             if (info.call.get(v) === 'func') collectFunction(v.callee.name, info, source, dependencies, visiting, reject, v, evlm);

@@ -24,6 +24,7 @@ import {
 import { subsref, subsasgn as rtSubsasgn, rangeSpec, structPositionsOf } from '../runtime/indexing.js';
 import { scalarStruct, isStruct, fieldOf, withField, emptyScalarStruct, makeStruct, elementAt, blankElement, unionFields, checkStructSize } from '../runtime/struct.js';
 import { isTable, withTableColumn, nameList } from '../runtime/table.js';
+import { braceAsgn, braceContent } from '../runtime/cell.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { writeOutput } from '../runtime/io.js';
@@ -417,10 +418,17 @@ export function getField(value, name) {
 // um parêntese (array). O valor antigo nunca é alterado: o caminho que muda é montado de novo e o resto é reaproveitado.
 
 const isEmptyDouble = (v) => isMatrix(v) && v.rows === 0 && v.cols === 0;
+/** Passo de caminho para c{i} (o código gerado não escreve objetos literais): os índices das chaves. */
+export const braceStep = (subs) => ({ brace: subs });
 
 function setAt(base, steps, i, value) {
   if (i === steps.length) return value;
   const step = steps[i];
+  // c{i} = v e c{i}.a(2) = v: o conteúdo de uma posição da célula (que pode ser nova)
+  if (step !== null && typeof step === 'object' && !Array.isArray(step) && step.brace) {
+    const current = i === steps.length - 1 ? undefined : braceContent(base, step.brace);
+    return braceAsgn(base, step.brace, setAt(current, steps, i + 1, value));
+  }
   if (typeof step === 'string') {
     if (isTable(base)) {
       const index = base.names.indexOf(step);
@@ -469,6 +477,10 @@ export function peekPath(root, steps) {
   let v = root;
   for (const step of steps) {
     if (v === undefined) return undefined;
+    if (step !== null && typeof step === 'object' && !Array.isArray(step) && step.brace) {
+      try { v = braceContent(v, step.brace); } catch { return undefined; }
+      continue;
+    }
     if (typeof step === 'string') {
       if (isTable(v)) { v = v.columns[v.names.indexOf(step)]; continue; }
       if (!isStruct(v) || v.elems.length !== 1 || !v.elems[0].has(step)) return undefined;

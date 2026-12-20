@@ -1,7 +1,11 @@
-// Column-oriented numeric table primitives. Numeric variables retain their full width.
+// Column-oriented table primitives. Numeric variables retain their full width. Since stage B (docs/PROPOSTA-SCRIPTS-TABLE.md) a
+// variable may also be a cell N×w (texts as a cell of texts, matrices of any size per row) or a struct array with N records, kept in
+// the public 1×N orientation of the Scripts: T.S gives the 1×N array, T(k,:).S one record.
 import { KEYWORDS, isIdentChar, isIdentStart, GREEK_LOOKALIKES, GREEK_VARIANTS } from '../lexer.js';
 import { fail } from './errors.js';
 import { isMatrix, limits, makeMatrix, sizeOf, toMatrix, canon } from './value.js';
+import { isCell, makeCell, cellConcat, cellTexts } from './cell-core.js';
+import { isStruct, makeStruct } from './struct.js';
 
 // Keep only canonical spellings that the lexer can read back after a dot.
 function validName(name) {
@@ -20,9 +24,9 @@ export function nameList(items) {
 
 export function tableFromArgs(args, hints = []) {
   if (args.at(-2) === 'VariableNames') {
-    const names = args.at(-1);
-    if (names?.type !== 'cell') fail('tableNames');
-    return makeTable(names.items, args.slice(0, -2));
+    const names = cellTexts(args.at(-1));
+    if (!names) fail('tableNames');
+    return makeTable(names, args.slice(0, -2));
   }
   return makeTable(args.map((_, i) => hints[i] || 'Var' + (i + 1)), args);
 }
@@ -35,8 +39,32 @@ function checkCount(n) {
   }
 }
 
-/** Build a value from numeric columns, dropping exclusive buffer ownership. */
-export function makeTable(names, columns, height = columns.length ? sizeOf(columns[0])[0] : 0) {
+// ---- kinds of variable ------------------------------------------------------------------------------------------------------------
+const isRecords = (v) => isStruct(v) && (v.rows === 1 || v.cols === 1 || v.elems.length === 0);
+/** Rows of a variable: a struct array counts its records (1×N or N×1), everything else its first dimension. */
+export function columnHeight(v) { return isStruct(v) ? v.elems.length : sizeOf(v)[0]; }
+function columnKind(v) {
+  if (typeof v === 'number' || typeof v === 'boolean' || isMatrix(v)) return 'num';
+  if (isCell(v)) return 'cell';
+  if (isRecords(v)) return 'struct';
+  return null;
+}
+function columnCost(v) {
+  if (isCell(v)) return v.items.length;
+  if (isStruct(v)) return v.elems.length * Math.max(1, v.fields.length);
+  const [r, c] = sizeOf(v);
+  return r * c * (isMatrix(v) && v.im ? 2 : 1);
+}
+
+/** Variables named by a text or a cell of texts (T(:, 'L'), T(:, {'L','C'})): zero-based positions, or null for other subscripts. */
+export function tableVariables(table, sub) {
+  const names = typeof sub === 'string' ? [sub] : cellTexts(sub);
+  if (!names) return null;
+  return names.map((name) => { const i = table.names.indexOf(name); if (i < 0) fail('tableNames', { name }); return i; });
+}
+
+/** Build a value from columns, dropping exclusive buffer ownership. */
+export function makeTable(names, columns, height = columns.length ? columnHeight(columns[0]) : 0) {
   if (!Array.isArray(names) || !Array.isArray(columns) || names.length !== columns.length) fail('tableNames');
   if (!Number.isSafeInteger(height) || height < 0) fail('tableHeight');
   checkCount(height);
@@ -47,10 +75,9 @@ export function makeTable(names, columns, height = columns.length ? sizeOf(colum
     const name = names[i], value = columns[i];
     if (!validName(name) || seen.has(name)) fail('tableNames');
     seen.add(name);
-    if (!(typeof value === 'number' || typeof value === 'boolean' || isMatrix(value))) fail('tableSchema');
-    const [rows, cols] = sizeOf(value);
-    if (rows !== height) fail('tableHeight');
-    total += rows * cols * (isMatrix(value) && value.im ? 2 : 1);
+    if (!columnKind(value)) fail('tableSchema');
+    if (columnHeight(value) !== height) fail('tableHeight');
+    total += columnCost(value);
     checkCount(total);
   }
   for (const value of columns) if (isMatrix(value)) value.owner = null;
@@ -66,11 +93,18 @@ export function selectTable(table, rows, variables) {
   let count = 0;
   for (const j of variables) {
     const column = table.columns[j];
-    count += rows.length * sizeOf(column)[1] * (isMatrix(column) && column.im ? 2 : 1);
+    count += table.rows ? Math.ceil(columnCost(column) / table.rows) * rows.length : 0;
     checkCount(count);
   }
   const columns = Array.from(variables, (j) => {
-    const src = toMatrix(table.columns[j]);
+    const column = table.columns[j];
+    if (isCell(column)) {
+      const items = new Array(rows.length * column.cols);
+      for (let c = 0; c < column.cols; c++) for (let r = 0; r < rows.length; r++) items[c * rows.length + r] = column.items[c * column.rows + rows[r]];
+      return makeCell(rows.length, column.cols, items);
+    }
+    if (isStruct(column)) return makeStruct(column.fields, Array.from(rows, (r) => column.elems[r]), 1, rows.length);
+    const src = toMatrix(column);
     const dst = makeMatrix(rows.length, src.cols, null, src.im ? true : null, src.logical);
     if (!rows.length) return dst;
     for (let c = 0; c < src.cols; c++) for (let r = 0; r < rows.length; r++) {
@@ -108,14 +142,22 @@ export function concatTables(tables, direction) {
     if (t.cols !== first.cols || t.names.some((n, i) => n !== first.names[i])) fail('tableSchema');
     height += t.rows;
     for (let i = 0; i < t.cols; i++) {
-      const a = toMatrix(first.columns[i]), b = toMatrix(t.columns[i]);
-      if (a.cols !== b.cols || a.logical !== b.logical || !!a.im !== !!b.im) fail('tableSchema');
-      total += b.rows * b.cols * (b.im ? 2 : 1);
+      const x = first.columns[i], y = t.columns[i], kind = columnKind(x);
+      if (kind !== columnKind(y)) fail('tableSchema');
+      if (kind === 'cell' && x.cols !== y.cols) fail('tableSchema');
+      if (kind === 'struct' && (x.fields.length !== y.fields.length || x.fields.some((f, k) => f !== y.fields[k]))) fail('tableSchema');
+      if (kind === 'num') {
+        const a = toMatrix(x), b = toMatrix(y);
+        if (a.cols !== b.cols || a.logical !== b.logical || !!a.im !== !!b.im) fail('tableSchema');
+      }
+      total += columnCost(y);
       checkCount(total);
     }
   }
   checkCount(height);
   const columns = first.columns.map((v, i) => {
+    if (isCell(v)) return cellConcat(tables.map((t) => t.columns[i]), 'v');
+    if (isStruct(v)) return makeStruct(v.fields, tables.flatMap((t) => t.columns[i].elems), 1, height);
     const prototype = toMatrix(v);
     const dst = makeMatrix(height, prototype.cols, null, prototype.im ? true : null, prototype.logical);
     if (!height) return dst;

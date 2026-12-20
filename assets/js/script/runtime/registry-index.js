@@ -364,6 +364,11 @@ export const REGISTRY_INDEX = Object.freeze({
     "struct",
     "isstruct",
     "isfield",
+    "cell",
+    "iscell",
+    "iscellstr",
+    "num2cell",
+    "cell2mat",
     "component",
     "ismodel",
     "simulate",
@@ -3629,6 +3634,51 @@ export const REGISTRY_INDEX = Object.freeze({
       "example": "isfield(struct('a', 1), 'a')",
       "minIn": 2,
       "maxIn": 2,
+      "maxOut": 1
+    },
+    "cell": {
+      "name": "cell",
+      "aliases": [],
+      "doc": "Célula com [] em cada posição: cell(n) é n×n, cell(m, n) é m×n. Guarde um valor com c{k} = valor.",
+      "example": "c = cell(2, 3)",
+      "minIn": 0,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "iscell": {
+      "name": "iscell",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é uma célula.",
+      "example": "iscell({1, 'a'})",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "iscellstr": {
+      "name": "iscellstr",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é uma célula em que toda posição é texto.",
+      "example": "iscellstr({'a', 'bc'})",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "num2cell": {
+      "name": "num2cell",
+      "aliases": [],
+      "doc": "Cada elemento de uma matriz numa posição de uma célula da mesma forma.",
+      "example": "c = num2cell([1 2 3])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "cell2mat": {
+      "name": "cell2mat",
+      "aliases": [],
+      "doc": "Junta o conteúdo de uma célula numa matriz: cada linha lado a lado, depois uma sobre a outra.",
+      "example": "A = cell2mat({1 2; 3 4})",
+      "minIn": 1,
+      "maxIn": 1,
       "maxOut": 1
     },
     "component": {

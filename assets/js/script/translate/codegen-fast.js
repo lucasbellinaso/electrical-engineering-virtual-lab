@@ -109,6 +109,7 @@ export function scanUses(roots, info) {
     switch (n.type) {
       case 'Ident': if (info.ident.get(n) === 'var') get(n.name).bad = true; return;
       case 'CallOrIndex':
+        if (n.brace && n.callee.type === 'Ident' && info.call.get(n) === 'index') { get(n.callee.name).bad = true; visit(n.args); return; }
         if (n.callee.type === 'Ident' && info.call.get(n) === 'index') {
           if (!okArity(n)) get(n.callee.name).bad = true; else get(n.callee.name);
           visit(n.args);
@@ -117,7 +118,7 @@ export function scanUses(roots, info) {
         break;
       case 'Assign': {
         const one = n.targets.length === 1 ? n.targets[0] : null;
-        if (one && one.type === 'CallOrIndex' && one.callee.type === 'Ident') {
+        if (one && one.type === 'CallOrIndex' && one.callee.type === 'Ident' && !one.brace) {
           const u = get(one.callee.name);
           if (okArity(one)) u.writes.push({ target: one, value: n.value }); else u.bad = true;
           visit(one.args); visit(n.value);
@@ -317,7 +318,7 @@ class FastGen extends Gen {
 
   assignIndexed(s) {
     const t = s.targets.length === 1 ? s.targets[0] : null;
-    const h = t && t.type === 'CallOrIndex' && t.callee.type === 'Ident' ? this.hoists.get(t.callee.name) : null;
+    const h = t && t.type === 'CallOrIndex' && t.callee.type === 'Ident' && !t.brace ? this.hoists.get(t.callee.name) : null;
     if (!h || !this.fastWriteOk(t, s.value) || (t.args.length !== 1 && t.args.length !== 2) || this.info.endOwners.has(t)) {
       super.assign(s);
       return;
@@ -384,7 +385,7 @@ class FastGen extends Gen {
       return `rt.power(${this.expr(n.left)}, ${this.expr(n.right)})`; // mpower(number, number) é power
     }
     if (n.type === 'Unary' && n.operator === '-' && this.typeOf(n.operand) === 'num') return `(-${this.expr(n.operand)})`;
-    if (n.type === 'CallOrIndex' && n.callee.type === 'Ident' && this.info.call.get(n) === 'index'
+    if (n.type === 'CallOrIndex' && n.callee.type === 'Ident' && this.info.call.get(n) === 'index' && !n.brace
       && (n.args.length === 1 || n.args.length === 2) && !this.info.endOwners.has(n)) {
       const h = this.hoists.get(n.callee.name);
       if (h && n.args.every((a) => this.typeOf(a) === 'num')) return this.fastRead(n, h);

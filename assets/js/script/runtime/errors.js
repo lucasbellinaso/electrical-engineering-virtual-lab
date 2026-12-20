@@ -103,10 +103,16 @@ export const RUNTIME_MESSAGES_PT = {
   structMismatch: (p) => `As estruturas têm campos diferentes (${p.a || 'nenhum'} e ${p.b || 'nenhum'}); todos os elementos de um array de estruturas têm os mesmos campos.`,
   structShape: () => 'Arrays de estruturas são vetores linha (1×N) nesta versão; use um índice só, s(k), ou s(1, k).',
   structAssignValue: (p) => `s(k) = valor pede uma estrutura, ou [] para remover elementos; o valor é ${p.type}.`,
-  tableNames: () => "Use nomes válidos e únicos, um por variável. Properties é reservado.",
+  tableNames: (p) => p?.name ? `A tabela não tem a variável ${q(p.name)}.` : "Use nomes válidos e únicos, um por variável. Properties é reservado.",
   tableHeight: () => "As variáveis devem ter a mesma altura.",
-  tableSchema: () => "Verifique os nomes, a ordem, os tipos e as larguras das variáveis. Use colunas numéricas ou lógicas.",
+  tableSchema: () => "Verifique os nomes, a ordem, os tipos e as larguras das variáveis. Use números, lógicos, células ou estruturas, com o mesmo tipo em cada variável ao empilhar.",
   tableIndex: () => "Use dois índices, T(linhas,variáveis).",
+  braceNotCell: (p) => `Chaves {…} servem a células e tabelas; o valor é ${p.type}. Use parênteses para indexar uma matriz.`,
+  cellMultiple: (p) => `c{…} escolheu ${p.n} posições; aqui as chaves leem ou gravam uma posição por vez. Use c(…) para ter outra célula.`,
+  cellAssign: (p) => `c(…) = valor numa célula pede outra célula, como c(2) = {valor}, ou [] para apagar; o valor é ${p.type}. Use c{2} = valor para guardar o próprio valor.`,
+  cellConcat: () => 'Para juntar com [ ], todos os valores têm de ser células. Ponha o valor entre chaves: [c, {x}].',
+  tableBraceAssign: () => 'T{…} = valor ainda não grava numa tabela. Use T.nome = coluna para trocar uma variável inteira.',
+  tableIndexAssign: () => 'T(…) = valor ainda não grava numa tabela. Use T.nome = coluna para trocar uma variável inteira.',
   structArgs: () => "struct precisa de pares nome, valor, por exemplo struct('a', 1, 'b', 'texto').",
   // ---- fim estruturas ----
   // ---- modelos .evlm (fn-evlm.js) ----

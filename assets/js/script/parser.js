@@ -99,7 +99,6 @@ class Parser {
       if (UNSUPPORTED_V1.has(tok.value)) this.failAt('unsupportedKeyword', { word: tok.value }, tok);
       if (STRAY.has(tok.value)) this.failAt('strayKeyword', { word: tok.value }, tok);
     }
-    if (tok.type === 'op' && tok.value === '{') this.failAt('cellNotSupported', {}, tok);
     const params = { found: this.desc(tok) };
     if (expected) params.expected = expected;
     this.failAt('unexpectedToken', params, tok);
@@ -727,36 +726,35 @@ class Parser {
         this.next();
         expr = { type: 'Field', object: expr, name: nm.value, loc: this.locate(expr.loc.start, nm.end) };
       } else if (t.value === '{' && callable) {
-        this.failAt('cellNotSupported', {}, t);
+        // c{i}: o conteúdo de uma célula (ou T{linhas, variáveis} de uma tabela); um índice como c(i), marcado `brace`
+        this.next();
+        const args = this.parseArgs(null, '}');
+        expr = { type: 'CallOrIndex', callee: expr, args, brace: true, loc: this.locate(expr.loc.start, this.prevEnd) };
       } else return expr;
     }
   }
 
-  // Argumentos de chamada/índice; o '(' já foi consumido. Consome o ')'.
-  parseArgs(callee) {
+  // Argumentos de chamada/índice; o '(' (ou o '{' de c{i}) já foi consumido. Consome o ')' (ou o '}').
+  parseArgs(callee, close = ')') {
     this.indexDepth++;
     const args = [];
     try {
       let needArg = false;
       for (;;) {
-        if (this.isOp(')') && !needArg) break;
-        if (callee?.name === 'table' && args.at(-1)?.value === 'VariableNames' && this.isOp('{')) {
-          const start = this.peek().start;
-          const items = this.parseBraceList();
-          args.push(this.mk('Matrix', { rows: [items], variableNames: true }, start));
-        } else args.push(this.parseArg());
+        if (this.isOp(close) && !needArg) break;
+        args.push(this.parseArg(close));
         needArg = false;
         if (this.isOp(',')) { this.next(); needArg = true; continue; }
         break;
       }
-      this.expectOp(')');
+      this.expectOp(close);
     } finally { this.indexDepth--; }
     return args;
   }
 
-  parseArg() {
+  parseArg(close = ')') {
     const t = this.peek();
-    if (t.type === 'op' && t.value === ':' && (this.isOp(',', 1) || this.isOp(')', 1))) {
+    if (t.type === 'op' && t.value === ':' && (this.isOp(',', 1) || this.isOp(close, 1))) {
       this.next();
       return this.mk('Colon', {}, t.start, t.end);
     }
@@ -799,6 +797,7 @@ class Parser {
           return this.mk('Paren', { expression }, t.start);
         }
         if (t.value === '[') return this.parseMatrix();
+        if (t.value === '{') return this.parseMatrix('{', '}', 'Cell');
         if (t.value === '@') return this.parseHandle();
         return this.unexpected(t, '<expression>');
       default:
@@ -806,25 +805,25 @@ class Parser {
     }
   }
 
-  parseMatrix() {
+  parseMatrix(openOp = '[', close = ']', type = 'Matrix') {
     const open = this.next();
     const rows = [];
     let row = [];
     for (;;) {
       const t = this.peek();
-      if (t.type === 'eof' || t.type === 'nl') this.failAt('unclosedBracket', { open: '[', close: ']' }, open);
-      if (t.type === 'op' && t.value === ']') { this.next(); break; }
+      if (t.type === 'eof' || t.type === 'nl') this.failAt('unclosedBracket', { open: openOp, close }, open);
+      if (t.type === 'op' && t.value === close) { this.next(); break; }
       if (t.type === 'op' && t.value === ';') { this.next(); if (row.length) rows.push(row); row = []; continue; }
       if (t.type === 'op' && t.value === ',') { this.next(); continue; }
       row.push(this.parseExpression());
       const a = this.peek();
-      if (!(a.type === 'op' && (a.value === ',' || a.value === ';' || a.value === ']'))) {
-        if (a.type === 'eof' || a.type === 'nl') this.failAt('unclosedBracket', { open: '[', close: ']' }, open);
-        this.unexpected(a, ']');
+      if (!(a.type === 'op' && (a.value === ',' || a.value === ';' || a.value === close))) {
+        if (a.type === 'eof' || a.type === 'nl') this.failAt('unclosedBracket', { open: openOp, close }, open);
+        this.unexpected(a, close);
       }
     }
     if (row.length) rows.push(row);
-    return this.mk('Matrix', { rows }, open.start);
+    return this.mk(type, { rows }, open.start);
   }
 
   parseHandle() {

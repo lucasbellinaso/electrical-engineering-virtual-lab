@@ -32,7 +32,9 @@ import {
   newReal,
 } from './value.js';
 import { isStruct, makeStruct, blankElement, sameFields, alignElems, checkStructSize } from './struct.js';
-import { isTable, selectTable, concatTables } from './table.js';
+import { isTable, selectTable, concatTables, tableVariables } from './table.js';
+import { isCell, cellConcat } from './cell-core.js';
+import { cellSubsref, cellSubsasgn } from './cell.js';
 
 // ---- utilidades internas ---------------------------------------------------------------------
 
@@ -146,11 +148,13 @@ function linearShape(aRows, aCols, idx) {
 /** A(subs...): `subs` é um array com 0, 1 ou 2 índices (number, boolean, Matrix, COLON). */
 export function subsref(A, subs) {
   if (isStruct(A)) return structSubsref(A, subs);
+  if (isCell(A)) return cellSubsref(A, subs);
   if (isTable(A)) {
     if (subs.length !== 2) return fail('tableIndex');
     const rows = resolveIndex(subs[0], A.rows, 1, false);
-    const cols = resolveIndex(subs[1], A.cols, 2, false);
-    return selectTable(A, rows.list, cols.list);
+    // variáveis por número, máscara, ':' ou nome ('L', {'L','C'})
+    const cols = tableVariables(A, subs[1]) ?? resolveIndex(subs[1], A.cols, 2, false).list;
+    return selectTable(A, rows.list, cols);
   }
   const a = view(A, '()');
   if (subs.length === 0) return A;
@@ -223,6 +227,8 @@ export function subsasgn(A, subs, V) {
   if (subs.length === 0) fail('badArgument', { name: 'atribuição', detail: 'índice ausente.' });
   if (subs.length > 2) fail('tooManyDims');
   if (isStruct(A) || (isStruct(V) && (A === undefined || (isMatrix(A) && A.rows === 0 && A.cols === 0)))) return structSubsasgn(A, subs, V);
+  if (isCell(A) || (isCell(V) && (A === undefined || (isMatrix(A) && A.rows === 0 && A.cols === 0)))) return cellSubsasgn(A, subs, V);
+  if (isTable(A)) fail('tableIndexAssign');
   const a = A === undefined ? null : view(A, '()');
   const v = view(V, 'atribuição');
   const src = a || emptyView();
@@ -430,6 +436,7 @@ export function colon(a, b, c) {
 function concat(values, dir) {
   if (values.length === 0) return makeMatrix(0, 0);
   if (values.some(isTable)) return concatTables(values, dir);
+  if (values.some(isCell)) return cellConcat(values.filter((v) => !(isMatrix(v) && v.rows === 0 && v.cols === 0)), dir);
   if (values.some(isStruct)) return structConcat(values, dir);
   if (values.every((x) => typeof x === 'string')) {
     const total = values.reduce((t, x) => t + x.length, 0);

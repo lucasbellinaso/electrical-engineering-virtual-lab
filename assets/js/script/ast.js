@@ -11,7 +11,7 @@ export const NODE_TYPES = Object.freeze([
   'If', 'ElseIf', 'For', 'Parfor', 'While', 'Switch', 'Case', 'Otherwise', 'Break', 'Continue', 'Return',
   // Expressões
   'Number', 'String', 'Ident', 'Colon', 'End', 'Range', 'Binary', 'Unary', 'Postfix',
-  'CallOrIndex', 'Field', 'Matrix', 'AnonFn', 'FuncHandle', 'NamedArg', 'Paren',
+  'CallOrIndex', 'Field', 'Matrix', 'Cell', 'AnonFn', 'FuncHandle', 'NamedArg', 'Paren',
 ]);
 
 // Percorre a AST em profundidade (ordem das chaves). visit(node, parent) pode devolver

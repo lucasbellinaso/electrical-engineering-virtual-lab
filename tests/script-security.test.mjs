@@ -280,9 +280,17 @@ test('tentativas de poluição via sintaxe: campo, ponto, chaves, atribuição i
   ];
   // estruturas: estes criam uma variável com campos (nomes comuns guardados num Map), sem tocar em protótipos
   const structs = new Set(['__proto__.x = 1;', 'constructor.prototype.x = 1;', 'x.constructor.prototype.z = 1;', 'x.y.z = 1;', 's = struct();', 's = struct("a", 1);']);
+  // células: valores com itens num array comum (o nome __proto__ é chave própria do workspace sem protótipo)
+  const cells = new Set(['__proto__{1} = 2;', 'x = {};', 'x = {1, 2};']);
   for (const src of srcs) {
     const r = await attempt(src);
     assertContained(r, src);
+    if (cells.has(src)) {
+      assert.ok(!r.rejected && !r.error, `${src}: ${r.error && r.error.message}`);
+      const v = Object.values(r.env).find((x) => x && x.type === 'cell');
+      assert.ok(v && Array.isArray(v.items), `${src}: esperava uma célula`);
+      continue;
+    }
     if (structs.has(src)) {
       assert.ok(!r.rejected && !r.error, `${src}: ${r.error && r.error.message}`);
       const v = Object.values(r.env).find((x) => x && x.type === 'struct');

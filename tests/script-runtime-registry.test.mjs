@@ -33,7 +33,7 @@ function assertCanonical(v) {
     if (v.im) assert.equal(v.logical, false);
     assert.equal(v.re.length, v.rows * v.cols);
   } else {
-    assert.ok(['number', 'boolean', 'string'].includes(typeof v) || (v && (v.type === 'sys' || v.type === 'struct' || v.type === 'table')));
+    assert.ok(['number', 'boolean', 'string'].includes(typeof v) || (v && (v.type === 'sys' || v.type === 'struct' || v.type === 'table' || v.type === 'cell')));
   }
 }
 
@@ -574,7 +574,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     contour: [fromRows([[1, 2], [3, 4]])], contourf: [fromRows([[1, 2], [3, 4]])],
     plot3: [1, 2, 3], scatter3: [1, 2, 3], surf: [fromRows([[1, 2], [3, 4]])], mesh: [fromRows([[1, 2], [3, 4]])], shading: ['flat'], zlabel: ['z'],
     zlim: [fromRows([[0, 1]])], view: [2], colorbar: [], colormap: ['jet'],
-    component: ['resistor'], ismodel: [2],
+    component: ['resistor'], ismodel: [2], cell2mat: [{ type: 'cell', rows: 1, cols: 2, items: [1, 2] }],
   });
   Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES, FILEIO_SAMPLES, ANALYSIS_SAMPLES, DSP_SAMPLES, STRUCT_SAMPLES);
   setFileSession({ files: { 't.csv': '1,2\n3,4\n' } });

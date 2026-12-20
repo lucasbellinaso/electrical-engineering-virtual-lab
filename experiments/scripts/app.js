@@ -711,7 +711,9 @@ function describeBase({ value, summary }, nf) {
     return { text, size: `${rows}${times}${cols}`, cls };
   }
   if (value?.type === 'table' || value?.type === 'cell') {
-    const items = value.names ?? value.items;
+    // célula: o resumo de cada posição ('abc', 3, 2×3 double); tabela: os nomes das variáveis
+    const brief = (x) => typeof x === 'string' ? `'${x.length > 12 ? x.slice(0, 12) + '…' : x}'` : typeof x === 'number' ? nf(x) : typeof x === 'boolean' ? String(+x) : `${x?.rows ?? 1}${times}${x?.cols ?? 1} ${x?.type === 'matrix' ? (x.logical ? 'logical' : 'double') : x?.type ?? typeof x}`;
+    const items = value.names ?? value.items.map(brief);
     return { text: items.slice(0, 6).join(', ') + (items.length > 6 ? '…' : ''), size: value.rows + times + value.cols, cls: value.type };
   }
   if (value && value.type === 'struct') return { text: `${value.rows}${times}${value.cols} struct`, size: `${value.rows}${times}${value.cols}`, cls: tr('classStruct') };

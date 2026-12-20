@@ -16,11 +16,61 @@ B = table(A.Caso,A.C,'VariableNames',{'id','C'});
 disp(B.Properties.VariableNames)
 ~~~
 
-L em H e C em F são pares por posição. A construção exige alturas iguais, sem replicação. Um vetor linha é uma variável multicoluna de um ensaio. Identificadores simples dão o nome da variável, expressões recebem Var1, Var2 etc. Os nomes devem permitir acesso por ponto, ser únicos e diferentes de Properties. A lista de textos entre chaves é aceita no argumento VariableNames e a lista de Properties.VariableNames pode ser reutilizada nele. Células gerais, indexação por chaves e seleção por nomes ficam fora desta etapa.
+L em H e C em F são pares por posição. A construção exige alturas iguais, sem replicação. Um vetor linha é uma variável multicoluna de um ensaio. Identificadores simples dão o nome da variável, expressões recebem Var1, Var2 etc. Os nomes devem permitir acesso por ponto, ser únicos e diferentes de Properties. A lista de textos entre chaves vai no argumento VariableNames, e a lista de Properties.VariableNames pode ser reutilizada nele.
 
 height, width, size, class e istable consultam o esquema. T(linhas,variáveis) usa dois índices numéricos (base 1), lógicos ou dois-pontos. Linhas podem se repetir. Uma seleção vazia mantém tipos e larguras. T.x lê, cria ou substitui uma variável. Alterar a cópia preserva a origem. [A B] exige alturas iguais e nomes distintos. [A; B] exige nomes na mesma ordem, tipos (real, complexo ou lógico) e larguras iguais.
 
+### Texto, células, estruturas e índices por nome (etapa B)
+
+~~~matlab
+Nome = {'mosfet'; 'igbt'; 'sic'};
+L = [1; 2; 3]*1e-3;
+Forma = {[1 2]; 5; 'x'};          % cada linha com um valor de tamanho próprio
+S(1).k = 1; S(2).k = 2; S(3).k = 3;
+T = table(Nome, L, Forma, S);
+A = T(strcmp(T.Nome, 'igbt'), :);  % filtro por texto
+B = T(:, {'L', 'Nome'});           % variáveis por nome, na ordem pedida
+x = T{2:3, 'L'};                   % o valor: matriz, ou [a b] quando são várias
+r = T(3, :).S;                     % um registro
+~~~
+
+- **Variáveis:** além de números e lógicos, uma variável pode ser uma célula N×w (texto como célula de textos, ou um valor de
+  tamanho próprio por linha) ou um array de estruturas com N registros. A estrutura fica na orientação pública do EEVL Scripts:
+  `T.S` dá o array 1×N, `T(k,:).S` um registro. Uma variável multicoluna (`X` N×2) e uma célula com matrizes (`M{k}` de qualquer
+  tamanho) convivem: `T{k,'X'}` é a linha 1×2, `T.M{k}` a matriz da linha k.
+- **Por nome:** `T(linhas, 'L')`, `T(linhas, {'L','C'})` (nomes únicos) e `T{linhas, variáveis}`, que aceita nomes, números,
+  máscaras e `:`, e repetições. Um nome que não existe diz qual é.
+- **Empilhar:** `[A; B]` confere também o tipo de cada variável, a largura das células e os campos (na mesma ordem) das estruturas.
+- **Ainda não:** `T(…) = valor` e `T{…} = valor` (troque a variável inteira com `T.nome = coluna`), e o tipo `string` do MATLAB
+  (texto vai numa célula de textos).
+
 O módulo table.js guarda altura, nomes e colunas em buffers do runtime. O limite maxElements vale para a soma dos elementos de todas as variáveis (complexos contam duas vezes), antes de alocar os dados de seleção ou empilhamento. O Workspace e os snapshots incluem os nomes na contagem. O console resume até 32 nomes. O visualizador de linhas é uma etapa posterior.
+
+## Células
+
+~~~matlab
+c = {1, 'abc'; [1 2 3], {}};   % qualquer valor em cada posição
+x = c{2, 1};                    % o conteúdo de uma posição
+c{3, 2} = 7;                    % grava; a célula cresce, com [] no meio
+d = c(:, 2);                    % outra célula
+c(1, :) = [];                   % apaga linhas
+c(2) = {'novo'};                % c(i) = {valor}
+v = {}; v{end+1} = 3;           % end vale nas chaves
+nomes = {'a'; 'bb'}; ok = strcmp(nomes, 'a');
+~~~
+
+- **Valor:** `{type: 'cell', rows, cols, items}`, com os itens coluna a coluna, como os números de uma matriz
+  (`runtime/cell-core.js`). As posições de `c(i)`, `c{i}`, `c(i) = …` e `c{i} = …` saem das mesmas regras de índice das matrizes
+  (`runtime/cell.js`). Uma célula dentro de `{…}` fica como item: não se junta. `[c, d]` e `[c; d]` juntam células; `[c, 2]` é
+  `cellConcat`.
+- **Chaves leem e gravam uma posição por vez:** `c{:}` com várias posições é `cellMultiple` (não vira lista de argumentos, como no
+  MATLAB). `c{2}(3) = v`, `s.c{1} = v` e `c{1}.a.b = v` gravam pelo mesmo caminho das estruturas. Chaves numa matriz são
+  `braceNotCell`; numa função, `braceOnFunction` na tradução.
+- **Funções:** `cell`, `iscell`, `iscellstr`, `num2cell`, `cell2mat`; `strcmp`, `strcmpi`, `strncmp` e `strncmpi` comparam texto
+  com cada posição (o resultado é lógico na forma da célula); `ismember` aceita textos numa célula; `isequal`, `size`, `numel`,
+  `isempty`, `class` e a transposta funcionam. `cellfun` fica para depois.
+- **Exibição:** uma grade com o resumo de cada posição (`{[1]}`, `{'abc'}`, `{2×3 double}`), até 50 linhas e 12 colunas.
+- **parfor:** células não entram na iteração (`parforUnsupported`).
 
 ## Arquivos
 

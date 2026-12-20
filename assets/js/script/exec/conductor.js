@@ -73,6 +73,17 @@ export function snapshotValue(v, copy = true, depth = 0) {
     if (columns.some((c) => c === null)) return null;
     return { type: 'table', rows: v.rows, cols: v.cols, names: v.names.slice(), columns };
   }
+  if (v?.type === 'cell') {
+    if (depth >= MAX_SNAPSHOT_DEPTH) return null;
+    // posição a posição, como os campos de uma estrutura: uma função dentro deixa a célula toda de fora
+    const items = [];
+    for (const x of v.items) {
+      const c = snapshotValue(x, copy, depth + 1);
+      if (c === null && x !== null) return null;
+      items.push(c);
+    }
+    return { type: 'cell', rows: v.rows, cols: v.cols, items };
+  }
   if (isStruct(v)) {
     if (depth >= MAX_SNAPSHOT_DEPTH) return null;
     // campo a campo: uma estrutura com um valor opaco (função) fica toda de fora, como uma variável que é função

@@ -97,7 +97,7 @@ export function inferScope(body, info, seedUnknown = []) {
       switch (s.type) {
         case 'Assign':
           if (s.targets.length === 1 && s.targets[0].type === 'Ident') set(s.targets[0].name, typeOf(s.value));
-          else if (s.targets.length === 1 && s.targets[0].type === 'CallOrIndex' && s.targets[0].callee.type === 'Ident') {
+          else if (s.targets.length === 1 && s.targets[0].type === 'CallOrIndex' && s.targets[0].callee.type === 'Ident' && !s.targets[0].brace) {
             // A(idx) = v com v number: a variável passa a ser (ou continua) um double real; qualquer outro valor
             // (complexo, lógico, texto, [] que remove elementos...) pode mudar a classe: 'unknown'.
             set(s.targets[0].callee.name, typeOf(s.value) === 'num' ? 'rd' : 'unknown');
@@ -166,6 +166,7 @@ export function exprType(n, info, vars) {
       return t === 'num' ? 'num' : 'unknown';
     }
     case 'CallOrIndex': {
+      if (n.brace) return 'unknown';   // c{i}: qualquer valor
       if (n.callee.type === 'Ident' && info.call.get(n) === 'index') {
         // Elemento de um double real com índices number: um number (ou erro de índice).
         const base = (vars && vars.get(n.callee.name)) || 'unknown';

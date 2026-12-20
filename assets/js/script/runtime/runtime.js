@@ -4,6 +4,7 @@
 
 export * from './value.js';
 export { nameList } from './table.js';
+export { braceRef, braceAsgn, braceContent, cellLiteral } from './cell.js';
 export * from './ops.js';
 export * from './indexing.js';
 export * from './format.js';

@@ -488,6 +488,11 @@ one('construction', "table", "T = table([1;2], [3;4])", "Agrupa variáveis de me
 one('construction', "height", "n = height(table([1;2]))", "Número de linhas.");
 one('construction', "width", "n = width(table([1 2]))", "Número de variáveis da tabela ou colunas da matriz.");
 one('construction', "istable", "flag = istable(table(1))", "Verdadeiro se o valor é uma tabela.");
+one('construction', 'cell', "c = cell(2, 3)", "célula 2×3 com [] em cada posição; guarde um valor com c{k} = valor");
+one('logic', 'iscell', "flag = iscell({1, 'a'})", "verdadeiro se o valor é uma célula");
+one('logic', 'iscellstr', "flag = iscellstr({'a', 'bc'})", "verdadeiro se toda posição da célula é texto");
+one('construction', 'num2cell', "c = num2cell([1 2 3])", "cada elemento numa posição de uma célula da mesma forma");
+one('construction', 'cell2mat', "A = cell2mat({1 2; 3 4})", "junta o conteúdo da célula numa matriz");
 one('logic', 'isstruct', "flag = isstruct(struct('a', 1))", 'verdadeiro se o valor é uma estrutura (ou um array de estruturas)');
 one('logic', 'isfield', "flag = isfield(struct('a', 1), 'a')", 'verdadeiro se a estrutura tem o campo; falso se o valor não é estrutura');
 def('control', 'simulate', [
