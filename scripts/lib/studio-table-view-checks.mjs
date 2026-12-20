@@ -51,10 +51,11 @@ export async function runTableViewChecks({ cdp, events, base }) {
         const b = [...document.querySelectorAll('.s-tv-header button.s-tv-name')].find((x) => x.textContent.startsWith('s'));
         const t0 = performance.now(); b.click(); await ${frames}; const ms = performance.now() - t0;
         const row = [...document.querySelector('.s-tv-body .s-tv-row').children].map((c) => c.textContent); return { ms, row }; })()`);
+      measures.push(`${n} linhas: abrir ${open.ms.toFixed(1)} ms, rolar ${scroll.ms.toFixed(1)} ms por salto (dois quadros), ordenar ${sort.ms.toFixed(1)} ms, heap +${(open.heap / 1e6).toFixed(1)} MB`);
       const st2 = await state();
       if (st2.heads.find((h) => h[0].startsWith('s'))?.[1] !== 'ascending') return `cabeçalho ${JSON.stringify(st2.heads)}`;
-      if (!sort.row[2].startsWith('-1.0000') && !sort.row[2].startsWith('-0.99')) return `menor seno ${JSON.stringify(sort.row)}`;
-      measures.push(`${n} linhas: abrir ${open.ms.toFixed(1)} ms, rolar ${scroll.ms.toFixed(1)} ms por salto, ordenar ${sort.ms.toFixed(1)} ms, heap +${(open.heap / 1e6).toFixed(1)} MB`);
+      // a primeira linha da vista é o menor seno da tabela (perto de -1; '-9.9999e-01' com 500 linhas)
+      if (!(Number(sort.row[2]) < -0.99)) return `menor seno ${JSON.stringify(sort.row)}`;
       await closeView();
       await typeCmd('disp(T{1, 2} == sin(1))');
       return (await consoleText()).trimEnd().endsWith('1') ? true : 'a tabela mudou com a ordenação da vista';
