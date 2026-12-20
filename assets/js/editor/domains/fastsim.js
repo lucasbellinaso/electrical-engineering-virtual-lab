@@ -47,12 +47,14 @@ const OPS = ['>', '<', '>=', '<='];
 const SPECS = {};
 /** Measurement option (like the SPICE editor's V/I probes in the properties): pure physical-domain components (no signal pins) can record their own
  *  voltage across (`v`), current through (`i`, an inline 0 V ammeter, first to second terminal) or both (`vi`); mechanical: speed (`w`); thermal: temperature (`T`) of the first terminal. */
+/** Inductors add `l` (and `il`): the internal current of the inductive branch `iL` (signal `<id>.iL`), apart from `i`, the terminal current (`I_<id>`), which differs when `rpar` > 0. */
+const INDUCTOR_MEASURES = ['', 'v', 'i', 'vi', 'l', 'il'];
 const MEASURE = {electrical: [['', 'v', 'i', 'vi'], 2], mechanical: [['', 'w'], 1], thermal: [['', 'T'], 1]};
 function def(type, o) {
   const box = o.W ? {W: o.W, H: o.H} : {W: 60, H: 40};
   const ports = o.ports ?? [], dom = ports[0]?.domain, m = MEASURE[dom];
   const measurable = m && !['mux', 'demux'].includes(type) && (dom === 'electrical' ? ports.length === m[1] : ports.length >= 1) && ports.every((q) => q.domain === dom) && !['ground', 'thermal_ground', 'mech_ground', 'voltmeter', 'ammeter'].includes(type);   // a meter measures by itself
-  const params = measurable ? {...(o.params ?? {}), measure: {type: 'enum', options: m[0], default: '', since: true}} : (o.params ?? {});
+  const params = measurable ? {...(o.params ?? {}), measure: {type: 'enum', options: o.measureOptions ?? m[0], default: '', since: true}} : (o.params ?? {});
   SPECS[type] = {sym: type, ...box, ...o, params};
 }
 /** Parasitic resistances (`rser`, `rpar`) must be finite and ≥ 0 (docs/validation/fastsim-componentes.md). Only a literal number is judged here; an expression
@@ -66,6 +68,8 @@ const passiveCheck = (...keys) => (params) => {
   }
   return null;
 };
+/** Transformer `rpar` is read only at level equivalent: an inactive field is not judged (as for the other level-dependent fields). */
+const equivalentPassiveCheck = (params) => ((params.level ?? 'equivalent') === 'equivalent' ? passiveCheck('rpar')(params) : null);
 /** Structural integer parameter (a port count): added after documents existed (`since`), so older files take the default. */
 const count = (def, min, max) => ({type: 'integer', default: def, min, max, since: true});
 /** Whole number kept as text, so it may still be a script expression or variable (e.g. p = np): the inspector gives it − / +, the engine checks the integer. */
@@ -157,7 +161,7 @@ const withDiodeOnly = (params) => Object.fromEntries(Object.entries(params).map(
 const DIODE_STYLES = ['standard-diode', 'schottky', 'zener', 'tvs'];
 const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[type], default: RLC_STYLES[type][0], since: true}});
 def('resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
-def('inductor', {prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H'], check: passiveCheck('rser', 'rpar')});
+def('inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H'], check: passiveCheck('rser', 'rpar')});
 def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F'], check: passiveCheck('rser')});
 // ---- controlled sources: the shared drawing of EEVL Spice and Fast Sim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
@@ -186,7 +190,7 @@ for (const [type, prefix, unit] of [['vcontrolled', 'VC', 'V/V'], ['icontrolled'
 const MODE = (options, d) => ({type: 'enum', options, default: d});
 def('nl_resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: intTxt('32', 1, 100000), gmin: num('0', 'S')}, val: ['mode', '']});
 def('diode_curve', {prefix: 'D', levels: DIODE_CURVE_LEVELS, cat: 'variant', ports: E2('a', 'k'), params: {Is: num('1e-12', 'A'), n: txt('1'), Vt: num('25.85e-3', 'V'), range: txt('[-1 0.9]'), segments: intTxt('64', 1, 100000), gmin: num('1e-12', 'S')}, val: ['Is', 'A']});
-def('sat_inductor', {prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
+def('sat_inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
   i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H'], check: passiveCheck('rpar')});
 def('nl_capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', ''], check: passiveCheck('rser')});
 // ---- voltmeter: the shared meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `v` (the shared `out`): a real
@@ -252,7 +256,7 @@ function transformer(type, nw) {
     ...(nw === 2 ? {L1: {...num('0.1', 'H'), since: true, when: {level: ['coupled']}}, L2: {...num('0.1', 'H'), since: true, when: {level: ['coupled']}},
       k: {...num('0.99'), since: true, when: {level: ['coupled']}}, mut: {...num('0.099', 'H'), since: true, when: {level: ['coupled']}}} : {})};
   for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent']}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent', 'coupled']}}, ['ll' + k]: {...num('0', 'H'), when}});
-  def(type, {prefix: 'TR', levels, variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: lay.height, ports, params});
+  def(type, {prefix: 'TR', levels, variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: lay.height, ports, params, check: equivalentPassiveCheck});
 }
 transformer('transformer', 2);
 for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
@@ -280,7 +284,7 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
     params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: W3},
       symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
       lm: {...num('0.1', 'H'), when}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
-      ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}});
+      ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}, check: equivalentPassiveCheck});
 }
 // ---- electrical sources ----
 const dcStyle = {symbolStyle: {type: 'enum', options: ['dc-circle', 'battery'], default: 'dc-circle', since: true}};

@@ -69,7 +69,11 @@ function detectDelimiter(text) {
   const count = { ',': 0, ';': 0, '\t': 0, '|': 0 };
   let inQuotes = false;
   for (const c of first) { if (c === '"') inQuotes = !inQuotes; else if (!inQuotes && c in count) count[c]++; }
-  return Object.entries(count).reduce((best, [d, n]) => (n > count[best] ? d : best), ',');
+  const best = Object.entries(count).reduce((b, [d, n]) => (n > count[b] ? d : b), ',');
+  if (count[best] > 0) return best;
+  // a primeira linha tem um campo só: uma coluna. A vírgula das linhas seguintes é decimal (1,25), não delimitador; usa um
+  // delimitador que não aparece no arquivo, e a vírgula decimal é detectada como num arquivo com ';'.
+  return [';', '\t', '|'].find((d) => !text.includes(d)) ?? ';';
 }
 
 /** Nome de variável válido a partir de um cabeçalho ('modify'): troca o que não pode, começa por letra, sem repetir. */
@@ -82,7 +86,8 @@ function modifyNames(headers) {
     n = n.slice(0, 63);
     if (!validName(n)) n = `x${n}`.slice(0, 63);
     let m = n;
-    for (let k = 1; used.has(m) || !validName(m); k++) m = `${n.slice(0, 60)}_${k}`;
+    // sufixo _k sem passar de 63 caracteres: o nome base encolhe com o sufixo, então o laço sempre acha um nome livre
+    for (let k = 1; used.has(m) || !validName(m); k++) m = `${n.slice(0, 63 - String(k).length - 1)}_${k}`;
     used.add(m); out.push(m);
   });
   return out;
@@ -177,7 +182,11 @@ function writetable(args) {
   });
   const lines = [];
   if (header) lines.push(parts.flatMap((p, j) => (p.width === 1 ? [T.names[j]] : Array.from({ length: p.width }, (_, c) => `${T.names[j]}_${c + 1}`))).join(delimiter));
-  for (let r = 0; r < T.rows; r++) lines.push(parts.flatMap((p) => Array.from({ length: p.width }, (_, c) => p.get(r, c))).join(delimiter));
+  for (let r = 0; r < T.rows; r++) {
+    const fields = parts.flatMap((p) => Array.from({ length: p.width }, (_, c) => p.get(r, c)));
+    // uma só coluna com NaN daria uma linha vazia, que a leitura pula (como o MATLAB): grava NaN, que volta como NaN
+    lines.push(fields.length === 1 && fields[0] === '' ? 'NaN' : fields.join(delimiter));
+  }
   writeTextFile(name, lines.length ? `${lines.join('\n')}\n` : '');
   return [];
 }
