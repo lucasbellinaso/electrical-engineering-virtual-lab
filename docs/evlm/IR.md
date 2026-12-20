@@ -42,8 +42,12 @@ Cada modelo:
 - **Expansão tolerante (`{tolerant: true}`, o editor):** com erros de significado a IR sai mesmo assim (`ok: false`); uma linha de tipo
   desconhecido fica com `origin: 'unknown'` e os nomes que recebe como pinos (`kind: '?'`). Só um erro de sintaxe deixa a IR nula.
 - **Parâmetro de modelo (`component(...)`):** fica em `parameters` com `kind: 'model'`, `model` (o padrão), `value` (o escolhido, já com o
-  valor dado de fora) e, quando existem, `interface` e `choices`, todos no formato canônico `{source: catalog|local|file, ref, params, pins}`
-  (`params` com o texto de cada expressão; `pins` já com o mapeamento herdado do candidato de `choices`). As instâncias saem já trocadas: `Z1 = Load(p=c, n=gnd)` com `Load` escolhendo `rl` vira o
+  valor dado de fora) e, quando existem, `interface` e `choices`, todos na forma do IR `{source: catalog|local|file, ref, params, pins}`:
+  cada parâmetro interno é `{expr, value?}` como as outras expressões (`R: {expr: 'Rl', value: 10}`, `modo: {expr: "'b'", value: 'b'}`), e
+  `pins` já vem com o mapeamento herdado do candidato de `choices`. `descriptor` é o escolhido na **forma de entrada**, a mesma que
+  `values` e a AI Connection recebem: número, `true`/`false`, texto, vetor ou matriz literais com o seu tipo, e `{expr: 'Rl*2'}` para o
+  resto (`{source: 'local', ref: 'ajust', params: {R: {expr: 'Rl*2'}, modo: 'b', K: [[3, 4], [5, 6]]}, pins: {}}`). Mandá-lo de volta
+  dá o mesmo IR, e a expressão continua seguindo o modelo pai. As instâncias saem já trocadas: `Z1 = Load(p=c, n=gnd)` com `Load` escolhendo `rl` vira o
   componente `{name: 'Z1', type: 'rl', origin: 'submodel', via: 'Load'}`, com as portas renomeadas por `pins=` e os parâmetros na ordem de
   precedência (padrão do modelo < o que o pai escreve na instância < o que o descritor traz). O motor nunca vê o parâmetro de modelo; ele
   não entra no `init` da simulação. Proposta e regras: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).

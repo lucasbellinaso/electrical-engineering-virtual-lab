@@ -15,7 +15,7 @@
  */
 import { validateEvlm, validateMessage, tryEval } from './validate.js';
 import { formatExpr } from './format.js';
-import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor, withChoicePins } from './resolve-models.js';
+import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor, externalDescriptor, withChoicePins } from './resolve-models.js';
 import { component, portsOf } from './catalog.js';
 import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, REFERENCE_NETS } from './language.js';
 
@@ -117,12 +117,15 @@ class ModelExpander {
         const dflt = withChoicePins(descriptorFromCall(c.args[0]), c);
         const chosen = this.top && Object.hasOwn(this.values, name) ? withChoicePins(descriptorFromValue(this.values[name], c.args[0]), c) : dflt;
         p.kind = 'model';
-        if (!dflt.error) p.model = canonicalDescriptor(dflt, formatExpr);
-        if (!chosen.error) p.value = canonicalDescriptor(chosen, formatExpr);
+        // IR: cada parâmetro interno como as outras expressões do IR, {expr, value?}; `descriptor` é o escolhido na forma de entrada
+        // (valores literais com o seu tipo, {expr} para o resto), para quem chamou poder mandá-lo de volta sem mudar nada
+        const entry = (n) => exprEntry(n, this.lookup);
+        if (!dflt.error) p.model = canonicalDescriptor(dflt, entry);
+        if (!chosen.error) { p.value = canonicalDescriptor(chosen, entry); p.descriptor = externalDescriptor(chosen, formatExpr); }
         const iface = kwOf(c, 'interface');
         if (iface?.type === 'name') p.interface = iface.name;
         const ch = kwOf(c, 'choices');
-        if (ch?.type === 'list') p.choices = ch.rows.flat().filter(isDescriptorCall).map((x) => descriptorFromCall(x)).filter((x) => !x.error).map((x) => canonicalDescriptor(x, formatExpr));
+        if (ch?.type === 'list') p.choices = ch.rows.flat().filter(isDescriptorCall).map((x) => descriptorFromCall(x)).filter((x) => !x.error).map((x) => canonicalDescriptor(x, (n) => exprEntry(n, this.lookup)));
         for (const k of ['label', 'group']) { const x = kwOf(c, k); if (x?.type === 'string') p[k] = x.value; }
         p.source = this.source(s);
         ir.parameters[name] = p;

@@ -94,7 +94,7 @@ export function evlmValidate(input) {
     ok, canSimulate, problems,
     ...(root ? { root, models: Object.keys(c.ir.models) } : {}),
     ...(m ? {
-      parameters: Object.entries(m.parameters ?? {}).map(([name, p]) => ({ name, value: p.value ?? p.expr, ...(p.kind === 'model' ? { kind: 'model' } : {}), ...(p.unit ? { unit: p.unit } : {}),
+      parameters: Object.entries(m.parameters ?? {}).map(([name, p]) => ({ name, value: p.kind === 'model' ? p.descriptor ?? null : p.value ?? p.expr, ...(p.kind === 'model' ? { kind: 'model' } : {}), ...(p.unit ? { unit: p.unit } : {}),
         ...(p.min !== undefined ? { min: p.min } : {}), ...(p.max !== undefined ? { max: p.max } : {}) })),
       checks: (m.checks ?? []).map((x) => ({ name: x.name, type: x.type, ...(x.signal !== undefined ? { signal: x.signal } : {}), line: x.source?.line })),
     } : {}),

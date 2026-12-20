@@ -198,7 +198,11 @@ end
 - `pins` só é reservado dentro de `component(...)`. Um submodelo pode ter um parâmetro chamado `pins`; ele recebe valor na instância
   (`Z1 = Load(p=c, n=gnd, pins=2)`) ou no campo `params` do valor dado de fora (`{source: 'local', ref: 'banco', params: {pins: 2}}`).
 - O valor dado de fora é `{source: 'catalog' | 'local' | 'file', ref, params?, pins?}` (`{Load: {source: 'local', ref: 'rl',
-  params: {R: 2}}}`). Erros do parâmetro de modelo têm o código E119. Proposta e etapas: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
+  params: {R: 2}}}`). Em `params`, cada valor é um número finito, `true`/`false`, um texto, um vetor ou uma matriz retangular de números
+  finitos, ou `{expr: 'Rl*2'}`, uma expressão do .evlm (lida, nunca executada como código); qualquer outra coisa é E119 com o lugar
+  (`params.R`). `evlm.validate` devolve o descritor escolhido nessa mesma forma, pronto para voltar como entrada.
+- O mapeamento efetivo é um para um: as portas que `pins=` não cita vão pelo mesmo nome, então `pins={p: n}` num modelo com `p` e `n`
+  é erro (as portas `p` e `n` da interface chegariam ao mesmo `n`); `pins={p: n, n: p}` é uma permutação válida. Erros do parâmetro de modelo têm o código E119. Proposta e etapas: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
 
 ### `states` e `probes`
 ```

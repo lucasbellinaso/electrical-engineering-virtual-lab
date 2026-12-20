@@ -70,8 +70,10 @@ test('sem troca, o modelo padrão simula como o circuito escrito com ele', async
   const z = c.ir.models.carga.components.find((x) => x.name === 'Z1');
   assert.equal(z.type, 'resistor');
   assert.equal(z.via, 'Load');
-  assert.deepEqual(c.ir.models.carga.parameters.Load, { expr: "component('resistor', R=Rl)", kind: 'model', model: { source: 'catalog', ref: 'resistor', params: { R: 'Rl' }, pins: {} },
-    value: { source: 'catalog', ref: 'resistor', params: { R: 'Rl' }, pins: {} }, label: 'Carga', source: z.source && c.ir.models.carga.parameters.Load.source });
+  // o IR guarda cada parâmetro interno como as outras expressões, {expr, value?}; `descriptor` é a forma de entrada (Rl continua expressão)
+  const ir = { source: 'catalog', ref: 'resistor', params: { R: { expr: 'Rl', value: 10 } }, pins: {} };
+  assert.deepEqual(c.ir.models.carga.parameters.Load, { expr: "component('resistor', R=Rl)", kind: 'model', model: ir, value: ir,
+    descriptor: { source: 'catalog', ref: 'resistor', params: { R: { expr: 'Rl' } }, pins: {} }, label: 'Carga', source: c.ir.models.carga.parameters.Load.source });
   assert.ok(!('Load' in c.model.parameters), 'o parâmetro de modelo não vai para o init da simulação');
 });
 
@@ -169,7 +171,7 @@ test('pela AI Connection: evlm.validate lista o parâmetro de modelo e evlm.simu
   const { evlmValidate, evlmSimulate } = await import('../assets/js/evlm/tools.js');
   const v = evlmValidate({ text: REPLACEABLE() });
   assert.ok(v.ok);
-  assert.deepEqual(v.parameters.find((p) => p.name === 'Load'), { name: 'Load', kind: 'model', value: { source: 'catalog', ref: 'resistor', params: { R: 'Rl' }, pins: {} } });
+  assert.deepEqual(v.parameters.find((p) => p.name === 'Load'), { name: 'Load', kind: 'model', value: { source: 'catalog', ref: 'resistor', params: { R: { expr: 'Rl' } }, pins: {} } });
   const s = await evlmSimulate({ text: REPLACEABLE(), parameters: { Load: { source: 'local', ref: 'rl', params: { R: 2, L: 5e-4 } } } }, { run });
   const e = await evlmSimulate({ text: CIRCUIT('Z1 = rl(p=c, n=gnd, R=2, L=5e-4)') }, { run });
   assert.ok(s.ok && e.ok && Object.keys(s.signals).length > 0);
@@ -214,7 +216,7 @@ test('choices por identidade: o MOSFET e o IGBT encaixam na PowerSwitch pelo pin
   const igbt = { source: 'catalog', ref: 'igbt', params: { Vce0: 1.2 } };
   same2(await sim(SWITCHES(), { SwitchModel: igbt }), await sim(HAND('Q1 = igbt(c=b, e=gnd, g=g1, Vce0=1.2)')), 'IGBT com Vce0');
   assert.deepEqual(compileEvlm(SWITCHES(), { engine: FASTSIM_ENGINE, values: { SwitchModel: igbt } }).ir.models.chaveada.parameters.SwitchModel.value,
-    { source: 'catalog', ref: 'igbt', params: { Vce0: '1.2' }, pins: { p: 'c', n: 'e' } });
+    { source: 'catalog', ref: 'igbt', params: { Vce0: { expr: '1.2', value: 1.2 } }, pins: { p: 'c', n: 'e' } });
   same2(await sim(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'mosfet', params: { Ron: 0.05 } } }), await sim(HAND('Q1 = mosfet(d=b, s=gnd, g=g1, Ron=0.05)')), 'MOSFET com Ron');
   // o mesmo mapeamento repetido no valor é aceito
   assert.deepEqual(problems(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'igbt', pins: { p: 'c', n: 'e' } } }), []);
@@ -233,7 +235,7 @@ test('choices: candidatos repetidos, mapeamento em conflito e pins= inválido s�
   err(SWITCHES(undefined, "[component('mosfet', pins={p: d, n: s}), component('mosfet', Ron=1, pins={p: d, n: s})]"), {}, /dois candidatos/);
   err(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'igbt', pins: { p: 'e', n: 'c' } } }, /\{p: e, n: c\}.*\{p: c, n: e\}/);
   err(SWITCHES("component('mosfet', pins={p: d, n: x})", "[component('mosfet'), component('igbt', pins={p: c, n: e})]"), {}, /não tem a porta x.*d, s, g, j/);
-  err(SWITCHES("component('mosfet', pins={p: d, n: d})", "[component('mosfet'), component('igbt', pins={p: c, n: e})]"), {}, /duas portas da interface à porta d/);
+  err(SWITCHES("component('mosfet', pins={p: d, n: d})", "[component('mosfet'), component('igbt', pins={p: c, n: e})]"), {}, /as portas p, n da interface chegam à mesma porta d de mosfet/);
   err(SWITCHES("component('mosfet', pins={p: d, q: s})", "[component('mosfet'), component('igbt', pins={p: c, n: e})]"), {}, /q não é porta da interface PowerSwitch/);
   // fora da lista: badChoice com os candidatos
   assert.ok(problems(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'diode' } }).includes('E106@4'));
@@ -262,4 +264,123 @@ test('pins é reservado só dentro de component(): um parâmetro interno homôni
   // dentro de component(...), pins= é sempre o mapeamento: um número dá E119 com os caminhos certos
   const v = validateEvlm(text('Z1 = Load(p=c, n=gnd)', 'component(banco, pins=2)'), { lang: 'pt-BR' });
   assert.ok(v.problems.some((p) => p.code === 'E119' && /instância.*params/.test(p.message)), JSON.stringify(v.problems));
+});
+
+test('valor dado de fora malformado: E119 com o lugar do problema, sem exceção e sem null no que o validador lê', async () => {
+  const { descriptorFromValue } = await import('../assets/js/evlm/resolve-models.js');
+  const bad = [
+    [{ source: 'local', ref: 'rl', params: { R: [[1, 2], 3] } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: { R: [1, null] } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: 42 }, 'params'],
+    [{ source: 'local', ref: 'rl', params: [1, 2] }, 'params'],
+    [{ source: 'local', ref: 'rl', params: { R: [[1, 2], [3]] } }, 'params.R'],   // não retangular
+    [{ source: 'local', ref: 'rl', params: { R: [[[1]]] } }, 'params.R'],         // três dimensões
+    [{ source: 'local', ref: 'rl', params: { R: [] } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: { R: NaN } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: { R: Infinity } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: { R: [1, Infinity] } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: { R: new Array(5000).fill(1) } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: { R: { x: 1 } } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: { R: { expr: '2 +' } } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: { R: { expr: "component('resistor')" } } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: { R: 'x'.repeat(2000) } }, 'params.R'],
+    [{ source: 'local', ref: 'rl', params: { 'R L': 1 } }, 'params.R L'],
+    [{ source: 'local', ref: 'rl', params: Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`p${i}`, 1])) }, 'params'],
+    [{ source: 'local', ref: 'rl', pins: 'p' }, 'pins'],
+    [{ source: 'local', ref: 'rl', pins: { p: 3 } }, 'pins.p'],
+    [{ source: 'local', ref: 'rl', pins: { p: 'a b' } }, 'pins.p'],
+    [{ source: 'local', ref: 7 }, 'ref'],
+    [{ source: 'local', ref: 'x'.repeat(300) }, 'ref'],
+    [{ source: 'web', ref: 'rl' }, 'source'],
+    [{ source: 'local', ref: 'rl', extra: 1 }, 'extra'],
+    [{ evlm: 'model/9', source: 'local', ref: 'rl' }, 'evlm'],
+    [Object.assign(Object.create({ ref: 'rl' }), {}), '{source, ref, params, pins}'],
+    [null, '{source, ref, params, pins}'],
+  ];
+  const at = { line: 5, col: 3 };
+  for (const [v, detail] of bad) {
+    assert.deepEqual(descriptorFromValue(v, at), { error: 'modelValue', at, detail }, JSON.stringify(v)?.slice(0, 80));
+    const r = validateEvlm(REPLACEABLE(), { values: { Load: v }, lang: 'pt-BR' });   // nada lança
+    assert.ok(!r.ok && r.problems.some((p) => p.code === 'E119' && p.line === 5), JSON.stringify(v)?.slice(0, 80));
+  }
+  // os válidos: nenhum nó null, posição do param, matriz retangular, negativo, lógico, texto e expressão
+  const ok = descriptorFromValue({ evlm: 'model/1', source: 'local', ref: '#rl', params: { R: -2, L: [[1, 2], [3, 4]], on: true, modo: 'b', K: { expr: 'Rl*2' } }, pins: { p: 'p' } }, at);
+  const walk = (n) => { assert.notEqual(n, null); if (Array.isArray(n)) n.forEach(walk); else if (typeof n === 'object') Object.values(n).forEach((x) => { if (x !== undefined && typeof x === 'object') walk(x); }); };
+  assert.equal(ok.ref, 'rl');
+  ok.params.forEach((k) => walk(k.value));
+  assert.deepEqual(ok.params.map((k) => k.value.type), ['unary', 'list', 'name', 'string', 'binary']);
+});
+
+test('mapeamento efetivo um para um: o pins= explícito e os nomes iguais juntos', async () => {
+  // rl tem p e n; a interface (o padrão, rl) também
+  const PN = `
+  model PN
+    ports
+      p = electrical()
+      n = electrical()
+    end
+  end`;
+  const t = (pins) => CIRCUIT('Z1 = Load(p=c, n=gnd)', PN, `\n    Load = param(component(rl, R=2${pins}), interface=PN)`);
+  // colisão entre explícito e implícito: p -> n (explícito) e n -> n (mesmo nome)
+  const v = validateEvlm(t(', pins={p: n}'), { lang: 'pt-BR' });
+  assert.ok(v.problems.some((p) => p.code === 'E119' && /portas p, n da interface chegam à mesma porta n de #rl/.test(p.message)), JSON.stringify(v.problems));
+  // dado de fora: a mesma colisão
+  assert.ok(problems(REPLACEABLE(), { Load: { source: 'local', ref: 'rl', pins: { n: 'p' } } }).includes('E119@5'));
+  // sem interface=, a interface vem do padrão; a colisão aparece na instância, onde p (renomeado para n) e n chegam ao mesmo pino
+  const inferred = validateEvlm(CIRCUIT('Z1 = Load(p=c, n=gnd)', '', "\n    Load = param(component(rl, R=2, pins={p: n}))"), { lang: 'pt-BR' });
+  assert.ok(inferred.problems.some((p) => p.code === 'E119' && p.line === 11 && /portas p, n da interface chegam à mesma porta n/.test(p.message)), JSON.stringify(inferred.problems));
+  // permutação completa válida: p -> n e n -> p é o RL ligado ao contrário
+  assert.deepEqual(problems(t(', pins={p: n, n: p}')), []);
+  same(await sim(REPLACEABLE(), { Load: { source: 'local', ref: 'rl', params: { R: 2 }, pins: { p: 'n', n: 'p' } } }), await sim(CIRCUIT('Z1 = rl(n=c, p=gnd, R=2)')), 'permutação');
+  // parcial válido: um modelo com portas a e n; pins={p: a} leva p -> a e n continua n
+  const an = RL.replace('model rl', 'model rl_an').replace('p = electrical()', 'a = electrical()').replace('R1 = resistor(p=p', 'R1 = resistor(p=a');
+  const partial = CIRCUIT('Z1 = Load(p=c, n=gnd)', an, "\n    Load = param(component(rl_an, R=2, pins={p: a}))");
+  assert.deepEqual(problems(partial), []);
+  same(await sim(partial), await sim(CIRCUIT('Z1 = rl(p=c, n=gnd, R=2)')), 'parcial');
+  // com a interface PowerSwitch: pins={p: g} no MOSFET leva p e g à mesma porta g
+  assert.ok(problems(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'mosfet' } }).length === 0);
+  const g = validateEvlm(SWITCHES("component('mosfet', pins={p: g, n: s})", "[component('mosfet'), component('igbt', pins={p: c, n: e})]"), { lang: 'pt-BR' });
+  assert.ok(g.problems.some((p) => p.code === 'E119' && /portas p, g da interface chegam à mesma porta g/.test(p.message)), JSON.stringify(g.problems));
+});
+
+test('ida e volta pela AI Connection: o descritor devolvido volta como entrada sem mudar tipo nem sentido', async () => {
+  const { evlmValidate, evlmSimulate } = await import('../assets/js/evlm/tools.js');
+  const AJUST = `
+  model ajust
+    parameters
+      R = param(5)
+      on = param(true)
+      modo = param('a', choices=['a', 'b'])
+      K = param([1 2])
+    end
+    ports
+      p = electrical()
+      n = electrical()
+    end
+    netlist
+      R1 = resistor(p=p, n=n, R=R)
+    end
+  end`;
+  const text = CIRCUIT('Z1 = Load(p=c, n=gnd)', AJUST, "\n    Load = param(component(ajust, R=Rl*2, on=false, modo='b', K=[3 4; 5 6]))");
+  const first = evlmValidate({ text });
+  assert.ok(first.ok, JSON.stringify(first.problems));
+  const d = first.parameters.find((p) => p.name === 'Load').value;
+  assert.deepEqual(d, { source: 'local', ref: 'ajust', params: { R: { expr: 'Rl*2' }, on: false, modo: 'b', K: [[3, 4], [5, 6]] }, pins: {} });
+  // de volta, igual: o IR do valor é o mesmo do padrão, campo a campo
+  const back = compileEvlm(text, { engine: FASTSIM_ENGINE, values: { Load: structuredClone(d) } }).ir.models.carga.parameters.Load;
+  assert.deepEqual(back.value, back.model);
+  assert.deepEqual(back.descriptor, d);
+  assert.deepEqual(evlmValidate({ text, parameters: { Load: d } }).parameters.find((p) => p.name === 'Load').value, d, 'segunda volta');
+  // a expressão continua seguindo o pai: com Rl = 4, R = 8, igual ao padrão com Rl = 4
+  const a = await evlmSimulate({ text, parameters: { Rl: 4, Load: d } }, { run });
+  const b = await evlmSimulate({ text, parameters: { Rl: 4 } }, { run });
+  const c = await evlmSimulate({ text: CIRCUIT('Z1 = resistor(p=c, n=gnd, R=8)') }, { run });
+  assert.ok(a.ok && b.ok && c.ok);
+  assert.deepEqual(a.signals, b.signals);
+  assert.deepEqual(a.signals, c.signals);
+  // tipos: o texto 'b' continua texto, true/false lógico, a matriz número; o texto '2' não vira número
+  assert.ok(problems(text, { Load: { ...d, params: { ...d.params, modo: 'c' } } }).some((x) => x.startsWith('E106')), 'texto fora das choices do submodelo');
+  const asText = compileEvlm(text, { engine: FASTSIM_ENGINE, values: { Load: { ...d, params: { ...d.params, R: '2' } } } }).ir.models.carga.parameters.Load;
+  assert.deepEqual(asText.value.params.R, { expr: "'2'", value: '2' }, "o texto '2' não vira o número 2");
+  assert.equal(asText.descriptor.params.R, '2');
 });
