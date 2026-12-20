@@ -560,7 +560,7 @@ export function numberFormatter(values, format = 'short') {
 export { complexText as tableComplexText };
 
 function tableBody(t, spec, texts) {
-  const head = `  ${t.rows}×${t.cols} table`;
+  const head = `  ${t.rows}×${t.cols} ${t.timetable ? 'timetable' : 'table'}`;
   if (!t.cols) return head;
   const { rows, hidden } = tableShownRows(t.rows);
   const vars = Math.min(t.cols, TABLE_MAX_VARS);

@@ -14,7 +14,7 @@
 import { ScriptError } from '../runtime/errors.js';
 import { isStruct, makeStruct, scalarStruct } from '../runtime/struct.js';
 import { isMatrix, makeMatrix } from '../runtime/value.js';
-import { isTable, makeTable } from '../runtime/table.js';
+import { isTable, makeTable, asTimetable } from '../runtime/table.js';
 import { isCell, makeCell } from '../runtime/cell-core.js';
 import { isModel } from '../runtime/fn-evlm.js';
 import { collectFiles, joinPath, splitFileRef } from '../../evlm/files.js';
@@ -63,7 +63,7 @@ function encodeTable(t) {
     if (isStruct(c) && (c.elems.length === 0 || allModels(c))) return { models: encodeModels(c) };
     throw parforError(NOT_TABLE);
   });
-  return { rows: t.rows, names: t.names.slice(), descriptions: t.descriptions ? t.descriptions.slice() : null, columns };
+  return { rows: t.rows, names: t.names.slice(), descriptions: t.descriptions ? t.descriptions.slice() : null, columns, ...(t.timetable ? { timetable: true } : {}) };
 }
 function decodeTable(x) {
   if (!x || !Number.isSafeInteger(x.rows) || x.rows < 0 || !Array.isArray(x.names) || !Array.isArray(x.columns) || x.names.length !== x.columns.length ||
@@ -78,7 +78,7 @@ function decodeTable(x) {
     if (Array.isArray(c?.m)) return decodeValue(c, 1);
     throw parforError('invalid table input');
   });
-  try { return makeTable(x.names, columns, x.rows, x.descriptions); } catch { throw parforError('invalid table input'); }
+  try { const t = makeTable(x.names, columns, x.rows, x.descriptions); return x.timetable === true ? asTimetable(t) : t; } catch { throw parforError('invalid table input'); }
 }
 
 /**

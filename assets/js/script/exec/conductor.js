@@ -71,7 +71,7 @@ export function snapshotValue(v, copy = true, depth = 0) {
     if (depth >= MAX_SNAPSHOT_DEPTH) return null;
     const columns = v.columns.map((c) => snapshotValue(c, copy, depth + 1));
     if (columns.some((c) => c === null)) return null;
-    return { type: 'table', rows: v.rows, cols: v.cols, names: v.names.slice(), columns, ...(v.descriptions ? { descriptions: v.descriptions.slice() } : {}) };
+    return { type: 'table', rows: v.rows, cols: v.cols, names: v.names.slice(), columns, ...(v.descriptions ? { descriptions: v.descriptions.slice() } : {}), ...(v.timetable ? { timetable: true } : {}) };
   }
   if (v?.type === 'cell') {
     if (depth >= MAX_SNAPSHOT_DEPTH) return null;

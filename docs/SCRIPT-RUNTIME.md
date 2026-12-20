@@ -156,6 +156,35 @@ F = fillmissing(Medidas, 'linear', 'SamplePoints', Medidas.t);       % 'EndValue
   reta dos dois pontos mais próximos), `'none'`, `'previous'`, `'next'` ou um número. Texto só com `'constant'` e um texto,
   `'previous'`, `'next'` e `'nearest'`; complexo é recusado. A 2.ª saída marca o que foi preenchido.
 
+### Séries no tempo (etapa H)
+
+~~~matlab
+Med = timetable(t_med, Vo, 'VariableNames', {'Vo_med'});        % tempo em segundos na 1.ª variável, Time
+Sim = timetable(r.t, r.signals.VM, 'VariableNames', {'Vo_sim'});
+S = synchronize(Med, Sim, 'union', 'linear');                     % base comum; NaN fora dos dados
+U = retime(Cmd, Med.Time, 'previous');                            % comando discreto: retenção de ordem zero
+~~~
+
+- **timetable** é uma tabela cuja primeira variável é o tempo, em segundos (vetor real de uma coluna, finito): `timetable(t, x, y)`,
+  `'SampleRate'`, `'TimeStep'` com `'StartTime'`, `'RowTimes'`; `table2timetable`, `timetable2table` e `istimetable`. Seleção,
+  `sortrows`, troca de variável e empilhamento mantêm o tipo enquanto o tempo continua sendo a primeira variável. Diferença do
+  MATLAB: o tempo é um número, não `duration`/`datetime`, aparece em `Properties.VariableNames`, e `istable` também é verdadeiro.
+- **retime** e **synchronize** trocam a base de tempo com política declarada:
+  - método: `'fillwithmissing'` (padrão: só os instantes que existem), `'fillwithconstant'` (`'Constant'`), `'previous'`
+    (retenção de ordem zero), `'next'`, `'nearest'`, `'linear'`, ou `'mean'`, `'sum'`, `'min'`, `'max'`, `'count'` por intervalo
+    `[t(i), t(i+1))` (NaN ignorados);
+  - pontas: fora do intervalo dos dados dá NaN; `'EndValues', 'extrap'` aplica o método também fora (linear prolonga o primeiro e
+    o último segmento; previous mantém o último valor) e um número o usa;
+  - tempos repetidos: erro, que diz o instante, até que `'RepeatedTimes'` diga `'first'`, `'last'`, `'mean'` ou `'step'`. Com
+    `'step'` o instante repetido é um degrau, com o valor de antes e o de depois: a interpolação não o atravessa, e no instante vale
+    o de depois. É a forma de não interpolar através de uma descontinuidade.
+  - base nova: um vetor crescente, `'regular'` com `'TimeStep'` ou `'SampleRate'` (do primeiro ao último instante); em
+    `synchronize`, também `'union'` (padrão), `'intersection'`, `'first'` e `'last'`. Os tempos dos dados precisam estar em ordem
+    crescente (`sortrows(TT)`). Nomes repetidos entre timetables ganham `_1`, `_2`.
+- **Verificação** (`tests/script-timetable.test.mjs`): duas bases conhecidas (seno a 100 Hz e cosseno a 1/0,013 Hz) alinhadas com
+  erro dentro de h²/8·max|f''|; perto de um degrau marcado com `'step'` o erro é zero, e sem a marca a interpolação espalha o
+  degrau (o teste confere que o erro passa de 0,5); um comando discreto com `'previous'` sai exato.
+
 ## Células
 
 ~~~matlab

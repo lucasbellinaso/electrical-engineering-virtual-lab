@@ -16,6 +16,20 @@ export function validName(name) {
 
 export const isTable = (value) => value !== null && typeof value === 'object' && value.type === 'table';
 
+// Timetable (etapa H, fn-timetable.js): uma tabela cuja PRIMEIRA variável é o tempo, em segundos (real, uma coluna, finito), marcada
+// com `timetable: true`. Seleção, troca de variável, junção horizontal e empilhamento mantêm a marca enquanto o tempo continua
+// sendo a primeira variável.
+export const isTimetable = (value) => isTable(value) && value.timetable === true;
+/** Marca a tabela como timetable, conferindo o tempo; devolve a mesma tabela. */
+export function asTimetable(t) {
+  const time = t.cols ? t.columns[0] : null;
+  const m = typeof time === 'number' ? null : time;
+  const ok = time !== null && (typeof time === 'number' ? Number.isFinite(time) : isMatrix(m) && !m.im && !m.logical && m.cols === 1 && m.re.every(Number.isFinite));
+  if (!ok) fail('timetableTime', { name: t.names[0] ?? '' });
+  t.timetable = true;
+  return t;
+}
+
 export function nameList(items) {
   checkCount(items.length);
   if (items.some(x => typeof x !== 'string')) fail('tableNames');
@@ -119,7 +133,8 @@ export function selectTable(table, rows, variables) {
     }
     return canon(dst);
   });
-  return makeTable(Array.from(variables, (j) => table.names[j]), columns, rows.length, table.descriptions ? Array.from(variables, (j) => table.descriptions[j]) : null);
+  const out = makeTable(Array.from(variables, (j) => table.names[j]), columns, rows.length, table.descriptions ? Array.from(variables, (j) => table.descriptions[j]) : null);
+  return table.timetable && variables[0] === 0 ? asTimetable(out) : out;
 }
 
 /** Return a table with one variable replaced or appended. */
@@ -128,7 +143,8 @@ export function withTableColumn(table, name, value) {
   const i = names.indexOf(name);
   if (i < 0) { names.push(name); columns.push(value); descriptions?.push(''); }
   else columns[i] = value;
-  return makeTable(names, columns, table.rows, descriptions);
+  const out = makeTable(names, columns, table.rows, descriptions);
+  return table.timetable ? asTimetable(out) : out;
 }
 
 /** Concatenate numeric tables, validating the full result before allocating buffers. */
@@ -139,7 +155,8 @@ export function concatTables(tables, direction) {
     const height = tables[0].rows;
     if (tables.some((t) => t.rows !== height)) fail('tableHeight');
     const descriptions = tables.some((t) => t.descriptions) ? tables.flatMap((t) => t.descriptions ?? t.names.map(() => '')) : null;
-    return makeTable(tables.flatMap((t) => t.names), tables.flatMap((t) => t.columns), height, descriptions);
+    const out = makeTable(tables.flatMap((t) => t.names), tables.flatMap((t) => t.columns), height, descriptions);
+    return tables[0].timetable ? asTimetable(out) : out;
   }
   if (direction !== 'v') fail('tableSchema');
   const first = tables[0];
@@ -178,5 +195,6 @@ export function concatTables(tables, direction) {
     }
     return canon(dst);
   });
-  return makeTable(first.names, columns, height, first.descriptions ?? null);
+  const out = makeTable(first.names, columns, height, first.descriptions ?? null);
+  return tables.every((t) => t.timetable) ? asTimetable(out) : out;
 }

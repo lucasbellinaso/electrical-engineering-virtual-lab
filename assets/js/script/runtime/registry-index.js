@@ -382,6 +382,12 @@ export const REGISTRY_INDEX = Object.freeze({
     "join",
     "rmmissing",
     "fillmissing",
+    "timetable",
+    "table2timetable",
+    "timetable2table",
+    "istimetable",
+    "retime",
+    "synchronize",
     "component",
     "ismodel",
     "simulate",
@@ -3810,6 +3816,60 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 2,
       "maxIn": 9,
       "maxOut": 2
+    },
+    "timetable": {
+      "name": "timetable",
+      "aliases": [],
+      "doc": "Tabela com o tempo (em segundos) na primeira variável, Time: timetable(t, x, y), timetable(x, 'SampleRate', fs), timetable(x, 'TimeStep', dt, 'StartTime', t0) ou timetable(x, 'RowTimes', t). Use com retime e synchronize.",
+      "example": "TT = timetable((0:0.1:0.3)', [1; 2; 3; 4])",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "table2timetable": {
+      "name": "table2timetable",
+      "aliases": [],
+      "doc": "Timetable a partir de uma tabela: a primeira variável vira o tempo, ou a variável (ou o vetor) de 'RowTimes'.",
+      "example": "TT = table2timetable(table([0; 1], [5; 6], 'VariableNames', {'t', 'x'}))",
+      "minIn": 1,
+      "maxIn": 3,
+      "maxOut": 1
+    },
+    "timetable2table": {
+      "name": "timetable2table",
+      "aliases": [],
+      "doc": "Tabela comum a partir de um timetable, com o tempo como primeira variável.",
+      "example": "T = timetable2table(timetable([0; 1], [5; 6]))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "istimetable": {
+      "name": "istimetable",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é um timetable.",
+      "example": "flag = istimetable(timetable(0, 1))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "retime": {
+      "name": "retime",
+      "aliases": [],
+      "doc": "Leva um timetable a outra base de tempo: retime(TT, t, 'linear') ou retime(TT, 'regular', 'previous', 'TimeStep', dt). Métodos: fillwithmissing (padrão), fillwithconstant, previous (retenção de ordem zero), next, nearest, linear, e mean, sum, min, max, count por intervalo. Fora dos dados dá NaN ('EndValues', 'extrap' ou um número mudam); tempos repetidos são erro ('RepeatedTimes': first, last, mean ou step, que trata o instante como um degrau).",
+      "example": "TT2 = retime(timetable([0; 1; 2], [0; 10; 20]), [0.5; 1.5], 'linear')",
+      "minIn": 2,
+      "maxIn": 11,
+      "maxOut": 1
+    },
+    "synchronize": {
+      "name": "synchronize",
+      "aliases": [],
+      "doc": "Junta timetables numa base de tempo comum: synchronize(TT1, TT2) na união dos tempos, sem interpolar (NaN onde não há amostra); synchronize(TT1, TT2, 'union', 'linear'), 'intersection', 'first', 'last', um vetor ou 'regular' com 'TimeStep'. Mesmas políticas de retime. Nomes repetidos ganham _1, _2.",
+      "example": "TT = synchronize(timetable([0; 1], [1; 2]), timetable([0.5; 1], [5; 6]))",
+      "minIn": 2,
+      "maxIn": Infinity,
+      "maxOut": 1
     },
     "component": {
       "name": "component",

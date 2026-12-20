@@ -506,6 +506,12 @@ one('files', 'groupsummary', "G = groupsummary(table([1; 1; 2], [10; 20; 30], 'V
 one('files', 'join', "C = join(table([2; 1], 'VariableNames', {'id'}), table([1; 2], [10; 20], 'VariableNames', {'id', 'v'}))", "as variáveis da direita pela chave, na ordem da esquerda");
 one('files', 'rmmissing', "y = rmmissing([1 NaN 3])", "tira as linhas (ou elementos) com ausentes");
 one('files', 'fillmissing', "y = fillmissing([1 NaN 3], 'linear')", "preenche os ausentes pelo método; EndValues decide as pontas");
+one('files', 'timetable', "TT = timetable((0:0.1:0.3)', [1; 2; 3; 4])", "o tempo em segundos na primeira variável, Time");
+one('files', 'table2timetable', "TT = table2timetable(table([0; 1], [5; 6], 'VariableNames', {'t', 'x'}))", "a primeira variável vira o tempo");
+one('files', 'timetable2table', "T = timetable2table(timetable([0; 1], [5; 6]))", "tabela comum, com o tempo na primeira variável");
+one('files', 'istimetable', "flag = istimetable(timetable(0, 1))", "verdadeiro para um timetable");
+one('files', 'retime', "TT2 = retime(timetable([0; 1; 2], [0; 10; 20]), [0.5; 1.5], 'linear')", "outra base de tempo pelo método; NaN fora dos dados");
+one('files', 'synchronize', "TT = synchronize(timetable([0; 1], [1; 2]), timetable([0.5; 1], [5; 6]))", "base comum (união dos tempos), sem interpolar por padrão");
 one('logic', 'isstruct', "flag = isstruct(struct('a', 1))", 'verdadeiro se o valor é uma estrutura (ou um array de estruturas)');
 one('logic', 'isfield', "flag = isfield(struct('a', 1), 'a')", 'verdadeiro se a estrutura tem o campo; falso se o valor não é estrutura');
 def('control', 'simulate', [
