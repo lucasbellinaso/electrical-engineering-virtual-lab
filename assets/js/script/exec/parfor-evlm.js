@@ -14,11 +14,14 @@
 import { ScriptError } from '../runtime/errors.js';
 import { isStruct, makeStruct, scalarStruct } from '../runtime/struct.js';
 import { isMatrix, makeMatrix } from '../runtime/value.js';
+import { isTable, makeTable } from '../runtime/table.js';
+import { isCell, makeCell } from '../runtime/cell-core.js';
 import { isModel } from '../runtime/fn-evlm.js';
 import { collectFiles, joinPath, splitFileRef } from '../../evlm/files.js';
 import { parforError, evlmPath, PARFOR_LIMITS } from './parfor-data.js';
 
 const NOT_MODEL = 'structured inputs must be component(...) models';
+const NOT_TABLE = 'table variables must be real numbers, logical values, texts or component(...) models';
 
 // ---- descritores de component(...) como entradas -----------------------------------------------------------------------------------
 
@@ -45,18 +48,56 @@ function decodeValue(x, depth) {
 const elementStruct = (v, k) => makeStruct(v.fields, [v.elems[k]], 1, 1);
 const allModels = (v) => v.elems.length > 0 && v.elems.every((_, k) => isModel(elementStruct(v, k)));
 
-/** Entradas da região como seguem aos Workers: números e matrizes como estão; um descritor (ou array 1×N deles) como {models}. */
+const encodeModels = (v) => ({ rows: v.rows, cols: v.cols, fields: v.fields.slice(), elems: v.elems.map((e) => v.fields.map((f) => [f, encodeValue(e.get(f), 1)])) });
+
+/**
+ * Uma tabela como entrada (docs/PROPOSTA-SCRIPTS-TABLE.md, etapa F): cada iteração lê as suas linhas (Entradas(k, :)). Variáveis
+ * numéricas reais e lógicas como matrizes, células de textos como textos e colunas de descritores de component(...) como {models};
+ * as demais (complexo, célula com outros valores, estrutura que não é descritor) são recusadas antes de chegar aos Workers.
+ */
+function encodeTable(t) {
+  const columns = t.columns.map((c) => {
+    if (typeof c === 'number' || typeof c === 'boolean') return { m: [1, 1, typeof c === 'boolean', [Number(c)]] };
+    if (isMatrix(c)) { if (c.im !== null || c.dims != null) throw parforError(NOT_TABLE); return encodeValue(c, 1); }
+    if (isCell(c)) { if (!c.items.every((x) => typeof x === 'string')) throw parforError(NOT_TABLE); return { c: [c.rows, c.cols, c.items.slice()] }; }
+    if (isStruct(c) && (c.elems.length === 0 || allModels(c))) return { models: encodeModels(c) };
+    throw parforError(NOT_TABLE);
+  });
+  return { rows: t.rows, names: t.names.slice(), descriptions: t.descriptions ? t.descriptions.slice() : null, columns };
+}
+function decodeTable(x) {
+  if (!x || !Number.isSafeInteger(x.rows) || x.rows < 0 || !Array.isArray(x.names) || !Array.isArray(x.columns) || x.names.length !== x.columns.length ||
+      (x.descriptions !== null && (!Array.isArray(x.descriptions) || x.descriptions.length !== x.names.length))) throw parforError('invalid table input');
+  const columns = x.columns.map((c) => {
+    if (c?.models) return c.models.elems?.length === 0 ? makeStruct(c.models.fields ?? [], [], 1, 0) : decodeModelInput(c);
+    if (Array.isArray(c?.c) && c.c.length === 3) {
+      const [rows, cols, items] = c.c;
+      if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols) || !Array.isArray(items) || items.length !== rows * cols || !items.every((s) => typeof s === 'string')) throw parforError('invalid table input');
+      return makeCell(rows, cols, items.slice());
+    }
+    if (Array.isArray(c?.m)) return decodeValue(c, 1);
+    throw parforError('invalid table input');
+  });
+  try { return makeTable(x.names, columns, x.rows, x.descriptions); } catch { throw parforError('invalid table input'); }
+}
+
+/**
+ * Entradas da região como seguem aos Workers: números e matrizes como estão; um descritor (ou array 1×N deles) como {models}; uma
+ * tabela como {table}.
+ */
 export function encodeModelInputs(inputs) {
-  if (!inputs.some(isStruct)) return inputs;
+  if (!inputs.some((v) => isStruct(v) || isTable(v))) return inputs;
   return inputs.map((v) => {
+    if (isTable(v)) return { table: encodeTable(v) };
     if (!isStruct(v)) return v;
     if (!allModels(v)) throw parforError(NOT_MODEL);
-    return { models: { rows: v.rows, cols: v.cols, fields: v.fields.slice(), elems: v.elems.map((e) => v.fields.map((f) => [f, encodeValue(e.get(f), 1)])) } };
+    return { models: encodeModels(v) };
   });
 }
 
-/** {models} de volta à estrutura (1×1 ou 1×N), conferida elemento a elemento como ismodel confere. */
+/** {models} de volta à estrutura (1×1 ou 1×N), conferida elemento a elemento como ismodel confere; {table} de volta à tabela. */
 export function decodeModelInput(x) {
+  if (x?.table) return decodeTable(x.table);
   const m = x?.models;
   if (!m || !Number.isSafeInteger(m.rows) || !Number.isSafeInteger(m.cols) || !Array.isArray(m.fields) || !Array.isArray(m.elems) ||
       m.rows * m.cols !== m.elems.length || !m.elems.length) throw parforError('invalid model input');
@@ -84,7 +125,8 @@ function descriptorFile(e) {
  */
 export function parforFiles(plan, inputs, read) {
   const roots = new Set(plan.evlm ?? []);
-  for (const v of inputs) if (isStruct(v)) for (const e of v.elems) { const p = descriptorFile(e); if (p) roots.add(p); }
+  const descriptorColumns = (v) => (isStruct(v) ? [v] : isTable(v) ? v.columns.filter(isStruct) : []);
+  for (const v of inputs) for (const s of descriptorColumns(v)) for (const e of s.elems) { const p = descriptorFile(e); if (p) roots.add(p); }
   if (!roots.size) return undefined;
   const files = Object.create(null), problems = Object.create(null);
   const get = (path) => {

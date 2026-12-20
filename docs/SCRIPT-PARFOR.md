@@ -23,7 +23,7 @@ disp(y)
 - Corpo com atribuições a temporários ou fatias `y(i)`, `Y(:,i)` e `Y(i,:)`, inclusive atribuições múltiplas. Uma atribuição por saída e iteração. Saídas reais double prealocadas, até 16.
 - Entradas escalares reais/lógicas e matrizes reais, capturadas antes da região
   e somente para leitura. Funções, objetos/sistemas, structs e texto não são
-  transportados; a exceção são os descritores de `component()` (seção "Simulações .evlm"). Cada iteração recebe temporários novos. Índice e temporários
+  transportados; as exceções são os descritores de `component()` (seção "Simulações .evlm") e as tabelas de casos (seção "Tabelas de casos"). Cada iteração recebe temporários novos. Índice e temporários
   da região não são publicados no workspace externo; valores anteriores desses
   nomes permanecem intactos. Use as saídas para obter os resultados.
 - Expressões numéricas e funções da lista explícita `PARFOR_PURE` em
@@ -106,6 +106,35 @@ function j=simular(k)
     j=(x-1)^2;
 end
 ```
+
+## Tabelas de casos
+
+Uma tabela entra na região como entrada, só para leitura: cada iteração lê a sua linha. É o caminho da proposta de tabelas
+(docs/PROPOSTA-SCRIPTS-TABLE.md, etapa F) para varrer configurações com componentes diferentes:
+
+```matlab
+Carga(1) = component('resistor', 'R', 10); Carga(2) = component('#carga_rl');
+Entradas = combinations(Carga, [5 10]);              % uma linha por caso
+N = height(Entradas); Caso = (1:N)'; Imed = zeros(N, 1);
+parfor k = 1:N
+    p = table2struct(Entradas(k, :));                % os parâmetros do caso k
+    r = simulate('cargas.evlm', p);
+    Imed(k) = trapz(r.t, r.signals.AM) / (r.t(end) - r.t(1));
+end
+Resultados = [table(Caso) Entradas table(Imed)];     % montada fora da região
+```
+
+- **Variáveis aceitas:** números reais e lógicos (inclusive com várias colunas), células de textos e colunas de descritores de
+  `component()`. Complexos, células com outros valores e estruturas que não são descritores são recusados antes de chegar aos
+  Workers, com a mensagem traduzida. A tabela segue como dados conferidos dos dois lados, contada nos 16 MiB.
+- **Na iteração:** `T(k, :)`, `T.x(k)`, `table2struct`, `height`, `width` e `istable`. Não se escreve na tabela (`T.x(k) = v`) nem
+  se usam chaves (`T{k, 1}`); os resultados vão para saídas numéricas prealocadas, e a tabela final é montada depois do laço,
+  como acima. `trapz` entrou na lista `PARFOR_PURE`.
+- **Associação ao caso:** a saída `Imed(k)` é sempre a do caso `k`, qualquer que seja a ordem em que os Workers terminam; o `.evlm`
+  que um descritor dentro da tabela pede (`component('cargas/rl.evlm')`) segue aos Workers como os demais.
+- **Verificação:** `tests/script-table-parfor.test.mjs` compara seis casos (três cargas × duas tensões) em série e em paralelo, bit a
+  bit, nos dois modos; confere cada resultado contra a simulação da sua linha sozinha, o isolamento A → B → A com estado
+  persistente no modelo, e que Stop encerra os Workers e descarta respostas atrasadas.
 
 ## Trajetórias e matrizes de simulação
 

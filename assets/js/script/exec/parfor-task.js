@@ -19,7 +19,7 @@ export async function executeParforTask(message, rt, loadCode, options = {}) {
       !Array.isArray(inputs) || inputs.length !== plan.inputs.length || inputs.reduce((n, v) => n + inputBytes(v), 0) > PARFOR_LIMITS.bytes) throw parforError('invalid chunk');
   const widths=resultWidths(plan,message.widths), stride=widths.reduce((a,b)=>a+b,0), files = readEvlmPayload(message.evlm);
   if((end-start+1)*stride*8+inputs.reduce((n,v)=>n+inputBytes(v),0)+files.bytes>PARFOR_LIMITS.bytes)throw parforError('data exceeds 16 MiB');
-  const values_in = inputs.map(v => v && typeof v === 'object' && v.models ? decodeModelInput(v) : v);
+  const values_in = inputs.map(v => v && typeof v === 'object' && (v.models || v.table) ? decodeModelInput(v) : v);
   const functions = plan.functions || [];
   const source = `parfor ${plan.index}=1:1\n${plan.body}\nend` + functions.map(fn => '\n' + fn.source).join('');
   const parsed = parse(source, { knownVariables: plan.inputs.concat(plan.outputs) });

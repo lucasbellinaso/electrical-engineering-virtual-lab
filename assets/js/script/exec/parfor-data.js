@@ -48,11 +48,12 @@ export function readEvlmPayload(payload) {
   if (bytes > PARFOR_LIMITS.bytes) throw parforError('data exceeds 16 MiB');
   return { evlm: { files, problems }, bytes };
 }
-/** Entrada da região: número ou matriz real (numericBytes), ou descritores de component(...) já codificados (parfor-evlm.js). */
+/** Entrada da região: número ou matriz real (numericBytes), ou descritores de component(...) e tabelas já codificados (parfor-evlm.js). */
 export function inputBytes(value) {
-  if (value && typeof value === 'object' && value.models && typeof value.models === 'object' && !ArrayBuffer.isView(value.models)) {
+  const data = value && typeof value === 'object' ? (value.models ?? value.table) : null;
+  if (data && typeof data === 'object' && !ArrayBuffer.isView(data)) {
     let text;
-    try { text = JSON.stringify(value.models); } catch { throw parforError('real numerical data required'); }
+    try { text = JSON.stringify(data); } catch { throw parforError('real numerical data required'); }
     if (typeof text !== 'string' || text.length > PARFOR_LIMITS.bytes / 2) throw parforError('data exceeds 16 MiB');
     return text.length * 2;
   }

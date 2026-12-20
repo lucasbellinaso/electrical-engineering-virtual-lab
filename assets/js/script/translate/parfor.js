@@ -2,16 +2,18 @@
 import { walk } from '../ast.js';
 import { makeCompileError } from './support.js';
 import { joinPath, splitFileRef } from '../../evlm/files.js';
-export const PARFOR_PURE = new Set(('abs acos asin atan atan2 ceil cos cosh exp floor log log10 log2 round sign sin sinh sqrt tan tanh fix mod rem min max sum prod mean median std var norm dot cross det inv pinv rank trace eig svd fft ifft real imag conj transpose ctranspose size length numel zeros ones eye diag reshape repmat linspace logspace sort cumsum cumprod').split(' '));
+export const PARFOR_PURE = new Set(('abs acos asin atan atan2 ceil cos cosh exp floor log log10 log2 round sign sin sinh sqrt tan tanh fix mod rem min max sum prod mean median std var norm dot cross det inv pinv rank trace eig svd fft ifft real imag conj transpose ctranspose size length numel zeros ones eye diag reshape repmat linspace logspace sort cumsum cumprod trapz').split(' '));
 
 // Modelos .evlm na iteração (docs/SCRIPT-PARFOR.md, "Simulações .evlm"): simulate e validate rodam no próprio Worker da iteração;
 // component, ismodel, struct, isempty e isfield montam e conferem os pedidos. Nenhuma delas guarda estado entre chamadas.
 export const PARFOR_EVLM = new Set(['simulate', 'validate', 'component', 'ismodel', 'struct', 'isempty', 'isfield']);
+// Tabelas como entrada (docs/PROPOSTA-SCRIPTS-TABLE.md, etapa F): a iteração lê a sua linha (p = table2struct(Entradas(k, :))).
+export const PARFOR_TABLE = new Set(['table2struct', 'height', 'width', 'istable']);
 const WAITS = new Set(['simulate', 'validate']);
 /** Função do registro aceita na iteração; `found.waits` marca a região que simula (os Workers dela têm prazo maior, parfor-data.js). */
 const pureCall = (node, found) => {
   if (WAITS.has(node.callee.name)) found.waits = true;
-  return PARFOR_PURE.has(node.callee.name) || PARFOR_EVLM.has(node.callee.name);
+  return PARFOR_PURE.has(node.callee.name) || PARFOR_EVLM.has(node.callee.name) || PARFOR_TABLE.has(node.callee.name);
 };
 const CONSTANTS = new Set(['pi', 'π', 'Inf', 'NaN', 'true', 'false', 'eps']);
 const FUNCTION_NODES = new Set(('Assign Ignore If ElseIf For While Switch Case Otherwise Break Continue Return Section Number Ident Colon End Range Binary Unary Postfix CallOrIndex Matrix Paren String Field NamedArg').split(' '));

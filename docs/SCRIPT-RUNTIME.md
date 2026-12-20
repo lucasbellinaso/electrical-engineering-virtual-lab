@@ -120,6 +120,16 @@ summary(Casos)                                 % s = summary(T) devolve uma estr
   vista chega a esse tamanho com uma variável, pelo limite de 10⁶ elementos). Em Chrome, `scripts/lib/studio-table-view-checks.mjs`
   (`--only-table-view`, também no CI) mede abrir, rolar, ordenar e a memória com 500, 10 mil e 240 mil linhas.
 
+### Casos, simulate, parfor e AI Connection (etapa F)
+
+- **Descritores numa tabela:** uma variável pode ser um array de descritores de `component(...)` (`combinations(Carga, fsw)`).
+  `p = table2struct(T(k, :))` devolve os parâmetros do caso k, com o descritor no seu campo, prontos para `simulate(arquivo, p)`.
+- **parfor:** a tabela de casos entra na região, só para leitura, e cada iteração lê a sua linha; ver SCRIPT-PARFOR.md, "Tabelas
+  de casos". As saídas continuam numéricas e prealocadas, e a tabela de resultados é montada fora do laço.
+- **AI Connection:** `readtable` e `writetable` usam os mesmos arquivos de `readmatrix` e `writematrix`, na pasta do projeto ou
+  nos arquivos enviados, e o resultado volta no pacote de arquivos; o catálogo (`experiments/ai-connection/tools.json`) e a
+  orientação da conexão citam as funções de tabela.
+
 ## Células
 
 ~~~matlab
