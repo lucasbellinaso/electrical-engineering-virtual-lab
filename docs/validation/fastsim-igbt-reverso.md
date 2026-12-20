@@ -84,6 +84,8 @@ Os demais exemplos do Fast Sim com IGBT passam na suíte, sem reavaliação indi
 
 Limitações: as perdas de comutação (Eon/Eoff/Err) não entram neste balanço; elas são curvas térmicas tabeladas, separadas do modelo elétrico, e não retiram energia do circuito elétrico (este balanço considera apenas o modelo elétrico).
 
+**Condução e comutação separadas, sem dupla contagem.** Num chopper com carga resistiva (100 V, 10 Ω, 10 kHz, D = 0,5, `Eon = Eoff = 1 mJ` em `Vref = 100 V`, `Iref = 10 A`, dt = 100 ns, dez períodos), a perda média de condução vale 7,4406 W contra 7,4503 W analíticos (0,13 %, efeito das bordas do PWM) e o acréscimo causado pelas energias de comutação vale 19,8985 W contra `fsw (Eon + Eoff)(v/Vref)(i/Iref)` = 19,9005 W (0,01 %); a parcela de condução não muda quando as energias são ligadas. Os parâmetros `Vce0` e `rce` só entram nas perdas (e na temperatura); a tensão elétrica do canal usa `Ron`, e o do diodo usa `Vf` e `Ron`, e o teste da meia ponte confirma que mudar `Vce0` de 0 para 0,8 V altera as perdas em exatamente `Vce0 ∫i⁺dt` sem alterar o balanço elétrico. A energia de recuperação reversa (`Err`) não foi exercitada neste fechamento.
+
 ## Exemplos de inversores e motores: comparação explícita antes/depois
 
 Comparação executada com a mesma `dt`, a mesma `decimation` e o mesmo script, sobre o **simulador antes** da #553 (commit `a45d8222`) e **depois** (commit `b0d5d775`, que inclui a correção térmica). Estatísticas da última quarta parte de cada execução (regime). Ambiente: Node 26 no Windows; 1,5 s (DAB) e 3,3 s (inversor) por execução.
