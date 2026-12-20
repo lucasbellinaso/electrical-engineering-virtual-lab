@@ -32,7 +32,15 @@
   "equations": [
     {
       "tex": "V = N_s\\, v, \\qquad I = N_p\\, i",
-      "text": "O arranjo tem módulos idênticos, com a mesma irradiância e a mesma temperatura de célula (sem sombreamento parcial, diodos de bypass, perdas ou inversor). $v$ e $i$ são a tensão e a corrente de um módulo."
+      "text": "O arranjo tem módulos idênticos, com a mesma irradiância e a mesma temperatura de célula. Arranjos desiguais (irradiâncias, temperaturas ou dados diferentes, fileiras de tamanhos diferentes, sombreamento parcial) são feitos com componentes independentes ligados por fios; os diodos de bypass (ânodo em $n$, cátodo em $p$) e de bloqueio (em série com a fileira) são o componente `diode` comum, não fazem parte do modelo. $v$ e $i$ são a tensão e a corrente de um módulo."
+    },
+    {
+      "tex": "P = V\\,I \\;>\\; 0 \\text{ gera}, \\qquad P<0 \\text{ absorve}",
+      "text": "Convenção: a corrente positiva sai do terminal $p$ (+). O terminal vale em qualquer tensão e corrente, sem limitar a corrente a zero acima de $V_{oc}$ nem a tensão a zero acima de $I_{sc}$: $V>V_{oc}$ é corrente reversa (o módulo absorve, como o diodo da junção) e $I>I_{sc}$ força tensão reversa (também absorve). A ruptura por avalanche não é modelada."
+    },
+    {
+      "tex": "I(V) = D(V_{oc}) - D(V), \\quad V > V_{oc}",
+      "text": "Modelo `iec` acima de $V_{oc}$: **extensão do EEVL, não prevista na norma**. $D$ é o diodo no escuro com $R_s$ finita (parâmetros de referência de $G=0$ do ajuste De Soto dos mesmos dados). A corrente é contínua em $V_{oc}$ e em $G\\to 0$, monótona em $V$ e em $G$, e a condutância diferencial fica limitada por $1/R_s$. Dentro de $0\\le V\\le V_{oc}$ valem as equações IEC; abaixo de zero, $R_d$. Com $G=0$ o módulo é o diodo intrínseco (conduz no escuro)."
     }
   ],
   "variations": {
@@ -146,7 +154,7 @@
         "example": "1"
       },
       "Rd": {
-        "text": "Resistência usada só no modelo IEC, fora do quadrante gerador: para $v \\le 0$, $i = I_{sc} - v/R_d$. Não existe no modelo De Soto.",
+        "text": "Resistência usada só no modelo IEC, fora do quadrante gerador: para $v \\le 0$, $i = I_{sc} - v/R_d$ (acima de $V_{oc}$ vale a extensão do diodo no escuro descrita nas equações, sem parâmetro novo). Não existe no modelo De Soto, onde a corrente reversa vem de $R_{sh}$.",
         "example": "1"
       }
     },

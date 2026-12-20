@@ -22,6 +22,10 @@ O segundo modelo usa as expressões fornecidas pelo usuário para corrente, tens
 
 O gerador fotovoltaico do Fast Sim (`pv_generator`, categoria Geradores e máquinas; [FAST-SIM.md](FAST-SIM.md)) usa os mesmos dados de catálogo, os mesmos dois modelos e o mesmo código, que vive em `assets/js/core/photovoltaic.js` (o aplicativo o reexporta de `simulators/renewable-energy/photovoltaic/model.js`). O componente acrescenta a corrente em qualquer tensão (reversa e acima de Voc), o arranjo por `Ns` e `Np` e a escolha entre irradiância e temperatura como parâmetros ou como entradas de sinal. As limitações de cima valem também para ele.
 
+### Terminal em qualquer tensão (Fast Sim)
+
+Convenção: a corrente positiva sai do terminal `+`; `V·I > 0` é geração. No quadrante de geração (`0 ≤ V ≤ Voc`) valem as equações de cada modelo. Fora dele: **De Soto** — o mesmo diodo com `Rs` e `Rsh` (forma fechada por Lambert W; tensão reversa: `Isc + |V|/Rsh`; no escuro, o diodo intrínseco); **IEC 62891** — para `V<0` a extensão de `Rd` já existente e, para `V>Voc`, uma **extensão do EEVL, não prevista na norma**: `I = D(Voc) − D(V)`, `D` o diodo no escuro com `Rs` finita (parâmetros de referência de G = 0 a partir do ajuste De Soto dos mesmos dados), contínua em `Voc` e em `G → 0`, monótona em V e em G e com condutância diferencial limitada por `1/Rs`. A equação da norma não serve acima de `Voc`: a escala de tensão colapsa quando G → 0 e a exponencial dava −193,55 A a 1 W/m² e `Infinity` a 1e-6 W/m². A ruptura por avalanche não é modelada em nenhum dos modelos. Detalhes, limitações e testes em [FAST-SIM.md](FAST-SIM.md).
+
 ## Evidências
 
 `scripts/reference/gen_photovoltaic.py` gera `tests/fixtures/photovoltaic-pvlib.json` com pvlib 0.16.1. O ajuste de referência usa estimativas iniciais explícitas para o solucionador SciPy; casos em várias irradiâncias e temperaturas comparam corrente de curto-circuito, tensão de circuito aberto, ponto de máxima potência e pontos da curva. Os testes também cobrem as equações IEC fornecidas, sua inversa, zero irradiância, escala do arranjo e entradas inválidas. Isso é validação numérica de exemplos, não validação por ensaio.
