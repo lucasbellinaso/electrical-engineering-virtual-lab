@@ -22,10 +22,7 @@ model buck_perdas
     SwitchModel = param(
       component('mosfet', Ron=0.02, Eon=60e-6, Eoff=40e-6, Vref=48, Iref=20, Rth_jc=0.5, Cth_j=0, measureP=true, measureTj=true, pins={p: d, n: s, g: g, j: j}),
       interface=PowerSwitch,
-      choices=[
-        component('mosfet', Ron=0.02, Eon=60e-6, Eoff=40e-6, Vref=48, Iref=20, Rth_jc=0.5, Cth_j=0, measureP=true, measureTj=true, pins={p: d, n: s, g: g, j: j}),
-        component('igbt', Vce0=1.2, rce=0.02, Ron=0.02, Eon=120e-6, Eoff=150e-6, Vref=48, Iref=20, Rth_jc=0.5, Cth_j=0, measureP=true, measureTj=true, pins={p: c, n: e, g: g, j: j}),
-      ],
+      choices=[component('mosfet', Ron=0.02, Eon=60e-6, Eoff=40e-6, Vref=48, Iref=20, Rth_jc=0.5, Cth_j=0, measureP=true, measureTj=true, pins={p: d, n: s, g: g, j: j}), component('igbt', Vce0=1.2, rce=0.02, Ron=0.02, Eon=120e-6, Eoff=150e-6, Vref=48, Iref=20, Rth_jc=0.5, Cth_j=0, measureP=true, measureTj=true, pins={p: c, n: e, g: g, j: j})],
       label='Interruptor',
     )
     fsw = param(20e3, unit='Hz', min=1e3, label='Frequência de chaveamento')
@@ -44,7 +41,20 @@ model buck_perdas
     CAR = carrier(y=c, f=fsw, min=0, max=1)
     PWM = pwm(m=d, c=c, g=g1, gn=g2)
     Q1 = SwitchModel(p=vin, n=x, g=g1, j=th)
-    D1 = diode(a=gnd, k=x, j=th, Vf=0.7, Ron=0.01, Err=20e-6, Vref=48, Iref=20, Rth_jc=0.5, Cth_j=0, thermal='pin', measureP=true)
+    D1 = diode(
+      a=gnd,
+      k=x,
+      j=th,
+      Vf=0.7,
+      Ron=0.01,
+      Err=20e-6,
+      Vref=48,
+      Iref=20,
+      Rth_jc=0.5,
+      Cth_j=0,
+      thermal='pin',
+      measureP=true,
+    )
     L1 = inductor(p=x, n=vo, L=L)
     C1 = capacitor(p=vo, n=gnd, C=C)
     R1 = resistor(p=vo, n=gnd, R=R)
