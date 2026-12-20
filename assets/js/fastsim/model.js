@@ -1167,6 +1167,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         if (zs && !(zs.lm0 > 0 && lm > 0)) throw new Error(`fastsim: ${zs.base}: lm0 deve ser > 0 (ou 0 para fases independentes) e exige lm > 0`);
         const prevLegs = zs ? Array.from({ length: zs.leg }, (_, j) => `${zs.base}_${'abc'[j]}`) : [];
         let rp = level === 'equivalent' ? num(c, 'rpar') : 0;
+        if (!(Number.isFinite(rp) && rp >= 0)) throw new Error(`fastsim: ${id}.rpar deve ser finito e ≥ 0 (valor: ${rp})`);
         let turns = Array.from({length: nw}, (_, k) => num(c, `n${k + 1}`));
         let leak = Array.from({length: nw}, (_, k) => level === 'equivalent' ? num(c, `ll${k + 1}`) : 0);
         if (level === 'coupled') {
