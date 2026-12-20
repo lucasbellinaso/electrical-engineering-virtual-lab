@@ -407,8 +407,8 @@ class ModelExpander {
  * Expand an .evlm text into the IR. `values` overrides root parameter values (a variant, a structural count). Errors of the validator stop
  * the expansion; warnings come in `issues`.
  */
-export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, tolerant = false } = {}) {
-  const v = validateEvlm(text, { lang, engine, values });   // validated with the values actually used: limits, types, structural counts, requirements, variants
+export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, tolerant = false, files = null, path = '' } = {}) {
+  const v = validateEvlm(text, { lang, engine, values, files, path });   // validated with the values actually used: limits, types, structural counts, requirements, variants
   const errors = v.issues.filter((i) => i.severity === 'error' && i.code !== 'E114');
   // tolerant (the editor): a model with errors of meaning still expands, so it can be drawn and edited; only a syntax error stops
   const syntax = v.tree.errors?.some((e) => e.code === 'E113');
@@ -421,6 +421,9 @@ export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, t
   const root = new ModelExpander(v.tree.model, { lib, engine, values, top: true, lang, issues }).expand();
   for (const [name, s] of Object.entries(lib)) models[name] = new ModelExpander(s, { lib, engine, top: false, lang, issues }).expand();
   const reserved = v.tree.model.items.filter((i) => i.type === 'reserved').map((r) => r.name);
-  const ir = { format: IR_FORMAT, version: IR_VERSION, root: root.name, models: { [root.name]: root, ...models }, ...(reserved.length ? { reserved } : {}) };
+  // modelos que vieram de arquivos .evlm (component('x.evlm')): de onde cada um veio, e a impressão digital de cada arquivo lido
+  for (const [name, s] of Object.entries(lib)) if (s.evlmFile) models[name].file = s.displayName ?? s.evlmFile;
+  const dependencies = v.tree.dependencies ?? [];
+  const ir = { format: IR_FORMAT, version: IR_VERSION, root: root.name, models: { [root.name]: root, ...models }, ...(reserved.length ? { reserved } : {}), ...(dependencies.length ? { dependencies } : {}) };
   return { ok: !errors.length, ir, errors, issues: issues.sort((a, b) => a.line - b.line || a.col - b.col) };
 }

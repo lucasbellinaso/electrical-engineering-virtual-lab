@@ -232,8 +232,8 @@ export function compileIr(ir, { lang = 'pt-BR', engine } = {}) {
  * canSimulate, levels}`. With a syntax error there is no IR and no model. `canSimulate` is false with a meaning error, a line the Fast
  * Sim does not run yet or a reserved section.
  */
-export function compileEvlm(text, { lang = 'pt-BR', values, engine } = {}) {
-  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts }, values, tolerant: true });
+export function compileEvlm(text, { lang = 'pt-BR', values, engine, files = null, path = '' } = {}) {
+  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts }, values, tolerant: true, files, path });
   const syntax = x.issues.filter((i) => i.code === 'E113');
   if (!x.ir) return { ok: false, ir: null, model: null, sources: {}, ids: {}, placeholders: {}, levels: {}, problems: { syntax: syntax.length ? syntax : x.errors, validation: [], engine: [] }, canSimulate: false };
   const validation = x.issues.filter((i) => i.code !== 'E113');

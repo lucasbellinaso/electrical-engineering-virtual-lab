@@ -26,7 +26,9 @@ const MESSAGES = {
     modelPositional: 'component(...) recebe um só argumento sem nome (o modelo); os parâmetros vão com nome, como R=10.',
     modelPins: 'pins= de component(...) é um mapa porta da interface: porta do modelo, como pins={p: d, n: s}. Um parâmetro interno chamado pins recebe valor na instância (X1 = Load(..., pins=4)) ou no campo params do valor dado de fora.',
     modelValue: 'O valor dado para {name} não é um descritor de modelo válido (em {detail}): params aceita número finito, true/false, texto, vetor ou matriz retangular de números finitos e {expr: \'texto\'}; pins, nomes de portas.',
-    unknownModel: 'O modelo {value} de {name} não existe.', modelSourceLater: 'O modelo {value} de {name} vem de um arquivo ou biblioteca, que ainda não são lidos: use um tipo do catálogo ou um submodelo local.',
+    unknownModel: 'O modelo {value} de {name} não existe.', modelSourceLater: 'O modelo {value} de {name} vem de um arquivo ou biblioteca, que aqui não são lidos (arquivos .evlm da pasta, só pelo EEVL Scripts e pela linha de comando): use um tipo do catálogo ou um submodelo local.',
+    modelFileMissing: 'O arquivo {value} (modelo de {name}) não está na pasta aberta.', modelFileOutside: 'O arquivo {value} de {name} fica fora da pasta aberta: use um caminho relativo dentro dela.',
+    modelFileLimit: 'O arquivo {value} de {name} passa do limite de {max} arquivos .evlm por modelo.', modelFileSyntax: 'O arquivo {value} de {name} tem um erro de sintaxe na linha {line}: {detail}',
     modelParamShadows: 'O parâmetro de modelo {name} tem o nome de um componente ou submodelo: escolha outro nome.',
     modelInterface: 'interface= de {name} deve ser um submodelo local: {value} não existe.', modelInterfaceBody: 'O submodelo {value}, interface de {name}, só deve declarar portas (e parâmetros), sem netlist.',
     modelChoiceTwice: 'choices de {name} tem dois candidatos da implementação {value}: deixe um só, para o mapeamento de portas não ficar ambíguo.',
@@ -78,7 +80,9 @@ const MESSAGES = {
     modelPositional: 'component(...) takes one argument without a name (the model); parameters go with names, such as R=10.',
     modelPins: 'pins= of component(...) is a map interface port: model port, such as pins={p: d, n: s}. An internal parameter named pins gets its value on the instance (X1 = Load(..., pins=4)) or in the params field of a value given from outside.',
     modelValue: 'The value given for {name} is not a valid model descriptor (at {detail}): params takes a finite number, true/false, a text, a vector or rectangular matrix of finite numbers and {expr: \'text\'}; pins, port names.',
-    unknownModel: 'The model {value} of {name} does not exist.', modelSourceLater: 'The model {value} of {name} comes from a file or a library, which are not read yet: use a catalog type or a local submodel.',
+    unknownModel: 'The model {value} of {name} does not exist.', modelSourceLater: 'The model {value} of {name} comes from a file or a library, which are not read here (.evlm files of the folder only through EEVL Scripts and the command line): use a catalog type or a local submodel.',
+    modelFileMissing: 'The file {value} (the model of {name}) is not in the open folder.', modelFileOutside: 'The file {value} of {name} is outside the open folder: use a relative path inside it.',
+    modelFileLimit: 'The file {value} of {name} goes past the limit of {max} .evlm files per model.', modelFileSyntax: 'The file {value} of {name} has a syntax error at line {line}: {detail}',
     modelParamShadows: 'The model parameter {name} has the name of a component or submodel: choose another name.',
     modelInterface: 'interface= of {name} must be a local submodel: {value} does not exist.', modelInterfaceBody: 'The submodel {value}, the interface of {name}, should only declare ports (and parameters), with no netlist.',
     modelChoiceTwice: 'choices of {name} has two candidates of the implementation {value}: keep only one, so the port mapping is not ambiguous.',
@@ -130,7 +134,9 @@ const MESSAGES = {
     modelPositional: 'component(...) recibe un solo argumento sin nombre (el modelo); los parámetros van con nombre, como R=10.',
     modelPins: 'pins= de component(...) es un mapa puerto de la interfaz: puerto del modelo, como pins={p: d, n: s}. Un parámetro interno llamado pins recibe su valor en la instancia (X1 = Load(..., pins=4)) o en el campo params del valor dado desde fuera.',
     modelValue: 'El valor dado para {name} no es un descriptor de modelo válido (en {detail}): params acepta número finito, true/false, texto, vector o matriz rectangular de números finitos y {expr: \'texto\'}; pins, nombres de puertos.',
-    unknownModel: 'El modelo {value} de {name} no existe.', modelSourceLater: 'El modelo {value} de {name} viene de un archivo o una biblioteca, que todavía no se leen: use un tipo del catálogo o un submodelo local.',
+    unknownModel: 'El modelo {value} de {name} no existe.', modelSourceLater: 'El modelo {value} de {name} viene de un archivo o una biblioteca, que aquí no se leen (archivos .evlm de la carpeta, solo por EEVL Scripts y la línea de comandos): use un tipo del catálogo o un submodelo local.',
+    modelFileMissing: 'El archivo {value} (modelo de {name}) no está en la carpeta abierta.', modelFileOutside: 'El archivo {value} de {name} está fuera de la carpeta abierta: use una ruta relativa dentro de ella.',
+    modelFileLimit: 'El archivo {value} de {name} pasa el límite de {max} archivos .evlm por modelo.', modelFileSyntax: 'El archivo {value} de {name} tiene un error de sintaxis en la línea {line}: {detail}',
     modelParamShadows: 'El parámetro de modelo {name} tiene el nombre de un componente o submodelo: elija otro nombre.',
     modelInterface: 'interface= de {name} debe ser un submodelo local: {value} no existe.', modelInterfaceBody: 'El submodelo {value}, interfaz de {name}, solo debe declarar puertos (y parámetros), sin netlist.',
     modelChoiceTwice: 'choices de {name} tiene dos candidatos de la implementación {value}: deje uno solo, para que el mapeo de puertos no sea ambiguo.',
@@ -185,7 +191,7 @@ const CODE = {
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117',
   systemTop: 'E102', notPositive: 'E117', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
-  modelSourceLater: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
+  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
 };
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
@@ -311,20 +317,23 @@ export const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) 
  * `{code, kind, severity:'error'|'warning', line, col, params, message}`; `requirements` with `{name, line, ok: true|false|null, message}`
  * (null when the condition needs a value only the simulation knows).
  */
-export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {} } = {}) {
+export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {}, files = null, path = '' } = {}) {
   const tree = parseEvlm(text, { lang });
   const issues = tree.errors.map((e) => ({ ...e, severity: 'error' }));
   const requirements = [];
   const seen = new Set(issues.map((i) => `${i.code}:${i.line}:${i.col}`));
   const add = (kind, at, params = {}) => {
-    const code = CODE[kind], key = `${code}:${at?.line}:${at?.col}:${kind}`;
+    const code = CODE[kind], key = `${code}:${at?.line}:${at?.col}:${kind}${at?.evlmFile ? `:${at.evlmFile}:${at.evlmLine}` : ''}`;
     if (seen.has(key)) return;
     seen.add(key);
-    issues.push({ code, kind, severity: code[0] === 'W' ? 'warning' : 'error', line: at?.line ?? 1, col: at?.col ?? 1, params, message: validateMessage(kind, params, lang) });
+    // um problema dentro de um arquivo .evlm lido (component('x.evlm')): na linha do component(...), com o arquivo e a linha dele
+    const inFile = at?.evlmFile ? { file: at.evlmFile, fileLine: at.evlmLine } : {};
+    const message = validateMessage(kind, params, lang);
+    issues.push({ code, kind, severity: code[0] === 'W' ? 'warning' : 'error', line: at?.line ?? 1, col: at?.col ?? 1, params, ...inFile, message: at?.evlmFile ? `${at.evlmFile}:${at.evlmLine}: ${message}` : message });
   };
   if (tree.model && !tree.errors.some((e) => e.code === 'E113')) {
     // modelos substituíveis: as instâncias de um parâmetro de modelo passam a chamar o modelo escolhido (resolve-models.js)
-    elaborateModels(tree, { values, add, engine });
+    elaborateModels(tree, { values, add, engine, files, path });
     findCycles(tree, add);
     new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang, values }).run();
   }
