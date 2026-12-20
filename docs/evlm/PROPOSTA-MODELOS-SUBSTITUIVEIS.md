@@ -1,0 +1,203 @@
+# Proposta: modelos e componentes substituíveis no .evlm e no EEVL Scripts
+
+Estado: **proposta para aprovação**, sem código. Nada aqui está implementado. Referência conceitual: `replaceable`/`redeclare` do
+Modelica, adaptado à forma `nome = tipo(argumentos)` do .evlm (GRAMATICA.md) e ao que as PRs #539, #540 e #541 entregam no EEVL Scripts
+(estruturas, `simulate`, `validate`, otimização).
+
+## 1. O que existe hoje (ponto de partida)
+
+- `param(...)` não tem `type=`: o tipo vem do valor padrão (número/matriz, texto, lógico, período), com `min`/`max`/`choices`/
+  `structural` conferidos pelo validador (`validate.js`, `checkValues` e seção `parameters`). Valores de fora (`values` de
+  `compileEvlm`) valem só para o modelo principal.
+- Uma linha da netlist resolve o tipo pelo nome chamado, nesta ordem: biblioteca (`lib.x`), componente da linguagem (`script`,
+  `simple_c`...), submodelo local, catálogo (`validate.js` `componentInstance`; `expand.js` `component`). O IR tem um modelo por
+  **definição**; a instância de submodelo vira `origin: 'submodel'` e o Fast Sim achata a hierarquia (`fastsim/model.js`
+  `flattenModel`, ids `X1/R1`), com estado próprio por instância (`persistent` por bloco, `static` do C por instância).
+- Interface de um submodelo: a seção `ports` (`electrical`, `phasor`, `mechanical`, `thermal`, `input`/`output` com `size`/`type`,
+  `enable`, `trigger`), conferida por `netRules` (E108 domínio, E118 tamanho/representação, E109 escalar/vetor...).
+- `library('caminho.evlm')` é aceito na gramática, mas nenhum arquivo é lido ainda (etapas 14 e 15 do PLANO): o compilador recebe um
+  único texto.
+- No EEVL Scripts, `model` é palavra reservada para a futura linguagem de modelagem (`lexer.js`, `FUTURE_RESERVED`); `component` e
+  `ismodel` estão livres.
+
+## 2. Princípio
+
+Um componente do catálogo é tratado como um modelo com uma interface (as portas do catálogo) e parâmetros. Um único mecanismo cobre
+catálogo, submodelo local, arquivo e biblioteca: um **descritor** (de onde vem o modelo e com quais parâmetros) num **parâmetro do
+tipo modelo**, usado por instâncias da netlist. A substituição acontece na elaboração (expand), antes de compilar para o Fast Sim;
+nada muda durante a simulação.
+
+## 3. Sintaxe no .evlm
+
+### 3.1 O descritor: `component(...)`
+
+```
+component('resistor', R=10)              % do catálogo, com parâmetros
+component(carga_rl, R=2, L=1e-3)         % submodelo local (nome sem aspas)
+component('cargas/rlc.evlm', C=1e-6)     % arquivo .evlm da pasta (o modelo principal do arquivo)
+component('controles.evlm#pi_discreto')  % um submodelo de um arquivo
+component(lib.buck_stage)                % de uma library(...) declarada
+component('mosfet', pins={p: d, n: s})   % mapeamento explícito de portas: porta da interface: porta do modelo
+```
+
+Um nome só para tudo. `model(...)` lê melhor, mas conflita com a palavra de linha `model ... end` do .evlm e é reservada no EEVL
+Scripts; ver a decisão em aberto na seção 12.
+
+### 3.2 O parâmetro
+
+```
+parameters
+  Load = param(component('resistor', R=10), label='Carga')
+  SwitchModel = param(component('mosfet'), choices=[component('mosfet'), component('igbt'), component('chaves/ideal.evlm')])
+  Controller = param(component('controles.evlm#pi'), interface=Controlador)
+end
+```
+
+- O tipo **modelo** vem do valor padrão, como os outros tipos: não há `type='model'` (seria redundante).
+- `choices` aceita descritores; um valor fora da lista é E106 `badChoice`, como hoje.
+- `interface=` (opcional) aponta um submodelo local sem netlist, só com `ports` (e, se quiser, `parameters` que o pai passa); sem ele,
+  a interface é a do modelo padrão.
+- `structural` não se aplica: um parâmetro de modelo é sempre estrutural.
+
+### 3.3 A instância
+
+```
+netlist
+  Q1 = SwitchModel(p=a, n=b, g=g1)     % o nome chamado é o parâmetro
+  Q2 = SwitchModel(p=c, n=d, g=g2)     % mesma definição, estado independente
+  C1 = Controller(e=erro, u=duty, Ts=Ts)
+end
+```
+
+O identificador (`Q1`), as ligações, o lugar na hierarquia, o layout e a orientação continuam do pai. Só a implementação muda. Várias
+instâncias podem usar o mesmo parâmetro (as oito chaves de um DAB), e cada uma pode ter o seu (`SwitchHigh`, `SwitchLow`). Um parâmetro
+de modelo com o mesmo nome de um tipo do catálogo ou de um submodelo é erro (sem ambiguidade na ordem de resolução).
+
+## 4. EEVL Scripts
+
+```matlab
+Q = component('mosfet', 'Ron', 0.05);                 % catálogo
+ctrl = component('controles.evlm#pi', 'Kp', 0.1, 'Ki', 20);
+r = simulate('buck.evlm', 'SwitchModel', Q, 'Controller', ctrl);
+[ok, problemas] = validate('buck.evlm', 'SwitchModel', Q);
+
+p.L = 1e-3; p.Controller = ctrl;                      % também por estrutura
+r = simulate('buck.evlm', p);
+
+Q(1) = component('mosfet', 'Ron', 0.05);              % arrays de descritores
+Q(2) = component('igbt', 'Vce', 1.2);
+Q(3) = component('chaves/sic_1200v.evlm');
+for k = 1:3
+    r = simulate('buck.evlm', 'SwitchModel', Q(k));
+end
+```
+
+**Representação:** uma estrutura 1×1 com campos fixos (um envelope), para que arrays 1×N de descritores diferentes funcionem com as
+estruturas da #539 (mesmos campos), com semântica de valor, `structuredClone` e `postMessage` sem nada novo:
+
+| campo | conteúdo |
+| --- | --- |
+| `evlm` | marcador e versão, `'model/1'` |
+| `source` | `'catalog'`, `'file'` ou `'local'` |
+| `ref` | tipo do catálogo, caminho do arquivo (com `#submodelo` se houver) ou nome do submodelo |
+| `params` | estrutura com os parâmetros internos (pode ser vazia; campos diferentes em cada elemento não importam, ela é um campo só) |
+| `pins` | estrutura com o mapeamento de portas (vazia se não houver) |
+
+`ismodel(x)` (ou `iscomponent`, conforme a seção 12) confere o envelope. No workspace o descritor aparece como uma estrutura, com
+`ref` à vista. O envelope é validado no `simulate`/`validate`: um campo alterado à mão dá erro claro, nunca um modelo diferente em
+silêncio. Nada de função, DOM ou objeto do solver dentro dele.
+
+## 5. Contrato de portas
+
+- A interface é a do `interface=` explícito ou, sem ele, a do modelo padrão, depois de resolvidos os parâmetros que definem portas e
+  tamanhos (`portsFrom` do catálogo, `size` dependente de parâmetro).
+- Para cada porta da interface, o modelo escolhido precisa ter a porta com o mesmo nome (ou a indicada em `pins=`) e: o mesmo domínio
+  (elétrico, fasorial com a mesma representação, mecânico, térmico, sinal); a mesma direção (entrada/saída); o mesmo tipo (real,
+  lógico, comando, conforme o que o compilador já distingue) e a mesma dimensão (escalar, vetor de n). Uma porta a mais no modelo é
+  aceita se for opcional (como hoje: `out`, `enable`, `when=`); obrigatória e não ligada é E103.
+- Não se compara nada de dentro: estados, componentes, topologia, ordem, código C, contínuo ou discreto.
+- Nunca há conversão silenciosa de domínio, direção ou dimensão, nem correspondência por posição: nome igual ou `pins=`. Para nomes
+  diferentes sem `pins=`, o caminho é um submodelo adaptador.
+
+## 6. Elaboração
+
+1. Resolver os valores dos parâmetros de modelo do modelo principal: padrão, ou o descritor vindo de fora (`values`), conferido contra
+   `choices`.
+2. Carregar as definições necessárias (seção 7) e expandir cada uma pelo `expandEvlm` que já existe: um arquivo vira um modelo do IR
+   com chave estável (`file:caminho#sub@sha256`), um submodelo local é o que já é, um tipo do catálogo é o que já é.
+3. Na instância `Q1 = SwitchModel(...)`, trocar o tipo pela definição escolhida, como se o texto tivesse o nome do tipo: `origin`
+   `catalog` ou `submodel`, com `via: 'SwitchModel'` guardado para o editor e para as mensagens. Não há substituição de texto: a troca é
+   no IR, e o resto (validador de rede, `compileIr`, `flattenModel`) não muda.
+4. Conferir a interface (seção 5) e os parâmetros (seção 8). Cada instância continua sendo uma instância no Fast Sim: estado próprio.
+5. Um submodelo escolhido pode ter os seus parâmetros de modelo (aninhamento). A resolução segue em profundidade, com uma pilha de
+   arquivos/definições: um ciclo é erro com a cadeia inteira (`buck.evlm → ctrl.evlm#pi → buck.evlm`).
+
+O validador (AST) e o expand (IR) hoje resolvem submodelos de formas diferentes (escopo vs. lista global); a resolução nova fica num
+módulo só (`assets/js/evlm/resolve-models.js`), usado pelos dois.
+
+## 7. Arquivos e dependências
+
+- Um **resolvedor** síncrono `resolve(caminho, deArquivo) -> texto` entra em `compileEvlm`/`validateEvlm`/`runEvlm` como opção. O
+  mesmo resolvedor serve depois para `library('caminho.evlm')` (etapa 14), sem um segundo mecanismo.
+- Caminhos relativos ao arquivo que os declara; subpastas e bibliotecas do projeto pelas regras de arquivos que já existem (pasta aberta
+  do EEVL Scripts / Fast Sim); nada de backend nem acesso fora da pasta; links (etapa 15) ficam para depois.
+- Como compilar é síncrono e ler arquivos não é, há uma pré-passagem assíncrona: lê o texto principal, acha os `component('...evlm')`
+  e `library(...)`, lê esses arquivos e repete até fechar (com limite de arquivos e de profundidade), e só então compila com o mapa
+  pronto. Assim funcionam nomes de arquivo decididos na execução do script e escolhidos dentro de laços: quem lê é a página, na hora do
+  pedido, não o tradutor.
+- No EEVL Scripts, o pedido de `simulate` leva os descritores; a página (exec/evlm-host.js) faz a pré-passagem na pasta aberta.
+
+## 8. Parâmetros internos e precedência
+
+Do mais fraco ao mais forte, para um parâmetro `X` do modelo escolhido:
+
+1. o padrão do próprio modelo;
+2. o que o pai escreve na instância (`C1 = Controller(..., Ts=Ts)`);
+3. o que o descritor traz (`component(..., Ts=1e-4)`): o descritor é a escolha mais específica, feita por quem escolheu o modelo;
+4. no EEVL Scripts, o descritor é montado pelo script: as sobrescritas do script são o item 3. `simulate('m', 'Controller', ctrl)`
+   não tem outro nível.
+
+Um nome que o modelo escolhido não tem, seja no descritor, seja na instância do pai, é erro com o caminho da instância (nunca ignorado).
+Para o pai passar um parâmetro a qualquer modelo que entre no lugar (um `Ts` comum, por exemplo), ele é declarado na `interface=`;
+todo candidato precisa aceitá-lo.
+
+## 9. Diagnósticos
+
+Mensagens nos três idiomas, com o caminho da instância (`Q1`, `X2/C1`) e, quando houver, arquivo, linha e coluna: modelo inexistente,
+arquivo não encontrado, componente desconhecido (com sugestão), porta ausente, porta incompatível (domínio, direção, tipo ou dimensão,
+com os dois lados), parâmetro interno inexistente, valor inválido, fora das `choices`, dependência circular (cadeia inteira),
+referência hierárquica invalidada (uma medição ou `probe` do pai que apontava para dentro da implementação antiga) e modelo que o motor
+não simula (E116, como hoje). Códigos novos na faixa dos existentes; `validate()` faz tudo isso sem simular.
+
+## 10. Impacto
+
+- **Formato .evlm:** só acréscimos; modelos atuais não mudam. **IR/JSON:** parâmetros com `kind: 'model'` e o descritor canônico
+  (`{source, ref, params, pins}`); instâncias com `via`; `models` com as definições de arquivo por chave estável; `dependencies` com
+  caminho e `sha256` de cada arquivo lido. `docs/evlm/IR.md` e `catalog.json` atualizados.
+- **Pré-compilação futura:** parâmetro de modelo é sempre estrutural (`classifyChange` já trata instância de submodelo como estrutural).
+  A chave de cache futura: hash do texto principal, dos arquivos dependentes (transitivos), dos descritores canônicos, dos parâmetros
+  estruturais, das variantes, do C e da configuração. Nada de cache nesta série; o desenho só garante que a chave existe.
+- **Paralelo futuro:** o descritor é dado puro (vai a um Worker sem perda), e cada execução já começa do estado inicial (teste A, B, A
+  da #541). `parfor` com `simulate` continua pendente (etapa 8 do PLANO).
+- **Editor gráfico (depois):** nas propriedades de um componente, "modelo fixo" ou "definido por parâmetro" (nome e padrão). O símbolo
+  externo vem da interface (o `external` do submodelo de `interface=`, ou o gerado pelas portas), não do desenho interno do modelo
+  escolhido; o layout é por identificador de instância e não muda na troca.
+
+## 11. Entregas
+
+| PR | Conteúdo |
+| --- | --- |
+| A | `component(...)` e parâmetros do tipo modelo no .evlm: gramática, validador, IR, `choices`, `interface=`, `pins=`; catálogo e submodelos locais. |
+| B | Resolução, instanciação e validação: módulo único de resolução, contrato de portas, precedência de parâmetros, aninhamento e ciclos, mensagens. |
+| C | Arquivos e EEVL Scripts: resolvedor e pré-passagem (base também da etapa 14), `component`/`ismodel` no Scripts, descritores em `simulate`/`validate`, otimização sobre parâmetros internos. |
+| D | Exemplos (comparação de cargas; comparação de controladores) e testes de integração: A → B → A com modelos estruturalmente diferentes, igualdade com o circuito equivalente montado à mão, troca de arquivo de dependência entre execuções. |
+
+Cada PR com testes nos dois modos, `node scripts/check.mjs`, a suíte e o navegador, sem merge automático.
+
+## 12. Decisões para o autor
+
+1. **Nome do construtor.** Recomendo `component(...)` nos dois lados para tudo (catálogo, local, arquivo), com `ismodel(x)` no
+   Scripts. Alternativa: `model(...)`, que exige tirar `model` das palavras reservadas do EEVL Scripts (perde-se o bloco `model ... end`
+   previsto ali) e convive com a palavra de linha `model` do .evlm.
+2. **Precedência** da seção 8: descritor acima da instância do pai.
+3. **`interface=`** como submodelo local só de portas (e parâmetros que o pai passa), em vez de uma lista de portas no próprio `param`.
