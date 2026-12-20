@@ -160,6 +160,15 @@ netlist de novo; os outros parâmetros só mudam valores e não reconstroem o mo
 
 - `group` é a aba ou o grupo da janela; `when` é uma condição sobre outros parâmetros (`when=method=='dsogi'`) e o campo só aparece
   quando ela vale.
+- **Valor de uma instância:** o validador avalia o valor que cada instância dá a um parâmetro do submodelo onde ele está escrito (com os
+  parâmetros do modelo de cima, os valores pedidos para a simulação e o índice de um `for`) e o confere com `min`, `max` e `choices` do
+  `param`: fora deles é erro E117 ou E106 na linha da instância, igual na página, na linha de comando e na AI Connection. Com
+  `Kbase = 200` e `max=1000`, `X1 = estagio(..., Kp=Kbase*10)` dá "X1.Kp = 2000 is outside its limits", e o texto continua `Kp=Kbase*10`.
+- **Na janela de uma instância** (o inspetor de `X1 = meu_bloco(...)` no Fast Sim, `assets/js/fastsim/param-window.js`): cada `param` do
+  submodelo vira um campo com o `label` (ou o nome), a unidade e o controle da tabela acima; os parâmetros sem `group` vêm primeiro e cada
+  grupo ganha um título; `when` é avaliado com os valores da janela enquanto se edita (uma condição que não dá para avaliar, como uma
+  expressão de outro parâmetro, mostra o campo); `min` e `max` são conferidos na hora quando o campo tem um número. Um texto fica entre aspas no modelo (`method='dsogi'`) e chega ao `init` e ao submodelo como texto; `inherit` e
+  `continuous` chegam como a própria palavra.
 - `const` só existe em `constants`; `param` só em `parameters`. O leitor recusa a linha no lugar errado
   com uma mensagem clara (ex.: "`const` não pode ficar em `parameters`: mova para `constants`").
 - Cada instância roda o `init` num workspace próprio, com os parâmetros dela.
@@ -370,7 +379,7 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 | Tipo | Passa quando | Argumentos nomeados |
 |---|---|---|
 | `steady(sinal, ...)` | o sinal fica entre `min` e `max` na janela | `min`, `max`, `after`, `before` |
-| `settle(sinal, ...)` | entra na faixa ±`within` (relativa) do valor final antes de `before` | `within`, `before` |
+| `settle(sinal, ...)` | entra na faixa ±`within` (relativa) do valor final, ou de `target`, e fica nela até o fim, antes de `before` | `within`, `target`, `before` |
 | `peak(sinal, ...)` | máximo ≤ `max` e mínimo ≥ `min` | `min`, `max`, `after`, `before` |
 | `rms(sinal, ...)`, `mean(sinal, ...)` | valor eficaz ou médio igual a `target` com `tol` relativa, ou entre `min` e `max` | `target`, `tol`, `min`, `max`, `after`, `before` |
 | `overshoot(sinal, ...)` | sobressinal relativo ≤ `max` | `max`, `after` |
@@ -380,10 +389,13 @@ A página confere cada linha depois de simular. Um modelo escrito por IA deve tr
 - **Como cada um mede** (um só avaliador, `assets/js/evlm/checks.js`, para a página, o EEVL Scripts e a linha de comando), sobre as amostras
   gravadas na janela `after ≤ t ≤ before` (a simulação toda quando faltam):
   - `steady` e `peak`: a menor e a maior amostra; um limite que falta fica aberto. Um sinal vetorial é lido em todos os elementos.
-  - `settle`: o primeiro instante a partir do qual o sinal não sai mais da faixa ±`within`·|valor final| (o valor final é a última amostra;
-    `within` vale como absoluto quando o valor final é 0; padrão 0,02).
+  - `settle`: o primeiro instante a partir do qual o sinal não sai mais da faixa ±`within`·|referência| (padrão 0,02). A referência é
+    `target` quando dado; sem ele, a última amostra. Com `target`, um sinal que termina fora da faixa não assenta e o check falha. Com
+    referência 0 (`target=0`, ou sem `target` e a última amostra 0), `within` é absoluto, na unidade do sinal: `settle(i, target=0,
+    within=0.05)` é a faixa ±0,05 A, e a linha do check diz "faixa ±0.05 absoluta em torno de 0". Com referência negativa, a faixa é
+    `within`·|referência| em volta dela. O resultado traz a referência e a meia-largura da faixa usadas.
   - `rms` e `mean`: integral no tempo sobre a janela (trapézios; degraus para um sinal discreto, que segura cada amostra). Com `target`,
-    `tol` é relativa e vale 0,01 quando falta.
+    `tol` é relativa e vale 0,01 quando falta; com `target=0` ela não deixa margem, então use `min` e `max` para um valor perto de zero.
   - `overshoot`: a maior excursão além do valor final dividida por |valor final − primeiro valor|, a partir de `after` (0,1 = 10 %).
   - `expect`: verdadeiro em todos os elementos. Os sinais gravados chegam como vetores nos instantes `t` da simulação (um discreto, segurado
     entre suas amostras), com os parâmetros e constantes do workspace; `t` e os sinais são cortados à janela `after`–`before` antes de a
@@ -561,6 +573,25 @@ vêm de um catálogo único, gerado das definições do editor, que também alim
 - **`name` e `label`:** os nomes mostrados no Fast Sim, em português, inglês e espanhol.
 
 Ele é gerado das definições do editor (`node scripts/build-evlm-catalog.mjs`); um teste falha se ficar diferente do gerado.
+
+### Pela IA e pela linha de comando
+
+As mesmas funções da página (compilador, Fast Sim e avaliador dos `checks`, em `assets/js/evlm/tools.js`) respondem a uma IA e ao terminal:
+
+- **AI Connection** ([tools.json](../../experiments/ai-connection/tools.json)): `evlm.catalog` (componentes, ou um com pinos e argumentos),
+  `evlm.validate` (os problemas com linha e coluna, sem simular) e `evlm.simulate` (simula no Worker do Fast Sim, com `parameters`,
+  `signals` e `maxPoints`, e devolve os checks com a linha de cada um). `parameters` (número, matriz, texto ou `true`/`false`) vai ao
+  compilador: validação, `requirements`, limites, `for`, variantes e simulação usam os mesmos valores, e um valor que viola um deles
+  devolve o problema sem simular. `passed` é `null` quando o modelo não tem checks.
+- **Terminal**, na raiz do repositório, só com modelos de confiança (o código EEVL Scripts e o C deles rodam na máquina):
+  ```
+  node scripts/evlm.mjs validate modelo.evlm
+  node scripts/evlm.mjs check modelo.evlm outro.evlm --param Vin=12 --lang pt-BR
+  node scripts/evlm.mjs simulate modelo.evlm --points 100 --signals vout,iL
+  ```
+  `check` lista cada check com ✓ ou ✗ e sai com 1 quando um falha (2 quando um arquivo não pode ser simulado), base para conferir os
+  modelos a cada PR; `--json` dá uma linha JSON por arquivo. `--param` aceita número, `[1 2; 3 4]`, `true`/`false` e texto (`mode=srf`
+  ou `mode='srf'`), com o mesmo efeito de `parameters`: `--param N=6` monta seis fases.
 
 ## 5. Exemplo mínimo completo
 

@@ -8,7 +8,7 @@
 //   compileScript(source, {knownVariables, exportFunctions, name, lang}) -> {ok, code, errors}
 //   loadModule(code, {loader})                    -> Promise<módulo>
 //   createScriptContext({rt, now})                -> {rt, io, output, messages, ...}
-//   runMain(module, ctx, {inputs})                -> Promise<{ok, error, vars, output, figures, skipped}>
+//   runMain(module, ctx, {inputs})                -> Promise<{ok, error, vars, texts, output, figures, skipped}>
 //   bindFunction(module, ctx, name, {nargin, nargout}) -> call(argsArray) -> array de number | Float64Array
 //   toRuntime(v) / fromRuntime(v)
 
@@ -114,12 +114,13 @@ export async function runMain(module, ctx, { inputs = {} } = {}) {
   if (done && typeof done.then === 'function') await done;
   const vars = {};
   const skipped = [];
+  const texts = {};   // text values (char) of the workspace, apart from `vars` (which stays numeric for every caller that reads it)
   for (const name of Object.keys(ctx.env)) {
     const v = fromRuntime(ctx.env[name]);
-    if (v === undefined) skipped.push({ name, reason: 'not numeric' }); else vars[name] = v;
+    if (v === undefined) { skipped.push({ name, reason: 'not numeric' }); if (typeof ctx.env[name] === 'string') texts[name] = ctx.env[name]; } else vars[name] = v;
   }
   const figures = typeof ctx.rt.snapshotFigures === 'function' ? ctx.rt.snapshotFigures() : [];
-  return { ok: ctx.errors.length === 0, error: ctx.errors[0] || null, vars, output: [...ctx.output], figures, figureOps: [...ctx.figures], skipped };
+  return { ok: ctx.errors.length === 0, error: ctx.errors[0] || null, vars, texts, output: [...ctx.output], figures, figureOps: [...ctx.figures], skipped };
 }
 
 /**

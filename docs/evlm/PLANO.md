@@ -46,9 +46,19 @@ ocultas), avalia em EEVL Scripts os limites escritos como expressão e as expres
 resultados sob a aba Texto, com a linha de cada um, e no console. A linha de comando, as ferramentas da IA e `simulate()` usam o mesmo
 resultado.
 
-Evolução registrada dos `checks` (revisão da #532, sem data): `target` opcional em `settle`, com a última amostra como referência padrão e,
-com `target` explícito, reprovação quando o sinal não fica na faixa até o fim; e extremos (`peak`, `overshoot`, `steady`) medidos antes da
-decimação, no próprio motor, para não perder picos mais curtos que o intervalo de gravação.
+As ferramentas da IA (`evlm.catalog`, `evlm.validate`, `evlm.simulate`) e a linha de comando (`node scripts/evlm.mjs validate|simulate|check`)
+chamam o mesmo `assets/js/evlm/tools.js`, que usa o compilador, o runner e o avaliador da página; a Action que roda `check` a cada PR fica
+para quando for pedida.
+
+Janela de parâmetros (resto da etapa 7): o inspetor de uma instância de submodelo é montado dos `param` dele
+(`assets/js/fastsim/param-window.js` e `param-when.js`): caixa para `true`/`false`, lista para texto com `choices`, campo de texto com
+unidade e faixa para o resto; rótulo, grupos com título e `when` avaliado ao editar. O seletor Contínuo | Discreto para um parâmetro de
+período (`param(inherit)`) e as abas por grupo ficam para depois; hoje o período é um campo de texto e os grupos são títulos.
+
+Evolução registrada dos `checks` (revisão da #532, sem data): extremos (`peak`, `overshoot`, `steady`) medidos antes da decimação, no
+próprio motor, para não perder picos mais curtos que o intervalo de gravação. O `target` opcional de `settle`, da mesma revisão, já existe.
+Revisão da #533: uma tolerância absoluta `atol` somada à relativa, `abs(y - target) <= atol + within*abs(target)` em `settle` (e com `tol`
+em `mean` e `rms`), para referências nulas ou pequenas sem o caso especial de hoje (`within` absoluto quando a referência é 0).
 
 ## `simulate()` no EEVL Scripts: o que falta decidir
 

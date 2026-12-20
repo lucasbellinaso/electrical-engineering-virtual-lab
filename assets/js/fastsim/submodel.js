@@ -9,6 +9,7 @@ import { createRegistry, fromJSON, computeNets, portsOf, createDocument, endpoin
 import { fastsimDomain } from '../editor/domains/fastsim.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { tokenize } from '../script/lexer.js';
+import { paramControl, orderByGroup } from './param-window.js';
 
 export const SUB_PACKAGE_ID = 'fastsim-sub';
 export const SUB_PREFIX = 'sub.';
@@ -28,7 +29,6 @@ export function fmtValue(v) {
   if (Array.isArray(v)) return '[' + v.map((r) => (Array.isArray(r) ? r.join(' ') : r)).join('; ') + ']';
   return String(v);
 }
-const paramValue = (p) => (isObj(p) ? p.value : p);
 
 /* ----------------------------- portas do submodelo ----------------------------- */
 const PORT_TYPE_DIR = { port_e: 'e', port_m: 'm', port_th: 'th', port_in: 'in', port_out: 'out' };
@@ -86,11 +86,14 @@ export function deriveSubSpec(key, sub) {
   }
   const order = new Map(ports.map((p, i) => [p.name, i]));
   out.sort((a, b) => order.get(a.id) - order.get(b.id));
-  const params = {};
+  // the instance's window (param-window.js): the control from the value (checkbox, list of choices, text with unit and range), the label,
+  // the group and the condition of each `param`; the parameters without a group first, then each group together
+  const specs = {};
   for (const [k, p] of Object.entries(sub?.parameters ?? {})) {
     if (!NAME_RE.test(k)) { issues.push(`parâmetro '${k}': nome inválido para instância`); continue; }
-    params[k] = { type: 'string', default: fmtValue(paramValue(p)), since: true, ...(isObj(p) && typeof p.unit === 'string' && p.unit ? { unit: p.unit } : {}) };
+    specs[k] = { ...paramControl(p), since: true };
   }
+  const params = Object.fromEntries(orderByGroup(Object.keys(specs), specs).map((k) => [k, specs[k]]));
   const symbol = sub?.external?.symbol;
   const title = String((typeof symbol?.label === 'string' && symbol.label) || sub?.name || key);
   return { type: subTypeName(key), key, title, W, H, ports: out, params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
