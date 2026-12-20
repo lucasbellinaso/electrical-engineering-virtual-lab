@@ -63,8 +63,9 @@ em `mean` e `rms`), para referências nulas ou pequenas sem o caso especial de h
 ## Estruturas e `simulate()` no EEVL Scripts: plano incremental
 
 Escolha do autor (revisão da #536): estruturas de uso geral no EEVL Scripts, também para organizar parâmetros, otimização e ensaios
-SIL, e `r = simulate('modelo.evlm', 'Kp', 10)` devolvendo uma estrutura. `simulate` não cria variáveis no workspace. Cada etapa é uma PR
-para a main, com testes nos modos rápido e de depuração; as etapas 1 a 3 não dependem do simulador.
+SIL, e `r = simulate('modelo.evlm', 'Kp', 10)` devolvendo uma estrutura. `simulate` não cria variáveis no workspace. As etapas vão
+em três PRs para a main, com testes nos modos rápido e de depuração: **estruturas** (etapas 1 e 2), **`simulate()` completo** (etapas 3
+a 5) e **otimização e `parfor`** (etapas 6 a 8). A etapa 9 fica para depois.
 
 **Ponto de partida.** O parser já aceita `a.b` como valor e como destino; o resolvedor recusa a atribuição (`structAssignNotSupported`), e
 `rt.getField` só atende propriedades de `sys`. `s.(nome)` é recusado no parser. No modo de depuração o código é gerador e o Conductor já
