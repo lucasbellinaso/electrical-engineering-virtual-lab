@@ -22,7 +22,7 @@ import {
   truthy, empty, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar, COLON,
 } from '../runtime/value.js';
 import { subsref, subsasgn as rtSubsasgn, rangeSpec, structPositionsOf } from '../runtime/indexing.js';
-import { isStruct, fieldOf, withField, emptyScalarStruct, makeStruct, elementAt, blankElement, unionFields } from '../runtime/struct.js';
+import { isStruct, fieldOf, withField, emptyScalarStruct, makeStruct, elementAt, blankElement, unionFields, checkStructSize } from '../runtime/struct.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { writeOutput } from '../runtime/io.js';
@@ -375,6 +375,7 @@ function setAt(base, steps, i, value) {
   if (list.length !== 1) return rtFail('structArrayField', { name: String(next), size: `1×${list.length}` });
   const k = list[0];
   const n = s ? s.elems.length : 0;
+  checkStructSize(Math.max(n, k + 1)); // antes de alocar e de descer no caminho: s(1e9).a = v é erro de tamanho
   const fields = s ? s.fields : [];
   const elem = k < n ? elementAt(s, k) : makeStruct(fields, [blankElement(fields)]);
   const changed = setAt(elem, steps, i + 1, value);

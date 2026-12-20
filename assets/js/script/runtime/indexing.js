@@ -31,7 +31,7 @@ import {
   makeMatrix, canon, isMatrix, toMatrix, COLON, sizeOf, limits, describe,
   newReal,
 } from './value.js';
-import { isStruct, makeStruct, blankElement, sameFields, alignElems } from './struct.js';
+import { isStruct, makeStruct, blankElement, sameFields, alignElems, checkStructSize } from './struct.js';
 
 // ---- utilidades internas ---------------------------------------------------------------------
 
@@ -532,6 +532,7 @@ function structSubsasgn(A, subs, V) {
   if (vElems.length !== 1 && vElems.length !== list.length) fail('assignCountMismatch', { left: list.length, right: vElems.length });
   let size = n;
   for (const k of list) if (k + 1 > size) size = k + 1;
+  checkStructSize(size); // antes de alocar: s(1e9) = t é erro de tamanho, não um array enorme
   const elems = new Array(size);
   for (let k = 0; k < size; k++) elems[k] = k < n ? s.elems[k] : blankElement(fields);
   list.forEach((k, t) => { elems[k] = vElems.length === 1 ? vElems[0] : vElems[t]; });
@@ -547,10 +548,14 @@ function structConcat(values, dir) {
   if (nonEmpty.length === 1) return nonEmpty[0];
   if (dir === 'v') fail('structShape');
   const fields = nonEmpty[0].fields;
-  const elems = [];
+  let total = 0;
   for (const x of nonEmpty) {
     if (!sameFields(fields, x.fields)) fail('structMismatch', { a: fields.join(', '), b: x.fields.join(', ') });
-    elems.push(...alignElems(x, fields));
+    total += x.elems.length;
   }
-  return makeStruct(fields, elems, 1, elems.length);
+  checkStructSize(total); // antes de alocar
+  const elems = new Array(total);
+  let k = 0;
+  for (const x of nonEmpty) for (const m of alignElems(x, fields)) elems[k++] = m; // um a um: sem espalhar milhões de argumentos numa chamada
+  return makeStruct(fields, elems, 1, total);
 }

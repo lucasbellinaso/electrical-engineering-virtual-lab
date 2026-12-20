@@ -16,10 +16,19 @@ export const isStruct = (v) => v !== null && typeof v === 'object' && v.type ===
 /** Nome de campo válido: como um nome de variável (letra seguida de letras, dígitos ou _), até 63 caracteres. */
 export const isFieldName = (name) => typeof name === 'string' && /^\p{L}[\p{L}\p{N}_]{0,62}$/u.test(name);
 
+/**
+ * Confere, ANTES de alocar, o número de elementos de um array de estruturas que vai ser criado: acima de `limits.maxElements` é
+ * `matrixTooLarge`, como numa matriz. Quem cresce ou junta arrays (s(k) = t, s(k).a = v, [s, t]) chama isto com o tamanho final.
+ */
+export function checkStructSize(n) {
+  if (!(Number.isSafeInteger(n) && n <= limits.maxElements)) fail('matrixTooLarge', { n, mb: Math.round((n * 8) / 1e6), limit: limits.maxElements });
+  return n;
+}
+
 /** Array de estruturas a partir dos campos e dos elementos (Maps já completos). */
 export function makeStruct(fields, elems, rows = 1, cols = elems.length) {
   if (rows * cols !== elems.length) throw new RangeError('struct: tamanho e elementos diferentes');
-  if (elems.length > limits.maxElements) fail('matrixTooLarge', { n: elems.length, mb: 0, limit: limits.maxElements });
+  checkStructSize(elems.length);
   return { type: 'struct', rows, cols, fields, elems };
 }
 
@@ -84,14 +93,21 @@ export function withField(s, name, value) {
   return makeStruct(fields, [m]);
 }
 
-/** Número de elementos guardados, somando os campos (para os limites do workspace e do snapshot). */
-export function deepElementCount(v, depth = 0) {
+/**
+ * Número de elementos guardados, para os limites do workspace e do snapshot: cada elemento de um array de estruturas conta 1,
+ * mais o que os seus campos guardam (assim um array grande com campos vazios, ou sem campos, também conta o seu tamanho).
+ * Para de contar ao passar de `cap` (o chamador só quer saber se passou do limite).
+ */
+export function deepElementCount(v, cap = Infinity, depth = 0) {
   if (isMatrix(v)) return v.rows * v.cols;
   if (typeof v === 'string') return v.length;
   if (!isStruct(v) || depth > 64) return 1;
-  let n = 0;
-  for (const m of v.elems) for (const x of m.values()) n += deepElementCount(x, depth + 1);
-  return Math.max(n, 1);
+  let n = v.elems.length;
+  for (const m of v.elems) {
+    if (n > cap) return n;
+    for (const x of m.values()) n += deepElementCount(x, cap - n, depth + 1);
+  }
+  return n;
 }
 
 /** Igualdade de estruturas: mesmo tamanho, mesmos campos (em qualquer ordem) e valores iguais por `equal`. */

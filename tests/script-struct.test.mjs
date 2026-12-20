@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { translate } from '../assets/js/script/translate/translate.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
 import * as support from '../assets/js/script/translate/support.js';
-import { snapshotValue, wsEntry, summarizeValue } from '../assets/js/script/exec/conductor.js';
+import { snapshotValue, wsEntry, summarizeValue, MAX_FULL_ELEMENTS } from '../assets/js/script/exec/conductor.js';
+import { makeStruct, deepElementCount } from '../assets/js/script/runtime/struct.js';
 import { varInfo, menuPlan } from '../experiments/scripts/ws-core.js';
 import { localizeError } from '../assets/js/script/messages/index.js';
 import { formatRuntimeMessage } from '../assets/js/script/runtime/errors.js';
@@ -189,4 +190,48 @@ test('mensagens das estruturas existem nos três idiomas', () => {
     }
   }
   assert.match(localizeError('fieldOnNonStruct', params, 'en'), /a real value/);
+});
+
+test('tamanho final conferido antes de alocar: s(k) = t, s(k).a = v e [s, t] acima do limite são matrixTooLarge', async () => {
+  const saved = rt.setLimits().maxElements;
+  rt.setLimits({ maxElements: 10 });
+  try {
+    for (const [src, code] of [
+      ['t.a = 1;\ns(11) = t;', 'matrixTooLarge@2'],
+      ['s(11).a = 1;', 'matrixTooLarge@1'],
+      ['r.p(11).q = 1;', 'matrixTooLarge@1'],
+      ['t.a = 1;\ns(5) = t;\nu = [s, s];', null],
+      ['t.a = 1;\ns(5) = t;\nu = [s, s, t];', 'matrixTooLarge@3'],
+      ['s(10).a = 1;\ns(end+1).a = 2;', 'matrixTooLarge@2'],
+    ]) assert.equal((await both(src)).err, code, src);
+  } finally { rt.setLimits({ maxElements: saved }); }
+  // com o limite normal, um índice enorme também para antes de alocar (sem RangeError do JavaScript nem memória esgotada)
+  assert.equal((await both('s(1e9).a = 1;')).err, 'matrixTooLarge@1');
+  assert.equal((await both('t.a = 1;\ns(1e12) = t;')).err, 'matrixTooLarge@2');
+});
+
+test('[s, t] junta arrays grandes um elemento por vez, sem espalhar argumentos numa chamada', () => {
+  const m = new Map([['a', 1]]);
+  const big = makeStruct(['a'], new Array(300000).fill(m)); // acima do limite de argumentos de uma chamada no V8
+  const u = rt.horzcat(big, big, rt.callFunction('struct', ['a', 2], 1)[0]);
+  assert.equal(u.cols, 600001);
+  assert.equal(u.elems[600000].get('a'), 2);
+});
+
+test('contagem de elementos: estruturas vazias e sem campos contam o seu tamanho; workspace e snapshot respeitam o limite', () => {
+  const blank = makeStruct([], new Array(5).fill(new Map()));
+  assert.equal(deepElementCount(blank), 5);
+  const empties = rt.setPath(undefined, [[5], 'a'], rt.empty()); // 1×5, campo a vazio em todos
+  assert.equal(deepElementCount(empties), 5);
+  assert.equal(deepElementCount(rt.setPath(undefined, ['x'], rt.callFunction('zeros', [1, 4], 1)[0])), 5);
+  // array sem dados acima do limite do painel: só o resumo vai para a página (a contagem para assim que passa do limite)
+  const huge = makeStruct([], new Array(MAX_FULL_ELEMENTS + 1).fill(new Map()));
+  const e = wsEntry('h', huge);
+  assert.equal(e.value, null);
+  assert.equal(e.summary.class, 'struct');
+  assert.deepEqual(e.summary.size, [1, MAX_FULL_ELEMENTS + 1]);
+  assert.ok(deepElementCount(huge, 10) > 10);
+  const nested = makeStruct(['f'], new Array(1000).fill(new Map([['f', rt.callFunction('zeros', [1, 1000], 1)[0]]])));
+  assert.equal(deepElementCount(nested), 1000 + 1000 * 1000);
+  assert.ok(deepElementCount(nested, 5000) < 1000 + 1000 * 1000); // passou do limite: parou de contar
 });

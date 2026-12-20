@@ -489,7 +489,10 @@ Valores com campos nomeados, como no MATLAB: `r.a = 1`, `r.b.c = [1 2 3]`, `r.b.
   `[1×1 struct]` ou `[1×200 char]`. `disp(s)` mostra só os campos. Um array mostra o tamanho e os nomes dos campos.
 - **Workspace.** A coluna Valor mostra `1×1 struct`; o botão ao lado abre os campos (ou os elementos de um array) em linhas abaixo,
   só para leitura. O snapshot copia campo a campo; uma estrutura que guarda uma função fica fora do snapshot, como uma variável
-  que é função. A contagem de elementos para os limites soma os campos.
+  que é função. Para os limites do painel (10⁶ elementos) e do snapshot (2,5·10⁷), cada elemento de um array de estruturas conta
+  1, mais o que os seus campos guardam: um array grande com campos vazios, ou sem campos, conta o seu tamanho.
+- **Limite de tamanho.** Quem cresce ou junta arrays (`s(k) = t`, `s(k).a = v`, `[s, t]`) confere o número final de elementos
+  antes de alocar: acima de `maxElements` (10⁷) é `matrixTooLarge`, como numa matriz, e `s(1e9).a = 1` para sem tentar alocar.
 
 Testes: `tests/script-struct.test.mjs` (os dois modos, exibição, workspace e mensagens nos três idiomas).
 

@@ -42,7 +42,7 @@ const isMatrix = (v) => v !== null && typeof v === 'object' && v.type === 'matri
 function elementCount(v) {
   if (isMatrix(v)) return v.rows * v.cols;
   if (typeof v === 'string') return v.length;
-  if (isStruct(v)) return deepElementCount(v);
+  if (isStruct(v)) return deepElementCount(v, MAX_SNAPSHOT_ELEMENTS); // basta saber se passa do maior limite
   return 1;
 }
 
