@@ -60,6 +60,61 @@ próprio motor, para não perder picos mais curtos que o intervalo de gravação
 Revisão da #533: uma tolerância absoluta `atol` somada à relativa, `abs(y - target) <= atol + within*abs(target)` em `settle` (e com `tol`
 em `mean` e `rms`), para referências nulas ou pequenas sem o caso especial de hoje (`within` absoluto quando a referência é 0).
 
+## Estruturas e `simulate()` no EEVL Scripts: plano incremental
+
+Escolha do autor (revisão da #536): estruturas de uso geral no EEVL Scripts, também para organizar parâmetros, otimização e ensaios
+SIL, e `r = simulate('modelo.evlm', 'Kp', 10)` devolvendo uma estrutura. `simulate` não cria variáveis no workspace. As etapas vão
+em três PRs para a main, com testes nos modos rápido e de depuração: **estruturas** (etapas 1 e 2), **`simulate()` completo** (etapas 3
+a 5) e **otimização e `parfor`** (etapas 6 a 8). A etapa 9 fica para depois.
+
+**Ponto de partida.** O parser já aceita `a.b` como valor e como destino; o resolvedor recusa a atribuição (`structAssignNotSupported`), e
+`rt.getField` só atende propriedades de `sys`. `s.(nome)` é recusado no parser. No modo de depuração o código é gerador e o Conductor já
+espera uma promessa entregue por `yield` (é assim que o `parfor` funciona); no modo rápido só `main` vira `async`, e só quando há
+`parfor`. O Worker do EEVL Scripts desliga `Worker` e `WebAssembly`; o `parfor` já pede ao host (a página) que rode Workers de cálculo.
+`runModel` é assíncrono e pode precisar de WebAssembly (kernels e `simple_c`).
+
+1. **Estruturas escalares.** Tipo novo no runtime (`{type: 'struct', fields}` num `Map`, cópia por valor como as matrizes); leitura e
+   atribuição por ponto, inclusive encadeadas e com índice (`r.a.b(3) = 5`), criação de campo na atribuição, estruturas aninhadas;
+   `struct('a', 1, 'b', 'x')`, `struct()`, `isstruct`, `isfield(s, 'nome')`, `isequal`; exibição no console no formato do MATLAB e
+   no painel do workspace (`1x1 struct`, com os campos abertos em árvore); snapshot e restauração depois de Stop; erro claro em
+   operação numérica com estrutura. O `parfor` continua só com números.
+2. **Arrays de estruturas 1xN.** `s(k).campo`, `s(end+1) = ...`, `numel`, `isempty`, exibição. Entra antes do `simulate` porque checks
+   e problemas de validação são listas, e sem células esta é a forma natural de devolvê-las.
+3. **`validate()`.** `[ok, problemas] = validate('modelo.evlm', 'Kp', 2000)`, síncrono, sem simulador: o mesmo `compileEvlm` com
+   `values` da página, do terminal e da AI Connection, e as mesmas mensagens (E117 etc.). `problemas` é um array de estruturas com
+   `code`, `line`, `severity` e `message`. O `.evlm` vem da pasta aberta, como em `readmatrix` (o tradutor passa a listar o arquivo).
+4. **Núcleo de execução separado da AI Connection.** Uma função de núcleo (`runEvlm`) compila com `values`, roda, avalia os checks e
+   devolve tudo o que o simulador gravou; a AI Connection e o terminal passam a chamá-la e só depois fazem a redução própria deles
+   (200 pontos por padrão, máximo 5000, JSON sem NaN). Nada muda para quem usa a AI Connection: os testes atuais e um teste de
+   igualdade entre o núcleo e as ferramentas garantem isso.
+5. **Chamadas assíncronas no tradutor e `simulate()`.** O tradutor marca como assíncrona uma função que chama `simulate` ou outra
+   função marcada (fechamento pelo grafo de chamadas). Depuração: a chamada vira `yield` da promessa, como no `parfor`. Modo rápido:
+   só as funções marcadas viram `async`, com `await` nas chamadas; as demais continuam síncronas e com a mesma velocidade. A execução
+   roda num Worker de simulação do host, com o compilador C da página; Stop encerra esse Worker; Pausa vale assim que a simulação
+   devolve. Resultado:
+   - `r.t` (coluna) e `r.signals.<nome>`, com **todas** as amostras gravadas (sem o limite de 5000 nem os 200 pontos);
+   - `r.time.<nome>` para cada sinal com base de tempo própria (discreto ou decimado);
+   - `r.checks` (array de estruturas: `name`, `label`, `passed`, `measured`, `limit`, `text`) e `r.passed` (`[]` sem checks);
+   - `r.params` com os valores efetivos dos parâmetros do modelo principal (texto como texto, lógico como lógico);
+   - `r.info` com arquivo, motor, passos, pontos gravados, tempo de execução e a saída de `init`/`post`.
+
+   Parâmetros por pares nome-valor ou por uma estrutura (`simulate('m.evlm', p)`); opções de execução, quando existirem, numa estrutura
+   no fim, para nunca colidir com o nome de um parâmetro. Um modelo inválido para o script com o mesmo erro de `validate`; como o EEVL Scripts
+   não tem `try/catch`, quem quer seguir adiante confere antes com `validate`. Um nome de sinal que não é identificador vira campo com `_` no lugar dos caracteres inválidos, e `r.info` guarda o
+   original. Um sinal maior que o limite de uma matriz (10⁷ elementos) dá erro que diz quantos pontos foram gravados.
+6. **Pré-carga e isolamento.** O Worker de simulação guarda o modelo compilado pelo conteúdo do arquivo; chamadas seguidas que só mudam
+   números usam a atualização numérica que já existe (`classifyChange`), sem recompilar. Cada execução começa do estado inicial (blocos
+   `script` e `simple_c` com estado próprio), com teste de que duas chamadas iguais dão o mesmo resultado. Uma forma explícita
+   (`m = loadmodel('modelo.evlm')`, nome a decidir) fica para quando a otimização pedir.
+7. **Otimização.** Uma função com `simulate` passada a `fminsearch`, `fminbnd` ou `fzero` (hoje chamadas síncronas) ganha um caminho
+   assíncrono nessas funções. Até esta etapa, esse uso dá um erro claro.
+8. **`parfor` com `simulate`.** As iterações já rodam em Workers do host; ali o núcleo da etapa 4 roda no próprio Worker da iteração,
+   sem criar outro, com o modelo pré-carregado uma vez por Worker. As saídas continuam números (`J(i) = custo(K(i))`).
+9. **Avaliados à parte.** Células e `fieldnames` (que devolve uma célula, por isso vem junto), `s.(nome)` com nome validado,
+   `getfield`/`setfield`, e estruturas no `parfor`. Nenhum é pré-requisito das etapas 1 a 8.
+
+Fora deste plano: o seletor de período de amostragem e as abas por grupo da janela de parâmetros.
+
 ## Contrato dos blocos programáveis
 
 Quatro modalidades rodam código próprio dentro de uma simulação: `script` (função do EEVL Scripts), `simple_c` (corpo de uma função C),
