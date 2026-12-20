@@ -31,6 +31,7 @@ export const DETAILS = [
  ["{1} deve ser {2}.", "{1} must be {2}.", "{1} debe ser {2}."],
  ["{1} não pode ser NaN.", "{1} cannot be NaN.", "{1} no puede ser NaN."],
  ["{1} deve ser true ou false.", "{1} must be true or false.", "{1} debe ser true o false."],
+ ['as variáveis de ordenação devem ser números reais.', 'the sort variables must be real numbers.', 'las variables de ordenación deben ser números reales.'],
  ["a direção deve ser 'ascend' ou 'descend'.", "the direction must be 'ascend' or 'descend'.", "la dirección debe ser 'ascend' o 'descend'."],
  ["MissingPlacement deve ser 'auto', 'first' ou 'last'.", "MissingPlacement must be 'auto', 'first' or 'last'.", "MissingPlacement debe ser 'auto', 'first' o 'last'."],
  ["a célula de direções deve ter uma direção por variável de ordenação.", "the cell of directions must have one direction per sort variable.", "la celda de direcciones debe tener una dirección por variable de ordenación."],
