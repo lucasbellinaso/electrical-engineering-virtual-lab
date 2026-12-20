@@ -66,6 +66,8 @@ const passiveCheck = (...keys) => (params) => {
   }
   return null;
 };
+/** Transformer `rpar` is read only at level equivalent: an inactive field is not judged (as for the other level-dependent fields). */
+const equivalentPassiveCheck = (params) => ((params.level ?? 'equivalent') === 'equivalent' ? passiveCheck('rpar')(params) : null);
 /** Structural integer parameter (a port count): added after documents existed (`since`), so older files take the default. */
 const count = (def, min, max) => ({type: 'integer', default: def, min, max, since: true});
 /** Whole number kept as text, so it may still be a script expression or variable (e.g. p = np): the inspector gives it − / +, the engine checks the integer. */
@@ -252,7 +254,7 @@ function transformer(type, nw) {
     ...(nw === 2 ? {L1: {...num('0.1', 'H'), since: true, when: {level: ['coupled']}}, L2: {...num('0.1', 'H'), since: true, when: {level: ['coupled']}},
       k: {...num('0.99'), since: true, when: {level: ['coupled']}}, mut: {...num('0.099', 'H'), since: true, when: {level: ['coupled']}}} : {})};
   for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent']}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent', 'coupled']}}, ['ll' + k]: {...num('0', 'H'), when}});
-  def(type, {prefix: 'TR', levels, variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: lay.height, ports, params});
+  def(type, {prefix: 'TR', levels, variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: lay.height, ports, params, check: equivalentPassiveCheck});
 }
 transformer('transformer', 2);
 for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
@@ -280,7 +282,7 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
     params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: W3},
       symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
       lm: {...num('0.1', 'H'), when}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
-      ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}});
+      ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}, check: equivalentPassiveCheck});
 }
 // ---- electrical sources ----
 const dcStyle = {symbolStyle: {type: 'enum', options: ['dc-circle', 'battery'], default: 'dc-circle', since: true}};
