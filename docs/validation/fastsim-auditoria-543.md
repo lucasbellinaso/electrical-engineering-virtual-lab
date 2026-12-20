@@ -7,7 +7,7 @@ auditoria [#316](https://github.com/lucasbellinaso/electrical-engineering-virtua
 [PR #538](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/538) (diodos de bypass fotovoltaicos) são tratadas à parte e
 **não são declaradas resolvidas aqui**.
 
-- **Base da verificação:** `origin/main` em `4943ede3` (inclui #551, #552, #553, #555, #556), mais a branch desta PR.
+- **Base da verificação:** `origin/main` em `1f1972dc` (inclui #551, #552, #553, #555, #556 e #557, esta com os itens 1 e 2 da validação), mais a branch desta PR (itens 3 e 4, medidas e este documento).
 - **Motor:** `assets/js/fastsim/` (rede MNA com discretização ZOH exata por topologia). Nenhum código do motor de integração foi alterado por
   este fechamento; as alterações de código estão listadas na seção 6.
 - **Como reproduzir:** `node --test tests/fastsim-audit-543-*.test.mjs` (os valores medidos abaixo saem como linhas `audit543 ...` do relatório do
