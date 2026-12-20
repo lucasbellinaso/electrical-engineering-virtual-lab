@@ -497,6 +497,11 @@ one('files', 'readtable', "writetable(table([1; 2], 'VariableNames', {'L'}), 'en
 one('files', 'writetable', "T = table([1; 2], 'VariableNames', {'L'}); writetable(T, 'ranking.csv')", "grava a tabela em texto delimitado, com os nomes na primeira linha");
 one('files', 'table2struct', "S = table2struct(table([1; 2], {'a'; 'b'}))", "um registro por linha, num array de estruturas 1×N");
 one('files', 'struct2table', "T = struct2table(struct('L', {1, 2}))", "uma linha por registro, com os nomes dos campos");
+one('files', 'combinations', "Casos = combinations((1:3)*1e-3, [20 40]*1e3)", "todas as combinações, uma por linha; o último fator varia mais rápido");
+one('files', 'sortrows', "B = sortrows(table([3; 1; 2], 'VariableNames', {'Perda_W'}), 'Perda_W')", "ordena as linhas pela variável, de forma estável");
+one('files', 'head', "A = head((1:10)', 3)", "as primeiras k linhas (8 se omitido)");
+one('files', 'tail', "A = tail((1:10)', 3)", "as últimas k linhas (8 se omitido)");
+one('files', 'summary', "summary(table([1; 2; NaN]))", "imprime tamanho, tipo, mínimo, mediana, máximo e ausentes de cada variável");
 one('logic', 'isstruct', "flag = isstruct(struct('a', 1))", 'verdadeiro se o valor é uma estrutura (ou um array de estruturas)');
 one('logic', 'isfield', "flag = isfield(struct('a', 1), 'a')", 'verdadeiro se a estrutura tem o campo; falso se o valor não é estrutura');
 def('control', 'simulate', [

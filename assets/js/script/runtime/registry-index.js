@@ -373,6 +373,11 @@ export const REGISTRY_INDEX = Object.freeze({
     "writetable",
     "table2struct",
     "struct2table",
+    "combinations",
+    "sortrows",
+    "head",
+    "tail",
+    "summary",
     "component",
     "ismodel",
     "simulate",
@@ -3719,6 +3724,51 @@ export const REGISTRY_INDEX = Object.freeze({
       "example": "T = struct2table(struct('L', 1, 'C', 2))",
       "minIn": 1,
       "maxIn": 3,
+      "maxOut": 1
+    },
+    "combinations": {
+      "name": "combinations",
+      "aliases": [],
+      "doc": "Todas as combinações dos fatores, uma por linha, com o último fator variando mais rápido. Cada fator é um vetor, uma célula, um array de estruturas ou uma tabela; os nomes vêm das variáveis. Um fator vazio dá zero linhas.",
+      "example": "T = combinations([1 2], [10 20 30])",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "sortrows": {
+      "name": "sortrows",
+      "aliases": [],
+      "doc": "Ordena as linhas de uma tabela ou matriz, de forma estável. sortrows(T, 'Perda_W'), sortrows(T, {'a','b'}, {'ascend','descend'}), sortrows(A, -2) (coluna 2 decrescente). [B, i] = sortrows(...) devolve também a ordem. NaN vai para o fim em 'ascend'.",
+      "example": "B = sortrows([3 1; 1 2; 2 0], 2)",
+      "minIn": 1,
+      "maxIn": 5,
+      "maxOut": 2
+    },
+    "head": {
+      "name": "head",
+      "aliases": [],
+      "doc": "As primeiras k linhas (8 se omitido) de uma tabela, matriz ou célula.",
+      "example": "A = head((1:10)', 3)",
+      "minIn": 1,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "tail": {
+      "name": "tail",
+      "aliases": [],
+      "doc": "As últimas k linhas (8 se omitido) de uma tabela, matriz ou célula.",
+      "example": "A = tail((1:10)', 3)",
+      "minIn": 1,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "summary": {
+      "name": "summary",
+      "aliases": [],
+      "doc": "Resumo de cada variável de uma tabela: tamanho, tipo, mínimo, mediana, máximo e ausentes (NaN) dos números, contagem de true/false dos lógicos e textos vazios. Sem saída, imprime; com saída, devolve uma estrutura com um campo por variável.",
+      "example": "s = summary(table([1; 2; NaN]))",
+      "minIn": 1,
+      "maxIn": 1,
       "maxOut": 1
     },
     "component": {

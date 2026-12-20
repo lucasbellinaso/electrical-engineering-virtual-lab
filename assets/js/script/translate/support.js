@@ -27,6 +27,7 @@ import { isTable, withTableColumn, nameList } from '../runtime/table.js';
 import { braceAsgn, braceContent } from '../runtime/cell.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
+import { summaryText } from '../runtime/fn-table-ops.js';
 import { writeOutput } from '../runtime/io.js';
 import { evlmRequest, simulateResult, validateResult } from '../runtime/fn-evlm.js';
 import { drawAuto } from '../runtime/figures-auto.js';
@@ -574,6 +575,7 @@ export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFix
  *   plotsWithoutOutput         -> desenha o gráfico (figures-auto.js) e devolve [];
  *   maxOut 0 (disp, clc, ...)  -> chama sem saída e devolve []; `decls` (disp/print) e `argNames` (plot e afins: nome simples
  *                                 de cada argumento ou null, para os rótulos automáticos) são opcionais;
+ *   summary                    -> imprime o resumo da tabela (fn-table-ops.js) e devolve [];
  *   toc                        -> imprime "Elapsed time is X seconds." por writeOutput e devolve [];
  *   tic, rng, fprintf          -> valor descartado, devolve [];
  *   demais                     -> as saídas (o código gerado atribui a primeira a `ans`).
@@ -590,6 +592,10 @@ export function callStmt(name, args, io, decls, argNames) {
     return [];
   }
   const outs = callFunction(name, args, 1);
+  if (e.name === 'summary') { // como no MATLAB: sem saída, imprime o resumo em vez de mostrar a estrutura
+    writeOutput(summaryText(args[0]));
+    return [];
+  }
   if (e.name === 'toc') {
     writeOutput(elapsedText(outs[0]));
     return [];

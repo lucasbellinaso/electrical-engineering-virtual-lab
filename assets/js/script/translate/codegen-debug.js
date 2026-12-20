@@ -133,9 +133,9 @@ export class Gen {
   // ---- expressões ----------------------------------------------------------------------------------
   /** Chamada do registro: nargout 0 = instrução (callStmt); literal >= 1 = valor; dinâmico (anônima) = callAuto. */
   regCall(name, argsJs, nargoutJs, argNodes) {
-    if (name === 'table' && argNodes) {
+    if (lookup(name)?.nameHints && argNodes) { // table, combinations: nomes das variáveis simples
       const hints = argNodes.map(a => a.type === 'Ident' && this.info.ident.get(a) === 'var' ? a.name : null);
-      return `rt.callFunction("table", ${argsJs}, ${nargoutJs}, ${JSON.stringify(hints)})`;
+      return `rt.callFunction(${str(name)}, ${argsJs}, ${nargoutJs}, ${JSON.stringify(hints)})`;
     }
     // simulate/validate (async.js): a chamada devolve uma promessa; a depuração espera com yield, o rápido com await
     if (ASYNC_FUNCTIONS.has(name)) return `(${this.fnKeyword === 'function' ? 'await' : 'yield'} rt.callAsync(${str(name)}, ${argsJs}, ${nargoutJs}, io))`;

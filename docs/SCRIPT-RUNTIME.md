@@ -73,6 +73,31 @@ S = table2struct(T);  U = struct2table(S);          % um registro por linha, ida
   numéricos (escalares ou linhas de mesmo tamanho), estruturas e, no resto, célula. Numa estrutura 1×1, cada campo já é uma
   variável; `'AsArray', true` a trata como um registro.
 
+### Varreduras e ordenação (etapa D)
+
+~~~matlab
+L = (1:10)*1e-3; C = (1:5)*100e-6; fsw = (10:10:100)*1e3;
+Casos = combinations(L, C, fsw);              % 500 linhas; fsw varia mais rápido
+Ranking = sortrows(Aptos, 'Perda_W');          % estável; [B, i] = sortrows(...) dá a ordem
+head(Ranking, 3)                               % tail(T, k); 8 linhas se k for omitido
+summary(Casos)                                 % s = summary(T) devolve uma estrutura
+~~~
+
+- **combinations** gera uma linha por configuração, com o último fator variando mais rápido. Repetições ficam, e um fator vazio
+  dá zero linhas com o esquema definido. Um fator é um vetor numérico ou lógico (linha ou coluna: os dois são N níveis), uma
+  célula vetor, um array de estruturas (um registro por nível) ou uma tabela (uma linha por nível, com as suas variáveis). Os
+  nomes vêm dos argumentos que são variáveis simples, como em `table`, senão `Var1`, `Var2`...; um nome em dois fatores é
+  recusado. O número de linhas e o custo de todas as variáveis são conferidos antes de alocar, e o erro mostra os fatores
+  (`10000×10000×100`), as linhas e o limite.
+- **sortrows** ordena tabelas, matrizes e células de textos de forma estável: por todas as variáveis (ou colunas), por nome,
+  por célula de nomes, por número (negativo = decrescente) ou por máscara, com uma direção para todas ou uma célula com uma por
+  chave. Números complexos comparam por módulo e depois ângulo, lógicos põem false antes de true e textos seguem os códigos dos
+  caracteres. NaN vai para o fim em `'ascend'` e para o começo em `'descend'`; `'MissingPlacement', 'first'`/`'last'` fixa.
+  Estrutura e célula que não é texto são recusadas com o nome da variável.
+- **summary** sem saída imprime, por variável, o tamanho, o tipo, mínimo, mediana e máximo dos números (sem os NaN, contados em
+  NumMissing), true/false dos lógicos e textos vazios. Com saída, devolve uma estrutura com um campo por variável (`s.L.Median`).
+- A exibição das linhas de uma tabela no console e no Workspace é a etapa E; até lá, `T` mostra o tamanho e os nomes.
+
 ## Células
 
 ~~~matlab

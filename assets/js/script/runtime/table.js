@@ -43,13 +43,13 @@ function checkCount(n) {
 const isRecords = (v) => isStruct(v) && (v.rows === 1 || v.cols === 1 || v.elems.length === 0);
 /** Rows of a variable: a struct array counts its records (1×N or N×1), everything else its first dimension. */
 export function columnHeight(v) { return isStruct(v) ? v.elems.length : sizeOf(v)[0]; }
-function columnKind(v) {
+export function columnKind(v) {
   if (typeof v === 'number' || typeof v === 'boolean' || isMatrix(v)) return 'num';
   if (isCell(v)) return 'cell';
   if (isRecords(v)) return 'struct';
   return null;
 }
-function columnCost(v) {
+export function columnCost(v) {
   if (isCell(v)) return v.items.length;
   if (isStruct(v)) return v.elems.length * Math.max(1, v.fields.length);
   const [r, c] = sizeOf(v);
