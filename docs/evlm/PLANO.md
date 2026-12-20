@@ -112,10 +112,10 @@ espera uma promessa entregue por `yield` (é assim que o `parfor` funciona); no 
    Fast Run a tradução reconhece a função passada direto (anônima, `@f` ou variável do mesmo escopo) e a que chega como parâmetro de
    outra função (versão `ufw_` gerada só quando usada; a síncrona não muda). `ode45`, `integral` e afins continuam sem esperar
    (`asyncInSyncCall`, recusado antes de qualquer simulação: o pedido à página só sai quando alguém o espera).
-8. **`parfor` com `simulate`.** Pendente, numa PR própria: a iteração roda num Worker de cálculo com a análise conservadora do `parfor` (só números e
-   funções puras). Por enquanto a chamada é recusada na tradução com uma mensagem própria (`parforWaits`). O plano continua: o núcleo da
-   etapa 4 no próprio Worker da iteração, sem criar outro, com o texto do `.evlm` no plano e o modelo pré-carregado uma vez por Worker;
-   as saídas continuam números (`J(i) = custo(K(i))`).
+8. **`parfor` com `simulate`.** Feito: a iteração roda o núcleo da etapa 4 no próprio Worker de cálculo, sem criar outro, com os
+   `.evlm` citados no corpo lidos pela sessão e enviados com o pedido, o núcleo carregado uma vez por Worker e cada simulação isolada.
+   Descritores de `component()` entram como entrada; as saídas continuam números (`J(i) = custo(K(i))`). Igual ao `for` bit a bit
+   (`tests/script-parfor-simulate.test.mjs`). Contrato: docs/SCRIPT-PARFOR.md, "Simulações .evlm".
 9. **Avaliados à parte.** Células e `fieldnames` (que devolve uma célula, por isso vem junto), `s.(nome)` com nome validado,
    `getfield`/`setfield`, e estruturas no `parfor`. Nenhum é pré-requisito das etapas 1 a 8.
 

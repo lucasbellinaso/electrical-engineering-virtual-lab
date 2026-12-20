@@ -116,6 +116,8 @@ export const RUNTIME_MESSAGES_PT = {
   modelBad: (p) => `O valor de ${q(p.name)} não é um modelo de component(...) válido (em ${p.field}): use component(...) para montá-lo.`,
   evlmInvalid: (p) => `O modelo ${q(p.file)} não pode ser simulado com esses valores:\n${p.detail}`,
   evlmFailed: (p) => `A simulação de ${q(p.file)} falhou: ${p.detail}`,
+  parforEvlmFile: (p) => `${q(p.name)} não foi enviado aos Workers do parfor: escreva o nome do arquivo .evlm como texto no corpo do parfor ou nas funções que ele chama (por exemplo simulate('modelo.evlm')).`,
+  parforSimpleC: () => 'blocos simple_c precisam do compilador C, que não roda dentro de parfor: use for para este modelo.',
   asyncOnly: (p) => `${q(p.name)} espera o resultado do simulador e só pode ser chamada pelo nome, num script ou numa função; não por feval nem por handle (@${p.name}).`,
   asyncInSyncCall: () => 'Uma função que chama simulate ou validate não pode ser usada aqui: ode45, integral, arrayfun e afins a chamam sem esperar. fminsearch, fminbnd e fzero esperam; no Fast Run, passe a função direto a elas (@f, @(x) ... ou uma variável do mesmo script ou função) ou use o Run.',
   // ---- fim modelos .evlm ----

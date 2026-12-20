@@ -11,7 +11,9 @@
 // Sem APIs de Worker nem de DOM: roda em Node nos testes. O relógio e a devolução de controle ao
 // laço de eventos são injetáveis, para testes determinísticos.
 
-import { parforError } from './parfor-data.js';
+import { parforError, readPlan } from './parfor-data.js';
+import { parforFiles, encodeModelInputs } from './parfor-evlm.js';
+import { readProjectTextFile } from '../runtime/io.js';
 import { formatValue } from '../runtime/format.js';
 import { isStruct, deepElementCount, MAX_SNAPSHOT_DEPTH } from '../runtime/struct.js';
 import { isTable } from '../runtime/table.js';
@@ -288,7 +290,13 @@ export class Conductor {
   #makeIo() {
     const self = this;
     return {
-      parfor: (...args) => self.parfor(...args),
+      // simulate no parfor (exec/parfor-evlm.js): os descritores de component() seguem como dados, e os .evlm citados, lidos aqui
+      parfor: async (text, bounds, inputs, outputs, ...rest) => {
+        const files = parforFiles(readPlan(text), inputs, readProjectTextFile);
+        const args = [text, bounds, encodeModelInputs(inputs), outputs, ...rest];
+        if (files) { while (args.length < 5) args.push(undefined); args.push(files); }
+        return self.parfor(...args);
+      },
       ...(self.evlm ? { evlm: (req) => self.evlm(req) } : {}),
       env: self.env,
       decls: self.decls,

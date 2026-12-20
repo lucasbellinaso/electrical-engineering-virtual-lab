@@ -39,7 +39,6 @@ export const SUPPORT_MESSAGES_PT = {
   nameCollision: (p) => `Os nomes ${q(p.a)} e ${q(p.b)} geram o mesmo identificador interno; renomeie um deles.`,
   parforFailed: p => parforMessage(p, 'pt-BR'),
   parforUnsupported: () => 'parfor exige atribuições independentes y(i), temporários locais e funções numéricas sem efeitos colaterais.',
-  parforWaits: (p) => `${p.name} ainda não roda dentro de parfor: ele espera o simulador da página. Use for, ou rode as simulações antes e o parfor só com os números.`,
   unsupportedMode: (p) => `Modo de tradução ${q(p.mode)} não é suportado por este tradutor ('debug' e 'fast').`,
   // Depuração (docs/SCRIPT-EXECUTION.md, "Depuração")
   noSection: (p) => `Não há seção (%%) na linha ${p.line}.`,

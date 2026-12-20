@@ -16,6 +16,10 @@ export function setOutputSink(fn) { outputSink = typeof fn === 'function' ? fn :
 /** Instala o destino dos avisos: fn({identifier, message}). null volta ao buffer interno. */
 export function setWarningSink(fn) { warningSink = typeof fn === 'function' ? fn : null; }
 
+/** Destinos instalados (ou null): o parfor os guarda e devolve em volta de uma simulação na iteração (exec/parfor-task.js). */
+export function getOutputSink() { return outputSink; }
+export function getWarningSink() { return warningSink; }
+
 /** Escreve texto (sem acrescentar quebra de linha). */
 export function writeOutput(text) {
   if (outputSink) outputSink(text); else outBuffer += text;
