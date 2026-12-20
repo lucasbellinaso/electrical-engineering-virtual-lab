@@ -95,6 +95,24 @@ export function readTextFile(name) {
   return text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
 }
 
+/**
+ * Caminho de um arquivo dentro da pasta aberta, com subpastas (`Semicondutores/SiC/x.evlm`): cada parte é um nome válido
+ * (isValidFileName) e não há `.` nem `..` (o caminho já vem normalizado, assets/js/evlm/files.js). Só para os .evlm que
+ * component('...') pede; o resto da leitura e da escrita de texto continua só na raiz.
+ */
+export function isValidProjectPath(path) {
+  return typeof path === 'string' && path.length <= 1024 && path.split('/').every((p) => p !== '.' && p !== '..' && isValidFileName(p));
+}
+/** Texto de um arquivo pelo caminho na pasta aberta (subpastas incluídas), pelos mesmos ganchos de readTextFile. */
+export function readProjectTextFile(path) {
+  if (!isValidProjectPath(path)) fail('badFileName', { name: typeof path === 'string' ? path : '' });
+  let text;
+  if (session && typeof session.readTextFile === 'function') text = session.readTextFile(path);
+  else if (path in fileState.files) text = fileState.files[path];
+  if (typeof text !== 'string') fail('fileNotFound', { name: path, noFolder: fileState.folder === null });
+  return text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+}
+
 /** Grava pelo gancho da sessão (o último vence, a leitura seguinte vê o escrito) ou, sem ganchos, na pasta em memória. */
 export function writeTextFile(name, text) {
   checkFileName(name);

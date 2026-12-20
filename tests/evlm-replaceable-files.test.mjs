@@ -10,7 +10,8 @@ import * as support from '../assets/js/script/translate/support.js';
 import { runEvlm, validateEvlm } from '../assets/js/evlm/run.js';
 import { compileEvlm } from '../assets/js/evlm/compile-fastsim.js';
 import { FASTSIM_ENGINE } from '../assets/js/evlm/fastsim-engine.js';
-import { collectFiles, joinPath } from '../assets/js/evlm/files.js';
+import { collectFiles, joinPath, fileRefs, withSkipped, FILE_LIMITS } from '../assets/js/evlm/files.js';
+import { prepareRunFiles } from '../experiments/scripts/files-io.js';
 import { sha256Text } from '../assets/js/evlm/sha256.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
 
@@ -138,7 +139,7 @@ test('o arquivo de dependência muda entre execuções: outra impressão digital
 // ---- EEVL Scripts -------------------------------------------------------------------------------------------------------------------
 // a pasta do EEVL Scripts é lida só na raiz (como readmatrix): os arquivos ficam lado a lado
 const SCRIPT_FILES = { 'rl.evlm': FILES['cargas/rl.evlm'], 'rl2.evlm': FILES['cargas/rl2.evlm'], 'main.evlm': MAIN("component('rl.evlm')"), 'local.evlm': LOCAL_RL(2) };
-async function script(src, mode) {
+async function script(src, mode, files = SCRIPT_FILES) {
   const r = translate(src, { mode, validate: true });
   if (!r.ok) return { compile: r.errors.map((e) => e.code) };
   const mod = await import(`data:text/javascript;base64,${Buffer.from(r.code).toString('base64')}`);
@@ -146,7 +147,7 @@ async function script(src, mode) {
   let out = '';
   const sink = (t) => { out += t; };
   const session = { format: () => 'short', setFormat() {}, lang: () => 'pt-BR', clc() {}, clearVars() {}, variableNames: () => Object.keys(env) };
-  const hooks = () => { rt.setOutputSink(sink); rt.setSession(session); rt.setFileSession({ files: SCRIPT_FILES, folder: 'proj' }); };
+  const hooks = () => { rt.setOutputSink(sink); rt.setSession(session); rt.setFileSession({ files, folder: 'proj' }); };
   const evlm = async (req) => { calls.push(req); try { return req.op === 'validate' ? validateEvlm(req.text, req) : await runEvlm(req.text, { ...req, run }); } finally { hooks(); } };
   const io = { env, decls: Object.create(null), format: 'short', lang: 'pt-BR', write: sink, evlm, display() {}, publish() {}, setFormat() {}, clc() {}, clearVars() {} };
   hooks();
@@ -167,7 +168,7 @@ async function script(src, mode) {
   } catch (e) { err = e; }
   return { env, out, err, calls };
 }
-const both = async (src) => [await script(src, 'debug'), await script(src, 'fast')];
+const both = async (src, files) => [await script(src, 'debug', files), await script(src, 'fast', files)];
 const get = (s, k) => s.elems[0].get(k);
 const col = (m) => Array.from(m.re);
 
@@ -227,5 +228,121 @@ end`;
     assert.ok(!x.compile, JSON.stringify(x.compile));
     assert.equal(err, null, String(err?.message));
     assert.ok(Math.abs(env.R - 1) < 0.05, String(env.R));
+  }
+});
+
+test('a pré-passagem segue as regras léxicas: comentários, textos com component, aspas dobradas, cercas e a transposta', () => {
+  const text = [
+    "% component('a.evlm')",
+    "x = 'component(\"b.evlm\")'   % um texto com a palavra component não conta",
+    "M = param(component('c.evlm'))  % component('d.evlm') no fim da linha",
+    "N = param(component( 'it''s.evlm#sub' ))",
+    "# component('e.evlm')",
+    '```evls functions',
+    "q = component('f.evlm');",
+    '```',
+    'K = param(',
+    "  component('g.evlm'))",
+    "y = z'; w = component('h.evlm');",
+  ].join('\n');
+  assert.deepEqual(fileRefs(text), ['c.evlm', "it's.evlm#sub", 'g.evlm', 'h.evlm']);
+  // 32 referências comentadas, com os arquivos existindo, não gastam o limite: a de verdade é lida
+  const many = Array.from({ length: 32 }, (_, k) => `% M${k} = param(component('x${k}.evlm'))`).join('\n') + "\nR = param(component('real.evlm'))";
+  const files = Object.fromEntries([...Array.from({ length: 32 }, (_, k) => [`x${k}.evlm`, 'evlm 1\n']), ['real.evlm', 'evlm 1\n']]);
+  const got = collectFiles(many, { path: 'main.evlm', read: (p) => files[p] ?? null });
+  assert.deepEqual(Object.keys(got.files), ['real.evlm']);
+  assert.deepEqual(got.skipped, {});
+});
+
+test('limites: quantidade, profundidade e tamanho são diagnósticos próprios, separados do arquivo ausente', () => {
+  const leaf = (k) => `evlm 1\nmodel f${k}\n  ports\n    p = electrical()\n    n = electrical()\n  end\n  netlist\n    R1 = resistor(p=p, n=n, R=1)\n  end\nend\n`;
+  // quantidade: o principal pede 33 arquivos
+  const params = Array.from({ length: 33 }, (_, k) => `    L${k} = param(component('f${k}.evlm'))`).join('\n');
+  const inst = Array.from({ length: 33 }, (_, k) => `    Z${k} = L${k}(p=b, n=gnd)`).join('\n');
+  const main = `evlm 1\nmodel m\n  parameters\n${params}\n  end\n  netlist\n    G = ground(p=gnd)\n    V1 = vdc(p=b, n=gnd, V=1)\n${inst}\n  end\nend\n`;
+  const files = Object.fromEntries(Array.from({ length: 33 }, (_, k) => [`f${k}.evlm`, leaf(k)]));
+  const got = collectFiles(main, { path: 'main.evlm', read: (p) => files[p] ?? null });
+  assert.equal(Object.keys(got.files).length, FILE_LIMITS.files);
+  assert.deepEqual(got.skipped, { 'f32.evlm': 'count' });
+  errAt(main, { files: withSkipped(got) }, /f32.evlm de L32 não foi lido: o modelo passa do limite de 32 arquivos/);
+  // profundidade: uma cadeia c0 -> c1 -> ... -> c10
+  const chain = (k) => `evlm 1\nmodel c${k}\n  parameters\n    M = param(component('c${k + 1}.evlm'))\n  end\n  ports\n    p = electrical()\n    n = electrical()\n  end\n  netlist\n    X = M(p=p, n=n)\n  end\nend\n`;
+  const cf = Object.fromEntries(Array.from({ length: 11 }, (_, k) => [`c${k}.evlm`, chain(k)]));
+  const deep = collectFiles(MAIN("component('c0.evlm')"), { path: 'main.evlm', read: (p) => cf[p] ?? null });
+  assert.equal(Object.values(deep.skipped)[0], 'depth');
+  errAt(MAIN("component('c0.evlm')"), { files: withSkipped(deep) }, /não foi lido: a cadeia de arquivos passa de 8 níveis/);
+  // tamanho: grande demais para ler
+  const big = collectFiles(MAIN("component('grande.evlm')"), { path: 'main.evlm', read: () => ({ error: 'fileTooLarge' }) });
+  assert.deepEqual(big.skipped, { 'grande.evlm': 'size' });
+  errAt(MAIN("component('grande.evlm')"), { files: withSkipped(big) }, /grande.evlm de Load não foi lido: passa de/);
+  // e o ausente continua sendo ausente
+  assert.deepEqual(collectFiles(MAIN("component('nada.evlm')"), { path: 'main.evlm', read: () => null }).missing, ['nada.evlm']);
+});
+
+// ---- a página do EEVL Scripts: prepareRunFiles numa pasta simulada, com subpastas -------------------------------------------------
+class FakeFile { constructor(data) { this.data = data; this.size = Buffer.byteLength(data); } async text() { return this.data; } }
+class FakeDir {
+  constructor(name = 'proj') { this.kind = 'directory'; this.name = name; this.map = new Map(); this.reads = []; }
+  put(path, data, root = this) {
+    const [head, ...rest] = path.split('/');
+    if (!rest.length) { const dir = this; this.map.set(head, { kind: 'file', name: head, async getFile() { root.reads.push(dir === root ? head : `${dir.name}/${head}`); return new FakeFile(data); } }); return this; }
+    if (!this.map.has(head)) this.map.set(head, new FakeDir(head));
+    this.map.get(head).put(rest.join('/'), data, root);
+    return this;
+  }
+  async *entries() { for (const e of [...this.map]) yield e; }
+  async getFileHandle(n) { const h = this.map.get(n); if (!h || h.kind !== 'file') throw new DOMException('x', 'NotFoundError'); return h; }
+  async getDirectoryHandle(n) { const h = this.map.get(n); if (!h || h.kind !== 'directory') throw new DOMException('x', 'NotFoundError'); return h; }
+}
+const BIPOLE = (name, R) => `evlm 1\nmodel ${name.replace(/[^A-Za-z0-9_]/g, '_')}\n  parameters\n    R = param(${R})\n  end\n  ports\n    p = electrical()\n    n = electrical()\n  end\n  netlist\n    R1 = resistor(p=p, n=n, R=R)\n  end\nend\n`;
+const PROJ_MAIN = `evlm 1
+model main
+  parameters
+    L1 = param(component('carga-rl.evlm'))
+    L2 = param(component('carga RL.evlm'))
+    L3 = param(component('sum.evlm'))
+    L4 = param(component('a/x.evlm'))
+    Q = param(component('resistor', R=5))
+  end
+  netlist
+    G = ground(p=gnd)
+    V1 = vdc(p=a, n=gnd, V=10)
+    Z1 = L1(p=a, n=gnd)
+    Z2 = L2(p=a, n=gnd)
+    Z3 = L3(p=a, n=gnd)
+    Z4 = L4(p=a, n=gnd)
+    Z5 = Q(p=a, n=gnd)
+    AM = ammeter(p=gnd, n=g2, i=ig)
+  end
+  simulation = transient(tStop=1e-4, dt=1e-5)
+end
+`;
+const projDir = () => new FakeDir()
+  .put('main.evlm', PROJ_MAIN)
+  .put('carga-rl.evlm', BIPOLE('carga_rl', 2)).put('carga RL.evlm', BIPOLE('carga RL', 3)).put('sum.evlm', BIPOLE('soma', 4))
+  .put('a/x.evlm', "evlm 1\nmodel x\n  parameters\n    M = param(component('../b/rl.evlm'))  % component('../a/rl.evlm') comentado\n  end\n  ports\n    p = electrical()\n    n = electrical()\n  end\n  netlist\n    X = M(p=p, n=n)\n  end\nend\n")
+  .put('a/rl.evlm', BIPOLE('rl', 100)).put('b/rl.evlm', BIPOLE('rl', 7))
+  .put('Semicondutores/SiC/C3M0065100K.evlm', BIPOLE('C3M0065100K', 9))
+  .put('outro/não usado.evlm', 'isto nem é .evlm').put('dados.csv', '1,2');
+
+test('prepareRunFiles lê as dependências .evlm pelo caminho: hífen, espaço, nome reservado, subpastas, ../ e só o que é pedido', async () => {
+  const d = projDir();
+  const source = "r = simulate('main.evlm', 'Q', component('Semicondutores/SiC/C3M0065100K.evlm'));";
+  const out = await prepareRunFiles({ source, dirHandle: d });
+  for (const p of ['main.evlm', 'carga-rl.evlm', 'carga RL.evlm', 'sum.evlm', 'a/x.evlm', 'b/rl.evlm', 'Semicondutores/SiC/C3M0065100K.evlm']) {
+    assert.ok(typeof out.files[p] === 'string' && out.files[p].startsWith('evlm 1'), p);
+  }
+  assert.ok(!('outro/não usado.evlm' in out.files) && !('dados.csv' in out.files), 'nada além do que é pedido (e das funções)');
+  assert.ok(!d.reads.includes('outro/não usado.evlm'));
+  // o mesmo script roda com esses arquivos, nos dois modos: cada carga lida do seu arquivo (b/rl.evlm, não a/rl.evlm)
+  const ref = await runEvlm(PROJ_MAIN, { files: Object.fromEntries(Object.entries(out.files).filter(([k]) => k !== 'main.evlm')), path: 'main.evlm', values: { Q: { source: 'file', ref: 'Semicondutores/SiC/C3M0065100K.evlm' } }, run });
+  assert.ok(ref.ok, JSON.stringify(ref.problems));
+  const c = compileEvlm(PROJ_MAIN, { engine: FASTSIM_ENGINE, files: out.files, path: 'main.evlm' });
+  const x = Object.values(c.ir.models).find((m) => m.file === 'b/rl.evlm');
+  assert.equal(x?.parameters.R.value, 7);
+  for (const { env, err, calls } of await both(source, out.files)) {
+    assert.equal(err, null, String(err?.message));
+    assert.deepEqual(Object.keys(calls[0].files).sort(), ['Semicondutores/SiC/C3M0065100K.evlm', 'a/x.evlm', 'b/rl.evlm', 'carga RL.evlm', 'carga-rl.evlm', 'sum.evlm']);
+    assert.ok(env.r);
   }
 });

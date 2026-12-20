@@ -8,8 +8,8 @@ import { fail } from './errors.js';
 import { entry } from './fnlib.js';
 import { makeMatrix, isMatrix, describe, empty } from './value.js';
 import { isStruct, isFieldName, makeStruct, scalarStruct, checkStructSize } from './struct.js';
-import { readTextFile } from './io.js';
-import { collectFiles } from '../../evlm/files.js';
+import { readTextFile, readProjectTextFile } from './io.js';
+import { collectFiles, withSkipped } from '../../evlm/files.js';
 
 const MAX_VALUE_ELEMENTS = 4096 * 16; // o mesmo teto da AI Connection para um valor de parâmetro (vetor ou matriz)
 
@@ -118,8 +118,9 @@ export function evlmRequest(op, args) {
   const text = readTextFile(file);
   // a pré-passagem: os arquivos .evlm que component('x.evlm') pede (no texto, num arquivo pedido ou num valor dado), lidos da pasta aberta
   // aqui, onde a leitura é síncrona; o compilador recebe o mapa pronto. Um que falta fica de fora, e o validador diz qual.
-  const read = (path) => { try { return readTextFile(path); } catch { return null; } };
-  const { files } = collectFiles(text, { path: file, values, read });
+  // subpastas incluídas (component('Semicondutores/SiC/x.evlm')); um arquivo grande demais conta como limite, não como ausente
+  const read = (path) => { try { return readProjectTextFile(path); } catch (e) { return e?.code === 'fileTooLarge' ? { error: 'fileTooLarge' } : null; } };
+  const files = withSkipped(collectFiles(text, { path: file, values, read }));
   return { op, file, text, values: { ...values }, files, path: file };
 }
 

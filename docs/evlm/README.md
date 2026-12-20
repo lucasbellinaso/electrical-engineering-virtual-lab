@@ -218,8 +218,10 @@ end
   um submodelo dele; o caminho é relativo ao arquivo que o escreve, e nada fora da pasta é lido. Cada arquivo é lido uma vez, entra com
   nomes próprios (um `rl` do arquivo não se confunde com um `rl` do texto principal) e sem o que só vale no principal (`simulation`,
   `analysis`, `system`, `checks`). Um erro dentro do arquivo sai na linha do `component(...)` como `cargas/rl.evlm:12: ...`. O IR traz
-  `dependencies` com o SHA-256 de cada arquivo. Quem lê os arquivos é quem chama: o EEVL Scripts e a linha de comando passam
-  `files` ao compilador; a página do Fast Sim ainda não lê arquivos da pasta, e diz isso no erro.
+  `dependencies` com o SHA-256 de cada arquivo. Quem lê os arquivos é quem chama: o EEVL Scripts (subpastas incluídas) e a linha de
+  comando passam `files` ao compilador; a página do Fast Sim ainda não lê arquivos da pasta, e diz isso no erro. Passar de 32
+  arquivos, de 8 níveis de arquivos que pedem arquivos ou de 2 milhões de caracteres num arquivo é um erro próprio, diferente de
+  arquivo ausente.
 - **Ciclos:** um submodelo que contém a si mesmo, direto ou por um parâmetro de modelo, é erro E120 com a cadeia (`a1 > M: a1`). Erros do parâmetro de modelo têm o código E119. Proposta e etapas: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
 
 ### `states` e `probes`
