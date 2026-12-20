@@ -346,3 +346,35 @@ test('prepareRunFiles lê as dependências .evlm pelo caminho: hífen, espaço, 
     assert.ok(env.r);
   }
 });
+
+test('o limite de 32 conta as leituras tentadas: 50 referências a arquivos que não existem fazem 32 leituras', () => {
+  const text = Array.from({ length: 50 }, (_, k) => `    L${k} = param(component('nada${k}.evlm'))`).join('\n');
+  let reads = 0;
+  const got = collectFiles(`evlm 1\nmodel m\n  parameters\n${text}\n  end\nend\n`, { path: 'main.evlm', read: () => { reads++; return null; } });
+  assert.equal(reads, FILE_LIMITS.files);
+  assert.equal(got.missing.length, FILE_LIMITS.files);
+  assert.equal(Object.values(got.skipped).filter((x) => x === 'count').length, 50 - FILE_LIMITS.files);
+});
+
+test('ismodel só é verdadeiro para o que simulate aceita', async () => {
+  const src = `Q = component('mosfet', 'Ron', 0.05);
+a = ismodel(Q);
+B = Q; B.source = 'web'; b = ismodel(B);
+C = Q; C.ref = ''; c = ismodel(C);
+D = Q; D.source = 'file'; d = ismodel(D);
+E = Q; E.params = 3; e = ismodel(E);
+F = Q; F.pins.p = 3; f = ismodel(F);
+G = Q; G.evlm = 'model/2'; g = ismodel(G);
+H = Q; H.extra = 1; h = ismodel(H);
+I = Q; I.params.Ron = struct('a', 1); i = ismodel(I);
+J = Q; J.source = 'local'; J.ref = 'a b'; j = ismodel(J);
+K = component('rl.evlm'); k = ismodel(K);
+L = component('#carga_rl'); l = ismodel(L);`;
+  for (const { env, err } of await both(src)) {
+    assert.equal(err, null, String(err?.message));
+    assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map((n) => env[n]), [true, false, false, false, false, false, false, false, false, false, true, true]);
+  }
+  // o que ismodel recusa, simulate também recusa
+  const [d] = await both("Q = component('mosfet'); Q.source = 'file'; r = simulate('main.evlm', 'Load', Q);");
+  assert.match(String(d.err?.message ?? ''), /em ref/);
+});

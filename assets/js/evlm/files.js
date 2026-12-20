@@ -88,11 +88,12 @@ export function fileRefs(src) {
 
 /**
  * A coleta em largura dos arquivos que um texto (e os valores dados de fora) pedem, cada caminho relativo ao arquivo que o escreve.
- * Respeita os limites (FILE_LIMITS: quantos arquivos, quão fundo, quão grande) e diz qual foi ultrapassado (`skipped`), separado do
+ * Respeita os limites (FILE_LIMITS: quantas leituras, lidas ou não, quão fundo, quão grande) e diz qual foi ultrapassado (`skipped`), separado do
  * arquivo que não existe (`missing`). Só as referências de verdade contam (fileRefs): uma comentada não gasta o limite.
  */
 function collector(text, path, values) {
   const files = {}, missing = [], skipped = {}, queue = [];
+  let attempts = 0;   // cada leitura tentada conta, lida ou não: 50 referências a arquivos que não existem não fazem 50 leituras
   const known = (p) => p in files || p in skipped || missing.includes(p) || queue.some((q) => q.path === p);
   const want = (ref, from, depth) => {
     const { path: rel } = splitFileRef(ref), p = joinPath(dirOf(from), rel);
@@ -109,7 +110,8 @@ function collector(text, path, values) {
     next: () => {
       while (queue.length) {
         const q = queue.shift();
-        if (Object.keys(files).length >= FILE_LIMITS.files) { skipped[q.path] = 'count'; continue; }
+        if (attempts >= FILE_LIMITS.files) { skipped[q.path] = 'count'; continue; }
+        attempts++;
         return q;
       }
       return null;
