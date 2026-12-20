@@ -41,7 +41,7 @@ export const FILES_FLUSH_MS = 250; // intervalo mínimo entre envios parciais `f
 const isMatrix = (v) => v !== null && typeof v === 'object' && v.type === 'matrix';
 
 function elementCount(v) {
-  if (isTable(v)) return v.columns.reduce((n, c) => n + elementCount(c) * (isMatrix(c) && c.im ? 2 : 1), 0);
+  if (isTable(v) || v?.type === 'cell') return deepElementCount(v, MAX_SNAPSHOT_ELEMENTS, MAX_SNAPSHOT_DEPTH);
   if (isMatrix(v)) return v.rows * v.cols;
   if (typeof v === 'string') return v.length;
   // basta saber se passa do maior limite; uma estrutura mais funda que MAX_SNAPSHOT_DEPTH conta como acima dele (Infinity)
@@ -56,7 +56,7 @@ function classOfValue(v) {
   if (v && v.type === 'sys') return 'sys';
   if (v && v.type === 'function') return 'function';
   if (isStruct(v)) return 'struct';
-  if (isTable(v)) return 'table';
+  if (isTable(v) || v?.type === 'cell') return v.type;
   return 'unknown';
 }
 
@@ -95,7 +95,7 @@ export function snapshotValue(v, copy = true, depth = 0) {
 
 /** Resumo de um valor grande: {size, class, complex, min, max, first}. */
 export function summarizeValue(v) {
-  const size = isMatrix(v) || isStruct(v) || isTable(v) ? [v.rows, v.cols] : typeof v === 'string' ? (v.length ? [1, v.length] : [0, 0]) : [1, 1];
+  const size = isMatrix(v) || isStruct(v) || isTable(v) || v?.type === 'cell' ? [v.rows, v.cols] : typeof v === 'string' ? (v.length ? [1, v.length] : [0, 0]) : [1, 1];
   const out = { size, class: classOfValue(v), complex: isMatrix(v) && v.im !== null, min: null, max: null, first: [] };
   if (isMatrix(v)) {
     const { re, im } = v;

@@ -147,7 +147,7 @@ function linearShape(aRows, aCols, idx) {
 export function subsref(A, subs) {
   if (isStruct(A)) return structSubsref(A, subs);
   if (isTable(A)) {
-    if (subs.length !== 2) return fail('badArgument', { name: 'table', detail: 'a indexação de tabela exige dois índices.' });
+    if (subs.length !== 2) return fail('tableIndex');
     const rows = resolveIndex(subs[0], A.rows, 1, false);
     const cols = resolveIndex(subs[1], A.cols, 2, false);
     return selectTable(A, rows.list, cols.list);

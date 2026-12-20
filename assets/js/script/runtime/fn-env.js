@@ -147,6 +147,13 @@ elemPred('isfinite', (a, b) => Number.isFinite(a) && Number.isFinite(b), 'Elemen
 // ---- isequal, ismember, xor ------------------------------------------------------------------------
 
 function equalPair(x, y) {
+  if (x?.type === 'table' || y?.type === 'table') {
+    return x?.type === y?.type && x.rows === y.rows && x.cols === y.cols &&
+      x.names.every((n, i) => n === y.names[i] && equalPair(x.columns[i], y.columns[i]));
+  }
+  if (x?.type === 'cell' || y?.type === 'cell') {
+    return x?.type === y?.type && x.cols === y.cols && x.items.every((n, i) => n === y.items[i]);
+  }
   if (isStruct(x) || isStruct(y)) return structEqual(x, y, equalPair);
   if (!isNumericLike(x) || !isNumericLike(y)) return x === y;
   const [r1, c1] = sizeOf(x);

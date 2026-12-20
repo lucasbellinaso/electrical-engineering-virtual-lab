@@ -8,9 +8,9 @@ import { runScript } from './helpers/run-script.mjs';
 import { scalarStruct } from '../assets/js/script/runtime/struct.js';
 
 test('table validates names, heights and the aggregate limit before selection', () => {
-  assert.throws(() => makeTable(['x', 'x'], [1, 2]), { code: 'badArgument' });
-  assert.throws(() => makeTable(['Properties'], [1]), { code: 'badArgument' });
-  assert.throws(() => makeTable(['x', 'y'], [1, fromRows([[1], [2]])]), { code: 'badArgument' });
+  assert.throws(() => makeTable(['x', 'x'], [1, 2]), { code: 'tableNames' });
+  assert.throws(() => makeTable(['Properties'], [1]), { code: 'tableNames' });
+  assert.throws(() => makeTable(['x', 'y'], [1, fromRows([[1], [2]])]), { code: 'tableHeight' });
   setLimits({ maxElements: 3 });
   try {
     assert.throws(() => makeTable(['x', 'y'], [fromRows([[1], [2]]), fromRows([[3], [4]])]), { code: 'matrixTooLarge' });
@@ -27,9 +27,9 @@ test('column replacement and both concatenation directions preserve value and sc
   assert.deepEqual(toRows(changed.columns[1]), [[7], [8]]);
   const stacked = concatTables([a, a], 'v');
   assert.deepEqual(toRows(stacked.columns[0]), [[1, 2], [3, 4], [1, 2], [3, 4]]);
-  assert.throws(() => concatTables([a, a], 'h'), { code: 'badArgument' });
-  assert.throws(() => concatTables([a, b], 'v'), { code: 'badArgument' });
-  assert.throws(() => withTableColumn(c, 'y', 4), { code: 'badArgument' });
+  assert.throws(() => concatTables([a, a], 'h'), { code: 'tableNames' });
+  assert.throws(() => concatTables([a, b], 'v'), { code: 'tableSchema' });
+  assert.throws(() => withTableColumn(c, 'y', 4), { code: 'tableHeight' });
 });
 
 test('selection preserves widths, logical and complex data, and empty schema', () => {
@@ -88,3 +88,29 @@ for (const mode of ['debug', 'fast']) test(`existing tables have value semantics
   assert.deepEqual(toRows(result.env.B.columns[0]), [[9], [2], [3]]);
   assert.deepEqual(toRows(result.env.q), [[3], [1]]);
 });
+
+for (const mode of ['debug', 'fast']) {
+  test('native table construction and filtering in ' + mode, async () => {
+    const result = await runScript(`
+      L = [1;2;3]; L(1)=4; T=table(L,L+1); L(1)=0;
+      B=T; B.L(end)=8; T.P=T.L .* T.Var2;
+      U=table([1;2;3],'VariableNames',{'id'});
+      V=[U T]; R=V(V.L>2,[3 1]); S=[R; R];
+      E=V(V.L<0,:); names=E.Properties.VariableNames;
+      [h,w]=size(E); ok=istable(E); n=height(S); m=width(table([1 2]));
+      disp(names);
+    `, { mode });
+    assert.equal(result.error, null);
+    const {T,B,R,names,h,w,ok,n,m}=result.env;
+    assert.deepEqual(names.items, ['id','L','Var2','P']);
+    assert.deepEqual([h,w,ok,n,m], [0,4,true,4,1]);
+    assert.deepEqual(toRows(T.columns[2]), [[20],[6],[12]]);
+    assert.deepEqual(toRows(B.columns[0]), [[4],[2],[8]]);
+    assert.deepEqual(toRows(R.columns[0]), [[5],[4]]);
+  });
+  test('invalid schemas in ' + mode, async () => {
+    for (const source of ["x=1; T=table(x,x);", "T=table(1,[1;2]);", "T=table(1,'VariableNames',{'end'});", "T=table(1,'VariableNames',{'a','b'});"]) {
+      for (const lang of ['en','es','pt-BR']) assert.match((await runScript(source,{mode,lang})).error.code,/^table(Height|Names)$/);
+    }
+  });
+}

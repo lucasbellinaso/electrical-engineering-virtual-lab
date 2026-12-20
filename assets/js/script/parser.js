@@ -717,7 +717,7 @@ class Parser {
       const callable = expr.type === 'Ident' || expr.type === 'Field' || expr.type === 'CallOrIndex' || expr.type === 'Paren';
       if (t.value === '(' && callable) {
         this.next();
-        const args = this.parseArgs();
+        const args = this.parseArgs(expr);
         expr = { type: 'CallOrIndex', callee: expr, args, loc: this.locate(expr.loc.start, this.prevEnd) };
       } else if (t.value === '.' && callable) {
         this.next();
@@ -733,14 +733,18 @@ class Parser {
   }
 
   // Argumentos de chamada/índice; o '(' já foi consumido. Consome o ')'.
-  parseArgs() {
+  parseArgs(callee) {
     this.indexDepth++;
     const args = [];
     try {
       let needArg = false;
       for (;;) {
         if (this.isOp(')') && !needArg) break;
-        args.push(this.parseArg());
+        if (callee?.name === 'table' && args.at(-1)?.value === 'VariableNames' && this.isOp('{')) {
+          const start = this.peek().start;
+          const items = this.parseBraceList();
+          args.push(this.mk('Matrix', { rows: [items], variableNames: true }, start));
+        } else args.push(this.parseArg());
         needArg = false;
         if (this.isOp(',')) { this.next(); needArg = true; continue; }
         break;

@@ -1,11 +1,27 @@
-// Column-oriented numeric table primitives. Integration with the Scripts language is pending.
+// Column-oriented numeric table primitives. Numeric variables retain their full width.
+import { KEYWORDS } from '../lexer.js';
 import { fail } from './errors.js';
 import { isMatrix, limits, makeMatrix, sizeOf, toMatrix, canon } from './value.js';
 import { isFieldName } from './struct.js';
 
 export const isTable = (value) => value !== null && typeof value === 'object' && value.type === 'table';
 
-function bad(detail) { return fail('badArgument', { name: 'table', detail }); }
+export function nameList(items) {
+  checkCount(items.length);
+  if (items.some(x => typeof x !== 'string')) fail('tableNames');
+  return { type: 'cell', rows: 1, cols: items.length, items: items.slice() };
+}
+
+export function tableFromArgs(args, hints = []) {
+  if (args.at(-2) === 'VariableNames') {
+    const names = args.at(-1);
+    if (names?.type !== 'cell') fail('tableNames');
+    return makeTable(names.items, args.slice(0, -2));
+  }
+  return makeTable(args.map((_, i) => hints[i] || 'Var' + (i + 1)), args);
+}
+
+
 
 function checkCount(n) {
   if (!Number.isSafeInteger(n) || n > limits.maxElements) {
@@ -15,18 +31,19 @@ function checkCount(n) {
 
 /** Build a value from numeric columns, dropping exclusive buffer ownership. */
 export function makeTable(names, columns, height = columns.length ? sizeOf(columns[0])[0] : 0) {
-  if (!Array.isArray(names) || !Array.isArray(columns) || names.length !== columns.length) bad('nomes e colunas devem ter o mesmo tamanho.');
-  if (!Number.isSafeInteger(height) || height < 0) bad('altura inválida.');
+  if (!Array.isArray(names) || !Array.isArray(columns) || names.length !== columns.length) fail('tableNames');
+  if (!Number.isSafeInteger(height) || height < 0) fail('tableHeight');
   checkCount(height);
+  checkCount(names.length);
   const seen = new Set();
   let total = 0;
   for (let i = 0; i < columns.length; i++) {
     const name = names[i], value = columns[i];
-    if (!isFieldName(name) || name === 'Properties' || seen.has(name)) bad('nomes de variáveis devem ser válidos, únicos e diferentes de Properties.');
+    if (!isFieldName(name) || KEYWORDS.has(name) || name === 'Properties' || seen.has(name)) fail('tableNames');
     seen.add(name);
-    if (!(typeof value === 'number' || typeof value === 'boolean' || isMatrix(value))) bad('a coluna deve ser numérica ou lógica.');
+    if (!(typeof value === 'number' || typeof value === 'boolean' || isMatrix(value))) fail('tableSchema');
     const [rows, cols] = sizeOf(value);
-    if (rows !== height) bad('todas as colunas devem ter a mesma altura.');
+    if (rows !== height) fail('tableHeight');
     total += rows * cols * (isMatrix(value) && value.im ? 2 : 1);
     checkCount(total);
   }
@@ -36,9 +53,10 @@ export function makeTable(names, columns, height = columns.length ? sizeOf(colum
 
 /** Select zero-based rows and variables, preserving order, type and variable widths. */
 export function selectTable(table, rows, variables) {
-  if (!isTable(table)) bad('o argumento deve ser uma tabela.');
+  if (!isTable(table)) fail('tableSchema');
   for (const i of rows) if (!Number.isInteger(i) || i < 0 || i >= table.rows) fail('indexOutOfBounds', { index: i + 1, dim: 1, size: table.rows });
   for (const j of variables) if (!Number.isInteger(j) || j < 0 || j >= table.cols) fail('indexOutOfBounds', { index: j + 1, dim: 2, size: table.cols });
+  if (variables.length > table.cols || new Set(variables).size !== variables.length) fail('tableNames');
   let count = 0;
   for (const j of variables) {
     const column = table.columns[j];
@@ -47,7 +65,8 @@ export function selectTable(table, rows, variables) {
   }
   const columns = Array.from(variables, (j) => {
     const src = toMatrix(table.columns[j]);
-    const dst = makeMatrix(rows.length, src.cols, null, !!src.im, src.logical);
+    const dst = makeMatrix(rows.length, src.cols, null, src.im ? true : null, src.logical);
+    if (!rows.length) return dst;
     for (let c = 0; c < src.cols; c++) for (let r = 0; r < rows.length; r++) {
       const from = c * src.rows + rows[r], to = c * rows.length + r;
       dst.re[to] = src.re[from];
@@ -69,21 +88,21 @@ export function withTableColumn(table, name, value) {
 
 /** Concatenate numeric tables, validating the full result before allocating buffers. */
 export function concatTables(tables, direction) {
-  if (!tables.length || tables.some((v) => !isTable(v))) bad('a concatenação exige tabelas.');
+  if (!tables.length || tables.some((v) => !isTable(v))) fail('tableSchema');
   if (direction === 'h') {
     const height = tables[0].rows;
-    if (tables.some((t) => t.rows !== height)) bad('a concatenação horizontal exige alturas iguais.');
+    if (tables.some((t) => t.rows !== height)) fail('tableHeight');
     return makeTable(tables.flatMap((t) => t.names), tables.flatMap((t) => t.columns), height);
   }
-  if (direction !== 'v') bad('direção de concatenação inválida.');
+  if (direction !== 'v') fail('tableSchema');
   const first = tables[0];
   let height = 0, total = 0;
   for (const t of tables) {
-    if (t.cols !== first.cols || t.names.some((n, i) => n !== first.names[i])) bad('a concatenação vertical exige nomes na mesma ordem.');
+    if (t.cols !== first.cols || t.names.some((n, i) => n !== first.names[i])) fail('tableSchema');
     height += t.rows;
     for (let i = 0; i < t.cols; i++) {
       const a = toMatrix(first.columns[i]), b = toMatrix(t.columns[i]);
-      if (a.cols !== b.cols || a.logical !== b.logical || !!a.im !== !!b.im) bad('as variáveis devem ter largura e tipo iguais.');
+      if (a.cols !== b.cols || a.logical !== b.logical || !!a.im !== !!b.im) fail('tableSchema');
       total += b.rows * b.cols * (b.im ? 2 : 1);
       checkCount(total);
     }
@@ -91,7 +110,8 @@ export function concatTables(tables, direction) {
   checkCount(height);
   const columns = first.columns.map((v, i) => {
     const prototype = toMatrix(v);
-    const dst = makeMatrix(height, prototype.cols, null, !!prototype.im, prototype.logical);
+    const dst = makeMatrix(height, prototype.cols, null, prototype.im ? true : null, prototype.logical);
+    if (!height) return dst;
     let offset = 0;
     for (const t of tables) {
       const src = toMatrix(t.columns[i]);

@@ -2,6 +2,26 @@
 
 **Estado no baseline atual:** runtime implementado em `assets/js/script/runtime/` e chamado pelo tradutor/executor experimental. Fases e rótulos abaixo são registros do plano histórico. As funções, contratos e limitações atuais estão descritos por seção; veja também [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md) para host e interface. As regras de linguagem estão em [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md).
 
+## Tabelas numéricas (etapa A)
+
+Em Run e Fast Run, cada linha representa um ensaio. O identificador do ensaio deve ser uma variável explícita para sobreviver a filtros e reordenações.
+
+~~~matlab
+Caso = [1;2;3];
+L = [1;2;3]*1e-3;
+T = table(Caso,L);
+T.C = [100;220;470]*1e-6;
+A = T(T.L > 1e-3,:);
+B = table(A.Caso,A.C,'VariableNames',{'id','C'});
+disp(B.Properties.VariableNames)
+~~~
+
+L em H e C em F são pares por posição. A construção exige alturas iguais, sem replicação. Um vetor linha é uma variável multicoluna de um ensaio. Identificadores simples dão o nome da variável, expressões recebem Var1, Var2 etc. Os nomes devem permitir acesso por ponto, ser únicos e diferentes de Properties. A lista de textos entre chaves é aceita no argumento VariableNames e a lista de Properties.VariableNames pode ser reutilizada nele. Células gerais, indexação por chaves e seleção por nomes ficam fora desta etapa.
+
+height, width, size, class e istable consultam o esquema. T(linhas,variáveis) usa dois índices numéricos (base 1), lógicos ou dois-pontos. Linhas podem se repetir. Uma seleção vazia mantém tipos e larguras. T.x lê, cria ou substitui uma variável. Alterar a cópia preserva a origem. [A B] exige alturas iguais e nomes distintos. [A; B] exige nomes na mesma ordem, tipos (real, complexo ou lógico) e larguras iguais.
+
+O módulo table.js guarda altura, nomes e colunas em buffers do runtime. O limite maxElements vale para a soma dos elementos de todas as variáveis (complexos contam duas vezes), antes de alocar os dados de seleção ou empilhamento. O Workspace e os snapshots incluem os nomes na contagem. O console resume até 32 nomes. O visualizador de linhas é uma etapa posterior.
+
 ## Arquivos
 
 | Arquivo | Conteúdo |

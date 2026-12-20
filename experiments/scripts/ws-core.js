@@ -122,7 +122,7 @@ export function varInfo({ value, summary }) {
   if (typeof value === 'string') return { cls: 'char', rows: value ? 1 : 0, cols: value ? value.length : 0, n: value.length, complex: false, hasValue: true };
   if (value.type === 'matrix') return { cls: value.logical ? 'logical' : 'double', rows: value.rows, cols: value.cols, n: value.rows * value.cols, complex: !!value.im, hasValue: true };
   if (value.type === 'sys') return { cls: 'sys', kind: value.kind, rows: 1, cols: 1, n: 1, complex: false, hasValue: true };
-  if (value.type === 'struct') return { cls: 'struct', rows: value.rows, cols: value.cols, n: value.rows * value.cols, complex: false, hasValue: true };
+  if (['table', 'cell', 'struct'].includes(value.type)) return { cls: value.type, rows: value.rows, cols: value.cols, n: value.rows * value.cols, complex: false, hasValue: true };
   return { cls: 'function', rows: 1, cols: 1, n: 1, complex: false, hasValue: true };
 }
 

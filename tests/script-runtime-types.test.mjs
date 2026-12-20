@@ -330,6 +330,11 @@ function canonProblem(v) {
     return null;
   }
   if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') return null;
+  if (v?.type === 'table') {
+    if (v.cols !== v.columns.length || new Set(v.names).size !== v.cols) return 'invalid table schema';
+    if (v.columns.some(c => (c?.rows ?? 1) !== v.rows)) return 'invalid table height';
+    return null;
+  }
   if (v && v.type === 'sys') return null;
   if (v && v.type === 'struct') { // array de estruturas (runtime/struct.js): um Map por elemento, com exatamente os campos
     if (v.rows * v.cols !== v.elems.length) return 'struct size does not match elems';

@@ -676,6 +676,7 @@ function describeBase({ value, summary }, nf) {
   if (value === null || value === undefined) {
     const s = summary || {};
     const size = Array.isArray(s.size) ? s.size.join(times) : String(s.size ?? '?');
+    if (s.class === 'table' || s.class === 'cell') return { size, cls: s.class, text: '…' };
     const cls = s.complex ? tr('classComplex') : tr(s.class === 'logical' ? 'classLogical' : s.class === 'struct' ? 'classStruct' : 'classDouble');
     const txt = Number.isFinite(s.min) && Number.isFinite(s.max) ? `${nf(s.min)} … ${nf(s.max)}` : '…';
     return { text: txt, size, cls };
@@ -708,6 +709,10 @@ function describeBase({ value, summary }, nf) {
       text = Number.isFinite(lo) ? `${nf(lo)} … ${nf(hi)}` : '…';
     }
     return { text, size: `${rows}${times}${cols}`, cls };
+  }
+  if (value?.type === 'table' || value?.type === 'cell') {
+    const items = value.names ?? value.items;
+    return { text: items.slice(0, 6).join(', ') + (items.length > 6 ? '…' : ''), size: value.rows + times + value.cols, cls: value.type };
   }
   if (value && value.type === 'struct') return { text: `${value.rows}${times}${value.cols} struct`, size: `${value.rows}${times}${value.cols}`, cls: tr('classStruct') };
   const cls = typeof value === 'function' ? tr('classFunction') : (value && value.type) || typeof value;

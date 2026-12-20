@@ -22,8 +22,8 @@ import {
   truthy, empty, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar, COLON,
 } from '../runtime/value.js';
 import { subsref, subsasgn as rtSubsasgn, rangeSpec, structPositionsOf } from '../runtime/indexing.js';
-import { isStruct, fieldOf, withField, emptyScalarStruct, makeStruct, elementAt, blankElement, unionFields, checkStructSize } from '../runtime/struct.js';
-import { isTable, withTableColumn } from '../runtime/table.js';
+import { scalarStruct, isStruct, fieldOf, withField, emptyScalarStruct, makeStruct, elementAt, blankElement, unionFields, checkStructSize } from '../runtime/struct.js';
+import { isTable, withTableColumn, nameList } from '../runtime/table.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { writeOutput } from '../runtime/io.js';
@@ -402,8 +402,9 @@ export function callValueSync(fn, args, nargout, io) {
 /** Campo de um valor (`x.nome`): estrutura 1×1 (struct.js) ou propriedade de `sys` (sysProperty); os demais não têm campos. */
 export function getField(value, name) {
   if (isTable(value)) {
+    if (name === 'Properties') return scalarStruct([['VariableNames', nameList(value.names)]]);
     const i = value.names.indexOf(name);
-    if (i < 0) return fail('noSuchField', { name, fields: value.names.join(', ') });
+    if (i < 0) return rtFail('tableNames', { name });
     return share(value.columns[i]);
   }
   if (isStruct(value)) return fieldOf(value, name);
@@ -469,6 +470,7 @@ export function peekPath(root, steps) {
   for (const step of steps) {
     if (v === undefined) return undefined;
     if (typeof step === 'string') {
+      if (isTable(v)) { v = v.columns[v.names.indexOf(step)]; continue; }
       if (!isStruct(v) || v.elems.length !== 1 || !v.elems[0].has(step)) return undefined;
       v = v.elems[0].get(step);
     } else {

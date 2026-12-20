@@ -90,6 +90,7 @@ export function classOf(v) {
   if (v && v.type === 'sys') return 'sys';
   if (v && v.type === 'function') return 'function';
   if (v && v.type === 'struct') return 'struct';
+  if (v?.type === 'cell') return 'cell';
   if (v && v.type === 'table') return 'table';
   return 'unknown';
 }
@@ -104,7 +105,7 @@ export function sizeOf(v) {
   if (isMatrix(v)) return [v.rows, v.cols];
   if (v && v.type === 'sys' && Number.isInteger(v.nout) && Number.isInteger(v.nin)) return [v.nout, v.nin]; // como size(G) do MATLAB
   if (v && v.type === 'struct') return [v.rows, v.cols]; // array de estruturas (struct.js)
-  if (v && v.type === 'table') return [v.rows, v.cols];
+  if (v?.type === 'cell' || v?.type === 'table') return [v.rows, v.cols];
   return [1, 1];
 }
 

@@ -505,6 +505,11 @@ function body(value, o, forDisp) {
     }
     return { text: matrixBody(value, spec, texts, o.width, intLimit), scalar: false };
   }
+  if (value?.type === 'table' || value?.type === 'cell') {
+    const names = value.names ?? value.items;
+    const list = names.slice(0, 32).join(', ') + (names.length > 32 ? ', …' : '');
+    return { text: value.type === 'cell' ? '{' + list + '}' : value.rows + '×' + value.cols + ' table [' + list + ']', scalar: false };
+  }
   if (value && value.type === 'struct') return { text: structBody(value, o, texts, forDisp), scalar: false };
   if (value && value.type === 'sys' && value.core) return { text: sysBody(value, spec, o.lang), scalar: false };
   const t = value && value.type === 'sys' ? texts.sys : value && value.type === 'function' ? texts.fn : `<${(value && value.type) || typeof value}>`;
