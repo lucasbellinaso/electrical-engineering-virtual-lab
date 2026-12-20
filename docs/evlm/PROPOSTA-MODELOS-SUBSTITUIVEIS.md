@@ -272,7 +272,7 @@ não simula (E116, como hoje). Códigos novos na faixa dos existentes; `validate
   A chave de cache futura: hash do texto principal, dos arquivos dependentes (transitivos), dos descritores canônicos, dos parâmetros
   estruturais, das variantes, do C e da configuração. Nada de cache nesta série; o desenho só garante que a chave existe.
 - **Paralelo futuro:** o descritor é dado puro (vai a um Worker sem perda), e cada execução já começa do estado inicial (teste A, B, A
-  da #541). `parfor` com `simulate` continua pendente (etapa 8 do PLANO).
+  da #541). `parfor` com `simulate` e descritores como entrada: feito (etapa 8 do PLANO, docs/SCRIPT-PARFOR.md).
 - **Editor gráfico (depois):** nas propriedades de um componente, "modelo fixo" ou "definido por parâmetro" (nome e padrão). O símbolo
   externo vem da interface (o `external` do submodelo de `interface=`, ou o gerado pelas portas), não do desenho interno do modelo
   escolhido; o layout é por identificador de instância e não muda na troca.

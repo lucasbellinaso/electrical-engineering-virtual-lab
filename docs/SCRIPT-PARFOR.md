@@ -23,7 +23,7 @@ disp(y)
 - Corpo com atribuições a temporários ou fatias `y(i)`, `Y(:,i)` e `Y(i,:)`, inclusive atribuições múltiplas. Uma atribuição por saída e iteração. Saídas reais double prealocadas, até 16.
 - Entradas escalares reais/lógicas e matrizes reais, capturadas antes da região
   e somente para leitura. Funções, objetos/sistemas, structs e texto não são
-  transportados. Cada iteração recebe temporários novos. Índice e temporários
+  transportados; a exceção são os descritores de `component()` (seção "Simulações .evlm"). Cada iteração recebe temporários novos. Índice e temporários
   da região não são publicados no workspace externo; valores anteriores desses
   nomes permanecem intactos. Use as saídas para obter os resultados.
 - Expressões numéricas e funções da lista explícita `PARFOR_PURE` em
@@ -51,7 +51,45 @@ As restrições locais acima são mais estreitas e constituem o contrato dispon�
 
 O corpo de atribuições pode chamar funções locais numéricas, incluindo outras funções locais. O tradutor valida transitivamente as dependências e o auxiliar recompila somente as funções necessárias uma vez por bloco. Dentro das funções são permitidos laços sequenciais, condicionais, matrizes e múltiplos resultados locais. As atribuições devem terminar com ponto e vírgula; não há console, arquivos, gráficos, aleatoriedade, declarações, handles, recursão ou parfor aninhado. As saídas podem ser escalares e vetores reais em matrizes prealocadas. Funções locais não recebem o workspace do script.
 
-`simulate` e `validate` (modelos .evlm) ainda não rodam numa iteração: a chamada, direta ou numa função local, é recusada na tradução com `parforWaits`. Rode as simulações com `for` (ou antes do `parfor`) e deixe no `parfor` só a parte numérica.
+`simulate` e `validate` também rodam numa iteração, direto no corpo ou numa função local (seção seguinte).
+
+## Simulações .evlm
+
+```matlab
+R = linspace(200, 5000, 40);
+v = zeros(1, numel(R));
+parfor (i = 1:numel(R), workers = 4)
+    r = simulate('rc.evlm', 'R', R(i));
+    v(i) = r.signals.VM(end);
+end
+```
+
+- **Onde roda:** cada iteração simula no seu próprio Worker de cálculo, com o mesmo núcleo do `.evlm` e o mesmo simulador do
+  `for` (`assets/js/evlm/run.js` e `fastsim/runner.js`, carregados uma vez por Worker). Não há Worker aninhado: o Worker da
+  iteração não cria outro. O resultado passa pelo mesmo `simulateResult` do `for`, então `r.t`, `r.signals`, `r.checks`,
+  `r.passed` e `r.params` são os mesmos. O Worker da iteração usa os kernels em JavaScript, idênticos bit a bit aos de
+  WebAssembly (docs/WASM-KERNELS.md).
+- **Igual ao for:** os testes comparam cada saída com o `for`, bit a bit, nos dois modos e com dois blocos
+  (`tests/script-parfor-simulate.test.mjs`; no navegador, `node scripts/check-worker-browser.mjs --parfor`).
+- **Isolamento:** cada `simulate` começa do estado inicial do modelo (o `persistent` dos blocos `script`), também quando várias
+  iterações simulam no mesmo Worker, como no `for` (docs/SCRIPT-RUNTIME.md, "Isolamento").
+- **Arquivos:** a sessão lê da pasta aberta, antes de criar os Workers, os `.evlm` citados como texto no corpo ou nas funções que
+  ele chama (`'rc.evlm'`, `component('cargas/rl.evlm')`, inclusive numa variável: `f = 'rc.evlm'`), os que os descritores de entrada
+  pedem e as dependências de cada um (a mesma pré-passagem do `simulate`). Um arquivo que falta dá o mesmo erro que no `for`. Um
+  nome montado na hora (`['rc' '.evlm']`) não é enviado e dá `parforEvlmFile`, que diz para escrevê-lo como texto. Os textos entram
+  no limite de 16 MiB.
+- **Descritores de `component()`:** um descritor (ou um array 1×N deles, `Q(1) = component(...); Q(2) = ...`) capturado antes da
+  região segue aos Workers como dados, conferido nos dois lados como `ismodel` confere; `Q(i)` lê um elemento. `component`,
+  `ismodel` e o `r.params.X` devolvido também funcionam dentro da iteração. Outras estruturas, células e texto continuam sem
+  entrar como entrada (o erro diz que só descritores de `component(...)` entram).
+- **Dentro da iteração:** textos, campos (`r.signals.VM(end)`, `Q(i).params`), argumentos por nome e `struct`, `isempty` e
+  `isfield`. Um campo só pode ser escrito numa temporária que a iteração já atribuiu inteira (`p = struct('R', R(i)); p.V = 5;`),
+  porque no `for` ela começaria com o valor da iteração anterior; nas funções locais, em qualquer variável local. As saídas
+  continuam números: `y(i) = r.passed` ou `ok(i) = validate(...)` gravam 1 ou 0, como no `for`.
+- **Limites próprios:** um bloco `simple_c` precisa do compilador C, que é um Worker, e por isso não roda na iteração
+  (`parforSimpleC`: use `for` para esse modelo). O prazo por bloco de uma região que simula é de 10 minutos (30 s nas demais). O
+  limite de elementos por nova matriz vale para o código da iteração, não para a simulação. Um aviso emitido pelo código da iteração
+  encerra a região, como antes.
 
 ```matlab
 K = linspace(0.1,10,100);
@@ -175,7 +213,7 @@ Limites de `exec/parfor-data.js`:
 | Iterações por região | 100.000 |
 | Dados numéricos capturados + saídas existentes + resultado estimado | 16 MiB |
 | Workers auxiliares por região | padrão 2; opção de 1 a 32, limitada às iterações |
-| Prazo real por bloco, incluindo carga/tradução | 30 s |
+| Prazo real por bloco, incluindo carga/tradução | 30 s; 10 min se a região simula |
 | Elementos por nova matriz dentro de uma iteração | 262.144 |
 | Texto do plano validado | 65.536 unidades UTF-16 |
 

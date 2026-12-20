@@ -55,6 +55,17 @@ function def(type, o) {
   const params = measurable ? {...(o.params ?? {}), measure: {type: 'enum', options: m[0], default: '', since: true}} : (o.params ?? {});
   SPECS[type] = {sym: type, ...box, ...o, params};
 }
+/** Parasitic resistances (`rser`, `rpar`) must be finite and ≥ 0 (docs/validation/fastsim-componentes.md). Only a literal number is judged here; an expression
+ *  or a variable is evaluated by the model, whose compiler refuses the same values. Returns the descriptor `check` (inspector, before anything is applied). */
+const passiveCheck = (...keys) => (params) => {
+  for (const k of keys) {
+    const s = typeof params[k] === 'string' ? params[k].trim() : params[k];
+    if (s === undefined || s === '') continue;
+    const v = typeof s === 'number' ? s : (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$|^[+-]?(Infinity|NaN)$/.test(s) ? Number(s) : null);
+    if (v !== null && !(Number.isFinite(v) && v >= 0)) return {param: k, key: 'inspector.err.passiveResistance', args: {name: k, value: String(s)}, message: `${k} must be finite and ≥ 0 (value: ${s}).`};
+  }
+  return null;
+};
 /** Structural integer parameter (a port count): added after documents existed (`since`), so older files take the default. */
 const count = (def, min, max) => ({type: 'integer', default: def, min, max, since: true});
 /** Whole number kept as text, so it may still be a script expression or variable (e.g. p = np): the inspector gives it − / +, the engine checks the integer. */
@@ -98,6 +109,8 @@ const AC_I = family('phases', [['1', 'isine', 'variant.ac1'], ['2', 'isine2p', '
 const SIGNAL = family('signal', ['constant', 'step', 'pulse', 'sine', 'ramp', 'carrier', 'points', 'random'].map((t) => [t, t, 'variant.signal.' + t]));
 // Synchronous machine: one palette item; the excitation (internal permanent magnets | external field winding) is picked in the properties, keeping the wires (ports by index).
 const SYNC = family('excitation', [['magnets', 'pmsm', 'variant.sync.magnets'], ['field', 'wfsm', 'variant.sync.field']]);
+// PV generator: one palette item; the irradiance and the temperature are properties (`internal`) or two signal inputs (`inputs`), picked in the properties keeping the wires (ports by index).
+const PV_SOURCE = family('conditions', [['internal', 'pv_generator', 'variant.pv.internal'], ['inputs', 'pv_generatorc', 'variant.pv.inputs']]);
 const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
 
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
@@ -144,8 +157,8 @@ const withDiodeOnly = (params) => Object.fromEntries(Object.entries(params).map(
 const DIODE_STYLES = ['standard-diode', 'schottky', 'zener', 'tvs'];
 const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[type], default: RLC_STYLES[type][0], since: true}});
 def('resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
-def('inductor', {prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H']});
-def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F']});
+def('inductor', {prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H'], check: passiveCheck('rser', 'rpar')});
+def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F'], check: passiveCheck('rser')});
 // ---- controlled sources: the shared drawing of EEVL Spice and Fast Sim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
 // model.js toNetlist connects to `u`). The engine always sees the canonical `vcontrolled` / `icontrolled` with `u`; style and signal are presentation.
@@ -174,8 +187,8 @@ const MODE = (options, d) => ({type: 'enum', options, default: d});
 def('nl_resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: intTxt('32', 1, 100000), gmin: num('0', 'S')}, val: ['mode', '']});
 def('diode_curve', {prefix: 'D', levels: DIODE_CURVE_LEVELS, cat: 'variant', ports: E2('a', 'k'), params: {Is: num('1e-12', 'A'), n: txt('1'), Vt: num('25.85e-3', 'V'), range: txt('[-1 0.9]'), segments: intTxt('64', 1, 100000), gmin: num('1e-12', 'S')}, val: ['Is', 'A']});
 def('sat_inductor', {prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
-  i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H']});
-def('nl_capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', '']});
+  i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H'], check: passiveCheck('rpar')});
+def('nl_capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', ''], check: passiveCheck('rser')});
 // ---- voltmeter: the shared meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `v` (the shared `out`): a real
 // SIGNAL (in EEVL Spice the output is a voltage node). The circle has it when `output` is on (default off); the amplifier always has it; `name` / `signs`
 // have no pin: the meter publishes its reading under `name`, and every net label with that name receives it (a remote connection, model.js
@@ -226,7 +239,7 @@ const AMMETER_PARAMS = {
 }
 // ---- same names and port ids as the SPICE editor (analog.js): coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
 def('cinductor', {prefix: 'TR', variants: WINDINGS, cat: 'variant', W: 60, H: 60, ports: [port('e', 'a1', 0, 10), port('e', 'b1', 60, 10), port('e', 'a2', 0, 50), port('e', 'b2', 60, 50)],
-  params: {L1: num('1e-3', 'H'), L2: num('1e-3', 'H'), k: num('0.9'), i1: num('0', 'A'), i2: num('0', 'A'), rpar: num('0', 'Ω')}});
+  params: {L1: num('1e-3', 'H'), L2: num('1e-3', 'H'), k: num('0.9'), i1: num('0', 'A'), i2: num('0', 'A'), rpar: num('0', 'Ω')}, check: passiveCheck('rpar')});
 /** N-winding transformer: winding k = pins (a, b), laid out and drawn as in EEVL Spice (editor/transformer-symbol.js: primaries on the left, secondaries on the right,
  *  60 px per winding row, pins 40 px apart). Params: n_k (turns), r_k (Ω), ll_k (leakage, H), lm (magnetizing, referred to winding 1), rpar. */
 function transformer(type, nw) {
@@ -388,6 +401,13 @@ def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port
   params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
 def('dc_machine', {prefix: 'MD', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 50), port('m', 'shaft', 60, 30)],
   params: {Ra: num('0.5', 'Ω'), La: num('5e-3', 'H'), k: num('0.5', 'V·s/rad'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
+// ---- photovoltaic generator (docs/FAST-SIM.md): the module datasheet of the photovoltaic app (docs/PHOTOVOLTAIC.md), one of its two models, an array of Ns x Np modules.
+// The terminal is a nonlinear resistor i(v) = -I_pv(v) that generates current out of p. Default values: an illustrative 540 W-class 72-cell module (not a product).
+const pvParams = () => ({pvModel: {type: 'enum', options: ['desoto', 'iec'], default: 'desoto'}, Voc: num('49.5', 'V'), Isc: num('13.9', 'A'), Vmp: num('41.5', 'V'), Imp: num('13', 'A'),
+  alpha: num('0.045', '%/°C'), beta: num('-0.275', '%/°C'), cells: intTxt('72', 1, 300), Ns: intTxt('1', 1, 100), Np: intTxt('1', 1, 100), Rd: {...num('1', 'Ω'), when: {pvModel: ['iec']}}});
+const PV_PORTS = [port('e', 'p', 20, 0), port('e', 'n', 20, 80)];
+def('pv_generator', {prefix: 'PV', variants: PV_SOURCE, cat: 'machines', W: 40, H: 80, ports: PV_PORTS, params: {...pvParams(), G: num('1000', 'W/m²'), T: num('25', '°C')}});
+def('pv_generatorc', {prefix: 'PV', variants: PV_SOURCE, cat: 'variant', W: 40, H: 80, ports: [...PV_PORTS, port('in', 'G', 0, 40), port('in', 'T', 0, 60)], params: pvParams()});
 def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
   params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
     Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss

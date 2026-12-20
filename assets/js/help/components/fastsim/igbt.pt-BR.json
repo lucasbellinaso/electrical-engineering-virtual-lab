@@ -54,7 +54,7 @@
       "equations": [
         {
           "tex": "i_C = \\begin{cases} v_{CE}/R_{on}, & g > 0{,}5 \\\\ v_{CE}/R_{on}, & g \\le 0{,}5,\\ \\text{diodo conduzindo} \\\\ v_{CE}/R_{off}, & g \\le 0{,}5,\\ \\text{diodo bloqueado} \\end{cases} \\qquad R_{on} = 10^{-6}\\,\\Omega,\\ R_{off} = 10^{9}\\,\\Omega",
-          "text": "Com a porta ligada a chave conduz nos dois sentidos; desligada, só o diodo antiparalelo (ideal, $V_f = 0$) pode conduzir, do emissor para o coletor."
+          "text": "Com a porta ligada o canal conduz do coletor para o emissor; a corrente reversa, do emissor para o coletor, passa sempre pelo diodo antiparalelo (ideal, $V_f = 0$), com a porta ligada ou desligada."
         }
       ],
       "notes": [
@@ -66,7 +66,7 @@
       "label": "Nível 2 · Básico",
       "summary": "Chave com resistências de condução e de bloqueio, diodo antiparalelo com queda $V_f$, perdas de condução e de comutação, junção térmica e valores em duas temperaturas.",
       "params": {
-        "Ron": {"text": "Resistência do canal com a porta ligada, usada pela rede nos dois sentidos, e também a resistência do diodo antiparalelo quando ele conduz. Não entra nas perdas, que usam Vce0, rce e rf. Com T2 preenchido, varia na mesma proporção que rce.", "example": "1e-3"},
+        "Ron": {"text": "Resistência do canal com a porta ligada, usada pela rede só do coletor para o emissor, e também a resistência do diodo antiparalelo quando ele conduz. Não entra nas perdas, que usam Vce0, rce e rf. Com T2 preenchido, varia na mesma proporção que rce.", "example": "1e-3"},
         "Roff": {"text": "Resistência em bloqueio (porta desligada e diodo bloqueado).", "example": "1e7"},
         "Vce0": {"text": "Tensão de joelho do IGBT em condução, só no cálculo das perdas ($i_C\\,(V_{ce0} + r_{ce} i_C)$). A rede não tem essa queda.", "example": "1"},
         "rce": {"text": "Resistência de condução do IGBT nas perdas (inclinação da curva $v_{CE}(i_C)$ da folha de dados).", "example": "8e-3"},
@@ -98,7 +98,7 @@
       "equations": [
         {
           "tex": "i_C = \\begin{cases} \\dfrac{v_{CE}}{R_{on}}, & g > 0{,}5 \\\\[6pt] \\dfrac{v_{CE} + V_f}{R_{on}}, & g \\le 0{,}5,\\ \\text{diodo conduzindo} \\\\[6pt] \\dfrac{v_{CE}}{R_{off}}, & g \\le 0{,}5,\\ \\text{diodo bloqueado} \\end{cases}",
-          "text": "Rede (elemento IGBTD): com a porta ligada, um resistor $R_{on}$ que conduz nos dois sentidos; desligada, um diodo antiparalelo (do emissor para o coletor) com queda $V_f$ e resistência $R_{on}$, ou $R_{off}$ bloqueado. O diodo segue as regras do diodo: liga quando $v_{EC} > V_f$ e desliga quando a sua corrente $-i_C$ fica negativa, com a verificação no início e no fim de cada passo. Sem diodo (desenho «sem diodo»), um diodo ideal em série com o coletor ($V_f = 0$, 1 µΩ) bloqueia a corrente do emissor para o coletor."
+          "text": "Rede (elemento IGBTD): com a porta ligada, um canal unidirecional (diodo ideal em série com $R_{on}$) que conduz só do coletor para o emissor; em paralelo, nos dois estados da porta, um diodo antiparalelo (do emissor para o coletor) com queda $V_f$ e resistência $R_{on}$, ou $R_{off}$ bloqueado. O diodo segue as regras do diodo: liga quando $v_{EC} > V_f$ e desliga quando a sua corrente $-i_C$ fica negativa, com a verificação no início e no fim de cada passo. Sem diodo (desenho «sem diodo»), um diodo ideal em série com o coletor ($V_f = 0$, 1 µΩ) bloqueia a corrente do emissor para o coletor."
         },
         {
           "tex": "P_{cond}(i_C) = \\begin{cases} i_C\\,(V_{ce0} + r_{ce}\\,i_C), & i_C \\ge 0 \\\\ r_{ce}\\,i_C^2, & i_C < 0,\\ g > 0{,}5 \\\\ |i_C|\\,(V_f + r_f\\,|i_C|), & i_C < 0,\\ g \\le 0{,}5 \\end{cases}",

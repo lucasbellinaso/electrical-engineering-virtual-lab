@@ -16,7 +16,8 @@
 export function igbtConductionLoss(i, p = {}, gateOn = false) {
   const { Vce0 = 0, rce = 0, Vf = 0, rf = 0 } = p;
   if (i >= 0) return { igbt: i * (Vce0 + rce * i), diode: 0 };
-  if (gateOn) return { igbt: i * i * rce, diode: 0 };   // com o gate ligado a rede conduz i < 0 pelo canal Ron (network.js, IGBTD): perda i²·rce, também no IGBT
+  if (gateOn && p.mos) return { igbt: i * i * rce, diode: 0 };   // MOSFET: com o gate ligado o canal conduz i < 0 (network.js, IGBTD sem reverseBlock): perda i²·rce
+  // IGBT convencional: o canal bloqueia a corrente reversa e o diodo antiparalelo a conduz nos dois estados do gate
   const a = -i;
   return { igbt: 0, diode: a * (Vf + rf * a) };
 }

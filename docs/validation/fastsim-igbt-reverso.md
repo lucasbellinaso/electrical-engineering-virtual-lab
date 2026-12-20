@@ -1,0 +1,73 @@
+# Fast Sim: condução reversa do IGBT convencional
+
+Registro de validação conforme [VALIDATION.md](../VALIDATION.md). Origem: tema 2 do plano em
+`docs/validation/fastsim-componentes.md` (PR #543, proposta).
+
+- **Revisão antes da correção:** `origin/main` em `52728d28`. **Simplificação anterior:** `IGBTD` representava IGBT e MOSFET
+  com um canal `Ron` bidirecional com a porta ligada (diodo ignorado) e `igbtConductionLoss` atribuía `i < 0` ao canal.
+- **Mudança:** o modelo emite `reverseBlock: true` para o IGBT (não para o MOSFET). A rede acrescenta o elemento interno
+  unidirecional `<id>_ch` (diodo ideal de resistência `Ron`, habilitado pela porta do próprio `IGBTD`); o diodo antiparalelo do
+  `IGBTD` conduz `i < 0` nos dois estados da porta, e a corrente de `<id>.i` é a soma. `igbtConductionLoss` usa o canal para
+  `i < 0` só com `p.mos` (MOSFET); no IGBT, `i < 0` é perda de diodo qualquer que seja a porta. O IGBT sem diodo mantém o diodo de
+  bloqueio em série com o coletor. Parâmetros: o canal e o diodo usam `Ron` na rede (como antes); `Vce0`, `rce` e `rf` seguem só nas perdas.
+- **Ensaio 1 (rede):** corrente imposta −10 A (emissor → coletor), `Vf = 0,7 V`, `Ron = 10 mΩ`, `Roff = 1e9 Ω`, `dt = 1 µs`, 4 passos.
+  Referência: `Vce = −(Vf + Ron·|i|) = −0,8 V`, 8 W no diodo (`igbtConductionLoss`), canal 0 A.
+
+| Porta | Antes (`Vce`; perdas IGBT/diodo) | Depois (`Vce`) | Perdas depois (IGBT, diodo) |
+| --- | --- | --- | --- |
+| baixa | −0,8 V (diodo); (0, 8) W | −0,8 V (|erro| < 1 mV, teste) | (0, 8) W |
+| alta | −0,1 V (canal); (1, 0) W | −0,8 V (|erro| < 1 mV, teste) | (0, 8) W |
+
+  Corrente direta +10 A com porta alta: `Vce = 0,1 V` e corrente do canal 10 A (erro < 1e-4 V / 1e-6 A). MOSFET (sem `reverseBlock`) com
+  −10 A e porta alta: `Vce = −0,1 V`, perda `i²·Ron = 1 W`, inalterado.
+- **Ensaio 2 (braço de meia ponte com carga indutiva, tempo morto):** `Vdc = 100 V`, `L = 1 mH` até 50 V, `i0 = −5 A`, `dt = 0,1 µs`,
+  20 passos, porta do IGBT superior baixa e alta. O diodo do IGBT superior fixa o nó de saída (`Vce = −0,75 V`, erro < 2 mV) e a
+  tensão e a corrente da carga coincidem nos dois casos (diferença < 1e-6 V e < 1e-9 A); a corrente é contínua.
+- **Exemplo reavaliado:** `inverter-motor.json` (50 ms, últimos 25 %, mesma semente): correntes e tensões mudam < 0,1 %
+  (`AM1` 11,992 → 11,993 A); a perda dos IGBTs de roda livre sobe porque o diodo (0,7 V) passa a conduzir no lugar do canal
+  (`Q2.Ploss` 4,48 → 9,68 W, `Q3`/`Q5` 2,08 → 4,71 W), `Q1.Ploss` e `Q4`/`Q6` mudam < 0,2 %. A temperatura de junção sobe de 41,27 °C
+  para 42,73 °C em `Q2`. Os valores são desta execução; não houve referência externa.
+- **Testes:** `tests/fastsim-igbt-reverse.test.mjs` (escrito antes, falhando antes da correção), `tests/fastsim-review.test.mjs` (item 9
+  atualizado: o canal só nas perdas do MOSFET), `tests/fastsim-network.test.mjs` inalterado e passando.
+
+**Limitações.** O canal unidirecional é ideal (sem Vce de saturação; `Vce0` entra só nas perdas) e usa a mesma `Ron` do diodo;
+a separação de perdas usa o sinal da corrente total, equivalente à soma das correntes do canal (`<id>_ch.i`) e do diodo porque os
+dois caminhos são exclusivos no modelo ideal. Sem comparação com ngspice ou folha de dados; não valida comutação com capacitâncias.
+Os demais exemplos do Fast Sim com IGBT passam na suíte, sem reavaliação individual de resultados.
+
+## Revisão da #553: dependência da temperatura do canal interno
+
+- **Diagnóstico.** O canal `<id>_ch` nascia com `Ron` próprio e `tvar`, mas `stepper.setDeviceBins(id, rBin, vBin)` (chamado por `engine.js` a cada
+  atualização térmica) só atualizava o `Ron`/`Vf` do elemento principal. O `Ron` elétrico do canal ficava no valor nominal enquanto a junção
+  esquentava. A queda de tensão direta e o ponto de equilíbrio elétrico-térmico mudavam; o ramo do diodo não era afetado.
+- **Reprodução (rede, `reverseBlock`, `tvar`, `Ron = 10 mΩ`, `Roff = 1e9 Ω`, `Vf = 0,7 V`, `binWidth = 1 %`, porta alta, +10 A):**
+  `Vce` inicial 0,10 V; após `setDeviceBins('T1', 20, 0)`, **0,10 V (esperado 0,12 V)**. Com −10 A: −0,80 V → −0,82 V (o diodo já seguia).
+- **Correção (no núcleo da rede, `setDeviceBins`).** Quando o elemento é um IGBT convencional, o mesmo `rBin` é aplicado ao `Ron` do canal e
+  gravado nos bins do próprio canal (que fazem parte da chave de topologia, como os do elemento principal); `vBin` nunca chega ao canal, cujo `Vf`
+  é 0. Assim `A → B → A` volta à topologia já em cache e a resposta é idêntica. `engine.js` e `model.js` não mudam: o chamador continua informando só o id do IGBT.
+- **Consistência elétrica, perdas e térmica.** O `Ron` elétrico (rede) segue `alphaR` (bins de 1 %); as perdas continuam usando `Vce0`, `rce` e
+  `rf` escalados por `thermalParams`. Ensaio integrado (IGBT, `Ron = 50 mΩ ≠ rce = 10 mΩ`, `Vce0 = 1 V`, 20 A, `Rth_jc = 1 K/W`, `Tref = 25 °C`, `alphaR = 0,01`):
+  ponto fixo analítico `ΔT = 24 + 0,04 ΔT` ⇒ `Tj = 50 °C`, `Vce = I·Ron(1 + alphaR·ΔT) = 1,25 V`, `P = 25 W`.
+
+| Ensaio integrado (400 ms, `dt = 100 µs`) | Antes da correção | Depois |
+| --- | --- | --- |
+| +20 A, porta alta: `Tj` / `Vce` / `P` | 50,00 °C / **1,000 V** / 25,0 W | 50,00 °C / **1,250 V** / 25,0 W |
+| −20 A, porta alta (diodo): `Tj` / `Vce` / `P` | 40,75 °C / −1,832 V / 15,76 W | idêntico (o diodo já seguia a temperatura) |
+| MOSFET, −20 A, porta alta (controle): `Tj` / `Vds` / `P` | 50,00 °C / −1,250 V / 25,0 W | idêntico |
+
+  Para −20 A, `Vce` previsto com `Tj = 40,75 °C` e `kVf = −2 mV/K`: `−(Vf(Tj) + Ron(Tj)·20) = −1,826 V` (medido −1,832 V; tolerância do teste 0,02 V,
+  limitada pelo bin de 1 %).
+- **Convergência com o modo cuidadoso da #538.** A mesclagem com a `main` manteve `carefulStep`, `configResidual` e a detecção de ciclos; o canal
+  é mais um estado do tipo diodo (`diodeStates`), e a rotina que decide se a porta fixa o estado (`gateHolds`) também vale em `configResidual`
+  (antes um canal desabilitado pela porta baixa poderia contar como resíduo). Ensaios: meia ponte chaveada a 20 kHz, tempo morto de 1 µs, 200 períodos,
+  `dt = 0,1 µs`, em três modos (`locateDiodes` desligado, ligado e preciso): sem exceção de convergência e `iL` mínima/máxima concordando em 2 %;
+  varredura de corrente de −3 A a +3 A em passos de 0,05 A com a porta alta e baixa: canal e diodo nunca conduzem em oposição.
+- **Testes novos** (`tests/fastsim-igbt-reverse.test.mjs`): Ron térmico com +10 A (quente, frio, retorno e contagem de topologias), −10 A com `rBin` e `vBin`
+  nas duas portas (e `vBin` sem efeito no canal), MOSFET como controle (sem canal interno), meia ponte quente, três ensaios integrados e os dois de
+  convergência. Antes da correção, os dois que exercitam o canal térmico falhavam (0,10 V e 1,000 V no lugar de 0,12 V e 1,250 V). Nenhuma tolerância
+  nem referência existente foi alterada.
+- **Exemplos.** `inverter-motor.json` roda sem exceção e os exemplos com inversores e motores permanecem nos testes da suíte (`evlm-fastsim-examples`,
+  `fastsim-*`); não foi feita nova reavaliação individual dos resultados além da já registrada acima.
+- **Limitações.** Os bins de `Ron` do canal e do diodo são o mesmo (um único `alphaR`); não há `alphaR` separado para canal e diodo. A faixa de
+  validade segue a de `thermalParams` (`Ron ≥ 10 %` do nominal). Sem comparação com referência externa.
+

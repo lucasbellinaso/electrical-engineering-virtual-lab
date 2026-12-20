@@ -12,6 +12,10 @@ const reasons = {
   'real scalar output required': ['cada saída deve ser um escalar real', 'each output must be a real scalar', 'cada salida debe ser un escalar real'],
   'warnings unsupported in parallel iteration': ['a iteração emitiu um aviso; execute com for para inspecioná-lo', 'iteration emitted a warning; use for to inspect it', 'la iteración emitió un aviso; use for para inspeccionarlo'],
   'parfor execution is unavailable': ['parfor exige o executor de navegador do EEVL Scripts', 'parfor requires the EEVL Scripts browser executor', 'parfor requiere el ejecutor de navegador de EEVL Scripts'],
+  'structured inputs must be component(...) models': ['das estruturas, só descritores de component(...) entram como entrada', 'only component(...) model descriptors can be structured inputs', 'de las estructuras, solo los descriptores de component(...) entran como entrada'],
+  'invalid model input': ['descritor de component(...) inválido na entrada', 'invalid component(...) descriptor in the input', 'descriptor de component(...) inválido en la entrada'],
+  'invalid .evlm files': ['arquivos .evlm inválidos no pedido', 'invalid .evlm files in the request', 'archivos .evlm inválidos en la solicitud'],
+  'Worker task timed out after 10 minutes': ['a tarefa ultrapassou o prazo de 10 minutos', 'task exceeded the 10-minute deadline', 'la tarea superó el plazo de 10 minutos'],
   'Worker task timed out': ['a tarefa ultrapassou o prazo de 30 segundos', 'task exceeded the 30-second deadline', 'la tarea superó el plazo de 30 segundos'],
 };
 export function parforMessage(params, language) {

@@ -1,0 +1,80 @@
+evlm 1
+model pv_generator_cloud
+  title = text(
+    en='Photovoltaic array under a passing cloud',
+    pt_BR='Arranjo fotovoltaico sob uma nuvem passageira',
+    es='Arreglo fotovoltaico bajo una nube pasajera',
+  )
+  description = text(
+    en='A photovoltaic module (one-diode De Soto model, the same data and equations as the photovoltaic app) feeds a resistor. Irradiance drops from 1000 to 300 W/m² at 10 ms while the cell temperature stays at 45 °C; the voltage, current and power follow the I-V curve of each condition.',
+    pt_BR='Um módulo fotovoltaico (modelo de um diodo De Soto, com os mesmos dados e equações do aplicativo de painel fotovoltaico) alimenta um resistor. A irradiância cai de 1000 para 300 W/m² em 10 ms, com a temperatura da célula em 45 °C; tensão, corrente e potência seguem a curva I-V de cada condição.',
+    es='Un módulo fotovoltaico (modelo de un diodo De Soto, con los mismos datos y ecuaciones de la aplicación de panel fotovoltaico) alimenta una resistencia. La irradiancia cae de 1000 a 300 W/m² a los 10 ms con la temperatura de la célula en 45 °C; la tensión, la corriente y la potencia siguen la curva I-V de cada condición.',
+  )
+  parameters
+    Gclear = param(1000, unit='W/m2', label='irradiância sem nuvem')
+    Gcloud = param(300, unit='W/m2', label='irradiância sob a nuvem')
+    t_cloud = param(0.01, unit='s', label='instante em que a nuvem chega')
+    Tcell = param(45, unit='degC', label='temperatura da célula')
+    Rload = param(3, unit='ohm', label='resistência de carga')
+  end
+  netlist
+    PV1 = pv_generatorc(p=a, n=gnd, G=g, T=n1)
+    AM1 = ammeter(p=a, n=n2, i=ipv)
+    R1 = resistor(p=n2, n=gnd, R=Rload)
+    GS = step(y=g, t0=t_cloud, before=Gclear, after=Gcloud)
+    TS = constant(y=n1, value=Tcell)
+    VM1 = voltmeter(p=a, v=n3, grounded=1)
+    PW = product(u1=n3, u2=ipv, y=n4)
+    P1 = probe(u=n3, name='v')
+    P2 = probe(u=ipv, name='i')
+    P3 = probe(u=n4, name='p')
+    P4 = probe(u=g, name='G')
+    GND1 = ground(p=gnd)
+    GND2 = ground(p=gnd)
+  end
+  simulation = transient(tStop=0.02, dt=0.00001, decimation=5)
+  layout
+    PV1 = place(x=490, y=340)
+    AM1 = place(x=280, y=70)
+    R1 = place(x=110, y=100, rot=180)
+    GS = place(x=40, y=230)
+    TS = place(x=40, y=350)
+    VM1 = place(x=480, y=80)
+    PW = place(x=690, y=210)
+    P1 = place(x=690, y=90)
+    P2 = place(x=540, y=260, rot=180)
+    P3 = place(x=900, y=220)
+    P4 = place(x=270, y=230)
+    GND1 = place(x=490, y=440)
+    GND2 = place(x=30, y=60, rot=90)
+  end
+  wires
+    NL1 = net_label('a', x=530, y=310)
+    NL2 = net_label('a', x=260, y=70, mirror=true)
+    NL3 = net_label('a', x=490, y=60, rot=270)
+    NL4 = net_label('g', x=470, y=370, mirror=true)
+    NL5 = net_label('g', x=140, y=240)
+    NL6 = net_label('g', x=260, y=270, rot=90)
+    NL7 = net_label('ipv', x=310, y=120, rot=90)
+    NL8 = net_label('ipv', x=730, y=290, rot=90)
+    NL9 = net_label('ipv', x=560, y=230)
+    J1 = junction(x=670, y=110)
+    W1 = wire(PV1.n, GND1.p)
+    W2 = wire(R1.n, GND2.p)
+    W3 = wire(AM1.n, R1.p, via=[330 80; 330 60; 120 60; 120 80])
+    W4 = wire(PV1.p, NL1.p, via=[510 320])
+    W5 = wire(AM1.p, NL2.p)
+    W6 = wire(VM1.p, NL3.p)
+    W7 = wire(PW.y, P3.u)
+    W8 = wire(VM1.v, J1)
+    W9 = wire(PW.u1, J1, via=[670 240])
+    W10 = wire(P1.u, J1)
+    W11 = wire(PV1.T, TS.y, via=[120 400])
+    W12 = wire(PV1.G, NL4.p)
+    W13 = wire(GS.y, NL5.p)
+    W14 = wire(P4.u, NL6.p, via=[250 250])
+    W15 = wire(AM1.i, NL7.p)
+    W16 = wire(PW.u2, NL8.p)
+    W17 = wire(P2.u, NL9.p)
+  end
+end

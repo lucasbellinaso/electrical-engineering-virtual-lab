@@ -319,12 +319,16 @@ test('o código das funções que esperam passa no validador: anônimas, handles
   assert.ok(!ok(`${head}v_x = (await rt.subsref(1, [1])); }`));
 });
 
-test('simulate dentro de parfor (direto ou numa função) é recusado na tradução com uma mensagem própria', async () => {
+test('simulate dentro de parfor (direto ou numa função) passa pela tradução: a iteração simula no próprio Worker', async () => {
+  // a execução e a igualdade com o for: tests/script-parfor-simulate.test.mjs
   for (const src of ['y = zeros(1, 2);\nparfor i = 1:2\n  y(i) = vfinal(500*i);\nend' + OPT_FNS,
-    "y = zeros(1, 2);\nparfor i = 1:2\n  y(i) = numel(simulate('rc.evlm', 'R', 500*i));\nend"]) {
-    for (const mode of ['debug', 'fast']) assert.deepEqual((await script(src, mode)).compile, ['parforWaits'], `${mode}: ${src}`);
+    "y = zeros(1, 2);\nparfor i = 1:2\n  r = simulate('rc.evlm', 'R', 500*i);\n  y(i) = numel(r.t);\nend"]) {
+    for (const mode of ['debug', 'fast']) {
+      const r = translate(src, { mode, validate: true });
+      assert.ok(r.ok, `${mode}: ${src} ${r.errors?.[0]?.message}`);
+      assert.match(r.code, /\\"waits\\":true/, 'o plano marca a região que simula');
+    }
   }
-  for (const lang of ['en', 'es']) assert.ok(!localizeError('parforWaits', { name: 'simulate' }, lang, 'x').startsWith('x'));
 });
 
 test('as funções que esperam a função objetivo são exatamente as entradas do registro com steps', async () => {

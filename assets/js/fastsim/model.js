@@ -17,6 +17,7 @@ import { createNetwork } from './network.js';
 import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
+import { curveSource } from '../core/photovoltaic.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, diodeLocalization: 'fast', autoEventQuant: false, physicalCoupling: 'explicit', eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false, integration: 'tustin' });
@@ -553,6 +554,12 @@ const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', '
 const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', torque_meter: 'T', speed_meter: 'w', temp_sensor: 'T', heat_meter: 'q' };
 const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 
+/** Gerador fotovoltaico: mensagens dos erros do modelo compartilhado (`assets/js/core/photovoltaic.js`) e condutância mínima somada à tabela (inclinação estritamente positiva na cauda limitada). */
+const PV_ERRORS = { invalid: 'parâmetros inválidos (todos devem ser números finitos; Rd de 0 a 100000 Ω)', datasheet: 'dados de catálogo inconsistentes (0 < Vmp < Voc e 0 < Imp < Isc)',
+  coefficients: 'coeficientes fora da faixa (alpha de 0 a 1 %/°C, beta de −2 a 0 %/°C)', cells: 'cells deve ser inteiro de 1 a 300', environment: 'G deve estar em 0–1400 W/m² e T em −40–100 °C',
+  array: 'Ns e Np devem ser inteiros de 1 a 100', fit: 'o ajuste De Soto não convergiu para estes dados de catálogo', iec: 'as equações IEC não têm solução para estes dados', curve: 'a curva I–V não é finita ou monótona para estes dados' };
+const PV_GMIN = 1e-9;
+
 /* ----------------------------- tabelas PWL (elementos não lineares) ----------------------------- */
 /** Amostra `f` em n+1 pontos uniformes de [lo, hi] (n segmentos). */
 function sampleGrid(c, f) {
@@ -971,7 +978,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   assignRates(sorted, signals, sim.switchingEvents);
 
   /* 4) redes físicas */
-  const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [] };
+  const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [], pvs: [] };
   const M = { elements: [], probes: [], inputs: [], sensors: [] };
   const T = { elements: [], probes: [], inputs: [], sensors: [] };
   const needSig = (c, port) => {
@@ -986,6 +993,13 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const igbtList = [];
   const opt1 = (c, k) => (c.params[k] === undefined ? 1 : num(c, k));
   const num = (c, k) => { const x = c.params[k]; if (typeof x !== 'number') throw new Error(`fastsim: ${c.id}.${k} deve ser escalar`); return x; };
+  // parasitic resistance of a passive element (`rser`, `rpar`): omitted, '' or 0 = none; negative, NaN or infinite is refused with instance, parameter and value (never corrected)
+  const passive = (c, k) => {
+    const x = c.params[k];
+    if (x === undefined || x === '') return 0;
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < 0) throw new Error(`fastsim: ${c.id}.${k} deve ser finito e ≥ 0 (valor: ${x})`);
+    return x;
+  };
   /** Viscous friction coefficient B (N·m·s/rad) of a bearing / damper: finite and >= 0 (0 = no friction). */
   const viscous = (c) => { const B = num(c, 'B'); if (!(Number.isFinite(B) && B >= 0)) throw new Error(`fastsim: ${c.id}: o atrito B deve ser >= 0`); return B; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
@@ -1006,13 +1020,13 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     switch (t) {
       case 'resistor': E.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
       case 'inductor': {   // `rser` = series resistance (DCR, a single value, no temperature dependence): a resistor between p and the coil's first terminal
-        const rs = c.params.rser ? num(c, 'rser') : 0;
+        const rs = passive(c, 'rser'), rpi = passive(c, 'rpar');
         let a = node(c, 'p');
         if (rs > 0) { E.elements.push({ id: `${id}_Rs`, kind: 'R', a, b: `${id}.x`, value: rs }); a = `${id}.x`; }
-        E.elements.push({ id, kind: 'L', a, b: node(c, 'n'), value: num(c, 'L'), i0: num(c, 'i0'), ...(c.params.rpar ? { rpar: num(c, 'rpar') } : {}) });
+        E.elements.push({ id, kind: 'L', a, b: node(c, 'n'), value: num(c, 'L'), i0: num(c, 'i0'), ...(rpi ? { rpar: rpi } : {}) });
         break;
       }
-      case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break;
+      case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(passive(c, 'rser') ? { rser: passive(c, 'rser') } : {}) }); break;
       case 'vdc': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
       case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...sineTiming(c.params, id), amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
       case 'vsine2p': case 'isine2p': {   // two sources, the second `shift` degrees behind
@@ -1031,6 +1045,18 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         ['a', 'b', 'c'].forEach((p, k) => E.elements.push({ id: `${id}_${p}`, kind: 'V', a: node(c, p), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...timing, amp: vp, w: 2 * Math.PI * num(c, 'f'), ph: ph - k * 2 * Math.PI / 3, off: 0 }) }));
         break;
       }
+      case 'pv_generator': case 'pv_generatorc': {   // docs/FAST-SIM.md, gerador fotovoltaico: resistor não linear i(v) = -I_pv(v), curva do modelo compartilhado do aplicativo fotovoltaico
+        const model = String(c.params.pvModel ?? 'desoto'), withInputs = t === 'pv_generatorc';
+        if (model !== 'desoto' && model !== 'iec') throw new Error(`fastsim: ${id}: pvModel deve ser desoto ou iec`);
+        const input = { voc: num(c, 'Voc'), isc: num(c, 'Isc'), vmp: num(c, 'Vmp'), imp: num(c, 'Imp'), alpha: num(c, 'alpha'), beta: num(c, 'beta'), cells: num(c, 'cells'),
+          series: num(c, 'Ns'), parallel: num(c, 'Np'), rd: num(c, 'Rd'), irradiance: withInputs ? 1000 : num(c, 'G'), temperature: withInputs ? 25 : num(c, 'T') };
+        let src, y0;
+        try { src = curveSource(model, input); y0 = withInputs ? src.curveOfBin(src.binOf(input.irradiance, input.temperature)) : src.exact(input.irradiance, input.temperature); }
+        catch (e) { throw new Error(`fastsim: ${id}: ${PV_ERRORS[e?.message] ?? e?.message ?? e}`); }
+        E.elements.push({ id, kind: 'NR', a: node(c, 'p'), b: node(c, 'n'), x: src.x, y: y0, gmin: PV_GMIN, ...(withInputs ? { bank: true } : {}) });
+        if (withInputs) E.pvs.push({ id, gSig: needSig(c, 'G'), tSig: needSig(c, 'T'), source: src });
+        break;
+      }
       case 'idc': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'I') }) }); break;
       case 'isine': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...sineTiming(c.params, id), amp: num(c, 'Ipk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
       case 'vsine3p': case 'isine3p': {   // three independent sources, 120 degrees apart
@@ -1045,8 +1071,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         const tb = sampleGrid({ id, params: { range: c.params.range, n: c.params.segments } }, (v) => Is * Math.expm1(v / (nn * Vt)));
         E.elements.push({ id, kind: 'NR', a: node(c, 'a'), b: node(c, 'k'), x: tb.x, y: tb.y, gmin: num(c, 'gmin') }); break;
       }
-      case 'sat_inductor': { const tb = tableOf(c, 'i', 'lambda', opts.scriptHost); E.elements.push({ id, kind: 'NL', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, i0: num(c, 'i0'), ...(c.params.rpar ? { rpar: num(c, 'rpar') } : {}) }); break; }
-      case 'nl_capacitor': { const tb = tableOf(c, 'v', 'q', opts.scriptHost); E.elements.push({ id, kind: 'NC', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break; }
+      case 'sat_inductor': { const tb = tableOf(c, 'i', 'lambda', opts.scriptHost); E.elements.push({ id, kind: 'NL', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, i0: num(c, 'i0'), ...(passive(c, 'rpar') ? { rpar: passive(c, 'rpar') } : {}) }); break; }
+      case 'nl_capacitor': { const tb = tableOf(c, 'v', 'q', opts.scriptHost); E.elements.push({ id, kind: 'NC', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, v0: num(c, 'v0'), ...(passive(c, 'rser') ? { rser: passive(c, 'rser') } : {}) }); break; }
       case 'vcontrolled': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'icontrolled': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'switch': case 'switch_nc': case 'switch_spdt': {
@@ -1094,10 +1120,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         // IGBT without the antiparallel diode (`symbolStyle: no-diode`): a reverse-blocking diode (ideal: Vf 0, 1 µΩ) in series with the collector, so no current flows emitter -> collector
         let collector = node(c, pc);
         if (!mos && c.params.symbolStyle === 'no-diode') { E.elements.push({ id: `${id}_Dblk`, kind: 'D', a: collector, b: `${id}.cx`, ron: 1e-6, roff: num(c, 'Roff'), vf: 0 }); collector = `${id}.cx`; }
-        E.elements.push({ id, kind: 'IGBTD', a: collector, b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), tvar: thActive && (th.alphaR !== 0 || th.kVf !== 0) });
+        E.elements.push({ id, kind: 'IGBTD', a: collector, b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), reverseBlock: !mos, tvar: thActive && (th.alphaR !== 0 || th.kVf !== 0) });
         E.gates = E.gates || {}; E.gates[id] = c._gate ?? needSig(c, 'g');
         // MOSFET: mesma rede (canal Ron nos dois sentidos + diodo do corpo Vf/Ron); perda de condução i²·Ron (Vce0 = 0, rce = Ron)
-        const q = { id, c, p: { Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), bOn: opt1(c, 'bOn'), bOff: opt1(c, 'bOff'), bRr: opt1(c, 'bRr'), ...(mos ? { mos: true } : {}) } };
+        const q = { id, c, p: { mos, Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), bOn: opt1(c, 'bOn'), bOff: opt1(c, 'bOff'), bRr: opt1(c, 'bRr'), ...(mos ? { mos: true } : {}) } };
         if (thActive) q.th = th;
         q.plossSig = newSig(`${id}.Ploss`, 1); scalarSigs.push(q.plossSig);
         if (c.ports.j !== undefined && isOn(c.params.measureP)) record([`${id}.Ploss`], q.plossSig);   // stored only on request (option `measureP`, thermal model only)
@@ -1123,7 +1149,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'cinductor': {
         const l1 = num(c, 'L1'), l2 = num(c, 'L2'), kk = num(c, 'k');
         if (!(Math.abs(kk) < 1)) throw new Error(`fastsim: ${id}: |k| deve ser < 1`);
-        const rp = c.params.rpar ? { rpar: num(c, 'rpar') } : {};
+        const rp = passive(c, 'rpar') ? { rpar: passive(c, 'rpar') } : {};
         E.elements.push({ id: `${id}_L1`, kind: 'L', a: node(c, 'a1'), b: node(c, 'b1'), value: l1, i0: num(c, 'i1'), ...rp });
         E.elements.push({ id: `${id}_L2`, kind: 'L', a: node(c, 'a2'), b: node(c, 'b2'), value: l2, i0: num(c, 'i2'), ...rp });
         E.elements.push({ kind: 'M', l1: `${id}_L1`, l2: `${id}_L2`, value: kk * Math.sqrt(l1 * l2) });
@@ -1135,11 +1161,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         if (c.params.ideal !== undefined && c.params.ideal !== 'auto') throw new Error(`fastsim: ${id}: ideal foi substituído por level=ideal/equivalent/coupled`);
         const level = c.params.level ?? 'equivalent';
         if (!['ideal', 'equivalent', ...(nw === 2 ? ['coupled'] : [])].includes(level)) throw new Error(`fastsim: ${id}: nível de transformador inválido`);
-        let lm = level === 'ideal' ? 0 : num(c, 'lm');
+        let lm = level === 'ideal' || level === 'coupled' ? 0 : num(c, 'lm');   // level 3 sets lm from L1 below: the `lm` field of another level is not read
         // legs of a three-phase transformer on a shared core (transformerBank): magnetizing matrix with self `lmSelf` and mutual `lmMut` between the `_Lm` of the legs; alone: the plain lm
         const zs = level === 'equivalent' ? c.zs : undefined;
         if (zs && !(zs.lm0 > 0 && lm > 0)) throw new Error(`fastsim: ${zs.base}: lm0 deve ser > 0 (ou 0 para fases independentes) e exige lm > 0`);
-        const lmSelf = zs ? (zs.lm0 + 2 * lm) / 3 : lm, lmMut = zs ? (zs.lm0 - lm) / 3 : 0;
         const prevLegs = zs ? Array.from({ length: zs.leg }, (_, j) => `${zs.base}_${'abc'[j]}`) : [];
         let rp = level === 'equivalent' ? num(c, 'rpar') : 0;
         let turns = Array.from({length: nw}, (_, k) => num(c, `n${k + 1}`));
@@ -1161,6 +1186,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
           // Perfect coupling is represented exactly without a singular inductance matrix.
           lm = l1; turns = [1, Math.sqrt(l2 / l1)];
         }
+        const lmSelf = zs ? (zs.lm0 + 2 * lm) / 3 : lm, lmMut = zs ? (zs.lm0 - lm) / 3 : 0;   // after the level parameters are resolved
         if (!(lm >= 0 && rp >= 0) || turns.some((n) => !(n > 0)) || leak.some((l) => !(l >= 0))) throw new Error(`fastsim: ${id}: espiras > 0; lm, rpar, dispersões ≥ 0`);
         if (rp > 0 && rp < 1e3) warnings.push(`${id}: rpar = ${rp} Ω em paralelo ao núcleo; valor baixo pode curto-circuitar o enrolamento. Use uma resistência elevada (ex.: 100 MΩ), ou 0 para desativar.`);
         const win = [];
@@ -1203,7 +1229,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         for (let k = 0; k < nph + (motor.hasField ? 1 : 0); k++) addIn(E, { kind: 'none' });   // fem de cada fase (+ a do campo)
         if (nph === 3) {
           nodes = { a: node(c, 'a'), b: node(c, 'b'), c: node(c, 'c'), ...(motor.hasField ? { f: node(c, 'f'), fn: node(c, 'fn') } : {}) };
-          E.elements.push(...motor.electricalElements(id, nodes, base, { rpar: c.params.rpar ? num(c, 'rpar') : undefined }));
+          E.elements.push(...motor.electricalElements(id, nodes, base, { rpar: passive(c, 'rpar') || undefined }));
         } else E.elements.push(...motor.electricalElements(id, { a: node(c, 'a'), b: node(c, 'b') }, base));
         const phs = nph === 3 ? ['a', 'b', 'c', ...(motor.hasField ? ['f'] : [])] : ['a'];
         const cur = (k) => (motor.currentElements ? motor.currentElements(id)[k] : `${id}_L${phs[k]}`);   // corrente do ramo da máquina (fluxo e torque)
@@ -1314,6 +1340,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       net: eNet, inputs: E.inputs, swSig: eNet.switchIds.map((id) => gates[id]), swInv: eNet.switchIds.map((id) => !!E.inverted?.has(id)),
       sensors: E.sensors.map((s) => ({ sig: s.sig, out: out(eNet, s.probe) })),
       motors: motors.map((m) => ({ ...m, iOut: m.imNames.map((n) => out(eNet, n)), ...(m.iron ? { pfeOut: m.iron.vNames.map((n) => out(eNet, n)) } : {}) })),
+      pvs: E.pvs,
       igbts: igbtList.map((q) => ({ ...q, c: undefined, iOut: out(eNet, `${q.id}.i`), vOut: out(eNet, `${q.id}.v`), gate: eNet.switchIds.indexOf(q.id) })),
     };
   } else if (igbtList.length || motors.length) throw new Error('fastsim: IGBT/motor sem rede elétrica');

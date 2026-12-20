@@ -24,7 +24,7 @@ Estado: implementado para o Fast Sim (92 páginas em rascunho, cobrindo os 135 t
 - **Pendências** (`todo`): o que não foi confirmado no código aparece na página como «A conferir (rascunho)».
 - **Tutoriais das funções** (Comparar, Análises: FFT, THD, medidas, frequência): `assets/js/help/tutorials/fastsim/<id>.<idioma>.json`
   (esquema `eevl-help-tutorial/0-draft`: `title`, `summary`, `where`, `keywords`, `sections[]` com `title`, `text`, `steps`,
-  `items`, `equations`, `code` em EEVL Scripts e `notes`; `seeAlso`; `todo`) e `index.json` (ordem didática). Âncora `#u-<id>`.
+  `items`, `equations`, `code` em EEVL Scripts e `notes`; `seeAlso`; `apps`, lista de chaves de mini aplicativos do EEVL indicados na página, hoje `photovoltaic`; `todo`) e `index.json` (ordem didática). Âncora `#u-<id>`.
   O teste compila todo o LaTeX no KaTeX e passa o código pelo parser do EEVL Scripts.
 
 ## Endereços

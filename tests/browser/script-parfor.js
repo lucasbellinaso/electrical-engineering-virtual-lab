@@ -95,6 +95,37 @@ for(const mode of ['debug','fast'])await check(mode+': external functions and pr
  assert(!result.error,JSON.stringify(result.error));assert(Number(result.text.trim())===34,'wrong result');
  }finally{fixture.session.dispose();}
 });
+// simulate na iteração (docs/SCRIPT-PARFOR.md, "Simulações .evlm"): o núcleo do .evlm e o simulador no próprio Worker da iteração,
+// com o Worker neutralizado; o for usa o Worker do Fast Sim da página. Os números saem com 17 dígitos para comparar bit a bit.
+const RC=`evlm 1
+model rc
+  parameters
+    R = param(500, unit='ohm', min=1)
+  end
+  netlist
+    G = ground(p=gnd)
+    V1 = vdc(p=a, n=gnd, V=10)
+    R1 = resistor(p=a, n=vo, R=R)
+    C1 = capacitor(p=vo, n=gnd, C=1e-6)
+    VM = voltmeter(p=vo, n=gnd, v=vm)
+  end
+  simulation = transient(tStop=1e-3, dt=1e-5)
+end
+`;
+for(const mode of ['debug','fast'])await check(mode+': simulate inside the iteration Worker equals for, with component() descriptors as inputs',async()=>{
+ const fixture=setup();try{
+  const files={folder:'proj',files:{'rc.evlm':RC}};
+  const source="K=[500 1000 2000 4000]; Q(1)=component('resistor'); y=zeros(1,4); n=zeros(1,4);\nparfor i=1:4\n r=simulate('rc.evlm','R',K(i));\n y(i)=r.signals.VM(end);\n n(i)=numel(r.t)+ismodel(Q(1));\nend\nfprintf('%.17g ', [y n]);";
+  const before=fixture.workers.length;
+  const parallel=await fixture.run(source,mode,files);
+  assert(!parallel.error,JSON.stringify(parallel.error));
+  assert(fixture.workers.length-before>=2+(mode==='fast'?1:0),'iteration Workers not created');
+  const serial=await fixture.run(source.replace('parfor','for'),mode,files);
+  assert(!serial.error,JSON.stringify(serial.error));
+  assert(parallel.text===serial.text,'parfor differs from for: '+parallel.text+' | '+serial.text);
+  assert(Math.abs(Number(parallel.text.trim().split(' ')[1])-6.3212)<0.05,'wrong RC value: '+parallel.text);
+ }finally{fixture.session.dispose();}
+});
 window.__workerChecks=checks;document.getElementById('results').textContent=JSON.stringify(checks);
 
 if(window.__csp?.length)checks.push({name:'CSP',passed:false,error:JSON.stringify(window.__csp)});

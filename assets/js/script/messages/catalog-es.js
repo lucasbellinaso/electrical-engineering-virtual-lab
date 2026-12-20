@@ -133,6 +133,8 @@ const runtime = {
   evlmBadValue: (p, t) => `El valor del parámetro ${q(p.name)} debe ser un número, un vector o matriz real, un texto o true/false; es ${t(p.type)}.`,
   evlmInvalid: (p) => `El modelo ${q(p.file)} no se puede simular con esos valores:\n${p.detail}`,
   evlmFailed: (p) => `La simulación de ${q(p.file)} falló: ${p.detail}`,
+  parforEvlmFile: (p) => `${q(p.name)} no se envió a los Workers del parfor: escriba el nombre del archivo .evlm como texto en el cuerpo del parfor o en las funciones que llama (por ejemplo simulate('modelo.evlm')).`,
+  parforSimpleC: () => 'los bloques simple_c necesitan el compilador de C, que no se ejecuta dentro de parfor: use for para este modelo.',
   asyncOnly: (p) => `${q(p.name)} espera el resultado del simulador y solo se puede llamar por su nombre, en un script o en una función; no por feval ni por un handle (@${p.name}).`,
   asyncInSyncCall: () => 'Una función que llama a simulate o validate no se puede usar aquí: ode45, integral, arrayfun y similares la llaman sin esperar. fminsearch, fminbnd y fzero esperan; en Fast Run, pásele la función directamente (@f, @(x) ... o una variable del mismo script o función) o use Run.',
 };
@@ -170,7 +172,6 @@ const support = {
   nameCollision: (p) => `Los nombres ${q(p.a)} y ${q(p.b)} generan el mismo identificador interno; cambie el nombre de uno de ellos.`,
   parforFailed: p => parforMessage(p, 'es'),
   parforUnsupported: () => 'parfor requiere asignaciones independientes y(i), temporales locales y funciones numéricas sin efectos secundarios.',
-  parforWaits: (p) => `${p.name} todavía no se ejecuta dentro de parfor: espera al simulador de la página. Use for, o ejecute primero las simulaciones y el parfor solo con los números.`,
   unsupportedMode: (p) => `El modo de traducción ${q(p.mode)} no es compatible con este traductor ('debug' y 'fast').`,
   noSection: (p) => `No hay sección (%%) en la línea ${p.line}.`,
   emptySelection: () => 'La selección está vacía: no hay nada que ejecutar.',
