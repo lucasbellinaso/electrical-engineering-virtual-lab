@@ -67,7 +67,7 @@ await check('dependent loops and side effects are rejected before child creation
 });
 for(const mode of ['debug','fast'])await check(`${mode}: independent local simulations on real Workers`,async()=>{
  const fixture=setup();try{
- const source='n=8; y=zeros(1,n); parfor (i=1:n, workers=4); y(i)=simulate(i); end; disp(y);\nfunction j=simulate(k)\nx=0;\nfor t=1:100\nx=advance(x,k);\nend\nif x>0\nj=x*x;\nelse\nj=0;\nend\nend\nfunction z=advance(x,k)\nz=x+0.01*(k-x);\nend';
+ const source='n=8; y=zeros(1,n); parfor (i=1:n, workers=4); y(i)=simular(i); end; disp(y);\nfunction j=simular(k)\nx=0;\nfor t=1:100\nx=advance(x,k);\nend\nif x>0\nj=x*x;\nelse\nj=0;\nend\nend\nfunction z=advance(x,k)\nz=x+0.01*(k-x);\nend';
  const p=await fixture.run(source,mode), count=fixture.workers.length;
  const s=await fixture.run(source.replace('parfor (i=1:n, workers=4)','for i=1:n'),mode);
  assert(!p.error,JSON.stringify(p.error));assert(!s.error,JSON.stringify(s.error));assert(p.text===s.text,'simulation differs');assert(count>=5,'missing calculation Workers');
@@ -75,14 +75,14 @@ for(const mode of ['debug','fast'])await check(`${mode}: independent local simul
 });
 for(const mode of ['debug','fast'])await check(`${mode}: multiple vector and matrix simulation outputs`,async()=>{
  const fixture=setup();try{
- const source='n=4; Y=zeros(3,n); U=zeros(n,2); M=zeros(4,n); J=zeros(1,n); parfor i=1:n; [Y(:,i),U(i,:),J(i),v]=simulate(i); M(:,i)=v(:); end; disp(Y); disp(U); disp(M); disp(J);\nfunction [y,u,j,m]=simulate(k)\ny=[k;k+1;k+2];\nu=[2*k,3*k];\nj=k^2;\nm=[k,2*k;3*k,4*k];\nend';
+ const source='n=4; Y=zeros(3,n); U=zeros(n,2); M=zeros(4,n); J=zeros(1,n); parfor i=1:n; [Y(:,i),U(i,:),J(i),v]=simular(i); M(:,i)=v(:); end; disp(Y); disp(U); disp(M); disp(J);\nfunction [y,u,j,m]=simular(k)\ny=[k;k+1;k+2];\nu=[2*k,3*k];\nj=k^2;\nm=[k,2*k;3*k,4*k];\nend';
  const p=await fixture.run(source,mode),s=await fixture.run(source.replace('parfor','for'),mode);
  assert(!p.error,JSON.stringify(p.error));assert(!s.error,JSON.stringify(s.error));assert(p.text===s.text,'slice result differs');
  }finally{fixture.session.dispose();}
 });
 for(const mode of ['debug','fast'])await check(`${mode}: batch simulation with multiple vector inputs and outputs`,async()=>{
  const fixture=setup();try{
- const source="N=8; T=20; dt=0.05;\nR=ones(T,N); D=zeros(T,N); P=zeros(2,N); X0=zeros(2,N);\nfor k=1:N\n    R(:,k)=k*ones(T,1);\n    R(11:T,k)=2*k;\n    D(6:T,k)=0.1*k;\n    P(:,k)=[1+0.1*k;0.5+0.05*k];\n    X0(:,k)=[0.1*k;-0.05*k];\nend\nY=zeros(T,N); U=zeros(T,N); X=zeros(2*T,N); J=zeros(1,N);\nparfor (i=1:N, workers=4)\n    [Y(:,i),U(:,i),states,J(i)]=simulate(R(:,i),D(:,i),P(:,i),X0(:,i),dt);\n    X(:,i)=states(:);\nend\ndisp(Y); disp(U); disp(X); disp(J);\nfunction [y,u,xhist,j]=simulate(r,d,p,x,dt)\n    n=length(r);\n    y=zeros(n,1); u=zeros(n,1); xhist=zeros(2,n); j=0;\n    for t=1:n\n        u(t)=p(1)*(r(t)-x(1))-p(2)*x(2);\n        x=x+dt*[x(2);u(t)+d(t)-x(1)];\n        y(t)=x(1);\n        xhist(:,t)=x;\n        j=j+dt*(r(t)-y(t))^2;\n    end\nend";
+ const source="N=8; T=20; dt=0.05;\nR=ones(T,N); D=zeros(T,N); P=zeros(2,N); X0=zeros(2,N);\nfor k=1:N\n    R(:,k)=k*ones(T,1);\n    R(11:T,k)=2*k;\n    D(6:T,k)=0.1*k;\n    P(:,k)=[1+0.1*k;0.5+0.05*k];\n    X0(:,k)=[0.1*k;-0.05*k];\nend\nY=zeros(T,N); U=zeros(T,N); X=zeros(2*T,N); J=zeros(1,N);\nparfor (i=1:N, workers=4)\n    [Y(:,i),U(:,i),states,J(i)]=simular(R(:,i),D(:,i),P(:,i),X0(:,i),dt);\n    X(:,i)=states(:);\nend\ndisp(Y); disp(U); disp(X); disp(J);\nfunction [y,u,xhist,j]=simular(r,d,p,x,dt)\n    n=length(r);\n    y=zeros(n,1); u=zeros(n,1); xhist=zeros(2,n); j=0;\n    for t=1:n\n        u(t)=p(1)*(r(t)-x(1))-p(2)*x(2);\n        x=x+dt*[x(2);u(t)+d(t)-x(1)];\n        y(t)=x(1);\n        xhist(:,t)=x;\n        j=j+dt*(r(t)-y(t))^2;\n    end\nend";
  const before=fixture.workers.length;
  const p=await fixture.run(source,mode),count=fixture.workers.length-before;
  const s=await fixture.run(source.replace('parfor (i=1:N, workers=4)','for i=1:N'),mode);
@@ -91,7 +91,7 @@ for(const mode of ['debug','fast'])await check(`${mode}: batch simulation with m
 });
 for(const mode of ['debug','fast'])await check(mode+': external functions and private helpers on real Workers',async()=>{
  const fixture=setup();try{
- const result=await fixture.run('y=zeros(1,4); parfor i=1:4; y(i)=simulate(i); end; disp(sum(y));',mode,{folder:'proj',files:{'lib/simulate.m':'function y=simulate(x)\ny=helper(x);\nend\nfunction y=helper(x)\ny=x^2+1;\nend'}});
+ const result=await fixture.run('y=zeros(1,4); parfor i=1:4; y(i)=simular(i); end; disp(sum(y));',mode,{folder:'proj',files:{'lib/simular.m':'function y=simular(x)\ny=helper(x);\nend\nfunction y=helper(x)\ny=x^2+1;\nend'}});
  assert(!result.error,JSON.stringify(result.error));assert(Number(result.text.trim())===34,'wrong result');
  }finally{fixture.session.dispose();}
 });
