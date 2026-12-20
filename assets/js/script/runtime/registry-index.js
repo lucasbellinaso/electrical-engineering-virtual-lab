@@ -378,6 +378,10 @@ export const REGISTRY_INDEX = Object.freeze({
     "head",
     "tail",
     "summary",
+    "groupsummary",
+    "join",
+    "rmmissing",
+    "fillmissing",
     "component",
     "ismodel",
     "simulate",
@@ -3770,6 +3774,42 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 1,
       "maxIn": 1,
       "maxOut": 1
+    },
+    "groupsummary": {
+      "name": "groupsummary",
+      "aliases": [],
+      "doc": "Resumo por grupo: groupsummary(T, 'Carga', 'mean', 'Perda_W') dá uma linha por valor de Carga, em ordem crescente, com GroupCount e mean_Perda_W. Métodos: mean, sum, min, max, range, median, std, var, nnz, nummissing (os NaN são ignorados). Um valor ausente na chave forma um grupo no fim ('IncludeMissingGroups', false o tira).",
+      "example": "G = groupsummary(table([1; 1; 2], [10; 20; 30], 'VariableNames', {'g', 'x'}), 'g', 'mean', 'x')",
+      "minIn": 2,
+      "maxIn": 6,
+      "maxOut": 1
+    },
+    "join": {
+      "name": "join",
+      "aliases": [],
+      "doc": "Junta à tabela A as variáveis de B pela chave: join(A, B) usa as variáveis de mesmo nome; 'Keys', 'LeftKeys' e 'RightKeys' escolhem. Mantém a ordem de A; cada chave de A precisa existir em B, e as chaves de B não se repetem.",
+      "example": "C = join(table([2; 1], 'VariableNames', {'id'}), table([1; 2], [10; 20], 'VariableNames', {'id', 'v'}))",
+      "minIn": 2,
+      "maxIn": 6,
+      "maxOut": 1
+    },
+    "rmmissing": {
+      "name": "rmmissing",
+      "aliases": [],
+      "doc": "Tira as linhas com algum ausente (NaN, ou '' numa célula de textos); num vetor, os elementos. 'MinNumMissing', n tira só as com pelo menos n; 'DataVariables' escolhe as variáveis de uma tabela. [Y, tf] = rmmissing(X) dá as linhas tiradas.",
+      "example": "y = rmmissing([1 NaN 3])",
+      "minIn": 1,
+      "maxIn": 5,
+      "maxOut": 2
+    },
+    "fillmissing": {
+      "name": "fillmissing",
+      "aliases": [],
+      "doc": "Preenche os ausentes coluna a coluna: 'constant' v, 'previous', 'next', 'nearest' ou 'linear' (pela posição ou por 'SamplePoints'). 'EndValues' decide as pontas: 'extrap' (padrão), 'none', 'previous', 'next' ou um número. [Y, tf] = fillmissing(...) dá onde foi preenchido.",
+      "example": "y = fillmissing([1 NaN 3], 'linear')",
+      "minIn": 2,
+      "maxIn": 9,
+      "maxOut": 2
     },
     "component": {
       "name": "component",

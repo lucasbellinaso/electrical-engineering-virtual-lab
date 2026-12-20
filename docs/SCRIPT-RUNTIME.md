@@ -130,6 +130,32 @@ summary(Casos)                                 % s = summary(T) devolve uma estr
   nos arquivos enviados, e o resultado volta no pacote de arquivos; o catálogo (`experiments/ai-connection/tools.json`) e a
   orientação da conexão citam as funções de tabela.
 
+### Grupos, junções e ausentes (etapa G)
+
+~~~matlab
+G = groupsummary(Resultados, 'Carga', {'mean', 'max'}, 'Perda_W');   % GroupCount, mean_Perda_W, max_Perda_W
+C = join(Ensaios, Componentes, 'Keys', 'Modelo');                    % as variáveis de Componentes, na ordem de Ensaios
+R = rmmissing(Medidas);                                              % sem as linhas com NaN ou ''
+F = fillmissing(Medidas, 'linear', 'SamplePoints', Medidas.t);       % 'EndValues' decide as pontas
+~~~
+
+- **Ausente:** NaN num número (real ou complexo) e `''` numa célula de textos; lógicos e estruturas nunca são ausentes.
+- **groupsummary:** uma linha por combinação das variáveis de grupo (números ou lógicos de uma coluna, ou textos), na ordem
+  crescente de `sortrows`, com `GroupCount` e uma variável `método_dado` por método (`mean`, `sum`, `min`, `max`, `range`,
+  `median`, `std`, `var`, `nnz`, `nummissing`) e variável de dados (números e lógicos; sem dados, todas as numéricas que não são
+  grupo). Os métodos ignoram os NaN; um grupo só com NaN dá NaN (0 em `sum` e `nnz`). Um valor ausente na chave forma um grupo
+  próprio, no fim; `'IncludeMissingGroups', false` o tira. Uma tabela sem linhas dá zero grupos com o esquema completo.
+- **join:** acrescenta a `A` as variáveis de `B` da linha com a mesma chave, mantendo a ordem e as repetições de `A`. Chave padrão:
+  as variáveis de mesmo nome; `'Keys'`, ou `'LeftKeys'` com `'RightKeys'`, escolhem. Cada chave de `A` precisa existir em `B`,
+  e as de `B` não se repetem; o erro mostra a chave e a linha. Uma variável que não é chave e existe dos dois lados ganha os
+  sufixos `_left` e `_right` (o MATLAB usa os nomes das tabelas).
+- **rmmissing:** tira as linhas com algum ausente (num vetor, os elementos); `'MinNumMissing', n` e `'DataVariables'`. A 2.ª saída
+  marca as linhas tiradas.
+- **fillmissing:** coluna a coluna, `'constant'` v, `'previous'`, `'next'`, `'nearest'` (empate: o seguinte) ou `'linear'` (pela
+  posição ou por `'SamplePoints'`, crescente). `'EndValues'`: `'extrap'` (padrão: o método também nas pontas; `linear` prolonga a
+  reta dos dois pontos mais próximos), `'none'`, `'previous'`, `'next'` ou um número. Texto só com `'constant'` e um texto,
+  `'previous'`, `'next'` e `'nearest'`; complexo é recusado. A 2.ª saída marca o que foi preenchido.
+
 ## Células
 
 ~~~matlab

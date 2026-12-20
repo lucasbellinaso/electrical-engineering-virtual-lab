@@ -238,7 +238,7 @@ function sortrows(args, nargout) {
   return outs;
 }
 
-function pickRows(m, rows) {
+export function pickRows(m, rows) {
   const dst = makeMatrix(rows.length, m.cols, null, m.im ? true : null, m.logical);
   for (let c = 0; c < m.cols; c++) for (let r = 0; r < rows.length; r++) {
     dst.re[c * rows.length + r] = m.re[c * m.rows + rows[r]];
@@ -246,7 +246,7 @@ function pickRows(m, rows) {
   }
   return canon(dst);
 }
-function pickCellRows(c, rows) {
+export function pickCellRows(c, rows) {
   const items = new Array(rows.length * c.cols);
   for (let k = 0; k < c.cols; k++) for (let r = 0; r < rows.length; r++) items[k * rows.length + r] = c.items[k * c.rows + rows[r]];
   return makeCell(rows.length, c.cols, items);

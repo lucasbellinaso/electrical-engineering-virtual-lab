@@ -502,6 +502,10 @@ one('files', 'sortrows', "B = sortrows(table([3; 1; 2], 'VariableNames', {'Perda
 one('files', 'head', "A = head((1:10)', 3)", "as primeiras k linhas (8 se omitido)");
 one('files', 'tail', "A = tail((1:10)', 3)", "as últimas k linhas (8 se omitido)");
 one('files', 'summary', "summary(table([1; 2; NaN]))", "imprime tamanho, tipo, mínimo, mediana, máximo e ausentes de cada variável");
+one('files', 'groupsummary', "G = groupsummary(table([1; 1; 2], [10; 20; 30], 'VariableNames', {'g', 'x'}), 'g', 'mean', 'x')", "uma linha por grupo, com GroupCount e mean_x; NaN ignorado");
+one('files', 'join', "C = join(table([2; 1], 'VariableNames', {'id'}), table([1; 2], [10; 20], 'VariableNames', {'id', 'v'}))", "as variáveis da direita pela chave, na ordem da esquerda");
+one('files', 'rmmissing', "y = rmmissing([1 NaN 3])", "tira as linhas (ou elementos) com ausentes");
+one('files', 'fillmissing', "y = fillmissing([1 NaN 3], 'linear')", "preenche os ausentes pelo método; EndValues decide as pontas");
 one('logic', 'isstruct', "flag = isstruct(struct('a', 1))", 'verdadeiro se o valor é uma estrutura (ou um array de estruturas)');
 one('logic', 'isfield', "flag = isfield(struct('a', 1), 'a')", 'verdadeiro se a estrutura tem o campo; falso se o valor não é estrutura');
 def('control', 'simulate', [

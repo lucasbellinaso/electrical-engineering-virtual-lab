@@ -79,7 +79,7 @@ const KNOWN_RULE_MISMATCHES = [];
  */
 const KNOWN_METADATA_MISMATCHES = [];
 /** Registry functions that never succeed with the generated arguments (need structured arguments, see the note). */
-const KNOWN_UNCOVERED = ['lqe', 'dlqe', 'pq', 'cell2mat', 'table2struct', 'struct2table', 'summary']; // lqe(A, G, C, Q, R) needs positive (semi)definite Q and R: random matrices are always rejected; pq(t, v, i, f1) needs t, v, i of the same length spanning at least one whole 200 ms window (covered by tests/script-analysis-functions.test.mjs); cell2mat takes a cell, which the type harness does not generate (covered by tests/script-table-cells.test.mjs); table2struct, struct2table and summary take a table or a struct, which it does not generate either (covered by tests/script-table-io.test.mjs and tests/script-table-sweep.test.mjs)
+const KNOWN_UNCOVERED = ['lqe', 'dlqe', 'pq', 'cell2mat', 'table2struct', 'struct2table', 'summary', 'groupsummary', 'join', 'fillmissing']; // lqe(A, G, C, Q, R) needs positive (semi)definite Q and R: random matrices are always rejected; pq(t, v, i, f1) needs t, v, i of the same length spanning at least one whole 200 ms window (covered by tests/script-analysis-functions.test.mjs); cell2mat takes a cell, which the type harness does not generate (covered by tests/script-table-cells.test.mjs); table2struct, struct2table, summary, groupsummary and join take a table or a struct, which it does not generate either, and fillmissing needs a method name as its 2nd argument (covered by tests/script-table-io.test.mjs, tests/script-table-sweep.test.mjs and tests/script-table-group.test.mjs)
 
 /**
  * Calls that used to never return (core/matrix.js expm: s = ceil(log2(nrm / 0.5)) + 1 was Infinity for a 1-norm above ~9e307).
@@ -556,6 +556,8 @@ const FUNCTION_SPECS = {
   // head(A, k), tail(A, k): k rows of A (all of them if A is shorter), so the shape follows the VALUE of k.
   head: { variants: [{ args: [ANY], shapeFree: true }, { args: [ANY, DIM], shapeFree: true }] },
   tail: { variants: [{ args: [ANY], shapeFree: true }, { args: [ANY, DIM], shapeFree: true }] },
+  // rmmissing removes the rows with missing values and fillmissing may fill all or none: the shape and class follow the VALUES.
+  rmmissing: { variants: [{ args: [ANY], shapeFree: true, nargouts: [1, 2] }] },
   circshift: { variants: [{ args: [ANY, DIM] }, { args: [ANY, DIM, DIM] }] },
   // ---- argument roles that need a spec ------------------------------------------------------------
   // Window length n: the shape follows the VALUE of n (the n-point window is a column of length n).
