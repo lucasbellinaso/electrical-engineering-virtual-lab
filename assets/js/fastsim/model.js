@@ -558,7 +558,6 @@ const PV_ERRORS = { invalid: 'parâmetros inválidos (todos devem ser números f
   coefficients: 'coeficientes fora da faixa (alpha de 0 a 1 %/°C, beta de −2 a 0 %/°C)', cells: 'cells deve ser inteiro de 1 a 300', environment: 'G deve estar em 0–1400 W/m² e T em −40–100 °C',
   array: 'Ns e Np devem ser inteiros de 1 a 100', fit: 'o ajuste De Soto não convergiu para estes dados de catálogo', iec: 'as equações IEC não têm solução para estes dados', curve: 'a curva I–V não é finita ou monótona para estes dados' };
 const PV_GMIN = 1e-9;
-const PV_MAX_SWITCH_ITER = 60;
 
 /* ----------------------------- tabelas PWL (elementos não lineares) ----------------------------- */
 /** Amostra `f` em n+1 pontos uniformes de [lo, hi] (n segmentos). */
@@ -748,9 +747,6 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const v = validateFlat(flat);
   if (!v.ok) throw new Error(`fastsim: modelo inválido: ${v.errors.join('; ')}`);
   const sim = { ...DEFAULT_SIM, ...flat.simulation };
-  // A photovoltaic curve goes from flat (current source) to steep (diode) within a few segments: the piecewise-linear iteration needs more segment changes than the
-  // general default. An explicit maxSwitchIter in the model always wins.
-  if ((flat.simulation?.maxSwitchIter ?? DEFAULT_SIM.maxSwitchIter) === DEFAULT_SIM.maxSwitchIter && flat.components.some((c) => c.type === 'pv_generator' || c.type === 'pv_generatorc')) sim.maxSwitchIter = PV_MAX_SWITCH_ITER;
   const warnings = [...pr.warnings];
   const comps = new Map();
   for (const c of flat.components) {

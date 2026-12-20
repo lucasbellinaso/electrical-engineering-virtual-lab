@@ -464,6 +464,7 @@ export function createNetwork(spec) {
     sealed = true;
     const cacheLimit = Math.max(1, opts.cacheLimit ?? 4096);
     const maxSwitchIter = Math.max(1, opts.maxSwitchIter ?? 8);
+    const CAREFUL_FROM = 4, CAREFUL_MAX = 1500;
     const tolI = opts.diodeTolI ?? 1e-12, tolV = opts.diodeTolV ?? 1e-9;
     const ny = outputs.length, nb = nu + 1;
     // Produto Ad·x + Bd·[u;1] em WebAssembly quando initKernels() ativou o módulo (core/wasm-kernels.js); resultado idêntico
@@ -511,25 +512,34 @@ export function createNetwork(spec) {
       return e;
     }
     /** Conta (e, se apply, aplica) segmentos de NR cuja tensão y saiu do segmento ativo. */
-    function flipNR(y, apply) {
+    // Careful mode (see CAREFUL_FROM): a solution at a vertex of the piecewise-linear curve (an operating point exactly at a segment boundary, or a diode at its
+    // knee) is inconsistent for both adjacent segments (diode states): each one says "the other". The exchange that undoes the previous one is a ping-pong, and the
+    // state is accepted as is: the residual is the difference between the two adjacent lines at the vertex (of the order of the segment tolerance).
+    const nrPrev = new Int32Array(nNR || 1).fill(-1), dioPrev = new Int8Array(ndio || 1).fill(-1);
+    const resetCareful = () => { nrPrev.fill(-1); dioPrev.fill(-1); };
+    function flipNR(y, apply, single = false) {
       let flips = 0;
       for (let k = 0; k < nNR; k++) {
-        const r = nrOut[k], ns = locateSegment(r.tbl, y[r.volt], segState[r.si]);
-        if (ns !== segState[r.si]) { flips++; if (!apply) inconsistency = `${segEls[r.si].el.id}: segmento NR inconsistente`; if (apply) { segState[r.si] = ns; segSt.switches++; } }
+        const r = nrOut[k], cur = segState[r.si], target = locateSegment(r.tbl, y[r.volt], cur);
+        if (target === cur) continue;
+        const to = single ? cur + Math.sign(target - cur) : target;
+        if (single && to === nrPrev[k]) continue;   // ping-pong: vertex solution
+        flips++; if (!apply) inconsistency = `${segEls[r.si].el.id}: segmento NR inconsistente`;
+        if (apply) { if (single) nrPrev[k] = cur; segState[r.si] = to; segSt.switches++; if (single) return flips; }
       }
       return flips;
     }
     /** Conta (e, se apply, aplica) diodos e segmentos de NR inconsistentes em y; NR só é verificado no fim do passo (`atEnd`). */
     // With gate asserted an SCR may establish current below Ih; without gate it must be latched.
     const turnOffCurrent = (d) => d.thy >= 0 && gateThy[d.thy] ? 0 : d.ih;
-    function flipDiodes(y, apply, atEnd) {
+    function flipDiodes(y, apply, atEnd, single = false) {
       let flips = 0;
       for (let k = 0; k < ndio; k++) {
         const d = dioOut[k];
         if (d.sw >= 0 && swNorm[d.sw]) continue;
         if (atEnd && dForce[k] >= 0) continue;   // cruzou zero no fim deste trecho encurtado: o novo estado vale a partir do próximo trecho
-        if (diodeStates[k]) { if (d.sign * y[d.cur] < turnOffCurrent(d) - tolI) { flips++; if (!apply) inconsistency = `${dioList[k].id}: corrente abaixo do limite`; if (apply) diodeStates[k] = 0; } }
-        else if (d.sign * y[d.volt] > dvf[k] + tolV && (d.thy < 0 || gateThy[d.thy])) { flips++; if (!apply) inconsistency = `${dioList[k].id}: tensão acima de Vf`; if (apply) diodeStates[k] = 1; }
+        if (diodeStates[k]) { if (d.sign * y[d.cur] < turnOffCurrent(d) - tolI && !(single && dioPrev[k] === 0)) { flips++; if (!apply) inconsistency = `${dioList[k].id}: corrente abaixo do limite`; if (apply) { if (single) dioPrev[k] = 1; diodeStates[k] = 0; } if (apply && single) return flips; } }
+        else if (d.sign * y[d.volt] > dvf[k] + tolV && (d.thy < 0 || gateThy[d.thy]) && !(single && dioPrev[k] === 1)) { flips++; if (!apply) inconsistency = `${dioList[k].id}: tensão acima de Vf`; if (apply) { if (single) dioPrev[k] = 0; diodeStates[k] = 1; } if (apply && single) return flips; }
       }
       if (atEnd && nNR) flips += flipNR(y, apply);
       return flips;
@@ -645,9 +655,17 @@ export function createNetwork(spec) {
           it++;
           t = lookup();
           if (ndio || hook) {
-            if (hookAll) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
-            if (ndio && flipDiodes(y0, it < maxSwitchIter, false)) {
-              if (it >= maxSwitchIter) throw convergenceError(`início do subpasso t=${dt * start / nq} s`, dt * start / nq);
+            // After CAREFUL_FROM iterations the diode / NR state is solved jointly, one change per iteration in a fixed order (diodes, then NR segments): the
+            // least-index exchange rule of principal pivoting, which terminates for monotone networks where simultaneous changes cycle.
+            if (it === CAREFUL_FROM + 1) resetCareful();
+            const careful = it > CAREFUL_FROM && nNR > 0, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
+            if (hookAll || careful) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
+            if (ndio && flipDiodes(y0, it < lim, false, careful)) {
+              if (it >= lim) throw convergenceError(`início do subpasso t=${dt * start / nq} s`, dt * start / nq);
+              continue;
+            }
+            if (careful && flipNR(y0, it < lim, true)) {
+              if (it >= lim) throw convergenceError(`início do subpasso t=${dt * start / nq} s`, dt * start / nq);
               continue;
             }
           }
@@ -693,8 +711,10 @@ export function createNetwork(spec) {
           }
           // The diode state was consistent at the beginning. Any subsequent
           // crossing left after event localization belongs to the next interval.
-          if (!nNR || !flipNR(y1, it < maxSwitchIter)) break;
-          if (it >= maxSwitchIter) throw convergenceError(`fim do subpasso t=${dt * (start + mm) / nq} s`, dt * (start + mm) / nq);
+          { if (it === CAREFUL_FROM + 1) resetCareful();
+            const careful = it > CAREFUL_FROM, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
+            if (!nNR || !flipNR(y1, it < lim, careful)) break;
+            if (it >= lim) throw convergenceError(`fim do subpasso t=${dt * (start + mm) / nq} s`, dt * (start + mm) / nq); }
         }
         itTot += it;
         if (again) { again = false; continue; }
@@ -943,9 +963,15 @@ export function createNetwork(spec) {
           t = lookup();
           // consistência no início do passo (x conhecido): detecta diodos que devem comutar numa transição rígida
           if (ndio) {
-            evalRows(t, xs, u, y0);
-            if (flipDiodes(y0, it < maxSwitchIter, false)) {
-              if (it >= maxSwitchIter) throw convergenceError('início do passo');
+            if (it === CAREFUL_FROM + 1) resetCareful();
+            const careful = it > CAREFUL_FROM && nNR > 0, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
+            if (careful) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
+            if (flipDiodes(y0, it < lim, false, careful)) {
+              if (it >= lim) throw convergenceError('início do passo');
+              continue;
+            }
+            if (careful && flipNR(y0, it < lim, true)) {
+              if (it >= lim) throw convergenceError('início do passo');
               continue;
             }
           }
@@ -962,8 +988,10 @@ export function createNetwork(spec) {
           // consistência no fim do passo
           // Without event localization the diode transition is sampled at the
           // next boundary. Retrying with its end state can invalidate the start.
-          if (!nNR || !flipNR(ys, it < maxSwitchIter)) break;
-          if (it >= maxSwitchIter) throw convergenceError('fim do passo', dt);
+          { if (it === CAREFUL_FROM + 1) resetCareful();
+            const careful = it > CAREFUL_FROM, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
+            if (!nNR || !flipNR(ys, it < lim, careful)) break;
+            if (it >= lim) throw convergenceError('fim do passo', dt); }
         }
         if (hook) { if (hookAll) evalOut(t, xs, u, y0); else if (!ndio) evalRows(t, xs, u, y0); hook(dt, y0, ys, swNorm, 0); }
         it += settleBoundary(u, ys, dt);
@@ -1085,8 +1113,10 @@ export function createNetwork(spec) {
           if (nss) selectStateSegs(x);
           for (let it = 1; ; it++) {
             evalOut(lookup(), x, u, out);
-            if (!nNR || !flipNR(out, it < maxSwitchIter)) break;
-            if (it >= maxSwitchIter) throw convergenceError('saída');
+          { if (it === CAREFUL_FROM + 1) resetCareful();
+            const careful = it > CAREFUL_FROM, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
+            if (!nNR || !flipNR(out, it < lim, careful)) break;
+            if (it >= lim) throw convergenceError('saída'); }
           }
           return out;
         }
