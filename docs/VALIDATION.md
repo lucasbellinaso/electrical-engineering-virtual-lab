@@ -30,6 +30,7 @@ Nova amostra de compatibilidade com arquivos SPICE da Diodes Inc.: [resultados e
 | Template RC | seção abaixo | solução analítica de primeira ordem |
 | Tiristor RL e retificador de 12 pulsos | [evidências parciais](../scripts/validation/fastsim-rectifier-12-pulse/README.md) | solução analítica para um SCR RL; comparação externa completa do retificador pendente |
 | RC/RL/RLC | [linear-circuits.md](validation/linear-circuits.md) | comparação analítica, energia e convergência |
+| Fast Sim: transformador k = 1, IGBT convencional, resistências parasitas e corrente do indutor (auditoria #543) | [fastsim-auditoria-543.md](validation/fastsim-auditoria-543.md) | formas fechadas, redes independentes e balanços de energia; trifásico só por regressão; `Err` e comparação externa pendentes; a auditoria #316 é separada |
 | Nodal resistivo | [nodal-analysis.md](validation/nodal-analysis.md) | soluções conhecidas, KCL e potência |
 | Nodal fasorial | [nodal-analysis-ac.md](validation/nodal-analysis-ac.md) | fasores analíticos, ressonância e potência complexa |
 | BJT Gummel–Poon transitório | [xyce-opampal-transient/results.md](validation/benchmarks/xyce-opampal-transient/results.md) | deck original OPAMPAL, XyceNF 7.10.0 e Node; similaridade, correlação e erros agregados; um deck, sem equivalência geral |
