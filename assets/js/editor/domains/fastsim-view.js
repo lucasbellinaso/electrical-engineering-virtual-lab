@@ -29,6 +29,15 @@ const shaft = ({path}, d) => { path(d, {stroke: '#9aa0a6', 'stroke-width': 6, 's
 
 const controlPins = ({path, text}, y) => { path(`M10 ${y}v-8M30 ${y}v-8M50 ${y}v-8`); text('A', 10, y - 15, 9); text('f', 30, y - 15, 9); text('φ', 50, y - 15, 9); };
 
+/** PV generator body (40 x 80): upright rounded rectangle 10..70 with a triangle pointing down inside it (its base is the top edge); terminals at the middle of the top (p, `+`)
+ *  and bottom (n). The input variant adds the pins G and T on the left edge. */
+const pvSymbol = ({path, add, text}, inputs) => {
+  add('rect', {x: 0, y: 10, width: 40, height: 60, rx: BLOCK_RX});
+  path('M20 0V10M20 70V80M3 13L20 34L37 13');
+  text('+', 28, 6, 10);
+  if (inputs) { path('M0 40H8M0 60H8'); text('G', 14, 40, 8); text('T', 14, 60, 8); }
+};
+
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (doc, tag, attrs = {}) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
 
@@ -261,6 +270,9 @@ const DRAW = {
     shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 50H${edge(50)}`); add('circle', {...dot([cx, cy], r)});
     text('M', cx, cy - 6, 13); text('DC', cx, cy + 9, 10);
   },
+  // PV generator: a rectangle (the module) with a triangle on top (the sun's roof); terminals on the sides, `+` on the pin p. With inputs (G, T) two pins leave the bottom edge.
+  pv_generator: (g) => pvSymbol(g, false),
+  pv_generatorc: (g) => pvSymbol(g, true),
   pmsm: (g) => {
     const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);

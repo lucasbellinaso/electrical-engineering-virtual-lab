@@ -484,6 +484,10 @@ def('construction', 'struct', [
   ['cfg.Kp = 10; cfg.planta.tau = 0.5', 'atribuir por ponto cria a estrutura e os campos, também aninhados'],
   ['v(3).a = 1', 'array de estruturas 1×N: os elementos novos ficam com os campos vazios ([])'],
 ]);
+one('construction', "table", "T = table([1;2], [3;4])", "Agrupa variáveis de mesma altura. Use table(L,C) ou table(L,C,'VariableNames',{'x','y'}). Consulte T.Properties.VariableNames e filtre com T(T.x>0,:).");
+one('construction', "height", "n = height(table([1;2]))", "Número de linhas.");
+one('construction', "width", "n = width(table([1 2]))", "Número de variáveis da tabela ou colunas da matriz.");
+one('construction', "istable", "flag = istable(table(1))", "Verdadeiro se o valor é uma tabela.");
 one('logic', 'isstruct', "flag = isstruct(struct('a', 1))", 'verdadeiro se o valor é uma estrutura (ou um array de estruturas)');
 one('logic', 'isfield', "flag = isfield(struct('a', 1), 'a')", 'verdadeiro se a estrutura tem o campo; falso se o valor não é estrutura');
 def('control', 'simulate', [

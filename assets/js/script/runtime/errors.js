@@ -103,6 +103,10 @@ export const RUNTIME_MESSAGES_PT = {
   structMismatch: (p) => `As estruturas têm campos diferentes (${p.a || 'nenhum'} e ${p.b || 'nenhum'}); todos os elementos de um array de estruturas têm os mesmos campos.`,
   structShape: () => 'Arrays de estruturas são vetores linha (1×N) nesta versão; use um índice só, s(k), ou s(1, k).',
   structAssignValue: (p) => `s(k) = valor pede uma estrutura, ou [] para remover elementos; o valor é ${p.type}.`,
+  tableNames: () => "Use nomes válidos e únicos, um por variável. Properties é reservado.",
+  tableHeight: () => "As variáveis devem ter a mesma altura.",
+  tableSchema: () => "Verifique os nomes, a ordem, os tipos e as larguras das variáveis. Use colunas numéricas ou lógicas.",
+  tableIndex: () => "Use dois índices, T(linhas,variáveis).",
   structArgs: () => "struct precisa de pares nome, valor, por exemplo struct('a', 1, 'b', 'texto').",
   // ---- fim estruturas ----
   // ---- modelos .evlm (fn-evlm.js) ----

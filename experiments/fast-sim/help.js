@@ -123,6 +123,15 @@ function examplesBlock(list) {
   return wrap;
 }
 /** Pontos ainda não confirmados no código (rascunho): ficam visíveis para a revisão. */
+/** Mini aplicativos do EEVL que uma página pode indicar (campo `apps` do JSON, lista de chaves); caminhos relativos à página de ajuda. */
+const APP_PATHS = { photovoltaic: '../../simulators/renewable-energy/photovoltaic/index.html' };
+function appsBlock(keys) {
+  const list = (keys || []).filter((k) => APP_PATHS[k]);
+  if (!list.length) return null;
+  const p = el('p', { className: 'h-related' }, `${tr('helpApps')}: `);
+  list.forEach((k, i) => { if (i) p.append(', '); p.append(el('a', { href: APP_PATHS[k], text: tr(`helpApp_${k}`) })); });
+  return p;
+}
 function todoBlock(list) {
   if (!list?.length) return null;
   return el('div', { className: 'h-todo' }, el('h4', { text: tr('helpTodo') }), renderBlock({ k: 'ul', items: list }, {}));
@@ -238,6 +247,8 @@ function componentArticle(page) {
     });
     art.append(p);
   }
+  const apps = appsBlock(content.apps);
+  if (apps) art.append(apps);
   const refs = referencesOf(content);
   if (refs.length) art.append(referencesBlock(refs));
   const todo = todoBlock(content.todo);

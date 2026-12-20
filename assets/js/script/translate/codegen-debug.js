@@ -42,7 +42,7 @@ export const EMITTED_RT = Object.freeze(new Set([
   ...Object.values(BINARY), 'uminus', 'uplus', 'not', 'ctranspose', 'transpose',
   'COLON', 'argCheck', 'atLine', 'enterFrame', 'leaveFrame', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
   'callAsync', 'callSteps', 'checkSwitch', 'colon', 'forRange', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
-  'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
+  'nameList', 'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
   'peekPath', 'persistFirst', 'persistLoad', 'persistSave', 'setPath', 'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
 ]));
 
@@ -133,6 +133,10 @@ export class Gen {
   // ---- expressões ----------------------------------------------------------------------------------
   /** Chamada do registro: nargout 0 = instrução (callStmt); literal >= 1 = valor; dinâmico (anônima) = callAuto. */
   regCall(name, argsJs, nargoutJs, argNodes) {
+    if (name === 'table' && argNodes) {
+      const hints = argNodes.map(a => a.type === 'Ident' && this.info.ident.get(a) === 'var' ? a.name : null);
+      return `rt.callFunction("table", ${argsJs}, ${nargoutJs}, ${JSON.stringify(hints)})`;
+    }
     // simulate/validate (async.js): a chamada devolve uma promessa; a depuração espera com yield, o rápido com await
     if (ASYNC_FUNCTIONS.has(name)) return `(${this.fnKeyword === 'function' ? 'await' : 'yield'} rt.callAsync(${str(name)}, ${argsJs}, ${nargoutJs}, io))`;
     // fminsearch, fminbnd, fzero: na depuração sempre pelo caminho que espera, para a função objetivo poder rodar uma simulação
@@ -222,6 +226,7 @@ export class Gen {
       }
       case 'Postfix': return `rt.${n.operator === "'" ? 'ctranspose' : 'transpose'}(${this.expr(n.operand)})`;
       case 'Matrix': {
+        if (n.variableNames) return `rt.nameList([${n.rows[0].map((a) => this.expr(a)).join(', ')}])`;
         const rows = n.rows.filter((r) => r.length > 0).map((r) => `rt.horzcat(${r.map((e) => this.expr(e)).join(', ')})`);
         if (rows.length === 0) return 'rt.empty()';
         return rows.length === 1 ? rows[0] : `rt.vertcat(${rows.join(', ')})`;

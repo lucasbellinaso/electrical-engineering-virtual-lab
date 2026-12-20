@@ -3,6 +3,10 @@
 // Módulo ES sem imports, para que help.html não carregue o runtime. Regenerar: node scripts/build-help-index.mjs
 export const REGISTRY_INDEX = Object.freeze({
   "names": [
+    "table",
+    "height",
+    "width",
+    "istable",
     "zeros",
     "ones",
     "eye",
@@ -366,6 +370,42 @@ export const REGISTRY_INDEX = Object.freeze({
     "validate"
   ],
   "entries": {
+    "table": {
+      "name": "table",
+      "aliases": [],
+      "doc": "Agrupa variáveis de mesma altura. Use table(L,C) ou table(L,C,'VariableNames',{'x','y'}). Consulte T.Properties.VariableNames e filtre com T(T.x>0,:).",
+      "example": "T = table([1;2], [3;4])",
+      "minIn": 0,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "height": {
+      "name": "height",
+      "aliases": [],
+      "doc": "Número de linhas.",
+      "example": "n = height(table([1;2]))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "width": {
+      "name": "width",
+      "aliases": [],
+      "doc": "Número de variáveis da tabela ou colunas da matriz.",
+      "example": "n = width(table([1 2]))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "istable": {
+      "name": "istable",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é uma tabela.",
+      "example": "flag = istable(table(1))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
     "zeros": {
       "name": "zeros",
       "aliases": [],

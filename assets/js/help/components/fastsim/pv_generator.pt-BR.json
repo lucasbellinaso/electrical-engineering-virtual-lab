@@ -1,0 +1,199 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "pv_generator",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Arranjo fotovoltaico (módulo ou arranjo de módulos)",
+  "summary": "Módulo ou arranjo fotovoltaico de $N_s$ módulos em série e $N_p$ ramos em paralelo, com os mesmos dados de catálogo e os mesmos dois modelos do aplicativo de painel fotovoltaico: um diodo com ajuste De Soto ou as equações IEC 62891 fornecidas. O terminal $p$ (em cima) fornece corrente ao circuito. Irradiância e temperatura da célula são parâmetros ou entradas de sinal.",
+  "selector": {
+    "kind": "family",
+    "key": "conditions",
+    "note": "Menu «Tipo» do inspetor: «G e T nos parâmetros» (tipo pv_generator) ou «Entradas G e T» (tipo pv_generatorc). Trocar converte o componente e mantém os fios dos dois primeiros pinos (p, n)."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo (em cima). O gerador fornece a corrente $I$ saindo por $p$ e voltando por $n$ (convenção de gerador); a tensão é $V = v_p - v_n$.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo (embaixo). Com a opção de medida `i` do inspetor, a corrente medida vai de p para n dentro do componente e por isso sai negativa quando o painel gera.",
+      "example": "n=0"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "V = N_s\\, v, \\qquad I = N_p\\, i",
+      "text": "O arranjo tem módulos idênticos, com a mesma irradiância e a mesma temperatura de célula. Arranjos desiguais (irradiâncias, temperaturas ou dados diferentes, fileiras de tamanhos diferentes, sombreamento parcial) são feitos com componentes independentes ligados por fios; os diodos de bypass (ânodo em $n$, cátodo em $p$) e de bloqueio (em série com a fileira) são o componente `diode` comum, não fazem parte do modelo. $v$ e $i$ são a tensão e a corrente de um módulo."
+    },
+    {
+      "tex": "P = V\\,I \\;>\\; 0 \\text{ gera}, \\qquad P<0 \\text{ absorve}",
+      "text": "Convenção: a corrente positiva sai do terminal $p$ (+). O terminal vale em qualquer tensão e corrente, sem limitar a corrente a zero acima de $V_{oc}$ nem a tensão a zero acima de $I_{sc}$: $V>V_{oc}$ é corrente reversa (o módulo absorve, como o diodo da junção) e $I>I_{sc}$ força tensão reversa (também absorve). A ruptura por avalanche não é modelada."
+    },
+    {
+      "tex": "I(V) = D(V_{oc}) - D(V), \\quad V > V_{oc}",
+      "text": "Modelo `iec` acima de $V_{oc}$: **extensão do EEVL, não prevista na norma**. $D$ é o diodo no escuro com $R_s$ finita (parâmetros de referência de $G=0$ do ajuste De Soto dos mesmos dados). A corrente é contínua em $V_{oc}$ e em $G\\to 0$, monótona em $V$; em $G$ só onde $V_{oc}(G)$ é monótono (no IEC, $V_{oc}$ tem um máximo perto de 790 W/m² a 25 °C com os dados padrão, propriedade da expressão da norma), e a condutância diferencial fica limitada por $1/R_s$. Dentro de $0\\le V\\le V_{oc}$ valem as equações IEC; abaixo de zero, $R_d$. Com $G=0$ o módulo é o diodo intrínseco (conduz no escuro)."
+    }
+  ],
+  "variations": {
+    "internal": {
+      "type": "pv_generator",
+      "label": "G e T nos parâmetros (pv_generator)",
+      "summary": "Irradiância $G$ e temperatura da célula $T$ são parâmetros (número ou expressão do EEVL Scripts, avaliada depois do `init`) e valem durante toda a simulação.",
+      "params": {
+        "G": {
+          "text": "Irradiância efetiva no plano do módulo, de 0 a 1400 W/m². Com 0 o painel se comporta como um diodo no escuro.",
+          "example": "1000"
+        },
+        "T": {
+          "text": "Temperatura da célula (não a do ambiente), de −40 a 100 °C.",
+          "example": "25"
+        }
+      },
+      "examples": [
+        {
+          "title": "Painel com carga resistiva",
+          "text": "Um módulo com os valores padrão, a 800 W/m² e 40 °C, alimentando 3 Ω. A tensão em regime é o ponto de cruzamento da curva I-V com a reta $V/R$.",
+          "code": "PV1 = pv_generator(p=a, n=0, G=800, T=40)\nR1 = resistor(p=a, n=0, R=3)\nVM = voltmeter(p=a, v=va, grounded=1)"
+        }
+      ],
+      "notes": [
+        "G e T não mudam no tempo. Para uma variação de irradiância ou de temperatura, use a variação com entradas."
+      ]
+    },
+    "inputs": {
+      "type": "pv_generatorc",
+      "label": "Entradas G e T (pv_generatorc)",
+      "summary": "Irradiância e temperatura da célula entram por dois pinos de sinal e podem variar durante a simulação (nuvem passando, aquecimento do módulo).",
+      "ports": [
+        {
+          "id": "G",
+          "kind": "sinal (entrada)",
+          "var": "real escalar",
+          "unit": "W/m²",
+          "text": "Irradiância efetiva. Deve estar ligada a uma fonte de sinal. Valores fora de 0–1400 W/m² são limitados a essa faixa.",
+          "example": "G=g"
+        },
+        {
+          "id": "T",
+          "kind": "sinal (entrada)",
+          "var": "real escalar",
+          "unit": "°C",
+          "text": "Temperatura da célula. Deve estar ligada a uma fonte de sinal. Valores fora de −40–100 °C são limitados a essa faixa.",
+          "example": "T=tc"
+        }
+      ],
+      "equations": [
+        {
+          "tex": "\\Delta G = 5\\ \\mathrm{W/m^2}, \\qquad \\Delta T = 0{,}5\\ ^\\circ\\mathrm{C}",
+          "text": "A curva $i(v)$ usada é a das condições do início do passo, arredondadas ao centro de uma faixa relativa de 0,5 % em G (0,05 W/m² perto de zero, 3 W/m² em 600 W/m²) e de 0,2 °C em T. A curva de cada faixa é calculada com o modelo exato (sem interpolação) na primeira vez em que a faixa aparece e fica num cache limitado de 512 curvas. O arredondamento causa erro de $P_{mp}$ abaixo de 0,35 % de 12 a 1400 W/m²."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Degrau de irradiância",
+          "text": "Irradiância cai de 1000 para 400 W/m² em 10 ms, com a temperatura fixa em 25 °C.",
+          "code": "PV1 = pv_generatorc(p=a, n=0, G=g, T=tc)\nR1 = resistor(p=a, n=0, R=3)\nGS = step(y=g, t0=0.01, before=1000, after=400)\nTS = constant(y=tc, value=25)"
+        }
+      ],
+      "notes": [
+        "As duas entradas são obrigatórias: com um pino aberto a simulação não começa.",
+        "O custo da primeira vez de cada faixa é de cerca de 1,5 ms (De Soto) ou 0,2 ms (IEC); depois disso a curva vem do cache."
+      ],
+      "params": {}
+    }
+  },
+  "common": {
+    "params": {
+      "pvModel": {
+        "text": "Modelo da curva: `desoto` (um diodo, cinco parâmetros ajustados aos pontos de catálogo e ao coeficiente de tensão, com as correções de irradiância e temperatura de De Soto) ou `iec` (as equações de IEC 62891 fornecidas, com fatores de forma do catálogo; a identificação não declara conformidade com a norma).",
+        "example": "desoto"
+      },
+      "Voc": {
+        "text": "Tensão de circuito aberto de um módulo em STC (1000 W/m², 25 °C). Maior que Vmp.",
+        "example": "49.5"
+      },
+      "Isc": {
+        "text": "Corrente de curto-circuito de um módulo em STC. Maior que Imp.",
+        "example": "13.9"
+      },
+      "Vmp": {
+        "text": "Tensão no ponto de máxima potência em STC, entre 0 e Voc.",
+        "example": "41.5"
+      },
+      "Imp": {
+        "text": "Corrente no ponto de máxima potência em STC, entre 0 e Isc.",
+        "example": "13"
+      },
+      "alpha": {
+        "text": "Coeficiente de temperatura da corrente de curto-circuito, em %/°C (de 0 a 1).",
+        "example": "0.045"
+      },
+      "beta": {
+        "text": "Coeficiente de temperatura da tensão de circuito aberto, em %/°C (de −2 a 0).",
+        "example": "-0.275"
+      },
+      "cells": {
+        "text": "Número de células em série do módulo (inteiro de 1 a 300). Nos módulos de meias-células use o número efetivo, metade do físico. Usado só no modelo De Soto.",
+        "example": "72"
+      },
+      "Ns": {
+        "text": "Módulos em série no arranjo (inteiro de 1 a 100). Multiplica a tensão.",
+        "example": "1"
+      },
+      "Np": {
+        "text": "Ramos em paralelo no arranjo (inteiro de 1 a 100). Multiplica a corrente.",
+        "example": "1"
+      },
+      "Rd": {
+        "text": "Resistência usada só no modelo IEC, fora do quadrante gerador: para $v \\le 0$, $i = I_{sc} - v/R_d$ (acima de $V_{oc}$ vale a extensão do diodo no escuro descrita nas equações, sem parâmetro novo). Não existe no modelo De Soto, onde a corrente reversa vem de $R_{sh}$.",
+        "example": "1"
+      }
+    },
+    "equations": [
+      {
+        "tex": "i = I_L - I_o\\left(e^{(v + i R_s)/a} - 1\\right) - \\frac{v + i R_s}{R_{sh}}",
+        "text": "Modelo `desoto`, para um módulo. $I_L$, $I_o$, $a$, $R_s$ e $R_{sh}$ saem de um ajuste não linear (`fsolve` compartilhado) aos quatro pontos de catálogo (curto-circuito, circuito aberto, máxima potência e a condição de $dP/dV = 0$) e ao coeficiente de tensão. O ajuste é feito uma vez, ao montar o modelo, e falha com mensagem para dados inconsistentes."
+      },
+      {
+        "tex": "I_L = \\frac{G}{1000}\\left[I_{L,ref} + \\alpha_I (T - 25)\\right],\\quad a = a_{ref}\\frac{T_K}{298{,}15},\\quad R_{sh} = \\frac{R_{sh,ref}}{G/1000}",
+        "text": "Correções de De Soto (as mesmas de `pvlib.pvsystem.calcparams_desoto`). $I_o$ cresce com $T_K^3$ e com a variação da banda proibida do silício. Com $G = 0$ a $R_{sh}$ é limitada (G mínimo de 1 W/m²) e o painel é um diodo no escuro."
+      },
+      {
+        "tex": "i = I_{sc} + I_o - I_o\\, e^{\\,v/(V_s\\, c_{aq})},\\qquad v \\le 0:\\ i = I_{sc} - v/R_d",
+        "text": "Modelo `iec`, para um módulo. $I_{sc}$, $V_s$ e $I_o$ dependem de $G$ e $T$ pelas expressões fornecidas (coeficientes `alpha` e `beta`), e $c_{aq}$ vem dos fatores de forma de tensão e de corrente do catálogo. É um ajuste empírico: não garante reproduzir exatamente os valores de STC."
+      },
+      {
+        "tex": "i_{abs}(v) = -N_p\\, i\\!\\left(v/N_s\\right)",
+        "text": "Implementação: o painel é um resistor não linear linear por partes cuja corrente absorvida é $-I$, tabelada em 480 pontos uniformes de 0 a $1{,}25\\,V_{oc}$ (o maior $V_{oc}$ possível, em 1400 W/m² e −40 °C) mais quatro pontos negativos; fora da tabela a curva é extrapolada linearmente. Onde a corrente absorvida passa de 3 vezes a corrente de curto-circuito máxima, a exponencial do diodo deixa de ser seguida e a curva continua em reta com a inclinação do último trecho (nunca horizontal, o que faria a solução oscilar). Soma-se uma condutância mínima de $10^{-9}$ S."
+      }
+    ],
+    "notes": [
+      "A curva de cada condição é a mesma do aplicativo de painel fotovoltaico (`assets/js/core/photovoltaic.js`), calculada para qualquer tensão: o conversor pode forçar tensão reversa ou acima de $V_{oc}$.",
+      "Fora do quadrante gerador a curva é apenas indicativa. O modelo `desoto` não tem ruptura reversa: a corrente cresce como $I_{sc} + |V|/R_{sh}$, então um módulo sombreado numa série forçada acima da sua corrente de curto-circuito chega a centenas de volts negativos. O modelo `iec` usa $R_d$ (1 Ω por padrão).",
+      "Não há diodo de bypass dentro do componente, como no aplicativo. Para sombreamento, ligue um componente `diode` em antiparalelo com cada módulo (ânodo em n, cátodo em p): o módulo sombreado fica preso em cerca de −0,7 V.",
+      "Os valores padrão são um exemplo ilustrativo de módulo de 72 células e cerca de 540 W, não dados de um produto."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "idc",
+    "diode",
+    "dc_machine"
+  ],
+  "todo": [
+    "Conferir no navegador o desenho do símbolo (retângulo com triângulo para baixo; pinos G e T na lateral esquerda) e a posição do «+».",
+    "Sem referências verificadas nesta página: as do modelo estão em docs/PHOTOVOLTAIC.md."
+  ],
+  "apps": [
+    "photovoltaic"
+  ]
+}

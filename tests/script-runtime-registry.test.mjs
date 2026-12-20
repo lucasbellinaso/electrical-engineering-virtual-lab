@@ -33,7 +33,7 @@ function assertCanonical(v) {
     if (v.im) assert.equal(v.logical, false);
     assert.equal(v.re.length, v.rows * v.cols);
   } else {
-    assert.ok(['number', 'boolean', 'string'].includes(typeof v) || (v && (v.type === 'sys' || v.type === 'struct')));
+    assert.ok(['number', 'boolean', 'string'].includes(typeof v) || (v && (v.type === 'sys' || v.type === 'struct' || v.type === 'table')));
   }
 }
 

@@ -409,7 +409,7 @@ Python do autor. Procedimento, limitações e verificação numérica em
 
 ## Pendências técnicas (não bloqueiam o uso)
 
-- Linguagem: tipo `string`, `table`, `datetime`, arrays N-D, tipos inteiros do MATLAB (`int8`…`uint64`); `[z,p,k] =
+- Linguagem: tipo `string`, extensões de [table](SCRIPT-RUNTIME.md#tabelas-numéricas-etapa-a), `datetime`, arrays N-D, tipos inteiros do MATLAB (`int8`…`uint64`); `[z,p,k] =
   butter(...)` (o tipo de saída dependeria de `nargout`); `help` só existe na Command Window.
 - Validador do código gerado: os casos pendentes foram revisados. Passagem indevida de `env`, deslocamentos e
   `yield` fora das formas emitidas são rejeitados; vírgula de sequência e retorno de lista são aceitos por serem

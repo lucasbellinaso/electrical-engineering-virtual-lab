@@ -131,6 +131,13 @@ export function createNetwork(spec) {
     if (typeof x !== 'number' || !Number.isFinite(x)) throw new Error(`fastsim: ${el.id}: ${name} inválido`);
     return x;
   };
+  // parasitic resistances of the passive elements (`rser` of C/NC, `rpar` of L/NL): omitted or 0 = none; negative, NaN or infinite is refused, never corrected
+  const passive = (e, key) => {
+    const x = e[key];
+    if (x === undefined) return 0;
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < 0) throw new Error(`fastsim: ${e.id}: ${key} deve ser finito e ≥ 0 (valor: ${x})`);
+    return x;
+  };
   const useInput = (el) => {
     if (!Number.isInteger(el.input) || el.input < 0) throw new Error(`fastsim: ${el.id}: 'input' deve ser inteiro >= 0`);
     if (el.input + 1 > nu) nu = el.input + 1;
@@ -149,27 +156,27 @@ export function createNetwork(spec) {
     } else if (kind === 'L') {
       const value = num(e.value, 'value', e);
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: L deve ser > 0`);
-      const o = { ...base, value, i0: num(e.i0, 'i0', e, 0), gpar: e.rpar ? 1 / e.rpar : 0 };
+      const o = { ...base, value, i0: num(e.i0, 'i0', e, 0), gpar: passive(e, 'rpar') ? 1 / e.rpar : 0 };
       Ls.push(o);
     } else if (kind === 'NL') {
       const tbl = makeTable(e.x, e.y, `${e.id}`);
       if (tbl.slope.some((s) => !(s > 0))) throw new Error(`fastsim: ${e.id}: λ(i) deve ser estritamente crescente (L_k > 0)`);
-      Ls.push({ ...base, kind: 'L', nl: 'NL', tbl, value: tbl.slope[locateSegment(tbl, num(e.i0, 'i0', e, 0))], i0: num(e.i0, 'i0', e, 0), gpar: e.rpar ? 1 / e.rpar : 0 });
+      Ls.push({ ...base, kind: 'L', nl: 'NL', tbl, value: tbl.slope[locateSegment(tbl, num(e.i0, 'i0', e, 0))], i0: num(e.i0, 'i0', e, 0), gpar: passive(e, 'rpar') ? 1 / e.rpar : 0 });
     } else if (kind === 'NC') {
       const tbl = makeTable(e.x, e.y, `${e.id}`);
       if (tbl.slope.some((s) => !(s > 0))) throw new Error(`fastsim: ${e.id}: q(v) deve ser estritamente crescente (C_k > 0)`);
-      Cs.push({ ...base, kind: 'C', nl: 'NC', tbl, value: tbl.slope[locateSegment(tbl, num(e.v0, 'v0', e, 0))], v0: num(e.v0, 'v0', e, 0), rser: num(e.rser, 'rser', e, 0) });
+      Cs.push({ ...base, kind: 'C', nl: 'NC', tbl, value: tbl.slope[locateSegment(tbl, num(e.v0, 'v0', e, 0))], v0: num(e.v0, 'v0', e, 0), rser: passive(e, 'rser') });
     } else if (kind === 'NR') {
       const gmin = num(e.gmin, 'gmin', e, 0);
       if (!(gmin >= 0)) throw new Error(`fastsim: ${e.id}: gmin deve ser >= 0`);
       const xs = Array.from(e.x ?? []);
       const tbl = makeTable(xs, Array.from(e.y ?? [], (yy, k) => yy + gmin * xs[k]), `${e.id}`);
       if (tbl.slope.some((s) => !(s >= 0))) throw new Error(`fastsim: ${e.id}: i(v) deve ser não decrescente (inclinação >= 0)`);
-      NRs.push({ ...base, tbl });
+      NRs.push({ ...base, tbl, gmin, bank: !!e.bank });
     } else if (kind === 'C') {
       const value = num(e.value, 'value', e);
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: C deve ser > 0`);
-      Cs.push({ ...base, value, v0: num(e.v0, 'v0', e, 0), rser: num(e.rser, 'rser', e, 0) });
+      Cs.push({ ...base, value, v0: num(e.v0, 'v0', e, 0), rser: passive(e, 'rser') });
     } else if (kind === 'V' || kind === 'I') {
       useInput(e);
       (kind === 'V' ? Vs : Is).push({ ...base, input: e.input, gain: num(e.gain, 'gain', e, 1) });
@@ -272,6 +279,7 @@ export function createNetwork(spec) {
   const nrOut = NRs.map((r) => ({ volt: outputIndex.get(`${r.id}.v`), si: r.si, tbl: r.tbl }));
   const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, sw: d.igbt ? swIndexOf.get(d.id) : -1, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
   const varDev = dioList.filter((d) => d.tvar), nvar = varDev.length, varIndexOf = new Map(varDev.map((d, k) => [d.id, k]));
+  const bankNR = NRs.filter((r) => r.bank), nbank = bankNR.length, bankIndexOf = new Map(bankNR.map((r, k) => [r.id, k]));
   const isThy = switchIds.map((id) => !!elementById.get(id).thy);
   let sealed = false;
 
@@ -463,6 +471,11 @@ export function createNetwork(spec) {
     sealed = true;
     const cacheLimit = Math.max(1, opts.cacheLimit ?? 4096);
     const maxSwitchIter = Math.max(1, opts.maxSwitchIter ?? 8);
+    // Localização do cruzamento de segmento dos NR algébricos: por padrão só em redes com diodos (opção `localizeNR`), onde a comutação antecipada do NR muda também o
+    // estado do diodo no trecho; sem diodos mantém-se o comportamento por passo inteiro (e a recuperação por divisão ao meio) dos testes existentes.
+    const locateNR = nNR > 0 && (opts.localizeNR ?? ndio > 0);
+    const NR_CUTS = 8, NR_CUT_SLOPE = 0.25;   // máximo de divisões por cruzamento de segmento de NR algébrico em um mesmo trecho
+    const CAREFUL_FROM = 4, CAREFUL_MAX = 1500, CYCLE_TOL = opts.cycleTol ?? 1e-6;
     const tolI = opts.diodeTolI ?? 1e-12, tolV = opts.diodeTolV ?? 1e-9;
     const ny = outputs.length, nb = nu + 1;
     // Produto Ad·x + Bd·[u;1] em WebAssembly quando initKernels() ativou o módulo (core/wasm-kernels.js); resultado idêntico
@@ -489,6 +502,8 @@ export function createNetwork(spec) {
     // parâmetros dependentes da temperatura: bins relativos (ron = ron0·(1 + w·rBin), vf = vf0·(1 + w·vBin)); parte da chave de topologia
     const binW = opts.binWidth ?? 0.01;
     const bins = new Int32Array(2 * nvar), lastBins = new Int32Array(2 * nvar);
+    // curve of each NR with `bank` (docs/FAST-SIM.md, gerador fotovoltaico): the id of the curve in use is part of the topology key, so every curve builds its matrices once
+    const nrBin = new Int32Array(nbank), lastNrBin = new Int32Array(nbank), bankSet = new Uint8Array(nbank);
     const dvf = Float64Array.from(dioList, (d) => d.vf);
     const splitQ = Math.max(1, Math.floor(Math.round(1 / (opts.tauQuant ?? 1e-6)) / 64));   // resolução do instante de cruzamento (unidades de dt/nq)
     const xs = new Float64Array(nx), xn = new Float64Array(nx), ys = new Float64Array(ny), y0 = new Float64Array(ny);
@@ -508,25 +523,93 @@ export function createNetwork(spec) {
       return e;
     }
     /** Conta (e, se apply, aplica) segmentos de NR cuja tensão y saiu do segmento ativo. */
-    function flipNR(y, apply) {
+    // Careful mode (after CAREFUL_FROM iterations of the same point): the diode / NR state is solved one exchange at a time, in a fixed order (diodes, then NR
+    // segments: the least-index rule of principal pivoting), and each NR moves only to the neighbouring segment. A solution at a vertex of a piecewise-linear
+    // curve (a point exactly on a segment boundary, a diode at its knee) is inconsistent for both adjacent states and the exchanges cycle. The cycle is detected on the
+    // WHOLE configuration (diode states and every segment), not on one element, and the best configuration visited is accepted only if its residuals are within
+    // CYCLE_TOL: the relative gap between the line of the active segment and the curve at the computed voltage (NR), the relative violation of the diode condition.
+    // Otherwise the iteration goes on to the limit and ends in a convergence error: no silent wrong solution.
+    // One context for the whole configuration (diode states + every NR segment), shared by the two checks of the loop: phase 0 (start of the interval: diode
+    // conditions at y0, the NR segments are frozen there) and phase 1 (end of the interval / output: NR segments at y1). `seen[phase]` holds the configurations
+    // already visited by that check; `res` holds, per configuration, the residual measured by each check. A repeated configuration means a cycle.
+    // `need` = checks that apply in the loop that owns the context (bit 0: start check, bit 1: end check); a configuration is only valid once EVERY applicable check was
+    // evaluated on it (a residual that was never measured is unknown, not zero).
+    const care = { seen: [new Set(), new Set()], res: new Map(), acc: [false, false], need: 3 };
+    const resetCareful = (need) => { care.seen[0].clear(); care.seen[1].clear(); care.res.clear(); care.acc[0] = care.acc[1] = false; care.need = need; };
+    /** Violation of the constitutive equation of an NR whose active segment is `cur` while the voltage v belongs to `target`: the LARGER of two dimensionless
+     *  measures. The current residual (gap between the active line and the curve at v, relative to 1 + |curve|) alone is blind where the curve is flat (the IEC
+     *  region far from Voc: a tiny current gap is a large voltage error); the distance of v to the boundary vertex it would have to cross (relative to the table
+     *  span, times 10) alone is blind where the slope jumps by orders of magnitude. Only a point near the vertex AND with a small current gap is accepted as a
+     *  solution at the vertex instead of a segment of its own. */
+    const nrViolation = (tb, cur, target, v) => {
+      if (target === cur) return 0;
+      const line = tb.slope[cur] * v + tb.off[cur], curve = tb.slope[target] * v + tb.off[target];
+      const sc = Math.max(Math.abs(tb.y[0]), Math.abs(tb.y[tb.y.length - 1]), Math.abs(curve), 1e-12), res = Math.abs(line - curve) / sc;   // relative to the scale of the table, not to a fixed 1 A
+      const vx = target > cur ? tb.x[cur + 1] : tb.x[cur], span = tb.x[tb.x.length - 1] - tb.x[0];
+      return Math.max(res, span > 0 ? 0.01 * Math.abs(v - vx) / span : Infinity);
+    };
+    function flipNR(y, apply, single = false) {
       let flips = 0;
       for (let k = 0; k < nNR; k++) {
-        const r = nrOut[k], ns = locateSegment(r.tbl, y[r.volt], segState[r.si]);
-        if (ns !== segState[r.si]) { flips++; if (!apply) inconsistency = `${segEls[r.si].el.id}: segmento NR inconsistente`; if (apply) { segState[r.si] = ns; segSt.switches++; } }
+        const r = nrOut[k], cur = segState[r.si], target = locateSegment(r.tbl, y[r.volt], cur);
+        if (target === cur || nrViolation(r.tbl, cur, target, y[r.volt]) <= 1e-12) continue;   // at a vertex / collinear segments the active line reproduces the curve at v
+        flips++; if (!apply) inconsistency = `${segEls[r.si].el.id}: segmento NR inconsistente`;
+        if (apply) { segState[r.si] = single ? cur + Math.sign(target - cur) : target; segSt.switches++; if (single) return flips; }
       }
       return flips;
+    }
+    /** Largest residual at y of what the check of this phase verifies (0 = consistent): phase 0 the diode conditions (relative current / voltage violation),
+     *  phase 1 the constitutive equation of every NR (`nrViolation`). */
+    function configResidual(y, phase) {
+      let w = 0;
+      if (phase === 1) for (let k = 0; k < nNR; k++) { const r = nrOut[k], cur = segState[r.si]; w = Math.max(w, nrViolation(r.tbl, cur, locateSegment(r.tbl, y[r.volt], cur), y[r.volt])); }
+      else for (let k = 0; k < ndio; k++) {
+        const d = dioOut[k];
+        if (d.sw >= 0 && swNorm[d.sw]) continue;
+        if (diodeStates[k]) w = Math.max(w, (turnOffCurrent(d) - tolI - d.sign * y[d.cur]) / (1 + Math.abs(y[d.cur])));
+        else if (d.thy < 0 || gateThy[d.thy]) w = Math.max(w, (d.sign * y[d.volt] - dvf[k] - tolV) / (1 + Math.abs(y[d.volt])));
+      }
+      return w;
+    }
+    /** One careful exchange (phase 0: one diode; phase 1: one NR segment, toward the neighbour). Returns the number of changes (0 = consistent), or a negative code
+     *  when the configuration cycles and no configuration of the cycle is valid: -1 = the start of the interval is consistent in some configuration of the cycle and the
+     *  contradiction comes from the end of it (the interval is too long: the caller raises a convergence error that `recoverySplits` answers by subdividing),
+     *  -2 = the contradiction is at the start (nothing to subdivide). A repeated configuration is a cycle (for example a solution at a vertex of the curve): the
+     *  configuration of the cycle with the smallest violation is accepted only if EVERY applicable check was evaluated on it and its worst violation is within CYCLE_TOL. */
+    function carefulStep(y, apply, phase) {
+      if (!apply) return (phase === 0 ? flipDiodes(y, false, false) : 0) + (phase === 1 ? flipNR(y, false) : 0);
+      if (care.acc[phase]) { care.acc[phase] = false; return 0; }
+      const key = `${diodeStates.join('')}|${segState.join(',')}`;
+      let e = care.res.get(key);
+      if (!e) care.res.set(key, e = { w: [NaN, NaN], d: diodeStates.slice(), s: segState.slice() });
+      e.w[phase] = configResidual(y, phase);
+      if (care.seen[phase].has(key)) {
+        const known = (c) => ((care.need & 1) === 0 || !Number.isNaN(c.w[0])) && ((care.need & 2) === 0 || !Number.isNaN(c.w[1]));
+        let b = null, bw = Infinity, startOk = false;
+        for (const c of care.res.values()) {
+          if (!Number.isNaN(c.w[0]) && c.w[0] <= CYCLE_TOL) startOk = true;
+          if (!known(c)) continue;
+          const m = Math.max((care.need & 1) ? c.w[0] : 0, (care.need & 2) ? c.w[1] : 0);
+          if (m < bw) { bw = m; b = c; }
+        }
+        if (b && bw <= CYCLE_TOL) { diodeStates.set(b.d); segState.set(b.s); care.acc[0] = care.acc[1] = true; return 1; }   // re-evaluate the topology with the accepted configuration
+        care.seen[0].clear(); care.seen[1].clear(); care.res.clear();
+        return startOk ? -1 : -2;
+      }
+      care.seen[phase].add(key);
+      return phase === 0 ? flipDiodes(y, true, false, true) : flipNR(y, true, true);
     }
     /** Conta (e, se apply, aplica) diodos e segmentos de NR inconsistentes em y; NR só é verificado no fim do passo (`atEnd`). */
     // With gate asserted an SCR may establish current below Ih; without gate it must be latched.
     const turnOffCurrent = (d) => d.thy >= 0 && gateThy[d.thy] ? 0 : d.ih;
-    function flipDiodes(y, apply, atEnd) {
+    function flipDiodes(y, apply, atEnd, single = false) {
       let flips = 0;
       for (let k = 0; k < ndio; k++) {
         const d = dioOut[k];
         if (d.sw >= 0 && swNorm[d.sw]) continue;
         if (atEnd && dForce[k] >= 0) continue;   // cruzou zero no fim deste trecho encurtado: o novo estado vale a partir do próximo trecho
-        if (diodeStates[k]) { if (d.sign * y[d.cur] < turnOffCurrent(d) - tolI) { flips++; if (!apply) inconsistency = `${dioList[k].id}: corrente abaixo do limite`; if (apply) diodeStates[k] = 0; } }
-        else if (d.sign * y[d.volt] > dvf[k] + tolV && (d.thy < 0 || gateThy[d.thy])) { flips++; if (!apply) inconsistency = `${dioList[k].id}: tensão acima de Vf`; if (apply) diodeStates[k] = 1; }
+        if (diodeStates[k]) { if (d.sign * y[d.cur] < turnOffCurrent(d) - tolI) { flips++; if (!apply) inconsistency = `${dioList[k].id}: corrente abaixo do limite`; if (apply) diodeStates[k] = 0; if (apply && single) return flips; } }
+        else if (d.sign * y[d.volt] > dvf[k] + tolV && (d.thy < 0 || gateThy[d.thy])) { flips++; if (!apply) inconsistency = `${dioList[k].id}: tensão acima de Vf`; if (apply) diodeStates[k] = 1; if (apply && single) return flips; }
       }
       if (atEnd && nNR) flips += flipNR(y, apply);
       return flips;
@@ -560,15 +643,17 @@ export function createNetwork(spec) {
         if (!changed) for (let k = 0; k < ndio; k++) if (eff[k] !== lastEff[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < nseg; k++) if (segState[k] !== lastSeg[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < bins.length; k++) if (bins[k] !== lastBins[k]) { changed = true; break; }
+        if (!changed) for (let k = 0; k < nbank; k++) if (nrBin[k] !== lastNrBin[k]) { changed = true; break; }
       }
       if (!changed) { st.cacheHits++; return topo; }
-      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins);
+      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins); lastNrBin.set(nrBin);
       let key = '';
       for (let k = 0; k < nsw; k++) key += swNorm[k];
       key += '|';
       for (let k = 0; k < ndio; k++) key += eff[k];
       if (nseg) key += `|${segState.join(',')}`;   // segmentos ativos dos elementos NR/NL/NC fazem parte da topologia
       if (nvar) key += `|T${bins.join(',')}`;     // bins de Ron/Vf dependentes da temperatura também
+      if (nbank) key += `|N${nrBin.join(',')}`;   // curva em uso de cada NR com `bank`
       let t = cache.get(key);
       if (t) { cache.delete(key); cache.set(key, t); st.cacheHits++; topo = t; return t; }
       st.cacheMisses++;
@@ -629,7 +714,7 @@ export function createNetwork(spec) {
       xs.set(x);
       if (nss) selectStateSegs(xs);
       if (locate) for (let k = 0; k < ndio; k++) if (dForce[k] >= 0) { diodeStates[k] = dForce[k]; dForce[k] = -1; }   // diodo que cruzou zero no trecho anterior
-      let mm = m, itTot = 0, t, ad, bd, detNL = detect && nss > 0, detD = detect && locate, again = false;
+      let mm = m, itTot = 0, t, ad, bd, detNL = detect && nss > 0, detD = detect && locate, again = false, nrCuts = detect && locateNR ? 0 : NR_CUTS;
       for (;;) {
         let it = 0;
         const h = dt * mm / nq;
@@ -640,9 +725,15 @@ export function createNetwork(spec) {
           it++;
           t = lookup();
           if (ndio || hook) {
-            if (hookAll) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
-            if (ndio && flipDiodes(y0, it < maxSwitchIter, false)) {
-              if (it >= maxSwitchIter) throw convergenceError(`início do subpasso t=${dt * start / nq} s`, dt * start / nq);
+            // After CAREFUL_FROM iterations the diode / NR state is solved jointly, one change per iteration in a fixed order (diodes, then NR segments): the
+            // least-index exchange rule of principal pivoting, which terminates for monotone networks where simultaneous changes cycle.
+            if (it === CAREFUL_FROM + 1) resetCareful(3);
+            const careful = it > CAREFUL_FROM && nNR > 0, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
+            if (hookAll || careful) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
+            const cr = careful ? carefulStep(y0, it < lim, 0) : ndio && flipDiodes(y0, it < lim, false);
+            if (cr < 0) throw convergenceError(`ciclo de configuração no subpasso t=${dt * start / nq} s`, cr === -1 ? dt * (start + mm) / nq : dt * start / nq);
+            if (cr) {
+              if (it >= lim) throw convergenceError(`início do subpasso t=${dt * start / nq} s`, dt * start / nq);
               continue;
             }
           }
@@ -686,10 +777,34 @@ export function createNetwork(spec) {
             }
             if (m1 > 0) { mm = m1; detD = false; again = true; segSt.diodeSplits++; break; }
           }
+          // Segment crossing of an algebraic NR (its voltage is not a state): the interval is cut where the voltage reaches the vertex (linear interpolation between the
+          // start and end voltages, as for the NL/NC state segments) instead of using the end segment for the whole interval, which switched it early by up to a step.
+          if (nrCuts < NR_CUTS && flipNR(y1, false)) {
+            evalOut(t, xs, u, y0);
+            let fmin = Infinity;
+            for (let k = 0; k < nNR; k++) {
+              const r = nrOut[k], cur = segState[r.si], target = locateSegment(r.tbl, y1[r.volt], cur);
+              if (target === cur || locateSegment(r.tbl, y0[r.volt], cur) !== cur) continue;
+              // only a vertex where the slope changes enough to matter: between nearly collinear segments (a finely sampled smooth curve) an early or late switch is
+              // below the table's own interpolation error and a cut would only add sub-intervals (and matrix exponentials)
+              const s1 = r.tbl.slope[cur], s2 = r.tbl.slope[target];
+              if (Math.abs(s2 - s1) <= NR_CUT_SLOPE * Math.max(Math.abs(s1), Math.abs(s2))) continue;
+              const bp = r.tbl.x[target > cur ? cur + 1 : cur], f = (bp - y0[r.volt]) / (y1[r.volt] - y0[r.volt]);
+              if (f > 0 && f < fmin) fmin = f;
+            }
+            if (fmin < 1) {
+              const m1 = Math.max(splitQ, Math.round(fmin * mm / splitQ) * splitQ);
+              if (m1 < mm) { mm = m1; nrCuts++; again = true; segSt.splits++; if (precise) { dForce.fill(-1); detD = locate; } break; }
+            }
+          }
           // The diode state was consistent at the beginning. Any subsequent
           // crossing left after event localization belongs to the next interval.
-          if (!nNR || !flipNR(y1, it < maxSwitchIter)) break;
-          if (it >= maxSwitchIter) throw convergenceError(`fim do subpasso t=${dt * (start + mm) / nq} s`, dt * (start + mm) / nq);
+          { if (it === CAREFUL_FROM + 1 && !(ndio || hook)) resetCareful(2);
+            const careful = it > CAREFUL_FROM, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
+            const cr = !nNR ? 0 : careful ? carefulStep(y1, it < lim, 1) : flipNR(y1, it < lim);
+            if (cr < 0) throw convergenceError(`ciclo de configuração no subpasso t=${dt * (start + mm) / nq} s`, cr === -1 ? dt * (start + mm) / nq : dt * start / nq);
+            if (!cr) break;
+            if (it >= lim) throw convergenceError(`fim do subpasso t=${dt * (start + mm) / nq} s`, dt * (start + mm) / nq); }
         }
         itTot += it;
         if (again) { again = false; continue; }
@@ -938,9 +1053,13 @@ export function createNetwork(spec) {
           t = lookup();
           // consistência no início do passo (x conhecido): detecta diodos que devem comutar numa transição rígida
           if (ndio) {
-            evalRows(t, xs, u, y0);
-            if (flipDiodes(y0, it < maxSwitchIter, false)) {
-              if (it >= maxSwitchIter) throw convergenceError('início do passo');
+            if (it === CAREFUL_FROM + 1) resetCareful(3);
+            const careful = it > CAREFUL_FROM && nNR > 0, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
+            if (careful) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
+            const cr = careful ? carefulStep(y0, it < lim, 0) : flipDiodes(y0, it < lim, false);
+            if (cr < 0) throw convergenceError('ciclo de configuração no passo', cr === -1 ? dt : 0);
+            if (cr) {
+              if (it >= lim) throw convergenceError('início do passo');
               continue;
             }
           }
@@ -957,8 +1076,12 @@ export function createNetwork(spec) {
           // consistência no fim do passo
           // Without event localization the diode transition is sampled at the
           // next boundary. Retrying with its end state can invalidate the start.
-          if (!nNR || !flipNR(ys, it < maxSwitchIter)) break;
-          if (it >= maxSwitchIter) throw convergenceError('fim do passo', dt);
+          { if (it === CAREFUL_FROM + 1 && !ndio) resetCareful(2);
+            const careful = it > CAREFUL_FROM, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
+            const cr = !nNR ? 0 : careful ? carefulStep(ys, it < lim, 1) : flipNR(ys, it < lim);
+            if (cr < 0) throw convergenceError('ciclo de configuração no passo', cr === -1 ? dt : 0);
+            if (!cr) break;
+            if (it >= lim) throw convergenceError('fim do passo', dt); }
         }
         if (hook) { if (hookAll) evalOut(t, xs, u, y0); else if (!ndio) evalRows(t, xs, u, y0); hook(dt, y0, ys, swNorm, 0); }
         it += settleBoundary(u, ys, dt);
@@ -1049,6 +1172,22 @@ export function createNetwork(spec) {
         dvf[dioIndexOf.get(id)] = d.vf;
         return true;
       },
+      /**
+       * Troca a curva do resistor não linear `id` (elemento com `bank`): `curve` = corrente absorvida nos mesmos pontos x da tabela original (a gmin do elemento é somada aqui),
+       * `bin` = identificador da curva (inteiro; a mesma curva deve sempre ter o mesmo identificador, pois ele entra na chave de topologia). Os pontos x não mudam, então o
+       * segmento ativo continua válido. Chamar antes de avançar o passo; devolve se algo mudou.
+       */
+      setNrCurve(id, bin, curve) {
+        const k = bankIndexOf.get(id);
+        if (k === undefined) throw new Error(`fastsim: '${id}' não é um resistor não linear com curva variável (bank)`);
+        if (nrBin[k] === bin && bankSet[k]) return false;
+        const r = bankNR[k], tb = r.tbl;
+        if (!curve || curve.length !== tb.n) throw new Error(`fastsim: ${id}: a curva deve ter ${tb.n} pontos`);
+        for (let j = 0; j < tb.n; j++) tb.y[j] = curve[j] + r.gmin * tb.x[j];
+        for (let j = 0; j < tb.nseg; j++) { tb.slope[j] = (tb.y[j + 1] - tb.y[j]) / (tb.x[j + 1] - tb.x[j]); tb.off[j] = tb.y[j] - tb.slope[j] * tb.x[j]; }
+        nrBin[k] = bin; bankSet[k] = 1;
+        return true;
+      },
       /** Resolve the right limit after an input jump without advancing time or accumulating losses. */
       resolveInputs(x, u, out, offset) {
         evalOut(lookup(), x, u, out);
@@ -1064,8 +1203,12 @@ export function createNetwork(spec) {
           if (nss) selectStateSegs(x);
           for (let it = 1; ; it++) {
             evalOut(lookup(), x, u, out);
-            if (!nNR || !flipNR(out, it < maxSwitchIter)) break;
-            if (it >= maxSwitchIter) throw convergenceError('saída');
+          { if (it === CAREFUL_FROM + 1) resetCareful(2);
+            const careful = it > CAREFUL_FROM, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
+            const cr = !nNR ? 0 : careful ? carefulStep(out, it < lim, 1) : flipNR(out, it < lim);
+            if (cr < 0) throw convergenceError('ciclo de configuração na saída');
+            if (!cr) break;
+            if (it >= lim) throw convergenceError('saída'); }
           }
           return out;
         }

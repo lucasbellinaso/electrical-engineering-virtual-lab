@@ -341,6 +341,9 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       if (g.q.th.alphaR !== 0 || g.q.th.kVf !== 0) st.e.setDeviceBins(g.q.id, r.rBin, r.vBin);
     }
   };
+  /* gerador fotovoltaico com entradas G e T (docs/FAST-SIM.md): a curva i(v) é a da faixa (G, T) do instante, calculada e guardada na primeira vez; vale o valor do início do passo */
+  const pvs = E?.pvs ?? [];
+  const applyPv = () => { for (let i = 0; i < pvs.length; i++) { const pv = pvs[i], b = pv.source.binOf(sigs[pv.gSig][0], sigs[pv.tSig][0]); st.e.setNrCurve(pv.id, b, pv.source.curveOfBin(b)); } };
   let teAcc = 0, teCount = 0;
 
   // Keep the timestamp in the message too. The Worker relays errors as text.
@@ -669,6 +672,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   }
   if (E) { for (const mo of motors) if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st); }
   applyThermal();
+  applyPv();
   if (E) {
     fillElec(0);
     try {
@@ -782,6 +786,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (let i = 0; i < updaters.length; i++) { const b = updaters[i]; b.B.update(b.state, b.ins, c); }
     if (E) {
       if (predictive && thermIg.length) applyThermal(c.t + dt / 2);
+      applyPv();
       fillElec(c.t, true);
       if (predictive) for (let k = 0; k < motors.length; k++) {
         const mo = motors[k], {motor, iOut, base} = mo.m;
