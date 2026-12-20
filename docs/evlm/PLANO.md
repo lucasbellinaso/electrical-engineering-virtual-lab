@@ -102,14 +102,19 @@ espera uma promessa entregue por `yield` (é assim que o `parfor` funciona); no 
    no fim, para nunca colidir com o nome de um parâmetro. Um modelo inválido para o script com o mesmo erro de `validate`; como o EEVL Scripts
    não tem `try/catch`, quem quer seguir adiante confere antes com `validate`. Um nome de sinal que não é identificador vira campo com `_` no lugar dos caracteres inválidos, e `r.info` guarda o
    original. Um sinal maior que o limite de uma matriz (10⁷ elementos) dá erro que diz quantos pontos foram gravados.
-6. **Pré-carga e isolamento.** O Worker de simulação guarda o modelo compilado pelo conteúdo do arquivo; chamadas seguidas que só mudam
-   números usam a atualização numérica que já existe (`classifyChange`), sem recompilar. Cada execução começa do estado inicial (blocos
-   `script` e `simple_c` com estado próprio), com teste de que duas chamadas iguais dão o mesmo resultado. Uma forma explícita
-   (`m = loadmodel('modelo.evlm')`, nome a decidir) fica para quando a otimização pedir.
-7. **Otimização.** Uma função com `simulate` passada a `fminsearch`, `fminbnd` ou `fzero` (hoje chamadas síncronas) ganha um caminho
-   assíncrono nessas funções. Até esta etapa, esse uso dá um erro claro.
-8. **`parfor` com `simulate`.** As iterações já rodam em Workers do host; ali o núcleo da etapa 4 roda no próprio Worker da iteração,
-   sem criar outro, com o modelo pré-carregado uma vez por Worker. As saídas continuam números (`J(i) = custo(K(i))`).
+6. **Pré-carga e isolamento.** Feito (PR C): cada execução começa do estado inicial (`persistent` dos blocos `script` e `static` dos
+   `simple_c`), com o teste A, B, A (`tests/evlm-run-isolation.test.mjs`). O Worker do Fast Sim é reaproveitado entre as chamadas e o C
+   de cada `simple_c` é compilado uma vez por código. A compilação do `.evlm` foi medida em 1 a 3 ms, contra 8 a 200 ms de simulação nos
+   exemplos: guardar o modelo compilado e usar a atualização numérica (`classifyChange`) fica para quando um modelo mostrar ganho. A forma
+   explícita (`m = loadmodel('modelo.evlm')`) também fica para depois.
+7. **Otimização.** Feito (PR C): `fminsearch`, `fminbnd` e `fzero` rodam como gerador (`steps` no registro; `fzeroSteps` e
+   `fminbndSteps` no core) e esperam a função objetivo que simula, nos dois modos, avaliando os mesmos pontos que o caminho síncrono. No
+   Fast Run a tradução reconhece a função passada direto (anônima, `@f` ou variável do mesmo escopo); um parâmetro de outra função só
+   funciona no Run. `ode45`, `integral` e afins continuam sem esperar (`asyncInSyncCall`).
+8. **`parfor` com `simulate`.** Para depois: a iteração roda num Worker de cálculo com a análise conservadora do `parfor` (só números e
+   funções puras). Por enquanto a chamada é recusada na tradução com uma mensagem própria (`parforWaits`). O plano continua: o núcleo da
+   etapa 4 no próprio Worker da iteração, sem criar outro, com o texto do `.evlm` no plano e o modelo pré-carregado uma vez por Worker;
+   as saídas continuam números (`J(i) = custo(K(i))`).
 9. **Avaliados à parte.** Células e `fieldnames` (que devolve uma célula, por isso vem junto), `s.(nome)` com nome validado,
    `getfield`/`setfield`, e estruturas no `parfor`. Nenhum é pré-requisito das etapas 1 a 8.
 

@@ -298,6 +298,17 @@ export function fsolve(fun, x0, options = {}) {
 /* ------------------------- fzero ------------------------- */
 
 /**
+ * Conduz um algoritmo escrito como gerador (fzeroSteps, fminbndSteps): cada valor rendido é um ponto x, e f(x) volta para o gerador.
+ * Um erro de f sai daqui como saiu de f.
+ * @param {Generator} steps @param {(x:any)=>any} f
+ */
+export function driveSteps(steps, f) {
+  let r = steps.next();
+  while (!r.done) r = steps.next(f(r.value));
+  return r.value;
+}
+
+/**
  * Raiz de uma função escalar f(x) = 0 (≈ fzero do MATLAB): busca de intervalo com mudança de sinal
  * (se x0 for escalar) e método de Brent–Dekker (bisseção + secante + interpolação quadrática inversa).
  *
@@ -334,6 +345,14 @@ export function fsolve(fun, x0, options = {}) {
  */
 export function fzero(f, x0, opts = {}) {
   if (typeof f !== 'function') throw new TypeError('f deve ser uma função');
+  return driveSteps(fzeroSteps(x0, opts), f);
+}
+
+/**
+ * fzero como gerador: rende cada x a avaliar e recebe f(x) (fzero = driveSteps(fzeroSteps(x0, opts), f)). Quem chama decide como
+ * avaliar: direto (fzero), esperando uma promessa (o EEVL Scripts, quando a função roda uma simulação) ou como quiser.
+ */
+export function* fzeroSteps(x0, opts = {}) {
   if (opts === null || typeof opts !== 'object') throw new TypeError('opts deve ser um objeto');
   const pos = (v, padrao, nome) => {
     if (v === undefined) return padrao;
@@ -345,9 +364,9 @@ export function fzero(f, x0, opts = {}) {
   const maxEvals = pos(opts.MaxFunEvals, Infinity, 'MaxFunEvals');
 
   let funcCount = 0;
-  const F = (x, rotulo) => {
+  const F = function* (x, rotulo) {
     funcCount++;
-    const v = f(x);
+    const v = yield x;
     if (typeof v !== 'number') throw new TypeError('f deve devolver um número');
     if (Number.isNaN(v)) throw new RangeError(`f(${rotulo ?? x}) é NaN`);
     return v;
@@ -357,7 +376,7 @@ export function fzero(f, x0, opts = {}) {
   let a, b, fa, fb;
   if (typeof x0 === 'number') {
     if (!Number.isFinite(x0)) throw new RangeError('x0 deve ser finito');
-    fa = F(x0);
+    fa = yield* F(x0);
     const fx0 = fa;
     if (!Number.isFinite(fa)) throw new RangeError(`f(x0) = ${fa} não é finita`);
     if (fa === 0) {
@@ -371,10 +390,10 @@ export function fzero(f, x0, opts = {}) {
       dx *= Math.SQRT2;
       const lo = x0 - dx, hi = x0 + dx;
       if (!Number.isFinite(lo) || !Number.isFinite(hi) || funcCount >= maxEvals) break;
-      const flo = F(lo);
+      const flo = yield* F(lo);
       if (flo === 0 || pos0(flo) !== sinal0) { a = lo; fa = flo; achou = true; break; }   // b: ponto anterior (sinal de f0)
       if (funcCount >= maxEvals) break;
-      const fhi = F(hi);
+      const fhi = yield* F(hi);
       a = lo; fa = flo; b = hi; fb = fhi;
       if (fhi === 0 || pos0(fhi) !== sinal0) achou = true;
     }
@@ -388,7 +407,7 @@ export function fzero(f, x0, opts = {}) {
     [a, b] = x0;
     if (typeof a !== 'number' || typeof b !== 'number') throw new TypeError('x0 deve ser um número ou um intervalo [a, b] de números');
     if (!Number.isFinite(a) || !Number.isFinite(b)) throw new RangeError('os extremos do intervalo devem ser finitos');
-    fa = F(a, 'a'); fb = F(b, 'b');
+    fa = yield* F(a, 'a'); fb = yield* F(b, 'b');
     if (!Number.isFinite(fa) || !Number.isFinite(fb)) throw new RangeError(`f deve ser finita nos extremos do intervalo (f(a) = ${fa}, f(b) = ${fb})`);
     if (fa !== 0 && fb !== 0 && pos0(fa) === pos0(fb)) {
       throw new RangeError(`f(a) e f(b) devem ter sinais opostos (f(${a}) = ${fa}, f(${b}) = ${fb})`);
@@ -430,7 +449,7 @@ export function fzero(f, x0, opts = {}) {
     if (Math.abs(d) > toler) b += d;
     else if (b > c) b -= toler;
     else b += toler;
-    fb = F(b);
+    fb = yield* F(b);
     iter++;
     if (Number.isNaN(fb)) throw new RangeError(`f(${b}) é NaN`);
   }
@@ -487,6 +506,11 @@ export function fzero(f, x0, opts = {}) {
  */
 export function fminbnd(f, x1, x2, opts = {}) {
   if (typeof f !== 'function') throw new TypeError('f deve ser uma função');
+  return driveSteps(fminbndSteps(x1, x2, opts), f);
+}
+
+/** fminbnd como gerador (como fzeroSteps): rende cada x a avaliar e recebe f(x). */
+export function* fminbndSteps(x1, x2, opts = {}) {
   if (typeof x1 !== 'number' || typeof x2 !== 'number') throw new TypeError('x1 e x2 devem ser números');
   if (opts === null || typeof opts !== 'object') throw new TypeError('opts deve ser um objeto');
   if (!Number.isFinite(x1) || !Number.isFinite(x2)) throw new RangeError('os extremos do intervalo devem ser finitos');
@@ -501,9 +525,9 @@ export function fminbnd(f, x1, x2, opts = {}) {
   const maxEvals = pos(opts.MaxFunEvals, 500, 'MaxFunEvals');
 
   let funcCount = 0;
-  const F = (x) => {
+  const F = function* (x) {
     funcCount++;
-    const v = f(x);
+    const v = yield x;
     if (typeof v !== 'number') throw new TypeError('f deve devolver um número');
     return v;
   };
@@ -514,7 +538,7 @@ export function fminbnd(f, x1, x2, opts = {}) {
   let v = a + c * (b - a);
   let w = v, xf = v;
   let d = 0, e = 0;
-  let fx = F(xf);
+  let fx = yield* F(xf);
   let fv = fx, fw = fx;
   let xm = 0.5 * (a + b);
   let tol1 = seps * Math.abs(xf) + tolX / 3;
@@ -553,7 +577,7 @@ export function fminbnd(f, x1, x2, opts = {}) {
       d = c * e;
     }
     const x = xf + (sign(d) + (d === 0 ? 1 : 0)) * Math.max(Math.abs(d), tol1); // nunca a menos de tol1 de xf
-    const fu = F(x);
+    const fu = yield* F(x);
     iter++;
     if (fu <= fx) {
       if (x >= xf) a = xf; else b = xf;

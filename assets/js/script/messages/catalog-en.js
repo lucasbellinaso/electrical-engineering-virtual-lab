@@ -127,8 +127,8 @@ const runtime = {
   evlmBadValue: (p, t) => `The value of the parameter ${q(p.name)} must be a number, a real vector or matrix, a text or true/false; it is ${t(p.type)}.`,
   evlmInvalid: (p) => `The model ${q(p.file)} cannot be simulated with these values:\n${p.detail}`,
   evlmFailed: (p) => `The simulation of ${q(p.file)} failed: ${p.detail}`,
-  asyncOnly: (p) => `${q(p.name)} waits for the simulator's result and can only be called by name, in a script or a function; not through feval, a handle (@${p.name}) or inside fminsearch, ode45 and the like.`,
-  asyncInSyncCall: () => 'A function that calls simulate or validate cannot be used by fminsearch, fzero, ode45, integral and the like in this version: they call it without waiting.',
+  asyncOnly: (p) => `${q(p.name)} waits for the simulator's result and can only be called by name, in a script or a function; not through feval or a handle (@${p.name}).`,
+  asyncInSyncCall: () => 'A function that calls simulate or validate cannot be used here: ode45, integral, arrayfun and the like call it without waiting. fminsearch, fminbnd and fzero wait; in Fast Run, pass the function to them directly (@f, @(x) ... or a variable of the same script or function) or use Run.',
 };
 
 const support = {
@@ -144,8 +144,7 @@ const support = {
   argClass: (p, t) => `${q(p.func)}: the argument ${q(p.name)} must be of class ${p.expected}, but it is ${t(p.got)}.`,
   argSize: (p) => `${q(p.func)}: the argument ${q(p.name)} must have size ${p.expected}, but it has ${p.r}×${p.c}.`,
   argValidator: (p) => `${q(p.func)}: the argument ${q(p.name)} does not satisfy ${p.validator}.`,
-  asyncAnonymous: () => 'In Fast Run, an anonymous function cannot call simulate or validate (or a function that calls them); use a named function or Run.',
-  asyncHandle: (p) => `In Fast Run, a handle (@${p.name}) cannot point to simulate, validate or a function that calls them; call it by name or use Run.`,
+  asyncHandle: (p) => `A handle (@${p.name}) cannot point to simulate or validate; call it by name, inside a function of your own if you need a handle.`,
   nestedIndexAssign: () => 'Nested indexed assignment, such as a(1)(2) = x, is not supported; use an intermediate variable.',
   breakOutsideLoop: (p) => `'${p.word}' can only be used inside a for or while loop.`,
   endInFunctionCall: (p) => `'end' only works inside the index of a variable; here ${q(p.name)} is a function.`,
@@ -165,6 +164,7 @@ const support = {
   nameCollision: (p) => `The names ${q(p.a)} and ${q(p.b)} produce the same internal identifier; rename one of them.`,
   parforFailed: p => parforMessage(p, 'en'),
   parforUnsupported: () => 'parfor requires independent y(i) assignments, local temporaries and pure numerical functions.',
+  parforWaits: (p) => `${p.name} does not run inside parfor yet: it waits for the page's simulator. Use for, or run the simulations first and the parfor with the numbers only.`,
   unsupportedMode: (p) => `Translation mode ${q(p.mode)} is not supported by this translator ('debug' and 'fast').`,
   noSection: (p) => `There is no section (%%) at line ${p.line}.`,
   emptySelection: () => 'The selection is empty: there is nothing to run.',

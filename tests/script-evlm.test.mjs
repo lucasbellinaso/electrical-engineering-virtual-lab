@@ -5,6 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { translate, scanFileNames } from '../assets/js/script/translate/translate.js';
+import { validateGenerated } from '../assets/js/script/translate/validate.js';
+import { EMITTED_RT_FAST } from '../assets/js/script/translate/codegen-fast.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
 import * as support from '../assets/js/script/translate/support.js';
 import { runEvlm, validateEvlm } from '../assets/js/evlm/run.js';
@@ -17,7 +19,24 @@ const rt = { ...runtime, ...support };
 const loader = (code) => import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 const run = (m, p) => runModel(m, p, { loader });
 const BUCK = readFileSync(new URL('../docs/evlm/examples/buck_interleaved.evlm', import.meta.url), 'utf8');
-const FILES = { 'buck.evlm': BUCK, 'quebrado.evlm': 'model x\n  netlist\n    R1 = resistor(p=a, n=gnd, R=1\n  end\nend\n' };
+// RC de primeira ordem (10 V, C = 1 µF): no fim (1 ms) vo = 10·(1 − e^(−1/R·1000)); 6,3212 V com R = 1 kΩ. Rápido o bastante para
+// os otimizadores chamarem dezenas de vezes.
+const RC = `evlm 1
+model rc
+  parameters
+    R = param(500, unit='ohm', min=1)
+  end
+  netlist
+    G = ground(p=gnd)
+    V1 = vdc(p=a, n=gnd, V=10)
+    R1 = resistor(p=a, n=vo, R=R)
+    C1 = capacitor(p=vo, n=gnd, C=1e-6)
+    VM = voltmeter(p=vo, n=gnd, v=vm)
+  end
+  simulation = transient(tStop=1e-3, dt=1e-5)
+end
+`;
+const FILES = { 'buck.evlm': BUCK, 'rc.evlm': RC, 'quebrado.evlm': 'model x\n  netlist\n    R1 = resistor(p=a, n=gnd, R=1\n  end\nend\n' };
 
 async function script(src, mode, { calls = [] } = {}) {
   const r = translate(src, { mode });
@@ -158,13 +177,9 @@ test('erros: argumentos, valor, modelo inválido, arquivo ausente e chamadas que
   // a mensagem de um modelo inválido traz os problemas do compilador, com a linha
   const e = await script("r = simulate('buck.evlm', 'N', 0);", 'debug');
   assert.equal(e.err, 'evlmInvalid@1');
-  // fminsearch chama a função sem esperar: erro claro na depuração; no rápido, a anônima que espera nem traduz
-  const opt = "k = fminsearch(@(n) custo(n), 2);\nfunction c = custo(n)\n  r = simulate('buck.evlm', 'N', round(n));\n  c = mean(r.signals.VM);\nend";
-  assert.equal((await script(opt, 'debug')).err, 'asyncInSyncCall@3');
-  assert.deepEqual((await script(opt, 'fast')).compile, ['asyncAnonymous']);
+  // um handle para simulate: recusado na tradução no rápido e na chamada na depuração (o handle chama o registro, que não espera)
   assert.deepEqual((await script("h = @simulate;", 'fast')).compile, ['asyncHandle']);
-  assert.equal((await script("h = @simulate;\nr = h('buck.evlm');", 'debug')).err, 'asyncOnly@2'); // o handle chama o registro, que não espera
-  assert.deepEqual((await script("h = @custo;\nfunction c = custo(n)\n  r = simulate('buck.evlm');\n  c = 1;\nend", 'fast')).compile, ['asyncHandle']);
+  assert.equal((await script("h = @simulate;\nr = h('buck.evlm');", 'debug')).err, 'asyncOnly@2');
 });
 
 test('o código emitido passa no validador nos dois modos e só as funções que esperam ficam assíncronas', () => {
@@ -194,5 +209,94 @@ test('mensagens de simulate/validate existem nos três idiomas', () => {
       assert.ok(m && m !== formatRuntimeMessage(code, params) && !/Error \(/.test(m), `${code} ${lang}: ${m}`);
     }
   }
-  for (const code of ['asyncAnonymous', 'asyncHandle']) for (const lang of ['en', 'es']) assert.ok(!/Erro/.test(localizeError(code, params, lang)), code);
+  for (const code of ['asyncHandle']) for (const lang of ['en', 'es']) assert.ok(!/Erro/.test(localizeError(code, params, lang)), code);
+});
+
+
+// Função objetivo que simula o RC (rc.evlm): vo no fim de 1 ms vale 6,3212 V com R = 1 kΩ.
+const OPT_FNS = "\nfunction v = vfinal(R)\n  r = simulate('rc.evlm', 'R', R);\n  v = r.signals.VM(end);\nend\nfunction c = custo(R)\n  c = (vfinal(R) - 6.3212)^2;\nend";
+
+test('fminsearch, fminbnd e fzero esperam uma função objetivo que simula, nos dois modos e com o mesmo resultado', async () => {
+  const cases = [
+    ['R = fminbnd(@(R) custo(R), 200, 5000);', ['R']],
+    ['f = @(R) custo(R);\ng = f;\nR = fminbnd(g, 200, 5000);', ['R']], // numa variável, copiada para outra
+    ['R = fzero(@(R) vfinal(R) - 6.3212, [200 5000]);', ['R']],
+    ['[R, c, flag] = fminsearch(@custo, 500);', ['R', 'c', 'flag']], // handle de uma função que espera
+    ['f = @(R) custo(R);\nc = f(1000);', ['c']], // a variável chamada direto
+    ['R = ajusta(6.3212);\nfunction R = ajusta(alvo)\n  R = fzero(@(R) vfinal(R) - alvo, 800);\nend', ['R']], // dentro de uma função, com captura
+  ];
+  for (const [src, names] of cases) {
+    const dc = [], fc = [];
+    const d = await script(src + OPT_FNS, 'debug', { calls: dc });
+    const f = await script(src + OPT_FNS, 'fast', { calls: fc });
+    assert.ok(!d.compile, src);
+    assert.ok(!f.compile, src);
+    assert.equal(d.err, null, src);
+    assert.equal(f.err, null, src);
+    for (const n of names) assert.deepEqual(f.env[n], d.env[n], `${src}: ${n}`);
+    // os mesmos pontos, na mesma ordem: o caminho que espera não muda o algoritmo
+    assert.deepEqual(fc.map((c) => c.values.R), dc.map((c) => c.values.R), src);
+    if (names.includes('R')) assert.ok(Math.abs(d.env.R - 1000) < 1, `${src}: R = ${d.env.R}`);
+  }
+  // o mesmo resultado de fminbnd com uma função síncrona que devolve os mesmos valores (as simulações de cima, em tabela)
+  const dc = [];
+  const d = await script('R = fminbnd(@(R) custo(R), 200, 5000);' + OPT_FNS, 'debug', { calls: dc });
+  const table = new Map();
+  for (const c of dc) table.set(c.values.R, null);
+  for (const R of table.keys()) table.set(R, (await runEvlm(RC, { values: { R }, run })).signals.VM.at(-1));
+  const { fminbnd } = await import('../assets/js/core/solvers.js');
+  assert.equal(fminbnd((R) => (table.get(R) - 6.3212) ** 2, 200, 5000).x, d.env.R);
+});
+
+test('uma função que simula, chamada por quem não espera: erro asyncInSyncCall, sem começar a simulação', async () => {
+  const ode = '[t, y] = ode45(@(t, y) -custo(y), [0 1e-3], 1000);' + OPT_FNS;
+  const dc = [], fc = [];
+  assert.equal((await script(ode, 'debug', { calls: dc })).err, 'asyncInSyncCall@3'); // na linha do simulate
+  assert.equal((await script(ode, 'fast', { calls: fc })).err, 'asyncInSyncCall@1'); // na linha do ode45
+  assert.equal(fc.length, 0);
+  // no rápido, uma função recebida como parâmetro não é conhecida na tradução: o fminbnd dentro dela chama sem esperar
+  const param = 'R = otimiza(@(R) custo(R));\nfunction R = otimiza(f)\n  R = fminbnd(f, 200, 5000);\nend' + OPT_FNS;
+  const d = await script(param, 'debug');
+  assert.equal(d.err, null);
+  assert.ok(Math.abs(d.env.R - 1000) < 1);
+  assert.equal((await script(param, 'fast')).err, 'asyncInSyncCall@3');
+});
+
+test('o código das funções que esperam passa no validador: anônimas, handles e chamadas com await só onde a análise marca', () => {
+  const src = 'f = @(R) custo(R);\nc = f(1000);\nR = fminbnd(f, 200, 5000);\nx = fzero(@(x) x^2 - 2, 1);\ng = @(x) x + 1;\nh = @custo;' + OPT_FNS;
+  const fast = translate(src, { mode: 'fast', validate: true });
+  assert.ok(fast.ok, JSON.stringify(fast.errors));
+  assert.match(fast.code, /rt\.makeAnonAsync\("@\(R\) custo\(R\)", 1, async function \(/);
+  assert.match(fast.code, /\(await rt\.indexOrCallAwait\(/);
+  assert.match(fast.code, /\(await rt\.callStepsAsync\("fminbnd"/);
+  assert.match(fast.code, /rt\.userHandleAsync\(rt, "custo"/);
+  assert.match(fast.code, /rt\.callFunction\("fzero"/); // a função que não espera continua síncrona
+  assert.match(fast.code, /rt\.makeAnonSync\("@\(x\) x \+ 1"/);
+  const debug = translate(src, { mode: 'debug', validate: true });
+  assert.ok(debug.ok, JSON.stringify(debug.errors));
+  assert.match(debug.code, /\(yield\* rt\.callSteps\("fminbnd"/);
+  assert.match(debug.code, /\(yield\* rt\.callSteps\("fzero"/);
+  // async e await fora desses lugares continuam recusados
+  const ok = (code) => validateGenerated(code, { mode: 'fast', allowedRt: EMITTED_RT_FAST }).ok;
+  const head = 'export async function main(rt, env, io) { let v_x; ';
+  assert.ok(ok(`${head}v_x = rt.makeAnonAsync("t", 1, async function (args, nargout, io) { return [1]; }, io); }`));
+  assert.ok(!ok(`${head}v_x = rt.makeAnonSync("t", 1, async function (args, nargout, io) { return [1]; }, io); }`));
+  assert.ok(!ok(`${head}v_x = rt.one(rt.horzcat(1, async function (args, nargout, io) { return [1]; }), "t"); }`));
+  assert.ok(ok(`${head}v_x = (await rt.callStepsAsync("fzero", [1], 1, io)); }`));
+  assert.ok(!ok(`${head}v_x = (await rt.subsref(1, [1])); }`));
+});
+
+test('simulate dentro de parfor (direto ou numa função) é recusado na tradução com uma mensagem própria', async () => {
+  for (const src of ['y = zeros(1, 2);\nparfor i = 1:2\n  y(i) = vfinal(500*i);\nend' + OPT_FNS,
+    "y = zeros(1, 2);\nparfor i = 1:2\n  y(i) = numel(simulate('rc.evlm', 'R', 500*i));\nend"]) {
+    for (const mode of ['debug', 'fast']) assert.deepEqual((await script(src, mode)).compile, ['parforWaits'], `${mode}: ${src}`);
+  }
+  for (const lang of ['en', 'es']) assert.ok(!localizeError('parforWaits', { name: 'simulate' }, lang, 'x').startsWith('x'));
+});
+
+test('as funções que esperam a função objetivo são exatamente as entradas do registro com steps', async () => {
+  const { STEPPED_FUNCTIONS } = await import('../assets/js/script/translate/async.js');
+  const { lookup, names } = await import('../assets/js/script/runtime/registry.js');
+  const withSteps = names().filter((n) => typeof lookup(n).steps === 'function').sort();
+  assert.deepEqual(withSteps, [...STEPPED_FUNCTIONS].sort());
 });

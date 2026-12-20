@@ -1,8 +1,14 @@
 // Deliberately conservative independence analysis. No execution or JavaScript input.
 import { walk } from '../ast.js';
 import { makeCompileError } from './support.js';
+import { ASYNC_FUNCTIONS } from './async.js';
 export const PARFOR_PURE = new Set(('abs acos asin atan atan2 ceil cos cosh exp floor log log10 log2 round sign sin sinh sqrt tan tanh fix mod rem min max sum prod mean median std var norm dot cross det inv pinv rank trace eig svd fft ifft real imag conj transpose ctranspose size length numel zeros ones eye diag reshape repmat linspace logspace sort cumsum cumprod').split(' '));
 
+// simulate/validate esperam o simulador da página: ainda não rodam numa iteração do parfor (docs/SCRIPT-PARFOR.md)
+const pureCall = (node) => {
+  if (ASYNC_FUNCTIONS.has(node.callee.name)) throw makeCompileError('parforWaits', { name: node.callee.name }, node.loc);
+  return PARFOR_PURE.has(node.callee.name);
+};
 const CONSTANTS = new Set(['pi', 'π', 'Inf', 'NaN', 'true', 'false', 'eps']);
 const FUNCTION_NODES = new Set(('Assign Ignore If ElseIf For While Switch Case Otherwise Break Continue Return Section Number Ident Colon End Range Binary Unary Postfix CallOrIndex Matrix Paren').split(' '));
 
@@ -27,7 +33,7 @@ function collectFunction(name, info, source, dependencies, visiting, reject, cal
       } else {
         const kind = info.call.get(node);
         if (kind === 'func') collectFunction(node.callee.name, info, source, dependencies, visiting, reject, node);
-        else if (kind === 'builtin' ? !PARFOR_PURE.has(node.callee.name) : kind !== 'index' || !local.has(node.callee.name)) reject(node);
+        else if (kind === 'builtin' ? !pureCall(node) : kind !== 'index' || !local.has(node.callee.name)) reject(node);
       }
       for (const arg of node.args) walk(arg, validateExpression);
       return false;
@@ -49,7 +55,7 @@ function collectFunction(name, info, source, dependencies, visiting, reject, cal
       if (node.callee.type !== 'Ident') reject(node);
       const kind = info.call.get(node);
       if (kind === 'func') collectFunction(node.callee.name, info, source, dependencies, visiting, reject, node);
-      else if (kind === 'builtin' ? !PARFOR_PURE.has(node.callee.name) : kind !== 'index' || !local.has(node.callee.name)) reject(node);
+      else if (kind === 'builtin' ? !pureCall(node) : kind !== 'index' || !local.has(node.callee.name)) reject(node);
       node.args.forEach(arg => walk(arg, validateExpression));
       return false;
     }
@@ -87,7 +93,7 @@ export function analyzeParfors(ast, info, source) {
           if (['AnonFn', 'FuncHandle', 'Field', 'String', 'NamedArg'].includes(value.type) || value.type === 'CallOrIndex' && value.callee.name === index) reject(value);
           if (value.type === 'CallOrIndex' && info.call.get(value) !== 'index') {
             if (info.call.get(value) === 'func') collectFunction(value.callee.name, info, source, dependencies, visiting, reject, value);
-            else if (info.call.get(value) !== 'builtin' || !PARFOR_PURE.has(value.callee.name)) reject(value);
+            else if (info.call.get(value) !== 'builtin' || !pureCall(value)) reject(value);
             for (const arg of value.args) read(arg);
             return false;
           }
@@ -108,7 +114,7 @@ export function analyzeParfors(ast, info, source) {
           if (['AnonFn', 'FuncHandle', 'Field', 'String', 'NamedArg'].includes(v.type) || v.type === 'CallOrIndex' && v.callee.name === index) reject(v);
           if (v.type === 'CallOrIndex' && info.call.get(v) !== 'index') {
             if (info.call.get(v) === 'func') collectFunction(v.callee.name, info, source, dependencies, visiting, reject, v);
-            else if (info.call.get(v) !== 'builtin' || !PARFOR_PURE.has(v.callee.name)) reject(v);
+            else if (info.call.get(v) !== 'builtin' || !pureCall(v)) reject(v);
             v.args.forEach(read); return false;
           }
           if (v.type === 'Ident') inspect(v);

@@ -152,8 +152,8 @@ export function validateResult(raw, nargout, write) {
 }
 
 // ---- registro ---------------------------------------------------------------------------------------------------------------------
-// As duas esperam a resposta do host: o código gerado as chama por rt.callAsync. Pela chamada síncrona do registro (feval, @simulate,
-// fminsearch...) não há como esperar, e o erro diz isso.
+// As duas esperam a resposta do host: o código gerado as chama por rt.callAsync. Pela chamada síncrona do registro (feval, @simulate)
+// não há como esperar, e o erro diz isso.
 const asyncOnly = (name) => () => fail('asyncOnly', { name });
 
 export const ENTRIES = [

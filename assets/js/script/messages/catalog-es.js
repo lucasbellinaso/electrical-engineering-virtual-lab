@@ -127,8 +127,8 @@ const runtime = {
   evlmBadValue: (p, t) => `El valor del parámetro ${q(p.name)} debe ser un número, un vector o matriz real, un texto o true/false; es ${t(p.type)}.`,
   evlmInvalid: (p) => `El modelo ${q(p.file)} no se puede simular con esos valores:\n${p.detail}`,
   evlmFailed: (p) => `La simulación de ${q(p.file)} falló: ${p.detail}`,
-  asyncOnly: (p) => `${q(p.name)} espera el resultado del simulador y solo se puede llamar por su nombre, en un script o en una función; no por feval, un handle (@${p.name}) ni dentro de fminsearch, ode45 y similares.`,
-  asyncInSyncCall: () => 'Una función que llama a simulate o validate no se puede usar en fminsearch, fzero, ode45, integral y similares en esta versión: estas la llaman sin esperar.',
+  asyncOnly: (p) => `${q(p.name)} espera el resultado del simulador y solo se puede llamar por su nombre, en un script o en una función; no por feval ni por un handle (@${p.name}).`,
+  asyncInSyncCall: () => 'Una función que llama a simulate o validate no se puede usar aquí: ode45, integral, arrayfun y similares la llaman sin esperar. fminsearch, fminbnd y fzero esperan; en Fast Run, pásele la función directamente (@f, @(x) ... o una variable del mismo script o función) o use Run.',
 };
 
 const support = {
@@ -144,8 +144,7 @@ const support = {
   argClass: (p, t) => `${q(p.func)}: el argumento ${q(p.name)} debe ser de la clase ${p.expected}, pero es ${t(p.got)}.`,
   argSize: (p) => `${q(p.func)}: el argumento ${q(p.name)} debe tener tamaño ${p.expected}, pero tiene ${p.r}×${p.c}.`,
   argValidator: (p) => `${q(p.func)}: el argumento ${q(p.name)} no cumple ${p.validator}.`,
-  asyncAnonymous: () => 'En Fast Run, una función anónima no puede llamar a simulate o validate (ni a una función que las llama); use una función con nombre o Run.',
-  asyncHandle: (p) => `En Fast Run, un handle (@${p.name}) no puede apuntar a simulate, validate ni a una función que las llama; llámela por su nombre o use Run.`,
+  asyncHandle: (p) => `Un handle (@${p.name}) no puede apuntar a simulate ni a validate; llámela por su nombre, dentro de una función propia si necesita un handle.`,
   nestedIndexAssign: () => 'La asignación indexada anidada, como a(1)(2) = x, no es compatible; use una variable intermedia.',
   breakOutsideLoop: (p) => `'${p.word}' solo se puede usar dentro de un bucle for o while.`,
   endInFunctionCall: (p) => `'end' solo vale dentro del índice de una variable; aquí ${q(p.name)} es una función.`,
@@ -165,6 +164,7 @@ const support = {
   nameCollision: (p) => `Los nombres ${q(p.a)} y ${q(p.b)} generan el mismo identificador interno; cambie el nombre de uno de ellos.`,
   parforFailed: p => parforMessage(p, 'es'),
   parforUnsupported: () => 'parfor requiere asignaciones independientes y(i), temporales locales y funciones numéricas sin efectos secundarios.',
+  parforWaits: (p) => `${p.name} todavía no se ejecuta dentro de parfor: espera al simulador de la página. Use for, o ejecute primero las simulaciones y el parfor solo con los números.`,
   unsupportedMode: (p) => `El modo de traducción ${q(p.mode)} no es compatible con este traductor ('debug' y 'fast').`,
   noSection: (p) => `No hay sección (%%) en la línea ${p.line}.`,
   emptySelection: () => 'La selección está vacía: no hay nada que ejecutar.',

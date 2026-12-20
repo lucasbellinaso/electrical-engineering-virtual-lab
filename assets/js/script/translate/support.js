@@ -327,6 +327,41 @@ export function makeAnonSync(text, nparams, fn, io) {
     }, io);
 }
 
+// ---- valores de função que esperam, modo rápido (translate/async.js) ----------------------------------------------------
+// Uma anônima ou um handle de função que chama simulate/validate (direto ou não) vira um valor com `callAsync` (devolve a promessa das
+// saídas). `call` rende a promessa, que a depuração espera como qualquer outra; `callSync` (ode45, integral, arrayfun...) é o erro
+// asyncInSyncCall, sem começar a simulação.
+
+function makeFunctionValueAsync(fields, fn, io) {
+  return Object.freeze({
+    type: 'function', ...fields, waits: true,
+    call: function* call(args, nargout, io2) { return yield fn(args, nargout, io2 === undefined ? (activeIo || io) : io2); },
+    callSync() { throw new ScriptError('asyncInSyncCall', {}); },
+    callAsync(args, nargout = 1, io2) { return fn(args, nargout, io2 || activeIo || io); },
+  });
+}
+
+/** Handle (`@nome`) de uma função do usuário que espera; `fn` é a async function uf_<nome>(rt, io, nargout, args). */
+export function userHandleAsync(rt, name, fn, io) {
+  return makeFunctionValueAsync({ kind: 'handle', name, text: `@${name}`, nargin: -1 },
+    (args, nargout, io2) => fn(rt, io2, nargout, args), io);
+}
+
+/** Função anônima que espera: `fn(args, nargout, io)` é o corpo, uma async function que devolve o array de saídas. */
+export function makeAnonAsync(text, nparams, fn, io) {
+  return makeFunctionValueAsync({ kind: 'anonymous', name: null, text, nargin: nparams },
+    async (args, nargout, io2) => {
+      if (args.length > nparams) fail('tooManyInputs', { name: text, max: nparams });
+      return fn(args, nargout, io2);
+    }, io);
+}
+
+/** Chamada de uma variável que pode guardar uma função que espera (o código gerado espera o resultado com await). */
+export function indexOrCallAwait(value, args, nargout, io) {
+  if (isFunctionValue(value) && typeof value.callAsync === 'function') return value.callAsync(args, nargout, io);
+  return indexOrCallSync(value, args, nargout, io);
+}
+
 /** Índice ou chamada, modo rápido: devolve SEMPRE um array de saídas. */
 export function indexOrCallSync(value, args, nargout, io) {
   if (isFunctionValue(value)) return value.callSync(args, nargout);
@@ -433,6 +468,57 @@ export function callAsync(name, args, nargout, io) {
     .then((raw) => (name === 'simulate'
     ? [simulateResult(raw, req.file)]
     : validateResult(raw, Number(nargout) || 0, writeOutput)));
+}
+
+// ---- fminsearch, fminbnd e fzero esperando a função objetivo ----------------------------------------------------------
+// A entrada do registro tem `steps(args)`: um gerador que rende cada avaliação como {fn, args} e recebe a primeira saída
+// (runtime/fn-handles.js). Aqui ele é conduzido esperando a função quando ela espera (simulate na função objetivo).
+
+/** Entrada com `steps` e a quantidade de saídas a devolver, com as mesmas verificações de callFunction. */
+function steppedEntry(name, args, nargout) {
+  const e = lookup(name);
+  if (!e || typeof e.steps !== 'function') return rtFail('undefinedFunction', { name });
+  if (args.length < e.minIn) rtFail('tooFewInputs', { name: e.name, min: e.minIn });
+  if (args.length > e.maxIn) rtFail('tooManyInputs', { name: e.name, max: e.maxIn });
+  const want = Math.max(1, Number(nargout) || 0);
+  if (want > e.maxOut) rtFail('tooManyOutputs', { name: e.name, max: e.maxOut });
+  return { e, want };
+}
+
+/**
+ * Depuração: roda o gerador da função; cada avaliação roda o gerador da função do usuário como callSync (pausas e linhas são
+ * ignoradas), mas uma promessa (simulate, validate) sobe ao condutor, que espera e devolve o valor ou lança o erro ali.
+ */
+export function* callSteps(name, args, nargout, io) {
+  const { e, want } = steppedEntry(name, args, nargout);
+  const it = e.steps(args);
+  let r = it.next();
+  while (!r.done) {
+    const g = r.value.fn.call(r.value.args, 1, io || activeIo || undefined); // o io de quem chama: a execução corrente
+    let s = g.next();
+    while (!s.done) {
+      if (s.value && typeof s.value.then === 'function') {
+        let value, error, failed = false;
+        try { value = yield s.value; } catch (err) { error = err; failed = true; }
+        s = failed ? g.throw(error) : g.next(value);
+      } else s = g.next();
+    }
+    r = it.next(s.value[0]);
+  }
+  return r.value.slice(0, want);
+}
+
+/** Modo rápido: o mesmo, esperando com await a função que espera (callAsync); as demais são chamadas direto. */
+export async function callStepsAsync(name, args, nargout, io) {
+  const { e, want } = steppedEntry(name, args, nargout);
+  const it = e.steps(args);
+  let r = it.next();
+  while (!r.done) {
+    const { fn, args: a } = r.value;
+    const out = typeof fn.callAsync === 'function' ? await fn.callAsync(a, 1, io) : fn.callSync(a, 1);
+    r = it.next(out[0]);
+  }
+  return r.value.slice(0, want);
 }
 
 // ---- chamadas do registro -----------------------------------------------------------------------------

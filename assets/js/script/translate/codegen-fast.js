@@ -32,8 +32,9 @@ const NATIVE_BINARY = {
 
 /** Nomes que o gerador rápido pode emitir depois de `rt.` (os do debug, menos os de gerador, mais os síncronos). */
 export const EMITTED_RT_FAST = Object.freeze(new Set([
-  ...[...EMITTED_RT].filter((n) => !['indexOrCall', 'makeAnon', 'userHandle', 'registryHandle', 'displayLocal', 'enterFrame', 'leaveFrame'].includes(n)),
+  ...[...EMITTED_RT].filter((n) => !['indexOrCall', 'makeAnon', 'userHandle', 'registryHandle', 'displayLocal', 'enterFrame', 'leaveFrame', 'callSteps'].includes(n)),
   'indexOrCallSync', 'makeAnonSync', 'userHandleSync', 'registryHandleSync',
+  'callStepsAsync', 'indexOrCallAwait', 'makeAnonAsync', 'userHandleAsync',
   'callNum1', 'callNum2',
   'hoistReal', 'matRe', 'matRows', 'matCols', 'isInt', 'fuseSum',
 ]));
@@ -447,11 +448,30 @@ class FastGen extends Gen {
     return this.info.async?.functions.has(name) ? `(await ${call})` : call; // função que espera (async.js)
   }
   indexCallJs(baseJs, argsJs, nargoutJs) { return `rt.indexOrCallSync(${baseJs}, [${argsJs}], ${nargoutJs}, io)`; }
-  userHandleJs(name) { return `rt.userHandleSync(rt, ${str(name)}, uf_${mangle(name)}, io)`; }
+  userHandleJs(name) {
+    // handle de uma função que espera (async.js): valor de função com callAsync
+    if (this.info.async?.functions.has(name)) return `rt.userHandleAsync(rt, ${str(name)}, uf_${mangle(name)}, io)`;
+    return `rt.userHandleSync(rt, ${str(name)}, uf_${mangle(name)}, io)`;
+  }
   registryHandleJs(name) { return `rt.registryHandleSync(${str(name)}, io)`; }
+  anon(n) {
+    const saved = this.anonWaits;
+    this.anonWaits = !!this.info.async?.anons.has(n);
+    try { return super.anon(n); } finally { this.anonWaits = saved; }
+  }
   anonJs(textJs, nparams, tempsJs, lets, bodyJs) {
-    const fnJs = `function (args, nargout, io) { ${tempsJs}${lets.join(' ')} return ${bodyJs}; }`;
-    return `rt.makeAnonSync(${textJs}, ${nparams}, ${fnJs}, io)`;
+    // anônima que espera (async.js): corpo async, com await nas chamadas que esperam
+    const fnJs = `${this.anonWaits ? 'async ' : ''}function (args, nargout, io) { ${tempsJs}${lets.join(' ')} return ${bodyJs}; }`;
+    return `rt.${this.anonWaits ? 'makeAnonAsync' : 'makeAnonSync'}(${textJs}, ${nparams}, ${fnJs}, io)`;
+  }
+  callMulti(n, nargoutJs) {
+    // chamadas que esperam por um valor de função (async.js): fminsearch/fminbnd/fzero com uma função que espera, ou a chamada da variável
+    if (this.info.async?.calls.has(n)) {
+      const args = n.args.map((a) => this.arg(a)).join(', ');
+      if (this.info.call.get(n) === 'builtin') return `(await rt.callStepsAsync(${str(n.callee.name)}, [${args}], ${nargoutJs}, io))`;
+      return `(await rt.indexOrCallAwait(${this.varReadBase(n.callee.name)}, [${args}], ${nargoutJs}, io))`;
+    }
+    return super.callMulti(n, nargoutJs);
   }
   get fnKeyword() { return 'function'; }
   fnHead(fn) { return this.info.async?.functions.has(fn.name) ? 'async function' : 'function'; }

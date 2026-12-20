@@ -104,6 +104,9 @@ function tokenize(code, problems) {
   return { tokens, lineAt };
 }
 
+// Chamadas do runtime que o modo rápido espera com await (translate/async.js).
+const AWAITED_RT = new Set(['callAsync', 'callStepsAsync', 'indexOrCallAwait']);
+
 export function validateGenerated(code, { allowedRt = null, mode = 'debug', asyncFunctions = [] } = {}) {
   const fast = mode === 'fast';
   const waiting = new Set(asyncFunctions); // modo rápido: as funções uf_x que esperam (translate/async.js); só elas podem ser async
@@ -284,17 +287,20 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug', asyn
           const waits = isPunct(prev, '(') && next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'callAsync' && isPunct(T(k + 4), '(');
           if (!pause && !parfor && !waits && !isPunct(next, '*')) bad("'yield' só com ponto de pausa, parfor, rt.callAsync ou delegação", t);
         }
-        const asyncFn = next.value === 'function' && ((prev.value === 'export' && T(k + 2).value === 'main') || (prev.value !== 'export' && waiting.has(T(k + 2).value)));
-        if (v === 'async' && !(fast && asyncFn)) bad('async somente em main ou numa função uf_ do modo rápido', t);
+        // anônima que espera: só como 3.º argumento de rt.makeAnonAsync(texto, n, async function (...
+        const asyncAnon = next.value === 'function' && isPunct(T(k + 2), '(') && isPunct(prev, ',') && T(k - 2).type === 'num'
+          && isPunct(T(k - 3), ',') && isPunct(T(k - 5), '(') && T(k - 6).value === 'makeAnonAsync' && isPunct(T(k - 7), '.') && T(k - 8).value === 'rt';
+        const asyncFn = next.value === 'function' && ((prev.value === 'export' && T(k + 2).value === 'main') || (prev.value !== 'export' && waiting.has(T(k + 2).value)) || asyncAnon);
+        if (v === 'async' && !(fast && asyncFn)) bad('async somente em main, numa função uf_ do modo rápido ou em rt.makeAnonAsync', t);
         const awaited = (next.value === 'io' && T(k + 2).value === '.' && T(k + 3).value === 'parfor')
-          || (isPunct(prev, '(') && next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'callAsync' && isPunct(T(k + 4), '('))
+          || (isPunct(prev, '(') && next.value === 'rt' && isPunct(T(k + 2), '.') && AWAITED_RT.has(T(k + 3).value) && isPunct(T(k + 4), '('))
           || (isPunct(prev, '(') && waiting.has(next.value) && isPunct(T(k + 2), '('));
-        if (v === 'await' && !(fast && awaited)) bad('await somente em io.parfor, rt.callAsync ou numa função uf_', t);
+        if (v === 'await' && !(fast && awaited)) bad('await somente em io.parfor, rt.callAsync, rt.callStepsAsync, rt.indexOrCallAwait ou numa função uf_', t);
         if (v === 'export' && !(next.type === 'word' && (next.value === 'function' || (fast && next.value === 'async')))) bad("'export' só antes de function", t);
         if (v === 'function' && fast) {
           // Modo rápido: só funções comuns: function main(, function uf_x( ou function ( dos corpos anônimos.
           const named = next.type === 'word' && (next.value === 'main' || /^uf_[A-Za-z0-9_]+$/.test(next.value)) && isPunct(T(k + 2), '(');
-          const anon = isPunct(next, '(') && isPunct(prev, ',');
+          const anon = isPunct(next, '(') && (isPunct(prev, ',') || (prev.value === 'async' && isPunct(T(k - 2), ',')));
           if (!named && !anon) bad("'function' só como function main(, function uf_x( ou function ( anônima", t);
         } else {
           // Só geradores: function* main, function* uf_x ou function* (...) das funções anônimas.

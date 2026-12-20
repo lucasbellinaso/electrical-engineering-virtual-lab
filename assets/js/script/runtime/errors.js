@@ -110,8 +110,8 @@ export const RUNTIME_MESSAGES_PT = {
   evlmBadValue: (p) => `O valor do parâmetro ${q(p.name)} deve ser um número, um vetor ou matriz real, um texto ou true/false; é ${p.type}.`,
   evlmInvalid: (p) => `O modelo ${q(p.file)} não pode ser simulado com esses valores:\n${p.detail}`,
   evlmFailed: (p) => `A simulação de ${q(p.file)} falhou: ${p.detail}`,
-  asyncOnly: (p) => `${q(p.name)} espera o resultado do simulador e só pode ser chamada pelo nome, num script ou numa função; não por feval, handle (@${p.name}) ou dentro de fminsearch, ode45 e afins.`,
-  asyncInSyncCall: () => 'Uma função que chama simulate ou validate não pode ser usada por fminsearch, fzero, ode45, integral e afins nesta versão: essas funções chamam a sua sem esperar.',
+  asyncOnly: (p) => `${q(p.name)} espera o resultado do simulador e só pode ser chamada pelo nome, num script ou numa função; não por feval nem por handle (@${p.name}).`,
+  asyncInSyncCall: () => 'Uma função que chama simulate ou validate não pode ser usada aqui: ode45, integral, arrayfun e afins a chamam sem esperar. fminsearch, fminbnd e fzero esperam; no Fast Run, passe a função direto a elas (@f, @(x) ... ou uma variável do mesmo script ou função) ou use o Run.',
   // ---- fim modelos .evlm ----
 };
 

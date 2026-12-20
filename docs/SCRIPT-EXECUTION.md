@@ -452,10 +452,21 @@ ou por outra função marcada, e gera:
   (ou com o erro, que sai na linha da chamada). As funções do usuário já são geradores: a espera atravessa `yield*` sem mudança.
 - **Rápido:** `(await rt.callAsync(...))`, e só as funções marcadas viram `async function uf_x`, chamadas com `(await uf_x(...))`; as
   demais continuam síncronas e com a mesma velocidade. `main` fica `async` quando chama uma delas (como já ficava com `parfor`).
-- O validador do código emitido aceita `yield`/`await` só nessas formas, e `async` só em `main` e em `uf_x`.
-- Uma função anônima que espera, ou um handle para uma função que espera, é erro de tradução no Fast Run (`asyncAnonymous`,
-  `asyncHandle`); na depuração ela funciona quando chamada pelo próprio script. `fminsearch`, `ode45` e afins chamam sem esperar
-  (`callSync`): o erro `asyncInSyncCall` sai na linha da chamada de `simulate`.
+- **Otimização:** `fminsearch`, `fminbnd` e `fzero` rodam como gerador (a entrada do registro tem `steps(args)`, que rende cada
+  avaliação como `{fn, args}` e recebe a primeira saída; o algoritmo é o mesmo de `fn`, que conduz o gerador com `callSync`). Na
+  depuração elas sempre são chamadas por `(yield* rt.callSteps(...))`: cada avaliação roda o gerador da função do usuário como
+  `callSync` (pausas e linhas ignoradas), mas uma promessa sobe ao condutor. No rápido, `translate/async.js` marca as chamadas cujo
+  primeiro argumento é uma função que espera (anônima cujo corpo espera, `@f` de uma função que espera, ou uma variável que recebeu uma
+  delas no mesmo escopo) e gera `(await rt.callStepsAsync(...))`; a anônima vira `rt.makeAnonAsync(..., async function (...) {...})`,
+  o handle `rt.userHandleAsync(...)` e a chamada da variável `(await rt.indexOrCallAwait(...))`. Os pontos avaliados são os mesmos nos
+  dois modos e iguais aos do caminho síncrono.
+- O validador do código emitido aceita `yield`/`await` só nessas formas, e `async` só em `main`, em `uf_x` marcada e na anônima de
+  `rt.makeAnonAsync`.
+- Um valor de função que espera e chega a quem chama sem esperar (`ode45`, `integral`, `arrayfun`; no rápido, também um parâmetro de
+  outra função, que a tradução não conhece) dá `asyncInSyncCall`, sem começar a simulação: na linha do `simulate` na depuração, na da
+  chamada no rápido. Um handle para `simulate`/`validate` (`@simulate`) é `asyncHandle` na tradução do rápido e `asyncOnly` na depuração.
+- `simulate`/`validate` dentro de `parfor` (direto ou numa função chamada) é `parforWaits` na tradução: a iteração roda num Worker de
+  cálculo, sem o simulador da página.
 - Pausa durante uma simulação vale quando ela devolve; Stop encerra também o Worker de simulação.
 
 ## Testes

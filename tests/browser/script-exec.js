@@ -519,4 +519,20 @@ await test('simulate: o script recebe a estrutura do Fast Sim, nos dois modos, e
     }
   } finally { t.s.dispose(); }
 }, { needsReal: true });
+// fminbnd com uma função objetivo que simula: o otimizador espera cada simulação, nos dois modos, com o mesmo resultado
+await test('fminbnd espera a simulação da função objetivo, nos dois modos', async () => {
+  const t = newSession();
+  try {
+    const rc = "evlm 1\nmodel rc\n  parameters\n    R = param(500, unit='ohm', min=1)\n  end\n  netlist\n    G = ground(p=gnd)\n    V1 = vdc(p=a, n=gnd, V=10)\n    R1 = resistor(p=a, n=vo, R=R)\n    C1 = capacitor(p=vo, n=gnd, C=1e-6)\n    VM = voltmeter(p=vo, n=gnd, v=vm)\n  end\n  simulation = transient(tStop=1e-3, dt=1e-5)\nend\n";
+    const src = "f = @(R) (vfinal(R) - 6.3212)^2;\nR = fminbnd(f, 200, 5000);\nfprintf('%.4f\\n', R);\nfunction v = vfinal(R)\n  r = simulate('rc.evlm', 'R', R);\n  v = r.signals.VM(end);\nend";
+    const out = [];
+    for (const mode of ['debug', 'fast']) {
+      const from = await t.runAndWait(src, { mode, files: { 'rc.evlm': rc }, folder: 'proj' });
+      const err = t.msgs.slice(from).find((m) => m.type === 'error');
+      must(!err, `${mode}: ${JSON.stringify(err)}`);
+      out.push(t.text(from));
+    }
+    must(out[0] === out[1] && Math.abs(Number(out[0]) - 1000) < 1, JSON.stringify(out));
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
 window.__scriptExec.done = true;

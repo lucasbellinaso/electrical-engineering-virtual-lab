@@ -524,12 +524,29 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
 - **Onde roda:** o Worker do script só monta o pedido (lê o arquivo, converte os valores) e o resultado. A página compila e simula no
   Worker do Fast Sim (`exec/evlm-host.js`), como a AI Connection; um Stop encerra esse Worker. O código gerado chama `rt.callAsync` e
   espera a resposta (ver SCRIPT-EXECUTION.md, "Chamadas que esperam").
-- **Limites desta etapa:** `simulate`/`validate` são chamadas pelo nome, no script ou em funções do usuário (inclusive em cadeia). Por
-  handle (`@simulate`), `feval` ou dentro de `fminsearch`, `fzero`, `ode45`, `integral` e afins, que chamam sem esperar, são erro
-  (`asyncOnly`, `asyncInSyncCall`); no Fast Run, uma função anônima que espera é recusada na tradução (`asyncAnonymous`, `asyncHandle`).
-  Pré-carga do modelo, otimização e `parfor` com `simulate` são a próxima etapa (docs/evlm/PLANO.md).
+- **Otimização:** a função objetivo de `fminsearch`, `fminbnd` e `fzero` pode simular; o otimizador espera cada simulação e avalia os
+  mesmos pontos que com uma função comum.
 
-Testes: `tests/script-evlm.test.mjs` (os dois modos, igualdade com o núcleo e com a AI Connection, erros e mensagens) e
+  ```matlab
+  R = fminbnd(@(R) (vfinal(R) - 6.3212)^2, 200, 5000)
+  function v = vfinal(R)
+    r = simulate('rc.evlm', 'R', R);
+    v = r.signals.VM(end);
+  end
+  ```
+
+  No Fast Run a função vai direto ao otimizador: anônima, `@f` ou uma variável que a recebeu no mesmo script ou função. Passada como
+  parâmetro a outra função sua, ela só funciona no Run.
+- **Isolamento:** cada `simulate` começa do estado inicial do modelo: o estado `persistent` dos blocos `script` e o `static` dos blocos
+  `simple_c` não passam de uma chamada para a outra (`tests/evlm-run-isolation.test.mjs`: A, B, A dão a primeira e a terceira iguais bit
+  a bit). O Worker do Fast Sim é reaproveitado entre as chamadas e o C de um `simple_c` é compilado uma vez por código.
+- **Limites:** `simulate`/`validate` são chamadas pelo nome, no script, em funções do usuário (inclusive em cadeia) e em anônimas. Por
+  handle (`@simulate`) ou `feval` são erro (`asyncOnly`; `asyncHandle` na tradução do Fast Run). `ode45`, `integral`, `arrayfun` e afins
+  chamam sem esperar: uma função que simula ali é `asyncInSyncCall`. Dentro de `parfor` são `parforWaits` (próxima etapa,
+  docs/evlm/PLANO.md).
+
+Testes: `tests/script-evlm.test.mjs` (os dois modos, igualdade com o núcleo e com a AI Connection, otimização, erros e mensagens),
+`tests/evlm-run-isolation.test.mjs` (isolamento entre execuções) e
 `tests/browser/script-exec.js` (o caminho completo pela página e pelo Worker do Fast Sim).
 
 ## Erros
