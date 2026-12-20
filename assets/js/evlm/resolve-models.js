@@ -16,6 +16,7 @@
  *   descriptorFromCall(call)                   -> {source, ref, params: [{name, value}], pins: {porta da interface: porta do modelo}} | {error}
  *   descriptorFromValue(value, at)             -> o mesmo, de um valor dado de fora ({source, ref, params, pins}, como o EEVL Scripts manda)
  *   canonicalDescriptor(d, format)             -> {source, ref, params: {nome: texto}, pins} (para o IR e para comparar)
+ *   withChoicePins(d, paramCall)               -> o descritor com o pins= do candidato de `choices` quando não traz o seu
  *   elaborateModels(tree, {values, add})       -> troca as instâncias na árvore; os problemas vão por `add(kind, nó, params)`
  * @module evlm/resolve-models
  */
@@ -103,6 +104,37 @@ const statementsOf = (m, name) => {
   return out;
 };
 
+/** Identidade da implementação (para `choices`): origem e referência resolvida; os parâmetros e o pins= não entram. */
+const identity = (d) => `${d.source}:${d.ref}`;
+const shown = (d) => (d.source === 'local' ? `#${d.ref}` : d.ref);
+const samePins = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
+const pinsText = (p) => `{${Object.entries(p).map(([a, b]) => `${a}: ${b}`).join(', ')}}`;
+const portsOf = (target, submodel) => (target.kind === 'catalog' ? (catalogComponent(target.type)?.ports ?? []).map((x) => x.id)
+  : statementsOf(submodel(target.type), 'ports').map((x) => x.name));
+
+/** O descritor com o pins= do candidato de mesma identidade em `choices` quando ele não traz o seu (para o IR, igual à elaboração). */
+export function withChoicePins(d, paramCall) {
+  if (d.error || Object.keys(d.pins).length) return d;
+  const ch = paramCall.kwargs.find((k) => k.name === 'choices')?.value;
+  if (ch?.type !== 'list') return d;
+  const cand = ch.rows.flat().filter(isDescriptorCall).map((c) => descriptorFromCall(c)).find((o) => !o.error && identity(o) === identity(d));
+  return cand && Object.keys(cand.pins).length ? { ...d, pins: { ...cand.pins } } : d;
+}
+
+/** O pins= de um descritor: cada porta do modelo existe, o mapeamento é um para um e, com `interface=`, cada chave é porta da interface. */
+function checkPins(d, target, contract, name, call, add, submodel) {
+  const entries = Object.entries(d.pins);
+  if (!entries.length) return;
+  const at = d.node ?? call, ports = portsOf(target, submodel), seen = new Set();
+  const iface = contract ? statementsOf(contract, 'ports').map((x) => x.name) : null;
+  for (const [from, to] of entries) {
+    if (iface && !iface.includes(from)) add('modelPinsKey', at, { name, port: from, iface: contract.name, ports: iface.join(', '), did: closest(from, iface) ?? undefined });
+    if (!ports.includes(to)) add('modelPinsTarget', at, { name, value: shown({ source: target.kind === 'catalog' ? 'catalog' : 'local', ref: target.type }), port: to, ports: ports.join(', '), did: closest(to, ports) ?? undefined });
+    else if (seen.has(to)) add('modelPinsTwice', at, { name, value: target.type, port: to });
+    seen.add(to);
+  }
+}
+
 /**
  * Elabora os parâmetros de modelo de `tree.model` e de todos os submodelos: para cada `P = param(component(...))`, escolhe o descritor
  * (o valor dado de fora em `values[P]`, só no modelo principal, ou o padrão), confere `choices`, e troca as instâncias `X = P(...)`.
@@ -123,12 +155,24 @@ export function elaborateModels(tree, { values = {}, add = () => {} } = {}) {
       const given = top && Object.hasOwn(values, s.name);
       const d = given ? descriptorFromValue(values[s.name], call.args[0]) : descriptorFromCall(call.args[0]);
       if (d.error) { add(d.error, d.at, { name: s.name }); continue; }
-      // choices: a lista de descritores permitidos; vale a origem e a referência (os parâmetros internos podem mudar)
+      // choices (seção 3.4 da proposta): vale a identidade da implementação (origem e referência resolvida); os parâmetros internos podem
+      // mudar, e um valor sem pins= usa o pins= do candidato de mesma identidade. Dois candidatos da mesma implementação são um erro, e um
+      // pins= diferente do candidato também: nada de fusão porta a porta nem de escolha em silêncio.
       const ch = call.kwargs.find((k) => k.name === 'choices')?.value;
       if (ch?.type === 'list') {
-        const opts = ch.rows.flat().filter(isDescriptorCall).map((c) => descriptorFromCall(c)).filter((x) => !x.error);
-        const key = (x) => `${x.source}:${x.ref}`;
-        if (opts.length && !opts.some((o) => key(o) === key(d))) add('badChoice', d.node ?? call, { value: d.ref, arg: s.name, choices: opts.map((o) => o.ref).join(', '), did: closest(d.ref, opts.map((o) => o.ref)) ?? undefined });
+        const opts = [];
+        for (const c of ch.rows.flat().filter(isDescriptorCall)) {
+          const o = descriptorFromCall(c);
+          if (o.error) continue;
+          if (opts.some((x) => identity(x) === identity(o))) add('modelChoiceTwice', c, { name: s.name, value: shown(o) });
+          else opts.push(o);
+        }
+        const cand = opts.find((o) => identity(o) === identity(d));
+        if (opts.length && !cand) add('badChoice', d.node ?? call, { value: shown(d), arg: s.name, choices: opts.map(shown).join(', '), did: closest(shown(d), opts.map(shown)) ?? undefined });
+        else if (cand && Object.keys(cand.pins).length) {
+          if (!Object.keys(d.pins).length) d.pins = { ...cand.pins };
+          else if (!samePins(d.pins, cand.pins)) add('modelPinsConflict', d.node ?? call, { name: s.name, value: shown(d), given: pinsText(d.pins), other: pinsText(cand.pins) });
+        }
       }
       // interface=: um submodelo local, só com portas (o contrato); sem ele, o contrato é o do modelo padrão
       const iface = call.kwargs.find((k) => k.name === 'interface')?.value;
@@ -146,8 +190,10 @@ export function elaborateModels(tree, { values = {}, add = () => {} } = {}) {
         if (submodel(d.ref)) target = { kind: 'submodel', type: d.ref };
         else add('unknownModel', d.node ?? call, { name: s.name, value: `#${d.ref}`, did: closest(d.ref, visibleSubmodels()) ?? undefined });
       } else add('modelSourceLater', d.node ?? call, { name: s.name, value: d.ref });
+      if (target) checkPins(d, target, contract, s.name, call, add, submodel);
       params.set(s.name, { descriptor: d, call, statement: s, target, contract, given });
     }
+    if (parents.length && statementsOf(m, 'parameters').some((x) => x.name === 'pins')) add('modelPinsReserved', statementsOf(m, 'parameters').find((x) => x.name === 'pins'), { value: m.name });
     info.set(m, params);
     if (params.size) {
       for (const s of statementsOf(m, 'netlist')) {

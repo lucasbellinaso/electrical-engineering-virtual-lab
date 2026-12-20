@@ -60,6 +60,7 @@ const same = (a, b, label) => {
   assert.deepEqual(Object.keys(a.signals).sort(), Object.keys(b.signals).sort(), label);
   for (const k of ['VM', 'AM']) assert.deepEqual(Array.from(a.signals[k]), Array.from(b.signals[k]), `${label}: ${k}`);
 };
+const same2 = (a, b, label) => { assert.deepEqual(Object.keys(a.signals).sort(), Object.keys(b.signals).sort(), label); for (const k of Object.keys(a.signals)) assert.deepEqual(Array.from(a.signals[k]), Array.from(b.signals[k]), `${label}: ${k}`); };
 const problems = (text, values = {}, lang = 'pt-BR') => validateEvlm(text, { values, lang }).problems.filter((p) => p.severity === 'error').map((p) => `${p.code}@${p.line}`);
 
 test('sem troca, o modelo padrão simula como o circuito escrito com ele', async () => {
@@ -174,4 +175,68 @@ test('pela AI Connection: evlm.validate lista o parâmetro de modelo e evlm.simu
   assert.ok(s.ok && e.ok && Object.keys(s.signals).length > 0);
   assert.deepEqual(s.signals, e.signals);
   await assert.rejects(evlmSimulate({ text: REPLACEABLE(), parameters: { Load: { a: 1 } } }, { run }), /Invalid value for parameter Load/);
+});
+
+// chave com a interface PowerSwitch (p, n, g): o MOSFET tem d, s, g e o IGBT c, e, g, então cada candidato diz o seu pins=
+const SWITCHES = (dflt = "component('mosfet', pins={p: d, n: s})", choices = "[component('mosfet', pins={p: d, n: s}), component('igbt', pins={p: c, n: e})]", iface = ', interface=PowerSwitch') => `evlm 1
+model chaveada
+  parameters
+    SwitchModel = param(${dflt}${iface}, choices=${choices})
+  end
+  netlist
+    G = ground(p=gnd)
+    V1 = vdc(p=a, n=gnd, V=10)
+    R0 = resistor(p=a, n=b, R=5)
+    K = step(y=g1, t0=1e-3, before=0, after=1)
+    Q1 = SwitchModel(p=b, n=gnd, g=g1)
+    VM = voltmeter(p=b, n=gnd, v=vb)
+  end
+  simulation = transient(tStop=2e-3, dt=1e-5)
+  model PowerSwitch
+    ports
+      p = electrical()
+      n = electrical()
+      g = input()
+    end
+  end
+end
+`;
+const HAND = (line) => SWITCHES().replace('Q1 = SwitchModel(p=b, n=gnd, g=g1)', line);
+const q1 = (text, values) => compileEvlm(text, { engine: FASTSIM_ENGINE, values }).ir.models.chaveada.components.find((x) => x.name === 'Q1');
+
+test('choices por identidade: o MOSFET e o IGBT encaixam na PowerSwitch pelo pins= do candidato, com parâmetros sobrescritos', async () => {
+  const base = await sim(SWITCHES());
+  assert.ok(Object.keys(base.signals).length > 0);
+  same2(base, await sim(HAND('Q1 = mosfet(d=b, s=gnd, g=g1)')), 'MOSFET padrão');
+  const m = q1(SWITCHES());
+  assert.deepEqual([m.type, m.via, m.pins.d.net, m.pins.s.net, m.pins.g.net], ['mosfet', 'SwitchModel', 'b', 'gnd', 'g1']);
+  // o valor sem pins= usa o do candidato; os parâmetros internos mudam livremente
+  const igbt = { source: 'catalog', ref: 'igbt', params: { Vce0: 1.2 } };
+  same2(await sim(SWITCHES(), { SwitchModel: igbt }), await sim(HAND('Q1 = igbt(c=b, e=gnd, g=g1, Vce0=1.2)')), 'IGBT com Vce0');
+  assert.deepEqual(compileEvlm(SWITCHES(), { engine: FASTSIM_ENGINE, values: { SwitchModel: igbt } }).ir.models.chaveada.parameters.SwitchModel.value,
+    { source: 'catalog', ref: 'igbt', params: { Vce0: '1.2' }, pins: { p: 'c', n: 'e' } });
+  same2(await sim(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'mosfet', params: { Ron: 0.05 } } }), await sim(HAND('Q1 = mosfet(d=b, s=gnd, g=g1, Ron=0.05)')), 'MOSFET com Ron');
+  // o mesmo mapeamento repetido no valor é aceito
+  assert.deepEqual(problems(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'igbt', pins: { p: 'c', n: 'e' } } }), []);
+  // o padrão sem pins= também usa o do candidato
+  same2(await sim(SWITCHES("component('mosfet', Ron=0.05)")), await sim(HAND('Q1 = mosfet(d=b, s=gnd, g=g1, Ron=0.05)')), 'padrão sem pins=');
+  // Ron continua conferido sozinho: um parâmetro que o modelo não tem é erro
+  assert.ok(problems(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'igbt', params: { Vce: 1.2 } } }).some((x) => x.startsWith('E104')));
+});
+
+test('choices: candidatos repetidos, mapeamento em conflito e pins= inválido são erros claros', () => {
+  const err = (text, values, re) => {
+    const errs = validateEvlm(text, { values, lang: 'pt-BR' }).problems.filter((p) => p.severity === 'error');
+    assert.ok(errs.some((p) => p.code === 'E119' && re.test(p.message)), `${re}: ${JSON.stringify(errs.map((p) => `${p.code}@${p.line} ${p.message}`))}`);
+  };
+  err(SWITCHES(undefined, "[component('mosfet', pins={p: d, n: s}), component('mosfet', pins={p: s, n: d})]"), {}, /dois candidatos da implementação mosfet/);
+  err(SWITCHES(undefined, "[component('mosfet', pins={p: d, n: s}), component('mosfet', Ron=1, pins={p: d, n: s})]"), {}, /dois candidatos/);
+  err(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'igbt', pins: { p: 'e', n: 'c' } } }, /\{p: e, n: c\}.*\{p: c, n: e\}/);
+  err(SWITCHES("component('mosfet', pins={p: d, n: x})", "[component('mosfet'), component('igbt', pins={p: c, n: e})]"), {}, /não tem a porta x.*d, s, g, j/);
+  err(SWITCHES("component('mosfet', pins={p: d, n: d})", "[component('mosfet'), component('igbt', pins={p: c, n: e})]"), {}, /duas portas da interface à porta d/);
+  err(SWITCHES("component('mosfet', pins={p: d, q: s})", "[component('mosfet'), component('igbt', pins={p: c, n: e})]"), {}, /q não é porta da interface PowerSwitch/);
+  // fora da lista: badChoice com os candidatos
+  assert.ok(problems(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'diode' } }).includes('E106@4'));
+  // pins é reservado como parâmetro de submodelo
+  err(SWITCHES().replace('    ports\n      p = electrical()', '    parameters\n      pins = param(1)\n    end\n    ports\n      p = electrical()'), {}, /pins é reservado/);
 });

@@ -43,7 +43,7 @@ Cada modelo:
   desconhecido fica com `origin: 'unknown'` e os nomes que recebe como pinos (`kind: '?'`). Só um erro de sintaxe deixa a IR nula.
 - **Parâmetro de modelo (`component(...)`):** fica em `parameters` com `kind: 'model'`, `model` (o padrão), `value` (o escolhido, já com o
   valor dado de fora) e, quando existem, `interface` e `choices`, todos no formato canônico `{source: catalog|local|file, ref, params, pins}`
-  (`params` com o texto de cada expressão). As instâncias saem já trocadas: `Z1 = Load(p=c, n=gnd)` com `Load` escolhendo `rl` vira o
+  (`params` com o texto de cada expressão; `pins` já com o mapeamento herdado do candidato de `choices`). As instâncias saem já trocadas: `Z1 = Load(p=c, n=gnd)` com `Load` escolhendo `rl` vira o
   componente `{name: 'Z1', type: 'rl', origin: 'submodel', via: 'Load'}`, com as portas renomeadas por `pins=` e os parâmetros na ordem de
   precedência (padrão do modelo < o que o pai escreve na instância < o que o descritor traz). O motor nunca vê o parâmetro de modelo; ele
   não entra no `init` da simulação. Proposta e regras: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).

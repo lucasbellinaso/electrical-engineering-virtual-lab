@@ -15,7 +15,7 @@
  */
 import { validateEvlm, validateMessage, tryEval } from './validate.js';
 import { formatExpr } from './format.js';
-import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor } from './resolve-models.js';
+import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor, withChoicePins } from './resolve-models.js';
 import { component, portsOf } from './catalog.js';
 import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, REFERENCE_NETS } from './language.js';
 
@@ -114,8 +114,8 @@ class ModelExpander {
       const c = s.value, p = { expr: c.args[0] ? formatExpr(c.args[0]) : '' };
       if (isDescriptorCall(c.args[0])) {
         // parâmetro de modelo: o descritor padrão e o escolhido (o dado de fora, no modelo principal), em forma canônica
-        const dflt = descriptorFromCall(c.args[0]);
-        const chosen = this.top && Object.hasOwn(this.values, name) ? descriptorFromValue(this.values[name], c.args[0]) : dflt;
+        const dflt = withChoicePins(descriptorFromCall(c.args[0]), c);
+        const chosen = this.top && Object.hasOwn(this.values, name) ? withChoicePins(descriptorFromValue(this.values[name], c.args[0]), c) : dflt;
         p.kind = 'model';
         if (!dflt.error) p.model = canonicalDescriptor(dflt, formatExpr);
         if (!chosen.error) p.value = canonicalDescriptor(chosen, formatExpr);
