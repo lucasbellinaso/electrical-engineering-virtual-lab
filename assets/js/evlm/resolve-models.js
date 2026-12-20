@@ -18,7 +18,8 @@
  *   canonicalDescriptor(d, entry)              -> {source, ref, params: {nome: {expr, value?}}, pins} (a forma do IR)
  *   externalDescriptor(d, format)              -> {source, ref, params: {nome: valor | {expr}}, pins} (a forma de entrada e de saída)
  *   withChoicePins(d, paramCall)               -> o descritor com o pins= do candidato de `choices` quando não traz o seu
- *   elaborateModels(tree, {values, add, engine}) -> troca as instâncias na árvore, confere pins= e o contrato de portas; os problemas vão
+ *   elaborateModels(tree, {values, add, engine, evaluate, files, path}) -> troca as instâncias na árvore, confere pins= e o contrato de
+ *                                                portas, lê os arquivos .evlm de `files`; os problemas vão
  *                                                por `add(kind, nó, params)`
  *   findCycles(tree, add)                      -> submodelos em ciclo, direto ou por um parâmetro de modelo (E120)
  *   literalOf(nó)                              -> o valor literal de um nó, ou undefined
@@ -319,61 +320,85 @@ export function literalOf(n) {
   return undefined;
 }
 
-/** Os parâmetros de um modelo com valor literal (os padrões), por cima os literais do descritor: o que decide `size=` sem simular. */
-function literalEnv(model, d) {
-  const env = new Map();
-  for (const st of statementsOf(model, 'parameters')) {
-    const v = st.value?.type === 'call' && st.value.callee === 'param' ? literalOf(st.value.args[0]) : undefined;
-    if (v !== undefined) env.set(st.name, v);
-  }
-  for (const k of d?.params ?? []) { const v = literalOf(k.value); if (v === undefined) env.delete(k.name); else env.set(k.name, v); }
+/** Um valor que a elaboração não sabe (o índice de um `for`, uma variável do `init`): quem depende dele fica sem conferir. */
+const UNKNOWN = Symbol('unknown');
+const noEval = () => undefined;
+
+/**
+ * Os valores dos parâmetros (e constantes) de um modelo, calculados como o validador calcula (`evaluate`, o avaliador de validate.js):
+ * `overrides` vem primeiro (o que a instância e o descritor dão, ou os valores da simulação no modelo principal), depois o padrão de
+ * cada `param`, que pode ser uma conta sobre os outros. Devolve `nome -> valor | undefined`.
+ */
+function modelEnv(model, overrides = new Map(), evaluate = noEval) {
+  const decl = new Map();
+  for (const sec of ['parameters', 'constants']) for (const st of statementsOf(model, sec)) if (st.value?.type === 'call') decl.set(st.name, st.value.args[0]);
+  const cache = new Map(), busy = new Set();
+  const env = (name) => {
+    if (overrides.has(name)) { const v = overrides.get(name); return v === UNKNOWN ? undefined : v; }
+    if (cache.has(name)) return cache.get(name);
+    const a = decl.get(name);
+    if (!a || busy.has(name) || isDescriptorCall(a)) return undefined;
+    busy.add(name);
+    const v = evaluate(a, env);
+    busy.delete(name);
+    cache.set(name, v);
+    return v;
+  };
   return env;
+}
+/** Os parâmetros de um descritor (e, por baixo, os que a instância escreve), calculados no modelo pai: `nome -> valor | UNKNOWN`. */
+function overridesOf(kwargs, parentEnv, evaluate) {
+  const out = new Map();
+  for (const k of kwargs) { const v = evaluate(k.value, parentEnv); out.set(k.name, v === undefined ? UNKNOWN : v); }
+  return out;
 }
 
 /**
- * Assinatura de cada porta de um modelo: `{name, kind, size, type?, representation?, optional}`. `size` é null quando depende de algo
- * que só a simulação sabe. Devolve null quando a lista de portas inteira depende de parâmetros que não dá para ler (catálogo com `portsFrom`).
+ * Assinatura de cada porta de um modelo: `{name, kind, size, type?, representation?, optional, conditional}`. `optional`: pode ficar
+ * sem ligar por fora (saídas, enable, `when=`); `conditional`: pode nem existir (`when=`). `size` é null quando depende de algo que só a
+ * simulação sabe. Devolve null quando a lista de portas inteira depende de parâmetros que não dá para ler (catálogo com `portsFrom`).
  */
-function signaturesOf(target, d, submodel, engine) {
+function signaturesOf(target, overrides, submodel, engine, evaluate) {
   if (target.kind === 'catalog') {
-    const literals = Object.fromEntries((d?.params ?? []).map((k) => [k.name, literalOf(k.value)]).filter(([, v]) => v !== undefined));
+    const literals = Object.fromEntries([...overrides].filter(([, v]) => v !== UNKNOWN && (finite(v) || typeof v === 'string' || typeof v === 'boolean')));
     const ports = catalogPorts(target.type, literals, engine);
     if (!ports) return null;
     let optional = null;
     try { optional = engine?.optionalPorts?.(target.type, literals) ?? null; } catch { optional = null; }
-    return ports.map((x) => ({ name: x.id, kind: x.kind, size: x.vector ? null : 1, optional: !!x.optional || optional?.has?.(x.id) || x.kind === 'out' || x.kind === 'th' }));
+    return ports.map((x) => ({ name: x.id, kind: x.kind, size: x.vector ? null : 1, optional: !!x.optional || !!optional?.has?.(x.id) || x.kind === 'out' || x.kind === 'th', conditional: false }));
   }
-  return modelSignatures(submodel(target.type), d);
+  const model = submodel(target.type);
+  return model ? modelSignatures(model, modelEnv(model, overrides, evaluate), evaluate) : null;
 }
-function modelSignatures(model, d) {
-  const env = literalEnv(model, d);
+function modelSignatures(model, env, evaluate) {
   return statementsOf(model, 'ports').filter((st) => st.value?.type === 'call' && ROLE[st.value.callee]).map((st) => {
     const c = st.value, kw = (n) => c.kwargs.find((k) => k.name === n)?.value, kind = ROLE[c.callee];
-    const sz = kw('size'), size = !sz ? 1 : finite(literalOf(sz)) ? literalOf(sz) : sz.type === 'name' && finite(env.get(sz.name)) ? env.get(sz.name) : null;
+    const sz = kw('size'), v = sz ? evaluate(sz, env) : 1, size = finite(v) ? v : null;
     const type = wordOf(kw('type')), representation = kind === 'ph' ? wordOf(kw('representation')) ?? 'positive' : undefined;
-    return { name: st.name, kind, size, ...(type ? { type } : {}), ...(representation ? { representation } : {}), optional: kind === 'out' || kind === 'enable' || !!kw('when') };
+    const conditional = !!kw('when');
+    return { name: st.name, kind, size, ...(type ? { type } : {}), ...(representation ? { representation } : {}), optional: kind === 'out' || kind === 'enable' || conditional, conditional };
   });
 }
 /** Uma porta como se escreve no .evlm (`electrical(size=3)`, `input(type=bool)`), para as mensagens nos três idiomas. */
 const describe = (x) => {
-  const args = [...(x.size !== 1 && x.size !== null && x.kind !== 'in' && x.kind !== 'out' ? [`size=${x.size}`] : []), ...((x.kind === 'in' || x.kind === 'out') && x.size > 1 ? [`size=${x.size}`] : []),
-    ...(x.type ? [`type=${x.type}`] : []), ...(x.representation && x.representation !== 'positive' ? [`representation=${x.representation}`] : [])];
+  const args = [...(x.size !== 1 && x.size !== null ? [`size=${x.size}`] : []), ...(x.type ? [`type=${x.type}`] : []),
+    ...(x.representation && x.representation !== 'positive' ? [`representation=${x.representation}`] : [])];
   return `${CALLEE[x.kind] ?? x.kind}(${args.join(', ')})`;
 };
 
 /**
- * As assinaturas da interface: as portas do submodelo de `interface=` ou, sem ele, as do modelo padrão com o nome que o `pins=` do padrão
- * lhes dá. `{name, ports: [assinatura]}`, `{name, unknown: true}` quando o padrão existe mas as portas dependem do que só a simulação sabe,
- * ou null quando não há padrão para olhar.
+ * As assinaturas da interface: as portas do submodelo de `interface=` (com os parâmetros dele, e por cima os que a instância lhe passa)
+ * ou, sem ele, as do modelo padrão com o nome que o `pins=` do padrão lhes dá. `{name, ports}`, `{name, unknown: true}` quando o padrão
+ * existe mas as portas dependem do que só a simulação sabe, ou null quando não há padrão para olhar.
  */
-function interfaceSignatures(contract, dflt, submodel, engine) {
+function interfaceSignatures(contract, dflt, dfltOverrides, submodel, engine, evaluate, instanceOverrides = new Map()) {
   if (contract) {
-    const ports = modelSignatures(contract, null);
+    const ports = modelSignatures(contract, modelEnv(contract, instanceOverrides, evaluate), evaluate);
     return ports.some((x) => x.size === null) ? { name: contract.name, unknown: true } : { name: contract.name, ports };
   }
   const t = targetOf(dflt, submodel);
   if (!t) return null;
-  const sigs = signaturesOf(t, dflt, submodel, engine);
+  const sigs = signaturesOf(t, dfltOverrides, submodel, engine, evaluate);
   if (!sigs || sigs.some((x) => x.size === null)) return { name: labelOf(t), unknown: true };
   const back = new Map(Object.entries(dflt.pins).map(([a, b]) => [b, a]));
   return { name: labelOf(t), ports: sigs.map((x) => ({ ...x, name: back.get(x.name) ?? x.name })) };
@@ -382,17 +407,18 @@ function interfaceSignatures(contract, dflt, submodel, engine) {
 /**
  * O contrato de portas (seção 5 da proposta): cada porta da interface chega, pelo `pins=` ou pelo mesmo nome, a uma porta do modelo com o
  * mesmo domínio e direção, o mesmo `size`, o mesmo `type` e a mesma `representation`; cada porta obrigatória do modelo é alcançada por
- * alguma da interface. Nada de dentro do modelo é comparado. Os problemas de um descritor saem juntos, um por tipo.
+ * alguma da interface. Uma porta da interface só pode faltar no modelo quando tem `when=` (pode não existir); uma saída da interface
+ * tem de existir no modelo, mesmo que por fora fique sem ligar. Nada de dentro do modelo é comparado. Os problemas saem juntos, um por tipo.
  */
-function checkContract(d, target, iface, name, at, add, submodel, engine) {
+function checkContract(d, target, iface, name, at, add, ctx, overrides) {
   if (!iface || iface.unknown) return;
-  const sigs = signaturesOf(target, d, submodel, engine);
+  const sigs = signaturesOf(target, overrides, ctx.submodel, ctx.engine, ctx.evaluate);
   if (!sigs) return;
   const value = labelOf(target);
   const byName = new Map(sigs.map((x) => [x.name, x])), reached = new Set(), missing = [], wrong = [];
   for (const want of iface.ports) {
     const to = Object.hasOwn(d.pins, want.name) ? d.pins[want.name] : want.name, got = byName.get(to);
-    if (!got) { if (!want.optional) missing.push(to === want.name ? want.name : `${want.name} → ${to}`); continue; }
+    if (!got) { if (!want.conditional) missing.push(to === want.name ? want.name : `${want.name} → ${to}`); continue; }
     reached.add(to);
     const differ = want.kind !== got.kind || (want.size !== null && got.size !== null && want.size !== got.size)
       || (want.type && got.type && want.type !== got.type) || (want.representation && got.representation && want.representation !== got.representation);
@@ -448,7 +474,7 @@ export function findCycles(tree, add) {
  * (o valor dado de fora em `values[P]`, só no modelo principal, ou o padrão), confere `choices`, e troca as instâncias `X = P(...)`.
  * Devolve `{models: Map(nó do modelo -> Map(nome -> {descriptor, call, target}))}` para o validador e a expansão.
  */
-export function elaborateModels(tree, { values = {}, add = () => {}, engine = null, files = null, path = '' } = {}) {
+export function elaborateModels(tree, { values = {}, add = () => {}, engine = null, evaluate = noEval, files = null, path = '' } = {}) {
   const info = new Map();
   if (!tree?.model) return { models: info };
   // arquivos .evlm: cada um lido uma vez, posto como submodelo do modelo principal com nomes próprios (o IR tem um espaço de nomes só)
@@ -497,6 +523,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     root.items = root.items.filter((i) => !(i.type === 'statement' && ROOT_ONLY.has(i.name)) && !(i.type === 'section' && i.name === 'checks'));
     // sem posições do outro arquivo nas mensagens deste: um erro dentro do arquivo aponta a linha do component(...) que o pediu
     tree.model.items.push(root);
+    markInterfaces(root, []);
     tree.dependencies.push({ path: p, sha256: sha256Text(text) });
     const entry = { root, inner, rename };
     loaded.set(p, entry);
@@ -524,27 +551,69 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     return d.resolved;
   };
   const fileOf = (scope) => scope.find((x) => x.evlmFile)?.evlmFile ?? path;
+  // as interfaces (submodelos apontados por interface=) primeiro: são contratos, não implementações (seção 5 da proposta)
+  const markInterfaces = (m, parents) => {
+    const scope = [m, ...parents];
+    for (const st of statementsOf(m, 'parameters')) {
+      const k = st.value?.type === 'call' && st.value.callee === 'param' && isDescriptorCall(st.value.args[0]) ? st.value.kwargs.find((x) => x.name === 'interface') : null;
+      if (k?.value?.type !== 'name') continue;
+      for (const sc of scope) { const x = sc.items.find((i) => i.type === 'model' && i.name === k.value.name); if (x) { if (!statementsOf(x, 'netlist').length) x.isInterface = true; break; } }
+    }
+    for (const child of m.items.filter((i) => i.type === 'model')) markInterfaces(child, scope);
+  };
+  markInterfaces(tree.model, []);
   const visit = (m, parents, top) => {
     const scope = [m, ...parents];
     const submodel = (name) => { for (const s of scope) { const x = s.items.find((i) => i.type === 'model' && i.name === name); if (x) return x; } return null; };
     const visibleSubmodels = () => [...new Set(scope.flatMap((s) => s.items.filter((i) => i.type === 'model').map((i) => i.name)))];
+    // os parâmetros deste modelo (com os valores da simulação, no principal): onde os parâmetros dos descritores e das instâncias são calculados
+    const given = new Map(top ? Object.entries(values).filter(([, v]) => finite(v) || typeof v === 'string' || typeof v === 'boolean' || Array.isArray(v)) : []);
+    const parentEnv = modelEnv(m, given, evaluate);
+    const ctx = { submodel, engine, evaluate };
+    /** O modelo que um descritor escolhe, com o problema dito na posição `at` (um candidato não escolhido também é conferido). */
+    const resolve = (d, name, at) => {
+      if (d.source === 'catalog') {
+        if (catalogComponent(d.ref)) return { kind: 'catalog', type: d.ref };
+        add('unknownModel', at, { name, value: d.ref, did: closest(d.ref, [...componentTypes(), ...visibleSubmodels().map((n) => `#${n}`)]) ?? undefined });
+        return null;
+      }
+      if (d.source === 'local') {
+        const x = submodel(d.ref);
+        if (!x) { add('unknownModel', at, { name, value: `#${d.ref}`, did: closest(d.ref, visibleSubmodels()) ?? undefined }); return null; }
+        if (x.isInterface) { add('modelInterfaceUsed', at, { name, value: d.ref }); return null; }
+        return { kind: 'submodel', type: d.ref };
+      }
+      if (d.source === 'file') {
+        const t = resolveFile(d, fileOf(scope), name, at, true);
+        if (t && submodel(t.type)?.isInterface) { add('modelInterfaceUsed', at, { name, value: t.label }); return null; }
+        return t;
+      }
+      add('modelSourceLater', at, { name, value: d.ref });
+      return null;
+    };
+    /** Os parâmetros internos que um descritor escreve têm de existir no modelo escolhido, mesmo num candidato que ninguém escolheu. */
+    const checkParamNames = (d, target, at) => {
+      const known = target.kind === 'catalog' ? Object.keys(catalogComponent(target.type)?.params ?? {}) : statementsOf(submodel(target.type), 'parameters').map((x) => x.name);
+      for (const k of d.params) if (!known.includes(k.name)) add('unknownArg', k.value?.line ? k : at, { arg: k.name, type: labelOf(target), did: closest(k.name, known) ?? undefined, available: known.join(', ') || '-' });
+    };
     const params = new Map();
     for (const s of statementsOf(m, 'parameters')) {
       const call = s.value;
       if (call?.type !== 'call' || call.callee !== 'param' || !isDescriptorCall(call.args[0])) continue;
       if (catalogComponent(s.name) || submodel(s.name)) add('modelParamShadows', s, { name: s.name });
-      const given = top && Object.hasOwn(values, s.name);
-      const d = given ? descriptorFromValue(values[s.name], call.args[0]) : descriptorFromCall(call.args[0]);
+      const isGiven = top && Object.hasOwn(values, s.name);
+      const d = isGiven ? descriptorFromValue(values[s.name], call.args[0]) : descriptorFromCall(call.args[0]);
       if (d.error) { add(d.error, d.at, { name: s.name, detail: d.detail ?? '-' }); continue; }
       // choices (seção 3.4 da proposta): vale a identidade da implementação (origem e referência resolvida); os parâmetros internos podem
       // mudar, e um valor sem pins= usa o pins= do candidato de mesma identidade. Dois candidatos da mesma implementação são um erro, e um
       // pins= diferente do candidato também: nada de fusão porta a porta nem de escolha em silêncio.
       const ch = call.kwargs.find((k) => k.name === 'choices')?.value;
-      if (ch?.type === 'list') {
+      const candidates = ch?.type === 'list' ? ch.rows.flat().filter(isDescriptorCall) : [];
+      if (candidates.length) {
         const opts = [];
-        for (const c of ch.rows.flat().filter(isDescriptorCall)) {
+        for (const c of candidates) {
           const o = descriptorFromCall(c);
-          if (o.error) continue;
+          if (o.error) { add(o.error, o.at, { name: s.name, detail: '-' }); continue; }
           if (opts.some((x) => identity(x) === identity(o))) add('modelChoiceTwice', c, { name: s.name, value: shown(o) });
           else opts.push(o);
         }
@@ -561,27 +630,33 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
       if (iface) {
         contract = iface.type === 'name' ? submodel(iface.name) : null;
         if (!contract) add('modelInterface', iface, { name: s.name, value: iface.name ?? '?', did: iface.name ? closest(iface.name, visibleSubmodels()) ?? undefined : undefined });
-        else if (statementsOf(contract, 'netlist').length) add('modelInterfaceBody', iface, { name: s.name, value: iface.name });
+        else if (statementsOf(contract, 'netlist').length) { add('modelInterfaceBody', iface, { name: s.name, value: iface.name }); contract = null; }
       }
-      let target = null;
-      if (d.source === 'catalog') {
-        if (catalogComponent(d.ref)) target = { kind: 'catalog', type: d.ref };
-        else add('unknownModel', d.node ?? call, { name: s.name, value: d.ref, did: closest(d.ref, [...componentTypes(), ...visibleSubmodels().map((n) => `#${n}`)]) ?? undefined });
-      } else if (d.source === 'local') {
-        if (submodel(d.ref)) target = { kind: 'submodel', type: d.ref };
-        else add('unknownModel', d.node ?? call, { name: s.name, value: `#${d.ref}`, did: closest(d.ref, visibleSubmodels()) ?? undefined });
-      } else if (d.source === 'file') target = resolveFile(d, fileOf(scope), s.name, d.node ?? call, true);
-      else add('modelSourceLater', d.node ?? call, { name: s.name, value: d.ref });
+      const target = resolve(d, s.name, d.node ?? call);
       const dflt = withChoicePins(descriptorFromCall(call.args[0]), call);
-      if (!dflt.error && dflt.source === 'file') resolveFile(dflt, fileOf(scope), s.name, call.args[0], given);
-      if (target) checkPins(d, target, interfacePorts(contract, dflt, submodel), s.name, call, add, submodel);
-      // contrato de portas: o escolhido, o padrão (quando é outro) e cada candidato de choices, contra a interface
-      const sigs = interfaceSignatures(contract, dflt, submodel, engine);
-      if (target) checkContract(d, target, sigs, s.name, d.node ?? call, add, submodel, engine);
-      if (given && !dflt.error && targetOf(dflt, submodel) && identity(dflt) !== identity(d)) checkContract(dflt, targetOf(dflt, submodel), sigs, s.name, call.args[0], add, submodel, engine);
-      if (ch?.type === 'list') for (const c of ch.rows.flat().filter(isDescriptorCall)) { const o = withChoicePins(descriptorFromCall(c), call); if (!o.error && o.source === 'file') resolveFile(o, fileOf(scope), s.name, c, true); const t = targetOf(o, submodel); if (t && c !== call.args[0]) checkContract(o, t, sigs, s.name, c, add, submodel, engine); }
+      if (!dflt.error && dflt.source === 'file') resolveFile(dflt, fileOf(scope), s.name, call.args[0], false);
+      const dfltTarget = dflt.error ? null : isGiven ? resolve(dflt, s.name, call.args[0]) : target;
+      const dfltOverrides = overridesOf(dflt.error ? [] : dflt.params, parentEnv, evaluate);
+      const sigs = interfaceSignatures(contract, dflt, dfltOverrides, submodel, engine, evaluate);
+      const ifacePorts = sigs && !sigs.unknown ? { name: sigs.name, ports: sigs.ports.map((x) => x.name) } : interfacePorts(contract, dflt, submodel);
+      // o escolhido, o padrão (quando é outro) e cada candidato de choices, escolhido ou não: modelo existente, parâmetros que ele tem,
+      // pins= válido e o contrato de portas, com os parâmetros que o descritor dá, calculados no modelo pai
+      const confer = (x, t, at) => {
+        checkParamNames(x, t, at);
+        checkPins(x, t, ifacePorts, s.name, at, add, submodel);
+        checkContract(x, t, sigs, s.name, at, add, ctx, overridesOf(x.params, parentEnv, evaluate));
+      };
+      if (target) confer(d, target, d.node ?? call);
+      if (isGiven && dfltTarget && identity(dflt) !== identity(d)) confer(dflt, dfltTarget, call.args[0]);
+      for (const c of candidates) {
+        if (c === call.args[0] && !isGiven) continue;
+        const o = withChoicePins(descriptorFromCall(c), call);
+        if (o.error) continue;
+        const t = resolve(o, s.name, c);
+        if (t) confer(o, t, c);
+      }
       if (sigs?.unknown && !contract && target && identity(dflt) !== identity(d)) add('modelInterfaceNeeded', d.node ?? call, { name: s.name, value: sigs.name });
-      params.set(s.name, { descriptor: d, call, statement: s, target, contract, given });
+      params.set(s.name, { descriptor: d, call, statement: s, target, contract, given: isGiven, dflt, dfltOverrides });
     }
     info.set(m, params);
     if (params.size) {
@@ -594,8 +669,9 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
         call.callee = p.target.type;
         // precedência (decisão 2): padrão do modelo < o que o pai escreve na instância < o que o descritor traz
         const own = new Set(p.descriptor.params.map((k) => k.name));
+        const written = call.kwargs;
         call.kwargs = [
-          ...call.kwargs.filter((k) => !own.has(k.name)).map((k) => (Object.hasOwn(p.descriptor.pins, k.name) ? { ...k, name: p.descriptor.pins[k.name], iface: k.name } : k)),
+          ...written.filter((k) => !own.has(k.name)).map((k) => (Object.hasOwn(p.descriptor.pins, k.name) ? { ...k, name: p.descriptor.pins[k.name], iface: k.name } : k)),
           ...p.descriptor.params.map((k) => ({ ...k, fromDescriptor: true })),
         ];
         // na instância, o mapeamento efetivo também é um para um: dois argumentos que chegam ao mesmo pino (um renomeado por pins= e
@@ -605,7 +681,23 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
         for (const [to, list] of byName) {
           if (list.length > 1 && list.some((k) => k.iface)) add('modelPinsTwice', call, { name: p.statement.name, value: labelOf(p.target), port: to, from: list.map((k) => k.iface ?? k.name).join(', ') });
         }
+        // o contrato também por instância: com os parâmetros que o pai escreve nela (N=3 muda o size= de uma porta), por baixo dos do
+        // descritor. Só quando a instância escreve algum parâmetro; sem isso, vale a conferência da declaração
+        const portNames = new Set([...(signaturesOf(p.target, new Map(), submodel, engine, evaluate) ?? []).map((x) => x.name), ...Object.keys(p.descriptor.pins)]);
+        const instParams = written.filter((k) => !own.has(k.name) && !portNames.has(k.name) && !Object.hasOwn(p.descriptor.pins, k.name) && !k.iface);
+        if (instParams.length) {
+          const iParams = overridesOf(instParams, parentEnv, evaluate);
+          const eff = new Map([...iParams, ...overridesOf(p.descriptor.params, parentEnv, evaluate)]);
+          const iSigs = p.contract ? interfaceSignatures(p.contract, p.dflt, p.dfltOverrides, submodel, engine, evaluate, iParams)
+            : interfaceSignatures(null, p.dflt, p.dfltOverrides, submodel, engine, evaluate);
+          checkContract(p.descriptor, p.target, iSigs, p.statement.name, call, add, ctx, eff);
+        }
       }
+    }
+    // uma interface não é implementação: instanciá-la direto na netlist é erro
+    for (const s of statementsOf(m, 'netlist')) {
+      const x = s.value?.type === 'call' && !s.value.via ? submodel(s.value.callee) : null;
+      if (x?.isInterface) add('interfaceInstance', s.value, { value: x.name });
     }
     for (const child of m.items.filter((i) => i.type === 'model' && !i.evlmFile)) visit(child, scope, false);
   };

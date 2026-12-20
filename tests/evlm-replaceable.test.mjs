@@ -432,8 +432,7 @@ test('contrato: o padrão e cada candidato de choices são conferidos; sem inter
   assert.deepEqual(errsOf(SWITCHES().replace(', interface=PowerSwitch', ''), { SwitchModel: { source: 'catalog', ref: 'igbt', params: { Vce0: 1.2 } } }).map((p) => p.code), []);
 });
 
-test('size= que depende de parâmetro: o literal do descritor decide; sem como saber, o validador pede interface=', () => {
-  const VAR = `
+const VAR = `
   model carga_n
     parameters
       N = param(1)
@@ -446,20 +445,135 @@ test('size= que depende de parâmetro: o literal do descritor decide; sem como s
       R1 = resistor(p=p, n=n, R=1)
     end
   end`;
-  const PN = `
+const PN = `
   model PN
     ports
       p = electrical()
       n = electrical()
     end
   end`;
-  const text = (dflt, iface = ', interface=PN') => CIRCUIT('Z1 = Load(p=c, n=gnd)', VAR + PN, `\n    Load = param(${dflt}${iface})`);
-  assert.deepEqual(problems(text('component(carga_n)')), []);
-  hasErr(text('component(carga_n, N=3)'), {}, 'E119', /p: electrical\(\) \/ electrical\(size=3\)/);
-  // N vem de uma conta: sem interface=, e com outro modelo escolhido, falta dizer as portas
-  const calc = (v) => CIRCUIT('Z1 = Load(p=c, n=gnd)', VAR.replace('N = param(1)', 'N = param(k)\n      k = param(1)'), "\n    Load = param(component(carga_n))").replace('N = param(k)', 'N = param(2*k)');
-  hasErr(calc(), { Load: { source: 'catalog', ref: 'resistor', params: { R: 1 } } }, 'E119', /dependem de parâmetros: declare interface=/);
-  assert.ok(!errsOf(calc(), {}).some((p) => /interface=/.test(p.message)), 'o padrão sozinho não precisa de interface=');
+const VARTEXT = (dflt, inst = 'Z1 = Load(p=c, n=gnd)', iface = ', interface=PN', extraParams = '') => CIRCUIT(inst, VAR + PN, `\n    Load = param(${dflt}${iface})${extraParams}`);
+const lineOf = (text, needle) => text.split('\n').findIndex((l) => l.includes(needle)) + 1;
+const errAt = (text, values, code, re, line) => {
+  const e = errsOf(text, values);
+  assert.ok(e.some((p) => p.code === code && re.test(p.message) && (line === undefined || p.line === line)), `${code}@${line} ${re}: ${JSON.stringify(e.map((p) => `${p.code}@${p.line} ${p.message}`))}`);
+};
+const noErr = (text, values = {}) => assert.deepEqual(errsOf(text, values).map((p) => `${p.code}@${p.line} ${p.message}`), []);
+
+test('size= pelo descritor, pela instância do pai e por expressões: o contrato também por instância', () => {
+  noErr(VARTEXT('component(carga_n)'));
+  errAt(VARTEXT('component(carga_n, N=3)'), {}, 'E119', /p: electrical\(\) \/ electrical\(size=3\)/);
+  // o pai escreve N=3 na instância: o contrato sai na linha da instância
+  const byParent = VARTEXT('component(carga_n)', 'Z1 = Load(p=c, n=gnd, N=3)');
+  errAt(byParent, {}, 'E119', /p: electrical\(\) \/ electrical\(size=3\)/, lineOf(byParent, 'Z1 = Load'));
+  // duas instâncias do mesmo parâmetro com dimensões diferentes: só a de N=3 está errada
+  const two = VARTEXT('component(carga_n)', 'Z1 = Load(p=c, n=gnd, N=1)\n    Z2 = Load(p=c, n=gnd, N=3)');
+  const e = errsOf(two).filter((x) => x.code === 'E119');
+  assert.deepEqual(e.map((x) => x.line), [lineOf(two, 'Z2 = Load')]);
+  // o descritor vence o pai: N=1 no descritor e N=3 na instância cumpre; o contrário não
+  noErr(VARTEXT('component(carga_n, N=1)', 'Z1 = Load(p=c, n=gnd, N=3)'));
+  errAt(VARTEXT('component(carga_n, N=3)', 'Z1 = Load(p=c, n=gnd, N=1)'), {}, 'E119', /size=3/);
+  // expressões calculadas na elaboração: k do pai, e size= como conta dentro do modelo
+  noErr(VARTEXT('component(carga_n)', 'Z1 = Load(p=c, n=gnd, N=2*k-1)', ', interface=PN', '\n    k = param(1)'));
+  const calc = VARTEXT('component(carga_n)', 'Z1 = Load(p=c, n=gnd, N=k+2)', ', interface=PN', '\n    k = param(1)');
+  errAt(calc, {}, 'E119', /size=3/, lineOf(calc, 'Z1 = Load'));
+  errAt(VARTEXT('component(carga_n, N=k*3)', undefined, ', interface=PN', '\n    k = param(1)'), {}, 'E119', /size=3/);
+  // com o valor da simulação: k = 2 dá N = 5
+  errAt(VARTEXT('component(carga_n)', 'Z1 = Load(p=c, n=gnd, N=2*k+1)', ', interface=PN', '\n    k = param(0)'), { k: 2 }, 'E119', /size=5/);
+  const M = VAR.replace('carga_n', 'carga_m').replace('N = param(1)', 'M = param(1)').replace('size=N', 'size=2*M-1');
+  noErr(CIRCUIT('Z1 = Load(p=c, n=gnd)', M + PN, '\n    Load = param(component(carga_m), interface=PN)'));
+  errAt(CIRCUIT('Z1 = Load(p=c, n=gnd, M=2)', M + PN, '\n    Load = param(component(carga_m), interface=PN)'), {}, 'E119', /size=3/);
+  // o índice de um for não é conhecido na elaboração: nada de erro inventado
+  const loop = VARTEXT('component(carga_n)', 'for j = 1:2\n      Z(j) = Load(p=c, n=gnd, N=j)\n    end');
+  assert.ok(!errsOf(loop).some((x) => x.code === 'E119'), JSON.stringify(errsOf(loop)));
+  // o padrão que depende de uma variável do init: sem como saber as portas, o validador pede interface=
+  const init = CIRCUIT('Z1 = Load(p=c, n=gnd)', VAR.replace('N = param(1)', 'N = param(Nf)') + '\n  ```evls init\n  Nf = 1;\n  ```', '\n    Load = param(component(carga_n))');
+  errAt(init, { Load: { source: 'catalog', ref: 'resistor', params: { R: 1 } } }, 'E119', /dependem de parâmetros: declare interface=/);
+});
+
+// interface de controlador: entrada erro, saída u; dois controladores substituíveis
+const CTRL = (dflt, values) => [`evlm 1
+model malha
+  parameters
+    Ctrl = param(${dflt}, interface=Controlador, choices=[component(p_ctrl), component(pi_ctrl)])
+  end
+  netlist
+    K1 = constant(y=e, value=2)
+    C1 = Ctrl(erro=e, u=uo)
+    P1 = probe(u=uo, name='u')
+  end
+  simulation = transient(tStop=1e-2, dt=1e-3)
+  model Controlador
+    ports
+      erro = input()
+      u = output()
+    end
+  end
+  model p_ctrl
+    parameters
+      Kp = param(3)
+    end
+    ports
+      erro = input()
+      u = output()
+    end
+    netlist
+      G1 = gain(u=erro, y=u, K=Kp)
+    end
+  end
+  model pi_ctrl
+    parameters
+      Kp = param(3)
+      Ki = param(10)
+    end
+    ports
+      erro = input()
+      u = output()
+    end
+    netlist
+      G1 = gain(u=erro, y=a, K=Kp)
+      I1 = integrator(u=erro, y=b, ki=Ki)
+      S1 = sum(u1=a, u2=b, y=u, signs='++')
+    end
+  end
+end
+`, values ?? {}];
+
+test('interface abstrata de controlador (entrada erro, saída u): sem conectividade interna, sem servir de implementação', async () => {
+  noErr(...CTRL('component(p_ctrl)'));   // a saída u da interface não dá "rede sem origem"
+  const p = await sim(...CTRL('component(p_ctrl)'));
+  const pi = await sim(...CTRL('component(p_ctrl)', { Ctrl: { source: 'local', ref: 'pi_ctrl', params: { Ki: 20 } } }));
+  const handP = await sim(CTRL('component(p_ctrl)')[0].replace('C1 = Ctrl(erro=e, u=uo)', 'C1 = p_ctrl(erro=e, u=uo)'));
+  const handPi = await sim(CTRL('component(p_ctrl)')[0].replace('C1 = Ctrl(erro=e, u=uo)', 'C1 = pi_ctrl(erro=e, u=uo, Ki=20)'));
+  same2(p, handP, 'P');
+  same2(pi, handPi, 'PI');
+  const flat = (r) => Object.values(r.signals).map((a) => Array.from(a));
+  assert.ok(flat(p).length > 0);
+  assert.notDeepEqual(flat(p), flat(pi));
+  // um controlador sem a saída u: a saída exigida tem de existir (por fora ela pode ficar sem ligar, mas não pode faltar)
+  const [t0] = CTRL('component(p_ctrl)');
+  const noU = t0.replace('choices=[component(p_ctrl), component(pi_ctrl)]', 'choices=[component(p_ctrl), component(pi_ctrl), component(sem_u)]')
+    .replace('  model p_ctrl', '  model sem_u\n    ports\n      erro = input()\n      y = output()\n    end\n    netlist\n      G1 = gain(u=erro, y=y, K=1)\n    end\n  end\n  model p_ctrl');
+  errAt(noU, {}, 'E119', /#sem_u não tem as portas que a interface Controlador de Ctrl pede: u/, lineOf(noU, 'Ctrl = param'));
+  // a interface não é implementação: nem escolhida, nem instanciada direto
+  errAt(...CTRL('component(p_ctrl)', { Ctrl: { source: 'local', ref: 'Controlador' } }), 'E119', /Controlador é a interface de um parâmetro de modelo/);
+  const direct = t0.replace('P1 = probe(u=uo, name=\'u\')', "P1 = probe(u=uo, name='u')\n    C2 = Controlador(erro=e, u=u2)");
+  errAt(direct, {}, 'E119', /Controlador é uma interface/, lineOf(direct, 'C2 = Controlador'));
+  // um submodelo concreto continua com a conectividade conferida: uma saída sem quem a escreva é erro
+  const broken = t0.replace('      G1 = gain(u=erro, y=u, K=Kp)', '      G1 = gain(u=erro, y=z, K=Kp)');
+  assert.ok(errsOf(broken).some((x) => x.code === 'E106' && /u/.test(x.message)), JSON.stringify(errsOf(broken)));
+});
+
+test('choices: todo candidato é resolvido e conferido, escolhido ou não', () => {
+  const t = (list, extra = '') => VARTEXT('component(carga_n)', undefined, `, interface=PN, choices=[${list}]`) + extra;
+  const text = t('component(carga_n), component(naoExiste)');
+  errAt(text, {}, 'E119', /O modelo #naoExiste de Load não existe/, lineOf(text, 'Load = param'));
+  errAt(t("component(carga_n), component('resistr')"), {}, 'E119', /resistr de Load não existe.*resistor/);
+  // parâmetro interno que o candidato não tem, pins= inválido e contrato, num candidato que ninguém escolheu
+  errAt(t("component(carga_n), component('resistor', Rx=2)"), {}, 'E104', /Rx/);
+  errAt(t("component(carga_n), component('resistor', pins={p: x})"), {}, 'E119', /resistor não tem a porta x/);
+  errAt(t('component(carga_n), component(carga_n2, N=3)').replace('  model PN', VAR.replace('carga_n', 'carga_n2') + '\n  model PN'), {}, 'E119', /size=3/);
+  noErr(t("component(carga_n), component('resistor', R=2)"));
 });
 
 test('ciclos de submodelos: direto, por um parâmetro de modelo e indireto, com a cadeia inteira; um diamante não é ciclo', () => {
