@@ -64,6 +64,11 @@ test('JSON model: an inductor with rser > 0 and a capacitor with rser > 0 still 
     const r = await run([C('V1', 'vdc', {p: 'a', n: '0'}, {V: 1}), C('R1', 'resistor', {p: 'a', n: 'b'}, {R: 1}), C('L1', 'inductor', {p: 'b', n: '0'}, {L: 1e-3, i0: 0, ...extra})]);
     assert.ok(r.t.length > 10);
   }
+  // the capacitor named in the title: the same three cases, plus a positive rser that changes the response (it is not silently dropped)
+  const cap = async (extra) => run([C('V1', 'vdc', {p: 'a', n: '0'}, {V: 1}), C('R1', 'resistor', {p: 'a', n: 'b'}, {R: 1}), C('C1', 'capacitor', {p: 'b', n: '0'}, {C: 1e-4, v0: 0, ...extra}), C('VM', 'voltmeter', {p: 'b', n: '0', v: 'v'})], {tStop: 1e-3});
+  const base = await cap({}), zero = await cap({rser: 0}), pos = await cap({rser: 0.5});
+  assert.deepEqual(Array.from(zero.signals.VM), Array.from(base.signals.VM));
+  assert.ok(pos.t.length > 10 && Math.abs(pos.signals.VM.at(-1) - base.signals.VM.at(-1)) > 1e-6, 'a positive capacitor rser is simulated, not ignored');
 });
 
 // ---- .evlm text: the same refusal, through the one compiler

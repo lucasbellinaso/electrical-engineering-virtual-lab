@@ -115,3 +115,38 @@ test('o tradutor lista os nomes literais de readtable (leitura) e writetable (es
   const t = translate("T = readtable('e.csv'); writetable(T, 's.csv');", { mode: 'fast', name: 'x' });
   assert.deepEqual({ ...t.files }, { read: ['e.csv'], write: ['s.csv'], dynamic: false });
 });
+
+// Revisão da #560: NaN numa tabela de uma coluna (e linhas inteiras de NaN) voltam da ida e volta; coluna única com vírgula decimal
+// não vira duas colunas; muitos cabeçalhos iguais e longos dão nomes válidos e únicos, sem laço infinito.
+test('ida e volta com NaN: coluna única, linha inteira de NaN e texto vazio numa coluna única', async () => {
+  const r = await both(`T = table([1; NaN; 3], 'VariableNames', {'x'}); writetable(T, 'a.csv'); U = readtable('a.csv');
+disp(size(U)); disp(isequal(isnan(U.x), isnan(T.x))); disp(U.x(~isnan(U.x))');
+V = table([NaN; 2; NaN], [NaN; 5; NaN], 'VariableNames', {'p', 'q'}); writetable(V, 'b.csv'); W = readtable('b.csv');
+disp(size(W)); disp(sum(isnan(W.p))); disp(sum(isnan(W.q)));
+S = table({'a'; ''; 'c'}, 'VariableNames', {'s'}); writetable(S, 'c.csv'); R = readtable('c.csv');
+disp(size(R)); disp(isequal(R.s, S.s));
+N = table([NaN; NaN], 'VariableNames', {'z'}); writetable(N, 'd.csv'); M = readtable('d.csv'); disp(size(M)); disp(class(M.z));`);
+  assert.deepEqual(lines(r.text), ['3     1', '1', '1     3', '3     2', '2', '2', '3     1', '1', '2     1', 'double']);
+  assert.equal(r.filesOut['a.csv'], 'x\n1\nNaN\n3\n');
+});
+
+test('coluna única com vírgula decimal (formato brasileiro) é lida como uma coluna de números', async () => {
+  const r = await both("T = readtable('b.csv'); disp(size(T)); disp(T.x'); U = readtable('c.csv'); disp(size(U)); disp(U.v(1) == -0.5); disp(U.v(2) == 1000);", {
+    'b.csv': 'x\n1,25\n2,75\n', 'c.csv': 'v\n-0,5\n1e3\n',
+  });
+  assert.deepEqual(lines(r.text), ['2     1', '1.2500    2.7500', '2     1', '1', '1']);
+});
+
+test('muitos cabeçalhos iguais de 63 caracteres: nomes válidos, únicos e com até 63 caracteres', async () => {
+  const h = 'A'.repeat(63);
+  const csv = `${Array.from({ length: 1200 }, () => h).join(',')}\n${Array.from({ length: 1200 }, (_, i) => i).join(',')}\n`;
+  for (const mode of ['debug', 'fast']) {
+    const r = await runScript("T = readtable('m.csv');", { mode, files: folder({ 'm.csv': csv }) });
+    assert.equal(r.error, null, JSON.stringify(r.error));
+    const names = r.env.T.names;
+    assert.equal(names.length, 1200);
+    assert.equal(new Set(names).size, 1200);
+    assert.ok(names.every((n) => n.length <= 63 && /^[A-Za-z]\w*$/.test(n)));
+    assert.equal(names[0], h); assert.equal(names[100], `${'A'.repeat(59)}_100`); assert.equal(names[1199], `${'A'.repeat(58)}_1199`);
+  }
+});

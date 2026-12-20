@@ -28,41 +28,52 @@ const rel = (a, b) => Math.abs(a - b) / Math.abs(b);
 // r = 0: V2 = N V1 = 2 V constant; i_m = V t / L1; primary current = i_m + N V2 / RL = t/L1 + 0.04 (exact for ZOH: the input is constant)
 function checkIdeal(r, label) {
   assert.ok(r.t.length > 100);
+  let worst = 0;
+  const check = (got, want, what) => { const e = rel(got, want); worst = Math.max(worst, e); assert.ok(e < 1e-8, `${label}: ${what} ${got} vs ${want} (relative error ${e})`); };
   for (let i = 1; i < r.t.length; i += 97) {
     const t = r.t[i];
-    assert.ok(rel(r.signals.AM[i], t / L1 + N * N / RL * 1) < 1e-8, `${label}: Ip(${t}) ${r.signals.AM[i]} vs ${t / L1 + N * N / RL}`);
-    assert.ok(rel(r.signals.VM[i], N) < 1e-8, `${label}: V2 ${r.signals.VM[i]}`);
+    check(r.signals.AM[i], t / L1 + N * N / RL * 1, `Ip(${t})`);
+    check(r.signals.VM[i], N, 'V2');
   }
   const i1 = r.t.findIndex((t) => t > 0), dIdt = (r.signals.AM[i1] - N * N / RL) / r.t[i1];
-  assert.ok(rel(dIdt, 1 / L1) < 1e-8, `${label}: initial di_m/dt ${dIdt} vs ${1 / L1}`);
+  check(dIdt, 1 / L1, 'initial di_m/dt');
+  return worst;
 }
 
-test('k = 1: magnetizing current, primary current, secondary voltage and initial slope match the analytic values to 1e-8, whatever the inactive fields hold', async () => {
+test('k = 1: magnetizing current, primary current, secondary voltage and initial slope match the analytic values to 1e-8, whatever the inactive fields hold', async (t) => {
   const residual = [{}, {lm: 0}, {lm: 0.01}, {lm: 0.1}, {lm: 1e9}, {lm: -3}, {n1: -1, n2: 0}, {n1: 7, n2: 11, lm: 0.5}, {rpar: -1, ll1: -2, ll2: 5, lm0: -1}];
-  for (const extra of residual) checkIdeal(await run(circuit(extra)), JSON.stringify(extra));
+  let worst = 0;
+  for (const extra of residual) worst = Math.max(worst, checkIdeal(await run(circuit(extra)), JSON.stringify(extra)));
+  t.diagnostic(`audit543 transformer k=1: ${residual.length} residual-field cases, worst relative error ${worst.toExponential(2)} (tolerance 1e-8)`);
 });
 
-test('k = 1 with series resistances r1, r2 > 0: matches the closed form (L1 in parallel with the reflected load behind r1)', async () => {
+test('k = 1 with series resistances r1, r2 > 0: matches the closed form (L1 in parallel with the reflected load behind r1)', async (t) => {
+  let worst = 0;
   const r1 = 0.5, r2 = 1, Rr = (RL + r2) / (N * N), Rth = r1 * Rr / (r1 + Rr), tau = L1 / Rth;
   for (const extra of [{}, {lm: 0.3, n1: 9, n2: 2}]) {
     const r = await run(circuit({r1, r2, ...extra}));
     for (let i = 1; i < r.t.length; i += 89) {
       const t = r.t[i], vm = (1 * Rr / (r1 + Rr)) * Math.exp(-t / tau), ip = (1 - vm) / r1, v2 = N * vm * RL / (RL + r2);
+      worst = Math.max(worst, Math.abs(r.signals.AM[i] - ip) / Math.abs(ip), Math.abs(r.signals.VM[i] - v2) / Math.abs(v2));
       assert.ok(Math.abs(r.signals.AM[i] - ip) <= 1e-8 * Math.abs(ip), `Ip(${t}): ${r.signals.AM[i]} vs ${ip}`);
       assert.ok(Math.abs(r.signals.VM[i] - v2) <= 1e-8 * Math.abs(v2), `V2(${t}): ${r.signals.VM[i]} vs ${v2}`);
     }
   }
+  t.diagnostic(`audit543 transformer k=1 with r1=0.5, r2=1: worst relative error ${worst.toExponential(2)} (tolerance 1e-8)`);
 });
 
-test('level 3 with k < 1 and series resistances agrees with explicit resistors and two mutually coupled inductors (k = 0, 0.9, 0.999)', async () => {
+test('level 3 with k < 1 and series resistances agrees with explicit resistors and two mutually coupled inductors (k = 0, 0.9, 0.999)', async (t) => {
+  let worst = 0;
   for (const k of [0, 0.9, 0.999]) for (const [r1, r2] of [[0, 0], [0.3, 0.7]]) {
     const src = C('V1', 'vsine', {p: 'a', n: '0'}, {Vpk: 10, f: 50});
     const tr = await run([src, C('TR', 'transformer', {p1: 'a', p2: '0', s1: 's', s2: '0'}, {level: 'coupled', L1: 0.1, L2: 0.4, k, r1, r2}), C('RL', 'resistor', {p: 's', n: '0'}, {R: 20}), C('VM', 'voltmeter', {p: 's', n: '0', v: 'vo'}), C('AM', 'ammeter', {p: 'a', n: 'a2', i: 'ia'})], {dt: 1e-5, tStop: 0.04});
     const ref = await run([src, ...(r1 ? [C('R1', 'resistor', {p: 'a', n: 'x1'}, {R: r1})] : []), C('CI', 'cinductor', {a1: r1 ? 'x1' : 'a', b1: '0', a2: r2 ? 'x2' : 's', b2: '0'}, {L1: 0.1, L2: 0.4, k}), ...(r2 ? [C('R2', 'resistor', {p: 'x2', n: 's'}, {R: r2})] : []), C('RL', 'resistor', {p: 's', n: '0'}, {R: 20}), C('VM', 'voltmeter', {p: 's', n: '0', v: 'vo'})], {dt: 1e-5, tStop: 0.04});
     const peak = Math.max(...ref.signals.VM.map(Math.abs), 1e-30);
     const err = Math.max(...tr.signals.VM.map((v, i) => Math.abs(v - ref.signals.VM[i])));
+    worst = Math.max(worst, err / peak);
     assert.ok(err <= 1e-8 * peak + 1e-12, `k=${k} r=${r1}/${r2}: ${err}`);
   }
+  t.diagnostic(`audit543 transformer level 3 vs coupled inductors (6 cases): worst error relative to the peak ${worst.toExponential(2)} (tolerance 1e-8)`);
 });
 
 test('level changes in the editor keep the residual fields and do not change the k = 1 result; export and re-import give the same simulation', async () => {
