@@ -32,10 +32,10 @@ export function cellTexts(c) {
   return isCell(c) && c.items.every((x) => typeof x === 'string') ? c.items : null;
 }
 
-/** [a, b] e [a; b] de células: todas têm de ser células, com a mesma altura (lado a lado) ou largura (uma sobre a outra). */
+/** [a, b] e [a; b] de células: todas têm de ser células, com a mesma altura (lado a lado) ou largura (uma sobre a outra); {} (0×0) é ignorada. */
 export function cellConcat(values, dir) {
   if (!values.every(isCell)) fail('cellConcat');
-  const parts = values.filter((c) => c.rows * c.cols > 0);
+  const parts = values.filter((c) => c.rows > 0 || c.cols > 0); // só a 0×0 não conta: 2×0 e 3×0 somam 5×0
   if (!parts.length) return values[0];
   const h = dir === 'h', common = h ? parts[0].rows : parts[0].cols;
   for (const p of parts) if ((h ? p.rows : p.cols) !== common) fail('concatMismatch', { dir, a: common, b: h ? p.rows : p.cols });
