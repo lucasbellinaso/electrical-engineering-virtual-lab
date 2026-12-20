@@ -72,7 +72,7 @@ test('join recusa chave repetida à direita e chave que falta, dizendo qual', as
 
 test('rmmissing: vetor, matriz por linha, célula de textos, tabela, DataVariables, MinNumMissing e a 2.ª saída', async () => {
   const r = await both(`${T0}
-[y, q] = rmmissing([1 NaN 3 NaN]); disp(y); disp(q');
+[y, q] = rmmissing([1 NaN 3 NaN]); disp(y); disp(q);
 disp(rmmissing([1 2; NaN 3; 4 NaN; 5 6]));
 disp(size(rmmissing([1 2; NaN 3; NaN NaN], 'MinNumMissing', 2)));
 c = rmmissing({'a'; ''; 'b'}); disp(isequal(c, {'a'; 'b'}));

@@ -19,10 +19,11 @@
 import { fail } from './errors.js';
 import { entry, bad } from './fnlib.js';
 import { isMatrix, makeMatrix, toMatrix, sizeOf, canon, describe } from './value.js';
-import { isTable, makeTable, selectTable, columnKind, tableVariables } from './table.js';
+import { isTable, makeTable, selectTable, columnKind, tableVariables, uniqueName } from './table.js';
 import { isCell, makeCell, cellTexts } from './cell-core.js';
 import { isStruct, makeStruct } from './struct.js';
-import { tableRowOrder, pickRows, pickCellRows } from './fn-table-ops.js';
+import { tableRowComparator, tableRowOrderBy, pickRows, pickCellRows } from './fn-table-ops.js';
+import { extent, medianOfSorted, plainSum, meanOf, varianceStd } from './robust-stats.js';
 
 /** Pares nome-valor a partir de args[start] ({chave em minúsculas: valor}); nome desconhecido é erro. */
 function options(args, start, allowed, f) {
@@ -77,33 +78,32 @@ function missingOf(v) {
 }
 
 // ---- groupsummary -----------------------------------------------------------------------------------------------------------------
-const finite = (vals) => vals.filter((x) => !Number.isNaN(x));
-const sorted = (vals) => Float64Array.from(vals).sort();
-const METHODS = {
-  mean: (v) => { const x = finite(v); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : NaN; },
-  sum: (v) => finite(v).reduce((a, b) => a + b, 0),
-  min: (v) => { const x = finite(v); return x.length ? Math.min(...x) : NaN; },
-  max: (v) => { const x = finite(v); return x.length ? Math.max(...x) : NaN; },
-  range: (v) => { const x = finite(v); return x.length ? Math.max(...x) - Math.min(...x) : NaN; },
-  median: (v) => { const x = sorted(finite(v)), n = x.length; return n ? (n % 2 ? x[(n - 1) / 2] : (x[n / 2 - 1] + x[n / 2]) / 2) : NaN; },
-  var: (v) => {
-    const x = finite(v), n = x.length;
-    if (!n) return NaN;
-    if (n === 1) return 0;
-    const m = x.reduce((a, b) => a + b, 0) / n;
-    return x.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1);
-  },
-  std: (v) => Math.sqrt(METHODS.var(v)),
-  nnz: (v) => finite(v).filter((x) => x !== 0).length,
-  nummissing: (v) => v.filter((x) => Number.isNaN(x)).length,
-};
+/**
+ * Métodos de groupsummary. Cada um recebe as estatísticas de um grupo ({vals: valores sem NaN em Float64Array, miss: quantos NaN}); um
+ * grupo sem valores dá NaN (0 em sum e nnz). Mapa (sem protótipo): 'constructor' ou 'toString' não são métodos.
+ */
+const sortedOf = (st) => st.sorted ?? (st.sorted = Float64Array.from(st.vals).sort());
+const spreadOf = (st) => st.spread ?? (st.spread = varianceStd(st.vals));
+const METHODS = new Map([
+  ['mean', (st) => meanOf(st.vals)],
+  ['sum', (st) => plainSum(st.vals)],
+  ['min', (st) => extent(st.vals)[0]],
+  ['max', (st) => extent(st.vals)[1]],
+  ['range', (st) => { const [lo, hi] = extent(st.vals); return hi - lo; }],
+  ['median', (st) => medianOfSorted(sortedOf(st))],
+  ['var', (st) => spreadOf(st)[0]],
+  ['std', (st) => spreadOf(st)[1]],
+  ['nnz', (st) => { let k = 0; for (let i = 0; i < st.vals.length; i++) if (st.vals[i] !== 0) k++; return k; }],
+  ['nummissing', (st) => st.miss],
+]);
+const METHOD_NAMES = [...METHODS.keys()];
 
 function methodList(v, f) {
   const list = typeof v === 'string' ? [v] : cellTexts(v);
-  if (!list || !list.length) bad(f, `os métodos devem ser um texto ou uma célula de textos (${Object.keys(METHODS).join(', ')}).`);
+  if (!list || !list.length) bad(f, `os métodos devem ser um texto ou uma célula de textos (${METHOD_NAMES.join(', ')}).`);
   return list.map((m) => {
     const k = m.toLowerCase();
-    if (!METHODS[k]) bad(f, `método desconhecido: '${m}' (use ${Object.keys(METHODS).join(', ')}).`);
+    if (!METHODS.has(k)) bad(f, `método desconhecido: '${m}' (use ${METHOD_NAMES.join(', ')}).`);
     return k;
   });
 }
@@ -142,54 +142,57 @@ function groupsummary(args) {
     if (columnKind(c) !== 'num' || (isMatrix(c) && c.im)) fail('groupData', { name: T.names[j], kind: isCell(c) ? 'cell' : isStruct(c) ? 'struct' : 'complex' });
   }
   const readers = groups.map((j) => groupKeyReader(T.columns[j], T.names[j]));
-  // linhas na ordem de sortrows pelas variáveis de grupo (estável): a primeira linha de cada grupo dá os valores da chave
-  let rowsOrder = Array.from({ length: T.rows }, (_, i) => i);
-  for (let g = groups.length - 1; g >= 0; g--) {
-    const ord = tableRowOrder(T, groups[g], 1), pos = new Int32Array(T.rows);
-    ord.forEach((r, i) => { pos[r] = i; });
-    rowsOrder = rowsOrder.slice().sort((a, b) => pos[a] - pos[b]);
+  // linhas em ordem lexicográfica estável pelas variáveis de grupo (a mesma de sortrows); cada grupo é uma corrida de linhas iguais
+  const sameKey = tableRowComparator(T, groups);
+  const ord = Int32Array.from(tableRowOrderBy(T, groups).filter((r) => includeMissing || !readers.some((rd) => rd.missing(r))));
+  const runs = [];
+  for (let i = 0; i < ord.length; i++) {
+    if (i && sameKey(ord[i - 1], ord[i]) === 0) runs[runs.length - 1][1] = i + 1;
+    else runs.push([i, i + 1]);
   }
-  const buckets = new Map();
-  for (const r of rowsOrder) {
-    if (!includeMissing && readers.some((rd) => rd.missing(r))) continue;
-    const key = readers.map((rd) => rd.key(r)).join('\u0000');
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push(r);
+  // grupos com chave ausente vão para o fim, mantendo a ordem entre si
+  const hasMissing = (run) => readers.some((rd) => rd.missing(ord[run[0]]));
+  const ordered = [...runs.filter((g) => !hasMissing(g)), ...runs.filter(hasMissing)];
+  const ng = ordered.length;
+  const keyTable = selectTable(T, ordered.map((g) => ord[g[0]]), groups);
+  const taken = new Set(keyTable.names);
+  const names = [...keyTable.names, uniqueName('GroupCount', taken)];
+  const columns = [...keyTable.columns, canon(makeMatrix(ng, 1, Float64Array.from(ordered, (g) => g[1] - g[0])))];
+  // uma passada por (variável de dados, coluna, grupo): os valores sem NaN em um Float64Array, usado por todos os métodos
+  const results = methods.map(() => dataVars.map((j) => makeMatrix(ng, toMatrix(T.columns[j]).cols)));
+  for (let d = 0; d < dataVars.length; d++) {
+    const m = toMatrix(T.columns[dataVars[d]]);
+    for (let c = 0; c < m.cols; c++) {
+      ordered.forEach((g, i) => {
+        const vals = new Float64Array(g[1] - g[0]);
+        let k = 0;
+        for (let p = g[0]; p < g[1]; p++) { const x = m.re[c * m.rows + ord[p]]; if (x === x) vals[k++] = x; } // eslint-disable-line no-self-compare
+        const st = { vals: vals.subarray(0, k), miss: g[1] - g[0] - k };
+        methods.forEach((method, q) => { results[q][d].re[c * ng + i] = METHODS.get(method)(st); });
+      });
+    }
   }
-  // grupos com chave ausente vão para o fim, mantendo a ordem entre si (sortrows já pôs NaN no fim; '' fica no começo)
-  const list = [...buckets.values()];
-  const missingGroup = (rows) => readers.some((rd) => rd.missing(rows[0]));
-  const ordered = [...list.filter((g) => !missingGroup(g)), ...list.filter(missingGroup)];
-  const first = ordered.map((g) => g[0]);
-  const keyTable = selectTable(T, first, groups);
-  const names = [...keyTable.names, 'GroupCount'];
-  const columns = [...keyTable.columns, canon(makeMatrix(ordered.length, 1, Float64Array.from(ordered, (g) => g.length)))];
-  for (const method of methods) for (const j of dataVars) {
-    const m = toMatrix(T.columns[j]);
-    const out = makeMatrix(ordered.length, m.cols);
-    ordered.forEach((g, i) => {
-      for (let c = 0; c < m.cols; c++) out.re[c * ordered.length + i] = METHODS[method](g.map((r) => m.re[c * m.rows + r]));
-    });
-    names.push(`${method}_${T.names[j]}`);
-    columns.push(canon(out));
-  }
-  if (new Set(names).size !== names.length) fail('tableRepeatedName', { name: names.find((n, i) => names.indexOf(n) !== i) });
-  return [makeTable(names, columns.map((c) => (ordered.length === 1 && typeof c === 'number' ? makeMatrix(1, 1, Float64Array.of(c)) : c)), ordered.length)];
+  methods.forEach((method, q) => dataVars.forEach((j, d) => {
+    names.push(uniqueName(`${method}_${T.names[j]}`, taken));
+    columns.push(canon(results[q][d]));
+  }));
+  return [makeTable(names, columns.map((c) => (ng === 1 && typeof c === 'number' ? makeMatrix(1, 1, Float64Array.of(c)) : c)), ng)];
 }
 
 // ---- join -------------------------------------------------------------------------------------------------------------------------
+/** Leitores de chave de uma tabela: por variável, {kind: 'text'|'num', value(r), missing(r)}. */
 function keyReaders(T, vars, side) {
   return vars.map((j) => {
     const v = T.columns[j];
     if (isCell(v)) {
       const t = cellTexts(v);
       if (!t || v.cols !== 1) fail('joinKey', { name: T.names[j], side, kind: 'cell' });
-      return (r) => `s${t[r]}`;
+      return { kind: 'text', name: T.names[j], value: (r) => t[r], missing: (r) => t[r] === '' };
     }
     if (columnKind(v) !== 'num') fail('joinKey', { name: T.names[j], side, kind: isStruct(v) ? 'struct' : describe(v) });
     const m = toMatrix(v);
     if (m.cols !== 1 || m.im) fail('joinKey', { name: T.names[j], side, kind: m.im ? 'complex' : `${m.rows}×${m.cols}` });
-    return (r) => (Object.is(m.re[r], -0) ? 'n0' : `n${m.re[r]}`);
+    return { kind: 'num', name: T.names[j], value: (r) => (m.re[r] === 0 ? 0 : m.re[r]), missing: (r) => Number.isNaN(m.re[r]) };
   });
 }
 const keyText = (T, vars, r) => vars.map((j) => {
@@ -217,25 +220,44 @@ function join(args) {
     if (!lk.length) fail('joinNoKeys', {});
   }
   const left = keyReaders(A, lk, 'left'), right = keyReaders(B, rk, 'right');
+  left.forEach((l, p) => { if (l.kind !== right[p].kind) bad(f, `as chaves ${l.name} (esquerda) e ${right[p].name} (direita) têm tipos incompatíveis: texto e número.`); });
+  // Cada valor de chave vira um número de série (um mapa por posição de chave); a chave composta é a lista desses números, que não
+  // colide (texto com separadores, NUL ou números parecidos). Chave ausente (NaN ou '') não combina com nada, nem com outra ausente.
+  const serial = left.map(() => new Map());
+  const keyOf = (readers, r) => {
+    let key = '';
+    for (let p = 0; p < readers.length; p++) {
+      const x = readers[p].value(r);
+      let id = serial[p].get(x);
+      if (id === undefined) { id = serial[p].size; serial[p].set(x, id); }
+      key += p ? `,${id}` : `${id}`;
+    }
+    return key;
+  };
   const index = new Map();
   for (let r = 0; r < B.rows; r++) {
-    const key = right.map((rd) => rd(r)).join('\u0000');
+    if (right.some((rd) => rd.missing(r))) continue;
+    const key = keyOf(right, r);
     if (index.has(key)) fail('joinRepeatedKey', { key: keyText(B, rk, r) });
     index.set(key, r);
   }
   const pick = new Array(A.rows);
   for (let r = 0; r < A.rows; r++) {
-    const key = left.map((rd) => rd(r)).join('\u0000');
-    if (!index.has(key)) fail('joinMissingKey', { key: keyText(A, lk, r), row: r + 1 });
+    const key = left.some((rd) => rd.missing(r)) ? null : keyOf(left, r);
+    if (key === null || !index.has(key)) fail('joinMissingKey', { key: keyText(A, lk, r), row: r + 1 });
     pick[r] = index.get(key);
   }
   const rest = B.names.flatMap((_, j) => (rk.includes(j) ? [] : [j]));
   const fromB = selectTable(B, pick, rest);
-  const clash = new Set(rest.map((j) => B.names[j]).filter((n) => A.names.includes(n) && !lk.some((j) => A.names[j] === n)));
-  const namesA = A.names.map((n) => (clash.has(n) ? `${n}_left` : n));
-  const namesB = fromB.names.map((n) => (clash.has(n) ? `${n}_right` : n));
+  // Variável fora da chave que existe nos dois lados: a de A ganha _left (a chave de A não muda) e a de B ganha _right. Os nomes
+  // finais são válidos (até 63 caracteres) e únicos: a base é cortada para caber o sufixo e, se ainda colidir, numerada.
+  const keyNamesA = new Set(lk.map((j) => A.names[j]));
+  const clashB = new Set(fromB.names.filter((n) => A.names.includes(n)));
+  const clashA = new Set([...clashB].filter((n) => !keyNamesA.has(n)));
+  const taken = new Set([...A.names.filter((n) => !clashA.has(n)), ...fromB.names.filter((n) => !clashB.has(n))]);
+  const namesA = A.names.map((n) => (clashA.has(n) ? uniqueName(n, taken, '_left') : n));
+  const namesB = fromB.names.map((n) => (clashB.has(n) ? uniqueName(n, taken, '_right') : n));
   const names = [...namesA, ...namesB];
-  if (new Set(names).size !== names.length) fail('tableRepeatedName', { name: names.find((n, i) => names.indexOf(n) !== i) });
   const descriptions = A.descriptions || fromB.descriptions ? [...(A.descriptions ?? A.names.map(() => '')), ...(fromB.descriptions ?? fromB.names.map(() => ''))] : null;
   return [makeTable(names, [...A.columns, ...fromB.columns], A.rows, descriptions)];
 }
@@ -247,7 +269,7 @@ function rmmissing(args, nargout) {
   const opts = options(args, 1, ['minnummissing', 'datavariables'], f);
   const minMissing = 'minnummissing' in opts ? opts.minnummissing : 1;
   if (typeof minMissing !== 'number' || !Number.isInteger(minMissing) || minMissing < 1) bad(f, 'MinNumMissing deve ser um inteiro positivo.');
-  let n, count, select;
+  let n, count, select, rowShaped = false;
   if (isTable(X)) {
     const vars = 'datavariables' in opts ? variablesOf(X, opts.datavariables, f) : X.names.map((_, j) => j);
     n = X.rows;
@@ -260,6 +282,7 @@ function rmmissing(args, nargout) {
     if (!m || typeof X === 'string') bad(f, 'o argumento deve ser uma tabela, uma matriz ou uma célula de textos.');
     const vector = m.rows === 1 && m.cols !== 1;
     n = vector ? m.cols : m.rows;
+    rowShaped = vector; // a 2.ª saída tem a orientação do vetor
     count = vector ? (i) => (m.at(0, i) ? 1 : 0) : (r) => { let k = 0; for (let c = 0; c < m.cols; c++) if (m.at(r, c)) k++; return k; };
     select = (keep) => {
       if (isCell(X)) return vector ? makeCell(1, keep.length, keep.map((i) => X.items[i])) : pickCellRows(X, keep);
@@ -271,12 +294,22 @@ function rmmissing(args, nargout) {
   const removed = new Float64Array(n), keep = [];
   for (let r = 0; r < n; r++) { if (count(r) >= minMissing) removed[r] = 1; else keep.push(r); }
   const outs = [select(keep)];
-  if (nargout > 1) outs.push(canon(makeMatrix(n, 1, removed, null, true)));
+  if (nargout > 1) outs.push(canon(rowShaped ? makeMatrix(1, n, removed, null, true) : makeMatrix(n, 1, removed, null, true)));
   return outs;
 }
 
 // ---- fillmissing ------------------------------------------------------------------------------------------------------------------
 const FILL = ['constant', 'previous', 'next', 'nearest', 'linear'];
+
+/** Distância t1 - t0 entre posições: se estoura (posições de magnitude enorme), compara pela metade de cada uma (exato). */
+const gap = (t0, t1) => { const d = t1 - t0; return Number.isFinite(d) ? d : t1 * 0.5 - t0 * 0.5; };
+/** Interpolação (ou extrapolação) linear em t pela reta (ta, ya)-(tb, yb), sem estouro: pesos em vez de (yb - ya) quando a diferença estoura. */
+function lerp(ya, yb, ta, tb, t) {
+  const d = tb - ta, e = t - ta;
+  const w = Number.isFinite(d) && Number.isFinite(e) ? e / d : (t * 0.5 - ta * 0.5) / (tb * 0.5 - ta * 0.5);
+  const dy = yb - ya;
+  return Number.isFinite(dy) ? ya + dy * w : (1 - w) * ya + w * yb;
+}
 
 /** Preenche um vetor (posições `t`) pelo método; `miss(i)` diz o que é ausente, `get(i)`/`set(i, x)` leem e gravam. */
 function fillVector(n, t, miss, get, set, method, constant, endValues) {
@@ -303,15 +336,14 @@ function fillVector(n, t, miss, get, set, method, constant, endValues) {
     if (method === 'next') { if (next >= 0) put(i, get(next)); continue; }
     if (method === 'nearest') {
       if (prev < 0 && next < 0) continue;
-      const usePrev = next < 0 || (prev >= 0 && t[i] - t[prev] < t[next] - t[i]);
+      const usePrev = next < 0 || (prev >= 0 && gap(t[prev], t[i]) < gap(t[i], t[next]));
       put(i, get(usePrev ? prev : next)); continue; // empate: o seguinte, como o MATLAB
     }
     // linear: entre os dois conhecidos vizinhos; nas pontas, a reta dos dois conhecidos mais próximos
     if (known.length < 2) continue;
     let a = prev, b = next;
     if (a < 0) { a = known[0]; b = known[1]; } else if (b < 0) { a = known.at(-2); b = known.at(-1); }
-    const ya = get(a), yb = get(b);
-    put(i, ya + (yb - ya) * (t[i] - t[a]) / (t[b] - t[a]));
+    put(i, lerp(get(a), get(b), t[a], t[b], t[i]));
   }
   return filled;
 }
@@ -341,7 +373,7 @@ function fillmissing(args, nargout) {
       const s = toMatrix(opts.samplepoints);
       if (s.im || s.rows * s.cols !== n) bad(f, 'SamplePoints deve ser um vetor real com uma posição por linha.');
       t = Array.from(s.re.slice(0, n));
-      for (let i = 1; i < n; i++) if (!(t[i] > t[i - 1])) bad(f, 'SamplePoints deve ser crescente, sem repetições.');
+      for (let i = 0; i < n; i++) if (!Number.isFinite(t[i]) || (i && !(t[i] > t[i - 1]))) bad(f, 'SamplePoints deve ser finito e crescente, sem repetições.');
     } else t = Array.from({ length: n }, (_, i) => i + 1);
     if (isCell(v)) {
       const texts = cellTexts(v);
@@ -387,7 +419,7 @@ function fillmissing(args, nargout) {
     const row = r === 1 && c > 1;
     const col = row ? (isCell(X) ? makeCell(c, 1, X.items.slice()) : canon(makeMatrix(c, 1, toMatrix(X).re.slice(0, c), toMatrix(X).im?.slice(0, c) ?? null, toMatrix(X).logical))) : X;
     const { value, filled } = columnFill(col, '');
-    out = row ? (isCell(value) ? makeCell(1, c, value.items) : canon(makeMatrix(1, c, toMatrix(value).re))) : value;
+    out = row ? (isCell(value) ? makeCell(1, c, value.items) : canon(makeMatrix(1, c, toMatrix(value).re, null, toMatrix(value).logical))) : value;
     tf = canon(makeMatrix(r, c, Float64Array.from(filled), null, true));
   }
   return nargout > 1 ? [out, tf] : [out];
@@ -421,6 +453,6 @@ export const ENTRIES = [
 const sampleTable = () => makeTable(['g', 'x'], [makeMatrix(2, 1, Float64Array.of(1, 2)), makeMatrix(2, 1, Float64Array.of(NaN, 4))]);
 /** Argumentos de exemplo para tests/script-runtime-registry.test.mjs. */
 export const SAMPLES = {
-  groupsummary: [sampleTable(), 'g', 'mean', 'x'], join: [sampleTable(), sampleTable()], rmmissing: [sampleTable()],
+  groupsummary: [sampleTable(), 'g', 'mean', 'x'], join: [sampleTable(), sampleTable(), 'Keys', 'g'], rmmissing: [sampleTable()],
   fillmissing: [sampleTable(), 'previous'],
 };

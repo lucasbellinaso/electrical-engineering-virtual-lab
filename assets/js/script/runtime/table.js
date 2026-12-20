@@ -14,6 +14,20 @@ export function validName(name) {
     [...name].every(c => isIdentChar(c) && !GREEK_LOOKALIKES[c] && !GREEK_VARIANTS[c]);
 }
 
+/**
+ * Nome de variável válido (até 63 caracteres) e livre em `taken` (que ganha o nome): base + sufixo, com a base cortada para caber; se
+ * já existir, base + sufixo + _1, _2... (com a base mais curta quando preciso). Termina em no máximo taken.size + 1 tentativas.
+ */
+export function uniqueName(base, taken, suffix = '') {
+  const cut = (room) => { let out = ''; for (const ch of base) { if (out.length + ch.length > room) break; out += ch; } return out; };
+  for (let k = 0; k <= taken.size; k++) {
+    const tail = k === 0 ? '' : `_${k}`;
+    const name = cut(Math.max(1, 63 - suffix.length - tail.length)) + suffix + tail;
+    if (!taken.has(name)) { taken.add(name); return name; }
+  }
+  throw new Error('uniqueName: sem candidato livre'); // inalcançável: há mais candidatos distintos que nomes usados
+}
+
 export const isTable = (value) => value !== null && typeof value === 'object' && value.type === 'table';
 
 export function nameList(items) {

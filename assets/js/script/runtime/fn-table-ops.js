@@ -17,6 +17,7 @@ import { isTable, makeTable, selectTable, columnCost, columnKind, tableVariables
 import { isCell, makeCell, cellTexts } from './cell-core.js';
 import { isStruct, makeStruct } from './struct.js';
 import { formatDisp } from './format.js';
+import { midpoint } from './robust-stats.js';
 
 // ---- combinations ---------------------------------------------------------------------------------------------------------------
 const isVector = (r, c) => r === 1 || c === 1 || r * c === 0;
@@ -187,6 +188,20 @@ export function tableRowOrder(T, j, dir = 1) {
   return order(T.rows, variableKeys(T.columns[j], T.names[j], dir, nanFirstOf('auto', dir)));
 }
 
+/** Comparador lexicográfico das linhas de T por várias variáveis (posições 0-based), todas crescentes, NaN no fim: 0 = mesma chave. */
+export function tableRowComparator(T, vars) {
+  const keys = vars.flatMap((j) => variableKeys(T.columns[j], T.names[j], 1, false));
+  return (x, y) => {
+    for (const k of keys) { const c = k(x, y); if (c) return c; }
+    return 0;
+  };
+}
+
+/** Ordem (0-based, estável) das linhas de T pelas variáveis `vars`, lexicográfica (a 1.ª é a chave principal), como sortrows(T, vars). */
+export function tableRowOrderBy(T, vars) {
+  return order(T.rows, vars.flatMap((j) => variableKeys(T.columns[j], T.names[j], 1, false)));
+}
+
 function sortrows(args, nargout) {
   const f = 'sortrows';
   const { rest, placement } = missingOption(args, f);
@@ -301,12 +316,6 @@ function variableSummary(v) {
     }
   }
   return makeStruct(out.map((e) => e[0]), [new Map(out)]);
-}
-
-/** Mediana de dois valores centrais: (a + b) / 2 sem estouro quando a soma passa do maior double. */
-function midpoint(a, b) {
-  const s = a + b;
-  return Number.isFinite(s) || !Number.isFinite(a) || !Number.isFinite(b) ? s / 2 : a / 2 + b / 2;
 }
 
 function summary(args) {
