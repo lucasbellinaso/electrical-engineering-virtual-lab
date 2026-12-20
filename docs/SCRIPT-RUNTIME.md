@@ -558,11 +558,13 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
   reservado aqui. Um valor inválido é erro no próprio `component`. O descritor vai em `simulate('m.evlm', 'SwitchModel', Q)`, por pares
   ou por estrutura, e volta em `r.params.SwitchModel` (com `{expr}` para o que no .evlm era uma expressão), pronto para ser mandado de novo.
   `ismodel(x)` confere o envelope; um `evlm`, `source` ou `ref` alterado à mão é recusado no pedido.
-- **Arquivos .evlm pedidos por `component('x.evlm')`:** antes do pedido, o Worker do script lê os arquivos que o modelo (e os valores
-  dados) pedem, em cadeia, e os manda junto; o compilador recebe o mapa pronto (`collectFiles`, assets/js/evlm/files.js). Por enquanto a
-  pasta do EEVL Scripts é lida só na raiz, como em `readmatrix`; caminhos com subpastas funcionam na linha de comando. Um arquivo que
-  falta é dito pelo `validate`/`simulate` com o nome; `r.info` não muda, e o resultado do núcleo traz `dependencies` com o SHA-256 de
-  cada arquivo lido.
+- **Arquivos .evlm pedidos por `component('x.evlm')`:** a página lê, antes da execução, só os .evlm que o modelo, os arquivos que ele
+  pede e o próprio script pedem (`prepareRunFiles`, experiments/scripts/files-io.js), pelo caminho e não pela busca de funções: subpastas
+  (`component('Semicondutores/SiC/C3M0065100K.evlm')`), `../` enquanto o caminho fica dentro da pasta, e nomes com hífen, espaço ou iguais
+  a uma função reservada. O Worker do script refaz a pré-passagem com esses textos (`collectFiles`, assets/js/evlm/files.js), que segue
+  as regras léxicas do .evlm: uma referência num comentário ou dentro de um texto não conta, nem para os limites (32 arquivos, 8 níveis,
+  2 milhões de caracteres por arquivo). Um limite ultrapassado é um diagnóstico próprio, diferente de arquivo ausente. O resultado do
+  núcleo traz `dependencies` com o SHA-256 de cada arquivo lido.
 
 Testes: `tests/script-evlm.test.mjs` (os dois modos, igualdade com o núcleo e com a AI Connection, otimização, erros e mensagens),
 `tests/evlm-replaceable-files.test.mjs` (`component`, `ismodel`, descritores em `simulate`/`validate`, otimização sobre um parâmetro

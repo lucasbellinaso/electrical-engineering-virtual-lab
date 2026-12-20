@@ -428,8 +428,10 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
   const loadFile = (p, at) => {
     if (loaded.has(p)) return loaded.get(p);
     const text = files[p];
+    if (text && typeof text === 'object' && text.skipped) { loaded.set(p, { limit: text.skipped }); return loaded.get(p); }   // a pré-passagem não leu: um limite
     if (typeof text !== 'string') { loaded.set(p, { missing: true }); return loaded.get(p); }
-    if (loaded.size >= FILE_LIMITS.files) { loaded.set(p, { tooMany: true }); return loaded.get(p); }
+    if ([...loaded.values()].filter((x) => x.root).length >= FILE_LIMITS.files) { loaded.set(p, { limit: 'count' }); return loaded.get(p); }
+    if (text.length > FILE_LIMITS.chars) { loaded.set(p, { limit: 'size' }); return loaded.get(p); }
     const parsed = parseEvlm(text);
     if (!parsed.model || parsed.errors.length) { loaded.set(p, { syntax: parsed.errors[0] ?? { line: 1, message: '?' } }); return loaded.get(p); }
     const root = parsed.model, inner = allModels(root), rename = new Map();
@@ -486,7 +488,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     if (!p) { if (report) add('modelFileOutside', at, { name, value: d.ref }); return null; }
     const f = loadFile(p, at);
     if (f.missing) { if (report) add('modelFileMissing', at, { name, value: p }); return null; }
-    if (f.tooMany) { if (report) add('modelFileLimit', at, { name, value: p, max: FILE_LIMITS.files }); return null; }
+    if (f.limit) { if (report) add(f.limit === 'depth' ? 'modelFileDepth' : f.limit === 'size' ? 'modelFileSize' : 'modelFileLimit', at, { name, value: p, max: f.limit === 'depth' ? FILE_LIMITS.depth : f.limit === 'size' ? FILE_LIMITS.chars : FILE_LIMITS.files }); return null; }
     if (f.syntax) { if (report) add('modelFileSyntax', at, { name, value: p, line: f.syntax.line ?? 1, detail: f.syntax.message ?? '' }); return null; }
     const node = sub ? f.inner.find((x) => x !== f.root && x.name === `${f.rename.get(f.root)}__${sub}`) : f.root;
     if (!node) {

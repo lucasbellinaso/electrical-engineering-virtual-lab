@@ -218,8 +218,10 @@ end
   um submodelo dele; o caminho é relativo ao arquivo que o escreve, e nada fora da pasta é lido. Cada arquivo é lido uma vez, entra com
   nomes próprios (um `rl` do arquivo não se confunde com um `rl` do texto principal) e sem o que só vale no principal (`simulation`,
   `analysis`, `system`, `checks`). Um erro dentro do arquivo sai na linha do `component(...)` como `cargas/rl.evlm:12: ...`. O IR traz
-  `dependencies` com o SHA-256 de cada arquivo. Quem lê os arquivos é quem chama: o EEVL Scripts e a linha de comando passam
-  `files` ao compilador; a página do Fast Sim ainda não lê arquivos da pasta, e diz isso no erro.
+  `dependencies` com o SHA-256 de cada arquivo. Quem lê os arquivos é quem chama: o EEVL Scripts (subpastas incluídas) e a linha de
+  comando passam `files` ao compilador; a página do Fast Sim ainda não lê arquivos da pasta, e diz isso no erro. Passar de 32
+  arquivos, de 8 níveis de arquivos que pedem arquivos ou de 2 milhões de caracteres num arquivo é um erro próprio, diferente de
+  arquivo ausente.
 - **Exemplos:** [cargas_substituiveis.evlm](examples/cargas_substituiveis.evlm) (resistor, RL ou RC na mesma fonte) e
   [controladores_substituiveis.evlm](examples/controladores_substituiveis.evlm) (P ou PI na mesma malha, com o check que só o PI
   cumpre), cada um com a comparação pelo EEVL Scripts no comentário do começo.
