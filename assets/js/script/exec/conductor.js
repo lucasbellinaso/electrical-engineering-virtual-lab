@@ -13,7 +13,7 @@
 
 import { parforError } from './parfor-data.js';
 import { formatValue } from '../runtime/format.js';
-import { isStruct, deepElementCount } from '../runtime/struct.js';
+import { isStruct, deepElementCount, MAX_SNAPSHOT_DEPTH } from '../runtime/struct.js';
 import { resolveBreakpoints } from './debug.js';
 import { createFileSession } from './files-session.js';
 import { localizeError, localizeWarning } from '../messages/index.js';
@@ -42,7 +42,8 @@ const isMatrix = (v) => v !== null && typeof v === 'object' && v.type === 'matri
 function elementCount(v) {
   if (isMatrix(v)) return v.rows * v.cols;
   if (typeof v === 'string') return v.length;
-  if (isStruct(v)) return deepElementCount(v, MAX_SNAPSHOT_ELEMENTS); // basta saber se passa do maior limite
+  // basta saber se passa do maior limite; uma estrutura mais funda que MAX_SNAPSHOT_DEPTH conta como acima dele (Infinity)
+  if (isStruct(v)) return deepElementCount(v, MAX_SNAPSHOT_ELEMENTS, MAX_SNAPSHOT_DEPTH);
   return 1;
 }
 
@@ -56,15 +57,19 @@ function classOfValue(v) {
   return 'unknown';
 }
 
-/** Cópia estruturalmente clonável de um valor (matrizes copiadas; valores opacos viram `null`). */
-export function snapshotValue(v, copy = true) {
+/**
+ * Cópia estruturalmente clonável de um valor (matrizes copiadas; valores opacos viram `null`). Uma estrutura com mais de
+ * MAX_SNAPSHOT_DEPTH níveis também vira `null` (fica de fora, como um valor opaco): a recursão daqui, e a do postMessage, ficam limitadas.
+ */
+export function snapshotValue(v, copy = true, depth = 0) {
   if (isStruct(v)) {
+    if (depth >= MAX_SNAPSHOT_DEPTH) return null;
     // campo a campo: uma estrutura com um valor opaco (função) fica toda de fora, como uma variável que é função
     const elems = [];
     for (const m of v.elems) {
       const e = new Map();
       for (const [f, x] of m) {
-        const c = snapshotValue(x, copy);
+        const c = snapshotValue(x, copy, depth + 1);
         if (c === null && x !== null) return null;
         e.set(f, c);
       }

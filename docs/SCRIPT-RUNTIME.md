@@ -490,7 +490,10 @@ Valores com campos nomeados, como no MATLAB: `r.a = 1`, `r.b.c = [1 2 3]`, `r.b.
 - **Workspace.** A coluna Valor mostra `1×1 struct`; o botão ao lado abre os campos (ou os elementos de um array) em linhas abaixo,
   só para leitura. O snapshot copia campo a campo; uma estrutura que guarda uma função fica fora do snapshot, como uma variável
   que é função. Para os limites do painel (10⁶ elementos) e do snapshot (2,5·10⁷), cada elemento de um array de estruturas conta
-  1, mais o que os seus campos guardam: um array grande com campos vazios, ou sem campos, conta o seu tamanho.
+  1, mais o que os seus campos guardam: um array grande com campos vazios, ou sem campos, conta o seu tamanho. A contagem
+  (`deepElementCount`) usa uma pilha própria, sem recursão, e é exata em qualquer profundidade. Uma estrutura com mais de 64 níveis
+  de aninhamento (`MAX_SNAPSHOT_DEPTH`) conta como acima dos dois limites: o painel recebe só o resumo e o snapshot a deixa de fora,
+  e assim nem a cópia nem o `postMessage` percorrem uma árvore funda. `isequal` compara estruturas sem recursão.
 - **Limite de tamanho.** Quem cresce ou junta arrays (`s(k) = t`, `s(k).a = v`, `[s, t]`) confere o número final de elementos
   antes de alocar: acima de `maxElements` (10⁷) é `matrixTooLarge`, como numa matriz, e `s(1e9).a = 1` para sem tentar alocar.
 

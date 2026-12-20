@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { translate } from '../assets/js/script/translate/translate.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
 import * as support from '../assets/js/script/translate/support.js';
-import { snapshotValue, wsEntry, summarizeValue, MAX_FULL_ELEMENTS } from '../assets/js/script/exec/conductor.js';
-import { makeStruct, deepElementCount } from '../assets/js/script/runtime/struct.js';
+import { snapshotValue, wsEntry, summarizeValue, MAX_FULL_ELEMENTS, Conductor } from '../assets/js/script/exec/conductor.js';
+import { makeStruct, deepElementCount, MAX_SNAPSHOT_DEPTH } from '../assets/js/script/runtime/struct.js';
 import { varInfo, menuPlan } from '../experiments/scripts/ws-core.js';
 import { localizeError } from '../assets/js/script/messages/index.js';
 import { formatRuntimeMessage } from '../assets/js/script/runtime/errors.js';
@@ -234,4 +234,48 @@ test('contagem de elementos: estruturas vazias e sem campos contam o seu tamanho
   const nested = makeStruct(['f'], new Array(1000).fill(new Map([['f', rt.callFunction('zeros', [1, 1000], 1)[0]]])));
   assert.equal(deepElementCount(nested), 1000 + 1000 * 1000);
   assert.ok(deepElementCount(nested, 5000) < 1000 + 1000 * 1000); // passou do limite: parou de contar
+});
+
+test('estruturas muito aninhadas: contagem sem recursão, limites do workspace e do snapshot, isequal, sem estouro de pilha', async () => {
+  const wrap = (v, levels) => { for (let k = 0; k < levels; k++) v = makeStruct(['a'], [new Map([['a', v]])]); return v; };
+  const big = rt.callFunction('zeros', [1, 1e6], 1)[0];
+  // a contagem é exata em qualquer profundidade (antes, a partir de 66 níveis, a matriz de dentro deixava de contar)
+  for (const levels of [65, 66, 1000, 100000]) assert.equal(deepElementCount(wrap(big, levels)), 1e6 + levels, `${levels} níveis`);
+  const deepBig = wrap(big, 100000);
+  const early = deepElementCount(deepBig, 10);
+  assert.ok(early > 10 && early < 1e6, `parada antecipada: ${early}`);
+  // além de MAX_SNAPSHOT_DEPTH níveis, conta como acima de qualquer limite
+  assert.equal(MAX_SNAPSHOT_DEPTH, 64);
+  assert.equal(deepElementCount(wrap(1, 64), Infinity, 64), 65);
+  assert.equal(deepElementCount(wrap(1, 65), Infinity, 64), Infinity);
+  // workspace: a matriz grande no fundo leva ao resumo; uma estrutura pequena porém funda também
+  for (const v of [wrap(big, 66), wrap(1, 65), wrap(1, 100000)]) {
+    const e = wsEntry('s', v);
+    assert.equal(e.value, null);
+    assert.equal(e.summary.class, 'struct');
+  }
+  assert.notEqual(wsEntry('s', wrap(1, 64)).value, null);
+  // snapshot: até 64 níveis a cópia é feita; mais fundo, a variável fica de fora (como um valor opaco), sem recursão sem fim
+  assert.notEqual(snapshotValue(wrap(1, 64)), null);
+  assert.equal(snapshotValue(wrap(1, 65)), null);
+  assert.equal(snapshotValue(wrap(1, 100000)), null);
+  const env = Object.create(null);
+  env.raso = wrap(1, 3); env.fundo = wrap(1, 100000); env.grande = wrap(big, 10); env.x = 1;
+  const c = new Conductor({ post: () => {}, env, decls: Object.create(null), now: () => 0, yieldFn: async () => {} });
+  const snap = c.snapshot();
+  assert.deepEqual(Object.keys(snap.env).sort(), ['grande', 'raso', 'x']);
+  assert.deepEqual(snap.skipped, ['fundo']);
+  // isequal compara sem recursão
+  assert.equal(rt.callFunction('isequal', [wrap(1, 100000), wrap(1, 100000)], 1)[0], true);
+  assert.equal(rt.callFunction('isequal', [wrap(1, 100000), wrap(2, 100000)], 1)[0], false);
+  assert.equal(rt.callFunction('isequal', [wrap(1, 100000), wrap(1, 99999)], 1)[0], false);
+  // de ponta a ponta: um script monta 100000 níveis, compara e mostra (o resumo só tem o primeiro nível)
+  const src = 's = struct(\'a\', 1);\nfor k = 1:100000\n  s = struct(\'a\', s);\nend\ndisp(isequal(s, s))';
+  for (const mode of ['debug', 'fast']) {
+    const r = await run(src, mode);
+    assert.equal(r.err, null, mode);
+    assert.equal(r.out, '1\n', mode);
+    assert.equal(deepElementCount(r.env.s), 100002); // 100001 níveis e o número
+    assert.equal(wsEntry('s', r.env.s).value, null, mode);
+  }
 });
