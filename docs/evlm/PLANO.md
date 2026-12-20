@@ -99,8 +99,8 @@ espera uma promessa entregue por `yield` (é assim que o `parfor` funciona); no 
    - `r.info` com arquivo, motor, passos, pontos gravados, tempo de execução e a saída de `init`/`post`.
 
    Parâmetros por pares nome-valor ou por uma estrutura (`simulate('m.evlm', p)`); opções de execução, quando existirem, numa estrutura
-   no fim, para nunca colidir com o nome de um parâmetro. Um modelo inválido para com o mesmo erro de `validate`, e `try/catch` o
-   captura. Um nome de sinal que não é identificador vira campo com `_` no lugar dos caracteres inválidos, e `r.info` guarda o
+   no fim, para nunca colidir com o nome de um parâmetro. Um modelo inválido para o script com o mesmo erro de `validate`; como o EEVL Scripts
+   não tem `try/catch`, quem quer seguir adiante confere antes com `validate`. Um nome de sinal que não é identificador vira campo com `_` no lugar dos caracteres inválidos, e `r.info` guarda o
    original. Um sinal maior que o limite de uma matriz (10⁷ elementos) dá erro que diz quantos pontos foram gravados.
 6. **Pré-carga e isolamento.** O Worker de simulação guarda o modelo compilado pelo conteúdo do arquivo; chamadas seguidas que só mudam
    números usam a atualização numérica que já existe (`classifyChange`), sem recompilar. Cada execução começa do estado inicial (blocos
