@@ -793,6 +793,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     if (n === undefined || !sigOfNet.has(n)) throw new Error(`fastsim: entrada ${c.id}.${port} sem fonte de sinal`);
     return sigOfNet.get(n);
   };
+  const wantsInternalCurrent = (c) => typeof c.params.measure === 'string' && c.params.measure.includes('l');
   const records = [];
   const recordNames = new Set();
   const record = (names, sig) => {
@@ -864,6 +865,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     } else if (c.type === 'pmsm' || c.type === 'wfsm') {   // ângulo elétrico do rotor (saída de sinal opcional)
       const s = outSigOf(c, 'theta');
       scalarSigs.push(s); thetaSig.set(c.id, s); record([`${c.id}.theta`], s);
+    } else if ((c.type === 'inductor' || c.type === 'sat_inductor') && wantsInternalCurrent(c)) {   // measure `l`: internal current iL of the inductive branch (apart from the terminal current)
+      const s = outSigOf(c, 'iL');
+      scalarSigs.push(s); sensorSig.set(c.id, s); record([`${c.id}.iL`], s);
     } else if (SIGNAL_SOURCE_SENSORS.has(c.type)) {
       const port = SENSOR_PORT[c.type];
       const s = outSigOf(c, port);
@@ -1024,6 +1028,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         let a = node(c, 'p');
         if (rs > 0) { E.elements.push({ id: `${id}_Rs`, kind: 'R', a, b: `${id}.x`, value: rs }); a = `${id}.x`; }
         E.elements.push({ id, kind: 'L', a, b: node(c, 'n'), value: num(c, 'L'), i0: num(c, 'i0'), ...(rpi ? { rpar: rpi } : {}) });
+        if (wantsInternalCurrent(c)) { E.probes.push({ id: `${id}.iL`, type: 'i', element: id }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.iL` }); }
         break;
       }
       case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(passive(c, 'rser') ? { rser: passive(c, 'rser') } : {}) }); break;
@@ -1071,7 +1076,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         const tb = sampleGrid({ id, params: { range: c.params.range, n: c.params.segments } }, (v) => Is * Math.expm1(v / (nn * Vt)));
         E.elements.push({ id, kind: 'NR', a: node(c, 'a'), b: node(c, 'k'), x: tb.x, y: tb.y, gmin: num(c, 'gmin') }); break;
       }
-      case 'sat_inductor': { const tb = tableOf(c, 'i', 'lambda', opts.scriptHost); E.elements.push({ id, kind: 'NL', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, i0: num(c, 'i0'), ...(passive(c, 'rpar') ? { rpar: passive(c, 'rpar') } : {}) }); break; }
+      case 'sat_inductor': { const tb = tableOf(c, 'i', 'lambda', opts.scriptHost); E.elements.push({ id, kind: 'NL', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, i0: num(c, 'i0'), ...(passive(c, 'rpar') ? { rpar: passive(c, 'rpar') } : {}) });
+        if (wantsInternalCurrent(c)) { E.probes.push({ id: `${id}.iL`, type: 'i', element: id }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.iL` }); }
+        break; }
       case 'nl_capacitor': { const tb = tableOf(c, 'v', 'q', opts.scriptHost); E.elements.push({ id, kind: 'NC', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, v0: num(c, 'v0'), ...(passive(c, 'rser') ? { rser: passive(c, 'rser') } : {}) }); break; }
       case 'vcontrolled': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'icontrolled': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
