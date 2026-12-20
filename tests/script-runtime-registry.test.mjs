@@ -15,6 +15,7 @@ import { SAMPLES as FILEIO_SAMPLES } from '../assets/js/script/runtime/fn-fileio
 import { SAMPLES as ANALYSIS_SAMPLES } from '../assets/js/script/runtime/fn-analysis.js';
 import { SAMPLES as DSP_SAMPLES } from '../assets/js/script/runtime/fn-dsp.js';
 import { SAMPLES as STRUCT_SAMPLES } from '../assets/js/script/runtime/fn-struct.js';
+import { SAMPLES as TABLE_SAMPLES } from '../assets/js/script/runtime/fn-table.js';
 
 const call = (name, ...args) => callFunction(name, args)[0];
 const err = (fn) => { try { fn(); } catch (e) { assert.ok(e instanceof ScriptError, String(e)); return e; } return assert.fail('esperava ScriptError'); };
@@ -576,7 +577,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     zlim: [fromRows([[0, 1]])], view: [2], colorbar: [], colormap: ['jet'],
     component: ['resistor'], ismodel: [2], cell2mat: [{ type: 'cell', rows: 1, cols: 2, items: [1, 2] }],
   });
-  Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES, FILEIO_SAMPLES, ANALYSIS_SAMPLES, DSP_SAMPLES, STRUCT_SAMPLES);
+  Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES, FILEIO_SAMPLES, ANALYSIS_SAMPLES, DSP_SAMPLES, STRUCT_SAMPLES, TABLE_SAMPLES);
   setFileSession({ files: { 't.csv': '1,2\n3,4\n' } });
   for (const n of names()) {
     if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs

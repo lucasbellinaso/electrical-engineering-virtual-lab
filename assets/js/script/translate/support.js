@@ -403,7 +403,7 @@ export function callValueSync(fn, args, nargout, io) {
 /** Campo de um valor (`x.nome`): estrutura 1×1 (struct.js) ou propriedade de `sys` (sysProperty); os demais não têm campos. */
 export function getField(value, name) {
   if (isTable(value)) {
-    if (name === 'Properties') return scalarStruct([['VariableNames', nameList(value.names)]]);
+    if (name === 'Properties') return scalarStruct([['VariableNames', nameList(value.names)], ['VariableDescriptions', nameList(value.descriptions ?? value.names.map(() => ''))]]);
     const i = value.names.indexOf(name);
     if (i < 0) return rtFail('tableNames', { name });
     return share(value.columns[i]);

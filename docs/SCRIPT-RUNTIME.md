@@ -46,6 +46,33 @@ r = T(3, :).S;                     % um registro
 
 O módulo table.js guarda altura, nomes e colunas em buffers do runtime. O limite maxElements vale para a soma dos elementos de todas as variáveis (complexos contam duas vezes), antes de alocar os dados de seleção ou empilhamento. O Workspace e os snapshots incluem os nomes na contagem. O console resume até 32 nomes. O visualizador de linhas é uma etapa posterior.
 
+### Arquivos e registros (etapa C)
+
+~~~matlab
+T = readtable('ensaios.csv');                       % tipos por coluna; cabeçalho original em VariableDescriptions
+T = readtable('br.csv');                            % ; e vírgula decimal detectados
+writetable(T(:, {'Caso', 'Perda_W'}), 'ranking.csv');
+writetable(T, 'planilha.csv', 'Delimiter', ';', 'DecimalSeparator', ',');
+S = table2struct(T);  U = struct2table(S);          % um registro por linha, ida e volta
+~~~
+
+- **readtable** lê texto delimitado da pasta aberta, pelos mesmos ganchos de `readmatrix` (o tradutor lista o nome literal
+  para o host enviar o arquivo). Delimitador entre `, ; tab |` e vírgula decimal são detectados; `'Delimiter'`,
+  `'DecimalSeparator'`, `'ReadVariableNames'`, `'TreatAsMissing'` e `'FileType', 'text'` fixam. Cada coluna vira números
+  (campo vazio ou ausente vira NaN), lógicos (só quando todos os campos são true/false) ou célula de textos (vazio vira `''`).
+  Campo entre aspas é sempre texto: `"123"` fica `'123'`; `""` dentro de aspas é uma aspa.
+- **Nomes:** `'VariableNamingRule', 'modify'` (padrão) troca cada trecho inválido por `_`, põe `x` antes de um nome que não
+  começa por letra e numera repetidos; o cabeçalho original fica em `T.Properties.VariableDescriptions`. `'preserve'` só aceita
+  cabeçalhos que já são nomes válidos e únicos (o EEVL não guarda nomes arbitrários) e diz qual não é.
+- **writetable** grava números com todos os algarismos (a leitura devolve o mesmo double), NaN como campo vazio, Inf como
+  `Inf`/`-Inf`, lógicos como `true`/`false` e texto entre aspas quando ele poderia ser lido como outra coisa (delimitador, aspas,
+  número, true/false, vazio). Variável com várias colunas sai como `nome_1, nome_2...`. Estrutura, complexo e célula que não é
+  texto são recusados com o nome da variável, em vez de virar algo que não volta igual.
+- **table2struct** devolve um registro por linha num array 1×N (a orientação das estruturas do EEVL; o MATLAB dá N×1) e, com
+  `'ToScalar', true`, uma estrutura 1×1 com as variáveis inteiras. **struct2table** faz o caminho inverso: campos lógicos,
+  numéricos (escalares ou linhas de mesmo tamanho), estruturas e, no resto, célula. Numa estrutura 1×1, cada campo já é uma
+  variável; `'AsArray', true` a trata como um registro.
+
 ## Células
 
 ~~~matlab

@@ -85,6 +85,7 @@ import { ENTRIES as GRAPHICS_3D } from './fn-graphics3d.js';
 import { tableFromArgs, isTable } from './table.js';
 import { ENTRIES as STRUCTS } from './fn-struct.js';
 import { ENTRIES as CELLS } from './fn-cell.js';
+import { ENTRIES as TABLES } from './fn-table.js';
 import { ENTRIES as EVLM } from './fn-evlm.js';
 
 // ---- construção e forma ------------------------------------------------------------------------
@@ -492,7 +493,7 @@ const ENTRIES = [
   }),
 ];
 
-const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES, ...GRAPHICS, ...GRAPHICS_MORE, ...GRAPHICS_3D, ...FILEIO, ...ANALYSIS, ...DSP, ...STRUCTS, ...CELLS, ...EVLM];
+const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES, ...GRAPHICS, ...GRAPHICS_MORE, ...GRAPHICS_3D, ...FILEIO, ...ANALYSIS, ...DSP, ...STRUCTS, ...CELLS, ...TABLES, ...EVLM];
 
 export const registry = new Map();
 for (const e of ALL_ENTRIES) {

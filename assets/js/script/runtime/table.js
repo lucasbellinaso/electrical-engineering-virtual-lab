@@ -8,7 +8,7 @@ import { isCell, makeCell, cellConcat, cellTexts } from './cell-core.js';
 import { isStruct, makeStruct } from './struct.js';
 
 // Keep only canonical spellings that the lexer can read back after a dot.
-function validName(name) {
+export function validName(name) {
   return typeof name === 'string' && name.length > 0 && name.length <= 63 &&
     isIdentStart(name[0]) && !KEYWORDS.has(name) && name !== 'Properties' &&
     [...name].every(c => isIdentChar(c) && !GREEK_LOOKALIKES[c] && !GREEK_VARIANTS[c]);
@@ -63,8 +63,11 @@ export function tableVariables(table, sub) {
   return names.map((name) => { const i = table.names.indexOf(name); if (i < 0) fail('tableNames', { name }); return i; });
 }
 
-/** Build a value from columns, dropping exclusive buffer ownership. */
-export function makeTable(names, columns, height = columns.length ? columnHeight(columns[0]) : 0) {
+/**
+ * Build a value from columns, dropping exclusive buffer ownership. `descriptions` (optional, one text per variable) are kept as
+ * T.Properties.VariableDescriptions: readtable stores the original header of a renamed variable there.
+ */
+export function makeTable(names, columns, height = columns.length ? columnHeight(columns[0]) : 0, descriptions = null) {
   if (!Array.isArray(names) || !Array.isArray(columns) || names.length !== columns.length) fail('tableNames');
   if (!Number.isSafeInteger(height) || height < 0) fail('tableHeight');
   checkCount(height);
@@ -81,7 +84,9 @@ export function makeTable(names, columns, height = columns.length ? columnHeight
     checkCount(total);
   }
   for (const value of columns) if (isMatrix(value)) value.owner = null;
-  return { type: 'table', rows: height, cols: names.length, names: names.slice(), columns: columns.slice() };
+  const t = { type: 'table', rows: height, cols: names.length, names: names.slice(), columns: columns.slice() };
+  if (descriptions && descriptions.length === names.length && descriptions.some((d) => typeof d === 'string' && d !== '')) t.descriptions = descriptions.map((d) => (typeof d === 'string' ? d : ''));
+  return t;
 }
 
 /** Select zero-based rows and variables, preserving order, type and variable widths. */
@@ -114,16 +119,16 @@ export function selectTable(table, rows, variables) {
     }
     return canon(dst);
   });
-  return makeTable(Array.from(variables, (j) => table.names[j]), columns, rows.length);
+  return makeTable(Array.from(variables, (j) => table.names[j]), columns, rows.length, table.descriptions ? Array.from(variables, (j) => table.descriptions[j]) : null);
 }
 
 /** Return a table with one variable replaced or appended. */
 export function withTableColumn(table, name, value) {
-  const names = table.names.slice(), columns = table.columns.slice();
+  const names = table.names.slice(), columns = table.columns.slice(), descriptions = table.descriptions?.slice() ?? null;
   const i = names.indexOf(name);
-  if (i < 0) { names.push(name); columns.push(value); }
+  if (i < 0) { names.push(name); columns.push(value); descriptions?.push(''); }
   else columns[i] = value;
-  return makeTable(names, columns, table.rows);
+  return makeTable(names, columns, table.rows, descriptions);
 }
 
 /** Concatenate numeric tables, validating the full result before allocating buffers. */
@@ -133,7 +138,8 @@ export function concatTables(tables, direction) {
   if (direction === 'h') {
     const height = tables[0].rows;
     if (tables.some((t) => t.rows !== height)) fail('tableHeight');
-    return makeTable(tables.flatMap((t) => t.names), tables.flatMap((t) => t.columns), height);
+    const descriptions = tables.some((t) => t.descriptions) ? tables.flatMap((t) => t.descriptions ?? t.names.map(() => '')) : null;
+    return makeTable(tables.flatMap((t) => t.names), tables.flatMap((t) => t.columns), height, descriptions);
   }
   if (direction !== 'v') fail('tableSchema');
   const first = tables[0];
@@ -172,5 +178,5 @@ export function concatTables(tables, direction) {
     }
     return canon(dst);
   });
-  return makeTable(first.names, columns, height);
+  return makeTable(first.names, columns, height, first.descriptions ?? null);
 }

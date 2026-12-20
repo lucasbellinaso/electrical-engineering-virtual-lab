@@ -493,6 +493,10 @@ one('logic', 'iscell', "flag = iscell({1, 'a'})", "verdadeiro se o valor é uma 
 one('logic', 'iscellstr', "flag = iscellstr({'a', 'bc'})", "verdadeiro se toda posição da célula é texto");
 one('construction', 'num2cell', "c = num2cell([1 2 3])", "cada elemento numa posição de uma célula da mesma forma");
 one('construction', 'cell2mat', "A = cell2mat({1 2; 3 4})", "junta o conteúdo da célula numa matriz");
+one('files', 'readtable', "writetable(table([1; 2], 'VariableNames', {'L'}), 'ensaios.csv'); T = readtable('ensaios.csv')", "lê uma tabela de texto delimitado; nomes da primeira linha, tipos dos campos");
+one('files', 'writetable', "T = table([1; 2], 'VariableNames', {'L'}); writetable(T, 'ranking.csv')", "grava a tabela em texto delimitado, com os nomes na primeira linha");
+one('files', 'table2struct', "S = table2struct(table([1; 2], {'a'; 'b'}))", "um registro por linha, num array de estruturas 1×N");
+one('files', 'struct2table', "T = struct2table(struct('L', {1, 2}))", "uma linha por registro, com os nomes dos campos");
 one('logic', 'isstruct', "flag = isstruct(struct('a', 1))", 'verdadeiro se o valor é uma estrutura (ou um array de estruturas)');
 one('logic', 'isfield', "flag = isfield(struct('a', 1), 'a')", 'verdadeiro se a estrutura tem o campo; falso se o valor não é estrutura');
 def('control', 'simulate', [

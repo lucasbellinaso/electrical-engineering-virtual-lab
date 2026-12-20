@@ -369,6 +369,10 @@ export const REGISTRY_INDEX = Object.freeze({
     "iscellstr",
     "num2cell",
     "cell2mat",
+    "readtable",
+    "writetable",
+    "table2struct",
+    "struct2table",
     "component",
     "ismodel",
     "simulate",
@@ -3679,6 +3683,42 @@ export const REGISTRY_INDEX = Object.freeze({
       "example": "A = cell2mat({1 2; 3 4})",
       "minIn": 1,
       "maxIn": 1,
+      "maxOut": 1
+    },
+    "readtable": {
+      "name": "readtable",
+      "aliases": [],
+      "doc": "Lê uma tabela de um arquivo de texto delimitado da pasta aberta: a primeira linha dá os nomes, e o tipo de cada variável sai dos campos (números, true/false ou texto). Opções: 'Delimiter', 'DecimalSeparator', 'ReadVariableNames', 'VariableNamingRule', 'TreatAsMissing'.",
+      "example": "T = readtable('ensaios.csv')",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "writetable": {
+      "name": "writetable",
+      "aliases": [],
+      "doc": "Grava uma tabela num arquivo de texto delimitado da pasta aberta, com os nomes na primeira linha e números que voltam iguais. Opções: 'Delimiter', 'DecimalSeparator', 'WriteVariableNames'. Estruturas, complexos e células que não são texto são recusados.",
+      "example": "writetable(T, 'ranking.csv')",
+      "minIn": 2,
+      "maxIn": Infinity,
+      "maxOut": 0
+    },
+    "table2struct": {
+      "name": "table2struct",
+      "aliases": [],
+      "doc": "Um registro por linha, num array de estruturas 1×N: table2struct(T). Com 'ToScalar', true, uma estrutura 1×1 com cada variável inteira num campo.",
+      "example": "S = table2struct(table([1; 2], [3; 4]))",
+      "minIn": 1,
+      "maxIn": 3,
+      "maxOut": 1
+    },
+    "struct2table": {
+      "name": "struct2table",
+      "aliases": [],
+      "doc": "Uma linha por registro de um array de estruturas, com os nomes dos campos. Numa estrutura 1×1, cada campo já é uma variável; use 'AsArray', true para tratá-la como um registro.",
+      "example": "T = struct2table(struct('L', 1, 'C', 2))",
+      "minIn": 1,
+      "maxIn": 3,
       "maxOut": 1
     },
     "component": {
