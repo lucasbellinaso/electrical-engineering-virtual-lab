@@ -4,7 +4,7 @@
 //
 // Decisões:
 //  1. Tempo: as formas fftplot(t, x) e fftplot(x, fs) são aceitas (um 2º argumento escalar é fs). Passo não constante (saída do Spice,
-//     Fast Sim com eventos) é reamostrado por interpolação linear no menor passo do trecho, limitado a 2^18 pontos, com aviso.
+//     FastSim com eventos) é reamostrado por interpolação linear no menor passo do trecho, limitado a 2^18 pontos, com aviso.
 //  2. Amplitude de um lado na convenção do app dft-spectrum (A_0 = |F_0|/N, A_k = 2|F_k|/N), corrigida pelo ganho coerente da janela.
 //     A escala da amplitude é sempre linear (a opção dB não existe nesta versão); 'scale' escolhe o eixo da FREQUÊNCIA ('linear' ou 'log').
 //  3. fftplot remove a média por padrão ('detrend', true); a média (componente DC) sai como 3ª saída. Em escala log o bin f = 0 não é desenhado.

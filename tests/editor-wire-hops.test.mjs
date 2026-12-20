@@ -1,5 +1,5 @@
 // Every contact between wires of different nets that is not a connection reads as a pass-over: a hop is drawn (crossings, pins of the same
-// component resting on another wire, corners and ends landing on one). Runs over every Spice and Fast Sim example with the real nets.
+// component resting on another wire, corners and ends landing on one). Runs over every Spice and FastSim example with the real nets.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseExample, parseEvlmModel } from './helpers/fastsim-examples.mjs';
@@ -11,7 +11,7 @@ import { EXAMPLES } from '../experiments/circuit-editor/examples.js';
 import { hopPathData } from '../assets/js/editor/wire-geometry.js';
 import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
 import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 
 const hops = (d) => (d.match(/A5,5/g) ?? []).length;
 const segs = (pts) => pts.slice(1).map((p, i) => [pts[i], p]);
@@ -39,7 +39,7 @@ function bareContacts(state, reg) {
 function fastCases() {
   const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
   return readdirSync(dir, {withFileTypes: true}).filter(e => e.isFile()).map(e => e.name).map((f) => {
-    const model = parseExample(f).model, subs = model.submodels ?? {}, reg = createFastsimRegistry(subs);
+    const model = parseExample(f).model, subs = model.submodels ?? {}, reg = createFastSimRegistry(subs);
     delete model.layout; delete model.wiring;
     return { name: f, reg, state: fromJSON(buildDiagram({ model, subs }).diagram, reg).state };
   });
@@ -50,7 +50,7 @@ test('Spice examples: every contact of wires of different nets is drawn with a h
   for (const ex of EXAMPLES) assert.deepEqual(bareContacts(parseNetlistText(ex.text, { keepNodeNames: true }).state, reg), [], ex.id);
 });
 
-test('Fast Sim examples: every contact of wires of different nets is drawn with a hop', () => {
+test('FastSim examples: every contact of wires of different nets is drawn with a hop', () => {
   for (const c of fastCases()) assert.deepEqual(bareContacts(c.state, c.reg), [], c.name);
 });
 

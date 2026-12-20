@@ -521,7 +521,7 @@ def('control', 'simulate', [
   ["r = simulate('modelo.evlm'); ok = r.passed", 'verdadeiro se todos os checks passaram ([] se o modelo não tem checks)'],
 ]);
 def('control', 'validate', [
-  ["ok = validate('modelo.evlm', 'N', 3)", 'confere o modelo com esses valores sem simular: verdadeiro se não há erro e o Fast Sim o simula'],
+  ["ok = validate('modelo.evlm', 'N', 3)", 'confere o modelo com esses valores sem simular: verdadeiro se não há erro e o FastSim o simula'],
   ["[ok, problemas] = validate('modelo.evlm', 'N', 0)", 'problemas: array de estruturas com where, severity, code, line, col e message'],
 ]);
 def('control', 'component', [

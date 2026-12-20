@@ -104,8 +104,8 @@
     {
       "id": "evlm.catalog",
       "status": "available",
-      "app": "Fast Sim (.evlm)",
-      "description": "List the components the Fast Sim runs in an .evlm model, or one component with its pins (kind, vector), arguments (kind, default, choices, unit) and an example line. Use it before writing a netlist line you are not sure of.",
+      "app": "FastSim (.evlm)",
+      "description": "List the components the FastSim runs in an .evlm model, or one component with its pins (kind, vector), arguments (kind, default, choices, unit) and an example line. Use it before writing a netlist line you are not sure of.",
       "documentation": "../../docs/evlm/README.md",
       "example": {
         "tool": "evlm.catalog",
@@ -123,8 +123,8 @@
     {
       "id": "evlm.validate",
       "status": "available",
-      "app": "Fast Sim (.evlm)",
-      "description": "Read an .evlm model as the Fast Sim page reads it (same parser, validator and compiler) and list its problems with line and column, without simulating. Fix every error before evlm.simulate.",
+      "app": "FastSim (.evlm)",
+      "description": "Read an .evlm model as the FastSim page reads it (same parser, validator and compiler) and list its problems with line and column, without simulating. Fix every error before evlm.simulate.",
       "documentation": "../../docs/evlm/README.md",
       "example": {
         "tool": "evlm.validate",
@@ -137,13 +137,13 @@
         "parameters": "optional {name: value}: the same as evlm.simulate, so the problems are those of the model with these values (limits, requirements, structural counts, variants)",
         "lang": "optional \"en\" (default), \"pt-BR\" or \"es\" for the messages"
       },
-      "output": "{ok (no error in the text), canSimulate (the Fast Sim runs all of it), problems:[{where: syntax|validation|engine, severity, code, line, col, message}], root, models, parameters:[{name, value, unit, min, max}], checks:[{name, type, signal, line}]}. Envelope ok is false when the text has an error."
+      "output": "{ok (no error in the text), canSimulate (the FastSim runs all of it), problems:[{where: syntax|validation|engine, severity, code, line, col, message}], root, models, parameters:[{name, value, unit, min, max}], checks:[{name, type, signal, line}]}. Envelope ok is false when the text has an error."
     },
     {
       "id": "evlm.simulate",
       "status": "available",
-      "app": "Fast Sim (.evlm)",
-      "description": "Simulate an .evlm model with the Fast Sim (in a Worker of the page) and evaluate its checks section with the same evaluator as the page. A model written by an AI should carry at least one check of its main result; report the checks, not only the curves.",
+      "app": "FastSim (.evlm)",
+      "description": "Simulate an .evlm model with the FastSim (in a Worker of the page) and evaluate its checks section with the same evaluator as the page. A model written by an AI should carry at least one check of its main result; report the checks, not only the curves.",
       "documentation": "../../docs/evlm/README.md",
       "example": {
         "tool": "evlm.simulate",

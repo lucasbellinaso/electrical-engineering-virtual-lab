@@ -1,4 +1,4 @@
-# Fast Sim: corrente terminal do indutor com `Rpar`
+# FastSim: corrente terminal do indutor com `Rpar`
 
 Registro de validação conforme [VALIDATION.md](../VALIDATION.md). Origem: tema 4 do plano em
 `docs/validation/fastsim-componentes.md` (PR #543, proposta).

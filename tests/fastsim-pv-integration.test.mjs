@@ -1,4 +1,4 @@
-// Fast Sim photovoltaic generator in general circuits: quadrants, reverse current and voltage, associations, loads, the partial-shading reference circuit
+// FastSim photovoltaic generator in general circuits: quadrants, reverse current and voltage, associations, loads, the partial-shading reference circuit
 // (two strings × three modules with bypass and blocking diodes) and conservation checks. The references are independent of the engine's table:
 // the operating points are solved by bisection on the exact module equations (`moduleCurve`), and the energy balances come from the recorded signals.
 import test from 'node:test';

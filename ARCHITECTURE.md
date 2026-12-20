@@ -43,7 +43,7 @@ dependências de execução. Preserve fontes, licenças e proveniência de bibli
 | Modelos puros | template RC, RC/RL/RLC, análise nodal resistiva e fasorial, magnetostática (fios, espira e solenoide em `simulators/electromagnetics/magnetostatics/`), eletrostática (cargas, esfera, fio e placas em `simulators/electromagnetics/electrostatics/`) |
 | Núcleo matemático | `assets/js/core/`: polynomial, matrix, cmatrix, control, numeric, complex, residue, timeresp, design, riccati, analysis, solvers, eigen, models; LT consome complex/cmatrix/numeric; DC nodal analysis uses shared `msolve`; AC nodal analysis uses shared `complex`/`csolve`; fixtures SciPy |
 | EEVL Scripts experimental | editor CodeMirror, linguagem matemática própria, tradutor/runtime em Worker, arquivos e pasta de dados, ajuda, figuras 2-D/3-D SVG, depuração e parfor numérico restrito com dois auxiliares por padrão e quantidade configurável por laço; disponível no catálogo, com preparo offline sob demanda |
-| Editores e simuladores experimentais | EEVL Spice: editor em `experiments/circuit-editor/`, netlist editável e análises no subconjunto suportado; Fast Sim: motor e front-end `model … end` em `experiments/fast-sim/`; ambos reutilizam componentes do editor. As páginas estão fora do catálogo; compatibilidade SPICE integral e linguagem acausal geral continuam ausentes |
+| Editores e simuladores experimentais | EEVL Spice: editor em `experiments/circuit-editor/`, netlist editável e análises no subconjunto suportado; FastSim: motor e front-end `model … end` em `experiments/fast-sim/`; ambos reutilizam componentes do editor. As páginas estão fora do catálogo; compatibilidade SPICE integral e linguagem acausal geral continuam ausentes |
 | Compartilhamento | modelo, Worker, gráficos e deduções em electrical-circuits/shared; sessão, transporte, controles e preferências em `assets/js/presenter/`; anotações independentes em `assets/js/annotations/`, com estilos compartilhados, consumidos por EEVL Scripts e SISO; captura passiva e vista comuns, adaptadores de conteúdo específicos |
 | PWA | manifesto, cache versionado, shell pela rede com fallback offline e labs sob demanda |
 | Validação | verificações de integridade, testes analíticos específicos e preservação por hash |
@@ -154,7 +154,7 @@ específica de MNA ou realimentação no SISO.
 
 A infraestrutura compartilhada de compilação C com WCC, suas limitações,
 procedência e uso offline estão descritos em [docs/C-COMPILER.md](docs/C-COMPILER.md).
-Ainda não há consumidor no Fast Sim nem laboratório de algoritmos.
+Ainda não há consumidor no FastSim nem laboratório de algoritmos.
 
 ### Controladores programáveis futuros
 
@@ -213,7 +213,7 @@ dependência atual. IA será opcional e não recebe credenciais no repositório.
 ## Plataforma EEVL e workspaces
 
 O EEVL deve ser tratado arquiteturalmente como **uma plataforma**, não como uma coleção de
-aplicativos independentes que duplicam infraestrutura. EEVL Scripts, Fast Sim, EEVL Spice,
+aplicativos independentes que duplicam infraestrutura. EEVL Scripts, FastSim, EEVL Spice,
 SisoApp, MRAC Design e os demais simuladores/laboratórios são superfícies ou workspaces
 especializados sobre serviços compartilhados. Um workspace escolhe quais serviços usa e pode
 manter sua própria metáfora de interação, modelo e apresentação quando isso for necessário.
@@ -232,21 +232,21 @@ modelos/APIs reutilizáveis, não automatizar cliques ou duplicar algoritmos.
 
 ### Editor visual compartilhado e publicação
 
-EEVL Spice e Fast Sim devem consumir o **mesmo núcleo de editor/Canvas**, com o mesmo
+EEVL Spice e FastSim devem consumir o **mesmo núcleo de editor/Canvas**, com o mesmo
 comportamento de navegação e edição — zoom, pan, seleção, seleção múltipla, arraste,
 snap, alinhamento, distribuição, rotação, espelhamento, copiar/colar, desfazer/refazer,
 agrupamento e edição de conexões. Diferenças entre os workspaces devem ficar nos
 componentes, tipos de porta, regras de conexão, modelos e adaptadores de domínio, não
 em duas implementações paralelas do editor.
 
-Durante o desenvolvimento experimental de EEVL Spice e Fast Sim, os formatos
+Durante o desenvolvimento experimental de EEVL Spice e FastSim, os formatos
 internos e os parâmetros podem evoluir sem garantia de retrocompatibilidade.
 Ao alterar um contrato, atualizar os exemplos distribuídos, os testes e a
 documentação na mesma PR. Evitar migrações e caminhos de execução dedicados
 apenas a versões experimentais anteriores. Manter os formatos externos
 suportados e validar a fidelidade numérica com referências independentes.
 
-Componentes do Fast Sim devem favorecer **identidade única com modos e parâmetros
+Componentes do FastSim devem favorecer **identidade única com modos e parâmetros
 configuráveis**, evitando variantes duplicadas na paleta. Parâmetros elegíveis podem
 ser marcados no Inspector como **Controle externo**; nesse caso, o componente passa a
 expor uma porta de entrada de sinal correspondente, existente somente enquanto esse
@@ -259,7 +259,7 @@ cada um pode ser externalizado individualmente, sem criar uma "fonte senoidal co
 como componente separado. Entradas de controle são sinais e permanecem distintas das
 portas físicas do componente.
 
-Esse mecanismo de **Controle externo** é específico do Fast Sim e não define a UX do
+Esse mecanismo de **Controle externo** é específico do FastSim e não define a UX do
 EEVL Spice. No Spice, priorizar uma configuração mais simples e coerente com os
 elementos, fontes, parâmetros e análises SPICE suportados, sem criar por padrão
 portas de sinal para externalizar parâmetros de componentes.
@@ -297,7 +297,7 @@ pacotes por workspace/aplicativo e recursos opcionais (exemplos, documentação,
 modelos e assets maiores). Dependências idênticas devem ser armazenadas uma única vez.
 
 A UX padrão permanece simples — preparar o workspace/aplicativo atual offline. Uma opção
-avançada pode montar uma seleção com EEVL Scripts, Fast Sim, EEVL Spice, SisoApp, MRAC Design
+avançada pode montar uma seleção com EEVL Scripts, FastSim, EEVL Spice, SisoApp, MRAC Design
 ou outros laboratórios, calculando o tamanho antes da preparação. Cache de aplicação é
 recriável e pode ser removido pelo navegador; arquivos/projetos do usuário exigem mecanismos
 de persistência, exportação ou pasta independentes do cache.
@@ -393,20 +393,20 @@ escolha for feita, não pressuposta aqui.
 ## Biblioteca compartilhada de componentes
 
 A identidade de um componente físico deve ser independente do motor de simulação quando a
-semântica for comum. EEVL Spice e Fast Sim devem reutilizar, sempre que aplicável, símbolos,
+semântica for comum. EEVL Spice e FastSim devem reutilizar, sempre que aplicável, símbolos,
 nomes, designadores, categorias, metadados de apresentação, regras de rotação/espelhamento e
 convenções de portas. A paleta e os menus das categorias elétricas e eletrônicas compartilhadas
 devem ser derivados da mesma fonte de metadados ou de adaptadores sobre uma fonte comum, evitando
 duas taxonomias paralelas para o mesmo elemento.
 
-Essa biblioteca comum **não implica catálogos idênticos**. Fast Sim é multidomínio e pode possuir
+Essa biblioteca comum **não implica catálogos idênticos**. FastSim é multidomínio e pode possuir
 um conjunto maior de tipos — sinais, controle, sistemas elétricos, eletrônica de potência, máquinas,
 mecânica, térmica e outros domínios. EEVL Spice é especializado em circuitos e eletrônica e pode
 possuir maior profundidade de modelagem para um conjunto menor de tipos físicos, incluindo níveis
 SPICE, `.model`, `.subckt` e modelos de fabricantes conforme suporte documentado.
 
 Um componente compartilhado pode expor níveis de modelo diferentes por motor. Por exemplo, a mesma
-identidade MOSFET pode ter modelos SPICE detalhados no EEVL Spice e, no Fast Sim, chave ideal,
+identidade MOSFET pode ter modelos SPICE detalhados no EEVL Spice e, no FastSim, chave ideal,
 modelo com condução/diodo e modelo reduzido de perdas. Parâmetros e portas comuns devem conservar
 nomes, unidades e significado; diferenças exigidas pela formulação matemática ficam em descritores
 ou adaptadores específicos do motor. Não duplicar símbolos ou metadados apenas porque o solver é
@@ -415,12 +415,12 @@ diferente.
 A conversão de um modelo entre motores é uma transformação explícita, não uma equivalência implícita.
 Quando houver correspondência, preservar identidade, parâmetros comuns, layout e proveniência; quando
 não houver, exigir escolha de nível/modelo ou emitir diagnóstico. Modelos reduzidos produzidos pelo
-pipeline EEVL Spice → Fast Sim devem continuar associados ao componente físico original e registrar
+pipeline EEVL Spice → FastSim devem continuar associados ao componente físico original e registrar
 a origem e o domínio de validade da redução.
 
 A especificação da biblioteca compartilhada — incluindo componentes elétricos, **Math functions**,
 **Logic**, instrumentos, widgets e a diferença de semântica entre portas elétricas do EEVL Spice e
-sinais tipados do Fast Sim — está em [docs/SHARED-COMPONENTS.md](docs/SHARED-COMPONENTS.md).
+sinais tipados do FastSim — está em [docs/SHARED-COMPONENTS.md](docs/SHARED-COMPONENTS.md).
 
 ## SISO: referência e reutilização
 
@@ -466,5 +466,5 @@ A infraestrutura compartilhada de arquivos virtuais em memória (`assets/js/virt
 Infraestrutura compartilhada, independente de aplicativo, para páginas de módulos ES sem empacotador (primeira abertura em redes de alta latência):
 
 - **Barra de carregamento** (`assets/js/ui/page-loading.js` e `assets/css/page-loading.css`): mostra "Carregando…" com o progresso (arquivos que já chegaram), avisa quando a espera é longa e, se um módulo falhar ou o aplicativo sinalizar erro, exibe a falha com botão de recarregar. Textos próprios em pt-BR, en e es (o `locales.json` do aplicativo ainda está em download). Contrato: o HTML traz o bloco `<div class="eevl-loading" id="eevl-loading" data-app="Nome">` (copie de `experiments/fast-sim/index.html`), o CSS e o `<script type="module" data-loader>` antes do módulo do aplicativo; o aplicativo define `document.documentElement.dataset.ready = '1'` ao terminar (ou `dataset.error`).
-- **Lista `modulepreload`** (`scripts/build-module-preload.mjs`, `npm run preload:build`): o navegador só descobre um módulo depois de baixar e ler o que o importa; com 200+ arquivos e latência alta, a espera é a profundidade da árvore vezes a latência. O bloco entre os marcadores `modulepreload:begin/end` do HTML é gerado a partir dos imports estáticos do módulo de entrada (mais as importações dinâmicas do início, em `PAGES[].extra`) e pedido todo de uma vez. Adotada no Fast Sim, no Spice e no Scripts; para adotar em outra página, inclua-a em `PAGES` (com `extra` para importações dinâmicas feitas já na abertura) e adicione os marcadores. O sinal de pronto pode estar em `<html>` ou `<body>`. Os testes (`tests/module-preload.test.mjs`) falham se o bloco estiver desatualizado. O KaTeX (~600 KB, `assets/js/graphics/latex-svg.js`) é importado dinamicamente na primeira equação, fora do caminho crítico: o editor fica utilizável enquanto ele chega.
+- **Lista `modulepreload`** (`scripts/build-module-preload.mjs`, `npm run preload:build`): o navegador só descobre um módulo depois de baixar e ler o que o importa; com 200+ arquivos e latência alta, a espera é a profundidade da árvore vezes a latência. O bloco entre os marcadores `modulepreload:begin/end` do HTML é gerado a partir dos imports estáticos do módulo de entrada (mais as importações dinâmicas do início, em `PAGES[].extra`) e pedido todo de uma vez. Adotada no FastSim, no Spice e no Scripts; para adotar em outra página, inclua-a em `PAGES` (com `extra` para importações dinâmicas feitas já na abertura) e adicione os marcadores. O sinal de pronto pode estar em `<html>` ou `<body>`. Os testes (`tests/module-preload.test.mjs`) falham se o bloco estiver desatualizado. O KaTeX (~600 KB, `assets/js/graphics/latex-svg.js`) é importado dinamicamente na primeira equação, fora do caminho crítico: o editor fica utilizável enquanto ele chega.
 - **Um módulo, uma URL**: o navegador identifica o módulo pela URL completa, `?v=` incluído; importar `x.js` e `x.js?v=1.1.183` baixa e executa duas vezes (estado duplicado). Ao trocar a etiqueta `?v=` de um arquivo, troque em todos os importadores; `tests/module-preload.test.mjs` falha se algum módulo de `assets/` ou `experiments/` for importado com URLs diferentes.

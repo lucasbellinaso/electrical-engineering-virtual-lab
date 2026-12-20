@@ -65,7 +65,7 @@ test('Spice persists drawing coordinates, style, rotation and mirror as layout c
   assert.ok(parsed.diagnostics.some((diagnostic) => diagnostic.code === 'bad-layout'));
 });
 
-test('Fast Sim project JSON preserves both notes and shapes without adding simulation blocks', () => {
+test('FastSim project JSON preserves both notes and shapes without adding simulation blocks', () => {
   const {doc, stack, registry} = setup(fastsimDomain);
   stack.addComponent({type: 'resistor', position: {x: 140, y: 60}});
   const withoutDrawing = toNetlist({diagram: doc.toJSON()});
@@ -78,7 +78,7 @@ test('Fast Sim project JSON preserves both notes and shapes without adding simul
 
 const raster = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6bAoAAAAASUVORK5CYII=';
 
-test('drawing groups survive Spice and Fast Sim project round trips without changing simulation', () => {
+test('drawing groups survive Spice and FastSim project round trips without changing simulation', () => {
   for (const domain of [analogDomain, fastsimDomain]) {
     const {doc, stack, registry} = setup(domain);
     const note = stack.addComponent({type:'note', params:{text:'Label', groupId:'group_42', behind:true}});

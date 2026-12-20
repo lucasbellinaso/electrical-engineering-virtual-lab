@@ -17,8 +17,8 @@ implementada; [docs/LANGUAGE.md](docs/LANGUAGE.md) explica esse limite.
 | Cálculo em segundo plano | Piloto de fila/cancelamento/prazo compartilhado em RC/RL/RLC; Workers específicos em outros apps | Adoção incremental e pool somente com cargas independentes comprovadas |
 | Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o EEVL Scripts experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
 | Interface | Idiomas, temas, KaTeX, gráficos e componentes pontualmente compartilhados | Extrair controles repetidos de maneira gradual |
-| Modelos e linguagem | Modelos puros em vários apps; o EEVL Scripts experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; o Fast Sim já possui modelo hierárquico e motor próprio; o núcleo de circuitos já oferece recortes SPICE reutilizáveis | Contratos explícitos entre modelos e motores; evolução para motores gerais sem exigir um único método numérico; APIs diretas do EEVL Scripts para Fast Sim e EEVL Spice; a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
-| Motores de simulação | Fast Sim em desenvolvimento para sistemas rápidos multidomínio, inclusive elétricos; fundação SPICE em desenvolvimento para circuitos/dispositivos | Separar claramente os domínios numéricos, expor ambos ao EEVL Scripts e criar extração/validação de modelos reduzidos EEVL Spice → Fast Sim |
+| Modelos e linguagem | Modelos puros em vários apps; o EEVL Scripts experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; o FastSim já possui modelo hierárquico e motor próprio; o núcleo de circuitos já oferece recortes SPICE reutilizáveis | Contratos explícitos entre modelos e motores; evolução para motores gerais sem exigir um único método numérico; APIs diretas do EEVL Scripts para FastSim e EEVL Spice; a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
+| Motores de simulação | FastSim em desenvolvimento para sistemas rápidos multidomínio, inclusive elétricos; fundação SPICE em desenvolvimento para circuitos/dispositivos | Separar claramente os domínios numéricos, expor ambos ao EEVL Scripts e criar extração/validação de modelos reduzidos EEVL Spice → FastSim |
 
 ## Ordem e divisão em pequenas PRs
 
@@ -55,13 +55,13 @@ implementada; [docs/LANGUAGE.md](docs/LANGUAGE.md) explica esse limite.
    estados, unidades, dimensões, portas, eventos, versões e resultados. Os motores podem
    evoluir para escopos gerais ou universais quando houver consumidores reais, mas
    universalidade de domínio não significa adotar um único solver ou método numérico.
-   Fast Sim e EEVL Spice podem compartilhar infraestrutura, solvers e contratos quando
+   FastSim e EEVL Spice podem compartilhar infraestrutura, solvers e contratos quando
    houver equivalência comprovada, preservando especializações e seleção do método
    adequado a cada problema.
 7. **Diagramas, editores e componentes compartilhados:** o editor visual compartilhado já
-   possui uma base experimental reutilizável. EEVL Spice e Fast Sim devem reutilizar a
+   possui uma base experimental reutilizável. EEVL Spice e FastSim devem reutilizar a
    mesma identidade de componente, símbolos, convenções de portas, designadores, categorias
-   e experiência de menu sempre que representarem o mesmo elemento físico. O Fast Sim não
+   e experiência de menu sempre que representarem o mesmo elemento físico. O FastSim não
    é um subconjunto do catálogo SPICE: por ser multidomínio, tende a possuir **mais tipos de
    componentes**; o EEVL Spice concentra **mais níveis e profundidade de modelagem eletrônica**
    nos componentes de sua área. Parâmetros, terminais e níveis específicos permanecem
@@ -76,19 +76,19 @@ implementada; [docs/LANGUAGE.md](docs/LANGUAGE.md) explica esse limite.
    Além da compatibilidade matemática incremental, deve tornar-se a camada programável
    para chamar diretamente motores do EEVL sem controlar suas interfaces gráficas.
    Priorizar APIs para carregar/criar modelos, alterar parâmetros, executar simulações
-   e obter resultados do **EEVL Spice** e do **Fast Sim**. Sobre essas APIs, permitir
+   e obter resultados do **EEVL Spice** e do **FastSim**. Sobre essas APIs, permitir
    varreduras paramétricas, otimização de controladores e componentes, Monte Carlo,
    análise de robustez e execução em lote; usar `parfor` somente quando as simulações
    forem independentes e o custo justificar Workers adicionais. Cada motor mantém seus
    modos específicos e seus contratos de resultado. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md),
    [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) e [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md).
 10. **Motores de simulação:** permitir motores gerais com seleção numérica adequada ao problema.
-    **Fast Sim** é o motor rápido de sistemas multidomínio, inclusive sistemas elétricos,
+    **FastSim** é o motor rápido de sistemas multidomínio, inclusive sistemas elétricos,
     conversores, máquinas, controle, mecânica e térmica, com modelos orientados ao sistema.
     Deve priorizar métodos eficientes para a escala do sistema, mas pode usar integração
     explícita ou implícita, solução algébrica, eventos, métodos híbridos e formulações DAE
     quando o modelo e a estabilidade numérica justificarem. A eletrônica de dispositivo
-    detalhada continua sendo uma especialização do **EEVL Spice**, não porque o Fast Sim
+    detalhada continua sendo uma especialização do **EEVL Spice**, não porque o FastSim
     seja proibido de usar métodos implícitos, mas porque o Spice trabalha com modelos,
     netlists e análises próprias de circuitos e dispositivos, como MNA, Newton, ponto de
     operação, pequenos sinais e transiente. Os dois motores podem compartilhar solvers
@@ -128,7 +128,7 @@ O fluxo desejado é:
 `pedido do usuário → IA monta/edita artefatos → motores EEVL executam → usuário inspeciona
 modelo + script + configuração + resultados → usuário reproduz ou modifica`
 
-Esse princípio vale para EEVL Spice, Fast Sim e demais simuladores. A AI Connection deve
+Esse princípio vale para EEVL Spice, FastSim e demais simuladores. A AI Connection deve
 priorizar chamadas estruturadas às APIs reais e referências aos artefatos produzidos,
 evitando respostas que escondam o modelo, o algoritmo ou as condições que originaram o
 resultado. Transparência do processo não substitui validação científica: métodos, modelos
@@ -194,12 +194,12 @@ Capacidades pretendidas, sem ordem de entrega:
   Inserir simulador** (integral ou parte, nível de interação, sessão), **recorte** de imagens,
   figuras e quadros por retângulo e por forma geométrica (não destrutivo) e **temas** em camadas
   (padrão da pessoa e do professor); ver o [plano, seção 9.1](docs/EEVL-LECTURE-PLAN.md#91-ferramentas-essenciais-de-autoria).
-- **Aplicativos incorporados:** incorporação integral ou parcial de EEVL Spice, Fast Sim, EEVL
+- **Aplicativos incorporados:** incorporação integral ou parcial de EEVL Spice, FastSim, EEVL
   Scripts, SISO Design, laboratórios de componentes semicondutores e demais miniaplicativos,
   atuais e futuros; mostrar somente o circuito, o gráfico, o workspace, o código ou os controles
   de um aplicativo.
 - **Sessões e comunicação:** mesma sessão compartilhada entre quadros e slides; comunicação
-  entre quadros, por exemplo um script que projeta um controlador, o Fast Sim que executa a
+  entre quadros, por exemplo um script que projeta um controlador, o FastSim que executa a
   simulação e outro quadro que apresenta os resultados.
 - **Uso em aula e depois dela:** modos de visualização, de alteração de parâmetros e de edição
   completa; preservar as modificações feitas na aula ou restaurar as condições originais do
@@ -261,7 +261,7 @@ aviso quando o erro em regime é lido antes da acomodação. Próximas etapas, n
    A etapa 1 (atraso de entrada) foi entregue em 19/12/2026.
 
 Fora do escopo por decisão do autor: simulação híbrida (planta contínua com controlador
-amostrado), que fica no Fast Sim. Adiados: blocos de avanço/atraso e PID e saturação com
+amostrado), que fica no FastSim. Adiados: blocos de avanço/atraso e PID e saturação com
 anti-windup; funções de sensibilidade, a avaliar.
 
 ## EEVL Spice (em desenvolvimento)
@@ -280,7 +280,7 @@ resultados, ajustar parâmetros e usar otimização/execução em lote conforme 
 efetivamente disponíveis.
 
 Uma finalidade estratégica do EEVL Spice é **caracterizar dispositivos para gerar
-modelos reduzidos do Fast Sim**. Para IGBTs e MOSFETs com seus diodos, planejar ensaios
+modelos reduzidos do FastSim**. Para IGBTs e MOSFETs com seus diodos, planejar ensaios
 reproduzíveis sobre as variáveis relevantes do modelo suportado — por exemplo corrente,
 tensão, temperatura de junção e parâmetros de acionamento quando representados — para
 extrair comportamento de condução e energias/perdas de comutação. A representação
@@ -289,25 +289,25 @@ unidades, origem, domínio de validade, método de ajuste e erro de validação.
 
 O pipeline desejado é:
 
-`modelo SPICE → EEVL Spice → caracterização/ajuste no EEVL Scripts → modelo reduzido → Fast Sim`
+`modelo SPICE → EEVL Spice → caracterização/ajuste no EEVL Scripts → modelo reduzido → FastSim`
 
 Antes de publicar um modelo reduzido, comparar suas grandezas de interesse contra o
 EEVL Spice no domínio declarado e rejeitar extrapolações silenciosas. Essa redução de
-ordem não torna Fast Sim um simulador SPICE e não implica que o modelo detalhado esteja
+ordem não torna FastSim um simulador SPICE e não implica que o modelo detalhado esteja
 cientificamente validado fora das referências e faixas documentadas.
 
 Exportação dos blocos comportamentais por dialeto (API pronta; ngspice verificado em ponto de operação e, para Gain/Product/Math Function, em AC de pequenos sinais, LTspice/PSpice/Xyce pendentes de execução, opção no editor pendente): [SPICE-DIALECTS.md](docs/SPICE-DIALECTS.md).
 
 Portas lógicas suavizadas (`vs`), bloco Delay (aproximação racional de e^{-sT}) e exemplos de latch SR e flip-flop D já rodam no EEVL Spice como aproximação analógica; lógica por eventos (atrasos de transporte, setup/hold, metaestabilidade) continua dependendo do motor híbrido/eventos acima: [VISUAL-EDITOR.md](docs/VISUAL-EDITOR.md#latches-e-flip-flops-por-portas-suavizadas).
 
-Blocos Latch (SR, D) e Flip-flop (D, JK, T; bordas; PRE/CLR) na paleta Logic do EEVL Spice (instância `X` + `.subckt` gerado, mesma aproximação analógica; ngspice-41 verificado); Fast Sim pendente, com proposta: [VISUAL-EDITOR.md](docs/VISUAL-EDITOR.md#blocos-latch-e-flip-flop).
+Blocos Latch (SR, D) e Flip-flop (D, JK, T; bordas; PRE/CLR) na paleta Logic do EEVL Spice (instância `X` + `.subckt` gerado, mesma aproximação analógica; ngspice-41 verificado); FastSim pendente, com proposta: [VISUAL-EDITOR.md](docs/VISUAL-EDITOR.md#blocos-latch-e-flip-flop).
 
-## Fast Sim (em desenvolvimento)
+## FastSim (em desenvolvimento)
 
-Fast Sim é o motor rápido de simulação de sistemas do EEVL. Seu escopo inclui sinais e
+FastSim é o motor rápido de simulação de sistemas do EEVL. Seu escopo inclui sinais e
 controle e também domínios físicos, inclusive **sistemas elétricos**, eletrônica de
 potência em nível de sistema, máquinas elétricas, mecânica e térmica. Os modelos de
-semicondutores devem ser apropriados à escala do sistema. O Fast Sim pode usar métodos
+semicondutores devem ser apropriados à escala do sistema. O FastSim pode usar métodos
 implícitos quando necessário; a eletrônica fina baseada em modelos e análises SPICE
 continua sendo especialização do EEVL Spice por nível de modelagem e finalidade.
 
@@ -316,26 +316,26 @@ em vez de multiplicar variantes na paleta. Uma única **Fonte de tensão**, por 
 escolhe sua forma de onda como propriedade; ao selecionar senoide, amplitude, frequência,
 fase e demais parâmetros pertinentes aparecem no Inspector. Parâmetros elegíveis podem
 ser marcados individualmente como **Controle externo**, criando entradas de sinal somente
-para os parâmetros selecionados. Esse comportamento é específico do **Fast Sim**; o EEVL Spice
+para os parâmetros selecionados. Esse comportamento é específico do **FastSim**; o EEVL Spice
 deve manter uma interface mais simples e não adotar automaticamente a mesma externalização
 de parâmetros por portas de sinal.
 
-O Fast Sim deve ser chamável diretamente pelo EEVL Scripts, sem automação da interface
+O FastSim deve ser chamável diretamente pelo EEVL Scripts, sem automação da interface
 gráfica. Essa integração deve permitir carregar/criar um modelo, alterar parâmetros,
 executar simulações e recuperar sinais/medidas para varreduras, projeto e otimização de
 controladores, tolerâncias, Monte Carlo, estudos de eficiência e robustez. Simulações
 independentes poderão usar `parfor` quando houver benefício medido e limites explícitos
 de recursos.
 
-Modelos reduzidos gerados a partir do EEVL Spice devem poder entrar no Fast Sim como
+Modelos reduzidos gerados a partir do EEVL Spice devem poder entrar no FastSim como
 componentes versionados, com domínio de validade e proveniência. Para semicondutores,
 priorizar grandezas úteis à simulação de sistema, como perdas de condução, perdas por
-comutação, comportamento do diodo e dependência térmica, sem importar para o Fast Sim
+comutação, comportamento do diodo e dependência térmica, sem importar para o FastSim
 toda a complexidade numérica do modelo SPICE.
 
 ## Ecossistema único e workspaces especializados
 
-O **EEVL é a plataforma comum**. EEVL Scripts, Fast Sim, EEVL Spice, SisoApp, MRAC Design
+O **EEVL é a plataforma comum**. EEVL Scripts, FastSim, EEVL Spice, SisoApp, MRAC Design
 e os demais laboratórios/aplicativos não devem evoluir como ecossistemas paralelos. Cada um
 é um workspace ou aplicação especializada que consome as partes pertinentes da mesma
 infraestrutura EEVL. Isso não exige uma interface única nem um formato matemático único:
@@ -366,7 +366,7 @@ elementar isolada.
 
 ### Editor visual compartilhado e figuras publicáveis
 
-Convergir EEVL Spice e Fast Sim para o mesmo núcleo de editor/Canvas, preservando a
+Convergir EEVL Spice e FastSim para o mesmo núcleo de editor/Canvas, preservando a
 semântica própria de cada motor por adaptadores. O comportamento de edição deve ser
 idêntico nos dois workspaces, de modo que o usuário aprenda uma única linguagem de
 seleção, conexão, navegação, alinhamento, cópia e organização do diagrama.
@@ -382,7 +382,7 @@ triângulo ou retângulo e estilos alternativos para medidores de corrente e ten
 A biblioteca conceitual compartilhada de componentes, blocos matemáticos/lógicos,
 instrumentos e widgets está especificada em [docs/SHARED-COMPONENTS.md](docs/SHARED-COMPONENTS.md).
 Ela deve preservar o mesmo símbolo e interação quando o conceito for comum, usando adaptadores
-distintos para portas elétricas no EEVL Spice e sinais tipados no Fast Sim.
+distintos para portas elétricas no EEVL Spice e sinais tipados no FastSim.
 
 Widgets de comando (sources), widgets de visualização (sinks) e scopes devem poder ser
 colocados no próprio Canvas do circuito/sistema; não criar um Canvas supervisório
@@ -401,7 +401,7 @@ opcionais e configuráveis para personalização, daltonismo ou impressão monoc
 
 ## Biblioteca compartilhada de componentes
 
-EEVL Spice e Fast Sim devem compartilhar uma biblioteca conceitual e visual de componentes
+EEVL Spice e FastSim devem compartilhar uma biblioteca conceitual e visual de componentes
 nas regiões em que seus domínios se sobrepõem. Um resistor, capacitor, diodo, MOSFET, IGBT,
 transformador ou outro elemento físico comum deve ter, sempre que a semântica for equivalente,
 a mesma identidade, símbolo, nomenclatura, categoria, designador e convenções de interação.
@@ -409,12 +409,12 @@ Os menus de componentes elétricos/eletrônicos dos dois editores devem permanec
 semelhantes, preferencialmente derivados de metadados compartilhados em vez de listas
 independentes que possam divergir.
 
-Os catálogos, porém, não têm relação de subconjunto simples. **Fast Sim tem escopo mais amplo**
+Os catálogos, porém, não têm relação de subconjunto simples. **FastSim tem escopo mais amplo**
 e deve incluir componentes de sinais e controle, sistemas elétricos, eletrônica de potência,
 máquinas elétricas, mecânica, térmica e outros domínios que não pertencem ao foco do EEVL
 Spice. **EEVL Spice tem maior profundidade nos componentes eletrônicos**, com níveis de modelo,
 parâmetros, `.model`, `.subckt` e modelos de fabricantes conforme o suporte real. Para o mesmo
-semicondutor, Fast Sim pode oferecer menos níveis, orientados à escala de sistema, inclusive
+semicondutor, FastSim pode oferecer menos níveis, orientados à escala de sistema, inclusive
 modelos reduzidos de perdas gerados a partir da caracterização no EEVL Spice.
 
 Primeiros componentes da biblioteca entregues nos dois editores: o **voltímetro** e o **amperímetro**
@@ -425,13 +425,13 @@ A especialização deve ficar principalmente nos **níveis de modelo e adaptador
 e não em cópias independentes do mesmo componente. Quando portas ou parâmetros precisarem
 diferir por causa da abstração matemática, a diferença deve ser explícita e documentada.
 Conversão entre motores deve mapear níveis compatíveis e avisar quando não houver equivalente;
-nunca assumir equivalência silenciosa. Modelos reduzidos Spice → Fast Sim devem preservar a
+nunca assumir equivalência silenciosa. Modelos reduzidos Spice → FastSim devem preservar a
 identidade do componente e a proveniência do modelo detalhado que originou a redução.
 
 ## Integração EEVL Scripts ↔ motores
 
 O EEVL Scripts é a camada programável de experimentação do EEVL. A integração com
-EEVL Spice e Fast Sim deve ocorrer pelas APIs puras dos motores/Workers, e **não** por
+EEVL Spice e FastSim deve ocorrer pelas APIs puras dos motores/Workers, e **não** por
 cliques, DOM ou controle remoto dos editores. O mesmo arquivo ou modelo deve poder ser
 simulado pela interface gráfica ou por script usando o mesmo motor matemático.
 
@@ -452,16 +452,16 @@ geração de modelos reduzidos, comparação entre modelos e automação reprodu
 - Interfaces de modelos e convenções numéricas precisam ser acordadas antes de sintaxe,
   netlist, símbolos ou persistência genéricos. Definir versões e migrações antes de
   compartilhar arquivos; layouts gráficos não alteram a matemática.
-- EEVL Spice e Fast Sim têm especializações diferentes, embora possam compartilhar métodos
+- EEVL Spice e FastSim têm especializações diferentes, embora possam compartilhar métodos
   numéricos, solvers e infraestrutura. Não forçar equivalência entre modelos nem converter
   automaticamente representações sem declarar hipóteses, domínio de validade, unidades,
   proveniência e erro de validação.
 - Modelos reduzidos de perdas gerados a partir de caracterização SPICE podem extrapolar mal;
-  o Fast Sim deve detectar ou sinalizar uso fora da faixa validada e preservar a referência
+  o FastSim deve detectar ou sinalizar uso fora da faixa validada e preservar a referência
   ao modelo/dados usados na extração.
 - A proposta de modelagem em [docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) e
   [docs/NETLIST-GENERALIZADA.md](docs/NETLIST-GENERALIZADA.md) deve permanecer alinhada ao front-end textual
-  experimental do Fast Sim, integrado pela PR #190. A linguagem acausal geral segue futura. Nada disso autoriza
+  experimental do FastSim, integrado pela PR #190. A linguagem acausal geral segue futura. Nada disso autoriza
   executar código arbitrário do usuário.
 
 Continuidade dos medidores, fontes controladas por sinal e demais etapas: [docs/METERS-CONTROLLED-SOURCES-HANDOFF.md](docs/METERS-CONTROLLED-SOURCES-HANDOFF.md).

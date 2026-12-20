@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { compileBlackBox } from '../src/compile.mjs';
 import { obfuscate, OBFUSCATION_LEVELS } from '../src/obfuscate.mjs';
 
-// A small stateful controller (PI with an accumulator), exercising the same contract the Fast Sim
+// A small stateful controller (PI with an accumulator), exercising the same contract the FastSim
 // `simple_c` block already uses (assets/js/fastsim/simple-c.js): two inputs, one output, static
 // state across steps, float32 throughout.
 const CONTROLLER_C = `
@@ -57,7 +57,7 @@ test('obfuscated (strip) module matches the raw module step by step', async () =
   }
 });
 
-test('obfuscated module keeps the Fast Sim black-box contract (exports and memory)', async () => {
+test('obfuscated module keeps the FastSim black-box contract (exports and memory)', async () => {
   const raw = await compileBlackBox({ files: { 'controller.c': CONTROLLER_C }, entryPoints: ENTRY_POINTS });
   const obf = obfuscate(raw, 'strip');
   const { e } = await instantiate(obf);

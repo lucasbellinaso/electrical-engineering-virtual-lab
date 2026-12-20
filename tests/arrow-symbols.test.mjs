@@ -15,7 +15,7 @@ test('inputs only: NOT and the logic gates have no arrows, every other block (ga
   for (const s of ['gain', 'comparator', 'sum', 'integrator', 'transfer']) assert.equal(hasInputArrows(s), true, s);
   assert.equal(blockHasArrows('comparator'), true); assert.equal(blockHasArrows('not'), false);
 });
-test('Fast Sim draws the same open head on its signal inputs and none on NOT / logic gates (no filled polygon any more)', async () => {
+test('FastSim draws the same open head on its signal inputs and none on NOT / logic gates (no filled polygon any more)', async () => {
   const {createRegistry} = await import('../assets/js/editor/document.js');
   const fs = await import('../assets/js/editor/domains/fastsim.js'), view = await import('../assets/js/editor/domains/fastsim-view.js');
   const dom = fs.fastsimDomain ?? Object.values(fs).find((v) => v?.id === fs.FASTSIM_DOMAIN_ID);

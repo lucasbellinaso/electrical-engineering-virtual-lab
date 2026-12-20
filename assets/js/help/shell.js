@@ -1,7 +1,7 @@
-// Casca comum das páginas de ajuda (EEVL Scripts e Fast Sim): construção de DOM segura, idioma e tema, copiar para a
+// Casca comum das páginas de ajuda (EEVL Scripts e FastSim): construção de DOM segura, idioma e tema, copiar para a
 // área de transferência, blocos de conteúdo (parágrafo, lista, tabela, código), menu das telas estreitas e rolagem até a
 // âncora. Sem conteúdo de aplicativo e sem HTML dinâmico: tudo vira textContent. As páginas importam daqui e só
-// acrescentam o que é delas (lista de funções no Scripts, componentes no Fast Sim). Estilo: assets/css/help.css.
+// acrescentam o que é delas (lista de funções no Scripts, componentes no FastSim). Estilo: assets/css/help.css.
 
 export const LANGS = ['pt-BR', 'en', 'es'];
 export const $ = (id) => document.getElementById(id);

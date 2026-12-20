@@ -1,4 +1,4 @@
-// SVG nodes of a shared meter drawing (editor/meter-symbols.js) for the symbol renderers of EEVL Spice and Fast Sim.
+// SVG nodes of a shared meter drawing (editor/meter-symbols.js) for the symbol renderers of EEVL Spice and FastSim.
 // No innerHTML: nodes are created with createElementNS and text goes through textContent. Strokes take the component colour
 // (stroke: currentColor from the editor CSS); filled marks (polarity dot, connection points, signal pin) use fill currentColor.
 // Every text is drawn upright at its turned anchor point, aligned by labelAnchor (editor/upright-text.js).

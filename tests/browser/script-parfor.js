@@ -96,7 +96,7 @@ for(const mode of ['debug','fast'])await check(mode+': external functions and pr
  }finally{fixture.session.dispose();}
 });
 // simulate na iteração (docs/SCRIPT-PARFOR.md, "Simulações .evlm"): o núcleo do .evlm e o simulador no próprio Worker da iteração,
-// com o Worker neutralizado; o for usa o Worker do Fast Sim da página. Os números saem com 17 dígitos para comparar bit a bit.
+// com o Worker neutralizado; o for usa o Worker do FastSim da página. Os números saem com 17 dígitos para comparar bit a bit.
 const RC=`evlm 1
 model rc
   parameters

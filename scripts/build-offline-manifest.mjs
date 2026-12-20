@@ -50,8 +50,6 @@ const simulators={};for(const entry of catalogue.filter(e=>e.status==='available
 // Integration resources are packaged independently of the simulator catalogue.
 const integrationEntries=[
  {id:'ai-connection',path:'experiments/ai-connection/index.html',offlineDependencies:['assets/js/script/','assets/js/core/','assets/js/fastsim/','assets/vendor/wcc/']},
- // Fastsim: not in the catalogue (experimental); the page loads its Worker, compiler and locales at run time.
- {id:'fast-sim',path:'experiments/fast-sim/index.html',offlineDependencies:['assets/js/fastsim/','assets/js/help/','assets/js/script/','assets/js/core/','assets/js/c-compiler/','assets/vendor/wcc/','assets/presenter/']},
 ];
 const integrations={};for(const integration of integrationEntries)integrations[integration.id]={path:integration.path,files:await build(integration)};
 const output=JSON.stringify({version:1,simulators,integrations},null,2)+'\n',target=resolve(root,'data/offline-manifest.json');

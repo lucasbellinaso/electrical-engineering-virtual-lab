@@ -58,8 +58,8 @@ test('unidade do Y e do X vêm do último parêntese do rótulo; LaTeX e rótulo
   assert.equal(readout(spec, [a], L, 'en').lines[0], 'A: t = 1 s, y = 2');
 });
 
-test('formatação: prefixos SI só para unidades do SI; vírgula decimal no pt-BR', () => {
-  assert.equal(formatQuantity(0.0025, 's', 'en'), '2.5 ms'); assert.equal(formatQuantity(0.0025, 's', 'pt-BR'), '2,5 ms');
+test('formatação: prefixos SI só para unidades do SI; ponto decimal em todos os idiomas', () => {
+  assert.equal(formatQuantity(0.0025, 's', 'en'), '2.5 ms'); assert.equal(formatQuantity(0.0025, 's', 'pt-BR'), '2.5 ms');
   assert.equal(formatQuantity(1500, 'Hz', 'en'), '1.5 kHz'); assert.equal(formatQuantity(-6.3, 'V', 'en'), '-6.3 V');
   assert.equal(formatQuantity(3e-7, 's', 'en'), '300 ns'); assert.equal(formatQuantity(-20, 'dB', 'en'), '-20 dB'); assert.equal(formatQuantity(0.003, 'dB', 'en'), '0.003 dB');
   assert.equal(formatQuantity(NaN, 'V'), '—'); assert.equal(formatQuantity(0, 'V'), '0 V'); assert.equal(formatQuantity(0.5, ''), '0.5');

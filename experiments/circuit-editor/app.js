@@ -336,7 +336,7 @@ function showOrigin(row) {
   saying(tr('ws.originScript', {name: row.name, script: tr(o.role === 'init' ? 'script.init' : 'script.post')}));
 }
 
-// ---------- Warnings / Output panel (assets/js/ui/console-panel.js, shared with Fast Sim) ----------
+// ---------- Warnings / Output panel (assets/js/ui/console-panel.js, shared with FastSim) ----------
 // Warnings: errors and warnings of the operating point, the analyses, the scripts and the files (and "Shortcuts and gestures"). Output: the run log (solves, analyses, `.meas` values, script output, files opened / saved).
 // The status lines of the Workspace (#op-result) and of the analysis (#an-status) keep showing the latest result; the panel keeps the history.
 let consolePanel = null;
@@ -348,7 +348,7 @@ const CONSOLE_HELP = [
 function mountConsole() { consolePanel = mountConsolePanel({host: $('#panel-console'), tr, getLang: () => lang, getShell: () => shell, say: (text) => saying(text), help: CONSOLE_HELP}); }
 
 // ---------- layout: inputs on the left (components / folder / netlist), schematic in the middle, results on the right (workspace over figures) ----------
-// The same arrangement as Fast Sim and the EEVL Scripts; both side columns fold to a rail so the schematic can take almost the whole window.
+// The same arrangement as FastSim and the EEVL Scripts; both side columns fold to a rail so the schematic can take almost the whole window.
 function initCircuitShell() {
   const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, FIG_MIN = 140, layout = $('#ce-layout');
   const side = (name) => (st) => (st.collapsed[name] ? RAIL : st.sizes[name]);

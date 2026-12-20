@@ -3,7 +3,7 @@
 Estado: **linguagem aprovada como candidata à versão 1.0** em 19/12/2026 ([README.md](README.md),
 [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md)); a implementação segue a ordem abaixo, uma PR de cada vez.
 
-Cada PR é pequena, entra sozinha e deixa o Fast Sim funcionando. Todas rodam `npm test`; as que mexem na página também o teste no
+Cada PR é pequena, entra sozinha e deixa o FastSim funcionando. Todas rodam `npm test`; as que mexem na página também o teste no
 Chromium. Nenhuma faz merge sozinha.
 
 | # | PR | Escopo | Testes |
@@ -21,9 +21,9 @@ Chromium. Nenhuma faz merge sozinha.
 | 6b.2 | Texto → diagrama | O diagrama desenhado da IR, com posições e fios das seções `layout` e `wires`; erro de sintaxe mantém o último diagrama válido; erros de validação não impedem abrir e editar; o que o motor não roda só bloqueia Simular. | Exemplos abrem com o desenho guardado; texto inválido não apaga o diagrama. |
 | 6b.3 | Diagrama → texto | Mover, girar, religar, editar parâmetros (a expressão, com o valor ao lado), criar e apagar, por trocas de caracteres; arrays (parâmetros no modelo do `for`, com aviso; geometria por instância) e variantes (a linha do `case` ativo); desfazer e refazer coerentes entre texto e diagrama. | Cada edição muda só os caracteres dela; desfazer devolve o texto byte a byte. |
 | 6b.4 | Salvar e abrir na página | Salvar grava o `.evlm`; abrir lê `.evlm` e `.json`; a forma de texto antiga deixa de ser lida e os exemplos que a usavam são convertidos; `FAST-SIM-TEXT.md` reescrito. Abrir e salvar sem editar devolve o arquivo byte a byte. | Ida e volta de todos os exemplos, com hierarquia, variantes, arrays, código C, parâmetros calculados e portas fasoriais. |
-| 6c | Compilação para o Fast Sim | Representação intermediária → modelo do Fast Sim (netlist, parâmetros, scripts, código C, submodelos); a simulação de um `.evlm` sai daqui. | Mesmos resultados do modelo JSON equivalente nos exemplos. |
-| 7 | Fast Sim: janela de parâmetros e blocos programáveis | Janela do bloco a partir de `param` (controle pelo valor, `when`, `group`); `script`/`simple_c` com `inputs`/`outputs`/`parameters`/`args` e `Ts` efetivo. | Cada tipo de valor dá o controle certo; mudar `Kp` ou `fsw` muda o resultado. |
-| 8 | Fast Sim: `checks` e simulação pelo EEVL Scripts | Checks conferidos depois de simular, com ✗ na linha; `r = simulate('modelo.evlm')`, `r.checks`, `strict=true`, `validate(...)`. | Cada tipo de check passando e falhando; resultado igual ao do Fast Sim. |
+| 6c | Compilação para o FastSim | Representação intermediária → modelo do FastSim (netlist, parâmetros, scripts, código C, submodelos); a simulação de um `.evlm` sai daqui. | Mesmos resultados do modelo JSON equivalente nos exemplos. |
+| 7 | FastSim: janela de parâmetros e blocos programáveis | Janela do bloco a partir de `param` (controle pelo valor, `when`, `group`); `script`/`simple_c` com `inputs`/`outputs`/`parameters`/`args` e `Ts` efetivo. | Cada tipo de valor dá o controle certo; mudar `Kp` ou `fsw` muda o resultado. |
+| 8 | FastSim: `checks` e simulação pelo EEVL Scripts | Checks conferidos depois de simular, com ✗ na linha; `r = simulate('modelo.evlm')`, `r.checks`, `strict=true`, `validate(...)`. | Cada tipo de check passando e falhando; resultado igual ao do FastSim. |
 | 9 | Conexão com IAs | Ferramentas `evlm.catalog`, `evlm.validate` e `evlm.simulate`, e um script de linha de comando que valida, simula e roda os checks (base de uma Action a cada PR). | As ferramentas devolvem o mesmo que a página; o script falha com um check quebrado. |
 | 10 | Desabilitar e passar direto | `disabled=true` e `bypass=true`, com botões no menu do componente. | Netlist sem o componente; bypass recusado em bloco 2×1; ida e volta. |
 | 11 | Símbolo do bloco | `external` com `symbol = box(...)`, `pin(side=left, ...)` e desenhos no símbolo; portas com `when=`. | Desenho do símbolo; ordem e lado dos pinos; porta some quando a condição é falsa. |
@@ -32,7 +32,7 @@ Chromium. Nenhuma faz merge sozinha.
 | 14 | Bibliotecas locais e pacote único | `library('caminho.evlm')`; "Salvar como pacote único" embute tudo com hash. | Mudança na biblioteca vale para todas as instâncias; pacote abre sem a pasta. |
 | 15 | Arquivos por link | `library(...)` e `files` com `remote(...)`; `https://`, `github:` e Google Drive (confirmar a leitura por outro site); cópia offline; `sha256=`; commit registrado; pergunta antes de site novo. | Downloads simulados: hash igual e diferente, site novo, offline, link do Drive convertido. |
 | 16 | Aviso de versão nova | Commit novo num `@main`: Atualizar, Manter, Ver mudanças, Comparar versões (duas simulações na aba Comparar, com os checks). | Commit novo e mesmo commit; limite da API; Comparar gera duas execuções rotuladas. |
-| 17 | Abrir por link | Fast Sim > Abrir > Abrir de link e `?model=<link>`; Salvar grava um arquivo local. | Abertura pelo parâmetro; Salvar não toca a origem. |
+| 17 | Abrir por link | FastSim > Abrir > Abrir de link e `?model=<link>`; Salvar grava um arquivo local. | Abertura pelo parâmetro; Salvar não toca a origem. |
 | 18 | Repositório privado do GitHub | `auth='github'`: cadeado ao abrir, janela do token ao simular, token só no navegador; Configurações > Tokens do GitHub. | Sem token, token válido, 401/404, apagar; o token nunca vai para o `.evlm`. |
 | 19 | Código C e caixa-preta | `c_function(fn=, file=)` com `.c`/`.h` (locais ou por link), `blackbox(file='x.wasm')`. | Compilação e simulação; `#include` resolvido por cerca e por `files`. |
 
@@ -41,7 +41,7 @@ Ordem aprovada em 19/12/2026 para as etapas 7 a 9: blocos `script` e `simple_c` 
 da 7). Cada item é uma PR independente para a main.
 
 O avaliador dos `checks` (`assets/js/evlm/checks.js`) é puro: recebe os checks com os argumentos já em números e os sinais gravados, e
-devolve, para cada um, passou ou não, o valor medido e o limite. O runner do Fast Sim grava as redes e os pinos que os checks leem (sondas
+devolve, para cada um, passou ou não, o valor medido e o limite. O runner do FastSim grava as redes e os pinos que os checks leem (sondas
 ocultas), avalia em EEVL Scripts os limites escritos como expressão e as expressões de `expect`, e devolve `r.checks`; a página lista os
 resultados sob a aba Texto, com a linha de cada um, e no console. A linha de comando, as ferramentas da IA e `simulate()` usam o mesmo
 resultado.
@@ -103,7 +103,7 @@ espera uma promessa entregue por `yield` (é assim que o `parfor` funciona); no 
    não tem `try/catch`, quem quer seguir adiante confere antes com `validate`. Um nome de sinal que não é identificador vira campo com `_` no lugar dos caracteres inválidos, e `r.info` guarda o
    original. Um sinal maior que o limite de uma matriz (10⁷ elementos) dá erro que diz quantos pontos foram gravados.
 6. **Pré-carga e isolamento.** Feito (PR C): cada execução começa do estado inicial (`persistent` dos blocos `script` e `static` dos
-   `simple_c`), com o teste A, B, A (`tests/evlm-run-isolation.test.mjs`). O Worker do Fast Sim é reaproveitado entre as chamadas e o C
+   `simple_c`), com o teste A, B, A (`tests/evlm-run-isolation.test.mjs`). O Worker do FastSim é reaproveitado entre as chamadas e o C
    de cada `simple_c` é compilado uma vez por código. A compilação do `.evlm` foi medida em 1 a 3 ms, contra 8 a 200 ms de simulação nos
    exemplos: guardar o modelo compilado e usar a atualização numérica (`classifyChange`) fica para quando um modelo mostrar ganho. A forma
    explícita (`m = loadmodel('modelo.evlm')`) também fica para depois.
@@ -164,4 +164,4 @@ escrito por IA chega sem `layout` e sem `wires`.
 
 A ordem segue a segunda revisão: gramática, leitor, formatador, catálogo e validador primeiro, porque são o que mais ajuda uma IA a
 acertar. A terceira revisão pôs a expansão estrutural numa representação independente do simulador antes da conversão com o editor e
-da compilação para o Fast Sim (6, 6b, 6c); depois vêm a integração com o Fast Sim e com as IAs.
+da compilação para o FastSim (6, 6b, 6c); depois vêm a integração com o FastSim e com as IAs.

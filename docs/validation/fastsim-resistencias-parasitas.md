@@ -1,4 +1,4 @@
-# Fast Sim: resistências parasitas `rser` e `rpar`
+# FastSim: resistências parasitas `rser` e `rpar`
 
 Registro de validação conforme [VALIDATION.md](../VALIDATION.md). Origem: tema 3 do plano em
 `docs/validation/fastsim-componentes.md` (PR #543, proposta).
@@ -12,7 +12,7 @@ Registro de validação conforme [VALIDATION.md](../VALIDATION.md). Origem: tema
   texto `.evlm`, inclusive valores vindos de expressões) e `check` do inspetor do editor (literais; expressões ficam para o modelo).
   Textos novos do editor em pt-BR, en e es (`inspector.err.passiveResistance`).
 - **Circuito dos ensaios:** elemento com energia inicial e resistor externo de 1 Ω em paralelo, sem fontes. **Método e passo:**
-  rede linear do Fast Sim (ZOH por topologia), `dt = 1 µs`, 2000 passos.
+  rede linear do FastSim (ZOH por topologia), `dt = 1 µs`, 2000 passos.
 
 | Elemento | Valor | Antes | Depois |
 | --- | --- | --- | --- |

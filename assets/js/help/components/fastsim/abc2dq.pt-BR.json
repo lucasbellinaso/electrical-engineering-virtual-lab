@@ -298,7 +298,7 @@
       },
       {
         "tex": "x_a = X\\cos(\\omega t + \\phi),\\ \\theta = \\omega t \\;\\Rightarrow\\; x_d = X\\cos\\phi, \\quad x_q = X\\sin\\phi \\quad (\\text{amplitude, padrão})",
-        "text": "Convenção do ângulo: com fases em sequência positiva a, b, c e θ igual ao ângulo da fase a em referência cosseno, o vetor fica parado em dq. A PLL do Fast Sim usa a mesma convenção (θ = ωt para $v_a = V\\cos\\omega t$)."
+        "text": "Convenção do ângulo: com fases em sequência positiva a, b, c e θ igual ao ângulo da fase a em referência cosseno, o vetor fica parado em dq. A PLL do FastSim usa a mesma convenção (θ = ωt para $v_a = V\\cos\\omega t$)."
       }
     ],
     "notes": [

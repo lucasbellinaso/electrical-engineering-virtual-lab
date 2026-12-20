@@ -1,5 +1,5 @@
 // Saved runs ("Execução salva"): named snapshots of a simulation result kept IN MEMORY, per document tab, to overlay on later runs.
-// Pure data, no DOM, no app code (shared by Fast Sim and, later, Spice). A run holds its curves as decimated copies (min/max envelope kept),
+// Pure data, no DOM, no app code (shared by FastSim and, later, Spice). A run holds its curves as decimated copies (min/max envelope kept),
 // the workspace rows and a flat map of the parameters of that moment. Copies never alias the live result: a later run that reuses the
 // worker's buffers cannot corrupt a saved one. Limits: `maxRuns` per tab and `maxBytes` per tab; the oldest run that is not the reference
 // is dropped first. State is structured-clonable (doc-tabs registerState).

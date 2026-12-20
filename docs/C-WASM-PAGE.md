@@ -1,6 +1,6 @@
 # Página "C → Wasm" (`experiments/c-wasm/`)
 
-Compila um controlador em C para um módulo `.wasm` no contrato do bloco caixa-preta do Fast Sim (as três funções `__eevl_inputs`, `__eevl_outputs`, `__eevl_step` e a memória, sem imports; ver `assets/js/fastsim/simple-c.js` e `tools/blackbox-wasm/README.md`), endurece o módulo se pedido e o oferece para download. Plano e decisões: `planos/plano-pagina-compilador-wasm.md` do projeto Claude do autor (fora deste repositório).
+Compila um controlador em C para um módulo `.wasm` no contrato do bloco caixa-preta do FastSim (as três funções `__eevl_inputs`, `__eevl_outputs`, `__eevl_step` e a memória, sem imports; ver `assets/js/fastsim/simple-c.js` e `tools/blackbox-wasm/README.md`), endurece o módulo se pedido e o oferece para download. Plano e decisões: `planos/plano-pagina-compilador-wasm.md` do projeto Claude do autor (fora deste repositório).
 
 ## Uso
 

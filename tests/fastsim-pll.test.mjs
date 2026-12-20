@@ -1,4 +1,4 @@
-// Bloco pll (PLL, sincronismo com a rede) do Fast Sim: SRF-PLL e DSOGI-PLL, trifásica e monofásica, travamento, ajuste do PI, limite de frequência, desequilíbrio, harmônicas e pinos.
+// Bloco pll (PLL, sincronismo com a rede) do FastSim: SRF-PLL e DSOGI-PLL, trifásica e monofásica, travamento, ajuste do PI, limite de frequência, desequilíbrio, harmônicas e pinos.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';

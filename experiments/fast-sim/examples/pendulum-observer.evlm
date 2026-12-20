@@ -1,5 +1,5 @@
 evlm 1
-% EEVL Fast Sim model in .evlm (docs/evlm/README.md): inverted pendulum on a cart, nonlinear continuous state-space plant in one script,
+% EEVL FastSim model in .evlm (docs/evlm/README.md): inverted pendulum on a cart, nonlinear continuous state-space plant in one script,
 % discrete servo controller + state observer in another. Design and linearization happen in the init script.
 % Plant: Mx*[y'' th'']' = Px (CTMS inverted pendulum), x = [y v th w], th = pi is upright. Reference: step on the cart position.
 % The plant is a stateless function returning the state derivative (like a MATLAB Function block); an integrator block closes the loop.

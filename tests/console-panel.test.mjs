@@ -1,4 +1,4 @@
-// The Warnings / Output panel is shared by EEVL Spice and Fast Sim (assets/js/ui/console-panel.js): one module, the same markup hosts,
+// The Warnings / Output panel is shared by EEVL Spice and FastSim (assets/js/ui/console-panel.js): one module, the same markup hosts,
 // the same translation keys in the three languages, the shortcuts help inside the Warnings tab (no stand-alone help line under the diagram).
 import test from 'node:test';
 import assert from 'node:assert/strict';

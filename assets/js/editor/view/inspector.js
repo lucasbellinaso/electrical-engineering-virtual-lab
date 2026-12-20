@@ -363,15 +363,15 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
               , circle: 'M0 10H19M21 10A9 9 0 1 1 39 10A9 9 0 1 1 21 10M39 10H60M21 10L16 7.5V12.5Z'   // Sum: summing junction (2 inputs: left and below)
               , 'circle-tb': 'M30 0V3M30 17V20M25 10A5 5 0 1 1 35 10A5 5 0 1 1 25 10M35 10H60M0 10H0'        // Sum: 2 inputs, above and below
               , circle3: 'M0 10H19M30 0V1M30 19V20M21 10A9 9 0 1 1 39 10A9 9 0 1 1 21 10M39 10H60'           // Sum: 3 inputs
-              , 'circle-sigma': 'M0 10H19M21 10A9 9 0 1 1 39 10A9 9 0 1 1 21 10M39 10H60M34 6H27L31 10L27 14H34' // Sum (Fast Sim): one vector input, Σ inside
+              , 'circle-sigma': 'M0 10H19M21 10A9 9 0 1 1 39 10A9 9 0 1 1 21 10M39 10H60M34 6H27L31 10L27 14H34' // Sum (FastSim): one vector input, Σ inside
             };
             const fet = 'M0 10H19M19 3V17M23 3V17M23 5H37V0M23 15H37V20';
             const circle = 'M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0';
-            // voltmeter (EEVL Spice and Fast Sim): its own miniatures, the same figures as editor/meter-symbols.js
+            // voltmeter (EEVL Spice and FastSim): its own miniatures, the same figures as editor/meter-symbols.js
             // circle: referred to ground (one lead, ground bars under it); differential: o--(V)--o between its two connection points
             const meter = {circle: 'M10 0V3M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M10 17V18M5 18H15M7 20H13', differential: 'M5 10H21M39 10H55M39 10A9 9 0 1 1 21 10A9 9 0 1 1 39 10M5 10A2 2 0 1 1 1 10A2 2 0 1 1 5 10M59 10A2 2 0 1 1 55 10A2 2 0 1 1 59 10', amplifier: 'M0 6H14M0 14H14M14 1L21 4V16L14 19ZM25 5V15L33 10ZM33 10H38',
               name: 'M0 14H24M12 14V13.2', signs: 'M4 4V20M10 3H16M13 0V6M10 17H16'};
-            // ammeter (EEVL Spice and Fast Sim): circle with A, arrow on the wire, Hall oval around the wire with the arrow outside it
+            // ammeter (EEVL Spice and FastSim): circle with A, arrow on the wire, Hall oval around the wire with the arrow outside it
             const amm = {circle: 'M0 10H20M40 10H60M40 10A10 10 0 1 1 20 10A10 10 0 1 1 40 10', arrow: 'M0 10H60M26 5L34 10L26 15', hall: 'M0 10H60M30 2A3 8 0 1 1 30 18A3 8 0 1 1 30 2M38 6L44 10L38 14'};
             const d = comp.type === 'ammeter' ? amm[style] ?? '' : comp.type === 'voltmeter' ? meter[style] ?? '' : comp.type.includes('mosfet_transistor') && style.startsWith('transistor-') ? fet + (style === 'transistor-circle' ? circle : '') : paths[style] ?? '';
             path.setAttribute('d', d);
@@ -541,7 +541,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const field of fields.values()) field.input.addEventListener('change', () => fieldHintUpdates.forEach(update => update()));
     fieldHintUpdates.forEach(update => update());
     originUpdates.forEach(update => update());
-    if (extraPanel) {   // panel of the host for the type (e.g. the equations and the energy graphs of the Fast Sim's transistors), redrawn as the fields change
+    if (extraPanel) {   // panel of the host for the type (e.g. the equations and the energy graphs of the FastSim's transistors), redrawn as the fields change
       const get = (n) => { const f = fields.get(n); return f ? rawOf(f) : undefined; };
       const subscribe = (cb) => { for (const f of fields.values()) { f.input.addEventListener('input', cb); f.input.addEventListener('change', cb); } };
       const set = (n, v) => { const f = fields.get(n); if (f) { f.input.value = String(v); f.input.dispatchEvent(new Event('change', {bubbles: true})); } };   // writes a field as if typed (the inspector applies it)
@@ -585,7 +585,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       }
       form.append(folderRow);
     }
-    if (typeof searchModel === 'function' && ['diode', 'igbt', 'mosfet'].includes(comp.type)) {   // Fast Sim (the only app that passes searchModel): a model file of the folder fills this block's parameters
+    if (typeof searchModel === 'function' && ['diode', 'igbt', 'mosfet'].includes(comp.type)) {   // FastSim (the only app that passes searchModel): a model file of the folder fills this block's parameters
       const find = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.folderSearch')});
       find.addEventListener('click', () => searchModel(comp.id, comp.type));
       form.append(find, h('p', {class: 'eev-field-hint', text: t('inspector.folderModelHint')}));
@@ -749,7 +749,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     }
     return grp ? {...comp, type: grp.vd.type, params} : {...comp, params};
   }
-  // without an adapter rule (Fast Sim), a field follows the `when` of its schema (e.g. the voltmeter's fields of each symbol style)
+  // without an adapter rule (FastSim), a field follows the `when` of its schema (e.g. the voltmeter's fields of each symbol style)
   const activeOf = (c, name) => (paramActive ? paramActive(c, name) : paramActiveByWhen(registry.getType(c.type), c.params, name));
   function updateVisibility() {
     if (!current) return;

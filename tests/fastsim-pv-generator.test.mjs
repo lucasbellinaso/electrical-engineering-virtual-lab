@@ -1,4 +1,4 @@
-// Fast Sim photovoltaic generator (`pv_generator`, `pv_generatorc`): the terminal curve is the one of the photovoltaic app (assets/js/core/photovoltaic.js),
+// FastSim photovoltaic generator (`pv_generator`, `pv_generatorc`): the terminal curve is the one of the photovoltaic app (assets/js/core/photovoltaic.js),
 // so every operating point is checked against that exact model: short circuit, open circuit, reverse voltage, voltage above Voc, series and parallel arrays
 // (by Ns / Np and by wiring several components), shading, a step in irradiance and a capacitor charged from short circuit.
 import test from 'node:test';

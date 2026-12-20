@@ -1,5 +1,5 @@
 // simulate e validate do EEVL Scripts: um modelo .evlm da pasta aberta, com os parâmetros pedidos, roda no mesmo compilador,
-// simulador e avaliador de checks da página do Fast Sim, do terminal e da AI Connection (assets/js/evlm/run.js), fora do Worker
+// simulador e avaliador de checks da página do FastSim, do terminal e da AI Connection (assets/js/evlm/run.js), fora do Worker
 // do script. Este módulo só monta o pedido (lê o arquivo, converte os valores) e o resultado (estruturas); a execução é do host,
 // pelo `io.evlm` que o condutor instala, e o código gerado chama `rt.callAsync` (translate/async.js), que espera a resposta.
 // Referência: docs/SCRIPT-RUNTIME.md, "Modelos .evlm: simulate e validate".
@@ -236,7 +236,7 @@ export function simulateResult(raw, file) {
 
 const PROBLEM_FIELDS = ['where', 'severity', 'code', 'line', 'col', 'message'];
 
-/** [ok, problemas] = validate(...): ok quando o modelo, com esses valores, não tem erro e o Fast Sim o simula. */
+/** [ok, problemas] = validate(...): ok quando o modelo, com esses valores, não tem erro e o FastSim o simula. */
 export function validateResult(raw, nargout, write) {
   const ok = !!(raw.ok && raw.canSimulate);
   const problems = raw.problems.length

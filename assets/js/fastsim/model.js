@@ -8,7 +8,7 @@ import {requireElectricalReferences} from './reference.js';
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
-import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
+import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate, inheritsTs } from './blocks.js';
@@ -117,7 +117,7 @@ export function toNetlist(model, lib) {
     return { components: attachNamedMeters(model.netlist.components.map(normComp).map((c) => writtenSignal(c)).map((c) => writtenThermal(c))) };
   }
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
-  const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
+  const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastSimRegistry(lib) : registry;
   const { state } = fromJSON(model.diagram, reg);
   const nets = computeNets(state, reg);
   const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && isBundleBlock(c.params ?? {});   // Agrupar/Separar carrying a bundle (visual)
@@ -248,7 +248,7 @@ export const atLevel = (c) => (c.params?.level === 'ideal' ? { ...c, params: { .
 const CONTROLLED = new Set(Object.keys(CONTROL_PIN));
 /**
  * Controlled source of a netlist / text model with the signal written inside (`symbolStyle=name signal=<s>`) and no `u`: `u` is the net named <s>.
- * A written signal must be a signal name (Fast Sim has no I(X) / V(X) measurements as signals). Returns the component (ports updated).
+ * A written signal must be a signal name (FastSim has no I(X) / V(X) measurements as signals). Returns the component (ports updated).
  */
 function writtenSignal(c) {
   if (!CONTROLLED.has(c.type) || controlledStyle(c.params) !== 'name') return c;
@@ -358,7 +358,7 @@ export function flattenModel(model, library) {
     let sc = scopeCache.get(key);
     if (!sc) {
       const merged = Object.assign({}, ...libs.slice().reverse());
-      sc = { key, lib: merged, reg: Object.keys(merged).length ? createFastsimRegistry(merged) : registry };
+      sc = { key, lib: merged, reg: Object.keys(merged).length ? createFastSimRegistry(merged) : registry };
       scopeCache.set(key, sc);
     }
     return sc;

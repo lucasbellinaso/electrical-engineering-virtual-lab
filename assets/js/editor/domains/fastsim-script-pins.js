@@ -1,4 +1,4 @@
-// Names of the inputs and outputs of a Fast Sim script block, read from the signature of its function in scripts.functions
+// Names of the inputs and outputs of a FastSim script block, read from the signature of its function in scripts.functions
 // (`function [y1, y2] = fn(u1, u2, t, ...)`): the block draws them beside its pins; a vector signal (width > 1) is written in bold.
 // Pure functions, no DOM. The widths come from the last validation / simulation (sigInfo), supplied by the app through setScriptPinInfo.
 

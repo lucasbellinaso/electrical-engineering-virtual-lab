@@ -1,8 +1,8 @@
 # Compilador/ofuscador separado para controlador caixa-preta (Wasm)
 
-Ferramenta de linha de comando **independente do site do EEVL**: a página do Fast Sim nunca a
+Ferramenta de linha de comando **independente do site do EEVL**: a página do FastSim nunca a
 importa, e nenhum código roda no navegador. Um fabricante compila o C do controlador localmente
-(`node src/cli.mjs`) e só o `.wasm` resultante — sem o C-fonte — é levado ao Fast Sim, para o bloco
+(`node src/cli.mjs`) e só o `.wasm` resultante — sem o C-fonte — é levado ao FastSim, para o bloco
 controlador caixa-preta (importação ainda não implementada; ver "Próximas etapas").
 
 Avaliação completa, alternativas e decisões em aberto: `plano-bloco-wasm-caixa-preta.md`, no projeto
@@ -28,7 +28,7 @@ node src/cli.mjs --out controller.wasm --level strip controller.c
 `--level`: `none` (compila sem ofuscar) ou `strip` (padrão; ver "O que cada técnica protege"
 abaixo). Vários arquivos `.c`/`.h` podem ser passados; todos os `.c` são compilados e vinculados.
 
-## Contrato (igual ao bloco "Simple C Function" do Fast Sim)
+## Contrato (igual ao bloco "Simple C Function" do FastSim)
 
 O `.c` deve exportar, direta ou indiretamente, as mesmas três funções que
 `assets/js/fastsim/simple-c.js` já exige do bloco `simple_c`
@@ -65,7 +65,7 @@ ferramenta); sem imports no módulo final.
 ## Como funciona (reaproveitamento, não um compilador novo)
 
 1. **Compilação:** chama o mesmo compilador WCC já vendorizado em `assets/vendor/wcc/1/` e o mesmo
-   núcleo `assets/js/c-compiler/compile-core.js` que o Fast Sim usa no navegador — só que a partir
+   núcleo `assets/js/c-compiler/compile-core.js` que o FastSim usa no navegador — só que a partir
    do Node, não de um Worker. Nenhuma parte do compilador muda; só onde ele roda.
 2. **Ofuscação (`--level strip`):** a lista de passes e a validação ficam no módulo compartilhado `assets/js/c-compiler/harden.js` (usado também pela página no navegador); a CLI só fornece o pacote npm. Chama o Binaryen (ver licença abaixo) para remover nomes de
    função/local/produtor, eliminar código morto e reordenar funções e variáveis locais. É o mesmo
@@ -111,7 +111,7 @@ erro de compilação chega com o diagnóstico do WCC.
 
 ## Próximas etapas (fora desta entrega)
 
-- Bloco/modo no Fast Sim que importe um `.wasm` externo (sem `cSource`) usando este contrato —
+- Bloco/modo no FastSim que importe um `.wasm` externo (sem `cSource`) usando este contrato —
   hoje o bloco `simple_c` exige o C-fonte e recompila no navegador.
 - Limite de tempo/memória por passo ao executar módulo de terceiros (watchdog do Worker).
 - Achatamento de fluxo de controle e cifra de constantes, se o nível `strip` não bastar.

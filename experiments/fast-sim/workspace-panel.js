@@ -1,4 +1,4 @@
-// Workspace panel of Fast Sim, in the look of the EEVL Scripts' Workspace (name / value / size / class table, roving keyboard focus, one row selected).
+// Workspace panel of FastSim, in the look of the EEVL Scripts' Workspace (name / value / size / class table, roving keyboard focus, one row selected).
 // Rows come from assets/js/fastsim/workspace-summary.js: variables left by the init script and the recorded simulation signals.
 // A click on a signal selects it and asks the page to plot it (replacing the workspace figure); Ctrl/Cmd/Shift+click adds or removes it from
 // the selection (overlay). Each row has a type (`group`, Type column) with the checkbox filter of workspace-filter.js. No innerHTML. A right click (menu key, long press) opens menu(row). API: setRows(rows), clear(), refreshLabels(), selected().

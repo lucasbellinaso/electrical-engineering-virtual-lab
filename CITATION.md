@@ -19,7 +19,7 @@ Cada aplicativo do EEVL também tem um botão **Citar** na barra superior, com a
 | Scripts | Prof. Dr. Lucas Vizzotto Bellinaso | a registrar |
 | Projeto de Controladores SISO | Prof. Dr. Lucas Vizzotto Bellinaso | a registrar |
 | MRAC Design · Controle Adaptativo por Modelo de Referência | Prof. Dr. Rodrigo Varella Tambara | a registrar |
-| EEVL Fastsim | Prof. Dr. Lucas Vizzotto Bellinaso | a registrar |
+| EEVL FastSim | Prof. Dr. Lucas Vizzotto Bellinaso | a registrar |
 | EEVL Spice | Prof. Dr. Lucas Vizzotto Bellinaso | a registrar |
 
 ## Demais aplicativos (parte da plataforma)

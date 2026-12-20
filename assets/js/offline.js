@@ -34,7 +34,7 @@ export function setupOfflineButton({before=document.querySelector('#language'),t
  const start=async()=>{
   try{
    const response=await fetch(new URL('data/offline-manifest.json',root));if(!response.ok)throw Error('manifest');
-   const data=await response.json();// Catalogue simulators and standalone integrations (Fastsim, AI Connection) share one id space.
+   const data=await response.json();// Catalogue simulators and standalone integrations (FastSim, AI Connection) share one id space.
    const entries={...data.integrations,...data.simulators};simulatorId=Object.keys(entries).find(id=>entries[id].path===path);
    if(!simulatorId){button.disabled=true;setState('offlineUnsupported');return;}
    registration=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('worker timeout')),15000))]);

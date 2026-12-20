@@ -1,4 +1,4 @@
-/* Fast Sim (experimental). Builds on circuit-editor.css (panels, toolbar, docks, editor view) and the shared theme tokens of assets/css/main.css. */
+/* FastSim (experimental). Builds on circuit-editor.css (panels, toolbar, docks, editor view) and the shared theme tokens of assets/css/main.css. */
 :root{--fs-e:var(--blue,#1264a2);--fs-m:#2e7d32;--fs-th:#d9531e;--fs-sig:#5b6d79}
 [data-theme=dark]{--fs-m:#6fcf73;--fs-th:#ff8a57;--fs-sig:#9db0bc;--fs-code-string:#7fd49a;--fs-code-number:#f0a96a;--fs-code-fn:#c4a0f0}
 /* symbol decorations drawn by assets/js/editor/domains/fastsim-view.js */

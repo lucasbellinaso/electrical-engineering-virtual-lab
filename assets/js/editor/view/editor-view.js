@@ -521,7 +521,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (left ? to.x > local.x + 0.05 : to.x < local.x - 0.05) { if (left) lo = Math.max(lo, to.x); else hi = Math.min(hi, to.x); continue; }   // pin inside the symbol's lead: the lead is cut there
       if (Math.hypot(local.x - to.x, local.y - to.y) > 0.05) paths.push(S('path', {d: `M${local.x} ${local.y}L${to.x} ${to.y}`}));
     }
-    const dots = relocatePinDots(node, pinTo);   // the symbol's coloured pin dots (Fast Sim) follow the grid pins the leads now end on
+    const dots = relocatePinDots(node, pinTo);   // the symbol's coloured pin dots (FastSim) follow the grid pins the leads now end on
     const parts = [];
     if (lo > -Infinity || hi < Infinity) {
       const id = `eev-tc-${String(key).replace(/[^\w-]/g, '_')}`;
@@ -1207,7 +1207,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (item) { gesture = {type: 'artwork-resize', pointerId: e.pointerId, startClient: clientPt(e), start: world, started: false,
         component: c, bbox: {...item.out.bbox}, handle: handle.dataset.handle}; e.preventDefault(); return; }
     }
-    if (tool === 'pick') { pickHandler?.(pickAt(world, touch), world); return; }   // host-defined click tool (Fast Sim probe): stays armed until Esc or another tool
+    if (tool === 'pick') { pickHandler?.(pickAt(world, touch), world); return; }   // host-defined click tool (FastSim probe): stays armed until Esc or another tool
     if (tool === 'erase') { gesture = {type: 'erase', pointerId: e.pointerId, touch}; eraseAt(world, touch); return; }
     if (tool === 'text') { gesture = {type: 'text', pointerId: e.pointerId, startClient: clientPt(e), touch}; return; }   // the editor opens on release: a focus taken now would be lost to the click
     if (DRAWING_TOOLS.has(tool)) {

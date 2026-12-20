@@ -5,7 +5,7 @@ cff-version: 1.2.0
 message: "Se usar o EEVL, cite-o como abaixo. Se usou só um aplicativo, cite também os autores dele (CITATION.md)."
 type: software
 title: "EEVL – Electrical Engineering Virtual Lab"
-abstract: "Laboratório virtual de engenharia elétrica: simuladores interativos de controle, eletrônica, circuitos, eletromagnetismo, sistemas de potência, comunicações e processamento de sinais, além do EEVL Scripts, Fastsim e EEVL Spice. Roda no navegador, sem servidor."
+abstract: "Laboratório virtual de engenharia elétrica: simuladores interativos de controle, eletrônica, circuitos, eletromagnetismo, sistemas de potência, comunicações e processamento de sinais, além do EEVL Scripts, FastSim e EEVL Spice. Roda no navegador, sem servidor."
 authors:
   - family-names: Bellinaso
     given-names: Lucas Vizzotto

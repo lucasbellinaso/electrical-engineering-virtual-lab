@@ -10,7 +10,7 @@ export { HELP_PRELUDE, CATEGORIES, loadHelpLang, isHelpLangLoaded };
 
 const NAME_RE = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 
-// fold e matchesQuery vivem na casca comum das páginas de ajuda (também usada pelo Fast Sim).
+// fold e matchesQuery vivem na casca comum das páginas de ajuda (também usada pelo FastSim).
 import { fold, matchesQuery } from '../../assets/js/help/shell.js';
 export { fold, matchesQuery };
 

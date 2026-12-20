@@ -1,5 +1,5 @@
 /**
- * The checks of an .evlm model (docs/evlm/README.md, section `checks`), read after a run: one evaluator shared by the Fast Sim page,
+ * The checks of an .evlm model (docs/evlm/README.md, section `checks`), read after a run: one evaluator shared by the FastSim page,
  * EEVL Scripts and the command line, so a check passes or fails the same way wherever the model runs.
  *
  *   evaluateChecks(checks, {signal, t0, tEnd}) -> [{name, type, label?, signal?, passed, measured?, limit, message?}]

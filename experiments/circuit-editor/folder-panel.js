@@ -116,7 +116,7 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
       }
     }
   }
-  /** Same rename / duplicate / delete as EEVL Scripts and Fast Sim (assets/js/ui/folder-actions.js): icons on hover and the context menu. */
+  /** Same rename / duplicate / delete as EEVL Scripts and FastSim (assets/js/ui/folder-actions.js): icons on hover and the context menu. */
   const under = (path, e) => path === e.path || path.startsWith(e.path + '/'), moved = (path, e, to) => e.path.slice(0, e.path.length - e.name.length) + to + path.slice(e.path.length);
   const opsCtx = () => ({lang: getLang(), accepted: isNetlistFile, extension: '.cir', open: (e) => { if (isNetlistFile(e.name) && !isLibraryFile(e.name)) openCircuit(e); }, say: (text) => { notice = text; render(); }, refresh: () => refreshList(),
     onRenamed: (e, to) => { for (const set of [expanded, openFiles]) for (const x of [...set]) if (under(x, e)) { set.delete(x); set.add(moved(x, e, to)); } if (current && under(current, e)) current = moved(current, e, to); },

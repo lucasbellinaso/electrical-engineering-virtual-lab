@@ -84,7 +84,7 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
     appendMeterDrawing(g, component, geo, doc);
     return {node: g, bbox: geo.bbox, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
   }
-  if (d.symbol.renderer === 'controlled') {   // shared drawing of EEVL Spice and Fast Sim (controlled-source-symbols.js)
+  if (d.symbol.renderer === 'controlled') {   // shared drawing of EEVL Spice and FastSim (controlled-source-symbols.js)
     const geo = controlledSourceSymbol(component.type, {...defaultParams(component.type), ...component.params});
     appendMeterDrawing(g, component, geo, doc);
     return {node: g, bbox: geo.bbox, valueText: valueText(component)};
@@ -273,7 +273,7 @@ function switchSymbol(g, component, doc) {
 }
 function transformerSymbol(g, component, doc) {
   const N = getDescriptor(component.type).symbol.windings, lay = transformerLayout(N);
-  // drawing shared with Fast Sim (editor/transformer-symbol.js); the common-mode choke's Z is drawn in the inverse of the placement so it reads upright
+  // drawing shared with FastSim (editor/transformer-symbol.js); the common-mode choke's Z is drawn in the inverse of the placement so it reads upright
   const geo = transformerSymbolGeometry(N, {core: component.params.core, showDots: component.params.showDots !== false, invert: component.params.invert === true, rotation: component.rotation ?? 0, mirror: !!component.mirror});
   for (const d of geo.paths) g.appendChild(mkSvg(doc, 'path', {d}));
   for (const c of geo.dots) g.appendChild(mkSvg(doc, 'circle', {...c, fill: 'currentColor', stroke: 'none'}));

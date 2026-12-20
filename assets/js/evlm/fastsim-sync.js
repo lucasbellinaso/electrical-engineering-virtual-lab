@@ -1,5 +1,5 @@
 /**
- * The Fast Sim editor's changes written back into the .evlm text (docs/evlm/README.md, "Texto e editor"; docs/evlm/PLANO.md, PR 6b.4).
+ * The FastSim editor's changes written back into the .evlm text (docs/evlm/README.md, "Texto e editor"; docs/evlm/PLANO.md, PR 6b.4).
  *
  *   diagramSteps(view, edited, {lang}) -> {steps, refused}
  *   applyDiagram(doc, edited, viewRevision) -> the result of doc.transaction, or throws EvlmEditError with the reasons
@@ -17,7 +17,7 @@
  */
 import { EvlmEditError } from './edit.js';
 import { toNetlist, portSpecs } from '../fastsim/model.js';
-import { STRING_PARAMS, createFastsimRegistry, subKeyOf, subTypeName, renameSubmodel } from '../fastsim/submodel.js';
+import { STRING_PARAMS, createFastSimRegistry, subKeyOf, subTypeName, renameSubmodel } from '../fastsim/submodel.js';
 import { sameTopology } from '../fastsim/text-model.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
@@ -29,7 +29,7 @@ const MESSAGES = {
   'pt-BR': {
     structuralMix: 'Mudar {names} redesenha o diagrama: salve primeiro essa mudança da tabela, e depois as do diagrama.',
     stale: 'O texto tem erro de sintaxe: corrija-o na aba Texto, ou salve o texto como está.',
-    reserved: 'O modelo usa seções reservadas que o Fast Sim ainda não simula: {names}.',
+    reserved: 'O modelo usa seções reservadas que o FastSim ainda não simula: {names}.',
     type: '{id}: o tipo de uma instância de array vem da linha do for; edite-a no texto.',
     derived: '{id}: {name} vem das listas inputs, outputs e parameters ou do código no texto; edite lá.',
     auto: '{id}: este símbolo é desenhado pelo posicionamento automático e a posição dele não fica no texto.',
@@ -44,7 +44,7 @@ const MESSAGES = {
   en: {
     structuralMix: 'Changing {names} redraws the diagram: save that table change first, then the diagram\'s.',
     stale: 'The text has a syntax error: fix it in the Text tab, or save the text as it is.',
-    reserved: 'The model uses reserved sections the Fast Sim does not simulate yet: {names}.',
+    reserved: 'The model uses reserved sections the FastSim does not simulate yet: {names}.',
     type: '{id}: the type of an instance of an array comes from the line of the for; edit it in the text.',
     derived: '{id}: {name} comes from the inputs, outputs and parameters lists or from the code in the text; edit it there.',
     auto: '{id}: this symbol is drawn by the automatic layout and its position is not kept in the text.',
@@ -59,7 +59,7 @@ const MESSAGES = {
   es: {
     structuralMix: 'Cambiar {names} redibuja el diagrama: guarde primero ese cambio de la tabla y después los del diagrama.',
     stale: 'El texto tiene un error de sintaxis: corríjalo en la pestaña Texto, o guarde el texto como está.',
-    reserved: 'El modelo usa secciones reservadas que el Fast Sim todavía no simula: {names}.',
+    reserved: 'El modelo usa secciones reservadas que el FastSim todavía no simula: {names}.',
     type: '{id}: el tipo de una instancia de array viene de la línea del for; edítela en el texto.',
     derived: '{id}: {name} viene de las listas inputs, outputs y parameters o del código en el texto; edítelo allí.',
     auto: '{id}: este símbolo lo dibuja el posicionamiento automático y su posición no queda en el texto.',
@@ -88,7 +88,7 @@ function valueText(spec, name, value, was) {
 /** The level `key` of a model: its diagram and the library of submodels its netlist is read with. */
 function level(model, key, root) {
   const m = key === root ? model : model.submodels?.[key];
-  return m ? { model: m, diagram: m.diagram, reg: createFastsimRegistry({ ...(model.submodels ?? {}) }) } : null;
+  return m ? { model: m, diagram: m.diagram, reg: createFastSimRegistry({ ...(model.submodels ?? {}) }) } : null;
 }
 /** The text's name of one end of a wire of the editor ({componentId, portId} | {junctionId} | {point}), for addWire and setWire. */
 function endOf(e, ids, renamed = new Map()) {
@@ -497,7 +497,7 @@ export function evlmSaveText({ doc = null, generated = false, dirtyText = null, 
   return { text: doc.text, doc, generated: false, notes: r.notes ?? [], redraw: !!r.redraw };
 }
 
-/** Why the current view cannot be simulated (the first error, what the Fast Sim does not run yet, a reserved section), or null. */
+/** Why the current view cannot be simulated (the first error, what the FastSim does not run yet, a reserved section), or null. */
 export function simulateBlock(view, { lang = 'pt-BR' } = {}) {
   if (!view) return null;
   if (view.canSimulate) return null;

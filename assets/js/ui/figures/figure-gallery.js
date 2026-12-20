@@ -1,4 +1,4 @@
-// Galeria de figuras embutida (aba Comparar do Fast Sim): desenha uma lista de especificações de figura, uma sob a outra, com o mesmo
+// Galeria de figuras embutida (aba Comparar do FastSim): desenha uma lista de especificações de figura, uma sob a outra, com o mesmo
 // renderizador do painel Figuras (figure-view.js + figures-plot.js: subplots, eixos, rótulos LaTeX, legenda, datatips). Genérica: a página
 // entrega as especificações; nada aqui conhece aplicativos. Sem innerHTML nem estilo inline (CSP).
 // createFigureGallery({host, label}) -> {setSpecs(specs: {id, spec}[]), refresh(), dispose(), views()}

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
 import { fromJSON, createDocument, componentPorts, checkConnection, checkPortCompatibility, checkNetPorts } from '../assets/js/editor/document.js';
 import { createCommandStack } from '../assets/js/editor/commands.js';
 
-const reg = createFastsimRegistry();
+const reg = createFastSimRegistry();
 function build(comps, wires = []) {
   const cs = comps.map(([id, type, x, y, params = {}]) => {
     const d = reg.getType(type);

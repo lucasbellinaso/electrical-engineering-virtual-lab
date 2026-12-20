@@ -1,11 +1,11 @@
 # Linguagem `.evlm`: referência para escrever modelos
 
-Estado: **sintaxe congelada como candidata à versão 1.0** (19/12/2026). Segue a [padronização](PROPOSTA-PADRONIZACAO.md). O Fast Sim
+Estado: **sintaxe congelada como candidata à versão 1.0** (19/12/2026). Segue a [padronização](PROPOSTA-PADRONIZACAO.md). O FastSim
 abre e salva `.evlm` 1.0 ([FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md)); a simulação ainda não cobre tudo o que a linguagem escreve.
 Página de demonstração com cores: `experiments/evlm-demo/index.html`. Exemplos completos: [examples/pll_lab.evlm](examples/pll_lab.evlm) e
 [examples/buck_isr.evlm](examples/buck_isr.evlm).
 
-O `.evlm` tem especificação própria, independente do Fast Sim: o mesmo arquivo pode alimentar outros motores de simulação. A ordem
+O `.evlm` tem especificação própria, independente do FastSim: o mesmo arquivo pode alimentar outros motores de simulação. A ordem
 de execução entre taxas de amostragem e a transição entre elas são regras de cada motor, não da linguagem.
 
 Este texto também é o guia para IAs que escrevem modelos: as regras abaixo bastam para produzir um arquivo válido. O plano de
@@ -164,7 +164,7 @@ netlist de novo; os outros parâmetros só mudam valores e não reconstroem o mo
   parâmetros do modelo de cima, os valores pedidos para a simulação e o índice de um `for`) e o confere com `min`, `max` e `choices` do
   `param`: fora deles é erro E117 ou E106 na linha da instância, igual na página, na linha de comando e na AI Connection. Com
   `Kbase = 200` e `max=1000`, `X1 = estagio(..., Kp=Kbase*10)` dá "X1.Kp = 2000 is outside its limits", e o texto continua `Kp=Kbase*10`.
-- **Na janela de uma instância** (o inspetor de `X1 = meu_bloco(...)` no Fast Sim, `assets/js/fastsim/param-window.js`): cada `param` do
+- **Na janela de uma instância** (o inspetor de `X1 = meu_bloco(...)` no FastSim, `assets/js/fastsim/param-window.js`): cada `param` do
   submodelo vira um campo com o `label` (ou o nome), a unidade e o controle da tabela acima; os parâmetros sem `group` vêm primeiro e cada
   grupo ganha um título; `when` é avaliado com os valores da janela enquanto se edita (uma condição que não dá para avaliar, como uma
   expressão de outro parâmetro, mostra o campo); `min` e `max` são conferidos na hora quando o campo tem um número. Um texto fica entre aspas no modelo (`method='dsogi'`) e chega ao `init` e ao submodelo como texto; `inherit` e
@@ -219,7 +219,7 @@ end
   nomes próprios (um `rl` do arquivo não se confunde com um `rl` do texto principal) e sem o que só vale no principal (`simulation`,
   `analysis`, `system`, `checks`). Um erro dentro do arquivo sai na linha do `component(...)` como `cargas/rl.evlm:12: ...`. O IR traz
   `dependencies` com o SHA-256 de cada arquivo. Quem lê os arquivos é quem chama: o EEVL Scripts (subpastas incluídas) e a linha de
-  comando passam `files` ao compilador; a página do Fast Sim ainda não lê arquivos da pasta, e diz isso no erro. Passar de 32
+  comando passam `files` ao compilador; a página do FastSim ainda não lê arquivos da pasta, e diz isso no erro. Passar de 32
   arquivos, de 8 níveis de arquivos que pedem arquivos ou de 2 milhões de caracteres num arquivo é um erro próprio, diferente de
   arquivo ausente.
 - **Exemplos:** [cargas_substituiveis.evlm](examples/cargas_substituiveis.evlm) (resistor, RL ou RC na mesma fonte) e
@@ -268,7 +268,7 @@ end
   ordem dos argumentos da função) ou com nomes (`{vo: vmeas}`, nome usado dentro do código). O número de entradas e saídas sai daí.
   `parameters={Kp: Kp}` leva parâmetros para dentro do código C; `args=[P, Ts]` para a função do script. **`Ts` dentro do código, e
   `Ts` sozinho em `args` ou `parameters`, é sempre o período efetivo** (já resolvido o `inherit`; num subsistema disparado, o tempo entre bordas).
-- Tipos: os da biblioteca do Fast Sim ([FAST-SIM.md](../FAST-SIM.md) seção 4), o nome de um submodelo, ou `lib.<modelo>` de uma biblioteca.
+- Tipos: os da biblioteca do FastSim ([FAST-SIM.md](../FAST-SIM.md) seção 4), o nome de um submodelo, ou `lib.<modelo>` de uma biblioteca.
 - **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
   e uma saída. Os dois nomes são reservados em todos os componentes.
 
@@ -323,7 +323,7 @@ end
 ### Ordem de execução e taxas de amostragem (regra do motor)
 A linguagem diz o que cada bloco calcula e com que período (`Ts`, `inherit`, `trigger`); a ordem em que blocos de taxas diferentes
 rodam quando seus instantes coincidem, e o que um bloco lê de outro de taxa diferente, são regras do motor. Cada motor as declara, e o
-mesmo modelo dá sempre o mesmo resultado no mesmo motor. No Fast Sim ([FAST-SIM.md](../FAST-SIM.md), "Tempo discreto e múltiplas
+mesmo modelo dá sempre o mesmo resultado no mesmo motor. No FastSim ([FAST-SIM.md](../FAST-SIM.md), "Tempo discreto e múltiplas
 taxas"), em cada instante:
 
 1. Saídas de todos os blocos em ordem topológica: um bloco discreto com passagem direta vê a amostra do mesmo instante de quem o alimenta.
@@ -379,7 +379,7 @@ end
   novo, a página pergunta. "Salvar como pacote único" troca os links por cercas com o conteúdo, para provas offline.
 - Detalhes, Google Drive incluído, em [PROPOSTA-PADRONIZACAO.md](PROPOSTA-PADRONIZACAO.md).
 
-**Abrir por link:** Fast Sim > Abrir > Abrir de link, ou `experiments/fast-sim/?model=<link>` para mandar um modelo direto a uma turma.
+**Abrir por link:** FastSim > Abrir > Abrir de link, ou `experiments/fast-sim/?model=<link>` para mandar um modelo direto a uma turma.
 O arquivo de origem não muda: Salvar grava um arquivo local.
 
 #### Repositório privado do GitHub
@@ -534,7 +534,7 @@ O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.
   roda (E116: bibliotecas, `bus`, `c_function`, `blackbox`, `enable`, `trigger`, portas fasoriais ou com `size` > 1, `system`, `analysis`)
   aparece como uma caixa com os pinos e só bloqueia Simular.
 
-A vista do editor do Fast Sim é `evlmView(texto, {previous})` em `assets/js/evlm/fastsim-view.js`: o modelo desenhado, a origem de cada
+A vista do editor do FastSim é `evlmView(texto, {previous})` em `assets/js/evlm/fastsim-view.js`: o modelo desenhado, a origem de cada
 item no texto (`sources`), os nomes do texto de cada id do editor (`ids`: a instância `S(2)` é desenhada como `S_2`), os problemas nos três
 níveis e `canSimulate`. Cada texto é uma revisão (`revision`); a árvore, a IR, o diagrama e os caracteres de `sources` são da última
 revisão que pôde ser lida (`drawnRevision`). A vista expandida tem a sua própria contagem (`viewRevision`), que também anda quando só os
@@ -550,11 +550,11 @@ muda; com erro de sintaxe, lê o texto da revisão desenhada, `drawnText`, e mar
 é recusada com o motivo (`EvlmEditError`): religar ou apagar uma instância de array, uma expressão que não se lê, um nome repetido.
 Um parâmetro vetor indexado pela variável do `for` (`Ron=Ron_v(k)`) dá um valor por instância.
 
-A compilação para o Fast Sim é uma só, em `assets/js/evlm/compile-fastsim.js`: `compileEvlm(texto, {values, engine})` dá o modelo do
-Fast Sim sem desenho, os problemas nos três níveis e `canSimulate`. O editor desenha a partir dela (a vista só acrescenta `layout`, fios e
+A compilação para o FastSim é uma só, em `assets/js/evlm/compile-fastsim.js`: `compileEvlm(texto, {values, engine})` dá o modelo do
+FastSim sem desenho, os problemas nos três níveis e `canSimulate`. O editor desenha a partir dela (a vista só acrescenta `layout`, fios e
 desenhos), e a simulação e as ferramentas de IA rodam o que ela dá. O módulo não depende da página nem do desenho: o que ele precisa saber
-do Fast Sim (descritores dos componentes, regras de portas, literais) entra como `engine`, de `assets/js/evlm/fastsim-engine.js`. O que o
-Fast Sim ainda não roda é uma lista só, `ENGINE_LIMITS` (E116 com a linha). `classifyChange(irAntes, irDepois)` diz se uma mudança é só
+do FastSim (descritores dos componentes, regras de portas, literais) entra como `engine`, de `assets/js/evlm/fastsim-engine.js`. O que o
+FastSim ainda não roda é uma lista só, `ENGINE_LIMITS` (E116 com a linha). `classifyChange(irAntes, irDepois)` diz se uma mudança é só
 gráfica (posições, fios, desenhos, comentários), numérica (com a lista do que mudou, para atualizar valores sem compilar de novo) ou
 estrutural. Os metadados gráficos saem pelo lugar deles na IR (`layout`, `wires` e `drawings` de cada modelo, e a posição no texto de
 componentes, portas, parâmetros e constantes), nunca pelo nome da chave: o `source` de um arquivo externo é o endereço dele, e um nome
@@ -563,7 +563,7 @@ estrutural, com o mesmo tamanho, escrito como literal ou com a mesma expressão;
 Uma contagem estrutural, um vetor ou matriz que muda de tamanho, um argumento inteiro, de escolha ou de texto (portas, tamanhos, modos),
 outros ajustes da simulação, expressões, código e arquivos são estruturais; na dúvida, compila de novo.
 
-Na página do Fast Sim, `assets/js/evlm/fastsim-sync.js` escreve no texto as mudanças do diagrama (`applyDiagram`, uma transação, ou a
+Na página do FastSim, `assets/js/evlm/fastsim-sync.js` escreve no texto as mudanças do diagrama (`applyDiagram`, uma transação, ou a
 recusa com os motivos) e `assets/js/evlm/fastsim-print.js` imprime um documento novo para um modelo que ainda não tem texto (um `.json`, um
 modelo novo); ver [FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md).
 
@@ -625,17 +625,17 @@ vêm de um catálogo único, gerado das definições do editor, que também alim
 - **`portsFrom`:** os parâmetros que mudam os pinos (`signs` do `sum`, `n` do `pwm`); com eles, os pinos vêm do simulador.
 - **`params`:** cada parâmetro com `kind` (`number`, `integer`, `bool`, `choice` ou `text`), `default`, `unit`, `min`, `max`, `choices`
   (palavras sem aspas) e `when` (quando ele vale).
-- **`name` e `label`:** os nomes mostrados no Fast Sim, em português, inglês e espanhol.
+- **`name` e `label`:** os nomes mostrados no FastSim, em português, inglês e espanhol.
 
 Ele é gerado das definições do editor (`node scripts/build-evlm-catalog.mjs`); um teste falha se ficar diferente do gerado.
 
 ### Pela IA e pela linha de comando
 
-As mesmas funções da página (compilador, Fast Sim e avaliador dos `checks`; o núcleo comum é `assets/js/evlm/run.js`) respondem a uma IA,
+As mesmas funções da página (compilador, FastSim e avaliador dos `checks`; o núcleo comum é `assets/js/evlm/run.js`) respondem a uma IA,
 ao terminal e ao EEVL Scripts:
 
 - **AI Connection** ([tools.json](../../experiments/ai-connection/tools.json)): `evlm.catalog` (componentes, ou um com pinos e argumentos),
-  `evlm.validate` (os problemas com linha e coluna, sem simular) e `evlm.simulate` (simula no Worker do Fast Sim, com `parameters`,
+  `evlm.validate` (os problemas com linha e coluna, sem simular) e `evlm.simulate` (simula no Worker do FastSim, com `parameters`,
   `signals` e `maxPoints`, e devolve os checks com a linha de cada um). `parameters` (número, matriz, texto ou `true`/`false`) vai ao
   compilador: validação, `requirements`, limites, `for`, variantes e simulação usam os mesmos valores, e um valor que viola um deles
   devolve o problema sem simular. `passed` é `null` quando o modelo não tem checks.

@@ -1,8 +1,8 @@
-// Bottom panel of the visual editors (EEVL Spice and Fast Sim): two tabs, Warnings and Output, plus the "Shortcuts and gestures" help.
+// Bottom panel of the visual editors (EEVL Spice and FastSim): two tabs, Warnings and Output, plus the "Shortcuts and gestures" help.
 //  - Warnings: kind 'warn' | 'error' (diagnostics, errors, simulation warnings). A counter on the tab signals news without opening the panel.
 //    `clearWarnings()` empties it; both apps call it when a new simulation starts (the "Clear" button still empties only the open tab).
 //    The help sits below the messages, folded to one line while there are messages (they take the visual priority) and open while the list is empty.
-//  - Output: every other line (run log, script output) plus whatever the app adds to `outPane` (Fast Sim: the run statistics).
+//  - Output: every other line (run log, script output) plus whatever the app adds to `outPane` (FastSim: the run statistics).
 // The app owns the layout (initDockShell: collapse, resize, saved size); this module owns the panel's content. Text only (textContent), no HTML strings.
 const CONSOLE_MAX = 2000;
 

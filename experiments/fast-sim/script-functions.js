@@ -1,4 +1,4 @@
-/* Definitions of user functions inside the `functions` script of a Fast Sim model (pure text helpers, no DOM).
+/* Definitions of user functions inside the `functions` script of a FastSim model (pure text helpers, no DOM).
  * Used by the buttons of the Non-linear state space block (f and g) to jump to a function and to create a skeleton when it does not exist yet. */
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

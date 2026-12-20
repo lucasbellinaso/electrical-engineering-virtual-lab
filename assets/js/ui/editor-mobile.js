@@ -7,7 +7,7 @@ export const PHONE_QUERY = '(max-width: 900px)';
 const VIEWS = ['canvas', 'parts', 'netlist', 'op'];
 const SECONDARY = ['act-undo', 'act-redo', 'act-example'];
 
-/** Options let other apps (Fast Sim) reuse the pattern with their own ids: secondary = ids moved into the popover, runButton = id clicked by the menu's run item, views = the bottom-tab targets, runView = the view shown after Run. */
+/** Options let other apps (FastSim) reuse the pattern with their own ids: secondary = ids moved into the popover, runButton = id clicked by the menu's run item, views = the bottom-tab targets, runView = the view shown after Run. */
 export function initMobile({layout, view, secondary = SECONDARY, runButton = 'run-op', views = VIEWS, runView = 'op'}) {
   const $ = (id) => document.getElementById(id);
   const mq = matchMedia(PHONE_QUERY);

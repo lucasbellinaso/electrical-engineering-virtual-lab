@@ -1,4 +1,4 @@
-// Example models of Fast Sim: JSON files in the eevl-fastsim-model format (docs/FAST-SIM.md section 3), loaded on demand.
+// Example models of FastSim: JSON files in the eevl-fastsim-model format (docs/FAST-SIM.md section 3), loaded on demand.
 // Add an entry here and the matching `example.name.<id>` key in locales.json.
 export const EXAMPLES = Object.freeze([
   {id: 'inverter-motor', path: 'examples/inverter-motor.json'},

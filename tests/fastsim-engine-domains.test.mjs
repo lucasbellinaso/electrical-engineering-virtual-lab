@@ -8,7 +8,7 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { simulate } from '../assets/js/fastsim/engine.js';
 import { createDocument, fromJSON } from '../assets/js/editor/document.js';
 import { createCommandStack } from '../assets/js/editor/commands.js';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 import { BLOCKS } from '../assets/js/fastsim/blocks.js';
 import { DEFAULT_SIM } from '../assets/js/fastsim/model.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
@@ -228,7 +228,7 @@ test('seno vetorial mantém o offset de cada canal e rejeita configurações inv
 });
 
 test('o editor grava a configuração completa das três fontes senoidais', () => {
-  const registry = createFastsimRegistry();
+  const registry = createFastSimRegistry();
   const doc = createDocument({ registry, domain: 'fastsim' });
   const stack = createCommandStack(doc);
   for (const type of ['sine', 'vsine', 'vsine3']) stack.addComponent({ type });

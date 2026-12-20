@@ -8,7 +8,7 @@ import {createRegistry, fromJSON, FORMAT, FORMAT_VERSION, endpointPosition} from
 
 const TYPES = {2: 'transformer', 3: 'transformer3', 4: 'transformer4', 5: 'transformer5', 6: 'transformer6'};
 
-test('transformer pins: Fast Sim follows the shared (EEVL Spice) layout for 2 to 6 windings', () => {
+test('transformer pins: FastSim follows the shared (EEVL Spice) layout for 2 to 6 windings', () => {
   for (const N of [2, 3, 4, 5, 6]) {
     const lay = transformerLayout(N), d = fastsimDomain.types[TYPES[N]];
     assert.deepEqual(spiceLayout(N), lay);
@@ -21,7 +21,7 @@ test('transformer pins: Fast Sim follows the shared (EEVL Spice) layout for 2 to
   }
 });
 
-test('transformer drawing: Fast Sim draws the shared geometry (coils, core bars, polarity dots)', () => {
+test('transformer drawing: FastSim draws the shared geometry (coils, core bars, polarity dots)', () => {
   const dom = {createElementNS: (ns, tag) => { const a = {}; return {tag, a, children: [], setAttribute(k, v) { a[k] = v; }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; }}; }};
   for (const N of [2, 3, 4, 6]) {
     const type = TYPES[N], geo = transformerSymbolGeometry(N);
@@ -34,7 +34,7 @@ test('transformer drawing: Fast Sim draws the shared geometry (coils, core bars,
   }
 });
 
-test('format 4 documents with a Fast Sim transformer migrate: pins move, wires follow and stay orthogonal', () => {
+test('format 4 documents with a FastSim transformer migrate: pins move, wires follow and stay orthogonal', () => {
   const registry = createRegistry([fastsimDomain]);
   const comp = (id, type, x, y) => ({id, type, domainId: 'fastsim', position: {x, y}, rotation: 0, mirror: false, params: Object.fromEntries(Object.entries(fastsimDomain.types[type].params).map(([k, v]) => [k, v.default]))});
   // old pins of the two-winding transformer: p1 (0,10) p2 (0,30) s1 (60,10) s2 (60,30); a resistor to p2 and one from s2

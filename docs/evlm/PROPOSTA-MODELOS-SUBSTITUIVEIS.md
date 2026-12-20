@@ -14,7 +14,7 @@ Modelica, adaptado à forma `nome = tipo(argumentos)` do .evlm (GRAMATICA.md) e 
   `compileEvlm`) valem só para o modelo principal.
 - Uma linha da netlist resolve o tipo pelo nome chamado, nesta ordem: biblioteca (`lib.x`), componente da linguagem (`script`,
   `simple_c`...), submodelo local, catálogo (`validate.js` `componentInstance`; `expand.js` `component`). O IR tem um modelo por
-  **definição**; a instância de submodelo vira `origin: 'submodel'` e o Fast Sim achata a hierarquia (`fastsim/model.js`
+  **definição**; a instância de submodelo vira `origin: 'submodel'` e o FastSim achata a hierarquia (`fastsim/model.js`
   `flattenModel`, ids `X1/R1`), com estado próprio por instância (`persistent` por bloco, `static` do C por instância).
 - Interface de um submodelo: a seção `ports` (`electrical`, `phasor`, `mechanical`, `thermal`, `input`/`output` com `size`/`type`,
   `enable`, `trigger`), conferida por `netRules` (E108 domínio, E118 tamanho/representação, E109 escalar/vetor...).
@@ -27,7 +27,7 @@ Modelica, adaptado à forma `nome = tipo(argumentos)` do .evlm (GRAMATICA.md) e 
 
 Um componente do catálogo é tratado como um modelo com uma interface (as portas do catálogo) e parâmetros. Um único mecanismo cobre
 catálogo, submodelo local, arquivo e biblioteca: um **descritor** (de onde vem o modelo e com quais parâmetros) num **parâmetro do
-tipo modelo**, usado por instâncias da netlist. A substituição acontece na elaboração (expand), antes de compilar para o Fast Sim;
+tipo modelo**, usado por instâncias da netlist. A substituição acontece na elaboração (expand), antes de compilar para o FastSim;
 nada muda durante a simulação.
 
 ## 3. Sintaxe no .evlm
@@ -221,7 +221,7 @@ claro, nunca um modelo diferente em silêncio; `params` e `pins` são dados que 
 3. Na instância `Q1 = SwitchModel(...)`, trocar o tipo pela definição escolhida, como se o texto tivesse o nome do tipo: `origin`
    `catalog` ou `submodel`, com `via: 'SwitchModel'` guardado para o editor e para as mensagens. Não há substituição de texto: a troca é
    no IR, e o resto (validador de rede, `compileIr`, `flattenModel`) não muda.
-4. Conferir a interface (seção 5) e os parâmetros (seção 8). Cada instância continua sendo uma instância no Fast Sim: estado próprio.
+4. Conferir a interface (seção 5) e os parâmetros (seção 8). Cada instância continua sendo uma instância no FastSim: estado próprio.
 5. Um submodelo escolhido pode ter os seus parâmetros de modelo (aninhamento). A resolução segue em profundidade, com uma pilha de
    arquivos/definições: um ciclo é erro com a cadeia inteira (`buck.evlm → ctrl.evlm#pi → buck.evlm`).
 
@@ -233,7 +233,7 @@ módulo só (`assets/js/evlm/resolve-models.js`), usado pelos dois.
 - Um **resolvedor** síncrono `resolve(caminho, deArquivo) -> texto` entra em `compileEvlm`/`validateEvlm`/`runEvlm` como opção. O
   mesmo resolvedor serve depois para `library('caminho.evlm')` (etapa 14), sem um segundo mecanismo.
 - Caminhos relativos ao arquivo que os declara; subpastas e bibliotecas do projeto pelas regras de arquivos que já existem (pasta aberta
-  do EEVL Scripts / Fast Sim); nada de backend nem acesso fora da pasta; links (etapa 15) ficam para depois.
+  do EEVL Scripts / FastSim); nada de backend nem acesso fora da pasta; links (etapa 15) ficam para depois.
 - Como compilar é síncrono e ler arquivos não é, há uma pré-passagem assíncrona: lê o texto principal, acha os `component('...evlm')`
   e `library(...)`, lê esses arquivos e repete até fechar (com limite de arquivos e de profundidade), e só então compila com o mapa
   pronto. Assim funcionam nomes de arquivo decididos na execução do script e escolhidos dentro de laços: quem lê é a página, na hora do

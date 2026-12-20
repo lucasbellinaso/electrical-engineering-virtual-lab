@@ -9,7 +9,7 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
 import { createPmsm, createInductionMotor } from '../assets/js/fastsim/devices.js';
 import { flattenModel, validateModel } from '../assets/js/fastsim/model.js';
-import { renameFunctions, functionNames, reconcileModel, createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { renameFunctions, functionNames, reconcileModel, createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 import { fromJSON } from '../assets/js/editor/document.js';
 import { C, makeLoader } from './helpers/harness.mjs';
 
@@ -332,9 +332,9 @@ test('ciclos entre submodelos (direto, indireto e via biblioteca aninhada) são 
 });
 
 test('reconcileModel é recursivo: instâncias de submodelos da biblioteca aninhada não são apagadas', () => {
-  const base = createFastsimRegistry();
+  const base = createFastSimRegistry();
   const leaf = SUB([PIN('PI', 'u', 'a'), POUT('PO', 'y', 'a')]);
-  const regOuter = createFastsimRegistry({ leaf });
+  const regOuter = createFastSimRegistry({ leaf });
   const d = regOuter.getType('sub.leaf');
   const doc = { format: 'eevl-editor-document', version: 4, domain: 'fastsim', components: [{ id: 'X1', type: 'sub.leaf', domainId: d.domainId, position: { x: 0, y: 0 }, rotation: 0, mirror: false, params: {} }], junctions: [], wires: [], meta: {}, counters: { component: {}, wire: 0, junction: 0 } };
   const outer = { ...SUB([]), diagram: fromJSON(doc, regOuter).toJSON(), submodels: { leaf } };

@@ -30,7 +30,7 @@ Nova amostra de compatibilidade com arquivos SPICE da Diodes Inc.: [resultados e
 | Template RC | seção abaixo | solução analítica de primeira ordem |
 | Tiristor RL e retificador de 12 pulsos | [evidências parciais](../scripts/validation/fastsim-rectifier-12-pulse/README.md) | solução analítica para um SCR RL; comparação externa completa do retificador pendente |
 | RC/RL/RLC | [linear-circuits.md](validation/linear-circuits.md) | comparação analítica, energia e convergência |
-| Fast Sim: transformador k = 1, IGBT convencional, resistências parasitas e corrente do indutor (auditoria #543) | [fastsim-auditoria-543.md](validation/fastsim-auditoria-543.md) | formas fechadas, redes independentes e balanços de energia; trifásico só por regressão; `Err` e comparação externa pendentes; a auditoria #316 é separada |
+| FastSim: transformador k = 1, IGBT convencional, resistências parasitas e corrente do indutor (auditoria #543) | [fastsim-auditoria-543.md](validation/fastsim-auditoria-543.md) | formas fechadas, redes independentes e balanços de energia; trifásico só por regressão; `Err` e comparação externa pendentes; a auditoria #316 é separada |
 | Nodal resistivo | [nodal-analysis.md](validation/nodal-analysis.md) | soluções conhecidas, KCL e potência |
 | Nodal fasorial | [nodal-analysis-ac.md](validation/nodal-analysis-ac.md) | fasores analíticos, ressonância e potência complexa |
 | BJT Gummel–Poon transitório | [xyce-opampal-transient/results.md](validation/benchmarks/xyce-opampal-transient/results.md) | deck original OPAMPAL, XyceNF 7.10.0 e Node; similaridade, correlação e erros agregados; um deck, sem equivalência geral |
@@ -137,7 +137,7 @@ números medidos pelos testes, salvo quando marcado como analítico).
   t = πT/(6√3) ≈ 0,3023 ms) e cruza 0,5 três vezes. Erro máximo contra a solução fechada do degrau (UIC): 1,46e-6
   (`lag1`), 2,37e-5 (`pade1`), 1,02e-4 (`pade2`). Ordem com passo fixo (seno de 200 Hz, h = 20/10/5 µs): trapezoidal
   1,983/1,992 (`lag1`), 1,953/1,977 (`pade1`), 1,854/1,928 (`pade2`); Euler implícito 0,997–0,999, 0,996–0,998 e
-  0,974–0,987. AC = H(jω) em 1e-9. Fast Sim (`tf`, ZOH): erro do degrau 1,2e-13 a 2,9e-13 (tolerância 1e-9).
+  0,974–0,987. AC = H(jω) em 1e-9. FastSim (`tf`, ZOH): erro do degrau 1,2e-13 a 2,9e-13 (tolerância 1e-9).
   ngspice (opcional): erro do degrau 3,5e-7, 6,0e-6 e 5,7e-5; AC igual em 1e-9.
 - `tests/logic-latches.test.mjs` (5 V, `vs = 0.1`, `lag1` com tpd = 1 µs por porta, `.tran 0.1u`): latch SR — Q sobe em
   12,0523 µs (set em 10,05 µs: 2,0023 tpd) e cai em 36,0495 µs (reset em 35,05 µs: 0,9995 tpd); Q̄ cruza em 11,0495,

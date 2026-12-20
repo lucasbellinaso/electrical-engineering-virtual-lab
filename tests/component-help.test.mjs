@@ -1,4 +1,4 @@
-// Ajuda por componente do Fast Sim: o conteúdo (assets/js/help/components/fastsim) contra o descritor do editor, as âncoras que o
+// Ajuda por componente do FastSim: o conteúdo (assets/js/help/components/fastsim) contra o descritor do editor, as âncoras que o
 // botão Help do inspetor usa, o registro de referências e a página experiments/fast-sim/help.html.
 // Rascunhos podem ter parâmetros ainda sem explicação (a lista de pendências sai como diagnóstico); o que o teste reprova é
 // explicação que aponta para o que não existe mais, página sem entrada no índice e âncora do botão que não leva a lugar nenhum.

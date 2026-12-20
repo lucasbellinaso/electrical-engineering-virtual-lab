@@ -1,4 +1,4 @@
-// Shared current meter (ammeter) of EEVL Spice and Fast Sim: geometry, texts, ports, netlist (H card, 1 V per A), round trip, names.
+// Shared current meter (ammeter) of EEVL Spice and FastSim: geometry, texts, ports, netlist (H card, 1 V per A), round trip, names.
 // docs/SHARED-COMPONENTS.md section 3.4; editor/meter-symbols.js; editor/domains/analog.js (ammeterLines); fastsim (canonical ammeter).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -108,7 +108,7 @@ test('ammeter parameters: each one only in the styles that use it; the arrow req
   assert.deepEqual(AMMETER_PARAM_STYLES, {output: ['circle'], name: ['arrow', 'hall']});
   for (const [reg, fast] of [[createRegistry([analogDomain]), false], [createRegistry([fastsimDomain]), true]]) {
     const d = reg.getType('ammeter');
-    const analyses = fast ? ['analysisIntegral', 'analysisIntegral2', 'analysisMean', 'analysisPeriod', 'analysisRms'] : [];   // Fast Sim: period analyses asked on the meter
+    const analyses = fast ? ['analysisIntegral', 'analysisIntegral2', 'analysisMean', 'analysisPeriod', 'analysisRms'] : [];   // FastSim: period analyses asked on the meter
     assert.deepEqual(Object.keys(d.params).sort(), [...analyses, 'name', 'output', 'symbolStyle'].sort());
     assert.deepEqual(d.params.output.when, {symbolStyle: ['circle']}); assert.deepEqual(d.params.name.when, {symbolStyle: ['arrow', 'hall']});
     assert.equal(d.params.name.unique, true);
@@ -122,7 +122,7 @@ test('ammeter parameters: each one only in the styles that use it; the arrow req
   assert.equal(validateParams('ammeter', {symbolStyle: 'hall', output: false, name: ''}).ok, true);
 });
 
-test('switching the ammeter style keeps the wires of p, n and out and is one undo step (Spice and Fast Sim)', () => {
+test('switching the ammeter style keeps the wires of p, n and out and is one undo step (Spice and FastSim)', () => {
   for (const [domain, dom] of [['analog', analogDomain], ['fastsim', fastsimDomain]]) {
     const reg = createRegistry([dom]), doc = createDocument({domain, registry: reg}), st = createCommandStack(doc);
     const r = st.addComponent({type: 'resistor', position: {x: -100, y: 0}}), r2 = st.addComponent({type: 'resistor', position: {x: 200, y: 0}});
@@ -230,7 +230,7 @@ test('SPICE document: the Hall pin with a name is the named node; signal names a
   assert.ok(d.params.name.unique && da.params.name.unique, 'both meters mark the name unique (the Inspector compares across types)');
 });
 
-/** Fast Sim diagram on the grid: components with default parameters, straight or one-corner wires between pins. */
+/** FastSim diagram on the grid: components with default parameters, straight or one-corner wires between pins. */
 function fastsimDiagram(reg, list, links) {
   const cs = list.map(([id, type, x, y, params = {}]) => ({id, type, domainId: 'fastsim', position: {x, y}, rotation: 0, mirror: false,
     params: {...Object.fromEntries(Object.entries(reg.getType(type).params).map(([k, s]) => [k, s.default])), ...params}}));
@@ -246,7 +246,7 @@ const BASE = [['V1', 'vdc', 0, 0, {V: '6'}], ['AM1', 'ammeter', 100, -10, {symbo
   ['G1', 'ground', 600, 200], ['VC1', 'vcontrolled', 800, 300, {gain: '1000'}], ['R3', 'resistor', 1000, 300, {R: '500'}], ['G2', 'ground', 900, 600], ['VM2', 'voltmeter', 1100, 500]];
 const LINKS = [['V1.p', 'AM1.p'], ['AM1.n', 'R1.p'], ['R1.n', 'R2.p'], ['R2.n', 'G1.p'], ['V1.n', 'G1.p'], ['VC1.p', 'R3.p'], ['VC1.n', 'G2.p'], ['R3.n', 'G2.p'], ['VM2.p', 'VC1.p']];
 
-test('Fast Sim: one canonical ammeter (p, n, i); i is a real signal (the current), optional on the circle; the arrow publishes to its labels', async () => {
+test('FastSim: one canonical ammeter (p, n, i); i is a real signal (the current), optional on the circle; the arrow publishes to its labels', async () => {
   const reg = createRegistry([fastsimDomain]);
   assert.deepEqual(portSpecs('ammeter', {}).map((p) => [p.id, p.dir]), [['p', 'e'], ['n', 'e'], ['i', 'out']]);
   assert.deepEqual(FASTSIM_MODEL_TYPES.ammeter.ports.map((p) => p.id), ['p', 'n', 'i']);
@@ -283,7 +283,7 @@ test('Fast Sim: one canonical ammeter (p, n, i); i is a real signal (the current
   assert.equal((await runModel({...model, diagram}, {}, {loader})).signals.VM2.at(-1), last('VM2'));
 });
 
-test('Fast Sim: circle with output and Hall sensor (with and without a name) read the same current; the text keeps the style', async () => {
+test('FastSim: circle with output and Hall sensor (with and without a name) read the same current; the text keeps the style', async () => {
   const reg = createRegistry([fastsimDomain]);
   for (const params of [{symbolStyle: 'circle', output: true}, {symbolStyle: 'hall'}, {symbolStyle: 'hall', name: 'ih'}]) {
     const list = BASE.map((c) => (c[0] === 'AM1' ? [...c.slice(0, 4), params] : c));
@@ -315,7 +315,7 @@ test('Fast Sim: circle with output and Hall sensor (with and without a name) rea
   assert.equal(lines(printModelText({...model, diagram: buildDiagram({model: parseModelText(text).model}).diagram})), lines(text));
 });
 
-test('Fast Sim: name collisions of named meters (voltmeters and ammeters share the names, case-insensitive) are clear errors', () => {
+test('FastSim: name collisions of named meters (voltmeters and ammeters share the names, case-insensitive) are clear errors', () => {
   const reg = createRegistry([fastsimDomain]);
   const err = (model) => { const v = validateModel(model); assert.equal(v.ok, false); return v.errors.join(' | '); };
   // ammeter x voltmeter, other case
@@ -339,7 +339,7 @@ test('Fast Sim: name collisions of named meters (voltmeters and ammeters share t
   assert.throws(() => attachNamedMeters([am({p: 'a', n: 'b'}), {id: 'VC1', type: 'vcontrolled', params: {gain: 1}, ports: {p: 'c', n: '0', u: 'IA'}}]), /a rede 'IA' \(VC1\.u\) difere do sinal 'ia'/);
 });
 
-test('examples: the Fast Sim ammeters with a used signal are circles with output; the Spice meters example keeps its plain ammeter', () => {
+test('examples: the FastSim ammeters with a used signal are circles with output; the Spice meters example keeps its plain ammeter', () => {
   for (const name of ['inverter-motor', 'buck-submodel']) {
     const m = JSON.parse(readFileSync(new URL(`../experiments/fast-sim/examples/${name}.json`, import.meta.url), 'utf8'));
     const all = [...m.diagram.components, ...Object.values(m.submodels ?? {}).flatMap((s) => s.diagram?.components ?? [])].filter((c) => c.type === 'ammeter');

@@ -1,7 +1,7 @@
 import {renderLatexSvg} from '../../graphics/latex-svg.js';
 import {splitMathText, mathTextLatex} from '../../graphics/math-text.js';
 
-// Match the KaTeX scale used by Fast Sim labels. Dimensions are SVG units.
+// Match the KaTeX scale used by FastSim labels. Dimensions are SVG units.
 export const DISPLAY_MIN_SIZE = 8;
 export const DISPLAY_MATH_SCALE = 1.08;
 export const DISPLAY_MAX_WIDTH = 368;

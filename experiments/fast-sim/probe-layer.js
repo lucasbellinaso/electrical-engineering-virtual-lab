@@ -1,4 +1,4 @@
-// Wire probes of Fast Sim (docs/FAST-SIM.md section 13): net -> stable reference, and the flag markers drawn over the diagram.
+// Wire probes of FastSim (docs/FAST-SIM.md section 13): net -> stable reference, and the flag markers drawn over the diagram.
 // A probe is {net, name} in `model.probes`; `net` is `Component.port` of any real port of the net (stable across edits that keep the
 // connectivity). The markers live in their own SVG group of the editor canvas (not in the diagram document); a click on one removes it.
 import {openArrow} from '../../assets/js/editor/arrow-symbols.js?v=1.1.183';

@@ -1,4 +1,4 @@
-// Ts herdado visto pelo editor do Fast Sim, antes de simular: o mesmo algoritmo do motor (inherit-ts.js) sobre o modelo salvo achatado, avaliando
+// Ts herdado visto pelo editor do FastSim, antes de simular: o mesmo algoritmo do motor (inherit-ts.js) sobre o modelo salvo achatado, avaliando
 // apenas números, pi, + - * / ^ e as constantes/parâmetros numéricos do modelo (como min-ts.js, estimateMinTs). Um Ts que depende de scripts fica
 // desconhecido ("definido ao simular"); o motor dá o valor exato. Sem DOM.
 import { flattenModel, portSpecs } from './model.js';
@@ -26,7 +26,7 @@ const inheritsBefore = (type, p) => inheritsTs(type, p) || (type === 'expression
 
 /**
  * Ts herdado de cada bloco com Ts = -1 do modelo (ids do modelo achatado: dentro de submodelos, `X1/D1`).
- * @param {object} model  modelo do Fast Sim (diagrama ou netlist)
+ * @param {object} model  modelo do FastSim (diagrama ou netlist)
  * @param {object} [library]  biblioteca de submodelos (a mesma de flattenModel)
  * @returns {Map<string, {Ts:number, offset:number, from:string, unknown?:true} | {error:'continuous'|'const'|'loop', input?:number, from?:string}>}
  */

@@ -61,7 +61,7 @@ export const ICON_PATHS = {
   stop: 'M7 7h10v10H7Z',
   // Simulation types: operating point = parabola with the highlighted point; AC = Bode magnitude (flat, then roll-off) on axes; transient = clock.
   'sim-op': 'M4 20Q12 -4 20 20M12 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6Z',
-  // Tabs of the left column (Spice and Fast Sim): folder, components, netlist/model text, scripts (code)
+  // Tabs of the left column (Spice and FastSim): folder, components, netlist/model text, scripts (code)
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   parts: 'M2 12h4l2-5 3 10 2-5h1.5L15 12h7',
   netlist: 'M6 3h9l4 4v14H6ZM15 3v4h4M9 12h7M9 16h7M9 8h3',

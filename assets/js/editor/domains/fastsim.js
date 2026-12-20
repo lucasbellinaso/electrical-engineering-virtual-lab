@@ -163,7 +163,7 @@ const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[typ
 def('resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
 def('inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H'], check: passiveCheck('rser', 'rpar')});
 def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F'], check: passiveCheck('rser')});
-// ---- controlled sources: the shared drawing of EEVL Spice and Fast Sim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
+// ---- controlled sources: the shared drawing of EEVL Spice and FastSim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
 // model.js toNetlist connects to `u`). The engine always sees the canonical `vcontrolled` / `icontrolled` with `u`; style and signal are presentation.
 const CONTROLLED_PARAMS = (unit) => ({symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
@@ -193,7 +193,7 @@ def('diode_curve', {prefix: 'D', levels: DIODE_CURVE_LEVELS, cat: 'variant', por
 def('sat_inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
   i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H'], check: passiveCheck('rpar')});
 def('nl_capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', ''], check: passiveCheck('rser')});
-// ---- voltmeter: the shared meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `v` (the shared `out`): a real
+// ---- voltmeter: the shared meter of EEVL Spice and FastSim (editor/meter-symbols.js). FastSim keeps its signal pin id `v` (the shared `out`): a real
 // SIGNAL (in EEVL Spice the output is a voltage node). The circle has it when `output` is on (default off); the amplifier always has it; `name` / `signs`
 // have no pin: the meter publishes its reading under `name`, and every net label with that name receives it (a remote connection, model.js
 // attachNamedMeters). Layout parameters are drawing only: normalizeComponent maps the editor voltmeter to the canonical `voltmeter` of the engine.
@@ -221,7 +221,7 @@ const METER_PARAMS = {
   const first = meterLayout(Object.fromEntries(Object.entries(METER_PARAMS).map(([k, v]) => [k, v.default])));   // ports of a new voltmeter (palette)
   def('voltmeter', {prefix: 'VM', cat: 'measures', layout: meterLayout, W: first.W, H: first.H, ports: first.ports, params: METER_PARAMS, check: validateVoltmeterParams});
 }
-// ---- ammeter: the shared current meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `i` (the shared `out`): a
+// ---- ammeter: the shared current meter of EEVL Spice and FastSim (editor/meter-symbols.js). FastSim keeps its signal pin id `i` (the shared `out`): a
 // real SIGNAL, the current that enters p and leaves through n (in EEVL Spice the output is a node at 1 V per A). The circle has it when `output` is on
 // (default off); the Hall sensor always has it; the arrow has no pin: it publishes its reading under `name` (required), and every net label with that
 // name receives it (as the named voltmeter, model.js attachNamedMeters); a Hall with a name publishes on its pin's net, which takes the name.
@@ -486,7 +486,7 @@ const blockStyle = (opts) => ({symbolStyle: {type: 'enum', options: opts, defaul
     displayMaxWidth: p => p.symbolStyle === 'square' ? GAIN_MAX_LABEL_WIDTH : gainDisplayArea(p).width});
 }
 // Sum: five layouts (icons, `symbolStyle`): circle (2 inputs: left + below), circle-tb (2: above + below), circle3 (3: left, below, above), box (box with Σ,
-// 4 or more inputs) and circle-sigma (Fast Sim only: ONE input with a vector, circle with Σ inside, y = the sum of its elements; same as over = elements).
+// 4 or more inputs) and circle-sigma (FastSim only: ONE input with a vector, circle with Σ inside, y = the sum of its elements; same as over = elements).
 // The layout defines the number of signs (inputs); choosing one or changing the signs keeps them linked (derive).
 export const SUM_STYLES = Object.freeze(['circle', 'circle-tb', 'circle3', 'box', 'circle-sigma']);
 /** Layout actually drawn / wired for a sum's parameters: over = elements is always the Σ circle; the others follow the number of signs. */
@@ -549,7 +549,7 @@ block('backlash', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'varia
 // blocks.js, sampledMeasure.
 const MEASURE_DISCRETE = {when: {domain: ['discrete']}};
 const MEASURE_TS = {domain: {type: 'enum', options: ['continuous', 'discrete'], default: 'continuous', since: true, segmented: true}, Ts: {...num('1e-4', 's'), since: true, ...MEASURE_DISCRETE}, offset: {...OFFSET, since: true, ...MEASURE_DISCRETE}};
-// ---- rms_mean (valor eficaz / média): component of the "Medidas elétricas" category (Fast Sim only). `method` picks the estimator (core/spectrum.js windows, docs/FAST-SIM.md):
+// ---- rms_mean (valor eficaz / média): component of the "Medidas elétricas" category (FastSim only). `method` picks the estimator (core/spectrum.js windows, docs/FAST-SIM.md):
 // window (10 cycles of f1, 12 at 60 Hz; default), fullcycle / halfcycle (moving window on a circular buffer, every step or sampled every Ts), lowpass (time constant `tau`, 1st or 2nd order).
 const RMS_METHOD_IDS = ['window', 'fullcycle', 'halfcycle', 'lowpass'];
 const WINDOWED = ['window', 'fullcycle', 'halfcycle'];
@@ -565,7 +565,7 @@ dynBlock('rms_mean', (p) => ({ins: ['u'], outs: rmsMeanOutputs(p)}), {prefix: 'R
   // the same calculation on the samples taken every Ts (blocks.js, sampledMeasure)
   ...MEASURE_TS,
 }});
-// ---- power_meter (medidor de potência, WM): component of the "Medidas elétricas" category (Fast Sim only; the Spice gets no component). `input` picks 4 electrical pins
+// ---- power_meter (medidor de potência, WM): component of the "Medidas elétricas" category (FastSim only; the Spice gets no component). `input` picks 4 electrical pins
 // (current in series ip/in, voltage in parallel vp/vn, like a wattmeter; the model expands it into an ammeter and a voltmeter: fastsim/meter-expand.js) or two signals `v`
 // and `i`. `mode` ac | dc (in DC there are no Q, S, FP, cos φ, f1, harmonics or Q methods). Outputs are chosen by the `show_<output>` check boxes; every output is also
 // recorded as the signal `<meter>_<output>`. Window: 200 ms by default (10 cycles at 50 Hz, 12 at 60 Hz), `cycles` or `window` seconds. docs/FAST-SIM.md, "Medidas elétricas".

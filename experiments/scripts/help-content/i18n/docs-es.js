@@ -397,7 +397,7 @@ export const DOCS = {
 
 export const FORMS = {
  "simulate": ["simula el modelo .evlm de la carpeta abierta con los valores del texto; r tiene t, signals, time, checks, passed, params e info", "parámetros en pares nombre, valor: el compilador comprueba tipo, límites y requisitos antes de simular", "los parámetros en una estructura, un campo por parámetro", "verdadero si todos los checks pasaron ([] si el modelo no tiene checks)"],
- "validate": ["comprueba el modelo con esos valores sin simular: verdadero si no hay error y el Fast Sim lo simula", "problemas: arreglo de estructuras con where, severity, code, line, col y message"],
+ "validate": ["comprueba el modelo con esos valores sin simular: verdadero si no hay error y el FastSim lo simula", "problemas: arreglo de estructuras con where, severity, code, line, col y message"],
  "component": ["descriptor de un modelo del catálogo, con parámetros internos en pares nombre, valor", "un submodelo del propio archivo .evlm (# al comienzo)", "el modelo principal de un archivo .evlm de la carpeta abierta (rl.evlm#sub: uno de sus submodelos)", "conecta los puertos de la interfaz a puertos del modelo de nombres distintos", "en simulate(archivo, nombre, Q) el descriptor va como valor del parámetro de modelo; vuelve en r.params"],
  "ismodel": ["verdadero si el valor es un descriptor de modelo, como lo arma component"],
  "struct": ["estructura 1×1 con los campos en el orden dado", "estructura 1×1 sin campos", "asignar con punto crea la estructura y los campos, también anidados", "arreglo de estructuras 1×N: los elementos nuevos quedan con los campos vacíos ([])"],

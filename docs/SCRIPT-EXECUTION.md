@@ -451,7 +451,7 @@ Eixos com `dim3` (criados por `plot3`, `scatter3`, `surf`, `mesh`, `zlabel`, `zl
 ## Chamadas que esperam (`simulate`, `validate`)
 
 `simulate` e `validate` (runtime/fn-evlm.js) devolvem o resultado depois: o Worker do script manda `{type: 'evlm', id, op, text, values,
-lang}` à página, que responde `{type: 'evlm-result', id, result | error}` (exec/evlm-host.js compila e simula no Worker do Fast Sim,
+lang}` à página, que responde `{type: 'evlm-result', id, result | error}` (exec/evlm-host.js compila e simula no Worker do FastSim,
 com os Float64Array transferidos sem cópia). O tradutor (`translate/async.js`) marca as funções do usuário que chamam uma delas, direto
 ou por outra função marcada, e gera:
 

@@ -1,6 +1,6 @@
 evlm 1  % EEVL 1.1.183
 % Buck interleaved de N fases: o número de braços é um parâmetro estrutural e o for monta a netlist.
-% Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
+% Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo FastSim.
 model buck_interleaved
   title = text(pt_BR='Buck interleaved de N fases', en='N-phase interleaved buck')
 

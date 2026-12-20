@@ -1,4 +1,4 @@
-// "Análises ▾" of the final script of Fast Sim and EEVL Spice: a button with a list of analyses (FFT, harmonics and THD, measures in a
+// "Análises ▾" of the final script of FastSim and EEVL Spice: a button with a list of analyses (FFT, harmonics and THD, measures in a
 // window, signal frequency). Choosing one opens a small form (signal, time window, options); "Inserir" writes ready code into the final
 // script (analysis-snippets.js), where the person can edit it. Nothing is hidden: the code is the analysis.
 // The page gives: tr (translator), getSignals() -> [{id, label}], getTime() -> identifier of the time vector or null (not a transient run),

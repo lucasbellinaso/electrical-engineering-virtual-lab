@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { paramControl, orderByGroup, valueOfText, rangeError, quote } from '../assets/js/fastsim/param-window.js';
 import { whenActive } from '../assets/js/fastsim/param-when.js';
-import { deriveSubSpec, createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { deriveSubSpec, createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 import { parseField } from '../assets/js/editor/view/inspector.js';
 import { paramActiveByWhen } from '../assets/js/editor/document.js';
 import { compileEvlm } from '../assets/js/evlm/compile-fastsim.js';
@@ -101,7 +101,7 @@ test('a submodel instance is drawn and inspected with the window its params desc
   assert.deepEqual(Object.fromEntries(Object.entries(spec.params).map(([k, p]) => [k, p.type])),
     { show: 'boolean', K: 'string', Tp: 'string', Kp: 'string', Ki: 'string', method: 'enum' });
   // the editor's registry takes the window's fields as they are
-  const registry = createFastsimRegistry(c.model.submodels), d = registry.getType('sub.stage');
+  const registry = createFastSimRegistry(c.model.submodels), d = registry.getType('sub.stage');
   assert.equal(d.params.Kp.label, 'Ganho');
   assert.equal(d.params.Kp.group, 'PI');
   assert.equal(d.params.Kp.whenExpr, "method == 'srf'");

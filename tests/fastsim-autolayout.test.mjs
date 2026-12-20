@@ -1,11 +1,11 @@
-// Shared auto-layout (assets/js/editor/auto-layout.js) through the Fast Sim adapter: connectivity, incremental edits, wires round trip, metrics.
+// Shared auto-layout (assets/js/editor/auto-layout.js) through the FastSim adapter: connectivity, incremental edits, wires round trip, metrics.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, computeNets } from '../assets/js/editor/document.js';
 import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
-import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
 import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
 import { parseExample } from './helpers/fastsim-examples.mjs';
@@ -23,7 +23,7 @@ function rebuild(model, router = 'grid') {
   delete parsed.model.layout;
   const subs = parsed.model.submodels;
   const r = buildDiagram({ model: parsed.model, subs, router });
-  const reg = createFastsimRegistry(subs);
+  const reg = createFastSimRegistry(subs);
   const { state } = fromJSON(r.diagram, reg);
   assert.ok(sameTopology(toNetlist({ diagram: r.diagram }, reg), parsed.model.netlist), 'diagram netlist == text netlist');
   assert.deepEqual(bodyOverlaps(state, reg, sizeOf, 0), [], 'no overlapping component bodies');
@@ -39,7 +39,7 @@ test('examples rebuilt from their netlists keep the connectivity (both routers)'
     }
   }
   const t = parseExample('rl-pi.evlm'); delete t.model.layout;
-  const { metrics } = (() => { const r = buildDiagram({ model: t.model }); const reg = createFastsimRegistry({}); return { metrics: layoutMetrics(fromJSON(r.diagram, reg).state, reg) }; })();
+  const { metrics } = (() => { const r = buildDiagram({ model: t.model }); const reg = createFastSimRegistry({}); return { metrics: layoutMetrics(fromJSON(r.diagram, reg).state, reg) }; })();
   log('rl-pi (text only)', JSON.stringify(metrics));
 });
 
@@ -70,7 +70,7 @@ test('random small netlists (seeded): the diagram reproduces the connectivity, n
   for (const router of ['grid', 'pair']) for (let seed = 1; seed <= 25; seed++) {
     const netlist = randomNetlist(seed);
     const r = buildDiagram({ model: { netlist }, router });
-    const reg = createFastsimRegistry({});
+    const reg = createFastSimRegistry({});
     const { state } = fromJSON(r.diagram, reg);
     assert.ok(sameTopology(toNetlist({ diagram: r.diagram }, reg), toNetlist({ netlist }, reg)), `seed ${seed} ${router}`);
     assert.deepEqual(bodyOverlaps(state, reg, sizeOf, 0), [], `seed ${seed} ${router}`);
@@ -99,7 +99,7 @@ test('incremental edit in the text keeps unchanged components and nets', () => {
   // removing a component again
   const r2 = mergeTextIntoModel(r.model, parseModelText(text));
   assert.ok(!r2.model.diagram.components.some((c) => c.id === 'PRB9'));
-  assert.ok(sameTopology(toNetlist(r2.model, createFastsimRegistry(r2.model.submodels)), toNetlist(m, createFastsimRegistry(m.submodels))));
+  assert.ok(sameTopology(toNetlist(r2.model, createFastSimRegistry(r2.model.submodels)), toNetlist(m, createFastSimRegistry(m.submodels))));
   // a text-only model gets a diagram
   const g = mergeTextIntoModel(null, parseExample('rl-pi.evlm'));
   assert.equal(g.mode, 'generated'); assert.ok(g.model.diagram.wires.length > 0);
@@ -121,7 +121,7 @@ test('wires section: default printing has none; printing with wires round-trips 
     assert.deepEqual([...byId(r.model.diagram.junctions)].sort(), [...byId(m.diagram.junctions)].sort());
     const pos = (d) => d.components.map((c) => `${c.id}@${c.position.x},${c.position.y},${c.rotation},${c.mirror},${key(c.params)}`).sort();
     // compare with the document as opened (fromJSON completes the parameters of the saved components)
-    assert.deepEqual(pos(r.model.diagram), pos(fromJSON(m.diagram, createFastsimRegistry(m.submodels ?? {})).toJSON()));
+    assert.deepEqual(pos(r.model.diagram), pos(fromJSON(m.diagram, createFastSimRegistry(m.submodels ?? {})).toJSON()));
     assert.equal(r.layout.netsRouted, 0, 'nothing re-routed');
     assert.equal(printModelText(r.model, { wires: true }), printModelText(parseModelText(printModelText(r.model, { wires: true })).model && r.model, { wires: true }));
   }
@@ -144,7 +144,7 @@ test('auto-layout orients real components (rotation / mirror) only when it does 
   let better = 0;
   for (const name of ['inverter-motor', 'buck-submodel']) {
     const p = parseModelText(printModelText(ex(name))); delete p.model.layout;
-    const reg = createFastsimRegistry(p.model.submodels);
+    const reg = createFastSimRegistry(p.model.submodels);
     const run = (orient) => {
       const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid', orient });
       return { r, m: layoutMetrics(fromJSON(r.diagram, reg).state, reg) };
@@ -162,7 +162,7 @@ test('auto-layout orients real components (rotation / mirror) only when it does 
 
 test('priority classes: power wires are routed first and never get worse than with a single class; power x signal crossings do not grow', () => {
   const p = parseModelText(printModelText(ex('inverter-motor'))); delete p.model.layout;
-  const reg = createFastsimRegistry(p.model.submodels);
+  const reg = createFastSimRegistry(p.model.submodels);
   const run = (priority) => { const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid', priority }); return layoutMetricsByClass(fromJSON(r.diagram, reg).state, reg); };
   const a = run(true), b = run(false);
   assert.ok(a.classes.power.length + 30 * a.classes.power.bends <= b.classes.power.length + 30 * b.classes.power.bends, `${JSON.stringify(a.classes.power)} vs ${JSON.stringify(b.classes.power)}`);

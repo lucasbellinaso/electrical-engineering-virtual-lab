@@ -597,7 +597,7 @@ Resumo do que a fase 6 acrescentou ao registro, com a semântica adotada (o come
 | --- | --- | --- |
 | `unique` (`fn-arrays.js`) | `[C, ia, ic] = unique(A[, 'first' \| 'last' \| 'stable' \| 'sorted'])` | `C = A(ia)` e `A(:) = C(ic)`; ordem crescente (`'stable'`: da primeira ocorrência). `ia`, `ic` sempre colunas; `C` linha só para vetor linha, senão coluna. Cada NaN é distinto e vai para o fim; `-0 = 0`; complexos por módulo e ângulo (como `sort`); texto e lógico mantêm a classe. Vazios: `0×0 → 0×0`, `1×0 → 1×0`, os outros `0×1`. **Sem** `'rows'`, `'legacy'` nem `uniquetol` |
 | `xcorr` (`fn-signal.js`) | `[r, lags] = xcorr(x[, y][, maxlag][, modo])` | `r(m) = Σ x(n+m)·conj(y(n))` (core `xcorr`). Segundo argumento escalar é `maxlag`, vetor é `y`; `maxlag` padrão `N−1`; modos `'none'` (padrão), `'biased'`, `'unbiased'`, `'coeff'`. `r` é linha só se as entradas são linhas; `lags` é sempre linha. Só vetores (sem multicanal); complexo suportado |
-| `fftplot` (`fn-analysis.js`) | `fftplot(t, x[, opções])`, `fftplot(x, fs[, opções])`, `[f, A, dc] = fftplot(...)` | Espectro de amplitude de um lado (convenção do `dft-spectrum`: `A_0 = |F_0|/N`, `A_k = 2|F_k|/N`, corrigida pelo ganho coerente da janela). Como instrução desenha; com saídas só calcula. Tempo não uniforme (Spice, Fast Sim com eventos) é reamostrado por interpolação linear no menor passo, teto de 2^18 pontos, com aviso. Opções: `'window'` (`rect`, `hann`, `hamming`, `blackman`), `'tstart'`, `'tend'`, `'fmax'`, `'scale'` (eixo da **frequência**, `linear` ou `log`; a escala da amplitude é sempre linear, a opção dB ficou para uma etapa futura), `'detrend'` (padrão 1; `dc` é a média), `'nfft'` |
+| `fftplot` (`fn-analysis.js`) | `fftplot(t, x[, opções])`, `fftplot(x, fs[, opções])`, `[f, A, dc] = fftplot(...)` | Espectro de amplitude de um lado (convenção do `dft-spectrum`: `A_0 = |F_0|/N`, `A_k = 2|F_k|/N`, corrigida pelo ganho coerente da janela). Como instrução desenha; com saídas só calcula. Tempo não uniforme (Spice, FastSim com eventos) é reamostrado por interpolação linear no menor passo, teto de 2^18 pontos, com aviso. Opções: `'window'` (`rect`, `hann`, `hamming`, `blackman`), `'tstart'`, `'tend'`, `'fmax'`, `'scale'` (eixo da **frequência**, `linear` ou `log`; a escala da amplitude é sempre linear, a opção dB ficou para uma etapa futura), `'detrend'` (padrão 1; `dc` é a média), `'nfft'` |
 | `thd` (`fn-analysis.js`) | `[p, A, dc] = thd(t, x, f1[, N][, opções])` | Harmônicos 1 a N (padrão 10) de `f1` por soma coerente sobre períodos inteiros (sem vazamento); `p = 100·sqrt(Σ_{k=2..N} A_k²)/A_1` em **%** (diverge do `thd` do MATLAB, que dá dBc). Opções `'tstart'`, `'tend'`, `'periods'`. Como instrução, desenha barras e escreve a tabela |
 | `rms` (`fn-analysis.js`) | `rms(x)` | `sqrt(mean(abs(x).^2))`: escalar para vetor, por coluna para matriz. Sem o argumento `dim` (o tipo do resultado não pode depender de valores) |
 | `winstats` (`fn-analysis.js`) | `[rms, media, pp, xmax, xmin, xfinal] = winstats(t, x[, opções])` | Medidas integradas no tempo (trapézio exato do sinal linear por partes, vale para passo variável). Janela por `'tstart'`/`'tend'` ou por períodos inteiros (`'f'`, `'periods'`) terminando em `tend` |
@@ -737,7 +737,7 @@ Testes: `tests/script-struct.test.mjs` (os dois modos, exibição, workspace e m
 
 ## Modelos .evlm: simulate e validate (`fn-evlm.js`)
 
-Um modelo `.evlm` da pasta aberta roda no mesmo compilador, simulador e avaliador de checks da página do Fast Sim, do terminal e da AI
+Um modelo `.evlm` da pasta aberta roda no mesmo compilador, simulador e avaliador de checks da página do FastSim, do terminal e da AI
 Connection (`assets/js/evlm/run.js`). A redução de pontos da AI Connection (200 por padrão, no máximo 5000) não vale aqui: o script
 recebe todas as amostras gravadas.
 
@@ -759,10 +759,10 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
   de campo válido (`vo_` inclusive) fica como está; um que não é vira campo com `_` no lugar dos caracteres inválidos, sem tomar o
   nome de um válido (sufixo `_2`, `_3`...), e `info.signalNames` guarda o original. A base de tempo própria de um sinal fica em
   `r.time` com o mesmo nome de campo do sinal.
-- **`validate`:** `ok` é verdadeiro quando o modelo, com esses valores, não tem erro e o Fast Sim o simula; `problemas` é um array de
+- **`validate`:** `ok` é verdadeiro quando o modelo, com esses valores, não tem erro e o FastSim o simula; `problemas` é um array de
   estruturas com `where`, `severity`, `code`, `line`, `col` e `message` (1×0 quando não há). Sem saída, mostra os problemas.
 - **Onde roda:** o Worker do script só monta o pedido (lê o arquivo, converte os valores) e o resultado. A página compila e simula no
-  Worker do Fast Sim (`exec/evlm-host.js`), como a AI Connection; um Stop encerra esse Worker. O código gerado chama `rt.callAsync` e
+  Worker do FastSim (`exec/evlm-host.js`), como a AI Connection; um Stop encerra esse Worker. O código gerado chama `rt.callAsync` e
   espera a resposta (ver SCRIPT-EXECUTION.md, "Chamadas que esperam").
 - **Otimização:** a função objetivo de `fminsearch`, `fminbnd` e `fzero` pode simular; o otimizador espera cada simulação e avalia os
   mesmos pontos que com uma função comum.
@@ -779,7 +779,7 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
   (inclusive por várias), nos dois modos. Guardada num campo de estrutura, ela só funciona no Run.
 - **Isolamento:** cada `simulate` começa do estado inicial do modelo: o estado `persistent` dos blocos `script` e o `static` dos blocos
   `simple_c` não passam de uma chamada para a outra (`tests/evlm-run-isolation.test.mjs`: A, B, A dão a primeira e a terceira iguais bit
-  a bit). O Worker do Fast Sim é reaproveitado entre as chamadas e o C de um `simple_c` é compilado uma vez por código.
+  a bit). O Worker do FastSim é reaproveitado entre as chamadas e o C de um `simple_c` é compilado uma vez por código.
 - **Limites:** `simulate`/`validate` são chamadas pelo nome, no script, em funções do usuário (inclusive em cadeia) e em anônimas. Por
   handle (`@simulate`) ou `feval` são erro (`asyncOnly`; `asyncHandle` na tradução do Fast Run). `ode45`, `integral`, `arrayfun` e afins
   chamam sem esperar: uma função que simula ali é `asyncInSyncCall`, antes de qualquer simulação. Dentro de `parfor` rodam no Worker da
@@ -805,7 +805,7 @@ Testes: `tests/script-evlm.test.mjs` (os dois modos, igualdade com o núcleo e c
 `tests/evlm-replaceable-files.test.mjs` (`component`, `ismodel`, descritores em `simulate`/`validate`, otimização sobre um parâmetro
 interno e arquivos .evlm),
 `tests/evlm-run-isolation.test.mjs` (isolamento entre execuções) e
-`tests/browser/script-exec.js` (o caminho completo pela página e pelo Worker do Fast Sim).
+`tests/browser/script-exec.js` (o caminho completo pela página e pelo Worker do FastSim).
 
 ## Erros
 

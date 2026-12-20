@@ -25,13 +25,13 @@ import { formatCheck } from './checks.js';
 import { buildSimpleC } from '../fastsim/simple-c-build.js';
 
 const problemOf = (p, where) => ({ where, severity: p.severity ?? 'error', code: p.code, ...(p.kind ? { kind: p.kind } : {}), line: p.line, col: p.col, ...(p.file ? { file: p.file, fileLine: p.fileLine } : {}), message: p.message });
-/** The problems of a compile, as the Text tab lists them: syntax and meaning, then what the Fast Sim does not run yet. */
+/** The problems of a compile, as the Text tab lists them: syntax and meaning, then what the FastSim does not run yet. */
 export function problemsOf(c) {
   return [...c.problems.syntax.map((p) => problemOf(p, 'syntax')), ...c.problems.validation.map((p) => problemOf(p, 'validation')),
     ...c.problems.engine.map((p) => problemOf({ ...p, severity: 'error' }, 'engine'))];
 }
 
-/** Compile only: the problems, whether the text is valid (`ok`: no error but the engine's) and whether the Fast Sim runs it. */
+/** Compile only: the problems, whether the text is valid (`ok`: no error but the engine's) and whether the FastSim runs it. */
 export function validateEvlm(text, { values = {}, lang = 'en', files = null, path = '' } = {}) {
   const compiled = compileEvlm(text, { engine: FASTSIM_ENGINE, lang, values, files, path });
   const problems = problemsOf(compiled);

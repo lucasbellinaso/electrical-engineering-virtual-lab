@@ -1,5 +1,5 @@
 // simulate/validate do EEVL Scripts na página (docs/SCRIPT-EXECUTION.md, "Chamadas que esperam"): o Worker do script pede, a página
-// compila o .evlm e simula no Worker do Fast Sim, como a AI Connection faz, com o mesmo núcleo (assets/js/evlm/run.js). O Worker
+// compila o .evlm e simula no Worker do FastSim, como a AI Connection faz, com o mesmo núcleo (assets/js/evlm/run.js). O Worker
 // do script não carrega o compilador do .evlm nem cria Workers (ele os desliga); a página é dona do Worker de simulação e o encerra
 // num Stop ou no fim da sessão.
 //

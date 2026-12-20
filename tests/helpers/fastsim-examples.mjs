@@ -1,4 +1,4 @@
-// Reads a Fast Sim example as the editor does: a .evlm file with the .evlm 1.0 reader (assets/js/evlm/fastsim-view.js), a .json file
+// Reads a FastSim example as the editor does: a .evlm file with the .evlm 1.0 reader (assets/js/evlm/fastsim-view.js), a .json file
 // as is (printed as a new .evlm document by assets/js/evlm/fastsim-print.js when a test needs its text).
 import { readFileSync } from 'node:fs';
 import { parseEvlmModel } from '../../assets/js/evlm/fastsim-view.js';

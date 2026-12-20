@@ -1,4 +1,4 @@
-// Quantizador do Fast Sim: bits <-> níveis (redundantes, bits fracionários), faixa de entrada e de saída, Ts (amostra e segura) e
+// Quantizador do FastSim: bits <-> níveis (redundantes, bits fracionários), faixa de entrada e de saída, Ts (amostra e segura) e
 // compatibilidade com modelos salvos com o passo `q` (docs/FAST-SIM.md, `quantizer`).
 import test from 'node:test';
 import assert from 'node:assert/strict';

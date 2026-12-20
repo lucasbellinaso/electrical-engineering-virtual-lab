@@ -1,4 +1,4 @@
-// The Fast Sim examples and .evlm 1.0 (docs/evlm/PLANO.md, PR 6b.4): every example opens in the editor's view, saves back byte for byte,
+// The FastSim examples and .evlm 1.0 (docs/evlm/PLANO.md, PR 6b.4): every example opens in the editor's view, saves back byte for byte,
 // and a model with no text yet (a .json example) becomes a new .evlm document that opens with the same drawing (positions, rotations, wires
 // and junctions), connectivity, parameters, simulation settings and scripts. Printing is stable, and the .evlm examples are stored in the
 // form the printer writes.
@@ -11,7 +11,7 @@ import { diagramSteps } from '../assets/js/evlm/fastsim-sync.js';
 import { printEvlmModel } from '../assets/js/evlm/fastsim-print.js';
 import { sameTopology } from '../assets/js/fastsim/text-model.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 
 const DIR = new URL('../experiments/fast-sim/examples/', import.meta.url);
 const files = readdirSync(DIR).filter((f) => /\.(json|evlm)$/.test(f)).sort();
@@ -47,7 +47,7 @@ export function sameModel(a, b, label) {
     const where = `${label}/${name}`;
     assert.ok(y, `${where}: level missing after the round trip`);
     if (x.diagram) assert.deepEqual(drawing(y.diagram), drawing(x.diagram), `${where}: drawing`);
-    const reg = createFastsimRegistry({ ...(a.submodels ?? {}) }), reg2 = createFastsimRegistry({ ...(b.submodels ?? {}) });
+    const reg = createFastSimRegistry({ ...(a.submodels ?? {}) }), reg2 = createFastSimRegistry({ ...(b.submodels ?? {}) });
     assert.ok(sameTopology(toNetlist(y, reg2), toNetlist(x, reg)), `${where}: connectivity`);
     assert.deepEqual(Object.keys(y.parameters ?? {}).sort(), Object.keys(x.parameters ?? {}).sort(), `${where}: parameters`);
     for (const k of Object.keys(x.parameters ?? {})) assert.equal(String(value(y.parameters[k])), String(value(x.parameters[k])), `${where}: parameter ${k}`);
@@ -68,7 +68,7 @@ test('every .evlm example opens and saves back byte for byte, and an untouched d
   }
 });
 
-test('every Fast Sim example becomes a new .evlm document with the same drawing, connectivity, parameters, simulation and scripts', () => {
+test('every FastSim example becomes a new .evlm document with the same drawing, connectivity, parameters, simulation and scripts', () => {
   assert.ok(files.length >= 12, `examples: ${files.length}`);
   for (const f of files) {
     const m = editorModel(f);

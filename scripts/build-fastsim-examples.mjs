@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Reproducible generator of the Fast Sim example models (experiments/fast-sim/examples/*.json).
+// Reproducible generator of the FastSim example models (experiments/fast-sim/examples/*.json).
 //
 //   node scripts/build-fastsim-examples.mjs            # writes the JSON files
 //   node scripts/build-fastsim-examples.mjs --check    # builds and verifies, writes nothing
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createRegistry, fromJSON, computeNets, transformPoint, componentPorts } from '../assets/js/editor/document.js';
 import { GridRouter } from '../assets/js/editor/auto-layout.js';
 import { fastsimDomain, getSpec } from '../assets/js/editor/domains/fastsim.js';
-import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = join(ROOT, 'experiments', 'fast-sim', 'examples');
@@ -472,7 +472,7 @@ function buildBuck() {
   };
 
   /* parent: source, submodel instance, measurement, PWM and the PI controller */
-  registry = createFastsimRegistry({ buck_stage: buckStage });
+  registry = createFastSimRegistry({ buck_stage: buckStage });
   const dg = new Diagram();
   const L = (pin, type, name, dx, dy, o) => dg.label(pin, type, name, dx, dy, o);
   dg.place('V1', 'vdc', 100, 200, { rot: 90, params: { V: 'Vdc' } });

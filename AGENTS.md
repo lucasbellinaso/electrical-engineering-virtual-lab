@@ -51,7 +51,7 @@
   [docs/SCRIPT-STUDIO.md](docs/SCRIPT-STUDIO.md) (seção 3). Os aplicativos do projeto
   podem gerar e executar JavaScript pelo mesmo caminho: código emitido por um tradutor
   do projeto a partir de AST validada (por exemplo, `assets/js/script/exec/function-module.js`,
-  usado pelo Fast Sim), validado e carregado por Blob URL num Worker, sob CSP sem
+  usado pelo FastSim), validado e carregado por Blob URL num Worker, sob CSP sem
   unsafe-eval. Texto do usuário nunca vira JavaScript sem passar por esse tradutor.
 - Não envie arquivos pessoais automaticamente ao GitHub. Acesso a pastas é opcional;
   formatos de projeto e armazenamento devem seguir as decisões da arquitetura.

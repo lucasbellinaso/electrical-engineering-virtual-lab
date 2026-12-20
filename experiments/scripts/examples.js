@@ -1384,7 +1384,7 @@ xlabel('caso'); ylabel('perdas (W)'); title('Perdas totais de cada configuraçã
 
 % Para exportar o ranking (precisa de uma pasta aberta):
 % writetable(Ranking, 'ranking_semicondutores.csv');
-% O mesmo cálculo é conferido contra o Fast Sim com um buck real em tests/script-table-buck.test.mjs.
+% O mesmo cálculo é conferido contra o FastSim com um buck real em tests/script-table-buck.test.mjs.
 
 function [Pq, Pd, Tj] = perdas(p, f, Rjc, Rdis, Tamb)
   % Condução: Vce0 Io D + rce Irms^2 D; comutação: (Eon Imin + Eoff Imax)/Iref f (Vin = Vref).
@@ -1427,7 +1427,7 @@ xlabel('case'); ylabel('losses (W)'); title('Total losses of each configuration'
 
 % To export the ranking (needs an open folder):
 % writetable(Ranking, 'ranking_semicondutores.csv');
-% The same calculation is checked against Fast Sim with a real buck in tests/script-table-buck.test.mjs.
+% The same calculation is checked against FastSim with a real buck in tests/script-table-buck.test.mjs.
 
 function [Pq, Pd, Tj] = perdas(p, f, Rjc, Rdis, Tamb)
   % Conduction: Vce0 Io D + rce Irms^2 D; switching: (Eon Imin + Eoff Imax)/Iref f (Vin = Vref).
@@ -1470,7 +1470,7 @@ xlabel('caso'); ylabel('pérdidas (W)'); title('Pérdidas totales de cada config
 
 % Para exportar el ranking (necesita una carpeta abierta):
 % writetable(Ranking, 'ranking_semicondutores.csv');
-% El mismo cálculo se compara con Fast Sim con un buck real en tests/script-table-buck.test.mjs.
+% El mismo cálculo se compara con FastSim con un buck real en tests/script-table-buck.test.mjs.
 
 function [Pq, Pd, Tj] = perdas(p, f, Rjc, Rdis, Tamb)
   % Conducción: Vce0 Io D + rce Irms^2 D; conmutación: (Eon Imin + Eoff Imax)/Iref f (Vin = Vref).

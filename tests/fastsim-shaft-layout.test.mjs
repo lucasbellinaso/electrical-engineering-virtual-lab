@@ -7,7 +7,7 @@ import { fromJSON, endpointPosition, componentPorts } from '../assets/js/editor/
 import { parseModelText } from '../assets/js/fastsim/text-model.js';
 import { parseEvlmModel } from '../assets/js/evlm/fastsim-view.js';
 import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 
 const example = parseEvlmModel(readFileSync(new URL('../experiments/fast-sim/examples/synchronous-generators.evlm', import.meta.url), 'utf8')).model;
 
@@ -26,7 +26,7 @@ function shaftReport(diagram, reg) {
 
 test('synchronous-generators: no label on a shaft and every shaft wire is a straight segment', () => {
   const model = structuredClone(example); delete model.layout; delete model.wiring;
-  const subs = model.submodels, reg = createFastsimRegistry(subs);
+  const subs = model.submodels, reg = createFastSimRegistry(subs);
   const r = buildDiagram({ model, subs });
   const rep = shaftReport(r.diagram, reg);
   assert.ok(rep.wires.length >= 2, 'the speed meter, the torque source and the motor shaft are wired');
@@ -36,7 +36,7 @@ test('synchronous-generators: no label on a shaft and every shaft wire is a stra
 });
 
 test('the submodel of the example (gen_unit) has no shaft label either', () => {
-  const subs = example.submodels, reg = createFastsimRegistry(subs);
+  const subs = example.submodels, reg = createFastSimRegistry(subs);
   const sub = structuredClone(subs.gen_unit);
   const r = buildDiagram({ model: sub, subs });
   const rep = shaftReport(r.diagram, reg);
@@ -60,7 +60,7 @@ test('in line: motor, meter, inertia and torque source, in any order of the netl
       'TLM  = shaft_torque(p=s3, u=tl)',
       'C1   = constant(y=tl, value=0)',
     ];
-    const model = textModel(order ? lines.reverse() : lines), reg = createFastsimRegistry({});
+    const model = textModel(order ? lines.reverse() : lines), reg = createFastSimRegistry({});
     const r = buildDiagram({ model, subs: {} });
     const rep = shaftReport(r.diagram, reg);
     assert.equal(rep.wires.length, 3);
@@ -79,7 +79,7 @@ test('a 90-degree gearbox turns the shaft: both shafts straight, still no label'
     'TLM  = shaft_torque(p=s3, u=tl)',
     'C1   = constant(y=tl, value=0)',
   ]);
-  const reg = createFastsimRegistry({});
+  const reg = createFastSimRegistry({});
   const r = buildDiagram({ model, subs: {} });
   const rep = shaftReport(r.diagram, reg);
   assert.equal(rep.wires.length, 3);

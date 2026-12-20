@@ -1,8 +1,8 @@
-// Shared controlled sources of EEVL Spice and Fast Sim (docs/SHARED-COMPONENTS.md, section 3.1 "Fontes controladas por sinal").
+// Shared controlled sources of EEVL Spice and FastSim (docs/SHARED-COMPONENTS.md, section 3.1 "Fontes controladas por sinal").
 // Pure geometry and drawing data, without DOM, domain or engine (same pattern as meter-symbols.js, whose renderer appendMeterDrawing draws
-// these too): each workspace decides what the control signal is (a node voltage referred to ground in the Spice, a real signal in Fast Sim).
+// these too): each workspace decides what the control signal is (a node voltage referred to ground in the Spice, a real signal in FastSim).
 //
-// Two types, the same drawing as the Fast Sim always had: `vcontrolled` (voltage, + and - inside the diamond) and `icontrolled` (current,
+// Two types, the same drawing as the FastSim always had: `vcontrolled` (voltage, + and - inside the diamond) and `icontrolled` (current,
 // open arrow p -> n inside). Two styles (`symbolStyle`):
 //  - `pin`:  the control signal enters through the signal pin `u` on top (filled square);
 //  - `name`: no signal pin; the signal is written outside, above the diamond (`signal` parameter), after the gain when it is not 1 ("2.5 i_L2", a
@@ -22,7 +22,7 @@ const MEASURE_RE = /^([IV])\(([A-Za-z][A-Za-z0-9_.$:-]{0,63})\)$/i;
 /**
  * Control signal written in a `name`-style source -> {kind:'signal', name} (a signal name: named meter or net label), {kind:'current', component}
  * (I(R1): the current measured in R1) or {kind:'voltage', component} (V(C1): the voltage measured across C1). Null when the text is none of them.
- * The current / voltage forms only exist in the Spice (the components' V / I measurements); Fast Sim takes signal names.
+ * The current / voltage forms only exist in the Spice (the components' V / I measurements); FastSim takes signal names.
  */
 export function parseControlSignal(text) {
   const s = String(text ?? '').trim();
@@ -51,7 +51,7 @@ export function validateControlledParams(params = {}, {measures = true} = {}) {
 /**
  * Gain written before the signal: {lead, exp}. Plain decimal (up to 4 significant digits) for 0.01 <= |g| < 1000; otherwise mantissa·10 with the
  * exponent `exp` drawn as a superscript (5000 -> {lead: '5·10', exp: '3'}; 0.002 -> {lead: '2·10', exp: '−3'}). No SI prefixes. A gain that is not a
- * finite number (a Fast Sim expression) is written as given. Null when the gain is 1 (not shown).
+ * finite number (a FastSim expression) is written as given. Null when the gain is 1 (not shown).
  */
 export function gainLead(gain) {
   if (gain === undefined || gain === '') return null;

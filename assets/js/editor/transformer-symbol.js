@@ -1,4 +1,4 @@
-// Transformer symbol shared by the editor domains (EEVL Spice and Fast Sim): the pin layout of an N-winding transformer and its drawing (coils, core,
+// Transformer symbol shared by the editor domains (EEVL Spice and FastSim): the pin layout of an N-winding transformer and its drawing (coils, core,
 // polarity dots) as plain geometry. Pure: no DOM; the callers turn the result into SVG nodes. Neither domain is imported here.
 // Windings 1..P stand on the left, the rest on the right; each winding takes a row of 60 px with its two pins 40 px apart (y and y + 40).
 import {transformVector} from './document.js?v=1.1.183';

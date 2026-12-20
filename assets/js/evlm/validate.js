@@ -5,7 +5,7 @@
  * `requirements` with the default parameter values.
  *
  * `validateEvlm(text, {lang, engine})` -> {ok, issues, requirements, tree}. `engine.portSpecs(type, params)` gives the exact pins of the
- * components whose pins depend on parameters (the Fast Sim passes assets/js/fastsim/model.js); without it those pins are not checked.
+ * components whose pins depend on parameters (the FastSim passes assets/js/fastsim/model.js); without it those pins are not checked.
  * @module evlm/validate
  */
 import { parseEvlm } from './parser.js';

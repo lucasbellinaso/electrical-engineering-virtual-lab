@@ -1,6 +1,6 @@
-// Shared pieces of "Show origin" in the Workspace menu (EEVL Spice and Fast Sim; the Highlight of Simulink): where a variable of the Workspace came from.
+// Shared pieces of "Show origin" in the Workspace menu (EEVL Spice and FastSim; the Highlight of Simulink): where a variable of the Workspace came from.
 // Pure functions, no DOM. An origin is {kind:'script', role, from, to} (a definition in a script text), {kind:'component', id}, {kind:'net', netId}
-// or {kind:'model', section, name} (a constant / parameter of the Fast Sim model); the apps resolve it into a selection or an editor position.
+// or {kind:'model', section, name} (a constant / parameter of the FastSim model); the apps resolve it into a selection or an editor position.
 
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

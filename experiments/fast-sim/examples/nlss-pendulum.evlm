@@ -1,5 +1,5 @@
 evlm 1
-% EEVL Fast Sim model in .evlm (docs/evlm/README.md): simple pendulum with viscous friction in a Non-linear state space block (S-Function style).
+% EEVL FastSim model in .evlm (docs/evlm/README.md): simple pendulum with viscous friction in a Non-linear state space block (S-Function style).
 % x = [theta; omega],  dx/dt = f(x,u,t),  y = g(x,u,t).  The solver (RK4) integrates the states; f and g are plain functions of the 'functions' script.
 model nlss_pendulum
   title = text(

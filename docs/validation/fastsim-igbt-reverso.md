@@ -1,4 +1,4 @@
-# Fast Sim: condução reversa do IGBT convencional
+# FastSim: condução reversa do IGBT convencional
 
 Registro de validação conforme [VALIDATION.md](../VALIDATION.md). Origem: tema 2 do plano em
 `docs/validation/fastsim-componentes.md` (PR #543, proposta).
@@ -33,7 +33,7 @@ Registro de validação conforme [VALIDATION.md](../VALIDATION.md). Origem: tema
 **Limitações.** O canal unidirecional é ideal (sem Vce de saturação; `Vce0` entra só nas perdas) e usa a mesma `Ron` do diodo;
 a separação de perdas usa o sinal da corrente total, equivalente à soma das correntes do canal (`<id>_ch.i`) e do diodo porque os
 dois caminhos são exclusivos no modelo ideal. Sem comparação com ngspice ou folha de dados; não valida comutação com capacitâncias.
-Os demais exemplos do Fast Sim com IGBT passam na suíte, sem reavaliação individual de resultados.
+Os demais exemplos do FastSim com IGBT passam na suíte, sem reavaliação individual de resultados.
 
 ## Revisão da #553: dependência da temperatura do canal interno
 

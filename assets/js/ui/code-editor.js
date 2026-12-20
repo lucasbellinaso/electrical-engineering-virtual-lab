@@ -1,4 +1,4 @@
-// Small code editor shared by the Scripts tabs of Fast Sim and EEVL Spice: CodeMirror 6 (vendored, same copy as the EEVL Scripts) with the Octave/MATLAB highlighting mode,
+// Small code editor shared by the Scripts tabs of FastSim and EEVL Spice: CodeMirror 6 (vendored, same copy as the EEVL Scripts) with the Octave/MATLAB highlighting mode,
 // mounted in a ShadowRoot (the page CSP `style-src 'self'` blocks <style> injected into the document; a ShadowRoot uses adoptedStyleSheets).
 // Falls back to a monospace <textarea> with the same API when CodeMirror cannot load.
 // API: {kind, getText, setText(text), focus, hasFocus, insertLines(lines), reveal(from, to), setLabel(text), destroy}  (reveal: select the range and scroll it into view). Colours follow the theme tokens (--ink, --paper, --blue...).

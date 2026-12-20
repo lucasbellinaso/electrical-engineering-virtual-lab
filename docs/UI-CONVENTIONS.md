@@ -43,7 +43,7 @@ O nome no código não muda. Na notação automática, escalares e vetores linha
 
 ## Editor visual, página e exportação vetorial
 
-O editor visual compartilhado por EEVL Spice e Fast Sim deve servir tanto à
+O editor visual compartilhado por EEVL Spice e FastSim deve servir tanto à
 modelagem/simulação quanto à preparação de figuras técnicas. Os dois workspaces usam o
 mesmo comportamento de Canvas para zoom, pan, seleção simples/múltipla, seleção por
 área, arraste, snap, alinhamento, distribuição, rotação, espelhamento, copiar/colar,
@@ -167,7 +167,7 @@ topologia ou equações.
 
 ### Controle externo de parâmetros
 
-No Fast Sim, um mesmo componente deve poder expor entradas de comando para parâmetros
+No FastSim, um mesmo componente deve poder expor entradas de comando para parâmetros
 selecionados pelo usuário, sem criar componentes duplicados "fixos" e "controlados".
 No Inspector, parâmetros elegíveis podem oferecer a opção **Controle externo**. Ao
 habilitá-la, o editor cria uma porta de entrada de sinal compatível com o tipo e a
@@ -187,7 +187,7 @@ compatível. A interface deve manter clara a diferença entre o valor local do I
 e o valor comandado durante a simulação, incluindo a política definida pelo modelo
 para valor inicial/fallback quando ainda não houver entrada válida.
 
-Este mecanismo é específico do **Fast Sim**. O EEVL Spice não deve herdar automaticamente
+Este mecanismo é específico do **FastSim**. O EEVL Spice não deve herdar automaticamente
 a mesma externalização dinâmica de parâmetros; sua interface deve permanecer mais simples
 e alinhada às fontes, parâmetros e análises SPICE efetivamente suportados.
 

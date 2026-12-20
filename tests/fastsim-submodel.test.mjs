@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { flattenModel, validateModel } from '../assets/js/fastsim/model.js';
-import { renameSubmodel, createFastsimRegistry, deriveSubSpec, buildSubPackage, extractSubmodel, sameConnectivity, newSubmodel, reconcileModel, submodelUsers, subTypeName } from '../assets/js/fastsim/submodel.js';
+import { renameSubmodel, createFastSimRegistry, deriveSubSpec, buildSubPackage, extractSubmodel, sameConnectivity, newSubmodel, reconcileModel, submodelUsers, subTypeName } from '../assets/js/fastsim/submodel.js';
 import { fromJSON, computeNets, descriptorPorts } from '../assets/js/editor/document.js';
 import { makeLoader } from './helpers/harness.mjs';
 
@@ -30,7 +30,7 @@ function diagram(reg, comps, nets) {
   const d = { format: 'eevl-editor-document', version: 4, domain: 'fastsim', components: cs, junctions: [], wires, meta: {}, counters: { component: {}, wire: 0, junction: 0 } };
   return fromJSON(d, reg).toJSON();
 }
-const base = createFastsimRegistry();
+const base = createFastSimRegistry();
 const rcSub = () => ({
   format: 'eevl-fastsim-model', version: 1, name: 'rc', constants: { Cc: 1e-6 }, parameters: { R: { value: 1000, unit: 'Ω' } }, states: {}, scripts: { init: '', functions: '', post: '' },
   diagram: diagram(base, [['PE1', 'port', 0, 0, { name: 'in', portKind: 'e' }], ['PE2', 'port', 600, 0, { name: 'out', portKind: 'e' }], ['R1', 'resistor', 200, 100, { R: 'R' }], ['C1', 'capacitor', 400, 200, { C: 'Cc' }], ['GND1', 'ground', 400, 400]],
@@ -51,7 +51,7 @@ test('descritor derivado do submodelo: portas, lados, tamanho e parâmetros', ()
   const s2 = deriveSubSpec('rc', sub), by = Object.fromEntries(s2.ports.map((p) => [p.id, p]));
   assert.equal(by.in.side, 't'); assert.equal(by.u.side, 'l'); assert.equal(by.u.kind, 'signal-in'); assert.equal(by.y.side, 'r'); assert.equal(by.y.kind, 'signal-out'); assert.equal(by.y.domain, 'signal');
   // registro dinâmico
-  const reg = createFastsimRegistry({ rc: sub });
+  const reg = createFastSimRegistry({ rc: sub });
   assert.ok(reg.hasType('sub.rc') && reg.getType('sub.rc').interface);
   assert.equal(reg.getType('sub.rc').ports.length, 4);
   assert.equal(buildSubPackage({}), null);
@@ -60,7 +60,7 @@ test('descritor derivado do submodelo: portas, lados, tamanho e parâmetros', ()
 
 test('diagrama pai com duas instâncias do submodelo RC (R diferente) == modelo plano equivalente', async () => {
   const subs = { rc: rcSub() };
-  const reg = createFastsimRegistry(subs);
+  const reg = createFastSimRegistry(subs);
   const parentDiagram = diagram(reg, [
     ['V1', 'vdc', 0, 0, { V: '5' }], ['X1', 'sub.rc', 300, 0, { R: '1000' }], ['X2', 'sub.rc', 300, 300, { R: '2000' }], ['GND1', 'ground', 0, 600],
     ['VM1', 'voltmeter', 700, 0, { symbolStyle: 'differential', output: true }], ['VM2', 'voltmeter', 700, 300, { symbolStyle: 'differential', output: true }], ['PR1', 'probe', 900, 0, { name: 'v1' }], ['PR2', 'probe', 900, 300, { name: 'v2' }]],
@@ -135,7 +135,7 @@ test('criar submodelo a partir da seleção preserva a conectividade e o resulta
   assert.ok(cmp.ok, JSON.stringify(cmp));
   assert.deepEqual(fa.components.map((c) => c.id).sort(), ['GND1', 'PR1', 'V1', 'VM1', 'X1/C1', 'X1/R1']);
   // o diagrama pai novo e o do submodelo são válidos no editor
-  const reg = createFastsimRegistry(after.submodels);
+  const reg = createFastSimRegistry(after.submodels);
   assert.equal(fromJSON(r.diagram, reg).state.components.length, 5);
   const inner = fromJSON(r.submodel.diagram, reg).state;
   assert.equal(inner.components.filter((c) => c.type === 'port').length, 3);
@@ -173,7 +173,7 @@ test('renomear submodelo atualiza os tipos das instâncias; JSON do exemplo buck
 });
 
 test('registry.nodeLabel (editor "name node" hook) gives every net the single label, with a prefix by domain', () => {
-  const reg = createFastsimRegistry();
+  const reg = createFastSimRegistry();
   const d = diagram(reg, [['C', 'constant', 0, 0], ['P', 'probe', 200, 0], ['R', 'resistor', 0, 200], ['G', 'ground', 100, 300], ['H', 'label', 0, 400], ['T', 'thermal_resistor', 0, 500]],
     [['C.y', 'P.u'], ['R.n', 'G.p']]);
   const doc = fromJSON(d, reg), nets = computeNets(doc.state, reg), of = (id, p) => nets.find((n) => n.ports.some((q) => q.componentId === id && q.portId === p));

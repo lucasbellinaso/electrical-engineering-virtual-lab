@@ -9,7 +9,7 @@
 //     de cálculo) roda o núcleo do .evlm e o simulador no próprio Worker da iteração, sem criar outro Worker.
 //
 // O resultado de cada simulate na iteração passa pelo mesmo simulateResult do for: os números são os mesmos (os kernels WebAssembly do
-// Fast Sim são idênticos bit a bit ao JavaScript, docs/WASM-KERNELS.md, e o Worker da iteração usa o JavaScript).
+// FastSim são idênticos bit a bit ao JavaScript, docs/WASM-KERNELS.md, e o Worker da iteração usa o JavaScript).
 
 import { ScriptError } from '../runtime/errors.js';
 import { isStruct, makeStruct, scalarStruct } from '../runtime/struct.js';

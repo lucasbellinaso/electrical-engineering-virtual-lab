@@ -142,7 +142,7 @@ aplicativo ou editor e exige extração gradual com regressão; "novo" significa
 
 | Capacidade | Onde está | Situação para o Lecture |
 |---|---|---|
-| Canvas/editor visual | `assets/js/editor/` (núcleo agnóstico de domínio, documento versionado, comandos, vista SVG com zoom/pan por `viewBox`), [VISUAL-EDITOR.md](VISUAL-EDITOR.md) | **Extração.** É um editor de grafo de componentes com portas e fios, usado por EEVL Spice e Fast Sim; o *documento* de slides não é um grafo de portas. Reutilizar ideias e módulos de baixo nível, não o documento. |
+| Canvas/editor visual | `assets/js/editor/` (núcleo agnóstico de domínio, documento versionado, comandos, vista SVG com zoom/pan por `viewBox`), [VISUAL-EDITOR.md](VISUAL-EDITOR.md) | **Extração.** É um editor de grafo de componentes com portas e fios, usado por EEVL Spice e FastSim; o *documento* de slides não é um grafo de portas. Reutilizar ideias e módulos de baixo nível, não o documento. |
 | Geometria, seleção, mover, girar, redimensionar | `assets/js/editor/view/geometry.js` (snap, `viewBox`, hit-test, marquee), `interaction.js`, `artwork-resize.js`, `commands.js` | **Extração.** Funções de geometria são reutilizáveis; os gestos estão ligados à vista do circuito. |
 | Agrupar, alinhar, distribuir, ordem de sobreposição | Não encontrados no código do editor (busca textual por alinhar, distribuir e ordem de sobreposição). O roadmap do Spice prevê "ordem visual" para desenhos, ainda não implementada | **Novo.** |
 | Desenhos e anotações no Canvas | `assets/js/editor/drawing.js` (`pen`, `highlight`, `line`, `arrow`, `box`, `circle`, `image`, notas; limites de pontos e de imagem de 10 MB) e `assets/js/annotations/` (sessão, esquema, renderizador, vista) | **Reutilizável / extração.** Base natural para formas, setas, imagens e anotações manuscritas. |
@@ -157,7 +157,7 @@ aplicativo ou editor e exige extração gradual com regressão; "novo" significa
 | Offline | `data/offline-manifest.json`, `npm run offline:manifest`, service worker, [ARCHITECTURE.md](../ARCHITECTURE.md) | **Reutilizável.** O Lecture declara suas dependências; aulas com aplicativos incorporados dependem dos módulos desses aplicativos. |
 | Comunicação programática | AI Connection ([AI-CONNECTION.md](AI-CONNECTION.md)); `assets/js/scripts-handoff.js` (entrega de código ao Scripts por `localStorage`, com prazo); `assets/js/workers/task-manager.js` ([WORKER-EXECUTION.md](WORKER-EXECUTION.md)) | **Extração.** São precedentes, não um barramento de sessões. Um canal entre quadros é **novo**. |
 | Execução de código do usuário | EEVL Scripts em Worker por Blob URL, sem `eval` ([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md)) | **Reutilizável.** Mantém a política: o Lecture nunca executa texto do usuário como JavaScript fora desse caminho. |
-| Componentes dos aplicativos | EEVL Spice, Fast Sim, Scripts, SISO etc. | **Extração caso a caso.** Hoje cada um é uma página completa. O SISO foi convertido de iframe para página direta em 19/12/2026, e o Presenter usa um adaptador de página única (`createMirrorPresenter`). Nenhum dos aplicativos tem hoje um modo "somente o Canvas, sem cabeçalho" nem uma interface de montagem num contêiner. |
+| Componentes dos aplicativos | EEVL Spice, FastSim, Scripts, SISO etc. | **Extração caso a caso.** Hoje cada um é uma página completa. O SISO foi convertido de iframe para página direta em 19/12/2026, e o Presenter usa um adaptador de página única (`createMirrorPresenter`). Nenhum dos aplicativos tem hoje um modo "somente o Canvas, sem cabeçalho" nem uma interface de montagem num contêiner. |
 
 **Conclusão do inventário [Proposta]:** há infraestrutura suficiente para **texto de código,
 LaTeX, gráficos, formas e anotações, arquivos, projetos, i18n e offline**; faltam, e são
@@ -326,7 +326,7 @@ Alterar um parâmetro num quadro atualiza os demais.
 
 - A **sessão** é um objeto próprio (estado + execução + resultados), mantido por um
   **gerenciador de sessões fora do DOM dos slides e fora do Reveal**. É o único dono do
-  estado. Possivelmente executa em Worker, como já ocorre no Fast Sim e no Scripts.
+  estado. Possivelmente executa em Worker, como já ocorre no FastSim e no Scripts.
 - Cada quadro é uma **visualização** (vista) que se **vincula** a uma sessão, por um
   contrato de montagem do componente. O Reveal só decide **quando** uma vista está montada
   ou visível; **fechar ou descarregar uma vista não encerra a sessão**.
@@ -373,7 +373,7 @@ Persistência e exportação  ── projeto, arquivos, pacotes, PDF, download e
   componentes e a sessões, notas, animações (revelação), nível de interação e linha de base
   das sessões. **Nada** do formato interno do Reveal (índices `h/v`, atributos `data-*`,
   classes) entra no documento; o adaptador gera o HTML do motor **a partir** do documento,
-  como o front-end `.evlm` gera a representação intermediária que o Fast Sim consome
+  como o front-end `.evlm` gera a representação intermediária que o FastSim consome
   ([docs/evlm/IR.md](evlm/IR.md)). Trocar de motor não altera os projetos.
 - **Formato textual [Proposta, sem sintaxe definida]:** aberto, versionável (diferenças
   legíveis no Git), legível por pessoas e por IAs. Critérios para a escolha futura:
@@ -397,7 +397,7 @@ Nenhum é adotado como obrigatório (ver [ARCHITECTURE.md](../ARCHITECTURE.md)).
 | **iframe** (página do aplicativo em modo "embutido") | Isolamento de CSS, de identificadores DOM e de falhas; reaproveita a página existente; origem e CSP próprias | Estado se perde se o quadro for descarregado; comunicação por `postMessage` (serialização); sessão compartilhada exige que a sessão more **fora** do iframe ou num único iframe; custo de memória por quadro; incorporação **parcial** exige que o aplicativo tenha um modo de exibir só uma parte |
 | **Módulo ES montado num contêiner** (`montar`) | Mesma origem e memória; sessões compartilhadas diretas; menos custo; melhor para offline e para *sessões em Worker*; tamanho e escala controláveis | Colisão de CSS e de `id`; exige disciplina de AGENTS.md/ARCHITECTURE.md (sem DOM global); mais trabalho de refatoração por aplicativo |
 | **Web Components / Shadow DOM** | Encapsulamento de estilo e DOM; elemento declarativo no documento | A CSP `style-src 'self'` e a carga de folhas dentro da raiz sombra precisam ser testadas; bibliotecas que medem ou consultam o documento (Plotly, CodeMirror) podem ter atrito |
-| **Sessão sem interface (Worker) + vistas leves** | A sessão independe de qualquer vista, o que resolve o estado entre slides | Só serve a aplicativos cujo núcleo já seja separável (Fast Sim, SISO e Scripts têm núcleo e Worker; outros, não) |
+| **Sessão sem interface (Worker) + vistas leves** | A sessão independe de qualquer vista, o que resolve o estado entre slides | Só serve a aplicativos cujo núcleo já seja separável (FastSim, SISO e Scripts têm núcleo e Worker; outros, não) |
 
 **Inclinação [Proposta]:** *sessão sem interface + vistas montadas como módulos ES*, com
 iframe como solução intermediária para aplicativos ainda não refatorados. É apenas uma
@@ -673,7 +673,7 @@ níveis, exemplos, dependências).
 - **Implementação provável [Hipótese, não testada]:** `clip-path` e `clipPath`/`mask` de SVG,
   definidos por atributos de SVG e CSSOM, sem atributos `style` inline, para respeitar a CSP do
   EEVL. A exportação em PDF e as miniaturas devem reproduzir o recorte.
-- Também útil para **recortar figuras geradas pelo EEVL Scripts** e circuitos do Spice e do Fast Sim.
+- Também útil para **recortar figuras geradas pelo EEVL Scripts** e circuitos do Spice e do FastSim.
 
 **9.1.4 Temas.** O professor define um **tema padrão** para suas aulas, e cada pessoa pode ter
 o seu. Modelo em camadas, em que a mais específica vence:
@@ -753,7 +753,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L4b | **Editor visual de equações próprio** sobre o KaTeX/SVG: modelo de árvore de equação ⇄ LaTeX, estruturas básicas, campos preenchíveis, cursor e seleção, navegação por teclado, alternância visual ⇄ LaTeX, macros do EEVL, carga sob demanda; auditoria de licença antes de reaproveitar qualquer código; comparação com o MathLive como referência de desenvolvimento. Pode se dividir em várias PRs (modelo e conversão; renderização e cursor; paleta e atalhos) | L4 | Equações do corpus de EE (L0) editáveis só com o teclado e só com o mouse; LaTeX gravado canônico e idêntico após ida e volta; a IA lê e escreve o mesmo LaTeX; **zero violações de CSP**; funciona num palco escalado; entrada por toque | Esforço maior que o previsto (cursor, seleção e acessibilidade); divergências com o LaTeX real | Ida e volta LaTeX ⇄ árvore; casos inválidos e comandos desconhecidos preservados; teste de navegador sob a CSP do EEVL; teste de teclado; teste em palco escalado; comparação com o MathLive só em desenvolvimento |
 | L4c | **Recorte e máscaras** de imagens, SVG e figuras (retangular e por formas geométricas, não destrutivo), com exportação em miniaturas e PDF | L2, L4 | Recortar uma imagem por retângulo, elipse e polígono e reajustar depois; original intacto; recorte presente nas miniaturas e na impressão; sem violações de CSP | Atributos SVG sob a CSP; ponteiro e máscara em quadros vivos | Testes de modelo do recorte; teste de navegador sob a CSP; comparação visual das miniaturas |
 | L5 | **Primeiro miniaplicativo incorporado** e a **ferramenta Inserir simulador** (galeria, integral ou parte, nível de interação, sessão, instantâneo), contrato de montagem, níveis de interação, suspensão/retomada, liberação de recursos | L3, L4 | Aula com o miniaplicativo inserido pela ferramenta, sem programar; navegar e voltar preserva o estado; fora da tela não consome CPU; instantâneo disponível | Contrato errado generalizado cedo | Testes do ciclo de vida; verificação de vazamentos |
-| L6 | **Fast Sim incorporado** (circuito e gráficos como quadros) | L5 | Slide com circuito, equações e formas de onda; só o Canvas, sem cabeçalho | Refatoração do Fast Sim | Regressão do Fast Sim + teste de navegador |
+| L6 | **FastSim incorporado** (circuito e gráficos como quadros) | L5 | Slide com circuito, equações e formas de onda; só o Canvas, sem cabeçalho | Refatoração do FastSim | Regressão do FastSim + teste de navegador |
 | L7 | **EEVL Scripts parcial** (editor de código, workspace, uma figura) | L5 | Quadros independentes do Scripts; código executa pelo caminho seguro | Foco/teclado do editor | Regressão do Scripts + testes de foco |
 | L8 | **Sessões compartilhadas e comunicação** (gerenciador de sessões, vistas vinculadas, linha de base × alterações, restauração) | L6, L7 | Exemplo do buck em 4 slides funciona; fechar/descarregar uma vista não encerra a sessão; restaurar volta à linha de base | Escopo; condições de corrida | Testes do gerenciador (unidade); cenário de navegador |
 | L9 | **Modo apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores |
@@ -774,7 +774,7 @@ prazo neste documento.
 | **M0. Viabilidade** | L0 | Perguntas em aberto das seções 3, 6.4 e 8 respondidas com evidência; decisão A × B registrada |
 | **M1. Aula estática** | L1, L2, L2b, L3, L4, L4c | Criar, temar, recortar figuras, salvar e **apresentar** uma aula com texto, LaTeX digitado, imagens e formas |
 | **M2. Equações** | L4b | Editor visual de equações próprio, com LaTeX guardado |
-| **M3. Primeiro simulador** | L5, L6 | Inserir um miniaplicativo e depois o Fast Sim, por parte, num slide |
+| **M3. Primeiro simulador** | L5, L6 | Inserir um miniaplicativo e depois o FastSim, por parte, num slide |
 | **M4. Aula integrada** | L7, L8, L9 | EEVL Scripts parcial; sessões compartilhadas entre slides; modo apresentador e anotações com quadros vivos |
 | **M5. Distribuição e avaliação** | L10, L11 | Download em HTML (completo e leve), offline, PDF estático, exercícios com verificação automática |
 | **M6. IA e ampliações** | L12, futuro | Autoria assistida por IA; Canvas infinito, mestres, tabelas |
@@ -788,8 +788,8 @@ de **[Proposta]** para **[Verificado]** com evidência.
 
 | Aula | Valida |
 |---|---|
-| Eletrônica de potência — **conversor Buck**: circuito, equações, parâmetros, gráficos | Sessão compartilhada entre quadros; Fast Sim; LaTeX; restauração |
-| **Controle digital**: projeto do controlador no EEVL Scripts e validação no Fast Sim | Comunicação entre quadros (script → simulação → gráfico) |
+| Eletrônica de potência — **conversor Buck**: circuito, equações, parâmetros, gráficos | Sessão compartilhada entre quadros; FastSim; LaTeX; restauração |
+| **Controle digital**: projeto do controlador no EEVL Scripts e validação no FastSim | Comunicação entre quadros (script → simulação → gráfico) |
 | Eletrônica analógica — **laboratório interativo de FET** | Incorporação integral; nível "parâmetros e execução" |
 | Sistemas elétricos de potência — **diagrama unifilar, falta trifásica e estabilidade transitória** | Aplicativo ainda inexistente: depende do futuro app de SEP; valida a abstração |
 
@@ -807,7 +807,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 5. Prioridade do **Canvas infinito** (posterior ao modelo de slides?).
 6. Se o Lecture ficará na **plataforma principal** ou terá catálogo próprio (a PR atual não altera o catálogo).
 7. Política para **vídeos** (vinculados, tamanho máximo) e para **recursos de terceiros** em aulas distribuídas.
-8. Quais aplicativos serão **os primeiros** a oferecer o modo de montagem (sugestão: Fast Sim, por já ter núcleo e Worker).
+8. Quais aplicativos serão **os primeiros** a oferecer o modo de montagem (sugestão: FastSim, por já ter núcleo e Worker).
 9. **Editor de equações: decidido** em 19/12/2026 — editor próprio sobre o KaTeX/SVG, reaproveitando e validando com o que for bom de outros (seção 7.2). Resta definir o escopo inicial e se haverá toque e teclado virtual na primeira versão.
 10. Confirmar que **LaTeX é o formato guardado** para equações, com um conjunto de macros do EEVL a definir.
 11. **Temas:** confirmar o modelo em camadas (9.1.4), se o tema do professor é distribuído com a aula, e o conjunto inicial de temas.

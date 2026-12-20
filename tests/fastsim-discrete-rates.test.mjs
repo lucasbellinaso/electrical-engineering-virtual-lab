@@ -1,4 +1,4 @@
-// Tempo discreto e múltiplas taxas no Fast Sim (docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"): taxa de cada sinal na compilação
+// Tempo discreto e múltiplas taxas no FastSim (docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"): taxa de cada sinal na compilação
 // (herança pelos blocos puros), agenda com offset, registro só das amostras (tempo próprio, independente da decimação), `x`/`x_t` no post,
 // ordem determinística em instantes coincidentes e o gráfico em pontos.
 import test from 'node:test';

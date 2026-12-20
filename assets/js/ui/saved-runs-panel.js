@@ -1,6 +1,6 @@
 // Small list of saved runs: a checkbox per run to overlay it on the plots, rename, remove, "clear all". No innerHTML. Generic (the page
 // supplies the store from saved-runs.js, the strings and what to do when the selection changes).
-// `selectable: false` hides the checkboxes (Fast Sim: the Compare tab picks the runs shown). createSavedRunsPanel({host, store, tr, onSelect, selectable}) -> {render(), selected(): number[], setSelected(ids)}
+// `selectable: false` hides the checkboxes (FastSim: the Compare tab picks the runs shown). createSavedRunsPanel({host, store, tr, onSelect, selectable}) -> {render(), selected(): number[], setSelected(ids)}
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const mb = (b) => (b / 1048576 < 0.1 ? '<0.1' : (b / 1048576).toFixed(1)) + ' MB';
 

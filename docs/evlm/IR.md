@@ -1,7 +1,7 @@
 # Representação intermediária do `.evlm` (IR)
 
 `expandEvlm(texto, {lang, engine, values})` (`assets/js/evlm/expand.js`) valida o modelo e, sem erros, o expande numa representação
-plana em JSON, que não depende de nenhum simulador. Um motor (o Fast Sim, na PR 6c) a compila; o editor desenha a partir dela; uma IA pode
+plana em JSON, que não depende de nenhum simulador. Um motor (o FastSim, na PR 6c) a compila; o editor desenha a partir dela; uma IA pode
 lê-la para conferir o que o modelo significa. `values` troca o valor de parâmetros do modelo principal (uma variante, um número de fases);
 o modelo é validado com esses valores, então `{N: 3.5}`, `{N: 20}` acima de `max` ou `{method: 'inexistente'}` não expandem.
 

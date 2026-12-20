@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createRegistry} from '../assets/js/editor/document.js';
 import {fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
 
-test('Fast Sim R, L, C: the symbol styles of EEVL Spice plus the series RL / RC drawings, default first, workspace value stays the first parameter', () => {
+test('FastSim R, L, C: the symbol styles of EEVL Spice plus the series RL / RC drawings, default first, workspace value stays the first parameter', () => {
   const registry = createRegistry([fastsimDomain]);
   const styles = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized', 'series-rc'], inductor: ['air-core', 'iron-core', 'series-rl']};
   for (const [type, options] of Object.entries(styles)) {
@@ -14,7 +14,7 @@ test('Fast Sim R, L, C: the symbol styles of EEVL Spice plus the series RL / RC 
   }
 });
 
-test('Fast Sim diode: the symbol styles of the EEVL Spice diode (without the BV-based automatic one), default first', async () => {
+test('FastSim diode: the symbol styles of the EEVL Spice diode (without the BV-based automatic one), default first', async () => {
   const registry = createRegistry([fastsimDomain]), d = registry.getType('diode');
   assert.deepEqual(d.params.symbolStyle.options, ['standard-diode', 'schottky', 'zener', 'tvs']);
   assert.equal(d.params.symbolStyle.default, 'standard-diode');

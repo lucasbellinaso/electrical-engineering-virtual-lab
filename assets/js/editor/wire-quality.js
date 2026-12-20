@@ -1,5 +1,5 @@
 // Legibility checks of the wires of an editor state (pure functions; no DOM, no domain knowledge). Shared by the automatic placement / routing
-// (to score candidates) and by tests/editor-wire-quality.test.mjs (over every Spice and Fast Sim example).
+// (to score candidates) and by tests/editor-wire-quality.test.mjs (over every Spice and FastSim example).
 //
 // What is measured (all in px of the editor grid; `bodyOf(component)` gives the drawn body {x,y,w,h} in absolute coordinates):
 //  - throughBody:   a wire segment that runs through the body of a component, or within `touch` px of it (a wire along the edge of a capacitor

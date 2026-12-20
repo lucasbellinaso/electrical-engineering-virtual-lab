@@ -1,7 +1,7 @@
 {
   "en": {
     "title": "C → Wasm compiler (black-box controller)",
-    "intro": "Compile a C controller to a .wasm module that follows the Fast Sim black-box contract, optionally strip its names, and download it. Everything runs in your browser.",
+    "intro": "Compile a C controller to a .wasm module that follows the FastSim black-box contract, optionally strip its names, and download it. Everything runs in your browser.",
     "privacy": "Your C source never leaves this page: it is not uploaded and not saved in the browser. Only the compiler, and the Binaryen tool when you choose “strip”, are downloaded.",
     "step1": "1. Project files",
     "openFolder": "Open folder…",
@@ -50,7 +50,7 @@
     "problem-invalid-module": "Not a valid WebAssembly module.",
     "problem-missing-export": "Missing export: {name}.",
     "problem-missing-memory": "The module does not export its memory.",
-    "problem-has-imports": "The module has imports ({name}); the Fast Sim does not provide any.",
+    "problem-has-imports": "The module has imports ({name}); the FastSim does not provide any.",
     "problem-has-start": "The module has a start function; it would run code at load time.",
     "download": "Download .wasm",
     "verifyTitle": "Check equivalence",
@@ -72,7 +72,7 @@
   },
   "pt-BR": {
     "title": "Compilador C → Wasm (controlador caixa-preta)",
-    "intro": "Compile um controlador em C para um módulo .wasm que segue o contrato caixa-preta do Fast Sim, remova os nomes se quiser e baixe o resultado. Tudo roda no seu navegador.",
+    "intro": "Compile um controlador em C para um módulo .wasm que segue o contrato caixa-preta do FastSim, remova os nomes se quiser e baixe o resultado. Tudo roda no seu navegador.",
     "privacy": "O seu código C não sai desta página: não é enviado nem guardado no navegador. Só o compilador e, ao escolher “strip”, a ferramenta Binaryen são baixados.",
     "step1": "1. Arquivos do projeto",
     "openFolder": "Abrir pasta…",
@@ -121,7 +121,7 @@
     "problem-invalid-module": "Não é um módulo WebAssembly válido.",
     "problem-missing-export": "Falta o export: {name}.",
     "problem-missing-memory": "O módulo não exporta a própria memória.",
-    "problem-has-imports": "O módulo tem imports ({name}); o Fast Sim não fornece nenhum.",
+    "problem-has-imports": "O módulo tem imports ({name}); o FastSim não fornece nenhum.",
     "problem-has-start": "O módulo tem função de início; ela executaria código ao carregar.",
     "download": "Baixar .wasm",
     "verifyTitle": "Conferir equivalência",
@@ -143,7 +143,7 @@
   },
   "es": {
     "title": "Compilador C → Wasm (controlador caja negra)",
-    "intro": "Compila un controlador en C a un módulo .wasm que sigue el contrato caja negra del Fast Sim, quita los nombres si quieres y descarga el resultado. Todo se ejecuta en tu navegador.",
+    "intro": "Compila un controlador en C a un módulo .wasm que sigue el contrato caja negra del FastSim, quita los nombres si quieres y descarga el resultado. Todo se ejecuta en tu navegador.",
     "privacy": "Tu código C no sale de esta página: no se envía ni se guarda en el navegador. Solo se descargan el compilador y, al elegir “strip”, la herramienta Binaryen.",
     "step1": "1. Archivos del proyecto",
     "openFolder": "Abrir carpeta…",
@@ -192,7 +192,7 @@
     "problem-invalid-module": "No es un módulo WebAssembly válido.",
     "problem-missing-export": "Falta el export: {name}.",
     "problem-missing-memory": "El módulo no exporta su memoria.",
-    "problem-has-imports": "El módulo tiene imports ({name}); el Fast Sim no proporciona ninguno.",
+    "problem-has-imports": "El módulo tiene imports ({name}); el FastSim no proporciona ninguno.",
     "problem-has-start": "El módulo tiene función de inicio; ejecutaría código al cargar.",
     "download": "Descargar .wasm",
     "verifyTitle": "Comprobar equivalencia",

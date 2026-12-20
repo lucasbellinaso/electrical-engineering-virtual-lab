@@ -16,7 +16,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js?v=1.1.183';
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName, METER_SIGNAL_PORT } from './model.js';
 import { buildDiagram } from './netlist-diagram.js';
-import { createFastsimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
+import { createFastSimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
 import { POWER_METER_PORT_PARAMS, POWER_SPLIT_PORT_PARAMS, HARMONIC_METER_PORT_PARAMS, RMS_MEAN_PORT_PARAMS, PLL_PORT_PARAMS } from './measure-pins.js';
 
 const DESC = FASTSIM_MODEL_TYPES;   // the engine's voltage sensor (canonical voltmeter), not the editor voltmeter
@@ -880,7 +880,7 @@ function assemble(P, M, lib, isRoot) {
   if (Object.keys(layout).length) out.layout = layout;
   if (M.wiring && (M.wiring.wires.length || M.wiring.labels.length || M.wiring.junctions.length)) out.wiring = M.wiring;
   if (M.drawings) {
-    const drawingRegistry = createFastsimRegistry();
+    const drawingRegistry = createFastSimRegistry();
     const used = new Set([...ids, ...(M.wiring?.labels ?? []).map((label) => label.id)]);
     out.drawings = [];
     for (const {component, at, end} of M.drawings) {
@@ -1130,7 +1130,7 @@ function printOne(m, reg, subs, { key, isRoot, wires = false }) {
 /** Model JSON -> text (diagram models print the netlist derived from their connectivity plus a `layout` section; wires only with `{wires: true}`). */
 export function printModelText(model, opts = {}) {
   const subs = model.submodels ?? {};
-  const reg = createFastsimRegistry(subs);
+  const reg = createFastSimRegistry(subs);
   const wires = !!opts.wires;
   const lines = printOne(model, reg, subs, { key: null, isRoot: true, wires });
   for (const [k, s] of Object.entries(subs)) lines.push('', ...printOne(s, reg, subs, { key: k, isRoot: false, wires }));
@@ -1234,7 +1234,7 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
   const fresh = clone(P);
   const old = model ? clone(model) : null;
   const subsOld = old?.submodels ?? {};
-  const regOld = createFastsimRegistry(subsOld);
+  const regOld = createFastSimRegistry(subsOld);
   let topologyChanged = false, changes = 0, allPatched = true, failed = false;
   const layout = { placed: 0, netsRouted: 0, labelsAdded: 0 };
   const subsNew = fresh.submodels ?? {};
@@ -1250,7 +1250,7 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
       used.add(id);
       components.push(id === drawing.id ? drawing : {...drawing, id});
     }
-    regNew ??= createFastsimRegistry(subsNew);
+    regNew ??= createFastSimRegistry(subsNew);
     return fromJSON({...diagram, components}, regNew).toJSON();
   };
   const rebuild = (dst, src, where) => {

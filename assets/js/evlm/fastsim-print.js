@@ -1,7 +1,7 @@
 /**
- * A new .evlm document from a Fast Sim model (docs/evlm/PLANO.md, PR 6b.4):
+ * A new .evlm document from a FastSim model (docs/evlm/PLANO.md, PR 6b.4):
  *
- *   printEvlmModel(model) -> {text, notes}   Fast Sim model (diagram or netlist form) -> .evlm text, formatted, with layout, wires,
+ *   printEvlmModel(model) -> {text, notes}   FastSim model (diagram or netlist form) -> .evlm text, formatted, with layout, wires,
  *                                            labels and drawings
  *
  * Only for a model that has no text yet: one opened from a .json file, a new model, the conversion of an example. A model opened from
@@ -14,7 +14,7 @@ import { formatEvlm, formatExpr } from './format.js';
 import { portSpecs, toNetlist, STRING_PARAMS } from '../fastsim/model.js';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
-import { createFastsimRegistry, subKeyOf, fmtValue } from '../fastsim/submodel.js';
+import { createFastSimRegistry, subKeyOf, fmtValue } from '../fastsim/submodel.js';
 import { DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor, isDrawingType } from '../editor/drawing.js?v=1.1.183';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -33,7 +33,7 @@ const LANGS = { 'pt-BR': 'pt_BR', en: 'en', es: 'es' };
 const GROUND_TYPES = new Set(['ground', 'mech_ground', 'thermal_ground']);
 
 /* ======================================================================================================
- *  Fast Sim model -> .evlm
+ *  FastSim model -> .evlm
  * ==================================================================================================== */
 export const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 /** A free name as a .evlm identifier, unique in `used`. */
@@ -63,7 +63,7 @@ const place = (p) => [`x=${num(p.x)}`, `y=${num(p.y)}`, ...(p.rotation ? [`rot=$
 
 /** Netlist of a model with readable nets: ground nets are gnd, then port names, labels and named meters; the rest n1, n2... */
 function readableNetlist(model, subs) {
-  const reg = createFastsimRegistry(subs);
+  const reg = createFastSimRegistry(subs);
   const nl = toNetlist(model, reg);
   const wanted = new Map(), grounds = new Set();
   for (const c of nl.components) if (GROUND_TYPES.has(c.type)) for (const n of Object.values(c.ports)) grounds.add(String(n));
@@ -271,7 +271,7 @@ export function modelLines(model, { key, isRoot, subs, notes, depth }) {
   return L;
 }
 
-/** Fast Sim model -> .evlm text. Returns {text, notes} (`notes`: names changed to fit the language). */
+/** FastSim model -> .evlm text. Returns {text, notes} (`notes`: names changed to fit the language). */
 export function printEvlmModel(model) {
   const notes = [];
   const subs = isObj(model.submodels) ? model.submodels : {};

@@ -1,4 +1,4 @@
-// Fast Sim · página de ajuda dos componentes. Monta tudo no navegador a partir de
+// FastSim · página de ajuda dos componentes. Monta tudo no navegador a partir de
 // assets/js/help/components/fastsim/ (index.json e <tipo>.<idioma>.json) e, para unidade, valor padrão e opções, do descritor
 // do componente (domains/fastsim.js): o texto escrito só explica. Equações em LaTeX (KaTeX local) e tutoriais das funções do
 // aplicativo (assets/js/help/tutorials/fastsim/) entram na mesma página. A casca (busca, idioma, copiar, menu) é a do EEVL Scripts,

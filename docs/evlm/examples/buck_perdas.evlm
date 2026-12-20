@@ -8,7 +8,7 @@ evlm 1
 %   r = simulate('buck_perdas.evlm', table2struct(Entradas(k, :)));
 %   Perda = mean(r.signals.Q1_Ploss(r.t >= 10e-3) + r.signals.D1_Ploss(r.t >= 10e-3));   % janela de regime: t >= 10 ms
 %
-% As perdas gravadas são a média por passo térmico (thermalDecimation·dt = 0,1 ms) do modelo do Fast Sim (docs/FAST-SIM.md): condução
+% As perdas gravadas são a média por passo térmico (thermalDecimation·dt = 0,1 ms) do modelo do FastSim (docs/FAST-SIM.md): condução
 % (Vce0·i + rce·i² ou Ron·i²), energias de comutação Eon, Eoff e Err escaladas por v/Vref e i/Iref e o diodo do ramo livre. A junção
 % do interruptor e a do diodo dividem o mesmo dissipador. Os valores dos dispositivos são ilustrativos, não de uma folha de dados.
 model buck_perdas

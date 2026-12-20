@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The .evlm on the command line (docs/evlm/PLANO.md, step 9): the same compiler, Fast Sim runner and check evaluator as the page and the
+// The .evlm on the command line (docs/evlm/PLANO.md, step 9): the same compiler, FastSim runner and check evaluator as the page and the
 // AI Connection (assets/js/evlm/tools.js).
 //
 //   node scripts/evlm.mjs validate <file.evlm>...           problems of each file; fails when one has an error
@@ -79,7 +79,7 @@ async function main() {
         if (o.json) console.log(JSON.stringify({ file, ...r }));
         else {
           for (const p of r.problems) console.log(`${file}:${where(p)}: ${p.severity === 'error' ? 'error' : 'warning'} ${p.code}: ${p.message}`);
-          console.log(`${file}: ${r.ok ? 'ok' : 'errors'}${r.ok && !r.canSimulate ? ' (the Fast Sim does not run all of it yet)' : ''}`);
+          console.log(`${file}: ${r.ok ? 'ok' : 'errors'}${r.ok && !r.canSimulate ? ' (the FastSim does not run all of it yet)' : ''}`);
         }
         if (!r.ok) worst = Math.max(worst, 1);
       } else if (o.command === 'simulate') {

@@ -1,0 +1,73 @@
+// Beta publication of FastSim (docs/FASTSIM-RELEASE-READINESS.md): catalogue entry, offline package, page metadata, product name,
+// translations and the pieces the real-browser release checks (scripts/check-fastsim-*-browser.mjs) depend on.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { EXAMPLES } from '../experiments/fast-sim/examples.js';
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const json = (p) => JSON.parse(read(p));
+const catalog = json('data/simulators.json');
+const entry = catalog.find((e) => e.id === 'fast-sim');
+const LANGS = ['pt-BR', 'en', 'es'];
+
+test('catálogo: EEVL FastSim, Beta, disponível, nível de validação experimental sem extrapolar', () => {
+  assert.ok(entry, 'entrada fast-sim');
+  assert.equal(entry.status, 'available');
+  assert.match(entry.version, /^beta-\d{4}-\d{2}-\d{2}$/);
+  assert.equal(entry.path, 'experiments/fast-sim/index.html');
+  assert.ok(existsSync(new URL(`../${entry.path}`, import.meta.url)));
+  for (const l of LANGS) {
+    assert.equal(entry.title[l], 'EEVL FastSim');
+    assert.ok(entry.description[l].length > 120, `descrição ${l}`);
+    assert.ok(entry.keywords[l].length >= 5, `palavras-chave ${l}`);
+  }
+  assert.deepEqual([...entry.languages].sort(), [...LANGS].sort());
+  assert.deepEqual(entry.validation, ['experimental']);
+  assert.ok(json('data/categories.json').some((c) => c.id === entry.category));
+  assert.ok(!catalog.some((e) => /spice/i.test(e.id) && e.status === 'available' && /circuit-editor/.test(e.path)), 'o EEVL Spice não é promovido junto');
+});
+
+test('miniatura: SVG no padrão dos outros aplicativos (viewBox 480×230, fundo claro, traço azul-petróleo)', () => {
+  const svg = read(entry.thumbnail);
+  assert.match(svg, /viewBox="0 0 480 230"/);
+  assert.match(svg, /fill="#edf4f8"/);
+  assert.match(svg, /stroke="#17364b" stroke-width="4"/);
+  assert.doesNotMatch(svg, /<script|<image|href=/i);
+});
+
+test('pacote offline: o FastSim é um simulador do catálogo (um só pacote), com Worker, locales, compilador C e exemplos', () => {
+  const m = json('data/offline-manifest.json');
+  assert.ok(m.simulators['fast-sim'] && !m.integrations['fast-sim']);
+  const files = new Set(m.simulators['fast-sim'].files);
+  for (const f of ['experiments/fast-sim/app.js', 'experiments/fast-sim/locales.json', 'experiments/fast-sim/help.html', 'assets/js/fastsim/sim-worker.js',
+    'assets/vendor/plotly-2.35.2.min.js', 'assets/js/offline.js', 'experiments/fast-sim/examples/rl-pi.evlm'])
+    assert.ok(files.has(f), f);
+  for (const ex of EXAMPLES) assert.ok(files.has(`experiments/fast-sim/${ex.path}`), ex.path);
+  assert.ok([...files].some((f) => f.startsWith('assets/vendor/wcc/')), 'compilador C (WASM)');
+});
+
+test('página: noindex e identificação experimental mantidas; nome do produto escrito FastSim em todo texto de interface', () => {
+  const html = read('experiments/fast-sim/index.html');
+  assert.match(html, /<meta name="robots" content="noindex">/);
+  assert.match(html, /<title>EEVL FastSim \(experimental\)<\/title>/);
+  for (const f of ['experiments/fast-sim/locales.json', 'experiments/fast-sim/help-locales.json', 'experiments/fast-sim/index.html', 'experiments/fast-sim/help.html'])
+    assert.doesNotMatch(read(f), /Fast Sim|Fastsim|Fast-Sim/, f);
+  assert.doesNotMatch(read('data/simulators.json'), /Fast Sim|Fastsim/);
+});
+
+test('traduções: pt-BR, en e es têm as mesmas chaves; nenhum exemplo fica sem nome', () => {
+  for (const f of ['experiments/fast-sim/locales.json', 'experiments/fast-sim/help-locales.json']) {
+    const d = json(f), base = Object.keys(d.en).sort();
+    for (const l of LANGS) assert.deepEqual(Object.keys(d[l]).sort(), base, `${f} ${l}`);
+    for (const l of LANGS) for (const k of base) assert.equal(typeof d[l][k], 'string', `${f} ${l}.${k}`);
+  }
+  const loc = json('experiments/fast-sim/locales.json');
+  for (const l of LANGS) for (const ex of EXAMPLES) assert.ok(loc[l][`example.name.${ex.id}`], `${l} example.name.${ex.id}`);
+});
+
+test('a simulação não depende de uma sonda HEAD ao Worker: o service worker offline só responde GET', () => {
+  const app = read('experiments/fast-sim/app.js');
+  assert.doesNotMatch(app, /method: 'HEAD'/);
+  assert.match(read('service-worker.js'), /request\.method!=='GET'/);
+});

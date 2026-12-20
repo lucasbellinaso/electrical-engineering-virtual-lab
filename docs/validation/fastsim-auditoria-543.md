@@ -1,8 +1,8 @@
-# Fast Sim: fechamento técnico da auditoria #543
+# FastSim: fechamento técnico da auditoria #543
 
 Documento de fechamento da [PR #543](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/543) (proposta
 `docs/validation/fastsim-componentes.md`, commit `a7a27dfb` do ramo `docs/fastsim-componentes-validacao`, que permanece como registro
-histórico dos achados originais). Segue os critérios de [VALIDATION.md](../VALIDATION.md). Escopo: quatro questões de componentes do Fast Sim. A
+histórico dos achados originais). Segue os critérios de [VALIDATION.md](../VALIDATION.md). Escopo: quatro questões de componentes do FastSim. A
 auditoria [#316](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/316) (acionamento, comutação, precisão numérica) e a
 [PR #538](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/538) (diodos de bypass fotovoltaicos) são tratadas à parte e
 **não são declaradas resolvidas aqui**.
@@ -172,7 +172,7 @@ Legenda: **A** atendido e validado; **P** parcialmente atendido; **N/A** não ap
 - **Arquivos gerados:** catálogo `.evlm` regenerado por `scripts/build-evlm-catalog.mjs` (a opção `measure` ganhou duas escolhas); `VERSION` do service worker
   é carimbado pelo fluxo de trabalho, não à mão.
 - **Testes de navegador:** o Edge local encerra ao ser iniciado pelos scripts de verificação, e os trabalhos de navegador da CI são ignorados pelo filtro de
-  caminhos deste PR; a verificação foi feita abrindo o Fast Sim no navegador do aplicativo e inspecionando o indutor (opções e rótulos em pt-BR).
+  caminhos deste PR; a verificação foi feita abrindo o FastSim no navegador do aplicativo e inspecionando o indutor (opções e rótulos em pt-BR).
 - **Suíte local:** em Windows com CRLF, `citation` e os testes `evlm-*` falham também em `origin/main` limpa; a CI (Linux) é a referência.
 
 ## 6. O que mudou no código nesta PR (além de testes e documentos)
@@ -188,7 +188,7 @@ Legenda: **A** atendido e validado; **P** parcialmente atendido; **N/A** não ap
 - Erros de expressão com identificador indefinido nomeiam o identificador e a linha do script, não a instância e o parâmetro (infraestrutura de avaliação).
 - Um texto vazio (`''`) em `rser`/`rpar` num modelo JSON é recusado pelo avaliador de entrada do runner (o editor, o núcleo e o `.evlm` tratam o valor ausente como "nenhuma").
 - `Err` do diodo antiparalelo e a comutação com carga indutiva não foram verificados com referência externa; sem comparação externa (SPICE/PLECS) dos exemplos de inversor.
-- A chave de tradução `inspector.idealSymbolHint` aparece sem tradução no inspetor do indutor do Fast Sim (pré-existente, não corrigida nesta PR).
+- A chave de tradução `inspector.idealSymbolHint` aparece sem tradução no inspetor do indutor do FastSim (pré-existente, não corrigida nesta PR).
 - A #316 e a #538 permanecem abertas em seus próprios escopos.
 
 ## 8. Parecer técnico

@@ -1,4 +1,4 @@
-// LaTeX labels inside the Fast Sim symbols: the text of every block is typeset with the shared KaTeX -> SVG infrastructure
+// LaTeX labels inside the FastSim symbols: the text of every block is typeset with the shared KaTeX -> SVG infrastructure
 // (assets/js/graphics/latex-svg.js, vector paths, trust:false, no HTML). Symbol renderers are synchronous, so each label is a <g>
 // holding a plain <text> fallback; once the math SVG exists (cached per source and size) it replaces the fallback, and the renderer
 // that runs next finds it in the cache and draws it at once. Outside a browser (tests) or when typesetting fails, the fallback stays.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-// O editor não tem harness de DOM em npm test; a verificação em navegador (desktop e celular, Fast Sim e Spice) é manual.
+// O editor não tem harness de DOM em npm test; a verificação em navegador (desktop e celular, FastSim e Spice) é manual.
 // Estes testes fixam o contrato: as ferramentas do item recém-desenhado aparecem também com a ferramenta de desenho ativa.
 const read = (f) => readFileSync(new URL(`../assets/js/editor/view/${f}`, import.meta.url), 'utf8');
 

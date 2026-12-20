@@ -1,4 +1,4 @@
-// "Submodels" section of the Model tab of Fast Sim (docs/FAST-SIM.md section 3): list of the model's submodels with open / rename / delete, creation of an
+// "Submodels" section of the Model tab of FastSim (docs/FAST-SIM.md section 3): list of the model's submodels with open / rename / delete, creation of an
 // empty submodel or from the current selection, and (inside a submodel) the external layout editor: symbol title and side / order of every port.
 // Pure DOM wiring: the page (app.js) owns the model and the editor and supplies the callbacks. No innerHTML.
 import {listSubPorts} from '../../assets/js/fastsim/submodel.js';

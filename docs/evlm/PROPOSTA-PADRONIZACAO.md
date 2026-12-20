@@ -1,6 +1,6 @@
 # Padronização da linguagem `.evlm`
 
-Estado: **sintaxe congelada como candidata à versão 1.0** em 19/12/2026 (seções 4, 5 e 7); o Fast Sim abre e salva `.evlm` 1.0 ([FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md)).
+Estado: **sintaxe congelada como candidata à versão 1.0** em 19/12/2026 (seções 4, 5 e 7); o FastSim abre e salva `.evlm` 1.0 ([FAST-SIM-TEXT.md](../FAST-SIM-TEXT.md)).
 A referência ([README.md](README.md)) e os exemplos ([examples/pll_lab.evlm](examples/pll_lab.evlm) e [examples/buck_isr.evlm](examples/buck_isr.evlm)) já estão escritos nesta forma, para ver o resultado inteiro.
 
 Objetivo: uma regra só para todo o arquivo, com a forma de chamada do Python onde ela ajuda, e o resto igual ao EEVL Scripts, que a
@@ -144,7 +144,7 @@ end
 O `.evlm` guarda o link como a pessoa colou; a conversão do Drive e do atalho `github:` é feita só na hora de baixar.
 
 #### Aviso de versão nova
-Ao abrir e antes de simular, o Fast Sim confere se cada referência que acompanha um ramo (`@main`) tem commit mais novo que o gravado:
+Ao abrir e antes de simular, o FastSim confere se cada referência que acompanha um ramo (`@main`) tem commit mais novo que o gravado:
 pela API do GitHub (o mesmo token, se for privado) ou, num link comum, pelo cabeçalho `ETag` e pelo hash. As consultas ficam guardadas
 por alguns minutos, para respeitar o limite de consultas da API. Se há versão nova, aparece uma faixa com o bloco que mudou, a mensagem
 do commit, o autor e a data, e quatro opções:
@@ -152,11 +152,11 @@ do commit, o autor e a data, e quatro opções:
 - **Atualizar:** passa a usar o commit novo e marca o arquivo como modificado (o `commit=` muda ao salvar).
 - **Manter a versão atual:** continua no commit gravado; a faixa não volta para esse mesmo commit.
 - **Ver mudanças:** abre o compare do GitHub entre os dois commits.
-- **Comparar versões:** simula com o commit gravado e com o novo e abre os dois resultados na aba **Comparar** do Fast Sim, sobrepostos
+- **Comparar versões:** simula com o commit gravado e com o novo e abre os dois resultados na aba **Comparar** do FastSim, sobrepostos
   e rotulados pelos hashes curtos, com os `checks` de cada um (✓ ou ✗). Assim dá para ver as duas simulações antes de decidir.
 
 #### Abrir um `.evlm` por link
-- **Fast Sim > Abrir > Abrir de link:** aceita os mesmos links (`https://...`, `github:dono/repo@versão/caminho`, Google Drive). Um
+- **FastSim > Abrir > Abrir de link:** aceita os mesmos links (`https://...`, `github:dono/repo@versão/caminho`, Google Drive). Um
   repositório privado usa o mesmo token e a mesma janela, pedida ao simular.
 - **Link direto para a aula:** `experiments/fast-sim/?model=<link>` abre o modelo ao carregar a página; o professor manda um link só.
   O endereço é mostrado antes de baixar de um site ainda não liberado, como nas bibliotecas.
@@ -173,7 +173,7 @@ dono/repositório, então o `.evlm` pode ser compartilhado sem expor nada.
 
 1. **Ao abrir:** nada é pedido. Um bloco cujo arquivo privado ainda não foi baixado aparece com um cadeado. Os pinos vêm da linha da
    instância na netlist e o símbolo da cópia guardada, se houver; senão, uma caixa simples.
-2. **Ao simular** (botão Simular do Fast Sim ou `simulate()` do EEVL Scripts), se falta o token daquele repositório, abre a janela
+2. **Ao simular** (botão Simular do FastSim ou `simulate()` do EEVL Scripts), se falta o token daquele repositório, abre a janela
    abaixo com um campo para colar. Com o token, a simulação continua de onde parou. Sem tela (EEVL Scripts rodando sem janela),
    `simulate()` termina com o mesmo texto como erro.
 3. **Sem permissão** (o GitHub responde 401 ou 404): a página diz que este token não lê aquele repositório e sugere pedir acesso ou
@@ -366,8 +366,8 @@ Mais adiante, três ferramentas para IAs: `evlm.catalog` (consultar componentes)
 
 ## 6. O que muda na implementação
 
-O plano, em PRs pequenas e na ordem, está em [PLANO.md](PLANO.md). O leitor e o impressor do Fast Sim
-([text-model.js](../../assets/js/fastsim/text-model.js)) passam a falar a forma nova; como o Fast Sim ainda é experimental, a forma
+O plano, em PRs pequenas e na ordem, está em [PLANO.md](PLANO.md). O leitor e o impressor do FastSim
+([text-model.js](../../assets/js/fastsim/text-model.js)) passam a falar a forma nova; como o FastSim ainda é experimental, a forma
 antiga deixa de ser lida. A PR #483 (salvar e abrir `.evlm` com fios, desenhos e análise) usa a forma antiga; ela pode entrar como está
 e ser convertida junto com o resto.
 
@@ -410,7 +410,7 @@ mudaria o leitor depois, e deixar o resto como extensão:
 | Seções `equations`, `events`, `initial`, `statemachine`, `domain` | Reservadas: lidas como texto, erro E114 "ainda não simulada" |
 
 Decisões que acompanham:
-- **O `.evlm` é independente do Fast Sim.** A especificação é da linguagem; cada motor diz o que suporta. Assim o mesmo modelo pode ir
+- **O `.evlm` é independente do FastSim.** A especificação é da linguagem; cada motor diz o que suporta. Assim o mesmo modelo pode ir
   para outros motores, e a linguagem pode chegar perto do Modelica sem ser redesenhada.
 - **Ordem de execução e transição entre taxas são regras do motor**, não da sintaxe: quando dois eventos coincidem, que valor é lido,
   atraso de cálculo e atualização no próximo período do PWM entram na especificação de cada motor.

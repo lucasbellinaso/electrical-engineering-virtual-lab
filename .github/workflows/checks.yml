@@ -110,7 +110,7 @@ jobs:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.browser), 'canvas')
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -122,6 +122,12 @@ jobs:
       - name: Verify shared canvas in Spice and FastSim
         timeout-minutes: 8
         run: node scripts/check-canvas-parity-browser.mjs
+      - name: Verify FastSim help page
+        timeout-minutes: 4
+        run: node scripts/check-help-browser.mjs
+      - name: Verify FastSim offline package (network off, every example simulates)
+        timeout-minutes: 8
+        run: node scripts/check-fastsim-offline-browser.mjs
 
   browser-scripts:
     name: EEVL Scripts in Chromium

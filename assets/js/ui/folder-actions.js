@@ -1,4 +1,4 @@
-// Ações sobre os itens da árvore de pastas (renomear, duplicar, excluir), iguais em EEVL Scripts, Fast Sim e EEVL Spice.
+// Ações sobre os itens da árvore de pastas (renomear, duplicar, excluir), iguais em EEVL Scripts, FastSim e EEVL Spice.
 // Infraestrutura compartilhada: não conhece formatos nem aplicativos. O painel passa o item (de listVisibleDirectory), o idioma e os
 // ganchos; este módulo faz a pergunta (prompt/confirm), chama assets/js/project-directory.js e devolve a mensagem de resultado.
 // Os textos são deste módulo (pt-BR, en, es) para que os três aplicativos digam exatamente o mesmo.

@@ -98,7 +98,7 @@ export function compareCatalog(input, result) {
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------------------------
- * Terminal curve of a module or array for the Fast Sim component (assets/js/fastsim, component `pv_generator`).
+ * Terminal curve of a module or array for the FastSim component (assets/js/fastsim, component `pv_generator`).
  * The same two models as the app, but I(V) for ANY terminal voltage (reverse and beyond Voc), not only the generator quadrant, so that a
  * converter can force the terminals. The array has `series` modules in series and `parallel` strings in parallel: V = series·v, I = parallel·i.
  * ------------------------------------------------------------------------------------------------------------------------------------- */

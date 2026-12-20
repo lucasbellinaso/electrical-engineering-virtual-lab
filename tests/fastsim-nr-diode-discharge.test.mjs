@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createNetwork } from '../assets/js/fastsim/network.js';
 
-// Descarga de um capacitor com resistência série (rser) sobre um diodo e um resistor não linear por partes (NR), no motor de rede do Fast Sim.
+// Descarga de um capacitor com resistência série (rser) sobre um diodo e um resistor não linear por partes (NR), no motor de rede do FastSim.
 // O diodo (Vf = 0,7 V) fica bloqueado enquanto a tensão no nó está abaixo de Vf. O NR tem três pontos (0; 0,69; 2 V) e portanto dois segmentos, com
 // vértice em 0,69 V. Em cada segmento j (i = s v + o) o nó satisfaz v = vc − R i, logo dvc/dt = −(s vc + o) / (C (1 + R s)): uma exponencial.
 // A solução analítica por trechos troca de segmento no instante em que v chega ao vértice. O motor é comparado a ela em instantes de fim de passo.
@@ -31,7 +31,7 @@ const elements = (v0) => [
   { id: 'D', kind: 'D', a: '1', b: '0', vf: VF, ron: 0.01, roff: 1e6 },
   { id: 'N', kind: 'NR', a: '1', b: '0', x: X, y: Y, gmin: 0 }
 ];
-/** Roda n passos de dt; devolve, por passo, o instante, vc, as saídas [iD, vD, iN, vN] (fim do passo) e o estado dos diodos. Como o motor do Fast Sim, avalia as saídas em t = 0. */
+/** Roda n passos de dt; devolve, por passo, o instante, vc, as saídas [iD, vD, iN, vN] (fim do passo) e o estado dos diodos. Como o motor do FastSim, avalia as saídas em t = 0. */
 function run(v0, dt, T, opts = {}) {
   const s = createNetwork({ elements: elements(v0) }).stepper(dt, opts), x = new Float64Array([v0]), out = new Float64Array(4), rows = [];
   s.output(x, [], out);

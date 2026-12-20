@@ -93,7 +93,7 @@ test('only one pin on the wire (component across it): nothing is removed', () =>
   assert.ok(sameNet(doc, [r1, 'b'], [r2, 'a']) && sameNet(doc, [r1, 'b'], [r3, 'a']));
 });
 
-test('Fast Sim: a resistor dropped on a wire takes the place of the piece under it; the voltmeter keeps it', () => {
+test('FastSim: a resistor dropped on a wire takes the place of the piece under it; the voltmeter keeps it', () => {
   const {doc, cs, r1, r2, y} = setup(fastsimDomain, 'fastsim', 'resistor', ['p', 'n']);
   const spec = placementOnLine(doc, cs, 'resistor', ['p', 'n'], 200, y);
   const id = insert(cs, {type: 'resistor', ...spec});
@@ -103,7 +103,7 @@ test('Fast Sim: a resistor dropped on a wire takes the place of the piece under 
   assert.equal(doc.registry.getType('resistor').across, undefined);
 });
 
-/** Fast Sim: two `type` components joined by a horizontal wire from left.`out` to right.`in`; returns the line y. */
+/** FastSim: two `type` components joined by a horizontal wire from left.`out` to right.`in`; returns the line y. */
 function fastLine(leftType, outPin, rightType, inPin) {
   const registry = createRegistry([fastsimDomain]);
   const doc = createDocument({domain: 'fastsim', registry}), cs = createCommandStack(doc);
@@ -121,7 +121,7 @@ for (const [label, line, type, ids] of [
   ['torque sensor on a shaft', ['friction', 'n', 'friction', 'p'], 'torque_sensor', ['p', 'n']],
   ['thermal resistor on a thermal wire', ['thermal_resistor', 'n', 'thermal_resistor', 'p'], 'thermal_resistor', ['p', 'n']]
 ]) {
-  test(`Fast Sim: ${label} takes the place of the piece of wire under it (one undo entry)`, () => {
+  test(`FastSim: ${label} takes the place of the piece of wire under it (one undo entry)`, () => {
     const {doc, cs, a, b, y} = fastLine(...line);
     const before = doc.state;
     const id = insert(cs, {type, ...placementOnLine(doc, cs, type, ids, 200, y)});
@@ -133,7 +133,7 @@ for (const [label, line, type, ids] of [
   });
 }
 
-test('Fast Sim: a sensor whose shaft pin and signal output both fall on a wire keeps the wire (pins of different kinds)', () => {
+test('FastSim: a sensor whose shaft pin and signal output both fall on a wire keeps the wire (pins of different kinds)', () => {
   const {doc, cs, a, b, y} = fastLine('friction', 'n', 'friction', 'p');
   insert(cs, {type: 'speed_sensor', ...placementOnLine(doc, cs, 'speed_sensor', ['p', 'w'], 200, y)});
   assert.ok(sameNet(doc, [a, 'n'], [b, 'p']), 'the shaft line is not cut');

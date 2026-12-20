@@ -1981,5 +1981,84 @@
       }
     ],
     "references": []
+  },
+  {
+    "id": "fast-sim",
+    "title": {
+      "en": "EEVL FastSim",
+      "pt-BR": "EEVL FastSim",
+      "es": "EEVL FastSim"
+    },
+    "description": {
+      "en": "Fast time-domain simulator for switched electrical systems, built for power electronics, drives and control. Draw circuits and block diagrams in a visual editor, combine them with discrete controllers, EEVL Scripts and Simple C Function blocks, and inspect waveforms, measurements and losses. Simplified models chosen for speed; it complements, and does not replace, a full SPICE simulation.",
+      "pt-BR": "Simulador rápido no domínio do tempo para sistemas elétricos chaveados, voltado a eletrônica de potência, acionamentos e controle. Desenhe circuitos e diagramas de blocos em um editor visual, combine-os com controladores discretos, EEVL Scripts e blocos Simple C Function e analise formas de onda, medições e perdas. Os modelos são simplificados em favor da velocidade; complementa, mas não substitui, uma simulação SPICE completa.",
+      "es": "Simulador rápido en el dominio del tiempo para sistemas eléctricos conmutados, orientado a electrónica de potencia, accionamientos y control. Dibuja circuitos y diagramas de bloques en un editor visual, combínalos con controladores discretos, EEVL Scripts y bloques Simple C Function, y analiza formas de onda, mediciones y pérdidas. Los modelos son simplificados en favor de la velocidad; complementa, pero no sustituye, una simulación SPICE completa."
+    },
+    "category": "power-electronics",
+    "keywords": {
+      "en": [
+        "FastSim",
+        "switching converters",
+        "power electronics",
+        "motor drives",
+        "discrete control",
+        "transformer",
+        "photovoltaic",
+        "rectifier",
+        "inverter"
+      ],
+      "pt-BR": [
+        "FastSim",
+        "conversores chaveados",
+        "eletrônica de potência",
+        "acionamentos de motores",
+        "controle discreto",
+        "transformador",
+        "fotovoltaico",
+        "retificador",
+        "inversor"
+      ],
+      "es": [
+        "FastSim",
+        "convertidores conmutados",
+        "electrónica de potencia",
+        "accionamientos de motores",
+        "control discreto",
+        "transformador",
+        "fotovoltaico",
+        "rectificador",
+        "inversor"
+      ]
+    },
+    "path": "experiments/fast-sim/index.html",
+    "offlineDependencies": [
+      "assets/js/fastsim/",
+      "assets/js/help/",
+      "assets/js/script/",
+      "assets/js/core/",
+      "assets/js/c-compiler/",
+      "assets/vendor/wcc/",
+      "assets/presenter/"
+    ],
+    "thumbnail": "assets/images/fast-sim.svg",
+    "authors": [
+      "Lucas Vizzotto Bellinaso"
+    ],
+    "contributors": [],
+    "version": "beta-2026-12-20",
+    "created": "2026-12-20",
+    "updated": "2026-12-20",
+    "difficulty": "advanced",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": []
   }
 ]

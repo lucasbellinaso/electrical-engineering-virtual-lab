@@ -5,7 +5,7 @@ import {buildIntegratorPanel} from './integrator-panel.js';
 import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
 import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
 import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/engineering-notation.js?v=1.1.183';
-// EEVL Fastsim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
+// EEVL FastSim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
 import {createDocument, fromJSON, emptyState, componentPorts, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
@@ -52,7 +52,7 @@ import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=
 import {fastSimOrigin} from '../../assets/js/fastsim/signal-origin.js?v=1.1.183';
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
-import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
+import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
 import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
@@ -116,7 +116,7 @@ const system = matchMedia('(prefers-color-scheme: dark)');
 const applyTheme = createThemeApplier(system);
 
 // ---------- diagram editor ----------
-const registry = createFastsimRegistry();
+const registry = createFastSimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
 let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
@@ -897,7 +897,7 @@ function showProblems(errors, warnings = []) {
   }
   box.hidden = !box.childElementCount;
 }
-/** The problems of an .evlm view in the Text tab: syntax and meaning errors, then warnings and what the Fast Sim does not run yet. */
+/** The problems of an .evlm view in the Text tab: syntax and meaning errors, then warnings and what the FastSim does not run yet. */
 function showViewProblems(v) {
   const p = v.problems;
   showProblems([...p.syntax, ...p.validation.filter((e) => e.severity === 'error')], [...p.validation.filter((e) => e.severity !== 'error'), ...p.engine]);
@@ -1091,7 +1091,7 @@ async function runSimulation() {
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   // a tab with an .evlm document runs what the document compiles to (assets/js/evlm/fastsim-run.js): the diagram's pending changes go into
-  // it first, and text not applied, a change that cannot be written, an error or a line the Fast Sim does not run yet stop Simulate with
+  // it first, and text not applied, a change that cannot be written, an error or a line the FastSim does not run yet stop Simulate with
   // the reason; an older model never runs in their place. A .json tab runs the editor's model.
   let m = buildModel();
   if (evlmDoc) {
@@ -1115,7 +1115,8 @@ async function runSimulation() {
   const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
 
   setRunning(true); say(tr('run.starting')); log(tr('run.starting'));
-  try { const head = await fetch(WORKER_URL, {method: 'HEAD', cache: 'no-cache'}); if (!head.ok) throw new Error(`HTTP ${head.status}`); }
+  // GET, not HEAD: the offline service worker answers GET only, and a HEAD probe made every run fail with the network off
+  try { const head = await fetch(WORKER_URL, {cache: 'no-cache'}); if (!head.ok) throw new Error(`HTTP ${head.status}`); await head.arrayBuffer(); }
   catch (e) { if (id !== runId) return; const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
   if (id !== runId) return;
   let w;

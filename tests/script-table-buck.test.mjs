@@ -1,5 +1,5 @@
 // Validação integrada do exemplo da proposta de tabelas (docs/PROPOSTA-SCRIPTS-TABLE.md, seção 4): um conversor buck REAL
-// (docs/evlm/examples/buck_perdas.evlm, simulado pelo Fast Sim) com a chave trocada por parâmetro de modelo (MOSFET × IGBT) em 20, 40
+// (docs/evlm/examples/buck_perdas.evlm, simulado pelo FastSim) com a chave trocada por parâmetro de modelo (MOSFET × IGBT) em 20, 40
 // e 80 kHz. Perdas médias em regime, temperatura de junção, filtro de Tj, ranking por perdas, for × parfor bit a bit nos dois modos e
 // exportação/reimportação do ranking em CSV. Referência independente: as fórmulas fechadas do buck em JavaScript puro (abaixo).
 import test from 'node:test';
@@ -82,7 +82,7 @@ test('seis casos (2 chaves × 3 frequências): for e parfor dão o mesmo resulta
   assert.equal(host.requests.length > 0, true, 'o parfor passou pelo executor');
 });
 
-test('perdas e Tj do Fast Sim contra as fórmulas fechadas do buck: erro relativo registrado (tolerância 10 %)', async () => {
+test('perdas e Tj do FastSim contra as fórmulas fechadas do buck: erro relativo registrado (tolerância 10 %)', async () => {
   const { debug: { s } } = await resultado();
   const medido = (n) => Array.from(s.env[n].re);
   const P = medido('Perda_W'), Pq = medido('Pq_W'), Pd = medido('Pd_W'), Tj = medido('Tmax_C');
@@ -95,7 +95,7 @@ test('perdas e Tj do Fast Sim contra as fórmulas fechadas do buck: erro relativ
     assert.ok(e.Pq < 0.25 && e.Pd < 0.10, `${tipo} ${f}: chave ${Pq[k]} vs ${ref.Pq}, diodo ${Pd[k]} vs ${ref.Pd}`);
     assert.ok(e.dTj < 0.10, `${tipo} ${f}: Tj ${Tj[k]} vs ${ref.Tj}`);
   });
-  console.log('buck: erros relativos do Fast Sim contra a referência fechada:\n' + erros.map((e) => `  ${e.tipo} ${e.f / 1e3} kHz: Ptotal ${(100 * e.P).toFixed(2)} %, Pchave ${(100 * e.Pq).toFixed(2)} %, Pdiodo ${(100 * e.Pd).toFixed(2)} %, elevação de Tj ${(100 * e.dTj).toFixed(2)} %`).join('\n'));
+  console.log('buck: erros relativos do FastSim contra a referência fechada:\n' + erros.map((e) => `  ${e.tipo} ${e.f / 1e3} kHz: Ptotal ${(100 * e.P).toFixed(2)} %, Pchave ${(100 * e.Pq).toFixed(2)} %, Pdiodo ${(100 * e.Pd).toFixed(2)} %, elevação de Tj ${(100 * e.dTj).toFixed(2)} %`).join('\n'));
   // monotonia física: mais frequência, mais perdas; o IGBT perde mais que o MOSFET deste exemplo em toda frequência
   for (const base of [0, 3]) assert.ok(P[base] < P[base + 1] && P[base + 1] < P[base + 2]);
   for (let i = 0; i < 3; i++) assert.ok(P[i] < P[i + 3]);

@@ -1,6 +1,6 @@
 // simulate e validate do EEVL Scripts (runtime/fn-evlm.js, translate/async.js, rt.callAsync): o mesmo núcleo da AI Connection e do
 // terminal (assets/js/evlm/run.js), com resultado em estruturas e todas as amostras gravadas. Os scripts rodam nos dois modos, com o
-// pedido atendido como a página atende (aqui pelo runModel do Node; na página pelo Worker do Fast Sim, exec/evlm-host.js).
+// pedido atendido como a página atende (aqui pelo runModel do Node; na página pelo Worker do FastSim, exec/evlm-host.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -127,7 +127,7 @@ export function buildSubPackage(submodels = {}) {
  * Registro do editor (mesma API de createRegistry) com os tipos do domínio `fastsim` e um tipo `sub.<chave>` por submodelo.
  * `setSubmodels(subs)` reconstrói o pacote dinâmico (o registro do editor não aceita redefinir tipos).
  */
-export function createFastsimRegistry(submodels = {}, extraPackages = []) {
+export function createFastSimRegistry(submodels = {}, extraPackages = []) {
   let inner, subs = submodels;
   const rebuild = () => { const pkg = buildSubPackage(subs); inner = createRegistry([fastsimDomain, ...(pkg ? [pkg] : []), ...extraPackages]); };
   rebuild();
@@ -191,7 +191,7 @@ export function reconcileDiagram(diagram, registry) {
 /** reconcileDiagram aplicado ao diagrama do modelo e ao de cada submodelo, recursivamente (cada submodelo vê a sua biblioteca, depois a dos pais; modifica `model` in place). */
 export function reconcileModel(model, outer = {}) {
   const lib = { ...outer, ...(model.submodels ?? {}) };
-  const registry = createFastsimRegistry(lib);
+  const registry = createFastSimRegistry(lib);
   if (model.diagram) model.diagram = reconcileDiagram(model.diagram, registry);
   for (const sub of Object.values(model.submodels ?? {})) {
     if (sub.submodels && Object.keys(sub.submodels).length) reconcileModel(sub, lib);
@@ -237,7 +237,7 @@ const PORT_COMP = { e: 'PE', m: 'PM', th: 'PH', in: 'PI', out: 'PO' };
 export function extractSubmodel({ diagram, selection, key, parent = {}, submodels = {} }) {
   if (!KEY_RE.test(key)) throw new Error(`chave de submodelo inválida '${key}'`);
   if (submodels[key]) throw new Error(`submodelo '${key}' já existe`);
-  const regOld = createFastsimRegistry(submodels);
+  const regOld = createFastSimRegistry(submodels);
   const st = clone(fromJSON(diagram, regOld).state);
   const S = new Set(selection);
   const inComps = st.components.filter((c) => S.has(c.id));
@@ -301,7 +301,7 @@ export function extractSubmodel({ diagram, selection, key, parent = {}, submodel
     return { name: names[i], dir, x };
   });
   for (const pd of portDefs) {
-    const prefix = PORT_COMP[pd.dir], type = 'port', t = (regOld.hasType(type) ? regOld : createFastsimRegistry()).getType(type), params = { name: pd.name, portKind: pd.dir };
+    const prefix = PORT_COMP[pd.dir], type = 'port', t = (regOld.hasType(type) ? regOld : createFastSimRegistry()).getType(type), params = { name: pd.name, portKind: pd.dir };
     const pinPorts = componentPorts(regOld, { type, params }), id = newId(prefix), pinOff = pinPorts[0].offset;
     const onRight = pd.dir === 'out';
     // pino do componente de porta no lado de fora do circuito: esquerda (entradas e físicas, espelhadas) ou direita (saídas)
@@ -338,7 +338,7 @@ export function extractSubmodel({ diagram, selection, key, parent = {}, submodel
     scripts: { init: '', functions: '', post: '' }, diagram: subDiagram, external, submodels: {},
   };
   /* instância no pai */
-  const regNew = createFastsimRegistry({ ...submodels, [key]: submodel });
+  const regNew = createFastSimRegistry({ ...submodels, [key]: submodel });
   const type = subTypeName(key), td = regNew.getType(type);
   const instId = (() => { let n = 1; const taken2 = new Set(st.components.map((c) => c.id)); while (taken2.has('X' + n)) n++; return 'X' + n; })();
   const inst = { id: instId, type, domainId: td.domainId, position: { x: cx, y: cy }, rotation: 0, mirror: false, params: { ...Object.fromEntries(Object.entries(td.params).map(([k, s]) => [k, s.default])), ...instParams } };

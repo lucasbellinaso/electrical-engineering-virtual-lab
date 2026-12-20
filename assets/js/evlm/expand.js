@@ -10,7 +10,7 @@
  *   - every pin mapped to a net, every net listing its endpoints with the pin kind (e, m, th, in, out);
  *   - the sample period of each block resolved: continuous, discrete (with its value), inherited from its discrete sources, or triggered;
  *   - library instances kept as references (the library is read in PR 14).
- * The IR is plain JSON: a simulator compiles it (the Fast Sim in PR 8), the editor draws from it, an AI can read it.
+ * The IR is plain JSON: a simulator compiles it (the FastSim in PR 8), the editor draws from it, an AI can read it.
  * @module evlm/expand
  */
 import { validateEvlm, validateMessage, tryEval } from './validate.js';

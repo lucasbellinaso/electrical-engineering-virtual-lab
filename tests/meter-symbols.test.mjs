@@ -1,5 +1,5 @@
-// Shared voltmeter of EEVL Spice and Fast Sim (editor/meter-symbols.js, editor/upright-text.js): geometry on the grid in the 8 orientations,
-// stable port ids, boxes that hold the upright texts, the SPICE signal output (OP / AC / tran) and the Fast Sim signal (output, named meters).
+// Shared voltmeter of EEVL Spice and FastSim (editor/meter-symbols.js, editor/upright-text.js): geometry on the grid in the 8 orientations,
+// stable port ids, boxes that hold the upright texts, the SPICE signal output (OP / AC / tran) and the FastSim signal (output, named meters).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync, mkdtempSync, rmSync} from 'node:fs';
@@ -22,7 +22,7 @@ import {runModel} from '../assets/js/fastsim/runner.js';
 import {parseModelText, printModelText} from '../assets/js/fastsim/text-model.js';
 import { makeLoader } from './helpers/harness.mjs';
 
-// Fast Sim scripts run through a module loader (as tests/fastsim-components.test.mjs): files in a temporary folder
+// FastSim scripts run through a module loader (as tests/fastsim-components.test.mjs): files in a temporary folder
 const dir = mkdtempSync(join(tmpdir(), 'eevl-meter-'));
 const loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
@@ -216,7 +216,7 @@ test('SPICE signal output: V(out) = V(p) - V(n) in OP, AC and transient (1e-9 re
   assert.deepEqual(acSignals(ac, ms, 'volt').nodes, ['RVM1', 'vb']);
 });
 
-test('Fast Sim: one voltmeter type with an optional signal output; the engine sees one voltmeter (grounded=1 drops n)', async () => {
+test('FastSim: one voltmeter type with an optional signal output; the engine sees one voltmeter (grounded=1 drops n)', async () => {
   const reg = createRegistry([fastsimDomain]);
   assert.ok(reg.hasType('voltmeter') && !reg.hasType('vprobe') && !reg.resolveAlias?.('vprobe'));
   const d = reg.getType('voltmeter');
@@ -243,7 +243,7 @@ test('Fast Sim: one voltmeter type with an optional signal output; the engine se
   }
 });
 
-test('Fast Sim: named voltmeters are recorded under their signal name and read like the circle (text model keeps the style)', async () => {
+test('FastSim: named voltmeters are recorded under their signal name and read like the circle (text model keeps the style)', async () => {
   const reg = createRegistry([fastsimDomain]);
   const comp = (id, type, x, y, params) => ({id, type, domainId: 'fastsim', position: {x, y}, rotation: 0, mirror: false, params: {...Object.fromEntries(Object.entries(reg.getType(type).params).map(([k, s]) => [k, s.default])), ...params}});
   const cs = [comp('V1', 'vdc', 0, 0, {V: '6'}), comp('R1', 'resistor', 200, 0, {R: '1000'}), comp('R2', 'resistor', 400, 0, {R: '2000'}), comp('G1', 'ground', 600, 200, {}),
@@ -273,7 +273,7 @@ test('Fast Sim: named voltmeters are recorded under their signal name and read l
   assert.deepEqual([vm1.type, vm1.params.grounded, vm1.params.name, vm1.params.symbolStyle], ['voltmeter', '1', 'vmid', 'name']);
 });
 
-/** Fast Sim diagram on the grid: components with default parameters, straight or one-corner wires between pins. */
+/** FastSim diagram on the grid: components with default parameters, straight or one-corner wires between pins. */
 function fastsimDiagram(reg, list, links) {
   const cs = list.map(([id, type, x, y, params = {}]) => ({id, type, domainId: 'fastsim', position: {x, y}, rotation: 0, mirror: false,
     params: {...Object.fromEntries(Object.entries(reg.getType(type).params).map(([k, s]) => [k, s.default])), ...params}}));
@@ -289,7 +289,7 @@ const NAMED_BASE = [['V1', 'vdc', 0, 0, {V: '6'}], ['R1', 'resistor', 200, 0, {R
   ['G2', 'ground', 900, 600], ['VM2', 'voltmeter', 1100, 500]];
 const NAMED_LINKS = [['V1.p', 'R1.p'], ['R1.n', 'R2.p'], ['R2.n', 'G1.p'], ['V1.n', 'G1.p'], ['VM1.p', 'R1.n'], ['VC1.p', 'R3.p'], ['VC1.n', 'G2.p'], ['R3.n', 'G2.p'], ['VM2.p', 'VC1.p']];
 
-test('Fast Sim: a named voltmeter has no pin and publishes its reading to the labels with its name (diagram, text and back)', async () => {
+test('FastSim: a named voltmeter has no pin and publishes its reading to the labels with its name (diagram, text and back)', async () => {
   const reg = createRegistry([fastsimDomain]);
   const vm = reg.getType('voltmeter');
   for (const symbolStyle of ['name', 'signs']) assert.deepEqual(descriptorPorts(vm, {symbolStyle, name: 'x', output: true}).map((p) => p.id), symbolStyle === 'name' ? ['p'] : ['p', 'n']);
@@ -324,7 +324,7 @@ test('Fast Sim: a named voltmeter has no pin and publishes its reading to the la
   assert.ok(Math.abs(r3.signals.vb.at(-1) - 4) < 1e-9 && Math.abs(r3.signals.VM2.at(-1) - 8) < 1e-9);
 });
 
-test('Fast Sim: name collisions of named voltmeters are clear errors', () => {
+test('FastSim: name collisions of named voltmeters are clear errors', () => {
   const reg = createRegistry([fastsimDomain]);
   const err = (model) => { const v = validateModel(model); assert.equal(v.ok, false); return v.errors.join(' | '); };
   // two meters, one name
@@ -351,7 +351,7 @@ test('Fast Sim: name collisions of named voltmeters are clear errors', () => {
   assert.throws(() => attachNamedMeters([...comps([]), {id: 'VM2', type: 'voltmeter', params: {symbolStyle: 'signs', name: 'Vb'}, ports: {p: 'a', n: 'b'}}]), /VM1 e VM2 publicam o mesmo sinal/);
 });
 
-test('Fast Sim text: a circle with its output on and nothing on v keeps the pin (output=1 written only then)', () => {
+test('FastSim text: a circle with its output on and nothing on v keeps the pin (output=1 written only then)', () => {
   const reg = createRegistry([fastsimDomain]);
   const variants = [
     ['VM2', {output: true}, false, true, true],                                          // output on, v free: output=1

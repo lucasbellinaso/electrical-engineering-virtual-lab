@@ -568,7 +568,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
     addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight, maxWidth: extra.maxWidth, maxHeight: extra.maxHeight});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
-  // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, controlled-source-symbols.js,
+  // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and FastSim (editor/meter-symbols.js, controlled-source-symbols.js,
   // via fastsim.js getSpec): their box is the drawing's
   if (spec.geo) {
     appendMeterDrawing(g, component, spec.geo, doc); pinDots(add, spec, W);
@@ -620,8 +620,8 @@ function pinDots(add, spec, W) {
 }
 
 /**
- * Draws an EEVL Spice block symbol (block-symbols.js: elements around its own origin) in the Fast Sim box, moved by (dx, dy), so both simulators show the same figure.
- * `extra` = path data of the leads that join the Fast Sim pins to the Spice drawing (its pins are narrower); `glyph` replaces the text of the drawing.
+ * Draws an EEVL Spice block symbol (block-symbols.js: elements around its own origin) in the FastSim box, moved by (dx, dy), so both simulators show the same figure.
+ * `extra` = path data of the leads that join the FastSim pins to the Spice drawing (its pins are narrower); `glyph` replaces the text of the drawing.
  */
 function spiceBlock({g, doc, text, add}, {elements}, dx, dy, extra = '', glyph = null) {
   const grp = mk(doc, 'g', {transform: `translate(${dx} ${dy})`});
@@ -694,7 +694,7 @@ function blockBody(ctx, spec, component) {
   }
   if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {
     // circle layouts (60 x 60): circle of diameter 30 (r = 15) centred on (30, 30), inputs from the left (0, 30), from below (30, 60) and from above (30, 0), leads of 15 px,
-    // signs beside the arrowheads; circle-sigma (Fast Sim only, one vector input) is the same circle with the Σ inside and writes the sign only when it is −
+    // signs beside the arrowheads; circle-sigma (FastSim only, one vector input) is the same circle with the Σ inside and writes the sign only when it is −
     const lay = sumLayout(ctx.p), sigma = lay === 'circle-sigma', signs = String(ctx.p.signs ?? '+');
     const sides = sigma || lay === 'circle' ? ['l', 'b'] : lay === 'circle-tb' ? ['t', 'b'] : ['l', 'b', 't'];
     add('circle', {cx: 30, cy: 30, r: 15, fill: 'none'});

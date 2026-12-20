@@ -2,7 +2,7 @@ evlm 1  % EEVL 1.1.183
 % Buck com controle digital: a rotina de interrupção (ISR) roda uma vez por período do PWM, como num microcontrolador.
 % Mostra biblioteca com vínculo, subsistema disparado, C embutido com entradas, saídas e parâmetros nomeados, função C com .h,
 % caixa-preta Wasm, arquivos por link (público e repositório privado), componentes desabilitados, análise padrão, checks e desenho.
-% Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
+% Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo FastSim.
 model buck_isr
   title = text(pt_BR='Buck com ISR no PWM', en='Buck with PWM-synchronous ISR')
   conv = library('lib/conversores.evlm')  % caminho relativo a este arquivo; o pacote único guarda uma cópia

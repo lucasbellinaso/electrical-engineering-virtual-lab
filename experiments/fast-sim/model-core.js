@@ -1,4 +1,4 @@
-// Pure model logic of the Fast Sim page (no DOM): the `eevl-fastsim-model` JSON of docs/FAST-SIM.md section 3, defaults, validation,
+// Pure model logic of the FastSim page (no DOM): the `eevl-fastsim-model` JSON of docs/FAST-SIM.md section 3, defaults, validation,
 // value parsing (numbers and number[][] matrices) and the payload posted to the simulation Worker.
 import { recordingStride } from '../../assets/js/fastsim/sample-rate.js';
 

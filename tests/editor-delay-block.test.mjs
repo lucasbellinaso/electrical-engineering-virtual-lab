@@ -2,7 +2,7 @@
 // resposta monótona que cruza 50 % em t = T), pade1/pade2 = aproximações de Padé de e^{−sT}. Verificação: H(jω) exato no AC,
 // respostas ao degrau e ao seno contra formas fechadas, ordem de convergência com passo fixo, regressão dos valores
 // qualitativos do Padé com degrau (y(0+) ≈ −1 e ≈ +1 com mínimo −0,399), editor (`* @block`, Inspector, símbolo, locales),
-// equivalência com o bloco `tf` do Fast Sim e, opcionalmente (NGSPICE), a realização exportada executada no ngspice-41.
+// equivalência com o bloco `tf` do FastSim e, opcionalmente (NGSPICE), a realização exportada executada no ngspice-41.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -198,7 +198,7 @@ test('editor: `* @block` round trip idempotent; a delay LAPLACE card without @bl
   assert.match(buildNetlist(d2).text, /= \{\(-5e-7\*s\+1\)\/\(5e-7\*s\+1\)\}/);
 });
 
-test('Fast Sim: the continuous `tf` block with the same num/den gives the same step response (ZOH: exact for a step)', async () => {
+test('FastSim: the continuous `tf` block with the same num/den gives the same step response (ZOH: exact for a step)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'eevl-delayfs-'));
   const loader = makeLoader(dir);
   try {
@@ -212,7 +212,7 @@ test('Fast Sim: the continuous `tf` block with the same num/den gives the same s
       let e = 0;
       fs.t.forEach((t, i) => { if (t > 5e-6) e = Math.max(e, Math.abs(fs.signals.y[i] - ref(t))); });
       if (process.env.EEVL_REPORT) console.log('fastsim', form, e);
-      assert.ok(e < 1e-9, `${form}: Fast Sim error ${e}`);   // ZOH discretization is exact for a step input (measured ~3e-13)
+      assert.ok(e < 1e-9, `${form}: FastSim error ${e}`);   // ZOH discretization is exact for a step input (measured ~3e-13)
     }
   } finally { rmSync(dir, {recursive: true, force: true}); }
 });

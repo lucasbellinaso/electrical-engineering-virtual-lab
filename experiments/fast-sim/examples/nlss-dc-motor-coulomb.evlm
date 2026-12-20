@@ -1,5 +1,5 @@
 evlm 1
-% EEVL Fast Sim model in .evlm (docs/evlm/README.md): armature-controlled DC motor with Coulomb friction in a Non-linear state space block.
+% EEVL FastSim model in .evlm (docs/evlm/README.md): armature-controlled DC motor with Coulomb friction in a Non-linear state space block.
 % x = [i; w]:  L di/dt = u - R i - Ke w,   J dw/dt = Kt i - B w - Tc tanh(w/wc).   Coulomb friction Tc sign(w) is smoothed by tanh(w/wc) (wc small).
 model nlss_dc_motor_coulomb
   title = text(

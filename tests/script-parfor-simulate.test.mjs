@@ -96,7 +96,7 @@ const FILES = { 'livre.evlm': LIVRE, 'rc.evlm': RC, 'acc.evlm': ACC, 'cargas.evl
 const files = () => ({ files: { ...FILES }, folder: 'proj', problems: null });
 
 // a página: o pedido sai do Worker do script e é atendido fora dele; no Node o simulador roda no mesmo runtime e troca os ganchos,
-// que voltam depois (como o Worker do Fast Sim, que tem o seu runtime)
+// que voltam depois (como o Worker do FastSim, que tem o seu runtime)
 const pageEvlm = async (req) => {
   const saved = { session: rt.getSession(), warn: rt.getWarningSink(), out: rt.getOutputSink() };
   try { return req.op === 'validate' ? validateEvlm(req.text, req) : await runEvlm(req.text, { ...req, run: (m, p) => runModel(m, p, { loader }) }); }

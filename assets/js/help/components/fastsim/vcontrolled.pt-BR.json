@@ -39,7 +39,7 @@
     },
     {
       "tex": "v(t_{k+1}) = g\\,u(t_k) \\quad \\text{(acoplamento explícito, padrão)}",
-      "text": "Discretização ($v$ é a grandeza imposta pela fonte, da equação acima): a rede elétrica avança de $t_k$ para $t_{k+1}$ com o sinal de controle retido no valor de $t_k$. Por isso a saída da fonte responde um passo depois do sinal (atraso de $dt$), como toda fonte controlada por sinal do Fast Sim."
+      "text": "Discretização ($v$ é a grandeza imposta pela fonte, da equação acima): a rede elétrica avança de $t_k$ para $t_{k+1}$ com o sinal de controle retido no valor de $t_k$. Por isso a saída da fonte responde um passo depois do sinal (atraso de $dt$), como toda fonte controlada por sinal do FastSim."
     },
     {
       "tex": "v(t_{k+1}) = g\\,\\frac{u(t_k) + \\hat u(t_{k+1})}{2} \\quad \\text{(trapezoidal preditivo)}",
@@ -51,7 +51,7 @@
     "params": {
       "symbolStyle": "«Tipo», escolhido por ícone. «Pino de controle»: o sinal entra pelo pino u, no topo. «Sinal escrito dentro»: sem pino; o sinal é o nome do parâmetro `signal`, desenhado acima do losango e precedido do ganho quando ele não é 1 (por exemplo «2.5 i_L2»). Trocar de pino para nome só remove o pino u.",
       "signal": {
-        "text": "«Sinal de controle» (só com «Sinal escrito dentro», obrigatório): nome de um rótulo «Ligação remota» ou de um medidor com nome (voltímetro Nome/Sinais, amperímetro Seta/Hall com nome); o inspetor sugere os nomes existentes no diagrama. Precisa ser um nome de sinal: letra, depois letras, dígitos ou _, até 24 caracteres. As formas I(R1) e V(C1) do EEVL Spice não valem no Fast Sim. No texto do modelo, `symbolStyle=name, signal='ref'` pode dispensar `u=`; se `u=` for dado, precisa ser a mesma rede.",
+        "text": "«Sinal de controle» (só com «Sinal escrito dentro», obrigatório): nome de um rótulo «Ligação remota» ou de um medidor com nome (voltímetro Nome/Sinais, amperímetro Seta/Hall com nome); o inspetor sugere os nomes existentes no diagrama. Precisa ser um nome de sinal: letra, depois letras, dígitos ou _, até 24 caracteres. As formas I(R1) e V(C1) do EEVL Spice não valem no FastSim. No texto do modelo, `symbolStyle=name, signal='ref'` pode dispensar `u=`; se `u=` for dado, precisa ser a mesma rede.",
         "example": "vref"
       },
       "gain": {
@@ -61,7 +61,7 @@
     },
     "notes": [
       "O sinal de controle precisa ter largura 1: um vetor em u dá erro de compilação (use Separar/demux ou o Seletor de elementos para tirar um elemento).",
-      "No Fast Sim o controle é um sinal, não a tensão de um nó (diferente do EEVL Spice). Para controlar por uma tensão ou corrente do circuito, ligue em u a saída de um voltímetro ou amperímetro, ou cite o nome de um medidor com nome.",
+      "No FastSim o controle é um sinal, não a tensão de um nó (diferente do EEVL Spice). Para controlar por uma tensão ou corrente do circuito, ligue em u a saída de um voltímetro ou amperímetro, ou cite o nome de um medidor com nome.",
       "O atraso de um passo vale também dentro de malhas de controle: use $dt$ bem menor que as constantes de tempo do laço.",
       "Como toda fonte de tensão ideal, não pode ficar em paralelo com outra fonte de tensão nem num laço só de fontes de tensão (rede singular)."
     ]

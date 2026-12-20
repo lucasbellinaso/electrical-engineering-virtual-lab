@@ -1,4 +1,4 @@
-// Real-browser check of the component help (Fast Sim): the help page resolves the inspector's request to the page and the variation, and the
+// Real-browser check of the component help (FastSim): the help page resolves the inspector's request to the page and the variation, and the
 // inspector's Help button opens it (new tab on the desktop, side panel on the phone) without losing what was typed in the form.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-help-browser.mjs
 import assert from 'node:assert/strict';
@@ -93,12 +93,13 @@ try {
   const T = 'window.__fastSimTest';
   const goto = async (url) => { await cdp('Page.navigate', {url: `http://127.0.0.1:${port}${url}`}); };
   const settle = () => wait(() => ev(`document.querySelectorAll('.h-comp').length>0`), 'help page built');
-  // 1) the help page itself: 12 components, table with the descriptor's unit and default, request -> page + variation
+  // 1) the help page itself: every component, table with the descriptor's unit and default, request -> page + variation
   await goto('/experiments/fast-sim/help.html');
   await settle();
-  assert.equal(await ev(`document.querySelectorAll('.h-comp').length`), 12, 'one article per component');
+  const articles = await ev(`document.querySelectorAll('.h-comp').length`);   // one article per documented component (the catalog grows)
+  assert.ok(articles >= 12, `one article per component: ${articles}`);
   assert.equal(await ev(`(()=>{const r=[...document.querySelectorAll('#c-resistor tbody tr')].find(t=>t.querySelector('.h-pcode')?.textContent==='R');return r?[...r.children].map(c=>c.textContent.replace(/\s+/g,' ').trim().slice(0,12)).slice(1,3).join('|'):'none'})()`), 'Ω|1', 'R: unit and default come from the descriptor');
-  console.log('PASS  help page: 12 components; unit and default read from the descriptor');
+  console.log('PASS  help page: components; unit and default read from the descriptor');
   const hit = async (hash) => { await goto('/experiments/fast-sim/help.html' + hash); await settle(); await sleep(150); return ev(`[location.hash, [...document.querySelectorAll('#c-' + CSS.escape(location.hash.slice(3).split('/')[0]) + ' details.h-var[open]')].map(d=>d.id).join(',')].join(' ; ')`); };
   assert.equal(await hit('#t=nl_resistor'), '#c-resistor/nonlinear ; c-resistor/nonlinear', 'nl_resistor -> nonlinear');
   assert.equal(await hit('#t=resistor'), '#c-resistor/linear ; c-resistor/linear', 'resistor -> linear');
@@ -111,7 +112,7 @@ try {
   await goto('/experiments/fast-sim/help.html#t=nao_existe');
   await settle(); await sleep(150);
   assert.match(await ev(`document.getElementById('h-notice').textContent`), /nao_existe/, 'unknown type: notice');
-  assert.equal(await ev(`document.querySelectorAll('.h-comp').length`), 12, 'unknown type: the index stays');
+  assert.equal(await ev(`document.querySelectorAll('.h-comp').length`), articles, 'unknown type: the index stays');
   console.log('PASS  type without a page: notice and the index (never an error)');
   await goto('/experiments/fast-sim/help.html?embed=1#c-diode');
   await settle();
@@ -144,7 +145,7 @@ try {
   await ev(`(()=>{const i=document.querySelector('.ce-insp-win input[data-param="V"]');i.value='456';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.ce-insp-win .eev-help').click();})()`);
   await wait(() => ev(`!!document.querySelector('.eev-help-panel iframe')`), 'side panel');
   assert.match(await ev(`document.querySelector('.eev-help-panel iframe').src`), /help\.html\?embed=1#t=vdc$/, 'phone: the frame loads the embedded page');
-  await wait(() => ev(`document.querySelector('.eev-help-panel iframe').contentDocument?.querySelectorAll('.h-comp').length===12 && document.querySelector('.eev-help-panel iframe').contentDocument.location.hash==='#c-vdc'`), 'frame resolved the request');
+  await wait(() => ev(`document.querySelector('.eev-help-panel iframe').contentDocument?.querySelectorAll('.h-comp').length>=12 && document.querySelector('.eev-help-panel iframe').contentDocument.location.hash==='#c-vdc'`), 'frame resolved the request');
   assert.equal(await ev(`document.querySelector('.ce-insp-win input[data-param="V"]').value`), '456', 'phone: the typed value is still in the form');
   await ev(`document.querySelector('.eev-help-panel .eev-help-x').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
   assert.equal(await ev(`document.querySelectorAll('.eev-help-panel').length`), 0, 'Escape closes the panel');

@@ -1,7 +1,7 @@
-# Fast Sim e arquivos `.evlm`
+# FastSim e arquivos `.evlm`
 
-O Fast Sim salva e abre modelos em `.evlm`, a linguagem descrita em [evlm/README.md](evlm/README.md) (versão 1.0, arquivos que começam com
-`evlm 1`). Este documento diz como o editor do Fast Sim lê e escreve esses arquivos. A linguagem em si, os erros do validador e a
+O FastSim salva e abre modelos em `.evlm`, a linguagem descrita em [evlm/README.md](evlm/README.md) (versão 1.0, arquivos que começam com
+`evlm 1`). Este documento diz como o editor do FastSim lê e escreve esses arquivos. A linguagem em si, os erros do validador e a
 representação intermediária estão em [evlm/README.md](evlm/README.md) e nos documentos ao lado dele.
 
 - **Abrir** aceita `.evlm` 1.0 e `.json` (`eevl-fastsim-model`, [FAST-SIM.md](FAST-SIM.md) seção 3).
@@ -17,11 +17,11 @@ representação intermediária estão em [evlm/README.md](evlm/README.md) e nos 
 - **Simular** roda o documento em memória, sem precisar salvar o arquivo (`assets/js/evlm/fastsim-run.js`): as mudanças do diagrama que
   ainda não estão no texto vão para ele primeiro (sem mudança pendente, o texto, as revisões e o histórico de desfazer ficam como estão), e o
   que roda é o modelo que o texto compila (o mesmo caminho do editor e da IA). Texto da aba Texto não aplicado, uma mudança do diagrama que
-  o texto não guarda, um erro de significado, uma linha que o Fast Sim ainda não roda ou uma seção reservada bloqueiam, com o motivo e a
+  o texto não guarda, um erro de significado, uma linha que o FastSim ainda não roda ou uma seção reservada bloqueiam, com o motivo e a
   linha; uma versão anterior do modelo nunca roda no lugar. Entre duas simulações, se só números mudaram (o valor de um parâmetro, um
   argumento numérico, o tempo final), o modelo da anterior é reaproveitado com os valores novos, em vez de montado de novo; o console diz
   quais. Uma aba de `.json` sem documento roda o modelo do editor.
-- A forma de texto anterior (`model … end` com `name`, `title en '…'`, `x = 5 % [V]`, `W1 from … to …`) não é mais lida: o Fast Sim está em
+- A forma de texto anterior (`model … end` com `name`, `title en '…'`, `x = 5 % [V]`, `W1 from … to …`) não é mais lida: o FastSim está em
   desenvolvimento e não mantém compatibilidade com ela. Os exemplos que a usavam foram convertidos.
 - Os exemplos embutidos continuam em JSON ou `.evlm`, como estão em `experiments/fast-sim/examples/`.
 
@@ -31,14 +31,14 @@ representação intermediária estão em [evlm/README.md](evlm/README.md) e nos 
 |---|---|
 | `createEvlmDocument(text, {lang, values})` (`assets/js/evlm/edit.js`) | O documento: o texto, a vista que o editor desenha (`evlmView`), edições por operação, transações, revisões e uma só história de desfazer para texto e diagrama ([evlm/README.md](evlm/README.md), "Texto e editor"). |
 | `applyDiagram(doc, model, viewRevision)` (`assets/js/evlm/fastsim-sync.js`) | Escreve no texto as mudanças do modelo do editor desde a vista, como uma transação; recusa tudo, com os motivos, quando alguma não cabe fielmente no texto (seção 4). `diagramSteps(view, model)` dá as operações sem aplicar. |
-| `printEvlmModel(model)` (`assets/js/evlm/fastsim-print.js`) | Modelo do Fast Sim (forma `diagram` ou `netlist`) → `{text, notes}`, só para um modelo que ainda não tem texto. O texto sai pelo formatador (`formatEvlm`); `notes` lista nomes trocados para caberem na linguagem (um id `R-1` vira `R_1`). |
-| `parseEvlmModel(text, {lang, values})` (`assets/js/evlm/fastsim-view.js`) | `.evlm` → `{ok, model, errors, warnings}`: o modelo do Fast Sim em forma `netlist`, com `layout`, `wiring` e `drawings`, para quem só lê ou simula um texto (testes, exemplos). O que o Fast Sim ainda não roda é erro aqui. |
+| `printEvlmModel(model)` (`assets/js/evlm/fastsim-print.js`) | Modelo do FastSim (forma `diagram` ou `netlist`) → `{text, notes}`, só para um modelo que ainda não tem texto. O texto sai pelo formatador (`formatEvlm`); `notes` lista nomes trocados para caberem na linguagem (um id `R-1` vira `R_1`). |
+| `parseEvlmModel(text, {lang, values})` (`assets/js/evlm/fastsim-view.js`) | `.evlm` → `{ok, model, errors, warnings}`: o modelo do FastSim em forma `netlist`, com `layout`, `wiring` e `drawings`, para quem só lê ou simula um texto (testes, exemplos). O que o FastSim ainda não roda é erro aqui. |
 | `mergeTextIntoModel(model, parsed, {router})` (`assets/js/fastsim/text-model.js`) | Desenha o diagrama de um modelo em forma `netlist`, sem alterar os argumentos. |
 | `sameTopology(netlistA, netlistB)` (`assets/js/fastsim/text-model.js`) | Mesmas instâncias, tipos e conectividade (nomes de rede livres; redes de referência fundidas). |
 
 Nada é executado ao ler: os scripts (`` ```evls init|functions|post ``) são texto do EEVL Scripts e o código C fica nos blocos; a execução
 continua no runner (Worker, sem `eval`).
-O Fast Sim ainda não simula tudo o que a linguagem 1.0 escreve: bibliotecas (`library`), barramentos (`bus`), `c_function`, `blackbox`,
+O FastSim ainda não simula tudo o que a linguagem 1.0 escreve: bibliotecas (`library`), barramentos (`bus`), `c_function`, `blackbox`,
 `enable`, `trigger`, portas fasoriais, portas físicas com `size` maior que 1, `system` e `analysis`. No editor essas linhas são desenhadas
 como uma caixa com os pinos e só bloqueiam **Simular** (E116, com a linha); o modelo abre, é desenhado e editado.
 
@@ -70,7 +70,7 @@ O modelo compilado vem em forma `netlist`. `mergeTextIntoModel(null, parsed)` de
 desenho guardado é usado como está (nada é re-roteado) e os componentes ficam na ordem do texto; sem eles, o auto-layout compartilhado
 (`assets/js/editor/auto-layout.js`, adaptador `assets/js/fastsim/netlist-diagram.js`) posiciona e roteia.
 
-O Fast Sim ainda não simula tudo o que a linguagem 1.0 escreve. O que ele não lê dá erro E116 com a linha, e o arquivo não abre pela
+O FastSim ainda não simula tudo o que a linguagem 1.0 escreve. O que ele não lê dá erro E116 com a linha, e o arquivo não abre pela
 metade: bibliotecas (`library`), barramentos (`bus`), `c_function`, `blackbox`, `enable`, `trigger` e portas físicas com `size` maior que 1
 (e as portas do domínio fasorial, quando ele entrar na linguagem). `analysis` dá aviso E116: o resto do modelo abre.
 
@@ -115,15 +115,15 @@ de uma instância de array (vêm da linha do `for`), e o código e as listas de 
 - **Gerar do diagrama** mostra o texto com as mudanças do diagrama (seção 4). **Aplicar texto** faz do texto a nova revisão do documento e
   redesenha o diagrama a partir dele.
 - Com erro de sintaxe, o diagrama fica o da última versão válida, para ver e selecionar; não é redesenhado nem recebe edições.
-- Os problemas aparecem em três níveis: sintaxe, significado (o modelo é desenhado e editado mesmo assim) e o que o Fast Sim ainda não roda
+- Os problemas aparecem em três níveis: sintaxe, significado (o modelo é desenhado e editado mesmo assim) e o que o FastSim ainda não roda
   (só bloqueia **Simular**).
 
 ## 6. Ida e volta
 
-- `tests/evlm-fastsim-examples.test.mjs`: todo exemplo `.evlm` abre e salva byte a byte; todo exemplo do Fast Sim (JSON e `.evlm`) vira um
+- `tests/evlm-fastsim-examples.test.mjs`: todo exemplo `.evlm` abre e salva byte a byte; todo exemplo do FastSim (JSON e `.evlm`) vira um
   documento novo que reabre com o mesmo desenho (posição, rotação, espelhamento, fios e junções), a mesma conectividade, os mesmos
   parâmetros, a mesma simulação e os mesmos scripts; a impressão é estável; os exemplos `.evlm` estão guardados na forma impressa.
-- `tests/evlm-fastsim-sync.test.mjs`: em todos os exemplos da linguagem e do Fast Sim, em todos os níveis (hierarquia, variantes, arrays,
+- `tests/evlm-fastsim-sync.test.mjs`: em todos os exemplos da linguagem e do FastSim, em todos os níveis (hierarquia, variantes, arrays,
   código C, parâmetros calculados e portas fasoriais), mover um componente muda só linhas de `layout`, e o texto reaberto significa o mesmo,
   desenha o mesmo e salva byte a byte; parâmetros, fios guardados, desfazer e as recusas.
 

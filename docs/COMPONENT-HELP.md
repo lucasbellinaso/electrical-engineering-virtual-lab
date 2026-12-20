@@ -1,10 +1,10 @@
-# Ajuda por componente (Fast Sim)
+# Ajuda por componente (FastSim)
 
-Estado: implementado para o Fast Sim (92 páginas em rascunho, cobrindo os 135 tipos, e 5 tutoriais de funções); o Spice usa a mesma estrutura quando tiver página própria.
+Estado: implementado para o FastSim (92 páginas em rascunho, cobrindo os 135 tipos, e 5 tutoriais de funções); o Spice usa a mesma estrutura quando tiver página própria.
 
 ## Visão geral
 
-- **Botão Help** no rodapé do inspetor de propriedades (`assets/js/editor/view/inspector.js`), ao lado de OK, Aplicar e Fechar. Há um botão por componente, sem "?" por campo. O app informa o endereço da sua página com a opção `helpUrl(componente)` de `createEditorView`/`createInspector`; sem ela, não há botão (hoje só o Fast Sim informa). O endereço é pedido no clique, então acompanha a variação que o formulário mostra naquele momento.
+- **Botão Help** no rodapé do inspetor de propriedades (`assets/js/editor/view/inspector.js`), ao lado de OK, Aplicar e Fechar. Há um botão por componente, sem "?" por campo. O app informa o endereço da sua página com a opção `helpUrl(componente)` de `createEditorView`/`createInspector`; sem ela, não há botão (hoje só o FastSim informa). O endereço é pedido no clique, então acompanha a variação que o formulário mostra naquele momento.
 - **Computador:** abre a página em nova aba. **Celular** (`max-width: 900px`): painel lateral com a mesma página em `<iframe>` (`?embed=1`), em `assets/js/editor/view/help-panel.js`. O formulário não é tocado, então o que foi digitado e ainda não aplicado continua lá. Esc ou × fecham o painel e devolvem o foco ao botão.
 - **Página:** `experiments/fast-sim/help.html` (`help.js`, `help.css`, textos de interface em `help-locales.json`). Casca comum com o EEVL Scripts: `assets/css/help.css` e `assets/js/help/shell.js` (busca, idioma, tema, copiar, menu).
 - **Conteúdo:** `assets/js/help/components/fastsim/<tipo>.<idioma>.json` (esquema `eevl-help-component/0-draft`) e `index.json` (páginas e lista `referencesRequired`). Em en/es, arquivos `<tipo>.en.json` e `<tipo>.es.json`; enquanto não existirem, a página mostra o texto em português com um aviso.

@@ -1,5 +1,5 @@
 evlm 1
-% EEVL Fast Sim model in .evlm (docs/evlm/README.md): anti-windup by conditional integration, with the integrator's pause input.
+% EEVL FastSim model in .evlm (docs/evlm/README.md): anti-windup by conditional integration, with the integrator's pause input.
 model anti_windup
   title = text(
     en='Anti-windup with the integrator pause input',

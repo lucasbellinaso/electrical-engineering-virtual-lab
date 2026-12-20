@@ -1,4 +1,4 @@
-// Classification of the Fast Sim wires (pure, no DOM). Colours (assets/css/editor-shell.css): electrical = black, thermal = red,
+// Classification of the FastSim wires (pure, no DOM). Colours (assets/css/editor-shell.css): electrical = black, thermal = red,
 // signal (real or complex) = blue, command = green, mechanical = gray; vectors are thicker.
 const GATED = new Set(['switch', 'switch_nc', 'switch_spdt', 'igbt', 'mosfet', 'thyristor']);
 

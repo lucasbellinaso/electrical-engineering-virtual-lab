@@ -24,7 +24,7 @@ JavaScript (laços aninhados, fórmulas fechadas, soluções analíticas), não 
 
 | Critério | Evidência |
 | --- | --- |
-| Exemplo da proposta com um conversor real (MOSFET × IGBT, 20/40/80 kHz) | [buck_perdas.evlm](evlm/examples/buck_perdas.evlm) simulado pelo Fast Sim; [script-table-buck](../tests/script-table-buck.test.mjs) |
+| Exemplo da proposta com um conversor real (MOSFET × IGBT, 20/40/80 kHz) | [buck_perdas.evlm](evlm/examples/buck_perdas.evlm) simulado pelo FastSim; [script-table-buck](../tests/script-table-buck.test.mjs) |
 | Perdas médias em regime, Tj máxima, filtro e ranking | Janela de regime `t >= 10 ms`; erro de 4 % a 7 % contra as fórmulas fechadas do buck (a referência usa 12 V ideais; a simulação tem ~11,3 V); filtro de 60 °C e ordem conferidos por enumeração independente |
 | for × parfor | Bit a bit, em Run e Fast Run, com 3 Workers e blocos em ordem inversa |
 | Exportação e reimportação do ranking | `writetable` das colunas escalares com o identificador do componente (`Ranking.SwitchModel(j).ref`) e `readtable` devolvendo a mesma tabela; a tabela inteira é recusada com o nome da coluna de descritores |
@@ -37,7 +37,7 @@ JavaScript (laços aninhados, fórmulas fechadas, soluções analíticas), não 
 - **Dados reais:** o exemplo de ensaio usa dados SINTÉTICOS (ruído determinístico, ganho de 2 %, três amostras perdidas). Ele valida
   as funções e as métricas, não um equipamento. Com dados reais, `tm` e `vm` viriam de `readtable` e o resto não muda.
 - **Modelo do conversor:** os dispositivos de `buck_perdas.evlm` e dos exemplos têm valores ilustrativos, não de uma folha de dados;
-  o modelo de perdas é o do Fast Sim ([FAST-SIM.md](FAST-SIM.md)), comparado aqui só com o regime permanente do buck ideal.
+  o modelo de perdas é o do FastSim ([FAST-SIM.md](FAST-SIM.md)), comparado aqui só com o regime permanente do buck ideal.
 - **Navegador:** os testes novos rodam em Node. O visualizador da etapa E e a página dos Exemplos têm verificação no Chrome da CI, mas
   as medições de tempo e memória deste relatório são de Node.
 - **MATLAB/Octave:** nenhum dos dois foi usado como referência (ver acima).

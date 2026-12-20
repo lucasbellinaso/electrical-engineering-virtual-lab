@@ -1,4 +1,4 @@
-// Sweep analyses of the Fast Sim, the counterparts of the circuit editor's DC sweep and AC analysis (no DOM; shared by the Worker and the tests).
+// Sweep analyses of the FastSim, the counterparts of the circuit editor's DC sweep and AC analysis (no DOM; shared by the Worker and the tests).
 // Both run the same model many times through `run(model, params, extra)` (a bound runModel): the model is nonlinear and sampled, so every point is a
 // simulation and the results are what the simulation settles to, not a linearization of the equations.
 //   DC sweep: a `parameters` entry goes from `start` to `stop` in `points` steps; each point runs `tStop` and records the last value of each output.

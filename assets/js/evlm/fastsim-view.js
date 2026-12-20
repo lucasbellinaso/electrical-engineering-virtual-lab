@@ -1,5 +1,5 @@
 /**
- * The Fast Sim editor's view of an .evlm text (docs/evlm/README.md, "Texto e editor"; docs/evlm/PLANO.md, PR 6b.2).
+ * The FastSim editor's view of an .evlm text (docs/evlm/README.md, "Texto e editor"; docs/evlm/PLANO.md, PR 6b.2).
  *
  *   evlmView(text, {lang, values, previous}) -> view
  *
@@ -17,7 +17,7 @@
  * Errors come in three levels, and only the first stops the drawing:
  *   - syntax (E113): the view stays the last valid one (`stale: true`), so a half-typed line never erases the diagram;
  *   - meaning (validator errors): the model is still drawn and edited, with the problems listed;
- *   - engine (E116): what the Fast Sim does not simulate yet (library instances, bus, c_function, blackbox, enable, trigger, phasor ports,
+ *   - engine (E116): what the FastSim does not simulate yet (library instances, bus, c_function, blackbox, enable, trigger, phasor ports,
  *     ports with size > 1, system, analysis) is drawn as a placeholder and only blocks Simulate (`canSimulate: false`).
  * @module evlm/fastsim-view
  */
@@ -63,7 +63,7 @@ function addDrawing(m, out, sources, { idOf, portKinds }) {
 
 /**
  * The editor's view of an .evlm text: `{text, stale, ok, ir, model, sources, problems: {syntax, validation, engine}, canSimulate, mode}`.
- * `model` is the Fast Sim model with its diagram (drawn from the stored `layout` and `wires`, or by the auto-layout); `sources[model][id]`
+ * `model` is the FastSim model with its diagram (drawn from the stored `layout` and `wires`, or by the auto-layout); `sources[model][id]`
  * is where each component, port, layout line, wire (`wire:<name>`) and drawing (`drawing:<name>`) was written. With a syntax error the
  * view is `previous`, marked stale, with the new syntax problems; with no previous view, `model` is null.
  */
@@ -98,8 +98,8 @@ export function evlmView(text, { lang = 'pt-BR', values, previous = null, revisi
 }
 
 /**
- * The Fast Sim model of an .evlm text in netlist form, with its `layout`, `wiring` and `drawings` (the form mergeTextIntoModel draws):
- * `{ok, model, errors, warnings}`. What the Fast Sim does not run yet (E116) is an error here, with its line, so a caller that simulates
+ * The FastSim model of an .evlm text in netlist form, with its `layout`, `wiring` and `drawings` (the form mergeTextIntoModel draws):
+ * `{ok, model, errors, warnings}`. What the FastSim does not run yet (E116) is an error here, with its line, so a caller that simulates
  * the text never drops a line silently. The editor uses evlmView; this is for code that only reads or runs a text (tests, the examples).
  */
 export function parseEvlmModel(text, { lang = 'pt-BR', values } = {}) {

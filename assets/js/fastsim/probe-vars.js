@@ -1,4 +1,4 @@
-// Variables a Fast Sim probe records at a component pin, by port domain (docs/FAST-SIM.md section 13).
+// Variables a FastSim probe records at a component pin, by port domain (docs/FAST-SIM.md section 13).
 // A probe entry is {net, name, vars?}: without `vars` it records the potential of the net under `name` (the first form of the probe);
 // with `vars` (optional, so old files stay valid) it records each listed variable of the pin `net = Componente.porta` under `<name>_<var>`.
 //   e  (elétrica)  v  tensão do pino em relação à rede 0 [V]        i      corrente que entra no componente pelo pino [A]

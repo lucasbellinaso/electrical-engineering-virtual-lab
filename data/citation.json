@@ -11,7 +11,7 @@
     "script-studio": { "doi": "" },
     "siso-design": { "doi": "" },
     "mrac-design": { "doi": "" },
-    "fast-sim": { "title": "EEVL Fastsim", "authors": ["Lucas Vizzotto Bellinaso"], "path": "experiments/fast-sim/index.html", "doi": "" },
+    "fast-sim": { "title": "EEVL FastSim", "authors": ["Lucas Vizzotto Bellinaso"], "path": "experiments/fast-sim/index.html", "doi": "" },
     "circuit-editor": { "title": "EEVL Spice", "authors": ["Lucas Vizzotto Bellinaso"], "path": "experiments/circuit-editor/index.html", "doi": "" }
   }
 }

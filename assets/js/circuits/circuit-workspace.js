@@ -81,7 +81,7 @@ export function diodeStepRows(runs, diodes, format) {
 /**
  * Runs the FINAL script over the result of a simulation: the workspace of the initial script (numbers and vectors) plus the measured signals
  * (`signals`: {identifier: Float64Array | number}, the axis included: `t`, `f`, ...) are its variables. Returns what it defined and the figure operations
- * (plot...) for the Figures panel, like the post script of the Fast Sim.
+ * (plot...) for the Figures panel, like the post script of the FastSim.
  * @returns {Promise<{ok:true, vars:object, fresh:object, output:Array, figureOps:Array}|{ok:false, message:string}>}
  */
 export async function evaluateFinal(init = '', finalText = '', signals = {}, {loader} = {}) {
