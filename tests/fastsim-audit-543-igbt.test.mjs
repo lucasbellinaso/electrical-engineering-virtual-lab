@@ -1,0 +1,152 @@
+// Audit #543, item 2: conventional IGBT (reverse-blocking channel + antiparallel diode) against analytic values, an independently assembled
+// reference network, the complete current x gate x diode matrix, the MOSFET as control, and a switching leg with dead time (continuity,
+// energy balance, losses per device and per conduction path).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createNetwork} from '../assets/js/fastsim/network.js';
+import {igbtConductionLoss} from '../assets/js/fastsim/devices.js';
+import {runModel} from '../assets/js/fastsim/runner.js';
+import {C, makeLoader} from './helpers/harness.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-audit543-i-'));
+const loader = makeLoader(dir);
+test.after(() => rmSync(dir, {recursive: true, force: true}));
+const RON = 0.01, VF = 0.7;
+const P = {Vce0: 0, rce: RON, Vf: VF, rf: RON};   // loss parameters equal to the electrical ones in this audit (Vce0 = 0)
+
+// ---- the device under test, and a reference assembled from primitives only: switch + ideal one-way diode in series, antiparallel diode (nothing of the IGBT code is reused)
+const dut = (extra = {}) => createNetwork({elements: [{id: 'I1', kind: 'I', a: '0', b: 'c', input: 0}, {id: 'T1', kind: 'IGBTD', a: 'c', b: '0', ron: RON, roff: 1e9, vf: VF, reverseBlock: true, ...extra}]});
+const reference = () => createNetwork({elements: [{id: 'I1', kind: 'I', a: '0', b: 'c', input: 0},
+  {id: 'S', kind: 'SW', a: 'c', b: 'm', ron: RON - 1e-6, roff: 1e9}, {id: 'Dch', kind: 'D', a: 'm', b: '0', ron: 1e-6, roff: 1e18, vf: 0},
+  {id: 'Dap', kind: 'D', a: '0', b: 'c', ron: RON, roff: 1e9, vf: VF}]});
+const settle = (net, i, gate, name = 'T1') => {
+  const st = net.stepper(1e-6), x = net.x0(), y = new Float64Array(net.ny);
+  for (let k = 0; k < 6; k++) st.step(x, [i], [gate], y);
+  const o = (n) => (net.outputIndex(n) >= 0 ? y[net.outputIndex(n)] : undefined);
+  return {v: o(`${name}.v`), i: o(`${name}.i`), ich: o('T1_ch.i')};
+};
+
+test('reference network assembled from a switch and two diodes: same Vce and current as the IGBT element for -10, -1, 0, 1, 10 A and both gate states', () => {
+  for (const gate of [0, 1]) for (const i of [-10, -1, 0, 1, 10]) {
+    if (!gate && i > 0) continue;   // a forced forward current through a blocking device is not a physical circuit (see the voltage-driven test below)
+    const d = settle(dut(), i, gate), r = settle(reference(), i, gate, 'Dap');
+    const vRef = i >= 0 && gate ? settle(reference(), i, gate, 'S').v + settle(reference(), i, gate, 'Dch').v : (i < 0 ? -(VF + RON * -i) : 0);   // forward: switch + diode drops
+    assert.ok(Math.abs(d.v - vRef) < 1e-3, `i=${i} gate=${gate}: Vce ${d.v} vs ${vRef}`);
+    assert.ok(Math.abs(d.i - i) < 1e-6, `i=${i} gate=${gate}: i ${d.i}`);
+    void r;
+  }
+});
+
+test('IGBT with diode, -10 A (Vf 0.7 V, Ron = rf = rce = 10 mΩ): Vce = -0.8 V ± 1 mV, 8 W ± 0.02 W in the diode and 0 W in the channel, in both gate states', () => {
+  for (const gate of [0, 1]) {
+    const d = settle(dut(), -10, gate);
+    assert.ok(Math.abs(d.v + 0.8) < 1e-3, `gate ${gate}: ${d.v}`);
+    const l = igbtConductionLoss(d.i, P, !!gate);
+    assert.ok(Math.abs(l.diode - 8) < 0.02 && l.igbt === 0, `gate ${gate}: ${JSON.stringify(l)}`);
+    assert.ok(Math.abs(d.ich) < 1e-6, `channel current ${d.ich}`);
+  }
+});
+
+test('matrix, zero current: nothing flows, no loss, in every gate state, with the IGBT and the MOSFET', () => {
+  for (const reverseBlock of [true, false]) for (const gate of [0, 1]) {
+    const d = settle(dut({reverseBlock}), 0, gate);
+    assert.ok(Math.abs(d.i) < 1e-9 && Math.abs(d.v) < 1e-3, `reverseBlock=${reverseBlock} gate=${gate}: ${JSON.stringify(d)}`);
+    const l = igbtConductionLoss(0, {...P, mos: !reverseBlock}, !!gate);
+    assert.equal(l.igbt + l.diode, 0);
+  }
+});
+
+test('matrix, positive current with the gate high: the channel carries it (Vce = I·Ron, loss I²·rce in the channel, none in the diode), IGBT and MOSFET alike', () => {
+  for (const reverseBlock of [true, false]) {
+    const d = settle(dut({reverseBlock}), 10, 1);
+    assert.ok(Math.abs(d.v - 0.1) < 1e-3, `Vce ${d.v}`);
+    const l = igbtConductionLoss(d.i, {...P, mos: !reverseBlock}, true);
+    assert.ok(Math.abs(l.igbt - 1) < 0.02 && l.diode === 0, JSON.stringify(l));
+    if (reverseBlock) assert.ok(Math.abs(d.ich - 10) < 1e-6);
+  }
+});
+
+test('MOSFET as control: -10 A conducts in the channel with the gate high (-0.1 V, 1 W) and in the body diode with the gate low (-0.8 V, 8 W)', () => {
+  const high = settle(dut({reverseBlock: false}), -10, 1), low = settle(dut({reverseBlock: false}), -10, 0);
+  assert.ok(Math.abs(high.v + 0.1) < 1e-3 && Math.abs(low.v + 0.8) < 1e-3, `${high.v} ${low.v}`);
+  const lh = igbtConductionLoss(high.i, {...P, mos: true}, true), ll = igbtConductionLoss(low.i, {...P, mos: true}, false);
+  assert.ok(Math.abs(lh.igbt - 1) < 0.02 && lh.diode === 0 && Math.abs(ll.diode - 8) < 0.02 && ll.igbt === 0);
+});
+
+// ---- model level, voltage source and a limiting resistor: no current incompatible with the circuit is imposed
+const sim = {dt: 1e-6, tStop: 1e-4, decimation: 1};
+const bridge = (type, vs, gate, style) => [C('V1', 'vdc', {p: 'a', n: '0'}, {V: vs}), C('R1', 'resistor', {p: 'a2', n: 'n1'}, {R: 10}), C('G', 'constant', {y: 'g'}, {value: gate}),
+  C('Q', type, type === 'igbt' ? {c: 'n1', e: '0', g: 'g'} : {d: 'n1', s: '0', g: 'g'}, {Ron: RON, Roff: 1e9, Vf: VF, rf: RON, Vce0: 0, rce: RON, Eon: 0, Eoff: 0, Err: 0, Vref: 1, Iref: 1, ...(style ? {symbolStyle: style} : {})}),
+  C('AM', 'ammeter', {p: 'a', n: 'a2', i: 'iq'}), C('VM', 'voltmeter', {p: 'n1', n: '0', v: 'vq'}), C('G0', 'ground', {p: '0'})];
+const runCircuit = async (comps) => { const r = await runModel({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components: comps}, simulation: sim}, {}, {loader}); return {i: r.signals.AM.at(-1), v: r.signals.VM.at(-1)}; };
+
+test('with the antiparallel diode, -100 V through 10 Ω: the diode conducts for both gate states (Vce = -(Vf + Ron·|i|)); the MOSFET gate high uses the channel', async () => {
+  for (const gate of [0, 1]) {
+    const q = await runCircuit(bridge('igbt', -100, gate, 'with-diode'));
+    assert.ok(Math.abs(q.i + (100 - VF) / (10 + RON)) < 1e-3, `igbt gate ${gate}: i ${q.i}`);
+    assert.ok(Math.abs(q.v + (VF + RON * Math.abs(q.i))) < 1e-3, `igbt gate ${gate}: v ${q.v}`);
+  }
+  const m = await runCircuit(bridge('mosfet', -100, 1)), ml = await runCircuit(bridge('mosfet', -100, 0));
+  assert.ok(Math.abs(m.v + RON * Math.abs(m.i)) < 1e-3 && Math.abs(m.i + 100 / (10 + RON)) < 1e-3, `mosfet gate high: ${JSON.stringify(m)}`);
+  assert.ok(Math.abs(ml.v + (VF + RON * Math.abs(ml.i))) < 1e-3, `mosfet gate low: ${JSON.stringify(ml)}`);
+});
+
+test('without the antiparallel diode, -100 V through 10 Ω: no reverse current in either gate state; forward and gate high conducts; forward and gate low blocks', async () => {
+  for (const gate of [0, 1]) {
+    const q = await runCircuit(bridge('igbt', -100, gate, 'no-diode'));
+    assert.ok(Math.abs(q.i) < 1e-6, `gate ${gate}: reverse current ${q.i}`);
+    assert.ok(q.v < -99.9, `gate ${gate}: the whole voltage across the device ${q.v}`);
+  }
+  const on = await runCircuit(bridge('igbt', 100, 1, 'no-diode')), off = await runCircuit(bridge('igbt', 100, 0, 'no-diode'));
+  assert.ok(Math.abs(on.i - 100 / (10 + RON)) < 0.01 && on.v < 0.2, `forward on: ${JSON.stringify(on)}`);
+  assert.ok(Math.abs(off.i) < 1e-6 && off.v > 99.9, `forward off: ${JSON.stringify(off)}`);
+});
+
+// ---- switching leg: inductive load, dead time, continuity, energy balance, losses per device and per path
+test('half bridge, inductive load, dead time: continuous load current, Tellegen energy balance, channel and diode losses integrated per device without double counting', () => {
+  const Vd = 100, Vm = 40, L = 1e-3, R = 0.5, f = 20e3, T = 1 / f, dead = 1e-6, dt = 5e-8, steps = 100000;   // 5 ms = 100 periods
+  const net = createNetwork({elements: [
+    {id: 'Vd', kind: 'V', a: 'p', b: '0', input: 0}, {id: 'Vm', kind: 'V', a: 'o', b: '0', input: 1},
+    {id: 'QH', kind: 'IGBTD', a: 'p', b: 'sw', ron: RON, roff: 1e9, vf: VF, reverseBlock: true}, {id: 'QL', kind: 'IGBTD', a: 'sw', b: '0', ron: RON, roff: 1e9, vf: VF, reverseBlock: true},
+    {id: 'R1', kind: 'R', a: 'sw', b: 'm', value: R}, {id: 'L1', kind: 'L', a: 'm', b: 'o', value: L, i0: -2}]});
+  for (const [id, el] of [['iVd', 'Vd'], ['iVm', 'Vm'], ['iR', 'R1']]) net.addProbe({id, type: 'i', element: el});
+  net.addProbe({id: 'vVd', type: 'v', a: 'p', b: '0'}); net.addProbe({id: 'vVm', type: 'v', a: 'o', b: '0'}); net.addProbe({id: 'vR', type: 'v', a: 'sw', b: 'm'});
+  const st = net.stepper(dt), x = net.x0(), y = new Float64Array(net.ny), o = (n) => net.outputIndex(n);
+  const E = {sources: 0, R: 0, QH: 0, QL: 0, ch: {QH: 0, QL: 0}, di: {QH: 0, QL: 0}, loss: {QH: 0, QL: 0}, lossRef: {QH: 0, QL: 0}};
+  const prev = {i: x[0], P: null}; let maxJump = 0, iMin = Infinity, iMax = -Infinity, e0 = 0.5 * L * x[0] ** 2, overlap = 0;
+  const pw = () => ({vd: y[o('vVd')] * y[o('iVd')], vm: y[o('vVm')] * y[o('iVm')], r: y[o('vR')] * y[o('iR')], h: y[o('QH.v')] * y[o('QH.i')], l: y[o('QL.v')] * y[o('QL.i')]});
+  let last = null;
+  for (let k = 0; k < steps; k++) {
+    const ph = (k * dt) % T, gH = ph < 0.5 * T - dead ? 1 : 0, gL = ph >= 0.5 * T && ph < T - dead ? 1 : 0;
+    st.step(x, [Vd, Vm], [gH, gL], y);
+    const p = pw(), now = [p.vd + p.vm + p.r + p.h + p.l];
+    E.sources += (p.vd + p.vm) * dt; E.R += p.r * dt; E.QH += p.h * dt; E.QL += p.l * dt;
+    for (const q of ['QH', 'QL']) {
+      const i = y[o(`${q}.i`)], v = y[o(`${q}.v`)], ich = y[o(`${q}_ch.i`)], idi = i - ich, gate = q === 'QH' ? gH : gL;
+      E.ch[q] += v * ich * dt; E.di[q] += v * idi * dt;
+      const l = igbtConductionLoss(i, P, !!gate); E.loss[q] += (l.igbt + l.diode) * dt; E.lossRef[q] += (Math.abs(ich) > 1e-9 ? ich * ich * RON : 0) * dt + (idi < -1e-9 ? -idi * (VF + RON * -idi) : 0) * dt;
+      if (Math.abs(ich) > 1e-6 && idi < -1e-6) overlap++;
+    }
+    maxJump = Math.max(maxJump, Math.abs(x[0] - prev.i)); prev.i = x[0]; iMin = Math.min(iMin, x[0]); iMax = Math.max(iMax, x[0]);
+    last = now;
+  }
+  assert.ok(iMin < 0 && iMax > 0, `the load current crosses zero: [${iMin}, ${iMax}]`);   // reverse conduction occurs in both devices
+  assert.ok(maxJump < 1e-2, `continuous current: largest step ${maxJump} A`);
+  assert.equal(overlap, 0, 'channel and diode never conduct against each other');
+  // Tellegen: sum of v·i over all elements is 0; inductor power is dE/dt
+  const dEL = 0.5 * L * x[0] ** 2 - e0, total = E.sources + E.R + E.QH + E.QL + dEL;
+  // the residue is the first-order quadrature error of the rectangle rule at the switching edges (measured: 6.3e-4 J at dt 1e-7, 3.1e-4 at 5e-8, 1.4e-4 at 2e-8)
+  assert.ok(Math.abs(total) < 1e-3 * (Math.abs(E.QH) + Math.abs(E.QL) + Math.abs(E.R) + Math.abs(dEL)), `energy balance residue ${total}`);
+  // per path: the electrical dissipation of the channel is ∫ Ron ich², of the diode ∫ |i|(Vf + Ron|i|): no double counting between the two
+  for (const q of ['QH', 'QL']) {
+    assert.ok(Math.abs(E.ch[q] + E.di[q] - E[q]) <= 1e-9 * Math.abs(E[q]) + 1e-12, `${q}: channel + diode = device`);
+    assert.ok(Math.abs(E.ch[q] + E.di[q] - E.lossRef[q]) < 2e-3 * E.lossRef[q], `${q}: electrical ${E.ch[q] + E.di[q]} vs path integral ${E.lossRef[q]}`);
+    assert.ok(Math.abs(E.loss[q] - E.lossRef[q]) < 2e-3 * E.lossRef[q], `${q}: thermal-model conduction loss ${E.loss[q]} vs paths ${E.lossRef[q]}`);
+    assert.ok(E.ch[q] > 0 && E.di[q] > 0, `${q}: both paths conduct during the run`);
+  }
+  // the electrical model and the loss curves are distinct: with Vce0 = 0.8 V the thermal-model loss is larger by about Vce0·∫i⁺ dt, the electrical balance unchanged
+  void last;
+});

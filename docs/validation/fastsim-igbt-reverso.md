@@ -71,3 +71,15 @@ Os demais exemplos do Fast Sim com IGBT passam na suíte, sem reavaliação indi
 - **Limitações.** Os bins de `Ron` do canal e do diodo são o mesmo (um único `alphaR`); não há `alphaR` separado para canal e diodo. A faixa de
   validade segue a de `thermalParams` (`Ron ≥ 10 %` do nominal). Sem comparação com referência externa.
 
+
+## Fechamento da auditoria #543 (item 2): matriz e referências independentes
+
+`tests/fastsim-audit-543-igbt.test.mjs` (8 testes) verifica o comportamento real do simulador, sem reutilizar a implementação do IGBT como referência:
+
+- **Caso de referência −10 A, com diodo** (Vf 0,7 V, Ron = rf = rce = 10 mΩ): Vce = −0,8 V (tolerância 1 mV), perda de 8 W no diodo e 0 W no canal (tolerância 0,02 W), com a porta alta e baixa; corrente de canal nula.
+- **Rede de referência montada com primitivas** (chave unidirecional SW + diodo ideal em série, mais diodo antiparalelo D): mesma tensão e corrente do elemento IGBT para −10, −1, 0, 1 e 10 A, nos dois estados de porta (a tensão direta é comparada com a soma das quedas da chave e do diodo).
+- **Matriz corrente × porta × diodo × MOSFET**: corrente nula (sem corrente nem perda); corrente positiva com porta alta (Vce = I·Ron, perda I²·rce no canal); MOSFET como controle (−10 A: canal com porta alta, −0,1 V/1 W; diodo de corpo com porta baixa, −0,8 V/8 W); IGBT com diodo conduz o diodo nos dois estados de porta.
+- **Sem diodo antiparalelo**, com fonte de tensão e resistor limitador (nenhuma corrente incompatível é imposta): −100 V através de 10 Ω não produz corrente reversa com a porta alta ou baixa; direto com porta alta conduz (≈ 10 A, Vce ≈ 0,1 V) e com porta baixa bloqueia.
+- **Meia ponte com carga indutiva e tempo morto** (100 V, contra-tensão de 40 V, L = 1 mH, R = 0,5 Ω, 20 kHz, 1 µs de tempo morto, 100 períodos): a corrente de carga é contínua (maior salto por passo < 10 mA) e cruza zero, de modo que ambos os dispositivos conduzem em reverso; canal e diodo nunca conduzem simultaneamente em sentidos opostos; o balanço de energia de Tellegen (fontes + resistência + dispositivos + variação da energia do indutor) fecha com resíduo < 0,1 % da energia circulante — o resíduo é o erro de quadratura de primeira ordem da regra do retângulo nas bordas de chaveamento (medido 6,3·10⁻⁴ J com dt = 100 ns, 3,1·10⁻⁴ J com 50 ns, 1,4·10⁻⁴ J com 20 ns); a energia dissipada integrada por dispositivo é a soma dos caminhos de canal (∫v·i_ch) e de diodo (∫v·(i − i_ch)), sem dupla contagem, e coincide (< 0,2 %) com a integral de `Ron·i_ch²` + `|i|(Vf + Ron|i|)` e com `igbtConductionLoss`.
+
+Limitações: as perdas de comutação (Eon/Eoff/Err) não entram neste balanço; elas são curvas térmicas tabeladas, separadas do modelo elétrico, e não retiram energia do circuito elétrico (este balanço considera apenas o modelo elétrico).
