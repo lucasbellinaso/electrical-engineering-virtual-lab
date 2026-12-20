@@ -986,6 +986,13 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const igbtList = [];
   const opt1 = (c, k) => (c.params[k] === undefined ? 1 : num(c, k));
   const num = (c, k) => { const x = c.params[k]; if (typeof x !== 'number') throw new Error(`fastsim: ${c.id}.${k} deve ser escalar`); return x; };
+  // parasitic resistance of a passive element (`rser`, `rpar`): omitted, '' or 0 = none; negative, NaN or infinite is refused with instance, parameter and value (never corrected)
+  const passive = (c, k) => {
+    const x = c.params[k];
+    if (x === undefined || x === '') return 0;
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < 0) throw new Error(`fastsim: ${c.id}.${k} deve ser finito e ≥ 0 (valor: ${x})`);
+    return x;
+  };
   /** Viscous friction coefficient B (N·m·s/rad) of a bearing / damper: finite and >= 0 (0 = no friction). */
   const viscous = (c) => { const B = num(c, 'B'); if (!(Number.isFinite(B) && B >= 0)) throw new Error(`fastsim: ${c.id}: o atrito B deve ser >= 0`); return B; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
@@ -1006,13 +1013,13 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     switch (t) {
       case 'resistor': E.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
       case 'inductor': {   // `rser` = series resistance (DCR, a single value, no temperature dependence): a resistor between p and the coil's first terminal
-        const rs = c.params.rser ? num(c, 'rser') : 0;
+        const rs = passive(c, 'rser'), rpi = passive(c, 'rpar');
         let a = node(c, 'p');
         if (rs > 0) { E.elements.push({ id: `${id}_Rs`, kind: 'R', a, b: `${id}.x`, value: rs }); a = `${id}.x`; }
-        E.elements.push({ id, kind: 'L', a, b: node(c, 'n'), value: num(c, 'L'), i0: num(c, 'i0'), ...(c.params.rpar ? { rpar: num(c, 'rpar') } : {}) });
+        E.elements.push({ id, kind: 'L', a, b: node(c, 'n'), value: num(c, 'L'), i0: num(c, 'i0'), ...(rpi ? { rpar: rpi } : {}) });
         break;
       }
-      case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break;
+      case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(passive(c, 'rser') ? { rser: passive(c, 'rser') } : {}) }); break;
       case 'vdc': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
       case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...sineTiming(c.params, id), amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
       case 'vsine2p': case 'isine2p': {   // two sources, the second `shift` degrees behind
@@ -1045,8 +1052,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         const tb = sampleGrid({ id, params: { range: c.params.range, n: c.params.segments } }, (v) => Is * Math.expm1(v / (nn * Vt)));
         E.elements.push({ id, kind: 'NR', a: node(c, 'a'), b: node(c, 'k'), x: tb.x, y: tb.y, gmin: num(c, 'gmin') }); break;
       }
-      case 'sat_inductor': { const tb = tableOf(c, 'i', 'lambda', opts.scriptHost); E.elements.push({ id, kind: 'NL', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, i0: num(c, 'i0'), ...(c.params.rpar ? { rpar: num(c, 'rpar') } : {}) }); break; }
-      case 'nl_capacitor': { const tb = tableOf(c, 'v', 'q', opts.scriptHost); E.elements.push({ id, kind: 'NC', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break; }
+      case 'sat_inductor': { const tb = tableOf(c, 'i', 'lambda', opts.scriptHost); E.elements.push({ id, kind: 'NL', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, i0: num(c, 'i0'), ...(passive(c, 'rpar') ? { rpar: passive(c, 'rpar') } : {}) }); break; }
+      case 'nl_capacitor': { const tb = tableOf(c, 'v', 'q', opts.scriptHost); E.elements.push({ id, kind: 'NC', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, v0: num(c, 'v0'), ...(passive(c, 'rser') ? { rser: passive(c, 'rser') } : {}) }); break; }
       case 'vcontrolled': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'icontrolled': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'switch': case 'switch_nc': case 'switch_spdt': {
@@ -1123,7 +1130,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'cinductor': {
         const l1 = num(c, 'L1'), l2 = num(c, 'L2'), kk = num(c, 'k');
         if (!(Math.abs(kk) < 1)) throw new Error(`fastsim: ${id}: |k| deve ser < 1`);
-        const rp = c.params.rpar ? { rpar: num(c, 'rpar') } : {};
+        const rp = passive(c, 'rpar') ? { rpar: passive(c, 'rpar') } : {};
         E.elements.push({ id: `${id}_L1`, kind: 'L', a: node(c, 'a1'), b: node(c, 'b1'), value: l1, i0: num(c, 'i1'), ...rp });
         E.elements.push({ id: `${id}_L2`, kind: 'L', a: node(c, 'a2'), b: node(c, 'b2'), value: l2, i0: num(c, 'i2'), ...rp });
         E.elements.push({ kind: 'M', l1: `${id}_L1`, l2: `${id}_L2`, value: kk * Math.sqrt(l1 * l2) });
@@ -1203,7 +1210,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         for (let k = 0; k < nph + (motor.hasField ? 1 : 0); k++) addIn(E, { kind: 'none' });   // fem de cada fase (+ a do campo)
         if (nph === 3) {
           nodes = { a: node(c, 'a'), b: node(c, 'b'), c: node(c, 'c'), ...(motor.hasField ? { f: node(c, 'f'), fn: node(c, 'fn') } : {}) };
-          E.elements.push(...motor.electricalElements(id, nodes, base, { rpar: c.params.rpar ? num(c, 'rpar') : undefined }));
+          E.elements.push(...motor.electricalElements(id, nodes, base, { rpar: passive(c, 'rpar') || undefined }));
         } else E.elements.push(...motor.electricalElements(id, { a: node(c, 'a'), b: node(c, 'b') }, base));
         const phs = nph === 3 ? ['a', 'b', 'c', ...(motor.hasField ? ['f'] : [])] : ['a'];
         const cur = (k) => (motor.currentElements ? motor.currentElements(id)[k] : `${id}_L${phs[k]}`);   // corrente do ramo da máquina (fluxo e torque)

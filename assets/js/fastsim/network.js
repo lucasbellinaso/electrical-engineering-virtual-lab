@@ -131,6 +131,13 @@ export function createNetwork(spec) {
     if (typeof x !== 'number' || !Number.isFinite(x)) throw new Error(`fastsim: ${el.id}: ${name} inválido`);
     return x;
   };
+  // parasitic resistances of the passive elements (`rser` of C/NC, `rpar` of L/NL): omitted or 0 = none; negative, NaN or infinite is refused, never corrected
+  const passive = (e, key) => {
+    const x = e[key];
+    if (x === undefined) return 0;
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < 0) throw new Error(`fastsim: ${e.id}: ${key} deve ser finito e ≥ 0 (valor: ${x})`);
+    return x;
+  };
   const useInput = (el) => {
     if (!Number.isInteger(el.input) || el.input < 0) throw new Error(`fastsim: ${el.id}: 'input' deve ser inteiro >= 0`);
     if (el.input + 1 > nu) nu = el.input + 1;
@@ -149,16 +156,16 @@ export function createNetwork(spec) {
     } else if (kind === 'L') {
       const value = num(e.value, 'value', e);
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: L deve ser > 0`);
-      const o = { ...base, value, i0: num(e.i0, 'i0', e, 0), gpar: e.rpar ? 1 / e.rpar : 0 };
+      const o = { ...base, value, i0: num(e.i0, 'i0', e, 0), gpar: passive(e, 'rpar') ? 1 / e.rpar : 0 };
       Ls.push(o);
     } else if (kind === 'NL') {
       const tbl = makeTable(e.x, e.y, `${e.id}`);
       if (tbl.slope.some((s) => !(s > 0))) throw new Error(`fastsim: ${e.id}: λ(i) deve ser estritamente crescente (L_k > 0)`);
-      Ls.push({ ...base, kind: 'L', nl: 'NL', tbl, value: tbl.slope[locateSegment(tbl, num(e.i0, 'i0', e, 0))], i0: num(e.i0, 'i0', e, 0), gpar: e.rpar ? 1 / e.rpar : 0 });
+      Ls.push({ ...base, kind: 'L', nl: 'NL', tbl, value: tbl.slope[locateSegment(tbl, num(e.i0, 'i0', e, 0))], i0: num(e.i0, 'i0', e, 0), gpar: passive(e, 'rpar') ? 1 / e.rpar : 0 });
     } else if (kind === 'NC') {
       const tbl = makeTable(e.x, e.y, `${e.id}`);
       if (tbl.slope.some((s) => !(s > 0))) throw new Error(`fastsim: ${e.id}: q(v) deve ser estritamente crescente (C_k > 0)`);
-      Cs.push({ ...base, kind: 'C', nl: 'NC', tbl, value: tbl.slope[locateSegment(tbl, num(e.v0, 'v0', e, 0))], v0: num(e.v0, 'v0', e, 0), rser: num(e.rser, 'rser', e, 0) });
+      Cs.push({ ...base, kind: 'C', nl: 'NC', tbl, value: tbl.slope[locateSegment(tbl, num(e.v0, 'v0', e, 0))], v0: num(e.v0, 'v0', e, 0), rser: passive(e, 'rser') });
     } else if (kind === 'NR') {
       const gmin = num(e.gmin, 'gmin', e, 0);
       if (!(gmin >= 0)) throw new Error(`fastsim: ${e.id}: gmin deve ser >= 0`);
@@ -169,7 +176,7 @@ export function createNetwork(spec) {
     } else if (kind === 'C') {
       const value = num(e.value, 'value', e);
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: C deve ser > 0`);
-      Cs.push({ ...base, value, v0: num(e.v0, 'v0', e, 0), rser: num(e.rser, 'rser', e, 0) });
+      Cs.push({ ...base, value, v0: num(e.v0, 'v0', e, 0), rser: passive(e, 'rser') });
     } else if (kind === 'V' || kind === 'I') {
       useInput(e);
       (kind === 'V' ? Vs : Is).push({ ...base, input: e.input, gain: num(e.gain, 'gain', e, 1) });

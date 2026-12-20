@@ -180,8 +180,8 @@ Com eventos ativos, a rede avança com o valor no ponto médio de cada trecho. S
 |---|---|---|
 | `ground` | e: `p` | — |
 | `resistor` | e: `p`,`n` | `R` |
-| `inductor` | e: `p`,`n` | `L`, `i0`, `rser` (resistência série, DCR; valor único, sem variação com a temperatura; 0 = nenhuma), `rpar` (resistência em paralelo; 0 = nenhuma; necessária para indutores em série/corte de indutores) |
-| `capacitor` | e: `p`,`n` | `C`, `v0`, `rser` (resistência série, ESR; valor único, sem variação com a temperatura; 0 = nenhuma) |
+| `inductor` | e: `p`,`n` | `L`, `i0`, `rser` (resistência série, DCR; valor único, sem variação com a temperatura; 0 = nenhuma; finito e ≥ 0, senão a simulação é recusada), `rpar` (resistência em paralelo; 0 = nenhuma; necessária para indutores em série/corte de indutores) |
+| `capacitor` | e: `p`,`n` | `C`, `v0`, `rser` (resistência série, ESR; valor único, sem variação com a temperatura; 0 = nenhuma; finito e ≥ 0, senão a simulação é recusada, sem correção silenciosa; ver [validação](validation/fastsim-resistencias-parasitas.md)) |
 | `vdc` | e: `p`,`n` | `V` |
 | `vsine` | e: `p`,`n` | `Vpk`, `f`, `phase` (graus), `offset`, `startTime`, `beforeStart` |
 | `vsine3` | e: `a`,`b`,`c`,`n` | `Vll` (rms linha), `f`, `phase`, `startTime`, `beforeStart` |
