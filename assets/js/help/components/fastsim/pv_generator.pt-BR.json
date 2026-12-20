@@ -40,7 +40,7 @@
     },
     {
       "tex": "I(V) = D(V_{oc}) - D(V), \\quad V > V_{oc}",
-      "text": "Modelo `iec` acima de $V_{oc}$: **extensão do EEVL, não prevista na norma**. $D$ é o diodo no escuro com $R_s$ finita (parâmetros de referência de $G=0$ do ajuste De Soto dos mesmos dados). A corrente é contínua em $V_{oc}$ e em $G\\to 0$, monótona em $V$ e em $G$, e a condutância diferencial fica limitada por $1/R_s$. Dentro de $0\\le V\\le V_{oc}$ valem as equações IEC; abaixo de zero, $R_d$. Com $G=0$ o módulo é o diodo intrínseco (conduz no escuro)."
+      "text": "Modelo `iec` acima de $V_{oc}$: **extensão do EEVL, não prevista na norma**. $D$ é o diodo no escuro com $R_s$ finita (parâmetros de referência de $G=0$ do ajuste De Soto dos mesmos dados). A corrente é contínua em $V_{oc}$ e em $G\\to 0$, monótona em $V$; em $G$ só onde $V_{oc}(G)$ é monótono (no IEC, $V_{oc}$ tem um máximo perto de 790 W/m² a 25 °C com os dados padrão, propriedade da expressão da norma), e a condutância diferencial fica limitada por $1/R_s$. Dentro de $0\\le V\\le V_{oc}$ valem as equações IEC; abaixo de zero, $R_d$. Com $G=0$ o módulo é o diodo intrínseco (conduz no escuro)."
     }
   ],
   "variations": {

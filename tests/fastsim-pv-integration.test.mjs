@@ -94,6 +94,27 @@ test('para cada modelo: I(V) cresce com V em todas as irradiâncias e a absorç�
   }
 });
 
+test('Voc(G) e a corrente a tensão fixa acima de Voc: o De Soto é monótono em G; o IEC 62891 não — Voc tem máximo perto de 790 W/m² (propriedade da expressão da norma), também na tabela do motor', async () => {
+  const voc = (m, g) => moduleCurve(m, { ...defaults, irradiance: g, temperature: 25 }).voc;
+  const Gs = [100, 300, 600, 700, 790, 800, 900, 1000, 1200, 1400];
+  // De Soto: Voc e a corrente em 50 V (acima de Voc em G ≤ 1000) crescem com G em toda a faixa
+  for (let k = 1; k < Gs.length; k++) {
+    assert.ok(voc('desoto', Gs[k]) > voc('desoto', Gs[k - 1]), `desoto: Voc cresce com G (${Gs[k - 1]} → ${Gs[k]})`);
+    assert.ok(exact('desoto', Gs[k], 25, 50) > exact('desoto', Gs[k - 1], 25, 50), `desoto: I(50 V) cresce com G (${Gs[k - 1]} → ${Gs[k]})`);
+  }
+  // IEC: sobe até ~790 W/m² e depois desce (a 25 °C, dados padrão): a corrente a 50 V, acima de Voc, fica MAIS negativa com mais irradiância
+  assert.ok(voc('iec', 700) > voc('iec', 600) && voc('iec', 790) > voc('iec', 700), 'iec: Voc ainda sobe até 790 W/m²');
+  assert.ok(voc('iec', 800) < voc('iec', 790) + 1e-3 && voc('iec', 1000) < voc('iec', 800) && voc('iec', 1200) < voc('iec', 1000) && voc('iec', 1400) < voc('iec', 1200), 'iec: Voc decresce acima de ~790 W/m²');
+  const ref = { 600: -1.320, 790: -0.987, 1000: -1.278, 1200: -1.933, 1400: -2.780 };   // I(50 V) do IEC, 25 °C, dados padrão
+  for (const [g, i] of Object.entries(ref)) assert.ok(Math.abs(exact('iec', +g, 25, 50) - i) < 2e-3, `iec G=${g}: I(50 V) = ${exact('iec', +g, 25, 50)}, esperado ${i}`);
+  assert.ok(exact('iec', 1000, 25, 50) < exact('iec', 790, 25, 50) && exact('iec', 1400, 25, 50) < exact('iec', 1000, 25, 50), 'iec: a corrente a 50 V NÃO é monótona em G acima de ~790 W/m²');
+  // o mesmo na tabela do motor (módulo forçado a 50 V por uma fonte)
+  const eng = {};
+  for (const g of [600, 790, 1000, 1400]) eng[g] = await forced({ pvModel: 'iec', G: g }, 50);
+  for (const g of [600, 790, 1000, 1400]) near(eng[g], ref[g], 5e-3, 2e-2, `motor iec G=${g}`);
+  assert.ok(eng[1000] < eng[790] && eng[1400] < eng[1000], `motor: iec não monótono em G (${eng[790]}, ${eng[1000]}, ${eng[1400]})`);
+});
+
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 // 2. Reverse current and voltage in associations
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
