@@ -7,7 +7,7 @@
 import { fail } from './errors.js';
 import { entry } from './fnlib.js';
 import { makeMatrix, isMatrix, describe, empty } from './value.js';
-import { isStruct, makeStruct, scalarStruct, checkStructSize } from './struct.js';
+import { isStruct, isFieldName, makeStruct, scalarStruct, checkStructSize } from './struct.js';
 import { readTextFile } from './io.js';
 
 const MAX_VALUE_ELEMENTS = 4096 * 16; // o mesmo teto da AI Connection para um valor de parâmetro (vetor ou matriz)
@@ -50,15 +50,25 @@ export function evlmRequest(op, args) {
 
 // ---- resultado como valores do EEVL Scripts -------------------------------------------------------------------------------------
 
-/** Nome de campo a partir de um nome qualquer: caracteres inválidos viram _, começa por letra, até 63 caracteres, sem repetir. */
-function fieldName(name, used) {
-  let f = String(name).replace(/[^\p{L}\p{N}_]/gu, '_').replace(/_+$/u, '') || 'x';
-  if (!/^\p{L}/u.test(f)) f = `x${f}`;
-  f = f.slice(0, 63);
-  let g = f;
-  for (let k = 2; used.has(g); k++) g = `${f.slice(0, 60)}_${k}`;
-  used.add(g);
-  return g;
+/**
+ * Nomes de campo para uma lista de chaves: Map(chave -> campo). Uma chave que já é nome de campo válido (isFieldName) fica como
+ * está; as demais têm os caracteres inválidos trocados por _, começam por letra, até 63 caracteres, e não repetem nenhum outro
+ * campo (sufixo _2, _3...). As válidas são reservadas antes, para que nenhuma perca o nome para uma normalizada.
+ */
+function fieldNames(keys) {
+  const out = new Map(), used = new Set();
+  for (const k of keys) if (isFieldName(k) && !used.has(k)) { out.set(k, k); used.add(k); }
+  for (const k of keys) {
+    if (out.has(k)) continue;
+    let f = String(k).replace(/[^\p{L}\p{N}_]/gu, '_') || 'x';
+    if (!/^\p{L}/u.test(f)) f = `x${f}`;
+    f = f.slice(0, 63);
+    let g = f;
+    for (let n = 2; used.has(g); n++) g = `${f.slice(0, 63 - String(n).length - 1)}_${n}`;
+    out.set(k, g);
+    used.add(g);
+  }
+  return out;
 }
 
 const column = (a) => makeMatrix(a.length, 1, a instanceof Float64Array ? a : Float64Array.from(a, (x) => (x === null ? NaN : x)));
@@ -90,8 +100,9 @@ export function scriptValue(x, depth = 0) {
 /** Lista de objetos como array de estruturas 1×N, com a união dos campos (os que faltam num objeto ficam []). */
 function structArrayOf(list, depth) {
   checkStructSize(list.length);
-  const names = new Map(), used = new Set();
-  for (const o of list) for (const k of Object.keys(o)) if (!names.has(k)) names.set(k, fieldName(k, used));
+  const keys = new Set();
+  for (const o of list) for (const k of Object.keys(o)) keys.add(k);
+  const names = fieldNames([...keys]);
   const fields = [...names.values()];
   const elems = list.map((o) => new Map([...names].map(([k, f]) => [f, k in o ? scriptValue(o[k], depth + 1) : empty()])));
   return makeStruct(fields, elems, 1, list.length);
@@ -113,13 +124,14 @@ export function simulateResult(raw, file) {
     const errors = raw.problems.filter((p) => p.severity === 'error');
     return fail('evlmInvalid', { file, detail: problemLines(errors.length ? errors : raw.problems).slice(0, 5).join('\n') });
   }
-  const used = new Set(), timeUsed = new Set(), names = [];
+  // um nome de campo por sinal; a base de tempo própria (sinal discreto) vai em r.time com o MESMO nome do sinal
+  const fields = fieldNames(Object.keys(raw.signals)), names = [];
   const signals = [], time = [];
   for (const [name, v] of Object.entries(raw.signals)) {
-    const f = fieldName(name, used);
+    const f = fields.get(name);
     if (f !== name) names.push([f, name]);
     signals.push([f, signalValue(v)]);
-    if (raw.times?.[name]) time.push([fieldName(name, timeUsed), column(raw.times[name])]);
+    if (raw.times?.[name]) time.push([f, column(raw.times[name])]);
   }
   const stats = raw.stats ?? {};
   const info = [['file', file], ['points', raw.t.length]];

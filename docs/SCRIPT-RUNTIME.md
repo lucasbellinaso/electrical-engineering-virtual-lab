@@ -520,8 +520,10 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
 - **`r`:** `t` (coluna); `signals.<nome>` (coluna, ou uma coluna por canal num sinal vetorial); `time.<nome>` para cada sinal com base
   de tempo própria (discreto); `checks`, array de estruturas 1×N com os campos do avaliador (`name`, `type`, `label`, `signal`, `line`,
   `passed`, `measured`, `limit`, `text`...); `passed` (lógico, ou `[]` sem checks); `params`, os valores efetivos dos parâmetros do modelo
-  principal; `info` (`file`, `points`, `steps`, `wallMs`, `output` com o texto de `init`/`post`, `warnings`). Um nome de sinal que não é
-  identificador vira campo com `_` no lugar dos caracteres inválidos, e `info.signalNames` guarda o original.
+  principal; `info` (`file`, `points`, `steps`, `wallMs`, `output` com o texto de `init`/`post`, `warnings`). Um nome de sinal que já é nome
+  de campo válido (`vo_` inclusive) fica como está; um que não é vira campo com `_` no lugar dos caracteres inválidos, sem tomar o
+  nome de um válido (sufixo `_2`, `_3`...), e `info.signalNames` guarda o original. A base de tempo própria de um sinal fica em
+  `r.time` com o mesmo nome de campo do sinal.
 - **`validate`:** `ok` é verdadeiro quando o modelo, com esses valores, não tem erro e o Fast Sim o simula; `problemas` é um array de
   estruturas com `where`, `severity`, `code`, `line`, `col` e `message` (1×0 quando não há). Sem saída, mostra os problemas.
 - **Onde roda:** o Worker do script só monta o pedido (lê o arquivo, converte os valores) e o resultado. A página compila e simula no

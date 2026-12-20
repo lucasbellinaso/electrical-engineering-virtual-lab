@@ -11,6 +11,7 @@ import { runEvlm, validateEvlm } from '../assets/js/evlm/run.js';
 import { evlmSimulate, evlmValidate } from '../assets/js/evlm/tools.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { localizeError } from '../assets/js/script/messages/index.js';
+import { simulateResult as simulateResultFn } from '../assets/js/script/runtime/fn-evlm.js';
 import { formatRuntimeMessage } from '../assets/js/script/runtime/errors.js';
 
 const rt = { ...runtime, ...support };
@@ -195,4 +196,93 @@ test('mensagens de simulate/validate existem nos três idiomas', () => {
     }
   }
   for (const code of ['asyncAnonymous', 'asyncHandle']) for (const lang of ['en', 'es']) assert.ok(!/Erro/.test(localizeError(code, params, lang)), code);
+});
+
+// ---- nomes de sinais e bases de tempo (revisão da #540) ------------------------------------------------------------------------
+const f64 = (...x) => Float64Array.from(x);
+const rawOf = (signals, times = {}, t = f64(0, 1, 2)) => ({
+  ok: true, canSimulate: true, problems: [], checks: [], passed: null, t, signals, times, parameters: {}, output: [], stats: {},
+});
+const field = (s, k) => (s.elems[0].has(k) ? s.elems[0].get(k) : undefined);
+/** Confere r.signals, r.time e r.info.signalNames contra o resultado bruto: cada campo aponta para o seu sinal e a sua base de tempo. */
+function checkCorrespondence(r, raw) {
+  const signals = field(r, 'signals'), time = field(r, 'time'), info = field(r, 'info'), t = field(r, 't');
+  const renamed = field(info, 'signalNames');
+  assert.equal(signals.fields.length, Object.keys(raw.signals).length);
+  for (const f of signals.fields) {
+    const original = renamed && renamed.elems[0].has(f) ? renamed.elems[0].get(f) : f;
+    assert.ok(original in raw.signals, `${f}: ${original}`);
+    const v = signals.elems[0].get(f), want = raw.signals[original];
+    const channels = Array.isArray(want) ? want : [want];
+    assert.equal(v.cols, channels.length, f);
+    assert.deepEqual(Array.from(v.re), channels.flatMap((c) => Array.from(c)), f);
+    if (raw.times[original]) {
+      const tf = time.elems[0].get(f);
+      assert.ok(tf, `${f}: base de tempo com o mesmo nome do sinal`);
+      assert.deepEqual(Array.from(tf.re), Array.from(raw.times[original]), f);
+      assert.equal(tf.rows, v.rows, `${f}: uma linha de tempo por amostra`);
+    } else {
+      assert.ok(!time.fields.includes(f), `${f}: sem base própria, usa r.t`);
+      assert.equal(v.rows, t.rows, `${f}: as linhas de r.t`);
+    }
+  }
+  assert.ok(time.fields.every((f) => signals.fields.includes(f)), 'todo campo de r.time é de um sinal');
+}
+
+test('simulate: cada base de tempo fica no campo do seu sinal, e nomes já válidos ficam como estão', () => {
+  const sim = (raw) => { const r = simulateResultFn(raw, 'm.evlm'); checkCorrespondence(r, raw); return r; };
+  // o caso da revisão: vo_ é nome válido e fica; o tempo de vo_ é r.time.vo_
+  let raw = rawOf({ vo: f64(1, 2, 3), vo_: f64(3, 4) }, { vo_: f64(0, 1.5) });
+  let r = sim(raw);
+  assert.deepEqual(field(r, 'signals').fields, ['vo', 'vo_']);
+  assert.deepEqual(field(r, 'time').fields, ['vo_']);
+  assert.equal(field(field(r, 'info'), 'signalNames'), undefined);
+  // colisão depois da normalização: o nome válido fica, o normalizado ganha sufixo, e o tempo acompanha o sinal certo
+  raw = rawOf({ 'v.o': f64(1, 2), v_o: f64(3, 4, 5) }, { 'v.o': f64(0, 2) }); // a de tempo próprio vem antes
+  r = sim(raw);
+  assert.deepEqual(field(r, 'signals').fields, ['v_o_2', 'v_o']);
+  assert.deepEqual(field(r, 'time').fields, ['v_o_2']);
+  assert.deepEqual(field(field(r, 'info'), 'signalNames').elems[0].get('v_o_2'), 'v.o');
+  // bases diferentes, tempo global e tempo próprio juntos, e um sinal vetorial com base própria
+  raw = rawOf({ a: f64(1, 2, 3), 'X1.y': f64(9, 8), 'b-c': f64(7), abc: [f64(1, 2, 3, 4), f64(5, 6, 7, 8), f64(9, 10, 11, 12)] },
+    { 'X1.y': f64(0, 1.5), 'b-c': f64(2), abc: f64(0, 0.5, 1, 1.5) });
+  r = sim(raw);
+  assert.deepEqual(field(r, 'signals').fields, ['a', 'X1_y', 'b_c', 'abc']); // na ordem do simulador
+  const abc = field(field(r, 'signals'), 'abc');
+  assert.deepEqual([abc.rows, abc.cols], [4, 3]);
+  assert.equal(field(field(r, 'time'), 'abc').rows, 4);
+  assert.equal(field(field(r, 'time'), 'b_c').rows, 1);
+  // nomes que não começam por letra e muito longos, e o resultado bruto de um modelo real
+  raw = rawOf({ '1x': f64(1, 2, 3), x1x: f64(4, 5, 6), [`s${'q'.repeat(70)}`]: f64(1, 1, 1) });
+  r = sim(raw);
+  assert.ok(field(r, 'signals').fields.every((f) => f.length <= 63));
+  assert.equal(new Set(field(r, 'signals').fields).size, 3);
+});
+
+test('simulate num modelo real com sinais discretos e contínuos: linhas de cada sinal iguais às da sua base de tempo', async () => {
+  const text = `evlm 1
+model mix
+  netlist
+    G = ground(p=gnd)
+    V1 = vdc(p=a, n=gnd, V=10)
+    R1 = resistor(p=a, n=vo, R=1000)
+    C1 = capacitor(p=vo, n=gnd, C=1e-6)
+    VM = voltmeter(p=vo, n=gnd, v=vm)
+    S = script(fn=dobro, inputs=[vm], outputs=[d], Ts=2e-4)
+    P = probe(u=d, name='d')
+  end
+  simulation = transient(tStop=1e-3, dt=1e-5)
+
+  \`\`\`evls functions
+  function y = dobro(x)
+    y = 2*x;
+  end
+  \`\`\`
+end
+`;
+  const raw = await runEvlm(text, { run });
+  assert.ok(raw.ok, JSON.stringify(raw.problems));
+  assert.ok(Object.keys(raw.times).length >= 1, 'há um sinal com base própria');
+  assert.ok(Object.keys(raw.signals).some((k) => !raw.times[k]), 'e um no tempo global');
+  checkCorrespondence(simulateResultFn(raw, 'mix.evlm'), raw);
 });
