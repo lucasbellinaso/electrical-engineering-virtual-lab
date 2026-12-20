@@ -70,7 +70,7 @@ function combinations(args, _nargout, hints = []) {
 }
 
 // ---- sortrows ---------------------------------------------------------------------------------------------------------------------
-const DIRS = { ascend: 1, descend: -1 };
+const DIRS = Object.freeze({ __proto__: null, ascend: 1, descend: -1 }); // sem protótipo: 'constructor' não é uma direção
 function direction(v, f) {
   const d = typeof v === 'string' ? DIRS[v.toLowerCase()] : undefined;
   return d ?? bad(f, "a direção deve ser 'ascend' ou 'descend'.");
@@ -154,6 +154,7 @@ function sortVariables(T, spec, f) {
   }
   if (typeof spec === 'number' || isMatrix(spec)) {
     const m = toMatrix(spec);
+    if (m.im) bad(f, 'as variáveis de ordenação devem ser números reais.');
     return Array.from(m.re.slice(0, m.rows * m.cols), (x) => {
       const j = Math.abs(x) - 1;
       if (!Number.isInteger(j) || j < 0 || j >= T.cols) fail('indexOutOfBounds', { index: x, dim: 2, size: T.cols });
@@ -270,13 +271,19 @@ function variableSummary(v) {
         vals.sort((a, b) => a - b);
         const h = vals.length;
         mins.push(h ? vals[0] : NaN); maxs.push(h ? vals[h - 1] : NaN); miss.push(missing);
-        meds.push(h ? (h % 2 ? vals[(h - 1) / 2] : (vals[h / 2 - 1] + vals[h / 2]) / 2) : NaN);
+        meds.push(h ? (h % 2 ? vals[(h - 1) / 2] : midpoint(vals[h / 2 - 1], vals[h / 2])) : NaN);
       }
       const row = (a) => canon(makeMatrix(1, a.length, Float64Array.from(a)));
       if (n || m.cols) out.push(['Min', row(mins)], ['Median', row(meds)], ['Max', row(maxs)], ['NumMissing', row(miss)]);
     }
   }
   return makeStruct(out.map((e) => e[0]), [new Map(out)]);
+}
+
+/** Mediana de dois valores centrais: (a + b) / 2 sem estouro quando a soma passa do maior double. */
+function midpoint(a, b) {
+  const s = a + b;
+  return Number.isFinite(s) || !Number.isFinite(a) || !Number.isFinite(b) ? s / 2 : a / 2 + b / 2;
 }
 
 function summary(args) {
