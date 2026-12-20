@@ -37,10 +37,14 @@ export const MODEL_TAG = 'model/1';
 const MODEL_FIELDS = ['evlm', 'source', 'ref', 'params', 'pins'];
 const sourceOf = (ref) => (/\.evlm(#[^#]*)?$/i.test(ref) ? 'file' : ref.startsWith('#') ? 'local' : 'catalog');
 
-/** ismodel(x): a estrutura 1×1 com os campos do envelope e o marcador certo. */
+/**
+ * ismodel(x): verdadeiro só quando simulate/validate aceitariam o valor como descritor: a estrutura 1×1 com exatamente os campos do
+ * envelope, o marcador certo e o mesmo exame do pedido (modelDescriptor): origem conhecida, ref coerente com ela, params e pins válidos.
+ */
 export function isModel(v) {
-  return isStruct(v) && v.elems.length === 1 && v.fields.length === MODEL_FIELDS.length && MODEL_FIELDS.every((f) => v.fields.includes(f))
-    && v.elems[0].get('evlm') === MODEL_TAG && typeof v.elems[0].get('source') === 'string' && typeof v.elems[0].get('ref') === 'string';
+  if (!isStruct(v) || v.elems.length !== 1 || v.fields.length !== MODEL_FIELDS.length || !MODEL_FIELDS.every((f) => v.fields.includes(f))) return false;
+  if (v.elems[0].get('evlm') !== MODEL_TAG) return false;
+  try { modelDescriptor('x', v); return true; } catch { return false; }
 }
 
 /** Q = component('mosfet', 'Ron', 0.05, 'pins', pins): o envelope, com cada valor conferido aqui (nunca um modelo diferente em silêncio). */
@@ -78,7 +82,10 @@ function modelDescriptor(name, v) {
   if (e.has('evlm') && e.get('evlm') !== MODEL_TAG) fail('modelBad', { name, field: 'evlm' });
   const source = e.get('source'), ref = e.get('ref');
   if (!['catalog', 'local', 'file'].includes(source)) fail('modelBad', { name, field: 'source' });
-  if (typeof ref !== 'string' || !ref) fail('modelBad', { name, field: 'ref' });
+  if (typeof ref !== 'string' || !ref || ref.length > 256) fail('modelBad', { name, field: 'ref' });
+  // a referência tem de combinar com a origem: arquivo .evlm, nome de submodelo, tipo do catálogo (sem # nem .evlm)
+  const fileLike = /\.evlm(#[^#]*)?$/i.test(ref);
+  if (source === 'file' ? !fileLike : source === 'local' ? !/^[A-Za-z_][A-Za-z0-9_]*$/.test(ref) : fileLike || ref.startsWith('#') || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(ref)) fail('modelBad', { name, field: 'ref' });
   const params = {};
   const ps = e.get('params');
   if (ps !== undefined && !(isMatrix(ps) && ps.rows * ps.cols === 0)) {
