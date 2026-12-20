@@ -18,6 +18,7 @@
 //   `dropped` (total de linhas descartadas desde o último clc) e, se > 0, `notice` (texto traduzido).
 
 import { createParforExecutor } from './parfor-executor.js';
+import { createEvlmHost, transferList } from './evlm-host.js';
 import { hostMessage } from '../messages/index.js';
 
 export const MAX_CONSOLE_LINES = 10000;
@@ -109,7 +110,20 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   }
 
   let parallel = null;
-  function cancelParallel() { parallel?.dispose(); parallel = null; }
+  function cancelParallel() { parallel?.dispose(); parallel = null; cancelEvlm(); }
+
+  // simulate/validate (evlm-host.js): a página compila e simula; Stop e dispose encerram o Worker de simulação
+  let evlmHost = null;
+  function cancelEvlm() { evlmHost?.dispose(); evlmHost = null; }
+  function evlmRequest(source, message) {
+    const h = evlmHost ??= createEvlmHost(createWorker ? { createSimWorker: (url) => createWorker(url.href ?? String(url)) } : {});
+    const alive = () => !disposed && evlmHost === h && (source === worker || source === fast?.worker);
+    h.handle(message).then((result) => {
+      if (alive()) source.postMessage({ type: 'evlm-result', id: message.id, result }, transferList(result));
+    }, (error) => {
+      if (alive()) source.postMessage({ type: 'evlm-result', id: message.id, error: String(error?.message ?? error) });
+    });
+  }
   function parallelRequest(source, message) {
     if (!parallel) parallel = createParforExecutor({ createWorker: () => {
       if (createWorker) return createWorker(absUrl);
@@ -156,6 +170,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   function handleWorkerMessage(gen, m) {
     if (gen !== generation || disposed || !m) return;
     if (m.type === 'parfor') { parallelRequest(worker, m); return; }
+    if (m.type === 'evlm') { evlmRequest(worker, m); return; }
     if (m.type === 'ready') {
       ready = true;
       const q = queue; queue = [];
@@ -199,6 +214,7 @@ export function createSession({ workerUrl, onMessage, onLongRun, createWorker, s
   function handleFastMessage(f, m) {
     if (fast !== f || disposed || !m) return;
     if (m.type === 'parfor') { parallelRequest(f.worker, m); return; }
+    if (m.type === 'evlm') { evlmRequest(f.worker, m); return; }
     if (m.type === 'ready') {
       f.ready = true;
       for (const x of f.queue) f.worker.postMessage(x);

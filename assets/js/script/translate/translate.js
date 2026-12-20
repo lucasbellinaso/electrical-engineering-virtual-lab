@@ -16,11 +16,13 @@
 // `executableLines`: linhas com instrução (modo de depuração; vazio no rápido), para ajustar breakpoints.
 
 import { analyzeParfors } from './parfor.js';
+import { analyzeAsync } from './async.js';
 import { sourceLocation } from '../../source-map.js';
 import { linkExternalFiles } from './external-files.js';
 import { parse } from '../parser.js';
 import { resolve } from './resolve.js';
 import { generateDebug } from './codegen-debug.js';
+import { mangle } from './resolve.js';
 import { validateGenerated } from './validate.js';
 import { EMITTED_RT } from './codegen-debug.js';
 import { generateFast, scriptNameCollision, EMITTED_RT_FAST } from './codegen-fast.js';
@@ -106,6 +108,9 @@ export function translate(source, options = {}) {
     const parallel = analyzeParfors(parsed.ast, resolved.info, String(source));
     if (parallel.errors.length) return fail(parallel.errors);
     resolved.info.parfors = parallel.plans;
+    const waits = analyzeAsync(parsed.ast, resolved.info, mode); // simulate/validate: quem espera (async.js)
+    if (waits.errors.length) return fail(waits.errors);
+    resolved.info.async = waits;
     // Colisão de nomes do script depois da conversão para ASCII (ω e _u03C9): erro nos DOIS modos (requisito 1:
     // um script que roda num modo roda no outro), embora só o modo rápido use locais v_<mangled>.
     const clash = scriptNameCollision(resolved.info);
@@ -124,7 +129,8 @@ export function translate(source, options = {}) {
   const { info } = resolved;
 
   if (doValidate) {
-    const v = validateGenerated(code, { allowedRt: mode === 'fast' ? EMITTED_RT_FAST : EMITTED_RT, mode, ...(options.validateOptions || {}) });
+    const asyncFunctions = [...info.async.functions].map((n) => `uf_${mangle(n)}`);
+    const v = validateGenerated(code, { allowedRt: mode === 'fast' ? EMITTED_RT_FAST : EMITTED_RT, mode, asyncFunctions, ...(options.validateOptions || {}) });
     if (!v.ok) {
       return fail([makeCompileError('generatedCodeRejected', { detail: v.problems[0].message, problems: v.problems }, null)]);
     }
@@ -138,7 +144,7 @@ export function translate(source, options = {}) {
     executableLines: [...execLines].sort((a, b) => a - b), // modo debug: linhas onde um breakpoint pode parar
     functions: [...info.funcs.keys()],
     functionArity: Object.fromEntries([...info.funcs].map(([k, f]) => [k, { nin: f.params.length, varargin: f.params.length > 0 && f.params[f.params.length - 1].name === 'varargin', nout: f.outputs.length }])),   // nargin/nargout declarados (fastsim: assinatura das chamadas)
-    async: mode === 'fast' && info.parfors.size > 0,
+    async: mode === 'fast' && (info.parfors.size > 0 || info.async.main),
     files: mayUseFiles(source) ? collectFileNames(parsed.ast, info) : NO_FILES,
     name,
   };

@@ -9,6 +9,13 @@ import { translate } from '../assets/js/script/translate/translate.js';
 import { parse } from '../assets/js/script/parser.js';
 import { tokenize } from '../assets/js/script/lexer.js';
 import { HELP_FORMS, HELP_PRELUDE, HELP_OMITTED, CATEGORIES } from '../assets/js/script/runtime/help-forms.js';
+import { readFileSync } from 'node:fs';
+import { runEvlm, validateEvlm } from '../assets/js/evlm/run.js';
+import { runModel } from '../assets/js/fastsim/runner.js';
+
+// simulate/validate: o .evlm das formas ('modelo.evlm') é um exemplo do repositório, e o pedido roda como na página (evlm/run.js)
+const MODEL_FILES = { 'modelo.evlm': readFileSync(new URL('../docs/evlm/examples/buck_interleaved.evlm', import.meta.url), 'utf8') };
+const loader = (code) => import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
 const { lookup, functionNames } = runtime;
 const rt = Object.freeze({ ...runtime, ...support });
@@ -19,18 +26,32 @@ async function runScript(source) {
   if (!tr.ok) return { error: `tradução: ${tr.errors.map((e) => e.message).join('; ')}` };
   const mod = await import(`data:text/javascript;base64,${Buffer.from(tr.code).toString('base64')}`);
   const env = Object.create(null);
-  const io = { env, decls: Object.create(null), format: 'short', lang: 'pt-BR', write() {}, display() {}, publish() {}, setFormat() {}, clc() {}, clearVars() {} };
-  runtime.setOutputSink(() => {});
+  const session = { format: () => 'short', setFormat() {}, lang: () => 'pt-BR', clc() {}, clearVars() {}, variableNames: () => Object.keys(env) };
+  const hooks = () => { runtime.setOutputSink(() => {}); runtime.setSession(session); runtime.setFileSession({ files: MODEL_FILES, folder: 'help' }); };
+  const evlm = async ({ op, text, values, lang }) => {
+    // no Node o simulador roda no mesmo runtime e troca os ganchos do script; a página o roda em outro Worker
+    try { return op === 'validate' ? validateEvlm(text, { values, lang }) : await runEvlm(text, { values, lang, run: (m, p) => runModel(m, p, { loader }) }); }
+    finally { hooks(); }
+  };
+  const io = { env, decls: Object.create(null), format: 'short', lang: 'pt-BR', write() {}, display() {}, publish() {}, setFormat() {}, clc() {}, clearVars() {}, evlm };
   runtime.resetFigures(); // cada Run do editor recomeça sem figuras
-  runtime.setSession({ format: () => 'short', setFormat() {}, lang: () => 'pt-BR', clc() {}, clearVars() {}, variableNames: () => Object.keys(env) });
+  hooks();
   try {
     const gen = mod.main(rt, env, io);
-    for (let r = gen.next(); !r.done; r = gen.next());
+    // o condutor espera a promessa de rt.callAsync e retoma o gerador com o valor (ou com o erro)
+    for (let r = gen.next(); !r.done;) {
+      if (r.value && typeof r.value.then === 'function') {
+        let v, failed = false;
+        try { v = await r.value; } catch (e) { v = e; failed = true; }
+        r = failed ? gen.throw(v) : gen.next(v);
+      } else r = gen.next();
+    }
   } catch (e) {
     return { error: e.message };
   } finally {
     runtime.setSession(null);
     runtime.setOutputSink(null);
+    runtime.resetFileSession();
   }
   return { env };
 }

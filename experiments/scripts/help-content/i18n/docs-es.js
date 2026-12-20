@@ -4,6 +4,8 @@
 // confere nomes, quantidades e que nomes de função e código citados no texto não mudam.
 
 export const DOCS = {
+ "simulate": "Simula un modelo .evlm de la carpeta abierta: r = simulate('modelo.evlm', 'Kp', 10) da r.t, r.signals, r.time, r.checks, r.passed, r.params y r.info, con todas las muestras grabadas.",
+ "validate": "Comprueba un modelo .evlm de la carpeta abierta con los valores dados, sin simular: [ok, problemas] = validate('modelo.evlm', 'Kp', 2000).",
  "struct": "Estructura 1×1 con campos con nombre: struct('a', 1, 'b', 'texto'); struct() no tiene campos.",
  "isstruct": "Verdadero si el valor es una estructura (o un arreglo de estructuras).",
  "isfield": "Verdadero si la estructura tiene el campo con ese nombre; falso si el valor no es una estructura.",
@@ -364,6 +366,8 @@ export const DOCS = {
 };
 
 export const FORMS = {
+ "simulate": ["simula el modelo .evlm de la carpeta abierta con los valores del texto; r tiene t, signals, time, checks, passed, params e info", "parámetros en pares nombre, valor: el compilador comprueba tipo, límites y requisitos antes de simular", "los parámetros en una estructura, un campo por parámetro", "verdadero si todos los checks pasaron ([] si el modelo no tiene checks)"],
+ "validate": ["comprueba el modelo con esos valores sin simular: verdadero si no hay error y el Fast Sim lo simula", "problemas: arreglo de estructuras con where, severity, code, line, col y message"],
  "struct": ["estructura 1×1 con los campos en el orden dado", "estructura 1×1 sin campos", "asignar con punto crea la estructura y los campos, también anidados", "arreglo de estructuras 1×N: los elementos nuevos quedan con los campos vacíos ([])"],
  "isstruct": ["verdadero si el valor es una estructura (o un arreglo de estructuras)"],
  "isfield": ["verdadero si la estructura tiene el campo; falso si el valor no es una estructura"],

@@ -486,6 +486,16 @@ def('construction', 'struct', [
 ]);
 one('logic', 'isstruct', "flag = isstruct(struct('a', 1))", 'verdadeiro se o valor é uma estrutura (ou um array de estruturas)');
 one('logic', 'isfield', "flag = isfield(struct('a', 1), 'a')", 'verdadeiro se a estrutura tem o campo; falso se o valor não é estrutura');
+def('control', 'simulate', [
+  ["r = simulate('modelo.evlm')", 'simula o modelo .evlm da pasta aberta com os valores do texto; r tem t, signals, time, checks, passed, params e info'],
+  ["r = simulate('modelo.evlm', 'N', 3)", 'parâmetros em pares nome, valor: o compilador confere tipo, limites e requisitos antes de simular'],
+  ["cfg.N = 3; r = simulate('modelo.evlm', cfg)", 'os parâmetros numa estrutura, um campo por parâmetro'],
+  ["r = simulate('modelo.evlm'); ok = r.passed", 'verdadeiro se todos os checks passaram ([] se o modelo não tem checks)'],
+]);
+def('control', 'validate', [
+  ["ok = validate('modelo.evlm', 'N', 3)", 'confere o modelo com esses valores sem simular: verdadeiro se não há erro e o Fast Sim o simula'],
+  ["[ok, problemas] = validate('modelo.evlm', 'N', 0)", 'problemas: array de estruturas com where, severity, code, line, col e message'],
+]);
 def('logic', 'ismember', [
   ['flag = ismember(x, S)', 'verdadeiro onde o elemento de x está em S'],
   ['[flag, loc] = ismember(x, S)', 'também dá o menor índice em S (0 se ausente)'],

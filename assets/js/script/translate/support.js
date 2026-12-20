@@ -26,6 +26,7 @@ import { isStruct, fieldOf, withField, emptyScalarStruct, makeStruct, elementAt,
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { writeOutput } from '../runtime/io.js';
+import { evlmRequest, simulateResult, validateResult } from '../runtime/fn-evlm.js';
 import { drawAuto } from '../runtime/figures-auto.js';
 import { sysProperty as rtSysProperty } from '../runtime/sys.js';
 import { formatValue } from '../runtime/format.js';
@@ -230,7 +231,16 @@ const isFunctionValue = (v) => v !== null && typeof v === 'object' && v.type ===
 /** callSync de um valor de função: consome o gerador até o fim (ignora pausas) e devolve o array de saídas. */
 function runSync(it) {
   let r = it.next();
-  while (!r.done) r = it.next();
+  while (!r.done) {
+    // uma promessa aqui é simulate/validate (rt.callAsync) dentro de algo que chama sem esperar (fminsearch, ode45...): o erro entra
+    // no gerador, na linha da chamada, e a promessa abandonada não vira rejeição sem tratamento
+    if (r.value && typeof r.value.then === 'function') {
+      r.value.then(null, () => {});
+      r = it.throw(new ScriptError('asyncInSyncCall', {}));
+      continue;
+    }
+    r = it.next();
+  }
   return r.value;
 }
 
@@ -408,6 +418,21 @@ export function peekPath(root, steps) {
     }
   }
   return v;
+}
+
+// ---- chamadas que esperam (translate/async.js) ---------------------------------------------------------
+/**
+ * simulate/validate: monta o pedido (arquivo da pasta e valores; um erro aqui sai na hora, na linha da chamada), pede ao host por
+ * `io.evlm` e devolve a promessa das saídas. O código gerado espera com `yield` (depuração) ou `await` (rápido).
+ */
+export function callAsync(name, args, nargout, io) {
+  const req = evlmRequest(name, args);
+  if (!io || typeof io.evlm !== 'function') return rtFail('noEnvironment', { name });
+  return Promise.resolve(io.evlm({ op: req.op, text: req.text, values: req.values, lang: io.lang }))
+    .catch((e) => rtFail('evlmFailed', { file: req.file, detail: String(e?.message ?? e) }))
+    .then((raw) => (name === 'simulate'
+    ? [simulateResult(raw, req.file)]
+    : validateResult(raw, Number(nargout) || 0, writeOutput)));
 }
 
 // ---- chamadas do registro -----------------------------------------------------------------------------

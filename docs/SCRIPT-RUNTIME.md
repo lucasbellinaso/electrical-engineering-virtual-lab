@@ -8,6 +8,7 @@
 | --- | --- |
 | `runtime.js` | Ponto de entrada: reexporta tudo abaixo (o objeto `rt` do código gerado) |
 | `value.js` | Formas canônicas, `makeMatrix`, `canon`, conversões (`toMatrix`, `fromRows`, `toRows`), `COLON`, limites (`setLimits`) |
+| `fn-evlm.js` | `simulate` e `validate` de modelos `.evlm` (seção "Modelos .evlm") |
 | `struct.js`, `fn-struct.js` | Estruturas e arrays de estruturas 1×N; `struct`, `isstruct`, `isfield` (seção "Estruturas") |
 | `errors.js` | `ScriptError` com `code` e `params` estáveis; mensagens em pt-BR |
 | `ops.js` | Operadores elemento a elemento com broadcasting, comparações, lógicos, transpostas e operações matriciais (`*`, `/`, `\`, `^`) |
@@ -495,6 +496,41 @@ Valores com campos nomeados, como no MATLAB: `r.a = 1`, `r.b.c = [1 2 3]`, `r.b.
   antes de alocar: acima de `maxElements` (10⁷) é `matrixTooLarge`, como numa matriz, e `s(1e9).a = 1` para sem tentar alocar.
 
 Testes: `tests/script-struct.test.mjs` (os dois modos, exibição, workspace e mensagens nos três idiomas).
+
+## Modelos .evlm: simulate e validate (`fn-evlm.js`)
+
+Um modelo `.evlm` da pasta aberta roda no mesmo compilador, simulador e avaliador de checks da página do Fast Sim, do terminal e da AI
+Connection (`assets/js/evlm/run.js`). A redução de pontos da AI Connection (200 por padrão, no máximo 5000) não vale aqui: o script
+recebe todas as amostras gravadas.
+
+```matlab
+r = simulate('buck.evlm', 'N', 3, 'D', 0.4);   % ou p.N = 3; p.D = 0.4; r = simulate('buck.evlm', p)
+plot(r.t, r.signals.VM)
+disp(r.passed)                                  % [] quando o modelo não tem checks
+[ok, problemas] = validate('buck.evlm', 'N', 0) % sem simular
+```
+
+- **Parâmetros:** pares nome, valor ou uma estrutura 1×1 (um campo por parâmetro). Valores: número, vetor ou matriz real, texto,
+  `true`/`false`. Vão ao compilador como os `values` da AI Connection: tipo, `min`/`max`, `choices`, `requirements`, `for` e variantes
+  usam os mesmos valores, e um valor que viola um deles para o script com `evlmInvalid`, com os problemas e as linhas. O EEVL Scripts não
+  tem `try/catch`: para seguir adiante com um valor duvidoso, confira antes com `validate`.
+- **`r`:** `t` (coluna); `signals.<nome>` (coluna, ou uma coluna por canal num sinal vetorial); `time.<nome>` para cada sinal com base
+  de tempo própria (discreto); `checks`, array de estruturas 1×N com os campos do avaliador (`name`, `type`, `label`, `signal`, `line`,
+  `passed`, `measured`, `limit`, `text`...); `passed` (lógico, ou `[]` sem checks); `params`, os valores efetivos dos parâmetros do modelo
+  principal; `info` (`file`, `points`, `steps`, `wallMs`, `output` com o texto de `init`/`post`, `warnings`). Um nome de sinal que não é
+  identificador vira campo com `_` no lugar dos caracteres inválidos, e `info.signalNames` guarda o original.
+- **`validate`:** `ok` é verdadeiro quando o modelo, com esses valores, não tem erro e o Fast Sim o simula; `problemas` é um array de
+  estruturas com `where`, `severity`, `code`, `line`, `col` e `message` (1×0 quando não há). Sem saída, mostra os problemas.
+- **Onde roda:** o Worker do script só monta o pedido (lê o arquivo, converte os valores) e o resultado. A página compila e simula no
+  Worker do Fast Sim (`exec/evlm-host.js`), como a AI Connection; um Stop encerra esse Worker. O código gerado chama `rt.callAsync` e
+  espera a resposta (ver SCRIPT-EXECUTION.md, "Chamadas que esperam").
+- **Limites desta etapa:** `simulate`/`validate` são chamadas pelo nome, no script ou em funções do usuário (inclusive em cadeia). Por
+  handle (`@simulate`), `feval` ou dentro de `fminsearch`, `fzero`, `ode45`, `integral` e afins, que chamam sem esperar, são erro
+  (`asyncOnly`, `asyncInSyncCall`); no Fast Run, uma função anônima que espera é recusada na tradução (`asyncAnonymous`, `asyncHandle`).
+  Pré-carga do modelo, otimização e `parfor` com `simulate` são a próxima etapa (docs/evlm/PLANO.md).
+
+Testes: `tests/script-evlm.test.mjs` (os dois modos, igualdade com o núcleo e com a AI Connection, erros e mensagens) e
+`tests/browser/script-exec.js` (o caminho completo pela página e pelo Worker do Fast Sim).
 
 ## Erros
 

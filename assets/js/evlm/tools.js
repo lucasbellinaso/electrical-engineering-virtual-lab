@@ -17,11 +17,8 @@
  * one. Nothing here touches the DOM, the network or files.
  * @module evlm/tools
  */
-import { compileEvlm } from './compile-fastsim.js';
-import { FASTSIM_ENGINE } from './fastsim-engine.js';
 import { CATALOG, component, labelOf } from './catalog.js';
-import { formatCheck } from './checks.js';
-import { buildSimpleC } from '../fastsim/simple-c-build.js';
+import { validateEvlm, runEvlm } from './run.js';
 
 export const MAX_TEXT = 512 * 1024;
 export const LANGS = Object.freeze(['en', 'pt-BR', 'es']);
@@ -76,12 +73,6 @@ export function evlmCatalog(input = {}) {
 }
 
 /* ---------------------------------------------------------------- validate --------------------------------------------------------------- */
-const problemOf = (p, where) => ({ where, severity: p.severity ?? 'error', code: p.code, ...(p.kind ? { kind: p.kind } : {}), line: p.line, col: p.col, message: p.message });
-/** The problems of a compile, as the Text tab lists them: syntax and meaning, then what the Fast Sim does not run yet. */
-function problemsOf(c) {
-  return [...c.problems.syntax.map((p) => problemOf(p, 'syntax')), ...c.problems.validation.map((p) => problemOf(p, 'validation')),
-    ...c.problems.engine.map((p) => problemOf({ ...p, severity: 'error' }, 'engine'))];
-}
 /** The values asked for the root parameters, checked for their JSON shape (their kind and limits are the compiler's to check). */
 function valuesOf(parameters) {
   if (parameters === undefined) return {};
@@ -96,11 +87,10 @@ function valuesOf(parameters) {
 }
 export function evlmValidate(input) {
   fields(input, ['text', 'parameters', 'lang']);
-  const lang = langOf(input.lang), c = compileEvlm(textOf(input.text), { engine: FASTSIM_ENGINE, lang, values: valuesOf(input.parameters) });
-  const problems = problemsOf(c);
+  const lang = langOf(input.lang), { ok, canSimulate, problems, compiled: c } = validateEvlm(textOf(input.text), { lang, values: valuesOf(input.parameters) });
   const root = c.ir?.root, m = c.ir?.models?.[root];
   return {
-    ok: !problems.some((p) => p.severity === 'error' && p.where !== 'engine'), canSimulate: !!c.canSimulate, problems,
+    ok, canSimulate, problems,
     ...(root ? { root, models: Object.keys(c.ir.models) } : {}),
     ...(m ? {
       parameters: Object.entries(m.parameters ?? {}).map(([name, p]) => ({ name, value: p.value ?? p.expr, ...(p.unit ? { unit: p.unit } : {}),
@@ -126,32 +116,25 @@ function sampleAt(y, tt, t, at) {
 export async function evlmSimulate(input, { run, compileC } = {}) {
   fields(input, ['text', 'parameters', 'signals', 'maxPoints', 'lang']);
   const values = valuesOf(input.parameters);
-  // the values go to the compiler: an unknown name, a wrong kind, a value outside its limits, a requirement or a structural count that
-  // fails is a problem of this model with these values, answered like any other, and nothing runs
-  const lang = langOf(input.lang), c = compileEvlm(textOf(input.text), { engine: FASTSIM_ENGINE, lang, values });
-  const problems = problemsOf(c);
-  if (!c.canSimulate) return { ok: false, canSimulate: false, problems };
+  const lang = langOf(input.lang), text = textOf(input.text);
   const maxPoints = input.maxPoints ?? 200;
   if (!Number.isInteger(maxPoints) || maxPoints < 2 || maxPoints > 5000) throw new Error('Invalid maxPoints: an integer from 2 to 5000');
   if (input.signals !== undefined && !(Array.isArray(input.signals) && input.signals.length <= 64 && input.signals.every((s) => typeof s === 'string'))) {
     throw new Error('Invalid signals: a list of up to 64 signal names');
   }
   if (typeof run !== 'function') throw new Error('evlm.simulate: no runner');
-  const model = structuredClone(c.model);
-  // the run gets the compiler's values (the model was built with them), a text as an expression in quotes, which the init evaluates to text
-  const textParams = new Set(Object.entries(c.ir.models[c.ir.root].parameters ?? {}).filter(([k, p]) => typeof p.value === 'string' && (typeof values[k] === 'string' || /^'.*'$/s.test(String(p.expr ?? '').trim()))).map(([k]) => k));
-  const params = Object.fromEntries(Object.entries(model.parameters ?? {}).map(([k, p]) => [k, textParams.has(k) && !/^'.*'$/s.test(String(p.value)) ? `'${String(p.value).replace(/'/g, "''")}'` : p.value]));
-  await buildSimpleC(model, compileC ?? (() => { throw new Error('this model has simple_c blocks and no C compiler is available here'); }));
-  const r = await run(model, params);
+  // the scientific run (evlm/run.js, the same as the EEVL Scripts' simulate) answers every recorded sample; the AI Connection's own
+  // reduction follows: the signals asked for, at most maxPoints instants, and JSON without NaN or Infinity
+  const r = await runEvlm(text, { values, lang, run, compileC });
+  if (!r.canSimulate) return { ok: false, canSimulate: false, problems: r.problems };
   const names = input.signals ?? Object.keys(r.signals);
   const missing = names.filter((n) => !(n in r.signals));
   if (missing.length) throw new Error(`Unknown signals: ${missing.join(', ')} (recorded: ${Object.keys(r.signals).join(', ')})`);
   const at = spread(r.t.length, maxPoints);
-  const checks = (r.checks ?? []).map((x) => ({ ...x, text: formatCheck(x, lang) }));
   return {
-    ok: true, canSimulate: true, problems, passed: checks.length ? checks.every((x) => x.passed) : null, checks,
+    ok: true, canSimulate: true, problems: r.problems, passed: r.passed, checks: r.checks,
     t: at.map((i) => r.t[i]), signals: Object.fromEntries(names.map((n) => [n, sampleAt(r.signals[n], r.times?.[n], r.t, at)])),
-    points: { recorded: r.t.length, returned: at.length }, output: r.output ?? [], stats: r.stats ? { steps: r.stats.steps, wallMs: Math.round(r.stats.wallMs ?? 0) } : undefined,
+    points: { recorded: r.t.length, returned: at.length }, output: r.output, stats: r.stats ? { steps: r.stats.steps, wallMs: Math.round(r.stats.wallMs ?? 0) } : undefined,
   };
 }
 

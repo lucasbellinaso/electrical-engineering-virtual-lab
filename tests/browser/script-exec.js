@@ -505,4 +505,18 @@ await test('struct: workspace recebe a estrutura e o Stop a restaura do snapshot
     must(t.text(from) === '2\n4\n', `rápido: ${JSON.stringify(t.text(from))}`);
   } finally { t.s.dispose(); }
 }, { needsReal: true });
+// simulate: o Worker do script pede, a página compila o .evlm e simula no Worker do Fast Sim (exec/evlm-host.js), com todas as amostras
+await test('simulate: o script recebe a estrutura do Fast Sim, nos dois modos, e validate os problemas', async () => {
+  const t = newSession();
+  try {
+    const text = await (await fetch('../../docs/evlm/examples/buck_interleaved.evlm')).text();
+    const files = { 'buck.evlm': text };
+    for (const mode of ['debug', 'fast']) {
+      const from = await t.runAndWait("r = simulate('buck.evlm', 'N', 2);\ndisp(r.params.N); disp(numel(r.t) > 5000); disp(r.passed); disp(isfield(r.signals, 'AM_2'))\n[ok, p] = validate('buck.evlm', 'N', 0); disp(ok); disp(numel(p) > 0)", { mode, files, folder: 'proj' });
+      const err = t.msgs.slice(from).find((m) => m.type === 'error');
+      must(!err, `${mode}: ${JSON.stringify(err)}`);
+      must(t.text(from) === '2\n1\n1\n1\n0\n1\n', `${mode}: ${JSON.stringify(t.text(from))}`);
+    }
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
 window.__scriptExec.done = true;

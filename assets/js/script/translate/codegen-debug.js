@@ -15,6 +15,7 @@
 // gerador fica num try/catch que faz `throw rt.atLine(e, ln, <função ou null>)`.
 
 import { mangle, targetRoot } from './resolve.js';
+import { ASYNC_FUNCTIONS } from './async.js';
 import { lookup } from '../runtime/registry.js';
 
 /** Texto JSON seguro para JavaScript (U+2028/U+2029 escapados). */
@@ -40,7 +41,7 @@ const BINARY = {
 export const EMITTED_RT = Object.freeze(new Set([
   ...Object.values(BINARY), 'uminus', 'uplus', 'not', 'ctranspose', 'transpose',
   'COLON', 'argCheck', 'atLine', 'enterFrame', 'leaveFrame', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
-  'checkSwitch', 'colon', 'forRange', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
+  'callAsync', 'checkSwitch', 'colon', 'forRange', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
   'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
   'peekPath', 'persistFirst', 'persistLoad', 'persistSave', 'setPath', 'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
 ]));
@@ -132,6 +133,8 @@ export class Gen {
   // ---- expressões ----------------------------------------------------------------------------------
   /** Chamada do registro: nargout 0 = instrução (callStmt); literal >= 1 = valor; dinâmico (anônima) = callAuto. */
   regCall(name, argsJs, nargoutJs, argNodes) {
+    // simulate/validate (async.js): a chamada devolve uma promessa; a depuração espera com yield, o rápido com await
+    if (ASYNC_FUNCTIONS.has(name)) return `(${this.fnKeyword === 'function' ? 'await' : 'yield'} rt.callAsync(${str(name)}, ${argsJs}, ${nargoutJs}, io))`;
     if (nargoutJs === '0') return `rt.callStmt(${str(name)}, ${argsJs}, io${this.intHints(name, argNodes)}${this.nameHints(name, argNodes)})`;
     if (!/^\d+$/.test(nargoutJs)) return `rt.callAuto(${str(name)}, ${argsJs}, ${nargoutJs}, io)`;
     const e = lookup(name);
@@ -182,6 +185,8 @@ export class Gen {
     return `rt.makeAnon(${textJs}, ${nparams}, ${fnJs}, io)`;
   }
   get fnKeyword() { return 'function*'; }
+  /** Início da declaração de uma função do usuário (o modo rápido acrescenta `async` às que esperam). */
+  fnHead() { return this.fnKeyword; }
 
   arg(a) { return a.type === 'Colon' ? 'rt.COLON' : this.expr(a); }
 
@@ -595,7 +600,7 @@ export class Gen {
 
     const out = [];
     const nm = str(fn.name);
-    out.push(`${this.fnKeyword} uf_${mangle(fn.name)}(rt, io, nargout, args) {`);
+    out.push(`${this.fnHead(fn)} uf_${mangle(fn.name)}(rt, io, nargout, args) {`);
     out.push(`  rt.checkCall(${nm}, args, nargout, ${fn.params.length}, ${fn.outputs.length});`);
     out.push(`  let ln = ${fn.loc.line};`);
     const paramNames = new Set();

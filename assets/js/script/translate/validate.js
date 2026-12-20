@@ -104,8 +104,9 @@ function tokenize(code, problems) {
   return { tokens, lineAt };
 }
 
-export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {}) {
+export function validateGenerated(code, { allowedRt = null, mode = 'debug', asyncFunctions = [] } = {}) {
   const fast = mode === 'fast';
+  const waiting = new Set(asyncFunctions); // modo rápido: as funções uf_x que esperam (translate/async.js); só elas podem ser async
   const problems = [];
   if (typeof code !== 'string') return { ok: false, problems: [{ message: 'código não é texto', index: 0, line: 1 }] };
   const allowRt = allowedRt ? new Set(allowedRt) : null;
@@ -280,10 +281,15 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
             && ['{', '}', ';'].some(x => isPunct(prev, x));
           const parfor = isPunct(prev, '=') && /^t\d+$/.test(T(k - 2).value) && next.value === 'io'
             && isPunct(T(k + 2), '.') && T(k + 3).value === 'parfor' && isPunct(T(k + 4), '(');
-          if (!pause && !parfor && !isPunct(next, '*')) bad("'yield' só com ponto de pausa, parfor ou delegação", t);
+          const waits = isPunct(prev, '(') && next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'callAsync' && isPunct(T(k + 4), '(');
+          if (!pause && !parfor && !waits && !isPunct(next, '*')) bad("'yield' só com ponto de pausa, parfor, rt.callAsync ou delegação", t);
         }
-        if (v === 'async' && !(fast && prev.value === 'export' && next.value === 'function' && T(k+2).value === 'main')) bad('async somente em main do modo rápido', t);
-        if (v === 'await' && !(fast && next.value === 'io' && T(k+2).value === '.' && T(k+3).value === 'parfor')) bad('await somente em io.parfor', t);
+        const asyncFn = next.value === 'function' && ((prev.value === 'export' && T(k + 2).value === 'main') || (prev.value !== 'export' && waiting.has(T(k + 2).value)));
+        if (v === 'async' && !(fast && asyncFn)) bad('async somente em main ou numa função uf_ do modo rápido', t);
+        const awaited = (next.value === 'io' && T(k + 2).value === '.' && T(k + 3).value === 'parfor')
+          || (isPunct(prev, '(') && next.value === 'rt' && isPunct(T(k + 2), '.') && T(k + 3).value === 'callAsync' && isPunct(T(k + 4), '('))
+          || (isPunct(prev, '(') && waiting.has(next.value) && isPunct(T(k + 2), '('));
+        if (v === 'await' && !(fast && awaited)) bad('await somente em io.parfor, rt.callAsync ou numa função uf_', t);
         if (v === 'export' && !(next.type === 'word' && (next.value === 'function' || (fast && next.value === 'async')))) bad("'export' só antes de function", t);
         if (v === 'function' && fast) {
           // Modo rápido: só funções comuns: function main(, function uf_x( ou function ( dos corpos anônimos.

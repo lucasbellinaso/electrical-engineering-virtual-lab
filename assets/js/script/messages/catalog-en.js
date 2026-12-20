@@ -123,6 +123,12 @@ const runtime = {
   structShape: () => 'Structure arrays are row vectors (1×N) in this version; use a single index, s(k), or s(1, k).',
   structAssignValue: (p, t) => `s(k) = value needs a structure, or [] to remove elements; the value is ${t(p.type)}.`,
   structArgs: () => "struct needs name, value pairs, for example struct('a', 1, 'b', 'text').",
+  evlmArgs: (p) => `${q(p.name)} takes the .evlm file and the parameters as name, value pairs or in a structure: ${p.name}('modelo.evlm', 'Kp', 10) or ${p.name}('modelo.evlm', p).`,
+  evlmBadValue: (p, t) => `The value of the parameter ${q(p.name)} must be a number, a real vector or matrix, a text or true/false; it is ${t(p.type)}.`,
+  evlmInvalid: (p) => `The model ${q(p.file)} cannot be simulated with these values:\n${p.detail}`,
+  evlmFailed: (p) => `The simulation of ${q(p.file)} failed: ${p.detail}`,
+  asyncOnly: (p) => `${q(p.name)} waits for the simulator's result and can only be called by name, in a script or a function; not through feval, a handle (@${p.name}) or inside fminsearch, ode45 and the like.`,
+  asyncInSyncCall: () => 'A function that calls simulate or validate cannot be used by fminsearch, fzero, ode45, integral and the like in this version: they call it without waiting.',
 };
 
 const support = {
@@ -138,6 +144,8 @@ const support = {
   argClass: (p, t) => `${q(p.func)}: the argument ${q(p.name)} must be of class ${p.expected}, but it is ${t(p.got)}.`,
   argSize: (p) => `${q(p.func)}: the argument ${q(p.name)} must have size ${p.expected}, but it has ${p.r}×${p.c}.`,
   argValidator: (p) => `${q(p.func)}: the argument ${q(p.name)} does not satisfy ${p.validator}.`,
+  asyncAnonymous: () => 'In Fast Run, an anonymous function cannot call simulate or validate (or a function that calls them); use a named function or Run.',
+  asyncHandle: (p) => `In Fast Run, a handle (@${p.name}) cannot point to simulate, validate or a function that calls them; call it by name or use Run.`,
   nestedIndexAssign: () => 'Nested indexed assignment, such as a(1)(2) = x, is not supported; use an intermediate variable.',
   breakOutsideLoop: (p) => `'${p.word}' can only be used inside a for or while loop.`,
   endInFunctionCall: (p) => `'end' only works inside the index of a variable; here ${q(p.name)} is a function.`,

@@ -579,6 +579,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
   setFileSession({ files: { 't.csv': '1,2\n3,4\n' } });
   for (const n of names()) {
     if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs
+    if (lookup(n).waits) { assert.throws(() => callFunction(n, ['m.evlm'], 1), (e) => e.code === 'asyncOnly'); continue; } // simulate/validate: tests/script-evlm.test.mjs
     const args = sample[n] || [2];
     if (n === 'exportgraphics') { args[0] = call('gcf'); }
     if (n === 'exist') { // consulta a sessão

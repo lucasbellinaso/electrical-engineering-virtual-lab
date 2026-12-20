@@ -442,7 +442,10 @@ class FastGen extends Gen {
   frameCatchLines(nm, saves = []) {
     return ['  } catch (e) {', `    throw rt.atLine(e, ln, ${nm});`, ...(saves.length ? ['  } finally {', ...saves] : []), '  }', '}'];
   }
-  userCall(name, argsJs, nargoutJs) { return `uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs})`; }
+  userCall(name, argsJs, nargoutJs) {
+    const call = `uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs})`;
+    return this.info.async?.functions.has(name) ? `(await ${call})` : call; // função que espera (async.js)
+  }
   indexCallJs(baseJs, argsJs, nargoutJs) { return `rt.indexOrCallSync(${baseJs}, [${argsJs}], ${nargoutJs}, io)`; }
   userHandleJs(name) { return `rt.userHandleSync(rt, ${str(name)}, uf_${mangle(name)}, io)`; }
   registryHandleJs(name) { return `rt.registryHandleSync(${str(name)}, io)`; }
@@ -451,6 +454,7 @@ class FastGen extends Gen {
     return `rt.makeAnonSync(${textJs}, ${nparams}, ${fnJs}, io)`;
   }
   get fnKeyword() { return 'function'; }
+  fnHead(fn) { return this.info.async?.functions.has(fn.name) ? 'async function' : 'function'; }
 
   stmt(s) {
     if (s.type === 'If' || s.type === 'While' || s.type === 'For' || s.type === 'Switch') {
@@ -492,7 +496,7 @@ class FastGen extends Gen {
       if (t === SYNC_IN) return names.map((n) => `${ind}v_${mangle(n)} = env[${str(n)}];`);
       return [l];
     });
-    const out = [this.info.parfors?.size ? 'export async function main(rt, env, io) {' : 'export function main(rt, env, io) {', '  let ln = 0;'];
+    const out = [this.info.parfors?.size || this.info.async?.main ? 'export async function main(rt, env, io) {' : 'export function main(rt, env, io) {', '  let ln = 0;'];
     if (names.length) {
       out.push(`  let ${names.map((n) => (this.known.has(n) ? `v_${mangle(n)} = env[${str(n)}]` : `v_${mangle(n)}`)).join(', ')};`);
     }

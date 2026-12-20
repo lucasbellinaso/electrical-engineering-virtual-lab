@@ -213,6 +213,7 @@ export class Conductor {
     this.timeFlush = false; // modo rápido: a saída é descarregada por tempo (a cada flushMs), não por instrução
     this.rt = o.rt || null; // runtime (módulo ou objeto congelado); sem ele o condutor não instala canais
     this.parfor = o.parfor || (() => Promise.reject(parforError('parfor execution is unavailable')));
+    this.evlm = o.evlm || null; // simulate/validate: pedido à página (runtime-worker.js -> exec/evlm-host.js)
     this.fileCfg = o.files || null; // sessão de arquivos da execução ({files, folder, problems}); ver runtime/files.js
     this.fileSess = null; // sessão de arquivos da execução em curso (files-session.js)
     this.filesSentAt = -Infinity; // instante do último `files-out` (envio parcial limitado por tempo)
@@ -274,6 +275,7 @@ export class Conductor {
     const self = this;
     return {
       parfor: (...args) => self.parfor(...args),
+      ...(self.evlm ? { evlm: (req) => self.evlm(req) } : {}),
       env: self.env,
       decls: self.decls,
       get format() { return self.format; },

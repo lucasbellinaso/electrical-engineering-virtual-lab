@@ -123,6 +123,12 @@ const runtime = {
   structShape: () => 'Los arreglos de estructuras son vectores fila (1×N) en esta versión; use un solo índice, s(k), o s(1, k).',
   structAssignValue: (p, t) => `s(k) = valor requiere una estructura, o [] para eliminar elementos; el valor es ${t(p.type)}.`,
   structArgs: () => "struct necesita pares nombre, valor, por ejemplo struct('a', 1, 'b', 'texto').",
+  evlmArgs: (p) => `${q(p.name)} recibe el archivo .evlm y los parámetros en pares nombre, valor o en una estructura: ${p.name}('modelo.evlm', 'Kp', 10) o ${p.name}('modelo.evlm', p).`,
+  evlmBadValue: (p, t) => `El valor del parámetro ${q(p.name)} debe ser un número, un vector o matriz real, un texto o true/false; es ${t(p.type)}.`,
+  evlmInvalid: (p) => `El modelo ${q(p.file)} no se puede simular con esos valores:\n${p.detail}`,
+  evlmFailed: (p) => `La simulación de ${q(p.file)} falló: ${p.detail}`,
+  asyncOnly: (p) => `${q(p.name)} espera el resultado del simulador y solo se puede llamar por su nombre, en un script o en una función; no por feval, un handle (@${p.name}) ni dentro de fminsearch, ode45 y similares.`,
+  asyncInSyncCall: () => 'Una función que llama a simulate o validate no se puede usar en fminsearch, fzero, ode45, integral y similares en esta versión: estas la llaman sin esperar.',
 };
 
 const support = {
@@ -138,6 +144,8 @@ const support = {
   argClass: (p, t) => `${q(p.func)}: el argumento ${q(p.name)} debe ser de la clase ${p.expected}, pero es ${t(p.got)}.`,
   argSize: (p) => `${q(p.func)}: el argumento ${q(p.name)} debe tener tamaño ${p.expected}, pero tiene ${p.r}×${p.c}.`,
   argValidator: (p) => `${q(p.func)}: el argumento ${q(p.name)} no cumple ${p.validator}.`,
+  asyncAnonymous: () => 'En Fast Run, una función anónima no puede llamar a simulate o validate (ni a una función que las llama); use una función con nombre o Run.',
+  asyncHandle: (p) => `En Fast Run, un handle (@${p.name}) no puede apuntar a simulate, validate ni a una función que las llama; llámela por su nombre o use Run.`,
   nestedIndexAssign: () => 'La asignación indexada anidada, como a(1)(2) = x, no es compatible; use una variable intermedia.',
   breakOutsideLoop: (p) => `'${p.word}' solo se puede usar dentro de un bucle for o while.`,
   endInFunctionCall: (p) => `'end' solo vale dentro del índice de una variable; aquí ${q(p.name)} es una función.`,

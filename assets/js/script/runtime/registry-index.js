@@ -359,7 +359,9 @@ export const REGISTRY_INDEX = Object.freeze({
     "qfuncinv",
     "struct",
     "isstruct",
-    "isfield"
+    "isfield",
+    "simulate",
+    "validate"
   ],
   "entries": {
     "zeros": {
@@ -3586,6 +3588,24 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 2,
       "maxIn": 2,
       "maxOut": 1
+    },
+    "simulate": {
+      "name": "simulate",
+      "aliases": [],
+      "doc": "Simula um modelo .evlm da pasta aberta: r = simulate('modelo.evlm', 'Kp', 10) dá r.t, r.signals, r.time, r.checks, r.passed, r.params e r.info, com todas as amostras gravadas.",
+      "example": "r = simulate('modelo.evlm', 'Kp', 10)",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "validate": {
+      "name": "validate",
+      "aliases": [],
+      "doc": "Confere um modelo .evlm da pasta aberta com os valores dados, sem simular: [ok, problemas] = validate('modelo.evlm', 'Kp', 2000).",
+      "example": "[ok, problemas] = validate('modelo.evlm', 'Kp', 2000)",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 2
     }
   },
   "alias": {

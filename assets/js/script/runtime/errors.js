@@ -105,6 +105,14 @@ export const RUNTIME_MESSAGES_PT = {
   structAssignValue: (p) => `s(k) = valor pede uma estrutura, ou [] para remover elementos; o valor é ${p.type}.`,
   structArgs: () => "struct precisa de pares nome, valor, por exemplo struct('a', 1, 'b', 'texto').",
   // ---- fim estruturas ----
+  // ---- modelos .evlm (fn-evlm.js) ----
+  evlmArgs: (p) => `${q(p.name)} recebe o arquivo .evlm e os parâmetros em pares nome, valor ou numa estrutura: ${p.name}('modelo.evlm', 'Kp', 10) ou ${p.name}('modelo.evlm', p).`,
+  evlmBadValue: (p) => `O valor do parâmetro ${q(p.name)} deve ser um número, um vetor ou matriz real, um texto ou true/false; é ${p.type}.`,
+  evlmInvalid: (p) => `O modelo ${q(p.file)} não pode ser simulado com esses valores:\n${p.detail}`,
+  evlmFailed: (p) => `A simulação de ${q(p.file)} falhou: ${p.detail}`,
+  asyncOnly: (p) => `${q(p.name)} espera o resultado do simulador e só pode ser chamada pelo nome, num script ou numa função; não por feval, handle (@${p.name}) ou dentro de fminsearch, ode45 e afins.`,
+  asyncInSyncCall: () => 'Uma função que chama simulate ou validate não pode ser usada por fminsearch, fzero, ode45, integral e afins nesta versão: essas funções chamam a sua sem esperar.',
+  // ---- fim modelos .evlm ----
 };
 
 export function formatRuntimeMessage(code, params = {}) {

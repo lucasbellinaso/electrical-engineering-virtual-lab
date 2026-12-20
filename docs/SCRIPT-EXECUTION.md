@@ -441,6 +441,23 @@ Eixos com `dim3` (criados por `plot3`, `scatter3`, `surf`, `mesh`, `zlabel`, `zl
 - **Limitações:** sem iluminação (`light`/`camlight`) nem `surfc`/`contour3`/`waterfall`/`trisurf`; ordenação do pintor aproxima a oclusão (faces que se cortam podem se sobrepor de forma imperfeita); no celular o rótulo Z pode encostar na borda; em figuras mistas os eixos 2-D não têm datatip fixo por clique nem "Inserir datatip aqui".
 - **Desempenho medido** (Chrome sem interface em CPU lenta, `--only-3d`): 50×50 faces cerca de 13-20 ms por quadro completo; 200×200 faces (40000 faces, 2,3 MB de SVG) cerca de 210-290 ms por quadro completo e 75-110 ms por quadro durante o arrasto (LOD). A meta de 60 fps vale para 50×50; 200×200 é aceitável (arrasto fluido por LOD).
 
+## Chamadas que esperam (`simulate`, `validate`)
+
+`simulate` e `validate` (runtime/fn-evlm.js) devolvem o resultado depois: o Worker do script manda `{type: 'evlm', id, op, text, values,
+lang}` à página, que responde `{type: 'evlm-result', id, result | error}` (exec/evlm-host.js compila e simula no Worker do Fast Sim,
+com os Float64Array transferidos sem cópia). O tradutor (`translate/async.js`) marca as funções do usuário que chamam uma delas, direto
+ou por outra função marcada, e gera:
+
+- **Depuração:** `(yield rt.callAsync("simulate", [...], 1, io))`. O condutor recebe a promessa, espera e retoma o gerador com o valor
+  (ou com o erro, que sai na linha da chamada). As funções do usuário já são geradores: a espera atravessa `yield*` sem mudança.
+- **Rápido:** `(await rt.callAsync(...))`, e só as funções marcadas viram `async function uf_x`, chamadas com `(await uf_x(...))`; as
+  demais continuam síncronas e com a mesma velocidade. `main` fica `async` quando chama uma delas (como já ficava com `parfor`).
+- O validador do código emitido aceita `yield`/`await` só nessas formas, e `async` só em `main` e em `uf_x`.
+- Uma função anônima que espera, ou um handle para uma função que espera, é erro de tradução no Fast Run (`asyncAnonymous`,
+  `asyncHandle`); na depuração ela funciona quando chamada pelo próprio script. `fminsearch`, `ode45` e afins chamam sem esperar
+  (`callSync`): o erro `asyncInSyncCall` sai na linha da chamada de `simulate`.
+- Pausa durante uma simulação vale quando ela devolve; Stop encerra também o Worker de simulação.
+
 ## Testes
 
 | Arquivo | Cobertura |
