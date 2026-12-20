@@ -1,6 +1,6 @@
 # Proposta: modelos e componentes substituíveis no .evlm e no EEVL Scripts
 
-Estado: **proposta para aprovação**, sem código. Nada aqui está implementado. Referência conceitual: `replaceable`/`redeclare` do
+Estado: **aprovada** (decisões na seção 12), sem código ainda: a implementação vem nas PRs da seção 11, empilhadas. Referência conceitual: `replaceable`/`redeclare` do
 Modelica, adaptado à forma `nome = tipo(argumentos)` do .evlm (GRAMATICA.md) e ao que as PRs #539, #540 e #541 entregam no EEVL Scripts
 (estruturas, `simulate`, `validate`, otimização).
 
@@ -40,8 +40,21 @@ component(lib.buck_stage)                % de uma library(...) declarada
 component('mosfet', pins={p: d, n: s})   % mapeamento explícito de portas: porta da interface: porta do modelo
 ```
 
-Um nome só para tudo. `model(...)` lê melhor, mas conflita com a palavra de linha `model ... end` do .evlm e é reservada no EEVL
-Scripts; ver a decisão em aberto na seção 12.
+Um nome só para tudo (decisão 1): `model` fica reservada para o futuro bloco `model ... end` do EEVL Scripts.
+
+**Resolução sem ambiguidade.** A forma do primeiro argumento diz de onde vem o modelo, sem ordem de busca:
+
+| forma | origem | exemplo |
+| --- | --- | --- |
+| texto terminado em `.evlm`, com `#submodelo` opcional | arquivo, relativo ao arquivo que declara | `component('cargas/rl.evlm')`, `component('ctrl.evlm#pi')` |
+| texto começando por `#` | submodelo local do modelo principal | `component('#carga_rl')` |
+| outro texto | tipo do catálogo | `component('resistor')` |
+| nome sem aspas (só no .evlm) | submodelo local visível no escopo | `component(carga_rl)` |
+| `lib.nome` sem aspas (só no .evlm) | modelo de uma `library(...)` | `component(lib.buck_stage)` |
+
+Um tipo do catálogo e um submodelo local com o mesmo nome nunca se confundem: `'nome'` é o catálogo, `'#nome'` (ou `nome` sem aspas
+no .evlm) é o submodelo. Um nome que não existe na origem que a forma indica é erro com sugestão (ex.: `'rl'` não é tipo do catálogo;
+você quis `'#rl'`?), nunca uma busca em outra origem.
 
 ### 3.2 O parâmetro
 
@@ -77,7 +90,7 @@ de modelo com o mesmo nome de um tipo do catálogo ou de um submodelo é erro (s
 
 ```matlab
 Q = component('mosfet', 'Ron', 0.05);                 % catálogo
-ctrl = component('controles.evlm#pi', 'Kp', 0.1, 'Ki', 20);
+ctrl = component('controles.evlm#pi', 'Kp', 0.1, 'Ki', 20);   % '#carga_rl' seria um submodelo do próprio buck.evlm
 r = simulate('buck.evlm', 'SwitchModel', Q, 'Controller', ctrl);
 [ok, problemas] = validate('buck.evlm', 'SwitchModel', Q);
 
@@ -103,7 +116,7 @@ estruturas da #539 (mesmos campos), com semântica de valor, `structuredClone` e
 | `params` | estrutura com os parâmetros internos (pode ser vazia; campos diferentes em cada elemento não importam, ela é um campo só) |
 | `pins` | estrutura com o mapeamento de portas (vazia se não houver) |
 
-`ismodel(x)` (ou `iscomponent`, conforme a seção 12) confere o envelope. No workspace o descritor aparece como uma estrutura, com
+`ismodel(x)` confere o envelope. No workspace o descritor aparece como uma estrutura, com
 `ref` à vista. O envelope é validado no `simulate`/`validate`: um campo alterado à mão dá erro claro, nunca um modelo diferente em
 silêncio. Nada de função, DOM ou objeto do solver dentro dele.
 
@@ -149,7 +162,7 @@ módulo só (`assets/js/evlm/resolve-models.js`), usado pelos dois.
 
 ## 8. Parâmetros internos e precedência
 
-Do mais fraco ao mais forte, para um parâmetro `X` do modelo escolhido:
+Do mais fraco ao mais forte, para um parâmetro `X` do modelo escolhido (decisão 2):
 
 1. o padrão do próprio modelo;
 2. o que o pai escreve na instância (`C1 = Controller(..., Ts=Ts)`);
@@ -194,10 +207,13 @@ não simula (E116, como hoje). Códigos novos na faixa dos existentes; `validate
 
 Cada PR com testes nos dois modos, `node scripts/check.mjs`, a suíte e o navegador, sem merge automático.
 
-## 12. Decisões para o autor
+## 12. Decisões aprovadas (revisão da #542)
 
-1. **Nome do construtor.** Recomendo `component(...)` nos dois lados para tudo (catálogo, local, arquivo), com `ismodel(x)` no
-   Scripts. Alternativa: `model(...)`, que exige tirar `model` das palavras reservadas do EEVL Scripts (perde-se o bloco `model ... end`
-   previsto ali) e convive com a palavra de linha `model` do .evlm.
-2. **Precedência** da seção 8: descritor acima da instância do pai.
-3. **`interface=`** como submodelo local só de portas (e parâmetros que o pai passa), em vez de uma lista de portas no próprio `param`.
+1. **`component(...)`** é a função única, no .evlm e no EEVL Scripts, para catálogo, submodelos locais e arquivos; `ismodel(x)` no
+   Scripts. `model` continua reservada no EEVL Scripts para o futuro bloco `model ... end`. A resolução entre catálogo, submodelo local
+   e arquivo segue a forma do argumento (tabela da seção 3.1).
+2. **Precedência** dos parâmetros internos, do mais fraco ao mais forte: padrão do modelo escolhido, valor dado pelo modelo pai na
+   instância, valor explícito do descritor `component()`.
+3. **`interface=`** aponta um submodelo local só com declarações de portas (e, se quiser, parâmetros que o pai passa), como contrato.
+   Sem `interface=`, o contrato é inferido do modelo padrão quando possível; quando não é (por exemplo, portas cujo tamanho depende de
+   um parâmetro que só o modelo escolhido define), o validador pede o `interface=` com uma mensagem própria.
