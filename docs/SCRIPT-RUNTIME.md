@@ -44,7 +44,7 @@ r = T(3, :).S;                     % um registro
 - **Ainda não:** `T(…) = valor` e `T{…} = valor` (troque a variável inteira com `T.nome = coluna`), e o tipo `string` do MATLAB
   (texto vai numa célula de textos).
 
-O módulo table.js guarda altura, nomes e colunas em buffers do runtime. O limite maxElements vale para a soma dos elementos de todas as variáveis (complexos contam duas vezes), antes de alocar os dados de seleção ou empilhamento. O Workspace e os snapshots incluem os nomes na contagem. O console resume até 32 nomes. O visualizador de linhas é uma etapa posterior.
+O módulo table.js guarda altura, nomes e colunas em buffers do runtime. O limite maxElements vale para a soma dos elementos de todas as variáveis (complexos contam duas vezes), antes de alocar os dados de seleção ou empilhamento. O Workspace e os snapshots incluem os nomes na contagem. O console mostra as linhas (etapa E, abaixo) e até 32 variáveis.
 
 ### Arquivos e registros (etapa C)
 
@@ -96,7 +96,29 @@ summary(Casos)                                 % s = summary(T) devolve uma estr
   Estrutura e célula que não é texto são recusadas com o nome da variável.
 - **summary** sem saída imprime, por variável, o tamanho, o tipo, mínimo, mediana e máximo dos números (sem os NaN, contados em
   NumMissing), true/false dos lógicos e textos vazios. Com saída, devolve uma estrutura com um campo por variável (`s.L.Median`).
-- A exibição das linhas de uma tabela no console e no Workspace é a etapa E; até lá, `T` mostra o tamanho e os nomes.
+
+### Console e Workspace (etapa E)
+
+- **Console:** `T` e `disp(T)` mostram o tamanho, os nomes sublinhados e as linhas, como o MATLAB. Números no formato atual,
+  alinhados à direita e sem fator de escala comum (cada subcoluna decide fixo ou científico); lógicos como `true`/`false`; células
+  como na exibição de células; estruturas como `1×1 struct`. Até 40 linhas aparecem todas; acima disso, as 20 primeiras e as 5
+  últimas, com a contagem das omitidas e como vê-las (`head`, `tail` ou o Workspace). Até 32 variáveis.
+- **Workspace:** o botão ⊞ no valor de uma tabela abre o visualizador (`experiments/scripts/table-view.js`, lógica pura em
+  `table-view-core.js`): tamanho, nomes, unidades (as descrições, onde `readtable` guarda o cabeçalho original) e tipos, e as
+  linhas numa grade virtual. Só a janela visível, com 8 linhas de folga, existe no DOM; a rolagem troca o texto dessas linhas. Os
+  números de cada subcoluna usam um formatador decidido uma vez com todos os valores, para o formato não mudar ao rolar.
+- **Ordenar a vista:** clicar num nome alterna crescente, decrescente e a ordem original, com as regras de `sortrows` (estável,
+  NaN no fim em crescente e no começo em decrescente); a tabela não muda, e a coluna `#` mostra a linha original. A memória extra
+  é a ordem, 4 bytes por linha; os valores são lidos no lugar.
+- **Limites:** o Workspace recebe o valor de uma tabela até 10⁶ elementos (os mesmos de `ws`; ver SCRIPT-EXECUTION.md); acima
+  disso só chega o resumo, e o visualizador mostra o esquema (até 200 variáveis) e como ver as linhas com `head(T, k)` ou
+  `T(linhas, :)`.
+- **Stop, clear e nova execução:** com o visualizador aberto, o Workspace novo (inclusive o snapshot restaurado por Stop)
+  redesenha a vista mantendo a ordenação e a rolagem; se a variável sumiu ou deixou de ser tabela, a vista avisa.
+- **Medições** (Node, `tests/script-table-view.test.mjs`, 4 variáveis numéricas): abrir 0,5 ms com 500 linhas, 4 ms com 10 mil e
+  48 ms com 1 milhão; uma janela de 40 linhas em menos de 0,4 ms; ordenar 3 ms com 10 mil e cerca de 450 ms com 1 milhão (só a
+  vista chega a esse tamanho com uma variável, pelo limite de 10⁶ elementos). Em Chrome, `scripts/lib/studio-table-view-checks.mjs`
+  (`--only-table-view`, também no CI) mede abrir, rolar, ordenar e a memória com 500, 10 mil e 240 mil linhas.
 
 ## Células
 

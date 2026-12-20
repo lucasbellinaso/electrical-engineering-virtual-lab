@@ -3,7 +3,7 @@
 // Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
 // (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
 // Depois da página de execução, abre a página real do EEVL Scripts e verifica o editor CodeMirror
-// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n | --only-ctxmenu | --only-tabs | --only-ws | --only-3d]
+// (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-table-view | --only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n | --only-ctxmenu | --only-tabs | --only-ws | --only-3d]
 // (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
 import net from 'node:net';
@@ -125,6 +125,7 @@ try {
   console.log(haveReal ? 'Tradutor real: presente' : 'Tradutor real: AUSENTE (testes com scripts reais ficam SKIP; stubs servidos pelo verificador)');
   const onlyProject = process.argv.includes('--only-project');
   const onlyExecution = process.argv.includes('--only-execution');
+  const onlyTableView = process.argv.includes('--only-table-view');
   const onlyFigures = process.argv.includes('--only-figures');
   const onlyDebug = process.argv.includes('--only-debug');
   const onlyFiles = process.argv.includes('--only-files');
@@ -137,7 +138,7 @@ try {
   const only3d = process.argv.includes('--only-3d');
   const onlyPreferences = process.argv.includes('--only-preferences');
   const onlyCtx = onlyCtxMenu || onlyWs || onlyTabs || only3d || onlyPreferences; // qualquer um destes também pula os demais blocos
-  const onlyEditor = onlyProject || process.argv.includes('--only-editor') || onlyCtx || onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n;
+  const onlyEditor = onlyProject || onlyTableView || process.argv.includes('--only-editor') || onlyCtx || onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n;
   const fresh = () => cdp('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${port}`, storageTypes: 'indexeddb,local_storage' }); // a sessão de arquivos persiste entre as páginas
   // Activate the real PWA before opening a consumer. Otherwise its first claim
   // can reload an already mounted editor in the middle of the first assertion.
@@ -176,6 +177,14 @@ try {
     for (const e of extra) console.log(' -', e.method === 'Runtime.exceptionThrown' ? JSON.stringify(e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text) : `${e.params.entry.text} ${e.params.entry.url || ''}`);
   }
   if (onlyExecution) { ws.close(); await cleanup(); process.exit(exitCode); }
+  if (onlyTableView) {
+    console.log('\nVisualizador de tabelas do Workspace (grade virtual, rolagem, ordenação da vista, Stop, clear, medições):');
+    const { runTableViewChecks } = await import('./lib/studio-table-view-checks.mjs');
+    const results = await runTableViewChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
+    for (const r of results) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
+    exitCode = results.some((r) => r.status === 'FAIL') ? 1 : 0;
+    ws.close(); await cleanup(); process.exit(exitCode);
+  }
   if (onlyProject) {
     const {runFolderChecks}=await import('./lib/studio-folder-checks.mjs');
     const results=await runFolderChecks({cdp,events,base: `http://127.0.0.1:${port}`,projectOnly:true});

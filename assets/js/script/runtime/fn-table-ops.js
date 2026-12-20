@@ -79,6 +79,15 @@ function direction(v, f) {
 /** Comparador de uma chave (uma variável ou uma coluna de matriz). dir: 1 ou -1; nanFirst: onde ficam os NaN. */
 function numericKey(m, col, dir, nanFirst) {
   const re = m.re, im = m.im, base = col * m.rows;
+  const nanCmp = (na, nb) => (na && nb ? 0 : na ? (nanFirst ? -1 : 1) : (nanFirst ? 1 : -1));
+  if (!im) { // caminho comum (real), sem alocar por comparação
+    return (x, y) => {
+      const a = re[base + x], b = re[base + y];
+      if (a === b) return 0;
+      if (a !== a || b !== b) return nanCmp(a !== a, b !== b); // eslint-disable-line no-self-compare
+      return a < b ? -dir : dir;
+    };
+  }
   const key = (r) => {
     const a = re[base + r], b = im ? im[base + r] : 0;
     return im ? [Math.hypot(a, b), Math.atan2(b, a)] : [a, 0];
@@ -161,6 +170,20 @@ function sortVariables(T, spec, f) {
     });
   }
   return bad(f, 'as variáveis de ordenação devem ser nomes, uma célula de nomes ou números de variável.');
+}
+
+/** A variável pode ser chave de ordenação (números, lógicos ou célula de textos)? */
+export function isSortableColumn(value) {
+  if (isCell(value)) return cellTexts(value) !== null;
+  return columnKind(value) === 'num';
+}
+
+/**
+ * Ordem das linhas (0-based) de T pela variável j, como sortrows(T, j) / sortrows(T, j, 'descend'): estável, NaN no fim em
+ * 'ascend' e no começo em 'descend'. Usada também pelo visualizador do Workspace, que ordena a VISTA sem mudar a tabela.
+ */
+export function tableRowOrder(T, j, dir = 1) {
+  return order(T.rows, variableKeys(T.columns[j], T.names[j], dir, nanFirstOf('auto', dir)));
 }
 
 function sortrows(args, nargout) {

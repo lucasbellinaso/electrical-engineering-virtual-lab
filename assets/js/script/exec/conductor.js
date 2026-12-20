@@ -128,6 +128,11 @@ export function summarizeValue(v) {
     out.text = typeof v.text === 'string' ? v.text : '@';
   } else if (out.class === 'struct') {
     out.fields = v.fields.slice(0, 50);
+  } else if (isTable(v)) {
+    // o esquema de uma tabela grande (o visualizador do Workspace mostra nomes e tipos, sem os valores)
+    out.names = v.names.slice(0, 200);
+    out.types = v.columns.slice(0, 200).map((c) => (c?.type === 'cell' ? 'cell' : c?.type === 'struct' ? 'struct' : (c?.logical || typeof c === 'boolean') ? 'logical' : c?.im ? 'complex' : 'double'));
+    if (v.descriptions) out.descriptions = v.descriptions.slice(0, 200);
   }
   return out;
 }

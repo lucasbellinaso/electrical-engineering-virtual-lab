@@ -140,6 +140,9 @@ jobs:
       - name: Verify recursive project interface in Chromium
         timeout-minutes: 5
         run: node scripts/check-script-studio-browser.mjs --only-project
+      - name: Verify the Workspace table viewer in Chromium
+        timeout-minutes: 5
+        run: node scripts/check-script-studio-browser.mjs --only-table-view
       - name: Verify EEVL Scripts parallel external functions in Chromium
         timeout-minutes: 5
         run: node scripts/check-worker-browser.mjs --parfor

@@ -2520,6 +2520,8 @@
         "experiments/scripts/size-picker.css",
         "experiments/scripts/size-picker.js",
         "experiments/scripts/studio.css",
+        "experiments/scripts/table-view-core.js",
+        "experiments/scripts/table-view.js",
         "experiments/scripts/tabs-core.js",
         "experiments/scripts/undo-toast.js",
         "experiments/scripts/ws-core.js",
