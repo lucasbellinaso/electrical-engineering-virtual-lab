@@ -37,25 +37,29 @@ const CASES = [
   {name: 'Rpar = 4, DCR 1, iL(0) = -3, reversed polarity', rser: 1, rpar: 4, i0: -3, flip: true}, {name: 'Rpar = 25, no DCR, iL(0) = -1.5, reversed polarity', rser: 0, rpar: 25, i0: -1.5, flip: true},
 ];
 for (const c of CASES) {
-  test(`iTerminal = iL + vL/Rpar with vL from an independent probe, node law, instantaneous power identity: ${c.name}`, () => {
+  test(`iTerminal = iL + vL/Rpar with vL from an independent probe, node law, instantaneous power identity: ${c.name}`, (t) => {
+    let eI = 0, eA = 0, eP = 0;
     const net = build(c), dt = 1e-5, st = net.stepper(dt), x = net.x0(), y = new Float64Array(net.ny), o = (n) => y[net.outputIndex(n)];
     const sgn = c.flip ? -1 : 1;   // flipped element: its a -> b current runs against the ammeter
     for (let k = 0; k < 600; k++) {
       st.step(x, [k < 300 ? 10 : -4, 0], [], y);
       const iT = o('L1.iTerminal'), iL = o('L1.il'), vL = o('vA'), rp = c.rpar || 0;
       const expected = iL + (rp ? vL / rp : 0);
+      eI = Math.max(eI, Math.abs(iT - expected) / (1 + Math.abs(expected))); eA = Math.max(eA, Math.abs(iT - sgn * o('AM.i')) / (1 + Math.abs(iT)));
       assert.ok(Math.abs(iT - expected) <= 1e-9 * (1 + Math.abs(expected)), `step ${k}: iTerminal ${iT} vs iL + vL/Rpar ${expected}`);
       assert.ok(Math.abs(iT - sgn * o('AM.i')) <= 1e-9 * (1 + Math.abs(iT)), `step ${k}: terminal current ${iT} vs series ammeter ${sgn * o('AM.i')}`);
       if (c.rser > 0) assert.ok(Math.abs(sgn * o('Rs.i') - iT) <= 1e-9 * (1 + Math.abs(iT)), `step ${k}: DCR current vs terminal current`);   // node law at the inner node: iT = iL + vL/Rpar
       // instantaneous power identity: terminal power = DCR + magnetic branch (vL iL) + Rpar
       const vT = o('vT'), rs = c.rser || 0, pT = vT * sgn * iT, pParts = rs * iT * iT + vL * iL + (rp ? vL * vL / rp : 0);
+      eP = Math.max(eP, Math.abs(pT - pParts) / (1 + Math.abs(pT)));
       assert.ok(Math.abs(pT - pParts) <= 1e-9 * (1 + Math.abs(pT)), `step ${k}: power ${pT} vs ${pParts}`);
       if (!rp) assert.equal(iT, iL, 'without Rpar the terminal current is iL');
     }
+    t.diagnostic(`audit543 iTerminal ${c.name}: 600 steps, |iT - (iL + vL/Rpar)| ${eI.toExponential(2)}, |iT - ammeter| ${eA.toExponential(2)}, power identity ${eP.toExponential(2)} (tolerance 1e-9, relative to 1 + |value|)`);
   });
 }
 
-test('magnetic energy: ½ L iL² (internal current) follows ∫ vL iL dt with convergence in dt; using the terminal current instead fails when Rpar is finite', () => {
+test('magnetic energy: ½ L iL² (internal current) follows ∫ vL iL dt with convergence in dt; using the terminal current instead fails when Rpar is finite', (t) => {
   const rpar = 4, rser = 1, i0 = 2, run = (dt) => {
     const net = build({rser, rpar, i0}), st = net.stepper(dt), x = net.x0(), y = new Float64Array(net.ny), o = (n) => y[net.outputIndex(n)];
     const T = 2e-3, n = Math.round(T / dt);
@@ -72,6 +76,7 @@ test('magnetic energy: ½ L iL² (internal current) follows ∫ vL iL dt with co
     return {dMag: Math.abs((eEnd - 0.5 * L * i0 * i0) - eIn), dEnergy: Math.abs(pinTotal - (eEnd - 0.5 * L * i0 * i0) - dissTotal), eEnd, eTerm, eIn};
   };
   const a = run(4e-6), b = run(2e-6), c = run(1e-6);
+  t.diagnostic(`audit543 magnetic energy (L ${L} H, Rpar 4, DCR 1, 2 ms): |ΔE_mag - ∫vL iL dt| ${a.dMag.toExponential(2)} (4 µs) / ${b.dMag.toExponential(2)} (2 µs) / ${c.dMag.toExponential(2)} (1 µs); final E ${c.eEnd.toExponential(3)} J, source-energy balance error ${c.dEnergy.toExponential(2)} J; ½ L iT² would give ${c.eTerm.toExponential(3)} J`);
   assert.ok(a.dMag > b.dMag && b.dMag > c.dMag && b.dMag / c.dMag > 1.5, `magnetic-energy defect decreases with dt: ${a.dMag}, ${b.dMag}, ${c.dMag}`);
   assert.ok(c.dMag < 5e-4 * Math.abs(c.eEnd), `ΔE_mag = ∫ vL iL dt to ${c.dMag / c.eEnd}`);
   assert.ok(c.dEnergy < 5e-4 * c.eEnd + 1e-9, `source energy = ΔE_mag + dissipation in DCR and Rpar: ${c.dEnergy}`);

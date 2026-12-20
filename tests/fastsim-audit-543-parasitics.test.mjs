@@ -124,7 +124,7 @@ const CASES = [
     (r, p, k) => { const vL = r.signals.VM[k] - p.rser * r.signals.AM[k]; return r.signals.AM[k] - vL / p.rpar; }],
 ];
 for (const [label, kind, p, tau, state, observe] of CASES) {
-  test(`free response, ${label}: analytic decay (tolerance 1e-9 relative to the initial value) and energy ledger per step`, async () => {
+  test(`free response, ${label}: analytic decay (tolerance 1e-9 relative to the initial value) and energy ledger per step`, async (t) => {
     const dt = tau / 400, r = await freeRun(kind, p, dt, 12 * tau);
     let worst = 0;
     for (let k = 0; k < r.t.length; k++) worst = Math.max(worst, Math.abs(observe(r, p, k) - state(p, r.t[k])) / Math.abs(kind === 'C' ? p.V0 : p.I0));
@@ -136,11 +136,12 @@ for (const [label, kind, p, tau, state, observe] of CASES) {
     // convergence study: the ledger error comes from the trapezoid quadrature only (second order in dt)
     const coarse = ledger(kind, p, await freeRun(kind, p, 2 * dt, 12 * tau)), fine = ledger(kind, p, await freeRun(kind, p, dt / 2, 12 * tau));
     assert.ok(coarse.balance > g.balance && g.balance > fine.balance, `monotone convergence ${coarse.balance} > ${g.balance} > ${fine.balance}`);
+    t.diagnostic(`audit543 ${label}: dt ${dt.toExponential(2)} s, closed-form deviation ${worst.toExponential(2)} (relative to the initial value), ledger error ${coarse.balance.toExponential(2)} (2dt) / ${g.balance.toExponential(2)} (dt) / ${fine.balance.toExponential(2)} (dt/2), convergence ratios ${(coarse.balance / g.balance).toFixed(2)}, ${(g.balance / fine.balance).toFixed(2)}, E0 ${g.E[0].toExponential(3)} J, dissipated ${g.diss.toExponential(3)} J`);
     assert.ok(coarse.balance / g.balance > 3 && g.balance / fine.balance > 3, `second-order convergence ratios ${coarse.balance / g.balance}, ${g.balance / fine.balance}`);
   });
 }
 
-test('coupled inductors with rpar on both windings: energy ½(L1 i1² + 2M i1 i2 + L2 i2²) never grows and E0 = E_final + dissipation', async () => {
+test('coupled inductors with rpar on both windings: energy ½(L1 i1² + 2M i1 i2 + L2 i2²) never grows and E0 = E_final + dissipation', async (t) => {
   const L1 = 1e-2, L2 = 2e-2, k = 0.6, M = k * Math.sqrt(L1 * L2), rp = 30, R1 = 4, R2 = 8, tau = 2e-3, dt = tau / 400;
   const r = await run([C('Ra', 'resistor', {p: 'a', n: '0'}, {R: R1}), C('A1', 'ammeter', {p: 'a', n: 'a2', i: 'i1'}), C('Rb', 'resistor', {p: 'b', n: '0'}, {R: R2}), C('A2', 'ammeter', {p: 'b', n: 'b2', i: 'i2'}),
     C('K', 'cinductor', {a1: 'a2', b1: '0', a2: 'b2', b2: '0'}, {L1, L2, k, i1: 2, i2: -1, rpar: rp}), C('V1', 'voltmeter', {p: 'a', n: '0', v: 'v1'}), C('V2', 'voltmeter', {p: 'b', n: '0', v: 'v2'}), C('G0', 'ground', {p: '0'})], {dt, tStop: 40 * tau});
@@ -151,5 +152,6 @@ test('coupled inductors with rpar on both windings: energy ½(L1 i1² + 2M i1 i2
   }
   let diss = 0, worst = 0;
   for (let j = 1; j < n; j++) { assert.ok(E[j] <= E[j - 1] * (1 + 1e-12), `energy grows at ${j}`); assert.ok(P[j] >= 0); diss += 0.5 * (P[j] + P[j - 1]) * (r.t[j] - r.t[j - 1]); worst = Math.max(worst, Math.abs(E[0] - E[j] - diss) / E[0]); }
+  t.diagnostic(`audit543 coupled inductors k=0.6 with rpar 30 Ω: E0 ${E[0].toExponential(3)} J, worst ledger error ${worst.toExponential(2)} (tolerance 1e-3, trapezoid at dt ${dt.toExponential(2)} s)`);
   assert.ok(E[0] > 0 && worst < 1e-3, `coupled ledger worst ${worst}`);
 });
