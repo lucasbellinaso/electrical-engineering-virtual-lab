@@ -38,7 +38,7 @@ component(carga_rl, R=2, L=1e-3)         % submodelo local (nome sem aspas)
 component('cargas/rlc.evlm', C=1e-6)     % arquivo .evlm da pasta (o modelo principal do arquivo)
 component('controles.evlm#pi_discreto')  % um submodelo de um arquivo
 component(lib.buck_stage)                % de uma library(...) declarada
-component('mosfet', pins={p: d, n: s})   % mapeamento explícito de portas: porta da interface: porta do modelo
+component('mosfet', pins={p: d, n: s})   % mapeamento explícito: {porta da interface: porta do modelo}
 ```
 
 Um nome só para tudo (decisão 1): `model` fica reservada para o futuro bloco `model ... end` do EEVL Scripts.
@@ -62,13 +62,29 @@ você quis `'#rl'`?), nunca uma busca em outra origem.
 ```
 parameters
   Load = param(component('resistor', R=10), label='Carga')
-  SwitchModel = param(component('mosfet'), choices=[component('mosfet'), component('igbt'), component('chaves/ideal.evlm')])
+  SwitchModel = param(component('mosfet', pins={p: d, n: s}), interface=PowerSwitch,
+                      choices=[component('mosfet', pins={p: d, n: s}),
+                               component('igbt', pins={p: c, n: e}),
+                               component('chaves/ideal.evlm')])
   Controller = param(component('controles.evlm#pi'), interface=Controlador)
+end
+
+model PowerSwitch          % só a interface: as portas que toda chave deste lugar oferece
+  ports
+    p = electrical()       % lado de cima (dreno, coletor)
+    n = electrical()       % lado de baixo (fonte, emissor)
+    g = input()            % comando
+  end
 end
 ```
 
+O MOSFET do catálogo tem as portas `d`, `s`, `g` (e `j`, térmica e opcional) e o IGBT `c`, `e`, `g` (e `j`). Nenhum dos dois tem `p`
+e `n`, então cada candidato diz como as portas da interface `PowerSwitch` chegam às suas: `pins={p: d, n: s}` no MOSFET e
+`pins={p: c, n: e}` no IGBT. `g` tem o mesmo nome nos três e não precisa de mapeamento; `j` é opcional e fica sem ligar. O arquivo
+`chaves/ideal.evlm` declara `p`, `n` e `g` e também dispensa `pins=`.
+
 - O tipo **modelo** vem do valor padrão, como os outros tipos: não há `type='model'` (seria redundante).
-- `choices` aceita descritores; um valor fora da lista é E106 `badChoice`, como hoje.
+- `choices` aceita descritores, com a semântica da seção 3.4; um valor fora da lista é E106 `badChoice`, como hoje.
 - `interface=` (opcional) aponta um submodelo local sem netlist, só com `ports` (e, se quiser, `parameters` que o pai passa); sem ele,
   a interface é a do modelo padrão.
 - `structural` não se aplica: um parâmetro de modelo é sempre estrutural.
@@ -77,8 +93,8 @@ end
 
 ```
 netlist
-  Q1 = SwitchModel(p=a, n=b, g=g1)     % o nome chamado é o parâmetro
-  Q2 = SwitchModel(p=c, n=d, g=g2)     % mesma definição, estado independente
+  Q1 = SwitchModel(p=a, n=b, g=g1)     % o nome chamado é o parâmetro; as portas são as da interface
+  Q2 = SwitchModel(p=b, n=gnd, g=g2)   % mesma definição, estado independente
   C1 = Controller(e=erro, u=duty, Ts=Ts)
 end
 ```
@@ -87,10 +103,42 @@ O identificador (`Q1`), as ligações, o lugar na hierarquia, o layout e a orien
 instâncias podem usar o mesmo parâmetro (as oito chaves de um DAB), e cada uma pode ter o seu (`SwitchHigh`, `SwitchLow`). Um parâmetro
 de modelo com o mesmo nome de um tipo do catálogo ou de um submodelo é erro (sem ambiguidade na ordem de resolução).
 
+### 3.4 `choices` com descritores
+
+**Identidade.** Um descritor pertence às `choices` quando a **implementação** é a mesma de um candidato: a mesma origem e a mesma
+referência resolvida (`catalog:mosfet`, `local:carga_rl`, `file:chaves/ideal.evlm#principal`, com o caminho normalizado em relação ao
+arquivo que declara). Os parâmetros internos não entram na comparação: com `choices=[component('mosfet'), ...]`, os valores
+`component('mosfet', Ron=0.05)` (no .evlm) e `component('mosfet', 'Ron', 0.05)` (no Scripts) são aceitos. Cada parâmetro interno
+continua conferido sozinho (nome que o modelo tem, tipo, `min`, `max`, `choices` do `param` dele) e o modelo escolhido continua sujeito
+ao contrato de portas (seção 5).
+
+**Parâmetros do candidato.** Os parâmetros que um candidato traz (`component('mosfet', Ron=0.01)` dentro de `choices`) não são
+herdados pelo valor escolhido: a lista diz quais implementações valem, não com que números. Quem quer um número comum a todos os
+candidatos o escreve na instância (item 2 da precedência, seção 8) ou na `interface=`.
+
+**Mapeamento de portas do candidato.** O `pins=` faz parte do jeito de encaixar a implementação na interface, e não do valor
+escolhido. Por isso ele é reaproveitado: um descritor sem mapeamento próprio usa o `pins=` do candidato de mesma identidade. Assim, com
+as `choices` do exemplo acima, o valor `{source: 'catalog', ref: 'igbt', params: {Vce0: 1.2}}` (ou
+`component('igbt', 'Vce0', 1.2)` no Scripts) liga `p` a `c` e `n` a `e` sem repetir o mapeamento. O padrão segue a mesma regra.
+
+**Ambiguidade e conflito:**
+
+| Caso | Tratamento |
+| --- | --- |
+| Duas entradas de `choices` com a mesma identidade (`component('mosfet', pins={p: d, n: s})` e `component('mosfet', pins={p: s, n: d})`, ou a mesma repetida com parâmetros diferentes) | Erro na linha do `param` (E119): a lista não pode ter dois candidatos da mesma implementação, porque não haveria como saber de qual vem o mapeamento. |
+| O descritor tem `pins=` e o candidato de mesma identidade também, e são iguais | Aceito (repetir o mapeamento não muda nada). |
+| O descritor tem `pins=` e o candidato também, e são diferentes (mesmo que só numa porta) | Erro E119 com os dois mapeamentos, nunca uma fusão porta a porta nem a escolha silenciosa de um deles. |
+| O descritor tem `pins=` e o candidato não | Vale o do descritor, conferido pelo contrato de portas. |
+| Sem `choices` | Vale o `pins=` do descritor; sem ele, os nomes são comparados diretamente. |
+| `pins=` que leva a uma porta que o modelo não tem, ou duas portas da interface à mesma porta do modelo | Erro E119 (o mapeamento precisa ser um para um). |
+| Porta do mapeamento que não é da interface | Erro E119 com a lista das portas da interface. |
+
+O mapeamento é sempre `{porta da interface: porta do modelo}`; as portas da interface que ele não cita são procuradas pelo mesmo nome.
+
 ## 4. EEVL Scripts
 
 ```matlab
-Q = component('mosfet', 'Ron', 0.05);                 % catálogo
+Q = component('mosfet', 'Ron', 0.05);                 % catálogo; o pins= vem do candidato de choices
 ctrl = component('controles.evlm#pi', 'Kp', 0.1, 'Ki', 20);   % '#carga_rl' seria um submodelo do próprio buck.evlm
 r = simulate('buck.evlm', 'SwitchModel', Q, 'Controller', ctrl);
 [ok, problemas] = validate('buck.evlm', 'SwitchModel', Q);
@@ -99,12 +147,26 @@ p.L = 1e-3; p.Controller = ctrl;                      % também por estrutura
 r = simulate('buck.evlm', p);
 
 Q(1) = component('mosfet', 'Ron', 0.05);              % arrays de descritores
-Q(2) = component('igbt', 'Vce', 1.2);
+Q(2) = component('igbt', 'Vce0', 1.2);
 Q(3) = component('chaves/sic_1200v.evlm');
 for k = 1:3
     r = simulate('buck.evlm', 'SwitchModel', Q(k));
 end
 ```
+
+**Mapeamento de portas.** No Scripts o `pins=` é uma estrutura cujos campos são as portas da interface e cujos valores são textos com
+as portas do modelo:
+
+```matlab
+pins.p = 'd';
+pins.n = 's';
+Q = component('mosfet', 'Ron', 0.05, 'pins', pins);
+```
+
+`'pins'` é um nome reservado entre os pares nome/valor de `component` (nenhum componente do catálogo tem um parâmetro com esse nome;
+um submodelo que declare `pins` em `parameters` é recusado pelo validador). Sem `'pins'`, vale o mapeamento do candidato de `choices`
+de mesma identidade, com as regras de ambiguidade e conflito da seção 3.4. Um valor que não é texto, ou uma estrutura com mais de um
+elemento, é erro no próprio `component`, antes de qualquer simulação.
 
 **Representação:** uma estrutura 1×1 com campos fixos (um envelope), para que arrays 1×N de descritores diferentes funcionem com as
 estruturas da #539 (mesmos campos), com semântica de valor, `structuredClone` e `postMessage` sem nada novo:
@@ -115,7 +177,7 @@ estruturas da #539 (mesmos campos), com semântica de valor, `structuredClone` e
 | `source` | `'catalog'`, `'file'` ou `'local'` |
 | `ref` | tipo do catálogo, caminho do arquivo (com `#submodelo` se houver) ou nome do submodelo |
 | `params` | estrutura com os parâmetros internos (pode ser vazia; campos diferentes em cada elemento não importam, ela é um campo só) |
-| `pins` | estrutura com o mapeamento de portas (vazia se não houver) |
+| `pins` | estrutura com o mapeamento de portas, `{porta da interface: 'porta do modelo'}` (vazia se não houver) |
 
 `ismodel(x)` confere o envelope. No workspace o descritor aparece como uma estrutura, com
 `ref` à vista. O envelope é validado no `simulate`/`validate`: um campo alterado à mão dá erro claro, nunca um modelo diferente em
@@ -130,13 +192,13 @@ silêncio. Nada de função, DOM ou objeto do solver dentro dele.
   lógico, comando, conforme o que o compilador já distingue) e a mesma dimensão (escalar, vetor de n). Uma porta a mais no modelo é
   aceita se for opcional (como hoje: `out`, `enable`, `when=`); obrigatória e não ligada é E103.
 - Não se compara nada de dentro: estados, componentes, topologia, ordem, código C, contínuo ou discreto.
-- Nunca há conversão silenciosa de domínio, direção ou dimensão, nem correspondência por posição: nome igual ou `pins=`. Para nomes
-  diferentes sem `pins=`, o caminho é um submodelo adaptador.
+- Nunca há conversão silenciosa de domínio, direção ou dimensão, nem correspondência por posição: nome igual ou `pins=` (o do
+  descritor ou o do candidato de `choices`, seção 3.4). Para nomes diferentes sem mapeamento, o caminho é um submodelo adaptador.
 
 ## 6. Elaboração
 
 1. Resolver os valores dos parâmetros de modelo do modelo principal: padrão, ou o descritor vindo de fora (`values`), conferido contra
-   `choices`.
+   `choices` pela identidade da implementação, com o `pins=` do candidato quando o descritor não traz o seu (seção 3.4).
 2. Carregar as definições necessárias (seção 7) e expandir cada uma pelo `expandEvlm` que já existe: um arquivo vira um modelo do IR
    com chave estável (`file:caminho#sub@sha256`), um submodelo local é o que já é, um tipo do catálogo é o que já é.
 3. Na instância `Q1 = SwitchModel(...)`, trocar o tipo pela definição escolhida, como se o texto tivesse o nome do tipo: `origin`
@@ -179,7 +241,8 @@ todo candidato precisa aceitá-lo.
 
 Mensagens nos três idiomas, com o caminho da instância (`Q1`, `X2/C1`) e, quando houver, arquivo, linha e coluna: modelo inexistente,
 arquivo não encontrado, componente desconhecido (com sugestão), porta ausente, porta incompatível (domínio, direção, tipo ou dimensão,
-com os dois lados), parâmetro interno inexistente, valor inválido, fora das `choices`, dependência circular (cadeia inteira),
+com os dois lados), parâmetro interno inexistente, valor inválido, fora das `choices`, candidatos repetidos em `choices`,
+mapeamento de portas em conflito com o do candidato (os dois mapeamentos), dependência circular (cadeia inteira),
 referência hierárquica invalidada (uma medição ou `probe` do pai que apontava para dentro da implementação antiga) e modelo que o motor
 não simula (E116, como hoje). Códigos novos na faixa dos existentes; `validate()` faz tudo isso sem simular.
 
@@ -218,3 +281,8 @@ Cada PR com testes nos dois modos, `node scripts/check.mjs`, a suíte e o navega
 3. **`interface=`** aponta um submodelo local só com declarações de portas (e, se quiser, parâmetros que o pai passa), como contrato.
    Sem `interface=`, o contrato é inferido do modelo padrão quando possível; quando não é (por exemplo, portas cujo tamanho depende de
    um parâmetro que só o modelo escolhido define), o validador pede o `interface=` com uma mensagem própria.
+4. **`choices` por identidade da implementação** (revisão seguinte da #542): um descritor pertence às `choices` quando a origem e a
+   referência resolvida são as de um candidato; os parâmetros internos podem ser sobrescritos e continuam com as suas validações e o
+   contrato de portas. O `pins=` do candidato é reaproveitado por um descritor sem mapeamento próprio; candidatos repetidos e
+   mapeamentos diferentes são erros (tabela da seção 3.4). No Scripts, o mapeamento é uma estrutura (`pins.p = 'd'`) passada como
+   `'pins'` a `component`.
