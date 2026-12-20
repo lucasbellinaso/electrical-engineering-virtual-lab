@@ -7,7 +7,12 @@
 //   - main: o script espera;
 //   - anons: Set das funções anônimas (nós AnonFn) cujo corpo espera;
 //   - calls: Set das chamadas (nós CallOrIndex) que esperam por causa de um valor de função: fminsearch, fminbnd ou fzero
-//     (STEPPED_FUNCTIONS) cujo primeiro argumento é uma função que espera, e a chamada de uma variável que guarda uma função que espera.
+//     (STEPPED_FUNCTIONS) cujo primeiro argumento é uma função que espera, e a chamada de uma variável que guarda uma função que espera;
+//   - variants: Map(nome -> {params, calls, anons, variantCalls}) das funções que esperam só quando recebem uma função que espera
+//     em certos parâmetros (`function R = otimiza(f)` com `fminbnd(f, ...)`, inclusive passando-a adiante a outra função): o modo
+//     rápido gera para elas uma segunda versão, `async function ufw_<nome>`, com esses parâmetros tratados como funções que esperam;
+//     a versão comum, uf_<nome>, continua síncrona e com a mesma velocidade;
+//   - variantCalls: Set das chamadas de funções do usuário que passam uma função que espera a um desses parâmetros (usam ufw_).
 // Uma "função que espera", como valor, é uma anônima de `anons`, um handle (@f) de uma função de `functions` ou uma variável que recebeu
 // uma delas por atribuição simples (`f = @(k) custo(k)`) em algum ponto do mesmo escopo (o script ou a função; os parâmetros de uma
 // função não contam). A análise é conservadora para o lado de esperar: esperar um valor que não espera só custa uma promessa.
@@ -15,7 +20,8 @@
 // Modo de depuração: tudo é gerador; simulate e validate esperam com `yield`, e fminsearch, fminbnd e fzero sempre rodam pelo caminho que
 // espera (rt.callSteps), então uma função guardada em qualquer lugar funciona. Modo rápido: só o que esta análise marca vira `async`,
 // com `await` nas chamadas; o restante continua síncrono e com a mesma velocidade. Um valor de função que espera e chega a quem chama sem
-// esperar (ode45, integral, arrayfun, ou, no modo rápido, um parâmetro de outra função) dá o erro `asyncInSyncCall` na execução.
+// esperar (ode45, integral, arrayfun, ou, no modo rápido, uma função guardada fora do que a tradução acompanha, como um campo de
+// estrutura ou um handle para uma função intermediária) dá o erro `asyncInSyncCall` na execução, antes de qualquer simulação.
 // O único erro de tradução é `asyncHandle`, no modo rápido: um handle para simulate ou validate (@simulate); na depuração ele é recusado
 // na execução (asyncOnly).
 
@@ -43,6 +49,8 @@ function visit(node, fn) {
 
 export function analyzeAsync(ast, info, mode) {
   const functions = new Set();
+  // funções que esperam só quando recebem, em certos parâmetros (índices), uma função que espera: ganham uma segunda versão (variants)
+  const paramWaits = new Map();
   const isVar = (n) => n.type === 'Ident' && info.ident.get(n) === 'var';
   // os parâmetros de uma anônima escondem as variáveis de mesmo nome de fora
   const without = (vars, params) => {
@@ -67,7 +75,12 @@ export function analyzeAsync(ast, info, mode) {
     if (k === 'builtin') return STEPPED_FUNCTIONS.has(n.callee.name) && fnValueWaits(n.args[0], vars);
     return k === 'index' && vars.has(n.callee.name);
   }
-  /** Avaliar o trecho espera? Não entra no corpo das anônimas (criar uma não espera); `record` guarda as chamadas e as anônimas. */
+  /** Chamada de função do usuário que recebe uma função que espera num parâmetro que a faz esperar: usa a versão que espera. */
+  function variantCallWaits(n, vars) {
+    const idx = paramWaits.get(n.callee.name);
+    return !!idx && n.args.some((a, i) => idx.has(i) && fnValueWaits(a, vars));
+  }
+  /** Avaliar o trecho espera? Não entra no corpo das anônimas (criar uma não espera); `record` guarda chamadas e anônimas. */
   function waitsIn(body, vars, record = null) {
     let found = false;
     visit(body, (n) => {
@@ -78,6 +91,7 @@ export function analyzeAsync(ast, info, mode) {
       if (n.type === 'CallOrIndex' && n.callee.type === 'Ident') {
         const k = info.call.get(n);
         if ((k === 'builtin' && ASYNC_FUNCTIONS.has(n.callee.name)) || (k === 'func' && functions.has(n.callee.name))) found = true;
+        else if (k === 'func') { if (variantCallWaits(n, vars)) { found = true; record?.variantCalls.add(n); } }
         else if (valueCallWaits(n, vars)) { found = true; record?.calls.add(n); }
       } else if (n.type === 'Ident') {
         const k = info.ident.get(n);
@@ -87,9 +101,9 @@ export function analyzeAsync(ast, info, mode) {
     });
     return found;
   }
-  /** Variáveis do escopo que recebem uma função que espera (ponto fixo: `g = f` depois de `f = @(k) ...`). */
-  function scopeVars(body) {
-    const vars = new Set();
+  /** Variáveis do escopo que guardam uma função que espera (ponto fixo: `g = f` depois de `f = @(k) ...`), a partir de `seed`. */
+  function scopeVars(body, seed = []) {
+    const vars = new Set(seed);
     for (let changed = true; changed;) {
       changed = false;
       visit(body, (n) => {
@@ -101,16 +115,38 @@ export function analyzeAsync(ast, info, mode) {
     }
     return vars;
   }
+  const waitingParams = (f) => [...paramWaits.get(f.name)].map((i) => f.params[i].name);
 
+  // ponto fixo: funções que sempre esperam e parâmetros que fazem esperar (um parâmetro passado adiante, inclusive em cadeia)
   for (let changed = true; changed;) {
     changed = false;
     for (const [name, f] of info.funcs) {
-      if (!functions.has(name) && waitsIn(f.body, scopeVars(f.body))) { functions.add(name); changed = true; }
+      if (functions.has(name)) continue;
+      if (waitsIn(f.body, scopeVars(f.body))) { functions.add(name); paramWaits.delete(name); changed = true; continue; }
+      const idx = paramWaits.get(name) ?? new Set();
+      f.params.forEach((p, i) => {
+        if (p.ignored || idx.has(i)) return;
+        if (waitsIn(f.body, scopeVars(f.body, [p.name]))) { idx.add(i); changed = true; }
+      });
+      if (idx.size) paramWaits.set(name, idx);
     }
   }
-  const record = { calls: new Set(), anons: new Set() };
+  const newRecord = () => ({ calls: new Set(), anons: new Set(), variantCalls: new Set() });
+  const record = newRecord();
   for (const f of info.funcs.values()) waitsIn(f.body, scopeVars(f.body), record);
   const main = waitsIn(ast.body, scopeVars(ast.body), record);
+  // a versão que espera de cada função de paramWaits: os parâmetros que fazem esperar entram como variáveis que guardam uma função que espera
+  // só as que alguma chamada usa (a partir do script e das funções, e de uma versão para outra): sem uso, o código não muda
+  const variants = new Map();
+  const pending = [...record.variantCalls].map((n) => n.callee.name);
+  while (pending.length) {
+    const name = pending.pop();
+    if (variants.has(name)) continue;
+    const f = info.funcs.get(name), rec = newRecord(), params = waitingParams(f);
+    waitsIn(f.body, scopeVars(f.body, params), rec);
+    variants.set(name, { params, ...rec });
+    for (const n of rec.variantCalls) pending.push(n.callee.name);
+  }
 
   const errors = [];
   if (mode === 'fast') {
@@ -119,5 +155,5 @@ export function analyzeAsync(ast, info, mode) {
       return true;
     });
   }
-  return { functions, main, calls: record.calls, anons: record.anons, errors };
+  return { functions, main, calls: record.calls, anons: record.anons, variantCalls: record.variantCalls, variants, errors };
 }

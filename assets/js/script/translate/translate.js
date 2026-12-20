@@ -129,7 +129,7 @@ export function translate(source, options = {}) {
   const { info } = resolved;
 
   if (doValidate) {
-    const asyncFunctions = [...info.async.functions].map((n) => `uf_${mangle(n)}`);
+    const asyncFunctions = [...[...info.async.functions].map((n) => `uf_${mangle(n)}`), ...[...(info.async.variants?.keys() ?? [])].map((n) => `ufw_${mangle(n)}`)];
     const v = validateGenerated(code, { allowedRt: mode === 'fast' ? EMITTED_RT_FAST : EMITTED_RT, mode, asyncFunctions, ...(options.validateOptions || {}) });
     if (!v.ok) {
       return fail([makeCompileError('generatedCodeRejected', { detail: v.problems[0].message, problems: v.problems }, null)]);

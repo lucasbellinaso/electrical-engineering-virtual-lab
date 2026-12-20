@@ -232,16 +232,28 @@ const isFunctionValue = (v) => v !== null && typeof v === 'object' && v.type ===
 function runSync(it) {
   let r = it.next();
   while (!r.done) {
-    // uma promessa aqui é simulate/validate (rt.callAsync) dentro de algo que chama sem esperar (fminsearch, ode45...): o erro entra
-    // no gerador, na linha da chamada, e a promessa abandonada não vira rejeição sem tratamento
+    // um pedido adiado (rt.callAsync: simulate/validate) dentro de algo que chama sem esperar (ode45, integral...): o erro entra no
+    // gerador, na linha da chamada, e o pedido nunca é feito; uma promessa comum é abandonada sem virar rejeição sem tratamento
     if (r.value && typeof r.value.then === 'function') {
-      r.value.then(null, () => {});
+      if (!isDeferred(r.value)) r.value.then(null, () => {});
       r = it.throw(new ScriptError('asyncInSyncCall', {}));
       continue;
     }
     r = it.next();
   }
   return r.value;
+}
+
+// Pedido adiado: um thenable que só começa (chama `start`) quando alguém o espera (`then`: o `await` do modo rápido, o condutor da
+// depuração ao receber o `yield`). Quem chama sem esperar (runSync) o reconhece e recusa antes de qualquer pedido à página.
+const DEFERRED = Symbol('deferred');
+const isDeferred = (v) => v !== null && typeof v === 'object' && v[DEFERRED] === true;
+function deferred(start) {
+  let p = null;
+  return Object.freeze({
+    [DEFERRED]: true,
+    then(ok, ko) { p ??= new Promise((resolve) => resolve(start())); return p.then(ok, ko); },
+  });
 }
 
 // `io` da execução corrente, instalado pelo condutor a cada execução (setActiveIo). Um handle guardado no
@@ -335,7 +347,7 @@ export function makeAnonSync(text, nparams, fn, io) {
 function makeFunctionValueAsync(fields, fn, io) {
   return Object.freeze({
     type: 'function', ...fields, waits: true,
-    call: function* call(args, nargout, io2) { return yield fn(args, nargout, io2 === undefined ? (activeIo || io) : io2); },
+    call: function* call(args, nargout, io2) { return yield deferred(() => fn(args, nargout, io2 === undefined ? (activeIo || io) : io2)); },
     callSync() { throw new ScriptError('asyncInSyncCall', {}); },
     callAsync(args, nargout = 1, io2) { return fn(args, nargout, io2 || activeIo || io); },
   });
@@ -463,11 +475,12 @@ export function peekPath(root, steps) {
 export function callAsync(name, args, nargout, io) {
   const req = evlmRequest(name, args);
   if (!io || typeof io.evlm !== 'function') return rtFail('noEnvironment', { name });
-  return Promise.resolve(io.evlm({ op: req.op, text: req.text, values: req.values, lang: io.lang }))
+  // o pedido à página só sai quando alguém espera (deferred): uma chamada sem espera é recusada antes de simular
+  return deferred(() => Promise.resolve(io.evlm({ op: req.op, text: req.text, values: req.values, lang: io.lang }))
     .catch((e) => rtFail('evlmFailed', { file: req.file, detail: String(e?.message ?? e) }))
     .then((raw) => (name === 'simulate'
-    ? [simulateResult(raw, req.file)]
-    : validateResult(raw, Number(nargout) || 0, writeOutput)));
+      ? [simulateResult(raw, req.file)]
+      : validateResult(raw, Number(nargout) || 0, writeOutput))));
 }
 
 // ---- fminsearch, fminbnd e fzero esperando a função objetivo ----------------------------------------------------------

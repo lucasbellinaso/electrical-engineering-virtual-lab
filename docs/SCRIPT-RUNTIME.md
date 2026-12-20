@@ -540,14 +540,14 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
   end
   ```
 
-  No Fast Run a função vai direto ao otimizador: anônima, `@f` ou uma variável que a recebeu no mesmo script ou função. Passada como
-  parâmetro a outra função sua, ela só funciona no Run.
+  A função pode ser nomeada (`@custo`), anônima, estar numa variável ou chegar ao otimizador como parâmetro de outra função sua
+  (inclusive por várias), nos dois modos. Guardada num campo de estrutura, ela só funciona no Run.
 - **Isolamento:** cada `simulate` começa do estado inicial do modelo: o estado `persistent` dos blocos `script` e o `static` dos blocos
   `simple_c` não passam de uma chamada para a outra (`tests/evlm-run-isolation.test.mjs`: A, B, A dão a primeira e a terceira iguais bit
   a bit). O Worker do Fast Sim é reaproveitado entre as chamadas e o C de um `simple_c` é compilado uma vez por código.
 - **Limites:** `simulate`/`validate` são chamadas pelo nome, no script, em funções do usuário (inclusive em cadeia) e em anônimas. Por
   handle (`@simulate`) ou `feval` são erro (`asyncOnly`; `asyncHandle` na tradução do Fast Run). `ode45`, `integral`, `arrayfun` e afins
-  chamam sem esperar: uma função que simula ali é `asyncInSyncCall`. Dentro de `parfor` são `parforWaits` (próxima etapa,
+  chamam sem esperar: uma função que simula ali é `asyncInSyncCall`, antes de qualquer simulação. Dentro de `parfor` são `parforWaits` (próxima etapa,
   docs/evlm/PLANO.md).
 
 Testes: `tests/script-evlm.test.mjs` (os dois modos, igualdade com o núcleo e com a AI Connection, otimização, erros e mensagens),

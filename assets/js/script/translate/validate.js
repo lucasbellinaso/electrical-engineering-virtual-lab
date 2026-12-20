@@ -299,7 +299,7 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug', asyn
         if (v === 'export' && !(next.type === 'word' && (next.value === 'function' || (fast && next.value === 'async')))) bad("'export' só antes de function", t);
         if (v === 'function' && fast) {
           // Modo rápido: só funções comuns: function main(, function uf_x( ou function ( dos corpos anônimos.
-          const named = next.type === 'word' && (next.value === 'main' || /^uf_[A-Za-z0-9_]+$/.test(next.value)) && isPunct(T(k + 2), '(');
+          const named = next.type === 'word' && (next.value === 'main' || /^ufw?_[A-Za-z0-9_]+$/.test(next.value)) && isPunct(T(k + 2), '(');
           const anon = isPunct(next, '(') && (isPunct(prev, ',') || (prev.value === 'async' && isPunct(T(k - 2), ',')));
           if (!named && !anon) bad("'function' só como function main(, function uf_x( ou function ( anônima", t);
         } else {
@@ -317,7 +317,7 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug', asyn
         if(!definition&&!exit)bad('invalid external script label',t);
         continue;
       }
-      if (BARE.has(v) || /^uf_[A-Za-z0-9_]+$/.test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v) || (fast && /^a\d+$/.test(v))) {
+      if (BARE.has(v) || (fast ? /^ufw?_[A-Za-z0-9_]+$/ : /^uf_[A-Za-z0-9_]+$/).test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v) || (fast && /^a\d+$/.test(v))) {
         if (v === 'env') {
           // O workspace inteiro aparece apenas na assinatura main(rt, env, io); usos no corpo são indexados.
           const signature = isPunct(prev, ',') && T(k - 2).value === 'rt' && isPunct(T(k - 3), '(')

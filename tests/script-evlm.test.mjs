@@ -37,10 +37,38 @@ model rc
   simulation = transient(tStop=1e-3, dt=1e-5)
 end
 `;
-const FILES = { 'buck.evlm': BUCK, 'rc.evlm': RC, 'quebrado.evlm': 'model x\n  netlist\n    R1 = resistor(p=a, n=gnd, R=1\n  end\nend\n' };
+// RC com a fonte V e o resistor R como parâmetros: vo(0,5 ms) = 3,9347 V e vo(1 ms) = 6,3212 V com V = 10 e R = 1 kΩ (dois parâmetros
+// independentes para fminsearch).
+const RC2 = RC.replace("R = param(500, unit='ohm', min=1)", "R = param(500, unit='ohm', min=1)\n    V = param(8, unit='V')").replace('V=10', 'V=V');
+// Um bloco script que acumula a entrada num persistent: se o estado passasse de uma execução para a outra, a saída cresceria.
+const ACC = `evlm 1
+model acc
+  parameters
+    k = param(1)
+  end
+  netlist
+    REF = constant(y=u, value=k)
+    S = script(fn=acum, inputs=[u], outputs=[y], Ts=1e-4)
+    P = probe(u=y, name='y')
+  end
+  simulation = transient(tStop=1e-3, dt=1e-5)
 
-async function script(src, mode, { calls = [] } = {}) {
-  const r = translate(src, { mode });
+  \`\`\`evls functions
+  function y = acum(u)
+    persistent s
+    if isempty(s)
+      s = 0;
+    end
+    s = s + u;
+    y = s;
+  end
+  \`\`\`
+end
+`;
+const FILES = { 'buck.evlm': BUCK, 'rc.evlm': RC, 'rc2.evlm': RC2, 'acc.evlm': ACC, 'quebrado.evlm': 'model x\n  netlist\n    R1 = resistor(p=a, n=gnd, R=1\n  end\nend\n' };
+
+async function script(src, mode, { calls = [], externalFiles = null } = {}) {
+  const r = translate(src, { mode, validate: true, ...(externalFiles ? { externalFiles } : {}) });
   if (!r.ok) return { compile: r.errors.map((e) => e.code), async: null };
   const mod = await import(`data:text/javascript;base64,${Buffer.from(r.code).toString('base64')}`);
   const env = Object.create(null);
@@ -254,13 +282,17 @@ test('uma função que simula, chamada por quem não espera: erro asyncInSyncCal
   const dc = [], fc = [];
   assert.equal((await script(ode, 'debug', { calls: dc })).err, 'asyncInSyncCall@3'); // na linha do simulate
   assert.equal((await script(ode, 'fast', { calls: fc })).err, 'asyncInSyncCall@1'); // na linha do ode45
-  assert.equal(fc.length, 0);
-  // no rápido, uma função recebida como parâmetro não é conhecida na tradução: o fminbnd dentro dela chama sem esperar
-  const param = 'R = otimiza(@(R) custo(R));\nfunction R = otimiza(f)\n  R = fminbnd(f, 200, 5000);\nend' + OPT_FNS;
-  const d = await script(param, 'debug');
+  assert.equal(dc.length, 0, 'depuração: nenhum pedido de simulação antes do erro');
+  assert.equal(fc.length, 0, 'rápido: nenhum pedido de simulação antes do erro');
+  // no rápido, uma função guardada num campo de estrutura não é acompanhada pela tradução: o fminbnd chama sem esperar e para
+  // antes de qualquer simulação; na depuração funciona
+  const field = 's.f = @(R) custo(R);\nR = otimiza(s);\nfunction R = otimiza(s)\n  R = fminbnd(s.f, 200, 5000);\nend' + OPT_FNS;
+  const d = await script(field, 'debug');
   assert.equal(d.err, null);
   assert.ok(Math.abs(d.env.R - 1000) < 1);
-  assert.equal((await script(param, 'fast')).err, 'asyncInSyncCall@3');
+  const fc2 = [];
+  assert.equal((await script(field, 'fast', { calls: fc2 })).err, 'asyncInSyncCall@4');
+  assert.equal(fc2.length, 0);
 });
 
 test('o código das funções que esperam passa no validador: anônimas, handles e chamadas com await só onde a análise marca', () => {
@@ -389,4 +421,151 @@ end
   assert.ok(Object.keys(raw.times).length >= 1, 'há um sinal com base própria');
   assert.ok(Object.keys(raw.signals).some((k) => !raw.times[k]), 'e um no tempo global');
   checkCorrespondence(simulateResultFn(raw, 'mix.evlm'), raw);
+});
+// ---- otimização: revisão da #541 ------------------------------------------------------------------------------------------------
+const CUSTO = "\nfunction J = custo(R)\n  r = simulate('rc.evlm', 'R', R);\n  J = (r.signals.VM(end) - 6.3212)^2;\nend";
+const ERRO = "\nfunction e = erro(R)\n  r = simulate('rc.evlm', 'R', R);\n  e = r.signals.VM(end) - 6.3212;\nend";
+
+/** Roda nos dois modos, confere que não houve erro, que o rápido deu as mesmas variáveis e pediu os mesmos pontos que a depuração. */
+async function sameInBoth(src, names, opts = {}) {
+  const dc = [], fc = [];
+  const d = await script(src, 'debug', { ...opts, calls: dc });
+  const f = await script(src, 'fast', { ...opts, calls: fc });
+  assert.ok(!d.compile, `${src}: ${d.compile}`);
+  assert.ok(!f.compile, `${src}: ${f.compile}`);
+  assert.equal(d.err, null, `depuração: ${src}`);
+  assert.equal(f.err, null, `rápido: ${src}`);
+  for (const n of names) assert.deepEqual(f.env[n], d.env[n], `${src}: ${n}`);
+  assert.deepEqual(fc.map((c) => c.values), dc.map((c) => c.values), `${src}: os mesmos pontos`);
+  assert.ok(dc.length > 0, src);
+  return { d, f, calls: dc };
+}
+
+test('Fast Run: a função objetivo pode chegar ao otimizador como argumento, por funções intermediárias, nas três rotinas', async () => {
+  const otimiza = "\nfunction R = otimiza(f)\n  R = fminbnd(f, 200, 5000);\nend";
+  const raiz = "\nfunction R = raiz(g, x0)\n  R = fzero(g, x0);\nend";
+  const busca = "\nfunction R = busca(h)\n  R = fminsearch(h, 500);\nend";
+  const cadeia = "\nfunction R = externa(f)\n  R = meio(f);\nend\nfunction R = meio(f)\n  g = f;\n  R = otimiza(g);\nend";
+  const embrulha = "\nfunction R = embrulha(f)\n  R = fminbnd(@(x) f(x) + 0, 200, 5000);\nend";
+  const cases = [
+    'R = otimiza(@custo);' + otimiza + CUSTO, // o caso da revisão: função nomeada
+    'R = otimiza(@(R) custo(R));' + otimiza + CUSTO, // anônima
+    'h = @custo;\nR = otimiza(h);' + otimiza + CUSTO, // handle numa variável
+    'R = raiz(@erro, [200 5000]);' + raiz + ERRO, // fzero
+    'R = raiz(@(x) erro(x), 800);' + raiz + ERRO,
+    'R = busca(@custo);' + busca + CUSTO, // fminsearch
+    'R = externa(@custo);' + cadeia + otimiza + CUSTO, // duas funções intermediárias, com cópia da variável
+    'R = embrulha(@custo);' + embrulha + CUSTO, // o parâmetro capturado por uma anônima
+  ];
+  for (const src of cases) {
+    const { d } = await sameInBoth(src, ['R']);
+    assert.ok(Math.abs(d.env.R - 1000) < 1, `${src}: R = ${d.env.R}`);
+  }
+  // a versão síncrona continua sendo a chamada com uma função comum, e só ela existe quando nada espera
+  const src = 'a = otimiza(@(x) (x - 3)^2);\nb = otimiza(@custo);' + otimiza.replace('200, 5000', '0, 5000') + CUSTO;
+  const t = translate(src, { mode: 'fast', validate: true });
+  assert.ok(t.ok, JSON.stringify(t.errors));
+  assert.match(t.code, /v_a = rt\.one\(uf_otimiza\(/);
+  assert.match(t.code, /v_b = rt\.one\(\(await ufw_otimiza\(/);
+  assert.match(t.code, /\nfunction uf_otimiza\(/);
+  assert.match(t.code, /\nasync function ufw_otimiza\([^]*rt\.callStepsAsync\("fminbnd"/);
+  const plain = translate('a = otimiza(@(x) (x - 3)^2);' + otimiza, { mode: 'fast', validate: true });
+  assert.ok(plain.ok && !/ufw_|async|await/.test(plain.code), 'sem nada que espere, o código não muda');
+});
+
+test('fminsearch com dois parâmetros, simulate com estrutura e a função objetivo num arquivo da pasta', async () => {
+  const fit = "function J = ajuste(x)\n  p.V = x(1);\n  p.R = x(2);\n  r = simulate('rc2.evlm', p);\n  J = (r.signals.VM(6) - 3.9347)^2 + (r.signals.VM(end) - 6.3212)^2;\nend\n";
+  const src = "[x, J, flag] = fminsearch(@ajuste, [8 700], 'TolX', 1e-6, 'TolFun', 1e-10, 'MaxFunEvals', 400);";
+  const { d } = await sameInBoth(src, ['x', 'J', 'flag'], { externalFiles: { 'lib/ajuste.m': fit } });
+  const x = Array.from(d.env.x.re);
+  assert.ok(Math.abs(x[0] - 10) < 0.01 && Math.abs(x[1] - 1000) < 2, `x = ${x}`);
+  // a mesma função num arquivo, passada por uma função intermediária local
+  await sameInBoth("x = busca2(@ajuste);\nfunction x = busca2(f)\n  x = fminsearch(f, [8 700]);\nend", ['x'], { externalFiles: { 'lib/ajuste.m': fit } });
+});
+
+test('cada avaliação começa do estado inicial do modelo, e o valor no ótimo é o mesmo de uma simulação avulsa', async () => {
+  // y(fim) = 11·k com o persistent zerado; com estado passando de uma execução para a outra, cresceria a cada chamada
+  const fn = "\nfunction J = custoP(k)\n  r = simulate('acc.evlm', 'k', k);\n  J = (r.signals.y(end) - 55)^2;\nend";
+  const { d } = await sameInBoth('[k, J] = fminbnd(@custoP, 1, 10);\nJ2 = custoP(k);\nJ3 = custoP(k);' + fn, ['k', 'J', 'J2', 'J3']);
+  assert.ok(Math.abs(d.env.k - 5) < 1e-3, `k = ${d.env.k}`);
+  assert.equal(d.env.J2, d.env.J);
+  assert.equal(d.env.J3, d.env.J);
+});
+
+test('um erro de simulação no meio da otimização para o script na linha do simulate, nos dois modos', async () => {
+  // o primeiro ponto de fminbnd em [-5, 5] é negativo: R < 1 viola o min do parâmetro
+  const src = 'R = fminbnd(@custo, -5, 5);' + CUSTO;
+  const dc = [], fc = [];
+  assert.equal((await script(src, 'debug', { calls: dc })).err, 'evlmInvalid@3');
+  assert.equal((await script(src, 'fast', { calls: fc })).err, 'evlmInvalid@3');
+  assert.equal(dc.length, 1);
+  assert.equal(fc.length, 1);
+  const viaParam = 'R = otimiza(@custo);\nfunction R = otimiza(f)\n  R = fminbnd(f, -5, 5);\nend' + CUSTO;
+  assert.equal((await script(viaParam, 'debug')).err, 'evlmInvalid@6');
+  assert.equal((await script(viaParam, 'fast')).err, 'evlmInvalid@6');
+});
+
+test('os otimizadores com funções comuns dão os mesmos resultados de antes, nos dois modos', async () => {
+  const { fzero: coreFzero, fminbnd: coreFminbnd } = await import('../assets/js/core/solvers.js');
+  const { nelderMead } = await import('../assets/js/script/runtime/fn-handles.js');
+  const src = '[a, fa, ea] = fzero(@(x) cos(x) - x, 0.5);\n[b, fb, eb] = fminbnd(@(x) (x - 2)^2 + sin(5*x), 0, 5);\n'
+    + '[c, fc, ec] = fminsearch(@(x) 100*(x(2) - x(1)^2)^2 + (1 - x(1))^2, [-1.2 1]);';
+  const d = await script(src, 'debug');
+  const f = await script(src, 'fast');
+  assert.equal(d.err, null);
+  for (const n of ['a', 'fa', 'ea', 'b', 'fb', 'eb', 'c', 'fc', 'ec']) assert.deepEqual(f.env[n], d.env[n], n);
+  const z = coreFzero((x) => Math.cos(x) - x, 0.5), m = coreFminbnd((x) => (x - 2) ** 2 + Math.sin(5 * x), 0, 5);
+  assert.equal(d.env.a, z.x);
+  assert.equal(d.env.fa, z.fval);
+  assert.equal(d.env.b, m.x);
+  const nm = nelderMead((x) => 100 * (x[1] - x[0] ** 2) ** 2 + (1 - x[0]) ** 2, [-1.2, 1]);
+  assert.deepEqual(Array.from(d.env.c.re), nm.x);
+  assert.equal(d.env.fc, nm.fval);
+});
+
+test('Stop durante uma otimização encerra o Worker de simulação e descarta a resposta atrasada; a execução seguinte simula de novo', async () => {
+  const { createSession } = await import('../assets/js/script/exec/host.js');
+  const all = [];
+  class FakeWorker {
+    constructor(url) { this.url = String(url); this.sent = []; this.terminated = false; all.push(this); }
+    postMessage(m) { this.sent.push(m); }
+    terminate() { this.terminated = true; }
+    say(m) { if (this.onmessage) this.onmessage({ data: m }); }
+  }
+  const until = async (cond) => { for (let k = 0; k < 400 && !cond(); k++) await new Promise((r) => setTimeout(r, 5)); assert.ok(cond()); };
+  const sims = () => all.filter((w) => w.url.includes('sim-worker'));
+  const scripts = () => all.filter((w) => !w.url.includes('sim-worker'));
+  const s = createSession({ workerUrl: 'http://x/runtime-worker.js', onMessage: () => {}, createWorker: (url) => new FakeWorker(url) });
+  const src = 'R = fminbnd(@custo, 200, 5000);' + CUSTO;
+  s.run(src, { files: { 'rc.evlm': RC }, folder: 'proj' });
+  const w1 = scripts()[0];
+  w1.say({ type: 'ready' });
+  // o otimizador pede a primeira avaliação; a página compila e manda ao Worker de simulação
+  w1.say({ type: 'evlm', id: 1, op: 'simulate', text: RC, values: { R: 2000 }, lang: 'en' });
+  await until(() => sims().length === 1 && sims()[0].sent.length === 1);
+  const sim1 = sims()[0];
+  assert.equal(sim1.sent[0].type, 'run');
+  s.stop(); // Stop no meio da simulação
+  assert.ok(w1.terminated, 'Worker do script encerrado');
+  assert.ok(sim1.terminated, 'Worker de simulação encerrado');
+  const answer = { type: 'result', t: Float64Array.of(0, 1e-3), signals: { VM: Float64Array.of(0, 6) }, times: {}, output: [], stats: {} };
+  sim1.say(answer); // resposta atrasada do Worker encerrado
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(!w1.sent.some((m) => m.type === 'evlm-result'), 'a resposta atrasada não chega a ninguém');
+  // nova execução: novo Worker do script, novo Worker de simulação, resposta entregue
+  const w2 = scripts().at(-1);
+  assert.notEqual(w2, w1);
+  w2.say({ type: 'ready' });
+  s.run(src, { files: { 'rc.evlm': RC }, folder: 'proj' });
+  w2.say({ type: 'evlm', id: 1, op: 'simulate', text: RC, values: { R: 2000 }, lang: 'en' });
+  await until(() => sims().length === 2 && sims()[1].sent.length === 1);
+  const sim2 = sims()[1];
+  assert.notEqual(sim2, sim1);
+  sim2.say(answer);
+  await until(() => w2.sent.some((m) => m.type === 'evlm-result'));
+  const reply = w2.sent.find((m) => m.type === 'evlm-result');
+  assert.equal(reply.id, 1);
+  assert.ok(reply.result && reply.result.ok, JSON.stringify(reply.error));
+  s.dispose();
+  assert.ok(sim2.terminated);
 });

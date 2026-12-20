@@ -456,7 +456,7 @@ class FastGen extends Gen {
   registryHandleJs(name) { return `rt.registryHandleSync(${str(name)}, io)`; }
   anon(n) {
     const saved = this.anonWaits;
-    this.anonWaits = !!this.info.async?.anons.has(n);
+    this.anonWaits = !!this.asyncRec?.anons.has(n);
     try { return super.anon(n); } finally { this.anonWaits = saved; }
   }
   anonJs(textJs, nparams, tempsJs, lets, bodyJs) {
@@ -466,7 +466,12 @@ class FastGen extends Gen {
   }
   callMulti(n, nargoutJs) {
     // chamadas que esperam por um valor de função (async.js): fminsearch/fminbnd/fzero com uma função que espera, ou a chamada da variável
-    if (this.info.async?.calls.has(n)) {
+    // função do usuário que recebe uma função que espera num parâmetro que a faz esperar: a versão ufw_ (async.js, variants)
+    if (this.asyncRec?.variantCalls.has(n)) {
+      const args = n.args.map((a) => this.arg(a)).join(', ');
+      return `(await ufw_${mangle(n.callee.name)}(rt, io, ${nargoutJs}, [${args}]))`;
+    }
+    if (this.asyncRec?.calls.has(n)) {
       const args = n.args.map((a) => this.arg(a)).join(', ');
       if (this.info.call.get(n) === 'builtin') return `(await rt.callStepsAsync(${str(n.callee.name)}, [${args}], ${nargoutJs}, io))`;
       return `(await rt.indexOrCallAwait(${this.varReadBase(n.callee.name)}, [${args}], ${nargoutJs}, io))`;
@@ -474,7 +479,16 @@ class FastGen extends Gen {
     return super.callMulti(n, nargoutJs);
   }
   get fnKeyword() { return 'function'; }
-  fnHead(fn) { return this.info.async?.functions.has(fn.name) ? 'async function' : 'function'; }
+  fnHead(fn) { return this.variantOf === fn.name || this.info.async?.functions.has(fn.name) ? 'async function' : 'function'; }
+  fnName(fn) { return this.variantOf === fn.name ? `ufw_${mangle(fn.name)}` : super.fnName(fn); }
+  /** Chamadas, anônimas e chamadas de versão que esperam do trecho em geração: o do script e das funções, ou o de uma versão ufw_. */
+  get asyncRec() { return this.variantRec ?? this.info.async; }
+  /** A versão que espera (ufw_) de uma função de async.variants. */
+  genVariant(fn) {
+    this.variantOf = fn.name;
+    this.variantRec = this.info.async.variants.get(fn.name);
+    try { return this.genFunction(fn); } finally { this.variantOf = null; this.variantRec = null; }
+  }
 
   stmt(s) {
     if (s.type === 'If' || s.type === 'While' || s.type === 'For' || s.type === 'Switch') {
@@ -549,6 +563,8 @@ export function generateFast(ast, info, { source = '', knownVariables = [], expo
   const parts = ['//# sourceURL=eevl-script-fast.js'];
   parts.push(...g.genMain(ast));
   for (const fn of info.funcs.values()) parts.push(...g.genFunction(fn));
+  // versões que esperam das funções que só esperam quando recebem uma função que espera (async.js, variants)
+  for (const name of info.async?.variants?.keys() ?? []) parts.push(...g.genVariant(info.funcs.get(name)));
   // Tabela de funções exportadas ao módulo hospedeiro: `export const __userFunctions = {"nome": uf_nome, ...};` (o validador aceita só esta forma).
   if (exportFunctions.length) parts.push(`export const __userFunctions = {${exportFunctions.map((n) => `${str(n)}: uf_${mangle(n)}`).join(', ')}};`);
   return `${parts.join('\n')}\n`;

@@ -189,6 +189,8 @@ export class Gen {
   get fnKeyword() { return 'function*'; }
   /** Início da declaração de uma função do usuário (o modo rápido acrescenta `async` às que esperam). */
   fnHead() { return this.fnKeyword; }
+  /** Nome da função gerada (o modo rápido dá ufw_ à versão que espera). */
+  fnName(fn) { return `uf_${mangle(fn.name)}`; }
 
   arg(a) { return a.type === 'Colon' ? 'rt.COLON' : this.expr(a); }
 
@@ -602,7 +604,7 @@ export class Gen {
 
     const out = [];
     const nm = str(fn.name);
-    out.push(`${this.fnHead(fn)} uf_${mangle(fn.name)}(rt, io, nargout, args) {`);
+    out.push(`${this.fnHead(fn)} ${this.fnName(fn)}(rt, io, nargout, args) {`);
     out.push(`  rt.checkCall(${nm}, args, nargout, ${fn.params.length}, ${fn.outputs.length});`);
     out.push(`  let ln = ${fn.loc.line};`);
     const paramNames = new Set();
