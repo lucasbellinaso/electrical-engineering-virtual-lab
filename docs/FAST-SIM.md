@@ -423,6 +423,9 @@ compartilhados; `high`/`low`/`vth`/`vs`/`tpd` não se aplicam (saídas booleanas
   `L`: `{value, i0}` (indutâncias mútuas: `{kind:'M', l1, l2, value}`); `C`: `{value, v0}`;
   `V`/`I`: `{input: k}` (índice em `u`). Medições: `addProbe({id, type:'v', a, b})`,
   `addProbe({id, type:'i', element})`.
+  Para um indutor `L`, `type:'i'` lê a corrente da indutância ideal `iL` (o estado), que pode diferir da corrente nos terminais quando há `rpar`; a corrente
+  nos terminais, de `a` para `b`, é a saída automática `<id>.iTerminal = iL + vL/rpar` (igual a `iL` sem `rpar`). A medida «i» do componente continua sendo a corrente
+  nos terminais, lida por um amperímetro em série (ver [validação](validation/fastsim-corrente-terminal-indutor.md)).
 - Retorna `{nx, nu, ny, x0(), switchIds, diodeIds, stateNames, inputNames, outputNames,
   stepper(dt, {cacheLimit, maxSwitchIter, tauQuant, eventCacheLimit})}`.
 - `stepper.step(x, u, switchStates:Uint8Array, out?:Float64Array)` → atualiza `x` in place,
