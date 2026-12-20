@@ -2,7 +2,8 @@
 
 Estado: **aprovada** (decisões na seção 12); implementação nas PRs da seção 11, empilhadas. **A feita:** `component(...)` com catálogo e
 submodelos locais (`assets/js/evlm/resolve-models.js`, código E119, `tests/evlm-replaceable.test.mjs`). **B feita:** contrato de
-portas e ciclos (E120). **C feita:** arquivos .evlm (`files.js`, `sha256.js`) e `component`/`ismodel` no EEVL Scripts. Referência conceitual: `replaceable`/`redeclare` do
+portas e ciclos (E120). **C feita:** arquivos .evlm (`files.js`, `sha256.js`) e `component`/`ismodel` no EEVL Scripts. **D feita:** os exemplos
+`examples/cargas_substituiveis.evlm` e `examples/controladores_substituiveis.evlm` e `tests/evlm-replaceable-examples.test.mjs`. Referência conceitual: `replaceable`/`redeclare` do
 Modelica, adaptado à forma `nome = tipo(argumentos)` do .evlm (GRAMATICA.md) e ao que as PRs #539, #540 e #541 entregam no EEVL Scripts
 (estruturas, `simulate`, `validate`, otimização).
 
@@ -283,7 +284,7 @@ não simula (E116, como hoje). Códigos novos na faixa dos existentes; `validate
 | A (feita) | `component(...)` e parâmetros do tipo modelo no .evlm: gramática, validador, IR, `choices`, `interface=`, `pins=`; catálogo e submodelos locais; o descritor pela AI Connection. Arquivos (`'x.evlm'`) dão E119 até a C. |
 | B (feita) | Resolução, instanciação e validação: módulo único de resolução, contrato de portas (domínio, direção, `size`, `type`, `representation`, portas que faltam e obrigatórias a mais, conferido também no padrão e em cada candidato de `choices`, que também precisa existir e ter os parâmetros que escreve; por instância, com os parâmetros efetivos e as contas calculadas na elaboração), interfaces abstratas (sem conectividade interna, sem servir de implementação, saídas exigidas presentes), `interface=` pedida quando as portas do padrão dependem da simulação, ciclos com a cadeia inteira (E120). |
 | C (feita) | Arquivos e EEVL Scripts: resolvedor e pré-passagem (base também da etapa 14), `component`/`ismodel` no Scripts, descritores em `simulate`/`validate`, otimização sobre parâmetros internos. |
-| D | Exemplos (comparação de cargas; comparação de controladores) e testes de integração: A → B → A com modelos estruturalmente diferentes, igualdade com o circuito equivalente montado à mão, troca de arquivo de dependência entre execuções. |
+| D (feita) | Exemplos (comparação de cargas; comparação de controladores) e testes de integração: A → B → A com modelos estruturalmente diferentes, igualdade com o circuito equivalente montado à mão, troca de arquivo de dependência entre execuções. |
 
 Cada PR com testes nos dois modos, `node scripts/check.mjs`, a suíte e o navegador, sem merge automático.
 
