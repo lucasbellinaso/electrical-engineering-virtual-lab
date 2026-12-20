@@ -198,6 +198,19 @@ U = retime(Cmd, Med.Time, 'previous');                            % comando disc
   erro dentro de h²/8·max|f''|; perto de um degrau marcado com `'step'` o erro é zero, e sem a marca a interpolação espalha o
   degrau (o teste confere que o erro passa de 0,5); um comando discreto com `'previous'` sai exato.
 
+### Validação integrada e exemplos (fechamento das etapas A–H)
+
+- **Buck real:** [buck_perdas.evlm](evlm/examples/buck_perdas.evlm) troca a chave (MOSFET ou IGBT, parâmetro de modelo
+  `SwitchModel`) e a frequência; grava `Q1_Ploss`, `D1_Ploss` e `Q1_Tj`. `tests/script-table-buck.test.mjs` varre as seis
+  configurações (2 chaves × 20, 40 e 80 kHz), calcula a perda média na janela de regime `t >= 10 ms`, filtra por Tj, ordena por
+  perdas, confere `for` e `parfor` bit a bit nos dois modos e exporta/reimporta o ranking em CSV. A referência independente é a
+  fórmula fechada do buck (erro de 4 % a 7 %, atribuído à tensão de saída real, ~11,3 V, contra os 12 V ideais da referência).
+- **Exemplos do catálogo** (menu Exemplos do EEVL Scripts): `parameter-sweep` (500 configurações), `semiconductor-selection`
+  (MOSFET × IGBT com modelo médio) e `experimental-comparison` (ensaio × simulação com `timetable`, `rmmissing`, `retime` e
+  `synchronize`, dados sintéticos). `tests/script-table-examples.test.mjs` confere os três contra referências em JavaScript puro.
+- **Tempo e memória** com 500, 10 mil e 1 milhão de linhas: [validation/script-tables-performance.md](validation/script-tables-performance.md)
+  (`scripts/bench-script-tables.mjs`). Rastreabilidade das etapas: [SCRIPT-TABLES-TRACEABILITY.md](SCRIPT-TABLES-TRACEABILITY.md).
+
 ## Células
 
 ~~~matlab

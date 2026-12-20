@@ -224,7 +224,7 @@ end
   arquivo ausente.
 - **Exemplos:** [cargas_substituiveis.evlm](examples/cargas_substituiveis.evlm) (resistor, RL ou RC na mesma fonte) e
   [controladores_substituiveis.evlm](examples/controladores_substituiveis.evlm) (P ou PI na mesma malha, com o check que só o PI
-  cumpre), cada um com a comparação pelo EEVL Scripts no comentário do começo.
+  cumpre), cada um com a comparação pelo EEVL Scripts no comentário do começo. [buck_perdas.evlm](examples/buck_perdas.evlm) escolhe MOSFET ou IGBT e a frequência de um buck e grava perdas e temperatura de junção (validação em `tests/script-table-buck.test.mjs`).
 - **Ciclos:** um submodelo que contém a si mesmo, direto ou por um parâmetro de modelo, é erro E120 com a cadeia (`a1 > M: a1`). Erros do parâmetro de modelo têm o código E119. Proposta e etapas: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
 
 ### `states` e `probes`
