@@ -65,3 +65,16 @@ ${show('retime(R, [0; 1; 2], \'count\').Var1\'')} ${show('retime(R, [0; 1; 2], \
     assert.equal(e.error?.code, 'timetableRepeated');
   }
 });
+
+test('synchronize: bases equivalentes (0.3 e 0.30000000000000004) não perdem a última amostra de nenhuma série', async () => {
+  const pre = `A = timetable([0; 0.1; 0.2; 0.3], [0; 1; 2; 3]); t = (0:3)' * 0.1; B = timetable(t, [0; 1; 2; 3], 'VariableNames', {'b'});\n`;
+  for (const basis of ['', "'union'", "'intersection'", "'first'", "'last'"]) {
+    const r = await both(`${pre}S = synchronize(A, B${basis ? ', ' + basis : ''}); ${show('S.Time(:)\'')} ${show('S.Var1(:)\'')} ${show('S.b(:)\'')}`);
+    const o = nums(r.text);
+    assert.equal(o[0].length, 4, `${basis}: 4 instantes`);
+    same(o[1], [0, 1, 2, 3], `${basis} A`); same(o[2], [0, 1, 2, 3], `${basis} B`);
+  }
+  // passos genuinamente diferentes continuam sem fusão
+  const r = await both(`A = timetable([0; 1], [1; 2]); B = timetable([0.5; 1], [5; 6], 'VariableNames', {'b'}); S = synchronize(A, B); ${show('S.Time(:)\'')}`);
+  same(nums(r.text)[0], [0, 0.5, 1], 'união preservada');
+});

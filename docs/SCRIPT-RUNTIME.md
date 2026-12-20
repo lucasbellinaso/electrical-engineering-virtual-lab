@@ -834,3 +834,7 @@ As referências de mpmath/numpy são geradas por `python3 scripts/build-numpy-re
 ### MathNotation e altura física (experimental)
 
 `set(groot, 'MathNotation', 'auto'|'none')` controla a notação automática. `figure(1, 'MathNotation', 'none', 'Height', 100)` permite definir exceções por figura; Height é em mm (10 a 1000), sem alterar a largura do preset. `latexname(A, 'none')` preserva o nome; `latexname(A, 'auto')` restaura o padrão; uma expressão LaTeX sobrescreve a notação automática. Rótulos explícitos permanecem intactos. Validação visual e integração completa com Workspace/datatips pendentes.
+
+`synchronize` trata como o mesmo instante os tempos de séries diferentes que diferem menos de 1e-9 do menor passo positivo
+(por exemplo `0.3` e `0.1*3`): a união os funde, a interseção os casa e `retime` usa o instante da base. Com passos
+genuinamente diferentes nada se funde.

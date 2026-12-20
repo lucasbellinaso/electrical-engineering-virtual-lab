@@ -47,8 +47,9 @@ es = max(abs(S.s - sin(2*pi*S.Time))); ec = max(abs(S.c(S.Time <= t2(end)) - cos
 disp(height(S)); disp(es <= 0.01^2/8*(2*pi)^2 + 1e-12); disp(ec <= 0.013^2/8*(2*pi)^2 + 1e-12); disp(es > 0);
 disp(sum(isnan(S.c))); disp(S.Time(end) > t2(end));
 R = synchronize(A, B, 'regular', 'linear', 'TimeStep', 0.1); disp(height(R)); disp(max(abs(R.s - sin(2*pi*R.Time))) <= 0.01^2/8*(2*pi)^2 + 1e-12);`);
+  // 101 + 77 instantes menos os 8 coincidentes (0.13k = 0.01·13k, que o arredondamento antes contava em dobro: eram 173)
   // t2 termina em 0.988: 0.99 e 1 da união ficam fora dos dados de B e dão NaN (nada é extrapolado sem ser pedido)
-  assert.deepEqual(lines(r.text), ['173', '1', '1', '1', '2', '1', '11', '1']);
+  assert.deepEqual(lines(r.text), ['170', '1', '1', '1', '2', '1', '11', '1']);
 });
 
 test('perto de degraus: marcado por instante repetido, linear não atravessa (erro zero); comando discreto com previous é exato', async () => {

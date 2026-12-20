@@ -229,6 +229,27 @@ function snapToTimes(q, dt, grids) {
   return q;
 }
 
+/** Tolerância temporal entre séries: 1e-9 do menor passo positivo de qualquer uma (0 se nenhuma tem passo). */
+function timeTolerance(times) {
+  let m = Infinity;
+  for (const t of times) for (let i = 1; i < t.length; i++) { const d = t[i] - t[i - 1]; if (d > 0 && d < m) m = d; }
+  return Number.isFinite(m) ? 1e-9 * m : 0;
+}
+
+/** Instantes de `time` a menos de `tol` de um instante de `q` passam a valer esse instante (cópia; time e q crescentes). */
+function alignTo(time, q, tol) {
+  if (!(tol > 0) || !q.length) return time;
+  const out = Float64Array.from(time);
+  for (let i = 0; i < out.length; i++) {
+    let lo = 0, hi = q.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (q[mid] < out[i]) lo = mid + 1; else hi = mid; }
+    let best = out[i], bd = tol;
+    for (const j of [lo - 1, lo]) if (j >= 0 && j < q.length && Math.abs(q[j] - out[i]) <= bd) { bd = Math.abs(q[j] - out[i]); best = q[j]; }
+    out[i] = best;
+  }
+  return out;
+}
+
 /** Nova base de tempo: vetor crescente, ou 'regular' com 'TimeStep'/'SampleRate' entre o primeiro e o último instante. */
 function newBasis(spec, opts, span, f, grids = []) {
   if (typeof spec === 'string') {
@@ -251,8 +272,8 @@ function checkSorted(time, f) {
 }
 
 /** As variáveis de TT na nova base q: uma coluna de saída por variável, com a largura dela. */
-function retimeColumns(TT, q, method, pol, f) {
-  const time = timesOf(TT);
+function retimeColumns(TT, q, method, pol, f, tol = 0) {
+  const time = alignTo(timesOf(TT), q, tol);
   checkSorted(time, f);
   return TT.columns.slice(1).map((c, k) => {
     const name = TT.names[k + 1];
@@ -285,7 +306,7 @@ function retime(args) {
   if (!q) bad(f, "a nova base de tempo deve ser um vetor crescente ou 'regular'.");
   if (method === 'fillwithconstant' && !('constant' in opts)) bad(f, "'fillwithconstant' pede 'Constant', c.");
   const pol = policy(opts, f);
-  const cols = retimeColumns(TT, q, method, pol, f);
+  const cols = retimeColumns(TT, q, method, pol, f, timeTolerance([time]));
   return [asTimetable(makeTable(TT.names, [column(q), ...cols], q.length, TT.descriptions ?? null))];
 }
 
@@ -304,12 +325,20 @@ function synchronize(args) {
   const opts = options(args, k, RETIME_OPTS, f);
   const times = tts.map(timesOf);
   times.forEach((t) => checkSorted(t, f));
+  const tol = timeTolerance(times);
   let q;
   if (typeof basis === 'string') {
     const b = basis.toLowerCase();
     if (!basisWords.includes(b)) bad(f, `a base de tempo deve ser ${basisWords.map((w) => `'${w}'`).join(', ')} ou um vetor.`);
-    if (b === 'union') q = Float64Array.from(new Set(times.flatMap((t) => Array.from(t)))).sort();
-    else if (b === 'intersection') { const sets = times.map((t) => new Set(t)); q = Float64Array.from([...sets[0]].filter((x) => sets.every((s) => s.has(x)))).sort(); }
+    if (b === 'union') {
+      const u = Float64Array.from(new Set(times.flatMap((t) => Array.from(t)))).sort();
+      const kept = [];
+      for (const x of u) if (!kept.length || x - kept[kept.length - 1] > tol) kept.push(x);
+      q = Float64Array.from(kept);
+    } else if (b === 'intersection') {
+      const sets = times.map((t) => new Set(t));
+      q = Float64Array.from(new Set(times[0])).sort().filter((x) => times.every((t, i) => sets[i].has(alignTo(Float64Array.of(x), t, tol)[0])));
+    }
     else if (b === 'first') q = Float64Array.from(new Set(times[0]));
     else if (b === 'last') q = Float64Array.from(new Set(times.at(-1)));
     else {
@@ -323,7 +352,7 @@ function synchronize(args) {
   const names = ['Time'], columns = [column(q)];
   const all = tts.flatMap((t) => t.names.slice(1));
   tts.forEach((TT, i) => {
-    const cols = retimeColumns(TT, q, method, pol, f);
+    const cols = retimeColumns(TT, q, method, pol, f, tol);
     TT.names.slice(1).forEach((nm, j) => {
       names.push(all.filter((x) => x === nm).length > 1 ? `${nm}_${i + 1}` : nm);
       columns.push(cols[j]);
