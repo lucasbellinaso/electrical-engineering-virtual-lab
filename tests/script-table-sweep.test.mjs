@@ -123,3 +123,32 @@ test('combinations e table recebem os nomes das variáveis pelo registro (nameHi
   assert.equal(lookup('combinations').nameHints, true);
   assert.equal(lookup('table').nameHints, true);
 });
+
+// Regressões da revisão da PR #561.
+test('summary: a mediana de dois valores centrais enormes não estoura (1e308 e 1e308 dão 1e308)', async () => {
+  const r = await both(`T = table([1e308; 1e308], 'VariableNames', {'x'}); s = summary(T); disp(s.x.Median == 1e308);
+U = table([-1e308; -1e308; 1e308; 1e308], 'VariableNames', {'y'}); t = summary(U); disp(t.y.Median); disp(isfinite(t.y.Median));
+V = table([1; 2; 3; 4], 'VariableNames', {'z'}); u = summary(V); disp(u.z.Median);`);
+  assert.deepEqual(lines(r.text), ['1', '0', '1', '2.5000']);
+});
+
+/** Os dois modos param com o código; o detalhe de badArgument é o texto da própria função, sem tradução por idioma. */
+async function failsBad(src, code) {
+  for (const mode of ['debug', 'fast']) {
+    const r = await runScript(src, { mode });
+    assert.equal(r.error?.code, code, `${mode}: ${src} -> ${JSON.stringify(r.error)}`);
+  }
+}
+
+test('sortrows: índice de variável complexo e direção inexistente (como "constructor") dão erro', async () => {
+  await failsBad("T = table([2; 1], [4; 3], 'VariableNames', {'a', 'b'}); B = sortrows(T, 1+2i);", 'badArgument');
+  await failsBad("T = table([2; 1], [4; 3], 'VariableNames', {'a', 'b'}); B = sortrows(T, [1 2i]);", 'badArgument');
+  for (const dir of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    await failsBad(`A = [2 1; 1 2]; B = sortrows(A, 1, '${dir}');`, 'badArgument');
+    await failsBad(`T = table([2; 1], 'VariableNames', {'a'}); B = sortrows(T, 'a', '${dir}');`, 'badArgument');
+    // Sem variáveis, um texto que não é direção não vira direção: continua sendo recusado (como colunas inexistentes).
+    assert.ok((await runScript(`A = [2 1; 1 2]; B = sortrows(A, '${dir}');`, { mode: 'debug' })).error, dir);
+  }
+  const r = await both("A = [2 1; 1 2]; disp(sortrows(A, 1, 'DESCEND')); disp(sortrows(A, 'ascend'));");
+  assert.deepEqual(lines(r.text), ['2     1', '1     2', '1     2', '2     1']);
+});

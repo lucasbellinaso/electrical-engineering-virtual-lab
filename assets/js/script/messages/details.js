@@ -50,6 +50,7 @@ export const DETAILS = [
  ["SamplePoints deve ser um vetor real com uma posição por linha.", "SamplePoints must be a real vector with one position per row.", "SamplePoints debe ser un vector real con una posición por fila."],
  ["SamplePoints deve ser crescente, sem repetições.", "SamplePoints must be increasing, with no repetitions.", "SamplePoints debe ser creciente, sin repeticiones."],
  ["o valor de 'constant' deve ser um número para variáveis numéricas.", "the 'constant' value must be a number for numeric variables.", "el valor de 'constant' debe ser un número para variables numéricas."],
+ ['as variáveis de ordenação devem ser números reais.', 'the sort variables must be real numbers.', 'las variables de ordenación deben ser números reales.'],
  ["a direção deve ser 'ascend' ou 'descend'.", "the direction must be 'ascend' or 'descend'.", "la dirección debe ser 'ascend' o 'descend'."],
  ["MissingPlacement deve ser 'auto', 'first' ou 'last'.", "MissingPlacement must be 'auto', 'first' or 'last'.", "MissingPlacement debe ser 'auto', 'first' o 'last'."],
  ["a célula de direções deve ter uma direção por variável de ordenação.", "the cell of directions must have one direction per sort variable.", "la celda de direcciones debe tener una dirección por variable de ordenación."],
