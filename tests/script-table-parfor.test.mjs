@@ -215,3 +215,56 @@ test('Stop no meio da região: os Workers são encerrados e respostas atrasadas 
   assert.ok(workers.every((w) => w.terminated), 'todos os Workers encerrados');
   await new Promise((r) => setTimeout(r, 250));
 });
+
+test('respostas atrasadas já encaminhadas por Workers que ignoram o encerramento são descartadas (Stop e erro de uma faixa)', async () => {
+  const { createParforExecutor } = await import('../assets/js/script/exec/parfor-executor.js');
+  const text = JSON.stringify({ index: 'k', inputs: ['T'], outputs: ['y'], body: 'y(k)=1;', line: 1, bodyLine: 1, waits: true });
+  const { env } = await runScript('T = table([1; 2; 3; 4]);', { mode: 'fast' });
+  const inputs = encodeModelInputs([env.T]);
+  const all = [];
+  // Worker de teste: terminate() não impede nada (pior caso): a resposta atrasada é entregue a quem ainda escuta.
+  class StubbornWorker extends EventTarget {
+    constructor(plan) { super(); this.plan = plan; this.terminated = false; this.live = new Set(); this.delivered = 0; all.push(this); }
+    addEventListener(type, fn, o) { if (type === 'message') this.live.add(fn); super.addEventListener(type, fn, o); }
+    removeEventListener(type, fn, o) { if (type === 'message') this.live.delete(fn); super.removeEventListener(type, fn, o); }
+    postMessage(message) { this.message = message; }
+    terminate() { this.terminated = true; }
+    reply(fill) {
+      const data = this.plan === 'fail'
+        ? { type: 'parfor-task-result', id: this.message.id, error: { message: 'falhou' } }
+        : { type: 'parfor-task-result', id: this.message.id, values: new Float64Array(this.message.end - this.message.start + 1).fill(fill) };
+      this.dispatchEvent(Object.assign(new Event('message'), { data }));
+    }
+  }
+  // 1) Stop (dispose) com as duas respostas ainda no ar: depois do encerramento, nenhuma escuta recebe a resposta atrasada.
+  let executor = createParforExecutor({ createWorker: () => new StubbornWorker('ok') });
+  let pending = executor.run({ text, bounds: [1, 1, 4], inputs, workers: 2 });
+  const settled = pending.then(() => 'resolveu', () => 'rejeitou');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(all.length, 2);
+  executor.dispose();
+  assert.ok(all.every((w) => w.terminated && w.live.size === 0), 'Workers encerrados e sem escuta');
+  for (const w of all) w.reply(99); // respostas atrasadas, depois do Stop
+  assert.equal(await settled, 'rejeitou', 'a região parada não é concluída por uma resposta atrasada');
+  // 2) Uma faixa falha e a outra ainda responde depois do cancelamento: a resposta atrasada não vaza para a região seguinte.
+  all.length = 0;
+  let plans = ['fail', 'ok'];
+  executor = createParforExecutor({ createWorker: () => new StubbornWorker(plans.shift() ?? 'ok') });
+  try {
+    const first = executor.run({ text, bounds: [1, 1, 4], inputs, workers: 2 });
+    const firstSettled = first.then(() => 'resolveu', (e) => e);
+    await new Promise((r) => setTimeout(r, 20));
+    const [bad, slow] = all;
+    bad.reply(0);
+    const error = await firstSettled;
+    assert.ok(error instanceof Error, 'a faixa que falhou derruba a região');
+    assert.ok(slow.terminated && slow.live.size === 0, 'a faixa lenta foi cancelada e não escuta mais');
+    slow.reply(99); // chega depois do cancelamento
+    const second = executor.run({ text, bounds: [1, 1, 4], inputs, workers: 2 });
+    await new Promise((r) => setTimeout(r, 20));
+    const fresh = all.slice(2);
+    assert.equal(fresh.length, 2);
+    fresh.forEach((w) => w.reply(1));
+    assert.deepEqual([...await second], [1, 1, 1, 1], 'a região seguinte só vê as respostas dos seus próprios Workers');
+  } finally { executor.dispose(); }
+});

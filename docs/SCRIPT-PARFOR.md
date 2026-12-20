@@ -114,7 +114,8 @@ Uma tabela entra na região como entrada, só para leitura: cada iteração lê 
 
 ```matlab
 Carga(1) = component('resistor', 'R', 10); Carga(2) = component('#carga_rl');
-Entradas = combinations(Carga, [5 10]);              % uma linha por caso
+Vdc = [5 10];
+Entradas = combinations(Carga, Vdc);                % uma linha por caso; a variável se chama Vdc
 N = height(Entradas); Caso = (1:N)'; Imed = zeros(N, 1);
 parfor k = 1:N
     p = table2struct(Entradas(k, :));                % os parâmetros do caso k
