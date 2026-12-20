@@ -23,6 +23,7 @@ Cada modelo:
 | `code` | `init`, `functions` e `post` (EEVL Scripts), `c` (código C por bloco) e `files` (cercas com `file=`) |
 | `states`, `probes`, `files`, `libraries` | como no arquivo, já em texto e números |
 | `simulation`, `analysis`, `requirements`, `checks`, `layout`, `external` | argumentos já avaliados; uma expressão fica `{expr, value?}` |
+| `dependencies` | só no IR: os arquivos .evlm lidos por `component('x.evlm')`, `[{path, sha256}]`; cada modelo que veio de um arquivo tem `file` (`'cargas/rl.evlm'` ou `'controles.evlm#pi'`) |
 | `wires`, `drawings` | o desenho: `{name, type: 'wire', from, to, via: [[x, y], ...]}` (pontas `{component, pin}`, `{junction}` ou `{point}`), `junction` e `net_label` com `x`, `y`; desenhos com seus argumentos e `points` como `[[x, y], ...]` |
 
 - **`for`:** desenrolado com o valor dos parâmetros estruturais. `S(k)` vira `S(1)`, `S(2)`... com `array: 'S'`; a rede `sw(k)` vira `sw(1)`...

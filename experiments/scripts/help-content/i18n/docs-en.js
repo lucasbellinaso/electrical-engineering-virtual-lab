@@ -6,6 +6,8 @@
 export const DOCS = {
  "simulate": "Simulates a .evlm model from the open folder: r = simulate('modelo.evlm', 'Kp', 10) gives r.t, r.signals, r.time, r.checks, r.passed, r.params and r.info, with every recorded sample.",
  "validate": "Checks a .evlm model from the open folder with the given values, without simulating: [ok, problemas] = validate('modelo.evlm', 'Kp', 2000).",
+ "component": "Descriptor of a model for a model parameter of the .evlm: Q = component('mosfet', 'Ron', 0.05) (catalog), component('#carga_rl') (submodel of the file itself) or component('cargas/rl.evlm', 'R', 2) (file in the folder), with 'pins', structure to connect ports with different names; goes in simulate('m.evlm', 'SwitchModel', Q).",
+ "ismodel": "True if the value is a model descriptor, as component(...) builds it.",
  "struct": "1×1 structure with named fields: struct('a', 1, 'b', 'texto'); struct() has no fields.",
  "isstruct": "True if the value is a structure (or a structure array).",
  "isfield": "True if the structure has the field with that name; false if the value is not a structure.",
@@ -368,6 +370,8 @@ export const DOCS = {
 export const FORMS = {
  "simulate": ["simulates the .evlm model from the open folder with the values in the text; r has t, signals, time, checks, passed, params and info", "parameters as name, value pairs: the compiler checks kind, limits and requirements before simulating", "the parameters in a structure, one field per parameter", "true if every check passed ([] if the model has no checks)"],
  "validate": ["checks the model with these values without simulating: true if there is no error and the Fast Sim simulates it", "problemas: structure array with where, severity, code, line, col and message"],
+ "component": ["descriptor of a catalog model, with internal parameters as name, value pairs", "a submodel of the .evlm file itself (# at the start)", "the main model of a .evlm file in the open folder (rl.evlm#sub: one of its submodels)", "connects the interface ports to model ports with different names", "in simulate(file, name, Q) the descriptor goes as the value of the model parameter; it comes back in r.params"],
+ "ismodel": ["true if the value is a model descriptor, as component builds it"],
  "struct": ["1×1 structure with the fields in the given order", "1×1 structure with no fields", "assigning with a dot creates the structure and the fields, nested ones too", "1×N structure array: the new elements get empty fields ([])"],
  "isstruct": ["true if the value is a structure (or a structure array)"],
  "isfield": ["true if the structure has the field; false if the value is not a structure"],

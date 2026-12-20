@@ -476,7 +476,7 @@ export function callAsync(name, args, nargout, io) {
   const req = evlmRequest(name, args);
   if (!io || typeof io.evlm !== 'function') return rtFail('noEnvironment', { name });
   // o pedido à página só sai quando alguém espera (deferred): uma chamada sem espera é recusada antes de simular
-  return deferred(() => Promise.resolve(io.evlm({ op: req.op, text: req.text, values: req.values, lang: io.lang }))
+  return deferred(() => Promise.resolve(io.evlm({ op: req.op, text: req.text, values: req.values, files: req.files, path: req.path, lang: io.lang }))
     .catch((e) => rtFail('evlmFailed', { file: req.file, detail: String(e?.message ?? e) }))
     .then((raw) => (name === 'simulate'
       ? [simulateResult(raw, req.file)]

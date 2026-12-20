@@ -28,6 +28,8 @@
 import { component as catalogComponent, componentTypes, closest, portsOf as catalogPorts } from './catalog.js';
 import { parseEvlm } from './parser.js';
 import { sha256Text } from './sha256.js';
+import { FILE_LIMITS, dirOf, joinPath, splitFileRef } from './files.js';
+export { collectFiles, joinPath, dirOf } from './files.js';
 
 /** Nome do descritor nos dois lados (.evlm e EEVL Scripts). */
 export const DESCRIPTOR = 'component';
@@ -239,67 +241,8 @@ function checkPins(d, target, iface, name, call, add, submodel) {
   for (const [to, list] of reach) if (list.length > 1) add('modelPinsTwice', at, { name, value, port: to, from: list.join(', ') });
 }
 
-/* ------------------------------------------------ arquivos .evlm (etapa C) ------------------------------------------------ */
-/** Limites da leitura de arquivos: quantos arquivos um modelo pode puxar e quão fundo vai a cadeia de arquivos. */
-export const FILE_LIMITS = Object.freeze({ files: 32, depth: 8, chars: 2_000_000 });
+/* ------------------------------------------------ arquivos .evlm (etapa C): files.js ------------------------------------------------ */
 const ROOT_ONLY = new Set(['analysis', 'system', 'simulation']);
-
-/** A pasta de um caminho (`conv/buck.evlm` -> `conv`). */
-export const dirOf = (path) => (String(path ?? '').includes('/') ? String(path).slice(0, String(path).lastIndexOf('/')) : '');
-/**
- * Um caminho relativo à pasta de quem o escreve, já normalizado (`conv` + `../cargas/rl.evlm` -> `cargas/rl.evlm`), ou null quando sai da
- * pasta aberta, é absoluto ou tem esquema (`/x`, `C:`, `https:`): nada fora da pasta é lido.
- */
-export function joinPath(dir, rel) {
-  const r = String(rel ?? '');
-  if (!r || r.startsWith('/') || r.startsWith('\\') || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(r) || r.includes('\\')) return null;
-  const out = [];
-  for (const part of [...(dir ? String(dir).split('/') : []), ...r.split('/')]) {
-    if (part === '' || part === '.') continue;
-    if (part === '..') { if (!out.length) return null; out.pop(); continue; }
-    out.push(part);
-  }
-  return out.length ? out.join('/') : null;
-}
-/** `'cargas/rl.evlm#rl'` -> {path: 'cargas/rl.evlm', sub: 'rl'}. */
-export const splitFileRef = (ref) => { const i = String(ref).indexOf('#'); return i < 0 ? { path: String(ref), sub: null } : { path: String(ref).slice(0, i), sub: String(ref).slice(i + 1) || null }; };
-
-/**
- * Os arquivos .evlm que um texto (e os valores dados de fora) pedem, em largura, com `read(caminho) -> texto | null`, que lê da pasta
- * aberta: a pré-passagem que o EEVL Scripts faz antes do pedido, para o compilador (síncrono) receber o mapa pronto. Cada caminho é
- * relativo ao arquivo que o escreve. Devolve {files: {caminho: texto}, missing: [caminho]}; no máximo FILE_LIMITS.files arquivos.
- */
-export function collectFiles(text, { path = '', values = {}, read }) {
-  const files = {}, missing = [], queue = [];
-  const want = (ref, from, depth) => {
-    const { path: rel } = splitFileRef(ref), p = joinPath(dirOf(from), rel);
-    if (!p || p in files || missing.includes(p) || queue.some((q) => q.path === p) || depth > FILE_LIMITS.depth) return;
-    queue.push({ path: p, depth });
-  };
-  const scan = (src, from, depth) => {
-    const tree = parseEvlm(src, { fragment: false });
-    const walkNode = (n) => {
-      if (Array.isArray(n)) { n.forEach(walkNode); return; }
-      if (n === null || typeof n !== 'object') return;
-      if (isDescriptorCall(n) && n.args[0]?.type === 'string' && originOf(n.args[0])?.source === 'file') want(n.args[0].value.trim(), from, depth + 1);
-      for (const k of Object.keys(n)) if (k !== 'span' && n[k] && typeof n[k] === 'object') walkNode(n[k]);
-    };
-    walkNode(tree.model);
-  };
-  scan(text, path, 0);
-  for (const v of Object.values(values ?? {})) {
-    if (plainObject(v) && typeof v.ref === 'string' && (v.source === 'file' || (v.source === undefined && /\.evlm(#[^#]*)?$/i.test(v.ref)))) want(v.ref, path, 1);
-  }
-  while (queue.length && Object.keys(files).length < FILE_LIMITS.files) {
-    const q = queue.shift();
-    let t = null;
-    try { t = read(q.path); } catch { t = null; }
-    if (typeof t !== 'string' || t.length > FILE_LIMITS.chars) { missing.push(q.path); continue; }
-    files[q.path] = t;
-    scan(t, q.path, q.depth);
-  }
-  return { files, missing };
-}
 
 /* ------------------------------------------------ contrato de portas (etapa B) ------------------------------------------------ */
 const ROLE = { input: 'in', output: 'out', electrical: 'e', mechanical: 'm', thermal: 'th', phasor: 'ph', enable: 'enable', trigger: 'trigger' };
@@ -478,7 +421,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
   const info = new Map();
   if (!tree?.model) return { models: info };
   // arquivos .evlm: cada um lido uma vez, posto como submodelo do modelo principal com nomes próprios (o IR tem um espaço de nomes só)
-  const loaded = new Map(), taken = new Set();
+  const loaded = new Map(), taken = new Set(), injected = new Map();
   const allModels = (m) => [m, ...m.items.filter((i) => i.type === 'model').flatMap(allModels)];
   allModels(tree.model).forEach((x) => taken.add(x.name));
   tree.dependencies = [];
@@ -522,17 +465,21 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     // o modelo principal do arquivo vira submodelo: o que só vale no principal (simulação, análise, sistema, checks) fica de fora
     root.items = root.items.filter((i) => !(i.type === 'statement' && ROOT_ONLY.has(i.name)) && !(i.type === 'section' && i.name === 'checks'));
     // sem posições do outro arquivo nas mensagens deste: um erro dentro do arquivo aponta a linha do component(...) que o pediu
-    tree.model.items.push(root);
-    markInterfaces(root, []);
+    // todos os modelos do arquivo (o principal e os de dentro) ficam lado a lado sob o modelo principal: com os nomes próprios, o validador e
+    // a expansão os acham como qualquer submodelo, e um `x.evlm#sub` não depende de onde o sub estava no arquivo
+    for (const x of inner) for (const y of inner) y.items = y.items.filter((i) => !(i.type === 'model' && inner.includes(i)));
+    tree.model.items.push(...inner);
+    const own = new Map(inner.map((x) => [x.name, x]));
+    for (const x of inner) injected.set(x.name, x);
+    for (const x of inner) markInterfaces(x, [tree.model]);
     tree.dependencies.push({ path: p, sha256: sha256Text(text) });
-    const entry = { root, inner, rename };
+    const entry = { root, inner, rename, own };
     loaded.set(p, entry);
     return entry;
   };
   /** O alvo de um descritor de arquivo (`d.resolved`), com o problema em `report` quando é para dizer. */
   const resolveFile = (d, from, name, at, report) => {
-    if (d.resolved !== undefined) return d.resolved;
-    d.resolved = null;
+    if (d.resolved) return d.resolved;   // só o sucesso fica guardado: um erro é dito quando quem pede quer dizê-lo
     const { path: rel, sub } = splitFileRef(d.ref);
     if (files === null) { if (report) add('modelSourceLater', at, { name, value: d.ref }); return null; }
     const p = joinPath(dirOf(from), rel);
@@ -541,9 +488,9 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     if (f.missing) { if (report) add('modelFileMissing', at, { name, value: p }); return null; }
     if (f.tooMany) { if (report) add('modelFileLimit', at, { name, value: p, max: FILE_LIMITS.files }); return null; }
     if (f.syntax) { if (report) add('modelFileSyntax', at, { name, value: p, line: f.syntax.line ?? 1, detail: f.syntax.message ?? '' }); return null; }
-    const node = sub ? f.inner.find((x) => x !== f.root && f.root.items.includes(x) && f.rename.get(x) === `${f.rename.get(f.root)}__${sub}`) : f.root;
+    const node = sub ? f.inner.find((x) => x !== f.root && x.name === `${f.rename.get(f.root)}__${sub}`) : f.root;
     if (!node) {
-      const subs = f.root.items.filter((i) => i.type === 'model').map((x) => x.name.slice(f.rename.get(f.root).length + 2));
+      const subs = f.inner.filter((x) => x !== f.root).map((x) => x.name.slice(f.rename.get(f.root).length + 2));
       if (report) add('unknownModel', at, { name, value: `${p}#${sub}`, did: closest(sub, subs) ? `${p}#${closest(sub, subs)}` : undefined });
       return null;
     }
@@ -562,9 +509,10 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     for (const child of m.items.filter((i) => i.type === 'model')) markInterfaces(child, scope);
   };
   markInterfaces(tree.model, []);
-  const visit = (m, parents, top) => {
+  const visit = (m, parents, top, own = null) => {
     const scope = [m, ...parents];
-    const submodel = (name) => { for (const s of scope) { const x = s.items.find((i) => i.type === 'model' && i.name === name); if (x) return x; } return null; };
+    // um modelo de arquivo só vê os modelos do próprio arquivo; o texto principal vê os seus e os que leu
+    const submodel = (name) => { if (own) return own.get(name) ?? injected.get(name) ?? null; for (const s of scope) { const x = s.items.find((i) => i.type === 'model' && i.name === name); if (x) return x; } return null; };
     const visibleSubmodels = () => [...new Set(scope.flatMap((s) => s.items.filter((i) => i.type === 'model').map((i) => i.name)))];
     // os parâmetros deste modelo (com os valores da simulação, no principal): onde os parâmetros dos descritores e das instâncias são calculados
     const given = new Map(top ? Object.entries(values).filter(([, v]) => finite(v) || typeof v === 'string' || typeof v === 'boolean' || Array.isArray(v)) : []);
@@ -706,7 +654,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
   const done = new Set();
   for (let more = true; more;) {
     more = false;
-    for (const f of [...loaded.values()]) if (f.root && !done.has(f.root)) { done.add(f.root); visit(f.root, [], false); more = true; }
+    for (const f of [...loaded.values()]) if (f.root && !done.has(f.root)) { done.add(f.root); for (const x of f.inner) visit(x, [], false, f.own); more = true; }
   }
   return { models: info };
 }

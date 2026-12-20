@@ -6,6 +6,8 @@
 export const DOCS = {
  "simulate": "Simula un modelo .evlm de la carpeta abierta: r = simulate('modelo.evlm', 'Kp', 10) da r.t, r.signals, r.time, r.checks, r.passed, r.params y r.info, con todas las muestras grabadas.",
  "validate": "Comprueba un modelo .evlm de la carpeta abierta con los valores dados, sin simular: [ok, problemas] = validate('modelo.evlm', 'Kp', 2000).",
+ "component": "Descriptor de un modelo para un parámetro de modelo del .evlm: Q = component('mosfet', 'Ron', 0.05) (catálogo), component('#carga_rl') (submodelo del propio archivo) o component('cargas/rl.evlm', 'R', 2) (archivo de la carpeta), con 'pins', estructura para conectar puertos de nombres distintos; va en simulate('m.evlm', 'SwitchModel', Q).",
+ "ismodel": "Verdadero si el valor es un descriptor de modelo, como lo arma component(...).",
  "struct": "Estructura 1×1 con campos con nombre: struct('a', 1, 'b', 'texto'); struct() no tiene campos.",
  "isstruct": "Verdadero si el valor es una estructura (o un arreglo de estructuras).",
  "isfield": "Verdadero si la estructura tiene el campo con ese nombre; falso si el valor no es una estructura.",
@@ -368,6 +370,8 @@ export const DOCS = {
 export const FORMS = {
  "simulate": ["simula el modelo .evlm de la carpeta abierta con los valores del texto; r tiene t, signals, time, checks, passed, params e info", "parámetros en pares nombre, valor: el compilador comprueba tipo, límites y requisitos antes de simular", "los parámetros en una estructura, un campo por parámetro", "verdadero si todos los checks pasaron ([] si el modelo no tiene checks)"],
  "validate": ["comprueba el modelo con esos valores sin simular: verdadero si no hay error y el Fast Sim lo simula", "problemas: arreglo de estructuras con where, severity, code, line, col y message"],
+ "component": ["descriptor de un modelo del catálogo, con parámetros internos en pares nombre, valor", "un submodelo del propio archivo .evlm (# al comienzo)", "el modelo principal de un archivo .evlm de la carpeta abierta (rl.evlm#sub: uno de sus submodelos)", "conecta los puertos de la interfaz a puertos del modelo de nombres distintos", "en simulate(archivo, nombre, Q) el descriptor va como valor del parámetro de modelo; vuelve en r.params"],
+ "ismodel": ["verdadero si el valor es un descriptor de modelo, como lo arma component"],
  "struct": ["estructura 1×1 con los campos en el orden dado", "estructura 1×1 sin campos", "asignar con punto crea la estructura y los campos, también anidados", "arreglo de estructuras 1×N: los elementos nuevos quedan con los campos vacíos ([])"],
  "isstruct": ["verdadero si el valor es una estructura (o un arreglo de estructuras)"],
  "isfield": ["verdadero si la estructura tiene el campo; falso si el valor no es una estructura"],

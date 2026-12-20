@@ -108,6 +108,8 @@ export const RUNTIME_MESSAGES_PT = {
   // ---- modelos .evlm (fn-evlm.js) ----
   evlmArgs: (p) => `${q(p.name)} recebe o arquivo .evlm e os parâmetros em pares nome, valor ou numa estrutura: ${p.name}('modelo.evlm', 'Kp', 10) ou ${p.name}('modelo.evlm', p).`,
   evlmBadValue: (p) => `O valor do parâmetro ${q(p.name)} deve ser um número, um vetor ou matriz real, um texto ou true/false; é ${p.type}.`,
+  modelArgs: () => "component recebe o modelo e os parâmetros em pares nome, valor: component('mosfet', 'Ron', 0.05) ou component('cargas/rl.evlm', 'R', 2, 'pins', pins).",
+  modelBad: (p) => `O valor de ${q(p.name)} não é um modelo de component(...) válido (em ${p.field}): use component(...) para montá-lo.`,
   evlmInvalid: (p) => `O modelo ${q(p.file)} não pode ser simulado com esses valores:\n${p.detail}`,
   evlmFailed: (p) => `A simulação de ${q(p.file)} falhou: ${p.detail}`,
   asyncOnly: (p) => `${q(p.name)} espera o resultado do simulador e só pode ser chamada pelo nome, num script ou numa função; não por feval nem por handle (@${p.name}).`,

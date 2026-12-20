@@ -360,6 +360,8 @@ export const REGISTRY_INDEX = Object.freeze({
     "struct",
     "isstruct",
     "isfield",
+    "component",
+    "ismodel",
     "simulate",
     "validate"
   ],
@@ -3587,6 +3589,24 @@ export const REGISTRY_INDEX = Object.freeze({
       "example": "isfield(struct('a', 1), 'a')",
       "minIn": 2,
       "maxIn": 2,
+      "maxOut": 1
+    },
+    "component": {
+      "name": "component",
+      "aliases": [],
+      "doc": "Descritor de um modelo para um parâmetro de modelo do .evlm: Q = component('mosfet', 'Ron', 0.05) (catálogo), component('#carga_rl') (submodelo do próprio arquivo) ou component('cargas/rl.evlm', 'R', 2) (arquivo da pasta), com 'pins', estrutura para ligar portas de nomes diferentes; vai em simulate('m.evlm', 'SwitchModel', Q).",
+      "example": "Q = component('mosfet', 'Ron', 0.05)",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "ismodel": {
+      "name": "ismodel",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é um descritor de modelo, como component(...) monta.",
+      "example": "ismodel(component('resistor'))",
+      "minIn": 1,
+      "maxIn": 1,
       "maxOut": 1
     },
     "simulate": {

@@ -214,6 +214,12 @@ end
   contrato: as declarações são conferidas, mas não a conectividade interna (uma saída `u = output()` não precisa de quem a escreva). Ele
   não serve como implementação, nem escolhido nem instanciado direto. Uma saída da interface tem de existir no modelo escolhido (por
   fora ela pode ficar sem ligar); só uma porta com `when=` pode faltar.
+- **Arquivos:** `component('cargas/rl.evlm')` usa o modelo principal de um arquivo da pasta aberta e `component('controles.evlm#pi')`
+  um submodelo dele; o caminho é relativo ao arquivo que o escreve, e nada fora da pasta é lido. Cada arquivo é lido uma vez, entra com
+  nomes próprios (um `rl` do arquivo não se confunde com um `rl` do texto principal) e sem o que só vale no principal (`simulation`,
+  `analysis`, `system`, `checks`). Um erro dentro do arquivo sai na linha do `component(...)` como `cargas/rl.evlm:12: ...`. O IR traz
+  `dependencies` com o SHA-256 de cada arquivo. Quem lê os arquivos é quem chama: o EEVL Scripts e a linha de comando passam
+  `files` ao compilador; a página do Fast Sim ainda não lê arquivos da pasta, e diz isso no erro.
 - **Ciclos:** um submodelo que contém a si mesmo, direto ou por um parâmetro de modelo, é erro E120 com a cadeia (`a1 > M: a1`). Erros do parâmetro de modelo têm o código E119. Proposta e etapas: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
 
 ### `states` e `probes`

@@ -9,12 +9,17 @@ import { entry } from './fnlib.js';
 import { makeMatrix, isMatrix, describe, empty } from './value.js';
 import { isStruct, isFieldName, makeStruct, scalarStruct, checkStructSize } from './struct.js';
 import { readTextFile } from './io.js';
+import { collectFiles } from '../../evlm/files.js';
 
 const MAX_VALUE_ELEMENTS = 4096 * 16; // o mesmo teto da AI Connection para um valor de parâmetro (vetor ou matriz)
 
-/** Valor do EEVL Scripts como valor de parâmetro do .evlm: número, true/false, texto, vetor ([..]) ou matriz ([[..], ..]). */
+/**
+ * Valor do EEVL Scripts como valor de parâmetro do .evlm: número, true/false, texto, vetor ([..]) ou matriz ([[..], ..]), ou um modelo
+ * (a estrutura que component(...) monta, ou o r.params.X de uma simulação), que vai como descritor {source, ref, params, pins}.
+ */
 function parameterValue(name, v) {
   if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') return v;
+  if (isStruct(v)) return modelDescriptor(name, v);
   if (isMatrix(v) && v.im === null && v.rows * v.cols <= MAX_VALUE_ELEMENTS) {
     const { rows, cols, re, logical } = v;
     const at = (i, j) => (logical ? re[j * rows + i] !== 0 : re[j * rows + i]);
@@ -23,6 +28,72 @@ function parameterValue(name, v) {
     return Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => at(i, j)));
   }
   return fail('evlmBadValue', { name, type: describe(v) });
+}
+
+// ---- modelos substituíveis: component(...) e ismodel(x) ----------------------------------------------------------------------------
+// O descritor no EEVL Scripts é uma estrutura 1×1 de campos fixos (o envelope da proposta, seção 4), para que arrays 1×N de descritores
+// diferentes funcionem como qualquer array de estruturas: evlm ('model/1'), source, ref, params (estrutura) e pins (estrutura).
+export const MODEL_TAG = 'model/1';
+const MODEL_FIELDS = ['evlm', 'source', 'ref', 'params', 'pins'];
+const sourceOf = (ref) => (/\.evlm(#[^#]*)?$/i.test(ref) ? 'file' : ref.startsWith('#') ? 'local' : 'catalog');
+
+/** ismodel(x): a estrutura 1×1 com os campos do envelope e o marcador certo. */
+export function isModel(v) {
+  return isStruct(v) && v.elems.length === 1 && v.fields.length === MODEL_FIELDS.length && MODEL_FIELDS.every((f) => v.fields.includes(f))
+    && v.elems[0].get('evlm') === MODEL_TAG && typeof v.elems[0].get('source') === 'string' && typeof v.elems[0].get('ref') === 'string';
+}
+
+/** Q = component('mosfet', 'Ron', 0.05, 'pins', pins): o envelope, com cada valor conferido aqui (nunca um modelo diferente em silêncio). */
+function componentOf(args) {
+  const ref = args[0];
+  if (typeof ref !== 'string' || !ref.trim() || (args.length - 1) % 2 !== 0) fail('modelArgs');
+  const source = sourceOf(ref.trim()), params = [];
+  let pins = scalarStruct([]);
+  for (let k = 1; k < args.length; k += 2) {
+    const name = args[k], v = args[k + 1];
+    if (typeof name !== 'string' || !isFieldName(name)) fail('modelArgs');
+    if (name === 'pins') { pinsOf(v); pins = v; continue; }   // 'pins' só dentro de component: o mapeamento de portas
+    if (params.some(([n]) => n === name)) fail('modelArgs');
+    if (isStruct(v)) fail('evlmBadValue', { name, type: describe(v) });
+    parameterValue(name, v);
+    params.push([name, v]);
+  }
+  return scalarStruct([['evlm', MODEL_TAG], ['source', source], ['ref', source === 'local' ? ref.trim().slice(1) : ref.trim()], ['params', scalarStruct(params)], ['pins', pins]]);
+}
+/** pins: estrutura 1×1, um campo por porta da interface, cada um com o nome (texto) da porta do modelo. */
+function pinsOf(v, name = 'pins') {
+  if (!isStruct(v) || v.elems.length !== 1) fail('modelBad', { name, field: 'pins' });
+  const out = {};
+  for (const [k, x] of v.elems[0]) {
+    if (typeof x !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(x)) fail('modelBad', { name, field: `pins.${k}` });
+    out[k] = x;
+  }
+  return out;
+}
+/** O envelope (ou r.params.X) como descritor para o pedido; o compilador confere o resto (modelo existente, parâmetros, portas). */
+function modelDescriptor(name, v) {
+  if (v.elems.length !== 1) fail('modelBad', { name, field: describe(v) });
+  const e = v.elems[0];
+  for (const f of v.fields) if (!MODEL_FIELDS.includes(f)) fail('modelBad', { name, field: f });
+  if (e.has('evlm') && e.get('evlm') !== MODEL_TAG) fail('modelBad', { name, field: 'evlm' });
+  const source = e.get('source'), ref = e.get('ref');
+  if (!['catalog', 'local', 'file'].includes(source)) fail('modelBad', { name, field: 'source' });
+  if (typeof ref !== 'string' || !ref) fail('modelBad', { name, field: 'ref' });
+  const params = {};
+  const ps = e.get('params');
+  if (ps !== undefined && !(isMatrix(ps) && ps.rows * ps.cols === 0)) {
+    if (!isStruct(ps) || ps.elems.length !== 1) fail('modelBad', { name, field: 'params' });
+    for (const [k, x] of ps.elems[0]) {
+      // {expr: 'Rl*2'}: uma expressão do .evlm que o descritor devolvido manteve (segue os parâmetros do modelo pai)
+      if (isStruct(x)) {
+        if (x.elems.length !== 1 || x.fields.length !== 1 || typeof x.elems[0].get('expr') !== 'string') fail('modelBad', { name, field: `params.${k}` });
+        params[k] = { expr: x.elems[0].get('expr') };
+      } else params[k] = parameterValue(`${name}.params.${k}`, x);
+    }
+  }
+  const pv = e.get('pins');
+  const pins = pv === undefined || (isMatrix(pv) && pv.rows * pv.cols === 0) ? {} : pinsOf(pv, name);
+  return { evlm: MODEL_TAG, source, ref, params, pins };
 }
 
 /**
@@ -45,7 +116,11 @@ export function evlmRequest(op, args) {
     }
   }
   const text = readTextFile(file);
-  return { op, file, text, values: { ...values } };
+  // a pré-passagem: os arquivos .evlm que component('x.evlm') pede (no texto, num arquivo pedido ou num valor dado), lidos da pasta aberta
+  // aqui, onde a leitura é síncrona; o compilador recebe o mapa pronto. Um que falta fica de fora, e o validador diz qual.
+  const read = (path) => { try { return readTextFile(path); } catch { return null; } };
+  const { files } = collectFiles(text, { path: file, values, read });
+  return { op, file, text, values: { ...values }, files, path: file };
 }
 
 // ---- resultado como valores do EEVL Scripts -------------------------------------------------------------------------------------
@@ -169,6 +244,15 @@ export function validateResult(raw, nargout, write) {
 const asyncOnly = (name) => () => fail('asyncOnly', { name });
 
 export const ENTRIES = [
+  entry({
+    name: 'component', fn: (a) => [componentOf(a)], minIn: 1, maxIn: Infinity, onComplex: 'n/a', retKind: 'struct',
+    doc: "Descritor de um modelo para um parâmetro de modelo do .evlm: Q = component('mosfet', 'Ron', 0.05) (catálogo), component('#carga_rl') (submodelo do próprio arquivo) ou component('cargas/rl.evlm', 'R', 2) (arquivo da pasta), com 'pins', estrutura para ligar portas de nomes diferentes; vai em simulate('m.evlm', 'SwitchModel', Q).",
+    example: "Q = component('mosfet', 'Ron', 0.05)",
+  }),
+  entry({
+    name: 'ismodel', fn: (a) => [isModel(a[0])], onComplex: 'n/a', retKind: 'logical',
+    doc: 'Verdadeiro se o valor é um descritor de modelo, como component(...) monta.', example: "ismodel(component('resistor'))",
+  }),
   entry({
     name: 'simulate', fn: asyncOnly('simulate'), waits: true, minIn: 1, maxIn: Infinity, onComplex: 'n/a', retKind: 'struct', pure: false,
     doc: "Simula um modelo .evlm da pasta aberta: r = simulate('modelo.evlm', 'Kp', 10) dá r.t, r.signals, r.time, r.checks, r.passed, r.params e r.info, com todas as amostras gravadas.",

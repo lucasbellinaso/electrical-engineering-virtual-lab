@@ -124,6 +124,8 @@ const runtime = {
   structAssignValue: (p, t) => `s(k) = value needs a structure, or [] to remove elements; the value is ${t(p.type)}.`,
   structArgs: () => "struct needs name, value pairs, for example struct('a', 1, 'b', 'text').",
   evlmArgs: (p) => `${q(p.name)} takes the .evlm file and the parameters as name, value pairs or in a structure: ${p.name}('modelo.evlm', 'Kp', 10) or ${p.name}('modelo.evlm', p).`,
+  modelArgs: () => "component takes the model and the parameters as name, value pairs: component('mosfet', 'Ron', 0.05) or component('cargas/rl.evlm', 'R', 2, 'pins', pins).",
+  modelBad: (p) => `The value of ${q(p.name)} is not a valid component(...) model (at ${p.field}): use component(...) to build it.`,
   evlmBadValue: (p, t) => `The value of the parameter ${q(p.name)} must be a number, a real vector or matrix, a text or true/false; it is ${t(p.type)}.`,
   evlmInvalid: (p) => `The model ${q(p.file)} cannot be simulated with these values:\n${p.detail}`,
   evlmFailed: (p) => `The simulation of ${q(p.file)} failed: ${p.detail}`,

@@ -496,6 +496,14 @@ def('control', 'validate', [
   ["ok = validate('modelo.evlm', 'N', 3)", 'confere o modelo com esses valores sem simular: verdadeiro se não há erro e o Fast Sim o simula'],
   ["[ok, problemas] = validate('modelo.evlm', 'N', 0)", 'problemas: array de estruturas com where, severity, code, line, col e message'],
 ]);
+def('control', 'component', [
+  ["Q = component('mosfet', 'Ron', 0.05)", 'descritor de um modelo do catálogo, com parâmetros internos em pares nome, valor'],
+  ["L = component('#carga_rl', 'R', 2)", 'um submodelo do próprio arquivo .evlm (# no começo)'],
+  ["F = component('rl.evlm')", 'o modelo principal de um arquivo .evlm da pasta aberta (rl.evlm#sub: um submodelo dele)'],
+  ["pins.p = 'd'; Q = component('mosfet', 'pins', pins)", 'liga as portas da interface às portas do modelo de nomes diferentes'],
+  ["Q = component('igbt', 'Vce0', 1.2); ok = ismodel(Q)", 'em simulate(arquivo, nome, Q) o descritor vai como valor do parâmetro de modelo; volta em r.params'],
+]);
+one('logic', 'ismodel', "flag = ismodel(component('resistor'))", 'verdadeiro se o valor é um descritor de modelo, como component monta');
 def('logic', 'ismember', [
   ['flag = ismember(x, S)', 'verdadeiro onde o elemento de x está em S'],
   ['[flag, loc] = ismember(x, S)', 'também dá o menor índice em S (0 se ausente)'],

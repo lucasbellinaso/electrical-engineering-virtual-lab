@@ -46,10 +46,10 @@ async function requestParfor(text, bounds, inputs, outputs, workers = PARFOR_LIM
 // simulate/validate (translate/async.js): o pedido vai à página (exec/evlm-host.js), que responde `evlm-result`
 let evlmSequence = 0;
 const evlmRequests = new Map();
-function requestEvlm({ op, text, values, lang }) {
+function requestEvlm({ op, text, values, files, path, lang }) {
   return new Promise((resolve, reject) => {
     const id = ++evlmSequence; evlmRequests.set(id, { resolve, reject });
-    rawPost({ type: 'evlm', id, op, text, values, lang: lang || session.lang });
+    rawPost({ type: 'evlm', id, op, text, values, files, path, lang: lang || session.lang });
   });
 }
 async function iterationTask(message) {
