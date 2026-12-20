@@ -1135,11 +1135,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         if (c.params.ideal !== undefined && c.params.ideal !== 'auto') throw new Error(`fastsim: ${id}: ideal foi substituído por level=ideal/equivalent/coupled`);
         const level = c.params.level ?? 'equivalent';
         if (!['ideal', 'equivalent', ...(nw === 2 ? ['coupled'] : [])].includes(level)) throw new Error(`fastsim: ${id}: nível de transformador inválido`);
-        let lm = level === 'ideal' ? 0 : num(c, 'lm');
+        let lm = level === 'ideal' || level === 'coupled' ? 0 : num(c, 'lm');   // level 3 sets lm from L1 below: the `lm` field of another level is not read
         // legs of a three-phase transformer on a shared core (transformerBank): magnetizing matrix with self `lmSelf` and mutual `lmMut` between the `_Lm` of the legs; alone: the plain lm
         const zs = level === 'equivalent' ? c.zs : undefined;
         if (zs && !(zs.lm0 > 0 && lm > 0)) throw new Error(`fastsim: ${zs.base}: lm0 deve ser > 0 (ou 0 para fases independentes) e exige lm > 0`);
-        const lmSelf = zs ? (zs.lm0 + 2 * lm) / 3 : lm, lmMut = zs ? (zs.lm0 - lm) / 3 : 0;
         const prevLegs = zs ? Array.from({ length: zs.leg }, (_, j) => `${zs.base}_${'abc'[j]}`) : [];
         let rp = level === 'equivalent' ? num(c, 'rpar') : 0;
         let turns = Array.from({length: nw}, (_, k) => num(c, `n${k + 1}`));
@@ -1161,6 +1160,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
           // Perfect coupling is represented exactly without a singular inductance matrix.
           lm = l1; turns = [1, Math.sqrt(l2 / l1)];
         }
+        const lmSelf = zs ? (zs.lm0 + 2 * lm) / 3 : lm, lmMut = zs ? (zs.lm0 - lm) / 3 : 0;   // after the level parameters are resolved
         if (!(lm >= 0 && rp >= 0) || turns.some((n) => !(n > 0)) || leak.some((l) => !(l >= 0))) throw new Error(`fastsim: ${id}: espiras > 0; lm, rpar, dispersões ≥ 0`);
         if (rp > 0 && rp < 1e3) warnings.push(`${id}: rpar = ${rp} Ω em paralelo ao núcleo; valor baixo pode curto-circuitar o enrolamento. Use uma resistência elevada (ex.: 100 MΩ), ou 0 para desativar.`);
         const win = [];

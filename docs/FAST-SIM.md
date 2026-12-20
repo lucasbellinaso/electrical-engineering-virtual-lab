@@ -650,7 +650,7 @@ Essa fuga é uma aproximação explícita; não se acrescenta dispersão artific
 No nível 3, `L1,L2 > 0` e `0 ≤ k ≤ 1`. O Inspector recalcula `mut` ao editar `L1`, `L2` ou `k`, e recalcula `k` ao editar `mut`, quando os campos são constantes.
 Expressões com variáveis não são recalculadas no Inspector: o motor usa `k` como entrada e calcula `M`.
 Para `k < 1`, usa `𝓛 = [[L1,M],[M,L2]]` e `di/dt = 𝓛⁻¹v`.
-Para `k = 1`, evita a matriz singular com um transformador ideal de relação `√(L1/L2)` e magnetização `L1` no primário (equivalência exata).
+Para `k = 1`, evita a matriz singular com um transformador ideal de relação `√(L1/L2)` e magnetização `L1` no primário (equivalência exata). No nível `coupled` o campo `lm` de outros níveis não é lido: a magnetização é sempre `L1` (ver [validação](validation/fastsim-transformador-k1.md)).
 As correntes são positivas entrando nos terminais com ponto. Os desenhos reutilizam a geometria de quatro arcos do EEVL Spice, preservando as posições dos terminais FastSim e os fios existentes.
 O nível 3 é selecionado no mesmo componente; o antigo `cinductor` permanece disponível para arquivos que já o utilizam.
 Nos transformadores de 3–6 enrolamentos e no banco trifásico, estão disponíveis os níveis 1 e 2.
