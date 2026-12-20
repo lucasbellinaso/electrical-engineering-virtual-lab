@@ -14,7 +14,7 @@
 // Cada instrução começa com `yield (ln = <linha>);` (ponto de pausa e linha de erro). O corpo de cada
 // gerador fica num try/catch que faz `throw rt.atLine(e, ln, <função ou null>)`.
 
-import { mangle } from './resolve.js';
+import { mangle, targetRoot } from './resolve.js';
 import { lookup } from '../runtime/registry.js';
 
 /** Texto JSON seguro para JavaScript (U+2028/U+2029 escapados). */
@@ -42,7 +42,7 @@ export const EMITTED_RT = Object.freeze(new Set([
   'COLON', 'argCheck', 'atLine', 'enterFrame', 'leaveFrame', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
   'checkSwitch', 'colon', 'forRange', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
   'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
-  'persistFirst', 'persistLoad', 'persistSave', 'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
+  'peekPath', 'persistFirst', 'persistLoad', 'persistSave', 'setPath', 'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
 ]));
 
 export class Frame {
@@ -332,6 +332,7 @@ export class Gen {
       this.emit(`${this.varRef(t.name)} = ${this.checked(t.name, valueJs, this.info.checked.has(t))};`);
       return;
     }
+    if (t.type === 'Field' || t.callee.type !== 'Ident') { this.pathAssign(t, valueJs); return; }
     const name = t.callee.name;
     let base = this.varRef(name);
     if (this.info.endOwners.has(t)) {
@@ -346,6 +347,32 @@ export class Gen {
     // Com declaração a verificar, sempre copia: um erro de declCheck não pode deixar a variável alterada.
     const set = chk ? `rt.subsasgn(${base}, [${args}], ${valueJs})` : `rt.subsasgnOwned(${base}, [${args}], ${valueJs}, ${str(name)})`;
     this.emit(`${this.varRef(name)} = ${this.checked(name, set, this.info.checked.has(t))};`);
+  }
+
+  /**
+   * Alvo com campo (estruturas): `v_r = rt.setPath(v_r, [passos], valor)`, com um passo por campo (texto) e por parêntese (array de
+   * índices num temporário, avaliado da esquerda para a direita antes do valor). Um parêntese com `end` lê antes, por rt.peekPath, o
+   * valor que ele indexa (undefined vira []), como x(end+1) = v faz com a variável.
+   */
+  pathAssign(t, valueJs) {
+    const chain = [];
+    for (let c = t; c.type === 'Field' || c.type === 'CallOrIndex'; c = c.type === 'Field' ? c.object : c.callee) chain.unshift(c);
+    const name = targetRoot(t);
+    const ref = this.varRef(name);
+    const steps = [];
+    for (const n of chain) {
+      if (n.type === 'Field') { steps.push(str(n.name)); continue; }
+      if (this.info.endOwners.has(n)) {
+        const e = this.temp();
+        this.ownerTemp.set(n, e);
+        this.nullableOwners.add(n);
+        this.emit(`${e} = rt.peekPath(${ref}, [${steps.join(', ')}]);`);
+      }
+      const ix = this.temp();
+      this.emit(`${ix} = [${n.args.map((a) => this.arg(a)).join(', ')}];`);
+      steps.push(ix);
+    }
+    this.emit(`${ref} = ${this.checked(name, `rt.setPath(${ref}, [${steps.join(', ')}], ${valueJs})`, this.info.checked.has(t))};`);
   }
 
   assign(s) {
@@ -366,7 +393,7 @@ export class Gen {
     const shown = new Set();
     for (const t of targets) {
       if (t.type === 'Ignore') continue;
-      const name = t.type === 'Ident' ? t.name : t.callee.name;
+      const name = targetRoot(t);
       if (shown.has(name)) continue;
       shown.add(name);
       this.display(name);

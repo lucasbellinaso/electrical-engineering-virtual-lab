@@ -866,14 +866,17 @@ test('recursão infinita vira recursionTooDeep', async () => {
   assert.equal(r.error.func, 'f');
 });
 
-test('campo de valor comum é erro de execução; atribuição de campo é erro de compilação', async () => {
+test('campo de valor comum é erro de execução; atribuição de campo cria a estrutura; a(1)(2) = x é erro de compilação', async () => {
   const r = await run('x = 1;\ny = x.a;\n');
   assert.equal(r.error.code, 'fieldAccess');
   assert.equal(r.error.line, 2);
-  assert.equal(translate('x.a = 1;\n').code, null);
-  assert.deepEqual(compileErrors('s.a = 1;\n'), ['structAssignNotSupported']);
-  assert.deepEqual(compileErrors('s.a(2) = 1;\n'), ['structAssignNotSupported']);
+  assert.deepEqual(compileErrors('s.a = 1;\n'), []);
+  assert.deepEqual(compileErrors('s.a(2) = 1;\n'), []);
+  const w = await run('x = 1;\nx.a = 2;\n');
+  assert.equal(w.error.code, 'fieldOnNonStruct');
+  assert.equal(w.error.line, 2);
   assert.deepEqual(compileErrors('a(1)(2) = 1;\n'), ['nestedIndexAssign']);
+  assert.deepEqual(compileErrors('s.a(1)(2) = 1;\n'), ['nestedIndexAssign']);
 });
 
 test('getField: sys usa sysProperty; outros valores dão fieldAccess; propriedade desconhecida vem do runtime', () => {

@@ -89,6 +89,7 @@ export function classOf(v) {
   if (typeof v === 'string') return 'char';
   if (v && v.type === 'sys') return 'sys';
   if (v && v.type === 'function') return 'function';
+  if (v && v.type === 'struct') return 'struct';
   return 'unknown';
 }
 
@@ -101,6 +102,7 @@ export function sizeOf(v) {
   if (typeof v === 'string') return v.length === 0 ? [0, 0] : [1, v.length];
   if (isMatrix(v)) return [v.rows, v.cols];
   if (v && v.type === 'sys' && Number.isInteger(v.nout) && Number.isInteger(v.nin)) return [v.nout, v.nin]; // como size(G) do MATLAB
+  if (v && v.type === 'struct') return [v.rows, v.cols]; // array de estruturas (struct.js)
   return [1, 1];
 }
 
@@ -114,6 +116,7 @@ export function describe(v) {
   if (c === 'char') return 'um texto';
   if (c === 'sys') return 'um sistema';
   if (c === 'function') return 'uma função';
+  if (c === 'struct') return 'uma estrutura';
   return 'um valor desconhecido';
 }
 

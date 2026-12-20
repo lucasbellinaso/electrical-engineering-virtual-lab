@@ -478,6 +478,14 @@ def('logic', 'isequal', [
   ['flag = isequal(A, B)', 'verdadeiro se os dois têm o mesmo tamanho e valores iguais'],
   ['flag = isequal(A, B, A)', 'aceita três ou mais argumentos'],
 ]);
+def('construction', 'struct', [
+  ["s = struct('Kp', 10, 'nome', 'PI')", 'estrutura 1×1 com os campos na ordem dada'],
+  ['s = struct()', 'estrutura 1×1 sem campos'],
+  ['cfg.Kp = 10; cfg.planta.tau = 0.5', 'atribuir por ponto cria a estrutura e os campos, também aninhados'],
+  ['v(3).a = 1', 'array de estruturas 1×N: os elementos novos ficam com os campos vazios ([])'],
+]);
+one('logic', 'isstruct', "flag = isstruct(struct('a', 1))", 'verdadeiro se o valor é uma estrutura (ou um array de estruturas)');
+one('logic', 'isfield', "flag = isfield(struct('a', 1), 'a')", 'verdadeiro se a estrutura tem o campo; falso se o valor não é estrutura');
 def('logic', 'ismember', [
   ['flag = ismember(x, S)', 'verdadeiro onde o elemento de x está em S'],
   ['[flag, loc] = ismember(x, S)', 'também dá o menor índice em S (0 se ausente)'],

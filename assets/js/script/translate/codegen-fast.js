@@ -124,7 +124,12 @@ export function scanUses(roots, info) {
         }
         for (const t of n.targets) {
           if (t.type === 'Ident') get(t.name).bad = true;
-          else if (t.type === 'CallOrIndex') { if (t.callee.type === 'Ident') get(t.callee.name).bad = true; visit(t.args); }
+          else if (t.type === 'CallOrIndex' && t.callee.type === 'Ident') { get(t.callee.name).bad = true; visit(t.args); }
+          else if (t.type === 'CallOrIndex' || t.type === 'Field') { // alvo com campo (estrutura): a raiz é uso geral
+            let c = t;
+            while (c.type === 'Field' || c.type === 'CallOrIndex') { if (c.type === 'CallOrIndex') visit(c.args); c = c.type === 'Field' ? c.object : c.callee; }
+            if (c.type === 'Ident') get(c.name).bad = true;
+          }
         }
         visit(n.value);
         return;

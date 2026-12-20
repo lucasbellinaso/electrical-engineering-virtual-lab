@@ -26,6 +26,13 @@ import {
 } from './support.js';
 
 /** Nome JS seguro: letras ASCII, dígitos e _ ficam; qualquer outro caractere vira `_u` + 4 dígitos hexadecimais. */
+/** Nome da variável que um alvo de atribuição altera: x em x, x(2), x.a, x(k).a.b(3) (null se não houver). */
+export function targetRoot(t) {
+  let c = t;
+  while (c && (c.type === 'Field' || c.type === 'CallOrIndex')) c = c.type === 'Field' ? c.object : c.callee;
+  return c && c.type === 'Ident' ? c.name : null;
+}
+
 export function mangle(name) {
   let s = '';
   for (const ch of name) {
@@ -209,18 +216,39 @@ export function resolve(ast, { knownVariables = [], externalFunctionNames = new 
         scope.assignedHere.add(t.callee.name);
         return;
       }
-      if (t.callee.type === 'Field') { err('structAssignNotSupported', { name: rootName(t.callee) }, t); return; }
+      if (t.callee.type === 'Field') { pathTarget(t, scope, ctx); return; }
       err('nestedIndexAssign', {}, t);
       return;
     }
-    if (t.type === 'Field') { err('structAssignNotSupported', { name: rootName(t) }, t); return; }
+    if (t.type === 'Field') { pathTarget(t, scope, ctx); return; }
     err('invalidAssignTarget', {}, t);
   }
 
-  function rootName(n) {
-    let c = n;
-    while (c && c.type !== 'Ident') c = c.type === 'Field' ? c.object : c.type === 'CallOrIndex' ? c.callee : null;
-    return c ? c.name : '?';
+  /**
+   * Alvo com campo (estruturas): r.a = v, r.a.b(3) = v, s(k).a = v. Os índices de cada parêntese são lidos com `end` ligado
+   * àquele parêntese; a raiz vira variável (como em x(3) = v). a(1)(2) continua recusado em qualquer ponto do caminho.
+   */
+  function pathTarget(t, scope, ctx) {
+    const chain = [];
+    let c = t;
+    while (c.type === 'Field' || c.type === 'CallOrIndex') {
+      if (c.type === 'CallOrIndex' && c.callee.type === 'CallOrIndex') { err('nestedIndexAssign', {}, t); return; }
+      chain.push(c);
+      c = c.type === 'Field' ? c.object : c.callee;
+    }
+    if (c.type !== 'Ident') { err('invalidAssignTarget', {}, t); return; }
+    for (const n of chain.reverse()) {
+      if (n.type !== 'CallOrIndex') continue;
+      n.args.forEach((a, i) => {
+        ctx.ends.push({ owner: n, k: i + 1, n: n.args.length });
+        expr(a, scope, ctx);
+        ctx.ends.pop();
+      });
+    }
+    protectedVariable(c.name, c);
+    if (needsCheck(c.name, scope)) info.checked.add(t);
+    scope.vars.add(c.name);
+    scope.assignedHere.add(c.name);
   }
 
   // ---- instruções --------------------------------------------------------------------------------------

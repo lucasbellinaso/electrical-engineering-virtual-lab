@@ -4,6 +4,9 @@
 // confere nomes, quantidades e que nomes de função e código citados no texto não mudam.
 
 export const DOCS = {
+ "struct": "Estructura 1×1 con campos con nombre: struct('a', 1, 'b', 'texto'); struct() no tiene campos.",
+ "isstruct": "Verdadero si el valor es una estructura (o un arreglo de estructuras).",
+ "isfield": "Verdadero si la estructura tiene el campo con ese nombre; falso si el valor no es una estructura.",
  "pow2db": "Potencia en decibelios: 10·log10(y), elemento a elemento (para magnitudes use mag2db). 0 da -Inf; un valor negativo es un error.",
  "db2pow": "Potencia a partir de decibelios: 10^(ydb/10), elemento a elemento.",
  "sinc": "Seno cardinal normalizado sin(πx)/(πx), con sinc(0) = 1, elemento a elemento.",
@@ -113,7 +116,7 @@ export const DOCS = {
  "isnan": "Elemento a elemento: verdadero donde hay NaN (en cualquier parte, si es complejo).",
  "isinf": "Elemento a elemento: verdadero donde hay Inf o -Inf (en cualquier parte, si es complejo).",
  "isfinite": "Elemento a elemento: verdadero donde el valor es finito (NaN e Inf dan falso).",
- "isequal": "Verdadero si todos los argumentos tienen el mismo tamaño y valores iguales (cualquier clase numérica, texto o lógico); NaN ≠ NaN.",
+ "isequal": "Verdadero si todos los argumentos tienen el mismo tamaño y valores iguales (cualquier clase numérica, texto o lógico; estructuras con los mismos campos, en cualquier orden); NaN ≠ NaN.",
  "ismember": "flag = ismember(A, S): verdadero donde el elemento de A está en S. [flag, loc] también da el menor índice en S (0 si no está).",
  "xor": "O exclusivo elemento a elemento, con broadcasting.",
  "pi": "π = 3,14159...; pi(m,n) da una matriz m×n de π.",
@@ -361,6 +364,9 @@ export const DOCS = {
 };
 
 export const FORMS = {
+ "struct": ["estructura 1×1 con los campos en el orden dado", "estructura 1×1 sin campos", "asignar con punto crea la estructura y los campos, también anidados", "arreglo de estructuras 1×N: los elementos nuevos quedan con los campos vacíos ([])"],
+ "isstruct": ["verdadero si el valor es una estructura (o un arreglo de estructuras)"],
+ "isfield": ["verdadero si la estructura tiene el campo; falso si el valor no es una estructura"],
  "pow2db": ["potencia en dB: 10·log10(y); 0 da -Inf (un valor negativo es un error)"],
  "db2pow": ["potencia a partir de dB: 10^(ydb/10)"],
  "sinc": ["seno cardinal normalizado sin(πx)/(πx), con sinc(0) = 1"],

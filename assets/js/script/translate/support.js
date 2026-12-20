@@ -7,8 +7,8 @@
 // Erros novos (mensagens pt-BR na tabela SUPPORT_MESSAGES_PT; só `code` e `params` são estáveis):
 //   execução: internalError, recursionTooDeep, noOutput, outputNotAssigned, outputsMissing,
 //             scalarLogicalRequired, switchSubject, fieldAccess, fieldNotFound, argClass, argSize,
-//             argValidator;
-//   compilação (usados por resolve.js): structAssignNotSupported, nestedIndexAssign, breakOutsideLoop,
+//             argValidator; as estruturas usam os erros do runtime (noSuchField, fieldOnNonStruct... em runtime/errors.js);
+//   compilação (usados por resolve.js): nestedIndexAssign, breakOutsideLoop,
 //             endInFunctionCall, endOutsideIndex, duplicateFunction, duplicateParam, varargUnsupported,
 //             argumentsUnsupported, argumentsUnknownName, namedArgNotSupported, handleQualified,
 //             declAfterUse, nameCollision, unsupportedMode, generatedCodeRejected;
@@ -21,7 +21,8 @@ import { SUPPORT_MESSAGES_PT } from './support-messages.js';
 import {
   truthy, empty, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar, COLON,
 } from '../runtime/value.js';
-import { subsref, subsasgn as rtSubsasgn, rangeSpec } from '../runtime/indexing.js';
+import { subsref, subsasgn as rtSubsasgn, rangeSpec, structPositionsOf } from '../runtime/indexing.js';
+import { isStruct, fieldOf, withField, emptyScalarStruct, makeStruct, elementAt, blankElement, unionFields } from '../runtime/struct.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
 import { writeOutput } from '../runtime/io.js';
@@ -171,6 +172,7 @@ export function* forValues(v) {
     for (let i = 0; i < n; i++) yield v[i];
     return;
   }
+  if (isStruct(v)) { for (let k = 0; k < v.elems.length; k++) yield elementAt(v, k); return; } // um elemento por passo
   if (!isMatrix(v)) { yield v; return; }
   const { rows, cols, re, im, logical } = v;
   if (rows === 0 || cols === 0) return;
@@ -339,10 +341,72 @@ export function callValueSync(fn, args, nargout, io) {
   return runSync(fn.call(args, nargout, io));
 }
 
-/** Campo de um valor (`x.nome`): `sys` lê a propriedade (sysProperty); os demais valores não têm campos na v1. */
+/** Campo de um valor (`x.nome`): estrutura 1×1 (struct.js) ou propriedade de `sys` (sysProperty); os demais não têm campos. */
 export function getField(value, name) {
+  if (isStruct(value)) return fieldOf(value, name);
   if (value !== null && typeof value === 'object' && value.type === 'sys') return rtSysProperty(value, name);
   return fail('fieldAccess', { name, type: describe(value) });
+}
+
+// ---- atribuição por caminho (estruturas) ---------------------------------------------------------------
+// `r.a.b(3) = v` vira `v_r = rt.setPath(v_r, ["a", "b", [3]], v)`: cada passo é um nome de campo (texto) ou os índices de
+// um parêntese (array). O valor antigo nunca é alterado: o caminho que muda é montado de novo e o resto é reaproveitado.
+
+const isEmptyDouble = (v) => isMatrix(v) && v.rows === 0 && v.cols === 0;
+
+function setAt(base, steps, i, value) {
+  if (i === steps.length) return value;
+  const step = steps[i];
+  if (typeof step === 'string') {
+    let s;
+    if (base === undefined || isEmptyDouble(base)) s = emptyScalarStruct();
+    else if (isStruct(base)) s = base;
+    else return rtFail('fieldOnNonStruct', { name: step, type: describe(base) });
+    if (s.elems.length !== 1) return rtFail('structArrayField', { name: step, size: `${s.rows}×${s.cols}` });
+    const m = s.elems[0];
+    return withField(s, step, setAt(m.has(step) ? m.get(step) : undefined, steps, i + 1, value));
+  }
+  // parêntese: o último passo é a atribuição indexada comum; antes de um campo, escolhe UM elemento de um array de estruturas
+  if (i === steps.length - 1) return rtSubsasgn(base, step, value);
+  const next = steps[i + 1];
+  if (base !== undefined && !isStruct(base) && !isEmptyDouble(base)) return rtFail('fieldOnNonStruct', { name: String(next), type: describe(base) });
+  const s = isStruct(base) ? base : null;
+  const list = structPositionsOf(s ?? undefined, step, true);
+  if (list.length !== 1) return rtFail('structArrayField', { name: String(next), size: `1×${list.length}` });
+  const k = list[0];
+  const n = s ? s.elems.length : 0;
+  const fields = s ? s.fields : [];
+  const elem = k < n ? elementAt(s, k) : makeStruct(fields, [blankElement(fields)]);
+  const changed = setAt(elem, steps, i + 1, value);
+  const all = unionFields(fields, changed.fields);
+  const size = Math.max(n, k + 1);
+  const elems = new Array(size);
+  for (let t = 0; t < size; t++) {
+    if (t === k) { elems[t] = new Map(all.map((f) => [f, changed.elems[0].get(f)])); continue; }
+    const old = t < n ? s.elems[t] : blankElement(fields);
+    elems[t] = all.length === fields.length ? old : new Map(all.map((f) => [f, old.has(f) ? old.get(f) : empty()]));
+  }
+  return makeStruct(all, elems, 1, size);
+}
+
+/** Valor novo da variável depois de `raiz<passos> = value` (ver o comentário acima). `root` undefined: variável nova. */
+export function setPath(root, steps, value) {
+  return setAt(root, steps, 0, value);
+}
+
+/** Valor no caminho, ou undefined se ele ainda não existe (base de `end` em `s(end+1).a = ...` e `r.x(end+1) = ...`). */
+export function peekPath(root, steps) {
+  let v = root;
+  for (const step of steps) {
+    if (v === undefined) return undefined;
+    if (typeof step === 'string') {
+      if (!isStruct(v) || v.elems.length !== 1 || !v.elems[0].has(step)) return undefined;
+      v = v.elems[0].get(step);
+    } else {
+      try { v = subsref(v, step); } catch { return undefined; }
+    }
+  }
+  return v;
 }
 
 // ---- chamadas do registro -----------------------------------------------------------------------------

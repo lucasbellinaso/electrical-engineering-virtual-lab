@@ -8,6 +8,7 @@
 | --- | --- |
 | `runtime.js` | Ponto de entrada: reexporta tudo abaixo (o objeto `rt` do código gerado) |
 | `value.js` | Formas canônicas, `makeMatrix`, `canon`, conversões (`toMatrix`, `fromRows`, `toRows`), `COLON`, limites (`setLimits`) |
+| `struct.js`, `fn-struct.js` | Estruturas e arrays de estruturas 1×N; `struct`, `isstruct`, `isfield` (seção "Estruturas") |
 | `errors.js` | `ScriptError` com `code` e `params` estáveis; mensagens em pt-BR |
 | `ops.js` | Operadores elemento a elemento com broadcasting, comparações, lógicos, transpostas e operações matriciais (`*`, `/`, `\`, `^`) |
 | `indexing.js` | `subsref`, `subsasgn` (com crescimento e remoção por `[]`), `endValue`, `colon` (intervalos), `horzcat`/`vertcat` |
@@ -331,7 +332,7 @@ Erros novos: `noEnvironment`, `badFormat`, `noOutput` (este é lançado pelo exe
 
 ## Funções com handle (`fn-handles.js`)
 
-Recebem um valor função `{ type: 'function', callSync(args, nargout) → saídas }` e usam `callSync(args, 1)[0]`. Erros da função do usuário (`ScriptError`) atravessam sem alteração; erros dos algoritmos do core viram `badArgument` com a mensagem original. Metadados: `pure: false` (chamam código do usuário, que pode ter efeitos como `disp`; o executor não deve avaliá-las em tempo de compilação), `retClass: 'alwaysReal'`, `onComplex: 'n/a'`. Sem structs na v1, as opções vão como **pares nome/valor** no fim (sem diferenciar maiúsculas); nome desconhecido dá `badArgument`.
+Recebem um valor função `{ type: 'function', callSync(args, nargout) → saídas }` e usam `callSync(args, 1)[0]`. Erros da função do usuário (`ScriptError`) atravessam sem alteração; erros dos algoritmos do core viram `badArgument` com a mensagem original. Metadados: `pure: false` (chamam código do usuário, que pode ter efeitos como `disp`; o executor não deve avaliá-las em tempo de compilação), `retClass: 'alwaysReal'`, `onComplex: 'n/a'`. As opções vão como **pares nome/valor** no fim (sem diferenciar maiúsculas); nome desconhecido dá `badArgument`.
 
 | Assinatura | Notas |
 | --- | --- |
@@ -457,6 +458,40 @@ O Plotly 3-D usa WebGL/regl, que gera código com `new Function` e precisa de `u
 - **Eixos 2-D e 3-D não se misturam** no mesmo conjunto de eixos (`badArgument`; use `subplot` ou `hold('off')`). O MATLAB aceita `plot` com `hold on` sobre eixos 3-D (z = 0); aqui isso é erro. Uma figura pode ter eixos 2-D e 3-D em `subplot`s diferentes.
 - **Limites:** superfícies até **200 × 200 faces** (201 × 201 vértices, `FIGURE_LIMITS.maxSurfFaces`); acima, a matriz é **subamostrada por passo inteiro** por direção (sempre com a primeira e a última linha/coluna) e sai o aviso `Graphics:decimated3` ("superfície de R×C pontos reduzida a r×c..."); os dados do workspace não mudam. `plot3` e `scatter3` acima de 20 000 pontos são subamostrados por passo (com o último ponto) e avisam com `Graphics:decimated`. Contam para os 500 000 pontos por figura e 100 séries por eixos.
 - **Referências do Octave:** as referências do repositório (`scripts/build-e2e-refs.mjs`, `scripts/build-octave-refs.mjs`) comparam variáveis do workspace; dados de figura (especificações) não são variáveis e o Octave deste ambiente não está disponível para gráficos 3-D (a comparação seria só de `get(h, 'ZData')` por handle, que o EEVL Scripts não tem). Os testes conferem os dados contra valores analíticos (`meshgrid`, `peaks` simples, hélice) em `tests/script-figures3d.test.mjs`, com paridade Run × Fast Run.
+
+## Estruturas (`struct.js`, `fn-struct.js`)
+
+Valores com campos nomeados, como no MATLAB: `r.a = 1`, `r.b.c = [1 2 3]`, `r.b.c(end+1) = 4`, `s(3).nome = 'x'`.
+
+- **Forma.** `{type: 'struct', rows, cols, fields, elems}`: `fields` são os nomes na ordem de criação (a exibição segue essa
+  ordem) e `elems` tem um `Map` por elemento, com exatamente esses nomes. Uma estrutura 1×1 é um array 1×1. Nesta versão os
+  arrays de estruturas são vetores linha 1×N (ou vazios); `[s; t]` e `s(2, 1)` dão `structShape`.
+- **Valor.** Nada é alterado depois de criado: `r2 = r; r2.a = 100` não muda `r`, e uma função que recebe `o` e faz `o.a = -1`
+  devolve outra estrutura. A atribuição por caminho (`rt.setPath` em `translate/support.js`) monta de novo só o caminho que muda e
+  reaproveita o resto. Cada atribuição copia a lista de campos do nível alterado e, num campo que é matriz, a própria matriz
+  (`r.x(k) = v` copia `r.x`): encher um vetor grande elemento a elemento dentro de um campo custa O(n²); use uma variável e
+  guarde o vetor pronto (`x = zeros(1, n); ...; r.x = x`).
+- **Atribuição.** Criar o primeiro campo cria a variável; `x.a = 2` com `x` número é `fieldOnNonStruct`. `s(k).campo = v` cresce
+  o array e põe `[]` nos campos dos elementos novos; um campo novo num elemento aparece vazio nos demais. `s(k) = t` pede `t`
+  estrutura com os mesmos campos (em qualquer ordem; senão `structMismatch`); `s(k) = []` remove. `[s, t]` junta arrays com os
+  mesmos campos. `end` dentro de um caminho vale o tamanho do que ele indexa (`s(end+1).a`, `r.x(end+1)`, também quando `r.x`
+  ainda não existe). `a(1)(2) = v` continua recusado (`nestedIndexAssign`).
+- **Leitura.** `r.a` pede uma estrutura 1×1 (`structArrayField` aponta `s(k).a`); campo ausente é `noSuchField`, com os campos
+  existentes. `s(k)`, `s(i:j)`, `s(end)` e `for e = s` (um elemento por passo) funcionam como em matrizes linha.
+- **Funções.** `struct()` (sem campos), `struct('a', 1, 'b', 'texto')` (pares; nome de campo começa por letra, até 63
+  caracteres, senão `badFieldName`), `isstruct`, `isfield(s, 'nome')` (falso para quem não é estrutura), `isequal` (mesmo tamanho,
+  mesmos campos em qualquer ordem e valores iguais), `class` (`'struct'`), `size`, `numel`, `isempty`. Operação numérica com
+  estrutura é `typeError`. Células, `fieldnames`, `s.(nome)`, `getfield`/`setfield` e estruturas no `parfor` ficam para depois.
+- **Segurança.** Os campos ficam num `Map`, nunca em propriedades de objeto, e um nome de campo precisa começar por letra:
+  `__proto__`, `constructor` e afins não chegam a protótipos (`tests/script-security.test.mjs`).
+- **Exibição.** `s = ...` sem `;` mostra `struct com campos:` e um campo por linha, com os nomes alinhados pelo `:`; número,
+  lógico, texto de até 60 caracteres e vetor linha real de até 10 elementos aparecem inteiros, o resto como `[3×3 double]`,
+  `[1×1 struct]` ou `[1×200 char]`. `disp(s)` mostra só os campos. Um array mostra o tamanho e os nomes dos campos.
+- **Workspace.** A coluna Valor mostra `1×1 struct`; o botão ao lado abre os campos (ou os elementos de um array) em linhas abaixo,
+  só para leitura. O snapshot copia campo a campo; uma estrutura que guarda uma função fica fora do snapshot, como uma variável
+  que é função. A contagem de elementos para os limites soma os campos.
+
+Testes: `tests/script-struct.test.mjs` (os dois modos, exibição, workspace e mensagens nos três idiomas).
 
 ## Erros
 

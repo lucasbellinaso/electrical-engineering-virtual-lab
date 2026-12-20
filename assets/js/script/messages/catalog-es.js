@@ -115,6 +115,14 @@ const runtime = {
   fileReadError: (p) => `No se pudo leer el archivo ${q(p.name)} de la carpeta abierta.`,
   fileNotSent: (p) => `El archivo ${q(p.name)} no se envió al script: el nombre no es un texto literal y los archivos de la carpeta superan ${p.limit} MB en total. Escriba el nombre entre comillas en la llamada.`,
   tooManyFiles: (p) => `Demasiados archivos escritos por un script (límite ${p.limit}).`,
+  noSuchField: (p) => `La estructura no tiene el campo ${q(p.name)}${p.fields ? ` (campos: ${p.fields})` : ' (no tiene campos)'}.`,
+  structArrayField: (p) => `${q('.' + p.name)} requiere una estructura 1×1, pero esta es ${p.size}; use s(k).${p.name} para un elemento.`,
+  badFieldName: (p) => `Nombre de campo no válido ${q(p.name)}: use una letra seguida de letras, dígitos o _ (hasta 63 caracteres).`,
+  fieldOnNonStruct: (p, t) => `No se puede crear el campo ${q(p.name)} en ${t(p.type)}: solo una estructura, o una variable nueva, recibe campos.`,
+  structMismatch: (p) => `Las estructuras tienen campos diferentes (${p.a || 'ninguno'} y ${p.b || 'ninguno'}); todos los elementos de un arreglo de estructuras tienen los mismos campos.`,
+  structShape: () => 'Los arreglos de estructuras son vectores fila (1×N) en esta versión; use un solo índice, s(k), o s(1, k).',
+  structAssignValue: (p, t) => `s(k) = valor requiere una estructura, o [] para eliminar elementos; el valor es ${t(p.type)}.`,
+  structArgs: () => "struct necesita pares nombre, valor, por ejemplo struct('a', 1, 'b', 'texto').",
 };
 
 const support = {
@@ -125,12 +133,11 @@ const support = {
   outputsMissing: (p) => `La asignación múltiple necesita al menos ${p.index} valor(es), pero la expresión devolvió ${p.got}.`,
   scalarLogicalRequired: (p) => `Los operandos de ${q(p.op)} deben ser escalares lógicos. Para arreglos, use '${p.op === '&&' ? '&' : '|'}' o all(...)/any(...).`,
   switchSubject: () => "La expresión del 'switch' debe ser un escalar o un texto.",
-  fieldAccess: (p, t) => `No se puede acceder al campo ${q(p.name)} de ${t(p.type)}: solo los objetos 'sys' tienen campos en esta versión.`,
+  fieldAccess: (p, t) => `No se puede acceder al campo ${q(p.name)} de ${t(p.type)}: solo las estructuras y los objetos 'sys' tienen campos.`,
   fieldNotFound: (p) => `El objeto 'sys' no tiene el campo ${q(p.name)}.`,
   argClass: (p, t) => `${q(p.func)}: el argumento ${q(p.name)} debe ser de la clase ${p.expected}, pero es ${t(p.got)}.`,
   argSize: (p) => `${q(p.func)}: el argumento ${q(p.name)} debe tener tamaño ${p.expected}, pero tiene ${p.r}×${p.c}.`,
   argValidator: (p) => `${q(p.func)}: el argumento ${q(p.name)} no cumple ${p.validator}.`,
-  structAssignNotSupported: (p) => `La asignación a un campo ('${p.name}.campo = ...') no es compatible en esta versión: los registros (struct) quedan fuera de la v1.`,
   nestedIndexAssign: () => 'La asignación indexada anidada, como a(1)(2) = x, no es compatible; use una variable intermedia.',
   breakOutsideLoop: (p) => `'${p.word}' solo se puede usar dentro de un bucle for o while.`,
   endInFunctionCall: (p) => `'end' solo vale dentro del índice de una variable; aquí ${q(p.name)} es una función.`,

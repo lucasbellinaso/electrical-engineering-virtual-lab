@@ -191,6 +191,12 @@ function analyzeScope(body, ctx, scope) {
       checkGrowth(t, value);
       addDef(t.callee.name, s.loc.start, 'index');
       markAssigned(t.callee.name, t.callee.loc, !!s.display, false);
+    } else if (t.type === 'Field' || t.type === 'CallOrIndex') { // campo de estrutura: r.a = v, s(k).a(2) = v
+      let c = t;
+      while (c.type === 'Field' || c.type === 'CallOrIndex') { if (c.type === 'CallOrIndex') for (const a of c.args) read(a); c = c.type === 'Field' ? c.object : c.callee; }
+      if (c.type !== 'Ident') return;
+      addDef(c.name, s.loc.start, 'index');
+      markAssigned(c.name, c.loc, !!s.display, false);
     }
   };
 

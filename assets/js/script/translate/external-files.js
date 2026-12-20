@@ -98,6 +98,10 @@ export function linkExternalFiles(source, files, knownVariables = [], externalFu
       else if(n?.type==='CallOrIndex'&&n.callee?.type==='Ident'){
         for(const arg of n.args)expression(arg,scope);
         checkPrivateBinding(n.callee.name);scope.add(n.callee.name);
+      }else if(n?.type==='Field'||n?.type==='CallOrIndex'){ // campo de estrutura: r.a = v, s(k).a = v
+        let c=n;
+        while(c&&(c.type==='Field'||c.type==='CallOrIndex')){if(c.type==='CallOrIndex')for(const arg of c.args)expression(arg,scope);c=c.type==='Field'?c.object:c.callee;}
+        if(c?.type==='Ident'){checkPrivateBinding(c.name);scope.add(c.name);}
       }
     }
     function block(body,scope){

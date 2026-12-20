@@ -483,4 +483,26 @@ for(const mode of ['debug','fast'])await test('external source errors identify f
  must(e?.file==='sub/badcalc.m'&&e.line===2,JSON.stringify(e));
  }finally{t.s.dispose();}
 },{needsReal:true});
+// Estruturas: a variável chega ao painel como estrutura (Map por elemento, depois do postMessage), e o Stop a restaura do snapshot
+await test('struct: workspace recebe a estrutura e o Stop a restaura do snapshot', async () => {
+  const t = newSession();
+  try {
+    let from = await t.runAndWait("r.a = 5; r.b.c = [1 2 3]; r.b.d = 'x';\nr\n");
+    must(!t.msgs.slice(from).some((m) => m.type === 'error'), JSON.stringify(t.msgs.slice(from).find((m) => m.type === 'error')));
+    must(/struct com campos:/.test(t.text(from)), t.text(from));
+    const ws = t.msgs.slice(from).find((m) => m.type === 'ws' && m.vars.some((v) => v.name === 'r'));
+    const r = ws && ws.vars.find((v) => v.name === 'r').value;
+    must(r && r.type === 'struct' && r.elems[0] instanceof Map && r.elems[0].get('b').fields.join() === 'c,d', JSON.stringify(ws));
+    from = t.msgs.length;
+    t.s.run('r.a = 99;\nwhile true\nend');
+    await t.waitFor((m) => m.type === 'line' || m.type === 'out', 5000, from);
+    await sleep(150);
+    t.s.stop();
+    await t.waitFor((m) => m.type === 'stopped', 5000, from);
+    from = await t.runAndWait('disp(r.a); disp(r.b.c(3))');
+    must(t.text(from) === '5\n3\n', `restaurado: ${JSON.stringify(t.text(from))}`);
+    from = await t.runAndWait('s(2).x = 4; disp(numel(s)); disp(s(2).x)', { mode: 'fast' });
+    must(t.text(from) === '2\n4\n', `rápido: ${JSON.stringify(t.text(from))}`);
+  } finally { t.s.dispose(); }
+}, { needsReal: true });
 window.__scriptExec.done = true;

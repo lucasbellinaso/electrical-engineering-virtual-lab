@@ -95,6 +95,10 @@ export const TEXTS = {
     empty: (kind, r, c, k) => `${{ row: 'vetor linha vazio', col: 'vetor coluna vazio', mat: 'matriz vazia' }[kind]} ${r}×${c} (${cls['pt-BR'][k]})`,
     sys: '<sys>',
     fn: '<function>',
+    structFields: 'struct com campos:',
+    structNoFields: 'struct sem campos.',
+    structArray: (r, c) => `array de estruturas ${r}×${c} com campos:`,
+    structArrayNoFields: (r, c) => `array de estruturas ${r}×${c} sem campos.`,
   },
   en: {
     column: (a) => `Column ${a}`,
@@ -103,6 +107,10 @@ export const TEXTS = {
     empty: (kind, r, c, k) => `${r}×${c} empty ${cls.en[k]} ${{ row: 'row vector', col: 'column vector', mat: 'matrix' }[kind]}`,
     sys: '<sys>',
     fn: '<function>',
+    structFields: 'struct with fields:',
+    structNoFields: 'struct with no fields.',
+    structArray: (r, c) => `${r}×${c} struct array with fields:`,
+    structArrayNoFields: (r, c) => `${r}×${c} struct array with no fields.`,
   },
   es: {
     column: (a) => `Columna ${a}`,
@@ -111,6 +119,10 @@ export const TEXTS = {
     empty: (kind, r, c, k) => `${{ row: 'vector fila vacío', col: 'vector columna vacío', mat: 'matriz vacía' }[kind]} ${r}×${c} (${cls.es[k]})`,
     sys: '<sys>',
     fn: '<function>',
+    structFields: 'struct con campos:',
+    structNoFields: 'struct sin campos.',
+    structArray: (r, c) => `arreglo de estructuras ${r}×${c} con campos:`,
+    structArrayNoFields: (r, c) => `arreglo de estructuras ${r}×${c} sin campos.`,
   },
 };
 
@@ -424,6 +436,49 @@ function sysBody(s, spec, lang) {
   return lines.join('\n');
 }
 
+// ---- estruturas (struct.js) ----------------------------------------------------------------------
+// Como o MATLAB, sem linhas em branco: cabeçalho e um campo por linha, com os nomes alinhados à direita pelo ':'. Um valor
+// curto aparece inteiro (número, lógico, texto, vetor linha de até 10 elementos reais); os demais, como `[3×3 double]`.
+// Um array de estruturas mostra só os nomes dos campos; disp de uma estrutura 1×1 mostra só os campos.
+
+const INLINE_TEXT = 60;
+const INLINE_VECTOR = 10;
+
+function fieldSummary(v, o) {
+  const spec = FORMATS[o.format];
+  if (typeof v === 'number') return makeFormatter(decide([v], spec, true, INT_LIMIT))(v);
+  if (typeof v === 'boolean') return v ? '1' : '0';
+  if (typeof v === 'string') return v.length <= INLINE_TEXT ? `'${v.replace(/'/g, "''")}'` : `[1×${v.length} char]`;
+  if (isMatrix(v)) {
+    const n = v.rows * v.cols;
+    if (n === 0) return v.rows === 0 && v.cols === 0 ? '[]' : `[${v.rows}×${v.cols} ${v.logical ? 'logical' : 'double'}]`;
+    if (n === 1) return v.logical ? (v.re[0] !== 0 ? '1' : '0') : scalarBody(v, spec, INT_LIMIT);
+    if (v.rows === 1 && n <= INLINE_VECTOR && !v.im) {
+      if (v.logical) return `[${Array.from(v.re, (x) => (x !== 0 ? '1' : '0')).join(' ')}]`;
+      const f = makeFormatter(decide(Array.from(v.re), spec, true, INT_LIMIT)); // sem fator de escala comum: cada número por inteiro
+      return `[${Array.from(v.re, (x) => f(x).trim()).join(' ')}]`;
+    }
+    return `[${v.rows}×${v.cols} ${v.logical ? 'logical' : 'double'}]`;
+  }
+  if (v && v.type === 'struct') return `[${v.rows}×${v.cols} struct]`;
+  if (v && v.type === 'sys') return `[1×1 ${v.kind || 'sys'}]`;
+  if (v && v.type === 'function') return typeof v.text === 'string' ? v.text : '@';
+  return `<${(v && v.type) || typeof v}>`;
+}
+
+function structBody(s, o, texts, forDisp) {
+  const n = s.rows * s.cols;
+  const w = s.fields.reduce((m, f) => Math.max(m, f.length), 0);
+  if (n === 1) {
+    if (!s.fields.length) return `  ${texts.structNoFields}`;
+    const m = s.elems[0];
+    const lines = s.fields.map((f) => `    ${f.padStart(w)}: ${fieldSummary(m.get(f), o)}`);
+    return (forDisp ? lines : [`  ${texts.structFields}`, ...lines]).join('\n'); // disp(s): só os campos, como o MATLAB
+  }
+  if (!s.fields.length) return `  ${texts.structArrayNoFields(s.rows, s.cols)}`;
+  return [`  ${texts.structArray(s.rows, s.cols)}`, ...s.fields.map((f) => `    ${f}`)].join('\n');
+}
+
 // ---- API ---------------------------------------------------------------------------------------
 
 function body(value, o, forDisp) {
@@ -450,6 +505,7 @@ function body(value, o, forDisp) {
     }
     return { text: matrixBody(value, spec, texts, o.width, intLimit), scalar: false };
   }
+  if (value && value.type === 'struct') return { text: structBody(value, o, texts, forDisp), scalar: false };
   if (value && value.type === 'sys' && value.core) return { text: sysBody(value, spec, o.lang), scalar: false };
   const t = value && value.type === 'sys' ? texts.sys : value && value.type === 'function' ? texts.fn : `<${(value && value.type) || typeof value}>`;
   return { text: t, scalar: true };

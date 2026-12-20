@@ -4,6 +4,9 @@
 // confere nomes, quantidades e que nomes de função e código citados no texto não mudam.
 
 export const DOCS = {
+ "struct": "1×1 structure with named fields: struct('a', 1, 'b', 'texto'); struct() has no fields.",
+ "isstruct": "True if the value is a structure (or a structure array).",
+ "isfield": "True if the structure has the field with that name; false if the value is not a structure.",
  "pow2db": "Power in decibels: 10·log10(y), element by element (for magnitudes use mag2db). 0 gives -Inf; a negative value is an error.",
  "db2pow": "Power from decibels: 10^(ydb/10), element by element.",
  "sinc": "Normalized sinc sin(πx)/(πx), with sinc(0) = 1, element by element.",
@@ -112,7 +115,7 @@ export const DOCS = {
  "isnan": "Element-wise: true where there is NaN (in any part, if complex).",
  "isinf": "Element-wise: true where there is Inf or -Inf (in any part, if complex).",
  "isfinite": "Element-wise: true where the value is finite (NaN and Inf give false).",
- "isequal": "True if all arguments have the same size and equal values (any numeric class, text or logical); NaN ≠ NaN.",
+ "isequal": "True if all arguments have the same size and equal values (any numeric class, text or logical; structures with the same fields, in any order); NaN ≠ NaN.",
  "ismember": "flag = ismember(A, S): true where the element of A is in S. [flag, loc] also gives the lowest index in S (0 if absent).",
  "xor": "Element-wise exclusive OR, with broadcasting.",
  "pi": "π = 3.14159...; pi(m,n) gives an m×n matrix of π.",
@@ -361,6 +364,9 @@ export const DOCS = {
 };
 
 export const FORMS = {
+ "struct": ["1×1 structure with the fields in the given order", "1×1 structure with no fields", "assigning with a dot creates the structure and the fields, nested ones too", "1×N structure array: the new elements get empty fields ([])"],
+ "isstruct": ["true if the value is a structure (or a structure array)"],
+ "isfield": ["true if the structure has the field; false if the value is not a structure"],
  "pow2db": ["power in dB: 10·log10(y); 0 gives -Inf (a negative value is an error)"],
  "db2pow": ["power from dB: 10^(ydb/10)"],
  "sinc": ["normalized sinc sin(πx)/(πx), with sinc(0) = 1"],

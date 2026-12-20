@@ -115,6 +115,14 @@ const runtime = {
   fileReadError: (p) => `Could not read the file ${q(p.name)} from the open folder.`,
   fileNotSent: (p) => `The file ${q(p.name)} was not sent to the script: the name is not a literal string and the folder files exceed ${p.limit} MB in total. Write the name in quotes in the call.`,
   tooManyFiles: (p) => `Too many files written by one script (limit ${p.limit}).`,
+  noSuchField: (p) => `The structure has no field ${q(p.name)}${p.fields ? ` (fields: ${p.fields})` : ' (it has no fields)'}.`,
+  structArrayField: (p) => `${q('.' + p.name)} needs a 1×1 structure, but this one is ${p.size}; use s(k).${p.name} for one element.`,
+  badFieldName: (p) => `Invalid field name ${q(p.name)}: use a letter followed by letters, digits or _ (up to 63 characters).`,
+  fieldOnNonStruct: (p, t) => `Cannot create the field ${q(p.name)} in ${t(p.type)}: only a structure, or a new variable, takes fields.`,
+  structMismatch: (p) => `The structures have different fields (${p.a || 'none'} and ${p.b || 'none'}); all elements of a structure array have the same fields.`,
+  structShape: () => 'Structure arrays are row vectors (1×N) in this version; use a single index, s(k), or s(1, k).',
+  structAssignValue: (p, t) => `s(k) = value needs a structure, or [] to remove elements; the value is ${t(p.type)}.`,
+  structArgs: () => "struct needs name, value pairs, for example struct('a', 1, 'b', 'text').",
 };
 
 const support = {
@@ -125,12 +133,11 @@ const support = {
   outputsMissing: (p) => `The multiple assignment needs at least ${p.index} value(s), but the expression returned ${p.got}.`,
   scalarLogicalRequired: (p) => `The operands of ${q(p.op)} must be logical scalars. For arrays, use '${p.op === '&&' ? '&' : '|'}' or all(...)/any(...).`,
   switchSubject: () => "The 'switch' expression must be a scalar or a text.",
-  fieldAccess: (p, t) => `Cannot access the field ${q(p.name)} of ${t(p.type)}: only 'sys' objects have fields in this version.`,
+  fieldAccess: (p, t) => `Cannot access the field ${q(p.name)} of ${t(p.type)}: only structures and 'sys' objects have fields.`,
   fieldNotFound: (p) => `The 'sys' object has no field ${q(p.name)}.`,
   argClass: (p, t) => `${q(p.func)}: the argument ${q(p.name)} must be of class ${p.expected}, but it is ${t(p.got)}.`,
   argSize: (p) => `${q(p.func)}: the argument ${q(p.name)} must have size ${p.expected}, but it has ${p.r}×${p.c}.`,
   argValidator: (p) => `${q(p.func)}: the argument ${q(p.name)} does not satisfy ${p.validator}.`,
-  structAssignNotSupported: (p) => `Assignment to a field ('${p.name}.field = ...') is not supported in this version: structs are outside v1.`,
   nestedIndexAssign: () => 'Nested indexed assignment, such as a(1)(2) = x, is not supported; use an intermediate variable.',
   breakOutsideLoop: (p) => `'${p.word}' can only be used inside a for or while loop.`,
   endInFunctionCall: (p) => `'end' only works inside the index of a variable; here ${q(p.name)} is a function.`,

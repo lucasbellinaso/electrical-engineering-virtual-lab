@@ -356,7 +356,10 @@ export const REGISTRY_INDEX = Object.freeze({
     "pwelch",
     "bandpower",
     "qfunc",
-    "qfuncinv"
+    "qfuncinv",
+    "struct",
+    "isstruct",
+    "isfield"
   ],
   "entries": {
     "zeros": {
@@ -1180,7 +1183,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "isequal": {
       "name": "isequal",
       "aliases": [],
-      "doc": "Verdadeiro se todos os argumentos têm o mesmo tamanho e valores iguais (qualquer classe numérica, texto ou lógico); NaN ≠ NaN.",
+      "doc": "Verdadeiro se todos os argumentos têm o mesmo tamanho e valores iguais (qualquer classe numérica, texto ou lógico; estruturas com os mesmos campos, em qualquer ordem); NaN ≠ NaN.",
       "example": "isequal([1 2 3], [1 2 3])",
       "minIn": 2,
       "maxIn": Infinity,
@@ -3555,6 +3558,33 @@ export const REGISTRY_INDEX = Object.freeze({
       "example": "qfuncinv([0.5 1e-3])",
       "minIn": 1,
       "maxIn": 1,
+      "maxOut": 1
+    },
+    "struct": {
+      "name": "struct",
+      "aliases": [],
+      "doc": "Estrutura 1×1 com campos nomeados: struct('a', 1, 'b', 'texto'); struct() não tem campos.",
+      "example": "s = struct('Kp', 10, 'nome', 'PI')",
+      "minIn": 0,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "isstruct": {
+      "name": "isstruct",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é uma estrutura (ou um array de estruturas).",
+      "example": "isstruct(struct('a', 1))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "isfield": {
+      "name": "isfield",
+      "aliases": [],
+      "doc": "Verdadeiro se a estrutura tem o campo com esse nome; falso se o valor não é estrutura.",
+      "example": "isfield(struct('a', 1), 'a')",
+      "minIn": 2,
+      "maxIn": 2,
       "maxOut": 1
     }
   },
