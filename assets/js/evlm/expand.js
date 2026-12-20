@@ -15,6 +15,7 @@
  */
 import { validateEvlm, validateMessage, tryEval } from './validate.js';
 import { formatExpr } from './format.js';
+import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor } from './resolve-models.js';
 import { component, portsOf } from './catalog.js';
 import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, REFERENCE_NETS } from './language.js';
 
@@ -111,6 +112,22 @@ class ModelExpander {
     ir.parameters = {};
     for (const [name, s] of this.paramNodes) {
       const c = s.value, p = { expr: c.args[0] ? formatExpr(c.args[0]) : '' };
+      if (isDescriptorCall(c.args[0])) {
+        // parâmetro de modelo: o descritor padrão e o escolhido (o dado de fora, no modelo principal), em forma canônica
+        const dflt = descriptorFromCall(c.args[0]);
+        const chosen = this.top && Object.hasOwn(this.values, name) ? descriptorFromValue(this.values[name], c.args[0]) : dflt;
+        p.kind = 'model';
+        if (!dflt.error) p.model = canonicalDescriptor(dflt, formatExpr);
+        if (!chosen.error) p.value = canonicalDescriptor(chosen, formatExpr);
+        const iface = kwOf(c, 'interface');
+        if (iface?.type === 'name') p.interface = iface.name;
+        const ch = kwOf(c, 'choices');
+        if (ch?.type === 'list') p.choices = ch.rows.flat().filter(isDescriptorCall).map((x) => descriptorFromCall(x)).filter((x) => !x.error).map((x) => canonicalDescriptor(x, formatExpr));
+        for (const k of ['label', 'group']) { const x = kwOf(c, k); if (x?.type === 'string') p[k] = x.value; }
+        p.source = this.source(s);
+        ir.parameters[name] = p;
+        continue;
+      }
       const v = this.lookup(name);
       if (json(v) !== undefined) p.value = v;
       for (const k of ['unit', 'label', 'group']) { const x = kwOf(c, k); if (x?.type === 'string') p[k] = x.value; }
@@ -250,6 +267,8 @@ class ModelExpander {
   }
   component(name, call, base) {
     const c = { name, type: call.callee };
+    if (call.via) c.via = call.via;   // instância de um parâmetro de modelo: o tipo é o do modelo escolhido (resolve-models.js)
+    if (call.unresolved) c.unresolved = true;   // o modelo escolhido não existe: o erro E119 já está na linha do parâmetro
     if (base !== name) c.array = base;
     const pins = {}, params = {}, lists = {};
     const net = (v) => {

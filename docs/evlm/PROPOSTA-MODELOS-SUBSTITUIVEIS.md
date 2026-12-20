@@ -1,6 +1,7 @@
 # Proposta: modelos e componentes substituíveis no .evlm e no EEVL Scripts
 
-Estado: **aprovada** (decisões na seção 12), sem código ainda: a implementação vem nas PRs da seção 11, empilhadas. Referência conceitual: `replaceable`/`redeclare` do
+Estado: **aprovada** (decisões na seção 12); implementação nas PRs da seção 11, empilhadas. **A feita:** `component(...)` com catálogo e
+submodelos locais (`assets/js/evlm/resolve-models.js`, código E119, `tests/evlm-replaceable.test.mjs`). Referência conceitual: `replaceable`/`redeclare` do
 Modelica, adaptado à forma `nome = tipo(argumentos)` do .evlm (GRAMATICA.md) e ao que as PRs #539, #540 e #541 entregam no EEVL Scripts
 (estruturas, `simulate`, `validate`, otimização).
 
@@ -200,7 +201,7 @@ não simula (E116, como hoje). Códigos novos na faixa dos existentes; `validate
 
 | PR | Conteúdo |
 | --- | --- |
-| A | `component(...)` e parâmetros do tipo modelo no .evlm: gramática, validador, IR, `choices`, `interface=`, `pins=`; catálogo e submodelos locais. |
+| A (feita) | `component(...)` e parâmetros do tipo modelo no .evlm: gramática, validador, IR, `choices`, `interface=`, `pins=`; catálogo e submodelos locais; o descritor pela AI Connection. Arquivos (`'x.evlm'`) dão E119 até a C. |
 | B | Resolução, instanciação e validação: módulo único de resolução, contrato de portas, precedência de parâmetros, aninhamento e ciclos, mensagens. |
 | C | Arquivos e EEVL Scripts: resolvedor e pré-passagem (base também da etapa 14), `component`/`ismodel` no Scripts, descritores em `simulate`/`validate`, otimização sobre parâmetros internos. |
 | D | Exemplos (comparação de cargas; comparação de controladores) e testes de integração: A → B → A com modelos estruturalmente diferentes, igualdade com o circuito equivalente montado à mão, troca de arquivo de dependência entre execuções. |

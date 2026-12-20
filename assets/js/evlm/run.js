@@ -9,7 +9,7 @@
  *     {ok: false, canSimulate: false, problems} |
  *     {ok: true, canSimulate: true, problems, checks, passed, t, signals, times, parameters, output, stats}
  *
- * `values` ({name: number | matrix | text | true/false}) go to the compiler, which checks their kind, limits and requirements; the run
+ * `values` ({name: number | matrix | text | true/false | model descriptor}) go to the compiler, which checks their kind, limits and requirements; the run
  * gets the same values (a text as an expression in quotes, which the init evaluates to text). `run(model, params)` answers what runModel
  * answers; `compileC(job)` compiles the C of simple_c blocks, only when the model has one. `passed` is null when there are no checks.
  * `parameters` are the effective values of the root model's parameters (after `values` and the expressions), as the compiler gives them.

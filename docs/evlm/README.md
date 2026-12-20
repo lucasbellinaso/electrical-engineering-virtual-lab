@@ -153,7 +153,7 @@ escolhe o controle pelo valor:
 | `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
 | `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
 
-Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural`.
+Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural` e, no parâmetro de modelo, `interface`.
 
 **Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.
@@ -172,6 +172,28 @@ netlist de novo; os outros parâmetros só mudam valores e não reconstroem o mo
 - `const` só existe em `constants`; `param` só em `parameters`. O leitor recusa a linha no lugar errado
   com uma mensagem clara (ex.: "`const` não pode ficar em `parameters`: mova para `constants`").
 - Cada instância roda o `init` num workspace próprio, com os parâmetros dela.
+
+**Parâmetro de modelo (modelo substituível):** `param(component(...))` escolhe qual componente ou submodelo ocupa um lugar do circuito, e
+as instâncias chamam o parâmetro no lugar do tipo. Quem simula (a janela, a linha de comando, a AI Connection, o `simulate` do EEVL
+Scripts) troca o modelo sem editar a netlist.
+```
+parameters
+  Rl = param(10, unit='ohm')
+  Load = param(component('resistor', R=Rl), label='Carga', choices=[component('resistor'), component(rl)])
+end
+netlist
+  Z1 = Load(p=c, n=gnd)
+end
+```
+- **A origem vem da forma do primeiro argumento,** sem ordem de busca: `'resistor'` é do catálogo, `rl` ou `'#rl'` é um submodelo deste
+  arquivo, `'pasta/x.evlm'` e `'x.evlm#sub'` são arquivos (ainda não lidos: erro E119 até a etapa C). Um nome que não existe é erro, com o
+  mais parecido.
+- **Precedência dos parâmetros internos:** o padrão do modelo escolhido < o que o pai escreve na instância (`Z1 = Load(..., R=3)`) < o que
+  o descritor traz (`component(rl, R=7)` ou o valor dado de fora).
+- `pins={p: a, n: b}` liga as portas da instância (`p`, `n`) às portas do modelo escolhido (`a`, `b`); `interface=nome` aponta um
+  submodelo deste arquivo que só declara portas, o contrato que todo modelo escolhido cumpre.
+- O valor dado de fora é `{source: 'catalog' | 'local' | 'file', ref, params?, pins?}` (`{Load: {source: 'local', ref: 'rl',
+  params: {R: 2}}}`). Erros do parâmetro de modelo têm o código E119. Proposta e etapas: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
 
 ### `states` e `probes`
 ```

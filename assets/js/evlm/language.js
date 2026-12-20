@@ -23,7 +23,7 @@ export const SECTION_CALLS = Object.freeze({
     trigger: { pos: [0, 0], kw: ['edge', 'runAtStart', 'label'], role: 'trigger' },
   },
   constants: { const: { pos: [1, 1], kw: ['unit', 'label'] } },
-  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'group', 'when', 'structural'] } },
+  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'group', 'when', 'structural', 'interface'] } },
   requirements: { require: { pos: [1, 1], kw: ['message'] } },
   states: { state: { pos: [1, 1], kw: [] } },
   probes: { probe: { pos: [0, 0], kw: ['net', 'vars', 'label'] } },

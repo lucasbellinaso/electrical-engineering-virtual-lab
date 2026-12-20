@@ -115,7 +115,8 @@ class Compiler {
     const idOfName = new Map(m.components.map((c) => [c.name, eid(c.name)]));
     out.constants = Object.fromEntries(Object.entries(m.constants).map(([k, e]) => [k, literalOf(this.E, e)]));
     // what the parameter window needs (docs/evlm/README.md, `parameters`): the control comes from the value, then range, choices, group, condition
-    out.parameters = Object.fromEntries(Object.entries(m.parameters).map(([k, p]) => [k, { value: literalOf(this.E, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.label ? { description: p.label } : {}),
+    // um parâmetro de modelo já foi resolvido na elaboração (resolve-models.js): não vai para o init da simulação
+    out.parameters = Object.fromEntries(Object.entries(m.parameters).filter(([, p]) => p.kind !== 'model').map(([k, p]) => [k, { value: literalOf(this.E, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.label ? { description: p.label } : {}),
       ...(typeof p.min === 'number' ? { min: p.min } : {}), ...(typeof p.max === 'number' ? { max: p.max } : {}), ...(Array.isArray(p.choices) ? { choices: p.choices.map(String) } : {}),
       ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}) }]));
     out.states = { ...m.states };
@@ -149,7 +150,7 @@ class Compiler {
       }
       const desc = c.origin === 'catalog' ? this.E.types[c.type] : null;
       if (!desc) {
-        this.block(c.source, c.origin === 'library' ? 'library' : c.origin === 'language' ? 'language' : 'unknown', { name: c.name, type: c.type });
+        if (!c.unresolved) this.block(c.source, c.origin === 'library' ? 'library' : c.origin === 'language' ? 'language' : 'unknown', { name: c.name, type: c.type });
         const ph = this.placeholder(c, taken, m.nets);
         subsOut[ph.key] = ph.model;
         comps.push({ id, type: this.E.subTypeName(ph.key), params: {}, ports });

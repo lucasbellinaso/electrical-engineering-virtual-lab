@@ -7,7 +7,7 @@
  *   await evlmSimulate({text, parameters?, signals?, maxPoints?, lang?}, {run, compileC}) ->
  *     {ok, canSimulate, problems, passed, checks, t, signals, output, stats}
  *
- * `parameters` ({name: number | matrix | text | true/false}) are the values of the root model's parameters for this run. They go to the
+ * `parameters` ({name: number | matrix | text | true/false | model {source, ref, params?, pins?}}) are the values of the root model's parameters for this run. They go to the
  * compiler (its `values`), so validation, requirements, limits, the structural expansion (`for`), the variants and the sizes use them,
  * and the run gets the same values: one set of effective values from the text to the simulation. `passed` is true when every check
  * passed, false when one failed, and null when the model has no checks (a run with nothing to check is not a run that passed).
@@ -80,8 +80,9 @@ function valuesOf(parameters) {
   const num = (x) => typeof x === 'number' && Number.isFinite(x);
   for (const [k, v] of Object.entries(parameters)) {
     const ok = num(v) || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 1000)
-      || (Array.isArray(v) && v.length <= 4096 && v.every((r) => num(r) || (Array.isArray(r) && r.length <= 4096 && r.every(num))));
-    if (!ok) throw new Error(`Invalid value for parameter ${k}: a finite number, vector or matrix, a text or true/false`);
+      || (Array.isArray(v) && v.length <= 4096 && v.every((r) => num(r) || (Array.isArray(r) && r.length <= 4096 && r.every(num))))
+      || (object(v) && 'ref' in v && JSON.stringify(v).length <= 10000);   // a model parameter: {source, ref, params?, pins?}, checked by the compiler
+    if (!ok) throw new Error(`Invalid value for parameter ${k}: a finite number, vector or matrix, a text, true/false or a model {source, ref, params?, pins?}`);
   }
   return parameters;
 }
@@ -93,7 +94,7 @@ export function evlmValidate(input) {
     ok, canSimulate, problems,
     ...(root ? { root, models: Object.keys(c.ir.models) } : {}),
     ...(m ? {
-      parameters: Object.entries(m.parameters ?? {}).map(([name, p]) => ({ name, value: p.value ?? p.expr, ...(p.unit ? { unit: p.unit } : {}),
+      parameters: Object.entries(m.parameters ?? {}).map(([name, p]) => ({ name, value: p.value ?? p.expr, ...(p.kind === 'model' ? { kind: 'model' } : {}), ...(p.unit ? { unit: p.unit } : {}),
         ...(p.min !== undefined ? { min: p.min } : {}), ...(p.max !== undefined ? { max: p.max } : {}) })),
       checks: (m.checks ?? []).map((x) => ({ name: x.name, type: x.type, ...(x.signal !== undefined ? { signal: x.signal } : {}), line: x.source?.line })),
     } : {}),

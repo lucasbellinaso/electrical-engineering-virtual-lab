@@ -17,7 +17,7 @@ Cada modelo:
 | `parameters`, `constants` | `{nome: {expr, value?, unit?, label?, min?, max?, choices?, group?, when?, structural?}}`: `expr` é o texto; `value`, quando dá para calcular sem simular |
 | `variants` | o `case` escolhido de cada `variants`: `{method: 'srf'}`; só os itens desse `case` entram no resto |
 | `ports` | `[{name, kind: e, m, th, ph, in, out, enable ou trigger, net, size?, representation?, V_base?, type?, initial?, when?, active?}]`, na ordem do arquivo; `representation` (padrão `positive`) e `V_base` só nas portas fasoriais (`ph`) |
-| `components` | `[{name, type, origin, array?, pins, lists?, params, fn?, file?, code?, disabled?, bypass?, period?, line}]` (`line`: a linha no arquivo) |
+| `components` | `[{name, type, origin, via?, array?, pins, lists?, params, fn?, file?, code?, disabled?, bypass?, period?, line}]` (`line`: a linha no arquivo; `via`: o parâmetro de modelo que escolheu o tipo) |
 | `nets` | `{rede: {endpoints: [{component, pin, kind} ou {port, kind}], domain?}}`; `domain` é `e`, `m`, `th`, `ph` (fasorial) ou `signal`, quando todos os pinos concordam |
 | `system` | só no modelo principal: `{type: 'power_system', frame, f_nom?, S_base?, angle_ref?}`, a configuração do domínio fasorial ([FASORIAL.md](FASORIAL.md)) |
 | `code` | `init`, `functions` e `post` (EEVL Scripts), `c` (código C por bloco) e `files` (cercas com `file=`) |
@@ -41,4 +41,10 @@ Cada modelo:
   a declaração está. O editor grava as mudanças nesses caracteres ([README.md](README.md), "Texto e editor"); a IR nunca é impressa de volta.
 - **Expansão tolerante (`{tolerant: true}`, o editor):** com erros de significado a IR sai mesmo assim (`ok: false`); uma linha de tipo
   desconhecido fica com `origin: 'unknown'` e os nomes que recebe como pinos (`kind: '?'`). Só um erro de sintaxe deixa a IR nula.
+- **Parâmetro de modelo (`component(...)`):** fica em `parameters` com `kind: 'model'`, `model` (o padrão), `value` (o escolhido, já com o
+  valor dado de fora) e, quando existem, `interface` e `choices`, todos no formato canônico `{source: catalog|local|file, ref, params, pins}`
+  (`params` com o texto de cada expressão). As instâncias saem já trocadas: `Z1 = Load(p=c, n=gnd)` com `Load` escolhendo `rl` vira o
+  componente `{name: 'Z1', type: 'rl', origin: 'submodel', via: 'Load'}`, com as portas renomeadas por `pins=` e os parâmetros na ordem de
+  precedência (padrão do modelo < o que o pai escreve na instância < o que o descritor traz). O motor nunca vê o parâmetro de modelo; ele
+  não entra no `init` da simulação. Proposta e regras: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
 - **Desabilitado:** o componente fica na lista com `disabled: true`, mas não liga nenhuma rede.
