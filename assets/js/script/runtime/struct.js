@@ -109,6 +109,13 @@ export function deepElementCount(v, cap = Infinity, maxDepth = Infinity) {
     const x = stack.pop(), d = depths.pop();
     if (isMatrix(x)) n += x.rows * x.cols;
     else if (typeof x === 'string') n += x.length;
+    else if (x && x.type === 'table') {
+      if (d >= maxDepth) return Infinity;
+      for (const column of x.columns) {
+        stack.push(column); depths.push(d + 1);
+        if (isMatrix(column) && column.im) n += column.rows * column.cols;
+      }
+    }
     else if (isStruct(x)) {
       if (d >= maxDepth) return Infinity;
       n += x.elems.length;

@@ -32,6 +32,7 @@ import {
   newReal,
 } from './value.js';
 import { isStruct, makeStruct, blankElement, sameFields, alignElems, checkStructSize } from './struct.js';
+import { isTable, selectTable, concatTables } from './table.js';
 
 // ---- utilidades internas ---------------------------------------------------------------------
 
@@ -145,6 +146,12 @@ function linearShape(aRows, aCols, idx) {
 /** A(subs...): `subs` é um array com 0, 1 ou 2 índices (number, boolean, Matrix, COLON). */
 export function subsref(A, subs) {
   if (isStruct(A)) return structSubsref(A, subs);
+  if (isTable(A)) {
+    if (subs.length !== 2) return fail('badArgument', { name: 'table', detail: 'a indexação de tabela exige dois índices.' });
+    const rows = resolveIndex(subs[0], A.rows, 1, false);
+    const cols = resolveIndex(subs[1], A.cols, 2, false);
+    return selectTable(A, rows.list, cols.list);
+  }
   const a = view(A, '()');
   if (subs.length === 0) return A;
   if (subs.length > 2) fail('tooManyDims');
@@ -422,6 +429,7 @@ export function colon(a, b, c) {
 
 function concat(values, dir) {
   if (values.length === 0) return makeMatrix(0, 0);
+  if (values.some(isTable)) return concatTables(values, dir);
   if (values.some(isStruct)) return structConcat(values, dir);
   if (values.every((x) => typeof x === 'string')) {
     const total = values.reduce((t, x) => t + x.length, 0);
