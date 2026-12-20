@@ -206,7 +206,14 @@ end
 - **Contrato de portas:** cada porta da interface (a de `interface=` ou, sem ela, a do modelo padrão) chega a uma porta do modelo
   escolhido com o mesmo domínio e direção, o mesmo `size`, o mesmo `type` e a mesma `representation`; uma porta obrigatória do modelo
   que a interface não liga é erro, e uma saída ou porta com `when=` a mais é aceita. O padrão e cada candidato de `choices` são
-  conferidos mesmo sem ser escolhidos. Quando as portas do padrão dependem de uma conta (`size=2*k`), o validador pede `interface=`.
+  conferidos mesmo sem ser escolhidos (um candidato que não existe, um parâmetro interno que ele não tem ou um `pins=` inválido também
+  são erros). O `size=` é calculado na elaboração com os parâmetros efetivos (padrão do modelo < o que o pai escreve na instância < o
+  descritor) e com contas (`size=2*M-1`, `N=k+2`): `Z1 = Load(..., N=3)` é conferida na linha da instância. Só o que depende da
+  simulação (o índice de um `for`, uma variável do `init`) fica sem conferir; se for o padrão, o validador pede `interface=`.
+- **Interface abstrata:** o submodelo de `interface=` só declara portas (entradas, saídas e portas físicas), sem netlist. É um
+  contrato: as declarações são conferidas, mas não a conectividade interna (uma saída `u = output()` não precisa de quem a escreva). Ele
+  não serve como implementação, nem escolhido nem instanciado direto. Uma saída da interface tem de existir no modelo escolhido (por
+  fora ela pode ficar sem ligar); só uma porta com `when=` pode faltar.
 - **Ciclos:** um submodelo que contém a si mesmo, direto ou por um parâmetro de modelo, é erro E120 com a cadeia (`a1 > M: a1`). Erros do parâmetro de modelo têm o código E119. Proposta e etapas: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
 
 ### `states` e `probes`

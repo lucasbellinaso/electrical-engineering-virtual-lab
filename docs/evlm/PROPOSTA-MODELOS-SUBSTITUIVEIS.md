@@ -281,7 +281,7 @@ não simula (E116, como hoje). Códigos novos na faixa dos existentes; `validate
 | PR | Conteúdo |
 | --- | --- |
 | A (feita) | `component(...)` e parâmetros do tipo modelo no .evlm: gramática, validador, IR, `choices`, `interface=`, `pins=`; catálogo e submodelos locais; o descritor pela AI Connection. Arquivos (`'x.evlm'`) dão E119 até a C. |
-| B (feita) | Resolução, instanciação e validação: módulo único de resolução, contrato de portas (domínio, direção, `size`, `type`, `representation`, portas que faltam e obrigatórias a mais, conferido também no padrão e em cada candidato de `choices`), `interface=` pedida quando as portas do padrão dependem de contas, ciclos com a cadeia inteira (E120). |
+| B (feita) | Resolução, instanciação e validação: módulo único de resolução, contrato de portas (domínio, direção, `size`, `type`, `representation`, portas que faltam e obrigatórias a mais, conferido também no padrão e em cada candidato de `choices`, que também precisa existir e ter os parâmetros que escreve; por instância, com os parâmetros efetivos e as contas calculadas na elaboração), interfaces abstratas (sem conectividade interna, sem servir de implementação, saídas exigidas presentes), `interface=` pedida quando as portas do padrão dependem da simulação, ciclos com a cadeia inteira (E120). |
 | C | Arquivos e EEVL Scripts: resolvedor e pré-passagem (base também da etapa 14), `component`/`ismodel` no Scripts, descritores em `simulate`/`validate`, otimização sobre parâmetros internos. |
 | D | Exemplos (comparação de cargas; comparação de controladores) e testes de integração: A → B → A com modelos estruturalmente diferentes, igualdade com o circuito equivalente montado à mão, troca de arquivo de dependência entre execuções. |
 

@@ -37,6 +37,7 @@ const MESSAGES = {
     modelPortMismatch: 'As portas de {value} não cumprem a interface {iface} de {name} (interface / modelo): {ports}.',
     modelPortExtra: '{value} tem portas obrigatórias que a interface {iface} de {name} não liga: {ports}.',
     modelInterfaceNeeded: 'As portas de {value}, o padrão de {name}, dependem de parâmetros: declare interface= para dizer as portas de todo modelo escolhido.',
+    modelInterfaceUsed: '{value} é a interface de um parâmetro de modelo (só portas, sem netlist): não serve como modelo de {name}; escolha uma implementação.', interfaceInstance: '{value} é uma interface (só portas, sem netlist) e não pode ser instanciado direto: use um parâmetro de modelo com interface={value}.',
     submodelCycle: 'Submodelos em ciclo: {chain}. Um modelo não pode conter a si mesmo, nem por um parâmetro de modelo.',
     unknownValue: '{name} não é parâmetro do modelo: não dá para trocar o valor.', outOfRange: '{name} = {value} está fora dos limites ({limit}).',
     wrongType: '{name} espera {expected}, mas recebeu {value}.', mixedRates: '{name} herda o período de entradas com períodos diferentes ({periods}): fica com o menor.',
@@ -89,6 +90,7 @@ const MESSAGES = {
     modelPortMismatch: 'The ports of {value} do not meet the interface {iface} of {name} (interface / model): {ports}.',
     modelPortExtra: '{value} has required ports that the interface {iface} of {name} does not connect: {ports}.',
     modelInterfaceNeeded: 'The ports of {value}, the default of {name}, depend on parameters: declare interface= to say the ports of every chosen model.',
+    modelInterfaceUsed: '{value} is the interface of a model parameter (ports only, no netlist): it cannot be the model of {name}; choose an implementation.', interfaceInstance: '{value} is an interface (ports only, no netlist) and cannot be instantiated directly: use a model parameter with interface={value}.',
     submodelCycle: 'Submodels in a cycle: {chain}. A model cannot contain itself, not even through a model parameter.',
     unknownValue: '{name} is not a parameter of the model: its value cannot be changed.', outOfRange: '{name} = {value} is outside its limits ({limit}).',
     wrongType: '{name} expects {expected}, but got {value}.', mixedRates: '{name} inherits its period from inputs with different periods ({periods}): it takes the smallest.',
@@ -141,6 +143,7 @@ const MESSAGES = {
     modelPortMismatch: 'Los puertos de {value} no cumplen la interfaz {iface} de {name} (interfaz / modelo): {ports}.',
     modelPortExtra: '{value} tiene puertos obligatorios que la interfaz {iface} de {name} no conecta: {ports}.',
     modelInterfaceNeeded: 'Los puertos de {value}, el predeterminado de {name}, dependen de parámetros: declare interface= para indicar los puertos de todo modelo elegido.',
+    modelInterfaceUsed: '{value} es la interfaz de un parámetro de modelo (solo puertos, sin netlist): no sirve como modelo de {name}; elija una implementación.', interfaceInstance: '{value} es una interfaz (solo puertos, sin netlist) y no puede instanciarse directamente: use un parámetro de modelo con interface={value}.',
     submodelCycle: 'Submodelos en ciclo: {chain}. Un modelo no puede contenerse a sí mismo, ni por un parámetro de modelo.',
     unknownValue: '{name} no es un parámetro del modelo: no se puede cambiar su valor.', outOfRange: '{name} = {value} está fuera de sus límites ({limit}).',
     wrongType: '{name} espera {expected}, pero recibió {value}.', mixedRates: '{name} hereda el período de entradas con períodos distintos ({periods}): toma el menor.',
@@ -185,7 +188,7 @@ const CODE = {
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117',
   systemTop: 'E102', notPositive: 'E117', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
-  modelSourceLater: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
+  modelSourceLater: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
 };
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
@@ -324,7 +327,7 @@ export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {} 
   };
   if (tree.model && !tree.errors.some((e) => e.code === 'E113')) {
     // modelos substituíveis: as instâncias de um parâmetro de modelo passam a chamar o modelo escolhido (resolve-models.js)
-    elaborateModels(tree, { values, add, engine });
+    elaborateModels(tree, { values, add, engine, evaluate: (n, env) => { try { return tryEval(n, env); } catch { return undefined; } } });
     findCycles(tree, add);
     new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang, values }).run();
   }
@@ -365,11 +368,15 @@ class ModelCheck {
     this.checkValues();
     this.checkModelLines();
     this.checkSections();
-    this.checkNetlist();
-    this.checkReferences();
-    this.checkVariants();
+    // uma interface (submodelo de interface=, só portas): as declarações são conferidas, mas não há implementação para conferir
+    // (uma saída declarada não tem quem a escreva, e isso é certo num contrato); os submodelos concretos continuam com tudo
+    if (!this.model.isInterface) {
+      this.checkNetlist();
+      this.checkReferences();
+      this.checkVariants();
+    }
     this.checkRequirements();
-    this.checkWarnings();
+    if (!this.model.isInterface) this.checkWarnings();
     for (const child of this.children) {
       new ModelCheck(child, { add: this.add, engine: this.engine, requirements: this.requirements, parents: [...this.parents, this.model], top: false, lang: this.lang }).run();
     }
