@@ -1,0 +1,89 @@
+{
+  "node": "v24.24.0",
+  "results": [
+    {
+      "dt_us": 1,
+      "mode": "off",
+      "seconds": 0.019999999999999546,
+      "segments": 22384,
+      "diodeSplits": 0,
+      "dc_J": 34.40824335639651,
+      "ac_pole_J": 34.4004536428337,
+      "device_terminal_J": 0.007789713270529472,
+      "conduction_estimate_J": 0.2297861252013516,
+      "switching_estimate_J": 0.41121599601743203,
+      "residual_J": 2.922783039899235e-10,
+      "relative_residual": 8.494426784957878e-12
+    },
+    {
+      "dt_us": 1,
+      "mode": "fast",
+      "seconds": 0.0199999999999995,
+      "segments": 22390,
+      "diodeSplits": 202,
+      "dc_J": 34.408419033366485,
+      "ac_pole_J": 34.400629291836545,
+      "device_terminal_J": 0.007789741237020253,
+      "conduction_estimate_J": 0.22978634257587824,
+      "switching_estimate_J": 0.4112163726395062,
+      "residual_J": 2.929201334614384e-10,
+      "relative_residual": 8.513036683765921e-12
+    },
+    {
+      "dt_us": 1,
+      "mode": "precise",
+      "seconds": 0.019999999999999497,
+      "segments": 22389,
+      "diodeSplits": 64,
+      "dc_J": 34.408415639091174,
+      "ac_pole_J": 34.40062589840044,
+      "device_terminal_J": 0.007789740398081814,
+      "conduction_estimate_J": 0.2297863051058437,
+      "switching_estimate_J": 0.41121626791356797,
+      "residual_J": 2.926507577938331e-10,
+      "relative_residual": 8.505208750773008e-12
+    },
+    {
+      "dt_us": 0.5,
+      "mode": "off",
+      "seconds": 0.020000000000009295,
+      "segments": 42380,
+      "diodeSplits": 0,
+      "dc_J": 34.40841424026122,
+      "ac_pole_J": 34.400624509991374,
+      "device_terminal_J": 0.0077897299825142345,
+      "conduction_estimate_J": 0.22978660980776017,
+      "switching_estimate_J": 0.4112166321479117,
+      "residual_J": 2.873346257106779e-10,
+      "relative_residual": 8.35070816412307e-12
+    },
+    {
+      "dt_us": 0.5,
+      "mode": "fast",
+      "seconds": 0.02000000000000925,
+      "segments": 42400,
+      "diodeSplits": 95,
+      "dc_J": 34.408488320060556,
+      "ac_pole_J": 34.400698571919264,
+      "device_terminal_J": 0.007789747853825893,
+      "conduction_estimate_J": 0.22978682546744805,
+      "switching_estimate_J": 0.41121724376751345,
+      "residual_J": 2.874659590229589e-10,
+      "relative_residual": 8.354507072470337e-12
+    },
+    {
+      "dt_us": 0.5,
+      "mode": "precise",
+      "seconds": 0.020000000000009177,
+      "segments": 42397,
+      "diodeSplits": 64,
+      "dc_J": 34.40842562887767,
+      "ac_pole_J": 34.400635883682455,
+      "device_terminal_J": 0.007789744907750356,
+      "conduction_estimate_J": 0.2297866834258374,
+      "switching_estimate_J": 0.41121717607013325,
+      "residual_J": 2.8746788890282593e-10,
+      "relative_residual": 8.354578381568413e-12
+    }
+  ]
+}

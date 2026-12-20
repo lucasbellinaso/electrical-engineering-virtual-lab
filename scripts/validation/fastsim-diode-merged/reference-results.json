@@ -1,0 +1,1794 @@
+[
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": -0.002109497738977062,
+        "vab": -599.9948130569774,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006586401116378788,
+        "vab": -599.9948078024006,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006386068055598524,
+        "vab": 1.005191897098825,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.903387418470216e-07,
+        "ia": -6.019999979962665e-07,
+        "vab": 1.005179746529279,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.903387418475135e-07,
+        "ia": -6.019999840060986e-07,
+        "vab": 1.005179746529279,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.903387418475135e-07,
+        "ia": -6.019999999251946e-07,
+        "vab": 1.005179708525588,
+        "Ha": 0.0,
+        "La": 0.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 4.263256414560601e-14,
+      "mean_signed": -4.263256414560601e-14,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -672.862081990844,
+    "emf_sensitivity_V_per_rad_s": 1.8312372183541332,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601641,
+    "tolerance": 1e-10,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 3.852619778754729e-09,
+        "at_s": 0.601641,
+        "rms": 3.852619778754729e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 5.973110894785805e-09,
+        "at_s": 0.601641,
+        "rms": 5.973110894785805e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 9.824533186986173e-09,
+        "at_s": 0.601641,
+        "rms": 9.824533186986173e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 1.1981455827481113e-09,
+        "at_s": 0.601641,
+        "rms": 1.1981455827481113e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 0.0,
+        "at_s": 0.601641,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 4.263256414560601e-14,
+        "at_s": 0.601641,
+        "rms": 4.263256414560601e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "fast",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 242
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": -0.002109497738977062,
+        "vab": -599.9948130569774,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006586401115981085,
+        "vab": -599.9948078024006,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006386068055201009,
+        "vab": 1.005191897098825,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.903387416433001e-07,
+        "ia": -6.019999943056986e-07,
+        "vab": 1.005179746529279,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.903387416433001e-07,
+        "ia": -6.019999999806473e-07,
+        "vab": 1.005179736251989,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 1e-06,
+        "ia": -7.081386524164728e-08,
+        "vab": -264.5878894420429,
+        "Ha": 0.0,
+        "La": 0.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 0.0006731501677563756,
+      "mean_signed": 0.0003365750838568715,
+      "count": 2
+    },
+    "initial_reference_acceleration_rad_s2": -672.862081990844,
+    "emf_sensitivity_V_per_rad_s": 1.8312372183541332,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601641,
+    "tolerance": 1e-12,
+    "gate_state_checks": 12,
+    "metrics": {
+      "ia": {
+        "max_abs": 3.852619778754729e-09,
+        "at_s": 0.601641,
+        "rms": 2.7242628767084046e-09,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "ib": {
+        "max_abs": 2.138104715498912e-08,
+        "at_s": 0.601642,
+        "rms": 1.569756718739049e-08,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "ic": {
+        "max_abs": 2.1357136503752372e-08,
+        "at_s": 0.601642,
+        "rms": 1.662300712840647e-08,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "vab": {
+        "max_abs": 0.011589685277556327,
+        "at_s": 0.601642,
+        "rms": 0.008195145051578017,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "torque": {
+        "max_abs": 1.0184534993129546e-07,
+        "at_s": 0.601642,
+        "rms": 7.201553756873591e-08,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "wm": {
+        "max_abs": 4.263256414560601e-14,
+        "at_s": 0.601641,
+        "rms": 4.263256414560601e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "fast",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 242
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": 0.006684933216051014,
+        "vab": -600.994883988609,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746247721049344e-07,
+        "ia": 6.01999991257751e-07,
+        "vab": -600.994876031143,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746247721049418e-07,
+        "ia": 6.019999872110273e-07,
+        "vab": -600.994876031143,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746247721049418e-07,
+        "ia": 6.019999999241661e-07,
+        "vab": -600.9948759932249,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.499999998827889e-07,
+        "ia": -6.633497563626054e-08,
+        "vab": -266.8273902853196,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.499999998827889e-07,
+        "ia": -0.0001111220131570741,
+        "vab": -599.9948779368,
+        "Ha": 0.0,
+        "La": 1.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 1.4210854715202004e-14,
+      "mean_signed": 1.4210854715202004e-14,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -708.4051439059206,
+    "emf_sensitivity_V_per_rad_s": 1.831236090364263,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601759,
+    "tolerance": 1e-10,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 8.10126188355298e-09,
+        "at_s": 0.601759,
+        "rms": 8.10126188355298e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 2.3510580149377347e-09,
+        "at_s": 0.601759,
+        "rms": 2.3510580149377347e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 1.0451123522159378e-08,
+        "at_s": 0.601759,
+        "rms": 1.0451123522159378e-08,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 6.058371582184918e-10,
+        "at_s": 0.601759,
+        "rms": 6.058371582184918e-10,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 2.6645352591003757e-15,
+        "at_s": 0.601759,
+        "rms": 2.6645352591003757e-15,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 1.4210854715202004e-14,
+        "at_s": 0.601759,
+        "rms": 1.4210854715202004e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "fast",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 239
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": 0.006684933216051014,
+        "vab": -600.994883988609,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746247720403387e-07,
+        "ia": 6.019999982801527e-07,
+        "vab": -600.994876031143,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746247720403387e-07,
+        "ia": 6.020000000238214e-07,
+        "vab": -600.9948760430527,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.499999998827889e-07,
+        "ia": -6.633497338107402e-08,
+        "vab": -266.8273914129134,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.499999998827889e-07,
+        "ia": -0.0001111220131001277,
+        "vab": -599.9948779368004,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 1e-06,
+        "ia": -0.004636310829713379,
+        "vab": -599.9948725290992,
+        "Ha": 0.0,
+        "La": 1.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 0.0062466682517055006,
+      "mean_signed": -0.003123334125845645,
+      "count": 2
+    },
+    "initial_reference_acceleration_rad_s2": -708.4051439059206,
+    "emf_sensitivity_V_per_rad_s": 1.831236090364263,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601759,
+    "tolerance": 1e-12,
+    "gate_state_checks": 12,
+    "metrics": {
+      "ia": {
+        "max_abs": 3.0626926417892664e-07,
+        "at_s": 0.6017600000000001,
+        "rms": 2.166408232822326e-07,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "ib": {
+        "max_abs": 4.219302764951749e-07,
+        "at_s": 0.6017600000000001,
+        "rms": 2.9835439136795383e-07,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "ic": {
+        "max_abs": 1.1566221136405375e-07,
+        "at_s": 0.6017600000000001,
+        "rms": 8.21187345265941e-08,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "vab": {
+        "max_abs": 1.928356141434051e-09,
+        "at_s": 0.6017600000000001,
+        "rms": 1.4292648583248453e-09,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "torque": {
+        "max_abs": 1.263128890371945e-06,
+        "at_s": 0.6017600000000001,
+        "rms": 8.931670038946415e-07,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "wm": {
+        "max_abs": 1.4210854715202004e-14,
+        "at_s": 0.601759,
+        "rms": 1.4210854715202004e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "fast",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 239
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": -0.002102557235970082,
+        "vab": -599.9948130656194,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006579461264605931,
+        "vab": -599.9948078110417,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006379128203825655,
+        "vab": 1.005191888457716,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.898494089115494e-07,
+        "ia": -6.019999866835543e-07,
+        "vab": 1.005179751155993,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.898494089115494e-07,
+        "ia": -6.019999999490171e-07,
+        "vab": 1.005179725063499,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 1e-06,
+        "ia": -7.08139099030543e-08,
+        "vab": -264.5878671095705,
+        "Ha": 0.0,
+        "La": 0.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 0.0006731510262483198,
+      "mean_signed": 0.0003365755131028436,
+      "count": 2
+    },
+    "initial_reference_acceleration_rad_s2": -672.8632703698629,
+    "emf_sensitivity_V_per_rad_s": 1.8312370922786825,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601641,
+    "tolerance": 1e-10,
+    "gate_state_checks": 12,
+    "metrics": {
+      "ia": {
+        "max_abs": 3.852620555477165e-09,
+        "at_s": 0.601641,
+        "rms": 2.724263410382883e-09,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 2.1052967369428188e-08,
+        "at_s": 0.601642,
+        "rms": 1.5474260534985854e-08,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 2.102906027090512e-08,
+        "at_s": 0.601642,
+        "rms": 1.641253805429978e-08,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 0.011587858199902712,
+        "at_s": 0.601642,
+        "rms": 0.008193853112579391,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 1.0142279105451735e-07,
+        "at_s": 0.601642,
+        "rms": 7.171674332151552e-08,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 4.263256414560601e-14,
+        "at_s": 0.601641,
+        "rms": 4.263256414560601e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "precise",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 242
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": -0.002102557235970082,
+        "vab": -599.9948130656194,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006579461264208537,
+        "vab": -599.9948078110417,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.00637912820342819,
+        "vab": 1.005191888457716,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.898494087046933e-07,
+        "ia": -6.020000023677084e-07,
+        "vab": 1.005179751155993,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.898494087047103e-07,
+        "ia": -6.019999969032414e-07,
+        "vab": 1.005179751155993,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.898494087047103e-07,
+        "ia": -6.019999999939113e-07,
+        "vab": 1.005179747510738,
+        "Ha": 0.0,
+        "La": 0.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 4.263256414560601e-14,
+      "mean_signed": -4.263256414560601e-14,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -672.8632703698629,
+    "emf_sensitivity_V_per_rad_s": 1.8312370922786825,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601641,
+    "tolerance": 1e-12,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 3.852620555477165e-09,
+        "at_s": 0.601641,
+        "rms": 3.852620555477165e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 5.973110006607385e-09,
+        "at_s": 0.601641,
+        "rms": 5.973110006607385e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 9.824532298807753e-09,
+        "at_s": 0.601641,
+        "rms": 9.824532298807753e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 1.1979182090726681e-09,
+        "at_s": 0.601641,
+        "rms": 1.1979182090726681e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 0.0,
+        "at_s": 0.601641,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 4.263256414560601e-14,
+        "at_s": 0.601641,
+        "rms": 4.263256414560601e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "precise",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 242
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": 0.006684807428894324,
+        "vab": -600.9948839866748,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746176999623866e-07,
+        "ia": 6.019999924618232e-07,
+        "vab": -600.9948760293585,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746176999624056e-07,
+        "ia": 6.019999863241184e-07,
+        "vab": -600.9948760293585,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746176999624056e-07,
+        "ia": 6.019999999456496e-07,
+        "vab": -600.9948760021822,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.499999998827889e-07,
+        "ia": -6.633503578198571e-08,
+        "vab": -266.8273602107116,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.499999998827889e-07,
+        "ia": -0.0001111220232416368,
+        "vab": -599.9948779350545,
+        "Ha": 0.0,
+        "La": 1.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 1.4210854715202004e-14,
+      "mean_signed": 1.4210854715202004e-14,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -708.4049800027828,
+    "emf_sensitivity_V_per_rad_s": 1.8312359649701402,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601759,
+    "tolerance": 1e-10,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 8.101260440263047e-09,
+        "at_s": 0.601759,
+        "rms": 8.101260440263047e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 2.351059791294574e-09,
+        "at_s": 0.601759,
+        "rms": 2.351059791294574e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 1.0451122633980958e-08,
+        "at_s": 0.601759,
+        "rms": 1.0451122633980958e-08,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 6.059508450562134e-10,
+        "at_s": 0.601759,
+        "rms": 6.059508450562134e-10,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 0.0,
+        "at_s": 0.601759,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 1.4210854715202004e-14,
+        "at_s": 0.601759,
+        "rms": 1.4210854715202004e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "precise",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 239
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": 0.006684807428894324,
+        "vab": -600.9948839866748,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746176996208449e-07,
+        "ia": 6.020000013558407e-07,
+        "vab": -600.9948760293585,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746176996208508e-07,
+        "ia": 6.01999996190335e-07,
+        "vab": -600.9948760293585,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.746176996208508e-07,
+        "ia": 6.019999999813739e-07,
+        "vab": -600.9948760200443,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.499999998827889e-07,
+        "ia": -6.633501918274586e-08,
+        "vab": -266.827368510332,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.499999998827889e-07,
+        "ia": -0.0001111220207245115,
+        "vab": -599.994877935055,
+        "Ha": 0.0,
+        "La": 1.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 1.4210854715202004e-14,
+      "mean_signed": 1.4210854715202004e-14,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -708.4049800027828,
+    "emf_sensitivity_V_per_rad_s": 1.8312359649701402,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601759,
+    "tolerance": 1e-12,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 8.101260440263047e-09,
+        "at_s": 0.601759,
+        "rms": 8.101260440263047e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 2.351059791294574e-09,
+        "at_s": 0.601759,
+        "rms": 2.351059791294574e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 1.0451122633980958e-08,
+        "at_s": 0.601759,
+        "rms": 1.0451122633980958e-08,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 6.059508450562134e-10,
+        "at_s": 0.601759,
+        "rms": 6.059508450562134e-10,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 0.0,
+        "at_s": 0.601759,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 1.4210854715202004e-14,
+        "at_s": 0.601759,
+        "rms": 1.4210854715202004e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "precise",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 239
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": -0.002059215738769993,
+        "vab": -599.9948132431798,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.490234375374101e-07,
+        "ia": -0.006518636816392962,
+        "vab": -599.9948080091145,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.490234375374101e-07,
+        "ia": -0.006318303755612615,
+        "vab": 1.005191690384777,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.845840588198856e-07,
+        "ia": -6.020000048997264e-07,
+        "vab": 1.005179669379572,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.845840588199041e-07,
+        "ia": -6.01999999071508e-07,
+        "vab": 1.005179669379572,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.845840588199041e-07,
+        "ia": -6.020000000104309e-07,
+        "vab": 1.005179673994121,
+        "Ha": 0.0,
+        "La": 0.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 0.0,
+      "mean_signed": 0.0,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -672.8822580114218,
+    "emf_sensitivity_V_per_rad_s": 1.8312367478246092,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601641,
+    "tolerance": 1e-12,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 3.852619112187233e-09,
+        "at_s": 0.601641,
+        "rms": 3.852619112187233e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 5.9730966839310895e-09,
+        "at_s": 0.601641,
+        "rms": 5.9730966839310895e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 9.824518087953038e-09,
+        "at_s": 0.601641,
+        "rms": 9.824518087953038e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 1.1979182090726681e-09,
+        "at_s": 0.601641,
+        "rms": 1.1979182090726681e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 0.0,
+        "at_s": 0.601641,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 0.0,
+        "at_s": 0.601641,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "fast",
+    "divisions": 1024,
+    "recorded_gate_transitions_2ms": 242
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": 0.006587217625829034,
+        "vab": -600.9948839268695,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.69148249617383e-07,
+        "ia": 6.020000071114476e-07,
+        "vab": -600.9948760857272,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.691482496174423e-07,
+        "ia": 6.019999996478988e-07,
+        "vab": -600.9948760857272,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.691482496174423e-07,
+        "ia": 6.020000000207393e-07,
+        "vab": -600.9948760960958,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.4804687488772e-07,
+        "ia": -6.63354132582375e-08,
+        "vab": -266.8271715483685,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.4804687488772e-07,
+        "ia": -0.0001111220869036167,
+        "vab": -599.9948780108374,
+        "Ha": 0.0,
+        "La": 1.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 2.842170943040401e-14,
+      "mean_signed": 2.842170943040401e-14,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -708.3936388751708,
+    "emf_sensitivity_V_per_rad_s": 1.831235592884469,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601759,
+    "tolerance": 1e-12,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 8.101271320448689e-09,
+        "at_s": 0.601759,
+        "rms": 8.101271320448689e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 2.3510438040830195e-09,
+        "at_s": 0.601759,
+        "rms": 2.3510438040830195e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 1.045111908126728e-08,
+        "at_s": 0.601759,
+        "rms": 1.045111908126728e-08,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 6.059508450562134e-10,
+        "at_s": 0.601759,
+        "rms": 6.059508450562134e-10,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 0.0,
+        "at_s": 0.601759,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 2.842170943040401e-14,
+        "at_s": 0.601759,
+        "rms": 2.842170943040401e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "fast",
+    "divisions": 1024,
+    "recorded_gate_transitions_2ms": 239
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": -0.002022956660947983,
+        "vab": -599.9948133344177,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006499867463747224,
+        "vab": -599.9948080798246,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006299534402970295,
+        "vab": 1.005191619674861,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.842369673014509e-07,
+        "ia": -6.019999974533868e-07,
+        "vab": 1.005179634559909,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.842369673014509e-07,
+        "ia": -6.020000000273104e-07,
+        "vab": 1.005179647614113,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 1e-06,
+        "ia": -7.08141010770962e-08,
+        "vab": -264.5877716719178,
+        "Ha": 0.0,
+        "La": 0.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 0.0006731758336542271,
+      "mean_signed": 0.00033658791680579725,
+      "count": 2
+    },
+    "initial_reference_acceleration_rad_s2": -672.892774691054,
+    "emf_sensitivity_V_per_rad_s": 1.831236873809837,
+    "step_us": 0.5,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601641,
+    "tolerance": 1e-12,
+    "gate_state_checks": 12,
+    "metrics": {
+      "ia": {
+        "max_abs": 2.216133720978064e-09,
+        "at_s": 0.601641,
+        "rms": 1.567071681266269e-09,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "ib": {
+        "max_abs": 2.8360959802853358e-08,
+        "at_s": 0.601642,
+        "rms": 2.0147202213335673e-08,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "ic": {
+        "max_abs": 2.8346863523154298e-08,
+        "at_s": 0.601642,
+        "rms": 2.034745593835618e-08,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "vab": {
+        "max_abs": 0.006682799291354513,
+        "at_s": 0.601642,
+        "rms": 0.004725452696225507,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "torque": {
+        "max_abs": 7.895970810523067e-08,
+        "at_s": 0.601642,
+        "rms": 5.583294504171901e-08,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "wm": {
+        "max_abs": 4.263256414560601e-14,
+        "at_s": 0.601641,
+        "rms": 4.263256414560601e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "fast",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 242
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": 0.006497259469973038,
+        "vab": -600.9948838511025,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.641066815580989e-07,
+        "ia": 6.019999942975469e-07,
+        "vab": -600.994876117055,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.641066815580989e-07,
+        "ia": 6.019999999717112e-07,
+        "vab": -600.9948761029095,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.480468749987423e-07,
+        "ia": -6.633530468360761e-08,
+        "vab": -266.8272258948473,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.480468749987423e-07,
+        "ia": -0.0001111220682596457,
+        "vab": -599.9948780700012,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 1e-06,
+        "ia": -0.004671052999059898,
+        "vab": -599.9948726209616,
+        "Ha": 0.0,
+        "La": 1.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 0.006246837170579056,
+      "mean_signed": -0.0031234185853108443,
+      "count": 2
+    },
+    "initial_reference_acceleration_rad_s2": -708.3814854934243,
+    "emf_sensitivity_V_per_rad_s": 1.8312356964804075,
+    "step_us": 0.5,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601759,
+    "tolerance": 1e-12,
+    "gate_state_checks": 12,
+    "metrics": {
+      "ia": {
+        "max_abs": 2.4435637979800667e-07,
+        "at_s": 0.6017600000000001,
+        "rms": 1.7284867783489227e-07,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "ib": {
+        "max_abs": 3.9799104278870345e-07,
+        "at_s": 0.6017600000000001,
+        "rms": 2.814229942449546e-07,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "ic": {
+        "max_abs": 1.5363586136629692e-07,
+        "at_s": 0.6017600000000001,
+        "rms": 1.08709419872858e-07,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "vab": {
+        "max_abs": 1.8421815184410661e-09,
+        "at_s": 0.6017600000000001,
+        "rms": 1.3716557039994928e-09,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "torque": {
+        "max_abs": 1.0981333140591687e-06,
+        "at_s": 0.6017600000000001,
+        "rms": 7.764975130180948e-07,
+        "count": 2,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      },
+      "wm": {
+        "max_abs": 4.263256414560601e-14,
+        "at_s": 0.601759,
+        "rms": 4.263256414560601e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "fast",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 239
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": -0.002068627645098076,
+        "vab": -599.9948132155357,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.490234375374101e-07,
+        "ia": -0.006528047853398626,
+        "vab": -599.9948079814726,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.490234375374101e-07,
+        "ia": -0.006327714792618322,
+        "vab": 1.005191718026822,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.85247639387131e-07,
+        "ia": -6.020000014839184e-07,
+        "vab": 1.005179679027947,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.85247639387149e-07,
+        "ia": -6.01999996012358e-07,
+        "vab": 1.005179679027947,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.85247639387149e-07,
+        "ia": -6.019999999909096e-07,
+        "vab": 1.005179673881798,
+        "Ha": 0.0,
+        "La": 0.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 4.263256414560601e-14,
+      "mean_signed": -4.263256414560601e-14,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -672.8792200221982,
+    "emf_sensitivity_V_per_rad_s": 1.831236744120805,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601641,
+    "tolerance": 1e-12,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 3.8526186680980234e-09,
+        "at_s": 0.601641,
+        "rms": 3.8526186680980234e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 5.973100236644768e-09,
+        "at_s": 0.601641,
+        "rms": 5.973100236644768e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 9.824520752488297e-09,
+        "at_s": 0.601641,
+        "rms": 9.824520752488297e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 1.1979182090726681e-09,
+        "at_s": 0.601641,
+        "rms": 1.1979182090726681e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 0.0,
+        "at_s": 0.601641,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 4.263256414560601e-14,
+        "at_s": 0.601641,
+        "rms": 4.263256414560601e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "precise",
+    "divisions": 1024,
+    "recorded_gate_transitions_2ms": 242
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": 0.006587387261466127,
+        "vab": -600.9948839139071,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.69157787606397e-07,
+        "ia": 6.020000005957556e-07,
+        "vab": -600.994876072564,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.691577876064028e-07,
+        "ia": 6.01999997907456e-07,
+        "vab": -600.994876072564,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.691577876064028e-07,
+        "ia": 6.019999999925665e-07,
+        "vab": -600.9948760688462,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.4804687488772e-07,
+        "ia": -6.633536191094196e-08,
+        "vab": -266.8271972088015,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.4804687488772e-07,
+        "ia": -0.000111122077829134,
+        "vab": -599.9948779976224,
+        "Ha": 0.0,
+        "La": 1.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 0.0,
+      "mean_signed": 0.0,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -708.392552059807,
+    "emf_sensitivity_V_per_rad_s": 1.8312355936191345,
+    "step_us": 1.0,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601759,
+    "tolerance": 1e-12,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 8.101264215021331e-09,
+        "at_s": 0.601759,
+        "rms": 8.101264215021331e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 2.351051797688797e-09,
+        "at_s": 0.601759,
+        "rms": 2.351051797688797e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 1.045111908126728e-08,
+        "at_s": 0.601759,
+        "rms": 1.045111908126728e-08,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 6.058371582184918e-10,
+        "at_s": 0.601759,
+        "rms": 6.058371582184918e-10,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 0.0,
+        "at_s": 0.601759,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 0.0,
+        "at_s": 0.601759,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "precise",
+    "divisions": 1024,
+    "recorded_gate_transitions_2ms": 239
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": -0.001967632191003155,
+        "vab": -599.9948133607917,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006444545232740816,
+        "vab": -599.9948081061984,
+        "Ha": 0.0,
+        "La": 1.0
+      },
+      {
+        "time": 2.500000000349445e-07,
+        "ia": -0.006244212171961003,
+        "vab": 1.005191593300992,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.803357902355352e-07,
+        "ia": -6.020000019496466e-07,
+        "vab": 1.005179713950497,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.803357902355513e-07,
+        "ia": -6.019999960093e-07,
+        "vab": 1.005179713950497,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 6.803357902355513e-07,
+        "ia": -6.019999999904075e-07,
+        "vab": 1.005179708553328,
+        "Ha": 0.0,
+        "La": 0.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 1.4210854715202004e-14,
+      "mean_signed": -1.4210854715202004e-14,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -672.8980153676358,
+    "emf_sensitivity_V_per_rad_s": 1.831237114442871,
+    "step_us": 0.5,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601641,
+    "tolerance": 1e-12,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 2.216139715748716e-09,
+        "at_s": 0.601641,
+        "rms": 2.216139715748716e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 2.73412581464072e-09,
+        "at_s": 0.601641,
+        "rms": 2.73412581464072e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 4.949067822224151e-09,
+        "at_s": 0.601641,
+        "rms": 4.949067822224151e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 1.1995098248007707e-09,
+        "at_s": 0.601641,
+        "rms": 1.1995098248007707e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 0.0,
+        "at_s": 0.601641,
+        "rms": 0.0,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 1.4210854715202004e-14,
+        "at_s": 0.601641,
+        "rms": 1.4210854715202004e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "precise",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 242
+  },
+  {
+    "reference_rows_first_us": [
+      {
+        "time": 0.0,
+        "ia": 0.006497632070479931,
+        "vab": -600.9948837965273,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.641276318690652e-07,
+        "ia": 6.020000014141746e-07,
+        "vab": -600.9948760620412,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.641276318690723e-07,
+        "ia": 6.019999959788157e-07,
+        "vab": -600.9948760620412,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 3.641276318690723e-07,
+        "ia": 6.019999999978775e-07,
+        "vab": -600.9948760609789,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.480468749987423e-07,
+        "ia": -6.633518145450486e-08,
+        "vab": -266.8272874542738,
+        "Ha": 0.0,
+        "La": 0.0
+      },
+      {
+        "time": 7.480468749987423e-07,
+        "ia": -0.0001111220463506028,
+        "vab": -599.9948780148763,
+        "Ha": 0.0,
+        "La": 1.0
+      }
+    ],
+    "speed_all_samples": {
+      "max_abs": 2.842170943040401e-14,
+      "mean_signed": -2.842170943040401e-14,
+      "count": 1
+    },
+    "initial_reference_acceleration_rad_s2": -708.3765929213399,
+    "emf_sensitivity_V_per_rad_s": 1.8312359553327708,
+    "step_us": 0.5,
+    "mechanical_us": 10,
+    "fastsim_mode": "extrapolate",
+    "window_start_s": 0.601759,
+    "tolerance": 1e-12,
+    "gate_state_checks": 6,
+    "metrics": {
+      "ia": {
+        "max_abs": 6.579518707638954e-09,
+        "at_s": 0.601759,
+        "rms": 6.579518707638954e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ib": {
+        "max_abs": 9.66013047332126e-10,
+        "at_s": 0.601759,
+        "rms": 9.66013047332126e-10,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "ic": {
+        "max_abs": 5.612308839886282e-09,
+        "at_s": 0.601759,
+        "rms": 5.612308839886282e-09,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "vab": {
+        "max_abs": 6.076561476220377e-10,
+        "at_s": 0.601759,
+        "rms": 6.076561476220377e-10,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "torque": {
+        "max_abs": 1.7763568394002505e-15,
+        "at_s": 0.601759,
+        "rms": 1.7763568394002505e-15,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 1
+      },
+      "wm": {
+        "max_abs": 2.842170943040401e-14,
+        "at_s": 0.601759,
+        "rms": 2.842170943040401e-14,
+        "count": 1,
+        "skipped_near_edges": 0,
+        "missing_reference_grid": 0
+      }
+    },
+    "diode_localization": "precise",
+    "divisions": 256,
+    "recorded_gate_transitions_2ms": 239
+  }
+]
