@@ -237,6 +237,29 @@ test('choices: candidatos repetidos, mapeamento em conflito e pins= inválido s�
   err(SWITCHES("component('mosfet', pins={p: d, q: s})", "[component('mosfet'), component('igbt', pins={p: c, n: e})]"), {}, /q não é porta da interface PowerSwitch/);
   // fora da lista: badChoice com os candidatos
   assert.ok(problems(SWITCHES(), { SwitchModel: { source: 'catalog', ref: 'diode' } }).includes('E106@4'));
-  // pins é reservado como parâmetro de submodelo
-  err(SWITCHES().replace('    ports\n      p = electrical()', '    parameters\n      pins = param(1)\n    end\n    ports\n      p = electrical()'), {}, /pins é reservado/);
+});
+
+test('pins é reservado só dentro de component(): um parâmetro interno homônimo recebe valor pela instância ou pelo campo params', async () => {
+  // um submodelo com o parâmetro pins (o número de resistores em paralelo): os modelos que já existem continuam valendo
+  const BANCO = `
+  model banco
+    parameters
+      pins = param(1, min=1, max=4)
+    end
+    ports
+      p = electrical()
+      n = electrical()
+    end
+    netlist
+      R1 = resistor(p=p, n=n, R=20/pins)
+    end
+  end`;
+  const text = (inst, dflt = 'component(banco)') => CIRCUIT(inst, BANCO, `\n    Load = param(${dflt})`);
+  assert.deepEqual(problems(CIRCUIT('Z1 = banco(p=c, n=gnd, pins=2)', BANCO)), [], 'o submodelo com pins continua válido');
+  const two = await sim(CIRCUIT('Z1 = resistor(p=c, n=gnd, R=10)'));
+  same(await sim(text('Z1 = Load(p=c, n=gnd, pins=2)')), two, 'pela instância');
+  same(await sim(text('Z1 = Load(p=c, n=gnd)'), { Load: { source: 'local', ref: 'banco', params: { pins: 2 } } }), two, 'pelo campo params');
+  // dentro de component(...), pins= é sempre o mapeamento: um número dá E119 com os caminhos certos
+  const v = validateEvlm(text('Z1 = Load(p=c, n=gnd)', 'component(banco, pins=2)'), { lang: 'pt-BR' });
+  assert.ok(v.problems.some((p) => p.code === 'E119' && /instância.*params/.test(p.message)), JSON.stringify(v.problems));
 });

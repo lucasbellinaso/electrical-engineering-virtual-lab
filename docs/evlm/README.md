@@ -195,6 +195,8 @@ end
 - **`choices` com descritores** compara a implementação (origem e referência), não os parâmetros: com `choices=[component('mosfet',
   pins={p: d, n: s}), component('igbt', pins={p: c, n: e})]`, o valor `component('igbt', Vce0=1.2)` é aceito e herda `pins={p: c, n: e}`
   do candidato. Dois candidatos da mesma implementação, ou um `pins=` diferente do candidato, são erro E119; o mapeamento é um para um.
+- `pins` só é reservado dentro de `component(...)`. Um submodelo pode ter um parâmetro chamado `pins`; ele recebe valor na instância
+  (`Z1 = Load(p=c, n=gnd, pins=2)`) ou no campo `params` do valor dado de fora (`{source: 'local', ref: 'banco', params: {pins: 2}}`).
 - O valor dado de fora é `{source: 'catalog' | 'local' | 'file', ref, params?, pins?}` (`{Load: {source: 'local', ref: 'rl',
   params: {R: 2}}}`). Erros do parâmetro de modelo têm o código E119. Proposta e etapas: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
 

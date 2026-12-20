@@ -193,7 +193,6 @@ export function elaborateModels(tree, { values = {}, add = () => {} } = {}) {
       if (target) checkPins(d, target, contract, s.name, call, add, submodel);
       params.set(s.name, { descriptor: d, call, statement: s, target, contract, given });
     }
-    if (parents.length && statementsOf(m, 'parameters').some((x) => x.name === 'pins')) add('modelPinsReserved', statementsOf(m, 'parameters').find((x) => x.name === 'pins'), { value: m.name });
     info.set(m, params);
     if (params.size) {
       for (const s of statementsOf(m, 'netlist')) {
