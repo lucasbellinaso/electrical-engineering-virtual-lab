@@ -12,7 +12,7 @@ const rtNames = Object.keys(rt);
 const dataUrl = (code) => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
 
 /** @returns {{text:string, error:null|{code:string,message:string,line:number|null}, env:object, ok:boolean}} */
-export async function runScript(source, { mode = 'debug', format = 'short', lang = 'pt-BR', env = Object.create(null), files = null, parfor = undefined, externalFiles = undefined } = {}) {
+export async function runScript(source, { mode = 'debug', format = 'short', lang = 'pt-BR', env = Object.create(null), files = null, parfor = undefined, externalFiles = undefined, evlm = undefined } = {}) {
   // `files`: configuração de arquivos da execução ({files, folder, problems}); `filesOut`: o que o condutor enviaria em `files-out`.
   const result = { text: '', error: null, env, ok: true, filesOut: {}, figureExports: [] };
   const tr = translate(source, { mode, name: 'help', validate: true, validateOptions: { allowedRt: rtNames }, knownVariables: Object.keys(env), lang, externalFiles });
@@ -35,6 +35,7 @@ export async function runScript(source, { mode = 'debug', format = 'short', lang
     rt,
     files,
     parfor,
+    evlm,
   });
   rt.resetRandom(0);
   rt.resetFigures(); // cada Run do editor recomeça sem figuras (como o Worker)

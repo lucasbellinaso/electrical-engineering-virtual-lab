@@ -488,8 +488,9 @@ ou por outra função marcada, e gera:
   rápido e `asyncOnly` na depuração.
 - **Stop** durante uma otimização encerra o Worker do script e o de simulação; uma resposta atrasada do Worker de simulação encerrado
   não chega a ninguém, e a execução seguinte cria outro.
-- `simulate`/`validate` dentro de `parfor` (direto ou numa função chamada) é `parforWaits` na tradução: a iteração roda num Worker de
-  cálculo, sem o simulador da página. Pendência registrada em docs/evlm/PLANO.md (etapa 8), para uma PR própria.
+- `simulate`/`validate` dentro de `parfor` (direto ou numa função chamada) rodam no Worker da própria iteração, sem Worker
+  aninhado e com os `.evlm` citados lidos antes pela sessão (docs/SCRIPT-PARFOR.md, "Simulações .evlm"). O código da iteração é
+  gerado com `main` e as funções que simulam `async`, como no Fast Run.
 - Pausa durante uma simulação vale quando ela devolve; Stop encerra também o Worker de simulação.
 
 ## Testes

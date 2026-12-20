@@ -11,6 +11,7 @@
 import { sourceLocation, mapSourceBreakpoints, resolveSourceBreakpoints } from '../../source-map.js';
 import { prepareParfor, mergeParfor, parforError, PARFOR_LIMITS } from './parfor-data.js';
 import { executeParforTask } from './parfor-task.js';
+import { createIterationEvlm } from './parfor-simulate.js';
 import * as runtime from '../runtime/runtime.js';
 import * as translator from '../translate/translate.js';
 import * as support from '../translate/support.js';
@@ -34,12 +35,12 @@ const loadModule = (url) => import(url); // `import()` do Blob URL: só o texto 
 
 let parallelSequence = 0;
 const parallelRequests = new Map();
-async function requestParfor(text, bounds, inputs, outputs, workers = PARFOR_LIMITS.workers) {
-  const { count, plan, widths } = prepareParfor(text, bounds, inputs, outputs, workers);
+async function requestParfor(text, bounds, inputs, outputs, workers = PARFOR_LIMITS.workers, evlm = undefined) {
+  const { count, plan, widths } = prepareParfor(text, bounds, inputs, outputs, workers, evlm);
   if (!count) return outputs;
   const values = await new Promise((resolve, reject) => {
     const id = ++parallelSequence; parallelRequests.set(id, { resolve, reject });
-    rawPost({ type: 'parfor', id, text, bounds, inputs, workers, widths, lang: session.lang });
+    rawPost({ type: 'parfor', id, text, bounds, inputs, workers, widths, lang: session.lang, ...(evlm ? { evlm } : {}) });
   });
   return mergeParfor(outputs, bounds, values, plan);
 }
@@ -52,13 +53,16 @@ function requestEvlm({ op, text, values, files, path, lang }) {
     rawPost({ type: 'evlm', id, op, text, values, files, path, lang: lang || session.lang });
   });
 }
+let iterationEvlm = null;
 async function iterationTask(message) {
   try {
     rt.setWarningSink(()=>{throw parforError('warnings unsupported in parallel iteration');});
+    // simulate na iteração: o núcleo do .evlm e o simulador neste mesmo Worker (sem Worker aninhado), carregados uma vez
+    iterationEvlm ??= createIterationEvlm();
     const values = await executeParforTask(message, rt, async code => {
       const url = createBlobUrl(new Blob([code], { type: 'text/javascript' }));
       try { return await loadModule(url); } finally { revokeBlobUrl(url); }
-    });
+    }, { evlm: iterationEvlm });
     rawPost({ type: 'parfor-task-result', id: message.id, values }, [values.buffer]);
   } catch (error) {
     rawPost({ type: 'parfor-task-result', id: message.id, error: { code: error.code || 'parforFailed', params: error.params || {detail:String(error)}, message: error.message || 'iteration failed', line: error.line } });

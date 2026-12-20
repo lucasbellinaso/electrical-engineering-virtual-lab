@@ -547,8 +547,8 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
   a bit). O Worker do Fast Sim é reaproveitado entre as chamadas e o C de um `simple_c` é compilado uma vez por código.
 - **Limites:** `simulate`/`validate` são chamadas pelo nome, no script, em funções do usuário (inclusive em cadeia) e em anônimas. Por
   handle (`@simulate`) ou `feval` são erro (`asyncOnly`; `asyncHandle` na tradução do Fast Run). `ode45`, `integral`, `arrayfun` e afins
-  chamam sem esperar: uma função que simula ali é `asyncInSyncCall`, antes de qualquer simulação. Dentro de `parfor` são `parforWaits` (próxima etapa,
-  docs/evlm/PLANO.md).
+  chamam sem esperar: uma função que simula ali é `asyncInSyncCall`, antes de qualquer simulação. Dentro de `parfor` rodam no Worker da
+  própria iteração, com o mesmo resultado do `for` (docs/SCRIPT-PARFOR.md, "Simulações .evlm").
 
 - **Modelos substituíveis (`component`, `ismodel`):** `Q = component('mosfet', 'Ron', 0.05)` monta o descritor de um parâmetro de modelo
   do .evlm (docs/evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md): uma estrutura 1×1 de campos fixos, `evlm` (`'model/1'`), `source` (`catalog`,

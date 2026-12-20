@@ -129,6 +129,8 @@ const runtime = {
   evlmBadValue: (p, t) => `The value of the parameter ${q(p.name)} must be a number, a real vector or matrix, a text or true/false; it is ${t(p.type)}.`,
   evlmInvalid: (p) => `The model ${q(p.file)} cannot be simulated with these values:\n${p.detail}`,
   evlmFailed: (p) => `The simulation of ${q(p.file)} failed: ${p.detail}`,
+  parforEvlmFile: (p) => `${q(p.name)} was not sent to the parfor Workers: write the .evlm file name as text in the parfor body or in the functions it calls (for example simulate('model.evlm')).`,
+  parforSimpleC: () => 'simple_c blocks need the C compiler, which does not run inside parfor: use for for this model.',
   asyncOnly: (p) => `${q(p.name)} waits for the simulator's result and can only be called by name, in a script or a function; not through feval or a handle (@${p.name}).`,
   asyncInSyncCall: () => 'A function that calls simulate or validate cannot be used here: ode45, integral, arrayfun and the like call it without waiting. fminsearch, fminbnd and fzero wait; in Fast Run, pass the function to them directly (@f, @(x) ... or a variable of the same script or function) or use Run.',
 };
@@ -166,7 +168,6 @@ const support = {
   nameCollision: (p) => `The names ${q(p.a)} and ${q(p.b)} produce the same internal identifier; rename one of them.`,
   parforFailed: p => parforMessage(p, 'en'),
   parforUnsupported: () => 'parfor requires independent y(i) assignments, local temporaries and pure numerical functions.',
-  parforWaits: (p) => `${p.name} does not run inside parfor yet: it waits for the page's simulator. Use for, or run the simulations first and the parfor with the numbers only.`,
   unsupportedMode: (p) => `Translation mode ${q(p.mode)} is not supported by this translator ('debug' and 'fast').`,
   noSection: (p) => `There is no section (%%) at line ${p.line}.`,
   emptySelection: () => 'The selection is empty: there is nothing to run.',
