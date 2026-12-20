@@ -9,7 +9,7 @@
  * @module evlm/validate
  */
 import { parseEvlm } from './parser.js';
-import { elaborateModels, isDescriptorCall } from './resolve-models.js';
+import { elaborateModels, findCycles, isDescriptorCall } from './resolve-models.js';
 import { formatExpr } from './format.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
@@ -33,6 +33,11 @@ const MESSAGES = {
     modelPinsConflict: 'O pins= dado para {value} ({given}) é diferente do pins= do candidato em choices de {name} ({other}): use o mesmo mapeamento ou tire o pins= do valor.',
     modelPinsTarget: '{value} não tem a porta {port} (pins= de {name}). Portas: {ports}.', modelPinsTwice: 'Com o pins= de {name}, as portas {from} da interface chegam à mesma porta {port} de {value} (as que pins= não cita vão pelo mesmo nome): o mapeamento é um para um.',
     modelPinsKey: '{port} não é porta da interface {iface} de {name}. Portas da interface: {ports}.',
+    modelPortMissing: '{value} não tem as portas que a interface {iface} de {name} pede: {ports}. Use pins= para ligar a uma porta de outro nome.',
+    modelPortMismatch: 'As portas de {value} não cumprem a interface {iface} de {name} (interface / modelo): {ports}.',
+    modelPortExtra: '{value} tem portas obrigatórias que a interface {iface} de {name} não liga: {ports}.',
+    modelInterfaceNeeded: 'As portas de {value}, o padrão de {name}, dependem de parâmetros: declare interface= para dizer as portas de todo modelo escolhido.',
+    submodelCycle: 'Submodelos em ciclo: {chain}. Um modelo não pode conter a si mesmo, nem por um parâmetro de modelo.',
     unknownValue: '{name} não é parâmetro do modelo: não dá para trocar o valor.', outOfRange: '{name} = {value} está fora dos limites ({limit}).',
     wrongType: '{name} espera {expected}, mas recebeu {value}.', mixedRates: '{name} herda o período de entradas com períodos diferentes ({periods}): fica com o menor.',
     mixedRatesNotMultiple: '{name} herda o período de entradas cujos períodos não são múltiplos inteiros ({periods}): fica com o menor, e as amostras não coincidem.',
@@ -80,6 +85,11 @@ const MESSAGES = {
     modelPinsConflict: 'The pins= given for {value} ({given}) differs from the pins= of the candidate in choices of {name} ({other}): use the same mapping or drop pins= from the value.',
     modelPinsTarget: '{value} has no port {port} (pins= of {name}). Ports: {ports}.', modelPinsTwice: 'With the pins= of {name}, the interface ports {from} reach the same port {port} of {value} (those pins= does not name go by the same name): the mapping is one to one.',
     modelPinsKey: '{port} is not a port of the interface {iface} of {name}. Interface ports: {ports}.',
+    modelPortMissing: '{value} lacks the ports that the interface {iface} of {name} asks for: {ports}. Use pins= to connect to a port with another name.',
+    modelPortMismatch: 'The ports of {value} do not meet the interface {iface} of {name} (interface / model): {ports}.',
+    modelPortExtra: '{value} has required ports that the interface {iface} of {name} does not connect: {ports}.',
+    modelInterfaceNeeded: 'The ports of {value}, the default of {name}, depend on parameters: declare interface= to say the ports of every chosen model.',
+    submodelCycle: 'Submodels in a cycle: {chain}. A model cannot contain itself, not even through a model parameter.',
     unknownValue: '{name} is not a parameter of the model: its value cannot be changed.', outOfRange: '{name} = {value} is outside its limits ({limit}).',
     wrongType: '{name} expects {expected}, but got {value}.', mixedRates: '{name} inherits its period from inputs with different periods ({periods}): it takes the smallest.',
     mixedRatesNotMultiple: '{name} inherits its period from inputs whose periods are not whole multiples ({periods}): it takes the smallest, and the samples do not coincide.',
@@ -127,6 +137,11 @@ const MESSAGES = {
     modelPinsConflict: 'El pins= dado para {value} ({given}) es distinto del pins= del candidato en choices de {name} ({other}): use el mismo mapeo o quite el pins= del valor.',
     modelPinsTarget: '{value} no tiene el puerto {port} (pins= de {name}). Puertos: {ports}.', modelPinsTwice: 'Con el pins= de {name}, los puertos {from} de la interfaz llegan al mismo puerto {port} de {value} (los que pins= no cita van por el mismo nombre): el mapeo es uno a uno.',
     modelPinsKey: '{port} no es un puerto de la interfaz {iface} de {name}. Puertos de la interfaz: {ports}.',
+    modelPortMissing: '{value} no tiene los puertos que pide la interfaz {iface} de {name}: {ports}. Use pins= para conectar a un puerto de otro nombre.',
+    modelPortMismatch: 'Los puertos de {value} no cumplen la interfaz {iface} de {name} (interfaz / modelo): {ports}.',
+    modelPortExtra: '{value} tiene puertos obligatorios que la interfaz {iface} de {name} no conecta: {ports}.',
+    modelInterfaceNeeded: 'Los puertos de {value}, el predeterminado de {name}, dependen de parámetros: declare interface= para indicar los puertos de todo modelo elegido.',
+    submodelCycle: 'Submodelos en ciclo: {chain}. Un modelo no puede contenerse a sí mismo, ni por un parámetro de modelo.',
     unknownValue: '{name} no es un parámetro del modelo: no se puede cambiar su valor.', outOfRange: '{name} = {value} está fuera de sus límites ({limit}).',
     wrongType: '{name} espera {expected}, pero recibió {value}.', mixedRates: '{name} hereda el período de entradas con períodos distintos ({periods}): toma el menor.',
     mixedRatesNotMultiple: '{name} hereda el período de entradas cuyos períodos no son múltiplos enteros ({periods}): toma el menor, y las muestras no coinciden.',
@@ -170,7 +185,7 @@ const CODE = {
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117',
   systemTop: 'E102', notPositive: 'E117', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
-  modelSourceLater: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
+  modelSourceLater: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
 };
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
@@ -309,7 +324,8 @@ export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {} 
   };
   if (tree.model && !tree.errors.some((e) => e.code === 'E113')) {
     // modelos substituíveis: as instâncias de um parâmetro de modelo passam a chamar o modelo escolhido (resolve-models.js)
-    elaborateModels(tree, { values, add });
+    elaborateModels(tree, { values, add, engine });
+    findCycles(tree, add);
     new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang, values }).run();
   }
   issues.sort((a, b) => a.line - b.line || a.col - b.col);

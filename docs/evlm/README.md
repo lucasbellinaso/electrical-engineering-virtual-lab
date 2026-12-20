@@ -202,7 +202,12 @@ end
   finitos, ou `{expr: 'Rl*2'}`, uma expressão do .evlm (lida, nunca executada como código); qualquer outra coisa é E119 com o lugar
   (`params.R`). `evlm.validate` devolve o descritor escolhido nessa mesma forma, pronto para voltar como entrada.
 - O mapeamento efetivo é um para um: as portas que `pins=` não cita vão pelo mesmo nome, então `pins={p: n}` num modelo com `p` e `n`
-  é erro (as portas `p` e `n` da interface chegariam ao mesmo `n`); `pins={p: n, n: p}` é uma permutação válida. Erros do parâmetro de modelo têm o código E119. Proposta e etapas: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
+  é erro (as portas `p` e `n` da interface chegariam ao mesmo `n`); `pins={p: n, n: p}` é uma permutação válida.
+- **Contrato de portas:** cada porta da interface (a de `interface=` ou, sem ela, a do modelo padrão) chega a uma porta do modelo
+  escolhido com o mesmo domínio e direção, o mesmo `size`, o mesmo `type` e a mesma `representation`; uma porta obrigatória do modelo
+  que a interface não liga é erro, e uma saída ou porta com `when=` a mais é aceita. O padrão e cada candidato de `choices` são
+  conferidos mesmo sem ser escolhidos. Quando as portas do padrão dependem de uma conta (`size=2*k`), o validador pede `interface=`.
+- **Ciclos:** um submodelo que contém a si mesmo, direto ou por um parâmetro de modelo, é erro E120 com a cadeia (`a1 > M: a1`). Erros do parâmetro de modelo têm o código E119. Proposta e etapas: [PROPOSTA-MODELOS-SUBSTITUIVEIS.md](PROPOSTA-MODELOS-SUBSTITUIVEIS.md).
 
 ### `states` e `probes`
 ```

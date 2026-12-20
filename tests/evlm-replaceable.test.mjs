@@ -384,3 +384,118 @@ test('ida e volta pela AI Connection: o descritor devolvido volta como entrada s
   assert.deepEqual(asText.value.params.R, { expr: "'2'", value: '2' }, "o texto '2' não vira o número 2");
   assert.equal(asText.descriptor.params.R, '2');
 });
+
+/* ------------------------------------------------------------- etapa B ------------------------------------------------------------- */
+const errsOf = (text, values = {}) => validateEvlm(text, { values, lang: 'pt-BR' }).problems.filter((p) => p.severity === 'error');
+const hasErr = (text, values, code, re) => {
+  const e = errsOf(text, values);
+  assert.ok(e.some((p) => p.code === code && re.test(p.message)), `${code} ${re}: ${JSON.stringify(e.map((p) => `${p.code}@${p.line} ${p.message}`))}`);
+};
+// uma chave escrita como submodelo, para variar as portas
+const CHAVE = (ports, body = '', name = 'chave_x') => `
+  model ${name}
+    ports
+${ports.map((x) => `      ${x}`).join('\n')}
+    end
+    netlist
+      S1 = switch(p=p, n=n, g=g)${body}
+    end
+  end`;
+
+test('contrato de portas: domínio, direção, size, portas que faltam e portas obrigatórias a mais', () => {
+  const all = "[component('mosfet', pins={p: d, n: s}), component('igbt', pins={p: c, n: e}), component(chave_x)]";
+  const sw = (value, extra = '') => [SWITCHES(undefined, extra ? all : undefined).replace('  model PowerSwitch', `${extra}\n  model PowerSwitch`), { SwitchModel: value }];
+  // o resistor não tem o comando g
+  hasErr(...sw({ source: 'catalog', ref: 'resistor', pins: { p: 'p', n: 'n' } }), 'E119', /resistor não tem as portas que a interface PowerSwitch de SwitchModel pede: g/);
+  // g como saída em vez de entrada
+  hasErr(...sw({ source: 'local', ref: 'chave_x' }, CHAVE(['p = electrical()', 'n = electrical()', 'g = output()'])), 'E119', /g: input\(\) \/ output\(\)/);
+  // p trifásico (size=3) contra o p escalar da interface
+  hasErr(...sw({ source: 'local', ref: 'chave_x' }, CHAVE(['p = electrical(size=3)', 'n = electrical()', 'g = input()'])), 'E119', /p: electrical\(\) \/ electrical\(size=3\)/);
+  // p mecânico
+  hasErr(...sw({ source: 'local', ref: 'chave_x' }, CHAVE(['p = mechanical()', 'n = electrical()', 'g = input()'])), 'E119', /p: electrical\(\) \/ mechanical\(\)/);
+  // uma porta obrigatória a mais (t elétrica) que a interface não liga; uma saída a mais é opcional e passa
+  hasErr(...sw({ source: 'local', ref: 'chave_x' }, CHAVE(['p = electrical()', 'n = electrical()', 'g = input()', 't = electrical()'])), 'E119', /portas obrigatórias que a interface PowerSwitch de SwitchModel não liga: t/);
+  const [okText, okValues] = sw({ source: 'local', ref: 'chave_x' }, CHAVE(['p = electrical()', 'n = electrical()', 'g = input()', 'st = output()'], '\n      K1 = constant(y=st, value=1)'));
+  assert.deepEqual(errsOf(okText, okValues).map((p) => `${p.code} ${p.message}`), []);
+  // o mapeamento aparece na mensagem: p -> d chegou, mas o IGBT não tem s
+  hasErr(...sw({ source: 'catalog', ref: 'igbt', pins: { p: 'c', n: 's' } }), 'E119', /igbt não tem a porta s/);
+});
+
+test('contrato: o padrão e cada candidato de choices são conferidos; sem interface=, ela vem do padrão', () => {
+  // um candidato que não cumpre a interface dá erro na linha dele, mesmo sem ser escolhido
+  hasErr(SWITCHES(undefined, "[component('mosfet', pins={p: d, n: s}), component('resistor')]"), {}, 'E119', /resistor não tem as portas que a interface PowerSwitch de SwitchModel pede: g/);
+  // sem interface=: a interface é a do resistor padrão (p, n); um capacitor cumpre, um MOSFET sem pins= não
+  assert.deepEqual(problems(REPLACEABLE(), { Load: { source: 'catalog', ref: 'capacitor', params: { C: 1e-6 } } }), []);
+  hasErr(REPLACEABLE(), { Load: { source: 'catalog', ref: 'mosfet' } }, 'E119', /mosfet não tem as portas que a interface resistor de Load pede: p, n/);
+  hasErr(REPLACEABLE(), { Load: { source: 'catalog', ref: 'mosfet' } }, 'E119', /mosfet tem portas obrigatórias que a interface resistor de Load não liga: d, s, g/);
+  // com o pins= do padrão, a interface tem os nomes da interface (p, n), não os do MOSFET
+  assert.deepEqual(errsOf(SWITCHES().replace(', interface=PowerSwitch', ''), { SwitchModel: { source: 'catalog', ref: 'igbt', params: { Vce0: 1.2 } } }).map((p) => p.code), []);
+});
+
+test('size= que depende de parâmetro: o literal do descritor decide; sem como saber, o validador pede interface=', () => {
+  const VAR = `
+  model carga_n
+    parameters
+      N = param(1)
+    end
+    ports
+      p = electrical(size=N)
+      n = electrical()
+    end
+    netlist
+      R1 = resistor(p=p, n=n, R=1)
+    end
+  end`;
+  const PN = `
+  model PN
+    ports
+      p = electrical()
+      n = electrical()
+    end
+  end`;
+  const text = (dflt, iface = ', interface=PN') => CIRCUIT('Z1 = Load(p=c, n=gnd)', VAR + PN, `\n    Load = param(${dflt}${iface})`);
+  assert.deepEqual(problems(text('component(carga_n)')), []);
+  hasErr(text('component(carga_n, N=3)'), {}, 'E119', /p: electrical\(\) \/ electrical\(size=3\)/);
+  // N vem de uma conta: sem interface=, e com outro modelo escolhido, falta dizer as portas
+  const calc = (v) => CIRCUIT('Z1 = Load(p=c, n=gnd)', VAR.replace('N = param(1)', 'N = param(k)\n      k = param(1)'), "\n    Load = param(component(carga_n))").replace('N = param(k)', 'N = param(2*k)');
+  hasErr(calc(), { Load: { source: 'catalog', ref: 'resistor', params: { R: 1 } } }, 'E119', /dependem de parâmetros: declare interface=/);
+  assert.ok(!errsOf(calc(), {}).some((p) => /interface=/.test(p.message)), 'o padrão sozinho não precisa de interface=');
+});
+
+test('ciclos de submodelos: direto, por um parâmetro de modelo e indireto, com a cadeia inteira; um diamante não é ciclo', () => {
+  const T = (subs) => `evlm 1
+model top
+  netlist
+    G = ground(p=gnd)
+    V1 = vdc(p=a, n=gnd, V=1)
+    X1 = a1(p=a, n=gnd)
+  end
+${subs}
+end
+`;
+  const SUB = (name, body, params = '') => `  model ${name}${params ? `\n    parameters\n      ${params}\n    end` : ''}
+    ports
+      p = electrical()
+      n = electrical()
+    end
+    netlist
+      ${body}
+    end
+  end`;
+  hasErr(T(SUB('a1', 'Y = a1(p=p, n=n)')), {}, 'E120', /Submodelos em ciclo: a1 > a1\./);
+  hasErr(T(SUB('a1', 'Y = M(p=p, n=n)', 'M = param(component(a1))')), {}, 'E120', /a1 > M: a1/);
+  hasErr(T(SUB('a1', 'Y = b1(p=p, n=n)') + '\n' + SUB('b1', 'Y = M(p=p, n=n)', "M = param(component('#a1'))")), {}, 'E120', /a1 > b1 > M: a1/);
+  // o mesmo submodelo usado duas vezes por caminhos diferentes não é ciclo
+  const diamond = T(SUB('a1', 'Y = b1(p=p, n=m)\n      Z = c1(p=m, n=n)') + '\n' + SUB('b1', 'R1 = resistor(p=p, n=n, R=1)') + '\n' + SUB('c1', 'Y = b1(p=p, n=n)'));
+  assert.deepEqual(errsOf(diamond).map((p) => p.code), []);
+  // o ciclo não deixa simular (antes, só o motor percebia, ao rodar)
+  assert.equal(validateEvlm(T(SUB('a1', 'Y = a1(p=p, n=n)'))).canSimulate, false);
+});
+
+test('mensagens da etapa B nos três idiomas', () => {
+  for (const kind of ['modelPortMissing', 'modelPortMismatch', 'modelPortExtra', 'modelInterfaceNeeded', 'submodelCycle']) {
+    const texts = ['pt-BR', 'en', 'es'].map((l) => validateMessage(kind, { name: 'Load', value: 'x', iface: 'PN', ports: 'p', chain: 'a > a' }, l));
+    assert.ok(texts.every((t) => t && t !== kind && !t.includes('{')), kind);
+    assert.equal(new Set(texts).size, 3, kind);
+  }
+});
