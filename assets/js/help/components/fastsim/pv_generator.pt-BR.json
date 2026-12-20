@@ -4,7 +4,7 @@
   "type": "pv_generator",
   "lang": "pt-BR",
   "status": "draft-for-review",
-  "title": "Gerador fotovoltaico (módulo ou arranjo)",
+  "title": "Arranjo fotovoltaico (módulo ou arranjo de módulos)",
   "summary": "Módulo ou arranjo fotovoltaico de $N_s$ módulos em série e $N_p$ ramos em paralelo, com os mesmos dados de catálogo e os mesmos dois modelos do aplicativo de painel fotovoltaico: um diodo com ajuste De Soto ou as equações IEC 62891 fornecidas. O terminal $p$ (em cima) fornece corrente ao circuito. Irradiância e temperatura da célula são parâmetros ou entradas de sinal.",
   "selector": {
     "kind": "family",

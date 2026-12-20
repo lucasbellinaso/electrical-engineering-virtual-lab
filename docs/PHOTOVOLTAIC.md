@@ -20,7 +20,7 @@ O segundo modelo usa as expressões fornecidas pelo usuário para corrente, tens
 
 ## Componente do Fast Sim
 
-O gerador fotovoltaico do Fast Sim (`pv_generator`, categoria Geradores e máquinas; [FAST-SIM.md](FAST-SIM.md)) usa os mesmos dados de catálogo, os mesmos dois modelos e o mesmo código, que vive em `assets/js/core/photovoltaic.js` (o aplicativo o reexporta de `simulators/renewable-energy/photovoltaic/model.js`). O componente acrescenta a corrente em qualquer tensão (reversa e acima de Voc), o arranjo por `Ns` e `Np` e a escolha entre irradiância e temperatura como parâmetros ou como entradas de sinal. As limitações de cima valem também para ele.
+O arranjo fotovoltaico do Fast Sim (`pv_generator`, categoria Geradores e máquinas; [FAST-SIM.md](FAST-SIM.md)) usa os mesmos dados de catálogo, os mesmos dois modelos e o mesmo código, que vive em `assets/js/core/photovoltaic.js` (o aplicativo o reexporta de `simulators/renewable-energy/photovoltaic/model.js`). O componente acrescenta a corrente em qualquer tensão (reversa e acima de Voc), o arranjo por `Ns` e `Np` e a escolha entre irradiância e temperatura como parâmetros ou como entradas de sinal. As limitações de cima valem também para ele.
 
 ### Terminal em qualquer tensão (Fast Sim)
 

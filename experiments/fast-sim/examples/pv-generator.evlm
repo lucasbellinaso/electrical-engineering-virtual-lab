@@ -1,9 +1,9 @@
 evlm 1
 model pv_generator_cloud
   title = text(
-    en='Photovoltaic generator under a passing cloud',
-    pt_BR='Gerador fotovoltaico sob uma nuvem passageira',
-    es='Generador fotovoltaico bajo una nube pasajera',
+    en='Photovoltaic array under a passing cloud',
+    pt_BR='Arranjo fotovoltaico sob uma nuvem passageira',
+    es='Arreglo fotovoltaico bajo una nube pasajera',
   )
   description = text(
     en='A photovoltaic module (one-diode De Soto model, the same data and equations as the photovoltaic app) feeds a resistor. Irradiance drops from 1000 to 300 W/m² at 10 ms while the cell temperature stays at 45 °C; the voltage, current and power follow the I-V curve of each condition.',

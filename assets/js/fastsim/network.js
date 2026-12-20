@@ -464,7 +464,11 @@ export function createNetwork(spec) {
     sealed = true;
     const cacheLimit = Math.max(1, opts.cacheLimit ?? 4096);
     const maxSwitchIter = Math.max(1, opts.maxSwitchIter ?? 8);
-    const CAREFUL_FROM = 4, CAREFUL_MAX = 1500, CYCLE_TOL = opts.cycleTol ?? 1e-3;
+    // Localização do cruzamento de segmento dos NR algébricos: por padrão só em redes com diodos (opção `localizeNR`), onde a comutação antecipada do NR muda também o
+    // estado do diodo no trecho; sem diodos mantém-se o comportamento por passo inteiro (e a recuperação por divisão ao meio) dos testes existentes.
+    const locateNR = nNR > 0 && (opts.localizeNR ?? ndio > 0);
+    const NR_CUTS = 8, NR_CUT_SLOPE = 0.25;   // máximo de divisões por cruzamento de segmento de NR algébrico em um mesmo trecho
+    const CAREFUL_FROM = 4, CAREFUL_MAX = 1500, CYCLE_TOL = opts.cycleTol ?? 1e-6;
     const tolI = opts.diodeTolI ?? 1e-12, tolV = opts.diodeTolV ?? 1e-9;
     const ny = outputs.length, nb = nu + 1;
     // Produto Ad·x + Bd·[u;1] em WebAssembly quando initKernels() ativou o módulo (core/wasm-kernels.js); resultado idêntico
@@ -521,8 +525,10 @@ export function createNetwork(spec) {
     // One context for the whole configuration (diode states + every NR segment), shared by the two checks of the loop: phase 0 (start of the interval: diode
     // conditions at y0, the NR segments are frozen there) and phase 1 (end of the interval / output: NR segments at y1). `seen[phase]` holds the configurations
     // already visited by that check; `res` holds, per configuration, the residual measured by each check. A repeated configuration means a cycle.
-    const care = { seen: [new Set(), new Set()], res: new Map(), acc: [false, false] };
-    const resetCareful = () => { care.seen[0].clear(); care.seen[1].clear(); care.res.clear(); care.acc[0] = care.acc[1] = false; };
+    // `need` = checks that apply in the loop that owns the context (bit 0: start check, bit 1: end check); a configuration is only valid once EVERY applicable check was
+    // evaluated on it (a residual that was never measured is unknown, not zero).
+    const care = { seen: [new Set(), new Set()], res: new Map(), acc: [false, false], need: 3 };
+    const resetCareful = (need) => { care.seen[0].clear(); care.seen[1].clear(); care.res.clear(); care.acc[0] = care.acc[1] = false; care.need = need; };
     /** Violation of the constitutive equation of an NR whose active segment is `cur` while the voltage v belongs to `target`: the LARGER of two dimensionless
      *  measures. The current residual (gap between the active line and the curve at v, relative to 1 + |curve|) alone is blind where the curve is flat (the IEC
      *  region far from Voc: a tiny current gap is a large voltage error); the distance of v to the boundary vertex it would have to cross (relative to the table
@@ -533,7 +539,7 @@ export function createNetwork(spec) {
       const line = tb.slope[cur] * v + tb.off[cur], curve = tb.slope[target] * v + tb.off[target];
       const sc = Math.max(Math.abs(tb.y[0]), Math.abs(tb.y[tb.y.length - 1]), Math.abs(curve), 1e-12), res = Math.abs(line - curve) / sc;   // relative to the scale of the table, not to a fixed 1 A
       const vx = target > cur ? tb.x[cur + 1] : tb.x[cur], span = tb.x[tb.x.length - 1] - tb.x[0];
-      return Math.max(res, span > 0 ? 10 * Math.abs(v - vx) / span : Infinity);
+      return Math.max(res, span > 0 ? 0.01 * Math.abs(v - vx) / span : Infinity);
     };
     function flipNR(y, apply, single = false) {
       let flips = 0;
@@ -558,22 +564,30 @@ export function createNetwork(spec) {
       }
       return w;
     }
-    /** One careful exchange (phase 0: one diode; phase 1: one NR segment, toward the neighbour). Returns the number of changes: 0 = consistent. A repeated
-     *  configuration is a cycle (for example a solution at a vertex of the curve, inconsistent for both neighbouring states): the configuration of the cycle with the
-     *  smallest violation (worst of both checks) is restored and accepted only if that violation is within CYCLE_TOL; otherwise the search goes on until the
-     *  iteration limit and the caller raises the convergence error. */
+    /** One careful exchange (phase 0: one diode; phase 1: one NR segment, toward the neighbour). Returns the number of changes (0 = consistent), or a negative code
+     *  when the configuration cycles and no configuration of the cycle is valid: -1 = the start of the interval is consistent in some configuration of the cycle and the
+     *  contradiction comes from the end of it (the interval is too long: the caller raises a convergence error that `recoverySplits` answers by subdividing),
+     *  -2 = the contradiction is at the start (nothing to subdivide). A repeated configuration is a cycle (for example a solution at a vertex of the curve): the
+     *  configuration of the cycle with the smallest violation is accepted only if EVERY applicable check was evaluated on it and its worst violation is within CYCLE_TOL. */
     function carefulStep(y, apply, phase) {
       if (!apply) return (phase === 0 ? flipDiodes(y, false, false) : 0) + (phase === 1 ? flipNR(y, false) : 0);
       if (care.acc[phase]) { care.acc[phase] = false; return 0; }
       const key = `${diodeStates.join('')}|${segState.join(',')}`;
       let e = care.res.get(key);
-      if (!e) care.res.set(key, e = { w: [0, 0], d: diodeStates.slice(), s: segState.slice() });
+      if (!e) care.res.set(key, e = { w: [NaN, NaN], d: diodeStates.slice(), s: segState.slice() });
       e.w[phase] = configResidual(y, phase);
       if (care.seen[phase].has(key)) {
-        let b = null, bw = Infinity;
-        for (const c of care.res.values()) { const m = Math.max(c.w[0], c.w[1]); if (m < bw) { bw = m; b = c; } }
+        const known = (c) => ((care.need & 1) === 0 || !Number.isNaN(c.w[0])) && ((care.need & 2) === 0 || !Number.isNaN(c.w[1]));
+        let b = null, bw = Infinity, startOk = false;
+        for (const c of care.res.values()) {
+          if (!Number.isNaN(c.w[0]) && c.w[0] <= CYCLE_TOL) startOk = true;
+          if (!known(c)) continue;
+          const m = Math.max((care.need & 1) ? c.w[0] : 0, (care.need & 2) ? c.w[1] : 0);
+          if (m < bw) { bw = m; b = c; }
+        }
         if (b && bw <= CYCLE_TOL) { diodeStates.set(b.d); segState.set(b.s); care.acc[0] = care.acc[1] = true; return 1; }   // re-evaluate the topology with the accepted configuration
-        care.seen[phase].clear(); care.res.clear();
+        care.seen[0].clear(); care.seen[1].clear(); care.res.clear();
+        return startOk ? -1 : -2;
       }
       care.seen[phase].add(key);
       return phase === 0 ? flipDiodes(y, true, false, true) : flipNR(y, true, true);
@@ -693,7 +707,7 @@ export function createNetwork(spec) {
       xs.set(x);
       if (nss) selectStateSegs(xs);
       if (locate) for (let k = 0; k < ndio; k++) if (dForce[k] >= 0) { diodeStates[k] = dForce[k]; dForce[k] = -1; }   // diodo que cruzou zero no trecho anterior
-      let mm = m, itTot = 0, t, ad, bd, detNL = detect && nss > 0, detD = detect && locate, again = false;
+      let mm = m, itTot = 0, t, ad, bd, detNL = detect && nss > 0, detD = detect && locate, again = false, nrCuts = detect && locateNR ? 0 : NR_CUTS;
       for (;;) {
         let it = 0;
         const h = dt * mm / nq;
@@ -706,10 +720,12 @@ export function createNetwork(spec) {
           if (ndio || hook) {
             // After CAREFUL_FROM iterations the diode / NR state is solved jointly, one change per iteration in a fixed order (diodes, then NR segments): the
             // least-index exchange rule of principal pivoting, which terminates for monotone networks where simultaneous changes cycle.
-            if (it === CAREFUL_FROM + 1) resetCareful();
+            if (it === CAREFUL_FROM + 1) resetCareful(3);
             const careful = it > CAREFUL_FROM && nNR > 0, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
             if (hookAll || careful) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
-            if (careful ? carefulStep(y0, it < lim, 0) : ndio && flipDiodes(y0, it < lim, false)) {
+            const cr = careful ? carefulStep(y0, it < lim, 0) : ndio && flipDiodes(y0, it < lim, false);
+            if (cr < 0) throw convergenceError(`ciclo de configuração no subpasso t=${dt * start / nq} s`, cr === -1 ? dt * (start + mm) / nq : dt * start / nq);
+            if (cr) {
               if (it >= lim) throw convergenceError(`início do subpasso t=${dt * start / nq} s`, dt * start / nq);
               continue;
             }
@@ -754,11 +770,33 @@ export function createNetwork(spec) {
             }
             if (m1 > 0) { mm = m1; detD = false; again = true; segSt.diodeSplits++; break; }
           }
+          // Segment crossing of an algebraic NR (its voltage is not a state): the interval is cut where the voltage reaches the vertex (linear interpolation between the
+          // start and end voltages, as for the NL/NC state segments) instead of using the end segment for the whole interval, which switched it early by up to a step.
+          if (nrCuts < NR_CUTS && flipNR(y1, false)) {
+            evalOut(t, xs, u, y0);
+            let fmin = Infinity;
+            for (let k = 0; k < nNR; k++) {
+              const r = nrOut[k], cur = segState[r.si], target = locateSegment(r.tbl, y1[r.volt], cur);
+              if (target === cur || locateSegment(r.tbl, y0[r.volt], cur) !== cur) continue;
+              // only a vertex where the slope changes enough to matter: between nearly collinear segments (a finely sampled smooth curve) an early or late switch is
+              // below the table's own interpolation error and a cut would only add sub-intervals (and matrix exponentials)
+              const s1 = r.tbl.slope[cur], s2 = r.tbl.slope[target];
+              if (Math.abs(s2 - s1) <= NR_CUT_SLOPE * Math.max(Math.abs(s1), Math.abs(s2))) continue;
+              const bp = r.tbl.x[target > cur ? cur + 1 : cur], f = (bp - y0[r.volt]) / (y1[r.volt] - y0[r.volt]);
+              if (f > 0 && f < fmin) fmin = f;
+            }
+            if (fmin < 1) {
+              const m1 = Math.max(splitQ, Math.round(fmin * mm / splitQ) * splitQ);
+              if (m1 < mm) { mm = m1; nrCuts++; again = true; segSt.splits++; if (precise) { dForce.fill(-1); detD = locate; } break; }
+            }
+          }
           // The diode state was consistent at the beginning. Any subsequent
           // crossing left after event localization belongs to the next interval.
-          { if (it === CAREFUL_FROM + 1) resetCareful();
+          { if (it === CAREFUL_FROM + 1 && !(ndio || hook)) resetCareful(2);
             const careful = it > CAREFUL_FROM, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
-            if (!nNR || !(careful ? carefulStep(y1, it < lim, 1) : flipNR(y1, it < lim))) break;
+            const cr = !nNR ? 0 : careful ? carefulStep(y1, it < lim, 1) : flipNR(y1, it < lim);
+            if (cr < 0) throw convergenceError(`ciclo de configuração no subpasso t=${dt * (start + mm) / nq} s`, cr === -1 ? dt * (start + mm) / nq : dt * start / nq);
+            if (!cr) break;
             if (it >= lim) throw convergenceError(`fim do subpasso t=${dt * (start + mm) / nq} s`, dt * (start + mm) / nq); }
         }
         itTot += it;
@@ -1008,10 +1046,12 @@ export function createNetwork(spec) {
           t = lookup();
           // consistência no início do passo (x conhecido): detecta diodos que devem comutar numa transição rígida
           if (ndio) {
-            if (it === CAREFUL_FROM + 1) resetCareful();
+            if (it === CAREFUL_FROM + 1) resetCareful(3);
             const careful = it > CAREFUL_FROM && nNR > 0, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
             if (careful) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
-            if (careful ? carefulStep(y0, it < lim, 0) : flipDiodes(y0, it < lim, false)) {
+            const cr = careful ? carefulStep(y0, it < lim, 0) : flipDiodes(y0, it < lim, false);
+            if (cr < 0) throw convergenceError('ciclo de configuração no passo', cr === -1 ? dt : 0);
+            if (cr) {
               if (it >= lim) throw convergenceError('início do passo');
               continue;
             }
@@ -1029,9 +1069,11 @@ export function createNetwork(spec) {
           // consistência no fim do passo
           // Without event localization the diode transition is sampled at the
           // next boundary. Retrying with its end state can invalidate the start.
-          { if (it === CAREFUL_FROM + 1) resetCareful();
+          { if (it === CAREFUL_FROM + 1 && !ndio) resetCareful(2);
             const careful = it > CAREFUL_FROM, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
-            if (!nNR || !(careful ? carefulStep(ys, it < lim, 1) : flipNR(ys, it < lim))) break;
+            const cr = !nNR ? 0 : careful ? carefulStep(ys, it < lim, 1) : flipNR(ys, it < lim);
+            if (cr < 0) throw convergenceError('ciclo de configuração no passo', cr === -1 ? dt : 0);
+            if (!cr) break;
             if (it >= lim) throw convergenceError('fim do passo', dt); }
         }
         if (hook) { if (hookAll) evalOut(t, xs, u, y0); else if (!ndio) evalRows(t, xs, u, y0); hook(dt, y0, ys, swNorm, 0); }
@@ -1154,9 +1196,11 @@ export function createNetwork(spec) {
           if (nss) selectStateSegs(x);
           for (let it = 1; ; it++) {
             evalOut(lookup(), x, u, out);
-          { if (it === CAREFUL_FROM + 1) resetCareful();
+          { if (it === CAREFUL_FROM + 1) resetCareful(2);
             const careful = it > CAREFUL_FROM, lim = careful ? Math.max(maxSwitchIter, CAREFUL_MAX) : maxSwitchIter;
-            if (!nNR || !(careful ? carefulStep(out, it < lim, 1) : flipNR(out, it < lim))) break;
+            const cr = !nNR ? 0 : careful ? carefulStep(out, it < lim, 1) : flipNR(out, it < lim);
+            if (cr < 0) throw convergenceError('ciclo de configuração na saída');
+            if (!cr) break;
             if (it >= lim) throw convergenceError('saída'); }
           }
           return out;

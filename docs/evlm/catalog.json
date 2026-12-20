@@ -7350,9 +7350,9 @@
    "palette": true,
    "prefix": "PV",
    "name": {
-    "pt-BR": "Gerador fotovoltaico",
-    "en": "Photovoltaic generator",
-    "es": "Generador fotovoltaico"
+    "pt-BR": "Arranjo fotovoltaico",
+    "en": "Photovoltaic Array",
+    "es": "Arreglo fotovoltaico"
    },
    "ports": [
     {
@@ -7494,9 +7494,9 @@
    "palette": false,
    "prefix": "PV",
    "name": {
-    "pt-BR": "Gerador fotovoltaico (entradas G e T)",
-    "en": "Photovoltaic generator (inputs G and T)",
-    "es": "Generador fotovoltaico (entradas G y T)"
+    "pt-BR": "Arranjo fotovoltaico (entradas G e T)",
+    "en": "Photovoltaic Array (inputs G and T)",
+    "es": "Arreglo fotovoltaico (entradas G y T)"
    },
    "ports": [
     {
