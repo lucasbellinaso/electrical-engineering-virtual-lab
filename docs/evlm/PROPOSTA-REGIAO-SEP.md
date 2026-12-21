@@ -1,0 +1,113 @@
+# Proposta de Região SEP no Canvas
+
+**Estado da proposta.** Documento para revisão, sem alteração da linguagem ou do motor. A [base de referência](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/tree/ff1c0ad58fa1614f85a3ba3e71f14ae7ca13a37c) já reconhece portas e configurações [fasoriais](FASORIAL.md) no leitor, no validador e na representação intermediária. Os solucionadores SEP, a região gráfica e a troca de domínio descritos aqui são entregas futuras.
+
+## 1. Um unifilar para vários estudos
+
+O usuário insere uma **Região SEP** redimensionável no Canvas, desenha barras, linhas, transformadores, fontes, cargas e faltas e escolhe como resolver essa rede. No mesmo desenho, pode calcular o fluxo de potência, estudar uma falta em componentes simétricas, conferir o resultado em ABC e investigar o transitório instantâneo com diferentes ângulos de incidência.
+
+A região organiza o unifilar e fornece configurações comuns. A conectividade e as portas determinam as redes físicas. Uma zona de tensão é um conjunto de barras com a mesma base elétrica. Um submodelo organiza e reutiliza componentes. Os três conceitos têm identidades independentes.
+
+| Escopo | Configuração proposta |
+| --- | --- |
+| Simulação | Intervalo, eventos, gravação e sincronização geral |
+| Domínio | Passo elétrico EMT, intervalo de atualização RMS e opções de integração. Preservar as configurações mecânicas e térmicas existentes. |
+| Região SEP | Modo de solução, representação da rede, frequência nominal, potência-base, barra e tensão-base iniciais, unidades padrão e inicialização |
+| Ilha elétrica | Referência angular e condições para resolver o balanço de potência |
+| Zona de tensão | Bases de tensão, corrente e impedância, origem da base e eventual escolha manual |
+| Componente | Dados de placa, unidades por parâmetro, ligação, implementação e medições |
+
+Duas regiões independentes podem operar a 50 e 60 Hz ou com potências-base distintas. Ambas herdam a temporização do respectivo domínio. Um cálculo estacionário não exige passo temporal. A primeira versão não introduz um relógio por retângulo. Manter o [Fast Sim](../FAST-SIM.md) convencional disponível fora das regiões, inclusive para circuitos EMT sem unifilar.
+
+## 2. Operação no editor
+
+1. Inserir a região pela biblioteca. Exibir no cabeçalho nome, modo, representação, frequência e potência-base. Ao desenhar dentro dela, oferecer a biblioteca SEP, com símbolos unifilares e propriedades adequadas ao estudo.
+2. Abrir as propriedades pela borda ou pelo cabeçalho. Escolher modo, representação, análise, unidades e inicialização. Mostrar o passo herdado com acesso às configurações do domínio.
+3. Ao inserir um componente, registrar sua região pelo identificador. Mover a região desloca seus membros. Redimensionar a borda não transfere componentes. Ao arrastar entre regiões, mostrar o destino e as incompatibilidades antes de confirmar a transferência. Permitir desfazer. Em sobreposição, exigir destino inequívoco.
+4. Oferecer recolhimento com terminais externos, destaque opcional de zonas, valores nas barras e consulta das bases e de sua origem. Identificar zonas por texto além da cor. Uma linha que cruza a borda graficamente não muda de domínio.
+5. Ao alterar o modo, listar por instância os dados faltantes e as portas externas afetadas. Aplicar a mudança somente após validar o conjunto. Preservar os dados exclusivos dos demais modos, posições, conexões, identificadores e configurações de medição.
+
+## 3. Modo de solução, representação e medição
+
+| Modo | Representações propostas | Exemplo de estudo |
+| --- | --- | --- |
+| Temporal EMT | Monofásica ou trifásica ABC | Corrente instantânea, chaveamento, componente contínua de falta |
+| Fasorial estacionário | Monofásica, positiva, ABC ou 012 | Regime senoidal, fluxo de potência e curto-circuito |
+| Fasorial dinâmico RMS | Positiva inicialmente, depois ABC e 012 | Evolução de fasores, máquinas, controles e proteções |
+
+Selecionar análise e método dentro das opções capazes de resolver o modelo. Um fluxo equilibrado em sequência positiva não representa uma falta fase-terra. Impedir a combinação com uma mensagem que indique ABC ou 012. Exibir a indisponibilidade de funções ainda sem implementação.
+
+Uma porta EMT trifásica usa `electrical(size=3)`. Para fasores, preservar `phasor()`, `phasor(size=3, representation='abc')` e `phasor(size=3, representation='012')`. A dimensão sozinha não define a representação. Manter as portas individuais `zero` e `negative` da EVLM. O modo monofásico fasorial precisa distinguir uma fase física de um equivalente de sequência positiva, inclusive nas bases. Definir essa extensão antes de expor o modo.
+
+Os medidores podem exibir SI ou pu, graus ou radianos, forma polar ou retangular, ABC ou 012, respeitando a informação disponível. Um medidor EMT que estima fasores deve declarar frequência de referência, janela, atraso e instante de validade. Identificar explicitamente a hipótese de equilíbrio ao reconstruir ABC de uma sequência positiva.
+
+### Transformação e potência
+
+Usar a convenção RMS e corrente entrando no componente de [FASORIAL.md](FASORIAL.md). Para a ordem ABC, com a = exp(j·2π/3), adotar a transformação de Fortescue na ordem **zero, positiva, negativa**.
+
+```text
+X0 = (Xa + Xb + Xc) / 3
+X1 = (Xa + a Xb + a² Xc) / 3
+X2 = (Xa + a² Xb + a Xc) / 3
+
+Xa = X0 + X1 + X2
+Xb = X0 + a² X1 + a X2
+Xc = X0 + a X1 + a² X2
+```
+
+Com tensões fase-neutro em volts e correntes em ampères, a potência trifásica em VA deve satisfazer Σ Vfase·conj(Ifase) = 3 Σ Vseq·conj(Iseq). Em redes assimétricas, transformar a matriz completa e preservar os termos fora da diagonal. Redes de sequência independentes só são válidas quando há desacoplamento. Oferecer vistas por sequência e das interligações de falta onde o equivalente for válido.
+
+## 4. Bases e transformadores
+
+Aceitar SI e pu independentemente para entrada e exibição. Armazenar o valor informado, unidade e base de origem. Converter uma única vez para a representação do motor. Trocar apenas a unidade exibida deve preservar o circuito físico. Ao redefinir uma base, distinguir a conversão de valores físicos da reinterpretação deliberada de dados em pu.
+
+Em trifásico, usar potência total e tensão RMS de linha. Em monofásico, usar a potência e a tensão do circuito, sem o fator √3. Em ambos os casos Zb = Vb²/Sb. Em trifásico Ib = Sb/(√3 Vb). Para potência-base de 100 MVA e dois transformadores nominais em cascata, a propagação proposta produz os valores abaixo.
+
+| Zona | Vb de linha | Ib | Zb |
+| --- | ---: | ---: | ---: |
+| A | 230 kV | 251,02 A | 529 Ω |
+| B | 69 kV | 836,74 A | 47,61 Ω |
+| C | 13,8 kV | 4.183,70 A | 1,9044 Ω |
+
+1. Formar zonas por conectividade entre barras de mesmo nível, atravessando linhas e impedâncias e separando enrolamentos de transformadores. Não inferir a base por proximidade no desenho. Usar a topologia nominal para que manobras e faltas não alterem a escala numérica.
+2. Usar a barra inicial e as bases explícitas como âncoras. Propagar pelas relações nominais de tensão de linha dos enrolamentos, incluindo terciários. Não aplicar √3 novamente em Δ/Y quando a placa já fornece tensões de linha. O tap e o deslocamento angular pertencem ao modelo elétrico.
+3. Uma base manual em outro enrolamento pode diferir da relação nominal. Conservar a relação residual no modelo em pu. Em uma mesma zona, sinalizar bases incompatíveis e mostrar as barras e os caminhos envolvidos. Em malhas, confrontar os caminhos de propagação e pedir decisão explícita sobre relações residuais. Não escolher pela ordem de percurso. Manter W207 para arquivos legados e exigir resolução antes de calcular em pu na nova região.
+4. Para impedância de placa, usar Zpu,nova = Zpu,placa · (Sb,nova/Sb,placa) · (Vb,placa/Vb,nova)² no mesmo lado. Converter porcentagem dividindo por 100 antes da mudança de base. Exemplo: 8% em 50 MVA equivalem a 0,16 pu em 100 MVA com a mesma tensão-base.
+5. Verificar referência angular e balanço por ilha energizada. A barra de referência angular pode diferir da barra que iniciou a propagação de bases.
+
+## 5. Biblioteca e troca de implementação
+
+| Componente | Dados específicos e verificações |
+| --- | --- |
+| Linha | R, L, C por comprimento ou matrizes de fase/sequência com frequência de referência. Declarar aproximações ao derivar o equivalente temporal. |
+| Transformador | Relações nominais, tap, grupo vetorial, neutros, aterramento e impedâncias de sequência. Aplicar defasagens opostas em positiva e negativa e modelar caminhos de sequência zero, inclusive circulação interna em Δ. |
+| Gerador e rede equivalente | Fonte, impedâncias e referência de tensão. Exigir dados dinâmicos quando necessários. |
+| Carga e geração distribuída | Distinguir P/Q trifásicos e por fase, ligação, dependência de tensão e limites de controle. |
+| Falta e proteção | Fase-terra, fase-fase, duas fases-terra e trifásica. Distinguir impedância, instante físico e ângulo de incidência. |
+
+A escolha do modo seleciona uma implementação antes de montar a rede. Reutilizar a resolução e os diagnósticos de [modelos substituíveis](PROPOSTA-MODELOS-SUBSTITUIVEIS.md). A mudança de domínio recompila o contrato externo da região. Dentro de cada modo, preservar a exigência de portas compatíveis. Não deduzir dados de sequência zero, saturação ou dinâmica de uma única impedância positiva. Informar os dados ou hipóteses exigidos.
+
+## 6. EVLM, inicialização e fronteiras
+
+**Persistência proposta.** Manter uma coleção de regiões com identificador, modo, representação, análise, referência às bases e configurações do sistema. Referenciar a região em cada instância ou por escopo explícito. Guardar geometria e estado visual no layout. A representação intermediária deve preservar vínculos, bases declaradas e origem das conversões. Definir a gramática e a migração em PR própria. Hoje `system = power_system(...)` tem escopo global. Preservá-lo como padrão nos arquivos existentes e introduzir escopo regional explícito para configurações independentes. Não inferir região de arquivos antigos pelas coordenadas.
+
+**Inicialização.** Oferecer partida pelas condições existentes ou por regime permanente. Resolver o fluxo, converter fasores RMS em valores instantâneos com x(t) = √2 Re{X exp(jθ(t))}, inicializar estados de energia e obter condições consistentes das máquinas e controladores. Conferir resíduos e continuidade no primeiro passo. Para conversores chaveados, exigir estratégia específica de partida ou regime periódico. Um fluxo de potência sozinho não determina os estados internos.
+
+**Fronteiras.** EMT ABC e o circuito temporal externo podem compartilhar o mesmo motor por um adaptador unifilar–fases com ordem e neutro explícitos. Entre representações fasoriais, usar transformação identificada. Manter E108 para ligação direta fasorial–EMT e E118 para representações incompatíveis. Introduzir primeiro medição e reconstrução unidirecionais. Para acoplamento bidirecional, definir equivalente de interface, atualização entre passos, atrasos, troca de potência e critérios de estabilidade antes de liberar o recurso. Não ligar diretamente redes com frequências de referência incompatíveis.
+
+## 7. Entregas e testes de aceitação
+
+| Etapa | Entrega | Verificação mínima |
+| --- | --- | --- |
+| A | Escopo EVLM, representação intermediária e região gráfica | Ida e volta EVLM/JSON, mover, redimensionar, desfazer, duas regiões e arquivo legado sem mudança elétrica |
+| B | Bases, unidades e zonas | Reproduzir a tabela, testar tap, Δ/Y, malha inconsistente, base manual, terciário e equivalência SI/pu |
+| C | Biblioteca unifilar e EMT ABC | Comparar com circuito trifásico explícito no Fast Sim e repetir após troca de modo e retorno |
+| D | Fasorial estacionário positivo e fluxo de potência | Caso de duas barras com referência independente, balanço P/Q, limites de reativo e ilhamento |
+| E | ABC, 012 e faltas | Conferir transformação inversa, potência e correntes de falta entre ABC e 012, inclusive neutro isolado e aterrado |
+| F | Inicialização por fluxo e dinâmica RMS | Verificar equilíbrio sem perturbação e resposta a degrau com refinamento de passo |
+| G | Medição e reconstrução entre domínios | Comparar módulo, fase, atraso e convenções de corrente em sinais conhecidos |
+| H | Co-simulação bidirecional | Conferir estabilidade e balanço energético com diferentes razões de passo e impedâncias de interface |
+
+**Ensaio integrador.** Alimentador de 230/69/13,8 kV em 100 MVA com carga e GD. Comparar regime equilibrado em positiva, ABC e 012. Aplicar falta fase-terra em 100 ms no temporal e resolver a condição correspondente em ABC e 012. Repetir em EMT com dois ângulos de incidência. Comparar a fundamental em janelas de regime compatíveis e tratar separadamente a componente contínua e os picos. Não comparar uma amostra instantânea diretamente com um valor RMS.
+
+Para cada etapa, estabelecer tolerâncias antes dos ensaios, registrar versões e parâmetros, incluir exemplos e ajuda em português, inglês e espanhol e avaliar exposição em `validate`, `simulate` e AI Connection. Guardar no resultado o modo, representação, bases e unidades para reproduzir o estudo.
