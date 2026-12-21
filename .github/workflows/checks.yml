@@ -161,6 +161,9 @@ jobs:
       - name: Verify portable math SVG and PNG in Chromium
         timeout-minutes: 5
         run: node scripts/check-worker-browser.mjs --math-export
+      - name: Verify SEP region tool in AI Connection Chromium Worker
+        timeout-minutes: 3
+        run: node scripts/check-ai-connection-browser.mjs '--only=experimental SEP region tool'
       - name: EEVL Scripts benchmark regression smoke
         env:
           BENCH_REPS: '2'
