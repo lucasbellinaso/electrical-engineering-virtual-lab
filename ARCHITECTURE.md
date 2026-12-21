@@ -114,6 +114,9 @@ confiabilidade, compatibilidade offline e ganho efetivo. Nada foi incluído auto
 ### Catálogo e idioma
 
 Títulos, descrições e palavras-chave do catálogo e nomes de categorias têm en/pt-BR/es.
+Cada aplicativo tem uma categoria principal (`category`) e pode pertencer a outras
+(`additionalCategories`); filtros, busca e contadores por categoria consideram todas
+as associações, sem multiplicar a entrada no catálogo.
 `languages` informa a interface e documentação realmente disponíveis no **aplicativo**.
 Identificador, caminho relativo, autores, colaboradores, versão, datas, dificuldade,
 estado, referências, validação e evidência são preservados. `planned` exige caminho

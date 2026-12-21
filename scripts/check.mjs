@@ -3,6 +3,7 @@ import {resolve,relative,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawn,spawnSync} from 'node:child_process';
 import {availableParallelism} from 'node:os';
+import {validCategories} from '../assets/js/catalog.js';
 const languages=['pt-BR','en','es'];
 const root=fileURLToPath(new URL('../',import.meta.url));
 const failures=[];const check=(value,message)=>{if(!value)failures.push(message);};
@@ -62,7 +63,7 @@ const ids=new Set(),categoryIds=new Set();
 for(const c of categories){check(!categoryIds.has(c.id),`Duplicate category ${c.id}`);categoryIds.add(c.id);check(languages.every(code=>c.name[code]),`Category translations ${c.id}`);}
 for(const s of catalog){
  for(const key of ['id','title','description','category','keywords','path','thumbnail','authors','contributors','version','created','updated','difficulty','languages','status','validation','validationEvidence','references'])check(key in s,`Missing metadata ${s.id}.${key}`);
- check(!ids.has(s.id),`Duplicate simulator ${s.id}`);ids.add(s.id);check(categoryIds.has(s.category),`Unknown category ${s.id}`);
+ check(!ids.has(s.id),`Duplicate simulator ${s.id}`);ids.add(s.id);check(validCategories(s,categoryIds),`Invalid or duplicate category membership ${s.id}`);
  for(const lang of languages)check(s.title[lang]&&s.description[lang]&&Array.isArray(s.keywords[lang]),`Missing catalog translation ${s.id}/${lang}`);
  check(['beginner','intermediate','advanced'].includes(s.difficulty),`Invalid difficulty ${s.id}`);
  check(['available','planned'].includes(s.status),`Invalid status ${s.id}`);

@@ -1990,11 +1990,12 @@
       "es": "EEVL FastSim"
     },
     "description": {
-      "en": "Fast time-domain simulator for switched electrical systems, built for power electronics, drives and control. Draw circuits and block diagrams in a visual editor, combine them with discrete controllers, EEVL Scripts and Simple C Function blocks, and inspect waveforms, measurements and losses. Simplified models chosen for speed; it complements, and does not replace, a full SPICE simulation.",
-      "pt-BR": "Simulador rápido no domínio do tempo para sistemas elétricos chaveados, voltado a eletrônica de potência, acionamentos e controle. Desenhe circuitos e diagramas de blocos em um editor visual, combine-os com controladores discretos, EEVL Scripts e blocos Simple C Function e analise formas de onda, medições e perdas. Os modelos são simplificados em favor da velocidade; complementa, mas não substitui, uma simulação SPICE completa.",
-      "es": "Simulador rápido en el dominio del tiempo para sistemas eléctricos conmutados, orientado a electrónica de potencia, accionamientos y control. Dibuja circuitos y diagramas de bloques en un editor visual, combínalos con controladores discretos, EEVL Scripts y bloques Simple C Function, y analiza formas de onda, mediciones y pérdidas. Los modelos son simplificados en favor de la velocidad; complementa, pero no sustituye, una simulación SPICE completa."
+      "en": "Multidomain simulator for power electronics, electrical machines, energy systems and control. Integrate electrical, mechanical and thermal models, program controllers in C or EEVL Scripts, and analyze the dynamic response of systems.",
+      "pt-BR": "Simulador multidomínio para eletrônica de potência, máquinas elétricas, sistemas de energia e controle. Integre modelos elétricos, mecânicos e térmicos, programe controladores em C ou EEVL Scripts e analise a resposta dinâmica dos sistemas.",
+      "es": "Simulador multidominio para electrónica de potencia, máquinas eléctricas, sistemas de energía y control. Integra modelos eléctricos, mecánicos y térmicos, programa controladores en C o EEVL Scripts y analiza la respuesta dinámica de los sistemas."
     },
     "category": "power-electronics",
+    "additionalCategories": ["programming-design"],
     "keywords": {
       "en": [
         "FastSim",
