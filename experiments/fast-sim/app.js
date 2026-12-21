@@ -48,7 +48,8 @@ import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
-import {bindAppsMenu} from '../../assets/js/ui/apps-menu.js';
+import {bindAppsMenu, bindHeaderMenu} from '../../assets/js/ui/apps-menu.js';
+import {createFontPicker, FONT_LABEL, FONT_SIZES, parseFont} from '../../assets/js/ui/font-preferences.js';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import {createAnalysisMenu} from '../../assets/js/ui/analysis-menu.js?v=1.1.183';
 import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
@@ -90,6 +91,12 @@ const el = (tag, props = {}, text) => {
   return e;
 };
 const store = safeStore;
+const FONT_KEY = 'eevl-fastsim-font';
+let fontKey = parseFont(store.get(FONT_KEY));
+function applyFont() {
+  document.documentElement.style.setProperty('--eevl-code-font-size', `${FONT_SIZES[fontKey]}px`);
+}
+applyFont();
 
 // ---------- i18n (per-app locales.json: {lang:{key:text}}, "{name}" placeholders, fallback en -> key) ----------
 let locales = {en: {}}, lang = 'en';
@@ -931,11 +938,6 @@ function openModelTextHere(text, name) {
   return {ok: true};
 }
 function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; evlmGenerated = false; return {ok: true}; }}); say(tr('file.newDone')); }
-function fillExamples() {
-  const sel = $('#example-select');
-  sel.replaceChildren(el('option', {value: ''}, tr('tb.examples')), ...EXAMPLES.map((e) => el('option', {value: e.id}, tr('example.name.' + e.id))));
-  sel.value = ''; sel.setAttribute('aria-label', tr('tb.examplesTip'));
-}
 async function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
   const name = tr('example.name.' + id);
@@ -1715,7 +1717,7 @@ async function boot() {
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
-  mountConsole(); translateStatic(); fillExamples(); syncSimIcon();
+  mountConsole(); translateStatic(); syncSimIcon();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
@@ -1733,7 +1735,21 @@ async function boot() {
   // Same toolbar slot as EEVL Scripts: presenter mode, offline, then Settings (shared assets/js/presenter and assets/js/offline.js).
   const settingsSlot = document.querySelector('.canvas-settings');
   bindAppsMenu($('#apps-btn'), 'fast-sim', tr);
-  settingsSlot.before($('#presenter-btn'));
+  bindHeaderMenu($('#examples-btn'), () => EXAMPLES.map(e => ({
+    id: e.id, label: tr('example.name.' + e.id), onSelect: () => openExample(e.id)
+  })), () => tr('examplesMenu'));
+  const sizeSelect = $('#font-size');
+  const fontPicker = createFontPicker({button: $('#font-size-button'), select: sizeSelect, value: fontKey, tr});
+  sizeSelect.addEventListener('change', () => {
+    fontKey = parseFont(sizeSelect.value);
+    store.set(FONT_KEY, fontKey);
+    applyFont();
+    fontPicker.setValue(fontKey);
+    codeEditor?.refresh();
+    textEditor?.refresh();
+    say(tr('fontChanged', {size: tr(FONT_LABEL[fontKey])}));
+  });
+  document.addEventListener('languagechange', () => fontPicker.setValue(fontKey));
   registerPWA();
   setupOfflineButton({before: settingsSlot, translate: tr});
   setupCiteButton({parent: document.querySelector('.ce-brand')}).catch(() => {});
@@ -1820,7 +1836,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));
@@ -1832,7 +1848,6 @@ async function boot() {
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
   on('#run-sim', runSimulation); on('#stop-sim', stopSimulation);
-  $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   $('#file-input').addEventListener('change', async (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
@@ -1852,7 +1867,7 @@ async function boot() {
     window.__fastSimTest = {projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
-  exampleLinks = createExampleLinks({anchor: $('#example-select'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
+  exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
   const linkedExample = requestedExample(location.href, EXAMPLES);
   if (linkedExample) await openExample(linkedExample);
   mountTourInvite();

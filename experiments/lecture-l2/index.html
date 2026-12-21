@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>EEVL Lecture</title>
+  <link rel="stylesheet" href="./editor.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="identity">
+      <strong>EEVL <span>Lecture</span></strong>
+      <span id="file-name" class="file-name"></span>
+      <span id="dirty-state" class="dirty-state" role="status"></span>
+    </div>
+    <div class="file-actions">
+      <button type="button" id="new-lesson" data-label="new"></button>
+      <button type="button" id="open-lesson" data-label="open"></button>
+      <button type="button" class="primary" id="save-lesson" data-label="save"></button>
+      <select id="language" data-aria="language">
+        <option value="pt-BR" lang="pt-BR">PT-BR</option>
+        <option value="en" lang="en">EN</option>
+        <option value="es" lang="es">ES</option>
+      </select>
+    </div>
+  </header>
+  <div class="toolbar">
+    <div class="tools">
+      <button type="button" id="undo" data-label="undo"></button>
+      <button type="button" id="redo" data-label="redo"></button>
+      <span class="separator"></span>
+      <button type="button" id="add-text" data-label="add-text"></button>
+      <button type="button" id="add-image" data-label="add-image"></button>
+    </div>
+    <div class="tools">
+      <button type="button" id="organize" data-label="organize"></button>
+      <button type="button" id="reference" data-label="reference"></button>
+    </div>
+  </div>
+  <div class="editor">
+    <aside class="rail" aria-labelledby="rail-title">
+      <div class="panel-title">
+        <h2 id="rail-title" data-label="slides"></h2>
+        <button type="button" id="add-slide" data-aria="add-slide">+</button>
+      </div>
+      <ol id="slide-list"></ol>
+      <div class="reorder">
+        <button type="button" id="earlier" data-aria="earlier">↑</button>
+        <button type="button" id="later" data-aria="later">↓</button>
+        <button type="button" id="delete-slide" data-aria="delete-slide">×</button>
+      </div>
+    </aside>
+    <main id="workspace" class="workspace" data-aria="stage">
+      <div id="sheet-frame" class="sheet-frame">
+        <article id="sheet" class="sheet">
+          <h1 id="current-title"></h1>
+          <div id="blocks" class="blocks"></div>
+        </article>
+      </div>
+    </main>
+    <aside class="inspector" aria-labelledby="property-title">
+      <h2 id="property-title" data-label="properties"></h2>
+      <label><span data-label="lesson-title"></span><input type="text" id="lesson-title"></label>
+      <label><span data-label="slide-title"></span><input type="text" id="slide-title"></label>
+      <section id="object-properties"></section>
+    </aside>
+  </div>
+  <footer><span id="status" role="status"></span><span id="position"></span></footer>
+  <dialog id="slide-grid" aria-labelledby="grid-title">
+    <div class="grid-bar">
+      <h2 id="grid-title" data-label="organize"></h2>
+      <button type="button" id="close-grid" data-label="close"></button>
+    </div>
+    <ol id="grid-list"></ol>
+  </dialog>
+  <input type="file" id="lesson-file" accept=".html,.htm,text/html" hidden>
+  <input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+  <script type="module" src="./editor.js"></script>
+</body>
+</html>

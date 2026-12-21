@@ -1,5 +1,12 @@
 # Simulador rápido de sistemas chaveados (tipo PSIM/Simulink) — contrato de trabalho
 
+A barra superior segue o EEVL Scripts: **Exemplos** e **Apps** centralizados;
+**Ajuda**, modo do apresentador, offline e configurações à direita.
+Em Configurações, o tamanho da fonte (12, 13, 16 ou 20 px, padrão 13) é
+persistido no navegador por aplicativo. Afeta scripts, texto .evlm, código C,
+Workspace e console (com a escala relativa dos cabeçalhos preservada), sem
+alterar o Canvas, a simulação ou o estilo das figuras científicas.
+
 Estado: **Beta no catálogo principal (`experiments/fast-sim/`), nível de validação experimental**; o motor e o front-end textual foram integrados pela PR #190. A prontidão e os limites da publicação estão em [FASTSIM-RELEASE-READINESS.md](FASTSIM-RELEASE-READINESS.md). Este documento é o contrato
 entre o motor (`assets/js/fastsim/`), a ponte de scripts (`assets/js/script/exec/function-module.js`),
 o domínio do editor (`assets/js/editor/domains/fastsim*.js`) e o aplicativo (`experiments/fast-sim/`).

@@ -12,7 +12,8 @@ const worker = await read('service-worker.js');
 test('FastSim reuses the shared offline button and presenter adapter, in the Scripts toolbar slot (presenter, offline, settings)', () => {
   assert.match(app, /import \{setupOfflineButton\} from '\.\.\/\.\.\/assets\/js\/offline\.js'/);
   assert.match(app, /import \{createMirrorPresenter\} from '\.\.\/\.\.\/assets\/js\/presenter\/mirror-presenter\.js/);
-  assert.match(app, /settingsSlot\.before\(\$\('#presenter-btn'\)\);\s*registerPWA\(\);\s*setupOfflineButton\(\{before: settingsSlot, translate: tr\}\)/);
+  assert.match(app, /registerPWA\(\);\s*setupOfflineButton\(\{before: settingsSlot, translate: tr\}\)/);
+  assert.match(html, /class="eevl-app-actions"[\s\S]*?id="app-help-link"[\s\S]*?id="presenter-btn"[\s\S]*?id="ce-prefs"/);
   assert.match(html, /id="presenter-btn"[^>]*aria-haspopup="dialog"/);
   assert.match(html, /assets\/css\/presenter\/host\.css/);
   // No second copy of the shared infrastructure.

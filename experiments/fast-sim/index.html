@@ -17,28 +17,37 @@
 <link rel="stylesheet" href="../../assets/css/drawing-properties.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/canvas-workspace.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/analysis-menu.css?v=1.1.183">
+<link rel="stylesheet" href="../../assets/css/app-header.css">
+<link rel="stylesheet" href="../../assets/css/size-picker.css?v=1.1.86">
 </head>
 <body class="ce fs">
 <div class="eevl-loading" id="eevl-loading" role="status" aria-live="polite" data-app="FastSim"><span class="eevl-loading-text">Carregando FastSim…</span><button type="button" class="eevl-loading-reload" hidden></button><p class="eevl-loading-hint"></p><div class="eevl-loading-bar" aria-hidden="true"><span class="eevl-loading-fill"></span></div></div>
 <a class="skip" href="#canvas" data-m="skip">Ir para o editor</a>
-<header class="ce-top">
-  <div class="ce-brand"><a class="eevl-home" href="../../index.html" target="_blank" rel="noopener" data-m-aria="homeLink" data-m-title="homeLink" aria-label="Página principal do EEVL (abre em nova aba)" title="Página principal do EEVL (abre em nova aba)"><img src="../../logoEEVL.svg" alt="" width="28" height="28"></a><span><strong>EEVL</strong> · <span data-m="brand">FastSim</span></span> <span class="ce-badge" data-m="experimental">Experimental</span></div>
-  <div class="ce-prefs" id="ce-prefs">
-    <label><span data-m="language">Idioma</span> <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">ES</option></select></label>
-    <label><span data-m="theme">Tema</span> <select id="theme"><option value="auto" data-m="themeAuto">Automático</option><option value="light" data-m="themeLight">Claro</option><option value="dark" data-m="themeDark">Escuro</option></select></label>
-  </div>
-  <button type="button" class="ce-btn fs-apps-btn" id="apps-btn" aria-haspopup="menu" aria-expanded="false" data-m-title="appsMenuTip">
+<header class="ce-top eevl-app-header">
+  <div class="ce-brand eevl-app-brand"><a class="eevl-home" href="../../index.html" target="_blank" rel="noopener" data-m-aria="homeLink" data-m-title="homeLink" aria-label="Página principal do EEVL (abre em nova aba)" title="Página principal do EEVL (abre em nova aba)"><img src="../../logoEEVL.svg" alt="" width="28" height="28"></a><span class="ce-brand-text"><strong>EEVL</strong> <span data-m="brand">FastSim</span></span> <span class="ce-badge" data-m="experimental">Experimental</span></div>
+  <nav class="eevl-app-nav" id="app-strip" data-m-aria="appStrip" aria-label="Aplicativos">
+  <button type="button" class="ce-btn eevl-app-nav-btn" id="examples-btn" aria-haspopup="menu" aria-expanded="false" data-m-title="tb.examplesTip" data-m-aria="examplesMenu">
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3.5h14.5v14H6.5a2 2 0 0 0 0 4h13M5 3.5v15.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span data-m="examplesMenu">Exemplos</span>
+  </button>
+  <button type="button" class="ce-btn eevl-app-nav-btn" id="apps-btn" aria-haspopup="menu" aria-expanded="false" data-m-title="appsMenuTip" data-m-aria="appsMenu">
     <svg width="18" height="18" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></g></svg>
     <span data-m="appsMenu">Apps</span>
   </button>
-  <a class="ce-btn ce-primary fs-help-link" href="help.html" target="_blank" rel="noopener">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="10"/>
-      <path d="M9 9a3 3 0 1 1 4.5 2.6C12.5 12.2 12 12.6 12 14M12 17h.01"/>
-    </svg>
-    <span data-m="inspector.help">Ajuda</span>
-  </a>
-  <button type="button" class="ce-btn ce-icon-btn" id="presenter-btn" aria-haspopup="dialog"></button>
+  </nav>
+  <div class="eevl-app-actions">
+    <a class="ce-btn ce-primary eevl-app-help" id="app-help-link" href="help.html" target="_blank" rel="noopener" data-m-title="appHelpTip" data-m-aria="inspector.help"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4.5 2.6C12.5 12.2 12 12.6 12 14M12 17h.01"/></svg><span data-m="inspector.help">Ajuda</span></a>
+    <button type="button" class="ce-btn ce-icon-btn" id="presenter-btn" aria-haspopup="dialog"></button>
+  <div class="ce-prefs" id="ce-prefs">
+    <label><span data-m="language">Idioma</span> <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">ES</option></select></label>
+    <label><span data-m="theme">Tema</span> <select id="theme"><option value="auto" data-m="themeAuto">Automático</option><option value="light" data-m="themeLight">Claro</option><option value="dark" data-m="themeDark">Escuro</option></select></label>
+    <div class="fs-font-field" role="group" aria-labelledby="font-label">
+      <label id="font-label" for="font-size-button" data-m="fontLabel">Tamanho da fonte</label>
+      <button type="button" id="font-size-button" class="ce-btn" aria-haspopup="menu"></button>
+      <select hidden id="font-size"><option value="small" data-m="fontSmall">Pequena</option><option value="medium" data-m="fontMedium">Média</option><option value="large" data-m="fontLarge">Grande</option><option value="xlarge" data-m="fontXlarge">Muito grande</option></select>
+    </div>
+  </div>
+  </div>
   <div class="ce-menu" id="ce-menu">
     <button type="button" class="ce-btn ce-icon-btn ce-menu-btn" id="ce-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="ce-menu-pop" data-m="moreMenu" data-icon="more"></button>
     <div class="ce-menu-pop" id="ce-menu-pop" role="menu" data-m-aria="moreMenu">
@@ -102,7 +111,6 @@
       <button type="button" class="ce-btn ce-icon-btn" id="act-open-file" data-m="tb.open" data-m-tip="tb.openTip" data-icon="file-open"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-save-file" data-m="tb.save" data-m-tip="tb.saveTip" data-icon="save"></button>
       <input type="file" id="file-input" accept=".json,.evlm,.eevl,application/json,text/plain" hidden>
-      <select id="example-select" class="ce-example-select" data-m-title="tb.examplesTip" aria-label="Exemplos"></select>
       <span class="ce-sep" aria-hidden="true"></span>
       <button type="button" class="ce-btn ce-icon-btn" id="tool-select" aria-pressed="true" data-m="toolSelect" data-m-tip="toolSelectTip" data-icon="pointer"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="tool-wire" aria-pressed="false" data-m="toolWire" data-m-tip="toolWireTip" data-icon="wire"></button>
@@ -344,6 +352,7 @@
 <link rel="modulepreload" href="../../assets/js/script/runtime/errors.js">
 <link rel="modulepreload" href="../../assets/js/script/runtime/figures.js">
 <link rel="modulepreload" href="../../assets/js/script/runtime/io.js">
+<link rel="modulepreload" href="../../assets/js/size-picker.js?v=1.1.87">
 <link rel="modulepreload" href="../../assets/js/ui/analysis-menu.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/analysis-snippets.js">
 <link rel="modulepreload" href="../../assets/js/ui/apps-menu.js">
@@ -375,6 +384,7 @@
 <link rel="modulepreload" href="../../assets/js/ui/folder-actions.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/folder-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/folder-search.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/font-preferences.js">
 <link rel="modulepreload" href="../../assets/js/ui/guided-tour-core.js?v=1.1.138">
 <link rel="modulepreload" href="../../assets/js/ui/icons.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/int-stepper.js?v=1.1.183">

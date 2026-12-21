@@ -1,0 +1,41 @@
+/* EEVL application header: balanced side columns make the application nav
+   truly centered, even when branding, citation or offline state change. */
+.eevl-app-header{flex:none;background:var(--paper);border-bottom:1px solid var(--line)}
+.eevl-app-header .eevl-app-brand{gap:8px;font-size:14px;white-space:nowrap}
+.eevl-app-header .eevl-app-brand img{display:block}
+.eevl-app-header .ce-badge{border:0;border-radius:20px;font-weight:600}
+.eevl-app-nav,.eevl-app-actions{display:flex;align-items:center;gap:8px}
+.eevl-app-header .eevl-app-actions{justify-content:flex-end;min-width:0}
+.eevl-app-header .eevl-app-nav{justify-content:center;min-width:0}
+.eevl-app-header .eevl-app-nav button,.eevl-app-header .eevl-app-actions>button,.eevl-app-header .eevl-app-actions>.canvas-settings>button,.eevl-app-header .eevl-app-actions>.s-prefs>button,.eevl-app-header .eevl-app-help{
+  min-height:44px;min-width:44px
+}
+.eevl-app-header .eevl-app-nav>button,.eevl-app-header .eevl-app-help{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600;white-space:nowrap;padding:6px 8px
+}
+.eevl-app-header .eevl-app-nav>button{background:var(--soft)}
+.eevl-app-header .eevl-app-nav>button:hover{border-color:var(--blue)}
+.eevl-app-header .eevl-app-help{background:#1569a8;border:1px solid #1569a8;color:#fff;text-decoration:none;border-radius:6px;font-size:13px}
+.eevl-app-header .eevl-app-help:hover,.eevl-app-header .eevl-app-help:focus-visible{background:#0d5388;border-color:#0d5388}
+.eevl-app-header .eevl-app-help:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.eevl-app-header .eevl-app-nav svg,.eevl-app-header .eevl-app-help svg{width:20px;height:20px;flex:none}
+.eevl-app-header .offline-button{min-height:44px;min-width:44px;height:44px}
+.eevl-app-header .offline-button svg{width:24px;height:24px;flex:none}
+@media(min-width:821px){
+  .eevl-app-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px 12px;padding:6px 12px}
+  .eevl-app-header .eevl-app-brand{min-width:0;justify-self:start}
+  .eevl-app-header .eevl-app-actions{justify-self:end}
+}
+@media(min-width:821px) and (max-width:1000px){
+  .eevl-app-header .eevl-app-brand .s-badge,.eevl-app-header .eevl-app-brand .ce-badge{display:none}
+}
+@media(max-width:820px){
+  .eevl-app-header .eevl-app-help span,.fs .eevl-app-nav>button>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .fs .eevl-app-header{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;padding:3px 6px}
+  .fs .eevl-app-brand{flex:0 0 auto}
+  .fs .eevl-app-brand .ce-brand-text,.fs .eevl-app-brand .ce-badge,.fs .eevl-app-brand .eevl-cite-btn{display:none}
+  .fs .eevl-app-nav,.fs .eevl-app-actions{gap:4px}
+  .fs .eevl-app-actions{margin-left:auto}
+  .studio .eevl-app-header .eevl-app-actions{display:contents}
+  .studio .eevl-app-header .eevl-app-nav{display:none}
+}

@@ -53,10 +53,8 @@
 /* run status, progress (the Warnings / Output panel is shared: assets/css/editor-shell.css, assets/js/ui/console-panel.js) */
 .fs-progress{width:110px;height:10px;align-self:center}
 .fs-run-status{min-height:1.4em;margin:0}
-.ce-example-select{min-height:40px;max-width:190px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);padding:4px 6px;font-size:13px}
 /* narrow screens (<= 900 px): the circuit editor's phone layout (bottom tab bar Diagram / Palette / Model / Results, ⋯ menu; circuit-editor.css + mobile.js) */
 @media(max-width:900px){
-  .fs .ce-menu-pop .ce-example-select{display:block;width:100%;min-height:44px;font-size:16px;max-width:none}
   .fs .ce-menu-pop .ce-btn[hidden]{display:none}
   .fs .ce-crumb,.fs .fs-crumb{padding:2px 8px}
   .fs .ce-toolbar #run-sim,.fs .ce-toolbar #stop-sim{flex:0 0 44px}
@@ -186,19 +184,19 @@
 .fs-tour-banner[hidden]{display:none}
 .fs-tour-banner span{flex:1 1 auto}
 
-.ce-top .fs-help-link {
-  flex: none;
-  gap: 6px;
-  color: #fff;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.ce-top .fs-apps-btn { flex: none; gap: 6px; font-weight: 600; }
 .s-ctx-detail{order:3;flex:1 0 100%;font-size:12px;opacity:.75;line-height:1.3;overflow-wrap:anywhere}
 .s-ctx-item.has-image{display:grid;grid-template-columns:72px minmax(0,1fr) auto;column-gap:10px;row-gap:2px;align-items:center}
 .s-ctx-image{grid-column:1;grid-row:1/3;width:72px;height:45px;object-fit:contain;border:1px solid var(--line);border-radius:4px}
 .s-ctx-item.has-image .s-ctx-label{grid-column:2;grid-row:1}
 .s-ctx-item.has-image .s-ctx-detail{grid-column:2;grid-row:2}
 .s-ctx-item.has-image .s-ctx-hint{grid-column:3;grid-row:1/3;padding-left:0}
+
+/* Font preference affects text, not diagram symbols or scientific figures. */
+.fs .fs-textarea{font-size:var(--eevl-code-font-size,13px)}
+.fs .ce-ws{font-size:calc(var(--eevl-code-font-size,13px) * 12 / 13)}
+.fs .ce-ws thead th,.fs .ce-ws .ce-ws-type{font-size:calc(var(--eevl-code-font-size,13px) * 11.5 / 13)}
+.fs .ce-con-log,.fs .ce-ws-empty,.fs .fs-stats-table,.fs .fs-simple-c-status{font-size:var(--eevl-code-font-size,13px)}
+.fs .canvas-settings-pop{min-width:13rem;max-width:calc(100vw - 16px)}
+.fs .canvas-settings-pop .ce-prefs>label,.fs .fs-font-field{display:flex;flex-direction:column;align-items:stretch;gap:6px;font-size:12px;font-weight:600}
+.fs .canvas-settings-pop .ce-prefs>label+label,.fs .fs-font-field{border-top:1px solid var(--line);padding-top:10px}
+.fs .fs-font-field .s-size-trigger{align-self:flex-start;width:44px}

@@ -1,0 +1,446 @@
+import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
+import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
+import { lectureAcceptsText, serializeLecture } from '../../assets/js/lecture/document.js';
+import { parseLectureHtml } from '../../assets/js/lecture/html.js';
+import { blankLecture, createLectureEditor, lectureNodeAt, lectureTextPaths, nextLectureId } from '../../assets/js/lecture/editor-state.js';
+import { createLectureCanvas, makeElement } from './canvas.js';
+import { messages } from './messages.js';
+
+const get = id => document.getElementById(id);
+let language = resolveLanguage(storage.get('eevl-language'), navigator.language);
+const label = key => messages[key][SUPPORTED_LANGUAGES.indexOf(language)];
+const blank = () => blankLecture(language, label('untitled'), `${label('slide')} 1`);
+const editor = createLectureEditor(blank());
+let lesson = editor.model;
+let slideId = lesson.slides[0].id;
+let objectId = null;
+let cellPath = null;
+let filename = 'aula.html';
+let fileHandle = null;
+let busy = false;
+let loadVersion = 0;
+let watching = false;
+const currentSlide = () => lesson.slides.find(slide => slide.id === slideId);
+const changeSlide = (draft, id = slideId) => draft.slides.find(slide => slide.id === id);
+const changeObject = (draft, id = objectId) => changeSlide(draft).objects.find(object => object.id === id);
+
+const canvas = createLectureCanvas({
+  workspace: get('workspace'), frame: get('sheet-frame'), sheet: get('sheet'),
+  blocks: get('blocks'), title: get('current-title'), label,
+  onSelect(id, cell) {
+    editor.endGroup();
+    objectId = id;
+    cellPath = cell;
+    canvas.select(id, cell);
+    inspector();
+  },
+  onLayout(id, layout, focus) {
+    edit(draft => { changeObject(draft, id).layout = layout; });
+    if (focus) canvas.focus(id, focus);
+  },
+});
+
+function say(key, error) {
+  const status = get('status');
+  status.dataset.error = String(!!error);
+  status.textContent = error?.message ? `${label(key)} ${error.message}` : label(key);
+}
+
+function beforeUnload(event) {
+  event.preventDefault();
+  event.returnValue = '';
+}
+
+function status() {
+  get('file-name').textContent = filename;
+  get('dirty-state').textContent = label(editor.dirty ? 'modified' : 'unchanged');
+  get('undo').disabled = !editor.canUndo;
+  get('redo').disabled = !editor.canRedo;
+  get('save-lesson').disabled = busy;
+  const index = lesson.slides.indexOf(currentSlide());
+  get('position').textContent = `${label('slide')} ${index + 1} / ${lesson.slides.length}`;
+  get('earlier').disabled = index === 0;
+  get('later').disabled = index === lesson.slides.length - 1;
+  get('delete-slide').disabled = lesson.slides.length === 1;
+  if (watching !== editor.dirty) {
+    watching = editor.dirty;
+    if (watching) window.addEventListener('beforeunload', beforeUnload);
+    else window.removeEventListener('beforeunload', beforeUnload);
+  }
+}
+
+function clearSelection() {
+  objectId = null;
+  cellPath = null;
+}
+
+function slideItem(slide, index, grid = false) {
+  const item = makeElement('li');
+  const button = makeElement('button', 'slide-choice');
+  button.type = 'button';
+  button.dataset.slide = slide.id;
+  if (slide.id === slideId) button.setAttribute('aria-current', 'true');
+  const thumb = makeElement('span', 'thumb');
+  thumb.setAttribute('aria-hidden', 'true');
+  thumb.append(makeElement('span', 'thumb-title', slide.title));
+  for (const object of slide.objects.slice(0, 5)) {
+    const mark = makeElement('span', 'thumb-block');
+    mark.dataset.tag = object.content.tag;
+    thumb.append(mark);
+  }
+  button.append(thumb, makeElement('span', 'slide-caption', `${index + 1} · ${slide.title}`));
+  button.title = slide.title;
+  button.addEventListener('click', () => {
+    editor.endGroup();
+    slideId = slide.id;
+    clearSelection();
+    if (grid) get('slide-grid').close();
+    get('workspace').scrollTo(0, 0);
+    render();
+    get('slide-list').querySelector(`[data-slide="${slide.id}"]`)?.focus();
+  });
+  item.append(button);
+  if (grid) {
+    const arrows = makeElement('div', 'grid-arrows');
+    for (const [direction, symbol, key] of [[-1, '↑', 'earlier'], [1, '↓', 'later']]) {
+      const arrow = makeElement('button', '', symbol);
+      arrow.type = 'button';
+      arrow.dataset.direction = String(direction);
+      arrow.setAttribute('aria-label', `${label(key)} · ${slide.title}`);
+      arrow.disabled = index + direction < 0 || index + direction >= lesson.slides.length;
+      arrow.addEventListener('click', () => {
+        reorder(direction, slide.id);
+        const current = get('grid-list').querySelector(`[data-slide="${slide.id}"]`);
+        (current.parentElement.querySelector(`[data-direction="${direction}"]:not(:disabled)`) ?? current).focus();
+      });
+      arrows.append(arrow);
+    }
+    item.append(arrows);
+  }
+  return item;
+}
+
+function renderSlides() {
+  get('slide-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index)));
+  if (get('slide-grid').open) get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
+}
+
+function labeledInput(title, value, configuration = {}) {
+  const field = makeElement('label');
+  const element = makeElement(configuration.rows ? 'textarea' : 'input');
+  if (configuration.rows) element.rows = configuration.rows;
+  else element.type = configuration.type || 'text';
+  if (configuration.type === 'number') element.step = 'any';
+  element.value = value;
+  if (configuration.key) element.dataset.field = configuration.key;
+  field.append(makeElement('span', '', title), element);
+  return { field, element };
+}
+
+function bindLive(element, group, operation) {
+  element.addEventListener('input', () => {
+    edit(draft => operation(draft, element.value), { group, preserveFields: true });
+  });
+  element.addEventListener('blur', () => editor.endGroup());
+}
+
+function textInspector(panel, object) {
+  const isTable = object.content.tag === 'table';
+  if (isTable && cellPath === null) {
+    panel.append(makeElement('p', 'hint', label('table-hint')));
+    return;
+  }
+  const path = cellPath ?? [];
+  const content = lectureNodeAt(object.content, path);
+  const leaves = lectureTextPaths(content, path);
+  const inputs = leaves.length ? leaves : lectureAcceptsText(content.tag) ? [{ path, value: '', empty: true }] : [];
+  inputs.forEach(({ path: leaf, value, empty }, index) => {
+    const name = label(isTable ? 'cell' : 'text');
+    const key = `text-${index + 1}`;
+    const { field, element } = labeledInput(inputs.length > 1 ? `${name} ${index + 1}` : name,
+      value, { key, rows: value.length > 75 || value.includes('\n') ? 3 : 2 });
+    if (isTable) element.dataset.cellInput = '';
+    bindLive(element, `${object.id}:${leaf.join('.')}`, (draft, next) => {
+      const top = changeObject(draft, object.id).content;
+      if (empty) lectureNodeAt(top, leaf).children = [next];
+      else lectureNodeAt(top, leaf.slice(0, -1)).children[leaf.at(-1)] = next;
+    });
+    panel.append(field);
+  });
+}
+
+function inspector() {
+  get('lesson-title').value = lesson.title;
+  get('slide-title').value = currentSlide().title;
+  const panel = get('object-properties');
+  panel.replaceChildren();
+  const object = currentSlide().objects.find(item => item.id === objectId);
+  if (!object) {
+    panel.append(makeElement('p', 'hint', label('selection-hint')));
+    return;
+  }
+  panel.append(makeElement('h3', '', `${label('object')} · ${object.id}`));
+  if (object.content.tag === 'img') {
+    const { field, element } = labeledInput(label('alt'), object.content.attrs.alt, { key: 'alt' });
+    bindLive(element, `${object.id}:alt`, (draft, value) => { changeObject(draft).content.attrs.alt = value; });
+    panel.append(field);
+  } else textInspector(panel, object);
+
+  panel.append(makeElement('h3', '', label('position')));
+  const grid = makeElement('div', 'dimensions');
+  const layout = canvas.layoutOf(object.id);
+  for (const key of ['x', 'y', 'width', 'height', 'layer']) {
+    const { field, element } = labeledInput(key.length === 1 ? key.toUpperCase() : label(key),
+      layout[key], { type: 'number', key });
+    element.addEventListener('change', () => {
+      const value = element.valueAsNumber;
+      if (!Number.isFinite(value) || ((key === 'width' || key === 'height') && value <= 0) ||
+        (key === 'layer' && (!Number.isSafeInteger(value) || value < 0))) {
+        say('error-layout', true);
+        element.value = canvas.layoutOf(object.id)[key];
+        return;
+      }
+      edit(draft => { changeObject(draft).layout = { ...canvas.layoutOf(object.id), [key]: value }; }, { preserveFields: true });
+    });
+    grid.append(field);
+  }
+  panel.append(grid);
+  const remove = makeElement('button', '', label('delete'));
+  remove.type = 'button';
+  remove.addEventListener('click', () => {
+    if (edit(draft => { const slide = changeSlide(draft); slide.objects = slide.objects.filter(x => x.id !== object.id); })) {
+      get('add-text').focus();
+    }
+  });
+  panel.append(remove);
+}
+
+function render({ preserveFields = false } = {}) {
+  lesson = editor.model;
+  if (!currentSlide()) slideId = lesson.slides[0].id;
+  if (!currentSlide().objects.some(object => object.id === objectId)) clearSelection();
+  renderSlides();
+  canvas.render(currentSlide(), objectId, cellPath);
+  status();
+  if (!preserveFields) inspector();
+}
+
+function edit(operation, options = {}) {
+  try {
+    if (!editor.change(operation, options.group)) return false;
+  } catch (error) {
+    say('error-change', error);
+    return false;
+  }
+  get('status').textContent = '';
+  render(options);
+  return true;
+}
+
+function install(model, name, handle = null) {
+  editor.open(model);
+  slideId = model.slides[0].id;
+  filename = name;
+  fileHandle = handle;
+  clearSelection();
+  get('workspace').scrollTo(0, 0);
+  render();
+  say('loaded');
+}
+
+const mayDiscard = () => !editor.dirty || window.confirm(label('discard'));
+
+async function openFile(file, handle, version) {
+  if (!file) return;
+  const revision = editor.revision;
+  try {
+    const model = parseLectureHtml(await file.text());
+    if (loadVersion === version && editor.revision === revision) install(model, file.name, handle);
+  } catch (error) {
+    if (loadVersion === version) say('error-open', error);
+  }
+}
+
+async function openReference() {
+  if (!mayDiscard()) return;
+  const version = ++loadVersion;
+  const revision = editor.revision;
+  try {
+    const embedded = get('lecture-reference');
+    const response = embedded ? null : await fetch('../lecture-l1/sistemas-arquivos.html');
+    if (response && !response.ok) throw new Error(response.statusText);
+    const text = embedded ? embedded.innerHTML : await response.text();
+    if (loadVersion === version && editor.revision === revision) install(parseLectureHtml(text), 'sistemas-arquivos.html');
+  } catch (error) {
+    if (loadVersion === version) say('error-open', error);
+  }
+}
+
+async function save() {
+  if (busy) return;
+  document.activeElement?.blur();
+  const revision = editor.revision;
+  const version = loadVersion;
+  busy = true;
+  status();
+  try {
+    const html = serializeLecture(editor.model);
+    if (fileHandle) {
+      const stream = await fileHandle.createWritable();
+      try { await stream.write(html); await stream.close(); }
+      catch (error) { await stream.abort().catch(() => {}); throw error; }
+    } else {
+      downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), filename);
+    }
+    if (version === loadVersion) {
+      editor.markSaved(revision);
+      say(fileHandle ? 'saved' : 'download');
+    }
+  } catch (error) {
+    if (version === loadVersion) say('error-save', error);
+  } finally {
+    busy = false;
+    status();
+  }
+}
+
+function addObject(prefix, content, slide = slideId) {
+  if (!lesson.slides.some(item => item.id === slide)) return;
+  const id = nextLectureId(lesson, prefix);
+  if (edit(draft => { changeSlide(draft, slide).objects.push({ id, content }); }) && slide === slideId) {
+    objectId = id;
+    cellPath = null;
+    canvas.select(id, null);
+    inspector();
+    const field = get('object-properties').querySelector('textarea, input');
+    field?.focus();
+    field?.select();
+  }
+}
+
+function bindTitle(id, property) {
+  const element = get(id);
+  element.addEventListener('input', () => {
+    if (!element.value.trim()) return;
+    edit(draft => { (property === 'lesson' ? draft : changeSlide(draft)).title = element.value; },
+      { group: `title:${property}`, preserveFields: true });
+  });
+  element.addEventListener('blur', () => {
+    editor.endGroup();
+    if (element.value.trim()) return;
+    element.value = property === 'lesson' ? lesson.title : currentSlide().title;
+    say('error-empty', true);
+  });
+}
+
+function reorder(offset, id = slideId) {
+  const index = lesson.slides.findIndex(slide => slide.id === id);
+  if (index === -1) return;
+  if (index + offset < 0 || index + offset >= lesson.slides.length) return;
+  edit(draft => { [draft.slides[index], draft.slides[index + offset]] = [draft.slides[index + offset], draft.slides[index]]; });
+}
+
+function translate() {
+  document.documentElement.lang = language;
+  get('language').value = language;
+  for (const element of document.querySelectorAll('[data-label]')) element.textContent = label(element.dataset.label);
+  for (const element of document.querySelectorAll('[data-aria]')) {
+    element.setAttribute('aria-label', label(element.dataset.aria));
+    if (element.tagName === 'BUTTON') element.title = label(element.dataset.aria);
+  }
+  render();
+}
+
+get('language').addEventListener('change', event => {
+  language = event.target.value;
+  storage.set('eevl-language', language);
+  get('status').textContent = '';
+  translate();
+});
+get('new-lesson').addEventListener('click', () => {
+  if (!mayDiscard()) return;
+  loadVersion++;
+  install(blank(), 'aula.html');
+  get('lesson-title').select();
+});
+get('open-lesson').addEventListener('click', async () => {
+  if (!mayDiscard()) return;
+  if (!window.showOpenFilePicker || location.protocol === 'file:') {
+    get('lesson-file').click();
+    return;
+  }
+  try {
+    const [handle] = await window.showOpenFilePicker({ types: [{ description: 'HTML', accept: { 'text/html': ['.html', '.htm'] } }] });
+    const version = ++loadVersion;
+    await openFile(await handle.getFile(), handle, version);
+  } catch (error) {
+    if (error.name === 'SecurityError') get('lesson-file').click();
+    else if (error.name !== 'AbortError') say('error-open', error);
+  }
+});
+get('lesson-file').addEventListener('change', event => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (file) void openFile(file, null, ++loadVersion);
+});
+get('reference').addEventListener('click', openReference);
+get('organize').addEventListener('click', () => {
+  get('grid-list').replaceChildren(...lesson.slides.map((slide, index) => slideItem(slide, index, true)));
+  get('slide-grid').showModal();
+});
+get('close-grid').addEventListener('click', () => get('slide-grid').close());
+get('save-lesson').addEventListener('click', save);
+get('undo').addEventListener('click', () => { editor.undo(); render(); });
+get('redo').addEventListener('click', () => { editor.redo(); render(); });
+get('add-slide').addEventListener('click', () => {
+  const id = nextLectureId(lesson, 'slide');
+  slideId = id;
+  clearSelection();
+  edit(draft => draft.slides.push({ id, title: `${label('slide')} ${draft.slides.length + 1}`, objects: [] }));
+  get('workspace').scrollTo(0, 0);
+  get('slide-title').select();
+});
+get('earlier').addEventListener('click', () => reorder(-1));
+get('later').addEventListener('click', () => reorder(1));
+get('delete-slide').addEventListener('click', () => {
+  if (lesson.slides.length < 2) return;
+  const index = lesson.slides.indexOf(currentSlide());
+  if (edit(draft => { draft.slides.splice(index, 1); })) get('slide-title').focus();
+});
+get('add-text').addEventListener('click', () => addObject('texto', { tag: 'p', attrs: {}, children: [label('added-text')] }));
+get('add-image').addEventListener('click', () => get('image-file').click());
+get('image-file').addEventListener('change', event => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file) return;
+  if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024) {
+    say('error-image', true);
+    return;
+  }
+  const version = loadVersion;
+  const slide = slideId;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (version === loadVersion) addObject('imagem', { tag: 'img', attrs: { src: reader.result, alt: '' }, children: [] }, slide);
+  };
+  reader.onerror = () => { if (version === loadVersion) say('error-image', reader.error); };
+  reader.readAsDataURL(file);
+});
+
+bindTitle('lesson-title', 'lesson');
+bindTitle('slide-title', 'slide');
+document.addEventListener('keydown', event => {
+  if ((!event.ctrlKey && !event.metaKey) || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key === 's') { event.preventDefault(); void save(); return; }
+  if (document.activeElement?.closest('input, textarea, select')) return;
+  if (key === 'z' || key === 'y') {
+    event.preventDefault();
+    if (key === 'y' || event.shiftKey) editor.redo();
+    else editor.undo();
+    render();
+    if (objectId) canvas.focus(objectId);
+  }
+});
+translate();
+void openReference();

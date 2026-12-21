@@ -275,8 +275,34 @@ try {
     for (const id of ['act-new','act-open-file','export-svg-all','export-svg-selection','export-png-all','export-png-selection']) assert.ok(menuItems.includes(id), `${app}: menu contains ${id}`);
     assert.equal(await ev(`['act-undo','act-redo'].every(id=>{const b=document.getElementById(id),k=b.querySelector('kbd'),r=b.getBoundingClientRect(),q=k.getBoundingClientRect();return q.width>0&&q.right<=r.right&&getComputedStyle(b,'::after').content.includes(b.getAttribute('aria-label'))})`),true,`${app}: desktop menu shows undo/redo labels and shortcuts`);
     assert.deepEqual(await ev("['export-svg-selection','export-png-selection'].map(id=>document.getElementById(id).disabled)"), [true,true], `${app}: selection exports start disabled`);
-    assert.ok(await ev("document.querySelector('.ce-top #example-select')"), `${app}: examples are in the header`);
-    await ev("document.querySelector('#ce-menu-btn').click(); true");
+    assert.ok(await ev("document.querySelector('.ce-top #example-select, .ce-top #examples-btn')"), `${app}: examples are in the header`);
+    if (app === 'fastsim') {
+      const header = await ev(`(()=>{const nav=document.querySelector('#app-strip'),r=nav.getBoundingClientRect(),actions=document.querySelector('.eevl-app-actions');return {mid:(r.left+r.right)/2,width:innerWidth,ids:[...actions.children].map(e=>e.id||e.className),labels:[...nav.querySelectorAll('#examples-btn,#apps-btn')].map(b=>b.textContent.trim())}})()`);
+      assert.ok(Math.abs(header.mid-header.width/2)<2, 'FastSim: examples and apps centered on viewport');
+      assert.deepEqual(header.labels, ['Examples','Apps']);
+      assert.equal(header.ids[0], 'app-help-link');
+      assert.equal(header.ids[1], 'presenter-btn');
+      assert.match(header.ids[2], /offline-button/);
+      assert.equal(header.ids[3], 'canvas-settings');
+      assert.equal(await ev("document.querySelector('#app-help-link').getAttribute('href')"),'help.html');
+      await ev("document.querySelector('#examples-btn').click();true");
+      assert.ok(await ev("document.querySelector('.s-ctx [data-id=rl-pi]') || [...document.querySelectorAll('.s-ctx [role=menuitem]')].length>5"));
+      assert.equal(await ev("document.querySelector('#examples-btn').getAttribute('aria-expanded')"),'true');
+      await ev("document.querySelector('#apps-btn').click();true");
+      assert.equal(await ev("document.querySelector('#examples-btn').getAttribute('aria-expanded')"),'false');
+      await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+      await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+      await ev("document.querySelector('.canvas-settings > button').click();document.querySelector('#font-size-button').click();true");
+      const beforeFont = await ev("getComputedStyle(document.querySelector('#ws-table')).fontSize");
+      await ev("(()=>{const b=document.querySelector('.s-size-options:not([hidden]) [data-size-value=xlarge]');b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));b.click();return true})()");
+      assert.equal(await ev("document.querySelector('.canvas-settings-pop').hidden"),false,'font selection keeps settings open');
+      assert.equal(await ev("localStorage.getItem('eevl-fastsim-font')"),'xlarge');
+      assert.equal(await ev("getComputedStyle(document.querySelector('#script-host').shadowRoot.querySelector('.cm-editor')).fontSize"),'20px');
+      assert.ok(parseFloat(await ev("getComputedStyle(document.querySelector('#ws-table')).fontSize"))>parseFloat(beforeFont));
+      assert.equal(await ev("getComputedStyle(document.querySelector('.ce-con-log')).fontSize"),'20px');
+      await ev("document.querySelector('#font-size-button').click();document.querySelector('.s-size-options:not([hidden]) [data-size-value=medium]').click();document.querySelector('.canvas-settings > button').click();true");
+    }
+    await ev("if(document.querySelector('#ce-menu').classList.contains('is-open'))document.querySelector('#ce-menu-btn').click(); true");
     const check = async () => {
       const ids=await ev("[...document.querySelectorAll('.ce-toolbar button[id^=act-]')].map(x=>x.id).filter(x=>['act-undo','act-redo','act-rotate','act-mirror','act-flip-v','act-delete','act-zoom-out','act-zoom-in','act-fit'].includes(x))");
       assert.deepEqual(ids,['act-undo','act-redo','act-rotate','act-mirror','act-flip-v','act-delete','act-zoom-out','act-zoom-in','act-fit'],`${app}: shared toolbar order`);

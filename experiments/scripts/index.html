@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="size-picker.css?v=1.1.86">
 <link rel="stylesheet" href="presenter-host.css?v=1.1.86">
 <link rel="stylesheet" href="../../assets/css/project-directory.css?v=1.1.78">
+<link rel="stylesheet" href="../../assets/css/app-header.css">
 </head>
 <body class="studio">
 <div class="eevl-loading" id="eevl-loading" role="status" aria-live="polite" data-app="Scripts"><span class="eevl-loading-text">Carregando Scripts…</span><button type="button" class="eevl-loading-reload" hidden></button><p class="eevl-loading-hint"></p><div class="eevl-loading-bar" aria-hidden="true"><span class="eevl-loading-fill"></span></div></div>
@@ -55,9 +56,9 @@
 </defs></svg>
 <a class="skip" href="#editor" data-m="skip">Ir para o editor</a>
 
-<header class="s-top">
-  <div class="s-brand"><a class="eevl-home" href="../../index.html" target="_blank" rel="noopener" data-m-aria="homeLink" data-m-title="homeLink" aria-label="Página principal do EEVL (abre em nova aba)" title="Página principal do EEVL (abre em nova aba)"><img src="../../logoEEVL.svg" alt="" width="28" height="28"></a><span class="s-brand-text"><strong>EEVL</strong> <span data-m="brand">EEVL Scripts</span></span> <span class="s-badge" data-m="experimental">Experimental</span></div>
-  <nav class="s-app-strip" id="app-strip" data-m-aria="appStrip" aria-label="Aplicativos"><button type="button" class="s-btn s-examples-btn" id="examples-btn" aria-haspopup="menu" aria-expanded="false" data-m-tip="exMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-book"/></svg><span class="s-lbl s-lbl-show" data-m="exMenu"></span></button><button type="button" class="s-btn s-examples-btn" id="apps-btn" aria-haspopup="menu" aria-expanded="false" data-m-tip="appsMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-apps"/></svg><span class="s-lbl s-lbl-show" data-m="appsMenu"></span></button></nav>
+<header class="s-top eevl-app-header">
+  <div class="s-brand eevl-app-brand"><a class="eevl-home" href="../../index.html" target="_blank" rel="noopener" data-m-aria="homeLink" data-m-title="homeLink" aria-label="Página principal do EEVL (abre em nova aba)" title="Página principal do EEVL (abre em nova aba)"><img src="../../logoEEVL.svg" alt="" width="28" height="28"></a><span class="s-brand-text"><strong>EEVL</strong> <span data-m="brand">EEVL Scripts</span></span> <span class="s-badge" data-m="experimental">Experimental</span></div>
+  <nav class="s-app-strip eevl-app-nav" id="app-strip" data-m-aria="appStrip" aria-label="Aplicativos"><button type="button" class="s-btn s-examples-btn" id="examples-btn" aria-haspopup="menu" aria-expanded="false" data-m-tip="exMenuTip" data-m-title="exMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-book"/></svg><span class="s-lbl s-lbl-show" data-m="exMenu"></span></button><button type="button" class="s-btn s-examples-btn" id="apps-btn" aria-haspopup="menu" aria-expanded="false" data-m-tip="appsMenuTip" data-m-title="appsMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-apps"/></svg><span class="s-lbl s-lbl-show" data-m="appsMenu"></span></button></nav>
   <div class="s-top-center" id="top-center">
     <div class="s-bar s-main-bar" id="main-bar" role="toolbar" data-m-aria="mainBar" aria-label="Barra principal">
       <button type="button" id="run" class="s-btn s-primary" data-m-tip="runTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-run"/></svg><span class="s-lbl s-lbl-show" data-m="run"></span></button>
@@ -74,7 +75,8 @@
       <button type="button" id="step-out" class="s-btn" disabled data-m-tip="stepOutTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-out"/></svg><span class="s-lbl" data-m="stepOut"></span></button>
     </div>
   </div>
-  <div class="s-top-right">
+  <div class="s-top-right eevl-app-actions">
+    <a class="s-btn s-primary eevl-app-help" id="app-help-link" href="help.html" target="_blank" rel="noopener" data-m-title="appHelpTip" data-m-aria="appHelp"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4.5 2.6C12.5 12.2 12 12.6 12 14M12 17h.01"/></svg><span data-m="appHelp">Ajuda</span></a>
     <button type="button" class="s-btn" id="presenter-btn" aria-haspopup="dialog" aria-label="Modo do apresentador" title="Modo do apresentador"><svg class="s-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18M4 3v13h16V3M12 16v3m0 0-4 3m4-3 4 3M6 12l4-5 4 3 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="s-menu s-prefs">
       <button type="button" class="s-btn s-menu-btn" id="settings-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-pop" data-m-tip="settingsMenuTip"><svg class="s-ico" aria-hidden="true" focusable="false"><use href="#i-sliders"/></svg><span class="sr-only" data-m="settingsMenu"></span></button>
@@ -384,6 +386,7 @@
 <link rel="modulepreload" href="../../assets/js/ui/figures/figures-plot.js">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figures.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/figures/undo-toast.js">
+<link rel="modulepreload" href="../../assets/js/ui/font-preferences.js">
 <link rel="modulepreload" href="../../assets/js/ui/icons.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/panel-layout-core.js?v=1.1.138">
 <link rel="modulepreload" href="../../assets/js/util.js?v=1.1.183">
