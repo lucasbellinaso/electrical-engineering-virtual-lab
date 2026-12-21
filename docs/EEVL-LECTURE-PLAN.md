@@ -41,13 +41,16 @@ Cada afirmação relevante tem um rótulo:
 
 ## 1. Resumo e recomendação
 
-**Recomendação [Proposta]:** o EEVL Lecture deve ter **documento, editor, sessões e
-persistência próprios do EEVL**, e usar o **Reveal.js apenas como um motor de apresentação
-substituível, atrás de um adaptador**, depois de um experimento curto (etapa L3) que confirme
-as hipóteses da seção 6. Não vale a pena adotar o Reveal.js como formato, como editor nem
-como dono do estado dos aplicativos.
+**Decisão de arquitetura (21/12/2026)** — Adotar a alternativa B. O EEVL desenvolverá
+um motor leve de apresentação em HTML, CSS e JavaScript e reutilizará a infraestrutura
+do editor visual e do Modo Apresentador. O Reveal.js fica como referência funcional,
+sem cópia de código, adaptador, instalação ou dependência nas aulas distribuídas.
 
-Por que o Reveal.js é uma boa opção como motor:
+A decisão vale para o núcleo de apresentação. Manter bibliotecas especializadas já
+usadas pelo EEVL, como KaTeX para equações e CodeMirror para edição de código,
+carregando-as apenas quando necessárias. O HTML continua sendo o documento da aula.
+
+**O que a investigação do Reveal.js identificou como referência**
 
 - **[Verificado]** Licença MIT, sem dependências de execução, módulos ES (`dist/reveal.mjs`),
   sem `eval` nem `new Function`, e funcionou sob a CSP do EEVL sem nenhuma violação.
@@ -68,8 +71,8 @@ Por que ele **não** deve ser a base do produto:
   componentes interativos ao vivo — estão na seção 6 e exigem arquitetura própria
   independentemente do motor.
 
-Se o experimento da etapa L3 falhar nos critérios da seção 6.4, a alternativa B (motor próprio
-mínimo) é viável, porque o adaptador e o documento independente já terão isolado o motor.
+O primeiro incremento prioriza leitura, navegação acessível e escala. Transições
+avançadas e efeitos ficam para depois da validação das sessões e dos controles interativos.
 
 **Editor de equações:** o professor deve poder escrever equações de forma visual, sem saber
 LaTeX, e editar o LaTeX quando quiser. O MathLive (MIT) foi estudado (seção 7.2): funciona e
@@ -209,7 +212,7 @@ antes da etapa L3, incluindo repositórios no GitHub, que não foram acessados.
 
 ### 5.2 Avaliação das alternativas A, B e C
 
-A — **editor próprio do EEVL + Reveal.js como motor**; B — **tudo próprio, com a
+A — **editor próprio do EEVL + Reveal.js como motor**; B — **editor e motor próprios, com a
 infraestrutura existente**; C — **adotar um editor/motor de terceiros** (as melhores
 candidatas são Konva para o palco de edição e impress.js/Shower para o motor, ou GrapesJS como
 base do editor).
@@ -230,12 +233,12 @@ base do editor).
 | Dispositivos móveis | Toque e rolagem no motor; mas contêineres estreitos mudam de modo (E2) | Nossa responsabilidade | Heterogênea |
 | Distribuição independente | O HTML exportado precisaria do Reveal e do runtime dos aplicativos; `file://` não funciona com módulos (E5) | Idem, sem o Reveal | Idem |
 
-**Julgamento [Proposta]:** A supera B porque o motor de apresentação é um problema bem
-resolvido, pequeno e MIT; o ganho de B (controle total) é pequeno diante do custo. C, como
-substituição do editor, é desvantajosa: os candidatos MIT são pesados, centrados em React ou
-em Canvas, ou de licença não MIT. Permanece o argumento contrário à adoção: **se os testes
-da etapa L3 revelarem conflitos** com Canvas escalado, foco ou sessões, o benefício do
-Reveal diminui, e B passa a ser razoável porque a camada de adaptação já isolará o motor.
+**Decisão — alternativa B.** A opção A reduziria o trabalho inicial com navegação e
+transições. Mesmo com ela, o EEVL precisaria gerenciar o foco nos simuladores, as sessões,
+a edição visual e a projeção. Usar uma única regra de escala e de visibilidade no editor,
+na apresentação e no HTML do aluno simplifica os testes dessas interações. A equipe assume
+a manutenção de teclado, toque, acessibilidade e impressão. L0 mede os riscos com exemplos
+mínimos. A opção C exigiria substituir ferramentas que o EEVL já oferece.
 
 ### 5.3 DeckCraft (Rust) como referência de ideias **[Verificado em parte]**
 
@@ -304,7 +307,7 @@ reaproveita **ideias, comportamentos e formatos documentados**; nenhum código d
 planejadas** (a princípio, por decisão do autor em 19/12/2026; ver 7.3). Nomes e marcas do LibreOffice e do PowerPoint não são
 usados no produto.
 
-## 6. Sessões compartilhadas e o Reveal.js
+## 6. Sessões compartilhadas e ciclo de vida dos slides
 
 ### 6.1 O problema
 
@@ -331,14 +334,13 @@ Alterar um parâmetro num quadro atualiza os demais.
 ### 6.3 Modelo proposto [Proposta]
 
 - A **sessão** é um objeto próprio (estado + execução + resultados), mantido por um
-  **gerenciador de sessões fora do DOM dos slides e fora do Reveal**. É o único dono do
+  **gerenciador de sessões fora do DOM dos slides**. É o único dono do
   estado. Possivelmente executa em Worker, como já ocorre no FastSim e no Scripts.
 - Cada quadro é uma **visualização** (vista) que se **vincula** a uma sessão, por um
-  contrato de montagem do componente. O Reveal só decide **quando** uma vista está montada
-  ou visível; **fechar ou descarregar uma vista não encerra a sessão**.
-- O motor informa visibilidade por eventos (`slidechanged`, e para a visão geral/impressão,
-  os modos correspondentes); o adaptador traduz isso em **suspender/retomar** vistas
-  (`pause`/`resume`), sem perder estado.
+  contrato de montagem do componente. O motor informa quando a vista entra ou sai do
+  palco. Ao sair, suspender a atualização visual e liberar recursos da vista. Uma sessão
+  compartilhada permanece disponível para outros quadros. Ao voltar, reconstruir a vista
+  a partir da sessão. Encerrar a sessão ao fechar a aula ou por comando explícito.
 - Nenhum quadro depende de `iframe[data-src]` para guardar estado; se algum aplicativo for
   incorporado por iframe, a sessão continua no gerenciador e o iframe apenas a exibe.
 - **Estado do professor × alterações da aula:** cada sessão tem uma *linha de base* (estado
@@ -348,14 +350,21 @@ Alterar um parâmetro num quadro atualiza os demais.
 - Três níveis de interatividade por quadro: **somente visualização**, **parâmetros e
   execução**, **edição completa**; o nível é propriedade do quadro, não do aplicativo.
 
-### 6.4 Critérios de saída do experimento L3 [Proposta]
+### 6.4 Critérios de aceitação do motor próprio
 
-O Reveal só segue como motor se, em protótipo descartável: (a) dois quadros em slides
-diferentes compartilham uma sessão simulada e o estado sobrevive à navegação; (b) um Canvas e
-um gráfico do EEVL funcionam, com ponteiro correto e imagem nítida, num palco escalado; (c)
-um editor de código recebe as setas sem navegar o slide; (d) a visão geral e a impressão não
-instanciam sessões duplicadas; (e) a CSP não é relaxada; (f) o adaptador é pequeno e o
-documento nada sabe sobre o Reveal.
+L0 ensaia os casos com componentes mínimos. L3 verifica o motor no HTML salvo.
+L5–L8 repetem os testes de sessão com os aplicativos reais.
+
+1. Abrir localmente três slides sem rede, editor ou Reveal.js. Com JavaScript desativado,
+   preservar a leitura sequencial do conteúdo estático.
+2. Navegar por botões, teclado e toque. As setas dentro de código, perguntas e simuladores
+   permanecem com o controle em foco. Anunciar o slide ativo e manter o foco visível.
+3. Redimensionar a janela e alternar tela cheia. Conferir a posição do ponteiro e a nitidez
+   de SVG, Canvas e gráficos em duas escalas e em tela estreita.
+4. Alterar um parâmetro, avançar e voltar. Duas vistas da mesma sessão devem refletir o
+   mesmo valor. Miniaturas e impressão usam instantâneos sem iniciar outra simulação.
+5. Verificar a CSP sem relaxamentos e confirmar que o arquivo do aluno dispensa os controles
+   docentes. Em L9, testar a projeção em duas telas sem duplicar o processamento.
 
 ## 7. Arquitetura futura
 
@@ -366,7 +375,7 @@ Documento da aula  ──(independente de qualquer motor)
       │
 Editor visual  ── lê e escreve o documento por comandos (desfazer/refazer)
       │
-Motor de apresentação  ── adaptador "documento → palco": Reveal.js (hipótese) ou outro
+Motor próprio  ── navegação, foco, escala e visibilidade sobre o HTML semântico
       │
 Componentes incorporados  ── montam/desmontam, recebem uma sessão e um nível de interação
       │
@@ -377,10 +386,18 @@ Persistência e exportação  ── HTML nativo (completo/leve), recursos, PDF
 
 - **Documento:** descreve slides, objetos, posições, camadas, textos, referências a
   componentes e a sessões, notas, animações (revelação), nível de interação e linha de base
-  das sessões. **Nada** do formato interno do Reveal (índices `h/v`, atributos `data-*`,
-  classes) entra no documento; o adaptador gera o HTML do motor **a partir** do documento,
-  como o front-end `.evlm` gera a representação intermediária que o FastSim consome
-  ([docs/evlm/IR.md](evlm/IR.md)). Trocar de motor não altera os projetos.
+  das sessões. A marcação HTML preserva títulos, parágrafos, tabelas, código, equações e
+  atividades. A árvore em memória é reconstruída a partir dessa marcação.
+- **Reuso do Canvas em L0 e L2.** Testar seleção, transformação de coordenadas, grade,
+  alinhamento, movimentação, redimensionamento e histórico de comandos com texto e imagem.
+  Reutilizar módulos compatíveis de `assets/js/editor/`. Extrair apenas o que tiver uso
+  comprovado nos dois editores. Manter portas, fios e topologia no editor de circuitos.
+  A camada de seleção fica no editor. Evitar rasterizar o slide ou converter seu texto
+  em desenho. Testar os consumidores existentes, FastSim e EEVL Spice, após cada extração.
+- **Execução no navegador.** O motor aplica a navegação à marcação existente. Editor,
+  prévia e apresentação usam o mesmo sistema de coordenadas do slide. O Modo Apresentador
+  reutiliza a infraestrutura do EEVL para segunda tela e anotações, sem incluir essas
+  ferramentas na aula do aluno.
 - **Formato nativo [Decisão do autor, 21/12/2026]:** HTML (`.html`) aberto e versionado.
   A marcação dos slides é a fonte de verdade. O editor reconstrói seu modelo em memória
   a cada abertura. Usar identificadores estáveis, separar conteúdo, layout e tema e
@@ -613,7 +630,7 @@ notas privadas antes de compartilhar o arquivo.
 | Download **leve** (dependências no site) | **[Proposta, decisão do autor]** HTML com o documento e os recursos da aula, que **carrega do site do EEVL** o runtime e os aplicativos (bibliotecas grandes como KaTeX/Plotly ficam fora). Aceito para não gerar HTML muito grande; exige conexão ou cache offline. |
 | Pacote portátil com recursos locais | **[Proposta]** Pasta ou ZIP com documento, recursos e o runtime necessário, servido estaticamente (qualquer servidor estático, ou o próprio site do EEVL). |
 | Compartilhamento por URL | **[Proposta]** URL do site com o documento **vinculado** (arquivo hospedado) — um estado grande no próprio endereço não é proposto. |
-| PDF estático | **[Verificado, parcial]** O Reveal imprime pelo navegador; componentes interativos precisam de um **instantâneo estático** (imagem/SVG da figura), que o EEVL já sabe exportar para gráficos e circuitos. **[Pendente]** qualidade. |
+| PDF estático | **[Proposta]** Usar CSS de impressão com quebra por slide e instantâneos de gráficos e circuitos. Validar legibilidade e paginação. |
 | Execução offline | **[Proposta]** Pelo mecanismo de módulos offline existente; uma aula declara os aplicativos de que depende. |
 | Recursos incorporados × vinculados | **[Proposta]** Pequenos e essenciais (imagens, `.evlm`, scripts) **incorporados** ao projeto por padrão; grandes (vídeos) **vinculados**, com aviso no pacote. |
 
@@ -635,7 +652,7 @@ incorporado). Nada disso foi testado; o que se sabe e o que falta:
 
 - `file://`: **[Verificado]** `import()` de módulo ES falha (E5). Os aplicativos do EEVL são
   módulos ES com Workers por Blob URL; uma apresentação aberta por duplo clique **não deve ser
-  prometida**. O build UMD do Reveal não resolve isso para os aplicativos.
+  prometida**.
 - Web Workers e Blob URLs sob `file://`, service worker (exige `https:` ou `localhost`) e
   restrições de origem para `localStorage`/IndexedDB: **[Pendente]** testes específicos.
 - **E6 [Verificado, escopo mínimo]:** uma página HTML **única**, aberta por `file://` em Chrome 158
@@ -744,8 +761,8 @@ contrato de montagem, para a aula não ficar com visuais inconsistentes. Restri�
 
 - **Modelo:** a narração é um recurso da aula, com **marcas de tempo** (cue points) ligadas a eventos do documento
   (troca de slide, fragmento, anotação). Tudo textual e editável por pessoas e IAs, como o resto (7.1).
-- **Reprodução:** o áudio é o relógio; as marcas disparam a navegação pelo adaptador do motor (não pelo Reveal
-  diretamente). O aluno pode **pausar, voltar, avançar para um slide** (o áudio salta para a marca dele) e
+- **Reprodução:** o áudio é o relógio. As marcas disparam a navegação pelo motor próprio.
+  O aluno pode **pausar, voltar, avançar para um slide** (o áudio salta para a marca dele) e
   **interagir** com o simulador (a narração pausa ou continua, escolha do autor da aula).
 - **Gravação no editor:** gravar por slide ou contínuo, regravar um trecho, ajustar marcas visualmente numa linha
   do tempo. Depende de `getUserMedia` (microfone), que exige contexto seguro e permissão; **[Pendente]** testar no
@@ -790,12 +807,12 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 
 | # | Etapa | Depende de | Critérios de aceitação | Riscos | Testes |
 |---|---|---|---|---|---|
-| L0 | **Experimentos de viabilidade descartáveis** (E-sessão, E-escala, E-foco, E-`file://`, E-Workers, E-PDF, E-CSP do `notes`) com relatório em `docs/` | este plano | Cada critério de 6.4 e de 8 respondido com evidência reproduzível; decisão A × B registrada | Resultados inconclusivos | Scripts de navegador reprodutíveis, sem benchmarks inventados. Abrir HTML local sem o Lecture, inclusive sem rede |
+| L0 | **Protótipos descartáveis** de reuso do Canvas, foco, sessões, escala, impressão, CSP, Workers e abertura local | este plano | Documentar em `docs/` os módulos reutilizáveis, limites e resultados das seções 6.4 e 8 | Acoplamento ao editor de circuitos | Testes reproduzíveis no navegador, com e sem rede |
 | L1 | **Fundação do documento** e sua representação (modelo, esquema, versão, validação, serialização canônica, migrações; sem UI), com **esquema e exemplos publicados** para que IAs gerem e validem documentos (7.3) | L0 | Documento independente de motor; ida e volta sem perdas; esquema documentado o bastante para uma IA gerar um documento válido; recusa de entradas inválidas; **nenhuma menção ao Reveal** | Formato prematuro | Casos analíticos, ida e volta, entradas inválidas, estabilidade da ordem canônica. Validar a convenção HTML pública e a edição externa sem JSON paralelo |
 | L1b | **Importar aula em HTML** (convenção do nível 2, leitura do nível 1 sem perdas, blocos opacos do nível 3, validação, relatório do que foi preservado/perdido, pré-visualização isolada) | L1, L2 | Aula do Lecture reabre sem perdas; HTML na convenção abre e é editável; HTML livre abre com blocos opacos e nada é descartado em silêncio; código importado não roda na origem do editor | Fidelidade; segurança do código de terceiros; escopo | Ida e volta nível 1; corpus de aulas de exemplo (nível 2 e 3); teste de navegador sob a CSP; teste de isolamento |
-| L2 | **Editor visual mínimo** (palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides com miniaturas e organizador em grade) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador. Salvar e reabrir o mesmo HTML após edição visual |
+| L2 | **Editor visual mínimo** (reuso do Canvas conforme L0, palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides com miniaturas e organizador em grade) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador. Salvar e reabrir o mesmo HTML após edição visual |
 | L2b | **Temas**: modelo de tema em camadas (plataforma, pessoa, professor/curso, aula, slide), tema padrão do professor, aplicação aos objetos do editor e à apresentação, contrato de tema para os componentes incorporados (claro/escuro e paleta) | L1, L2 | Trocar o tema muda toda a aula sem editar o conteúdo; tema padrão do professor aplicado a aulas novas; fontes locais; contraste verificado; sem atributos `style` inline | Escopo de estilos amplo demais | Testes de resolução de camadas; teste de navegador sob a CSP; verificação de contraste |
-| L3 | **Motor de apresentação**: adaptador para o Reveal.js (após auditoria de licença por arquivo), modo apresentar, navegação, tela cheia, escala; adaptador mínimo trocável | L1, L0 | Apresenta a aula de L2; o adaptador é a única parte que conhece o Reveal; CSP sem relaxamento; `scrollActivationWidth` definido; 6.4 (b),(c),(f) | Conflitos do palco escalado | Testes de contrato do adaptador; teste de navegador sob CSP. Navegar no arquivo local sem carregar o editor |
+| L3 | **Motor próprio de apresentação** em HTML, CSS e JavaScript, com navegação, tela cheia, foco e escala | L0, L1, L2 | Abrir a aula de L2 sem o editor e atender à seção 6.4 com sessões simuladas | Foco, toque e acessibilidade | Testar HTML local, teclado, toque, escala e CSP sem Reveal.js |
 | L4 | **Textos, fórmulas e imagens** (rich text, LaTeX por KaTeX, Markdown, SVG, hyperlinks, formas e setas reutilizando `drawing.js`) | L2 | Equações legíveis e sem execução de HTML do usuário; sanitização | XSS por HTML do usuário | Testes de sanitização e de renderização. Preservar marcação, referências e LaTeX após edição externa |
 | L4b | **Editor visual de equações próprio** sobre o KaTeX/SVG: modelo de árvore de equação ⇄ LaTeX, estruturas básicas, campos preenchíveis, cursor e seleção, navegação por teclado, alternância visual ⇄ LaTeX, macros do EEVL, carga sob demanda; auditoria de licença antes de reaproveitar qualquer código; comparação com o MathLive como referência de desenvolvimento. Pode se dividir em várias PRs (modelo e conversão; renderização e cursor; paleta e atalhos) | L4 | Equações do corpus de EE (L0) editáveis só com o teclado e só com o mouse; LaTeX gravado canônico e idêntico após ida e volta; a IA lê e escreve o mesmo LaTeX; **zero violações de CSP**; funciona num palco escalado; entrada por toque | Esforço maior que o previsto (cursor, seleção e acessibilidade); divergências com o LaTeX real | Ida e volta LaTeX ⇄ árvore; casos inválidos e comandos desconhecidos preservados; teste de navegador sob a CSP do EEVL; teste de teclado; teste em palco escalado; comparação com o MathLive só em desenvolvimento |
 | L4c | **Recorte e máscaras** de imagens, SVG e figuras (retangular e por formas geométricas, não destrutivo), com exportação em miniaturas e PDF | L2, L4 | Recortar uma imagem por retângulo, elipse e polígono e reajustar depois; original intacto; recorte presente nas miniaturas e na impressão; sem violações de CSP | Atributos SVG sob a CSP; ponteiro e máscara em quadros vivos | Testes de modelo do recorte; teste de navegador sob a CSP; comparação visual das miniaturas |
@@ -803,7 +820,7 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 | L6 | **FastSim incorporado** (circuito e gráficos como quadros) | L5 | Slide com circuito, equações e formas de onda; só o Canvas, sem cabeçalho | Refatoração do FastSim | Regressão do FastSim + teste de navegador |
 | L7 | **EEVL Scripts parcial** (editor de código, workspace, uma figura) | L5 | Quadros independentes do Scripts; código executa pelo caminho seguro | Foco/teclado do editor | Regressão do Scripts + testes de foco |
 | L8 | **Sessões compartilhadas e comunicação** (gerenciador de sessões, vistas vinculadas, linha de base × alterações, restauração) | L6, L7 | Exemplo do buck em 4 slides funciona; fechar/descarregar uma vista não encerra a sessão; restaurar volta à linha de base | Escopo; condições de corrida | Testes do gerenciador (unidade); cenário de navegador. Associar questões a medições da sessão atual |
-| L9 | **Modo apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores. Confirmar ausência de ferramentas docentes no HTML do aluno |
+| L9 | **Reutilizar Modo Apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores. Confirmar ausência de ferramentas docentes no HTML do aluno |
 | L9b | **Narração em áudio** (gravar, marcas de tempo, reprodução guiada, legenda/transcrição) | L3, L8 | Aula com áudio passa os slides sozinha; pausar, voltar e pular funcionam; áudio no download completo e no leve; medida de tamanho | Microfone em `file://`/Moodle; tamanho; formatos entre navegadores | Testes do modelo de marcas; teste de navegador de reprodução; verificação de compatibilidade de formato |
 | L10 | **Persistência e download em HTML** (HTML **completo** com simulador embutido e HTML **leve** com dependências no site; PDF estático com instantâneos; offline) | L8 | Aula baixada abre e o simulador roda, nos dois modos; PDF com figuras; documentar o que não é suportado e o tamanho dos arquivos | `file://`; Workers; empacotamento de módulos ES; tamanho | Testes de ida e volta; verificação do inventário offline. Testar versão leve sem servidor disponível e completa sem cache |
 | L11 | **Atividades de fixação** (7.6) | L2, L4 para questões locais, L8 para medições | Professor configura visualmente e aluno responde no navegador | Gabarito visível e medição desatualizada | Testar variantes, tolerâncias, tentativas e mudança de parâmetros |
@@ -818,7 +835,7 @@ prazo neste documento.
 
 | Marco | Etapas | Resultado verificável |
 |---|---|---|
-| **M0. Viabilidade** | L0 | Perguntas em aberto das seções 3, 6.4 e 8 respondidas com evidência; decisão A × B registrada |
+| **M0. Viabilidade** | L0 | Perguntas em aberto das seções 3, 6.4 e 8 respondidas com evidência; limites de reuso do Canvas registrados |
 | **M1. Aula estática** | L1, L2, L2b, L3, L4, L4c | Criar, temar, recortar figuras, salvar e **apresentar** uma aula com texto, LaTeX digitado, imagens e formas |
 | **M2. Equações** | L4b | Editor visual de equações próprio, com LaTeX guardado |
 | **M3. Primeiro simulador** | L5, L6 | Inserir um miniaplicativo e depois o FastSim, por parte, num slide |
@@ -863,7 +880,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 
 ### 12.1 Decisões que dependem do autor
 
-1. Aprovar ou não a direção **A** (editor próprio + Reveal.js como motor trocável, após L3) como linha de base do planejamento.
+1. **Decidido em 21/12/2026** — motor próprio (B). L0 avalia os limites de reuso do Canvas e L3 valida o motor conforme 6.4.
 2. O **idioma do conteúdo** de uma aula (um idioma por aula? traduções por slide?) e o das ferramentas.
 3. **Formato decidido em 21/12/2026:** arquivo `.html` único (7.5). Definir em L1 a sintaxe dos objetos e as regras de migração.
 4. **Slides mestres e modelos (layouts):** manter fora do MVP, como proposto (9.1.5), já que os **temas** entram na primeira versão (item 11)?
