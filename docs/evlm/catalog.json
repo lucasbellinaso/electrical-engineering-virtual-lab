@@ -886,6 +886,150 @@
     }
    }
   },
+  "cpl_dc": {
+   "category": "machines",
+   "palette": true,
+   "prefix": "CP",
+   "name": {
+    "pt-BR": "Carga/gerador de potência constante (CC)",
+    "en": "Constant-power load/generator (DC)",
+    "es": "Carga/generador de potencia constante (CC)"
+   },
+   "primary": "P",
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "extP"
+   ],
+   "params": {
+    "pdir": {
+     "kind": "choice",
+     "default": "load",
+     "choices": [
+      "load",
+      "gen"
+     ],
+     "label": {
+      "pt-BR": "Sentido da potência ativa",
+      "en": "Active power direction",
+      "es": "Sentido de la potencia activa"
+     }
+    },
+    "extP": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Controle externo de P",
+      "en": "External control of P",
+      "es": "Control externo de P"
+     }
+    },
+    "P": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "extP": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência (P)",
+      "en": "Power (P)",
+      "es": "Potencia (P)"
+     }
+    },
+    "Imax": {
+     "kind": "number",
+     "default": "50",
+     "unit": "A",
+     "label": {
+      "pt-BR": "Corrente máxima (Imax)",
+      "en": "Maximum current (Imax)",
+      "es": "Corriente máxima (Imax)"
+     }
+    },
+    "Vmax": {
+     "kind": "number",
+     "default": "48",
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão máxima do gerador (Vmax)",
+      "en": "Generator maximum voltage (Vmax)",
+      "es": "Tensión máxima del generador (Vmax)"
+     }
+    },
+    "Vmin": {
+     "kind": "number",
+     "default": "1",
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão mínima de regularização (Vmin)",
+      "en": "Regularization minimum voltage (Vmin)",
+      "es": "Tensión mínima de regularización (Vmin)"
+     }
+    },
+    "vneg": {
+     "kind": "choice",
+     "default": "block",
+     "choices": [
+      "block",
+      "cc"
+     ],
+     "when": {
+      "pdir": [
+       "gen"
+      ]
+     },
+     "label": {
+      "pt-BR": "Gerador com tensão negativa",
+      "en": "Generator with negative voltage",
+      "es": "Generador con tensión negativa"
+     }
+    },
+    "startup": {
+     "kind": "choice",
+     "default": "cc",
+     "choices": [
+      "cc",
+      "soft"
+     ],
+     "when": {
+      "pdir": [
+       "gen"
+      ]
+     },
+     "label": {
+      "pt-BR": "Partida do gerador",
+      "en": "Generator start-up",
+      "es": "Arranque del generador"
+     }
+    },
+    "measure": {
+     "kind": "choice",
+     "default": "",
+     "choices": [
+      "",
+      "v",
+      "i",
+      "vi"
+     ],
+     "label": {
+      "pt-BR": "Medição",
+      "en": "Measurement",
+      "es": "Medición"
+     }
+    }
+   }
+  },
   "datatype": {
    "category": "math",
    "palette": true,

@@ -1,0 +1,117 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cpl_dc",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Carga/gerador de potência constante (CC)",
+  "summary": "Elemento de dois terminais que **absorve** (carga) ou **fornece** (gerador) uma potência $P$ constante em corrente contínua, com limite de corrente $I_{max}$ (baixa tensão: corrente constante) e, no gerador, limite de tensão $V_{max}$ (alta tensão: tensão constante). Representa conversores de potência regulados (conversor CC-CC com carga regulada, fonte de bancada em modo de potência, carga eletrônica, painel com MPPT, bateria em potência constante). Fica na categoria «Cargas e Geradores».",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo (em cima). Convenção passiva: a corrente $i$ entra por $p$ e a tensão é $v=v_p-v_n$ com sinal; $p_{abs}=v\\,i$ (positiva absorve, negativa fornece).",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo (embaixo).",
+      "example": "n=0"
+    },
+    {
+      "id": "P",
+      "kind": "entrada de sinal",
+      "var": "potência de referência",
+      "unit": "W",
+      "text": "Só existe com «Controle externo de P» ligado (à esquerda). Sinal real em watts, de qualquer sinal: o sinal da entrada **inverte** o sentido configurado (um gerador com $P_{in}<0$ absorve). Responde um passo depois, como toda fonte controlada, e é quantizado em intervalos relativos de 0,1 %.",
+      "example": "P=pref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "i_{c}(v)=\\operatorname{clip}\\!\\left(\\frac{P\\,v}{\\max(v^2,V_z^2)},\\,-I_{max},\\,+I_{max}\\right),\\quad V_z=\\min\\!\\big(V_{min},\\,P/I_{max}\\big)",
+      "text": "**Carga** ($P>0$ absorve): característica ímpar em $v$. Acima de $V_z$ vale $i=P/v$; abaixo de $V_{trans}=P/I_{max}$ a corrente fica em $I_{max}$ (corrente constante); em $|v|<V_z$ há uma região linear (resistência $V_z^2/P$) com $i(0)=0$: uma carga não drena potência de tensão nula. O sinal é sempre o da tensão, então a carga absorve nas duas polaridades."
+    },
+    {
+      "tex": "i_{g}(v)=\\begin{cases}-I_{max}, & 0\\le v\\le V_{trans}\\\\ -P_g/v, & V_{trans}<v<V_{max}\\\\ \\text{regula } v=V_{max}, & v\\ge V_{max}\\\\ 0\\ (\\text{ou } -I_{max}), & v<0\\end{cases}",
+      "text": "**Gerador** ($P<0$ fornece, $P_g=|P|$): $i<0$ é corrente entregue por $p$. Característica **unilateral**: corrente constante $I_{max}$ até $V_{trans}=P_g/I_{max}$ (é a partida: um gerador energiza um capacitor descarregado), potência constante entre $V_{trans}$ e $V_{max}$ e tensão constante em $V_{max}$ (modo CV, com corrente de $P_g/V_{max}$ até zero). Com $v<0$ o gerador **bloqueia** (padrão) ou conduz $-I_{max}$ (`vneg = cc`)."
+    },
+    {
+      "tex": "t_{tr}=\\frac{C\\,P_g}{I_{max}^2},\\qquad v(t)=\\sqrt{V_{trans}^2+\\frac{2P_g\\,(t-t_{tr})}{C}},\\qquad t_V=\\frac{C}{2P_g}\\Big(V_{max}^2+\\frac{P_g^2}{I_{max}^2}\\Big)",
+      "text": "**Partida** de um capacitor ideal $C$ descarregado: $v=I_{max}t/C$ até $t_{tr}$, depois $v=\\sqrt{\\cdot}$ até $V_{max}$ em $t_V$. Se $V_{trans}\\ge V_{max}$ não há região de potência constante: o gerador vai direto de corrente constante para tensão constante (tempo $C V_{max}/I_{max}$) e a potência configurada não é atingida."
+    },
+    {
+      "tex": "\\frac{L\\,P}{C\\,V^2}<R_s<\\frac{V^2}{P},\\qquad V_\\pm=\\frac{V_s\\pm\\sqrt{V_s^2-4R_sP}}{2}",
+      "text": "**Estabilidade local** de uma carga na região de potência constante, alimentada por $V_s$ em série com $R_s$ e $L$, com capacitor $C$ em paralelo: a Jacobiana de $L\\,\\dot i=V_s-R_si-v$, $C\\,\\dot v=i-P/v$ tem traço $-R_s/L+P/(CV^2)$ e determinante $(1-R_sP/V^2)/(LC)$. O equilíbrio $V_+$ é estável se, e só se, vale a desigualdade (a carga tem resistência incremental negativa $-V^2/P$); $V_-$ é sela; sem equilíbrio ($V_s^2<4R_sP$) a tensão colapsa."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "pdir": {
+        "text": "Sentido da potência ativa: *Absorver (carga)* ou *Fornecer (gerador)*. Os valores digitados são sempre positivos nos dois sentidos; o símbolo mostra a seta de acordo.",
+        "example": "load"
+      },
+      "extP": {
+        "text": "Controle externo de $P$: cria o pino de entrada `P` (à esquerda) e desativa o campo $P$.",
+        "example": "false"
+      },
+      "P": {
+        "text": "Potência constante, em watts, $\\ge 0$ (magnitude; o sentido vem de `pdir`). Negativo é erro.",
+        "example": "1000"
+      },
+      "Imax": {
+        "text": "Corrente máxima, em amperes, maior que 0: é a capacidade de corrente do conversor. Em baixa tensão o elemento vira fonte de corrente $\\pm I_{max}$.",
+        "example": "50"
+      },
+      "Vmax": {
+        "text": "Tensão do modo de tensão constante do gerador, em volts, maior que 0. Na carga não tem efeito (nesta versão). A regulação usa uma resistência série pequena ($10^{-3}V_{max}/I_{max}$): a tensão fica até 0,1 % acima de $V_{max}$.",
+        "example": "48"
+      },
+      "Vmin": {
+        "text": "Piso de regularização, em volts, $\\ge 0$: abaixo dele a carga é uma resistência $V_z^2/P$ (evita a singularidade em $v=0$). Se $V_{min}>P/I_{max}$ vale $P/I_{max}$ e o resultado é o mesmo de usar essa tensão.",
+        "example": "1"
+      },
+      "vneg": {
+        "text": "Gerador com tensão negativa: *Bloquear* (corrente zero, padrão; a rede leva $v$ a $\\ge 0$ e o gerador entra em corrente constante) ou *Conduzir em corrente constante* (entrega $I_{max}$, útil na pré-carga reversa).",
+        "example": "block"
+      },
+      "startup": {
+        "text": "Partida do gerador: *Corrente constante* (padrão: energiza um barramento descarregado) ou *Suave* (usa a característica ímpar da carga, com $i(0)=0$: não energiza um barramento a 0 V, para redes que já impõem tensão).",
+        "example": "cc"
+      }
+    },
+    "notes": [
+      "A característica é uma tabela linear por partes do resistor não linear do FastSim, com vértices dispostos para erro relativo máximo de cerca de $4\\cdot10^{-4}$ em $P/v$. A rede resolve o elemento no fim do passo (como os diodos), sem o atraso de um passo de uma fonte controlada; a estabilidade numérica do esquema segue a da física, e o passo $dt$ precisa resolver a ressonância $T_{res}=2\\pi\\sqrt{LC}$ do filtro que alimenta a carga.",
+      "A carga de potência constante tem resistência incremental **negativa** na região de potência constante: um filtro LC com pouco amortecimento oscila e diverge (instabilidade física, não numérica). O limite de corrente barra o crescimento (corrente constante é estável). Quando o colapso de tensão exige trocar muitos vértices por passo, a simulação para com erro de convergência (FASTSIM_CONVERGENCE) indicando o elemento; reduza $dt$.",
+      "Avisos de configuração (não impedem a simulação): se $P/I_{max}\\ge V_{max}$ no gerador, «A potência configurada não será atingida devido aos limites de corrente e tensão.»; se $V_{min}>P/I_{max}$, o piso efetivo é $P/I_{max}$.",
+      "Com o controle externo de $P$ as curvas são geradas numa grade fixa de tensões (de $10^{-3}V_{max}$ a $100V_{max}$) e a potência é quantizada em intervalos de 0,1 %: o joelho entre corrente constante e potência constante é aproximado pela grade (erro de corrente de poucos por cento no vértice). Uma potência constante em `P` usa vértices exatos.",
+      "Nesta versão só existe o tipo CC; o monofásico e o trifásico (com $Q$, fator de potência, ângulo externo $\\theta$ e saturação por prioridade) serão acrescentados ao mesmo componente."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Gerador energizando um capacitor",
+      "text": "Gerador de 1000 W, 50 A e 48 V sobre um capacitor de 1 mF descarregado: $v=50\\,t/C$ até 0,400 ms (20 V), depois $v=\\sqrt{400+2\\,P_g(t-t_{tr})/C}$ até 48 V em 1,352 ms (tStop = 2 ms, dt = 1 µs).",
+      "code": "CP1 = cpl_dc(p=a, n=0, pdir='gen', P=1000, Imax=50, Vmax=48, Vmin=1)\nC1 = capacitor(p=a, n=0, C=1e-3, v0=0)\nVM1 = voltmeter(p=a, v=va, grounded=1)"
+    },
+    {
+      "title": "Carga de potência constante alimentada por um filtro LC",
+      "text": "Fonte de 48 V, $R_s=0{,}1\\ \\Omega$, $L=100\\ \\mu$H, $C=1$ mF e carga de 1000 W: equilíbrio estável em $V_+=45{,}8$ V (autovalores $-262\\pm j3075$ s$^{-1}$). Com $C=100\\ \\mu$F a mesma rede é instável (+1882 s$^{-1}$).",
+      "code": "V1 = vdc(p=s, n=0, V=48)\nR1 = resistor(p=s, n=m, R=0.1)\nL1 = inductor(p=m, n=a, L=1e-4, i0=21.82)\nC1 = capacitor(p=a, n=0, C=1e-3, v0=45.817)\nCP1 = cpl_dc(p=a, n=0, pdir='load', P=1000, Imax=500, Vmax=1000, Vmin=0.5)\nVM1 = voltmeter(p=a, v=va, grounded=1)"
+    }
+  ],
+  "seeAlso": [
+    "capacitor",
+    "inductor",
+    "vdc",
+    "pv_generator",
+    "dc_machine"
+  ],
+  "todo": []
+}

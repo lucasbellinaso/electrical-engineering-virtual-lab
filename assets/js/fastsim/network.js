@@ -176,8 +176,8 @@ export function createNetwork(spec) {
       if (!(gmin >= 0)) throw new Error(`fastsim: ${e.id}: gmin deve ser >= 0`);
       const xs = Array.from(e.x ?? []);
       const tbl = makeTable(xs, Array.from(e.y ?? [], (yy, k) => yy + gmin * xs[k]), `${e.id}`);
-      if (tbl.slope.some((s) => !(s >= 0))) throw new Error(`fastsim: ${e.id}: i(v) deve ser não decrescente (inclinação >= 0)`);
-      NRs.push({ ...base, tbl, gmin, bank: !!e.bank });
+      if (!e.signed && tbl.slope.some((s) => !(s >= 0))) throw new Error(`fastsim: ${e.id}: i(v) deve ser não decrescente (inclinação >= 0)`);   // `signed` (cpl_dc): a carga de potência constante tem inclinação negativa
+      NRs.push({ ...base, tbl, gmin, bank: !!e.bank, signed: !!e.signed });
     } else if (kind === 'C') {
       const value = num(e.value, 'value', e);
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: C deve ser > 0`);
@@ -482,7 +482,7 @@ export function createNetwork(spec) {
     const maxSwitchIter = Math.max(1, opts.maxSwitchIter ?? 8);
     // Localização do cruzamento de segmento dos NR algébricos: por padrão só em redes com diodos (opção `localizeNR`), onde a comutação antecipada do NR muda também o
     // estado do diodo no trecho; sem diodos mantém-se o comportamento por passo inteiro (e a recuperação por divisão ao meio) dos testes existentes.
-    const locateNR = nNR > 0 && (opts.localizeNR ?? ndio > 0);
+    const locateNR = nNR > 0 && (opts.localizeNR ?? (ndio > 0 || NRs.some((r) => r.signed)));   // cpl_dc (inclinação negativa): cada trecho cruza no máximo um vértice
     const NR_CUTS = 8, NR_CUT_SLOPE = 0.25;   // máximo de divisões por cruzamento de segmento de NR algébrico em um mesmo trecho
     const CAREFUL_FROM = 4, CAREFUL_MAX = 1500, CYCLE_TOL = opts.cycleTol ?? 1e-6;
     const tolI = opts.diodeTolI ?? 1e-12, tolV = opts.diodeTolV ?? 1e-9;

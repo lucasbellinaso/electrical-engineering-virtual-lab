@@ -9,6 +9,7 @@
     "circbuf",
     "compare",
     "constant",
+    "cpl_dc",
     "datatype",
     "dc_machine",
     "deadtime",

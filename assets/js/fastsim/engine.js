@@ -343,7 +343,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   };
   /* gerador fotovoltaico com entradas G e T (docs/FAST-SIM.md): a curva i(v) é a da faixa (G, T) do instante, calculada e guardada na primeira vez; vale o valor do início do passo */
   const pvs = E?.pvs ?? [];
-  const applyPv = () => { for (let i = 0; i < pvs.length; i++) { const pv = pvs[i], b = pv.source.binOf(sigs[pv.gSig][0], sigs[pv.tSig][0]); st.e.setNrCurve(pv.id, b, pv.source.curveOfBin(b)); } };
+  const applyPv = () => { for (let i = 0; i < pvs.length; i++) { const pv = pvs[i], b = pv.source.binOf(...pv.sigs.map((g) => sigs[g][0])); st.e.setNrCurve(pv.id, b, pv.source.curveOfBin(b)); } };
   let teAcc = 0, teCount = 0;
 
   // Keep the timestamp in the message too. The Worker relays errors as text.

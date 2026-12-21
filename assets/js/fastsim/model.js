@@ -17,6 +17,7 @@ import { createNetwork } from './network.js';
 import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
+import { cplDcCurve, cplDcBank } from './cpl.js';
 import { curveSource } from '../core/photovoltaic.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
@@ -1059,7 +1060,29 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         try { src = curveSource(model, input); y0 = withInputs ? src.curveOfBin(src.binOf(input.irradiance, input.temperature)) : src.exact(input.irradiance, input.temperature); }
         catch (e) { throw new Error(`fastsim: ${id}: ${PV_ERRORS[e?.message] ?? e?.message ?? e}`); }
         E.elements.push({ id, kind: 'NR', a: node(c, 'p'), b: node(c, 'n'), x: src.x, y: y0, gmin: PV_GMIN, ...(withInputs ? { bank: true } : {}) });
-        if (withInputs) E.pvs.push({ id, gSig: needSig(c, 'G'), tSig: needSig(c, 'T'), source: src });
+        if (withInputs) E.pvs.push({ id, sigs: [needSig(c, 'G'), needSig(c, 'T')], source: src });
+        break;
+      }
+      case 'cpl_dc': {   // docs/FASTSIM-PLANO-MELHORIAS.md, Item 3: carga/gerador de potência constante, resistor não linear i(v) por tabela (cpl.js), com inclinação negativa permitida (`signed`)
+        const pdir = String(c.params.pdir ?? 'load'), ext = c.params.extP === true || c.params.extP === 'true', sigma = pdir === 'gen' ? -1 : 1;
+        if (pdir !== 'load' && pdir !== 'gen') throw new Error(`fastsim: ${id}: pdir deve ser load ou gen`);
+        const Imax = num(c, 'Imax'), Vmax = num(c, 'Vmax'), Vmin = num(c, 'Vmin'), vneg = String(c.params.vneg ?? 'block'), startup = String(c.params.startup ?? 'cc');
+        if (!(Imax > 0) || !Number.isFinite(Imax)) throw new Error(`fastsim: ${id}: Imax deve ser > 0`);
+        if (!(Vmax > 0) || !Number.isFinite(Vmax)) throw new Error(`fastsim: ${id}: Vmax deve ser > 0`);
+        if (!(Vmin >= 0) || !Number.isFinite(Vmin)) throw new Error(`fastsim: ${id}: Vmin deve ser >= 0`);
+        if (vneg !== 'block' && vneg !== 'cc') throw new Error(`fastsim: ${id}: vneg deve ser block ou cc`);
+        if (startup !== 'cc' && startup !== 'soft') throw new Error(`fastsim: ${id}: startup deve ser cc ou soft`);
+        const opts = { Imax, Vmax, Vmin, vneg, startup };
+        if (ext) {   // power from the signal pin `P` (W): the configured direction gives the sign (a negative input reverses it); quantized bank of curves on a fixed grid
+          const bank = cplDcBank(opts);
+          E.elements.push({ id, kind: 'NR', a: node(c, 'p'), b: node(c, 'n'), x: bank.x, y: bank.curveOfBin(0), gmin: 0, signed: true, bank: true });
+          E.pvs.push({ id, sigs: [needSig(c, 'P')], source: { binOf: (P) => bank.binOf(sigma * P), curveOfBin: (b) => bank.curveOfBin(b) } });
+        } else {
+          const Pm = num(c, 'P');
+          if (!Number.isFinite(Pm) || Pm < 0) throw new Error(`fastsim: ${id}: P deve ser finito e >= 0 (magnitude; o sentido vem de pdir)`);
+          const t = cplDcCurve({ P: sigma * Pm, ...opts });
+          E.elements.push({ id, kind: 'NR', a: node(c, 'p'), b: node(c, 'n'), x: t.x, y: t.y, gmin: 0, signed: true });
+        }
         break;
       }
       case 'idc': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'I') }) }); break;
