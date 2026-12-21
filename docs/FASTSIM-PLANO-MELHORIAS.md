@@ -372,6 +372,18 @@ satura, e **ângulo da rede como entrada externa**. Este item só planeja; nada 
 9. **Testes obrigatórios**: quatro quadrantes, inversão dinâmica, passagem por zero e saturação com prioridade P ou Q.
 10. **Formas de referência no CA** (Lucas, 21/12/2026, 2ª mensagem): além de $P$ e $Q$, **P e fator de potência** (constante ou externo, com sentido indutivo/capacitivo), **só P** ($Q=0$) e **só Q** ($P=0$). A existência dessas formas
     é decisão aprovada; o desenho detalhado da seção 3.4.1 é proposta, com questões abertas na seção 3.14.
+11. **Correções técnicas aprovadas como diretrizes** (Lucas, 21/12/2026, 3ª mensagem): (i) estabilidade da carga de potência constante pela Jacobiana e pelo polinômio característico, com o uso correto de Middlebrook (seção 3.5.3); (ii) saturação com prioridade P, Q e FP
+    no **domínio das potências** na formulação dq geral, preservando a formulação alinhada como alternativa (seção 3.9); (iii) **partida do gerador CC com tensão inicial nula** (CC, depois CP, depois CV; seção 3.5.2). As estratégias e os parâmetros detalhados são propostas.
+12. **Limite de potência aparente máxima** como parâmetro `Slim`, combinado com $I_{max}$ e com as prioridades P, Q e FP (4ª mensagem, seção 3.9).
+13. **Frequência definida nos blocos de potência CA** (propriedade `f`; usos na seção 3.8.1).
+14. **Fechamento do Item 3** (Lucas, 21/12/2026, 5ª mensagem), **todas aprovadas**:
+    - **Gerador CC com tensão inicial negativa: bloqueia** (corrente zero), **com opção de conduzir em corrente constante** (`vneg`).
+    - **Partida do gerador: corrente constante por padrão** (`startup = cc`).
+    - **Frequência**: nominal parametrizável em Hz, **padrão 60 Hz**; **caixa «Controle externo de frequência»** e **pino `f` já na primeira versão**, no padrão das demais entradas (`extP`, `extQ`, `extFP`); a entrada **$\theta$ continua obrigatória e independente**.
+      A frequência é usada nos algoritmos que dependem do período da rede, como a estimativa de amplitude monofásica.
+    - **`Slim` vazio por padrão** (sem limitação adicional) e **independente de $I_{max}$**: $I_{max}$ é a capacidade de corrente dos semicondutores e $S_{lim}$ a potência aparente nominal do equipamento (inversores fotovoltaicos, armazenamento, conversores de rede).
+    - **$V_{trans}\ge V_{max}$ é operação válida**: o gerador passa direto de corrente constante para tensão constante, sem região de potência constante; **avisa mas permite simular**, com a mensagem «A potência configurada não será atingida devido aos limites de corrente e tensão.»
+      Na igualdade, a potência configurada é atingida **apenas na fronteira** entre os modos.
 
 ### 3.3 Estado atual do código (lido na `main` em 21/12/2026, `d80bd83`)
 
@@ -406,7 +418,12 @@ Nomes provisórios (decididos na implementação; os ids ficam em inglês, como 
 | `Q` (var) | CA | número $\ge 0$ ou expressão | ativo só com `extQ` desligada |
 | `Imax` (A) | todos | $>0$ | **pico por fase** (CA) ou corrente CC |
 | `Vmax` (V) | CC (e AC, ver 3.14) | $>0$ | tensão do modo CV (gerador) |
-| `Vmin` (V) | todos | $>0$ | piso de regularização (seção 3.5) |
+| `Vmin` (V) | todos | $>0$ | piso de regularização (seção 3.5.1) |
+| `Slim` (VA) | CA | $>0$ ou vazio | potência aparente máxima; vazio = sem limite; combinada com $I_{max}$ (seção 3.9) |
+| `f` (Hz) | CA | $>0$ (padrão 60) | frequência nominal da rede; usos na seção 3.8.1 |
+| `extF` Controle externo de frequência | CA | caixa | cria o pino `f` (Hz) à esquerda; `f` nominal passa a ser valor de reserva (seção 3.8.1) |
+| `vneg` Tensão negativa (gerador CC) | CC | `block` · `cc` | padrão `block`: com $v<0$ o gerador não conduz; `cc`: conduz $-I_{max}$ (seção 3.5.1) |
+| `startup` | CC | `cc` · `soft` | partida do gerador (seção 3.5.1); **padrão `cc`** (aprovado) |
 | `pqmode` Forma de referência | CA | `pq` · `pf` · `ponly` · `qonly` | seção 3.4.1; padrão `pq` |
 | `FP` | CA, `pqmode = pf` | $0<FP\le1$ | magnitude; o sentido vem de `qdir`; desativado com `extFP` |
 | `extFP` Controle externo de FP | CA, `pqmode = pf` | caixa | cria o pino `FP` à esquerda; desativa `FP` |
@@ -416,8 +433,8 @@ Nomes provisórios (decididos na implementação; os ids ficam em inglês, como 
 | `pqform` | `ac3` | `aligned` · `exact` | seção 3.7 |
 
 **Pinos.** Elétricos: CC `p`, `n`; CA monofásico `a`, `an`; CA trifásico `a`, `b`, `c` (sequência positiva, equilibrado; sem neutro na 1ª versão), reaproveitando as funções de portas elétricas
-já usadas pelas fontes. **Sinais de entrada à esquerda, nesta ordem de cima para baixo: `theta` (CA, sempre), `amp` (`ac1` com `ampsrc = input`), `P` (`extP`), `Q` (`extQ`).** Saída opcional `mode`
-(0 = CP, 1 = CC, 2 = CV, 3 = bloqueado) para registro no workspace. Pinos e campos dependentes de propriedades usam o padrão existente (`layout(params)`, `when`); trocar `extP`/`extQ` ou o
+já usadas pelas fontes. **Sinais de entrada à esquerda, nesta ordem de cima para baixo: `theta` (CA, sempre), `amp` (`ac1` com `ampsrc = input`), `f` (`extF`), `P` (`extP`), `Q` (`extQ`).** Saída opcional `mode`
+(0 = CP, 1 = CC, 2 = CV, 3 = bloqueado, 4 = limite de potência aparente) para registro no workspace. Pinos e campos dependentes de propriedades usam o padrão existente (`layout(params)`, `when`); trocar `extP`/`extQ` ou o
 tipo preserva os fios por papel (como `convert` das transformadas de Clarke/Park).
 
 **Combinações de controle externo (CA):** na forma `pq` as quatro valem; `extP` e `extQ` são independentes; nas outras formas, ver a seção 3.4.1. No CC só existe `extP`.
@@ -456,25 +473,122 @@ Propriedade `pqmode`; só a forma escolhida mostra seus campos e pinos (mesmo pa
 qualquer sinal; o sinal da entrada **inverte** o sentido configurado (ex.: *Gerador* com $P_{in}<0$ absorve). O símbolo mostra o sentido **configurado** (seta para dentro = Absorver, para fora = Fornecer);
 a inversão dinâmica aparece no sinal registrado de $P$ e na saída `mode`, não no desenho.
 
-### 3.5 Modelo CC
+### 3.5 Modelo CC: características de carga e de gerador, partida e estabilidade
 
-Convenção passiva: $i$ entra pelo terminal `p`; $v=v_p-v_n$ (**com sinal**); $p_{abs}=v\,i$. Corrente de referência de potência constante: $i=P/v$. O sinal de $v$ importa: a expressão
-$P/\max(|v|,V_{min})$ **não preserva o sinal**, pois com $v<0$ dá $i>0$ e $p_{abs}=v\,i<0$, isto é, uma «carga» que fornece. Formulação corrigida, **ímpar em $v$**:
+Convenção passiva: $i$ entra pelo terminal `p`; $v=v_p-v_n$ (**com sinal**); $p_{abs}=v\,i$. A corrente de potência constante é $i=P/v$. O sinal de $v$ importa: a expressão $P/\max(|v|,V_{min})$ **não preserva o sinal**
+(com $v<0$ dá $i>0$ e $p_{abs}<0$, uma «carga» que fornece). A característica é, portanto, definida **por sentido** e não por uma expressão única.
 
-$$ i(v)=\operatorname{clip}\!\left(\frac{P\,v}{\max(v^2,\,V_{z}^2)},\,-I_{max},\,+I_{max}\right),\qquad V_z=\min\!\left(V_{min},\frac{|P|}{I_{max}}\right) $$
+#### 3.5.1 Características por sentido (polaridade positiva = terminal `p`)
 
-- Para $|v|\ge V_z$: $i=P/v$ (potência constante, sinal correto nas duas polaridades), limitada a $\pm I_{max}$.
-- **Corrente constante (CC, baixa tensão)**: para $|v|<V_{cc}=|P|/I_{max}$ a corrente satura em $\pm I_{max}$.
-- **Tensão quase nula**: para $|v|<V_z$ o termo vira $P\,v/V_z^2$, **linear em $v$ (resistência equivalente $V_z^2/P$)**, contínuo, com $i(0)=0$. Evita a singularidade, **inicia com tensão nula sem
-  indeterminação de sinal** e mantém $p_{abs}=P\,v^2/V_z^2\ge0$ para carga. Para $V_z<V_{cc}$ a corrente fica em $\pm I_{max}$ até $|v|$ pequeno e só então desce linearmente a zero.
-- **Consistência entre $V_{min}$ e $I_{max}$**: $V_z=\min(V_{min},|P|/I_{max})$ garante que a região linear não ultrapasse o patamar CC, para qualquer $P$ (inclusive dinâmico). Se o usuário escolher
-  $V_{min}>|P|/I_{max}$, o modelo usa $|P|/I_{max}$ e o inspetor avisa. Valores sugeridos: $V_{min}\approx 1\%$ de $V_{nom}$.
-- **Bidirecional**: $P$ já tem o sinal pela convenção passiva; $P<0$ dá $i$ de sinal oposto a $v$ (fornece). A troca de sinal passa por $P=0$, $i=0$, **continuamente**.
-- **$P=0$**: define-se $i=0$ (evita $0/0$ em $V_z=0$).
-- **Polaridade invertida** ($v<0$): o modelo continua coerente (absorve $|P|$ com $i<0$), sem tratamento especial.
+Seja $V_z=\min\!\big(V_{min},|P|/I_{max}\big)$ e $V_{trans}=|P|/I_{max}$ (tensão em que $|P|/v$ atinge $I_{max}$).
 
-Limites **físicos** do modelo (não numéricos): uma carga de potência constante tem resistência incremental **negativa** ($di/dv=-P/v^2$); com fonte de resistência $R_s$ e tensão $V_s$ não há equilíbrio se
-$P>V_s^2/(4R_s)$, e o equilíbrio é instável com filtro LC quando $R_s<v^2/P$ (critério de Middlebrook). Estes comportamentos **devem aparecer na simulação**, não ser «consertados».
+**Carga** ($P>0$, absorve): característica **ímpar** em $v$, que garante o sinal correto nas duas polaridades:
+
+$$ i_{c}(v)=\operatorname{clip}\!\left(\frac{P\,v}{\max(v^2,V_z^2)},\,-I_{max},\,+I_{max}\right) $$
+
+- $|v|\ge V_z$: $i=P/v$, limitada a $\pm I_{max}$ (CC para $|v|<V_{trans}$).
+- $|v|<V_z$: **região linear** $i=P\,v/V_z^2$ (resistência $V_z^2/P$), contínua, com $i(0)=0$. Uma **carga não pode drenar potência de tensão nula**; $i(0)=0$ evita a singularidade e o
+  sinal indeterminado. Se $V_{min}>|P|/I_{max}$, usa-se $|P|/I_{max}$ e o inspetor avisa.
+
+**Gerador** ($P<0$, fornece; o terminal `p` é a saída, $j=-i$ é a corrente entregue). **Característica unilateral, não ímpar** (correção: a característica ímpar anterior dava $i(0)=0$ e **um gerador não energizava um capacitor
+descarregado**: $v=0$ era um equilíbrio):
+
+$$ i_{g}(v)=\begin{cases}-I_{max}, & 0\le v\le V_{trans}\quad(\text{CC})\\[2pt] 0\ (\text{ou }-I_{max}\text{ com }vneg=cc), & v<0\quad(\text{bloqueado})\\[2pt] -|P|/v, & V_{trans}<v<V_{max}\quad(\text{CP})\\[2pt] \text{regula }v=V_{max},\ -\min(I_{max},|P|/V_{max})\le i\le 0 & v\ge V_{max}\quad(\text{CV})\end{cases} $$
+
+- Contínua em $V_{trans}$ ($|P|/V_{trans}=I_{max}$) e em $V_{max}$ (a corrente do CV na fronteira é $|P|/V_{max}$ se esta não excede $I_{max}$).
+- **Polaridade na partida**: definida pelos **terminais** (o gerador empurra corrente para fora de `p`), nunca por $\operatorname{sgn}(v)$. Com $v=0$ o gerador está em CC e entrega $I_{max}$; $v$ cresce até cruzar $V_{trans}$. Com $v<0$ ver abaixo («tensão inicial negativa»).
+- $P=0$: $i=0$ (elemento inativo), $V_{trans}=0$.
+- **Se $V_{trans}\ge V_{max}$** ($|P|/I_{max}\ge V_{max}$): **operação válida** (decisão aprovada). A região CP é vazia; o gerador passa **direto de CC para CV** em $V_{max}$; a potência $|P|$ **não é atingida** (máximo $I_{max}V_{max}$), exceto, na igualdade, na fronteira entre os modos. O inspetor (e a compilação) **avisam, sem impedir a simulação**: «A potência configurada não será atingida devido aos limites de corrente e tensão.»
+- **Estratégia de partida parametrizável** `startup`: `cc` (**padrão aprovado** do gerador: característica acima) ou `soft` (usa a característica ímpar da carga, com $i(0)=0$, para redes que já impõem tensão ou para quem quer evitar a autoenergização).
+  A **carga** usa sempre a característica ímpar.
+- **Tensão inicial negativa** (gerador; **decisão aprovada**): **bloqueia** ($i=0$, modo bloqueado) enquanto $v<0$, pois uma fonte de corrente em $v<0$ com $i<0$ absorveria potência ($p_{abs}=v\,i>0$); a rede (outra fonte, carga) leva $v$ a $\ge0$ e o gerador entra em CC. **Opção `vneg = cc`**: conduz $-I_{max}$ como fonte de corrente, cruza zero e segue (útil para pré-carga reversa). No teste de partida isto é verificado nas duas opções.
+- **Inversão dinâmica carga↔gerador** ($P$ muda de sinal): a característica troca; para $v>V_{trans}$ a corrente é contínua em $P=0$ ($P/v\to0$); em $0\le v\le |P|/I_{max}$ o gerador entrega $-I_{max}$ e a carga $\approx 0$, salto que ocorre numa
+  faixa de tensão que **encolhe com $|P|$** (a energia envolvida tende a zero). Com $P=0$ exato, $i=0$.
+- **Oscilação entre modos**: fronteiras CC↔CP (em $V_{trans}$) e CP↔CV (em $V_{max}$) têm corrente **contínua**; usa-se a histerese relativa de $10^{-9}$, `maxSwitchIter` e passo cuidadoso do motor (seção 3.6).
+
+#### 3.5.2 Energização de um barramento CC por um gerador (teste analítico)
+
+Gerador ($P<0$, $P_g=|P|$) alimentando só um capacitor ideal $C$ inicialmente descarregado ($v(0)=0$, sem carga adicional): $C\,\mathrm{d}v/\mathrm{d}t=j$, com $j=-i$.
+
+- **CC** ($v\le V_{trans}$): $j=I_{max}$ ⇒ $v(t)=I_{max}\,t/C$. Instante de transição: $\;t_{tr}=C\,V_{trans}/I_{max}=C\,P_g/I_{max}^2$.
+- **CP** ($V_{trans}<v<V_{max}$): $j=P_g/v$ ⇒ $C\,v\,\mathrm{d}v/\mathrm{d}t=P_g$ ⇒ $\tfrac C2\,\mathrm{d}(v^2)/\mathrm{d}t=P_g$ ⇒ $\;v(t)=\sqrt{V_{trans}^2+2P_g(t-t_{tr})/C}$.
+- **CV**: $v(t)=V_{max}$ a partir de $\;t_V=t_{tr}+\dfrac{C\,(V_{max}^2-V_{trans}^2)}{2P_g}=\dfrac{C}{2P_g}\Big(V_{max}^2+\dfrac{P_g^2}{I_{max}^2}\Big)$ (e $j\to0$, sem carga).
+- **Se $V_{trans}\ge V_{max}$**: CC até $V_{max}$, $t_V=C\,V_{max}/I_{max}$, sem região CP.
+- **Conferência de energia**: CC entrega $\int I_{max}v\,\mathrm{d}t=\tfrac12CV_{trans}^2$; CP entrega $P_g(t_V-t_{tr})=\tfrac12C(V_{max}^2-V_{trans}^2)$; a soma é $\tfrac12CV_{max}^2$.
+
+Exemplo numérico (conferido por integração numérica passo a passo, $h=10$ ns): $C=1$ mF, $|P|=1000$ W, $I_{max}=50$ A, $V_{max}=48$ V ⇒ $V_{trans}=20$ V, $t_{tr}=0{,}400$ ms, $t_V=1{,}352$ ms (simulado: $0{,}40001$ ms e
+$1{,}35200$ ms). Com $I_{max}=10$ A, $V_{trans}=100$ V $>V_{max}$ e $t_V=4{,}8$ ms. Esses valores viram o teste de partida (seção 3.13).
+
+#### 3.5.3 Estabilidade local da carga de potência constante
+
+**Modelo.** Fonte ideal $V_s$ com $R_s$ e $L$ em série, capacitor $C$ em paralelo com carga de potência constante $P>0$, **na região CP** (sem limites ativos):
+
+$$ L\,\dot i=V_s-R_s i-v,\qquad C\,\dot v=i-\frac{P}{v}. $$
+
+**Equilíbrio (existência).** $i=P/v$ e $V_s-R_sP/v-v=0\Rightarrow v^2-V_sv+R_sP=0$, logo
+
+$$ V_\pm=\frac{V_s\pm\sqrt{V_s^2-4R_sP}}{2},\qquad \text{existe}\iff V_s^2\ge 4R_sP\ (\text{independe de }L\text{ e }C). $$
+
+Se $V_s^2<4R_sP$ **não há equilíbrio** (colapso de tensão, comportamento físico). Para cada raiz vale $R_sP/V^2=V_s/V-1$.
+
+**Linearização.** Com $\partial(P/v)/\partial v=-P/v^2$, a Jacobiana em $(i,v)=(P/V,V)$ é
+
+$$ J=\begin{bmatrix}-R_s/L & -1/L\\ 1/C & P/(CV^2)\end{bmatrix},\quad \operatorname{tr}J=-\frac{R_s}{L}+\frac{P}{CV^2},\quad \det J=\frac1{LC}\Big(1-\frac{R_sP}{V^2}\Big). $$
+
+Polinômio característico: $\;\lambda^2+\Big(\dfrac{R_s}{L}-\dfrac{P}{CV^2}\Big)\lambda+\dfrac1{LC}\Big(1-\dfrac{R_sP}{V^2}\Big)=0.$
+Para um sistema $2\times2$, estabilidade local $\iff \operatorname{tr}J<0$ e $\det J>0$:
+
+- $\det J>0\iff R_s<V^2/P$ (equivalente a $V>V_s/2$, porque $R_sP/V^2=V_s/V-1$). **$V_+$ satisfaz sempre**; **$V_-$ nunca** ($\det<0$: **sela**, instável). O limite $R_s=V^2/P$ é a **dobra** ($V_s^2=4R_sP$).
+- $\operatorname{tr}J<0\iff R_s>L\,P/(C\,V^2)$ (amortecimento suficiente).
+
+Portanto o equilíbrio em $V$ é localmente estável **se e somente se**
+
+$$ \boxed{\;\frac{L\,P}{C\,V^2}<R_s<\frac{V^2}{P}\;} $$
+
+**Confirmado analiticamente** a expressão proposta. A janela é não vazia sse $V^2/P>\sqrt{L/C}$ (a resistência incremental $|R_{cpl}|=V^2/P$ excede a impedância característica $Z_0=\sqrt{L/C}$). Em $R_s=LP/(CV^2)$ ocorre uma **bifurcação de Hopf** (traço nulo) com
+$\omega_0=\sqrt{(1-R_sP/V^2)/(LC)}$.
+
+**Uso correto de Middlebrook (correção).** O critério de Middlebrook é uma condição **suficiente** em frequência: $|Z_o(j\omega)|<|Z_{in}(j\omega)|$ para todo $\omega$, com $Z_o$ a impedância de saída do estágio da fonte (aqui $(R_s+sL)\,\|\,1/(sC)$, com $C$ no filtro) e $Z_{in}=-V^2/P$ a impedância incremental da carga ($|Z_{in}|=V^2/P$).
+Em baixa frequência $|Z_o(0)|=R_s<V^2/P$ (a condição de $\det$); no pico de ressonância $|Z_o(j\omega_0)|=Z_0\sqrt{R_s^2+Z_0^2}/R_s\approx Z_0^2/R_s$ (alto $Q$), e $|Z_o|<|Z_{in}|$ dá $R_s>Z_0^2P/V^2=LP/(CV^2)$, **igual à condição exata do traço**. Nesta planta de segunda ordem, a aplicação do critério com a aproximação de alto $Q$
+**reproduz** a condição exata; em geral, Middlebrook é conservador. **A afirmação anterior deste plano estava invertida**: dizia que a instabilidade ocorre com $R_s<V^2/P$. O correto: $R_s<V^2/P$ é a condição de **existência/ramo estável**, e a instabilidade por
+pouco amortecimento ocorre com $R_s<LP/(CV^2)$.
+
+**Distinções.**
+
+| Conceito | O que é | Depende de |
+|---|---|---|
+| Existência do equilíbrio | $V_s^2\ge4R_sP$ | $V_s,R_s,P$ |
+| Estabilidade local | $LP/(CV^2)<R_s<V^2/P$ no equilíbrio | $R_s,L,C,P,V$ |
+| Instabilidade física (resistência incremental negativa) | $\operatorname{tr}J>0$: o modelo contínuo diverge | física do modelo; **não** do método |
+| Instabilidade numérica | o esquema discreto diverge (ou **mascara** a divergência) onde o contínuo não diverge (ou diverge) | $dt$ e método |
+| Efeito dos limites | muda o modelo: CC e regularização removem a resistência negativa | $I_{max}$, $V_z$ |
+
+**Efeito dos limites e da regularização.** Em CC ($v<V_{trans}$) a carga é fonte de corrente: $\partial i/\partial v=0$, $\operatorname{tr}J=-R_s/L<0$, $\det J=1/(LC)>0$: **estável**; o limite de corrente **barra o crescimento** da instabilidade (resulta ciclo-limite ou colapso para o ponto
+de CC, $v=V_s-R_sI_{max}$ se for menor que $V_{trans}$: **biestabilidade**). A região linear $|v|<V_z$ é uma resistência positiva $V_z^2/P$, estável. O CV regula e retira a dinâmica. A forma do ciclo-limite **não** é derivada aqui (a observar por simulação).
+
+**Casos numéricos conferidos** (autovalores da Jacobiana e integração RK4 do modelo não linear, $V_s=48$ V, $P=1000$ W, $L=100\,\mu$H):
+
+| Caso | $R_s$ | $C$ | $V_+$ | $LP/(CV^2)$ | $V^2/P$ | Autovalores ($\mathrm{s^{-1}}$) | Previsão |
+|---|---|---|---|---|---|---|---|
+| 1 | 0,1 Ω | 1 mF | 45,817 V | 0,0476 Ω | 2,099 Ω | $-262\pm j3075$ | **estável** |
+| 2 | 0,1 Ω | 100 µF | 45,817 V | 0,476 Ω | 2,099 Ω | $+1882\pm j9576$ | **instável** |
+| 3 | 0,5 Ω | 100 µF | 32,718 V | 0,934 Ω | 1,071 Ω | $+2171\pm j6970$ | **instável** ($R_s<V^2/P$ não basta) |
+| 4 | 0,02 Ω | 1 mF | 47,580 V | 0,0442 Ω | 2,264 Ω | $+121\pm j3146$ | **instável** (fracamente) |
+| 5 | 2,5 Ω | 1 mF | sem equilíbrio ($V_s^2/4R_sP=0{,}23<1$) | — | — | — | **colapso** |
+
+No caso 1, $V_-=2{,}183$ V é sela (autovalores $-953$ e $+2{,}1\cdot10^5$). Integrando o modelo não linear a partir de 1% de erro: caso 1 decai de 0,458 V a $1{,}3\cdot10^{-5}$ V em 40 ms; caso 2 diverge (322 V de desvio).
+
+**Estabilidade numérica do esquema explícito (valor de $i$ mantido no passo, com a rede discretizada exatamente).** O mapa linearizado é $x_{k+1}=M(h)x_k$, $M=A_d(h)-\tfrac{P}{V^2}B_dC_v$, com $A_d$, $B_d$ de `c2d`. Raio espectral $\rho(M)$ (conferido):
+
+| $h$ | caso 1 (estável) | caso 2 (instável) | caso 3 (instável) |
+|---|---|---|---|
+| 0,1 µs | 0,99997 | 1,00019 | 1,00022 |
+| 1 µs | 0,99974 | 1,00188 | 1,00215 |
+| 10 µs | 0,99738 | 1,0184 | 1,01978 |
+| 100 µs | 0,97325 | 1,12509 | 1,03493 |
+| 1 ms | 0,56846 | **0,92** | **0,44** |
+
+Leitura: com $h\to0$ o esquema reproduz a classificação física (estável/instável). Mas com $h=1$ ms (≈ 1,6 período de ressonância de 0,63 ms no caso 2) os casos fisicamente **instáveis aparecem como estáveis**: **falsa estabilidade numérica** por passo grande demais. Isto é limitação **numérica** e justifica o critério de passo (seção 3.11) e testes que comparam $\rho(M(h))$ com a simulação.
 
 ### 3.6 Modo gerador, limites de tensão e modos CP, CC, CV
 
@@ -493,8 +607,8 @@ Alternativas avaliadas (compatíveis com a arquitetura de [FAST-SIM.md](FAST-SIM
 
 **Escolha proposta: B + C.** Um novo elemento de rede (na linha do `NR`, **a verificar** em `network.js`/`devices.js`) com quatro estados:
 
-- **CP**: fonte de corrente $i=P v/\max(v^2,V_z^2)$ (seção 3.5), sem mudança de matrizes.
-- **CC**: fonte de corrente $\pm I_{max}$.
+- **CP**: fonte de corrente com a característica da seção 3.5.1 (carga ou gerador), sem mudança de matrizes.
+- **CC**: fonte de corrente $\pm I_{max}$ (no gerador, para $v\ge0$: é a partida da seção 3.5.2; $v<0$ conforme `vneg`).
 - **CV** (só quando entrega potência): $V_{max}$ em série com $R_{cv}$ (condutância $1/R_{cv}$ na MNA e fonte na coluna constante, como o $V_f$ do diodo). $R_{cv}$ pequena e finita para não criar
   laços de fontes ideais com capacitores ou indutores (mesma razão pela qual o app regulariza com resistências série); valor sugerido: fração de $V_{max}/I_{max}$, a calibrar.
 - **Bloqueado**: $i=0$ (rede impõe $v>V_{max}$ e o elemento não pode absorver).
@@ -569,22 +683,74 @@ $\hat V$ vem de estimativa de amplitude e não da projeção $V_d$. A potência 
 
 | Opção | Como | Vantagens | Limitações e atrasos | Partida, perda de sincronismo, subtensão |
 |---|---|---|---|---|
-| (a) **Interna com $\theta$ externo** | $\hat V=2\sqrt{\langle v\cos\theta\rangle^2+\langle v\sin\theta\rangle^2}$, médias de **meio ciclo** (anulam o termo de $2\omega$), $f$ a partir de $d\theta/dt$ | sem pino extra; **insensível ao erro $\delta$** (usa as duas projeções); fornece também $\delta$ estimado | atraso de até $T/2$ (≈ 8,3 ms a 60 Hz) na amplitude; ondulação com harmônicos; $f$ errada se $\theta$ salta | partida: corrente **zero** até a janela encher (ou `Vnom` como valor provisório, a decidir); perda de sincronismo: continua estimando amplitude correta, mas $P$/$Q$ se misturam por $\delta$ variável; subtensão: $\hat V$ pequeno, $I=2P/\hat V$ satura em $I_{max}$ (CC) |
+| (a) **Interna com $\theta$ externo** | $\hat V=2\sqrt{\langle v\cos\theta\rangle^2+\langle v\sin\theta\rangle^2}$, médias de **meio ciclo** (anulam o termo de $2\omega$), janela de $N=\operatorname{round}(1/(2f\,dt))$ amostras, com $f$ = propriedade `f` | sem pino extra; **insensível ao erro $\delta$** (usa as duas projeções); fornece também $\delta$ estimado | atraso de até $T/2$ (≈ 8,3 ms a 60 Hz) na amplitude; ondulação com harmônicos; $f$ errada se $\theta$ salta | partida: corrente **zero** até a janela encher (ou `Vnom` como valor provisório, a decidir); perda de sincronismo: continua estimando amplitude correta, mas $P$/$Q$ se misturam por $\delta$ variável; subtensão: $\hat V$ pequeno, $I=2P/\hat V$ satura em $I_{max}$ (CC) |
 | (b) **Entrada externa `amp`** (saída `amp` da PLL) | pino real à esquerda | sem atraso extra do componente; a PLL já filtrou | herda o atraso de um passo da PLL e o transitório do SOGI; vale só se a fonte for confiável | partida: `amp`≈0 até travar, corrente satura em $I_{max}$ → **proteger com $\hat V\ge V_z$**; perda de sincronismo: depende da PLL (`locked`); subtensão: igual (a) |
 | (c) **Nominal `Vnom`** | parâmetro | sem atraso, sem estimador | $P_{real}=P\,\hat V_{real}/V_{nom}$: **deixa de ser potência constante** (comporta-se como corrente constante); útil para testes e redes rígidas | sem partida; sem sensibilidade a subtensão |
 
 **Recomendação:** (a) como padrão e (b) quando já houver PLL no modelo; (c) disponível, rotulada como «não é potência constante». Em todas as opções, $\hat V_{ef}=\max(\hat V,V_z)$.
 Observação: o componente **não detecta** perda de sincronismo; a PLL tem a saída `locked`. Habilitar/desabilitar a injeção por um pino de entrada fica como questão aberta (seção 3.14).
 
-### 3.9 Limite de corrente e prioridade
+#### 3.8.1 Frequência nos blocos CA (propriedade `f`)
 
-$I_{max}$ é o **pico por fase** (CA) ou a corrente CC; no trifásico, com amplitude invariante, $\sqrt{I_d^2+I_q^2}$ é o pico da corrente de fase. Referências $I_d^*,I_q^*$ (ou $I_p^*,I_q^*$):
+**Decisão aprovada:** a frequência é definida nos blocos de potência CA (propriedade `f`, Hz, nominal da rede; padrão 60 Hz, igual ao `f1` da PLL). **Relação com $\theta$ e com a PLL.** O ângulo externo $\theta$ **já contém a fase instantânea**; a corrente $i=I_p\cos\theta+I_q\sin\theta$ e as
+transformações dq **não precisam de $f$**. A frequência serve para **dimensionar o que depende de tempo**:
 
-- **Prioridade P**: $I_d=\operatorname{clip}(I_d^*,\pm I_{max})$; $I_q=\operatorname{clip}\!\big(I_q^*,\pm\sqrt{I_{max}^2-I_d^2}\big)$.
-- **Prioridade Q**: simétrico (q primeiro).
-- **Prioridade FP** (só em `pqmode = pf`): se $|I^*|=\sqrt{I_d^{*2}+I_q^{*2}}>I_{max}$, multiplica $I_d^*$ e $I_q^*$ por $I_{max}/|I^*|$, preservando o ângulo (e, portanto, o fator de potência); $P$ e $Q$ caem juntos.
-- Em `ponly` e `qonly` há um único eixo e a saturação é simples; a propriedade `priority` não se aplica.
-- Contínuo na passagem por zero das referências e na inversão de sinal; em prioridade P com $|I_d^*|\ge I_{max}$, $I_q=0$ (reativo totalmente cortado). Saída `mode` marca CC quando algum eixo satura.
+| Uso de `f` | Onde | Obrigatório? |
+|---|---|---|
+| Janela de meio ciclo do estimador de amplitude, $N=\operatorname{round}(1/(2f\,dt))$, com $f$ efetiva (nominal ou externa) | `ac1` com `ampsrc = internal` | sim, nesta opção |
+| Aviso de passo: $dt$ deve resolver o ciclo (proposta: aviso se $1/(f\,dt)<20$) | `ac1`, `ac3` | não (diagnóstico) |
+| Escala de tempo de filtros opcionais em dq (fora da 1ª versão) | `ac3` | não |
+| Ajuda e símbolo (`f` aparece como dado do bloco) | todos os CA | não |
+
+- **Entrada externa `f` (decisão aprovada)**: com `extF` ligada, o pino `f` (Hz, à esquerda, tipo real) fornece a frequência, tipicamente a saída `f` da PLL. O campo nominal `f` fica como **valor de reserva** (antes da primeira amostra válida e se a entrada sair de $[f_{nom}/2,\,2f_{nom}]$, faixa proposta); a janela do estimador é recalculada por passo com a $f$ efetiva (memória circular dimensionada para $f_{nom}/2$). $\theta$ permanece entrada **obrigatória e independente** (a PLL fornece `theta` e `f` em pinos distintos).
+- Com `ampsrc = input` ou `nominal`, `f` não altera a corrente. No trifásico (formulações alinhada e exata) `f` **não altera o resultado**; fica na lista de propriedades por consistência com as fontes CA e pelos avisos.
+- **Erro de $f$**: se a frequência real difere da nominal por $\varepsilon$ (relativo), a janela de meio ciclo deixa de anular o termo de $2\omega$ e $\hat V$ ganha ondulação residual proporcional a $\varepsilon$ (a quantificar em teste; ver 3.13).
+- **Alternativas avaliadas** para a janela: (i) **`f` nominal** (proposto: simples, determinístico, sem ruído); (ii) estimar $f$ de $\mathrm{d}\theta/\mathrm{d}t$ (descartada) por diferença com tratamento do enrolamento em $[-\pi,\pi)$ (adapta-se à rede, mas a derivada de $\theta$ amplifica ruído da PLL e quebra com saltos);
+  (iii) **pino `f`** ligado à saída `f` (Hz) da PLL (adapta-se e usa o filtro da PLL, a custo de um pino e do atraso de um passo da PLL). A janela adaptativa exige uma memória circular dimensionada para o menor $f$ esperado. **Aprovado: (i) e (iii) já na 1ª versão**: nominal parametrizável e, com `extF`, pino `f`.
+- Unidade: `f` em Hz; $\omega=2\pi f$ e $\theta$ em rad (a saída `w` da PLL é rad/s, `f` é Hz).
+
+### 3.9 Limites de corrente e de potência aparente, e prioridade (domínio das potências)
+
+**Limites.** $I_{max}$ (pico por fase; CA) e, **como parâmetro próprio**, `Slim` (VA; potência aparente máxima da fundamental, vazio = sem limite). Valem juntos: o limite efetivo é o menor.
+
+**Por que limitar no domínio das potências.** Com $v_q\ne0$ (formulação geral), $P$ e $Q$ misturam $i_d$ e $i_q$:
+$\;\begin{bmatrix}P\\Q\end{bmatrix}=\tfrac32\begin{bmatrix}v_d&v_q\\v_q&-v_d\end{bmatrix}\begin{bmatrix}i_d\\i_q\end{bmatrix}.$ As duas linhas da matriz são ortogonais e de mesma norma $|v|=\sqrt{v_d^2+v_q^2}$, então a transformação é uma **isometria
+a menos do fator $\tfrac32|v|$**: $\sqrt{P^2+Q^2}=\tfrac32|v|\sqrt{i_d^2+i_q^2}$. O disco $|I|\le I_{max}$ (pico da corrente de fase, amplitude invariante) corresponde **exatamente** ao disco $S\le S_I$ do plano $(P,Q)$, com $S_I=\tfrac32|v|I_{max}$.
+Mas **recortar $i_d$ e $i_q$ diretamente não é prioridade de $P$ ou de $Q$** quando $v_q\ne0$ (o recorte é nos eixos $d,q$, não nos eixos $P,Q$). Logo a saturação é feita em $(P,Q)$ e só depois se calculam as correntes.
+
+**Potência aparente disponível** (com $V_{ef}=\max(|v|,V_z)$ para não anular em subtensão):
+
+$$ S_{max}=\min\!\big(S_{lim},\,S_I\big),\qquad S_I^{(3\phi)}=\tfrac32\,V_{ef}\,I_{max},\qquad S_I^{(1\phi)}=\tfrac12\,\hat V_{ef}\,I_{max} $$
+
+(monofásico: $S=\tfrac12\hat V\hat I$ com $\hat I=\sqrt{I_p^2+I_q^2}\le I_{max}$; conferido). Em formulação alinhada, $V_{ef}=\max(v_d,V_z)$.
+
+**Prioridade P** (todas as formas; $P,Q$ são os valores solicitados, com a conversão de `pf` aplicada antes):
+
+$$ P_{lim}=\operatorname{clip}(P,-S_{max},S_{max}),\quad Q_{max}=\sqrt{\max(0,S_{max}^2-P_{lim}^2)},\quad Q_{lim}=\operatorname{clip}(Q,-Q_{max},Q_{max}). $$
+
+**Prioridade Q**: $\;Q_{lim}=\operatorname{clip}(Q,\pm S_{max})$, $P_{max}=\sqrt{\max(0,S_{max}^2-Q_{lim}^2)}$, $P_{lim}=\operatorname{clip}(P,\pm P_{max})$.
+
+**Prioridade FP** (preserva o fator de potência e o sentido): se $S_{req}=\sqrt{P^2+Q^2}>S_{max}$, $(P_{lim},Q_{lim})=(P,Q)\,S_{max}/S_{req}$; senão, sem corte.
+
+**`ponly`/`qonly`**: um só eixo; $P_{lim}=\operatorname{clip}(P,\pm S_{max})$ (e $Q=0$) ou $Q_{lim}=\operatorname{clip}(Q,\pm S_{max})$ (e $P=0$); a propriedade `priority` não se aplica. **`pf`**: $Q=\sigma_Q|P|\tan\varphi$ vem **antes** do recorte, e a
+prioridade `P`/`Q`/`FP` age sobre o par resultante (com `P` ou `Q`, o $FP$ realizado muda; com `FP`, é preservado).
+
+**Correntes após a saturação**, pela formulação escolhida:
+
+- **Geral/exata** ($\mathbf{i}_{dq}=\tfrac{2}{3V_{ef}^2}\begin{bmatrix}v_d&v_q\\v_q&-v_d\end{bmatrix}\begin{bmatrix}P_{lim}\\Q_{lim}\end{bmatrix}$, com $V_{ef}^2=\max(v_d^2+v_q^2,V_z^2)$): garante $|I|\le I_{max}$, $P_{real}=P_{lim}$, $Q_{real}=Q_{lim}$ (para $|v|\ge V_z$).
+- **Alinhada**: $i_d=2P_{lim}/(3v_{d,ef})$, $i_q=-2Q_{lim}/(3v_{d,ef})$. Como o fator comum é o mesmo, o recorte em $(P,Q)$ equivale a recortar $(i_d,i_q)$ no referencial do $\theta$ externo. **Significado da prioridade com erro de sincronismo $\delta$**: prioridade P é prioridade à corrente do **eixo d do referencial externo**; a
+  potência ativa real é $P_{lim}-Q_{lim}\tan\delta$ (não $P_{lim}$). A prioridade só é «de $P$» quando $\delta=0$. Isso é **parte do modelo** e não um defeito: é o que um conversor seguidor de rede com PLL defasada faria.
+- **Monofásico**: $I_p=2P_{lim}/\hat V_{ef}$, $I_q=2Q_{lim}/\hat V_{ef}$, e $\sqrt{I_p^2+I_q^2}\le I_{max}$; a prioridade é no referencial de $\theta$ (potência real $P_{lim}\cos\delta-Q_{lim}\sin\delta$).
+
+**Continuidade e casos limite.** $P_{lim}$, $Q_{lim}$ são contínuos em $(P,Q)$ (a raiz com $\max(0,\cdot)$ é contínua; a inclinação de $Q_{max}$ é infinita só quando $|P_{lim}|=S_{max}$); a prioridade FP é radial e contínua. A inversão do sinal de $P$ ou $Q$ passa por zero sem salto
+(simetria dos recortes). Em subtensão $S_{max}\propto V_{ef}\to0$ e as correntes ficam $\le I_{max}$; para $|v|<V_z$ a corrente cai linearmente com $|v|$ (mesma regularização do CC); com tensão nula as correntes são zero e **a direção não é definida**
+(sem ângulo de tensão, como na carga CC). A saída `mode` registra `4` quando o limite de corrente ou de $S_{lim}$ governa (`lim`: 1 corrente, 2 potência aparente, em saída opcional; a decidir).
+
+**Exemplo conferido** (trifásico, formulação geral, $V=311$ V com $\delta=0{,}3$ rad ⇒ $v_d=297{,}1$ V, $v_q=91{,}9$ V; $I_{max}=6$ A; $P=2500$ W, $Q=2000$ var): sem limite $|I|=6{,}86$ A; $S_{max}=2799$ VA.
+**Prioridade P**: $P_{lim}=2500$ W, $Q_{lim}=1258{,}7$ var, $|I|=6{,}000$ A, e as potências reconstruídas pela equação direta são exatamente $2500$ e $1258{,}7$. **Recorte direto de $i_d$, $i_q$** (cortar $i_d$ e depois $i_q$ com a mesma regra): $|I|=6$ A, mas $P_{real}=2674$ W e
+$Q_{real}=827$ var, ou seja, **sem prioridade** ($+174$ W e $-431$ var). Isto justifica a saturação no domínio das potências.
+
+**Consistência exigida** (cobrada nos testes): quatro quadrantes; $v_q\ne0$; só $P$ ou só $Q$; $P$, $Q$ e $FP$ externos; inversão dinâmica; subtensão e tensão nula; limite de corrente por fase; continuidade nas fronteiras de saturação; $S_{lim}<S_I$ e $S_{lim}>S_I$.
 
 ### 3.10 Integração com o motor e com as transformadas
 
@@ -605,23 +771,21 @@ decidir na PR, conforme o uso por outros motores.
 
 ### 3.11 Estabilidade numérica e passo
 
-Distinguir:
+Distinguir (detalhe e números na seção 3.5.3):
 
-- **Limitações físicas**: resistência incremental negativa; ausência de equilíbrio; colapso de tensão; CV que não regula por impor rede; potência indisponível com $v\to0$. Valem para qualquer método.
-- **Limitações numéricas**: erro $O(dt)$ do valor mantido constante no passo; possível vibração entre modos; instabilidade **espúria** se $dt$ não resolve a dinâmica LC; mascaramento por esquema implícito.
+- **Limitações físicas**: resistência incremental negativa ($\operatorname{tr}J>0$, ou seja $R_s<LP/(CV^2)$), ausência de equilíbrio ($V_s^2<4R_sP$), colapso de tensão, equilíbrio $V_-$ (sela), CV que não regula por imposição da rede, potência
+  indisponível com $v\to0$. Valem para qualquer método.
+- **Limitações numéricas**: erro $O(dt)$ do valor mantido constante no passo; possível vibração entre modos; **falsa instabilidade** se $dt$ não resolve a dinâmica LC; **falsa estabilidade** (instabilidade física mascarada) com $dt$ grande (raio espectral $<1$ com $h=1$ ms, seção 3.5.3);
+  mascaramento adicional por esquema implícito.
 
-**Critério de passo proposto (a calibrar em teste, não afirmado):** $dt\le T_{res}/20$ com $T_{res}=2\pi\sqrt{L C}$ do filtro mais rápido que vê a carga; aviso em tempo de execução quando $dt>T_{res}/10$ (estimativa por
-rede, **a verificar** se é viável) e estatística de trocas de modo. A não instabilidade numérica é confirmada pelo teste de refino: ao reduzir $dt$ o limite de estabilidade **não** muda (a instabilidade
-de Middlebrook é física).
-
-**Cache e desempenho.** CP e CC não alteram matrizes (só a coluna de entrada); CV e bloqueado são topologias com chave própria (índice de modo na chave, como os segmentos do `NR`); crescimento limitado
-pelo `cacheLimit` (LRU). Piores casos com $n$ elementos: até $4^n$ combinações, na prática poucas visitadas; `stepper.stats()` ganha `modeSwitches` e `modeSplits`. Sem elementos de potência constante, caminho quente idêntico ao atual.
+**Critério de passo proposto (a calibrar em teste, não afirmado):** $dt\le T_{res}/20$ com $T_{res}=2\pi\sqrt{LC}$ do filtro mais rápido que vê a carga; aviso em tempo de execução quando $dt>T_{res}/10$ (estimativa por rede, **a verificar** se é viável) e
+estatística de trocas de modo. **Verificação**: para a rede linearizada, calcular $\rho(M(h))$ com $M=A_d(h)-\tfrac{P}{V^2}B_dC_v$ e comparar com o crescimento medido na simulação; reduzir $dt$ aproxima a classificação física (os limites de estabilidade **convergem**, não mudam).
 
 ### 3.12 Arquivos previstos (na implementação)
 
 `assets/js/fastsim/transforms.js` (novo, extraído); `assets/js/editor/domains/fastsim.js` (tipos `cpl_dc`, `cpl_ac1`, `cpl_ac3` na categoria `machines`, `layout`, `when`); `assets/js/fastsim/devices.js` e `network.js` (elemento
 e modos, **a verificar**); `assets/js/editor/domains/fastsim-view.js` e `arrow-symbols.js` (seta de sentido); `experiments/fast-sim/locales.json` (3 idiomas); ajuda por componente com as equações **extraídas do código**
-([COMPONENT-HELP.md](COMPONENT-HELP.md)); exemplos: (i) fonte + LC + carga CP (Middlebrook), (ii) rede trifásica + PLL + carga/gerador em quatro quadrantes com saturação, (iii) bateria CC bidirecional com CV;
+([COMPONENT-HELP.md](COMPONENT-HELP.md)); exemplos: (i) fonte + LC + carga CP (casos 1 e 2 da seção 3.5.3), (ii) rede trifásica + PLL + carga/gerador em quatro quadrantes com saturação, (iii) bateria CC bidirecional com CV;
 documentação na seção de componentes de [FAST-SIM.md](FAST-SIM.md).
 
 ### 3.13 Testes
@@ -635,11 +799,20 @@ documentação na seção de componentes de [FAST-SIM.md](FAST-SIM.md).
 - **Erro angular** $\delta$: mono $P\cos\delta-Q\sin\delta$ e tri $P-Q\tan\delta$ (alinhada) e exatidão na geral.
 - **CC**: $V_s$, $R_s$, $P$: $v$ de regime é raiz de $v^2-V_sv+R_sP=0$ (ramo estável), sem solução quando $P>V_s^2/4R_s$ (colapso); polaridade negativa, tensão inicial zero, $V_z$ vs $I_{max}$, transição CP↔CC contínua.
 - **CV**: tensão regulada em $V_{max}$ no fim do passo dentro de tolerância; saída para CP/CC por esgotamento de potência/corrente; modo bloqueado com rede impondo $v>V_{max}$; ausência de vibração; estatísticas de cache.
-- **Estabilidade**: instabilidade de Middlebrook reproduzida e **independente do refino de $dt$**; convergência com $dt$ decrescente.
+- **Estabilidade (analítica)**: casos da tabela da seção 3.5.3 (estáveis 1 e 2, instáveis 2, 3 e 4, sem equilíbrio 5) variando $R_s$, $L$, $C$ e $P$; os autovalores da Jacobiana são calculados no próprio teste e comparados com o crescimento ou decaimento do desvio na simulação (taxa $\operatorname{Re}\lambda$ dentro de tolerância);
+  fronteiras $R_s=LP/(CV^2)$ (Hopf) e $V_s^2=4R_sP$ (dobra); equilíbrio $V_-$ é sela; **varredura de $dt$**: $\rho(M(h))$ previsto × simulado; a instabilidade física persiste ao refinar $dt$; documentar o $dt$ em que ocorre a falsa estabilidade.
+- **Estabilidade com limites**: com $I_{max}$ ativo o mesmo circuito não diverge (CC estável, biestabilidade); região linear $|v|<V_z$ estável.
+- **Partida do gerador** (seção 3.5.2): capacitor ideal descarregado, sem carga: $v(t)=I_{max}t/C$, $t_{tr}=CP_g/I_{max}^2$, $v=\sqrt{V_{trans}^2+2P_g(t-t_{tr})/C}$, $t_V$ e $v=V_{max}$; exemplo de 1 mF, 1000 W, 50 A, 48 V ($0{,}400$ ms, $1{,}352$ ms) e o caso $V_{trans}\ge V_{max}$ ($4{,}8$ ms com 10 A);
+  conferência de energia; tensão inicial nula e negativa; $P=0$; `startup = soft` (não energiza); inversão carga↔gerador; sem oscilação entre modos nas fronteiras; rede impondo tensão.
+- **Saturação no domínio das potências**: prioridades P, Q e FP com $v_q\ne0$ (exemplo da seção 3.9: $P_{real}=2500$, $Q_{real}=1258{,}7$, $|I|=6$ A), $P$ e $Q$ reconstruídos pela equação direta, **contra-exemplo do recorte direto em $i_d$, $i_q$**, $S_{lim}<S_I$ e $S_{lim}>S_I$, subtensão e tensão nula, quatro quadrantes, só $P$/só $Q$, $P$/$Q$/$FP$ externos, inversão dinâmica, continuidade nas fronteiras (varrendo $P$ e $Q$ através do disco), monofásico com $S_{max}=\hat VI_{max}/2$, formulação alinhada com $\delta\ne0$.
+- **Frequência**: janela do estimador monofásico (`ampsrc = internal`) com $f$ nominal correta e com erro relativo de $\pm5\%$ (ondulação residual medida); **com `extF`**: rede com frequência desviada (ex.: 58 Hz, 62 Hz) e degrau de frequência, comparando a ondulação de $\hat V$ com a nominal; entrada fora da faixa cai para a reserva; pino `f` criado e removido mantendo os fios; $\theta$ continua obrigatório; aviso quando $dt$ não resolve o ciclo.
+- **Gerador, tensão negativa e $V_{trans}\ge V_{max}$**: `vneg = block` (padrão) não conduz com $v<0$ e entra em CC ao cruzar zero; `vneg = cc` conduz; caso $V_{trans}\ge V_{max}$ simula, avisa e vai direto de CC para CV (tempo $C V_{max}/I_{max}$); igualdade só toca o CP na fronteira; $S_{lim}$ vazio não limita.
 - **Amplitude monofásica**: três opções; partida, queda de tensão e salto de ângulo; atraso de meio ciclo da (a).
 - **Regressão das transformadas** após a extração (bit a bit) e paridade i18n; navegador: seta do símbolo, pinos à esquerda, troca de tipo preserva fios.
 
 ### 3.14 Questões abertas do Item 3 (com recomendação padrão)
+
+As decisões 1 a 14 da seção 3.2 estão aprovadas e **não** voltam aqui; abaixo ficam só as questões ainda sem resposta.
 
 1. **Modo carga**: a tensão máxima deve ter algum efeito (por exemplo, desligar a carga acima de $V_{max}$)? **Recomendado: não**; $V_{max}$ vale só quando o componente entrega potência.
 2. **`sink`** (CV pode absorver até $I_{max}$, como bateria bidirecional) em vez de bloquear? **Recomendado: opção desligada por padrão.**
@@ -654,6 +827,9 @@ documentação na seção de componentes de [FAST-SIM.md](FAST-SIM.md).
 11. **$FP_{min}$** (limite inferior do fator de potência externo ou constante): valor padrão $0{,}01$ e campo avançado? **Recomendado: sim.**
 12. **Sinal negativo em $FP_{in}$** inverte o sentido configurado do reativo (como $Q_{in}$)? **Recomendado: sim.**
 13. **Formas `ponly` e `qonly`** como valores de `pqmode` (recomendado) ou apenas como o caso $Q=0$ / $P=0$ das outras formas, com campos ocultos?
+14. **`f` externa**: faixa de aceitação do pino (proposta $[f_{nom}/2,\,2f_{nom}]$) e se o campo nominal fica ativo como reserva (proposto) ou é desativado como em `P` e `Q`. **Recomendado: nominal ativo como reserva.**
+15. **Avisos de configuração** além de $V_{trans}\ge V_{max}$ (por exemplo, $V_{min}>|P|/I_{max}$ e $S_{lim}<$ potência pedida): só aviso, nunca erro? **Recomendado: sim.**
+16. **Saída `lim`** (qual limite governa: corrente ou potência aparente) além de `mode`? **Recomendado: sim, opcional.**
 
 ---
 
