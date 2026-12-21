@@ -45,7 +45,8 @@ export function normalizeRegion(raw) {
   const mode = pick(raw.mode, REGION_MODES, REGION_DEFAULTS.mode, 'region-mode-invalid');
   const representation = pick(raw.representation, REGION_REPRESENTATIONS[mode], REGION_REPRESENTATIONS[mode].includes(REGION_DEFAULTS.representation) ? REGION_DEFAULTS.representation : REGION_REPRESENTATIONS[mode][0], 'region-representation-incompatible');
   const analysis = pick(raw.analysis, REGION_ANALYSES[mode], REGION_ANALYSES[mode].includes(REGION_DEFAULTS.analysis) ? REGION_DEFAULTS.analysis : REGION_ANALYSES[mode][0], 'region-analysis-incompatible');
-  const num = (v, fallback, code, ok = (x) => x > 0) => { if (v === undefined || v === null) return v === null ? null : fallback; if (typeof v === 'number' && Number.isFinite(v) && ok(v)) return v; diagnostics.push(diag(code, 'error', {id, value: v})); return fallback; };
+  // fNom e Sbase são obrigatórios e positivos (null é inválido); só Vbase pode ser null (sem tensão-base inicial)
+  const num = (v, fallback, code, {nullable = false} = {}) => { if (v === undefined) return fallback; if (v === null && nullable) return null; if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v; diagnostics.push(diag(code, 'error', {id, value: v})); return fallback; };
   const units = {};
   for (const k of Object.keys(UNITS)) units[k] = pick(raw.units?.[k], UNITS[k], REGION_DEFAULTS.units[k], 'region-unit-invalid');
   const members = [...new Set(Array.isArray(raw.members) ? raw.members.filter((m) => typeof m === 'string') : [])].sort();
@@ -53,7 +54,7 @@ export function normalizeRegion(raw) {
   const region = {
     id, name: typeof raw.name === 'string' ? raw.name : REGION_DEFAULTS.name, rect: {x: r.x, y: r.y, w: r.w, h: r.h},
     mode, representation, analysis, fNom: num(raw.fNom, REGION_DEFAULTS.fNom, 'region-fnom-invalid'),
-    Sbase: num(raw.Sbase, REGION_DEFAULTS.Sbase, 'region-sbase-invalid'), Vbase: raw.Vbase === undefined ? null : num(raw.Vbase, null, 'region-vbase-invalid'),
+    Sbase: num(raw.Sbase, REGION_DEFAULTS.Sbase, 'region-sbase-invalid'), Vbase: raw.Vbase === undefined ? null : num(raw.Vbase, null, 'region-vbase-invalid', {nullable: true}),
     units, init: pick(raw.init, INIT_MODES, REGION_DEFAULTS.init, 'region-init-invalid'),
     showFlow: {enabled: flow.enabled === true, buses: flow.buses !== false, branches: flow.branches !== false},
     collapsed: raw.collapsed === true, members,
@@ -65,6 +66,10 @@ export function normalizeRegion(raw) {
 /** Combinação modo, representação e análise: diagnósticos de bloqueio ou aviso. Não altera a região. */
 export function checkRegionSettings(region) {
   const out = [];
+  const positive = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  if (!positive(region.fNom)) out.push(diag('region-fnom-invalid', 'error', {id: region.id, value: region.fNom}));
+  if (!positive(region.Sbase)) out.push(diag('region-sbase-invalid', 'error', {id: region.id, value: region.Sbase}));
+  if (region.Vbase !== null && region.Vbase !== undefined && !positive(region.Vbase)) out.push(diag('region-vbase-invalid', 'error', {id: region.id, value: region.Vbase}));
   if (!REGION_REPRESENTATIONS[region.mode]?.includes(region.representation)) out.push(diag('region-representation-incompatible', 'error', {id: region.id, mode: region.mode, representation: region.representation}));
   if (!REGION_ANALYSES[region.mode]?.includes(region.analysis)) out.push(diag('region-analysis-incompatible', 'error', {id: region.id, mode: region.mode, analysis: region.analysis}));
   // um fluxo equilibrado em sequência positiva não representa uma falta fase-terra (proposta, seção 3)
@@ -87,8 +92,11 @@ export function adapterMode(region) {
  */
 export function changeMode(region, patch) {
   const mode = patch.mode ?? region.mode;
-  const representation = patch.representation ?? (REGION_REPRESENTATIONS[mode].includes(region.representation) ? region.representation : REGION_REPRESENTATIONS[mode][0]);
-  const analysis = patch.analysis ?? (REGION_ANALYSES[mode].includes(region.analysis) ? region.analysis : REGION_ANALYSES[mode][0]);
+  // ao voltar a um modo já usado, restaura a representação e a análise que ele tinha ao ser deixado (`extra.<modo>`)
+  const saved = mode !== region.mode ? region.extra?.[mode] : null;
+  const pickFor = (key, list, patchValue) => patchValue ?? (list.includes(saved?.[key]) ? saved[key] : list.includes(region[key]) ? region[key] : list[0]);
+  const representation = pickFor('representation', REGION_REPRESENTATIONS[mode], patch.representation);
+  const analysis = pickFor('analysis', REGION_ANALYSES[mode], patch.analysis);
   const next = {...region, mode, representation, analysis};
   const issues = checkRegionSettings(next).filter((d) => d.severity === 'error');
   if (issues.length) return {region, diagnostics: issues};
@@ -169,14 +177,16 @@ export function pruneMembers(regions, existingIds) {
 /** Renomeia um componente nos membros (renomear id, colar com novo id). */
 export const renameMember = (regions, from, to) => regions.map((r) => r.members.includes(from) ? {...r, members: [...new Set(r.members.map((m) => m === from ? to : m))].sort()} : r);
 
-/** Associa componentes a uma região (ou a nenhuma, `to = null`), retirando-os da anterior. Não valida compatibilidade: veja `checkTransfer`. */
+/** Associa componentes a uma região (ou a nenhuma, `to = null`), retirando-os da anterior. Devolve `{regions, diagnostics}`; destino inexistente não altera nada. Não valida compatibilidade: veja `checkTransfer`. */
 export function assignMembers(regions, componentIds, to) {
+  if (to !== null && !regions.some((r) => r.id === to)) return {regions, diagnostics: [diag('region-unknown', 'error', {region: to})]};   // destino inexistente: nada sai da origem
   const moving = new Set(componentIds);
-  return regions.map((r) => {
+  const next = regions.map((r) => {
     const rest = r.members.filter((m) => !moving.has(m));
     const members = r.id === to ? [...new Set([...rest, ...moving])].sort() : rest;
     return members.length === r.members.length && members.every((m, i) => m === r.members[i]) ? r : {...r, members};
   });
+  return {regions: next, diagnostics: []};
 }
 
 // ---------- destino de arraste e transferência ----------
@@ -191,19 +201,6 @@ export function resolveDropTarget(regions, point, {choice = null} = {}) {
   if (candidates.length === 1) return {status: 'region', id: candidates[0], candidates};
   if (choice && candidates.includes(choice)) return {status: 'region', id: choice, candidates};
   return {status: 'ambiguous', id: null, candidates};
-}
-
-/**
- * Verifica a transferência de componentes `{id, type}` para a região `to` (ou null). Devolve `{ok, issues}`; com `ok:false` o chamador
- * deve preservar posição e estado anteriores e exibir o motivo (`issues[].code`). `catalog` é o da `sepLibrary`.
- */
-export function checkTransfer(items, to, catalog = SEP_CATALOG) {
-  const issues = [];
-  if (to) for (const it of items) {
-    const c = compatibility(it.type, to, catalog);
-    if (!c.ok) issues.push(diag(c.reason, 'error', {component: it.id, type: it.type, region: to.id}));
-  }
-  return {ok: issues.length === 0, issues};
 }
 
 // ---------- contexto ativo ----------
@@ -231,64 +228,94 @@ export function nextActiveRegion(regions, current, event) {
 // ---------- catálogo SEP ----------
 
 /**
- * Categoria permanente "Sistemas Elétricos de Potência (SEP)". Os itens são REFERÊNCIAS ao catálogo de componentes FastSim (`ref`):
- * nunca duplicam definições nem instâncias. `ref: null` marca item futuro (sem componente ainda), sempre desabilitado.
- * `scope`: `shared` (existe fora da região), `region` (exclusivo da região). `analyses`: análises em que o item é válido.
- * `loadModels` (cargas): modelos de carga disponíveis no componente; hoje potência constante, ZIP é extensão futura sem mudar o contrato.
+ * Categoria permanente "Sistemas Elétricos de Potência (SEP)". Cada item é uma REFERÊNCIA a um componente do catálogo FastSim (`ref`,
+ * o item da paleta): nunca duplica definições nem instâncias. Um componente com seletor de tipo (família `variants` do FastSim, como
+ * a carga de potência constante da PR 589) lista seus tipos em `variants`, com as análises de cada um; a compatibilidade de uma instância
+ * usa o tipo dela, a do item da biblioteca vale se ALGUM tipo serve (o seletor escolhe a variante). `ref: null` marca item futuro.
+ * `scope`: `shared` (existe fora da região) ou `region` (exclusivo). `analyses`: análises em que o item é válido.
+ * `loadModels` (cargas): hoje potência constante; a generalização ZIP acrescenta modelos aqui sem mudar o contrato da região.
  */
 export const SEP_GROUPS = Object.freeze(['region', 'buses', 'generation', 'lines', 'transformers', 'loads', 'switching', 'measurement']);
 const ALL = Object.freeze(['transient', 'steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']);
-const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null, ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {})});
+const PHASOR = Object.freeze(['transient', 'steady-state', 'power-flow', 'rms-dynamics']);
+const freezeAll = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze([...v])])));
+const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
+  ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {})});
 export const SEP_CATALOG = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', null, {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
   item('equivalent_grid', 'buses', null, {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
-  item('vsine', 'generation', 'vsine', {symbol: 'source'}),
+  item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, ALL]))}),
   item('induction_motor', 'generation', 'induction_motor', {symbol: 'machine'}),
-  item('pmsm', 'generation', 'pmsm', {symbol: 'machine'}),
+  item('pmsm', 'generation', 'pmsm', {symbol: 'machine', variants: {pmsm: ALL, wfsm: ALL}}),
   item('line', 'lines', null, {scope: 'region'}),
   item('transformer3ph', 'transformers', 'transformer3ph', {symbol: 'transformer'}),
   item('resistor', 'loads', 'resistor', {}),
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
-  item('cpl_dc', 'loads', 'cpl_dc', {analyses: ['transient', 'steady-state', 'power-flow', 'rms-dynamics'], symbol: 'load', loadModels: ['constant-power']}),
-  item('switch', 'switching', 'switch', {analyses: ['transient', 'steady-state', 'short-circuit']}),
+  // PR 589: um só componente de potência constante com seletor de tipo (CC, CA monofásica, CA trifásica). O CC não entra em fluxo CA.
+  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power'], variants: {cpl_dc: ['transient'], cpl_ac1: PHASOR, cpl_ac3: PHASOR}}),
+  item('switch', 'switching', 'switch', {variants: Object.fromEntries(['switch', 'switch_nc', 'switch_spdt'].map((t) => [t, ['transient', 'steady-state', 'short-circuit']]))}),
   item('fault', 'switching', null, {scope: 'region', analyses: ['transient', 'short-circuit']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),
   item('ammeter', 'measurement', 'ammeter', {}),
   item('power_meter', 'measurement', 'power_meter', {}),
 ]);
 
-/** Item do catálogo por tipo de componente FastSim (ou null). */
-export const catalogItemForType = (type, catalog = SEP_CATALOG) => catalog.find((i) => i.ref === type) ?? null;
+/** Tipos FastSim que o item cobre: o `ref` e, se houver seletor de tipo, todas as variantes. */
+export const itemTypes = (it) => it.variants ? Object.keys(it.variants) : it.ref ? [it.ref] : [];
+/** Item do catálogo de um tipo de componente FastSim, inclusive uma variante do seletor de tipo (ou null). */
+export const catalogItemForType = (type, catalog = SEP_CATALOG) => catalog.find((i) => i.ref === type || (i.variants && type in i.variants)) ?? null;
+const analysesOf = (it, type) => it.variants?.[type] ?? it.analyses;
 
 /**
- * Compatibilidade de um tipo com uma região: `{ok, reason?}`. Itens fora do catálogo SEP são compatíveis (o catálogo restringe só o que declara);
- * item exclusivo da região exige região; item futuro (`ref:null`) nunca é inserível.
+ * Compatibilidade de uma INSTÂNCIA (seu tipo, variante incluída) com uma região: `{ok, reason?}`. Itens fora do catálogo SEP são compatíveis;
+ * item exclusivo da região exige região; uma região nunca entra em outra (sem aninhamento); item futuro (`ref:null`) não é inserível.
  */
 export function compatibility(type, region, catalog = SEP_CATALOG) {
+  if (type === SEP_REGION_TYPE && region) return {ok: false, reason: 'no-nesting'};
   const it = catalogItemForType(type, catalog);
   if (!it) return {ok: true};
   if (it.scope === 'region' && !region) return {ok: false, reason: 'needs-region'};
-  if (region && !it.analyses.includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
+  if (region && !analysesOf(it, type).includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
   return {ok: true};
 }
 
+/** Variantes do item de `type` que servem à região (a biblioteca habilita o item se houver alguma; o seletor mostra só essas). */
+export function compatibleVariants(type, region, catalog = SEP_CATALOG) {
+  const it = catalogItemForType(type, catalog);
+  return it ? itemTypes(it).filter((t) => compatibility(t, region, catalog).ok) : [type];
+}
+
 /**
- * Biblioteca SEP para o contexto atual (`region` ativa ou null): grupos com itens `{id, ref, enabled, reason?}`. Itens exclusivos de região
- * ficam visíveis e desabilitados fora dela, com o motivo; o conjunto não depende de seletor global.
- * `known` (opcional): tipos realmente registrados; um `ref` ausente é tratado como futuro.
+ * Verifica a transferência de componentes `{id, type}` para a região `to` (ou null). Devolve `{ok, issues}`; com `ok:false` o chamador
+ * deve preservar posição e estado anteriores e exibir o motivo (`issues[].code`).
+ */
+export function checkTransfer(items, to, catalog = SEP_CATALOG) {
+  const issues = [];
+  if (to) for (const it of items) {
+    const c = compatibility(it.type, to, catalog);
+    if (!c.ok) issues.push(diag(c.reason, 'error', {component: it.id, type: it.type, region: to.id}));
+  }
+  return {ok: issues.length === 0, issues};
+}
+
+/**
+ * Biblioteca SEP para o contexto atual (`region` ativa ou null): grupos com itens `{id, ref, enabled, reason?, variants?}`. Itens exclusivos
+ * de região ficam visíveis e desabilitados fora dela, com o motivo; não há seletor global. `known` (opcional): tipos registrados; um `ref`
+ * ausente é tratado como futuro.
  */
 export function sepLibrary(region, {catalog = SEP_CATALOG, known = null} = {}) {
   return SEP_GROUPS.map((group) => ({group, items: catalog.filter((i) => i.group === group).map((i) => {
     if (i.ref === null || (known && !known.has(i.ref))) return {id: i.id, ref: null, enabled: false, reason: 'not-implemented'};
-    if (i.ref === SEP_REGION_TYPE) return {id: i.id, ref: i.ref, enabled: !region || false, reason: region ? 'no-nesting' : undefined};
-    const c = compatibility(i.ref, region, catalog);
-    return {id: i.id, ref: i.ref, enabled: c.ok, ...(c.ok ? {} : {reason: c.reason})};
+    if (i.ref === SEP_REGION_TYPE) return region ? {id: i.id, ref: i.ref, enabled: false, reason: 'no-nesting'} : {id: i.id, ref: i.ref, enabled: true};
+    const ok = itemTypes(i).filter((t) => compatibility(t, region, catalog).ok);
+    if (ok.length) return {id: i.id, ref: i.ref, enabled: true, ...(i.variants ? {variants: ok} : {})};
+    return {id: i.id, ref: i.ref, enabled: false, reason: compatibility(i.ref, region, catalog).reason};
   })}));
 }
 
-/** Símbolo contextual de um tipo: `unifilar` dentro de uma região com símbolo declarado, `default` no contexto convencional. A identidade e os parâmetros não mudam. */
+/** Símbolo contextual de um tipo (variantes incluídas): `unifilar` dentro de uma região com símbolo declarado, `default` fora. Identidade e parâmetros não mudam. */
 export function contextualSymbol(type, region, catalog = SEP_CATALOG) {
   const it = catalogItemForType(type, catalog);
   return region && it?.symbol ? {context: 'unifilar', key: it.symbol} : {context: 'default', key: null};

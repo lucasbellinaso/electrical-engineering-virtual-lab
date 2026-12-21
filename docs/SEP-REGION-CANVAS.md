@@ -23,13 +23,15 @@ inferida pela posição. A região será um componente `sep_region` sem portas, 
 - **Análises:** `transient` (EMT); `steady-state`, `power-flow`, `short-circuit` (estacionário); `rms-dynamics`. Só `power-flow` tem
   solucionador (`AVAILABLE_ANALYSES`); as demais geram o aviso `analysis-unavailable`, sem bloquear a edição.
 - **Bloqueios** de `checkRegionSettings`: falta em sequência positiva (`region-fault-needs-abc-012`), fluxo em ABC/012 (`region-flow-representation`).
-- **Troca de modo** (`changeMode`) valida o conjunto antes de aplicar e guarda os dados do modo anterior em `extra.<modo>`; posição, tamanho e membros ficam.
+- **Troca de modo** (`changeMode`) valida o conjunto antes de aplicar, guarda representação e análise do modo deixado em `extra.<modo>` e as **restaura** ao voltar a ele (uma escolha explícita prevalece); posição, tamanho e membros ficam.
+- `fNom` e `Sbase` são obrigatórios e positivos (nulo, zero, negativo e não finito geram diagnóstico); só `Vbase` pode ser nulo.
 - Cada região guarda `fNom` e `Sbase` próprios (50 e 60 Hz, potências distintas). Sem relógio por retângulo.
 
 ## Geometria e conjunto
 `moveRegion` devolve o deslocamento e os membros (o comando move os componentes). `resizeRegion` nunca altera `members`.
 `validateRegionSet` recusa ids repetidos, componente em duas regiões, membro inexistente e **aninhamento** (retângulo inteiro dentro de outro).
 Sobreposição parcial é permitida; o destino de um componente solto na sobreposição é `ambiguous` até haver escolha (`resolveDropTarget`).
+`assignMembers` devolve `{regions, diagnostics}` e, com destino inexistente, não altera nada (nada sai da origem). Uma região nunca é transferida para dentro de outra (`no-nesting`).
 `checkTransfer` explica incompatibilidades (código estável traduzido pela interface); o chamador preserva o estado anterior em caso de falha.
 
 ## Contexto ativo
@@ -44,5 +46,9 @@ Não existe seletor global.
 itens exclusivos de região visíveis e desabilitados fora dela (`needs-region`), indica `analysis-incompatible` e `no-nesting`.
 `contextualSymbol` só escolhe a chave do símbolo unifilar; identidade e parâmetros da instância não mudam.
 
-**Cargas de potência constante.** O componente único `cpl_dc` (seletor de tipo por ícones) declara `loadModels: ['constant-power']`.
-Generalizar para ZIP será acrescentar modelos a essa lista e variantes ao componente, sem alterar o contrato da região.
+**Componentes com seletor de tipo (famílias `variants` do FastSim).** Um item do catálogo é o componente da paleta e lista seus tipos em
+`variants`, com as análises de cada um; qualquer tipo da família resolve ao mesmo item. A instância é verificada pelo tipo dela; o item da
+biblioteca fica habilitado se alguma variante serve (`sepLibrary` devolve `variants` compatíveis, `compatibleVariants` para o seletor).
+Um teste compara cada item com a família do FastSim. **Cargas de potência constante (PR 589):** o item `cpl` cobre `cpl_dc` (só
+transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: ['constant-power']`. A generalização ZIP acrescenta modelos a essa
+lista e variantes à família, sem alterar o contrato da região.

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../assets/js/editor/regions.js';
-import {FASTSIM_CATEGORIES} from '../assets/js/editor/domains/fastsim.js';
+import {FASTSIM_CATEGORIES, fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
 const rect = (x, y, w = 400, h = 300) => ({x, y, w, h});
 const mk = (id, x, y, extra = {}) => R.normalizeRegion({id, rect: rect(x, y), ...extra}).region;
 
@@ -67,11 +67,11 @@ test('set validation: duplicates, double membership, unknown members and nesting
 test('membership is explicit: position never defines it; assign, prune and rename', () => {
   let rs = [mk('A', 0, 0, {members: ['R1']}), mk('B', 500, 0)];
   assert.equal(R.regionOfComponent(rs, 'R1'), 'A'); assert.equal(R.regionOfComponent(rs, 'R9'), null);
-  rs = R.assignMembers(rs, ['R1', 'R3'], 'B');
+  rs = R.assignMembers(rs, ['R1', 'R3'], 'B').regions;
   assert.deepEqual(rs.map((r) => r.members), [[], ['R1', 'R3']]);
   rs = R.renameMember(rs, 'R3', 'R30'); assert.deepEqual(rs[1].members, ['R1', 'R30']);
   rs = R.pruneMembers(rs, ['R1']); assert.deepEqual(rs[1].members, ['R1']);
-  assert.deepEqual(R.assignMembers(rs, ['R1'], null).map((r) => r.members), [[], []]);
+  assert.deepEqual(R.assignMembers(rs, ['R1'], null).regions.map((r) => r.members), [[], []]);
 });
 test('drop target: none, single, ambiguous in overlap and explicit choice', () => {
   const rs = [mk('A', 0, 0), mk('B', 300, 100)];
@@ -112,8 +112,60 @@ test('catalog entries are references to existing FastSim types, never duplicate 
   assert.equal(new Set(ids).size, ids.length);
   for (const i of R.SEP_CATALOG) if (i.ref && i.ref !== R.SEP_REGION_TYPE) assert.ok(known.has(i.ref), `${i.ref} is not a FastSim type`);
 });
-test('constant-power load keeps room for the ZIP generalisation without changing the contract', () => {
-  assert.deepEqual(R.catalogItemForType('cpl_dc').loadModels, ['constant-power']);
+test('constant-power load is ONE component with a type selector: every variant resolves to the same item', () => {
+  const it = R.catalogItemForType('cpl_dc');
+  assert.deepEqual(it.loadModels, ['constant-power']);
+  for (const t of ['cpl_dc', 'cpl_ac1', 'cpl_ac3']) assert.equal(R.catalogItemForType(t), it, t);
+  assert.deepEqual(R.itemTypes(it), ['cpl_dc', 'cpl_ac1', 'cpl_ac3']);
+});
+test('regression: variants cpl_ac1 and cpl_ac3 get their own compatibility and the contextual symbol', () => {
+  const flow = mk('A', 0, 0), emt = mk('B', 0, 0, {mode: 'emt', analysis: 'transient', representation: 'abc'});
+  assert.equal(R.compatibility('cpl_dc', flow).reason, 'analysis-incompatible');   // a DC load does not take part in AC power flow
+  for (const t of ['cpl_ac1', 'cpl_ac3']) { assert.equal(R.compatibility(t, flow).ok, true, t); assert.equal(R.contextualSymbol(t, flow).key, 'load', t); }
+  assert.equal(R.compatibility('cpl_dc', emt).ok, true);
+  assert.deepEqual(R.compatibleVariants('cpl_dc', flow), ['cpl_ac1', 'cpl_ac3']);
+  const load = R.sepLibrary(flow).flatMap((g) => g.items).find((i) => i.id === 'cpl');
+  assert.deepEqual([load.enabled, load.variants], [true, ['cpl_ac1', 'cpl_ac3']]);
+  assert.equal(R.checkTransfer([{id: 'C3', type: 'cpl_ac3'}, {id: 'C0', type: 'cpl_dc'}], flow).issues.map((i) => i.component).join(), 'C0');
+});
+test('catalog covers every type of each FastSim variant family it references', () => {
+  for (const it of R.SEP_CATALOG) {
+    if (!it.ref || it.ref === R.SEP_REGION_TYPE) continue;
+    const fam = fastsimDomain.types[it.ref]?.variants;
+    const siblings = fam ? fam.options.map((o) => o.type) : [it.ref];
+    assert.deepEqual([...R.itemTypes(it)].sort(), [...new Set([it.ref, ...siblings])].sort(), `${it.id}: variants out of sync with the FastSim family`);
+  }
+});
+test('regression: going to EMT and back restores the previous representation and analysis', () => {
+  const flow = mk('A', 0, 0, {representation: 'single'});
+  const emt = R.changeMode(flow, {mode: 'emt'}).region;
+  assert.deepEqual([emt.representation, emt.analysis], ['single', 'transient']);
+  const back = R.changeMode(R.changeMode(emt, {representation: 'abc'}).region, {mode: 'steady'}).region;
+  assert.deepEqual([back.mode, back.representation, back.analysis], ['steady', 'single', 'power-flow']);
+  const again = R.changeMode(back, {mode: 'emt'}).region;
+  assert.equal(again.representation, 'abc');   // EMT also gets its own last choice back
+  assert.equal(R.changeMode(emt, {mode: 'steady', analysis: 'steady-state'}).region.analysis, 'steady-state');   // an explicit choice wins
+});
+test('regression: a region can not be transferred into another region', () => {
+  const t = R.checkTransfer([{id: 'SEP2', type: R.SEP_REGION_TYPE}], mk('A', 0, 0));
+  assert.deepEqual([t.ok, t.issues[0].code], [false, 'no-nesting']);
+  assert.equal(R.checkTransfer([{id: 'SEP2', type: R.SEP_REGION_TYPE}], null).ok, true);
+});
+test('regression: assigning to a missing region changes nothing and keeps the origin', () => {
+  const rs = [mk('A', 0, 0, {members: ['R1']})];
+  const r = R.assignMembers(rs, ['R1'], 'nope');
+  assert.equal(r.regions, rs); assert.deepEqual(r.regions[0].members, ['R1']); assert.equal(r.diagnostics[0].code, 'region-unknown');
+});
+test('regression: null, zero, negative and non-finite fNom and Sbase are diagnosed; Vbase may be null', () => {
+  for (const bad of [null, 0, -50, NaN, Infinity]) {
+    const f = R.normalizeRegion({id: 'A', rect: rect(0, 0), fNom: bad}), s = R.normalizeRegion({id: 'A', rect: rect(0, 0), Sbase: bad});
+    assert.equal(f.diagnostics[0]?.code, 'region-fnom-invalid', String(bad)); assert.equal(f.region.fNom, 60);
+    assert.equal(s.diagnostics[0]?.code, 'region-sbase-invalid', String(bad)); assert.equal(s.region.Sbase, 100e6);
+    assert.ok(R.checkRegionSettings({...mk('A', 0, 0), fNom: bad}).some((d) => d.code === 'region-fnom-invalid'));
+    assert.ok(R.checkRegionSettings({...mk('A', 0, 0), Sbase: bad}).some((d) => d.code === 'region-sbase-invalid'));
+  }
+  assert.deepEqual(R.normalizeRegion({id: 'A', rect: rect(0, 0), Vbase: null}).diagnostics, []);
+  assert.equal(R.normalizeRegion({id: 'A', rect: rect(0, 0), Vbase: 0}).diagnostics[0].code, 'region-vbase-invalid');
 });
 test('transfer check explains the incompatibility and contextual symbol keeps identity', () => {
   const flow = mk('A', 0, 0);
@@ -126,6 +178,6 @@ test('transfer check explains the incompatibility and contextual symbol keeps id
 });
 test('input regions are never mutated', () => {
   const a = mk('A', 0, 0, {members: ['R1']}), snap = structuredClone(a);
-  R.moveRegion(a, 10, 10); R.resizeRegion(a, 'se', 10, 10); R.changeMode(a, {mode: 'emt'}); R.assignMembers([a], ['R2'], 'A'); R.pruneMembers([a], []);
+  R.moveRegion(a, 10, 10); R.resizeRegion(a, 'se', 10, 10); R.changeMode(a, {mode: 'emt'}); R.assignMembers([a], ['R2'], 'A'); R.assignMembers([a], ['R1'], 'zz'); R.pruneMembers([a], []);
   assert.deepEqual(a, snap);
 });
