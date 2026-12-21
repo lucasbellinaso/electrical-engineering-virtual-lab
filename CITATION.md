@@ -6,7 +6,7 @@ Cada aplicativo do EEVL também tem um botão **Citar** na barra superior, com a
 
 ## Regra
 
-- **Plataforma:** o EEVL (EEVL – Electrical Engineering Virtual Lab) tem um registro de software próprio (DOI ainda não registrado). O arquivo [CITATION.cff](CITATION.cff) descreve esse registro para o GitHub e o Zenodo.
+- **Plataforma:** o EEVL (EEVL – Electrical Engineering Virtual Lab) tem um registro de software próprio (DOI 10.5281/zenodo.25506639). O arquivo [CITATION.cff](CITATION.cff) descreve esse registro para o GitHub e o Zenodo.
 - **Aplicativos maiores e autônomos** (lista abaixo) têm registro e DOI próprios. Cite o aplicativo, com os autores dele.
 - **Demais aplicativos** são citados como parte da plataforma, com a autoria do aplicativo e o DOI do EEVL. **Se você usou só um aplicativo, cite os autores dele** (tabela abaixo), não apenas a plataforma.
 - Componentes internos e bibliotecas (núcleo numérico, solvers, widgets) não têm DOI individual; cite a plataforma.
@@ -59,7 +59,7 @@ Aplicativo com registro próprio:
 
 Aplicativo da plataforma:
 
-> BELLINASO, Lucas Vizzotto. Conversor Buck · Regime Permanente. In: EEVL – Electrical Engineering Virtual Lab. [S. l.]: EEVL, 2026. Disponível em: https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/simulators/power-electronics/buck/index.html. Acesso em: dia mês ano.
+> BELLINASO, Lucas Vizzotto. Conversor Buck · Regime Permanente. In: EEVL – Electrical Engineering Virtual Lab. [S. l.]: EEVL, 2026. DOI: 10.5281/zenodo.25506639. Disponível em: https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/simulators/power-electronics/buck/index.html. Acesso em: dia mês ano.
 
 ## Pessoas
 
