@@ -524,7 +524,7 @@ end
 ```
 `x`, `y`, `width`, `height` (grade, mínimo 120×80) são o retângulo; `label`, `mode` (`emt`, `steady`, `rms`), `representation`, `analysis`,
 `f_nom`, `S_base`, `V_base`, `unit_power`, `unit_voltage`, `unit_impedance`, `init`, `show_flow`, `show_flow_buses`, `show_flow_branches`,
-`collapsed` e `extra` (JSON dos dados de outros modos) têm os padrões de [SEP-REGION-CANVAS.md](../SEP-REGION-CANVAS.md) e são omitidos quando iguais a eles.
+`collapsed` e `extra` (JSON dos dados de outros modos) têm os padrões de [SEP-REGION-CANVAS.md](../SEP-REGION-CANVAS.md) e são omitidos quando iguais a eles. `representation` e `analysis` omitidos seguem o `mode`: `steady` usa `positive` e `power-flow`, `emt` usa `single` e `transient`, `rms` usa `positive` e `rms-dynamics`.
 `members` lista os componentes da região **pelo nome**; a associação nunca é inferida pela posição. O `system = power_system(...)` global dos
 arquivos existentes continua valendo e não é alterado; a configuração elétrica por região (bases, zonas) é da Etapa B. Erros: E121 (configuração,
 membro em duas regiões, aninhamento) e E106 (membro que não é componente).

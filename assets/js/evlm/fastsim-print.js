@@ -17,7 +17,7 @@ import { fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue } from '../fastsim/submodel.js';
 import { DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor, isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { SEP_REGION_TYPE } from '../editor/regions.js?v=1.1.183';
-import { SEP_REGION_PARAMS } from '../editor/region-component.js?v=1.1.183';
+import { SEP_REGION_PARAMS, regionParamDefaults } from '../editor/region-component.js?v=1.1.183';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -138,11 +138,11 @@ export const junctionValue = (j) => `junction(x=${num(j.position.x)}, y=${num(j.
 export const labelValue = (c) => `net_label(${quote(c.params?.name ?? '')}, ${place({ x: c.position.x, y: c.position.y, rotation: c.rotation, mirror: c.mirror })})`;
 /** A Região SEP: `id = sep_region(...)`; membros pelo nome que cada componente tem no texto (`nameOf`), parâmetros iguais aos padrão omitidos. */
 function regionLine(c, id, nameOf) {
-  const args = [];
+  const args = [], defaults = regionParamDefaults(c.params?.mode);   // omitido = o padrão do modo da região
   for (const [k, s] of Object.entries(SEP_REGION_PARAMS)) {
     if (!(k in (c.params ?? {}))) continue;
     const v = c.params[k];
-    if (v === s.default) continue;
+    if (v === (k === 'mode' ? s.default : defaults[k])) continue;
     if (k === 'members') {
       let list = []; try { list = JSON.parse(v); } catch { list = []; }
       if (list.length) args.push(`members=[${list.map((m) => quote(nameOf(m))).join(', ')}]`);

@@ -6,7 +6,7 @@ import {createRegistry, createDocument, fromJSON} from '../assets/js/editor/docu
 import {createCommandStack} from '../assets/js/editor/commands.js';
 import {fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
 import {isDrawingType} from '../assets/js/editor/drawing.js';
-import {regionFromComponent, componentFromRegion, regionsOfState} from '../assets/js/editor/region-component.js';
+import {regionFromComponent, componentFromRegion, regionsOfState, regionParamDefaults} from '../assets/js/editor/region-component.js';
 import {normalizeRegion, validateRegionSet, SEP_REGION_TYPE} from '../assets/js/editor/regions.js';
 import {createEvlmDocument} from '../assets/js/evlm/edit.js';
 import {printEvlmModel} from '../assets/js/evlm/fastsim-print.js';
@@ -91,7 +91,7 @@ test('EVLM: printing the model and editing the region in the diagram rewrite onl
   const ed = structuredClone(doc.view.model), c = ed.diagram.components.find((x) => x.id === 'SEP1');
   c.position = {x: 100, y: 60}; c.params.members = JSON.stringify(['R1']); c.params.mode = 'rms'; c.params.analysis = 'rms-dynamics';
   applyDiagram(doc, ed, doc.view.viewRevision);
-  assert.ok(doc.text.includes("SEP1 = sep_region(label='Rede A', width=500, height=300, mode=rms, analysis=rms-dynamics, f_nom=50, members=['R1'], x=100, y=60)") || /SEP1 = sep_region\(.*mode=rms.*members=\['R1'\], x=100, y=60\)/.test(doc.text), doc.text);
+  assert.ok(doc.text.includes("SEP1 = sep_region(label='Rede A', width=500, height=300, mode=rms, f_nom=50, members=['R1'], x=100, y=60)"), doc.text);   // the analysis is the mode's default: not written
   assert.ok(doc.text.startsWith(BASE.join('\n')));
 });
 test('EVLM: a new region drawn in the editor is added to the drawings section', () => {
@@ -127,4 +127,29 @@ test('compatibility: files without regions keep their text, view and netlist; th
   const files = readdirSync(dir).filter((f) => f.endsWith('.evlm')).slice(0, 12);
   assert.ok(files.length > 0);
   for (const f of files) { const t = readFileSync(new URL(f, dir), 'utf8'); const d = createEvlmDocument(t); assert.equal(d.text, t, f); }
+});
+
+test('regression: representation and analysis omitted in the text follow the mode, and the editor agrees with the normalisation', () => {
+  const expected = {steady: ['positive', 'power-flow'], emt: ['single', 'transient'], rms: ['positive', 'rms-dynamics']};
+  for (const [mode, [rep, ana]] of Object.entries(expected)) {
+    const text = withRegions(`SEP1 = sep_region(mode=${mode}, x=0, y=0)`);
+    const doc = createEvlmDocument(text);
+    const c = doc.view.model.diagram.components.find((x) => x.id === 'SEP1');
+    assert.deepEqual([c.params.representation, c.params.analysis], [rep, ana], mode);
+    const {region, diagnostics} = regionFromComponent(c);
+    assert.deepEqual(diagnostics, [], mode);
+    assert.deepEqual([region.representation, region.analysis], [rep, ana], mode);
+    assert.deepEqual(validateEvlm(text, {lang: 'en', engine: FASTSIM_ENGINE}).issues, [], mode);
+    assert.equal(doc.text, text, `${mode}: saved back unchanged`);
+    assert.equal(printEvlmModel(doc.view.model).text.includes('representation='), false, `${mode}: mode defaults are not written`);
+  }
+  // an explicit non-default choice is written and read back
+  const text = withRegions("SEP1 = sep_region(mode=emt, representation=abc, x=0, y=0)");
+  const c = createEvlmDocument(text).view.model.diagram.components.find((x) => x.id === 'SEP1');
+  assert.deepEqual([c.params.representation, c.params.analysis], ['abc', 'transient']);
+  assert.equal(createEvlmDocument(text).text, text);
+  // a region written by the editor for emt with the descriptor defaults would be inconsistent: its defaults come from the mode
+  const emt = regionParamDefaults('emt');
+  assert.deepEqual([emt.representation, emt.analysis], ['single', 'transient']);
+  assert.deepEqual([regionParamDefaults('nope').mode, regionParamDefaults().analysis], ['steady', 'power-flow']);
 });

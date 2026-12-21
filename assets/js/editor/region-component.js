@@ -30,6 +30,18 @@ export const SEP_REGION_PARAMS = Object.freeze({
   extra: {type: 'string', default: '', hidden: true, validate: jsonObj},        // dados exclusivos de outros modos (JSON)
 });
 
+/**
+ * Valores padrão do componente para um modo: a representação e a análise omitidas seguem o modo (EMT não herda sequência positiva nem fluxo de
+ * potência). Os padrões do descritor valem para o modo padrão (estacionário). Mesmo critério de `normalizeRegion`.
+ */
+export function regionParamDefaults(mode = REGION_DEFAULTS.mode) {
+  const m = REGION_MODES.includes(mode) ? mode : REGION_DEFAULTS.mode, first = (list, preferred) => (list.includes(preferred) ? preferred : list[0]);
+  return {
+    ...Object.fromEntries(Object.entries(SEP_REGION_PARAMS).map(([k, s]) => [k, s.default])),
+    mode: m, representation: first(REGION_REPRESENTATIONS[m], REGION_DEFAULTS.representation), analysis: first(REGION_ANALYSES[m], REGION_DEFAULTS.analysis),
+  };
+}
+
 export const sepRegionDescriptor = Object.freeze({
   prefix: SEP_REGION_PREFIX, label: 'SEP region', region: true, hiddenByDefault: true, status: 'region', ports: [], params: SEP_REGION_PARAMS,
 });
