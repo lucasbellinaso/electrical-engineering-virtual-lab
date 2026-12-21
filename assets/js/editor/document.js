@@ -1,6 +1,7 @@
 // Domain-agnostic document model of the generic visual editor (experimental, no app consumer yet).
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
 import {indexNets} from '../schematic/connectivity.js?v=1.1.183';
+import {checkBundleDomains, isIdentifiedBundle} from './conductors.js?v=1.1.183';
 import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.183';
 
 export const FORMAT = 'eevl-editor-document';
@@ -230,7 +231,7 @@ function normalizePorts(list, where) {
     if (seen.has(p.id)) fail('invalid-descriptor', `${where}: porta duplicada "${p.id}".`);
     seen.add(p.id);
     if (!PORT_KINDS.includes(p.kind)) fail('invalid-descriptor', `${where}.${p.id}: kind deve ser ${PORT_KINDS.join('|')}.`);
-    if (typeof p.domain !== 'string' || !TYPE_RE.test(p.domain)) fail('invalid-descriptor', `${where}.${p.id}: domain (texto) obrigatório.`);
+    if (typeof p.domain !== 'string' || !(TYPE_RE.test(p.domain) || (p.kind === 'bundle' && isIdentifiedBundle(p.domain)))) fail('invalid-descriptor', `${where}.${p.id}: domain (texto) obrigatório.`);   // a bundle may carry identified conductors ("b.e#ABC")
     if (p.side !== undefined && !['l', 'r', 't', 'b'].includes(p.side)) fail('invalid-descriptor', `${where}.${p.id}: side deve ser l|r|t|b.`);
     if (p.label !== undefined && typeof p.label !== 'string') fail('invalid-descriptor', `${where}.${p.id}: label deve ser texto.`);
     const out = {id: p.id, kind: p.kind, domain: p.domain, offset: checkPoint(p.offset ?? {x: 0, y: 0}, `${where}.${p.id}.offset`)};
@@ -441,7 +442,8 @@ export function checkPortCompatibility(a, b) {
   if (a.kind === 'any' || b.kind === 'any') return {ok: true};
   if (a.kind === 'bundle' || b.kind === 'bundle') {
     if (a.kind !== b.kind) return no('kind-mismatch', `Feixe só liga a feixe (${a.kind} ↔ ${b.kind}); use Separar feixe para acessar cada condutor.`);
-    return a.domain === b.domain ? {ok: true} : no('bundle-mismatch', `Feixes diferentes (${a.domain} ≠ ${b.domain}): o tipo de porta e o número de condutores devem ser iguais.`);
+    if (a.domain === b.domain) return {ok: true};
+    return no('bundle-mismatch', bundleMismatchReason(a.domain, b.domain));
   }
   if (a.kind === 'electrical' && b.kind === 'electrical') {
     return a.domain === b.domain ? {ok: true}
@@ -456,6 +458,19 @@ export function checkPortCompatibility(a, b) {
   return {ok: true};
 }
 
+/** Message of a refused bundle connection. Identified bundles (b.e#ABC, conductors A/B/C/N) name the expected set and the adapter that would connect them (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, 5.2). */
+function bundleMismatchReason(a, b) {
+  if (isIdentifiedBundle(a) || isIdentifiedBundle(b)) {
+    const r = checkBundleDomains(a, b);
+    if (r.expected) {
+      const hint = {neutral: ' Separe ou agrupe o neutro com um Agrupar/Separar.', select: ' Selecione as fases com um Separar e um Agrupar.'}[r.adapter] ?? '';
+      return `Condutores diferentes (${r.expected} ≠ ${r.found}): as fases são ligadas pelo nome e os conjuntos devem ser iguais.${hint}`;
+    }
+    return `Feixe com condutores identificados não liga a feixe anônimo (${a} ≠ ${b}); use Separar para acessar cada condutor.`;
+  }
+  return `Feixes diferentes (${a} ≠ ${b}): o tipo de porta e o número de condutores devem ser iguais.`;
+}
+
 /** Net-level rule applied to all ports of a (merged) net. */
 export function checkNetPorts(all) {
   const ports = all.filter((p) => p.kind !== 'any');
@@ -463,7 +478,8 @@ export function checkNetPorts(all) {
   if (kinds.size > 1) return {ok: false, code: 'kind-mismatch', reason: kinds.has('bundle') ? 'A rede mistura feixes com portas simples.' : 'A rede mistura portas elétricas e de sinal.'};
   if (kinds.has('bundle')) {
     const doms = new Set(ports.map((p) => p.domain));
-    return doms.size > 1 ? {ok: false, code: 'bundle-mismatch', reason: `A rede mistura feixes diferentes (${[...doms].join(', ')}).`} : {ok: true};
+    const list = [...doms];
+    return doms.size > 1 ? {ok: false, code: 'bundle-mismatch', reason: list.some(isIdentifiedBundle) ? `A rede mistura feixes com condutores diferentes (${list.join(', ')}).` : `A rede mistura feixes diferentes (${list.join(', ')}).`} : {ok: true};
   }
   if (kinds.has('electrical')) {
     const doms = new Set(ports.map((p) => p.domain));

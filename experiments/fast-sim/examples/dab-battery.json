@@ -1180,7 +1180,8 @@
         "params": {
           "n": 2,
           "as": "vector",
-          "lines": ""
+          "lines": "",
+          "conductors": ""
         }
       },
       {
@@ -1268,7 +1269,8 @@
         "params": {
           "n": 2,
           "as": "vector",
-          "lines": ""
+          "lines": "",
+          "conductors": ""
         }
       },
       {

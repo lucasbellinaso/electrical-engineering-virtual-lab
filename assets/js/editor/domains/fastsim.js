@@ -9,6 +9,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // sign), product and mux/demux (`n`), script (`nin`, `nout`). The old editor types of each count (sum3, sum4, mux3..6, demux3..6, script1/3/4/6)
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
+import {canonicalSet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
 import {evalConstant} from '../../fastsim/sample-rate.js';
 import {cplAc1Inputs, cplAc3Inputs} from '../../fastsim/cpl-ac.js';
 import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
@@ -877,25 +878,30 @@ dynBlock('pwm', (p) => ({ins: [...pwmChannels(p).map((x) => x.m), ...(p.carrier 
 const LINE_CODES = {e: ['e', 'electrical'], m: ['m', 'mechanical'], t: ['th', 'thermal'], s: [null, 'signal']};
 const AGG_AS = {type: 'enum', options: ['vector', 'bundle'], default: 'vector', since: true};
 const AGG_LINES = {type: 'string', default: '', since: true, hidden: true};
-/** Line codes of a join/split (length n, missing = signal). */
-export const aggLines = (p) => { const n = countOf(p, 'n'), t = String(p.lines ?? ''); return Array.from({length: n}, (_, i) => (LINE_CODES[t[i]] ? t[i] : 's')); };
+// Hidden `conductors` (U2, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md 5.2): a canonical conductor set ("ABC", "ABCN", "AB"...). It turns the bundle into an IDENTIFIED one: every
+// line is electrical, the bundle pin's domain is "b.e#<set>" and pin i (u<i>/y<i>) is the i-th conductor in canonical order. Only bundles of the same set connect (by name).
+const AGG_CONDUCTORS = {type: 'string', default: '', since: true, hidden: true};
+/** Canonical conductor set of a join/split (e.g. 'ABC'), or null when the block is not identified (absent, invalid, or not matching `n`). */
+export const aggConductors = (p) => { const c = canonicalSet(String(p.conductors ?? '')); return c.ok && c.set === String(p.conductors) && c.set.length === countOf(p, 'n') ? c.set : null; };
+/** Line codes of a join/split (length n, missing = signal). An identified block is all electrical. */
+export const aggLines = (p) => { const n = countOf(p, 'n'), t = String(p.lines ?? ''), id = aggConductors(p); return Array.from({length: n}, (_, i) => (id ? 'e' : LINE_CODES[t[i]] ? t[i] : 's')); };
 /** True when the block carries a bundle (some physical line, or the person chose `bundle`), false when it makes/extracts a numeric vector. */
-export const isBundleBlock = (p) => p.as === 'bundle' || aggLines(p).some((c) => c !== 's');
+export const isBundleBlock = (p) => p.as === 'bundle' || aggConductors(p) !== null || aggLines(p).some((c) => c !== 's');
 /** Width of join / split: the bar (10 px) and one grid step of lead on each side, like the other blocks (pins 10 px from the body). */
 const AGG_W = 30;
 function aggBlock(type, join, o) {
   const lay = (p) => {
     const n = countOf(p, 'n');
     if (!isBundleBlock(p)) { const {ins, outs} = join ? {ins: seqIds('u', n), outs: ['y']} : {ins: ['u'], outs: seqIds('y', n)}; return blockPorts(ins, outs, AGG_W, true); }
-    const codes = aggLines(p), H = Math.max(40, 20 * n + 20), W = AGG_W, bundle = {id: join ? 'y' : 'u', kind: 'bundle', domain: `b.${codes.join('')}`, offset: {x: join ? W : 0, y: H / 2}};
+    const codes = aggLines(p), ids = aggConductors(p), H = Math.max(40, 20 * n + 20), W = AGG_W, bundle = {id: join ? 'y' : 'u', kind: 'bundle', domain: ids ? bundleDomain(ids).domain : `b.${codes.join('')}`, offset: {x: join ? W : 0, y: H / 2}};
     const members = seqIds(join ? 'u' : 'y', n).map((id, i) => port(LINE_CODES[codes[i]][0] ?? (join ? 'in' : 'out'), id, join ? 0 : W, 20 + 20 * i));
     return {W, H, ports: [...members, bundle]};
   };
   const first = lay(Object.fromEntries(Object.entries(o.params).map(([k, s]) => [k, s.default])));
   def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports});
 }
-aggBlock('mux', true, {prefix: 'JN', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES}});
-aggBlock('demux', false, {prefix: 'SP', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES}});
+aggBlock('mux', true, {prefix: 'JN', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES, conductors: AGG_CONDUCTORS}});
+aggBlock('demux', false, {prefix: 'SP', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES, conductors: AGG_CONDUCTORS}});
 // ---- signal utilities (selector / logic / minmax / mathfn / sigswitch): pins follow a parameter (mode, n, fn) ----
 const LOGIC_OPS = ['and', 'or', 'xor', 'nand', 'nor'];
 const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sign', 'floor', 'ceil', 'round', 'square', 'reciprocal', 'conj', 'atan2', 'mod'];
@@ -1257,9 +1263,12 @@ function adaptToConnection({component: c, portId, otherPort: q, state}) {
   const n = Number(c.params.n), lines = aggLines(c.params);
   if (portId === bundlePin) {
     if (q.kind !== 'bundle' || state.wires.some((w) => [w.from, w.to].some((e) => e.componentId === c.id))) return null;
+    const idb = parseBundleDomain(q.domain);
+    if (idb?.identified) return idb.size >= 2 && idb.size <= MAXN && (idb.set !== aggConductors(c.params) || c.params.as !== 'bundle') ? {n: idb.size, conductors: idb.set, lines: '', as: 'bundle'} : null;
     const m = /^b\.([emts]+)$/.exec(q.domain);
-    return m && m[1].length >= 2 && m[1].length <= MAXN && (m[1] !== lines.join('') || m[1].length !== n || c.params.as !== 'bundle') ? {n: m[1].length, lines: m[1], as: 'bundle'} : null;
+    return m && m[1].length >= 2 && m[1].length <= MAXN && (m[1] !== lines.join('') || m[1].length !== n || c.params.as !== 'bundle' || aggConductors(c.params)) ? {n: m[1].length, lines: m[1], conductors: '', as: 'bundle'} : null;
   }
+  if (aggConductors(c.params)) return null;   // identified bundle: every line is an electrical conductor, nothing to detect
   const i = Number(portId.slice(1)) - 1;
   if (!(i >= 0 && i < n) || wired(portId)) return null;
   const code = q.kind === 'electrical' ? ({electrical: 'e', mechanical: 'm', thermal: 't'})[q.domain] : q.kind === 'signal-in' || q.kind === 'signal-out' ? 's' : null;

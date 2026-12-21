@@ -2442,6 +2442,11 @@
      "kind": "text",
      "default": "",
      "hidden": true
+    },
+    "conductors": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
     }
    }
   },
@@ -6613,6 +6618,11 @@
      }
     },
     "lines": {
+     "kind": "text",
+     "default": "",
+     "hidden": true
+    },
+    "conductors": {
      "kind": "text",
      "default": "",
      "hidden": true
