@@ -254,7 +254,7 @@ try {
   console.log('PASS  phone: «Fazer por mim» builds, runs and the views follow');
   // the phone simulation jumps to the Workspace by itself: the step that needs the scripts panel gets it back (post opened without a result)
   await open('?test=1', '#tour=post');
-  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'phone tour at post');
+  await wait(async () => (await stepId()) === 'post', 'phone tour at post (it runs the simulation first)');
   await sleep(400);
   assert.equal(await stepId(), 'post');
   assert.equal(await ev(`${T}.mobile.isPhone()`), true);
