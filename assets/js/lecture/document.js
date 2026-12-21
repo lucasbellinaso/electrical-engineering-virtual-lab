@@ -1,0 +1,194 @@
+import { escapeHtml } from '../util.js?v=1.1.183';
+import { validateFilePath } from '../virtual-files.js';
+
+export const LECTURE_VERSION = 1;
+export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height', 'layer']);
+
+const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const LOCALE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+const INLINE = ['a', 'br', 'code', 'em', 'strong', 'sub', 'sup'];
+const BLOCKS = ['aside', 'blockquote', 'figure', 'h3', 'img', 'ol', 'p', 'pre', 'table', 'ul'];
+const CHILDREN = {
+  a: INLINE, aside: ['p', 'ol', 'ul'], blockquote: ['p', 'ol', 'ul'], br: [],
+  caption: INLINE, code: [], em: INLINE, figcaption: INLINE, figure: ['img', 'figcaption'],
+  h3: INLINE, img: [], li: [...INLINE, 'p', 'ol', 'ul'], ol: ['li'], p: INLINE,
+  pre: ['code'], strong: INLINE, sub: INLINE, sup: INLINE,
+  table: ['caption', 'thead', 'tbody'], tbody: ['tr'], td: INLINE, th: INLINE,
+  thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
+};
+const ATTRIBUTES = {
+  a: ['href'], aside: ['data-role'], code: ['data-math'], img: ['alt', 'src'], th: ['scope'],
+};
+const NO_TEXT = new Set(['br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
+const VOID = new Set(['br', 'img']);
+
+export class LectureFormatError extends Error {
+  constructor(code, path, message) {
+    super(`${path}: ${message}`);
+    this.name = 'LectureFormatError';
+    this.code = code;
+    this.path = path;
+  }
+}
+
+function requireValue(condition, code, path, message) {
+  if (!condition) throw new LectureFormatError(code, path, message);
+}
+
+function shape(value, keys, path, optional = []) {
+  requireValue(value && typeof value === 'object' && !Array.isArray(value) &&
+    keys.every(key => Object.hasOwn(value, key)) && Object.keys(value).every(key => keys.includes(key) || optional.includes(key)),
+  'invalid-model', path, `Campos esperados: ${keys.join(', ')}.`);
+}
+
+function text(value, path, required = false) {
+  requireValue(typeof value === 'string' && !value.includes('\0') && (!required || value.trim()),
+    'invalid-text', path, 'Texto inválido.');
+}
+
+function addId(ids, id, path) {
+  requireValue(typeof id === 'string' && id.length <= 80 && ID.test(id),
+    'invalid-id', path, 'Use um identificador em minúsculas, sem espaços, com até 80 caracteres.');
+  requireValue(!ids.has(id), 'duplicate-id', path, `Identificador repetido: ${id}.`);
+  ids.add(id);
+}
+
+function imageSource(src) {
+  if (typeof src !== 'string') return false;
+  const embedded = /^data:image\/(?:png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(src);
+  if (embedded) {
+    return embedded[1].length % 4 === 0;
+  }
+  if (!/\.(?:apng|gif|jpe?g|png|webp)$/i.test(src) || /[#%?]/.test(src)) return false;
+  try { validateFilePath(src); return true; } catch { return false; }
+}
+
+function validateAttributes(tag, attrs, path, references) {
+  requireValue(attrs && typeof attrs === 'object' && !Array.isArray(attrs),
+    'invalid-attributes', path, 'Atributos inválidos.');
+  for (const [name, value] of Object.entries(attrs)) {
+    requireValue((ATTRIBUTES[tag] ?? []).includes(name), 'unsupported-attribute', path, `Atributo não aceito: ${name}.`);
+    text(value, `${path}.${name}`);
+  }
+  if (tag === 'a') {
+    const href = Object.hasOwn(attrs, 'href') ? attrs.href : null;
+    const fragment = typeof href === 'string' && href[0] === '#' && ID.test(href.slice(1));
+    const url = typeof href === 'string' && /^https?:\/\//i.test(href) && URL.canParse(href) && !/\s/.test(href);
+    requireValue(fragment || url, 'invalid-link', path, 'Use um endereço HTTP(S) ou uma referência #id da aula.');
+    if (fragment) references.push({ id: href.slice(1), path });
+  }
+  if (tag === 'img') requireValue(Object.hasOwn(attrs, 'alt') && Object.hasOwn(attrs, 'src') && imageSource(attrs.src),
+    'invalid-image', path, 'Informe alt e um caminho relativo ou dado de imagem raster aceito.');
+  if (tag === 'aside') requireValue(Object.hasOwn(attrs, 'data-role') && attrs['data-role'] === 'speaker-note', 'invalid-note', path,
+    'O bloco aside precisa de data-role="speaker-note".');
+  if (tag === 'th' && Object.hasOwn(attrs, 'scope')) requireValue(['row', 'col'].includes(attrs.scope),
+    'invalid-attributes', path, 'Use scope="row" ou "col".');
+  if (tag === 'code' && Object.hasOwn(attrs, 'data-math')) requireValue(['inline', 'display'].includes(attrs['data-math']),
+    'invalid-attributes', path, 'Use data-math="inline" ou "display".');
+}
+
+export function lectureAcceptsText(tag) {
+  return !NO_TEXT.has(tag);
+}
+
+function validateNode(node, allowed, path, references, depth = 0, inLink = false) {
+  requireValue(depth < 40, 'invalid-depth', path, 'Marcação aninhada além do limite do formato.');
+  shape(node, ['tag', 'attrs', 'children'], path);
+  const { tag, attrs, children } = node;
+  requireValue(allowed.includes(tag) && !(tag === 'a' && inLink), 'unsupported-element', path,
+    `Elemento não aceito nesta posição: ${String(tag)}.`);
+  validateAttributes(tag, attrs, path, references);
+  requireValue(Array.isArray(children), 'invalid-model', path, 'Filhos precisam ser uma lista.');
+  if (tag === 'pre') requireValue(children.length === 1 && children[0]?.tag === 'code', 'invalid-code', path,
+    'Um bloco pre contém exatamente um elemento code.');
+  for (const [index, child] of children.entries()) {
+    const childPath = `${path}.children[${index}]`;
+    if (typeof child === 'string') {
+      requireValue(lectureAcceptsText(tag), 'unexpected-text', childPath, 'Texto fora de um objeto de conteúdo.');
+      text(child, childPath);
+      continue;
+    }
+    validateNode(child, CHILDREN[tag], childPath, references, depth + 1, inLink || tag === 'a');
+  }
+}
+
+function validateLayout(layout, path) {
+  shape(layout, LECTURE_LAYOUT_FIELDS, path);
+  requireValue(LECTURE_LAYOUT_FIELDS.every(key => Number.isFinite(layout[key])) &&
+    layout.width > 0 && layout.height > 0 && Number.isSafeInteger(layout.layer) && layout.layer >= 0,
+  'invalid-layout', path, 'Posição e dimensões precisam ser finitas, com dimensões positivas e camada inteira não negativa.');
+}
+
+export function validateLecture(document) {
+  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license']);
+  const { version, lang, title, slides } = document;
+  requireValue(version === LECTURE_VERSION, 'unsupported-version', 'aula', `Versão ${String(version)} sem migração disponível.`);
+  requireValue(typeof lang === 'string' && LOCALE.test(lang), 'invalid-language', 'aula.lang', 'Informe o idioma, como pt-BR.');
+  text(title, 'aula.title', true);
+  for (const key of ['author', 'license']) if (Object.hasOwn(document, key)) text(document[key], `aula.${key}`, true);
+  requireValue(Array.isArray(slides) && slides.length > 0, 'empty-lesson', 'aula.slides', 'A aula precisa de ao menos um slide.');
+  const ids = new Set();
+  const references = [];
+  for (const [index, slide] of slides.entries()) {
+    const path = `aula.slides[${index}]`;
+    shape(slide, ['id', 'title', 'objects'], path);
+    addId(ids, slide.id, `${path}.id`);
+    text(slide.title, `${path}.title`, true);
+    requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
+    for (const [at, object] of slide.objects.entries()) {
+      const objectPath = `${path}.objects[${at}]`;
+      shape(object, ['id', 'content'], objectPath, ['layout']);
+      addId(ids, object.id, `${objectPath}.id`);
+      validateNode(object.content, BLOCKS, objectPath, references);
+      if (Object.hasOwn(object, 'layout')) validateLayout(object.layout, `${objectPath}.layout`);
+    }
+  }
+  for (const { id, path } of references) requireValue(ids.has(id), 'broken-reference', path, `Referência não encontrada: #${id}.`);
+  return document;
+}
+
+const normalizedText = value => escapeHtml(value.replace(/\r\n?/g, '\n'));
+
+function serializeNode(node, object, depth) {
+  const { tag, attrs, children } = node;
+  const extra = object?.layout ? Object.fromEntries(LECTURE_LAYOUT_FIELDS.map(key =>
+    [`data-layout-${key}`, String(object.layout[key])])) : {};
+  const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  const hidden = tag === 'aside' ? ' hidden' : '';
+  const open = `<${tag}${attributes.map(([key, value]) => ` ${key}="${normalizedText(value)}"`).join('')}${hidden}>`;
+  if (VOID.has(tag)) return open;
+  if (NO_TEXT.has(tag) && tag !== 'pre' && children.length) {
+    const indent = '  '.repeat(depth);
+    const body = children.map(child => `${indent}  ${serializeNode(child, null, depth + 1)}`).join('\n');
+    return `${open}\n${body}\n${indent}</${tag}>`;
+  }
+  const body = children.map(child => typeof child === 'string' ? normalizedText(child) : serializeNode(child, null, depth)).join('');
+  return `${open}${body}</${tag}>`;
+}
+
+export function serializeLecture(document) {
+  validateLecture(document);
+  const { version, lang, title, slides } = document;
+  const metadata = ['author', 'license'].filter(key => Object.hasOwn(document, key))
+    .map(key => ` data-${key}="${normalizedText(document[key])}"`).join('');
+  const body = slides.map(slide => [
+    `  <section id="${slide.id}">`, `    <h2>${normalizedText(slide.title)}</h2>`,
+    ...slide.objects.map(object => `    ${serializeNode(object.content, object, 2)}`), '  </section>',
+  ].join('\n')).join('\n');
+  return `<!doctype html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${normalizedText(title)}</title>
+</head>
+<body>
+<main data-eevl-lecture-version="${version}" lang="${lang}"${metadata}>
+  <h1>${normalizedText(title)}</h1>
+${body}
+</main>
+</body>
+</html>
+`;
+}

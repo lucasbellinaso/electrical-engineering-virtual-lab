@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sistemas de arquivos distribuídos</title>
+</head>
+<body>
+<main data-eevl-lecture-version="1" lang="pt-BR" data-author="Bruno Boessio Vizzotto">
+  <h1>Sistemas de arquivos distribuídos</h1>
+  <section id="mapa-do-experimento">
+    <h2>Mapa do experimento</h2>
+    <table id="mapa-nfs">
+      <thead>
+        <tr>
+          <th>Papel</th>
+          <th>Caminho</th>
+          <th>Função</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Servidor</td>
+          <td><code>/srv/telecom-lab</code></td>
+          <td>Dados originais compartilhados</td>
+        </tr>
+        <tr>
+          <td>Cliente</td>
+          <td><code>/mnt/telecom-lab</code></td>
+          <td>Ponto de acesso remoto</td>
+        </tr>
+        <tr>
+          <td>Cliente</td>
+          <td><code>~/lab-dfs/cache</code></td>
+          <td>Cópia para simular cache de aplicação</td>
+        </tr>
+        <tr>
+          <td>Cliente</td>
+          <td><code>~/lab-dfs/replica</code></td>
+          <td>Cópia sincronizada manualmente</td>
+        </tr>
+        <tr>
+          <td>Servidor</td>
+          <td><code>/var/backups/telecom-lab</code></td>
+          <td>Backup fora da pasta compartilhada</td>
+        </tr>
+      </tbody>
+    </table>
+    <p id="nota-caminhos">O símbolo <code>~</code> representa sua pasta pessoal. Os caminhos do roteiro são exclusivos para o laboratório; se já existirem com outros dados, use um ambiente novo.</p>
+    <p id="papeis-de-software"><strong>Conceito:</strong> cliente e servidor são papéis de software. Aqui ficam em máquinas diferentes para tornar visível a comunicação pela rede.</p>
+  </section>
+  <section id="atualizacao-perdida">
+    <h2>Duas edições: uma atualização perdida</h2>
+    <p id="orientacao">Reproduza dois operadores que começam a editar a mesma versão. Siga a ordem indicada.</p>
+    <p id="operador-a-rascunho"><strong>1 — No servidor:</strong> salve a versão atual como rascunho do operador A.</p>
+    <pre id="copiar-rascunho"><code>sudo cp /srv/telecom-lab/config/roteador-a.conf /tmp/telecom-operador-a.conf</code></pre>
+    <p id="operador-b-publica"><strong>2 — No cliente:</strong> o operador B muda o limite para 400 e publica:</p>
+    <pre id="publicar-limite"><code>printf &#39;hostname=roteador-a\nlimite_mbps=400\nversao=4\n&#39; &gt; /mnt/telecom-lab/config/roteador-a.conf</code></pre>
+    <p id="operador-a-publica"><strong>3 — No servidor:</strong> o operador A muda apenas o nome em seu rascunho antigo e publica por cima do arquivo atual.</p>
+    <pre id="sobrescrever-arquivo"><code>sudo sed -i &#39;s/hostname=roteador-a/hostname=roteador-a-novo/&#39; /tmp/telecom-operador-a.conf
+sudo sh -c &#39;cat /tmp/telecom-operador-a.conf &gt; /srv/telecom-lab/config/roteador-a.conf&#39;</code></pre>
+    <p id="conferir-arquivo"><strong>4 — No cliente:</strong> releia o arquivo. Qual alteração desapareceu?</p>
+    <pre id="ler-arquivo"><code>cat /mnt/telecom-lab/config/roteador-a.conf</code></pre>
+    <p id="conclusao"><strong>Conclusão:</strong> compartilhar um arquivo não impede sobrescritas lógicas. Bloqueios respeitados por todos os escritores, comparação de versões ou uma aplicação que coordene edições podem tratar o problema.</p>
+  </section>
+  <section id="referencias-e-alcance">
+    <h2>Referências técnicas e alcance</h2>
+    <p id="consultar-manuais">Consulte os manuais para adaptar a atividade ao ambiente:</p>
+    <ul id="lista-de-manuais">
+      <li><a href="https://ubuntu.com/server/docs/how-to/networking/install-nfs/">Ubuntu Server — compartilhamento NFS</a>.</li>
+      <li><a href="https://manpages.ubuntu.com/manpages/noble/man5/nfs.5.html">Manual nfs(5) — montagem, cache e comportamento em falhas</a>.</li>
+      <li><a href="https://manpages.ubuntu.com/manpages/noble/man5/exports.5.html">Manual exports(5) — regras de exportação e identidades</a>.</li>
+      <li>Manuais locais: <code>man rsync</code>, <code>man tar</code> e <code>man sha256sum</code>.</li>
+    </ul>
+    <p id="alcance">O roteiro utiliza NFS com um servidor, uma réplica de arquivos criada manualmente e um cache de aplicação simulado. Ele permite observar mecanismos básicos; sistemas com alta disponibilidade e replicação coordenada exigem componentes adicionais.</p>
+    <aside data-role="speaker-note" id="nota-professor" hidden>Os comandos foram revisados para a família Ubuntu/Mint. A conectividade, as permissões e o comportamento real precisam ser verificados durante a execução no laboratório.</aside>
+  </section>
+</main>
+</body>
+</html>

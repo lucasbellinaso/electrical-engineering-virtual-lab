@@ -1,0 +1,121 @@
+import { LECTURE_LAYOUT_FIELDS, LECTURE_VERSION, LectureFormatError, lectureAcceptsText, validateLecture } from './document.js';
+
+const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
+const ELEMENT = 1;
+const TEXT = 3;
+const COMMENT = 8;
+const LAYOUT_ATTRIBUTES = LECTURE_LAYOUT_FIELDS.map(field => `data-layout-${field}`);
+const DECIMAL = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
+
+function attributes(element, allowed, path) {
+  for (const name of element.getAttributeNames()) {
+    if (!allowed.includes(name)) {
+      throw new LectureFormatError('unsupported-attribute', path, `Atributo não aceito: ${name}.`);
+    }
+  }
+}
+
+function structure(parent, path) {
+  return Array.from(parent.childNodes).filter(node => {
+    if (node.nodeType === COMMENT || (node.nodeType === TEXT && !node.data.trim())) return false;
+    if (node.nodeType === ELEMENT && node.namespaceURI === HTML_NAMESPACE) return true;
+    throw new LectureFormatError('unexpected-node', path, 'Esperado um elemento HTML do formato Lecture.');
+  });
+}
+
+function heading(element, tag, path) {
+  if (element?.localName !== tag || element.children.length) {
+    throw new LectureFormatError('missing-title', path, `O primeiro elemento deve ser um título ${tag} em texto simples.`);
+  }
+  attributes(element, [], path);
+  return element.textContent;
+}
+
+function readNode(element, path, objectRoot = false, depth = 0) {
+  if (depth >= 40 || element.namespaceURI !== HTML_NAMESPACE) {
+    throw new LectureFormatError('unsupported-element', path, 'Elemento de outra linguagem ou fora do limite de aninhamento.');
+  }
+  const tag = element.localName;
+  const attrs = Object.fromEntries(element.getAttributeNames().filter(name =>
+    !(objectRoot && (name === 'id' || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
+    .map(name => [name, element.getAttribute(name)]));
+  const children = [];
+  for (const child of element.childNodes) {
+    if (child.nodeType === COMMENT) continue;
+    if (child.nodeType === TEXT) {
+      if (lectureAcceptsText(tag) || child.data.trim()) {
+        // Comments are not part of the model. Merge text split by a comment.
+        const last = children.length - 1;
+        if (typeof children[last] === 'string') children[last] += child.data;
+        else children.push(child.data);
+      }
+      continue;
+    }
+    if (child.nodeType !== ELEMENT) throw new LectureFormatError('unexpected-node', path, 'Nó HTML não aceito.');
+    children.push(readNode(child, `${path}/${child.localName}`, false, depth + 1));
+  }
+  return { tag, attrs, children };
+}
+
+function readObject(element, path) {
+  const result = { id: element.getAttribute('id'), content: readNode(element, path, true) };
+  if (LAYOUT_ATTRIBUTES.some(name => element.hasAttribute(name))) {
+    const values = LAYOUT_ATTRIBUTES.map(name => element.getAttribute(name));
+    if (values.some(value => value === null || !DECIMAL.test(value))) {
+      throw new LectureFormatError('invalid-layout', path, 'Informe os cinco atributos decimais do layout.');
+    }
+    result.layout = Object.fromEntries(LECTURE_LAYOUT_FIELDS.map((field, index) => [field, Number(values[index])]));
+  }
+  return result;
+}
+
+function readSlide(element, index) {
+  const path = `aula.slides[${index}]`;
+  if (element.localName !== 'section') throw new LectureFormatError('invalid-slide', path, 'Esperado um elemento section.');
+  attributes(element, ['id'], path);
+  const [title, ...objects] = structure(element, path);
+  return {
+    id: element.getAttribute('id'), title: heading(title, 'h2', path),
+    objects: objects.map((element, at) => readObject(element, `${path}.objects[${at}]`)),
+  };
+}
+
+export function parseLectureHtml(source, ownerDocument = globalThis.document) {
+  if (typeof source !== 'string' || source.includes('\0')) {
+    throw new LectureFormatError('invalid-source', 'aula', 'Forneça o conteúdo HTML como texto UTF-8.');
+  }
+  // Work with an inert fragment. No received element is mounted in the editor or returned to the caller.
+  const template = ownerDocument.createElement('template');
+  template.innerHTML = source;
+  const roots = structure(template.content, 'html');
+  const mains = roots.filter(node => node.localName === 'main');
+  if (mains.length !== 1 || !mains[0].hasAttribute('data-eevl-lecture-version')) {
+    throw new LectureFormatError('not-lecture', 'aula', 'Esperado um main com data-eevl-lecture-version.');
+  }
+  const [main] = mains;
+  const version = main.getAttribute('data-eevl-lecture-version');
+  if (version !== String(LECTURE_VERSION)) {
+    throw new LectureFormatError('unsupported-version', 'aula', `Versão ${version} sem migração disponível.`);
+  }
+
+  attributes(main, ['data-eevl-lecture-version', 'lang', 'data-author', 'data-license'], 'aula');
+  for (const element of roots) {
+    if (element === main) continue;
+    if (element.localName === 'title') {
+      heading(element, 'title', 'html');
+    } else if (element.localName === 'meta' && element.hasAttribute('charset')) {
+      attributes(element, ['charset'], 'html');
+    } else if (element.localName === 'meta' && element.getAttribute('name') === 'viewport') {
+      attributes(element, ['name', 'content'], 'html');
+    } else {
+      throw new LectureFormatError('unsupported-element', 'html', `Elemento fora do documento de aula: ${element.localName}.`);
+    }
+  }
+  const [title, ...slides] = structure(main, 'aula');
+  const metadata = Object.fromEntries(['author', 'license'].filter(key => main.hasAttribute(`data-${key}`))
+    .map(key => [key, main.getAttribute(`data-${key}`)]));
+  return validateLecture({
+    version: LECTURE_VERSION, lang: main.getAttribute('lang'), title: heading(title, 'h1', 'aula'),
+    slides: slides.map(readSlide), ...metadata,
+  });
+}

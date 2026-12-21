@@ -196,7 +196,7 @@ Persistência e exportação  ── HTML nativo (completo/leve), recursos, PDF
   manter diferenças legíveis no Git. Dados específicos de um objeto, como o modelo
   de um circuito, podem usar JSON local ao objeto, sem duplicar o conteúdo dos slides.
   Documentar autoria, licença, versões e migrações. Tratar dados como dados, sem executar
-  código durante a leitura. A sintaxe detalhada será especificada em L1.
+  código durante a leitura. A [convenção inicial do L1](EEVL-LECTURE-FORMAT.md) especifica o subconjunto nativo e sua validação.
 - **Componentes incorporados:** a interface de montagem é um **contrato do EEVL**
   (`montar(contêiner, {sessão, nível, parte})` → alça com `pausar`, `retomar`,
   `redimensionar`, `exportarEstado`, `restaurarEstado`, `destruir`; nome meramente ilustrativo).
