@@ -148,6 +148,12 @@ function regionLine(c, id, nameOf) {
       if (list.length) args.push(`members=[${list.map((m) => quote(nameOf(m))).join(', ')}]`);
       continue;
     }
+    if (k === 'bases' || k === 'base_decisions') {   // lista de 'Comp.pino=Vb': a parte do componente leva o nome que ele tem no texto
+      let list = []; try { list = JSON.parse(v); } catch { list = []; }
+      if (list.length) args.push(`${k}=[${list.map((t) => quote(String(t).replace(/^([^.=\s]+)\./, (m, c) => `${nameOf(c)}.`))).join(', ')}]`);
+      continue;
+    }
+    if (k === 'anchor') { if (v !== '') args.push(`anchor=${quote(String(v).replace(/^([^.=\s]+)\./, (m, c) => `${nameOf(c)}.`))}`); continue; }
     if (k === 'extra' && v === '') continue;
     if (typeof v === 'number' || typeof v === 'boolean') { args.push(`${k}=${v}`); continue; }
     const t = String(v);

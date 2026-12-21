@@ -31,7 +31,7 @@
         "example": "100e6"
       },
       "V_base": {
-        "text": "Tensión base de línea inicial, en V. 0 significa que todavía no se ha definido.",
+        "text": "Tensión base de línea de la barra inicial (anchor), en V. 0 significa que todavía no se ha definido.",
         "example": "230e3"
       },
       "unit_power": "Unidad estándar de potencia en las entradas y en la visualización: VA, kVA, MVA o pu.",
@@ -41,7 +41,11 @@
       "show_flow": "Mostrar los resultados del último flujo de potencia convergente sobre el unifilar. Todavía sin efecto en esta etapa.",
       "show_flow_buses": "Mostrar los resultados en las barras (módulo y ángulo de la tensión).",
       "show_flow_branches": "Mostrar los resultados en las ramas (potencia compleja en los terminales).",
-      "collapsed": "Contraer la región en un bloque con terminales externos. Todavía sin efecto en esta etapa."
+      "collapsed": "Contraer la región en un bloque con terminales externos. Todavía sin efecto en esta etapa.",
+      "phases": "Fases de la región para las bases: three (trifásico: potencia total y tensión RMS de línea, Ib = Sb/(√3·Vb)) o single (monofásico: potencia y tensión del circuito, sin √3). Zb = Vb²/Sb en ambos casos.",
+      "anchor": "Pin de la barra inicial, en el formato Componente.pin. La tensión de esta barra es V_base. A partir de ella, las tensiones base se propagan por las relaciones nominales de los transformadores. Sin anchor ni bases no hay verificación de bases.",
+      "bases": "Bases manuales por barra, como lista de textos 'Componente.pin=tensión de línea en V'. Una base manual en otro devanado puede diferir de la relación nominal: la diferencia se mantiene como relación residual en el modelo en pu.",
+      "base_decisions": "Decisiones explícitas para zonas en conflicto, como lista de textos 'Componente.pin=tensión de línea en V'. Necesarias cuando las relaciones nominales no cierran en un lazo o hay transformadores en paralelo incompatibles; nada se elige por el orden de recorrido."
     },
     "notes": [
       "La región se ignora al armar el modelo de simulación: cambiarla nunca altera los resultados.",

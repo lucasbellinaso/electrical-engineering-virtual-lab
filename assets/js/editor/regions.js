@@ -23,6 +23,17 @@ export const REGION_DEFAULTS = Object.freeze({
   showFlow: Object.freeze({enabled: false, buses: true, branches: true}), collapsed: false,
 });
 
+/** Dados de base da região (Etapa B2): fases, barra inicial (`anchor`, com `Vbase`), bases manuais e decisões explícitas. Cada barra é nomeada por um PINO (`Comp.pino`). */
+export const BASE_PHASES = Object.freeze(['three', 'single']);
+export const BASE_DEFAULTS = Object.freeze({phases: 'three', anchor: '', points: Object.freeze([]), decisions: Object.freeze([])});
+const PIN_RE = /^[A-Za-z][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9_]*$/;
+/** `'TR1.a=69000'` -> `{pin: 'TR1.a', Vb: 69000}` (ou null se o texto não tem essa forma). */
+export function parsePinValue(text) {
+  const m = /^\s*([^=\s]+)\s*=\s*(\S+)\s*$/.exec(String(text ?? ''));
+  return m ? {pin: m[1], Vb: Number(m[2])} : null;
+}
+export const formatPinValue = ({pin, Vb}) => `${pin}=${Vb}`;
+
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isInt = Number.isSafeInteger;
 const diag = (code, severity, details = {}) => ({code, severity, ...details});
@@ -51,6 +62,20 @@ export function normalizeRegion(raw) {
   for (const k of Object.keys(UNITS)) units[k] = pick(raw.units?.[k], UNITS[k], REGION_DEFAULTS.units[k], 'region-unit-invalid');
   const members = [...new Set(Array.isArray(raw.members) ? raw.members.filter((m) => typeof m === 'string') : [])].sort();
   const flow = isObj(raw.showFlow) ? raw.showFlow : {};
+  // base: só entra na região quando difere do padrão (arquivos antigos ficam idênticos)
+  const rawBase = isObj(raw.base) ? raw.base : {}, base = {phases: pick(rawBase.phases, BASE_PHASES, BASE_DEFAULTS.phases, 'region-phases-invalid'), anchor: '', points: [], decisions: []};
+  const pinOk = (pin, what) => { if (typeof pin === 'string' && PIN_RE.test(pin)) return true; diagnostics.push(diag('region-base-pin-invalid', 'error', {id, pin, field: what})); return false; };
+  if (rawBase.anchor !== undefined && rawBase.anchor !== '') { if (pinOk(rawBase.anchor, 'anchor')) base.anchor = rawBase.anchor; }
+  for (const [field, key] of [['bases', 'points'], ['decisions', 'decisions']]) {
+    const seen = new Set();
+    for (const e of Array.isArray(rawBase[key]) ? rawBase[key] : []) {
+      if (!isObj(e) || !pinOk(e.pin, field)) continue;
+      if (!(typeof e.Vb === 'number' && Number.isFinite(e.Vb) && e.Vb > 0)) { diagnostics.push(diag('region-base-value-invalid', 'error', {id, pin: e.pin, value: e.Vb, field})); continue; }
+      if (seen.has(e.pin)) { diagnostics.push(diag('region-base-duplicate', 'error', {id, pin: e.pin, field})); continue; }
+      seen.add(e.pin); base[key].push({pin: e.pin, Vb: e.Vb});
+    }
+    base[key].sort((a, b) => (a.pin < b.pin ? -1 : a.pin > b.pin ? 1 : 0));
+  }
   const region = {
     id, name: typeof raw.name === 'string' ? raw.name : REGION_DEFAULTS.name, rect: {x: r.x, y: r.y, w: r.w, h: r.h},
     mode, representation, analysis, fNom: num(raw.fNom, REGION_DEFAULTS.fNom, 'region-fnom-invalid'),
@@ -59,6 +84,7 @@ export function normalizeRegion(raw) {
     showFlow: {enabled: flow.enabled === true, buses: flow.buses !== false, branches: flow.branches !== false},
     collapsed: raw.collapsed === true, members,
   };
+  if (base.phases !== BASE_DEFAULTS.phases || base.anchor || base.points.length || base.decisions.length) region.base = base;
   if (isObj(raw.extra)) region.extra = structuredClone(raw.extra);   // dados exclusivos de outros modos: nunca descartados
   return {region, diagnostics};
 }

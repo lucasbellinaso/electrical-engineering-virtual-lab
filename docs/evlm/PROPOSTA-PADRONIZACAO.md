@@ -342,6 +342,8 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | E118 | Portas físicas ligadas com `size` diferente, portas fasoriais com `representation` diferente, ou `abc`/`012` sem `size=3` | erro |
 | E119 | Parâmetro de modelo (`component(...)`): modelo inexistente, `pins=` inválido ou em conflito, `choices`, `interface=`, valor dado de fora malformado e contrato de portas (porta que falta, domínio, direção, `size`, `type` ou `representation` diferente, porta obrigatória que a interface não liga) | erro |
 | E121 | Região SEP (`sep_region`): configuração inválida ou incompatível, membro em duas regiões, região dentro de outra | erro |
+| E122 | Bases da região SEP (`anchor`, `bases`, `base_decisions`): pino inexistente ou na referência, âncora sem `V_base`, bases incompatíveis na zona, laço de razões inconsistente, zona sem base | erro |
+| W208 | Bases da região SEP: relação residual entre a base manual e a razão nominal, ou razão do transformador indeterminada. O W207 (portas fasoriais legadas) continua valendo | aviso |
 | E120 | Submodelos em ciclo, direto ou por um parâmetro de modelo, com a cadeia inteira (`a1 > b1 > M: a1`) | erro |
 | W201 | Parâmetro declarado e nunca usado | aviso |
 | W202 | Nó ligado a um único terminal | aviso |

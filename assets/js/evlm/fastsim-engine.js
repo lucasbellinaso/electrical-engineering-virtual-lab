@@ -6,13 +6,21 @@
 import { portSpecs, optionalPorts, parseLiteral, MODEL_FORMAT, STRING_PARAMS } from '../fastsim/model.js';
 import { FASTSIM_MODEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { subTypeName, KEY_RE } from '../fastsim/submodel.js';
-import { normalizeRegion, checkRegionSettings, validateRegionSet } from '../editor/regions.js?v=1.1.183';
+import { normalizeRegion, checkRegionSettings, validateRegionSet, parsePinValue } from '../editor/regions.js?v=1.1.183';
+import { analyzeRegionBases } from '../editor/region-bases.js?v=1.1.183';
 import { regionMessage } from '../editor/region-messages.js?v=1.1.183';
+
+/** Região lida do texto: as bases manuais e decisões chegam como textos `'Comp.pino=Vb'` e viram `{pin, Vb}`; o que não casa fica inválido (o normalizador acusa). */
+function withBases(raw) {
+  if (!raw.base) return raw;
+  const entries = (list) => (list ?? []).map((t) => (typeof t === 'string' ? parsePinValue(t) ?? { pin: t.split('=')[0], Vb: Number.NaN } : t));
+  return { ...raw, base: { ...raw.base, points: entries(raw.base.points), decisions: entries(raw.base.decisions) } };
+}
 
 /** Diagnósticos das regiões SEP de um modelo lido do texto: `[{region, code, text}]` (configuração, dupla associação, aninhamento). Membros inexistentes são do validador. */
 function checkRegions(raws, lang) {
   const out = [], regions = [], say = (id, d) => out.push({ region: id, code: d.code, text: regionMessage(d, lang) });
-  for (const raw of raws) {
+  for (const raw of raws.map(withBases)) {
     const { region, diagnostics } = normalizeRegion(raw);
     for (const d of diagnostics) say(raw.id, d);
     if (!region) continue;
@@ -23,7 +31,23 @@ function checkRegions(raws, lang) {
   return out;
 }
 
+/**
+ * Bases e zonas das regiões (Etapa B2) sobre a rede lida do texto: `comps` = `[{id, type, params, pins: {pino: rede}}]` com os pinos elétricos já ligados.
+ * Devolve `[{region, severity, code, text}]`; só regiões que declaram `anchor` ou `bases` são conferidas.
+ */
+function checkBases(raws, comps, reference, lang) {
+  const out = [], ref = new Set(reference);
+  for (const raw of raws.map(withBases)) {
+    const { region } = normalizeRegion(raw);
+    if (!region) continue;
+    for (const d of analyzeRegionBases(region, comps, { reference: ref }).diagnostics) {
+      out.push({ region: raw.id, severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, text: regionMessage(d, lang) });
+    }
+  }
+  return out;
+}
+
 export const FASTSIM_ENGINE = Object.freeze({
   name: 'fastsim', format: MODEL_FORMAT, types: FASTSIM_MODEL_TYPES, stringParams: STRING_PARAMS,
-  portSpecs, optionalPorts, parseLiteral, subTypeName, keyRe: KEY_RE, checkRegions,
+  portSpecs, optionalPorts, parseLiteral, subTypeName, keyRe: KEY_RE, checkRegions, checkBases,
 });

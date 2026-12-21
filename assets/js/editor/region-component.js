@@ -1,7 +1,7 @@
 // A Região SEP como componente do documento do editor (sem portas, como desenhos e notas): o retângulo é a posição e `width`/`height`;
 // os dados são parâmetros do componente, portanto a ida e volta JSON do documento, o desfazer e o EVLM reutilizam os mesmos caminhos.
 // Os nomes dos parâmetros são os da linguagem EVLM (`f_nom`, `S_base`, `V_base`), para o texto e o componente coincidirem.
-import {SEP_REGION_TYPE, SEP_REGION_PREFIX, REGION_MODES, REGION_REPRESENTATIONS, REGION_ANALYSES, UNITS, INIT_MODES, MIN_SIZE, REGION_DEFAULTS, normalizeRegion, checkRegionSettings} from './regions.js?v=1.1.183';
+import {BASE_PHASES, BASE_DEFAULTS, parsePinValue, formatPinValue, SEP_REGION_TYPE, SEP_REGION_PREFIX, REGION_MODES, REGION_REPRESENTATIONS, REGION_ANALYSES, UNITS, INIT_MODES, MIN_SIZE, REGION_DEFAULTS, normalizeRegion, checkRegionSettings} from './regions.js?v=1.1.183';
 import {regionMessage} from './region-messages.js?v=1.1.183';
 
 const union = (o) => [...new Set(Object.values(o).flat())];
@@ -29,6 +29,11 @@ export const SEP_REGION_PARAMS = Object.freeze({
   collapsed: {type: 'boolean', default: false},
   members: {type: 'string', default: '[]', hidden: true, validate: jsonList},   // ids dos componentes da região (JSON); associação explícita
   extra: {type: 'string', default: '', hidden: true, validate: jsonObj},        // dados exclusivos de outros modos (JSON)
+  // bases (Etapa B2): cada barra é nomeada por um pino `Comp.pino`; edição pela interface na B3, por ora só texto e arquivo
+  phases: {type: 'enum', options: BASE_PHASES, default: BASE_DEFAULTS.phases, hidden: true},                 // trifásico (potência total, tensão de linha) ou monofásico
+  anchor: {type: 'string', default: BASE_DEFAULTS.anchor, hidden: true},                                      // pino da barra inicial; a tensão dela é `V_base`
+  bases: {type: 'string', default: '[]', hidden: true, validate: jsonList},                                   // bases manuais: JSON ['Comp.pino=Vb', ...]
+  base_decisions: {type: 'string', default: '[]', hidden: true, validate: jsonList},                          // decisões explícitas por zona: JSON ['Comp.pino=Vb', ...]
 });
 
 /**
@@ -85,11 +90,13 @@ export function regionFromComponent(c) {
   const p = c.params ?? {};
   const members = (() => { try { return JSON.parse(p.members ?? '[]'); } catch { return []; } })();
   const extra = (() => { try { return p.extra ? JSON.parse(p.extra) : undefined; } catch { return undefined; } })();
+  const entries = (text) => { let l = []; try { l = JSON.parse(text ?? '[]'); } catch { l = []; } return Array.isArray(l) ? l.map((t) => parsePinValue(t) ?? {pin: String(t), Vb: NaN}) : []; };
+  const base = {phases: p.phases, anchor: p.anchor ?? '', points: entries(p.bases), decisions: entries(p.base_decisions)};
   return normalizeRegion({
     id: c.id, name: p.label, rect: {x: c.position.x, y: c.position.y, w: p.width, h: p.height}, mode: p.mode, representation: p.representation,
     analysis: p.analysis, fNom: p.f_nom, Sbase: p.S_base, Vbase: p.V_base ? p.V_base : null,
     units: {power: p.unit_power, voltage: p.unit_voltage, impedance: p.unit_impedance}, init: p.init,
-    showFlow: {enabled: p.show_flow, buses: p.show_flow_buses, branches: p.show_flow_branches}, collapsed: p.collapsed, members, extra,
+    showFlow: {enabled: p.show_flow, buses: p.show_flow_buses, branches: p.show_flow_branches}, collapsed: p.collapsed, members, extra, base,
   });
 }
 
@@ -100,7 +107,8 @@ export function componentFromRegion(r) {
     params: {label: r.name, width: r.rect.w, height: r.rect.h, mode: r.mode, representation: r.representation, analysis: r.analysis, f_nom: r.fNom, S_base: r.Sbase,
       V_base: r.Vbase ?? 0, unit_power: r.units.power, unit_voltage: r.units.voltage, unit_impedance: r.units.impedance, init: r.init,
       show_flow: r.showFlow.enabled, show_flow_buses: r.showFlow.buses, show_flow_branches: r.showFlow.branches, collapsed: r.collapsed,
-      members: JSON.stringify(r.members), extra: r.extra ? JSON.stringify(r.extra) : ''},
+      members: JSON.stringify(r.members), extra: r.extra ? JSON.stringify(r.extra) : '',
+      phases: r.base?.phases ?? BASE_DEFAULTS.phases, anchor: r.base?.anchor ?? '', bases: JSON.stringify((r.base?.points ?? []).map(formatPinValue)), base_decisions: JSON.stringify((r.base?.decisions ?? []).map(formatPinValue))},
   };
 }
 

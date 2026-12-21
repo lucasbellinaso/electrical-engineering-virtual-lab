@@ -31,7 +31,7 @@
         "example": "100e6"
       },
       "V_base": {
-        "text": "Tensão-base de linha inicial, em V. 0 significa que ainda não foi definida.",
+        "text": "Tensão-base de linha da barra inicial (anchor), em V. 0 significa que ainda não foi definida.",
         "example": "230e3"
       },
       "unit_power": "Unidade padrão de potência nas entradas e na exibição: VA, kVA, MVA ou pu.",
@@ -41,7 +41,11 @@
       "show_flow": "Mostrar os resultados do último fluxo de potência convergente sobre o unifilar. Ainda sem efeito nesta etapa.",
       "show_flow_buses": "Mostrar os resultados nas barras (módulo e ângulo da tensão).",
       "show_flow_branches": "Mostrar os resultados nos ramos (potência complexa nos terminais).",
-      "collapsed": "Recolher a região em um bloco com terminais externos. Ainda sem efeito nesta etapa."
+      "collapsed": "Recolher a região em um bloco com terminais externos. Ainda sem efeito nesta etapa.",
+      "phases": "Fases da região para as bases: three (trifásico: potência total e tensão RMS de linha, Ib = Sb/(√3·Vb)) ou single (monofásico: potência e tensão do circuito, sem √3). Zb = Vb²/Sb nos dois casos.",
+      "anchor": "Pino da barra inicial, no formato Componente.pino. A tensão dessa barra é V_base. A partir dela as tensões-base se propagam pelas relações nominais dos transformadores. Sem anchor nem bases não há verificação de bases.",
+      "bases": "Bases manuais por barra, como lista de textos 'Componente.pino=tensão de linha em V'. Uma base manual em outro enrolamento pode diferir da relação nominal: a diferença fica como relação residual no modelo em pu.",
+      "base_decisions": "Decisões explícitas para zonas em conflito, como lista de textos 'Componente.pino=tensão de linha em V'. Necessárias quando as relações nominais não fecham num laço ou há transformadores em paralelo incompatíveis; nada é escolhido pela ordem de percurso."
     },
     "notes": [
       "A região é ignorada na montagem do modelo de simulação: mudá-la nunca muda os resultados.",

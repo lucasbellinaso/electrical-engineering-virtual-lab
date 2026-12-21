@@ -74,6 +74,8 @@ const MESSAGES = {
     systemTop: 'system só fica no modelo principal: a frequência e as bases valem para o sistema todo.',
     notPositive: '{name} precisa ser maior que zero, mas vale {value}.',
     regionIssue: '{text}',
+    baseIssue: '{text}',
+    baseNote: '{text}',
     domain: { e: 'elétrica', m: 'mecânica', th: 'térmica', ph: 'fasorial', s: 'sinal' },
   },
   en: {
@@ -130,6 +132,8 @@ const MESSAGES = {
     systemTop: 'system only goes in the main model: the frequency and the bases hold for the whole system.',
     notPositive: '{name} must be greater than zero, but it is {value}.',
     regionIssue: '{text}',
+    baseIssue: '{text}',
+    baseNote: '{text}',
     domain: { e: 'electrical', m: 'mechanical', th: 'thermal', ph: 'phasor', s: 'signal' },
   },
   es: {
@@ -186,6 +190,8 @@ const MESSAGES = {
     systemTop: 'system solo va en el modelo principal: la frecuencia y las bases valen para todo el sistema.',
     notPositive: '{name} debe ser mayor que cero, pero vale {value}.',
     regionIssue: '{text}',
+    baseIssue: '{text}',
+    baseNote: '{text}',
     domain: { e: 'eléctrica', m: 'mecánica', th: 'térmica', ph: 'fasorial', s: 'señal' },
   },
 };
@@ -195,7 +201,7 @@ const CODE = {
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117',
-  systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
+  systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
   modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
 };
@@ -657,10 +663,35 @@ class ModelCheck {
       for (const m of list) if (!this.components.has(m) && !this.ports.has(m) && !this.expandedName(m)) this.add('unknownComponentRef', members, { name: m, did: closest(m, [...this.components.keys()]) ?? undefined });
       raws.push({ id: s.name, name: val('label') ?? '', rect: { x: val('x') ?? 0, y: val('y') ?? 0, w: val('width') ?? 480, h: val('height') ?? 320 },
         mode: word('mode'), representation: word('representation'), analysis: word('analysis'), fNom: val('f_nom'), Sbase: val('S_base'), Vbase: val('V_base') || null,
-        units: { power: word('unit_power'), voltage: word('unit_voltage'), impedance: word('unit_impedance') }, init: word('init'), members: list });
+        units: { power: word('unit_power'), voltage: word('unit_voltage'), impedance: word('unit_impedance') }, init: word('init'), members: list,
+        base: this.regionBaseRaw(s, kw, word, env) });
       nodes.set(s.name, s);
     }
     for (const d of this.engine?.checkRegions?.(raws, this.lang) ?? []) this.add('regionIssue', nodes.get(d.region) ?? nodes.values().next().value, { text: d.text, code: d.code });
+    // bases e zonas (Etapa B2): sobre a rede da primeira combinação de variantes; só regiões com anchor ou bases declarados
+    if (this.engine?.checkBases && raws.some((r) => r.base)) {
+      const comps = (this._netData?.comps ?? []).filter((c) => !c.disabled).map((c) => ({
+        id: c.name, type: c.type, pins: Object.fromEntries(c.endpoints.filter((e) => e.kind === 'e' && !e.port).map((e) => [e.pin, e.net])), params: this.regionParams(c),
+      }));
+      for (const d of this.engine.checkBases(raws, comps, [...REFERENCE_NETS], this.lang)) this.add(d.severity === 'error' ? 'baseIssue' : 'baseNote', nodes.get(d.region) ?? nodes.values().next().value, { text: d.text, code: d.code });
+    }
+  }
+  /** Argumentos de base de uma região em texto (`phases`, `anchor`, `bases`, `base_decisions`); undefined se a região não os declara. */
+  regionBaseRaw(s, kw, word, env) {
+    const strings = (n) => { const v = kw(n); return v?.type === 'list' ? v.rows.flat().map((m) => wordOf(m)).filter((m) => m !== null) : []; };
+    const anchor = kw('anchor') ? wordOf(kw('anchor')) ?? '' : '', points = strings('bases'), decisions = strings('base_decisions'), phases = word('phases');
+    if (!anchor && !points.length && !decisions.length && phases === undefined) return undefined;
+    return { phases, anchor, points, decisions };
+  }
+  /** Parâmetros numéricos e palavras de um componente da netlist para as bases (espiras e ligação do transformador). */
+  regionParams(c) {
+    const out = {};
+    for (const k of c.s?.value?.kwargs ?? []) {
+      if (!/^(n[123]|conn[123]|windings)$/.test(k.name)) continue;
+      const v = this.literal(k.value, c.env ?? {});
+      if (v !== undefined) out[k.name] = v;
+    }
+    return out;
   }
   get layoutRefs() { return this._layout ?? (this._layout = []); }
   get wireRefs() { return this._wires ?? (this._wires = []); }
@@ -728,13 +759,14 @@ class ModelCheck {
         if (prev && prev !== s) this.add('duplicateName', s, { name, line: prev.line });
         names.set(name, s);
         const c = this.componentInstance(s, env, name);
-        if (c) comps.push(c);
+        if (c) { c.env = env; comps.push(c); }
       }
       for (const c of comps) for (const e of c.endpoints) {
         if (!nets.has(e.net)) nets.set(e.net, []);
         nets.get(e.net).push(e);
       }
       this.addPorts(nets);
+      if (!this._netData) this._netData = { comps };   // a primeira combinação de variantes: as bases das regiões se conferem sobre ela
       for (const [net, eps] of nets) { this.allNets.add(net); const k = this.netKinds.get(net) ?? new Set(); eps.forEach((e) => k.add(e.kind)); this.netKinds.set(net, k); }
       this.netRules(nets, comps);
     }

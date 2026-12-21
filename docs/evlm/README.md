@@ -526,8 +526,18 @@ end
 `f_nom`, `S_base`, `V_base`, `unit_power`, `unit_voltage`, `unit_impedance`, `init`, `show_flow`, `show_flow_buses`, `show_flow_branches`,
 `collapsed` e `extra` (JSON dos dados de outros modos) têm os padrões de [SEP-REGION-CANVAS.md](../SEP-REGION-CANVAS.md) e são omitidos quando iguais a eles. `representation` e `analysis` omitidos seguem o `mode`: `steady` usa `positive` e `power-flow`, `emt` usa `single` e `transient`, `rms` usa `positive` e `rms-dynamics`.
 `members` lista os componentes da região **pelo nome**; a associação nunca é inferida pela posição. O `system = power_system(...)` global dos
-arquivos existentes continua valendo e não é alterado; a configuração elétrica por região (bases, zonas) é da Etapa B. Erros: E121 (configuração,
+arquivos existentes continua valendo e não é alterado. Erros: E121 (configuração,
 membro em duas regiões, aninhamento) e E106 (membro que não é componente).
+
+**Bases e zonas (Etapa B2).** Quatro argumentos opcionais declaram as bases de uma região; omitidos, o arquivo é idêntico ao anterior e nada é verificado:
+```
+SEP1 = sep_region(V_base=230e3, S_base=100e6, phases=three, anchor='G.p', bases=['R3.p=13.8e3'], base_decisions=['L2.p=69e3'], members=[...], x=0, y=0)
+```
+- `phases`: `three` (padrão; `Ib = Sb/(√3·Vb)`) ou `single` (`Ib = Sb/Vb`); `Zb = Vb²/Sb` nos dois.
+- `anchor`: pino `Componente.pino` da barra inicial; sua base é o `V_base` da região (tensão de **linha**, em V).
+- `bases`: lista de textos `'Componente.pino=tensão'` com bases manuais; `base_decisions`: o mesmo formato, para decidir uma zona em conflito. Uma barra é nomeada pelo pino, que é estável entre o texto e o editor.
+- A razão nominal de um `transformer3ph` vem de `n1..n3` e `conn1..conn3` (a tensão de linha é proporcional a `n·√3` para `Y` e a `n` para `D`); uma ligação ou espira inválida deixa as zonas do transformador separadas (W208).
+- Diagnósticos: **E122** (pino inexistente ou na referência, `anchor` sem `V_base`, bases incompatíveis na zona, laço de razões inconsistente, zona sem base) e **W208** (relação residual entre a base manual e a nominal; razão do transformador indeterminada). Valores ou pinos mal formados são E121. O W207 das portas fasoriais legadas continua como está.
 
 ### Texto e editor
 O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.

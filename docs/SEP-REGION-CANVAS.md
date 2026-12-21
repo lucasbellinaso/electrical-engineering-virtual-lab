@@ -62,8 +62,8 @@ lista e variantes à família, sem alterar o contrato da região.
 - **Fora dos motores:** `isDrawingType` inclui a região; netlist, `model.js`, submodelos e a análise SPICE a ignoram, como a desenhos e notas.
 - **EVLM:** linha `sep_region(...)` na seção `drawings` (ver [README](evlm/README.md#desenho-opcional-layout-wires-drawings)), com `members` pelo nome
   do componente no texto. Entra na IR em `drawings` (`type: 'sep_region'`), é impressa por `fastsim-print.js`, lida por `fastsim-view.js` e
-  sincronizada por `fastsim-sync.js` como qualquer desenho. O `power_system(...)` global fica como está; o escopo elétrico regional (bases, zonas) é da Etapa B.
-- **Validador:** E121 e E106 (`validate.js`), com mensagens pt-BR, en e es de `assets/js/editor/region-messages.js`, reutilizadas pela interface.
+  sincronizada por `fastsim-sync.js` como qualquer desenho. O `power_system(...)` global fica como está; as bases e zonas regionais são da Etapa B (ver [SEP-BASES.md](SEP-BASES.md)).
+- **Validador:** E121 e E106 (`validate.js`; E122 e W208 para as bases, Etapa B2), com mensagens pt-BR, en e es de `assets/js/editor/region-messages.js`, reutilizadas pela interface.
 - **Compatibilidade:** os exemplos do FastSim abrem e salvam sem mudança de texto; uma região não altera a netlist. Um arquivo com região em uma versão
   anterior do aplicativo é recusado por tipo desconhecido; os arquivos antigos abrem normalmente aqui.
 

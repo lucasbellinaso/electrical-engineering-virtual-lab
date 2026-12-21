@@ -31,7 +31,7 @@
         "example": "100e6"
       },
       "V_base": {
-        "text": "Initial line-to-line base voltage, in V. 0 means it has not been defined yet.",
+        "text": "Line base voltage of the anchor bus, in V. 0 means it has not been defined yet.",
         "example": "230e3"
       },
       "unit_power": "Standard power unit for inputs and display: VA, kVA, MVA or pu.",
@@ -41,7 +41,11 @@
       "show_flow": "Show the results of the last converged power flow over the single-line diagram. Still without effect at this stage.",
       "show_flow_buses": "Show the results at the buses (voltage magnitude and angle).",
       "show_flow_branches": "Show the results on the branches (complex power at the terminals).",
-      "collapsed": "Collapse the region into a block with external terminals. Still without effect at this stage."
+      "collapsed": "Collapse the region into a block with external terminals. Still without effect at this stage.",
+      "phases": "Region phases for the bases: three (three-phase: total power and RMS line voltage, Ib = Sb/(√3·Vb)) or single (single-phase: circuit power and voltage, without √3). Zb = Vb²/Sb in both cases.",
+      "anchor": "Anchor bus pin, in the format Component.pin. The voltage of this bus is V_base. From it, the base voltages propagate through the transformers' nominal ratios. Without anchor or bases there is no base verification.",
+      "bases": "Manual bases per bus, as a list of texts 'Component.pin=line voltage in V'. A manual base on another winding may differ from the nominal ratio: the difference is kept as a residual ratio in the per-unit model.",
+      "base_decisions": "Explicit decisions for conflicting zones, as a list of texts 'Component.pin=line voltage in V'. Required when the nominal ratios do not close in a loop or there are incompatible parallel transformers; nothing is chosen by traversal order."
     },
     "notes": [
       "The region is ignored when the simulation model is assembled: changing it never changes the results.",
