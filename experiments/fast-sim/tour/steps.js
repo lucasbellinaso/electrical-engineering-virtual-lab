@@ -25,7 +25,7 @@ export function buildSteps() {
     {id: 'simtype', before: (c) => { c.showCanvas(); c.openSim(); }, target: '#sim-fields', prefer: 'left', advanceOn: 'sim:configured', phone: {target: (c) => c.$('#sim-fields')?.firstElementChild}},
     {id: 'init', before: (c) => { c.closeSim(); c.showLeftTab('scripts'); c.showScript('init'); }, target: ['#stab-init', '#script-run', '#script-host'], prefer: 'right',
       advanceOn: 'script:ran', doIt: (c) => c.runScript('init'), phone: {target: ['#stab-init', '#script-run']}},
-    {id: 'run', before: (c) => { c.closeSim(); c.showCanvas(); }, target: ['#run-sim', '#run-progress', '#run-status'], prefer: 'bottom', advanceOn: 'sim:finished', doIt: (c) => c.run(), phone: {target: '#run-sim'}},
+    {id: 'run', before: (c) => { c.closeSim(); c.showCanvas(); }, target: ['#run-sim', '#run-progress', '#run-status'], prefer: 'bottom', advanceOn: 'sim:finished', doIt: (c) => c.run(() => c.showCanvas()), phone: {target: '#run-sim'}},
     {id: 'workspace', before: (c) => c.showRight('workspace'), requires: 'result', target: '#panel-workspace', prefer: 'left'},
     {id: 'figures', before: (c) => c.showRight('workspace'), requires: 'result', target: ['#ws-newfig', '#fig-host'], prefer: 'left', advanceOn: 'figure:created', doIt: (c) => c.plot(), phone: {target: '#ws-newfig'}},
     {id: 'post', before: (c) => { c.showLeftTab('scripts'); c.showScript('post'); }, requires: 'result', target: ['#stab-post', '#analysis-host', '#script-run'], prefer: 'right',

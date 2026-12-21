@@ -64,7 +64,16 @@ export function placePopover(target, size, viewport, opts = {}) {
     const tr0 = toRect(target), at = (top) => ({ left: area.left, top, width: aw, height, side: 'sheet', arrow: null });
     const hit = (top) => tr0 && tr0.top < top + height && top < tr0.bottom;
     const bottom = area.bottom - height;
-    return hit(bottom) && !hit(area.top) ? { ...at(area.top), side: 'sheet-top' } : at(bottom);
+    if (hit(bottom) && !hit(area.top)) return { ...at(area.top), side: 'sheet-top' };
+    if (hit(bottom) && hit(area.top) && tr0) {
+      // Tela baixa (celular deitado): nenhuma posição livra o alvo com a altura natural. A folha encolhe para a faixa livre maior (rola por dentro).
+      const below = area.bottom - (tr0.bottom + 4), above = tr0.top - 4 - area.top, MIN = 96;
+      if (Math.max(below, above) >= MIN) {
+        if (below >= above) { const h = Math.min(height, below); return { left: area.left, top: area.bottom - h, width: aw, height: h, side: 'sheet', arrow: null }; }
+        const h = Math.min(height, above); return { left: area.left, top: area.top, width: aw, height: h, side: 'sheet-top', arrow: null };
+      }
+    }
+    return at(bottom);
   }
   const t = toRect(target);
   const center = () => ({ left: clampX((viewport.width - width) / 2), top: clampY((viewport.height - height) / 2), width, height, side: 'center', arrow: null });

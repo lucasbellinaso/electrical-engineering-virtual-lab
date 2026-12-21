@@ -132,23 +132,24 @@ export function createFastSimTourAdapter(host) {
     closeSim() { if (simDialog.open) simDialog.close(); },
     ensureWire, ensureProbe,
     /** Devolve `true` se a simulação terminou, `false` se não houve resultado no prazo (o motor não marca o passo como feito). */
-    async run() {
+    async run(restore) {
       await ensureComplete();
       const done = waitFor('sim:finished', RESULT_WAIT_MS); host.runSimulation();
       const ok = await done;
       if (!ok) host.say(host.tourText('tour.noResult'));
+      else restore?.();   // no celular o FastSim vai sozinho para o Workspace ao terminar: volta ao painel que o passo destaca
       return ok;
     },
     async runScript(role) {
       ctx.showScript(role);
-      if (role === 'post' && !host.hasResult() && !(await ctx.run())) return false;
+      if (role === 'post' && !host.hasResult() && !(await ctx.run(() => { ctx.showLeftTab('scripts'); ctx.showScript(role); }))) return false;
       const done = waitFor('script:ran', RESULT_WAIT_MS); click($('#script-run'));
       const ok = await done;
       if (!ok) host.say(host.tourText('tour.noResult'));
       return ok;
     },
-    async plot() { if (!host.hasResult() && !(await ctx.run())) return false; host.plotSignals([PROBE.name], {fresh: true}); return true; },
-    async saveRun() { if (!host.hasResult() && !(await ctx.run())) return false; host.saveCurrentRun(); return true; },
+    async plot() { if (!host.hasResult() && !(await ctx.run(() => ctx.showRight('workspace')))) return false; host.plotSignals([PROBE.name], {fresh: true}); return true; },
+    async saveRun() { if (!host.hasResult() && !(await ctx.run(() => ctx.showRight('workspace')))) return false; host.saveCurrentRun(); return true; },
     pathChooser(doc, t) {
       const box = doc.createElement('fieldset'); box.className = 'gt-paths';
       for (const key of ['build', 'view']) {
@@ -173,8 +174,10 @@ export function createFastSimTourAdapter(host) {
   };
 
   /** Pede que o resultado exista (passos 10 a 16): roda o modelo do tutorial se preciso. */
-  async function ensure(requires) {
-    if (requires === 'result' && !host.hasResult()) await ctx.run();
+  async function ensure(requires, step) {
+    if (requires !== 'result' || host.hasResult()) return;
+    // No celular o FastSim vai sozinho para o Workspace ao terminar a simulação: o passo refaz a preparação para voltar ao painel que ele destaca.
+    await ctx.run(() => step?.before?.(ctx, {phone: adapter.isPhone()}));
   }
 
   const adapter = {
