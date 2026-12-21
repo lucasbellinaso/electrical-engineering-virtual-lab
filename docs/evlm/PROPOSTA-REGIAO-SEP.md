@@ -12,7 +12,7 @@ A região organiza o unifilar e fornece configurações comuns. A conectividade 
 | --- | --- |
 | Simulação | Intervalo, eventos, gravação e sincronização geral |
 | Domínio | Passo elétrico EMT, intervalo de atualização RMS e opções de integração. Preservar as configurações mecânicas e térmicas existentes. |
-| Região SEP | Modo de solução, representação da rede, frequência nominal, potência-base, barra e tensão-base iniciais, unidades padrão e inicialização |
+| Região SEP | Modo de solução, representação da rede, frequência nominal, potência-base, barra e tensão-base iniciais, unidades padrão, inicialização e exibição de resultados do fluxo |
 | Ilha elétrica | Referência angular e condições para resolver o balanço de potência |
 | Zona de tensão | Bases de tensão, corrente e impedância, origem da base e eventual escolha manual |
 | Componente | Dados de placa, unidades por parâmetro, ligação, implementação e medições |
@@ -26,6 +26,19 @@ Duas regiões independentes podem operar a 50 e 60 Hz ou com potências-base dis
 3. Ao inserir um componente, registrar sua região pelo identificador. Mover a região desloca seus membros. Redimensionar a borda não transfere componentes. Ao arrastar entre regiões, mostrar o destino e as incompatibilidades antes de confirmar a transferência. Permitir desfazer. Em sobreposição, exigir destino inequívoco.
 4. Oferecer recolhimento com terminais externos, destaque opcional de zonas, valores nas barras e consulta das bases e de sua origem. Identificar zonas por texto além da cor. Uma linha que cruza a borda graficamente não muda de domínio.
 5. Ao alterar o modo, listar por instância os dados faltantes e as portas externas afetadas. Aplicar a mudança somente após validar o conjunto. Preservar os dados exclusivos dos demais modos, posições, conexões, identificadores e configurações de medição.
+
+### Exibição do fluxo de potência no unifilar
+
+Reutilizar a opção global **Ponto de operação** do FastSim para resolver o fluxo nas regiões SEP fasoriais; o domínio determina o método estacionário aplicável (Newton-Raphson ou Gauss-Seidel no SEP). Não acrescentar um segundo tipo global de simulação denominado fluxo de potência. A opção existente do FastSim ainda está desabilitada e o caminho antigo de extrair a última amostra temporal não substitui uma solução algébrica.
+
+Nas propriedades de cada região SEP, oferecer a opção **Mostrar resultados do fluxo de potência**, com seleção independente para barras e ramos. Os resultados são anotações do último fluxo convergente, não parâmetros do componente:
+
+- **Barras:** módulo da tensão em pu (ou kV) e ângulo em graus, relativo à Slack da ilha; exemplo `0,973 pu ∠ −2,8°`. O ângulo não é uma grandeza em pu.
+- **Linhas e transformadores:** potência complexa nos terminais, com seta e convenção de sentido explícita. Por padrão mostrar P em MW e Q em MVAr, com opção de mostrar |S| em MVA ou P/Q em pu; permitir consultar ambos os terminais e perdas. Não apresentar |S| como se fosse P nem inferir a potência recebida como igual à enviada. Se a vista padrão mostrar apenas uma medida por ramo, identificar o terminal correspondente.
+- **Visual:** usar vermelho como cor inicial proposta para os valores calculados (ajustada para contraste no tema claro/escuro), distinguindo-os das inscrições e parâmetros do circuito. Alertas de limite ou não convergência também devem ter texto/ícone próprio, sem depender exclusivamente da cor. Posicionar as anotações próximas às barras e ramos, sem ocultar ligações; não alterar geometria ou conectividade.
+- **Validade:** limpar ou marcar explicitamente como desatualizados os resultados quando parâmetros, topologia ou bases mudarem. Não exibir uma solução não convergente como ponto de operação válido. Alterar apenas unidade, formato ou visibilidade não exige resolver novamente.
+
+Converter as grandezas de exibição a partir das bases e dos resultados do motor, sem recalcular o fluxo. A escolha visual pertence ao layout da região e não altera o modelo elétrico.
 
 ## 3. Modo de solução, representação e medição
 
@@ -102,7 +115,7 @@ A escolha do modo seleciona uma implementação antes de montar a rede. Reutiliz
 | A | Escopo EVLM, representação intermediária e região gráfica | Ida e volta EVLM/JSON, mover, redimensionar, desfazer, duas regiões e arquivo legado sem mudança elétrica |
 | B | Bases, unidades e zonas | Reproduzir a tabela, testar tap, Δ/Y, malha inconsistente, base manual, terciário e equivalência SI/pu |
 | C | Biblioteca unifilar e EMT ABC | Comparar com circuito trifásico explícito no Fast Sim e repetir após troca de modo e retorno |
-| D | Fasorial estacionário positivo e fluxo de potência | Caso de duas barras com referência independente, balanço P/Q, limites de reativo e ilhamento |
+| D | Fasorial estacionário positivo e fluxo de potência, reutilizando Ponto de operação | Caso de duas barras com referência independente, balanço P/Q, limites de reativo e ilhamento; conferir anotações de barras/ramos, sinais, unidades, terminais, perdas, contraste, visibilidade e invalidação de resultados |
 | E | ABC, 012 e faltas | Conferir transformação inversa, potência e correntes de falta entre ABC e 012, inclusive neutro isolado e aterrado |
 | F | Inicialização por fluxo e dinâmica RMS | Verificar equilíbrio sem perturbação e resposta a degrau com refinamento de passo |
 | G | Medição e reconstrução entre domínios | Comparar módulo, fase, atraso e convenções de corrente em sinais conhecidos |
