@@ -283,7 +283,7 @@ export function createNetwork(spec) {
   }
   // Terminal current of every inductor, positive a -> b: iL (the state, probe `type:'i'`) plus the current of the parallel resistance, vL/Rpar (equal to iL without `rpar`)
   for (const l of Ls) addOutput({ name: `${l.id}.iTerminal`, kind: 'ielem', el: l, term: true });
-  const nrOut = NRs.map((r) => ({ volt: outputIndex.get(`${r.id}.v`), si: r.si, tbl: r.tbl }));
+  const nrOut = NRs.map((r) => ({ volt: outputIndex.get(`${r.id}.v`), si: r.si, tbl: r.tbl, bk: r.bank ? NRs.filter((q) => q.bank).indexOf(r) : -1 }));
   const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, sw: d.igbt ? swIndexOf.get(d.id) : d.chOf ? swIndexOf.get(d.chOf) : -1, skip: d.igbt && !d.uni ? 1 : d.chOf ? 2 : 0, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
   const varDev = dioList.filter((d) => d.tvar), nvar = varDev.length, varIndexOf = new Map(varDev.map((d, k) => [d.id, k]));
   const bankNR = NRs.filter((r) => r.bank), nbank = bankNR.length, bankIndexOf = new Map(bankNR.map((r, k) => [r.id, k]));
@@ -512,6 +512,7 @@ export function createNetwork(spec) {
     const binW = opts.binWidth ?? 0.01;
     const bins = new Int32Array(2 * nvar), lastBins = new Int32Array(2 * nvar);
     // curve of each NR with `bank` (docs/FAST-SIM.md, gerador fotovoltaico): the id of the curve in use is part of the topology key, so every curve builds its matrices once
+    const nrV = new Float64Array(nbank);   // last voltage seen across each bank NR (to relocate the active segment when its table is replaced)
     const nrBin = new Int32Array(nbank), lastNrBin = new Int32Array(nbank), bankSet = new Uint8Array(nbank);
     const dvf = Float64Array.from(dioList, (d) => d.vf);
     const splitQ = Math.max(1, Math.floor(Math.round(1 / (opts.tauQuant ?? 1e-6)) / 64));   // resolução do instante de cruzamento (unidades de dt/nq)
@@ -561,6 +562,7 @@ export function createNetwork(spec) {
       let flips = 0;
       for (let k = 0; k < nNR; k++) {
         const r = nrOut[k], cur = segState[r.si], target = locateSegment(r.tbl, y[r.volt], cur);
+        if (r.bk >= 0) nrV[r.bk] = y[r.volt];
         if (target === cur || nrViolation(r.tbl, cur, target, y[r.volt]) <= 1e-12) continue;   // at a vertex / collinear segments the active line reproduces the curve at v
         flips++; if (!apply) inconsistency = `${segEls[r.si].el.id}: segmento NR inconsistente`;
         if (apply) { segState[r.si] = single ? cur + Math.sign(target - cur) : target; segSt.switches++; if (single) return flips; }
@@ -1189,18 +1191,26 @@ export function createNetwork(spec) {
         return true;
       },
       /**
-       * Troca a curva do resistor não linear `id` (elemento com `bank`): `curve` = corrente absorvida nos mesmos pontos x da tabela original (a gmin do elemento é somada aqui),
-       * `bin` = identificador da curva (inteiro; a mesma curva deve sempre ter o mesmo identificador, pois ele entra na chave de topologia). Os pontos x não mudam, então o
-       * segmento ativo continua válido. Chamar antes de avançar o passo; devolve se algo mudou.
+       * Troca a curva do resistor não linear `id` (elemento com `bank`). `curve` é (a) um vetor com a corrente absorvida nos MESMOS pontos x da tabela original
+       * (gerador fotovoltaico) ou (b) uma tabela inteira `{x, y}` de outro comprimento (carga/gerador de potência constante: vértices que dependem da potência).
+       * A gmin do elemento é somada aqui. `bin` = identificador da curva (inteiro; a mesma curva deve sempre ter o mesmo identificador, pois ele entra na chave de
+       * topologia). Em (b) a tabela compartilhada é alterada no lugar e o segmento ativo é localizado de novo pela última tensão do resistor, que é contínua.
+       * Chamar antes de avançar o passo; devolve se algo mudou.
        */
       setNrCurve(id, bin, curve) {
         const k = bankIndexOf.get(id);
         if (k === undefined) throw new Error(`fastsim: '${id}' não é um resistor não linear com curva variável (bank)`);
         if (nrBin[k] === bin && bankSet[k]) return false;
         const r = bankNR[k], tb = r.tbl;
-        if (!curve || curve.length !== tb.n) throw new Error(`fastsim: ${id}: a curva deve ter ${tb.n} pontos`);
-        for (let j = 0; j < tb.n; j++) tb.y[j] = curve[j] + r.gmin * tb.x[j];
-        for (let j = 0; j < tb.nseg; j++) { tb.slope[j] = (tb.y[j + 1] - tb.y[j]) / (tb.x[j + 1] - tb.x[j]); tb.off[j] = tb.y[j] - tb.slope[j] * tb.x[j]; }
+        if (curve && curve.x && curve.y) {
+          const nt = makeTable(curve.x, r.gmin ? Array.from(curve.y, (yy, j) => yy + r.gmin * curve.x[j]) : curve.y, id);
+          Object.assign(tb, nt);
+          segState[r.si] = locateSegment(tb, nrV[k]);
+        } else {
+          if (!curve || curve.length !== tb.n) throw new Error(`fastsim: ${id}: a curva deve ter ${tb.n} pontos`);
+          for (let j = 0; j < tb.n; j++) tb.y[j] = curve[j] + r.gmin * tb.x[j];
+          for (let j = 0; j < tb.nseg; j++) { tb.slope[j] = (tb.y[j + 1] - tb.y[j]) / (tb.x[j + 1] - tb.x[j]); tb.off[j] = tb.y[j] - tb.slope[j] * tb.x[j]; }
+        }
         nrBin[k] = bin; bankSet[k] = 1;
         return true;
       },

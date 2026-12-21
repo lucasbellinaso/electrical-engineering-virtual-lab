@@ -60,15 +60,14 @@ test('P = 0 e avisos de configuração (só aviso, nunca erro)', () => {
 
 /* ------------------------------ regressões da revisão da PR ------------------------------ */
 
-test('P externo: a grade do banco de curvas contém Vmax e a parede do CV (gerador de 1000 W, 50 A, 48 V entrega −20,83 A em 48 V)', () => {
+test('P externo: a tabela do banco contém Vmax e a parede do CV (gerador de 1000 W, 50 A, 48 V entrega −20,83 A em 48 V)', () => {
   const b = cplDcBank({ Imax: 50, Vmax: 48, Vmin: 1 });
-  assert.ok([...b.x].every((v, k, a) => k === 0 || v > a[k - 1]), 'x estritamente crescente');
-  const k = [...b.x].indexOf(48);
-  assert.ok(k > 0, 'Vmax está na grade');
-  const y = b.curveOfBin(b.binOf(-1000));
-  rel(y[k], -1000 / 48, 1e-3, 'corrente em Vmax');
-  rel(48 * -y[k], 1000, 1e-3, 'potência fornecida');
-  for (const P of [-1000, -5, 800]) { const c = b.curveOfBin(b.binOf(P)), t = cplDcCurve({ P, Imax: 50, Vmax: 48, Vmin: 1 }); for (const v of [10, 30, 47.9]) rel(cplCurrent({ x: b.x, y: c }, v), cplCurrent(t, v), 0.02 + 1e-9, `banco × tabela exata em ${v} V (P=${P})`); }
+  const t = b.curveOfBin(b.binOf(-1000));
+  assert.ok([...t.x].every((v, k, a) => k === 0 || v > a[k - 1]), 'x estritamente crescente');
+  assert.ok(t.x.includes(48), 'Vmax é vértice');
+  rel(cplCurrent(t, 48), -1000 / 48, 1e-3, 'corrente em Vmax');
+  rel(48 * -cplCurrent(t, 48), 1000, 1e-3, 'potência fornecida');
+  for (const P of [-1000, -5, 800]) { const c = b.curveOfBin(b.binOf(P)), e = cplDcCurve({ P: b.powerOfBin(b.binOf(P)), Imax: 50, Vmax: 48, Vmin: 1 }); assert.deepEqual([...c.x], [...e.x]); assert.deepEqual([...c.y], [...e.y]); }
 });
 
 test('potências pequenas: P = 1, 0,1 e 0,01 W absorvem P/v em 48 V (sem truncar a curva nem criar corrente constante artificial)', () => {
@@ -79,8 +78,8 @@ test('potências pequenas: P = 1, 0,1 e 0,01 W absorvem P/v em 48 V (sem truncar
     rel(cplCurrent(g, 40) * 40, -P, 2e-3, `P=${P} gerador`);
     for (const v of [5, 100, 4000]) rel(cplCurrent(c, v) * v, P, 1e-3, `P=${P} em ${v} V`);
   }
-  const b = cplDcBank({ ...base }), y = b.curveOfBin(b.binOf(0.01));
-  rel(y[[...b.x].indexOf(48)] * 48, 0.01, 2e-2, 'banco com P = 0,01 W');
+  const b = cplDcBank({ ...base });
+  rel(cplCurrent(b.curveOfBin(b.binOf(0.01)), 48) * 48, 0.01, 2e-3, 'banco com P = 0,01 W');
 });
 
 test('Vmin = 0: a carga de 1000 W / 50 A nunca fornece potência (v·i ≥ 0) e é ímpar; sem vértices coincidentes', () => {
@@ -215,15 +214,15 @@ test('P externo: o sinal da entrada inverte o sentido configurado (carga → ger
   rel(g.signals.VM.at(-1), root(-500), 3e-3, 'pdir = gen com entrada positiva fornece');
 });
 
-test('banco de curvas da potência externa: quantização de 0,1 %, P = 0 inativo e curvas simétricas', () => {
+test('banco de curvas da potência externa: quantização de 0,1 %, P = 0 inativo e tabela idêntica à do modelo constante', () => {
   const b = cplDcBank({ Imax: 50, Vmax: 48, Vmin: 1 });
   assert.equal(b.binOf(0), 0);
-  assert.ok(b.curveOfBin(0).every((y) => y === 0));
+  assert.ok(b.curveOfBin(0).y.every((y) => y === 0));
   assert.equal(b.binOf(1000), b.binOf(1000.4)); assert.notEqual(b.binOf(1000), b.binOf(1003));
   rel(b.powerOfBin(b.binOf(1000)), 1000, 1.1e-3);
   assert.equal(b.binOf(-1000), -b.binOf(1000));
-  const y = b.curveOfBin(b.binOf(1000));
-  assert.equal(y.length, b.x.length);
+  const t = b.curveOfBin(b.binOf(1000)), e = cplDcCurve({ P: b.powerOfBin(b.binOf(1000)), Imax: 50, Vmax: 48, Vmin: 1 });
+  assert.deepEqual([...t.x], [...e.x]);
 });
 
 /* ------------------------------ editor e validações ------------------------------ */

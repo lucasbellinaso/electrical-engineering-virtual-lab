@@ -1076,9 +1076,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         if (vneg !== 'block' && vneg !== 'cc') throw new Error(`fastsim: ${id}: vneg deve ser block ou cc`);
         if (startup !== 'cc' && startup !== 'soft') throw new Error(`fastsim: ${id}: startup deve ser cc ou soft`);
         const opts = { Imax, Vmax, Vmin, vneg, startup };
-        if (ext) {   // power from the signal pin `P` (W): the configured direction gives the sign (a negative input reverses it); quantized bank of curves on a fixed grid
-          const bank = cplDcBank(opts);
-          E.elements.push({ id, kind: 'NR', a: node(c, 'p'), b: node(c, 'n'), x: bank.x, y: bank.curveOfBin(0), gmin: 0, signed: true, bank: true });
+        if (ext) {   // power from the signal pin `P` (W): the configured direction gives the sign (a negative input reverses it); quantized bank of tables, each identical to the constant-power model's for the quantized power
+          const bank = cplDcBank(opts), t0 = bank.curveOfBin(0);
+          E.elements.push({ id, kind: 'NR', a: node(c, 'p'), b: node(c, 'n'), x: t0.x, y: t0.y, gmin: 0, signed: true, bank: true });
           E.pvs.push({ id, sigs: [needSig(c, 'P')], source: { binOf: (P) => bank.binOf(sigma * P), curveOfBin: (b) => bank.curveOfBin(b) } });
         } else {
           const Pm = num(c, 'P');
