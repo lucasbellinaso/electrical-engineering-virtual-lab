@@ -38,6 +38,8 @@ e rejeita uma solução final cuja tensão contradiga um limite ativo. Não é u
 complementaridade nem continuação de fluxo. Não há despacho de várias fontes por barra.
 A rede é densa; medir alternativas esparsas antes de alterar o método.
 
+A [dinâmica RMS clássica](SEP-RMS.md) usa este fluxo para inicializar a rede.
+
 ## Testes
 `node --test tests/sep-phasor.test.mjs tests/sep-load-flow.test.mjs`: soluções analíticas de duas e três barras,
 PQ, PV, limites superior/inferior, ZIP, balanço de potência, ilhas e não convergência.
