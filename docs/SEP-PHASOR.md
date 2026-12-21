@@ -47,6 +47,8 @@ ramos ativos com correntes, potências nos terminais e perda complexa; e o máxi
 absoluto da KCL em pu nas barras livres. As injeções nas barras fixas são subtraídas da contribuição
 calculada para a fonte de tensão fixa. Não se modificam entradas.
 
+Para o fluxo não linear PQ/PV/slack que consome este núcleo, ver [SEP-LOAD-FLOW.md](SEP-LOAD-FLOW.md).
+
 ## Evidências e limites
 
 `node --test tests/sep-phasor.test.mjs`: casos analíticos de bases, malhas inconsistentes,

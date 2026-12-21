@@ -653,7 +653,7 @@ LIMITS impõe 2…5 nós não referência, até 24 componentes e demais bounds d
 `assets/js/power-systems/per-unit.js`: `threePhaseBase`, `impedanceBaseFactor`, `voltageBases`.
 `assets/js/power-systems/phasor-network.js`: `branchAdmittance`, `buildYbus`, `solvePhasorNetwork`.
 Rede linear de sequência positiva RMS em pu, com fontes de tensão fixa, injeções de corrente e ramos π com tap complexo.
-Contratos, convenções e testes em [SEP-PHASOR.md](SEP-PHASOR.md). Ainda sem integração ao FastSim, fluxo PQ/PV ou dinâmica RMS.
+Contratos, convenções e testes em [SEP-PHASOR.md](SEP-PHASOR.md). O núcleo linear não resolve fluxo PQ/PV; o módulo `assets/js/power-systems/load-flow.js` oferece `solveLoadFlow(network, options)` (Newton-Raphson e Gauss-Seidel, PQ/PV/slack, ZIP, limites Q). Contrato em [SEP-LOAD-FLOW.md](SEP-LOAD-FLOW.md). Ainda sem integração ao FastSim ou dinâmica RMS.
 
 ## Análise fasorial: simulators/electrical-circuits/nodal-analysis-ac/model.js
 
