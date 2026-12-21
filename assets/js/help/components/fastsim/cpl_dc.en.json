@@ -74,7 +74,7 @@
         "example": "48"
       },
       "Vmin": {
-        "text": "Regularization floor, in volts, $\\ge 0$: below it the load is a resistance $V_z^2/P$ (avoids the singularity at $v=0$). If $V_{min}>P/I_{max}$ it equals $P/I_{max}$ and the result is the same as using that voltage.",
+        "text": "Regularization floor, in volts, $\\ge 0$: below it the load is a resistance $V_z^2/P$ (avoids the singularity at $v=0$). If $V_{min}>P/I_{max}$ it equals $P/I_{max}$ and the result is the same as using that voltage. With $V_{min}=0$ the floor is $10^{-3}P/I_{max}$ (the linear region never has zero width).",
         "example": "1"
       },
       "vneg": {
@@ -82,12 +82,12 @@
         "example": "block"
       },
       "startup": {
-        "text": "Generator startup: *Constant current* (default: charges a discharged bus) or *Soft* (uses the odd characteristic of the load, with $i(0)=0$: does not energize a bus at 0 V, for networks that already impose voltage).",
+        "text": "Generator startup: *Constant current* (default: charges a discharged bus) or *Soft* (uses the odd characteristic of the load, with $i(0)=0$: does not energize a bus at 0 V, for networks that already impose voltage). Precedence: for $v<0$ `vneg` always applies (block or conduct), also with `soft`; the start-up only decides the behaviour for $v\\ge 0$.",
         "example": "cc"
       }
     },
     "notes": [
-      "The characteristic is a piecewise linear table of FastSim's nonlinear resistor, with vertices arranged for a maximum relative error of about $4\\cdot10^{-4}$ in $P/v$. The network solves the element at the end of the step (like diodes), without the one-step delay of a controlled source; the numerical stability of the scheme follows that of the physics, and the step $dt$ must resolve the resonance $T_{res}=2\\pi\\sqrt{LC}$ of the filter feeding the load.",
+      "The characteristic is a piecewise linear table of FastSim's nonlinear resistor, with vertices arranged for a maximum relative error of about $4\\cdot10^{-5}$ in $P/v$. The network solves the element at the end of the step (like diodes), without the one-step delay of a controlled source; the numerical stability of the scheme follows that of the physics, and the step $dt$ must resolve the resonance $T_{res}=2\\pi\\sqrt{LC}$ of the filter feeding the load.",
       "A constant-power load has **negative** incremental resistance in the constant-power region: an LC filter with little damping oscillates and diverges (physical instability, not numerical). The current limit stops growth (constant current is stable). When voltage collapse requires swapping many vertices per step, the simulation stops with a convergence error (FASTSIM_CONVERGENCE) indicating the element; reduce $dt$.",
       "Configuration warnings (do not prevent the simulation): if $P/I_{max}\\ge V_{max}$ at the generator, «The configured power will not be reached because of the current and voltage limits.»; if $V_{min}>P/I_{max}$, the effective floor is $P/I_{max}$.",
       "With external control of $P$ the curves are generated on a fixed grid of voltages (from $10^{-3}V_{max}$ to $100V_{max}$) and the power is quantized in 0.1 % steps: the knee between constant current and constant power is approximated by the grid (current error of a few percent at the vertex). A constant power in `P` uses exact vertices.",

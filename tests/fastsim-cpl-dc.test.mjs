@@ -58,6 +58,53 @@ test('P = 0 e avisos de configuração (só aviso, nunca erro)', () => {
   rel(cplCurrent(g, 47), -10, 1e-9);
 });
 
+/* ------------------------------ regressões da revisão da PR ------------------------------ */
+
+test('P externo: a grade do banco de curvas contém Vmax e a parede do CV (gerador de 1000 W, 50 A, 48 V entrega −20,83 A em 48 V)', () => {
+  const b = cplDcBank({ Imax: 50, Vmax: 48, Vmin: 1 });
+  assert.ok([...b.x].every((v, k, a) => k === 0 || v > a[k - 1]), 'x estritamente crescente');
+  const k = [...b.x].indexOf(48);
+  assert.ok(k > 0, 'Vmax está na grade');
+  const y = b.curveOfBin(b.binOf(-1000));
+  rel(y[k], -1000 / 48, 1e-3, 'corrente em Vmax');
+  rel(48 * -y[k], 1000, 1e-3, 'potência fornecida');
+  for (const P of [-1000, -5, 800]) { const c = b.curveOfBin(b.binOf(P)), t = cplDcCurve({ P, Imax: 50, Vmax: 48, Vmin: 1 }); for (const v of [10, 30, 47.9]) rel(cplCurrent({ x: b.x, y: c }, v), cplCurrent(t, v), 0.02 + 1e-9, `banco × tabela exata em ${v} V (P=${P})`); }
+});
+
+test('potências pequenas: P = 1, 0,1 e 0,01 W absorvem P/v em 48 V (sem truncar a curva nem criar corrente constante artificial)', () => {
+  for (const P of [1, 0.1, 0.01, 1e-4]) {
+    const c = cplDcCurve({ P, ...base });
+    rel(cplCurrent(c, 48) * 48, P, 1e-3, `P=${P} carga`);
+    const g = cplDcCurve({ P: -P, ...base });
+    rel(cplCurrent(g, 40) * 40, -P, 2e-3, `P=${P} gerador`);
+    for (const v of [5, 100, 4000]) rel(cplCurrent(c, v) * v, P, 1e-3, `P=${P} em ${v} V`);
+  }
+  const b = cplDcBank({ ...base }), y = b.curveOfBin(b.binOf(0.01));
+  rel(y[[...b.x].indexOf(48)] * 48, 0.01, 2e-2, 'banco com P = 0,01 W');
+});
+
+test('Vmin = 0: a carga de 1000 W / 50 A nunca fornece potência (v·i ≥ 0) e é ímpar; sem vértices coincidentes', () => {
+  const c = cplDcCurve({ P: 1000, Imax: 50, Vmax: 48, Vmin: 0 });
+  for (let k = 1; k < c.x.length; k++) assert.ok(c.x[k] > c.x[k - 1], 'x estritamente crescente');
+  assert.equal(cplCurrent(c, 0), 0);
+  rel(cplCurrent(c, 1), 50, 1e-9, 'i(+1)'); rel(cplCurrent(c, -1), -50, 1e-9, 'i(−1)');
+  for (const v of [-100, -30, -5, -0.01, 0.01, 0.5, 3, 25, 60]) assert.ok(v * cplCurrent(c, v) >= -1e-9, `absorve em ${v} V`);
+  const g = cplDcCurve({ P: -1000, Imax: 50, Vmax: 48, Vmin: 0 });
+  for (const v of [-5, 0.001, 3, 25, 40]) assert.ok(v * cplCurrent(g, v) <= 1e-9, `gerador não absorve em ${v} V`);
+});
+
+test('precedência: com v < 0 vale vneg também com startup = soft (block: corrente zero; cc: −Imax); em v ≥ 0 a partida suave dá i(0) = 0', () => {
+  const soft = cplDcCurve({ P: -1000, ...base, startup: 'soft', vneg: 'block' });
+  assert.equal(cplCurrent(soft, -10), 0, 'soft + block não conduz em −10 V');
+  assert.equal(cplCurrent(soft, 0), 0);
+  const softCc = cplDcCurve({ P: -1000, ...base, startup: 'soft', vneg: 'cc' });
+  rel(cplCurrent(softCc, -10), -50, 1e-12, 'soft + cc conduz −Imax');
+  assert.equal(cplCurrent(softCc, 0), 0);
+  for (const v of [-10, -1, 0.5, 5, 30, 47]) assert.ok(v * cplCurrent(soft, v) <= 1e-9, `soft nunca absorve (${v} V)`);
+  const cc = cplDcCurve({ P: -1000, ...base, startup: 'cc', vneg: 'block' });
+  assert.equal(cplCurrent(cc, -10), 0); rel(cplCurrent(cc, 0), -50, 1e-12);
+});
+
 /* ------------------------------ partida do gerador (seção 3.5.2) ------------------------------ */
 
 test('partida: capacitor descarregado energizado por um gerador, contra a solução analítica (1 mF, 1000 W, 50 A, 48 V)', async () => {
