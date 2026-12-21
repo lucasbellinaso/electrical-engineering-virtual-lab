@@ -4,6 +4,7 @@ Estado: **plano (rascunho para revisão do autor). Nada aqui está implementado.
 por item, as melhorias propostas para o FastSim (`experiments/fast-sim/`). Hoje são **6 itens**. Cada item é independente e pode virar uma ou mais PRs.
 **Estado de cada afirmação:** *Decisão aprovada* = pedida ou aprovada pelo autor em 21/12/2026; *Proposta* = recomendação deste plano, ainda sem aprovação; *Questão aberta* = depende do autor. Os pontos marcados **a verificar** dependem de leitura do código na implementação.
 Novos itens entram no fim, com o próximo número, sem alterar os anteriores.
+Plano separado (bibliotecas de componentes, FastSim e EEVL Spice): [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md).
 
 Contratos vigentes (não duplicados aqui): [FAST-SIM.md](FAST-SIM.md), [FASTSIM-RELEASE-READINESS.md](FASTSIM-RELEASE-READINESS.md),
 [COMPONENT-HELP.md](COMPONENT-HELP.md), [I18N.md](I18N.md), [UI-CONVENTIONS.md](UI-CONVENTIONS.md), [ARCHITECTURE.md](../ARCHITECTURE.md).
