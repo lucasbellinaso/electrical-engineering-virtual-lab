@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "lut",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "1-D table (lookup)",
+  "summary": "Gives $y = f(u)$ from a table of $(x_k, y_k)$ points: linear interpolation, nearest point or step, and three rules outside the table. Used for measured curves (B–H, efficiency, sensor characteristic) and nonlinear mappings.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real (or integer/logic) scalar or vector (width N); complex is not accepted",
+      "unit": "that of the table abscissa (`xtab`)",
+      "text": "Value sought in the table, element by element. NaN gives NaN.",
+      "example": "u=i"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real, same width as u",
+      "unit": "that of the table values (`ytab`)",
+      "text": "Table value at u.",
+      "example": "y=L"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_k \\le u \\le x_{k+1}: \\qquad y = y_k + (u - x_k)\\,\\frac{y_{k+1} - y_k}{x_{k+1} - x_k}",
+      "text": "«linear» method (default): piecewise linear interpolation. The interval $k$ is found by binary search. At the nodes the node value applies."
+    },
+    {
+      "tex": "\\text{nearest: } y = \\begin{cases} y_k, & u - x_k < x_{k+1} - u \\\\ y_{k+1}, & \\text{caso contrário} \\end{cases} \\qquad \\text{previous: } y = y_k \\ \\ (y = y_n \\text{ em } u = x_n)",
+      "text": "«nearest»: nearest point (ties go to the upper point). «previous»: step that holds the value of the node on the left."
+    },
+    {
+      "tex": "u < x_1 \\text{ ou } u > x_n:\\quad \\text{clamp: } y_1 \\text{ ou } y_n; \\qquad \\text{linear: } y = y_a + (u - x_a)\\,\\frac{y_{a+1} - y_a}{x_{a+1} - x_a},\\ a \\in \\{1,\\ n-1\\}",
+      "text": "Outside the table: «clamp» (default) holds the value of the end point; «linear» extends the first or last segment (whatever the method); «error» stops the simulation with the block id and the value of $u$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "xtab": {
+        "text": "Abscissas $x_1 < x_2 < \\dots < x_n$: a finite, strictly increasing vector (row or column) with at least 2 points. Expressions are accepted (`linspace(0, 10, 11)`).",
+        "example": "[0 1 2 5]"
+      },
+      "ytab": {
+        "text": "Values $y_k$, one per abscissa (same length as `xtab`).",
+        "example": "[0 0.8 1.2 1.5]"
+      },
+      "method": "Interpolation inside the table: «linear» (default), «nearest» (nearest point) or «previous» (step on the left).",
+      "extrapolation": "Outside the table: «clamp» (end value, default), «linear» (extends the end segment) or «error» (stops the simulation; in the initialization step it does not stop)."
+    },
+    "equations": [],
+    "notes": [
+      "Construction errors: fewer than 2 points, `xtab` and `ytab` with different lengths, `xtab` not strictly increasing or not finite, a matrix instead of a vector, invalid method or extrapolation.",
+      "Stateless and with direct feedthrough. The table is fixed during the simulation (the parameters are evaluated before step 0).",
+      "1-D only: there is no 2-D table, spline or cubic interpolation. For an analytic curve, the Equation block may be simpler.",
+      "A complex input is a compilation error; convert it first (for example with the module and angle block)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Clamp and linear extrapolation",
+      "text": "Table with $x = [-1\\ 0\\ 1]$ and $y = [-0{,}5\\ 0\\ 2]$ and an input of amplitude 1.5. At t = 3 ms ($u \\approx 1{,}21$) the «clamp» gives 2 and the «linear» gives 2.43.",
+      "code": "S1 = sine(y=v, amp=1.5, f=50)\nL1 = lut(u=v, y=vo, xtab=[-1 0 1], ytab=[-0.5 0 2], method='linear', extrapolation='clamp')\nL2 = lut(u=v, y=ve, xtab=[-1 0 1], ytab=[-0.5 0 2], extrapolation='linear')\nP1 = probe(u=vo, name='vo')\nP2 = probe(u=ve, name='ve')"
+    }
+  ],
+  "seeAlso": [
+    "saturation",
+    "quantizer",
+    "expression",
+    "divide"
+  ],
+  "todo": []
+}

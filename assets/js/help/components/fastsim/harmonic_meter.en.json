@@ -1,0 +1,208 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "harmonic_meter",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Harmonics and THD meter",
+  "summary": "Harmonic spectrum of a signal, of a voltage or of a current, by coherent Fourier transform over an integer number of cycles of f1 (200 ms by default: 10 cycles at 50 Hz, 12 at 60 Hz). It gives the magnitude and phase vectors of each harmonic, the THD, the TDD, the RMS values and the mean. One reading per window. Educational use: not a class A or S instrument of IEC 61000-4-7/-30.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1)",
+      "unit": "that of the connected signal (V, A…)",
+      "text": "Analyzed signal. Exists with “Input” = signal u (default). A vector is a compilation error: use one meter per phase.",
+      "example": "u=va"
+    },
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "With “Input” = voltage: positive terminal of the internal ideal voltmeter ($u = v_p - v_n$). With “Input” = current: input of the internal ideal ammeter in series ($u$ = current from p to n, 0 V drop).",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Negative terminal of the voltmeter, or output of the series ammeter.",
+      "example": "n=0"
+    },
+    {
+      "id": "f1",
+      "kind": "signal (input)",
+      "var": "real scalar",
+      "unit": "Hz",
+      "text": "Only with the «f1 pin» connected: measured fundamental frequency (for example the f output of a PLL). It is read at the start of each window; a non-finite value or ≤ 0 uses the nominal f1.",
+      "example": "f1=fr"
+    },
+    {
+      "id": "mag",
+      "kind": "signal (output)",
+      "var": "real vector of width hmax + 1",
+      "unit": "that of u (RMS or peak)",
+      "text": "Magnitude of each component: index 0 = DC ($|\\text{média}|$), index $h$ = harmonic $h$ (index 1 = fundamental). RMS by default, peak with “Scaling” = peak. Pin connected by default.",
+      "example": "mag=m (width 51 with hmax = 50)"
+    },
+    {
+      "id": "fase",
+      "kind": "signal (output)",
+      "var": "real vector of width hmax + 1",
+      "unit": "° (degrees)",
+      "text": "Phase of each harmonic relative to the fundamental, in degrees, in cosine reference: $\\varphi_h - h\\,\\varphi_1$. Indices 0 and 1 are 0. Pin connected by default.",
+      "example": "fase=ph"
+    },
+    {
+      "id": "thd",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "%",
+      "text": "Total harmonic distortion: THD-F (default) or total THD (parameter “THD method”). Pin connected by default.",
+      "example": "thd=thd (ex.: 5)"
+    },
+    {
+      "id": "tdd",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "%",
+      "text": "Total demand distortion (IEEE 519): harmonics 2 to hmax in RMS value over IL. Without IL > 0 it is 0 (with a warning). Pin disconnected by default.",
+      "example": "tdd=tdd"
+    },
+    {
+      "id": "rms",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "same as u",
+      "text": "Total RMS value of the window, integrated over time (includes DC, harmonics, inter-harmonics and everything above hmax). Pin disconnected by default.",
+      "example": "rms=vr"
+    },
+    {
+      "id": "rms1",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "same as u",
+      "text": "RMS value of the fundamental. Pin disconnected by default.",
+      "example": "rms1=v1"
+    },
+    {
+      "id": "dc",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "same as u",
+      "text": "Mean value (DC component) of the window, with sign. Pin disconnected by default.",
+      "example": "dc=vdc"
+    },
+    {
+      "id": "f1out",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "Hz",
+      "text": "Fundamental frequency used in the last window (nominal f1 or the one read on the f1 pin). Pin disconnected by default.",
+      "example": "f1out=fu"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "input": "Signal u (default): analyzes a diagram signal. Voltage: electrical pins p and n, read by an internal ideal voltmeter. Current: pins p and n in series with the branch, read by an internal ideal ammeter. The internal meters do not alter the circuit.",
+      "f1pin": "Turns on the f1 input pin (frequency coming from a PLL). The window then lasts N cycles of the frequency read at the start of each window; N comes from nominal f1 (cycles, window or the default). In the text model, with the pin on, `f1=` turns the pin on and the nominal f1 goes in `f1nom=`.",
+      "f1": {
+        "text": "Fundamental frequency (Hz). With the «f1 pin» connected it is only the nominal: it defines N and is used while the pin does not carry a valid value. It should be the real frequency of the signal; if not, the window does not contain whole cycles and there is spectral leakage.",
+        "example": "50"
+      },
+      "cycles": {
+        "text": "Window as an integer number N of cycles of f1. 0 = use “Window” in seconds.",
+        "example": "10"
+      },
+      "window": {
+        "text": "Window in seconds (0 = automatic: 12 cycles at 60 Hz and 10 cycles at the other frequencies; 200 ms at 50 and at 60 Hz). A value that does not give an integer number of cycles is rounded to the nearest integer (at least 1), with a warning.",
+        "example": "0.1"
+      },
+      "hmaxList": "Maximum harmonic order: 25, 33, 40, 50 (default) or custom (hmax field). Defines the width of the mag and phase vectors (hmax + 1) and the harmonics summed in the THD-F and the TDD.",
+      "hmax": {
+        "text": "Custom maximum order, integer from 1 to 200 (only with hmaxList = custom).",
+        "example": "100"
+      },
+      "scale": "Scale of mag: RMS (default) or peak. Index 0 (DC) is the mean of the magnitude in both scales. THD and TDD do not change.",
+      "thdmethod": "THD-F (default): harmonics 2 to hmax over the fundamental. Total THD: total RMS value of the window (includes inter-harmonics, DC and what exceeds hmax) over the fundamental; it is always ≥ THD-F and can exceed 100 %.",
+      "IL": {
+        "text": "Maximum demand current of IEEE 519, in RMS A, the base of the TDD. 0 = no TDD (the tdd output stays at 0).",
+        "example": "100"
+      },
+      "show_mag": "Connects the mag output pin (magnitude vector).",
+      "show_fase": "Connects the phase output pin (phase vector, degrees).",
+      "show_thd": "Connects the thd output pin (%).",
+      "show_tdd": "Connects the tdd output pin (%; requires IL).",
+      "show_rms": "Connects the rms output pin (total RMS).",
+      "show_rms1": "Connects the rms1 output pin (RMS of the fundamental).",
+      "show_dc": "Connects the dc output pin (mean).",
+      "show_f1out": "Connects the f1out output pin (frequency used).",
+      "domain": "Continuous | Discrete button bar, at the top of the properties. “Solid” (default): the block reads the input at each simulation step. “Discrete”: reads the input only at the instants $t_n = t_{off} + n\\,T_s$, like the calculation in a digital processor, and holds the reading between them; the outputs become discrete signals (point-by-point recording). Ts and the Inherit box appear only in Discrete.",
+      "Ts": {
+        "text": "Sampling period (s), only in the Discrete domain: the FFT of each window uses the samples taken every Ts. Use Ts smaller than $1/(2\\,h_{max} f_1)$, otherwise the high harmonics suffer aliasing (the large-step warning then uses Ts). The Inherit box, to the right of the field, uses the period of the previous block: the field now shows, read-only, the inherited Ts, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs of different periods, the smallest applies.",
+        "example": "1e-4"
+      },
+      "offset": "Instant of the first sample in the Discrete domain, in [0, `Ts`) and a multiple of the step (events off). Does not appear in the inspector; default 0."
+    },
+    "equations": [
+      {
+        "tex": "T_w = \\frac{N}{f_1}, \\qquad N = \\begin{cases} \\text{cycles}, & \\text{cycles} > 0 \\\\ 12 \\ (f_1 = 60\\ \\text{Hz}) \\ \\text{ou} \\ 10, & \\text{window} = 0 \\\\ \\operatorname{round}(\\text{window}\\cdot f_1), & \\text{window} > 0 \\end{cases}",
+        "text": "Window duration. Windows are consecutive, non-overlapping, starting from the first sample; each reading appears at the end of its window and stays constant until the next. Before the first window all outputs are 0. With the «f1 pin», $f_1$ is the value read at the start of each window."
+      },
+      {
+        "tex": "x_i = x\\!\\left(t_s + i\\,\\frac{T_1}{p}\\right), \\quad i = 0, \\dots, M - 1, \\qquad M = p\\,N, \\qquad p = \\max\\!\\left(\\left\\lceil \\frac{T_1}{\\Delta t_{min}} \\right\\rceil,\\ 4\\,(h_{max} + 1)\\right)",
+        "text": "Uniform resampling by linear interpolation of the simulation samples ($T_1 = 1/f_1$, $t_s$ = start of the window, $\\Delta t_{min}$ = smallest step in the window). Valid for variable step. $M$ is limited to $2^{20}$ points."
+      },
+      {
+        "tex": "X_h = \\frac{2}{M}\\sum_{i=0}^{M-1} x_i\\, e^{-j\\,2\\pi h i / p}, \\qquad A_h = |X_h|, \\quad \\varphi_h = \\arg X_h, \\qquad X_0 = \\frac{1}{M}\\sum_{i=0}^{M-1} x_i",
+        "text": "Coherent Fourier transform only at the frequencies $h f_1$, $h = 1, \\dots, h_{max}$: with an integer number of cycles there is no spectral leakage. $A_h$ is the peak amplitude of $A_h\\cos(h\\omega_1 t + \\varphi_h)$. It does not compute the lines between harmonics (inter-harmonics)."
+      },
+      {
+        "tex": "\\text{mag}_0 = |X_0|, \\qquad \\text{mag}_h = \\begin{cases} A_h/\\sqrt{2}, & \\text{scale} = \\text{rms} \\\\ A_h, & \\text{scale} = \\text{peak} \\end{cases}, \\qquad \\text{fase}_h = \\frac{180}{\\pi}\\,\\operatorname{wrap}_{(-\\pi,\\pi]}\\!\\big(\\varphi_h - h\\,\\varphi_1\\big)",
+        "text": "Vector outputs. The phase relative to the fundamental does not depend on the instant the window starts. If the fundamental is zero, the harmonic phases are 0."
+      },
+      {
+        "tex": "\\text{THD-F} = 100\\,\\frac{\\sqrt{\\sum_{h=2}^{h_{max}} A_h^2}}{A_1}, \\qquad \\text{THD}_{total} = 100\\,\\frac{\\sqrt{X_{rms}^2 - X_1^2}}{X_1}",
+        "text": "THD in %. $X_1 = A_1/\\sqrt{2}$ is the RMS of the fundamental and $X_{rms}$ the total RMS of the window (below). The THD-F ignores everything above hmax, such as high-frequency switching; the total includes it."
+      },
+      {
+        "tex": "X_{rms} = \\sqrt{\\frac{1}{T_w}\\int_{t_s}^{t_s + T_w} x^2\\,dt}, \\qquad \\text{TDD} = 100\\,\\frac{\\sqrt{\\sum_{h=2}^{h_{max}} I_h^2}}{I_L}",
+        "text": "RMS output: exact integral for $x$ linear between samples (trapezoid of the square). TDD (IEEE 519): $I_h$ = RMS of harmonic $h$, $I_L$ = IL. The other outputs: rms1 $= A_1/\\sqrt{2}$, dc $= X_0$ and f1out $= f_1$ of the window."
+      }
+    ],
+    "notes": [
+      "One reading per window, without direct feedthrough: the value of a window appears at its end. With 200 ms the meter is not suitable for fast control feedback.",
+      "If f1 is not the real frequency, the window does not contain integer cycles and the energy of the fundamental leaks into neighboring harmonics: the THD and rms1 become wrong. With a variable-frequency grid, connect the f1 pin to a PLL.",
+      "The phase of a harmonic with practically zero magnitude is numerical noise: only read the phase where mag is significant.",
+      "Warning when the simulation step is greater than $1/(2\\,h_{max} f_1)$: the high harmonics lack resolution (aliasing). There is also a warning for a simulation shorter than the window (outputs at 0) and for a step greater than 1/4 of the window.",
+      "All outputs, with or without a pin, are recorded as `<medidor>_<saída>` signals (HM1_thd, HM1_rms1…); the mag and phase vectors are recorded with one element per index.",
+      "Accepts only a scalar signal. For the three phases, use three meters.",
+      "In the text model, with f1pin = true, `f1=` is the pin and the nominal f1 goes in `f1nom=` (also accepted with the pin disconnected), for example `harmonic_meter(u=v, f1=fr, f1pin=true, f1nom=50)`.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Fundamental with 20 % of 5th harmonic",
+      "text": "100 V peak at 60 Hz plus 20 V at 300 Hz with 30° phase. After the first window (200 ms): THD ≈ 20 %, mag(1) ≈ 70.71, mag(5) ≈ 14.14 (RMS), phase(5) ≈ 30° and rms ≈ 72.1.",
+      "code": "S1 = sine(y=u1, amp=100, f=60)\nS5 = sine(y=u5, amp=20, f=300, phase=30)\nSM = sum(u1=u1, u2=u5, y=u, signs='++')\nHM1 = harmonic_meter(u=u, mag=m, fase=ph, thd=thd, rms=vr, show_rms=true, f1=60, hmaxList='25')"
+    },
+    {
+      "title": "Voltage at 59 Hz, window guided by a PLL",
+      "text": "The grid is at 59 Hz with 5 % of 5th harmonic. The single-phase PLL estimates f and the meter uses that value at the f1 pin: THD stays near 5 % and the RMS of the fundamental near 220 V. With f1 fixed at 60 Hz (without the pin) the window would not have integer cycles and the same signal would give THD ≈ 1.5 % and rms1 ≈ 204 V.",
+      "code": "V1 = vsine(p=a, n=0, Vpk=311, f=59)\nV5 = vsine(p=b, n=a, Vpk=15.55, f=295)\nR1 = resistor(p=b, n=0, R=10)\nVM = voltmeter(p=b, n=0, v=vb)\nPLL1 = pll(u=vb, f=fr, fases='1', fnat=5, f1=60)\nHM1 = harmonic_meter(input='voltage', p=b, n=0, f1pin=true, f1=fr, thd=thd, rms1=v1, show_rms1=true)"
+    }
+  ],
+  "seeAlso": [
+    "pll",
+    "power_split",
+    "power_meter",
+    "rms_mean",
+    "voltmeter",
+    "ammeter"
+  ],
+  "todo": []
+}

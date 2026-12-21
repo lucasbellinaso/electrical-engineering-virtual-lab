@@ -1,0 +1,76 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "port",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Submodel connection",
+  "summary": "Connection point between the internal diagram of a submodel and the block that represents it in the parent model. Each connection becomes a pin of the instance, with the name given in «name»; «portKind» decides whether the pin is electrical, mechanical, thermal, signal input or signal output. It has no equation: it only connects networks.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical, mechanical or thermal (according to portKind)",
+      "var": "electrical node (potential), rotational mechanical node (angular velocity) or thermal node (temperature)",
+      "unit": "V, rad/s or °C, depending on the type",
+      "text": "Appears with portKind = e, m or th. The internal network connected to p becomes the same network connected to the pin of the same name on the instance in the parent (the two become a single node). There is no source, load or measurement along the path: the voltage, speed or temperature on both sides are equal, and the current, torque or heat flow passes through whole.",
+      "example": "p=vin (internal network vin)"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real, integer, logical or complex; scalar or vector (whatever the parent connects)",
+      "unit": "that of the signal connected in the parent",
+      "text": "Appears with portKind = in. Inside the submodel, y delivers to the internal blocks the signal that the parent connects to the instance's input pin. On the instance symbol, this pin is an input (left side by default).",
+      "example": "y=cmd (internal network cmd)"
+    },
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector",
+      "unit": "that of the internal signal",
+      "text": "Appears with portKind = out. Receives a signal from inside the submodel and carries it to the instance's output pin, which the parent can connect to other blocks. On the instance symbol, this pin is an output (right side by default).",
+      "example": "u=med (internal network med)"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "name": {
+        "text": "Port name: it is the id of the instance pin in the parent and the label written beside it. It must start with a letter and contain only letters, digits and «_»; two identical names in the same submodel are not valid: the second connection is left out of the instance pins and is reported as a submodel problem.",
+        "example": "vin"
+      },
+      "portKind": "“Connection type”: “Electrical port” (e), “Rotational mechanical port” (m), “Thermal port” (th), “Input signal” (in) or “Output signal” (out). Decides the connection pin (p, y or u) and the pin type on the instance. Changing the type replaces the pin (the id becomes p, y or u)."
+    },
+    "equations": [
+      {
+        "tex": "v_{\\text{pino}}^{\\text{pai}} = v_{p}^{\\text{interno}}, \\qquad \\sum i = 0 \\ \\text{(um só nó)}",
+        "text": "Physical ports (e, m, th): when the circuit is assembled (model flattening), the parent network connected to the pin and the internal network connected to p are merged into one. The same applies to speed and torque (m) and to temperature and heat flow (th)."
+      },
+      {
+        "tex": "y_{\\text{interno}}(t) = u_{\\text{pai}}(t), \\qquad y_{\\text{pai}}(t) = u_{\\text{interno}}(t)",
+        "text": "Signal ports: the input (in) copies inward the signal connected to the instance pin; the output (out) copies outward the signal connected to u. There is no delay or sampling: it is the same signal network, with the same type, width and rate."
+      }
+    ],
+    "notes": [
+      "Use the connection only inside a submodel (Model › Submodels, or «create submodel from selection»). The instance symbol is built from the connections: signal inputs on the left, signal outputs on the right, and physical ports alternating between the two sides, unless the submodel's external layout defines side and order.",
+      "In the root model (outside a submodel) the connection connects nothing: an in port is worth a constant 0, an out port only receives the signal, and a physical port is just a node. The simulation is always run from the root model.",
+      "Instance pin left unwired: the internal network still exists, it is only not connected to anything outside. An unwired signal input leaves the internal blocks without a source, which validation reports.",
+      "The instance parameters are the submodel's parameters. The child cannot see parent variables that have not been passed as parameters.",
+      "In the text model, connections are not written as instances in the netlist (the parser rejects `port(...)`): they come from the submodel header and the section `ports`, with the types electrical, mechanical, thermal, input and output (e, m, th, in and out). Each one becomes a component `port` with id PORT_<name>.",
+      "The old types port_e, port_m, port_th, port_in and port_out open as this connection, with the corresponding portKind and the same pins."
+    ]
+  },
+  "examples": [
+    {
+      "title": "RC filter as submodel",
+      "text": "A submodel `rc` with four connections: electrical input and output (portKind e), cmd signal input (in) and med signal output (out). In text, the header is `model rc(entrada, saida, cmd, med)` and the section `ports` has the lines `electrical entrada, saida`, `input cmd` and `output med`; inside, `R1 = resistor(p=entrada, n=saida, R=R)`, `C1 = capacitor(p=saida, n=0, C=C)` and `G1 = gain(u=cmd, y=med, K=2)`. In the parent, `X1 = rc(entrada=a, saida=b, cmd=c, med=m, R=2000)` connects the 10 V source to a; with C = 1 µF, the voltage at b reaches 6.32 V at 2 ms ($\\tau = RC = 2$ ms) and med equals twice cmd."
+    }
+  ],
+  "seeAlso": [
+    "label",
+    "probe"
+  ],
+  "todo": [
+    "Check in the browser what the editor does with the wire when portKind is changed (the pin changes id: p, y or u)."
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "ambient",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Ambient temperature",
+  "summary": "Ideal temperature source: fixes the node at T (°C) relative to the 0 °C reference, supplying or absorbing any power. It is the thermal equivalent of a DC voltage source connected to ground.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Node whose temperature is fixed at T. The power the source absorbs is the sum of the heat arriving at this node.",
+      "example": "p=amb"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T_p = T",
+      "text": "«Voltage» thermal source between p and the reference node (0 °C), with constant value: the motor mounts it as an ideal voltage source in the thermal network. $T$ is read once, at compile time."
+    },
+    {
+      "tex": "P_{\\text{amb}} = \\sum_k \\frac{T_k - T}{R_{th,k}}",
+      "text": "Power absorbed by the environment: the heat reaching the node through the thermal resistances connected to it (not recorded; use a Series thermal power meter to see it)."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "How the thermal network is solved: it is a network separate from the electrical one, built by the same code (temperature in place of voltage, power in place of current). The states $\\mathbf{x}$ are the temperatures of the thermal capacitances. The network advances only every $N_T$ electrical steps (`thermalDecimation` in the simulation settings; $\\Delta t$ is the `dt` step), with exact discretization by zero-order hold (ZOH): the inputs $\\mathbf{u}_m$ (imposed temperatures and injected powers) stay constant over the interval $h_T$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "T": {
+        "text": "Temperature imposed on the node, in °C. Accepts a number or an expression from the initialization script.",
+        "example": "25"
+      },
+      "measure": "Measurement recorded in the Workspace without changing the diagram: «T» inserts a synthetic temperature meter at pin p and records the temperature of that node (in °C) as `T_<id>`. Empty: nothing is recorded."
+    },
+    "notes": [
+      "It is always ideal: there is no internal resistance. Connecting it directly to a Thermal capacitance, a Heat sink or another Ambient temperature on the same node creates a loop of sources/capacitors and compilation fails with «rede singular (domínio thermal)». Place a Thermal resistance between them.",
+      "It already provides the network reference (connected to node 0 internally), so the Thermal reference is optional when there is an ambient.",
+      "The value is constant in time; there is no signal input to vary the ambient temperature.",
+      "Every thermal network needs a reference: some element connected to the 0 °C node (Thermal reference, Ambient temperature, Thermal capacitance, Heat sink, or a terminal connected to `0`). Without it, compilation stops with «rede térmica sem referência (use thermal_ground/ambient)»."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Heating of a body (thermal RC)",
+      "text": "10 W into a 5 J/K body connected to air at 25 °C through 2 K/W: $T(t) = 25 + 20\\,(1 - e^{-t/10})$, with $\\tau = R_{th} C_{th} = 10$ s. Simulate with `tStop` = 50 s, `dt` = 1 ms and `thermalDecimation` = 100: `T_CT1` reaches 44.9 °C.",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=amb, R=2)\nCT1 = thermal_capacitor(p=j, C=5, T0=25, measure='T')\nAMB1 = ambient(p=amb, T=25)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_ground",
+    "thermal_resistor",
+    "heatsink",
+    "vdc"
+  ],
+  "todo": []
+}

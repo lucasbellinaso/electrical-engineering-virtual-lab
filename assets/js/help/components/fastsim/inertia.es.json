@@ -1,0 +1,93 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "inertia",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Inercia",
+  "summary": "Masa giratoria (volante, rotor, carga) montada en un eje: acumula energía cinética e integra el par neto, $J\\,d\\omega/dt = \\sum T$. En la analogía del motor es un condensador conectado a la carcasa.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje",
+      "unit": "rad/s",
+      "text": "Eje en el que está montada la rueda (obligatorio). La velocidad $\\omega$ de este eje es el estado de la inercia; velocidad positiva es el sentido de giro en el que un par externo positivo acelera el eje.",
+      "example": "p=a"
+    },
+    {
+      "id": "p2",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje (el mismo eje que p)",
+      "unit": "rad/s",
+      "text": "Otro lado del mismo eje: el eje atraviesa la rueda, por lo que $\\omega_{p2} = \\omega_p$ y el par pasan de un lado al otro. Puede quedar sin conectar.",
+      "example": "p2=b"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "J\\,\\frac{d\\omega_p}{dt} = \\sum_k T_k, \\qquad \\omega_p(0) = \\omega_0",
+      "text": "Segunda ley de Newton para la rotación. $T_k$ son los pares que los demás elementos aplican al eje (positivos en el sentido de $\\omega$): par externo, máquinas, fricción (que entra con signo negativo, $-B\\,\\omega$), engranajes y ejes vecinos. En la red es un condensador de valor $J$ entre el eje y la carcasa, con tensión inicial $\\omega_0$ (`w0`)."
+    },
+    {
+      "tex": "\\omega_{p2} = \\omega_p",
+      "text": "Con `p2` conectado, los dos lados se unen mediante una fuente de velocidad nula (eje rígido), como un amperímetro eléctrico."
+    },
+    {
+      "tex": "E_c = \\tfrac{1}{2}\\,J\\,\\omega_p^2",
+      "text": "Energía cinética almacenada (no se registra automáticamente)."
+    },
+    {
+      "tex": "x_{k+1} = e^{A h_m}\\,x_k + \\int_0^{h_m} e^{A\\tau}\\,d\\tau\\;B\\,u_k, \\qquad h_m = N_m\\,\\Delta t",
+      "text": "Cómo el motor integra toda la red mecánica: las velocidades de las inercias forman el estado $x$, y la red se discretiza de forma exacta (ZOH) con el paso mecánico $h_m$, donde $N_m$ es la decimación mecánica (`mechDecimation`, por defecto 10) y $\\Delta t$ el paso eléctrico. Las entradas $u_k$ (pares comandados, par de las máquinas) permanecen constantes dentro del paso."
+    },
+    {
+      "tex": "T_J = \\frac{J}{h_m}\\,\\bigl(\\omega_{\\text{eixo}} - \\omega_J\\bigr)",
+      "text": "Regularización automática: cuando dos o más inercias quedan en el mismo eje rígido (en el mismo nodo, o unidas por `p2`, cojinete, medidor o engranaje), el problema sería singular (dos estados para una sola velocidad). El motor conecta entonces cada una de estas inercias al eje mediante un acoplamiento con constante de tiempo de un paso mecánico, $J \\cdot (h_m/J) = h_m$. Las velocidades difieren en menos de un paso de aceleración y el medidor de par lee el par correcto."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "J": {
+        "text": "Momento de inercia respecto al eje de giro. Debe ser mayor que cero (de lo contrario la compilación se detiene con «C debe ser > 0»). Para referir al eje rápido una inercia que está después de una reducción N:1, divídala por $N^2$.",
+        "example": "0.02"
+      },
+      "w0": {
+        "text": "Velocidad inicial del eje, en rad/s (para convertir desde rpm, multiplique por $2\\pi/60$). Acepta una expresión del script de inicialización.",
+        "example": "1800*2*pi/60"
+      },
+      "measure": "«Medición» registrado en el Workspace sin cambiar el diagrama: «w» registra la velocidad del eje `p` como `W_<id>`, en rad/s, mediante un sensor de velocidad interno."
+    },
+    "notes": [
+      "La red mecánica se resuelve por separado de la eléctrica y la térmica, cada `mechDecimation` pasos eléctricos. Los pares comandados por señal y el par de las máquinas entran como fuentes constantes en el paso mecánico; las velocidades leídas por los medidores llegan a los bloques con hasta un paso mecánico de retardo. Si la dinámica mecánica es rápida, reduzca `mechDecimation`; el registro de la simulación informa la decimación sugerida («mechanical: τmin=…, suggested decimation ≤ …»).",
+      "Con la regularización de dos inercias en el mismo eje, la menor constante de tiempo de la red pasa a ser el propio paso mecánico, y la decimación sugerida en el registro resulta mucho menor que la actual (cerca de 1/20 de ella, como mínimo 1), por la regularización y no por la física. Cuando sea posible, una las inercias de un mismo eje rígido en una sola.",
+      "Las máquinas (motor CC, síncrona, de inducción) ya tienen su propia inercia `J` y fricción `B`; la inercia de la carga va como componente aparte en el eje `shaft`.",
+      "No hay componente de resorte (rigidez torsional) en la biblioteca: dos ejes solo se acoplan de forma rígida, mediante un engranaje o por fricción viscosa entre ellos."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Arranque de un volante con fricción",
+      "text": "Par constante de 2 N·m sobre un volante de 0.5 kg·m² con cojinete de 0.1 N·m·s/rad: $\\omega(t) = 20\\,(1 - e^{-t/5})$ rad/s; en 1 s, `SPM1` ≈ 3.63 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=0.5)\nFR1 = bearing(p=a, B=0.1)\nSPM1 = speed_meter(p=a, w=w)"
+    },
+    {
+      "title": "Dos inercias en un eje que pasa por un medidor de par",
+      "text": "2 N·m aceleran 0.5 + 1.5 = 2 kg·m²: en 1 s la velocidad es 1 rad/s, y el medidor entre las ruedas lee el par que va a la segunda, 1.5 N·m. Las dos ruedas en el mismo eje rígido reciben la regularización automática.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, p2=b, J=0.5)\nTQF1 = torque_meter(p=b, n=c, T=tq)\nJM2 = inertia(p=c, J=1.5)\nSPM1 = speed_meter(p=c, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "bearing",
+    "shaft_torque",
+    "speed_meter",
+    "torque_meter",
+    "gearbox",
+    "mech_ground",
+    "capacitor"
+  ],
+  "todo": [
+    "Verificar la interacción de la regularización de eje rígido (calculada en la compilación con `mechDecimation` del modelo) con la decimación automática (`autoDecimation`), que puede cambiar después el paso mecánico."
+  ]
+}

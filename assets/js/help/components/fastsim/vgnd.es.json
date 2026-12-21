@@ -1,0 +1,51 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vgnd",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Fuente de tensión a tierra (antigua)",
+  "summary": "Fuente de tensión constante entre su único pin y la tierra: $v_p = V$. Tipo antiguo: salió de la paleta, pero sigue abriendo y simulando en modelos y netlists antiguos. En modelos nuevos use la fuente CC de tensión (vdc) con el terminal n en tierra.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo; el negativo es la tierra (nodo 0), conectado internamente.",
+      "example": "p=a"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "V": {
+        "text": "Tensión del pin respecto a la tierra (puede ser negativa). Número o expresión del script de inicialización.",
+        "example": "12"
+      }
+    },
+    "equations": [
+      {
+        "tex": "v_p - v_0 = V",
+        "text": "Compilada exactamente como una fuente CC de tensión ideal con el terminal negativo en el nodo 0 (tierra). Misma convención de corriente que vdc: se cuenta del pin p a la tierra por dentro de la fuente, negativa cuando la fuente entrega potencia."
+      }
+    ],
+    "notes": [
+      "Tipo heredado: no aparece en la paleta. Para cambiarla por vdc, conecte p al mismo nodo y n a tierra; el comportamiento es el mismo.",
+      "No tiene la opción de medida (measure): mida la tensión o la corriente en el resto del circuito.",
+      "Como toda fuente de tensión ideal, no puede formar un lazo solo con fuentes de tensión o capacitores (red singular)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Fuente de 12 V a tierra",
+      "text": "12 V sobre 6 Ω: la resistencia registra 12 V y 2 A.",
+      "code": "V1 = vgnd(p=a, V=12)\nR1 = resistor(p=a, n=0, R=6, measure='vi')"
+    }
+  ],
+  "seeAlso": [
+    "vdc",
+    "ground"
+  ],
+  "todo": []
+}

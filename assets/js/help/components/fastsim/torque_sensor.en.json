@@ -1,0 +1,60 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "torque_sensor",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Torque sensor (legacy)",
+  "summary": "Old version of the torque meter: in series on the shaft, reads the torque transmitted from p to n. It was removed from the palette but still opens and simulates in saved models; for new models, use the “Torque meter”, which has the same model and the same signal.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mechanical",
+      "var": "shaft angular velocity",
+      "unit": "rad/s",
+      "text": "Input side of the shaft. Torque is positive when it passes from p to n. Required.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "mechanical",
+      "var": "shaft angular velocity",
+      "unit": "rad/s",
+      "text": "Output side, with the same speed as p. Required.",
+      "example": "n=b"
+    },
+    {
+      "id": "T",
+      "kind": "signal (output)",
+      "var": "real scalar (width 1)",
+      "unit": "N·m",
+      "text": "Torque transmitted from p to n. The pin may be left unconnected: the reading is recorded in the Workspace with the sensor's id (for example `TQM1`).",
+      "example": "T=tq"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\omega_p = \\omega_n, \\qquad T = T_{p \\to n}",
+      "text": "Zero-speed source between p and n (rigid shaft); the reading is the torque passing through it. Updated at the end of each mechanical step and held until the next."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Always connect in series on the shaft: in parallel with another rigid path the network becomes singular."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Torque reaching the friction",
+      "text": "Flywheel with initial speed of 3 rad/s, accelerated by 2 N·m and connected to a damper through a torque sensor. The sensor reads the torque going to the friction, $B\\,\\omega$, which tends to 2 N·m.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=1, w0=3)\nTQM1 = torque_sensor(p=a, n=b, T=t1)\nFR1 = friction(p=b, B=1)"
+    }
+  ],
+  "seeAlso": [
+    "torque_meter",
+    "speed_sensor"
+  ],
+  "todo": []
+}

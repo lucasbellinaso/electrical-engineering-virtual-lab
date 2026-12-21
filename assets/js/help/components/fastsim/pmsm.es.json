@@ -1,0 +1,303 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "pmsm",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Máquina síncrona (imanes permanentes o campo externo)",
+  "summary": "Máquina síncrona trifásica de rotor liso o de polos salientes ($L_d \\ne L_q$), en coordenadas de fase con el ángulo eléctrico del rotor como estado, y eje mecánico propio (J, B). El menú «Tipo» elige la excitación: imanes permanentes internos (pmsm) o devanado de campo externo con pines propios (wfsm). Las pérdidas en el hierro (Rc) son opcionales.",
+  "selector": {
+    "kind": "family",
+    "key": "excitation",
+    "note": "Menú «Tipo» del inspector: «Imanes permanentes (internos)» (tipo pmsm) o «Campo externo (devanado de excitación)» (tipo wfsm). Cambiar convierte el componente y conserva los cables de los cinco primeros pines (a, b, c, shaft, theta)."
+  },
+  "ports": [
+    {
+      "id": "a",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal de la fase a del estator. El estator es una estrella con neutro interno aislado (sin pin): la tensión de fase es $v_a = v(a) - v_n$, siendo $v_n$ el neutro interno. Convención de motor: la corriente $i_a$ es positiva entrando por el pin.",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal de la fase b del estator. El estator es una estrella con neutro interno aislado (sin pin): la tensión de fase es $v_b = v(b) - v_n$, siendo $v_n$ el neutro interno. Convención de motor: la corriente $i_b$ es positiva entrando por el pin.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal de la fase c del estator. El estator es una estrella con neutro interno aislado (sin pin): la tensión de fase es $v_c = v(c) - v_n$, siendo $v_n$ el neutro interno. Convención de motor: la corriente $i_c$ es positiva entrando por el pin.",
+      "example": "c=c"
+    },
+    {
+      "id": "shaft",
+      "kind": "mecánica",
+      "var": "nodo mecánico rotacional (velocidad angular)",
+      "unit": "rad/s (el par que pasa por el pin es en N·m)",
+      "text": "Eje. El «potencial» del nodo mecánico es la velocidad angular mecánica $\\omega_m$ respecto a la carcasa fija. La máquina inyecta en este nodo el par electromagnético $T_e$ (positivo acelera en el sentido positivo); la inercia J y la fricción B de la propia máquina ya están conectadas entre el eje y la referencia mecánica, así que el pin puede quedar solo con la carga (fuente de par, inercia, fricción, medidor de velocidad, otra máquina).",
+      "example": "shaft=s"
+    },
+    {
+      "id": "theta",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "rad (ángulo eléctrico, en [0, 2π))",
+      "text": "Ángulo eléctrico del rotor $\\theta_e$, con el eje d alineado con el flujo del imán (o del campo) y $\\theta_e = 0$ con el eje d sobre la fase a. Es el valor al final del último paso eléctrico. Sirve de sensor de posición ideal (resolver/encoder) para la transformación de Park de un control vectorial. El pin es opcional: si queda suelto, el ángulo sigue registrado como `<id>.theta`. El ángulo mecánico avanza $1/p$ del eléctrico.",
+      "example": "theta=th"
+    },
+    {
+      "id": "<id>.w",
+      "kind": "señal (salida)",
+      "var": "real escalar (señal automática, sin pin)",
+      "unit": "rad/s",
+      "text": "Velocidad mecánica del eje $\\omega_m$, registrada en cada paso de la red mecánica. Aparece en el Workspace con el tipo «Automáticos» (ocultos hasta marcar la casilla Automáticos) y, en el script de salida, como `<id>_w`.",
+      "example": "M1.w (en el script de salida: M1_w)"
+    },
+    {
+      "id": "<id>.Te",
+      "kind": "señal (salida)",
+      "var": "real escalar (señal automática, sin pin)",
+      "unit": "N·m",
+      "text": "Par electromagnético $T_e$ al final del último paso eléctrico (convención de motor: positivo acelera el eje en el sentido positivo). Workspace «Automáticos»; en el script de salida, `<id>_Te`.",
+      "example": "M1.Te (en el script de salida: M1_Te)"
+    },
+    {
+      "id": "<id>.theta",
+      "kind": "señal (salida)",
+      "var": "real escalar (señal automática, sin pin)",
+      "unit": "rad",
+      "text": "Ángulo eléctrico $\\theta_e$ (el mismo del pin theta), registrado incluso con el pin suelto. Workspace «Automáticos»; en el script de salida, `<id>_theta`.",
+      "example": "M1.theta"
+    },
+    {
+      "id": "<id>.Pfe",
+      "kind": "señal (salida)",
+      "var": "real escalar (señal automática, sin pin)",
+      "unit": "W",
+      "text": "Solo con Rc > 0: potencia instantánea disipada en las resistencias de pérdidas en el hierro, $P_{fe} = \\sum_k v_{G,k}^2/R_c$. Workspace «Automáticos»; en el script de salida, `<id>_Pfe`.",
+      "example": "M1.Pfe"
+    }
+  ],
+  "equations": [],
+  "variations": {
+    "magnets": {
+      "type": "pmsm",
+      "label": "Imanes permanentes (pmsm)",
+      "summary": "Excitación por imanes en el rotor, con flujo concatenado de pico $\\lambda$ por fase. Sin pines de campo: solo estator, eje y ángulo.",
+      "params": {
+        "lambda": {
+          "text": "Flujo concatenado de pico de los imanes por fase: con el rotor girando, la fem de pico de fase es $\\lambda\\,\\omega_e$ y la constante de par es $1{,}5\\,p\\,\\lambda$ (N·m por A de $i_q$). Obligatorio; 0 deja solo el par de reluctancia (requiere $L_d \\ne L_q$ para que haya par).",
+          "example": "0.1"
+        }
+      },
+      "equations": [
+        {
+          "tex": "v_k = R_s\\, i_k + L_s\\,\\frac{di_k}{dt} + e_k, \\qquad e_k = -\\lambda\\,\\omega_e\\,\\sin(\\theta_e - \\varphi_k)",
+          "text": "Rotor liso ($L_d = L_q = L_s$): en cada fase la red ve $R_s$, $L_s$ y la fem del imán en serie, desde el pin hasta el neutro interno. Es la derivada del flujo del imán en la fase, $\\lambda\\cos(\\theta_e - \\varphi_k)$."
+        },
+        {
+          "tex": "T_e = \\frac{3}{2}\\, p\\, \\lambda\\, i_q \\qquad (L_d = L_q)",
+          "text": "Con rotor liso el par solo depende de $i_q$; la potencia convertida es $\\sum_k e_k i_k = T_e\\,\\omega_m$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Generador de imanes con carga resistiva",
+          "text": "Eje a velocidad casi constante (J grande y w0 = 157.08 rad/s; con p = 4, 100 Hz) y carga de 10 Ω por fase en estrella. La fem de pico es $\\lambda\\,\\omega_e \\approx 62{,}8$ V; con $Z = 10{,}5 + j\\,3{,}14$ Ω, la tensión de línea tiene ≈ 99 V de pico y $T_e \\approx -3{,}30$ N·m (negativo: generador). Ejecute con tStop = 0.2 s y dt = 20 µs.",
+          "code": "M1 = pmsm(a=a, b=b, c=c, shaft=s, theta=th, Rs=0.5, Ls=5e-3, lambda=0.1, p=4, J=100, B=0, w0=157.08)\nRA = resistor(p=a, n=n0, R=10)\nRB = resistor(p=b, n=n0, R=10)\nRC = resistor(p=c, n=n0, R=10)\nG1 = ground(p=n0)\nVM1 = voltmeter(p=a, n=b, v=vab)"
+        }
+      ],
+      "notes": [
+        "Sin los pines de campo, la excitación es fija: no hay forma de debilitar el flujo salvo por la corriente $i_d$ negativa del estator."
+      ]
+    },
+    "field": {
+      "type": "wfsm",
+      "label": "Campo externo (wfsm)",
+      "summary": "Rotor bobinado: devanado de campo en el eje d, con pines f y fn, resistencia $R_f$, autoinductancia $L_f$ e inductancia mutua de pico $M_{af}$ con cada fase. Puede sumar imanes (lambda > 0). Es el generador síncrono de las centrales, con AVR actuando sobre la tensión de campo.",
+      "ports": [
+        {
+          "id": "f",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Terminal positivo del devanado de campo (dibujado arriba). $v_f = v(f) - v(fn)$; la corriente de campo $i_f$ es positiva entrando por f. El campo está aislado del estator: necesita su propia referencia (por ejemplo fn a tierra).",
+          "example": "f=f"
+        },
+        {
+          "id": "fn",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Terminal negativo del devanado de campo.",
+          "example": "fn=0"
+        }
+      ],
+      "params": {
+        "lambda": {
+          "text": "Flujo de pico de imanes sumado al del campo (máquina híbrida). Opcional: 0 = sin imanes.",
+          "example": "0"
+        },
+        "Maf": {
+          "text": "Inductancia mutua de pico entre el campo y cada fase del estator: la fem de pico en vacío es $M_{af}\\, i_f\\, \\omega_e$. Debe satisfacer $1{,}5\\,M_{af}^2 < L_d\\,L_f$.",
+          "example": "0.1"
+        },
+        "Rf": {
+          "text": "Resistencia del devanado de campo. Mayor que 0. En régimen, $i_f = V_f/R_f$.",
+          "example": "40"
+        },
+        "Lf": {
+          "text": "Autoinductancia del devanado de campo. Mayor que 0. La constante de tiempo del campo en vacío es $L_f/R_f$.",
+          "example": "4"
+        }
+      },
+      "equations": [
+        {
+          "tex": "\\lambda_{ef} = \\lambda + M_{af}\\, i_f, \\qquad \\psi_f = L_f\\, i_f + \\frac{3}{2}\\, M_{af}\\, i_d",
+          "text": "El flujo de excitación visto por el estator pasa a ser $\\lambda_{ef}$ (imán más campo); $\\psi_f$ es el flujo concatenado del campo, que incluye la reacción de armadura de eje d."
+        },
+        {
+          "tex": "e_k = -\\lambda_{ef}\\,\\omega_e\\,\\sin(\\theta_e - \\varphi_k) + M_{af}\\,\\frac{di_f}{dt}\\,\\cos(\\theta_e - \\varphi_k)",
+          "text": "Fem de cada fase del estator: la parte rotacional y la de transformación (variación de la corriente de campo). Las ecuaciones dq y el par son las de la máquina de imanes con $\\lambda \\to \\lambda_{ef}$."
+        },
+        {
+          "tex": "v_f = R_f\\, i_f + L_f\\,\\frac{di_f}{dt} + e_f, \\qquad e_f = \\frac{3}{2}\\, M_{af}\\,\\frac{di_d}{dt}",
+          "text": "Circuito de campo, montado como $R_f$, $L_f$ y fuente $e_f$ en serie entre f y fn. Las derivadas $di_f/dt$ y $di_d/dt$ son diferencias hacia atrás de las corrientes al final de los dos últimos pasos (retardo de un paso); en régimen senoidal equilibrado $i_d$ es constante y $e_f = 0$. $i_f(0) = 0$."
+        },
+        {
+          "tex": "T_e = \\frac{3}{2}\\, p\\left[(\\lambda + M_{af}\\, i_f)\\, i_q + (L_d - L_q)\\, i_d\\, i_q\\right]",
+          "text": "Par con la corriente de campo al final del paso."
+        },
+        {
+          "tex": "\\kappa^2 = \\frac{1{,}5\\, M_{af}^2}{L_d\\, L_f} < 1",
+          "text": "Condición física (matriz de inductancias definida positiva) y de estabilidad del acoplamiento explícito entre estator y campo, exigida en la compilación: la recurrencia tiene raíces $\\pm\\kappa$, estable para cualquier $\\Delta t$, pero pierde precisión cuando $\\kappa \\to 1$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Generador en vacío con campo en tensión continua",
+          "text": "Eje a 188.5 rad/s (p = 2, 60 Hz) y campo a 192 V: $i_f = 192/40 = 4{,}8$ A (constante de tiempo $L_f/R_f = 0{,}1$ s) y tensión de línea de pico $\\sqrt{3}\\,M_{af}\\, i_f\\,\\omega_e \\approx 313$ V. Las resistencias de 1 MΩ solo dan referencia al estator en vacío. Ejecute con tStop = 1 s y dt = 100 µs.",
+          "code": "V1 = vdc(p=fp, n=0, V=192)\nAF = ammeter(p=fp, n=f, i=ifd)\nM1 = wfsm(a=a, b=b, c=c, shaft=s, f=f, fn=0, Rs=0.1, Ls=0.0128, Maf=0.1, Rf=40, Lf=4, p=2, J=1e4, B=0, w0=188.5)\nRA = resistor(p=a, n=n0, R=1e6)\nRB = resistor(p=b, n=n0, R=1e6)\nRC = resistor(p=c, n=n0, R=1e6)\nG1 = ground(p=n0)\nVM1 = voltmeter(p=a, n=b, v=vab)"
+        }
+      ],
+      "notes": [
+        "Los valores deben satisfacer $1{,}5\\,M_{af}^2 < L_d\\,L_f$; de lo contrario la simulación se detiene con el error «inductancias incoherentes». Los predeterminados del inspector (Ls = 5 mH, Maf = 0.08 H, Lf = 3 H) lo satisfacen. Al aumentar Maf, verifique la condición.",
+        "Sin devanados amortiguadores en el rotor.",
+        "El devanado de campo también recibe la resistencia numérica en paralelo de 1 MΩ."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "Rs": {
+        "text": "Resistencia de cada fase del estator. Mayor que 0.",
+        "example": "0.5"
+      },
+      "Ls": {
+        "text": "Inductancia síncrona por fase (vista desde el terminal con rotor liso). Se usa como $L_d$ y $L_q$ cuando estos valen 0. Atención: en el motor de inducción Ls es solo la dispersión; aquí es la inductancia de fase completa.",
+        "example": "5e-3"
+      },
+      "p": {
+        "text": "Número de pares de polos, entero ≥ 1. $\\omega_e = p\\,\\omega_m$: a 60 Hz, p = 2 gira a 188.5 rad/s (1800 rpm).",
+        "example": "4"
+      },
+      "theta0": {
+        "text": "Ángulo eléctrico inicial del rotor $\\theta_e(0)$, en grados (la máquina lo convierte a rad). 0 = eje d sobre la fase a.",
+        "example": "0"
+      },
+      "J": {
+        "text": "Momento de inercia del rotor. Mayor que 0 (es el capacitor de la red mecánica). Un valor muy grande mantiene la velocidad prácticamente constante.",
+        "example": "0.01"
+      },
+      "B": {
+        "text": "Coeficiente de fricción viscosa: par de pérdida $B\\,\\omega_m$. 0 = sin fricción.",
+        "example": "1e-3"
+      },
+      "w0": {
+        "text": "Velocidad mecánica inicial del eje $\\omega_m(0)$.",
+        "example": "157.08"
+      },
+      "Ld": {
+        "text": "Inductancia de eje d. 0 = usa Ls. Si solo se da uno entre Ld y Lq, el otro vale Ls. $L_d \\ne L_q$ activa la saliencia y el par de reluctancia.",
+        "example": "16e-3"
+      },
+      "Lq": {
+        "text": "Inductancia de eje q. 0 = usa Ls.",
+        "example": "4e-3"
+      },
+      "Rc": {
+        "text": "Resistencia de pérdidas en el hierro por fase, entre el nodo después de Rs y el neutro interno. 0 = sin pérdidas en el hierro. Con Rc > 0 el simulador registra `<id>.Pfe`. Constante: no depende de la frecuencia ni del flujo.",
+        "example": "500"
+      }
+    },
+    "equations": [
+      {
+        "tex": "\\theta_e(t_k + h) = \\theta_e(t_k) + p\\,\\omega_m\\, h \\pmod{2\\pi}, \\qquad \\theta_e(0) = \\frac{\\pi}{180}\\,\\theta_0, \\qquad \\omega_e = p\\,\\omega_m",
+        "text": "El ángulo eléctrico es un estado de la máquina, avanzado una vez por paso eléctrico $h = \\Delta t$ con la velocidad vigente del eje y mantenido en $[0, 2\\pi)$."
+      },
+      {
+        "tex": "i_d = \\frac{2}{3}\\sum_{k} i_k\\cos(\\theta_e - \\varphi_k), \\qquad i_q = -\\frac{2}{3}\\sum_{k} i_k\\sin(\\theta_e - \\varphi_k), \\qquad \\varphi = \\left(0,\\ \\tfrac{2\\pi}{3},\\ -\\tfrac{2\\pi}{3}\\right)",
+        "text": "Transformación de Park invariante en amplitud, con el eje d en el flujo del imán (o del campo), la misma del bloque abc2dq con las opciones predeterminadas (amplitud, eje d en la fase a en $\\theta = 0$, q adelantado 90°): conecte el pin theta a la entrada theta de ese bloque para ver $i_d$ y $i_q$. $k$ recorre las fases a, b, c."
+      },
+      {
+        "tex": "\\psi_d = L_d\\, i_d + \\lambda, \\quad \\psi_q = L_q\\, i_q, \\qquad v_d = R_s i_d + \\frac{d\\psi_d}{dt} - \\omega_e\\psi_q, \\quad v_q = R_s i_q + \\frac{d\\psi_q}{dt} + \\omega_e\\psi_d",
+        "text": "Modelo dq equivalente (en wfsm, reemplace $\\lambda$ por $\\lambda_{ef}$). El motor no resuelve estas ecuaciones en dq: trabaja en las fases, como muestran las ecuaciones siguientes."
+      },
+      {
+        "tex": "T_e = \\frac{3}{2}\\, p\\left[\\lambda\\, i_q + (L_d - L_q)\\, i_d\\, i_q\\right]",
+        "text": "Par electromagnético: término del imán más el par de reluctancia. Calculado con las corrientes y el ángulo al final del paso eléctrico."
+      },
+      {
+        "tex": "L_0 = \\frac{L_d + L_q}{2}, \\quad \\Delta L = \\frac{L_d - L_q}{2}, \\qquad e_{sal} = \\Delta L\\,\\mathrm{e}^{j2\\theta_e}\\left[\\, j\\,2\\omega_e\\,\\bar{i} + \\frac{d\\bar{i}}{dt} \\right], \\qquad \\frac{di}{dt} \\approx \\frac{i_k - i_{k-1}}{h}",
+        "text": "Saliencia («tensión detrás de la inductancia media»): la red usa la inductancia constante $L_0$ por fase, y la parte que varía con el ángulo entra como fuente de tensión $e_{sal}$ (en αβ, $i = i_\\alpha + j i_\\beta$ y $\\bar{i}$ el par), sumada a la fem del imán. Se calcula con las corrientes del final de los pasos anteriores (retardo de un paso). La fem del imán y $e_{sal}$ usan el ángulo del medio del paso, $\\theta_e + \\omega_e h/2$."
+      },
+      {
+        "tex": "h < \\frac{R_s}{2\\, L_0\\, \\omega_e^2\\, r^2}, \\qquad r = \\frac{\\Delta L}{L_0}",
+        "text": "Límite aproximado de estabilidad de la saliencia explícita (sin límite con $L_d = L_q$). Por ejemplo, $R_s = 0{,}5$ Ω, $L_d = 16$ mH, $L_q = 4$ mH a 200 Hz da $4{,}4\\cdot 10^{-5}$ s; para máquinas típicas el límite queda por encima de los pasos usados con inversores."
+      },
+      {
+        "tex": "R_c > 0:\\quad i_k = i_{m,k} + \\frac{v_{G,k}}{R_c}, \\qquad P_{fe} = \\sum_k \\frac{v_{G,k}^2}{R_c}",
+        "text": "Pérdidas en el hierro: $R_c$ entre el nodo G (después de $R_s$) y el neutro, en paralelo con la rama $L_0$ + fem. El flujo, el par y $e_{sal}$ usan la corriente $i_m$ de la rama; $P_{fe}$ se graba como `<id>.Pfe`."
+      },
+      {
+        "tex": "J\\,\\frac{d\\omega_m}{dt} = T_e - B\\,\\omega_m + T_{ext}",
+        "text": "Ecuación del eje, resuelta en la red mecánica: J es un capacitor entre el eje y la referencia mecánica (carcasa), B una resistencia $1/B$ en paralelo y $T_e$ una fuente de corriente (par) que inyecta en el eje. $T_{ext}$ es la suma de los pares que aplican los otros elementos conectados al eje (una carga que frena entra con signo negativo, por ejemplo `shaft_torque` con $u < 0$)."
+      },
+      {
+        "tex": "\\bar T_e = \\frac{1}{N_m}\\sum_{j=1}^{N_m} T_e(t_{k+j}), \\qquad \\Delta t_m = N_m\\,\\Delta t, \\qquad e(t) = e\\big(x(t_k),\\ \\omega_m^{\\text{último}}\\big)\\ \\text{constante em}\\ [t_k,\\ t_k + \\Delta t]",
+        "text": "Acoplamiento entre dominios (modo explícito, el predeterminado). La parte eléctrica de la máquina es una rama R–L en serie con una fuente de tensión interna (la fuerza contraelectromotriz) por fase; en cada paso eléctrico $\\Delta t$ estas fuentes reciben el valor calculado con el estado al inicio del paso y con la última velocidad de la red mecánica, y permanecen constantes durante el paso (retardo de un paso). El par se calcula con las corrientes del final de cada paso eléctrico y la red mecánica avanza cada $N_m$ = «Diezmado mecánico» (mechDecimation, predeterminado 10) pasos con el par medio $\\bar T_e$; en ese intervalo la velocidad vista por la parte eléctrica se retiene. Cada red se discretiza de forma exacta (ZOH) con sus entradas retenidas."
+      }
+    ],
+    "notes": [
+      "El estátor es siempre una estrella con neutro interno aislado (sin pin de neutro); cada inductor interno recibe una resistencia numérica de 1 MΩ en paralelo y se ignora la secuencia cero.",
+      "Condiciones iniciales: corrientes cero, $\\theta_e(0)$ = theta0 y $\\omega_m(0)$ = w0.",
+      "Convención de motor: con el eje accionado desde afuera, $T_e\\,\\omega_m < 0$ indica generador y las corrientes que entran por los pines quedan en oposición a las tensiones.",
+      "Sin devanados amortiguadores: no hay par de arranque asíncrono (la máquina no arranca conectada directamente a la red) y, conectada a una fuente de tensión, las oscilaciones alrededor de la velocidad síncrona solo se amortiguan por $R_s$, B y la carga.",
+      "Modelo lineal con flujo senoidal: sin saturación (ni cruzada), sin armónicas de fem y con $L_d$, $L_q$, $M_{af}$ y Rc constantes.",
+      "En la compilación: Rs > 0, p entero > 0, Ld y Lq (o Ls) > 0, lambda finito, Rc ≥ 0, J > 0; en el campo externo también Rf > 0, Lf > 0 y $1{,}5\\,M_{af}^2 < L_d L_f$.",
+      "Retardo entre dominios: la fuerza contraelectromotriz usa la velocidad de la red mecánica, actualizada solo cada «Diezmado mecánico» (mechDecimation) pasos eléctricos, y el par entra al eje como el promedio de ese intervalo. En transitorios rápidos de velocidad, reduzca la decimación mecánica (1 = red mecánica en cada paso) y verifique la convergencia disminuyendo dt.",
+      "Con «Acoplamiento entre sistemas físicos» = trapezoidal predictivo (simulation physicalCoupling='predictive', experimental), el eje recibe el promedio de los pares al inicio y al final de cada paso, y la velocidad usada en la fem y en el avance del rotor se extrapola al medio del paso eléctrico.",
+      "Si otra inercia está en el mismo eje, el simulador añade a cada inercia una pequeña resistencia serie numérica $\\Delta t_m/J$ para que el lazo de capacitores (inercias en paralelo) no quede singular.",
+      "La máquina no tiene la opción de medida (measure): para tensiones y corrientes de fase use voltímetros y amperímetros en los cables; la velocidad y el par ya están disponibles como señales automáticas."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "induction_motor",
+    "dc_machine",
+    "shaft_torque",
+    "inertia",
+    "vsine"
+  ],
+  "todo": [
+    "docs/FAST-SIM.md sección 9 dice que solo el pmsm graba `<id>.theta`; el wfsm también lo graba, y las máquinas con Rc > 0 graban `<id>.Pfe`.",
+    "Revisar en el navegador el dibujo de los pines f y fn (arriba) y si las señales automáticas listadas como pines se entienden bien."
+  ]
+}

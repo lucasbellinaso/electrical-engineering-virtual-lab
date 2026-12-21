@@ -1,0 +1,48 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "ground",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Tierra (GND)",
+  "summary": "Referencia de potencial (0 V) del circuito eléctrico. Toda parte del circuito que no esté conectada galvánicamente a otra debe tener una referencia.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Punto de conexión. La red conectada a él pasa a ser el nodo de referencia, con $v = 0$.",
+      "example": "p=g (o simplemente use el nodo 0 en la netlist)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v_{\\text{rede}} = 0",
+      "text": "Todas las redes conectadas a una Tierra son el mismo nodo de referencia «0» del motor; los nombres 0, gnd y GND en la netlist también son ese nodo."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Varios símbolos de Tierra en el mismo diagrama son todos el mismo nodo: la Tierra no tiene nombre, y conectar dos Tierras equivale a un hilo entre ellas.",
+      "Si una región aislada del circuito no tiene referencia, la simulación se detiene con el error FASTSIM_MISSING_REFERENCE y el editor selecciona los componentes de la región. Conecte una Tierra a ella, o una resistencia alta (por ejemplo 100 MΩ) a tierra, lo que introduce una pequeña fuga explícita. No se inserta nada automáticamente.",
+      "Las fuentes de corriente ideales, los acoplamientos magnéticos (transformadores, inductores acoplados), los comandos y los medidores de tensión no proporcionan referencia: el secundario de un transformador necesita su propia Tierra.",
+      "Es la tierra eléctrica. Los dominios mecánico y térmico tienen sus propias referencias (mech_ground y thermal_ground)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Tierra en un nodo con nombre",
+      "text": "La Tierra G1 hace de la red g la referencia; es lo mismo que escribir n=0 en la fuente y en la resistencia.",
+      "code": "V1 = vdc(p=a, n=g, V=5)\nR1 = resistor(p=a, n=g, R=100, measure='vi')\nG1 = ground(p=g)"
+    }
+  ],
+  "seeAlso": [
+    "vdc",
+    "resistor",
+    "transformer"
+  ],
+  "todo": []
+}

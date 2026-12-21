@@ -1,0 +1,109 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "thd",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Armónicos y THD (thd)",
+  "summary": "Mide la amplitud de cada armónico de una frecuencia fundamental conocida y la distorsión armónica total (THD) en porcentaje de la fundamental. El elemento **Armónicos y THD** de la lista **Análisis ▾** escribe `thd(t, sinal, f1, N, ...)`, que dibuja las barras de los armónicos y escribe una tabla en la salida.",
+  "where": "Pestaña **Scripts** → subpestaña **Posprocesamiento (post)** → botón **Análisis ▾** → **Armónicos y THD**. Requiere una simulación temporal ya realizada.",
+  "keywords": [
+    "THD",
+    "armónicos",
+    "distorsión armónica",
+    "thd",
+    "fundamental",
+    "calidad de energía",
+    "rectificador",
+    "inversor",
+    "Análisis"
+  ],
+  "sections": [
+    {
+      "title": "Para qué sirve",
+      "text": "Responde a «¿cuánto se aparta esta señal de una senoide pura de frecuencia $f_1$?». A diferencia de la FFT, la función analiza un número entero de períodos de $f_1$ y calcula cada armónico exactamente en $k f_1$, sin fuga espectral. Por eso hay que indicar $f_1$.",
+      "items": [
+        "Distorsión de la corriente de entrada de un rectificador a diodos o a tiristores.",
+        "Calidad de la tensión de salida de un inversor después del filtro LC.",
+        "Efecto de cambiar la inductancia de un filtro en los armónicos 5.º y 7.º."
+      ]
+    },
+    {
+      "title": "Paso a paso en la interfaz",
+      "steps": [
+        "Grabe la señal (Sonda o Scope) y ejecute una simulación temporal lo bastante larga para alcanzar el régimen y tener aún algunos períodos completos de $f_1$.",
+        "En **Scripts** → **Posprocesamiento (post)**, haga clic en **Análisis ▾** → **Armónicos y THD**.",
+        "Elija la **Señal** y complete **Fundamental f1 (Hz)**, que es obligatoria (sin ella el formulario dice «Indique la frecuencia fundamental, mayor que cero.»).",
+        "Ajuste **Nº de armónicos** (empieza en 10) y **A partir de (s)** para omitir el transitorio.",
+        "Haga clic en **Insertar en el script**. El código queda como `thd(t, vout, 60, 10, 'tstart', 0.05);`.",
+        "Ejecute el post (▶ o una nueva simulación). La figura muestra las barras de los armónicos, con la THD y el número de períodos en el título; la salida de la consola recibe la THD, el DC y una tabla con orden, frecuencia, amplitud y % de la fundamental (encabezados en inglés: order, frequency, amplitude, % of fund.)."
+      ]
+    },
+    {
+      "title": "Qué hace cada campo",
+      "items": [
+        "**Señal**: una señal grabada en el vector de tiempo principal `t` (los nombres con caracteres especiales se convierten en `_`).",
+        "**Fundamental f1 (Hz)**: la frecuencia $f_1$ cuyos múltiplos se miden (60 o 50 Hz en una red, la frecuencia de referencia de un inversor). Debe ser la frecuencia real de la señal; vea las precauciones.",
+        "**Nº de armónicos** $N$: se calculan los armónicos de 1 a $N$, y la THD suma del 2.º al $N$-ésimo. El menú acepta enteros desde 2 (otro valor se convierte en 10); la función acepta de 1 a 200.",
+        "**A partir de (s)** → `'tstart'`: el tramo analizado empieza después de ese instante; vacío usa toda la señal.",
+        "Solo en el código: `'tend'` (fin del tramo; por defecto: fin de la simulación) y `'periods'` (cuántos períodos usar, contando hacia atrás desde el final). `thd(t, x, f1, 'tstart', 0.1)`, sin $N$, usa $N = 10$.",
+        "Con salidas, `[p, A, dc] = thd(...)` solo calcula y no dibuja: `p` es la THD en %, `A` un vector fila con las amplitudes de pico desde `A(1)` (fundamental) hasta `A(N)`, en la unidad de la señal, y `dc` la media del tramo."
+      ]
+    },
+    {
+      "title": "La matemática implementada",
+      "text": "El cálculo está en `assets/js/core/spectrum.js` (funciones `periodWindow`, `harmonics` y `thdPercent`), llamado por `thd` en `fn-analysis.js`.",
+      "equations": [
+        {
+          "tex": "t_a = \\max\\left(t_{\\text{start}},\\ t_1\\right), \\quad t_b = \\min\\left(t_{\\text{end}},\\ t_{\\text{fim}}\\right), \\quad p = \\left\\lfloor \\left(t_b - t_a\\right) f_1 \\right\\rfloor, \\quad \\text{trecho} = \\left[\\, t_b - \\frac{p}{f_1},\\ t_b \\,\\right]",
+          "text": "El tramo termina al final de la señal (o en `'tend'`) y usa el mayor entero $p$ de períodos $T_1 = 1/f_1$ que cabe después de `'tstart'`. Con `'periods'`, $p$ es el valor solicitado, que no puede superar lo que cabe."
+        },
+        {
+          "tex": "P = \\max\\left( \\left\\lceil \\frac{T_1}{\\Delta t_{\\min}} \\right\\rceil,\\ 4\\,(N+1) \\right), \\qquad M = p\\,P \\le 2^{20}, \\qquad x_i = x\\!\\left(t_b - p\\,T_1 + i\\,\\frac{T_1}{P}\\right),\\ i = 0,\\dots,M-1",
+          "text": "El tramo se remuestrea con $P$ puntos por período por interpolación lineal, donde $\\Delta t_{\\min}$ es el menor paso de la simulación. Si $p\\,P$ supera $2^{20}$, $P$ se reduce; con menos de $2N+2$ puntos por período, la función se detiene con error."
+        },
+        {
+          "tex": "A_k = \\frac{2}{M} \\left| \\sum_{i=0}^{M-1} x_i\\, e^{-j 2\\pi k\\, p\\, i / M} \\right|, \\qquad k = 1, \\dots, N",
+          "text": "Suma coherente: como $i/M$ por $p$ períodos es el tiempo en unidades de $T_1$, el exponente es $-j 2\\pi k f_1 t_i$. $A_k$ es la amplitud de pico del armónico $k$ (la fundamental es $A_1$). El valor eficaz de cada armónico es $A_k/\\sqrt{2}$."
+        },
+        {
+          "tex": "\\text{dc} = \\frac{1}{M}\\sum_{i=0}^{M-1} x_i",
+          "text": "Media del tramo (tercera salida y el DC escrito en la tabla)."
+        },
+        {
+          "tex": "\\text{THD} = 100\\,\\frac{\\sqrt{\\displaystyle\\sum_{k=2}^{N} A_k^2}}{A_1}\\ \\%, \\qquad \\%\\ \\text{da fundamental} = 100\\,\\frac{A_k}{A_1}",
+          "text": "THD referida a la fundamental (THD-F), limitada a los armónicos 2 a $N$. Da NaN si $A_1 = 0$. Como numerador y denominador usan la misma escala, da igual pico o eficaz. **A diferencia de `thd` de MATLAB**, que devuelve dBc; para convertir: $\\text{THD}_{\\text{dB}} = 20\\log_{10}\\left(\\text{THD}_{\\%}/100\\right)$."
+        }
+      ]
+    },
+    {
+      "title": "Ejemplo resuelto",
+      "text": "La primera señal tiene 10 V a 60 Hz y 2 V a 180 Hz: la THD esperada es $100 \\cdot 2/10 = 20\\ \\%$, y la tabla muestra $A_1 = 10{,}000$, $A_3 = 2{,}000$ y los demás armónicos prácticamente cero (THD = 19.9998 %, 3 períodos). La onda cuadrada de amplitud 1 tiene solo armónicos impares, $A_k = 4/(k\\pi)$: con $N = 10$ entran el 3.º, 5.º, 7.º y 9.º, y la THD es $100\\sqrt{1/9 + 1/25 + 1/49 + 1/81} \\approx 42{,}9\\ \\%$ (la función da 42.88 % y $A_1 = 1{,}2732 = 4/\\pi$). La última línea muestra el error de equivocarse en $f_1$: con 61 Hz en lugar de 60 Hz, la THD de la misma onda cuadrada baja a 32.6 %.",
+      "code": "ts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts);\n% Barras y tabla de los armónicos de 60 Hz, desde 0.05 s hasta el final (3 períodos)\nfigure;\nthd(ts, xs, 60, 10, 'tstart', 0.05);\n% Onda cuadrada: solo calcular\nqs = sign(sin(2*pi*60*ts));\n[p, A, dc] = thd(ts, qs, 60, 10);\nfprintf('onda quadrada: THD = %.2f %%, A1 = %.4f\\n', p, A(1));\n% Fundamental incorrecta (61 Hz): períodos no enteros, resultado erróneo\np61 = thd(ts, qs, 61, 10);\nfprintf('com f1 = 61 Hz: THD = %.1f %%\\n', p61);"
+    },
+    {
+      "title": "En su modelo",
+      "text": "Corriente `iL` de un rectificador en una red de 60 Hz, armónicos hasta el 25.º, ignorando los primeros 0.1 s. La segunda forma guarda los números en el workspace para usarlos después en el script.",
+      "code": "% Armónicos y THD de iL\nfigure;\nthd(t, iL, 60, 25, 'tstart', 0.1);\n[iL_thd, iL_h, iL_dc] = thd(t, iL, 60, 25, 'tstart', 0.1);\nfprintf('THD = %.2f %%, 5a = %.3g A, 7a = %.3g A\\n', iL_thd, iL_h(5), iL_h(7));"
+    },
+    {
+      "title": "Precauciones",
+      "notes": [
+        "$f_1$ debe ser la frecuencia real. Si la señal está en 59.5 Hz (generador, PLL, motor) e indica 60 Hz, el tramo no tiene períodos enteros y las amplitudes salen mal, como en el ejemplo de 61 Hz. Mídala antes con **Frecuencia de la señal** (`sigfreq`).",
+        "Debe caber al menos un período entero después de `'tstart'`. Con menos, el error es «el número de períodos debe ser un entero ≥ 1»; con `'periods'` mayor que lo que cabe, «la ventana tiene solo … período(s) completo(s)».",
+        "El tramo siempre termina al final de la simulación y usa todos los períodos enteros después del inicio elegido. Si el transitorio sigue ahí, entra en el cálculo: ajuste **A partir de (s)**.",
+        "Los armónicos por encima de $N$ no entran. En un convertidor conmutado, el rizado de conmutación suele estar muy por encima del orden 10: aumente $N$ (hasta 200) si le importa. Muchos períodos con $N$ grande pueden superar el límite de puntos y dar «demasiados períodos o armónicos para el límite de puntos; reduzca periods o N».",
+        "El remuestreo es lineal y no crea información: el paso de la simulación debe resolver el mayor armónico solicitado, $N f_1 \\ll 1/(2\\,\\Delta t)$.",
+        "Es la THD hasta $N$ (THD-F). No incluye interarmónicos ni frecuencias que no son múltiplos de $f_1$. El medidor de armónicos (`harmonic_meter`) mide durante la simulación, en una ventana de 200 ms, y también tiene la THD total.",
+        "Cada análisis insertado desde el menú comienza con `figure;` y dibuja en una figura nueva. Si escribe a mano, ponga `figure;` antes de cada análisis que dibuje; si no, el segundo borra el primero."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "fft",
+    "sigfreq",
+    "winstats",
+    "harmonic_meter",
+    "rms_mean"
+  ]
+}

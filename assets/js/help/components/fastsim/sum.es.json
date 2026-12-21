@@ -1,0 +1,71 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sum",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Suma",
+  "summary": "Suma algebraica de señales: cada carácter de `signs` (+ o −) es una entrada. También suma los elementos de un único vector.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector",
+      "unit": "la misma para todas las entradas",
+      "text": "Una entrada por señal de `signs`, en orden: `u1` recibe la primera señal, `u2` la segunda y así sucesivamente (n = 1 a 16). Los anchos deben ser iguales o 1: una entrada escalar se suma a todos los elementos de un vector (broadcast).",
+      "example": "u1=ref, u2=med"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "escalar o vector (ancho común de las entradas); entero si todas las entradas son enteras o lógicas, complejo si alguna es compleja, en otro caso real",
+      "unit": "la de las entradas",
+      "text": "Resultado de la suma.",
+      "example": "y=e"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y = \\sum_{i=1}^{n} s_i\\,u_i, \\qquad s_i = \\begin{cases} +1, & \\text{caractere } i \\text{ de signs} = + \\\\ -1, & \\text{caractere } i = - \\end{cases}",
+      "text": "Modo «entradas» (`over` = ports): suma elemento a elemento; una entrada escalar entra en todos los elementos."
+    },
+    {
+      "tex": "y = s_1 \\sum_{j=1}^{w} u_j",
+      "text": "Modo «elementos» (`over` = elements): una única entrada vectorial de ancho $w$; la salida es escalar, la señal única de `signs` multiplicada por la suma de los elementos."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "signs": {
+        "text": "Señales, una por entrada (1 a 16 caracteres + o −). El número de caracteres define el número de pines. En el modelo de texto escríbalas entre comillas.",
+        "example": "+-+"
+      },
+      "over": "«Entradas» suma los pines entre sí; «elementos» usa un solo pin y suma los elementos del vector (exige una única señal en `signs`).",
+      "symbolStyle": "Topología del dibujo: círculo con 2 entradas (izquierda y abajo), círculo con entradas arriba y abajo, círculo con 3 entradas, caja Σ (4 o más entradas) o círculo Σ de una entrada vectorial (modo elementos). Elegir la topología ajusta el número de señales; cambiar `signs` elige la topología que admite las entradas."
+    },
+    "notes": [
+      "Sin estado y con paso directo: un lazo cerrado formado solo por bloques de paso directo se rechaza como lazo algebraico.",
+      "Anchos distintos de 1 y entre sí (por ejemplo 2 y 3) dan error de compilación.",
+      "Para la suma de señales complejas, las partes real e imaginaria se suman por separado."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Error de control",
+      "text": "Referencia menos medida: `signs='+-'` crea los pines u1 (+) y u2 (−).",
+      "code": "R1 = constant(y=ref, value=1)\nM1 = constant(y=med, value=0.8)\nSUM1 = sum(u1=ref, u2=med, y=e, signs='+-')"
+    },
+    {
+      "title": "Suma de los elementos de un vector",
+      "text": "Con `over='elements'`, la suma de las tres corrientes de fase sale en un escalar (componente de secuencia cero por 3).",
+      "code": "I1 = constant(y=iabc, value=[1 -0.5 -0.4])\nSUM1 = sum(u1=iabc, y=i0, signs='+', over='elements')"
+    }
+  ],
+  "seeAlso": [
+    "gain",
+    "product",
+    "constant"
+  ],
+  "todo": []
+}

@@ -1,0 +1,199 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "pv_generator",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Arreglo fotovoltaico (módulo o arreglo de módulos)",
+  "summary": "Módulo o arreglo fotovoltaico de $N_s$ módulos en serie y $N_p$ ramas en paralelo, con los mismos datos de catálogo y los mismos dos modelos de la aplicación de panel fotovoltaico: un diodo con ajuste De Soto o las ecuaciones IEC 62891 proporcionadas. El terminal $p$ (arriba) entrega corriente al circuito. La irradiancia y la temperatura de celda son parámetros o entradas de señal.",
+  "selector": {
+    "kind": "family",
+    "key": "conditions",
+    "note": "Menú «Tipo» del inspector: «G y T como parámetros» (tipo pv_generator) o «Entradas G y T» (tipo pv_generatorc). Cambiar convierte el componente y mantiene los cables de los dos primeros pines (p, n)."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo (arriba). El generador entrega la corriente $I$ que sale por $p$ y regresa por $n$ (convención de generador); la tensión es $V = v_p - v_n$.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo (abajo). Con la opción de medición `i` del inspector, la corriente medida va de p a n dentro del componente y por eso sale negativa cuando el panel genera.",
+      "example": "n=0"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "V = N_s\\, v, \\qquad I = N_p\\, i",
+      "text": "El arreglo tiene módulos idénticos, con la misma irradiancia y la misma temperatura de celda. Los arreglos desiguales (irradiancias, temperaturas o datos diferentes, ramas de tamaños distintos, sombreado parcial) se hacen con componentes independientes conectados por cables; los diodos de bypass (ánodo en $n$, cátodo en $p$) y de bloqueo (en serie con la rama) son el componente común `diode` y no forman parte del modelo. $v$ y $i$ son la tensión y la corriente de un módulo."
+    },
+    {
+      "tex": "P = V\\,I \\;>\\; 0 \\text{ gera}, \\qquad P<0 \\text{ absorve}",
+      "text": "Convención: la corriente positiva sale del terminal $p$ (+). El terminal es válido para cualquier tensión y corriente, sin limitar la corriente a cero por encima de $V_{oc}$ ni la tensión a cero por encima de $I_{sc}$: $V>V_{oc}$ es la corriente inversa (el módulo la absorbe, como el diodo de la unión) y $I>I_{sc}$ fuerza tensión inversa (también absorbe). La ruptura por avalancha no está modelada."
+    },
+    {
+      "tex": "I(V) = D(V_{oc}) - D(V), \\quad V > V_{oc}",
+      "text": "Modelo `iec` más allá de $V_{oc}$: **extensión de EEVL, no prevista en la norma**. $D$ es el diodo en oscuridad con $R_s$ finita (parámetros de referencia de $G=0$ del ajuste De Soto de los mismos datos). La corriente es continua en $V_{oc}$ y en $G\\to 0$, monótona en $V$; en $G$ solo donde $V_{oc}(G)$ es monótono (en IEC, $V_{oc}$ tiene un máximo cerca de 790 W/m² a 25 °C con los datos estándar, propiedad de la expresión de la norma), y la conductancia diferencial queda limitada por $1/R_s$. Dentro de $0\\le V\\le V_{oc}$ valen las ecuaciones IEC; por debajo de cero, $R_d$. Con $G=0$ el módulo es el diodo intrínseco (conduce en oscuridad)."
+    }
+  ],
+  "variations": {
+    "internal": {
+      "type": "pv_generator",
+      "label": "G y T en los parámetros (pv_generator)",
+      "summary": "La irradiancia $G$ y la temperatura de celda $T$ son parámetros (número o expresión de EEVL Scripts, evaluada después de `init`) y valen durante toda la simulación.",
+      "params": {
+        "G": {
+          "text": "Irradiancia efectiva en el plano del módulo, de 0 a 1400 W/m². Con 0 el panel se comporta como un diodo en oscuridad.",
+          "example": "1000"
+        },
+        "T": {
+          "text": "Temperatura de celda (no la del ambiente), de −40 a 100 °C.",
+          "example": "25"
+        }
+      },
+      "examples": [
+        {
+          "title": "Panel con carga resistiva",
+          "text": "Un módulo con los valores predeterminados, a 800 W/m² y 40 °C, alimentando 3 Ω. La tensión en régimen es el punto de cruce de la curva I-V con la recta $V/R$.",
+          "code": "PV1 = pv_generator(p=a, n=0, G=800, T=40)\nR1 = resistor(p=a, n=0, R=3)\nVM = voltmeter(p=a, v=va, grounded=1)"
+        }
+      ],
+      "notes": [
+        "G y T no cambian en el tiempo. Para una variación de irradiancia o de temperatura, use la variante con entradas."
+      ]
+    },
+    "inputs": {
+      "type": "pv_generatorc",
+      "label": "Entradas G y T (pv_generatorc)",
+      "summary": "La irradiancia y la temperatura de celda entran por dos pines de señal y pueden variar durante la simulación (nube que pasa, calentamiento del módulo).",
+      "ports": [
+        {
+          "id": "G",
+          "kind": "señal (entrada)",
+          "var": "escalar real",
+          "unit": "W/m²",
+          "text": "Irradiancia efectiva. Debe estar conectada a una fuente de señal. Los valores fuera de 0–1400 W/m² se limitan a ese rango.",
+          "example": "G=g"
+        },
+        {
+          "id": "T",
+          "kind": "señal (entrada)",
+          "var": "escalar real",
+          "unit": "°C",
+          "text": "Temperatura de celda. Debe estar conectada a una fuente de señal. Los valores fuera de −40–100 °C se limitan a ese rango.",
+          "example": "T=tc"
+        }
+      ],
+      "equations": [
+        {
+          "tex": "\\Delta G = 5\\ \\mathrm{W/m^2}, \\qquad \\Delta T = 0{,}5\\ ^\\circ\\mathrm{C}",
+          "text": "La curva $i(v)$ usada es la de las condiciones al inicio del paso, redondeadas al centro de una banda relativa de 0.5 % en G (0.05 W/m² cerca de cero, 3 W/m² en 600 W/m²) y de 0.2 °C en T. La curva de cada banda se calcula con el modelo exacto (sin interpolación) la primera vez que aparece la banda y queda en una caché limitada de 512 curvas. El redondeo causa un error de $P_{mp}$ por debajo de 0.35 % de 12 a 1400 W/m²."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Escalón de irradiancia",
+          "text": "La irradiancia cae de 1000 a 400 W/m² en 10 ms, con la temperatura fija en 25 °C.",
+          "code": "PV1 = pv_generatorc(p=a, n=0, G=g, T=tc)\nR1 = resistor(p=a, n=0, R=3)\nGS = step(y=g, t0=0.01, before=1000, after=400)\nTS = constant(y=tc, value=25)"
+        }
+      ],
+      "notes": [
+        "Las dos entradas son obligatorias: con un pin abierto la simulación no arranca.",
+        "El costo de la primera vez de cada banda es de unos 1.5 ms (De Soto) o 0.2 ms (IEC); después de eso la curva proviene de la caché."
+      ],
+      "params": {}
+    }
+  },
+  "common": {
+    "params": {
+      "pvModel": {
+        "text": "Modelo de la curva: `desoto` (un diodo, cinco parámetros ajustados a los puntos de catálogo y al coeficiente de tensión, con las correcciones de irradiancia y temperatura de De Soto) o `iec` (las ecuaciones de IEC 62891 proporcionadas, con factores de forma del catálogo; la identificación no declara conformidad con la norma).",
+        "example": "desoto"
+      },
+      "Voc": {
+        "text": "Tensión de circuito abierto de un módulo en STC (1000 W/m², 25 °C). Mayor que Vmp.",
+        "example": "49.5"
+      },
+      "Isc": {
+        "text": "Corriente de cortocircuito de un módulo en STC. Mayor que Imp.",
+        "example": "13.9"
+      },
+      "Vmp": {
+        "text": "Tensión en el punto de máxima potencia en STC, entre 0 y Voc.",
+        "example": "41.5"
+      },
+      "Imp": {
+        "text": "Corriente en el punto de máxima potencia en STC, entre 0 e Isc.",
+        "example": "13"
+      },
+      "alpha": {
+        "text": "Coeficiente de temperatura de la corriente de cortocircuito, en %/°C (de 0 a 1).",
+        "example": "0.045"
+      },
+      "beta": {
+        "text": "Coeficiente de temperatura de la tensión de circuito abierto, en %/°C (de −2 a 0).",
+        "example": "-0.275"
+      },
+      "cells": {
+        "text": "Número de celdas en serie del módulo (entero de 1 a 300). En los módulos de medias celdas use el número efectivo, la mitad del físico. Se usa solo en el modelo De Soto.",
+        "example": "72"
+      },
+      "Ns": {
+        "text": "Módulos en serie en el arreglo (entero de 1 a 100). Multiplica la tensión.",
+        "example": "1"
+      },
+      "Np": {
+        "text": "Ramas en paralelo en el arreglo (entero de 1 a 100). Multiplica la corriente.",
+        "example": "1"
+      },
+      "Rd": {
+        "text": "Resistencia usada solo en el modelo IEC, fuera del cuadrante generador: para $v \\le 0$, $i = I_{sc} - v/R_d$ (por encima de $V_{oc}$ vale la extensión del diodo en oscuridad descrita en las ecuaciones, sin parámetro nuevo). No existe en el modelo De Soto, donde la corriente inversa proviene de $R_{sh}$.",
+        "example": "1"
+      }
+    },
+    "equations": [
+      {
+        "tex": "i = I_L - I_o\\left(e^{(v + i R_s)/a} - 1\\right) - \\frac{v + i R_s}{R_{sh}}",
+        "text": "Modelo `desoto`, para un módulo. $I_L$, $I_o$, $a$, $R_s$ y $R_{sh}$ provienen de un ajuste no lineal (`fsolve` compartido) a los cuatro puntos de catálogo (cortocircuito, circuito abierto, máxima potencia y la condición de $dP/dV = 0$) y al coeficiente de tensión. El ajuste se hace una vez, al construir el modelo, y falla con un mensaje para datos inconsistentes."
+      },
+      {
+        "tex": "I_L = \\frac{G}{1000}\\left[I_{L,ref} + \\alpha_I (T - 25)\\right],\\quad a = a_{ref}\\frac{T_K}{298{,}15},\\quad R_{sh} = \\frac{R_{sh,ref}}{G/1000}",
+        "text": "Correcciones de De Soto (las mismas de `pvlib.pvsystem.calcparams_desoto`). $I_o$ crece con $T_K^3$ y con la variación de la banda prohibida del silicio. Con $G = 0$ a $R_{sh}$ se limita (G mínimo de 1 W/m²) y el panel es un diodo en oscuridad."
+      },
+      {
+        "tex": "i = I_{sc} + I_o - I_o\\, e^{\\,v/(V_s\\, c_{aq})},\\qquad v \\le 0:\\ i = I_{sc} - v/R_d",
+        "text": "Modelo `iec`, para un módulo. $I_{sc}$, $V_s$ y $I_o$ dependen de $G$ y $T$ mediante las expresiones proporcionadas (coeficientes `alpha` y `beta`), y $c_{aq}$ proviene de los factores de forma de tensión y de corriente del catálogo. Es un ajuste empírico: no garantiza reproducir exactamente los valores de STC."
+      },
+      {
+        "tex": "i_{abs}(v) = -N_p\\, i\\!\\left(v/N_s\\right)",
+        "text": "Implementación: el panel es un resistor no lineal, lineal por tramos, cuya corriente absorbida es $-I$, tabulada en 480 puntos uniformes de 0 a $1{,}25\\,V_{oc}$ (el mayor $V_{oc}$ posible, en 1400 W/m² y −40 °C) más cuatro puntos negativos; fuera de la tabla la curva se extrapola linealmente. Donde la corriente absorbida supera 3 veces la corriente de cortocircuito máxima, la exponencial del diodo deja de seguirse y la curva continúa en línea recta con la pendiente del último tramo (nunca horizontal, lo que haría oscilar la solución). Se suma una conductancia mínima de $10^{-9}$ S."
+      }
+    ],
+    "notes": [
+      "La curva de cada condición es la misma de la aplicación de panel fotovoltaico (`assets/js/core/photovoltaic.js`), calculada para cualquier tensión: el convertidor puede forzar tensión inversa o por encima de $V_{oc}$.",
+      "Fuera del cuadrante generador la curva es solo indicativa. El modelo `desoto` no tiene ruptura inversa: la corriente crece como $I_{sc} + |V|/R_{sh}$, por lo que un módulo sombreado en una serie forzada por encima de su corriente de cortocircuito llega a cientos de voltios negativos. El modelo `iec` usa $R_d$ (1 Ω por defecto).",
+      "No hay diodo de bypass dentro del componente, como en la aplicación. Para sombreado, conecte un componente `diode` en antiparalelo con cada módulo (ánodo en n, cátodo en p): el módulo sombreado queda fijado en unos −0.7 V.",
+      "Los valores predeterminados son un ejemplo ilustrativo de un módulo de 72 celdas y unos 540 W, no datos de un producto."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "idc",
+    "diode",
+    "dc_machine"
+  ],
+  "todo": [
+    "Verificar en el navegador el dibujo del símbolo (rectángulo con triángulo hacia abajo; pines G y T en el lado izquierdo) y la posición del «+».",
+    "Sin referencias verificadas en esta página: las del modelo están en docs/PHOTOVOLTAIC.md."
+  ],
+  "apps": [
+    "photovoltaic"
+  ]
+}

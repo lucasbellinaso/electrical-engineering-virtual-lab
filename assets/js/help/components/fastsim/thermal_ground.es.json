@@ -1,0 +1,53 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thermal_ground",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Referencia térmica (0 °C)",
+  "summary": "Nodo de referencia de la red térmica, fijo en 0 °C. No es la temperatura ambiente: el ambiente entra mediante una «Temperatura ambiente» o mediante el «Disipador».",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nodo térmico (temperatura)",
+      "unit": "°C",
+      "text": "Punto de conexión. La red conectada a él pasa a ser el nodo de referencia térmico, con $T = 0$ °C.",
+      "example": "p=tg (o use el nodo 0 en la netlist)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T_{\\text{rede}} = 0\\ ^{\\circ}\\mathrm{C}",
+      "text": "Todas las redes conectadas a una Referencia térmica se convierten en el nodo «0» de la red térmica. Las temperaturas del simulador se miden desde ese nodo, en °C; las diferencias de temperatura (en K) son iguales a las diferencias en °C."
+    },
+    {
+      "tex": "T = 0 \\quad\\Rightarrow\\quad \\text{(analogia)}\\ v = 0",
+      "text": "En la analogía térmica (temperatura ↔ tensión, potencia ↔ corriente) es el equivalente de la Tierra eléctrica. La red térmica es independiente de la eléctrica: el nodo 0 térmico no se conecta a la tierra eléctrica."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Error común: conectar una resistencia térmica a esta referencia creyendo que es el aire ambiente. Esto fija el lado frío en 0 °C. Para un ambiente a 25 °C use «Temperatura ambiente» (T = 25) o el «Disipador» (Tamb).",
+      "Toda red térmica necesita una referencia: algún elemento conectado al nodo de 0 °C (Referencia térmica, Temperatura ambiente, Capacitancia térmica, Disipador, o un terminal conectado a `0`). Sin ella, la compilación se detiene con «rede térmica sem referência (use thermal_ground/ambient)».",
+      "Varios símbolos de Referencia térmica en el mismo diagrama son el mismo nodo. En la netlist del modelo de texto, conectar un pin térmico a `0` tiene el mismo efecto.",
+      "Una red solo con flujos y resistencias (sin capacitancia) también necesita referencia; las capacitancias térmicas, el Disipador y la Temperatura ambiente ya se conectan internamente al nodo 0 y bastan como referencia."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Fuente de calor sobre resistencia térmica",
+      "text": "10 W a través de 2 K/W hasta la referencia: el nodo j queda en $10 \\cdot 2 = 20$ °C por encima de 0 °C. La señal `TS1` registra 20.",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=tg, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=tg, R=2)\nTG1 = thermal_ground(p=tg)\nTS1 = temp_sensor(p=j, T=tj)"
+    }
+  ],
+  "seeAlso": [
+    "ambient",
+    "thermal_resistor",
+    "heatsink",
+    "ground"
+  ],
+  "todo": []
+}

@@ -1,0 +1,60 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "idc",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "DC current source",
+  "summary": "Ideal constant current source: forces current $I$ through it from p to n (direction of the arrow), regardless of the voltage.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal where the arrow starts: current $I$ enters the source through p (leaves the external circuit at this node).",
+      "example": "p=0"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal toward which the arrow points: current $I$ leaves the source through n and enters the external circuit.",
+      "example": "n=a"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "i_{p \\to n} = I",
+      "text": "Current through the source from p to n. The voltage $v_p - v_n$ is the one imposed by the circuit. In the nodal matrix the source is a current injection: $-I$ at node p and $+I$ at node n."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "I": {
+        "text": "Current value (can be negative, which reverses the direction). Number or expression / variable from the initialization script.",
+        "example": "2"
+      },
+      "measure": "Measurement recorded in the Workspace without changing the diagram: «v» records the voltage $v_p - v_n$ as `V_<id>`; «i» inserts an ammeter in series at terminal p and records the current through the source from p to n as `I_<id>`; «vi» records both."
+    },
+    "notes": [
+      "An ideal current source does not fix the potential difference: it provides no reference. Each region of the circuit still needs a ground.",
+      "A current source in series with an inductor or with another current source makes the network singular (FASTSIM_SINGULAR); with a floating terminal, the node has no reference (FASTSIM_MISSING_REFERENCE). Provide a path for the current (for example, a resistor in parallel or rpar on the inductor)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Current injected into a resistor",
+      "text": "With p at ground and n at node a, the 2 A enter node a and the 10 Ω resistor has $v_a = +20$ V. The «v» measurement of the source records `V_I1` = $v_p - v_n$ = −20 V.",
+      "code": "I1 = idc(p=0, n=a, I=2, measure='vi')\nR1 = resistor(p=a, n=0, R=10, measure='v')"
+    }
+  ],
+  "seeAlso": [
+    "vdc",
+    "isine",
+    "ground"
+  ],
+  "todo": []
+}

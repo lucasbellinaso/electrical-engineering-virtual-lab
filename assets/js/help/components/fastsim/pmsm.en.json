@@ -1,0 +1,303 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "pmsm",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Synchronous machine (permanent magnets or external field)",
+  "summary": "Three-phase synchronous machine with round rotor or salient poles ($L_d \\ne L_q$), in phase coordinates with the rotor electrical angle as a state, and its own mechanical shaft (J, B). The “Type” menu chooses the excitation: internal permanent magnets (pmsm) or external field winding with its own pins (wfsm). Iron losses (Rc) are optional.",
+  "selector": {
+    "kind": "family",
+    "key": "excitation",
+    "note": "“Type” menu of the inspector: “Permanent magnets (internal)” (pmsm type) or “External field (excitation winding)” (wfsm type). Switching converts the component and keeps the wires of the first five pins (a, b, c, shaft, theta)."
+  },
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Stator phase a terminal. The stator is a star with an isolated internal neutral (no pin): the phase voltage is $v_a = v(a) - v_n$, with $v_n$ the internal neutral. Motor convention: current $i_a$ is positive entering through the pin.",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Stator phase b terminal. The stator is a star with an isolated internal neutral (no pin): the phase voltage is $v_b = v(b) - v_n$, with $v_n$ the internal neutral. Motor convention: current $i_b$ is positive entering through the pin.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Stator phase c terminal. The stator is a star with an isolated internal neutral (no pin): the phase voltage is $v_c = v(c) - v_n$, with $v_n$ the internal neutral. Motor convention: current $i_c$ is positive entering through the pin.",
+      "example": "c=c"
+    },
+    {
+      "id": "shaft",
+      "kind": "mechanical",
+      "var": "rotational mechanical node (angular velocity)",
+      "unit": "rad/s (the torque passing through the pin is in N·m)",
+      "text": "Shaft. The «potential» of the mechanical node is the mechanical angular velocity $\\omega_m$ relative to the stationary housing. The machine injects into this node the electromagnetic torque $T_e$ (positive accelerates in the positive direction); the machine's own inertia J and friction B are already connected between the shaft and the mechanical reference, so the pin may carry only the load (torque source, inertia, friction, speed meter, another machine).",
+      "example": "shaft=s"
+    },
+    {
+      "id": "theta",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "rad (electrical angle, in [0, 2π))",
+      "text": "Electrical angle of the rotor $\\theta_e$, with the d axis aligned to the magnet (or field) flux and $\\theta_e = 0$ with the d axis over phase a. It is the value at the end of the last electrical step. It serves as an ideal position sensor (resolver/encoder) for the Park transform of a vector control. The pin is optional: when unconnected, the angle is still recorded as `<id>.theta`. The mechanical angle advances $1/p$ of the electrical angle.",
+      "example": "theta=th"
+    },
+    {
+      "id": "<id>.w",
+      "kind": "signal (output)",
+      "var": "real scalar (automatic signal, no pin)",
+      "unit": "rad/s",
+      "text": "Mechanical speed of the shaft $\\omega_m$, recorded at every step of the mechanical network. It appears in the Workspace under the type «Automatic» (hidden until the Automatic box is checked) and, in the output script, as `<id>_w`.",
+      "example": "M1.w (in the output script: M1_w)"
+    },
+    {
+      "id": "<id>.Te",
+      "kind": "signal (output)",
+      "var": "real scalar (automatic signal, no pin)",
+      "unit": "N·m",
+      "text": "Electromagnetic torque $T_e$ at the end of the last electrical step (motor convention: positive accelerates the shaft in the positive direction). Workspace «Automatic»; in the output script, `<id>_Te`.",
+      "example": "M1.Te (in the output script: M1_Te)"
+    },
+    {
+      "id": "<id>.theta",
+      "kind": "signal (output)",
+      "var": "real scalar (automatic signal, no pin)",
+      "unit": "rad",
+      "text": "Electrical angle $\\theta_e$ (the same as the theta pin), recorded even with the pin unconnected. Workspace «Automatic»; in the output script, `<id>_theta`.",
+      "example": "M1.theta"
+    },
+    {
+      "id": "<id>.Pfe",
+      "kind": "signal (output)",
+      "var": "real scalar (automatic signal, no pin)",
+      "unit": "W",
+      "text": "Only with Rc > 0: instantaneous power dissipated in the iron-loss resistances, $P_{fe} = \\sum_k v_{G,k}^2/R_c$. Workspace «Automatic»; in the output script, `<id>_Pfe`.",
+      "example": "M1.Pfe"
+    }
+  ],
+  "equations": [],
+  "variations": {
+    "magnets": {
+      "type": "pmsm",
+      "label": "Permanent magnets (pmsm)",
+      "summary": "Excitation by magnets on the rotor, with peak flux linkage $\\lambda$ per phase. No field pins: only stator, shaft and angle.",
+      "params": {
+        "lambda": {
+          "text": "Peak flux linkage of the magnets per phase: with the rotor turning, the peak phase emf is $\\lambda\\,\\omega_e$ and the torque constant is $1{,}5\\,p\\,\\lambda$ (N·m per A of $i_q$). Required; 0 leaves only the reluctance torque (requires $L_d \\ne L_q$ for torque to exist).",
+          "example": "0.1"
+        }
+      },
+      "equations": [
+        {
+          "tex": "v_k = R_s\\, i_k + L_s\\,\\frac{di_k}{dt} + e_k, \\qquad e_k = -\\lambda\\,\\omega_e\\,\\sin(\\theta_e - \\varphi_k)",
+          "text": "Round rotor ($L_d = L_q = L_s$): in each phase the network sees $R_s$, $L_s$ and the magnet emf in series, from the pin to the internal neutral. It is the derivative of the magnet flux in the phase, $\\lambda\\cos(\\theta_e - \\varphi_k)$."
+        },
+        {
+          "tex": "T_e = \\frac{3}{2}\\, p\\, \\lambda\\, i_q \\qquad (L_d = L_q)",
+          "text": "With a round rotor the torque depends only on $i_q$; the converted power is $\\sum_k e_k i_k = T_e\\,\\omega_m$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Magnet generator with resistive load",
+          "text": "Shaft at almost constant speed (large J and w0 = 157.08 rad/s; with p = 4, 100 Hz) and a 10 Ω load per phase in star. The peak emf is $\\lambda\\,\\omega_e \\approx 62{,}8$ V; with $Z = 10{,}5 + j\\,3{,}14$ Ω, the line voltage has ≈ 99 V peak and $T_e \\approx -3{,}30$ N·m (negative: generator). Run with tStop = 0.2 s and dt = 20 µs.",
+          "code": "M1 = pmsm(a=a, b=b, c=c, shaft=s, theta=th, Rs=0.5, Ls=5e-3, lambda=0.1, p=4, J=100, B=0, w0=157.08)\nRA = resistor(p=a, n=n0, R=10)\nRB = resistor(p=b, n=n0, R=10)\nRC = resistor(p=c, n=n0, R=10)\nG1 = ground(p=n0)\nVM1 = voltmeter(p=a, n=b, v=vab)"
+        }
+      ],
+      "notes": [
+        "Without the field pins, the excitation is fixed: the flux cannot be weakened except by the negative stator current $i_d$."
+      ]
+    },
+    "field": {
+      "type": "wfsm",
+      "label": "External field (wfsm)",
+      "summary": "Wound rotor: field winding on the d axis, with pins f and fn, resistance $R_f$, self-inductance $L_f$ and peak mutual inductance $M_{af}$ with each phase. It may add magnets (lambda > 0). It is the synchronous generator of power plants, with an AVR acting on the field voltage.",
+      "ports": [
+        {
+          "id": "f",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Positive terminal of the field winding (drawn at the top). $v_f = v(f) - v(fn)$; the field current $i_f$ is positive entering through f. The field is isolated from the stator: it needs its own reference (for example fn to ground).",
+          "example": "f=f"
+        },
+        {
+          "id": "fn",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Negative terminal of the field winding.",
+          "example": "fn=0"
+        }
+      ],
+      "params": {
+        "lambda": {
+          "text": "Peak magnet flux added to that of the field (hybrid machine). Optional: 0 = no magnets.",
+          "example": "0"
+        },
+        "Maf": {
+          "text": "Peak mutual inductance between the field and each stator phase: the peak no-load emf is $M_{af}\\, i_f\\, \\omega_e$. Must satisfy $1{,}5\\,M_{af}^2 < L_d\\,L_f$.",
+          "example": "0.1"
+        },
+        "Rf": {
+          "text": "Resistance of the field winding. Greater than 0. In steady state, $i_f = V_f/R_f$.",
+          "example": "40"
+        },
+        "Lf": {
+          "text": "Self-inductance of the field winding. Greater than 0. The no-load field time constant is $L_f/R_f$.",
+          "example": "4"
+        }
+      },
+      "equations": [
+        {
+          "tex": "\\lambda_{ef} = \\lambda + M_{af}\\, i_f, \\qquad \\psi_f = L_f\\, i_f + \\frac{3}{2}\\, M_{af}\\, i_d",
+          "text": "The excitation flux seen by the stator becomes $\\lambda_{ef}$ (magnet plus field); $\\psi_f$ is the field's flux linkage, which includes the d-axis armature reaction."
+        },
+        {
+          "tex": "e_k = -\\lambda_{ef}\\,\\omega_e\\,\\sin(\\theta_e - \\varphi_k) + M_{af}\\,\\frac{di_f}{dt}\\,\\cos(\\theta_e - \\varphi_k)",
+          "text": "Emf of each stator phase: the rotational and the transformer part (variation of the field current). The dq equations and the torque are those of the magnet machine with $\\lambda \\to \\lambda_{ef}$."
+        },
+        {
+          "tex": "v_f = R_f\\, i_f + L_f\\,\\frac{di_f}{dt} + e_f, \\qquad e_f = \\frac{3}{2}\\, M_{af}\\,\\frac{di_d}{dt}",
+          "text": "Field circuit, built as $R_f$, $L_f$ and source $e_f$ in series between f and fn. The derivatives $di_f/dt$ and $di_d/dt$ are backward differences of the currents at the end of the last two steps (one-step delay); in balanced sinusoidal steady state $i_d$ is constant and $e_f = 0$. $i_f(0) = 0$."
+        },
+        {
+          "tex": "T_e = \\frac{3}{2}\\, p\\left[(\\lambda + M_{af}\\, i_f)\\, i_q + (L_d - L_q)\\, i_d\\, i_q\\right]",
+          "text": "Torque with the field current at the end of the step."
+        },
+        {
+          "tex": "\\kappa^2 = \\frac{1{,}5\\, M_{af}^2}{L_d\\, L_f} < 1",
+          "text": "Physical condition (positive-definite inductance matrix) and stability condition of the explicit coupling between stator and field, required at compilation: the recurrence has roots $\\pm\\kappa$, stable for any $\\Delta t$, but loses accuracy when $\\kappa \\to 1$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "No-load generator with DC field voltage",
+          "text": "Shaft at 188.5 rad/s (p = 2, 60 Hz) and field at 192 V: $i_f = 192/40 = 4{,}8$ A (time constant $L_f/R_f = 0{,}1$ s) and peak line voltage $\\sqrt{3}\\,M_{af}\\, i_f\\,\\omega_e \\approx 313$ V. The 1 MΩ resistors only provide a reference to the stator at no load. Run with tStop = 1 s and dt = 100 µs.",
+          "code": "V1 = vdc(p=fp, n=0, V=192)\nAF = ammeter(p=fp, n=f, i=ifd)\nM1 = wfsm(a=a, b=b, c=c, shaft=s, f=f, fn=0, Rs=0.1, Ls=0.0128, Maf=0.1, Rf=40, Lf=4, p=2, J=1e4, B=0, w0=188.5)\nRA = resistor(p=a, n=n0, R=1e6)\nRB = resistor(p=b, n=n0, R=1e6)\nRC = resistor(p=c, n=n0, R=1e6)\nG1 = ground(p=n0)\nVM1 = voltmeter(p=a, n=b, v=vab)"
+        }
+      ],
+      "notes": [
+        "The values must satisfy $1{,}5\\,M_{af}^2 < L_d\\,L_f$; otherwise the simulation stops with the error «inconsistent inductances». The inspector defaults (Ls = 5 mH, Maf = 0.08 H, Lf = 3 H) satisfy it. When increasing Maf, check the condition.",
+        "No damper windings on the rotor.",
+        "The field winding also receives the 1 MΩ numerical parallel resistance."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "Rs": {
+        "text": "Resistance of each stator phase. Greater than 0.",
+        "example": "0.5"
+      },
+      "Ls": {
+        "text": "Synchronous inductance per phase (as seen from the terminal with a round rotor). It is used as $L_d$ and $L_q$ when these are 0. Note: in the induction motor Ls is only the leakage; here it is the full phase inductance.",
+        "example": "5e-3"
+      },
+      "p": {
+        "text": "Number of pole pairs, integer ≥ 1. $\\omega_e = p\\,\\omega_m$: at 60 Hz, p = 2 rotates at 188.5 rad/s (1800 rpm).",
+        "example": "4"
+      },
+      "theta0": {
+        "text": "Initial electrical angle of the rotor $\\theta_e(0)$, in degrees (the machine converts it to rad). 0 = d axis over phase a.",
+        "example": "0"
+      },
+      "J": {
+        "text": "Rotor moment of inertia. Greater than 0 (it is the capacitor of the mechanical network). A very large value keeps the speed practically constant.",
+        "example": "0.01"
+      },
+      "B": {
+        "text": "Viscous friction coefficient: loss torque $B\\,\\omega_m$. 0 = no friction.",
+        "example": "1e-3"
+      },
+      "w0": {
+        "text": "Initial mechanical speed of the shaft $\\omega_m(0)$.",
+        "example": "157.08"
+      },
+      "Ld": {
+        "text": "d-axis inductance. 0 = uses Ls. If only one of Ld and Lq is given, the other equals Ls. $L_d \\ne L_q$ enables the saliency and the reluctance torque.",
+        "example": "16e-3"
+      },
+      "Lq": {
+        "text": "q-axis inductance. 0 = uses Ls.",
+        "example": "4e-3"
+      },
+      "Rc": {
+        "text": "Iron-loss resistance per phase, between the node after Rs and the internal neutral. 0 = no iron losses. With Rc > 0 the simulator records `<id>.Pfe`. Constant: it does not depend on frequency or flux.",
+        "example": "500"
+      }
+    },
+    "equations": [
+      {
+        "tex": "\\theta_e(t_k + h) = \\theta_e(t_k) + p\\,\\omega_m\\, h \\pmod{2\\pi}, \\qquad \\theta_e(0) = \\frac{\\pi}{180}\\,\\theta_0, \\qquad \\omega_e = p\\,\\omega_m",
+        "text": "The electrical angle is a state of the machine, advanced once per electrical step $h = \\Delta t$ with the current shaft speed and kept in $[0, 2\\pi)$."
+      },
+      {
+        "tex": "i_d = \\frac{2}{3}\\sum_{k} i_k\\cos(\\theta_e - \\varphi_k), \\qquad i_q = -\\frac{2}{3}\\sum_{k} i_k\\sin(\\theta_e - \\varphi_k), \\qquad \\varphi = \\left(0,\\ \\tfrac{2\\pi}{3},\\ -\\tfrac{2\\pi}{3}\\right)",
+        "text": "Park transform invariant in amplitude, with the d axis on the magnet (or field) flux, the same as the abc2dq block with the default options (amplitude, d axis on phase a at $\\theta = 0$, q leading by 90°): connect the theta pin to the theta input of that block to see $i_d$ and $i_q$. $k$ runs through phases a, b, c."
+      },
+      {
+        "tex": "\\psi_d = L_d\\, i_d + \\lambda, \\quad \\psi_q = L_q\\, i_q, \\qquad v_d = R_s i_d + \\frac{d\\psi_d}{dt} - \\omega_e\\psi_q, \\quad v_q = R_s i_q + \\frac{d\\psi_q}{dt} + \\omega_e\\psi_d",
+        "text": "Equivalent dq model (in wfsm, replace $\\lambda$ with $\\lambda_{ef}$). The motor does not solve these equations in dq: it works in the phases, as the following equations show."
+      },
+      {
+        "tex": "T_e = \\frac{3}{2}\\, p\\left[\\lambda\\, i_q + (L_d - L_q)\\, i_d\\, i_q\\right]",
+        "text": "Electromagnetic torque: magnet term plus reluctance torque. Calculated with the currents and the angle at the end of the electrical step."
+      },
+      {
+        "tex": "L_0 = \\frac{L_d + L_q}{2}, \\quad \\Delta L = \\frac{L_d - L_q}{2}, \\qquad e_{sal} = \\Delta L\\,\\mathrm{e}^{j2\\theta_e}\\left[\\, j\\,2\\omega_e\\,\\bar{i} + \\frac{d\\bar{i}}{dt} \\right], \\qquad \\frac{di}{dt} \\approx \\frac{i_k - i_{k-1}}{h}",
+        "text": "Saliency («voltage behind the average inductance»): the network uses the constant inductance $L_0$ per phase, and the part that varies with the angle enters as voltage source $e_{sal}$ (in αβ, $i = i_\\alpha + j i_\\beta$ and $\\bar{i}$ the torque), added to the magnet back-emf. It is calculated with the currents at the end of the previous steps (one-step delay). The magnet back-emf and $e_{sal}$ use the angle at the middle of the step, $\\theta_e + \\omega_e h/2$."
+      },
+      {
+        "tex": "h < \\frac{R_s}{2\\, L_0\\, \\omega_e^2\\, r^2}, \\qquad r = \\frac{\\Delta L}{L_0}",
+        "text": "Approximate stability limit of explicit saliency (no limit with $L_d = L_q$). For example, $R_s = 0{,}5$ Ω, $L_d = 16$ mH, $L_q = 4$ mH at 200 Hz gives $4{,}4\\cdot 10^{-5}$ s; for typical machines the limit lies above the steps used with inverters."
+      },
+      {
+        "tex": "R_c > 0:\\quad i_k = i_{m,k} + \\frac{v_{G,k}}{R_c}, \\qquad P_{fe} = \\sum_k \\frac{v_{G,k}^2}{R_c}",
+        "text": "Iron losses: $R_c$ between node G (after $R_s$) and neutral, in parallel with branch $L_0$ + emf. Flux, torque and $e_{sal}$ use the branch current $i_m$; $P_{fe}$ is recorded as `<id>.Pfe`."
+      },
+      {
+        "tex": "J\\,\\frac{d\\omega_m}{dt} = T_e - B\\,\\omega_m + T_{ext}",
+        "text": "Shaft equation, solved in the mechanical network: J is a capacitor between the shaft and the mechanical reference (housing), B a resistance $1/B$ in parallel and $T_e$ a current source (torque) injecting into the shaft. $T_{ext}$ is the sum of the torques that the other elements connected to the shaft apply (a braking load enters with a negative sign, for example `shaft_torque` with $u < 0$)."
+      },
+      {
+        "tex": "\\bar T_e = \\frac{1}{N_m}\\sum_{j=1}^{N_m} T_e(t_{k+j}), \\qquad \\Delta t_m = N_m\\,\\Delta t, \\qquad e(t) = e\\big(x(t_k),\\ \\omega_m^{\\text{último}}\\big)\\ \\text{constante em}\\ [t_k,\\ t_k + \\Delta t]",
+        "text": "Coupling between domains (explicit mode, the default). The electrical part of the machine is an R–L branch in series with an internal voltage source (the back EMF) per phase; at each electrical step $\\Delta t$ these sources receive the value calculated with the state at the start of the step and with the last speed from the mechanical network, and remain constant during the step (one-step delay). The torque is calculated with the currents at the end of each electrical step, and the mechanical network advances every $N_m$ = “Mechanical decimation” (mechDecimation, default 10) steps with the average torque $\\bar T_e$; in that interval the speed seen by the electrical part is held. Each network is discretized exactly (ZOH) with its inputs held."
+      }
+    ],
+    "notes": [
+      "The stator is always a star with an isolated internal neutral (no neutral pin); each internal inductor receives a numerical resistance of 1 MΩ in parallel and the zero sequence is ignored.",
+      "Initial conditions: zero currents, $\\theta_e(0)$ = theta0 and $\\omega_m(0)$ = w0.",
+      "Motor convention: with the shaft driven from outside, $T_e\\,\\omega_m < 0$ indicates generator operation, and the currents entering through the pins are in opposition to the voltages.",
+      "No damper windings: there is no asynchronous starting torque (the machine does not start when connected directly to the mains) and, when connected to a voltage source, oscillations around synchronous speed are damped only by $R_s$, B and the load.",
+      "Linear model with sinusoidal flux: no saturation (not even cross-saturation), no back-emf harmonics, and with $L_d$, $L_q$, $M_{af}$ and Rc constant.",
+      "At compilation: Rs > 0, p integer > 0, Ld and Lq (or Ls) > 0, lambda finite, Rc ≥ 0, J > 0; in the external field also Rf > 0, Lf > 0 and $1{,}5\\,M_{af}^2 < L_d L_f$.",
+      "Delay between domains: the back EMF uses the mechanical network speed, updated only every “Mechanical decimation” (mechDecimation) electrical steps, and the torque enters the shaft as the average over that interval. In fast speed transients, reduce the mechanical decimation (1 = mechanical network at every step) and check convergence by decreasing dt.",
+      "With “Coupling between physical systems” = predictive trapezoidal (simulation physicalCoupling='predictive', experimental), the shaft receives the average of the torques at the start and at the end of each step, and the speed used in the EMF and in the rotor advance is extrapolated to the middle of the electrical step.",
+      "If another inertia is on the same shaft, the simulator adds to each inertia a small numerical series resistance $\\Delta t_m/J$ so that the loop of capacitors (inertias in parallel) does not become singular.",
+      "The machine has no measure option: for phase voltages and currents use voltmeters and ammeters on the wires; speed and torque are already available as automatic signals."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "induction_motor",
+    "dc_machine",
+    "shaft_torque",
+    "inertia",
+    "vsine"
+  ],
+  "todo": [
+    "docs/FAST-SIM.md section 9 says only the pmsm records `<id>.theta`; the wfsm also records it, and machines with Rc > 0 record `<id>.Pfe`.",
+    "Check in the browser the drawing of pins f and fn (on top) and whether the automatic signals listed as pins are clear."
+  ]
+}

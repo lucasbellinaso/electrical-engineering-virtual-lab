@@ -1,0 +1,122 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "rms_mean",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Valor eficaz / media",
+  "summary": "Calcula el valor eficaz (RMS) y el valor medio de una señal escalar. Cuatro métodos: ventana fija de 200 ms (predeterminado), media móvil de un ciclo o de medio ciclo, y filtro pasabajos. Uso didáctico: no es un instrumento de clase A o S de la IEC 61000-4-30.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "escalar real (ancho 1)",
+      "unit": "la de la señal conectada (V, A…)",
+      "text": "Señal medida. Un vector es error de compilación: para varias fases use un bloque por fase (con un separador antes).",
+      "example": "u=va"
+    },
+    {
+      "id": "rms",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "la de u",
+      "text": "Valor eficaz. Existe con «Salidas» = ambas (predeterminado) o solo RMS; en el símbolo, marcado RMS.",
+      "example": "rms=Va_rms"
+    },
+    {
+      "id": "mean",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "la de u",
+      "text": "Valor medio (componente CC). Existe con «Salidas» = ambas o solo media; en el símbolo, marcado x̄.",
+      "example": "mean=Va_med"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "outputs": "Qué salidas tienen pin: ambas (predeterminado), solo el RMS o solo la media. El cálculo es el mismo; al cambiar entre «solo RMS» y «solo media», el cable pasa al pin que queda.",
+      "method": "Ventana: lecturas de ventanas consecutivas sin solapamiento, actualizadas solo al final de cada ventana (lectura estable, lenta). Ciclo completo: media móvil sobre el último período 1/f1, actualizada en cada paso (exacta en régimen para señal periódica de frecuencia f1, con retardo de un ciclo). Medio ciclo: lo mismo sobre 1/(2·f1), más rápido, pero solo correcto sin componente CC y con simetría de media onda. Pasabajos: filtra u y u², no necesita f1, pero deja ondulación.",
+      "f1": {
+        "text": "Frecuencia fundamental de la señal medida (Hz). Define el ciclo de los métodos de ciclo completo y medio ciclo y la ventana automática. Debe ser la frecuencia real de la señal: si no lo es, la lectura oscila.",
+        "example": "50"
+      },
+      "window": {
+        "text": "Duración de la ventana del método Ventana (s). 0 = automática: 12 ciclos a 60 Hz y 10 ciclos en las demás frecuencias (200 ms a 50 y 60 Hz). Una ventana que no contiene un número entero de ciclos de f1 se usa igualmente, con aviso (la lectura oscila).",
+        "example": "0.1"
+      },
+      "tau": {
+        "text": "Constante de tiempo τ del filtro paso bajo (s). τ pequeño: respuesta rápida y con ondulación; τ grande: lenta y limpia. Para una señal de 60 Hz, valores de 20 a 100 ms son comunes.",
+        "example": "0.05"
+      },
+      "order": "Orden del paso bajo: 1 (una etapa) o 2 (dos etapas iguales en cascada, con el mismo τ: menos ondulación, respuesta más lenta).",
+      "domain": "Barra de botones Continuo | Discreto, en la parte superior de las propiedades. «Continuo» (predeterminado): el bloque lee la entrada en cada paso de la simulación. «Discreto»: lee la entrada solo en los instantes $t_n = t_{off} + n\\,T_s$, como el cálculo en un procesador digital, y mantiene la lectura entre ellos; las salidas pasan a ser señales discretas (registro puntual). Ts y la casilla Heredar aparecen solo en Discreto.",
+      "Ts": {
+        "text": "Período de muestreo (s), solo en el dominio Discreto. Ciclo completo y Medio ciclo guardan $N = \\mathrm{round}(T/T_s)$ muestras ($T = 1/f_1$ o $1/(2 f_1)$) y calculan el promedio móvil rectangular de esas muestras; aviso si $T/T_s$ no es entero o si $N < 3$. Ventana y Paso bajo hacen los mismos cálculos del continuo sobre las muestras tomadas cada Ts. La casilla Heredar, a la derecha del campo, usa el período del bloque anterior: el campo pasa a mostrar, solo para lectura, el Ts heredado, y debajo de él $f_s$, $\\omega_s$ y el bloque de donde vino el período. Con varias entradas de períodos diferentes vale el menor.",
+        "example": "1e-4"
+      },
+      "offset": "Instante de la primera muestra en el dominio Discreto, en [0, `Ts`) y múltiplo del paso (eventos desactivados). No aparece en el inspector; predeterminado 0."
+    },
+    "equations": [
+      {
+        "tex": "\\int_{t_{k-1}}^{t_k} u\\,dt = h\\,\\frac{u_{k-1} + u_k}{2}, \\qquad \\int_{t_{k-1}}^{t_k} u^2\\,dt = h\\,\\frac{u_{k-1}^2 + u_{k-1}u_k + u_k^2}{3}, \\qquad h = t_k - t_{k-1}",
+        "text": "Integrales de cada paso, con u lineal entre las muestras (exactas para esta aproximación; se acepta paso variable). Las usan los métodos de ventana, ciclo completo y medio ciclo."
+      },
+      {
+        "tex": "\\bar u_m = \\frac{1}{W}\\int_{mW}^{(m+1)W} u\\,dt, \\qquad U_{rms,m} = \\sqrt{\\frac{1}{W}\\int_{mW}^{(m+1)W} u^2\\,dt}",
+        "text": "Método Ventana: ventanas consecutivas de duración $W$ a partir de $t = 0$, sin solapamiento. La lectura de la ventana $m$ aparece al final de ella y se mantiene constante hasta el fin de la siguiente. Un paso que cruza el límite se corta por interpolación lineal. En la primera ventana divide por el tiempo ya cubierto, por lo que muestra el valor parcial con el transitorio."
+      },
+      {
+        "tex": "W = \\begin{cases} 12/f_1, & \\text{window} = 0,\\ f_1 = 60\\ \\text{Hz} \\\\ 10/f_1, & \\text{window} = 0,\\ \\text{outras } f_1 \\\\ \\text{window}, & \\text{window} > 0 \\end{cases}",
+        "text": "Duración de la ventana. A 50 o 60 Hz la ventana automática es de 200 ms."
+      },
+      {
+        "tex": "\\bar u = \\frac{1}{H}\\sum_{j} \\int_{\\text{passo } j} u\\,dt, \\qquad U_{rms} = \\sqrt{\\frac{1}{H}\\sum_{j} \\int_{\\text{passo } j} u^2\\,dt}, \\qquad H = \\sum_j h_j \\ge T",
+        "text": "Ciclo completo ($T = 1/f_1$) y medio ciclo ($T = 1/(2f_1)$): promedio móvil sobre los pasos más recientes que cubren al menos $T$ (búfer circular; $H$ pasa de $T$ en menos de un paso), actualizado en cada paso. Mientras $t < T$, el promedio es sobre el tiempo ya simulado."
+      },
+      {
+        "tex": "\\alpha = e^{-h/\\tau}, \\qquad m_1 \\leftarrow \\alpha\\, m_1 + (1-\\alpha)\\,\\frac{u_{k-1} + u_k}{2}, \\qquad q_1 \\leftarrow \\alpha\\, q_1 + (1-\\alpha)\\,\\frac{u_{k-1}^2 + u_k^2}{2}",
+        "text": "Paso bajo de 1.er orden, $1/(\\tau s + 1)$, aplicado a $u$ y $u^2$ (discretización exponencial con el promedio del paso como entrada). Parte de cero. Media $= m_1$, RMS $= \\sqrt{q_1}$."
+      },
+      {
+        "tex": "m_2 \\leftarrow \\alpha\\, m_2 + (1-\\alpha)\\, m_1, \\qquad q_2 \\leftarrow \\alpha\\, q_2 + (1-\\alpha)\\, q_1, \\qquad \\bar u = m_2, \\quad U_{rms} = \\sqrt{q_2}",
+        "text": "Orden 2: una segunda etapa idéntica en cascada, $1/(\\tau s + 1)^2$. Para una senoide, $u^2$ tiene una componente en $2f_1$, que aparece atenuada como ondulación en el RMS."
+      },
+      {
+        "tex": "\\bar u[n] = \\frac{1}{N}\\sum_{j=0}^{N-1} u[n-j], \\qquad U_{rms}[n] = \\sqrt{\\frac{1}{N}\\sum_{j=0}^{N-1} u[n-j]^2}, \\qquad N = \\mathrm{round}\\!\\left(\\frac{T}{T_s}\\right)",
+        "text": "Ciclo completo y medio ciclo en el dominio Discreto: promedio móvil rectangular de las últimas $N$ muestras, actualizado en cada $T_s$ y mantenido entre muestras. Exacto para senoides de frecuencia $f_1$ con al menos 3 muestras por ciclo completo."
+      }
+    ],
+    "notes": [
+      "Sin paso directo: la salida en el paso k refleja las muestras hasta el paso anterior. Todas las salidas comienzan en 0.",
+      "Medio ciclo con componente CC o armónicos pares da una lectura errónea, sin error ni aviso (el promedio de medio ciclo de una senoide no es cero).",
+      "Avisos: simulación más corta que la ventana (solo valor parcial); ventana en segundos sin número entero de ciclos; ciclo con menos de 2 pasos. Con paso variable muy pequeño el búfer del ciclo puede superar 5 millones de segmentos, lo que es un error.",
+      "Para realimentación de control prefiera ciclo completo o paso bajo: el método Ventana entrega la lectura con un retardo de una a dos ventanas.",
+      "El voltímetro y el amperímetro tienen su propio análisis por período (promedio, RMS e integrales registradas en el Workspace); este bloque entrega el valor como señal, para usar en el diagrama.",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Tensión eficaz por ciclo completo",
+      "text": "Senoide de 311 V de pico a 60 Hz: después del primer ciclo (16.7 ms) la salida vr se mantiene en 311/√2 ≈ 219.9 V y vm en 0.",
+      "code": "S1 = sine(y=v, amp=311, f=60)\nRMS1 = rms_mean(u=v, rms=vr, mean=vm, method='fullcycle', f1=60)"
+    },
+    {
+      "title": "Solo el RMS, filtro de 2.º orden",
+      "text": "Lectura continua sin necesidad de f1, con τ = 20 ms.",
+      "code": "S1 = sine(y=v, amp=311, f=60)\nRMS1 = rms_mean(u=v, rms=vr, outputs='rms', method='lowpass', tau=0.02, order='2')"
+    },
+    {
+      "title": "Valor eficaz calculado en un procesador digital",
+      "text": "Ciclo completo en el dominio Discreto, con Ts = 0.1 ms: el promedio móvil usa N = 200 muestras por ciclo de 50 Hz y la lectura sale en puntos cada Ts. Después del primer ciclo vale 170/√2 ≈ 120.2 V.",
+      "code": "V1 = sine(y=v, amp=170, f=50)\nRMS1 = rms_mean(u=v, rms=vr, outputs='rms', method='fullcycle', f1=50, domain='discrete', Ts=1e-4)\nP1 = probe(u=vr, name='vr')"
+    }
+  ],
+  "seeAlso": [
+    "power_meter",
+    "voltmeter",
+    "ammeter"
+  ],
+  "todo": []
+}

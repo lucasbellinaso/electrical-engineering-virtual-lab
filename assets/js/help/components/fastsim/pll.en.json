@@ -1,0 +1,232 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "pll",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "PLL (synchronization with the grid)",
+  "summary": "Estimates, step by step, the angle θ, the frequency and the amplitude of the grid voltage. Two methods: SRF-PLL (default; Clarke, Park and a PI that drives vq to zero) and DSOGI-PLL (two SOGIs and positive-sequence calculation before the same detector; with one phase it becomes SOGI-PLL). Three-phase input (abc vector) or single-phase (signal u). It does not use a window: it responds at every step, with one step of delay.",
+  "ports": [
+    {
+      "id": "abc",
+      "kind": "signal (input)",
+      "var": "real vector of width 3",
+      "unit": "V (the connected signal)",
+      "text": "Phase voltages $[v_a\\ v_b\\ v_c]$, in positive sequence a, b, c. Present with “Input phases” = three-phase (default). A width other than 3 is a compilation error. Build the vector with a multiplexer (3-input mux).",
+      "example": "abc=vabc (e.g. mux of three voltmeters)"
+    },
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1)",
+      "unit": "V (the connected signal)",
+      "text": "Single-phase voltage. Present with “Input phases” = single-phase, in place of abc. The β axis is created internally by a SOGI or by a quarter-cycle delay.",
+      "example": "u=vrede"
+    },
+    {
+      "id": "theta",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "rad",
+      "text": "Estimated angle of the positive-sequence voltage vector from the α axis (phase a), wrapped in $[-\\pi, \\pi)$. For $v_a = V\\cos(\\omega t)$, $\\theta = \\omega t$; for $v_a = V\\sin(\\omega t)$, $\\theta = \\omega t - \\pi/2$. Pin enabled by default.",
+      "example": "theta=th (connects to the theta pin of abc2dq)"
+    },
+    {
+      "id": "w",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "rad/s",
+      "text": "Estimated angular frequency $\\omega$ (already limited by the capture range). Pin disabled by default.",
+      "example": "w=wg (ex.: 377)"
+    },
+    {
+      "id": "f",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "Hz",
+      "text": "Estimated frequency $f = \\omega/2\\pi$. Pin enabled by default; it can feed the f1 pin of the harmonics meter.",
+      "example": "f=fr (ex.: 59,8 a 60,2)"
+    },
+    {
+      "id": "vd",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "V (the input)",
+      "text": "d component (Park) of the voltage used in the detector, with the estimated angle. When locked, equals the peak amplitude ($\\sqrt{3/2}$ times with “Clarke scaling” = power-invariant). Pin disabled by default.",
+      "example": "vd=vd"
+    },
+    {
+      "id": "vq",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "V (the input)",
+      "text": "q component (Park): is the phase error before normalization; tends to 0 when the PLL locks. With SRF and an unbalanced grid, it oscillates at $2f_1$. Pin disabled by default.",
+      "example": "vq=vq"
+    },
+    {
+      "id": "amp",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "V (the input)",
+      "text": "Amplitude $\\sqrt{v_d^2 + v_q^2}$ of the vector used in the detector: peak (amplitude-invariant) or $\\sqrt{3/2}$ times that (power-invariant, three-phase only). In DSOGI it is the positive-sequence amplitude. Pin disabled by default.",
+      "example": "amp=vpk (ex.: 311)"
+    },
+    {
+      "id": "locked",
+      "kind": "signal (output)",
+      "var": "logic 0/1 (real)",
+      "unit": "dimensionless",
+      "text": "1 when the PLL is locked (lockvq, lockdf and locktime criteria), 0 otherwise. Pin disabled by default.",
+      "example": "locked=ok"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "fases": "Three-phase: abc vector input (phase voltages). Single-phase: scalar input u. Changes the input pin.",
+      "method": "SRF-PLL (default): direct Clarke on the input, Park with the estimated angle and a PI on the phase error; simple and fast, but it does not separate sequences (imbalance and harmonics appear as ripple in vq, f and θ). DSOGI-PLL: filters α and β with two SOGIs and computes the positive sequence before the detector, which reduces the ripple due to imbalance and harmonics. With «Phases» = single-phase, DSOGI is a SOGI-PLL (a single SOGI).",
+      "quadratura": "Only in single-phase with SRF: how to create the β axis. SOGI (default): $\\beta = qv'$, filtered signal and 90° delayed. Quarter-cycle delay: $\\beta = u(t - T/4)$, with $T/4 = (\\pi/2)/\\omega$ computed with the estimated frequency and linear interpolation between samples; it only works well without harmonics and without DC component.",
+      "f1": {
+        "text": "Nominal frequency (Hz): direct feed-forward to the PI ($\\omega_0 = 2\\pi f_1$), centre of the capture range and initial frequency when f0 = 0.",
+        "example": "50"
+      },
+      "pi": "How to specify the PI. Natural frequency and damping (default): the block computes $K_p = 2\\zeta\\omega_n$ and $K_i = \\omega_n^2$. Kp and Ti: direct gains, with $K_i = K_p/T_i$. The default values of both forms give the same PI.",
+      "fnat": {
+        "text": "Natural frequency $f_n$ (Hz) of the linearized loop, with $\\omega_n = 2\\pi f_n$. Higher: locks faster, but lets through more ripple and noise. Only with “PI tuning” = fn and ζ.",
+        "example": "20"
+      },
+      "zeta": {
+        "text": "Damping ζ of the linearized loop (dimensionless). 0.707 gives little overshoot. Only with “PI tuning” = fn and ζ.",
+        "example": "0.707"
+      },
+      "Kp": {
+        "text": "Proportional gain (rad/s per unit of error; the error is $\\sin(\\varphi - \\theta)$, dimensionless). Only with “PI tuning” = Kp and Ti.",
+        "example": "177.7"
+      },
+      "Ti": {
+        "text": "Integral time (s); $K_i = K_p/T_i$. Only with “PI tuning” = Kp and Ti.",
+        "example": "0.01125"
+      },
+      "k": {
+        "text": "SOGI gain $k$ (used in DSOGI and in single-phase with SOGI quadrature). Higher: faster and less selective SOGI; lower: filters more and responds more slowly.",
+        "example": "1.41421356"
+      },
+      "range": {
+        "text": "Capture range in ± % of f1: $\\omega$ stays between $\\omega_0(1 - r)$ and $\\omega_0(1 + r)$, with integrator anti-windup. Must be between 0 and 100 % (exclusive).",
+        "example": "20"
+      },
+      "theta0": {
+        "text": "Initial angle θ (rad), wrapped in $[-\\pi, \\pi)$.",
+        "example": "0"
+      },
+      "f0": {
+        "text": "Initial frequency (Hz). 0 = starts at f1. A value > 0 initializes the PI integrator so that $\\omega(0) = 2\\pi f_0$.",
+        "example": "0"
+      },
+      "scaling": "Three-phase only: scale of the outputs vd, vq and amp. Amplitude (default): peak values (Clarke amplitude-invariant). Power-invariant: the three outputs multiplied by $\\sqrt{3/2}$. The detector (normalized error) does not change.",
+      "lockvq": {
+        "text": "Locking criterion: $|v_q|/\\text{amp}$ below this value (%).",
+        "example": "2"
+      },
+      "lockdf": {
+        "text": "Locking criterion: $|f - f_{filt}|$ below this value (Hz), where $f_{filt}$ is f filtered by a first-order low-pass with time constant locktime.",
+        "example": "0.5"
+      },
+      "locktime": {
+        "text": "Time (s) that the two criteria must remain satisfied without interruption for locked to go to 1; it is also the time constant of the filter of $f_{filt}$.",
+        "example": "0.1"
+      },
+      "show_theta": "Enables the output pin theta (angle, rad).",
+      "show_w": "Enables the output pin w (angular frequency, rad/s).",
+      "show_f": "Enables the output pin f (frequency, Hz).",
+      "show_vd": "Enables the output pin vd.",
+      "show_vq": "Enables the output pin vq.",
+      "show_amp": "Enables the output pin amp (positive-sequence amplitude).",
+      "show_locked": "Enables the output pin locked (0/1).",
+      "domain": "Continuous | Discrete button bar, at the top of the properties. “Solid” (default): the block reads the input at each simulation step. “Discrete”: reads the input only at the instants $t_n = t_{off} + n\\,T_s$, like the calculation in a digital processor, and holds the reading between them; the outputs become discrete signals (point-by-point recording). Ts and the Inherit box appear only in Discrete.",
+      "Ts": {
+        "text": "Sampling period (s), only in the Discrete domain: the PLL runs every Ts, with the SOGIs, the PI and the angle integration using step Ts, as in a digital-processor implementation. The Inherit box, to the right of the field, uses the period of the previous block: the field then shows, read-only, the inherited Ts and, below it, $f_s$, $\\omega_s$ and the block from which the period came. With several inputs of different periods, the smallest one applies.",
+        "example": "1e-4"
+      },
+      "offset": "Instant of the first sample in the Discrete domain, in [0, `Ts`) and a multiple of the step (events off). Does not appear in the inspector; default 0."
+    },
+    "equations": [
+      {
+        "tex": "v_\\alpha = \\frac{2}{3}\\left(v_a - \\frac{v_b + v_c}{2}\\right), \\qquad v_\\beta = \\frac{1}{\\sqrt{3}}\\,(v_b - v_c)",
+        "text": "Three-phase: amplitude-invariant Clarke (the same as block abc2ab). With balanced peak voltages $V$, the vector $(v_\\alpha, v_\\beta)$ has magnitude $V$. The zero component is discarded."
+      },
+      {
+        "tex": "\\dot v' = \\omega\\,\\big[k\\,(v - v') - qv'\\big], \\qquad \\dot{qv}' = \\omega\\, v'",
+        "text": "SOGI (second-order generalized integrator): $v'$ tracks the frequency component $\\omega$ of $v$ and $qv'$ is the same component delayed by 90°. $\\omega$ is the frequency estimated at the previous step. Integrated by Heun's method (explicit trapezoid), with the input constant within the step."
+      },
+      {
+        "tex": "v^{+}_\\alpha = \\tfrac{1}{2}\\,\\big(v'_\\alpha - qv'_\\beta\\big), \\qquad v^{+}_\\beta = \\tfrac{1}{2}\\,\\big(v'_\\beta + qv'_\\alpha\\big)",
+        "text": "Three-phase DSOGI: one SOGI at $v_\\alpha$ and another at $v_\\beta$; the positive sequence is computed from the quadrature components and goes to the detector in place of $(v_\\alpha, v_\\beta)$."
+      },
+      {
+        "tex": "(\\alpha, \\beta) = \\begin{cases} (v', \\; qv'), & \\text{monofásica com SOGI (SRF ou DSOGI)} \\\\ \\big(u(t), \\; u(t - \\tfrac{\\pi}{2\\omega})\\big), & \\text{monofásica com atraso de } T/4 \\end{cases}",
+        "text": "Single-phase: the β axis is the quadrature of $u$. In the delay, the delayed value is linearly interpolated between the stored samples; before there is $T/4$ of history, β equals 0."
+      },
+      {
+        "tex": "v_d = \\alpha\\cos\\theta_p + \\beta\\sin\\theta_p, \\qquad v_q = -\\alpha\\sin\\theta_p + \\beta\\cos\\theta_p, \\qquad |v| = \\sqrt{v_d^2 + v_q^2}",
+        "text": "Park with the estimated angle (d axis aligned with phase a at $\\theta = 0$, q leading by 90°). $\\theta_p = \\theta_k$ in three-phase SRF and in single-phase with delay; when there is a SOGI, $\\theta_p = \\theta_k + \\omega_k\\,\\Delta t/2$ (compensates the half-step of the SOGI state)."
+      },
+      {
+        "tex": "e = \\frac{v_q}{|v|} = \\sin(\\varphi - \\theta) \\;\\approx\\; \\varphi - \\theta",
+        "text": "Normalized phase error: $\\varphi$ is the actual angle of the voltage vector. Since the error is divided by the amplitude, the PI tuning does not depend on the voltage level. If $|v| < 10^{-12}$, the error is 0."
+      },
+      {
+        "tex": "\\omega_{i,k+1} = \\omega_{i,k} + K_i\\, e_k\\, \\Delta t, \\qquad \\omega_{k+1} = \\operatorname{sat}_{[\\omega_0(1-r),\\ \\omega_0(1+r)]}\\!\\big(\\omega_0 + K_p\\, e_k + \\omega_{i,k+1}\\big), \\qquad \\omega_0 = 2\\pi f_1",
+        "text": "PI with direct feed-forward of the nominal frequency, limited by the capture range $r$ (range/100). Anti-windup: when $\\omega$ saturates and the error pushes outside the range, the integrator $\\omega_i$ is not updated. Initial value: $\\omega_{i,0} = 2\\pi f_0 - \\omega_0$ if $f_0 > 0$, otherwise 0."
+      },
+      {
+        "tex": "K_p = 2\\zeta\\omega_n, \\quad K_i = \\omega_n^2, \\quad \\omega_n = 2\\pi f_n \\qquad \\text{ou} \\qquad K_i = \\frac{K_p}{T_i}",
+        "text": "PI tuning (fn and ζ, or Kp and Ti). For a small error, $e \\approx \\varphi - \\theta$ and the loop is $\\dfrac{\\theta}{\\varphi} = \\dfrac{K_p s + K_i}{s^2 + K_p s + K_i}$, second order with $\\omega_n$ and $\\zeta$. The defaults (20 Hz and 0.707) give $K_p \\approx 177{,}7$ rad/s and $T_i \\approx 11{,}25$ ms, the defaults of the other form."
+      },
+      {
+        "tex": "\\theta_{k+1} = \\operatorname{wrap}_{[-\\pi,\\pi)}\\!\\big(\\theta_k + \\omega_{k+1}\\,\\Delta t\\big), \\qquad f = \\frac{\\omega}{2\\pi}",
+        "text": "Angle integration (Euler) and frequency output."
+      },
+      {
+        "tex": "\\text{vd} = \\kappa\\, v_d, \\quad \\text{vq} = \\kappa\\, v_q, \\quad \\text{amp} = \\kappa\\,|v|, \\qquad \\kappa = \\begin{cases} \\sqrt{3/2}, & \\text{scaling} = \\text{power (trifásica)} \\\\ 1, & \\text{caso contrário} \\end{cases}",
+        "text": "Scale of the voltage outputs. There is no direct feedthrough: at $t_{k+1}$ the outputs show what was computed from the samples of $t_k$ (θ already advanced by $\\omega\\,\\Delta t$)."
+      },
+      {
+        "tex": "f_{filt} \\leftarrow f_{filt} + \\frac{\\Delta t}{T_l}\\,(f - f_{filt}), \\qquad \\text{locked} = 1 \\iff \\frac{|v_q|}{|v|} < \\text{lockvq} \\;\\text{ e }\\; |f - f_{filt}| < \\text{lockdf} \\;\\text{ durante } T_l",
+        "text": "Lock detector: $T_l$ = locktime. Any step that violates one of the criteria resets the time count."
+      }
+    ],
+    "notes": [
+      "No direct feedthrough: the outputs have one step of delay, so the PLL can close control loops without an algebraic loop.",
+      "SRF-PLL with an unbalanced grid: $v_q$, $f$ and $\\theta$ oscillate at $2f_1$ (the negative sequence appears as a $2f_1$ component in the dq frame). Reduce fnat or use DSOGI.",
+      "The SOGI with $k = \\sqrt{2}$ attenuates the harmonics but does not eliminate them: DSOGI reduces the ripple caused by harmonics without zeroing it.",
+      "Quadrature by quarter-cycle delay only holds for a pure sinusoid: harmonics and DC component pass directly to the β axis.",
+      "The input must have the width that «Phases» requires (3 or 1); any other width is a compilation error. range outside (0, 100) %, or f1, fnat, ζ, Kp, Ti, k or locktime not positive, are also errors.",
+      "The f output can connect to the f1 pin of the harmonics meter («f1 pin» option), so that the window follows the actual frequency.",
+      "Any output with a pin can be recorded with a probe; θ is wrapped, so to compare angles use the wrapped difference ($\\operatorname{atan2}(\\sin\\Delta, \\cos\\Delta)$).",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Three-phase grid at 59 Hz (f1 = 60 Hz)",
+      "text": "Three sinusoids of 311 V peak at 59 Hz enter through a mux. The SRF-PLL starts at 60 Hz, reaches 59 Hz in about 0.1 s and indicates lock (locked = 1) near 0.3 s; amp equals 311 V.",
+      "code": "SA = sine(y=a, amp=311, f=59)\nSB = sine(y=b, amp=311, f=59, phase=-120)\nSC = sine(y=c, amp=311, f=59, phase=120)\nMX = mux(u1=a, u2=b, u3=c, y=abc, n=3)\nPLL1 = pll(abc=abc, theta=th, f=fr, amp=vm, locked=ok, show_amp=true, show_locked=true, f1=60)\nP1 = probe(u=fr, name='freq')\nP2 = probe(u=ok, name='trav')"
+    },
+    {
+      "title": "Single-phase SOGI-PLL at 50 Hz",
+      "text": "One phase of 179.6 V peak (127 V rms) with the DSOGI method, which in single-phase is a SOGI-PLL. In steady state f = 50 Hz and, since the input is $\\sin(\\omega t)$, θ stays $\\pi/2$ behind $\\omega t$ (at $t = 0{,}4$ s, θ ≈ −1.571 rad).",
+      "code": "SU = sine(y=u, amp=179.6, f=50)\nPLL1 = pll(u=u, theta=th, f=fr, locked=ok, show_locked=true, fases='1', method='dsogi', f1=50)\nP1 = probe(u=th, name='theta')\nP2 = probe(u=fr, name='freq')"
+    }
+  ],
+  "seeAlso": [
+    "abc2dq",
+    "harmonic_meter",
+    "rms_mean",
+    "integrator"
+  ],
+  "todo": [
+    "References for the SRF-PLL and DSOGI-PLL not yet verified (docs/FAST-SIM.md cites works from the plan that were not read); the references section is left empty.",
+    "With variable step the block uses the current step in the SOGI, PI and angle integration; it has not been tested here."
+  ]
+}

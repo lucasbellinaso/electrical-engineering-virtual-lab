@@ -1,0 +1,74 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "gain",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Gain",
+  "summary": "Multiplies the input signal by a constant $K$ (scalar) or by a matrix (y = K·u).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real or complex, scalar or vector (width m)",
+      "unit": "that of the connected signal",
+      "text": "Input. With $K$ scalar, any width; with $K$ matrix $r \\times m$, the width must equal the number of columns $m$.",
+      "example": "u=erro"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real or complex, same width as u (K scalar) or width r (K matrix r×m)",
+      "unit": "that of the input times that of K",
+      "text": "Output $y = K\\,u$. It is complex when the input is complex.",
+      "example": "y=comando"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y = K\\,u \\qquad (K \\text{ escalar: } y_i = K\\,u_i)",
+      "text": "Scalar gain: each element (and, for a complex signal, the real and imaginary parts) is multiplied by $K$."
+    },
+    {
+      "tex": "y_i = \\sum_{j=1}^{m} K_{ij}\\,u_j, \\qquad i = 1, \\dots, r",
+      "text": "Matrix gain $K$ of $r$ rows and $m$ columns: matrix × vector product. A row vector `[1 2 3]` is a matrix $1 \\times 3$ (dot product with a width-3 input); a column vector `[1; 2; 3]` is $3 \\times 1$ (a scalar input becomes a vector of 3)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "K": {
+        "text": "Gain: number, expression (e.g. `Kp*2`) or matrix in EEVL Scripts syntax (`[a b; c d]`). Real coefficients.",
+        "example": "[1 0; 0 -1]"
+      },
+      "symbolStyle": "Topology: drawing only (triangle or square); the model is the same.",
+      "cols": "Width of the box in the square drawing, in cells of 20 px (drawing only, to fit the text of $K$).",
+      "rows": "Height of the box in the square drawing, in cells of 20 px (drawing only)."
+    },
+    "notes": [
+      "Stateless block with direct feedthrough: the output of the step depends on the input of the same step. In a closed loop with only gain, sum, product and saturation the engine reports «algebraic loop»; include an integrator, a strictly proper transfer function, a delay or a sampled block in the loop.",
+      "With $K$ matrix, an input whose width differs from the number of columns gives a compilation error."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Proportional gain",
+      "text": "Error between the reference and the measurement, multiplied by $K_p = 2$.",
+      "code": "R1 = constant(y=ref, value=1)\nM1 = constant(y=med, value=0.8)\nSUM1 = sum(u1=ref, u2=med, y=e, signs='+-')\nG1 = gain(u=e, y=u, K=2)"
+    },
+    {
+      "title": "Matrix gain",
+      "text": "Matrix $2 \\times 3$ applied to a 3-element vector: the output has width 2.",
+      "code": "V1 = constant(y=abc, value=[1 -0.5 -0.5])\nG1 = gain(u=abc, y=ab, K=[1 -0.5 -0.5; 0 0.866 -0.866])"
+    }
+  ],
+  "seeAlso": [
+    "sum",
+    "product",
+    "tf",
+    "integrator"
+  ],
+  "todo": [
+    "Confirm whether complex $K$ is accepted (the code handles only real coefficients)."
+  ]
+}

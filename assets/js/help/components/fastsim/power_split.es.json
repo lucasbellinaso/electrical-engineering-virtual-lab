@@ -1,0 +1,308 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "power_split",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Separador de potencias",
+  "summary": "Descompone la potencia de una tensión y una corriente con distorsión, en una ventana de ciclos enteros (200 ms por defecto), según una de tres teorías: IEEE 1459 (por defecto: términos de la fundamental y no fundamentales), Fryze (corrientes activa y no activa) o Budeanu (P, Q y D). Se conecta como un vatímetro (corriente en serie, tensión en paralelo) o a dos señales. Solo CA. Uso didáctico: no es un instrumento clase A o S de la IEC 61000-4-30.",
+  "ports": [
+    {
+      "id": "ip",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Con «Entrada» = eléctrica (por defecto): entrada de la bobina de corriente, en serie con la carga; la corriente $i$ entra por ip y sale por in (amperímetro ideal interno, caída de 0 V).",
+      "example": "ip=a"
+    },
+    {
+      "id": "in",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Salida de la bobina de corriente.",
+      "example": "in=b"
+    },
+    {
+      "id": "vp",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo de la bobina de tensión (voltímetro ideal interno): $v = v_{vp} - v_{vn}$.",
+      "example": "vp=b"
+    },
+    {
+      "id": "vn",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo de la bobina de tensión.",
+      "example": "vn=0"
+    },
+    {
+      "id": "v",
+      "kind": "señal (entrada)",
+      "var": "escalar real (ancho 1)",
+      "unit": "V",
+      "text": "Con «Entrada» = señales: tensión instantánea, en lugar de los 4 pines eléctricos.",
+      "example": "v=vload"
+    },
+    {
+      "id": "i",
+      "kind": "señal (entrada)",
+      "var": "escalar real (ancho 1)",
+      "unit": "A",
+      "text": "Con «Entrada» = señales: corriente instantánea, positiva cuando entra por el terminal positivo de la tensión (convención de carga).",
+      "example": "i=iload"
+    },
+    {
+      "id": "P",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "W",
+      "text": "Potencia activa total: media de $v\\,i$ en la ventana. En todas las teorías.",
+      "example": "P=p"
+    },
+    {
+      "id": "S",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "VA",
+      "text": "Potencia aparente total $V_{rms} I_{rms}$. En todas las teorías; pin desactivado por defecto.",
+      "example": "S=s"
+    },
+    {
+      "id": "P1",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "W",
+      "text": "IEEE 1459: potencia activa de la fundamental $V_1 I_1 \\cos\\varphi_1$.",
+      "example": "P1=p1"
+    },
+    {
+      "id": "Q1",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "var",
+      "text": "IEEE 1459: potencia reactiva de la fundamental $V_1 I_1 \\sin\\varphi_1$, con signo (> 0 con corriente atrasada).",
+      "example": "Q1=q1"
+    },
+    {
+      "id": "S1",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "VA",
+      "text": "IEEE 1459: potencia aparente de la fundamental $V_1 I_1$.",
+      "example": "S1=s1"
+    },
+    {
+      "id": "PH",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "W",
+      "text": "IEEE 1459: potencia activa armónica (no fundamental) $P - P_1$.",
+      "example": "PH=ph"
+    },
+    {
+      "id": "SN",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "VA",
+      "text": "IEEE 1459: potencia aparente no fundamental $\\sqrt{S^2 - S_1^2}$.",
+      "example": "SN=sn"
+    },
+    {
+      "id": "DI",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "var",
+      "text": "IEEE 1459: potencia de distorsión de corriente $V_1 I_H$.",
+      "example": "DI=di"
+    },
+    {
+      "id": "DV",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "var",
+      "text": "IEEE 1459: potencia de distorsión de tensión $V_H I_1$.",
+      "example": "DV=dv"
+    },
+    {
+      "id": "DH",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "var",
+      "text": "IEEE 1459: potencia de distorsión armónica $\\sqrt{S_H^2 - P_H^2}$.",
+      "example": "DH=dh"
+    },
+    {
+      "id": "N",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "var",
+      "text": "Potencia no activa $\\sqrt{S^2 - P^2}$ (IEEE 1459) o $V_{rms} I_q$ (Fryze), sin signo.",
+      "example": "N=n"
+    },
+    {
+      "id": "FP",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "adimensional",
+      "text": "Factor de potencia verdadero $P/S$ (todas las componentes). En todas las teorías.",
+      "example": "FP=fp"
+    },
+    {
+      "id": "cosphi",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "adimensional",
+      "text": "IEEE 1459: factor de desplazamiento $\\cos\\varphi_1 = P_1/S_1$, solo de la fundamental.",
+      "example": "cosphi=cphi"
+    },
+    {
+      "id": "Ia",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "A",
+      "text": "Fryze: corriente activa (eficaz) $|P|/V_{rms}$. Pin desactivado por defecto.",
+      "example": "Ia=ia"
+    },
+    {
+      "id": "Iq",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "A",
+      "text": "Fryze: corriente no activa (eficaz) $\\sqrt{I_{rms}^2 - I_a^2}$. Pin desactivado por defecto.",
+      "example": "Iq=iq"
+    },
+    {
+      "id": "Q",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "var",
+      "text": "Budeanu: potencia reactiva $Q_B = \\sum_h V_h I_h \\sin\\varphi_h$, con signo.",
+      "example": "Q=qb"
+    },
+    {
+      "id": "D",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "VA",
+      "text": "Budeanu: potencia de distorsión $D_B = \\sqrt{S^2 - P^2 - Q_B^2}$.",
+      "example": "D=db"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "input": "Eléctrica (por defecto): 4 pines, corriente en serie (ip → in) y tensión en paralelo (vp → vn); el modelo inserta internamente un amperímetro y un voltímetro ideales, sin cambiar el circuito. Señales v e i: lee dos señales ya medidas.",
+      "f1": {
+        "text": "Frecuencia fundamental (Hz): define el ciclo de la ventana y la fundamental de $V_1$, $I_1$ y $\\varphi_1$. Debe ser la frecuencia real de la red.",
+        "example": "50"
+      },
+      "cycles": {
+        "text": "Ventana en número entero de ciclos de f1. 0 = usar «Ventana» en segundos.",
+        "example": "6"
+      },
+      "window": {
+        "text": "Ventana en segundos (0 = automática: 12 ciclos a 60 Hz y 10 ciclos en las otras frecuencias; 200 ms a 50 y a 60 Hz). Un valor que no da un número entero de ciclos se redondea al entero más cercano, con aviso.",
+        "example": "0.1"
+      },
+      "method": "Teoría de potencias; cambia el conjunto de salidas. IEEE 1459 (por defecto): P, S, P1, Q1, S1, PH, SN, DI, DV, DH, N, FP y cos φ. Fryze: P, S, N, FP, Ia e Iq. Budeanu: P, S, Q, D y FP.",
+      "hmax": {
+        "text": "Orden armónico máximo (1 a 200). Entra en la suma de Budeanu ($Q_B$) y en el aviso de paso grande. Los términos de IEEE 1459 usan solo la fundamental y los valores eficaces totales, por lo que no dependen de hmax.",
+        "example": "50"
+      },
+      "show_P": "Activa el pin de salida P (potencia activa).",
+      "show_S": "Activa el pin de salida S (potencia aparente).",
+      "show_P1": "Activa el pin de salida P1 (IEEE 1459).",
+      "show_Q1": "Activa el pin de salida Q1 (IEEE 1459).",
+      "show_S1": "Activa el pin de salida S1 (IEEE 1459).",
+      "show_PH": "Activa el pin de salida PH (IEEE 1459).",
+      "show_SN": "Activa el pin de salida SN (IEEE 1459).",
+      "show_DI": "Activa el pin de salida DI (IEEE 1459).",
+      "show_DV": "Activa el pin de salida DV (IEEE 1459).",
+      "show_DH": "Activa el pin de salida DH (IEEE 1459).",
+      "show_N": "Activa el pin de salida N (IEEE 1459 y Fryze).",
+      "show_FP": "Activa el pin de salida FP.",
+      "show_cosphi": "Activa el pin de salida cos φ (IEEE 1459).",
+      "show_Ia": "Activa el pin de salida Ia (Fryze).",
+      "show_Iq": "Activa el pin de salida Iq (Fryze).",
+      "show_Q": "Activa el pin de salida Q de Budeanu.",
+      "show_D": "Activa el pin de salida D de Budeanu.",
+      "domain": "Barra de botones Continuo | Discreto, en la parte superior de las propiedades. «Continuo» (predeterminado): el bloque lee la entrada en cada paso de la simulación. «Discreto»: lee la entrada solo en los instantes $t_n = t_{off} + n\\,T_s$, como el cálculo en un procesador digital, y mantiene la lectura entre ellos; las salidas pasan a ser señales discretas (registro puntual). Ts y la casilla Heredar aparecen solo en Discreto.",
+      "Ts": {
+        "text": "Período de muestreo (s), solo en el dominio Discreto: v e i se leen cada Ts y las ventanas usan esas muestras. Use un Ts mucho menor que $1/(2\\,h_{max} f_1)$ para no perder armónicas. La casilla Heredar, a la derecha del campo, usa el período del bloque anterior: el campo pasa a mostrar, solo para lectura, el Ts heredado, y debajo de él $f_s$, $\\omega_s$ y el bloque de donde vino el período. Con varias entradas de períodos distintos vale el menor.",
+        "example": "1e-4"
+      },
+      "offset": "Instante de la primera muestra en el dominio Discreto, en [0, `Ts`) y múltiplo del paso (eventos desactivados). No aparece en el inspector; predeterminado 0."
+    },
+    "equations": [
+      {
+        "tex": "P = \\frac{1}{T_w}\\int v\\,i\\,dt, \\quad V_{rms} = \\sqrt{\\frac{1}{T_w}\\int v^2\\,dt}, \\quad I_{rms} = \\sqrt{\\frac{1}{T_w}\\int i^2\\,dt}, \\quad S = V_{rms} I_{rms}, \\quad FP = \\frac{P}{S}",
+        "text": "Totales en la ventana de duración $T_w$ (misma ventana del medidor de potencia). $v$ y $i$ son lineales entre las muestras, y las integrales son exactas para esta aproximación: por paso, $\\int v\\,i\\,dt = h\\,(2v_0 i_0 + v_0 i_1 + v_1 i_0 + 2 v_1 i_1)/6$. Convención de carga: $P > 0$ cuando la energía va hacia la carga."
+      },
+      {
+        "tex": "S_1 = V_1 I_1, \\quad P_1 = S_1\\cos\\varphi_1, \\quad Q_1 = S_1\\sin\\varphi_1, \\quad \\cos\\varphi = \\frac{P_1}{S_1}, \\quad \\varphi_1 = \\angle V_1 - \\angle I_1",
+        "text": "Fundamental: $V_1$, $I_1$ (eficaces) y las fases provienen de la transformada de Fourier coherente de la ventana (número entero de ciclos). Corriente atrasada: $\\varphi_1 > 0$, $Q_1 > 0$."
+      },
+      {
+        "tex": "V_H = \\sqrt{V_{rms}^2 - V_1^2}, \\quad I_H = \\sqrt{I_{rms}^2 - I_1^2}, \\quad D_I = V_1 I_H, \\quad D_V = V_H I_1, \\quad S_H = V_H I_H",
+        "text": "IEEE 1459, términos no fundamentales. $V_H$ y $I_H$ incluyen CC, todas las armónicas y lo que supera hmax (provienen de los eficaces totales)."
+      },
+      {
+        "tex": "P_H = P - P_1, \\quad D_H = \\sqrt{S_H^2 - P_H^2}, \\quad S_N = \\sqrt{S^2 - S_1^2}, \\quad N = \\sqrt{S^2 - P^2}",
+        "text": "IEEE 1459 (continuación). Las raíces de valores negativos por redondeo se toman como 0."
+      },
+      {
+        "tex": "S^2 = P_1^2 + Q_1^2 + P_H^2 + D_H^2 + D_I^2 + D_V^2 = S_1^2 + S_N^2 = P^2 + N^2",
+        "text": "Identidades de cierre de IEEE 1459 (sirven para verificar las salidas). La forma con $P^2$ en lugar de $P_1^2 + P_H^2$ solo vale si $P_1 P_H = 0$."
+      },
+      {
+        "tex": "i = i_a + i_q, \\quad i_a = \\frac{P}{V_{rms}^2}\\,v, \\qquad I_a = \\frac{|P|}{V_{rms}}, \\quad I_q = \\sqrt{I_{rms}^2 - I_a^2}, \\quad N = V_{rms} I_q",
+        "text": "Fryze: la corriente activa es la parte proporcional a la tensión, que transporta $P$; el resto es no activo. $I_a$ y $I_q$ son eficaces."
+      },
+      {
+        "tex": "Q_B = \\sum_{h=1}^{h_{max}} V_h I_h \\sin\\varphi_h, \\qquad D_B = \\sqrt{S^2 - P^2 - Q_B^2}, \\qquad \\varphi_h = \\angle V_h - \\angle I_h",
+        "text": "Budeanu (teoría histórica): suma por armónica hasta hmax. La salida P sigue siendo la media en el tiempo de $v\\,i$."
+      },
+      {
+        "tex": "T_w = \\frac{N_c}{f_1}, \\quad N_c = \\begin{cases} \\text{cycles}, & \\text{cycles} > 0 \\\\ 12 \\ (60\\ \\text{Hz}) \\ \\text{ou} \\ 10, & \\text{window} = 0 \\\\ \\operatorname{round}(\\text{window}\\cdot f_1), & \\text{window} > 0 \\end{cases} \\qquad t_e = m\\,T_w",
+        "text": "Ventanas consecutivas, sin superposición, a partir de $t = 0$; cada lectura aparece al final de su ventana ($t_e$) y se mantiene constante hasta la siguiente. Antes de la primera ventana completa las salidas valen 0."
+      }
+    ],
+    "notes": [
+      "Una lectura por ventana, sin paso directo: la lectura se retrasa una o dos ventanas. No sirve como realimentación rápida de control.",
+      "FP y cos φ son salidas distintas: solo coinciden con tensión y corriente senoidales puras.",
+      "Cuando un término debería ser 0 (por ejemplo $D_V$ con tensión senoidal), aparece un residuo numérico pequeño, del orden de $10^{-4}$ de S, porque proviene de la diferencia de dos cuadrados.",
+      "Cuando S o S1 es cero, FP o cos φ quedan indefinidos y valen 0.",
+      "Toda salida de la teoría elegida, con o sin pin, se graba como señal `<medidor>_<saída>` (PS1_P1, PS1_DI…).",
+      "Solo acepta señales escalares (un separador por fase). Avisos: simulación más corta que la ventana, ventana redondeada a ciclos enteros, paso mayor que $1/(2\\,h_{max} f_1)$ o mayor que 1/4 de la ventana.",
+      "Si f1 no es la frecuencia real, la ventana no tiene ciclos enteros y los términos oscilan de una lectura a la siguiente.",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Corriente con 3.ª armónica, IEEE 1459",
+      "text": "Tensión senoidal de 311 V de pico; corriente de 10 A de pico atrasada 30° más 3 A de 3.ª armónica. Tras 200 ms: P1 ≈ 1347 W, Q1 ≈ 777 var, DI ≈ 466 var ($V_1 I_H = 220 \\cdot 2{,}12$), PH ≈ 0, FP ≈ 0.83 y cos φ ≈ 0.866.",
+      "code": "SV = sine(y=v, amp=311, f=60)\nI1 = sine(y=i1, amp=10, f=60, phase=-30)\nI3 = sine(y=i3, amp=3, f=180)\nSI = sum(u1=i1, u2=i3, y=i, signs='++')\nPS1 = power_split(input='signals', v=v, i=i, P1=p1, Q1=q1, DI=di, FP=fp, cosphi=cphi, f1=60)"
+    },
+    {
+      "title": "Carga RL por Budeanu, conectada al circuito",
+      "text": "Red de 220 V eficaces a 60 Hz sobre R = 10 Ω en serie con L = 20 mH, con el separador conectado como vatímetro y la teoría de Budeanu. Sin distorsión, Q de Budeanu coincide con Q1 y D queda cerca de 0: P ≈ 3.08 kW, Q ≈ 2.32 kvar, D ≈ 0 y FP ≈ 0.80.",
+      "code": "V1 = vsine(p=a, n=0, Vpk=311, f=60)\nPS1 = power_split(ip=a, in=b, vp=b, vn=0, method='budeanu', P=p, Q=q, D=dd, FP=fp, f1=60)\nR1 = resistor(p=b, n=c, R=10)\nL1 = inductor(p=c, n=0, L=20e-3)"
+    }
+  ],
+  "seeAlso": [
+    "power_meter",
+    "harmonic_meter",
+    "rms_mean",
+    "voltmeter",
+    "ammeter"
+  ],
+  "todo": [
+    "Las unidades de las potencias no activas (var en Q1, Q, N, DI, DV, DH; VA en S, S1, SN, D) siguen la convención habitual; el código no declara unidades.",
+    "Referencias de IEEE 1459, de Fryze y de Budeanu no verificadas; la sección de referencias queda vacía."
+  ]
+}

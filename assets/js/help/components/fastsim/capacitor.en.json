@@ -1,0 +1,151 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "capacitor",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Capacitor",
+  "summary": "Capacitance between two terminals, with initial voltage and optional series resistance (ESR). The model level chooses between the linear capacitor ($i = C\\,dv/dt$) and the nonlinear one, with charge curve $q(v)$ by table or function.",
+  "selector": {
+    "kind": "level",
+    "note": "“Model level” list in the inspector; switching converts the type and keeps the wires."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal 1 (the «+» of the convention). The voltage $v = v_p - v_n$ and the current $i$, counted from p to n inside the capacitor, use this terminal as the positive reference.",
+      "example": "p=b"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal 2.",
+      "example": "n=0 (ground)"
+    }
+  ],
+  "variations": {
+    "linear": {
+      "type": "capacitor",
+      "label": "Linear",
+      "summary": "Ideal capacitor $i = C\\,dv_C/dt$, with optional series resistance $r_{ser}$ and initial voltage $v_0$.",
+      "params": {
+        "C": {
+          "text": "Capacitance; must be greater than zero. Accepts a number or an expression from the initialization script.",
+          "example": "100e-6"
+        },
+        "v0": {
+          "text": "Initial condition: voltage $v_C$ of the capacitance at instant 0. With $r_{ser} > 0$, the terminal voltage at $t = 0$ still includes the drop $r_{ser}\\,i$.",
+          "example": "0"
+        },
+        "rser": {
+          "text": "Equivalent series resistance (ESR), between terminal p and the capacitance. 0 = no resistance. A small value (mΩ) also regularizes a capacitor connected directly to a voltage source or to another capacitor in parallel, which without it gives a singular network.",
+          "example": "0.01"
+        },
+        "symbolStyle": "Topology: it only changes the drawing of the symbol (parallel plates, polarized, or series RC), never the model. To have the ESR in the simulation, fill in rser."
+      },
+      "equations": [
+        {
+          "tex": "v_p - v_n = v_C + r_{ser}\\, i, \\qquad i = C\\,\\frac{dv_C}{dt}, \\qquad v_C(0) = v_0",
+          "text": "$v_C$ is the voltage of the ideal capacitance (state variable), $i$ the current from p to n. In the engine the capacitor is a voltage source of value $v_C$ with the resistance $r_{ser}$ on the same row of the matrix; the current the network imposes gives $dv_C/dt = i/C$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "RC charge",
+          "text": "10 V source, 1 kΩ resistor and 1 µF capacitor: $\\tau = RC = 1$ ms. The «vi» measurement records `V_C1` (rises up to 10 V) and `I_C1` (starts at 10 mA and falls with $e^{-t/\\tau}$).",
+          "code": "V1 = vdc(p=a, n=0, V=10)\nR1 = resistor(p=a, n=b, R=1000)\nC1 = capacitor(p=b, n=0, C=1e-6, v0=0, measure='vi')"
+        }
+      ],
+      "notes": [
+        "C must be greater than zero; otherwise compilation stops with an error.",
+        "A loop of only capacitors and voltage sources (for example a capacitor directly across the terminals of a voltage source) without $r_{ser}$ leaves the network singular (FASTSIM_SINGULAR). Use $r_{ser} > 0$.",
+        "The «v» measurement records $v_p - v_n$, which includes the drop in $r_{ser}$; with $r_{ser} = 0$ it is the $v_C$ itself."
+      ]
+    },
+    "nonlinear": {
+      "type": "nl_capacitor",
+      "label": "Nonlinear (table or function)",
+      "summary": "Capacitor with charge curve $q = f(v)$, piecewise linear (PWL), given by a table of points or by a function from the model script, sampled at compile time.",
+      "params": {
+        "mode": "«Table» uses the vectors v and q; «function» calls the function chosen in fn and samples it over range with n segments.",
+        "v": {
+          "text": "Voltages of the table points, strictly increasing. Accepts numbers or expressions from the initialization script.",
+          "example": "[-10 -5 5 10]"
+        },
+        "q": {
+          "text": "Charges of the points (C), one for each voltage, strictly increasing. Only the slopes $dq/dv$ enter the dynamics: adding a constant to all the charges does not change the simulation.",
+          "example": "[-7.5e-6 -5e-6 5e-6 7.5e-6]"
+        },
+        "fn": "Name of a function from the functions tab of the model script, in the form q = f(v) with scalar input and output. It is called point by point, once, at compile time.",
+        "range": {
+          "text": "Voltage range [min max] over which the function is sampled (function mode); must have min < max.",
+          "example": "[-10 10]"
+        },
+        "n": "Number of uniform segments of the sampling (function mode): the function is evaluated at $n + 1$ points. Integer from 1 to 100000.",
+        "v0": {
+          "text": "Initial condition: voltage $v_C$ at instant 0. It also chooses the initial segment of the table.",
+          "example": "0"
+        },
+        "rser": "Equivalent series resistance (ESR), as in the linear capacitor. 0 = no resistance."
+      },
+      "equations": [
+        {
+          "tex": "q = f(v_C), \\qquad i = \\frac{dq}{dt} = C_k\\,\\frac{dv_C}{dt}, \\qquad C_k = \\frac{q_{k+1} - q_k}{v_{k+1} - v_k} \\quad (v_k \\le v_C \\le v_{k+1})",
+          "text": "In each segment $k$ the capacitor is linear, with incremental capacitance $C_k$. The state remains the voltage $v_C$; when it crosses a segment boundary, the engine splits the step at the estimated crossing instant and switches $C_k$. Outside the table, the first or the last segment applies, extended in a straight line."
+        },
+        {
+          "tex": "v_p - v_n = v_C + r_{ser}\\, i, \\qquad v_C(0) = v_0",
+          "text": "Same terminal connection as the linear capacitor."
+        },
+        {
+          "tex": "v_k = v_{min} + k\\,\\frac{v_{max} - v_{min}}{n}, \\qquad q_k = f(v_k), \\qquad k = 0, \\dots, n",
+          "text": "Function mode: uniform sampling of the range range in $n$ segments."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Three-segment table",
+          "text": "Incremental capacitance of 0.5 µF below −5 V and above 5 V, and of 1 µF between −5 V and 5 V (this is the component's default table).",
+          "code": "V1 = vdc(p=a, n=0, V=8)\nR1 = resistor(p=a, n=b, R=1000)\nC1 = nl_capacitor(p=b, n=0, mode='table', v=[-10 -5 5 10], q=[-7.5e-6 -5e-6 5e-6 7.5e-6], measure='v')"
+        }
+      ],
+      "notes": [
+        "Each segment must have $C_k > 0$ (q strictly increasing); otherwise compilation stops with the error «q(v) deve ser estritamente crescente».",
+        "The table needs at least 2 points, with v and q of the same size and v strictly increasing.",
+        "The curve is continuous: the charge does not jump at a segment switch, only the slope changes. Concentrate points where the curve changes the most.",
+        "To avoid chattering at the boundary, the current segment is only left when $v_C$ passes it by more than $10^{-9}$ of the table width.",
+        "When converting from linear, the initial table reproduces the linear capacitor: v = [-10 -5 5 10] and q = C·v.",
+        "Electrical domain only; no dielectric hysteresis and no temperature dependence."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "measure": "Measurement recorded in the Workspace without changing the diagram: «v» records the voltage $v_p - v_n$ as `V_<id>`; «i» inserts an ammeter in series at terminal p and records the current from p to n as `I_<id>`; «vi» records both."
+    },
+    "equations": [
+      {
+        "tex": "\\dot{x} = A_\\sigma\\, x + B_\\sigma \\begin{bmatrix} u \\\\ 1 \\end{bmatrix}, \\qquad x = \\begin{bmatrix} i_L \\\\ v_C \\end{bmatrix}",
+        "text": "How the engine sees the electrical network: the inductor currents ($i_L$) and the capacitor voltages ($v_C$) are the states; $u$ are the sources. For each topology $\\sigma$ (state of the switches, diodes and segments of the nonlinear tables) the resistive network is solved once (MNA) and gives the matrices $A_\\sigma$ and $B_\\sigma$."
+      },
+      {
+        "tex": "x_{k+1} = e^{A_\\sigma \\Delta t}\\, x_k + \\left( \\int_0^{\\Delta t} e^{A_\\sigma \\tau}\\, d\\tau \\right) B_\\sigma \\begin{bmatrix} u_k \\\\ 1 \\end{bmatrix}",
+        "text": "Exact discretization by zero-order hold (ZOH), cached per topology: within the step $\\Delta t$ the sources are constant and the response of the linear circuit is exact, with no integration error. The error comes only from sources varying within the step and from topology switches."
+      }
+    ],
+    "notes": [
+      "In the engine, each capacitor is a state variable (the voltage $v_C$); the integration is exact within the step (see the equations above)."
+    ]
+  },
+  "seeAlso": [
+    "resistor",
+    "inductor",
+    "vdc"
+  ],
+  "todo": []
+}

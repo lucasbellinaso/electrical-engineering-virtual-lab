@@ -1,0 +1,60 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "idc",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Fuente CC de corriente",
+  "summary": "Fuente ideal de corriente constante: fuerza la corriente $I$ a atravesarla de p a n (sentido de la flecha), sea cual sea la tensión.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal de donde sale la flecha: la corriente $I$ entra en la fuente por p (sale del circuito externo en este nodo).",
+      "example": "p=0"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal hacia el que apunta la flecha: la corriente $I$ sale de la fuente por n y entra en el circuito externo.",
+      "example": "n=a"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "i_{p \\to n} = I",
+      "text": "Corriente que atraviesa la fuente de p a n. La tensión $v_p - v_n$ es la que impone el circuito. En la matriz nodal la fuente es una inyección de corriente: $-I$ en el nodo p y $+I$ en el nodo n."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "I": {
+        "text": "Valor de la corriente (puede ser negativo, lo que invierte el sentido). Número o expresión / variable del script de inicialización.",
+        "example": "2"
+      },
+      "measure": "Medida registrada en el Workspace sin cambiar el diagrama: «v» registra la tensión $v_p - v_n$ como `V_<id>`; «i» inserta un amperímetro en serie en el terminal p y registra la corriente que atraviesa la fuente de p a n como `I_<id>`; «vi» registra ambas."
+    },
+    "notes": [
+      "Una fuente ideal de corriente no fija la diferencia de potencial: no proporciona referencia. Cada región del circuito aún necesita una tierra.",
+      "Una fuente de corriente en serie con un inductor o con otra fuente de corriente deja la red singular (FASTSIM_SINGULAR); con un terminal suelto, el nodo queda sin referencia (FASTSIM_MISSING_REFERENCE). Ofrezca un camino a la corriente (por ejemplo, un resistor en paralelo o rpar en el inductor)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Corriente inyectada en un resistor",
+      "text": "Con p a tierra y n en el nodo a, los 2 A entran en el nodo a y el resistor de 10 Ω tiene $v_a = +20$ V. La medida «v» de la fuente registra `V_I1` = $v_p - v_n$ = −20 V.",
+      "code": "I1 = idc(p=0, n=a, I=2, measure='vi')\nR1 = resistor(p=a, n=0, R=10, measure='v')"
+    }
+  ],
+  "seeAlso": [
+    "vdc",
+    "isine",
+    "ground"
+  ],
+  "todo": []
+}

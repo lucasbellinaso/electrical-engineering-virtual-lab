@@ -1,0 +1,69 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "heat_meter",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Thermal power meter",
+  "summary": "Series heat-flow meter (the thermal «ammeter»): reads the power passing from p to n, in W, and delivers it as a signal. Adds no thermal resistance.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Heat-flow input. The measured flow is positive when heat goes from p to n.",
+      "example": "p=c"
+    },
+    {
+      "id": "n",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Heat-flow output. The meter imposes $T_n = T_p$.",
+      "example": "n=hs"
+    },
+    {
+      "id": "q",
+      "kind": "signal (output)",
+      "var": "real scalar (width 1)",
+      "unit": "W",
+      "text": "Heat flow from p to n. It is also recorded in the Workspace with the meter's id (for example `HFM1`).",
+      "example": "q=qflow"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T_p - T_n = 0, \\qquad q = P_{p \\to n}",
+      "text": "Assembled as a zero-temperature source between p and n (as the electrical ammeter is a 0 V source); $q$ is the «current» of this source, the power flowing through it from p to n."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "How the thermal network is solved: it is a network separate from the electrical one, built by the same code (temperature in place of voltage, power in place of current). The states $\\mathbf{x}$ are the temperatures of the thermal capacitances. The network advances only every $N_T$ electrical steps (`thermalDecimation` in the simulation settings; $\\Delta t$ is the `dt` step), with exact discretization by zero-order hold (ZOH): the inputs $\\mathbf{u}_m$ (imposed temperatures and injected powers) stay constant over the interval $h_T$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "The reading is that of the end of the last thermal step and stays constant until the next (the thermal network advances only every `thermalDecimation` electrical steps): a control that uses the signal sees steps lasting $h_T$ and reacts with up to one thermal step of delay.",
+      "In series: the meter must cut the path (the flow from p to n passes only through it). Connected with p and n on the same node, or in parallel with another path, it does not measure what is expected.",
+      "The Probe placed on a thermal pin (variable `q`) automatically inserts this same meter, without changing the diagram.",
+      "The losses of a semiconductor can be recorded directly with the “Measure losses” option (`<id>.Ploss`) of the component itself."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Flow to the heatsink",
+      "text": "The 50 W of the source pass through the meter; `HFM1` records 50 W from the first instant (the network has no capacitance between the source and the meter).",
+      "code": "K1 = constant(y=pw, value=50)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=c, R=0.5)\nHFM1 = heat_meter(p=c, n=hs, q=qflow)\nHS1 = heatsink(p=hs, Rth=0.4, Cth=200, Tamb=40)"
+    }
+  ],
+  "seeAlso": [
+    "temp_sensor",
+    "heatsink",
+    "ammeter",
+    "probe"
+  ],
+  "todo": []
+}

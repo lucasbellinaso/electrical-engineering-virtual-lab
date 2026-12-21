@@ -1,0 +1,81 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "delay",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Retardo unitario (z⁻¹)",
+  "summary": "Retardo de una muestra: en cada `Ts` la salida pasa a ser el valor que la entrada tenía en la muestra anterior, $y[n] = u[n-1]$. No tiene paso directo, por lo que rompe lazos algebraicos en lazos discretos.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector (ancho N)",
+      "unit": "la de la señal conectada",
+      "text": "Señal a retardar. Se lee en los instantes de muestreo.",
+      "example": "u=e"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "mismo tipo que u; ancho de x0 si x0 es un vector, si no el de u; señal discreta",
+      "unit": "la de u",
+      "text": "Muestra anterior de $u$, retenida entre muestras. En la primera muestra y antes de ella vale `x0`.",
+      "example": "y=e1"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y[n] = u[n-1], \\qquad y[0] = x_0, \\qquad t_n = t_{off} + n\\,T_s",
+      "text": "Retardo de una muestra: $H(z) = z^{-1}$. El valor leído en el instante $t_n$ solo aparece en la salida en $t_{n+1}$."
+    },
+    {
+      "tex": "\\text{em } t_n:\\quad y \\leftarrow m, \\quad m \\leftarrow u(t_n), \\qquad m(0) = x_0",
+      "text": "Cómo funciona el motor: en el instante de muestreo, primero la salida toma la memoria $m$ (calculada antes que los demás bloques, sin depender de la entrada del mismo instante) y solo después, en la actualización de estados, la memoria guarda la entrada actual. Entre muestras la salida permanece fija."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Periodo de muestreo, en segundos: número o expresión con variables del script de inicialización (ej.: `1/fs`). El inspector muestra $f_s = 1/T_s$ y $\\omega_s = 2\\pi/T_s$ debajo del campo cuando Ts es una expresión constante. Debe ser un múltiplo entero del paso de simulación (eventos desactivados). La casilla Heredar, a la derecha del campo, usa el periodo del bloque anterior: el campo pasa a mostrar, solo de lectura, el Ts heredado, y debajo $f_s$, $\\omega_s$ y el bloque de donde proviene el periodo. Con varias entradas de periodos distintos, rige el menor.",
+        "example": "1e-3"
+      },
+      "x0": {
+        "text": "Salida inicial (valor antes de la primera muestra y en la primera muestra). Un vector define el ancho de la salida; un escalar vale para todos los elementos.",
+        "example": "0"
+      },
+      "offset": "Instante de la primera muestra, en [0, `Ts`) y múltiplo del paso (eventos desactivados). No aparece en el inspector (solo `zoh` y `sampler` muestran el campo); los modelos que ya lo tienen simulan igual. Por defecto 0."
+    },
+    "equations": [],
+    "notes": [
+      "Sin paso directo: en un lazo discreto (por ejemplo un acumulador $y[n] = y[n-1] + u[n]$ hecho con una suma y un retardo) el retardo rompe el lazo algebraico. Con o sin eventos, la salida en el instante $t_n$ nunca depende de $u(t_n)$.",
+      "El retardo desplaza una muestra de periodo `Ts`, no un tiempo continuo: para un retardo de transporte $e^{-s\\tau}$ use el bloque `tdelay` (retardo e^(−sτd)).",
+      "La salida es una señal discreta (registrada en puntos). Si alimenta un bloque continuo con estado, una fuente controlada o un interruptor, la compilación avisa del D/A implícito.",
+      "Eventos desactivados: Ts múltiplo entero del paso y, con entrada discreta, múltiplo entero del Ts de la entrada.",
+      "Acepta vectores y señales complejas.",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Retardo de una muestra de una rampa muestreada",
+      "text": "Con Ts = 1 ms la rampa muestreada vale 0, 1, 2, 3… y la salida retardada vale 0, 0, 1, 2…",
+      "code": "R1 = ramp(y=r, slope=1000)\nAM1 = sampler(u=r, y=rs, Ts=1e-3)\nD1 = delay(u=rs, y=r1, Ts=1e-3, x0=0)\nP1 = probe(u=r1, name='r1')"
+    },
+    {
+      "title": "Acumulador discreto",
+      "text": "$y[n] = y[n-1] + u[n]$: la suma realimentada por el retardo acumula 1 por muestra (0.1 ms).",
+      "code": "U1 = constant(y=u, value=1)\nSUM1 = sum(u1=u, u2=yp, y=y, signs='++')\nD1 = delay(u=y, y=yp, Ts=1e-4, x0=0)\nP1 = probe(u=y, name='y')"
+    }
+  ],
+  "seeAlso": [
+    "delayn",
+    "circbuf",
+    "zoh",
+    "sampler",
+    "tdelay",
+    "tf"
+  ],
+  "todo": []
+}

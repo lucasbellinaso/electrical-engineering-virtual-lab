@@ -1,0 +1,69 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "heat_meter",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Medidor de potencia térmica",
+  "summary": "Medidor en serie de flujo de calor (el «amperímetro» térmico): lee la potencia que pasa de p a n, en W, y la entrega como señal. No agrega resistencia térmica.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nodo térmico (temperatura)",
+      "unit": "°C",
+      "text": "Entrada del flujo. El flujo medido es positivo cuando el calor va de p a n.",
+      "example": "p=c"
+    },
+    {
+      "id": "n",
+      "kind": "térmica",
+      "var": "nodo térmico (temperatura)",
+      "unit": "°C",
+      "text": "Salida del flujo. El medidor impone $T_n = T_p$.",
+      "example": "n=hs"
+    },
+    {
+      "id": "q",
+      "kind": "señal (salida)",
+      "var": "escalar real (ancho 1)",
+      "unit": "W",
+      "text": "Flujo de calor de p a n. También se graba en el Workspace con el id del medidor (por ejemplo `HFM1`).",
+      "example": "q=qflow"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T_p - T_n = 0, \\qquad q = P_{p \\to n}",
+      "text": "Montado como fuente de temperatura nula entre p y n (como el amperímetro eléctrico es una fuente de 0 V); $q$ es la «corriente» de esa fuente, la potencia que la atraviesa de p a n."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "Cómo se resuelve la red térmica: es una red separada de la eléctrica, montada por el mismo código (temperatura en lugar de tensión, potencia en lugar de corriente). Los estados $\\mathbf{x}$ son las temperaturas de las capacitancias térmicas. La red avanza solo cada $N_T$ pasos eléctricos (`thermalDecimation` en los ajustes de la simulación; $\\Delta t$ es el paso `dt`), con discretización exacta por retenedor de orden cero (ZOH): las entradas $\\mathbf{u}_m$ (temperaturas impuestas y potencias inyectadas) permanecen constantes en el intervalo $h_T$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "La lectura es la del final del último paso térmico y se mantiene constante hasta el siguiente (la red térmica solo avanza cada `thermalDecimation` pasos eléctricos): un control que usa la señal ve escalones de duración $h_T$ y reacciona con hasta un paso térmico de retardo.",
+      "En serie: el medidor necesita cortar el camino (el flujo de p a n solo pasa por él). Conectado con p y n en el mismo nodo, o en paralelo con otro camino, no mide lo esperado.",
+      "La Sonda colocada en un pin térmico (variable `q`) inserta automáticamente este mismo medidor, sin cambiar el diagrama.",
+      "Las pérdidas de un semiconductor pueden grabarse directamente con la opción «Medir pérdidas» (`<id>.Ploss`) del propio componente."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Flujo hasta el disipador",
+      "text": "Los 50 W de la fuente atraviesan el medidor; `HFM1` graba 50 W desde el primer instante (la red no tiene capacitancia entre la fuente y el medidor).",
+      "code": "K1 = constant(y=pw, value=50)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=c, R=0.5)\nHFM1 = heat_meter(p=c, n=hs, q=qflow)\nHS1 = heatsink(p=hs, Rth=0.4, Cth=200, Tamb=40)"
+    }
+  ],
+  "seeAlso": [
+    "temp_sensor",
+    "heatsink",
+    "ammeter",
+    "probe"
+  ],
+  "todo": []
+}

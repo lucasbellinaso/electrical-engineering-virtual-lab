@@ -1,0 +1,173 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "inductor",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Inductor",
+  "summary": "Inductance between two terminals, with an initial current and optional series and parallel resistances. The model level chooses between the linear inductor ($v = L\\,di/dt$) and the saturable one, with flux linkage $\\lambda(i)$ given as simple, table-based or function-based.",
+  "selector": {
+    "kind": "level",
+    "note": "“Model level” list in the inspector; switching converts the type and keeps the wires."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal 1. The voltage $v = v_p - v_n$ and the current $i$, counted from p to n inside the inductor, use this terminal as the positive reference.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal 2.",
+      "example": "n=b"
+    }
+  ],
+  "variations": {
+    "linear": {
+      "type": "inductor",
+      "label": "Linear",
+      "summary": "Ideal inductor $v_L = L\\,di_L/dt$, with optional series resistance $r_{ser}$ and parallel resistance $r_{par}$, and initial current $i_0$.",
+      "params": {
+        "L": {
+          "text": "Inductance; must be greater than zero. Accepts a number or an expression from the initialization script.",
+          "example": "10e-3"
+        },
+        "i0": {
+          "text": "Initial condition: current $i_L$ of the inductance at time 0, from p to n.",
+          "example": "0"
+        },
+        "rser": {
+          "text": "Series resistance (wire resistance, DCR), between terminal p and the inductance. Single value, with no dependence on temperature or frequency. 0 = no resistance.",
+          "example": "0.05"
+        },
+        "rpar": {
+          "text": "Resistance in parallel with the inductance (after $r_{ser}$). 0 = no resistance. This is not the wire resistance: use a high value (for example 1 MΩ) to regularize an inductor in series with a current source or with an open switch, which otherwise gives a singular network. It diverts a small current $v_L/r_{par}$.",
+          "example": "1e6"
+        },
+        "symbolStyle": "Topology: only changes the symbol drawing (air core, iron core or RL series), never the model. To include the wire resistance in the simulation, fill in rser."
+      },
+      "equations": [
+        {
+          "tex": "v_p - v_n = r_{ser}\\, i + v_L, \\qquad v_L = L\\,\\frac{di_L}{dt}, \\qquad i = i_L + \\frac{v_L}{r_{par}}, \\qquad i_L(0) = i_0",
+          "text": "$i_L$ is the current of the ideal inductance (state variable) and $i$ the terminal current, from p to n. With $r_{ser} = 0$ or $r_{par} = 0$ the corresponding term vanishes (0 disables it, it is not a short circuit). In the motor the inductor is a current source of value $i_L$, and the voltage imposed by the network gives $di_L/dt = v_L/L$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "RL Circuit",
+          "text": "10 V step on $L = 10$ mH with $r_{ser} = 0{,}5$ Ω and a 4.5 Ω load: $\\tau = L/(R + r_{ser}) = 2$ ms, and the current recorded in `I_L1` tends to 2 A.",
+          "code": "V1 = vdc(p=a, n=0, V=10)\nL1 = inductor(p=a, n=b, L=10e-3, rser=0.5, measure='i')\nR1 = resistor(p=b, n=0, R=4.5)"
+        }
+      ],
+      "notes": [
+        "L must be greater than zero; otherwise compilation stops with an error.",
+        "A cutset made only of inductors and current sources (for example, an inductor in series with an ideal current source) leaves the network singular (FASTSIM_SINGULAR). Use $r_{par} > 0$ or provide another path for the current.",
+        "The measurement «i» records the terminal current, $i = i_L + v_L/r_{par}$; with $r_{par} = 0$ it is the $i_L$ itself."
+      ]
+    },
+    "saturable": {
+      "type": "sat_inductor",
+      "label": "Saturable",
+      "summary": "Inductor whose flux linkage $\\lambda$ is a piecewise linear (PWL) function of the current: the incremental inductance drops when the current passes the saturation level. No hysteresis: $\\lambda$ is a single-valued function of $i_L$.",
+      "params": {
+        "mode": "«Simple» uses Lunsat, Lsat and Isat (symmetric two-segment curve); «table» uses the vectors i and lambda; «function» calls the function chosen in fn and samples it over range with n segments.",
+        "Lunsat": {
+          "text": "Simple mode: inductance below saturation ($|i_L| \\le I_{sat}$). Must be greater than zero.",
+          "example": "10e-3"
+        },
+        "Lsat": {
+          "text": "Simple mode: incremental inductance above saturation ($|i_L| > I_{sat}$), generally much smaller than Lunsat. Must be greater than zero.",
+          "example": "1e-3"
+        },
+        "Isat": {
+          "text": "Simple mode: current at which the slope changes from Lunsat to Lsat (in both directions). Must be greater than zero.",
+          "example": "5"
+        },
+        "i": {
+          "text": "Table mode: currents of the points, strictly increasing. Accepts numbers or expressions from the initialization script.",
+          "example": "[-10 -5 5 10]"
+        },
+        "lambda": {
+          "text": "Table mode: flux linkages of the points (Wb), one for each current, strictly increasing. Only the slopes $d\\lambda/di$ enter the dynamics.",
+          "example": "[-0.055 -0.05 0.05 0.055]"
+        },
+        "fn": "Function mode: name of a function from the functions tab of the model script, in the form lambda = f(i) with scalar input and output. It is called point by point, once, at compile time.",
+        "range": {
+          "text": "Function mode: current range [min max] over which the function is sampled; must have min < max.",
+          "example": "[-10 10]"
+        },
+        "n": "Function mode: number of uniform segments of the sampling; the function is evaluated at $n + 1$ points. Integer from 1 to 100000.",
+        "i0": {
+          "text": "Initial condition: current $i_L$ at time 0; it also selects the initial segment of the curve.",
+          "example": "0"
+        },
+        "rpar": {
+          "text": "Parallel resistance (0 = no resistance). Same regularization role as in the linear inductor. The saturable inductor has no series resistance: for the wire resistance, put a resistor in series.",
+          "example": "1e6"
+        }
+      },
+      "equations": [
+        {
+          "tex": "\\lambda = f(i_L), \\qquad v = v_p - v_n = \\frac{d\\lambda}{dt} = L_k\\,\\frac{di_L}{dt}, \\qquad L_k = \\frac{\\lambda_{k+1} - \\lambda_k}{i_{k+1} - i_k} \\quad (i_k \\le i_L \\le i_{k+1})",
+          "text": "In each segment $k$ the inductor is linear, with incremental inductance $L_k$. The state is the current $i_L$; when it crosses the boundary of a segment, the motor splits the step at the estimated crossing instant and switches $L_k$. Outside the table the first or last segment applies, extended in a straight line."
+        },
+        {
+          "tex": "i = i_L + \\frac{v}{r_{par}}, \\qquad i_L(0) = i_0",
+          "text": "Terminal current; the term of $r_{par}$ vanishes with $r_{par} = 0$."
+        },
+        {
+          "tex": "\\lambda(i) = \\begin{cases} L_{unsat}\\, i, & |i| \\le I_{sat} \\\\ \\operatorname{sign}(i)\\,\\big[ L_{unsat}\\, I_{sat} + L_{sat}\\,(|i| - I_{sat}) \\big], & |i| > I_{sat} \\end{cases}",
+          "text": "Simple mode. The code builds a four-point table, $\\pm I_{sat}$ and $\\pm 100\\, I_{sat}$; beyond them the extrapolation keeps the slope $L_{sat}$, so the curve above is valid for any current."
+        },
+        {
+          "tex": "i_k = i_{min} + k\\,\\frac{i_{max} - i_{min}}{n}, \\qquad \\lambda_k = f(i_k), \\qquad k = 0, \\dots, n",
+          "text": "Function mode: uniform sampling of the range range in $n$ segments."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Inductor entering saturation",
+          "text": "With 10 V applied, the current rises at about 1000 A/s ($V/L_{unsat}$) up to 5 A and then about 10 times faster ($V/L_{sat}$), until the resistor limits it.",
+          "code": "V1 = vdc(p=a, n=0, V=10)\nL1 = sat_inductor(p=a, n=b, mode='simple', Lunsat=10e-3, Lsat=1e-3, Isat=5, measure='i')\nR1 = resistor(p=b, n=0, R=0.1)"
+        }
+      ],
+      "notes": [
+        "Each segment must have $L_k > 0$ ($\\lambda$ strictly increasing); otherwise compilation stops with the error «λ(i) must be strictly increasing». The table needs at least 2 points, with i and lambda of the same size.",
+        "The curve is continuous: the flux does not jump at a segment change, only the slope changes.",
+        "To avoid chattering at the boundary, the current segment is only left when $i_L$ passes beyond it by more than $10^{-9}$ of the table width.",
+        "When converting from linear, the simple mode starts with Lunsat = Lsat = L (same linear inductor until you change Lsat).",
+        "No magnetic hysteresis, no core losses and no temperature dependence."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "measure": "Measurement recorded in the Workspace without changing the diagram: «v» records the voltage $v_p - v_n$ as `V_<id>`; «i» inserts an ammeter in series at terminal p and records the current from p to n as `I_<id>`; «vi» records both."
+    },
+    "equations": [
+      {
+        "tex": "\\dot{x} = A_\\sigma\\, x + B_\\sigma \\begin{bmatrix} u \\\\ 1 \\end{bmatrix}, \\qquad x = \\begin{bmatrix} i_L \\\\ v_C \\end{bmatrix}",
+        "text": "How the engine sees the electrical network: the inductor currents ($i_L$) and the capacitor voltages ($v_C$) are the states; $u$ are the sources. For each topology $\\sigma$ (state of the switches, diodes and segments of the nonlinear tables) the resistive network is solved once (MNA) and gives the matrices $A_\\sigma$ and $B_\\sigma$."
+      },
+      {
+        "tex": "x_{k+1} = e^{A_\\sigma \\Delta t}\\, x_k + \\left( \\int_0^{\\Delta t} e^{A_\\sigma \\tau}\\, d\\tau \\right) B_\\sigma \\begin{bmatrix} u_k \\\\ 1 \\end{bmatrix}",
+        "text": "Exact discretization by zero-order hold (ZOH), cached per topology: within the step $\\Delta t$ the sources are constant and the response of the linear circuit is exact, with no integration error. The error comes only from sources varying within the step and from topology switches."
+      }
+    ],
+    "notes": [
+      "In the motor, each inductor is a state variable (the current $i_L$); the integration is exact within the step (see the equations above)."
+    ]
+  },
+  "seeAlso": [
+    "transformer",
+    "capacitor",
+    "resistor"
+  ],
+  "todo": []
+}

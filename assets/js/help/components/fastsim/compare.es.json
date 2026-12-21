@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "compare",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Comparador",
+  "summary": "Compara dos entradas y da 1 cuando la relación elegida en «op» es verdadera y 0 cuando es falsa. No tiene estado ni histéresis; con eventos de conmutación activados, el instante del cruce se calcula dentro del paso.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "señal (entrada)",
+      "var": "real escalar o vector (ancho N)",
+      "unit": "la de la señal conectada",
+      "text": "Primera entrada. Con vectores la comparación es elemento a elemento; una entrada escalar se usa para todos los elementos de la otra (broadcast). Una señal compleja es un error de compilación.",
+      "example": "a=v"
+    },
+    {
+      "id": "b",
+      "kind": "señal (entrada)",
+      "var": "real escalar o vector (ancho N)",
+      "unit": "igual a a",
+      "text": "Segunda entrada: en general el umbral o la referencia (por ejemplo una constante o una portadora).",
+      "example": "b=vref"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "lógico 0/1 (bool), ancho igual al mayor de las entradas",
+      "unit": "adimensional",
+      "text": "1 cuando $a \\;\\mathrm{op}\\; b$ es verdadera, 0 cuando es falsa. Puede comandar la compuerta de un interruptor, un latch, un bloque lógico o el tiempo muerto.",
+      "example": "y=q"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "op": {
+        "text": "Relación evaluada: «>» ($a > b$), «<» ($a < b$), «>=» ($a \\ge b$) o «<=» ($a \\le b$). En el símbolo, el signo + marca la entrada que debe ser la mayor (a en > y >=; b en < y <=). La diferencia entre > y >= solo aparece en la igualdad exacta.",
+        "example": ">="
+      }
+    },
+    "equations": [
+      {
+        "tex": "y_i = \\begin{cases} 1, & a_i \\;\\mathrm{op}\\; b_i \\\\ 0, & \\text{caso contrário} \\end{cases} \\qquad \\mathrm{op} \\in \\{>,\\ <,\\ \\ge,\\ \\le\\}",
+        "text": "Evaluado en cada paso de simulación, sin memoria del paso anterior. Con «>» la igualdad $a = b$ da 0; con «>=» da 1. El índice $i$ recorre los elementos; una entrada escalar vale para todos."
+      },
+      {
+        "tex": "d(\\tau) = a(\\tau) - b(\\tau), \\qquad \\tau^{*} = \\tau_j + (\\tau_{j+1} - \\tau_j)\\,\\frac{d_j}{d_j - d_{j+1}}",
+        "text": "Con eventos de conmutación (reloj de la simulación: «Eventos de fuentes, PWM y relojes», `switchingEvents`): cuando el resultado cambia entre dos muestras $\\tau_j$ y $\\tau_{j+1}$ del paso, el instante del cruce $\\tau^{*}$ es la raíz de la interpolación lineal de $d = a - b$ entre ellas. Si $d_j = d_{j+1}$ (salto), toma el valor $\\tau_{j+1}$. Las muestras internas del paso provienen de la evaluación anticipada de los bloques sin estado que alimentan el bloque (fuentes, portadora, ganancia, suma, saturación, mux…); las señales de integradores y funciones de transferencia se extrapolan linealmente; las señales de bloques muestreados (script con Ts, zoh, dtf), de relé, holgura, limitador de tasa y de sensores permanecen constantes en el paso."
+      }
+    ],
+    "notes": [
+      "Sin eventos de conmutación la salida solo cambia en la malla de dt: el cruce se ve en el primer paso posterior (error de hasta un paso). Para comandar interruptores use un dt mucho menor que el período de conmutación, o active los eventos.",
+      "El instante exacto solo llega a los interruptores cuya compuerta es rastreable hasta este comparador, directamente o a través de not, logic, latch, deadtime, mux, demux y datatype. La señal y registrada sigue muestreada en la malla de dt.",
+      "No hay histéresis: con ruido u ondulación cerca del umbral la salida puede cambiar en cada paso. Para histéresis use el relé (No linealidad → relé, umbrales on y off) o dos comparadores con un latch.",
+      "Bloque sin estado: si las dos entradas son señales discretas de la misma tasa, la salida también es discreta (hereda Ts y offset); con una entrada continua, la salida es continua.",
+      "La salida es de tipo bool (0 o 1). El latch y el tiempo muerto consideran verdadera una entrada ≥ 0.5; el bloque logic, una entrada ≠ 0."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Detector de umbral",
+      "text": "La salida q vale 1 mientras la senoide está por encima de 0.5 (cerca de un tercio de cada período).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=lim, value=0.5)\nCMP1 = compare(a=v, b=lim, y=q, op='>')\nP1 = probe(u=q, name='q')"
+    },
+    {
+      "title": "PWM con comparador y diente de sierra",
+      "text": "El ciclo de trabajo constante 0.3 comparado con un diente de sierra de 0 a 1 enciende el interruptor durante el 30 % de cada período de 100 µs. Con eventos de conmutación activados, el flanco de apagado cae en el instante exacto.",
+      "code": "K1 = constant(y=d, value=0.3)\nC1 = carrier(y=c, f=10e3, min=0, max=1, duty=1)\nCMP1 = compare(a=d, b=c, y=g, op='>')\nV1 = vdc(p=a, n=0, V=12)\nSW1 = switch(p=a, n=b, g=g)\nR1 = resistor(p=b, n=0, R=10)"
+    }
+  ],
+  "seeAlso": [
+    "pwm",
+    "latch",
+    "logic",
+    "not",
+    "relay",
+    "deadtime"
+  ],
+  "todo": []
+}

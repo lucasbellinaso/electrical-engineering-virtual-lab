@@ -1,0 +1,75 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "torque_source",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Fuente de par (antigua)",
+  "summary": "Fuente de par controlada por señal entre dos ejes, con la convención de una fuente de corriente: el par sale de p y entra en n. Se retiró de la paleta, pero sigue abriéndose y simulándose en modelos guardados; para modelos nuevos, use el «Par externo».",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje",
+      "unit": "rad/s",
+      "text": "Eje del que se toma el par (obligatorio). Con u > 0, la fuente frena este eje.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje",
+      "unit": "rad/s",
+      "text": "Eje que recibe el par. Con u > 0, la fuente acelera este eje. Si está suelto, toma la carcasa ($\\omega_n = 0$): entonces la fuente solo actúa sobre p, como una carga.",
+      "example": "n=b"
+    },
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "escalar real (ancho 1)",
+      "unit": "adimensional o la de la señal conectada (el par es gain·u, en N·m)",
+      "text": "Comando del par. Debe ser un escalar real: un vector produce un error de compilación.",
+      "example": "u=Tload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T = \\text{gain}\\cdot u \\quad \\text{(de p para n)}",
+      "text": "Fuente de corriente de la red mecánica con $a = p$ y $b = n$: el par $T$ entra en el eje n y sale del eje p. En cada eje: $J_n\\,\\dot\\omega_n = +T + \\dots$ y $J_p\\,\\dot\\omega_p = -T + \\dots$"
+    },
+    {
+      "tex": "\\text{torque\\_source}(p = a,\\ n\\ \\text{solto}) \\equiv \\text{shaft\\_torque}(p = a)\\ \\text{com}\\ u \\to -u",
+      "text": "Relación con el componente nuevo: con n suelto, u positivo es una carga que frena el eje p; el «Par externo» usa la convención opuesta (u positivo acelera)."
+    },
+    {
+      "tex": "u_k = u(t_k - \\Delta t) \\quad \\text{(explícito)}, \\qquad u_k = \\frac{1}{N_m}\\sum_{j=1}^{N_m} u_j \\quad \\text{(preditivo)}",
+      "text": "Valor usado en cada paso mecánico, como en el par externo: el del último paso eléctrico del intervalo en el acoplamiento explícito (por defecto), o el promedio del intervalo en el predictivo."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "gain": {
+        "text": "Ganancia del comando: par, en N·m, por unidad de la señal u.",
+        "example": "15"
+      }
+    },
+    "notes": [
+      "Atención al convertir modelos antiguos al par externo: cambie el signo del comando (o de `gain`) cuando `n` estaba suelto.",
+      "Con `n` conectado a otro eje, la fuente actúa entre los dos (acción y reacción), algo que el par externo no hace: siempre reacciona sobre la carcasa."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Motor y carga en un volante",
+      "text": "El par externo aplica 5 N·m y la fuente antigua, con n suelto, una carga de 2 N·m: el volante de 1 kg·m² acelera a 3 rad/s² y llega a 3 rad/s en 1 s.",
+      "code": "K1 = constant(y=um, value=5)\nK2 = constant(y=ul, value=2)\nTQE1 = shaft_torque(p=a, u=um)\nTQS1 = torque_source(p=a, u=ul)\nJM1 = inertia(p=a, J=1)\nSPM1 = speed_meter(p=a, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "shaft_torque",
+    "torque_sensor",
+    "idc"
+  ],
+  "todo": []
+}

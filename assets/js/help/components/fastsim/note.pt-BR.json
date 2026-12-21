@@ -42,7 +42,7 @@
   "examples": [
     {
       "title": "Valores de projeto ao lado do filtro",
-      "text": "Uma nota com duas linhas: «Filtro LC de saída» e «$f_0 = \\frac{1}{2\\pi\\sqrt{LC}} \\approx 1{,}6$ kHz para L = 1 mH e C = 10 µF». Com largura 0 cada linha fica inteira; com largura 200 o texto quebra entre palavras e a fórmula fica inteira."
+      "text": "Uma nota com duas linhas: «Filtro LC de saída» e «$f_0 = \\frac{1}{2\\pi\\sqrt{LC}} \\approx 1.6$ kHz para L = 1 mH e C = 10 µF». Com largura 0 cada linha fica inteira; com largura 200 o texto quebra entre palavras e a fórmula fica inteira."
     }
   ],
   "seeAlso": [

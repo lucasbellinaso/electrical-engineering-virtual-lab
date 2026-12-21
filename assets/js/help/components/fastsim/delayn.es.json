@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "delayn",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Retardo de N muestras (z⁻ᴺ)",
+  "summary": "Retardo de $N$ muestras de periodo `Ts`: $y[n] = u[n-N]$, con una cola circular de $N$ posiciones. Con $N = 1$ es igual a `delay`. No tiene paso directo.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector (ancho N)",
+      "unit": "la de la señal conectada",
+      "text": "Señal a retardar, leída en los instantes de muestreo.",
+      "example": "u=v"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "mismo tipo que u; ancho de x0 si x0 es un vector, si no el de u; señal discreta",
+      "unit": "la de u",
+      "text": "Entrada de hace $N$ muestras, retenida entre muestras. Las primeras $N$ salidas valen `x0`.",
+      "example": "y=vN"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y[n] = \\begin{cases} x_0, & n < N \\\\ u[n - N], & n \\ge N \\end{cases} \\qquad H(z) = z^{-N}, \\qquad t_n = t_{off} + n\\,T_s",
+      "text": "Retardo puro de $N\\,T_s$ segundos, solo en los instantes de muestreo."
+    },
+    {
+      "tex": "\\text{em } t_n:\\quad y \\leftarrow r[h], \\quad r[h] \\leftarrow u(t_n), \\quad h \\leftarrow (h + 1) \\bmod N",
+      "text": "Implementación: cola circular $r$ de $N$ posiciones (cada una con el ancho de la señal), toda llenada con $x_0$ al inicio, e índice $h$. La salida lee la posición más antigua antes de que la entrada actual se escriba en ella, por eso no hay paso directo."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Periodo de muestreo, en segundos: número o expresión con variables del script de inicialización (ej.: `1/fs`). El inspector muestra $f_s = 1/T_s$ y $\\omega_s = 2\\pi/T_s$ debajo del campo cuando Ts es una expresión constante. Debe ser un múltiplo entero del paso de simulación (eventos desactivados). La casilla Heredar, a la derecha del campo, usa el periodo del bloque anterior: el campo pasa a mostrar, solo de lectura, el Ts heredado, y debajo $f_s$, $\\omega_s$ y el bloque de donde proviene el periodo. Con varias entradas de periodos distintos, rige el menor.",
+        "example": "1e-3"
+      },
+      "N": {
+        "text": "Número de muestras de retardo: entero ≥ 1 (número o expresión). Un valor no entero o menor que 1 produce error. El retardo en segundos es $N\\,T_s$.",
+        "example": "4"
+      },
+      "x0": {
+        "text": "Valor de las primeras $N$ salidas (y antes de la primera muestra). Un vector define el ancho de la salida.",
+        "example": "0"
+      },
+      "offset": "Instante de la primera muestra, en [0, `Ts`) y múltiplo del paso (eventos desactivados). No aparece en el inspector (solo `zoh` y `sampler` muestran el campo); los modelos que ya lo tienen simulan igual. Por defecto 0."
+    },
+    "equations": [],
+    "notes": [
+      "La memoria ocupa $N$ veces el ancho de la señal; para retardos largos en tiempo continuo prefiera `tdelay`.",
+      "Sin paso directo: rompe lazos algebraicos, como el `delay`.",
+      "Salida discreta; mismas reglas de tasa que `delay` (Ts múltiplo del paso y del Ts de una entrada discreta, con eventos desactivados).",
+      "Acepta vectores y señales complejas.",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Retardo de 3 muestras",
+      "text": "Rampa muestreada cada 1 ms (0, 1, 2, …) retardada 3 muestras con x0 = −1: la salida vale −1, −1, −1, 0, 1, 2…",
+      "code": "R1 = ramp(y=r, slope=1000)\nAM1 = sampler(u=r, y=rs, Ts=1e-3)\nDN1 = delayn(u=rs, y=r3, Ts=1e-3, N=3, x0=-1)\nP1 = probe(u=r3, name='r3')"
+    },
+    {
+      "title": "Media móvil de 4 muestras",
+      "text": "Suma acumulada $a[n] = a[n-1] + u[n] - u[n-4]$ (delayn y delay) y $y = a/4$: el promedio de las últimas 4 muestras de una rampa (0, 1, 2, …) vale 0; 0.25; 0.75; 1.5; 2.5; 3.5…",
+      "code": "R1 = ramp(y=r, slope=1000)\nAM1 = sampler(u=r, y=rs, Ts=1e-3)\nDN1 = delayn(u=rs, y=r4, Ts=1e-3, N=4, x0=0)\nSUM1 = sum(u1=rs, u2=r4, u3=ap, y=a, signs='+-+')\nD1 = delay(u=a, y=ap, Ts=1e-3, x0=0)\nG1 = gain(u=a, y=y, K=0.25)\nP1 = probe(u=y, name='y')"
+    }
+  ],
+  "seeAlso": [
+    "delay",
+    "circbuf",
+    "tdelay",
+    "sampler"
+  ],
+  "todo": []
+}

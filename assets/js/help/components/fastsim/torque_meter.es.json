@@ -1,0 +1,70 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "torque_meter",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Medidor de par",
+  "summary": "Brida de medición en serie en el eje: lee el par transmitido de un lado al otro, sin cambiar la velocidad. Es el equivalente mecánico del amperímetro.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje",
+      "unit": "rad/s",
+      "text": "Lado de entrada del eje. El par es positivo cuando pasa del lado p al lado n (el lado p acciona el lado n). Obligatorio.",
+      "example": "p=b"
+    },
+    {
+      "id": "n",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje",
+      "unit": "rad/s",
+      "text": "Lado de salida del eje, con la misma velocidad que p. Obligatorio.",
+      "example": "n=c"
+    },
+    {
+      "id": "T",
+      "kind": "señal (salida)",
+      "var": "escalar real (ancho 1)",
+      "unit": "N·m",
+      "text": "Lectura del par transmitido de p a n. El pin puede quedar suelto: la lectura se registra en el Workspace con el id del medidor (por ejemplo `TQF1`).",
+      "example": "T=tq"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\omega_p = \\omega_n, \\qquad T = T_{p \\to n}",
+      "text": "El medidor es una fuente de velocidad nula entre p y n (un eje rígido); la lectura es el «flujo» que atraviesa esa fuente, es decir, el par que va del lado p al lado n. No cambia las velocidades ni los pares del sistema."
+    },
+    {
+      "tex": "T[k] = T(t_k), \\qquad t_k = k\\,h_m",
+      "text": "El valor se lee al final de cada paso mecánico ($h_m$ = `mechDecimation`·$\\Delta t$) y se mantiene hasta el siguiente: los bloques que usan la lectura la reciben con hasta un paso mecánico de retardo."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Como es un eje rígido, un medidor en paralelo con otra trayectoria rígida (por ejemplo, con ambos lados también conectados por otro cable) crea un lazo de fuentes y la red queda singular: conéctelo siempre en serie.",
+      "Cuando hay inercias a ambos lados del medidor, el motor aplica la regularización de eje rígido descrita en la página de la inercia; el medidor sigue leyendo el par transmitido.",
+      "Para leer el par que entra en un pin sin dibujar el medidor, use la Sonda en ese pin con la variable T (inserta un medidor de par en serie sin cambiar el diagrama).",
+      "Misma señal del antiguo «Sensor de par» (`torque_sensor`), que se retiró de la paleta."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Par que llega a la carga después de una reducción",
+      "text": "2 N·m aceleran $J_1$ = 0.5 kg·m² y, mediante una reducción 4:1, $J_2$ = 8 kg·m² (reflejada: 8/16 = 0.5). El medidor antes del engranaje lee 1 N·m (lo que va a la carga); la velocidad de la carga a 1 s es 0.5 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, p2=b, J=0.5)\nTQF1 = torque_meter(p=b, n=c, T=tq)\nGB1 = gearbox(p=c, n=d, ratio=4)\nJM2 = inertia(p=d, J=8)\nSPM1 = speed_meter(p=d, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "speed_meter",
+    "torque_sensor",
+    "gearbox",
+    "inertia",
+    "ammeter"
+  ],
+  "todo": []
+}

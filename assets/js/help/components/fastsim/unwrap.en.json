@@ -1,0 +1,68 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "unwrap",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Wrap / unwrap angle",
+  "summary": "“Unwrap”: removes the one-period jumps from an angle that returns to the start (−π to π) and gives back a continuous angle. “Wrap”: does the opposite, bringing any angle into $[-P/2,\\ P/2)$. Useful in PLLs, phase measurements and machine angle.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar or vector (width N)",
+      "unit": "rad (or the unit of `period`, e.g. degrees)",
+      "text": "Input angle: wrapped (for unwrap) or continuous (for wrap).",
+      "example": "u=theta"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real, same width as u",
+      "unit": "same as u",
+      "text": "Continuous angle (unwrap) or in $[-P/2, P/2)$ (wrap).",
+      "example": "y=theta_c"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{desenrolar:}\\quad y_k = u_k + o_k, \\qquad o_k = o_{k-1} - P\\,\\operatorname{round}\\!\\left(\\frac{u_k - u_{k-1}}{P}\\right), \\qquad o_0 = 0",
+      "text": "$P$ = `period`. At each simulation step, if the input jumped more than half a period relative to the previous step, the block adds (or subtracts) one period to the accumulated $o$. It is equivalent to $y_k = y_{k-1} + (u_k - u_{k-1})$ brought into $[-P/2, P/2)$, like the `unwrap` of EEVL Scripts, but sample by sample. The 1st sample passes unchanged."
+    },
+    {
+      "tex": "\\text{enrolar:}\\quad y = -\\frac{P}{2} + \\left(\\left(u + \\frac{P}{2}\\right) \\bmod P\\right) \\in \\left[-\\frac{P}{2},\\ \\frac{P}{2}\\right)",
+      "text": "Stateless: with $P = 2\\pi$ it gives the angle in $[-\\pi, \\pi)$; the value $+\\pi$ comes out as $-\\pi$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "mode": "Operation, chosen by icons: “Unwrap (continuous)” (default) or “Wrap (−π to π)”.",
+      "period": {
+        "text": "Period $P$ of one turn: `2*pi` (default) for radians, `360` for degrees. Finite and > 0.",
+        "example": "360"
+      }
+    },
+    "equations": [],
+    "notes": [
+      "Unwrap only works if the true angle varies less than half a period between two steps: $|\\Delta\\theta| < P/2$ per step, that is $|\\omega|\\,\\Delta t < \\pi$. With a large step and fast rotation, a turn can be lost.",
+      "Unwrap has state (the previous phase and the number of turns) and direct passage; wrap has no state.",
+      "Unwrap works at every simulation step; with a discrete (held) input, the jump is seen at the step in which the sample changes.",
+      "To integrate a speed into an angle that already stays within one turn, use the integrator with type “With pause and wrap (angle)”; `unwrap` undoes that turn when the accumulated angle is needed."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Wrap and unwrap",
+      "text": "A ramp of 2π·50 rad/s wrapped in [−π, π) becomes a sawtooth; unwrap recovers the ramp (9.42 rad in 30 ms).",
+      "code": "R1 = ramp(y=th, slope=2*pi*50)\nW1 = unwrap(u=th, y=tw, mode='wrap')\nU1 = unwrap(u=tw, y=tu)\nP1 = probe(u=tw, name='tw')\nP2 = probe(u=tu, name='tu')"
+    }
+  ],
+  "seeAlso": [
+    "integrator",
+    "pll",
+    "mathfn",
+    "abs_angle"
+  ],
+  "todo": []
+}

@@ -1,0 +1,73 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "speed_meter",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Angular velocity meter",
+  "summary": "Reads the angular velocity of a shaft (relative to the stationary housing) and delivers it as a signal, without loading the shaft. It is the mechanical equivalent of a voltmeter connected to ground.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mechanical",
+      "var": "shaft angular velocity",
+      "unit": "rad/s",
+      "text": "Measured shaft (required).",
+      "example": "p=a"
+    },
+    {
+      "id": "p2",
+      "kind": "mechanical",
+      "var": "shaft angular velocity (the same shaft as p)",
+      "unit": "rad/s",
+      "text": "Other side of the same shaft: the shaft passes through the meter ($\\omega_{p2} = \\omega_p$). It may be left unconnected.",
+      "example": "p2=b"
+    },
+    {
+      "id": "w",
+      "kind": "signal (output)",
+      "var": "real scalar (width 1)",
+      "unit": "rad/s",
+      "text": "Shaft speed, positive in the direction in which a positive external torque accelerates. The pin may be left unconnected: the reading is recorded in the Workspace with the meter's id (for example `SPM1`).",
+      "example": "w=wm"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "w = \\omega_p - \\omega_{\\text{carcaça}} = \\omega_p",
+      "text": "Reading of the «voltage» of the mechanical node relative to the reference. It applies no torque to the shaft. For rpm, multiply by $60/(2\\pi)$; the rotation frequency in Hz is $\\omega/(2\\pi)$."
+    },
+    {
+      "tex": "w[k] = \\omega_p(t_k), \\qquad t_k = k\\,h_m, \\quad h_m = N_m\\,\\Delta t",
+      "text": "The value is updated at the end of each mechanical step (`mechDecimation` electrical steps) and held until the next one. In $t = 0$ it equals the initial speed of the inertias. A controller that uses this reading receives it with up to one mechanical step of delay."
+    },
+    {
+      "tex": "\\theta(t) = \\int_0^t w\\,d\\tau",
+      "text": "Angular position, if needed: connect the output to an integrator. (The Probe on a mechanical pin also records `theta`, the integral of $\\omega$ from 0.)"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "It always measures relative to the housing. For the relative speed between two shafts, use two meters and an adder.",
+      "The speed can also be recorded without drawing the meter: the option “Measurement” = w of the inertia, the friction and the gearbox, or the Probe on a mechanical wire.",
+      "Replaces the old “Speed sensor” (`speed_sensor`), which had only one shaft pin."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Flywheel speed in rpm",
+      "text": "Flywheel accelerated by 1 N·m with bearing: the reading `w` in rad/s is converted to rpm by a gain.",
+      "code": "K1 = constant(y=u, value=1)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=0.1)\nFR1 = bearing(p=a, B=0.01)\nSPM1 = speed_meter(p=a, w=w)\nG1 = gain(u=w, y=rpm, K=60/(2*pi))"
+    }
+  ],
+  "seeAlso": [
+    "torque_meter",
+    "speed_sensor",
+    "inertia",
+    "integrator",
+    "voltmeter"
+  ],
+  "todo": []
+}

@@ -1,0 +1,84 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "heat_source",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Heat source",
+  "summary": "Injects a signal-controlled thermal power: $P = \\text{gain}\\cdot u$, entering node p and leaving node n. It is the controlled current source of the thermal analogy; used for losses computed by blocks, heating resistors and thermal loads.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Node that receives the heat $P$ (with $P > 0$ node p heats up).",
+      "example": "p=j"
+    },
+    {
+      "id": "n",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Node from which the heat is withdrawn (return). Connect it to the reference (`0` or Thermal reference) for a simple source; connected to another node, the source pumps heat from n to p.",
+      "example": "n=0"
+    },
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1)",
+      "unit": "dimensionless (with gain = 1 W, the value itself in W)",
+      "text": "Power command. Requires a real scalar signal of width 1: a vector or complex signal gives a compilation error («physical input requires scalar signal»); no connected signal source is also an error.",
+      "example": "u=ploss (0 a 100)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "P = \\text{gain}\\cdot u, \\qquad P_{\\to p} = +P, \\quad P_{\\to n} = -P",
+      "text": "Heat-flow source of the thermal network, from n to p (injects into p). $P$ in W. With negative power the source removes heat from p (ideal cooling)."
+    },
+    {
+      "tex": "u_m = \\begin{cases} u(t_m) & \\text{acoplamento explícito (padrão)} \\\\ \\dfrac{1}{h_T}\\displaystyle\\int_{t_m - h_T}^{t_m} u\\,dt & \\text{acoplamento preditivo} \\end{cases}",
+      "text": "Value of $u$ that enters the thermal network at each update ($t_m$, every $h_T = N_T\\,\\Delta t$). In explicit mode (default) the engine uses the average of $u$ over the thermal step (one sample per grid step), as it does for the losses, and holds it over the next interval. With «Physical coupling» predictive trapezoidal (`physicalCoupling = predictive`, experimental) it uses the average of all electrical steps in the interval."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "How the thermal network is solved: it is a network separate from the electrical one, built by the same code (temperature in place of voltage, power in place of current). The states $\\mathbf{x}$ are the temperatures of the thermal capacitances. The network advances only every $N_T$ electrical steps (`thermalDecimation` in the simulation settings; $\\Delta t$ is the `dt` step), with exact discretization by zero-order hold (ZOH): the inputs $\\mathbf{u}_m$ (imposed temperatures and injected powers) stay constant over the interval $h_T$."
+    },
+    {
+      "tex": "\\bar{P}_m = \\frac{E_m}{h_T} = \\frac{1}{h_T}\\int_{t_m}^{t_m + h_T} p_{\\text{perdas}}(t)\\,dt",
+      "text": "Coupling with the semiconductor losses (IGBT, MOSFET and diode with thermal): the conduction and switching energy $E_m$ is accumulated at each electrical step and enters the thermal network as the average power of the interval, injected at the junction node."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "gain": {
+        "text": "Gain, in W per unit of $u$. With 1, the signal $u$ is already the power in watts. Accepts a number or an expression.",
+        "example": "1"
+      }
+    },
+    "notes": [
+      "Signals that vary faster than the thermal step (PWM, pulses, instantaneous switching power) enter through the average of each thermal step, also in explicit coupling. The temperature only changes at each thermal step; to see the thermal ripple within one period, use a smaller thermal step.",
+      "The semiconductor losses with thermal pin j (IGBT, MOSFET, diode) do not pass through this source: the engine already injects them at the junction node as the average power of the interval.",
+      "A node where there are only heat sources, with no resistance or capacitance, has no path for the heat and compilation fails with «singular network (thermal domain)».",
+      "It has no measurement option: to record the temperature of the node use a Temperature meter or the «T» measurement of another component connected to it.",
+      "Every thermal network needs a reference: some element connected to the 0 °C node (Thermal reference, Ambient temperature, Thermal capacitance, Heat sink, or a terminal connected to `0`). Without it, compilation stops with «rede térmica sem referência (use thermal_ground/ambient)»."
+    ]
+  },
+  "examples": [
+    {
+      "title": "10 W step on a body",
+      "text": "The 10 W power enters j; with 2 K/W to 25 °C and 5 J/K, the temperature rises to 45 °C at $\\tau = 10$ s (`tStop` = 50 s, `dt` = 1 ms, `thermalDecimation` = 100).",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=amb, R=2)\nCT1 = thermal_capacitor(p=j, C=5, T0=25)\nAMB1 = ambient(p=amb, T=25)\nTS1 = temp_sensor(p=j, T=tj)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_resistor",
+    "thermal_capacitor",
+    "temp_sensor",
+    "igbt",
+    "mosfet"
+  ],
+  "todo": []
+}

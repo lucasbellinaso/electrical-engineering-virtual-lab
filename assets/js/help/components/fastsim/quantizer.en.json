@@ -1,0 +1,109 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "quantizer",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Quantizer",
+  "summary": "Rounds the signal to one of $L$ equally spaced levels (resolution of $b$ bits, $L = 2^b$) over an input range, and delivers the level over an output range. With `Ts` > 0 it also samples and holds: it is the complete A/D converter.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real (or integer/logic) scalar or vector (width N); complex is not accepted",
+      "unit": "that of the connected signal (e.g. V at the A/D input)",
+      "text": "Signal to quantize. Outside [`inMin`, `inMax`] it saturates at the first or the last level.",
+      "example": "u=vsense"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real, same width as u; discrete if Ts > 0, otherwise inherits the rate of u",
+      "unit": "that of the output range (e.g. counts, V, pu)",
+      "text": "Level value: $y \\in [\\text{outMin}, \\text{outMax}]$, in $L$ steps.",
+      "example": "y=vq"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "M = L - 1, \\qquad i = \\min\\!\\Big(\\max\\!\\Big(\\operatorname{round}\\!\\Big(\\frac{u - \\text{inMin}}{\\text{inMax} - \\text{inMin}}\\,M\\Big),\\ 0\\Big),\\ \\lfloor M \\rfloor\\Big), \\qquad y = \\text{outMin} + i\\,\\frac{\\text{outMax} - \\text{outMin}}{M}",
+      "text": "$L$ = `levels` (the engine reads `levels`; the editor keeps it equal to $2^{\\text{bits}}$). $i$ is the level index, from 0 to $\\lfloor M \\rfloor$. Rounding is to the nearest integer, with half rounded up ($\\operatorname{round}(3{,}5) = 4$). With a fractional $L$ the last level falls below `outMax`."
+    },
+    {
+      "tex": "q = \\frac{\\text{inMax} - \\text{inMin}}{L - 1}, \\qquad L = 2^{b}",
+      "text": "Quantization step on the input scale. E.g.: 10 bits over [0; 3.3] V give $q = 3{,}3/1023 \\approx 3{,}23$ mV. Note that the range is divided into $L - 1$ intervals and that the extremes are levels: with $L$ even there is no level exactly at the centre of the range (3 bits over [−1, 1] give levels ±1/7, ±3/7, ±5/7, ±1)."
+    },
+    {
+      "tex": "y = \\begin{cases} q\\,\\operatorname{round}(u/q), & q > 0 \\ \\ (\\text{legado}) \\\\ u, & q < 0 \\end{cases}",
+      "text": "Legacy mode, used only when field `q` is different from 0 (old models)."
+    },
+    {
+      "tex": "T_s > 0:\\quad y(t) = Q\\big(u(t_n)\\big), \\quad t_n \\le t < t_{n+1}, \\qquad t_n = n\\,T_s",
+      "text": "With `Ts` > 0 the block reads the input every $T_s$, quantizes and holds until the next sample (A/D with sample and hold). The first sample is at $t = 0$. With `Ts` = 0 there is no own sampling: the block quantizes at every step and the output inherits the rate of the input."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Sampling period, in seconds. 0 (default) = no own sampling (quantizes at every step; if the input is discrete, the output is also discrete, at the same rate). > 0 = samples, quantizes and holds; integer multiple of the simulation step (events off). With the Inherit box ticked, it samples, quantizes and holds at the period of the previous block: the field shows, read-only, the inherited Ts, and below it $f_s$, $\\omega_s$ and the block it came from.",
+        "example": "1/20e3"
+      },
+      "bits": {
+        "text": "Resolution $b$ in bits. Same setting as `levels` ($L = 2^b$): changing one in the inspector rewrites the other when the value is constant. It may be fractional (1.5 bit = 2.83 levels).",
+        "example": "12"
+      },
+      "levels": {
+        "text": "Number of levels $L$ (> 1). It is the value the engine uses. With an expression of variables in `bits`, check `levels` by hand (the inspector only synchronizes constants).",
+        "example": "4096"
+      },
+      "inMin": {
+        "text": "Lower limit of the input range (low full-scale of the A/D). Inputs below it give the first level.",
+        "example": "0"
+      },
+      "inMax": {
+        "text": "Upper limit of the input range; it must be greater than `inMin`, otherwise it is an error.",
+        "example": "3.3"
+      },
+      "outMin": {
+        "text": "Output value of the first level. To read the A/D code in counts, use 0.",
+        "example": "0"
+      },
+      "outMax": {
+        "text": "Output value of the last level. For counts use $L - 1$ (e.g. 4095 at 12 bits); to keep the input scale use the same values as `inMin`/`inMax`.",
+        "example": "4095"
+      },
+      "q": {
+        "text": "Fixed step of legacy mode. 0 (default for new blocks) uses bits, levels and ranges; > 0 makes $y = q\\,\\operatorname{round}(u/q)$ without a range; < 0 lets the signal pass through.",
+        "example": "0"
+      }
+    },
+    "equations": [],
+    "notes": [
+      "`levels` ≤ 1, non-finite values, or `inMax` ≤ `inMin` give a compilation error.",
+      "Without `Ts` the block has no state (direct feedthrough, no delay). With `Ts` > 0 it also has direct feedthrough: at the sample the output is already the quantized input at the same instant.",
+      "With `Ts` > 0 the output is a discrete signal (recorded at points) and follows the rate rules of sampled blocks.",
+      "The engine can also deliver the integer index $i$ of the level instead of the value (option `dtype = 'int'`), but the inspector has no such field; to obtain the code use `outMin` = 0 and `outMax` = $L - 1$.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "3-bit quantization",
+      "text": "Sinusoid of amplitude 1 quantized into 8 levels over [−1, 1]: the output moves in steps of 2/7.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nQ1 = quantizer(u=v, y=vq, bits=3, inMin=-1, inMax=1, outMin=-1, outMax=1)\nP1 = probe(u=vq, name='vq')"
+    },
+    {
+      "title": "10-bit A/D sampled at 1 kHz",
+      "text": "Input in [0; 3.3] V, output in counts from 0 to 1023. At t = 1 ms the sinusoid is 0.309 V and the code is 96; the negative part saturates at 0.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nQ2 = quantizer(u=v, y=code, Ts=1e-3, bits=10, inMin=0, inMax=3.3, outMin=0, outMax=1023)\nP1 = probe(u=code, name='code')"
+    }
+  ],
+  "seeAlso": [
+    "sampler",
+    "zoh",
+    "saturation",
+    "mathfn"
+  ],
+  "todo": []
+}

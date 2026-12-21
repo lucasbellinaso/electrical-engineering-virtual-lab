@@ -1,0 +1,85 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "latch",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Latch SR",
+  "summary": "Memoria de un bit: S (set) lleva la salida q a 1, R (reset) la lleva a 0, y sin orden el valor se mantiene. «Prioridad» decide el caso S = R = 1.",
+  "ports": [
+    {
+      "id": "s",
+      "kind": "señal (entrada)",
+      "var": "lógico 0/1 (real; ≥ 0.5 es verdadero), escalar o vector",
+      "unit": "adimensional",
+      "text": "Set: con $s \\ge 0{,}5$ (y r por debajo de 0.5) la salida pasa a 1. Sin conexión vale 0.",
+      "example": "s=liga"
+    },
+    {
+      "id": "r",
+      "kind": "señal (entrada)",
+      "var": "lógico 0/1 (real; ≥ 0.5 es verdadero), escalar o vector",
+      "unit": "adimensional",
+      "text": "Reset: con $r \\ge 0{,}5$ (y s por debajo de 0.5) la salida pasa a 0. Sin conexión vale 0.",
+      "example": "r=desliga"
+    },
+    {
+      "id": "q",
+      "kind": "señal (salida)",
+      "var": "lógico 0/1 (bool), ancho igual al mayor de las entradas",
+      "unit": "adimensional",
+      "text": "Estado del latch.",
+      "example": "q=g"
+    },
+    {
+      "id": "qn",
+      "kind": "señal (salida)",
+      "var": "lógico 0/1 (bool), mismo ancho que q",
+      "unit": "adimensional",
+      "text": "Complemento: $1 - q$.",
+      "example": "qn=gn"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "priority": "Lo que vale cuando S y R están activos al mismo tiempo: «Gana reset» (predeterminado) lleva q a 0; «Gana set» lleva q a 1.",
+      "q0": "Estado de q antes del primer paso (0 o 1). Vale para todos los elementos de un latch vectorial."
+    },
+    "equations": [
+      {
+        "tex": "q[k] = \\begin{cases} 1, & S = 1,\\ R = 0 \\\\ 0, & S = 0,\\ R = 1 \\\\ q[k-1], & S = R = 0 \\\\ 1 \\ (\\text{set vence}) \\ \\text{ou} \\ 0 \\ (\\text{reset vence}), & S = R = 1 \\end{cases} \\qquad S = \\mathbf{1}[s \\ge 0{,}5],\\quad R = \\mathbf{1}[r \\ge 0{,}5]",
+        "text": "Se evalúa en cada paso con las entradas de ese mismo paso (paso directo): q cambia en el mismo paso en que cambia S o R. Antes del primer paso, $q[-1] = q_0$. Con vectores, cada elemento tiene su propio estado; una entrada escalar vale para todos."
+      },
+      {
+        "tex": "\\bar q[k] = 1 - q[k]",
+        "text": "Salida qn."
+      }
+    ],
+    "notes": [
+      "Es sensible al nivel, no al flanco: mientras S = 1 y R = 0 la salida permanece en 1. No hay un bloque propio para flip-flops activados por flanco.",
+      "El umbral de las entradas es 0.5 (el bloque logic usa ≠ 0).",
+      "Con eventos de conmutación (`switchingEvents`), si q o qn controla un interruptor y S y R provienen de pwm o compare (directamente o mediante not, logic, mux, demux), el motor aplica S y R en el orden de sus instantes dentro del paso, y el interruptor conmuta en el instante exacto. Una entrada sin origen rastreable toma el valor que tenía al inicio del paso.",
+      "Como tiene paso directo, conectar q (o qn) de vuelta a s o r solo a través de bloques sin estado forma un lazo algebraico; coloque un retardo en el camino."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Set y reset al mismo tiempo",
+      "text": "q sube a 1 en 1 ms (set). A partir de 3 ms el reset también queda activo: con «Gana set», como aquí, q sigue en 1; con el predeterminado «Gana reset», q caería a 0.",
+      "code": "T1 = step(y=s, t0=1e-3)\nT2 = step(y=r, t0=3e-3)\nLAT1 = latch(s=s, r=r, q=q, qn=qn, priority='set')"
+    },
+    {
+      "title": "Pulso por dos umbrales",
+      "text": "Un diente de sierra de 0 a 1 enciende q al pasar de 0.25 y lo apaga al pasar de 0.75 (el reset prevalece cuando ambos están activos). Al retorno de la rampa los dos comparadores vuelven a 0 y el latch mantiene q = 0: pulso del 50 % retrasado un cuarto de período.",
+      "code": "C1 = carrier(y=c, f=50e3, min=0, max=1, duty=1)\nK1 = constant(y=on, value=0.25)\nK2 = constant(y=off, value=0.75)\nCMP1 = compare(a=c, b=on, y=s, op='>=')\nCMP2 = compare(a=c, b=off, y=r, op='>=')\nLAT1 = latch(s=s, r=r, q=q, qn=qn)"
+    }
+  ],
+  "seeAlso": [
+    "compare",
+    "logic",
+    "not",
+    "deadtime"
+  ],
+  "todo": []
+}

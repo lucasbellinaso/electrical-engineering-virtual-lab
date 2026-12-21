@@ -1,0 +1,76 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thermal_resistor",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Thermal resistance",
+  "summary": "Resistance to heat flow between two thermal nodes, in K/W. It is the resistor of the thermal analogy: heat flow is proportional to the temperature difference.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Terminal 1. The flow $P$ is positive from p to n, that is, when $T_p > T_n$. The «T» measurement reads the temperature of this terminal.",
+      "example": "p=j"
+    },
+    {
+      "id": "n",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Terminal 2.",
+      "example": "n=amb"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "P = \\frac{T_p - T_n}{R_{th}}",
+      "text": "Fourier's law in lumped form (analogous to Ohm's law). $P$ in W, from p to n; $T$ in °C (the difference in K is the same); $R_{th}$ in K/W. Enters as conductance $1/R_{th}$ in the nodal matrix of the thermal network."
+    },
+    {
+      "tex": "T_j = T_a + P\\,(R_{jc} + R_{cs} + R_{sa})",
+      "text": "Series resistances add: the steady state of a junction–case–heatsink–ambient chain carrying the same power $P$."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "How the thermal network is solved: it is a network separate from the electrical one, built by the same code (temperature in place of voltage, power in place of current). The states $\\mathbf{x}$ are the temperatures of the thermal capacitances. The network advances only every $N_T$ electrical steps (`thermalDecimation` in the simulation settings; $\\Delta t$ is the `dt` step), with exact discretization by zero-order hold (ZOH): the inputs $\\mathbf{u}_m$ (imposed temperatures and injected powers) stay constant over the interval $h_T$."
+    },
+    {
+      "tex": "\\bar{P}_m = \\frac{E_m}{h_T} = \\frac{1}{h_T}\\int_{t_m}^{t_m + h_T} p_{\\text{perdas}}(t)\\,dt",
+      "text": "Coupling with the semiconductor losses (IGBT, MOSFET and diode with thermal): the conduction and switching energy $E_m$ is accumulated at each electrical step and enters the thermal network as the average power of the interval, injected at the junction node."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "R": {
+        "text": "Thermal resistance $R_{th}$, in K/W; must be greater than zero (compilation rejects zero or negative). Accepts a number or an expression.",
+        "example": "0.5"
+      },
+      "measure": "Measurement recorded in the Workspace without changing the diagram: «T» inserts a synthetic temperature meter at pin p and records the temperature of that node (in °C) as `T_<id>`. Empty: nothing is recorded."
+    },
+    "notes": [
+      "It stores no energy: without any Thermal capacitance (or Heat sink) the network is purely resistive and temperatures follow the power instantly at each thermal step.",
+      "To connect a resistance to «zero kelvin» deliberately, use the Thermal reference; for the ambient air use the Ambient temperature on the cold terminal.",
+      "Choice of `thermalDecimation`: the engine suggests in the log the largest $N_T$ with $N_T\\,\\Delta t \\le \\tau_{min}/20$ ($\\tau_{min}$ = smallest time constant of the thermal network). With «automatic decimation» enabled this value is adopted. Between two updates, the temperatures and flows seen by the blocks stay fixed (steps of duration $h_T$).",
+      "Temperature dependence: the junction temperature $T_j$ read from the thermal network only updates the electrical parameters of the semiconductors (Ron, Vf, energies) at thermal steps, with a delay of one thermal step, and quantized in steps of 1 %."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Junction–case–ambient chain",
+      "text": "10 W through 0.5 K/W + 1.5 K/W to 25 °C: $T_c = 25 + 10 \\cdot 1{,}5 = 40$ °C and $T_j = 45$ °C. `T_RT1` records the temperature of j and `HFM1` the 10 W flow from a to amb (the environment).",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=c, R=0.5, measure='T')\nRT2 = thermal_resistor(p=c, n=a, R=1.5)\nHFM1 = heat_meter(p=a, n=amb, q=qa)\nAMB1 = ambient(p=amb, T=25)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_capacitor",
+    "heatsink",
+    "ambient",
+    "heat_source",
+    "resistor"
+  ],
+  "todo": []
+}

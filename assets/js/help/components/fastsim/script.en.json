@@ -1,0 +1,104 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "script",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Script",
+  "summary": "Programmable block in EEVL Scripts: at each step (or each Ts) it calls a function of the model's script “Functions” with the inputs, the time and fixed arguments, and holds the outputs until the next call. It is used for digital controllers, state machines, logic and any calculation that does not exist as a ready-made block.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, integer, logic or complex; scalar or vector of width $w_k$",
+      "unit": "that of the connected signal",
+      "text": "Inputs, in the order of the function arguments: u1 is the first argument. There are nin pins. A scalar reaches the function as a number; a vector, as a column vector. A complex signal reaches it as a complex value of EEVL Scripts.",
+      "example": "u1=iload, u2=iref"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "signal (output)",
+      "var": "real or complex; scalar or vector (width discovered at compilation)",
+      "unit": "the one the function computes",
+      "text": "Outputs, in the order of the function outputs: y1 is the first. There are nout pins. The width and type of each output are discovered by a test call at compilation and cannot change during the simulation.",
+      "example": "y1=vcmd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "fn": {
+        "text": "Name of the called function, defined in the model's script “Functions” (Model › Scripts › Functions). Inside a submodel, the function of the submodel itself applies, even if the root model has another one with the same name.",
+        "example": "picur"
+      },
+      "Ts": {
+        "text": "Sampling period in seconds. 0 calls the function at every step dt; Ts > 0 calls it at the sampling instants and holds the outputs between them (discrete block). It must be an integer multiple of dt. Accepts a number or an expression of the initialization script. The Inherit box, to the right of the field, uses the period of the previous block: the field then shows the inherited Ts, read-only, and below it $f_s$, $\\omega_s$ and the block from which the period came. With several inputs of different periods, the smallest one applies. Inherit always makes the block discrete, never continuous.",
+        "example": "1e-4"
+      },
+      "offset": "Instant of the first sample (from 0 to Ts, not including Ts), with Ts > 0. Not shown in the inspector; it is 0 in new blocks.",
+      "state": {
+        "text": "Old form, kept for compatibility: name of a vector from the model's state table. When filled, the function receives $S$ after $t$ and returns the new $S$ as an extra output: `[y1, …, ym, S] = fn(u1, …, un, t, S, args…)`. Empty (recommended): keep the state in `persistent` variables of the function.",
+        "example": "S0"
+      },
+      "args": {
+        "text": "List of expressions separated by commas, evaluated once in the workspace of the initialization script and passed after the signals and $t$. This is the way to deliver gains and parameters to the function, which cannot see the workspace. Values must be real; matrices arrive as matrices.",
+        "example": "Kp, Ki, Ts"
+      },
+      "withTime": "Only applies when the function uses `varargin` or the declared number of inputs is not known: 1 passes $t$ after the signals, 0 does not pass it. With a declared input list, the block decides by itself (see equations). With `state` filled, $t$ is always passed.",
+      "nin": "Number of inputs (pins u1…un), from 1 to 16.",
+      "nout": "Number of outputs (pins y1…ym), from 1 to 16. The function must return at least this number of values.",
+      "cols": "Width of the box in the drawing, in cells of 20 px (5 to 20); drawing only, to fit the function name or the text on the symbol.",
+      "rows": "Height of the box in the drawing, in cells of 20 px (2 to 24); drawing only."
+    },
+    "equations": [
+      {
+        "tex": "[\\,y_1[k], \\dots, y_m[k]\\,] = \\mathrm{fn}\\big(u_1(t_k), \\dots, u_n(t_k),\\ t_k,\\ a_1, \\dots, a_p\\big)",
+        "text": "Call made by the engine at each execution instant $t_k$: the $n$ input signals of that step, the time $t_k$ (s, when the function receives it) and the $p$ values of `args` ($a_1, \\dots, a_p$, fixed throughout the whole simulation). The function is called once per step, in the topological order of the blocks, after the blocks that feed it."
+      },
+      {
+        "tex": "t_k = \\begin{cases} k\\,\\Delta t, & T_s = 0 \\\\ t_{\\text{off}} + k\\,T_s, & T_s > 0 \\end{cases} \\qquad y(t) = y[k] \\ \\text{ para } t_k \\le t < t_{k+1}",
+        "text": "Execution instants and zero-order hold (ZOH): with $T_s > 0$ the output is held between samples, as the output of a D/A. $\\Delta t$ is the simulation step and $t_{\\text{off}}$ the parameter `offset`."
+      },
+      {
+        "tex": "\\text{$t$ é passado} \\iff N_{\\text{decl}} - n - p \\ge 1",
+        "text": "Time rule: $N_{\\text{decl}}$ is the number of inputs the function declares. If at least one argument remains after the $n$ signals and the $p$ args, the block passes $t$ right after the signals. If the function declares fewer inputs than $n + p$, compilation gives an error. With `varargin`, the parameter `withTime` applies."
+      },
+      {
+        "tex": "[\\,y[k],\\ S_{k+1}\\,] = \\mathrm{fn}\\big(u(t_k),\\ t_k,\\ S_k,\\ a_1, \\dots\\big), \\qquad S_0 = \\texttt{states}[\\text{state}]",
+        "text": "Old form (parameter `state` filled): state $S$ is a real vector of the block, initialized by the state table and returned by the function as the last output."
+      }
+    ],
+    "notes": [
+      "State: each block has its own execution context, so variables `persistent` are per block (two blocks with the same function do not share state) and return to their initial value at each simulation.",
+      "Security: the code is not executed with eval. The function is translated by the EEVL Scripts translator from the validated syntax tree, loaded as a module inside the simulation Worker and only then called. The application does not generate or execute any other JavaScript.",
+      "Widths: at compilation the block makes a test call with all inputs zeroed in $t = 0$ (in a separate context, without touching the state of the block). If this call fails (division by zero, index out of range…), the outputs are considered scalar and a warning appears. An output that changes width, or becomes complex, during the simulation is an error.",
+      "The block has direct feedthrough, even with Ts > 0: a closed loop only through blocks without delay, passing through the script, gives the algebraic loop error. Break the loop with delay, zoh, integrator, tf or through the electrical network (sensor).",
+      "With Ts > 0, the record of the output signal keeps only the samples (discrete signal) and stateless blocks fed only by it inherit this rate.",
+      "With Ts = 0 inside a loop of Heun, RK4 or Rosenbrock integrators, the block may be called several times per step (stages of the method): in this case do not use `persistent`.",
+      "With switching events enabled, the output of a script is treated as constant within the step.",
+      "The old types script1, script3, script4 and script6 open as Script with nin = nout = 1, 3, 4 or 6.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Discrete accumulator with gain in args",
+      "text": "Function in “Functions”: `function y = acum(u, t, K)`, with `persistent s = 0`, `s = s + K*u;` and `y = s;`. The initialization script defines `K = 2;`. The function declares 3 inputs for 1 signal and 1 arg, so it receives $t$. With input 1 and Ts = 1 ms, the output equals 2 at $t = 0$, 4 at 1 ms and 12 at 5 ms (one call per sample, held between them).",
+      "code": "E1 = constant(y=u, value=1)\nS1 = script(u1=u, y1=y, nin=1, nout=1, fn='acum', Ts=1e-3, args='K')\nP1 = probe(u=y, name='y')"
+    },
+    {
+      "title": "Two inputs and two outputs, no time",
+      "text": "Function `function [y1, y2] = dois(a, b)` with `y1 = a + b;` and `y2 = a .* b;`. It declares only the 2 inputs, so it does not receive $t$. With a = 1 and b = [1 2 3], the outputs are the vectors [2 3 4] and [1 2 3]: the width of each output comes from the test call.",
+      "code": "K1 = constant(y=a, value=1)\nK2 = constant(y=b, value=[1 2 3])\nS2 = script(u1=a, u2=b, y1=s, y2=p, nin=2, nout=2, fn='dois')\nP1 = probe(u=s, name='s')\nP2 = probe(u=p, name='p')"
+    }
+  ],
+  "seeAlso": [
+    "simple_c",
+    "nlss",
+    "zoh"
+  ],
+  "todo": [
+    "Check the exact text of the probe warning and of the arity error as they appear in the page log.",
+    "Confirm whether args accepts complex values (the runner uses realValue, which suggests it does not)."
+  ]
+}

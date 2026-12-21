@@ -1,0 +1,62 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "label",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Remote connection (net label)",
+  "summary": "Gives a name to a network of the diagram: all labels with the same name form a single network, with no wire between them. Applies to any domain (electrical, mechanical, thermal, signal) and also to buses.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "any (wildcard)",
+      "var": "takes on the type of the network it is connected to: electrical node, mechanical shaft, thermal node, signal or bus",
+      "unit": "that of the connected network (V, rad/s, °C or that of the signal)",
+      "text": "Connection point of the flag (the wire side). The pin does not count in the type, domain and signal-producer rules: the rest of the network decides.",
+      "example": "wire of net “Vbus”"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{nome}(R_1) = \\text{nome}(R_2) \\;\\Longrightarrow\\; R_1 \\equiv R_2",
+      "text": "Two networks $R_1$ and $R_2$ with labels of the same name are the same network: same potential (or speed, temperature) and, for signals, the same value. The label adds no element: in the simulation netlist it is removed and only the connection remains."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "name": {
+        "text": "Network name. Starts with a letter or _, then letters, digits or _, up to 24 characters, with no spaces. Upper and lower case are distinct (Vbus and vbus are different networks in the editor), but a label that differs from a meter's name only in upper case is a simulation error.",
+        "example": "Vbus"
+      }
+    },
+    "notes": [
+      "The editor refuses (red X with the reason, when dragging the wire or applying the name) a connection or name that would join different types (electrical with signal, electrical with mechanical…) or that would put two signal producers on the same network.",
+      "Receives the reading of named meters: a label with the name of a voltmeter (Name or Signals types) or of an ammeter (Arrow, or Hall with name) receives that signal. Controlled sources and switches with a signal written inside also cite label names, and the IGBT, the MOSFET and the diode with thermal set to «By label» use the same name in `thermalNet`.",
+      "The label component does not exist in the model text (the parser refuses `label`): give the same name to the network at all ports. When generating the text from the diagram, the network takes the label's name when it is a valid identifier and is not a ground name (0, gnd).",
+      "Labels also name bundles for Group/Ungroup; only bundles with the same lines, in the same order, connect.",
+      "Old types (net_label, netlabel, th_label, goto, from) open as this label."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Bus by name (model text)",
+      "text": "In the diagram, the source and the two loads can be far from each other, each with a «bus» label; in the text, the same connection is written by giving the name `bus` to the net on all three ports.",
+      "code": "V1 = vdc(p=bus, n=0, V=48)\nR1 = resistor(p=bus, n=0, R=10)\nR2 = resistor(p=bus, n=0, R=20)"
+    },
+    {
+      "title": "Distributed signal",
+      "text": "A «ref» label on the constant output and two others on the gain inputs are equivalent, in the text, to the net `ref` used in the three blocks.",
+      "code": "S1 = constant(y=ref, value=1)\nG1 = gain(u=ref, y=y1, K=2)\nG2 = gain(u=ref, y=y2, K=3)"
+    }
+  ],
+  "seeAlso": [
+    "voltmeter",
+    "ammeter",
+    "mux",
+    "vcontrolled"
+  ],
+  "todo": [
+    "The descriptor comment (domains/fastsim.js) says the simulation checks that each name is used at least twice; I did not find that check in model.js. To be confirmed."
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "product",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Product",
+  "summary": "Multiplies n signals element by element (n = 2 to 16). To divide, use the division block.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector",
+      "unit": "any (the output unit is the product of the units)",
+      "text": "Factors, one pin per input (`n` pins). Equal widths or 1: a scalar input multiplies all elements of a vector.",
+      "example": "u1=v, u2=i"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "scalar or vector (common width); integer if all inputs are integer or logical, complex if any is complex, otherwise real",
+      "unit": "product of the input units (e.g. V·A = W)",
+      "text": "Element-by-element product.",
+      "example": "y=p"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = \\prod_{k=1}^{n} u_{k,i}",
+      "text": "Element-by-element product ($i$ = element index); a scalar input applies to all $i$. It is not a matrix product: for that use the matrix gain."
+    },
+    {
+      "tex": "(a + jb)(c + jd) = (ac - bd) + j\\,(ad + bc)",
+      "text": "With any complex input, the factors are multiplied as complex numbers."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": {
+        "text": "Number of inputs (2 to 16). Changes the number of pins u1…un.",
+        "example": "3"
+      },
+      "symbolStyle": "Drawing topology: square with 2 inputs (left and bottom), square with 3 (left, bottom and top), or rectangle with all inputs on the left (required with 4 or more). Choosing the square sets `n` to 2 or 3."
+    },
+    "notes": [
+      "There is no division option in this block: division is block `divide`, with numerator and denominator inputs and a policy for a zero denominator.",
+      "Stateless, with direct feedthrough (beware of algebraic loops).",
+      "Typical example: instantaneous power $p = v\\,i$ from two sensors."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Instantaneous power",
+      "text": "Product of voltage and current (signals from meters or signal sources).",
+      "code": "V1 = sine(y=v, amp=311, f=60, phase=0, offset=0)\nI1 = sine(y=i, amp=10, f=60, phase=-30, offset=0)\nPR1 = product(u1=v, u2=i, y=p, n=2)"
+    }
+  ],
+  "seeAlso": [
+    "divide",
+    "gain",
+    "sum"
+  ],
+  "todo": []
+}

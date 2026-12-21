@@ -1,0 +1,54 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "note",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Note (text on the canvas)",
+  "summary": "Free text on the canvas, with LaTeX formulas between dollar signs, to explain the circuit, note design values or write the statement of an exercise beside the diagram. It is annotation only: it has no pins and does not enter the simulation.",
+  "ports": [],
+  "variations": {},
+  "common": {
+    "params": {
+      "text": {
+        "text": "“Note text”. Accepts several lines and LaTeX excerpts between dollar signs, drawn as vector formulas (up to 32 formulas per note). To write a literal dollar sign use `\\$`. An unpaired dollar sign, or a formula that does not compile, makes the excerpt appear as text, with the dollar signs.",
+        "example": "Corte em $f_c = \\frac{1}{2\\pi RC}$"
+      },
+      "size": {
+        "text": "«Text size», in pixels (8 to 96). The formulas follow the size.",
+        "example": "16"
+      },
+      "color": {
+        "text": "Text color: currentColor (default) follows the light or dark theme of the page; a #rrggbb color is fixed. Colors defined inside the LaTeX are kept.",
+        "example": "#b91c1c"
+      },
+      "fontFamily": "“Font” of the plain text: the system font (default), Arial, Times New Roman, Georgia, Courier New or Verdana. It does not change the font of the formulas.",
+      "width": {
+        "text": "Width of the text box in pixels. 0 (default) does not wrap lines: each line of text becomes one line on screen. With a width greater than zero, the text wraps between words to fit, without breaking formulas.",
+        "example": "240"
+      },
+      "bold": "Bold for plain text.",
+      "italic": "Italic for plain text.",
+      "underline": "Underlines each line.",
+      "align": "Line alignment: left, centered, right or justified (justified only stretches lines broken by the width, not the last line of each paragraph)."
+    },
+    "notes": [
+      "Notes and drawings are ignored when the simulation model is assembled: changing a note never changes results.",
+      "The text is stored as typed, with the original LaTeX, and can be edited again at any time.",
+      "In the text model the notes are in the `drawings` section, one record per line, outside the netlist.",
+      "To write text on the symbol of a block itself, use the block's «Text on symbol» field; the note is a separate object on the canvas."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Design values beside the filter",
+      "text": "A two-line note: «LC output filter» and «$f_0 = \\frac{1}{2\\pi\\sqrt{LC}} \\approx 1.6$ kHz for L = 1 mH and C = 10 µF». With width 0 each line stays whole; with width 200 the text wraps between words and the formula stays whole."
+    }
+  ],
+  "seeAlso": [
+    "drawing"
+  ],
+  "todo": [
+    "Confirm the label of the «Text on symbol» field cited in the notes (comes from docs/FAST-SIM.md)."
+  ]
+}

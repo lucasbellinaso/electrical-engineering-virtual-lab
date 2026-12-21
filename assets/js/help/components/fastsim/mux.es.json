@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "mux",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Agrupar (mux)",
+  "summary": "Une n señales en un solo vector (modo vector) o une n líneas de cualquier tipo en un haz dibujado con cable grueso (modo haz, solo visual).",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector de ancho $w_k$",
+      "unit": "la de la señal conectada",
+      "text": "Entradas, en el orden en que entran al vector (u1 primero). Hay n pines. En modo haz, cada pin asume el tipo de su línea (eléctrica, mecánica, térmica o señal).",
+      "example": "u1=ia, u2=ib, u3=ic"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "vector de ancho $w_1 + \\dots + w_n$",
+      "unit": "las de las entradas",
+      "text": "Vector con las entradas concatenadas. En modo haz es el pin de haz (cable grueso).",
+      "example": "y=iabc"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y = \\begin{bmatrix} u_1 \\\\ u_2 \\\\ \\vdots \\\\ u_n \\end{bmatrix}, \\qquad W_y = \\sum_{k=1}^{n} w_k",
+      "text": "Concatenación: cada entrada puede ser escalar o vector, y el ancho de la salida es la suma de los anchos. No hay estado ni retardo (paso directo)."
+    },
+    {
+      "tex": "\\operatorname{tipo}(y) = \\max\\{\\operatorname{tipo}(u_k)\\}, \\quad \\text{lógico} < \\text{inteiro} < \\text{real} < \\text{complexo}",
+      "text": "El tipo de la salida es el más general de las entradas. Si la salida es compleja, una entrada real entra con parte imaginaria 0."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": "«Cantidad» de entradas (en el editor, de 2 a 16). Cambiar n agrega o quita pines; los cables en pines quitados se borran en el mismo paso de deshacer.",
+      "as": "«Salida»: «Vector numérico» (predeterminado) une señales en un vector; «Haz» carga líneas de cualquier tipo en un cable grueso. El bloque se convierte en haz por sí solo cuando se conecta una línea física."
+    },
+    "notes": [
+      "Modo haz (solo visual): el simulador nunca ve el haz. Antes de simular, la línea k de todos los bloques Agrupar/Separar conectados a una misma red de haz se convierte en una sola red, y los bloques desaparecen del netlist.",
+      "El tipo de cada línea (eléctrica, mecánica, térmica o señal) se detecta al conectar el cable al pin de la línea y se guarda en el parámetro oculto `lines`; un pin ya conectado no cambia de tipo, y una conexión de otro tipo se rechaza (X roja). Solo se conectan haces con las mismas líneas, en el mismo orden; las etiquetas pueden nombrar haces. Con el pin del vector ya conectado a una señal, conectar una línea física se rechaza.",
+      "Los tipos antiguos mux3, mux4 y mux6 se abren como Agrupar con n = 3, 4 o 6."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Tres escalares en un vector",
+      "text": "El vector `v` = [1; 2; 3] es registrado por el Scope.",
+      "code": "S1 = constant(y=a, value=1)\nS2 = constant(y=b, value=2)\nS3 = constant(y=c, value=3)\nJN1 = mux(u1=a, u2=b, u3=c, y=v, n=3)\nP1 = probe(u=v, name='v')"
+    }
+  ],
+  "seeAlso": [
+    "demux",
+    "selector",
+    "label"
+  ],
+  "todo": [
+    "FAST-SIM.md (sección 4) y countOf aceptan n de 1 a 16; el descriptor del editor tiene un mínimo de 2. Confirmar cuál aplica."
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "delay",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Unit delay (z⁻¹)",
+  "summary": "One-sample delay: at each `Ts` the output becomes the value the input had at the previous sample, $y[n] = u[n-1]$. It has no direct feedthrough, so it breaks algebraic loops in discrete loops.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector (width N)",
+      "unit": "that of the connected signal",
+      "text": "Signal to delay. It is read at the sampling instants.",
+      "example": "u=e"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "same type as u; width of x0 if x0 is a vector, otherwise that of u; discrete signal",
+      "unit": "same as u",
+      "text": "Previous sample of $u$, held between samples. At the first sample and before it, the value is `x0`.",
+      "example": "y=e1"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y[n] = u[n-1], \\qquad y[0] = x_0, \\qquad t_n = t_{off} + n\\,T_s",
+      "text": "One-sample delay: $H(z) = z^{-1}$. The value read at instant $t_n$ only appears at the output at $t_{n+1}$."
+    },
+    {
+      "tex": "\\text{em } t_n:\\quad y \\leftarrow m, \\quad m \\leftarrow u(t_n), \\qquad m(0) = x_0",
+      "text": "How the engine works: at the sampling instant, the output first takes the memory $m$ (computed before the other blocks, without depending on the input of the same instant) and only afterwards, in the state update, the memory stores the current input. Between samples the output stays constant."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Sampling period, in seconds: number or expression with variables from the initialization script (e.g.: `1/fs`). The inspector shows $f_s = 1/T_s$ and $\\omega_s = 2\\pi/T_s$ below the field when Ts is a constant expression. Must be an integer multiple of the simulation step (events off). The Inherit box, to the right of the field, uses the period of the previous block: the field then shows, read-only, the inherited Ts, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs of different periods, the smallest applies.",
+        "example": "1e-3"
+      },
+      "x0": {
+        "text": "Initial output (value before the first sample and at the first sample). A vector sets the output width; a scalar applies to all elements.",
+        "example": "0"
+      },
+      "offset": "Instant of the first sample, in [0, `Ts`) and a multiple of the step (events off). It does not appear in the inspector (only `zoh` and `sampler` show the field); models that already have it simulate the same. Default 0."
+    },
+    "equations": [],
+    "notes": [
+      "No direct feedthrough: in a discrete loop (for example an accumulator $y[n] = y[n-1] + u[n]$ built with a sum and a delay) the delay breaks the algebraic loop. With or without events, the output at instant $t_n$ never depends on $u(t_n)$.",
+      "The delay shifts by one sample of period `Ts`, not by a continuous time: for a transport delay $e^{-s\\tau}$ use the block `tdelay` (delay e^(−sτd)).",
+      "The output is a discrete signal (recorded at points). If it feeds a continuous block with state, a controlled source or a switch, compilation warns about the implicit D/A.",
+      "Events off: Ts an integer multiple of the step and, with a discrete input, an integer multiple of the input's Ts.",
+      "Accepts vectors and complex signals.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "One-sample delay of a sampled ramp",
+      "text": "With Ts = 1 ms the sampled ramp is 0, 1, 2, 3… and the delayed output is 0, 0, 1, 2…",
+      "code": "R1 = ramp(y=r, slope=1000)\nAM1 = sampler(u=r, y=rs, Ts=1e-3)\nD1 = delay(u=rs, y=r1, Ts=1e-3, x0=0)\nP1 = probe(u=r1, name='r1')"
+    },
+    {
+      "title": "Discrete accumulator",
+      "text": "$y[n] = y[n-1] + u[n]$: the sum fed back through the delay accumulates 1 per sample (0.1 ms).",
+      "code": "U1 = constant(y=u, value=1)\nSUM1 = sum(u1=u, u2=yp, y=y, signs='++')\nD1 = delay(u=y, y=yp, Ts=1e-4, x0=0)\nP1 = probe(u=y, name='y')"
+    }
+  ],
+  "seeAlso": [
+    "delayn",
+    "circbuf",
+    "zoh",
+    "sampler",
+    "tdelay",
+    "tf"
+  ],
+  "todo": []
+}

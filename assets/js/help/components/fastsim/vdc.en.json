@@ -1,0 +1,65 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vdc",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "DC voltage source",
+  "summary": "Ideal constant voltage source between two terminals: $v_p - v_n = V$, whatever the current.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Positive terminal (the “+” side in the drawing; in the battery drawing, the long plate).",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Negative terminal.",
+      "example": "n=0 (ground)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v_p - v_n = V",
+      "text": "Ideal constraint: the current is the one the circuit imposes. In the nodal matrix (MNA) the source adds a row with its branch current."
+    },
+    {
+      "tex": "i_{p \\to n} < 0 \\;\\text{ quando a fonte entrega potência}",
+      "text": "Motor sign convention: the source current is counted from p to n inside the source (receiver convention). A source that supplies a load has a negative measured current; the power delivered is $-V\\,i_{p \\to n}$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "V": {
+        "text": "Voltage value (can be negative). Number, or expression / variable of the model's initialization script.",
+        "example": "Vdc/2"
+      },
+      "symbolStyle": "Drawing: source symbol (circle with + and −) or battery. It only changes the drawing.",
+      "measure": "Measurement recorded in the Workspace without changing the diagram: «v» records the voltage $v_p - v_n$ as `V_<id>`; «i» inserts an ammeter in series at terminal p and records the current through the source from p to n as `I_<id>`; «vi» records both."
+    },
+    "notes": [
+      "Two ideal voltage sources in parallel, or a loop of voltage sources and capacitors only, leave the network singular (FASTSIM_SINGULAR). Put a resistor in series, or use rser on the capacitor.",
+      "For a voltage that varies over time, use the AC source or the signal-controlled source."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Source supplying a load",
+      "text": "12 V across 6 Ω: the measurement “i” records `I_V1` = −2 A, because the current is counted from p to n inside the source.",
+      "code": "V1 = vdc(p=a, n=0, V=12, measure='i')\nR1 = resistor(p=a, n=0, R=6)"
+    }
+  ],
+  "seeAlso": [
+    "idc",
+    "vsine",
+    "ground"
+  ],
+  "todo": []
+}

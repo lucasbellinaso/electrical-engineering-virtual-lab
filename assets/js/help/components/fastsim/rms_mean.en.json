@@ -1,0 +1,122 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "rms_mean",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "RMS / average value",
+  "summary": "Computes the RMS value and the mean value of a scalar signal. Four methods: fixed window of 200 ms (default), moving average over one cycle or over a half cycle, and low-pass filter. Didactic use: not a class A or S instrument of IEC 61000-4-30.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1)",
+      "unit": "that of the connected signal (V, A…)",
+      "text": "Measured signal. A vector is a compilation error: for several phases use one block per phase (with a separator before).",
+      "example": "u=va"
+    },
+    {
+      "id": "rms",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "same as u",
+      "text": "RMS value. It exists with “Outputs” = both (default) or RMS only; on the symbol, marked RMS.",
+      "example": "rms=Va_rms"
+    },
+    {
+      "id": "mean",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "same as u",
+      "text": "Mean value (DC component). It exists with “Outputs” = both or mean only; on the symbol, marked x̄.",
+      "example": "mean=Va_med"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "outputs": "Which outputs have a pin: both (default), RMS only or mean only. The calculation is the same; switching between «RMS only» and «mean only» moves the wire to the pin that remains.",
+      "method": "Window: readings of consecutive non-overlapping windows, updated only at the end of each window (stable, slow reading). Full cycle: moving average over the last period 1/f1, updated at every step (exact in steady state for a periodic signal of frequency f1, with a one-cycle delay). Half cycle: the same over 1/(2·f1), faster, but correct only without DC component and with half-wave symmetry. Low-pass: filters u and u², does not need f1, but leaves ripple.",
+      "f1": {
+        "text": "Fundamental frequency of the measured signal (Hz). It defines the cycle for the full-cycle and half-cycle methods and the automatic window. It must be the actual frequency of the signal: if it is not, the reading oscillates.",
+        "example": "50"
+      },
+      "window": {
+        "text": "Duration of the Window method window (s). 0 = automatic: 12 cycles at 60 Hz and 10 cycles at the other frequencies (200 ms at 50 and 60 Hz). A window that does not contain an integer number of cycles of f1 is used anyway, with a warning (the reading oscillates).",
+        "example": "0.1"
+      },
+      "tau": {
+        "text": "Time constant τ of the low-pass filter (s). Small τ: fast and rippled response; large τ: slow and clean. For a 60 Hz signal, values from 20 to 100 ms are common.",
+        "example": "0.05"
+      },
+      "order": "Order of the low-pass filter: 1 (one stage) or 2 (two identical stages in cascade, with the same τ: less ripple, slower response).",
+      "domain": "Continuous | Discrete button bar, at the top of the properties. “Solid” (default): the block reads the input at each simulation step. “Discrete”: reads the input only at the instants $t_n = t_{off} + n\\,T_s$, like the calculation in a digital processor, and holds the reading between them; the outputs become discrete signals (point-by-point recording). Ts and the Inherit box appear only in Discrete.",
+      "Ts": {
+        "text": "Sampling period (s), Discrete domain only. Full cycle and Half cycle keep $N = \\mathrm{round}(T/T_s)$ samples ($T = 1/f_1$ or $1/(2 f_1)$) and compute the rectangular moving average of these samples; warning if $T/T_s$ is not an integer or if $N < 3$. Window and Low-pass perform the same calculations as the continuous case on the samples taken every Ts. The Inherit box, to the right of the field, uses the period of the previous block: the field then shows the inherited Ts, read-only, and below it $f_s$, $\\omega_s$ and the block from which the period came. With several inputs of different periods, the smallest one applies.",
+        "example": "1e-4"
+      },
+      "offset": "Instant of the first sample in the Discrete domain, in [0, `Ts`) and a multiple of the step (events off). Does not appear in the inspector; default 0."
+    },
+    "equations": [
+      {
+        "tex": "\\int_{t_{k-1}}^{t_k} u\\,dt = h\\,\\frac{u_{k-1} + u_k}{2}, \\qquad \\int_{t_{k-1}}^{t_k} u^2\\,dt = h\\,\\frac{u_{k-1}^2 + u_{k-1}u_k + u_k^2}{3}, \\qquad h = t_k - t_{k-1}",
+        "text": "Integrals of each step, with u linear between the samples (exact for this approximation; variable step is accepted). They are used by the window, full-cycle and half-cycle methods."
+      },
+      {
+        "tex": "\\bar u_m = \\frac{1}{W}\\int_{mW}^{(m+1)W} u\\,dt, \\qquad U_{rms,m} = \\sqrt{\\frac{1}{W}\\int_{mW}^{(m+1)W} u^2\\,dt}",
+        "text": "Window method: consecutive windows of duration $W$ starting from $t = 0$, without overlap. The reading of the window $m$ appears at its end and stays constant until the end of the next one. A step that crosses the boundary is cut by linear interpolation. In the first window it divides by the time already covered, so it shows the partial value with the transient."
+      },
+      {
+        "tex": "W = \\begin{cases} 12/f_1, & \\text{window} = 0,\\ f_1 = 60\\ \\text{Hz} \\\\ 10/f_1, & \\text{window} = 0,\\ \\text{outras } f_1 \\\\ \\text{window}, & \\text{window} > 0 \\end{cases}",
+        "text": "Window duration. At 50 or 60 Hz the automatic window is 200 ms."
+      },
+      {
+        "tex": "\\bar u = \\frac{1}{H}\\sum_{j} \\int_{\\text{passo } j} u\\,dt, \\qquad U_{rms} = \\sqrt{\\frac{1}{H}\\sum_{j} \\int_{\\text{passo } j} u^2\\,dt}, \\qquad H = \\sum_j h_j \\ge T",
+        "text": "Full cycle ($T = 1/f_1$) and half cycle ($T = 1/(2f_1)$): moving average over the most recent steps that cover at least $T$ (circular buffer; $H$ goes from $T$ in less than one step), updated at each step. While $t < T$, the average is over the time already simulated."
+      },
+      {
+        "tex": "\\alpha = e^{-h/\\tau}, \\qquad m_1 \\leftarrow \\alpha\\, m_1 + (1-\\alpha)\\,\\frac{u_{k-1} + u_k}{2}, \\qquad q_1 \\leftarrow \\alpha\\, q_1 + (1-\\alpha)\\,\\frac{u_{k-1}^2 + u_k^2}{2}",
+        "text": "First-order low-pass, $1/(\\tau s + 1)$, applied to $u$ and $u^2$ (exponential discretization with the step average as input). Starts from zero. Mean $= m_1$, RMS $= \\sqrt{q_1}$."
+      },
+      {
+        "tex": "m_2 \\leftarrow \\alpha\\, m_2 + (1-\\alpha)\\, m_1, \\qquad q_2 \\leftarrow \\alpha\\, q_2 + (1-\\alpha)\\, q_1, \\qquad \\bar u = m_2, \\quad U_{rms} = \\sqrt{q_2}",
+        "text": "Order 2: a second identical stage in cascade, $1/(\\tau s + 1)^2$. For a sinusoid, $u^2$ has a component at $2f_1$, which appears attenuated as ripple in the RMS."
+      },
+      {
+        "tex": "\\bar u[n] = \\frac{1}{N}\\sum_{j=0}^{N-1} u[n-j], \\qquad U_{rms}[n] = \\sqrt{\\frac{1}{N}\\sum_{j=0}^{N-1} u[n-j]^2}, \\qquad N = \\mathrm{round}\\!\\left(\\frac{T}{T_s}\\right)",
+        "text": "Full cycle and Half cycle in the Discrete domain: rectangular moving average of the last $N$ samples, updated at each $T_s$ and held between samples. Exact for sinusoids of frequency $f_1$ with at least 3 samples per full cycle."
+      }
+    ],
+    "notes": [
+      "No direct feedthrough: the output at step k reflects the samples up to the previous step. All outputs start at 0.",
+      "Half cycle with a DC component or even harmonics gives a wrong reading, with no error or warning (the half-cycle average of a sinusoid is not zero).",
+      "Warnings: simulation shorter than the window (partial value only); window in seconds without an integer number of cycles; cycle with fewer than 2 steps. With a very small variable step the cycle buffer may exceed 5 million segments, which is an error.",
+      "For control feedback prefer full cycle or low-pass: the Window method delivers the reading with a delay of one to two windows.",
+      "The voltmeter and the ammeter have their own per-period analysis (average, RMS and integrals recorded in the Workspace); this block gives the value as a signal, to use in the diagram.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Effective voltage by full cycle",
+      "text": "Sinusoid of 311 V peak at 60 Hz: after the first cycle (16.7 ms) the vr output stays at 311/√2 ≈ 219.9 V and vm at 0.",
+      "code": "S1 = sine(y=v, amp=311, f=60)\nRMS1 = rms_mean(u=v, rms=vr, mean=vm, method='fullcycle', f1=60)"
+    },
+    {
+      "title": "RMS only, 2nd-order filter",
+      "text": "Continuous reading without needing f1, with τ = 20 ms.",
+      "code": "S1 = sine(y=v, amp=311, f=60)\nRMS1 = rms_mean(u=v, rms=vr, outputs='rms', method='lowpass', tau=0.02, order='2')"
+    },
+    {
+      "title": "RMS value computed in a digital processor",
+      "text": "Full cycle in the Discrete domain, with Ts = 0.1 ms: the moving average uses N = 200 samples per 50 Hz cycle and the reading comes out at points every Ts. After the first cycle it equals 170/√2 ≈ 120.2 V.",
+      "code": "V1 = sine(y=v, amp=170, f=50)\nRMS1 = rms_mean(u=v, rms=vr, outputs='rms', method='fullcycle', f1=50, domain='discrete', Ts=1e-4)\nP1 = probe(u=vr, name='vr')"
+    }
+  ],
+  "seeAlso": [
+    "power_meter",
+    "voltmeter",
+    "ammeter"
+  ],
+  "todo": []
+}

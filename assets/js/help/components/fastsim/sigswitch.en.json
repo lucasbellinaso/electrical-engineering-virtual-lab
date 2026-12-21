@@ -1,0 +1,104 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sigswitch",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Signal switch",
+  "summary": "Chooses which signal passes to the output. Threshold mode: $y = u_1$ when the command `ctrl` meets the criterion (≥, > or ≠ 0 relative to the threshold), and $y = u_3$ otherwise. Index mode: switch with $n$ positions where the integer value of `ctrl` chooses the input.",
+  "ports": [
+    {
+      "id": "u1",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector (width N)",
+      "unit": "that of the connected signal",
+      "text": "Threshold mode: input that passes when the criterion is true (marked 1 on the symbol). Index mode: first input (command 0, or 1 with base 1).",
+      "example": "u1=vmeas"
+    },
+    {
+      "id": "u3",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector (width N)",
+      "unit": "same as u1",
+      "text": "Threshold mode: input that passes when the criterion is false (marked 0 on the symbol). In index mode it is the 3rd input.",
+      "example": "u3=vsim"
+    },
+    {
+      "id": "u2, u4, …, un",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector",
+      "unit": "same as u1",
+      "text": "Only in index mode («index»): inputs 2 to $n$ ($n$ up to 16).",
+      "example": "u2=b"
+    },
+    {
+      "id": "ctrl",
+      "kind": "signal (input)",
+      "var": "real, integer or logical; scalar or vector (complex is not accepted)",
+      "unit": "that of the threshold (threshold mode) or dimensionless (index)",
+      "text": "Command, below the symbol. A vector command chooses element by element; a scalar applies to all.",
+      "example": "ctrl=modo"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "most general type among the data inputs; width of the largest input",
+      "unit": "that of the data inputs",
+      "text": "Chosen signal.",
+      "example": "y=v"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = \\begin{cases} u_{1,i}, & c_i \\;\\mathcal{R}\\; \\theta \\\\ u_{3,i}, & \\text{caso contrário} \\end{cases} \\qquad \\mathcal{R} \\in \\{\\ge,\\ >\\}, \\qquad \\text{ou } c_i \\ne 0 \\ (\\text{critério} \\sim\\!=0)",
+      "text": "Threshold mode: $c$ = `ctrl`, $\\theta$ = `threshold`. With «~=0» the threshold is ignored and any non-zero command chooses $u_1$. In all three criteria a NaN chooses $u_3$."
+    },
+    {
+      "tex": "k_i = \\min\\!\\big(\\max(\\operatorname{round}(c_i) - b,\\ 0),\\ n - 1\\big), \\qquad y_i = u_{k_i + 1,\\,i}",
+      "text": "Index mode: $b$ = `base` (0 or 1). With base 0 command 0 chooses $u_1$, 1 chooses $u_2$…; with base 1 command 1 chooses $u_1$. The command is rounded to the nearest integer; outside the range the first or last input applies, without error or warning; NaN chooses the first."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "criterion": "Criterion: «>=» ($c \\ge \\theta$, default), «>» ($c > \\theta$), «~=0» ($c \\ne 0$) or «index» (switch with $n$ positions). Note: in threshold mode the true criterion chooses $u_1$; in index mode, command 0 (base 0) chooses $u_1$.",
+      "threshold": {
+        "text": "Threshold $\\theta$ of the «>=» and «>» criteria, in the unit of `ctrl`. Ignored in «~=0» and «index».",
+        "example": "0.5"
+      },
+      "n": {
+        "text": "Only in index mode: number of data inputs, from 2 to 16. With more than 3 the drawing becomes the rectangle.",
+        "example": "4"
+      },
+      "base": "Only in index mode: command numbering, «0» (0, 1, 2…, default) or «1» (1, 2, 3…, as indices in EEVL Scripts).",
+      "symbolStyle": "Drawing: switch drawn (2 or 3 inputs, all on the left, command below) or rectangle (up to 16 inputs). The old values «blade-lb» and «blade-tlb» are drawn as the switch. It only changes the drawing; the wires follow the pin ids."
+    },
+    "equations": [],
+    "notes": [
+      "Stateless with direct feedthrough: the switch happens in the same step in which the command changes, without hysteresis. To avoid repeated switching with noise, generate the command with a relay or latch.",
+      "The switch does not interpolate: the output jumps from one signal to the other. It is not an electrical switch (for that use the `switch`).",
+      "Complex data inputs are accepted; a complex `ctrl` is a compilation error.",
+      "Widths by scalar broadcasting between inputs and command; different widths greater than 1 are an error."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ideal half-wave rectifier",
+      "text": "Passes the sinusoid when it is ≥ 0 and 0 at the other instants (the signal itself is the command).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=z, value=0)\nSW1 = sigswitch(u1=v, ctrl=v, u3=z, y=vr, criterion='>=', threshold=0)\nP1 = probe(u=vr, name='vr')"
+    },
+    {
+      "title": "3-position switch",
+      "text": "The command is 0 until 5 ms (chooses 10) and then 2 (chooses 30).",
+      "code": "K1 = constant(y=a, value=10)\nK2 = constant(y=b, value=20)\nK3 = constant(y=c, value=30)\nST = step(y=k, t0=5e-3, before=0, after=2)\nSW1 = sigswitch(u1=a, u2=b, u3=c, ctrl=k, y=sel, criterion='index', n=3)\nP1 = probe(u=sel, name='sel')"
+    }
+  ],
+  "seeAlso": [
+    "selector",
+    "switch",
+    "compare",
+    "relay",
+    "mux"
+  ],
+  "todo": []
+}

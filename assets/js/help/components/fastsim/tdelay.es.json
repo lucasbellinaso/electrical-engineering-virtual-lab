@@ -1,0 +1,81 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "tdelay",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Retardo de transporte",
+  "summary": "Retarda la señal un tiempo fijo τd: $y(t) = u(t - \\tau_d)$, la función de transferencia $e^{-s\\tau_d}$. Guarda las muestras en un buffer circular con el paso de simulación e interpola cuando τd no es múltiplo del paso. Antes de $t = \\tau_d$ la salida vale x0.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real o complejo, escalar o vector de ancho N",
+      "unit": "cualquiera (la de la señal conectada)",
+      "text": "Señal a retardar. Los vectores se retardan elemento a elemento.",
+      "example": "u=yp"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "mismo tipo y ancho que u (o el ancho de x0, si x0 es un vector)",
+      "unit": "la de u",
+      "text": "Señal retardada τd.",
+      "example": "y=yd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "tau": {
+        "text": "Retardo τd en segundos, ≥ 0. Número o expresión del script de inicialización. Los valores menores que un paso de simulación se cambian por un paso (con aviso).",
+        "example": "1e-3"
+      },
+      "x0": {
+        "text": "Salida antes de $t = \\tau_d$ (el contenido inicial del buffer). Escalar (repetido en todos los elementos) o vector; un vector define el ancho del bloque.",
+        "example": "[0 0 0]"
+      }
+    },
+    "equations": [
+      {
+        "tex": "y(t) = \\begin{cases} x_0, & t < \\tau_d \\\\ u(t - \\tau_d), & t \\ge \\tau_d \\end{cases} \\qquad\\Longleftrightarrow\\qquad Y(s) = e^{-s\\tau_d}\\,U(s)",
+        "text": "Modelo continuo del retardo puro (para $t \\ge \\tau_d$; antes de eso la salida es x0)."
+      },
+      {
+        "tex": "d = \\max\\!\\left(\\frac{\\tau_d}{\\Delta t},\\ 1\\right), \\qquad K = \\lfloor d \\rfloor, \\qquad \\mu = d - K",
+        "text": "Retardo en pasos de simulación $\\Delta t$. Si $d$ está a menos de $10^{-6}$ de un entero, se redondea. El buffer guarda $K + 1$ muestras (el producto por el ancho de la señal está limitado a $10^7$ valores)."
+      },
+      {
+        "tex": "y_k = (1 - \\mu)\\, u_{k-K} + \\mu\\, u_{k-K-1}",
+        "text": "Salida en el paso $k$: interpolación lineal entre las dos muestras vecinas de $t_k - \\tau_d$. Con τd múltiplo del paso ($\\mu = 0$), $y_k = u_{k-K}$ exactamente. Las muestras anteriores a $t = 0$ valen x0."
+      }
+    ],
+    "notes": [
+      "Sin paso directo: incluso con τd = 0 el retardo mínimo es de un paso, por lo que el bloque puede cerrar un lazo de realimentación sin lazo algebraico.",
+      "El retardo se cuenta en pasos de $\\Delta t$: con paso variable el buffer no acompaña el tiempo real.",
+      "Retardos largos con paso pequeño usan mucha memoria: por encima de $10^7$ valores guardados, la compilación se detiene con error (aumente el paso o reduzca τd).",
+      "La interpolación lineal atenúa un poco las componentes de alta frecuencia cuando τd no es múltiplo del paso.",
+      "Para un retardo de un período de muestreo en un sistema discreto, use el bloque «Retardo unitario» ($z^{-1}$), que sigue su propio Ts."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Retardo de 1/4 de ciclo",
+      "text": "Senoide de 50 Hz retardada 5 ms (90°): la salida es 0 hasta 5 ms y luego vale $\\sin(\\omega t - \\pi/2) = -\\cos(\\omega t)$; en $t = 10$ ms, $y = 1$.",
+      "code": "S1 = sine(y=u, amp=1, f=50)\nTD1 = tdelay(u=u, y=y, tau=5e-3, x0=0)\nP1 = probe(u=y, name='y')"
+    },
+    {
+      "title": "Lazo con retardo de transporte",
+      "text": "Planta de 1.er orden $2/(0{,}1s + 1)$ con 20 ms de retardo en la realimentación y referencia unitaria. La salida se asienta en $2/3$. Con ganancia 10 en lugar de 2, el mismo lazo es inestable por causa del retardo.",
+      "code": "R1 = constant(y=r, value=1)\nE1 = sum(u1=r, u2=yd, y=e, signs='+-')\nG1 = tf(u=e, y=yp, num=[2], den=[0.1 1])\nTD1 = tdelay(u=yp, y=yd, tau=0.02)\nP1 = probe(u=yp, name='y')"
+    }
+  ],
+  "seeAlso": [
+    "tf",
+    "zoh",
+    "delay"
+  ],
+  "todo": [
+    "El comportamiento con paso variable no está probado: el buffer se dimensiona con el paso de simulación en la compilación."
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "gearbox",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Gearbox (engranajes)",
+  "summary": "Transmisión ideal por engranajes: impone una relación fija entre las velocidades de los ejes y conserva la potencia (solo hay pérdida por fricción viscosa B). El «Topología» elige par en línea o a 90°, divisor de tres ejes o tren planetario/diferencial. En la analogía del motor es un transformador ideal.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje de entrada",
+      "unit": "rad/s",
+      "text": "Eje de entrada (en el planetario, el engranaje solar). En los pares, es el eje rápido cuando N > 1. La fricción B actúa sobre este eje.",
+      "example": "p=motor"
+    },
+    {
+      "id": "n",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje de salida",
+      "unit": "rad/s",
+      "text": "Eje de salida (en el planetario, el brazo portasatélites). En la topología de 90° el pin sale por abajo; el modelo es el mismo que el de 180°.",
+      "example": "n=carga"
+    },
+    {
+      "id": "q",
+      "kind": "mecánica",
+      "var": "velocidad angular del tercer eje",
+      "unit": "rad/s",
+      "text": "Solo aparece en las topologías «Divisor (3 ejes)» (segunda salida) y «Planetario / diferencial» (corona, el engranaje anular). Para sujetar la corona, conecte este pin a la carcasa.",
+      "example": "q=coroa"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "angle": "«Topología» (el nombre del parámetro quedó de la primera versión). «180° (en línea)» y «90°»: par de engranajes entre p y n; ambos son el mismo modelo, solo cambian el dibujo y la posición del pin n. «Divisor (3 ejes)»: el eje p acciona n por la relación N y q por la relación N₂. «Planetario / diferencial»: tren epicicloidal con p = solar, n = brazo y q = corona, por la razón ρ.",
+      "ratio": {
+        "text": "«Relación N (entrada : salida)»: $\\omega_p = N\\,\\omega_n$. N > 1 es reductor (la salida gira más lento y con más par); N < 1 es multiplicador. Debe ser mayor que cero. No aparece en el planetario.",
+        "example": "4"
+      },
+      "ratio2": {
+        "text": "Solo en el divisor: relación del eje p al tercer eje, $\\omega_p = N_2\\,\\omega_q$. Debe ser mayor que cero.",
+        "example": "2"
+      },
+      "rho": {
+        "text": "Solo en el planetario: relación entre el número de dientes de la corona y el del solar, $\\rho = Z_{\\text{coroa}}/Z_{\\text{solar}}$. Debe ser mayor que cero (valores típicos de 1.5 a 12; ρ = 1 es el diferencial de ruedas iguales).",
+        "example": "3"
+      },
+      "invert": "En los pares y el divisor: «Sí» invierte el sentido de giro de la salida (par de engranajes externo, $\\omega_n$ con signo cambiado). «No»: mismo sentido (par con engranaje intermedio o tren en línea). No aparece en el planetario.",
+      "B": {
+        "text": "Fricción viscosa del conjunto de engranajes, referida al eje de entrada p, en N·m·s/rad. 0 = sin pérdidas (transmisión ideal); debe ser ≥ 0.",
+        "example": "0.01"
+      },
+      "measure": "«Medición» grabado en el Workspace sin cambiar el diagrama: «w» graba la velocidad del eje de entrada `p` como `W_<id>`, en rad/s."
+    },
+    "equations": [
+      {
+        "tex": "\\omega_p = s\\,N\\,\\omega_n, \\qquad T_n = s\\,N\\,T_p, \\qquad s = \\begin{cases} +1 & \\text{invert = não} \\\\ -1 & \\text{invert = sim} \\end{cases}",
+        "text": "Par (180° o 90°). $T_p$ es el par que el eje p entrega a los engranajes y $T_n$ el que los engranajes entregan al eje n. La potencia se conserva: $\\omega_p T_p = \\omega_n T_n$. En la red es un transformador ideal (elemento XF) entre los dos ejes y la carcasa."
+      },
+      {
+        "tex": "J_{\\text{ref}} = J_p + \\frac{J_n}{N^2}, \\qquad B_{\\text{ref}} = B_p + \\frac{B_n}{N^2}",
+        "text": "Consecuencia útil: visto desde el eje p, una inercia (o fricción) del lado n aparece dividida por $N^2$."
+      },
+      {
+        "tex": "\\omega_p = s\\,N\\,\\omega_n = s\\,N_2\\,\\omega_q, \\qquad T_p = s\\left(\\frac{T_n}{N} + \\frac{T_q}{N_2}\\right)",
+        "text": "Divisor (3 ejes): dos relaciones fijas desde el eje p, cada una un transformador ideal. El par de entrada se reparte entre las dos salidas y la potencia se conserva: $\\omega_p T_p = \\omega_n T_n + \\omega_q T_q$."
+      },
+      {
+        "tex": "\\omega_p + \\rho\\,\\omega_q = (1 + \\rho)\\,\\omega_n",
+        "text": "Planetario / diferencial (ecuación de Willis), con p = solar, n = brazo, q = corona. Implementado como $\\omega_p - \\omega_n = -\\rho\\,(\\omega_q - \\omega_n)$ (transformador ideal de relación $-\\rho$ entre solar y corona, con el brazo como referencia). Corona fija ($\\omega_q = 0$): $\\omega_n = \\omega_p/(1+\\rho)$, un reductor de relación $1+\\rho$."
+      },
+      {
+        "tex": "T_q = \\rho\\,T_p, \\qquad T_n = (1 + \\rho)\\,T_p",
+        "text": "Pares en el planetario: $T_p$ y $T_q$ entran al tren por los ejes solar y corona y $T_n$ sale por el brazo (proporciones 1 : ρ : 1+ρ, suma nula). Con la corona fija, la carcasa ejerce el par de reacción $\\rho\\,T_p$."
+      },
+      {
+        "tex": "T_B = B\\,\\omega_p",
+        "text": "Fricción de los engranajes, aplicada al eje p contra la carcasa (resistor $1/B$ de la red). Es la única pérdida: no hay rendimiento porcentual, juego ni rigidez de los dientes."
+      }
+    ],
+    "notes": [
+      "Los engranajes transmiten par en ambos sentidos: la carga también puede accionar el motor (frenado regenerativo).",
+      "Las relaciones deben ser mayores que cero; el sentido de giro solo se cambia con `invert`.",
+      "Las inercias de los dos lados del engranaje forman un solo eje rígido para el motor, que aplica la regularización descrita en la página de la inercia (constante de tiempo de un paso mecánico).",
+      "Los hilos mecánicos no hacen curvas en el editor: para girar un eje, use la topología de 90°."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Reductor 4:1 con inercia reflejada",
+      "text": "2 N·m en el eje rápido, carga de 8 kg·m² después de una reducción 4:1 (reflejada: 0.5 kg·m²). En 1 s el eje rápido gira a 4 rad/s y la carga a 1 rad/s; el medidor después del engranaje lee 8 N·m ($N\\cdot T_p$).",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nGB1 = gearbox(p=a, n=c, ratio=4)\nTQF1 = torque_meter(p=c, n=d, T=tq)\nJM1 = inertia(p=d, J=8)\nSPM1 = speed_meter(p=a, w=w1)\nSPM2 = speed_meter(p=d, w=w2)"
+    },
+    {
+      "title": "Par externo con fricción",
+      "text": "Mismo reductor con `invert` y fricción de 1 N·m·s/rad en el eje rápido: la carga gira en sentido contrario y el eje rápido tiende a 2 rad/s con constante de tiempo $J_{ref}/B$ = 0.5 s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nGB1 = gearbox(p=a, n=b, ratio=4, invert='yes', B=1)\nJM1 = inertia(p=b, J=8)\nSPM1 = speed_meter(p=a, w=w1)\nSPM2 = speed_meter(p=b, w=w2)"
+    },
+    {
+      "title": "Divisor de tres ejes",
+      "text": "2 N·m en el eje p, que acciona n por la relación 2:1 y q por la relación 4:1, cada uno con 1 kg·m². La inercia reflejada en p es $1/2^2 + 1/4^2 = 0{,}3125$ kg·m², así que p acelera a 6.4 rad/s²: en 1 s p gira a 6.4 rad/s, n a 3.2 rad/s y q a 1.6 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nGB1 = gearbox(p=a, n=b, q=c, angle='split', ratio=2, ratio2=4)\nJM1 = inertia(p=b, J=1)\nJM2 = inertia(p=c, J=1)\nSPM1 = speed_meter(p=a, w=wa)\nSPM2 = speed_meter(p=b, w=wb)\nSPM3 = speed_meter(p=c, w=wc)"
+    }
+  ],
+  "seeAlso": [
+    "inertia",
+    "torque_meter",
+    "speed_meter",
+    "bearing",
+    "transformer"
+  ],
+  "todo": []
+}

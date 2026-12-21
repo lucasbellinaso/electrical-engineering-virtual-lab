@@ -1,0 +1,48 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "ground",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Ground (GND)",
+  "summary": "Potential reference (0 V) of the electrical circuit. Every part of the circuit that is not galvanically connected to another must have a reference.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Connection point. The network connected to it becomes the reference node, with $v = 0$.",
+      "example": "p=g (or simply use node 0 in the netlist)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v_{\\text{rede}} = 0",
+      "text": "All networks connected to a Ground are the same reference node «0» of the engine; the names 0, gnd and GND in the netlist are also this node."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Several Ground symbols in the same diagram are all the same node: Ground has no name, and connecting two Grounds is equivalent to a wire between them.",
+      "If an isolated region of the circuit has no reference, the simulation stops with the error FASTSIM_MISSING_REFERENCE and the editor selects the components of the region. Connect a Ground to it, or a high resistance (for example 100 MΩ) to ground, which introduces a small explicit leakage. Nothing is inserted automatically.",
+      "Ideal current sources, magnetic couplings (transformers, coupled inductors), controls and voltage meters do not provide a reference: the secondary of a transformer needs its own Ground.",
+      "It is the electrical ground. The mechanical and thermal domains have their own references (mech_ground and thermal_ground)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ground on a named node",
+      "text": "Ground G1 makes network g the reference; it is the same as writing n=0 in the source and in the resistor.",
+      "code": "V1 = vdc(p=a, n=g, V=5)\nR1 = resistor(p=a, n=g, R=100, measure='vi')\nG1 = ground(p=g)"
+    }
+  ],
+  "seeAlso": [
+    "vdc",
+    "resistor",
+    "transformer"
+  ],
+  "todo": []
+}

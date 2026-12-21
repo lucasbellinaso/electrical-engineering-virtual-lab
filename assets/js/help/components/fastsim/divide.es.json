@@ -1,0 +1,87 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "divide",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "División",
+  "summary": "Divide la señal N entre la señal D, elemento a elemento: $y = n/d$. Qué hacer cuando el denominador es cero es un parámetro explícito (error, limitar o cero).",
+  "ports": [
+    {
+      "id": "n",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector (ancho N)",
+      "unit": "la del numerador",
+      "text": "Numerador (marcado N en el símbolo).",
+      "example": "n=v"
+    },
+    {
+      "id": "d",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector (ancho N)",
+      "unit": "la del denominador",
+      "text": "Denominador (marcado D en el símbolo). Un escalar divide todos los elementos de un N vectorial y viceversa (difusión).",
+      "example": "d=R"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "real (complejo si n o d es complejo); ancho de la entrada mayor",
+      "unit": "la de n dividida por la de d (p. ej. V/Ω = A)",
+      "text": "Cociente. Entradas enteras o lógicas dan salida real, sin truncamiento ($7/2 = 3{,}5$).",
+      "example": "y=i"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = \\frac{n_i}{d_i}, \\qquad \\frac{a + jb}{c + jd} = \\frac{(ac + bd) + j\\,(bc - ad)}{c^2 + d^2}",
+      "text": "División real o compleja, en cada paso, sin estado. Si solo una entrada es compleja, la real entra con parte imaginaria nula."
+    },
+    {
+      "tex": "\\text{clamp: } d' = \\begin{cases} +\\varepsilon, & 0 \\le d < \\varepsilon \\\\ -\\varepsilon, & -\\varepsilon < d < 0 \\\\ d, & |d| \\ge \\varepsilon \\end{cases} \\qquad \\text{complexo: } d' = d\\,\\frac{\\varepsilon}{|d|}\\ (0 < |d| < \\varepsilon), \\quad d' = \\varepsilon\\ (d = 0)",
+      "text": "Política «clamp»: los denominadores pequeños se sustituyen por $\\pm\\varepsilon$ (el cero pasa a $+\\varepsilon$); en el caso complejo se conserva la fase. Limita el cociente a $|n|/\\varepsilon$."
+    },
+    {
+      "tex": "\\text{zero: } y_i = 0 \\ \\text{ se } d_i = 0, \\qquad \\text{error: erro de simulação se } d_i = 0",
+      "text": "Política «zero»: solo se trata el cero exacto; los denominadores pequeños y no nulos se dividen normalmente. Política «error» (predeterminada): detiene la simulación indicando el id del bloque, el elemento y el instante."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "zero": "Qué hacer con un denominador nulo: «error» (predeterminado) detiene la simulación con un mensaje (en el paso de inicialización usa 0 sin error; el error aparece en el primer paso real con $d = 0$); «clamp» sustituye $|d| < \\varepsilon$ por $\\pm\\varepsilon$; «zero» da $y = 0$ donde $d = 0$.",
+      "eps": {
+        "text": "$\\varepsilon$ de la política «clamp» (finito y > 0, si no, error). Se ignora en las otras políticas.",
+        "example": "1e-6"
+      },
+      "symbolStyle": "Topología del dibujo: cuadrada (N a la izquierda y D abajo) o rectangular (N y D a la izquierda). Solo cambia el dibujo y la posición de los pines."
+    },
+    "equations": [],
+    "notes": [
+      "Paso directo y sin estado. Hereda la tasa de las entradas discretas de la misma tasa.",
+      "El NaN en el denominador no se trata con «clamp» ni con «zero»: el NaN pasa a la salida.",
+      "Para dividir por una constante, un `gain` con $K = 1/d$ es más sencillo. Use `divide` cuando el denominador es una señal (normalización por tensión medida, cálculo de resistencia, ciclo de trabajo).",
+      "Los enteros dan resultado real; para división entera pase el resultado por un cuantizador o por `mathfn` (floor, round)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Corriente en un resistor",
+      "text": "$i = v/R$ con R = 0.5 Ω: la senoide de 1 V da 2 A de pico.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=R, value=0.5)\nDV1 = divide(n=v, d=R, y=i)\nP1 = probe(u=i, name='i')"
+    },
+    {
+      "title": "Denominador que cruza cero",
+      "text": "1/d con d = 100·t: en t = 0 el «clamp» con eps = 1e-3 da 1000 en lugar de error; después la división es normal (5 en 2 ms).",
+      "code": "R1 = ramp(y=d, slope=100)\nK1 = constant(y=one, value=1)\nDV1 = divide(n=one, d=d, y=g, zero='clamp', eps=1e-3)\nP1 = probe(u=g, name='g')"
+    }
+  ],
+  "seeAlso": [
+    "product",
+    "gain",
+    "expression",
+    "mathfn",
+    "lut"
+  ],
+  "todo": []
+}

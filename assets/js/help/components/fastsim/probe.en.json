@@ -1,0 +1,54 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "probe",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Scope (record signal)",
+  "summary": "Records to the Workspace the signal connected to input u, under the given name. It has no output and opens no window: the plots and the post-processing script (post) use the recorded signal.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector of width w",
+      "unit": "that of the connected signal",
+      "text": "Signal to record. The width and type are those of the connected signal.",
+      "example": "u=iload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j), \\qquad t_j = j\\,D\\,dt, \\quad j = 0, 1, 2, \\dots",
+      "text": "The signal is recorded on the common recording grid: one instant every $D$ steps (`decimation` from the settings). A discrete (sampled) signal is recorded only at the instants of its samples, which reach post in `<nome>_t`."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "name": {
+        "text": "Name under which the signal is recorded; empty uses the block id. Inside a submodel it takes the instance prefix (`pai/nome`). In post, dots and other symbols become _ (`Q1.Tj` becomes `Q1_Tj`). A name repeated among the recorded signals (another Scope, a meter with a name) is a compilation error.",
+        "example": "i_carga"
+      }
+    },
+    "notes": [
+      "A vector of width w reaches post as an n×w matrix (n = number of recorded instants); `t` is the time vector.",
+      "It has no direct feedthrough and no output, so it never takes part in an algebraic loop.",
+      "The Scope records the output of a block. To measure a network (voltage, speed, temperature or signal) without placing a block, use the Probe (wire menu or item “Probe” of the palette), which can also record voltage and current of a pin."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Recording a computed signal",
+      "text": "The gain computes 3·2 = 6 and the Scope records the result as `y3`.",
+      "code": "S1 = constant(y=x, value=2)\nG1 = gain(u=x, y=y, K=3)\nP1 = probe(u=y, name='y3')"
+    }
+  ],
+  "seeAlso": [
+    "voltmeter",
+    "ammeter",
+    "mux"
+  ],
+  "todo": [
+    "Check whether there is a character rule for `name` beyond replacing symbols with _ in post."
+  ]
+}

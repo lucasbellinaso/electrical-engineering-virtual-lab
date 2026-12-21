@@ -1,0 +1,318 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "abc2dq",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Transformadas de Clarke y Park",
+  "summary": "Seis transformadas entre las coordenadas de fase (abc), estacionarias (αβ, Clarke) y giratorias (dq, Park): abc → αβ, αβ → abc, abc → dq, dq → abc, αβ0 → dq0 y dq0 → αβ0. Vector en la entrada, vector en la salida; en las transformadas dq el ángulo θ entra por el pin inferior. Sin estado: la salida responde en el mismo paso.",
+  "selector": {
+    "kind": "family",
+    "key": "transform",
+    "note": "Iconos de las propiedades (elemento único Clarke/Park de la paleta); cambiar convierte el bloque y mantiene los cables por papel (entrada, salida, ángulo)."
+  },
+  "ports": [
+    {
+      "id": "abc",
+      "kind": "señal (entrada o salida)",
+      "var": "vector real de ancho 3",
+      "unit": "la de la señal conectada (V, A…)",
+      "text": "Magnitudes de fase $[x_a\\ x_b\\ x_c]$: entrada en abc → αβ y abc → dq; salida en αβ → abc y dq → abc.",
+      "example": "abc=vabc"
+    },
+    {
+      "id": "ab",
+      "kind": "señal (entrada o salida)",
+      "var": "vector real de ancho 2 o 3",
+      "unit": "la de la señal conectada",
+      "text": "Componentes estacionarios $[x_\\alpha\\ x_\\beta]$ (más $x_\\gamma$ con la componente cero).",
+      "example": "ab=vab"
+    },
+    {
+      "id": "dq",
+      "kind": "señal (entrada o salida)",
+      "var": "vector real de ancho 2 o 3",
+      "unit": "la de la señal conectada",
+      "text": "Componentes giratorios $[x_d\\ x_q]$ (más $x_0$ con la componente cero).",
+      "example": "dq=vdq"
+    },
+    {
+      "id": "theta",
+      "kind": "señal (entrada)",
+      "var": "escalar real",
+      "unit": "rad",
+      "text": "Ángulo θ del marco de referencia dq, medido desde el eje α (fase a), en radianes; normalmente la salida theta de un PLL o la integral de la velocidad eléctrica. Entra por la parte inferior del bloque.",
+      "example": "theta=th"
+    }
+  ],
+  "variations": {
+    "abc2ab": {
+      "type": "abc2ab",
+      "label": "abc → αβ (Clarke)",
+      "summary": "Transformada de Clarke directa.",
+      "ports": [
+        {
+          "id": "abc",
+          "kind": "señal (entrada)",
+          "var": "vector real de ancho 3",
+          "unit": "la de la señal conectada (V, A…)",
+          "text": "Magnitudes de fase $[x_a\\ x_b\\ x_c]$. Constrúyala con un mux de 3 entradas. Otro ancho es un error de compilación.",
+          "example": "abc=vabc"
+        },
+        {
+          "id": "ab",
+          "kind": "señal (salida)",
+          "var": "vector real de ancho 2 (o 3 con «Componente cero» = con)",
+          "unit": "la de la entrada",
+          "text": "Componentes $[x_\\alpha\\ x_\\beta]$, o $[x_\\alpha\\ x_\\beta\\ x_\\gamma]$ con la componente cero.",
+          "example": "ab=vab"
+        }
+      ],
+      "params": {
+        "scaling": "Escala de Clarke. Invariante en amplitud (por defecto): factor 2/3; el módulo del vector αβ es el pico de la magnitud de fase. Invariante en potencia: factor $\\sqrt{2/3}$ (matriz ortonormal); la potencia calculada en αβ o dq es la misma que en abc.",
+        "zeroseq": "No (por defecto): vectores αβ y dq de 2 componentes. Sí: la componente cero (γ o 0) pasa como 3.er elemento y se transmite sin cambios entre αβ0 y dq0."
+      },
+      "examples": [
+        {
+          "title": "Clarke de tensiones equilibradas",
+          "text": "Con $v_a = 100\\cos(\\omega t)$ y escala de amplitud, $v_\\alpha = 100\\cos(\\omega t)$ y $v_\\beta = 100\\sin(\\omega t)$.",
+          "code": "SA = sine(y=a, amp=100, f=60, phase=90)\nSB = sine(y=b, amp=100, f=60, phase=-30)\nSC = sine(y=c, amp=100, f=60, phase=210)\nMX = mux(u1=a, u2=b, u3=c, y=abc, n=3)\nCL = abc2ab(abc=abc, ab=ab)\nDM = demux(u=ab, y1=al, y2=be, n=2)"
+        }
+      ],
+      "notes": []
+    },
+    "ab2abc": {
+      "type": "ab2abc",
+      "label": "αβ → abc (Clarke inversa)",
+      "summary": "Transformada de Clarke inversa.",
+      "ports": [
+        {
+          "id": "ab",
+          "kind": "señal (entrada)",
+          "var": "vector real de ancho 2 (o 3 con «Componente cero» = con)",
+          "unit": "la de la señal conectada",
+          "text": "Componentes $[x_\\alpha\\ x_\\beta]$, o $[x_\\alpha\\ x_\\beta\\ x_\\gamma]$ con la componente cero.",
+          "example": "ab=vab"
+        },
+        {
+          "id": "abc",
+          "kind": "señal (salida)",
+          "var": "vector real de ancho 3",
+          "unit": "la de la entrada",
+          "text": "Magnitudes de fase $[x_a\\ x_b\\ x_c]$ reconstruidas (suman la componente cero γ si llega por la entrada).",
+          "example": "abc=iabc_ref"
+        }
+      ],
+      "params": {
+        "scaling": "Escala de Clarke. Invariante en amplitud (por defecto): factor 2/3; el módulo del vector αβ es el pico de la magnitud de fase. Invariante en potencia: factor $\\sqrt{2/3}$ (matriz ortonormal); la potencia calculada en αβ o dq es la misma que en abc.",
+        "zeroseq": "No (por defecto): vectores αβ y dq de 2 componentes. Sí: la componente cero (γ o 0) pasa como 3.er elemento y se transmite sin cambios entre αβ0 y dq0."
+      },
+      "notes": [
+        "Use la misma escala que la transformada directa; si no, las amplitudes cambian en $\\sqrt{3/2}$."
+      ]
+    },
+    "abc2dq": {
+      "type": "abc2dq",
+      "label": "abc → dq (Clarke + Park)",
+      "summary": "Clarke seguida de Park con el ángulo θ del pin theta. Es el elemento que aparece en la paleta (Medidas eléctricas).",
+      "ports": [
+        {
+          "id": "abc",
+          "kind": "señal (entrada)",
+          "var": "vector real de ancho 3",
+          "unit": "la de la señal conectada (V, A…)",
+          "text": "Magnitudes de fase $[x_a\\ x_b\\ x_c]$. Constrúyala con un mux de 3 entradas. Otro ancho es un error de compilación.",
+          "example": "abc=vabc"
+        },
+        {
+          "id": "theta",
+          "kind": "señal (entrada)",
+          "var": "escalar real",
+          "unit": "rad",
+          "text": "Ángulo θ del marco de referencia dq, medido desde el eje α (fase a), en radianes; normalmente la salida theta de un PLL o la integral de la velocidad eléctrica. Entra por la parte inferior del bloque.",
+          "example": "theta=th"
+        },
+        {
+          "id": "dq",
+          "kind": "señal (salida)",
+          "var": "vector real de ancho 2 (o 3 con «Componente cero» = con)",
+          "unit": "la de la entrada",
+          "text": "Componentes $[x_d\\ x_q]$, o $[x_d\\ x_q\\ x_0]$ con la componente cero. Con el ángulo de la red, las magnitudes senoidales equilibradas se convierten en valores constantes.",
+          "example": "dq=vdq"
+        }
+      ],
+      "params": {
+        "scaling": "Escala de Clarke. Invariante en amplitud (por defecto): factor 2/3; el módulo del vector αβ es el pico de la magnitud de fase. Invariante en potencia: factor $\\sqrt{2/3}$ (matriz ortonormal); la potencia calculada en αβ o dq es la misma que en abc.",
+        "zeroseq": "No (por defecto): vectores αβ y dq de 2 componentes. Sí: la componente cero (γ o 0) pasa como 3.er elemento y se transmite sin cambios entre αβ0 y dq0.",
+        "refaxis": "Qué eje queda sobre la fase a (eje α) cuando θ = 0: eje d (por defecto) o eje q.",
+        "qaxis": "Posición del eje q respecto al d: adelantado 90° (por defecto) o atrasado 90°."
+      },
+      "examples": [
+        {
+          "title": "Tensiones de la red en dq",
+          "text": "Con $v_a = 100\\cos(\\omega t)$ y θ = ωt (rampa de pendiente 2π·60), el eje d queda sobre el vector de tensión: vd = 100 y vq = 0 todo el tiempo.",
+          "code": "SA = sine(y=a, amp=100, f=60, phase=90)\nSB = sine(y=b, amp=100, f=60, phase=-30)\nSC = sine(y=c, amp=100, f=60, phase=210)\nMX = mux(u1=a, u2=b, u3=c, y=abc, n=3)\nTH = ramp(y=th, slope=2*pi*60)\nCP1 = abc2dq(abc=abc, theta=th, dq=dq)\nDM = demux(u=dq, y1=vd, y2=vq, n=2)\nP1 = probe(u=vd, name='vd')\nP2 = probe(u=vq, name='vq')"
+        }
+      ],
+      "notes": []
+    },
+    "dq2abc": {
+      "type": "dq2abc",
+      "label": "dq → abc (Park inversa + Clarke inversa)",
+      "summary": "Park inversa con el ángulo θ, seguida de Clarke inversa. Uso típico: referencias de tensión o corriente de un control en dq.",
+      "ports": [
+        {
+          "id": "dq",
+          "kind": "señal (entrada)",
+          "var": "vector real de ancho 2 (o 3 con «Componente cero» = con)",
+          "unit": "la de la señal conectada",
+          "text": "Componentes $[x_d\\ x_q]$, o $[x_d\\ x_q\\ x_0]$ con la componente cero.",
+          "example": "dq=vdq_ref"
+        },
+        {
+          "id": "theta",
+          "kind": "señal (entrada)",
+          "var": "escalar real",
+          "unit": "rad",
+          "text": "Ángulo θ del marco de referencia dq, medido desde el eje α (fase a), en radianes; normalmente la salida theta de un PLL o la integral de la velocidad eléctrica. Entra por la parte inferior del bloque.",
+          "example": "theta=th"
+        },
+        {
+          "id": "abc",
+          "kind": "señal (salida)",
+          "var": "vector real de ancho 3",
+          "unit": "la de la entrada",
+          "text": "Magnitudes de fase $[x_a\\ x_b\\ x_c]$ reconstruidas (suman la componente cero γ si llega por la entrada).",
+          "example": "abc=iabc_ref"
+        }
+      ],
+      "params": {
+        "scaling": "Escala de Clarke. Invariante en amplitud (por defecto): factor 2/3; el módulo del vector αβ es el pico de la magnitud de fase. Invariante en potencia: factor $\\sqrt{2/3}$ (matriz ortonormal); la potencia calculada en αβ o dq es la misma que en abc.",
+        "zeroseq": "No (por defecto): vectores αβ y dq de 2 componentes. Sí: la componente cero (γ o 0) pasa como 3.er elemento y se transmite sin cambios entre αβ0 y dq0.",
+        "refaxis": "Qué eje queda sobre la fase a (eje α) cuando θ = 0: eje d (por defecto) o eje q.",
+        "qaxis": "Posición del eje q respecto al d: adelantado 90° (por defecto) o atrasado 90°."
+      },
+      "notes": []
+    },
+    "ab2dq": {
+      "type": "ab2dq",
+      "label": "αβ0 → dq0 (Park)",
+      "summary": "Rotación de Park: del marco estacionario al giratorio.",
+      "ports": [
+        {
+          "id": "ab",
+          "kind": "señal (entrada)",
+          "var": "vector real de ancho 2 (o 3 con «Componente cero» = con)",
+          "unit": "la de la señal conectada",
+          "text": "Componentes $[x_\\alpha\\ x_\\beta]$, o $[x_\\alpha\\ x_\\beta\\ x_\\gamma]$ con la componente cero.",
+          "example": "ab=vab"
+        },
+        {
+          "id": "theta",
+          "kind": "señal (entrada)",
+          "var": "escalar real",
+          "unit": "rad",
+          "text": "Ángulo θ del marco de referencia dq, medido desde el eje α (fase a), en radianes; normalmente la salida theta de un PLL o la integral de la velocidad eléctrica. Entra por la parte inferior del bloque.",
+          "example": "theta=th"
+        },
+        {
+          "id": "dq",
+          "kind": "señal (salida)",
+          "var": "vector real de ancho 2 (o 3 con «Componente cero» = con)",
+          "unit": "la de la entrada",
+          "text": "Componentes $[x_d\\ x_q]$, o $[x_d\\ x_q\\ x_0]$ con la componente cero. Con el ángulo de la red, las magnitudes senoidales equilibradas se convierten en valores constantes.",
+          "example": "dq=vdq"
+        }
+      ],
+      "params": {
+        "zeroseq": "No (por defecto): vectores αβ y dq de 2 componentes. Sí: la componente cero (γ o 0) pasa como 3.er elemento y se transmite sin cambios entre αβ0 y dq0.",
+        "refaxis": "Qué eje queda sobre la fase a (eje α) cuando θ = 0: eje d (por defecto) o eje q.",
+        "qaxis": "Posición del eje q respecto al d: adelantado 90° (por defecto) o atrasado 90°."
+      },
+      "notes": [
+        "No tiene «Escala»: la rotación conserva la amplitud y la potencia."
+      ]
+    },
+    "dq2ab": {
+      "type": "dq2ab",
+      "label": "dq0 → αβ0 (Park inversa)",
+      "summary": "Rotación de Park inversa: del marco giratorio al estacionario.",
+      "ports": [
+        {
+          "id": "dq",
+          "kind": "señal (entrada)",
+          "var": "vector real de ancho 2 (o 3 con «Componente cero» = con)",
+          "unit": "la de la señal conectada",
+          "text": "Componentes $[x_d\\ x_q]$, o $[x_d\\ x_q\\ x_0]$ con la componente cero.",
+          "example": "dq=vdq_ref"
+        },
+        {
+          "id": "theta",
+          "kind": "señal (entrada)",
+          "var": "escalar real",
+          "unit": "rad",
+          "text": "Ángulo θ del marco de referencia dq, medido desde el eje α (fase a), en radianes; normalmente la salida theta de un PLL o la integral de la velocidad eléctrica. Entra por la parte inferior del bloque.",
+          "example": "theta=th"
+        },
+        {
+          "id": "ab",
+          "kind": "señal (salida)",
+          "var": "vector real de ancho 2 (o 3 con «Componente cero» = con)",
+          "unit": "la de la entrada",
+          "text": "Componentes $[x_\\alpha\\ x_\\beta]$, o $[x_\\alpha\\ x_\\beta\\ x_\\gamma]$ con la componente cero.",
+          "example": "ab=vab"
+        }
+      ],
+      "params": {
+        "zeroseq": "No (por defecto): vectores αβ y dq de 2 componentes. Sí: la componente cero (γ o 0) pasa como 3.er elemento y se transmite sin cambios entre αβ0 y dq0.",
+        "refaxis": "Qué eje queda sobre la fase a (eje α) cuando θ = 0: eje d (por defecto) o eje q.",
+        "qaxis": "Posición del eje q respecto al d: adelantado 90° (por defecto) o atrasado 90°."
+      },
+      "notes": [
+        "No tiene «Escala»: la rotación conserva la amplitud y la potencia."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "equations": [
+      {
+        "tex": "\\begin{bmatrix} x_\\alpha \\\\ x_\\beta \\\\ x_\\gamma \\end{bmatrix} = \\begin{bmatrix} k & -\\tfrac{k}{2} & -\\tfrac{k}{2} \\\\ 0 & \\tfrac{\\sqrt{3}}{2}k & -\\tfrac{\\sqrt{3}}{2}k \\\\ k_0 & k_0 & k_0 \\end{bmatrix} \\begin{bmatrix} x_a \\\\ x_b \\\\ x_c \\end{bmatrix}, \\qquad (k, k_0) = \\begin{cases} \\left(\\tfrac{2}{3},\\ \\tfrac{1}{3}\\right), & \\text{amplitude} \\\\ \\left(\\sqrt{\\tfrac{2}{3}},\\ \\tfrac{1}{\\sqrt{3}}\\right), & \\text{potência} \\end{cases}",
+        "text": "Clarke (abc → αβ0). En la escala de amplitud, un sistema equilibrado de pico $X$ da un vector αβ de módulo $X$, y $x_\\gamma$ es el promedio de las tres fases. En la de potencia, la matriz es ortonormal y $x_\\alpha^2 + x_\\beta^2 + x_\\gamma^2 = x_a^2 + x_b^2 + x_c^2$. Sin la componente cero, $x_\\gamma$ se calcula y se descarta."
+      },
+      {
+        "tex": "\\begin{bmatrix} x_a \\\\ x_b \\\\ x_c \\end{bmatrix} = \\begin{bmatrix} m & 0 & m_0 \\\\ -\\tfrac{m}{2} & \\tfrac{\\sqrt{3}}{2}m & m_0 \\\\ -\\tfrac{m}{2} & -\\tfrac{\\sqrt{3}}{2}m & m_0 \\end{bmatrix} \\begin{bmatrix} x_\\alpha \\\\ x_\\beta \\\\ x_\\gamma \\end{bmatrix}, \\qquad (m, m_0) = \\begin{cases} (1,\\ 1), & \\text{amplitude} \\\\ \\left(\\sqrt{\\tfrac{2}{3}},\\ \\tfrac{1}{\\sqrt{3}}\\right), & \\text{potência} \\end{cases}",
+        "text": "Clarke inversa (αβ0 → abc). Sin componente cero en la entrada, $x_\\gamma = 0$."
+      },
+      {
+        "tex": "\\theta_d = \\begin{cases} \\theta, & \\text{refaxis} = d \\\\ \\theta - \\delta, & \\text{refaxis} = q \\end{cases}, \\qquad \\theta_q = \\theta_d + \\delta, \\qquad \\delta = \\begin{cases} +\\pi/2, & \\text{qaxis} = \\text{lead} \\\\ -\\pi/2, & \\text{qaxis} = \\text{lag} \\end{cases}",
+        "text": "Ángulos de los ejes d y q medidos desde α. Por defecto: d sobre la fase a en θ = 0 y q adelantado 90°. Con refaxis = q, es el eje q el que queda sobre la fase a en θ = 0."
+      },
+      {
+        "tex": "x_d = x_\\alpha\\cos\\theta_d + x_\\beta\\sin\\theta_d, \\qquad x_q = x_\\alpha\\cos\\theta_q + x_\\beta\\sin\\theta_q, \\qquad x_0 = x_\\gamma",
+        "text": "Park (αβ0 → dq0): proyección del vector αβ sobre los ejes d y q. Por defecto, $x_d = x_\\alpha\\cos\\theta + x_\\beta\\sin\\theta$ y $x_q = -x_\\alpha\\sin\\theta + x_\\beta\\cos\\theta$. abc → dq es Clarke seguida de esta rotación."
+      },
+      {
+        "tex": "x_\\alpha = x_d\\cos\\theta_d + x_q\\cos\\theta_q, \\qquad x_\\beta = x_d\\sin\\theta_d + x_q\\sin\\theta_q, \\qquad x_\\gamma = x_0",
+        "text": "Park inversa (dq0 → αβ0); dq → abc es esta rotación seguida de la Clarke inversa."
+      },
+      {
+        "tex": "x_a = X\\cos(\\omega t + \\phi),\\ \\theta = \\omega t \\;\\Rightarrow\\; x_d = X\\cos\\phi, \\quad x_q = X\\sin\\phi \\quad (\\text{amplitude, padrão})",
+        "text": "Convención del ángulo: con fases en secuencia positiva a, b, c y θ igual al ángulo de la fase a en referencia coseno, el vector queda quieto en dq. El PLL de FastSim usa la misma convención (θ = ωt para $v_a = V\\cos\\omega t$)."
+      }
+    ],
+    "notes": [
+      "Sin estado y con paso directo: la salida se calcula en el mismo paso que la entrada (cuidado con los lazos algebraicos).",
+      "Los anchos se verifican en la compilación: abc siempre 3; αβ y dq con 2 elementos, o 3 con «Componente cero» = con.",
+      "θ en radianes (no en grados). Un ángulo creciente sin límite también funciona, porque solo se usan seno y coseno.",
+      "El modelo de la máquina síncrona de imanes permanentes (PMSM) usa la misma Park invariante en amplitud que el valor por defecto de este bloque, con el eje d en el flujo del imán."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "pll",
+    "mux",
+    "demux"
+  ],
+  "todo": []
+}

@@ -1,0 +1,73 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "speed_meter",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Medidor de velocidad angular",
+  "summary": "Lee la velocidad angular de un eje (respecto a la carcasa fija) y la entrega como señal, sin cargar el eje. Es el equivalente mecánico de un voltímetro conectado a tierra.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje",
+      "unit": "rad/s",
+      "text": "Eje medido (obligatorio).",
+      "example": "p=a"
+    },
+    {
+      "id": "p2",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje (el mismo eje que p)",
+      "unit": "rad/s",
+      "text": "Otro lado del mismo eje: el eje atraviesa el medidor ($\\omega_{p2} = \\omega_p$). Puede quedar suelto.",
+      "example": "p2=b"
+    },
+    {
+      "id": "w",
+      "kind": "señal (salida)",
+      "var": "escalar real (ancho 1)",
+      "unit": "rad/s",
+      "text": "Velocidad del eje, positiva en el sentido en que un par externo positivo acelera. El pin puede quedar suelto: la lectura se graba en el Workspace con el id del medidor (por ejemplo `SPM1`).",
+      "example": "w=wm"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "w = \\omega_p - \\omega_{\\text{carcaça}} = \\omega_p",
+      "text": "Lectura de la «tensión» del nodo mecánico respecto a la referencia. No aplica par alguno al eje. Para rpm, multiplique por $60/(2\\pi)$; la frecuencia de giro en Hz es $\\omega/(2\\pi)$."
+    },
+    {
+      "tex": "w[k] = \\omega_p(t_k), \\qquad t_k = k\\,h_m, \\quad h_m = N_m\\,\\Delta t",
+      "text": "El valor se actualiza al final de cada paso mecánico (`mechDecimation` pasos eléctricos) y se mantiene hasta el siguiente. En $t = 0$ vale la velocidad inicial de las inercias. Un controlador que usa esta lectura la recibe con hasta un paso mecánico de retardo."
+    },
+    {
+      "tex": "\\theta(t) = \\int_0^t w\\,d\\tau",
+      "text": "Posición angular, si se necesita: conecte la salida a un integrador. (La Sonda en un pin mecánico también graba `theta`, la integral de $\\omega$ desde 0.)"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Siempre mide respecto a la carcasa. Para la velocidad relativa entre dos ejes, use dos medidores y un sumador.",
+      "También se puede grabar la velocidad sin dibujar el medidor: la opción «Medición» = w de la inercia, la fricción y el gearbox, o la Sonda en un cable mecánico.",
+      "Sustituye al antiguo «Sensor de velocidad» (`speed_sensor`), que tenía solo un pin de eje."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Velocidad de un volante en rpm",
+      "text": "Volante acelerado por 1 N·m con cojinete: la lectura `w` en rad/s se convierte a rpm mediante una ganancia.",
+      "code": "K1 = constant(y=u, value=1)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=0.1)\nFR1 = bearing(p=a, B=0.01)\nSPM1 = speed_meter(p=a, w=w)\nG1 = gain(u=w, y=rpm, K=60/(2*pi))"
+    }
+  ],
+  "seeAlso": [
+    "torque_meter",
+    "speed_sensor",
+    "inertia",
+    "integrator",
+    "voltmeter"
+  ],
+  "todo": []
+}

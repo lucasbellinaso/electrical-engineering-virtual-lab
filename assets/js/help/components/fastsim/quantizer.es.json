@@ -1,0 +1,109 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "quantizer",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Cuantizador",
+  "summary": "Redondea la señal a uno de $L$ niveles igualmente espaciados (resolución de $b$ bits, $L = 2^b$) en un rango de entrada, y entrega el nivel en un rango de salida. Con `Ts` > 0 también muestrea y retiene: es el convertidor A/D completo.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real (o entero/lógico) escalar o vector (ancho N); no se acepta complejo",
+      "unit": "la de la señal conectada (p. ej., V en la entrada del A/D)",
+      "text": "Señal a cuantizar. Fuera de [`inMin`, `inMax`] satura en el primer o en el último nivel.",
+      "example": "u=vsense"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "real, mismo ancho que u; discreto si Ts > 0, si no hereda la tasa de u",
+      "unit": "la del rango de salida (p. ej., cuentas, V, pu)",
+      "text": "Valor del nivel: $y \\in [\\text{outMin}, \\text{outMax}]$, en $L$ pasos.",
+      "example": "y=vq"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "M = L - 1, \\qquad i = \\min\\!\\Big(\\max\\!\\Big(\\operatorname{round}\\!\\Big(\\frac{u - \\text{inMin}}{\\text{inMax} - \\text{inMin}}\\,M\\Big),\\ 0\\Big),\\ \\lfloor M \\rfloor\\Big), \\qquad y = \\text{outMin} + i\\,\\frac{\\text{outMax} - \\text{outMin}}{M}",
+      "text": "$L$ = `levels` (el motor lee `levels`; el editor lo mantiene igual a $2^{\\text{bits}}$). $i$ es el índice del nivel, de 0 a $\\lfloor M \\rfloor$. El redondeo es al entero más cercano, con la mitad hacia arriba ($\\operatorname{round}(3{,}5) = 4$). Con $L$ fraccionario el último nivel queda por debajo de `outMax`."
+    },
+    {
+      "tex": "q = \\frac{\\text{inMax} - \\text{inMin}}{L - 1}, \\qquad L = 2^{b}",
+      "text": "Paso de cuantización en la escala de la entrada. Ej.: 10 bits en [0; 3.3] V dan $q = 3{,}3/1023 \\approx 3{,}23$ mV. Observe que el rango se divide en $L - 1$ intervalos y que los extremos son niveles: con $L$ par no hay un nivel exactamente en el centro del rango (3 bits en [−1, 1] dan niveles ±1/7, ±3/7, ±5/7, ±1)."
+    },
+    {
+      "tex": "y = \\begin{cases} q\\,\\operatorname{round}(u/q), & q > 0 \\ \\ (\\text{legado}) \\\\ u, & q < 0 \\end{cases}",
+      "text": "Modo heredado, usado solo cuando el campo `q` es distinto de 0 (modelos antiguos)."
+    },
+    {
+      "tex": "T_s > 0:\\quad y(t) = Q\\big(u(t_n)\\big), \\quad t_n \\le t < t_{n+1}, \\qquad t_n = n\\,T_s",
+      "text": "Con `Ts` > 0 el bloque lee la entrada cada $T_s$, cuantiza y retiene hasta la próxima muestra (A/D con muestreo y retención). La primera muestra es en $t = 0$. Con `Ts` = 0 no hay muestreo propio: el bloque cuantiza en cada paso y la salida hereda la tasa de la entrada."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período de muestreo, en segundos. 0 (predeterminado) = sin muestreo propio (cuantiza en cada paso; si la entrada es discreta, la salida también lo es, con la misma tasa). > 0 = muestrea, cuantiza y retiene; múltiplo entero del paso de la simulación (eventos desactivados). Con la casilla Heredar marcada, muestrea, cuantiza y retiene en el período del bloque anterior: el campo muestra, solo para lectura, el Ts heredado, y debajo de él $f_s$, $\\omega_s$ y el bloque de donde proviene.",
+        "example": "1/20e3"
+      },
+      "bits": {
+        "text": "Resolución $b$ en bits. Mismo ajuste que `levels` ($L = 2^b$): cambiar uno en el inspector reescribe el otro cuando el valor es constante. Puede ser fraccionaria (1.5 bit = 2.83 niveles).",
+        "example": "12"
+      },
+      "levels": {
+        "text": "Número de niveles $L$ (> 1). Es el valor que usa el motor. Con una expresión de variables en `bits`, verifique `levels` a mano (el inspector solo sincroniza constantes).",
+        "example": "4096"
+      },
+      "inMin": {
+        "text": "Límite inferior del rango de entrada (fondo de escala bajo del A/D). Las entradas por debajo dan el primer nivel.",
+        "example": "0"
+      },
+      "inMax": {
+        "text": "Límite superior del rango de entrada; debe ser mayor que `inMin`, de lo contrario es un error.",
+        "example": "3.3"
+      },
+      "outMin": {
+        "text": "Valor de salida del primer nivel. Para leer el código del A/D en cuentas use 0.",
+        "example": "0"
+      },
+      "outMax": {
+        "text": "Valor de salida del último nivel. Para cuentas use $L - 1$ (ej.: 4095 en 12 bits); para mantener la escala de la entrada use los mismos valores de `inMin`/`inMax`.",
+        "example": "4095"
+      },
+      "q": {
+        "text": "Paso fijo del modo heredado. 0 (predeterminado de los bloques nuevos) usa bits, niveles y rangos; > 0 hace $y = q\\,\\operatorname{round}(u/q)$ sin rango; < 0 deja pasar la señal.",
+        "example": "0"
+      }
+    },
+    "equations": [],
+    "notes": [
+      "`levels` ≤ 1, valores no finitos o `inMax` ≤ `inMin` dan error de compilación.",
+      "Sin `Ts` el bloque no tiene estado (paso directo, sin retardo). Con `Ts` > 0 también tiene paso directo: en la muestra la salida ya es la entrada cuantizada del mismo instante.",
+      "Con `Ts` > 0 la salida es una señal discreta (registro en puntos) y sigue las reglas de tasa de los bloques muestreados.",
+      "El motor también puede entregar el índice entero $i$ del nivel en lugar del valor (opción `dtype = 'int'`), pero el inspector no tiene ese campo; para obtener el código use `outMin` = 0 y `outMax` = $L - 1$.",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Cuantización de 3 bits",
+      "text": "Senoide de amplitud 1 cuantizada en 8 niveles en [−1, 1]: la salida avanza en escalones de 2/7.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nQ1 = quantizer(u=v, y=vq, bits=3, inMin=-1, inMax=1, outMin=-1, outMax=1)\nP1 = probe(u=vq, name='vq')"
+    },
+    {
+      "title": "A/D de 10 bits muestreado a 1 kHz",
+      "text": "Entrada en [0; 3.3] V, salida en cuentas de 0 a 1023. En t = 1 ms la senoide vale 0.309 V y el código es 96; la parte negativa satura en 0.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nQ2 = quantizer(u=v, y=code, Ts=1e-3, bits=10, inMin=0, inMax=3.3, outMin=0, outMax=1023)\nP1 = probe(u=code, name='code')"
+    }
+  ],
+  "seeAlso": [
+    "sampler",
+    "zoh",
+    "saturation",
+    "mathfn"
+  ],
+  "todo": []
+}

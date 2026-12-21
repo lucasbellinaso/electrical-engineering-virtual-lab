@@ -1,0 +1,198 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "switch",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Switch (NO, NC and changeover contacts)",
+  "summary": "Contact controlled by a signal: resistance $R_{on}$ when closed and $R_{off}$ when open, in both directions, with no voltage drop or losses. The type selects normally open (NO), normally closed (NC) or changeover; optional delays for closing and opening.",
+  "selector": {
+    "kind": "family",
+    "key": "contacts",
+    "note": "Inspector icons “Type” (NO, NC, changeover); changing the type converts the component and keeps the wires."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Common terminal of the contact (pole 1). The switch voltage is $v = v_p - v_n$ and the current $i$ is positive from p to n.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Other terminal of the contact (pole 1). On the changeover, it is the normally open output.",
+      "example": "n=b"
+    },
+    {
+      "id": "g",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1), read as logic: command = 1 if > 0.5",
+      "unit": "dimensionless",
+      "text": "Single command for all contacts. It exists only with “Command” = «pin»; with «name» there is no pin and the command is the signal whose name is in “Signal”. A vector signal is rejected.",
+      "example": "g=cmd (from a step, pulse, compare or logic block)"
+    }
+  ],
+  "variations": {
+    "no": {
+      "type": "switch",
+      "label": "Normally open (NO)",
+      "summary": "Closes with the command at 1 and opens with the command at 0. From 1 to 4 poles with the same command.",
+      "ports": [
+        {
+          "id": "p2, n2, p3, n3, p4, n4",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Poles 2 to 4 (they appear with “Poles” = 2, 3 or 4): each pair $p_k$/$n_k$ is another contact, commanded by the same g. An unused pole may be left unconnected.",
+          "example": "p2=b1, n2=b2"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "s = c",
+          "text": "Contact state ($s = 1$: closed) equal to the command $c$ (with the delays, when present)."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Switching a load on with a delay",
+          "text": "The step at t = 0 commands closing; with tdOn = 1 ms the contact closes 1 ms later (counted in steps).",
+          "code": "V1 = vdc(p=a, n=0, V=12)\nS1 = step(y=cmd)\nSW1 = switch(p=a, n=b, g=cmd, tdOn=1e-3)\nR1 = resistor(p=b, n=0, R=10, measure='i')"
+        }
+      ],
+      "notes": []
+    },
+    "nc": {
+      "type": "switch_nc",
+      "label": "Normally closed (NC)",
+      "summary": "Closed with the command at 0 and open with the command at 1. From 1 to 4 poles with the same command.",
+      "ports": [
+        {
+          "id": "p2, n2, p3, n3, p4, n4",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Poles 2 to 4 (they appear with “Poles” = 2, 3 or 4), all normally closed and commanded by the same g.",
+          "example": "p2=b1, n2=b2"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "s = 1 - c",
+          "text": "The NC contact uses the inverted command. With delay, the inversion is done before the delay block: tdOn is the delay to close the contact (command 1 → 0) and tdOff the delay to open it (command 0 → 1)."
+        }
+      ],
+      "notes": []
+    },
+    "spdt": {
+      "type": "switch_spdt",
+      "label": "Changeover (NO + NC)",
+      "summary": "One two-position pole: p is the common, n the normally open output and q the normally closed one. With the command at 1, p connects to n; with 0, p connects to q.",
+      "ports": [
+        {
+          "id": "p",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Common.",
+          "example": "p=vin"
+        },
+        {
+          "id": "n",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Normally open output (closed with the command at 1). It may be left unconnected.",
+          "example": "n=b"
+        },
+        {
+          "id": "q",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Normally closed output (closed with the command at 0). It may be left unconnected.",
+          "example": "q=c"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "s_{pn} = c, \\qquad s_{pq} = 1 - c",
+          "text": "Two independent contacts in the network, each with its own delay. With $t_{dOn} > t_{dOff}$ there is dead time (both open) of $t_{dOn} - t_{dOff}$ at each transition; with $t_{dOn} < t_{dOff}$ both are closed at the same time (overlap)."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Changeover with dead time",
+          "text": "50 Hz command; with tdOn = 2 ms and tdOff = 0, both contacts are open for 2 ms at each switch.",
+          "code": "V1 = vdc(p=a, n=0, V=12)\nS1 = pulse(y=cmd, f=50, duty=0.5)\nSW1 = switch_spdt(p=a, n=b, q=c, g=cmd, tdOn=2e-3, tdOff=0)\nR1 = resistor(p=b, n=0, R=10)\nR2 = resistor(p=c, n=0, R=10)"
+        }
+      ],
+      "notes": [
+        "The changeover has a single pole (it does not have the parameter “Poles”)."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "Ron": {
+        "text": "Resistance of the closed contact. Use a value greater than zero: with 0 the conductance $1/R_{on}$ becomes infinite, and the engine does not check this value.",
+        "example": "1e-3"
+      },
+      "Roff": {
+        "text": "Resistance of the open contact; large, but finite, to avoid a floating node.",
+        "example": "1e7"
+      },
+      "tdOn": {
+        "text": "Delay to close a contact, in seconds (0 = no delay). Counted in steps: the change arrives after $\\lceil t_{dOn}/\\Delta t \\rceil$ steps.",
+        "example": "1e-3"
+      },
+      "tdOff": {
+        "text": "Delay to open a contact, in seconds (0 = no delay), also counted in steps.",
+        "example": "0"
+      },
+      "poles": "Number of poles of the NO and NC: single-pole, double-pole, three-pole or four-pole (three phases and neutral). The extra poles appear as p2/n2, p3/n3, p4/n4, all with the same command.",
+      "symbolStyle": "“Command”: «pin» (default, the signal enters through the g pin at the top) or «name» (no pin; the command is the signal written in “Signal”, drawn beside the symbol).",
+      "signal": {
+        "text": "Name of the command signal with “Command” = «name»: the name of a net label or of a named meter (a letter, then letters, digits or _). Measurements such as I(X) or V(X) are not accepted here.",
+        "example": "cmd"
+      },
+      "analysisSwitch": "“Record the switch command”: records the command actually applied (0/1) at the instants it changes, like `analysis_<id>_switch`, with the instants in `analysis_<id>_switch_t`. Requires “Source, PWM and clock events” to be enabled; otherwise compilation stops with an error."
+    },
+    "equations": [
+      {
+        "tex": "i = \\begin{cases} \\dfrac{v_p - v_n}{R_{on}}, & s = 1\\ (\\text{fechado}) \\\\[6pt] \\dfrac{v_p - v_n}{R_{off}}, & s = 0\\ (\\text{aberto}) \\end{cases}",
+        "text": "Each contact is an SW element of the network: a conductance that switches between $1/R_{on}$ and $1/R_{off}$, in both directions, with no voltage drop. The state of the switches is part of the topology key (each combination is assembled and discretized once and cached)."
+      },
+      {
+        "tex": "c = \\begin{cases} 1, & g > 0{,}5 \\\\ 0, & g \\le 0{,}5 \\end{cases}",
+        "text": "Logic command read from signal g at each step (or at the event instant, with “Source, PWM and clock events” enabled)."
+      },
+      {
+        "tex": "s(t_k) = d \\ \\text{ se } d \\text{ ficou constante por } N \\text{ passos}, \\qquad N_{on} = \\left\\lceil \\frac{t_{dOn}}{\\Delta t} \\right\\rceil,\\quad N_{off} = \\left\\lceil \\frac{t_{dOff}}{\\Delta t} \\right\\rceil",
+        "text": "Delay (only when tdOn or tdOff > 0): the compiler places an internal gatedelay block between the command and each contact. $d$ is the requested state ($c$ or $1-c$ on the NC contact); closing ($0 \\to 1$) waits $N_{on}$ steps and opening ($1 \\to 0$) waits $N_{off}$. A change undone before the delay ends is ignored. The first step has no delay: the contact starts in the state of the command."
+      }
+    ],
+    "notes": [
+      "No losses, arc or bounce time: the contact only changes resistance.",
+      "With or without delay (tdOn, tdOff), the command turns the switch on when $g > 0{,}5$: the delay never changes which commands turn the switch on.",
+      "Even with switching events enabled, the tdOn/tdOff delays are still counted in whole steps of dt."
+    ]
+  },
+  "seeAlso": [
+    "igbt",
+    "mosfet",
+    "thyristor"
+  ],
+  "todo": [
+    "The network does not validate that Ron and Roff are greater than zero (network.js only requires a finite number); decide whether to reject 0.",
+    "The text model (netlist) does not accept the pins p2/n2… of multi-pole switches (the parser only knows p, n and g); confirm whether this is a known limitation."
+  ]
+}

@@ -1,0 +1,194 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "real2complex",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Complex functions",
+  "summary": "A palette item with four blocks for working with complex signals (phasors, space vectors $\\alpha\\beta$ such as $\\alpha + j\\beta$): build a complex number from its real and imaginary parts, split the parts, obtain the magnitude and angle, or only the magnitude. These are stateless blocks, computed at every step, element by element.",
+  "selector": {
+    "kind": "family",
+    "key": "complex",
+    "note": "“Type” icons of the inspector; switching converts the block and keeps the wires by position (1st input to 1st input, 1st output to 1st output)."
+  },
+  "ports": [],
+  "variations": {
+    "real2complex": {
+      "type": "real2complex",
+      "label": "Real → complex",
+      "summary": "Builds $z = \\mathrm{re} + j\\,\\mathrm{im}$.",
+      "ports": [
+        {
+          "id": "re",
+          "kind": "signal (input)",
+          "var": "real (or integer/logical), scalar or vector",
+          "unit": "that of the connected signal",
+          "text": "Real part.",
+          "example": "re=valpha"
+        },
+        {
+          "id": "im",
+          "kind": "signal (input)",
+          "var": "real (or integer/logical), scalar or vector",
+          "unit": "same as re",
+          "text": "Imaginary part.",
+          "example": "im=vbeta"
+        },
+        {
+          "id": "z",
+          "kind": "signal (output)",
+          "var": "complex, width equal to the largest of the inputs",
+          "unit": "that of the inputs",
+          "text": "Complex signal. In the record it becomes two series, name.re and name.im.",
+          "example": "z=vab"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "z_i = \\mathrm{re}_i + j\\,\\mathrm{im}_i",
+          "text": "Element by element. A scalar input applies to all elements of the other (broadcast); widths that differ and are greater than 1 are a compilation error."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Phasor of a constant αβ pair",
+          "text": "z = 3 + j4; block “Magnitude and angle” gives 5 and 0.9273 rad (53.13°).",
+          "code": "K1 = constant(y=a, value=3)\nK2 = constant(y=b, value=4)\nZ1 = real2complex(re=a, im=b, z=z)\nA1 = abs_angle(z=z, abs=m, ang=ph)\nP1 = probe(u=m, name='m')\nP2 = probe(u=ph, name='ph')"
+        }
+      ],
+      "notes": [
+        "A complex input at re or im is a compilation error: the block accepts only real, integer or logical signals."
+      ]
+    },
+    "complex2real": {
+      "type": "complex2real",
+      "label": "Complex → real",
+      "summary": "Splits the real and imaginary parts of $z$.",
+      "ports": [
+        {
+          "id": "z",
+          "kind": "signal (input)",
+          "var": "complex or real, scalar or vector of width N",
+          "unit": "that of the connected signal",
+          "text": "Signal to split. A real signal is accepted as $z = x + j0$. A logical (bool) signal is an error.",
+          "example": "z=ialphabeta"
+        },
+        {
+          "id": "re",
+          "kind": "signal (output)",
+          "var": "real, width N",
+          "unit": "same as z",
+          "text": "Real part, $\\operatorname{Re} z$.",
+          "example": "re=ialpha"
+        },
+        {
+          "id": "im",
+          "kind": "signal (output)",
+          "var": "real, width N",
+          "unit": "same as z",
+          "text": "Imaginary part, $\\operatorname{Im} z$.",
+          "example": "im=ibeta"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\mathrm{re}_i = \\operatorname{Re} z_i, \\qquad \\mathrm{im}_i = \\operatorname{Im} z_i",
+          "text": "Element by element; with a real input, $\\mathrm{im} = 0$."
+        }
+      ],
+      "examples": [],
+      "notes": []
+    },
+    "abs_angle": {
+      "type": "abs_angle",
+      "label": "Magnitude and angle",
+      "summary": "Polar form: $|z|$ and $\\angle z$ in radians.",
+      "ports": [
+        {
+          "id": "z",
+          "kind": "signal (input)",
+          "var": "complex or real, scalar or vector of width N",
+          "unit": "that of the connected signal",
+          "text": "Complex signal. A real signal is accepted as $z = x + j0$. A logical (bool) signal is an error.",
+          "example": "z=vab"
+        },
+        {
+          "id": "abs",
+          "kind": "signal (output)",
+          "var": "real ≥ 0, width N",
+          "unit": "same as z",
+          "text": "Magnitude $|z|$.",
+          "example": "abs=vmag"
+        },
+        {
+          "id": "ang",
+          "kind": "signal (output)",
+          "var": "real, width N",
+          "unit": "rad",
+          "text": "Angle $\\angle z$, in the range from $-\\pi$ to $\\pi$.",
+          "example": "ang=theta"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "|z| = \\sqrt{a^2 + b^2}, \\qquad \\angle z = \\operatorname{atan2}(b,\\ a) \\in [-\\pi,\\ \\pi], \\qquad z = a + jb",
+          "text": "Element by element. The magnitude is computed without intermediate overflow (hypot). For $z = 0$ the angle is 0; with a negative real input, $\\pi$."
+        }
+      ],
+      "examples": [],
+      "notes": [
+        "The angle jumps from $+\\pi$ to $-\\pi$ when $z$ crosses the negative real semi-axis. To track a rotating phase, use a PLL or an integrator with wrap."
+      ]
+    },
+    "absval": {
+      "type": "absval",
+      "label": "Absolute value",
+      "summary": "Only the magnitude $|z|$ of a complex signal.",
+      "ports": [
+        {
+          "id": "u",
+          "kind": "signal (input)",
+          "var": "complex, scalar or vector of width N",
+          "unit": "that of the connected signal",
+          "text": "Complex signal. A real signal is rejected: for the absolute value of a real use the Math function with fn = abs.",
+          "example": "u=vab"
+        },
+        {
+          "id": "y",
+          "kind": "signal (output)",
+          "var": "real ≥ 0, width N",
+          "unit": "same as u",
+          "text": "Magnitude of each element.",
+          "example": "y=vmag"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "y_i = |u_i| = \\sqrt{(\\operatorname{Re} u_i)^2 + (\\operatorname{Im} u_i)^2}",
+          "text": "Same calculation as the Math function with fn = abs for complex input."
+        }
+      ],
+      "examples": [],
+      "notes": [
+        "A real input gives an error when the simulation starts: «the absolute value of complex functions requires complex input»."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": [
+      "Complex signals are stored as interleaved [re, im] pairs and the width counts complex elements. A complex signal recorded by a probe becomes two series, name.re and name.im (in post-processing, name_re and name_im).",
+      "Blocks that do not accept complex (comparator, relay, dead zone, sources and physical switches…) give a compilation error with complex input: separate first with “Complex → real” or “Magnitude and angle”.",
+      "To convert a real into a complex with zero imaginary part, the Type conversion with to = complex also works."
+    ]
+  },
+  "seeAlso": [
+    "datatype",
+    "mathfn"
+  ],
+  "todo": []
+}

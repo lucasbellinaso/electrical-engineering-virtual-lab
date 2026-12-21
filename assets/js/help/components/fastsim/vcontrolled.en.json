@@ -1,0 +1,88 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vcontrolled",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Controlled voltage source",
+  "summary": "Ideal voltage source between p and n whose value is the gain times a control signal u. The signal comes from the u pin or is written inside the symbol (name of a label or of a named meter).",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Positive terminal (+) of the source: $v_p - v_n = g\\,u$.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Negative terminal (−) of the source.",
+      "example": "n=0"
+    },
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1)",
+      "unit": "that of the connected signal",
+      "text": "Control signal. It only exists with “Type” = “Control pin” (at the top of the diamond). With “Signal written inside” there is no pin: u is the network of the name written in `signal`.",
+      "example": "u=vref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v_p - v_n = g\\,u",
+      "text": "Ideal voltage source: imposes the voltage and leaves the current free (whatever the circuit demands). It enters the nodal matrix as a voltage branch whose current is unknown; $g$ is the gain and $u$ the control signal."
+    },
+    {
+      "tex": "v(t_{k+1}) = g\\,u(t_k) \\quad \\text{(acoplamento explícito, padrão)}",
+      "text": "Discretization ($v$ is the quantity imposed by the source, from the equation above): the electrical network advances from $t_k$ to $t_{k+1}$ with the control signal held at the value of $t_k$. Therefore the source output responds one step after the signal (delay of $dt$), like every signal-controlled source in FastSim."
+    },
+    {
+      "tex": "v(t_{k+1}) = g\\,\\frac{u(t_k) + \\hat u(t_{k+1})}{2} \\quad \\text{(trapezoidal preditivo)}",
+      "text": "With “Coupling between physical systems” = “Predictive trapezoidal”, the source uses the average of the initial value and the predicted value $\\hat u$ at the end of the step (paths without a prediction keep the current value)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "symbolStyle": "“Type”, chosen by icon. “Control pin”: the signal enters through pin u, at the top. “Signal written inside”: no pin; the signal is the name of parameter `signal`, drawn above the diamond and preceded by the gain when it is not 1 (for example «2.5 i_L2»). Switching from pin to name only removes pin u.",
+      "signal": {
+        "text": "“Control signal” (only with “Signal written inside”, mandatory): name of a «Remote link» label or of a named meter (Name/Signals voltmeter, named Arrow/Hall ammeter); the inspector suggests the existing names in the diagram. It must be a signal name: a letter, then letters, digits or _, up to 24 characters. The I(R1) and V(C1) forms of EEVL Spice do not apply in FastSim. In the model text, `symbolStyle=name, signal='ref'` may omit `u=`; if `u=` is given, it must be the same network.",
+        "example": "vref"
+      },
+      "gain": {
+        "text": "Gain $g$, in volts per unit of u (the descriptor shows V/V, which holds when u is a measured voltage). It can be negative; it accepts a number or an expression from the initialization script, and must be scalar.",
+        "example": "10"
+      }
+    },
+    "notes": [
+      "The control signal must have width 1: a vector at u gives a compilation error (use Split/demux or the Element selector to take out one element).",
+      "In FastSim the control is a signal, not the voltage of a node (unlike EEVL Spice). To control by a voltage or current of the circuit, connect the output of a voltmeter or ammeter to u, or cite the name of a named meter.",
+      "The one-step delay also applies inside control loops: use $dt$ much smaller than the time constants of the loop.",
+      "Like every ideal voltage source, it cannot be in parallel with another voltage source, nor in a loop of voltage sources only (singular network)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Amplified step",
+      "text": "The control step rises at t = 1 ms; the source delivers 10 V across R1 from the next step onward (with dt = 1 ms, at t = 2 ms). The measurement of the resistor records `V_R1`.",
+      "code": "S1 = step(y=ref, t0=1e-3, before=0, after=1)\nVC1 = vcontrolled(p=a, n=0, u=ref, gain=10)\nR1 = resistor(p=a, n=0, R=5, measure='v')"
+    },
+    {
+      "title": "Signal written inside",
+      "text": "The source copies twice the voltage read by the voltmeter named `va` (10 V across R1, from the first step, because the reading at t = 0 reaches the source only in the next step), without a control wire.",
+      "code": "V1 = vdc(p=a, n=0, V=5)\nVM1 = voltmeter(p=a, grounded=1, name='va', symbolStyle='name')\nVC1 = vcontrolled(p=b, n=0, symbolStyle=name, signal='va', gain=2)\nR1 = resistor(p=b, n=0, R=10, measure='v')"
+    }
+  ],
+  "seeAlso": [
+    "icontrolled",
+    "voltmeter",
+    "ammeter",
+    "label"
+  ],
+  "todo": []
+}

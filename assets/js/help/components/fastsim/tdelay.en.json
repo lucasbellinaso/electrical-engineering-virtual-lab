@@ -1,0 +1,81 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "tdelay",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Transport delay",
+  "summary": "Delays the signal by a fixed time τd: $y(t) = u(t - \\tau_d)$, the transfer function $e^{-s\\tau_d}$. It stores the samples in a circular buffer at the simulation step and interpolates when τd is not a multiple of the step. Before $t = \\tau_d$ the output is x0.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real or complex, scalar or vector of width N",
+      "unit": "any (that of the connected signal)",
+      "text": "Signal to delay. Vectors are delayed element by element.",
+      "example": "u=yp"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "same type and width as u (or the width of x0, if x0 is a vector)",
+      "unit": "same as u",
+      "text": "Signal delayed by τd.",
+      "example": "y=yd"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "tau": {
+        "text": "Delay τd in seconds, ≥ 0. Number or expression from the initialization script. Values smaller than one simulation step are replaced by one step (with a warning).",
+        "example": "1e-3"
+      },
+      "x0": {
+        "text": "Output before $t = \\tau_d$ (the initial content of the buffer). Scalar (repeated across all elements) or vector; a vector defines the width of the block.",
+        "example": "[0 0 0]"
+      }
+    },
+    "equations": [
+      {
+        "tex": "y(t) = \\begin{cases} x_0, & t < \\tau_d \\\\ u(t - \\tau_d), & t \\ge \\tau_d \\end{cases} \\qquad\\Longleftrightarrow\\qquad Y(s) = e^{-s\\tau_d}\\,U(s)",
+        "text": "Continuous model of the pure delay (for $t \\ge \\tau_d$; before that the output is x0)."
+      },
+      {
+        "tex": "d = \\max\\!\\left(\\frac{\\tau_d}{\\Delta t},\\ 1\\right), \\qquad K = \\lfloor d \\rfloor, \\qquad \\mu = d - K",
+        "text": "Delay in simulation steps $\\Delta t$. If $d$ is within $10^{-6}$ of an integer, it is rounded. The buffer stores $K + 1$ samples (the product by the signal width is limited to $10^7$ values)."
+      },
+      {
+        "tex": "y_k = (1 - \\mu)\\, u_{k-K} + \\mu\\, u_{k-K-1}",
+        "text": "Output at step $k$: linear interpolation between the two neighboring samples of $t_k - \\tau_d$. With τd a multiple of the step ($\\mu = 0$), $y_k = u_{k-K}$ exactly. Samples earlier than $t = 0$ equal x0."
+      }
+    ],
+    "notes": [
+      "No direct feedthrough: even with τd = 0 the minimum delay is one step, so the block can close a feedback loop without an algebraic loop.",
+      "The delay is counted in steps of $\\Delta t$: with a variable step the buffer does not track real time.",
+      "Long delays with a small step use a lot of memory: above $10^7$ stored values, compilation stops with an error (increase the step or reduce τd).",
+      "Linear interpolation slightly attenuates high-frequency components when τd is not a multiple of the step.",
+      "For a delay of one sampling period in a discrete system, use the block “Unit delay” ($z^{-1}$), which follows its own Ts."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Quarter-cycle delay",
+      "text": "50 Hz sine delayed by 5 ms (90°): the output is 0 until 5 ms and then equals $\\sin(\\omega t - \\pi/2) = -\\cos(\\omega t)$; at $t = 10$ ms, $y = 1$.",
+      "code": "S1 = sine(y=u, amp=1, f=50)\nTD1 = tdelay(u=u, y=y, tau=5e-3, x0=0)\nP1 = probe(u=y, name='y')"
+    },
+    {
+      "title": "Loop with transport delay",
+      "text": "First-order plant $2/(0{,}1s + 1)$ with 20 ms of delay in the feedback and unit reference. The output settles at $2/3$. With gain 10 instead of 2, the same loop is unstable because of the delay.",
+      "code": "R1 = constant(y=r, value=1)\nE1 = sum(u1=r, u2=yd, y=e, signs='+-')\nG1 = tf(u=e, y=yp, num=[2], den=[0.1 1])\nTD1 = tdelay(u=yp, y=yd, tau=0.02)\nP1 = probe(u=yp, name='y')"
+    }
+  ],
+  "seeAlso": [
+    "tf",
+    "zoh",
+    "delay"
+  ],
+  "todo": [
+    "Behavior with a variable step is untested: the buffer is sized with the simulation step at compile time."
+  ]
+}

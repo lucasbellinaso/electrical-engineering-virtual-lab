@@ -1,0 +1,123 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "fft",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "FFT: espectro de amplitud de una señal simulada (fftplot)",
+  "summary": "Muestra de qué frecuencias está compuesta una señal de la simulación y con qué amplitud. El ítem **FFT (espectro de amplitud)** de la lista **Análisis ▾** escribe en el script de salida una llamada `fftplot(t, sinal, ...)`, que dibuja el espectro unilateral, con la amplitud de pico en la unidad de la señal (V, A, rad/s…).",
+  "where": "Pestaña **Scripts** → subpestaña **Posprocesamiento (post)** → botón **Análisis ▾**, en la barra sobre el editor, junto al ▶ → **FFT (espectro de amplitud)**. El botón solo aparece en el script post y solo ofrece los análisis después de una simulación en el tiempo; antes de eso dice «Simule primero en el tiempo».",
+  "keywords": [
+    "FFT",
+    "espectro",
+    "fftplot",
+    "transformada de Fourier",
+    "DFT",
+    "ventana",
+    "Hann",
+    "Hamming",
+    "Blackman",
+    "fuga espectral",
+    "resolución en frecuencia",
+    "Nyquist",
+    "Análisis"
+  ],
+  "sections": [
+    {
+      "title": "Para qué sirve",
+      "text": "La FFT descompone el tramo elegido de la señal en senoides de frecuencias $f_k = k\\,\\Delta f$ y muestra la amplitud de cada una. Úsela cuando no sepa de antemano qué frecuencias existen en la señal. Cuando ya conoce la fundamental y quiere las amplitudes exactas de sus múltiplos, prefiera **Armónicos y THD**.",
+      "items": [
+        "Vea los armónicos de conmutación en la tensión de salida de un inversor o en la corriente de un rectificador.",
+        "Compruebe cuánto atenúa un filtro LC la frecuencia de conmutación de un convertidor CC-CC.",
+        "Encuentre la frecuencia de una oscilación mal amortiguada o de una resonancia después de un escalón."
+      ]
+    },
+    {
+      "title": "Paso a paso en la interfaz",
+      "steps": [
+        "Grabe la señal con una Sonda (red eléctrica) o un Scope (salida de bloque) y ejecute una simulación en el tiempo.",
+        "Abra **Scripts** → **Posprocesamiento (post)**. Si quiere el código en un punto del script, haga clic antes en el editor allí; sin foco en el editor, el código va al final del script.",
+        "Haga clic en **Análisis ▾** → **FFT (espectro de amplitud)**.",
+        "Elija la **Señal** y complete las opciones (vea la sección siguiente). Solo la señal es obligatoria.",
+        "Haga clic en **Insertar en el script**. Aparecen «Análisis insertado en el script final.» y dos líneas: un comentario `% FFT de vout` y la llamada `fftplot(...)`.",
+        "Ejecute el script: el ▶ junto a **Análisis ▾** («Ejecutar este script») ejecuta solo el post sobre el último resultado, sin simular de nuevo. El post también se ejecuta solo al final de cada simulación. El espectro aparece en el panel de figuras.",
+        "El código insertado es el análisis: edítelo libremente (cambie la ventana, el inicio, agregue opciones que el formulario no tiene)."
+      ]
+    },
+    {
+      "title": "Qué hace cada campo",
+      "items": [
+        "**Señal**: las señales registradas en el vector de tiempo principal `t`. Los caracteres que no son letras, dígitos o `_` se convierten en `_` en el nombre de la variable (la señal `M1.w` pasa a ser `M1_w`). Las señales de tiempo discreto, registradas a su propia tasa, no aparecen en la lista.",
+        "**Ventana** → `'window'`: **Rectangular** (`rect`, la predeterminada, que el código ni escribe), **Hann**, **Hamming** o **Blackman**. La rectangular da el pico más estrecho y es exacta cuando el tramo tiene un número entero de períodos; las demás reducen la fuga cuando no lo tiene, a costa de picos más anchos.",
+        "**A partir de (s)** → `'tstart'`: inicio del tramo analizado; vacío usa la señal completa. Use este campo para omitir el transitorio de arranque.",
+        "**Frecuencia máxima (Hz)** → `'fmax'`: solo recorta el gráfico (y los vectores devueltos) en $f \\le f_{\\max}$. No cambia la resolución ni el muestreo. Por encima de $f_s/2$ emite el aviso de que la banda útil termina en $f_s/2$.",
+        "**Eje de frecuencia** → `'scale'`: **Lineal** o **Logarítmico** (`'log'`). En escala logarítmica el punto $f = 0$ no se dibuja. La amplitud es siempre lineal; para dB use `mag2db(A)` (ejemplo abajo).",
+        "Solo en el código: `'tend'` (fin del tramo), `'detrend'` (predeterminado 1: quita la media antes de la FFT; 0 la mantiene) y `'nfft'` (número de puntos de la FFT, de N a 524 288, completando con ceros).",
+        "Con salidas, `[f, A, dc] = fftplot(...)` solo calcula y no dibuja: `f` en Hz, `A` en la unidad de la señal (amplitud de pico) y `dc` la media del tramo. La forma `fftplot(x, fs)` acepta un vector muestreado a la tasa `fs` (Hz)."
+      ]
+    },
+    {
+      "title": "La matemática implementada",
+      "text": "El cálculo está en `assets/js/core/spectrum.js` (funciones `sliceWindow`, `resampleUniform` y `amplitudeSpectrum`), llamado por `fftplot` en `fn-analysis.js`. La convención de amplitud es la de la aplicación DFT Spectrum de EEVL.",
+      "equations": [
+        {
+          "tex": "\\mathcal{J} = \\left\\{ (t_i, x_i) : t_{\\text{start}} \\le t_i \\le t_{\\text{end}} \\right\\}",
+          "text": "Recorte: se conservan las muestras dentro del tramo (predeterminado: toda la señal). Debe haber al menos 2; $t$ tiene que ser estrictamente creciente y sin NaN ni Inf."
+        },
+        {
+          "tex": "\\Delta t = \\frac{t_{\\text{fim}} - t_{\\text{ini}}}{N - 1}, \\qquad N = \\left\\lfloor \\frac{t_{\\text{fim}} - t_{\\text{ini}}}{\\min_i \\left(t_i - t_{i-1}\\right)} \\right\\rfloor + 1 \\le 2^{18}, \\qquad x_n = x\\!\\left(t_{\\text{ini}} + n\\,\\Delta t\\right)",
+          "text": "La FFT requiere un paso constante. El paso se considera constante si el mayor y el menor difieren como máximo en $10^{-6}$ del paso medio; de lo contrario (por ejemplo, con eventos de conmutación) el tramo se remuestrea al menor paso por interpolación lineal, con el aviso «señal no uniforme: remuestreada…». Si se alcanza el techo de $2^{18} = 262\\,144$ puntos, el paso aumenta y el aviso lo indica."
+        },
+        {
+          "tex": "f_s = \\frac{1}{\\Delta t} = \\frac{N-1}{t_{\\text{fim}} - t_{\\text{ini}}}, \\qquad \\bar x = \\frac{1}{N}\\sum_{n=0}^{N-1} x_n, \\qquad u_n = \\begin{cases} \\left(x_n - \\bar x\\right) w_n, & 0 \\le n < N \\\\ 0, & N \\le n < N_{\\text{fft}} \\end{cases}",
+          "text": "Tasa de muestreo, media (la salida `dc`) y la señal sin la media y multiplicada por la ventana $w_n$. Con `'detrend', 0` no se resta la media. Sin `'nfft'`, $N_{\\text{fft}} = N$."
+        },
+        {
+          "tex": "X_k = \\sum_{n=0}^{N_{\\text{fft}}-1} u_n\\, e^{-j 2\\pi k n / N_{\\text{fft}}}, \\qquad f_k = k\\,\\frac{f_s}{N_{\\text{fft}}}, \\qquad k = 0, 1, \\dots, \\left\\lfloor N_{\\text{fft}}/2 \\right\\rfloor",
+          "text": "Transformada discreta de Fourier (calculada mediante la FFT) y la frecuencia de cada línea; el espectro va de 0 a $f_s/2$."
+        },
+        {
+          "tex": "A_k = \\begin{cases} \\dfrac{\\left|X_k\\right|}{N\\,g}, & k = 0 \\ \\text{ou}\\ k = N_{\\text{fft}}/2 \\ (N_{\\text{fft}}\\ \\text{par}) \\\\[6pt] \\dfrac{2\\left|X_k\\right|}{N\\,g}, & \\text{demais } k \\end{cases} \\qquad g = \\frac{1}{N}\\sum_{n=0}^{N-1} w_n",
+          "text": "Amplitud unilateral: el factor 2 suma las frecuencias negativas; la división por la ganancia coherente $g$ de la ventana hace que el pico de una senoide $a\\sin(2\\pi f t)$ valga $a$ cuando $f$ cae sobre una línea. La normalización es siempre por $N$ (muestras de la señal), incluso con ceros completados."
+        },
+        {
+          "tex": "w_n = a_0 - a_1 \\cos\\frac{2\\pi n}{N} + a_2 \\cos\\frac{4\\pi n}{N}, \\quad n = 0,\\dots,N-1 \\qquad \\begin{array}{l|ccc|c} \\text{janela} & a_0 & a_1 & a_2 & g \\\\ \\hline \\text{rect} & 1 & 0 & 0 & 1 \\\\ \\text{hann} & 0{,}5 & 0{,}5 & 0 & 0{,}5 \\\\ \\text{hamming} & 0{,}54 & 0{,}46 & 0 & 0{,}54 \\\\ \\text{blackman} & 0{,}42 & 0{,}5 & 0{,}08 & 0{,}42 \\end{array}",
+          "text": "Ventanas en forma periódica (la simétrica de N + 1 puntos sin el último, como en MATLAB), adecuada para el análisis espectral. En forma periódica la ganancia coherente vale exactamente $a_0$."
+        },
+        {
+          "tex": "\\Delta f = \\frac{f_s}{N_{\\text{fft}}} \\approx \\frac{1}{T_{\\text{trecho}}}, \\qquad f_{\\text{Nyquist}} = \\frac{f_s}{2} = \\frac{1}{2\\,\\Delta t}",
+          "text": "Resolución y mayor frecuencia representable. El título de la figura muestra la ventana usada, $\\Delta f$, $f_s/2$ y la media (CC). Solo un tramo más largo mejora $\\Delta f$; un `'nfft'` mayor solo interpola el dibujo."
+        }
+      ]
+    },
+    {
+      "title": "Ejemplo resuelto: una señal de contenido conocido",
+      "text": "Péguelo en el script post (o en EEVL Scripts) y ejecútelo. La señal tiene una media de 1 V, 10 V de pico a 60 Hz y 2 V a 180 Hz, muestreada a $f_s = 100$ kHz durante 0.1 s. Los nombres `ts` y `xs` evitan sobrescribir el `t` de la simulación. **1.ª figura**, de 0.05 a 0.1 s: hay 3 períodos enteros de 60 Hz y 5001 muestras, $\\Delta f = 19{,}996$ Hz, y la ventana rectangular da 10.00 V en la línea de 60 Hz (59.99 Hz) y 2.00 V en la de 180 Hz, con las líneas vecinas por debajo de 0.01 V. **2.ª figura**, de 0.02 a 0.1 s: hay 4.8 períodos, $\\Delta f \\approx 12{,}5$ Hz, y 60 Hz cae entre dos líneas. El mayor pico sale en 62.5 Hz con 9.75 V en Hann (9.38 V en rectangular, 9.69 V en Hamming y 9.80 V en Blackman), y la media del tramo da 0.73 V en lugar de 1 V. Con Hann y períodos enteros, el pico sigue en 10.00 V, pero la línea vecina (80 Hz) muestra 5.0 V, porque el lóbulo principal de Hann ocupa dos líneas a cada lado.",
+      "code": "% Señal de prueba: 1 V de media, 10 V a 60 Hz y 2 V a 180 Hz\nts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts);\n% 1) 3 períodos enteros (0.05 a 0.1 s), ventana rectangular\nfigure;\nfftplot(ts, xs, 'tstart', 0.05, 'fmax', 400);\n% 2) 4.8 períodos (0.02 a 0.1 s): fuga; Hann reduce el error del pico\nfigure;\nfftplot(ts, xs, 'window', 'hann', 'tstart', 0.02, 'fmax', 400);\n% 3) Solo calcular: frecuencias, amplitudes y media\n[f, A, dc] = fftplot(ts, xs, 'tstart', 0.05);\n[Apico, k] = max(A);\nfprintf('pico de %g V em %g Hz; media %g V\\n', Apico, f(k), dc);"
+    },
+    {
+      "title": "En su modelo",
+      "text": "Con la señal `vout` registrada, esta es la línea que escribe el menú con la ventana Hann, inicio en 0.02 s y corte en 5 kHz, seguida del mismo análisis en dB. `A(1)` es la línea de 0 Hz, casi nula porque se quitó la media; queda fuera del gráfico en dB, ya que `mag2db(0)` da `-Inf`.",
+      "code": "% FFT de vout\nfftplot(t, vout, 'window', 'hann', 'tstart', 0.02, 'fmax', 5000);\n% El mismo espectro en dB en una figura nueva\n[f, A] = fftplot(t, vout, 'window', 'hann', 'tstart', 0.02, 'fmax', 5000);\nfigure;\nplot(f(2:end), mag2db(A(2:end))); grid on;\nxlabel('f (Hz)'); ylabel('|V| (dB)');"
+    },
+    {
+      "title": "Precauciones",
+      "notes": [
+        "Fuga espectral: si el tramo no tiene un número entero de períodos, la energía de una senoide se reparte en las líneas vecinas y el pico queda menor que la amplitud real (hasta 36 % menor con la ventana rectangular). Ajuste **A partir de (s)** para que el tramo hasta el final de la simulación tenga períodos enteros, o use Hann, Hamming o Blackman. Para las amplitudes de los armónicos de una fundamental conocida, use **Armónicos y THD**, que no tiene fuga.",
+        "Resolución: $\\Delta f \\approx 1/T_{\\text{trecho}}$. Para separar 60 Hz de 70 Hz se necesitan bastante más de 0.1 s de señal. **Frecuencia máxima** y `nfft` no mejoran la resolución.",
+        "Nyquist: nada por encima de $f_s/2 = 1/(2\\,\\Delta t)$ aparece. Con un paso de 1 µs, $f_s/2 = 500$ kHz. Para ver la conmutación y algunos de sus múltiplos, el paso de la simulación debe ser bastante menor que el período de conmutación.",
+        "Paso variable (eventos de conmutación): el remuestreo por interpolación lineal suaviza las frecuencias más altas. El aviso indica el paso usado y si se alcanzó el límite de 262 144 puntos.",
+        "Componente DC: con la media eliminada (por defecto), $A(1) \\approx 0$; la media aparece en el título y en la salida `dc`. Use `'detrend', 0` para ver el DC en `A(1)`.",
+        "Cada análisis insertado desde el menú comienza con `figure;` y dibuja en una figura nueva, así que una FFT y una THD seguidas quedan ambas visibles. Si escribe a mano, ponga `figure;` antes de cada análisis: sin él, el segundo borra la figura del primero.",
+        "Tamaño: un tramo de paso constante va completo a la FFT, que acepta como máximo 524 288 muestras. Con un paso de 1 µs, eso equivale a unos 0.52 s; por encima de eso aparece el error «la señal tiene … muestras, por encima del límite de 524288 de la FFT». Acorte el tramo con `'tstart'` o `'tend'`, o grabe menos puntos (mayor diezmado). (El límite de 262 144 puntos vale solo para la señal remuestreada.)",
+        "Las señales de tiempo discreto, grabadas a su propia tasa, llegan al post como `x` (muestras) y `x_t` (instantes). Escriba la llamada a mano: `fftplot(x_t, x)`."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "thd",
+    "sigfreq",
+    "winstats",
+    "harmonic_meter"
+  ]
+}

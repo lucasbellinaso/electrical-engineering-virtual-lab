@@ -1,0 +1,61 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "demux",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Separar (demux)",
+  "summary": "Divide un vector en n partes iguales (modo vector) o abre un haz en sus n líneas (modo haz, solo visual).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "vector de ancho W (múltiplo de n); real, entero, lógico o complejo",
+      "unit": "la de la señal conectada",
+      "text": "Vector a separar. En modo haz es el pin de haz (cable grueso).",
+      "example": "u=iabc"
+    },
+    {
+      "id": "y1, y2, …, yn",
+      "kind": "señal (salida)",
+      "var": "vector de ancho W/n (escalar cuando W = n)",
+      "unit": "la de la entrada",
+      "text": "Partes del vector, en orden (y1 recibe los primeros elementos). En modo haz cada pin asume el tipo de su línea.",
+      "example": "y1=ia, y2=ib, y3=ic"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_k[i] = u\\big[(k-1)\\,w + i\\big], \\qquad w = \\frac{W}{n}, \\quad i = 1, \\dots, w, \\quad k = 1, \\dots, n",
+      "text": "Cada salida recibe un bloque contiguo de $w$ elementos de la entrada, con el mismo tipo de ella (incluido complejo). Sin estado ni retardo."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": "«Cantidad» salidas (en el editor, de 2 a 16). Cambiar n añade o quita pines; los cables en pines eliminados se borran.",
+      "as": "«Salida»: «Vector numérico» (predeterminado) separa un vector; «Haz» abre un haz de líneas de cualquier tipo. El bloque pasa a ser haz por sí solo cuando se conecta una línea física."
+    },
+    "notes": [
+      "Si el ancho de la entrada no es múltiplo de n, la compilación da error («demux de n salidas exige ancho múltiplo de n»). Para elegir elementos sueltos o partes de tamaños distintos, use el Selector de elementos.",
+      "Modo haz (solo visual): el simulador nunca ve el haz. Antes de simular, la línea k de todos los bloques Agrupar/Separar conectados a una misma red de haz se convierte en una sola red, y los bloques desaparecen del netlist.",
+      "El tipo de cada línea (eléctrica, mecánica, térmica o señal) se detecta al conectar el cable al pin de la línea y se guarda en el parámetro oculto `lines`; un pin ya conectado no cambia de tipo, y una conexión de otro tipo se rechaza (X roja). Solo se conectan haces con las mismas líneas, en el mismo orden; las etiquetas pueden nombrar haces. Con el pin del vector ya conectado a una señal, conectar una línea física se rechaza.",
+      "Los tipos antiguos demux3, demux4 y demux6 se abren como Separar con n = 3, 4 o 6."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Vector de 4 en dos mitades",
+      "text": "La entrada [1 2 3 4] da y1 = [1; 2] e y2 = [3; 4]; el Scope registra la segunda mitad.",
+      "code": "S1 = constant(y=w, value='[1 2 3 4]')\nSP1 = demux(u=w, y1=a, y2=b, n=2)\nP1 = probe(u=b, name='b')"
+    }
+  ],
+  "seeAlso": [
+    "mux",
+    "selector",
+    "label"
+  ],
+  "todo": [
+    "FAST-SIM.md (sección 4) y countOf aceptan n de 1 a 16; el descriptor del editor tiene un mínimo de 2. Confirmar cuál aplica."
+  ]
+}

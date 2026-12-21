@@ -1,0 +1,139 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "integrator",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Integrador",
+  "summary": "Integra la señal de entrada con ganancia $K_i$, estado inicial, límites (anti-windup), entradas de reinicio y pausa, y tres dominios: continuo, continuo discretizado y discreto.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "escalar real o vector (en el continuo también complejo)",
+      "unit": "la de la señal integrada (p. ej.: rad/s para obtener rad)",
+      "text": "Señal integrada. Obligatoria.",
+      "example": "u=erro"
+    },
+    {
+      "id": "r",
+      "kind": "señal (entrada)",
+      "var": "lógica por nivel (escalar real; ≠ 0 es activo, NaN cuenta como inactivo)",
+      "unit": "adimensional",
+      "text": "Reinicio, solo en los tipos «Con reset» y «Con reset y pausa». Mientras esté activo, el estado vuelve a `x0` y permanece en él. Sin cable, vale 0.",
+      "example": "r=zera"
+    },
+    {
+      "id": "h",
+      "kind": "señal (entrada)",
+      "var": "lógica por nivel (escalar real; ≠ 0 es activo)",
+      "unit": "adimensional",
+      "text": "Pausa (hold), solo en los tipos «Con reset y pausa» y «Con pausa y vuelta (ángulo)». Mientras esté activa, la salida se mantiene en su valor actual. Sin cable, vale 0.",
+      "example": "h=satura"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "escalar real o vector (ancho de x0 si es vector; si no, el de u)",
+      "unit": "la de u por segundos (por la unidad de Kᵢ)",
+      "text": "Salida integrada, limitada a [`lower`, `upper`].",
+      "example": "y=theta"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t) = x_0 + K_i \\int_0^{t} u(\\tau)\\,d\\tau, \\qquad Y(s) = \\frac{K_i}{s}\\,U(s), \\qquad T_i = \\frac{1}{K_i}",
+      "text": "Modelo ideal en el dominio continuo, sin límites ni comandos. El inspector muestra $T_i = 1/K_i$ en segundos."
+    },
+    {
+      "tex": "\\operatorname{sat}(v) = \\min\\!\\big(\\max(v,\\ \\ell),\\ h\\big)",
+      "text": "Límites $\\ell$ = `lower` y $h$ = `upper`, por elemento. El estado parte de la salida ya limitada (anti-windup por saturación del estado)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "domain": "Se elige en la barra de botones Continuo | Discretizado | Discreto, en la parte superior de las propiedades; Ts y la casilla Heredar aparecen solo en Discretizado y Discreto. «Continuo»: modelo en $s$, integrado con el paso de la simulación. «Discretizado»: el mismo $K_i/s$, escrito como continuo, funciona en tiempo discreto: convertido a $z$ con período `Ts` por el método `dmethod`. «Discreto»: acumulador en $z$ con período `Ts` y regla `imethod`.",
+      "ki": {
+        "text": "Ganancia integral $K_i$ (escalar, finita). En discreto multiplica cada incremento, sin factor `Ts`.",
+        "example": "100"
+      },
+      "x0": {
+        "text": "Estado inicial y valor de reinicio. Un vector define el ancho de la salida.",
+        "example": "0"
+      },
+      "lower": {
+        "text": "Límite inferior de la salida (por elemento). `-inf` = sin límite. En el tipo «Con pausa y vuelta (ángulo)» es el inicio de la vuelta.",
+        "example": "-10"
+      },
+      "upper": {
+        "text": "Límite superior de la salida. `inf` = sin límite. En el tipo «Con pausa y vuelta (ángulo)» es el fin de la vuelta (exclusivo).",
+        "example": "10"
+      },
+      "layout": "Tipo, elegido por iconos: «Normal» (solo `u`), «Con reset» (`u` y `r`), «Con reset y pausa» (`u`, `r` y `h`) y «Con pausa y vuelta (ángulo)» (`u` y `h`; el estado da la vuelta en [`lower`, `upper`) en lugar de saturar). Elegir el último sustituye `-inf`/`inf` por `-pi`/`pi`.",
+      "imethod": "Solo en el dominio discreto: regla de acumulación. Muestra pasada (forward, por defecto), muestra actual (backward) o promedio de ambas (trapezoidal). Sin factor `Ts`.",
+      "Ts": {
+        "text": "Período de muestreo en los dominios Discretizado y Discreto, en segundos. Debe ser múltiplo entero del paso de la simulación. El inspector muestra $f_s$ y $\\omega_s$ debajo del campo. La casilla Heredar, a la derecha del campo, usa el período del bloque anterior: el campo pasa a mostrar, solo para lectura, el Ts heredado, y debajo de él $f_s$, $\\omega_s$ y el bloque de donde vino el período. Con varias entradas de períodos distintos vale el menor.",
+        "example": "1e-4"
+      },
+      "offset": "Instante de la primera muestra, en [0, `Ts`) y múltiplo del paso (no aparece en el inspector; solo en el archivo del modelo).",
+      "dmethod": "Solo en el dominio discretizado: cómo $1/s$ se convierte en $z$. Impulse usa la muestra actual, Tustin la actual y la pasada, ZOH la pasada (ver ecuaciones)."
+    },
+    "equations": [
+      {
+        "tex": "y_0 = x_0, \\qquad y_k = \\operatorname{sat}\\!\\Big(x_k + \\tfrac{\\Delta t}{2}K_i\\,u_k\\Big), \\qquad x_{k+1} = y_k + \\tfrac{\\Delta t}{2}K_i\\,u_k",
+        "text": "Continuo, método de Tustin (trapezoidal, por defecto en la simulación): $y_{k} = y_{k-1} + \\tfrac{\\Delta t}{2}K_i(u_{k-1} + u_k)$ fuera de los límites. Exacto para entrada en rampa. Tiene transmisión directa de $\\Delta t/2$."
+      },
+      {
+        "tex": "y_k = \\operatorname{sat}\\!\\Big(y_{k-1} + \\tfrac{\\Delta t}{2}K_i\\,\\big(3u_{k-1} - u_{k-2}\\big)\\Big)",
+        "text": "Tustin predictivo (Adams–Bashforth de 2.º orden): la entrada actual se estima mediante $2u_{k-1} - u_{k-2}$, por lo que no hay transmisión directa. El motor lo usa por sí solo, con aviso, cuando un integrador Tustin está en un lazo de realimentación. En el primer paso vale Euler."
+      },
+      {
+        "tex": "y_k = x_k, \\qquad x_{k+1} = \\operatorname{sat}\\!\\big(x_k + \\Delta t\\,K_i\\,u_k\\big)",
+        "text": "Continuo, método de Euler progresivo: de 1.er orden, sin transmisión directa. Las señales complejas siempre usan Euler."
+      },
+      {
+        "tex": "H(z) = K_i\\,\\frac{b_0\\,z + b_1}{z - 1}: \\quad y[k] = \\operatorname{sat}\\big(w[k] + K_i b_0\\,u[k]\\big), \\quad w[k+1] = y[k] + K_i b_1\\,u[k], \\quad w[0] = x_0",
+        "text": "Discretizado y discreto, en los instantes $\\text{offset} + n\\,T_s$, con la salida retenida entre muestras. Transmisión directa solo si $b_0 \\ne 0$."
+      },
+      {
+        "tex": "\\text{discretizado: } (b_0, b_1) = \\begin{cases} (T_s,\\ 0) & \\text{impulse} \\\\ (T_s/2,\\ T_s/2) & \\text{Tustin} \\\\ (0,\\ T_s) & \\text{ZOH} \\end{cases} \\qquad \\text{discreto: } (b_0, b_1) = \\begin{cases} (0,\\ 1) & \\text{forward} \\\\ (1,\\ 0) & \\text{backward} \\\\ (1/2,\\ 1/2) & \\text{trapezoidal} \\end{cases}",
+        "text": "Coeficientes de $K_i/s$ discretizado (mediante las rutinas de discretización de EEVL Scripts) y de las reglas de acumulación del dominio discreto (sin $T_s$: el período solo marca los instantes)."
+      },
+      {
+        "tex": "y \\in [\\ell,\\ h): \\quad v \\mapsto \\ell + \\big((v - \\ell) \\bmod (h - \\ell)\\big)",
+        "text": "Tipo «Con pausa y vuelta (ángulo)»: al pasar `upper` el estado vuelve a `lower` llevando el exceso (y viceversa). Sin límites finitos vale $[-\\pi, \\pi)$. Útil para integrar una velocidad angular en un ángulo de una vuelta (PLL)."
+      }
+    ],
+    "notes": [
+      "El método del dominio continuo no es un parámetro del bloque: es la opción Simulación › Integración (tustin por defecto, euler, predictive, heun, rk4, rosenbrock), común a todos los integradores. heun, rk4 y rosenbrock avanzan juntos todos los integradores del lazo de señales; los bloques muestreados, las redes físicas y los bloques no puros del lazo permanecen constantes durante el paso.",
+      "Reinicio y pausa actúan por nivel y por estado, sin transmisión directa: el comando leído en el paso $k$ vale a partir del paso $k+1$ (un $\\Delta t$ o una muestra de retardo). Por eso la propia salida del integrador puede generar el comando (anti-windup) sin lazo algebraico. El reinicio tiene prioridad sobre la pausa.",
+      "Durante el reinicio la entrada se ignora y la salida permanece en `x0`; al soltarlo, integra desde `x0`. Durante la pausa la salida se queda quieta; al soltarla, retoma desde donde se detuvo. Los comandos son escalares y valen para todos los elementos de un integrador vectorial.",
+      "Con señal compleja (solo en el continuo), `lower` y `upper` limitan el módulo; el tipo «Con pausa y vuelta (ángulo)» no acepta señal compleja. Los dominios discretizado y discreto solo aceptan señales reales.",
+      "Cambiar el dominio de un bloque ya colocado no convierte nada: revise `ki` y `Ts`.",
+      "Una señal discreta que entra en un integrador continuo sin bloque ZOH permanece retenida entre muestras, pero la compilación emite un aviso (D/A implícito).",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Lazo de primer orden",
+      "text": "Integrador con $K_i = 1000$ realimentado: $y$ sigue la referencia con una constante de tiempo de 1 ms. Al estar en un lazo, el motor usa Tustin predictivo y emite un aviso.",
+      "code": "R1 = constant(y=ref, value=1)\nSUM1 = sum(u1=ref, u2=y, y=e, signs='+-')\nINT1 = integrator(u=e, y=y, ki=1000, x0=0, lower=-inf, upper=inf)"
+    },
+    {
+      "title": "Reinicio por escalón",
+      "text": "Integra 1 con $K_i = 10^4$ y se reinicia a partir de 2 ms, mientras el comando `r` esté en 1.",
+      "code": "U1 = constant(y=u, value=1)\nS1 = step(y=rst, t0=2e-3, before=0, after=1)\nINT1 = integrator(u=u, r=rst, y=x, ki=1e4, x0=0, layout='reset')"
+    }
+  ],
+  "seeAlso": [
+    "tf",
+    "saturation",
+    "sum",
+    "gain"
+  ],
+  "todo": [
+    "Confirmar la fórmula de paso variable (eventos enlazados) de los métodos Tustin y predictivo."
+  ]
+}

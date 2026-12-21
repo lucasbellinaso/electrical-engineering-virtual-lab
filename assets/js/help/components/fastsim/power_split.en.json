@@ -1,0 +1,308 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "power_split",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Power separator",
+  "summary": "Decomposes the power of a distorted voltage and current, over a window of whole cycles (200 ms by default), using one of three theories: IEEE 1459 (default: fundamental and non-fundamental terms), Fryze (active and non-active currents) or Budeanu (P, Q and D). It is connected like a wattmeter (current in series, voltage in parallel) or to two signals. AC only. Educational use: it is not a class A or S instrument under IEC 61000-4-30.",
+  "ports": [
+    {
+      "id": "ip",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "With “Input” = electrical (default): current coil input, in series with the load; the current $i$ enters through ip and leaves through in (internal ideal ammeter, 0 V drop).",
+      "example": "ip=a"
+    },
+    {
+      "id": "in",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Current coil output.",
+      "example": "in=b"
+    },
+    {
+      "id": "vp",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Positive terminal of the voltage coil (internal ideal voltmeter): $v = v_{vp} - v_{vn}$.",
+      "example": "vp=b"
+    },
+    {
+      "id": "vn",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Negative terminal of the voltage coil.",
+      "example": "vn=0"
+    },
+    {
+      "id": "v",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1)",
+      "unit": "V",
+      "text": "With “Input” = signals: instantaneous voltage, in place of the 4 electrical pins.",
+      "example": "v=vload"
+    },
+    {
+      "id": "i",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1)",
+      "unit": "A",
+      "text": "With “Input” = signals: instantaneous current, positive when it enters through the positive voltage terminal (load convention).",
+      "example": "i=iload"
+    },
+    {
+      "id": "P",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "W",
+      "text": "Total active power: average of $v\\,i$ over the window. In all theories.",
+      "example": "P=p"
+    },
+    {
+      "id": "S",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "VA",
+      "text": "Total apparent power $V_{rms} I_{rms}$. In all theories; pin off by default.",
+      "example": "S=s"
+    },
+    {
+      "id": "P1",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "W",
+      "text": "IEEE 1459: fundamental active power $V_1 I_1 \\cos\\varphi_1$.",
+      "example": "P1=p1"
+    },
+    {
+      "id": "Q1",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "var",
+      "text": "IEEE 1459: fundamental reactive power $V_1 I_1 \\sin\\varphi_1$, signed (> 0 with lagging current).",
+      "example": "Q1=q1"
+    },
+    {
+      "id": "S1",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "VA",
+      "text": "IEEE 1459: fundamental apparent power $V_1 I_1$.",
+      "example": "S1=s1"
+    },
+    {
+      "id": "PH",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "W",
+      "text": "IEEE 1459: harmonic (non-fundamental) active power $P - P_1$.",
+      "example": "PH=ph"
+    },
+    {
+      "id": "SN",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "VA",
+      "text": "IEEE 1459: non-fundamental apparent power $\\sqrt{S^2 - S_1^2}$.",
+      "example": "SN=sn"
+    },
+    {
+      "id": "DI",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "var",
+      "text": "IEEE 1459: current distortion power $V_1 I_H$.",
+      "example": "DI=di"
+    },
+    {
+      "id": "DV",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "var",
+      "text": "IEEE 1459: voltage distortion power $V_H I_1$.",
+      "example": "DV=dv"
+    },
+    {
+      "id": "DH",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "var",
+      "text": "IEEE 1459: harmonic distortion power $\\sqrt{S_H^2 - P_H^2}$.",
+      "example": "DH=dh"
+    },
+    {
+      "id": "N",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "var",
+      "text": "Non-active power $\\sqrt{S^2 - P^2}$ (IEEE 1459) or $V_{rms} I_q$ (Fryze), unsigned.",
+      "example": "N=n"
+    },
+    {
+      "id": "FP",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "dimensionless",
+      "text": "True power factor $P/S$ (all components). In all theories.",
+      "example": "FP=fp"
+    },
+    {
+      "id": "cosphi",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "dimensionless",
+      "text": "IEEE 1459: displacement factor $\\cos\\varphi_1 = P_1/S_1$, fundamental only.",
+      "example": "cosphi=cphi"
+    },
+    {
+      "id": "Ia",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "A",
+      "text": "Fryze: active current (RMS) $|P|/V_{rms}$. Pin off by default.",
+      "example": "Ia=ia"
+    },
+    {
+      "id": "Iq",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "A",
+      "text": "Fryze: non-active current (RMS) $\\sqrt{I_{rms}^2 - I_a^2}$. Pin off by default.",
+      "example": "Iq=iq"
+    },
+    {
+      "id": "Q",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "var",
+      "text": "Budeanu: reactive power $Q_B = \\sum_h V_h I_h \\sin\\varphi_h$, signed.",
+      "example": "Q=qb"
+    },
+    {
+      "id": "D",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "VA",
+      "text": "Budeanu: distortion power $D_B = \\sqrt{S^2 - P^2 - Q_B^2}$.",
+      "example": "D=db"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "input": "Electrical (default): 4 pins, current in series (ip → in) and voltage in parallel (vp → vn); the model internally inserts an ideal ammeter and voltmeter, without changing the circuit. Signals v and i: reads two signals already measured.",
+      "f1": {
+        "text": "Fundamental frequency (Hz): defines the window cycle and the fundamental of $V_1$, $I_1$ and $\\varphi_1$. It must be the actual grid frequency.",
+        "example": "50"
+      },
+      "cycles": {
+        "text": "Window in an integer number of cycles of f1. 0 = use “Window” in seconds.",
+        "example": "6"
+      },
+      "window": {
+        "text": "Window in seconds (0 = automatic: 12 cycles at 60 Hz and 10 cycles at other frequencies; 200 ms at 50 and 60 Hz). A value that does not give an integer number of cycles is rounded to the nearest integer, with a warning.",
+        "example": "0.1"
+      },
+      "method": "Power theory; changes the set of outputs. IEEE 1459 (default): P, S, P1, Q1, S1, PH, SN, DI, DV, DH, N, FP and cos φ. Fryze: P, S, N, FP, Ia and Iq. Budeanu: P, S, Q, D and FP.",
+      "hmax": {
+        "text": "Maximum harmonic order (1 to 200). Enters the Budeanu sum ($Q_B$) and the large-step warning. The IEEE 1459 terms use only the fundamental and the total RMS values, so they do not depend on hmax.",
+        "example": "50"
+      },
+      "show_P": "Enables the active power P output pin.",
+      "show_S": "Enables the apparent power S output pin.",
+      "show_P1": "Enables the P1 output pin (IEEE 1459).",
+      "show_Q1": "Enables the Q1 output pin (IEEE 1459).",
+      "show_S1": "Enables the S1 output pin (IEEE 1459).",
+      "show_PH": "Enables the PH output pin (IEEE 1459).",
+      "show_SN": "Enables the SN output pin (IEEE 1459).",
+      "show_DI": "Enables the DI output pin (IEEE 1459).",
+      "show_DV": "Enables the DV output pin (IEEE 1459).",
+      "show_DH": "Enables the DH output pin (IEEE 1459).",
+      "show_N": "Enables the N output pin (IEEE 1459 and Fryze).",
+      "show_FP": "Enables the FP output pin.",
+      "show_cosphi": "Enables the cos φ output pin (IEEE 1459).",
+      "show_Ia": "Enables the Ia output pin (Fryze).",
+      "show_Iq": "Enables the Iq output pin (Fryze).",
+      "show_Q": "Enables the Budeanu Q output pin.",
+      "show_D": "Enables the Budeanu D output pin.",
+      "domain": "Continuous | Discrete button bar, at the top of the properties. “Solid” (default): the block reads the input at each simulation step. “Discrete”: reads the input only at the instants $t_n = t_{off} + n\\,T_s$, like the calculation in a digital processor, and holds the reading between them; the outputs become discrete signals (point-by-point recording). Ts and the Inherit box appear only in Discrete.",
+      "Ts": {
+        "text": "Sampling period (s), only in the Discrete domain: v and i are read every Ts and the windows use these samples. Use Ts much smaller than $1/(2\\,h_{max} f_1)$ so as not to lose harmonics. The Inherit box, to the right of the field, uses the period of the previous block: the field then shows, read-only, the inherited Ts, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs having different periods, the smallest applies.",
+        "example": "1e-4"
+      },
+      "offset": "Instant of the first sample in the Discrete domain, in [0, `Ts`) and a multiple of the step (events off). Does not appear in the inspector; default 0."
+    },
+    "equations": [
+      {
+        "tex": "P = \\frac{1}{T_w}\\int v\\,i\\,dt, \\quad V_{rms} = \\sqrt{\\frac{1}{T_w}\\int v^2\\,dt}, \\quad I_{rms} = \\sqrt{\\frac{1}{T_w}\\int i^2\\,dt}, \\quad S = V_{rms} I_{rms}, \\quad FP = \\frac{P}{S}",
+        "text": "Totals over the window of duration $T_w$ (same window as the power meter). $v$ and $i$ are linear between samples, and the integrals are exact for this approximation: per step, $\\int v\\,i\\,dt = h\\,(2v_0 i_0 + v_0 i_1 + v_1 i_0 + 2 v_1 i_1)/6$. Load convention: $P > 0$ when the energy flows to the load."
+      },
+      {
+        "tex": "S_1 = V_1 I_1, \\quad P_1 = S_1\\cos\\varphi_1, \\quad Q_1 = S_1\\sin\\varphi_1, \\quad \\cos\\varphi = \\frac{P_1}{S_1}, \\quad \\varphi_1 = \\angle V_1 - \\angle I_1",
+        "text": "Fundamental: $V_1$, $I_1$ (RMS) and the phases come from the coherent Fourier transform of the window (integer number of cycles). Lagging current: $\\varphi_1 > 0$, $Q_1 > 0$."
+      },
+      {
+        "tex": "V_H = \\sqrt{V_{rms}^2 - V_1^2}, \\quad I_H = \\sqrt{I_{rms}^2 - I_1^2}, \\quad D_I = V_1 I_H, \\quad D_V = V_H I_1, \\quad S_H = V_H I_H",
+        "text": "IEEE 1459, non-fundamental terms. $V_H$ and $I_H$ include DC, all harmonics and what exceeds hmax (they come from the total RMS values)."
+      },
+      {
+        "tex": "P_H = P - P_1, \\quad D_H = \\sqrt{S_H^2 - P_H^2}, \\quad S_N = \\sqrt{S^2 - S_1^2}, \\quad N = \\sqrt{S^2 - P^2}",
+        "text": "IEEE 1459 (continued). Square roots of negative values caused by rounding are taken as 0."
+      },
+      {
+        "tex": "S^2 = P_1^2 + Q_1^2 + P_H^2 + D_H^2 + D_I^2 + D_V^2 = S_1^2 + S_N^2 = P^2 + N^2",
+        "text": "Closure identities of IEEE 1459 (used to check the outputs). The form with $P^2$ in place of $P_1^2 + P_H^2$ holds only if $P_1 P_H = 0$."
+      },
+      {
+        "tex": "i = i_a + i_q, \\quad i_a = \\frac{P}{V_{rms}^2}\\,v, \\qquad I_a = \\frac{|P|}{V_{rms}}, \\quad I_q = \\sqrt{I_{rms}^2 - I_a^2}, \\quad N = V_{rms} I_q",
+        "text": "Fryze: the active current is the part proportional to the voltage, which carries $P$; the rest is non-active. $I_a$ and $I_q$ are RMS values."
+      },
+      {
+        "tex": "Q_B = \\sum_{h=1}^{h_{max}} V_h I_h \\sin\\varphi_h, \\qquad D_B = \\sqrt{S^2 - P^2 - Q_B^2}, \\qquad \\varphi_h = \\angle V_h - \\angle I_h",
+        "text": "Budeanu (historical theory): sum per harmonic up to hmax. The output P is still the time average of $v\\,i$."
+      },
+      {
+        "tex": "T_w = \\frac{N_c}{f_1}, \\quad N_c = \\begin{cases} \\text{cycles}, & \\text{cycles} > 0 \\\\ 12 \\ (60\\ \\text{Hz}) \\ \\text{ou} \\ 10, & \\text{window} = 0 \\\\ \\operatorname{round}(\\text{window}\\cdot f_1), & \\text{window} > 0 \\end{cases} \\qquad t_e = m\\,T_w",
+        "text": "Consecutive windows, non-overlapping, starting from $t = 0$; each reading appears at the end of its window ($t_e$) and stays constant until the next. Before the first complete window the outputs are 0."
+      }
+    ],
+    "notes": [
+      "One reading per window, no direct feedthrough: the reading lags by one to two windows. It is not suitable for fast control feedback.",
+      "FP and cos φ are different outputs: they coincide only with pure sinusoidal voltage and current.",
+      "When a term should be 0 (for example $D_V$ with sinusoidal voltage), a small numerical residual of the order of $10^{-4}$ of S appears, because it comes from the difference of two squares.",
+      "When S or S1 is zero, FP or cos φ are undefined and equal 0.",
+      "Every output of the chosen theory, with or without a pin, is recorded as signal `<medidor>_<saída>` (PS1_P1, PS1_DI…).",
+      "Accepts only scalar signals (one separator per phase). Warnings: simulation shorter than the window, window rounded to integer cycles, step larger than $1/(2\\,h_{max} f_1)$ or larger than 1/4 of the window.",
+      "If f1 is not the actual frequency, the window does not contain whole cycles and the terms oscillate from one reading to the next.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Current with 3rd harmonic, IEEE 1459",
+      "text": "Sinusoidal voltage of 311 V peak; current of 10 A peak lagging by 30° plus 3 A of 3rd harmonic. After 200 ms: P1 ≈ 1347 W, Q1 ≈ 777 var, DI ≈ 466 var ($V_1 I_H = 220 \\cdot 2{,}12$), PH ≈ 0, FP ≈ 0.83 and cos φ ≈ 0.866.",
+      "code": "SV = sine(y=v, amp=311, f=60)\nI1 = sine(y=i1, amp=10, f=60, phase=-30)\nI3 = sine(y=i3, amp=3, f=180)\nSI = sum(u1=i1, u2=i3, y=i, signs='++')\nPS1 = power_split(input='signals', v=v, i=i, P1=p1, Q1=q1, DI=di, FP=fp, cosphi=cphi, f1=60)"
+    },
+    {
+      "title": "Single-phase RL load by Budeanu, connected to the circuit",
+      "text": "220 V RMS network at 60 Hz over R = 10 Ω in series with L = 20 mH, with the separator connected as a wattmeter and the Budeanu theory. Without distortion, Budeanu Q coincides with Q1 and D is close to 0: P ≈ 3.08 kW, Q ≈ 2.32 kvar, D ≈ 0 and FP ≈ 0.80.",
+      "code": "V1 = vsine(p=a, n=0, Vpk=311, f=60)\nPS1 = power_split(ip=a, in=b, vp=b, vn=0, method='budeanu', P=p, Q=q, D=dd, FP=fp, f1=60)\nR1 = resistor(p=b, n=c, R=10)\nL1 = inductor(p=c, n=0, L=20e-3)"
+    }
+  ],
+  "seeAlso": [
+    "power_meter",
+    "harmonic_meter",
+    "rms_mean",
+    "voltmeter",
+    "ammeter"
+  ],
+  "todo": [
+    "Units of the non-active powers (var for Q1, Q, N, DI, DV, DH; VA for S, S1, SN, D) follow the usual convention; the code does not declare units.",
+    "References for IEEE 1459, Fryze and Budeanu not verified; the references section is left empty."
+  ]
+}

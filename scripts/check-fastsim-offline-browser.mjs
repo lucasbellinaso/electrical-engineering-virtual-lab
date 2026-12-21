@@ -122,13 +122,32 @@ try {
       console.log(`ok    offline ${ex.id} [${lang}]: ${info.points} points, ${info.figs} figures`);
     }
   }
-  // the help page and one component article (Portuguese only for now: the page says so in en/es)
-  await cdp('Page.navigate', {url: `http://127.0.0.1:${port}/experiments/fast-sim/help.html`});
-  await wait(() => ev("document.querySelectorAll('.h-comp').length>10"), 'help offline');
-  console.log('PASS  help page offline');
-  // Simple C Function: the compiler files of the manifest answer from the cache
-  const wasm = await ev(`(async()=>{const m=await (await fetch('../../data/offline-manifest.json')).json().catch(()=>null);return m?m.simulators['fast-sim'].files.filter(f=>f.startsWith('assets/vendor/wcc/')||f.startsWith('assets/js/c-compiler/')).length:-1})()`);
-  console.log(`PASS  compiler files in the package: ${wasm}`);
+  // the help page and a component article, in the three languages, from the package (translated text, not the Portuguese fallback)
+  for (const [lang, expected] of [['en', 'Resistance between two terminals'], ['es', 'Resistencia entre dos terminales'], ['pt-BR', 'Resistência entre dois terminais']]) {
+    await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','${lang}')}catch{}`});
+    await cdp('Page.navigate', {url: `http://127.0.0.1:${port}/experiments/fast-sim/help.html?l=${lang}`});
+    await wait(() => ev(`location.search==='?l=${lang}'&&document.querySelectorAll('.h-comp').length>10`), `help offline (${lang})`);
+    assert.ok(await ev(`document.getElementById('c-resistor').textContent.includes(${JSON.stringify(expected)})`), `help article in ${lang}`);
+  }
+  console.log('PASS  help page offline, articles in en, es and pt-BR');
+  // Simple C Function: compiled for real with the network off (nothing was compiled online, so only the downloaded package can answer)
+  const wcc = await ev(`fetch('../../data/offline-manifest.json').then(r=>r.json()).then(m=>m.simulators['fast-sim'].files.filter(f=>f.startsWith('assets/vendor/wcc/')).length)`);
+  assert.ok(wcc > 0, 'the offline package lists the C compiler files');
+  const model = ['evlm 1', 'model offline_c', '  netlist', '    G = ground(p=gnd)', '    SRC = constant(y=x, value=2)',
+    '    C1 = simple_c(inputs={a: x}, outputs={y: yc}, Ts=1e-4)', "    P1 = probe(u=yc, name='yc')", '  end',
+    '  simulation = transient(tStop=1e-3, dt=1e-5, decimation=1)', '', '  ```c C1', '  y = 3 * a + 1;', '  ```', 'end', ''].join('\n');
+  runtimeErrors.length = 0;
+  await cdp('Page.navigate', {url: `http://127.0.0.1:${port}/experiments/fast-sim/index.html?test=1`});
+  await wait(() => ev(`!!${T} && document.documentElement.dataset.ready==='1'`), 'offline reload (Simple C)');
+  await ev(`window.__fastSimLastResult=null; ${T}.openModelText(${JSON.stringify(model)}, 'offline_c.evlm'); true`);
+  await wait(() => ev(`${T}.doc.state.components.length>0`), 'Simple C model open offline');
+  await ev(`${T}.runSimulation();true`);
+  try { await wait(() => ev(`!!window.__fastSimLastResult`), 'Simple C run offline', 90000); }
+  catch (e) { throw Error(`${e.message}\n${await ev(`[document.querySelector('#run-status')?.textContent, ...[...document.querySelectorAll('.ce-con-line')].map((x) => x.textContent)].join('\\n').slice(0, 1500)`)}`); }
+  const last = await ev(`(()=>{const y=window.__fastSimLastResult.signals.yc;return y?y[y.length-1]:null})()`);
+  assert.equal(last, 7, 'the block compiled offline computes 3*2+1');
+  assert.deepEqual(runtimeErrors, [], `no runtime errors: ${runtimeErrors.join('\n')}`);
+  console.log(`PASS  Simple C Function compiled and run offline (${wcc} compiler files in the package)`);
   if (problems.length) { console.log('\nPROBLEMS:\n' + problems.join('\n')); process.exitCode = 1; }
   else console.log('PASS  offline: every example opens and simulates, help loads');
 } finally {

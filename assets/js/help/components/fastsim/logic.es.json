@@ -1,0 +1,73 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "logic",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Puerta lógica (Y, O, O exclusiva, NO-Y, NO-O)",
+  "summary": "Combina $n$ señales lógicas con la operación elegida en «op»: Y (and), O (or), O exclusiva (xor, paridad impar), NO-Y (nand) o NO-O (nor). Elemento a elemento, sin estado.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "señal (entrada)",
+      "var": "lógico 0/1, entero o real; escalar o vector (ancho N); no se acepta complejo",
+      "unit": "adimensional",
+      "text": "Entradas (hay $n$ pines). Un valor distinto de cero es verdadero; el cero exacto y NaN son falsos. Una entrada escalar vale para todos los elementos de las vectoriales (broadcast).",
+      "example": "u1=qa, u2=qb"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "lógico 0/1 (bool), ancho de la entrada más ancha",
+      "unit": "adimensional",
+      "text": "Resultado de la operación.",
+      "example": "y=g"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "b_k = \\begin{cases} 1, & u_k \\ne 0 \\\\ 0, & u_k = 0 \\end{cases}, \\qquad \\text{and} = \\prod_{k=1}^{n} b_k, \\quad \\text{or} = \\max_k b_k, \\quad \\text{xor} = b_1 \\oplus b_2 \\oplus \\dots \\oplus b_n",
+      "text": "Primero cada entrada se convierte a $b_k \\in \\{0, 1\\}$; luego se aplica la operación. El xor de $n$ entradas es la paridad: 1 cuando el número de entradas verdaderas es impar (con 3 entradas en 1, da 1)."
+    },
+    {
+      "tex": "\\text{nand} = 1 - \\text{and}, \\qquad \\text{nor} = 1 - \\text{or}",
+      "text": "Negaciones. Con $n = 1$: and, or y xor repiten la entrada (como 0/1) y nand y nor la invierten."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": {
+        "text": "Número de entradas, de 1 a 16. Cambiar `n` agrega o quita pines (u1…un).",
+        "example": "3"
+      },
+      "op": "Operación: and, or, xor (paridad impar), nand o nor. El símbolo cambia a la puerta IEEE correspondiente."
+    },
+    "equations": [],
+    "notes": [
+      "Paso directo y sin estado: realimentar puertas lógicas sin retardo forma un lazo algebraico (rechazado). Para memoria use `latch` o `delay`.",
+      "Con eventos de conmutación, el instante exacto de un comparador pasa por `logic` hasta la puerta de un interruptor.",
+      "Entradas discretas de la misma tasa dan salida discreta; si alguna entrada es continua, la salida es continua.",
+      "Atención al umbral: aquí cualquier valor ≠ 0 es verdadero (0.01 también). `latch` y el tiempo muerto usan ≥ 0.5."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Y y O exclusiva de dos escalones",
+      "text": "a se activa en 1 ms y b en 2 ms: la Y da 1 a partir de 2 ms; la O exclusiva da 1 solo entre 1 y 2 ms.",
+      "code": "S1 = step(y=a, t0=1e-3, before=0, after=1)\nS2 = step(y=b, t0=2e-3, before=0, after=1)\nL1 = logic(u1=a, u2=b, y=e, op='and')\nL2 = logic(u1=a, u2=b, y=x, op='xor')\nP1 = probe(u=e, name='e')\nP2 = probe(u=x, name='x')"
+    },
+    {
+      "title": "Puerta de 3 entradas",
+      "text": "NO-O de tres señales: 1 solo mientras las tres son 0 (hasta 1 ms).",
+      "code": "S1 = step(y=a, t0=1e-3, before=0, after=1)\nS2 = step(y=b, t0=2e-3, before=0, after=1)\nS3 = step(y=c, t0=3e-3, before=0, after=1)\nL1 = logic(u1=a, u2=b, u3=c, y=g, n=3, op='nor')"
+    }
+  ],
+  "seeAlso": [
+    "not",
+    "compare",
+    "latch",
+    "sigswitch"
+  ],
+  "todo": []
+}

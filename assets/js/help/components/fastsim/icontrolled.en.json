@@ -1,0 +1,83 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "icontrolled",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Controlled current source",
+  "summary": "Ideal current source whose value is the gain times a control signal u. The current flows from p to n inside the source, that is, it leaves through terminal n into the external circuit.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal through which current $g\\,u$ returns into the source.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal through which current $g\\,u$ leaves the source into the circuit (the arrow of the symbol points to n).",
+      "example": "n=0"
+    },
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1)",
+      "unit": "that of the connected signal",
+      "text": "Control signal. It only exists with “Type” = “Control pin” (at the top of the diamond). With “Signal written inside” there is no pin: u is the network of the name written in `signal`.",
+      "example": "u=vref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "i_{p \\to n} = g\\,u",
+      "text": "Imposed current, counted from p to n inside the source: it is taken from node p and injected into node n (as in the DC current source). The voltage across the terminals is free (whatever the circuit imposes)."
+    },
+    {
+      "tex": "i(t_{k+1}) = g\\,u(t_k) \\quad \\text{(acoplamento explícito, padrão)}",
+      "text": "Discretization ($i$ is the quantity imposed by the source, from the equation above): the electrical network advances from $t_k$ to $t_{k+1}$ with the control signal held at the value of $t_k$. Therefore the source output responds one step after the signal (delay of $dt$), like every signal-controlled source in FastSim."
+    },
+    {
+      "tex": "i(t_{k+1}) = g\\,\\frac{u(t_k) + \\hat u(t_{k+1})}{2} \\quad \\text{(trapezoidal preditivo)}",
+      "text": "With “Coupling between physical systems” = “Predictive trapezoidal”, the source uses the average of the initial value and the predicted value $\\hat u$ at the end of the step (paths without a prediction keep the current value)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "symbolStyle": "“Type”, chosen by icon. “Control pin”: the signal enters through pin u, at the top. “Signal written inside”: no pin; the signal is the name of parameter `signal`, drawn above the diamond and preceded by the gain when it is not 1 (for example «2.5 i_L2»). Switching from pin to name only removes pin u.",
+      "signal": {
+        "text": "“Control signal” (only with “Signal written inside”, mandatory): name of a «Remote link» label or of a named meter (Name/Signals voltmeter, named Arrow/Hall ammeter); the inspector suggests the existing names in the diagram. It must be a signal name: a letter, then letters, digits or _, up to 24 characters. The I(R1) and V(C1) forms of EEVL Spice do not apply in FastSim. In the model text, `symbolStyle=name, signal='ref'` may omit `u=`; if `u=` is given, it must be the same network.",
+        "example": "vref"
+      },
+      "gain": {
+        "text": "Gain $g$, in amperes per unit of u (the descriptor shows A/V, which holds when u is a measured voltage). It can be negative; accepts a number or an expression from the initialization script and must be scalar.",
+        "example": "0.01"
+      }
+    },
+    "notes": [
+      "The control signal must have width 1: a vector at u gives a compilation error (use Split/demux or the Element selector to take out one element).",
+      "In FastSim the control is a signal, not the voltage of a node (unlike EEVL Spice). To control by a voltage or current of the circuit, connect the output of a voltmeter or ammeter to u, or cite the name of a named meter.",
+      "The one-step delay also applies inside control loops: use $dt$ much smaller than the time constants of the loop.",
+      "Connect the source to a load that gives the current a path and to a network with a reference (node 0): without this, compilation fails (for example, «circuit without potential reference»)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Commanded current source",
+      "text": "With u = 1 and g = 2, the source injects 2 A into node b; across R1 = 1 Ω the measurement `V_R1` is 2 V (the command is constant, so it already holds at t = 0).",
+      "code": "S1 = constant(y=ref, value=1)\nIC1 = icontrolled(p=0, n=b, u=ref, gain=2)\nR1 = resistor(p=b, n=0, R=1, measure='v')"
+    }
+  ],
+  "seeAlso": [
+    "vcontrolled",
+    "idc",
+    "ammeter",
+    "label"
+  ],
+  "todo": []
+}

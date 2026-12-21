@@ -1,0 +1,88 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vcontrolled",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Fuente de tensión controlada",
+  "summary": "Fuente de tensión ideal entre p y n cuyo valor es la ganancia por una señal de control u. La señal viene del pin u o se escribe dentro del símbolo (nombre de una etiqueta o de un medidor con nombre).",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo (+) de la fuente: $v_p - v_n = g\\,u$.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo (−) de la fuente.",
+      "example": "n=0"
+    },
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "escalar real (ancho 1)",
+      "unit": "la de la señal conectada",
+      "text": "Señal de control. Solo existe con «Tipo» = «Pin de control» (en la parte superior del rombo). Con «Señal escrita dentro» no hay pin: u es la red del nombre escrito en `signal`.",
+      "example": "u=vref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v_p - v_n = g\\,u",
+      "text": "Fuente de tensión ideal: impone la tensión y deja la corriente libre (la que pida el circuito). Entra en la matriz nodal como una rama de tensión cuya corriente es incógnita; $g$ es la ganancia y $u$ la señal de control."
+    },
+    {
+      "tex": "v(t_{k+1}) = g\\,u(t_k) \\quad \\text{(acoplamento explícito, padrão)}",
+      "text": "Discretización ($v$ es la magnitud impuesta por la fuente, de la ecuación anterior): la red eléctrica avanza de $t_k$ a $t_{k+1}$ con la señal de control retenida en el valor de $t_k$. Por eso la salida de la fuente responde un paso después de la señal (retardo de $dt$), como toda fuente controlada por señal de FastSim."
+    },
+    {
+      "tex": "v(t_{k+1}) = g\\,\\frac{u(t_k) + \\hat u(t_{k+1})}{2} \\quad \\text{(trapezoidal preditivo)}",
+      "text": "Con «Acoplamiento entre sistemas físicos» = «Trapezoidal predictivo», la fuente usa el promedio del valor inicial y del valor previsto $\\hat u$ al final del paso (los caminos sin previsión mantienen el valor actual)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "symbolStyle": "«Tipo», elegido por icono. «Pin de control»: la señal entra por el pin u, en la parte superior. «Señal escrita dentro»: sin pin; la señal es el nombre del parámetro `signal`, dibujado encima del rombo y precedido de la ganancia cuando no es 1 (por ejemplo «2.5 i_L2»). Cambiar de pin a nombre solo elimina el pin u.",
+      "signal": {
+        "text": "«Señal de control» (solo con «Señal escrita dentro», obligatorio): nombre de una etiqueta «Enlace remoto» o de un medidor con nombre (voltímetro Nombre/Señales, amperímetro Flecha/Hall con nombre); el inspector sugiere los nombres existentes en el diagrama. Debe ser un nombre de señal: una letra, luego letras, dígitos o _, hasta 24 caracteres. Las formas I(R1) y V(C1) de EEVL Spice no valen en FastSim. En el texto del modelo, `symbolStyle=name, signal='ref'` puede prescindir de `u=`; si se da `u=`, debe ser la misma red.",
+        "example": "vref"
+      },
+      "gain": {
+        "text": "Ganancia $g$, en voltios por unidad de u (el descriptor muestra V/V, válido cuando u es una tensión medida). Puede ser negativa; acepta un número o una expresión del script de inicialización y debe ser escalar.",
+        "example": "10"
+      }
+    },
+    "notes": [
+      "La señal de control debe tener ancho 1: un vector en u produce un error de compilación (use Separar/demux o el Selector de elementos para extraer un elemento).",
+      "En FastSim el control es una señal, no la tensión de un nodo (a diferencia de EEVL Spice). Para controlar por una tensión o corriente del circuito, conecte en u la salida de un voltímetro o amperímetro, o cite el nombre de un medidor con nombre.",
+      "El retardo de un paso también vale dentro de lazos de control: use $dt$ mucho menor que las constantes de tiempo del lazo.",
+      "Como toda fuente de tensión ideal, no puede estar en paralelo con otra fuente de tensión ni en un lazo solo de fuentes de tensión (red singular)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Escalón amplificado",
+      "text": "El escalón de control sube en t = 1 ms; la fuente entrega 10 V sobre R1 a partir del paso siguiente (con dt = 1 ms, en t = 2 ms). La medida de la resistencia registra `V_R1`.",
+      "code": "S1 = step(y=ref, t0=1e-3, before=0, after=1)\nVC1 = vcontrolled(p=a, n=0, u=ref, gain=10)\nR1 = resistor(p=a, n=0, R=5, measure='v')"
+    },
+    {
+      "title": "Señal escrita dentro",
+      "text": "La fuente copia el doble de la tensión leída por el voltímetro con nombre `va` (10 V en R1, desde el primer paso, porque la lectura de t = 0 llega a la fuente solo en el paso siguiente), sin cable de control.",
+      "code": "V1 = vdc(p=a, n=0, V=5)\nVM1 = voltmeter(p=a, grounded=1, name='va', symbolStyle='name')\nVC1 = vcontrolled(p=b, n=0, symbolStyle=name, signal='va', gain=2)\nR1 = resistor(p=b, n=0, R=10, measure='v')"
+    }
+  ],
+  "seeAlso": [
+    "icontrolled",
+    "voltmeter",
+    "ammeter",
+    "label"
+  ],
+  "todo": []
+}

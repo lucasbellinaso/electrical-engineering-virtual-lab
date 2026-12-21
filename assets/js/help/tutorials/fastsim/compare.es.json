@@ -1,0 +1,139 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "compare",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Comparar ejecuciones (Guardar ejecución y pestaña Comparar)",
+  "summary": "Guarda copias de simulaciones en memoria y compara la ejecución actual con una de ellas: las figuras superpuestas, los parámetros y las variables que cambiaron y, si lo pide, una métrica de error de una señal (error máximo, error RMS o diferencia del valor final).",
+  "where": "Panel derecho (**Workspace y figuras**). El botón **Guardar ejecución** está en la fila de las pestañas **Workspace** y **Comparar**; el menú de una línea del Workspace también tiene **Guardar esta ejecución**. La pestaña **Comparar** está junto a Workspace e incluye la lista **Ejecuciones guardadas**.",
+  "keywords": [
+    "comparar",
+    "comparar",
+    "guardar ejecución",
+    "ejecución guardada",
+    "referencia",
+    "error máximo",
+    "error RMS",
+    "diferencia del valor final",
+    "superponer curvas",
+    "barrido de parámetro",
+    "ejecución"
+  ],
+  "sections": [
+    {
+      "title": "Para qué sirve",
+      "text": "Cuando cambia un parámetro y vuelve a simular, la simulación anterior se pierde. Guardar la ejecución conserva una copia de las señales registradas, de las variables del workspace y de los parámetros escalares de ese momento, para colocarla junto a las próximas simulaciones. La simulación más reciente es siempre la **Actual**; las guardadas son las referencias.",
+      "items": [
+        "Ver el efecto de un parámetro: la tensión de salida de un convertidor con $R = 10\\,\\Omega$ y con $R = 5\\,\\Omega$ en la misma figura.",
+        "Validar un modelo simplificado (promediado, sin conmutación) contra el modelo detallado: error RMS de una corriente.",
+        "Probar la convergencia: la misma simulación con un paso `dt` menor debe dar un error máximo pequeño respecto de la anterior.",
+        "Comparar sintonías de un controlador: el error del valor final muestra cuál alcanza el mismo régimen permanente."
+      ]
+    },
+    {
+      "title": "Paso a paso",
+      "steps": [
+        "Grabe las señales que quiere comparar (Sonda en una red, Scope en un bloque o medidas de los componentes) y ejecute una simulación en el tiempo.",
+        "Haga clic en **Guardar ejecución**. La barra de estado confirma, por ejemplo, «Ejecución \"Run 1\" guardada en la memoria de esta pestaña.» El botón queda deshabilitado mientras no haya resultado o mientras una simulación esté en curso.",
+        "Abra la pestaña **Comparar**. En la lista **Ejecuciones guardadas**, use **Renombrar** para dar un nombre que indique qué cambió (por ejemplo `R = 10 Ω`) y haga clic en la estrella ☆ para convertirla en la **referencia** ★.",
+        "Cambie el parámetro y simule de nuevo. No es necesario guardar la nueva simulación: es la ejecución **Actual**.",
+        "En **Figuras**, marque las ejecuciones que quiere ver. Las figuras del panel Figuras se redibujan con la actual en trazo continuo y las guardadas en trazo discontinuo, con la leyenda `curva [execução]`.",
+        "Si quiere otra referencia sin cambiar la ★, elíjala en la lista **Referencia**.",
+        "Para medir la diferencia, haga clic en **Agregar métrica**, elija la **Señal** y la **Métrica**. Aparecen el valor, el gráfico (referencia discontinua, actual continua) y, debajo, el error `atual − referência`. **Quitar métrica** vuelve a ocultar todo.",
+        "Desplácese hasta **Parámetros que difieren** y **Variables del workspace** para ver qué cambió entre las dos ejecuciones."
+      ]
+    },
+    {
+      "title": "Lo que muestra la pestaña Comparar",
+      "items": [
+        "**Figuras**: copias de las figuras abiertas en el panel Figuras (subgráficos, ejes y rótulos LaTeX). Solo se repiten las curvas cuyo nombre es el de una señal registrada; un gráfico x–y hecho en el script, por ejemplo, aparece solo de la ejecución actual. La casilla **Actual (ejecución actual)** oculta o muestra la simulación más reciente.",
+        "**Referencia**: la ejecución guardada con la que se compara la actual. Empieza en la ★ (o en la primera de la lista, si no hay ★).",
+        "**Señal y error** (después de **Agregar métrica**): la lista **Señal** solo ofrece las señales que existen en ambas ejecuciones, por nombre. Una señal vectorial aparece columna por columna, como `nome(1)`, `nome(2)`.",
+        "**Parámetros que difieren**: las variables escalares del workspace en el momento de la ejecución (constantes, parámetros, variables de los scripts init y post y parámetros de las instancias de submodelo) y el tipo de simulación (`sim.type`). **Mostrar todos** lista también las iguales; un nombre que solo existe en una ejecución aparece con — en la otra.",
+        "**Variables del workspace**: las mismas variables escalares, con la diferencia y la variación porcentual, de los mayores cambios a los menores."
+      ]
+    },
+    {
+      "title": "Ejecuciones guardadas: qué se conserva y los límites",
+      "items": [
+        "Todo se guarda solo en la memoria del navegador, separado por pestaña de proyecto. Nada va al archivo del modelo; cerrar la pestaña del navegador borra las ejecuciones.",
+        "Cada curva se guarda con como máximo unos 20 000 puntos. Una curva más larga se reduce (diezmado): el tiempo se divide en 10 000 tramos y de cada tramo se conservan la muestra mínima y la máxima, además de la primera y la última muestra de la señal. Se preserva la envolvente (picos y valles); los puntos intermedios no. Las curvas de hasta 20 000 puntos se guardan completas. Pase el cursor sobre el nombre de la ejecución en la lista: la sugerencia muestra la hora, el tamaño y, si hubo reducción, «reducida a ≤20 000 puntos por curva».",
+        "Caben hasta 8 ejecuciones por pestaña de proyecto, sumando como máximo 150 MB. Al superar el límite, se elimina la ejecución más antigua que no sea la referencia ★, con el aviso «Límite alcanzado: eliminada(s) …». Una ejecución que por sí sola supere 150 MB no se guarda.",
+        "Los nombres automáticos son `Run 1`, `Run 2`…; el título de la lista muestra cuántas ejecuciones hay (por ejemplo 3/8) y cuánta memoria ocupan. **Borrar todas** vacía la lista."
+      ]
+    },
+    {
+      "title": "La matemática de las métricas",
+      "text": "El cálculo está en `compare-core.js`. La comparación usa solo el tramo de tiempo que cubren ambas ejecuciones y los instantes de la ejecución actual. La referencia se interpola en esos instantes solo para el cálculo; el gráfico muestra los puntos originales.",
+      "equations": [
+        {
+          "tex": "t_0 = \\max\\left(\\tau_1,\\ t_1^{\\text{cur}}\\right), \\qquad t_f = \\min\\left(\\tau_{M},\\ t_{n}^{\\text{cur}}\\right), \\qquad \\{t_i\\} = \\{\\, t^{\\text{cur}}_j : t_0 \\le t^{\\text{cur}}_j \\le t_f \\,\\}",
+          "text": "Ventana común: $\\tau_1 \\dots \\tau_M$ son los instantes de la referencia y $t^{\\text{cur}}_j$ los de la ejecución actual. Si las ventanas no se cruzan, la pestaña avisa «Las ventanas de tiempo de las dos ejecuciones no se cruzan»; si solo coincide una parte, avisa «Comparado solo en el tramo común»."
+        },
+        {
+          "tex": "\\hat y_{\\text{ref}}(t) = \\begin{cases} y_k + \\left(y_{k+1} - y_k\\right)\\dfrac{t - \\tau_k}{\\tau_{k+1} - \\tau_k}, & \\text{sinal contínuo} \\\\[4pt] y_k, & \\text{sinal discreto (retenção)} \\end{cases} \\qquad \\tau_k \\le t < \\tau_{k+1}",
+          "text": "Interpolación lineal de la referencia; una señal de tiempo discreto (registrada a su propia tasa de muestreo) mantiene la última muestra."
+        },
+        {
+          "tex": "e_i = y_{\\text{cur}}(t_i) - \\hat y_{\\text{ref}}(t_i), \\qquad i = 1, \\dots, n",
+          "text": "Error con signo: positivo cuando la ejecución actual está por encima de la referencia. Está en la unidad de la señal."
+        },
+        {
+          "tex": "E_{\\max} = e_{i^\\ast}, \\qquad i^\\ast = \\arg\\max_i \\left| e_i \\right|",
+          "text": "**Error máximo**: el error de mayor módulo, devuelto con su signo (−0.3 V significa que la actual quedó 0.3 V por debajo de la referencia en el peor instante)."
+        },
+        {
+          "tex": "E_{\\text{RMS}} = \\sqrt{\\frac{1}{t_n - t_1}\\sum_{i=2}^{n} \\frac{e_i^2 + e_{i-1}^2}{2}\\,\\left(t_i - t_{i-1}\\right)}",
+          "text": "**Error RMS** ponderado en el tiempo (regla del trapecio sobre $e^2$): los pasos de tiempo variables, como los de una simulación con eventos de conmutación, no pesan más donde hay más puntos. Con un solo punto, rige $|e_1|$."
+        },
+        {
+          "tex": "\\Delta_{\\text{final}} = e_n = y_{\\text{cur}}(t_n) - \\hat y_{\\text{ref}}(t_n)",
+          "text": "**Diferencia del valor final**: el error en el último instante de la ventana común. Mide la desviación en régimen permanente si ambas simulaciones terminan en régimen."
+        },
+        {
+          "tex": "\\Delta = x_{\\text{cur}} - x_{\\text{ref}}, \\qquad \\% = 100\\,\\frac{x_{\\text{cur}} - x_{\\text{ref}}}{\\left| x_{\\text{ref}} \\right|}",
+          "text": "Columnas Diferencia y % de la tabla de variables del workspace. Con referencia igual a cero, el porcentaje aparece como —."
+        }
+      ]
+    },
+    {
+      "title": "Ejemplo resuelto (números pequeños, para verificar a mano)",
+      "text": "La referencia registró $v_{out}$ en $\\tau = 0, 1, 2$ s con los valores $0, 2, 4$ V. La ejecución actual, con otro paso, registró en $t = 0;\\ 0{,}5;\\ 1;\\ 1{,}5;\\ 2;\\ 2{,}5$ s los valores $0;\\ 1{,}2;\\ 2{,}1;\\ 3{,}0;\\ 3{,}9;\\ 4{,}5$ V. La ventana común va de 0 a 2 s (la pestaña avisa que se comparó solo el tramo común) y el instante 2.5 s queda afuera.",
+      "equations": [
+        {
+          "tex": "\\hat y_{\\text{ref}} = (0,\\ 1,\\ 2,\\ 3,\\ 4)\\ \\text{V}, \\qquad e = (0,\\ 0{,}2,\\ 0{,}1,\\ 0,\\ -0{,}1)\\ \\text{V}",
+          "text": "La referencia interpolada en los instantes de la actual y el error punto a punto."
+        },
+        {
+          "tex": "E_{\\max} = 0{,}2\\ \\text{V}, \\qquad \\Delta_{\\text{final}} = -0{,}1\\ \\text{V}",
+          "text": "El mayor módulo es 0.2 V, en t = 0.5 s; al final de la ventana (2 s) la actual está 0.1 V por debajo."
+        },
+        {
+          "tex": "E_{\\text{RMS}} = \\sqrt{\\frac{0{,}5}{2}\\left(\\frac{0 + 0{,}04}{2} + \\frac{0{,}04 + 0{,}01}{2} + \\frac{0{,}01 + 0}{2} + \\frac{0 + 0{,}01}{2}\\right)} = \\sqrt{0{,}01375} \\approx 0{,}117\\ \\text{V}",
+          "text": "Los cuatro trapecios tienen ancho 0.5 s; la suma se divide por la duración de la ventana, 2 s."
+        }
+      ]
+    },
+    {
+      "title": "Precauciones",
+      "notes": [
+        "Las métricas usan las curvas reducidas a unos 20 000 puntos, tanto de la ejecución guardada como de la actual. En señales largas con conmutación, los puntos que quedan son los mínimos y máximos de cada tramo, y el error punto a punto puede reflejar esa reducción y no solo la diferencia entre los modelos. Para un error fino, compare un intervalo que quepa en 20 000 puntos por señal (por ejemplo, con menos tiempo simulado).",
+        "Las señales se emparejan por nombre. Si renombra una sonda entre ejecuciones, la pestaña dice «Las ejecuciones no tienen señales en común».",
+        "El error es siempre `atual − referência`. Para invertir los roles, guarde la ejecución actual y elija la otra como referencia.",
+        "Los pasos de tiempo distintos no son un problema: la referencia se interpola en los instantes de la actual. Pero un evento rápido (un flanco de conmutación) que la referencia muestreó en otro instante genera un pico de error estrecho en el error máximo; el error RMS es menos sensible a esto.",
+        "En FastSim las curvas discontinuas de las ejecuciones guardadas aparecen solo en las figuras de la pestaña Comparar; el panel Figuras sigue mostrando solo la ejecución actual.",
+        "Los gráficos que no son de señales registradas (por ejemplo un gráfico x–y del script post) no se repiten para las ejecuciones guardadas.",
+        "Por ahora la comparación existe solo en FastSim; la lista de métricas no tiene sobreimpulso ni tiempo de establecimiento."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "winstats",
+    "fft",
+    "probe"
+  ],
+  "todo": [
+    "Confirmar con el autor si las ejecuciones guardadas deben sobrevivir a recargar la página (el código guarda el estado por pestaña de proyecto; la sugerencia del botón dice que se pierden al cerrar la pestaña)."
+  ]
+}

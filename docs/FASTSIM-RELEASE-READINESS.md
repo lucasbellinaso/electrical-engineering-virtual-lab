@@ -7,9 +7,8 @@ Critérios de evidência: [VALIDATION.md](VALIDATION.md). Contrato do aplicativo
 
 ## 1. Parecer
 
-**O FastSim pode ser publicado como Beta**, com nível de validação **experimental** e com uma ressalva que o autor precisa aceitar de forma
-explícita (P1 aberto, seção 5): a ajuda de componentes existe só em português; em inglês e espanhol a página mostra o texto em português com um aviso.
-A interface, os exemplos, as mensagens e o catálogo estão nos três idiomas. Não há bloqueio P0 aberto. O EEVL Spice **não** foi promovido.
+**O FastSim pode ser publicado como Beta**, com nível de validação **experimental**. A interface, os exemplos, as mensagens, o catálogo e a ajuda de
+componentes estão nos três idiomas; a tradução da ajuda para inglês e espanhol foi feita por IA e não tem revisão humana (seção 5). Não há bloqueio P0 aberto. O EEVL Spice **não** foi promovido.
 
 ## 2. Escopo auditado
 
@@ -27,6 +26,7 @@ suíte existente**, não reexaminados à mão; o que foi exercitado diretamente 
 
 | # | Problema | Correção |
 |---|---|---|
+| 0 | **O compilador C (Simple C Function) não funcionava offline.** O pacote levava só o `index.js` do shim WASI (`assets/vendor/browser-wasi-shim/`); os módulos que ele importa ficavam de fora. O teste offline anterior só contava arquivos do compilador no manifesto e passava mesmo com zero. | O gerador do manifesto segue os `import` do shim; o teste compila e executa um bloco C com a rede desligada e falha se o pacote não listar o compilador. |
 | 1 | **A simulação não rodava offline.** Antes de criar o Worker, o aplicativo fazia uma sonda `fetch(WORKER_URL, {method: 'HEAD'})`; o service worker só responde a GET, então, com a rede desligada, toda execução terminava em "não foi possível iniciar o Worker", mesmo com o pacote offline baixado. Online o defeito não aparecia. Encontrado ao desligar a rede num navegador real. | A sonda passou a ser GET (o Worker tem 6,5 KB e vem do cache). Teste de regressão em `tests/fastsim-release.test.mjs` e verificação de navegador `scripts/check-fastsim-offline-browser.mjs`. |
 
 ### P1, corrigidos antes de publicar
@@ -44,7 +44,7 @@ suíte existente**, não reexaminados à mão; o que foi exercitado diretamente 
 Entrada `fast-sim` em `data/simulators.json`: título **EEVL FastSim**, versão `beta-2026-12-20`, `status: available`, caminho
 `experiments/fast-sim/index.html`, categoria Eletrônica de Potência, dificuldade avançada, descrição técnica e acessível em pt-BR, en e es, palavras-chave,
 autoria, miniatura `assets/images/fast-sim.webp` (imagem escolhida pelo autor: painel fotovoltaico, torre de transmissão, PWM com senoide, IGBT com diodo e
-motor; completada com branco para 2:1, a proporção do cartão), `validation: ["experimental"]`. O pacote offline passou de "integração" para simulador do catálogo (um pacote só, 726 recursos). `noindex` e o
+motor; completada com branco para 2:1, a proporção do cartão), `validation: ["experimental"]`. O pacote offline passou de "integração" para simulador do catálogo (um pacote só, 930 recursos). `noindex` e o
 rótulo "(experimental)" da página foram mantidos, como no EEVL Scripts. `ai-connection` continua como integração.
 
 ## 4. Evidências
@@ -56,8 +56,8 @@ Ambiente: Windows 11, Node 26, Microsoft Edge 159 (Chromium) em modo headless, c
 - `check-fastsim-release-browser.mjs` (novo): os 13 exemplos de `examples.js` abrem, simulam e geram figuras em pt-BR, en e es (1366×900) e uma amostra em
   390×800 e 820×1100: **sem erro de console, sem amostra não finita, sem chave de tradução crua, sem rolagem horizontal**. Tempos de 0,8 s (RL com PI) a
   7,5 s (inversor com motor, 20 409 pontos; 80 001 pontos no DAB em 2,9 s). Capturas de tela dos exemplos foram examinadas por amostragem.
-- `check-fastsim-offline-browser.mjs` (novo): baixa o pacote (726 recursos), **derruba o servidor** e reabre os 13 exemplos (en) e quatro deles em pt-BR e es:
-  todos simulam; a página de ajuda abre; os arquivos do compilador C estão no pacote.
+- `check-fastsim-offline-browser.mjs` (novo): baixa o pacote (930 recursos), **derruba o servidor** e reabre os 13 exemplos (en) e quatro deles em pt-BR e es:
+  todos simulam; um bloco Simple C é compilado e executado; a ajuda abre em pt-BR, en e es.
 - Passam: `check-canvas-parity`, `check-help` (corrigido), `check-tab-sim-state`, `check-worker` (9/9), `check-c-wasm` (10/10, sem violação de CSP),
   `check-param-origin` (uma falha intermitente numa primeira rodada, `__fastSimTest` indefinido logo após o carregamento; passou na repetição, não investigada).
 
@@ -87,13 +87,14 @@ Lacunas que **não** foram preenchidas com testes novos por falta de referência
 
 ## 5. Pendências
 
-### P1 aberto: ajuda dos componentes só em português
+### P1 resolvido: ajuda dos componentes em inglês e espanhol
 
-93 páginas (`assets/js/help/components/fastsim/*.pt-BR.json`, cerca de 640 KB) e 5 tutoriais existem apenas em pt-BR; em en e es a página mostra o
-português com um aviso (comportamento documentado em [COMPONENT-HELP.md](COMPONENT-HELP.md)). A interface, os rótulos e os exemplos estão nos três
-idiomas. Não corrigi nesta PR: traduzir ~470 mil caracteres com equações exige revisão por lotes e não cabe numa PR de estabilização. Recomendo uma PR
-dedicada de tradução (por lote de componentes, com o mesmo teste de paridade que `help-locales.json` já tem). **Se a publicação deve esperar por isso é
-decisão do autor**; como a lacuna é visível, documentada e não gera resultado errado, classifiquei como P1 e não como P0.
+As 93 páginas de componentes e os 5 tutoriais, que existiam só em pt-BR, ganharam versões `en` e `es`. A tradução é **feita por IA (modelo Haiku) e
+não foi revisada por uma pessoa**: a terminologia foi conferida só por amostragem. Equações, trechos de código, nomes de variáveis, parâmetros e
+pinos ficaram fora do texto enviado ao tradutor (ou foram conferidos depois); um teste em `tests/fastsim-release.test.mjs` exige a mesma estrutura do
+português, `tex`/`id`/`type` idênticos, o mesmo código (só comentários mudam) e as mesmas fórmulas em linha. Os rótulos de interface citados entre «»
+usam as traduções do próprio aplicativo quando há correspondência exata; os demais, e as mensagens de erro citadas, podem divergir do texto da tela.
+Ao mudar uma página em pt-BR, atualize também `en` e `es`.
 
 ### P2, depois da publicação
 

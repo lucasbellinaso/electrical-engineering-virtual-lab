@@ -1,0 +1,54 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "note",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Nota (texto en el lienzo)",
+  "summary": "Texto libre en el lienzo, con fórmulas en LaTeX entre signos de dólar, para explicar el circuito, anotar valores de diseño o escribir el enunciado de un ejercicio junto al diagrama. Es solo una anotación: no tiene pines y no entra en la simulación.",
+  "ports": [],
+  "variations": {},
+  "common": {
+    "params": {
+      "text": {
+        "text": "«Texto de la nota». Acepta varias líneas y fragmentos en LaTeX entre signos de dólar, dibujados como fórmulas vectoriales (hasta 32 fórmulas por nota). Para escribir un signo de dólar literal use `\\$`. Un signo de dólar sin pareja, o una fórmula que no compila, hace que el fragmento aparezca como texto, con los signos de dólar.",
+        "example": "Corte em $f_c = \\frac{1}{2\\pi RC}$"
+      },
+      "size": {
+        "text": "«Tamaño del texto», en píxeles (8 a 96). Las fórmulas siguen el tamaño.",
+        "example": "16"
+      },
+      "color": {
+        "text": "Color del texto: currentColor (predeterminado) sigue el tema claro u oscuro de la página; un color #rrggbb queda fijo. Los colores definidos dentro del LaTeX se mantienen.",
+        "example": "#b91c1c"
+      },
+      "fontFamily": "«Fuente» del texto común: la del sistema (predeterminada), Arial, Times New Roman, Georgia, Courier New o Verdana. No cambia la fuente de las fórmulas.",
+      "width": {
+        "text": "Ancho de la caja de texto en píxeles. 0 (predeterminado) no ajusta las líneas: cada línea del texto se convierte en una línea en pantalla. Con un ancho mayor que cero, el texto se ajusta entre palabras para caber, sin partir fórmulas.",
+        "example": "240"
+      },
+      "bold": "Negrita en el texto común.",
+      "italic": "Cursiva en el texto común.",
+      "underline": "Subraya cada línea.",
+      "align": "Alineación de las líneas: a la izquierda, centrada, a la derecha o justificada (la justificada solo estira las líneas partidas por el ancho, no la última de cada párrafo)."
+    },
+    "notes": [
+      "Las notas y los dibujos se ignoran al armar el modelo para la simulación: cambiar una nota nunca altera los resultados.",
+      "El texto se guarda tal como se escribió, con el LaTeX original, y puede editarse de nuevo en cualquier momento.",
+      "En el modelo de texto las notas quedan en la sección `drawings`, un registro por línea, fuera de la netlist.",
+      "Para escribir texto en el propio símbolo de un bloque use el campo «Texto en el símbolo» del bloque; la nota es un objeto aparte en el lienzo."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Valores de diseño junto al filtro",
+      "text": "Una nota de dos líneas: «Filtro LC de salida» y «$f_0 = \\frac{1}{2\\pi\\sqrt{LC}} \\approx 1.6$ kHz para L = 1 mH y C = 10 µF». Con ancho 0 cada línea queda entera; con ancho 200 el texto se ajusta entre palabras y la fórmula queda entera."
+    }
+  ],
+  "seeAlso": [
+    "drawing"
+  ],
+  "todo": [
+    "Confirmar la etiqueta del campo «Texto en el símbolo» citado en las notas (viene de docs/FAST-SIM.md)."
+  ]
+}

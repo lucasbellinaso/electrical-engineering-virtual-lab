@@ -1,0 +1,131 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "dc_machine",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Máquina de CC",
+  "summary": "Máquina de corriente continua de excitación constante (imán permanente o campo independiente fijo): armadura R–L con fuerza contraelectromotriz $k\\,\\omega_m$ y eje mecánico propio (J, B). Funciona como motor o como generador, según el sentido de la potencia.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo de la armadura. La tensión de la máquina es $v = v_a - v_b$ y la corriente $i$ es positiva entrando por a y saliendo por b (convención de motor: $v\\,i > 0$ es la potencia que entra a la máquina).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo de la armadura.",
+      "example": "b=0"
+    },
+    {
+      "id": "shaft",
+      "kind": "mecánica",
+      "var": "nodo mecánico rotacional (velocidad angular)",
+      "unit": "rad/s (el par que pasa por el pin es en N·m)",
+      "text": "Eje. El «potencial» del nodo mecánico es la velocidad angular mecánica $\\omega_m$ respecto a la carcasa fija. La máquina inyecta en este nodo el par electromagnético $T_e$ (positivo acelera en el sentido positivo); la inercia J y la fricción B de la propia máquina ya están conectadas entre el eje y la referencia mecánica, así que el pin puede quedar solo con la carga (fuente de par, inercia, fricción, medidor de velocidad, otra máquina).",
+      "example": "shaft=s"
+    },
+    {
+      "id": "<id>.w",
+      "kind": "señal (salida)",
+      "var": "real escalar (señal automática, sin pin)",
+      "unit": "rad/s",
+      "text": "Velocidad mecánica del eje $\\omega_m$, registrada en cada paso de la red mecánica. Aparece en el Workspace con el tipo «Automáticos» (ocultos hasta marcar la casilla Automáticos) y, en el script de salida, como `<id>_w`.",
+      "example": "M1.w (en el script de salida: M1_w)"
+    },
+    {
+      "id": "<id>.Te",
+      "kind": "señal (salida)",
+      "var": "real escalar (señal automática, sin pin)",
+      "unit": "N·m",
+      "text": "Par electromagnético $T_e$ al final del último paso eléctrico (convención de motor: positivo acelera el eje en el sentido positivo). Workspace «Automáticos»; en el script de salida, `<id>_Te`.",
+      "example": "M1.Te (en el script de salida: M1_Te)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v = R_a\\, i + L_a\\,\\frac{di}{dt} + e, \\qquad e = k\\,\\omega_m",
+      "text": "Circuito de la armadura, montado en la red como resistor $R_a$, inductor $L_a$ y fuente de tensión $e$ en serie, de a hacia b. $k$ es la constante de la máquina (flujo de campo constante) y $\\omega_m$ la velocidad del eje. La corriente comienza en cero."
+    },
+    {
+      "tex": "T_e = k\\, i",
+      "text": "Par electromagnético, con la misma constante $k$ (V·s/rad = N·m/A) y la corriente del final del paso eléctrico. Así la potencia convertida es $e\\,i = T_e\\,\\omega_m$."
+    },
+    {
+      "tex": "v\\, i = R_a\\, i^2 + \\frac{d}{dt}\\left(\\frac{1}{2} L_a\\, i^2\\right) + T_e\\,\\omega_m",
+      "text": "Balance de potencia que se deriva de las ecuaciones: la potencia eléctrica de entrada va al cobre, a la energía del inductor y al eje. Como generador (eje accionado desde fuera), $T_e\\,\\omega_m < 0$ y la potencia sale por los terminales."
+    },
+    {
+      "tex": "\\omega_m = \\frac{k\\,V - R_a\\, T_L}{k^2 + R_a\\, B}, \\qquad i = \\frac{B\\,\\omega_m + T_L}{k}",
+      "text": "Régimen permanente con tensión constante $V$ y par de carga constante $T_L$ (que frena; entra al eje como $T_{ext} = -T_L$). Útil para verificar el ejemplo; no es una ecuación aparte del modelo."
+    },
+    {
+      "tex": "J\\,\\frac{d\\omega_m}{dt} = T_e - B\\,\\omega_m + T_{ext}",
+      "text": "Ecuación del eje, resuelta en la red mecánica: J es un capacitor entre el eje y la referencia mecánica (carcasa), B una resistencia $1/B$ en paralelo y $T_e$ una fuente de corriente (par) que inyecta en el eje. $T_{ext}$ es la suma de los pares que aplican los otros elementos conectados al eje (una carga que frena entra con signo negativo, por ejemplo `shaft_torque` con $u < 0$)."
+    },
+    {
+      "tex": "\\bar T_e = \\frac{1}{N_m}\\sum_{j=1}^{N_m} T_e(t_{k+j}), \\qquad \\Delta t_m = N_m\\,\\Delta t, \\qquad e(t) = e\\big(x(t_k),\\ \\omega_m^{\\text{último}}\\big)\\ \\text{constante em}\\ [t_k,\\ t_k + \\Delta t]",
+      "text": "Acoplamiento entre dominios (modo explícito, el predeterminado). La parte eléctrica de la máquina es una rama R–L en serie con una fuente de tensión interna (la fuerza contraelectromotriz) por fase; en cada paso eléctrico $\\Delta t$ estas fuentes reciben el valor calculado con el estado al inicio del paso y con la última velocidad de la red mecánica, y permanecen constantes durante el paso (retardo de un paso). El par se calcula con las corrientes del final de cada paso eléctrico y la red mecánica avanza cada $N_m$ = «Diezmado mecánico» (mechDecimation, predeterminado 10) pasos con el par medio $\\bar T_e$; en ese intervalo la velocidad vista por la parte eléctrica se retiene. Cada red se discretiza de forma exacta (ZOH) con sus entradas retenidas."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ra": {
+        "text": "Resistencia de la armadura (con escobillas, si desea incluirlas). Mayor que 0.",
+        "example": "0.5"
+      },
+      "La": {
+        "text": "Inductancia de la armadura. Mayor que 0. La constante de tiempo eléctrica es $L_a/R_a$.",
+        "example": "5e-3"
+      },
+      "k": {
+        "text": "Constante de la máquina, la misma en ambos papeles: fem $e = k\\,\\omega_m$ (V·s/rad) y par $T_e = k\\,i$ (N·m/A). Ya incluye el flujo de campo, que es fijo. Debe ser un número finito; negativo invierte el sentido de giro.",
+        "example": "0.5"
+      },
+      "J": {
+        "text": "Momento de inercia del rotor. Mayor que 0 (es el capacitor de la red mecánica).",
+        "example": "0.01"
+      },
+      "B": {
+        "text": "Coeficiente de fricción viscosa: par de pérdida $B\\,\\omega_m$. 0 = sin fricción.",
+        "example": "1e-3"
+      },
+      "w0": {
+        "text": "Velocidad inicial del eje $\\omega_m(0)$ (condición inicial de la inercia J). Con w0 ≠ 0 la máquina arranca girando y con fem $k\\,w_0$.",
+        "example": "100"
+      }
+    },
+    "notes": [
+      "Excitación constante: el campo no se modela (no hay pin de campo ni debilitamiento de campo). Para variar el flujo, use otro modelo o una tensión de armadura equivalente.",
+      "Sin caída en las escobillas, sin conmutación, sin reacción de armadura y sin saturación.",
+      "En la compilación: Ra y La deben ser > 0, k finito y J > 0; si no, la simulación se detiene con error.",
+      "A diferencia de las máquinas trifásicas, la armadura no tiene resistencia paralela numérica: un terminal suelto deja el inductor en circuito abierto y la simulación se detiene con «red singular» (FASTSIM_SINGULAR). Cierre el circuito de la armadura (fuente, resistor o interruptor con Roff finito).",
+      "Retardo entre dominios: la fuerza contraelectromotriz usa la velocidad de la red mecánica, actualizada solo cada «Diezmado mecánico» (mechDecimation) pasos eléctricos, y el par entra al eje como el promedio de ese intervalo. En transitorios rápidos de velocidad, reduzca la decimación mecánica (1 = red mecánica en cada paso) y verifique la convergencia disminuyendo dt.",
+      "Con «Acoplamiento entre sistemas físicos» = trapezoidal predictivo (simulation physicalCoupling='predictive', experimental), el eje recibe el promedio de los pares al inicio y al final de cada paso, y la velocidad usada en la fem y en el avance del rotor se extrapola al medio del paso eléctrico.",
+      "Si otra inercia está en el mismo eje, el simulador añade a cada inercia una pequeña resistencia serie numérica $\\Delta t_m/J$ para que el lazo de capacitores (inercias en paralelo) no quede singular.",
+      "La máquina no tiene la opción de medida (measure): para tensiones y corrientes de fase use voltímetros y amperímetros en los cables; la velocidad y el par ya están disponibles como señales automáticas."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Arranque en vacío y con carga",
+      "text": "Armadura a 24 V con un amperímetro en serie. Sin carga, el régimen es $\\omega_m \\approx 47{,}9$ rad/s y $i \\approx 0{,}096$ A (solo la fricción B). Con la carga de 2 N·m a continuación, $\\omega_m \\approx 43{,}9$ rad/s y $i \\approx 4{,}09$ A, como da la fórmula de régimen (tStop = 2 s, dt = 100 µs). Para ver el arranque en vacío, elimine las dos últimas líneas.",
+      "code": "V1 = vdc(p=v, n=0, V=24)\nA1 = ammeter(p=v, n=a, i=ia)\nM1 = dc_machine(a=a, b=0, shaft=s, Ra=0.5, La=5e-3, k=0.5, J=0.01, B=1e-3)\nTL = constant(y=tl, value=-2)\nQ1 = shaft_torque(p=s, u=tl, gain=1)"
+    }
+  ],
+  "seeAlso": [
+    "vdc",
+    "shaft_torque",
+    "inertia",
+    "induction_motor",
+    "pmsm"
+  ],
+  "todo": []
+}

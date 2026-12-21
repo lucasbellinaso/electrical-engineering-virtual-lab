@@ -1,0 +1,352 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "constant",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Signal source",
+  "summary": "Signal source block (no inputs): the menu “Type” chooses constant, step, pulse, sine, ramp, carrier, PWL table or random noise.",
+  "selector": {
+    "kind": "family",
+    "key": "signal",
+    "note": "Menu “Type” of the inspector; changing it converts the block and keeps the output wire."
+  },
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real scalar or real vector (width according to the parameters)",
+      "unit": "whichever the model assigns to the signal (V, A, rad/s…; the block does not impose a unit)",
+      "text": "Output of the source block. There are no inputs: the value depends only on time $t$ and on the parameters. For step, pulse, sine, ramp and constant the width comes from the parameters (a typed vector generates a vector); carrier, PWL and random are always scalar.",
+      "example": "y=ref"
+    }
+  ],
+  "variations": {
+    "constant": {
+      "type": "constant",
+      "label": "Constant",
+      "summary": "Fixed value in time, scalar, vector or matrix.",
+      "params": {
+        "value": {
+          "text": "Output value. A number gives a scalar signal; a vector gives a vector signal with one element per position; a matrix is flattened row by row. Accepts expressions and variables from the initialization script.",
+          "example": "[1 0 -1]"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y(t) = \\text{value}",
+          "text": "Constant output. With vector `value`, the signal width is the number of elements."
+        }
+      ],
+      "notes": [
+        "It has no state and no input: it can feed any block, including logic commands (0 = false, ≠ 0 = true)."
+      ]
+    },
+    "step": {
+      "type": "step",
+      "label": "Step",
+      "summary": "Switch from `before` to `after` at instant $t_0$.",
+      "params": {
+        "t0": {
+          "text": "Instant of the switch, in seconds.",
+          "example": "1e-3"
+        },
+        "before": {
+          "text": "Value before $t_0$. Scalar or vector; a scalar is repeated across all elements when the other field is a vector.",
+          "example": "0"
+        },
+        "after": {
+          "text": "Value from $t_0$ onward (inclusive). Scalar or vector.",
+          "example": "[1 2]"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y(t) = \\begin{cases} \\text{before}, & t < t_0 \\\\ \\text{after}, & t \\ge t_0 \\end{cases}",
+          "text": "At the instant $t_0$ itself the output already equals `after` (right-hand limit). The width is the larger of `before` and `after`."
+        }
+      ],
+      "notes": [
+        "If $t_0$ does not fall on the grid $k\\,\\Delta t$, the switch appears at the first step after $t_0$, unless the source events are enabled (see general notes)."
+      ]
+    },
+    "pulse": {
+      "type": "pulse",
+      "label": "Pulse",
+      "summary": "Periodic pulse train, defined by frequency and duty cycle (PWM signal) or by levels and times, like the SPICE PULSE source.",
+      "params": {
+        "timing": "How the pulse is defined: «Frequency and duty cycle» (ideal edges) or “Levels and times” (rise, width, fall and period).",
+        "v1": {
+          "text": "Rest level (before `td` and outside the pulse). Scalar or vector.",
+          "example": "0"
+        },
+        "v2": {
+          "text": "Pulse level. Scalar or vector.",
+          "example": "1"
+        },
+        "td": {
+          "text": "Delay until the first pulse, in seconds (≥ 0).",
+          "example": "0"
+        },
+        "f": {
+          "text": "Frequency of the pulse train (frequency mode), in Hz; must be > 0.",
+          "example": "10e3"
+        },
+        "duty": {
+          "text": "Duty cycle (frequency mode): fraction of the period in `v2`, from 0 to 1.",
+          "example": "0.25"
+        },
+        "tr": {
+          "text": "Rise time from `v1` to `v2` (times mode); 0 = ideal edge.",
+          "example": "1e-6"
+        },
+        "tf": {
+          "text": "Fall time from `v2` to `v1` (times mode); 0 = ideal edge.",
+          "example": "1e-6"
+        },
+        "pw": {
+          "text": "Width of the plateau at `v2` (times mode), counted after the rise and before the fall.",
+          "example": "5e-4"
+        },
+        "per": {
+          "text": "Period (times mode), in seconds; must be > 0.",
+          "example": "1e-3"
+        }
+      },
+      "equations": [
+        {
+          "tex": "x = (t - t_d) \\bmod T, \\qquad y(t) = \\begin{cases} v_1, & t < t_d \\\\ v_1 + \\kappa(x)\\,(v_2 - v_1), & t \\ge t_d \\end{cases}",
+          "text": "$T$ is the period (`per`, or $1/f$ in frequency mode). $\\kappa$ goes from 0 to 1 over the period."
+        },
+        {
+          "tex": "\\kappa(x) = \\begin{cases} x / t_r, & 0 \\le x < t_r \\\\ 1, & t_r \\le x < t_r + t_w \\\\ 1 - \\dfrac{x - t_r - t_w}{t_f}, & t_r + t_w \\le x < t_r + t_w + t_f \\\\ 0, & \\text{resto do período} \\end{cases}",
+          "text": "Mode “Levels and times”: $t_r$ = `tr`, $t_w$ = `pw`, $t_f$ = `tf`. With `tr` or `tf` equal to 0 the edge is instantaneous."
+        },
+        {
+          "tex": "T = \\frac{1}{f}, \\quad t_r = t_f = 0, \\quad t_w = D\\,T",
+          "text": "«Frequency and duty cycle» mode: the pulse starts at `v2` at instant `td` and stays at `v2` for the fraction $D$ = `duty` of each period."
+        }
+      ],
+      "notes": [
+        "If $t_r + t_w + t_f$ exceeds the period, the next period starts anyway (the pulse is cut off); the engine reports no error.",
+        "The pulse breakpoints are reported to the comparison and PWM blocks, which locate the crossing within the step."
+      ]
+    },
+    "sine": {
+      "type": "sine",
+      "label": "Sine",
+      "summary": "Sine wave with amplitude, frequency, phase, DC level and start instant.",
+      "params": {
+        "amp": {
+          "text": "Amplitude (peak value). Scalar or vector, for several sine waves with the same frequency and phase.",
+          "example": "[1 0.5]"
+        },
+        "f": {
+          "text": "Frequency, in Hz.",
+          "example": "60"
+        },
+        "phase": {
+          "text": "Initial phase, in degrees.",
+          "example": "-90"
+        },
+        "offset": {
+          "text": "DC level added to the sine wave. Scalar or vector.",
+          "example": "0"
+        },
+        "startTime": {
+          "text": "Instant at which the sine wave starts to evolve, in seconds (finite, ≥ 0).",
+          "example": "0.02"
+        },
+        "beforeStart": "What is output before the start: “Initial sine value” holds $A\\sin\\varphi + \\text{offset}$ (no jump at the start); “Offset” holds only the DC level and may cause a jump in `startTime`."
+      },
+      "equations": [
+        {
+          "tex": "y(t) = A\\,\\sin\\!\\big(2\\pi f\\,\\max(0,\\ t - t_s) + \\varphi\\big) + y_0, \\qquad \\varphi = \\frac{\\pi}{180}\\,\\text{phase}",
+          "text": "$A$ = `amp`, $y_0$ = `offset`, $t_s$ = `startTime`. With «Initial value», before $t_s$ the argument stays fixed at $\\varphi$."
+        },
+        {
+          "tex": "y(t) = y_0 \\quad (t < t_s,\\ \\text{beforeStart} = \\text{offset})",
+          "text": "With the option “Offset”, before the start only the DC level is output; at $t_s$ the output jumps to $A\\sin\\varphi + y_0$."
+        }
+      ],
+      "notes": [
+        "`amp` and `offset` may be vectors (width = the larger of them); `f` and `phase` are scalars."
+      ]
+    },
+    "ramp": {
+      "type": "ramp",
+      "label": "Ramp",
+      "summary": "Ramp starting from zero at instant $t_0$.",
+      "params": {
+        "slope": {
+          "text": "Slope, in units of the signal per second. Scalar or vector.",
+          "example": "100"
+        },
+        "t0": {
+          "text": "Instant at which the ramp starts, in seconds.",
+          "example": "0"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y(t) = \\begin{cases} 0, & t \\le t_0 \\\\ \\text{slope}\\,(t - t_0), & t > t_0 \\end{cases}",
+          "text": "There is no initial level: to start from another value, add a constant with the sum block."
+        }
+      ],
+      "notes": []
+    },
+    "carrier": {
+      "type": "carrier",
+      "label": "Carrier signal",
+      "summary": "Triangular or sawtooth carrier between `min` and `max`, used to compare with the modulating signal in PWM.",
+      "params": {
+        "f": {
+          "text": "Carrier frequency, in Hz (> 0).",
+          "example": "20e3"
+        },
+        "min": {
+          "text": "Minimum value (valley). Scalar.",
+          "example": "0"
+        },
+        "max": {
+          "text": "Maximum value (peak). Scalar.",
+          "example": "1"
+        },
+        "phase": {
+          "text": "Phase advance, in degrees (360° = one period).",
+          "example": "90"
+        },
+        "duty": {
+          "text": "Fraction of the period spent rising, from 0 to 1: 0.5 = symmetric triangular, 1 = rising sawtooth, 0 = falling sawtooth. The inspector chooses triangular or sawtooth through icons.",
+          "example": "0.5"
+        }
+      },
+      "equations": [
+        {
+          "tex": "x = \\operatorname{frac}\\!\\left(f\\,t + \\frac{\\text{phase}}{360}\\right) \\in [0, 1)",
+          "text": "Position within the period; the phase advances the carrier."
+        },
+        {
+          "tex": "r(x) = \\begin{cases} x / d, & x < d \\\\ 1 - \\dfrac{x - d}{1 - d}, & x \\ge d \\end{cases}, \\qquad y = y_{min} + (y_{max} - y_{min})\\, r(x)",
+          "text": "$d$ = `duty`. With phase 0 and $d = 0{,}5$, the carrier starts at the valley at $t = 0$. At $d = 1$, $r = x$ (rises and jumps); at $d = 0$, $r = 1 - x$ (jumps and falls)."
+        }
+      ],
+      "notes": [
+        "Output is always scalar.",
+        "The carrier tells the engine the instants at which it changes slope (peaks, valleys and the sawtooth jump), and the comparison and PWM blocks compute the exact crossing within the step.",
+        "The PWM block also has an internal carrier (triangular or sawtooth); use this block when you want to see the carrier or share it."
+      ]
+    },
+    "points": {
+      "type": "points",
+      "label": "PWL / steps",
+      "summary": "Signal defined by a table of points (t, y): piecewise linear (PWL) or stepwise.",
+      "params": {
+        "t": {
+          "text": "Instants of the points, in seconds, finite and strictly increasing.",
+          "example": "[0 1e-3 2e-3 5e-3]"
+        },
+        "y": {
+          "text": "Value at each instant; same number of elements as `t`. In the text model this parameter is called `values`, because `y` is the name of the output pin.",
+          "example": "[0 1 1 0]"
+        },
+        "interp": "“Linear (PWL)” connects the points with straight lines; “Steps” holds each value until the next point."
+      },
+      "equations": [
+        {
+          "tex": "y(t) = y_k + \\frac{t - t_k}{t_{k+1} - t_k}\\,(y_{k+1} - y_k), \\qquad t_k \\le t < t_{k+1}",
+          "text": "Linear interpolation (PWL)."
+        },
+        {
+          "tex": "y(t) = y_k, \\quad t_k \\le t < t_{k+1}; \\qquad y(t) = y_0 \\ (t < t_0), \\quad y(t) = y_N \\ (t \\ge t_N)",
+          "text": "In steps mode it takes the last point already reached. In both modes the first value applies before the first point and the last one after the last point."
+        }
+      ],
+      "notes": [
+        "Output is always scalar.",
+        "Repeated or out-of-order times, or `t` and `y` with different sizes, give an error when the simulation starts."
+      ]
+    },
+    "random": {
+      "type": "random",
+      "label": "Random",
+      "summary": "Gaussian or uniform pseudo-random noise, held constant during each sampling period; the same seed repeats the same signal.",
+      "params": {
+        "dist": "Distribution: Gaussian (mean and standard deviation) or uniform (minimum and maximum).",
+        "mean": {
+          "text": "Mean of the Gaussian distribution.",
+          "example": "0"
+        },
+        "sigma": {
+          "text": "Standard deviation of the Gaussian distribution.",
+          "example": "0.1"
+        },
+        "min": {
+          "text": "Lower limit of the uniform distribution.",
+          "example": "-1"
+        },
+        "max": {
+          "text": "Upper limit of the uniform distribution.",
+          "example": "1"
+        },
+        "period": {
+          "text": "Time during which each sample is held, in seconds (> 0).",
+          "example": "1e-4"
+        },
+        "seed": {
+          "text": "Seed (rounded to an integer). Same seed, same signal, whatever the simulation step.",
+          "example": "7"
+        }
+      },
+      "equations": [
+        {
+          "tex": "k = \\left\\lfloor \\frac{t}{T_r} \\right\\rfloor, \\qquad U_1 = h(\\text{seed}, k, 1),\\ U_2 = h(\\text{seed}, k, 2) \\in [0, 1)",
+          "text": "$T_r$ = `period`. Sample $k$ depends only on the seed and on $k$ ($h$ is an integer hash function), so the signal does not change with the step $\\Delta t$."
+        },
+        {
+          "tex": "y = y_{min} + (y_{max} - y_{min})\\,U_1",
+          "text": "Uniform distribution over $[y_{min}, y_{max})$."
+        },
+        {
+          "tex": "y = \\mu + \\sigma\\,\\sqrt{-2\\ln(1 - U_1)}\\,\\cos(2\\pi U_2)",
+          "text": "Gaussian distribution by the Box–Muller transform."
+        }
+      ],
+      "notes": [
+        "Output is always scalar. For several independent noises use blocks with different seeds.",
+        "With `period` smaller than the simulation step, each step sees a new sample (the intermediate ones are lost)."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": [
+      "Signal blocks are evaluated at the instants of the grid $t_k = k\\,\\Delta t$ and have no state and no direct feedthrough.",
+      "Values accept expressions and variables from the initialization script (`init`), for example `Vref*[1 1 1]`.",
+      "With “Source, PWM and clock events” enabled (simulation configuration), the start of step, pulse, sine and ramp can be treated as an event when the signal reaches controlled sources, gain, sum, product, saturation, Group and Split; without this option the switch happens on the grid."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Reference step and PWM",
+      "text": "Step from 0 to 0.6 in 1 ms compared with a 10 kHz triangular carrier between 0 and 1: the comparator generates a PWM with duty cycle 0.6.",
+      "code": "S1 = step(y=ref, t0=1e-3, before=0, after=0.6)\nC1 = carrier(y=c, f=10e3, min=0, max=1, phase=0, duty=0.5)\nCMP1 = compare(a=ref, b=c, y=g, op='>')"
+    },
+    {
+      "title": "Point profile with noise",
+      "text": "PWL table (ramp up to 1 at 2 ms and back to 0 at 5 ms) plus Gaussian noise with deviation 0.05 renewed every 0.1 ms.",
+      "code": "P1 = points(y=perfil, t=[0 2e-3 5e-3], values=[0 1 0], interp='linear')\nN1 = random(y=ruido, dist='gaussian', mean=0, sigma=0.05, period=1e-4, seed=1)\nSUM1 = sum(u1=perfil, u2=ruido, y=ref, signs='++')"
+    }
+  ],
+  "seeAlso": [
+    "sum",
+    "gain",
+    "pwm",
+    "compare",
+    "vsine"
+  ],
+  "todo": [
+    "Confirm in engine.js which source signals (step, pulse, sine, ramp) become events with “Source, PWM and clock events” and in which paths; the text follows docs/FAST-SIM.md section 9.",
+    "The pulse without tr/tf and the PWL evaluate the output one instant after the grid (1e-6·dt); confirm whether the engine records the right-hand limit at all edges."
+  ]
+}

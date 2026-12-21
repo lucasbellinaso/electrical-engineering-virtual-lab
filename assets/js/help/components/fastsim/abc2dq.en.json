@@ -1,0 +1,318 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "abc2dq",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Clarke and Park transforms",
+  "summary": "Six transforms between the phase coordinates (abc), stationary (αβ, Clarke) and rotating (dq, Park) coordinates: abc → αβ, αβ → abc, abc → dq, dq → abc, αβ0 → dq0 and dq0 → αβ0. Vector at the input, vector at the output; in the dq transforms the angle θ enters through the bottom pin. Stateless: the output responds in the same step.",
+  "selector": {
+    "kind": "family",
+    "key": "transform",
+    "note": "Property icons (single Clarke/Park item in the palette); switching converts the block and keeps the wires by role (input, output, angle)."
+  },
+  "ports": [
+    {
+      "id": "abc",
+      "kind": "signal (input or output)",
+      "var": "real vector of width 3",
+      "unit": "that of the connected signal (V, A…)",
+      "text": "Phase quantities $[x_a\\ x_b\\ x_c]$: input in abc → αβ and abc → dq; output in αβ → abc and dq → abc.",
+      "example": "abc=vabc"
+    },
+    {
+      "id": "ab",
+      "kind": "signal (input or output)",
+      "var": "real vector of width 2 or 3",
+      "unit": "that of the connected signal",
+      "text": "Stationary components $[x_\\alpha\\ x_\\beta]$ (plus $x_\\gamma$ with the zero component).",
+      "example": "ab=vab"
+    },
+    {
+      "id": "dq",
+      "kind": "signal (input or output)",
+      "var": "real vector of width 2 or 3",
+      "unit": "that of the connected signal",
+      "text": "Rotating components $[x_d\\ x_q]$ (plus $x_0$ with the zero component).",
+      "example": "dq=vdq"
+    },
+    {
+      "id": "theta",
+      "kind": "signal (input)",
+      "var": "real scalar",
+      "unit": "rad",
+      "text": "Angle θ of the dq reference frame, measured from the α axis (phase a), in radians; usually the theta output of a PLL or the integral of the electrical speed. It enters through the bottom of the block.",
+      "example": "theta=th"
+    }
+  ],
+  "variations": {
+    "abc2ab": {
+      "type": "abc2ab",
+      "label": "abc → αβ (Clarke)",
+      "summary": "Direct Clarke transform.",
+      "ports": [
+        {
+          "id": "abc",
+          "kind": "signal (input)",
+          "var": "real vector of width 3",
+          "unit": "that of the connected signal (V, A…)",
+          "text": "Phase quantities $[x_a\\ x_b\\ x_c]$. Build it with a 3-input mux. Any other width is a compilation error.",
+          "example": "abc=vabc"
+        },
+        {
+          "id": "ab",
+          "kind": "signal (output)",
+          "var": "real vector of width 2 (or 3 with «Zero component» = with)",
+          "unit": "that of the input",
+          "text": "Components $[x_\\alpha\\ x_\\beta]$, or $[x_\\alpha\\ x_\\beta\\ x_\\gamma]$ with the zero component.",
+          "example": "ab=vab"
+        }
+      ],
+      "params": {
+        "scaling": "Clarke scale. Amplitude-invariant (default): factor 2/3; the magnitude of the αβ vector is the peak of the phase quantity. Power-invariant: factor $\\sqrt{2/3}$ (orthonormal matrix); the power computed in αβ or dq is the same as in abc.",
+        "zeroseq": "No (default): αβ and dq vectors of 2 components. Yes: the zero component (γ or 0) goes as the 3rd element and is passed through unchanged between αβ0 and dq0."
+      },
+      "examples": [
+        {
+          "title": "Clarke of balanced voltages",
+          "text": "With $v_a = 100\\cos(\\omega t)$ and amplitude scale, $v_\\alpha = 100\\cos(\\omega t)$ and $v_\\beta = 100\\sin(\\omega t)$.",
+          "code": "SA = sine(y=a, amp=100, f=60, phase=90)\nSB = sine(y=b, amp=100, f=60, phase=-30)\nSC = sine(y=c, amp=100, f=60, phase=210)\nMX = mux(u1=a, u2=b, u3=c, y=abc, n=3)\nCL = abc2ab(abc=abc, ab=ab)\nDM = demux(u=ab, y1=al, y2=be, n=2)"
+        }
+      ],
+      "notes": []
+    },
+    "ab2abc": {
+      "type": "ab2abc",
+      "label": "αβ → abc (inverse Clarke)",
+      "summary": "Inverse Clarke transform.",
+      "ports": [
+        {
+          "id": "ab",
+          "kind": "signal (input)",
+          "var": "real vector of width 2 (or 3 with «Zero component» = with)",
+          "unit": "that of the connected signal",
+          "text": "Components $[x_\\alpha\\ x_\\beta]$, or $[x_\\alpha\\ x_\\beta\\ x_\\gamma]$ with the zero component.",
+          "example": "ab=vab"
+        },
+        {
+          "id": "abc",
+          "kind": "signal (output)",
+          "var": "real vector of width 3",
+          "unit": "that of the input",
+          "text": "Phase quantities $[x_a\\ x_b\\ x_c]$ reconstructed (they add the zero component γ if it comes at the input).",
+          "example": "abc=iabc_ref"
+        }
+      ],
+      "params": {
+        "scaling": "Clarke scale. Amplitude-invariant (default): factor 2/3; the magnitude of the αβ vector is the peak of the phase quantity. Power-invariant: factor $\\sqrt{2/3}$ (orthonormal matrix); the power computed in αβ or dq is the same as in abc.",
+        "zeroseq": "No (default): αβ and dq vectors of 2 components. Yes: the zero component (γ or 0) goes as the 3rd element and is passed through unchanged between αβ0 and dq0."
+      },
+      "notes": [
+        "Use the same scale as the direct transform; otherwise the amplitudes change by $\\sqrt{3/2}$."
+      ]
+    },
+    "abc2dq": {
+      "type": "abc2dq",
+      "label": "abc → dq (Clarke + Park)",
+      "summary": "Clarke followed by Park with the angle θ from the theta pin. It is the item shown in the palette (Electrical measurements).",
+      "ports": [
+        {
+          "id": "abc",
+          "kind": "signal (input)",
+          "var": "real vector of width 3",
+          "unit": "that of the connected signal (V, A…)",
+          "text": "Phase quantities $[x_a\\ x_b\\ x_c]$. Build it with a 3-input mux. Any other width is a compilation error.",
+          "example": "abc=vabc"
+        },
+        {
+          "id": "theta",
+          "kind": "signal (input)",
+          "var": "real scalar",
+          "unit": "rad",
+          "text": "Angle θ of the dq reference frame, measured from the α axis (phase a), in radians; usually the theta output of a PLL or the integral of the electrical speed. It enters through the bottom of the block.",
+          "example": "theta=th"
+        },
+        {
+          "id": "dq",
+          "kind": "signal (output)",
+          "var": "real vector of width 2 (or 3 with «Zero component» = with)",
+          "unit": "that of the input",
+          "text": "Components $[x_d\\ x_q]$, or $[x_d\\ x_q\\ x_0]$ with the zero component. With the grid angle, balanced sinusoidal quantities become constant values.",
+          "example": "dq=vdq"
+        }
+      ],
+      "params": {
+        "scaling": "Clarke scale. Amplitude-invariant (default): factor 2/3; the magnitude of the αβ vector is the peak of the phase quantity. Power-invariant: factor $\\sqrt{2/3}$ (orthonormal matrix); the power computed in αβ or dq is the same as in abc.",
+        "zeroseq": "No (default): αβ and dq vectors of 2 components. Yes: the zero component (γ or 0) goes as the 3rd element and is passed through unchanged between αβ0 and dq0.",
+        "refaxis": "Which axis lies on phase a (α axis) when θ = 0: d axis (default) or q axis.",
+        "qaxis": "Position of the q axis relative to d: leading by 90° (default) or lagging by 90°."
+      },
+      "examples": [
+        {
+          "title": "Grid voltages in dq",
+          "text": "With $v_a = 100\\cos(\\omega t)$ and θ = ωt (ramp of slope 2π·60), the d axis lies on the voltage vector: vd = 100 and vq = 0 at all times.",
+          "code": "SA = sine(y=a, amp=100, f=60, phase=90)\nSB = sine(y=b, amp=100, f=60, phase=-30)\nSC = sine(y=c, amp=100, f=60, phase=210)\nMX = mux(u1=a, u2=b, u3=c, y=abc, n=3)\nTH = ramp(y=th, slope=2*pi*60)\nCP1 = abc2dq(abc=abc, theta=th, dq=dq)\nDM = demux(u=dq, y1=vd, y2=vq, n=2)\nP1 = probe(u=vd, name='vd')\nP2 = probe(u=vq, name='vq')"
+        }
+      ],
+      "notes": []
+    },
+    "dq2abc": {
+      "type": "dq2abc",
+      "label": "dq → abc (inverse Park + inverse Clarke)",
+      "summary": "Inverse Park with the angle θ, followed by inverse Clarke. Typical use: voltage or current references from a dq controller.",
+      "ports": [
+        {
+          "id": "dq",
+          "kind": "signal (input)",
+          "var": "real vector of width 2 (or 3 with «Zero component» = with)",
+          "unit": "that of the connected signal",
+          "text": "Components $[x_d\\ x_q]$, or $[x_d\\ x_q\\ x_0]$ with the zero component.",
+          "example": "dq=vdq_ref"
+        },
+        {
+          "id": "theta",
+          "kind": "signal (input)",
+          "var": "real scalar",
+          "unit": "rad",
+          "text": "Angle θ of the dq reference frame, measured from the α axis (phase a), in radians; usually the theta output of a PLL or the integral of the electrical speed. It enters through the bottom of the block.",
+          "example": "theta=th"
+        },
+        {
+          "id": "abc",
+          "kind": "signal (output)",
+          "var": "real vector of width 3",
+          "unit": "that of the input",
+          "text": "Phase quantities $[x_a\\ x_b\\ x_c]$ reconstructed (they add the zero component γ if it comes at the input).",
+          "example": "abc=iabc_ref"
+        }
+      ],
+      "params": {
+        "scaling": "Clarke scale. Amplitude-invariant (default): factor 2/3; the magnitude of the αβ vector is the peak of the phase quantity. Power-invariant: factor $\\sqrt{2/3}$ (orthonormal matrix); the power computed in αβ or dq is the same as in abc.",
+        "zeroseq": "No (default): αβ and dq vectors of 2 components. Yes: the zero component (γ or 0) goes as the 3rd element and is passed through unchanged between αβ0 and dq0.",
+        "refaxis": "Which axis lies on phase a (α axis) when θ = 0: d axis (default) or q axis.",
+        "qaxis": "Position of the q axis relative to d: leading by 90° (default) or lagging by 90°."
+      },
+      "notes": []
+    },
+    "ab2dq": {
+      "type": "ab2dq",
+      "label": "αβ0 → dq0 (Park)",
+      "summary": "Park rotation: from the stationary to the rotating frame.",
+      "ports": [
+        {
+          "id": "ab",
+          "kind": "signal (input)",
+          "var": "real vector of width 2 (or 3 with «Zero component» = with)",
+          "unit": "that of the connected signal",
+          "text": "Components $[x_\\alpha\\ x_\\beta]$, or $[x_\\alpha\\ x_\\beta\\ x_\\gamma]$ with the zero component.",
+          "example": "ab=vab"
+        },
+        {
+          "id": "theta",
+          "kind": "signal (input)",
+          "var": "real scalar",
+          "unit": "rad",
+          "text": "Angle θ of the dq reference frame, measured from the α axis (phase a), in radians; usually the theta output of a PLL or the integral of the electrical speed. It enters through the bottom of the block.",
+          "example": "theta=th"
+        },
+        {
+          "id": "dq",
+          "kind": "signal (output)",
+          "var": "real vector of width 2 (or 3 with «Zero component» = with)",
+          "unit": "that of the input",
+          "text": "Components $[x_d\\ x_q]$, or $[x_d\\ x_q\\ x_0]$ with the zero component. With the grid angle, balanced sinusoidal quantities become constant values.",
+          "example": "dq=vdq"
+        }
+      ],
+      "params": {
+        "zeroseq": "No (default): αβ and dq vectors of 2 components. Yes: the zero component (γ or 0) goes as the 3rd element and is passed through unchanged between αβ0 and dq0.",
+        "refaxis": "Which axis lies on phase a (α axis) when θ = 0: d axis (default) or q axis.",
+        "qaxis": "Position of the q axis relative to d: leading by 90° (default) or lagging by 90°."
+      },
+      "notes": [
+        "It has no “Scaling”: the rotation preserves amplitude and power."
+      ]
+    },
+    "dq2ab": {
+      "type": "dq2ab",
+      "label": "dq0 → αβ0 (inverse Park)",
+      "summary": "Inverse Park rotation: from the rotating to the stationary frame.",
+      "ports": [
+        {
+          "id": "dq",
+          "kind": "signal (input)",
+          "var": "real vector of width 2 (or 3 with «Zero component» = with)",
+          "unit": "that of the connected signal",
+          "text": "Components $[x_d\\ x_q]$, or $[x_d\\ x_q\\ x_0]$ with the zero component.",
+          "example": "dq=vdq_ref"
+        },
+        {
+          "id": "theta",
+          "kind": "signal (input)",
+          "var": "real scalar",
+          "unit": "rad",
+          "text": "Angle θ of the dq reference frame, measured from the α axis (phase a), in radians; usually the theta output of a PLL or the integral of the electrical speed. It enters through the bottom of the block.",
+          "example": "theta=th"
+        },
+        {
+          "id": "ab",
+          "kind": "signal (output)",
+          "var": "real vector of width 2 (or 3 with «Zero component» = with)",
+          "unit": "that of the input",
+          "text": "Components $[x_\\alpha\\ x_\\beta]$, or $[x_\\alpha\\ x_\\beta\\ x_\\gamma]$ with the zero component.",
+          "example": "ab=vab"
+        }
+      ],
+      "params": {
+        "zeroseq": "No (default): αβ and dq vectors of 2 components. Yes: the zero component (γ or 0) goes as the 3rd element and is passed through unchanged between αβ0 and dq0.",
+        "refaxis": "Which axis lies on phase a (α axis) when θ = 0: d axis (default) or q axis.",
+        "qaxis": "Position of the q axis relative to d: leading by 90° (default) or lagging by 90°."
+      },
+      "notes": [
+        "It has no “Scaling”: the rotation preserves amplitude and power."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "equations": [
+      {
+        "tex": "\\begin{bmatrix} x_\\alpha \\\\ x_\\beta \\\\ x_\\gamma \\end{bmatrix} = \\begin{bmatrix} k & -\\tfrac{k}{2} & -\\tfrac{k}{2} \\\\ 0 & \\tfrac{\\sqrt{3}}{2}k & -\\tfrac{\\sqrt{3}}{2}k \\\\ k_0 & k_0 & k_0 \\end{bmatrix} \\begin{bmatrix} x_a \\\\ x_b \\\\ x_c \\end{bmatrix}, \\qquad (k, k_0) = \\begin{cases} \\left(\\tfrac{2}{3},\\ \\tfrac{1}{3}\\right), & \\text{amplitude} \\\\ \\left(\\sqrt{\\tfrac{2}{3}},\\ \\tfrac{1}{\\sqrt{3}}\\right), & \\text{potência} \\end{cases}",
+        "text": "Clarke (abc → αβ0). In the amplitude scale, a balanced system of peak $X$ gives an αβ vector of magnitude $X$, and $x_\\gamma$ is the average of the three phases. In the power scale, the matrix is orthonormal and $x_\\alpha^2 + x_\\beta^2 + x_\\gamma^2 = x_a^2 + x_b^2 + x_c^2$. Without the zero component, $x_\\gamma$ is computed and discarded."
+      },
+      {
+        "tex": "\\begin{bmatrix} x_a \\\\ x_b \\\\ x_c \\end{bmatrix} = \\begin{bmatrix} m & 0 & m_0 \\\\ -\\tfrac{m}{2} & \\tfrac{\\sqrt{3}}{2}m & m_0 \\\\ -\\tfrac{m}{2} & -\\tfrac{\\sqrt{3}}{2}m & m_0 \\end{bmatrix} \\begin{bmatrix} x_\\alpha \\\\ x_\\beta \\\\ x_\\gamma \\end{bmatrix}, \\qquad (m, m_0) = \\begin{cases} (1,\\ 1), & \\text{amplitude} \\\\ \\left(\\sqrt{\\tfrac{2}{3}},\\ \\tfrac{1}{\\sqrt{3}}\\right), & \\text{potência} \\end{cases}",
+        "text": "Inverse Clarke (αβ0 → abc). Without a zero component at the input, $x_\\gamma = 0$."
+      },
+      {
+        "tex": "\\theta_d = \\begin{cases} \\theta, & \\text{refaxis} = d \\\\ \\theta - \\delta, & \\text{refaxis} = q \\end{cases}, \\qquad \\theta_q = \\theta_d + \\delta, \\qquad \\delta = \\begin{cases} +\\pi/2, & \\text{qaxis} = \\text{lead} \\\\ -\\pi/2, & \\text{qaxis} = \\text{lag} \\end{cases}",
+        "text": "Angles of the d and q axes measured from α. Default: d on phase a at θ = 0 and q leading by 90°. With refaxis = q, it is the q axis that lies on phase a at θ = 0."
+      },
+      {
+        "tex": "x_d = x_\\alpha\\cos\\theta_d + x_\\beta\\sin\\theta_d, \\qquad x_q = x_\\alpha\\cos\\theta_q + x_\\beta\\sin\\theta_q, \\qquad x_0 = x_\\gamma",
+        "text": "Park (αβ0 → dq0): projection of the αβ vector onto the d and q axes. By default, $x_d = x_\\alpha\\cos\\theta + x_\\beta\\sin\\theta$ and $x_q = -x_\\alpha\\sin\\theta + x_\\beta\\cos\\theta$. abc → dq is Clarke followed by this rotation."
+      },
+      {
+        "tex": "x_\\alpha = x_d\\cos\\theta_d + x_q\\cos\\theta_q, \\qquad x_\\beta = x_d\\sin\\theta_d + x_q\\sin\\theta_q, \\qquad x_\\gamma = x_0",
+        "text": "Inverse Park (dq0 → αβ0); dq → abc is this rotation followed by the inverse Clarke."
+      },
+      {
+        "tex": "x_a = X\\cos(\\omega t + \\phi),\\ \\theta = \\omega t \\;\\Rightarrow\\; x_d = X\\cos\\phi, \\quad x_q = X\\sin\\phi \\quad (\\text{amplitude, padrão})",
+        "text": "Angle convention: with phases in positive sequence a, b, c and θ equal to the angle of phase a in cosine reference, the vector stays still in dq. The FastSim PLL uses the same convention (θ = ωt for $v_a = V\\cos\\omega t$)."
+      }
+    ],
+    "notes": [
+      "Stateless and with direct feedthrough: the output is computed in the same step as the input (beware of algebraic loops).",
+      "Widths are checked at compile time: abc always 3; αβ and dq with 2 elements, or 3 with «Zero component» = with.",
+      "θ in radians (not degrees). An unbounded increasing angle also works, because only sine and cosine are used.",
+      "The permanent-magnet synchronous machine model (PMSM) uses the same amplitude-invariant Park as this block's default, with the d axis on the magnet flux."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "pll",
+    "mux",
+    "demux"
+  ],
+  "todo": []
+}

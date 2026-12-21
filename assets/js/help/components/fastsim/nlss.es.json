@@ -1,0 +1,117 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "nlss",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Espacio de estados no lineal",
+  "summary": "Sistema dinámico no lineal descrito por dos funciones escritas en EEVL Scripts: la función de estado f y la función de salida g. En modo continuo el simulador integra $\\dot x = f(x, u, t)$ (RK4, Heun, Rosenbrock o Euler); en modo discreto aplica $x[k+1] = f(x, u, k)$ en cada Ts. Al estilo de la S-Function de Simulink: usted escribe las ecuaciones, el solver se encarga de la integración.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "señal (entrada)",
+      "var": "real, escalar o vector de ancho $w_k$",
+      "unit": "la de la señal conectada",
+      "text": "Entradas. Las nin entradas se concatenan, en orden de pines, en un único vector $u$ de ancho $w_1 + \\dots + w_n$, que es el segundo argumento de f y g. No se acepta señal compleja.",
+      "example": "u1=torque"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "la que calcula g",
+      "text": "Salidas: el elemento j del vector devuelto por g va al pin yj. Cada salida es escalar; g devuelve exactamente nout elementos. Con gn vacío, $y = x$.",
+      "example": "y1=theta, y2=omega"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "domain": "Barra de botones Continuo | Discreto, en la parte superior de las propiedades. «Continuo»: ecuación diferencial, integrada por el solver en cada paso dt. «Discreto»: ecuación en diferencias, ejecutada en los instantes de muestreo y mantenida entre ellos; solo aquí aparecen el Ts y la casilla Heredar.",
+      "nin": "Número de pines de entrada (u1…un), de 1 a 16.",
+      "nout": "Número de pines de salida (y1…ym), de 1 a 16. Con gn vacío, debe ser igual al número de estados.",
+      "x0": {
+        "text": "«Estado inicial x0»: vector (o expresión del script de inicialización) con el valor inicial de cada estado. Su longitud define el número de estados $n$. Para un único estado escriba un número (por ejemplo 0); vacío o [] no es válido.",
+        "example": "[2.5 0]"
+      },
+      "fn": {
+        "text": "«Función de estado f»: nombre de la función del script «Funciones» que devuelve la derivada $\\dot x$ (continuo) o el próximo estado $x[k+1]$ (discreto), con $n$ elementos. El botón </> junto al campo abre la función en el editor de scripts y crea un esqueleto con la firma correcta si todavía no existe.",
+        "example": "f"
+      },
+      "gn": {
+        "text": "«Función de salida g (vacía: y = x)»: nombre de la función que devuelve las nout salidas. Si está vacío, la salida es el propio estado, y nout debe ser igual a $n$.",
+        "example": "g"
+      },
+      "args": {
+        "text": "Expresiones separadas por coma, evaluadas una vez en el espacio de trabajo del script de inicialización y pasadas a f y g después de $t$ (o $k$). Ambas funciones reciben los mismos args: declárelos en las dos, aunque una no los use.",
+        "example": "w2, c"
+      },
+      "feedthrough": "«Transmisión directa (u en g)»: «No» (predeterminado) hace que g reciba $u = 0$, de modo que la salida depende solo del estado y el bloque rompe lazos algebraicos, como un integrador. «Sí» pasa la entrada del paso a g; un lazo cerrado solo por bloques con paso directo da error de lazo algebraico.",
+      "method": "«Método» de integración (solo continuo): Runge-Kutta 4 (predeterminado, 4.º orden), Heun (2.º orden), Rosenbrock ROS2 (2.º orden, linealmente implícito, para sistemas rígidos) o Euler progresivo (1.er orden). Si el modelo tiene integradores con método de varias etapas, todos usan su propio método (ajuste `simulation.integration`); sin integradores, rige el method del primer bloque nlss.",
+      "Ts": {
+        "text": "Período de muestreo en segundos (solo discreto). Debe ser múltiplo entero de dt. La casilla Heredar, a la derecha del campo, usa el período del bloque anterior: el campo pasa a mostrar, solo de lectura, el Ts heredado, y debajo $f_s$, $\\omega_s$ y el bloque de donde vino el período. Con varias entradas de períodos distintos rige el menor.",
+        "example": "1e-3"
+      },
+      "offset": "Instante de la primera muestra en modo discreto, de 0 a Ts (sin incluir Ts). No aparece en el inspector; vale 0 en los bloques nuevos."
+    },
+    "equations": [
+      {
+        "tex": "\\dot x = f(x, u, t, a_1, \\dots, a_p), \\qquad y = g(x, \\tilde u, t, a_1, \\dots, a_p), \\qquad x(0) = x_0",
+        "text": "Modo continuo. $x$ tiene $n$ elementos, $u$ es la concatenación de las entradas, $a_1, \\dots, a_p$ son los args y $\\tilde u = u$ con paso directo o $\\tilde u = 0$ sin él. $x$ y $u$ llegan a las funciones como número (ancho 1) o vector columna. La salida se calcula en cada paso, $y_k = g(x(t_k), \\tilde u_k, t_k)$, antes de que avance el estado."
+      },
+      {
+        "tex": "x[k+1] = f(x[k], u[k], k, a_1, \\dots), \\quad y[k] = g(x[k], \\tilde u[k], k, a_1, \\dots), \\quad t_k = t_{\\text{off}} + k\\,T_s",
+        "text": "Modo discreto: el tercer argumento es el índice de la muestra $k = 0, 1, 2, \\dots$ (no el tiempo). En cada muestra el motor calcula primero la salida con el estado actual y después el nuevo estado con la entrada de la misma muestra. Entre muestras la salida se mantiene (ZOH), como en el espacio de estados discreto."
+      },
+      {
+        "tex": "x_{k+1} = x_k + h\\, f(x_k, u_k, t_k)",
+        "text": "Euler progresivo, con $h = \\Delta t$ (paso de la simulación). Una evaluación de f por paso; error global de 1.er orden."
+      },
+      {
+        "tex": "k_1 = f(x_k, t_k), \\quad k_2 = f(x_k + h\\,k_1,\\ t_k + h), \\quad x_{k+1} = x_k + \\frac{h}{2}\\,(k_1 + k_2)",
+        "text": "Heun (predictor-corrector, 2.º orden): dos evaluaciones de f por paso. La entrada $u$ queda implícita para acortar la notación (ver la nota sobre el lazo reevaluado)."
+      },
+      {
+        "tex": "\\begin{aligned} k_1 &= f(x_k, t_k), & k_2 &= f\\big(x_k + \\tfrac{h}{2} k_1,\\ t_k + \\tfrac{h}{2}\\big), \\\\ k_3 &= f\\big(x_k + \\tfrac{h}{2} k_2,\\ t_k + \\tfrac{h}{2}\\big), & k_4 &= f(x_k + h\\,k_3,\\ t_k + h), \\end{aligned} \\qquad x_{k+1} = x_k + \\frac{h}{6}\\,(k_1 + 2k_2 + 2k_3 + k_4)",
+        "text": "Runge-Kutta clásico de 4.º orden (predeterminado): cuatro evaluaciones de f por paso."
+      },
+      {
+        "tex": "(I - \\gamma h J)\\,k_1 = f(x_k), \\quad (I - \\gamma h J)\\,k_2 = f(x_k + h\\,k_1) - 2k_1, \\quad x_{k+1} = x_k + \\tfrac{3}{2} h\\,k_1 + \\tfrac{1}{2} h\\,k_2, \\quad \\gamma = 1 + \\tfrac{1}{\\sqrt{2}}",
+        "text": "Rosenbrock ROS2 (2.º orden, L-estable), adecuado para sistemas rígidos (constantes de tiempo muy distintas). Resuelve dos sistemas lineales $n \\times n$ por paso, con la misma matriz."
+      },
+      {
+        "tex": "J_{ij} \\approx \\frac{f_i(x_k + \\delta_j e_j) - f_i(x_k)}{\\delta_j}, \\qquad \\delta_j = 10^{-7} \\max(1, |x_{k,j}|)",
+        "text": "Jacobiano del ROS2 por diferencias finitas progresivas, recalculado en cada paso: $n$ evaluaciones extra de f (en total, $n + 2$ por paso). La matriz $I - \\gamma h J$ singular es un error."
+      }
+    ],
+    "notes": [
+      "Firma de las funciones: `dx = f(x, u, t, a1, …)` y `y = g(x, u, t, a1, …)` en continuo; en discreto el tercer argumento es `k`. Cada función debe declarar exactamente 3 + p entradas (p = número de args), salvo con `varargin`; otro número es error de compilación.",
+      "Un valor no finito (NaN, Inf), un valor complejo o un número incorrecto de elementos devuelto por f o g es un error, con el nombre de la función y el instante.",
+      "Lazo reevaluado: en las etapas del solver, el motor recalcula los bloques de señal que quedan en el camino entre las salidas de los bloques nlss/integradores y sus entradas (con los estados de la etapa). Las demás entradas, las redes físicas y los bloques muestreados mantienen el valor del inicio del paso (ZOH). Con paso directo, g usa en las etapas la entrada retenida del paso; prefiera «No» cuando importa la precisión del lazo.",
+      "No use `persistent` en f en modo continuo: f se llama varias veces por paso (4 en RK4).",
+      "Las discontinuidades dentro de f (fricción de Coulomb ideal, relé) solo se resuelven al nivel de dt. Prefiera regularizar, por ejemplo $\\tanh(\\omega/\\omega_c)$ en lugar de $\\operatorname{sign}(\\omega)$, o reducir dt.",
+      "Seguridad: f y g son funciones de EEVL Scripts traducidas a partir del árbol sintáctico validado y ejecutadas dentro del Worker de la simulación, sin eval. El bloque se ejecuta solo en JavaScript (no usa los núcleos Rust/WebAssembly).",
+      "Con eventos de conmutación activados, la salida del nlss continuo se extrapola linealmente dentro del paso, como la de un integrador o tf.",
+      "Al hacer doble clic en el bloque se abre la función f en el editor de scripts.",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Sistema de primer orden continuo",
+      "text": "Funciones `function dx = f(x, u, t, tau)` con `dx = (u - x)/tau;` y `function y = g(x, u, t, tau)` con `y = x;`; el script de inicialización define `tau = 0.01;`. Con escalón unitario en la entrada, la salida vale $1 - e^{-t/\\tau}$: 0.632 a los 10 ms y 0.993 a los 50 ms (RK4, dt = 0.1 ms).",
+      "code": "K1 = constant(y=u, value=1)\nN1 = nlss(u1=u, y1=x, nin=1, nout=1, x0=0, args='tau')\nP1 = probe(u=x, name='x')"
+    },
+    {
+      "title": "Filtro discreto de primer orden",
+      "text": "Funciones `function xn = fd(x, u, k, a)` con `xn = a*x + (1 - a)*u;` y `function y = gd(x, u, k, a)` con `y = x;`, y `a = 0.5;` en el script de inicialización. Cada 1 ms: y = 0 en $t = 0$, 0.5 en 1 ms, 0.75 en 2 ms, 0.875 en 3 ms.",
+      "code": "K1 = constant(y=u, value=1)\nN2 = nlss(u1=u, y1=xd, nin=1, nout=1, x0=0, domain='discrete', Ts=1e-3, fn='fd', gn='gd', args='a')\nP2 = probe(u=xd, name='xd')"
+    }
+  ],
+  "seeAlso": [
+    "script",
+    "integrator",
+    "tf"
+  ],
+  "todo": []
+}

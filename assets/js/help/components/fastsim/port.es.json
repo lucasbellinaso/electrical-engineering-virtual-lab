@@ -1,0 +1,76 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "port",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Conexión de submodelo",
+  "summary": "Punto de conexión entre el diagrama interno de un submodelo y el bloque que lo representa en el modelo padre. Cada conexión se convierte en un pin de la instancia, con el nombre dado en «name»; «portKind» decide si el pin es eléctrico, mecánico, térmico, entrada de señal o salida de señal. No tiene ecuación: solo conecta redes.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica, mecánica o térmica (según portKind)",
+      "var": "nodo eléctrico (potencial), nodo mecánico rotacional (velocidad angular) o nodo térmico (temperatura)",
+      "unit": "V, rad/s o °C, según el tipo",
+      "text": "Aparece con portKind = e, m o th. La red interna conectada a p pasa a ser la misma red conectada al pin del mismo nombre de la instancia en el padre (las dos se convierten en un solo nodo). No hay fuente, carga ni medición en el camino: la tensión, la velocidad o la temperatura de ambos lados son iguales, y la corriente, el par o el flujo de calor pasan íntegros.",
+      "example": "p=vin (red interna vin)"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "real, entero, lógico o complejo; escalar o vector (lo que conecte el padre)",
+      "unit": "la de la señal conectada en el padre",
+      "text": "Aparece con portKind = in. Dentro del submodelo, y entrega a los bloques internos la señal que el padre conecta al pin de entrada de la instancia. En el símbolo de la instancia, este pin es una entrada (lado izquierdo por defecto).",
+      "example": "y=cmd (red interna cmd)"
+    },
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector",
+      "unit": "la de la señal interna",
+      "text": "Aparece con portKind = out. Recibe una señal de dentro del submodelo y la lleva al pin de salida de la instancia, que el padre puede conectar a otros bloques. En el símbolo de la instancia, este pin es una salida (lado derecho por defecto).",
+      "example": "u=med (red interna med)"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "name": {
+        "text": "Nombre del puerto: es el id del pin de la instancia en el padre y la etiqueta escrita junto a él. Debe empezar con letra y contener solo letras, dígitos y «_»; dos nombres iguales en el mismo submodelo no son válidos: la segunda conexión queda fuera de los pines de la instancia y se informa como problema del submodelo.",
+        "example": "vin"
+      },
+      "portKind": "«Tipo de conexión»: «Puerto eléctrico» (e), «Puerto mecánico rotacional» (m), «Puerto térmico» (th), «Señal de entrada» (in) o «Señal de salida» (out). Decide el pin de la conexión (p, y o u) y el tipo del pin en la instancia. Cambiar el tipo cambia el pin (el id pasa a ser p, y o u)."
+    },
+    "equations": [
+      {
+        "tex": "v_{\\text{pino}}^{\\text{pai}} = v_{p}^{\\text{interno}}, \\qquad \\sum i = 0 \\ \\text{(um só nó)}",
+        "text": "Puertos físicos (e, m, th): al armar el circuito (aplanamiento del modelo), la red del padre conectada al pin y la red interna conectada a p se unen en una sola. Lo mismo vale para velocidad y par (m) y para temperatura y flujo de calor (th)."
+      },
+      {
+        "tex": "y_{\\text{interno}}(t) = u_{\\text{pai}}(t), \\qquad y_{\\text{pai}}(t) = u_{\\text{interno}}(t)",
+        "text": "Puertos de señal: la entrada (in) copia hacia adentro la señal conectada al pin de la instancia; la salida (out) copia hacia afuera la señal conectada a u. No hay retardo ni muestreo: es la misma red de señal, con el mismo tipo, ancho y tasa."
+      }
+    ],
+    "notes": [
+      "Use la conexión solo dentro de un submodelo (Modelo › Submodelos, o «crear submodelo a partir de la selección»). El símbolo de la instancia se arma a partir de las conexiones: entradas de señal a la izquierda, salidas de señal a la derecha y puertos físicos alternando entre ambos lados, salvo cuando el diseño externo del submodelo define lado y orden.",
+      "En el modelo raíz (fuera de un submodelo) la conexión no conecta nada: un puerto in vale como constante 0, un puerto out solo recibe la señal, y un puerto físico es solo un nodo. La simulación siempre se hace desde el modelo raíz.",
+      "Pin de la instancia dejado sin cable: la red interna sigue existiendo, solo que no queda conectada a nada del lado de afuera. Una entrada de señal sin cable deja los bloques internos sin fuente, lo que la validación señala.",
+      "Los parámetros de la instancia son los parámetros del submodelo. El hijo no ve variables del padre que no hayan sido pasadas como parámetro.",
+      "En el modelo de texto las conexiones no se escriben como instancias en la netlist (el analizador rechaza `port(...)`): vienen del encabezado del submodelo y de la sección `ports`, con los tipos electrical, mechanical, thermal, input y output (e, m, th, in y out). Cada una se convierte en un componente `port` con id PORT_<nombre>.",
+      "Los tipos antiguos port_e, port_m, port_th, port_in y port_out se abren como esta conexión, con el portKind correspondiente y los mismos pines."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Filtro RC como submodelo",
+      "text": "Un submodelo `rc` con cuatro conexiones: entrada y salida eléctricas (portKind e), cmd de entrada de señal (in) y med de salida de señal (out). En texto, el encabezado es `model rc(entrada, saida, cmd, med)` y la sección `ports` tiene las líneas `electrical entrada, saida`, `input cmd` y `output med`; dentro, `R1 = resistor(p=entrada, n=saida, R=R)`, `C1 = capacitor(p=saida, n=0, C=C)` y `G1 = gain(u=cmd, y=med, K=2)`. En el padre, `X1 = rc(entrada=a, saida=b, cmd=c, med=m, R=2000)` conecta la fuente de 10 V en a; con C = 1 µF, la tensión en b llega a 6.32 V en 2 ms ($\\tau = RC = 2$ ms) y med vale el doble de cmd."
+    }
+  ],
+  "seeAlso": [
+    "label",
+    "probe"
+  ],
+  "todo": [
+    "Revisar en el navegador qué hace el editor con el cable cuando se cambia portKind (el pin cambia de id: p, y o u)."
+  ]
+}

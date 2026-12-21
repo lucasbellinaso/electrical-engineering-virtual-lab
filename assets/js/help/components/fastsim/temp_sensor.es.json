@@ -1,0 +1,66 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "temp_sensor",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Medidor de temperatura",
+  "summary": "Lee la temperatura de un nodo térmico, en °C, y la entrega como señal a bloques, controles y gráficos. Ideal: no intercambia calor con la red.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nodo térmico (temperatura)",
+      "unit": "°C",
+      "text": "Nodo medido. La lectura es la temperatura respecto a la referencia de 0 °C.",
+      "example": "p=j"
+    },
+    {
+      "id": "T",
+      "kind": "señal (salida)",
+      "var": "escalar real (ancho 1)",
+      "unit": "°C",
+      "text": "Temperatura del nodo p. También se graba en el Workspace con el id del medidor (por ejemplo `TS1`).",
+      "example": "T=tj"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T = T_p - T_0 = T_p, \\qquad P_{\\text{medidor}} = 0",
+      "text": "Lectura de la temperatura del nodo (la referencia $T_0$ es el nodo de 0 °C). No agrega ningún elemento a la red: es solo una salida de la red térmica."
+    },
+    {
+      "tex": "T(t) = T_p(t_m), \\quad t_m \\le t < t_m + h_T",
+      "text": "Retención entre actualizaciones: la red térmica avanza cada $h_T = N_T\\,\\Delta t$ y la lectura permanece fija hasta el siguiente paso térmico. En el instante inicial ya vale la temperatura inicial de la red."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "Cómo se resuelve la red térmica: es una red separada de la eléctrica, montada por el mismo código (temperatura en lugar de tensión, potencia en lugar de corriente). Los estados $\\mathbf{x}$ son las temperaturas de las capacitancias térmicas. La red avanza solo cada $N_T$ pasos eléctricos (`thermalDecimation` en los ajustes de la simulación; $\\Delta t$ es el paso `dt`), con discretización exacta por retenedor de orden cero (ZOH): las entradas $\\mathbf{u}_m$ (temperaturas impuestas y potencias inyectadas) permanecen constantes en el intervalo $h_T$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "La lectura es la del final del último paso térmico y se mantiene constante hasta el siguiente (la red térmica solo avanza cada `thermalDecimation` pasos eléctricos): un control que usa la señal ve escalones de duración $h_T$ y reacciona con hasta un paso térmico de retardo.",
+      "Con el acoplamiento predictivo, las fuentes físicas comandadas por esta lectura reciben una extrapolación lineal de las dos últimas actualizaciones; las señales grabadas y los bloques de control siguen viendo el valor retenido.",
+      "Para solo grabar la temperatura de un componente, la medida «T» de las propiedades (Temperatura ambiente, Resistencia y Capacitancia térmicas, Disipador) o la Sonda en un cable térmico hacen lo mismo sin colocar un medidor en el diagrama.",
+      "La temperatura de unión de un IGBT, MOSFET o diodo está en un nodo interno: use la opción «Medir temperatura de unión» (`<id>.Tj`) del componente."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Termostato on/off",
+      "text": "El relé enciende 50 W cuando $T < 59$ °C y apaga cuando $T > 61$ °C (error $60 - T$ con histéresis de ±1). Con `tStop` = 200 s, `dt` = 1 ms y `thermalDecimation` = 100, `TS1` oscila alrededor de 60 °C.",
+      "code": "K1 = constant(y=tset, value=60)\nTS1 = temp_sensor(p=j, T=tj)\nS1 = sum(u1=tset, u2=tj, y=err, signs='+-')\nRL1 = relay(u=err, y=pw, on=1, off=-1, yon=50, yoff=0)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nCT1 = thermal_capacitor(p=j, C=20, T0=25)\nRT1 = thermal_resistor(p=j, n=amb, R=1)\nAMB1 = ambient(p=amb, T=25)"
+    }
+  ],
+  "seeAlso": [
+    "heat_meter",
+    "heat_source",
+    "thermal_capacitor",
+    "voltmeter",
+    "probe"
+  ],
+  "todo": []
+}

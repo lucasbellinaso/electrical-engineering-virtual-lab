@@ -1,0 +1,75 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "from_file",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Lectura de archivo",
+  "summary": "Fuente de señal leída de una tabla de texto (CSV, TSV o columnas separadas por espacios): una muestra por línea, con o sin columna de tiempo. Entre muestras la salida se interpola linealmente o se mantiene en escalones. Úselo para reproducir mediciones, perfiles de carga o referencias grabadas.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "real; escalar (una columna de señal) o vector (varias columnas)",
+      "unit": "la de los datos del archivo",
+      "text": "Valor de la tabla en el instante actual. El ancho es el número de columnas de señal: todas las columnas, o todas menos la primera cuando es el tiempo. Con varias columnas, use demux o selector para separarlas.",
+      "example": "y=ref"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "file": {
+        "text": "«Archivo»: nombre del archivo elegido con el botón de propiedades, solo para identificación (aparece en el símbolo). La tabla leída queda guardada en el propio bloque; el archivo no se vuelve a leer en cada simulación. Para cambiar los datos, elija el archivo de nuevo.",
+        "example": "perfil.csv"
+      },
+      "fileData": "Tabla leída, guardada en el bloque (no aparece en el inspector). Formato interno: filas separadas por «;» y valores por espacios, por ejemplo `0 0;0.01 10;0.02 10`. También puede escribirse directamente en el modelo de texto.",
+      "timeColumn": "«La primera columna es el tiempo»: «Sí» lee la primera columna como el instante de cada fila, en segundos, estrictamente creciente (requiere al menos 2 columnas). «No» trata todas las columnas como señal, muestreada cada Ts a partir de $t = 0$.",
+      "Ts": {
+        "text": "«Período de muestreo» (s), solo sin columna de tiempo: la fila $k$ (contando desde 0) vale en el instante $k\\,T_s$. Debe ser mayor que cero.",
+        "example": "1e-3"
+      },
+      "interp": "«Entre muestras»: «Lineal (PWL)» une las muestras con rectas; «Escalones» mantiene cada muestra hasta la siguiente (retención de orden cero)."
+    },
+    "equations": [
+      {
+        "tex": "y(t) = r_k + \\frac{t - t_k}{t_{k+1} - t_k}\\,(r_{k+1} - r_k), \\qquad t_k \\le t < t_{k+1}",
+        "text": "Modo «Lineal (PWL)»: $t_k$ es el instante de la fila $k$ y $r_k$ su vector de valores; cada columna se interpola por separado."
+      },
+      {
+        "tex": "y(t) = r_k, \\qquad t_k \\le t < t_{k+1}",
+        "text": "Modo «Escalones»: en el propio instante $t_k$ la salida ya toma la nueva muestra."
+      },
+      {
+        "tex": "y(t) = r_0 \\ \\ (t < t_0), \\qquad y(t) = r_N \\ \\ (t \\ge t_N), \\qquad t_k = k\\,T_s \\ \\text{sem coluna de tempo}",
+        "text": "Fuera de la tabla no hay extrapolación: antes del primer instante vale la primera fila y después del último se mantiene la última fila."
+      }
+    ],
+    "notes": [
+      "Formato aceptado: una muestra por línea. Separadores: coma o espacios; si la línea tiene «;» o tabulación, esos pasan a ser los separadores y la coma pasa a ser coma decimal (hojas de cálculo en portugués o español). Las líneas vacías se ignoran.",
+      "Las líneas no numéricas al principio (encabezado, comentarios) se omiten; una línea no numérica en medio de los datos es un error. Todas las filas deben tener el mismo número de columnas.",
+      "El tiempo debe crecer en cada fila; un tiempo repetido o decreciente es un error, indicado con el número de fila.",
+      "Límite de unos 2 MB para la tabla guardada en el bloque. Para series largas, reduzca el número de filas (el simulador interpola entre ellas).",
+      "El bloque no tiene entradas y la salida se trata como señal continua, calculada solo en los instantes de la malla de pasos: en el modo «Escalones», una muestra que dura menos que dt puede no aparecer.",
+      "Sin tabla cargada la simulación se detiene con el error «ningún archivo cargado»."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Rampa y meseta con columna de tiempo",
+      "text": "Tabla con tres líneas (t, señal 1, señal 2): de 0 a 10 ms la primera señal sube de 0 a 10 y luego se queda en 10; la segunda va de 1 a 3. Con PWL, a 5 ms la salida es [5 1.5]; con «Escalones» sería [0 1].",
+      "code": "F1 = from_file(y=r, fileData='0 0 1;0.01 10 2;0.02 10 3', interp='pwl')\nP1 = probe(u=r, name='r')"
+    },
+    {
+      "title": "Muestras sin columna de tiempo",
+      "text": "Una columna con los valores 1, 2 y 3 cada 10 ms: con PWL, la salida vale 1.5 a 5 ms, 2 a 10 ms y se queda en 3 a partir de 20 ms.",
+      "code": "F2 = from_file(y=w, fileData='1;2;3', timeColumn='no', Ts=0.01)\nP2 = probe(u=w, name='w')"
+    }
+  ],
+  "seeAlso": [
+    "to_file",
+    "constant",
+    "demux"
+  ],
+  "todo": []
+}

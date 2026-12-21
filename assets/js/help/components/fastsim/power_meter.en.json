@@ -1,0 +1,262 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "power_meter",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Power meter (wattmeter)",
+  "summary": "Measures active, reactive and apparent power, power factor, cos φ, energy and RMS or average values of a voltage and a current, connected to the circuit as a wattmeter (current in series, voltage in parallel) or to two signals. One reading per window (200 ms by default); energy is integrated step by step. Educational use: it is not a class A or S instrument under IEC 61000-4-30.",
+  "ports": [
+    {
+      "id": "ip",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Current coil input, in series with the load: the measured current $i$ enters through ip and leaves through in (ideal ammeter, 0 V drop). Only with “Input” = Electrical.",
+      "example": "ip=a"
+    },
+    {
+      "id": "in",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Current coil output.",
+      "example": "in=b"
+    },
+    {
+      "id": "vp",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Positive terminal of the voltage coil, in parallel (ideal voltmeter): $v = v_{vp} - v_{vn}$.",
+      "example": "vp=b"
+    },
+    {
+      "id": "vn",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Negative terminal of the voltage coil.",
+      "example": "vn=0"
+    },
+    {
+      "id": "v",
+      "kind": "signal (input)",
+      "var": "real scalar",
+      "unit": "V",
+      "text": "Instantaneous voltage. Only with “Input” = Signals v and i (in place of the 4 electrical pins).",
+      "example": "v=vload"
+    },
+    {
+      "id": "i",
+      "kind": "signal (input)",
+      "var": "real scalar",
+      "unit": "A",
+      "text": "Instantaneous current, in the direction entering through the positive voltage terminal (load convention).",
+      "example": "i=iload"
+    },
+    {
+      "id": "P",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "W",
+      "text": "Active power: average of $v\\,i$ over the window. Positive when energy flows to the load.",
+      "example": "P=p"
+    },
+    {
+      "id": "Q",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "var",
+      "text": "Reactive power, according to “Q method”. AC only.",
+      "example": "Q=q"
+    },
+    {
+      "id": "S",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "VA",
+      "text": "Apparent power $V_{rms} I_{rms}$. AC only.",
+      "example": "S=s"
+    },
+    {
+      "id": "FP",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "dimensionless",
+      "text": "Power factor $P/S$, with all components. AC only.",
+      "example": "FP=fp"
+    },
+    {
+      "id": "cosphi",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "dimensionless",
+      "text": "Displacement factor $\\cos\\varphi_1 = P_1/S_1$, fundamental only. AC only.",
+      "example": "cosphi=cphi"
+    },
+    {
+      "id": "E",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "Wh, J or kWh («Unit» parameter)",
+      "text": "Net energy $E_0 + E^{+} - E^{-}$.",
+      "example": "E=e"
+    },
+    {
+      "id": "Ep",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "Wh, J or kWh",
+      "text": "Consumed energy $E^{+}$ (only the segments with $p > 0$). Pin off by default.",
+      "example": "Ep=econs"
+    },
+    {
+      "id": "Em",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "Wh, J or kWh",
+      "text": "Returned energy $E^{-}$, in magnitude (segments with $p < 0$). Pin off by default.",
+      "example": "Em=edev"
+    },
+    {
+      "id": "Vrms",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "V",
+      "text": "RMS voltage in the window. AC only; pin off by default.",
+      "example": "Vrms=vr"
+    },
+    {
+      "id": "Irms",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "A",
+      "text": "RMS current in the window. AC only; pin off by default.",
+      "example": "Irms=ir"
+    },
+    {
+      "id": "Vmean",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "V",
+      "text": "Average voltage in the window. DC only; pin off by default.",
+      "example": "Vmean=vm"
+    },
+    {
+      "id": "Imean",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "A",
+      "text": "Average current in the window. DC only; pin off by default.",
+      "example": "Imean=im"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "input": "Electrical: 4 pins, current in series (ip → in) and voltage in parallel (vp → vn), like a wattmeter; the model internally inserts an ideal ammeter and voltmeter, without changing the circuit. Signals v and i: the meter reads two signals already measured (for example outputs of sensors or of a script).",
+      "mode": "AC (default): P, Q, S, FP, cos φ, energy, Vrms and Irms, in windows of an integer number of cycles of f1. DC: only P, energy, Vmean and Imean; Q, S, FP, cos φ and harmonics do not exist.",
+      "f1": {
+        "text": "Fundamental frequency (Hz). Defines the window cycle and the fundamental used in P1, Q1, S1 and cos φ. It must be the actual grid frequency.",
+        "example": "50"
+      },
+      "cycles": {
+        "text": "Window in an integer number of cycles of f1. 0 = use “Window” in seconds.",
+        "example": "6"
+      },
+      "window": {
+        "text": "Window in seconds (0 = automatic). In AC, 0 gives 12 cycles at 60 Hz and 10 cycles at other frequencies (200 ms at 50 and 60 Hz); a value that does not give an integer number of cycles is rounded to the nearest integer, with a warning. In DC, 0 gives 0.2 s.",
+        "example": "0.1"
+      },
+      "method": "What the Q output shows. Q1 of IEEE 1459 (default): fundamental reactive power, signed. Budeanu: sum of $\\sum_h V_h I_h \\sin\\varphi_h$ up to hmax, signed. Fryze: non-active power $N = \\sqrt{S^2 - P^2}$, unsigned (≥ 0).",
+      "hmax": {
+        "text": "Maximum harmonic order of the analysis (1 to 200). Enters the Budeanu sum and the large-step warning ($\\Delta t > 1/(2\\,h_{max} f_1)$). P1, Q1 and cos φ use only the fundamental, and Vrms and Irms use the full signal.",
+        "example": "50"
+      },
+      "unit": "Unit of the energy outputs E, Ep and Em: Wh (default), J or kWh.",
+      "E0": {
+        "text": "Initial energy added to E, in the unit chosen in «Unit».",
+        "example": "0"
+      },
+      "econt": "Off (default): E, Ep and Em are updated at the end of each window, like the other outputs. On: updated at every step (continuous energy).",
+      "show_P": "Enables the active power P output pin.",
+      "show_Q": "Enables the reactive power Q output pin. AC only.",
+      "show_S": "Enables the apparent power S output pin. AC only.",
+      "show_FP": "Enables the power factor FP output pin (P/S). AC only.",
+      "show_cosphi": "Enables the cos φ output pin (displacement factor P1/S1). AC only.",
+      "show_E": "Enables the net energy E output pin.",
+      "show_Ep": "Enables the E+ output pin (consumed energy).",
+      "show_Em": "Enables the E− output pin (returned energy).",
+      "show_Vrms": "Enables the Vrms output pin. AC only.",
+      "show_Irms": "Enables the Irms output pin. AC only.",
+      "show_Vmean": "Enables the average voltage output pin. DC only.",
+      "show_Imean": "Enables the average current output pin. DC only.",
+      "domain": "Continuous | Discrete button bar, at the top of the properties. “Solid” (default): the block reads the input at each simulation step. “Discrete”: reads the input only at the instants $t_n = t_{off} + n\\,T_s$, like the calculation in a digital processor, and holds the reading between them; the outputs become discrete signals (point-by-point recording). Ts and the Inherit box appear only in Discrete.",
+      "Ts": {
+        "text": "Sampling period (s), only in the Discrete domain: v and i are read every Ts, and the windows, energy and powers use these samples (trapezoidal integrals between them). Use Ts much smaller than $1/(2\\,h_{max} f_1)$ so as not to lose harmonics. The Inherit box, to the right of the field, uses the period of the previous block: the field then shows, read-only, the inherited Ts, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs having different periods, the smallest applies.",
+        "example": "1e-4"
+      },
+      "offset": "Instant of the first sample in the Discrete domain, in [0, `Ts`) and a multiple of the step (events off). Does not appear in the inspector; default 0."
+    },
+    "equations": [
+      {
+        "tex": "p(t) = v(t)\\,i(t), \\qquad P = \\frac{1}{W}\\int_{t_e - W}^{t_e} v\\,i\\,dt, \\qquad \\int_{t_{k-1}}^{t_k} v\\,i\\,dt = h\\,\\frac{2v_{k-1}i_{k-1} + v_{k-1}i_k + v_k i_{k-1} + 2v_k i_k}{6}",
+        "text": "Load convention: $P > 0$ when the current enters through the positive voltage terminal (ip → in with $v = v_{vp} - v_{vn}$). $v$ and $i$ are linear between samples, so the integrals are exact for this approximation and $P$ is exact over whole cycles. $t_e$ is the end of the window."
+      },
+      {
+        "tex": "V_{rms} = \\sqrt{\\frac{1}{W}\\int v^2\\,dt}, \\quad I_{rms} = \\sqrt{\\frac{1}{W}\\int i^2\\,dt}, \\quad S = V_{rms} I_{rms}, \\quad FP = \\frac{P}{S}",
+        "text": "Total values in the window (include DC and all harmonics). FP is the true power factor."
+      },
+      {
+        "tex": "S_1 = V_1 I_1, \\quad P_1 = V_1 I_1 \\cos\\varphi_1, \\quad Q_1 = V_1 I_1 \\sin\\varphi_1, \\quad \\cos\\varphi = \\frac{P_1}{S_1}, \\quad \\varphi_1 = \\angle V_1 - \\angle I_1",
+        "text": "Fundamental: $V_1$ and $I_1$ (RMS) and the phases come from a coherent Fourier transform over the window (integer number of cycles, no leakage). Lagging current (inductive load): $\\varphi_1 > 0$ and $Q_1 > 0$. FP and cos φ coincide only with pure sinusoids."
+      },
+      {
+        "tex": "Q = \\begin{cases} Q_1, & \\text{IEEE 1459 (padrão)} \\\\ \\displaystyle\\sum_{h=1}^{h_{max}} V_h I_h \\sin\\varphi_h, & \\text{Budeanu} \\\\ N = \\sqrt{S^2 - P^2}, & \\text{Fryze} \\end{cases}",
+        "text": "Output Q according to “Q method”. $V_h$, $I_h$ and $\\varphi_h$ are the RMS value and phase shift of harmonic $h$."
+      },
+      {
+        "tex": "E = E_0 + k_u\\,(E^{+} - E^{-}), \\quad E^{+} = \\int \\max(p, 0)\\,dt, \\quad E^{-} = \\int \\max(-p, 0)\\,dt, \\quad k_u = \\begin{cases} 1, & \\text{J} \\\\ 1/3600, & \\text{Wh} \\\\ 1/(3{,}6\\times 10^{6}), & \\text{kWh} \\end{cases}",
+        "text": "Energy integrated at each step from $t = 0$, independent of the window, with $v$ and $i$ linear within the step (the step is split where $p$ changes sign). Ep $= k_u E^{+}$ and Em $= k_u E^{-}$."
+      },
+      {
+        "tex": "P = \\frac{1}{W}\\int v\\,i\\,dt, \\qquad V_{mean} = \\frac{1}{W}\\int v\\,dt, \\qquad I_{mean} = \\frac{1}{W}\\int i\\,dt \\qquad (\\text{CC})",
+        "text": "DC mode: window averages, with the same exact per-step integrals."
+      },
+      {
+        "tex": "W = \\begin{cases} \\text{cycles}/f_1, & \\text{cycles} > 0 \\\\ 12/f_1 \\ (60\\ \\text{Hz}) \\ \\text{ou} \\ 10/f_1, & \\text{window} = 0 \\\\ \\operatorname{round}(\\text{window}\\cdot f_1)/f_1, & \\text{window} > 0 \\end{cases} \\qquad t_e = m\\,W,\\ m = 1, 2, \\dots",
+        "text": "Window in AC (in DC: window, or 0.2 s). Windows are consecutive and non-overlapping, starting from $t = 0$; each reading appears at the end of its window and stays constant until the next. Before the first complete window the outputs are 0."
+      }
+    ],
+    "notes": [
+      "No direct feedthrough and one reading per window: the meter lags by one to two windows (200 to 400 ms by default). It is not suitable for fast control feedback; for that use the block “RMS / mean value” with a full cycle or a low-pass filter.",
+      "Every output, with or without a pin, is recorded as signal `<medidor>_<saída>` (WM1_P, WM1_Q, WM1_cosphi…) in the Workspace.",
+      "Accepts only scalar signals (one meter per phase).",
+      "When S or S1 is zero, FP or cos φ are undefined and the output is 0.",
+      "Warnings: simulation shorter than the window (no reading, outputs at 0); window in seconds rounded to integer cycles; step larger than $1/(2\\,h_{max} f_1)$ (high harmonics without resolution) or larger than a quarter of the window.",
+      "If f1 is not the actual frequency of the signal, the window does not contain whole cycles and P, Q and cos φ oscillate from one reading to the next.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Single-phase RL load",
+      "text": "220 V RMS (311 V peak) network at 60 Hz supplying R = 10 Ω in series with L = 20 mH. The current flows from a to b through the current coil, and the voltage is measured across the load (b to ground). In steady state ($|Z| \\approx 12{,}5\\ \\Omega$, $I \\approx 17{,}6$ A): P ≈ 3.08 kW, Q ≈ 2.32 kvar, cos φ ≈ 0.80; the first reading comes out at 200 ms.",
+      "code": "V1 = vsine(p=a, n=0, Vpk=311, f=60)\nWM1 = power_meter(ip=a, in=b, vp=b, vn=0, P=p, Q=q, S=s, FP=fp, cosphi=cphi, E=e, f1=60)\nR1 = resistor(p=b, n=c, R=10)\nL1 = inductor(p=c, n=0, L=20e-3)"
+    },
+    {
+      "title": "DC power from signals",
+      "text": "DC mode with signals: 48 V and 2 A give P = 96 W, and the energy comes out in joules.",
+      "code": "K1 = constant(y=v, value=48)\nK2 = constant(y=i, value=2)\nWM1 = power_meter(input='signals', v=v, i=i, mode='dc', P=p, E=e, unit='J')"
+    }
+  ],
+  "seeAlso": [
+    "rms_mean",
+    "voltmeter",
+    "ammeter"
+  ],
+  "todo": [
+    "Confirm whether an unconnected electrical pin is an error or only a warning: meter-expand.js records a warning and keeps the component, while docs/FAST-SIM.md refers to a validation error."
+  ]
+}

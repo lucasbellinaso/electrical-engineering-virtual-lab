@@ -1,0 +1,208 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "harmonic_meter",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Medidor de armónicos y THD",
+  "summary": "Espectro armónico de una señal, de una tensión o de una corriente, mediante transformada de Fourier coherente sobre un número entero de ciclos de f1 (200 ms por defecto: 10 ciclos a 50 Hz, 12 a 60 Hz). Entrega los vectores de módulo y fase de cada armónico, el THD, el TDD, los valores eficaces y el promedio. Una lectura por ventana. Uso didáctico: no es un instrumento clase A o S de IEC 61000-4-7/-30.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "escalar real (ancho 1)",
+      "unit": "la de la señal conectada (V, A…)",
+      "text": "Señal analizada. Existe con «Entrada» = señal u (predeterminado). Un vector produce un error de compilación: use un medidor por fase.",
+      "example": "u=va"
+    },
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Con «Entrada» = tensión: terminal positivo del voltímetro ideal interno ($u = v_p - v_n$). Con «Entrada» = corriente: entrada del amperímetro ideal interno en serie ($u$ = corriente de p a n, caída de 0 V).",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo del voltímetro, o salida del amperímetro en serie.",
+      "example": "n=0"
+    },
+    {
+      "id": "f1",
+      "kind": "señal (entrada)",
+      "var": "escalar real",
+      "unit": "Hz",
+      "text": "Solo con el «pin f1» conectado: frecuencia fundamental medida (por ejemplo la salida f de un PLL). Se lee al inicio de cada ventana; un valor no finito o ≤ 0 usa el f1 nominal.",
+      "example": "f1=fr"
+    },
+    {
+      "id": "mag",
+      "kind": "señal (salida)",
+      "var": "vector real de ancho hmax + 1",
+      "unit": "la de u (eficaz o de pico)",
+      "text": "Módulo de cada componente: índice 0 = CC ($|\\text{média}|$), índice $h$ = armónico $h$ (índice 1 = fundamental). Eficaz por defecto, de pico con «Escala» = pico. Pin conectado por defecto.",
+      "example": "mag=m (ancho 51 con hmax = 50)"
+    },
+    {
+      "id": "fase",
+      "kind": "señal (salida)",
+      "var": "vector real de ancho hmax + 1",
+      "unit": "° (grados)",
+      "text": "Fase de cada armónico respecto de la fundamental, en grados, en referencia coseno: $\\varphi_h - h\\,\\varphi_1$. Los índices 0 y 1 valen 0. Pin conectado por defecto.",
+      "example": "fase=ph"
+    },
+    {
+      "id": "thd",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "%",
+      "text": "Distorsión armónica total: THD-F (predeterminado) o THD total (parámetro «Método del THD»). Pin conectado por defecto.",
+      "example": "thd=thd (ex.: 5)"
+    },
+    {
+      "id": "tdd",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "%",
+      "text": "Distorsión de demanda total (IEEE 519): armónicos 2 a hmax en valor eficaz sobre IL. Sin IL > 0 vale 0 (con advertencia). Pin desconectado por defecto.",
+      "example": "tdd=tdd"
+    },
+    {
+      "id": "rms",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "la de u",
+      "text": "Valor eficaz total de la ventana, integrado en el tiempo (incluye CC, armónicos, interarmónicos y todo lo que supere hmax). Pin desconectado por defecto.",
+      "example": "rms=vr"
+    },
+    {
+      "id": "rms1",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "la de u",
+      "text": "Valor eficaz de la fundamental. Pin desconectado por defecto.",
+      "example": "rms1=v1"
+    },
+    {
+      "id": "dc",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "la de u",
+      "text": "Valor medio (componente CC) de la ventana, con signo. Pin desconectado por defecto.",
+      "example": "dc=vdc"
+    },
+    {
+      "id": "f1out",
+      "kind": "señal (salida)",
+      "var": "escalar real",
+      "unit": "Hz",
+      "text": "Frecuencia fundamental usada en la última ventana (f1 nominal o la leída en el pin f1). Pin desconectado por defecto.",
+      "example": "f1out=fu"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "input": "Señal u (predeterminado): analiza una señal del diagrama. Tensión: pines eléctricos p y n, leídos por un voltímetro ideal interno. Corriente: pines p y n en serie con la rama, leídos por un amperímetro ideal interno. Los medidores internos no alteran el circuito.",
+      "f1pin": "Activa el pin de entrada f1 (frecuencia proveniente de un PLL). La ventana pasa a durar N ciclos de la frecuencia leída al inicio de cada ventana; N viene del f1 nominal (cycles, window o el predeterminado). En el modelo de texto, con el pin activo `f1=` activa el pin y el f1 nominal va en `f1nom=`.",
+      "f1": {
+        "text": "Frecuencia fundamental (Hz). Con el «pin f1» conectado es solo la nominal: define N y se usa mientras el pin no traiga un valor válido. Debe ser la frecuencia real de la señal; si no lo es, la ventana no tiene ciclos enteros y hay fuga espectral.",
+        "example": "50"
+      },
+      "cycles": {
+        "text": "Ventana como número entero N de ciclos de f1. 0 = usar «Ventana» en segundos.",
+        "example": "10"
+      },
+      "window": {
+        "text": "Ventana en segundos (0 = automática: 12 ciclos a 60 Hz y 10 ciclos en las demás frecuencias; 200 ms a 50 y a 60 Hz). Un valor que no da un número entero de ciclos se redondea al entero más cercano (como mínimo 1), con advertencia.",
+        "example": "0.1"
+      },
+      "hmaxList": "Orden armónico máximo: 25, 33, 40, 50 (predeterminado) o personalizado (campo hmax). Define el ancho de los vectores mag y fase (hmax + 1) y los armónicos sumados en el THD-F y el TDD.",
+      "hmax": {
+        "text": "Orden máximo personalizado, entero de 1 a 200 (solo con hmaxList = personalizado).",
+        "example": "100"
+      },
+      "scale": "Escala de mag: eficaz (predeterminado) o pico. El índice 0 (CC) es la media del módulo en ambas escalas. THD y TDD no cambian.",
+      "thdmethod": "THD-F (predeterminado): armónicos 2 a hmax sobre la fundamental. THD total: valor eficaz total de la ventana (incluye interarmónicos, CC y lo que supera hmax) sobre la fundamental; siempre es ≥ THD-F y puede superar el 100 %.",
+      "IL": {
+        "text": "Corriente máxima de demanda de IEEE 519, en A eficaces, base del TDD. 0 = sin TDD (la salida tdd queda en 0).",
+        "example": "100"
+      },
+      "show_mag": "Conecta el pin de salida mag (vector de módulos).",
+      "show_fase": "Conecta el pin de salida fase (vector de fases, grados).",
+      "show_thd": "Conecta el pin de salida thd (%).",
+      "show_tdd": "Conecta el pin de salida tdd (%; requiere IL).",
+      "show_rms": "Conecta el pin de salida rms (eficaz total).",
+      "show_rms1": "Conecta el pin de salida rms1 (eficaz de la fundamental).",
+      "show_dc": "Conecta el pin de salida dc (media).",
+      "show_f1out": "Conecta el pin de salida f1out (frecuencia usada).",
+      "domain": "Barra de botones Continuo | Discreto, en la parte superior de las propiedades. «Continuo» (predeterminado): el bloque lee la entrada en cada paso de la simulación. «Discreto»: lee la entrada solo en los instantes $t_n = t_{off} + n\\,T_s$, como el cálculo en un procesador digital, y mantiene la lectura entre ellos; las salidas pasan a ser señales discretas (registro puntual). Ts y la casilla Heredar aparecen solo en Discreto.",
+      "Ts": {
+        "text": "Período de muestreo (s), solo en el dominio Discreto: la FFT de cada ventana usa las muestras tomadas cada Ts. Use Ts menor que $1/(2\\,h_{max} f_1)$; de lo contrario, los armónicos altos sufren aliasing (la advertencia de paso grande pasa a usar Ts). La casilla Heredar, a la derecha del campo, usa el período del bloque anterior: el campo pasa a mostrar, solo para lectura, el Ts heredado, y debajo de él $f_s$, $\\omega_s$ y el bloque de donde vino el período. Con varias entradas con períodos distintos vale el menor.",
+        "example": "1e-4"
+      },
+      "offset": "Instante de la primera muestra en el dominio Discreto, en [0, `Ts`) y múltiplo del paso (eventos desactivados). No aparece en el inspector; predeterminado 0."
+    },
+    "equations": [
+      {
+        "tex": "T_w = \\frac{N}{f_1}, \\qquad N = \\begin{cases} \\text{cycles}, & \\text{cycles} > 0 \\\\ 12 \\ (f_1 = 60\\ \\text{Hz}) \\ \\text{ou} \\ 10, & \\text{window} = 0 \\\\ \\operatorname{round}(\\text{window}\\cdot f_1), & \\text{window} > 0 \\end{cases}",
+        "text": "Duración de la ventana. Las ventanas son consecutivas, sin superposición, a partir de la primera muestra; cada lectura aparece al final de su ventana y se mantiene constante hasta la siguiente. Antes de la primera ventana todas las salidas valen 0. Con el «pin f1», $f_1$ es el valor leído al inicio de cada ventana."
+      },
+      {
+        "tex": "x_i = x\\!\\left(t_s + i\\,\\frac{T_1}{p}\\right), \\quad i = 0, \\dots, M - 1, \\qquad M = p\\,N, \\qquad p = \\max\\!\\left(\\left\\lceil \\frac{T_1}{\\Delta t_{min}} \\right\\rceil,\\ 4\\,(h_{max} + 1)\\right)",
+        "text": "Remuestreo uniforme por interpolación lineal de las muestras de la simulación ($T_1 = 1/f_1$, $t_s$ = inicio de la ventana, $\\Delta t_{min}$ = menor paso en la ventana). Vale para paso variable. $M$ se limita a $2^{20}$ puntos."
+      },
+      {
+        "tex": "X_h = \\frac{2}{M}\\sum_{i=0}^{M-1} x_i\\, e^{-j\\,2\\pi h i / p}, \\qquad A_h = |X_h|, \\quad \\varphi_h = \\arg X_h, \\qquad X_0 = \\frac{1}{M}\\sum_{i=0}^{M-1} x_i",
+        "text": "Transformada de Fourier coherente solo en las frecuencias $h f_1$, $h = 1, \\dots, h_{max}$: con un número entero de ciclos no hay fuga espectral. $A_h$ es la amplitud de pico de $A_h\\cos(h\\omega_1 t + \\varphi_h)$. No calcula las líneas entre armónicos (interarmónicos)."
+      },
+      {
+        "tex": "\\text{mag}_0 = |X_0|, \\qquad \\text{mag}_h = \\begin{cases} A_h/\\sqrt{2}, & \\text{scale} = \\text{rms} \\\\ A_h, & \\text{scale} = \\text{peak} \\end{cases}, \\qquad \\text{fase}_h = \\frac{180}{\\pi}\\,\\operatorname{wrap}_{(-\\pi,\\pi]}\\!\\big(\\varphi_h - h\\,\\varphi_1\\big)",
+        "text": "Salidas vectoriales. La fase respecto de la fundamental no depende del instante en que empieza la ventana. Si la fundamental es nula, las fases de los armónicos valen 0."
+      },
+      {
+        "tex": "\\text{THD-F} = 100\\,\\frac{\\sqrt{\\sum_{h=2}^{h_{max}} A_h^2}}{A_1}, \\qquad \\text{THD}_{total} = 100\\,\\frac{\\sqrt{X_{rms}^2 - X_1^2}}{X_1}",
+        "text": "THD en %. $X_1 = A_1/\\sqrt{2}$ es el eficaz de la fundamental y $X_{rms}$ el eficaz total de la ventana (abajo). El THD-F ignora todo lo que supera hmax, como la conmutación en alta frecuencia; el total lo incluye."
+      },
+      {
+        "tex": "X_{rms} = \\sqrt{\\frac{1}{T_w}\\int_{t_s}^{t_s + T_w} x^2\\,dt}, \\qquad \\text{TDD} = 100\\,\\frac{\\sqrt{\\sum_{h=2}^{h_{max}} I_h^2}}{I_L}",
+        "text": "Salida rms: integral exacta para $x$ lineal entre muestras (trapecio del cuadrado). TDD (IEEE 519): $I_h$ = eficaz del armónico $h$, $I_L$ = IL. Las demás salidas: rms1 $= A_1/\\sqrt{2}$, dc $= X_0$ y f1out $= f_1$ de la ventana."
+      }
+    ],
+    "notes": [
+      "Una lectura por ventana, sin paso directo: el valor de una ventana aparece al final de ella. Con 200 ms el medidor no sirve para realimentación rápida de control.",
+      "Si f1 no es la frecuencia real, la ventana no contiene ciclos enteros y la energía de la fundamental se filtra a los armónicos vecinos: el THD y el rms1 quedan erróneos. Con red de frecuencia variable, conecte el pin f1 a un PLL.",
+      "La fase de un armónico de módulo prácticamente nulo es ruido numérico: lea la fase solo donde mag es significativo.",
+      "Advertencia cuando el paso de la simulación es mayor que $1/(2\\,h_{max} f_1)$: los armónicos altos quedan sin resolución (aliasing). También hay advertencia para una simulación más corta que la ventana (salidas en 0) y para un paso mayor que 1/4 de la ventana.",
+      "Todas las salidas, con o sin pin, se graban como señales `<medidor>_<saída>` (HM1_thd, HM1_rms1…); los vectores mag y fase se graban con un elemento por índice.",
+      "Solo acepta señal escalar. Para las tres fases use tres medidores.",
+      "En el modelo de texto, con f1pin = true, `f1=` es el pin y el f1 nominal va en `f1nom=` (también aceptado con el pin desconectado), por ejemplo `harmonic_meter(u=v, f1=fr, f1pin=true, f1nom=50)`.",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Fundamental con 20 % de 5.º armónico",
+      "text": "100 V de pico a 60 Hz más 20 V a 300 Hz con fase de 30°. Después de la primera ventana (200 ms): THD ≈ 20 %, mag(1) ≈ 70.71, mag(5) ≈ 14.14 (eficaces), fase(5) ≈ 30° y rms ≈ 72.1.",
+      "code": "S1 = sine(y=u1, amp=100, f=60)\nS5 = sine(y=u5, amp=20, f=300, phase=30)\nSM = sum(u1=u1, u2=u5, y=u, signs='++')\nHM1 = harmonic_meter(u=u, mag=m, fase=ph, thd=thd, rms=vr, show_rms=true, f1=60, hmaxList='25')"
+    },
+    {
+      "title": "Tensión a 59 Hz, ventana guiada por un PLL",
+      "text": "La red está a 59 Hz con 5 % de 5.º armónico. El PLL monofásico estima f y el medidor usa ese valor en el pin f1: el THD queda cerca de 5 % y el eficaz de la fundamental cerca de 220 V. Con f1 fijo en 60 Hz (sin el pin) la ventana no tendría ciclos enteros y la misma señal daría THD ≈ 1.5 % y rms1 ≈ 204 V.",
+      "code": "V1 = vsine(p=a, n=0, Vpk=311, f=59)\nV5 = vsine(p=b, n=a, Vpk=15.55, f=295)\nR1 = resistor(p=b, n=0, R=10)\nVM = voltmeter(p=b, n=0, v=vb)\nPLL1 = pll(u=vb, f=fr, fases='1', fnat=5, f1=60)\nHM1 = harmonic_meter(input='voltage', p=b, n=0, f1pin=true, f1=fr, thd=thd, rms1=v1, show_rms1=true)"
+    }
+  ],
+  "seeAlso": [
+    "pll",
+    "power_split",
+    "power_meter",
+    "rms_mean",
+    "voltmeter",
+    "ammeter"
+  ],
+  "todo": []
+}

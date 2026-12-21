@@ -1,0 +1,131 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "dc_machine",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "DC machine",
+  "summary": "DC machine with constant excitation (permanent magnet or fixed independent field): R–L armature with back EMF $k\\,\\omega_m$ and its own mechanical shaft (J, B). It works as a motor or as a generator, depending on the direction of the power flow.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Positive armature terminal. The machine voltage is $v = v_a - v_b$ and the current $i$ is positive entering through a and leaving through b (motor convention: $v\\,i > 0$ is power entering the machine).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Negative armature terminal.",
+      "example": "b=0"
+    },
+    {
+      "id": "shaft",
+      "kind": "mechanical",
+      "var": "rotational mechanical node (angular velocity)",
+      "unit": "rad/s (the torque passing through the pin is in N·m)",
+      "text": "Shaft. The «potential» of the mechanical node is the mechanical angular velocity $\\omega_m$ relative to the stationary housing. The machine injects into this node the electromagnetic torque $T_e$ (positive accelerates in the positive direction); the machine's own inertia J and friction B are already connected between the shaft and the mechanical reference, so the pin may carry only the load (torque source, inertia, friction, speed meter, another machine).",
+      "example": "shaft=s"
+    },
+    {
+      "id": "<id>.w",
+      "kind": "signal (output)",
+      "var": "real scalar (automatic signal, no pin)",
+      "unit": "rad/s",
+      "text": "Mechanical speed of the shaft $\\omega_m$, recorded at every step of the mechanical network. It appears in the Workspace under the type «Automatic» (hidden until the Automatic box is checked) and, in the output script, as `<id>_w`.",
+      "example": "M1.w (in the output script: M1_w)"
+    },
+    {
+      "id": "<id>.Te",
+      "kind": "signal (output)",
+      "var": "real scalar (automatic signal, no pin)",
+      "unit": "N·m",
+      "text": "Electromagnetic torque $T_e$ at the end of the last electrical step (motor convention: positive accelerates the shaft in the positive direction). Workspace «Automatic»; in the output script, `<id>_Te`.",
+      "example": "M1.Te (in the output script: M1_Te)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v = R_a\\, i + L_a\\,\\frac{di}{dt} + e, \\qquad e = k\\,\\omega_m",
+      "text": "Armature circuit, built into the network as resistor $R_a$, inductor $L_a$ and voltage source $e$ in series, from a to b. $k$ is the machine constant (constant field flux) and $\\omega_m$ the shaft speed. The current starts at zero."
+    },
+    {
+      "tex": "T_e = k\\, i",
+      "text": "Electromagnetic torque, with the same constant $k$ (V·s/rad = N·m/A) and the current at the end of the electrical step. Thus the converted power is $e\\,i = T_e\\,\\omega_m$."
+    },
+    {
+      "tex": "v\\, i = R_a\\, i^2 + \\frac{d}{dt}\\left(\\frac{1}{2} L_a\\, i^2\\right) + T_e\\,\\omega_m",
+      "text": "Power balance that follows from the equations: the electrical input power goes to the copper, to the energy of the inductor and to the shaft. As a generator (shaft driven from outside), $T_e\\,\\omega_m < 0$ and the power leaves through the terminals."
+    },
+    {
+      "tex": "\\omega_m = \\frac{k\\,V - R_a\\, T_L}{k^2 + R_a\\, B}, \\qquad i = \\frac{B\\,\\omega_m + T_L}{k}",
+      "text": "Steady state with constant voltage $V$ and constant load torque $T_L$ (which brakes; it enters the shaft as $T_{ext} = -T_L$). Useful to check the example; it is not a separate equation of the model."
+    },
+    {
+      "tex": "J\\,\\frac{d\\omega_m}{dt} = T_e - B\\,\\omega_m + T_{ext}",
+      "text": "Shaft equation, solved in the mechanical network: J is a capacitor between the shaft and the mechanical reference (housing), B a resistance $1/B$ in parallel and $T_e$ a current source (torque) injecting into the shaft. $T_{ext}$ is the sum of the torques that the other elements connected to the shaft apply (a braking load enters with a negative sign, for example `shaft_torque` with $u < 0$)."
+    },
+    {
+      "tex": "\\bar T_e = \\frac{1}{N_m}\\sum_{j=1}^{N_m} T_e(t_{k+j}), \\qquad \\Delta t_m = N_m\\,\\Delta t, \\qquad e(t) = e\\big(x(t_k),\\ \\omega_m^{\\text{último}}\\big)\\ \\text{constante em}\\ [t_k,\\ t_k + \\Delta t]",
+      "text": "Coupling between domains (explicit mode, the default). The electrical part of the machine is an R–L branch in series with an internal voltage source (the back EMF) per phase; at each electrical step $\\Delta t$ these sources receive the value calculated with the state at the start of the step and with the last speed from the mechanical network, and remain constant during the step (one-step delay). The torque is calculated with the currents at the end of each electrical step, and the mechanical network advances every $N_m$ = “Mechanical decimation” (mechDecimation, default 10) steps with the average torque $\\bar T_e$; in that interval the speed seen by the electrical part is held. Each network is discretized exactly (ZOH) with its inputs held."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ra": {
+        "text": "Armature resistance (with brushes, if you want to include them). Greater than 0.",
+        "example": "0.5"
+      },
+      "La": {
+        "text": "Armature inductance. Greater than 0. The electrical time constant is $L_a/R_a$.",
+        "example": "5e-3"
+      },
+      "k": {
+        "text": "Machine constant, the same in both roles: back EMF $e = k\\,\\omega_m$ (V·s/rad) and torque $T_e = k\\,i$ (N·m/A). It already includes the field flux, which is fixed. Must be a finite number; negative reverses the direction of rotation.",
+        "example": "0.5"
+      },
+      "J": {
+        "text": "Rotor moment of inertia. Greater than 0 (it is the capacitor of the mechanical network).",
+        "example": "0.01"
+      },
+      "B": {
+        "text": "Viscous friction coefficient: loss torque $B\\,\\omega_m$. 0 = no friction.",
+        "example": "1e-3"
+      },
+      "w0": {
+        "text": "Initial shaft speed $\\omega_m(0)$ (initial condition of the inertia J). With w0 ≠ 0 the machine starts rotating and with back EMF $k\\,w_0$.",
+        "example": "100"
+      }
+    },
+    "notes": [
+      "Constant excitation: the field is not modeled (there is no field pin nor field weakening). To vary the flux, use another model or an equivalent armature voltage.",
+      "No brush drop, no commutation, no armature reaction and no saturation.",
+      "At compile time: Ra and La must be > 0, k finite and J > 0; otherwise the simulation stops with an error.",
+      "Unlike the three-phase machines, the armature has no numerical parallel resistance: a loose terminal leaves the inductor open-circuited and the simulation stops with «singular network» (FASTSIM_SINGULAR). Close the armature circuit (source, resistor or switch with finite Roff).",
+      "Delay between domains: the back EMF uses the mechanical network speed, updated only every “Mechanical decimation” (mechDecimation) electrical steps, and the torque enters the shaft as the average over that interval. In fast speed transients, reduce the mechanical decimation (1 = mechanical network at every step) and check convergence by decreasing dt.",
+      "With “Coupling between physical systems” = predictive trapezoidal (simulation physicalCoupling='predictive', experimental), the shaft receives the average of the torques at the start and at the end of each step, and the speed used in the EMF and in the rotor advance is extrapolated to the middle of the electrical step.",
+      "If another inertia is on the same shaft, the simulator adds to each inertia a small numerical series resistance $\\Delta t_m/J$ so that the loop of capacitors (inertias in parallel) does not become singular.",
+      "The machine has no measure option: for phase voltages and currents use voltmeters and ammeters on the wires; speed and torque are already available as automatic signals."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Start-up at no load and with load",
+      "text": "Armature at 24 V with an ammeter in series. With no load, the steady state is $\\omega_m \\approx 47{,}9$ rad/s and $i \\approx 0{,}096$ A (friction B only). With the 2 N·m load below, $\\omega_m \\approx 43{,}9$ rad/s and $i \\approx 4{,}09$ A, as the steady-state formula gives (tStop = 2 s, dt = 100 µs). To see the no-load start-up, delete the last two lines.",
+      "code": "V1 = vdc(p=v, n=0, V=24)\nA1 = ammeter(p=v, n=a, i=ia)\nM1 = dc_machine(a=a, b=0, shaft=s, Ra=0.5, La=5e-3, k=0.5, J=0.01, B=1e-3)\nTL = constant(y=tl, value=-2)\nQ1 = shaft_torque(p=s, u=tl, gain=1)"
+    }
+  ],
+  "seeAlso": [
+    "vdc",
+    "shaft_torque",
+    "inertia",
+    "induction_motor",
+    "pmsm"
+  ],
+  "todo": []
+}

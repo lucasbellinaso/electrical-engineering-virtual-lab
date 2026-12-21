@@ -1,0 +1,121 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "ss",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Espacio de estados",
+  "summary": "Sistema lineal MIMO dado por las matrices $A$, $B$, $C$, $D$ y el estado inicial $x_0$, en tres dominios: continuo (discretizado exactamente por el motor con el paso de simulación), continuo discretizado (convertido a $z$ con período `Ts` y método `dmethod`) y discreto (matrices ya en $z$).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real escalar o vector de ancho $m$ ($m$ = número de columnas de $B$); complejo aceptado",
+      "unit": "la de la señal conectada",
+      "text": "Entrada $u$. El ancho de la señal conectada debe ser igual al número de columnas de $B$; si no, la compilación da error («B tiene m columnas pero la entrada tiene ancho …»). Con señal compleja, las partes real e imaginaria pasan por dos copias independientes del sistema (las matrices son reales).",
+      "example": "u=v (m = 1) o u=uab, con uab procedente de un mux de 2 señales (m = 2)"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "real (o complejo, si lo es u) escalar o vector de ancho $p$ ($p$ = número de filas de $C$)",
+      "unit": "definida por $C$ y $D$ (p. ej.: V si el estado es tensión y $C$ es adimensional)",
+      "text": "Salida $y = Cx + Du$. Con $p > 1$ sale un vector; separe los elementos con un demux.",
+      "example": "y=x1 (p = 1) o y=xv (p = 2)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\dot x(t) = A\\,x(t) + B\\,u(t), \\qquad y(t) = C\\,x(t) + D\\,u(t), \\qquad x(0) = x_0",
+      "text": "Modelo continuo. Dimensiones: $A$ es $n\\times n$, $B$ es $n\\times m$, $C$ es $p\\times n$, $D$ es $p\\times m$ y $x_0$ tiene $n$ elementos. $n$ es el orden (número de estados), $m$ el ancho de la entrada y $p$ el de la salida."
+    },
+    {
+      "tex": "\\text{matriz} = [a_{11}\\ a_{12};\\ a_{21}\\ a_{22}], \\qquad D = 0 \\ \\Rightarrow\\ D = 0_{p\\times m}, \\qquad x_0 \\ \\text{escalar} \\Rightarrow x_0\\,\\mathbf{1}_n",
+      "text": "Las matrices usan la sintaxis de EEVL Scripts (`;` separa filas). `D = 0` se toma como matriz nula $p\\times m$; un escalar $D$ distinto de cero solo se acepta con $p = m = 1$. Un escalar $x_0$ se repite en los $n$ estados. Un escalar $A$, $B$ o $C$ es siempre $1\\times 1$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "domain": "Se elige en la barra de botones Continuo | Discretizado | Discreto, en la parte superior de las propiedades; el Ts y la casilla Heredar aparecen solo en Discretizado y Discreto. «Continuo»: el modelo en $s$, que el motor discretiza exactamente (ZOH) con el paso de simulación. «Discretizado»: usted escribe el modelo continuo y el bloque funciona en tiempo discreto: convierte a $z$ con período `Ts` mediante el método `dmethod`. «Discreto»: $A$, $B$, $C$, $D$ ya son las matrices en $z$. Cambiar el dominio no convierte las matrices.",
+      "A": {
+        "text": "Matriz de estado $n\\times n$ (cuadrada). Define el orden $n$. Acepta expresiones con variables del script de inicialización.",
+        "example": "[0 1; -wn^2 -2*zeta*wn]"
+      },
+      "B": {
+        "text": "Matriz de entrada $n\\times m$: una fila por estado, una columna por elemento de la entrada.",
+        "example": "[0; 1]"
+      },
+      "C": {
+        "text": "Matriz de salida $p\\times n$: una fila por elemento de la salida.",
+        "example": "[1 0]"
+      },
+      "D": {
+        "text": "Matriz de transmisión directa $p\\times m$. `0` = matriz nula (sin paso directo). Con $D \\ne 0$ el bloque tiene paso directo y no rompe lazos algebraicos.",
+        "example": "0"
+      },
+      "x0": {
+        "text": "Estado inicial ($n$ elementos, o escalar repetido). En el dominio discretizado es el estado de la realización discreta (igual al continuo en ZOH y Euler; en Tustin y prewarp la realización difiere por una transformación lineal).",
+        "example": "[0; 0]"
+      },
+      "Ts": {
+        "text": "Período de muestreo en los dominios Discretizado y Discreto, en segundos; múltiplo entero del paso de simulación (eventos desactivados). El inspector muestra $f_s$ y $\\omega_s$ debajo del campo. La casilla Heredar, a la derecha del campo, usa el período del bloque anterior: el campo pasa a mostrar, solo de lectura, el Ts heredado, y debajo $f_s$, $\\omega_s$ y el bloque de donde proviene el período. Con varias entradas de períodos distintos vale el menor.",
+        "example": "1e-4"
+      },
+      "offset": "Instante de la primera muestra, en [0, `Ts`) y múltiplo del paso (eventos desactivados). No aparece en el inspector (solo `zoh` y `sampler` muestran el campo); los modelos que ya lo tienen simulan igual. Por defecto 0.",
+      "dmethod": "Solo en el dominio discretizado: método de conversión a $z$ — Tustin (predeterminado), ZOH, Euler, Tustin con prewarp o matched (este solo para sistemas SISO). Vea las ecuaciones.",
+      "wc": {
+        "text": "Frecuencia de prewarp $\\omega_c$, en rad/s, solo con el método prewarp; $0 < \\omega_c < \\pi/T_s$.",
+        "example": "2*pi*1e3"
+      },
+      "cols": "Ancho del bloque en el dibujo, en celdas de 20 px (4 a 20; predeterminado 8); solo dibujo, para que las matrices quepan en el símbolo.",
+      "rows": "Alto del bloque en el dibujo, en celdas de 20 px (2 a 12; predeterminado 3); solo dibujo."
+    },
+    "equations": [
+      {
+        "tex": "x_{k+1} = e^{A\\Delta t}\\,x_k + \\left(\\int_0^{\\Delta t} e^{A\\tau}\\,d\\tau\\right) B\\,u_k, \\qquad y_k = C\\,x_k + D\\,u_k",
+        "text": "Dominio continuo: el motor usa la discretización ZOH exacta con el paso $\\Delta t$ de la simulación (exponencial de matriz), calculada una vez al inicio. Es exacta cuando la entrada se mantiene constante durante el paso. Con paso variable (eventos activados), las matrices se recalculan para el paso usado. La opción Simulación › Integración no se aplica a este bloque."
+      },
+      {
+        "tex": "x[k+1] = A\\,x[k] + B\\,u[k], \\qquad y[k] = C\\,x[k] + D\\,u[k], \\qquad t_k = t_{off} + k\\,T_s",
+        "text": "Dominio discreto: se calcula solo en los instantes de muestreo $t_k$ y se mantiene entre ellos (la salida es una señal discreta). Antes de la primera muestra la salida vale 0."
+      },
+      {
+        "tex": "\\text{ZOH: } A_d = e^{A T_s},\\ B_d = \\int_0^{T_s} e^{A\\tau}d\\tau\\,B,\\ C_d = C,\\ D_d = D \\qquad \\text{Euler: } A_d = I + A T_s,\\ B_d = B\\,T_s,\\ C_d = C,\\ D_d = D",
+        "text": "Dominio discretizado, métodos ZOH (exacto para una entrada mantenida durante el período) y Euler progresivo. Tras la conversión, el bloque se comporta como el discreto anterior, con $A_d$, $B_d$, $C_d$, $D_d$."
+      },
+      {
+        "tex": "P = \\left(I - A\\tfrac{h}{2}\\right)^{-1}: \\quad A_d = \\left(I + A\\tfrac{h}{2}\\right)P,\\ \\ B_d = h\\,P B,\\ \\ C_d = C P,\\ \\ D_d = D + \\tfrac{h}{2}\\,C P B, \\qquad h = \\begin{cases} T_s & \\text{Tustin} \\\\ T_s\\,\\dfrac{\\tan(\\omega_c T_s/2)}{\\omega_c T_s/2} & \\text{prewarp} \\end{cases}",
+        "text": "Tustin y Tustin con prewarp (rutinas de discretización de EEVL Scripts). Fallan si $I - A h/2$ es singular. Observe que Tustin crea paso directo ($D_d \\ne 0$) incluso con $D = 0$. Matched mapea polos y ceros mediante $z = e^{sT_s}$ y solo vale para sistemas SISO."
+      }
+    ],
+    "notes": [
+      "Paso directo solo cuando $D$ (o $D_d$) tiene algún elemento no nulo. Con $D = 0$ el bloque rompe lazos algebraicos; con $D \\ne 0$, en un lazo formado solo por bloques de paso directo, la compilación rechaza el lazo algebraico.",
+      "Cuando la salida alimenta un PWM o un comparador con eventos de conmutación, el motor la extrapola linealmente dentro del paso para hallar el instante del cruce.",
+      "Errores de modelo: $A$ no cuadrada, $B$ sin $n$ filas, $C$ sin $n$ columnas, $D$ con tamaño distinto de $p\\times m$, $x_0$ con tamaño distinto de $n$ (y no escalar), o algún valor no finito.",
+      "Una señal discreta que entra en un `ss` continuo sin bloque ZOH permanece retenida entre muestras, pero la compilación avisa (D/A implícito).",
+      "En el modelo de texto y en la netlist, el dominio continuo es el tipo `ss` y el discreto es `dss` (con `Ts`). Para una función de transferencia SISO, el bloque `tf` es más directo; use `ss` para MIMO o para dar un estado inicial.",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Masa–resorte–amortiguador (2.º orden)",
+      "text": "$\\ddot x + 2\\dot x + 100x = 100u$ con $x_1 = x$, $x_2 = \\dot x$: escalón unitario, $\\omega_n = 10$ rad/s y $\\zeta = 0{,}1$. La salida oscila con envolvente $e^{-t}$ y se asienta en 1 en unos segundos.",
+      "code": "S1 = step(y=u, t0=0, before=0, after=1)\nSS1 = ss(u=u, y=y, A=[0 1; -100 -2], B=[0; 1], C=[100 0], D=0)\nP1 = probe(u=y, name='y')"
+    },
+    {
+      "title": "Sistema discreto de 1.er orden",
+      "text": "$x[k+1] = 0{,}9\\,x[k] + u[k]$, $y = 0{,}1\\,x$ cada 1 ms (tipo `dss` en el texto): respuesta al escalón 0.1; 0.19; 0.271; … tendiendo a 1.",
+      "code": "S1 = step(y=u, t0=0, before=0, after=1)\nSS2 = dss(u=u, y=yd, A=[0.9], B=[1], C=[0.1], D=0, Ts=1e-3)\nP1 = probe(u=yd, name='yd')"
+    }
+  ],
+  "seeAlso": [
+    "tf",
+    "integrator",
+    "zoh",
+    "demux",
+    "mux"
+  ],
+  "todo": []
+}

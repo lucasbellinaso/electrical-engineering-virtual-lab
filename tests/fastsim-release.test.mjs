@@ -2,7 +2,7 @@
 // translations and the pieces the real-browser release checks (scripts/check-fastsim-*-browser.mjs) depend on.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { EXAMPLES } from '../experiments/fast-sim/examples.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -45,6 +45,7 @@ test('pacote offline: o FastSim é um simulador do catálogo (um só pacote), co
     assert.ok(files.has(f), f);
   for (const ex of EXAMPLES) assert.ok(files.has(`experiments/fast-sim/${ex.path}`), ex.path);
   assert.ok([...files].some((f) => f.startsWith('assets/vendor/wcc/')), 'compilador C (WASM)');
+  for (const f of ['index.js', 'wasi.js', 'fd.js', 'fs_mem.js', 'wasi_defs.js']) assert.ok(files.has(`assets/vendor/browser-wasi-shim/${f}`), `shim WASI do compilador C: ${f}`);
 });
 
 test('página: noindex e identificação experimental mantidas; nome do produto escrito FastSim em todo texto de interface', () => {
@@ -70,4 +71,29 @@ test('a simulação não depende de uma sonda HEAD ao Worker: o service worker o
   const app = read('experiments/fast-sim/app.js');
   assert.doesNotMatch(app, /method: 'HEAD'/);
   assert.match(read('service-worker.js'), /request\.method!=='GET'/);
+});
+
+test('ajuda dos componentes e tutoriais em en e es: mesma estrutura do português, equações e código idênticos', () => {
+  const math = /\$\$[^$]+\$\$|\$[^$]+\$|`[^`]*`/g;
+  const leaves = (o, p, out) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) leaves(v, [...p, k], out); else out.set(p.join('.'), o); return out; };
+  const noComments = (s) => s.split('\n').map((l) => l.split('%')[0]).join('\n');
+  for (const dir of ['assets/js/help/components/fastsim/', 'assets/js/help/tutorials/fastsim/']) {
+    const pages = readdirSync(new URL(`../${dir}`, import.meta.url)).filter((f) => f.endsWith('.pt-BR.json'));
+    assert.ok(pages.length >= 5);
+    for (const f of pages) {
+      const pt = leaves(json(dir + f), [], new Map());
+      for (const l of ['en', 'es']) {
+        const name = dir + f.replace('.pt-BR.', `.${l}.`), tr = leaves(json(name), [], new Map());
+        assert.deepEqual([...tr.keys()], [...pt.keys()], name);
+        for (const [k, a] of pt) {
+          const b = tr.get(k), key = k.split('.').at(-1);
+          if (k === 'lang') assert.equal(b, l, name);
+          else if (['tex', 'id', 'type'].includes(key)) assert.equal(b, a, `${name} ${k}`);
+          else if (key === 'code') assert.equal(noComments(b), noComments(a), `${name} ${k}`);
+          else if (typeof a === 'string') assert.deepEqual((b.match(math) ?? []).sort(), (a.match(math) ?? []).sort(), `${name} ${k}`);
+          else assert.equal(b, a, `${name} ${k}`);
+        }
+      }
+    }
+  }
 });

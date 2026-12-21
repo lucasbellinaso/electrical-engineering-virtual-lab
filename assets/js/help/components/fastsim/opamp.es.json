@@ -1,0 +1,112 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "opamp",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Amplificador operacional (Op-amp)",
+  "summary": "Amplificador de tensión con entradas + (p) y − (n) y salida o referida a tierra. Nivel 1: ganancia de 10⁶ sin polo; nivel 2: ganancia en lazo abierto, un polo por el producto ganancia-ancho de banda y resistencia de salida. No satura en las alimentaciones.",
+  "selector": {
+    "kind": "param",
+    "key": "level",
+    "note": "Parámetro «Nivel del modelo» (1 · Ideal, predeterminado, o 2 · Básico)."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Entrada no inversora (+). No absorbe corriente (impedancia de entrada infinita): el op-amp solo lee la tensión del nodo.",
+      "example": "p=0 (tierra) o p=vin"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Entrada inversora (−). También sin corriente de entrada. La tensión diferencial es $v_d = v_p - v_n$.",
+      "example": "n=m"
+    },
+    {
+      "id": "o",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Salida: una fuente de tensión controlada entre el nodo o y tierra (nodo 0), sin pines de alimentación. El circuito necesita tener el nodo de tierra.",
+      "example": "o=vout"
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "opamp",
+      "label": "Nivel 1 · Ideal",
+      "summary": "Fuente de tensión controlada por tensión (VCVS) con ganancia fija de $10^6$, sin polo y sin resistencia de salida. Los campos del nivel 2 quedan ocultos y se ignoran.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "v_o = A\\,(v_p - v_n), \\qquad A = 10^{6}",
+          "text": "Ecuación algebraica (sin estado) en la MNA. Con realimentación negativa, $v_p - v_n = v_o/10^6 \\approx 0$ (el cortocircuito virtual) y el circuito externo fijan la ganancia, por ejemplo $-R_2/R_1$ en el inversor."
+        }
+      ],
+      "notes": [
+        "Sin polo, la respuesta es instantánea a cualquier frecuencia: adecuado para circuitos con realimentación negativa; en lazo abierto o con realimentación positiva la salida alcanza valores enormes (no hay saturación)."
+      ]
+    },
+    "basic": {
+      "type": "opamp",
+      "label": "Nivel 2 · Básico",
+      "summary": "Ganancia en lazo abierto $A_{ol}$ con un polo dominante en $GBW/A_{ol}$ y resistencia de salida $R_{out}$.",
+      "params": {
+        "gain": {
+          "text": "Ganancia en lazo abierto $A_{ol}$ (en CC); debe ser mayor que cero.",
+          "example": "1e5"
+        },
+        "gbw": {
+          "text": "Producto ganancia-ancho de banda, en Hz: frecuencia a la que la ganancia en lazo abierto cae a 1. El polo queda en $GBW/A_{ol}$; debe ser mayor que cero.",
+          "example": "1e6"
+        },
+        "rout": {
+          "text": "Resistencia de salida en lazo abierto, en serie con la salida (≥ 0; 0 = salida ideal).",
+          "example": "50"
+        }
+      },
+      "equations": [
+        {
+          "tex": "V_o(s) = \\frac{A_{ol}}{1 + s/\\omega_p}\\,\\big(V_p(s) - V_n(s)\\big) - R_{out}\\,I_o(s), \\qquad \\omega_p = \\frac{2\\pi\\,GBW}{A_{ol}}",
+          "text": "Modelo de un polo: $I_o$ es la corriente que sale del pin o hacia la carga. Con realimentación, el ancho de banda en lazo cerrado de un amplificador de ganancia $G$ queda cerca de $GBW/G$."
+        },
+        {
+          "tex": "\\tau\\,\\frac{dv_q}{dt} + v_q = A_{ol}\\,(v_p - v_n), \\qquad \\tau = R\\,C = 1\\,\\Omega \\cdot \\frac{A_{ol}}{2\\pi\\,GBW}, \\qquad v_o = v_q - R_{out}\\,i_o",
+          "text": "Cómo el motor arma el modelo en la red: una VCVS de ganancia $A_{ol}$, un filtro RC interno ($R = 1\\,\\Omega$, $C = A_{ol}/(2\\pi\\,GBW)$, tensión inicial 0) que crea el polo, un seguidor de ganancia 1 y $R_{out}$ en serie con la salida (sin $R_{out}$ cuando esta es 0). El capacitor interno es un estado de la red, discretizado como los demás."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Amplificador inversor de ganancia −10",
+          "text": "Entrada de 0.1 V de pico a 1 kHz; con GBW = 1 MHz el ancho de banda en lazo cerrado queda cerca de 90 kHz, así que a 1 kHz la ganancia es prácticamente −10.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=0.1, f=1e3)\nR1 = resistor(p=a, n=m, R=1e3)\nR2 = resistor(p=m, n=o, R=10e3)\nOA1 = opamp(p=0, n=m, o=o, level='basic', gain=1e5, gbw=1e6, rout=50)\nRL = resistor(p=o, n=0, R=1e3, measure='v')"
+        }
+      ],
+      "notes": [
+        "gain y gbw deben ser mayores que cero y rout ≥ 0; si no, la compilación se detiene con un error."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "level": "Nivel del modelo: 1 = ideal (predeterminado: ganancia 10⁶ sin polo ni resistencia de salida), 2 = básico (gain, gbw y rout)."
+    },
+    "notes": [
+      "No hay saturación en las alimentaciones (la salida no se limita a ±Vcc), ni slew rate, tensión de offset, corrientes de polarización, impedancia de entrada finita ni rechazo de modo común finito.",
+      "Para comparar señales (comparador), use el bloque compare en el dominio de señales en lugar del op-amp en lazo abierto.",
+      "La salida se refiere al nodo 0 (tierra): los pines de alimentación del símbolo real no existen aquí."
+    ]
+  },
+  "seeAlso": [
+    "vcontrolled",
+    "resistor",
+    "capacitor"
+  ],
+  "todo": []
+}

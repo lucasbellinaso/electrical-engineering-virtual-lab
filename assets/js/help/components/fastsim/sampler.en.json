@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sampler",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Sampler",
+  "summary": "Converts a signal into a discrete signal of period `Ts`: it reads the input at the instants $t_{off} + n\\,T_s$ and only these values exist at the output (recorded and drawn as points). It is the continuous → discrete interface (ideal A/D converter, without quantization) or between different rates.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector (width N)",
+      "unit": "that of the connected signal",
+      "text": "Signal to sample, continuous or discrete.",
+      "example": "u=v"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "same type and width as u; discrete signal",
+      "unit": "same as u",
+      "text": "Samples of $u$ at the instants $t_n$. Between samples the engine holds the last value (this is what the continuous part sees), but the record and the graphs show only the points.",
+      "example": "y=vs"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y[n] = u(t_n), \\qquad t_n = t_{off} + n\\,T_s, \\quad n = 0, 1, 2, \\dots",
+      "text": "Ideal sampling. It has direct feedthrough: at the sampling instant the output is already the input at that same instant. Before the first sample ($t < t_{off}$) the held value is 0."
+    },
+    {
+      "tex": "y_k = \\begin{cases} u_k, & k \\ge k_0 \\ \\text{e} \\ (k - k_0) \\bmod N = 0 \\\\ y_{k-1}, & \\text{caso contrário} \\end{cases} \\qquad N = \\frac{T_s}{\\Delta t}, \\quad k_0 = \\frac{t_{off}}{\\Delta t}",
+      "text": "How the engine executes on the fixed grid (events off): $N$ and $k_0$ must be integers. It is the same calculation as `zoh`; the difference lies only in the nature of the output signal (discrete here, staircase-continuous in `zoh`)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Sampling period, in seconds: number or expression with variables of the initialization script (e.g. `1/fs`). The inspector shows $f_s = 1/T_s$ and $\\omega_s = 2\\pi/T_s$ below the field when Ts is a constant expression. It is the only rate field: `fs` and `ws` of older models are ignored.",
+        "example": "1e-3"
+      },
+      "offset": {
+        "text": "Instant of the 1st sample, in seconds, in the interval $[0, T_s)$. Used to offset the sampling (for example, in the middle of the PWM pulse).",
+        "example": "5e-5"
+      }
+    },
+    "equations": [],
+    "notes": [
+      "Events off: Ts and offset must be integer multiples of the step $\\Delta t$; if the input is already discrete, the sampler's Ts must be an integer multiple (≥ 1) of the input's Ts. Otherwise compilation gives an error.",
+      "Events on (“Source, PWM and clock events” on the clock): Ts and offset may fall off the grid; the engine cuts the step at the sampling instants and the sampler reads the most recent value of the input, even with a fractional ratio between rates.",
+      "The discrete output that enters a continuous block with state (tf, ss, integrator), a controlled source or a switch remains held, but compilation warns (implicit D/A). For an explicit staircase D/A, use the `zoh`.",
+      "Stateless blocks connected after the sampler (gain, sum, comparator…) inherit the rate and also give discrete signals.",
+      "In the record, a discrete signal `x` comes with its instants in `x_t` (e.g. `stem(x_t, x)` in the output script)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Sinusoid sampled at 1 kHz",
+      "text": "The output vs has 21 points in 20 ms (one every 1 ms), drawn as points.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nAM1 = sampler(u=v, y=vs, Ts=1e-3)\nP1 = probe(u=vs, name='vs')"
+    },
+    {
+      "title": "Offset sampling",
+      "text": "Two samplers of the same signal, the second half a period later (offset 0.5 ms).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nAM1 = sampler(u=v, y=va, Ts=1e-3)\nAM2 = sampler(u=v, y=vb, Ts=1e-3, offset=5e-4)"
+    }
+  ],
+  "seeAlso": [
+    "zoh",
+    "delay",
+    "quantizer",
+    "circbuf"
+  ],
+  "todo": []
+}

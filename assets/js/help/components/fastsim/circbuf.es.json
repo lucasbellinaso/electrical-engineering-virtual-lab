@@ -1,0 +1,84 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "circbuf",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Búfer circular",
+  "summary": "Guarda las últimas $B$ muestras de una señal escalar y las entrega como un vector, **la más reciente primero**: $y = [\\,u[n],\\ u[n-1],\\ \\dots,\\ u[n-B+1]\\,]$. Útil para promedios móviles, filtros FIR en script, ventanas de FFT y detección de patrones.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "escalar real (solo se lee el primer elemento de un vector; no se acepta complejo)",
+      "unit": "la de la señal conectada",
+      "text": "Señal muestreada cada `Ts`. La muestra del mismo instante ya entra en la salida (paso directo).",
+      "example": "u=i"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "vector real de ancho $B$ (= `size`); señal discreta",
+      "unit": "la de u",
+      "text": "Elemento 1 = muestra actual, elemento 2 = muestra anterior, …, elemento $B$ = la más antigua. Las posiciones aún sin muestra valen `x0`. Retenido entre muestras.",
+      "example": "y=janela"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_j[n] = \\begin{cases} u[n-j+1], & n - j + 1 \\ge 0 \\\\ x_0, & \\text{caso contrário} \\end{cases} \\qquad j = 1, \\dots, B, \\qquad t_n = t_{off} + n\\,T_s",
+      "text": "Índice $j$ a partir de 1 (como en EEVL Scripts): $y_1 = u[n]$ es la muestra actual y $y_B = u[n-B+1]$ la más antigua. Antes de la primera muestra, todo el vector vale $x_0$."
+    },
+    {
+      "tex": "\\text{em } t_n:\\quad y_1 \\leftarrow u(t_n),\\quad y_j \\leftarrow r[(h - j + 1) \\bmod B]\\ \\ (j \\ge 2); \\qquad \\text{depois: } r[h] \\leftarrow u(t_n),\\ \\ h \\leftarrow (h+1) \\bmod B",
+      "text": "Implementación con cola circular $r$ de $B$ posiciones (llenada con $x_0$) e índice de escritura $h$ de la próxima escritura: la salida se arma con la muestra actual y las $B-1$ anteriores, y solo después la muestra actual se escribe en la cola."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Periodo de muestreo, en segundos: número o expresión con variables del script de inicialización (ej.: `1/fs`). El inspector muestra $f_s = 1/T_s$ y $\\omega_s = 2\\pi/T_s$ debajo del campo cuando Ts es una expresión constante. Debe ser un múltiplo entero del paso de simulación (eventos desactivados). La casilla Heredar, a la derecha del campo, usa el periodo del bloque anterior: el campo pasa a mostrar, solo de lectura, el Ts heredado, y debajo $f_s$, $\\omega_s$ y el bloque de donde proviene el periodo. Con varias entradas de periodos distintos, rige el menor.",
+        "example": "1e-3"
+      },
+      "size": {
+        "text": "Tamaño $B$ del búfer: entero ≥ 1 (número o expresión); es el ancho del vector de salida. Con $B = 1$ el bloque se comporta como un muestreador.",
+        "example": "8"
+      },
+      "x0": {
+        "text": "Valor de las posiciones aún sin muestra (escalar).",
+        "example": "0"
+      },
+      "offset": "Instante de la primera muestra, en [0, `Ts`) y múltiplo del paso (eventos desactivados). No aparece en el inspector (solo `zoh` y `sampler` muestran el campo); los modelos que ya lo tienen simulan igual. Por defecto 0."
+    },
+    "equations": [],
+    "notes": [
+      "Tiene paso directo (la salida incluye $u(t_n)$), como `zoh` y `sampler`: en un lazo algebraico necesita un `delay` u otro bloque sin paso directo.",
+      "El orden es el más reciente primero. Para una convolución FIR $y = \\sum_j h_j\\,u[n-j+1]$, multiplique la fila de coeficientes por el vector, en el mismo orden: en una Ecuación, `[h1 h2 h3]*x1` (la entrada llega como columna), o en un script.",
+      "Mismas reglas de tasa que los demás bloques discretos: Ts múltiplo entero del paso y del Ts de una entrada discreta (eventos desactivados); salida discreta, con aviso de D/A implícito si entra en la parte continua sin `zoh`.",
+      "Para separar los elementos use un demux con n = size, o el selector para elegir algunos.",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Últimas 4 muestras de una rampa",
+      "text": "Con Ts = 1 ms la rampa muestreada vale 0, 1, 2, …; en t = 5 ms el vector es [5 4 3 2].",
+      "code": "R1 = ramp(y=r, slope=1000)\nB1 = circbuf(u=r, y=buf, Ts=1e-3, size=4)\nP1 = probe(u=buf, name='buf')"
+    },
+    {
+      "title": "Promedio de las últimas 4 muestras",
+      "text": "Una Ecuación suma los 4 elementos del vector y divide entre 4 (media móvil). En t = 5 ms la salida es el promedio de las muestras de 2 a 5 ms, 0.837.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nB1 = circbuf(u=v, y=buf, Ts=1e-3, size=4)\nEQ1 = expression(u1=buf, y1=m, expr='sum(x1)/4')\nP1 = probe(u=m, name='m')"
+    }
+  ],
+  "seeAlso": [
+    "delayn",
+    "delay",
+    "sampler",
+    "demux",
+    "selector",
+    "expression"
+  ],
+  "todo": []
+}

@@ -1,0 +1,54 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "probe",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Scope (grabar señal)",
+  "summary": "Graba en el Workspace la señal conectada a la entrada u, con el nombre dado. No tiene salida y no abre ventana: los gráficos y el script de posprocesamiento (post) usan la señal grabada.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector de ancho w",
+      "unit": "la de la señal conectada",
+      "text": "Señal a grabar. El ancho y el tipo son los de la señal conectada.",
+      "example": "u=iload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_j = u(t_j), \\qquad t_j = j\\,D\\,dt, \\quad j = 0, 1, 2, \\dots",
+      "text": "La señal se graba en la rejilla común de grabación: un instante cada $D$ pasos (`decimation` de las configuraciones). Una señal discreta (muestreada) se graba solo en los instantes de sus muestras, que llegan a post en `<nome>_t`."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "name": {
+        "text": "Nombre con el que se graba la señal; vacío usa el id del bloque. Dentro de un submodelo toma el prefijo de la instancia (`pai/nome`). En post, los puntos y otros símbolos se convierten en _ (`Q1.Tj` pasa a `Q1_Tj`). Un nombre repetido entre las señales grabadas (otro Scope, un medidor con nombre) es un error de compilación.",
+        "example": "i_carga"
+      }
+    },
+    "notes": [
+      "Un vector de ancho w llega a post como matriz n×w (n = número de instantes grabados); `t` es el vector de tiempos.",
+      "No tiene paso directo ni salida, así que nunca participa de un lazo algebraico.",
+      "El Scope graba la salida de un bloque. Para medir una red (tensión, velocidad, temperatura o señal) sin colocar un bloque, use la Sonda (menú del cable o elemento «Sonda» de la paleta), que también puede grabar la tensión y la corriente de un pin."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Grabar una señal calculada",
+      "text": "La ganancia calcula 3·2 = 6 y el Scope graba el resultado como `y3`.",
+      "code": "S1 = constant(y=x, value=2)\nG1 = gain(u=x, y=y, K=3)\nP1 = probe(u=y, name='y3')"
+    }
+  ],
+  "seeAlso": [
+    "voltmeter",
+    "ammeter",
+    "mux"
+  ],
+  "todo": [
+    "Confirmar si hay una regla de caracteres para `name` además del cambio de símbolos por _ en post."
+  ]
+}
