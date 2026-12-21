@@ -24,13 +24,16 @@ export const formatCurrent = (i) => (i >= 1e4 ? `${Number((i / 1e3).toPrecision(
 
 /**
  * Relatório de bases de uma região: `{declared, zones: [{id, buses, source, status, Vb, Zb, Ib, text}], messages: [{severity, code, text}], choices: [pino]}`.
- * `isElectrical(type, pin)` diz se o pino é elétrico de potência; sem ele todo pino vale.
+ * `isElectrical(type, pin, params)` diz se o pino é elétrico de potência na configuração da instância; sem ele todo pino vale.
  */
 export function basesReport(region, netlist, {lang = 'pt-BR', isElectrical = () => true} = {}) {
-  const {comps, reference} = netlistForBases(netlist), members = new Set(region.members);
+  const {comps: all, reference} = netlistForBases(netlist), members = new Set(region.members);
+  // só pinos elétricos de potência entram no cálculo (eixo mecânico, sinais de controle e ligações térmicas não são barras); a pergunta usa os
+  // parâmetros da instância, pois os pinos de alguns componentes dependem deles (terceiro enrolamento, neutros de ligação Δ)
+  const comps = all.map((c) => ({...c, pins: Object.fromEntries(Object.entries(c.pins).filter(([pin]) => isElectrical(c.type, pin, c.params)))}));
   const byNet = new Map();   // uma barra por rede: o menor pino representa as ligadas a ela
   for (const c of comps) if (members.has(c.id)) for (const [pin, net] of Object.entries(c.pins)) {
-    if (reference.has(net) || !isElectrical(c.type, pin)) continue;
+    if (reference.has(net)) continue;
     const ref = `${c.id}.${pin}`;
     if (!byNet.has(net) || ref < byNet.get(net)) byNet.set(net, ref);
   }

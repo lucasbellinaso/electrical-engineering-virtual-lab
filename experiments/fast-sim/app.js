@@ -8,7 +8,7 @@ import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/
 // EEVL FastSim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createDocument, fromJSON, emptyState, componentPorts, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
+import {createDocument, fromJSON, emptyState, componentPorts, descriptorPorts, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
 import {whenActive} from '../../assets/js/fastsim/param-when.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
@@ -308,7 +308,7 @@ function syncSepBases(force = false) {
   basesSig = {state: doc.state, lang, id: r.id};
   let report = null;
   try {
-    report = basesReport(r, toNetlist({diagram: doc.toJSON()}, registry), {lang, isElectrical: (type, pin) => registry.getType(type)?.ports?.find?.((p) => p.id === pin)?.domain === 'electrical'});
+    report = basesReport(r, toNetlist({diagram: doc.toJSON()}, registry), {lang, isElectrical: (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); }});
   } catch (e) { console.warn('bases', e); }
   const body = $('#sep-bases-body'), focused = document.activeElement?.id;
   renderBasesPanel(body, {region: r, report, tr, setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
