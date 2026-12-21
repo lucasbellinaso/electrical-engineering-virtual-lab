@@ -125,6 +125,9 @@ jobs:
       - name: Verify FastSim help page
         timeout-minutes: 4
         run: node scripts/check-help-browser.mjs
+      - name: Verify guided-tour engine
+        timeout-minutes: 4
+        run: node scripts/check-guided-tour-browser.mjs
       - name: Verify FastSim offline package (network off, every example simulates)
         timeout-minutes: 8
         run: node scripts/check-fastsim-offline-browser.mjs
