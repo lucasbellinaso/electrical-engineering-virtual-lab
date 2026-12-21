@@ -1,0 +1,59 @@
+{
+  "title": "EEVL – Electrical Engineering Virtual Lab",
+  "upload_type": "software",
+  "license": "MIT",
+  "description": "The Electrical Engineering Virtual Lab (EEVL) is an open collection of browser-based tools for teaching and learning electrical engineering. Students and instructors can model circuits and dynamic systems, design controllers, and analyze signals. FastSim supports switched power converters and multidomain models. EEVL Scripts provides a MATLAB/Octave-inspired language for numerical experiments and visualization. Simulations run locally in the browser.",
+  "creators": [
+    {
+      "name": "Bellinaso, Lucas Vizzotto",
+      "orcid": "0000-0002-0979-0948",
+      "affiliation": "Universidade Federal de Santa Maria (UFSM)"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Sperandio, Mauricio",
+      "orcid": "0000-0003-4507-8437",
+      "affiliation": "Universidade Federal de Santa Maria (UFSM)",
+      "type": "ProjectMember"
+    },
+    {
+      "name": "Barriquello, Carlos Henrique",
+      "orcid": "0000-0003-4454-6809",
+      "affiliation": "Universidade Federal de Santa Maria (UFSM)",
+      "type": "ProjectMember"
+    },
+    {
+      "name": "Buriol, Tiago Martinuzzi",
+      "orcid": "0000-0002-3054-4434",
+      "affiliation": "Universidade Federal de Santa Maria (UFSM)",
+      "type": "ProjectMember"
+    },
+    {
+      "name": "Tambara, Rodrigo Varella",
+      "orcid": "0000-0003-2968-6184",
+      "affiliation": "Universidade Federal de Santa Maria (UFSM)",
+      "type": "ProjectMember"
+    },
+    {
+      "name": "Duarte, Renan Rodrigo",
+      "orcid": "0000-0001-8427-8621",
+      "affiliation": "Universidade Federal de Santa Maria (UFSM)",
+      "type": "ProjectMember"
+    },
+    {
+      "name": "Vizzotto, Bruno Boessio",
+      "orcid": "0009-0002-2911-9972",
+      "affiliation": "Universidade Federal do Pampa (UNIPAMPA)",
+      "type": "ProjectMember"
+    }
+  ],
+  "keywords": [
+    "electrical engineering",
+    "education",
+    "simulation",
+    "control systems",
+    "power electronics",
+    "virtual laboratory"
+  ]
+}
