@@ -1014,7 +1014,7 @@ fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs)
 `experiments/fast-sim/examples/buck-submodel.json` (gerado por `scripts/build-fastsim-examples.mjs`, verificado por `tests/fastsim-submodel.test.mjs`): fonte de
 
 
-**Exemplo `synchronous-generators.evlm` (três geradores síncronos em paralelo; categoria "Máquinas e Geradores").** Três máquinas `wfsm` de 15 kVA, 220 V de linha, 60 Hz, `p = 2`
+**Exemplo `synchronous-generators.evlm` (três geradores síncronos em paralelo; categoria "Cargas e Geradores").** Três máquinas `wfsm` de 15 kVA, 220 V de linha, 60 Hz, `p = 2`
 (`Ld = Lq = 8,56 mH` = 1 pu, `Rs = 0,1 Ω`, `Maf = 95,3 mH`, `Rf = 4 Ω`, `Lf = 3 H`, `J = 2,5 kg·m²`, H = 3 s) no barramento, cada uma no submodelo `gen_unit`. **Máquina primária: fonte de torque**
 (`shaft_torque`) alimentada pela saída de uma turbina de primeira ordem (`Tt = 0,4 s`, limite 0–1,1 pu) somada a um **distúrbio de torque** em degrau (unidade 2: −20 N·m em 14 s; unidade 3: +15 N·m em 18 s).
 **Regulador de velocidade** com estatismo de 5 % (`pu = Δω/(R ω0)`), inspirado no DRGV do ANATEM (modelo simplificado, sem servomotor). **AVR** proporcional por máquina
