@@ -530,3 +530,10 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-region-summary{opacity:.8}
 .eev-comp[data-region].eev-selected .eev-region-frame{stroke-width:2.5;opacity:1}
 .eev-comp[data-region].eev-active .eev-region-frame{stroke-width:2.5;opacity:1;stroke-dasharray:none}
+/* Símbolo unifilar (componente membro de uma Região SEP): só o corpo muda; os pinos e fios são os de sempre */
+.fs-uni-body{fill:var(--panel,#fff);stroke:var(--ink);stroke-width:1.6}
+.fs-uni-lead,.fs-uni-wave{stroke:var(--ink);stroke-width:1.6;fill:none}
+.fs-uni-text{fill:var(--ink);stroke:none}
+.fs-cat .fs-sub{grid-column:1/-1;margin:6px 0 0;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#667)}
+.fs-sep-ctx{grid-column:1/-1;margin:0 0 2px;font-size:12px;color:var(--muted,#667)}
+.ce-pal.is-disabled,.ce-pal:disabled{opacity:.45;cursor:not-allowed}

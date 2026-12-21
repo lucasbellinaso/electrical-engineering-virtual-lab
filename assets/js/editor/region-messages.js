@@ -27,6 +27,10 @@ export const REGION_MESSAGES = Object.freeze({
     'analysis-incompatible': 'Este item não é compatível com a análise da região.',
     'no-nesting': 'Uma Região SEP não pode conter outra região.',
     'not-implemented': 'Este item ainda não está implementado.',
+    'transfer-refused': 'Não foi possível mover {component} para a região {region}: {reason}',
+    'drop-ambiguous': 'O ponto de soltura está em regiões sobrepostas: a associação anterior foi mantida. Solte numa área de uma só região.',
+    'joined': '{component} agora pertence à região {region}.',
+    'left': '{component} saiu da região {region}.',
   },
   en: {
     'region-invalid': 'The region is invalid.',
@@ -54,6 +58,10 @@ export const REGION_MESSAGES = Object.freeze({
     'analysis-incompatible': 'This item is not compatible with the region analysis.',
     'no-nesting': 'A SEP region cannot contain another region.',
     'not-implemented': 'This item is not implemented yet.',
+    'transfer-refused': 'Could not move {component} to region {region}: {reason}',
+    'drop-ambiguous': 'The drop point is in overlapping regions: the previous association was kept. Drop it in an area of a single region.',
+    'joined': '{component} now belongs to region {region}.',
+    'left': '{component} left region {region}.',
   },
   es: {
     'region-invalid': 'La región es inválida.',
@@ -81,6 +89,10 @@ export const REGION_MESSAGES = Object.freeze({
     'analysis-incompatible': 'Este elemento no es compatible con el análisis de la región.',
     'no-nesting': 'Una región SEP no puede contener otra región.',
     'not-implemented': 'Este elemento todavía no está implementado.',
+    'transfer-refused': 'No se pudo mover {component} a la región {region}: {reason}',
+    'drop-ambiguous': 'El punto de soltado está en regiones superpuestas: se mantuvo la asociación anterior. Suelte en un área de una sola región.',
+    'joined': '{component} ahora pertenece a la región {region}.',
+    'left': '{component} salió de la región {region}.',
   },
 });
 /** Texto de um diagnóstico `{code, ...detalhes}` no idioma (pt-BR se faltar); código desconhecido volta como está. */

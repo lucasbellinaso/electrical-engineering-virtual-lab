@@ -1,7 +1,8 @@
 // Interação da Região SEP no Canvas: o que o editor genérico precisa saber da região sem conhecer o domínio. Funções sobre o documento e a pilha de
 // comandos (nada de DOM): membros que acompanham a região, nesting proibido, associação ao inserir e redimensionamento pela alça.
 import {EditorError} from '../document.js?v=1.1.183';
-import {SEP_REGION_TYPE, resizeRegion, resolveDropTarget, checkTransfer, validateRegionSet, assignMembers} from '../regions.js?v=1.1.183';
+import {SEP_REGION_TYPE, resizeRegion, resolveDropTarget, checkTransfer, validateRegionSet, assignMembers, regionOfComponent} from '../regions.js?v=1.1.183';
+import {isDrawingType} from '../drawing.js?v=1.1.183';
 import {regionsOfState, componentFromRegion} from '../region-component.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
 
@@ -44,5 +45,31 @@ export function createRegionTools(doc, stack) {
     if (mx || my) stack.moveComponents([id], mx, my);
     for (const k of ['width', 'height']) if (doc.getComponent(id).params[k] !== c.params[k]) stack.setParam(id, k, c.params[k]);
   }
-  return {regions, withMembers, assertNoNesting, assignOnInsert, applyResize};
+  /**
+   * Plano de soltar `ids` em `point` (arraste de componentes, sem regiões entre eles). `status`: `none` (nenhuma mudança de contexto: fora de
+   * região e já fora), `unchanged` (já pertencem ao destino), `transfer` (`to`: id da região, ou null para sair da região), `refused`
+   * (incompatível: `issues`, `to`) ou `ambiguous` (regiões sobrepostas no ponto: nada é decidido pela ordem de percurso).
+   */
+  function dropPlan(ids, point) {
+    const list = regions(), comps = ids.map((id) => doc.getComponent(id)).filter((c) => c && !isDrawingType(c.type));
+    if (!comps.length) return {status: 'none', ids: []};
+    const moved = comps.map((c) => c.id), target = resolveDropTarget(list, point);
+    if (target.status === 'ambiguous') return {status: 'ambiguous', ids: moved, candidates: target.candidates};
+    const to = target.id ? list.find((r) => r.id === target.id) : null;
+    const t = checkTransfer(comps.map((c) => ({id: c.id, type: c.type})), to);
+    if (!t.ok) return {status: 'refused', ids: moved, to: to?.id ?? null, issues: t.issues};
+    const same = moved.every((id) => (regionOfComponent(list, id) ?? null) === (to?.id ?? null));
+    if (same) return {status: to ? 'unchanged' : 'none', ids: moved, to: to?.id ?? null};
+    return {status: 'transfer', ids: moved, to: to?.id ?? null};
+  }
+  /** Aplica um plano `transfer` pelo `stack` (ou transação aberta `s`): tira os componentes das regiões atuais e os põe em `to` (ou em nenhuma). */
+  function applyDrop(s, plan) {
+    const moving = new Set(plan.ids), list = regions();
+    const next = plan.to ? assignMembers(list, plan.ids, plan.to).regions : list.map((r) => ({...r, members: r.members.filter((m) => !moving.has(m))}));
+    for (const r of next) {
+      const before = list.find((x) => x.id === r.id);
+      if (before && (before.members.length !== r.members.length || before.members.some((m, i) => m !== r.members[i]))) s.setParam(r.id, 'members', JSON.stringify(r.members));
+    }
+  }
+  return {regions, withMembers, assertNoNesting, assignOnInsert, applyResize, dropPlan, applyDrop};
 }

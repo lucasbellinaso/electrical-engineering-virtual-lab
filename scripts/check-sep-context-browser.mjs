@@ -1,0 +1,117 @@
+// Real-browser check of the SEP context (docs/SEP-REGION-CANVAS.md, stage A4): active region by the last interaction, contextual library, unifilar symbol,
+// drag preview, transfer on drop (join, leave, refuse, ambiguous), undo.
+// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-sep-context-browser.mjs [--shots=<dir>]
+import assert from 'node:assert/strict';
+import {launchPage} from './lib/browser-page.mjs';
+
+const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
+const page = await launchPage({shots});
+const {ev, wait, size, shot, cdp, runtimeErrors, sleep} = page;
+const T = 'window.__fastSimTest';
+try {
+  await size(1700, 900);
+  await page.navigate('/experiments/fast-sim/index.html?clear=1&test=1');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'fastsim ready');
+  assert.equal(await ev(`document.documentElement.dataset.error||''`), '', 'app boots');
+  await ev(`localStorage.setItem('eevl-language','pt-BR');true`);
+  await page.navigate('/experiments/fast-sim/index.html?test=1');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'fastsim ready (pt-BR)');
+
+  const toClient = (x, y) => ev(`(()=>{const s=${T}.view.svg;const m=s.getScreenCTM();return {x:m.a*${x}+m.e,y:m.d*${y}+m.f}})()`);
+  const mouse = (type, p, extra = {}) => cdp('Input.dispatchMouseEvent', {type, x: p.x, y: p.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra});
+  const click = async (x, y) => { const p = await toClient(x, y); await mouse('mouseMoved', p); await mouse('mousePressed', p); await mouse('mouseReleased', p); await sleep(60); };
+  const drag = async (from, to) => {
+    const a = await toClient(...from), b = await toClient(...to);
+    await mouse('mouseMoved', a); await mouse('mousePressed', a);
+    for (let i = 1; i <= 8; i++) { await mouse('mouseMoved', {x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8}); }
+    await mouse('mouseReleased', b); await sleep(80);
+  };
+  const comp = (id) => ev(`(()=>{const c=${T}.doc.getComponent(${JSON.stringify(id)});return c?{x:c.position.x,y:c.position.y,p:c.params,type:c.type}:null})()`);
+  const ids = (type) => ev(`${T}.doc.state.components.filter(c=>c.type===${JSON.stringify(type)}).map(c=>c.id)`);
+  const members = async (id) => JSON.parse((await comp(id)).p.members);
+  const palette = (type) => ev(`(()=>{const b=document.querySelector('.ce-pal[data-type="${type}"]');if(!b)return false;b.click();return true})()`);
+
+
+  // setup: one region at (40,40) 480x320 in the default (steady, power-flow); a resistor and a vsine inside, a cpl_dc and a resistor outside
+  await ev(`${T}.view.setTool('select');true`);
+  await ev(`(()=>{const s=${T}.stack;
+    s.addComponent({id:'SEP1',type:'sep_region',position:{x:40,y:40},params:{width:480,height:320}});
+    const a=s.addComponent({type:'resistor',position:{x:120,y:200}}), b=s.addComponent({type:'vsine',position:{x:240,y:200}});
+    s.setParam('SEP1','members',JSON.stringify([a,b]));
+    s.addComponent({id:'OUT1',type:'cpl_dc',position:{x:700,y:200}}); s.addComponent({id:'OUT2',type:'resistor',position:{x:700,y:100}});return true})()`);
+  await ev(`${T}.view.setViewBox({x:0,y:0,w:1000,h:520});true`); await sleep(150);
+
+  // 1. no active region at the start: conventional library (cpl_dc enabled), SEP items show their reasons
+  assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
+  assert.match(await ev(`document.getElementById('sep-context').textContent`), /convencional/);
+  assert.equal(await ev(`!!document.querySelector('.fs-cat[data-cat="sep"] .fs-sub')`), true, 'SEP groups');
+  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').disabled`), false);
+  assert.equal(await ev(`document.querySelectorAll('.eev-comp[data-type="resistor"] [data-unifilar]').length`), 0);
+
+  // 2. clicking a member component makes its region active: the library updates by itself (no global selector)
+  await click(120 + 10, 200 + 10);
+  assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1');
+  assert.match(await ev(`document.getElementById('sep-context').textContent`), /região SEP1/);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), true, 'cpl_dc is transient only');
+  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').disabled`), true, 'no nesting');
+  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="cpl_ac1"]')?.disabled`), false, 'cpl variant that serves the analysis');
+  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').title`)).length > 5, 'reason as title');
+  // the member is drawn with the unifilar symbol, the non-member is not
+  assert.equal(await ev(`document.querySelectorAll('[data-unifilar="source"]').length`), 1);
+  await shot('sep-6-contexto-regiao');
+
+  // 3. clicking on the empty background outside every region restores the conventional context
+  await click(600, 460);
+  assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
+  await shot('sep-7-contexto-convencional');
+
+  // 4. hovering does not change the context (only a click does)
+  await click(120 + 10, 200 + 10);
+  const over = await toClient(700 + 10, 200 + 10); await mouse('mouseMoved', over, {buttons: 0});
+  assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1');
+
+  // 5. drag preview: over the region a plain resistor is accepted; the preview class shows while dragging, the member list changes on release
+  const o2 = await comp('OUT2');
+  { const a = await toClient(o2.x + 10, o2.y + 10), b = await toClient(300, 130);
+    await mouse('mouseMoved', a); await mouse('mousePressed', a);
+    for (let i = 1; i <= 8; i++) await mouse('mouseMoved', {x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8});
+    assert.equal(await ev(`!!document.querySelector('.eev-drop-ok')`), true, 'preview highlights the destination');
+    await shot('sep-8-previa-arraste');
+    await mouse('mouseReleased', b); await sleep(100); }
+  assert.ok((await members('SEP1')).includes('OUT2'), 'dropped inside: member');
+  assert.equal(await ev(`!!document.querySelector('.eev-drop-ok')`), false, 'preview cleared');
+
+  // 6. an incompatible component is refused: the move is cancelled and the component returns
+  const oc = await comp('OUT1');
+  { const a = await toClient(oc.x + 10, oc.y + 10), b = await toClient(300, 290);
+    await mouse('mouseMoved', a); await mouse('mousePressed', a);
+    for (let i = 1; i <= 8; i++) await mouse('mouseMoved', {x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8});
+    assert.equal(await ev(`!!document.querySelector('.eev-drop-bad')`), true, 'preview warns');
+    await mouse('mouseReleased', b); await sleep(100); }
+  const ocAfter = await comp('OUT1');
+  assert.deepEqual([ocAfter.x, ocAfter.y], [oc.x, oc.y], 'refused: back where it was');
+  assert.equal((await members('SEP1')).includes('OUT1'), false);
+
+  // 7. dragging a member out of the region removes the association; undo brings it back
+  const m2 = await comp('OUT2');
+  { const a = await toClient(m2.x + 10, m2.y + 10), b = await toClient(m2.x + 560, m2.y + 10);
+    await mouse('mouseMoved', a); await mouse('mousePressed', a);
+    for (let i = 1; i <= 8; i++) await mouse('mouseMoved', {x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8});
+    await mouse('mouseReleased', b); await sleep(100); }
+  assert.equal((await members('SEP1')).includes('OUT2'), false, 'left the region');
+  await ev(`${T}.stack.undo();true`); await ev(`${T}.stack.undo();true`);
+  assert.ok((await members('SEP1')).includes('OUT2'), 'undo restores the association');
+
+  // 8. removing the active region clears the context
+  await ev(`${T}.stack.removeComponent(['SEP1']);true`); await sleep(100);
+  assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
+
+  assert.deepEqual(runtimeErrors.filter((e) => !/favicon/i.test(String(e))), [], 'no console errors');
+  console.log('SEP context browser check: ok');
+} catch (e) {
+  await shot('falha-contexto').catch(() => {});
+  console.error(e); process.exitCode = 1;
+} finally { await page.close(); }

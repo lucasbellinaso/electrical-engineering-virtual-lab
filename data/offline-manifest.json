@@ -2911,6 +2911,7 @@
         "assets/js/editor/view/region-interaction.js",
         "assets/js/editor/view/region-view.js",
         "assets/js/editor/view/toolbar.js",
+        "assets/js/editor/view/unifilar-symbol.js",
         "assets/js/editor/view/wire-route.js",
         "assets/js/editor/wire-clearance.js",
         "assets/js/editor/wire-geometry.js",

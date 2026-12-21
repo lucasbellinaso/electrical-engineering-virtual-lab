@@ -14,6 +14,8 @@ import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
+import {sepLibrary, compatibility, SEP_REGION_TYPE} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
@@ -227,24 +229,64 @@ function addCategory(box, id, title, items) {
   b.append(el('span', {class: 'fs-cat-ico'}), el('span', {class: 'fs-cat-name'}, title), el('span', {class: 'fs-cat-count'}, String(items.length)));
   b.addEventListener('click', () => { catState[id] = !catState[id]; saveCats(); applyCats(); });
   h.append(b); sec.append(h, grid);
-  for (const {name, label, special} of items) {
-    const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
-    try { p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
+  let lastGroup = null;
+  if (id === 'sep') grid.append(el('p', {class: 'fs-sep-ctx', id: 'sep-context', role: 'status'}, sepContextText()));
+  for (const {name, label, special, group, groupLabel, disabled, reason} of items) {
+    if (group && group !== lastGroup) { lastGroup = group; grid.append(el('h4', {class: 'fs-sub', 'data-group': group}, groupLabel)); }
+    const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name ?? '', 'aria-pressed': String(activeType === name)});
+    if (group) p.setAttribute('data-sep-item', '1');
+    if (disabled) { p.disabled = true; p.setAttribute('aria-disabled', 'true'); p.title = reason ?? ''; p.classList.add('is-disabled'); }
+    try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
     p.append(el('span', {}, label));
     const tip = special === 'probe' ? tr('palette.probeTip') : tr('tip.' + name);
-    if (tip !== 'tip.' + name) p.title = tip;
+    if (!disabled && name && tip !== 'tip.' + name) p.title = tip;
+    if (disabled) { grid.append(p); continue; }
     if (special === 'probe') { p.setAttribute('aria-pressed', String(probeArmed)); p.addEventListener('click', () => { armProbeTool(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); }); grid.append(p); continue; }
     p.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(p);
   }
   box.append(sec);
 }
+/** Região SEP ativa (a da última interação do usuário) ou null: define o contexto da biblioteca. */
+function activeRegionObj() { const id = view?.getActiveRegion?.(); return id ? regionsOfState(doc.state).regions.find((r) => r.id === id) ?? null : null; }
+const reasonText = (code) => tr('sep.reason.' + code);
+/** Itens da categoria SEP para o contexto atual (`sepLibrary`): grupos, itens inativos com o motivo, sem seletor global de visualização. */
+function sepItems() {
+  const region = activeRegionObj(), known = new Set(registry.typeNames({includeHidden: true}));
+  const out = [];
+  for (const {group, items} of sepLibrary(region, {known})) for (const it of items) {
+    const type = it.variants?.[0] ?? it.ref;
+    out.push({name: it.ref ? type : null, label: tr('sep.item.' + it.id), group, groupLabel: tr('sep.group.' + group),
+      disabled: !it.enabled, reason: it.enabled ? '' : reasonText(it.reason)});
+  }
+  return out;
+}
+/** Atualiza a biblioteca ao mudar a região ativa ou as configurações dela: categoria SEP e itens conforme a análise (compatibilidade, com o motivo). */
+function refreshSepContext() {
+  const region = activeRegionObj(), sec = document.querySelector('.fs-cat[data-cat="sep"]');
+  if (sec) {
+    const was = catState?.sep;
+    const box = sec.parentElement, fresh = document.createElement('div'); box.insertBefore(fresh, sec); sec.remove();
+    addCategory(fresh, 'sep', tr('cat.sep'), sepItems()); while (fresh.firstChild) box.insertBefore(fresh.firstChild, fresh); fresh.remove();
+    if (catState) catState.sep = was; applyCats();
+  }
+  for (const b of document.querySelectorAll('.ce-pal[data-type]:not([data-sep-item])')) {
+    const type = b.dataset.type; if (!type || type === PROBE_ITEM || !registry.hasType(type)) continue;
+    const c = type === SEP_REGION_TYPE ? {ok: !region, reason: 'no-nesting'} : compatibility(type, region);
+    b.disabled = !c.ok; b.classList.toggle('is-disabled', !c.ok); if (!c.ok) b.title = reasonText(c.reason); else if (b.title === reasonText('analysis-incompatible') || b.title === reasonText('needs-region') || b.title === reasonText('no-nesting')) b.title = tr('tip.' + type) !== 'tip.' + type ? tr('tip.' + type) : '';
+  }
+  filterPalette();
+}
+let sepKey = '';
+/** Só reconstrói a biblioteca quando muda o contexto: a região ativa ou a análise dela. */
+function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.analysis}|${r.mode}` : ''; if (key !== sepKey) { sepKey = key; refreshSepContext(); } }
+const sepContextText = () => { const r = activeRegionObj(); return r ? tr('sep.context.region').replace('{id}', r.id) : tr('sep.context.none'); };
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
   if (!catState) catState = Object.fromEntries(FASTSIM_CATEGORIES.slice(1).map((c) => [c.id, true]));
   for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), [...cat.types, ...(cat.id === 'io' ? [PROBE_ITEM] : [])].map((name) => name === PROBE_ITEM ? {name, special: 'probe', label: tr('palette.probe')} : ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? tr('palette.clarkepark') : name === 'real2complex' ? tr('palette.complex') : typeLabel(name)})));
   // Sistemas Elétricos de Potência (SEP): categoria permanente; nesta etapa só a própria Região SEP (a biblioteca unifilar completa vem da A4)
-  addCategory(box, 'sep', tr('cat.sep'), [{name: 'sep_region', label: tr('type.sep_region')}]);
+  addCategory(box, 'sep', tr('cat.sep'), sepItems());
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
   filterPalette();
@@ -1668,7 +1710,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
@@ -1762,7 +1804,7 @@ async function boot() {
   $('#palette-folder-search').addEventListener('click', () => openModelSearch());
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
   stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe(invalidateSimulationResults);
-  stack.subscribe(() => subPanel.renderExternal());
+  stack.subscribe(() => subPanel.renderExternal()); stack.subscribe(() => syncSepContext());
   $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x.startsWith('c:')); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } });
   view.svg.addEventListener('eev-tool', syncPropbar);
   view.svg.addEventListener('dblclick', () => {

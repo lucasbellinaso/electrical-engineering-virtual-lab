@@ -15,6 +15,7 @@ import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js
 import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked, detourPath} from './wire-route.js?v=1.1.183';
 import {createInspector} from './inspector.js?v=1.1.183';
 import {artworkHandles, resizeArtworkParams} from './artwork-resize.js?v=1.1.183';
+import {nextActiveRegion} from '../regions.js?v=1.1.183';
 import {createRegionTools, isRegion} from './region-interaction.js?v=1.1.183';
 import {regionFrameHit} from '../regions.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
@@ -57,7 +58,7 @@ function isStraight(points) {
  * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hideParams?: parameter names never written beside the symbol}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
-export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
+export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams, onActiveRegion, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
   if (!container || !doc || !stack || typeof symbolRenderer !== 'function' || !i18n) throw new TypeError('createEditorView: container, doc, stack, symbolRenderer and i18n are required');
   const t = (k, p) => i18n.t(k, p);
   const id = ++uid;
@@ -112,6 +113,41 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     onLabelName: (name) => { lastLabelName = name; },
     onSelect: (ids) => { setSelectionKeys([keyC(ids[0])], {silent: true}); render(); inspector.show(ids[0]); }});
   const regionTools = createRegionTools(doc, stack);
+  // Região SEP ativa: a da última interação (clicar no fundo, num componente membro ou num fio); hover e biblioteca não a mudam.
+  let activeRegion = null;
+  function setActiveRegion(id) {
+    const next = id && doc.getComponent(id) && isRegion(doc.getComponent(id)) ? id : null;
+    if (next === activeRegion) return;
+    activeRegion = next; render(); onActiveRegion?.(next);
+  }
+  function interact(event) {
+    const regions = regionTools.regions();
+    setActiveRegion(event.kind === 'component' && isRegion(doc.getComponent(event.componentId)) ? event.componentId : nextActiveRegion(regions, activeRegion, event));
+  }
+  // Prévia do arraste: a região sob o ponteiro é destacada (verde: recebe; vermelho: recusa) e o símbolo do componente já é o do contexto de destino.
+  let dropPreview = null;
+  const langNow = () => globalThis.document?.documentElement?.lang || 'pt-BR';
+  const dropClass = (id) => !dropPreview ? '' : dropPreview.status === 'ambiguous' ? (dropPreview.candidates.includes(id) ? ' eev-drop-bad' : '') : dropPreview.to === id ? (dropPreview.status === 'refused' ? ' eev-drop-bad' : ' eev-drop-ok') : '';
+  function updateDropPreview(ids, world) {
+    const comps = ids.filter((id) => !isRegion(doc.getComponent(id)));
+    const plan = comps.length === ids.length ? regionTools.dropPlan(comps, world) : {status: 'none', ids: []};
+    const key = (p) => p ? `${p.status}|${p.to ?? ''}|${(p.candidates ?? []).join(',')}` : '';
+    if (key(plan) === key(dropPreview)) return;
+    dropPreview = plan.status === 'none' && !plan.ids.length ? null : plan; render();
+    if (plan.status === 'refused') say(regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason: regionMessage(plan.issues[0], langNow())}, langNow()), 'error');
+    else if (plan.status === 'ambiguous') say(regionMessage({code: 'drop-ambiguous'}, langNow()));
+  }
+  const clearDropPreview = () => { if (dropPreview) { dropPreview = null; render(); } };
+  /** Interação do ponteiro: o alvo clicado (`pickAt`) decide o contexto. */
+  function interactAt(hit, world) {
+    if (hit?.kind === 'component') return interact({kind: 'component', componentId: hit.id});
+    if (hit?.kind === 'segment' || hit?.kind === 'vertex' || hit?.kind === 'wire') {
+      const w = doc.state.wires.find((x) => x.id === hit.wireId);
+      return interact({kind: 'connection', endpoints: [w?.from?.componentId, w?.to?.componentId].filter(Boolean), point: world});
+    }
+    if (hit?.kind === 'junction' || hit?.kind === 'port') return;   // o contexto fica
+    interact({kind: 'background', point: world});
+  }
   let lastLabelName = null;   // sticky net-label placement repeats the last name used / typed
 
   // ---------- state ----------
@@ -158,10 +194,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function render() {
     if (destroyed) return;
     const state = doc.state;
+    if (activeRegion && !(doc.getComponent(activeRegion) && isRegion(doc.getComponent(activeRegion)))) { activeRegion = null; queueMicrotask(() => onActiveRegion?.(null)); }   // a região ativa foi removida
     const comps = [], ports = [], portPos = new Map();
+    const owners = new Map();   // componente -> Região SEP de que é membro (símbolo contextual)
+    const regionList = regionTools.regions();
+    for (const r of regionList) for (const m of r.members) owners.set(m, r);
+    if (dropPreview?.status === 'transfer') for (const id of dropPreview.ids) { const to = regionList.find((r) => r.id === dropPreview.to); if (to) owners.set(id, to); else owners.delete(id); }
     for (const c of state.components) {
       if (isScript(c)) continue;   // initial / final script blocks live in the Scripts tab, not on the canvas
-      const out = symbolRenderer(c);
+      const out = symbolRenderer(c, owners.has(c.id) ? {region: owners.get(c.id)} : undefined);
       const d = registry.getType(c.type);
       let bbox = transformBBox(out.bbox, c.rotation, c.mirror, c.position), tilt = null;
       if (c.tilt === true && TILTABLE.has(d.type)) {   // 45°: the body is drawn tilted about the pivot; the pins are on the grid, leads are stretched to them
@@ -188,7 +229,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     };
     for (const {c, d, out, bbox, tilt} of comps) {
       const sel = selection.has(keyC(c.id));
-      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (hoverComp === c.id ? ' eev-hovered' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
+      const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (c.id === activeRegion ? ' eev-active' : '') + dropClass(c.id) + (hoverComp === c.id ? ' eev-hovered' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
         'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}),
         transform: `matrix(${(tilt ? tilt.m : placementMatrix(c.rotation, c.mirror, c.position)).join(' ')})`});
       if (tilt) g.append(...tiltedParts(d, c, out.node, tilt, c.id)); else g.append(out.node);
@@ -859,6 +900,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       return id;
     }));
     if (cid === undefined) return;
+    if (!isRegion(doc.getComponent(cid))) interact({kind: 'background', point: pos}); else setActiveRegion(cid);   // inserir também é interagir: a região sob o ponto vira a ativa
     say(regionAssign?.reason ? regionNotice(regionAssign.reason) : t('status.inserted', {id: cid}));
     if (label) lastLabelName = params[d.netLabel.param];
     const sticky = insertKeep || keepNow;
@@ -1244,6 +1286,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
     if (tool === 'wire' || wiring) { wireDown(e, world, touch); return; }
     const hit = pickAt(world, touch);
+    interactAt(hit, world);
     const longPress = () => setTimeout(() => {
       if (!gesture || gesture.moved) return;
       gesture = null;
@@ -1367,6 +1410,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         }
         const inc = {x: d.x - g.applied.x, y: d.y - g.applied.y};
         if ((inc.x || inc.y) && ids.length) { attempt(() => stack.moveComponents(regionTools.withMembers(ids), inc.x, inc.y)); g.applied = d; }
+        if (!onlyArtwork) updateDropPreview(ids, world);
         break;
       }
       case 'junction': {
@@ -1434,10 +1478,22 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'move':
         if (g.started) {
           const ids = selectedComponents();
+          const noRegion = ids.length && ids.every((id) => !isRegion(doc.getComponent(id)));
+          const plan = noRegion ? regionTools.dropPlan(ids, world) : {status: 'none', ids: []};
+          clearDropPreview();
+          if (plan.status === 'refused') {   // incompatível com a região de destino: o movimento é cancelado e o componente volta ao lugar
+            stack.breakCoalescing(); stack.undo();
+            say(regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason: regionMessage(plan.issues[0], langNow())}, langNow()), 'error');
+            break;
+          }
           if (ids.length) { attempt(() => stack.joinPortsToWires(ids)); detourAttached(ids); }
           stack.breakCoalescing();
           // uma região não pode acabar dentro de outra: o movimento é desfeito e o motivo aparece (mover também não transfere membros)
-          try { regionTools.assertNoNesting(); say(t('status.moved')); } catch (err) { if (!(err instanceof EditorError)) throw err; stack.undo(); say(err.message); }
+          try {
+            regionTools.assertNoNesting();
+            if (plan.status === 'transfer') { const prev = regionTools.regions().find((r) => r.members.includes(plan.ids[0]))?.id ?? ''; attempt(() => stack.transaction('associar à região', (s) => regionTools.applyDrop(s, plan))); say(regionMessage({code: plan.to ? 'joined' : 'left', component: plan.ids.join(', '), region: plan.to ?? prev}, langNow())); }
+            else say(plan.status === 'ambiguous' ? regionMessage({code: 'drop-ambiguous'}, langNow()) : t('status.moved'));
+          } catch (err) { if (!(err instanceof EditorError)) throw err; stack.undo(); say(err.message); }
         }
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);
         break;
@@ -1648,6 +1704,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     svg, inspector,
     get tool() { return tool; },
     setTool, getTool: () => tool,
+    getActiveRegion: () => activeRegion, setActiveRegion,
     getDrawingProperties, setDrawingProperties, getArtworkStyle: getDrawingProperties, setArtworkStyle: setDrawingProperties,
     getSelectedArtwork: selectedArtwork, addImage,
     setClipboardImageHandler(handler) { clipboardImageHandler = handler; },

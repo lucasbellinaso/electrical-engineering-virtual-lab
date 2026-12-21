@@ -93,11 +93,13 @@ try {
 
   // 7. a region inside another is refused (nothing is left behind), a partial overlap is allowed
   const cur = await comp('SEP1');
+  await ev(`${T}.view.setActiveRegion(null);true`);   // com uma região ativa o item Região SEP fica desabilitado (sem aninhamento)
   assert.ok(await palette('sep_region'));
   await click(cur.x + 50, cur.y + 60);   // 600x400 box fully inside the (bigger) first one? only when it fits
   const count = (await ids('sep_region')).length;
   assert.ok(count === 1 || count === 2);
   if (count === 2) await ev(`${T}.stack.undo();true`);
+  await ev(`${T}.view.setActiveRegion(null);true`);   // com uma região ativa o item Região SEP fica desabilitado (sem aninhamento)
   assert.ok(await palette('sep_region'));
   await click(cur.x + cur.p.width - 100, cur.y + 100);
   assert.deepEqual(await ids('sep_region'), ['SEP1', 'SEP2'], 'partial overlap is accepted');

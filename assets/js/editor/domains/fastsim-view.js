@@ -23,6 +23,8 @@ import {parseComplexVector} from '../../fastsim/tf-layouts.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 import {renderSepRegion} from '../view/region-view.js?v=1.1.183';
+import {contextualSymbol} from '../regions.js?v=1.1.183';
+import {appendUnifilar} from '../view/unifilar-symbol.js?v=1.1.183';
 
 /** Control pins of the AC sources (amplitude, frequency, phase) on the bottom edge `y`. */
 /** Rotational shaft inside a symbol: thick gray line with a dark core (as the mechanical wires). */
@@ -580,7 +582,8 @@ function subSymbol(component, baseSpec, doc) {
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: '', internalDisplayText: !!custom};
 }
 
-export function fastsimSymbolRenderer(component, {document: doc = document} = {}) {
+/** `region`: a Região SEP de que o componente é membro (ou null). Dentro dela o corpo é o símbolo unifilar do catálogo SEP; fora, o convencional. */
+export function fastsimSymbolRenderer(component, {document: doc = document, region = null} = {}) {
   if (component.type === 'drawing') return renderCanvasDrawing(mk(doc, 'g'), component, doc);
   if (component.type === 'note') return renderCanvasNote(mk(doc, 'g'), component, doc);
   if (component.type === 'sep_region') return renderSepRegion(mk(doc, 'g'), component, doc);
@@ -604,6 +607,12 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
     appendMeterDrawing(g, component, spec.geo, doc); pinDots(add, spec, W);
     if (spec.geoValue) return {node: g, bbox: spec.geo.bbox, valueText: component.params?.symbolStyle === 'name' ? '' : valueText(component)};   // controlled source: id and gain (with the written signal the gain goes before it)
     return {node: g, bbox: spec.geo.bbox, valueText: '', ...(spec.geo.texts.some((t) => t.role === 'name') ? {hideLabel: true} : {})};   // a named meter shows its signal name, not its id
+  }
+  const uni = region ? contextualSymbol(component.type, region) : null;
+  if (uni?.context === 'unifilar' && spec.ports.every((q) => q.kind !== 'bundle')) {
+    appendUnifilar(g, doc, {key: uni.key, W, H, ports: spec.ports, label: component.type === 'induction_motor' ? 'M' : 'SM'});
+    pinDots(add, spec, W);
+    return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
   }
   const drawn = (spec.sym === 'mux' || spec.sym === 'demux') && spec.ports.some((q) => q.kind === 'bundle') ? bundleDraw : DRAW[spec.sym];
   if (drawn) drawn(ctx);
