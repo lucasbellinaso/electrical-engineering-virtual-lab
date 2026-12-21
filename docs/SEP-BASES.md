@@ -1,0 +1,25 @@
+# Bases, unidades e zonas da Região SEP (Etapa B1)
+
+Núcleo puro em `assets/js/editor/bases.js`, sem DOM e sem motor numérico. Implementa a seção 4 da [proposta da Região SEP](evlm/PROPOSTA-REGIAO-SEP.md). A persistência EVLM (B2) e a interface (B3) consomem este módulo.
+
+## Convenções
+- **Trifásico:** potência total, tensão RMS de linha, `Zb = Vb²/Sb`, `Ib = Sb/(√3·Vb)`.
+- **Monofásico:** potência e tensão do circuito, sem √3: `Zb = Vb²/Sb`, `Ib = Sb/Vb`.
+- `baseValues({Sb, Vb, phases})` devolve `{Zb, Ib}`; entradas inválidas lançam `BaseError` com código estável.
+
+## Grandezas e unidades
+- `makeQuantity(kind, value, unit, base)` guarda o valor informado, a unidade e a base de origem (grandezas: `power`, `voltage`, `current`, `impedance`; `pu` exige base).
+- `toSI(q)` converte uma única vez. `display(q, unit, base)` mostra em outra unidade sem alterar a grandeza guardada: **trocar só a unidade exibida preserva o circuito físico**.
+- `redefineBase(q, novaBase, {mode})`: `physical` (padrão) conserva o valor físico e muda o número em pu; `reinterpret` conserva o número em pu e muda o físico (decisão deliberada, só para dados em pu).
+- `percentToPu(p)` divide por 100 antes de qualquer mudança de base. `rebaseImpedance(z, placa, destino)` aplica `z·(Sb,nova/Sb,placa)·(Vb,placa/Vb,nova)²`; exemplo: 8 % em 50 MVA = 0,16 pu em 100 MVA.
+
+## Zonas de base
+`formZones(net, {anchor, Sb, phases, decisions})`:
+- **Zonas** por conectividade: linhas e impedâncias (`ties`) mantêm a zona; cada enrolamento de transformador (`transformers[].windings`, com a tensão nominal de **linha** `Vn`) pertence à sua zona. Não se infere nada pela posição no desenho. A topologia é a nominal, então manobras e faltas não mudam a escala.
+- **Propagação** a partir da barra inicial (`anchor`) e das bases manuais, pelas razões nominais de tensão de linha, inclusive terciários. Não há novo √3 em Δ/Y: a placa já traz tensões de linha. Tap e deslocamento angular **não** entram na base.
+- **Base manual** em outro enrolamento pode diferir da relação nominal: a diferença fica como relação residual (`edges[].residual`, diagnóstico informativo `base-residual-ratio`). Uma base manual (ou uma decisão) não é atravessada pela propagação.
+- **Conflitos** nunca são resolvidos pela ordem de percurso e deixam a zona sem base (`Vb: null`): `base-incompatible-in-zone` (duas bases diferentes na mesma zona, com as barras), `base-loop-inconsistent` (laço cujas relações nominais não fecham, com as arestas, os valores e os caminhos) e `base-unanchored` (zona sem âncora). `decisions: {zona: Vb}` resolve explicitamente uma zona.
+- Saída: `{zones, busBase (Vb, Zb, Ib por barra), edges, diagnostics, ok}`.
+
+## Verificação
+`tests/sep-bases-core.test.mjs`: tabela da proposta (100 MVA; 230, 69 e 13,8 kV: 251,02 A e 529 Ω; 836,74 A e 47,61 Ω; 4.183,70 A e 1,9044 Ω), equivalência SI/pu, mudança de base física e por reinterpretação, impedância de placa, Δ/Y, tap, terciário, base manual, malha inconsistente (independente da ordem de entrada) e entradas inválidas. Os valores numéricos foram conferidos de forma independente por outro cálculo (Python).

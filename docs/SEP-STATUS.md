@@ -20,6 +20,7 @@ máquina clássica com cargas equivalentes Z. Nenhuma alegação de validação 
 dinâmica multifísica ou compatibilidade completa com ferramentas SEP.
 
 Região gráfica, Etapa A: [SEP-REGION-CANVAS.md](SEP-REGION-CANVAS.md) (núcleo puro de modelo, contexto e catálogo).
+Bases, unidades e zonas, Etapa B: [SEP-BASES.md](SEP-BASES.md) (núcleo puro, B1).
 
 ## Próximas entregas em PRs de escopo independente
 1. Contrato regional EVLM e IR: identidade explícita e representação de cada região e zona,
