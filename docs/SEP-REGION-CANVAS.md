@@ -1,0 +1,48 @@
+# Região SEP no Canvas — núcleo compartilhado (Etapa A, PR A1)
+
+Implementa a base da Etapa A da [proposta da Região SEP](evlm/PROPOSTA-REGIAO-SEP.md) (PR 547). Este módulo é puro
+(`assets/js/editor/regions.js`, sem DOM nem motor numérico). **Ainda não há região no Canvas, persistência nem
+biblioteca na interface**; as PRs seguintes da Etapa A consomem este contrato:
+
+| PR | Escopo |
+| --- | --- |
+| A1 | Este núcleo e os testes `tests/sep-regions-core.test.mjs` |
+| A2 | Persistência: documento do editor, gramática EVLM, IR, validador, ida e volta |
+| A3 | Região no Canvas: inserir, selecionar, mover, redimensionar, associar, desfazer, propriedades, i18n |
+| A4 | Contexto ativo, categoria SEP na biblioteca, símbolos contextuais, prévia no arraste |
+
+Não há solucionadores novos: o fluxo continua em [SEP-LOAD-FLOW.md](SEP-LOAD-FLOW.md) e o adaptador em
+[SEP-REGION-ADAPTER.md](SEP-REGION-ADAPTER.md) (`adapterMode(region)` só indica o modo correspondente).
+
+## Região
+`{id, name, rect:{x,y,w,h}, mode, representation, analysis, fNom, Sbase, Vbase, units, init, showFlow, collapsed, members, extra?}`.
+O retângulo está na grade (inteiros, mínimo 120×80). `members` lista ids de componentes: a associação é **explícita**, nunca
+inferida pela posição. A região será um componente `sep_region` sem portas, como desenhos e notas.
+
+- **Modos e representações** (proposta, seção 3): `emt` (`single`, `abc`), `steady` (`single`, `positive`, `abc`, `012`), `rms` (`positive`).
+- **Análises:** `transient` (EMT); `steady-state`, `power-flow`, `short-circuit` (estacionário); `rms-dynamics`. Só `power-flow` tem
+  solucionador (`AVAILABLE_ANALYSES`); as demais geram o aviso `analysis-unavailable`, sem bloquear a edição.
+- **Bloqueios** de `checkRegionSettings`: falta em sequência positiva (`region-fault-needs-abc-012`), fluxo em ABC/012 (`region-flow-representation`).
+- **Troca de modo** (`changeMode`) valida o conjunto antes de aplicar e guarda os dados do modo anterior em `extra.<modo>`; posição, tamanho e membros ficam.
+- Cada região guarda `fNom` e `Sbase` próprios (50 e 60 Hz, potências distintas). Sem relógio por retângulo.
+
+## Geometria e conjunto
+`moveRegion` devolve o deslocamento e os membros (o comando move os componentes). `resizeRegion` nunca altera `members`.
+`validateRegionSet` recusa ids repetidos, componente em duas regiões, membro inexistente e **aninhamento** (retângulo inteiro dentro de outro).
+Sobreposição parcial é permitida; o destino de um componente solto na sobreposição é `ambiguous` até haver escolha (`resolveDropTarget`).
+`checkTransfer` explica incompatibilidades (código estável traduzido pela interface); o chamador preserva o estado anterior em caso de falha.
+
+## Contexto ativo
+`nextActiveRegion(regions, atual, evento)`: fundo, componente-membro ou conexão tornam a região ativa; fora de qualquer região volta ao
+contexto convencional (`null`); hover e navegação na biblioteca não mudam. Um fio entre regiões usa a região do ponto clicado.
+Não existe seletor global.
+
+## Catálogo SEP
+`SEP_CATALOG` agrupa a categoria permanente em região, barras, geração, linhas, transformadores, cargas, manobra e medição. Os itens são
+**referências** a tipos do catálogo FastSim (`ref`); um teste confere que cada `ref` existe. Itens sem componente ainda (`bus`, `line`,
+`fault`, rede equivalente) têm `ref: null` e aparecem desabilitados com o motivo `not-implemented`. `sepLibrary(regiãoAtiva)` mantém os
+itens exclusivos de região visíveis e desabilitados fora dela (`needs-region`), indica `analysis-incompatible` e `no-nesting`.
+`contextualSymbol` só escolhe a chave do símbolo unifilar; identidade e parâmetros da instância não mudam.
+
+**Cargas de potência constante.** O componente único `cpl_dc` (seletor de tipo por ícones) declara `loadModels: ['constant-power']`.
+Generalizar para ZIP será acrescentar modelos a essa lista e variantes ao componente, sem alterar o contrato da região.
