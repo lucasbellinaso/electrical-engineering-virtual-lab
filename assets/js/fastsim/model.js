@@ -16,6 +16,7 @@ import { isInheritTs, resolveInheritedTs, inheritErrorText } from './inherit-ts.
 import { createNetwork } from './network.js';
 import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
+import { expandCplAc } from './cpl-ac.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 import { cplDcCurve, cplDcBank } from './cpl.js';
 import { curveSource } from '../core/photovoltaic.js';
@@ -661,6 +662,8 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
   if (mres) flat = mres;
   const pmx = expandPowerMeters(flat, warnings);
   if (pmx) flat = pmx;
+  const cpx = expandCplAc(flat);
+  if (cpx) flat = cpx;
   if (!list.length) return { flat, warnings };
   const comps = [...flat.components], extra = [], used = new Set(flat.components.map((c) => c.id)), names = new Set(), midNets = [];
   const netOfPort = (ref) => {

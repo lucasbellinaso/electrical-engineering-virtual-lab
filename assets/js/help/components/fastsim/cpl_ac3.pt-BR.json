@@ -1,0 +1,176 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cpl_ac3",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Carga/gerador de potência constante (CA trifásico)",
+  "summary": "Carga ou gerador trifásico a três fios, equilibrado, que absorve ou fornece **potência ativa $P$ e reativa $Q$ constantes** (ou $P$ e fator de potência, só $P$, só $Q$), com limite de corrente $I_{max}$ e de potência aparente $S_{lim}$. Representa um conversor seguidor de rede: a corrente é referenciada no eixo $dq$ do **ângulo $\\theta$ externo** (entrada obrigatória, em rad, compatível com a saída `theta` da PLL, mas aceitando qualquer algoritmo de sincronização). Fica na categoria «Cargas e Geradores».",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal da fase a (à direita). Convenção passiva: as correntes de linha entram pelos terminais e somam zero (três fios, sem neutro); a sequência é positiva.",
+      "example": "a=ta"
+    },
+    {
+      "id": "b",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal da fase b.",
+      "example": "b=tb"
+    },
+    {
+      "id": "c",
+      "kind": "elétrica",
+      "var": "nó elétrico (potencial)",
+      "unit": "V",
+      "text": "Terminal da fase c.",
+      "example": "c=tc"
+    },
+    {
+      "id": "theta",
+      "kind": "entrada de sinal",
+      "var": "ângulo da rede",
+      "unit": "rad",
+      "text": "Ângulo $\\theta$ da rede (à esquerda, sempre existe). Com $v_a=V\\cos\\omega t$ vale $\\theta=\\omega t$: o eixo $d$ fica em $\\theta$ medido a partir da fase a e o eixo $q$ adiantado de $90^\\circ$ (convenção dos blocos `abc2dq` e `dq2abc`). Não há PLL interna.",
+      "example": "theta=th"
+    },
+    {
+      "id": "P",
+      "kind": "entrada de sinal",
+      "var": "potência ativa de referência",
+      "unit": "W",
+      "text": "Só existe com «Controle externo de P». Qualquer sinal: o sinal da entrada **inverte** o sentido configurado (um gerador com $P_{in}<0$ absorve).",
+      "example": "P=pref"
+    },
+    {
+      "id": "Q",
+      "kind": "entrada de sinal",
+      "var": "potência reativa de referência",
+      "unit": "var",
+      "text": "Só existe com «Controle externo de Q» (formas `pq` e `qonly`). Qualquer sinal; o sinal inverte o sentido configurado de $Q$.",
+      "example": "Q=qref"
+    },
+    {
+      "id": "FP",
+      "kind": "entrada de sinal",
+      "var": "fator de potência de referência",
+      "unit": "1",
+      "text": "Só existe com «Controle externo de FP» (forma `pf`). $|FP|$ é limitado a $[0{,}01;\\,1]$; o sinal inverte o sentido configurado de $Q$.",
+      "example": "FP=fpref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "P=\\tfrac32\\,(v_d i_d+v_q i_q),\\qquad Q=\\tfrac32\\,(v_q i_d-v_d i_q)",
+      "text": "Convenção passiva, amplitude invariante, $q$ adiantado de $90^\\circ$: $P>0$ e $Q>0$ absorvem (carga RL é $P>0$, $Q>0$). Com os sentidos `pdir` (absorver/fornecer $P$) e `qdir` (indutivo/capacitivo $Q$) os quatro quadrantes são possíveis; os valores digitados são sempre magnitudes não negativas."
+    },
+    {
+      "tex": "I_d=\\frac{2P}{3V_d},\\quad I_q=-\\frac{2Q}{3V_d}",
+      "text": "**Formulação alinhada** (padrão, `pqform = aligned`): a corrente é referida ao eixo $d$ do $\\theta$ externo, como um conversor seguidor de rede. Com erro de sincronismo $\\delta$ ($v_d=V\\cos\\delta$, $v_q=V\\sin\\delta$) as potências reais saem misturadas: $P_{real}=P-Q\\tan\\delta$, $Q_{real}=Q+P\\tan\\delta$. $V_d$ é regularizado por $V_{min}$ (zero com tensão nula)."
+    },
+    {
+      "tex": "I_d=\\frac{2\\,(V_dP+V_qQ)}{3\\,(V_d^2+V_q^2)},\\quad I_q=\\frac{2\\,(V_qP-V_dQ)}{3\\,(V_d^2+V_q^2)}",
+      "text": "**Formulação exata** (`pqform = exact`): $P_{real}=P$ e $Q_{real}=Q$ para qualquer $\\theta$ (a corrente em $\\alpha\\beta$ não depende de $\\theta$ em regime ideal)."
+    },
+    {
+      "tex": "Q=\\sigma_Q\\,|P|\\tan\\varphi,\\qquad \\tan\\varphi=\\frac{\\sqrt{1-FP^2}}{FP}",
+      "text": "**Forma `pf`:** $FP$ é magnitude em $(0;1]$ e o sentido do reativo vem de `qdir`, independentemente do sinal de $P$ (convenção passiva, não a de «adiantado/atrasado»). Contínuo em $P=0$; $FP_{min}=0{,}01$. **`ponly`:** $Q=0$. **`qonly`:** $P=0$."
+    },
+    {
+      "tex": "S_{max}=\\min\\!\\big(S_{lim},\\tfrac32 V_{ef}I_{max}\\big),\\quad P_{lim}=\\operatorname{clip}(P,\\pm S_{max}),\\ Q_{lim}=\\operatorname{clip}\\!\\big(Q,\\pm\\sqrt{S_{max}^2-P_{lim}^2}\\big)",
+      "text": "**Saturação no domínio das potências.** O disco $|I|\\le I_{max}$ vira o disco $S\\le \\tfrac32|v|I_{max}$ do plano $(P,Q)$; recortar $i_d$ e $i_q$ não dá prioridade a $P$ ou $Q$ quando $v_q\\ne0$. Prioridade **P**: preserva $P$ e corta $Q$; **Q**: o contrário; **FP**: reduz $P$ e $Q$ proporcionalmente (preserva o ângulo da corrente). $S_{lim}$ (VA, vazio = sem limite) é independente de $I_{max}$ e vale o menor."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "pqmode": {
+        "text": "Forma de referência: `pq` ($P$ e $Q$), `pf` ($P$ e fator de potência), `ponly` (só $P$, $Q=0$) ou `qonly` (só $Q$, $P=0$). Só a forma escolhida mostra seus campos e pinos.",
+        "example": "pq"
+      },
+      "pdir": {
+        "text": "Sentido da potência ativa: *Absorver (carga)* ou *Fornecer (gerador)*.",
+        "example": "load"
+      },
+      "qdir": {
+        "text": "Sentido da potência reativa: *Absorver (indutivo)* ou *Fornecer (capacitivo)*, independente de `pdir`.",
+        "example": "ind"
+      },
+      "extP": {
+        "text": "Controle externo de $P$: cria o pino `P` e desativa o campo $P$.",
+        "example": "false"
+      },
+      "P": {
+        "text": "Potência ativa, em watts, $\\ge 0$ (magnitude).",
+        "example": "3000"
+      },
+      "extQ": {
+        "text": "Controle externo de $Q$: cria o pino `Q` e desativa o campo $Q$.",
+        "example": "false"
+      },
+      "Q": {
+        "text": "Potência reativa, em var, $\\ge 0$ (magnitude).",
+        "example": "1000"
+      },
+      "extFP": {
+        "text": "Controle externo de FP (forma `pf`): cria o pino `FP`.",
+        "example": "false"
+      },
+      "FP": {
+        "text": "Fator de potência, em $(0;1]$ (magnitude).",
+        "example": "0.9"
+      },
+      "Imax": {
+        "text": "Corrente máxima, **pico por fase**, em amperes, maior que 0.",
+        "example": "10"
+      },
+      "Slim": {
+        "text": "Potência aparente máxima em VA (nominal do equipamento); vazio = sem limite. Independente de $I_{max}$ (capacidade de corrente dos semicondutores).",
+        "example": ""
+      },
+      "Vmin": {
+        "text": "Piso de regularização da tensão de pico, em volts: abaixo dele a corrente cai linearmente com a tensão (zero com tensão nula).",
+        "example": "10"
+      },
+      "priority": {
+        "text": "Quem é preservado quando a corrente ou $S_{lim}$ saturam. *Automática*: $P$ em `pq`, FP em `pf`.",
+        "example": "auto"
+      },
+      "pqform": {
+        "text": "Formulação alinhada com $\\theta$ (padrão, mostra o efeito do erro de sincronismo) ou exata.",
+        "example": "aligned"
+      },
+      "f": {
+        "text": "Frequência nominal da rede em Hz (padrão 60). Nesta versão do trifásico não altera a corrente; fica por consistência com o monofásico (estimador de amplitude) e com os avisos de passo.",
+        "example": "60"
+      }
+    },
+    "notes": [
+      "Implementação: dois voltímetros de linha (vab, vbc), um bloco que calcula as correntes de referência com as funções de Clarke/Park compartilhadas (`transforms.js`, as mesmas dos blocos `abc2dq`/`dq2abc`) e três fontes de corrente controladas em triângulo. Por isso a corrente **responde um passo depois** da tensão, como toda fonte controlada: o erro de fase é $\\omega\\,dt$ (≈ 0,2° com dt = 10 µs a 60 Hz), que aparece como erro de $Q$ de cerca de $P\\,\\omega\\,dt$.",
+      "Desequilíbrio e harmônicas: o modelo é de sequência positiva equilibrada; com tensões desequilibradas ou distorcidas a corrente segue a projeção $V_d$ (alinhada) ou $\\underline v/|\\underline v|^2$ (exata).",
+      "Não há sinal `mode` nem os modos de tensão constante nesta versão: o CA limita só por corrente e potência aparente.",
+      "O componente não detecta perda de sincronismo: a PLL tem a saída `locked`. Com $\\theta$ defasado, a formulação alinhada reproduz o que um conversor seguidor de rede real faria; a exata não depende de $\\theta$ em regime ideal.",
+      "Na compilação: $I_{max}>0$, $V_{min}\\ge0$, $P$ e $Q$ magnitudes $\\ge0$, $0<FP\\le1$ e $S_{lim}$ vazio ou $>0$; senão a simulação para com erro."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Carga RL de 3 kW e 1 kvar em uma rede de 380 V",
+      "text": "Fonte trifásica com $\\theta=\\omega t$ (a fase a é cosseno) e impedância de linha de $50\\ \\text{m}\\Omega$ + $100\\ \\mu$H. Na formulação exata a potência medida no terminal é $P\\approx3000$ W e $Q\\approx1000$ var (erro de cerca de 1 % por causa do passo, dt = 10 µs).",
+      "code": "VS = vsine3(a=sa, b=sb, c=sc, n=0, Vll=380, f=60, phase=90)\nRA = resistor(p=sa, n=ma, R=0.05)\nRB = resistor(p=sb, n=mb, R=0.05)\nRC = resistor(p=sc, n=mc, R=0.05)\nLA = inductor(p=ma, n=ta, L=1e-4)\nLB = inductor(p=mb, n=tb, L=1e-4)\nLC = inductor(p=mc, n=tc, L=1e-4)\nTH = ramp(y=th, slope=377, t0=0)\nCP1 = cpl_ac3(a=ta, b=tb, c=tc, theta=th, pdir='load', qdir='ind', pqmode='pq', P=3000, Q=1000, Imax=20, Vmin=10, pqform='exact')"
+    }
+  ],
+  "seeAlso": [
+    "cpl_dc",
+    "pll",
+    "abc2dq",
+    "dq2abc",
+    "vsine3p"
+  ],
+  "todo": []
+}

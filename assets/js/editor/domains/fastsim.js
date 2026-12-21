@@ -10,6 +10,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {evalConstant} from '../../fastsim/sample-rate.js';
+import {cplAc3Inputs} from '../../fastsim/cpl-ac.js';
 import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
 import {formatSig} from '../../util.js?v=1.1.183';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
@@ -430,6 +431,41 @@ function cplDcLayout(p) {
   };
   const first = cplDcLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
   def('cpl_dc', {prefix: 'CP', cat: 'machines', layout: cplDcLayout, W: first.W, H: first.H, ports: first.ports, params, val: ['P', 'W']});
+}
+// Constant-power load / generator, three-phase three-wire AC (Item 3): terminals a, b, c on the right; signal inputs on the left, from the top: `theta` (rad, external and
+// always required: any synchronization algorithm), then `P`, `Q` or `FP` when their "external control" boxes are on and the reference form uses them. `pqmode` = pq | pf | ponly | qonly.
+// The component is expanded before compiling (`expandCplAc`): two line voltmeters, the core block `cpl_ac3_core` and three controlled current sources in delta.
+const on = (v) => v === true || v === 'true';
+function cplAc3Layout(p) {
+  const ins = cplAc3Inputs(p), H = Math.max(140, 60 + 30 * ins.length);
+  return {W: 80, H, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k)), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
+}
+const CPL_AC3_PARAMS = {
+  pqmode: {type: 'enum', options: ['pq', 'pf', 'ponly', 'qonly'], default: 'pq', since: true},
+  pdir: {type: 'enum', options: ['load', 'gen'], default: 'load', since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
+  qdir: {type: 'enum', options: ['ind', 'cap'], default: 'ind', since: true, when: {pqmode: ['pq', 'pf', 'qonly']}},
+  extP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
+  P: {...num('3000', 'W'), since: true, when: {pqmode: ['pq', 'pf', 'ponly'], extP: [false]}},
+  extQ: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'qonly']}},
+  Q: {...num('1000', 'var'), since: true, when: {pqmode: ['pq', 'qonly'], extQ: [false]}},
+  extFP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pf']}},
+  FP: {...num('0.9'), since: true, when: {pqmode: ['pf'], extFP: [false]}},
+  Imax: {...num('10', 'A'), since: true},
+  Slim: {...num('', 'VA'), since: true},
+  Vmin: {...num('10', 'V'), since: true},
+  priority: {type: 'enum', options: ['auto', 'P', 'Q', 'FP'], default: 'auto', since: true, when: {pqmode: ['pq', 'pf']}},
+  pqform: {type: 'enum', options: ['aligned', 'exact'], default: 'aligned', since: true},
+  f: {...num('60', 'Hz'), since: true},
+};
+{
+  const first = cplAc3Layout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));
+  def('cpl_ac3', {prefix: 'CP', cat: 'machines', layout: cplAc3Layout, W: first.W, H: first.H, ports: first.ports, params: CPL_AC3_PARAMS, val: ['pqmode', '']});
+  const coreLayout = (p) => {
+    const ins = ['vab', 'vbc', ...cplAc3Inputs(p)];
+    return {W: 80, H: Math.max(100, 20 + 20 * ins.length), ports: [...ins.map((id, k) => port('in', id, 0, 20 + 20 * k)), ...['iab', 'ibc', 'ica'].map((id, k) => port('out', id, 80, 20 + 20 * k))]};
+  };
+  const c0 = coreLayout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));
+  def('cpl_ac3_core', {prefix: 'CPC', cat: 'variant', layout: coreLayout, W: c0.W, H: c0.H, ports: c0.ports, params: {...CPL_AC3_PARAMS, Slim: {...num('0', 'VA'), since: true}}});   // internal (expansion of cpl_ac3): 0 = no apparent-power limit
 }
 def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
   params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),

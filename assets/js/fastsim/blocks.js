@@ -29,6 +29,7 @@
 import { createSimpleCInstance } from './simple-c.js';
 import { isInheritTs } from './inherit-ts.js';
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
+import { cplAc3Currents, cplAc3Inputs, deltaCurrents, requestedPowers, effectivePriority } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
@@ -2153,6 +2154,38 @@ function clarkePark(from, to) {
   };
 }
 for (const [type, from, to] of [['abc2ab', 'abc', 'ab'], ['ab2abc', 'ab', 'abc'], ['abc2dq', 'abc', 'dq'], ['dq2abc', 'dq', 'abc'], ['ab2dq', 'ab', 'dq'], ['dq2ab', 'dq', 'ab']]) BLOCKS[type] = clarkePark(from, to);
+
+/**
+ * Núcleo do `cpl_ac3` (carga/gerador de potência constante trifásico a três fios; `expandCplAc`, cpl-ac.js): entradas `vab`, `vbc` (tensões de linha medidas),
+ * `theta` (rad, externo) e as referências externas `P`, `Q`, `FP` que a forma e as caixas pedirem; saídas `iab`, `ibc`, `ica` (correntes das três fontes em triângulo).
+ * Convenção passiva (P e Q > 0 absorvem); `pdir`, `qdir` dão o sentido; com pino externo o sinal da entrada inverte o sentido configurado.
+ * Formulação alinhada (padrão) ou exata (`pqform`), saturação no domínio das potências (seção 3.9 do plano). Sem passagem de estado.
+ */
+const asOn = (v) => v === true || v === 'true';
+BLOCKS.cpl_ac3_core = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: () => [1, 1, 1],
+  init: (p, c) => {
+    const ins = ['vab', 'vbc', ...cplAc3Inputs(p)], at = (k) => ins.indexOf(k), pqmode = p.pqmode ?? 'pq';
+    const need = (name, v, ok) => { if (!ok(v)) throw new Error(`fastsim: ${c.id}: ${name} inválido`); return v; };
+    const Imax = need('Imax', Number(p.Imax), (v) => v > 0 && Number.isFinite(v)), Vmin = need('Vmin', Number(p.Vmin ?? 0), (v) => v >= 0 && Number.isFinite(v));
+    const Slim = p.Slim === undefined || p.Slim === '' ? 0 : need('Slim', Number(p.Slim), (v) => v >= 0 && Number.isFinite(v));   // vazio ou 0 = sem limite
+    const mag = (name, v) => need(name, Number(v), (x) => x >= 0 && Number.isFinite(x));
+    return {
+      at, pqmode, Imax, Vmin, Slim, pqform: p.pqform === 'exact' ? 'exact' : 'aligned', priority: effectivePriority(p.priority ?? 'auto', pqmode),
+      sigmaP: p.pdir === 'gen' ? -1 : 1, sigmaQ: p.qdir === 'cap' ? -1 : 1,
+      cP: asOn(p.extP) ? null : mag('P', p.P ?? 0), cQ: asOn(p.extQ) ? null : mag('Q', p.Q ?? 0),
+      cFP: asOn(p.extFP) ? null : need('FP', Number(p.FP ?? 1), (x) => x > 0 && x <= 1), i: new Float64Array(3), d: new Float64Array(3),
+    };
+  },
+  output: (s, ins, outs) => {
+    const get = (k, fallback) => { const j = s.at(k); return j < 0 ? fallback : ins[j][0]; };
+    const [P, Q] = requestedPowers({ pqmode: s.pqmode, sigmaP: s.sigmaP, sigmaQ: s.sigmaQ }, { P: s.cP ?? get('P', 0), Q: s.cQ ?? get('Q', 0), FP: s.cFP ?? get('FP', 1) });
+    cplAc3Currents({ vab: ins[0][0], vbc: ins[1][0], theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, pqform: s.pqform, priority: s.priority }, s.i);
+    deltaCurrents(s.i, s.d);
+    outs[0][0] = s.d[0]; outs[1][0] = s.d[1]; outs[2][0] = s.d[2];
+  },
+};
 
 /* ------------------------------ script ------------------------------ */
 const asNum = (v) => (v instanceof Float64Array || Array.isArray(v) ? (v.length === 1 ? v[0] : Float64Array.from(v)) : v);

@@ -1,0 +1,72 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cpl_ac3_core",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Núcleo da carga/gerador CA trifásico (interno)",
+  "summary": "Bloco interno criado pela expansão do componente `cpl_ac3`: não é colocado à mão. Recebe as tensões de linha medidas `vab` e `vbc`, o ângulo `theta` e as referências externas, e calcula as correntes das três fontes controladas em triângulo (`iab`, `ibc`, `ica`). Os parâmetros são os do `cpl_ac3`; veja a página dele.",
+  "ports": [
+    {
+      "id": "vab",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "vab=vab"
+    },
+    {
+      "id": "vbc",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "vbc=vbc"
+    },
+    {
+      "id": "theta",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "theta=theta"
+    },
+    {
+      "id": "iab",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "iab=iab"
+    },
+    {
+      "id": "ibc",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "ibc=ibc"
+    },
+    {
+      "id": "ica",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "ica=ica"
+    }
+  ],
+  "equations": [],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Mesmos parâmetros do `cpl_ac3` (o campo `Slim` vale 0 quando não há limite)."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "cpl_ac3"
+  ],
+  "todo": []
+}

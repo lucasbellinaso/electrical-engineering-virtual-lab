@@ -1,0 +1,72 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cpl_ac3_core",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Three-phase AC load/generator core (internal)",
+  "summary": "Internal block created by the expansion of the `cpl_ac3` component: it is not placed by hand. It receives the measured line voltages `vab` and `vbc`, the angle `theta` and the external references, and computes the currents of the three delta-connected controlled sources (`iab`, `ibc`, `ica`). The parameters are those of `cpl_ac3`; see its page.",
+  "ports": [
+    {
+      "id": "vab",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Signal input or output of the internal block.",
+      "example": "vab=vab"
+    },
+    {
+      "id": "vbc",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Signal input or output of the internal block.",
+      "example": "vbc=vbc"
+    },
+    {
+      "id": "theta",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Signal input or output of the internal block.",
+      "example": "theta=theta"
+    },
+    {
+      "id": "iab",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Signal input or output of the internal block.",
+      "example": "iab=iab"
+    },
+    {
+      "id": "ibc",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Signal input or output of the internal block.",
+      "example": "ibc=ibc"
+    },
+    {
+      "id": "ica",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Signal input or output of the internal block.",
+      "example": "ica=ica"
+    }
+  ],
+  "equations": [],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Same parameters as `cpl_ac3` (the `Slim` field is 0 when there is no limit)."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "cpl_ac3"
+  ],
+  "todo": []
+}
