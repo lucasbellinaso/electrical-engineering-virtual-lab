@@ -1,5 +1,11 @@
 # EEVL Lecture — investigação técnica e plano de implementação
 
+**Coautores do EEVL Lecture** — Lucas Bellinaso e Bruno Boessio Vizzotto.
+
+O professor e a IA editam o mesmo arquivo HTML. O aluno abre esse arquivo diretamente
+no navegador para estudar e realizar atividades. O editor visual e o Modo do Apresentador
+ficam no Lecture. As seções 7.5 e 7.6 detalham esse fluxo e os critérios de validação.
+
 **Estado: planejamento. Nada neste documento está implementado.** Não há código do
 EEVL Lecture, código do Reveal.js, formato de arquivo, API ou entrada no catálogo. Este
 texto registra uma investigação (19/12/2026), uma recomendação e um plano incremental, para
@@ -366,7 +372,7 @@ Componentes incorporados  ── montam/desmontam, recebem uma sessão e um nív
       │
 Sessões de execução  ── gerenciador fora dos slides (Workers, estado, resultados)
       │
-Persistência e exportação  ── projeto, arquivos, pacotes, PDF, download em HTML (completo/leve)
+Persistência e exportação  ── HTML nativo (completo/leve), recursos, PDF
 ```
 
 - **Documento:** descreve slides, objetos, posições, camadas, textos, referências a
@@ -375,14 +381,13 @@ Persistência e exportação  ── projeto, arquivos, pacotes, PDF, download e
   classes) entra no documento; o adaptador gera o HTML do motor **a partir** do documento,
   como o front-end `.evlm` gera a representação intermediária que o FastSim consome
   ([docs/evlm/IR.md](evlm/IR.md)). Trocar de motor não altera os projetos.
-- **Formato textual [Proposta, sem sintaxe definida]:** aberto, versionável (diferenças
-  legíveis no Git), legível por pessoas e por IAs. Critérios para a escolha futura:
-  identificadores estáveis de objetos; conteúdo separado de layout e de tema; ordem
-  canônica de chaves; versão de formato com migrações; recursos (imagens, `.evlm`, scripts)
-  incorporados **ou** vinculados por caminho relativo e hash; metadados de autoria e
-  licença; nenhum código executável. Candidatos a comparar: JSON canônico, texto em linhas
-  no estilo do `.evlm`, Markdown com blocos. **Decisão pendente do autor (seção 12.1)**, e
-  nenhuma extensão ou sintaxe é fixada aqui.
+- **Formato nativo [Decisão do autor, 21/12/2026]:** HTML (`.html`) aberto e versionado.
+  A marcação dos slides é a fonte de verdade. O editor reconstrói seu modelo em memória
+  a cada abertura. Usar identificadores estáveis, separar conteúdo, layout e tema e
+  manter diferenças legíveis no Git. Dados específicos de um objeto, como o modelo
+  de um circuito, podem usar JSON local ao objeto, sem duplicar o conteúdo dos slides.
+  Documentar autoria, licença, versões e migrações. Tratar dados como dados, sem executar
+  código durante a leitura. A sintaxe detalhada será especificada em L1.
 - **Componentes incorporados:** a interface de montagem é um **contrato do EEVL**
   (`montar(contêiner, {sessão, nível, parte})` → alça com `pausar`, `retomar`,
   `redimensionar`, `exportarEstado`, `restaurarEstado`, `destruir`; nome meramente ilustrativo).
@@ -473,7 +478,7 @@ Experimentos desta seção: E6 (CSP estrita: 761 violações e equação ausente
 
 Em qualquer caso, o LaTeX é o formato guardado.
 
-### 7.3 HTML como destino; migração de aulas existentes por IAs **[Proposta]**
+### 7.3 HTML como formato nativo; migração de aulas existentes por IAs **[Proposta]**
 
 **Decisão do autor (19/12/2026):** **a princípio** o EEVL não terá importadores nem exportadores de `.pptx`
 ou `.odp`, sem que isso seja uma proibição: pode ser reavaliado. **O destino das aulas é o HTML**:
@@ -514,7 +519,7 @@ Três níveis de aula em HTML, do mais ao menos editável **[Proposta]**:
 
 | Nível | O que é | Edição no editor |
 |---|---|---|
-| **1. Gerada pelo Lecture** | HTML baixado do próprio editor (seção 8), com o **documento embutido como dados** (por exemplo, um bloco JSON versionado) além da parte visível | **Sem perdas**: reabre exatamente o documento (ida e volta). |
+| **1. Gerada pelo Lecture** | HTML nativo seguindo a convenção publicada, com os dados de cada objeto no próprio arquivo | **Sem perdas** para objetos suportados, inclusive após alterações externas válidas na marcação. |
 | **2. Segue uma convenção documentada** | HTML escrito à mão ou por IA conforme a **convenção publicada do Lecture** (estrutura de slides, objetos, equações em LaTeX, quadros de simulador) | **Estrutural**: o editor lê a estrutura e edita os objetos; valida e recusa/explica o que não cabe. |
 | **3. HTML livre** | Qualquer HTML/JavaScript feito sem conhecer o Lecture | **Importado como bloco opaco** por slide (visível e posicionável, mas editado só como código), ou **convertido por IA** para o nível 2, com aviso do que se perdeu. Sem promessa de fidelidade. |
 
@@ -537,8 +542,7 @@ Consequências para o desenho:
   valer para o editor, o validador e o AI Connection.
 - **Ida e volta (round-trip):** o que o editor lê precisa voltar a ser HTML **sem corromper** o que não entende.
   Elementos, atributos e scripts desconhecidos são **preservados como blocos opacos**, nunca descartados em
-  silêncio. Hipótese de trabalho: **o documento é a fonte da verdade** e o HTML é uma serialização dele (nível 1),
-  em vez de editar o DOM diretamente.
+  silêncio. O editor reconstrói o documento a partir da marcação atual e nunca restaura uma cópia desatualizada.
 - **Segurança (regra do repositório: nunca `eval`/`Function` sobre código do usuário; CSP sem `unsafe-eval`):** o
   JavaScript de uma aula importada é **código de terceiro**. **Não** deve ser executado na origem do editor.
   Hipótese: pré-visualizá-lo num **quadro isolado** (`iframe` com `sandbox`) e tratar o editor como não confiável
@@ -555,6 +559,49 @@ Consequências para o desenho:
 
 **Pendente (decisão do autor):** o conteúdo mínimo da convenção do nível 2 (é o foco); se o nível 3 entra como bloco opaco já
 na primeira versão ou fica só com reescrita por IA; e a política de segurança do importador (isolamento do código importado).
+
+### 7.5 Um arquivo para autoria e estudo [Direção definida em 21/12/2026]
+
+O professor cria ou altera a aula visualmente, sem programar. Uma IA pode editar o mesmo
+HTML fora do Lecture, sem serviço de IA integrado. A convenção pública deve incluir exemplos
+mínimos, atributos obrigatórios, identificadores, referências entre objetos e diagnósticos
+para versões incompatíveis. Na reabertura, sinalizar referências quebradas antes de salvar.
+
+| Onde | Experiência prevista |
+|---|---|
+| Lecture, edição | Organizar slides, editar equações e configurar experimentos e perguntas em formulários. |
+| Lecture, Modo do Apresentador | Controlar a projeção em segunda tela e anotar sobre a aula. As anotações temporárias não alteram o arquivo. |
+| Navegador do aluno | Abrir o arquivo local com duplo clique, navegar, experimentar e responder. O HTML inclui a lógica de estudo e dispensa a interface do editor e as ferramentas do professor. |
+
+As duas modalidades da seção 8 guardam no HTML o conteúdo, os modelos, os parâmetros
+iniciais, o código didático e as atividades. Na leve, carregar motores e bibliotecas
+por demanda, com versão explícita. Se o motor estiver indisponível, manter a navegação,
+o enunciado e as atividades independentes, mostrar um aviso no quadro afetado e permitir
+nova tentativa. Na completa, testar os recursos incorporados com rede e cache desativados.
+Avisar antes de salvar se alguma dependência impedir o uso integral offline.
+
+### 7.6 Atividades de fixação e laboratório [Proposta]
+
+Inserir uma atividade no ponto da explicação em que o aluno deve fazer uma previsão,
+executar um experimento ou interpretar um resultado. Permitir configurar enunciado,
+alternativas, pistas, tentativas, explicação e momento de exibição da solução.
+
+- **Escolha, verdadeiro ou falso e resposta discursiva.** Oferecer feedback por alternativa.
+  Para texto livre, apresentar uma resposta comentada para comparação pelo aluno.
+- **Resposta numérica.** Definir unidade e tolerâncias. Aceitar quando a diferença absoluta
+  for menor ou igual ao maior valor entre a tolerância absoluta e a relativa multiplicada
+  pelo módulo da referência. Testar os limites e a referência zero.
+- **Questão parametrizada.** Sortear valores em intervalos válidos e manter a mesma
+  instância durante as tentativas. Recalcular a solução ao gerar uma nova variante.
+- **Laboratório.** Vincular a questão à sessão e à grandeza medida. Por exemplo, prever
+  a ondulação pico a pico da corrente de um Buck em condução contínua, simular e comparar
+  com um período em regime permanente. Invalidar a medição se o circuito mudar. Distinguir
+  simulação indisponível de resposta incorreta.
+
+Preferir regras declarativas e JavaScript de execução conhecido. Isolar código importado
+conforme 7.4, inclusive na prévia de questões. Não ativar scripts desconhecidos ao salvar.
+Gabaritos locais são inspecionáveis. Usar a correção local para estudo formativo e retirar
+notas privadas antes de compartilhar o arquivo.
 
 ## 8. Distribuição e portabilidade
 
@@ -743,24 +790,24 @@ Prioridade: **uma primeira versão funcional e simples** — uma aula com texto,
 
 | # | Etapa | Depende de | Critérios de aceitação | Riscos | Testes |
 |---|---|---|---|---|---|
-| L0 | **Experimentos de viabilidade descartáveis** (E-sessão, E-escala, E-foco, E-`file://`, E-Workers, E-PDF, E-CSP do `notes`) com relatório em `docs/` | este plano | Cada critério de 6.4 e de 8 respondido com evidência reproduzível; decisão A × B registrada | Resultados inconclusivos | Scripts de navegador reprodutíveis, sem benchmarks inventados |
-| L1 | **Fundação do documento** e sua representação (modelo, esquema, versão, validação, serialização canônica, migrações; sem UI), com **esquema e exemplos publicados** para que IAs gerem e validem documentos (7.3) | L0 | Documento independente de motor; ida e volta sem perdas; esquema documentado o bastante para uma IA gerar um documento válido; recusa de entradas inválidas; **nenhuma menção ao Reveal** | Formato prematuro | Casos analíticos, ida e volta, entradas inválidas, estabilidade da ordem canônica |
+| L0 | **Experimentos de viabilidade descartáveis** (E-sessão, E-escala, E-foco, E-`file://`, E-Workers, E-PDF, E-CSP do `notes`) com relatório em `docs/` | este plano | Cada critério de 6.4 e de 8 respondido com evidência reproduzível; decisão A × B registrada | Resultados inconclusivos | Scripts de navegador reprodutíveis, sem benchmarks inventados. Abrir HTML local sem o Lecture, inclusive sem rede |
+| L1 | **Fundação do documento** e sua representação (modelo, esquema, versão, validação, serialização canônica, migrações; sem UI), com **esquema e exemplos publicados** para que IAs gerem e validem documentos (7.3) | L0 | Documento independente de motor; ida e volta sem perdas; esquema documentado o bastante para uma IA gerar um documento válido; recusa de entradas inválidas; **nenhuma menção ao Reveal** | Formato prematuro | Casos analíticos, ida e volta, entradas inválidas, estabilidade da ordem canônica. Validar a convenção HTML pública e a edição externa sem JSON paralelo |
 | L1b | **Importar aula em HTML** (convenção do nível 2, leitura do nível 1 sem perdas, blocos opacos do nível 3, validação, relatório do que foi preservado/perdido, pré-visualização isolada) | L1, L2 | Aula do Lecture reabre sem perdas; HTML na convenção abre e é editável; HTML livre abre com blocos opacos e nada é descartado em silêncio; código importado não roda na origem do editor | Fidelidade; segurança do código de terceiros; escopo | Ida e volta nível 1; corpus de aulas de exemplo (nível 2 e 3); teste de navegador sob a CSP; teste de isolamento |
-| L2 | **Editor visual mínimo** (palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides com miniaturas e organizador em grade) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador |
+| L2 | **Editor visual mínimo** (palco com objetos de texto e imagem; seleção, mover/redimensionar, inspetor, desfazer/refazer, lista de slides com miniaturas e organizador em grade) | L1 | Criar, editar e salvar uma aula de 3 slides; teclado e foco visível; pt-BR/en/es | Duplicar o editor existente | Testes de comandos e de geometria; verificação em navegador. Salvar e reabrir o mesmo HTML após edição visual |
 | L2b | **Temas**: modelo de tema em camadas (plataforma, pessoa, professor/curso, aula, slide), tema padrão do professor, aplicação aos objetos do editor e à apresentação, contrato de tema para os componentes incorporados (claro/escuro e paleta) | L1, L2 | Trocar o tema muda toda a aula sem editar o conteúdo; tema padrão do professor aplicado a aulas novas; fontes locais; contraste verificado; sem atributos `style` inline | Escopo de estilos amplo demais | Testes de resolução de camadas; teste de navegador sob a CSP; verificação de contraste |
-| L3 | **Motor de apresentação**: adaptador para o Reveal.js (após auditoria de licença por arquivo), modo apresentar, navegação, tela cheia, escala; adaptador mínimo trocável | L1, L0 | Apresenta a aula de L2; o adaptador é a única parte que conhece o Reveal; CSP sem relaxamento; `scrollActivationWidth` definido; 6.4 (b),(c),(f) | Conflitos do palco escalado | Testes de contrato do adaptador; teste de navegador sob CSP |
-| L4 | **Textos, fórmulas e imagens** (rich text, LaTeX por KaTeX, Markdown, SVG, hyperlinks, formas e setas reutilizando `drawing.js`) | L2 | Equações legíveis e sem execução de HTML do usuário; sanitização | XSS por HTML do usuário | Testes de sanitização e de renderização |
+| L3 | **Motor de apresentação**: adaptador para o Reveal.js (após auditoria de licença por arquivo), modo apresentar, navegação, tela cheia, escala; adaptador mínimo trocável | L1, L0 | Apresenta a aula de L2; o adaptador é a única parte que conhece o Reveal; CSP sem relaxamento; `scrollActivationWidth` definido; 6.4 (b),(c),(f) | Conflitos do palco escalado | Testes de contrato do adaptador; teste de navegador sob CSP. Navegar no arquivo local sem carregar o editor |
+| L4 | **Textos, fórmulas e imagens** (rich text, LaTeX por KaTeX, Markdown, SVG, hyperlinks, formas e setas reutilizando `drawing.js`) | L2 | Equações legíveis e sem execução de HTML do usuário; sanitização | XSS por HTML do usuário | Testes de sanitização e de renderização. Preservar marcação, referências e LaTeX após edição externa |
 | L4b | **Editor visual de equações próprio** sobre o KaTeX/SVG: modelo de árvore de equação ⇄ LaTeX, estruturas básicas, campos preenchíveis, cursor e seleção, navegação por teclado, alternância visual ⇄ LaTeX, macros do EEVL, carga sob demanda; auditoria de licença antes de reaproveitar qualquer código; comparação com o MathLive como referência de desenvolvimento. Pode se dividir em várias PRs (modelo e conversão; renderização e cursor; paleta e atalhos) | L4 | Equações do corpus de EE (L0) editáveis só com o teclado e só com o mouse; LaTeX gravado canônico e idêntico após ida e volta; a IA lê e escreve o mesmo LaTeX; **zero violações de CSP**; funciona num palco escalado; entrada por toque | Esforço maior que o previsto (cursor, seleção e acessibilidade); divergências com o LaTeX real | Ida e volta LaTeX ⇄ árvore; casos inválidos e comandos desconhecidos preservados; teste de navegador sob a CSP do EEVL; teste de teclado; teste em palco escalado; comparação com o MathLive só em desenvolvimento |
 | L4c | **Recorte e máscaras** de imagens, SVG e figuras (retangular e por formas geométricas, não destrutivo), com exportação em miniaturas e PDF | L2, L4 | Recortar uma imagem por retângulo, elipse e polígono e reajustar depois; original intacto; recorte presente nas miniaturas e na impressão; sem violações de CSP | Atributos SVG sob a CSP; ponteiro e máscara em quadros vivos | Testes de modelo do recorte; teste de navegador sob a CSP; comparação visual das miniaturas |
-| L5 | **Primeiro miniaplicativo incorporado** e a **ferramenta Inserir simulador** (galeria, integral ou parte, nível de interação, sessão, instantâneo), contrato de montagem, níveis de interação, suspensão/retomada, liberação de recursos | L3, L4 | Aula com o miniaplicativo inserido pela ferramenta, sem programar; navegar e voltar preserva o estado; fora da tela não consome CPU; instantâneo disponível | Contrato errado generalizado cedo | Testes do ciclo de vida; verificação de vazamentos |
+| L5 | **Primeiro miniaplicativo incorporado** e a **ferramenta Inserir simulador** (galeria, integral ou parte, nível de interação, sessão, instantâneo), contrato de montagem, níveis de interação, suspensão/retomada, liberação de recursos | L3, L4 | Aula com o miniaplicativo inserido pela ferramenta, sem programar; navegar e voltar preserva o estado; fora da tela não consome CPU; instantâneo disponível | Contrato errado generalizado cedo | Testes do ciclo de vida; verificação de vazamentos. Carregar o motor sob demanda e testar falha de rede |
 | L6 | **FastSim incorporado** (circuito e gráficos como quadros) | L5 | Slide com circuito, equações e formas de onda; só o Canvas, sem cabeçalho | Refatoração do FastSim | Regressão do FastSim + teste de navegador |
 | L7 | **EEVL Scripts parcial** (editor de código, workspace, uma figura) | L5 | Quadros independentes do Scripts; código executa pelo caminho seguro | Foco/teclado do editor | Regressão do Scripts + testes de foco |
-| L8 | **Sessões compartilhadas e comunicação** (gerenciador de sessões, vistas vinculadas, linha de base × alterações, restauração) | L6, L7 | Exemplo do buck em 4 slides funciona; fechar/descarregar uma vista não encerra a sessão; restaurar volta à linha de base | Escopo; condições de corrida | Testes do gerenciador (unidade); cenário de navegador |
-| L9 | **Modo apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores |
+| L8 | **Sessões compartilhadas e comunicação** (gerenciador de sessões, vistas vinculadas, linha de base × alterações, restauração) | L6, L7 | Exemplo do buck em 4 slides funciona; fechar/descarregar uma vista não encerra a sessão; restaurar volta à linha de base | Escopo; condições de corrida | Testes do gerenciador (unidade); cenário de navegador. Associar questões a medições da sessão atual |
+| L9 | **Modo apresentador e anotações** | L3, L8 | Projeção e anotações com quadros ao vivo; **resolver o espelho de DOM** para vários componentes | Espelho de DOM não escala para componentes ao vivo | Regressão do Presenter; ensaio com dois monitores. Confirmar ausência de ferramentas docentes no HTML do aluno |
 | L9b | **Narração em áudio** (gravar, marcas de tempo, reprodução guiada, legenda/transcrição) | L3, L8 | Aula com áudio passa os slides sozinha; pausar, voltar e pular funcionam; áudio no download completo e no leve; medida de tamanho | Microfone em `file://`/Moodle; tamanho; formatos entre navegadores | Testes do modelo de marcas; teste de navegador de reprodução; verificação de compatibilidade de formato |
-| L10 | **Persistência e download em HTML** (projeto; HTML **completo** com simulador embutido e HTML **leve** com dependências no site; PDF estático com instantâneos; offline) | L8 | Aula baixada abre e o simulador roda, nos dois modos; PDF com figuras; documentar o que não é suportado e o tamanho dos arquivos | `file://`; Workers; empacotamento de módulos ES; tamanho | Testes de ida e volta; verificação do inventário offline |
-| L11 | **Exercícios e verificação automática** | L8 | Critérios declarativos sobre resultados de sessão | Segurança da verificação | Testes dos critérios |
-| L12 | **IA** (criação, edição e **migração de aulas existentes** via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; uma aula existente é convertida em documento válido e editável no editor visual; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação |
+| L10 | **Persistência e download em HTML** (HTML **completo** com simulador embutido e HTML **leve** com dependências no site; PDF estático com instantâneos; offline) | L8 | Aula baixada abre e o simulador roda, nos dois modos; PDF com figuras; documentar o que não é suportado e o tamanho dos arquivos | `file://`; Workers; empacotamento de módulos ES; tamanho | Testes de ida e volta; verificação do inventário offline. Testar versão leve sem servidor disponível e completa sem cache |
+| L11 | **Atividades de fixação** (7.6) | L2, L4 para questões locais, L8 para medições | Professor configura visualmente e aluno responde no navegador | Gabarito visível e medição desatualizada | Testar variantes, tolerâncias, tentativas e mudança de parâmetros |
+| L12 | **IA** (criação, edição e **migração de aulas existentes** via AI Connection e formato textual; equações em LaTeX) | L1, L4b, L11 | IA lê e escreve o documento e valida; uma aula existente é convertida em documento válido e editável no editor visual; sem credenciais no repositório | Alucinação; segurança | Testes de contrato e de validação. Alternar edição manual da marcação e edição visual no mesmo HTML |
 | Futuro | Canvas infinito, slides mestres, tabelas, copiar/colar entre aplicativos | L10 | — | — | — |
 
 ### 10.1 Marcos de execução **[Proposta]**
@@ -786,6 +833,22 @@ de **[Proposta]** para **[Verificado]** com evidência.
 
 ## 11. Aulas de validação futura **[Proposta]**
 
+**Caso de referência da [PR #537](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/537) — Bruno Boessio Vizzotto (UNIPAMPA).** Usar o
+[recorte original](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/209183464a8b6f2c746842904ab1841a91989c87/tests/fixtures/eevl-lecture/amostra_original.html) e a
+[convenção experimental](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/209183464a8b6f2c746842904ab1841a91989c87/tests/fixtures/eevl-lecture/amostra_lecture_proposta.html).
+O recorte contém os slides 3, 12 e 22. A correção interativa abaixo é uma proposta
+para o Lecture, sem pressupor que a aula original já siga sua convenção.
+
+1. Abrir a amostra adaptada, editar visualmente uma célula do slide 3 e salvar.
+2. Alterar externamente a pergunta do slide 12 no HTML. Reabrir e conferir as duas
+   edições, os quatro blocos de código, os três links, a nota e os identificadores.
+3. Transformar a pergunta sobre atualização perdida em atividade. Se B publica um novo
+   limite e A sobrescreve o arquivo com uma cópia antiga, explicar por que o limite de B
+   desaparece. Testar erro, pista, nova tentativa e acerto.
+4. Abrir o arquivo salvo diretamente no navegador e responder sem carregar o editor.
+   Reabrir no Lecture e apresentar em duas telas. Conferir a separação das interfaces.
+
+
 | Aula | Valida |
 |---|---|
 | Eletrônica de potência — **conversor Buck**: circuito, equações, parâmetros, gráficos | Sessão compartilhada entre quadros; FastSim; LaTeX; restauração |
@@ -802,7 +865,7 @@ Os resultados esperados devem ser definidos com base em referências da discipli
 
 1. Aprovar ou não a direção **A** (editor próprio + Reveal.js como motor trocável, após L3) como linha de base do planejamento.
 2. O **idioma do conteúdo** de uma aula (um idioma por aula? traduções por slide?) e o das ferramentas.
-3. Escolha do **formato textual** (JSON canônico, texto em linhas, Markdown com blocos) e do nome/extensão.
+3. **Formato decidido em 21/12/2026:** arquivo `.html` único (7.5). Definir em L1 a sintaxe dos objetos e as regras de migração.
 4. **Slides mestres e modelos (layouts):** manter fora do MVP, como proposto (9.1.5), já que os **temas** entram na primeira versão (item 11)?
 5. Prioridade do **Canvas infinito** (posterior ao modelo de slides?).
 6. Se o Lecture ficará na **plataforma principal** ou terá catálogo próprio (a PR atual não altera o catálogo).
