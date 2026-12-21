@@ -147,6 +147,64 @@ try {
   await ev(`document.querySelector('.gt-x')?.click();true`);
   console.log('PASS  pause keeps the step; the banner and the menu resume there');
 
+  // 5b) resuming in the same page goes back to the tutorial tab: the student's work and the undo history are not reloaded over
+  await open('?test=1', '#tour=wiring');
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens at #tour=wiring');
+  await sleep(300);
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'wire done');
+  const depth = await ev(`${T}.stack.undoDepth`);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+  await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
+  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed in the same page');
+  await sleep(400);
+  assert.equal(await stepId(), 'wiring', 'resumes at the saved step');
+  assert.equal(await ev(`${T}.projectTabs.count`), 1, 'no second tutorial tab');
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4, 'the student\'s wire survives the resume');
+  assert.equal(await ev(`${T}.stack.undoDepth`), depth, 'the undo history survives the resume');
+  // and once more
+  await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
+  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed again');
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+  console.log('PASS  resuming goes back to the tutorial tab: the work and the undo history are kept');
+
+  // 5c) the path chosen in the first step is the one stored, so a resume does not load the incomplete circuit
+  await open('?test=1');
+  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens');
+  await sleep(300);
+  await ev(`document.querySelector('.gt-paths input[value=view]').click();true`);
+  await wait(() => ev(`${T}.doc.state.wires.length===4`), 'the view model is loaded');
+  await next();
+  assert.deepEqual(await ev(`(r=>[r.status,r.path])(JSON.parse(localStorage.getItem('eevl-fastsim-tour-v1')))`), ['paused', 'view'], 'the record keeps the path chosen in the app');
+  await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
+  assert.equal(await ev(`JSON.parse(localStorage.getItem('eevl-fastsim-tour-v1')).path`), 'view');
+  await open('?test=1', '', {clear: false});
+  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed after a reload');
+  await sleep(300);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4, 'the resume loads the complete circuit');
+  console.log('PASS  the chosen path is stored and a resume loads that circuit');
+
+  // 5d) «Fazer por mim» puts the wire and the probe in one undo step (the probe lives in the model, outside the document history)
+  await open('?test=1', '#tour=run');
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens at #tour=run');
+  await sleep(300);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 3);
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'simulation finished');
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+  assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), ['vc']);
+  await ev(`${T}.stack.undo();true`);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 3, 'undo takes the wire back');
+  assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), [], 'undo takes the probe back with it');
+  await ev(`${T}.stack.redo();true`);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+  assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), ['vc'], 'redo puts the probe back');
+  console.log('PASS  undo and redo of the completed circuit carry the probe');
+
   // 6) the tour never touches the user's own tab: a project with content stays as it was, the tutorial opens beside it
   await open('?test=1');
   await ev(`${T}.openExample('rl-pi');true`);

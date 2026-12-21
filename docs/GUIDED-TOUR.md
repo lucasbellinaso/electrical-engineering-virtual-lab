@@ -20,7 +20,7 @@ O motor destaca uma parte da tela real (halo) e a explica num popover. Ele é de
 - `target`: seletor CSS, lista de seletores (o halo envolve a união) ou `(ctx) => Element | DOMRect | null | array`. Sem `target`, o passo é centralizado, sem halo. Alvo ausente ou oculto após `waitMs` (1,5 s): passo centralizado, sem halo, com aviso, e o registro vai a `log`.
 - Textos vêm de `tr`: `tour.<id>.title`, `tour.<id>.text` e, opcionalmente, `tour.<id>.phone`. O texto da interface do próprio motor usa `gt.*` (padrão em inglês em `ENGINE_LABELS`).
 - `advanceOn`: `'click'` (no alvo) ou um evento do adaptador (`adapter.events.subscribe(nome, cb) → cancelar`). O avanço é sempre opcional: «Próximo» existe em todo passo; o evento só mostra «Feito ✓».
-- `doIt`: ativa o botão «Fazer por mim».
+- `doIt`: ativa o botão «Fazer por mim». Se devolver `false` (tempo esgotado, erro), o passo **não** é marcado como feito e aparece o aviso `gt.failed`; qualquer outro retorno conta como sucesso.
 - `extra({doc, ctx, t, next, close})`: devolve um nó DOM com controles próprios do passo (escolha de caminho, links finais).
 - Adaptador: `mountPoint()` devolve o elemento que hospeda o overlay (um `<dialog>` modal aberto torna inerte tudo fora dele, inclusive o popover; o motor muda o overlay para dentro dele).
 
@@ -28,7 +28,7 @@ O motor destaca uma parte da tela real (halo) e a explica num popover. Ele é de
 
 - O halo é `aria-hidden` e `pointer-events: none`; o popover é `role="dialog"` não modal, sem prender o foco. Teclado: Esc pausa; ← → navegam quando o foco está no popover (decisão sobre `Alt+←/→`: não usado, para não colidir com abas ARIA).
 - Celular: o adaptador informa `isPhone()`; o popover vira folha inferior (`insets().bottom` para a barra de abas) e o passo usa `phone.view`/`phone.target`/`tour.<id>.phone`. Atravessar o ponto de corte durante o tutorial refaz o passo atual.
-- Andamento (`store` + `storageKey`): `{version, status: new|seen|skipped|done|paused, step, path, at}`. Cada passo mostrado grava `paused` com o passo atual, de modo que recarregar a página no meio permite continuar. Versão do roteiro mais nova que a gravada nunca retoma passos antigos.
+- Andamento (`store` + `storageKey`): `{version, status: new|seen|skipped|done|paused, step, path, at}`. Cada passo mostrado grava `paused` com o passo atual, de modo que recarregar a página no meio permite continuar. Versão do roteiro mais nova que a gravada nunca retoma passos antigos. O caminho gravado é o de `adapter.path` quando o adaptador o expõe (o aplicativo pode trocá-lo depois de abrir), senão o recebido em `start`.
 - Segurança: texto por nós DOM; matemática por `renderMath` injetado (KaTeX com `trust: false` no aplicativo); sem `eval`/`Function`; estilos por CSSOM (compatível com `style-src 'self'`).
 
 ## Testes

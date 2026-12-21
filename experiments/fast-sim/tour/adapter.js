@@ -16,9 +16,17 @@ export function createFastSimTourAdapter(host) {
   const emit = (name) => { for (const f of [...(listeners.get(name) ?? [])]) f(); };
 
   // ------------------------------------------------------------ eventos
+  let autoProbe = null;   // {label, removed}: a sonda posta pelo tutorial junto com o fio dele (um passo de «desfazer» só)
+  const hasTourProbe = () => host.probes().some((p) => p.name === PROBE.name && !p.vars && p.net === PROBE.port);
+  function syncAutoProbe(kind) {
+    if (kind === 'undo' && !hasWire() && hasTourProbe()) { host.setProbes(host.probes().filter((p) => p.name !== PROBE.name)); autoProbe.removed = true; }
+    else if (kind === 'redo' && autoProbe.removed && hasWire() && !host.probes().some((p) => p.name === PROBE.name)) { host.addProbe(PROBE.port, PROBE.name); autoProbe.removed = false; }
+  }
   let prev = host.stack.state ?? host.doc.state;
   cleanups.push(host.stack.subscribe((ev) => {
     const now = ev.state ?? host.doc.state, before = ev.previous ?? prev;
+    // Desfazer/refazer o fio que o tutorial pôs leva junto a sonda posta com ele (a sonda mora no modelo, fora do histórico do documento).
+    if ((ev.type === 'undo' || ev.type === 'redo') && autoProbe?.label && ev.label === autoProbe.label) syncAutoProbe(ev.type);
     if (ev.type === 'do' && now && before) {
       if ((now.components?.length ?? 0) > (before.components?.length ?? 0)) emit('component:added');
       if ((now.wires?.length ?? 0) > (before.wires?.length ?? 0)) emit('wire:added');
@@ -51,15 +59,21 @@ export function createFastSimTourAdapter(host) {
     if (list.length !== 1 || list[0].name === PROBE.name || list[0].vars || !host.sameNet(list[0].net, PROBE.port)) return;
     host.setProbes([{...list[0], name: PROBE.name}]);
   }
+  let wireLabel = null;   // rótulo do passo de desfazer do fio que o tutorial acabou de pôr
   async function ensureWire() {
     if (hasWire()) return false;
-    host.stack.transaction(host.tr('tour.undo'), (s) => { s.addWire(structuredClone(WIRE)); });
+    const label = host.tr('tour.undo');
+    host.stack.transaction(label, (s) => { s.addWire(structuredClone(WIRE)); });
+    wireLabel = label;
     return true;
   }
   async function ensureProbe() {
     if (hasProbe() || host.probes().some((p) => p.name === PROBE.name)) return false;
     if (!hasWire()) return false;
+    const paired = !!wireLabel && host.stack.undoLabel === wireLabel;
     host.addProbe(PROBE.port, PROBE.name);
+    autoProbe = {label: paired ? wireLabel : null, removed: false};
+    if (!paired) host.say(host.tourText('tour.probeAdded'));
     return true;
   }
   let completed = false;
@@ -69,8 +83,16 @@ export function createFastSimTourAdapter(host) {
     if (a || b) host.say(host.tourText('tour.completed'));
     completed = true;
   }
-  async function loadTutorial(chosen = path) {
+  /** Abre o tutorial: se a aba própria ainda existe (retomada), volta a ela sem recarregar o modelo, para não apagar o trabalho nem o histórico de desfazer. */
+  async function openTutorial(chosen = path) {
+    const id = host.tourTab?.();
+    if (id == null) return loadTutorial(chosen);
     path = chosen;
+    if (!host.isTourTab()) host.selectProjectTab(id);
+    return true;
+  }
+  async function loadTutorial(chosen = path) {
+    path = chosen; autoProbe = null; wireLabel = null;
     const text = await (await fetch(new URL(TUTORIAL_FILES[path], import.meta.url), {cache: 'no-cache'})).text();
     const name = host.tourText('tour.tabName');
     const res = host.isTourTab() ? host.reloadHere(text, TUTORIAL_FILES[path]) : host.openModelText(text, TUTORIAL_FILES[path], name, TOUR_ORIGIN);
@@ -103,14 +125,24 @@ export function createFastSimTourAdapter(host) {
     openSim() { host.openSimDialog(); },
     closeSim() { if (simDialog.open) simDialog.close(); },
     ensureWire, ensureProbe,
-    async run() { await ensureComplete(); const done = waitFor('sim:finished', RESULT_WAIT_MS); host.runSimulation(); return done; },
+    /** Devolve `true` se a simulação terminou, `false` se não houve resultado no prazo (o motor não marca o passo como feito). */
+    async run() {
+      await ensureComplete();
+      const done = waitFor('sim:finished', RESULT_WAIT_MS); host.runSimulation();
+      const ok = await done;
+      if (!ok) host.say(host.tourText('tour.noResult'));
+      return ok;
+    },
     async runScript(role) {
       ctx.showScript(role);
-      if (role === 'post' && !host.hasResult()) await ctx.run();
-      const done = waitFor('script:ran', RESULT_WAIT_MS); click($('#script-run')); return done;
+      if (role === 'post' && !host.hasResult() && !(await ctx.run())) return false;
+      const done = waitFor('script:ran', RESULT_WAIT_MS); click($('#script-run'));
+      const ok = await done;
+      if (!ok) host.say(host.tourText('tour.noResult'));
+      return ok;
     },
-    async plot() { if (!host.hasResult()) await ctx.run(); host.plotSignals([PROBE.name], {fresh: true}); },
-    async saveRun() { if (!host.hasResult()) await ctx.run(); host.saveCurrentRun(); },
+    async plot() { if (!host.hasResult() && !(await ctx.run())) return false; host.plotSignals([PROBE.name], {fresh: true}); return true; },
+    async saveRun() { if (!host.hasResult() && !(await ctx.run())) return false; host.saveCurrentRun(); return true; },
     pathChooser(doc, t) {
       const box = doc.createElement('fieldset'); box.className = 'gt-paths';
       for (const key of ['build', 'view']) {
@@ -147,7 +179,7 @@ export function createFastSimTourAdapter(host) {
     isDone: (name) => (name === 'wire:added' ? hasWire() : name === 'probe:added' ? hasProbe() : name === 'sim:finished' ? host.hasResult() : false),
     mountPoint: () => (simDialog.open ? simDialog : null),
     insets: () => ({}),
-    loadTutorial,
+    loadTutorial, openTutorial,
     get path() { return path; },
     dispose() { cleanups.splice(0).forEach((f) => f()); ctx.closeSim(); ctx.closeInspector(); },
   };
