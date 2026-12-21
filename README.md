@@ -1,5 +1,7 @@
 # Electrical Engineering Virtual Lab (EEVL)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25506639.svg)](https://doi.org/10.5281/zenodo.25506639)
+
 O EEVL é um portal aberto de aplicativos educacionais para Engenharia Elétrica, voltado à aprendizagem, experimentação e projeto de controle de baixa e média complexidade. Seus três pilares são **simplicidade de uso**, **transparência matemática** e **modularidade**.
 
 Os aplicativos rodam localmente no navegador, sem backend ou instalação obrigatória. O projeto é estático e compatível com GitHub Pages em subdiretórios; a instalação como PWA é opcional. Não é um substituto completo para MATLAB, Simulink ou outros ambientes científicos.
@@ -9,6 +11,8 @@ Os aplicativos rodam localmente no navegador, sem backend ou instalação obriga
 > **ES:** Colección abierta de aplicaciones educativas de ingeniería eléctrica para navegador, centrada en la facilidad de uso, la transparencia matemática y la modularidad.
 
 ## Como citar
+
+Para citar a plataforma, use o [DOI geral do EEVL](https://doi.org/10.5281/zenodo.25506639). Para reproduzir um resultado, cite a versão utilizada. A [v1.0.0](https://doi.org/10.5281/zenodo.25506640) tem DOI próprio.
 
 Use [CITATION.cff](CITATION.cff) para citar a plataforma. Para identificar os autores de cada aplicativo e consultar as referências disponíveis, veja o [guia de citação](CITATION.md).
 
