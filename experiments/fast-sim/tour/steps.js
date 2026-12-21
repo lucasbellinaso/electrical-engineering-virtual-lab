@@ -31,7 +31,7 @@ export function buildSteps() {
     {id: 'post', before: (c) => { c.showLeftTab('scripts'); c.showScript('post'); }, requires: 'result', target: ['#stab-post', '#analysis-host', '#script-run'], prefer: 'right',
       advanceOn: 'script:ran', doIt: (c) => c.runScript('post')},
     {id: 'runs', before: (c) => c.showRight('workspace'), requires: 'result', target: ['#ws-saverun', '#wtab-cmp'], prefer: 'left', advanceOn: 'run:saved', doIt: (c) => c.saveRun()},
-    {id: 'files', before: (c) => { c.showLeftTab('components'); c.showCanvas(); }, target: ['#act-new', '#act-open-file', '#act-save-file', '#example-select'], prefer: 'bottom'},
+    {id: 'files', before: (c) => { c.showLeftTab('components'); c.showCanvas(); }, target: ['#act-new', '#act-open-file', '#act-save-file', '#examples-btn'], prefer: 'bottom'},
     {id: 'help', before: (c) => { c.showCanvas(); if (c.isPhone()) c.openMenu(); }, target: '#ce-menu-btn', prefer: 'left', phone: {target: '#menu-tour'}},
     {id: 'end', before: (c) => c.closeMenu(), extra: ({doc, ctx, t, close}) => ctx.endLinks(doc, t, close)},
   ];

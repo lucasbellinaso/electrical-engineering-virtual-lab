@@ -102,14 +102,14 @@ export async function runLayoutChecks({ cdp, events, base }) {
       const good = f.x < e.x && e.x < w.x && e.y < c.y && Math.abs(e.x - c.x) < 2 && w.y < g.y && Math.abs(w.x - g.x) < 2 && s.y > c.y + c.h - 1;
       return good && gone && bar.join() === 'files-menu-btn,file-save,greek-editor,fmt-indent' ? true : JSON.stringify({ f, e, c, w, g, s, gone, bar });
     });
-    await test('barra superior: marca à esquerda, Fonte e Configurações à direita (sem botão de ajuda duplicado), sem botões de execução; #app-strip com os botões Exemplos e Apps', async () => {
+    await test('barra superior: marca à esquerda, Exemplos e Apps centralizados, Ajuda antes do apresentador e Configurações à direita', async () => {
       const r = await ev(`(() => { const x = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.x + b.width / 2; };
         const strip = document.getElementById('app-strip'); const top = document.querySelector('.s-top');
         const runIds = ['run', 'fast-run', 'run-section', 'run-selection', 'stop', 'pause', 'continue', 'step-over', 'step-into', 'step-out'];
-        return { fontInSettings: document.getElementById('settings-pop').contains(document.getElementById('font-field')), help: ['help-top', 'help-menu', 'help-btn'].filter((i) => document.getElementById(i)), set: x('settings-btn'), w: innerWidth, brand: document.querySelector('.s-brand').getBoundingClientRect().right,
+        return { navMid:(strip.getBoundingClientRect().left+strip.getBoundingClientRect().right)/2, docsLink:document.getElementById('app-help-link').getAttribute('href'), docsBeforePresenter:document.getElementById('app-help-link').nextElementSibling.id==='presenter-btn', fontInSettings: document.getElementById('settings-pop').contains(document.getElementById('font-field')), help: ['help-top', 'help-menu', 'help-btn'].filter((i) => document.getElementById(i)), set: x('settings-btn'), w: innerWidth, brand: document.querySelector('.s-brand').getBoundingClientRect().right,
           inTop: runIds.filter((id) => top.contains(document.getElementById(id) )).filter((id) => document.getElementById(id).getClientRects().length > 0),
           strip: [strip.tagName, strip.hidden, strip.children.length, strip.textContent.trim(), strip.getAttribute('aria-label'), getComputedStyle(strip).display], sw: document.documentElement.scrollWidth <= innerWidth }; })()`);
-      return r.fontInSettings && r.help.length === 0 && r.set > r.brand && r.inTop.length === 0 && r.sw
+      return Math.abs(r.navMid-r.w/2)<2 && r.docsLink==='help.html' && r.docsBeforePresenter && r.fontInSettings && r.help.length === 0 && r.set > r.brand && r.inTop.length === 0 && r.sw
         && r.strip.join() === 'NAV,false,2,ExemplosApps,Aplicativos,flex' ? true : JSON.stringify(r);
     });
     await test('Exemplos (computador): botão na faixa central com aria-haspopup, lista com título e resumo, abre aba nova não modificada sem executar', async () => {

@@ -1,7 +1,7 @@
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import { handoffIdFrom, peekScriptsHandoff, dropScriptsHandoff } from '../../assets/js/scripts-handoff.js';
 import { parse as parseProjectSource } from '../../assets/js/script/parser.js';
-import { createSizePicker } from '../../assets/js/size-picker.js?v=1.1.87';
+import { createFontPicker, FONT_LABEL } from '../../assets/js/ui/font-preferences.js';
 import { setupTheme, registerPWA } from '../../assets/js/common.js';
 import { resolveVariableLatex } from '../../assets/js/graphics/figure-text.js';
 import { renderLatexSvg } from '../../assets/js/graphics/latex-svg.js';
@@ -22,7 +22,7 @@ import { conflictingFile, executableStem, protectedFunctionName } from '../../as
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
-import {bindAppsMenu} from '../../assets/js/ui/apps-menu.js';
+import {bindAppsMenu, bindHeaderMenu} from '../../assets/js/ui/apps-menu.js';
 import { openContextMenu, closeContextMenu, bindContextMenu } from './context-menu.js?v=1.1.57';
 import { EXAMPLES } from './examples.js';
 import { planOpenExample, exampleMenuItems } from './examples-core.js';
@@ -58,7 +58,6 @@ function pickLanguage() {
 }
 setupTheme();
 // Tamanho da fonte (lista "Fonte"): uma variável CSS no <html> vale para o editor, a Command Window e o Workspace.
-const FONT_LABEL = { small: 'fontSmall', medium: 'fontMedium', large: 'fontLarge', xlarge: 'fontXlarge' };
 const SPLIT_LABEL = { folder: 'splitFolder', right: 'splitRight', console: 'splitConsole', ws: 'splitWs' };
 let fontKey = parseFont(store.get(FONT_KEY));
 function applyFont() {
@@ -204,6 +203,7 @@ for (const m of menus) {
   m.pop.addEventListener('click', (e) => { if (e.target.closest('button') && m.btn.getAttribute('aria-haspopup') === 'menu') closeMenu(m, false); });
   m.box.addEventListener('keydown', (e) => {
     if (!menuIsOpen(m)) return;
+    if (e.target.id === 'font-size-button' && ['ArrowDown','ArrowUp','Home','End'].includes(e.key)) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(m, true); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
       const items = menuItems(m);
@@ -213,9 +213,9 @@ for (const m of menus) {
       items[e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
     }
   }, true);
-  m.box.addEventListener('focusout', (e) => { if (menuIsOpen(m) && e.relatedTarget && !m.box.contains(e.relatedTarget)) closeMenu(m, false); });
+  m.box.addEventListener('focusout', (e) => { if (menuIsOpen(m) && e.relatedTarget && !m.box.contains(e.relatedTarget) && !(m.btn.id === 'settings-btn' && e.relatedTarget.closest?.('.s-size-options'))) closeMenu(m, false); });
 }
-document.addEventListener('pointerdown', (e) => { for (const m of menus) if (menuIsOpen(m) && !m.box.contains(e.target)) closeMenu(m, false); });
+document.addEventListener('pointerdown', (e) => { for (const m of menus) if (menuIsOpen(m) && !m.box.contains(e.target) && !(m.btn.id === 'settings-btn' && e.target.closest?.('.s-size-options'))) closeMenu(m, false); });
 window.addEventListener('resize', () => { for (const m of menus) closeMenu(m, false); });
 narrowMq.addEventListener('change', syncMenuRoles);
 syncMenuRoles();
@@ -2540,20 +2540,10 @@ async function openHandoff(id) {
   edFocus();
   say('importOpened', { name: model.active.name });
 }
-function openExamplesMenu(anchor, { focusFirst = true } = {}) {
-  const btn = $('examples-btn');
-  const items = exampleMenuItems(EXAMPLES, lang).map((it) => ({ ...it, onSelect: () => openExample(it.exampleId) }));
-  if (anchor === btn) btn.setAttribute('aria-expanded', 'true');
-  openContextMenu({ title: '', label: tr('exMenuLabel'), items, anchor, returnFocus: anchor, focusFirst, onClose: () => btn.setAttribute('aria-expanded', 'false') });
-}
 $('app-strip').hidden = false;
-{
-  const exBtn = $('examples-btn');
-  let wasOpen = false;
-  document.addEventListener('pointerdown', (e) => { wasOpen = !!e.target.closest?.('#examples-btn') && exBtn.getAttribute('aria-expanded') === 'true'; }, true);
-  exBtn.addEventListener('click', () => { const was = wasOpen; wasOpen = false; if (!was) openExamplesMenu(exBtn); });
-  exBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (exBtn.getAttribute('aria-expanded') !== 'true') openExamplesMenu(exBtn); } });
-}
+const openExamplesMenu = bindHeaderMenu($('examples-btn'),
+  () => exampleMenuItems(EXAMPLES, lang).map(it => ({...it, onSelect: () => openExample(it.exampleId)})),
+  () => tr('exMenuLabel'));
 const openAppsMenu = bindAppsMenu($('apps-btn'), 'script-studio', tr);
 let filesWasOpen = false; // o pointerdown fora do menu (inclusive neste botão) já o fechou: o clique seguinte só alterna
 document.addEventListener('pointerdown', (e) => { filesWasOpen = !!e.target.closest?.('#files-menu-btn') && filesBtn.getAttribute('aria-expanded') === 'true'; }, true);
@@ -2765,7 +2755,7 @@ $('font-size').addEventListener('change', (e) => {
   panes?.refresh();
   $('announce').textContent = tr('fontChanged', { size: tr(FONT_LABEL[fontKey]) });
 });
-fontPicker = createSizePicker({button:$('font-size-button'),options:['small','medium','large','xlarge'].map(value=>({value,label:()=>tr(FONT_LABEL[value])})),value:fontKey,label:()=>tr('fontLabel'),onChange(value){$('font-size').value=value;$('font-size').dispatchEvent(new Event('change',{bubbles:true}));}});
+fontPicker = createFontPicker({button: $('font-size-button'), select: $('font-size'), value: fontKey, tr});
 $('language').addEventListener('change', (e) => {
   const prevSample = dict.sample;
   lang = e.target.value;

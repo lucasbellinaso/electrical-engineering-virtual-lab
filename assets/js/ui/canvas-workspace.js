@@ -115,10 +115,10 @@ export function mountCanvasWorkspace({view, getLang, getName, onNew, onClose, on
   const prefs=document.getElementById('ce-prefs'), settings=document.createElement('div');settings.className='canvas-settings';
   const settingsButton=document.createElement('button');settingsButton.type='button';settingsButton.className='ce-btn ce-icon-btn';settingsButton.setAttribute('aria-expanded','false');settingsButton.setAttribute('aria-haspopup','dialog');settingsButton.append(strokeIcon('properties',{className:'ce-icon'}));
   const settingsPop=document.createElement('div');settingsPop.className='canvas-settings-pop';settingsPop.hidden=true;settingsPop.setAttribute('role','dialog');prefs.before(settings);settings.append(settingsButton,settingsPop);settingsPop.append(prefs);
-  settingsButton.addEventListener('click',()=>{settingsPop.hidden=!settingsPop.hidden;settingsButton.setAttribute('aria-expanded',String(!settingsPop.hidden));});
-  document.addEventListener('pointerdown',(event)=>{if(!settings.contains(event.target)){settingsPop.hidden=true;settingsButton.setAttribute('aria-expanded','false');}});
+  settingsButton.addEventListener('click',()=>{settingsPop.hidden=!settingsPop.hidden;settingsButton.setAttribute('aria-expanded',String(!settingsPop.hidden));if(!settingsPop.hidden)settingsPop.querySelector('select')?.focus();});
+  document.addEventListener('pointerdown',(event)=>{if(!settings.contains(event.target)&&!event.target.closest?.('.s-size-options')){settingsPop.hidden=true;settingsButton.setAttribute('aria-expanded','false');}});
   settings.addEventListener('keydown',(event)=>{if(event.key==='Escape'&&!settingsPop.hidden){event.preventDefault();event.stopPropagation();settingsPop.hidden=true;settingsButton.setAttribute('aria-expanded','false');settingsButton.focus();}});
-  document.querySelector('.ce-top').insertBefore(examples,settings);
+  if (examples) document.querySelector('.ce-top').insertBefore(examples,settings);
   document.getElementById('act-example')?.setAttribute('hidden', '');
   const updateTitle=()=>{title.textContent=document.querySelector('.eev-tab[aria-selected="true"] .eev-tab-name')?.textContent || workspaceLabels(getLang()).new;};
   menu.querySelector('.ce-menu-btn').addEventListener('click',updateTitle);

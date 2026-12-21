@@ -26,7 +26,7 @@ function createCodeMirror({host, label, text, onChange, language, evlm = null}, 
   const mount = document.createElement('div'); mount.className = 'fs-mount'; shadow.append(mount);
   const V = (n, f) => `var(${n}, ${f})`;
   const theme = EditorView.theme({
-    '&': {height: '100%', fontSize: '12.5px', color: V('--ink', '#172f43'), backgroundColor: V('--paper', '#fff')},
+    '&': {height: '100%', fontSize: V('--eevl-code-font-size', '12.5px'), color: V('--ink', '#172f43'), backgroundColor: V('--paper', '#fff')},
     '&.cm-focused': {outline: `3px solid ${V('--blue', '#1264a2')}`, outlineOffset: '-3px'},
     '.cm-scroller': {fontFamily: '"DejaVu Sans Mono","Liberation Mono",Consolas,monospace', lineHeight: '1.5', overflow: 'auto'},
     '.cm-content': {padding: '4px 0', caretColor: V('--ink', '#172f43')},

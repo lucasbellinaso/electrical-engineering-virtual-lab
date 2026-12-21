@@ -1,5 +1,7 @@
 {
  "pt-BR": {
+  "appHelpTip": "Abrir a documentação em nova guia",
+  "appHelp": "Ajuda",
   "pageTitle": "EEVL Scripts (experimental)",
   "panelMinimize": "Minimizar {name}",
   "panelRestore": "Restaurar {name}",
@@ -474,6 +476,8 @@
   "fileRename_duplicateSource": "{name}: nome executável duplicado na pasta ou subpastas. Renomeie um dos arquivos."
  },
  "en": {
+  "appHelpTip": "Open the documentation in a new tab",
+  "appHelp": "Help",
   "pageTitle": "EEVL Scripts (experimental)",
   "panelMinimize": "Minimize {name}",
   "panelRestore": "Restore {name}",
@@ -948,6 +952,8 @@
   "fileRename_duplicateSource": "{name}: duplicate executable name in the project. Rename one of the files."
  },
  "es": {
+  "appHelpTip": "Abrir la documentación en una nueva pestaña",
+  "appHelp": "Ayuda",
   "pageTitle": "EEVL Scripts (experimental)",
   "panelMinimize": "Minimizar {name}",
   "panelRestore": "Restaurar {name}",

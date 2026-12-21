@@ -31,6 +31,5 @@ export function parseLayout(raw) {
 export const serializeLayout = (state) => JSON.stringify({ sizes: state.sizes, collapsed: !!state.collapsed });
 
 /** Tamanhos de fonte: nome → px. `medium` é o padrão (o tamanho original da página). */
-export const FONT_SIZES = Object.freeze({ small: 12, medium: 13, large: 16, xlarge: 20 });
+export { FONT_SIZES, parseFont } from '../../assets/js/ui/font-preferences.js';
 export const FONT_KEY = 'eevl-studio-font';
-export const parseFont = (raw) => (Object.hasOwn(FONT_SIZES, raw) ? raw : 'medium');

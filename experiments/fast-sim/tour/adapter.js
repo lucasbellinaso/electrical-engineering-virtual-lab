@@ -165,7 +165,7 @@ export function createFastSimTourAdapter(host) {
       const box = doc.createElement('div'); box.className = 'gt-links';
       const a = doc.createElement('a'); a.href = 'help.html'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t('tour.end.help');
       const ex = doc.createElement('button'); ex.type = 'button'; ex.textContent = t('tour.end.examples');
-      ex.addEventListener('click', () => { close('done'); $('#example-select').focus(); });
+      ex.addEventListener('click', () => { close('done'); $('#examples-btn').focus(); });
       const shut = doc.createElement('button'); shut.type = 'button'; shut.textContent = t('tour.end.close');
       shut.addEventListener('click', () => { close('done'); host.closeActiveTab(); });
       box.append(a, ex, shut);

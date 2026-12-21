@@ -16,14 +16,12 @@ const apps = [
     path: '../../../experiments/fast-sim/index.html' },
 ];
 
-export function bindAppsMenu(btn, current, tr) {
+/** Shared anchored header menu: click/ArrowDown, outside click, Escape and focus restoration. */
+export function bindHeaderMenu(btn, getItems, getLabel) {
   const open = (anchor = btn) => {
-    const items = apps.filter(app => app.id !== current).map(({path, summary, ...item}) => ({
-      ...item, detail: tr(summary), hint: '↗',
-      onSelect: () => window.open(new URL(path, import.meta.url).href, '_blank', 'noopener'),
-    }));
+    const items = getItems();
     if (anchor === btn) btn.setAttribute('aria-expanded', 'true');
-    openContextMenu({label: tr('appsMenu'), items, anchor, returnFocus: anchor, focusFirst: true,
+    openContextMenu({label: getLabel(), items, anchor, returnFocus: anchor, focusFirst: true,
       onClose: () => btn.setAttribute('aria-expanded', 'false')});
   };
   // The outside pointerdown closes the popup before the toggle click arrives.
@@ -42,4 +40,11 @@ export function bindAppsMenu(btn, current, tr) {
     if (btn.getAttribute('aria-expanded') !== 'true') open();
   });
   return open;
+}
+
+export function bindAppsMenu(btn, current, tr) {
+  return bindHeaderMenu(btn, () => apps.filter(app => app.id !== current).map(({path, summary, ...item}) => ({
+    ...item, detail: tr(summary), hint: '↗',
+    onSelect: () => window.open(new URL(path, import.meta.url).href, '_blank', 'noopener'),
+  })), () => tr('appsMenu'));
 }
