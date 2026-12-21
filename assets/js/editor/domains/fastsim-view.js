@@ -123,6 +123,13 @@ function powerMeterBody({add, path, text, W, H, spec}, glyph) {
     if (elec) { text('+', 8, 12, 9); text('+', 38, H - 26, 9); }
 }
 
+// Signal inputs of the constant-power AC load / generator, named inside the box at their pins (theta drawn as θ), as the other blocks do.
+const CPL_PIN_TEX = {theta: '\\theta', amp: '\\mathrm{amp}', f: 'f', P: 'P', Q: 'Q', FP: '\\mathrm{FP}'};
+const CPL_PIN_SHOWN = {theta: 'θ'};
+function cplInputLabels({text, spec}) {
+  for (const q of spec.ports) if (q.offset.x === 0) text(CPL_PIN_SHOWN[q.id] ?? q.id, 15, q.offset.y, 9, {anchor: 'start', tex: CPL_PIN_TEX[q.id] ?? q.id});
+}
+
 const DRAW = {
   abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),
   // power meter (WM): box with the series (current) coil drawn across it in the electrical version; outputs named at their pins
@@ -278,16 +285,18 @@ const DRAW = {
     path(p.pdir === 'gen' ? 'M35 18V4M32 8L35 4L38 8' : 'M35 4V18M32 14L35 18L38 14');
   },
   // constant-power load / generator (three-phase AC): rectangle with P and 3~; the arrow beside it shows the configured active-power direction (toward = load, away = generator)
-  cpl_ac3: ({path, add, text, p, W, H}) => {
+  cpl_ac3: ({path, add, text, p, W, H, spec}) => {
+    cplInputLabels({text, spec});
     const cy = H / 2;
     add('rect', {x: 0, y: 10, width: W, height: H - 20, rx: 8, fill: 'none'});   // rounded corners; the terminals a, b, c (right) and the inputs (left) touch the edges
-    text('P', W / 2 - 10, cy - 8, 16); text('3~', W / 2 - 10, cy + 12, 11);
+    text('P', W / 2 + 2, cy - 8, 16); text('3~', W / 2 + 2, cy + 12, 11);
     path(p.pdir === 'gen' ? `M${W / 2 + 26} ${cy + 10}V${cy - 10}M${W / 2 + 23} ${cy - 6}L${W / 2 + 26} ${cy - 10}L${W / 2 + 29} ${cy - 6}` : `M${W / 2 + 26} ${cy - 10}V${cy + 10}M${W / 2 + 23} ${cy + 6}L${W / 2 + 26} ${cy + 10}L${W / 2 + 29} ${cy + 6}`);
   },  // constant-power load / generator (single-phase AC): same rectangle with 1~ and the two terminals a, an
-  cpl_ac1: ({path, add, text, p, W, H}) => {
+  cpl_ac1: ({path, add, text, p, W, H, spec}) => {
+    cplInputLabels({text, spec});
     const cy = H / 2;
     add('rect', {x: 0, y: 10, width: W, height: H - 20, rx: 8, fill: 'none'});   // rounded corners; the terminals a, an (right) and the inputs (left) touch the edges
-    text('P', W / 2 - 10, cy - 8, 16); text('1~', W / 2 - 10, cy + 12, 11);
+    text('P', W / 2 + 2, cy - 8, 16); text('1~', W / 2 + 2, cy + 12, 11);
     path(p.pdir === 'gen' ? `M${W / 2 + 26} ${cy + 10}V${cy - 10}M${W / 2 + 23} ${cy - 6}L${W / 2 + 26} ${cy - 10}L${W / 2 + 29} ${cy - 6}` : `M${W / 2 + 26} ${cy - 10}V${cy + 10}M${W / 2 + 23} ${cy + 6}L${W / 2 + 26} ${cy + 10}L${W / 2 + 29} ${cy + 6}`);
   },
   pv_generator: (g) => pvSymbol(g, false),
