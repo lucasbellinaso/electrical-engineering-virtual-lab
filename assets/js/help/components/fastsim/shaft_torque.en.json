@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "shaft_torque",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "External torque",
+  "summary": "Applies to a shaft a torque commanded by a signal, $T = \\text{gain}\\cdot u$, with the reaction on the housing. It serves as a prime mover, load or disturbance; in the motor analogy it is a controlled current source.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mechanical",
+      "var": "shaft angular velocity",
+      "unit": "rad/s",
+      "text": "One side of the shaft that receives the torque. The shaft passes through the block: `p` and `p2` are the same shaft, and at least one of them must be connected.",
+      "example": "p=a"
+    },
+    {
+      "id": "p2",
+      "kind": "mechanical",
+      "var": "shaft angular velocity (the same shaft as p)",
+      "unit": "rad/s",
+      "text": "Other side of the same shaft ($\\omega_{p2} = \\omega_p$). It may be left unconnected.",
+      "example": "p2=b"
+    },
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1)",
+      "unit": "dimensionless or that of the connected signal (torque is gain·u, in N·m)",
+      "text": "Torque command. Positive accelerates the shaft in the positive direction of $\\omega$; negative brakes it (or accelerates it in the opposite direction). It must be a real scalar: a vector gives a compilation error (use a split block) and a complex signal is not accepted.",
+      "example": "u=Tload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T = \\text{gain}\\cdot u",
+      "text": "Torque applied to the shaft, in N·m, positive in the direction of $\\omega$ (enters the shaft and leaves the housing). In the mechanical network it is a current source from the housing to the shaft, with value $\\text{gain}\\cdot u$."
+    },
+    {
+      "tex": "J\\,\\frac{d\\omega}{dt} = T - B\\,\\omega - T_{\\text{carga}} + \\dots",
+      "text": "How the torque appears in the shaft balance: it is added to the other torques applied to the inertias connected to it."
+    },
+    {
+      "tex": "u_k = u(t_k - \\Delta t) \\quad \\text{(explícito)}, \\qquad u_k = \\frac{1}{N_m}\\sum_{j=1}^{N_m} u_j \\quad \\text{(preditivo)}",
+      "text": "Value used in the mechanical step that ends at $t_k$ (duration $h_m = N_m\\,\\Delta t$, `mechDecimation`). In explicit coupling (default), the value of the signal at the last electrical step of the interval is used, held over the whole interval: a step may be anticipated by up to one mechanical step. In “Predictive trapezoidal” coupling (`physicalCoupling`), the average of the electrical steps of the interval is used."
+    },
+    {
+      "tex": "P = T\\,\\omega",
+      "text": "Mechanical power delivered to the shaft, in W (positive when the torque accelerates; it is not recorded automatically)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "gain": {
+        "text": "Command gain: torque, in N·m, per unit of the signal u. With gain = 1 the signal is already the torque in N·m; for a nominal torque, use the nominal value and a signal in pu.",
+        "example": "15"
+      }
+    },
+    "notes": [
+      "A torque applied to a shaft without inertia, friction or another path to the housing leaves the network singular (like a current source at an isolated node): put at least one inertia or a bearing on the shaft.",
+      "For a load that depends on speed (pump, fan), measure the speed with the speed meter, compute the torque with signal blocks and apply it here with a negative sign. This loop passes through signals and has the delay of one mechanical step; for a load proportional to speed, viscous friction is exact.",
+      "Replaces the old “Torque source” (`torque_source`), which has a different sign convention."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Load step on a flywheel in motion",
+      "text": "The flywheel starts at 10 rad/s and decelerates only through the bearing ($J/B$ = 2 s). At 0.5 s a torque of −1 N·m comes in: the speed tends to $T/B = -10$ rad/s, crosses zero and the shaft reverses its direction of rotation.",
+      "code": "S1 = step(y=u, t0=0.5, before=0, after=-1)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=0.2, w0=10)\nFR1 = bearing(p=a, B=0.1)\nSPM1 = speed_meter(p=a, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "inertia",
+    "bearing",
+    "torque_source",
+    "speed_meter",
+    "torque_meter"
+  ],
+  "todo": []
+}

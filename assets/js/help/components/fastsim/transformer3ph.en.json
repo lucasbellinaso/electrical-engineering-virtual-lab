@@ -1,0 +1,231 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "transformer3ph",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Three-phase transformer",
+  "summary": "Bank of three single-phase transformers (one leg per phase), with primary, secondary and optional tertiary connected in star (Y) or delta (Δ). Each leg uses the model of the 2- or 3-winding transformer; the core can be independent per phase or shared (zero-sequence inductance $l_{m0}$).",
+  "selector": {
+    "kind": "level",
+    "note": "Inspector list “Model level”: 1 ideal, or 2 with magnetizing, leakage and losses (default). The number of windings per phase, the connections and the drawing are common parameters."
+  },
+  "ports": [
+    {
+      "id": "A",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Primary phase A, dotted terminal of leg a. In Y, the winding of leg a lies between A and N; in Δ, between A and B.",
+      "example": "A=A"
+    },
+    {
+      "id": "B",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Primary phase B (leg b: B–N in Y, B–C in Δ).",
+      "example": "B=B"
+    },
+    {
+      "id": "C",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Primary phase C (leg c: C–N in Y, C–A in Δ).",
+      "example": "C=C"
+    },
+    {
+      "id": "N",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Primary neutral; exists only with conn1 = Y. Left floating, it is a floating internal node (the three windings join at it).",
+      "example": "N=0"
+    },
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Secondary phase a, same connection rule with conn2.",
+      "example": "a=x"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Secondary phase b.",
+      "example": "b=y"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Secondary phase c.",
+      "example": "c=z"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Secondary neutral; exists only with conn2 = Y.",
+      "example": "n=0"
+    },
+    {
+      "id": "t1",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Tertiary phase 1; only with windings = 3 (pins t1, t2, t3, connection conn3).",
+      "example": "t1=u"
+    },
+    {
+      "id": "t2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Tertiary phase 2; only with windings = 3.",
+      "example": "t2=v"
+    },
+    {
+      "id": "t3",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Tertiary phase 3; only with windings = 3.",
+      "example": "t3=w"
+    },
+    {
+      "id": "tn",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Tertiary neutral; only with windings = 3 and conn3 = Y.",
+      "example": "tn=0"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{Y:}\\; v_{j,k} = v_{X_k} - v_{N_j} \\qquad\\quad \\Delta\\text{:}\\; v_{j,k} = v_{X_k} - v_{X_{k+1}}, \\qquad (X_1, X_2, X_3) = (A, B, C),\\; X_4 = X_1",
+      "text": "Voltage of winding $j$ (1 primary, 2 secondary, 3 tertiary) in leg $k$, with the phase names of the corresponding side (A B C, a b c or t1 t2 t3). In Y the winding runs from the phase to the neutral; in Δ, from phase $k$ to the next phase."
+    },
+    {
+      "tex": "\\frac{v_{1,k}}{n_1} = \\frac{v_{2,k}}{n_2} = \\frac{v_{3,k}}{n_3}, \\qquad n_1\\, i_{1,k} + n_2\\, i_{2,k} + n_3\\, i_{3,k} = 0",
+      "text": "Each leg at level 1 (without the term 3 when there are two windings): $n_1 : n_2$ is the ratio of one winding, not the ratio between line voltages. At level 2, $r$, $\\ell$, $L_m$ and $r_{par}$ apply as in the single-phase transformer."
+    },
+    {
+      "tex": "\\text{Yd: } \\hat V_{an} = \\frac{1}{\\sqrt{3}}\\,\\frac{n_2}{n_1}\\,\\hat V_{AN}\\,\\angle{-30^\\circ} \\qquad\\quad \\text{Dy: } \\hat V_{an} = \\sqrt{3}\\,\\frac{n_2}{n_1}\\,\\hat V_{AN}\\,\\angle{+30^\\circ}",
+      "text": "Consequence of the connections above for positive sequence (b lags a by 120°), at the ideal level: in Yd the equivalent secondary phase voltage lags the primary's by 30°; in Dy it leads by 30°. Yy and Dd do not shift the phase. Checked by simulation with the three-phase source."
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "transformer3ph",
+      "label": "1 — Ideal: turns ratio",
+      "summary": "Each leg is an ideal transformer of ratio $n_1 : n_2$ (and $n_3$): no states, no magnetizing and no losses. r, ll, lm, lm0 and rpar are hidden and ignored.",
+      "params": {},
+      "examples": [
+        {
+          "title": "Phase shift of Yd",
+          "text": "Primary in Y with floating neutral, secondary in Δ and star load grounded. `V_Rx` (secondary line voltage a–b) is in phase with the primary phase A voltage; `V_R1` (secondary phase a to ground) lags by 30° and equals $1/\\sqrt{3}$ of it.",
+          "code": "VS = vsine3p(a=A, an=0, b=B, bn=0, c=C, cn=0, Vpk=100, f=50)\nT1 = transformer3ph(A=A, B=B, C=C, a=x, b=y, c=z, conn1='Y', conn2='D', level='ideal', n1=1, n2=1)\nRx = resistor(p=x, n=y, R=100, measure='v')\nR1 = resistor(p=x, n=0, R=10, measure='v')\nR2 = resistor(p=y, n=0, R=10)\nR3 = resistor(p=z, n=0, R=10)"
+        }
+      ],
+      "notes": [
+        "Two or more sides in Δ with no series impedance at all (ideal level, or r = 0 and ll = 0) leave the current circulating in the triangles undetermined: compilation rejects it with a message. Use level 2 with r > 0 or ll > 0 on some winding.",
+        "A Δ side with the neutral of another side in Y connected to ground (for example grounded Y–Δ) also leaves the zero-sequence current undetermined at the ideal level: the engine responds “singular network”. Leave that neutral floating, use level 2 with r or ll, or ground it through an impedance."
+      ]
+    },
+    "equivalent": {
+      "type": "transformer3ph",
+      "label": "2 — Magnetizing, leakage and losses",
+      "summary": "Each leg is the equivalent transformer (series resistance and leakage in each winding, $L_m \\parallel r_{par}$ referred to winding 1). With $l_{m0} > 0$, the magnetizations of the three legs are coupled by a common core.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\mathbf{L}_m = \\begin{bmatrix} a & b & b \\\\ b & a & b \\\\ b & b & a \\end{bmatrix}, \\qquad a = \\frac{l_{m0} + 2\\, l_m}{3}, \\qquad b = \\frac{l_{m0} - l_m}{3}",
+          "text": "With $l_{m0} > 0$, the magnetizing inductances of the three legs form this symmetric matrix (mutual inductances $b$ between legs). Thus the positive sequence sees $a - b = l_m$ and the zero sequence sees $a + 2b = l_{m0}$. It only changes the result with zero sequence (unbalanced load, neutral, deltas); in balanced operation nothing changes."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Grounded Dy step-down",
+          "text": "Primary in Δ, secondary in Y with neutral to ground, $n_1 : n_2 = 1 : 0{,}1$. Through the Dy, the secondary phase peak is close to $\\sqrt{3} \\cdot 311 \\cdot 0{,}1 \\approx 54$ V, a little less due to the drops in r and ll.",
+          "code": "VS = vsine3p(a=A, an=0, b=B, bn=0, c=C, cn=0, Vpk=311, f=60)\nT1 = transformer3ph(A=A, B=B, C=C, a=x, b=y, c=z, n=0, conn1='D', conn2='Y', level='equivalent', n1=1, n2=0.1, r1=0.5, r2=0.005, ll1=1e-3, ll2=1e-5, lm=2, rpar=1e5)\nRL1 = resistor(p=x, n=0, R=1, measure='vi')\nRL2 = resistor(p=y, n=0, R=1)\nRL3 = resistor(p=z, n=0, R=1)"
+        }
+      ],
+      "notes": [
+        "Symmetric model: the three columns are equal; five-limb cores are not represented. No saturation or hysteresis.",
+        "lm0 applies only at level 2; at the ideal level it is ignored."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "level": "Model level (in the inspector, the list “Model level” at the top of the form): 1 ideal, or 2 with magnetizing, leakage and losses (default). Fields that do not apply to the level are hidden and ignored.",
+      "windings": "Windings per phase: two (primary and secondary) or three (adds the tertiary, with pins t1 t2 t3 and tn). With three, each leg is a three-winding transformer and the drawing is always the three-circle one.",
+      "conn1": "Primary connection: Y (star; each winding from the phase to the neutral N) or Δ (delta; from phase k to phase k+1, with no N pin).",
+      "conn2": "Secondary connection, same rule (neutral n).",
+      "conn3": "Tertiary connection (only with windings = 3; neutral tn).",
+      "symbolStyle": "Drawing (only with two windings): legs, one per phase, or two overlapping circles. Each drawing has its own pin positions; the wires follow. It does not change the model.",
+      "connIcon": "Connection icon of each side: drawn (Y and Δ) or no icon. Drawing only; it follows conn1/conn2, it does not change them.",
+      "n1": {
+        "text": "Turns of each primary winding. Only the ratio with n2 (and n3) matters; greater than 0.",
+        "example": "1"
+      },
+      "n2": {
+        "text": "Turns of each secondary winding; greater than 0. It is the ratio of one winding: to match the line voltages of a Y and a Δ, use, for example, n2 = 1/√3 on the Y.",
+        "example": "0.1"
+      },
+      "n3": "Turns of each tertiary winding (only with windings = 3); greater than 0.",
+      "r1": {
+        "text": "Level 2: series resistance of each primary winding, in Ω; ≥ 0.",
+        "example": "0.5"
+      },
+      "r2": {
+        "text": "Level 2: series resistance of each secondary winding, in Ω; ≥ 0.",
+        "example": "0.005"
+      },
+      "r3": "Level 2: series resistance of each tertiary winding (only with windings = 3); ≥ 0.",
+      "ll1": {
+        "text": "Level 2: leakage of each primary winding, in H; ≥ 0. Receives 1 GΩ in parallel (regularization) when > 0.",
+        "example": "1e-3"
+      },
+      "ll2": {
+        "text": "Level 2: leakage of each secondary winding, in H; ≥ 0.",
+        "example": "1e-5"
+      },
+      "ll3": "Level 2: leakage of each tertiary winding (only with windings = 3); ≥ 0.",
+      "lm": {
+        "text": "Level 2: positive-sequence magnetizing inductance of each leg, referred to winding 1. 0 disables the magnetizing.",
+        "example": "2"
+      },
+      "lm0": {
+        "text": "Level 2: zero-sequence magnetizing inductance, referred to winding 1. 0 (default) = independent legs (bank of three units or shell core). A value > 0 couples the legs through a common core (for example, three-limb, in which the zero-sequence flux closes through air); requires lm > 0. $l_{m0} = l_m$ is equivalent to independent legs.",
+        "example": "0.05"
+      },
+      "rpar": {
+        "text": "Level 2: core-loss resistance of each leg, in parallel with lm; 0 disables it. It is not the wire resistance (default 100 MΩ). Positive below 1 kΩ generates a warning.",
+        "example": "1e5"
+      }
+    },
+    "notes": [
+      "When a connection is changed to Δ, the neutral pin of that side disappears from the symbol and a wire connected to it is removed (undo restores it).",
+      "Each galvanically isolated side needs its own reference (ground, grounded neutral, or connection to another grounded part); magnetic coupling gives no reference.",
+      "It has no measure option (measure): use voltmeters, ammeters, or the measurement of the loads."
+    ]
+  },
+  "seeAlso": [
+    "transformer",
+    "vsine",
+    "isine"
+  ],
+  "todo": [
+    "Confirm whether Yd and Dy should also be named by clock index (Yd1, Dy11) in the text, after reviewing the convention with the professor.",
+    "docs/FAST-SIM.md still cites the old ideal parameter (ideal=auto/false) in the three-phase paragraphs; the code uses level."
+  ]
+}

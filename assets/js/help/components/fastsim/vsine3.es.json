@@ -1,0 +1,92 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vsine3",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Fuente sinusoidal trifásica (antigua)",
+  "summary": "Tres fuentes sinusoidales de tensión en estrella, con neutro común n, definidas por la tensión eficaz de línea Vll. Tipo antiguo: salió de la paleta, pero sigue abriéndose y simulándose en modelos y netlists antiguos. En modelos nuevos utilice la fuente CA de tensión trifásica (vsine3p), que recibe el pico por fase.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Fase a: $v_a - v_n$.",
+      "example": "a=A"
+    },
+    {
+      "id": "b",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Fase b, atrasada 120° respecto de la fase a.",
+      "example": "b=B"
+    },
+    {
+      "id": "c",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Fase c, atrasada 240° (adelantada 120°) respecto de la fase a.",
+      "example": "c=C"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Neutro común de las tres fuentes (terminal negativo de cada una).",
+      "example": "n=0"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Vll": {
+        "text": "Tensión eficaz entre fases (de línea). El pico de cada fase es $V_{ll}\\sqrt{2/3}$: 380 V equivalen a unos 310.3 V de pico (219.4 V eficaces) por fase.",
+        "example": "380"
+      },
+      "f": {
+        "text": "Frecuencia en Hz.",
+        "example": "60"
+      },
+      "phase": {
+        "text": "Fase inicial de la fase a, en grados.",
+        "example": "0"
+      },
+      "startTime": {
+        "text": "Instante de inicio de las senoides, finito y ≥ 0, común a las tres fases. Sin eventos de conmutación, alínelo a la malla de dt.",
+        "example": "0"
+      },
+      "beforeStart": "Lo que entregan las fuentes antes de startTime: el valor inicial de cada senoide (sin salto) o el offset, que aquí es 0 (puede haber salto)."
+    },
+    "equations": [
+      {
+        "tex": "V_{pk} = V_{ll}\\,\\sqrt{\\tfrac{2}{3}}, \\qquad v_m(t) = V_{pk}\\,\\sin\\!\\Big(2\\pi f\\,(t - t_s) + \\varphi - m\\,\\tfrac{2\\pi}{3}\\Big), \\quad m = 0, 1, 2 \\;\\;(a, b, c), \\quad t \\ge t_s",
+        "text": "Cada fase es una fuente ideal de tensión entre su pin y n ($v_m = v_{pino} - v_n$), sin offset. $\\varphi$ = phase en radianes, $t_s$ = startTime. Secuencia positiva a, b, c; la tensión de línea tiene un pico de $\\sqrt{3}\\,V_{pk} = \\sqrt{2}\\,V_{ll}$."
+      },
+      {
+        "tex": "v_m(t) = \\begin{cases} V_{pk}\\sin\\!\\big(\\varphi - m\\,\\tfrac{2\\pi}{3}\\big), & t < t_s,\\ \\text{beforeStart} = \\text{initial} \\\\ 0, & t < t_s,\\ \\text{beforeStart} = \\text{offset} \\end{cases}",
+        "text": "Antes del inicio. Dentro del paso el motor usa el valor de la fuente en el punto medio del paso, como en las demás fuentes sinusoidales."
+      }
+    ],
+    "notes": [
+      "Tipo heredado: no aparece en la paleta. Para reemplazarlo por vsine3p, utilice Vpk = Vll·√(2/3), conecte an, bn y cn al mismo nodo de neutro y mantenga f y phase.",
+      "A diferencia de vsine3p, las tres fuentes ya tienen neutro común (pin n) y no hay offset.",
+      "No tiene la opción de medida (measure)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Red de 380 V en estrella con carga resistiva",
+      "text": "Vll = 380 V a 60 Hz: la tensión en la carga de la fase a tiene un pico de unos 310.3 V (en el instante 1/240 s).",
+      "code": "VT = vsine3(a=A, b=B, c=C, n=0, Vll=380, f=60)\nRA = resistor(p=A, n=0, R=10, measure='v')\nRB = resistor(p=B, n=0, R=10)\nRC = resistor(p=C, n=0, R=10)"
+    }
+  ],
+  "seeAlso": [
+    "vsine",
+    "vdc"
+  ],
+  "todo": []
+}

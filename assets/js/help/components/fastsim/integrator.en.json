@@ -1,0 +1,139 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "integrator",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Integrator",
+  "summary": "Integrates the input signal with gain $K_i$, initial state, limits (anti-windup), reset and hold inputs, and three domains: continuous, discretized continuous, and discrete.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar or vector (in the continuous domain also complex)",
+      "unit": "that of the integrated signal (e.g. rad/s to obtain rad)",
+      "text": "Integrated signal. Required.",
+      "example": "u=erro"
+    },
+    {
+      "id": "r",
+      "kind": "signal (input)",
+      "var": "level-sensitive logic (real scalar; ≠ 0 is active, NaN counts as inactive)",
+      "unit": "dimensionless",
+      "text": "Reset, only in types “With reset” and “With reset and pause”. While active, the state returns to `x0` and stays there. With no wire, it is 0.",
+      "example": "r=zera"
+    },
+    {
+      "id": "h",
+      "kind": "signal (input)",
+      "var": "level-sensitive logic (real scalar; ≠ 0 is active)",
+      "unit": "dimensionless",
+      "text": "Hold, only in types “With reset and pause” and “With pause and wrap (angle)”. While active, the output is held at its current value. With no wire, it is 0.",
+      "example": "h=satura"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real scalar or vector (width of x0 if a vector, otherwise that of u)",
+      "unit": "that of u times seconds (times the unit of Kᵢ)",
+      "text": "Integrated output, limited to [`lower`, `upper`].",
+      "example": "y=theta"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y(t) = x_0 + K_i \\int_0^{t} u(\\tau)\\,d\\tau, \\qquad Y(s) = \\frac{K_i}{s}\\,U(s), \\qquad T_i = \\frac{1}{K_i}",
+      "text": "Ideal model in the continuous domain, without limits or commands. The inspector shows $T_i = 1/K_i$ in seconds."
+    },
+    {
+      "tex": "\\operatorname{sat}(v) = \\min\\!\\big(\\max(v,\\ \\ell),\\ h\\big)",
+      "text": "Limits $\\ell$ = `lower` and $h$ = `upper`, per element. The state starts from the already limited output (anti-windup by state saturation)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "domain": "Chosen with the button bar Continuous | Discretized | Discrete, at the top of the properties; Ts and the Inherit checkbox appear only in Discretized and Discrete. “Solid”: model in $s$, integrated with the simulation step. “Discretized”: the same $K_i/s$, written as continuous, runs in discrete time: converted to $z$ with period `Ts` by the method `dmethod`. “Discrete”: accumulator in $z$ with period `Ts` and rule `imethod`.",
+      "ki": {
+        "text": "Integral gain $K_i$ (scalar, finite). In discrete mode it multiplies each increment, without a `Ts` factor.",
+        "example": "100"
+      },
+      "x0": {
+        "text": "Initial state and reset value. A vector defines the output width.",
+        "example": "0"
+      },
+      "lower": {
+        "text": "Lower output limit (per element). `-inf` = no limit. In type “With pause and wrap (angle)” it is the start of the wrap-around.",
+        "example": "-10"
+      },
+      "upper": {
+        "text": "Upper output limit. `inf` = no limit. In type “With pause and wrap (angle)” it is the end of the wrap-around (exclusive).",
+        "example": "10"
+      },
+      "layout": "Type, chosen by icons: “Normal” (only `u`), “With reset” (`u` and `r`), “With reset and pause” (`u`, `r` and `h`) and “With pause and wrap (angle)” (`u` and `h`; the state wraps around [`lower`, `upper`) instead of saturating). Choosing the last one replaces `-inf`/`inf` with `-pi`/`pi`.",
+      "imethod": "Discrete domain only: accumulation rule. Past sample (forward, default), current sample (backward), or average of both (trapezoidal). No `Ts` factor.",
+      "Ts": {
+        "text": "Sampling period in the Discretized and Discrete domains, in seconds. It must be an integer multiple of the simulation step. The inspector shows $f_s$ and $\\omega_s$ below the field. The Inherit checkbox, to the right of the field, uses the period of the previous block: the field then shows, read-only, the inherited Ts, and below it $f_s$, $\\omega_s$ and the block from which the period came. With several inputs of different periods, the smallest applies.",
+        "example": "1e-4"
+      },
+      "offset": "Instant of the first sample, in [0, `Ts`) and a multiple of the step (not shown in the inspector; only in the model file).",
+      "dmethod": "Discretized domain only: how $1/s$ becomes $z$. Impulse uses the current sample, Tustin the current and past samples, ZOH the past sample (see equations)."
+    },
+    "equations": [
+      {
+        "tex": "y_0 = x_0, \\qquad y_k = \\operatorname{sat}\\!\\Big(x_k + \\tfrac{\\Delta t}{2}K_i\\,u_k\\Big), \\qquad x_{k+1} = y_k + \\tfrac{\\Delta t}{2}K_i\\,u_k",
+        "text": "Continuous, Tustin method (trapezoidal, simulation default): $y_{k} = y_{k-1} + \\tfrac{\\Delta t}{2}K_i(u_{k-1} + u_k)$ outside the limits. Exact for ramp input. Has direct feedthrough of $\\Delta t/2$."
+      },
+      {
+        "tex": "y_k = \\operatorname{sat}\\!\\Big(y_{k-1} + \\tfrac{\\Delta t}{2}K_i\\,\\big(3u_{k-1} - u_{k-2}\\big)\\Big)",
+        "text": "Predictive Tustin (2nd-order Adams–Bashforth): the current input is estimated by $2u_{k-1} - u_{k-2}$, so there is no direct feedthrough. The engine uses it on its own, with a warning, when a Tustin integrator is in a feedback loop. On the first step Euler applies."
+      },
+      {
+        "tex": "y_k = x_k, \\qquad x_{k+1} = \\operatorname{sat}\\!\\big(x_k + \\Delta t\\,K_i\\,u_k\\big)",
+        "text": "Continuous, forward Euler method: 1st order, no direct feedthrough. Complex signals always use Euler."
+      },
+      {
+        "tex": "H(z) = K_i\\,\\frac{b_0\\,z + b_1}{z - 1}: \\quad y[k] = \\operatorname{sat}\\big(w[k] + K_i b_0\\,u[k]\\big), \\quad w[k+1] = y[k] + K_i b_1\\,u[k], \\quad w[0] = x_0",
+        "text": "Discretized and discrete, at the instants $\\text{offset} + n\\,T_s$, with the output held between samples. Direct feedthrough only if $b_0 \\ne 0$."
+      },
+      {
+        "tex": "\\text{discretizado: } (b_0, b_1) = \\begin{cases} (T_s,\\ 0) & \\text{impulse} \\\\ (T_s/2,\\ T_s/2) & \\text{Tustin} \\\\ (0,\\ T_s) & \\text{ZOH} \\end{cases} \\qquad \\text{discreto: } (b_0, b_1) = \\begin{cases} (0,\\ 1) & \\text{forward} \\\\ (1,\\ 0) & \\text{backward} \\\\ (1/2,\\ 1/2) & \\text{trapezoidal} \\end{cases}",
+        "text": "Coefficients of $K_i/s$ discretized (by the discretization routines of EEVL Scripts) and of the accumulation rules of the discrete domain (without $T_s$: the period only marks the instants)."
+      },
+      {
+        "tex": "y \\in [\\ell,\\ h): \\quad v \\mapsto \\ell + \\big((v - \\ell) \\bmod (h - \\ell)\\big)",
+        "text": "Type “With pause and wrap (angle)”: when passing `upper` the state returns to `lower` carrying the excess (and vice versa). With no finite limits, $[-\\pi, \\pi)$ applies. Useful for integrating an angular speed into a one-turn angle (PLL)."
+      }
+    ],
+    "notes": [
+      "The continuous-domain method is not a parameter of the block: it is the option Simulation › Integration (tustin default, euler, predictive, heun, rk4, rosenbrock), shared by all integrators. heun, rk4 and rosenbrock advance together all integrators in the signal loop; sampled blocks, physical networks and non-pure blocks in the loop stay constant during the step.",
+      "Reset and hold act by level and by state, without direct feedthrough: the command read at step $k$ takes effect from step $k+1$ (a $\\Delta t$ or a delay sample). That is why the integrator output itself can generate the command (anti-windup) with no algebraic loop. Reset takes precedence over hold.",
+      "During reset the input is ignored and the output stays at `x0`; on release, it integrates from `x0`. During hold the output stays still; on release, it resumes from where it stopped. The commands are scalar and apply to all elements of a vector integrator.",
+      "With a complex signal (continuous domain only), `lower` and `upper` limit the magnitude; type “With pause and wrap (angle)” does not accept complex signals. The discretized and discrete domains accept only real signals.",
+      "Changing the domain of a block already placed converts nothing: check `ki` and `Ts`.",
+      "A discrete signal entering a continuous integrator without a ZOH block stays held between samples, but compilation warns (implicit D/A).",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "First-order loop",
+      "text": "Integrator with $K_i = 1000$ fed back: $y$ follows the reference with a time constant of 1 ms. Because it is in a loop, the engine uses predictive Tustin and warns.",
+      "code": "R1 = constant(y=ref, value=1)\nSUM1 = sum(u1=ref, u2=y, y=e, signs='+-')\nINT1 = integrator(u=e, y=y, ki=1000, x0=0, lower=-inf, upper=inf)"
+    },
+    {
+      "title": "Step reset",
+      "text": "Integrates 1 with $K_i = 10^4$ and resets from 2 ms on, while the command `r` is at 1.",
+      "code": "U1 = constant(y=u, value=1)\nS1 = step(y=rst, t0=2e-3, before=0, after=1)\nINT1 = integrator(u=u, r=rst, y=x, ki=1e4, x0=0, layout='reset')"
+    }
+  ],
+  "seeAlso": [
+    "tf",
+    "saturation",
+    "sum",
+    "gain"
+  ],
+  "todo": [
+    "Confirm the variable-step formula (linked events) of the Tustin and predictive methods."
+  ]
+}

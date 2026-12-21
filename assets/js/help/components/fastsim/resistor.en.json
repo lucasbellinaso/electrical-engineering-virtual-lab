@@ -1,0 +1,118 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "resistor",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Resistor",
+  "summary": "Resistance between two terminals. The model level chooses between the linear and the non-linear resistor (table or function).",
+  "selector": {
+    "kind": "level",
+    "note": "“Model level” list in the inspector; switching converts the type and keeps the wires."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal 1. The voltage $v = v_p - v_n$ and the current $i$ (from p to n) use this terminal as positive reference.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal 2.",
+      "example": "n=0 (ground)"
+    }
+  ],
+  "variations": {
+    "linear": {
+      "type": "resistor",
+      "label": "Linear",
+      "summary": "Ideal resistor, $v = R\\,i$.",
+      "params": {
+        "R": {
+          "text": "Resistance value; it must be greater than zero.",
+          "example": "10"
+        },
+        "symbolStyle": "Topology: it only changes the symbol drawing (zigzag or rectangle), never the model."
+      },
+      "equations": [
+        {
+          "tex": "v_p - v_n = R\\, i",
+          "text": "Ohm's law, with $i$ counted from p to n. It enters as conductance $1/R$ in the nodal matrix (MNA) of each topology."
+        },
+        {
+          "tex": "p(t) = R\\, i^2 = \\frac{(v_p - v_n)^2}{R}",
+          "text": "Dissipated power (not recorded automatically; use the measurement or a product block)."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Resistive divider",
+          "text": "12 V source across two resistors; the `v` measurement of the second one records the output voltage as `V_R2`.",
+          "code": "V1 = vdc(p=a, n=0, V=12)\nR1 = resistor(p=a, n=b, R=10)\nR2 = resistor(p=b, n=0, R=20, measure='v')"
+        }
+      ],
+      "notes": []
+    },
+    "nonlinear": {
+      "type": "nl_resistor",
+      "label": "Nonlinear (table or function)",
+      "summary": "Resistor with curve $i = f(v)$ given by a table of points or by a function of the model's script.",
+      "params": {
+        "mode": "«Table» uses the vectors v and i; «function» calls the function chosen in fn.",
+        "v": {
+          "text": "Voltages of the table points, strictly increasing. Accepts numbers or expressions from the initialization script.",
+          "example": "linspace(-2,3,501)"
+        },
+        "i": {
+          "text": "Currents at the points, one for each voltage.",
+          "example": "[-0.1 0 0.1]"
+        },
+        "fn": "Name of the function of the model's script (functions tab), in the form y = f(x) with a scalar, that gives the current for each voltage. Called at compile time.",
+        "range": {
+          "text": "Voltage range [min max] over which the function is sampled.",
+          "example": "[-1 1]"
+        },
+        "n": "Number of uniform segments used to sample the function (sampling points).",
+        "gmin": "Minimum conductance added to the curve ($g_{min}\\,v$), to avoid a floating node."
+      },
+      "equations": [
+        {
+          "tex": "i = f(v) + g_{min}\\,v, \\qquad v = v_p - v_n",
+          "text": "Curve used by the engine: the table (or the sampled function) plus the minimum conductance."
+        },
+        {
+          "tex": "i = s_k\\, v + o_k, \\quad s_k = \\frac{i_{k+1} - i_k}{v_{k+1} - v_k}, \\quad o_k = i_k - s_k v_k \\quad (v_k \\le v \\le v_{k+1})",
+          "text": "Piecewise linear (PWL): in each segment $k$ the resistor is a conductance $s_k$ in parallel with a current source $o_k$. Outside the table the first or last segment applies, extended in a straight line."
+        },
+        {
+          "tex": "v_k = v_{min} + k\\,\\frac{v_{max} - v_{min}}{n}, \\quad i_k = f(v_k), \\quad k = 0, \\dots, n",
+          "text": "Function mode: the function is sampled at $n$ uniform segments of the range `range`, once, at compile time."
+        }
+      ],
+      "notes": [
+        "The curve must be monotonic non-decreasing (slope ≥ 0); non-monotonic curves are rejected.",
+        "The more points, the smaller the error; concentrate points where the curvature is greatest.",
+        "If the voltage crosses a segment boundary within a step, there is an error of order dt; use a smaller step or more segments.",
+        "When converting from linear, the initial table reproduces the linear resistor: v = [-1 0 1] and i = [-1/R 0 1/R]."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "measure": "Measurement recorded in the Workspace without changing the diagram: «v» records the voltage $v_p - v_n$ as `V_<id>`; «i» inserts an ammeter in series at terminal p and records the current from p to n as `I_<id>`; «vi» records both."
+    },
+    "notes": []
+  },
+  "seeAlso": [
+    "diode",
+    "inductor",
+    "capacitor"
+  ],
+  "todo": []
+}

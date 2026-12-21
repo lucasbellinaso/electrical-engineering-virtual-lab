@@ -5,7 +5,7 @@ import {inspectorParamOrder} from '../assets/js/editor/view/inspector.js';
 test('resistor inspector places value, topology, then measurement fields', () => {
   assert.deepEqual(inspectorParamOrder('resistor', ['measureI', 'modelLevel', 'value', 'showPolarity', 'symbolStyle', 'measureV']),
     ['value', 'symbolStyle', 'modelLevel', 'measureV', 'measureI', 'showPolarity']);
-  // Fast Sim retains its single selector; the Spice schema retains separate measurement toggles.
+  // FastSim retains its single selector; the Spice schema retains separate measurement toggles.
   assert.deepEqual(inspectorParamOrder('resistor', ['measure', 'symbolStyle', 'R']), ['R', 'symbolStyle', 'measure']);
 });
 

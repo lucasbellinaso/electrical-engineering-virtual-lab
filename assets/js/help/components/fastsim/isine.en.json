@@ -1,0 +1,210 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "isine",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "AC current source",
+  "summary": "Sinusoidal current source. The menu “Type” chooses the number of phases (1, 2 or 3) and whether amplitude, frequency and phase are fixed properties or come from external signals (controlled versions).",
+  "selector": {
+    "kind": "family",
+    "key": "phases",
+    "note": "Menu “Type” of the inspector; changing it converts the component and keeps the wires (pin to pin, in order)."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal from which the arrow leaves (single-phase versions): the current $i$ crosses the source from p to n.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal to which the arrow points: current leaves the source through n and enters the external circuit.",
+      "example": "n=0"
+    },
+    {
+      "id": "a, b, c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal from which the arrow of each phase leaves in the two-phase (a, b) and three-phase (a, b, c) versions.",
+      "example": "a=A, b=B, c=C"
+    },
+    {
+      "id": "an, bn, cn",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Return of each phase. The phase sources are independent (there is no internal neutral): connect an, bn and cn together to have a common neutral.",
+      "example": "an=0, bn=0, cn=0"
+    },
+    {
+      "id": "amp",
+      "kind": "signal (input)",
+      "var": "real scalar",
+      "unit": "A",
+      "text": "Controlled versions only: peak amplitude (Ipk) of each phase, read at every step. With no wire, the Ipk property applies.",
+      "example": "amp=iamp (ex.: 0 a 10)"
+    },
+    {
+      "id": "f",
+      "kind": "signal (input)",
+      "var": "real scalar",
+      "unit": "Hz",
+      "text": "Controlled versions only: frequency, integrated into the angle (the wave continues without a jump when f changes). With no wire, the f property applies.",
+      "example": "f=freq (ex.: 50 a 60)"
+    },
+    {
+      "id": "ph",
+      "kind": "signal (input)",
+      "var": "real scalar",
+      "unit": "°",
+      "text": "Controlled versions only: phase in degrees, added to the angle (common to the phases). With no wire, the phase property applies.",
+      "example": "ph=theta (ex.: −30 a 30)"
+    }
+  ],
+  "variations": {
+    "1": {
+      "type": "isine",
+      "label": "Single-phase",
+      "summary": "A sinusoidal current source; the current crosses the source from p to n.",
+      "params": {
+        "measure": "Measurement recorded in the Workspace (single-phase version only): «v» records $v_p - v_n$ as `V_<id>`; «i» inserts an ammeter in series at terminal p and records the current crossing the source from p to n as `I_<id>`; «vi» records both."
+      },
+      "examples": [
+        {
+          "title": "Sinusoidal current in a resistor",
+          "text": "1 A peak, 60 Hz, entering node a (p at ground, n at a): the 10 Ω resistor has 10 V peak in phase with the current.",
+          "code": "I1 = isine(p=0, n=a, Ipk=1, f=60, measure='i')\nR1 = resistor(p=a, n=0, R=10, measure='v')"
+        }
+      ],
+      "notes": []
+    },
+    "2": {
+      "type": "isine2p",
+      "label": "Two-phase",
+      "summary": "Two independent sources (a–an and b–bn); phase b lags phase a by shift degrees.",
+      "params": {
+        "shift": "Phase shift of the second phase relative to the first: 90° (α and β components), 120° or 180°."
+      },
+      "notes": []
+    },
+    "3": {
+      "type": "isine3p",
+      "label": "Three-phase",
+      "summary": "Three independent sources (a–an, b–bn, c–cn), phase-shifted by 0°, −120° and +120°. Ipk is the peak of each source, i.e. the phase-to-neutral peak when an, bn and cn are connected together.",
+      "params": {},
+      "examples": [
+        {
+          "title": "Three-phase currents in star",
+          "text": "Three 2 A peak currents injected into a resistive load in a grounded star.",
+          "code": "IS = isine3p(a=0, an=A, b=0, bn=B, c=0, cn=C, Ipk=2, f=60)\nRA = resistor(p=A, n=0, R=5, measure='v')\nRB = resistor(p=B, n=0, R=5)\nRC = resistor(p=C, n=0, R=5)"
+        }
+      ],
+      "notes": [
+        "Since each phase is an ideal current source, connecting the three sources in series with inductors, or leaving a phase with no path, gives a singular network or a node without reference."
+      ]
+    },
+    "1c": {
+      "type": "isinec",
+      "label": "Single-phase, external control",
+      "summary": "As the single-phase version, with signal inputs for amplitude (amp), frequency (f) and phase (ph).",
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\theta_{k+1} = \\big(\\theta_k + 2\\pi f_k\\,\\Delta t\\big) \\bmod 2\\pi, \\qquad \\theta_0 = 0",
+          "text": "Controlled versions: an internal block integrates the frequency of pin f (or the f property) at every step. That is why the wave is continuous when the frequency changes; the new frequency enters the angle only at the next step."
+        },
+        {
+          "tex": "i_m(t_k) = I_{off} + A_k\\,\\sin\\!\\big(\\theta_k + \\varphi_k - m\\,\\delta\\big), \\qquad \\varphi_k = \\frac{\\pi}{180}\\,\\text{ph}_k",
+          "text": "$A_k$ comes from pin amp (or from Ipk), $\\text{ph}_k$ from pin ph in degrees (or from phase) and $I_{off}$ from the offset property. $m$ and $\\delta$ as in the fixed versions (one, two or three phases). As with any source commanded by a signal, the value computed at step $k$ is applied to the network during the step and appears recorded one step later."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Frequency step without waveform jump",
+          "text": "Fixed amplitude of 10 A through pin amp and frequency going from 50 Hz to 60 Hz over 50 ms; ph left unconnected uses phase = 0.",
+          "code": "A1 = constant(y=amp, value=10)\nF1 = step(y=fr, t0=0.05, before=50, after=60)\nI1 = isinec(p=0, n=a, amp=amp, f=fr, Ipk=1)\nR1 = resistor(p=a, n=0, R=10, measure='v')"
+        }
+      ],
+      "notes": [
+        "It has no startTime or beforeStart: the angle starts at 0 at time 0.",
+        "The pins accept only scalar signals (width 1).",
+        "It does not have the measurement option (measure)."
+      ]
+    },
+    "2c": {
+      "type": "isine2pc",
+      "label": "Two-phase, external control",
+      "summary": "Two-phase with signal inputs; amplitude, frequency and phase are common to both phases and phase b lags by shift degrees. Same equations as the controlled single-phase version, with $m = 0, 1$ and $\\delta$ = shift.",
+      "params": {
+        "shift": "Phase shift of the second phase: 90°, 120° or 180°."
+      },
+      "notes": []
+    },
+    "3c": {
+      "type": "isine3pc",
+      "label": "Three-phase, external control",
+      "summary": "Three-phase with signal inputs common to the three phases (the phase from pin ph is added to all three). Same equations as the controlled single-phase version, with $m = 0, 1, 2$ and $\\delta = 120°$.",
+      "params": {},
+      "notes": []
+    }
+  },
+  "common": {
+    "params": {
+      "Ipk": {
+        "text": "Peak amplitude of each phase's current (not the RMS value). In the controlled versions, it applies while pin amp is unconnected.",
+        "example": "1"
+      },
+      "f": {
+        "text": "Frequency in Hz. In the controlled versions, it applies while pin f is unconnected.",
+        "example": "60"
+      },
+      "phase": {
+        "text": "Initial phase in degrees (of phase a). In the controlled versions, it applies while pin ph is unconnected.",
+        "example": "-30"
+      },
+      "offset": {
+        "text": "Constant value added to the sinusoid (DC level), in A. In the controlled versions this is always this property (there is no pin).",
+        "example": "0"
+      },
+      "startTime": {
+        "text": "Start instant of the sinusoid, finite and ≥ 0. Only in the fixed-value versions. With no switching events, align it to the dt grid so the jump does not fall inside a step.",
+        "example": "0.01"
+      },
+      "beforeStart": "What the source delivers before startTime (only in the fixed-value versions): the initial value of the sinusoid (offset + amplitude·sin φ, without a jump at the start) or only the offset (a jump may occur at the start)."
+    },
+    "equations": [
+      {
+        "tex": "i(t) = \\begin{cases} I_{pk}\\,\\sin\\varphi + I_{off}, & t < t_s,\\ \\text{beforeStart} = \\text{initial} \\\\ I_{off}, & t < t_s,\\ \\text{beforeStart} = \\text{offset} \\\\ I_{pk}\\,\\sin\\!\\big(2\\pi f\\,(t - t_s) + \\varphi\\big) + I_{off}, & t \\ge t_s \\end{cases}",
+        "text": "Fixed-value versions (1, 2 and 3 phases). $I_{pk}$ = Ipk, $f$ = f (Hz), $\\varphi$ = phase converted from degrees to radians, $I_{off}$ = offset, $t_s$ = startTime. $i$ crosses the source from p to n. Before the start, the source stays at the initial value of the sinusoid or only at the offset."
+      },
+      {
+        "tex": "i_m(t) = I_{pk}\\,\\sin\\!\\big(2\\pi f\\,(t - t_s) + \\varphi - m\\,\\delta\\big) + I_{off}, \\qquad m = 0, 1, 2 \\;\\; (a, b, c)",
+        "text": "Phases of the 2- and 3-phase versions: phase b lags $\\delta$ behind phase a, and phase c lags $2\\delta$. Two phases: $\\delta$ = shift (90°, 120° or 180°). Three phases: $\\delta = 120°$, that is, a, b, c in positive sequence (0°, −120°, +120°). Same startTime and beforeStart for all."
+      },
+      {
+        "tex": "u_k = i\\!\\left(t_k + \\tfrac{\\Delta t}{2}\\right), \\qquad i_{\\text{gravada}}(t_{k+1}) = i(t_{k+1})",
+        "text": "How the motor uses the source: within each step the network advances with the current constant (ZOH) equal to the value at the middle of the step, which reduces the phase error; the output recorded at the end of the step uses the exact value at that instant. With switching events active (switchingEvents), the step is also split at startTime."
+      }
+    ],
+    "notes": [
+      "An ideal current source provides no potential reference and cannot be placed in series with inductors or with another current source (singular network).",
+      "The 2- and 3-phase sources do not have the measurement option (measure)."
+    ]
+  },
+  "seeAlso": [
+    "vsine",
+    "idc",
+    "transformer3ph"
+  ],
+  "todo": [
+    "Confirm the exact instant at which the controlled version applies the signal with predictive coupling enabled (the code uses the average of the signal over the step in this mode)."
+  ]
+}

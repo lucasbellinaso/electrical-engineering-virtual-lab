@@ -1,6 +1,6 @@
 evlm 1  % EEVL 1.1.183
 % PLL de laboratório: um bloco com duas variantes (SRF-PLL trifásico e DSOGI-PLL), a mesma janela de parâmetros e o mesmo símbolo.
-% Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo Fast Sim.
+% Exemplo da PROPOSTA de linguagem .evlm (docs/evlm/README.md): ainda não é lido pelo FastSim.
 model pll_lab
   title = text(pt_BR='PLL de laboratório', en='Lab PLL')
   description = text(pt_BR='Sincronismo com a rede: SRF-PLL trifásico ou DSOGI-PLL, escolhido na janela do bloco.')

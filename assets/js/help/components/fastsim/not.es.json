@@ -1,0 +1,59 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "not",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "NO (inversor lógico)",
+  "summary": "Invierte una señal lógica: da 1 cuando la entrada es 0 y 0 cuando la entrada es distinta de cero. Sin estado y sin parámetros.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "lógico 0/1, entero o real; escalar o vector (ancho N); no se acepta complejo",
+      "unit": "adimensional",
+      "text": "Entrada. Cualquier valor distinto de cero cuenta como verdadero (1, 0.5, −3…); solo el cero exacto es falso. NaN cuenta como falso.",
+      "example": "u=q"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "lógico 0/1 (bool), mismo ancho de u",
+      "unit": "adimensional",
+      "text": "Negación de $u$, elemento a elemento.",
+      "example": "y=qn"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = \\begin{cases} 1, & u_i = 0 \\\\ 0, & u_i \\ne 0 \\end{cases}",
+      "text": "Se evalúa en cada paso, sin memoria. Con vector, elemento a elemento."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "equations": [],
+    "notes": [
+      "Paso directo y sin estado: un lazo formado solo por bloques lógicos sin retardo se rechaza como lazo algebraico; use un `delay` o un `latch` para guardar estado.",
+      "Con eventos de conmutación, el instante exacto de un comparador sigue siendo válido a través del `not` hasta la compuerta de un interruptor.",
+      "El criterio «≠ 0 es verdadero» es el mismo que el del bloque `logic`; el `latch` y el tiempo muerto usan otro umbral (≥ 0.5). En caso de duda, genere la señal lógica con un comparador.",
+      "NaN vale falso (salida 1), como en el `logic`, en el `sigswitch` con «~=0» y en el `datatype` para bool.",
+      "Si la entrada es una señal discreta, la salida hereda la tasa (también es discreta)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Pulso complementario",
+      "text": "El comparador da q = 1 mientras la senoide es positiva; el `not` da el complemento qn.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=z, value=0)\nCMP1 = compare(a=v, b=z, y=q, op='>')\nN1 = not(u=q, y=qn)\nP1 = probe(u=qn, name='qn')"
+    }
+  ],
+  "seeAlso": [
+    "logic",
+    "compare",
+    "latch",
+    "deadtime"
+  ],
+  "todo": []
+}

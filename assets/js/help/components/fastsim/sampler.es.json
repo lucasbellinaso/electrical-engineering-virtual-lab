@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sampler",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Muestreador",
+  "summary": "Convierte una señal en una señal discreta de período `Ts`: lee la entrada en los instantes $t_{off} + n\\,T_s$ y solo esos valores existen en la salida (registrada y dibujada como puntos). Es la interfaz continuo → discreto (convertidor A/D ideal, sin cuantización) o entre tasas diferentes.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector (ancho N)",
+      "unit": "la de la señal conectada",
+      "text": "Señal a muestrear, continua o discreta.",
+      "example": "u=v"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "mismo tipo y ancho que u; señal discreta",
+      "unit": "la de u",
+      "text": "Muestras de $u$ en los instantes $t_n$. Entre muestras el motor mantiene el último valor (es lo que ve la parte continua), pero el registro y los gráficos muestran solo los puntos.",
+      "example": "y=vs"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y[n] = u(t_n), \\qquad t_n = t_{off} + n\\,T_s, \\quad n = 0, 1, 2, \\dots",
+      "text": "Muestreo ideal. Tiene paso directo: en el instante de muestreo la salida ya es la entrada de ese mismo instante. Antes de la primera muestra ($t < t_{off}$) el valor retenido es 0."
+    },
+    {
+      "tex": "y_k = \\begin{cases} u_k, & k \\ge k_0 \\ \\text{e} \\ (k - k_0) \\bmod N = 0 \\\\ y_{k-1}, & \\text{caso contrário} \\end{cases} \\qquad N = \\frac{T_s}{\\Delta t}, \\quad k_0 = \\frac{t_{off}}{\\Delta t}",
+      "text": "Cómo ejecuta el motor en la malla fija (eventos desactivados): $N$ y $k_0$ deben ser enteros. Es el mismo cálculo que `zoh`; la diferencia está solo en la naturaleza de la señal de salida (discreta aquí, continua en escalera en `zoh`)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período de muestreo, en segundos: número o expresión con variables del script de inicialización (ej.: `1/fs`). El inspector muestra $f_s = 1/T_s$ y $\\omega_s = 2\\pi/T_s$ debajo del campo cuando Ts es una expresión constante. Es el único campo de tasa: `fs` y `ws` de modelos antiguos se ignoran.",
+        "example": "1e-3"
+      },
+      "offset": {
+        "text": "Instante de la 1.ª muestra, en segundos, en el intervalo $[0, T_s)$. Sirve para desfasar el muestreo (por ejemplo, en el medio del pulso PWM).",
+        "example": "5e-5"
+      }
+    },
+    "equations": [],
+    "notes": [
+      "Eventos desactivados: Ts y offset deben ser múltiplos enteros del paso $\\Delta t$; si la entrada ya es discreta, el Ts del muestreador debe ser un múltiplo entero (≥ 1) del Ts de la entrada. De lo contrario la compilación da error.",
+      "Eventos activados («Eventos de fuentes, PWM y relojes» en el reloj): Ts y offset pueden quedar fuera de la malla; el motor corta el paso en los instantes de muestreo y el muestreador lee el valor más reciente de la entrada, incluso con razón fraccionaria entre tasas.",
+      "La salida discreta que entra en un bloque continuo con estado (tf, ss, integrador), en una fuente controlada o en un interruptor sigue retenida, pero la compilación avisa (D/A implícito). Para un D/A explícito en escalera, use el `zoh`.",
+      "Los bloques sin estado conectados después del muestreador (ganancia, suma, comparador…) heredan la tasa y también dan señales discretas.",
+      "En el registro, una señal discreta `x` viene con sus instantes en `x_t` (ej.: `stem(x_t, x)` en el script de salida)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Senoide muestreada a 1 kHz",
+      "text": "La salida vs tiene 21 puntos en 20 ms (uno cada 1 ms), dibujados como puntos.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nAM1 = sampler(u=v, y=vs, Ts=1e-3)\nP1 = probe(u=vs, name='vs')"
+    },
+    {
+      "title": "Muestreo desfasado",
+      "text": "Dos muestreadores de la misma señal, el segundo medio período después (offset 0.5 ms).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nAM1 = sampler(u=v, y=va, Ts=1e-3)\nAM2 = sampler(u=v, y=vb, Ts=1e-3, offset=5e-4)"
+    }
+  ],
+  "seeAlso": [
+    "zoh",
+    "delay",
+    "quantizer",
+    "circbuf"
+  ],
+  "todo": []
+}

@@ -1,4 +1,4 @@
-// Shell of the visual editors (EEVL Spice and Fast Sim): inputs in the left dock, the schematic in the centre, results (workspace over figures) in the right dock.
+// Shell of the visual editors (EEVL Spice and FastSim): inputs in the left dock, the schematic in the centre, results (workspace over figures) in the right dock.
 // Panels collapse (the side docks fold to a rail); docks and sections resize by pointer or keyboard; sizes and collapsed state are saved per viewer.
 // Generic maths and DOM helpers: assets/js/ui/panel-layout*.js (shared with the EEVL Scripts layout maths).
 import {boundsPx, clampPx, parsePanelState, serializePanelState} from './panel-layout-core.js?v=1.1.138';
@@ -31,7 +31,7 @@ export function stackChromePx(body, panels) {
 }
 
 /**
- * Data-driven shell: EEVL Spice has two docks (components / folder / netlist on the left, workspace / figures on the right); Fast Sim has more
+ * Data-driven shell: EEVL Spice has two docks (components / folder / netlist on the left, workspace / figures on the right); FastSim has more
  * (folder / components / model on the left, workspace / figures on the right, console at the bottom). Persistence is parsePanelState/serializePanelState.
  *  spec    {sizes: {name: {def, min, max}}, panels: [names]}   (px)
  *  splits  {name: {axis, sign, cssVar, el, total(): px of the container, reserved(state): px the other panels need, disabled?(state), size?(): measured px}}

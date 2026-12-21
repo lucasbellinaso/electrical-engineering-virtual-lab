@@ -1,4 +1,4 @@
-// Origin of a Fast Sim Workspace row (menu "Show origin"): the meter, probe or block that recorded a signal, or the place where a variable is defined.
+// Origin of a FastSim Workspace row (menu "Show origin"): the meter, probe or block that recorded a signal, or the place where a variable is defined.
 // Pure: reads the model of the diagram level on screen ({components, probes, constants, parameters, scripts}). Names follow assets/js/fastsim/model.js:
 //   a meter / sensor is recorded under its `name` (named meters) or its id; a `probe` block under `name` or its id; a wire probe `{net, name, vars?}` under `name` or `name_var`;
 //   the `measure` option of a component records V_<id>, I_<id>, W_<id>, T_<id> (id with [^A-Za-z0-9_] -> _); `<id>.Ploss | Tj | w | Te | theta | Pfe` are the options / models of that component.

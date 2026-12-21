@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { toNetlist, validateModel } from '../assets/js/fastsim/model.js';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 import { parseModelText, printModelText, mergeTextIntoModel, sameTopology } from '../assets/js/fastsim/text-model.js';
 import { createDocument } from '../assets/js/editor/document.js';
 import { createCommandStack } from '../assets/js/editor/commands.js';
@@ -20,7 +20,7 @@ const ex = (n) => JSON.parse(readFileSync(new URL(`../experiments/fast-sim/examp
 const dedent = (s) => String(s).replace(/\s+$/, '');
 
 test('EVLM preserves drawing geometry and original LaTeX, including in a diagram without components', () => {
-  const doc = createDocument({registry: createFastsimRegistry(), domain: 'fastsim'});
+  const doc = createDocument({registry: createFastSimRegistry(), domain: 'fastsim'});
   const stack = createCommandStack(doc);
   stack.addComponent({type: 'drawing', position: {x: 20, y: 40}, params: {kind: 'box', behind: true, fill: '#aabbcc'}});
   stack.addComponent({type: 'note', position: {x: 140, y: 200}, params: {text: 'Quote: "50%"\n$\\frac{1}{2}$'}});
@@ -34,7 +34,7 @@ test('EVLM preserves drawing geometry and original LaTeX, including in a diagram
   assert.deepEqual(parsed.model.drawings, model.diagram.components);
   const reopened = mergeTextIntoModel(null, parsed).model;
   assert.deepEqual(reopened.diagram.components, model.diagram.components);
-  assert.deepEqual(toNetlist(reopened, createFastsimRegistry()).components, []);
+  assert.deepEqual(toNetlist(reopened, createFastSimRegistry()).components, []);
   const noSection = parseModelText('model sketch\nend\n');
   assert.deepEqual(mergeTextIntoModel(reopened, noSection).model.diagram.components, model.diagram.components);
   const invalid = parseModelText('model sketch\n drawings\n {"type":"resistor"}\n end\nend\n');
@@ -43,7 +43,7 @@ test('EVLM preserves drawing geometry and original LaTeX, including in a diagram
 
 /** Canonical connectivity of a model: instances (type + effective params) and the partition of pins (ports named, ground aliases merged). */
 function canon(model, subs = model.submodels ?? {}) {
-  const nl = toNetlist(model, createFastsimRegistry(subs));
+  const nl = toNetlist(model, createFastSimRegistry(subs));
   const comps = [], pins = new Map();
   for (const c of nl.components) {
     const id = c.type === 'port' ? `port:${c.params.name}:${c.params.portKind}` : c.id;
@@ -74,7 +74,7 @@ for (const name of ['inverter-motor', 'buck-submodel', 'dab-battery']) {
     const a = canon(m), b = canon(back);
     assert.deepEqual(b.nets, a.nets);
     assert.deepEqual(b.comps.map((s) => s.split(':')[0]), a.comps.map((s) => s.split(':')[0]));
-    assert.ok(sameTopology(toNetlist(m, createFastsimRegistry(m.submodels)), back.netlist));
+    assert.ok(sameTopology(toNetlist(m, createFastSimRegistry(m.submodels)), back.netlist));
     for (const k of ['init', 'functions', 'post']) assert.equal(back.scripts[k], dedent(m.scripts[k]), k);
     assert.deepEqual(back.constants, m.constants);
     const clean = (ps) => Object.fromEntries(Object.entries(ps).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([, x]) => x !== ''))]));

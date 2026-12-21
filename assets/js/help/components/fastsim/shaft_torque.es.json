@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "shaft_torque",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Par externo",
+  "summary": "Aplica a un eje un par comandado por una señal, $T = \\text{gain}\\cdot u$, con la reacción en la carcasa. Sirve como máquina motriz, carga o perturbación; en la analogía del motor es una fuente de corriente controlada.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje",
+      "unit": "rad/s",
+      "text": "Un lado del eje que recibe el par. El eje atraviesa el bloque: `p` y `p2` son el mismo eje, y al menos uno de ellos debe estar conectado.",
+      "example": "p=a"
+    },
+    {
+      "id": "p2",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje (el mismo eje que p)",
+      "unit": "rad/s",
+      "text": "Otro lado del mismo eje ($\\omega_{p2} = \\omega_p$). Puede quedar sin conectar.",
+      "example": "p2=b"
+    },
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "escalar real (ancho 1)",
+      "unit": "adimensional o la de la señal conectada (el par es gain·u, en N·m)",
+      "text": "Comando del par. Positivo acelera el eje en el sentido positivo de $\\omega$; negativo frena (o acelera en sentido contrario). Debe ser un escalar real: un vector da error de compilación (use un bloque separador) y una señal compleja no se acepta.",
+      "example": "u=Tload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T = \\text{gain}\\cdot u",
+      "text": "Par aplicado al eje, en N·m, positivo en el sentido de $\\omega$ (entra al eje y sale de la carcasa). En la red mecánica es una fuente de corriente de la carcasa hacia el eje, con valor $\\text{gain}\\cdot u$."
+    },
+    {
+      "tex": "J\\,\\frac{d\\omega}{dt} = T - B\\,\\omega - T_{\\text{carga}} + \\dots",
+      "text": "Cómo aparece el par en el balance del eje: se suma a los demás pares aplicados a las inercias conectadas a él."
+    },
+    {
+      "tex": "u_k = u(t_k - \\Delta t) \\quad \\text{(explícito)}, \\qquad u_k = \\frac{1}{N_m}\\sum_{j=1}^{N_m} u_j \\quad \\text{(preditivo)}",
+      "text": "Valor usado en el paso mecánico que termina en $t_k$ (duración $h_m = N_m\\,\\Delta t$, `mechDecimation`). En el acoplamiento explícito (por defecto), se usa el valor de la señal en el último paso eléctrico del intervalo, mantenido en todo el intervalo: un escalón puede anticiparse hasta un paso mecánico. En el acoplamiento «Trapezoidal predictivo» (`physicalCoupling`), entra el promedio de los pasos eléctricos del intervalo."
+    },
+    {
+      "tex": "P = T\\,\\omega",
+      "text": "Potencia mecánica entregada al eje, en W (positiva cuando el par acelera; no se registra automáticamente)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "gain": {
+        "text": "Ganancia del comando: par, en N·m, por unidad de la señal u. Con gain = 1 la señal ya es el par en N·m; para un par nominal, use el valor nominal y una señal en pu.",
+        "example": "15"
+      }
+    },
+    "notes": [
+      "Un par aplicado a un eje sin inercia, fricción u otro camino hacia la carcasa deja la red singular (como una fuente de corriente en un nodo aislado): ponga al menos una inercia o un cojinete en el eje.",
+      "Para una carga que dependa de la velocidad (bomba, ventilador), mida la velocidad con el medidor de velocidad, calcule el par con bloques de señal y aplíquelo aquí con signo negativo. Este lazo pasa por señales y tiene el retardo de un paso mecánico; para una carga proporcional a la velocidad, la fricción viscosa es exacta.",
+      "Sustituye al antiguo «Fuente de par» (`torque_source`), que tiene una convención de signo diferente."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Escalón de carga en un volante en movimiento",
+      "text": "El volante parte a 10 rad/s y desacelera solo por el cojinete ($J/B$ = 2 s). A los 0.5 s entra un par de −1 N·m: la velocidad tiende a $T/B = -10$ rad/s, cruza cero y el eje invierte el sentido de giro.",
+      "code": "S1 = step(y=u, t0=0.5, before=0, after=-1)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=0.2, w0=10)\nFR1 = bearing(p=a, B=0.1)\nSPM1 = speed_meter(p=a, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "inertia",
+    "bearing",
+    "torque_source",
+    "speed_meter",
+    "torque_meter"
+  ],
+  "todo": []
+}

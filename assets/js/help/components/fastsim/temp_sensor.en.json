@@ -1,0 +1,66 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "temp_sensor",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Temperature meter",
+  "summary": "Reads the temperature of a thermal node, in °C, and delivers it as a signal to blocks, controls and graphs. Ideal: it does not exchange heat with the network.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Measured node. The reading is the temperature relative to the reference of 0 °C.",
+      "example": "p=j"
+    },
+    {
+      "id": "T",
+      "kind": "signal (output)",
+      "var": "real scalar (width 1)",
+      "unit": "°C",
+      "text": "Temperature of node p. It is also recorded in the Workspace with the meter's id (for example `TS1`).",
+      "example": "T=tj"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T = T_p - T_0 = T_p, \\qquad P_{\\text{medidor}} = 0",
+      "text": "Reading of the node temperature (the reference $T_0$ is the 0 °C node). It adds no element to the network: it is only an output of the thermal network."
+    },
+    {
+      "tex": "T(t) = T_p(t_m), \\quad t_m \\le t < t_m + h_T",
+      "text": "Hold between updates: the thermal network advances every $h_T = N_T\\,\\Delta t$ and the reading stays fixed until the next thermal step. At the initial instant it already equals the initial temperature of the network."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "How the thermal network is solved: it is a network separate from the electrical one, built by the same code (temperature in place of voltage, power in place of current). The states $\\mathbf{x}$ are the temperatures of the thermal capacitances. The network advances only every $N_T$ electrical steps (`thermalDecimation` in the simulation settings; $\\Delta t$ is the `dt` step), with exact discretization by zero-order hold (ZOH): the inputs $\\mathbf{u}_m$ (imposed temperatures and injected powers) stay constant over the interval $h_T$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "The reading is that of the end of the last thermal step and stays constant until the next (the thermal network advances only every `thermalDecimation` electrical steps): a control that uses the signal sees steps lasting $h_T$ and reacts with up to one thermal step of delay.",
+      "With predictive coupling, physical sources commanded by this reading receive a linear extrapolation of the last two updates; the recorded signals and control blocks still see the held value.",
+      "To only record the temperature of a component, the «T» measurement in the properties (Ambient temperature, Thermal resistance and capacitance, Heatsink) or the Probe on a thermal wire does the same without placing a meter on the diagram.",
+      "The junction temperature of an IGBT, MOSFET or diode is on an internal node: use the option “Measure junction temperature” (`<id>.Tj`) of the component."
+    ]
+  },
+  "examples": [
+    {
+      "title": "On/off thermostat",
+      "text": "The relay turns on 50 W when $T < 59$ °C and turns off when $T > 61$ °C (error $60 - T$ with hysteresis of ±1). With `tStop` = 200 s, `dt` = 1 ms and `thermalDecimation` = 100, `TS1` oscillates around 60 °C.",
+      "code": "K1 = constant(y=tset, value=60)\nTS1 = temp_sensor(p=j, T=tj)\nS1 = sum(u1=tset, u2=tj, y=err, signs='+-')\nRL1 = relay(u=err, y=pw, on=1, off=-1, yon=50, yoff=0)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nCT1 = thermal_capacitor(p=j, C=20, T0=25)\nRT1 = thermal_resistor(p=j, n=amb, R=1)\nAMB1 = ambient(p=amb, T=25)"
+    }
+  ],
+  "seeAlso": [
+    "heat_meter",
+    "heat_source",
+    "thermal_capacitor",
+    "voltmeter",
+    "probe"
+  ],
+  "todo": []
+}

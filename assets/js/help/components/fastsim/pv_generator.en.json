@@ -1,0 +1,199 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "pv_generator",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Photovoltaic array (module or array of modules)",
+  "summary": "Module or photovoltaic array of $N_s$ modules in series and $N_p$ parallel strings, with the same catalogue data and the same two models as the photovoltaic panel application: a single diode with De Soto fit or the IEC 62891 equations provided. Terminal $p$ (top) supplies current to the circuit. Irradiance and cell temperature are parameters or signal inputs.",
+  "selector": {
+    "kind": "family",
+    "key": "conditions",
+    "note": "Inspector “Type” menu: “G and T as parameters” (type pv_generator) or “Inputs G and T” (type pv_generatorc). Switching converts the component and keeps the wires on the first two pins (p, n)."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Positive terminal (top). The generator supplies current $I$ leaving through $p$ and returning through $n$ (generator convention); the voltage is $V = v_p - v_n$.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Negative terminal (bottom). With the inspector's measurement option `i`, the measured current flows from p to n inside the component and therefore comes out negative when the panel generates.",
+      "example": "n=0"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "V = N_s\\, v, \\qquad I = N_p\\, i",
+      "text": "The array has identical modules, with the same irradiance and the same cell temperature. Unequal arrays (different irradiances, temperatures or data, strings of different sizes, partial shading) are built with independent components connected by wires; the bypass diodes (anode at $n$, cathode at $p$) and blocking diodes (in series with the string) are the common component `diode` and are not part of the model. $v$ and $i$ are the voltage and current of one module."
+    },
+    {
+      "tex": "P = V\\,I \\;>\\; 0 \\text{ gera}, \\qquad P<0 \\text{ absorve}",
+      "text": "Convention: positive current leaves terminal $p$ (+). The terminal is valid at any voltage and current, without limiting the current to zero above $V_{oc}$ nor the voltage to zero above $I_{sc}$: $V>V_{oc}$ is reverse current (the module absorbs it, like the junction diode) and $I>I_{sc}$ forces reverse voltage (it also absorbs). Avalanche breakdown is not modelled."
+    },
+    {
+      "tex": "I(V) = D(V_{oc}) - D(V), \\quad V > V_{oc}",
+      "text": "Model `iec` beyond $V_{oc}$: **EEVL extension, not provided by the standard**. $D$ is the diode in the dark with finite $R_s$ (reference parameters of $G=0$ from the De Soto fit of the same data). The current is continuous at $V_{oc}$ and at $G\\to 0$, monotonic in $V$; in $G$ only where $V_{oc}(G)$ is monotonic (in IEC, $V_{oc}$ has a maximum near 790 W/m² at 25 °C with the default data, a property of the standard's expression), and the differential conductance is bounded by $1/R_s$. Within $0\\le V\\le V_{oc}$ the IEC equations apply; below zero, $R_d$. With $G=0$ the module is the intrinsic diode (it conducts in the dark)."
+    }
+  ],
+  "variations": {
+    "internal": {
+      "type": "pv_generator",
+      "label": "G and T in the parameters (pv_generator)",
+      "summary": "Irradiance $G$ and cell temperature $T$ are parameters (number or EEVL Scripts expression, evaluated after `init`) and hold for the whole simulation.",
+      "params": {
+        "G": {
+          "text": "Effective irradiance on the module plane, from 0 to 1400 W/m². At 0 the panel behaves as a diode in the dark.",
+          "example": "1000"
+        },
+        "T": {
+          "text": "Cell temperature (not the ambient temperature), from −40 to 100 °C.",
+          "example": "25"
+        }
+      },
+      "examples": [
+        {
+          "title": "Panel with resistive load",
+          "text": "One module with the default values, at 800 W/m² and 40 °C, feeding 3 Ω. The steady-state voltage is the crossing point of the I-V curve with the line $V/R$.",
+          "code": "PV1 = pv_generator(p=a, n=0, G=800, T=40)\nR1 = resistor(p=a, n=0, R=3)\nVM = voltmeter(p=a, v=va, grounded=1)"
+        }
+      ],
+      "notes": [
+        "G and T do not change over time. For a variation of irradiance or temperature, use the variant with inputs."
+      ]
+    },
+    "inputs": {
+      "type": "pv_generatorc",
+      "label": "G and T inputs (pv_generatorc)",
+      "summary": "Irradiance and cell temperature enter through two signal pins and may vary during the simulation (passing cloud, module heating).",
+      "ports": [
+        {
+          "id": "G",
+          "kind": "signal (input)",
+          "var": "real scalar",
+          "unit": "W/m²",
+          "text": "Effective irradiance. Must be connected to a signal source. Values outside 0–1400 W/m² are limited to that range.",
+          "example": "G=g"
+        },
+        {
+          "id": "T",
+          "kind": "signal (input)",
+          "var": "real scalar",
+          "unit": "°C",
+          "text": "Cell temperature. Must be connected to a signal source. Values outside −40–100 °C are limited to that range.",
+          "example": "T=tc"
+        }
+      ],
+      "equations": [
+        {
+          "tex": "\\Delta G = 5\\ \\mathrm{W/m^2}, \\qquad \\Delta T = 0{,}5\\ ^\\circ\\mathrm{C}",
+          "text": "The curve $i(v)$ used is that of the conditions at the start of the step, rounded to the centre of a relative band of 0.5 % in G (0.05 W/m² near zero, 3 W/m² at 600 W/m²) and of 0.2 °C in T. The curve of each band is computed with the exact model (no interpolation) the first time the band appears and is kept in a limited cache of 512 curves. The rounding causes an error of $P_{mp}$ below 0.35 % from 12 to 1400 W/m²."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Irradiance step",
+          "text": "Irradiance drops from 1000 to 400 W/m² in 10 ms, with the temperature fixed at 25 °C.",
+          "code": "PV1 = pv_generatorc(p=a, n=0, G=g, T=tc)\nR1 = resistor(p=a, n=0, R=3)\nGS = step(y=g, t0=0.01, before=1000, after=400)\nTS = constant(y=tc, value=25)"
+        }
+      ],
+      "notes": [
+        "Both inputs are mandatory: with one pin open the simulation does not start.",
+        "The first-time cost of each band is about 1.5 ms (De Soto) or 0.2 ms (IEC); after that the curve comes from the cache."
+      ],
+      "params": {}
+    }
+  },
+  "common": {
+    "params": {
+      "pvModel": {
+        "text": "Curve model: `desoto` (one diode, five parameters fitted to the catalogue points and to the voltage coefficient, with De Soto's irradiance and temperature corrections) or `iec` (the IEC 62891 equations provided, with catalogue form factors; the identification does not declare conformity with the standard).",
+        "example": "desoto"
+      },
+      "Voc": {
+        "text": "Open-circuit voltage of one module at STC (1000 W/m², 25 °C). Greater than Vmp.",
+        "example": "49.5"
+      },
+      "Isc": {
+        "text": "Short-circuit current of one module at STC. Greater than Imp.",
+        "example": "13.9"
+      },
+      "Vmp": {
+        "text": "Voltage at the maximum power point at STC, between 0 and Voc.",
+        "example": "41.5"
+      },
+      "Imp": {
+        "text": "Current at the maximum power point at STC, between 0 and Isc.",
+        "example": "13"
+      },
+      "alpha": {
+        "text": "Temperature coefficient of the short-circuit current, in %/°C (from 0 to 1).",
+        "example": "0.045"
+      },
+      "beta": {
+        "text": "Temperature coefficient of the open-circuit voltage, in %/°C (from −2 to 0).",
+        "example": "-0.275"
+      },
+      "cells": {
+        "text": "Number of cells in series in the module (integer from 1 to 300). For half-cell modules use the effective number, half the physical one. Used only in the De Soto model.",
+        "example": "72"
+      },
+      "Ns": {
+        "text": "Modules in series in the array (integer from 1 to 100). Multiplies the voltage.",
+        "example": "1"
+      },
+      "Np": {
+        "text": "Parallel strings in the array (integer from 1 to 100). Multiplies the current.",
+        "example": "1"
+      },
+      "Rd": {
+        "text": "Resistance used only in the IEC model, outside the generating quadrant: for $v \\le 0$, $i = I_{sc} - v/R_d$ (above $V_{oc}$ the dark-diode extension described in the equations applies, with no new parameter). It does not exist in the De Soto model, where the reverse current comes from $R_{sh}$.",
+        "example": "1"
+      }
+    },
+    "equations": [
+      {
+        "tex": "i = I_L - I_o\\left(e^{(v + i R_s)/a} - 1\\right) - \\frac{v + i R_s}{R_{sh}}",
+        "text": "Model `desoto`, for one module. $I_L$, $I_o$, $a$, $R_s$ and $R_{sh}$ come from a non-linear fit (`fsolve` shared) to the four catalogue points (short circuit, open circuit, maximum power and the condition of $dP/dV = 0$) and to the voltage coefficient. The fit is done once, when the model is built, and fails with a message for inconsistent data."
+      },
+      {
+        "tex": "I_L = \\frac{G}{1000}\\left[I_{L,ref} + \\alpha_I (T - 25)\\right],\\quad a = a_{ref}\\frac{T_K}{298{,}15},\\quad R_{sh} = \\frac{R_{sh,ref}}{G/1000}",
+        "text": "De Soto corrections (the same as `pvlib.pvsystem.calcparams_desoto`). $I_o$ grows with $T_K^3$ and with the variation of the silicon band gap. With $G = 0$ at $R_{sh}$ it is limited (minimum G of 1 W/m²) and the panel is a diode in the dark."
+      },
+      {
+        "tex": "i = I_{sc} + I_o - I_o\\, e^{\\,v/(V_s\\, c_{aq})},\\qquad v \\le 0:\\ i = I_{sc} - v/R_d",
+        "text": "Model `iec`, for one module. $I_{sc}$, $V_s$ and $I_o$ depend on $G$ and $T$ through the provided expressions (coefficients `alpha` and `beta`), and $c_{aq}$ comes from the catalogue voltage and current form factors. It is an empirical fit: it does not guarantee to reproduce the STC values exactly."
+      },
+      {
+        "tex": "i_{abs}(v) = -N_p\\, i\\!\\left(v/N_s\\right)",
+        "text": "Implementation: the panel is a non-linear, piecewise-linear resistor whose absorbed current is $-I$, tabulated at 480 uniform points from 0 to $1{,}25\\,V_{oc}$ (the largest $V_{oc}$ possible, at 1400 W/m² and −40 °C) plus four negative points; outside the table the curve is extrapolated linearly. Where the absorbed current exceeds 3 times the maximum short-circuit current, the diode exponential is no longer followed and the curve continues as a straight line with the slope of the last segment (never horizontal, which would make the solver oscillate). A minimum conductance of $10^{-9}$ S is added."
+      }
+    ],
+    "notes": [
+      "The curve of each condition is the same as in the photovoltaic panel application (`assets/js/core/photovoltaic.js`), computed for any voltage: the converter may force reverse voltage or voltage above $V_{oc}$.",
+      "Outside the generating quadrant the curve is only indicative. Model `desoto` has no reverse breakdown: the current grows as $I_{sc} + |V|/R_{sh}$, so a shaded module in a forced series string above its short-circuit current reaches hundreds of volts negative. Model `iec` uses $R_d$ (1 Ω by default).",
+      "There is no bypass diode inside the component, as in the application. For shading, connect a `diode` component in anti-parallel with each module (anode at n, cathode at p): the shaded module is clamped at about −0.7 V.",
+      "The default values are an illustrative example of a 72-cell module of about 540 W, not data of a product."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "idc",
+    "diode",
+    "dc_machine"
+  ],
+  "todo": [
+    "Check in the browser the symbol drawing (rectangle with a downward triangle; pins G and T on the left side) and the position of the «+».",
+    "No references verified on this page: those of the model are in docs/PHOTOVOLTAIC.md."
+  ],
+  "apps": [
+    "photovoltaic"
+  ]
+}

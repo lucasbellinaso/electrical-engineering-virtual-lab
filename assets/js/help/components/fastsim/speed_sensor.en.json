@@ -1,0 +1,57 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "speed_sensor",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Speed sensor (old)",
+  "summary": "Old version of the angular velocity meter, with a single shaft pin. It has been removed from the palette, but it still opens and simulates in saved models; for new models, use “Angular speed meter”.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mechanical",
+      "var": "shaft angular velocity",
+      "unit": "rad/s",
+      "text": "Measured shaft (required). There is no second pin: the sensor sits at the tip of the shaft.",
+      "example": "p=a"
+    },
+    {
+      "id": "w",
+      "kind": "signal (output)",
+      "var": "real scalar (width 1)",
+      "unit": "rad/s",
+      "text": "Shaft speed relative to the housing. The pin may be left unconnected: the reading is recorded in the Workspace with the sensor's id (for example `SPS1`).",
+      "example": "w=wm"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "w = \\omega_p",
+      "text": "Same reading as the angular velocity meter: the speed of the mechanical node relative to the reference, without applying torque."
+    },
+    {
+      "tex": "w[k] = \\omega_p(t_k), \\qquad t_k = k\\,h_m",
+      "text": "Updated at the end of each mechanical step ($h_m$ = `mechDecimation`·$\\Delta t$) and held until the next one."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "It is the same sensor that the motor inserts internally for the option “Measurement” = w and for the Probe on a mechanical wire.",
+      "Difference from the new meter: the angular velocity meter has the pin `p2` (the shaft passes through it), which makes it easier to draw the shaft as a straight line."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Final speed of a flywheel",
+      "text": "2 N·m on a flywheel of 1 kg·m² with a bearing of 1 N·m·s/rad: the speed tends to 2 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=1)\nFR1 = bearing(p=a, B=1)\nSPS1 = speed_sensor(p=a, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "speed_meter",
+    "torque_sensor"
+  ],
+  "todo": []
+}

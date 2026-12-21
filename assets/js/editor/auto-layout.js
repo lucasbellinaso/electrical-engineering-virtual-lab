@@ -10,7 +10,7 @@
 //  - Reference nets (ground): every pin gets its own ground symbol (a pool of the netlist's ground components is reused first).
 //  - Long, backward or crossing nets use net labels (domain label types found in the registry: net_label/th_label, goto/from).
 //  - Routing: `GridRouter` (A* on a 10 px grid, bend/crossing/near-body penalties, tree growth per net, junctions at branches) was the
-//    generator of the Fast Sim examples (scripts/build-fastsim-examples.mjs) and is the default; `router: 'pair'` connects the pins of a
+//    generator of the FastSim examples (scripts/build-fastsim-examples.mjs) and is the default; `router: 'pair'` connects the pins of a
 //    net pair by pair with the editor's `routeOrthogonal` (view/wire-route.js, which reuses schematic/routing.js `routePair`).
 //  - Incremental mode: components that exist in `previous` keep their placement (unless `positions` says otherwise); nets whose pins,
 //    placements and wiring are unchanged keep their wires, junctions and labels; only the other nets are removed and re-routed.

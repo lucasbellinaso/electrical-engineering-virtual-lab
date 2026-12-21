@@ -1,4 +1,4 @@
-// What the Fast Sim page edits outside the diagram, written into the .evlm text (assets/js/evlm/fastsim-sync.js, docs/evlm/PLANO.md PR
+// What the FastSim page edits outside the diagram, written into the .evlm text (assets/js/evlm/fastsim-sync.js, docs/evlm/PLANO.md PR
 // 6c.2): the parameters table, constants, probes, scripts, run settings, title, the external symbol of a submodel, and submodels made
 // or deleted in the page. Each change goes to its own line or argument; the rest of the line (other arguments, comments) stays.
 import test from 'node:test';

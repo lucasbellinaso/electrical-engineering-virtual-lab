@@ -1,0 +1,112 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "opamp",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Operational amplifier (Op-amp)",
+  "summary": "Voltage amplifier with + (p) and − (n) inputs and output o referred to ground. Level 1: gain of 10⁶ with no pole; level 2: open-loop gain, one pole from the gain-bandwidth product, and output resistance. It does not saturate at the supply rails.",
+  "selector": {
+    "kind": "param",
+    "key": "level",
+    "note": "“Model level” parameter (1 · Ideal, default, or 2 · Basic)."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Non-inverting input (+). It draws no current (infinite input impedance): the op-amp only reads the node voltage.",
+      "example": "p=0 (ground) or p=vin"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Inverting input (−). Also draws no input current. The differential voltage is $v_d = v_p - v_n$.",
+      "example": "n=m"
+    },
+    {
+      "id": "o",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Output: a controlled voltage source between node o and ground (node 0), with no supply pins. The circuit must have the ground node.",
+      "example": "o=vout"
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "opamp",
+      "label": "Level 1 · Ideal",
+      "summary": "Voltage-controlled voltage source (VCVS) with fixed gain of $10^6$, with no pole and no output resistance. The level 2 fields are hidden and ignored.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "v_o = A\\,(v_p - v_n), \\qquad A = 10^{6}",
+          "text": "Algebraic equation (stateless) in the MNA. With negative feedback, $v_p - v_n = v_o/10^6 \\approx 0$ (the virtual short circuit) and the external circuit set the gain, for example $-R_2/R_1$ in the inverter."
+        }
+      ],
+      "notes": [
+        "With no pole, the response is instantaneous at any frequency: good for circuits with negative feedback; in open loop or with positive feedback the output goes to enormous values (there is no saturation)."
+      ]
+    },
+    "basic": {
+      "type": "opamp",
+      "label": "Level 2 · Basic",
+      "summary": "Open-loop gain $A_{ol}$ with a dominant pole at $GBW/A_{ol}$ and output resistance $R_{out}$.",
+      "params": {
+        "gain": {
+          "text": "Open-loop gain $A_{ol}$ (at DC); must be greater than zero.",
+          "example": "1e5"
+        },
+        "gbw": {
+          "text": "Gain-bandwidth product, in Hz: the frequency at which the open-loop gain falls to 1. The pole is at $GBW/A_{ol}$; must be greater than zero.",
+          "example": "1e6"
+        },
+        "rout": {
+          "text": "Open-loop output resistance, in series with the output (≥ 0; 0 = ideal output).",
+          "example": "50"
+        }
+      },
+      "equations": [
+        {
+          "tex": "V_o(s) = \\frac{A_{ol}}{1 + s/\\omega_p}\\,\\big(V_p(s) - V_n(s)\\big) - R_{out}\\,I_o(s), \\qquad \\omega_p = \\frac{2\\pi\\,GBW}{A_{ol}}",
+          "text": "Single-pole model: $I_o$ is the current leaving pin o toward the load. With feedback, the closed-loop bandwidth of an amplifier with gain $G$ is close to $GBW/G$."
+        },
+        {
+          "tex": "\\tau\\,\\frac{dv_q}{dt} + v_q = A_{ol}\\,(v_p - v_n), \\qquad \\tau = R\\,C = 1\\,\\Omega \\cdot \\frac{A_{ol}}{2\\pi\\,GBW}, \\qquad v_o = v_q - R_{out}\\,i_o",
+          "text": "How the engine assembles the model in the network: a VCVS with gain $A_{ol}$, an internal RC filter ($R = 1\\,\\Omega$, $C = A_{ol}/(2\\pi\\,GBW)$, initial voltage 0) that creates the pole, a unity-gain follower and $R_{out}$ in series with the output (without $R_{out}$ when it is 0). The internal capacitor is a network state, discretized like the others."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Inverting amplifier with gain −10",
+          "text": "Input of 0.1 V peak at 1 kHz; with GBW = 1 MHz the closed-loop bandwidth is close to 90 kHz, so at 1 kHz the gain is practically −10.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=0.1, f=1e3)\nR1 = resistor(p=a, n=m, R=1e3)\nR2 = resistor(p=m, n=o, R=10e3)\nOA1 = opamp(p=0, n=m, o=o, level='basic', gain=1e5, gbw=1e6, rout=50)\nRL = resistor(p=o, n=0, R=1e3, measure='v')"
+        }
+      ],
+      "notes": [
+        "gain and gbw must be greater than zero and rout ≥ 0; otherwise compilation stops with an error."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "level": "Model level: 1 = ideal (default: gain 10⁶ with no pole and no output resistance), 2 = basic (gain, gbw and rout)."
+    },
+    "notes": [
+      "There is no saturation at the supply rails (the output is not limited to ±Vcc), no slew rate, offset voltage, bias currents, finite input impedance or finite common-mode rejection.",
+      "To compare signals (comparator), use the compare block in the signal domain instead of the open-loop op-amp.",
+      "The output is referred to node 0 (ground): the supply pins of the real symbol do not exist here."
+    ]
+  },
+  "seeAlso": [
+    "vcontrolled",
+    "resistor",
+    "capacitor"
+  ],
+  "todo": []
+}

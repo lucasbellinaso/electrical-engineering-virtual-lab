@@ -1,0 +1,80 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "zoh",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Zero-order hold (ZOH)",
+  "summary": "Samples the input every Ts and holds the value until the next sample. The output is a continuous staircase signal: it is the explicit D/A converter between a discrete control and the continuous part of the model.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector (width N)",
+      "unit": "that of the connected signal",
+      "text": "Signal to sample, continuous or discrete.",
+      "example": "u=v"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "same type and width as u",
+      "unit": "same as u",
+      "text": "Held value. It changes only at the sampling instants $t_n = t_{off} + n\\,T_s$ and is treated as a continuous signal (stored at every step, as a staircase).",
+      "example": "y=vs"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Sampling period, in seconds: number or expression with variables from the initialization script. The inspector shows $f_s = 1/T_s$ and $\\omega_s = 2\\pi/T_s$ below the field, when Ts is a constant expression. The Inherit box, to the right of the field, uses the period of the previous block: the field then shows the inherited Ts as read-only, and below it $f_s$, $\\omega_s$ and the block from which the period came. With several inputs having different periods, the smallest one applies.",
+        "example": "1/20e3"
+      },
+      "offset": {
+        "text": "Instant of the 1st sample, in seconds, within the interval $[0, T_s)$. Used to offset the sampling of several controllers or to sample in the middle of the PWM pulse. Before this instant the output is 0.",
+        "example": "25e-6"
+      }
+    },
+    "equations": [
+      {
+        "tex": "y(t) = u(t_n), \\qquad t_n \\le t < t_n + T_s, \\qquad t_n = t_{off} + n\\,T_s,\\quad n = 0, 1, 2, \\dots",
+        "text": "Zero-order hold: the value read at instant $t_n$ remains constant until $t_{n+1}$. Before the first sample ($t < t_{off}$) the output is 0. It has direct feedthrough: at the sampling instant the output is already the input at that same instant."
+      },
+      {
+        "tex": "y[k] = \\begin{cases} u[k], & k \\ge k_0 \\ \\text{e} \\ (k - k_0) \\bmod N = 0 \\\\ y[k-1], & \\text{caso contrário} \\end{cases} \\qquad N = \\frac{T_s}{\\Delta t}, \\quad k_0 = \\frac{t_{off}}{\\Delta t}",
+        "text": "Form used by the engine on the fixed grid (events off): $N$ and $k_0$ must be integers, that is, Ts and the offset must be integer multiples of the step $\\Delta t$; otherwise compilation gives an error."
+      },
+      {
+        "tex": "H_{ZOH}(s) = \\frac{1 - e^{-s T_s}}{s}",
+        "text": "Transfer function of the ideal hold (impulse sampler followed by the ZOH), useful for analysis: on average the ZOH delays the signal by $T_s/2$. The engine does not use this form; it holds the sample as in the equation above."
+      }
+    ],
+    "notes": [
+      "Events off: Ts and the offset must be integer multiples of dt. If the input is a discrete signal (from a sampled block), the zoh Ts must be an integer multiple ≥ 1 of the input Ts (the rate can only be divided by an integer); otherwise compilation gives an error reporting the ratio found.",
+      "Events on (“Source, PWM and clock events” on the clock): Ts and offset may fall outside the dt grid; the engine cuts the step at the sampling instants, and the zoh reads the most recent input value, even with a fractional ratio between the rates.",
+      "Unlike the sampler, whose output is discrete and appears as points, the zoh output is continuous: it appears as a staircase in the plots and can feed tf, integrators, controlled sources and switches without the «implicit ZOH» warning.",
+      "At coincident instants, the zoh sees the sample of the same instant from the block that feeds it (the outputs are computed in topological order before the states are updated).",
+      "Accepts vectors and complex signals (the width and type pass to the output).",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Sinusoid sampled at 1 kHz",
+      "text": "The output vs is a staircase of 1 ms steps that follows the 50 Hz sinusoid.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nZOH1 = zoh(u=v, y=vs, Ts=1e-3)\nP1 = probe(u=vs, name='vs')"
+    },
+    {
+      "title": "Two phase-shifted samplings",
+      "text": "The second hold samples half a period after the first (offset of 0.5 ms).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nZOH1 = zoh(u=v, y=va, Ts=1e-3)\nZOH2 = zoh(u=v, y=vb, Ts=1e-3, offset=5e-4)"
+    }
+  ],
+  "seeAlso": [
+    "sampler",
+    "delay",
+    "pwm"
+  ],
+  "todo": []
+}

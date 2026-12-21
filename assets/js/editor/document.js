@@ -9,7 +9,7 @@ export const FORMAT_VERSION = 6;
  * Older versions accepted by fromJSON and migrated on load: v1 -> v2 wires made orthogonal; v2 -> v3 symbol geometry
  * changed (longer leads: the package's `legacy` table gives the old pins, components are shifted so bodies stay put and
  * wires attached to them follow rubber-band style). v3 also allows the optional component `display` flags. v3 -> v4: the net
- * label symbol got a one-grid lead between its pin and the flag (package.legacy[3].netlabel, same mechanism as v2 -> v3). v4 -> v5: the Fast Sim
+ * label symbol got a one-grid lead between its pin and the flag (package.legacy[3].netlabel, same mechanism as v2 -> v3). v4 -> v5: the FastSim
  * transformers took the pin layout of the EEVL Spice ones (package.legacy[4].transformer*, same mechanism).
  */
 export const MIGRATABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5]);
@@ -607,7 +607,7 @@ function coincidences(state, registry, comps) {
   for (const {c, ports} of comps) for (const p of ports) { const k = posKey(p.position); if (!groups.has(k)) groups.set(k, []); groups.get(k).push({key: `p:${c.id}.${p.id}`, c, p}); }
   const ok = (a, b) => {
     if (a.c.id === b.c.id) return false;
-    // signal pins (Fast Sim): an output touching an input is connected, as with a wire (same pair rule; two inputs or two outputs are not)
+    // signal pins (FastSim): an output touching an input is connected, as with a wire (same pair rule; two inputs or two outputs are not)
     const sig = (q) => q.kind === 'signal-in' || q.kind === 'signal-out';
     if (sig(a.p) && sig(b.p)) return checkPortCompatibility(a.p, b.p).ok;
     if (a.p.kind !== 'electrical' || b.p.kind !== 'electrical' || a.p.domain !== b.p.domain) return false;
@@ -769,7 +769,7 @@ export function validateState(state, registry) {
 
 /**
  * Domain hook `package.adaptToConnection({component, portId, otherPort, state}) -> params patch | null`: lets a component whose ports depend on what it is wired to
- * (Fast Sim join/split) take the kind of the port it is being connected to, before the connection rule runs. Returns `state`, with the patches applied (no wires move:
+ * (FastSim join/split) take the kind of the port it is being connected to, before the connection rule runs. Returns `state`, with the patches applied (no wires move:
  * the hook only adapts components that have no wires yet).
  */
 export function adaptConnection(state, registry, a, b) {
@@ -990,7 +990,7 @@ function geometryStep(data, registry, key) {
  * v2 stores the authoritative orthogonal polyline, so each non-orthogonal wire gets one elbow per diagonal pair
  * (orthogonalizePath, horizontal first) and collinear/zero-length points are removed. Unresolvable wires are left
  * untouched so validation reports the original error.
- * v2 -> v3, v3 -> v4 and v4 -> v5: geometryStep (longer leads; net label lead; Fast Sim transformer pins).
+ * v2 -> v3, v3 -> v4 and v4 -> v5: geometryStep (longer leads; net label lead; FastSim transformer pins).
  */
 function expandStateSpaceBoxes(data, registry) {
   const before = {components: preV6Geometry(data.components, data.domain, registry), junctions: data.junctions ?? []};

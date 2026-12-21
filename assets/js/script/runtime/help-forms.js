@@ -484,6 +484,34 @@ def('construction', 'struct', [
   ['cfg.Kp = 10; cfg.planta.tau = 0.5', 'atribuir por ponto cria a estrutura e os campos, também aninhados'],
   ['v(3).a = 1', 'array de estruturas 1×N: os elementos novos ficam com os campos vazios ([])'],
 ]);
+one('construction', "table", "T = table([1;2], [3;4])", "Agrupa variáveis de mesma altura. Use table(L,C) ou table(L,C,'VariableNames',{'x','y'}). Consulte T.Properties.VariableNames e filtre com T(T.x>0,:).");
+one('construction', "height", "n = height(table([1;2]))", "Número de linhas.");
+one('construction', "width", "n = width(table([1 2]))", "Número de variáveis da tabela ou colunas da matriz.");
+one('construction', "istable", "flag = istable(table(1))", "Verdadeiro se o valor é uma tabela.");
+one('construction', 'cell', "c = cell(2, 3)", "célula 2×3 com [] em cada posição; guarde um valor com c{k} = valor");
+one('logic', 'iscell', "flag = iscell({1, 'a'})", "verdadeiro se o valor é uma célula");
+one('logic', 'iscellstr', "flag = iscellstr({'a', 'bc'})", "verdadeiro se toda posição da célula é texto");
+one('construction', 'num2cell', "c = num2cell([1 2 3])", "cada elemento numa posição de uma célula da mesma forma");
+one('construction', 'cell2mat', "A = cell2mat({1 2; 3 4})", "junta o conteúdo da célula numa matriz");
+one('files', 'readtable', "writetable(table([1; 2], 'VariableNames', {'L'}), 'ensaios.csv'); T = readtable('ensaios.csv')", "lê uma tabela de texto delimitado; nomes da primeira linha, tipos dos campos");
+one('files', 'writetable', "T = table([1; 2], 'VariableNames', {'L'}); writetable(T, 'ranking.csv')", "grava a tabela em texto delimitado, com os nomes na primeira linha");
+one('files', 'table2struct', "S = table2struct(table([1; 2], {'a'; 'b'}))", "um registro por linha, num array de estruturas 1×N");
+one('files', 'struct2table', "T = struct2table(struct('L', {1, 2}))", "uma linha por registro, com os nomes dos campos");
+one('files', 'combinations', "Casos = combinations((1:3)*1e-3, [20 40]*1e3)", "todas as combinações, uma por linha; o último fator varia mais rápido");
+one('files', 'sortrows', "B = sortrows(table([3; 1; 2], 'VariableNames', {'Perda_W'}), 'Perda_W')", "ordena as linhas pela variável, de forma estável");
+one('files', 'head', "A = head((1:10)', 3)", "as primeiras k linhas (8 se omitido)");
+one('files', 'tail', "A = tail((1:10)', 3)", "as últimas k linhas (8 se omitido)");
+one('files', 'summary', "summary(table([1; 2; NaN]))", "imprime tamanho, tipo, mínimo, mediana, máximo e ausentes de cada variável");
+one('files', 'groupsummary', "G = groupsummary(table([1; 1; 2], [10; 20; 30], 'VariableNames', {'g', 'x'}), 'g', 'mean', 'x')", "uma linha por grupo, com GroupCount e mean_x; NaN ignorado");
+one('files', 'join', "C = join(table([2; 1], 'VariableNames', {'id'}), table([1; 2], [10; 20], 'VariableNames', {'id', 'v'}))", "as variáveis da direita pela chave, na ordem da esquerda");
+one('files', 'rmmissing', "y = rmmissing([1 NaN 3])", "tira as linhas (ou elementos) com ausentes");
+one('files', 'fillmissing', "y = fillmissing([1 NaN 3], 'linear')", "preenche os ausentes pelo método; EndValues decide as pontas");
+one('files', 'timetable', "TT = timetable((0:0.1:0.3)', [1; 2; 3; 4])", "o tempo em segundos na primeira variável, Time");
+one('files', 'table2timetable', "TT = table2timetable(table([0; 1], [5; 6], 'VariableNames', {'t', 'x'}))", "a primeira variável vira o tempo");
+one('files', 'timetable2table', "T = timetable2table(timetable([0; 1], [5; 6]))", "tabela comum, com o tempo na primeira variável");
+one('files', 'istimetable', "flag = istimetable(timetable(0, 1))", "verdadeiro para um timetable");
+one('files', 'retime', "TT2 = retime(timetable([0; 1; 2], [0; 10; 20]), [0.5; 1.5], 'linear')", "outra base de tempo pelo método; NaN fora dos dados");
+one('files', 'synchronize', "TT = synchronize(timetable([0; 1], [1; 2]), timetable([0.5; 1], [5; 6]))", "base comum (união dos tempos), sem interpolar por padrão");
 one('logic', 'isstruct', "flag = isstruct(struct('a', 1))", 'verdadeiro se o valor é uma estrutura (ou um array de estruturas)');
 one('logic', 'isfield', "flag = isfield(struct('a', 1), 'a')", 'verdadeiro se a estrutura tem o campo; falso se o valor não é estrutura');
 def('control', 'simulate', [
@@ -493,9 +521,17 @@ def('control', 'simulate', [
   ["r = simulate('modelo.evlm'); ok = r.passed", 'verdadeiro se todos os checks passaram ([] se o modelo não tem checks)'],
 ]);
 def('control', 'validate', [
-  ["ok = validate('modelo.evlm', 'N', 3)", 'confere o modelo com esses valores sem simular: verdadeiro se não há erro e o Fast Sim o simula'],
+  ["ok = validate('modelo.evlm', 'N', 3)", 'confere o modelo com esses valores sem simular: verdadeiro se não há erro e o FastSim o simula'],
   ["[ok, problemas] = validate('modelo.evlm', 'N', 0)", 'problemas: array de estruturas com where, severity, code, line, col e message'],
 ]);
+def('control', 'component', [
+  ["Q = component('mosfet', 'Ron', 0.05)", 'descritor de um modelo do catálogo, com parâmetros internos em pares nome, valor'],
+  ["L = component('#carga_rl', 'R', 2)", 'um submodelo do próprio arquivo .evlm (# no começo)'],
+  ["F = component('rl.evlm')", 'o modelo principal de um arquivo .evlm da pasta aberta (rl.evlm#sub: um submodelo dele)'],
+  ["pins.p = 'd'; Q = component('mosfet', 'pins', pins)", 'liga as portas da interface às portas do modelo de nomes diferentes'],
+  ["Q = component('igbt', 'Vce0', 1.2); ok = ismodel(Q)", 'em simulate(arquivo, nome, Q) o descritor vai como valor do parâmetro de modelo; volta em r.params'],
+]);
+one('logic', 'ismodel', "flag = ismodel(component('resistor'))", 'verdadeiro se o valor é um descritor de modelo, como component monta');
 def('logic', 'ismember', [
   ['flag = ismember(x, S)', 'verdadeiro onde o elemento de x está em S'],
   ['[flag, loc] = ismember(x, S)', 'também dá o menor índice em S (0 se ausente)'],

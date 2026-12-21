@@ -67,7 +67,7 @@
     "notes": [
       "Por ser uma fonte de 0 V, o amperímetro fecha um curto entre p e n: ligue-o em série, nunca em paralelo com um componente ou com uma fonte de tensão (em paralelo com fonte de tensão forma um laço só de fontes, e a rede fica singular).",
       "Erros de compilação dos medidores com nome (nomes comparados sem distinguir maiúsculas): dois medidores com o mesmo nome (voltímetros e amperímetros dividem o mesmo espaço de nomes); nome igual ao id de um componente; rótulo ou rede cujo nome difere do sinal só em maiúsculas/minúsculas; o nome usado num rótulo de rede física ou numa rede que já tem outro produtor de sinal. Também é erro um amperímetro com nome ter o pino i noutra rede (no Hall com nome, a rede do pino é a do nome; com rótulo de outro nome no pino, também é erro).",
-      "A dica do inspetor menciona «1 V por A», herança do EEVL Spice (onde a saída é um nó de tensão). No Fast Sim a saída i é um sinal e vale a corrente em A.",
+      "A dica do inspetor menciona «1 V por A», herança do EEVL Spice (onde a saída é um nó de tensão). No FastSim a saída i é um sinal e vale a corrente em A.",
       "As análises por período exigem a opção «Eventos de fontes, PWM e relógios» ligada nas configurações da simulação (senão a compilação dá erro) e não funcionam na «Simulação contínua». O motor limita o número de janelas e de valores gravados: se aparecer o erro de limite, reduza a duração da simulação ou aumente o período.",
       "Para medir a corrente que entra num pino sem pôr um amperímetro, use a Sonda num pino com a variável i (ela insere um amperímetro em série sem mudar o diagrama); resistores, indutores etc. também têm a opção «medida» = i."
     ]

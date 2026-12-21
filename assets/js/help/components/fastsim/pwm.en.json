@@ -1,0 +1,143 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "pwm",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "PWM (carrier comparison)",
+  "summary": "Pulse-width modulator: compares each modulating signal with a carrier (external via pin c, or internal triangular or sawtooth) and generates a complementary pair of commands per channel, with optional dead time or live time. From 1 to 3 channels sharing the same carrier.",
+  "ports": [
+    {
+      "id": "m",
+      "kind": "signal (input)",
+      "var": "real scalar or vector (width N)",
+      "unit": "that of the carrier",
+      "text": "Modulating signal of channel 1, on the carrier scale: with a carrier from −1 to 1, $m = 0$ gives a 50 % duty cycle; with a carrier from 0 to 1, $m$ is the duty cycle itself. A vector generates N pairs of outputs, element by element.",
+      "example": "m=ma"
+    },
+    {
+      "id": "m2, m3",
+      "kind": "signal (input)",
+      "var": "real scalar or vector",
+      "unit": "that of the carrier",
+      "text": "Modulating signals of channels 2 and 3. They appear with “Number of inputs” = 2 or 3.",
+      "example": "m2=mb, m3=mc"
+    },
+    {
+      "id": "c",
+      "kind": "signal (input)",
+      "var": "real scalar (or vector of width m)",
+      "unit": "that of the modulating signal",
+      "text": "External carrier. It exists only with “Carrier” = External (default); on the symbol it has a small triangular wave beside it. Any signal works, for example the output of the “Carrier signal” block.",
+      "example": "c=car"
+    },
+    {
+      "id": "g",
+      "kind": "signal (output)",
+      "var": "logical 0/1 (bool), width of the modulating signal",
+      "unit": "dimensionless",
+      "text": "Command of the upper switch of channel 1: 1 when $m > c$, after the dead or live time.",
+      "example": "g=ga"
+    },
+    {
+      "id": "gn",
+      "kind": "signal (output)",
+      "var": "logical 0/1 (bool), width of the modulating signal",
+      "unit": "dimensionless",
+      "text": "Complementary command (lower switch) of channel 1: 1 when $m \\le c$, after the dead or live time.",
+      "example": "gn=ga_n"
+    },
+    {
+      "id": "g2, g2n, g3, g3n",
+      "kind": "signal (output)",
+      "var": "logical 0/1 (bool)",
+      "unit": "dimensionless",
+      "text": "Command pairs of channels 2 and 3, with the same rule as g and gn. They appear with “Number of inputs” = 2 or 3.",
+      "example": "g2=gb, g2n=gb_n"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": {
+        "text": "Number of channels, from 1 to 3. Each channel has its own modulating signal (m, m2, m3) and its own pair of outputs (g/gn, g2/g2n, g3/g3n); all use the same carrier and the same dead or live time. Use 3 for a three-phase inverter.",
+        "example": "3"
+      },
+      "carrier": "External: the carrier enters through pin c. Triangular: symmetric internal carrier that, with phase 0, is at its minimum at $t = 0$ and at its maximum at half a period (centred PWM). Sawtooth: rising ramp from minimum to maximum and an instantaneous return to minimum at the end of each period (PWM with a fixed rising edge at the start of the period).",
+      "f": {
+        "text": "Frequency of the internal carrier, which is the switching frequency.",
+        "example": "20e3"
+      },
+      "min": {
+        "text": "Minimum (valley) value of the internal carrier, in the unit of the modulating signal. With 0 and 1 the modulating signal is the duty cycle itself.",
+        "example": "0"
+      },
+      "max": {
+        "text": "Maximum (peak) value of the internal carrier.",
+        "example": "1"
+      },
+      "phase": {
+        "text": "Phase offset of the internal carrier, in degrees of one period (360° = one period). A positive value advances the carrier. Useful for interleaving converters.",
+        "example": "180"
+      },
+      "timingMode": "Dead time (voltage source, default): at a command change the side that turns off drops immediately and the one that turns on rises only after “Time”; in the interval $g = g_n = 0$ (never both switches of the leg on). Live time (current source): the side that turns on rises immediately and the one that turns off waits; in the interval $g = g_n = 1$ (never both off).",
+      "deadTime": {
+        "text": "Duration of the dead or live time interval, in seconds: finite scalar and ≥ 0, number or expression. 0 gives ideal complementary commands, with no interval.",
+        "example": "1e-6"
+      }
+    },
+    "equations": [
+      {
+        "tex": "\\sigma(t) = \\begin{cases} 1, & m(t) > c(t) \\\\ 0, & m(t) \\le c(t) \\end{cases}",
+        "text": "Raw command of each channel (and of each element, if the modulating signal is a vector), before dead or live time. At equality $m = c$ the command is 0."
+      },
+      {
+        "tex": "x = \\operatorname{frac}\\!\\left(f\\,t + \\frac{\\varphi}{360}\\right), \\qquad c = c_{min} + (c_{max} - c_{min}) \\begin{cases} 2x, & x < \\tfrac12 \\ (\\text{triangular}) \\\\ 2(1 - x), & x \\ge \\tfrac12 \\ (\\text{triangular}) \\\\ x, & \\text{dente de serra} \\end{cases}",
+        "text": "Internal carrier: $x \\in [0, 1)$ is the fraction of the period, $f$ the frequency, $\\varphi$ the phase in degrees, $c_{min}$ and $c_{max}$ the min and max parameters."
+      },
+      {
+        "tex": "D = \\frac{m - c_{min}}{c_{max} - c_{min}}, \\qquad 0 \\le D \\le 1",
+        "text": "Duty cycle of $g$ (fraction of the period with $m > c$) for a constant modulating signal, with triangular or sawtooth carrier. Outside $[c_{min}, c_{max}]$ the PWM saturates at 0 % or 100 %. With dead time, each output loses $t_d$ per period (its rising edge is delayed), that is, $t_d\\,f$ of duty cycle."
+      },
+      {
+        "tex": "g(t) = \\begin{cases} \\sigma(t), & t - t_c \\ge t_d \\\\ 0 \\ (\\text{morto}) \\ \\text{ou} \\ 1 \\ (\\text{vivo}), & t - t_c < t_d \\end{cases} \\qquad g_n(t) = \\begin{cases} 1 - \\sigma(t), & t - t_c \\ge t_d \\\\ 0 \\ (\\text{morto}) \\ \\text{ou} \\ 1 \\ (\\text{vivo}), & t - t_c < t_d \\end{cases}",
+        "text": "Dead or live time of each pair: $t_c$ is the instant of the last switch of $\\sigma$ and $t_d$ the parameter “Time”. In dead mode the rising edge of each output is delayed by $t_d$; in live mode, the falling edge. It is the same logic as the “Dead time / overlap” block."
+      },
+      {
+        "tex": "\\tau^{*} = \\tau_j + (\\tau_{j+1} - \\tau_j)\\,\\frac{d_j}{d_j - d_{j+1}}, \\qquad d = m - c, \\qquad \\tau_j \\le \\tau^{*} \\le \\tau_{j+1}",
+        "text": "With switching events (`switchingEvents`), the crossing between modulating signal and carrier is located within the step by linear interpolation of $d$. The internal carrier reports its peaks, valleys and jumps as extra samples, so the straight line never crosses a vertex; at the sawtooth jump both sides are sampled. The end of the dead time may fall in another step. The internal samples of the step come from the early evaluation of the stateless blocks that feed the block (sources, carrier, gain, sum, saturation, mux…); signals from integrators and transfer functions are extrapolated linearly; signals from sampled blocks (script with Ts, zoh, dtf), from relay, backlash, rate limiter and sensors remain constant in the step."
+      }
+    ],
+    "notes": [
+      "Without switching events the edges fall only on the dt grid: each edge is quantized to $\\Delta t$ (duty cycle resolution of the order of $\\Delta t \\cdot f$). Use dt around 1/(100·f) or smaller, or connect “Source, PWM and clock events” to the clock to locate the edges within the step with a larger dt.",
+      "Without events, the dead time is also counted on the grid: the effective delay is $t_d$ rounded up to a multiple of dt.",
+      "A reversal of the command before the end of the interval cancels the pending edge and restarts the count: in dead mode, a pulse shorter than $t_d$ does not appear in any output. On a tie, the new edge wins.",
+      "At the start of the simulation the present command is considered already established: there is no dead time at $t = 0$.",
+      "With events and «automatic resolution» (`autoEventQuant`), the engine chooses dt/64, dt/128 or dt/256 so as to have 16 divisions in the smallest positive dead time of the pwm and deadtime blocks.",
+      "A modulating signal coming from a sampled block (script with Ts, zoh, digital control) is held between samples: the PWM acts as the D/A of the digital control and does not raise the implicit ZOH warning.",
+      "With an internal carrier or more than one channel, the block is compiled as one carrier `<id>_car` and one comparator per channel (`<id>`, `<id>_p2`, `<id>_p3`); these names may appear in messages.",
+      "The outputs are of type bool (0/1) and change the gate of the switches; the tdOn/tdOff delay of the switch, if any, continues to be counted in steps."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Half-bridge with triangular carrier",
+      "text": "60 Hz sinusoidal modulating signal with index 0.8, 10 kHz internal carrier and 1 µs of dead time driving the two switches of one leg.",
+      "code": "V1 = vdc(p=dc, n=0, V=400)\nM1 = sine(y=m, amp=0.8, f=60)\nPWM1 = pwm(m=m, g=ga, gn=gb, carrier='triangle', f=10e3, deadTime=1e-6)\nSW1 = switch(p=dc, n=x, g=ga)\nSW2 = switch(p=x, n=0, g=gb)\nR1 = resistor(p=x, n=y, R=10)\nL1 = inductor(p=y, n=0, L=5e-3)"
+    },
+    {
+      "title": "Three channels with the same carrier",
+      "text": "Three-phase modulating signals phase-shifted by 120°; six commands for a two-level three-phase inverter.",
+      "code": "A = sine(y=ma, amp=0.8, f=60)\nB = sine(y=mb, amp=0.8, f=60, phase=-120)\nC = sine(y=mc, amp=0.8, f=60, phase=120)\nPWM1 = pwm(m=ma, m2=mb, m3=mc, g=ga, gn=gan, g2=gb, g2n=gbn, g3=gc, g3n=gcn, n=3, carrier='triangle', f=5e3)"
+    }
+  ],
+  "seeAlso": [
+    "compare",
+    "deadtime",
+    "carrier",
+    "switch",
+    "igbt",
+    "mosfet"
+  ],
+  "todo": []
+}

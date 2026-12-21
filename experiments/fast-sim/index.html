@@ -5,12 +5,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex">
-<title>EEVL Fastsim (experimental)</title>
+<title>EEVL FastSim (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
 <link rel="stylesheet" href="../../assets/css/page-loading.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/editor-shell.css?v=1.1.183">
+<link rel="stylesheet" href="../../assets/css/guided-tour.css?v=1.1.183">
 <link rel="stylesheet" href="fast-sim.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/presenter/host.css?v=1.1.87">
 <link rel="stylesheet" href="../../assets/css/drawing-properties.css?v=1.1.183">
@@ -18,10 +19,10 @@
 <link rel="stylesheet" href="../../assets/css/analysis-menu.css?v=1.1.183">
 </head>
 <body class="ce fs">
-<div class="eevl-loading" id="eevl-loading" role="status" aria-live="polite" data-app="Fastsim"><span class="eevl-loading-text">Carregando Fastsim…</span><button type="button" class="eevl-loading-reload" hidden></button><p class="eevl-loading-hint"></p><div class="eevl-loading-bar" aria-hidden="true"><span class="eevl-loading-fill"></span></div></div>
+<div class="eevl-loading" id="eevl-loading" role="status" aria-live="polite" data-app="FastSim"><span class="eevl-loading-text">Carregando FastSim…</span><button type="button" class="eevl-loading-reload" hidden></button><p class="eevl-loading-hint"></p><div class="eevl-loading-bar" aria-hidden="true"><span class="eevl-loading-fill"></span></div></div>
 <a class="skip" href="#canvas" data-m="skip">Ir para o editor</a>
 <header class="ce-top">
-  <div class="ce-brand"><a class="eevl-home" href="../../index.html" target="_blank" rel="noopener" data-m-aria="homeLink" data-m-title="homeLink" aria-label="Página principal do EEVL (abre em nova aba)" title="Página principal do EEVL (abre em nova aba)"><img src="../../logoEEVL.svg" alt="" width="28" height="28"></a><span><strong>EEVL</strong> · <span data-m="brand">Fastsim</span></span> <span class="ce-badge" data-m="experimental">Experimental</span></div>
+  <div class="ce-brand"><a class="eevl-home" href="../../index.html" target="_blank" rel="noopener" data-m-aria="homeLink" data-m-title="homeLink" aria-label="Página principal do EEVL (abre em nova aba)" title="Página principal do EEVL (abre em nova aba)"><img src="../../logoEEVL.svg" alt="" width="28" height="28"></a><span><strong>EEVL</strong> · <span data-m="brand">FastSim</span></span> <span class="ce-badge" data-m="experimental">Experimental</span></div>
   <div class="ce-prefs" id="ce-prefs">
     <label><span data-m="language">Idioma</span> <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">ES</option></select></label>
     <label><span data-m="theme">Tema</span> <select id="theme"><option value="auto" data-m="themeAuto">Automático</option><option value="light" data-m="themeLight">Claro</option><option value="dark" data-m="themeDark">Escuro</option></select></label>
@@ -30,6 +31,7 @@
   <div class="ce-menu" id="ce-menu">
     <button type="button" class="ce-btn ce-icon-btn ce-menu-btn" id="ce-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="ce-menu-pop" data-m="moreMenu" data-icon="more"></button>
     <div class="ce-menu-pop" id="ce-menu-pop" role="menu" data-m-aria="moreMenu">
+      <button type="button" class="ce-btn" id="menu-tour" role="menuitem" data-m="tour.menu">Comece por aqui</button>
       <button type="button" class="ce-btn ce-menu-run" id="menu-run-op" role="menuitem" data-m="menuRun">Executar simulação</button>
     </div>
   </div>
@@ -106,6 +108,11 @@
       <progress id="run-progress" class="fs-progress" max="100" value="0" hidden></progress>
     </div>
     <div id="doc-tabs"></div>
+    <div class="fs-tour-banner" id="tour-banner" role="region" aria-live="polite" data-m-aria="tour.menu" hidden>
+      <span id="tour-banner-text"></span>
+      <button type="button" class="ce-btn" id="tour-banner-go"></button>
+      <button type="button" class="ce-btn" id="tour-banner-no"></button>
+    </div>
     <nav id="crumb" class="fs-crumb" data-m-aria="sub.breadcrumb" aria-label="Submodel path" hidden></nav>
     <div id="canvas" class="ce-canvas"></div>
     <div class="ce-propbar" id="propbar" hidden>
@@ -182,10 +189,12 @@
 <link rel="modulepreload" href="../../assets/js/core/matrix.js">
 <link rel="modulepreload" href="../../assets/js/core/models.js">
 <link rel="modulepreload" href="../../assets/js/core/numeric.js">
+<link rel="modulepreload" href="../../assets/js/core/photovoltaic.js">
 <link rel="modulepreload" href="../../assets/js/core/polynomial.js">
 <link rel="modulepreload" href="../../assets/js/core/power-measure.js">
 <link rel="modulepreload" href="../../assets/js/core/recording.js">
 <link rel="modulepreload" href="../../assets/js/core/signal.js">
+<link rel="modulepreload" href="../../assets/js/core/solvers.js">
 <link rel="modulepreload" href="../../assets/js/core/spectrum.js">
 <link rel="modulepreload" href="../../assets/js/core/tf-sections.js">
 <link rel="modulepreload" href="../../assets/js/core/wasm-kernels.js">
@@ -243,15 +252,19 @@
 <link rel="modulepreload" href="../../assets/js/evlm/fastsim-run.js">
 <link rel="modulepreload" href="../../assets/js/evlm/fastsim-sync.js">
 <link rel="modulepreload" href="../../assets/js/evlm/fastsim-view.js">
+<link rel="modulepreload" href="../../assets/js/evlm/files.js">
 <link rel="modulepreload" href="../../assets/js/evlm/format.js">
 <link rel="modulepreload" href="../../assets/js/evlm/language.js">
 <link rel="modulepreload" href="../../assets/js/evlm/parser.js">
 <link rel="modulepreload" href="../../assets/js/evlm/resolve-models.js">
+<link rel="modulepreload" href="../../assets/js/evlm/sha256.js">
 <link rel="modulepreload" href="../../assets/js/evlm/source.js">
 <link rel="modulepreload" href="../../assets/js/evlm/validate.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/analysis.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/blocks.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/component-models.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/fastsim/cpl-ac.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/cpl.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/devices.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/inherit-ts-estimate.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/inherit-ts.js">
@@ -274,6 +287,7 @@
 <link rel="modulepreload" href="../../assets/js/fastsim/submodel.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/text-model.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/fastsim/tf-layouts.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/transforms.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/workspace-summary.js">
 <link rel="modulepreload" href="../../assets/js/graphics/engineering-axis.js">
 <link rel="modulepreload" href="../../assets/js/graphics/figure-math-dom.js">
@@ -343,6 +357,7 @@
 <link rel="modulepreload" href="../../assets/js/ui/folder-actions.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/folder-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/folder-search.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/guided-tour-core.js?v=1.1.138">
 <link rel="modulepreload" href="../../assets/js/ui/icons.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/int-stepper.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/palette-categories.js?v=1.1.183">

@@ -1,0 +1,52 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "mech_ground",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Carcasa (referencia mecánica)",
+  "summary": "Referencia de la red mecánica rotacional: el eje conectado a ella permanece quieto ($\\omega = 0$). Es la «tierra» del dominio mecánico, en el que la velocidad cumple el papel de la tensión y el par el de la corriente.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje (nodo mecánico, fijado en 0)",
+      "unit": "rad/s",
+      "text": "Eje fijado a la carcasa. La red conectada a este pin pasa a ser el nodo de referencia mecánico, con velocidad nula. El par que la carcasa debe ejercer para sujetar el eje (la reacción) no se registra; para leerlo, coloque un medidor de par entre el eje y la carcasa.",
+      "example": "p=c0"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\omega_p = 0",
+      "text": "La red del pin se une al nodo de referencia (el nodo 0 de la red mecánica). Por la analogía de red, es lo mismo que la tierra eléctrica: velocidad = potencial, par = corriente."
+    },
+    {
+      "tex": "\\omega \\leftrightarrow v, \\qquad T \\leftrightarrow i, \\qquad J \\leftrightarrow C, \\qquad \\frac{1}{B} \\leftrightarrow R",
+      "text": "Analogía usada por el motor para toda la red mecánica: velocidad angular $\\omega$ (rad/s) como tensión, par $T$ (N·m) como corriente, inercia $J$ (kg·m²) como condensador conectado a la referencia y fricción viscosa $B$ (N·m·s/rad) como resistor de valor $1/B$. La carcasa es el nodo de velocidad cero."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Toda red mecánica necesita al menos un elemento conectado a la referencia; sin ello la compilación se detiene con «red mecánica sin referencia (use mech_ground)». La inercia, el cojinete (fricción en el eje), el par externo y el medidor de velocidad ya se apoyan internamente en la carcasa, por lo que la carcasa explícita solo es necesaria para sujetar un eje (rotor bloqueado, corona parada de un planetario) o para el otro lado de un amortiguador entre ejes.",
+      "Sujetar a la carcasa un eje con inercia, o un eje conectado a otro mediante un engranaje, bloquea el conjunto: la velocidad queda en cero y todo par aplicado se convierte en reacción.",
+      "En el modelo de texto, use un nodo con nombre (por ejemplo `c0`) conectado a la carcasa; evite llamar 0 al nodo mecánico, que es el nombre de la tierra eléctrica."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Eje bloqueado: lectura del par de reacción",
+      "text": "Un par externo de 5 N·m actúa sobre un eje fijado a la carcasa mediante un medidor de par. La velocidad permanece en cero y el medidor `TQF1` registra 5 N·m, el par que devuelve la carcasa.",
+      "code": "K1 = constant(y=u, value=5)\nTQE1 = shaft_torque(p=a, u=u)\nTQF1 = torque_meter(p=a, n=c0, T=treac)\nMG1 = mech_ground(p=c0)"
+    }
+  ],
+  "seeAlso": [
+    "inertia",
+    "bearing",
+    "torque_meter",
+    "ground"
+  ],
+  "todo": []
+}

@@ -1,0 +1,196 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cpl_ac1",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Constant power load/generator (single-phase AC)",
+  "summary": "Single-phase load or generator that absorbs or delivers **constant active power $P$ and reactive power $Q$** (or $P$ and power factor, only $P$, only $Q$), with current limit $I_{max}$ and apparent power limit $S_{lim}$. The current is $i=I_p\\cos\\theta+I_q\\sin\\theta$, referenced to the **external angle $\\theta$** (mandatory input, in rad, compatible with the `theta` output of the PLL, but accepting any synchronization algorithm). The voltage amplitude comes from an internal half-cycle estimator (default), from an `amp` pin or from a nominal value. The instantaneous power has a $2\\omega$ ripple (real). It is in the category «Loads and Generators».",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase terminal (on the right). Passive convention: the current absorbed enters through `a` and leaves through `an`.",
+      "example": "a=ta"
+    },
+    {
+      "id": "an",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Return terminal (neutral) of the single-phase load/generator.",
+      "example": "an=0"
+    },
+    {
+      "id": "theta",
+      "kind": "signal input",
+      "var": "grid angle",
+      "unit": "rad",
+      "text": "Grid angle $\\theta$ (on the left, always present). With $v_a=V\\cos\\omega t$ we have $\\theta=\\omega t$: the $d$ axis lies at $\\theta$ measured from phase a and the $q$ axis leads by $90^\\circ$ (convention of the `abc2dq` and `dq2abc` blocks). There is no internal PLL.",
+      "example": "theta=th"
+    },
+    {
+      "id": "amp",
+      "kind": "signal input",
+      "var": "peak voltage amplitude",
+      "unit": "V",
+      "text": "Exists only with `ampsrc = ext`: peak amplitude $\\hat V$ of the voltage, compatible with the `amp` output of the PLL. Inherits the delay of the signal source; with $\\hat V<V_{min}$ the floor $V_{min}$ applies.",
+      "example": "amp=vamp"
+    },
+    {
+      "id": "f",
+      "kind": "signal input",
+      "var": "grid frequency",
+      "unit": "Hz",
+      "text": "Exists only with «External frequency control» (and `ampsrc = interno`): effective frequency used in the estimator window. Outside the range of 0.2 to 5 times the nominal, or if not finite, the nominal frequency `f` applies. Compatible with the `f` output of the PLL.",
+      "example": "f=fpll"
+    },
+    {
+      "id": "P",
+      "kind": "signal input",
+      "var": "active power reference",
+      "unit": "W",
+      "text": "Exists only with «External control of P». Any signal: the sign of the input **inverts** the configured direction (a generator with $P_{in}<0$ absorbs).",
+      "example": "P=pref"
+    },
+    {
+      "id": "Q",
+      "kind": "signal input",
+      "var": "reactive power reference",
+      "unit": "var",
+      "text": "Exists only with «External control of Q» (`pq` and `qonly` forms). Any signal; the sign inverts the configured direction of $Q$.",
+      "example": "Q=qref"
+    },
+    {
+      "id": "FP",
+      "kind": "signal input",
+      "var": "power factor reference",
+      "unit": "1",
+      "text": "Exists only with «External control of FP» (`pf` form). $|FP|$ is limited to $[0{,}01;\\,1]$; the sign inverts the configured direction of $Q$.",
+      "example": "FP=fpref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "i(t)=I_d^{*}\\cos\\theta-I_q^{*}\\sin\\theta=I_p\\cos\\theta+I_q\\sin\\theta,\\qquad I_d^{*}=I_p=\\frac{2P}{\\hat V},\\quad I_q^{*}=-\\frac{2Q}{\\hat V}=-I_q",
+      "text": "With $v(t)=\\hat V\\cos\\theta$ and the FastSim Park convention ($d$ axis at $\\theta$, $q$ axis leading by $90^\\circ$), the component keeps the **average** active power $P$ and the reactive power $Q$ through the current components $I_d^{*}$ and $I_q^{*}$, constant in steady state with constant amplitude and synchronized angle. The sine multiplier ($I_q$ in the implementation, $i=I_p\\cos\\theta+I_q\\sin\\theta$) has the **opposite sign** to Park's $I_q^{*}$; the two forms are equivalent. Passive convention: $P>0$ and $Q>0$ absorb (an RL load is $P>0$, $Q>0$, current lagging). There is no artificial Park transform nor fictitious phase."
+    },
+    {
+      "tex": "p(t)=v\\,i=P+P\\cos2\\theta+Q\\sin2\\theta,\\qquad \\bar p=P,\\quad p_{max}=P+S,\\quad p_{min}=P-S,\\quad S=\\sqrt{P^2+Q^2}",
+      "text": "**Instantaneous power:** the $2f$ oscillation (120 Hz at 60 Hz, 100 Hz at 50 Hz) is natural in single-phase and is **not eliminated**; its amplitude is $S=\\sqrt{P^2+Q^2}$. It exists even with unity power factor ($p$ oscillates between $0$ and $2P$) and, with $Q\\ne0$, $p$ is negative during part of the cycle even with $P>0$. With synchronization error $\\delta$ ($v=\\hat V\\cos(\\theta+\\delta)$): $P_{real}=P\\cos\\delta-Q\\sin\\delta$ and $Q_{real}=Q\\cos\\delta+P\\sin\\delta$."
+    },
+    {
+      "tex": "\\hat V_{ef}=\\max(\\hat V,V_{min}),\\qquad I_p=\\frac{2P\\,\\hat V}{\\hat V_{ef}^{2}},\\quad I_q=\\frac{2Q\\,\\hat V}{\\hat V_{ef}^{2}}",
+      "text": "**Undervoltage (continuous regularization):** above $V_{min}$ it is $I=2P/\\hat V$; below it, the current falls **linearly** with $\\hat V$ and is **zero** at $\\hat V=0$ (continuous at $V_{min}$; no division by zero with $V_{min}=0$). Only a zero amplitude makes the current zero: the instantaneous passage of the sinusoid through zero does **not** switch the current off."
+    },
+    {
+      "tex": "\\hat V=\\frac{2}{W}\\sqrt{\\Big(\\int v\\cos\\theta\\,dt\\Big)^2+\\Big(\\int v\\sin\\theta\\,dt\\Big)^2},\\qquad W=\\frac{1}{2f}",
+      "text": "**`ampsrc = internal`** (default): integrals over a **half-cycle** window (they cancel the $2\\omega$ term), insensitive to the angular error $\\delta$. The physical duration $W$ is independent of $dt$ and the memory is fixed (integral accumulated at boundary instants, constant cost per sample, also with $f$ varying); if $dt>W/4$ the component warns with an explicit error. Delay of up to $T/2$ in the amplitude; the current is **zero until the window fills**. **`ext`:** `amp` pin. **`nominal`:** $\\hat V=V_{nom}$ — it is no longer constant power."
+    },
+    {
+      "tex": "Q=\\sigma_Q\\,|P|\\tan\\varphi,\\qquad \\tan\\varphi=\\frac{\\sqrt{1-FP^2}}{FP}",
+      "text": "**`pf` form:** $FP$ is a magnitude in $(0;1]$ and the direction of the reactive power comes from `qdir`, regardless of the sign of $P$ (passive convention, not the «leading/lagging» one). Continuous at $P=0$; $FP_{min}=0{,}01$. **`ponly`:** $Q=0$. **`qonly`:** $P=0$."
+    },
+    {
+      "tex": "I_{lim}=\\min\\!\\Big(I_{max},\\frac{2S_{lim}}{\\hat V}\\Big),\\qquad S_{max}=\\min\\!\\big(S_{lim},\\tfrac12\\hat V I_{max}\\big)",
+      "text": "**The physical limits always hold**, with the amplitude $\\hat V$ used by the model: saturation in the domain of the regularized powers (priorities P, Q and FP, as in the three-phase component) and, at the end, $\\sqrt{I_p^2+I_q^2}\\le I_{lim}$ preserving the direction of the current. The priority applies in the reference frame of $\\theta$. The **requested** powers ($P$, $Q$), the **limited** ones (after regularization and saturation) and the **realized** ones (in steady state, the limited ones; with angular error, the $\\delta$ formulas) are distinguished."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "pqmode": {
+        "text": "Reference form: `pq` ($P$ and $Q$), `pf` ($P$ and power factor), `ponly` (only $P$, $Q=0$) or `qonly` (only $Q$, $P=0$). Only the chosen form shows its fields and pins.",
+        "example": "pq"
+      },
+      "pdir": {
+        "text": "Direction of the active power: *Absorb (load)* or *Deliver (generator)*.",
+        "example": "load"
+      },
+      "qdir": {
+        "text": "Direction of the reactive power: *Absorb (inductive)* or *Deliver (capacitive)*, independent of `pdir`.",
+        "example": "ind"
+      },
+      "extP": {
+        "text": "External control of $P$: creates the `P` pin and disables the $P$ field.",
+        "example": "false"
+      },
+      "P": {
+        "text": "Active power, in watts, $\\ge 0$ (magnitude).",
+        "example": "1000"
+      },
+      "extQ": {
+        "text": "External control of $Q$: creates the `Q` pin and disables the $Q$ field.",
+        "example": "false"
+      },
+      "Q": {
+        "text": "Reactive power, in var, $\\ge 0$ (magnitude).",
+        "example": "500"
+      },
+      "extFP": {
+        "text": "External control of FP (`pf` form): creates the `FP` pin.",
+        "example": "false"
+      },
+      "FP": {
+        "text": "Power factor, in $(0;1]$ (magnitude).",
+        "example": "0.9"
+      },
+      "Imax": {
+        "text": "Maximum current, **peak**, in amperes, greater than 0.",
+        "example": "10"
+      },
+      "Slim": {
+        "text": "Maximum apparent power in VA (equipment rating); empty = no limit. Independent of $I_{max}$ (current capacity of the semiconductors).",
+        "example": ""
+      },
+      "Vmin": {
+        "text": "Regularization floor of the peak voltage, in volts: below it the current falls linearly with the voltage (zero with zero voltage).",
+        "example": "10"
+      },
+      "priority": {
+        "text": "What is preserved when the current or $S_{lim}$ saturate. *Automatic*: $P$ in `pq`, FP in `pf`.",
+        "example": "auto"
+      },
+      "ampsrc": {
+        "text": "Source of the peak voltage amplitude $\\hat V$: *internal* (half-cycle estimator with $\\theta$ and $f$), *external* (`amp` pin) or *nominal* (`Vnom`, not constant power).",
+        "example": "internal"
+      },
+      "Vnom": {
+        "text": "Nominal peak amplitude, in volts (only with `ampsrc = nominal`).",
+        "example": "311"
+      },
+      "extF": {
+        "text": "External frequency control (only with `ampsrc = internal`): creates the `f` pin; the `f` field becomes the fallback.",
+        "example": "false"
+      },
+      "f": {
+        "text": "Nominal grid frequency, in Hz (default 60), used to size the amplitude estimator window. $\\theta$ remains mandatory and independent.",
+        "example": "60"
+      }
+    },
+    "notes": [
+      "The component is expanded before compilation: a voltmeter between `a` and `an`, the internal block `cpl_ac1_core` and a controlled current source. The current responds **one step later** (phase error $\\omega\\,dt$, as in any controlled source).",
+      "**Instantaneous power × average (didactic).** In single-phase, $p(t)=v\\,i$ oscillates at $2f$ around the average $P$: what is controlled is the **average** power (and the reactive one), not $p(t)$. The oscillating part, of amplitude $\\sqrt{P^2+Q^2}$, is a physical consequence of sinusoidal voltage and current of the same frequency and must be absorbed by the storage on the DC side of the converter. In a **balanced three-phase system**, with positive-sequence sinusoidal voltages and currents, the power oscillations of each phase **cancel** in the three-phase sum, and the total power is constant.",
+      "The angle $\\theta$ is always external: the component does not detect loss of synchronism (the PLL has the `locked` output). With $\\theta$ shifted by $\\delta$ the real powers mix as in the equation above.",
+      "Start-up of the internal option: zero current until the half-cycle window fills (delay of about 8.3 ms at 60 Hz). If $\\theta$ jumps or $f$ is wrong, the residual ripple of the amplitude increases.",
+      "Undervoltage: a small $\\hat V$ makes $I=2P/\\hat V$ saturate at $I_{max}$ (constant current mode); below $V_{min}$ the current falls linearly.",
+      "No constant-voltage mode and no `mode`/`lim` outputs for AC in this version.",
+      "**External frequency and step:** the estimator requires $dt\\le 1/(8f_{ef})$ also for the effective frequency of the `f` pin: if the step does not resolve it, the window keeps the nominal frequency and the simulator emits a warning (once); after an abrupt change of $f$ that leaves the window longer than the stored history, there is also a warning and the amplitude is provisional."
+    ]
+  },
+  "examples": [
+    {
+      "title": "1 kW and 500 var RL load at 127 V",
+      "text": "Single-phase source with $\\theta=\\omega t$ ($v=V\\cos\\omega t$) and line resistance of $0{,}05\\ \\Omega$. After the window fills (8.3 ms) the power at the terminal is $P\\approx1000$ W and $Q\\approx500$ var, with the error of one $dt$ step.",
+      "code": "VS = vsine(p=s, n=0, Vpk=179.6, f=60, phase=90)\nRL = resistor(p=s, n=ta, R=0.05)\nTH = ramp(y=th, slope=377, t0=0)\nCP1 = cpl_ac1(a=ta, an=0, theta=th, pdir='load', qdir='ind', pqmode='pq', P=1000, Q=500, Imax=20, Vmin=10)"
+    }
+  ],
+  "seeAlso": [
+    "cpl_ac3",
+    "cpl_dc",
+    "pll"
+  ],
+  "todo": []
+}

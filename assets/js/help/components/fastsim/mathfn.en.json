@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "mathfn",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Mathematical function",
+  "summary": "Applies the function chosen in «fn» to each element of the input: absolute value, root, exponential, logarithm, trigonometric functions, sign, rounding, square, reciprocal and conjugate, and the two-input functions atan2 and mod.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector (width N)",
+      "unit": "that of the connected signal (angles in rad for the trigonometric functions)",
+      "text": "Argument of the function, element by element. Complex only in abs, conj, exp, log, sqrt, square and reciprocal.",
+      "example": "u=x"
+    },
+    {
+      "id": "v",
+      "kind": "signal (input)",
+      "var": "real, integer or logic; scalar or vector",
+      "unit": "same as u",
+      "text": "Second input, only with fn = atan2 (x coordinate) or mod (divisor). A scalar applies to all elements of u.",
+      "example": "v=xb"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real (or integer, or complex; see notes), same width as the input",
+      "unit": "depends on the function (rad in atan and atan2)",
+      "text": "Result $y_i = f(u_i)$ or $f(u_i, v_i)$.",
+      "example": "y=ax"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "fn": {
+        "text": "Function applied: abs, sqrt, exp, log (natural), sin, cos, tan, atan, sign, floor, ceil, round, square, reciprocal, conj, atan2 or mod. With atan2 and mod the block gains the input v.",
+        "example": "atan2"
+      }
+    },
+    "equations": [
+      {
+        "tex": "\\begin{array}{ll} \\text{abs} & |u| \\\\ \\text{sqrt} & \\sqrt{u} \\\\ \\text{exp} & e^{u} \\\\ \\text{log} & \\ln u \\\\ \\text{sin, cos, tan} & \\sin u,\\ \\cos u,\\ \\tan u \\\\ \\text{atan} & \\arctan u \\in (-\\pi/2,\\ \\pi/2) \\\\ \\text{sign} & \\operatorname{sign}(u) \\in \\{-1,\\ 0,\\ 1\\} \\\\ \\text{floor, ceil} & \\lfloor u \\rfloor,\\ \\lceil u \\rceil \\\\ \\text{round} & \\operatorname{sign}(u)\\,\\lfloor |u| + \\tfrac12 \\rfloor \\\\ \\text{square} & u^2 \\\\ \\text{reciprocal} & 1/u \\\\ \\text{conj} & u \\ (\\text{real}),\\ \\bar u \\ (\\text{complexo}) \\end{array}",
+        "text": "One-input functions, for real input. «round» rounds half away from zero (2.5 → 3; −2.5 → −3). sqrt and log of a negative number give NaN; log(0) gives $-\\infty$ and reciprocal(0) gives $\\infty$."
+      },
+      {
+        "tex": "\\operatorname{atan2}(u, v) = \\angle (v + j\\,u) \\in [-\\pi,\\ \\pi], \\qquad \\operatorname{mod}(u, v) = \\begin{cases} u - v\\,\\lfloor u/v \\rfloor, & v \\ne 0 \\\\ u, & v = 0 \\end{cases}",
+        "text": "Two-input functions: atan2 gives the angle of the point $(x, y) = (v, u)$, in radians, with the correct quadrant; mod gives the remainder with the sign of v, as in MATLAB (mod(−1, 3) = 2)."
+      },
+      {
+        "tex": "z = a + j\\,b: \\quad |z| = \\sqrt{a^2 + b^2}, \\quad e^{z} = e^{a}(\\cos b + j \\sin b), \\quad \\ln z = \\ln|z| + j\\,\\operatorname{atan2}(b, a), \\quad \\frac{1}{z} = \\frac{a - j\\,b}{a^2 + b^2}",
+        "text": "Complex input: abs gives real; conj, exp, log (principal branch), sqrt (principal root), square and reciprocal give complex. The other functions with complex input are a compilation error (use complex2real or abs_angle beforehand)."
+      }
+    ],
+    "notes": [
+      "Stateless block with direct feedthrough: if the input is discrete, the output inherits its rate.",
+      "Output type: abs, sign, floor, ceil, round, square and conj of integer or logic input give integer; mod of two integer or logic inputs gives integer; the others give real.",
+      "atan2 and mod do not accept complex input.",
+      "tan near ±π/2 and reciprocal near 0 give huge values, which can harm the simulation if used as a command."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ideal full-wave rectification",
+      "text": "The absolute value of a sine of peak 2: ax goes from 0 to 2 at twice the frequency.",
+      "code": "S1 = sine(y=x, amp=2, f=50)\nF1 = mathfn(u=x, y=ax, fn='abs')"
+    },
+    {
+      "title": "Angle of a sine/cosine pair",
+      "text": "With u = sine and v = cosine, atan2 reconstructs the phase $\\omega t$ within $[-\\pi, \\pi]$ (50 Hz sawtooth).",
+      "code": "S1 = sine(y=ys, amp=1, f=50)\nS2 = sine(y=yc, amp=1, f=50, phase=90)\nF1 = mathfn(u=ys, v=yc, y=th, fn='atan2')"
+    }
+  ],
+  "seeAlso": [
+    "unwrap",
+    "minmax",
+    "divide"
+  ],
+  "todo": []
+}

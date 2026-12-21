@@ -1,5 +1,5 @@
 evlm 1
-% EEVL Fast Sim model in .evlm (docs/evlm/README.md): RL load driven by a controlled voltage source, PI current control in a script block.
+% EEVL FastSim model in .evlm (docs/evlm/README.md): RL load driven by a controlled voltage source, PI current control in a script block.
 model rl_pi
   title = text(
     en='RL load with PI current control (text model)',

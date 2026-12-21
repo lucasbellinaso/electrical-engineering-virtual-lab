@@ -1981,5 +1981,85 @@
       }
     ],
     "references": []
+  },
+  {
+    "id": "fast-sim",
+    "title": {
+      "en": "EEVL FastSim",
+      "pt-BR": "EEVL FastSim",
+      "es": "EEVL FastSim"
+    },
+    "description": {
+      "en": "Multidomain simulator for power electronics, electrical machines, energy systems and control. Integrate electrical, mechanical and thermal models, program controllers in C or EEVL Scripts, and analyze the dynamic response of systems.",
+      "pt-BR": "Simulador multidomínio para eletrônica de potência, máquinas elétricas, sistemas de energia e controle. Integre modelos elétricos, mecânicos e térmicos, programe controladores em C ou EEVL Scripts e analise a resposta dinâmica dos sistemas.",
+      "es": "Simulador multidominio para electrónica de potencia, máquinas eléctricas, sistemas de energía y control. Integra modelos eléctricos, mecánicos y térmicos, programa controladores en C o EEVL Scripts y analiza la respuesta dinámica de los sistemas."
+    },
+    "category": "power-electronics",
+    "additionalCategories": ["programming-design"],
+    "keywords": {
+      "en": [
+        "FastSim",
+        "switching converters",
+        "power electronics",
+        "motor drives",
+        "discrete control",
+        "transformer",
+        "photovoltaic",
+        "rectifier",
+        "inverter"
+      ],
+      "pt-BR": [
+        "FastSim",
+        "conversores chaveados",
+        "eletrônica de potência",
+        "acionamentos de motores",
+        "controle discreto",
+        "transformador",
+        "fotovoltaico",
+        "retificador",
+        "inversor"
+      ],
+      "es": [
+        "FastSim",
+        "convertidores conmutados",
+        "electrónica de potencia",
+        "accionamientos de motores",
+        "control discreto",
+        "transformador",
+        "fotovoltaico",
+        "rectificador",
+        "inversor"
+      ]
+    },
+    "path": "experiments/fast-sim/index.html",
+    "offlineDependencies": [
+      "assets/js/fastsim/",
+      "assets/js/help/",
+      "assets/js/script/",
+      "assets/js/core/",
+      "assets/js/c-compiler/",
+      "assets/vendor/wcc/",
+      "assets/presenter/"
+    ],
+    "thumbnail": "assets/images/fast-sim.webp",
+    "authors": [
+      "Lucas Vizzotto Bellinaso"
+    ],
+    "contributors": [],
+    "version": "beta-2026-12-20",
+    "created": "2026-12-20",
+    "updated": "2026-12-20",
+    "difficulty": "advanced",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": []
   }
 ]

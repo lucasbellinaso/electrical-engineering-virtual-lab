@@ -1,0 +1,117 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "winstats",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Window measurements: RMS, mean, peak-to-peak and ripple (winstats)",
+  "summary": "Computes the RMS value, the mean, the peak-to-peak, the maximum, the minimum and the final value of a signal over a time segment, integrating in time. The item **Window measurements (RMS, mean, ripple)** in the **Analyses ▾** list writes `[s_rms, s_avg, s_pp] = winstats(t, s, ...)` and a line `fprintf` that prints the measurements and the ripple in %.",
+  "where": "Tab **Scripts** → sub-tab **Post-processing (post)** → button **Analyses ▾** → **Window measurements (RMS, mean, ripple)**. Requires a time simulation already run.",
+  "keywords": [
+    "RMS",
+    "RMS value",
+    "mean",
+    "mean value",
+    "peak-to-peak",
+    "ripple",
+    "ripple",
+    "winstats",
+    "measurements",
+    "window",
+    "Analyses"
+  ],
+  "sections": [
+    {
+      "title": "What it is for",
+      "text": "These are the steady-state measurements of almost every power electronics and circuit exercise. Since they integrate in time (and do not merely average the samples), they are also valid when the simulation step varies, as happens with switching events.",
+      "items": [
+        "Ripple of the output voltage of a buck or boost converter, in volts and as a percentage of the mean.",
+        "RMS current in a switch or a diode to estimate conduction losses ($P = R_{on} I_{\\text{RMS}}^2$).",
+        "Mean value of the voltage of a controlled rectifier as a function of the firing angle."
+      ]
+    },
+    {
+      "title": "Step by step in the interface",
+      "steps": [
+        "Record the signal (Probe or Scope) and run a time simulation.",
+        "In **Scripts** → **Post-processing (post)**, click **Analyses ▾** → **Window measurements (RMS, mean, ripple)**.",
+        "Choose the **Signal**. Fill in **From (s)** to skip the transient, or **Signal frequency (Hz)** to measure over whole periods (both together give whole periods after the start).",
+        "Click **Insert into script**. For signal `vout` the code creates the variables `vout_rms`, `vout_avg` and `vout_pp` and prints, for example, «vout: RMS = 12, mean = 12, peak-to-peak = 0.08, ripple = 0.667 %».",
+        "Run the post (▶ or a new simulation). The line appears in the console output, and the three variables stay in the Workspace (group Final script), where the Compare tab also compares them across runs."
+      ]
+    },
+    {
+      "title": "What each field does",
+      "items": [
+        "**Signal**: a signal recorded in the main time vector `t`. The names of the created variables are the signal name with `_rms`, `_avg` and `_pp`.",
+        "**From (s)** → `'tstart'`: the segment runs from that instant to the end of the simulation; empty uses the whole signal.",
+        "**Signal frequency (Hz)** → `'f'`: the segment becomes the largest integer number of periods of $1/f$ that ends at the end of the simulation. Use the grid frequency for an AC quantity, or the switching frequency for the ripple of a converter.",
+        "Only in code: `'tend'` (end of the segment) and `'periods'` (number of periods, counted backwards from the end; requires `'f'`, otherwise the error is «the option 'periods' requires 'f'»).",
+        "Outputs: `[rms, media, pp, xmax, xmin, xfinal] = winstats(t, x, ...)`. The menu uses only the first three; request the others if you need them."
+      ]
+    },
+    {
+      "title": "The mathematics implemented",
+      "text": "The computation is in `windowMeasures` and `periodWindow` of `assets/js/core/spectrum.js`. Between two samples the signal is treated as a straight line, and the integrals of the mean and of the RMS are exact for that line.",
+      "equations": [
+        {
+          "tex": "a = \\max\\left(t_{\\text{start}},\\ t_1\\right), \\qquad b = \\min\\left(t_{\\text{end}},\\ t_{\\text{fim}}\\right), \\qquad \\text{com } f:\\ a = b - \\frac{p}{f},\\ p = \\left\\lfloor (b - a_0)\\,f \\right\\rfloor",
+          "text": "Segment $[a, b]$. With `'f'`, the start becomes that of $p$ whole periods ending at $b$ ($a_0$ is the start without `'f'`; with `'periods'`, $p$ is the requested value)."
+        },
+        {
+          "tex": "\\tau_0 = a < \\tau_1 < \\dots < \\tau_{m-1} < \\tau_m = b, \\qquad y_j = x(\\tau_j), \\qquad h_j = \\tau_j - \\tau_{j-1}",
+          "text": "Points used: the endpoints $a$ and $b$ (with the linearly interpolated value) and all the simulation samples between them."
+        },
+        {
+          "tex": "\\bar x = \\frac{1}{b-a} \\int_a^b x\\,dt = \\frac{1}{b-a} \\sum_{j=1}^{m} \\frac{h_j}{2} \\left( y_{j-1} + y_j \\right)",
+          "text": "Mean (output 2, `_avg`): trapezoidal rule."
+        },
+        {
+          "tex": "X_{\\text{RMS}} = \\sqrt{\\frac{1}{b-a} \\int_a^b x^2\\,dt} = \\sqrt{\\frac{1}{b-a} \\sum_{j=1}^{m} \\frac{h_j}{3} \\left( y_{j-1}^2 + y_{j-1}\\,y_j + y_j^2 \\right)}",
+          "text": "RMS value (output 1, `_rms`): exact integral of the square of each straight segment."
+        },
+        {
+          "tex": "x_{\\max} = \\max_j y_j, \\qquad x_{\\min} = \\min_j y_j, \\qquad x_{pp} = x_{\\max} - x_{\\min}, \\qquad x_{\\text{final}} = y_m",
+          "text": "Peak-to-peak (output 3, `_pp`), maximum, minimum and final value (outputs 4 to 6)."
+        },
+        {
+          "tex": "\\text{ondulação} = 100\\,\\frac{x_{pp}}{\\left| \\bar x \\right|}\\ \\%",
+          "text": "Computed by the line `fprintf` that the menu writes (it is not an output of `winstats`)."
+        },
+        {
+          "tex": "X_{\\text{CA,RMS}} = \\sqrt{X_{\\text{RMS}}^2 - \\bar x^2}, \\qquad \\text{FC} = \\frac{\\max\\left(|x_{\\max}|,\\ |x_{\\min}|\\right)}{X_{\\text{RMS}}}",
+          "text": "Two measurements you can compute with the outputs: the RMS value of the AC part only and the crest factor. For example `sqrt(vout_rms^2 - vout_avg^2)`."
+        }
+      ]
+    },
+    {
+      "title": "Worked example: transient and whole periods",
+      "text": "The test signal has mean 1, 10 peak at 60 Hz, 2 peak at 180 Hz and a transient $5\\,e^{-t/5\\,\\text{ms}}$ at start-up. In steady state, theory gives $X_{\\text{RMS}} = \\sqrt{1^2 + 10^2/2 + 2^2/2} = \\sqrt{53} \\approx 7{,}280$ and mean 1. With only `'f', 60`, the segment has the 6 periods from $t = 0$ and includes the transient: RMS 7.508, mean 1.250 and peak-to-peak 20.52. With `'tstart', 0.03, 'f', 60` (what the menu writes when both fields are filled in) there are 4 whole periods, starting at 0.0333 s: RMS 7.280, mean 1.0005 and peak-to-peak 17.42. Without the transient and with a segment of 4.8 periods (`'tstart', 0.02` without `'f'`), the mean comes out 0.731: incomplete periods also distort the mean.",
+      "code": "ts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts) + 5*exp(-ts/0.005);\n% Only the frequency: whole periods from the start (includes the transient)\n[a_rms, a_avg, a_pp] = winstats(ts, xs, 'f', 60);\n% Start and frequency: whole periods after 0.03 s\n[b_rms, b_avg, b_pp] = winstats(ts, xs, 'tstart', 0.03, 'f', 60);\nfprintf('com transitorio: RMS = %g, media = %g, pp = %g\\n', a_rms, a_avg, a_pp);\nfprintf('sem transitorio: RMS = %g, media = %g, pp = %g\\n', b_rms, b_avg, b_pp);\nfprintf('teoria: RMS = %g, media = 1\\n', sqrt(1 + 10^2/2 + 2^2/2));"
+    },
+    {
+      "title": "In your model",
+      "text": "Ripple of `vout` in a converter switched at 20 kHz, over the last 10 switching periods, and the RMS current `iL` over the same segment. The first line is the one the menu would write without a frequency.",
+      "code": "% Window measurements of vout\n[vout_rms, vout_avg, vout_pp] = winstats(t, vout, 'tstart', 0.02);\nfprintf('vout: RMS = %g, média = %g, pico a pico = %g, ondulação = %.3g %%\\n', vout_rms, vout_avg, vout_pp, 100*vout_pp/abs(vout_avg));\n% Last 10 switching periods (20 kHz)\n[v_rms, v_avg, v_pp] = winstats(t, vout, 'f', 20e3, 'periods', 10);\niL_rms = winstats(t, iL, 'f', 20e3, 'periods', 10);\nfprintf('ondulacao = %.3g %%, IL,rms = %g A\\n', 100*v_pp/abs(v_avg), iL_rms);"
+    },
+    {
+      "title": "Cautions",
+      "notes": [
+        "**From (s) and Signal frequency together**: the code takes `'tstart'` and `'f'`, and the segment is the largest integer number of periods after the start. With only the frequency, the segment counts from the beginning of the simulation, transient included.",
+        "Peak-to-peak takes the largest and smallest points of the segment: a switching peak or the end of a transient enters whole. Start the segment after start-up.",
+        "The ripple in % divides by the mean: for an alternating signal of almost zero mean it has no meaning (it becomes huge or infinite).",
+        "For periodic signals, prefer whole periods (`'f'`): a piece of a period more or less changes the mean and the RMS, as the example shows (0.731 instead of 1).",
+        "`rms(x)` of EEVL Scripts is the simple mean of the squared samples and does not consider time; with variable step it overweights the segments with many points (the switching events). For simulated signals, use `winstats`.",
+        "The block RMS and mean (`rms_mean`) measures during the simulation, in a 200 ms window or per cycle, and gives a signal; `winstats` measures once, afterwards, over the chosen segment.",
+        "Common errors: empty segment («the time window is empty: tstart must be less than tend») and `'periods'` greater than the periods that fit."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "sigfreq",
+    "thd",
+    "fft",
+    "rms_mean",
+    "compare"
+  ]
+}

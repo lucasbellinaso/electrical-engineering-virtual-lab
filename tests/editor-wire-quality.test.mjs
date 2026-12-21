@@ -1,4 +1,4 @@
-// Legibility of the automatic layouts (assets/js/editor/wire-quality.js) over every Spice and Fast Sim example: no wire through the body of a
+// Legibility of the automatic layouts (assets/js/editor/wire-quality.js) over every Spice and FastSim example: no wire through the body of a
 // component or along its plates, no U-turns, no avoidable crossings, no pin lying on the wire of another net. Per-example ceilings only go down.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { boxOf } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { parseModelText, printModelText, mergeTextIntoModel } from '../assets/js/fastsim/text-model.js';
 import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
-import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 
 const reg = createRegistry([analogDomain]);
 const spice = (id, text = EXAMPLES.find((e) => e.id === id).text) => parseNetlistText(text, { keepNodeNames: true }).state;
@@ -30,11 +30,12 @@ const SPICE_SOFT_CEILING = {
   'lab-fet-mosfet': { uTurns: 2, crossings: 1 },
   'logic-sr-latch': { uTurns: 2, crossings: 1 },   // hand-drawn layout (stored)
 };
-// Fast Sim examples rebuilt from their netlists (GridRouter, not touched by this work): ceilings at the values measured now (the required criteria are not met yet there).
+// FastSim examples rebuilt from their netlists (GridRouter, not touched by this work): ceilings at the values measured now (the required criteria are not met yet there).
 const FAST_CEILING = {
   'dab-battery.json': { throughBody: 2, uTurns: 2, crossings: 1 }, // rebuild only, stored diagram verified by generator
   'anti-windup.evlm': { throughBody: 2, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
   'inverter-motor.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },
+  'pv-generator.evlm': { uTurns: 1 },   // automatic rebuild only; the stored layout of the example is hand arranged
   'rectifier-12-pulse.json': { throughBody: 3, uTurns: 2 },   // measured when added (12 diodes, three-winding transformer, GridRouter)
   'rectifier-12-pulse-scr.json': { throughBody: 6, uTurns: 6, crossings: 1 }, // automatic rebuild only, without stored gate labels
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
@@ -96,11 +97,11 @@ test('every example keeps the same circuit: the score function is a pure measure
   assert.equal(JSON.stringify(state), before);
 });
 
-test('Fast Sim examples (rebuilt from their netlists): legibility ceilings', () => {
+test('FastSim examples (rebuilt from their netlists): legibility ceilings', () => {
   const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
   const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type); return { W: s.W, H: s.H }; };
   for (const f of readdirSync(dir, {withFileTypes: true}).filter(e => e.isFile()).map(e => e.name)) {
-    const model = parseExample(f).model, subs = model.submodels ?? {}, r = createFastsimRegistry(subs);
+    const model = parseExample(f).model, subs = model.submodels ?? {}, r = createFastSimRegistry(subs);
     delete model.layout; delete model.wiring;
     const state = fromJSON(buildDiagram({ model, subs }).diagram, r).state;
     const c = counts(analyzeWires(state, r, { bodyOf: (k) => { const b = boxOf(k, sizeOf(k)); return { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }; } }));
@@ -115,7 +116,7 @@ test('synchronous-generators.evlm: the stored drawing (layout + wires, hand arra
   const merged = mergeTextIntoModel(null, parsed);
   assert.deepEqual([merged.mode, merged.layout.placed, merged.layout.netsRouted, merged.layout.labelsAdded, merged.warnings], ['generated', 0, 0, 0, []], 'the stored wires are consistent with the netlist (nothing placed or re-routed)');
   const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type); return { W: s.W, H: s.H }; };
-  const subs = merged.model.submodels, r = createFastsimRegistry(subs);
+  const subs = merged.model.submodels, r = createFastSimRegistry(subs);
   const levels = [['main', merged.model.diagram], ...Object.entries(subs).map(([k, m]) => [k, m.diagram])];
   for (const [name, diagram] of levels) {
     const state = fromJSON(diagram, r).state;

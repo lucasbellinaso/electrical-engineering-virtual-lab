@@ -1,4 +1,4 @@
-// Menor período (Ts mínimo) entre os sistemas da simulação do Fast Sim: blocos amostrados (Ts > 0) e geradores de PWM
+// Menor período (Ts mínimo) entre os sistemas da simulação do FastSim: blocos amostrados (Ts > 0) e geradores de PWM
 // (portadora `carrier` e `pulse` por frequência ou período). É o passo "ideal" de referência: dt deve dividir o Ts mínimo
 // com folga para que todas as amostragens e comutações caiam em instantes da grade de simulação.
 // Sem DOM; os mesmos critérios servem ao motor (parâmetros já avaliados) e ao editor (estimativa antes de simular).

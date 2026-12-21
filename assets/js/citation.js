@@ -1,5 +1,5 @@
 // EEVL · Citações dos aplicativos (núcleo sem DOM). Regra do autor (19/12/2026): aplicativos maiores e autônomos
-// (units em data/citation.json: Scripts, SisoApp, MRAC, Fastsim, Spice) têm registro e DOI próprios; os demais são
+// (units em data/citation.json: Scripts, SisoApp, MRAC, FastSim, Spice) têm registro e DOI próprios; os demais são
 // citados como parte da plataforma, com a autoria do aplicativo e o DOI geral do EEVL. DOI vazio = ainda não
 // registrado: a citação usa o link. Nomes de pessoas: o último termo é o sobrenome (uso brasileiro, sem partícula).
 // Formatos: ABNT (NBR 6023), APA 7 e BibTeX (@software). Títulos acadêmicos não entram em citações.

@@ -42,7 +42,7 @@ test('EEVL Scripts uses its explicit toolbar destination and supports the direct
   for(const lang of ['pt-BR','en','es']){p.language(lang);assert.equal(p.button.title,p.t('offlineReady'));}
  }
 });
-test('Fastsim and other standalone integrations use the same button, found in the manifest integrations',async()=>{
+test('FastSim and other standalone integrations use the same button, found in the manifest integrations',async()=>{
  for(const path of ['experiments/fast-sim/','experiments/fast-sim/index.html']){
   const p=page({path,custom:true,integration:true,ready:true});await p.settled();state(p,'offlineReady');
   for(const lang of ['pt-BR','en','es'])p.language(lang);

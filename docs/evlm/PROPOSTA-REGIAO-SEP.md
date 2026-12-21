@@ -33,7 +33,7 @@ Reutilizar a opção global **Ponto de operação** do FastSim para resolver o f
 
 Nas propriedades de cada região SEP, oferecer a opção **Mostrar resultados do fluxo de potência**, com seleção independente para barras e ramos. Os resultados são anotações do último fluxo convergente, não parâmetros do componente:
 
-- **Barras:** módulo da tensão em pu (ou kV) e ângulo em graus, relativo à Slack da ilha; exemplo `0,973 pu ∠ −2,8°`. O ângulo não é uma grandeza em pu.
+- **Barras:** módulo da tensão em pu (ou kV) e ângulo em graus, relativo à Slack da ilha; exemplo `0.973 pu ∠ −2.8°`. O ângulo não é uma grandeza em pu.
 - **Linhas e transformadores:** potência complexa nos terminais, com seta e convenção de sentido explícita. Por padrão mostrar P em MW e Q em MVAr, com opção de mostrar |S| em MVA ou P/Q em pu; permitir consultar ambos os terminais e perdas. Não apresentar |S| como se fosse P nem inferir a potência recebida como igual à enviada. Se a vista padrão mostrar apenas uma medida por ramo, identificar o terminal correspondente.
 - **Visual:** usar vermelho como cor inicial proposta para os valores calculados (ajustada para contraste no tema claro/escuro), distinguindo-os das inscrições e parâmetros do circuito. Alertas de limite ou não convergência também devem ter texto/ícone próprio, sem depender exclusivamente da cor. Posicionar as anotações próximas às barras e ramos, sem ocultar ligações; não alterar geometria ou conectividade.
 - **Validade:** limpar ou marcar explicitamente como desatualizados os resultados quando parâmetros, topologia ou bases mudarem. Não exibir uma solução não convergente como ponto de operação válido. Alterar apenas unidade, formato ou visibilidade não exige resolver novamente.
@@ -72,23 +72,32 @@ Com tensões fase-neutro em volts e correntes em ampères, a potência trifásic
 
 ## 4. Bases e transformadores
 
-Aceitar SI e pu independentemente para entrada e exibição. Armazenar o valor informado, unidade e base de origem. Converter uma única vez para a representação do motor. Trocar apenas a unidade exibida deve preservar o circuito físico. Ao redefinir uma base, distinguir a conversão de valores físicos da reinterpretação deliberada de dados em pu.
+Aceitar SI e pu independentemente para entrada e exibição, com unidade explícita por parâmetro e ponto como separador decimal nos valores numéricos. Armazenar o valor informado, unidade e base de origem. Converter uma única vez para a representação do motor. Trocar apenas a unidade exibida deve preservar o circuito físico. Ao redefinir uma base, distinguir a conversão de valores físicos da reinterpretação deliberada de dados em pu.
 
 Em trifásico, usar potência total e tensão RMS de linha. Em monofásico, usar a potência e a tensão do circuito, sem o fator √3. Em ambos os casos Zb = Vb²/Sb. Em trifásico Ib = Sb/(√3 Vb). Para potência-base de 100 MVA e dois transformadores nominais em cascata, a propagação proposta produz os valores abaixo.
 
 | Zona | Vb de linha | Ib | Zb |
 | --- | ---: | ---: | ---: |
-| A | 230 kV | 251,02 A | 529 Ω |
-| B | 69 kV | 836,74 A | 47,61 Ω |
-| C | 13,8 kV | 4.183,70 A | 1,9044 Ω |
+| A | 230 kV | 251.02 A | 529 Ω |
+| B | 69 kV | 836.74 A | 47.61 Ω |
+| C | 13.8 kV | 4183.70 A | 1.9044 Ω |
 
 1. Formar zonas por conectividade entre barras de mesmo nível, atravessando linhas e impedâncias e separando enrolamentos de transformadores. Não inferir a base por proximidade no desenho. Usar a topologia nominal para que manobras e faltas não alterem a escala numérica.
 2. Usar a barra inicial e as bases explícitas como âncoras. Propagar pelas relações nominais de tensão de linha dos enrolamentos, incluindo terciários. Não aplicar √3 novamente em Δ/Y quando a placa já fornece tensões de linha. O tap e o deslocamento angular pertencem ao modelo elétrico.
 3. Uma base manual em outro enrolamento pode diferir da relação nominal. Conservar a relação residual no modelo em pu. Em uma mesma zona, sinalizar bases incompatíveis e mostrar as barras e os caminhos envolvidos. Em malhas, confrontar os caminhos de propagação e pedir decisão explícita sobre relações residuais. Não escolher pela ordem de percurso. Manter W207 para arquivos legados e exigir resolução antes de calcular em pu na nova região.
-4. Para impedância de placa, usar Zpu,nova = Zpu,placa · (Sb,nova/Sb,placa) · (Vb,placa/Vb,nova)² no mesmo lado. Converter porcentagem dividindo por 100 antes da mudança de base. Exemplo: 8% em 50 MVA equivalem a 0,16 pu em 100 MVA com a mesma tensão-base.
+4. Para impedância de placa, usar Zpu,nova = Zpu,placa · (Sb,nova/Sb,placa) · (Vb,placa/Vb,nova)² no mesmo lado. Converter porcentagem dividindo por 100 antes da mudança de base. Exemplo: 8% em 50 MVA equivalem a 0.16 pu em 100 MVA com a mesma tensão-base.
 5. Verificar referência angular e balanço por ilha energizada. A barra de referência angular pode diferir da barra que iniciou a propagação de bases.
 
 ## 5. Biblioteca e troca de implementação
+
+Priorizar os **mesmos componentes do FastSim** dentro e fora da Região SEP. No contexto da região, apresentar ícones unifilares e propriedades adequadas, mantendo a identidade da instância, seus parâmetros comuns e vínculos; o ícone é uma representação contextual, não um novo componente independente. Preservar os dados específicos de cada análise, inclusive os que não estiverem em uso, ao mudar o modo e ao retornar.
+
+Agrupar portas trifásicas para o desenho unifilar, mantendo explícita a correspondência com as fases A, B e C e o neutro quando aplicável. Registrar a ligação de enrolamentos e cargas (Y, Δ, neutro e aterramento) como dados explícitos, sem inferi-la do símbolo ou da posição. Validar compatibilidade de domínio, dimensão, representação, ordem e ligação antes de conectar ou trocar de modo.
+
+Cada componente deve fornecer implementações compatíveis com a análise escolhida: EMT, fasorial estacionária ou dinâmica e fluxo de potência, quando disponíveis. Compartilhar parâmetros físicos equivalentes e exigir dados específicos, aproximações e hipóteses necessárias para cada implementação. Se uma implementação ou dado faltar, informar a instância e impedir a solução ou a troca incompatível, sem descartar valores.
+
+Incluir máquinas elétricas com seus terminais elétricos e mecânicos, parâmetros de placa e dados dinâmicos; preservar conexões de eixo, cargas mecânicas e redutores, incluindo relação de transmissão, sentido, inércia e perdas quando modeladas. A análise de fluxo usa o equivalente estacionário disponível e não elimina o modelo mecânico ou seus estados. Tratar resistores, indutores e capacitores R, L e C como os componentes existentes, com valores físicos e ligações explícitas; derivar impedâncias ou admitâncias fasoriais na frequência de referência, preservando os dados originais e sem supor que um equivalente em uma frequência determine toda a resposta transitória.
+
 
 | Componente | Dados específicos e verificações |
 | --- | --- |
@@ -121,6 +130,8 @@ A escolha do modo seleciona uma implementação antes de montar a rede. Reutiliz
 | G | Medição e reconstrução entre domínios | Comparar módulo, fase, atraso e convenções de corrente em sinais conhecidos |
 | H | Co-simulação bidirecional | Conferir estabilidade e balanço energético com diferentes razões de passo e impedâncias de interface |
 
-**Ensaio integrador.** Alimentador de 230/69/13,8 kV em 100 MVA com carga e GD. Comparar regime equilibrado em positiva, ABC e 012. Aplicar falta fase-terra em 100 ms no temporal e resolver a condição correspondente em ABC e 012. Repetir em EMT com dois ângulos de incidência. Comparar a fundamental em janelas de regime compatíveis e tratar separadamente a componente contínua e os picos. Não comparar uma amostra instantânea diretamente com um valor RMS.
+**Ensaio integrador.** Alimentador de 230/69/13.8 kV em 100 MVA com carga e GD. Comparar regime equilibrado em positiva, ABC e 012. Aplicar falta fase-terra em 100 ms no temporal e resolver a condição correspondente em ABC e 012. Repetir em EMT com dois ângulos de incidência. Comparar a fundamental em janelas de regime compatíveis e tratar separadamente a componente contínua e os picos. Não comparar uma amostra instantânea diretamente com um valor RMS.
+
+Validar ida e volta entre FastSim convencional e Região SEP e entre EMT, fasorial e fluxo: conferir identidade, parâmetros, unidades, ligações e portas agrupadas, topologia e geometria, inclusive máquinas, redutor e mecânica. Comparar respostas físicas equivalentes nos limites das hipóteses declaradas, e verificar que dados exclusivos de cada modo sobrevivem à troca e ao retorno. Repetir após salvar e reabrir EVLM/JSON, incluindo valores R, L e C e conversões SI/pu.
 
 Para cada etapa, estabelecer tolerâncias antes dos ensaios, registrar versões e parâmetros, incluir exemplos e ajuda em português, inglês e espanhol e avaliar exposição em `validate`, `simulate` e AI Connection. Guardar no resultado o modo, representação, bases e unidades para reproduzir o estudo.

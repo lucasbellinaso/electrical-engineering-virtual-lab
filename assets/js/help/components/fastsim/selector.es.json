@@ -1,0 +1,76 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "selector",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Selector de elementos",
+  "summary": "Elige elementos de un vector por índices (contados desde 1, como en MATLAB): fijos en el parámetro o provenientes de una señal, en tiempo de ejecución.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "vector de ancho $w_u$; real, entero, lógico o complejo",
+      "unit": "la de la señal conectada",
+      "text": "Vector del que se toman los elementos.",
+      "example": "u=iabc"
+    },
+    {
+      "id": "idx",
+      "kind": "señal (entrada)",
+      "var": "real, entero o lógico (no complejo); escalar o vector de ancho m",
+      "unit": "adimensional (índice)",
+      "text": "Solo con «mode» = port: índices en tiempo de ejecución; el ancho de idx define el ancho de la salida.",
+      "example": "idx=k"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "vector de ancho m (número de índices); mismo tipo que u",
+      "unit": "la de la entrada",
+      "text": "Elementos elegidos, en el orden de los índices.",
+      "example": "y=ib"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = u_{k_i}, \\qquad i = 1, \\dots, m",
+      "text": "Salida: el elemento $k_i$ de $u$ para cada índice. Los índices pueden repetirse y venir en cualquier orden. Sin estado ni retardo; acepta $u$ complejo."
+    },
+    {
+      "tex": "k_i = \\min\\!\\big(\\max(\\operatorname{round}(\\mathrm{idx}_i),\\, 1),\\, w_u\\big)",
+      "text": "Modo port: el índice se redondea y se limita al rango $1 \\dots w_u$ (NaN pasa a 1); la primera vez que sale del rango, el motor da un único aviso."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "indices": {
+        "text": "«Índices» (modo fixed), a partir de 1: vector o expresión del script de inicialización, como `[1 3]` o `2:4`. Un índice no entero, fuera de 1…ancho de u, o una lista vacía da error de compilación. En modo port se ignora.",
+        "example": "[3 1]"
+      },
+      "mode": "fixed: índices fijos del parámetro `indices`. port: agrega la entrada idx, con los índices en tiempo de ejecución."
+    },
+    "notes": [
+      "Para dividir un vector en partes iguales, Separar (demux) es más simple; el selector sirve para tomar elementos sueltos, reordenarlos o repetirlos.",
+      "Una entrada física (fuente controlada, puerto de interruptor) exige una señal de ancho 1: el selector con un solo índice es una forma de entregar un elemento del vector."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Reordenar elementos",
+      "text": "De [10 20 30], los índices [3 1] dan y = [30; 10].",
+      "code": "S1 = constant(y=v, value='[10 20 30]')\nSEL1 = selector(u=v, y=s, indices='[3 1]')\nP1 = probe(u=s, name='s')"
+    },
+    {
+      "title": "Índice proveniente de una señal",
+      "text": "Modo port: la señal k = 2.6 se redondea a 3 y la salida es 30.",
+      "code": "S1 = constant(y=v, value='[10 20 30]')\nS2 = constant(y=k, value=2.6)\nSEL1 = selector(u=v, idx=k, y=s, mode=port)\nP1 = probe(u=s, name='s')"
+    }
+  ],
+  "seeAlso": [
+    "demux",
+    "mux"
+  ],
+  "todo": []
+}

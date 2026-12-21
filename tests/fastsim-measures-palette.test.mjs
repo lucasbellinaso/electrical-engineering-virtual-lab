@@ -1,4 +1,4 @@
-// Categoria "Medidas elétricas" da paleta do Fast Sim: conteúdo, rótulos nos 3 idiomas e busca.
+// Categoria "Medidas elétricas" da paleta do FastSim: conteúdo, rótulos nos 3 idiomas e busca.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

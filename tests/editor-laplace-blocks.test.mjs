@@ -1,6 +1,6 @@
 // Blocos dinâmicos do EEVL Spice (Integrator, Derivative filtrado, Transfer Function): cartão E … LAPLACE, `* @block`,
 // ida e volta texto ↔ diagrama, Inspector, símbolos, locales, simulação (op/AC/transiente) e equivalência com o bloco `tf`
-// do Fast Sim para o mesmo H(s) (mesma banda do derivador).
+// do FastSim para o mesmo H(s) (mesma banda do derivador).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync, mkdtempSync, rmSync} from 'node:fs';
@@ -161,7 +161,7 @@ test('blocks drawn with commands produce the LAPLACE card and simulate', () => {
 });
 function near(a, b, tol = 1e-9) { assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} != ${b}`); }
 
-test('Fast Sim equivalents: the same H(s) in the `tf` block (derivative with the same ff) and the `integrator` block', async () => {
+test('FastSim equivalents: the same H(s) in the `tf` block (derivative with the same ff) and the `integrator` block', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'eevl-lapfs-'));
   let seq = 0;
   const loader = makeLoader(dir);
@@ -178,8 +178,8 @@ test('Fast Sim equivalents: the same H(s) in the `tf` block (derivative with the
       eD = Math.max(eD, Math.abs(yf - ref)); eDs = Math.max(eDs, Math.abs(ys - ref));
       eI = Math.max(eI, Math.abs(at(fs.t, fs.signals.z, x) - x * x / 2), Math.abs(at(sp.time, sp.nodeVoltages.q, x) - x * x / 2));
     }
-    // Fast Sim discretizes tf by ZOH (first order in dt for a ramp): about wf·dt/2 ≈ 3e-3 here; the Spice block uses the trapezoidal rule
-    assert.ok(eD < 5e-3 && eDs < 1e-5 && eI < 1e-8, `derivative: Fast Sim ${eD}, Spice ${eDs}; integrator ${eI}`);
+    // FastSim discretizes tf by ZOH (first order in dt for a ramp): about wf·dt/2 ≈ 3e-3 here; the Spice block uses the trapezoidal rule
+    assert.ok(eD < 5e-3 && eDs < 1e-5 && eI < 1e-8, `derivative: FastSim ${eD}, Spice ${eDs}; integrator ${eI}`);
   } finally { rmSync(dir, {recursive: true, force: true}); }
 });
 
@@ -469,7 +469,7 @@ test('Integrator y0 drawn with commands: y(t) = y0 + ∫u with and without UIC (
   assert.doesNotMatch(buildNetlist(doc).text, /^\.ic /m);
 });
 
-test('Fast Sim equivalent of y0: the `integrator` block with x0 = y0 (sine input, same closed form)', async () => {
+test('FastSim equivalent of y0: the `integrator` block with x0 = y0 (sine input, same closed form)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'eevl-lapy0-'));
   let seq = 0;
   const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
@@ -483,6 +483,6 @@ test('Fast Sim equivalent of y0: the `integrator` block with x0 = y0 (sine input
     const at = (t, y, x) => { let i = t.findIndex((v) => v >= x); if (i <= 0) return y[Math.max(i, 0)]; const f = (x - t[i - 1]) / (t[i] - t[i - 1]); return y[i - 1] + f * (y[i] - y[i - 1]); };
     let eF = 0, eS = 0;
     for (const x of [0, 2e-4, 5e-4, 1e-3, 2e-3, 2.9e-3]) { eF = Math.max(eF, Math.abs(at(fs.t, fs.signals.z, x) - ref(x))); eS = Math.max(eS, Math.abs(at(sp.time, sp.nodeVoltages.q, x) - ref(x))); }
-    assert.ok(eF < 1e-6 && eS < 1e-6, `Fast Sim ${eF}, Spice ${eS}`);
+    assert.ok(eF < 1e-6 && eS < 1e-6, `FastSim ${eF}, Spice ${eS}`);
   } finally { rmSync(dir, {recursive: true, force: true}); }
 });

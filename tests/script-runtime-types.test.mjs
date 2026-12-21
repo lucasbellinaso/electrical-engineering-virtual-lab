@@ -79,7 +79,7 @@ const KNOWN_RULE_MISMATCHES = [];
  */
 const KNOWN_METADATA_MISMATCHES = [];
 /** Registry functions that never succeed with the generated arguments (need structured arguments, see the note). */
-const KNOWN_UNCOVERED = ['lqe', 'dlqe', 'pq']; // lqe(A, G, C, Q, R) needs positive (semi)definite Q and R: random matrices are always rejected; pq(t, v, i, f1) needs t, v, i of the same length spanning at least one whole 200 ms window (covered by tests/script-analysis-functions.test.mjs)
+const KNOWN_UNCOVERED = ['lqe', 'dlqe', 'pq', 'cell2mat', 'table2struct', 'struct2table', 'summary', 'groupsummary', 'join', 'fillmissing', 'table2timetable', 'timetable2table', 'retime', 'synchronize']; // lqe(A, G, C, Q, R) needs positive (semi)definite Q and R: random matrices are always rejected; pq(t, v, i, f1) needs t, v, i of the same length spanning at least one whole 200 ms window (covered by tests/script-analysis-functions.test.mjs); cell2mat takes a cell, which the type harness does not generate (covered by tests/script-table-cells.test.mjs); table2struct, struct2table, summary, groupsummary and join take a table or a struct, which it does not generate either, fillmissing needs a method name as its 2nd argument, and table2timetable, timetable2table, retime and synchronize take tables or timetables (tests/script-timetable.test.mjs) (covered by tests/script-table-io.test.mjs, tests/script-table-sweep.test.mjs and tests/script-table-group.test.mjs)
 
 /**
  * Calls that used to never return (core/matrix.js expm: s = ceil(log2(nrm / 0.5)) + 1 was Infinity for a 1-norm above ~9e307).
@@ -330,7 +330,13 @@ function canonProblem(v) {
     return null;
   }
   if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') return null;
+  if (v?.type === 'table') {
+    if (v.cols !== v.columns.length || new Set(v.names).size !== v.cols) return 'invalid table schema';
+    if (v.columns.some(c => (c?.type === 'struct' ? c.elems.length : (c?.rows ?? 1)) !== v.rows)) return 'invalid table height';
+    return null;
+  }
   if (v && v.type === 'sys') return null;
+  if (v?.type === 'cell') return v.items.length === v.rows * v.cols ? null : 'cell size does not match items';
   if (v && v.type === 'struct') { // array de estruturas (runtime/struct.js): um Map por elemento, com exatamente os campos
     if (v.rows * v.cols !== v.elems.length) return 'struct size does not match elems';
     if (!v.elems.every((m) => m instanceof Map && m.size === v.fields.length && v.fields.every((f) => m.has(f)))) return 'struct element fields differ';
@@ -522,7 +528,7 @@ function checkRule(subject, inputs, args, outs) {
 const SIZE_CONSTRUCTOR = { variants: [0, 1, 2, 3].map((k) => ({ args: new Array(k).fill(DIM), shapeFree: k > 0 })) };
 
 const FUNCTION_SPECS = {
-  ...Object.fromEntries(['zeros', 'ones', 'eye', 'pi', 'π', 'Inf', 'NaN', 'inf', 'nan', 'true', 'false', 'i', 'j', 'rand', 'randn'].map((n) => [n, SIZE_CONSTRUCTOR])),
+  ...Object.fromEntries(['zeros', 'ones', 'eye', 'cell', 'pi', 'π', 'Inf', 'NaN', 'inf', 'nan', 'true', 'false', 'i', 'j', 'rand', 'randn'].map((n) => [n, SIZE_CONSTRUCTOR])),
   randi: { variants: [1, 2, 3].map((k) => ({ args: [ANY, ...new Array(k - 1).fill(DIM)], shapeFree: k > 1 })) },
   repmat: { variants: [{ args: [ANY, DIM], shapeFree: true }, { args: [ANY, DIM, DIM], shapeFree: true }] },
   linspace: { variants: [{ args: [ANY, ANY], shapeFree: false }, { args: [ANY, ANY, DIM], shapeFree: true }] },
@@ -547,6 +553,11 @@ const FUNCTION_SPECS = {
   sort: { variants: [{ args: [ANY], nargouts: [1, 2] }, { args: [ANY, DIM], nargouts: [1, 2] }] },
   // unique: the number of unique values (hence scalar vs row vs column of C, and the length of ia/ic) follows the VALUES; class and complexity are checked.
   unique: { variants: [{ args: [ANY], nargouts: [1, 2, 3], shapeFree: true }] },
+  // head(A, k), tail(A, k): k rows of A (all of them if A is shorter), so the shape follows the VALUE of k.
+  head: { variants: [{ args: [ANY], shapeFree: true }, { args: [ANY, DIM], shapeFree: true }] },
+  tail: { variants: [{ args: [ANY], shapeFree: true }, { args: [ANY, DIM], shapeFree: true }] },
+  // rmmissing removes the rows with missing values and fillmissing may fill all or none: the shape and class follow the VALUES.
+  rmmissing: { variants: [{ args: [ANY], shapeFree: true, nargouts: [1, 2] }] },
   circshift: { variants: [{ args: [ANY, DIM] }, { args: [ANY, DIM, DIM] }] },
   // ---- argument roles that need a spec ------------------------------------------------------------
   // Window length n: the shape follows the VALUE of n (the n-point window is a column of length n).

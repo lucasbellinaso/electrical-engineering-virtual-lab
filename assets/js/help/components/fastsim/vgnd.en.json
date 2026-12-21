@@ -1,0 +1,51 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vgnd",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Ground voltage source (old)",
+  "summary": "Constant voltage source between its only pin and ground: $v_p = V$. Old type: removed from the palette, but still opens and simulates in old models and netlists. In new models, use the DC voltage source (vdc) with terminal n at ground.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Positive terminal; the negative one is ground (node 0), connected internally.",
+      "example": "p=a"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "V": {
+        "text": "Voltage of the pin relative to ground (can be negative). Number or expression from the initialization script.",
+        "example": "12"
+      }
+    },
+    "equations": [
+      {
+        "tex": "v_p - v_0 = V",
+        "text": "Compiled exactly as an ideal DC voltage source with the negative terminal at node 0 (ground). Same current convention as vdc: counted from pin p to ground inside the source, negative when the source delivers power."
+      }
+    ],
+    "notes": [
+      "Legacy type: does not appear in the palette. To replace it with vdc, connect p to the same node and n to ground; the behavior is the same.",
+      "It has no measure option (measure): measure the voltage or the current in the rest of the circuit.",
+      "Like every ideal voltage source, it cannot form a loop with voltage sources or capacitors only (singular network)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "12 V source to ground",
+      "text": "12 V across 6 Ω: the resistor records 12 V and 2 A.",
+      "code": "V1 = vgnd(p=a, V=12)\nR1 = resistor(p=a, n=0, R=6, measure='vi')"
+    }
+  ],
+  "seeAlso": [
+    "vdc",
+    "ground"
+  ],
+  "todo": []
+}

@@ -1,0 +1,191 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "induction_motor",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Three-phase induction motor",
+  "summary": "Three-phase squirrel-cage induction motor, with a linear dynamic model in the stationary αβ frame (rotor flux as state) and its own mechanical shaft (inertia J and friction B). The stator is a star with an isolated internal neutral; iron losses (Rc) are optional.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Stator phase a terminal. The stator is a star with an isolated internal neutral (no pin): the phase voltage is $v_a = v(a) - v_n$, with $v_n$ the internal neutral. Motor convention: current $i_a$ is positive entering through the pin.",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Stator phase b terminal. The stator is a star with an isolated internal neutral (no pin): the phase voltage is $v_b = v(b) - v_n$, with $v_n$ the internal neutral. Motor convention: current $i_b$ is positive entering through the pin.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Stator phase c terminal. The stator is a star with an isolated internal neutral (no pin): the phase voltage is $v_c = v(c) - v_n$, with $v_n$ the internal neutral. Motor convention: current $i_c$ is positive entering through the pin.",
+      "example": "c=c"
+    },
+    {
+      "id": "shaft",
+      "kind": "mechanical",
+      "var": "rotational mechanical node (angular velocity)",
+      "unit": "rad/s (the torque passing through the pin is in N·m)",
+      "text": "Shaft. The «potential» of the mechanical node is the mechanical angular velocity $\\omega_m$ relative to the stationary housing. The machine injects into this node the electromagnetic torque $T_e$ (positive accelerates in the positive direction); the machine's own inertia J and friction B are already connected between the shaft and the mechanical reference, so the pin may carry only the load (torque source, inertia, friction, speed meter, another machine).",
+      "example": "shaft=s"
+    },
+    {
+      "id": "<id>.w",
+      "kind": "signal (output)",
+      "var": "real scalar (automatic signal, no pin)",
+      "unit": "rad/s",
+      "text": "Mechanical speed of the shaft $\\omega_m$, recorded at every step of the mechanical network. It appears in the Workspace under the type «Automatic» (hidden until the Automatic box is checked) and, in the output script, as `<id>_w`.",
+      "example": "M1.w (in the output script: M1_w)"
+    },
+    {
+      "id": "<id>.Te",
+      "kind": "signal (output)",
+      "var": "real scalar (automatic signal, no pin)",
+      "unit": "N·m",
+      "text": "Electromagnetic torque $T_e$ at the end of the last electrical step (motor convention: positive accelerates the shaft in the positive direction). Workspace «Automatic»; in the output script, `<id>_Te`.",
+      "example": "M1.Te (in the output script: M1_Te)"
+    },
+    {
+      "id": "<id>.Pfe",
+      "kind": "signal (output)",
+      "var": "real scalar (automatic signal, no pin)",
+      "unit": "W",
+      "text": "Only with Rc > 0: instantaneous power dissipated in the iron-loss resistances, $P_{fe} = \\sum_k v_{G,k}^2/R_c$. Workspace «Automatic»; in the output script, `<id>_Pfe`.",
+      "example": "M1.Pfe"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_\\alpha = \\frac{2}{3}\\left(x_a - \\frac{x_b}{2} - \\frac{x_c}{2}\\right), \\qquad x_\\beta = \\frac{x_b - x_c}{\\sqrt{3}}; \\qquad x_a = x_\\alpha,\\quad x_{b,c} = -\\frac{x_\\alpha}{2} \\pm \\frac{\\sqrt{3}}{2}\\,x_\\beta",
+      "text": "Amplitude-invariant Clarke transform (the peak of $x_\\alpha$ is the phase peak) and its inverse, used to return the back-EMF to the phases. The zero sequence is ignored: the neutral is isolated."
+    },
+    {
+      "tex": "L_{ss} = L_s + L_m, \\quad L_{rr} = L_r + L_m, \\quad \\sigma = 1 - \\frac{L_m^2}{L_{ss}\\,L_{rr}}, \\quad k_r = \\frac{L_m}{L_{rr}}, \\quad \\omega_e = p\\,\\omega_m",
+      "text": "$L_s$ and $L_r$ (parameters Ls and Lr) are the leakage inductances, $L_m$ the magnetizing inductance; $L_{ss}$ and $L_{rr}$ are the self-inductances. $\\sigma$ is the leakage coefficient, $p$ the number of pole pairs and $\\omega_e$ the rotor electrical speed."
+    },
+    {
+      "tex": "v_k = R_{eq}\\, i_k + L_{eq}\\,\\frac{di_k}{dt} + e_k, \\qquad R_{eq} = R_s + k_r^2 R_r, \\qquad L_{eq} = \\sigma L_{ss}, \\qquad k \\in \\{a, b, c\\}",
+      "text": "«Voltage behind transient inductance» model: in each phase the network sees a resistor $R_{eq}$, an inductor $L_{eq}$ and a voltage source $e_k$ in series, from the pin to the internal neutral. $v_k$ is the phase-to-neutral voltage and $i_k$ the current entering through the pin. The currents start at zero."
+    },
+    {
+      "tex": "\\frac{d\\psi_r}{dt} = -\\frac{R_r}{L_{rr}}\\,\\psi_r + j\\,\\omega_e\\,\\psi_r + \\frac{L_m R_r}{L_{rr}}\\, i_s, \\qquad \\psi_r = \\psi_\\alpha + j\\,\\psi_\\beta, \\quad i_s = i_\\alpha + j\\, i_\\beta",
+      "text": "Rotor flux (the motor state, in αβ). It starts at zero: the motor starts demagnetized."
+    },
+    {
+      "tex": "e_s = e_\\alpha + j\\,e_\\beta = k_r\\left(-\\frac{R_r}{L_{rr}} + j\\,\\omega_e\\right)\\psi_r",
+      "text": "Back-EMF in αβ; $e_a$, $e_b$ and $e_c$ come out through the inverse Clarke transform and feed the internal sources of each phase."
+    },
+    {
+      "tex": "T_e = \\frac{3}{2}\\, p\\, k_r \\left(\\psi_\\alpha\\, i_\\beta - \\psi_\\beta\\, i_\\alpha\\right)",
+      "text": "Electromagnetic torque (N·m), with the currents at the end of the electrical step. Positive accelerates the shaft in the direction of the rotating field of the a-b-c sequence."
+    },
+    {
+      "tex": "\\psi_r(t + h) = \\mathrm{e}^{\\lambda h}\\,\\psi_r(t) + \\frac{L_m R_r}{L_{rr}}\\,\\frac{\\mathrm{e}^{\\lambda h} - 1}{\\lambda}\\; i_s, \\qquad \\lambda = -\\frac{R_r}{L_{rr}} + j\\,\\omega_e",
+      "text": "How the motor integrates the flux: exact solution of the equation for $\\psi_r$ over a step $h = \\Delta t$, with $i_s$ (currents at the end of the step) and $\\omega_e$ held constant. In predictive mode, $i_s$ is the average of the currents at the start and end of the step, and the applied back-EMF is the average of the initial and predicted values with $\\psi_r + h\\,d\\psi_r/dt$."
+    },
+    {
+      "tex": "R_c > 0:\\quad \\text{pino} \\to R_s \\to L_s \\to G, \\qquad G \\to n:\\ R_c \\parallel \\left(R' + L' + e_k\\right), \\qquad R' = k_r^2 R_r, \\quad L' = \\frac{L_m L_r}{L_{rr}}, \\qquad P_{fe} = \\sum_k \\frac{v_{G,k}^2}{R_c}",
+      "text": "Iron losses (the «L» form of the equivalent circuit): per phase, the pin passes through $R_s$ and the leakage $L_s$ to the air-gap node G; from G to the neutral, $R_c$ is in parallel with the machine branch without $R_s$ and $L_s$. The flux and torque use the current of that branch, not the pin current. $v_{G,k}$ is the air-gap voltage and $P_{fe}$ is recorded as `<id>.Pfe`. With Rc = 0 the model of the equations above applies."
+    },
+    {
+      "tex": "\\underline{Z} = R_s + jX_{ls} + \\left[\\, R_c \\parallel jX_m \\parallel \\left(\\frac{R_r}{s} + jX_{lr}\\right) \\right], \\qquad s = \\frac{\\omega_s - \\omega_m}{\\omega_s}, \\quad \\omega_s = \\frac{2\\pi f}{p}",
+      "text": "In balanced sinusoidal steady state, the equations above are equivalent to the classical per-phase equivalent circuit ($X = 2\\pi f L$, $s$ the slip, $\\omega_s$ the synchronous speed). Without Rc, remove $R_c$ from the parallel. Useful for checking steady-state currents and torque."
+    },
+    {
+      "tex": "J\\,\\frac{d\\omega_m}{dt} = T_e - B\\,\\omega_m + T_{ext}",
+      "text": "Shaft equation, solved in the mechanical network: J is a capacitor between the shaft and the mechanical reference (housing), B a resistance $1/B$ in parallel and $T_e$ a current source (torque) injecting into the shaft. $T_{ext}$ is the sum of the torques that the other elements connected to the shaft apply (a braking load enters with a negative sign, for example `shaft_torque` with $u < 0$)."
+    },
+    {
+      "tex": "\\bar T_e = \\frac{1}{N_m}\\sum_{j=1}^{N_m} T_e(t_{k+j}), \\qquad \\Delta t_m = N_m\\,\\Delta t, \\qquad e(t) = e\\big(x(t_k),\\ \\omega_m^{\\text{último}}\\big)\\ \\text{constante em}\\ [t_k,\\ t_k + \\Delta t]",
+      "text": "Coupling between domains (explicit mode, the default). The electrical part of the machine is an R–L branch in series with an internal voltage source (the back EMF) per phase; at each electrical step $\\Delta t$ these sources receive the value calculated with the state at the start of the step and with the last speed from the mechanical network, and remain constant during the step (one-step delay). The torque is calculated with the currents at the end of each electrical step, and the mechanical network advances every $N_m$ = “Mechanical decimation” (mechDecimation, default 10) steps with the average torque $\\bar T_e$; in that interval the speed seen by the electrical part is held. Each network is discretized exactly (ZOH) with its inputs held."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Rs": {
+        "text": "Resistance of each stator phase. Greater than 0.",
+        "example": "1.405"
+      },
+      "Rr": {
+        "text": "Rotor resistance per phase, referred to the stator. Greater than 0. With $L_{rr}$ it defines the rotor time constant $\\tau_r = L_{rr}/R_r$.",
+        "example": "1.395"
+      },
+      "Ls": {
+        "text": "Stator leakage inductance per phase (not the self-inductance, which is $L_s + L_m$). Greater than 0.",
+        "example": "5.839e-3"
+      },
+      "Lr": {
+        "text": "Rotor leakage inductance per phase, referred to the stator. Greater than 0.",
+        "example": "5.839e-3"
+      },
+      "Lm": {
+        "text": "Magnetizing inductance (stator-rotor mutual) per phase. Greater than 0. Sets the no-load current.",
+        "example": "0.1722"
+      },
+      "p": {
+        "text": "Number of pole pairs, integer ≥ 1 (a 4-pole motor has p = 2). $\\omega_e = p\\,\\omega_m$: the synchronous speed is $2\\pi f/p$ rad/s.",
+        "example": "2"
+      },
+      "J": {
+        "text": "Moment of inertia of the rotor. Greater than 0 (it is the capacitor of the mechanical network). It may include the inertia of the load attached to the shaft.",
+        "example": "0.0131"
+      },
+      "B": {
+        "text": "Viscous friction coefficient: loss torque $B\\,\\omega_m$. 0 = no friction.",
+        "example": "0.003"
+      },
+      "Rc": {
+        "text": "Iron-loss resistance per phase, in parallel with the magnetizing branch (air-gap voltage). 0 = no iron losses. With Rc > 0 the simulator also records `<id>.Pfe`. It is constant: it does not depend on frequency or flux.",
+        "example": "600"
+      }
+    },
+    "notes": [
+      "The stator is always a star with an isolated internal neutral: there is no neutral pin nor delta connection. So that the floating neutral does not make the network singular, each internal inductor receives a numerical resistance of 1 MΩ in parallel; the zero sequence is ignored.",
+      "Starts at rest and demagnetized: currents, rotor flux and initial speed are zero. This type does not have the parameter w0.",
+      "Direction of rotation: the a-b-c sequence (phase b lagging phase a by 120°) rotates in the positive direction; swapping two wires reverses the direction.",
+      "Linear model: no magnetic saturation, no skin effect in the bars, no space harmonics and constant Rc.",
+      "At compilation: Rs, Rr, Ls, Lr and Lm must be > 0, p an integer > 0, Rc ≥ 0 and J > 0; otherwise the simulation stops with an error naming the parameter.",
+      "Delay between domains: the back EMF uses the mechanical network speed, updated only every “Mechanical decimation” (mechDecimation) electrical steps, and the torque enters the shaft as the average over that interval. In fast speed transients, reduce the mechanical decimation (1 = mechanical network at every step) and check convergence by decreasing dt.",
+      "With “Coupling between physical systems” = predictive trapezoidal (simulation physicalCoupling='predictive', experimental), the shaft receives the average of the torques at the start and at the end of each step, and the speed used in the EMF and in the rotor advance is extrapolated to the middle of the electrical step.",
+      "If another inertia is on the same shaft, the simulator adds to each inertia a small numerical series resistance $\\Delta t_m/J$ so that the loop of capacitors (inertias in parallel) does not become singular.",
+      "The machine has no measure option: for phase voltages and currents use voltmeters and ammeters on the wires; speed and torque are already available as automatic signals."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Direct-on-line start with load",
+      "text": "4 kW, 4-pole motor connected directly to a 380 V line and 50 Hz (310 V peak per phase), against a constant load of 10 N·m. With tStop = 1 s and dt = 20 µs, steady state is at $\\omega_m \\approx 154{,}3$ rad/s (synchronous 157.1 rad/s, slip ≈ 1.75 %) and $T_e \\approx 10{,}46$ N·m (load plus $B\\,\\omega_m$). Plot `M1.w` and `M1.Te`.",
+      "code": "VS1 = vsine3p(a=a, an=0, b=b, bn=0, c=c, cn=0, Vpk=310, f=50)\nM1 = induction_motor(a=a, b=b, c=c, shaft=s, Rs=1.405, Rr=1.395, Ls=5.839e-3, Lr=5.839e-3, Lm=0.1722, p=2, J=0.0131, B=0.003)\nTL = constant(y=tl, value=-10)\nQ1 = shaft_torque(p=s, u=tl, gain=1)"
+    },
+    {
+      "title": "With iron losses",
+      "text": "The same motor with Rc = 600 Ω per phase: speed and torque barely change, and the signal `M1.Pfe` shows ≈ 216 W of iron losses in steady state.",
+      "code": "VS1 = vsine3p(a=a, an=0, b=b, bn=0, c=c, cn=0, Vpk=310, f=50)\nM1 = induction_motor(a=a, b=b, c=c, shaft=s, Rs=1.405, Rr=1.395, Ls=5.839e-3, Lr=5.839e-3, Lm=0.1722, p=2, J=0.0131, B=0.003, Rc=600)\nTL = constant(y=tl, value=-10)\nQ1 = shaft_torque(p=s, u=tl, gain=1)"
+    }
+  ],
+  "seeAlso": [
+    "vsine",
+    "shaft_torque",
+    "inertia",
+    "pmsm",
+    "dc_machine",
+    "ammeter"
+  ],
+  "todo": [
+    "docs/FAST-SIM.md (sections 4 and 8) still says that Rc does not appear in the induction_motor inspector, but the descriptor already has Rc: check in the browser and update the documentation.",
+    "The induction motor has no w0 (the compiler reads w0 if it exists, but the text parser and the descriptor do not accept it): check whether this is intentional.",
+    "model.js reads an rpar parameter for the internal inductors, which neither the descriptor nor the text accepts; the page only mentions the default value of 1 MΩ.",
+    "Check in the browser whether the automatic signals listed as pins (<id>.w, <id>.Te, <id>.Pfe) are clear in the pin table."
+  ]
+}

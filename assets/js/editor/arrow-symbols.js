@@ -1,4 +1,4 @@
-// Signal-direction arrows shared by the block diagrams of EEVL Spice (block-symbols.js) and Fast Sim (domains/fastsim-view.js).
+// Signal-direction arrows shared by the block diagrams of EEVL Spice (block-symbols.js) and FastSim (domains/fastsim-view.js).
 // Pure geometry (no DOM, no domain): one arrowhead and one rule, so both simulators draw the same figure.
 //
 // Rules (docs/SHARED-COMPONENTS.md, block diagrams):

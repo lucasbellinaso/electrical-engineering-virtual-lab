@@ -1,0 +1,62 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "label",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Conexión remota (etiqueta de red)",
+  "summary": "Asigna un nombre a una red del diagrama: todas las etiquetas con el mismo nombre forman una sola red, sin cable entre ellas. Vale para cualquier dominio (eléctrico, mecánico, térmico, señal) y también para buses.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "cualquiera (comodín)",
+      "var": "adopta el tipo de la red a la que se conecta: nodo eléctrico, eje mecánico, nodo térmico, señal o bus",
+      "unit": "la de la red conectada (V, rad/s, °C o la de la señal)",
+      "text": "Punto de conexión de la bandera (el lado del cable). El pin no cuenta en las reglas de tipo, dominio y productor de señal: lo decide el resto de la red.",
+      "example": "cable de la red «Vbus»"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{nome}(R_1) = \\text{nome}(R_2) \\;\\Longrightarrow\\; R_1 \\equiv R_2",
+      "text": "Dos redes $R_1$ y $R_2$ con etiquetas del mismo nombre son la misma red: mismo potencial (o velocidad, temperatura) y, en señales, el mismo valor. La etiqueta no agrega ningún elemento: en el netlist de la simulación se elimina y solo queda la conexión."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "name": {
+        "text": "Nombre de la red. Comienza con letra o _, luego letras, dígitos o _, hasta 24 caracteres, sin espacios. Las mayúsculas y minúsculas son distintas (Vbus y vbus son redes diferentes en el editor), pero una etiqueta que difiere del nombre de un medidor solo en mayúsculas es un error de simulación.",
+        "example": "Vbus"
+      }
+    },
+    "notes": [
+      "El editor rechaza (X roja con el motivo, al arrastrar el cable o al aplicar el nombre) la conexión o el nombre que uniría tipos diferentes (eléctrica con señal, eléctrica con mecánica…) o que pondría dos productores de señal en la misma red.",
+      "Recibe la lectura de medidores con nombre: una etiqueta con el nombre de un voltímetro (tipos Nombre o Señales) o de un amperímetro (Flecha, o Hall con nombre) recibe esa señal. Las fuentes controladas y los interruptores con señal escrita dentro también citan nombres de etiquetas, y el IGBT, el MOSFET y el diodo con térmica «Por etiqueta» usan el mismo nombre en `thermalNet`.",
+      "El componente etiqueta no existe en el texto del modelo (el analizador rechaza `label`): dé el mismo nombre a la red en todos los puertos. Al generar el texto a partir del diagrama, la red toma el nombre de la etiqueta cuando es un identificador válido y no es un nombre de tierra (0, gnd).",
+      "Las etiquetas también nombran haces de Agrupar/Separar; solo se conectan haces con las mismas líneas, en el mismo orden.",
+      "Los tipos antiguos (net_label, netlabel, th_label, goto, from) se abren como esta etiqueta."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Bus por nombre (texto del modelo)",
+      "text": "En el diagrama, la fuente y las dos cargas pueden estar alejadas entre sí, cada una con una etiqueta «bus»; en el texto, la misma conexión se escribe dando el nombre `bus` a la red en los tres puertos.",
+      "code": "V1 = vdc(p=bus, n=0, V=48)\nR1 = resistor(p=bus, n=0, R=10)\nR2 = resistor(p=bus, n=0, R=20)"
+    },
+    {
+      "title": "Señal distribuida",
+      "text": "Una etiqueta «ref» en la salida de la constante y otras dos en las entradas de las ganancias equivalen, en el texto, a la red `ref` usada en los tres bloques.",
+      "code": "S1 = constant(y=ref, value=1)\nG1 = gain(u=ref, y=y1, K=2)\nG2 = gain(u=ref, y=y2, K=3)"
+    }
+  ],
+  "seeAlso": [
+    "voltmeter",
+    "ammeter",
+    "mux",
+    "vcontrolled"
+  ],
+  "todo": [
+    "El comentario del descriptor (domains/fastsim.js) dice que la simulación verifica que cada nombre se use al menos dos veces; no encontré esa verificación en model.js. Confirmar."
+  ]
+}

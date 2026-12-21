@@ -1,0 +1,117 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "nlss",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Nonlinear state space",
+  "summary": "Nonlinear dynamic system described by two functions written in EEVL Scripts: the state function f and the output function g. In continuous mode the simulator integrates $\\dot x = f(x, u, t)$ (RK4, Heun, Rosenbrock or Euler); in discrete mode it applies $x[k+1] = f(x, u, k)$ at each Ts. In the spirit of the Simulink S-Function: you write the equations, the solver handles the integration.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, scalar or vector of width $w_k$",
+      "unit": "that of the connected signal",
+      "text": "Inputs. The nin inputs are concatenated, in pin order, into a single vector $u$ of width $w_1 + \\dots + w_n$, which is the second argument of f and g. Complex signal is not accepted.",
+      "example": "u1=torque"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "signal (output)",
+      "var": "real scalar",
+      "unit": "the one g computes",
+      "text": "Outputs: element j of the vector returned by g goes to pin yj. Each output is scalar; g returns exactly nout elements. With gn empty, $y = x$.",
+      "example": "y1=theta, y2=omega"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "domain": "Continuous | Discrete button bar, at the top of the properties. “Solid”: differential equation, integrated by the solver at each step dt. “Discrete”: difference equation, executed at the sampling instants and held between them; only here do Ts and the Inherit box appear.",
+      "nin": "Number of input pins (u1…un), from 1 to 16.",
+      "nout": "Number of output pins (y1…ym), from 1 to 16. With gn empty, it must equal the number of states.",
+      "x0": {
+        "text": "“Initial state x0”: vector (or expression from the initialization script) with the initial value of each state. Its length defines the number of states $n$. For a single state write a number (for example 0); empty or [] is not valid.",
+        "example": "[2.5 0]"
+      },
+      "fn": {
+        "text": "“State function f”: name of the function in the “Functions” script that returns the derivative $\\dot x$ (continuous) or the next state $x[k+1]$ (discrete), with $n$ elements. The </> button next to the field opens the function in the script editor and creates a skeleton with the correct signature if it does not exist yet.",
+        "example": "f"
+      },
+      "gn": {
+        "text": "“Output function g (empty: y = x)”: name of the function that returns the nout outputs. If empty, the output is the state itself, and nout must equal $n$.",
+        "example": "g"
+      },
+      "args": {
+        "text": "Comma-separated expressions, evaluated once in the workspace of the initialization script and passed to f and g after $t$ (or $k$). Both functions receive the same args: declare them in both, even if one does not use them.",
+        "example": "w2, c"
+      },
+      "feedthrough": "“Direct feedthrough (u in g)”: “No” (default) makes g receive $u = 0$, so the output depends only on the state and the block breaks algebraic loops, like an integrator. “Yes” passes the step input to g; a closed loop only through blocks with direct feedthrough gives an algebraic loop error.",
+      "method": "“Method” of integration (continuous only): Runge-Kutta 4 (default, 4th order), Heun (2nd order), Rosenbrock ROS2 (2nd order, linearly implicit, for stiff systems) or forward Euler (1st order). If the model has integrators with a multi-stage method, all use their own method (adjust `simulation.integration`); without integrators, the method of the first nlss block applies.",
+      "Ts": {
+        "text": "Sampling period in seconds (discrete only). It must be an integer multiple of dt. The Inherit box, to the right of the field, uses the period of the previous block: the field now shows, read-only, the inherited Ts, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs with different periods, the smallest applies.",
+        "example": "1e-3"
+      },
+      "offset": "Instant of the first sample in discrete mode, from 0 to Ts (not including Ts). It does not appear in the inspector; it is 0 in new blocks."
+    },
+    "equations": [
+      {
+        "tex": "\\dot x = f(x, u, t, a_1, \\dots, a_p), \\qquad y = g(x, \\tilde u, t, a_1, \\dots, a_p), \\qquad x(0) = x_0",
+        "text": "Continuous mode. $x$ has $n$ elements, $u$ is the concatenation of the inputs, $a_1, \\dots, a_p$ are the args, and $\\tilde u = u$ with direct feedthrough or $\\tilde u = 0$ without it. $x$ and $u$ reach the functions as a number (width 1) or a column vector. The output is computed at each step, $y_k = g(x(t_k), \\tilde u_k, t_k)$, before the state advances."
+      },
+      {
+        "tex": "x[k+1] = f(x[k], u[k], k, a_1, \\dots), \\quad y[k] = g(x[k], \\tilde u[k], k, a_1, \\dots), \\quad t_k = t_{\\text{off}} + k\\,T_s",
+        "text": "Discrete mode: the third argument is the index of sample $k = 0, 1, 2, \\dots$ (not the time). At each sample the engine first computes the output with the current state and then the new state with the input of the same sample. Between samples the output is held (ZOH), as in the discrete state space."
+      },
+      {
+        "tex": "x_{k+1} = x_k + h\\, f(x_k, u_k, t_k)",
+        "text": "Forward Euler, with $h = \\Delta t$ (simulation step). One evaluation of f per step; global error of 1st order."
+      },
+      {
+        "tex": "k_1 = f(x_k, t_k), \\quad k_2 = f(x_k + h\\,k_1,\\ t_k + h), \\quad x_{k+1} = x_k + \\frac{h}{2}\\,(k_1 + k_2)",
+        "text": "Heun (predictor-corrector, 2nd order): two evaluations of f per step. The input $u$ is implicit to shorten the notation (see the note on the re-evaluated loop)."
+      },
+      {
+        "tex": "\\begin{aligned} k_1 &= f(x_k, t_k), & k_2 &= f\\big(x_k + \\tfrac{h}{2} k_1,\\ t_k + \\tfrac{h}{2}\\big), \\\\ k_3 &= f\\big(x_k + \\tfrac{h}{2} k_2,\\ t_k + \\tfrac{h}{2}\\big), & k_4 &= f(x_k + h\\,k_3,\\ t_k + h), \\end{aligned} \\qquad x_{k+1} = x_k + \\frac{h}{6}\\,(k_1 + 2k_2 + 2k_3 + k_4)",
+        "text": "Classical 4th-order Runge-Kutta (default): four evaluations of f per step."
+      },
+      {
+        "tex": "(I - \\gamma h J)\\,k_1 = f(x_k), \\quad (I - \\gamma h J)\\,k_2 = f(x_k + h\\,k_1) - 2k_1, \\quad x_{k+1} = x_k + \\tfrac{3}{2} h\\,k_1 + \\tfrac{1}{2} h\\,k_2, \\quad \\gamma = 1 + \\tfrac{1}{\\sqrt{2}}",
+        "text": "Rosenbrock ROS2 (2nd order, L-stable), good for stiff systems (very different time constants). Solves two linear systems $n \\times n$ per step, with the same matrix."
+      },
+      {
+        "tex": "J_{ij} \\approx \\frac{f_i(x_k + \\delta_j e_j) - f_i(x_k)}{\\delta_j}, \\qquad \\delta_j = 10^{-7} \\max(1, |x_{k,j}|)",
+        "text": "ROS2 Jacobian by forward finite differences, recomputed at each step: $n$ extra evaluations of f (in total, $n + 2$ per step). A singular matrix $I - \\gamma h J$ is an error."
+      }
+    ],
+    "notes": [
+      "Function signature: `dx = f(x, u, t, a1, …)` and `y = g(x, u, t, a1, …)` in continuous; in discrete the third argument is `k`. Each function must declare exactly 3 + p inputs (p = number of args), unless `varargin`; another count is a compilation error.",
+      "Non-finite value (NaN, Inf), complex value or wrong number of elements returned by f or g is an error, reported with the function name and the instant.",
+      "Re-evaluated loop: in the solver stages, the engine recomputes the signal blocks on the path between the outputs of the nlss/integrator blocks and their inputs (with the stage states). The other inputs, the physical networks and the sampled blocks keep the value from the start of the step (ZOH). With direct feedthrough, g uses the held input of the step in the stages; prefer “No” when the accuracy of the loop matters.",
+      "Do not use `persistent` in f in continuous mode: f is called several times per step (4 in RK4).",
+      "Discontinuities inside f (ideal Coulomb friction, relay) are only resolved at the dt level. Prefer regularizing, for example $\\tanh(\\omega/\\omega_c)$ in place of $\\operatorname{sign}(\\omega)$, or reducing dt.",
+      "Safety: f and g are EEVL Scripts functions translated from the validated syntax tree and executed inside the simulation Worker, without eval. The block runs only in JavaScript (it does not use the Rust/WebAssembly cores).",
+      "With switching events enabled, the output of the continuous nlss is extrapolated linearly within the step, as for an integrator or tf.",
+      "Double-clicking the block opens the f function in the script editor.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Continuous first-order system",
+      "text": "Functions `function dx = f(x, u, t, tau)` with `dx = (u - x)/tau;` and `function y = g(x, u, t, tau)` with `y = x;`; the initialization script defines `tau = 0.01;`. With a unit step at the input, the output equals $1 - e^{-t/\\tau}$: 0.632 at 10 ms and 0.993 at 50 ms (RK4, dt = 0.1 ms).",
+      "code": "K1 = constant(y=u, value=1)\nN1 = nlss(u1=u, y1=x, nin=1, nout=1, x0=0, args='tau')\nP1 = probe(u=x, name='x')"
+    },
+    {
+      "title": "Discrete first-order filter",
+      "text": "Functions `function xn = fd(x, u, k, a)` with `xn = a*x + (1 - a)*u;` and `function y = gd(x, u, k, a)` with `y = x;`, and `a = 0.5;` in the initialization script. Every 1 ms: y = 0 at $t = 0$, 0.5 at 1 ms, 0.75 at 2 ms, 0.875 at 3 ms.",
+      "code": "K1 = constant(y=u, value=1)\nN2 = nlss(u1=u, y1=xd, nin=1, nout=1, x0=0, domain='discrete', Ts=1e-3, fn='fd', gn='gd', args='a')\nP2 = probe(u=xd, name='xd')"
+    }
+  ],
+  "seeAlso": [
+    "script",
+    "integrator",
+    "tf"
+  ],
+  "todo": []
+}

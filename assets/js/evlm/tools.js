@@ -1,8 +1,8 @@
 /**
  * The .evlm tools of the AI Connection and of the command line (docs/evlm/PLANO.md, step 9): the same compiler, runner and check
- * evaluator as the Fast Sim page, so a model an AI writes is read, simulated and checked exactly as the page would.
+ * evaluator as the FastSim page, so a model an AI writes is read, simulated and checked exactly as the page would.
  *
- *   evlmCatalog({type?, category?, lang?})                   -> the components the Fast Sim runs: a list, or one with its pins and arguments
+ *   evlmCatalog({type?, category?, lang?})                   -> the components the FastSim runs: a list, or one with its pins and arguments
  *   evlmValidate({text, parameters?, lang?})                  -> {ok, canSimulate, problems, root, parameters, checks}
  *   await evlmSimulate({text, parameters?, signals?, maxPoints?, lang?}, {run, compileC}) ->
  *     {ok, canSimulate, problems, passed, checks, t, signals, output, stats}
@@ -12,8 +12,8 @@
  * and the run gets the same values: one set of effective values from the text to the simulation. `passed` is true when every check
  * passed, false when one failed, and null when the model has no checks (a run with nothing to check is not a run that passed).
  *
- * `run(model, params)` runs a Fast Sim model and answers what runModel answers ({t, signals, times, checks, output, stats}): runModel
- * itself in Node, the Fast Sim Worker in the browser. `compileC(job)` compiles the C of simple_c blocks (wcc), only when the model has
+ * `run(model, params)` runs a FastSim model and answers what runModel answers ({t, signals, times, checks, output, stats}): runModel
+ * itself in Node, the FastSim Worker in the browser. `compileC(job)` compiles the C of simple_c blocks (wcc), only when the model has
  * one. Nothing here touches the DOM, the network or files.
  * @module evlm/tools
  */

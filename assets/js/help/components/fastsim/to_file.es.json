@@ -1,0 +1,60 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "to_file",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Guardado en archivo",
+  "summary": "Registra la señal conectada a la entrada, como una sonda, y, al terminar la simulación, genera un archivo CSV con la columna de tiempo y una columna por elemento de la señal. El navegador descarga el archivo al final de cada simulación o solo cuando usted lo pide, según «Cuándo guardar».",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entero o lógico; escalar o vector de ancho N",
+      "unit": "la de la señal conectada",
+      "text": "Señal registrada. Un escalar se convierte en una columna; un vector de ancho N se convierte en N columnas, nombre(1) … nombre(N).",
+      "example": "u=vout"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "file": {
+        "text": "«Nombre del archivo CSV». Sin la extensión .csv, es también el nombre de la señal registrada (aparece en el Workspace y en el script de posprocesamiento, como el nombre de una sonda). En el archivo descargado, los caracteres distintos de letras, dígitos, espacio, «.», «_» y «-» se convierten en «_». Dentro de un submodelo, el nombre recibe como prefijo la ruta de la instancia.",
+        "example": "saida.csv"
+      },
+      "save": "«Cuándo guardar»: «Al terminar cada simulación» descarga el CSV automáticamente al final de cada simulación ejecutada desde el diagrama raíz; «Solo con el botón» solo genera el archivo con el botón «Descargar CSV de la última simulación» de las propiedades."
+    },
+    "equations": [
+      {
+        "tex": "\\texttt{t},\\ \\texttt{nome(1)},\\ \\dots,\\ \\texttt{nome(N)} \\qquad\\longrightarrow\\qquad t_k,\\ u_1(t_k),\\ \\dots,\\ u_N(t_k)",
+        "text": "Contenido del CSV: una línea de encabezado y una línea por instante registrado $t_k$ de la malla común (pasos dt con el «paso de guardado» de la simulación), separadas por comas, con punto decimal. Para una señal escalar, el encabezado es `t,nome`."
+      },
+      {
+        "tex": "u(t_k) = u[j] \\quad \\text{para } \\tau_j \\le t_k < \\tau_{j+1}",
+        "text": "Señal discreta (con tasa propia, instantes de muestreo $\\tau_j$): en el CSV cada línea de la malla común recibe la última muestra disponible, mantenida entre muestras."
+      }
+    ],
+    "notes": [
+      "El bloque no altera la simulación: solo registra. El archivo proviene de la última simulación; si el bloque aún no tiene datos, el botón avisa «Todavía no hay datos de este bloque: ejecute la simulación».",
+      "La descarga automática vale para los bloques del diagrama raíz y solo cuando la simulación se ejecuta desde él. Los bloques dentro de submodelos registran la señal (con el prefijo de la instancia), pero no descargan el archivo por sí solos.",
+      "El bloque «Lectura de archivo» vuelve a leer el CSV generado (primera columna como tiempo, encabezado omitido).",
+      "Para ahorrar memoria en simulaciones largas, aumente el paso de guardado de la simulación: el CSV usa la misma malla registrada."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Registrar la referencia de una tabla",
+      "text": "La señal r, leída de una tabla, se registra como `ref` y se descarga como ref.csv al final de la simulación, con las columnas t, ref(1) y ref(2).",
+      "code": "F1 = from_file(y=r, fileData='0 0 1;0.01 10 2;0.02 10 3')\nT1 = to_file(u=r, file='ref.csv')"
+    }
+  ],
+  "seeAlso": [
+    "from_file",
+    "probe"
+  ],
+  "todo": [
+    "Señal compleja en la entrada: el registro guarda nome.re y nome.im, y el botón parece no encontrar datos con el nombre del archivo; confirmar si se genera algún CSV.",
+    "Confirmar el formato numérico del CSV (el código usa la conversión numérica estándar de JavaScript, por ejemplo 1e-7)."
+  ]
+}

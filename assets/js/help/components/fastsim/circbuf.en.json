@@ -1,0 +1,84 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "circbuf",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Circular buffer",
+  "summary": "Stores the last $B$ samples of a scalar signal and delivers them as a vector, **the most recent first**: $y = [\\,u[n],\\ u[n-1],\\ \\dots,\\ u[n-B+1]\\,]$. Useful for moving averages, FIR filters in script, FFT windows and pattern detection.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar (only the first element of a vector is read; complex is not accepted)",
+      "unit": "that of the connected signal",
+      "text": "Signal sampled every `Ts`. The sample of the same instant already enters the output (direct feedthrough).",
+      "example": "u=i"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real vector of width $B$ (= `size`); discrete signal",
+      "unit": "same as u",
+      "text": "Element 1 = current sample, element 2 = previous sample, …, element $B$ = the oldest. Positions still without a sample are `x0`. Held between samples.",
+      "example": "y=janela"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_j[n] = \\begin{cases} u[n-j+1], & n - j + 1 \\ge 0 \\\\ x_0, & \\text{caso contrário} \\end{cases} \\qquad j = 1, \\dots, B, \\qquad t_n = t_{off} + n\\,T_s",
+      "text": "Index $j$ starting at 1 (as in EEVL Scripts): $y_1 = u[n]$ is the current sample and $y_B = u[n-B+1]$ the oldest. Before the first sample, the whole vector is $x_0$."
+    },
+    {
+      "tex": "\\text{em } t_n:\\quad y_1 \\leftarrow u(t_n),\\quad y_j \\leftarrow r[(h - j + 1) \\bmod B]\\ \\ (j \\ge 2); \\qquad \\text{depois: } r[h] \\leftarrow u(t_n),\\ \\ h \\leftarrow (h+1) \\bmod B",
+      "text": "Implementation with a circular queue $r$ of $B$ positions (filled with $x_0$) and write index $h$ of the next write: the output is assembled with the current sample and the $B-1$ previous ones, and only then is the current sample written to the queue."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Sampling period, in seconds: number or expression with variables from the initialization script (e.g.: `1/fs`). The inspector shows $f_s = 1/T_s$ and $\\omega_s = 2\\pi/T_s$ below the field when Ts is a constant expression. Must be an integer multiple of the simulation step (events off). The Inherit box, to the right of the field, uses the period of the previous block: the field then shows, read-only, the inherited Ts, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs of different periods, the smallest applies.",
+        "example": "1e-3"
+      },
+      "size": {
+        "text": "Size $B$ of the buffer: integer ≥ 1 (number or expression); it is the width of the output vector. With $B = 1$ the block behaves as a sampler.",
+        "example": "8"
+      },
+      "x0": {
+        "text": "Value of the positions still without a sample (scalar).",
+        "example": "0"
+      },
+      "offset": "Instant of the first sample, in [0, `Ts`) and a multiple of the step (events off). It does not appear in the inspector (only `zoh` and `sampler` show the field); models that already have it simulate the same. Default 0."
+    },
+    "equations": [],
+    "notes": [
+      "It has direct feedthrough (the output includes $u(t_n)$), like `zoh` and `sampler`: in an algebraic loop it needs a `delay` or another block without direct feedthrough.",
+      "The order is most recent first. For an FIR convolution $y = \\sum_j h_j\\,u[n-j+1]$, multiply the coefficient row by the vector, in the same order: in an Equation, `[h1 h2 h3]*x1` (the input arrives as a column), or in a script.",
+      "Same rate rules as the other discrete blocks: Ts an integer multiple of the step and of the Ts of a discrete input (events off); discrete output, with an implicit D/A warning if it feeds the continuous part without `zoh`.",
+      "To separate the elements use a demux with n = size, or the selector to choose some of them.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Last 4 samples of a ramp",
+      "text": "With Ts = 1 ms the sampled ramp is 0, 1, 2, …; at t = 5 ms the vector is [5 4 3 2].",
+      "code": "R1 = ramp(y=r, slope=1000)\nB1 = circbuf(u=r, y=buf, Ts=1e-3, size=4)\nP1 = probe(u=buf, name='buf')"
+    },
+    {
+      "title": "Average of the last 4 samples",
+      "text": "An Equation adds the 4 elements of the vector and divides by 4 (moving average). At t = 5 ms the output is the average of the samples from 2 to 5 ms, 0.837.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nB1 = circbuf(u=v, y=buf, Ts=1e-3, size=4)\nEQ1 = expression(u1=buf, y1=m, expr='sum(x1)/4')\nP1 = probe(u=m, name='m')"
+    }
+  ],
+  "seeAlso": [
+    "delayn",
+    "delay",
+    "sampler",
+    "demux",
+    "selector",
+    "expression"
+  ],
+  "todo": []
+}

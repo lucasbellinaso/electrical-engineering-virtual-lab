@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "mux",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Group (mux)",
+  "summary": "Joins n signals into a single vector (vector mode) or joins n lines of any type into a bundle drawn with a thick wire (bundle mode, visual only).",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, integer, logic or complex; scalar or vector of width $w_k$",
+      "unit": "that of the connected signal",
+      "text": "Inputs, in the order they enter the vector (u1 first). There are n pins. In bundle mode each pin takes the type of its line (electrical, mechanical, thermal or signal).",
+      "example": "u1=ia, u2=ib, u3=ic"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "vector of width $w_1 + \\dots + w_n$",
+      "unit": "those of the inputs",
+      "text": "Vector with the concatenated inputs. In bundle mode it is the bundle pin (thick wire).",
+      "example": "y=iabc"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y = \\begin{bmatrix} u_1 \\\\ u_2 \\\\ \\vdots \\\\ u_n \\end{bmatrix}, \\qquad W_y = \\sum_{k=1}^{n} w_k",
+      "text": "Concatenation: each input can be scalar or vector, and the output width is the sum of the widths. There is no state and no delay (direct feedthrough)."
+    },
+    {
+      "tex": "\\operatorname{tipo}(y) = \\max\\{\\operatorname{tipo}(u_k)\\}, \\quad \\text{lógico} < \\text{inteiro} < \\text{real} < \\text{complexo}",
+      "text": "The output type is the most general of the inputs. If the output is complex, a real input enters with imaginary part 0."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": "“Count” of inputs (in the editor, from 2 to 16). Changing n adds or removes pins; wires on removed pins are deleted in the same undo step.",
+      "as": "“Output”: “Numeric vector” (default) joins signals into a vector; “Bundle” loads lines of any type into a thick wire. The block becomes a bundle by itself when a physical line is connected."
+    },
+    "notes": [
+      "Bundle mode (visual only): the simulator never sees the bundle. Before simulating, line k of all Group/Split blocks connected to the same bundle net becomes a single net, and the blocks disappear from the netlist.",
+      "The type of each line (electrical, mechanical, thermal or signal) is detected when the wire is connected to the line's pin and stored in the hidden parameter `lines`; a pin already connected does not change type, and a connection of another type is refused (red X). Only bundles with the same lines, in the same order, connect; labels may name bundles. With the vector pin already connected to a signal, connecting a physical line is refused.",
+      "The old types mux3, mux4 and mux6 open as Group with n = 3, 4 or 6."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Three scalars into a vector",
+      "text": "The vector `v` = [1; 2; 3] is recorded by the Scope.",
+      "code": "S1 = constant(y=a, value=1)\nS2 = constant(y=b, value=2)\nS3 = constant(y=c, value=3)\nJN1 = mux(u1=a, u2=b, u3=c, y=v, n=3)\nP1 = probe(u=v, name='v')"
+    }
+  ],
+  "seeAlso": [
+    "demux",
+    "selector",
+    "label"
+  ],
+  "todo": [
+    "FAST-SIM.md (section 4) and countOf accept n from 1 to 16; the editor descriptor has a minimum of 2. Confirm which applies."
+  ]
+}

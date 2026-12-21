@@ -1,0 +1,67 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thermal_capacitor",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Capacitancia térmica",
+  "summary": "Capacidad térmica (masa × calor específico) de un cuerpo, en J/K. Tiene un solo pin: almacena energía respecto a la referencia de 0 °C y define la dinámica (constantes de tiempo) de la red térmica.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nodo térmico (temperatura)",
+      "unit": "°C",
+      "text": "Nodo del cuerpo. La capacitancia está entre p y el nodo de referencia (0 °C); la potencia neta que entra en p calienta el cuerpo. La medida «T» lee la temperatura de este nodo.",
+      "example": "p=j"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "C_{th}\\,\\frac{dT_p}{dt} = P_{\\text{entra}}, \\qquad T_p(0) = T_0",
+      "text": "Balance de energía del cuerpo: $P_{\\text{entra}}$ es la suma de las potencias que llegan al nodo p (W). Se modela como un capacitor del nodo p al nodo 0 de la red térmica, con tensión inicial $T_0$; la temperatura del capacitor es un estado de la red."
+    },
+    {
+      "tex": "\\tau = R_{th}\\,C_{th}, \\qquad T(t) = T_\\infty + (T_0 - T_\\infty)\\,e^{-t/\\tau}",
+      "text": "Con una resistencia $R_{th}$ hacia un ambiente $T_a$ y potencia constante $P$: $T_\\infty = T_a + P R_{th}$."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "Cómo se resuelve la red térmica: es una red separada de la eléctrica, montada por el mismo código (temperatura en lugar de tensión, potencia en lugar de corriente). Los estados $\\mathbf{x}$ son las temperaturas de las capacitancias térmicas. La red avanza solo cada $N_T$ pasos eléctricos (`thermalDecimation` en los ajustes de la simulación; $\\Delta t$ es el paso `dt`), con discretización exacta por retenedor de orden cero (ZOH): las entradas $\\mathbf{u}_m$ (temperaturas impuestas y potencias inyectadas) permanecen constantes en el intervalo $h_T$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "C": {
+        "text": "Capacidad térmica $C_{th}$, en J/K; debe ser mayor que cero. Para un cuerpo homogéneo, $C_{th} = m\\,c_p$ (por ejemplo 0.1 kg de aluminio, $c_p \\approx 900$ J/(kg·K), da 90 J/K).",
+        "example": "90"
+      },
+      "T0": {
+        "text": "Temperatura inicial del cuerpo en t = 0, en °C (absoluta, respecto a 0 °C). Normalmente igual a la temperatura ambiente del circuito.",
+        "example": "25"
+      },
+      "measure": "Medida registrada en el Workspace sin cambiar el diagrama: «T» inserta un medidor de temperatura sintético en el pin p y registra la temperatura de ese nodo (en °C) como `T_<id>`. Vacío: no se registra nada."
+    },
+    "notes": [
+      "Como siempre está conectada al nodo 0, la temperatura almacenada es absoluta (en °C) y no la diferencia entre dos nodos. No existe capacitancia «flotante» entre dos nodos.",
+      "Conectarla directamente a una Temperatura ambiente (u otra fuente de temperatura) en el mismo nodo produce «red singular»: coloque una Resistencia térmica entre ellas.",
+      "Una Capacitancia térmica sin camino resistivo hasta el ambiente acumula todo el calor: la temperatura sube sin parar (integrador).",
+      "Elección de `thermalDecimation`: el motor sugiere en el registro el mayor $N_T$ con $N_T\\,\\Delta t \\le \\tau_{min}/20$ ($\\tau_{min}$ = menor constante de tiempo de la red térmica). Con «decimación automática» activada se adopta ese valor. Entre dos actualizaciones, las temperaturas y flujos vistos por los bloques permanecen detenidos (escalones de duración $h_T$)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Cuerpo calentado por 10 W",
+      "text": "$\\tau = 2 \\cdot 5 = 10$ s y $T_\\infty = 45$ °C. Con `tStop` = 50 s, `dt` = 1 ms y `thermalDecimation` = 100, `T_CT1` vale 39.3 °C a 12.5 s y 44.9 °C a 50 s, como en la fórmula.",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=amb, R=2)\nCT1 = thermal_capacitor(p=j, C=5, T0=25, measure='T')\nAMB1 = ambient(p=amb, T=25)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_resistor",
+    "heatsink",
+    "heat_source",
+    "capacitor"
+  ],
+  "todo": []
+}

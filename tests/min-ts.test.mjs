@@ -55,7 +55,7 @@ test('resumo: linha Ts min só com minTs > 0 em transitório com passo', () => {
   assert.equal(formatSimulationSummary({type: 'tran', dt: '1u', end: '0.1'}), 't: 1 μs → 0.1 s');
 });
 
-test('exemplos do Fast Sim: estimativa estática não falha e é positiva quando existe', () => {
+test('exemplos do FastSim: estimativa estática não falha e é positiva quando existe', () => {
   const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.json'))) {
     const m = JSON.parse(readFileSync(new URL(f, dir), 'utf8')), r = estimateMinTs(m);

@@ -1,0 +1,66 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "drawing",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Dibujo",
+  "summary": "Anotación gráfica en el lienzo: trazo libre, marcador de texto, línea, flecha, rectángulo, círculo o imagen. Sirve para destacar partes del circuito, indicar flujos y armar figuras para clase. No tiene pines y no entra en la simulación.",
+  "ports": [],
+  "variations": {},
+  "common": {
+    "params": {
+      "kind": "Forma del dibujo, elegida con la herramienta de la barra de dibujo (no aparece en el inspector): trazo libre (pen), marcador (highlight, amarillo y semitransparente), línea (line), flecha (arrow), rectángulo (box), círculo (circle) o imagen (image).",
+      "width": {
+        "text": "Ancho de la imagen, en píxeles del lienzo (de 1 a 16384). Solo vale para imágenes; las demás formas se definen por los puntos dibujados.",
+        "example": "160"
+      },
+      "height": {
+        "text": "Alto de la imagen, en píxeles del lienzo (de 1 a 16384). Solo vale para imágenes.",
+        "example": "120"
+      },
+      "color": {
+        "text": "«Color del trazo», en hexadecimal #rrggbb. También es el color de las puntas de flecha.",
+        "example": "#2563eb"
+      },
+      "fill": {
+        "text": "«Relleno» del rectángulo o del círculo: none (sin relleno) o un color #rrggbb.",
+        "example": "#fde68a"
+      },
+      "opacity": {
+        "text": "«Opacidad», de 0 (invisible) a 1 (opaco). En el inspector de dibujo aparece para rectángulo y círculo; el marcador nace con 0.35.",
+        "example": "0.35"
+      },
+      "strokeWidth": {
+        "text": "«Grosor» del trazo, en píxeles (de 1 a 32).",
+        "example": "3"
+      },
+      "strokeStyle": "«Estilo del trazo»: continuo, discontinuo o punteado; «none» quita el contorno de rectángulos y círculos (queda solo el relleno).",
+      "arrowStart": "«Inicio de la flecha» (solo flechas): sin punta, abierta, cerrada (rellena) o punto.",
+      "arrowEnd": "«Fin de la flecha» (solo flechas): sin punta, abierta (predeterminada), cerrada o punto.",
+      "cornerRadius": {
+        "text": "«Esquinas» del rectángulo: radio de redondeo en píxeles (de 0 a 256; 0 = esquina viva). Queda limitado a la mitad del lado menor.",
+        "example": "8"
+      },
+      "behind": "Capa: marcada, el dibujo queda detrás de los componentes y cables (el rectángulo nace así, para servir de fondo a un grupo de bloques); desmarcada, queda delante."
+    },
+    "notes": [
+      "Los dibujos y notas no forman parte del circuito: se ignoran al armar el modelo para simulación, no tienen pines y no pueden conectarse a cables. Mover, borrar o cambiar un dibujo nunca altera los resultados.",
+      "Imágenes: solo figuras raster PNG, JPEG, WebP o GIF incrustadas en el propio dibujo, de hasta 10 MB. No se aceptan SVG ni direcciones externas.",
+      "Un trazo libre guarda como máximo 1000 puntos.",
+      "En el modelo de texto los dibujos quedan en una sección propia (`drawings`), un registro por línea, fuera del netlist; no se escriben como instancias."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Destacar la etapa de potencia",
+      "text": "Con la herramienta rectángulo, dibuje una caja alrededor de los interruptores y del inductor y elija un relleno claro: como nace detrás de los componentes, los bloques siguen visibles y clicables. Una flecha con «Fin de la flecha» cerrada puede indicar el sentido de la potencia."
+    }
+  ],
+  "seeAlso": [
+    "note"
+  ],
+  "todo": [
+    "Verificar en el navegador para qué formas aparece el campo de opacidad en el inspector (el código lo muestra solo para rectángulo y círculo, pero la opacidad vale para todas las formas)."
+  ]
+}

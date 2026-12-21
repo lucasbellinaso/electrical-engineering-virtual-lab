@@ -1,0 +1,380 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "transformer",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Transformer / coupled inductors",
+  "summary": "Transformer with 2 to 6 windings or coupled inductors. The “Model level” chooses the model (ideal, with magnetizing and losses, or coupled inductors); the “Type” menu chooses the number of windings or the old coupled-inductor type.",
+  "selector": {
+    "kind": "param",
+    "key": "level",
+    "note": "“Model level” list of the inspector (parameter level) (1 ideal, 2 equivalent, 3 coupled inductors, only with two windings). The “Type” menu changes the number of windings (2 to 6) or converts to the old coupled-inductor type, keeping the wires."
+  },
+  "ports": [
+    {
+      "id": "p1",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Winding 1 (primary), terminal with dot. $v_1 = v_{p1} - v_{p2}$; the current $i_1$ is positive entering through p1.",
+      "example": "p1=a"
+    },
+    {
+      "id": "p2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Winding 1, other terminal.",
+      "example": "p2=0"
+    },
+    {
+      "id": "s1",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Winding 2 (secondary), terminal with dot. $v_2 = v_{s1} - v_{s2}$; $i_2$ positive entering through s1.",
+      "example": "s1=b"
+    },
+    {
+      "id": "s2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Winding 2, other terminal. The transformer does not galvanically connect the sides: the secondary needs its own reference (ground or a connection to the primary).",
+      "example": "s2=0"
+    }
+  ],
+  "variations": {
+    "3": {
+      "type": "transformer3",
+      "label": "3 windings",
+      "summary": "Transformer with 3 windings: 1 primary on the left and 2 secondaries on the right. It has levels 1 (ideal) and 2 (magnetizing, leakage and losses), with the equations above for $N = 3$; n1, r1, ll1, n2, r2, ll2, lm, rpar and level are in the common parameters.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w3a, w3b",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Two terminals per winding $k$: `wka` (with dot) and `wkb`. Windings 1 to 1 on the left, the others on the right.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Turns of winding 3 (levels 1 and 2); only the ratio with n1 matters. Greater than 0.",
+        "r3": "Series resistance of winding 3 (level 2), in Ω; ≥ 0.",
+        "ll3": "Leakage inductance of winding 3 (level 2), in H; ≥ 0."
+      },
+      "equations": [
+        {
+          "tex": "\\frac{v_1}{n_1} = \\frac{v_2}{n_2} = \\cdots = \\frac{v_N}{n_N}, \\qquad \\sum_{k=1}^{N} n_k\\, i_k = 0",
+          "text": "$v_k$ is the voltage of winding $k$ (dot terminal minus the other) and $i_k$ the current entering through the dot terminal. Only the turns ratio matters. There are no states: the power entering leaves at the same instant."
+        },
+        {
+          "tex": "v_k = r_k\\, i_k + \\ell_k\\,\\frac{di_k}{dt} + e_k, \\qquad e_k = \\frac{n_k}{n_1}\\, e_1",
+          "text": "Each winding has series resistance $r_k$ and leakage $\\ell_k$ (parameters r and ll) before the ideal transformer; $e_k$ is the induced voltage."
+        },
+        {
+          "tex": "e_1 = L_m\\,\\frac{di_m}{dt}, \\qquad i_c = \\frac{e_1}{r_{par}}, \\qquad n_1\\,(i_1 - i_m - i_c) + \\sum_{k=2}^{N} n_k\\, i_k = 0",
+          "text": "Magnetizing branch $L_m$ (lm) in parallel with the core loss resistance $r_{par}$, connected at winding 1 after $r_1$ and $\\ell_1$ (referred to winding 1). $L_m = 0$ removes magnetizing; $r_{par} = 0$ removes the losses. All inductance currents start at zero."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Three ideal windings",
+          "text": "Primary of 100 V peak and two secondaries with ratios 1:0.5 and 1:0.25 (50 V and 25 V peak).",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=60)\nT1 = transformer3(w1a=a, w1b=0, w2a=b, w2b=0, w3a=c, w3b=0, level='ideal', n1=1, n2=0.5, n3=0.25)\nR2 = resistor(p=b, n=0, R=10, measure='v')\nR3 = resistor(p=c, n=0, R=10, measure='v')"
+        }
+      ],
+      "notes": [
+        "It has no level 3 (coupled inductors): it exists only with two windings."
+      ]
+    },
+    "4": {
+      "type": "transformer4",
+      "label": "4 windings",
+      "summary": "Transformer with 4 windings: 2 primaries on the left and 2 secondaries on the right. It has levels 1 (ideal) and 2 (magnetizing, leakage and losses), with the equations above for $N = 4$; n1, r1, ll1, n2, r2, ll2, lm, rpar and level are in the common parameters.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w4a, w4b",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Two terminals per winding $k$: `wka` (with dot) and `wkb`. Windings 1 to 2 on the left, the others on the right.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Turns of winding 3 (levels 1 and 2); only the ratio with n1 matters. Greater than 0.",
+        "r3": "Series resistance of winding 3 (level 2), in Ω; ≥ 0.",
+        "ll3": "Leakage inductance of winding 3 (level 2), in H; ≥ 0.",
+        "n4": "Turns of winding 4 (levels 1 and 2); only the ratio with n1 matters. Greater than 0.",
+        "r4": "Series resistance of winding 4 (level 2), in Ω; ≥ 0.",
+        "ll4": "Leakage inductance of winding 4 (level 2), in H; ≥ 0."
+      },
+      "notes": []
+    },
+    "5": {
+      "type": "transformer5",
+      "label": "5 windings",
+      "summary": "Transformer with 5 windings: 2 primaries on the left and 3 secondaries on the right. It has levels 1 (ideal) and 2 (magnetizing, leakage and losses), with the equations above for $N = 5$; n1, r1, ll1, n2, r2, ll2, lm, rpar and level are in the common parameters.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w5a, w5b",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Two terminals per winding $k$: `wka` (with dot) and `wkb`. Windings 1 to 2 on the left, the others on the right.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Turns of winding 3 (levels 1 and 2); only the ratio with n1 matters. Greater than 0.",
+        "r3": "Series resistance of winding 3 (level 2), in Ω; ≥ 0.",
+        "ll3": "Leakage inductance of winding 3 (level 2), in H; ≥ 0.",
+        "n4": "Turns of winding 4 (levels 1 and 2); only the ratio with n1 matters. Greater than 0.",
+        "r4": "Series resistance of winding 4 (level 2), in Ω; ≥ 0.",
+        "ll4": "Leakage inductance of winding 4 (level 2), in H; ≥ 0.",
+        "n5": "Turns of winding 5 (levels 1 and 2); only the ratio with n1 matters. Greater than 0.",
+        "r5": "Series resistance of winding 5 (level 2), in Ω; ≥ 0.",
+        "ll5": "Leakage inductance of winding 5 (level 2), in H; ≥ 0."
+      },
+      "notes": []
+    },
+    "6": {
+      "type": "transformer6",
+      "label": "6 windings",
+      "summary": "Transformer with 6 windings: 3 primaries on the left and 3 secondaries on the right. It has levels 1 (ideal) and 2 (magnetizing, leakage and losses), with the equations above for $N = 6$; n1, r1, ll1, n2, r2, ll2, lm, rpar and level are in the common parameters.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w6a, w6b",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Two terminals per winding $k$: `wka` (with dot) and `wkb`. Windings 1 to 3 on the left, the others on the right.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Turns of winding 3 (levels 1 and 2); only the ratio with n1 matters. Greater than 0.",
+        "r3": "Series resistance of winding 3 (level 2), in Ω; ≥ 0.",
+        "ll3": "Leakage inductance of winding 3 (level 2), in H; ≥ 0.",
+        "n4": "Turns of winding 4 (levels 1 and 2); only the ratio with n1 matters. Greater than 0.",
+        "r4": "Series resistance of winding 4 (level 2), in Ω; ≥ 0.",
+        "ll4": "Leakage inductance of winding 4 (level 2), in H; ≥ 0.",
+        "n5": "Turns of winding 5 (levels 1 and 2); only the ratio with n1 matters. Greater than 0.",
+        "r5": "Series resistance of winding 5 (level 2), in Ω; ≥ 0.",
+        "ll5": "Leakage inductance of winding 5 (level 2), in H; ≥ 0.",
+        "n6": "Turns of winding 6 (levels 1 and 2); only the ratio with n1 matters. Greater than 0.",
+        "r6": "Series resistance of winding 6 (level 2), in Ω; ≥ 0.",
+        "ll6": "Leakage inductance of winding 6 (level 2), in H; ≥ 0."
+      },
+      "notes": []
+    },
+    "ideal": {
+      "type": "transformer",
+      "label": "1 — Ideal: turns ratio",
+      "summary": "Only the turns ratio, with no states, no losses and no magnetizing. The fields of the other levels are hidden and ignored.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\frac{v_1}{n_1} = \\frac{v_2}{n_2} = \\cdots = \\frac{v_N}{n_N}, \\qquad \\sum_{k=1}^{N} n_k\\, i_k = 0",
+          "text": "$v_k$ is the voltage of winding $k$ (dot terminal minus the other) and $i_k$ the current entering through the dot terminal. Only the turns ratio matters. There are no states: the power entering leaves at the same instant."
+        },
+        {
+          "tex": "v_1 = \\frac{n_1}{n_k}\\, v_k, \\qquad k = 2, \\dots, N",
+          "text": "How the engine builds it: an ideal transformer element (XF) connects winding 1 to each winding $k \\ge 2$, with ratio $n_1/n_k$. They are only constraint lines in the nodal matrix."
+        }
+      ],
+      "examples": [
+        {
+          "title": "2:1 step-down",
+          "text": "With n1 = 2 and n2 = 1, 100 V peak on the primary gives 50 V peak on the secondary and 5 A peak in the 10 Ω resistor.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=50)\nT1 = transformer(p1=a, p2=0, s1=b, s2=0, level='ideal', n1=2, n2=1)\nR1 = resistor(p=b, n=0, R=10, measure='vi')"
+        }
+      ],
+      "notes": [
+        "At no load the primary current is zero (there is no magnetizing current).",
+        "Ideal voltage sources on both sides form a source loop and leave the network singular (FASTSIM_SINGULAR): put a series impedance in, or use level 2 with r or ll > 0."
+      ]
+    },
+    "equivalent": {
+      "type": "transformer",
+      "label": "2 — Magnetizing, leakage and losses",
+      "summary": "Ideal transformer with series resistance and leakage in each winding, and a magnetizing branch $L_m \\parallel r_{par}$ referred to winding 1. It is the default level.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "v_k = r_k\\, i_k + \\ell_k\\,\\frac{di_k}{dt} + e_k, \\qquad e_k = \\frac{n_k}{n_1}\\, e_1",
+          "text": "Each winding has series resistance $r_k$ and leakage $\\ell_k$ (parameters r and ll) before the ideal transformer; $e_k$ is the induced voltage."
+        },
+        {
+          "tex": "e_1 = L_m\\,\\frac{di_m}{dt}, \\qquad i_c = \\frac{e_1}{r_{par}}, \\qquad n_1\\,(i_1 - i_m - i_c) + \\sum_{k=2}^{N} n_k\\, i_k = 0",
+          "text": "Magnetizing branch $L_m$ (lm) in parallel with the core loss resistance $r_{par}$, connected at winding 1 after $r_1$ and $\\ell_1$ (referred to winding 1). $L_m = 0$ removes magnetizing; $r_{par} = 0$ removes the losses. All inductance currents start at zero."
+        },
+        {
+          "tex": "\\ell_k > 0 \\;\\Rightarrow\\; \\ell_k \\parallel 1\\ \\text{G}\\Omega",
+          "text": "Each positive leakage receives a numerical parallel resistance of 1 GΩ, to regularize inductor cutsets (for example, a floating Y neutral with blocked diodes). It is an explicit small leak; with $\\ell_k = 0$ nothing is added."
+        }
+      ],
+      "examples": [
+        {
+          "title": "With magnetizing and losses",
+          "text": "Same 2:1 step-down, now with Lm = 10 H, 0.1 Ω and 1 mH of leakage on each side, and core losses of 100 kΩ.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=50)\nT1 = transformer(p1=a, p2=0, s1=b, s2=0, level='equivalent', n1=2, n2=1, r1=0.1, r2=0.1, ll1=1e-3, ll2=1e-3, lm=10, rpar=1e5)\nR1 = resistor(p=b, n=0, R=10, measure='vi')"
+        }
+      ],
+      "notes": [
+        "Turns > 0; lm, rpar, r and ll ≥ 0, otherwise compilation stops with an error.",
+        "A positive rpar below 1 kΩ generates a warning (it may short-circuit the winding); the written value is kept, never corrected.",
+        "No saturation, no hysteresis and no frequency-dependent losses."
+      ]
+    },
+    "coupled": {
+      "type": "transformer",
+      "label": "3 — Coupled inductors (two windings)",
+      "summary": "Two coupled inductors described by $L_1$, $L_2$ and the coupling factor $k$, with series resistances $r_1$ and $r_2$. It exists only in the two-winding transformer.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\begin{bmatrix} v_1 \\\\ v_2 \\end{bmatrix} = \\begin{bmatrix} r_1 & 0 \\\\ 0 & r_2 \\end{bmatrix} \\begin{bmatrix} i_1 \\\\ i_2 \\end{bmatrix} + \\begin{bmatrix} L_1 & M \\\\ M & L_2 \\end{bmatrix} \\frac{d}{dt} \\begin{bmatrix} i_1 \\\\ i_2 \\end{bmatrix}, \\qquad M = k\\sqrt{L_1 L_2}",
+          "text": "For $k < 1$: two inductors with mutual inductance; the engine uses $\\frac{di}{dt} = \\mathcal{L}^{-1}(v - r\\,i)$ with the inductance matrix $\\mathcal{L}$. Currents enter through the dotted terminals (p1 and s1) and start at zero."
+        },
+        {
+          "tex": "k = 1: \\quad e_2 = \\sqrt{\\frac{L_2}{L_1}}\\; e_1, \\qquad e_1 = L_1\\,\\frac{di_m}{dt}, \\qquad i_1 - i_m + \\sqrt{\\frac{L_2}{L_1}}\\; i_2 = 0, \\qquad e_j = v_j - r_j\\, i_j",
+          "text": "With perfect coupling the matrix $\\mathcal{L}$ is singular; the engine uses the exact equivalence: ideal transformer of ratio $\\sqrt{L_1/L_2}$ with magnetizing $L_1$ on the primary."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Strong coupling",
+          "text": "$L_1 = 0{,}1$ H, $L_2 = 0{,}025$ H and $k = 0{,}99$: voltage ratio close to $\\sqrt{L_2/L_1} = 0{,}5$.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=50)\nT1 = transformer(p1=a, p2=0, s1=b, s2=0, level='coupled', L1=0.1, L2=0.025, k=0.99, mut=0.0495, r1=0.1, r2=0.05)\nR1 = resistor(p=b, n=0, R=10, measure='v')"
+        }
+      ],
+      "notes": [
+        "Requires L1 > 0, L2 > 0 and 0 ≤ k ≤ 1 (a negative k is rejected here; to reverse the polarity, swap the wires of one winding).",
+        "n, ll, lm and rpar do not apply at this level."
+      ]
+    },
+    "cinductor": {
+      "type": "cinductor",
+      "label": "Coupled inductors (old type)",
+      "summary": "Old type of two coupled inductors (option “Coupled inductors” of the Type menu), kept for files that already use it. It differs from level 3: it accepts initial currents and a negative $k$, has $r_{par}$ on each coil, and has no series resistance.",
+      "ports": [
+        {
+          "id": "a1, b1",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Coil 1: a1 is the dotted terminal; $v_1 = v_{a1} - v_{b1}$ and $i_1$ enter through a1.",
+          "example": "a1=a, b1=0"
+        },
+        {
+          "id": "a2, b2",
+          "kind": "electrical",
+          "var": "electrical node (potential)",
+          "unit": "V",
+          "text": "Coil 2, same convention.",
+          "example": "a2=b, b2=0"
+        }
+      ],
+      "params": {
+        "L1": {
+          "text": "Self-inductance of coil 1. Greater than 0.",
+          "example": "1e-3"
+        },
+        "L2": {
+          "text": "Self-inductance of coil 2. Greater than 0.",
+          "example": "4e-3"
+        },
+        "k": {
+          "text": "Coupling factor, $|k| < 1$ (the value 1 is rejected; a negative k reverses the direction of the coupling).",
+          "example": "0.95"
+        },
+        "i1": "Initial condition: current $i_{L1}$ of coil 1 at instant 0.",
+        "i2": "Initial condition: current $i_{L2}$ of coil 2 at instant 0.",
+        "rpar": "Resistance in parallel with each coil (the same in both); 0 = no resistance. Numerical regularization, not the wire resistance."
+      },
+      "equations": [
+        {
+          "tex": "v_1 = L_1\\,\\frac{di_{L1}}{dt} + M\\,\\frac{di_{L2}}{dt}, \\qquad v_2 = M\\,\\frac{di_{L1}}{dt} + L_2\\,\\frac{di_{L2}}{dt}, \\qquad M = k\\sqrt{L_1 L_2}",
+          "text": "$i_{Lj}(0) = i_j$. With $r_{par} > 0$, the current at the terminals is $i_j = i_{Lj} + v_j/r_{par}$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Two coupled inductors",
+          "code": "V1 = vsine(p=a, n=0, Vpk=10, f=1000)\nK1 = cinductor(a1=a, b1=0, a2=b, b2=0, L1=1e-3, L2=4e-3, k=0.95)\nR1 = resistor(p=b, n=0, R=100, measure='v')"
+        }
+      ],
+      "notes": [
+        "For new models, prefer the transformer at level 3, which has series resistances."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "level": "Model level (in the inspector, the list “Model level” at the top of the form): 1 ideal, 2 with magnetizing, leakage and losses (default), or 3 coupled inductors (only with two windings). Fields that do not apply to the chosen level are hidden and ignored.",
+      "n1": {
+        "text": "Turns of winding 1 (levels 1 and 2). Only the ratios n1 : n2 : … matter; greater than 0.",
+        "example": "2"
+      },
+      "n2": {
+        "text": "Turns of winding 2 (levels 1 and 2); greater than 0.",
+        "example": "1"
+      },
+      "r1": {
+        "text": "Series resistance of winding 1 (levels 2 and 3), in Ω; ≥ 0.",
+        "example": "0.1"
+      },
+      "r2": {
+        "text": "Series resistance of winding 2 (levels 2 and 3), in Ω; ≥ 0.",
+        "example": "0.1"
+      },
+      "ll1": {
+        "text": "Leakage inductance of winding 1 (level 2); ≥ 0. 0 = no leakage.",
+        "example": "1e-3"
+      },
+      "ll2": {
+        "text": "Leakage inductance of winding 2 (level 2); ≥ 0.",
+        "example": "1e-3"
+      },
+      "lm": {
+        "text": "Magnetizing inductance (level 2), referred to winding 1 and connected after r1 and ll1. 0 disables the magnetizing.",
+        "example": "10"
+      },
+      "rpar": {
+        "text": "Core-loss resistance (level 2), in parallel with lm; 0 disables it. It is not the wire resistance: use a high value (the default is 100 MΩ).",
+        "example": "1e5"
+      },
+      "L1": {
+        "text": "Level 3: self-inductance of winding 1 (primary, p1–p2). Greater than 0.",
+        "example": "0.1"
+      },
+      "L2": {
+        "text": "Level 3: self-inductance of winding 2 (secondary, s1–s2). Greater than 0.",
+        "example": "0.025"
+      },
+      "k": {
+        "text": "Level 3: coupling factor, $0 \\le k \\le 1$. It is the value the engine uses to compute $M$.",
+        "example": "0.99"
+      },
+      "mut": "Level 3: mutual inductance $M = k\\sqrt{L_1 L_2}$, for reference and editing only: the inspector recalculates mut when you edit L1, L2 or k, and recalculates k when you edit mut, when the fields are numbers. With expressions there is no recalculation, and the engine always uses k."
+    },
+    "notes": [
+      "Dot convention: in every winding the first terminal (p1, s1, wka, a1, a2) is the dotted one, and the current is positive when entering through it.",
+      "Magnetic coupling gives no potential reference: each isolated side needs a ground, otherwise the simulation stops with FASTSIM_MISSING_REFERENCE.",
+      "The transformer has no measure option (measure): use a voltmeter, an ammeter, or the measurement of the components connected to it.",
+      "The old ideal parameter (auto/true/false) was replaced by level; a file with ideal=true or ideal=false is rejected, with guidance to choose the level."
+    ]
+  },
+  "seeAlso": [
+    "transformer3ph",
+    "inductor",
+    "vsine"
+  ],
+  "todo": [
+    "Check in the browser that the list of variations (levels and number of windings on the same page) is clear to the student."
+  ]
+}

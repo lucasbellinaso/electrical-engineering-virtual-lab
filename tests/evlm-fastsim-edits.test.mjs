@@ -1,4 +1,4 @@
-// The rest of what the Fast Sim diagram edits, written into the .evlm text (assets/js/evlm/fastsim-sync.js, docs/evlm/PLANO.md PR 6c.2):
+// The rest of what the FastSim diagram edits, written into the .evlm text (assets/js/evlm/fastsim-sync.js, docs/evlm/PLANO.md PR 6c.2):
 // two nets joined by a wire, a junction and a net label of a stored drawing, a component of another type, a component and a submodel
 // renamed. Each becomes the lines it touches; the text read again has the connections of the diagram.
 import test from 'node:test';
@@ -7,14 +7,14 @@ import { readFileSync } from 'node:fs';
 import { createEvlmDocument, EvlmEditError } from '../assets/js/evlm/edit.js';
 import { applyDiagram } from '../assets/js/evlm/fastsim-sync.js';
 import { endpointPosition } from '../assets/js/editor/document.js';
-import { createFastsimRegistry, renameSubmodel, extractSubmodel } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry, renameSubmodel, extractSubmodel } from '../assets/js/fastsim/submodel.js';
 import { FASTSIM_MODEL_TYPES } from '../assets/js/editor/domains/fastsim.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const lines = (t) => t.split('\n');
 const diff = (before, after) => ({ gone: lines(before).filter((l) => !lines(after).includes(l)), added: lines(after).filter((l) => !lines(before).includes(l)) });
 const comp = (m, id) => m.diagram.components.find((c) => c.id === id);
-const pinAt = (m, id, pin) => endpointPosition(m.diagram, createFastsimRegistry(m.submodels ?? {}), { componentId: id, portId: pin });
+const pinAt = (m, id, pin) => endpointPosition(m.diagram, createFastSimRegistry(m.submodels ?? {}), { componentId: id, portId: pin });
 /** A wire between two pins, routed far below the drawing (only horizontal and vertical segments; a pin it crosses connects). */
 const pinWire = (m, from, to, y0 = 6000 + 20 * m.diagram.wires.length) => {
   const a = pinAt(m, ...from), b = pinAt(m, ...to);

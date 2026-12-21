@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cpl_ac1_core",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Core of the single-phase AC load/generator (internal)",
+  "summary": "Internal block created by expanding the `cpl_ac1` component: it is not placed by hand. It receives the measured voltage `v`, the angle `theta`, the amplitude `amp` and the frequency `f` (when they exist) and the external references, and computes the current `i` of the controlled source. The parameters are those of `cpl_ac1`; see its page.",
+  "ports": [
+    {
+      "id": "v",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "v=v"
+    },
+    {
+      "id": "theta",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "theta=theta"
+    },
+    {
+      "id": "amp",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "amp=amp"
+    },
+    {
+      "id": "f",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "f=f"
+    },
+    {
+      "id": "i",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "i=i"
+    }
+  ],
+  "equations": [],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Same parameters as `cpl_ac1` (the `Slim` field is 0 when there is no limit)."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "cpl_ac1"
+  ],
+  "todo": []
+}

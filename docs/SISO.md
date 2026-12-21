@@ -110,7 +110,7 @@ A ferramenta de AI Connection para o SISO ainda não foi criada; esta API é a b
 
 ### Exemplos, Nyquist/Nichols e layout (19/12/2026)
 
-- **Exemplos no topo** (botão "Exemplos", como no EEVL Scripts e no Fast Sim): dez configurações completas
+- **Exemplos no topo** (botão "Exemplos", como no EEVL Scripts e no FastSim): dez configurações completas
   (planta, controlador, requisitos e, no buck paramétrico, parâmetros), todas com malha fechada estável e
   margem de fase acima de 20° (conferido pelo teste de navegador). Substituem o seletor de planta da aba
   Planta. Link direto: `app.html?example=<id>` (por exemplo, `dc-motor-lead`).

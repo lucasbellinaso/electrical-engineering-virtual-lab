@@ -1,4 +1,4 @@
-// Workspace rows of a Fast Sim run (no DOM; used by the Worker and by the page): variables left by init and recorded
+// Workspace rows of a FastSim run (no DOM; used by the Worker and by the page): variables left by init and recorded
 // simulation signals. The runner removes generated temporaries by origin before passing the workspace here.
 
 function stats(chunks) {

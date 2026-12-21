@@ -1,0 +1,94 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "simple_c",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Simple C Function",
+  "summary": "Discrete block programmable in C, like the code of a microcontroller: you write only the function body, compile it in the inspector (the C compiler runs in the browser and generates WebAssembly) and the block executes this body once every Ts, with scalar inputs and outputs in 32-bit float.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real scalar (converted to 32-bit float)",
+      "unit": "that of the connected signal",
+      "text": "Inputs, one per pin (nin pins). In the code, input k is `xk` (x1 for u1, x2 for u2…) or the name given in “Input names”. A vector or complex signal at the input is a model compilation error.",
+      "example": "u1=erro"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "signal (output)",
+      "var": "real scalar (32-bit float returned as real)",
+      "unit": "the one the code computes",
+      "text": "Outputs, one per pin (nout pins). In the code, output k is `yk` or the name given in “Output names”. The value is held between samples.",
+      "example": "y1=duty"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Sampling period in seconds: the body runs at the instants $k\\,T_s$. It must be finite and greater than zero and, in fixed step, an integer multiple of dt. The Inherit box, to the right of the field, uses the period of the upstream block: the field now shows the inherited Ts, read-only, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs of different periods, the smallest one applies.",
+        "example": "1e-4"
+      },
+      "nin": "Number of scalar inputs (pins u1…un), from 1 to 16. Changing it requires compiling again.",
+      "nout": "Number of scalar outputs (pins y1…ym), from 1 to 16. Changing it requires compiling again.",
+      "inNames": {
+        "text": "“Input names”: comma-separated list, in pin order, that replaces the aliases x1, x2… with proper names, also written beside the pins. An empty item keeps the default alias. The name must be a valid C identifier, must not be a C keyword, must not start with «__», must not repeat another name, and must not use another pin's alias (such as x2 in place of x1). Changing it requires compiling again.",
+        "example": "erro, ref"
+      },
+      "outNames": {
+        "text": "“Output names”: as “Input names”, for y1, y2…; it cannot repeat an input name.",
+        "example": "duty"
+      },
+      "cSource": {
+        "text": "“C code”: the body of the function called at each sample, edited with C syntax highlighting (button “Enlarge editor” opens a larger window). It may declare variables `static` (memory between samples) and local ones. After editing, use “Compile”: the compiled code is stored in the block, and the simulation refuses a block whose code or number of ports has changed since the last compilation.",
+        "example": "static float s = 0.0f; s += x1; y1 = s;"
+      },
+      "cWasm": "Compiled code (WebAssembly in base64), written by button “Compile”; it does not appear in the inspector.",
+      "cStamp": "Signature of the code and ports used in the last compilation (it does not appear in the inspector). If the code, nin, nout or the names change, the signature no longer matches and the simulation asks for a new compilation.",
+      "cols": "Width of the box in the drawing, in cells of 20 px (5 to 20); drawing only.",
+      "rows": "Height of the box in the drawing, in cells of 20 px (2 to 24); drawing only."
+    },
+    "equations": [
+      {
+        "tex": "x_i[k] = \\operatorname{fl}_{32}\\big(u_i(k\\,T_s)\\big), \\quad i = 1, \\dots, n",
+        "text": "At each sampling instant $t_k = k\\,T_s$ the step inputs are rounded to 32-bit float ($\\operatorname{fl}_{32}$, about 7 significant digits) and written to `in[0]`, `in[1]`…, which the code sees as x1, x2…"
+      },
+      {
+        "tex": "\\big(y[k],\\ m_{k+1}\\big) = \\text{corpo}\\big(x[k],\\ m_k\\big), \\qquad y(t) = y[k] \\ \\text{ para } t_k \\le t < t_{k+1}",
+        "text": "The body runs once per sample. $m$ is the block's memory: the variables `static` and also the output vector, which keeps the last value if the code does not write it. The output is held between samples (ZOH). The output of sample $k$ already uses the inputs of the same sample (direct feedthrough)."
+      },
+      {
+        "tex": "m_0 = \\text{valores iniciais das variáveis static}",
+        "text": "Each instance has its own memory, created anew at the start of each simulation: two copies of the block with the same code do not share `static`, and a new simulation starts from zero."
+      }
+    ],
+    "notes": [
+      "How it works internally: the editor wraps the body in a C function with `static float in[n], out[m]` and the `#define` of the aliases (x1 = in[0], y1 = out[0]…), compiles it with WCC (C compiler in WebAssembly, in a Worker) and stores the binary in the block. In the simulation, each block instantiates its WebAssembly module, with no access to anything outside its own memory.",
+      "Compilation errors appear in a window and in the console, with the line number of the code written in the block.",
+      "The code receives no model parameters nor the time: constants such as gains and Ts itself must be written in the code (for example `const float Ts = 1e-4f;`). For controllers with editable gains, use the Script block.",
+      "The WCC C library is reduced: some floating-point math functions are missing, such as `sinf` and `sqrtf`. WCC does not implement all features of the C language.",
+      "Scalars only: use demux before and mux after to work with vectors.",
+      "The block has direct feedthrough: a closed loop made only of blocks without delay, passing through it, gives an algebraic loop error. Break the loop with delay, zoh, integrator or through the physical network.",
+      "With switching events enabled, the sampling instants may not coincide with the integration grid.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Accumulator with proper names",
+      "text": "Two inputs renamed to `erro` and `ref`; the code `static float s = 0.0f; s += erro; y1 = s;` adds the error every 100 µs. Before simulating, open the block in the inspector and use “Compile”.",
+      "code": "K1 = constant(y=e, value=0.5)\nK2 = constant(y=r, value=1)\nC1 = simple_c(u1=e, u2=r, y1=u, nin=2, nout=1, Ts=1e-4, inNames='erro, ref', cSource='static float s = 0.0f; s += erro; y1 = s;')\nP1 = probe(u=u, name='u')"
+    }
+  ],
+  "seeAlso": [
+    "script",
+    "zoh",
+    "nlss"
+  ],
+  "todo": [
+    "Confirm which math.h functions (double versions, such as sin and sqrt) are in the WCC sysroot.",
+    "Confirm the behavior with switching events enabled (independent clocks): the sentence comes from docs/FAST-SIM.md."
+  ]
+}

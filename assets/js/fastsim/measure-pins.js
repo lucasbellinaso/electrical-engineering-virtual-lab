@@ -1,4 +1,4 @@
-// Pinos e saídas dos medidores da categoria "Medidas elétricas" do Fast Sim (power_meter, e depois power_split e harmonic_meter).
+// Pinos e saídas dos medidores da categoria "Medidas elétricas" do FastSim (power_meter, e depois power_split e harmonic_meter).
 // Módulo puro, sem DOM: o descritor do editor (editor/domains/fastsim.js) e o bloco do motor (blocks.js) usam a MESMA lista de saídas,
 // para que os pinos desenhados e as larguras do motor nunca divirjam. docs/FAST-SIM.md, seção "Medidas elétricas".
 

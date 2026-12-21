@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "compare",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Comparator",
+  "summary": "Compares two inputs and gives 1 when the relation chosen in «op» is true and 0 when it is false. It has no state and no hysteresis; with switching events enabled, the crossing instant is computed within the step.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "signal (input)",
+      "var": "real scalar or vector (width N)",
+      "unit": "that of the connected signal",
+      "text": "First input. With vectors the comparison is element by element; a scalar input is used for all elements of the other (broadcast). A complex signal is a compile error.",
+      "example": "a=v"
+    },
+    {
+      "id": "b",
+      "kind": "signal (input)",
+      "var": "real scalar or vector (width N)",
+      "unit": "same as a",
+      "text": "Second input: usually the threshold or the reference (for example a constant or a carrier).",
+      "example": "b=vref"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "logical 0/1 (bool), width equal to the largest of the inputs",
+      "unit": "dimensionless",
+      "text": "1 when $a \\;\\mathrm{op}\\; b$ is true, 0 when it is false. It can drive the gate of a switch, a latch, a logic block or the dead time.",
+      "example": "y=q"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "op": {
+        "text": "Tested relation: «>» ($a > b$), «<» ($a < b$), «>=» ($a \\ge b$) or «<=» ($a \\le b$). On the symbol, the + sign marks the input that must be the larger one (a in > and >=; b in < and <=). The difference between > and >= appears only at exact equality.",
+        "example": ">="
+      }
+    },
+    "equations": [
+      {
+        "tex": "y_i = \\begin{cases} 1, & a_i \\;\\mathrm{op}\\; b_i \\\\ 0, & \\text{caso contrário} \\end{cases} \\qquad \\mathrm{op} \\in \\{>,\\ <,\\ \\ge,\\ \\le\\}",
+        "text": "Evaluated at each simulation step, with no memory of the previous step. With «>» the equality $a = b$ gives 0; with «>=» it gives 1. The index $i$ runs over the elements; a scalar input applies to all of them."
+      },
+      {
+        "tex": "d(\\tau) = a(\\tau) - b(\\tau), \\qquad \\tau^{*} = \\tau_j + (\\tau_{j+1} - \\tau_j)\\,\\frac{d_j}{d_j - d_{j+1}}",
+        "text": "With switching events (simulation clock: “Source, PWM and clock events”, `switchingEvents`): when the result changes between two samples $\\tau_j$ and $\\tau_{j+1}$ of the step, the crossing instant $\\tau^{*}$ is the root of the linear interpolation of $d = a - b$ between them. If $d_j = d_{j+1}$ (jump), it takes the value $\\tau_{j+1}$. The internal samples of the step come from the advance evaluation of the stateless blocks that feed the block (sources, carrier, gain, sum, saturation, mux…); signals of integrators and transfer functions are extrapolated linearly; signals of sampled blocks (script with Ts, zoh, dtf), of relay, backlash, rate limiter and sensors remain constant over the step."
+      }
+    ],
+    "notes": [
+      "Without switching events the output changes only on the dt grid: the crossing is seen in the first step after it (error of up to one step). To drive switches use a dt much smaller than the switching period, or enable the events.",
+      "The exact instant only reaches switches whose gate can be traced back to this comparator, directly or through not, logic, latch, deadtime, mux, demux and datatype. The recorded signal y is still sampled on the dt grid.",
+      "There is no hysteresis: with noise or ripple near the threshold the output may switch at every step. For hysteresis use the relay (Nonlinearity → relay, on and off thresholds) or two comparators with a latch.",
+      "Stateless block: if both inputs are discrete signals of the same rate, the output is also discrete (inherits Ts and offset); with a continuous input, the output is continuous.",
+      "The output is of type bool (0 or 1). The latch and the dead time consider an input ≥ 0.5 true; the logic block, an input ≠ 0."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Threshold detector",
+      "text": "The output q is 1 while the sine wave is above 0.5 (about one third of each period).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=lim, value=0.5)\nCMP1 = compare(a=v, b=lim, y=q, op='>')\nP1 = probe(u=q, name='q')"
+    },
+    {
+      "title": "PWM with comparator and sawtooth",
+      "text": "The constant duty cycle 0.3 compared with a sawtooth from 0 to 1 turns the switch on for 30 % of each 100 µs period. With switching events enabled, the turn-off edge falls at the exact instant.",
+      "code": "K1 = constant(y=d, value=0.3)\nC1 = carrier(y=c, f=10e3, min=0, max=1, duty=1)\nCMP1 = compare(a=d, b=c, y=g, op='>')\nV1 = vdc(p=a, n=0, V=12)\nSW1 = switch(p=a, n=b, g=g)\nR1 = resistor(p=b, n=0, R=10)"
+    }
+  ],
+  "seeAlso": [
+    "pwm",
+    "latch",
+    "logic",
+    "not",
+    "relay",
+    "deadtime"
+  ],
+  "todo": []
+}

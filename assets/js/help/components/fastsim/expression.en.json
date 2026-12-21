@@ -1,0 +1,154 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "expression",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Equation",
+  "summary": "Computes one or more outputs from the inputs and time, with equations written as in EEVL Scripts: $y_k = f_k(x_1, \\dots, x_N, t)$, one line per output. Used for algebraic functions that have no block of their own (power $v\\,i$, normalizations, simple control laws).",
+  "ports": [
+    {
+      "id": "u1, u2, …, uN",
+      "kind": "signal (input)",
+      "var": "real or complex; scalar or vector (reaches the equation as a column)",
+      "unit": "that of the connected signals",
+      "text": "Inputs, called x1, x2, …, xN in the equations (u1 is x1). A scalar arrives as a number; a vector of width $w$ arrives as a column vector $w\\times 1$.",
+      "example": "u1=v, u2=i"
+    },
+    {
+      "id": "y1, y2, …, yM",
+      "kind": "signal (output)",
+      "var": "real or complex; scalar or vector (width and type discovered before simulation)",
+      "unit": "that which the equation produces",
+      "text": "Value of each equation. The width and type of each output are discovered in a test call before simulation, with all inputs equal to 0; they cannot change afterwards (error “output changed width”).",
+      "example": "y1=p"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_k(t) = f_k\\big(x_1(t), \\dots, x_N(t),\\ t\\big), \\qquad k = 1, \\dots, M",
+      "text": "Stateless: each output is a function of the inputs at the same instant, of $t$ (in seconds) and of constants. With `Ts` > 0, the equation is computed only at $t_n = n\\,T_s$ and the output is held until $t_{n+1}$."
+    },
+    {
+      "tex": "\\text{ex.: } p = x_1\\,x_2, \\qquad y = (x_1 > 0)\\,.\\!*\\,x_1, \\qquad \\theta = \\operatorname{atan2}(x_2, x_1)",
+      "text": "Comparisons give 0 or 1 and can be multiplied (ideal rectifier in the 2nd example). There is no `if` in a line: use these masks, `min`, `max`, `abs`, `sign`, `mod`."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "nin": {
+        "text": "Number of inputs $N$, from 1 to 16. The pins are u1…uN and, in the equations, the inputs are named x1…xN.",
+        "example": "2"
+      },
+      "nout": {
+        "text": "Number of outputs $M$, from 1 to 16: one equation per output (`expr`, `expr2`, …). The pins are y1…yM.",
+        "example": "1"
+      },
+      "expr": {
+        "text": "Equation of output y1: only the right-hand side, on one line, in EEVL Scripts syntax. It may use x1…xN, `t`, constants (`pi`, `Inf`, `NaN`, `eps`, `i`, `j`, `true`, `false`), variables and model constants, submodel parameters and functions. With vectors use the element-wise operations `.*`, `./`, `.^`.",
+        "example": "x1.*x2/Vbase"
+      },
+      "expr2": {
+        "text": "Equation of output y2 (appears when `nout` ≥ 2). Same rules as `expr`.",
+        "example": "x1*x2"
+      },
+      "expr3": {
+        "text": "Equation of output y3 (appears when `nout` ≥ 3). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr4": {
+        "text": "Equation of output y4 (appears when `nout` ≥ 4). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr5": {
+        "text": "Equation of output y5 (appears when `nout` ≥ 5). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr6": {
+        "text": "Equation of output y6 (appears when `nout` ≥ 6). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr7": {
+        "text": "Equation of output y7 (appears when `nout` ≥ 7). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr8": {
+        "text": "Equation of output y8 (appears when `nout` ≥ 8). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr9": {
+        "text": "Equation of output y9 (appears when `nout` ≥ 9). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr10": {
+        "text": "Equation of output y10 (appears when `nout` ≥ 10). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr11": {
+        "text": "Equation of output y11 (appears when `nout` ≥ 11). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr12": {
+        "text": "Equation of output y12 (appears when `nout` ≥ 12). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr13": {
+        "text": "Equation of output y13 (appears when `nout` ≥ 13). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr14": {
+        "text": "Equation of output y14 (appears when `nout` ≥ 14). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr15": {
+        "text": "Equation of output y15 (appears when `nout` ≥ 15). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "expr16": {
+        "text": "Equation of output y16 (appears when `nout` ≥ 16). Same rules as `expr`.",
+        "example": "x1"
+      },
+      "Ts": {
+        "text": "0 (default) = computes at every simulation step (continuous output). > 0 = computes only at the instants $n\\,T_s$ and holds the output (discrete signal), like a digital controller; integer multiple of the step (events off). The Inherit box, to the right of the field, uses the period of the previous block: the field now shows, read-only, the inherited Ts, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs of different periods, the smallest applies. Inherit always makes the block discrete, never continuous.",
+        "example": "1e-4"
+      },
+      "offset": "Instant of the first sample, in [0, `Ts`) and a multiple of the step (events off). Does not appear in the inspector (only `zoh` and `sampler` show the field); models that already have it simulate the same way. Default 0; only applies with `Ts` > 0.",
+      "cols": "Width of the box in the drawing, in cells of 20 px (5 to 20); drawing only, to fit the text.",
+      "rows": "Height of the box in the drawing, in cells of 20 px (2 to 24); drawing only."
+    },
+    "equations": [],
+    "notes": [
+      "Always with direct feedthrough, even with `Ts` > 0: an equation inside a loop made only of blocks without delay gives an algebraic loop; put a `delay`, `zoh`, integrator or strictly proper `tf` in the loop.",
+      "Writing rules (compilation error with the block id): a single line; no `=` and no `;` outside brackets; x_k with k ≤ nin; one output cannot use another (write y2 with the inputs, not with y1). Script compiler errors show the output number.",
+      "Names that are not inputs (for example `Vbase`, `Kp`) are read from the initialization script, the model constants or the subcircuit parameters, evaluated in the block's scope before the simulation: changing the variable during the simulation does not change the equation.",
+      "You may call the functions of the EEVL Scripts library (sin, cos, exp, log, sqrt, abs, atan2, mod, min, max, floor, sum…) and the model's functions; there is no `eval`: the equation is compiled as a script block.",
+      "The test call uses inputs 0; if the equation fails at 0 (e.g. `sqrt(x1 - 1)` with an error), the engine tries NaN and then 1 to determine the widths.",
+      "With `Ts` = 0 the output is continuous (a discrete input generates an implicit D/A warning); with `Ts` > 0 the output is discrete.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Instantaneous power and rectification",
+      "text": "With $v = 2\\,\\mathrm{sen}(2\\pi 50 t)$: $p = v^2/10$ (power in a 10 Ω resistor) and a half-wave rectified signal with a 1 kHz ripple added (use of `t`).",
+      "code": "S1 = sine(y=v, amp=2, f=50)\nEQ1 = expression(u1=v, y1=p, y2=r, nin=1, nout=2, expr='x1.^2/10', expr2='(x1 > 0).*x1 + 0.1*sin(2*pi*1e3*t)')\nP1 = probe(u=p, name='p')\nP2 = probe(u=r, name='r')"
+    },
+    {
+      "title": "Two inputs",
+      "text": "Power $p = v\\,i$ of two signals.",
+      "code": "S1 = sine(y=v, amp=10, f=50)\nS2 = sine(y=i, amp=2, f=50, phase=-30)\nEQ1 = expression(u1=v, u2=i, y1=p, nin=2, expr='x1*x2')\nP1 = probe(u=p, name='p')"
+    }
+  ],
+  "seeAlso": [
+    "mathfn",
+    "gain",
+    "product",
+    "divide",
+    "script",
+    "simple_c"
+  ],
+  "todo": [
+    "Confirm the complete list of EEVL Scripts library functions that can be called in an equation (tested here: max, min, abs, mod, atan2, sqrt, exp, log, floor, sin, sum)."
+  ]
+}

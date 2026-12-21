@@ -1,0 +1,235 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "igbt",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "IGBT",
+  "summary": "Interruptor comandado por una señal en la puerta, con diodo antiparalelo opcional. En el nivel 2 calcula pérdidas de conducción y de conmutación y calienta una unión térmica, con parámetros que pueden variar con la temperatura.",
+  "selector": {
+    "kind": "param",
+    "key": "level",
+    "note": "Parámetro «Nivel del modelo» (1 · Ideal o 2 · Básico)."
+  },
+  "ports": [
+    {
+      "id": "c",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Colector. La tensión del interruptor es $v_{CE} = v_c - v_e$ y la corriente $i_C$ es positiva del colector al emisor (por el IGBT); $i_C < 0$ es corriente del emisor al colector, por el diodo antiparalelo (o por el canal, con la puerta encendida).",
+      "example": "c=dc"
+    },
+    {
+      "id": "e",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Emisor.",
+      "example": "e=sw"
+    },
+    {
+      "id": "g",
+      "kind": "señal (entrada)",
+      "var": "real escalar (ancho 1), leído como lógico: encendido si > 0.5",
+      "unit": "adimensional",
+      "text": "Comando de la puerta: el IGBT conduce cuando $g > 0{,}5$. Es una señal de control, no una tensión de puerta: no hay umbral $V_{th}$, carga de puerta ni efecto Miller. Una señal vectorial se rechaza (use demux o la selección de un elemento).",
+      "example": "g=g1 (salida de un PWM, 0 o 1)"
+    },
+    {
+      "id": "j",
+      "kind": "térmica",
+      "var": "nodo térmico (temperatura)",
+      "unit": "°C (el flujo de calor que sale por el pin es en W)",
+      "text": "Pin térmico: el nodo de la carcasa del componente. Aparece con «Térmica» = «con pin» (por defecto); con «por etiqueta» el mismo nodo es la red térmica escrita en «Red térmica»; con «sin dinámica térmica» no existe. La pérdida media entra en la unión y llega a este nodo a través de $R_{th,jc}$.",
+      "example": "j=hs (conectado a un disipador)"
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "igbt",
+      "label": "Nivel 1 · Ideal",
+      "summary": "Interruptor ideal comandado por la puerta, con diodo antiparalelo ideal. El motor usa internamente $R_{on} = 1\\,\\mu\\Omega$, $R_{off} = 1\\,\\text{G}\\Omega$, $V_f = 0$ y pérdidas nulas ($V_{ce0}$, $r_{ce}$, $r_f$ y las energías valen 0); los campos del nivel 2 quedan ocultos.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "i_C = \\begin{cases} v_{CE}/R_{on}, & g > 0{,}5 \\\\ v_{CE}/R_{on}, & g \\le 0{,}5,\\ \\text{diodo conduzindo} \\\\ v_{CE}/R_{off}, & g \\le 0{,}5,\\ \\text{diodo bloqueado} \\end{cases} \\qquad R_{on} = 10^{-6}\\,\\Omega,\\ R_{off} = 10^{9}\\,\\Omega",
+          "text": "Con la puerta encendida el canal conduce del colector al emisor; la corriente inversa, del emisor al colector, pasa siempre por el diodo antiparalelo (ideal, $V_f = 0$), con la puerta encendida o apagada."
+        }
+      ],
+      "notes": [
+        "En el nivel 1, «Térmica» solo decide si aparece el pin j: las pérdidas son cero, así que la unión queda a la temperatura de la carcasa. Las opciones de medir pérdidas y Tj solo aparecen en el nivel 2."
+      ]
+    },
+    "basic": {
+      "type": "igbt",
+      "label": "Nivel 2 · Básico",
+      "summary": "Interruptor con resistencias de conducción y de bloqueo, diodo antiparalelo con caída $V_f$, pérdidas de conducción y de conmutación, unión térmica y valores a dos temperaturas.",
+      "params": {
+        "Ron": {
+          "text": "Resistencia del canal con la puerta encendida, usada por la red solo del colector al emisor, y también la resistencia del diodo antiparalelo cuando conduce. No entra en las pérdidas, que usan Vce0, rce y rf. Con T2 rellenado, varía en la misma proporción que rce.",
+          "example": "1e-3"
+        },
+        "Roff": {
+          "text": "Resistencia de bloqueo (puerta apagada y diodo bloqueado).",
+          "example": "1e7"
+        },
+        "Vce0": {
+          "text": "Tensión de rodilla del IGBT en conducción, solo en el cálculo de pérdidas ($i_C\\,(V_{ce0} + r_{ce} i_C)$). La red no tiene esta caída.",
+          "example": "1"
+        },
+        "rce": {
+          "text": "Resistencia de conducción del IGBT en las pérdidas (pendiente de la curva $v_{CE}(i_C)$ de la hoja de datos).",
+          "example": "8e-3"
+        },
+        "Vf": {
+          "text": "Caída directa del diodo antiparalelo: entra en la red (el diodo conduce cuando $v_{EC} > V_f$) y en las pérdidas. Solo con diodo.",
+          "example": "1"
+        },
+        "rf": {
+          "text": "Resistencia de conducción del diodo antiparalelo en las pérdidas ($|i_C|(V_f + r_f |i_C|)$). En la red el diodo usa Ron. Solo con diodo.",
+          "example": "5e-3"
+        },
+        "Eon": {
+          "text": "Energía de encendido por conmutación, a Vref e Iref (valor en T1).",
+          "example": "2.5e-3"
+        },
+        "Eoff": {
+          "text": "Energía de apagado por conmutación, a Vref e Iref (valor en T1).",
+          "example": "1.5e-3"
+        },
+        "Err": {
+          "text": "Energía de recuperación inversa del diodo antiparalelo, a Vref e Iref (valor en T1). Solo con diodo.",
+          "example": "1e-3"
+        },
+        "Vref": {
+          "text": "Tensión de referencia de las energías (tensión del ensayo de conmutación de la hoja de datos).",
+          "example": "600"
+        },
+        "Iref": {
+          "text": "Corriente de referencia de las energías.",
+          "example": "50"
+        },
+        "Rth_jc": {
+          "text": "Resistencia térmica unión-carcasa, entre la unión y el pin j. Con 0 la unión es el propio pin j. Solo con la térmica activada.",
+          "example": "0.3"
+        },
+        "Cth_j": {
+          "text": "Capacitancia térmica de la unión, conectada desde la unión a la referencia térmica. Con 0 (por defecto) la unión responde de inmediato a la pérdida media, $T_j = T_c + R_{th,jc} P$. Solo con la térmica activada.",
+          "example": "0.05"
+        },
+        "Tj0": {
+          "text": "Temperatura inicial de la unión (tensión inicial de $C_{th,j}$); solo tiene efecto con $C_{th,j} > 0$. Solo con la térmica activada.",
+          "example": "25"
+        },
+        "measureP": "«Medir pérdidas»: registra la pérdida media (conducción + conmutación) de cada paso térmico como la serie `<id>.Ploss` (en el script de salida, `<id>_Ploss`, en W). Desactivado por defecto; el cálculo térmico es el mismo sin él.",
+        "measureTj": "«Medir temperatura de unión»: registra la serie `<id>.Tj` (en el script de salida, `<id>_Tj`, en °C). Desactivada por defecto.",
+        "T1": {
+          "text": "Temperatura a la que valen los parámetros de conducción y de conmutación (Vce0, rce, Vf, rf, Eon, Eoff, Err). Solo con la térmica activada.",
+          "example": "25"
+        },
+        "T2": {
+          "text": "Segunda temperatura (texto). Vacío = sin variación con la temperatura. Con un número distinto de T1, los valores `_2` valen en T2 y el motor interpola en línea recta. T2 igual a T1 o no numérico es un error.",
+          "example": "125"
+        },
+        "Vce0_2": {
+          "text": "Vce0 en T2.",
+          "example": "0.9"
+        },
+        "rce_2": {
+          "text": "rce en T2. La razón rce_2/rce también escala el Ron de la red.",
+          "example": "12e-3"
+        },
+        "Vf_2": {
+          "text": "Vf del diodo en T2 (cambia la red y las pérdidas). Solo con diodo.",
+          "example": "0.9"
+        },
+        "rf_2": {
+          "text": "rf del diodo en T2 (solo pérdidas). Solo con diodo.",
+          "example": "8e-3"
+        },
+        "Eon_2": {
+          "text": "Eon en T2.",
+          "example": "3.5e-3"
+        },
+        "Eoff_2": {
+          "text": "Eoff en T2.",
+          "example": "2.2e-3"
+        },
+        "Err_2": {
+          "text": "Err en T2. Solo con diodo.",
+          "example": "1.6e-3"
+        },
+        "bOn": {
+          "text": "Exponente de la corriente en Eon: $E = E_{on}(|v|/V_{ref})(|i|/I_{ref})^{b_{on}}$. 1 (por defecto) = proporcional a la corriente.",
+          "example": "1.2"
+        },
+        "bOff": {
+          "text": "Exponente de la corriente en Eoff.",
+          "example": "1"
+        },
+        "bRr": {
+          "text": "Exponente de la corriente en Err. Solo con diodo.",
+          "example": "0.6"
+        }
+      },
+      "equations": [
+        {
+          "tex": "i_C = \\begin{cases} \\dfrac{v_{CE}}{R_{on}}, & g > 0{,}5 \\\\[6pt] \\dfrac{v_{CE} + V_f}{R_{on}}, & g \\le 0{,}5,\\ \\text{diodo conduzindo} \\\\[6pt] \\dfrac{v_{CE}}{R_{off}}, & g \\le 0{,}5,\\ \\text{diodo bloqueado} \\end{cases}",
+          "text": "Red (elemento IGBTD): con la puerta encendida, un canal unidireccional (diodo ideal en serie con $R_{on}$) que conduce solo del colector al emisor; en paralelo, en los dos estados de la puerta, un diodo antiparalelo (del emisor al colector) con caída $V_f$ y resistencia $R_{on}$, o $R_{off}$ bloqueado. El diodo sigue las reglas del diodo: se enciende cuando $v_{EC} > V_f$ y se apaga cuando su corriente $-i_C$ se vuelve negativa, con la verificación al inicio y al final de cada paso. Sin diodo (dibujo «sin diodo»), un diodo ideal en serie con el colector ($V_f = 0$, 1 µΩ) bloquea la corriente del emisor al colector."
+        },
+        {
+          "tex": "P_{cond}(i_C) = \\begin{cases} i_C\\,(V_{ce0} + r_{ce}\\,i_C), & i_C \\ge 0 \\\\ r_{ce}\\,i_C^2, & i_C < 0,\\ g > 0{,}5 \\\\ |i_C|\\,(V_f + r_f\\,|i_C|), & i_C < 0,\\ g \\le 0{,}5 \\end{cases}",
+          "text": "Pérdida de conducción instantánea. Con la puerta encendida y $i_C < 0$, la red conduce por el canal, así que la pérdida se cuenta como $r_{ce} i_C^2$ (un IGBT real no conduciría así; modelar eso exigiría tres regiones por elemento). En modo normal la pérdida es el valor al final del paso por $\\Delta t$; en modo de eventos, la regla del trapecio en cada tramo."
+        },
+        {
+          "tex": "E_{on} \\leftarrow E_{on}\\,\\frac{|v_{CE}^{-}|}{V_{ref}}\\left(\\frac{|i_C^{+}|}{I_{ref}}\\right)^{b_{on}}, \\qquad E_{off} \\leftarrow E_{off}\\,\\frac{|v_{CE}^{+}|}{V_{ref}}\\left(\\frac{|i_C^{-}|}{I_{ref}}\\right)^{b_{off}}, \\qquad E_{rr} \\leftarrow E_{rr}\\,\\frac{|v_{CE}^{+}|}{V_{ref}}\\left(\\frac{|i_C^{-}|}{I_{ref}}\\right)^{b_{rr}}",
+          "text": "Energías de conmutación, sumadas una vez por evento ($^{-}$ = antes, $^{+}$ = después). Encendido: la puerta pasa de 0 a 1 con $i_C^{+} > 0$, usando la tensión bloqueada antes. Apagado: la puerta pasa de 1 a 0 con $i_C^{-} > 0$, usando la tensión después. Recuperación: puerta apagada, el diodo conducía ($i_C^{-} < 0$) y la corriente subió por encima de $-10^{-6} I_{ref}$. La conmutación en sí es instantánea: las energías solo entran en las pérdidas, no cambian las formas de onda."
+        },
+        {
+          "tex": "P = \\frac{1}{T_{th}}\\left(\\int_{T_{th}} P_{cond}\\,dt + \\sum E\\right), \\qquad C_{th,j}\\,\\frac{dT_j}{dt} = P - \\frac{T_j - T_c}{R_{th,jc}}",
+          "text": "La pérdida media de cada paso térmico ($T_{th}$ = decimación térmica × $\\Delta t$, por defecto 1000 pasos) es una fuente de calor en la unión; $T_c$ es la temperatura del pin j, y $C_{th,j}$ va a la referencia térmica (0 °C), con $T_j(0) = T_{j0}$."
+        },
+        {
+          "tex": "x(T_j) = x_1 + \\frac{x_2 - x_1}{T_2 - T_1}\\,(T_j - T_1), \\qquad x \\in \\{V_{ce0},\\ r_{ce},\\ V_f,\\ r_f,\\ E_{on},\\ E_{off},\\ E_{rr}\\}",
+          "text": "Valores a dos temperaturas, interpolados y extrapolados en línea recta, con mínimo cero (resistencias de al menos 10 % del valor en T1). El Ron de la red se escala por la razón $r_{ce}(T_j)/r_{ce}$ y el Vf de la red por $V_f(T_j)/V_f$, ambos cuantizados en escalones de 1 % y actualizados solo en los pasos térmicos (retardo de un paso térmico). Vce0, rf y las energías solo cambian las pérdidas."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Chopper buck con IGBT y disipador",
+          "text": "PWM de 10 kHz y 50 %, diodo de rueda libre y carga RL. El pin j va a un disipador a 40 °C; con T2 = 125 °C la caída y la resistencia aumentan con Tj. Las series `Q1_Ploss` y `Q1_Tj` quedan en el Workspace.",
+          "code": "V1 = vdc(p=a, n=0, V=400)\nS1 = pulse(y=g, f=10e3, duty=0.5)\nQ1 = igbt(c=a, e=sw, g=g, thermal='pin', j=hs, measureP=true, measureTj=true, T2='125', Vce0_2=1.1, rce_2=12e-3)\nD1 = diode(a=0, k=sw)\nL1 = inductor(p=sw, n=o, L=1e-3)\nR1 = resistor(p=o, n=0, R=5)\nHS1 = heatsink(p=hs, Rth=0.5, Cth=200, Tamb=40)"
+        }
+      ],
+      "notes": [
+        "Sin capacitancias, efecto Miller, cola de corriente ni límites de di/dt y dv/dt: la conmutación es ideal y las energías son solo contabilidad de pérdidas.",
+        "La red disipa $R_{on} i^2$, que en general difiere de la pérdida calculada con Vce0 y rce: lo que vale para la térmica y para Ploss es la pérdida calculada.",
+        "Los coeficientes antiguos de temperatura (alphaR, kVce0, kVf, alphaE, Tref) siguen valiendo en archivos guardados, pero no aparecen en el inspector; use T1/T2.",
+        "Un archivo `eevl-fastsim-component` (kind igbt) en la carpeta del proyecto rellena los parámetros del nivel 2 mediante el botón «Buscar en la carpeta»."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "level": "Nivel del modelo: 1 = ideal (sin caída, sin resistencia, sin pérdidas), 2 = básico.",
+      "analysisSwitch": "«Registrar el comando del interruptor»: registra el comando efectivamente aplicado (0/1) en los instantes en que cambia, como `analysis_<id>_switch`, con los instantes en `analysis_<id>_switch_t`, para los análisis por período. Requiere «Eventos de fuentes, PWM y relojes» activado; si no, la compilación se detiene con error.",
+      "thermal": "Conexión térmica: «con pin térmico» (por defecto; pin j en el símbolo), «por etiqueta» (sin pin; la unión se conecta a la red térmica escrita en «Red térmica») o «sin dinámica térmica» (sin pérdidas térmicas ni Tj; los campos térmicos desaparecen).",
+      "thermalNet": {
+        "text": "Nombre de la red térmica, como una etiqueta de cable. Solo aparece con «por etiqueta»; vacío deja el IGBT sin térmica.",
+        "example": "Tcase"
+      },
+      "symbolStyle": "Dibujo «con diodo» (por defecto: el diodo antiparalelo conduce y disipa) o «sin diodo». Sin diodo el símbolo no lo dibuja, un diodo ideal en serie bloquea la corriente del emisor al colector y desaparecen los campos del diodo (Vf, rf, Err, Vf_2, rf_2, Err_2, bRr)."
+    },
+    "notes": [
+      "El comando se lee una vez por paso (o en el instante del evento, con eventos de fuentes, PWM o relojes): la conmutación se cuantiza en el paso $\\Delta t$ sin eventos.",
+      "Un comando exactamente igual a 0.5 cuenta como apagado."
+    ]
+  },
+  "seeAlso": [
+    "mosfet",
+    "diode",
+    "switch"
+  ],
+  "todo": []
+}

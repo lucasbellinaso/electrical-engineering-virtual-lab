@@ -54,6 +54,35 @@
 //     Tipos desconhecidos: `<function>` etc.
 
 import { isMatrix } from './value.js';
+
+// ---- células: uma grade com o resumo de cada posição ({[1]}, {'abc'}, {2×3 double}) -------------------------------------------
+const CELL_MAX_ROWS = 50, CELL_MAX_COLS = 12;
+const shortNumber = (x) => (Number.isInteger(x) ? String(x) : Number.isFinite(x) ? String(Number(x.toPrecision(5))) : x > 0 ? 'Inf' : x < 0 ? '-Inf' : 'NaN');
+function cellClass(v) {
+  if (typeof v === 'string') return 'char';
+  if (typeof v === 'boolean') return 'logical';
+  if (isMatrix(v)) return v.logical ? 'logical' : 'double';
+  return v?.type === 'function' ? 'function_handle' : v?.type ?? typeof v;
+}
+export function cellItem(v) {
+  if (typeof v === 'string') return v.length <= 40 && !v.includes('\n') ? `{'${v}'}` : `{1×${v.length} char}`;
+  if (typeof v === 'number') return `{[${shortNumber(v)}]}`;
+  if (typeof v === 'boolean') return `{[${v ? 1 : 0}]}`;
+  if (isMatrix(v) && !v.im && v.rows === 1 && v.cols >= 1 && v.cols <= 6) return `{[${Array.from(v.re, shortNumber).join(' ')}]}`;
+  if (isMatrix(v) && v.im && v.rows * v.cols === 1) return `{[${shortNumber(v.re[0])}${v.im[0] < 0 ? '-' : '+'}${shortNumber(Math.abs(v.im[0]))}i]}`;
+  const r = v?.rows ?? 1, c = v?.cols ?? 1;
+  return `{${r}×${c} ${cellClass(v)}}`;
+}
+function cellBody(c) {
+  if (c.rows * c.cols === 0) return `  ${c.rows}×${c.cols} cell`;
+  const rows = Math.min(c.rows, CELL_MAX_ROWS), cols = Math.min(c.cols, CELL_MAX_COLS);
+  const grid = Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => cellItem(c.items[j * c.rows + i])));
+  const width = Array.from({ length: cols }, (_, j) => Math.max(...grid.map((r) => r[j].length)));
+  const lines = grid.map((r) => '    ' + r.map((t, j) => t.padEnd(width[j])).join('    ').trimEnd());
+  if (c.cols > cols) lines[0] += '    …';
+  if (c.rows > rows) lines.push('    …');
+  return [`  ${c.rows}×${c.cols} cell`, '', ...lines].join('\n');
+}
 import { tfCore, zpkCore, ssCore } from './sys.js';
 
 // ---- textos fixos traduzidos -------------------------------------------------------------------
@@ -99,6 +128,8 @@ export const TEXTS = {
     structNoFields: 'struct sem campos.',
     structArray: (r, c) => `array de estruturas ${r}×${c} com campos:`,
     structArrayNoFields: (r, c) => `array de estruturas ${r}×${c} sem campos.`,
+    tableHidden: (n) => `… ${n} linha(s) omitida(s); veja com head(T, k), tail(T, k) ou abrindo a tabela no Workspace`,
+    tableMoreVars: (n) => `… e mais ${n} variável(is)`,
   },
   en: {
     column: (a) => `Column ${a}`,
@@ -111,6 +142,8 @@ export const TEXTS = {
     structNoFields: 'struct with no fields.',
     structArray: (r, c) => `${r}×${c} struct array with fields:`,
     structArrayNoFields: (r, c) => `${r}×${c} struct array with no fields.`,
+    tableHidden: (n) => `… ${n} row(s) not shown; see them with head(T, k), tail(T, k) or by opening the table in the Workspace`,
+    tableMoreVars: (n) => `… and ${n} more variable(s)`,
   },
   es: {
     column: (a) => `Columna ${a}`,
@@ -123,6 +156,8 @@ export const TEXTS = {
     structNoFields: 'struct sin campos.',
     structArray: (r, c) => `arreglo de estructuras ${r}×${c} con campos:`,
     structArrayNoFields: (r, c) => `arreglo de estructuras ${r}×${c} sin campos.`,
+    tableHidden: (n) => `… ${n} fila(s) omitida(s); véalas con head(T, k), tail(T, k) o abriendo la tabla en el Workspace`,
+    tableMoreVars: (n) => `… y ${n} variable(s) más`,
   },
 };
 
@@ -479,6 +514,73 @@ function structBody(s, o, texts, forDisp) {
   return [`  ${texts.structArray(s.rows, s.cols)}`, ...s.fields.map((f) => `    ${f}`)].join('\n');
 }
 
+// ---- tabelas (table.js) -----------------------------------------------------------------------------
+// Como o MATLAB: tamanho, nomes sublinhados e uma linha por linha da tabela. Números com o formato atual, sem fator de escala
+// comum (cada subcoluna decide fixo ou científico pelos valores mostrados) e alinhados à direita; lógicos como true/false; células
+// como na exibição de células ({'abc'}, {[1 2]}, {2×3 double}); estruturas como 1×1 struct. Até TABLE_MAX_ROWS linhas aparecem
+// todas; acima disso, as primeiras e as últimas, com a contagem do que ficou de fora. Até TABLE_MAX_VARS variáveis.
+const TABLE_MAX_ROWS = 40, TABLE_HEAD = 20, TABLE_TAIL = 5, TABLE_MAX_VARS = 32;
+
+/** Índices das linhas mostradas (0-based) e quantas ficaram de fora entre as primeiras e as últimas. */
+export function tableShownRows(n) {
+  if (n <= TABLE_MAX_ROWS) return { rows: Array.from({ length: n }, (_, i) => i), hidden: 0 };
+  return { rows: [...Array.from({ length: TABLE_HEAD }, (_, i) => i), ...Array.from({ length: TABLE_TAIL }, (_, i) => n - TABLE_TAIL + i)], hidden: n - TABLE_HEAD - TABLE_TAIL };
+}
+
+/** Textos das linhas `rows` de uma variável de tabela, e se ela se alinha à direita (números). */
+export function tableColumnTexts(column, rows, spec = FORMATS.short) {
+  if (column?.type === 'cell') {
+    return { right: false, texts: rows.map((r) => Array.from({ length: column.cols }, (_, c) => cellItem(column.items[c * column.rows + r])).join(' ')) };
+  }
+  if (column?.type === 'struct') {
+    return { right: false, texts: rows.map(() => `1×1 struct`) };
+  }
+  const m = typeof column === 'number' ? { rows: 1, cols: 1, re: [column], im: null, logical: false }
+    : typeof column === 'boolean' ? { rows: 1, cols: 1, re: [column ? 1 : 0], im: null, logical: true } : column;
+  const subs = Array.from({ length: m.cols }, (_, c) => {
+    if (m.logical) return rows.map((r) => (m.re[c * m.rows + r] !== 0 ? 'true' : 'false'));
+    const re = rows.map((r) => m.re[c * m.rows + r]);
+    if (m.im) {
+      const im = rows.map((r) => m.im[c * m.rows + r]);
+      const f = makeFormatter(decide([...re, ...im], spec, true));
+      return re.map((x, k) => complexText(f, f, x, im[k]).replace(/ ([+-]) /, '$1'));
+    }
+    const f = makeFormatter(decide(re, spec, true));
+    return re.map(f);
+  });
+  const widths = subs.map((s) => Math.max(0, ...s.map((t) => t.length)));
+  return { right: !m.logical, texts: rows.map((_, k) => subs.map((s, c) => (m.logical ? s[k].padEnd(widths[c]) : s[k].padStart(widths[c]))).join('  ')) };
+}
+
+/** Formatador de números de uma coluna (formato do console, sem fator de escala comum): o visualizador do Workspace decide uma
+ * vez por subcoluna, com todos os valores, para o formato não mudar ao rolar. */
+export function numberFormatter(values, format = 'short') {
+  return makeFormatter(decide(values, FORMATS[format] ?? FORMATS.short, true));
+}
+export { complexText as tableComplexText };
+
+function tableBody(t, spec, texts) {
+  const head = `  ${t.rows}×${t.cols} ${t.timetable ? 'timetable' : 'table'}`;
+  if (!t.cols) return head;
+  const { rows, hidden } = tableShownRows(t.rows);
+  const vars = Math.min(t.cols, TABLE_MAX_VARS);
+  const cols = Array.from({ length: vars }, (_, j) => {
+    const { right, texts: cells } = tableColumnTexts(t.columns[j], rows, spec);
+    const name = t.names[j];
+    const w = Math.max(name.length, ...cells.map((c) => c.length));
+    const pad = (s) => (right ? s.padStart(w) : s.padEnd(w));
+    return { header: pad(name), rule: pad('_'.repeat(name.length)), cells: cells.map(pad) };
+  });
+  const line = (parts) => `    ${parts.join('    ')}`.trimEnd();
+  const out = [head, '', line(cols.map((c) => c.header)), line(cols.map((c) => c.rule))];
+  rows.forEach((r, k) => {
+    if (hidden && k === TABLE_HEAD) out.push(`    ${texts.tableHidden(hidden)}`);
+    out.push(line(cols.map((c) => c.cells[k])));
+  });
+  if (t.cols > vars) out.push('', `    ${texts.tableMoreVars(t.cols - vars)}`);
+  return out.join('\n');
+}
+
 // ---- API ---------------------------------------------------------------------------------------
 
 function body(value, o, forDisp) {
@@ -505,6 +607,8 @@ function body(value, o, forDisp) {
     }
     return { text: matrixBody(value, spec, texts, o.width, intLimit), scalar: false };
   }
+  if (value?.type === 'cell') return { text: cellBody(value), scalar: false };
+  if (value?.type === 'table') return { text: tableBody(value, spec, texts), scalar: false };
   if (value && value.type === 'struct') return { text: structBody(value, o, texts, forDisp), scalar: false };
   if (value && value.type === 'sys' && value.core) return { text: sysBody(value, spec, o.lang), scalar: false };
   const t = value && value.type === 'sys' ? texts.sys : value && value.type === 'function' ? texts.fn : `<${(value && value.type) || typeof value}>`;

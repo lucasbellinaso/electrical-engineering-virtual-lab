@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { toNetlist } from '../assets/js/fastsim/model.js';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 import { fromJSON } from '../assets/js/editor/document.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { makeLoader } from './helpers/harness.mjs';
@@ -13,7 +13,7 @@ import { makeLoader } from './helpers/harness.mjs';
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fssig-'));
 const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const reg = createFastsimRegistry();
+const reg = createFastSimRegistry();
 function diagram(comps) {
   const cs = comps.map(([id, type, x, y, params = {}]) => {
     const d = reg.getType(type);

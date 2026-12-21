@@ -1,0 +1,104 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sigswitch",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Interruptor de señal",
+  "summary": "Elige qué señal pasa a la salida. Modo umbral: $y = u_1$ cuando el comando `ctrl` cumple el criterio (≥, > o ≠ 0 respecto al umbral) y $y = u_3$ en caso contrario. Modo índice: interruptor de $n$ posiciones en el que el valor entero de `ctrl` elige la entrada.",
+  "ports": [
+    {
+      "id": "u1",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector (ancho N)",
+      "unit": "la de la señal conectada",
+      "text": "Modo umbral: entrada que pasa cuando el criterio es verdadero (marcada 1 en el símbolo). Modo índice: primera entrada (comando 0, o 1 con base 1).",
+      "example": "u1=vmeas"
+    },
+    {
+      "id": "u3",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector (ancho N)",
+      "unit": "la de u1",
+      "text": "Modo umbral: entrada que pasa cuando el criterio es falso (marcada 0 en el símbolo). En modo índice es la 3.ª entrada.",
+      "example": "u3=vsim"
+    },
+    {
+      "id": "u2, u4, …, un",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector",
+      "unit": "la de u1",
+      "text": "Solo en modo índice («index»): entradas 2 a $n$ ($n$ hasta 16).",
+      "example": "u2=b"
+    },
+    {
+      "id": "ctrl",
+      "kind": "señal (entrada)",
+      "var": "real, entero o lógico; escalar o vector (complejo no se acepta)",
+      "unit": "la del umbral (modo umbral) o adimensional (índice)",
+      "text": "Comando, debajo del símbolo. Un comando vectorial elige elemento por elemento; un escalar vale para todos.",
+      "example": "ctrl=modo"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "tipo más general de las entradas de datos; ancho de la mayor entrada",
+      "unit": "el de las entradas de datos",
+      "text": "Señal elegida.",
+      "example": "y=v"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = \\begin{cases} u_{1,i}, & c_i \\;\\mathcal{R}\\; \\theta \\\\ u_{3,i}, & \\text{caso contrário} \\end{cases} \\qquad \\mathcal{R} \\in \\{\\ge,\\ >\\}, \\qquad \\text{ou } c_i \\ne 0 \\ (\\text{critério} \\sim\\!=0)",
+      "text": "Modo umbral: $c$ = `ctrl`, $\\theta$ = `threshold`. Con «~=0» el umbral se ignora y cualquier comando no nulo elige $u_1$. En los tres criterios un NaN elige $u_3$."
+    },
+    {
+      "tex": "k_i = \\min\\!\\big(\\max(\\operatorname{round}(c_i) - b,\\ 0),\\ n - 1\\big), \\qquad y_i = u_{k_i + 1,\\,i}",
+      "text": "Modo índice: $b$ = `base` (0 o 1). Con base 0 el comando 0 elige $u_1$, 1 elige $u_2$…; con base 1 el comando 1 elige $u_1$. El comando se redondea al entero más cercano; fuera del rango vale la primera o la última entrada, sin error ni aviso; NaN elige la primera."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "criterion": "Criterio: «>=» ($c \\ge \\theta$, por defecto), «>» ($c > \\theta$), «~=0» ($c \\ne 0$) o «index» (interruptor de $n$ posiciones). Atención: en modo umbral el criterio verdadero elige $u_1$; en modo índice, el comando 0 (base 0) elige $u_1$.",
+      "threshold": {
+        "text": "Umbral $\\theta$ de los criterios «>=» y «>», en la unidad de `ctrl`. Se ignora en «~=0» e «index».",
+        "example": "0.5"
+      },
+      "n": {
+        "text": "Solo en modo índice: número de entradas de datos, de 2 a 16. Con más de 3, el dibujo pasa a ser el rectángulo.",
+        "example": "4"
+      },
+      "base": "Solo en modo índice: numeración del comando, «0» (0, 1, 2…, por defecto) o «1» (1, 2, 3…, como índices de EEVL Scripts).",
+      "symbolStyle": "Dibujo: interruptor dibujado (2 o 3 entradas, todas a la izquierda, comando debajo) o rectángulo (hasta 16 entradas). Los valores antiguos «blade-lb» y «blade-tlb» se dibujan como el interruptor. Solo cambia el dibujo; los cables siguen los ids de los pines."
+    },
+    "equations": [],
+    "notes": [
+      "Sin estado y con paso directo: el cambio ocurre en el mismo paso en que cambia el comando, sin histéresis. Para evitar cambios repetidos con ruido, genere el comando con un relé o un latch.",
+      "El interruptor no interpola: la salida salta de una señal a la otra. No es un interruptor eléctrico (para eso use el `switch`).",
+      "Las entradas de datos complejas se aceptan; un `ctrl` complejo es un error de compilación.",
+      "Anchos por broadcast escalar entre entradas y comando; anchos distintos mayores que 1 son un error."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Rectificador ideal de media onda",
+      "text": "Deja pasar la senoide cuando es ≥ 0 y 0 en los demás instantes (la propia señal es el comando).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=z, value=0)\nSW1 = sigswitch(u1=v, ctrl=v, u3=z, y=vr, criterion='>=', threshold=0)\nP1 = probe(u=vr, name='vr')"
+    },
+    {
+      "title": "Interruptor de 3 posiciones",
+      "text": "El comando vale 0 hasta 5 ms (elige 10) y después 2 (elige 30).",
+      "code": "K1 = constant(y=a, value=10)\nK2 = constant(y=b, value=20)\nK3 = constant(y=c, value=30)\nST = step(y=k, t0=5e-3, before=0, after=2)\nSW1 = sigswitch(u1=a, u2=b, u3=c, ctrl=k, y=sel, criterion='index', n=3)\nP1 = probe(u=sel, name='sel')"
+    }
+  ],
+  "seeAlso": [
+    "selector",
+    "switch",
+    "compare",
+    "relay",
+    "mux"
+  ],
+  "todo": []
+}

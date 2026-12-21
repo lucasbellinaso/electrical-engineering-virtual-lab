@@ -1,0 +1,66 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "datatype",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Conversión de tipo",
+  "summary": "Convierte el tipo de dato de una señal a lógico (bool), entero (int), real o complejo, elemento por elemento y sin estado. Útil para transformar una señal analógica en comando 0/1, redondear a entero o pasar un real a un bloque que trabaja con complejos.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entero o lógico; escalar o vector de ancho N",
+      "unit": "la de la señal conectada",
+      "text": "Señal a convertir. Una señal compleja es un error de compilación: sepárela antes con «Complejo → real» o «Módulo y ángulo».",
+      "example": "u=v"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "el tipo elegido en «to»; ancho N",
+      "unit": "la de u (lógico: adimensional)",
+      "text": "Señal convertida, con el mismo ancho de la entrada.",
+      "example": "y=q"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "to": "Tipo de salida: «bool» da 1 donde la entrada es distinta de cero y 0 donde es cero; «int» redondea según la regla de «Redondeo»; «real» solo cambia la etiqueta de tipo (mismo valor); «complex» crea $u + j0$.",
+      "round": {
+        "text": "Solo con «int»: regla de redondeo. «más cercano» (`round`, por defecto; la mitad sube: −2.5 da −2), `floor` (hacia abajo), `ceil` (hacia arriba) o `trunc` (hacia cero).",
+        "example": "floor"
+      }
+    },
+    "equations": [
+      {
+        "tex": "y_i = \\begin{cases} 1, & u_i \\ne 0 \\\\ 0, & u_i = 0 \\end{cases} \\quad (\\text{bool}), \\qquad y_i = \\operatorname{round}(u_i) \\quad (\\text{int})",
+        "text": "Conversión a lógico y a entero. El redondeo es el de `Math.round`: el semientero sube ($2{,}5 \\to 3$, $-2{,}5 \\to -2$), a diferencia del round de la Función matemática, que aleja el semientero del cero."
+      },
+      {
+        "tex": "y_i = u_i \\quad (\\text{real}), \\qquad y_i = u_i + j\\,0 \\quad (\\text{complex})",
+        "text": "Para real el valor no cambia; para complejo la parte imaginaria es cero."
+      }
+    ],
+    "notes": [
+      "Bool e int se guardan como números reales (0/1 y enteros). Las conversiones implícitas entre real, int y bool ya son libres; use el bloque cuando quiera fijar el tipo (por ejemplo, para que una suma de señales lógicas quede entera) o redondear.",
+      "Con entrada NaN, «bool» da 0 (NaN cuenta como falso, como en `not` y `logic`) y «int» da NaN.",
+      "Con eventos de conmutación activados, el instante exacto de una conmutación atraviesa este bloque hasta el interruptor (como ocurre con not, logic, latch, mux y demux).",
+      "Bloque sin estado y sin tasa propia: con entrada discreta, la salida hereda la tasa de la entrada."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Redondear y binarizar",
+      "text": "Con a = [−2.5 −0.4 0 1.5 2.7], «int» da [−2 0 0 2 3] (la mitad sube), «int» con `floor` da [−3 −1 0 1 2] y «bool» da [1 1 0 1 1].",
+      "code": "K1 = constant(y=a, value=[-2.5 -0.4 0 1.5 2.7])\nD1 = datatype(u=a, y=i, to='int')\nD2 = datatype(u=a, y=b, to='bool')\nD3 = datatype(u=a, y=fl, to='int', round='floor')\nP1 = probe(u=i, name='i')\nP2 = probe(u=b, name='b')\nP3 = probe(u=fl, name='fl')"
+    }
+  ],
+  "seeAlso": [
+    "real2complex",
+    "quantizer",
+    "mathfn"
+  ],
+  "todo": []
+}

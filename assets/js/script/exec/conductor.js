@@ -11,9 +11,12 @@
 // Sem APIs de Worker nem de DOM: roda em Node nos testes. O relógio e a devolução de controle ao
 // laço de eventos são injetáveis, para testes determinísticos.
 
-import { parforError } from './parfor-data.js';
+import { parforError, readPlan } from './parfor-data.js';
+import { parforFiles, encodeModelInputs } from './parfor-evlm.js';
+import { readProjectTextFile } from '../runtime/io.js';
 import { formatValue } from '../runtime/format.js';
 import { isStruct, deepElementCount, MAX_SNAPSHOT_DEPTH } from '../runtime/struct.js';
+import { isTable } from '../runtime/table.js';
 import { resolveBreakpoints } from './debug.js';
 import { createFileSession } from './files-session.js';
 import { localizeError, localizeWarning } from '../messages/index.js';
@@ -40,6 +43,7 @@ export const FILES_FLUSH_MS = 250; // intervalo mínimo entre envios parciais `f
 const isMatrix = (v) => v !== null && typeof v === 'object' && v.type === 'matrix';
 
 function elementCount(v) {
+  if (isTable(v) || v?.type === 'cell') return deepElementCount(v, MAX_SNAPSHOT_ELEMENTS, MAX_SNAPSHOT_DEPTH);
   if (isMatrix(v)) return v.rows * v.cols;
   if (typeof v === 'string') return v.length;
   // basta saber se passa do maior limite; uma estrutura mais funda que MAX_SNAPSHOT_DEPTH conta como acima dele (Infinity)
@@ -54,6 +58,7 @@ function classOfValue(v) {
   if (v && v.type === 'sys') return 'sys';
   if (v && v.type === 'function') return 'function';
   if (isStruct(v)) return 'struct';
+  if (isTable(v) || v?.type === 'cell') return v.type;
   return 'unknown';
 }
 
@@ -62,6 +67,23 @@ function classOfValue(v) {
  * MAX_SNAPSHOT_DEPTH níveis também vira `null` (fica de fora, como um valor opaco): a recursão daqui, e a do postMessage, ficam limitadas.
  */
 export function snapshotValue(v, copy = true, depth = 0) {
+  if (isTable(v)) {
+    if (depth >= MAX_SNAPSHOT_DEPTH) return null;
+    const columns = v.columns.map((c) => snapshotValue(c, copy, depth + 1));
+    if (columns.some((c) => c === null)) return null;
+    return { type: 'table', rows: v.rows, cols: v.cols, names: v.names.slice(), columns, ...(v.descriptions ? { descriptions: v.descriptions.slice() } : {}), ...(v.timetable ? { timetable: true } : {}) };
+  }
+  if (v?.type === 'cell') {
+    if (depth >= MAX_SNAPSHOT_DEPTH) return null;
+    // posição a posição, como os campos de uma estrutura: uma função dentro deixa a célula toda de fora
+    const items = [];
+    for (const x of v.items) {
+      const c = snapshotValue(x, copy, depth + 1);
+      if (c === null && x !== null) return null;
+      items.push(c);
+    }
+    return { type: 'cell', rows: v.rows, cols: v.cols, items };
+  }
   if (isStruct(v)) {
     if (depth >= MAX_SNAPSHOT_DEPTH) return null;
     // campo a campo: uma estrutura com um valor opaco (função) fica toda de fora, como uma variável que é função
@@ -86,7 +108,7 @@ export function snapshotValue(v, copy = true, depth = 0) {
 
 /** Resumo de um valor grande: {size, class, complex, min, max, first}. */
 export function summarizeValue(v) {
-  const size = isMatrix(v) || isStruct(v) ? [v.rows, v.cols] : typeof v === 'string' ? (v.length ? [1, v.length] : [0, 0]) : [1, 1];
+  const size = isMatrix(v) || isStruct(v) || isTable(v) || v?.type === 'cell' ? [v.rows, v.cols] : typeof v === 'string' ? (v.length ? [1, v.length] : [0, 0]) : [1, 1];
   const out = { size, class: classOfValue(v), complex: isMatrix(v) && v.im !== null, min: null, max: null, first: [] };
   if (isMatrix(v)) {
     const { re, im } = v;
@@ -106,6 +128,11 @@ export function summarizeValue(v) {
     out.text = typeof v.text === 'string' ? v.text : '@';
   } else if (out.class === 'struct') {
     out.fields = v.fields.slice(0, 50);
+  } else if (isTable(v)) {
+    // o esquema de uma tabela grande (o visualizador do Workspace mostra nomes e tipos, sem os valores)
+    out.names = v.names.slice(0, 200);
+    out.types = v.columns.slice(0, 200).map((c) => (c?.type === 'cell' ? 'cell' : c?.type === 'struct' ? 'struct' : (c?.logical || typeof c === 'boolean') ? 'logical' : c?.im ? 'complex' : 'double'));
+    if (v.descriptions) out.descriptions = v.descriptions.slice(0, 200);
   }
   return out;
 }
@@ -279,7 +306,13 @@ export class Conductor {
   #makeIo() {
     const self = this;
     return {
-      parfor: (...args) => self.parfor(...args),
+      // simulate no parfor (exec/parfor-evlm.js): os descritores de component() seguem como dados, e os .evlm citados, lidos aqui
+      parfor: async (text, bounds, inputs, outputs, ...rest) => {
+        const files = parforFiles(readPlan(text), inputs, readProjectTextFile);
+        const args = [text, bounds, encodeModelInputs(inputs), outputs, ...rest];
+        if (files) { while (args.length < 5) args.push(undefined); args.push(files); }
+        return self.parfor(...args);
+      },
       ...(self.evlm ? { evlm: (req) => self.evlm(req) } : {}),
       env: self.env,
       decls: self.decls,

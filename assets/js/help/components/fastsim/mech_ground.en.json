@@ -1,0 +1,52 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "mech_ground",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Housing (mechanical reference)",
+  "summary": "Reference of the rotational mechanical network: the shaft connected to it stays still ($\\omega = 0$). It is the «ground» of the mechanical domain, where speed plays the role of voltage and torque that of current.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mechanical",
+      "var": "angular speed of the shaft (mechanical node, fixed at 0)",
+      "unit": "rad/s",
+      "text": "Shaft fixed to the housing. The net connected to this pin becomes the mechanical reference node, with zero speed. The torque the housing must apply to hold the shaft (the reaction) is not recorded; to read it, place a torque meter between the shaft and the housing.",
+      "example": "p=c0"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\omega_p = 0",
+      "text": "The net of the pin is joined to the reference node (node 0 of the mechanical network). By the network analogy, it is the same as electrical ground: speed = potential, torque = current."
+    },
+    {
+      "tex": "\\omega \\leftrightarrow v, \\qquad T \\leftrightarrow i, \\qquad J \\leftrightarrow C, \\qquad \\frac{1}{B} \\leftrightarrow R",
+      "text": "Analogy used by the engine for the whole mechanical network: angular speed $\\omega$ (rad/s) as voltage, torque $T$ (N·m) as current, inertia $J$ (kg·m²) as a capacitor connected to the reference, and viscous friction $B$ (N·m·s/rad) as a resistor of value $1/B$. The housing is the zero-speed node."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Every mechanical network needs at least one element connected to the reference; without it, compilation stops with «mechanical network without reference (use mech_ground)». The inertia, the bearing (shaft friction), the external torque and the speed meter already rest on the housing internally, so an explicit housing is only needed to hold a shaft (locked rotor, stopped planetary ring gear) or for the other side of a damper between shafts.",
+      "Fixing an inertial shaft to the housing, or a shaft connected to another by a gear, locks the whole assembly: the speed stays at zero and all applied torque becomes reaction.",
+      "In the text model, use a named node (for example `c0`) connected to the housing; avoid calling the mechanical node 0, which is the name of the electrical ground."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Locked shaft: reaction torque reading",
+      "text": "An external torque of 5 N·m acts on a shaft fixed to the housing by a torque meter. The speed stays at zero and the meter `TQF1` records 5 N·m, the torque the housing returns.",
+      "code": "K1 = constant(y=u, value=5)\nTQE1 = shaft_torque(p=a, u=u)\nTQF1 = torque_meter(p=a, n=c0, T=treac)\nMG1 = mech_ground(p=c0)"
+    }
+  ],
+  "seeAlso": [
+    "inertia",
+    "bearing",
+    "torque_meter",
+    "ground"
+  ],
+  "todo": []
+}

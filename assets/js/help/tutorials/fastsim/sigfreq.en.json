@@ -1,0 +1,110 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "sigfreq",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Signal frequency (sigfreq)",
+  "summary": "Measures the frequency and period of a simulated signal, by crossings of the mean (default) or by the FFT peak. The item **Signal frequency** in the **Analyses ▾** list writes `[s_f, s_T] = sigfreq(t, s, ...)` and a line that prints $f$ in Hz and $T$ in s.",
+  "where": "Tab **Scripts** → sub-tab **Post-processing (post)** → button **Analyses ▾** → **Signal frequency**. Requires a time simulation already run.",
+  "keywords": [
+    "frequency",
+    "period",
+    "sigfreq",
+    "zero crossing",
+    "crossings by mean",
+    "FFT peak",
+    "oscillation",
+    "Analyses"
+  ],
+  "sections": [
+    {
+      "title": "What it is for",
+      "text": "It gives a single frequency value for the chosen segment. It is useful to check what the circuit actually does, and to find the correct $f_1$ before measuring harmonics (`thd`) or measuring over whole periods (`winstats` with `'f'`).",
+      "items": [
+        "Frequency of an oscillator, of a limit cycle (for example that of van der Pol) or of a resonant converter.",
+        "Electrical frequency of a generator or motor in steady state, to compare with the speed.",
+        "Frequency of the damped oscillation of an RLC circuit or of a control loop after a step."
+      ]
+    },
+    {
+      "title": "Step by step in the interface",
+      "steps": [
+        "Record the signal (Probe or Scope) and run a time simulation with several periods of the signal.",
+        "In **Scripts** → **Post-processing (post)**, click **Analyses ▾** → **Signal frequency**.",
+        "Choose the **Signal**, the **Method** and, if desired, **From (s)**.",
+        "Click **Insert into script**. For `vout` the variables `vout_f` (Hz) and `vout_T` (s) are created, and the line «vout: f = … Hz, T = … s» is printed in the output.",
+        "Run the post (▶ or a new simulation)."
+      ]
+    },
+    {
+      "title": "What each field does",
+      "items": [
+        "**Signal**: a signal recorded in the main time vector `t`.",
+        "**From (s)** → `'tstart'`: the segment runs from that instant to the end; empty uses the whole signal. Only in code is there also `'tend'`.",
+        "**Method** → **Crossings by mean** (default; the code does not write the option) or **FFT peak** (`'method', 'fft'`).",
+        "Outputs: `[f, T] = sigfreq(t, x, ...)`, with $f$ in Hz and $T = 1/f$ in s. Without a measurable frequency, both are NaN and a warning appears."
+      ]
+    },
+    {
+      "title": "The mathematics: crossings by mean",
+      "text": "Function `signalFrequency` of `assets/js/core/spectrum.js`, method `'zerocross'`. It counts the upward crossings of the mean value of the segment, with hysteresis so that the same crossing is not counted twice because of noise or ripple.",
+      "equations": [
+        {
+          "tex": "\\bar x = \\frac{1}{t_b - t_a}\\int_{t_a}^{t_b} x\\,dt, \\qquad x_{pp} = \\max x - \\min x, \\qquad h = 0{,}25\\, x_{pp}",
+          "text": "Mean and peak-to-peak of the segment (the same integrals as in `winstats`) and the hysteresis of 25 % of the peak-to-peak. If $x_{pp} = 0$ (constant signal), the result is NaN."
+        },
+        {
+          "tex": "\\text{conta em } i \\ \\text{se}\\ \\ x_{i-1} < \\bar x \\le x_i \\ \\ \\text{e o detector está armado}; \\qquad \\text{rearma quando } x_i < \\bar x - h",
+          "text": "The detector starts armed if the first sample is below the mean. After counting a crossing it disarms, and it only re-arms when the signal drops below $\\bar x - h$."
+        },
+        {
+          "tex": "\\tau_c = t_{i-1} + \\frac{\\bar x - x_{i-1}}{x_i - x_{i-1}}\\left(t_i - t_{i-1}\\right)",
+          "text": "Instant of each crossing, by linear interpolation between the two samples."
+        },
+        {
+          "tex": "T = \\frac{\\tau_{C} - \\tau_{1}}{C - 1}, \\qquad f = \\frac{1}{T}",
+          "text": "Mean period between the first and the last of the $C$ crossings (requires $C \\ge 2$)."
+        }
+      ]
+    },
+    {
+      "title": "The mathematics: FFT peak",
+      "text": "Method `'fft'`: the segment is resampled at constant step (if needed), the mean is removed, and the amplitude spectrum is computed with the Hann window, as in `fftplot`. The largest $k^\\ast \\ge 1$ bin is searched for, and the peak position is refined with a parabola through the three surrounding bins.",
+      "equations": [
+        {
+          "tex": "k^\\ast = \\arg\\max_{k \\ge 1} A_k, \\qquad \\delta = \\frac{1}{2}\\,\\frac{A_{k^\\ast-1} - A_{k^\\ast+1}}{A_{k^\\ast-1} - 2A_{k^\\ast} + A_{k^\\ast+1}}, \\qquad f = \\left(k^\\ast + \\delta\\right) \\Delta f, \\qquad T = \\frac{1}{f}",
+          "text": "$A_k$ are the FFT amplitudes (Hann window) and $\\Delta f = f_s/N$ the resolution; $\\delta$ lies between −0.5 and 0.5 bins. The parabola is fitted to the linear amplitudes."
+        }
+      ]
+    },
+    {
+      "title": "Worked example: when each method is right",
+      "text": "Three test signals. **1)** 60 Hz with a 3rd harmonic and mean 1, from 0.05 s to the end: the crossings give 60.0000 Hz and the FFT peak 59.997 Hz. Starting at 0.02 s (4.8 periods), the crossings remain at 60.000 Hz, but the FFT peak moves to 60.55 Hz, because the highest bin lies 12.5 Hz from its neighbours. **2)** A damped 1 kHz oscillation, $e^{-t/4\\,\\text{ms}}\\sin(2\\pi\\,1000\\,t)$: the mean of the segment is not the centre of the oscillation, which decays, and the crossings give 999.1 Hz; the FFT peak gives 999.98 Hz. **3)** Amplitude 3 at 60 Hz plus amplitude 5 at 600 Hz: the FFT peak gives 600 Hz, the dominant oscillation, and the crossings give 360 Hz, because the hysteresis skips part of the 600 Hz cycles. Neither gives the 60 Hz «fundamental» you had in mind. **4)** Amplitude 5 at 60 Hz with a ripple of amplitude 0.5 at 3 kHz: both methods give 60 Hz. With amplitude 2 in the ripple, the crossings would already give 121 Hz (see the cautions).",
+      "code": "ts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts);\n[f1, T1] = sigfreq(ts, xs, 'tstart', 0.05);\nf1b = sigfreq(ts, xs, 'tstart', 0.05, 'method', 'fft');\nfprintf('1) cruzamentos: %.4f Hz (T = %g s); FFT: %.3f Hz\\n', f1, T1, f1b);\ntd = (0:1e-6:0.01)';\nyd = exp(-td/0.004).*sin(2*pi*1000*td);\nfprintf('2) cruzamentos: %.1f Hz; FFT: %.2f Hz\\n', sigfreq(td, yd), sigfreq(td, yd, 'method', 'fft'));\nzs = 3*sin(2*pi*60*ts) + 5*sin(2*pi*600*ts);\nfprintf('3) cruzamentos: %.1f Hz; FFT: %.1f Hz\\n', sigfreq(ts, zs), sigfreq(ts, zs, 'method', 'fft'));\nt4 = (0:1e-6:0.1)';\nw4 = 5*sin(2*pi*60*t4) + 0.5*sin(2*pi*3000*t4);\nfprintf('4) cruzamentos: %.1f Hz; FFT: %.3f Hz\\n', sigfreq(t4, w4), sigfreq(t4, w4, 'method', 'fft'));"
+    },
+    {
+      "title": "In your model",
+      "text": "Frequency of the voltage `va` of a generator in steady state, used next to measure harmonics over whole periods of the real frequency.",
+      "code": "% Frequency of va\n[va_f, va_T] = sigfreq(t, va, 'tstart', 0.5);\nfprintf('va: f = %g Hz, T = %g s\\n', va_f, va_T);\nfigure;\nthd(t, va, va_f, 15, 'tstart', 0.5);"
+    },
+    {
+      "title": "Cautions",
+      "notes": [
+        "With fewer than 2 upward crossings of the mean in the segment (constant signal, less than one period, segment too short), the result is NaN and the warning «it was not possible to measure the frequency (fewer than 2 upward crossings of the mean in the window)» appears. The same warning appears when the FFT method finds no peak.",
+        "Crossings are accurate when the segment has many periods and the mean is stable. A transient, drift or decay shifts the mean and the result: start the segment in steady state.",
+        "The FFT peak depends on the resolution $\\Delta f \\approx 1/T_{\\text{trecho}}$; the parabola improves it, but with few periods the error still appears (60.55 Hz instead of 60 Hz in example 1, with 4.8 periods). Prefer long segments.",
+        "Both methods measure the dominant oscillation: the crossings follow the component that most makes the signal cross the mean; the FFT, the one with the largest amplitude. A large switching ripple may be what is measured.",
+        "The hysteresis of 25 % of the peak-to-peak holds moderate ripple but not large ripple. On the falling edge, a fast ripple can take the signal below $\\bar x - h$ and back above the mean, and this counts as one more upward crossing: on 5 peak at 60 Hz, a ripple of 0.5 peak at 3 kHz still gives 60 Hz, 1 peak gives 60.2 Hz and 2 peak already gives 121 Hz. In such cases use the **FFT peak** method or filter the signal first.",
+        "The FFT method has the same size limit as `fftplot`: at most 524 288 constant-step samples in the segment (about 0.52 s with a step of 1 µs). Above that there is an error; shorten the segment with `'tstart'` or `'tend'`, or record fewer points (larger decimation).",
+        "It is a single value for the whole segment. To track a frequency that varies during the simulation, use the PLL block (`pll`)."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "thd",
+    "winstats",
+    "fft",
+    "pll"
+  ]
+}

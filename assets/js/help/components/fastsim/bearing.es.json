@@ -1,0 +1,136 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "bearing",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Fricción viscosa",
+  "summary": "Fricción proporcional a la velocidad, $T = B\\,\\omega$. El menú «Tipo» elige el montaje: cojinete en el eje (fricción contra la carcasa) o amortiguador entre dos ejes (fricción proporcional a la diferencia de velocidades).",
+  "selector": {
+    "kind": "family",
+    "key": "mount",
+    "note": "Menú «Tipo» del inspector; cambiar convierte el componente y mantiene los cables (pines p y n)."
+  },
+  "variations": {
+    "bearing": {
+      "type": "bearing",
+      "label": "Cojinete (en el eje)",
+      "summary": "El eje atraviesa el cojinete (p y n son el mismo eje) y la fricción actúa entre el eje y la carcasa fija.",
+      "ports": [
+        {
+          "id": "p",
+          "kind": "mecánica",
+          "var": "velocidad angular del eje",
+          "unit": "rad/s",
+          "text": "Un lado del eje. Puede quedar sin conectar si `n` está conectado (uno de los dos es obligatorio).",
+          "example": "p=a"
+        },
+        {
+          "id": "n",
+          "kind": "mecánica",
+          "var": "velocidad angular del eje (el mismo eje que p)",
+          "unit": "rad/s",
+          "text": "El otro lado del mismo eje: $\\omega_n = \\omega_p$, el par pasa a través del cojinete. Puede quedar sin conectar.",
+          "example": "n=b"
+        }
+      ],
+      "params": {
+        "B": {
+          "text": "Coeficiente de fricción viscosa entre el eje y la carcasa. B = 0 equivale a sin fricción (eje libre); negativo es un error de compilación.",
+          "example": "1e-3"
+        }
+      },
+      "equations": [
+        {
+          "tex": "T_B = B\\,\\omega, \\qquad \\omega = \\omega_p = \\omega_n",
+          "text": "Par de fricción que el cojinete extrae del eje (frena el giro en ambos sentidos). En la red es una resistencia de valor $1/B$ entre el eje y la carcasa. Con p y n conectados a redes distintas, se unen mediante una fuente de velocidad nula (eje rígido)."
+        },
+        {
+          "tex": "P_B = B\\,\\omega^2",
+          "text": "Potencia disipada en el cojinete, en W (no se registra automáticamente)."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Constante de tiempo J/B",
+          "text": "Par de 2 N·m sobre un volante de 2 kg·m² con un cojinete de 2 N·m·s/rad: $\\omega = 1 - e^{-t}$; en 1 s, `SPM1` ≈ 0.632 rad/s. El cojinete queda entre el par y el volante, con el eje atravesándolo.",
+          "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nFR1 = bearing(p=a, n=b, B=2)\nJM1 = inertia(p=b, J=2)\nSPM1 = speed_meter(p=b, w=w)"
+        }
+      ],
+      "notes": [
+        "Como el cojinete ya se apoya en la carcasa, él solo sirve de referencia de la red mecánica."
+      ]
+    },
+    "between": {
+      "type": "friction",
+      "label": "Entre dos ejes",
+      "summary": "Amortiguador (embrague viscoso) entre dos ejes: el par es proporcional a la diferencia de velocidades. Con `n` sin conectar, el segundo eje es la carcasa.",
+      "ports": [
+        {
+          "id": "p",
+          "kind": "mecánica",
+          "var": "velocidad angular del eje 1",
+          "unit": "rad/s",
+          "text": "Primer eje (obligatorio). El par $T_B$ sale de este eje cuando gira más rápido que el eje n.",
+          "example": "p=a"
+        },
+        {
+          "id": "n",
+          "kind": "mecánica",
+          "var": "velocidad angular del eje 2",
+          "unit": "rad/s",
+          "text": "Segundo eje, que recibe el par $T_B$. Si queda sin conectar, rige la carcasa ($\\omega_n = 0$) y el componente se convierte en un cojinete.",
+          "example": "n=b"
+        }
+      ],
+      "params": {
+        "B": {
+          "text": "Coeficiente de fricción viscosa entre los dos ejes. B = 0 deja los ejes desacoplados entre sí; negativo es un error de compilación.",
+          "example": "0.05"
+        }
+      },
+      "equations": [
+        {
+          "tex": "T_B = B\\,(\\omega_p - \\omega_n)",
+          "text": "Par transmitido del eje p al eje n. Frena el eje más rápido y arrastra el más lento. En la red es una resistencia de valor $1/B$ entre los dos ejes (entre p y la carcasa, si n está sin conectar)."
+        },
+        {
+          "tex": "P_B = B\\,(\\omega_p - \\omega_n)^2",
+          "text": "Potencia disipada por el deslizamiento entre los ejes."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Acoplamiento viscoso entre dos volantes",
+          "text": "El primer volante parte a 10 rad/s y arrastra al segundo, en reposo, hasta que ambas velocidades se igualan en 5 rad/s (constante de tiempo $J_1 J_2 / (B\\,(J_1 + J_2))$ = 1 s).",
+          "code": "JM1 = inertia(p=a, J=1, w0=10)\nFR1 = friction(p=a, n=b, B=0.5)\nJM2 = inertia(p=b, J=1)\nSPM1 = speed_meter(p=a, w=w1)\nSPM2 = speed_meter(p=b, w=w2)"
+        }
+      ],
+      "notes": [
+        "Es el único de los dos tipos que existía en los primeros modelos: los archivos antiguos con fricción siguen abriéndose con este comportamiento."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "measure": "«Medición» registrada en el Workspace sin cambiar el diagrama: «w» registra la velocidad del primer pin (`p`) como `W_<id>`, en rad/s. En un cojinete con `p` sin conectar no hay nada que medir (aviso)."
+    },
+    "equations": [
+      {
+        "tex": "\\frac{1}{B} \\leftrightarrow R, \\qquad \\omega \\leftrightarrow v, \\qquad T \\leftrightarrow i",
+        "text": "En la analogía del motor, la fricción viscosa es una resistencia de valor $1/B$ de la red mecánica, que se integra de forma exacta en cada paso mecánico $h_m = N_m\\,\\Delta t$ (`mechDecimation`)."
+      }
+    ],
+    "notes": [
+      "El modelo es solo viscoso (lineal). No hay fricción de Coulomb (seca) ni de arranque: para una fricción no lineal, use un bloque que calcule el par a partir de la velocidad medida (por ejemplo una tabla o un modelo `nlss`) y lo aplique con un par externo; esta vía pasa por señales y tiene el retardo de un paso mecánico."
+    ]
+  },
+  "seeAlso": [
+    "inertia",
+    "gearbox",
+    "shaft_torque",
+    "mech_ground",
+    "resistor"
+  ],
+  "todo": []
+}

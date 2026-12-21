@@ -1,9 +1,12 @@
 // simulate/validate do EEVL Scripts na página (docs/SCRIPT-EXECUTION.md, "Chamadas que esperam"): o Worker do script pede, a página
-// compila o .evlm e simula no Worker do Fast Sim, como a AI Connection faz, com o mesmo núcleo (assets/js/evlm/run.js). O Worker
+// compila o .evlm e simula no Worker do FastSim, como a AI Connection faz, com o mesmo núcleo (assets/js/evlm/run.js). O Worker
 // do script não carrega o compilador do .evlm nem cria Workers (ele os desliga); a página é dona do Worker de simulação e o encerra
 // num Stop ou no fim da sessão.
 //
-//   const h = createEvlmHost({ createSimWorker? }); await h.handle({op: 'simulate' | 'validate', text, values, lang}); h.dispose();
+//   const h = createEvlmHost({ createSimWorker? }); await h.handle({op: 'simulate' | 'validate', text, values, lang, files?, path?}); h.dispose();
+//
+// `files` ({caminho: texto}) são os .evlm da pasta que component('x.evlm') pede, já lidos pelo Worker do script (a pré-passagem,
+// fn-evlm.js); `path` é o caminho do arquivo principal, de onde os caminhos relativos partem.
 //
 // `simulate` responde o que runEvlm responde, com TODAS as amostras gravadas (Float64Array, transferidos sem cópia); `validate`
 // responde {ok, canSimulate, problems}. Um pedido de cada vez por sessão: o script espera cada resposta antes de seguir.
@@ -32,14 +35,14 @@ export function createEvlmHost({ createSimWorker } = {}) {
     return (compiler ??= createCCompiler()).compile(job);
   }
   return {
-    async handle({ op, text, values, lang }) {
+    async handle({ op, text, values, lang, files, path }) {
       const { validateEvlm, runEvlm } = await load();
       if (op === 'validate') {
-        const { ok, canSimulate, problems } = validateEvlm(String(text), { values: values ?? {}, lang });
+        const { ok, canSimulate, problems } = validateEvlm(String(text), { values: values ?? {}, lang, files: files ?? null, path: path ?? '' });
         return { ok, canSimulate, problems };
       }
       if (op !== 'simulate') throw new Error(`unknown request ${op}`);
-      return runEvlm(String(text), { values: values ?? {}, lang, run, compileC });
+      return runEvlm(String(text), { values: values ?? {}, lang, run, compileC, files: files ?? null, path: path ?? '' });
     },
     dispose() { disposed = true; dropSim(); compiler?.dispose?.(); compiler = null; },
   };

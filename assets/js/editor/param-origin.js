@@ -1,4 +1,4 @@
-// Origin of a parameter value written by name (`Vdc`, `Rl/2`): shared by the inspector of every editor app (Fast Sim, EEVL Spice).
+// Origin of a parameter value written by name (`Vdc`, `Rl/2`): shared by the inspector of every editor app (FastSim, EEVL Spice).
 // Pure functions, no DOM. The app supplies `resolve(name)`: where the name is defined and its value; this module reads the text of
 // the field, finds the names in it and builds the line "Vdc → 48 V" with a "go to definition" action for each name.
 

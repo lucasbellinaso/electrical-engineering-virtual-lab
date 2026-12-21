@@ -1,0 +1,235 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "igbt",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "IGBT",
+  "summary": "Switch controlled by a signal at the gate, with optional antiparallel diode. At level 2 it computes conduction and switching losses and heats a thermal junction, with parameters that may vary with temperature.",
+  "selector": {
+    "kind": "param",
+    "key": "level",
+    "note": "Parameter “Model level” (1 · Ideal or 2 · Basic)."
+  },
+  "ports": [
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Collector. The switch voltage is $v_{CE} = v_c - v_e$ and current $i_C$ is positive from collector to emitter (through the IGBT); $i_C < 0$ is current from emitter to collector, through the antiparallel diode (or through the channel, with the gate on).",
+      "example": "c=dc"
+    },
+    {
+      "id": "e",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Emitter.",
+      "example": "e=sw"
+    },
+    {
+      "id": "g",
+      "kind": "signal (input)",
+      "var": "scalar real (width 1), read as logic: on if > 0.5",
+      "unit": "dimensionless",
+      "text": "Gate command: the IGBT conducts when $g > 0{,}5$. It is a control signal, not a gate voltage: there is no threshold $V_{th}$, gate charge or Miller effect. A vector signal is rejected (use demux or single-element selection).",
+      "example": "g=g1 (output of a PWM, 0 or 1)"
+    },
+    {
+      "id": "j",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C (the heat flow leaving through the pin is in W)",
+      "text": "Thermal pin: the node of the component's case. It appears with “Thermal” = «with pin» (default); with «by label» the same node is the thermal network written in «Thermal network»; with «no thermal dynamics» it does not exist. The average loss enters the junction and reaches this node through $R_{th,jc}$.",
+      "example": "j=hs (connected to a heatsink)"
+    }
+  ],
+  "variations": {
+    "ideal": {
+      "type": "igbt",
+      "label": "Level 1 · Ideal",
+      "summary": "Ideal switch controlled by the gate, with ideal antiparallel diode. The engine internally uses $R_{on} = 1\\,\\mu\\Omega$, $R_{off} = 1\\,\\text{G}\\Omega$, $V_f = 0$ and zero losses ($V_{ce0}$, $r_{ce}$, $r_f$ and the energies are 0); the level 2 fields are hidden.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "i_C = \\begin{cases} v_{CE}/R_{on}, & g > 0{,}5 \\\\ v_{CE}/R_{on}, & g \\le 0{,}5,\\ \\text{diodo conduzindo} \\\\ v_{CE}/R_{off}, & g \\le 0{,}5,\\ \\text{diodo bloqueado} \\end{cases} \\qquad R_{on} = 10^{-6}\\,\\Omega,\\ R_{off} = 10^{9}\\,\\Omega",
+          "text": "With the gate on, the channel conducts from collector to emitter; reverse current, from emitter to collector, always passes through the antiparallel diode (ideal, $V_f = 0$), with the gate on or off."
+        }
+      ],
+      "notes": [
+        "At level 1, “Thermal” only decides whether pin j appears: losses are zero, so the junction stays at the case temperature. The options to measure losses and Tj appear only at level 2."
+      ]
+    },
+    "basic": {
+      "type": "igbt",
+      "label": "Level 2 · Basic",
+      "summary": "Switch with on and off resistances, antiparallel diode with drop $V_f$, conduction and switching losses, thermal junction and values at two temperatures.",
+      "params": {
+        "Ron": {
+          "text": "Channel resistance with the gate on, used by the network of the collector-to-emitter path only, and also the resistance of the antiparallel diode when it conducts. It does not enter the losses, which use Vce0, rce and rf. With T2 filled in, it varies in the same proportion as rce.",
+          "example": "1e-3"
+        },
+        "Roff": {
+          "text": "Blocking resistance (gate off and diode blocking).",
+          "example": "1e7"
+        },
+        "Vce0": {
+          "text": "IGBT on-state knee voltage, only in the loss calculation ($i_C\\,(V_{ce0} + r_{ce} i_C)$). The network does not have this drop.",
+          "example": "1"
+        },
+        "rce": {
+          "text": "IGBT conduction resistance in the losses (slope of the curve $v_{CE}(i_C)$ from the datasheet).",
+          "example": "8e-3"
+        },
+        "Vf": {
+          "text": "Forward drop of the antiparallel diode: it enters the network (the diode conducts when $v_{EC} > V_f$) and the losses. Only with diode.",
+          "example": "1"
+        },
+        "rf": {
+          "text": "Conduction resistance of the antiparallel diode in the losses ($|i_C|(V_f + r_f |i_C|)$). In the network the diode uses Ron. Only with diode.",
+          "example": "5e-3"
+        },
+        "Eon": {
+          "text": "Turn-on switching energy, at Vref and Iref (value at T1).",
+          "example": "2.5e-3"
+        },
+        "Eoff": {
+          "text": "Turn-off switching energy, at Vref and Iref (value at T1).",
+          "example": "1.5e-3"
+        },
+        "Err": {
+          "text": "Reverse recovery energy of the antiparallel diode, at Vref and Iref (value at T1). Only with diode.",
+          "example": "1e-3"
+        },
+        "Vref": {
+          "text": "Reference voltage of the energies (switching test voltage from the datasheet).",
+          "example": "600"
+        },
+        "Iref": {
+          "text": "Reference current of the energies.",
+          "example": "50"
+        },
+        "Rth_jc": {
+          "text": "Junction-to-case thermal resistance, between the junction and pin j. With 0 the junction is pin j itself. Only with thermal enabled.",
+          "example": "0.3"
+        },
+        "Cth_j": {
+          "text": "Thermal capacitance of the junction, connected from the junction to the thermal reference. With 0 (default) the junction responds instantly to the average loss, $T_j = T_c + R_{th,jc} P$. Only with thermal enabled.",
+          "example": "0.05"
+        },
+        "Tj0": {
+          "text": "Initial junction temperature (initial voltage of $C_{th,j}$); only has effect with $C_{th,j} > 0$. Only with thermal enabled.",
+          "example": "25"
+        },
+        "measureP": "“Measure losses”: records the average loss (conduction + switching) of each thermal step as the series `<id>.Ploss` (in the output script, `<id>_Ploss`, in W). Off by default; the thermal calculation is the same without it.",
+        "measureTj": "“Measure junction temperature”: records the series `<id>.Tj` (in the output script, `<id>_Tj`, in °C). Off by default.",
+        "T1": {
+          "text": "Temperature at which the conduction and switching parameters apply (Vce0, rce, Vf, rf, Eon, Eoff, Err). Only with thermal enabled.",
+          "example": "25"
+        },
+        "T2": {
+          "text": "Second temperature (text). Empty = no variation with temperature. With a number different from T1, the values `_2` hold at T2 and the engine interpolates in a straight line. T2 equal to T1 or non-numeric is an error.",
+          "example": "125"
+        },
+        "Vce0_2": {
+          "text": "Vce0 at T2.",
+          "example": "0.9"
+        },
+        "rce_2": {
+          "text": "rce at T2. The ratio rce_2/rce also scales the network's Ron.",
+          "example": "12e-3"
+        },
+        "Vf_2": {
+          "text": "Vf of the diode at T2 (changes the network and the losses). Only with diode.",
+          "example": "0.9"
+        },
+        "rf_2": {
+          "text": "rf of the diode at T2 (losses only). Only with diode.",
+          "example": "8e-3"
+        },
+        "Eon_2": {
+          "text": "Eon at T2.",
+          "example": "3.5e-3"
+        },
+        "Eoff_2": {
+          "text": "Eoff at T2.",
+          "example": "2.2e-3"
+        },
+        "Err_2": {
+          "text": "Err at T2. Only with diode.",
+          "example": "1.6e-3"
+        },
+        "bOn": {
+          "text": "Current exponent in Eon: $E = E_{on}(|v|/V_{ref})(|i|/I_{ref})^{b_{on}}$. 1 (default) = proportional to current.",
+          "example": "1.2"
+        },
+        "bOff": {
+          "text": "Current exponent in Eoff.",
+          "example": "1"
+        },
+        "bRr": {
+          "text": "Current exponent in Err. Only with diode.",
+          "example": "0.6"
+        }
+      },
+      "equations": [
+        {
+          "tex": "i_C = \\begin{cases} \\dfrac{v_{CE}}{R_{on}}, & g > 0{,}5 \\\\[6pt] \\dfrac{v_{CE} + V_f}{R_{on}}, & g \\le 0{,}5,\\ \\text{diodo conduzindo} \\\\[6pt] \\dfrac{v_{CE}}{R_{off}}, & g \\le 0{,}5,\\ \\text{diodo bloqueado} \\end{cases}",
+          "text": "Network (IGBTD element): with the gate on, a unidirectional channel (ideal diode in series with $R_{on}$) that conducts only from collector to emitter; in parallel, in both gate states, an antiparallel diode (from emitter to collector) with drop $V_f$ and resistance $R_{on}$, or $R_{off}$ blocked. The diode follows the diode rules: it turns on when $v_{EC} > V_f$ and turns off when its current $-i_C$ becomes negative, checked at the start and end of each step. Without a diode («no diode» drawing), an ideal diode in series with the collector ($V_f = 0$, 1 µΩ) blocks current from emitter to collector."
+        },
+        {
+          "tex": "P_{cond}(i_C) = \\begin{cases} i_C\\,(V_{ce0} + r_{ce}\\,i_C), & i_C \\ge 0 \\\\ r_{ce}\\,i_C^2, & i_C < 0,\\ g > 0{,}5 \\\\ |i_C|\\,(V_f + r_f\\,|i_C|), & i_C < 0,\\ g \\le 0{,}5 \\end{cases}",
+          "text": "Instantaneous conduction loss. With the gate on and $i_C < 0$, the network conducts through the channel, so the loss is counted as $r_{ce} i_C^2$ (a real IGBT would not conduct this way; modelling that would require three regions per element). In normal mode the loss is the end-of-step value times $\\Delta t$; in event mode, the trapezoidal rule over each segment."
+        },
+        {
+          "tex": "E_{on} \\leftarrow E_{on}\\,\\frac{|v_{CE}^{-}|}{V_{ref}}\\left(\\frac{|i_C^{+}|}{I_{ref}}\\right)^{b_{on}}, \\qquad E_{off} \\leftarrow E_{off}\\,\\frac{|v_{CE}^{+}|}{V_{ref}}\\left(\\frac{|i_C^{-}|}{I_{ref}}\\right)^{b_{off}}, \\qquad E_{rr} \\leftarrow E_{rr}\\,\\frac{|v_{CE}^{+}|}{V_{ref}}\\left(\\frac{|i_C^{-}|}{I_{ref}}\\right)^{b_{rr}}",
+          "text": "Switching energies, summed once per event ($^{-}$ = before, $^{+}$ = after). Turn-on: the gate goes from 0 to 1 with $i_C^{+} > 0$, using the blocked voltage before. Turn-off: the gate goes from 1 to 0 with $i_C^{-} > 0$, using the voltage after. Recovery: gate off, the diode was conducting ($i_C^{-} < 0$) and the current rose above $-10^{-6} I_{ref}$. The switching itself is instantaneous: the energies only enter the losses, they do not change the waveforms."
+        },
+        {
+          "tex": "P = \\frac{1}{T_{th}}\\left(\\int_{T_{th}} P_{cond}\\,dt + \\sum E\\right), \\qquad C_{th,j}\\,\\frac{dT_j}{dt} = P - \\frac{T_j - T_c}{R_{th,jc}}",
+          "text": "The average loss of each thermal step ($T_{th}$ = thermal decimation × $\\Delta t$, default 1000 steps) is a heat source at the junction; $T_c$ is the temperature of pin j, and $C_{th,j}$ goes to the thermal reference (0 °C), with $T_j(0) = T_{j0}$."
+        },
+        {
+          "tex": "x(T_j) = x_1 + \\frac{x_2 - x_1}{T_2 - T_1}\\,(T_j - T_1), \\qquad x \\in \\{V_{ce0},\\ r_{ce},\\ V_f,\\ r_f,\\ E_{on},\\ E_{off},\\ E_{rr}\\}",
+          "text": "Values at two temperatures, interpolated and extrapolated in a straight line, with a minimum of zero (resistances at least 10 % of the value at T1). The network's Ron is scaled by the ratio $r_{ce}(T_j)/r_{ce}$ and the network's Vf by $V_f(T_j)/V_f$, both quantized in steps of 1 % and updated only at thermal steps (delay of one thermal step). Vce0, rf and the energies only change the losses."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Buck chopper with IGBT and heat sink",
+          "text": "10 kHz PWM at 50 %, freewheeling diode and RL load. Pin j goes to a heat sink at 40 °C; with T2 = 125 °C the drop and the resistance increase with Tj. The series `Q1_Ploss` and `Q1_Tj` are kept in the Workspace.",
+          "code": "V1 = vdc(p=a, n=0, V=400)\nS1 = pulse(y=g, f=10e3, duty=0.5)\nQ1 = igbt(c=a, e=sw, g=g, thermal='pin', j=hs, measureP=true, measureTj=true, T2='125', Vce0_2=1.1, rce_2=12e-3)\nD1 = diode(a=0, k=sw)\nL1 = inductor(p=sw, n=o, L=1e-3)\nR1 = resistor(p=o, n=0, R=5)\nHS1 = heatsink(p=hs, Rth=0.5, Cth=200, Tamb=40)"
+        }
+      ],
+      "notes": [
+        "No capacitances, Miller effect, current tail or di/dt and dv/dt limits: switching is ideal and the energies are only loss bookkeeping.",
+        "The network dissipates $R_{on} i^2$, which in general differs from the loss calculated with Vce0 and rce: what counts for the thermal part and for Ploss is the calculated loss.",
+        "The old temperature coefficients (alphaR, kVce0, kVf, alphaE, Tref) remain valid in saved files, but do not appear in the inspector; use T1/T2.",
+        "A `eevl-fastsim-component` file (kind igbt) in the project folder fills the level 2 parameters through the “Search the folder” button."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "level": "Model level: 1 = ideal (no drop, no resistance, no losses), 2 = basic.",
+      "analysisSwitch": "“Record the switch command”: records the command actually applied (0/1) at the instants it changes, as `analysis_<id>_switch`, with the instants in `analysis_<id>_switch_t`, for per-period analyses. Requires “Source, PWM and clock events” on; otherwise compilation stops with an error.",
+      "thermal": "Thermal connection: «with thermal pin» (default; pin j on the symbol), «by label» (no pin; the junction connects to the thermal network written in «Thermal network») or «no thermal dynamics» (no thermal losses nor Tj; the thermal fields disappear).",
+      "thermalNet": {
+        "text": "Name of the thermal network, like a wire label. Only appears with «by label»; empty leaves the IGBT without thermal.",
+        "example": "Tcase"
+      },
+      "symbolStyle": "«with diode» drawing (default: the antiparallel diode conducts and dissipates) or «no diode». Without a diode the symbol does not draw it, an ideal diode in series blocks current from emitter to collector and the diode fields disappear (Vf, rf, Err, Vf_2, rf_2, Err_2, bRr)."
+    },
+    "notes": [
+      "The command is read once per step (or at the instant of the event, with source, PWM or clock events): switching is quantized to step $\\Delta t$ without events.",
+      "A command exactly equal to 0.5 counts as off."
+    ]
+  },
+  "seeAlso": [
+    "mosfet",
+    "diode",
+    "switch"
+  ],
+  "todo": []
+}

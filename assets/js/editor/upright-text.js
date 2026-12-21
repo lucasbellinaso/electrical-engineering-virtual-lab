@@ -1,5 +1,5 @@
 // Upright text of symbols (docs/UI-CONVENTIONS.md, "Texto em pé"): shared by every symbol renderer of the editor (EEVL Spice,
-// Fast Sim). Texts never rotate or mirror with the component: the anchor POINT turns with it, the letters stay readable.
+// FastSim). Texts never rotate or mirror with the component: the anchor POINT turns with it, the letters stay readable.
 // Pure (no DOM): returns SVG attribute values.
 import {transformVector} from './document.js?v=1.1.183';
 

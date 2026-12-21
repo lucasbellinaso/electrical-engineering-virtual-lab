@@ -1,7 +1,7 @@
 // Demonstration of the PROPOSED .evlm model language (docs/evlm/README.md): five example files in the EEVL CodeMirror editor with
 // the .evlm highlighting (assets/js/ui/evlm-mode.js), C and EEVL Scripts highlighted inside fences. Nothing is simulated or sent anywhere;
-// Fast Sim does not read this syntax yet. The text can be edited and downloaded; the examples are read from docs/evlm/examples/.
-// "Check model" runs the validator (assets/js/evlm/validate.js) with the Fast Sim pins and lists each problem with code and line.
+// FastSim does not read this syntax yet. The text can be edited and downloaded; the examples are read from docs/evlm/examples/.
+// "Check model" runs the validator (assets/js/evlm/validate.js) with the FastSim pins and lists each problem with code and line.
 import {initialize} from '../../assets/js/common.js';
 import {language as initialLanguage} from '../../assets/js/i18n.js';
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';

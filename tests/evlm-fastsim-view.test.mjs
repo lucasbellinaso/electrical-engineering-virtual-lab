@@ -1,6 +1,6 @@
-// The Fast Sim editor's view of an .evlm text (assets/js/evlm/fastsim-view.js, docs/evlm/PLANO.md PR 6b.2): every example is drawn, the
+// The FastSim editor's view of an .evlm text (assets/js/evlm/fastsim-view.js, docs/evlm/PLANO.md PR 6b.2): every example is drawn, the
 // stored drawing (layout and wires, also of array instances) comes back exactly, a syntax error keeps the last valid diagram, a model with
-// errors of meaning is still drawn and edited, and what the Fast Sim does not run only blocks Simulate.
+// errors of meaning is still drawn and edited, and what the FastSim does not run only blocks Simulate.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -42,7 +42,7 @@ const geometry = (d) => ({
   wires: d.wires.map((w) => JSON.stringify([w.from, w.to, w.vertices ?? []])).sort(),
 });
 
-test('every example is drawn, even when the Fast Sim cannot run it; what it cannot run only blocks Simulate', () => {
+test('every example is drawn, even when the FastSim cannot run it; what it cannot run only blocks Simulate', () => {
   for (const [name, text] of examples) {
     const v = evlmView(text);
     assert.equal(v.stale, false, name);
@@ -124,8 +124,8 @@ test('a syntax error keeps the last valid diagram; errors of meaning are drawn a
   assert.equal(v4.canSimulate, false);
 });
 
-test('messages of what the Fast Sim does not run come in the page language', () => {
+test('messages of what the FastSim does not run come in the page language', () => {
   const en = evlmView(read('pll_lab.evlm'), { lang: 'en' });
-  assert.match(en.problems.engine[0].message, /^port en: enable is not simulated by the Fast Sim yet\.$/);
+  assert.match(en.problems.engine[0].message, /^port en: enable is not simulated by the FastSim yet\.$/);
   assert.equal(en.problems.engine[0].line, 13);
 });

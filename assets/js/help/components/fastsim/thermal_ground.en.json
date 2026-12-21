@@ -1,0 +1,53 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thermal_ground",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Thermal reference (0 °C)",
+  "summary": "Reference node of the thermal network, fixed at 0 °C. It is not the ambient temperature: the environment enters through an “Ambient temperature” or through the «Heat sink».",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Connection point. The network connected to it becomes the thermal reference node, at $T = 0$ °C.",
+      "example": "p=tg (or use node 0 in the netlist)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T_{\\text{rede}} = 0\\ ^{\\circ}\\mathrm{C}",
+      "text": "All networks connected to a Thermal reference become node «0» of the thermal network. The simulator temperatures are measured from this node, in °C; temperature differences (in K) equal the differences in °C."
+    },
+    {
+      "tex": "T = 0 \\quad\\Rightarrow\\quad \\text{(analogia)}\\ v = 0",
+      "text": "In the thermal analogy (temperature ↔ voltage, power ↔ current) it is the equivalent of electrical Ground. The thermal network is independent of the electrical one: thermal node 0 is not connected to electrical ground."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Common mistake: connecting a thermal resistance to this reference thinking it is the ambient air. This fixes the cold side at 0 °C. For an environment at 25 °C use “Ambient temperature” (T = 25) or the «Heat sink» (Tamb).",
+      "Every thermal network needs a reference: some element connected to the 0 °C node (Thermal reference, Ambient temperature, Thermal capacitance, Heat sink, or a terminal connected to `0`). Without it, compilation stops with «rede térmica sem referência (use thermal_ground/ambient)».",
+      "Several Thermal reference symbols in the same diagram are the same node. In the text-model netlist, connecting a thermal pin to `0` has the same effect.",
+      "A network with only flows and resistances (no capacitance) also needs a reference; thermal capacitances, the Heat sink and the Ambient temperature already connect to node 0 internally and suffice as reference."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Heat source across thermal resistance",
+      "text": "10 W across 2 K/W to the reference: node j sits at $10 \\cdot 2 = 20$ °C above 0 °C. The signal `TS1` records 20.",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=tg, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=tg, R=2)\nTG1 = thermal_ground(p=tg)\nTS1 = temp_sensor(p=j, T=tj)"
+    }
+  ],
+  "seeAlso": [
+    "ambient",
+    "thermal_resistor",
+    "heatsink",
+    "ground"
+  ],
+  "todo": []
+}

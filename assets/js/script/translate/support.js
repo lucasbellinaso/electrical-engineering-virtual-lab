@@ -22,9 +22,12 @@ import {
   truthy, empty, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar, COLON,
 } from '../runtime/value.js';
 import { subsref, subsasgn as rtSubsasgn, rangeSpec, structPositionsOf } from '../runtime/indexing.js';
-import { isStruct, fieldOf, withField, emptyScalarStruct, makeStruct, elementAt, blankElement, unionFields, checkStructSize } from '../runtime/struct.js';
+import { scalarStruct, isStruct, fieldOf, withField, emptyScalarStruct, makeStruct, elementAt, blankElement, unionFields, checkStructSize } from '../runtime/struct.js';
+import { isTable, withTableColumn, nameList } from '../runtime/table.js';
+import { braceAsgn, braceContent } from '../runtime/cell.js';
 import { checkAssign } from '../runtime/decl.js';
 import { callFunction, lookup } from '../runtime/registry.js';
+import { summaryText } from '../runtime/fn-table-ops.js';
 import { writeOutput } from '../runtime/io.js';
 import { evlmRequest, simulateResult, validateResult } from '../runtime/fn-evlm.js';
 import { drawAuto } from '../runtime/figures-auto.js';
@@ -400,6 +403,12 @@ export function callValueSync(fn, args, nargout, io) {
 
 /** Campo de um valor (`x.nome`): estrutura 1×1 (struct.js) ou propriedade de `sys` (sysProperty); os demais não têm campos. */
 export function getField(value, name) {
+  if (isTable(value)) {
+    if (name === 'Properties') return scalarStruct([['VariableNames', nameList(value.names)], ['VariableDescriptions', nameList(value.descriptions ?? value.names.map(() => ''))]]);
+    const i = value.names.indexOf(name);
+    if (i < 0) return rtFail('tableNames', { name });
+    return share(value.columns[i]);
+  }
   if (isStruct(value)) return fieldOf(value, name);
   if (value !== null && typeof value === 'object' && value.type === 'sys') return rtSysProperty(value, name);
   return fail('fieldAccess', { name, type: describe(value) });
@@ -410,11 +419,23 @@ export function getField(value, name) {
 // um parêntese (array). O valor antigo nunca é alterado: o caminho que muda é montado de novo e o resto é reaproveitado.
 
 const isEmptyDouble = (v) => isMatrix(v) && v.rows === 0 && v.cols === 0;
+/** Passo de caminho para c{i} (o código gerado não escreve objetos literais): os índices das chaves. */
+export const braceStep = (subs) => ({ brace: subs });
 
 function setAt(base, steps, i, value) {
   if (i === steps.length) return value;
   const step = steps[i];
+  // c{i} = v e c{i}.a(2) = v: o conteúdo de uma posição da célula (que pode ser nova)
+  if (step !== null && typeof step === 'object' && !Array.isArray(step) && step.brace) {
+    const current = i === steps.length - 1 ? undefined : braceContent(base, step.brace);
+    return braceAsgn(base, step.brace, setAt(current, steps, i + 1, value));
+  }
   if (typeof step === 'string') {
+    if (isTable(base)) {
+      const index = base.names.indexOf(step);
+      const current = index < 0 ? undefined : base.columns[index];
+      return withTableColumn(base, step, setAt(current, steps, i + 1, value));
+    }
     let s;
     if (base === undefined || isEmptyDouble(base)) s = emptyScalarStruct();
     else if (isStruct(base)) s = base;
@@ -457,7 +478,12 @@ export function peekPath(root, steps) {
   let v = root;
   for (const step of steps) {
     if (v === undefined) return undefined;
+    if (step !== null && typeof step === 'object' && !Array.isArray(step) && step.brace) {
+      try { v = braceContent(v, step.brace); } catch { return undefined; }
+      continue;
+    }
     if (typeof step === 'string') {
+      if (isTable(v)) { v = v.columns[v.names.indexOf(step)]; continue; }
       if (!isStruct(v) || v.elems.length !== 1 || !v.elems[0].has(step)) return undefined;
       v = v.elems[0].get(step);
     } else {
@@ -476,7 +502,7 @@ export function callAsync(name, args, nargout, io) {
   const req = evlmRequest(name, args);
   if (!io || typeof io.evlm !== 'function') return rtFail('noEnvironment', { name });
   // o pedido à página só sai quando alguém espera (deferred): uma chamada sem espera é recusada antes de simular
-  return deferred(() => Promise.resolve(io.evlm({ op: req.op, text: req.text, values: req.values, lang: io.lang }))
+  return deferred(() => Promise.resolve(io.evlm({ op: req.op, text: req.text, values: req.values, files: req.files, path: req.path, lang: io.lang }))
     .catch((e) => rtFail('evlmFailed', { file: req.file, detail: String(e?.message ?? e) }))
     .then((raw) => (name === 'simulate'
       ? [simulateResult(raw, req.file)]
@@ -549,6 +575,7 @@ export const elapsedText = (seconds) => `Elapsed time is ${Number(seconds).toFix
  *   plotsWithoutOutput         -> desenha o gráfico (figures-auto.js) e devolve [];
  *   maxOut 0 (disp, clc, ...)  -> chama sem saída e devolve []; `decls` (disp/print) e `argNames` (plot e afins: nome simples
  *                                 de cada argumento ou null, para os rótulos automáticos) são opcionais;
+ *   summary                    -> imprime o resumo da tabela (fn-table-ops.js) e devolve [];
  *   toc                        -> imprime "Elapsed time is X seconds." por writeOutput e devolve [];
  *   tic, rng, fprintf          -> valor descartado, devolve [];
  *   demais                     -> as saídas (o código gerado atribui a primeira a `ans`).
@@ -565,6 +592,10 @@ export function callStmt(name, args, io, decls, argNames) {
     return [];
   }
   const outs = callFunction(name, args, 1);
+  if (e.name === 'summary') { // como no MATLAB: sem saída, imprime o resumo em vez de mostrar a estrutura
+    writeOutput(summaryText(args[0]));
+    return [];
+  }
   if (e.name === 'toc') {
     writeOutput(elapsedText(outs[0]));
     return [];

@@ -44,7 +44,6 @@ export const MESSAGES_PT = {
   strayKeyword: (p) => `'${p.word}' sem bloco correspondente.`,
   reservedWord: (p) => `'${p.word}' é palavra reservada (uso futuro) e não pode ser nome de variável ou função.`,
   unsupportedKeyword: (p) => `'${p.word}' ainda não é suportado nesta versão.`,
-  cellNotSupported: () => 'Células e chaves {...} estão fora desta versão.',
   dynamicFieldNotSupported: () => 'Campo dinâmico x.(nome) não é suportado nesta versão.',
   invalidAssignTarget: () => 'Lado esquerdo inválido na atribuição: use uma variável, índice ou campo.',
   endOutsideIndex: () => "'end' só pode aparecer dentro de um índice, por exemplo A(end).",

@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// Standalone CLI for a manufacturer's black-box Fast Sim controller: compiles their C sources with
+// Standalone CLI for a manufacturer's black-box FastSim controller: compiles their C sources with
 // the project's own WCC compiler, then (by default) hardens the result with Binaryen. The C source
 // is only ever read from local files and is never written anywhere by this tool; only the .wasm it
-// prints a path to is meant to be shared, for import into the Fast Sim black-box controller block.
+// prints a path to is meant to be shared, for import into the FastSim black-box controller block.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { compileBlackBox } from './compile.mjs';
 import { obfuscate, OBFUSCATION_LEVELS } from './obfuscate.mjs';
 
-// The Fast Sim black-box controller contract (assets/js/fastsim/simple-c.js:simpleCExports): three
+// The FastSim black-box controller contract (assets/js/fastsim/simple-c.js:simpleCExports): three
 // exported functions and the module's memory. See this directory's README.md for the full contract.
 const EEVL_EXPORTS = Object.freeze(['__eevl_inputs', '__eevl_outputs', '__eevl_step']);
 
@@ -33,7 +33,7 @@ function usage() {
     `--level (default strip): ${OBFUSCATION_LEVELS.join(' | ')}; see README.md for what each protects.`,
     '',
     'Each .c/.h file is read from disk, under its own basename; at least one .c file must implement',
-    `the Fast Sim black-box controller contract: it must define (directly or via other .c files) a`,
+    `the FastSim black-box controller contract: it must define (directly or via other .c files) a`,
     `memory and export ${EEVL_EXPORTS.join(', ')}. See README.md for the contract and an example.`,
   ].join('\n');
 }

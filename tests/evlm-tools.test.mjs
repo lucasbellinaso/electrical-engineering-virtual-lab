@@ -1,5 +1,5 @@
 // The .evlm tools of the AI Connection (evlm.catalog, evlm.validate, evlm.simulate; assets/js/evlm/tools.js) and the command line
-// (scripts/evlm.mjs): they answer what the Fast Sim page answers, because they use its compiler, runner and check evaluator.
+// (scripts/evlm.mjs): they answer what the FastSim page answers, because they use its compiler, runner and check evaluator.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -46,7 +46,7 @@ model rc
 end
 `;
 
-test('evlm.catalog: the components the Fast Sim runs, and one with its pins, arguments and a line to start from', () => {
+test('evlm.catalog: the components the FastSim runs, and one with its pins, arguments and a line to start from', () => {
   const all = evlmCatalog();
   assert.ok(all.components.some((c) => c.type === 'resistor' && c.pins === 'p:e n:e'));
   assert.ok(all.components.length > 50);
@@ -119,7 +119,7 @@ test('evlm.simulate: the checks the page gets, parameters, signals and points', 
   await assert.rejects(evlmSimulate({ text: RC(), parameters: { Vin: NaN } }, { run }), /Invalid value for parameter Vin/);
   await assert.rejects(evlmSimulate({ text: RC(), signals: ['nada'] }, { run }), /Unknown signals: nada/);
   await assert.rejects(evlmSimulate({ text: RC(), maxPoints: 1 }, { run }), /Invalid maxPoints/);
-  // a model the Fast Sim cannot run is answered with its problems, not run
+  // a model the FastSim cannot run is answered with its problems, not run
   const no = await evlmSimulate({ text: RC().replace('resistor(', 'resistr(') }, { run });
   assert.equal(no.ok, false);
   assert.equal(no.canSimulate, false);

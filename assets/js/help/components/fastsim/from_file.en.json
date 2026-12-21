@@ -1,0 +1,75 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "from_file",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "File reading",
+  "summary": "Signal source read from a text table (CSV, TSV or space-separated columns): one sample per line, with or without a time column. Between samples the output is linearly interpolated or held in steps. Use it to reproduce measurements, load profiles or recorded references.",
+  "ports": [
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real; scalar (one signal column) or vector (several columns)",
+      "unit": "that of the file data",
+      "text": "Table value at the current instant. The width is the number of signal columns: all columns, or all except the first when it is time. With several columns, use demux or selector to separate them.",
+      "example": "y=ref"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "file": {
+        "text": "“File”: name of the file chosen with the properties button, for identification only (it appears on the symbol). The loaded table is stored in the block itself; the file is not reread at each simulation. To change the data, choose the file again.",
+        "example": "perfil.csv"
+      },
+      "fileData": "Loaded table, stored in the block (does not appear in the inspector). Internal format: rows separated by «;» and values by spaces, for example `0 0;0.01 10;0.02 10`. It can also be written directly in the text model.",
+      "timeColumn": "“First column is time”: “Yes” reads the first column as the instant of each row, in seconds, strictly increasing (requires at least 2 columns). “No” treats all columns as signal, sampled every Ts starting at $t = 0$.",
+      "Ts": {
+        "text": "“Sample period” (s), only without a time column: row $k$ (counting from 0) is valid at instant $k\\,T_s$. Must be greater than zero.",
+        "example": "1e-3"
+      },
+      "interp": "“Between samples”: “Linear (PWL)” connects the samples with straight lines; “Steps” holds each sample until the next (zero-order hold)."
+    },
+    "equations": [
+      {
+        "tex": "y(t) = r_k + \\frac{t - t_k}{t_{k+1} - t_k}\\,(r_{k+1} - r_k), \\qquad t_k \\le t < t_{k+1}",
+        "text": "Mode “Linear (PWL)”: $t_k$ is the instant of row $k$ and $r_k$ its vector of values; each column is interpolated separately."
+      },
+      {
+        "tex": "y(t) = r_k, \\qquad t_k \\le t < t_{k+1}",
+        "text": "Mode “Steps”: at the instant $t_k$ itself the output already takes the new sample."
+      },
+      {
+        "tex": "y(t) = r_0 \\ \\ (t < t_0), \\qquad y(t) = r_N \\ \\ (t \\ge t_N), \\qquad t_k = k\\,T_s \\ \\text{sem coluna de tempo}",
+        "text": "There is no extrapolation outside the table: before the first instant the first row applies, and after the last instant the last row is held."
+      }
+    ],
+    "notes": [
+      "Accepted format: one sample per line. Separators: comma or spaces; if the line has «;» or a tab, these become the separators and the comma becomes a decimal comma (spreadsheets in Portuguese or Spanish). Empty lines are ignored.",
+      "Non-numeric lines at the beginning (header, comments) are skipped; a non-numeric line in the middle of the data is an error. All rows must have the same number of columns.",
+      "Time must increase at each row; repeated or decreasing time is an error, reported with the row number.",
+      "Limit of about 2 MB for the table stored in the block. For long series, reduce the number of rows (the simulator interpolates between them).",
+      "The block has no inputs and the output is treated as a continuous signal, computed only at the instants of the step grid: in mode “Steps”, a sample lasting less than dt may not appear.",
+      "Without a loaded table the simulation stops with the error «no file loaded»."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ramp and plateau with a time column",
+      "text": "Table with three lines (t, signal 1, signal 2): from 0 to 10 ms the first signal rises from 0 to 10 and then stays at 10; the second goes from 1 to 3. With PWL, at 5 ms the output is [5 1.5]; with “Steps” it would be [0 1].",
+      "code": "F1 = from_file(y=r, fileData='0 0 1;0.01 10 2;0.02 10 3', interp='pwl')\nP1 = probe(u=r, name='r')"
+    },
+    {
+      "title": "Samples without a time column",
+      "text": "One column with the values 1, 2 and 3 every 10 ms: with PWL, the output is 1.5 at 5 ms, 2 at 10 ms and stays at 3 from 20 ms on.",
+      "code": "F2 = from_file(y=w, fileData='1;2;3', timeColumn='no', Ts=0.01)\nP2 = probe(u=w, name='w')"
+    }
+  ],
+  "seeAlso": [
+    "to_file",
+    "constant",
+    "demux"
+  ],
+  "todo": []
+}

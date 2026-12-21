@@ -2,7 +2,7 @@
  "pt-BR": {
   "title": "Linguagem .evlm (proposta)",
   "intro": "Cinco modelos escritos na linguagem .evlm proposta: um PLL com duas variantes, um buck com uma rotina de interrupção em C, um buck interleaved de N fases montado por um for, um inversor com barramento de medições (reservado) e o esboço de uma máquina de estados (futuro). O editor colore as seções do modelo e entrega o código entre cercas ``` ao modo de C ou do EEVL Scripts.",
-  "status": "Proposta: o Fast Sim ainda não lê esta sintaxe. Nada é simulado nem enviado; você pode editar o texto, conferir o modelo e baixá-lo.",
+  "status": "Proposta: o FastSim ainda não lê esta sintaxe. Nada é simulado nem enviado; você pode editar o texto, conferir o modelo e baixá-lo.",
   "example": "Exemplo",
   "reset": "Restaurar exemplo",
   "download": "Baixar .evlm",
@@ -27,7 +27,7 @@
  "en": {
   "title": ".evlm language (proposal)",
   "intro": "Five models written in the proposed .evlm language: a PLL with two variants, a buck converter with an interrupt routine in C, an N-phase interleaved buck built by a for loop, an inverter with a measurement bus (reserved) and a sketch of a state machine (future). The editor highlights the model sections and hands the code inside ``` fences to the C or EEVL Scripts mode.",
-  "status": "Proposal: Fast Sim does not read this syntax yet. Nothing is simulated or sent; you can edit the text, check the model and download it.",
+  "status": "Proposal: FastSim does not read this syntax yet. Nothing is simulated or sent; you can edit the text, check the model and download it.",
   "example": "Example",
   "reset": "Restore example",
   "download": "Download .evlm",
@@ -52,7 +52,7 @@
  "es": {
   "title": "Lenguaje .evlm (propuesta)",
   "intro": "Cinco modelos escritos en el lenguaje .evlm propuesto: un PLL con dos variantes, un buck con una rutina de interrupción en C, un buck interleaved de N fases armado por un for, un inversor con un bus de mediciones (reservado) y el esbozo de una máquina de estados (futuro). El editor colorea las secciones del modelo y entrega el código entre bloques ``` al modo de C o de EEVL Scripts.",
-  "status": "Propuesta: Fast Sim todavía no lee esta sintaxis. No se simula ni se envía nada; puede editar el texto, revisar el modelo y descargarlo.",
+  "status": "Propuesta: FastSim todavía no lee esta sintaxis. No se simula ni se envía nada; puede editar el texto, revisar el modelo y descargarlo.",
   "example": "Ejemplo",
   "reset": "Restaurar ejemplo",
   "download": "Descargar .evlm",

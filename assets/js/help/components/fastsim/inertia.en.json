@@ -1,0 +1,93 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "inertia",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Inertia",
+  "summary": "Rotating mass (flywheel, rotor, load) mounted on a shaft: stores kinetic energy and integrates the net torque, $J\\,d\\omega/dt = \\sum T$. In the motor analogy it is a capacitor connected to the housing.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mechanical",
+      "var": "shaft angular velocity",
+      "unit": "rad/s",
+      "text": "Shaft on which the wheel is mounted (required). The speed $\\omega$ of this shaft is the state of the inertia; positive speed is the direction of rotation in which a positive external torque accelerates the shaft.",
+      "example": "p=a"
+    },
+    {
+      "id": "p2",
+      "kind": "mechanical",
+      "var": "shaft angular velocity (the same shaft as p)",
+      "unit": "rad/s",
+      "text": "Other side of the same shaft: the shaft goes through the wheel, so $\\omega_{p2} = \\omega_p$ and the torque pass from one side to the other. It may be left unconnected.",
+      "example": "p2=b"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "J\\,\\frac{d\\omega_p}{dt} = \\sum_k T_k, \\qquad \\omega_p(0) = \\omega_0",
+      "text": "Newton's second law for rotation. $T_k$ are the torques that the other elements apply to the shaft (positive in the direction of $\\omega$): external torque, machines, friction (which enters with a negative sign, $-B\\,\\omega$), gears and neighbouring shafts. In the network, it is a capacitor of value $J$ between the shaft and the housing, with initial voltage $\\omega_0$ (`w0`)."
+    },
+    {
+      "tex": "\\omega_{p2} = \\omega_p",
+      "text": "With `p2` connected, the two sides are joined by a zero-speed source (rigid shaft), like an electrical ammeter."
+    },
+    {
+      "tex": "E_c = \\tfrac{1}{2}\\,J\\,\\omega_p^2",
+      "text": "Stored kinetic energy (not recorded automatically)."
+    },
+    {
+      "tex": "x_{k+1} = e^{A h_m}\\,x_k + \\int_0^{h_m} e^{A\\tau}\\,d\\tau\\;B\\,u_k, \\qquad h_m = N_m\\,\\Delta t",
+      "text": "How the motor integrates the entire mechanical network: the inertia speeds form the state $x$, and the network is discretized exactly (ZOH) with the mechanical step $h_m$, where $N_m$ is the mechanical decimation (`mechDecimation`, default 10) and $\\Delta t$ the electrical step. The inputs $u_k$ (commanded torques, machine torque) are constant within the step."
+    },
+    {
+      "tex": "T_J = \\frac{J}{h_m}\\,\\bigl(\\omega_{\\text{eixo}} - \\omega_J\\bigr)",
+      "text": "Automatic regularization: when two or more inertias are on the same rigid shaft (at the same node, or connected by `p2`, bearing, meter or gear), the problem would be singular (two states for a single speed). The motor then connects each of these inertias to the shaft through a coupling with a time constant of one mechanical step, $J \\cdot (h_m/J) = h_m$. The speeds differ by less than one acceleration step, and the torque meter reads the correct torque."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "J": {
+        "text": "Moment of inertia about the rotation axis. Must be greater than zero (otherwise compilation stops with «C deve ser > 0»). To refer to the fast shaft an inertia located after an N:1 reduction, divide it by $N^2$.",
+        "example": "0.02"
+      },
+      "w0": {
+        "text": "Initial speed of the shaft, in rad/s (to convert from rpm, multiply by $2\\pi/60$). Accepts an expression from the initialization script.",
+        "example": "1800*2*pi/60"
+      },
+      "measure": "“Measurement” recorded in the Workspace without changing the diagram: «w» records the speed of shaft `p` as `W_<id>`, in rad/s, by an internal speed sensor."
+    },
+    "notes": [
+      "The mechanical network is solved separately from the electrical and thermal networks, every `mechDecimation` electrical steps. Signal-commanded torques and machine torque enter as constant sources in the mechanical step; the speeds read by the meters reach the blocks with up to one mechanical step of delay. If the mechanical dynamics are fast, decrease `mechDecimation`; the simulation log reports the suggested decimation («mechanical: τmin=…, suggested decimation ≤ …»).",
+      "With the regularization of two inertias on the same shaft, the smallest time constant of the network becomes the mechanical step itself, and the decimation suggested in the log is much smaller than the current one (about 1/20 of it, at least 1), because of the regularization and not the physics. Where possible, merge inertias on the same rigid shaft into a single one.",
+      "The machines (DC, synchronous, induction motors) already have their own inertia `J` and friction `B`; the load inertia goes as a separate component on shaft `shaft`.",
+      "There is no spring component (torsional stiffness) in the library: two shafts couple only rigidly, through a gear or through viscous friction between them."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Start-up of a flywheel with friction",
+      "text": "Constant torque of 2 N·m on a flywheel of 0.5 kg·m² with a bearing of 0.1 N·m·s/rad: $\\omega(t) = 20\\,(1 - e^{-t/5})$ rad/s; in 1 s, `SPM1` ≈ 3.63 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=0.5)\nFR1 = bearing(p=a, B=0.1)\nSPM1 = speed_meter(p=a, w=w)"
+    },
+    {
+      "title": "Two inertias on a shaft passing through a torque meter",
+      "text": "2 N·m accelerate 0.5 + 1.5 = 2 kg·m²: after 1 s the speed is 1 rad/s, and the meter between the wheels reads the torque going to the second one, 1.5 N·m. The two wheels on the same rigid shaft receive the automatic regularization.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, p2=b, J=0.5)\nTQF1 = torque_meter(p=b, n=c, T=tq)\nJM2 = inertia(p=c, J=1.5)\nSPM1 = speed_meter(p=c, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "bearing",
+    "shaft_torque",
+    "speed_meter",
+    "torque_meter",
+    "gearbox",
+    "mech_ground",
+    "capacitor"
+  ],
+  "todo": [
+    "Check the interaction of the rigid-shaft regularization (computed at compile time with the model's `mechDecimation`) with the automatic decimation (`autoDecimation`), which may change the mechanical step afterwards."
+  ]
+}

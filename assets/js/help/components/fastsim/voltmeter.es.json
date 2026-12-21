@@ -1,0 +1,100 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "voltmeter",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Voltímetro",
+  "summary": "Mide la tensión entre dos nodos (o de un nodo a tierra) y la entrega como señal real, en voltios, para gráficos, bloques y análisis por período. Es ideal: no carga el circuito.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo (+), marcado en el símbolo por el punto de polaridad. Existe en todos los tipos.",
+      "example": "p=b"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo (−). Solo en los tipos diferenciales («Círculo diferencial», «Amplificador diferencial», «Signos + y −»). En los tipos referidos a tierra («Círculo», «Nombre») no hay n: la referencia es el nodo 0.",
+      "example": "n=0"
+    },
+    {
+      "id": "v",
+      "kind": "señal (salida)",
+      "var": "escalar real (ancho 1)",
+      "unit": "V",
+      "text": "Lectura $v_p - v_n$ (o $v_p$, respecto a tierra). Aparece en «Círculo» y en «Círculo diferencial» cuando «Salida de señal» está conectada; «Amplificador diferencial» la tiene siempre. En los tipos «Nombre» y «Signos + y −» no hay pin: la señal se publica bajo el nombre y llega a toda etiqueta «Conexión remota» con ese nombre.",
+      "example": "v=vout"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v = \\begin{cases} v_p - v_n & \\text{tipos diferenciais} \\\\ v_p - v_0 = v_p & \\text{tipos em relação à terra} \\end{cases}",
+      "text": "Lectura del medidor. El motor recibe el voltímetro con `grounded=1` (Círculo y Nombre: solo el pin p, referencia en el nodo 0) o sin él (Círculo diferencial, Amplificador y Señales: pines p y n). Los demás parámetros de dibujo no cambian la medida."
+    },
+    {
+      "tex": "i_p = i_n = 0",
+      "text": "Medidor ideal: no inyecta corriente ni agrega elemento a la red (es solo una lectura de tensión de nodo). La lectura es la del fin de cada paso eléctrico y entra en los bloques en el mismo instante $t_k$, sin retardo."
+    },
+    {
+      "tex": "\\bar{v}_m = \\frac{1}{T}\\int_{mT}^{(m+1)T} v\\,dt, \\qquad V_{\\mathrm{rms},m} = \\sqrt{\\frac{1}{T}\\int_{mT}^{(m+1)T} v^2\\,dt}",
+      "text": "Análisis por período (opcionales): media y valor eficaz de la lectura $v$ en la ventana $m$ de duración $T$ (`analysisPeriod`). Las series «integral» e «integral del cuadrado» registran ambas integrales sin dividir por $T$. Cada valor se registra en el instante en que termina su ventana; solo entran las ventanas completas."
+    },
+    {
+      "tex": "\\int_{t_k}^{t_{k+1}} v\\,dt = h\\,\\frac{a+b}{2}, \\qquad \\int_{t_k}^{t_{k+1}} v^2\\,dt = h\\,\\frac{a^2 + a b + b^2}{3}",
+      "text": "Cómo se acumulan las integrales: entre dos instantes aceptados por el motor (separados por $h$) la lectura se toma como recta entre $a = v(t_k)$ y $b = v(t_{k+1})$; el intervalo se corta en los bordes de las ventanas. En las discontinuidades entran el límite por la izquierda y el de la derecha."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "symbolStyle": "«Tipo» del medidor, elegido por ícono. «Círculo (respecto a tierra)»: solo el pin p, mide $v_p$; salida v opcional. «Círculo diferencial»: pines p y n, mide $v_p - v_n$; salida opcional. «Amplificador diferencial»: p y n a la izquierda, y salida v siempre presente. «Nombre (respecto a tierra)»: solo un punto de conexión p y el nombre escrito al lado; mide $v_p$ y publica la señal bajo el nombre, sin pin de salida. «Signos + y −»: dos puntos de conexión (p junto al +, n junto al −) y el nombre entre las señales; mide $v_p - v_n$ y publica bajo el nombre. Cambiar el tipo mantiene los cables de los pines que siguen existiendo.",
+      "output": "«Salida de señal» (solo en Círculo y Círculo diferencial): conecta el pin v. Desactivada, la lectura sigue registrada en el Workspace con el id del medidor (por ejemplo `VM1`); activada, la señal también puede alimentar bloques. En el texto del modelo, un círculo con salida activada y nada en v se escribe con `output=1`, para que la vuelta al diagrama conserve el pin.",
+      "name": {
+        "text": "«Nombre de la señal» (solo en los tipos Nombre y Señales, obligatorio): la lectura se registra con ese nombre (en lugar del id) y se publica como una red de señal con ese nombre; toda etiqueta «Conexión remota» con el mismo nombre la recibe, y una fuente controlada puede citarlo en su señal escrita. Reglas del nombre: empieza por letra, luego letras, dígitos o _, hasta 24 caracteres; no puede ser un nombre automático de nodo (N001, n2) ni gnd; debe ser único entre las señales del diagrama, sin distinguir mayúsculas de minúsculas, y distinto del id de cualquier componente. `v_C1` se dibuja como v con índice C1.",
+        "example": "v_C1"
+      },
+      "signHeight": "«Altura de los signos» (solo en el tipo Señales): distancia vertical del nombre a las señales + y −, en px. Los puntos de conexión quedan en la cuadrícula de 10 px, así que la altura se redondea a la cuadrícula al colocarlos; las señales siguen el valor exacto. Solo es dibujo.",
+      "signGap": "«Separación de los signos» (solo en el tipo Señales): distancia horizontal, en px, entre los puntos de conexión y la columna de las señales. Solo es dibujo.",
+      "analysisMean": "«Media por período»: registra la media de la lectura en cada ventana de duración T (`analysisPeriod`) como la serie `analysis_<nome>_mean`, en V. `<nome>` es el nombre de la señal del medidor (o el id, si no tiene nombre); los símbolos se convierten en _ y, si el nombre ya existe, recibe el sufijo _2, _3…",
+      "analysisRms": "«RMS por período»: registra el valor eficaz de la lectura en cada ventana como `analysis_<nome>_rms`, en V.",
+      "analysisIntegral": "«Integral por período»: registra $\\int v\\,dt$ en cada ventana como `analysis_<nome>_integral`, en V·s.",
+      "analysisIntegral2": "«Integral del cuadrado por período»: registra $\\int v^2\\,dt$ en cada ventana como `analysis_<nome>_integral2`, en V²·s.",
+      "analysisPeriod": {
+        "text": "«Período de análisis» T, en segundos: duración de cada ventana de los análisis anteriores. Las ventanas comienzan en t = 0, son consecutivas y no se superponen. Acepta un número o una expresión del script de inicialización; debe ser positivo y finito. Solo tiene efecto cuando algún análisis está marcado.",
+        "example": "1/60"
+      }
+    },
+    "notes": [
+      "La señal es siempre real (el voltímetro no mide fasor complejo). Sin nombre, la lectura se registra con el id (`VM1`); no existe el alias antiguo `VM1.v`.",
+      "Errores de compilación de los medidores con nombre (nombres comparados sin distinguir mayúsculas): dos medidores con el mismo nombre (voltímetros y amperímetros comparten el mismo espacio de nombres); nombre igual al id de un componente; etiqueta o red cuyo nombre difiere de la señal solo en mayúsculas/minúsculas; el nombre usado en una etiqueta de red física o en una red que ya tiene otro productor de señal. También es error conectar el pin v de un medidor con nombre a otra red.",
+      "En el texto del modelo no hay etiqueta: la red de la señal tiene el propio nombre del medidor, como en `VM1 = voltmeter(p=b, grounded=1, name='vout', symbolStyle='name')` con `u=vout` en el bloque que usa la lectura.",
+      "Los análisis por periodo requieren la opción «Eventos de fuentes, PWM y relojes» activada en los ajustes de la simulación (si no, la compilación da error) y no funcionan en «Simulación continua». El motor limita el número de ventanas y de valores registrados: si aparece el error de límite, reduzca la duración de la simulación o aumente el periodo.",
+      "Para registrar la tensión de una red sin poner un componente, use la Sonda (menú del cable o elemento «Sonda» de la paleta); para registrar la tensión de una resistencia, capacitor, etc., use la opción «medida» del propio componente."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Divisor resistivo con lectura en bloque",
+      "text": "El voltímetro diferencial mide la tensión sobre R2 (8 V) y entrega la señal `vr2` a una ganancia. La lectura también queda almacenada como `VM1`.",
+      "code": "V1 = vdc(p=a, n=0, V=12)\nR1 = resistor(p=a, n=b, R=10)\nR2 = resistor(p=b, n=0, R=20)\nVM1 = voltmeter(p=b, n=0, v=vr2)\nG1 = gain(u=vr2, y=y2, K=0.5)"
+    },
+    {
+      "title": "Voltímetro con nombre y RMS por ciclo",
+      "text": "Tipo «Nombre»: la tensión de la red queda almacenada como `vrede` y llega a la ganancia por la red del mismo nombre; con «Eventos de fuentes, PWM y relojes» activado, `analysis_vrede_rms` entrega el valor eficaz de cada ciclo de 60 Hz (≈ 127 V).",
+      "code": "V1 = vsine(p=a, n=0, Vpk=179.6, f=60)\nR1 = resistor(p=a, n=0, R=100)\nVM1 = voltmeter(p=a, grounded=1, name='vrede', symbolStyle='name', analysisRms=1, analysisPeriod=1/60)\nG1 = gain(u=vrede, y=vpu, K=1/127)"
+    }
+  ],
+  "seeAlso": [
+    "ammeter",
+    "label",
+    "probe",
+    "power_meter"
+  ],
+  "todo": []
+}

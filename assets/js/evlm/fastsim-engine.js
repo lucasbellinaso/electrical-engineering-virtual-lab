@@ -1,5 +1,5 @@
 /**
- * What the .evlm compiler (compile-fastsim.js) needs to know of the Fast Sim, in one place: its model format, its component descriptors,
+ * What the .evlm compiler (compile-fastsim.js) needs to know of the FastSim, in one place: its model format, its component descriptors,
  * its port rules, its literals and the names it gives submodel types. The compiler itself knows nothing of the engine or of the page.
  * @module evlm/fastsim-engine
  */

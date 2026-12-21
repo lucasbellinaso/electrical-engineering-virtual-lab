@@ -47,7 +47,7 @@ export function simpleCSignature(source, nin, nout, inNames='', outNames='', par
 }
 /**
  * The C file of a block: the body becomes `__eevl_step`, the ports `in[]`/`out[]` (with their names), and the program contract of the
- * Fast Sim's compiled blocks (docs/evlm/PLANO.md, "Contrato dos blocos programáveis"): `__eevl_inputs`, `__eevl_outputs`, `__eevl_step`,
+ * FastSim's compiled blocks (docs/evlm/PLANO.md, "Contrato dos blocos programáveis"): `__eevl_inputs`, `__eevl_outputs`, `__eevl_step`,
  * and, from this version, `__eevl_period` (the effective period `Ts`, written before the first step) and `__eevl_param(i)` (the address
  * of parameter i). The wrapper keeps its line count, so diagnostics of the body keep their offset.
  */

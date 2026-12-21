@@ -19,7 +19,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-dock-right{flex:0 0 var(--ce-w-right,340px);display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--paper);border:1px solid var(--line);border-radius:8px}
 .ce-dock-head{justify-content:flex-start;border-bottom:1px solid var(--line);padding:2px 6px 2px 12px}.ce-dock-head h2{font-size:14px;flex:1 1 auto}
 .ce-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:6px}
-/* Workspace (upper right, as in EEVL Scripts / Fast Sim) over the figures */
+/* Workspace (upper right, as in EEVL Scripts / FastSim) over the figures */
 #panel-workspace{flex:0 0 var(--ce-h-ws,200px);min-height:0}
 .ce-ws-panel .ce-panel-head{padding:2px 6px 2px 10px}.ce-ws-panel .ce-panel-head h2{font-size:13px}
 .ce-ws-status{margin:2px 10px 4px;font-size:12.5px}.ce-ws-status:empty{display:none}.ce-ws-status p{margin:0}
@@ -101,7 +101,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-btn:disabled{opacity:.5;cursor:default}.ce-primary{background:#1569a8;color:#fff;border-color:#1569a8}.ce-primary:hover:not(:disabled){background:#0d5388;border-color:#0d5388}
 .ce-btn:focus-visible,.ce-pal:focus-visible,.eev-btn:focus-visible,.eev-menu-item:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .ce-canvas{position:relative;flex:1 1 0;min-height:240px;border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow:hidden}
-/* Warnings / Output panel under the schematic (assets/js/ui/console-panel.js; Spice and Fast Sim): minimized to its tab bar by default */
+/* Warnings / Output panel under the schematic (assets/js/ui/console-panel.js; Spice and FastSim): minimized to its tab bar by default */
 .ce-col-center{flex:1 1 0;display:flex;flex-direction:column;min-width:0;min-height:0}
 .ce-col-center>.ce-center{overflow:hidden}
 .console-collapsed #split-console{display:none}
@@ -456,7 +456,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-tab:focus-visible,.eev-tab-x:focus-visible{outline-offset:-3px}
 .eev-tab-name{max-width:24ch;overflow:hidden;text-overflow:ellipsis}
 
-/* Fast Sim wire colours: electrical black, thermal red, signal (real, int, complex) blue, gate command and boolean green, mechanical gray; vectors (width > 1) are thicker */
+/* FastSim wire colours: electrical black, thermal red, signal (real, int, complex) blue, gate command and boolean green, mechanical gray; vectors (width > 1) are thicker */
 .eev-wire[data-dom=electrical]{color:var(--ink)}.eev-wire[data-dom=mechanical]{color:#6b7280}.eev-wire[data-dom=thermal]{color:#c0392b}
 .eev-wire[data-dom=signal]{color:#1d5fd1}.eev-wire[data-dom=signal][data-cmd],.eev-wire[data-dom=signal][data-sig=bool]{color:#1e8449}
 [data-theme=dark] .eev-wire[data-dom=mechanical]{color:#a5adb9}[data-theme=dark] .eev-wire[data-dom=thermal]{color:#ff8a7a}
@@ -490,7 +490,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 
 /* six buttons (about 270 px) sit beside the nudge pad (bottom right, 152 px) from ~410 px wide; on narrower phones the bar rides above the pad */
 @media(max-width:409px){.ce-nudge:not([hidden])~.ce-selbar:not([hidden]){bottom:116px}}
-/* Collapsible component categories (palette of EEVL Spice and Fast Sim) */
+/* Collapsible component categories (palette of EEVL Spice and FastSim) */
 .fs-cat h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0}
 .fs-cat-btn{display:flex;align-items:center;gap:6px;width:100%;min-height:32px;padding:2px 4px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}
 .fs-cat-btn:hover{background:var(--blue-soft)}.fs-cat-btn:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}

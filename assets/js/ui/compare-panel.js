@@ -9,7 +9,7 @@ import {METRICS, commonSignals, compareSignal, compareFigureSpecs, diffParams, d
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag, attrs = {}) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
-const num = (v) => (v === undefined ? '—' : typeof v === 'number' ? (Number.isFinite(v) ? v.toLocaleString(undefined, {maximumSignificantDigits: 5}) : String(v)) : String(v));
+const num = (v) => (v === undefined ? '—' : typeof v === 'number' ? (Number.isFinite(v) ? new Intl.NumberFormat('en', {maximumSignificantDigits: 5, useGrouping: false}).format(v) : String(v)) : String(v));
 
 /** Polyline path of (x, y) scaled into the box; NaN breaks the line. */
 function path(x, y, box, xr, yr) {

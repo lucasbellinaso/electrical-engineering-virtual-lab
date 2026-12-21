@@ -1,0 +1,177 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cpl_ac3",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Constant power load/generator (three-phase AC)",
+  "summary": "Balanced three-phase three-wire load or generator that absorbs or delivers **constant active power $P$ and reactive power $Q$** (or $P$ and power factor, only $P$, only $Q$), with current limit $I_{max}$ and apparent power limit $S_{lim}$. Represents a grid-following converter: the current is referenced to the $dq$ axis of the **external angle $\\theta$** (mandatory input, in rad, compatible with the `theta` output of the PLL, but accepting any synchronization algorithm). It is in the category «Loads and Generators».",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a terminal (on the right). Passive convention: the line currents enter through the terminals and sum to zero (three wires, no neutral); the sequence is positive.",
+      "example": "a=ta"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b terminal.",
+      "example": "b=tb"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c terminal.",
+      "example": "c=tc"
+    },
+    {
+      "id": "theta",
+      "kind": "signal input",
+      "var": "grid angle",
+      "unit": "rad",
+      "text": "Grid angle $\\theta$ (on the left, always present). With $v_a=V\\cos\\omega t$ we have $\\theta=\\omega t$: the $d$ axis lies at $\\theta$ measured from phase a and the $q$ axis leads by $90^\\circ$ (convention of the `abc2dq` and `dq2abc` blocks). There is no internal PLL.",
+      "example": "theta=th"
+    },
+    {
+      "id": "P",
+      "kind": "signal input",
+      "var": "active power reference",
+      "unit": "W",
+      "text": "Exists only with «External control of P». Any signal: the sign of the input **inverts** the configured direction (a generator with $P_{in}<0$ absorbs).",
+      "example": "P=pref"
+    },
+    {
+      "id": "Q",
+      "kind": "signal input",
+      "var": "reactive power reference",
+      "unit": "var",
+      "text": "Exists only with «External control of Q» (`pq` and `qonly` forms). Any signal; the sign inverts the configured direction of $Q$.",
+      "example": "Q=qref"
+    },
+    {
+      "id": "FP",
+      "kind": "signal input",
+      "var": "power factor reference",
+      "unit": "1",
+      "text": "Exists only with «External control of PF» (`pf` form). $|FP|$ is limited to $[0{,}01;\\,1]$; the sign inverts the configured direction of $Q$.",
+      "example": "FP=fpref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "P=\\tfrac32\\,(v_d i_d+v_q i_q),\\qquad Q=\\tfrac32\\,(v_q i_d-v_d i_q)",
+      "text": "Passive convention, amplitude-invariant, $q$ leading by $90^\\circ$: $P>0$ and $Q>0$ absorb (an RL load is $P>0$, $Q>0$). With the directions `pdir` (absorb/deliver $P$) and `qdir` (inductive/capacitive $Q$) all four quadrants are possible; the typed values are always non-negative magnitudes."
+    },
+    {
+      "tex": "I_d=\\frac{2P}{3V_d},\\quad I_q=-\\frac{2Q}{3V_d}",
+      "text": "**Aligned formulation** (default, `pqform = aligned`): the current is referred to the $d$ axis of the external $\\theta$, like a grid-following converter. With synchronization error $\\delta$ ($v_d=V\\cos\\delta$, $v_q=V\\sin\\delta$) the real powers come out mixed: $P_{real}=P-Q\\tan\\delta$, $Q_{real}=Q+P\\tan\\delta$. $V_d$ is regularized by $V_{min}$ (zero with zero voltage)."
+    },
+    {
+      "tex": "I_d=\\frac{2\\,(V_dP+V_qQ)}{3\\,(V_d^2+V_q^2)},\\quad I_q=\\frac{2\\,(V_qP-V_dQ)}{3\\,(V_d^2+V_q^2)}",
+      "text": "**Exact formulation** (`pqform = exact`): $P_{real}=P$ and $Q_{real}=Q$ for any $\\theta$ (the current in $\\alpha\\beta$ does not depend on $\\theta$ in ideal steady state)."
+    },
+    {
+      "tex": "Q=\\sigma_Q\\,|P|\\tan\\varphi,\\qquad \\tan\\varphi=\\frac{\\sqrt{1-FP^2}}{FP}",
+      "text": "**`pf` form:** $FP$ is a magnitude in $(0;1]$ and the direction of the reactive power comes from `qdir`, regardless of the sign of $P$ (passive convention, not the «leading/lagging» one). Continuous at $P=0$; $FP_{min}=0{,}01$. **`ponly`:** $Q=0$. **`qonly`:** $P=0$."
+    },
+    {
+      "tex": "S_{max}=\\min\\!\\big(S_{lim},\\tfrac32 V_{ef}I_{max}\\big),\\quad P_{lim}=\\operatorname{clip}(P,\\pm S_{max}),\\ Q_{lim}=\\operatorname{clip}\\!\\big(Q,\\pm\\sqrt{S_{max}^2-P_{lim}^2}\\big)",
+      "text": "**Saturation in the power domain.** The disk $|I|\\le I_{max}$ becomes the disk $S\\le \\tfrac32|v|I_{max}$ in the $(P,Q)$ plane; clipping $i_d$ and $i_q$ does not give priority to $P$ or $Q$ when $v_q\\ne0$. Priority **P**: preserves $P$ and cuts $Q$; **Q**: the opposite; **FP**: reduces $P$ and $Q$ proportionally (preserves the angle of the current). $S_{lim}$ (VA, empty = no limit) is independent of $I_{max}$ and the smaller one applies."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "pqmode": {
+        "text": "Reference form: `pq` ($P$ and $Q$), `pf` ($P$ and power factor), `ponly` (only $P$, $Q=0$) or `qonly` (only $Q$, $P=0$). Only the chosen form shows its fields and pins.",
+        "example": "pq"
+      },
+      "pdir": {
+        "text": "Direction of the active power: *Absorb (load)* or *Deliver (generator)*.",
+        "example": "load"
+      },
+      "qdir": {
+        "text": "Direction of the reactive power: *Absorb (inductive)* or *Deliver (capacitive)*, independent of `pdir`.",
+        "example": "ind"
+      },
+      "extP": {
+        "text": "External control of $P$: creates the `P` pin and disables the $P$ field.",
+        "example": "false"
+      },
+      "P": {
+        "text": "Active power, in watts, $\\ge 0$ (magnitude).",
+        "example": "3000"
+      },
+      "extQ": {
+        "text": "External control of $Q$: creates the `Q` pin and disables the $Q$ field.",
+        "example": "false"
+      },
+      "Q": {
+        "text": "Reactive power, in var, $\\ge 0$ (magnitude).",
+        "example": "1000"
+      },
+      "extFP": {
+        "text": "External control of PF (`pf` form): creates the `FP` pin.",
+        "example": "false"
+      },
+      "FP": {
+        "text": "Power factor, in $(0;1]$ (magnitude).",
+        "example": "0.9"
+      },
+      "Imax": {
+        "text": "Maximum current, **peak per phase**, in amperes, greater than 0.",
+        "example": "10"
+      },
+      "Slim": {
+        "text": "Maximum apparent power in VA (equipment rating); empty = no limit. Independent of $I_{max}$ (current capacity of the semiconductors).",
+        "example": ""
+      },
+      "Vmin": {
+        "text": "Regularization floor of the peak voltage, in volts: below it the current falls linearly with the voltage (zero with zero voltage).",
+        "example": "10"
+      },
+      "priority": {
+        "text": "What is preserved when the current or $S_{lim}$ saturate. *Automatic*: $P$ in `pq`, PF in `pf`.",
+        "example": "auto"
+      },
+      "pqform": {
+        "text": "Formulation aligned with $\\theta$ (default, shows the effect of synchronization error) or exact.",
+        "example": "aligned"
+      },
+      "f": {
+        "text": "Nominal grid frequency in Hz (default 60). In this version of the three-phase component it does not change the current; it is kept for consistency with the single-phase component (amplitude estimator) and with the step warnings.",
+        "example": "60"
+      }
+    },
+    "notes": [
+      "Implementation: two line voltmeters (vab, vbc), a block that computes the reference currents with the Clarke/Park functions shared with the `abc2dq`/`dq2abc` blocks (`transforms.js`), and three controlled current sources in delta. For this reason the current **responds one step after the voltage**, like any controlled source: the phase error is $\\omega\\,dt$ (≈ 0.2° with dt = 10 µs at 60 Hz), which appears as a $Q$ error of about $P\\,\\omega\\,dt$.",
+      "Unbalance and harmonics: the model is balanced positive-sequence; with unbalanced or distorted voltages the current follows the projection $V_d$ (aligned) or $\\underline v/|\\underline v|^2$ (exact).",
+      "There is no `mode` signal nor the constant-voltage modes in this version: the three-phase AC component limits only by current and apparent power.",
+      "The component does not detect loss of synchronism: the PLL has the `locked` output. With a shifted $\\theta$, the aligned formulation reproduces what a real grid-following converter would do; the exact one does not depend on $\\theta$ in ideal steady state.",
+      "**The physical limits always hold**, for any angle error and in both formulations: $|I|\\le I_{lim}=\\min\\!\\big(I_{max},\\,2S_{lim}/(3\\hat V)\\big)$, with $\\hat V=\\sqrt{v_d^2+v_q^2}$ the real voltage magnitude (the current is scaled preserving its direction). In the aligned formulation, with $v_d\\le 0$ the current is zero (it never reverses direction) and below $V_{min}$ it grows linearly with $v_d$. Below $V_{min}$ the requested powers fall with $(V_d/V_{ef})^2$ (linear current, zero with zero voltage) and the saturation uses the amplitude $V_d$ (or $|v|$ in the exact one) that generates the current. The requested, limited and realized powers are distinguished (the internal result returns $P_{real}$, $Q_{real}$ from the final currents).\n\n**Why the three-phase does not oscillate:** with balanced positive-sequence sinusoidal voltages and currents, the instantaneous power of each phase oscillates at $2f$, but the three oscillations (shifted by $120^\\circ$ from each other at $2f$) cancel in the sum, and the three-phase power $p=\\tfrac32(v_di_d+v_qi_q)$ is constant.",
+      "At compile time: $I_{max}>0$, $V_{min}\\ge0$, $P$ and $Q$ magnitudes $\\ge0$, $0<FP\\le1$ and $S_{lim}$ empty or $>0$; otherwise the simulation stops with an error."
+    ]
+  },
+  "examples": [
+    {
+      "title": "3 kW and 1 kvar RL load on a 380 V grid",
+      "text": "Three-phase source with $\\theta=\\omega t$ (phase a is a cosine) and line impedance of $50\\ \\text{m}\\Omega$ + $100\\ \\mu$H. In the exact formulation the power measured at the terminal is $P\\approx3000$ W and $Q\\approx1000$ var (error of about 1 % due to the step, dt = 10 µs).",
+      "code": "VS = vsine3(a=sa, b=sb, c=sc, n=0, Vll=380, f=60, phase=90)\nRA = resistor(p=sa, n=ma, R=0.05)\nRB = resistor(p=sb, n=mb, R=0.05)\nRC = resistor(p=sc, n=mc, R=0.05)\nLA = inductor(p=ma, n=ta, L=1e-4)\nLB = inductor(p=mb, n=tb, L=1e-4)\nLC = inductor(p=mc, n=tc, L=1e-4)\nTH = ramp(y=th, slope=377, t0=0)\nCP1 = cpl_ac3(a=ta, b=tb, c=tc, theta=th, pdir='load', qdir='ind', pqmode='pq', P=3000, Q=1000, Imax=20, Vmin=10, pqform='exact')"
+    }
+  ],
+  "seeAlso": [
+    "cpl_dc",
+    "pll",
+    "abc2dq",
+    "dq2abc",
+    "vsine3p"
+  ],
+  "todo": []
+}

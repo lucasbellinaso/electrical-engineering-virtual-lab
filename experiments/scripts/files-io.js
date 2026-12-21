@@ -6,6 +6,7 @@ import { writeDirectoryFile, downloadFile, indexProjectDirectory } from '../../a
 import { scanFileNames, mayUseFiles } from '../../assets/js/script/translate/files.js';
 import { isValidOutputPath } from '../../assets/js/script/runtime/io.js';
 import { FILE_LIMITS, isValidFileName, utf8Length } from '../../assets/js/script/exec/files-session.js';
+import { collectFilesAsync, fileRefs } from '../../assets/js/evlm/files.js';
 
 export { mayUseFiles as needsFiles, isValidFileName };
 export const LIMIT_MB = FILE_LIMITS.maxFileBytes / 1048576;
@@ -80,6 +81,28 @@ export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }
         codeBudget-=await readFile(name,entry.handle);
       } catch { problems[name]={code:'fileReadError',params:{}}; }
     }
+  }
+  // os .evlm que os modelos pedem com component('x.evlm'), lidos pelo caminho (subpastas e ../ dentro da pasta), separados da busca de
+  // funções: um nome com hífen ou espaço, igual a uma função reservada ou repetido em outra subpasta não importa, porque o caminho é dado.
+  // Só as dependências de verdade (fileRefs: nada de comentário nem de texto) são lidas, com os limites de quantidade, profundidade e
+  // tamanho; o que um limite deixa de fora vai como problema do arquivo, e o validador o diz como limite, não como arquivo ausente.
+  const sizes = new Map();
+  const readAt = async (path) => {
+    const parts = path.split('/');
+    let d = dirHandle;
+    try {
+      for (const part of parts.slice(0, -1)) d = await d.getDirectoryHandle(part);
+      const f = await (await d.getFileHandle(parts[parts.length - 1])).getFile();
+      if (f.size > FILE_LIMITS.maxFileBytes) { sizes.set(path, f.size); return { error: 'fileTooLarge' }; }
+      return stripBom(await f.text());
+    } catch { return null; }
+  };
+  const evlmRoots = Object.keys(out.files).filter((n) => /\.evlm$/i.test(n) && out.files[n] && !n.includes('/'));
+  const jobs = [...evlmRoots.map((n) => [out.files[n], n]), ...(fileRefs(source).length ? [[source, '']] : [])];
+  for (const [text, from] of jobs) {
+    const got = await collectFilesAsync(text, { path: from, read: readAt });
+    for (const [p, t] of Object.entries(got.files)) if (!out.files[p]) put(p, t);
+    for (const [p, why] of Object.entries(got.skipped)) if (why === 'size') problems[p] = { code: 'fileTooLarge', params: { mb: MB(sizes.get(p) ?? 0), limit: LIMIT_MB } };
   }
   if (Object.keys(problems).length) out.fileProblems = problems;
   return out;

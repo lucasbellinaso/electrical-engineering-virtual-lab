@@ -1,4 +1,4 @@
-// Shared meter symbols of EEVL Spice and Fast Sim (docs/SHARED-COMPONENTS.md, section 3.4 "Medidores").
+// Shared meter symbols of EEVL Spice and FastSim (docs/SHARED-COMPONENTS.md, section 3.4 "Medidores").
 // Pure geometry and drawing data, without DOM, domain or engine (same pattern as block-symbols.js): a workspace adapter turns
 // the strokes and texts into SVG nodes and decides what each port means in its engine. Nothing here is evaluated.
 //
@@ -85,7 +85,7 @@ const dot = (cx, cy, r, role) => ({tag: 'circle', role, attrs: {cx, cy, r, fill:
 const signalPin = (x, y) => ({tag: 'rect', role: 'signal-pin', attrs: {x: x - 3, y: y - 3, width: 6, height: 6, fill: 'currentColor', stroke: 'none'}});
 const pin = (id, x, y, kind = 'electrical', side) => ({id, x, y, kind, side});
 const text = (t, x, y, size, extra = {}) => ({text: t, x, y, size, weight: 600, italic: false, prefer: 'center', ...extra});
-/** Name text, `v_C1` -> base `v` with subscript `C1` (as nameTex of the Fast Sim). */
+/** Name text, `v_C1` -> base `v` with subscript `C1` (as nameTex of the FastSim). */
 export function splitSignalName(s) {
   const m = /^([A-Za-z]+)_([A-Za-z0-9]+)$/.exec(String(s ?? ''));
   return m ? {base: m[1], sub: m[2]} : {base: String(s ?? ''), sub: ''};
@@ -190,7 +190,7 @@ export function voltmeterSymbol(params = {}) {
   return {pins, strokes, texts, bbox: bboxOf(strokes, texts, pins), body: bodyOf(t.style, params)};
 }
 /**
- * Body box {w, h} from the local origin with EVERY pin on one of its edges (what the automatic layout of Fast Sim requires: pins are entered from
+ * Body box {w, h} from the local origin with EVERY pin on one of its edges (what the automatic layout of FastSim requires: pins are entered from
  * outside the box). The drawing may pass it (texts, the circle of a grounded meter); `bbox` is the full drawing.
  */
 function bodyOf(style, params) {

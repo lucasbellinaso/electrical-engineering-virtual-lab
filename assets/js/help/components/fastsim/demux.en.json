@@ -1,0 +1,61 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "demux",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Split (demux)",
+  "summary": "Splits a vector into n equal parts (vector mode) or opens a bundle into its n lines (bundle mode, visual only).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "vector of width W (multiple of n); real, integer, logical or complex",
+      "unit": "that of the connected signal",
+      "text": "Vector to split. In bundle mode it is the bundle pin (thick wire).",
+      "example": "u=iabc"
+    },
+    {
+      "id": "y1, y2, …, yn",
+      "kind": "signal (output)",
+      "var": "vector of width W/n (scalar when W = n)",
+      "unit": "that of the input",
+      "text": "Parts of the vector, in order (y1 receives the first elements). In bundle mode each pin takes the type of its line.",
+      "example": "y1=ia, y2=ib, y3=ic"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_k[i] = u\\big[(k-1)\\,w + i\\big], \\qquad w = \\frac{W}{n}, \\quad i = 1, \\dots, w, \\quad k = 1, \\dots, n",
+      "text": "Each output receives a contiguous block of $w$ elements of the input, with the same type as the input (including complex). No state or delay."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": "“Count” outputs (in the editor, from 2 to 16). Changing n adds or removes pins; wires on removed pins are deleted.",
+      "as": "“Output”: “Numeric vector” (default) splits a vector; “Bundle” opens a bundle of lines of any type. The block becomes a bundle by itself when a physical line is connected."
+    },
+    "notes": [
+      "If the input width is not a multiple of n, compilation gives an error (“demux of n outputs requires a width multiple of n”). To pick loose elements or parts of different sizes, use the Element selector.",
+      "Bundle mode (visual only): the simulator never sees the bundle. Before simulating, line k of all Group/Split blocks connected to the same bundle net becomes a single net, and the blocks disappear from the netlist.",
+      "The type of each line (electrical, mechanical, thermal or signal) is detected when the wire is connected to the line's pin and stored in the hidden parameter `lines`; a pin already connected does not change type, and a connection of another type is refused (red X). Only bundles with the same lines, in the same order, connect; labels may name bundles. With the vector pin already connected to a signal, connecting a physical line is refused.",
+      "The old types demux3, demux4 and demux6 open as Split with n = 3, 4 or 6."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Vector of 4 in two halves",
+      "text": "The input [1 2 3 4] gives y1 = [1; 2] and y2 = [3; 4]; the Scope records the second half.",
+      "code": "S1 = constant(y=w, value='[1 2 3 4]')\nSP1 = demux(u=w, y1=a, y2=b, n=2)\nP1 = probe(u=b, name='b')"
+    }
+  ],
+  "seeAlso": [
+    "mux",
+    "selector",
+    "label"
+  ],
+  "todo": [
+    "FAST-SIM.md (section 4) and countOf accept n from 1 to 16; the editor descriptor has a minimum of 2. Confirm which applies."
+  ]
+}

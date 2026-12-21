@@ -147,7 +147,14 @@ Os scripts leem e gravam arquivos de texto da **pasta do computador aberta na co
 
 **Depois** (`files-io.js`: `createFileWriter`). Com pasta: cada `files-out` entra numa fila e é gravado na raiz da pasta (`getFileHandle(nome, {create: true})` + `createWritable`, uma gravação por vez; **sem pedir confirmação de sobrescrita**: o script pediu). Sem pasta: nada baixa durante a execução; no `done` (ou no Stop) cada arquivo é baixado uma vez com o último texto (o navegador pode pedir permissão para vários downloads). Os nomes são validados de novo na página (o Worker não é confiável) e o texto limitado a 20 MB. A barra de mensagens avisa "medidas.csv gravado na pasta." / "N arquivos gravados na pasta: a, b, c." / "baixado (nenhuma pasta aberta)" ou o erro de gravação, e a lista da pasta é atualizada.
 
-**Limites e decisões:** só a raiz da pasta; só texto UTF-8 (sem BOM na escrita); a pasta é lida a cada execução (o que mudou no disco entre Runs vale); um arquivo que o próprio script abriu numa aba do editor é sobrescrito no disco sem tocar na aba.
+**Modelos .evlm pedidos por `component('x.evlm')`.** Depois do que o script lê, `prepareRunFiles` lê as dependências .evlm dos modelos
+que o script simula (e as que o próprio script escreve em `component('...')`), pelo caminho, em subpastas e com `../` enquanto o
+caminho fica dentro da pasta (`collectFilesAsync`, assets/js/evlm/files.js), separado da busca de funções: o nome pode ter hífen,
+espaço ou ser igual a uma função reservada, e arquivos com o mesmo nome em subpastas diferentes são distintos. Só as referências de
+verdade são lidas (as que estão em comentários e textos não), até 32 arquivos, 8 níveis e o tamanho de 20 MB por arquivo; os textos vão
+em `files` com o caminho como nome, e um arquivo grande demais vai em `fileProblems`, para o validador dizer o limite e não "ausente".
+
+**Limites e decisões:** só a raiz da pasta para as funções de dados (as dependências .evlm acima são a exceção); só texto UTF-8 (sem BOM na escrita); a pasta é lida a cada execução (o que mudou no disco entre Runs vale); um arquivo que o próprio script abriu numa aba do editor é sobrescrito no disco sem tocar na aba.
 
 ## Código gerado (modo rápido, fase 4)
 
@@ -444,7 +451,7 @@ Eixos com `dim3` (criados por `plot3`, `scatter3`, `surf`, `mesh`, `zlabel`, `zl
 ## Chamadas que esperam (`simulate`, `validate`)
 
 `simulate` e `validate` (runtime/fn-evlm.js) devolvem o resultado depois: o Worker do script manda `{type: 'evlm', id, op, text, values,
-lang}` à página, que responde `{type: 'evlm-result', id, result | error}` (exec/evlm-host.js compila e simula no Worker do Fast Sim,
+lang}` à página, que responde `{type: 'evlm-result', id, result | error}` (exec/evlm-host.js compila e simula no Worker do FastSim,
 com os Float64Array transferidos sem cópia). O tradutor (`translate/async.js`) marca as funções do usuário que chamam uma delas, direto
 ou por outra função marcada, e gera:
 
@@ -481,8 +488,9 @@ ou por outra função marcada, e gera:
   rápido e `asyncOnly` na depuração.
 - **Stop** durante uma otimização encerra o Worker do script e o de simulação; uma resposta atrasada do Worker de simulação encerrado
   não chega a ninguém, e a execução seguinte cria outro.
-- `simulate`/`validate` dentro de `parfor` (direto ou numa função chamada) é `parforWaits` na tradução: a iteração roda num Worker de
-  cálculo, sem o simulador da página. Pendência registrada em docs/evlm/PLANO.md (etapa 8), para uma PR própria.
+- `simulate`/`validate` dentro de `parfor` (direto ou numa função chamada) rodam no Worker da própria iteração, sem Worker
+  aninhado e com os `.evlm` citados lidos antes pela sessão (docs/SCRIPT-PARFOR.md, "Simulações .evlm"). O código da iteração é
+  gerado com `main` e as funções que simulam `async`, como no Fast Run.
 - Pausa durante uma simulação vale quando ela devolve; Stop encerra também o Worker de simulação.
 
 ## Testes

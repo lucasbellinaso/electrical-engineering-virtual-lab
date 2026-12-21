@@ -1,0 +1,57 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "speed_sensor",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Sensor de velocidad (antiguo)",
+  "summary": "Versión antigua del medidor de velocidad angular, con un solo pin de eje. Ya no está en la paleta, pero sigue abriendo y simulando en modelos guardados; para modelos nuevos, use «Medidor de velocidad angular».",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje",
+      "unit": "rad/s",
+      "text": "Eje medido (obligatorio). No hay segundo pin: el sensor queda en la punta del eje.",
+      "example": "p=a"
+    },
+    {
+      "id": "w",
+      "kind": "señal (salida)",
+      "var": "escalar real (ancho 1)",
+      "unit": "rad/s",
+      "text": "Velocidad del eje respecto a la carcasa. El pin puede quedar suelto: la lectura se graba en el Workspace con el id del sensor (por ejemplo `SPS1`).",
+      "example": "w=wm"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "w = \\omega_p",
+      "text": "Misma lectura del medidor de velocidad angular: la velocidad del nodo mecánico respecto a la referencia, sin aplicar par."
+    },
+    {
+      "tex": "w[k] = \\omega_p(t_k), \\qquad t_k = k\\,h_m",
+      "text": "Se actualiza al final de cada paso mecánico ($h_m$ = `mechDecimation`·$\\Delta t$) y se mantiene hasta el siguiente."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Es el mismo sensor que el motor inserta internamente para la opción «Medición» = w y para la Sonda en un cable mecánico.",
+      "Diferencia con el medidor nuevo: el medidor de velocidad angular tiene el pin `p2` (el eje lo atraviesa), lo que facilita dibujar el eje en línea recta."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Velocidad final de un volante",
+      "text": "2 N·m sobre un volante de 1 kg·m² con cojinete de 1 N·m·s/rad: la velocidad tiende a 2 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=1)\nFR1 = bearing(p=a, B=1)\nSPS1 = speed_sensor(p=a, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "speed_meter",
+    "torque_sensor"
+  ],
+  "todo": []
+}

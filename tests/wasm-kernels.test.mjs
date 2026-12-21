@@ -1,5 +1,5 @@
 // Kernels WebAssembly opcionais (docs/WASM-KERNELS.md): carregador com fallback para o JavaScript e paridade bit a bit
-// do passo do Fast Sim entre os dois motores.
+// do passo do FastSim entre os dois motores.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -108,7 +108,7 @@ function runLadder(N, diode, opts) {
 }
 const sameBits = (a, b) => a.length === b.length && Buffer.compare(Buffer.from(a.buffer), Buffer.from(b.buffer)) === 0;
 
-test('paridade: passo do Fast Sim idêntico bit a bit entre JavaScript e WebAssembly', async () => {
+test('paridade: passo do FastSim idêntico bit a bit entre JavaScript e WebAssembly', async () => {
   for (const [N, diode, opts] of [[1, false], [3, false], [10, false], [2, true], [6, true], [4, true, { locateDiodes: true }]]) {
     useJavaScriptKernels();
     const js = runLadder(N, diode, opts);
@@ -120,7 +120,7 @@ test('paridade: passo do Fast Sim idêntico bit a bit entre JavaScript e WebAsse
   useJavaScriptKernels();
 });
 
-test('paridade: exemplos do Fast Sim dão o mesmo resultado com e sem WebAssembly', async () => {
+test('paridade: exemplos do FastSim dão o mesmo resultado com e sem WebAssembly', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'wasm-fs-'));
   const loader = makeLoader(dir);
   const flat = (r) => Float64Array.from([...r.t, ...Object.values(r.signals).flatMap((v) => (Array.isArray(v) ? v.flatMap((a) => [...a]) : [...v]))]);

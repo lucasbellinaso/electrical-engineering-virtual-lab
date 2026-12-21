@@ -67,7 +67,7 @@ const SCALES=[[1e12,'t'],[1e9,'g'],[1e6,'meg'],[1e3,'k'],[1,''],[1e-3,'m'],[1e-6
 /** Erro relativo maximo aceito entre v e parseSpiceNumber(formatSpiceNumber(v)): o analisador do solver usa pow10 e nao e exato (ex.: 0.3 -> 0.30000000000000004). */
 export const SPICE_FORMAT_RELTOL=1e-14;
 export const TRANSFORMER_MODES=Object.freeze(['coupled','leakage']);
-// pin layout and drawing of the transformer are shared with Fast Sim (editor/transformer-symbol.js)
+// pin layout and drawing of the transformer are shared with FastSim (editor/transformer-symbol.js)
 export {TRANSFORMER_PRIMARIES,transformerPortIds,transformerLayout};
 export const TRANSFORMER_TYPES=Object.freeze({2:'transformer',3:'transformer3',4:'transformer4',5:'transformer5',6:'transformer6'});
 export const transformerWindings=typeId=>({transformer:2,transformer3:3,transformer4:4,transformer5:5,transformer6:6})[typeId]??0;
@@ -425,7 +425,7 @@ const SIMULATABLE=[
   // Medidores (estilo PSIM). Saem como cartoes SPICE comuns: o amperimetro e uma fonte de 0 V em serie (`V.. a b DC 0`, corrente de + para -);
   // o voltimetro e uma resistencia ideal de 1 TOhm (`R.. a b 1t`; aterrado: `R.. a 0 1t`). `* @kind` guarda o tipo e o estilo no layout.
   // Voltimetro unico (docs/SHARED-COMPONENTS.md, 3.4): o estilo do simbolo (`symbolStyle`: circle | amplifier | name | signs) e a geometria
-  // vem de editor/meter-symbols.js (compartilhado com o Fast Sim); portas p (+), n (-) e out (sinal). Com saida de sinal (circle + output,
+  // vem de editor/meter-symbols.js (compartilhado com o FastSim); portas p (+), n (-) e out (sinal). Com saida de sinal (circle + output,
   // amplifier) ou nome (name, signs) sai tambem `E<nome>_o <sinal> 0 <p> <n|0> 1`: o no do sinal tem a tensao medida (VCVS ideal de ganho 1).
   descriptor({id:'voltmeter',nameKey:'editor.analog.voltmeter',name:'Voltmeter',netlist:{kind:'card',prefix:'RVM',letter:'R',meter:'volt',tag:true},
     ports:analogMeterPorts({}),portsFor:analogMeterPorts,center:{x:20,y:0},
@@ -437,7 +437,7 @@ const SIMULATABLE=[
       signGap:num({unit:'px',min:SIGN_GAP.min,max:SIGN_GAP.max,step:SIGN_GAP.step,default:SIGN_GAP.default,since:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.signGap}})},
     check:(params)=>validateVoltmeterParams(params),fixedLabel:true,solver:sim(['dc','ac','tran'])}),
   // Amperimetro unico (docs/SHARED-COMPONENTS.md, 3.4): fonte de 0 V `VAM<nome> p n DC 0` (a corrente entra em p e sai por n). O estilo
-  // (`symbolStyle`: circle | arrow | hall) e a geometria vem de editor/meter-symbols.js (compartilhado com o Fast Sim); portas p, n e out (sinal).
+  // (`symbolStyle`: circle | arrow | hall) e a geometria vem de editor/meter-symbols.js (compartilhado com o FastSim); portas p, n e out (sinal).
   // Com saida (circle + output, hall) ou nome (arrow, hall com nome) sai tambem `H<nome>_o <sinal> 0 <nome> 1`: transresistencia de 1 ohm,
   // o no do sinal vale 1 V por A da corrente medida (fonte ideal: nao carrega o circuito).
   descriptor({id:'ammeter',nameKey:'editor.analog.ammeter',name:'Ammeter',netlist:{kind:'card',prefix:'VAM',letter:'V',meter:'amp',tag:true},
@@ -447,7 +447,7 @@ const SIMULATABLE=[
       output:bool({when:{symbolStyle:AMMETER_PARAM_STYLES.output}}),
       name:{type:'string',default:'',optional:true,since:true,validate:(s)=>s===''||isSignalName(s),unique:true,when:{symbolStyle:AMMETER_PARAM_STYLES.name}}},   // optional for hall; the arrow requires it (check)
     check:(params)=>validateAmmeterParams(params),fixedLabel:true,solver:sim(['dc','ac','tran'])}),
-  // Fontes controladas por sinal (docs/SHARED-COMPONENTS.md, 3.1; mesmo desenho do Fast Sim, editor/controlled-source-symbols.js): tensao
+  // Fontes controladas por sinal (docs/SHARED-COMPONENTS.md, 3.1; mesmo desenho do FastSim, editor/controlled-source-symbols.js): tensao
   // `vcontrolled` (V(p) - V(n) = gain * s) e corrente `icontrolled` (gain * s flui de p para n DENTRO da fonte). O sinal de controle s e sempre
   // uma tensao de no referida ao terra: o no do pino `u` (estilo `pin`) ou o sinal escrito dentro da fonte (estilo `name`: nome de medidor ou de
   // rotulo, ou I(X) / V(X) de um componente com essa medida ativada). Cartoes: `E<nome> p n <s> 0 gain` / `G<nome> p n <s> 0 gain`; quando s e a

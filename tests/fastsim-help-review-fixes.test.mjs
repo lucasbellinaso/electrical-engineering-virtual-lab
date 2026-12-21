@@ -1,4 +1,4 @@
-// Erros de código achados ao escrever a ajuda do Fast Sim (PR #484, seção «Divergências achadas no código»). Cada teste reproduz um item
+// Erros de código achados ao escrever a ajuda do FastSim (PR #484, seção «Divergências achadas no código»). Cada teste reproduz um item
 // da lista (falhava antes da correção) e confere o comportamento corrigido contra uma referência independente (fórmula analítica,
 // o mesmo circuito escrito de outra forma ou a regra documentada), não contra a saída do próprio módulo.
 import test from 'node:test';
@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { analysisCode } from '../assets/js/ui/analysis-snippets.js';
@@ -44,7 +44,7 @@ test('dss com dmethod no texto: A, B, C, D contínuos discretizados por Ts', asy
 
 test('dintegrator, dtf e dss com dmethod chegam ao motor com dmethod (e sem ele continuam em z)', () => {
   const p = text("  K = constant(y=u, value=1)\n  I = dintegrator(u=u, y=a, Ts=0.1, dmethod='tustin')\n  D = dtf(u=u, y=b, num=[1], den=[1 1], Ts=0.1, dmethod='prewarp', wc=3)\n  S = dss(u=u, y=c, A=-1, B=1, C=1, D=0, Ts=0.1)");
-  const comps = Object.fromEntries(toNetlist(p.model, createFastsimRegistry()).components.map((c) => [c.id, c]));
+  const comps = Object.fromEntries(toNetlist(p.model, createFastSimRegistry()).components.map((c) => [c.id, c]));
   assert.equal(comps.I.params.dmethod, 'tustin');
   assert.equal(comps.D.params.dmethod, 'prewarp');
   assert.equal(String(comps.D.params.wc), '3');

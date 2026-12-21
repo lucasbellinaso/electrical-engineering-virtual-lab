@@ -13,7 +13,7 @@ Substitui a versão preliminar da PR #27, escrita antes dos itens abaixo.
 | Simulador rápido (`eevl-fastsim-model`) e front-end textual `model … end` | Implementados experimentalmente na `main` e integrados pela [PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190); consulte [FAST-SIM](FAST-SIM.md) e [FAST-SIM-TEXT](FAST-SIM-TEXT.md). Não constituem uma linguagem geral acausal nem um produto estável. |
 | Linguagem geral de modelos (`equations`, `der`, `next`, `every`, DAE acausal), `netlist2ss`, `lsim` sobre netlists | Não implementado; ver seção 4. |
 
-## 2. O que a implementação atual do Fast Sim atende desta proposta
+## 2. O que a implementação atual do FastSim atende desta proposta
 
 O front-end textual integrado pela PR #190 compila para o JSON do simulador rápido e adapta esta proposta ao que o EEVL Scripts implementa. O motor
 é de redes lineares por partes e blocos causais, não um solver acausal geral.
@@ -105,7 +105,7 @@ Não se promete compatibilidade MATLAB/Octave total nem DAE universal; cada recu
 
 ### Construções e nomes da linguagem
 
-Mapeamento das construções propostas. As referências à PR #190 identificam a origem da implementação experimental do Fast Sim, hoje integrada à `main`.
+Mapeamento das construções propostas. As referências à PR #190 identificam a origem da implementação experimental do FastSim, hoje integrada à `main`.
 
 | Nome / notação | Significado | Estado |
 |---|---|---|
@@ -201,12 +201,12 @@ devem terminar nas bordas conhecidas. Igualdade de frequências não substitui i
 de relógio e fase; relógios independentes e múltiplas taxas também devem ser representáveis.
 
 
-## Consolidação incremental com Fast Sim (06/12/2026)
+## Consolidação incremental com FastSim (06/12/2026)
 
 Referência auditada: implementação integrada pela PR #190, commit `55204991145d8a455c47c31e2002a80ad9134980`. Esta seção distingue contrato proposto de implementação experimental; não certifica o solver.
 
 - O formato textual `.evlm` é a interface de modelagem; `.evls` permanece para scripts. O JSON `eevl-fastsim-model` v1 é um formato específico do consumidor, não o formato universal.
-- Portas físicas acausais e sinais direcionais não são intercambiáveis. Domínios elétrico instantâneo, mecânico rotacional e térmico são experimentais no Fast Sim; elétrico fasorial permanece futuro. Sinais reais por padrão; bool, int e complex explícitos. O suporte a matrizes em parâmetros/scripts não implica portas matriciais generalizadas: forma e compatibilidade devem ser validadas explicitamente.
+- Portas físicas acausais e sinais direcionais não são intercambiáveis. Domínios elétrico instantâneo, mecânico rotacional e térmico são experimentais no FastSim; elétrico fasorial permanece futuro. Sinais reais por padrão; bool, int e complex explícitos. O suporte a matrizes em parâmetros/scripts não implica portas matriciais generalizadas: forma e compatibilidade devem ser validadas explicitamente.
 - Constantes são declaradas antes do init; parâmetros configuram instâncias; entradas variam com o tempo. Não confundir modo de chaveamento com estado contínuo/discreto. O cache depende do modo ativo e dos parâmetros que determinam as matrizes.
 - Topologia, layout e fios são separáveis; a seção opcional `wires` preserva identificadores de trechos, junções, rótulos e geometria. A netlist determina a conectividade; alterações geométricas não mudam a solução. O editor repara fios incompatíveis e verifica conectividade.
 - Hierarquia de composição no motor admite instâncias aninhadas com biblioteca da raiz; isso não implica definições textuais arbitrariamente aninhadas. `equations`, `der`, `next` e `every` continuam reservados. Não alterar sua semântica para acomodar um motor específico.
@@ -219,9 +219,9 @@ Referência auditada: implementação integrada pela PR #190, commit `5520499114
 |---|---|
 | `assets/js/editor/auto-layout.js`, documento, comandos, roteamento | Compartilhados corretamente; preservar independência dos domínios e testes de conectividade. |
 | `assets/js/core/matrix.js`, `control.js`, `eigen.js` | Reutilizados pelo motor; manter como núcleo matemático. |
-| `assets/js/script/exec/function-module.js` | Serviço compartilhado em localização adequada; uso pelo Fast Sim bloqueado pela regra atual de AGENTS.md sobre execução de JS gerado fora do Studio. Exige decisão explícita e revisão de isolamento, cancelamento, limites e CSP antes da integração. |
+| `assets/js/script/exec/function-module.js` | Serviço compartilhado em localização adequada; uso pelo FastSim bloqueado pela regra atual de AGENTS.md sobre execução de JS gerado fora do Studio. Exige decisão explícita e revisão de isolamento, cancelamento, limites e CSP antes da integração. |
 | `assets/js/fastsim/network.js`, devices, engine, runner | Motores/adaptadores específicos; não impor PWL a outros consumidores. Avaliar extração de LUT e utilitários de tipos de sinal após comparação com API existente e testes. |
-| `assets/js/fastsim/text-model.js` | Parser/impressor dependem do registro e formato Fast Sim. Separar futuramente gramática/AST independentes e adaptador do consumidor, com testes de ida e volta; não duplicar lexer/parser do Studio. |
+| `assets/js/fastsim/text-model.js` | Parser/impressor dependem do registro e formato FastSim. Separar futuramente gramática/AST independentes e adaptador do consumidor, com testes de ida e volta; não duplicar lexer/parser do Studio. |
 | `experiments/fast-sim/app.js` | Importa shell/mobile de circuit-editor e figures de script-studio. Dependência entre aplicativos é dívida de arquitetura: extrair serviços genéricos para módulos compartilhados, deixando configuração e adaptadores em cada app. Não mover arquivos sem regressão de ambos os consumidores. |
 
-Critérios para integração: contrato de sinais/redes validado sem DOM; adaptadores específicos separados; testes de preservação topológica; revisão de segurança da execução; regressão de Studio, circuit-editor e Fast Sim. Esta auditoria de imports e documentação não é auditoria integral de código nem benchmark.
+Critérios para integração: contrato de sinais/redes validado sem DOM; adaptadores específicos separados; testes de preservação topológica; revisão de segurança da execução; regressão de Studio, circuit-editor e FastSim. Esta auditoria de imports e documentação não é auditoria integral de código nem benchmark.

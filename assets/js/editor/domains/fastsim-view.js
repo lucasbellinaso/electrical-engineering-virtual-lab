@@ -29,6 +29,15 @@ const shaft = ({path}, d) => { path(d, {stroke: '#9aa0a6', 'stroke-width': 6, 's
 
 const controlPins = ({path, text}, y) => { path(`M10 ${y}v-8M30 ${y}v-8M50 ${y}v-8`); text('A', 10, y - 15, 9); text('f', 30, y - 15, 9); text('φ', 50, y - 15, 9); };
 
+/** PV generator body (40 x 80): upright rounded rectangle 10..70 with a triangle pointing down inside it (its base is the top edge); terminals at the middle of the top (p, `+`)
+ *  and bottom (n). The input variant adds the pins G and T on the left edge. */
+const pvSymbol = ({path, add, text}, inputs) => {
+  add('rect', {x: 0, y: 10, width: 40, height: 60, rx: BLOCK_RX});
+  path('M20 0V10M20 70V80M3 13L20 34L37 13');
+  text('+', 28, 6, 10);
+  if (inputs) { path('M0 40H8M0 60H8'); text('G', 14, 40, 8); text('T', 14, 60, 8); }
+};
+
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (doc, tag, attrs = {}) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
 
@@ -261,6 +270,28 @@ const DRAW = {
     shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 50H${edge(50)}`); add('circle', {...dot([cx, cy], r)});
     text('M', cx, cy - 6, 13); text('DC', cx, cy + 9, 10);
   },
+  // PV generator: a rectangle (the module) with a triangle on top (the sun's roof); terminals on the sides, `+` on the pin p. With inputs (G, T) two pins leave the bottom edge.
+  // constant-power load / generator (DC): circle with P and an arrow beside it: toward the component = load (absorbs), away from it = generator (delivers)
+  cpl_dc: ({path, add, text, p}) => {
+    add('circle', {...dot([20, 40], 18)}); path('M20 0V22M20 58V80');
+    text('P', 20, 40, 14); text('=', 20, 52, 10);
+    path(p.pdir === 'gen' ? 'M35 18V4M32 8L35 4L38 8' : 'M35 4V18M32 14L35 18L38 14');
+  },
+  // constant-power load / generator (three-phase AC): circle with P and 3~; the arrow beside it shows the configured active-power direction (toward = load, away = generator)
+  cpl_ac3: ({path, add, text, p, W, H}) => {
+    const cy = H / 2;
+    add('circle', {...dot([W / 2 - 10, cy], 28)}); path(['a', 'b', 'c'].map((_, k) => `M${W - 20} ${[30, 70, 110][k] ?? 30}H${W}`).join(''));
+    text('P', W / 2 - 10, cy - 8, 16); text('3~', W / 2 - 10, cy + 12, 11);
+    path(p.pdir === 'gen' ? `M${W / 2 + 26} ${cy + 10}V${cy - 10}M${W / 2 + 23} ${cy - 6}L${W / 2 + 26} ${cy - 10}L${W / 2 + 29} ${cy - 6}` : `M${W / 2 + 26} ${cy - 10}V${cy + 10}M${W / 2 + 23} ${cy + 6}L${W / 2 + 26} ${cy + 10}L${W / 2 + 29} ${cy + 6}`);
+  },  // constant-power load / generator (single-phase AC): same symbol with 1~ and the two terminals a, an
+  cpl_ac1: ({path, add, text, p, W, H}) => {
+    const cy = H / 2;
+    add('circle', {...dot([W / 2 - 10, cy], 28)}); path(`M${W / 2 + 10} 30H${W}M${W / 2 + 10} ${H - 30}H${W}`);
+    text('P', W / 2 - 10, cy - 8, 16); text('1~', W / 2 - 10, cy + 12, 11);
+    path(p.pdir === 'gen' ? `M${W / 2 + 26} ${cy + 10}V${cy - 10}M${W / 2 + 23} ${cy - 6}L${W / 2 + 26} ${cy - 10}L${W / 2 + 29} ${cy - 6}` : `M${W / 2 + 26} ${cy - 10}V${cy + 10}M${W / 2 + 23} ${cy + 6}L${W / 2 + 26} ${cy + 10}L${W / 2 + 29} ${cy + 6}`);
+  },
+  pv_generator: (g) => pvSymbol(g, false),
+  pv_generatorc: (g) => pvSymbol(g, true),
   pmsm: (g) => {
     const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
@@ -556,7 +587,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
     addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight, maxWidth: extra.maxWidth, maxHeight: extra.maxHeight});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
-  // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, controlled-source-symbols.js,
+  // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and FastSim (editor/meter-symbols.js, controlled-source-symbols.js,
   // via fastsim.js getSpec): their box is the drawing's
   if (spec.geo) {
     appendMeterDrawing(g, component, spec.geo, doc); pinDots(add, spec, W);
@@ -608,8 +639,8 @@ function pinDots(add, spec, W) {
 }
 
 /**
- * Draws an EEVL Spice block symbol (block-symbols.js: elements around its own origin) in the Fast Sim box, moved by (dx, dy), so both simulators show the same figure.
- * `extra` = path data of the leads that join the Fast Sim pins to the Spice drawing (its pins are narrower); `glyph` replaces the text of the drawing.
+ * Draws an EEVL Spice block symbol (block-symbols.js: elements around its own origin) in the FastSim box, moved by (dx, dy), so both simulators show the same figure.
+ * `extra` = path data of the leads that join the FastSim pins to the Spice drawing (its pins are narrower); `glyph` replaces the text of the drawing.
  */
 function spiceBlock({g, doc, text, add}, {elements}, dx, dy, extra = '', glyph = null) {
   const grp = mk(doc, 'g', {transform: `translate(${dx} ${dy})`});
@@ -682,7 +713,7 @@ function blockBody(ctx, spec, component) {
   }
   if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {
     // circle layouts (60 x 60): circle of diameter 30 (r = 15) centred on (30, 30), inputs from the left (0, 30), from below (30, 60) and from above (30, 0), leads of 15 px,
-    // signs beside the arrowheads; circle-sigma (Fast Sim only, one vector input) is the same circle with the Σ inside and writes the sign only when it is −
+    // signs beside the arrowheads; circle-sigma (FastSim only, one vector input) is the same circle with the Σ inside and writes the sign only when it is −
     const lay = sumLayout(ctx.p), sigma = lay === 'circle-sigma', signs = String(ctx.p.signs ?? '+');
     const sides = sigma || lay === 'circle' ? ['l', 'b'] : lay === 'circle-tb' ? ['t', 'b'] : ['l', 'b', 't'];
     add('circle', {cx: 30, cy: 30, r: 15, fill: 'none'});

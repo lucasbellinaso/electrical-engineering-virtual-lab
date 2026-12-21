@@ -1,4 +1,4 @@
-// Layouts da função de transferência no Fast Sim: série (zpk) e paralela, simulados por seções (sem polinômios).
+// Layouts da função de transferência no FastSim: série (zpk) e paralela, simulados por seções (sem polinômios).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';

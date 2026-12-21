@@ -1,0 +1,80 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "zoh",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Retenedor de orden cero (ZOH)",
+  "summary": "Muestrea la entrada cada Ts y mantiene el valor hasta la siguiente muestra. La salida es una señal continua en escalera: es el convertidor D/A explícito entre un control discreto y la parte continua del modelo.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector (ancho N)",
+      "unit": "la de la señal conectada",
+      "text": "Señal a muestrear, continua o discreta.",
+      "example": "u=v"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "mismo tipo y ancho que u",
+      "unit": "la de u",
+      "text": "Valor retenido. Cambia solo en los instantes de muestreo $t_n = t_{off} + n\\,T_s$ y se trata como señal continua (almacenada en cada paso, en escalera).",
+      "example": "y=vs"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período de muestreo, en segundos: número o expresión con variables del script de inicialización. El inspector muestra $f_s = 1/T_s$ y $\\omega_s = 2\\pi/T_s$ debajo del campo, cuando Ts es una expresión constante. La casilla Heredar, a la derecha del campo, usa el período del bloque anterior: el campo pasa a mostrar, solo para lectura, el Ts heredado, y debajo de él $f_s$, $\\omega_s$ y el bloque de donde provino el período. Con varias entradas de períodos distintos rige el menor.",
+        "example": "1/20e3"
+      },
+      "offset": {
+        "text": "Instante de la 1.ª muestra, en segundos, dentro del intervalo $[0, T_s)$. Sirve para desfasar el muestreo de varios controladores o para muestrear en el medio del pulso PWM. Antes de ese instante la salida vale 0.",
+        "example": "25e-6"
+      }
+    },
+    "equations": [
+      {
+        "tex": "y(t) = u(t_n), \\qquad t_n \\le t < t_n + T_s, \\qquad t_n = t_{off} + n\\,T_s,\\quad n = 0, 1, 2, \\dots",
+        "text": "Retención de orden cero: el valor leído en el instante $t_n$ permanece constante hasta $t_{n+1}$. Antes de la primera muestra ($t < t_{off}$) la salida vale 0. Tiene paso directo: en el instante de muestreo la salida ya es la entrada de ese mismo instante."
+      },
+      {
+        "tex": "y[k] = \\begin{cases} u[k], & k \\ge k_0 \\ \\text{e} \\ (k - k_0) \\bmod N = 0 \\\\ y[k-1], & \\text{caso contrário} \\end{cases} \\qquad N = \\frac{T_s}{\\Delta t}, \\quad k_0 = \\frac{t_{off}}{\\Delta t}",
+        "text": "Forma usada por el motor en la malla fija (eventos desactivados): $N$ y $k_0$ deben ser enteros, es decir, Ts y el offset deben ser múltiplos enteros del paso $\\Delta t$; de lo contrario la compilación da error."
+      },
+      {
+        "tex": "H_{ZOH}(s) = \\frac{1 - e^{-s T_s}}{s}",
+        "text": "Función de transferencia del retenedor ideal (muestreador por impulsos seguido del ZOH), útil para el análisis: en promedio el ZOH retrasa la señal en $T_s/2$. El motor no usa esta forma; retiene la muestra como en la ecuación de arriba."
+      }
+    ],
+    "notes": [
+      "Eventos desactivados: Ts y el offset deben ser múltiplos enteros de dt. Si la entrada es una señal discreta (de un bloque muestreado), el Ts del zoh debe ser un múltiplo entero ≥ 1 del Ts de la entrada (la tasa solo puede dividirse por un entero); de lo contrario la compilación da error con la razón encontrada.",
+      "Eventos activados («Eventos de fuentes, PWM y relojes» en el reloj): Ts y el offset pueden quedar fuera de la malla de dt; el motor corta el paso en los instantes de muestreo, y el zoh lee el valor más reciente de la entrada, incluso con razón fraccionaria entre las tasas.",
+      "A diferencia del muestreador (sampler), cuya salida es discreta y aparece como puntos, la salida del zoh es continua: aparece en escalera en los gráficos y puede alimentar tf, integradores, fuentes controladas e interruptores sin la advertencia de «ZOH implícito».",
+      "En instantes coincidentes, el zoh ve la muestra del mismo instante del bloque que lo alimenta (las salidas se calculan en orden topológico antes de actualizar los estados).",
+      "Acepta vectores y señales complejas (el ancho y el tipo pasan a la salida).",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Senoide muestreada a 1 kHz",
+      "text": "La salida vs es una escalera de escalones de 1 ms que sigue la senoide de 50 Hz.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nZOH1 = zoh(u=v, y=vs, Ts=1e-3)\nP1 = probe(u=vs, name='vs')"
+    },
+    {
+      "title": "Dos muestreos desfasados",
+      "text": "El segundo retenedor muestrea medio período después del primero (offset de 0.5 ms).",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nZOH1 = zoh(u=v, y=va, Ts=1e-3)\nZOH2 = zoh(u=v, y=vb, Ts=1e-3, offset=5e-4)"
+    }
+  ],
+  "seeAlso": [
+    "sampler",
+    "delay",
+    "pwm"
+  ],
+  "todo": []
+}

@@ -1,0 +1,91 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thyristor",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Tiristor (SCR)",
+  "summary": "Diodo controlado: se enciende cuando la tensión ánodo-cátodo supera Vf con la compuerta activa y permanece encendido (enclavado) hasta que la corriente cae por debajo de la corriente de mantenimiento Ih. Sin pérdidas ni modelo térmico.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Ánodo. La tensión del tiristor es $v_{AK} = v_a - v_k$ y la corriente $i_A$ es positiva del ánodo al cátodo.",
+      "example": "a=ac"
+    },
+    {
+      "id": "k",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Cátodo.",
+      "example": "k=load"
+    },
+    {
+      "id": "g",
+      "kind": "señal (entrada)",
+      "var": "escalar real (ancho 1), leído como lógico: activo si > 0.5",
+      "unit": "adimensional",
+      "text": "Compuerta: con $g > 0{,}5$ el tiristor puede dispararse (si $v_{AK} > V_f$). Es una señal de mando, no una corriente de compuerta. Basta un pulso corto: una vez enclavado, el tiristor ya no depende de la compuerta.",
+      "example": "g=fire (pulso de disparo, 0 o 1)"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ron": {
+        "text": "Resistencia en conducción: conduciendo, $v_{AK} = V_f + R_{on}\\,i_A$.",
+        "example": "1e-3"
+      },
+      "Roff": {
+        "text": "Resistencia en bloqueo (directo e inverso): $i_A = v_{AK}/R_{off}$.",
+        "example": "1e7"
+      },
+      "Vf": {
+        "text": "Caída directa: umbral de disparo (el tiristor solo se enciende con $v_{AK} > V_f$) y caída en conducción.",
+        "example": "1"
+      },
+      "Ih": {
+        "text": "Corriente de mantenimiento. Sin compuerta, el tiristor se apaga cuando la corriente cae por debajo de Ih; con la compuerta activa, solo cuando se vuelve negativa. También cumple el papel de la corriente de enganche (no hay parámetro separado). Con Ih = 0, se apaga cuando la corriente se invierte, como un diodo.",
+        "example": "0.01"
+      },
+      "initialState": "Estado inicial: bloqueado («off», por defecto) o conduciendo («on»). La consistencia con el circuito y con la compuerta se verifica ya al inicio y puede cambiar el estado de inmediato; para un arranque energizado, ajuste también las condiciones iniciales de inductores y capacitores."
+    },
+    "equations": [
+      {
+        "tex": "\\text{conduzindo: } v_{AK} - R_{on}\\,i_A = V_f, \\qquad \\text{bloqueado: } i_A = \\frac{v_{AK}}{R_{off}}",
+        "text": "Cuando conduce, la corriente del tiristor es una incógnita propia de la MNA, con la restricción $v_{AK} - R_{on} i_A = V_f$ (evita restar tensiones casi iguales y dividir por $R_{on}$ para decidir la conmutación). Cuando está bloqueado, es la conductancia $1/R_{off}$."
+      },
+      {
+        "tex": "\\text{bloqueado} \\to \\text{conduzindo se } v_{AK} > V_f \\ \\text{e}\\ g > 0{,}5",
+        "text": "Disparo: exige ambas condiciones en el mismo instante. Con tensión inversa o por debajo de $V_f$, la compuerta activa no hace nada."
+      },
+      {
+        "tex": "\\text{conduzindo} \\to \\text{bloqueado se } i_A < I_{lim}, \\qquad I_{lim} = \\begin{cases} 0, & g > 0{,}5 \\\\ I_h, & g \\le 0{,}5 \\end{cases}",
+        "text": "Apagado (conmutación natural o forzada por el circuito): con la compuerta activa el tiristor permanece encendido mientras la corriente directa no sea negativa, aunque esté todavía por debajo de $I_h$ (subiendo); sin compuerta, debe mantener $i_A \\ge I_h$. No hay apagado por la compuerta."
+      }
+    ],
+    "notes": [
+      "La compuerta no entra en el interruptor de topología (solo importa el estado de conducción); la verificación sigue el esquema de los diodos: al inicio y al final de cada paso, hasta maxSwitchIter iteraciones.",
+      "El ángulo de disparo se cuantiza al paso dt (o al instante del evento, con «Eventos de fuentes, PWM y relojes» activado).",
+      "Sin di/dt ni dv/dt críticos, sin tiempo de recuperación inversa (trr) ni de apagado (tq): el tiristor vuelve a bloquearse en cuanto la corriente se anula y puede dispararse de inmediato.",
+      "Abrir una rama inductiva con corriente no anula el estado del inductor: la tensión y la disipación dependen de las trayectorias de descarga y de las resistencias finitas (Roff, snubbers).",
+      "El tiristor no tiene pérdidas calculadas ni pin térmico."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Rectificador controlado de media onda",
+      "text": "Red de 60 Hz y ángulo de disparo de 100°: el pulso de compuerta comienza en $t_d = \\alpha/(360\\,f) = 100/(360 \\cdot 60) \\approx 4{,}63$ ms, dura 1 ms y se repite en cada período.",
+      "code": "V1 = vsine(p=a, n=0, Vpk=311, f=60)\nS1 = pulse(y=g, timing='times', v1=0, v2=1, td=4.63e-3, pw=1e-3, per=16.667e-3)\nT1 = thyristor(a=a, k=b, g=g)\nR1 = resistor(p=b, n=0, R=10, measure='v')"
+    }
+  ],
+  "seeAlso": [
+    "diode",
+    "igbt",
+    "switch"
+  ],
+  "todo": []
+}

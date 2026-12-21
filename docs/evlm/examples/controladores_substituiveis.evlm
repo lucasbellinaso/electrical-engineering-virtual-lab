@@ -1,0 +1,75 @@
+evlm 1
+% Controladores substituíveis: a mesma malha (planta de primeira ordem, referência em degrau) com o controlador que o parâmetro de
+% modelo Ctrl escolhe, P ou PI, ambos com a interface Controlador (entrada erro, saída u). O check mostra a diferença: só o PI zera o
+% erro em regime. Para comparar no EEVL Scripts:
+%   Q(1) = component('#p_ctrl', 'Kp', 4); Q(2) = component('#pi_ctrl');
+%   for k = 1:2, r = simulate('controladores_substituiveis.evlm', 'Ctrl', Q(k)); ok(k) = r.passed; end
+% Referência: docs/evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md.
+model controladores_substituiveis
+  title = text(pt_BR='Controladores substituíveis', en='Replaceable controllers')
+  description = text(pt_BR='A mesma malha com um controlador P ou PI, escolhido pelo parâmetro de modelo Ctrl.')
+
+  parameters
+    ref = param(1, label='Referência')
+    tau = param(10e-3, unit='s', min=1e-6, label='Constante de tempo da planta')
+    Ctrl = param(
+      component(pi_ctrl, Kp=2, Ki=200),
+      interface=Controlador,
+      choices=[component(p_ctrl), component(pi_ctrl)],
+      label='Controlador',
+    )
+  end
+
+  netlist
+    R1 = constant(y=r, value=ref)
+    E1 = sum(u1=r, u2=y, y=e, signs='+-')
+    C1 = Ctrl(erro=e, u=u)                  % o controlador escolhido; as ligações são da interface Controlador
+    S2 = sum(u1=u, u2=y, y=d0, signs='+-')  % planta: tau*dy/dt = u - y
+    G2 = gain(u=d0, y=dy, K=1/tau)
+    I2 = integrator(u=dy, y=y, ki=1)
+    PY = probe(u=y, name='y')
+    PU = probe(u=u, name='u')
+  end
+
+  simulation = transient(tStop=0.2, dt=1e-4)
+
+  checks
+    c1 = steady(y, min=0.98, max=1.02, after=0.15, label='Sem erro em regime')
+  end
+
+  model Controlador  % a interface: entrada erro, saída u
+    ports
+      erro = input()
+      u = output()
+    end
+  end
+
+  model p_ctrl
+    parameters
+      Kp = param(2, min=0)
+    end
+    ports
+      erro = input()
+      u = output()
+    end
+    netlist
+      G1 = gain(u=erro, y=u, K=Kp)
+    end
+  end
+
+  model pi_ctrl
+    parameters
+      Kp = param(2, min=0)
+      Ki = param(200, min=0)
+    end
+    ports
+      erro = input()
+      u = output()
+    end
+    netlist
+      G1 = gain(u=erro, y=a, K=Kp)
+      I1 = integrator(u=erro, y=b, ki=Ki)
+      S1 = sum(u1=a, u2=b, y=u, signs='++')
+    end
+  end
+end

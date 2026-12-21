@@ -6,11 +6,15 @@ import { EXAMPLES, exampleSource } from '../experiments/scripts/examples.js';
 import { tokenize } from '../assets/js/script/lexer.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
 import { runScript, showValue } from './helpers/run-script.mjs';
+import { makeParforHost } from './helpers/parfor-host.mjs';
+
+const host = makeParforHost();
+test.after(() => host.dispose());
 
 const LANGS = ['pt-BR', 'en', 'es'];
-const FILES = { 'scientific-plot': 'exemplo_plot_cientifico.evls', exportgraphics: 'exemplo_exportgraphics.evls', 'fast-run': 'exemplo_fast_run.evls', filter: 'exemplo_filtro.evls', 'plane-fit': 'exemplo_plano_mmq.evls', 'classic-control': 'exemplo_controle_classico.evls', 'state-space': 'exemplo_espaco_estados.evls', 'system-identification': 'exemplo_identificacao_sistemas.evls' };
+const FILES = { 'scientific-plot': 'exemplo_plot_cientifico.evls', exportgraphics: 'exemplo_exportgraphics.evls', 'fast-run': 'exemplo_fast_run.evls', filter: 'exemplo_filtro.evls', 'plane-fit': 'exemplo_plano_mmq.evls', 'classic-control': 'exemplo_controle_classico.evls', 'state-space': 'exemplo_espaco_estados.evls', 'system-identification': 'exemplo_identificacao_sistemas.evls', 'parameter-sweep': 'exemplo_varredura_parametros.evls', 'semiconductor-selection': 'exemplo_selecao_semicondutores.evls', 'experimental-comparison': 'exemplo_comparacao_ensaio.evls' };
 // Figuras esperadas quando o exemplo roda inteiro.
-const FIGURES = { 'scientific-plot': [1, 2], exportgraphics: [1], 'fast-run': [1], filter: [1, 2], 'plane-fit': [1, 2, 3, 4], 'classic-control': [1, 2, 3, 4], 'state-space': [3], 'system-identification': [1, 2, 3] };
+const FIGURES = { 'scientific-plot': [1, 2], exportgraphics: [1], 'fast-run': [1], filter: [1, 2], 'plane-fit': [1, 2, 3, 4], 'classic-control': [1, 2, 3, 4], 'state-space': [3], 'system-identification': [1, 2, 3], 'parameter-sweep': [1], 'semiconductor-selection': [1], 'experimental-comparison': [1, 2] };
 // Marcas de tamanho do fast-run: a fonte real usa N = 3000000 (Run leva segundos); o teste reduz N e dt (mantém a onda quadrada).
 const shrink = (src) => src.replace(/^N = [^;]+;/m, 'N = 30000;').replace(/^dt = [^;]+;/m, 'dt = 1e-6;');
 
@@ -23,15 +27,15 @@ const codeShape = (src) => {
 
 async function exec(src, mode) {
   runtime.resetFigures();
-  const r = await runScript(src, { mode });
+  const r = await runScript(src, { mode, parfor: host.parfor, evlm: host.evlm });
   const figs = runtime.snapshotFigures().map((f) => f.id);
   return { ...r, figs };
 }
 const byId = (id) => EXAMPLES.find((e) => e.id === id);
 const prepared = (id, lang) => (id === 'fast-run' ? shrink(exampleSource(id, lang)) : exampleSource(id, lang));
 
-test('contrato: 8 exemplos, ids e arquivos, títulos, resumos de uma linha e fontes nos 3 idiomas', () => {
-  assert.deepEqual(EXAMPLES.map((e) => e.id), ['scientific-plot', 'exportgraphics', 'fast-run', 'filter', 'plane-fit', 'classic-control', 'state-space', 'system-identification']);
+test('contrato: 11 exemplos, ids e arquivos, títulos, resumos de uma linha e fontes nos 3 idiomas', () => {
+  assert.deepEqual(EXAMPLES.map((e) => e.id), ['scientific-plot', 'exportgraphics', 'fast-run', 'filter', 'plane-fit', 'classic-control', 'state-space', 'system-identification', 'parameter-sweep', 'semiconductor-selection', 'experimental-comparison']);
   assert.ok(Object.isFrozen(EXAMPLES));
   for (const ex of EXAMPLES) {
     assert.equal(ex.file, FILES[ex.id]);

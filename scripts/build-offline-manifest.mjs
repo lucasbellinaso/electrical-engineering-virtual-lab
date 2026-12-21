@@ -23,8 +23,8 @@ async function build(entry){
   const file=queue.shift(),info=await stat(file).catch(()=>null);if(!info)throw Error(`Missing offline dependency: ${pathOf(file)}`);if(!info.isFile())continue;
   const ext=extname(file).toLowerCase();if(!['.html','.js','.mjs','.css'].includes(ext))continue;
   // Existing vendor bundles are self-contained; do not parse their internals.
-  // The audited solver is unbundled ESM, so its actual static imports are needed.
-  if(pathOf(file).startsWith('assets/vendor/')&&ext!=='.css'&&!pathOf(file).startsWith('assets/vendor/spice-ts/solver/dist/'))continue;
+  // The audited solver and the WASI shim (used by the C compiler) are unbundled ESM, so their actual static imports are needed.
+  if(pathOf(file).startsWith('assets/vendor/')&&ext!=='.css'&&!pathOf(file).startsWith('assets/vendor/spice-ts/solver/dist/')&&!pathOf(file).startsWith('assets/vendor/browser-wasi-shim/'))continue;
   const content=await readFile(file,'utf8'), deps=[];
   if(ext==='.html'){
    for(const m of content.matchAll(/<(?:script|iframe|img|source)\b[^>]*?\bsrc=["']([^"']+)["']/gi))deps.push(m[1]);
@@ -50,8 +50,6 @@ const simulators={};for(const entry of catalogue.filter(e=>e.status==='available
 // Integration resources are packaged independently of the simulator catalogue.
 const integrationEntries=[
  {id:'ai-connection',path:'experiments/ai-connection/index.html',offlineDependencies:['assets/js/script/','assets/js/core/','assets/js/fastsim/','assets/vendor/wcc/']},
- // Fastsim: not in the catalogue (experimental); the page loads its Worker, compiler and locales at run time.
- {id:'fast-sim',path:'experiments/fast-sim/index.html',offlineDependencies:['assets/js/fastsim/','assets/js/help/','assets/js/script/','assets/js/core/','assets/js/c-compiler/','assets/vendor/wcc/','assets/presenter/']},
 ];
 const integrations={};for(const integration of integrationEntries)integrations[integration.id]={path:integration.path,files:await build(integration)};
 const output=JSON.stringify({version:1,simulators,integrations},null,2)+'\n',target=resolve(root,'data/offline-manifest.json');

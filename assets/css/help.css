@@ -1,4 +1,4 @@
-/* Casca comum das páginas de ajuda (EEVL Scripts e Fast Sim). Usa só os tokens de assets/css/main.css; o cabeçalho
+/* Casca comum das páginas de ajuda (EEVL Scripts e FastSim). Usa só os tokens de assets/css/main.css; o cabeçalho
    (.h-top) é próprio, para que a página não dependa do CSS de nenhum aplicativo. */
 :root{--h-mono:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;--h-err:#b3261e}
 :root[data-theme=dark]{--h-err:#ff9a92}

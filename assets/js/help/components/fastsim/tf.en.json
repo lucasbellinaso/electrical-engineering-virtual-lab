@@ -1,0 +1,144 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "tf",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Transfer function",
+  "summary": "Linear SISO system given by a transfer function in $s$ or in $z$, in three layouts (polynomial, zpk series and parallel) and three domains (continuous, discretized continuous and discrete).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar or vector (polynomial: may also be complex); zpk and parallel: real scalar",
+      "unit": "that of the connected signal",
+      "text": "Input. In the polynomial layout, a vector of width $w$ is filtered element by element by $w$ independent copies of the same filter; a complex signal is filtered in its real and imaginary parts separately (real coefficients).",
+      "example": "u=e"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real (or complex), same width as u",
+      "unit": "the width of u times that of the gain of H",
+      "text": "Filtered output. Initial state zero.",
+      "example": "y=vf"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "H(s) = \\frac{Y(s)}{U(s)} = \\frac{b_0 s^m + b_1 s^{m-1} + \\dots + b_m}{a_0 s^n + a_1 s^{n-1} + \\dots + a_n}, \\qquad m \\le n",
+      "text": "Polynomial layout: `num` = $[b_0 \\ \\dots \\ b_m]$ and `den` = $[a_0 \\ \\dots \\ a_n]$, in decreasing powers. Must be proper ($m \\le n$)."
+    },
+    {
+      "tex": "H(s) = k\\,\\frac{\\prod_i (s - z_i)}{\\prod_j (s - p_j)}",
+      "text": "Series layout (zpk): zeros `z`, poles `p` and gain `k`. Complex roots in conjugate pairs."
+    },
+    {
+      "tex": "H(s) = \\sum_j \\frac{r_j}{s - p_j} + d",
+      "text": "Parallel layout: residues `r` (one per pole, in the order of `p`) and direct term `d`, as the output of `residue`. Repeated poles are not accepted (use zpk)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "domain": "Chosen in the button bar Continuous | Discretized | Discrete, at the top of the properties; Ts and the Inherit box appear only in Discretized and Discrete. “Solid”: the model in $s$, discretized exactly with the simulation step. “Discretized”: you type the model in $s$, as if it were continuous, and the block runs in discrete time: it converts to $z$ with period `Ts` and method `dmethod`. “Discrete”: the coefficients are already in $z$. Changing the domain does not convert the coefficients.",
+      "form": "Layout: polynomial (`num`, `den`), series (`z`, `p`, `k`) or parallel (`r`, `p`, `d`). Changing the layout converts the data only when it is safe (polynomial → zpk by roots, degree ≤ 10; zpk → parallel with distinct poles); in the other cases the fields of the new layout stay as they were and nothing of the old one is erased.",
+      "num": {
+        "text": "Numerator coefficients, in decreasing powers of $s$ (or of $z$). Accepts expressions from the initialization script.",
+        "example": "[1]"
+      },
+      "den": {
+        "text": "Denominator coefficients, in decreasing powers. The first one cannot be zero after removing leading zeros.",
+        "example": "[1e-3 1]"
+      },
+      "z": {
+        "text": "Zeros, real or complex in the EEVL Scripts syntax, with no spaces inside an element. `[]` = no zeros.",
+        "example": "[-5 -1+2j -1-2j]"
+      },
+      "p": {
+        "text": "Poles (zpk and parallel), real or complex in conjugate pairs.",
+        "example": "[-100 -50]"
+      },
+      "k": {
+        "text": "Gain of the series layout.",
+        "example": "5000"
+      },
+      "r": {
+        "text": "Residues of the parallel layout, one per pole, in the same order as `p`.",
+        "example": "[100 -50]"
+      },
+      "d": {
+        "text": "Direct term of the parallel layout (direct feedthrough).",
+        "example": "0"
+      },
+      "formSeen": "Internal (never shown): the layout in which the fields were last stored, used in the conversion when the layout is changed.",
+      "Ts": {
+        "text": "Sampling period in the Discretized and Discrete domains, in seconds; an integer multiple of the simulation step (events off). The inspector shows $f_s$ and $\\omega_s$ below the field. The Inherit box, to the right of the field, uses the period of the upstream block: the field now shows the inherited Ts, read-only, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs of different periods, the smallest one applies.",
+        "example": "1e-4"
+      },
+      "offset": "Instant of the first sample, in [0, `Ts`) (only in the model file; does not appear in the inspector).",
+      "dmethod": "Only in the discretized domain: conversion method from $s$ to $z$ — Tustin (default), ZOH, Euler, Tustin with prewarp or matched (see equations). `matched` does not apply to the series and parallel layouts.",
+      "wc": {
+        "text": "Prewarp frequency $\\omega_c$, in rad/s, only with the prewarp method; $0 < \\omega_c < \\pi/T_s$.",
+        "example": "2*pi*1e3"
+      },
+      "cols": "Width of the box in the drawing, in cells of 20 px (4 to 20); drawing only.",
+      "rows": "Height of the box in the drawing, in cells of 20 px (2 to 12); drawing only."
+    },
+    "equations": [
+      {
+        "tex": "\\dot x = A\\,x + B\\,u, \\qquad y = C\\,x + D\\,u",
+        "text": "Continuous domain, polynomial: controllable canonical realization of $H(s)$, with $D = b_0/a_0$ if $m = n$ (otherwise $D = 0$). zpk and parallel become first- and second-order sections combined into a single state space (cascade or sum), without expanding polynomials."
+      },
+      {
+        "tex": "x_{k+1} = e^{A\\Delta t}\\,x_k + \\left(\\int_0^{\\Delta t} e^{A\\tau}\\,d\\tau\\right) B\\,u_k, \\qquad y_k = C\\,x_k + D\\,u_k, \\qquad x_0 = 0",
+        "text": "How the engine discretizes the continuous domain: exact ZOH with step $\\Delta t$ (matrix exponential). It is exact when the input is constant during the step. With variable step (events), the matrices are recomputed for the step used."
+      },
+      {
+        "tex": "\\sum_{i=0}^{n} a_i\\,y[k-i] = \\sum_{i=0}^{n} \\beta_i\\,u[k-i]",
+        "text": "Discrete domain, polynomial: $H(z) = \\dfrac{b_0 z^m + \\dots + b_m}{a_0 z^n + \\dots + a_n}$ (decreasing powers of $z$), with the numerator padded with leading zeros up to $n+1$ coefficients $\\beta_i$. E.g.: `num=[0.1]`, `den=[1 -0.9]` is $0{,}1/(z - 0{,}9)$, with one sample of delay. Computed at instants $\\text{offset} + n\\,T_s$ (transposed direct form II) and held between samples."
+      },
+      {
+        "tex": "H(z) = \\sum_j \\frac{r_j}{1 - p_j z^{-1}} + d",
+        "text": "Parallel in the discrete domain (form of `residuez`). A pole at $z = 0$ is not accepted."
+      },
+      {
+        "tex": "s \\leftarrow \\frac{2}{T_s}\\,\\frac{z - 1}{z + 1}\\ \\ (\\text{Tustin}), \\qquad s \\leftarrow \\frac{\\omega_c}{\\tan(\\omega_c T_s/2)}\\,\\frac{z - 1}{z + 1}\\ \\ (\\text{prewarp}), \\qquad s \\leftarrow \\frac{z - 1}{T_s}\\ \\ (\\text{Euler})",
+        "text": "Discretized domain: substitutions used by the discretization routines of EEVL Scripts. Tustin and prewarp fail if $I - A\\,h/2$ is singular."
+      },
+      {
+        "tex": "A_d = e^{A T_s}, \\quad B_d = \\int_0^{T_s} e^{A\\tau}d\\tau\\,B\\ \\ (\\text{ZOH}); \\qquad z_i = e^{s_i T_s}\\ \\ (\\text{matched})",
+        "text": "ZOH: exact for an input held over the period. Matched: poles and zeros mapped by $z = e^{sT_s}$, extra zeros at $z = -1$ and gain matched at low frequency (polynomial only, SISO and proper)."
+      }
+    ],
+    "notes": [
+      "Direct feedthrough only when $D \\ne 0$ (numerator degree equal to denominator degree, or `d` ≠ 0 in the parallel layout). A strictly proper function breaks algebraic loops; a biproper one in a loop with only direct-feedthrough blocks is rejected as an algebraic loop.",
+      "The initial state is always zero. To start from another state use the state-space block (`ss`, with `x0`).",
+      "`Ts` outside integer multiples of the step gives an error. A discrete signal that enters a continuous `tf` without a ZOH block generates an implicit D/A warning.",
+      "Complex roots without the conjugate pair, more zeros than poles, or `r` and `p` of different sizes are model errors; conjugate pairs with small difference (up to 1e-3 relative) are accepted and symmetrized with a warning.",
+      "When the output feeds a PWM or comparator, the engine extrapolates it linearly within the step to find the crossing.",
+      "In the text model and in the netlist, the polynomial continuous domain is `tf(num, den)`; the discrete one is `dtf(num, den, Ts)`; the series and parallel layouts are the types `zpk(z, p, k)` and `rpk(r, p, d)` (with `Ts` > 0 they become discrete).",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "First-order low-pass filter",
+      "text": "$H(s) = 1/(10^{-3}s + 1)$ (time constant of 1 ms) applied to a unit step.",
+      "code": "S1 = step(y=u, t0=0, before=0, after=1)\nTF1 = tf(u=u, y=y, num=[1], den=[1e-3 1])"
+    },
+    {
+      "title": "Discrete and series",
+      "text": "Discrete exponential average $0{,}1/(z - 0{,}9)$ sampled at 10 kHz, and a 3rd-order filter given by poles and gain (series layout, type `zpk` in the text).",
+      "code": "S1 = step(y=u, t0=0, before=0, after=1)\nTF1 = dtf(u=u, y=ym, num=[0.1], den=[1 -0.9], Ts=1e-4)\nTF2 = zpk(u=u, y=yz, z=[], p=[-100 -50+200j -50-200j], k=4.25e6)"
+    }
+  ],
+  "seeAlso": [
+    "integrator",
+    "gain",
+    "sum"
+  ],
+  "todo": [
+    "Confirm the exact message of the warning for almost equal conjugate pairs (tolerances 1e-8 and 1e-3 taken from docs/FAST-SIM.md)."
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "torque_sensor",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Sensor de par (antiguo)",
+  "summary": "Versión antigua del medidor de par: en serie en el eje, lee el par transmitido de p a n. Se retiró de la paleta, pero sigue abriéndose y simulándose en modelos guardados; para modelos nuevos, use el «Medidor de par», que tiene el mismo modelo y la misma señal.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje",
+      "unit": "rad/s",
+      "text": "Lado de entrada del eje. El par es positivo cuando pasa de p a n. Obligatorio.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "mecánica",
+      "var": "velocidad angular del eje",
+      "unit": "rad/s",
+      "text": "Lado de salida, con la misma velocidad que p. Obligatorio.",
+      "example": "n=b"
+    },
+    {
+      "id": "T",
+      "kind": "señal (salida)",
+      "var": "escalar real (ancho 1)",
+      "unit": "N·m",
+      "text": "Par transmitido de p a n. El pin puede quedar suelto: la lectura se registra en el Workspace con el id del sensor (por ejemplo `TQM1`).",
+      "example": "T=tq"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\omega_p = \\omega_n, \\qquad T = T_{p \\to n}",
+      "text": "Fuente de velocidad nula entre p y n (eje rígido); la lectura es el par que la atraviesa. Se actualiza al final de cada paso mecánico y se mantiene hasta el siguiente."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Conéctelo siempre en serie en el eje: en paralelo con otra trayectoria rígida la red queda singular."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Par que llega a la fricción",
+      "text": "Volante con velocidad inicial de 3 rad/s, acelerado por 2 N·m y conectado a un amortiguador mediante un sensor de par. El sensor lee el par que va a la fricción, $B\\,\\omega$, que tiende a 2 N·m.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, J=1, w0=3)\nTQM1 = torque_sensor(p=a, n=b, T=t1)\nFR1 = friction(p=b, B=1)"
+    }
+  ],
+  "seeAlso": [
+    "torque_meter",
+    "speed_sensor"
+  ],
+  "todo": []
+}

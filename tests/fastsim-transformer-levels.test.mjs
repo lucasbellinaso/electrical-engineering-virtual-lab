@@ -84,3 +84,29 @@ test('saved diagrams without the new level fields open with contacts and explici
   assert.equal(restored.getComponent(t).params.level,'equivalent');
   assert.deepEqual(restored.ports(t),doc.ports(t));
 });
+
+// Perfect coupling (k = 1): the magnetizing branch must be L1 whatever the residual `lm` of another level holds.
+// Reference (docs/validation/fastsim-componentes.md §1): L1 = 10 mH, L2 = 40 mH, 1 V DC, 100 Ω load, r = 0.
+// i_m(t) = V t / L1 = 0.1 A at 1 ms; V2 = sqrt(L2/L1) V = 2 V; primary current = i_m + (V2/RL)·sqrt(L2/L1) = 0.1 + 0.04 A.
+const k1Circuit = (extra) => [
+  C('V1', 'vdc', {p: 'a', n: '0'}, {V: 1}), C('AM', 'ammeter', {p: 'a', n: 'p', i: 'ip'}),
+  C('TR', 'transformer', {p1: 'p', p2: '0', s1: 's', s2: '0'}, {level: 'coupled', L1: 0.01, L2: 0.04, k: 1, r1: 0, r2: 0, ...extra}),
+  C('RL', 'resistor', {p: 's', n: '0'}, {R: 100}), C('VM', 'voltmeter', {p: 's', n: '0', v: 'vo'}),
+];
+test('level 3, k = 1: magnetizing current follows L1, independent of the residual lm of other levels', async () => {
+  for (const lm of [undefined, 0, 0.01, 0.1, 5]) {
+    const r = await run(k1Circuit(lm === undefined ? {} : {lm}), {dt: 1e-6, tStop: 1e-3});
+    const i = r.t.findIndex((t) => t >= 1e-3 - 1e-12);
+    const ip = r.signals.AM[i], vo = r.signals.VM[i];
+    assert.ok(Math.abs(vo - 2) < 1e-6, `lm=${lm}: Vsec ${vo}`);
+    assert.ok(Math.abs(ip - 0.14) / 0.14 < 1e-3, `lm=${lm}: Ip ${ip} (esperado 0.14 A)`);
+  }
+});
+test('level 3, k < 1: agrees with two mutually coupled inductors M = k·sqrt(L1·L2) loaded by a resistor', async () => {
+  for (const k of [0, 0.9, 0.999]) {
+    const tr = await run([C('V1', 'vsine', {p: 'a', n: '0'}, {Vpk: 10, f: 50}), C('TR', 'transformer', {p1: 'a', p2: '0', s1: 's', s2: '0'}, {level: 'coupled', L1: 0.1, L2: 0.4, k, r1: 0, r2: 0}), C('RL', 'resistor', {p: 's', n: '0'}, {R: 20}), C('VM', 'voltmeter', {p: 's', n: '0', v: 'vo'})], {dt: 1e-5, tStop: 0.04});
+    const ci = await run([C('V1', 'vsine', {p: 'a', n: '0'}, {Vpk: 10, f: 50}), C('CI', 'cinductor', {a1: 'a', b1: '0', a2: 's', b2: '0'}, {L1: 0.1, L2: 0.4, k}), C('RL', 'resistor', {p: 's', n: '0'}, {R: 20}), C('VM', 'voltmeter', {p: 's', n: '0', v: 'vo'})], {dt: 1e-5, tStop: 0.04});
+    const err = Math.max(...tr.signals.VM.map((v, i) => Math.abs(v - ci.signals.VM[i])));
+    assert.ok(err < 1e-9, `k=${k}: ${err}`);
+  }
+});

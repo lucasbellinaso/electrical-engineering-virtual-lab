@@ -5,7 +5,7 @@
 //   node scripts/build-evlm-catalog.mjs --check    # builds and compares, writes nothing (exit 1 if they differ)
 //
 // The catalog is never edited by hand: it is read from the editor's own definitions (assets/js/editor/domains/fastsim.js), the engine's
-// pin list (portSpecs of assets/js/fastsim/model.js) and the names shown in the Fast Sim window (experiments/fast-sim/locales.json).
+// pin list (portSpecs of assets/js/fastsim/model.js) and the names shown in the FastSim window (experiments/fast-sim/locales.json).
 // For each component: category, name prefix, pins (id, kind, vector, optional: may stay unconnected), parameters (value kind, default, unit, limits, fixed choices,
 // condition `when`) and which parameters change the pins (`portsFrom`). docs/evlm/PLANO.md, PR 4.
 import { readFileSync, writeFileSync } from 'node:fs';

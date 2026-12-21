@@ -1,0 +1,74 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "gain",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Ganancia",
+  "summary": "Multiplica la señal de entrada por una constante $K$ (escalar) o por una matriz (y = K·u).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real o complejo, escalar o vector (ancho m)",
+      "unit": "la de la señal conectada",
+      "text": "Entrada. Con $K$ escalar, cualquier ancho; con $K$ matriz $r \\times m$, el ancho debe ser igual al número de columnas $m$.",
+      "example": "u=erro"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "real o complejo, mismo ancho que u (K escalar) o ancho r (K matriz r×m)",
+      "unit": "la de la entrada por la de K",
+      "text": "Salida $y = K\\,u$. Es compleja cuando la entrada es compleja.",
+      "example": "y=comando"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y = K\\,u \\qquad (K \\text{ escalar: } y_i = K\\,u_i)",
+      "text": "Ganancia escalar: cada elemento (y, en una señal compleja, las partes real e imaginaria) se multiplica por $K$."
+    },
+    {
+      "tex": "y_i = \\sum_{j=1}^{m} K_{ij}\\,u_j, \\qquad i = 1, \\dots, r",
+      "text": "Ganancia matricial $K$ de $r$ filas y $m$ columnas: producto matriz × vector. Un vector fila `[1 2 3]` es una matriz $1 \\times 3$ (producto escalar con una entrada de ancho 3); un vector columna `[1; 2; 3]` es $3 \\times 1$ (una entrada escalar se convierte en un vector de 3)."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "K": {
+        "text": "Ganancia: número, expresión (p. ej. `Kp*2`) o matriz en la sintaxis de EEVL Scripts (`[a b; c d]`). Coeficientes reales.",
+        "example": "[1 0; 0 -1]"
+      },
+      "symbolStyle": "Topología: solo dibujo (triángulo o cuadrado); el modelo es el mismo.",
+      "cols": "Ancho de la caja en el dibujo cuadrado, en celdas de 20 px (solo dibujo, para que quepa el texto de $K$).",
+      "rows": "Alto de la caja en el dibujo cuadrado, en celdas de 20 px (solo dibujo)."
+    },
+    "notes": [
+      "Bloque sin estado y con paso directo: la salida del paso depende de la entrada del mismo paso. En un lazo cerrado solo con ganancia, suma, producto y saturación, el motor informa «lazo algebraico»; incluya un integrador, una función de transferencia estrictamente propia, un retardo o un bloque muestreado en el lazo.",
+      "Con $K$ matriz, una entrada de ancho distinto al número de columnas produce un error de compilación."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Ganancia proporcional",
+      "text": "Error entre la referencia y la medida, multiplicado por $K_p = 2$.",
+      "code": "R1 = constant(y=ref, value=1)\nM1 = constant(y=med, value=0.8)\nSUM1 = sum(u1=ref, u2=med, y=e, signs='+-')\nG1 = gain(u=e, y=u, K=2)"
+    },
+    {
+      "title": "Ganancia matricial",
+      "text": "Matriz $2 \\times 3$ aplicada a un vector de 3 elementos: la salida tiene ancho 2.",
+      "code": "V1 = constant(y=abc, value=[1 -0.5 -0.5])\nG1 = gain(u=abc, y=ab, K=[1 -0.5 -0.5; 0 0.866 -0.866])"
+    }
+  ],
+  "seeAlso": [
+    "sum",
+    "product",
+    "tf",
+    "integrator"
+  ],
+  "todo": [
+    "Confirmar si $K$ complejo es aceptado (el código trata solo coeficientes reales)."
+  ]
+}

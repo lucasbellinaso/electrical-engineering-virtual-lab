@@ -1,11 +1,11 @@
 /**
- * Fast Sim adapter of the shared auto-layout (assets/../editor/auto-layout.js): turns the netlist of a model (docs/FAST-SIM.md section 9; text
+ * FastSim adapter of the shared auto-layout (assets/../editor/auto-layout.js): turns the netlist of a model (docs/FAST-SIM.md section 9; text
  * models, docs/FAST-SIM-TEXT.md) into an editor diagram, from scratch or incrementally on top of an existing one. Pure module.
  * @module fastsim/netlist-diagram
  */
 import { autoLayout, completeParams } from '../editor/auto-layout.js';
 import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams, MEASURE_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
-import { createFastsimRegistry, getSubSpec } from './submodel.js';
+import { createFastSimRegistry, getSubSpec } from './submodel.js';
 import { toNetlist } from './model.js';
 
 const DESC = fastsimDomain.types;
@@ -105,7 +105,7 @@ export function documentFromWiring(netlistComps, layout, wiring, registry) {
  * @returns {{diagram:object, stats:object, warnings:string[]}}  throws if the connectivity cannot be reproduced
  */
 export function buildDiagram({ model, previous = null, subs = {}, router = 'grid', orient = true, priority = true }) {
-  const registry = createFastsimRegistry(subs);
+  const registry = createFastSimRegistry(subs);
   const nl = toNetlist({ netlist: model.netlist }, registry);
   const comps = nl.components.map(toEditorComponent);
   const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry);

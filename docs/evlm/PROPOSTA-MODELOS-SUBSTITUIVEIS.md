@@ -1,7 +1,9 @@
 # Proposta: modelos e componentes substituíveis no .evlm e no EEVL Scripts
 
 Estado: **aprovada** (decisões na seção 12); implementação nas PRs da seção 11, empilhadas. **A feita:** `component(...)` com catálogo e
-submodelos locais (`assets/js/evlm/resolve-models.js`, código E119, `tests/evlm-replaceable.test.mjs`). Referência conceitual: `replaceable`/`redeclare` do
+submodelos locais (`assets/js/evlm/resolve-models.js`, código E119, `tests/evlm-replaceable.test.mjs`). **B feita:** contrato de
+portas e ciclos (E120). **C feita:** arquivos .evlm (`files.js`, `sha256.js`) e `component`/`ismodel` no EEVL Scripts. **D feita:** os exemplos
+`examples/cargas_substituiveis.evlm` e `examples/controladores_substituiveis.evlm` e `tests/evlm-replaceable-examples.test.mjs`. Referência conceitual: `replaceable`/`redeclare` do
 Modelica, adaptado à forma `nome = tipo(argumentos)` do .evlm (GRAMATICA.md) e ao que as PRs #539, #540 e #541 entregam no EEVL Scripts
 (estruturas, `simulate`, `validate`, otimização).
 
@@ -12,7 +14,7 @@ Modelica, adaptado à forma `nome = tipo(argumentos)` do .evlm (GRAMATICA.md) e 
   `compileEvlm`) valem só para o modelo principal.
 - Uma linha da netlist resolve o tipo pelo nome chamado, nesta ordem: biblioteca (`lib.x`), componente da linguagem (`script`,
   `simple_c`...), submodelo local, catálogo (`validate.js` `componentInstance`; `expand.js` `component`). O IR tem um modelo por
-  **definição**; a instância de submodelo vira `origin: 'submodel'` e o Fast Sim achata a hierarquia (`fastsim/model.js`
+  **definição**; a instância de submodelo vira `origin: 'submodel'` e o FastSim achata a hierarquia (`fastsim/model.js`
   `flattenModel`, ids `X1/R1`), com estado próprio por instância (`persistent` por bloco, `static` do C por instância).
 - Interface de um submodelo: a seção `ports` (`electrical`, `phasor`, `mechanical`, `thermal`, `input`/`output` com `size`/`type`,
   `enable`, `trigger`), conferida por `netRules` (E108 domínio, E118 tamanho/representação, E109 escalar/vetor...).
@@ -25,7 +27,7 @@ Modelica, adaptado à forma `nome = tipo(argumentos)` do .evlm (GRAMATICA.md) e 
 
 Um componente do catálogo é tratado como um modelo com uma interface (as portas do catálogo) e parâmetros. Um único mecanismo cobre
 catálogo, submodelo local, arquivo e biblioteca: um **descritor** (de onde vem o modelo e com quais parâmetros) num **parâmetro do
-tipo modelo**, usado por instâncias da netlist. A substituição acontece na elaboração (expand), antes de compilar para o Fast Sim;
+tipo modelo**, usado por instâncias da netlist. A substituição acontece na elaboração (expand), antes de compilar para o FastSim;
 nada muda durante a simulação.
 
 ## 3. Sintaxe no .evlm
@@ -219,7 +221,7 @@ claro, nunca um modelo diferente em silêncio; `params` e `pins` são dados que 
 3. Na instância `Q1 = SwitchModel(...)`, trocar o tipo pela definição escolhida, como se o texto tivesse o nome do tipo: `origin`
    `catalog` ou `submodel`, com `via: 'SwitchModel'` guardado para o editor e para as mensagens. Não há substituição de texto: a troca é
    no IR, e o resto (validador de rede, `compileIr`, `flattenModel`) não muda.
-4. Conferir a interface (seção 5) e os parâmetros (seção 8). Cada instância continua sendo uma instância no Fast Sim: estado próprio.
+4. Conferir a interface (seção 5) e os parâmetros (seção 8). Cada instância continua sendo uma instância no FastSim: estado próprio.
 5. Um submodelo escolhido pode ter os seus parâmetros de modelo (aninhamento). A resolução segue em profundidade, com uma pilha de
    arquivos/definições: um ciclo é erro com a cadeia inteira (`buck.evlm → ctrl.evlm#pi → buck.evlm`).
 
@@ -231,7 +233,7 @@ módulo só (`assets/js/evlm/resolve-models.js`), usado pelos dois.
 - Um **resolvedor** síncrono `resolve(caminho, deArquivo) -> texto` entra em `compileEvlm`/`validateEvlm`/`runEvlm` como opção. O
   mesmo resolvedor serve depois para `library('caminho.evlm')` (etapa 14), sem um segundo mecanismo.
 - Caminhos relativos ao arquivo que os declara; subpastas e bibliotecas do projeto pelas regras de arquivos que já existem (pasta aberta
-  do EEVL Scripts / Fast Sim); nada de backend nem acesso fora da pasta; links (etapa 15) ficam para depois.
+  do EEVL Scripts / FastSim); nada de backend nem acesso fora da pasta; links (etapa 15) ficam para depois.
 - Como compilar é síncrono e ler arquivos não é, há uma pré-passagem assíncrona: lê o texto principal, acha os `component('...evlm')`
   e `library(...)`, lê esses arquivos e repete até fechar (com limite de arquivos e de profundidade), e só então compila com o mapa
   pronto. Assim funcionam nomes de arquivo decididos na execução do script e escolhidos dentro de laços: quem lê é a página, na hora do
@@ -270,7 +272,7 @@ não simula (E116, como hoje). Códigos novos na faixa dos existentes; `validate
   A chave de cache futura: hash do texto principal, dos arquivos dependentes (transitivos), dos descritores canônicos, dos parâmetros
   estruturais, das variantes, do C e da configuração. Nada de cache nesta série; o desenho só garante que a chave existe.
 - **Paralelo futuro:** o descritor é dado puro (vai a um Worker sem perda), e cada execução já começa do estado inicial (teste A, B, A
-  da #541). `parfor` com `simulate` continua pendente (etapa 8 do PLANO).
+  da #541). `parfor` com `simulate` e descritores como entrada: feito (etapa 8 do PLANO, docs/SCRIPT-PARFOR.md).
 - **Editor gráfico (depois):** nas propriedades de um componente, "modelo fixo" ou "definido por parâmetro" (nome e padrão). O símbolo
   externo vem da interface (o `external` do submodelo de `interface=`, ou o gerado pelas portas), não do desenho interno do modelo
   escolhido; o layout é por identificador de instância e não muda na troca.
@@ -280,9 +282,9 @@ não simula (E116, como hoje). Códigos novos na faixa dos existentes; `validate
 | PR | Conteúdo |
 | --- | --- |
 | A (feita) | `component(...)` e parâmetros do tipo modelo no .evlm: gramática, validador, IR, `choices`, `interface=`, `pins=`; catálogo e submodelos locais; o descritor pela AI Connection. Arquivos (`'x.evlm'`) dão E119 até a C. |
-| B | Resolução, instanciação e validação: módulo único de resolução, contrato de portas, precedência de parâmetros, aninhamento e ciclos, mensagens. |
-| C | Arquivos e EEVL Scripts: resolvedor e pré-passagem (base também da etapa 14), `component`/`ismodel` no Scripts, descritores em `simulate`/`validate`, otimização sobre parâmetros internos. |
-| D | Exemplos (comparação de cargas; comparação de controladores) e testes de integração: A → B → A com modelos estruturalmente diferentes, igualdade com o circuito equivalente montado à mão, troca de arquivo de dependência entre execuções. |
+| B (feita) | Resolução, instanciação e validação: módulo único de resolução, contrato de portas (domínio, direção, `size`, `type`, `representation`, portas que faltam e obrigatórias a mais, conferido também no padrão e em cada candidato de `choices`, que também precisa existir e ter os parâmetros que escreve; por instância, com os parâmetros efetivos e as contas calculadas na elaboração), interfaces abstratas (sem conectividade interna, sem servir de implementação, saídas exigidas presentes), `interface=` pedida quando as portas do padrão dependem da simulação, ciclos com a cadeia inteira (E120). |
+| C (feita) | Arquivos e EEVL Scripts: resolvedor e pré-passagem (base também da etapa 14), `component`/`ismodel` no Scripts, descritores em `simulate`/`validate`, otimização sobre parâmetros internos. |
+| D (feita) | Exemplos (comparação de cargas; comparação de controladores) e testes de integração: A → B → A com modelos estruturalmente diferentes, igualdade com o circuito equivalente montado à mão, troca de arquivo de dependência entre execuções. |
 
 Cada PR com testes nos dois modos, `node scripts/check.mjs`, a suíte e o navegador, sem merge automático.
 

@@ -1,0 +1,84 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "heat_source",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Fuente de calor",
+  "summary": "Inyecta una potencia térmica controlada por señal: $P = \\text{gain}\\cdot u$, entrando por el nodo p y saliendo por el nodo n. Es la fuente de corriente controlada de la analogía térmica; sirve para pérdidas calculadas por bloques, resistencias de calentamiento y cargas térmicas.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nodo térmico (temperatura)",
+      "unit": "°C",
+      "text": "Nodo que recibe el calor $P$ (con $P > 0$ el nodo p se calienta).",
+      "example": "p=j"
+    },
+    {
+      "id": "n",
+      "kind": "térmica",
+      "var": "nodo térmico (temperatura)",
+      "unit": "°C",
+      "text": "Nodo del que se extrae el calor (retorno). Conecte a la referencia (`0` o Referencia térmica) para una fuente simple; conectado a otro nodo, la fuente bombea calor de n a p.",
+      "example": "n=0"
+    },
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "escalar real (ancho 1)",
+      "unit": "adimensional (con ganancia = 1 W, el propio valor en W)",
+      "text": "Comando de potencia. Requiere una señal real escalar de ancho 1: un vector o una señal compleja produce un error de compilación («la entrada física exige señal escalar»); sin fuente de señal conectada también es un error.",
+      "example": "u=ploss (0 a 100)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "P = \\text{gain}\\cdot u, \\qquad P_{\\to p} = +P, \\quad P_{\\to n} = -P",
+      "text": "Fuente de corriente de la red térmica conectada de n a p (inyecta en p). $P$ en W. Con potencia negativa, la fuente extrae calor de p (enfriamiento ideal)."
+    },
+    {
+      "tex": "u_m = \\begin{cases} u(t_m) & \\text{acoplamento explícito (padrão)} \\\\ \\dfrac{1}{h_T}\\displaystyle\\int_{t_m - h_T}^{t_m} u\\,dt & \\text{acoplamento preditivo} \\end{cases}",
+      "text": "Valor de $u$ que entra en la red térmica en cada actualización ($t_m$, cada $h_T = N_T\\,\\Delta t$). En modo explícito (por defecto) el motor usa el promedio de $u$ a lo largo del paso térmico (una muestra por paso de la malla), como hace con las pérdidas, y lo mantiene en el intervalo siguiente. Con «Acoplamiento físico» trapezoidal predictivo (`physicalCoupling = predictive`, experimental) usa el promedio de todos los pasos eléctricos del intervalo."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "Cómo se resuelve la red térmica: es una red separada de la eléctrica, montada por el mismo código (temperatura en lugar de tensión, potencia en lugar de corriente). Los estados $\\mathbf{x}$ son las temperaturas de las capacitancias térmicas. La red avanza solo cada $N_T$ pasos eléctricos (`thermalDecimation` en los ajustes de la simulación; $\\Delta t$ es el paso `dt`), con discretización exacta por retenedor de orden cero (ZOH): las entradas $\\mathbf{u}_m$ (temperaturas impuestas y potencias inyectadas) permanecen constantes en el intervalo $h_T$."
+    },
+    {
+      "tex": "\\bar{P}_m = \\frac{E_m}{h_T} = \\frac{1}{h_T}\\int_{t_m}^{t_m + h_T} p_{\\text{perdas}}(t)\\,dt",
+      "text": "Acoplamiento con las pérdidas de los semiconductores (IGBT, MOSFET y diodo con térmica): la energía de conducción y de conmutación $E_m$ se acumula en cada paso eléctrico y entra en la red térmica como la potencia media del intervalo, inyectada en el nodo de unión."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "gain": {
+        "text": "Ganancia, en W por unidad de $u$. Con 1, la señal $u$ ya es la potencia en vatios. Acepta un número o una expresión.",
+        "example": "1"
+      }
+    },
+    "notes": [
+      "Las señales que varían más rápido que el paso térmico (PWM, pulsos, potencia instantánea de conmutación) entran por el promedio de cada paso térmico, también en el acoplamiento explícito. La temperatura solo cambia en cada paso térmico; para ver el rizado térmico dentro de un período, use un paso térmico menor.",
+      "Las pérdidas de los semiconductores con pin térmico j (IGBT, MOSFET, diodo) no pasan por esta fuente: el motor ya las inyecta en el nodo de unión como potencia media del intervalo.",
+      "Un nodo en el que solo hay fuentes de calor, sin resistencia ni capacitancia, no tiene camino para el calor y la compilación falla con «red singular (dominio thermal)».",
+      "No tiene la opción de medida: para registrar la temperatura del nodo use un Medidor de temperatura o la medida «T» de otro componente conectado a él.",
+      "Toda red térmica necesita una referencia: algún elemento conectado al nodo de 0 °C (Referencia térmica, Temperatura ambiente, Capacitancia térmica, Disipador, o un terminal conectado a `0`). Sin ella, la compilación se detiene con «rede térmica sem referência (use thermal_ground/ambient)»."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Escalón de 10 W en un cuerpo",
+      "text": "La potencia de 10 W entra en j; con 2 K/W hasta 25 °C y 5 J/K, la temperatura sube a 45 °C en $\\tau = 10$ s (`tStop` = 50 s, `dt` = 1 ms, `thermalDecimation` = 100).",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=amb, R=2)\nCT1 = thermal_capacitor(p=j, C=5, T0=25)\nAMB1 = ambient(p=amb, T=25)\nTS1 = temp_sensor(p=j, T=tj)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_resistor",
+    "thermal_capacitor",
+    "temp_sensor",
+    "igbt",
+    "mosfet"
+  ],
+  "todo": []
+}

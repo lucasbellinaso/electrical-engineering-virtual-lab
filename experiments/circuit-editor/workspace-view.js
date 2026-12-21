@@ -1,4 +1,4 @@
-// Workspace panel of the circuit editor (upper right, as in EEVL Scripts and Fast Sim): the variables the initial script defined and the
+// Workspace panel of the circuit editor (upper right, as in EEVL Scripts and FastSim): the variables the initial script defined and the
 // results of the last simulation (node voltages, diode operating points) as rows of a name / value / size / class table.
 // Each row has a type (initial script, final script, measure) shown in the Type column, with the checkbox filter of workspace-filter.js.
 // Only text nodes are written to the DOM. API: setScript(rows), setResults(rows, {valueHeads}), setFinal(rows), clearResults(), clear(), refreshLabels().

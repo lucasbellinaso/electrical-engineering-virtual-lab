@@ -1,0 +1,116 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "gearbox",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Gearbox (gears)",
+  "summary": "Ideal gear transmission: imposes a fixed ratio between the shaft speeds and conserves power (the only loss is viscous friction B). The “Topology” chooses an in-line or 90° gear pair, a three-shaft divider or a planetary/differential gear train. In the motor analogy it is an ideal transformer.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mechanical",
+      "var": "angular speed of the input shaft",
+      "unit": "rad/s",
+      "text": "Input shaft (in the planetary, the sun gear). In the pairs, it is the fast shaft when N > 1. Friction B acts on this shaft.",
+      "example": "p=motor"
+    },
+    {
+      "id": "n",
+      "kind": "mechanical",
+      "var": "angular speed of the output shaft",
+      "unit": "rad/s",
+      "text": "Output shaft (in the planetary, the planet-carrier arm). In the 90° topology the pin exits from below; the model is the same as for 180°.",
+      "example": "n=carga"
+    },
+    {
+      "id": "q",
+      "kind": "mechanical",
+      "var": "angular speed of the third shaft",
+      "unit": "rad/s",
+      "text": "Appears only in topologies “Splitter (3 shafts)” (second output) and “Planetary / differential” (ring gear, the annular gear). To hold the ring gear, connect this pin to the housing.",
+      "example": "q=coroa"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "angle": "“Topology” (the parameter name remained from the first version). “180° (in line)” and “90°”: gear pair between p and n; both are the same model, only the drawing and the position of pin n change. “Splitter (3 shafts)”: shaft p drives n by ratio N and q by ratio N₂. “Planetary / differential”: epicyclic train with p = sun, n = arm and q = ring, by ratio ρ.",
+      "ratio": {
+        "text": "“Ratio N (input : output)”: $\\omega_p = N\\,\\omega_n$. N > 1 is a reducer (the output turns more slowly and with more torque); N < 1 is a multiplier. Must be greater than zero. Does not appear in the planetary.",
+        "example": "4"
+      },
+      "ratio2": {
+        "text": "Divider only: ratio of shaft p to the third shaft, $\\omega_p = N_2\\,\\omega_q$. Must be greater than zero.",
+        "example": "2"
+      },
+      "rho": {
+        "text": "Planetary only: ratio between the number of teeth of the ring gear and that of the sun gear, $\\rho = Z_{\\text{coroa}}/Z_{\\text{solar}}$. Must be greater than zero (typical values from 1.5 to 12; ρ = 1 is the differential with equal wheels).",
+        "example": "3"
+      },
+      "invert": "In the pairs and the divider: “Yes” reverses the rotation direction of the output (external gear pair, $\\omega_n$ with reversed sign). “No”: same direction (pair with an intermediate gear or in-line gear train). Does not appear in the planetary.",
+      "B": {
+        "text": "Viscous friction of the gear set, referred to input shaft p, in N·m·s/rad. 0 = lossless (ideal transmission); must be ≥ 0.",
+        "example": "0.01"
+      },
+      "measure": "“Measurement” recorded in the Workspace without changing the diagram: «w» records the speed of input shaft `p` as `W_<id>`, in rad/s."
+    },
+    "equations": [
+      {
+        "tex": "\\omega_p = s\\,N\\,\\omega_n, \\qquad T_n = s\\,N\\,T_p, \\qquad s = \\begin{cases} +1 & \\text{invert = não} \\\\ -1 & \\text{invert = sim} \\end{cases}",
+        "text": "Pair (180° or 90°). $T_p$ is the torque that shaft p delivers to the gears and $T_n$ the torque the gears deliver to shaft n. Power is conserved: $\\omega_p T_p = \\omega_n T_n$. In the network it is an ideal transformer (element XF) between the two shafts and the housing."
+      },
+      {
+        "tex": "J_{\\text{ref}} = J_p + \\frac{J_n}{N^2}, \\qquad B_{\\text{ref}} = B_p + \\frac{B_n}{N^2}",
+        "text": "Useful consequence: seen from shaft p, an inertia (or friction) on the n side appears divided by $N^2$."
+      },
+      {
+        "tex": "\\omega_p = s\\,N\\,\\omega_n = s\\,N_2\\,\\omega_q, \\qquad T_p = s\\left(\\frac{T_n}{N} + \\frac{T_q}{N_2}\\right)",
+        "text": "Divider (3 shafts): two fixed ratios from shaft p, each an ideal transformer. The input torque splits between the two outputs and power is conserved: $\\omega_p T_p = \\omega_n T_n + \\omega_q T_q$."
+      },
+      {
+        "tex": "\\omega_p + \\rho\\,\\omega_q = (1 + \\rho)\\,\\omega_n",
+        "text": "Planetary / differential (Willis equation), with p = sun, n = arm, q = ring. Implemented as $\\omega_p - \\omega_n = -\\rho\\,(\\omega_q - \\omega_n)$ (ideal transformer of ratio $-\\rho$ between sun and ring, with the arm as reference). Ring held ($\\omega_q = 0$): $\\omega_n = \\omega_p/(1+\\rho)$, a reducer of ratio $1+\\rho$."
+      },
+      {
+        "tex": "T_q = \\rho\\,T_p, \\qquad T_n = (1 + \\rho)\\,T_p",
+        "text": "Torques in the planetary: $T_p$ and $T_q$ enter the train through the sun and ring shafts and $T_n$ exits through the arm (proportions 1 : ρ : 1+ρ, zero sum). With the ring held, the housing provides the reaction torque $\\rho\\,T_p$."
+      },
+      {
+        "tex": "T_B = B\\,\\omega_p",
+        "text": "Gear friction, applied to shaft p against the housing (resistor $1/B$ of the network). It is the only loss: there is no percentage efficiency, backlash or tooth stiffness."
+      }
+    ],
+    "notes": [
+      "Gears transmit torque in both directions: the load can also drive the motor (regenerative braking).",
+      "The ratios must be greater than zero; the direction of rotation is changed only with `invert`.",
+      "The inertias on both sides of the gear form a single rigid shaft for the motor, which applies the regularization described on the inertia page (time constant of one mechanical step).",
+      "Mechanical wires do not bend in the editor: to turn a shaft, use the 90° topology."
+    ]
+  },
+  "examples": [
+    {
+      "title": "4:1 reducer with reflected inertia",
+      "text": "2 N·m on the fast shaft, load of 8 kg·m² after a 4:1 reduction (reflected: 0.5 kg·m²). In 1 s the fast shaft turns at 4 rad/s and the load at 1 rad/s; the meter after the gear reads 8 N·m ($N\\cdot T_p$).",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nGB1 = gearbox(p=a, n=c, ratio=4)\nTQF1 = torque_meter(p=c, n=d, T=tq)\nJM1 = inertia(p=d, J=8)\nSPM1 = speed_meter(p=a, w=w1)\nSPM2 = speed_meter(p=d, w=w2)"
+    },
+    {
+      "title": "External pair with friction",
+      "text": "Same reducer with `invert` and friction of 1 N·m·s/rad on the fast shaft: the load turns in the opposite direction and the fast shaft tends to 2 rad/s with time constant $J_{ref}/B$ = 0.5 s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nGB1 = gearbox(p=a, n=b, ratio=4, invert='yes', B=1)\nJM1 = inertia(p=b, J=8)\nSPM1 = speed_meter(p=a, w=w1)\nSPM2 = speed_meter(p=b, w=w2)"
+    },
+    {
+      "title": "Three-shaft divider",
+      "text": "2 N·m on shaft p, which drives n by ratio 2:1 and q by ratio 4:1, each with 1 kg·m². The inertia reflected at p is $1/2^2 + 1/4^2 = 0{,}3125$ kg·m², so p accelerates at 6.4 rad/s²: in 1 s p turns at 6.4 rad/s, n at 3.2 rad/s and q at 1.6 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nGB1 = gearbox(p=a, n=b, q=c, angle='split', ratio=2, ratio2=4)\nJM1 = inertia(p=b, J=1)\nJM2 = inertia(p=c, J=1)\nSPM1 = speed_meter(p=a, w=wa)\nSPM2 = speed_meter(p=b, w=wb)\nSPM3 = speed_meter(p=c, w=wc)"
+    }
+  ],
+  "seeAlso": [
+    "inertia",
+    "torque_meter",
+    "speed_meter",
+    "bearing",
+    "transformer"
+  ],
+  "todo": []
+}

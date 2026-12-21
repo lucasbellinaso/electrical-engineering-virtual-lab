@@ -1,5 +1,5 @@
 // Medidas de potência e energia de tensão e corrente amostradas (núcleo compartilhado, sem dependência de interface).
-// Usado pela função pq do EEVL Scripts (script/runtime/fn-analysis.js) e reaproveitável pelos medidores do Fast Sim.
+// Usado pela função pq do EEVL Scripts (script/runtime/fn-analysis.js) e reaproveitável pelos medidores do FastSim.
 // Módulo ESM puro; erros de validação são RangeError/TypeError. Fundamentos (didáticos; a IEEE 1459 e a IEC 61000-4-7/-30 são
 // referências, sem declaração de conformidade):
 //
@@ -131,7 +131,7 @@ function fryze(P, Vrms, Irms) {
 }
 
 /**
- * Medidas em janelas consecutivas SEM sobreposição, a partir de t[0] (ou opts.t0), como o medidor do Fast Sim: uma leitura por janela,
+ * Medidas em janelas consecutivas SEM sobreposição, a partir de t[0] (ou opts.t0), como o medidor do FastSim: uma leitura por janela,
  * a janela parcial final é descartada. Janela: cycles | seconds (padrão: measurementWindow(f1)); em mode 'dc', seconds (padrão 0,2 s).
  * Simulação mais curta que a janela não é erro: devolve zero leituras e um aviso { code: 'shortSimulation' }.
  * Devolve { t (fim de cada janela), results (powerMeasures de cada janela), windowSeconds, warnings }.
@@ -156,7 +156,7 @@ export function powerSeries(t, v, i, opts = {}) {
 }
 
 /** Integral exata em s ∈ [0, 1] de p(s) = (v0 + dv·s)(i0 + di·s), separada em parte positiva e negativa (módulo), vezes h.
- *  Exportada para os medidores que acumulam a energia passo a passo (Fast Sim): devolve { pos, neg } em J (v em V, i em A, h em s). */
+ *  Exportada para os medidores que acumulam a energia passo a passo (FastSim): devolve { pos, neg } em J (v em V, i em A, h em s). */
 export function splitIntegral(h, v0, i0, v1, i1) {
   const dv = v1 - v0; const di = i1 - i0;
   const A = dv * di; const B = v0 * di + dv * i0; const C = v0 * i0;

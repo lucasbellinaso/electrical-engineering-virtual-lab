@@ -1,4 +1,4 @@
-// Panel of the level 2 of the IGBT and the MOSFET of the Fast Sim (docs/FAST-SIM.md section 8): the equations with the values already filled in (they follow what is
+// Panel of the level 2 of the IGBT and the MOSFET of the FastSim (docs/FAST-SIM.md section 8): the equations with the values already filled in (they follow what is
 // typed) and a button with the graphs of the switching energies. Pure functions (`levelTwoEquations`, `energyCurves`) plus the panel itself (DOM), plugged into
 // the inspector through its `extraPanel` option. The values are those of the fields: numbers (engineering suffixes allowed) or, when a field holds a workspace
 // variable or an expression, its text (the equation then shows the names and the graphs wait for numbers).

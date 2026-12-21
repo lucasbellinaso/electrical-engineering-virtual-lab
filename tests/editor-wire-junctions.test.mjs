@@ -1,5 +1,5 @@
 // Branch points of the wires (assets/js/editor/wire-junctions.js): a wire that leaves a pin together with another and parts from it later
-// gets its dot where they part; no wire end or dot sits on the middle of a wire it is not joined to. Runs over every Spice and Fast Sim example.
+// gets its dot where they part; no wire end or dot sits on the middle of a wire it is not joined to. Runs over every Spice and FastSim example.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseExample, parseEvlmModel } from './helpers/fastsim-examples.mjs';
@@ -11,13 +11,13 @@ import { EXAMPLES } from '../experiments/circuit-editor/examples.js';
 import { branchReport, splitSharedRuns } from '../assets/js/editor/wire-junctions.js';
 import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
 import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 
 const spiceReg = createRegistry([analogDomain]);
 const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
 const bends = (state, reg) => state.wires.reduce((n, w) => n + Math.max(0, [endpointPosition(state, reg, w.from), ...w.vertices, endpointPosition(state, reg, w.to)].length - 2), 0);
 const fastCases = () => readdirSync(dir, {withFileTypes: true}).filter(e => e.isFile()).map(e => e.name).map((f) => {
-  const model = parseExample(f).model, subs = model.submodels ?? {}, reg = createFastsimRegistry(subs);
+  const model = parseExample(f).model, subs = model.submodels ?? {}, reg = createFastSimRegistry(subs);
   delete model.layout; delete model.wiring;
   return { name: f, reg, state: fromJSON(buildDiagram({ model, subs }).diagram, reg).state };
 });
@@ -63,7 +63,7 @@ test('Spice examples: no wires running together from one pin, no dot off its bra
   }
 });
 
-test('Fast Sim examples (rebuilt from their netlists): the same checks', () => {
+test('FastSim examples (rebuilt from their netlists): the same checks', () => {
   for (const c of fastCases()) {
     const b = branchReport(c.state, c.reg);
     assert.deepEqual(b.overlaps, [], c.name); assert.deepEqual(b.strayDots, [], c.name);
@@ -71,16 +71,16 @@ test('Fast Sim examples (rebuilt from their netlists): the same checks', () => {
   }
 });
 
-test('stored Fast Sim diagrams keep dots on real branch points', () => {
+test('stored FastSim diagrams keep dots on real branch points', () => {
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.json'))) {
-    const raw = JSON.parse(readFileSync(new URL(f, dir), 'utf8')), subs = raw.submodels ?? {}, reg = createFastsimRegistry(subs);
+    const raw = JSON.parse(readFileSync(new URL(f, dir), 'utf8')), subs = raw.submodels ?? {}, reg = createFastSimRegistry(subs);
     if (!raw.diagram) continue;
     const b = branchReport(fromJSON(raw.diagram, reg).state, reg);
     assert.deepEqual(b.overlaps, [], f); assert.deepEqual(b.strayDots, [], f); assert.deepEqual(b.touches, [], f);
   }
 });
 
-test('auto-layout bends: regression ceiling over the Spice and Fast Sim examples (was 249 and 101; the clearance pass of wire-clearance.js adds a few bends to take wires off pins)', () => {
+test('auto-layout bends: regression ceiling over the Spice and FastSim examples (was 249 and 101; the clearance pass of wire-clearance.js adds a few bends to take wires off pins)', () => {
   let spice = 0, fast = 0;
   for (const ex of EXAMPLES) spice += bends(parseNetlistText(ex.text).state, spiceReg);
   for (const c of fastCases()) {
@@ -88,6 +88,7 @@ test('auto-layout bends: regression ceiling over the Spice and Fast Sim examples
     if (c.name === 'dab-battery.json') assert.ok(count <= 39, 'DAB bends ' + count);
     else if (c.name === 'rectifier-12-pulse-scr.json') assert.ok(count <= 40, 'SCR bridge bends ' + count);
     else if (c.name === 'synchronous-generators.evlm') assert.ok(count <= 65, 'synchronous generators bends ' + count);   // 110 blocks and three submodel instances; auto-layout of the bare netlist (the unit symbol has the electrical pins on the right; 65 with the straight shafts, 59 before them)
+    else if (c.name === 'pv-generator.evlm') assert.ok(count <= 9, 'PV generator bends ' + count);   // 14 elements with probes and a power product; auto-layout of the bare netlist
     else fast += count; // Keep the original examples' combined ceiling unchanged.
   }
   console.log('  [bends]', JSON.stringify({ spice, fast }));

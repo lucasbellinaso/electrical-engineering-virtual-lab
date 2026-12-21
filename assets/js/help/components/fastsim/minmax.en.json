@@ -1,0 +1,72 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "minmax",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Minimum / maximum",
+  "summary": "With $n \\ge 2$ inputs, it gives the smallest (or largest) value among them, element by element. With $n = 1$, it reduces a vector to its smallest (or largest) element.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, integer or logic; scalar or vector (width N); complex is not accepted",
+      "unit": "that of the connected signals (all equal)",
+      "text": "Inputs compared. With $n \\ge 2$, a scalar input applies to all elements of vector inputs (broadcast).",
+      "example": "u1=ia, u2=ib"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "most general type of the inputs (logic < integer < real); n ≥ 2: width of the widest input; n = 1: scalar",
+      "unit": "that of the inputs",
+      "text": "Minimum or maximum.",
+      "example": "y=imax"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "n \\ge 2:\\quad y_i = \\min_{k}\\, u_{k,i} \\ \\ \\text{ou} \\ \\ \\max_{k}\\, u_{k,i}",
+      "text": "Element by element among the inputs, at each step and without memory."
+    },
+    {
+      "tex": "n = 1:\\quad y = \\min_{i=1..N} u_i \\ \\ \\text{ou} \\ \\ \\max_{i=1..N} u_i",
+      "text": "Reduction: the output is scalar, the smallest or largest element of vector $u_1$. Useful, for example, for the peak of the three phase currents."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": {
+        "text": "Number of inputs, from 1 to 16. With 1, the block reduces the input vector to a scalar.",
+        "example": "2"
+      },
+      "op": "min (default) or max."
+    },
+    "equations": [],
+    "notes": [
+      "A NaN in any input makes the output NaN (behaviour of min and max in JavaScript).",
+      "Direct feedthrough, stateless; inherits the rate of discrete inputs of the same rate.",
+      "To limit a signal between two fixed values use `saturation`; `minmax` is used when the limit is another signal."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Maximum of two signals",
+      "text": "The maximum of two sawtooth carriers (1 kHz and 500 Hz).",
+      "code": "C1 = carrier(y=a, f=1e3, min=0, max=1, duty=1)\nC2 = carrier(y=b, f=500, min=0, max=1, duty=1)\nM1 = minmax(u1=a, u2=b, y=m, op='max')\nP1 = probe(u=m, name='m')"
+    },
+    {
+      "title": "Largest element of a vector",
+      "text": "With n = 1 the block reduces [3 −1 7 2] to 7.",
+      "code": "K1 = constant(y=v, value=[3 -1 7 2])\nM1 = minmax(u1=v, y=m, n=1, op='max')\nP1 = probe(u=m, name='m')"
+    }
+  ],
+  "seeAlso": [
+    "saturation",
+    "selector",
+    "mathfn",
+    "compare"
+  ],
+  "todo": []
+}

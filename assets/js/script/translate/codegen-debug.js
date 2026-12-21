@@ -42,7 +42,7 @@ export const EMITTED_RT = Object.freeze(new Set([
   ...Object.values(BINARY), 'uminus', 'uplus', 'not', 'ctranspose', 'transpose',
   'COLON', 'argCheck', 'atLine', 'enterFrame', 'leaveFrame', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
   'callAsync', 'callSteps', 'checkSwitch', 'colon', 'forRange', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
-  'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
+  'nameList', 'braceRef', 'braceStep', 'cellLiteral', 'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
   'peekPath', 'persistFirst', 'persistLoad', 'persistSave', 'setPath', 'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
 ]));
 
@@ -133,6 +133,10 @@ export class Gen {
   // ---- expressões ----------------------------------------------------------------------------------
   /** Chamada do registro: nargout 0 = instrução (callStmt); literal >= 1 = valor; dinâmico (anônima) = callAuto. */
   regCall(name, argsJs, nargoutJs, argNodes) {
+    if (lookup(name)?.nameHints && argNodes) { // table, combinations: nomes das variáveis simples
+      const hints = argNodes.map(a => a.type === 'Ident' && this.info.ident.get(a) === 'var' ? a.name : null);
+      return `rt.callFunction(${str(name)}, ${argsJs}, ${nargoutJs}, ${JSON.stringify(hints)})`;
+    }
     // simulate/validate (async.js): a chamada devolve uma promessa; a depuração espera com yield, o rápido com await
     if (ASYNC_FUNCTIONS.has(name)) return `(${this.fnKeyword === 'function' ? 'await' : 'yield'} rt.callAsync(${str(name)}, ${argsJs}, ${nargoutJs}, io))`;
     // fminsearch, fminbnd, fzero: na depuração sempre pelo caminho que espera, para a função objetivo poder rodar uma simulação
@@ -221,7 +225,9 @@ export class Gen {
         return `rt.${fn}(${this.expr(n.operand)})`;
       }
       case 'Postfix': return `rt.${n.operator === "'" ? 'ctranspose' : 'transpose'}(${this.expr(n.operand)})`;
+      case 'Cell': return `rt.cellLiteral([${n.rows.map((r) => `[${r.map((e) => this.expr(e)).join(', ')}]`).join(', ')}])`;
       case 'Matrix': {
+        if (n.variableNames) return `rt.nameList([${n.rows[0].map((a) => this.expr(a)).join(', ')}])`;
         const rows = n.rows.filter((r) => r.length > 0).map((r) => `rt.horzcat(${r.map((e) => this.expr(e)).join(', ')})`);
         if (rows.length === 0) return 'rt.empty()';
         return rows.length === 1 ? rows[0] : `rt.vertcat(${rows.join(', ')})`;
@@ -270,6 +276,13 @@ export class Gen {
       const base = n.callee.type === 'Ident'
         ? (n.args.length ? this.varReadBase(n.callee.name) : this.varRead(n.callee.name))
         : this.expr(n.callee);
+      if (n.brace) {   // c{i}: o conteúdo de uma posição (runtime/cell.js); nunca uma chamada
+        const args = n.args.map((a) => this.arg(a)).join(', ');
+        if (!this.info.endOwners.has(n)) return `[rt.braceRef(${base}, [${args}])]`;
+        const t = this.temp();
+        this.ownerTemp.set(n, t);
+        return `(${t} = ${base}, [rt.braceRef(${t}, [${n.args.map((a) => this.arg(a)).join(', ')}])])`;
+      }
       if (this.info.endOwners.has(n)) {
         const t = this.temp();
         this.ownerTemp.set(n, t);
@@ -341,7 +354,7 @@ export class Gen {
       this.emit(`${this.varRef(t.name)} = ${this.checked(t.name, valueJs, this.info.checked.has(t))};`);
       return;
     }
-    if (t.type === 'Field' || t.callee.type !== 'Ident') { this.pathAssign(t, valueJs); return; }
+    if (t.type === 'Field' || t.brace || t.callee.type !== 'Ident') { this.pathAssign(t, valueJs); return; }
     const name = t.callee.name;
     let base = this.varRef(name);
     if (this.info.endOwners.has(t)) {
@@ -379,7 +392,7 @@ export class Gen {
       }
       const ix = this.temp();
       this.emit(`${ix} = [${n.args.map((a) => this.arg(a)).join(', ')}];`);
-      steps.push(ix);
+      steps.push(n.brace ? `rt.braceStep(${ix})` : ix);   // c{i} = v: um passo de conteúdo de célula
     }
     this.emit(`${ref} = ${this.checked(name, `rt.setPath(${ref}, [${steps.join(', ')}], ${valueJs})`, this.info.checked.has(t))};`);
   }

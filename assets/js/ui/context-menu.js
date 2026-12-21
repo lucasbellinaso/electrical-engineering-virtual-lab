@@ -1,4 +1,4 @@
-// Small context menu shared by the Workspace tables of EEVL Spice and Fast Sim (right click, the menu key / Shift+F10, long press on touch).
+// Small context menu shared by the Workspace tables of EEVL Spice and FastSim (right click, the menu key / Shift+F10, long press on touch).
 // Items: [{id, label, disabled?, run()}]. Only text nodes are written to the DOM. One menu at a time; Esc, a click elsewhere or a scroll closes it.
 let current = null;
 

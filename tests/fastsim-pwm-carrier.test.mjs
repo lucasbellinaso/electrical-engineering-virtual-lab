@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { portSpecs } from '../assets/js/fastsim/model.js';
 import { fromJSON } from '../assets/js/editor/document.js';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fspwm-'));
@@ -45,11 +45,11 @@ test('pinos: a portadora externa tem o pino c; a interna não; n define os pares
 });
 
 test('arquivo salvo sem `carrier` abre com portadora externa', () => {
-  const registry = createFastsimRegistry({});
+  const registry = createFastSimRegistry({});
   const file = JSON.parse(readFileSync(new URL('../experiments/fast-sim/examples/buck-submodel.json', import.meta.url), 'utf8'));
   const find = (o) => { if (o && typeof o === 'object') { if (Array.isArray(o.components) && o.wires && o.components.some((c) => c.type === 'pwm')) return o; for (const v of Object.values(o)) { const d = find(v); if (d) return d; } } return null; };
   const diagram = find(file);
   delete diagram.components.find((c) => c.type === 'pwm').params.carrier;   // como os arquivos salvos antes do parâmetro
-  const { state } = fromJSON(diagram, createFastsimRegistry(file.submodels ?? file.lib ?? {}));
+  const { state } = fromJSON(diagram, createFastSimRegistry(file.submodels ?? file.lib ?? {}));
   assert.equal(state.components.find((c) => c.type === 'pwm').params.carrier, 'external');
 });

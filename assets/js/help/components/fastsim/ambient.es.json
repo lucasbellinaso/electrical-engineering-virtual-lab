@@ -1,0 +1,63 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "ambient",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Temperatura ambiente",
+  "summary": "Fuente ideal de temperatura: fija el nodo en T (°C) respecto a la referencia de 0 °C, suministrando o absorbiendo cualquier potencia. Es el equivalente térmico de una fuente de tensión CC conectada a tierra.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "térmica",
+      "var": "nodo térmico (temperatura)",
+      "unit": "°C",
+      "text": "Nodo cuya temperatura queda fija en T. La potencia que absorbe la fuente es la suma del calor que llega a este nodo.",
+      "example": "p=amb"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T_p = T",
+      "text": "Fuente de «tensión» térmica entre p y el nodo de referencia (0 °C), con valor constante: el motor la monta como fuente de tensión ideal en la red térmica. $T$ se lee una vez, en la compilación."
+    },
+    {
+      "tex": "P_{\\text{amb}} = \\sum_k \\frac{T_k - T}{R_{th,k}}",
+      "text": "Potencia absorbida por el ambiente: el calor que llega al nodo por las resistencias térmicas conectadas a él (no se graba; use un Medidor de potencia térmica en serie para verla)."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "Cómo se resuelve la red térmica: es una red separada de la eléctrica, montada por el mismo código (temperatura en lugar de tensión, potencia en lugar de corriente). Los estados $\\mathbf{x}$ son las temperaturas de las capacitancias térmicas. La red avanza solo cada $N_T$ pasos eléctricos (`thermalDecimation` en los ajustes de la simulación; $\\Delta t$ es el paso `dt`), con discretización exacta por retenedor de orden cero (ZOH): las entradas $\\mathbf{u}_m$ (temperaturas impuestas y potencias inyectadas) permanecen constantes en el intervalo $h_T$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "T": {
+        "text": "Temperatura impuesta al nodo, en °C. Acepta un número o una expresión del script de inicialización.",
+        "example": "25"
+      },
+      "measure": "Medida registrada en el Workspace sin cambiar el diagrama: «T» inserta un medidor de temperatura sintético en el pin p y registra la temperatura de ese nodo (en °C) como `T_<id>`. Vacío: no se registra nada."
+    },
+    "notes": [
+      "Siempre es ideal: no tiene resistencia interna. Conectarla directamente a una Capacitancia térmica, a un Disipador o a otra Temperatura ambiente en el mismo nodo crea un lazo de fuentes/capacitores y la compilación falla con «rede singular (domínio thermal)». Coloque una Resistencia térmica entre ellos.",
+      "Ya proporciona la referencia de la red (se conecta internamente al nodo 0), por lo que la Referencia térmica es opcional cuando hay un ambiente.",
+      "El valor es constante en el tiempo; no hay entrada de señal para variar la temperatura ambiente.",
+      "Toda red térmica necesita una referencia: algún elemento conectado al nodo de 0 °C (Referencia térmica, Temperatura ambiente, Capacitancia térmica, Disipador, o un terminal conectado a `0`). Sin ella, la compilación se detiene con «rede térmica sem referência (use thermal_ground/ambient)»."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Calentamiento de un cuerpo (RC térmico)",
+      "text": "10 W en un cuerpo de 5 J/K conectado al aire a 25 °C a través de 2 K/W: $T(t) = 25 + 20\\,(1 - e^{-t/10})$, con $\\tau = R_{th} C_{th} = 10$ s. Simule con `tStop` = 50 s, `dt` = 1 ms y `thermalDecimation` = 100: `T_CT1` llega a 44.9 °C.",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=amb, R=2)\nCT1 = thermal_capacitor(p=j, C=5, T0=25, measure='T')\nAMB1 = ambient(p=amb, T=25)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_ground",
+    "thermal_resistor",
+    "heatsink",
+    "vdc"
+  ],
+  "todo": []
+}

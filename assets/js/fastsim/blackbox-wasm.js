@@ -1,5 +1,5 @@
 // Black-box controller modules (.wasm without C source): structure check and step-by-step comparison.
-// Shared by the C → Wasm page (it checks what it is about to hand over) and, later, by the Fast Sim block that imports such a
+// Shared by the C → Wasm page (it checks what it is about to hand over) and, later, by the FastSim block that imports such a
 // module. The contract is the one of the Simple C Function (`simpleCExports` + `memory`, no imports); see simple-c.js.
 // Both functions need the global `WebAssembly` and compile the bytes synchronously: call them from a Worker, never from the page.
 import {simpleCExports} from './simple-c.js';

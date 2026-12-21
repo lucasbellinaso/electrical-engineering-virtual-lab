@@ -1,0 +1,68 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "unwrap",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Enrollar / desenrollar ángulo",
+  "summary": "«Desenrollar» (unwrap): quita los saltos de un período de un ángulo que vuelve al inicio (−π a π) y devuelve un ángulo continuo. «Enrollar» (wrap): hace lo contrario, llevando cualquier ángulo a $[-P/2,\\ P/2)$. Útil en PLL, medidas de fase y ángulo de máquinas.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real escalar o vector (ancho N)",
+      "unit": "rad (o la unidad de `period`, p. ej.: grados)",
+      "text": "Ángulo de entrada: enrollado (para desenrollar) o continuo (para enrollar).",
+      "example": "u=theta"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "real, mismo ancho que u",
+      "unit": "la de u",
+      "text": "Ángulo continuo (desenrollar) o en $[-P/2, P/2)$ (enrollar).",
+      "example": "y=theta_c"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\text{desenrolar:}\\quad y_k = u_k + o_k, \\qquad o_k = o_{k-1} - P\\,\\operatorname{round}\\!\\left(\\frac{u_k - u_{k-1}}{P}\\right), \\qquad o_0 = 0",
+      "text": "$P$ = `period`. En cada paso de la simulación, si la entrada saltó más de medio período respecto al paso anterior, el bloque suma (o resta) un período al acumulado $o$. Equivale a $y_k = y_{k-1} + (u_k - u_{k-1})$ llevado a $[-P/2, P/2)$, como el `unwrap` de EEVL Scripts, pero muestra a muestra. La 1.ª muestra pasa sin cambio."
+    },
+    {
+      "tex": "\\text{enrolar:}\\quad y = -\\frac{P}{2} + \\left(\\left(u + \\frac{P}{2}\\right) \\bmod P\\right) \\in \\left[-\\frac{P}{2},\\ \\frac{P}{2}\\right)",
+      "text": "Sin estado: con $P = 2\\pi$ da el ángulo en $[-\\pi, \\pi)$; el valor $+\\pi$ sale como $-\\pi$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "mode": "Operación, elegida por íconos: «Desenrollar (continuo)» (predeterminado) o «Enrollar (−π a π)».",
+      "period": {
+        "text": "Período $P$ de una vuelta: `2*pi` (predeterminado) para radianes, `360` para grados. Finito y > 0.",
+        "example": "360"
+      }
+    },
+    "equations": [],
+    "notes": [
+      "Desenrollar solo funciona si el ángulo verdadero varía menos de medio período entre dos pasos: $|\\Delta\\theta| < P/2$ por paso, es decir $|\\omega|\\,\\Delta t < \\pi$. Con paso grande y rotación rápida, se puede perder una vuelta.",
+      "Desenrollar tiene estado (la fase anterior y el número de vueltas) y paso directo; enrollar no tiene estado.",
+      "Desenrollar trabaja en cada paso de la simulación; con una entrada discreta (retenida), el salto se ve en el paso en que cambia la muestra.",
+      "Para integrar una velocidad en un ángulo que ya queda dentro de una vuelta, use el integrador con el tipo «Con pausa y vuelta (ángulo)»; `unwrap` deshace esa vuelta cuando se necesita el ángulo acumulado."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Enrollar y desenrollar",
+      "text": "Una rampa de 2π·50 rad/s enrollada en [−π, π) se convierte en un diente de sierra; desenrollar recupera la rampa (9.42 rad en 30 ms).",
+      "code": "R1 = ramp(y=th, slope=2*pi*50)\nW1 = unwrap(u=th, y=tw, mode='wrap')\nU1 = unwrap(u=tw, y=tu)\nP1 = probe(u=tw, name='tw')\nP2 = probe(u=tu, name='tu')"
+    }
+  ],
+  "seeAlso": [
+    "integrator",
+    "pll",
+    "mathfn",
+    "abs_angle"
+  ],
+  "todo": []
+}

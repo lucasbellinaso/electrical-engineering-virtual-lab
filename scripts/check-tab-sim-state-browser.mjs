@@ -1,4 +1,4 @@
-// Real-browser regression: Fast Sim keeps results, Workspace and figures per project tab (switching tabs, opening an example, closing, editing).
+// Real-browser regression: FastSim keeps results, Workspace and figures per project tab (switching tabs, opening an example, closing, editing).
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-tab-sim-state-browser.mjs
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';

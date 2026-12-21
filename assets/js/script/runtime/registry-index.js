@@ -3,6 +3,10 @@
 // Módulo ES sem imports, para que help.html não carregue o runtime. Regenerar: node scripts/build-help-index.mjs
 export const REGISTRY_INDEX = Object.freeze({
   "names": [
+    "table",
+    "height",
+    "width",
+    "istable",
     "zeros",
     "ones",
     "eye",
@@ -360,10 +364,72 @@ export const REGISTRY_INDEX = Object.freeze({
     "struct",
     "isstruct",
     "isfield",
+    "cell",
+    "iscell",
+    "iscellstr",
+    "num2cell",
+    "cell2mat",
+    "readtable",
+    "writetable",
+    "table2struct",
+    "struct2table",
+    "combinations",
+    "sortrows",
+    "head",
+    "tail",
+    "summary",
+    "groupsummary",
+    "join",
+    "rmmissing",
+    "fillmissing",
+    "timetable",
+    "table2timetable",
+    "timetable2table",
+    "istimetable",
+    "retime",
+    "synchronize",
+    "component",
+    "ismodel",
     "simulate",
     "validate"
   ],
   "entries": {
+    "table": {
+      "name": "table",
+      "aliases": [],
+      "doc": "Agrupa variáveis de mesma altura. Use table(L,C) ou table(L,C,'VariableNames',{'x','y'}). Consulte T.Properties.VariableNames e filtre com T(T.x>0,:).",
+      "example": "T = table([1;2], [3;4])",
+      "minIn": 0,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "height": {
+      "name": "height",
+      "aliases": [],
+      "doc": "Número de linhas.",
+      "example": "n = height(table([1;2]))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "width": {
+      "name": "width",
+      "aliases": [],
+      "doc": "Número de variáveis da tabela ou colunas da matriz.",
+      "example": "n = width(table([1 2]))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "istable": {
+      "name": "istable",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é uma tabela.",
+      "example": "flag = istable(table(1))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
     "zeros": {
       "name": "zeros",
       "aliases": [],
@@ -3587,6 +3653,240 @@ export const REGISTRY_INDEX = Object.freeze({
       "example": "isfield(struct('a', 1), 'a')",
       "minIn": 2,
       "maxIn": 2,
+      "maxOut": 1
+    },
+    "cell": {
+      "name": "cell",
+      "aliases": [],
+      "doc": "Célula com [] em cada posição: cell(n) é n×n, cell(m, n) é m×n. Guarde um valor com c{k} = valor.",
+      "example": "c = cell(2, 3)",
+      "minIn": 0,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "iscell": {
+      "name": "iscell",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é uma célula.",
+      "example": "iscell({1, 'a'})",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "iscellstr": {
+      "name": "iscellstr",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é uma célula em que toda posição é texto.",
+      "example": "iscellstr({'a', 'bc'})",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "num2cell": {
+      "name": "num2cell",
+      "aliases": [],
+      "doc": "Cada elemento de uma matriz numa posição de uma célula da mesma forma.",
+      "example": "c = num2cell([1 2 3])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "cell2mat": {
+      "name": "cell2mat",
+      "aliases": [],
+      "doc": "Junta o conteúdo de uma célula numa matriz: cada linha lado a lado, depois uma sobre a outra.",
+      "example": "A = cell2mat({1 2; 3 4})",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "readtable": {
+      "name": "readtable",
+      "aliases": [],
+      "doc": "Lê uma tabela de um arquivo de texto delimitado da pasta aberta: a primeira linha dá os nomes, e o tipo de cada variável sai dos campos (números, true/false ou texto). Opções: 'Delimiter', 'DecimalSeparator', 'ReadVariableNames', 'VariableNamingRule', 'TreatAsMissing'.",
+      "example": "T = readtable('ensaios.csv')",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "writetable": {
+      "name": "writetable",
+      "aliases": [],
+      "doc": "Grava uma tabela num arquivo de texto delimitado da pasta aberta, com os nomes na primeira linha e números que voltam iguais. Opções: 'Delimiter', 'DecimalSeparator', 'WriteVariableNames'. Estruturas, complexos e células que não são texto são recusados.",
+      "example": "writetable(T, 'ranking.csv')",
+      "minIn": 2,
+      "maxIn": Infinity,
+      "maxOut": 0
+    },
+    "table2struct": {
+      "name": "table2struct",
+      "aliases": [],
+      "doc": "Um registro por linha, num array de estruturas 1×N: table2struct(T). Com 'ToScalar', true, uma estrutura 1×1 com cada variável inteira num campo.",
+      "example": "S = table2struct(table([1; 2], [3; 4]))",
+      "minIn": 1,
+      "maxIn": 3,
+      "maxOut": 1
+    },
+    "struct2table": {
+      "name": "struct2table",
+      "aliases": [],
+      "doc": "Uma linha por registro de um array de estruturas, com os nomes dos campos. Numa estrutura 1×1, cada campo já é uma variável; use 'AsArray', true para tratá-la como um registro.",
+      "example": "T = struct2table(struct('L', 1, 'C', 2))",
+      "minIn": 1,
+      "maxIn": 3,
+      "maxOut": 1
+    },
+    "combinations": {
+      "name": "combinations",
+      "aliases": [],
+      "doc": "Todas as combinações dos fatores, uma por linha, com o último fator variando mais rápido. Cada fator é um vetor, uma célula, um array de estruturas ou uma tabela; os nomes vêm das variáveis. Um fator vazio dá zero linhas.",
+      "example": "T = combinations([1 2], [10 20 30])",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "sortrows": {
+      "name": "sortrows",
+      "aliases": [],
+      "doc": "Ordena as linhas de uma tabela ou matriz, de forma estável. sortrows(T, 'Perda_W'), sortrows(T, {'a','b'}, {'ascend','descend'}), sortrows(A, -2) (coluna 2 decrescente). [B, i] = sortrows(...) devolve também a ordem. NaN vai para o fim em 'ascend'.",
+      "example": "B = sortrows([3 1; 1 2; 2 0], 2)",
+      "minIn": 1,
+      "maxIn": 5,
+      "maxOut": 2
+    },
+    "head": {
+      "name": "head",
+      "aliases": [],
+      "doc": "As primeiras k linhas (8 se omitido) de uma tabela, matriz ou célula.",
+      "example": "A = head((1:10)', 3)",
+      "minIn": 1,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "tail": {
+      "name": "tail",
+      "aliases": [],
+      "doc": "As últimas k linhas (8 se omitido) de uma tabela, matriz ou célula.",
+      "example": "A = tail((1:10)', 3)",
+      "minIn": 1,
+      "maxIn": 2,
+      "maxOut": 1
+    },
+    "summary": {
+      "name": "summary",
+      "aliases": [],
+      "doc": "Resumo de cada variável de uma tabela: tamanho, tipo, mínimo, mediana, máximo e ausentes (NaN) dos números, contagem de true/false dos lógicos e textos vazios. Sem saída, imprime; com saída, devolve uma estrutura com um campo por variável.",
+      "example": "s = summary(table([1; 2; NaN]))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "groupsummary": {
+      "name": "groupsummary",
+      "aliases": [],
+      "doc": "Resumo por grupo: groupsummary(T, 'Carga', 'mean', 'Perda_W') dá uma linha por valor de Carga, em ordem crescente, com GroupCount e mean_Perda_W. Métodos: mean, sum, min, max, range, median, std, var, nnz, nummissing (os NaN são ignorados). Um valor ausente na chave forma um grupo no fim ('IncludeMissingGroups', false o tira).",
+      "example": "G = groupsummary(table([1; 1; 2], [10; 20; 30], 'VariableNames', {'g', 'x'}), 'g', 'mean', 'x')",
+      "minIn": 2,
+      "maxIn": 6,
+      "maxOut": 1
+    },
+    "join": {
+      "name": "join",
+      "aliases": [],
+      "doc": "Junta à tabela A as variáveis de B pela chave: join(A, B) usa as variáveis de mesmo nome; 'Keys', 'LeftKeys' e 'RightKeys' escolhem. Mantém a ordem de A; cada chave de A precisa existir em B, e as chaves de B não se repetem.",
+      "example": "C = join(table([2; 1], 'VariableNames', {'id'}), table([1; 2], [10; 20], 'VariableNames', {'id', 'v'}))",
+      "minIn": 2,
+      "maxIn": 6,
+      "maxOut": 1
+    },
+    "rmmissing": {
+      "name": "rmmissing",
+      "aliases": [],
+      "doc": "Tira as linhas com algum ausente (NaN, ou '' numa célula de textos); num vetor, os elementos. 'MinNumMissing', n tira só as com pelo menos n; 'DataVariables' escolhe as variáveis de uma tabela. [Y, tf] = rmmissing(X) dá as linhas tiradas.",
+      "example": "y = rmmissing([1 NaN 3])",
+      "minIn": 1,
+      "maxIn": 5,
+      "maxOut": 2
+    },
+    "fillmissing": {
+      "name": "fillmissing",
+      "aliases": [],
+      "doc": "Preenche os ausentes coluna a coluna: 'constant' v, 'previous', 'next', 'nearest' ou 'linear' (pela posição ou por 'SamplePoints'). 'EndValues' decide as pontas: 'extrap' (padrão), 'none', 'previous', 'next' ou um número. [Y, tf] = fillmissing(...) dá onde foi preenchido.",
+      "example": "y = fillmissing([1 NaN 3], 'linear')",
+      "minIn": 2,
+      "maxIn": 9,
+      "maxOut": 2
+    },
+    "timetable": {
+      "name": "timetable",
+      "aliases": [],
+      "doc": "Tabela com o tempo (em segundos) na primeira variável, Time: timetable(t, x, y), timetable(x, 'SampleRate', fs), timetable(x, 'TimeStep', dt, 'StartTime', t0) ou timetable(x, 'RowTimes', t). Use com retime e synchronize.",
+      "example": "TT = timetable((0:0.1:0.3)', [1; 2; 3; 4])",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "table2timetable": {
+      "name": "table2timetable",
+      "aliases": [],
+      "doc": "Timetable a partir de uma tabela: a primeira variável vira o tempo, ou a variável (ou o vetor) de 'RowTimes'.",
+      "example": "TT = table2timetable(table([0; 1], [5; 6], 'VariableNames', {'t', 'x'}))",
+      "minIn": 1,
+      "maxIn": 3,
+      "maxOut": 1
+    },
+    "timetable2table": {
+      "name": "timetable2table",
+      "aliases": [],
+      "doc": "Tabela comum a partir de um timetable, com o tempo como primeira variável.",
+      "example": "T = timetable2table(timetable([0; 1], [5; 6]))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "istimetable": {
+      "name": "istimetable",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é um timetable.",
+      "example": "flag = istimetable(timetable(0, 1))",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "retime": {
+      "name": "retime",
+      "aliases": [],
+      "doc": "Leva um timetable a outra base de tempo: retime(TT, t, 'linear') ou retime(TT, 'regular', 'previous', 'TimeStep', dt). Métodos: fillwithmissing (padrão), fillwithconstant, previous (retenção de ordem zero), next, nearest, linear, e mean, sum, min, max, count por intervalo. Fora dos dados dá NaN ('EndValues', 'extrap' ou um número mudam); tempos repetidos são erro ('RepeatedTimes': first, last, mean ou step, que trata o instante como um degrau).",
+      "example": "TT2 = retime(timetable([0; 1; 2], [0; 10; 20]), [0.5; 1.5], 'linear')",
+      "minIn": 2,
+      "maxIn": 11,
+      "maxOut": 1
+    },
+    "synchronize": {
+      "name": "synchronize",
+      "aliases": [],
+      "doc": "Junta timetables numa base de tempo comum: synchronize(TT1, TT2) na união dos tempos, sem interpolar (NaN onde não há amostra); synchronize(TT1, TT2, 'union', 'linear'), 'intersection', 'first', 'last', um vetor ou 'regular' com 'TimeStep'. Mesmas políticas de retime. Nomes repetidos ganham _1, _2.",
+      "example": "TT = synchronize(timetable([0; 1], [1; 2]), timetable([0.5; 1], [5; 6]))",
+      "minIn": 2,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "component": {
+      "name": "component",
+      "aliases": [],
+      "doc": "Descritor de um modelo para um parâmetro de modelo do .evlm: Q = component('mosfet', 'Ron', 0.05) (catálogo), component('#carga_rl') (submodelo do próprio arquivo) ou component('cargas/rl.evlm', 'R', 2) (arquivo da pasta), com 'pins', estrutura para ligar portas de nomes diferentes; vai em simulate('m.evlm', 'SwitchModel', Q).",
+      "example": "Q = component('mosfet', 'Ron', 0.05)",
+      "minIn": 1,
+      "maxIn": Infinity,
+      "maxOut": 1
+    },
+    "ismodel": {
+      "name": "ismodel",
+      "aliases": [],
+      "doc": "Verdadeiro se o valor é um descritor de modelo, como component(...) monta.",
+      "example": "ismodel(component('resistor'))",
+      "minIn": 1,
+      "maxIn": 1,
       "maxOut": 1
     },
     "simulate": {

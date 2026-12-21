@@ -24,7 +24,7 @@ navegador, e Rust é só ferramenta de desenvolvimento.
 - **Mesmo resultado.** Cada kernel repete a ordem das operações do JavaScript. WebAssembly não contrai `a*b+c` em FMA,
   então o resultado é idêntico bit a bit; os testes comparam os bytes, sem tolerância.
 - **Memória.** Interface `extern "C"` sobre a memória linear: `kernels_alloc(n)`/`kernels_free(p, n)` reservam blocos de
-  `n` f64. Matrizes constantes (por exemplo `Ad`, `Bd` do cache de topologias do Fast Sim) são copiadas uma vez e
+  `n` f64. Matrizes constantes (por exemplo `Ad`, `Bd` do cache de topologias do FastSim) são copiadas uma vez e
   liberadas quando o `Float64Array` do JavaScript é coletado; o consumidor não pode alterá-las depois.
 - **Build reproduzível.** Toolchain fixa, `Cargo.lock` versionado, `--locked`, `lto`, `codegen-units=1`, `strip`. O
   mesmo código gera o mesmo binário em outra pasta ou máquina; a CI confere o sha256.
@@ -33,7 +33,7 @@ navegador, e Rust é só ferramenta de desenvolvimento.
 
 ## Kernels
 
-### `ss_matvec` — passo do espaço de estados (Fast Sim)
+### `ss_matvec` — passo do espaço de estados (FastSim)
 
 `xn[i] = Bd[i, nu] + Σj Ad[i, j]·x[j] + Σj Bd[i, j]·u[j]`, com `Ad` nx×nx e `Bd` nx×(nu+1) por linhas (a última coluna
 é o termo constante). Usado por `fastsim/network.js` (`step` e `subCore`) quando o módulo está ativo e
@@ -50,7 +50,7 @@ Medição (`st.step`, escada RLC com chave, 200 mil passos, Node 22, mesma máqu
 | 20 | 163 ms | 79 ms |
 | 40 | 617 ms | 234 ms |
 
-Os exemplos atuais do Fast Sim (`inverter-motor`, `buck-submodel`) têm poucos estados e ficam no JavaScript: nesses
+Os exemplos atuais do FastSim (`inverter-motor`, `buck-submodel`) têm poucos estados e ficam no JavaScript: nesses
 não há ganho. O ganho aparece em redes maiores (conversores multinível, várias fases, linhas discretizadas).
 
 ### `mm_real` — produto de matrizes reais (Scripts)
@@ -168,4 +168,4 @@ Próximas etapas (MOSFET, BJT, capacitâncias, chaves no Newton em Rust) estão 
 
 ## Fora do escopo: bloco `nlss`
 
-O bloco Non-linear state space do Fast Sim ([FAST-SIM.md](FAST-SIM.md), seção 18) executa funções de usuário em EEVL Scripts; elas não são kernels fixos e **permanecem em JavaScript** (sem caminho Rust/WASM). Os kernels deste documento continuam valendo para as partes numéricas do motor ao redor.
+O bloco Non-linear state space do FastSim ([FAST-SIM.md](FAST-SIM.md), seção 18) executa funções de usuário em EEVL Scripts; elas não são kernels fixos e **permanecem em JavaScript** (sem caminho Rust/WASM). Os kernels deste documento continuam valendo para as partes numéricas do motor ao redor.

@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "lut",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Tabla 1-D (consulta)",
+  "summary": "Entrega $y = f(u)$ a partir de una tabla de puntos $(x_k, y_k)$: interpolación lineal, punto más cercano o escalón, y tres reglas fuera de la tabla. Sirve para curvas medidas (B–H, eficiencia, característica de un sensor) y para mapeos no lineales.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "señal (entrada)",
+      "var": "real (o entero/lógico) escalar o vector (ancho N); no se acepta complejo",
+      "unit": "la de la abscisa de la tabla (`xtab`)",
+      "text": "Valor buscado en la tabla, elemento a elemento. NaN da NaN.",
+      "example": "u=i"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "real, mismo ancho que u",
+      "unit": "la de los valores de la tabla (`ytab`)",
+      "text": "Valor de la tabla en u.",
+      "example": "y=L"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "x_k \\le u \\le x_{k+1}: \\qquad y = y_k + (u - x_k)\\,\\frac{y_{k+1} - y_k}{x_{k+1} - x_k}",
+      "text": "Método «linear» (predeterminado): interpolación lineal por tramos. El intervalo $k$ se encuentra por búsqueda binaria. En los nodos vale el valor del nodo."
+    },
+    {
+      "tex": "\\text{nearest: } y = \\begin{cases} y_k, & u - x_k < x_{k+1} - u \\\\ y_{k+1}, & \\text{caso contrário} \\end{cases} \\qquad \\text{previous: } y = y_k \\ \\ (y = y_n \\text{ em } u = x_n)",
+      "text": "«nearest»: punto más cercano (el empate va al punto superior). «previous»: escalón que mantiene el valor del nodo de la izquierda."
+    },
+    {
+      "tex": "u < x_1 \\text{ ou } u > x_n:\\quad \\text{clamp: } y_1 \\text{ ou } y_n; \\qquad \\text{linear: } y = y_a + (u - x_a)\\,\\frac{y_{a+1} - y_a}{x_{a+1} - x_a},\\ a \\in \\{1,\\ n-1\\}",
+      "text": "Fuera de la tabla: «clamp» (predeterminado) mantiene el valor del extremo; «linear» prolonga el primer o el último segmento (cualquiera que sea el método); «error» detiene la simulación con el id del bloque y el valor de $u$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "xtab": {
+        "text": "Abscisas $x_1 < x_2 < \\dots < x_n$: vector (fila o columna) finito y estrictamente creciente, con al menos 2 puntos. Acepta expresiones (`linspace(0, 10, 11)`).",
+        "example": "[0 1 2 5]"
+      },
+      "ytab": {
+        "text": "Valores $y_k$, uno por abscisa (misma longitud que `xtab`).",
+        "example": "[0 0.8 1.2 1.5]"
+      },
+      "method": "Interpolación dentro de la tabla: «linear» (predeterminada), «nearest» (punto más cercano) o «previous» (escalón a la izquierda).",
+      "extrapolation": "Fuera de la tabla: «clamp» (valor del extremo, predeterminado), «linear» (prolonga el segmento extremo) o «error» (detiene la simulación; en el paso de inicialización no se detiene)."
+    },
+    "equations": [],
+    "notes": [
+      "Errores de construcción: menos de 2 puntos, `xtab` y `ytab` con longitudes distintas, `xtab` no estrictamente creciente o no finito, matriz en lugar de vector, método o extrapolación no válidos.",
+      "Sin estado y con paso directo. La tabla es fija durante la simulación (los parámetros se evalúan antes del paso 0).",
+      "Solo 1-D: no hay tabla 2-D, spline ni interpolación cúbica. Para una curva analítica, el bloque Ecuación puede ser más simple.",
+      "Una entrada compleja es un error de compilación; conviértala antes (por ejemplo, con el bloque de módulo y ángulo)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Clamp y extrapolación lineal",
+      "text": "Tabla con $x = [-1\\ 0\\ 1]$ y $y = [-0{,}5\\ 0\\ 2]$ y una entrada de amplitud 1.5. En t = 3 ms ($u \\approx 1{,}21$) el «clamp» da 2 y el «linear» da 2.43.",
+      "code": "S1 = sine(y=v, amp=1.5, f=50)\nL1 = lut(u=v, y=vo, xtab=[-1 0 1], ytab=[-0.5 0 2], method='linear', extrapolation='clamp')\nL2 = lut(u=v, y=ve, xtab=[-1 0 1], ytab=[-0.5 0 2], extrapolation='linear')\nP1 = probe(u=vo, name='vo')\nP2 = probe(u=ve, name='ve')"
+    }
+  ],
+  "seeAlso": [
+    "saturation",
+    "quantizer",
+    "expression",
+    "divide"
+  ],
+  "todo": []
+}

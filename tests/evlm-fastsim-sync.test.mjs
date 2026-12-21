@@ -1,4 +1,4 @@
-// The Fast Sim editor's changes written back into the .evlm text (assets/js/evlm/fastsim-sync.js, docs/evlm/PLANO.md PR 6b.4): a move,
+// The FastSim editor's changes written back into the .evlm text (assets/js/evlm/fastsim-sync.js, docs/evlm/PLANO.md PR 6b.4): a move,
 // a parameter changed in the inspector and a wire redrawn change only their lines, a component added, removed or reconnected becomes
 // its netlist line with the nets of the text, all as one step of undo; what the text cannot hold is refused with the reason.
 import test from 'node:test';
@@ -8,7 +8,7 @@ import { createEvlmDocument, EvlmEditError } from '../assets/js/evlm/edit.js';
 import { applyDiagram, diagramSteps, evlmSaveText, simulateBlock } from '../assets/js/evlm/fastsim-sync.js';
 import { printEvlmModel } from '../assets/js/evlm/fastsim-print.js';
 import { endpointPosition } from '../assets/js/editor/document.js';
-import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { createFastSimRegistry } from '../assets/js/fastsim/submodel.js';
 
 const read = (n) => readFileSync(new URL(`../docs/evlm/examples/${n}`, import.meta.url), 'utf8');
 const editorCopy = (doc) => structuredClone(doc.view.model);
@@ -41,8 +41,8 @@ test('a move and a parameter changed in the editor become their lines, in one st
 const wiresOf = (m, id, pin) => m.diagram.wires.filter((w) => [w.from, w.to].some((e) => e?.componentId === id && (!pin || e.portId === pin)));
 /** A wire between two pins, routed far below the drawing (the editor draws only horizontal and vertical segments, and a pin it crosses connects). */
 const pinWire = (m, from, to, y0 = 6000 + 20 * m.diagram.wires.length) => {
-  const a = endpointPosition(m.diagram, createFastsimRegistry(m.submodels ?? {}), { componentId: from[0], portId: from[1] });
-  const b = endpointPosition(m.diagram, createFastsimRegistry(m.submodels ?? {}), { componentId: to[0], portId: to[1] });
+  const a = endpointPosition(m.diagram, createFastSimRegistry(m.submodels ?? {}), { componentId: from[0], portId: from[1] });
+  const b = endpointPosition(m.diagram, createFastSimRegistry(m.submodels ?? {}), { componentId: to[0], portId: to[1] });
   return { id: `Wt${m.diagram.wires.length + 1}`, from: { componentId: from[0], portId: from[1] }, to: { componentId: to[0], portId: to[1] }, vertices: [{ x: a.x, y: y0 }, { x: b.x, y: y0 }] };
 };
 
@@ -92,7 +92,7 @@ test('what the text cannot hold is refused with the reason and writes nothing', 
   refuse((m) => { comp(m, 'PWM_1').params.nin = 3; }, /PWM_1: nin|nin vem/);
 });
 
-/** Every .evlm example of the language and of the Fast Sim, with what each one exercises. */
+/** Every .evlm example of the language and of the FastSim, with what each one exercises. */
 const ALL = [
   ...['buck_interleaved.evlm', 'pll_lab.evlm', 'buck_isr.evlm', 'inverter_bus.evlm', 'geracao_distribuida.evlm', 'supervisor_futuro.evlm'].map((n) => ['docs/evlm/examples/', n]),
   ...readdirSync(new URL('../experiments/fast-sim/examples/', import.meta.url)).filter((f) => f.endsWith('.evlm')).map((n) => ['experiments/fast-sim/examples/', n]),
@@ -141,7 +141,7 @@ test('round trip of every example, at every level: a component moved in the diag
     assert.ok(text.split('\n').every((l) => doc.text.split('\n').includes(l) || /= place\(/.test(l)), `${n}: no other line is lost`);
     const again = createEvlmDocument(doc.text);
     assert.equal(meaning(again), before, `${n}: the reopened text means the same`);
-    const whole = dir.startsWith('experiments/');   // the Fast Sim examples store their whole drawing
+    const whole = dir.startsWith('experiments/');   // the FastSim examples store their whole drawing
     assert.deepEqual(positions(again.view.model, doc.view, whole), positions(m, doc.view, whole), `${n}: and draws the same`);
     if (whole) assert.deepEqual(again.view.model.diagram.wires, m.diagram.wires, `${n}: with the same wires`);
     assert.equal(again.text, doc.text, `${n}: and saves back byte for byte`);
@@ -216,7 +216,7 @@ test('saving: the unapplied text of the Text tab is what is saved, even with a s
   assert.ok(r3.text.startsWith('% notas\n'));
 });
 
-test('Simulate follows the current view: a meaning error, a line the Fast Sim does not run yet, a reserved section', () => {
+test('Simulate follows the current view: a meaning error, a line the FastSim does not run yet, a reserved section', () => {
   assert.equal(simulateBlock(createEvlmDocument(read('buck_interleaved.evlm')).view), null);
   assert.equal(simulateBlock(createEvlmDocument(read('buck_isr.evlm')).view).code, 'E116');
   const bad = createEvlmDocument(read('buck_interleaved.evlm').replace('C1 = capacitor(p=vo, n=gnd, C=C)', 'C1 = capacitor(p=vo, n=gnd, C=C, Q=1)'));

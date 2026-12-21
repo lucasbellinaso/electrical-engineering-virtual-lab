@@ -1,4 +1,4 @@
-// Período de amostragem herdado (Ts = -1, a convenção do Simulink) nos blocos discretos do Fast Sim. Sem DOM e sem dependência de aplicativo:
+// Período de amostragem herdado (Ts = -1, a convenção do Simulink) nos blocos discretos do FastSim. Sem DOM e sem dependência de aplicativo:
 // o motor (model.js, compileModel) e o editor (inherit-ts-estimate.js, para mostrar o Ts herdado no inspetor) usam o mesmo algoritmo sobre um grafo
 // genérico de nós. docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas", "Ts herdado".
 //

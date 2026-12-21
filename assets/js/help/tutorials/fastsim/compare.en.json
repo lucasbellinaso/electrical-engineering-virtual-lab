@@ -1,0 +1,139 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "compare",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Compare runs (Save run and Compare tab)",
+  "summary": "Keeps copies of simulations in memory and compares the current run with one of them: the overlaid figures, the parameters and the variables that changed and, if you ask for it, an error metric for a signal (maximum error, RMS error or final-value difference).",
+  "where": "Right panel (**Workspace and figures**). The **Save run** button is on the row of the **Workspace** and **Compare** tabs; the one-line Workspace menu also has **Save this run**. The **Compare** tab sits next to Workspace and includes the **Saved runs** list.",
+  "keywords": [
+    "compare",
+    "compare",
+    "save run",
+    "saved run",
+    "reference",
+    "maximum error",
+    "RMS error",
+    "final value difference",
+    "overlay curves",
+    "parameter sweep",
+    "run"
+  ],
+  "sections": [
+    {
+      "title": "What it is for",
+      "text": "When you change a parameter and simulate again, the previous simulation is lost. Saving the run keeps a copy of the recorded signals, the workspace variables and the scalar parameters at that moment, to place beside the next simulations. The most recent simulation is always **Current**; the saved ones are the references.",
+      "items": [
+        "Seeing the effect of a parameter: the output voltage of a converter with $R = 10\\,\\Omega$ and with $R = 5\\,\\Omega$ in the same figure.",
+        "Validate a simplified model (averaged, without switching) against the detailed model: RMS error of a current.",
+        "Test convergence: the same simulation with a smaller step `dt` should give a small maximum error against the previous one.",
+        "Compare tunings of a controller: the final-value error shows which one reaches the same steady state."
+      ]
+    },
+    {
+      "title": "Step by step",
+      "steps": [
+        "Record the signals you want to compare (Probe on a network, Scope on a block, or component measurements) and run a time simulation.",
+        "Click **Save run**. The status bar confirms, for example, «Run \"Run 1\" saved in memory for this tab.» The button is disabled while there is no result or while a simulation is running.",
+        "Open the **Compare** tab. In the **Saved runs** list, use **Rename** to give a name that says what changed (for example `R = 10 Ω`) and click the star ☆ to make it the **reference** ★.",
+        "Change the parameter and simulate again. It is not necessary to save the new simulation: it is the **Current** run.",
+        "In **Figures**, tick the runs you want to see. The figures in the Figures panel are redrawn with the current one in solid line and the saved ones dashed, with the legend `curva [execução]`.",
+        "If you want another reference without changing the ★, choose it in the **Reference** list.",
+        "To measure the difference, click **Add metric**, choose the **Signal** and the **Metric**. The value, the plot (reference dashed, current solid) and, below, the error `atual − referência` appear. **Remove metric** hides everything again.",
+        "Scroll down to **Parameters that differ** and **Workspace variables** to see what changed between the two runs."
+      ]
+    },
+    {
+      "title": "What the Compare tab shows",
+      "items": [
+        "**Figures**: copies of the figures open in the Figures panel (subplots, axes and LaTeX labels). Only curves whose name matches a recorded signal are repeated; an x–y plot made in the script, for example, appears only for the current run. The **Current (current run)** box hides or shows the most recent simulation.",
+        "**Reference**: the saved run against which the current one is compared. It starts at the ★ (or the first in the list, if there is no ★).",
+        "**Signal and error** (after **Add metric**): the **Signal** list offers only signals that exist in both runs, by name. A vector signal appears column by column, as `nome(1)`, `nome(2)`.",
+        "**Parameters that differ**: the scalar workspace variables at the time of the run (constants, parameters, variables of the init and post scripts and parameters of submodel instances) and the simulation type (`sim.type`). **Show all** also lists the equal ones; a name that exists in only one run appears with — in the other.",
+        "**Workspace variables**: the same scalar variables, with the difference and the percentage change, from largest to smallest change."
+      ]
+    },
+    {
+      "title": "Saved runs: what is kept and the limits",
+      "items": [
+        "Everything stays only in the browser memory, separated by project tab. Nothing goes to the model file; closing the browser tab erases the runs.",
+        "Each curve is stored with at most about 20 000 points. A longer curve is reduced (decimated): the time is divided into 10 000 segments and from each segment the minimum and maximum samples are kept, plus the first and last samples of the signal. The envelope (peaks and valleys) is preserved; intermediate points are not. Curves with up to 20 000 points are stored in full. Hover over the run name in the list: the tip shows the time, the size and, if there was reduction, “reduced to ≤20,000 points per curve”.",
+        "Up to 8 runs fit per project tab, totaling at most 150 MB. When the limit is exceeded, the oldest run that is not the ★ reference is removed, with the warning «Limit reached: removed …». A run that alone exceeds 150 MB is not saved.",
+        "Automatic names are `Run 1`, `Run 2`…; the list title shows how many runs there are (for example 3/8) and how much memory they occupy. **Clear all** erases the list."
+      ]
+    },
+    {
+      "title": "The mathematics of the metrics",
+      "text": "The calculation is in `compare-core.js`. The comparison uses only the time span that both runs cover and the instants of the current run. The reference is interpolated at those instants only for the calculation; the plot shows the original points.",
+      "equations": [
+        {
+          "tex": "t_0 = \\max\\left(\\tau_1,\\ t_1^{\\text{cur}}\\right), \\qquad t_f = \\min\\left(\\tau_{M},\\ t_{n}^{\\text{cur}}\\right), \\qquad \\{t_i\\} = \\{\\, t^{\\text{cur}}_j : t_0 \\le t^{\\text{cur}}_j \\le t_f \\,\\}",
+          "text": "Common window: $\\tau_1 \\dots \\tau_M$ are the instants of the reference and $t^{\\text{cur}}_j$ those of the current run. If the windows do not overlap, the tab warns «The time windows of the two runs do not overlap»; if only part coincides, it warns «Compared only in the common segment»."
+        },
+        {
+          "tex": "\\hat y_{\\text{ref}}(t) = \\begin{cases} y_k + \\left(y_{k+1} - y_k\\right)\\dfrac{t - \\tau_k}{\\tau_{k+1} - \\tau_k}, & \\text{sinal contínuo} \\\\[4pt] y_k, & \\text{sinal discreto (retenção)} \\end{cases} \\qquad \\tau_k \\le t < \\tau_{k+1}",
+          "text": "Linear interpolation of the reference; a discrete-time signal (recorded at its own sampling rate) keeps the last sample."
+        },
+        {
+          "tex": "e_i = y_{\\text{cur}}(t_i) - \\hat y_{\\text{ref}}(t_i), \\qquad i = 1, \\dots, n",
+          "text": "Signed error: positive when the current run is above the reference. It is in the unit of the signal."
+        },
+        {
+          "tex": "E_{\\max} = e_{i^\\ast}, \\qquad i^\\ast = \\arg\\max_i \\left| e_i \\right|",
+          "text": "**Maximum error**: the error of largest magnitude, returned with its sign (−0.3 V means the current one was 0.3 V below the reference at the worst instant)."
+        },
+        {
+          "tex": "E_{\\text{RMS}} = \\sqrt{\\frac{1}{t_n - t_1}\\sum_{i=2}^{n} \\frac{e_i^2 + e_{i-1}^2}{2}\\,\\left(t_i - t_{i-1}\\right)}",
+          "text": "**RMS error** weighted in time (trapezoidal rule over $e^2$): variable time steps, such as those of a simulation with switching events, do not weigh more where there are more points. With a single point, $|e_1|$ applies."
+        },
+        {
+          "tex": "\\Delta_{\\text{final}} = e_n = y_{\\text{cur}}(t_n) - \\hat y_{\\text{ref}}(t_n)",
+          "text": "**Final-value difference**: the error at the last instant of the common window. It measures the steady-state deviation if both simulations end in steady state."
+        },
+        {
+          "tex": "\\Delta = x_{\\text{cur}} - x_{\\text{ref}}, \\qquad \\% = 100\\,\\frac{x_{\\text{cur}} - x_{\\text{ref}}}{\\left| x_{\\text{ref}} \\right|}",
+          "text": "Difference and % columns of the workspace variables table. When the reference is zero, the percentage appears as —."
+        }
+      ]
+    },
+    {
+      "title": "Worked example (small numbers, to check by hand)",
+      "text": "The reference recorded $v_{out}$ at $\\tau = 0, 1, 2$ s with the values $0, 2, 4$ V. The current run, with another step, recorded at $t = 0;\\ 0{,}5;\\ 1;\\ 1{,}5;\\ 2;\\ 2{,}5$ s the values $0;\\ 1{,}2;\\ 2{,}1;\\ 3{,}0;\\ 3{,}9;\\ 4{,}5$ V. The common window is from 0 to 2 s (the tab warns that only the common segment was compared) and the 2.5 s instant is left out.",
+      "equations": [
+        {
+          "tex": "\\hat y_{\\text{ref}} = (0,\\ 1,\\ 2,\\ 3,\\ 4)\\ \\text{V}, \\qquad e = (0,\\ 0{,}2,\\ 0{,}1,\\ 0,\\ -0{,}1)\\ \\text{V}",
+          "text": "The reference interpolated at the instants of the current run and the point-by-point error."
+        },
+        {
+          "tex": "E_{\\max} = 0{,}2\\ \\text{V}, \\qquad \\Delta_{\\text{final}} = -0{,}1\\ \\text{V}",
+          "text": "The largest magnitude is 0.2 V, at t = 0.5 s; at the end of the window (2 s) the current one is 0.1 V below."
+        },
+        {
+          "tex": "E_{\\text{RMS}} = \\sqrt{\\frac{0{,}5}{2}\\left(\\frac{0 + 0{,}04}{2} + \\frac{0{,}04 + 0{,}01}{2} + \\frac{0{,}01 + 0}{2} + \\frac{0 + 0{,}01}{2}\\right)} = \\sqrt{0{,}01375} \\approx 0{,}117\\ \\text{V}",
+          "text": "The four trapezoids have width 0.5 s; the sum is divided by the duration of the window, 2 s."
+        }
+      ]
+    },
+    {
+      "title": "Cautions",
+      "notes": [
+        "The metrics use the curves reduced to about 20 000 points, both for the saved run and for the current one. For long signals with switching, the remaining points are the minimums and maximums of each segment, and the point-by-point error may reflect that reduction and not only the difference between the models. For a fine error, compare an interval that fits in 20 000 points per signal (for example, less simulated time).",
+        "Signals are matched by name. If you rename a probe between runs, the tab says «The runs have no signals in common».",
+        "The error is always `atual − referência`. To reverse the roles, save the current run and choose the other one as the reference.",
+        "Different time steps are not a problem: the reference is interpolated at the instants of the current one. But a fast event (a switching edge) that the reference sampled at a different instant produces a narrow error spike in the maximum error; the RMS error is less sensitive to this.",
+        "In FastSim the dashed curves of saved runs appear only in the figures of the Compare tab; the Figures panel keeps showing only the current run.",
+        "Plots that are not of recorded signals (for example an x–y plot from the post script) are not repeated for the saved runs.",
+        "For now the comparison exists only in FastSim; the metrics list has no overshoot or settling time."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "winstats",
+    "fft",
+    "probe"
+  ],
+  "todo": [
+    "To be confirmed with the author whether saved runs should survive reloading the page (the code keeps the state per project tab; the button tip says they are lost when the tab is closed)."
+  ]
+}

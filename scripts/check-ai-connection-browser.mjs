@@ -98,7 +98,7 @@ try {
     await ev("document.getElementById('forget-folder').click();true");
     await wait(() => ev("/No folder chosen/.test(document.getElementById('folder-status').textContent)"), 'forgotten');
   });
-  await step('evlm: the catalog\'s .evlm examples run in the page, the simulation in the Fast Sim Worker, with the checks evaluated', async () => {
+  await step('evlm: the catalog\'s .evlm examples run in the page, the simulation in the FastSim Worker, with the checks evaluated', async () => {
     const catalog = JSON.parse(await ev("fetch('tools.json').then((r)=>r.text())"));
     for (const id of ['evlm.catalog', 'evlm.validate', 'evlm.simulate']) {
       const r = await run(catalog.tools.find((t) => t.id === id).example);
@@ -111,6 +111,15 @@ try {
     const bad = await run({tool: 'evlm.validate', input: {text: 'evlm 1\nmodel x\n  netlist\n    R1 = resistr(p=a, n=gnd, R=1)\n  end\nend\n'}});
     assert.equal(bad.ok, false);
     assert.equal(bad.result.problems[0].code, 'E101');
+  });
+  await step('experimental SEP region tool runs load flow in its Worker', async () => {
+    const catalog = JSON.parse(await ev("fetch('tools.json').then((r)=>r.text())"));
+    const example = catalog.tools.find(t=>t.id==='fastsim.sep.run').example;
+    const r = await run(example);
+    assert.equal(r.ok,true,JSON.stringify(r).slice(0,400));
+    assert.equal(r.result.result.converged,true);
+    assert.ok(Math.abs(r.result.result.buses[1].voltage.re-0.95)<1e-8);
+    assert.equal(r.result.metadata.buses[1].V,13800);
   });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
   failed = results.some(([ok]) => !ok);

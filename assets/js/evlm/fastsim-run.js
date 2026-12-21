@@ -9,7 +9,7 @@
  * The document is the source: the diagram's pending changes are written into it first (evlmSaveText: none when there are none, so an
  * unchanged document keeps its text, its revision and its undo history), and the model that runs is the one its text compiles to (the
  * view, compileEvlm plus the drawing). Simulate is refused, with the reason, when the Text tab holds text that was not applied, when the
- * diagram's changes cannot be written, and when the text has an error or something the Fast Sim does not run yet: an older version of the
+ * diagram's changes cannot be written, and when the text has an error or something the FastSim does not run yet: an older version of the
  * model never runs in its place.
  *
  * Between two runs, classifyChange decides what the new run needs: the same model ('none') runs the last model again; a change of

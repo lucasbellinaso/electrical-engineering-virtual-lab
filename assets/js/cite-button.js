@@ -2,7 +2,7 @@
 // BibTeX (assets/js/citation.js), cada uma com botão de copiar, e o DOI quando registrado. Reconhece o aplicativo
 // pelo caminho da página (catálogo data/simulators.json ou units de data/citation.json); em outras páginas não faz
 // nada. Textos próprios em pt-BR/en/es, pelo lang do <html>, para funcionar também nos apps com i18n próprio
-// (EEVL Scripts, Fastsim, Spice). As citações em si não são traduzidas: seguem a norma de cada formato.
+// (EEVL Scripts, FastSim, Spice). As citações em si não são traduzidas: seguem a norma de cada formato.
 import { buildCitation, findCitationEntry } from './citation.js';
 
 const root = new URL('../../', import.meta.url);

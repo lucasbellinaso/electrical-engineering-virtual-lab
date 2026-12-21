@@ -84,10 +84,10 @@ export function resampleCursors(cursors, spec) {
 const PREFIXES = [[1e12, 'T'], [1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p'], [1e-15, 'f']];
 const SI_UNITS = new Set(['s', 'Hz', 'V', 'A', 'W', 'Ω', 'ohm', 'F', 'H', 'S', 'J', 'C', 'T', 'VA', 'var', 'Wb', 'N', 'm']);
 
-/** Número com prefixo SI quando a unidade é do SI (2,5 ms, 400 Hz, -6,3 V); outras unidades (dB, °, %) ficam sem prefixo. Sem unidade: só o número. */
+/** Número com prefixo SI quando a unidade é do SI (2.5 ms, 400 Hz, -6.3 V; ponto decimal em todos os idiomas, docs/I18N.md); outras unidades (dB, °, %) ficam sem prefixo. Sem unidade: só o número. */
 export function formatQuantity(v, unit = '', locale = 'en', digits = 5) {
   if (!fin(v)) return '—';
-  const nf = (n) => new Intl.NumberFormat(locale, { maximumSignificantDigits: digits, useGrouping: false }).format(n);
+  const nf = (n) => new Intl.NumberFormat('en', { maximumSignificantDigits: digits, useGrouping: false }).format(n);
   if (v === 0) return unit ? `0 ${unit}` : '0';
   if (!SI_UNITS.has(unit)) return unit ? `${nf(v)} ${unit}` : nf(v);
   const a = Math.abs(v);
@@ -136,12 +136,12 @@ export function readout(spec, cursors, L, locale = 'en') {
       rows.push({ key: 'dF', text: `${L.dF} = ${sign(dx, 'Hz')}` });
       if (xlog && a.x > 0 && b.x > 0) {
         const r = b.x / a.x;
-        rows.push({ key: 'ratio', text: `${L.ratio} = ${new Intl.NumberFormat(locale, { maximumSignificantDigits: 5 }).format(r)}` });
-        rows.push({ key: 'decades', text: `${L.decades} = ${new Intl.NumberFormat(locale, { maximumSignificantDigits: 4 }).format(Math.log10(r))}` });
-        rows.push({ key: 'octaves', text: `${L.octaves} = ${new Intl.NumberFormat(locale, { maximumSignificantDigits: 4 }).format(Math.log2(r))}` });
+        rows.push({ key: 'ratio', text: `${L.ratio} = ${new Intl.NumberFormat('en', { maximumSignificantDigits: 5 }).format(r)}` });
+        rows.push({ key: 'decades', text: `${L.decades} = ${new Intl.NumberFormat('en', { maximumSignificantDigits: 4 }).format(Math.log10(r))}` });
+        rows.push({ key: 'octaves', text: `${L.octaves} = ${new Intl.NumberFormat('en', { maximumSignificantDigits: 4 }).format(Math.log2(r))}` });
       }
     } else rows.push({ key: 'dX', text: `${L.dX} = ${sign(dx, xunit)}` });
-    if (yi.scale === 'log' && a.y > 0 && b.y > 0) rows.push({ key: 'dY', text: `${L.dY}: ${L.ratio} = ${new Intl.NumberFormat(locale, { maximumSignificantDigits: 5 }).format(b.y / a.y)}` });
+    if (yi.scale === 'log' && a.y > 0 && b.y > 0) rows.push({ key: 'dY', text: `${L.dY}: ${L.ratio} = ${new Intl.NumberFormat('en', { maximumSignificantDigits: 5 }).format(b.y / a.y)}` });
     else rows.push({ key: 'dY', text: `${L.dY} = ${q(dy, yi.unit)}` });
     if (xunit === 's' && !xlog) rows.push({ key: 'invDT', text: `${L.invDT} = ${dx === 0 ? '—' : q(1 / Math.abs(dx), 'Hz')}` });
     else if (xunit !== 'Hz') rows.push({ key: 'slope', text: `${L.slope} = ${dx === 0 ? '—' : formatQuantity(dy / dx, '', locale)}` });

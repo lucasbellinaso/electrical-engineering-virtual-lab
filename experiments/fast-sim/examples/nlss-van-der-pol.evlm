@@ -1,5 +1,5 @@
 evlm 1
-% EEVL Fast Sim model in .evlm (docs/evlm/README.md): Van der Pol oscillator in a Non-linear state space block (S-Function style).
+% EEVL FastSim model in .evlm (docs/evlm/README.md): Van der Pol oscillator in a Non-linear state space block (S-Function style).
 % Autonomous system (no input): x1' = x2,  x2' = mu (1 - x1^2) x2 - x1.  Limit cycle of peak ~ 2.0086 for mu = 1. The output function is empty: y = x.
 model nlss_van_der_pol
   title = text(

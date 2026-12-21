@@ -15,11 +15,11 @@ test('page loading: every language has every text, and the progress text carries
   const keys = Object.keys(TEXTS['pt-BR']).sort();
   for (const lang of Object.keys(TEXTS)) assert.deepEqual(Object.keys(TEXTS[lang]).sort(), keys, lang);
   for (const lang of Object.keys(TEXTS)) {
-    const m = loadingMessage(lang, {app: 'Fast Sim', done: 12, total: 230});
-    assert.match(m.text, /Fast Sim/); assert.match(m.text, /12/); assert.match(m.text, /230/);
+    const m = loadingMessage(lang, {app: 'FastSim', done: 12, total: 230});
+    assert.match(m.text, /FastSim/); assert.match(m.text, /12/); assert.match(m.text, /230/);
     assert.equal(m.hint, ''); assert.equal(loadingMessage(lang, {app: 'X', slow: true}).hint, TEXTS[lang].slow);
-    const e = loadingMessage(lang, {state: 'error', app: 'Fast Sim'});
-    assert.match(e.text, /Fast Sim/); assert.equal(e.reload, TEXTS[lang].reload); assert.ok(e.hint);
+    const e = loadingMessage(lang, {state: 'error', app: 'FastSim'});
+    assert.match(e.text, /FastSim/); assert.equal(e.reload, TEXTS[lang].reload); assert.ok(e.hint);
   }
   assert.equal(loadingMessage('pt-BR', {app: 'A', done: 0, total: 9}).text, 'Carregando A…');
 });
@@ -27,7 +27,7 @@ test('page loading: every language has every text, and the progress text carries
 function fakePage({links = [], scripts = []} = {}) {
   const listeners = new Map(), mk = () => ({textContent: '', hidden: false, style: {}, dataset: {}, listeners: {}, addEventListener(t, f) { this.listeners[t] = f; }, setAttribute(k, v) { this[k] = v; }, remove() { this.removed = true; }});
   const parts = {'.eevl-loading-text': mk(), '.eevl-loading-hint': mk(), '.eevl-loading-fill': mk(), '.eevl-loading-reload': mk()};
-  const box = {...mk(), dataset: {app: 'Fast Sim'}, querySelector: (s) => parts[s]};
+  const box = {...mk(), dataset: {app: 'FastSim'}, querySelector: (s) => parts[s]};
   const scriptEls = scripts.map((src) => ({...mk(), src, hasAttribute: () => false}));
   const root = {dataset: {}};
   const observers = [];
@@ -42,7 +42,7 @@ test('page loading: counts the modules that arrived, then removes the bar when t
   let t = 0;
   const api = initPageLoading({doc: p.doc, win: p.win, now: () => t});
   assert.equal(api.total, 4); assert.equal(api.lang, 'en');
-  assert.match(p.parts['.eevl-loading-text'].textContent, /^Loading Fast Sim/);
+  assert.match(p.parts['.eevl-loading-text'].textContent, /^Loading FastSim/);
   p.observers[0].cb({getEntries: () => [{name: 'http://h/a.js'}, {name: 'http://h/b.js'}, {name: 'http://h/other.png'}]});
   assert.equal(api.done, 2);
   assert.equal(p.parts['.eevl-loading-fill'].style.width, '50%');
@@ -58,7 +58,7 @@ test('page loading: a failure (app error or a module that did not load) shows th
   const p = fakePage({links: ['http://h/a.js'], scripts: ['http://h/app.js']});
   initPageLoading({doc: p.doc, win: p.win});
   p.scriptEls[0].listeners.error();
-  assert.equal(p.box.dataset.state, 'error'); assert.match(p.parts['.eevl-loading-text'].textContent, /Could not load Fast Sim/);
+  assert.equal(p.box.dataset.state, 'error'); assert.match(p.parts['.eevl-loading-text'].textContent, /Could not load FastSim/);
   assert.equal(p.parts['.eevl-loading-reload'].hidden, false);
   p.parts['.eevl-loading-reload'].listeners.click();
   assert.equal(p.win.location.reloaded, true);
@@ -71,7 +71,7 @@ test('page loading: a page without the bar markup is left alone', () => {
   assert.equal(initPageLoading({doc: {getElementById: () => null}, win: {}}), null);
 });
 
-const APPS = {'experiments/fast-sim/index.html': 'Fastsim', 'experiments/circuit-editor/index.html': 'Spice', 'experiments/scripts/index.html': 'Scripts'};
+const APPS = {'experiments/fast-sim/index.html': 'FastSim', 'experiments/circuit-editor/index.html': 'Spice', 'experiments/scripts/index.html': 'Scripts'};
 for (const [file, app] of Object.entries(APPS)) {
   test(`${app} page uses the shared loading bar before its app module`, async () => {
     const html = await readFile(new URL('../' + file, import.meta.url), 'utf8');

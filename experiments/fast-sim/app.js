@@ -5,7 +5,7 @@ import {buildIntegratorPanel} from './integrator-panel.js';
 import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
 import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
 import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/engineering-notation.js?v=1.1.183';
-// EEVL Fastsim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
+// EEVL FastSim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
 import {createDocument, fromJSON, emptyState, componentPorts, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
@@ -29,7 +29,7 @@ import {initDockShell, stackChromePx} from '../../assets/js/ui/editor-shell.js?v
 import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
-import {createSavedRuns, snapshotRun} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
+import {createSavedRuns, snapshotRun, overlayRuns} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
 import {createSavedRunsPanel} from '../../assets/js/ui/saved-runs-panel.js?v=1.1.183';
 import {createFigureGallery} from '../../assets/js/ui/figures/figure-gallery.js?v=1.1.183';
 import {createComparePanel} from '../../assets/js/ui/compare-panel.js?v=1.1.183';
@@ -52,7 +52,7 @@ import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=
 import {fastSimOrigin} from '../../assets/js/fastsim/signal-origin.js?v=1.1.183';
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
-import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
+import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
 import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
@@ -74,6 +74,7 @@ import {setupOfflineButton} from '../../assets/js/offline.js';
 import {setupCiteButton} from '../../assets/js/cite-button.js';
 import {attachInheritTs} from './inherit-ts-panel.js';
 import {estimateInheritedTs} from '../../assets/js/fastsim/inherit-ts-estimate.js';
+import {parseRecord, serializeRecord, reduceRecord, inviteKind, parseTourLocation} from '../../assets/js/ui/guided-tour-core.js?v=1.1.138';
 import {createMirrorPresenter} from '../../assets/js/presenter/mirror-presenter.js?v=1.1.107';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -116,7 +117,7 @@ const system = matchMedia('(prefers-color-scheme: dark)');
 const applyTheme = createThemeApplier(system);
 
 // ---------- diagram editor ----------
-const registry = createFastsimRegistry();
+const registry = createFastSimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
 let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
@@ -187,7 +188,10 @@ function restoreSim(state) {
 
 // Project tabs (assets/js/ui/doc-tabs.js): each open project keeps a snapshot of its model; the bar shows with two or more.
 let exampleLinks;
-const projectTabs = createDocTabs({onChange: id => exampleLinks?.select(id), host: document.getElementById('doc-tabs'), tr,
+/** Milestones the guided tour (tour/) can wait for; a plain document event, so nothing changes when the tour is not loaded. */
+const tourEvent = (name) => document.dispatchEvent(new CustomEvent('fastsim:tour-event', {detail: name}));
+let activeOrigin = null, tourTabId = null;
+const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
   capture: () => ({model:structuredClone(buildModel()), path:[...path], history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated}),
@@ -293,6 +297,7 @@ function toggleProbeAt(netId, pin = null) {
   if (ex) { removeProbe(ex.name); return; }
   const p = {net: ref, name: freeName(net, list), ...(pin?.vars ? {vars: pin.vars} : {})};
   model.probes = [...list, p]; probeLayer.redraw(); say(tr(p.vars ? 'probe.addedVars' : 'probe.added', {name: p.name, net: ref, vars: p.vars?.join(', ')}));
+  tourEvent('probe:added');
 }
 
 // ---------- status, console ----------
@@ -606,6 +611,7 @@ async function runScriptTab() {
     else wsPanel.setRows(msg.workspace);
     if (msg.figures?.length) { try { showResults({figures: msg.figures}); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); } if (mobile?.isPhone()) mobile.showPanel('ws'); }
     stop(tr('scriptRun.done')); log(`${tr('script.' + role)}: ${tr('scriptRun.done')}`);
+    tourEvent('script:ran');
   };
   w.postMessage(out);
 }
@@ -897,7 +903,7 @@ function showProblems(errors, warnings = []) {
   }
   box.hidden = !box.childElementCount;
 }
-/** The problems of an .evlm view in the Text tab: syntax and meaning errors, then warnings and what the Fast Sim does not run yet. */
+/** The problems of an .evlm view in the Text tab: syntax and meaning errors, then warnings and what the FastSim does not run yet. */
 function showViewProblems(v) {
   const p = v.problems;
   showProblems([...p.syntax, ...p.validation.filter((e) => e.severity === 'error')], [...p.validation.filter((e) => e.severity !== 'error'), ...p.engine]);
@@ -1091,7 +1097,7 @@ async function runSimulation() {
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   // a tab with an .evlm document runs what the document compiles to (assets/js/evlm/fastsim-run.js): the diagram's pending changes go into
-  // it first, and text not applied, a change that cannot be written, an error or a line the Fast Sim does not run yet stop Simulate with
+  // it first, and text not applied, a change that cannot be written, an error or a line the FastSim does not run yet stop Simulate with
   // the reason; an older model never runs in their place. A .json tab runs the editor's model.
   let m = buildModel();
   if (evlmDoc) {
@@ -1115,7 +1121,8 @@ async function runSimulation() {
   const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
 
   setRunning(true); say(tr('run.starting')); log(tr('run.starting'));
-  try { const head = await fetch(WORKER_URL, {method: 'HEAD', cache: 'no-cache'}); if (!head.ok) throw new Error(`HTTP ${head.status}`); }
+  // GET, not HEAD: the offline service worker answers GET only, and a HEAD probe made every run fail with the network off
+  try { const head = await fetch(WORKER_URL, {cache: 'no-cache'}); if (!head.ok) throw new Error(`HTTP ${head.status}`); await head.arrayBuffer(); }
   catch (e) { if (id !== runId) return; const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
   if (id !== runId) return;
   let w;
@@ -1146,6 +1153,7 @@ async function runSimulation() {
       try { if (an.type === 'op') { showOp(msg); } else if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
+      tourEvent('sim:finished');
       if (msg.stats && 'minTs' in msg.stats) { minTsExact = msg.stats.minTs?.Ts ?? null; simulationSummary?.refresh(); }
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
@@ -1324,6 +1332,7 @@ function plotSignals(names, {fresh = false} = {}) {
   const {spec} = tranWaveformSpec({nodes, time: r.t, nodeVoltages: volts, nodeTimes: times}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: names.join(', ')}});
   overlayRuns(spec, savedRuns.list().filter((x) => runsPanel?.selected().includes(x.id)));   // dashed curves of the saved runs ticked in the list
   figures.apply({type: 'fig', ops: [{op: 'set', id, spec: simStale ? staleSpec({...spec, id}) : {...spec, id}}], current: id});
+  tourEvent('figure:created');
   if (mobile?.isPhone()) mobile.showPanel('ws');
 }
 /** Wire colour classes: physical domain, signal or gate command (wire-style.js), with the dtype of the last run for signals; vectors are thicker. */
@@ -1384,6 +1393,7 @@ function saveCurrentRun() {
   const {run, dropped} = savedRuns.save(data);
   if (!run) { say(tr('runs.tooBig')); return; }
   say(tr('runs.saved', {name: run.name}) + (dropped.length ? ' ' + tr('runs.dropped', {names: dropped.join(', ')}) : ''));
+  tourEvent('run:saved');
 }
 /** Workspace | Compare tabs of the right panel. The Compare tab is drawn only while it is visible (it copies the current result). */
 function setWsTab(tab) {
@@ -1579,6 +1589,71 @@ function initFastSimShell() {
   });
 }
 
+// ---------- guided tour: invitation, menu entry and URL here; the engine, steps and texts load on demand (tour/, assets/js/ui/guided-tour*.js) ----------
+const TOUR_KEY = 'eevl-fastsim-tour-v1', TOUR_VERSION = 1;   // the same values as tour/launcher.js (tests/fastsim-tour.test.mjs keeps them equal)
+const tourRecord = () => parseRecord(store.get(TOUR_KEY));
+const saveTourRecord = (action, extra = {}) => store.set(TOUR_KEY, serializeRecord(reduceRecord(tourRecord(), action, {version: TOUR_VERSION, now: new Date().toISOString(), ...extra})));
+const projectIsEmpty = () => !path.length && !doc.state.components.length && !model.netlist && !textDirty;
+/** The tutorial does not open by itself when the URL carries a model, the presenter is on, or the open project has content. */
+const tourBlocked = () => !!requestedExample(location.href, EXAMPLES) || !!window.__presenterHost?.active?.() || !projectIsEmpty() || new URLSearchParams(location.search).get('test') === '1';
+function syncTourInvite() {
+  const banner = $('#tour-banner'); if (!banner) return;
+  const kind = inviteKind(tourRecord(), TOUR_VERSION, {blocked: tourBlocked()});
+  const rec = tourRecord(), resume = kind === 'resume' && rec?.version === TOUR_VERSION;
+  banner.hidden = !(kind === 'banner' || resume);
+  if (banner.hidden) return;
+  $('#tour-banner-text').textContent = tr(resume ? 'tour.resumeText' : 'tour.bannerText');
+  $('#tour-banner-go').textContent = tr(resume ? 'tour.resumeGo' : 'tour.bannerGo');
+  $('#tour-banner-no').textContent = tr('tour.bannerNo');
+}
+/** What the tour needs from the app (tour/adapter.js is the only consumer). */
+function tourHost() {
+  return {
+    store, tr, lang: () => lang, say, stack, doc, view, shell, selectTab, projectTabs, mobile,
+    isTourTab: () => activeOrigin === 'tour',
+    openModelText: (text, name, tabName, origin) => {
+      const res = openModelText(text, name, tabName, origin);
+      if (origin === 'tour' && res?.ok !== false) tourTabId = projectTabs.activeId;
+      return res;
+    },
+    /** The tutorial's own tab, if it is still open (resuming goes back to it instead of reloading the model over the student's work). */
+    tourTab: () => (tourTabId != null && projectTabs.list().some((t) => t.id === tourTabId) ? tourTabId : null),
+    selectProjectTab: (id) => projectTabs.switchTo(id),
+    reloadHere: (text, name) => openModelTextHere(text, name),
+    closeActiveTab: () => projectTabs.close(projectTabs.activeId),
+    selectScriptTab: (role) => { const list = tabLists.scripts; list.select(list.tabs.find((t) => t.dataset.script === role)); },
+    setWsTab: (tab) => setWsTab(tab === 'compare' ? 'cmp' : 'ws'),
+    openSimDialog, runSimulation, plotSignals, saveCurrentRun,
+    hasResult: () => !!lastResult?.signals && !running(),
+    probes: () => probeList(),
+    setProbes: (list) => { model.probes = list; probeLayer.redraw(); projectTabs.markDirty(); },
+    addProbe: (ref, name) => { model.probes = [...probeList(), {net: ref, name}]; probeLayer.redraw(); projectTabs.markDirty(); tourEvent('probe:added'); },
+    sameNet: (a, b) => { const x = netOfRef(a, doc), y = netOfRef(b, doc); return !!x && !!y && x.id === y.id; },
+    onTourClosed: () => syncTourInvite(),
+  };
+}
+async function startTour(opts = {}) {
+  $('#tour-banner').hidden = true;
+  try { const {openFastSimTour} = await import('./tour/launcher.js'); return await openFastSimTour(tourHost(), opts); }
+  catch (e) { const message = String(e?.message ?? e); log(`tour: ${message}`, 'error'); say(message); return null; }
+}
+/** Menu «Comece por aqui» and the invitation: continue a paused tour of the current roteiro, otherwise start at the welcome. */
+function openTourFromUi() {
+  const rec = tourRecord();
+  return startTour(rec?.status === 'paused' && rec.version === TOUR_VERSION ? {stepId: rec.step, path: rec.path} : {});
+}
+function mountTourInvite() {
+  const go = $('#tour-banner-go'), no = $('#tour-banner-no'), menu = $('#menu-tour');
+  go.addEventListener('click', openTourFromUi);
+  no.addEventListener('click', () => { saveTourRecord('invited'); $('#tour-banner').hidden = true; });
+  menu.addEventListener('click', openTourFromUi);
+  matchMedia('(max-width: 900px)').addEventListener('change', syncTourInvite);
+  syncTourInvite();
+  stack.subscribe((e) => { if (e.type === 'do' && !$('#tour-banner').hidden && tourRecord()?.status !== 'paused') { saveTourRecord('invited'); $('#tour-banner').hidden = true; } });
+  const at = parseTourLocation(location.search, location.hash);
+  if (at.open) startTour(at.step ? {stepId: at.step} : {});
+}
+
 // ---------- boot ----------
 async function boot() {
   try { locales = await (await fetch('locales.json', {cache: 'no-cache'})).json(); } catch { locales = {en: {}}; }
@@ -1727,6 +1802,7 @@ async function boot() {
   exampleLinks = createExampleLinks({anchor: $('#example-select'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
   const linkedExample = requestedExample(location.href, EXAMPLES);
   if (linkedExample) await openExample(linkedExample);
+  mountTourInvite();
   document.documentElement.dataset.ready = '1';
 }
 boot().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });

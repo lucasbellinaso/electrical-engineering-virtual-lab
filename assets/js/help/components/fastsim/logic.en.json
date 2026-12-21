@@ -1,0 +1,73 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "logic",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Logic gate (AND, OR, XOR, NAND, NOR)",
+  "summary": "Combines $n$ logic signals with the operation chosen in «op»: AND (and), OR (or), exclusive OR (xor, odd parity), NAND (nand) or NOR (nor). Element by element, stateless.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "logic 0/1, integer or real; scalar or vector (width N); complex is not accepted",
+      "unit": "dimensionless",
+      "text": "Inputs (there are $n$ pins). A nonzero value is true; exact zero and NaN are false. A scalar input applies to all elements of vector inputs (broadcast).",
+      "example": "u1=qa, u2=qb"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "logic 0/1 (bool), width of the widest input",
+      "unit": "dimensionless",
+      "text": "Operation result.",
+      "example": "y=g"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "b_k = \\begin{cases} 1, & u_k \\ne 0 \\\\ 0, & u_k = 0 \\end{cases}, \\qquad \\text{and} = \\prod_{k=1}^{n} b_k, \\quad \\text{or} = \\max_k b_k, \\quad \\text{xor} = b_1 \\oplus b_2 \\oplus \\dots \\oplus b_n",
+      "text": "Each input is first converted to $b_k \\in \\{0, 1\\}$; then the operation is applied. The xor of $n$ inputs is the parity: 1 when the number of true inputs is odd (with 3 inputs at 1, it gives 1)."
+    },
+    {
+      "tex": "\\text{nand} = 1 - \\text{and}, \\qquad \\text{nor} = 1 - \\text{or}",
+      "text": "Negations. With $n = 1$: and, or and xor repeat the input (as 0/1) and nand and nor invert it."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": {
+        "text": "Number of inputs, from 1 to 16. Changing `n` adds or removes pins (u1…un).",
+        "example": "3"
+      },
+      "op": "Operation: and, or, xor (odd parity), nand or nor. The symbol changes to the corresponding IEEE gate."
+    },
+    "equations": [],
+    "notes": [
+      "Direct feedthrough and stateless: feeding logic gates back to themselves without delay forms an algebraic loop (rejected). For memory use `latch` or `delay`.",
+      "With switching events, the exact instant of a comparator passes through `logic` to the gate of a switch.",
+      "Discrete inputs of the same rate give a discrete output; if any input is continuous, the output is continuous.",
+      "Watch the threshold: here any value ≠ 0 is true (0.01 too). `latch` and the dead time use ≥ 0.5."
+    ]
+  },
+  "examples": [
+    {
+      "title": "AND and XOR with two steps",
+      "text": "a switches on at 1 ms and b at 2 ms: the AND gives 1 from 2 ms; the XOR gives 1 only between 1 and 2 ms.",
+      "code": "S1 = step(y=a, t0=1e-3, before=0, after=1)\nS2 = step(y=b, t0=2e-3, before=0, after=1)\nL1 = logic(u1=a, u2=b, y=e, op='and')\nL2 = logic(u1=a, u2=b, y=x, op='xor')\nP1 = probe(u=e, name='e')\nP2 = probe(u=x, name='x')"
+    },
+    {
+      "title": "Three-input gate",
+      "text": "Three-signal NOR: 1 only while all three are 0 (until 1 ms).",
+      "code": "S1 = step(y=a, t0=1e-3, before=0, after=1)\nS2 = step(y=b, t0=2e-3, before=0, after=1)\nS3 = step(y=c, t0=3e-3, before=0, after=1)\nL1 = logic(u1=a, u2=b, u3=c, y=g, n=3, op='nor')"
+    }
+  ],
+  "seeAlso": [
+    "not",
+    "compare",
+    "latch",
+    "sigswitch"
+  ],
+  "todo": []
+}

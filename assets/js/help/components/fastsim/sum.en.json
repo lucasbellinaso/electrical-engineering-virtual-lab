@@ -1,0 +1,71 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sum",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Sum",
+  "summary": "Algebraic sum of signals: each character of `signs` (+ or −) is an input. It also sums the elements of a single vector.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector",
+      "unit": "the same for all inputs",
+      "text": "One input per signal of `signs`, in order: `u1` receives the first signal, `u2` the second and so on (n = 1 to 16). The widths must be equal or 1: a scalar input is added to all elements of a vector (broadcast).",
+      "example": "u1=ref, u2=med"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "scalar or vector (common width of the inputs); integer if all inputs are integer or logical, complex if any is complex, otherwise real",
+      "unit": "that of the inputs",
+      "text": "Sum result.",
+      "example": "y=e"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y = \\sum_{i=1}^{n} s_i\\,u_i, \\qquad s_i = \\begin{cases} +1, & \\text{caractere } i \\text{ de signs} = + \\\\ -1, & \\text{caractere } i = - \\end{cases}",
+      "text": "«inputs» mode (`over` = ports): element-by-element sum; a scalar input enters all elements."
+    },
+    {
+      "tex": "y = s_1 \\sum_{j=1}^{w} u_j",
+      "text": "«elements» mode (`over` = elements): a single vector input of width $w$; the output is scalar, the single signal of `signs` times the sum of the elements."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "signs": {
+        "text": "Signals, one per input (1 to 16 characters + or −). The number of characters sets the number of pins. In the text model, write them between quotes.",
+        "example": "+-+"
+      },
+      "over": "«inputs» sums the pins with each other; «elements» uses a single pin and sums the elements of the vector (requires a single signal in `signs`).",
+      "symbolStyle": "Drawing topology: circle with 2 inputs (left and bottom), circle with inputs on top and bottom, circle with 3 inputs, Σ box (4 or more inputs) or Σ circle of a single vector input (elements mode). Choosing the topology adjusts the number of signals; changing `signs` chooses the topology that fits the inputs."
+    },
+    "notes": [
+      "Stateless with direct feedthrough: a closed loop made only of direct-feedthrough blocks is rejected as an algebraic loop.",
+      "Widths other than 1 and different from each other (for example 2 and 3) give a compilation error.",
+      "For the sum of complex signals, the real and imaginary parts are summed separately."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Control error",
+      "text": "Reference minus measured: `signs='+-'` creates the pins u1 (+) and u2 (−).",
+      "code": "R1 = constant(y=ref, value=1)\nM1 = constant(y=med, value=0.8)\nSUM1 = sum(u1=ref, u2=med, y=e, signs='+-')"
+    },
+    {
+      "title": "Sum of the elements of a vector",
+      "text": "With `over='elements'`, the sum of the three phase currents comes out in a scalar (zero-sequence component times 3).",
+      "code": "I1 = constant(y=iabc, value=[1 -0.5 -0.4])\nSUM1 = sum(u1=iabc, y=i0, signs='+', over='elements')"
+    }
+  ],
+  "seeAlso": [
+    "gain",
+    "product",
+    "constant"
+  ],
+  "todo": []
+}

@@ -1,0 +1,121 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "ss",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "State space",
+  "summary": "Linear MIMO system given by the matrices $A$, $B$, $C$, $D$ and the initial state $x_0$, in three domains: continuous (discretized exactly by the engine with the simulation step), discretized continuous (converted to $z$ with period `Ts` and method `dmethod`) and discrete (matrices already in $z$).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar or vector of width $m$ ($m$ = number of columns of $B$); complex accepted",
+      "unit": "that of the connected signal",
+      "text": "Input $u$. The width of the connected signal must equal the number of columns of $B$; otherwise compilation gives an error («B has m columns but the input has width …»). With a complex signal, the real and imaginary parts pass through two independent copies of the system (the matrices are real).",
+      "example": "u=v (m = 1) or u=uab, with uab coming from a 2-signal mux (m = 2)"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real (or complex, if u is) scalar or vector of width $p$ ($p$ = number of rows of $C$)",
+      "unit": "defined by $C$ and $D$ (e.g. V if the state is voltage and $C$ is dimensionless)",
+      "text": "Output $y = Cx + Du$. With $p > 1$ a vector comes out; separate the elements with a demux.",
+      "example": "y=x1 (p = 1) or y=xv (p = 2)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\dot x(t) = A\\,x(t) + B\\,u(t), \\qquad y(t) = C\\,x(t) + D\\,u(t), \\qquad x(0) = x_0",
+      "text": "Continuous model. Dimensions: $A$ is $n\\times n$, $B$ is $n\\times m$, $C$ is $p\\times n$, $D$ is $p\\times m$ and $x_0$ has $n$ elements. $n$ is the order (number of states), $m$ the input width and $p$ the output width."
+    },
+    {
+      "tex": "\\text{matriz} = [a_{11}\\ a_{12};\\ a_{21}\\ a_{22}], \\qquad D = 0 \\ \\Rightarrow\\ D = 0_{p\\times m}, \\qquad x_0 \\ \\text{escalar} \\Rightarrow x_0\\,\\mathbf{1}_n",
+      "text": "The matrices use the EEVL Scripts syntax (`;` separates rows). `D = 0` is taken as a zero matrix $p\\times m$; a nonzero scalar $D$ is only accepted with $p = m = 1$. A scalar $x_0$ is repeated over the $n$ states. A scalar $A$, $B$ or $C$ is always $1\\times 1$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "domain": "Selected in the button bar Continuous | Discretized | Discrete, at the top of the properties; Ts and the Inherit box appear only in Discretized and Discrete. “Solid”: the model in $s$, which the engine discretizes exactly (ZOH) with the simulation step. “Discretized”: you type the continuous model and the block runs in discrete time: it converts to $z$ with period `Ts` by the method `dmethod`. “Discrete”: $A$, $B$, $C$, $D$ are already the matrices in $z$. Changing the domain does not convert the matrices.",
+      "A": {
+        "text": "State matrix $n\\times n$ (square). Defines the order $n$. Accepts expressions with variables from the initialization script.",
+        "example": "[0 1; -wn^2 -2*zeta*wn]"
+      },
+      "B": {
+        "text": "Input matrix $n\\times m$: one row per state, one column per element of the input.",
+        "example": "[0; 1]"
+      },
+      "C": {
+        "text": "Output matrix $p\\times n$: one row per element of the output.",
+        "example": "[1 0]"
+      },
+      "D": {
+        "text": "Direct transmission matrix $p\\times m$. `0` = zero matrix (no direct feedthrough). With $D \\ne 0$ the block has direct feedthrough and does not break algebraic loops.",
+        "example": "0"
+      },
+      "x0": {
+        "text": "Initial state ($n$ elements, or a repeated scalar). In the discretized domain it is the state of the discrete realization (equal to the continuous one in ZOH and Euler; in Tustin and prewarp the realization differs by a linear transformation).",
+        "example": "[0; 0]"
+      },
+      "Ts": {
+        "text": "Sampling period in the Discretized and Discrete domains, in seconds; an integer multiple of the simulation step (events off). The inspector shows $f_s$ and $\\omega_s$ below the field. The Inherit box, to the right of the field, uses the period of the upstream block: the field now shows the inherited Ts, read-only, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs of different periods, the smallest one applies.",
+        "example": "1e-4"
+      },
+      "offset": "Instant of the first sample, in [0, `Ts`) and a multiple of the step (events off). It does not appear in the inspector (only `zoh` and `sampler` show the field); models that already have it simulate the same. Default 0.",
+      "dmethod": "Discretized domain only: conversion method to $z$ — Tustin (default), ZOH, Euler, Tustin with prewarp or matched (the latter only for SISO systems). See the equations.",
+      "wc": {
+        "text": "Prewarp frequency $\\omega_c$, in rad/s, only with the prewarp method; $0 < \\omega_c < \\pi/T_s$.",
+        "example": "2*pi*1e3"
+      },
+      "cols": "Width of the box in the drawing, in cells of 20 px (4 to 20; default 8); drawing only, so that the matrices fit in the symbol.",
+      "rows": "Height of the box in the drawing, in cells of 20 px (2 to 12; default 3); drawing only."
+    },
+    "equations": [
+      {
+        "tex": "x_{k+1} = e^{A\\Delta t}\\,x_k + \\left(\\int_0^{\\Delta t} e^{A\\tau}\\,d\\tau\\right) B\\,u_k, \\qquad y_k = C\\,x_k + D\\,u_k",
+        "text": "Continuous domain: the engine uses the exact ZOH discretization with the simulation step $\\Delta t$ (matrix exponential), computed once at the start. It is exact when the input stays constant during the step. With a variable step (events on), the matrices are recomputed for the step used. The Simulation › Integration option does not apply to this block."
+      },
+      {
+        "tex": "x[k+1] = A\\,x[k] + B\\,u[k], \\qquad y[k] = C\\,x[k] + D\\,u[k], \\qquad t_k = t_{off} + k\\,T_s",
+        "text": "Discrete domain: computed only at the sampling instants $t_k$ and held between them (the output is a discrete signal). Before the first sample the output equals 0."
+      },
+      {
+        "tex": "\\text{ZOH: } A_d = e^{A T_s},\\ B_d = \\int_0^{T_s} e^{A\\tau}d\\tau\\,B,\\ C_d = C,\\ D_d = D \\qquad \\text{Euler: } A_d = I + A T_s,\\ B_d = B\\,T_s,\\ C_d = C,\\ D_d = D",
+        "text": "Discretized domain, ZOH (exact for an input held over the period) and forward Euler methods. After conversion the block behaves like the discrete one above, with $A_d$, $B_d$, $C_d$, $D_d$."
+      },
+      {
+        "tex": "P = \\left(I - A\\tfrac{h}{2}\\right)^{-1}: \\quad A_d = \\left(I + A\\tfrac{h}{2}\\right)P,\\ \\ B_d = h\\,P B,\\ \\ C_d = C P,\\ \\ D_d = D + \\tfrac{h}{2}\\,C P B, \\qquad h = \\begin{cases} T_s & \\text{Tustin} \\\\ T_s\\,\\dfrac{\\tan(\\omega_c T_s/2)}{\\omega_c T_s/2} & \\text{prewarp} \\end{cases}",
+        "text": "Tustin and Tustin with prewarp (discretization routines of EEVL Scripts). They fail if $I - A h/2$ is singular. Note that Tustin creates direct feedthrough ($D_d \\ne 0$) even with $D = 0$. Matched maps poles and zeros by $z = e^{sT_s}$ and is only valid for SISO systems."
+      }
+    ],
+    "notes": [
+      "Direct feedthrough only when $D$ (or $D_d$) has some nonzero element. With $D = 0$ the block breaks algebraic loops; with $D \\ne 0$, in a loop made only of direct-feedthrough blocks, compilation rejects the algebraic loop.",
+      "When the output feeds a PWM or a comparator with switching events, the engine extrapolates it linearly within the step to find the crossing instant.",
+      "Model errors: $A$ not square, $B$ without $n$ rows, $C$ without $n$ columns, $D$ with size different from $p\\times m$, $x_0$ with size different from $n$ (and not scalar), or some non-finite value.",
+      "A discrete signal that enters a `ss` continuous block without a ZOH block stays held between samples, but the compilation warns (implicit D/A).",
+      "In the text model and in the netlist, the continuous domain is the type `ss` and the discrete one is `dss` (with `Ts`). For a SISO transfer function, the `tf` block is more direct; use `ss` for MIMO or to give an initial state.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Mass–spring–damper (2nd order)",
+      "text": "$\\ddot x + 2\\dot x + 100x = 100u$ with $x_1 = x$, $x_2 = \\dot x$: unit step, $\\omega_n = 10$ rad/s and $\\zeta = 0{,}1$. The output oscillates with envelope $e^{-t}$ and settles at 1 in a few seconds.",
+      "code": "S1 = step(y=u, t0=0, before=0, after=1)\nSS1 = ss(u=u, y=y, A=[0 1; -100 -2], B=[0; 1], C=[100 0], D=0)\nP1 = probe(u=y, name='y')"
+    },
+    {
+      "title": "Discrete 1st-order system",
+      "text": "$x[k+1] = 0{,}9\\,x[k] + u[k]$, $y = 0{,}1\\,x$ every 1 ms (type `dss` in the text): step response 0.1; 0.19; 0.271; … tending to 1.",
+      "code": "S1 = step(y=u, t0=0, before=0, after=1)\nSS2 = dss(u=u, y=yd, A=[0.9], B=[1], C=[0.1], D=0, Ts=1e-3)\nP1 = probe(u=yd, name='yd')"
+    }
+  ],
+  "seeAlso": [
+    "tf",
+    "integrator",
+    "zoh",
+    "demux",
+    "mux"
+  ],
+  "todo": []
+}

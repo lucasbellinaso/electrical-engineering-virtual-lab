@@ -110,7 +110,7 @@ jobs:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.browser), 'canvas')
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-eevl
@@ -122,6 +122,18 @@ jobs:
       - name: Verify shared canvas in Spice and FastSim
         timeout-minutes: 8
         run: node scripts/check-canvas-parity-browser.mjs
+      - name: Verify FastSim help page
+        timeout-minutes: 4
+        run: node scripts/check-help-browser.mjs
+      - name: Verify guided-tour engine
+        timeout-minutes: 4
+        run: node scripts/check-guided-tour-browser.mjs
+      - name: Verify FastSim tutorial
+        timeout-minutes: 6
+        run: node scripts/check-fastsim-tour-browser.mjs
+      - name: Verify FastSim offline package (network off, every example simulates)
+        timeout-minutes: 8
+        run: node scripts/check-fastsim-offline-browser.mjs
 
   browser-scripts:
     name: EEVL Scripts in Chromium
@@ -140,12 +152,18 @@ jobs:
       - name: Verify recursive project interface in Chromium
         timeout-minutes: 5
         run: node scripts/check-script-studio-browser.mjs --only-project
+      - name: Verify the Workspace table viewer in Chromium
+        timeout-minutes: 5
+        run: node scripts/check-script-studio-browser.mjs --only-table-view
       - name: Verify EEVL Scripts parallel external functions in Chromium
         timeout-minutes: 5
         run: node scripts/check-worker-browser.mjs --parfor
       - name: Verify portable math SVG and PNG in Chromium
         timeout-minutes: 5
         run: node scripts/check-worker-browser.mjs --math-export
+      - name: Verify SEP region tool in AI Connection Chromium Worker
+        timeout-minutes: 3
+        run: node scripts/check-ai-connection-browser.mjs '--only=experimental SEP region tool'
       - name: EEVL Scripts benchmark regression smoke
         env:
           BENCH_REPS: '2'

@@ -1,4 +1,4 @@
-// Caixa "Herdar" à direita do campo Ts no inspetor do Fast Sim (todo bloco que pode ser discreto, menos o amostrador e o arquivo de sinais).
+// Caixa "Herdar" à direita do campo Ts no inspetor do FastSim (todo bloco que pode ser discreto, menos o amostrador e o arquivo de sinais).
 // Marcada, grava Ts = -1 (a convenção do Simulink; o motor resolve o período em fastsim/inherit-ts.js) e o campo passa a mostrar, só para leitura,
 // o Ts herdado e, abaixo, fₛ e ωₛ, com o bloco de onde o período veio. O valor mostrado é a estimativa do editor (inherit-ts-estimate.js): com
 // expressões que dependem de scripts aparece "definido ao simular". Desmarcada, volta ao Ts escrito antes (ou ao padrão do bloco).

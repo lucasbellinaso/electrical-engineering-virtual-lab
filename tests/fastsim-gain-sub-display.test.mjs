@@ -87,14 +87,14 @@ test('expanded square gain draws its full body and terminal leads', () => {
 });
 
 test('submodel resize follows wires for one instance and undo leaves siblings unchanged', async () => {
- const {createFastsimRegistry}=await import('../assets/js/fastsim/submodel.js');
+ const {createFastSimRegistry}=await import('../assets/js/fastsim/submodel.js');
  const {createDocument}=await import('../assets/js/editor/document.js');
  const {createCommandStack}=await import('../assets/js/editor/commands.js');
  const subs={Cell:{parameters:{symbolCols:{value:42}},diagram:{components:[
   {id:'I',type:'port_in',params:{name:'input'}},
   {id:'O',type:'port_out',params:{name:'output'}}
  ]}}};
- const registry=createFastsimRegistry(subs);
+ const registry=createFastSimRegistry(subs);
  const doc=createDocument({domain:'fastsim',registry}), cs=createCommandStack(doc);
  const a=cs.addComponent({type:'sub.Cell',position:{x:0,y:0}});
  const sibling=cs.addComponent({type:'sub.Cell',position:{x:0,y:200}});

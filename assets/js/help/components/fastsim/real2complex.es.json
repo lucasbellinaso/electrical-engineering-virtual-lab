@@ -1,0 +1,194 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "real2complex",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Funciones complejas",
+  "summary": "Un elemento de la paleta con cuatro bloques para trabajar con señales complejas (fasores, vectores espaciales $\\alpha\\beta$ como $\\alpha + j\\beta$): armar un complejo a partir de sus partes real e imaginaria, separar las partes, obtener módulo y ángulo, o solo el módulo. Son bloques sin estado, calculados en cada paso, elemento a elemento.",
+  "selector": {
+    "kind": "family",
+    "key": "complex",
+    "note": "Iconos «Tipo» del inspector; cambiar convierte el bloque y mantiene los cables por posición (1.ª entrada a 1.ª entrada, 1.ª salida a 1.ª salida)."
+  },
+  "ports": [],
+  "variations": {
+    "real2complex": {
+      "type": "real2complex",
+      "label": "Real → complejo",
+      "summary": "Construye $z = \\mathrm{re} + j\\,\\mathrm{im}$.",
+      "ports": [
+        {
+          "id": "re",
+          "kind": "señal (entrada)",
+          "var": "real (o entero/lógico), escalar o vector",
+          "unit": "la de la señal conectada",
+          "text": "Parte real.",
+          "example": "re=valpha"
+        },
+        {
+          "id": "im",
+          "kind": "señal (entrada)",
+          "var": "real (o entero/lógico), escalar o vector",
+          "unit": "la misma que re",
+          "text": "Parte imaginaria.",
+          "example": "im=vbeta"
+        },
+        {
+          "id": "z",
+          "kind": "señal (salida)",
+          "var": "complejo, ancho igual al mayor de las entradas",
+          "unit": "la de las entradas",
+          "text": "Señal compleja. En el registro se convierte en dos series, nombre.re y nombre.im.",
+          "example": "z=vab"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "z_i = \\mathrm{re}_i + j\\,\\mathrm{im}_i",
+          "text": "Elemento a elemento. Una entrada escalar vale para todos los elementos de la otra (broadcast); anchos distintos y mayores que 1 son error de compilación."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Fasor de un par αβ constante",
+          "text": "z = 3 + j4; el bloque «Módulo y ángulo» da 5 y 0.9273 rad (53.13°).",
+          "code": "K1 = constant(y=a, value=3)\nK2 = constant(y=b, value=4)\nZ1 = real2complex(re=a, im=b, z=z)\nA1 = abs_angle(z=z, abs=m, ang=ph)\nP1 = probe(u=m, name='m')\nP2 = probe(u=ph, name='ph')"
+        }
+      ],
+      "notes": [
+        "Una entrada compleja en re o im es error de compilación: el bloque solo acepta señales reales, enteras o lógicas."
+      ]
+    },
+    "complex2real": {
+      "type": "complex2real",
+      "label": "Complejo → real",
+      "summary": "Separa las partes real e imaginaria de $z$.",
+      "ports": [
+        {
+          "id": "z",
+          "kind": "señal (entrada)",
+          "var": "complejo o real, escalar o vector de ancho N",
+          "unit": "la de la señal conectada",
+          "text": "Señal a separar. Una señal real se acepta como $z = x + j0$. Una señal lógica (bool) es error.",
+          "example": "z=ialphabeta"
+        },
+        {
+          "id": "re",
+          "kind": "señal (salida)",
+          "var": "real, ancho N",
+          "unit": "la de z",
+          "text": "Parte real, $\\operatorname{Re} z$.",
+          "example": "re=ialpha"
+        },
+        {
+          "id": "im",
+          "kind": "señal (salida)",
+          "var": "real, ancho N",
+          "unit": "la de z",
+          "text": "Parte imaginaria, $\\operatorname{Im} z$.",
+          "example": "im=ibeta"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\mathrm{re}_i = \\operatorname{Re} z_i, \\qquad \\mathrm{im}_i = \\operatorname{Im} z_i",
+          "text": "Elemento a elemento; con entrada real, $\\mathrm{im} = 0$."
+        }
+      ],
+      "examples": [],
+      "notes": []
+    },
+    "abs_angle": {
+      "type": "abs_angle",
+      "label": "Módulo y ángulo",
+      "summary": "Forma polar: $|z|$ y $\\angle z$ en radianes.",
+      "ports": [
+        {
+          "id": "z",
+          "kind": "señal (entrada)",
+          "var": "complejo o real, escalar o vector de ancho N",
+          "unit": "la de la señal conectada",
+          "text": "Señal compleja. Una señal real se acepta como $z = x + j0$. Una señal lógica (bool) es error.",
+          "example": "z=vab"
+        },
+        {
+          "id": "abs",
+          "kind": "señal (salida)",
+          "var": "real ≥ 0, ancho N",
+          "unit": "la de z",
+          "text": "Módulo $|z|$.",
+          "example": "abs=vmag"
+        },
+        {
+          "id": "ang",
+          "kind": "señal (salida)",
+          "var": "real, ancho N",
+          "unit": "rad",
+          "text": "Ángulo $\\angle z$, en el rango de $-\\pi$ a $\\pi$.",
+          "example": "ang=theta"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "|z| = \\sqrt{a^2 + b^2}, \\qquad \\angle z = \\operatorname{atan2}(b,\\ a) \\in [-\\pi,\\ \\pi], \\qquad z = a + jb",
+          "text": "Elemento a elemento. El módulo se calcula sin desbordamiento intermedio (hypot). Para $z = 0$ el ángulo vale 0; con entrada real negativa, $\\pi$."
+        }
+      ],
+      "examples": [],
+      "notes": [
+        "El ángulo salta de $+\\pi$ a $-\\pi$ cuando $z$ cruza el semieje real negativo. Para seguir una fase que gira, use un PLL o un integrador con vuelta (wrap)."
+      ]
+    },
+    "absval": {
+      "type": "absval",
+      "label": "Valor absoluto",
+      "summary": "Solo el módulo $|z|$ de una señal compleja.",
+      "ports": [
+        {
+          "id": "u",
+          "kind": "señal (entrada)",
+          "var": "complejo, escalar o vector de ancho N",
+          "unit": "la de la señal conectada",
+          "text": "Señal compleja. Una señal real se rechaza: para el valor absoluto de una real use la Función matemática con fn = abs.",
+          "example": "u=vab"
+        },
+        {
+          "id": "y",
+          "kind": "señal (salida)",
+          "var": "real ≥ 0, ancho N",
+          "unit": "la de u",
+          "text": "Módulo de cada elemento.",
+          "example": "y=vmag"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "y_i = |u_i| = \\sqrt{(\\operatorname{Re} u_i)^2 + (\\operatorname{Im} u_i)^2}",
+          "text": "Mismo cálculo que la Función matemática con fn = abs para entrada compleja."
+        }
+      ],
+      "examples": [],
+      "notes": [
+        "Una entrada real da error al iniciar la simulación: «el valor absoluto de las funciones complejas exige entrada compleja»."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": [
+      "Las señales complejas se guardan como pares [re, im] intercalados y el ancho cuenta elementos complejos. Una señal compleja registrada por una sonda se convierte en dos series, nombre.re y nombre.im (en el posprocesamiento, nombre_re y nombre_im).",
+      "Los bloques que no aceptan complejos (comparador, relé, zona muerta, fuentes e interruptores físicos…) dan error de compilación con entrada compleja: separe antes con «Complejo → real» o «Módulo y ángulo».",
+      "Para convertir un real en complejo con parte imaginaria nula también sirve la Conversión de tipo con to = complex."
+    ]
+  },
+  "seeAlso": [
+    "datatype",
+    "mathfn"
+  ],
+  "todo": []
+}

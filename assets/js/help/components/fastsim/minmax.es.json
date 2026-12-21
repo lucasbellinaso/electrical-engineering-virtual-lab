@@ -1,0 +1,72 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "minmax",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Mínimo / máximo",
+  "summary": "Con $n \\ge 2$ entradas, da el menor (o el mayor) valor entre ellas, elemento a elemento. Con $n = 1$, reduce un vector a su menor (o mayor) elemento.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "señal (entrada)",
+      "var": "real, entero o lógico; escalar o vector (ancho N); no se acepta complejo",
+      "unit": "la de las señales conectadas (todas iguales)",
+      "text": "Entradas comparadas. Con $n \\ge 2$, una entrada escalar vale para todos los elementos de las vectoriales (broadcast).",
+      "example": "u1=ia, u2=ib"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "tipo más general de las entradas (lógico < entero < real); n ≥ 2: ancho de la entrada más ancha; n = 1: escalar",
+      "unit": "la de las entradas",
+      "text": "Mínimo o máximo.",
+      "example": "y=imax"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "n \\ge 2:\\quad y_i = \\min_{k}\\, u_{k,i} \\ \\ \\text{ou} \\ \\ \\max_{k}\\, u_{k,i}",
+      "text": "Elemento a elemento entre las entradas, en cada paso y sin memoria."
+    },
+    {
+      "tex": "n = 1:\\quad y = \\min_{i=1..N} u_i \\ \\ \\text{ou} \\ \\ \\max_{i=1..N} u_i",
+      "text": "Reducción: la salida es escalar, el menor o el mayor elemento del vector $u_1$. Útil, por ejemplo, para el pico de las tres corrientes de fase."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": {
+        "text": "Número de entradas, de 1 a 16. Con 1, el bloque reduce el vector de entrada a un escalar.",
+        "example": "2"
+      },
+      "op": "min (predeterminado) o max."
+    },
+    "equations": [],
+    "notes": [
+      "Un NaN en cualquier entrada hace que la salida sea NaN (comportamiento de min y max de JavaScript).",
+      "Paso directo, sin estado; hereda la tasa de las entradas discretas de la misma tasa.",
+      "Para limitar una señal entre dos valores fijos use `saturation`; `minmax` se usa cuando el límite es otra señal."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Máximo de dos señales",
+      "text": "El máximo de dos portadoras de diente de sierra (1 kHz y 500 Hz).",
+      "code": "C1 = carrier(y=a, f=1e3, min=0, max=1, duty=1)\nC2 = carrier(y=b, f=500, min=0, max=1, duty=1)\nM1 = minmax(u1=a, u2=b, y=m, op='max')\nP1 = probe(u=m, name='m')"
+    },
+    {
+      "title": "Mayor elemento de un vector",
+      "text": "Con n = 1 el bloque reduce [3 −1 7 2] a 7.",
+      "code": "K1 = constant(y=v, value=[3 -1 7 2])\nM1 = minmax(u1=v, y=m, n=1, op='max')\nP1 = probe(u=m, name='m')"
+    }
+  ],
+  "seeAlso": [
+    "saturation",
+    "selector",
+    "mathfn",
+    "compare"
+  ],
+  "todo": []
+}

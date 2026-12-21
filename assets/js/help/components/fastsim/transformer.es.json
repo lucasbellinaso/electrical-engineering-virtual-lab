@@ -1,0 +1,380 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "transformer",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Transformador / inductores acoplados",
+  "summary": "Transformador de 2 a 6 devanados o inductores acoplados. El «Nivel del modelo» elige el modelo (ideal, con magnetización y pérdidas, o inductores acoplados); el menú «Tipo» elige el número de devanados o el tipo antiguo de inductores acoplados.",
+  "selector": {
+    "kind": "param",
+    "key": "level",
+    "note": "Lista «Nivel del modelo» del inspector (parámetro level) (1 ideal, 2 equivalente, 3 inductores acoplados, solo con dos devanados). El menú «Tipo» cambia el número de devanados (2 a 6) o convierte al tipo antiguo de inductores acoplados, conservando los cables."
+  },
+  "ports": [
+    {
+      "id": "p1",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Devanado 1 (primario), terminal con punto. $v_1 = v_{p1} - v_{p2}$; la corriente $i_1$ es positiva entrando por p1.",
+      "example": "p1=a"
+    },
+    {
+      "id": "p2",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Devanado 1, otro terminal.",
+      "example": "p2=0"
+    },
+    {
+      "id": "s1",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Devanado 2 (secundario), terminal con punto. $v_2 = v_{s1} - v_{s2}$; $i_2$ positiva entrando por s1.",
+      "example": "s1=b"
+    },
+    {
+      "id": "s2",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Devanado 2, otro terminal. El transformador no conecta galvánicamente los lados: el secundario necesita su propia referencia (tierra o una conexión al primario).",
+      "example": "s2=0"
+    }
+  ],
+  "variations": {
+    "3": {
+      "type": "transformer3",
+      "label": "3 devanados",
+      "summary": "Transformador de 3 devanados: 1 primario a la izquierda y 2 secundarios a la derecha. Tiene los niveles 1 (ideal) y 2 (magnetización, dispersión y pérdidas), con las ecuaciones anteriores para $N = 3$; n1, r1, ll1, n2, r2, ll2, lm, rpar y level están en los parámetros comunes.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w3a, w3b",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Dos terminales por devanado $k$: `wka` (con punto) y `wkb`. Devanados 1 a 1 a la izquierda, los demás a la derecha.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Espiras del devanado 3 (niveles 1 y 2); solo importa la relación con n1. Mayor que 0.",
+        "r3": "Resistencia serie del devanado 3 (nivel 2), en Ω; ≥ 0.",
+        "ll3": "Inductancia de dispersión del devanado 3 (nivel 2), en H; ≥ 0."
+      },
+      "equations": [
+        {
+          "tex": "\\frac{v_1}{n_1} = \\frac{v_2}{n_2} = \\cdots = \\frac{v_N}{n_N}, \\qquad \\sum_{k=1}^{N} n_k\\, i_k = 0",
+          "text": "$v_k$ es la tensión del devanado $k$ (terminal con punto menos el otro) y $i_k$ la corriente que entra por el terminal con punto. Solo importa la relación de espiras. No hay estados: la potencia que entra sale en el mismo instante."
+        },
+        {
+          "tex": "v_k = r_k\\, i_k + \\ell_k\\,\\frac{di_k}{dt} + e_k, \\qquad e_k = \\frac{n_k}{n_1}\\, e_1",
+          "text": "Cada devanado tiene resistencia serie $r_k$ y dispersión $\\ell_k$ (parámetros r y ll) antes del transformador ideal; $e_k$ es la tensión inducida."
+        },
+        {
+          "tex": "e_1 = L_m\\,\\frac{di_m}{dt}, \\qquad i_c = \\frac{e_1}{r_{par}}, \\qquad n_1\\,(i_1 - i_m - i_c) + \\sum_{k=2}^{N} n_k\\, i_k = 0",
+          "text": "Rama de magnetización $L_m$ (lm) en paralelo con la resistencia de pérdidas en el núcleo $r_{par}$, conectada al devanado 1 después de $r_1$ y $\\ell_1$ (referido al devanado 1). $L_m = 0$ quita la magnetización; $r_{par} = 0$ quita las pérdidas. Todas las corrientes de inductancia comienzan en cero."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Tres devanados ideales",
+          "text": "Primario de 100 V de pico y dos secundarios con relaciones 1:0.5 y 1:0.25 (50 V y 25 V de pico).",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=60)\nT1 = transformer3(w1a=a, w1b=0, w2a=b, w2b=0, w3a=c, w3b=0, level='ideal', n1=1, n2=0.5, n3=0.25)\nR2 = resistor(p=b, n=0, R=10, measure='v')\nR3 = resistor(p=c, n=0, R=10, measure='v')"
+        }
+      ],
+      "notes": [
+        "No tiene el nivel 3 (inductores acoplados): solo existe con dos devanados."
+      ]
+    },
+    "4": {
+      "type": "transformer4",
+      "label": "4 devanados",
+      "summary": "Transformador de 4 devanados: 2 primarios a la izquierda y 2 secundarios a la derecha. Tiene los niveles 1 (ideal) y 2 (magnetización, dispersión y pérdidas), con las ecuaciones anteriores para $N = 4$; n1, r1, ll1, n2, r2, ll2, lm, rpar y level están en los parámetros comunes.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w4a, w4b",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Dos terminales por devanado $k$: `wka` (con punto) y `wkb`. Devanados 1 a 2 a la izquierda, los demás a la derecha.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Espiras del devanado 3 (niveles 1 y 2); solo importa la relación con n1. Mayor que 0.",
+        "r3": "Resistencia serie del devanado 3 (nivel 2), en Ω; ≥ 0.",
+        "ll3": "Inductancia de dispersión del devanado 3 (nivel 2), en H; ≥ 0.",
+        "n4": "Espiras del devanado 4 (niveles 1 y 2); solo importa la relación con n1. Mayor que 0.",
+        "r4": "Resistencia serie del devanado 4 (nivel 2), en Ω; ≥ 0.",
+        "ll4": "Inductancia de dispersión del devanado 4 (nivel 2), en H; ≥ 0."
+      },
+      "notes": []
+    },
+    "5": {
+      "type": "transformer5",
+      "label": "5 devanados",
+      "summary": "Transformador de 5 devanados: 2 primarios a la izquierda y 3 secundarios a la derecha. Tiene los niveles 1 (ideal) y 2 (magnetización, dispersión y pérdidas), con las ecuaciones anteriores para $N = 5$; n1, r1, ll1, n2, r2, ll2, lm, rpar y level están en los parámetros comunes.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w5a, w5b",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Dos terminales por devanado $k$: `wka` (con punto) y `wkb`. Devanados 1 a 2 a la izquierda, los demás a la derecha.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Espiras del devanado 3 (niveles 1 y 2); solo importa la relación con n1. Mayor que 0.",
+        "r3": "Resistencia serie del devanado 3 (nivel 2), en Ω; ≥ 0.",
+        "ll3": "Inductancia de dispersión del devanado 3 (nivel 2), en H; ≥ 0.",
+        "n4": "Espiras del devanado 4 (niveles 1 y 2); solo importa la relación con n1. Mayor que 0.",
+        "r4": "Resistencia serie del devanado 4 (nivel 2), en Ω; ≥ 0.",
+        "ll4": "Inductancia de dispersión del devanado 4 (nivel 2), en H; ≥ 0.",
+        "n5": "Espiras del devanado 5 (niveles 1 y 2); solo importa la relación con n1. Mayor que 0.",
+        "r5": "Resistencia serie del devanado 5 (nivel 2), en Ω; ≥ 0.",
+        "ll5": "Inductancia de dispersión del devanado 5 (nivel 2), en H; ≥ 0."
+      },
+      "notes": []
+    },
+    "6": {
+      "type": "transformer6",
+      "label": "6 devanados",
+      "summary": "Transformador de 6 devanados: 3 primarios a la izquierda y 3 secundarios a la derecha. Tiene los niveles 1 (ideal) y 2 (magnetización, dispersión y pérdidas), con las ecuaciones anteriores para $N = 6$; n1, r1, ll1, n2, r2, ll2, lm, rpar y level están en los parámetros comunes.",
+      "ports": [
+        {
+          "id": "w1a, w1b, …, w6a, w6b",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Dos terminales por devanado $k$: `wka` (con punto) y `wkb`. Devanados 1 a 3 a la izquierda, los demás a la derecha.",
+          "example": "w1a=a, w1b=0"
+        }
+      ],
+      "params": {
+        "n3": "Espiras del devanado 3 (niveles 1 y 2); solo importa la relación con n1. Mayor que 0.",
+        "r3": "Resistencia serie del devanado 3 (nivel 2), en Ω; ≥ 0.",
+        "ll3": "Inductancia de dispersión del devanado 3 (nivel 2), en H; ≥ 0.",
+        "n4": "Espiras del devanado 4 (niveles 1 y 2); solo importa la relación con n1. Mayor que 0.",
+        "r4": "Resistencia serie del devanado 4 (nivel 2), en Ω; ≥ 0.",
+        "ll4": "Inductancia de dispersión del devanado 4 (nivel 2), en H; ≥ 0.",
+        "n5": "Espiras del devanado 5 (niveles 1 y 2); solo importa la relación con n1. Mayor que 0.",
+        "r5": "Resistencia serie del devanado 5 (nivel 2), en Ω; ≥ 0.",
+        "ll5": "Inductancia de dispersión del devanado 5 (nivel 2), en H; ≥ 0.",
+        "n6": "Espiras del devanado 6 (niveles 1 y 2); solo importa la relación con n1. Mayor que 0.",
+        "r6": "Resistencia serie del devanado 6 (nivel 2), en Ω; ≥ 0.",
+        "ll6": "Inductancia de dispersión del devanado 6 (nivel 2), en H; ≥ 0."
+      },
+      "notes": []
+    },
+    "ideal": {
+      "type": "transformer",
+      "label": "1 — Ideal: relación de transformación",
+      "summary": "Solo la relación de espiras, sin estados, sin pérdidas y sin magnetización. Los campos de los demás niveles quedan ocultos y se ignoran.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\frac{v_1}{n_1} = \\frac{v_2}{n_2} = \\cdots = \\frac{v_N}{n_N}, \\qquad \\sum_{k=1}^{N} n_k\\, i_k = 0",
+          "text": "$v_k$ es la tensión del devanado $k$ (terminal con punto menos el otro) y $i_k$ la corriente que entra por el terminal con punto. Solo importa la relación de espiras. No hay estados: la potencia que entra sale en el mismo instante."
+        },
+        {
+          "tex": "v_1 = \\frac{n_1}{n_k}\\, v_k, \\qquad k = 2, \\dots, N",
+          "text": "Cómo lo construye el motor: un elemento de transformador ideal (XF) conecta el devanado 1 con cada devanado $k \\ge 2$, con relación $n_1/n_k$. Son solo líneas de restricción en la matriz nodal."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Reductor 2:1",
+          "text": "Con n1 = 2 y n2 = 1, 100 V de pico en el primario dan 50 V de pico en el secundario y 5 A de pico en la resistencia de 10 Ω.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=50)\nT1 = transformer(p1=a, p2=0, s1=b, s2=0, level='ideal', n1=2, n2=1)\nR1 = resistor(p=b, n=0, R=10, measure='vi')"
+        }
+      ],
+      "notes": [
+        "En vacío la corriente del primario es cero (no hay corriente de magnetización).",
+        "Fuentes de tensión ideales en ambos lados forman un lazo de fuentes y dejan la red singular (FASTSIM_SINGULAR): ponga una impedancia en serie o use el nivel 2 con r o ll > 0."
+      ]
+    },
+    "equivalent": {
+      "type": "transformer",
+      "label": "2 — Magnetización, dispersión y pérdidas",
+      "summary": "Transformador ideal con resistencia y dispersión en serie en cada devanado y rama de magnetización $L_m \\parallel r_{par}$ referida al devanado 1. Es el nivel predeterminado.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "v_k = r_k\\, i_k + \\ell_k\\,\\frac{di_k}{dt} + e_k, \\qquad e_k = \\frac{n_k}{n_1}\\, e_1",
+          "text": "Cada devanado tiene resistencia serie $r_k$ y dispersión $\\ell_k$ (parámetros r y ll) antes del transformador ideal; $e_k$ es la tensión inducida."
+        },
+        {
+          "tex": "e_1 = L_m\\,\\frac{di_m}{dt}, \\qquad i_c = \\frac{e_1}{r_{par}}, \\qquad n_1\\,(i_1 - i_m - i_c) + \\sum_{k=2}^{N} n_k\\, i_k = 0",
+          "text": "Rama de magnetización $L_m$ (lm) en paralelo con la resistencia de pérdidas en el núcleo $r_{par}$, conectada al devanado 1 después de $r_1$ y $\\ell_1$ (referido al devanado 1). $L_m = 0$ quita la magnetización; $r_{par} = 0$ quita las pérdidas. Todas las corrientes de inductancia comienzan en cero."
+        },
+        {
+          "tex": "\\ell_k > 0 \\;\\Rightarrow\\; \\ell_k \\parallel 1\\ \\text{G}\\Omega",
+          "text": "Cada dispersión positiva recibe una resistencia paralela numérica de 1 GΩ, para regularizar cortes de inductores (por ejemplo, neutro de Y flotante con diodos bloqueados). Es una fuga explícita y pequeña; con $\\ell_k = 0$ no se añade nada."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Con magnetización y pérdidas",
+          "text": "Mismo reductor 2:1, ahora con Lm = 10 H, 0.1 Ω y 1 mH de dispersión en cada lado, y pérdidas en el núcleo de 100 kΩ.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=50)\nT1 = transformer(p1=a, p2=0, s1=b, s2=0, level='equivalent', n1=2, n2=1, r1=0.1, r2=0.1, ll1=1e-3, ll2=1e-3, lm=10, rpar=1e5)\nR1 = resistor(p=b, n=0, R=10, measure='vi')"
+        }
+      ],
+      "notes": [
+        "Espiras > 0; lm, rpar, r y ll ≥ 0; si no, la compilación se detiene con error.",
+        "Un rpar positivo por debajo de 1 kΩ genera una advertencia (puede cortocircuitar el devanado); el valor escrito se mantiene, nunca se corrige.",
+        "Sin saturación, sin histéresis y sin pérdidas que dependan de la frecuencia."
+      ]
+    },
+    "coupled": {
+      "type": "transformer",
+      "label": "3 — Inductores acoplados (dos devanados)",
+      "summary": "Dos inductores acoplados descritos por $L_1$, $L_2$ y el factor de acoplamiento $k$, con resistencias en serie $r_1$ y $r_2$. Solo existe en el transformador de dos devanados.",
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\begin{bmatrix} v_1 \\\\ v_2 \\end{bmatrix} = \\begin{bmatrix} r_1 & 0 \\\\ 0 & r_2 \\end{bmatrix} \\begin{bmatrix} i_1 \\\\ i_2 \\end{bmatrix} + \\begin{bmatrix} L_1 & M \\\\ M & L_2 \\end{bmatrix} \\frac{d}{dt} \\begin{bmatrix} i_1 \\\\ i_2 \\end{bmatrix}, \\qquad M = k\\sqrt{L_1 L_2}",
+          "text": "Para $k < 1$: dos inductores con mutua; el motor usa $\\frac{di}{dt} = \\mathcal{L}^{-1}(v - r\\,i)$ con la matriz de inductancias $\\mathcal{L}$. Las corrientes entran por los terminales con punto (p1 y s1) y empiezan en cero."
+        },
+        {
+          "tex": "k = 1: \\quad e_2 = \\sqrt{\\frac{L_2}{L_1}}\\; e_1, \\qquad e_1 = L_1\\,\\frac{di_m}{dt}, \\qquad i_1 - i_m + \\sqrt{\\frac{L_2}{L_1}}\\; i_2 = 0, \\qquad e_j = v_j - r_j\\, i_j",
+          "text": "Con acoplamiento perfecto la matriz $\\mathcal{L}$ es singular; el motor usa la equivalencia exacta: transformador ideal de relación $\\sqrt{L_1/L_2}$ con magnetización $L_1$ en el primario."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Acoplamiento fuerte",
+          "text": "$L_1 = 0{,}1$ H, $L_2 = 0{,}025$ H y $k = 0{,}99$: relación de tensiones cercana a $\\sqrt{L_2/L_1} = 0{,}5$.",
+          "code": "V1 = vsine(p=a, n=0, Vpk=100, f=50)\nT1 = transformer(p1=a, p2=0, s1=b, s2=0, level='coupled', L1=0.1, L2=0.025, k=0.99, mut=0.0495, r1=0.1, r2=0.05)\nR1 = resistor(p=b, n=0, R=10, measure='v')"
+        }
+      ],
+      "notes": [
+        "Exige L1 > 0, L2 > 0 y 0 ≤ k ≤ 1 (un k negativo se rechaza aquí; para invertir la polaridad, intercambie los cables de un devanado).",
+        "n, ll, lm y rpar no valen en este nivel."
+      ]
+    },
+    "cinductor": {
+      "type": "cinductor",
+      "label": "Inductores acoplados (tipo antiguo)",
+      "summary": "Tipo antiguo de dos inductores acoplados (opción «Inductores acoplados» del menú Tipo), mantenido para archivos que ya lo usan. Se diferencia del nivel 3: acepta corrientes iniciales y $k$ negativo, tiene $r_{par}$ en cada bobina y no tiene resistencia en serie.",
+      "ports": [
+        {
+          "id": "a1, b1",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Bobina 1: a1 es el terminal con punto; $v_1 = v_{a1} - v_{b1}$ y $i_1$ entran por a1.",
+          "example": "a1=a, b1=0"
+        },
+        {
+          "id": "a2, b2",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Bobina 2, misma convención.",
+          "example": "a2=b, b2=0"
+        }
+      ],
+      "params": {
+        "L1": {
+          "text": "Autoinductancia de la bobina 1. Mayor que 0.",
+          "example": "1e-3"
+        },
+        "L2": {
+          "text": "Autoinductancia de la bobina 2. Mayor que 0.",
+          "example": "4e-3"
+        },
+        "k": {
+          "text": "Factor de acoplamiento, $|k| < 1$ (el valor 1 se rechaza; un k negativo invierte el sentido del acoplamiento).",
+          "example": "0.95"
+        },
+        "i1": "Condición inicial: corriente $i_{L1}$ de la bobina 1 en el instante 0.",
+        "i2": "Condición inicial: corriente $i_{L2}$ de la bobina 2 en el instante 0.",
+        "rpar": "Resistencia en paralelo con cada bobina (la misma en ambas); 0 = sin resistencia. Regularización numérica, no la resistencia del alambre."
+      },
+      "equations": [
+        {
+          "tex": "v_1 = L_1\\,\\frac{di_{L1}}{dt} + M\\,\\frac{di_{L2}}{dt}, \\qquad v_2 = M\\,\\frac{di_{L1}}{dt} + L_2\\,\\frac{di_{L2}}{dt}, \\qquad M = k\\sqrt{L_1 L_2}",
+          "text": "$i_{Lj}(0) = i_j$. Con $r_{par} > 0$, la corriente en los terminales es $i_j = i_{Lj} + v_j/r_{par}$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Dos inductores acoplados",
+          "code": "V1 = vsine(p=a, n=0, Vpk=10, f=1000)\nK1 = cinductor(a1=a, b1=0, a2=b, b2=0, L1=1e-3, L2=4e-3, k=0.95)\nR1 = resistor(p=b, n=0, R=100, measure='v')"
+        }
+      ],
+      "notes": [
+        "Para modelos nuevos, prefiera el transformador de nivel 3, que tiene resistencias en serie."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "level": "Nivel del modelo (en el inspector, la lista «Nivel del modelo» en la parte superior del formulario): 1 ideal, 2 con magnetización, dispersión y pérdidas (predeterminado), o 3 inductores acoplados (solo con dos devanados). Los campos que no valen en el nivel elegido quedan ocultos y se ignoran.",
+      "n1": {
+        "text": "Espiras del devanado 1 (niveles 1 y 2). Solo importan las razones n1 : n2 : … ; mayor que 0.",
+        "example": "2"
+      },
+      "n2": {
+        "text": "Espiras del devanado 2 (niveles 1 y 2); mayor que 0.",
+        "example": "1"
+      },
+      "r1": {
+        "text": "Resistencia en serie del devanado 1 (niveles 2 y 3), en Ω; ≥ 0.",
+        "example": "0.1"
+      },
+      "r2": {
+        "text": "Resistencia en serie del devanado 2 (niveles 2 y 3), en Ω; ≥ 0.",
+        "example": "0.1"
+      },
+      "ll1": {
+        "text": "Inductancia de dispersión del devanado 1 (nivel 2); ≥ 0. 0 = sin dispersión.",
+        "example": "1e-3"
+      },
+      "ll2": {
+        "text": "Inductancia de dispersión del devanado 2 (nivel 2); ≥ 0.",
+        "example": "1e-3"
+      },
+      "lm": {
+        "text": "Inductancia de magnetización (nivel 2), referida al devanado 1 y conectada después de r1 y ll1. 0 desactiva la magnetización.",
+        "example": "10"
+      },
+      "rpar": {
+        "text": "Resistencia de pérdidas en el núcleo (nivel 2), en paralelo con lm; 0 la desactiva. No es la resistencia del alambre: use un valor alto (el predeterminado es 100 MΩ).",
+        "example": "1e5"
+      },
+      "L1": {
+        "text": "Nivel 3: autoinductancia del devanado 1 (primario, p1–p2). Mayor que 0.",
+        "example": "0.1"
+      },
+      "L2": {
+        "text": "Nivel 3: autoinductancia del devanado 2 (secundario, s1–s2). Mayor que 0.",
+        "example": "0.025"
+      },
+      "k": {
+        "text": "Nivel 3: factor de acoplamiento, $0 \\le k \\le 1$. Es el valor que el motor usa para calcular $M$.",
+        "example": "0.99"
+      },
+      "mut": "Nivel 3: inductancia mutua $M = k\\sqrt{L_1 L_2}$, solo para consulta y edición: el inspector recalcula mut al editar L1, L2 o k, y recalcula k al editar mut, cuando los campos son números. Con expresiones no hay recálculo, y el motor siempre usa k."
+    },
+    "notes": [
+      "Convención de puntos: en todo devanado, el primer terminal (p1, s1, wka, a1, a2) es el marcado con punto, y la corriente es positiva al entrar por él.",
+      "El acoplamiento magnético no da referencia de potencial: cada lado aislado necesita una tierra; si no, la simulación se detiene con FASTSIM_MISSING_REFERENCE.",
+      "El transformador no tiene la opción de medida (measure): use un voltímetro, un amperímetro o la medida de los componentes conectados a él.",
+      "El antiguo parámetro ideal (auto/true/false) fue sustituido por level; un archivo con ideal=true o ideal=false se rechaza, con la indicación de elegir el nivel."
+    ]
+  },
+  "seeAlso": [
+    "transformer3ph",
+    "inductor",
+    "vsine"
+  ],
+  "todo": [
+    "Comprobar en el navegador que la lista de variaciones (niveles y número de devanados en la misma página) sea clara para el estudiante."
+  ]
+}

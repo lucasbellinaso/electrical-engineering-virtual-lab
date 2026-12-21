@@ -1,0 +1,143 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "pwm",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "PWM (comparación con portadora)",
+  "summary": "Modulador por ancho de pulso: compara cada señal moduladora con una portadora (externa por el pin c, o interna triangular o diente de sierra) y genera un par complementario de comandos por canal, con tiempo muerto o tiempo vivo opcional. De 1 a 3 canales con la misma portadora.",
+  "ports": [
+    {
+      "id": "m",
+      "kind": "señal (entrada)",
+      "var": "real escalar o vector (ancho N)",
+      "unit": "la de la portadora",
+      "text": "Moduladora del canal 1, en la escala de la portadora: con portadora de −1 a 1, $m = 0$ da 50 % de ciclo de trabajo; con portadora de 0 a 1, $m$ es el propio ciclo de trabajo. Un vector genera N pares de salidas, elemento a elemento.",
+      "example": "m=ma"
+    },
+    {
+      "id": "m2, m3",
+      "kind": "señal (entrada)",
+      "var": "real escalar o vector",
+      "unit": "la de la portadora",
+      "text": "Moduladoras de los canales 2 y 3. Aparecen con «Número de entradas» = 2 o 3.",
+      "example": "m2=mb, m3=mc"
+    },
+    {
+      "id": "c",
+      "kind": "señal (entrada)",
+      "var": "real escalar (o vector del ancho de m)",
+      "unit": "la de la moduladora",
+      "text": "Portadora externa. Solo existe con «Portadora» = Externa (predeterminado); en el símbolo tiene una pequeña onda triangular al lado. Sirve cualquier señal, por ejemplo la salida del bloque «Señal portadora».",
+      "example": "c=car"
+    },
+    {
+      "id": "g",
+      "kind": "señal (salida)",
+      "var": "lógico 0/1 (bool), ancho de la moduladora",
+      "unit": "adimensional",
+      "text": "Comando del interruptor superior del canal 1: 1 cuando $m > c$, después del tiempo muerto o vivo.",
+      "example": "g=ga"
+    },
+    {
+      "id": "gn",
+      "kind": "señal (salida)",
+      "var": "lógico 0/1 (bool), ancho de la moduladora",
+      "unit": "adimensional",
+      "text": "Comando complementario (interruptor inferior) del canal 1: 1 cuando $m \\le c$, después del tiempo muerto o vivo.",
+      "example": "gn=ga_n"
+    },
+    {
+      "id": "g2, g2n, g3, g3n",
+      "kind": "señal (salida)",
+      "var": "lógico 0/1 (bool)",
+      "unit": "adimensional",
+      "text": "Pares de comandos de los canales 2 y 3, con la misma regla de g y gn. Aparecen con «Número de entradas» = 2 o 3.",
+      "example": "g2=gb, g2n=gb_n"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": {
+        "text": "Número de canales, de 1 a 3. Cada canal tiene su moduladora (m, m2, m3) y su par de salidas (g/gn, g2/g2n, g3/g3n); todos usan la misma portadora y el mismo tiempo muerto o vivo. Use 3 en un inversor trifásico.",
+        "example": "3"
+      },
+      "carrier": "Externa: la portadora entra por el pin c. Triangular: portadora interna simétrica que, con fase 0, está en el mínimo en $t = 0$ y en el máximo a medio período (PWM centrado). Diente de sierra: rampa creciente del mínimo al máximo y vuelta instantánea al mínimo al final de cada período (PWM con flanco de subida fijo al inicio del período).",
+      "f": {
+        "text": "Frecuencia de la portadora interna, que es la frecuencia de conmutación.",
+        "example": "20e3"
+      },
+      "min": {
+        "text": "Valor mínimo (valle) de la portadora interna, en la unidad de la moduladora. Con 0 y 1 la moduladora es el propio ciclo de trabajo.",
+        "example": "0"
+      },
+      "max": {
+        "text": "Valor máximo (pico) de la portadora interna.",
+        "example": "1"
+      },
+      "phase": {
+        "text": "Desfase de la portadora interna, en grados de un período (360° = un período). Un valor positivo adelanta la portadora. Útil para intercalar convertidores.",
+        "example": "180"
+      },
+      "timingMode": "Tiempo muerto (fuente de tensión, predeterminado): al cambiar el comando, el lado que se apaga cae de inmediato y el que se enciende sube solo después de «Tiempo»; en el intervalo $g = g_n = 0$ (nunca ambos interruptores del brazo encendidos). Tiempo vivo (fuente de corriente): el lado que se enciende sube de inmediato y el que se apaga espera; en el intervalo $g = g_n = 1$ (nunca ambos apagados).",
+      "deadTime": {
+        "text": "Duración del intervalo de tiempo muerto o vivo, en segundos: escalar finito y ≥ 0, número o expresión. 0 da comandos complementarios ideales, sin intervalo.",
+        "example": "1e-6"
+      }
+    },
+    "equations": [
+      {
+        "tex": "\\sigma(t) = \\begin{cases} 1, & m(t) > c(t) \\\\ 0, & m(t) \\le c(t) \\end{cases}",
+        "text": "Comando bruto de cada canal (y de cada elemento, si la moduladora es un vector), antes del tiempo muerto o vivo. En la igualdad $m = c$ el comando es 0."
+      },
+      {
+        "tex": "x = \\operatorname{frac}\\!\\left(f\\,t + \\frac{\\varphi}{360}\\right), \\qquad c = c_{min} + (c_{max} - c_{min}) \\begin{cases} 2x, & x < \\tfrac12 \\ (\\text{triangular}) \\\\ 2(1 - x), & x \\ge \\tfrac12 \\ (\\text{triangular}) \\\\ x, & \\text{dente de serra} \\end{cases}",
+        "text": "Portadora interna: $x \\in [0, 1)$ es la fracción del período, $f$ la frecuencia, $\\varphi$ la fase en grados, $c_{min}$ y $c_{max}$ los parámetros min y max."
+      },
+      {
+        "tex": "D = \\frac{m - c_{min}}{c_{max} - c_{min}}, \\qquad 0 \\le D \\le 1",
+        "text": "Ciclo de trabajo de $g$ (fracción del período con $m > c$) para moduladora constante, con portadora triangular o diente de sierra. Fuera de $[c_{min}, c_{max}]$ el PWM satura en 0 % o 100 %. Con tiempo muerto, cada salida pierde $t_d$ por período (su flanco de subida se retrasa), es decir, $t_d\\,f$ de ciclo de trabajo."
+      },
+      {
+        "tex": "g(t) = \\begin{cases} \\sigma(t), & t - t_c \\ge t_d \\\\ 0 \\ (\\text{morto}) \\ \\text{ou} \\ 1 \\ (\\text{vivo}), & t - t_c < t_d \\end{cases} \\qquad g_n(t) = \\begin{cases} 1 - \\sigma(t), & t - t_c \\ge t_d \\\\ 0 \\ (\\text{morto}) \\ \\text{ou} \\ 1 \\ (\\text{vivo}), & t - t_c < t_d \\end{cases}",
+        "text": "Tiempo muerto o vivo de cada par: $t_c$ es el instante del último cambio de $\\sigma$ y $t_d$ el parámetro «Tiempo». En modo muerto el flanco de subida de cada salida se retrasa $t_d$; en modo vivo, el de bajada. Es la misma lógica del bloque «Tiempo muerto / solapamiento»."
+      },
+      {
+        "tex": "\\tau^{*} = \\tau_j + (\\tau_{j+1} - \\tau_j)\\,\\frac{d_j}{d_j - d_{j+1}}, \\qquad d = m - c, \\qquad \\tau_j \\le \\tau^{*} \\le \\tau_{j+1}",
+        "text": "Con eventos de conmutación (`switchingEvents`), el cruce entre moduladora y portadora se localiza dentro del paso por interpolación lineal de $d$. La portadora interna informa sus picos, valles y saltos como muestras extra, de modo que la recta nunca atraviesa un vértice; en el salto del diente de sierra se muestrean ambos lados. El fin del tiempo muerto puede caer en otro paso. Las muestras internas del paso provienen de la evaluación anticipada de los bloques sin estado que alimentan el bloque (fuentes, portadora, ganancia, suma, saturación, mux…); las señales de integradores y funciones de transferencia se extrapolan linealmente; las señales de bloques muestreados (script con Ts, zoh, dtf), de relé, holgura, limitador de tasa y de sensores quedan constantes en el paso."
+      }
+    ],
+    "notes": [
+      "Sin eventos de conmutación, los flancos caen solo en la rejilla de dt: cada flanco se cuantiza en $\\Delta t$ (resolución del ciclo de trabajo del orden de $\\Delta t \\cdot f$). Use dt alrededor de 1/(100·f) o menor, o conecte «Eventos de fuentes, PWM y relojes» al reloj para localizar los flancos dentro del paso con un dt mayor.",
+      "Sin eventos, el tiempo muerto también se cuenta en la rejilla: el retraso efectivo es $t_d$ redondeado hacia arriba a un múltiplo de dt.",
+      "Una inversión del comando antes del fin del intervalo cancela el flanco pendiente y reinicia la cuenta: en modo muerto, un pulso más corto que $t_d$ no aparece en ninguna salida. En caso de empate, gana el nuevo flanco.",
+      "Al inicio de la simulación el comando presente se considera ya establecido: no hay tiempo muerto en $t = 0$.",
+      "Con eventos y «resolución automática» (`autoEventQuant`), el motor elige dt/64, dt/128 o dt/256 para tener 16 divisiones en el menor tiempo muerto positivo de los bloques pwm y deadtime.",
+      "La moduladora proveniente de un bloque muestreado (script con Ts, zoh, control discreto) se mantiene entre muestras: el PWM es el D/A del control digital y no genera la advertencia de ZOH implícito.",
+      "Con portadora interna o más de un canal, el bloque se compila como una portadora `<id>_car` y un comparador por canal (`<id>`, `<id>_p2`, `<id>_p3`); estos nombres pueden aparecer en mensajes.",
+      "Las salidas son de tipo bool (0/1) y cambian la compuerta de los interruptores; el retardo tdOn/tdOff del interruptor, si lo hay, sigue contándose en pasos."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Medio puente con portadora triangular",
+      "text": "Moduladora senoidal de 60 Hz con índice 0.8, portadora interna de 10 kHz y 1 µs de tiempo muerto comandando los dos interruptores de un brazo.",
+      "code": "V1 = vdc(p=dc, n=0, V=400)\nM1 = sine(y=m, amp=0.8, f=60)\nPWM1 = pwm(m=m, g=ga, gn=gb, carrier='triangle', f=10e3, deadTime=1e-6)\nSW1 = switch(p=dc, n=x, g=ga)\nSW2 = switch(p=x, n=0, g=gb)\nR1 = resistor(p=x, n=y, R=10)\nL1 = inductor(p=y, n=0, L=5e-3)"
+    },
+    {
+      "title": "Tres canales con la misma portadora",
+      "text": "Moduladoras trifásicas desfasadas 120°; seis comandos para un inversor trifásico de dos niveles.",
+      "code": "A = sine(y=ma, amp=0.8, f=60)\nB = sine(y=mb, amp=0.8, f=60, phase=-120)\nC = sine(y=mc, amp=0.8, f=60, phase=120)\nPWM1 = pwm(m=ma, m2=mb, m3=mc, g=ga, gn=gan, g2=gb, g2n=gbn, g3=gc, g3n=gcn, n=3, carrier='triangle', f=5e3)"
+    }
+  ],
+  "seeAlso": [
+    "compare",
+    "deadtime",
+    "carrier",
+    "switch",
+    "igbt",
+    "mosfet"
+  ],
+  "todo": []
+}

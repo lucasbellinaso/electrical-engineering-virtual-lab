@@ -122,9 +122,9 @@
         "Os sinais são casados pelo nome. Se você renomear uma sonda entre as execuções, a aba diz «As execuções não têm sinais em comum».",
         "O erro é sempre `atual − referência`. Para inverter o papel, salve a execução atual e escolha a outra como referência.",
         "Passos de tempo diferentes não atrapalham: a referência é interpolada nos instantes da atual. Mas um evento rápido (uma borda de chaveamento) que a referência amostrou em outro instante gera um pico de erro estreito no erro máximo; o erro RMS é menos sensível a isso.",
-        "No Fast Sim as curvas tracejadas das execuções salvas aparecem só nas figuras da aba Comparar; o painel Figuras continua mostrando só a execução atual.",
+        "No FastSim as curvas tracejadas das execuções salvas aparecem só nas figuras da aba Comparar; o painel Figuras continua mostrando só a execução atual.",
         "Gráficos que não são de sinais gravados (por exemplo um plot x–y do script post) não são repetidos para as execuções salvas.",
-        "Por enquanto a comparação existe só no Fast Sim; a lista de métricas não tem sobressinal nem tempo de acomodação."
+        "Por enquanto a comparação existe só no FastSim; a lista de métricas não tem sobressinal nem tempo de acomodação."
       ]
     }
   ],

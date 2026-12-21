@@ -4,6 +4,7 @@ let catalog = [], categories = [], people = [], category = '';
 const $ = s => document.querySelector(s);
 import {escapeHtml as escape} from './util.js?v=1.1.183';
 import {parsePeople, displayName} from './contributors.js';
+import {categoryIds, matchesCategory, featuredSlides} from './catalog.js';
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 /** "Autor: Prof. Dr. Nome" ou "Autores: …", com os títulos de data/people.json. */
 function authorsLine(s) {
@@ -12,6 +13,7 @@ function authorsLine(s) {
   return `<p class="card-authors">${t(names.length > 1 ? 'cardAuthors' : 'cardAuthor')}: ${names.map((n) => escape(displayName(n, people, t))).join(' · ')}</p>`;
 }
 function categoryName(id) { return localized(categories.find(c => c.id === id)?.name) || id; }
+function categoryNames(entry) { return categoryIds(entry).map(categoryName).join(' · '); }
 function safePath(path) { if (!path || path.includes('..') || /^(?:[a-z]+:|\/|\\)/i.test(path)) return ''; return new URL(path, siteRoot).href; }
 function categoryIcon(id) {
   const key = id || 'all';
@@ -20,27 +22,27 @@ function categoryIcon(id) {
 }
 function renderCategories() {
   const options = [{id:'',name:t('allFields')},...categories];
-  $('#categories').innerHTML = options.map(c => `<button class="category ${category === c.id ? 'selected':''}" data-category="${escape(c.id)}" aria-pressed="${category === c.id}"><span class="category-icon" aria-hidden="true">${categoryIcon(c.id)}</span><span>${escape(localized(c.name))}</span><span class="category-count">${formatNumber(catalog.filter(s => !c.id || s.category === c.id).length)}</span></button>`).join('');
+  $('#categories').innerHTML = options.map(c => `<button class="category ${category === c.id ? 'selected':''}" data-category="${escape(c.id)}" aria-pressed="${category === c.id}"><span class="category-icon" aria-hidden="true">${categoryIcon(c.id)}</span><span>${escape(localized(c.name))}</span><span class="category-count">${formatNumber(catalog.filter(s => matchesCategory(s, c.id)).length)}</span></button>`).join('');
   $('#categories').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { category = b.dataset.category; render(); }));
 }
 // Todo aplicativo aberto pela página principal abre em nova aba (pedido do autor, 19/12/2026): a página principal fica aberta.
 function card(s) {
   const available = s.status === 'available' && safePath(s.path);
-  return `<article class="sim-card ${available ? '':'is-planned'}"><div class="card-art"><img src="${safePath(s.thumbnail)}" alt="" loading="lazy" width="480" height="230"><span class="status ${available ? 'available':''}">${available ? '<span class="live-dot"></span>':''}${t(s.status)}</span></div><div class="card-body"><div class="card-category">${escape(categoryName(s.category))}</div><h3>${escape(localized(s.title))}</h3><p>${escape(localized(s.description))}</p>${authorsLine(s)}<div class="card-tags"><span>▥ ${t(s.difficulty)}</span><span>${s.languages.length ? s.languages.map(languageLabel).join(' / ') : t('notDefined')}</span></div><div class="card-footer">${available ? `<a class="open-link" href="${safePath(s.path)}" target="_blank" rel="noopener">${t('openSimulator')} <span aria-hidden="true">↗</span></a>` : `<span class="planned-label">${t('awaitingFiles')}</span>`}<span class="validation" title="${escape(t('experimentalHelp'))}">${t(s.validation[0] || 'noValidation')}</span></div>${available && !s.languages.includes(language) ? `<p class="language-note">${escape(languageAvailability(s.languages))}</p>` : ''}</div></article>`;
+  return `<article class="sim-card ${available ? '':'is-planned'}"><div class="card-art"><img src="${safePath(s.thumbnail)}" alt="" loading="lazy" width="480" height="230"><span class="status ${available ? 'available':''}">${available ? '<span class="live-dot"></span>':''}${t(s.status)}</span></div><div class="card-body"><div class="card-category">${escape(categoryNames(s))}</div><h3>${escape(localized(s.title))}</h3><p>${escape(localized(s.description))}</p>${authorsLine(s)}<div class="card-tags"><span>▥ ${t(s.difficulty)}</span><span>${s.languages.length ? s.languages.map(languageLabel).join(' / ') : t('notDefined')}</span></div><div class="card-footer">${available ? `<a class="open-link" href="${safePath(s.path)}" target="_blank" rel="noopener">${t('openSimulator')} <span aria-hidden="true">↗</span></a>` : `<span class="planned-label">${t('awaitingFiles')}</span>`}<span class="validation" title="${escape(t('experimentalHelp'))}">${t(s.validation[0] || 'noValidation')}</span></div>${available && !s.languages.includes(language) ? `<p class="language-note">${escape(languageAvailability(s.languages))}</p>` : ''}</div></article>`;
 }
 function render() {
   renderCategories();
   const query = normalize($('#search').value.trim());
-  const filtered = catalog.filter(s => (!category || s.category === category) && (!$('#difficulty').value || s.difficulty === $('#difficulty').value) && (!$('#status').value || s.status === $('#status').value) && normalize([...Object.values(s.title),...Object.values(s.description),...Object.values(s.keywords).flat(),categoryName(s.category),...(s.authors||[])].join(' ')).includes(query));
+  const filtered = catalog.filter(s => matchesCategory(s, category) && (!$('#difficulty').value || s.difficulty === $('#difficulty').value) && (!$('#status').value || s.status === $('#status').value) && normalize([...Object.values(s.title),...Object.values(s.description),...Object.values(s.keywords).flat(),categoryNames(s),...(s.authors||[])].join(' ')).includes(query));
   filtered.sort($('#sort').value === 'title' ? (a,b) => localized(a.title).localeCompare(localized(b.title),language) : (a,b) => (a.status === b.status ? b.updated.localeCompare(a.updated) : a.status === 'available' ? -1:1));
   $('#simulators').innerHTML = filtered.map(card).join(''); $('#empty').hidden = filtered.length > 0;
   $('#results-count').textContent = t('resultCount',{count:formatNumber(filtered.length),total:formatNumber(catalog.length)});
   $('#available-count').textContent = t('availableCount',{count:formatNumber(catalog.filter(s => s.status === 'available').length)});
   const recent = catalog.filter(s => s.status === 'available').sort((a,b) => b.created.localeCompare(a.created)).slice(0,3);
-  $('#recent').innerHTML = recent.map(s => `<a class="recent-item" href="${safePath(s.path)}" target="_blank" rel="noopener"><img src="${safePath(s.thumbnail)}" alt="" width="150" height="85"><div><span class="eyebrow">${escape(categoryName(s.category))}</span><h3>${escape(localized(s.title))}</h3><span>${new Intl.DateTimeFormat(language,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(s.created))} · ${t(s.validation[0] || 'noValidation')}</span></div><span aria-hidden="true">↗</span></a>`).join('');
+  $('#recent').innerHTML = recent.map(s => `<a class="recent-item" href="${safePath(s.path)}" target="_blank" rel="noopener"><img src="${safePath(s.thumbnail)}" alt="" width="150" height="85"><div><span class="eyebrow">${escape(categoryNames(s))}</span><h3>${escape(localized(s.title))}</h3><span>${new Intl.DateTimeFormat(language,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(s.created))} · ${t(s.validation[0] || 'noValidation')}</span></div><span aria-hidden="true">↗</span></a>`).join('');
 }
 function setupFeatured() {
-  const slides = ['script-studio','siso-design','mrac-design'].map(id => catalog.find(s => s.id === id && s.status === 'available')).filter(Boolean);
+  const slides = featuredSlides(catalog);
   if (!slides.length) return;
   const panel = $('.hero-visual'), controls = $('.featured-controls'), pause = $('#featured-pause');
   let index = 0, paused = matchMedia('(prefers-reduced-motion: reduce)').matches, hovered = false;

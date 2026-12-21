@@ -1,5 +1,5 @@
 evlm 1
-% EEVL Fast Sim: três geradores síncronos de campo externo em paralelo (acoplamento eletromecânico), com regulação de frequência (60 Hz) e de tensão (220 V).
+% EEVL FastSim: três geradores síncronos de campo externo em paralelo (acoplamento eletromecânico), com regulação de frequência (60 Hz) e de tensão (220 V).
 % Cada unidade geradora é o submodelo gen_unit: máquina, fonte de torque como acionador primário (turbina + distúrbio de torque), regulador de velocidade, AVR e medição de potência.
 model synchronous_generators
   title = text(

@@ -1,4 +1,4 @@
-/* Fast Sim · página de ajuda: só o que é dos componentes (variações, tabelas, referências). A casca é assets/css/help.css. */
+/* FastSim · página de ajuda: só o que é dos componentes (variações, tabelas, referências). A casca é assets/css/help.css. */
 .h-comp{margin:0 0 26px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--paper);content-visibility:auto;contain-intrinsic-size:auto 420px}
 .h-comp:target,.h-var:target{border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 30%,transparent)}
 .h-comp h3{margin:0 0 6px;font-size:21px;line-height:1.3}

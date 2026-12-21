@@ -1,0 +1,100 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "voltmeter",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Voltmeter",
+  "summary": "Measures the voltage between two nodes (or from a node to ground) and delivers it as a real signal, in volts, for graphs, blocks and period analyses. It is ideal: it does not load the circuit.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Positive terminal (+), marked on the symbol by the polarity dot. It exists in all types.",
+      "example": "p=b"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Negative terminal (−). Only in the differential types (“Differential circle”, “Differential amplifier”, “+ and − signs”). In the types referenced to ground (“Circle”, “Name”) there is no n: the reference is node 0.",
+      "example": "n=0"
+    },
+    {
+      "id": "v",
+      "kind": "signal (output)",
+      "var": "real scalar (width 1)",
+      "unit": "V",
+      "text": "$v_p - v_n$ reading (or $v_p$, relative to ground). It appears on the “Circle” and on the “Differential circle” when “Signal output” is connected; the “Differential amplifier” always has it. In the “Name” and “+ and − signs” types there is no pin: the signal is published under the name and reaches every “Remote connection” label with that name.",
+      "example": "v=vout"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v = \\begin{cases} v_p - v_n & \\text{tipos diferenciais} \\\\ v_p - v_0 = v_p & \\text{tipos em relação à terra} \\end{cases}",
+      "text": "Meter reading. The engine receives the voltmeter with `grounded=1` (Circle and Name: only pin p, reference at node 0) or without it (Differential circle, Amplifier and Signals: pins p and n). The other drawing parameters do not change the measurement."
+    },
+    {
+      "tex": "i_p = i_n = 0",
+      "text": "Ideal meter: it injects no current and adds no element to the network (it is just a node voltage reading). The reading is the one at the end of each electrical step and enters the blocks at the same instant $t_k$, with no delay."
+    },
+    {
+      "tex": "\\bar{v}_m = \\frac{1}{T}\\int_{mT}^{(m+1)T} v\\,dt, \\qquad V_{\\mathrm{rms},m} = \\sqrt{\\frac{1}{T}\\int_{mT}^{(m+1)T} v^2\\,dt}",
+      "text": "Period analyses (optional): mean and RMS value of the reading $v$ over the window $m$ of duration $T$ (`analysisPeriod`). The «integral» and «integral of the square» series record the two integrals without dividing by $T$. Each value is recorded at the instant its window ends; only complete windows count."
+    },
+    {
+      "tex": "\\int_{t_k}^{t_{k+1}} v\\,dt = h\\,\\frac{a+b}{2}, \\qquad \\int_{t_k}^{t_{k+1}} v^2\\,dt = h\\,\\frac{a^2 + a b + b^2}{3}",
+      "text": "How the integrals are accumulated: between two instants accepted by the engine (separated by $h$) the reading is taken as a straight line between $a = v(t_k)$ and $b = v(t_{k+1})$; the interval is cut at the window edges. At discontinuities, both the left and the right limit are used."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "symbolStyle": "“Type” of the meter, chosen by icon. “Circle (to ground)”: only pin p, measures $v_p$; optional v output. “Differential circle”: pins p and n, measures $v_p - v_n$; optional output. “Differential amplifier”: p and n on the left, and output v always present. “Name (to ground)”: only one connection point p and the name written beside it; measures $v_p$ and publishes the signal under the name, with no output pin. “+ and − signs”: two connection points (p next to +, n next to −) and the name between the signals; measures $v_p - v_n$ and publishes under the name. Changing the type keeps the wires of the pins that still exist.",
+      "output": "“Signal output” (only on Circle and Differential circle): connects the v pin. When off, the reading is still recorded in the Workspace with the meter id (for example `VM1`); when on, the signal can also feed blocks. In the model text, a circle with the output on and nothing on v is written with `output=1`, so that the round trip to the diagram keeps the pin.",
+      "name": {
+        "text": "“Signal name” (only for Name and Signals types, required): the reading is recorded with this name (instead of the id) and published as a signal network with this name; every “Remote connection” label with the same name receives it, and a controlled source can cite it in its written signal. Name rules: starts with a letter, then letters, digits or _, up to 24 characters; it cannot be an automatic node name (N001, n2) nor gnd; it must be unique among the signals of the diagram, case-insensitive, and different from the id of any component. `v_C1` is drawn as v with index C1.",
+        "example": "v_C1"
+      },
+      "signHeight": "“Sign height” (only for the Signals type): vertical distance from the name to the + and − signals, in px. The connection points lie on the 10 px grid, so the height is rounded to the grid when they are placed; the signals follow the exact value. It is drawing only.",
+      "signGap": "“Sign gap” (only for the Signals type): horizontal distance, in px, between the connection points and the signal column. It is drawing only.",
+      "analysisMean": "“Mean per period”: records the mean of the reading in each window of duration T (`analysisPeriod`) as the series `analysis_<nome>_mean`, in V. `<nome>` is the name of the meter signal (or the id, if unnamed); symbols become _, and if the name already exists it receives the suffix _2, _3…",
+      "analysisRms": "“RMS per period”: records the RMS value of the reading in each window as `analysis_<nome>_rms`, in V.",
+      "analysisIntegral": "“Integral per period”: records $\\int v\\,dt$ in each window as `analysis_<nome>_integral`, in V·s.",
+      "analysisIntegral2": "“Integral of the square per period”: records $\\int v^2\\,dt$ in each window as `analysis_<nome>_integral2`, in V²·s.",
+      "analysisPeriod": {
+        "text": "“Analysis period” T, in seconds: duration of each window of the analyses above. The windows start at t = 0, are consecutive and do not overlap. Accepts a number or an expression from the initialization script; must be positive and finite. Only applies when some analysis is checked.",
+        "example": "1/60"
+      }
+    },
+    "notes": [
+      "The signal is always real (the voltmeter does not measure a complex phasor). Without a name, the reading is recorded with the id (`VM1`); the old alias `VM1.v` does not exist.",
+      "Compilation errors of named meters (names compared case-insensitively): two meters with the same name (voltmeters and ammeters share the same name space); a name equal to a component id; a label or network whose name differs from the signal only in uppercase/lowercase; the name used in a physical network label or in a network that already has another signal producer. It is also an error to connect the v pin of a named meter to another network.",
+      "In the model text there is no label: the signal network has the meter's own name, as in `VM1 = voltmeter(p=b, grounded=1, name='vout', symbolStyle='name')` with `u=vout` in the block that uses the reading.",
+      "Per-period analyses require the “Source, PWM and clock events” option enabled in the simulation settings (otherwise compilation gives an error) and do not work in “Continuous simulation”. The engine limits the number of windows and recorded values: if the limit error appears, reduce the simulation duration or increase the period.",
+      "To record the voltage of a network without placing a component, use the Probe (wire menu or item “Probe” of the palette); to record the voltage of a resistor, capacitor, etc., use the “measure” option of the component itself."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Resistive divider with block reading",
+      "text": "The differential voltmeter measures the voltage across R2 (8 V) and delivers the signal `vr2` to a gain. The reading is also stored as `VM1`.",
+      "code": "V1 = vdc(p=a, n=0, V=12)\nR1 = resistor(p=a, n=b, R=10)\nR2 = resistor(p=b, n=0, R=20)\nVM1 = voltmeter(p=b, n=0, v=vr2)\nG1 = gain(u=vr2, y=y2, K=0.5)"
+    },
+    {
+      "title": "Voltmeter with name and per-cycle RMS",
+      "text": "Type “Name”: the mains voltage is stored as `vrede` and reaches the gain through the network of the same name; with “Source, PWM and clock events” enabled, `analysis_vrede_rms` carries the RMS value of each 60 Hz cycle (≈ 127 V).",
+      "code": "V1 = vsine(p=a, n=0, Vpk=179.6, f=60)\nR1 = resistor(p=a, n=0, R=100)\nVM1 = voltmeter(p=a, grounded=1, name='vrede', symbolStyle='name', analysisRms=1, analysisPeriod=1/60)\nG1 = gain(u=vrede, y=vpu, K=1/127)"
+    }
+  ],
+  "seeAlso": [
+    "ammeter",
+    "label",
+    "probe",
+    "power_meter"
+  ],
+  "todo": []
+}

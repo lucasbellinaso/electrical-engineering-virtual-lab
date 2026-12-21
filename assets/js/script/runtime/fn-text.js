@@ -48,7 +48,8 @@
 
 import { fail } from './errors.js';
 import { writeOutput, emitWarning } from './io.js';
-import { classOf, isMatrix, toRealScalar, truthy, empty } from './value.js';
+import { classOf, isMatrix, toRealScalar, truthy, empty, makeMatrix } from './value.js';
+import { isCell } from './cell-core.js';
 import { entry, numeric, bad } from './fnlib.js';
 
 // ---- formatação (núcleo de sprintf) --------------------------------------------------------------
@@ -476,16 +477,34 @@ const mapChars = (s, f) => { let o = ''; for (const ch of s) { const r = f(ch); 
 const lowerStr = (s) => mapChars(s, (c) => c.toLowerCase());
 const upperStr = (s) => mapChars(s, (c) => c.toUpperCase());
 
+/**
+ * strcmp e afins com células (docs/SCRIPT-RUNTIME.md, "Células"): texto com célula compara cada posição; duas células, posição a
+ * posição (mesmo tamanho); o resultado é lógico na forma da célula. Uma posição que não é texto dá falso.
+ */
+function cellCompare(a, b, same) {
+  const ca = isCell(a), cb = isCell(b);
+  if (ca && cb && (a.rows !== b.rows || a.cols !== b.cols) && a.items.length !== 1 && b.items.length !== 1) fail('dimMismatch', { op: 'strcmp', r1: a.rows, c1: a.cols, r2: b.rows, c2: b.cols });
+  const shape = ca && (!cb || a.items.length !== 1) ? a : b;
+  const at = (v, k) => (isCell(v) ? v.items[v.items.length === 1 ? 0 : k] : v);
+  const out = Float64Array.from(shape.items, (_, k) => {
+    const x = at(a, k), y = at(b, k);
+    return typeof x === 'string' && typeof y === 'string' && same(x, y) ? 1 : 0;
+  });
+  return makeMatrix(shape.rows, shape.cols, out, null, true);
+}
 const cmpFn = (ci) => (args) => {
   const [a, b] = args;
+  const same = (x, y) => (ci ? lowerStr(x) === lowerStr(y) : x === y);
+  if (isCell(a) || isCell(b)) return [cellCompare(a, b, same)];
   if (typeof a !== 'string' || typeof b !== 'string') return [false];
-  return [ci ? lowerStr(a) === lowerStr(b) : a === b];
+  return [same(a, b)];
 };
 
 const ncmpFn = (ci, fname) => (args) => {
   const [a, b] = args;
   const n = toRealScalar(args[2], 'n');
   if (!Number.isInteger(n) || n < 1) return bad(fname, 'n deve ser um inteiro positivo.');
+  if (isCell(a) || isCell(b)) return [cellCompare(a, b, (x, y) => x.length >= n && y.length >= n && (ci ? lowerStr(x.slice(0, n)) === lowerStr(y.slice(0, n)) : x.slice(0, n) === y.slice(0, n)))];
   if (typeof a !== 'string' || typeof b !== 'string' || a.length < n || b.length < n) return [false];
   const x = a.slice(0, n);
   const y = b.slice(0, n);

@@ -549,3 +549,29 @@ body.s-tab-dragging,body.s-tab-dragging *{cursor:grabbing!important;user-select:
 
 .s-fitem-conflict .s-fitem-name { background: #facc15; color: #422006; border-radius: 3px; padding-inline: 3px; }
 .s-fitem-conflict { cursor: not-allowed; }
+
+/* Visualizador de tabelas do Workspace (table-view.js): grade virtual, só a janela visível no DOM */
+.s-ws-open{border:0;background:none;color:var(--blue);padding:0 4px 0 0;font:inherit;cursor:pointer;text-decoration:underline}
+.s-tv{width:min(1100px,calc(100vw - 24px));height:min(720px,calc(100vh - 24px));padding:0;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);box-shadow:0 12px 40px #0005;flex-direction:column}
+.s-tv[open]{display:flex}
+.s-tv::backdrop{background:#0006}
+.s-tv-top{display:flex;align-items:baseline;gap:12px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.s-tv-top h2{margin:0;font:700 calc(var(--s-fs) * 15 / 13) var(--s-mono)}
+.s-tv-size{color:var(--muted);font-size:12px}
+.s-tv-close{margin-left:auto}
+.s-tv-note{margin:0;padding:6px 12px;color:var(--muted);font-size:12px}
+.s-tv-note:empty{display:none}
+.s-tv-scroll{flex:1;min-height:0;overflow:auto;font:calc(var(--s-fs) * 12 / 13)/1 var(--s-mono);font-variant-numeric:tabular-nums}
+.s-tv-row{display:grid;width:max-content;min-width:100%;height:24px;align-items:center}
+.s-tv-header{position:sticky;top:0;z-index:1;height:auto;min-height:36px;background:var(--soft);border-bottom:1px solid var(--line)}
+.s-tv-header .s-tv-cell{display:flex;flex-direction:column;gap:2px;padding:4px 8px;white-space:nowrap}
+.s-tv-name{border:0;background:none;color:inherit;padding:0;font:700 inherit;text-align:start;cursor:default}
+button.s-tv-name{cursor:pointer}
+button.s-tv-name:hover,button.s-tv-name:focus-visible{text-decoration:underline}
+.s-tv-meta{color:var(--muted);font-size:11px;font-weight:400}
+.s-tv-spacer{position:relative}
+.s-tv-body{position:absolute;top:0;left:0;will-change:transform}
+.s-tv-cell{padding:0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-tv-body .s-tv-row:nth-child(even){background:var(--soft)}
+.s-tv-idx{color:var(--muted);text-align:end}
+.s-tv-num{text-align:end}

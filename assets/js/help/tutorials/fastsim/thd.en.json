@@ -1,0 +1,109 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "thd",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Harmonics and THD (thd)",
+  "summary": "Measures the amplitude of each harmonic of a known fundamental frequency and the total harmonic distortion (THD) as a percentage of the fundamental. The item **Harmonics and THD** in the **Analyses ▾** list writes `thd(t, sinal, f1, N, ...)`, which draws the harmonic bars and writes a table in the output.",
+  "where": "Tab **Scripts** → sub-tab **Post-processing (post)** → button **Analyses ▾** → **Harmonics and THD**. Requires a time simulation already run.",
+  "keywords": [
+    "THD",
+    "harmonics",
+    "harmonic distortion",
+    "thd",
+    "fundamental",
+    "power quality",
+    "rectifier",
+    "inverter",
+    "Analyses"
+  ],
+  "sections": [
+    {
+      "title": "What it is for",
+      "text": "It answers «how far does this signal depart from a pure sinusoid of frequency $f_1$?». Unlike the FFT, the function analyses a whole number of periods of $f_1$ and computes each harmonic exactly at $k f_1$, without spectral leakage. For this reason you must provide $f_1$.",
+      "items": [
+        "Distortion of the input current of a diode or thyristor rectifier.",
+        "Quality of the output voltage of an inverter after the LC filter.",
+        "Effect of changing the inductance of a filter on the 5th and 7th harmonics."
+      ]
+    },
+    {
+      "title": "Step by step in the interface",
+      "steps": [
+        "Record the signal (Probe or Scope) and run a time simulation long enough to reach steady state and still have a few complete periods of $f_1$.",
+        "In **Scripts** → **Post-processing (post)**, click **Analyses ▾** → **Harmonics and THD**.",
+        "Choose the **Signal** and fill in **Fundamental f1 (Hz)**, which is required (without it the form says “Enter the fundamental frequency, greater than zero.”).",
+        "Set **No. of harmonics** (starts at 10) and **From (s)** to skip the transient.",
+        "Click **Insert into script**. The code is placed as `thd(t, vout, 60, 10, 'tstart', 0.05);`.",
+        "Run the post (▶ or a new simulation). The figure shows the harmonic bars, with the THD and the number of periods in the title; the console output receives the THD, the DC and a table with order, frequency, amplitude and % of the fundamental (headers in English: order, frequency, amplitude, % of fund.)."
+      ]
+    },
+    {
+      "title": "What each field does",
+      "items": [
+        "**Signal**: a signal recorded in the main time vector `t` (names with special characters become `_`).",
+        "**Fundamental f1 (Hz)**: the frequency $f_1$ whose multiples are measured (60 or 50 Hz on a grid, the reference frequency of an inverter). It must be the real frequency of the signal; see the cautions.",
+        "**No. of harmonics** $N$: harmonics 1 to $N$ are computed, and the THD sums from the 2nd to the $N$-th. The menu accepts integers from 2 (any other value becomes 10); the function accepts 1 to 200.",
+        "**From (s)** → `'tstart'`: the analysed segment starts after that instant; empty uses the whole signal.",
+        "Only in code: `'tend'` (end of the segment; default: end of the simulation) and `'periods'` (how many periods to use, counting backwards from the end). `thd(t, x, f1, 'tstart', 0.1)`, without $N$, uses $N = 10$.",
+        "With outputs, `[p, A, dc] = thd(...)` only computes and does not draw: `p` is the THD in %, `A` a row vector with the peak amplitudes from `A(1)` (fundamental) to `A(N)`, in the unit of the signal, and `dc` the mean of the segment."
+      ]
+    },
+    {
+      "title": "The mathematics implemented",
+      "text": "The computation is in `assets/js/core/spectrum.js` (functions `periodWindow`, `harmonics` and `thdPercent`), called by `thd` in `fn-analysis.js`.",
+      "equations": [
+        {
+          "tex": "t_a = \\max\\left(t_{\\text{start}},\\ t_1\\right), \\quad t_b = \\min\\left(t_{\\text{end}},\\ t_{\\text{fim}}\\right), \\quad p = \\left\\lfloor \\left(t_b - t_a\\right) f_1 \\right\\rfloor, \\quad \\text{trecho} = \\left[\\, t_b - \\frac{p}{f_1},\\ t_b \\,\\right]",
+          "text": "The segment ends at the end of the signal (or at `'tend'`) and uses the largest integer $p$ of periods $T_1 = 1/f_1$ that fits after `'tstart'`. With `'periods'`, $p$ is the requested value, which cannot exceed what fits."
+        },
+        {
+          "tex": "P = \\max\\left( \\left\\lceil \\frac{T_1}{\\Delta t_{\\min}} \\right\\rceil,\\ 4\\,(N+1) \\right), \\qquad M = p\\,P \\le 2^{20}, \\qquad x_i = x\\!\\left(t_b - p\\,T_1 + i\\,\\frac{T_1}{P}\\right),\\ i = 0,\\dots,M-1",
+          "text": "The segment is resampled with $P$ points per period by linear interpolation, where $\\Delta t_{\\min}$ is the smallest simulation step. If $p\\,P$ exceeds $2^{20}$, $P$ is reduced; with fewer than $2N+2$ points per period, the function stops with an error."
+        },
+        {
+          "tex": "A_k = \\frac{2}{M} \\left| \\sum_{i=0}^{M-1} x_i\\, e^{-j 2\\pi k\\, p\\, i / M} \\right|, \\qquad k = 1, \\dots, N",
+          "text": "Coherent summation: since $i/M$ times $p$ periods is the time in units of $T_1$, the exponent is $-j 2\\pi k f_1 t_i$. $A_k$ is the peak amplitude of harmonic $k$ (the fundamental is $A_1$). The RMS value of each harmonic is $A_k/\\sqrt{2}$."
+        },
+        {
+          "tex": "\\text{dc} = \\frac{1}{M}\\sum_{i=0}^{M-1} x_i",
+          "text": "Mean of the segment (third output and the DC written in the table)."
+        },
+        {
+          "tex": "\\text{THD} = 100\\,\\frac{\\sqrt{\\displaystyle\\sum_{k=2}^{N} A_k^2}}{A_1}\\ \\%, \\qquad \\%\\ \\text{da fundamental} = 100\\,\\frac{A_k}{A_1}",
+          "text": "THD relative to the fundamental (THD-F), limited to harmonics 2 to $N$. It gives NaN if $A_1 = 0$. As numerator and denominator use the same scale, peak or RMS makes no difference. **Unlike the `thd` of MATLAB**, which returns dBc; to convert: $\\text{THD}_{\\text{dB}} = 20\\log_{10}\\left(\\text{THD}_{\\%}/100\\right)$."
+        }
+      ]
+    },
+    {
+      "title": "Worked example",
+      "text": "The first signal has 10 V at 60 Hz and 2 V at 180 Hz: the expected THD is $100 \\cdot 2/10 = 20\\ \\%$, and the table shows $A_1 = 10{,}000$, $A_3 = 2{,}000$ and the other harmonics practically zero (THD = 19.9998 %, 3 periods). The square wave of amplitude 1 has only odd harmonics, $A_k = 4/(k\\pi)$: with $N = 10$ the 3rd, 5th, 7th and 9th enter, and the THD is $100\\sqrt{1/9 + 1/25 + 1/49 + 1/81} \\approx 42{,}9\\ \\%$ (the function gives 42.88 % and $A_1 = 1{,}2732 = 4/\\pi$). The last line shows the error of getting $f_1$ wrong: with 61 Hz instead of 60 Hz, the THD of the same square wave drops to 32.6 %.",
+      "code": "ts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts);\n% Bars and table of the harmonics of 60 Hz, from 0.05 s to the end (3 periods)\nfigure;\nthd(ts, xs, 60, 10, 'tstart', 0.05);\n% Square wave: compute only\nqs = sign(sin(2*pi*60*ts));\n[p, A, dc] = thd(ts, qs, 60, 10);\nfprintf('onda quadrada: THD = %.2f %%, A1 = %.4f\\n', p, A(1));\n% Wrong fundamental (61 Hz): non-integer periods, wrong result\np61 = thd(ts, qs, 61, 10);\nfprintf('com f1 = 61 Hz: THD = %.1f %%\\n', p61);"
+    },
+    {
+      "title": "In your model",
+      "text": "Current `iL` of a rectifier on a 60 Hz grid, harmonics up to the 25th, ignoring the first 0.1 s. The second form stores the numbers in the workspace for later use in the script.",
+      "code": "% Harmonics and THD of iL\nfigure;\nthd(t, iL, 60, 25, 'tstart', 0.1);\n[iL_thd, iL_h, iL_dc] = thd(t, iL, 60, 25, 'tstart', 0.1);\nfprintf('THD = %.2f %%, 5a = %.3g A, 7a = %.3g A\\n', iL_thd, iL_h(5), iL_h(7));"
+    },
+    {
+      "title": "Cautions",
+      "notes": [
+        "$f_1$ must be the real frequency. If the signal is at 59.5 Hz (generator, PLL, motor) and you enter 60 Hz, the segment does not contain whole periods and the amplitudes come out wrong, as in the 61 Hz example. Measure it first with **Signal frequency** (`sigfreq`).",
+        "At least one whole period must fit after `'tstart'`. With fewer, the error is «the number of periods must be an integer ≥ 1»; with `'periods'` larger than what fits, «the window has only … complete period(s)».",
+        "The segment always ends at the end of the simulation and uses all the whole periods after the chosen start. If the transient is still there, it enters the computation: adjust **From (s)**.",
+        "Harmonics above $N$ are not included. In a switching converter, the switching ripple is usually well above the 10th order: increase $N$ (up to 200) if it matters. Many periods with a large $N$ may exceed the point limit and give «too many periods or harmonics for the point limit; reduce periods or N».",
+        "Resampling is linear and creates no information: the simulation step must resolve the highest requested harmonic, $N f_1 \\ll 1/(2\\,\\Delta t)$.",
+        "It is the THD up to $N$ (THD-F). It does not include inter-harmonics or frequencies that are not multiples of $f_1$. The harmonic meter (`harmonic_meter`) measures during the simulation, in a 200 ms window, and also has the total THD.",
+        "Each analysis inserted from the menu starts with `figure;` and draws in a new figure. When writing by hand, put `figure;` before each analysis that draws, otherwise the second one clears the first."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "fft",
+    "sigfreq",
+    "winstats",
+    "harmonic_meter",
+    "rms_mean"
+  ]
+}

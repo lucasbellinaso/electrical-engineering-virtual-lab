@@ -1,0 +1,352 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "constant",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Fuente de señal",
+  "summary": "Bloque de fuente de señal (sin entradas): el menú «Tipo» elige constante, escalón, pulso, seno, rampa, portadora, tabla PWL o ruido aleatorio.",
+  "selector": {
+    "kind": "family",
+    "key": "signal",
+    "note": "Menú «Tipo» del inspector; cambiarlo convierte el bloque y mantiene el cable de la salida."
+  },
+  "ports": [
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "real escalar o vector real (ancho según los parámetros)",
+      "unit": "la que el modelo asigne a la señal (V, A, rad/s…; el bloque no impone unidad)",
+      "text": "Salida del bloque de fuente. No hay entradas: el valor depende solo del tiempo $t$ y de los parámetros. En escalón, pulso, seno, rampa y constante el ancho proviene de los parámetros (un vector escrito genera un vector); portadora, PWL y aleatorio son siempre escalares.",
+      "example": "y=ref"
+    }
+  ],
+  "variations": {
+    "constant": {
+      "type": "constant",
+      "label": "Constante",
+      "summary": "Valor fijo en el tiempo, escalar, vector o matriz.",
+      "params": {
+        "value": {
+          "text": "Valor de la salida. Un número da una señal escalar; un vector da una señal vectorial con un elemento por posición; una matriz se aplana fila por fila. Acepta expresiones y variables del script de inicialización.",
+          "example": "[1 0 -1]"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y(t) = \\text{value}",
+          "text": "Salida constante. Con `value` vectorial, el ancho de la señal es el número de elementos."
+        }
+      ],
+      "notes": [
+        "No tiene estado ni entrada: puede alimentar cualquier bloque, incluidos los comandos lógicos (0 = falso, ≠ 0 = verdadero)."
+      ]
+    },
+    "step": {
+      "type": "step",
+      "label": "Escalón",
+      "summary": "Cambio de `before` a `after` en el instante $t_0$.",
+      "params": {
+        "t0": {
+          "text": "Instante del cambio, en segundos.",
+          "example": "1e-3"
+        },
+        "before": {
+          "text": "Valor antes de $t_0$. Escalar o vector; un escalar se repite en todos los elementos cuando el otro campo es un vector.",
+          "example": "0"
+        },
+        "after": {
+          "text": "Valor desde $t_0$ en adelante (inclusive). Escalar o vector.",
+          "example": "[1 2]"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y(t) = \\begin{cases} \\text{before}, & t < t_0 \\\\ \\text{after}, & t \\ge t_0 \\end{cases}",
+          "text": "En el propio instante $t_0$ la salida ya vale `after` (límite por la derecha). El ancho es el mayor entre `before` y `after`."
+        }
+      ],
+      "notes": [
+        "Si $t_0$ no cae en la malla $k\\,\\Delta t$, el cambio aparece en el primer paso posterior a $t_0$, a menos que los eventos de las fuentes estén activados (ver notas generales)."
+      ]
+    },
+    "pulse": {
+      "type": "pulse",
+      "label": "Pulso",
+      "summary": "Tren de pulsos periódico, definido por frecuencia y ciclo de trabajo (señal PWM) o por niveles y tiempos, como la fuente PULSE de SPICE.",
+      "params": {
+        "timing": "Cómo se define el pulso: «Frecuencia y ciclo de trabajo» (flancos ideales) o «Niveles y tiempos» (subida, ancho, bajada y período).",
+        "v1": {
+          "text": "Nivel de reposo (antes de `td` y fuera del pulso). Escalar o vector.",
+          "example": "0"
+        },
+        "v2": {
+          "text": "Nivel del pulso. Escalar o vector.",
+          "example": "1"
+        },
+        "td": {
+          "text": "Retardo hasta el primer pulso, en segundos (≥ 0).",
+          "example": "0"
+        },
+        "f": {
+          "text": "Frecuencia del tren de pulsos (modo frecuencia), en Hz; debe ser > 0.",
+          "example": "10e3"
+        },
+        "duty": {
+          "text": "Ciclo de trabajo (modo frecuencia): fracción del período en `v2`, de 0 a 1.",
+          "example": "0.25"
+        },
+        "tr": {
+          "text": "Tiempo de subida de `v1` a `v2` (modo tiempos); 0 = flanco ideal.",
+          "example": "1e-6"
+        },
+        "tf": {
+          "text": "Tiempo de bajada de `v2` a `v1` (modo tiempos); 0 = flanco ideal.",
+          "example": "1e-6"
+        },
+        "pw": {
+          "text": "Ancho de la meseta en `v2` (modo tiempos), contado después de la subida y antes de la bajada.",
+          "example": "5e-4"
+        },
+        "per": {
+          "text": "Período (modo tiempos), en segundos; debe ser > 0.",
+          "example": "1e-3"
+        }
+      },
+      "equations": [
+        {
+          "tex": "x = (t - t_d) \\bmod T, \\qquad y(t) = \\begin{cases} v_1, & t < t_d \\\\ v_1 + \\kappa(x)\\,(v_2 - v_1), & t \\ge t_d \\end{cases}",
+          "text": "$T$ es el período (`per`, o $1/f$ en modo frecuencia). $\\kappa$ va de 0 a 1 a lo largo del período."
+        },
+        {
+          "tex": "\\kappa(x) = \\begin{cases} x / t_r, & 0 \\le x < t_r \\\\ 1, & t_r \\le x < t_r + t_w \\\\ 1 - \\dfrac{x - t_r - t_w}{t_f}, & t_r + t_w \\le x < t_r + t_w + t_f \\\\ 0, & \\text{resto do período} \\end{cases}",
+          "text": "Modo «Niveles y tiempos»: $t_r$ = `tr`, $t_w$ = `pw`, $t_f$ = `tf`. Con `tr` o `tf` iguales a 0 el flanco es instantáneo."
+        },
+        {
+          "tex": "T = \\frac{1}{f}, \\quad t_r = t_f = 0, \\quad t_w = D\\,T",
+          "text": "Modo «Frecuencia y ciclo de trabajo»: el pulso comienza en `v2` en el instante `td` y permanece en `v2` durante la fracción $D$ = `duty` de cada período."
+        }
+      ],
+      "notes": [
+        "Si $t_r + t_w + t_f$ supera el período, el período siguiente comienza igualmente (el pulso se corta); el motor no informa error.",
+        "Los puntos de quiebre del pulso se informan a los bloques de comparación y PWM, que localizan el cruce dentro del paso."
+      ]
+    },
+    "sine": {
+      "type": "sine",
+      "label": "Seno",
+      "summary": "Senoide con amplitud, frecuencia, fase, nivel de CC e instante de inicio.",
+      "params": {
+        "amp": {
+          "text": "Amplitud (valor de pico). Escalar o vector, para varias senoides con la misma frecuencia y fase.",
+          "example": "[1 0.5]"
+        },
+        "f": {
+          "text": "Frecuencia, en Hz.",
+          "example": "60"
+        },
+        "phase": {
+          "text": "Fase inicial, en grados.",
+          "example": "-90"
+        },
+        "offset": {
+          "text": "Nivel de CC sumado a la senoide. Escalar o vector.",
+          "example": "0"
+        },
+        "startTime": {
+          "text": "Instante en que la senoide empieza a evolucionar, en segundos (finito, ≥ 0).",
+          "example": "0.02"
+        },
+        "beforeStart": "Lo que sale antes del inicio: «Valor inicial de la senoide» mantiene $A\\sin\\varphi + \\text{offset}$ (sin salto al inicio); «Offset» mantiene solo el nivel de CC y puede causar un salto en `startTime`."
+      },
+      "equations": [
+        {
+          "tex": "y(t) = A\\,\\sin\\!\\big(2\\pi f\\,\\max(0,\\ t - t_s) + \\varphi\\big) + y_0, \\qquad \\varphi = \\frac{\\pi}{180}\\,\\text{phase}",
+          "text": "$A$ = `amp`, $y_0$ = `offset`, $t_s$ = `startTime`. Con «Valor inicial», antes de $t_s$ el argumento permanece fijo en $\\varphi$."
+        },
+        {
+          "tex": "y(t) = y_0 \\quad (t < t_s,\\ \\text{beforeStart} = \\text{offset})",
+          "text": "Con la opción «Offset», antes del inicio solo sale el nivel de CC; en $t_s$ la salida salta a $A\\sin\\varphi + y_0$."
+        }
+      ],
+      "notes": [
+        "`amp` y `offset` pueden ser vectores (ancho = el mayor de ellos); `f` y `phase` son escalares."
+      ]
+    },
+    "ramp": {
+      "type": "ramp",
+      "label": "Rampa",
+      "summary": "Rampa que parte de cero en el instante $t_0$.",
+      "params": {
+        "slope": {
+          "text": "Pendiente, en unidades de la señal por segundo. Escalar o vector.",
+          "example": "100"
+        },
+        "t0": {
+          "text": "Instante en que la rampa comienza, en segundos.",
+          "example": "0"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y(t) = \\begin{cases} 0, & t \\le t_0 \\\\ \\text{slope}\\,(t - t_0), & t > t_0 \\end{cases}",
+          "text": "No hay nivel inicial: para comenzar desde otro valor, sume una constante con el bloque de suma."
+        }
+      ],
+      "notes": []
+    },
+    "carrier": {
+      "type": "carrier",
+      "label": "Señal de portadora",
+      "summary": "Portadora triangular o diente de sierra entre `min` y `max`, usada para comparar con la moduladora en el PWM.",
+      "params": {
+        "f": {
+          "text": "Frecuencia de la portadora, en Hz (> 0).",
+          "example": "20e3"
+        },
+        "min": {
+          "text": "Valor mínimo (valle). Escalar.",
+          "example": "0"
+        },
+        "max": {
+          "text": "Valor máximo (pico). Escalar.",
+          "example": "1"
+        },
+        "phase": {
+          "text": "Avance de fase, en grados (360° = un período).",
+          "example": "90"
+        },
+        "duty": {
+          "text": "Fracción del período en subida, de 0 a 1: 0.5 = triangular simétrica, 1 = diente de sierra ascendente, 0 = diente de sierra descendente. El inspector elige triangular o diente de sierra mediante íconos.",
+          "example": "0.5"
+        }
+      },
+      "equations": [
+        {
+          "tex": "x = \\operatorname{frac}\\!\\left(f\\,t + \\frac{\\text{phase}}{360}\\right) \\in [0, 1)",
+          "text": "Posición dentro del período; la fase adelanta la portadora."
+        },
+        {
+          "tex": "r(x) = \\begin{cases} x / d, & x < d \\\\ 1 - \\dfrac{x - d}{1 - d}, & x \\ge d \\end{cases}, \\qquad y = y_{min} + (y_{max} - y_{min})\\, r(x)",
+          "text": "$d$ = `duty`. Con fase 0 y $d = 0{,}5$, la portadora comienza en el valle en $t = 0$. En $d = 1$, $r = x$ (sube y salta); en $d = 0$, $r = 1 - x$ (salta y baja)."
+        }
+      ],
+      "notes": [
+        "La salida es siempre escalar.",
+        "La portadora informa al motor los instantes en que cambia de pendiente (picos, valles y el salto del diente de sierra), y los bloques de comparación y PWM calculan el cruce exacto dentro del paso.",
+        "El bloque PWM también tiene una portadora interna (triangular o diente de sierra); use este bloque cuando quiera ver la portadora o compartirla."
+      ]
+    },
+    "points": {
+      "type": "points",
+      "label": "PWL / escalones",
+      "summary": "Señal definida por una tabla de puntos (t, y): lineal por tramos (PWL) o escalonada.",
+      "params": {
+        "t": {
+          "text": "Instantes de los puntos, en segundos, finitos y estrictamente crecientes.",
+          "example": "[0 1e-3 2e-3 5e-3]"
+        },
+        "y": {
+          "text": "Valor en cada instante; mismo número de elementos que `t`. En el modelo de texto este parámetro se llama `values`, porque `y` es el nombre del pin de salida.",
+          "example": "[0 1 1 0]"
+        },
+        "interp": "«Lineal (PWL)» une los puntos con rectas; «Escalones» mantiene cada valor hasta el punto siguiente."
+      },
+      "equations": [
+        {
+          "tex": "y(t) = y_k + \\frac{t - t_k}{t_{k+1} - t_k}\\,(y_{k+1} - y_k), \\qquad t_k \\le t < t_{k+1}",
+          "text": "Interpolación lineal (PWL)."
+        },
+        {
+          "tex": "y(t) = y_k, \\quad t_k \\le t < t_{k+1}; \\qquad y(t) = y_0 \\ (t < t_0), \\quad y(t) = y_N \\ (t \\ge t_N)",
+          "text": "En modo escalonado vale el último punto ya alcanzado. En ambos modos el primer valor vale antes del primer punto y el último después del último."
+        }
+      ],
+      "notes": [
+        "La salida es siempre escalar.",
+        "Tiempos repetidos o desordenados, o `t` y `y` con tamaños distintos, producen un error al iniciar la simulación."
+      ]
+    },
+    "random": {
+      "type": "random",
+      "label": "Aleatorio",
+      "summary": "Ruido pseudoaleatorio gaussiano o uniforme, mantenido constante durante cada período de muestreo; la misma semilla repite la misma señal.",
+      "params": {
+        "dist": "Distribución: gaussiana (media y desviación estándar) o uniforme (mínimo y máximo).",
+        "mean": {
+          "text": "Media de la distribución gaussiana.",
+          "example": "0"
+        },
+        "sigma": {
+          "text": "Desviación estándar de la distribución gaussiana.",
+          "example": "0.1"
+        },
+        "min": {
+          "text": "Límite inferior de la distribución uniforme.",
+          "example": "-1"
+        },
+        "max": {
+          "text": "Límite superior de la distribución uniforme.",
+          "example": "1"
+        },
+        "period": {
+          "text": "Tiempo durante el cual se mantiene cada muestra, en segundos (> 0).",
+          "example": "1e-4"
+        },
+        "seed": {
+          "text": "Semilla (redondeada a entero). Misma semilla, misma señal, sea cual sea el paso de simulación.",
+          "example": "7"
+        }
+      },
+      "equations": [
+        {
+          "tex": "k = \\left\\lfloor \\frac{t}{T_r} \\right\\rfloor, \\qquad U_1 = h(\\text{seed}, k, 1),\\ U_2 = h(\\text{seed}, k, 2) \\in [0, 1)",
+          "text": "$T_r$ = `period`. La muestra $k$ depende solo de la semilla y de $k$ ($h$ es una función hash de enteros), por eso la señal no cambia con el paso $\\Delta t$."
+        },
+        {
+          "tex": "y = y_{min} + (y_{max} - y_{min})\\,U_1",
+          "text": "Distribución uniforme en $[y_{min}, y_{max})$."
+        },
+        {
+          "tex": "y = \\mu + \\sigma\\,\\sqrt{-2\\ln(1 - U_1)}\\,\\cos(2\\pi U_2)",
+          "text": "Distribución gaussiana mediante la transformación de Box–Muller."
+        }
+      ],
+      "notes": [
+        "La salida es siempre escalar. Para varios ruidos independientes use bloques con semillas diferentes.",
+        "Con `period` menor que el paso de simulación, cada paso ve una muestra nueva (las intermedias se pierden)."
+      ]
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": [
+      "Los bloques de señal se evalúan en los instantes de la malla $t_k = k\\,\\Delta t$ y no tienen estado ni paso directo.",
+      "Los valores aceptan expresiones y variables del script de inicialización (`init`), por ejemplo `Vref*[1 1 1]`.",
+      "Con «Eventos de fuentes, PWM y relojes» activado (configuración de la simulación), el inicio de escalón, pulso, seno y rampa puede tratarse como evento cuando la señal llega a fuentes controladas, ganancia, suma, producto, saturación, Agrupar y Separar; sin esta opción el cambio ocurre en la malla."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Escalón de referencia y PWM",
+      "text": "Escalón de 0 a 0.6 en 1 ms comparado con una portadora triangular de 10 kHz entre 0 y 1: el comparador genera un PWM con ciclo de trabajo 0.6.",
+      "code": "S1 = step(y=ref, t0=1e-3, before=0, after=0.6)\nC1 = carrier(y=c, f=10e3, min=0, max=1, phase=0, duty=0.5)\nCMP1 = compare(a=ref, b=c, y=g, op='>')"
+    },
+    {
+      "title": "Perfil por puntos con ruido",
+      "text": "Tabla PWL (rampa hasta 1 en 2 ms y vuelta a 0 en 5 ms) más ruido gaussiano de desviación 0.05 renovado cada 0.1 ms.",
+      "code": "P1 = points(y=perfil, t=[0 2e-3 5e-3], values=[0 1 0], interp='linear')\nN1 = random(y=ruido, dist='gaussian', mean=0, sigma=0.05, period=1e-4, seed=1)\nSUM1 = sum(u1=perfil, u2=ruido, y=ref, signs='++')"
+    }
+  ],
+  "seeAlso": [
+    "sum",
+    "gain",
+    "pwm",
+    "compare",
+    "vsine"
+  ],
+  "todo": [
+    "Confirmar en engine.js qué señales de fuente (step, pulse, sine, ramp) se convierten en eventos con «Eventos de fuentes, PWM y relojes» y en qué rutas; el texto sigue docs/FAST-SIM.md sección 9.",
+    "El pulso sin tr/tf y el PWL evalúan la salida un instante después de la malla (1e-6·dt); confirmar si el motor registra el límite por la derecha en todos los flancos."
+  ]
+}

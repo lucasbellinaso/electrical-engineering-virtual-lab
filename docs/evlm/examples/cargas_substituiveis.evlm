@@ -1,0 +1,71 @@
+evlm 1
+% Cargas substituíveis: a mesma fonte, com 1 Ω em série, alimenta a carga que o parâmetro de modelo Carga escolhe (resistor, RL ou RC),
+% sem editar a netlist. Para comparar no EEVL Scripts:
+%   Q(1) = component('resistor', 'R', 10); Q(2) = component('#carga_rl'); Q(3) = component('#carga_rc');
+%   for k = 1:3, r = simulate('cargas_substituiveis.evlm', 'Carga', Q(k)); plot(r.t, r.signals.AM); hold on; end
+% Referência: docs/evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md.
+model cargas_substituiveis
+  title = text(pt_BR='Cargas substituíveis', en='Replaceable loads')
+  description = text(
+    pt_BR='A mesma fonte alimenta uma carga resistiva, RL ou RC, escolhida pelo parâmetro de modelo Carga.',
+  )
+
+  parameters
+    Vdc = param(10, unit='V', min=0, label='Tensão da fonte')
+    Rl = param(10, unit='ohm', min=0.1, label='Resistência da carga resistiva')
+    Carga = param(
+      component('resistor', R=Rl),
+      interface=Bipolo,
+      choices=[component('resistor'), component(carga_rl), component(carga_rc)],
+      label='Carga',
+    )
+  end
+
+  netlist
+    G = ground(p=gnd)
+    V1 = vdc(p=a, n=gnd, V=Vdc)
+    R0 = resistor(p=a, n=b, R=1)
+    AM = ammeter(p=b, n=c, i=ic)
+    Z1 = Carga(p=c, n=gnd)  % o tipo é o modelo que Carga escolhe; as ligações são da interface Bipolo
+    VM = voltmeter(p=c, n=gnd, v=vc)
+  end
+
+  simulation = transient(tStop=5e-3, dt=1e-5)
+
+  model Bipolo  % a interface: só as portas que toda carga oferece
+    ports
+      p = electrical()
+      n = electrical()
+    end
+  end
+
+  model carga_rl
+    parameters
+      R = param(10, unit='ohm', min=0.1)
+      L = param(10e-3, unit='H', min=0)
+    end
+    ports
+      p = electrical()
+      n = electrical()
+    end
+    netlist
+      R1 = resistor(p=p, n=m, R=R)
+      L1 = inductor(p=m, n=n, L=L)
+    end
+  end
+
+  model carga_rc
+    parameters
+      R = param(10, unit='ohm', min=0.1)
+      C = param(100e-6, unit='F', min=0)
+    end
+    ports
+      p = electrical()
+      n = electrical()
+    end
+    netlist
+      R1 = resistor(p=p, n=m, R=R)
+      C1 = capacitor(p=m, n=n, C=C)
+    end
+  end
+end

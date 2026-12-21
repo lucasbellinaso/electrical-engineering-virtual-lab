@@ -1,4 +1,4 @@
-// Leitura de taxa de amostragem para o desenho dos blocos discretos do Fast Sim (sem DOM, sem variáveis do modelo).
+// Leitura de taxa de amostragem para o desenho dos blocos discretos do FastSim (sem DOM, sem variáveis do modelo).
 // O único campo editável é o período Ts (número ou expressão, como nos demais parâmetros); fs = 1/Ts (Hz) e ωs = 2π/Ts (rad/s)
 // são apenas resultados de cálculo mostrados abaixo do bloco. A simulação usa o Ts já avaliado pelo motor (com as variáveis do init);
 // aqui só se avaliam expressões constantes (números, pi, + - * / ^ e parênteses). Com variáveis, devolve null (nada a mostrar).

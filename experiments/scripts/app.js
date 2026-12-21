@@ -28,6 +28,7 @@ import { planOpenExample, exampleMenuItems } from './examples-core.js';
 import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, autoScrollStep, scrollToReveal } from './tabs-core.js';
 import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName, folderView, isDirHandle, restoreAction, canRelink } from './folder-core.js?v=1.1.183';
 import { createFolderStore } from './folder-store.js';
+import { createTableViewer } from './table-view.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
@@ -666,6 +667,8 @@ $('copy').addEventListener('click', async () => {
 
 // ---- Workspace ---------------------------------------------------------------------
 const wsVars = new Map(); // name -> {value, summary}
+// Visualizador de tabelas (table-view.js): abre pelo botão no valor de uma tabela e acompanha o Workspace (execução, Stop, clear).
+const tableViewer = createTableViewer({ tr: (k, p) => tr(k, p), getFormat: () => currentFormat });
 const nf = (v, asInt = false) => { try { return formatDisp(v, { format: currentFormat, lang, asInt }).trim(); } catch { return String(v); } };
 function describe({ value, summary, decl }) {
   const d = describeBase({ value, summary }, (v) => nf(v, decl === 'int'));
@@ -676,6 +679,7 @@ function describeBase({ value, summary }, nf) {
   if (value === null || value === undefined) {
     const s = summary || {};
     const size = Array.isArray(s.size) ? s.size.join(times) : String(s.size ?? '?');
+    if (s.class === 'table' || s.class === 'cell') return { size, cls: s.class, text: '…' };
     const cls = s.complex ? tr('classComplex') : tr(s.class === 'logical' ? 'classLogical' : s.class === 'struct' ? 'classStruct' : 'classDouble');
     const txt = Number.isFinite(s.min) && Number.isFinite(s.max) ? `${nf(s.min)} … ${nf(s.max)}` : '…';
     return { text: txt, size, cls };
@@ -708,6 +712,12 @@ function describeBase({ value, summary }, nf) {
       text = Number.isFinite(lo) ? `${nf(lo)} … ${nf(hi)}` : '…';
     }
     return { text, size: `${rows}${times}${cols}`, cls };
+  }
+  if (value?.type === 'table' || value?.type === 'cell') {
+    // célula: o resumo de cada posição ('abc', 3, 2×3 double); tabela: os nomes das variáveis
+    const brief = (x) => typeof x === 'string' ? `'${x.length > 12 ? x.slice(0, 12) + '…' : x}'` : typeof x === 'number' ? nf(x) : typeof x === 'boolean' ? String(+x) : `${x?.rows ?? 1}${times}${x?.cols ?? 1} ${x?.type === 'matrix' ? (x.logical ? 'logical' : 'double') : x?.type ?? typeof x}`;
+    const items = value.names ?? value.items.map(brief);
+    return { text: items.slice(0, 6).join(', ') + (items.length > 6 ? '…' : ''), size: value.rows + times + value.cols, cls: value.type };
   }
   if (value && value.type === 'struct') return { text: `${value.rows}${times}${value.cols} struct`, size: `${value.rows}${times}${value.cols}`, cls: tr('classStruct') };
   const cls = typeof value === 'function' ? tr('classFunction') : (value && value.type) || typeof value;
@@ -760,6 +770,15 @@ function addStructRows(body, value, path, depth, vars) {
     row.append(td); body.appendChild(row);
   }
 }
+function tableOpenButton(name, vars) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 's-ws-open';
+  b.setAttribute('aria-label', tr('tvOpen', { name }));
+  b.title = tr('tvOpen', { name });
+  b.textContent = '⊞';
+  b.addEventListener('click', (e) => { e.stopPropagation(); tableViewer.open(name, vars.get(name), vars); });
+  return b;
+}
 function fillVarRows(body, vars) {
   const hadFocus = body.contains(document.activeElement) && document.activeElement.closest('tr[data-name]');
   const focusName = hadFocus ? hadFocus.dataset.name : null;
@@ -783,6 +802,7 @@ function fillVarRows(body, vars) {
     body.appendChild(tr_);
     const value = vars.get(name).value;
     if (value && value.type === 'struct') { v.prepend(structToggle(body, name, vars)); addStructRows(body, value, name, 1, vars); }
+    if (value?.type === 'table' || vars.get(name).summary?.class === 'table') v.prepend(tableOpenButton(name, vars));
     if (name === focusName) tr_.focus({ preventScroll: true });
   }
   body.dataset.sel = sel || '';
@@ -793,6 +813,7 @@ function renderWorkspace() {
   const n = fillVarRows($('ws-body'), wsVars);
   $('ws-empty').hidden = n > 0;
   $('ws-table').hidden = n === 0;
+  tableViewer.update(wsVars);
   renderFrameVars();
 }
 

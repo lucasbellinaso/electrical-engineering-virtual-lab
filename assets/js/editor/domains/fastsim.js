@@ -10,6 +10,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {evalConstant} from '../../fastsim/sample-rate.js';
+import {cplAc1Inputs, cplAc3Inputs} from '../../fastsim/cpl-ac.js';
 import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
 import {formatSig} from '../../util.js?v=1.1.183';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
@@ -47,14 +48,29 @@ const OPS = ['>', '<', '>=', '<='];
 const SPECS = {};
 /** Measurement option (like the SPICE editor's V/I probes in the properties): pure physical-domain components (no signal pins) can record their own
  *  voltage across (`v`), current through (`i`, an inline 0 V ammeter, first to second terminal) or both (`vi`); mechanical: speed (`w`); thermal: temperature (`T`) of the first terminal. */
+/** Inductors add `l` (and `il`): the internal current of the inductive branch `iL` (signal `<id>.iL`), apart from `i`, the terminal current (`I_<id>`), which differs when `rpar` > 0. */
+const INDUCTOR_MEASURES = ['', 'v', 'i', 'vi', 'l', 'il'];
 const MEASURE = {electrical: [['', 'v', 'i', 'vi'], 2], mechanical: [['', 'w'], 1], thermal: [['', 'T'], 1]};
 function def(type, o) {
   const box = o.W ? {W: o.W, H: o.H} : {W: 60, H: 40};
   const ports = o.ports ?? [], dom = ports[0]?.domain, m = MEASURE[dom];
   const measurable = m && !['mux', 'demux'].includes(type) && (dom === 'electrical' ? ports.length === m[1] : ports.length >= 1) && ports.every((q) => q.domain === dom) && !['ground', 'thermal_ground', 'mech_ground', 'voltmeter', 'ammeter'].includes(type);   // a meter measures by itself
-  const params = measurable ? {...(o.params ?? {}), measure: {type: 'enum', options: m[0], default: '', since: true}} : (o.params ?? {});
+  const params = measurable ? {...(o.params ?? {}), measure: {type: 'enum', options: o.measureOptions ?? m[0], default: '', since: true}} : (o.params ?? {});
   SPECS[type] = {sym: type, ...box, ...o, params};
 }
+/** Parasitic resistances (`rser`, `rpar`) must be finite and ≥ 0 (docs/validation/fastsim-componentes.md). Only a literal number is judged here; an expression
+ *  or a variable is evaluated by the model, whose compiler refuses the same values. Returns the descriptor `check` (inspector, before anything is applied). */
+const passiveCheck = (...keys) => (params) => {
+  for (const k of keys) {
+    const s = typeof params[k] === 'string' ? params[k].trim() : params[k];
+    if (s === undefined || s === '') continue;
+    const v = typeof s === 'number' ? s : (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$|^[+-]?(Infinity|NaN)$/.test(s) ? Number(s) : null);
+    if (v !== null && !(Number.isFinite(v) && v >= 0)) return {param: k, key: 'inspector.err.passiveResistance', args: {name: k, value: String(s)}, message: `${k} must be finite and ≥ 0 (value: ${s}).`};
+  }
+  return null;
+};
+/** Transformer `rpar` is read only at level equivalent: an inactive field is not judged (as for the other level-dependent fields). */
+const equivalentPassiveCheck = (params) => ((params.level ?? 'equivalent') === 'equivalent' ? passiveCheck('rpar')(params) : null);
 /** Structural integer parameter (a port count): added after documents existed (`since`), so older files take the default. */
 const count = (def, min, max) => ({type: 'integer', default: def, min, max, since: true});
 /** Whole number kept as text, so it may still be a script expression or variable (e.g. p = np): the inspector gives it − / +, the engine checks the integer. */
@@ -98,6 +114,8 @@ const AC_I = family('phases', [['1', 'isine', 'variant.ac1'], ['2', 'isine2p', '
 const SIGNAL = family('signal', ['constant', 'step', 'pulse', 'sine', 'ramp', 'carrier', 'points', 'random'].map((t) => [t, t, 'variant.signal.' + t]));
 // Synchronous machine: one palette item; the excitation (internal permanent magnets | external field winding) is picked in the properties, keeping the wires (ports by index).
 const SYNC = family('excitation', [['magnets', 'pmsm', 'variant.sync.magnets'], ['field', 'wfsm', 'variant.sync.field']]);
+// PV generator: one palette item; the irradiance and the temperature are properties (`internal`) or two signal inputs (`inputs`), picked in the properties keeping the wires (ports by index).
+const PV_SOURCE = family('conditions', [['internal', 'pv_generator', 'variant.pv.internal'], ['inputs', 'pv_generatorc', 'variant.pv.inputs']]);
 const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
 
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
@@ -144,9 +162,9 @@ const withDiodeOnly = (params) => Object.fromEntries(Object.entries(params).map(
 const DIODE_STYLES = ['standard-diode', 'schottky', 'zener', 'tvs'];
 const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[type], default: RLC_STYLES[type][0], since: true}});
 def('resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
-def('inductor', {prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H']});
-def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F']});
-// ---- controlled sources: the shared drawing of EEVL Spice and Fast Sim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
+def('inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H'], check: passiveCheck('rser', 'rpar')});
+def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F'], check: passiveCheck('rser')});
+// ---- controlled sources: the shared drawing of EEVL Spice and FastSim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
 // model.js toNetlist connects to `u`). The engine always sees the canonical `vcontrolled` / `icontrolled` with `u`; style and signal are presentation.
 const CONTROLLED_PARAMS = (unit) => ({symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
@@ -173,10 +191,10 @@ for (const [type, prefix, unit] of [['vcontrolled', 'VC', 'V/V'], ['icontrolled'
 const MODE = (options, d) => ({type: 'enum', options, default: d});
 def('nl_resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: intTxt('32', 1, 100000), gmin: num('0', 'S')}, val: ['mode', '']});
 def('diode_curve', {prefix: 'D', levels: DIODE_CURVE_LEVELS, cat: 'variant', ports: E2('a', 'k'), params: {Is: num('1e-12', 'A'), n: txt('1'), Vt: num('25.85e-3', 'V'), range: txt('[-1 0.9]'), segments: intTxt('64', 1, 100000), gmin: num('1e-12', 'S')}, val: ['Is', 'A']});
-def('sat_inductor', {prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
-  i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H']});
-def('nl_capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', '']});
-// ---- voltmeter: the shared meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `v` (the shared `out`): a real
+def('sat_inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
+  i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H'], check: passiveCheck('rpar')});
+def('nl_capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', ''], check: passiveCheck('rser')});
+// ---- voltmeter: the shared meter of EEVL Spice and FastSim (editor/meter-symbols.js). FastSim keeps its signal pin id `v` (the shared `out`): a real
 // SIGNAL (in EEVL Spice the output is a voltage node). The circle has it when `output` is on (default off); the amplifier always has it; `name` / `signs`
 // have no pin: the meter publishes its reading under `name`, and every net label with that name receives it (a remote connection, model.js
 // attachNamedMeters). Layout parameters are drawing only: normalizeComponent maps the editor voltmeter to the canonical `voltmeter` of the engine.
@@ -204,7 +222,7 @@ const METER_PARAMS = {
   const first = meterLayout(Object.fromEntries(Object.entries(METER_PARAMS).map(([k, v]) => [k, v.default])));   // ports of a new voltmeter (palette)
   def('voltmeter', {prefix: 'VM', cat: 'measures', layout: meterLayout, W: first.W, H: first.H, ports: first.ports, params: METER_PARAMS, check: validateVoltmeterParams});
 }
-// ---- ammeter: the shared current meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `i` (the shared `out`): a
+// ---- ammeter: the shared current meter of EEVL Spice and FastSim (editor/meter-symbols.js). FastSim keeps its signal pin id `i` (the shared `out`): a
 // real SIGNAL, the current that enters p and leaves through n (in EEVL Spice the output is a node at 1 V per A). The circle has it when `output` is on
 // (default off); the Hall sensor always has it; the arrow has no pin: it publishes its reading under `name` (required), and every net label with that
 // name receives it (as the named voltmeter, model.js attachNamedMeters); a Hall with a name publishes on its pin's net, which takes the name.
@@ -226,7 +244,7 @@ const AMMETER_PARAMS = {
 }
 // ---- same names and port ids as the SPICE editor (analog.js): coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
 def('cinductor', {prefix: 'TR', variants: WINDINGS, cat: 'variant', W: 60, H: 60, ports: [port('e', 'a1', 0, 10), port('e', 'b1', 60, 10), port('e', 'a2', 0, 50), port('e', 'b2', 60, 50)],
-  params: {L1: num('1e-3', 'H'), L2: num('1e-3', 'H'), k: num('0.9'), i1: num('0', 'A'), i2: num('0', 'A'), rpar: num('0', 'Ω')}});
+  params: {L1: num('1e-3', 'H'), L2: num('1e-3', 'H'), k: num('0.9'), i1: num('0', 'A'), i2: num('0', 'A'), rpar: num('0', 'Ω')}, check: passiveCheck('rpar')});
 /** N-winding transformer: winding k = pins (a, b), laid out and drawn as in EEVL Spice (editor/transformer-symbol.js: primaries on the left, secondaries on the right,
  *  60 px per winding row, pins 40 px apart). Params: n_k (turns), r_k (Ω), ll_k (leakage, H), lm (magnetizing, referred to winding 1), rpar. */
 function transformer(type, nw) {
@@ -239,7 +257,7 @@ function transformer(type, nw) {
     ...(nw === 2 ? {L1: {...num('0.1', 'H'), since: true, when: {level: ['coupled']}}, L2: {...num('0.1', 'H'), since: true, when: {level: ['coupled']}},
       k: {...num('0.99'), since: true, when: {level: ['coupled']}}, mut: {...num('0.099', 'H'), since: true, when: {level: ['coupled']}}} : {})};
   for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent']}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent', 'coupled']}}, ['ll' + k]: {...num('0', 'H'), when}});
-  def(type, {prefix: 'TR', levels, variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: lay.height, ports, params});
+  def(type, {prefix: 'TR', levels, variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: lay.height, ports, params, check: equivalentPassiveCheck});
 }
 transformer('transformer', 2);
 for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
@@ -267,7 +285,7 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
     params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: W3},
       symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
       lm: {...num('0.1', 'H'), when}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
-      ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}});
+      ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}, check: equivalentPassiveCheck});
 }
 // ---- electrical sources ----
 const dcStyle = {symbolStyle: {type: 'enum', options: ['dc-circle', 'battery'], default: 'dc-circle', since: true}};
@@ -388,6 +406,92 @@ def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port
   params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
 def('dc_machine', {prefix: 'MD', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 50), port('m', 'shaft', 60, 30)],
   params: {Ra: num('0.5', 'Ω'), La: num('5e-3', 'H'), k: num('0.5', 'V·s/rad'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
+// ---- photovoltaic generator (docs/FAST-SIM.md): the module datasheet of the photovoltaic app (docs/PHOTOVOLTAIC.md), one of its two models, an array of Ns x Np modules.
+// The terminal is a nonlinear resistor i(v) = -I_pv(v) that generates current out of p. Default values: an illustrative 540 W-class 72-cell module (not a product).
+const pvParams = () => ({pvModel: {type: 'enum', options: ['desoto', 'iec'], default: 'desoto'}, Voc: num('49.5', 'V'), Isc: num('13.9', 'A'), Vmp: num('41.5', 'V'), Imp: num('13', 'A'),
+  alpha: num('0.045', '%/°C'), beta: num('-0.275', '%/°C'), cells: intTxt('72', 1, 300), Ns: intTxt('1', 1, 100), Np: intTxt('1', 1, 100), Rd: {...num('1', 'Ω'), when: {pvModel: ['iec']}}});
+const PV_PORTS = [port('e', 'p', 20, 0), port('e', 'n', 20, 80)];
+def('pv_generator', {prefix: 'PV', variants: PV_SOURCE, cat: 'machines', W: 40, H: 80, ports: PV_PORTS, params: {...pvParams(), G: num('1000', 'W/m²'), T: num('25', '°C')}});
+def('pv_generatorc', {prefix: 'PV', variants: PV_SOURCE, cat: 'variant', W: 40, H: 80, ports: [...PV_PORTS, port('in', 'G', 0, 40), port('in', 'T', 0, 60)], params: pvParams()});
+// Constant-power load / generator, DC (docs/FASTSIM-PLANO-MELHORIAS.md, Item 3): vertical, `p` on top and `n` below; `pdir` = load (absorbs) | gen (delivers), P and Imax are magnitudes;
+// with `extP` the power comes from the signal pin `P` (left, W, any sign: a negative value reverses the configured direction) and the field `P` is disabled.
+function cplDcLayout(p) {
+  return {W: 40, H: 80, ports: [port('e', 'p', 20, 0), port('e', 'n', 20, 80), ...(p.extP === true || p.extP === 'true' ? [port('in', 'P', 0, 40)] : [])]};
+}
+{
+  const params = {
+    pdir: {type: 'enum', options: ['load', 'gen'], default: 'load', since: true},
+    extP: {type: 'boolean', default: false, since: true},
+    P: {...num('1000', 'W'), since: true, when: {extP: [false]}},
+    Imax: {...num('50', 'A'), since: true},
+    Vmax: {...num('48', 'V'), since: true},
+    Vmin: {...num('1', 'V'), since: true},
+    vneg: {type: 'enum', options: ['block', 'cc'], default: 'block', since: true, when: {pdir: ['gen']}},
+    startup: {type: 'enum', options: ['cc', 'soft'], default: 'cc', since: true, when: {pdir: ['gen']}},
+  };
+  const first = cplDcLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
+  def('cpl_dc', {prefix: 'CP', cat: 'machines', layout: cplDcLayout, W: first.W, H: first.H, ports: first.ports, params, val: ['P', 'W']});
+}
+// Constant-power load / generator, three-phase three-wire AC (Item 3): terminals a, b, c on the right; signal inputs on the left, from the top: `theta` (rad, external and
+// always required: any synchronization algorithm), then `P`, `Q` or `FP` when their "external control" boxes are on and the reference form uses them. `pqmode` = pq | pf | ponly | qonly.
+// The component is expanded before compiling (`expandCplAc`): two line voltmeters, the core block `cpl_ac3_core` and three controlled current sources in delta.
+const on = (v) => v === true || v === 'true';
+function cplAc3Layout(p) {
+  const ins = cplAc3Inputs(p), H = Math.max(140, 60 + 30 * ins.length);
+  return {W: 80, H, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k)), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
+}
+const CPL_AC3_PARAMS = {
+  pqmode: {type: 'enum', options: ['pq', 'pf', 'ponly', 'qonly'], default: 'pq', since: true},
+  pdir: {type: 'enum', options: ['load', 'gen'], default: 'load', since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
+  qdir: {type: 'enum', options: ['ind', 'cap'], default: 'ind', since: true, when: {pqmode: ['pq', 'pf', 'qonly']}},
+  extP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
+  P: {...num('3000', 'W'), since: true, when: {pqmode: ['pq', 'pf', 'ponly'], extP: [false]}},
+  extQ: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'qonly']}},
+  Q: {...num('1000', 'var'), since: true, when: {pqmode: ['pq', 'qonly'], extQ: [false]}},
+  extFP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pf']}},
+  FP: {...num('0.9'), since: true, when: {pqmode: ['pf'], extFP: [false]}},
+  Imax: {...num('10', 'A'), since: true},
+  Slim: {...num('', 'VA'), since: true},
+  Vmin: {...num('10', 'V'), since: true},
+  priority: {type: 'enum', options: ['auto', 'P', 'Q', 'FP'], default: 'auto', since: true, when: {pqmode: ['pq', 'pf']}},
+  pqform: {type: 'enum', options: ['aligned', 'exact'], default: 'aligned', since: true},
+  f: {...num('60', 'Hz'), since: true},
+};
+{
+  const first = cplAc3Layout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));
+  def('cpl_ac3', {prefix: 'CP', cat: 'machines', layout: cplAc3Layout, W: first.W, H: first.H, ports: first.ports, params: CPL_AC3_PARAMS, val: ['pqmode', '']});
+  const coreLayout = (p) => {
+    const ins = ['vab', 'vbc', ...cplAc3Inputs(p)];
+    return {W: 80, H: Math.max(100, 20 + 20 * ins.length), ports: [...ins.map((id, k) => port('in', id, 0, 20 + 20 * k)), ...['iab', 'ibc', 'ica'].map((id, k) => port('out', id, 80, 20 + 20 * k))]};
+  };
+  const c0 = coreLayout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));
+  def('cpl_ac3_core', {prefix: 'CPC', cat: 'variant', layout: coreLayout, W: c0.W, H: c0.H, ports: c0.ports, params: {...CPL_AC3_PARAMS, Slim: {...num('0', 'VA'), since: true}}});   // internal (expansion of cpl_ac3): 0 = no apparent-power limit
+}
+// Constant-power load / generator, single-phase AC (Item 3): terminals a, an on the right; inputs on the left: `theta` (rad, external and always required), `amp` (ampsrc = ext),
+// `f` (extF, with ampsrc = internal) and then `P`, `Q`, `FP`. Expanded before compiling (`expandCplAc`): one voltmeter, the core block `cpl_ac1_core` and one controlled current source.
+function cplAc1Layout(p) {
+  const ins = cplAc1Inputs(p), H = Math.max(100, 40 + 30 * ins.length);
+  return {W: 80, H, ports: [port('e', 'a', 80, 30), port('e', 'an', 80, H - 30), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
+}
+const CPL_AC1_PARAMS = {
+  pqmode: CPL_AC3_PARAMS.pqmode, pdir: CPL_AC3_PARAMS.pdir, qdir: CPL_AC3_PARAMS.qdir, extP: CPL_AC3_PARAMS.extP, P: {...CPL_AC3_PARAMS.P, ...num('1000', 'W'), since: true},
+  extQ: CPL_AC3_PARAMS.extQ, Q: {...CPL_AC3_PARAMS.Q, ...num('500', 'var'), since: true}, extFP: CPL_AC3_PARAMS.extFP, FP: CPL_AC3_PARAMS.FP,
+  Imax: {...num('10', 'A'), since: true}, Slim: CPL_AC3_PARAMS.Slim, Vmin: {...num('10', 'V'), since: true}, priority: CPL_AC3_PARAMS.priority,
+  ampsrc: {type: 'enum', options: ['internal', 'ext', 'nominal'], default: 'internal', since: true},
+  Vnom: {...num('311', 'V'), since: true, when: {ampsrc: ['nominal']}},
+  extF: {type: 'boolean', default: false, since: true, when: {ampsrc: ['internal']}},
+  f: {...num('60', 'Hz'), since: true, when: {ampsrc: ['internal']}},
+};
+{
+  const defaults = Object.fromEntries(Object.entries(CPL_AC1_PARAMS).map(([k, v]) => [k, v.default])), first = cplAc1Layout(defaults);
+  def('cpl_ac1', {prefix: 'CP', cat: 'machines', layout: cplAc1Layout, W: first.W, H: first.H, ports: first.ports, params: CPL_AC1_PARAMS, val: ['pqmode', '']});
+  const coreLayout = (p) => {
+    const ins = ['v', ...cplAc1Inputs(p)];
+    return {W: 80, H: Math.max(100, 20 + 20 * ins.length), ports: [...ins.map((id, k) => port('in', id, 0, 20 + 20 * k)), port('out', 'i', 80, 20)]};
+  };
+  const c0 = coreLayout(defaults);
+  def('cpl_ac1_core', {prefix: 'CPC', cat: 'variant', layout: coreLayout, W: c0.W, H: c0.H, ports: c0.ports, params: {...CPL_AC1_PARAMS, Slim: {...num('0', 'VA'), since: true}}});   // internal (expansion of cpl_ac1)
+}
 def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
   params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
     Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss
@@ -462,7 +566,7 @@ const blockStyle = (opts) => ({symbolStyle: {type: 'enum', options: opts, defaul
     displayMaxWidth: p => p.symbolStyle === 'square' ? GAIN_MAX_LABEL_WIDTH : gainDisplayArea(p).width});
 }
 // Sum: five layouts (icons, `symbolStyle`): circle (2 inputs: left + below), circle-tb (2: above + below), circle3 (3: left, below, above), box (box with Σ,
-// 4 or more inputs) and circle-sigma (Fast Sim only: ONE input with a vector, circle with Σ inside, y = the sum of its elements; same as over = elements).
+// 4 or more inputs) and circle-sigma (FastSim only: ONE input with a vector, circle with Σ inside, y = the sum of its elements; same as over = elements).
 // The layout defines the number of signs (inputs); choosing one or changing the signs keeps them linked (derive).
 export const SUM_STYLES = Object.freeze(['circle', 'circle-tb', 'circle3', 'box', 'circle-sigma']);
 /** Layout actually drawn / wired for a sum's parameters: over = elements is always the Σ circle; the others follow the number of signs. */
@@ -525,7 +629,7 @@ block('backlash', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'varia
 // blocks.js, sampledMeasure.
 const MEASURE_DISCRETE = {when: {domain: ['discrete']}};
 const MEASURE_TS = {domain: {type: 'enum', options: ['continuous', 'discrete'], default: 'continuous', since: true, segmented: true}, Ts: {...num('1e-4', 's'), since: true, ...MEASURE_DISCRETE}, offset: {...OFFSET, since: true, ...MEASURE_DISCRETE}};
-// ---- rms_mean (valor eficaz / média): component of the "Medidas elétricas" category (Fast Sim only). `method` picks the estimator (core/spectrum.js windows, docs/FAST-SIM.md):
+// ---- rms_mean (valor eficaz / média): component of the "Medidas elétricas" category (FastSim only). `method` picks the estimator (core/spectrum.js windows, docs/FAST-SIM.md):
 // window (10 cycles of f1, 12 at 60 Hz; default), fullcycle / halfcycle (moving window on a circular buffer, every step or sampled every Ts), lowpass (time constant `tau`, 1st or 2nd order).
 const RMS_METHOD_IDS = ['window', 'fullcycle', 'halfcycle', 'lowpass'];
 const WINDOWED = ['window', 'fullcycle', 'halfcycle'];
@@ -541,7 +645,7 @@ dynBlock('rms_mean', (p) => ({ins: ['u'], outs: rmsMeanOutputs(p)}), {prefix: 'R
   // the same calculation on the samples taken every Ts (blocks.js, sampledMeasure)
   ...MEASURE_TS,
 }});
-// ---- power_meter (medidor de potência, WM): component of the "Medidas elétricas" category (Fast Sim only; the Spice gets no component). `input` picks 4 electrical pins
+// ---- power_meter (medidor de potência, WM): component of the "Medidas elétricas" category (FastSim only; the Spice gets no component). `input` picks 4 electrical pins
 // (current in series ip/in, voltage in parallel vp/vn, like a wattmeter; the model expands it into an ammeter and a voltmeter: fastsim/meter-expand.js) or two signals `v`
 // and `i`. `mode` ac | dc (in DC there are no Q, S, FP, cos φ, f1, harmonics or Q methods). Outputs are chosen by the `show_<output>` check boxes; every output is also
 // recorded as the signal `<meter>_<output>`. Window: 200 ms by default (10 cycles at 50 Hz, 12 at 60 Hz), `cycles` or `window` seconds. docs/FAST-SIM.md, "Medidas elétricas".

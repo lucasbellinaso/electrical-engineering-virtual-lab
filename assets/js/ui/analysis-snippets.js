@@ -1,4 +1,4 @@
-// Code generator of the "Análises" list of the final (post) script of Fast Sim and EEVL Spice. Pure: no DOM; the text of the comments
+// Code generator of the "Análises" list of the final (post) script of FastSim and EEVL Spice. Pure: no DOM; the text of the comments
 // and of the printed labels comes from `tx(key, params)` (the page translator), so the inserted code follows the interface language.
 // Every analysis becomes a few lines of EEVL Scripts that call the functions of the registry (fftplot, thd, winstats, sigfreq), so the
 // person can edit them afterwards; see docs/SCRIPT-RUNTIME.md and the help of each function. The analyses that draw (FFT, THD) open a new figure

@@ -1,0 +1,76 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "selector",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Element selector",
+  "summary": "Chooses elements of a vector by indices (counted from 1, as in MATLAB): fixed in the parameter or coming from a signal, at run time.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "vector of width $w_u$; real, integer, logical or complex",
+      "unit": "that of the connected signal",
+      "text": "Vector from which the elements are taken.",
+      "example": "u=iabc"
+    },
+    {
+      "id": "idx",
+      "kind": "signal (input)",
+      "var": "real, integer or logical (not complex); scalar or vector of width m",
+      "unit": "dimensionless (index)",
+      "text": "Only with «mode» = port: indices at run time; the width of idx defines the width of the output.",
+      "example": "idx=k"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "vector of width m (number of indices); same type as u",
+      "unit": "that of the input",
+      "text": "Selected elements, in the order of the indices.",
+      "example": "y=ib"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = u_{k_i}, \\qquad i = 1, \\dots, m",
+      "text": "Output: element $k_i$ of $u$ for each index. Indices may repeat and come in any order. No state or delay; accepts complex $u$."
+    },
+    {
+      "tex": "k_i = \\min\\!\\big(\\max(\\operatorname{round}(\\mathrm{idx}_i),\\, 1),\\, w_u\\big)",
+      "text": "Port mode: the index is rounded and limited to the range $1 \\dots w_u$ (NaN becomes 1); the first time it leaves the range, the engine gives a single warning."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "indices": {
+        "text": "«Indices» (fixed mode), starting from 1: vector or expression of the initialization script, such as `[1 3]` or `2:4`. A non-integer index, an index outside 1…width of u, or an empty list gives a compilation error. In port mode it is ignored.",
+        "example": "[3 1]"
+      },
+      "mode": "fixed: fixed indices of the parameter `indices`. port: adds the input idx, with the indices at run time."
+    },
+    "notes": [
+      "To split a vector into equal parts, Split (demux) is simpler; the selector serves to take loose elements, reorder or repeat them.",
+      "A physical input (controlled source, switch port) requires a signal of width 1: the selector with a single index is a way to deliver one element of the vector."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Reordering elements",
+      "text": "From [10 20 30], the indices [3 1] give y = [30; 10].",
+      "code": "S1 = constant(y=v, value='[10 20 30]')\nSEL1 = selector(u=v, y=s, indices='[3 1]')\nP1 = probe(u=s, name='s')"
+    },
+    {
+      "title": "Index coming from a signal",
+      "text": "Port mode: the signal k = 2.6 is rounded to 3 and the output is 30.",
+      "code": "S1 = constant(y=v, value='[10 20 30]')\nS2 = constant(y=k, value=2.6)\nSEL1 = selector(u=v, idx=k, y=s, mode=port)\nP1 = probe(u=s, name='s')"
+    }
+  ],
+  "seeAlso": [
+    "demux",
+    "mux"
+  ],
+  "todo": []
+}

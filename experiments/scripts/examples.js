@@ -1234,6 +1234,426 @@ legend('Datos experimentales sintéticos', 'Modelo discreto', 'Modelo continuo')
 % Explore: cambie Ts, la estimación inicial o el ruido; compare usar u_ream en lugar de u_ideal_resamp.
 `,
     }) }),
+  Object.freeze({ id: "parameter-sweep", file: "exemplo_varredura_parametros.evls",
+    title: Object.freeze({"pt-BR":"Parameter Sweep: 500 configurações de um buck","en":"Parameter Sweep: 500 buck configurations","es":"Parameter Sweep: 500 configuraciones de un buck"}),
+    summary: Object.freeze({"pt-BR":"Varredura de frequência, indutância e capacitância: combinations, parfor, filtro, ranking e groupsummary.","en":"Sweep of frequency, inductance and capacitance: combinations, parfor, filter, ranking and groupsummary.","es":"Barrido de frecuencia, inductancia y capacitancia: combinations, parfor, filtro, ranking y groupsummary."}),
+    source: Object.freeze({
+      "pt-BR": String.raw`%% Parameter Sweep: 500 configurações de um conversor buck
+% Varre frequência (10), indutância (10) e capacitância (5) de um buck 48 V -> 12 V e calcula as ondulações em regime (modelo médio).
+% Mostra combinations, parfor com função local, filtro lógico, sortrows e groupsummary sobre uma tabela de 500 linhas.
+Vin = 48; D = 0.25; Io = 12;                         % 48 V -> 12 V, carga de 12 A
+fsw = logspace(log10(10e3), log10(100e3), 10);       % 10 frequências, de 10 a 100 kHz (escala logarítmica)
+L = linspace(20, 200, 10) * 1e-6;                    % 10 indutâncias, de 20 a 200 uH
+C = [22 47 100 220 470] * 1e-6;                      % 5 capacitâncias, de 22 a 470 uF
+Entradas = combinations(fsw, L, C);                  % uma linha por configuração: o último fator varia mais rápido (10 x 10 x 5 = 500)
+N = height(Entradas);
+fprintf('Configurações: %d\n', N);
+dI = zeros(N, 1); dV = zeros(N, 1);
+parfor k = 1:N                                       % cada iteração lê a sua linha e grava só em dI(k) e dV(k)
+  [dI(k), dV(k)] = ondulacao(Vin * D, D, Entradas.fsw(k), Entradas.L(k), Entradas.C(k));
+end
+Resultados = [table((1:N)', 'VariableNames', {'Caso'}) Entradas table(dI, dV)];
+% Critério: ondulação de tensão < 1 % da saída e de corrente < 40 % da carga
+Aptos = Resultados(Resultados.dV < 0.01 * Vin * D & dI < 0.4 * Io, :);
+Ranking = sortrows(Aptos, 'dV');
+fprintf('Configurações aptas: %d de %d\n', height(Aptos), N);
+disp(head(Ranking, 5));
+G = groupsummary(Aptos, 'fsw', 'mean', 'dV');       % média da ondulação de tensão das aptas, por frequência
+disp(G);
+
+figure(1); clf;
+semilogx(G.fsw / 1e3, 1000 * G.mean_dV, 'o-');
+xlabel('f_sw (kHz)'); ylabel('ondulação média de v_o (mV)'); title('Ondulação de tensão das configurações aptas'); grid on;
+
+% Para exportar o ranking (precisa de uma pasta aberta):
+% writetable(Ranking, 'ranking_buck.csv');
+% Experimente: mude o critério, os intervalos ou troque parfor por for (o resultado é o mesmo).
+
+function [dI, dV] = ondulacao(Vo, D, f, L, C)
+  % Ondulação triangular da corrente do indutor e carga do capacitor: dI = Vo(1-D)/(L f), dV = dI/(8 f C)
+  dI = Vo * (1 - D) / (L * f);
+  dV = dI / (8 * f * C);
+end
+`,
+      "en": String.raw`%% Parameter Sweep: 500 configurations of a buck converter
+% Sweeps frequency (10), inductance (10) and capacitance (5) of a 48 V -> 12 V buck and computes the steady-state ripples (average model).
+% Shows combinations, parfor with a local function, a logical filter, sortrows and groupsummary on a 500-row table.
+Vin = 48; D = 0.25; Io = 12;                         % 48 V -> 12 V, 12 A load
+fsw = logspace(log10(10e3), log10(100e3), 10);       % 10 frequencies, from 10 to 100 kHz (logarithmic scale)
+L = linspace(20, 200, 10) * 1e-6;                    % 10 inductances, from 20 to 200 uH
+C = [22 47 100 220 470] * 1e-6;                      % 5 capacitances, from 22 to 470 uF
+Entradas = combinations(fsw, L, C);                  % one row per configuration: the last factor varies fastest (10 x 10 x 5 = 500)
+N = height(Entradas);
+fprintf('Configurations: %d\n', N);
+dI = zeros(N, 1); dV = zeros(N, 1);
+parfor k = 1:N                                       % each iteration reads its own row and writes only dI(k) and dV(k)
+  [dI(k), dV(k)] = ondulacao(Vin * D, D, Entradas.fsw(k), Entradas.L(k), Entradas.C(k));
+end
+Resultados = [table((1:N)', 'VariableNames', {'Caso'}) Entradas table(dI, dV)];
+% Criterion: voltage ripple < 1 % of the output and current ripple < 40 % of the load
+Aptos = Resultados(Resultados.dV < 0.01 * Vin * D & dI < 0.4 * Io, :);
+Ranking = sortrows(Aptos, 'dV');
+fprintf('Qualifying configurations: %d of %d\n', height(Aptos), N);
+disp(head(Ranking, 5));
+G = groupsummary(Aptos, 'fsw', 'mean', 'dV');       % mean voltage ripple of the qualifying ones, per frequency
+disp(G);
+
+figure(1); clf;
+semilogx(G.fsw / 1e3, 1000 * G.mean_dV, 'o-');
+xlabel('f_sw (kHz)'); ylabel('mean ripple of v_o (mV)'); title('Voltage ripple of the qualifying configurations'); grid on;
+
+% To export the ranking (needs an open folder):
+% writetable(Ranking, 'ranking_buck.csv');
+% Try it: change the criterion, the ranges, or replace parfor with for (the result is the same).
+
+function [dI, dV] = ondulacao(Vo, D, f, L, C)
+  % Triangular inductor-current ripple and capacitor charge: dI = Vo(1-D)/(L f), dV = dI/(8 f C)
+  dI = Vo * (1 - D) / (L * f);
+  dV = dI / (8 * f * C);
+end
+`,
+      "es": String.raw`%% Parameter Sweep: 500 configuraciones de un convertidor buck
+% Barre frecuencia (10), inductancia (10) y capacitancia (5) de un buck 48 V -> 12 V y calcula los rizados en régimen (modelo promedio).
+% Muestra combinations, parfor con una función local, un filtro lógico, sortrows y groupsummary sobre una tabla de 500 filas.
+Vin = 48; D = 0.25; Io = 12;                         % 48 V -> 12 V, carga de 12 A
+fsw = logspace(log10(10e3), log10(100e3), 10);       % 10 frecuencias, de 10 a 100 kHz (escala logarítmica)
+L = linspace(20, 200, 10) * 1e-6;                    % 10 inductancias, de 20 a 200 uH
+C = [22 47 100 220 470] * 1e-6;                      % 5 capacitancias, de 22 a 470 uF
+Entradas = combinations(fsw, L, C);                  % una fila por configuración: el último factor varía más rápido (10 x 10 x 5 = 500)
+N = height(Entradas);
+fprintf('Configuraciones: %d\n', N);
+dI = zeros(N, 1); dV = zeros(N, 1);
+parfor k = 1:N                                       % cada iteración lee su fila y escribe solo en dI(k) y dV(k)
+  [dI(k), dV(k)] = ondulacao(Vin * D, D, Entradas.fsw(k), Entradas.L(k), Entradas.C(k));
+end
+Resultados = [table((1:N)', 'VariableNames', {'Caso'}) Entradas table(dI, dV)];
+% Criterio: rizado de tensión < 1 % de la salida y de corriente < 40 % de la carga
+Aptos = Resultados(Resultados.dV < 0.01 * Vin * D & dI < 0.4 * Io, :);
+Ranking = sortrows(Aptos, 'dV');
+fprintf('Configuraciones aptas: %d de %d\n', height(Aptos), N);
+disp(head(Ranking, 5));
+G = groupsummary(Aptos, 'fsw', 'mean', 'dV');       % rizado de tensión medio de las aptas, por frecuencia
+disp(G);
+
+figure(1); clf;
+semilogx(G.fsw / 1e3, 1000 * G.mean_dV, 'o-');
+xlabel('f_sw (kHz)'); ylabel('ondulación media de v_o (mV)'); title('Rizado de tensión de las configuraciones aptas'); grid on;
+
+% Para exportar el ranking (necesita una carpeta abierta):
+% writetable(Ranking, 'ranking_buck.csv');
+% Pruebe: cambie el criterio, los intervalos o reemplace parfor por for (el resultado es el mismo).
+
+function [dI, dV] = ondulacao(Vo, D, f, L, C)
+  % Rizado triangular de la corriente del inductor y carga del capacitor: dI = Vo(1-D)/(L f), dV = dI/(8 f C)
+  dI = Vo * (1 - D) / (L * f);
+  dV = dI / (8 * f * C);
+end
+`,
+    }) }),
+  Object.freeze({ id: "semiconductor-selection", file: "exemplo_selecao_semicondutores.evls",
+    title: Object.freeze({"pt-BR":"Power Semiconductor Selection: MOSFET × IGBT","en":"Power Semiconductor Selection: MOSFET vs IGBT","es":"Power Semiconductor Selection: MOSFET vs IGBT"}),
+    summary: Object.freeze({"pt-BR":"Perdas médias e temperatura de junção em 20, 40 e 80 kHz; descarta por Tj e ordena por perdas.","en":"Average losses and junction temperature at 20, 40 and 80 kHz; discards by Tj and ranks by loss.","es":"Pérdidas medias y temperatura de juntura a 20, 40 y 80 kHz; descarta por Tj y ordena por pérdidas."}),
+    source: Object.freeze({
+      "pt-BR": String.raw`%% Power Semiconductor Selection: MOSFET ou IGBT em um buck
+% Compara um MOSFET e um IGBT em 20, 40 e 80 kHz em um buck 48 V -> 12 V (12 A): perdas médias em regime e temperatura de junção.
+% Descarta o que passa de 60 C e ordena as configurações aptas pelas perdas. Modelo médio, valores ilustrativos (não de folha de dados).
+Nome = {'MOSFET'; 'IGBT'};
+% Vce0 (V), rce (ohm), Eon e Eoff (J), em Vref = 48 V e Iref = 20 A; MOSFET: Vce0 = 0 e rce = Ron
+Par = [  0      0.02   60e-6   40e-6;
+         1.2    0.02   120e-6  150e-6];
+Rjc = 0.5; Rdis = 1; Tamb = 40; Tmax = 60;           % Rth junção-caixa, Rth do dissipador (K/W), ambiente e limite de Tj (C)
+Dispositivo = [1; 2];
+fsw = [20 40 80]' * 1e3;
+Entradas = combinations(Dispositivo, fsw);           % 6 configurações: 2 dispositivos x 3 frequências
+N = height(Entradas); Pq = zeros(N, 1); Pd = zeros(N, 1); Tj = zeros(N, 1);
+parfor k = 1:N
+  [Pq(k), Pd(k), Tj(k)] = perdas(Par(Entradas.Dispositivo(k), :), Entradas.fsw(k), Rjc, Rdis, Tamb);
+end
+Perda_W = Pq + Pd;
+Resultados = [table((1:N)', 'VariableNames', {'Caso'}) Entradas table(Perda_W, Tj)];
+Aptos = Resultados(Resultados.Tj < Tmax, :);         % descarta Tj >= Tmax
+Ranking = sortrows(Aptos, 'Perda_W');                % menores perdas primeiro
+fprintf('Configurações aptas: %d de %d (Tj < %g C)\n', height(Aptos), N, Tmax);
+for j = 1:height(Ranking)
+  fprintf('%d. %-6s %3d kHz   P = %5.2f W   Tj = %5.1f °C\n', j, Nome{Ranking.Dispositivo(j)}, Ranking.fsw(j) / 1e3, Ranking.Perda_W(j), Ranking.Tj(j));
+end
+
+figure(1); clf;
+bar(Resultados.Perda_W);
+xlabel('caso'); ylabel('perdas (W)'); title('Perdas totais de cada configuração'); grid on;
+
+% Para exportar o ranking (precisa de uma pasta aberta):
+% writetable(Ranking, 'ranking_semicondutores.csv');
+% O mesmo cálculo é conferido contra o FastSim com um buck real em tests/script-table-buck.test.mjs.
+
+function [Pq, Pd, Tj] = perdas(p, f, Rjc, Rdis, Tamb)
+  % Condução: Vce0 Io D + rce Irms^2 D; comutação: (Eon Imin + Eoff Imax)/Iref f (Vin = Vref).
+  % Diodo: Vf Io (1-D) + Rd Irms^2 (1-D) + Err Imin/Iref f. Tj = Tamb + Rjc Pq + Rdis (Pq + Pd).
+  Vin = 48; D = 0.25; L = 100e-6; Io = 12;
+  dI = Vin * D * (1 - D) / (L * f);
+  Imin = Io - dI/2; Imax = Io + dI/2; Irms2 = Io^2 + dI^2/12;
+  Pq = p(1)*Io*D + p(2)*Irms2*D + (p(3)*Imin + p(4)*Imax)/20 * f;
+  Pd = 0.7*Io*(1-D) + 0.01*Irms2*(1-D) + 20e-6*Imin/20 * f;
+  Tj = Tamb + Rjc*Pq + Rdis*(Pq + Pd);
+end
+`,
+      "en": String.raw`%% Power Semiconductor Selection: MOSFET or IGBT in a buck
+% Compares a MOSFET and an IGBT at 20, 40 and 80 kHz in a 48 V -> 12 V buck (12 A): steady-state average losses and junction temperature.
+% Discards what exceeds 60 C and ranks the qualifying configurations by loss. Average model, illustrative values (not from a datasheet).
+Nome = {'MOSFET'; 'IGBT'};
+% Vce0 (V), rce (ohm), Eon and Eoff (J), at Vref = 48 V and Iref = 20 A; MOSFET: Vce0 = 0 and rce = Ron
+Par = [  0      0.02   60e-6   40e-6;
+         1.2    0.02   120e-6  150e-6];
+Rjc = 0.5; Rdis = 1; Tamb = 40; Tmax = 60;           % Junction-case Rth, heatsink Rth (K/W), ambient and Tj limit (C)
+Dispositivo = [1; 2];
+fsw = [20 40 80]' * 1e3;
+Entradas = combinations(Dispositivo, fsw);           % 6 configurations: 2 devices x 3 frequencies
+N = height(Entradas); Pq = zeros(N, 1); Pd = zeros(N, 1); Tj = zeros(N, 1);
+parfor k = 1:N
+  [Pq(k), Pd(k), Tj(k)] = perdas(Par(Entradas.Dispositivo(k), :), Entradas.fsw(k), Rjc, Rdis, Tamb);
+end
+Perda_W = Pq + Pd;
+Resultados = [table((1:N)', 'VariableNames', {'Caso'}) Entradas table(Perda_W, Tj)];
+Aptos = Resultados(Resultados.Tj < Tmax, :);         % discards Tj >= Tmax
+Ranking = sortrows(Aptos, 'Perda_W');                % lowest losses first
+fprintf('Qualifying configurations: %d of %d (Tj < %g C)\n', height(Aptos), N, Tmax);
+for j = 1:height(Ranking)
+  fprintf('%d. %-6s %3d kHz   P = %5.2f W   Tj = %5.1f °C\n', j, Nome{Ranking.Dispositivo(j)}, Ranking.fsw(j) / 1e3, Ranking.Perda_W(j), Ranking.Tj(j));
+end
+
+figure(1); clf;
+bar(Resultados.Perda_W);
+xlabel('case'); ylabel('losses (W)'); title('Total losses of each configuration'); grid on;
+
+% To export the ranking (needs an open folder):
+% writetable(Ranking, 'ranking_semicondutores.csv');
+% The same calculation is checked against FastSim with a real buck in tests/script-table-buck.test.mjs.
+
+function [Pq, Pd, Tj] = perdas(p, f, Rjc, Rdis, Tamb)
+  % Conduction: Vce0 Io D + rce Irms^2 D; switching: (Eon Imin + Eoff Imax)/Iref f (Vin = Vref).
+  % Diode: Vf Io (1-D) + Rd Irms^2 (1-D) + Err Imin/Iref f. Tj = Tamb + Rjc Pq + Rdis (Pq + Pd).
+  Vin = 48; D = 0.25; L = 100e-6; Io = 12;
+  dI = Vin * D * (1 - D) / (L * f);
+  Imin = Io - dI/2; Imax = Io + dI/2; Irms2 = Io^2 + dI^2/12;
+  Pq = p(1)*Io*D + p(2)*Irms2*D + (p(3)*Imin + p(4)*Imax)/20 * f;
+  Pd = 0.7*Io*(1-D) + 0.01*Irms2*(1-D) + 20e-6*Imin/20 * f;
+  Tj = Tamb + Rjc*Pq + Rdis*(Pq + Pd);
+end
+`,
+      "es": String.raw`%% Power Semiconductor Selection: MOSFET o IGBT en un buck
+% Compara un MOSFET y un IGBT a 20, 40 y 80 kHz en un buck 48 V -> 12 V (12 A): pérdidas medias en régimen y temperatura de juntura.
+% Descarta lo que pasa de 60 C y ordena las configuraciones aptas por pérdidas. Modelo promedio, valores ilustrativos (no de una hoja de datos).
+Nome = {'MOSFET'; 'IGBT'};
+% Vce0 (V), rce (ohm), Eon y Eoff (J), en Vref = 48 V e Iref = 20 A; MOSFET: Vce0 = 0 y rce = Ron
+Par = [  0      0.02   60e-6   40e-6;
+         1.2    0.02   120e-6  150e-6];
+Rjc = 0.5; Rdis = 1; Tamb = 40; Tmax = 60;           % Rth juntura-caja, Rth del disipador (K/W), ambiente y límite de Tj (C)
+Dispositivo = [1; 2];
+fsw = [20 40 80]' * 1e3;
+Entradas = combinations(Dispositivo, fsw);           % 6 configuraciones: 2 dispositivos x 3 frecuencias
+N = height(Entradas); Pq = zeros(N, 1); Pd = zeros(N, 1); Tj = zeros(N, 1);
+parfor k = 1:N
+  [Pq(k), Pd(k), Tj(k)] = perdas(Par(Entradas.Dispositivo(k), :), Entradas.fsw(k), Rjc, Rdis, Tamb);
+end
+Perda_W = Pq + Pd;
+Resultados = [table((1:N)', 'VariableNames', {'Caso'}) Entradas table(Perda_W, Tj)];
+Aptos = Resultados(Resultados.Tj < Tmax, :);         % descarta Tj >= Tmax
+Ranking = sortrows(Aptos, 'Perda_W');                % menores pérdidas primero
+fprintf('Configuraciones aptas: %d de %d (Tj < %g C)\n', height(Aptos), N, Tmax);
+for j = 1:height(Ranking)
+  fprintf('%d. %-6s %3d kHz   P = %5.2f W   Tj = %5.1f °C\n', j, Nome{Ranking.Dispositivo(j)}, Ranking.fsw(j) / 1e3, Ranking.Perda_W(j), Ranking.Tj(j));
+end
+
+figure(1); clf;
+bar(Resultados.Perda_W);
+xlabel('caso'); ylabel('pérdidas (W)'); title('Pérdidas totales de cada configuración'); grid on;
+
+% Para exportar el ranking (necesita una carpeta abierta):
+% writetable(Ranking, 'ranking_semicondutores.csv');
+% El mismo cálculo se compara con FastSim con un buck real en tests/script-table-buck.test.mjs.
+
+function [Pq, Pd, Tj] = perdas(p, f, Rjc, Rdis, Tamb)
+  % Conducción: Vce0 Io D + rce Irms^2 D; conmutación: (Eon Imin + Eoff Imax)/Iref f (Vin = Vref).
+  % Diodo: Vf Io (1-D) + Rd Irms^2 (1-D) + Err Imin/Iref f. Tj = Tamb + Rjc Pq + Rdis (Pq + Pd).
+  Vin = 48; D = 0.25; L = 100e-6; Io = 12;
+  dI = Vin * D * (1 - D) / (L * f);
+  Imin = Io - dI/2; Imax = Io + dI/2; Irms2 = Io^2 + dI^2/12;
+  Pq = p(1)*Io*D + p(2)*Irms2*D + (p(3)*Imin + p(4)*Imax)/20 * f;
+  Pd = 0.7*Io*(1-D) + 0.01*Irms2*(1-D) + 20e-6*Imin/20 * f;
+  Tj = Tamb + Rjc*Pq + Rdis*(Pq + Pd);
+end
+`,
+    }) }),
+  Object.freeze({ id: "experimental-comparison", file: "exemplo_comparacao_ensaio.evls",
+    title: Object.freeze({"pt-BR":"Experimental Data Comparison: ensaio × simulação","en":"Experimental Data Comparison: measurement vs simulation","es":"Experimental Data Comparison: ensayo vs simulación"}),
+    summary: Object.freeze({"pt-BR":"timetable, rmmissing, retime e synchronize com taxas diferentes, amostras perdidas e degraus; RMSE, erro máximo e relativo.","en":"timetable, rmmissing, retime and synchronize with different rates, lost samples and steps; RMSE, max and relative error.","es":"timetable, rmmissing, retime y synchronize con tasas distintas, muestras perdidas y escalones; RMSE, error máximo y relativo."}),
+    source: Object.freeze({
+      "pt-BR": String.raw`%% Experimental Data Comparison: ensaio × simulação
+% Compara a resposta de um circuito RC a dois degraus de tensão: simulação a 10 kHz contra um ensaio a 2,5 kHz com jitter, ruído, ganho de 2 % e amostras perdidas.
+% Os dados do ensaio são SINTÉTICOS (gerados aqui), só para demonstrar timetable, rmmissing, retime e synchronize e as métricas.
+R = 1e3; C = 10e-6; tau = R*C; t1 = 0.040;           % degrau de 5 V para 3 V em t1
+
+% Simulação: solução analítica a 10 kHz
+ts = (0:1e-4:0.08)';
+vs = degrau(ts, tau, t1);
+us = 5 - 2*(ts >= t1);
+
+% Ensaio sintético: 2,5 kHz, instantes com jitter, ganho de 2 %, ruído e três amostras perdidas
+n = (0:200)';
+tm = n*4e-4 + 5e-5*sin(2.3*n);
+vm = 1.02*degrau(tm, tau, t1) + 0.02*sin(7919*(n+1));
+vm([20 21 55]) = NaN;
+um = 5 - 2*(tm >= t1);
+
+Sim = timetable(ts, vs, us, 'VariableNames', {'v_sim', 'u_sim'});
+Med = timetable(tm, vm, 'VariableNames', {'v_med'});
+Cmd = timetable(tm, um, 'VariableNames', {'u_med'});
+fprintf('Amostras perdidas: %d de %d\n', sum(isnan(vm)), numel(vm));
+Med = rmmissing(Med);                                % sem preencher: as amostras perdidas ficam de fora
+
+% Mesma base de tempo (a da simulação). A tensão é contínua: interpolação linear (as amostras perdidas são cobertas pelas vizinhas).
+% O comando é um degrau: retenção de ordem zero (previous), para não criar um valor intermediário que nunca existiu.
+S = synchronize(Sim, Med, 'first', 'linear');
+Uz = retime(Cmd, Sim.Time, 'previous');
+Ul = retime(Cmd, Sim.Time, 'linear');
+fprintf('Comando: valores que não existem no ensaio: %d com retenção, %d com interpolação linear\n', sum(Uz.u_med ~= 5 & Uz.u_med ~= 3), sum(Ul.u_med ~= 5 & Ul.u_med ~= 3));
+
+e = S.v_med - S.v_sim;
+ok = ~isnan(e);
+rmse = sqrt(mean(e(ok).^2));
+[emax, i] = max(abs(e(ok)));
+tok = S.Time(ok);
+rel = 100 * rmse / (max(S.v_sim) - min(S.v_sim));
+fprintf('Pontos comparados: %d\n', sum(ok));
+fprintf('RMSE: %.4f V   Erro máximo: %.4f V (t = %.1f ms)   Erro relativo: %.2f %% da excursão\n', rmse, emax, 1000*tok(i), rel);
+
+figure(1); clf;
+plot(S.Time*1000, S.v_sim, S.Time*1000, S.v_med);
+xlabel('t (ms)'); ylabel('v (V)'); title('Ensaio × simulação');
+legend('Simulação', 'Ensaio'); grid on;
+figure(2); clf;
+plot(tok*1000, e(ok));
+xlabel('t (ms)'); ylabel('erro (V)'); title('Ensaio - simulação'); grid on;
+
+% Com dados reais: tm e vm vêm de readtable (por exemplo, readtable("ensaio.csv")); o restante do script não muda.
+
+function v = degrau(t, tau, t1)
+  v1 = 5*(1 - exp(-t/tau));
+  v2 = 3 + (5*(1 - exp(-t1/tau)) - 3)*exp(-(t - t1)/tau);
+  v = v1 + (t >= t1).*(v2 - v1);
+end
+`,
+      "en": String.raw`%% Experimental Data Comparison: measurement vs simulation
+% Compares the response of an RC circuit to two voltage steps: a 10 kHz simulation against a 2.5 kHz measurement with jitter, noise, a 2 % gain error and lost samples.
+% The measurement data are SYNTHETIC (generated here), only to demonstrate timetable, rmmissing, retime and synchronize and the metrics.
+R = 1e3; C = 10e-6; tau = R*C; t1 = 0.040;           % 5 V to 3 V step at t1
+
+% Simulation: analytic solution at 10 kHz
+ts = (0:1e-4:0.08)';
+vs = degrau(ts, tau, t1);
+us = 5 - 2*(ts >= t1);
+
+% Synthetic measurement: 2.5 kHz, jittered instants, 2 % gain, noise and three lost samples
+n = (0:200)';
+tm = n*4e-4 + 5e-5*sin(2.3*n);
+vm = 1.02*degrau(tm, tau, t1) + 0.02*sin(7919*(n+1));
+vm([20 21 55]) = NaN;
+um = 5 - 2*(tm >= t1);
+
+Sim = timetable(ts, vs, us, 'VariableNames', {'v_sim', 'u_sim'});
+Med = timetable(tm, vm, 'VariableNames', {'v_med'});
+Cmd = timetable(tm, um, 'VariableNames', {'u_med'});
+fprintf('Lost samples: %d of %d\n', sum(isnan(vm)), numel(vm));
+Med = rmmissing(Med);                                % no filling: the lost samples are left out
+
+% Same time base (the simulation one). The voltage is continuous: linear interpolation (lost samples are covered by their neighbours).
+% The command is a step: zero-order hold (previous), so no intermediate value that never existed is created.
+S = synchronize(Sim, Med, 'first', 'linear');
+Uz = retime(Cmd, Sim.Time, 'previous');
+Ul = retime(Cmd, Sim.Time, 'linear');
+fprintf('Command: values that do not exist in the measurement: %d with hold, %d with linear interpolation\n', sum(Uz.u_med ~= 5 & Uz.u_med ~= 3), sum(Ul.u_med ~= 5 & Ul.u_med ~= 3));
+
+e = S.v_med - S.v_sim;
+ok = ~isnan(e);
+rmse = sqrt(mean(e(ok).^2));
+[emax, i] = max(abs(e(ok)));
+tok = S.Time(ok);
+rel = 100 * rmse / (max(S.v_sim) - min(S.v_sim));
+fprintf('Compared points: %d\n', sum(ok));
+fprintf('RMSE: %.4f V   Max error: %.4f V (t = %.1f ms)   Relative error: %.2f %% of the span\n', rmse, emax, 1000*tok(i), rel);
+
+figure(1); clf;
+plot(S.Time*1000, S.v_sim, S.Time*1000, S.v_med);
+xlabel('t (ms)'); ylabel('v (V)'); title('Measurement vs simulation');
+legend('Simulation', 'Measurement'); grid on;
+figure(2); clf;
+plot(tok*1000, e(ok));
+xlabel('t (ms)'); ylabel('error (V)'); title('Measurement - simulation'); grid on;
+
+% With real data: tm and vm come from readtable (for example, readtable("measurement.csv")); the rest of the script does not change.
+
+function v = degrau(t, tau, t1)
+  v1 = 5*(1 - exp(-t/tau));
+  v2 = 3 + (5*(1 - exp(-t1/tau)) - 3)*exp(-(t - t1)/tau);
+  v = v1 + (t >= t1).*(v2 - v1);
+end
+`,
+      "es": String.raw`%% Experimental Data Comparison: ensayo × simulación
+% Compara la respuesta de un circuito RC a dos escalones de tensión: simulación a 10 kHz contra un ensayo a 2,5 kHz con jitter, ruido, ganancia de 2 % y muestras perdidas.
+% Los datos del ensayo son SINTÉTICOS (generados aquí), solo para demostrar timetable, rmmissing, retime y synchronize y las métricas.
+R = 1e3; C = 10e-6; tau = R*C; t1 = 0.040;           % escalón de 5 V a 3 V en t1
+
+% Simulación: solución analítica a 10 kHz
+ts = (0:1e-4:0.08)';
+vs = degrau(ts, tau, t1);
+us = 5 - 2*(ts >= t1);
+
+% Ensayo sintético: 2,5 kHz, instantes con jitter, ganancia de 2 %, ruido y tres muestras perdidas
+n = (0:200)';
+tm = n*4e-4 + 5e-5*sin(2.3*n);
+vm = 1.02*degrau(tm, tau, t1) + 0.02*sin(7919*(n+1));
+vm([20 21 55]) = NaN;
+um = 5 - 2*(tm >= t1);
+
+Sim = timetable(ts, vs, us, 'VariableNames', {'v_sim', 'u_sim'});
+Med = timetable(tm, vm, 'VariableNames', {'v_med'});
+Cmd = timetable(tm, um, 'VariableNames', {'u_med'});
+fprintf('Muestras perdidas: %d de %d\n', sum(isnan(vm)), numel(vm));
+Med = rmmissing(Med);                                % sin rellenar: las muestras perdidas quedan fuera
+
+% Misma base de tiempo (la de la simulación). La tensión es continua: interpolación lineal (las muestras perdidas las cubren las vecinas).
+% El comando es un escalón: retención de orden cero (previous), para no crear un valor intermedio que nunca existió.
+S = synchronize(Sim, Med, 'first', 'linear');
+Uz = retime(Cmd, Sim.Time, 'previous');
+Ul = retime(Cmd, Sim.Time, 'linear');
+fprintf('Comando: valores que no existen en el ensayo: %d con retención, %d con interpolación lineal\n', sum(Uz.u_med ~= 5 & Uz.u_med ~= 3), sum(Ul.u_med ~= 5 & Ul.u_med ~= 3));
+
+e = S.v_med - S.v_sim;
+ok = ~isnan(e);
+rmse = sqrt(mean(e(ok).^2));
+[emax, i] = max(abs(e(ok)));
+tok = S.Time(ok);
+rel = 100 * rmse / (max(S.v_sim) - min(S.v_sim));
+fprintf('Puntos comparados: %d\n', sum(ok));
+fprintf('RMSE: %.4f V   Error máximo: %.4f V (t = %.1f ms)   Error relativo: %.2f %% de la excursión\n', rmse, emax, 1000*tok(i), rel);
+
+figure(1); clf;
+plot(S.Time*1000, S.v_sim, S.Time*1000, S.v_med);
+xlabel('t (ms)'); ylabel('v (V)'); title('Ensayo × simulación');
+legend('Simulación', 'Ensayo'); grid on;
+figure(2); clf;
+plot(tok*1000, e(ok));
+xlabel('t (ms)'); ylabel('error (V)'); title('Ensayo - simulación'); grid on;
+
+% Con datos reales: tm y vm vienen de readtable (por ejemplo, readtable("ensayo.csv")); el resto del script no cambia.
+
+function v = degrau(t, tau, t1)
+  v1 = 5*(1 - exp(-t/tau));
+  v2 = 3 + (5*(1 - exp(-t1/tau)) - 3)*exp(-(t - t1)/tau);
+  v = v1 + (t >= t1).*(v2 - v1);
+end
+`,
+    }) }),
 ]);
 
 /** Fonte do exemplo `id` no idioma `lang` (cai para pt-BR; '' se o id não existe). */

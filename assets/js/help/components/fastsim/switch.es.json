@@ -1,0 +1,198 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "switch",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Interruptor (contactos NA, NC y conmutador)",
+  "summary": "Contacto controlado por una señal: resistencia $R_{on}$ cerrado y $R_{off}$ abierto, en ambos sentidos, sin caída de tensión ni pérdidas. El tipo elige normalmente abierto (NA), normalmente cerrado (NC) o conmutador; retardos opcionales de cierre y de apertura.",
+  "selector": {
+    "kind": "family",
+    "key": "contacts",
+    "note": "Íconos «Tipo» del inspector (NA, NC, conmutador); cambiar el tipo convierte el componente y mantiene los cables."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal común del contacto (polo 1). La tensión del interruptor es $v = v_p - v_n$ y la corriente $i$ es positiva de p a n.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Otro terminal del contacto (polo 1). En el conmutador, es la salida normalmente abierta.",
+      "example": "n=b"
+    },
+    {
+      "id": "g",
+      "kind": "señal (entrada)",
+      "var": "real escalar (ancho 1), leído como lógico: comando = 1 si > 0.5",
+      "unit": "adimensional",
+      "text": "Comando único para todos los contactos. Solo existe con «Mando» = «pin»; con «nombre» no hay pin y el comando es la señal cuyo nombre está en «Señal». Una señal vectorial se rechaza.",
+      "example": "g=cmd (de un step, pulse, compare o bloque lógico)"
+    }
+  ],
+  "variations": {
+    "no": {
+      "type": "switch",
+      "label": "Normalmente abierto (NA)",
+      "summary": "Cierra con el comando en 1 y abre con el comando en 0. De 1 a 4 polos con el mismo comando.",
+      "ports": [
+        {
+          "id": "p2, n2, p3, n3, p4, n4",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Polos 2 a 4 (aparecen con «Polos» = 2, 3 o 4): cada par $p_k$/$n_k$ es otro contacto, comandado por la misma g. Un polo sin uso puede quedar suelto.",
+          "example": "p2=b1, n2=b2"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "s = c",
+          "text": "Estado del contacto ($s = 1$: cerrado) igual al comando $c$ (con los retardos, cuando los hay)."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Conectar una carga con retardo",
+          "text": "El escalón en t = 0 ordena cerrar; con tdOn = 1 ms el contacto cierra 1 ms después (contado en pasos).",
+          "code": "V1 = vdc(p=a, n=0, V=12)\nS1 = step(y=cmd)\nSW1 = switch(p=a, n=b, g=cmd, tdOn=1e-3)\nR1 = resistor(p=b, n=0, R=10, measure='i')"
+        }
+      ],
+      "notes": []
+    },
+    "nc": {
+      "type": "switch_nc",
+      "label": "Normalmente cerrado (NC)",
+      "summary": "Cerrado con el comando en 0 y abierto con el comando en 1. De 1 a 4 polos con el mismo comando.",
+      "ports": [
+        {
+          "id": "p2, n2, p3, n3, p4, n4",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Polos 2 a 4 (aparecen con «Polos» = 2, 3 o 4), todos normalmente cerrados y comandados por la misma g.",
+          "example": "p2=b1, n2=b2"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "s = 1 - c",
+          "text": "El contacto NC usa el comando invertido. Con retardo, la inversión se hace antes del bloque de retardo: tdOn es el retardo para cerrar el contacto (comando 1 → 0) y tdOff para abrirlo (comando 0 → 1)."
+        }
+      ],
+      "notes": []
+    },
+    "spdt": {
+      "type": "switch_spdt",
+      "label": "Conmutador (NA + NC)",
+      "summary": "Un polo de dos posiciones: p es el común, n la salida normalmente abierta y q la normalmente cerrada. Con el comando en 1, p conecta con n; con 0, p conecta con q.",
+      "ports": [
+        {
+          "id": "p",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Común.",
+          "example": "p=vin"
+        },
+        {
+          "id": "n",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Salida normalmente abierta (cerrada con el comando en 1). Puede quedar suelta.",
+          "example": "n=b"
+        },
+        {
+          "id": "q",
+          "kind": "eléctrica",
+          "var": "nodo eléctrico (potencial)",
+          "unit": "V",
+          "text": "Salida normalmente cerrada (cerrada con el comando en 0). Puede quedar suelta.",
+          "example": "q=c"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "s_{pn} = c, \\qquad s_{pq} = 1 - c",
+          "text": "Dos contactos independientes en la red, cada uno con su propio retardo. Con $t_{dOn} > t_{dOff}$ hay tiempo muerto (ambos abiertos) de $t_{dOn} - t_{dOff}$ en cada transición; con $t_{dOn} < t_{dOff}$ ambos quedan cerrados al mismo tiempo (solapamiento)."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Conmutador con tiempo muerto",
+          "text": "Comando de 50 Hz; con tdOn = 2 ms y tdOff = 0, ambos contactos quedan abiertos 2 ms en cada conmutación.",
+          "code": "V1 = vdc(p=a, n=0, V=12)\nS1 = pulse(y=cmd, f=50, duty=0.5)\nSW1 = switch_spdt(p=a, n=b, q=c, g=cmd, tdOn=2e-3, tdOff=0)\nR1 = resistor(p=b, n=0, R=10)\nR2 = resistor(p=c, n=0, R=10)"
+        }
+      ],
+      "notes": [
+        "El conmutador tiene un solo polo (no tiene el parámetro «Polos»)."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "Ron": {
+        "text": "Resistencia del contacto cerrado. Use un valor mayor que cero: con 0 la conductancia $1/R_{on}$ se vuelve infinita, y el motor no verifica este valor.",
+        "example": "1e-3"
+      },
+      "Roff": {
+        "text": "Resistencia del contacto abierto; grande, pero finita, para no dejar un nodo flotante.",
+        "example": "1e7"
+      },
+      "tdOn": {
+        "text": "Retardo para cerrar un contacto, en segundos (0 = sin retardo). Contado en pasos: el cambio llega después de $\\lceil t_{dOn}/\\Delta t \\rceil$ pasos.",
+        "example": "1e-3"
+      },
+      "tdOff": {
+        "text": "Retardo para abrir un contacto, en segundos (0 = sin retardo), también contado en pasos.",
+        "example": "0"
+      },
+      "poles": "Número de polos del NA y del NC: unipolar, bipolar, tripolar o tetrapolar (tres fases y neutro). Los polos extra aparecen como p2/n2, p3/n3, p4/n4, todos con el mismo comando.",
+      "symbolStyle": "«Mando»: «pin» (predeterminado, la señal entra por el pin g arriba) o «nombre» (sin pin; el comando es la señal escrita en «Señal», dibujada junto al símbolo).",
+      "signal": {
+        "text": "Nombre de la señal de comando con «Mando» = «nombre»: el nombre de una etiqueta de red o de un medidor con nombre (una letra, luego letras, dígitos o _). Medidas como I(X) o V(X) no se aceptan aquí.",
+        "example": "cmd"
+      },
+      "analysisSwitch": "«Registrar el comando del interruptor»: graba el comando efectivamente aplicado (0/1) en los instantes en que cambia, como `analysis_<id>_switch`, con los instantes en `analysis_<id>_switch_t`. Exige «Eventos de fuentes, PWM y relojes» activado; si no, la compilación se detiene con error."
+    },
+    "equations": [
+      {
+        "tex": "i = \\begin{cases} \\dfrac{v_p - v_n}{R_{on}}, & s = 1\\ (\\text{fechado}) \\\\[6pt] \\dfrac{v_p - v_n}{R_{off}}, & s = 0\\ (\\text{aberto}) \\end{cases}",
+        "text": "Cada contacto es un elemento SW de la red: una conductancia que conmuta entre $1/R_{on}$ y $1/R_{off}$, en ambos sentidos, sin caída de tensión. El estado de los interruptores forma parte de la clave de topología (cada combinación se monta y discretiza una vez y se guarda en caché)."
+      },
+      {
+        "tex": "c = \\begin{cases} 1, & g > 0{,}5 \\\\ 0, & g \\le 0{,}5 \\end{cases}",
+        "text": "Comando lógico leído de la señal g en cada paso (o en el instante del evento, con «Eventos de fuentes, PWM y relojes» activado)."
+      },
+      {
+        "tex": "s(t_k) = d \\ \\text{ se } d \\text{ ficou constante por } N \\text{ passos}, \\qquad N_{on} = \\left\\lceil \\frac{t_{dOn}}{\\Delta t} \\right\\rceil,\\quad N_{off} = \\left\\lceil \\frac{t_{dOff}}{\\Delta t} \\right\\rceil",
+        "text": "Retardo (solo cuando tdOn o tdOff > 0): el compilador coloca un bloque interno gatedelay entre el comando y cada contacto. $d$ es el estado pedido ($c$ o $1-c$ en el contacto NC); cerrar ($0 \\to 1$) espera $N_{on}$ pasos y abrir ($1 \\to 0$) espera $N_{off}$. Un cambio deshecho antes del fin del retardo se ignora. El primer paso no tiene retardo: el contacto empieza en el estado del comando."
+      }
+    ],
+    "notes": [
+      "Sin pérdidas, arco ni tiempo de rebote: el contacto solo cambia de resistencia.",
+      "Con o sin retardo (tdOn, tdOff), el comando enciende el interruptor cuando $g > 0{,}5$: el retardo nunca cambia qué comandos lo encienden.",
+      "Aunque los eventos de conmutación estén activados, los retardos tdOn/tdOff siguen contándose en pasos enteros de dt."
+    ]
+  },
+  "seeAlso": [
+    "igbt",
+    "mosfet",
+    "thyristor"
+  ],
+  "todo": [
+    "La red no valida que Ron y Roff sean mayores que cero (network.js solo exige un número finito); decidir si se debe rechazar 0.",
+    "El modelo de texto (netlist) no acepta los pines p2/n2… de los interruptores de varios polos (el analizador solo conoce p, n y g); confirmar si es una limitación conocida."
+  ]
+}

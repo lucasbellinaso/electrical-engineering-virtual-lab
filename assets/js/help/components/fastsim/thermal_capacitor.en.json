@@ -1,0 +1,67 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thermal_capacitor",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Thermal capacitance",
+  "summary": "Thermal capacity (mass × specific heat) of a body, in J/K. It has a single pin: it stores energy relative to the 0 °C reference and gives the dynamics (time constants) of the thermal network.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Body node. The capacitance is between p and the reference node (0 °C); the net power entering p heats the body. The «T» measurement reads the temperature of this node.",
+      "example": "p=j"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "C_{th}\\,\\frac{dT_p}{dt} = P_{\\text{entra}}, \\qquad T_p(0) = T_0",
+      "text": "Energy balance of the body: $P_{\\text{entra}}$ is the sum of the powers arriving at node p (W). Built as a capacitor from node p to node 0 of the thermal network, with initial voltage $T_0$; the capacitor's temperature is a state of the network."
+    },
+    {
+      "tex": "\\tau = R_{th}\\,C_{th}, \\qquad T(t) = T_\\infty + (T_0 - T_\\infty)\\,e^{-t/\\tau}",
+      "text": "With a resistance $R_{th}$ to an environment $T_a$ and constant power $P$: $T_\\infty = T_a + P R_{th}$."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "How the thermal network is solved: it is a network separate from the electrical one, built by the same code (temperature in place of voltage, power in place of current). The states $\\mathbf{x}$ are the temperatures of the thermal capacitances. The network advances only every $N_T$ electrical steps (`thermalDecimation` in the simulation settings; $\\Delta t$ is the `dt` step), with exact discretization by zero-order hold (ZOH): the inputs $\\mathbf{u}_m$ (imposed temperatures and injected powers) stay constant over the interval $h_T$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "C": {
+        "text": "Thermal capacity $C_{th}$, in J/K; must be greater than zero. For a homogeneous body, $C_{th} = m\\,c_p$ (for example 0.1 kg of aluminum, $c_p \\approx 900$ J/(kg·K), gives 90 J/K).",
+        "example": "90"
+      },
+      "T0": {
+        "text": "Initial temperature of the body at t = 0, in °C (absolute, relative to 0 °C). Usually equal to the ambient temperature of the circuit.",
+        "example": "25"
+      },
+      "measure": "Measurement recorded in the Workspace without changing the diagram: «T» inserts a synthetic temperature meter at pin p and records the temperature of that node (in °C) as `T_<id>`. Empty: nothing is recorded."
+    },
+    "notes": [
+      "Since it is always connected to node 0, the stored temperature is absolute (in °C), not the difference between two nodes. There is no «floating» capacitance between two nodes.",
+      "Connecting it directly to an Ambient temperature (or another temperature source) at the same node gives «singular network»: put a Thermal resistance between them.",
+      "A Thermal capacitance with no resistive path to the environment accumulates all the heat: the temperature rises without end (integrator).",
+      "Choice of `thermalDecimation`: the engine suggests in the log the largest $N_T$ with $N_T\\,\\Delta t \\le \\tau_{min}/20$ ($\\tau_{min}$ = smallest time constant of the thermal network). With «automatic decimation» enabled this value is adopted. Between two updates, the temperatures and flows seen by the blocks stay fixed (steps of duration $h_T$)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Body heated by 10 W",
+      "text": "$\\tau = 2 \\cdot 5 = 10$ s and $T_\\infty = 45$ °C. With `tStop` = 50 s, `dt` = 1 ms and `thermalDecimation` = 100, `T_CT1` equals 39.3 °C at 12.5 s and 44.9 °C at 50 s, as in the formula.",
+      "code": "K1 = constant(y=pw, value=10)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=amb, R=2)\nCT1 = thermal_capacitor(p=j, C=5, T0=25, measure='T')\nAMB1 = ambient(p=amb, T=25)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_resistor",
+    "heatsink",
+    "heat_source",
+    "capacitor"
+  ],
+  "todo": []
+}

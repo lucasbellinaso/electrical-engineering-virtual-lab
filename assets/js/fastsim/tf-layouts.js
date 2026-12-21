@@ -1,4 +1,4 @@
-// Layouts da função de transferência do Fast Sim (polinomial, zpk, paralela): leitura e escrita dos campos de texto e conversão
+// Layouts da função de transferência do FastSim (polinomial, zpk, paralela): leitura e escrita dos campos de texto e conversão
 // entre layouts SÓ quando numericamente segura (core/tf-sections.js). Sem DOM; usado pelo editor (derive do tipo tf).
 import { evalConstant } from './sample-rate.js';
 import { tf2zpk, zpk2tf } from '../core/analysis.js';

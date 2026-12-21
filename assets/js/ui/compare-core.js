@@ -1,5 +1,5 @@
 // Comparison of two saved-run records (saved-runs.js): parameter and workspace differences, the common signals and the error of one signal
-// (current - reference) with the metrics offered in the Compare tab. Pure functions, no DOM, no app code (shared by Fast Sim and, later, Spice).
+// (current - reference) with the metrics offered in the Compare tab. Pure functions, no DOM, no app code (shared by FastSim and, later, Spice).
 // A "run" here is any {series:[{label,x,y,discrete?}], workspace:[{name,kind,rows,cols,last}], params:{key:value}}.
 
 /** Linear interpolation of (xs, ys) at each xq (xs ascending). NaN outside [xs[0], xs.at(-1)]. `hold` keeps the last sample instead (discrete signals). */

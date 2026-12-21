@@ -1,4 +1,4 @@
-// Período de amostragem herdado (Ts = -1, como no Simulink) nos blocos discretos do Fast Sim (docs/FAST-SIM.md, "Ts herdado"):
+// Período de amostragem herdado (Ts = -1, como no Simulink) nos blocos discretos do FastSim (docs/FAST-SIM.md, "Ts herdado"):
 // algoritmo puro (fastsim/inherit-ts.js), resolução no motor (model.js) e equivalência com o mesmo Ts escrito à mão.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,0 +1,117 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "winstats",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Medidas en la ventana: RMS, media, pico a pico y rizado (winstats)",
+  "summary": "Calcula el valor eficaz (RMS), la media, el pico a pico, el máximo, el mínimo y el valor final de una señal en un tramo de tiempo, integrando en el tiempo. El elemento **Medidas en la ventana (RMS, media, rizado)** de la lista **Análisis ▾** escribe `[s_rms, s_avg, s_pp] = winstats(t, s, ...)` y una línea `fprintf` que imprime las medidas y el rizado en %.",
+  "where": "Pestaña **Scripts** → subpestaña **Posprocesamiento (post)** → botón **Análisis ▾** → **Medidas en la ventana (RMS, media, rizado)**. Requiere una simulación temporal ya realizada.",
+  "keywords": [
+    "RMS",
+    "valor eficaz",
+    "media",
+    "valor medio",
+    "pico a pico",
+    "rizado",
+    "rizado",
+    "winstats",
+    "medidas",
+    "ventana",
+    "Análisis"
+  ],
+  "sections": [
+    {
+      "title": "Para qué sirve",
+      "text": "Son las medidas de régimen de casi todo ejercicio de electrónica de potencia y de circuitos. Como integran en el tiempo (y no solo promedian las muestras), también valen cuando el paso de la simulación varía, como ocurre con los eventos de conmutación.",
+      "items": [
+        "Rizado de la tensión de salida de un convertidor buck o boost, en voltios y en porcentaje de la media.",
+        "Corriente eficaz en un interruptor o en un diodo para estimar las pérdidas de conducción ($P = R_{on} I_{\\text{RMS}}^2$).",
+        "Valor medio de la tensión de un rectificador controlado en función del ángulo de disparo."
+      ]
+    },
+    {
+      "title": "Paso a paso en la interfaz",
+      "steps": [
+        "Grabe la señal (Sonda o Scope) y ejecute una simulación temporal.",
+        "En **Scripts** → **Posprocesamiento (post)**, haga clic en **Análisis ▾** → **Medidas en la ventana (RMS, media, rizado)**.",
+        "Elija la **Señal**. Complete **A partir de (s)** para omitir el transitorio, o **Frecuencia de la señal (Hz)** para medir sobre períodos enteros (los dos juntos dan períodos enteros después del inicio).",
+        "Haga clic en **Insertar en el script**. Para la señal `vout`, el código crea las variables `vout_rms`, `vout_avg` y `vout_pp` e imprime, por ejemplo, «vout: RMS = 12, media = 12, pico a pico = 0.08, rizado = 0.667 %».",
+        "Ejecute el post (▶ o una nueva simulación). La línea aparece en la salida de la consola, y las tres variables quedan en el Workspace (grupo Script final), donde la pestaña Comparar también las compara entre ejecuciones."
+      ]
+    },
+    {
+      "title": "Qué hace cada campo",
+      "items": [
+        "**Señal**: una señal grabada en el vector de tiempo principal `t`. Los nombres de las variables creadas son el nombre de la señal con `_rms`, `_avg` y `_pp`.",
+        "**A partir de (s)** → `'tstart'`: el tramo va desde ese instante hasta el final de la simulación; vacío usa toda la señal.",
+        "**Frecuencia de la señal (Hz)** → `'f'`: el tramo pasa a ser el mayor número entero de períodos de $1/f$ que termina al final de la simulación. Use la frecuencia de la red para una magnitud CA, o la frecuencia de conmutación para el rizado de un convertidor.",
+        "Solo en el código: `'tend'` (fin del tramo) y `'periods'` (número de períodos, contados hacia atrás desde el final; requiere `'f'`, si no el error es «la opción 'periods' requiere 'f'»).",
+        "Salidas: `[rms, media, pp, xmax, xmin, xfinal] = winstats(t, x, ...)`. El menú usa solo las tres primeras; pida las demás si las necesita."
+      ]
+    },
+    {
+      "title": "La matemática implementada",
+      "text": "El cálculo está en `windowMeasures` y `periodWindow` de `assets/js/core/spectrum.js`. Entre dos muestras la señal se trata como una recta, y las integrales de la media y del RMS son exactas para esa recta.",
+      "equations": [
+        {
+          "tex": "a = \\max\\left(t_{\\text{start}},\\ t_1\\right), \\qquad b = \\min\\left(t_{\\text{end}},\\ t_{\\text{fim}}\\right), \\qquad \\text{com } f:\\ a = b - \\frac{p}{f},\\ p = \\left\\lfloor (b - a_0)\\,f \\right\\rfloor",
+          "text": "Tramo $[a, b]$. Con `'f'`, el inicio pasa a ser el de $p$ períodos enteros que terminan en $b$ ($a_0$ es el inicio sin `'f'`; con `'periods'`, $p$ es el valor solicitado)."
+        },
+        {
+          "tex": "\\tau_0 = a < \\tau_1 < \\dots < \\tau_{m-1} < \\tau_m = b, \\qquad y_j = x(\\tau_j), \\qquad h_j = \\tau_j - \\tau_{j-1}",
+          "text": "Puntos usados: los extremos $a$ y $b$ (con el valor interpolado linealmente) y todas las muestras de la simulación entre ellos."
+        },
+        {
+          "tex": "\\bar x = \\frac{1}{b-a} \\int_a^b x\\,dt = \\frac{1}{b-a} \\sum_{j=1}^{m} \\frac{h_j}{2} \\left( y_{j-1} + y_j \\right)",
+          "text": "Media (salida 2, `_avg`): regla del trapecio."
+        },
+        {
+          "tex": "X_{\\text{RMS}} = \\sqrt{\\frac{1}{b-a} \\int_a^b x^2\\,dt} = \\sqrt{\\frac{1}{b-a} \\sum_{j=1}^{m} \\frac{h_j}{3} \\left( y_{j-1}^2 + y_{j-1}\\,y_j + y_j^2 \\right)}",
+          "text": "Valor eficaz (salida 1, `_rms`): integral exacta del cuadrado de cada segmento recto."
+        },
+        {
+          "tex": "x_{\\max} = \\max_j y_j, \\qquad x_{\\min} = \\min_j y_j, \\qquad x_{pp} = x_{\\max} - x_{\\min}, \\qquad x_{\\text{final}} = y_m",
+          "text": "Pico a pico (salida 3, `_pp`), máximo, mínimo y valor final (salidas 4 a 6)."
+        },
+        {
+          "tex": "\\text{ondulação} = 100\\,\\frac{x_{pp}}{\\left| \\bar x \\right|}\\ \\%",
+          "text": "Calculado por la línea `fprintf` que escribe el menú (no es una salida de `winstats`)."
+        },
+        {
+          "tex": "X_{\\text{CA,RMS}} = \\sqrt{X_{\\text{RMS}}^2 - \\bar x^2}, \\qquad \\text{FC} = \\frac{\\max\\left(|x_{\\max}|,\\ |x_{\\min}|\\right)}{X_{\\text{RMS}}}",
+          "text": "Dos medidas que puede calcular con las salidas: el valor eficaz solo de la parte alterna y el factor de cresta. Por ejemplo `sqrt(vout_rms^2 - vout_avg^2)`."
+        }
+      ]
+    },
+    {
+      "title": "Ejemplo resuelto: transitorio y períodos enteros",
+      "text": "La señal de prueba tiene media 1, 10 de pico a 60 Hz, 2 de pico a 180 Hz y un transitorio $5\\,e^{-t/5\\,\\text{ms}}$ en el arranque. En régimen, la teoría da $X_{\\text{RMS}} = \\sqrt{1^2 + 10^2/2 + 2^2/2} = \\sqrt{53} \\approx 7{,}280$ y media 1. Con solo `'f', 60`, el tramo tiene los 6 períodos desde $t = 0$ e incluye el transitorio: RMS 7.508, media 1.250 y pico a pico 20.52. Con `'tstart', 0.03, 'f', 60` (lo que escribe el menú con los dos campos completados) quedan 4 períodos enteros, a partir de 0.0333 s: RMS 7.280, media 1.0005 y pico a pico 17.42. Sin el transitorio y con un tramo de 4.8 períodos (`'tstart', 0.02` sin `'f'`), la media sale 0.731: los períodos incompletos también distorsionan la media.",
+      "code": "ts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts) + 5*exp(-ts/0.005);\n% Solo la frecuencia: períodos enteros desde el inicio (incluye el transitorio)\n[a_rms, a_avg, a_pp] = winstats(ts, xs, 'f', 60);\n% Inicio y frecuencia: períodos enteros después de 0.03 s\n[b_rms, b_avg, b_pp] = winstats(ts, xs, 'tstart', 0.03, 'f', 60);\nfprintf('com transitorio: RMS = %g, media = %g, pp = %g\\n', a_rms, a_avg, a_pp);\nfprintf('sem transitorio: RMS = %g, media = %g, pp = %g\\n', b_rms, b_avg, b_pp);\nfprintf('teoria: RMS = %g, media = 1\\n', sqrt(1 + 10^2/2 + 2^2/2));"
+    },
+    {
+      "title": "En su modelo",
+      "text": "Rizado de `vout` en un convertidor conmutado a 20 kHz, en los últimos 10 períodos de conmutación, y la corriente eficaz `iL` en el mismo tramo. La primera línea es la que escribiría el menú sin frecuencia.",
+      "code": "% Medidas de vout en la ventana\n[vout_rms, vout_avg, vout_pp] = winstats(t, vout, 'tstart', 0.02);\nfprintf('vout: RMS = %g, média = %g, pico a pico = %g, ondulação = %.3g %%\\n', vout_rms, vout_avg, vout_pp, 100*vout_pp/abs(vout_avg));\n% Últimos 10 períodos de conmutación (20 kHz)\n[v_rms, v_avg, v_pp] = winstats(t, vout, 'f', 20e3, 'periods', 10);\niL_rms = winstats(t, iL, 'f', 20e3, 'periods', 10);\nfprintf('ondulacao = %.3g %%, IL,rms = %g A\\n', 100*v_pp/abs(v_avg), iL_rms);"
+    },
+    {
+      "title": "Precauciones",
+      "notes": [
+        "**A partir de (s) y Frecuencia de la señal juntos**: el código toma `'tstart'` y `'f'`, y el tramo es el mayor número entero de períodos después del inicio. Solo con la frecuencia, el tramo cuenta desde el comienzo de la simulación, incluido el transitorio.",
+        "El pico a pico toma el mayor y el menor punto del tramo: un pico de conmutación o el fin de un transitorio entra completo. Comience el tramo después del arranque.",
+        "El rizado en % divide por la media: en una señal alterna de media casi nula no tiene sentido (se vuelve enorme o infinito).",
+        "Para señales periódicas, prefiera períodos enteros (`'f'`): un trozo de período de más o de menos cambia la media y el RMS, como muestra el ejemplo (0.731 en lugar de 1).",
+        "`rms(x)` de EEVL Scripts es la media simple de las muestras al cuadrado y no considera el tiempo; con paso variable sobrepondera los tramos con muchos puntos (los eventos de conmutación). Para señales simuladas, use `winstats`.",
+        "El bloque RMS y media (`rms_mean`) mide durante la simulación, en una ventana de 200 ms o por ciclo, y entrega una señal; `winstats` mide una vez, al final, sobre el tramo elegido.",
+        "Errores comunes: tramo vacío («la ventana de tiempo está vacía: tstart debe ser menor que tend») y `'periods'` mayor que los períodos que caben."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "sigfreq",
+    "thd",
+    "fft",
+    "rms_mean",
+    "compare"
+  ]
+}

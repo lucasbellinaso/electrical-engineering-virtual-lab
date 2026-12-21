@@ -1,4 +1,4 @@
-// Bloco power_meter (medidor de potência, WM) do Fast Sim contra os valores analíticos e o núcleo core/power-measure.js.
+// Bloco power_meter (medidor de potência, WM) do FastSim contra os valores analíticos e o núcleo core/power-measure.js.
 // Entrada por sinais (v, i) e elétrica (4 pinos, expandida em amperímetro + voltímetro), modos CA e CC, energia e janela.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,0 +1,64 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cpl_ac1_core",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Núcleo da carga/gerador CA monofásico (interno)",
+  "summary": "Bloco interno criado pela expansão do componente `cpl_ac1`: não é colocado à mão. Recebe a tensão medida `v`, o ângulo `theta`, a amplitude `amp` e a frequência `f` (quando existirem) e as referências externas, e calcula a corrente `i` da fonte controlada. Os parâmetros são os do `cpl_ac1`; veja a página dele.",
+  "ports": [
+    {
+      "id": "v",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "v=v"
+    },
+    {
+      "id": "theta",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "theta=theta"
+    },
+    {
+      "id": "amp",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "amp=amp"
+    },
+    {
+      "id": "f",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "f=f"
+    },
+    {
+      "id": "i",
+      "kind": "sinal",
+      "var": "sinal",
+      "unit": "",
+      "text": "Entrada ou saída de sinal do bloco interno.",
+      "example": "i=i"
+    }
+  ],
+  "equations": [],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Mesmos parâmetros do `cpl_ac1` (o campo `Slim` vale 0 quando não há limite)."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "cpl_ac1"
+  ],
+  "todo": []
+}

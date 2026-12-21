@@ -1,0 +1,91 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "thyristor",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Thyristor (SCR)",
+  "summary": "Controlled diode: turns on when the anode-cathode voltage exceeds Vf with the gate active, and stays on (latched) until the current falls below the holding current Ih. No losses or thermal modeling.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Anode. The thyristor voltage is $v_{AK} = v_a - v_k$ and the current $i_A$ is positive from the anode to the cathode.",
+      "example": "a=ac"
+    },
+    {
+      "id": "k",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Cathode.",
+      "example": "k=load"
+    },
+    {
+      "id": "g",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1), read as logic: active if > 0.5",
+      "unit": "dimensionless",
+      "text": "Gate: with $g > 0{,}5$ the thyristor can fire (if $v_{AK} > V_f$). It is a command signal, not a gate current. A short pulse is enough: once latched, the thyristor no longer depends on the gate.",
+      "example": "g=fire (firing pulse, 0 or 1)"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ron": {
+        "text": "On-state resistance: when conducting, $v_{AK} = V_f + R_{on}\\,i_A$.",
+        "example": "1e-3"
+      },
+      "Roff": {
+        "text": "Off-state resistance (forward and reverse): $i_A = v_{AK}/R_{off}$.",
+        "example": "1e7"
+      },
+      "Vf": {
+        "text": "Forward drop: firing threshold (the thyristor only turns on with $v_{AK} > V_f$) and drop in conduction.",
+        "example": "1"
+      },
+      "Ih": {
+        "text": "Holding current. Without gate, the thyristor turns off when the current falls below Ih; with the gate active, only when it becomes negative. It also plays the role of the latching current (there is no separate parameter). With Ih = 0, it turns off when the current reverses, like a diode.",
+        "example": "0.01"
+      },
+      "initialState": "Initial state: blocking («off», default) or conducting («on»). Consistency with the circuit and with the gate is checked at the start and may change the state immediately; for a powered start, also set the initial conditions of inductors and capacitors."
+    },
+    "equations": [
+      {
+        "tex": "\\text{conduzindo: } v_{AK} - R_{on}\\,i_A = V_f, \\qquad \\text{bloqueado: } i_A = \\frac{v_{AK}}{R_{off}}",
+        "text": "When conducting, the thyristor current is an own unknown of the MNA, with the constraint $v_{AK} - R_{on} i_A = V_f$ (avoids subtracting nearly equal voltages and dividing by $R_{on}$ to decide commutation). When blocking, it is the conductance $1/R_{off}$."
+      },
+      {
+        "tex": "\\text{bloqueado} \\to \\text{conduzindo se } v_{AK} > V_f \\ \\text{e}\\ g > 0{,}5",
+        "text": "Firing: requires both conditions at the same instant. With reverse voltage or below $V_f$, the active gate does nothing."
+      },
+      {
+        "tex": "\\text{conduzindo} \\to \\text{bloqueado se } i_A < I_{lim}, \\qquad I_{lim} = \\begin{cases} 0, & g > 0{,}5 \\\\ I_h, & g \\le 0{,}5 \\end{cases}",
+        "text": "Turn-off (natural commutation or forced by the circuit): with the gate active the thyristor stays on while the forward current has not become negative, even if it is still below $I_h$ (rising); without gate, it must keep $i_A \\ge I_h$. There is no turn-off by the gate."
+      }
+    ],
+    "notes": [
+      "The gate does not enter the topology switch (only the conduction state matters); the check follows the diode scheme: at the start and end of each step, up to maxSwitchIter iterations.",
+      "The firing angle is quantized to the step dt (or to the event instant, with “Source, PWM and clock events” on).",
+      "No critical di/dt and dv/dt, no reverse recovery time (trr) nor turn-off time (tq): the thyristor blocks again as soon as the current reaches zero and may fire right after.",
+      "Opening an inductive branch with current does not zero the inductor's state: the voltage and dissipation depend on the discharge paths and finite resistances (Roff, snubbers).",
+      "The thyristor has no computed losses and no thermal pin."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Half-wave controlled rectifier",
+      "text": "60 Hz network and firing angle of 100°: the gate pulse starts at $t_d = \\alpha/(360\\,f) = 100/(360 \\cdot 60) \\approx 4{,}63$ ms, lasts 1 ms, and repeats every period.",
+      "code": "V1 = vsine(p=a, n=0, Vpk=311, f=60)\nS1 = pulse(y=g, timing='times', v1=0, v2=1, td=4.63e-3, pw=1e-3, per=16.667e-3)\nT1 = thyristor(a=a, k=b, g=g)\nR1 = resistor(p=b, n=0, R=10, measure='v')"
+    }
+  ],
+  "seeAlso": [
+    "diode",
+    "igbt",
+    "switch"
+  ],
+  "todo": []
+}

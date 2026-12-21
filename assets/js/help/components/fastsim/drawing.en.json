@@ -1,0 +1,66 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "drawing",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Drawing",
+  "summary": "Graphic annotation on the canvas: freehand stroke, highlighter, line, arrow, rectangle, circle or image. Used to highlight parts of the circuit, indicate flows and build figures for teaching. It has no pins and does not enter the simulation.",
+  "ports": [],
+  "variations": {},
+  "common": {
+    "params": {
+      "kind": "Shape of the drawing, chosen by the tool used in the drawing bar (does not appear in the inspector): freehand stroke (pen), highlighter (highlight, yellow and semi-transparent), line (line), arrow (arrow), rectangle (box), circle (circle) or image (image).",
+      "width": {
+        "text": "Image width, in canvas pixels (from 1 to 16384). Applies only to images; the other shapes are defined by the drawn points.",
+        "example": "160"
+      },
+      "height": {
+        "text": "Image height, in canvas pixels (from 1 to 16384). Applies only to images.",
+        "example": "120"
+      },
+      "color": {
+        "text": "“Stroke color”, in hexadecimal #rrggbb. It is also the color of the arrowheads.",
+        "example": "#2563eb"
+      },
+      "fill": {
+        "text": "“Fill” of the rectangle or circle: none (no fill) or a #rrggbb color.",
+        "example": "#fde68a"
+      },
+      "opacity": {
+        "text": "“Opacity”, from 0 (invisible) to 1 (opaque). In the drawing inspector it appears for rectangle and circle; the highlighter is born with 0.35.",
+        "example": "0.35"
+      },
+      "strokeWidth": {
+        "text": "“Thickness” of the stroke, in pixels (1 to 32).",
+        "example": "3"
+      },
+      "strokeStyle": "“Stroke style”: solid, dashed or dotted; “none” removes the outline of rectangles and circles (only the fill remains).",
+      "arrowStart": "“Arrow start” (arrows only): no head, open, closed (filled) or dot.",
+      "arrowEnd": "“Arrow end” (arrows only): no head, open (default), closed or dot.",
+      "cornerRadius": {
+        "text": "“Corners” of the rectangle: corner radius in pixels (0 to 256; 0 = sharp corner). Limited to half of the shorter side.",
+        "example": "8"
+      },
+      "behind": "Layer: when checked, the drawing goes behind the components and wires (a rectangle is born this way, to serve as the background of a group of blocks); when unchecked, it goes in front."
+    },
+    "notes": [
+      "Drawings and notes are not part of the circuit: they are ignored when building the simulation model, have no pins and cannot be connected to wires. Moving, deleting or changing a drawing never alters results.",
+      "Images: only raster figures PNG, JPEG, WebP or GIF embedded in the drawing itself, up to 10 MB. SVG and external addresses are not accepted.",
+      "A freehand stroke stores at most 1000 points.",
+      "In the text model the drawings are kept in their own section (`drawings`), one record per line, outside the netlist; they are not written as instances."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Highlighting the power stage",
+      "text": "With the rectangle tool, draw a box around the switches and the inductor and choose a light fill: since it is born behind the components, the blocks remain visible and clickable. An arrow with a closed “Arrow end” can indicate the direction of the power."
+    }
+  ],
+  "seeAlso": [
+    "note"
+  ],
+  "todo": [
+    "Check in the browser in which shapes the opacity field appears in the inspector (the code shows it only for rectangle and circle, but opacity applies to all shapes)."
+  ]
+}

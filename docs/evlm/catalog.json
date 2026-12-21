@@ -886,6 +886,1212 @@
     }
    }
   },
+  "cpl_ac1": {
+   "category": "machines",
+   "palette": true,
+   "prefix": "CP",
+   "name": {
+    "pt-BR": "Carga/gerador de potência constante (CA monofásico)",
+    "en": "Constant-power load/generator (single-phase AC)",
+    "es": "Carga/generador de potencia constante (CA monofásico)"
+   },
+   "primary": "pqmode",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "an",
+     "kind": "e"
+    },
+    {
+     "id": "theta",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [
+    "extP",
+    "extQ",
+    "ampsrc",
+    "extF"
+   ],
+   "params": {
+    "pqmode": {
+     "kind": "choice",
+     "default": "pq",
+     "choices": [
+      "pq",
+      "pf",
+      "ponly",
+      "qonly"
+     ],
+     "label": {
+      "pt-BR": "Forma de referência",
+      "en": "Reference form",
+      "es": "Forma de referencia"
+     }
+    },
+    "pdir": {
+     "kind": "choice",
+     "default": "load",
+     "choices": [
+      "load",
+      "gen"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência ativa",
+      "en": "Active power direction",
+      "es": "Sentido de la potencia activa"
+     }
+    },
+    "qdir": {
+     "kind": "choice",
+     "default": "ind",
+     "choices": [
+      "ind",
+      "cap"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência reativa",
+      "en": "Reactive power direction",
+      "es": "Sentido de la potencia reactiva"
+     }
+    },
+    "extP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de P",
+      "en": "External control of P",
+      "es": "Control externo de P"
+     }
+    },
+    "P": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ],
+      "extP": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência ativa (P)",
+      "en": "Active power (P)",
+      "es": "Potencia activa (P)"
+     }
+    },
+    "extQ": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de Q",
+      "en": "External control of Q",
+      "es": "Control externo de Q"
+     }
+    },
+    "Q": {
+     "kind": "number",
+     "default": "500",
+     "unit": "var",
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ],
+      "extQ": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência reativa (Q)",
+      "en": "Reactive power (Q)",
+      "es": "Potencia reactiva (Q)"
+     }
+    },
+    "extFP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de FP",
+      "en": "External control of PF",
+      "es": "Control externo de FP"
+     }
+    },
+    "FP": {
+     "kind": "number",
+     "default": "0.9",
+     "when": {
+      "pqmode": [
+       "pf"
+      ],
+      "extFP": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Fator de potência (FP)",
+      "en": "Power factor (PF)",
+      "es": "Factor de potencia (FP)"
+     }
+    },
+    "Imax": {
+     "kind": "number",
+     "default": "10",
+     "unit": "A",
+     "label": {
+      "pt-BR": "Corrente máxima (pico)",
+      "en": "Maximum current (peak)",
+      "es": "Corriente máxima (pico)"
+     }
+    },
+    "Slim": {
+     "kind": "number",
+     "default": "",
+     "unit": "VA",
+     "label": {
+      "pt-BR": "Potência aparente máxima (Slim; vazio = sem limite)",
+      "en": "Maximum apparent power (Slim; empty = no limit)",
+      "es": "Potencia aparente máxima (Slim; vacío = sin límite)"
+     }
+    },
+    "Vmin": {
+     "kind": "number",
+     "default": "10",
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão mínima de regularização (pico)",
+      "en": "Regularization minimum voltage (peak)",
+      "es": "Tensión mínima de regularización (pico)"
+     }
+    },
+    "priority": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "P",
+      "Q",
+      "FP"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Prioridade na saturação",
+      "en": "Saturation priority",
+      "es": "Prioridad en la saturación"
+     }
+    },
+    "ampsrc": {
+     "kind": "choice",
+     "default": "internal",
+     "choices": [
+      "internal",
+      "ext",
+      "nominal"
+     ],
+     "label": {
+      "pt-BR": "Amplitude da tensão",
+      "en": "Voltage amplitude",
+      "es": "Amplitud de la tensión"
+     }
+    },
+    "Vnom": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "ampsrc": [
+       "nominal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amplitude nominal de pico (Vnom)",
+      "en": "Nominal peak amplitude (Vnom)",
+      "es": "Amplitud nominal de pico (Vnom)"
+     }
+    },
+    "extF": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "ampsrc": [
+       "internal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de frequência",
+      "en": "External frequency control",
+      "es": "Control externo de frecuencia"
+     }
+    },
+    "f": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "ampsrc": [
+       "internal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência nominal (f)",
+      "en": "Nominal frequency (f)",
+      "es": "Frecuencia nominal (f)"
+     }
+    }
+   }
+  },
+  "cpl_ac1_core": {
+   "category": null,
+   "palette": false,
+   "prefix": "CPC",
+   "name": {
+    "pt-BR": "Núcleo da carga/gerador CA monofásico (interno)",
+    "en": "Single-phase AC load/generator core (internal)",
+    "es": "Núcleo de la carga/generador CA monofásico (interno)"
+   },
+   "ports": [
+    {
+     "id": "v",
+     "kind": "in"
+    },
+    {
+     "id": "theta",
+     "kind": "in"
+    },
+    {
+     "id": "i",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "extP",
+    "extQ",
+    "ampsrc",
+    "extF"
+   ],
+   "params": {
+    "pqmode": {
+     "kind": "choice",
+     "default": "pq",
+     "choices": [
+      "pq",
+      "pf",
+      "ponly",
+      "qonly"
+     ],
+     "label": {
+      "pt-BR": "Forma de referência",
+      "en": "Reference form",
+      "es": "Forma de referencia"
+     }
+    },
+    "pdir": {
+     "kind": "choice",
+     "default": "load",
+     "choices": [
+      "load",
+      "gen"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência ativa",
+      "en": "Active power direction",
+      "es": "Sentido de la potencia activa"
+     }
+    },
+    "qdir": {
+     "kind": "choice",
+     "default": "ind",
+     "choices": [
+      "ind",
+      "cap"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência reativa",
+      "en": "Reactive power direction",
+      "es": "Sentido de la potencia reactiva"
+     }
+    },
+    "extP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de P",
+      "en": "External control of P",
+      "es": "Control externo de P"
+     }
+    },
+    "P": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ],
+      "extP": [
+       false
+      ]
+     }
+    },
+    "extQ": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de Q",
+      "en": "External control of Q",
+      "es": "Control externo de Q"
+     }
+    },
+    "Q": {
+     "kind": "number",
+     "default": "500",
+     "unit": "var",
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ],
+      "extQ": [
+       false
+      ]
+     }
+    },
+    "extFP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de FP",
+      "en": "External control of PF",
+      "es": "Control externo de FP"
+     }
+    },
+    "FP": {
+     "kind": "number",
+     "default": "0.9",
+     "when": {
+      "pqmode": [
+       "pf"
+      ],
+      "extFP": [
+       false
+      ]
+     }
+    },
+    "Imax": {
+     "kind": "number",
+     "default": "10",
+     "unit": "A"
+    },
+    "Slim": {
+     "kind": "number",
+     "default": "0",
+     "unit": "VA"
+    },
+    "Vmin": {
+     "kind": "number",
+     "default": "10",
+     "unit": "V"
+    },
+    "priority": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "P",
+      "Q",
+      "FP"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Prioridade na saturação",
+      "en": "Saturation priority",
+      "es": "Prioridad en la saturación"
+     }
+    },
+    "ampsrc": {
+     "kind": "choice",
+     "default": "internal",
+     "choices": [
+      "internal",
+      "ext",
+      "nominal"
+     ],
+     "label": {
+      "pt-BR": "Amplitude da tensão",
+      "en": "Voltage amplitude",
+      "es": "Amplitud de la tensión"
+     }
+    },
+    "Vnom": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "ampsrc": [
+       "nominal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amplitude nominal de pico (Vnom)",
+      "en": "Nominal peak amplitude (Vnom)",
+      "es": "Amplitud nominal de pico (Vnom)"
+     }
+    },
+    "extF": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "ampsrc": [
+       "internal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de frequência",
+      "en": "External frequency control",
+      "es": "Control externo de frecuencia"
+     }
+    },
+    "f": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "ampsrc": [
+       "internal"
+      ]
+     }
+    }
+   }
+  },
+  "cpl_ac3": {
+   "category": "machines",
+   "palette": true,
+   "prefix": "CP",
+   "name": {
+    "pt-BR": "Carga/gerador de potência constante (CA trifásico)",
+    "en": "Constant-power load/generator (three-phase AC)",
+    "es": "Carga/generador de potencia constante (CA trifásico)"
+   },
+   "primary": "pqmode",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "theta",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [
+    "extP",
+    "extQ"
+   ],
+   "params": {
+    "pqmode": {
+     "kind": "choice",
+     "default": "pq",
+     "choices": [
+      "pq",
+      "pf",
+      "ponly",
+      "qonly"
+     ],
+     "label": {
+      "pt-BR": "Forma de referência",
+      "en": "Reference form",
+      "es": "Forma de referencia"
+     }
+    },
+    "pdir": {
+     "kind": "choice",
+     "default": "load",
+     "choices": [
+      "load",
+      "gen"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência ativa",
+      "en": "Active power direction",
+      "es": "Sentido de la potencia activa"
+     }
+    },
+    "qdir": {
+     "kind": "choice",
+     "default": "ind",
+     "choices": [
+      "ind",
+      "cap"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência reativa",
+      "en": "Reactive power direction",
+      "es": "Sentido de la potencia reactiva"
+     }
+    },
+    "extP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de P",
+      "en": "External control of P",
+      "es": "Control externo de P"
+     }
+    },
+    "P": {
+     "kind": "number",
+     "default": "3000",
+     "unit": "W",
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ],
+      "extP": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência ativa (P)",
+      "en": "Active power (P)",
+      "es": "Potencia activa (P)"
+     }
+    },
+    "extQ": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de Q",
+      "en": "External control of Q",
+      "es": "Control externo de Q"
+     }
+    },
+    "Q": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "var",
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ],
+      "extQ": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência reativa (Q)",
+      "en": "Reactive power (Q)",
+      "es": "Potencia reactiva (Q)"
+     }
+    },
+    "extFP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de FP",
+      "en": "External control of PF",
+      "es": "Control externo de FP"
+     }
+    },
+    "FP": {
+     "kind": "number",
+     "default": "0.9",
+     "when": {
+      "pqmode": [
+       "pf"
+      ],
+      "extFP": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Fator de potência (FP)",
+      "en": "Power factor (PF)",
+      "es": "Factor de potencia (FP)"
+     }
+    },
+    "Imax": {
+     "kind": "number",
+     "default": "10",
+     "unit": "A",
+     "label": {
+      "pt-BR": "Corrente máxima (pico por fase)",
+      "en": "Maximum current (peak per phase)",
+      "es": "Corriente máxima (pico por fase)"
+     }
+    },
+    "Slim": {
+     "kind": "number",
+     "default": "",
+     "unit": "VA",
+     "label": {
+      "pt-BR": "Potência aparente máxima (Slim; vazio = sem limite)",
+      "en": "Maximum apparent power (Slim; empty = no limit)",
+      "es": "Potencia aparente máxima (Slim; vacío = sin límite)"
+     }
+    },
+    "Vmin": {
+     "kind": "number",
+     "default": "10",
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão mínima de regularização (pico)",
+      "en": "Regularization minimum voltage (peak)",
+      "es": "Tensión mínima de regularización (pico)"
+     }
+    },
+    "priority": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "P",
+      "Q",
+      "FP"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Prioridade na saturação",
+      "en": "Saturation priority",
+      "es": "Prioridad en la saturación"
+     }
+    },
+    "pqform": {
+     "kind": "choice",
+     "default": "aligned",
+     "choices": [
+      "aligned",
+      "exact"
+     ],
+     "label": {
+      "pt-BR": "Formulação",
+      "en": "Formulation",
+      "es": "Formulación"
+     }
+    },
+    "f": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "label": {
+      "pt-BR": "Frequência nominal (f)",
+      "en": "Nominal frequency (f)",
+      "es": "Frecuencia nominal (f)"
+     }
+    }
+   }
+  },
+  "cpl_ac3_core": {
+   "category": null,
+   "palette": false,
+   "prefix": "CPC",
+   "name": {
+    "pt-BR": "Núcleo da carga/gerador CA trifásico (interno)",
+    "en": "Three-phase AC load/generator core (internal)",
+    "es": "Núcleo de la carga/generador CA trifásico (interno)"
+   },
+   "ports": [
+    {
+     "id": "vab",
+     "kind": "in"
+    },
+    {
+     "id": "vbc",
+     "kind": "in"
+    },
+    {
+     "id": "theta",
+     "kind": "in"
+    },
+    {
+     "id": "iab",
+     "kind": "out"
+    },
+    {
+     "id": "ibc",
+     "kind": "out"
+    },
+    {
+     "id": "ica",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "extP",
+    "extQ"
+   ],
+   "params": {
+    "pqmode": {
+     "kind": "choice",
+     "default": "pq",
+     "choices": [
+      "pq",
+      "pf",
+      "ponly",
+      "qonly"
+     ],
+     "label": {
+      "pt-BR": "Forma de referência",
+      "en": "Reference form",
+      "es": "Forma de referencia"
+     }
+    },
+    "pdir": {
+     "kind": "choice",
+     "default": "load",
+     "choices": [
+      "load",
+      "gen"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência ativa",
+      "en": "Active power direction",
+      "es": "Sentido de la potencia activa"
+     }
+    },
+    "qdir": {
+     "kind": "choice",
+     "default": "ind",
+     "choices": [
+      "ind",
+      "cap"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência reativa",
+      "en": "Reactive power direction",
+      "es": "Sentido de la potencia reactiva"
+     }
+    },
+    "extP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de P",
+      "en": "External control of P",
+      "es": "Control externo de P"
+     }
+    },
+    "P": {
+     "kind": "number",
+     "default": "3000",
+     "unit": "W",
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ],
+      "extP": [
+       false
+      ]
+     }
+    },
+    "extQ": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de Q",
+      "en": "External control of Q",
+      "es": "Control externo de Q"
+     }
+    },
+    "Q": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "var",
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ],
+      "extQ": [
+       false
+      ]
+     }
+    },
+    "extFP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de FP",
+      "en": "External control of PF",
+      "es": "Control externo de FP"
+     }
+    },
+    "FP": {
+     "kind": "number",
+     "default": "0.9",
+     "when": {
+      "pqmode": [
+       "pf"
+      ],
+      "extFP": [
+       false
+      ]
+     }
+    },
+    "Imax": {
+     "kind": "number",
+     "default": "10",
+     "unit": "A"
+    },
+    "Slim": {
+     "kind": "number",
+     "default": "0",
+     "unit": "VA"
+    },
+    "Vmin": {
+     "kind": "number",
+     "default": "10",
+     "unit": "V"
+    },
+    "priority": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "P",
+      "Q",
+      "FP"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Prioridade na saturação",
+      "en": "Saturation priority",
+      "es": "Prioridad en la saturación"
+     }
+    },
+    "pqform": {
+     "kind": "choice",
+     "default": "aligned",
+     "choices": [
+      "aligned",
+      "exact"
+     ],
+     "label": {
+      "pt-BR": "Formulação",
+      "en": "Formulation",
+      "es": "Formulación"
+     }
+    },
+    "f": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz"
+    }
+   }
+  },
+  "cpl_dc": {
+   "category": "machines",
+   "palette": true,
+   "prefix": "CP",
+   "name": {
+    "pt-BR": "Carga/gerador de potência constante (CC)",
+    "en": "Constant-power load/generator (DC)",
+    "es": "Carga/generador de potencia constante (CC)"
+   },
+   "primary": "P",
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "extP"
+   ],
+   "params": {
+    "pdir": {
+     "kind": "choice",
+     "default": "load",
+     "choices": [
+      "load",
+      "gen"
+     ],
+     "label": {
+      "pt-BR": "Sentido da potência ativa",
+      "en": "Active power direction",
+      "es": "Sentido de la potencia activa"
+     }
+    },
+    "extP": {
+     "kind": "bool",
+     "default": false,
+     "label": {
+      "pt-BR": "Controle externo de P",
+      "en": "External control of P",
+      "es": "Control externo de P"
+     }
+    },
+    "P": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "extP": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência (P)",
+      "en": "Power (P)",
+      "es": "Potencia (P)"
+     }
+    },
+    "Imax": {
+     "kind": "number",
+     "default": "50",
+     "unit": "A",
+     "label": {
+      "pt-BR": "Corrente máxima (Imax)",
+      "en": "Maximum current (Imax)",
+      "es": "Corriente máxima (Imax)"
+     }
+    },
+    "Vmax": {
+     "kind": "number",
+     "default": "48",
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão máxima do gerador (Vmax)",
+      "en": "Generator maximum voltage (Vmax)",
+      "es": "Tensión máxima del generador (Vmax)"
+     }
+    },
+    "Vmin": {
+     "kind": "number",
+     "default": "1",
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão mínima de regularização (Vmin)",
+      "en": "Regularization minimum voltage (Vmin)",
+      "es": "Tensión mínima de regularización (Vmin)"
+     }
+    },
+    "vneg": {
+     "kind": "choice",
+     "default": "block",
+     "choices": [
+      "block",
+      "cc"
+     ],
+     "when": {
+      "pdir": [
+       "gen"
+      ]
+     },
+     "label": {
+      "pt-BR": "Gerador com tensão negativa",
+      "en": "Generator with negative voltage",
+      "es": "Generador con tensión negativa"
+     }
+    },
+    "startup": {
+     "kind": "choice",
+     "default": "cc",
+     "choices": [
+      "cc",
+      "soft"
+     ],
+     "when": {
+      "pdir": [
+       "gen"
+      ]
+     },
+     "label": {
+      "pt-BR": "Partida do gerador",
+      "en": "Generator start-up",
+      "es": "Arranque del generador"
+     }
+    },
+    "measure": {
+     "kind": "choice",
+     "default": "",
+     "choices": [
+      "",
+      "v",
+      "i",
+      "vi"
+     ],
+     "label": {
+      "pt-BR": "Medição",
+      "en": "Measurement",
+      "es": "Medición"
+     }
+    }
+   }
+  },
   "datatype": {
    "category": "math",
    "palette": true,
@@ -4001,7 +5207,9 @@
       "",
       "v",
       "i",
-      "vi"
+      "vi",
+      "l",
+      "il"
      ],
      "label": {
       "pt-BR": "Medição",
@@ -7345,6 +8553,267 @@
     }
    }
   },
+  "pv_generator": {
+   "category": "machines",
+   "palette": true,
+   "prefix": "PV",
+   "name": {
+    "pt-BR": "Arranjo fotovoltaico",
+    "en": "Photovoltaic Array",
+    "es": "Arreglo fotovoltaico"
+   },
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "pvModel": {
+     "kind": "choice",
+     "default": "desoto",
+     "choices": [
+      "desoto",
+      "iec"
+     ],
+     "label": {
+      "pt-BR": "Modelo",
+      "en": "Model",
+      "es": "Modelo"
+     }
+    },
+    "Voc": {
+     "kind": "number",
+     "default": "49.5",
+     "unit": "V"
+    },
+    "Isc": {
+     "kind": "number",
+     "default": "13.9",
+     "unit": "A"
+    },
+    "Vmp": {
+     "kind": "number",
+     "default": "41.5",
+     "unit": "V"
+    },
+    "Imp": {
+     "kind": "number",
+     "default": "13",
+     "unit": "A"
+    },
+    "alpha": {
+     "kind": "number",
+     "default": "0.045",
+     "unit": "%/°C"
+    },
+    "beta": {
+     "kind": "number",
+     "default": "-0.275",
+     "unit": "%/°C"
+    },
+    "cells": {
+     "kind": "integer",
+     "default": "72",
+     "min": 1,
+     "max": 300
+    },
+    "Ns": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 100,
+     "label": {
+      "pt-BR": "Módulos em série (Ns)",
+      "en": "Series modules (Ns)",
+      "es": "Módulos en serie (Ns)"
+     }
+    },
+    "Np": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 100,
+     "label": {
+      "pt-BR": "Ramos em paralelo (Np)",
+      "en": "Parallel strings (Np)",
+      "es": "Ramas en paralelo (Np)"
+     }
+    },
+    "Rd": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω",
+     "when": {
+      "pvModel": [
+       "iec"
+      ]
+     },
+     "label": {
+      "pt-BR": "Rd (fora do quadrante gerador)",
+      "en": "Rd (outside the generator quadrant)",
+      "es": "Rd (fuera del cuadrante generador)"
+     }
+    },
+    "G": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W/m²",
+     "label": {
+      "pt-BR": "Irradiância (G)",
+      "en": "Irradiance (G)",
+      "es": "Irradiancia (G)"
+     }
+    },
+    "T": {
+     "kind": "number",
+     "default": "25",
+     "unit": "°C",
+     "label": {
+      "pt-BR": "Temperatura da célula (T)",
+      "en": "Cell temperature (T)",
+      "es": "Temperatura de la célula (T)"
+     }
+    },
+    "measure": {
+     "kind": "choice",
+     "default": "",
+     "choices": [
+      "",
+      "v",
+      "i",
+      "vi"
+     ],
+     "label": {
+      "pt-BR": "Medição",
+      "en": "Measurement",
+      "es": "Medición"
+     }
+    }
+   }
+  },
+  "pv_generatorc": {
+   "category": null,
+   "palette": false,
+   "prefix": "PV",
+   "name": {
+    "pt-BR": "Arranjo fotovoltaico (entradas G e T)",
+    "en": "Photovoltaic Array (inputs G and T)",
+    "es": "Arreglo fotovoltaico (entradas G y T)"
+   },
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    },
+    {
+     "id": "G",
+     "kind": "in"
+    },
+    {
+     "id": "T",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "pvModel": {
+     "kind": "choice",
+     "default": "desoto",
+     "choices": [
+      "desoto",
+      "iec"
+     ],
+     "label": {
+      "pt-BR": "Modelo",
+      "en": "Model",
+      "es": "Modelo"
+     }
+    },
+    "Voc": {
+     "kind": "number",
+     "default": "49.5",
+     "unit": "V"
+    },
+    "Isc": {
+     "kind": "number",
+     "default": "13.9",
+     "unit": "A"
+    },
+    "Vmp": {
+     "kind": "number",
+     "default": "41.5",
+     "unit": "V"
+    },
+    "Imp": {
+     "kind": "number",
+     "default": "13",
+     "unit": "A"
+    },
+    "alpha": {
+     "kind": "number",
+     "default": "0.045",
+     "unit": "%/°C"
+    },
+    "beta": {
+     "kind": "number",
+     "default": "-0.275",
+     "unit": "%/°C"
+    },
+    "cells": {
+     "kind": "integer",
+     "default": "72",
+     "min": 1,
+     "max": 300
+    },
+    "Ns": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 100,
+     "label": {
+      "pt-BR": "Módulos em série (Ns)",
+      "en": "Series modules (Ns)",
+      "es": "Módulos en serie (Ns)"
+     }
+    },
+    "Np": {
+     "kind": "integer",
+     "default": "1",
+     "min": 1,
+     "max": 100,
+     "label": {
+      "pt-BR": "Ramos em paralelo (Np)",
+      "en": "Parallel strings (Np)",
+      "es": "Ramas en paralelo (Np)"
+     }
+    },
+    "Rd": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω",
+     "when": {
+      "pvModel": [
+       "iec"
+      ]
+     },
+     "label": {
+      "pt-BR": "Rd (fora do quadrante gerador)",
+      "en": "Rd (outside the generator quadrant)",
+      "es": "Rd (fuera del cuadrante generador)"
+     }
+    }
+   }
+  },
   "pwm": {
    "category": "logic",
    "palette": true,
@@ -8322,7 +9791,9 @@
       "",
       "v",
       "i",
-      "vi"
+      "vi",
+      "l",
+      "il"
      ],
      "label": {
       "pt-BR": "Medição",

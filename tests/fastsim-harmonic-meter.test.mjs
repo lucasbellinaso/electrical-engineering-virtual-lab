@@ -1,4 +1,4 @@
-// Bloco harmonic_meter (medidor de harmônicas e THD, HM) do Fast Sim: vetores mag e fase, THD-F, THD total, TDD, hmax, f1 por pino e entrada elétrica.
+// Bloco harmonic_meter (medidor de harmônicas e THD, HM) do FastSim: vetores mag e fase, THD-F, THD total, TDD, hmax, f1 por pino e entrada elétrica.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// Real-browser regression for common canvas editing in EEVL Spice and Fast Sim.
+// Real-browser regression for common canvas editing in EEVL Spice and FastSim.
 // Usage: CHROME=".../msedge.exe" node scripts/check-canvas-parity-browser.mjs
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -618,10 +618,10 @@ try {
         assert.equal(reopened.ok, true, `SPICE reopens drawing from .cir: ${reopened.message ?? ''}`);
       } else {
         const reopened = await ev(`${H}.openModelText(JSON.stringify(${H}.buildModel()), 'drawing.json').ok`);
-        assert.equal(reopened, true, 'Fast Sim reopens drawing from JSON');
-        assert.deepEqual(await artwork(), savedArtwork, 'Fast Sim JSON preserves drawing data');
+        assert.equal(reopened, true, 'FastSim reopens drawing from JSON');
+        assert.deepEqual(await artwork(), savedArtwork, 'FastSim JSON preserves drawing data');
         const reopenedText = await ev(`${H}.openModelText(${H}.printEvlmModel(${H}.buildModel()).text, 'drawing.evlm').ok`);
-        assert.equal(reopenedText, true, 'Fast Sim reopens drawing from .evlm');
+        assert.equal(reopenedText, true, 'FastSim reopens drawing from .evlm');
       }
       assert.equal(await shapeCount(), 6, `${app}: all drawing tools persist on reload`);
       assert.deepEqual(await artwork(), savedArtwork, `${app}: reload preserves drawing position, geometry and style`);
@@ -1059,7 +1059,7 @@ try {
         assert.equal(await ev(`${H}.doc.getComponent(${id}).params.timingMode`), 'overlap');
         console.log('PASS  source-specific timing mode on', type);
       }
-      {   // choices apply at once in the Fast Sim inspector: the Integrator's layout icons (pins, wires, symbol), lists and checkboxes; typed fields wait for Apply
+      {   // choices apply at once in the FastSim inspector: the Integrator's layout icons (pins, wires, symbol), lists and checkboxes; typed fields wait for Apply
         await ev(`(()=>{${H}.stack.addComponent({type:'integrator',position:{x:300,y:200}});${H}.stack.addComponent({type:'gain',position:{x:200,y:300}});return true})()`);
         const iid = await ev(`${H}.doc.state.components.filter((c)=>c.type==='integrator').pop().id`), gid = await ev(`${H}.doc.state.components.filter((c)=>c.type==='gain').pop().id`);
         await ev(`${H}.view.selectComponents([${JSON.stringify(iid)}]);${H}.view.editParams(${JSON.stringify(iid)});true`);

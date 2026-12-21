@@ -1,0 +1,94 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "simple_c",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Simple C Function",
+  "summary": "Bloque discreto programable en C, como el código de un microcontrolador: usted escribe solo el cuerpo de la función, la compila en el inspector (el compilador C se ejecuta en el navegador y genera WebAssembly) y el bloque ejecuta ese cuerpo una vez cada Ts, con entradas y salidas escalares en float de 32 bits.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "señal (entrada)",
+      "var": "real escalar (convertido a float de 32 bits)",
+      "unit": "la de la señal conectada",
+      "text": "Entradas, una por pin (nin pines). En el código, la entrada k es `xk` (x1 para u1, x2 para u2…) o el nombre dado en «Nombres de las entradas». Un vector o una señal compleja en la entrada es un error de compilación del modelo.",
+      "example": "u1=erro"
+    },
+    {
+      "id": "y1, y2, …, ym",
+      "kind": "señal (salida)",
+      "var": "real escalar (float de 32 bits devuelto como real)",
+      "unit": "la que calculará el código",
+      "text": "Salidas, una por pin (nout pines). En el código, la salida k es `yk` o el nombre dado en «Nombres de las salidas». El valor se mantiene entre muestras.",
+      "example": "y1=duty"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Período de muestreo en segundos: el cuerpo se ejecuta en los instantes $k\\,T_s$. Debe ser finito y mayor que cero y, en paso fijo, múltiplo entero de dt. La casilla Heredar, a la derecha del campo, usa el período del bloque anterior: el campo pasa a mostrar, solo de lectura, el Ts heredado, y debajo $f_s$, $\\omega_s$ y el bloque de donde proviene el período. Con varias entradas de períodos distintos vale el menor.",
+        "example": "1e-4"
+      },
+      "nin": "Número de entradas escalares (pines u1…un), de 1 a 16. Cambiarlo exige volver a compilar.",
+      "nout": "Número de salidas escalares (pines y1…ym), de 1 a 16. Cambiarlo exige volver a compilar.",
+      "inNames": {
+        "text": "«Nombres de las entradas»: lista separada por comas, en el orden de los pines, que sustituye los alias x1, x2… por nombres propios, también escritos junto a los pines. Un elemento vacío mantiene el alias predeterminado. El nombre debe ser un identificador C válido, no puede ser palabra reservada de C, no puede empezar con «__», repetir otro nombre ni usar el alias de otro pin (como x2 en lugar de x1). Cambiarlo exige volver a compilar.",
+        "example": "erro, ref"
+      },
+      "outNames": {
+        "text": "«Nombres de las salidas»: igual que «Nombres de las entradas», para y1, y2…; no puede repetir un nombre de entrada.",
+        "example": "duty"
+      },
+      "cSource": {
+        "text": "«Código C»: el cuerpo de la función llamada en cada muestra, editado con resaltado de sintaxis C (el botón «Ampliar editor» abre una ventana más grande). Puede declarar variables `static` (memoria entre muestras) y locales. Después de editar, use «Compilar»: el código compilado queda guardado en el bloque, y la simulación rechaza un bloque cuyo código o número de puertos haya cambiado desde la última compilación.",
+        "example": "static float s = 0.0f; s += x1; y1 = s;"
+      },
+      "cWasm": "Código compilado (WebAssembly en base64), escrito por el botón «Compilar»; no aparece en el inspector.",
+      "cStamp": "Firma del código y de los puertos usados en la última compilación (no aparece en el inspector). Si cambian el código, nin, nout o los nombres, la firma deja de coincidir y la simulación pide una nueva compilación.",
+      "cols": "Ancho del bloque en el dibujo, en celdas de 20 px (5 a 20); solo dibujo.",
+      "rows": "Alto de la caja en el dibujo, en celdas de 20 px (2 a 24); solo dibujo."
+    },
+    "equations": [
+      {
+        "tex": "x_i[k] = \\operatorname{fl}_{32}\\big(u_i(k\\,T_s)\\big), \\quad i = 1, \\dots, n",
+        "text": "En cada instante de muestreo $t_k = k\\,T_s$ las entradas del paso se redondean a float de 32 bits ($\\operatorname{fl}_{32}$, unos 7 dígitos significativos) y se escriben en `in[0]`, `in[1]`…, que el código ve como x1, x2…"
+      },
+      {
+        "tex": "\\big(y[k],\\ m_{k+1}\\big) = \\text{corpo}\\big(x[k],\\ m_k\\big), \\qquad y(t) = y[k] \\ \\text{ para } t_k \\le t < t_{k+1}",
+        "text": "El cuerpo se ejecuta una vez por muestra. $m$ es la memoria del bloque: las variables `static` y también el vector de salidas, que conserva el último valor si el código no lo escribe. La salida se mantiene entre muestras (ZOH). La salida de la muestra $k$ ya usa las entradas de la misma muestra (paso directo)."
+      },
+      {
+        "tex": "m_0 = \\text{valores iniciais das variáveis static}",
+        "text": "Cada instancia tiene su propia memoria, creada de nuevo al inicio de cada simulación: dos copias del bloque con el mismo código no comparten `static`, y una nueva simulación comienza desde cero."
+      }
+    ],
+    "notes": [
+      "Funcionamiento interno: el editor envuelve el cuerpo en una función C con `static float in[n], out[m]` y los `#define` de los alias (x1 = in[0], y1 = out[0]…), compila con WCC (compilador C en WebAssembly, en un Worker) y guarda el binario en el bloque. En la simulación, cada bloque instancia su módulo WebAssembly, sin acceso a nada fuera de su propia memoria.",
+      "Los errores de compilación aparecen en una ventana y en la consola, con el número de línea del código escrito en el bloque.",
+      "El código no recibe parámetros del modelo ni el tiempo: las constantes, como ganancias y el propio Ts, deben escribirse en el código (por ejemplo `const float Ts = 1e-4f;`). Para controladores con ganancias editables, use el bloque Script.",
+      "La biblioteca C de WCC está reducida: faltan algunas funciones matemáticas en float, como `sinf` y `sqrtf`. WCC no implementa todas las características del lenguaje C.",
+      "Solo escalares: use demux antes y mux después para trabajar con vectores.",
+      "El bloque tiene paso directo: un lazo cerrado formado solo por bloques sin retardo que pase por él da error de lazo algebraico. Rompa el lazo con delay, zoh, integrador o a través de la red física.",
+      "Con eventos de conmutación activados, los instantes de muestreo pueden no coincidir con la rejilla de integración.",
+      "Heredar (casilla junto a Ts): el período y el instante de la primera muestra provienen de la señal de entrada, que debe venir de un bloque muestreado (muestreador, zoh, retardo, controlador discreto…), pasando por bloques sin estado (ganancia, suma, mux…) y por otros bloques que también heredan. Con varias entradas de períodos distintos se usa el menor. Si la entrada es de tiempo continuo (fuente, función de transferencia continua, voltímetro, pines eléctricos de un medidor), solo de constantes, o de un lazo sin ningún bloque con Ts definido, la simulación se detiene con un error que indica el bloque y de dónde viene la entrada: defina el Ts o coloque un muestreador antes."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Acumulador con nombres propios",
+      "text": "Dos entradas renombradas a `erro` y `ref`; el código `static float s = 0.0f; s += erro; y1 = s;` suma el error cada 100 µs. Antes de simular, abra el bloque en el inspector y use «Compilar».",
+      "code": "K1 = constant(y=e, value=0.5)\nK2 = constant(y=r, value=1)\nC1 = simple_c(u1=e, u2=r, y1=u, nin=2, nout=1, Ts=1e-4, inNames='erro, ref', cSource='static float s = 0.0f; s += erro; y1 = s;')\nP1 = probe(u=u, name='u')"
+    }
+  ],
+  "seeAlso": [
+    "script",
+    "zoh",
+    "nlss"
+  ],
+  "todo": [
+    "Confirmar qué funciones de math.h (versiones double, como sin y sqrt) están en el sysroot de WCC.",
+    "Confirmar el comportamiento con eventos de conmutación activados (relojes independientes): la frase proviene de docs/FAST-SIM.md."
+  ]
+}

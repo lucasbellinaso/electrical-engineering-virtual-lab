@@ -28,6 +28,8 @@
  */
 import { createSimpleCInstance } from './simple-c.js';
 import { isInheritTs } from './inherit-ts.js';
+import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
+import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
@@ -2123,20 +2125,6 @@ BLOCKS.sigswitch = {
  * Clarke (abc <-> αβ0) and Park (αβ0 <-> dq0) transforms; abc <-> dq0 is their composition. `scaling`: amplitude invariant (default) or power invariant.
  * `zeroseq` = 'yes' carries the zero-sequence component as the third element. `refaxis`: which axis lies on phase a (α) at theta = 0; `qaxis`: q leads or lags d by 90°.
  */
-const SQRT3 = Math.sqrt(3);
-function clarke(x, out, power) {
-  const [a, b, c] = x, k = power ? Math.sqrt(2 / 3) : 2 / 3;
-  out[0] = k * (a - (b + c) / 2); out[1] = k * (SQRT3 / 2) * (b - c); out[2] = (a + b + c) * (power ? 1 / SQRT3 : 1 / 3);
-}
-function iclarke(al, be, z, y, power) {
-  const k = power ? Math.sqrt(2 / 3) : 1, z0 = power ? z / SQRT3 : z;
-  y[0] = k * al + z0; y[1] = k * (-al / 2 + (SQRT3 / 2) * be) + z0; y[2] = k * (-al / 2 - (SQRT3 / 2) * be) + z0;
-}
-/** Angles of the d and q axes measured from α. */
-function parkAxes(p, th) {
-  const lead = p.qaxis === 'lag' ? -Math.PI / 2 : Math.PI / 2, d = p.refaxis === 'q' ? th - lead : th;
-  return [d, d + lead];
-}
 function clarkePark(from, to) {
   return {
     feedthrough: () => true, sampleTime: () => 0,
@@ -2153,19 +2141,89 @@ function clarkePark(from, to) {
       else if (from === 'ab') { ab[0] = x[0]; ab[1] = x[1]; ab[2] = x.length > 2 ? x[2] : 0; }
       else {
         const [d, q] = parkAxes(p, ins[1][0]);
-        ab[0] = x[0] * Math.cos(d) + x[1] * Math.cos(q); ab[1] = x[0] * Math.sin(d) + x[1] * Math.sin(q); ab[2] = x.length > 2 ? x[2] : 0;
+        dqToAlphaBeta(x[0], x[1], d, q, ab); ab[2] = x.length > 2 ? x[2] : 0;
       }
       // αβ0 -> output
       if (to === 'abc') { iclarke(ab[0], ab[1], ab[2], y, power); return; }
       if (to === 'dq') {
-        const [d, q] = parkAxes(p, ins[1][0]), al = ab[0], be = ab[1];
-        y[0] = al * Math.cos(d) + be * Math.sin(d); y[1] = al * Math.cos(q) + be * Math.sin(q);
+        const [d, q] = parkAxes(p, ins[1][0]);
+        alphaBetaToDq(ab[0], ab[1], d, q, y);
       } else { y[0] = ab[0]; y[1] = ab[1]; }
       if (y.length > 2) y[2] = ab[2];
     },
   };
 }
 for (const [type, from, to] of [['abc2ab', 'abc', 'ab'], ['ab2abc', 'ab', 'abc'], ['abc2dq', 'abc', 'dq'], ['dq2abc', 'dq', 'abc'], ['ab2dq', 'ab', 'dq'], ['dq2ab', 'dq', 'ab']]) BLOCKS[type] = clarkePark(from, to);
+
+/**
+ * Núcleo do `cpl_ac3` (carga/gerador de potência constante trifásico a três fios; `expandCplAc`, cpl-ac.js): entradas `vab`, `vbc` (tensões de linha medidas),
+ * `theta` (rad, externo) e as referências externas `P`, `Q`, `FP` que a forma e as caixas pedirem; saídas `iab`, `ibc`, `ica` (correntes das três fontes em triângulo).
+ * Convenção passiva (P e Q > 0 absorvem); `pdir`, `qdir` dão o sentido; com pino externo o sinal da entrada inverte o sentido configurado.
+ * Formulação alinhada (padrão) ou exata (`pqform`), saturação no domínio das potências (seção 3.9 do plano). Sem passagem de estado.
+ */
+const asOn = (v) => v === true || v === 'true';
+/** Parte comum dos núcleos `cpl_ac3_core` e `cpl_ac1_core`: validação dos parâmetros, sentidos e referências constantes de P, Q e FP. */
+function cplRefSetup(p, c, ins) {
+  const at = (k) => ins.indexOf(k), pqmode = p.pqmode ?? 'pq';
+  const need = (name, v, ok) => { if (!ok(v)) throw new Error(`fastsim: ${c.id}: ${name} inválido`); return v; };
+  const Imax = need('Imax', Number(p.Imax), (v) => v > 0 && Number.isFinite(v)), Vmin = need('Vmin', Number(p.Vmin ?? 0), (v) => v >= 0 && Number.isFinite(v));
+  const Slim = p.Slim === undefined || p.Slim === '' ? 0 : need('Slim', Number(p.Slim), (v) => v >= 0 && Number.isFinite(v));   // vazio ou 0 = sem limite
+  const mag = (name, v) => need(name, Number(v), (x) => x >= 0 && Number.isFinite(x));
+  return {
+    at, pqmode, Imax, Vmin, Slim, priority: effectivePriority(p.priority ?? 'auto', pqmode),
+    sigmaP: p.pdir === 'gen' ? -1 : 1, sigmaQ: p.qdir === 'cap' ? -1 : 1,
+    cP: asOn(p.extP) ? null : mag('P', p.P ?? 0), cQ: asOn(p.extQ) ? null : mag('Q', p.Q ?? 0),
+    cFP: asOn(p.extFP) ? null : need('FP', Number(p.FP ?? 1), (x) => x > 0 && x <= 1),
+  };
+}
+/** Potências efetivas (P, Q) do passo: constantes ou lidas dos pinos. */
+function cplRefPowers(s, ins) {
+  const get = (k, fallback) => { const j = s.at(k); return j < 0 ? fallback : ins[j][0]; };
+  return [requestedPowers({ pqmode: s.pqmode, sigmaP: s.sigmaP, sigmaQ: s.sigmaQ }, { P: s.cP ?? get('P', 0), Q: s.cQ ?? get('Q', 0), FP: s.cFP ?? get('FP', 1) }), get];
+}
+BLOCKS.cpl_ac3_core = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: () => [1, 1, 1],
+  init: (p, c) => ({ ...cplRefSetup(p, c, ['vab', 'vbc', ...cplAc3Inputs(p)]), pqform: p.pqform === 'exact' ? 'exact' : 'aligned', i: new Float64Array(3), d: new Float64Array(3) }),
+  output: (s, ins, outs) => {
+    const [[P, Q], get] = cplRefPowers(s, ins);
+    cplAc3Currents({ vab: ins[0][0], vbc: ins[1][0], theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, pqform: s.pqform, priority: s.priority }, s.i);
+    deltaCurrents(s.i, s.d);
+    outs[0][0] = s.d[0]; outs[1][0] = s.d[1]; outs[2][0] = s.d[2];
+  },
+};
+/**
+ * Núcleo do `cpl_ac1` (monofásico; `expandCplAc`): entradas `v` (tensão medida), `theta` (rad, externo), `amp` (se `ampsrc = ext`), `f` (se `extF`) e as referências P, Q, FP;
+ * saída `i` (corrente absorvida em `a`). Amplitude V̂: `internal` (janela de meio ciclo com θ externo e f efetiva; corrente zero até a janela encher), `ext` (pino, como a saída
+ * `amp` da PLL) ou `nominal` (`Vnom`, deixa de ser potência constante). A janela e a frequência efetiva são estado: atualizados em `update` com a amostra do passo.
+ */
+BLOCKS.cpl_ac1_core = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: () => [1],
+  init: (p, c) => {
+    const ampsrc = ['internal', 'ext', 'nominal'].includes(p.ampsrc) ? p.ampsrc : 'internal', f = Number(p.f ?? 60);
+    if (!(f > 0 && Number.isFinite(f))) throw new Error(`fastsim: ${c.id}: f inválido`);
+    const Vnom = Number(p.Vnom ?? 311);
+    if (ampsrc === 'nominal' && !(Vnom > 0 && Number.isFinite(Vnom))) throw new Error(`fastsim: ${c.id}: Vnom inválido`);
+    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, extF: asOn(p.extF) && ampsrc === 'internal', warn: c.warn, warned: { rej: false, short: false }, win: ampsrc === 'internal' ? (() => { try { return new AmpWindow(c.dt, f); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); } })() : null, fEff: f };
+    return s;
+  },
+  output: (s, ins, outs) => {
+    const [[P, Q], get] = cplRefPowers(s, ins);
+    const Vhat = s.ampsrc === 'ext' ? Math.max(0, get('amp', 0)) : s.ampsrc === 'nominal' ? s.Vnom : s.win.Vhat;
+    if (s.win && !s.win.ready) { outs[0][0] = 0; return; }   // partida da estimativa interna: corrente zero até a janela encher
+    outs[0][0] = cplAc1Current({ Vhat, theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, priority: s.priority }).i;
+  },
+  update: (s, ins, c) => {
+    if (c.dry || !s.win) return;
+    const j = s.at('f'), fin = s.extF && j >= 0 ? ins[j][0] : NaN, k = s.at('theta');
+    s.fEff = effectiveFrequency(s.f, fin);
+    s.win.push(ins[0][0], k < 0 ? 0 : ins[k][0], s.fEff);
+    if (s.win.rejectedF && !s.warned.rej) { s.warned.rej = true; s.warn?.(`${c.id}: o passo dt = ${s.win.dt} s não resolve a frequência externa de ${s.win.rejectedF} Hz (dt ≤ 1/(8f) = ${1 / (8 * s.win.rejectedF)} s); a janela do estimador mantém a frequência nominal`); }
+    if (s.win.truncated && !s.warned.trunc) { s.warned.trunc = true; s.warn?.(`${c.id}: a janela de meio ciclo excede o histórico guardado após uma mudança abrupta de frequência; a amplitude estimada é provisória`); }
+    if (s.win.shortWindow && !s.warned.short) { s.warned.short = true; s.warn?.(`${c.id}: a janela de meio ciclo ficou insuficiente após uma mudança abrupta de frequência; a corrente é zero até a janela voltar a encher`); }
+  },
+};
 
 /* ------------------------------ script ------------------------------ */
 const asNum = (v) => (v instanceof Float64Array || Array.isArray(v) ? (v.length === 1 ? v[0] : Float64Array.from(v)) : v);

@@ -17,8 +17,8 @@ LaTeX em equações e variáveis de toda a UI e limites Y estáveis durante atua
 4. Valide entradas e custos; inclua testes apropriados ao modelo: casos analíticos, convergência, limites, equilíbrio, estabilidade, resíduos e entradas inválidas, conforme aplicável. Afirmações de validação científica exigem evidência versionada e reproduzível; ver [docs/VALIDATION.md](docs/VALIDATION.md).
 5. Registre o aplicativo em `data/simulators.json` e categorias novas em `data/categories.json`. Inclua os arquivos no caminho indicado. Não altere os originais fornecidos; preserve autoria, licenças e hashes de proveniência.
 6. Não edite `VERSION` em `service-worker.js`: ela é carimbada automaticamente a partir do conteúdo de todos os recursos em cache (`scripts/update-sw-version.mjs`, executado pelo workflow *Stamp service worker version* a cada push na `main`). Para conferir ou gerar localmente: `npm run sw:version`. Como a PR não toca nessa linha, não há conflito de `VERSION` entre PRs. Evite dependências de execução externas e mantenha caminhos relativos.
-7. Ao criar ou remover imports nos módulos de uma página que usa `modulepreload` (hoje o Fast Sim), rode `npm run preload:build`; veja "Carregamento de página" em [ARCHITECTURE.md](ARCHITECTURE.md). Use a mesma URL (`?v=`) em todos os importadores de um arquivo.
-8. Ao criar ou alterar um componente do Fast Sim (tipo, parâmetro, nível ou variação), atualize a página dele em `assets/js/help/components/fastsim/` no mesmo PR, se ela existir; `tests/component-help.test.mjs` reprova explicação de parâmetro que não existe mais e âncora do botão Help sem seção. Formato, referências (IEEE, só verificadas na fonte) e como adicionar uma página: [docs/COMPONENT-HELP.md](docs/COMPONENT-HELP.md).
+7. Ao criar ou remover imports nos módulos de uma página que usa `modulepreload` (hoje o FastSim), rode `npm run preload:build`; veja "Carregamento de página" em [ARCHITECTURE.md](ARCHITECTURE.md). Use a mesma URL (`?v=`) em todos os importadores de um arquivo.
+8. Ao criar ou alterar um componente do FastSim (tipo, parâmetro, nível ou variação), atualize a página dele em `assets/js/help/components/fastsim/` no mesmo PR, se ela existir; `tests/component-help.test.mjs` reprova explicação de parâmetro que não existe mais e âncora do botão Help sem seção. Formato, referências (IEEE, só verificadas na fonte) e como adicionar uma página: [docs/COMPONENT-HELP.md](docs/COMPONENT-HELP.md).
 
 ## TypeScript
 
@@ -85,6 +85,8 @@ Os textos abaixo ilustram o formato completo. Ajuste `languages` à implementaç
 
 A página principal abre todos os aplicativos em nova aba (cards, recentes e destaque), para não perder o catálogo. Autores e contribuidores são escritos em `authors`/`contributors` exatamente como em `data/people.json`, onde cada pessoa tem título (chave de tradução, por exemplo `titleProfDr`) e instituição; a página principal mostra "Autor:"/"Autores:" com o título no padrão de cada idioma. Citação: cada aplicativo tem o botão **Citar** (`assets/js/cite-button.js`, ABNT/APA/BibTeX); aplicativos maiores e autônomos com registro e DOI próprios ficam em `units` de `data/citation.json` (os demais usam o DOI da plataforma). Depois de mudar autores, aplicativos ou DOIs, rode `node scripts/build-citation.mjs` para regenerar o [CITATION.md](CITATION.md).
 
+Use `category` para a categoria principal e, quando necessário, `additionalCategories` (lista opcional de outros IDs cadastrados, sem repetições nem a categoria principal). Mantenha uma única entrada por aplicativo: ele aparece em cada categoria associada, mas é contado uma única vez no total do catálogo.
+
 Para registros `planned`, use `path: null`, versão nula e validação vazia; não apresente recursos planejados como disponíveis. Títulos, descrições e palavras-chave do catálogo podem ter traduções em espanhol independentemente dos idiomas efetivos do app. Consulte o contrato vigente em [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/I18N.md](docs/I18N.md).
 
 ## Dependências para uso offline
@@ -117,7 +119,7 @@ Execute `npm.cmd test` no Windows (ou `npm test`), com Node.js 22 ou superior; n
 
 No GitHub Actions, o workflow Verify portal sempre executa as verificações de integridade (`scripts/check.mjs`) e, em pull
 requests, escolhe os testes a partir do diff (`scripts/run-ci-tests.mjs`): os testes que importam ou leem os arquivos
-alterados, os testes do módulo afetado (.evlm, Fast Sim, Scripts, Spice, SISO, canvas) e uma base curta; as checagens de
+alterados, os testes do módulo afetado (.evlm, FastSim, Scripts, Spice, SISO, canvas) e uma base curta; as checagens de
 navegador rodam por grupo (canvas, Scripts, solver) quando o diff alcança as páginas delas. O mapa fica em
 `scripts/ci/test-map.mjs`. Infraestrutura compartilhada (core, util, gráficos, workers, WASM, vendor), arquivos do CI,
 caminhos sem módulo mapeado, arquivos removidos, diff indisponível ou uma seleção acima de 60% do tempo da suíte executam

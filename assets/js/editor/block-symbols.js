@@ -1,5 +1,5 @@
 // Shared symbols of the Math functions and Logic blocks (docs/SHARED-COMPONENTS.md, sections 3.2, 3.3 and 8).
-// Pure geometry and drawing data, without DOM, domain or engine: a workspace adapter (EEVL Spice today, Fast Sim later)
+// Pure geometry and drawing data, without DOM, domain or engine: a workspace adapter (EEVL Spice today, FastSim later)
 // turns the elements into SVG nodes and decides what the ports mean. Nothing here is evaluated.
 //
 // Frame (px, y down, grid 10): N inputs on the left at x = 0, 20 px apart and centred on y = 0; the output on the right
@@ -69,11 +69,11 @@ export function blockInputPins(shape, n, style = null) {
 const path = (d, extra = {}) => ({tag: 'path', attrs: {d, fill: 'none', ...extra}});
 const text = (t, x, y, size, extra = {}) => ({tag: 'text', text: t, x, y, size, ...extra});
 const r = (v) => Math.round(v * 100) / 100;
-/** Open arrowhead pointing right (+x) with its tip at (x, y): 6 px long, 7 px wide, two strokes (arrow-symbols.js, shared with Fast Sim). */
-const arrowRight = (x, y) => ({...path(openArrow(x, y)), arrow: true});   // `arrow`: marks the head, so Fast Sim can class it (fs-arrow) when it reuses the drawing
+/** Open arrowhead pointing right (+x) with its tip at (x, y): 6 px long, 7 px wide, two strokes (arrow-symbols.js, shared with FastSim). */
+const arrowRight = (x, y) => ({...path(openArrow(x, y)), arrow: true});   // `arrow`: marks the head, so FastSim can class it (fs-arrow) when it reuses the drawing
 /**
  * Signal direction: an OPEN arrowhead at the end of every input lead (tip on the body, x = 10) and none on the output (arrow-symbols.js, the same
- * rule as Fast Sim). The gain triangle and the comparator get the input arrowheads too; NOT and the IEEE logic gates get none.
+ * rule as FastSim). The gain triangle and the comparator get the input arrowheads too; NOT and the IEEE logic gates get none.
  */
 export const blockHasArrows = (shape) => BLOCK_SHAPES.includes(shape) && hasInputArrows(shape);
 /** x of the quadratic back curve of an OR body (from (x0,-h) through control (x0+14, 0) to (x0, h)) at height y; x0 outside |y| <= h. */

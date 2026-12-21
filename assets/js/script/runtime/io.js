@@ -16,6 +16,10 @@ export function setOutputSink(fn) { outputSink = typeof fn === 'function' ? fn :
 /** Instala o destino dos avisos: fn({identifier, message}). null volta ao buffer interno. */
 export function setWarningSink(fn) { warningSink = typeof fn === 'function' ? fn : null; }
 
+/** Destinos instalados (ou null): o parfor os guarda e devolve em volta de uma simulação na iteração (exec/parfor-task.js). */
+export function getOutputSink() { return outputSink; }
+export function getWarningSink() { return warningSink; }
+
 /** Escreve texto (sem acrescentar quebra de linha). */
 export function writeOutput(text) {
   if (outputSink) outputSink(text); else outBuffer += text;
@@ -92,6 +96,24 @@ export function readTextFile(name) {
   if (session && typeof session.readTextFile === 'function') text = session.readTextFile(name);
   else if (name in fileState.files) text = fileState.files[name];
   if (typeof text !== 'string') fail('fileNotFound', { name, noFolder: fileState.folder === null });
+  return text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+}
+
+/**
+ * Caminho de um arquivo dentro da pasta aberta, com subpastas (`Semicondutores/SiC/x.evlm`): cada parte é um nome válido
+ * (isValidFileName) e não há `.` nem `..` (o caminho já vem normalizado, assets/js/evlm/files.js). Só para os .evlm que
+ * component('...') pede; o resto da leitura e da escrita de texto continua só na raiz.
+ */
+export function isValidProjectPath(path) {
+  return typeof path === 'string' && path.length <= 1024 && path.split('/').every((p) => p !== '.' && p !== '..' && isValidFileName(p));
+}
+/** Texto de um arquivo pelo caminho na pasta aberta (subpastas incluídas), pelos mesmos ganchos de readTextFile. */
+export function readProjectTextFile(path) {
+  if (!isValidProjectPath(path)) fail('badFileName', { name: typeof path === 'string' ? path : '' });
+  let text;
+  if (session && typeof session.readTextFile === 'function') text = session.readTextFile(path);
+  else if (path in fileState.files) text = fileState.files[path];
+  if (typeof text !== 'string') fail('fileNotFound', { name: path, noFolder: fileState.folder === null });
   return text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
 }
 

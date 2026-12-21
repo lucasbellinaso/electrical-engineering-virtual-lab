@@ -1,0 +1,59 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "not",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "NOT (logic inverter)",
+  "summary": "Inverts a logic signal: gives 1 when the input is 0 and 0 when the input is nonzero. Stateless and with no parameters.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "logic 0/1, integer or real; scalar or vector (width N); complex is not accepted",
+      "unit": "dimensionless",
+      "text": "Input. Any nonzero value counts as true (1, 0.5, −3…); only exact zero is false. NaN counts as false.",
+      "example": "u=q"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "logical 0/1 (bool), same width as u",
+      "unit": "dimensionless",
+      "text": "Negation of $u$, element by element.",
+      "example": "y=qn"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = \\begin{cases} 1, & u_i = 0 \\\\ 0, & u_i \\ne 0 \\end{cases}",
+      "text": "Evaluated at every step, without memory. With a vector, element by element."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "equations": [],
+    "notes": [
+      "Direct feedthrough and stateless: a loop made only of logic blocks without delay is rejected as an algebraic loop; use a `delay` or a `latch` to store state.",
+      "With switching events, the exact instant of a comparator remains valid through the `not` up to the gate of a switch.",
+      "The criterion «≠ 0 is true» is the same as in block `logic`; `latch` and the dead time use another threshold (≥ 0.5). When in doubt, generate the logic signal with a comparator.",
+      "NaN counts as false (output 1), as in `logic`, in `sigswitch` with «~=0» and in `datatype` for bool.",
+      "If the input is a discrete signal, the output inherits the rate (it is also discrete)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Complementary pulse",
+      "text": "The comparator gives q = 1 while the sine wave is positive; `not` gives the complement qn.",
+      "code": "S1 = sine(y=v, amp=1, f=50)\nK1 = constant(y=z, value=0)\nCMP1 = compare(a=v, b=z, y=q, op='>')\nN1 = not(u=q, y=qn)\nP1 = probe(u=qn, name='qn')"
+    }
+  ],
+  "seeAlso": [
+    "logic",
+    "compare",
+    "latch",
+    "deadtime"
+  ],
+  "todo": []
+}

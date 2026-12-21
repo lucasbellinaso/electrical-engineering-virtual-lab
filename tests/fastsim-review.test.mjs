@@ -82,9 +82,10 @@ test('8. validação das configurações de simulação', () => {
   assert.equal(validateModel({ ...base(), simulation: { tStop: 0.01, dt: 1e-5, eventQuant: 1 / 64 } }).ok, true);
 });
 
-test('9. perda de condução: gate ligado e i < 0 conduz pelo canal (i² rce), também no IGBT', () => {
+test('9. perda de condução: gate ligado e i < 0 conduz pelo canal (i² rce) só no MOSFET; o IGBT convencional usa o diodo nos dois estados do gate', () => {
   const p = { Vce0: 1, rce: 0.1, Vf: 0.7, rf: 0.05 };
-  assert.deepEqual(igbtConductionLoss(-10, p, true), { igbt: 100 * 0.1, diode: 0 });
+  assert.deepEqual(igbtConductionLoss(-10, { ...p, mos: true }, true), { igbt: 100 * 0.1, diode: 0 });
+  assert.deepEqual(igbtConductionLoss(-10, p, true), { igbt: 0, diode: 10 * (0.7 + 0.5) });
   assert.deepEqual(igbtConductionLoss(-10, p, false), { igbt: 0, diode: 10 * (0.7 + 0.5) });
 });
 

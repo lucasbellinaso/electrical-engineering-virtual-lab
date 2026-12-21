@@ -1,14 +1,14 @@
-# Biblioteca compartilhada de componentes — EEVL Spice e Fast Sim
+# Biblioteca compartilhada de componentes — EEVL Spice e FastSim
 
 Documento de arquitetura para implementação futura. Ele define identidade, desenho e
-semântica pretendida para componentes reutilizados entre **EEVL Spice** e **Fast Sim**.
+semântica pretendida para componentes reutilizados entre **EEVL Spice** e **FastSim**.
 Não declara que os componentes descritos aqui já estejam todos implementados. O estado
 real das APIs e dos motores continua documentado em [API.md](API.md),
 [VISUAL-EDITOR.md](VISUAL-EDITOR.md) e nos documentos específicos de cada simulador.
 
 ## 1. Princípio central
 
-Quando EEVL Spice e Fast Sim apresentarem o mesmo conceito ao usuário, devem reutilizar,
+Quando EEVL Spice e FastSim apresentarem o mesmo conceito ao usuário, devem reutilizar,
 sempre que possível, **o mesmo componente conceitual, o mesmo nome, o mesmo símbolo e a
 mesma interação visual**. O workspace fornece a semântica das portas e o adaptador para
 seu motor.
@@ -21,7 +21,7 @@ A regra geral é:
                         |
               +---------+---------+
               |                   |
-          EEVL Spice           Fast Sim
+          EEVL Spice           FastSim
               |                   |
        grandeza elétrica       sinal tipado
         (principalmente V)   real/int/bool/complex
@@ -31,7 +31,7 @@ A regra geral é:
 ```
 
 Compartilhar a identidade **não** significa compartilhar a mesma equação interna nem
-forçar os dois motores a terem o mesmo catálogo. O Fast Sim permanece multidomínio; o
+forçar os dois motores a terem o mesmo catálogo. O FastSim permanece multidomínio; o
 EEVL Spice permanece especializado em circuitos e eletrônica.
 
 ## 2. Contrato visual compartilhado
@@ -71,7 +71,7 @@ semicondutores, chaves, fontes, medidores e outros elementos físicos comuns dev
 reutilizar identidade e desenho quando representarem o mesmo dispositivo.
 
 O nível de modelo pode mudar. Um MOSFET pode usar um modelo SPICE detalhado no EEVL
-Spice e um modelo reduzido/ideal/de perdas no Fast Sim, preservando a identidade visual
+Spice e um modelo reduzido/ideal/de perdas no FastSim, preservando a identidade visual
 e a proveniência quando houver correspondência.
 
 **Fontes controladas (implementado).** `vcontrolled` e `icontrolled` têm o mesmo tipo e o mesmo desenho nos dois
@@ -79,7 +79,7 @@ aplicativos (`controlled-source-symbols.js`, desenhado por `view/meter-render.js
 no estilo `pin`, o pino de sinal `u` no topo; no estilo `name` o sinal (`signal`) vai escrito por fora, acima do losango, depois do
 ganho quando ele não é 1 (`2.5 i_L2`, separados só por espaço; sem k, m ou M: fora de 0,01 a 1000 o ganho é
 escrito `5·10³`, com o expoente sobrescrito; função `gainLead`). Dentro ficam sempre + e − (tensão) ou a seta aberta
-(corrente). No Fast Sim o
+(corrente). No FastSim o
 sinal é um sinal real (nome de rótulo ou de medidor nomeado); no Spice é uma tensão de nó (medidores e, só no Spice,
 `I(X)`/`V(X)` de componentes com a medida ativada), e o controle por corrente sai como `F`/`H` direto sobre o
 amperímetro. Detalhes em [VISUAL-EDITOR.md](VISUAL-EDITOR.md) (fontes controladas por sinal) e [FAST-SIM.md](FAST-SIM.md).
@@ -93,7 +93,7 @@ Esses componentes usam o mesmo desenho nos dois workspaces, mas a semântica mud
 - **EEVL Spice:** entradas e saída são grandezas elétricas, inicialmente modeladas
   como tensões; o adaptador compila o bloco para fonte dependente/comportamental ou
   outra realização SPICE equivalente;
-- **Fast Sim:** entradas e saída são sinais tipados; o tipo pode ser real, inteiro,
+- **FastSim:** entradas e saída são sinais tipados; o tipo pode ser real, inteiro,
   booleano ou complexo conforme a operação e o contrato do componente.
 
 Componentes iniciais:
@@ -147,7 +147,7 @@ a aceita.
 uma saída. Devem conservar o mesmo símbolo e a mesma interação visual nos dois
 workspaces.
 
-No Fast Sim, são blocos dinâmicos do motor de sinais. No EEVL Spice, são casos
+No FastSim, são blocos dinâmicos do motor de sinais. No EEVL Spice, são casos
 particulares de uma fonte dependente/comportamental dinâmica:
 
 - Integrator: `H(s)=1/s`, com saída inicial `y0` (V, padrão 0) no instante t = 0 do transitório;
@@ -169,7 +169,7 @@ pode usar o rótulo **Bandwidth** ou **Derivative filter bandwidth**, mantendo u
 conversão explícitas.
 
 A realização SPICE pode usar `LAPLACE` quando o dialeto alvo suportar essa forma ou
-uma realização equivalente documentada. Fast Sim deve reproduzir a mesma função de
+uma realização equivalente documentada. FastSim deve reproduzir a mesma função de
 transferência quando o componente compartilhado estiver nesse modo, preservando a
 mesma configuração de largura de banda entre os workspaces. A implementação deve
 declarar condições iniciais e limitações numéricas aplicáveis.
@@ -207,8 +207,8 @@ Parâmetros: `T` (s, > 0) e `form`:
 
 As formas de Padé produzem pulsos espúrios que cruzam limiares; o Inspector avisa e só
 devem ser usadas com sinais suaves/limitados em banda. Nenhuma forma é um atraso de
-transporte exato (não há linha de atraso nem fila de eventos). No Fast Sim, o bloco
-equivalente é `tf` com o mesmo numerador/denominador; o bloco `delay` do Fast Sim é um
+transporte exato (não há linha de atraso nem fila de eventos). No FastSim, o bloco
+equivalente é `tf` com o mesmo numerador/denominador; o bloco `delay` do FastSim é um
 atraso discreto de uma amostra e **não** é equivalente.
 
 ### 3.3 Logic
@@ -237,7 +237,7 @@ sentido da comparação; não criar componentes separados `>`, `<`, `>=` ou `<=`
 na paleta.
 
 No EEVL Spice, a saída é uma grandeza elétrica definida por níveis/tensão e a
-implementação é comportamental. No Fast Sim, o resultado pode ser booleano ou outro tipo
+implementação é comportamental. No FastSim, o resultado pode ser booleano ou outro tipo
 explicitamente definido pelo contrato do bloco.
 
 #### Portas lógicas
@@ -251,7 +251,7 @@ XNOR. **NOT** possui sempre uma entrada.
 
 No EEVL Spice, as entradas e a saída são representadas por níveis de tensão. Limiares,
 nível baixo, nível alto e eventual suavização de transição pertencem ao modelo/Inspector
-do adaptador SPICE. No Fast Sim, as portas usam sinais booleanos por padrão.
+do adaptador SPICE. No FastSim, as portas usam sinais booleanos por padrão.
 
 #### Suavização (`vs`)
 
@@ -337,7 +337,7 @@ própria dinâmica contínua; os dados devem ficar estáveis por alguns tpd em t
 pulsos devem durar alguns tpd. Valores intermediários existem e se propagam. Os nós internos
 (`<X>_eevl_*`) ficam ocultos nas listas de resultados (`internal-nodes.js`).
 
-**Fast Sim (pendente, proposta):** os dois blocos ainda não existem no Fast Sim
+**FastSim (pendente, proposta):** os dois blocos ainda não existem no FastSim
 (`tests/fastsim-components.test.mjs` os lista como pendentes). Proposta em
 [FAST-SIM.md](FAST-SIM.md#latch-e-flip-flop-proposta): blocos de estado discreto, booleanos,
 atualizados por detecção de borda entre passos (sem aproximação analógica), com os mesmos
@@ -360,7 +360,7 @@ Também há forte potencial de compartilhamento em componentes de observação:
 O desenho e a experiência de uso podem ser compartilhados, mas a leitura é adaptada:
 
 - no EEVL Spice, um instrumento observa tensão/corrente ou um resultado de análise;
-- no Fast Sim, o mesmo visualizador recebe sinais ou grandezas expostas pelo modelo.
+- no FastSim, o mesmo visualizador recebe sinais ou grandezas expostas pelo modelo.
 
 Instrumentos de observação devem ser não invasivos quando essa for a intenção declarada.
 No Spice, um Scope ou display não deve criar carga elétrica apenas por estar conectado
@@ -415,9 +415,9 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
   identificam a série de um voltímetro com nome pelo nome. O layout guarda sempre
   `* @kind <id> voltmeter [style=..] [output=1] [name=..] [sh=.. sg=..]`, omitindo
   os padrões (circle, em relação à terra, sem saída). O designador é `RVM…`.
-- **Fast Sim:** o pino de sinal mantém o id `v`. A saída do `circle` e do `differential` é opcional (`output`,
+- **FastSim:** o pino de sinal mantém o id `v`. A saída do `circle` e do `differential` é opcional (`output`,
   padrão não, como no Spice); o `amplifier` tem sempre saída. Diferença de semântica: no Spice
-  a saída é uma TENSÃO (um nó); no Fast Sim é um SINAL (porta de saída de sinal). Para o motor,
+  a saída é uma TENSÃO (um nó); no FastSim é um SINAL (porta de saída de sinal). Para o motor,
   o voltímetro do editor vira o sensor canônico `voltmeter`, com `grounded=1` quando em relação
   à terra (sem a porta `n`); a leitura é registrada pelo id (ou pelo nome) mesmo sem saída. Os demais
   parâmetros são só de desenho (o motor os ignora; o modelo em texto os preserva). No texto, o
@@ -425,7 +425,7 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
   já diz que há saída, e `output` não é gravado); ao gerar o diagrama a partir do texto, o
   `circle` tem saída se `v` estiver ligado ou se o texto disser `output=1`, de modo que a ida e
   volta preserva o pino.
-- **Fast Sim, voltímetro com nome** (`name`, `signs`): não tem pino de sinal; age como um
+- **FastSim, voltímetro com nome** (`name`, `signs`): não tem pino de sinal; age como um
   rótulo remoto. O sinal medido é publicado sob o nome e todo rótulo (`label`) com esse nome
   o recebe (`toNetlist` dá à rede desses rótulos o nome do medidor e liga `v` a ela;
   `attachNamedMeters` em `assets/js/fastsim/model.js`). No modelo em texto a rede chama-se o
@@ -438,10 +438,10 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
   rótulo com o nome numa rede física; rótulo com o nome numa rede que já tem produtor de
   sinal; `v` de um medidor com nome ligado a outra rede.
 - **Sem compatibilidade com os medidores antigos** (decisão do autor; tudo é experimental):
-  não há mais o tipo/alias `vprobe` no editor (Spice e Fast Sim), o designador `RVP`, a
+  não há mais o tipo/alias `vprobe` no editor (Spice e FastSim), o designador `RVP`, a
   palavra `vprobe` no `* @kind`, as portas `plus`/`minus` do voltímetro, os quadros
   `fs-h`/`fs-probe` nem o `legacyDefault`/`renamedPorts` do contrato. Um parâmetro ausente
-  recebe o padrão atual. O motor do Fast Sim também não tem mais `vprobe`: o texto e as sondas
+  recebe o padrão atual. O motor do FastSim também não tem mais `vprobe`: o texto e as sondas
   de fio usam `voltmeter(…, grounded=1)`.
 
 #### Amperímetro compartilhado (implementado)
@@ -480,7 +480,7 @@ corrente que **entra em `p` e sai por `n`**.
   dentro do medidor **antes** de as fontes F/H absorverem seus ramos de controle. Cartão
   `H<id>_o` ausente ou diferente: aviso `bad-layout` e o medidor vira um círculo sem saída.
 - **Medidores com nome no Spice** (voltímetro `name`/`signs`, amperímetro `arrow` e `hall`
-  com nome) agem como **rótulos de rede automáticos**, como no Fast Sim: um rótulo (`netlabel`)
+  com nome) agem como **rótulos de rede automáticos**, como no FastSim: um rótulo (`netlabel`)
   com o mesmo nome liga outro componente ao nó do sinal, e na netlist o nó é o próprio nome
   (`buildDocumentNetlist` em `assets/js/editor/domains/analog.js`). Como os rótulos do Spice,
   o nome é comparado **sem distinguir maiúsculas** (`VB` liga ao sinal `vb`; o nó leva a grafia
@@ -498,7 +498,7 @@ corrente que **entra em `p` e sai por `n`**.
   `assets/js/circuits/meter-signals.js` dizem se um nó é a saída de um amperímetro e qual
   `VAM…` a produz (só a forma exata `H<id>_o <nó> 0 <id> 1` conta). A detecção automática nas
   fontes controladas por corrente fica para a próxima etapa.
-- **Fast Sim:** mesma geometria; o pino de sinal mantém o id `i` (o `out` compartilhado) e é
+- **FastSim:** mesma geometria; o pino de sinal mantém o id `i` (o `out` compartilhado) e é
   um SINAL de verdade (a corrente, em A). Para o motor, o amperímetro do editor vira o sensor
   canônico `ammeter` (portas `p`, `n`, `i` sempre; `i` livre = sem saída), com `symbolStyle`,
   `name` e `output` só como dados de apresentação. No texto, `output=1` só é gravado para o
@@ -526,13 +526,13 @@ Candidatos:
 - XY pad;
 - Joystick, quando houver caso de uso.
 
-No **Fast Sim**, um widget de comando é uma fonte de sinal e pode alimentar diretamente
+No **FastSim**, um widget de comando é uma fonte de sinal e pode alimentar diretamente
 portas de comando ou sinais do modelo. O tipo de saída segue o contrato do widget e da
 porta: real, inteiro, booleano ou outro tipo suportado.
 
 No **EEVL Spice**, o mesmo widget visual não deve criar automaticamente uma porta de
 controle de parâmetro em qualquer componente. Esse mecanismo continua específico do
-Fast Sim. Quando um widget de comando for oferecido no Spice, ele deve atuar por um
+FastSim. Quando um widget de comando for oferecido no Spice, ele deve atuar por um
 adaptador elétrico explícito e inspecionável — por exemplo, produzir uma tensão de
 comando por uma fonte independente/comportamental — e conectar-se ao circuito como tal.
 
@@ -548,7 +548,7 @@ Candidatos:
 - Bar;
 - Table/status, quando houver uso concreto.
 
-No Fast Sim, esses widgets são sinks de sinal. No EEVL Spice, eles observam grandezas
+No FastSim, esses widgets são sinks de sinal. No EEVL Spice, eles observam grandezas
 elétricas/resultados através de probes/adaptadores, sem transformar o circuito em uma
 rede de sinais abstratos.
 
@@ -559,7 +559,7 @@ vocabulário, ícones, editores de parâmetros e pré-visualização quando a se
 coincidir. Isso **não exige** que sejam itens independentes e idênticos nas duas paletas.
 
 Exemplo: uma única Fonte de tensão pode selecionar forma senoidal como configuração do
-componente; o Fast Sim pode reutilizar os mesmos metadados de forma de onda em um
+componente; o FastSim pode reutilizar os mesmos metadados de forma de onda em um
 gerador/fonte apropriado. Identidade única e paleta enxuta prevalecem sobre duplicação
 de componentes por forma de onda.
 
@@ -574,12 +574,12 @@ A experiência visual de um bloco hierárquico também pode ser compartilhada:
 - layout e exportação SVG.
 
 A implementação interna continua específica: `.subckt`/netlist no Spice, submodelos
-ou subsistemas no Fast Sim. Compartilhar a interação não implica compartilhar o formato
+ou subsistemas no FastSim. Compartilhar a interação não implica compartilhar o formato
 matemático.
 
 ## 4. Semântica das portas por workspace
 
-| Família | EEVL Spice | Fast Sim |
+| Família | EEVL Spice | FastSim |
 |---|---|---|
 | Componentes elétricos | terminais elétricos | portas físicas elétricas |
 | Math functions | tensão de entrada/saída inicialmente | sinal tipado |
@@ -589,7 +589,7 @@ matemático.
 | Widgets de visualização | observador/probe | sink de sinal |
 | Mecânica/térmica | não pertence ao foco SPICE | portas físicas próprias |
 
-No Fast Sim, sinais podem ser reais, inteiros, booleanos ou complexos e podem admitir
+No FastSim, sinais podem ser reais, inteiros, booleanos ou complexos e podem admitir
 multiplicidade conforme o contrato. No EEVL Spice, Math functions e Logic não introduzem
 uma nova rede de sinais: continuam inseridos no circuito elétrico.
 
@@ -643,7 +643,7 @@ verificados por execução; LTspice e PSpice apenas pela documentação) e o exp
   isso continua sendo estilo (os fios são re-roteados). Com mais de 3 entradas o círculo é
   recusado no Inspector e o símbolo volta ao bloco com Σ. Detalhes em
   [VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice). Pendente no
-  Fast Sim, que ainda não usa `block-symbols.js` para `gain` e `sum`.
+  FastSim, que ainda não usa `block-symbols.js` para `gain` e `sum`.
 - Sentido do sinal: corpos não direcionais (retângulo, quadrado, círculo do Sum) mostram
   pontas de seta nas entradas e na saída; triângulos e portas lógicas IEEE, já
   direcionais, não (`blockHasArrows` em `block-symbols.js`).
@@ -674,7 +674,7 @@ não itens adicionais da paleta.
 A implementação deve começar por contratos pequenos e verificáveis:
 
 1. extrair metadados e símbolos realmente comuns;
-2. criar adaptadores Spice/Fast Sim sem mover a matemática para o renderer;
+2. criar adaptadores Spice/FastSim sem mover a matemática para o renderer;
 3. implementar Math functions simples já representáveis pelo motor;
 4. implementar Logic e seus símbolos convencionais;
 5. implementar/validar `LAPLACE` antes de habilitar Transfer Function no Spice;
@@ -687,12 +687,12 @@ Cada PR deve distinguir claramente o que já funciona do que permanece proposto.
 
 - **Implementado (EEVL Spice, itens 1, 3 e 4):** Math functions (Gain, Sum, Product, Divide, Min, Max, Math Function, Limiter, Table) e Logic (Comparator, AND, NAND, OR, NOR, XOR, XNOR, NOT) como componentes do pacote analógico, nas categorias *Math functions* e *Logic* da paleta. Cada bloco é um cartão `E<nome> <saída> 0 VALUE={…}` gerado por `compileBlock` (`assets/js/circuits/block-expressions.js`), simulável em ponto de operação, varredura DC e transitório. Símbolos simples no módulo compartilhado sem DOM `assets/js/editor/block-symbols.js`; descritores, cartão e reconhecimento em `assets/js/editor/domains/analog-blocks.js`.
 - **Decisão de ida e volta:** a fonte de verdade é o cartão `E … VALUE` mais o comentário `* @block <id> <tipo> parâmetros`. O bloco só é reconhecido quando o cartão é exatamente a expressão compilada para aqueles parâmetros; um cartão editado à mão ou sem `@block` continua válido e simulável e é importado como escrito, como fonte comportamental genérica (`behavioral_source`), com diagnóstico (`block-mismatch`) quando havia metadados. Nenhuma equivalência é inferida para `VALUE`. Para `LAPLACE` (blocos dinâmicos), o cartão sem `@block` correspondente é importado do próprio H(s) como Transfer Function (ou Integrator/Derivative quando o texto é exatamente o desses blocos), sem mudar o modelo racional. Detalhes em [VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice) e [API.md](API.md).
-- **Implementado no Fast Sim (`divide` e `lut`, tabela 1-D):** Divide com `N` e `D` fixos e política explícita de denominador nulo (`zero`: erro, limitar a ±eps ou zero); Table como tabela 1-D com método e extrapolação. Detalhes e limites em [FAST-SIM.md](FAST-SIM.md), seção 4 ("Divisão e tabela 1-D").
-- **Implementado (EEVL Spice, item 5):** fonte dinâmica `E … LAPLACE {v(a[,b])} = {H(s)}` (modelo puro `assets/js/core/rational-tf.js`, realização em `assets/js/circuits/laplace-source.js`; DC = H(0), integrador com diagnóstico `LAPLACE_DC_SINGULAR`, AC = H(jω), transitório com o mesmo integrador do circuito), validada em [validation/laplace-source.md](validation/laplace-source.md), e os blocos Integrator (`math_integrator`, 1/s, saída inicial `y0` em V escrita como `.ic` no nó de estado; exportada como `.ic` + `IC=` para ngspice/Xyce, verificada no ngspice-41 e parcialmente no XyceNF 7.10.0, com a primeira amostra de saída sob UIC zerada; veja [cross-check](validation/benchmarks/spice-expression-cross-check-20261210.md)), Derivative (`math_derivative`, filtrado s/(1+s/ωf), `ff` em Hz) e Transfer Function (`math_transfer_function`, `num`/`den`, SISO) em *Math functions*. Exportação: LTspice/PSpice com `LAPLACE` nativo (não verificado), ngspice/Xyce com a realização linear (ngspice verificado; Xyce parcialmente verificado em casos selecionados); ver [SPICE-DIALECTS.md](SPICE-DIALECTS.md). Equivalentes no Fast Sim: `integrator` (`y0` ↔ `x0`) e `tf`. Importação de texto: um cartão `E<n> <saída> 0 LAPLACE {v(a)} = {H(s)}` sem `@block` vira Transfer Function com `num`/`den` extraídos de H(s) (Integrator/Derivative só para o texto exato que esses blocos escrevem); entrada diferencial ou saída não referida ao terra continuam recusadas com `unsupported-laplace`. Os nós internos `__eevl_lap_*` ficam ocultos nas listas de resultados do editor (só apresentação; `assets/js/circuits/internal-nodes.js`). O Transfer Function tem nome de apresentação `name` (padrão `G`; símbolo `<name>(s)`), que não altera H(s), o cartão nem a simulação. **Pendência:** o `tf` do Fast Sim ainda não tem esse nome; a ser decidida, sem mudar o motor.
+- **Implementado no FastSim (`divide` e `lut`, tabela 1-D):** Divide com `N` e `D` fixos e política explícita de denominador nulo (`zero`: erro, limitar a ±eps ou zero); Table como tabela 1-D com método e extrapolação. Detalhes e limites em [FAST-SIM.md](FAST-SIM.md), seção 4 ("Divisão e tabela 1-D").
+- **Implementado (EEVL Spice, item 5):** fonte dinâmica `E … LAPLACE {v(a[,b])} = {H(s)}` (modelo puro `assets/js/core/rational-tf.js`, realização em `assets/js/circuits/laplace-source.js`; DC = H(0), integrador com diagnóstico `LAPLACE_DC_SINGULAR`, AC = H(jω), transitório com o mesmo integrador do circuito), validada em [validation/laplace-source.md](validation/laplace-source.md), e os blocos Integrator (`math_integrator`, 1/s, saída inicial `y0` em V escrita como `.ic` no nó de estado; exportada como `.ic` + `IC=` para ngspice/Xyce, verificada no ngspice-41 e parcialmente no XyceNF 7.10.0, com a primeira amostra de saída sob UIC zerada; veja [cross-check](validation/benchmarks/spice-expression-cross-check-20261210.md)), Derivative (`math_derivative`, filtrado s/(1+s/ωf), `ff` em Hz) e Transfer Function (`math_transfer_function`, `num`/`den`, SISO) em *Math functions*. Exportação: LTspice/PSpice com `LAPLACE` nativo (não verificado), ngspice/Xyce com a realização linear (ngspice verificado; Xyce parcialmente verificado em casos selecionados); ver [SPICE-DIALECTS.md](SPICE-DIALECTS.md). Equivalentes no FastSim: `integrator` (`y0` ↔ `x0`) e `tf`. Importação de texto: um cartão `E<n> <saída> 0 LAPLACE {v(a)} = {H(s)}` sem `@block` vira Transfer Function com `num`/`den` extraídos de H(s) (Integrator/Derivative só para o texto exato que esses blocos escrevem); entrada diferencial ou saída não referida ao terra continuam recusadas com `unsupported-laplace`. Os nós internos `__eevl_lap_*` ficam ocultos nas listas de resultados do editor (só apresentação; `assets/js/circuits/internal-nodes.js`). O Transfer Function tem nome de apresentação `name` (padrão `G`; símbolo `<name>(s)`), que não altera H(s), o cartão nem a simulação. **Pendência:** o `tf` do FastSim ainda não tem esse nome; a ser decidida, sem mudar o motor.
 - **Implementado:** AC de pequeno sinal das fontes comportamentais `VALUE` (blocos Math/Logic e `behavioral_source`), linearizado no ponto de operação, com recusa explícita `AC_BEHAVIORAL_NONDIFFERENTIABLE` em limiares e pontos não diferenciáveis ([NONLINEAR-DC.md](NONLINEAR-DC.md#ac-de-fontes-comportamentais)).
 - **Implementado (EEVL Spice):** suavização `vs` das portas e do Comparator (seção 3.3; `smoothLogic` em `block-expressions.js`, testes `tests/logic-smooth.test.mjs`, comparação com o ngspice-41 em ponto de operação e AC) e o bloco Delay (`math_delay`, seção 3.2; testes `tests/editor-delay-block.test.mjs`). Exemplos *SR latch* e *Master-slave D flip-flop* com portas suavizadas e um Delay `lag1` por porta, validados em `tests/logic-latches.test.mjs` ([VISUAL-EDITOR.md](VISUAL-EDITOR.md#latches-e-flip-flops-por-portas-suavizadas)). Isso é aproximação analógica: lógica por eventos continua dependendo do motor híbrido do ROADMAP.
-- **Implementado (EEVL Spice):** blocos Latch (SR, D) e Flip-flop (D, JK, T; borda de subida/descida; PRE/CLR assíncronos opcionais) na paleta Logic, como instância `X` e `.subckt` gerado com portas suavizadas e Delay `lag1` (seção 3.3, "Latch e Flip-flop"); validados em `tests/logic-latch-flipflop-blocks.test.mjs` (instantes iguais aos dos exemplos por portas e comparação opcional com o ngspice-41). Fast Sim: pendente, com proposta.
-- **Proposto, não implementado:** itens 2, 6 e 7 para os demais workspaces; suavização equivalente no Fast Sim (as portas de lá continuam booleanas).
+- **Implementado (EEVL Spice):** blocos Latch (SR, D) e Flip-flop (D, JK, T; borda de subida/descida; PRE/CLR assíncronos opcionais) na paleta Logic, como instância `X` e `.subckt` gerado com portas suavizadas e Delay `lag1` (seção 3.3, "Latch e Flip-flop"); validados em `tests/logic-latch-flipflop-blocks.test.mjs` (instantes iguais aos dos exemplos por portas e comparação opcional com o ngspice-41). FastSim: pendente, com proposta.
+- **Proposto, não implementado:** itens 2, 6 e 7 para os demais workspaces; suavização equivalente no FastSim (as portas de lá continuam booleanas).
 
 Próximas etapas dos medidores e das fontes controladas: [METERS-CONTROLLED-SOURCES-HANDOFF.md](METERS-CONTROLLED-SOURCES-HANDOFF.md).
 
@@ -784,5 +784,5 @@ O nível "Modelo SPICE da pasta" do diodo (`folder-diode`) vale agora para o **B
 
 ## Painel de pastas e ações de arquivo
 
-- `assets/js/ui/folder-panel.js` é o painel de Pasta (sessão no navegador + pasta do computador) do Fast Sim. `experiments/circuit-editor/folder-panel.js` (EEVL Spice) e `experiments/scripts/app.js` (EEVL Scripts) ainda têm implementações próprias da árvore, por causa de recursos específicos (bibliotecas `.include`/`.lib` no Spice; vínculo com as abas no Scripts). A unificação é gradual.
-- `assets/js/ui/folder-actions.js` é a parte já comum: **Renomear, Duplicar e Excluir** itens da árvore (ícones ao passar o mouse, menu de contexto com botão direito, tecla de menu ou pressão longa no toque). Textos em pt-BR, en e es no próprio módulo, para os aplicativos dizerem o mesmo. Usado no Fast Sim e no Spice; o Scripts migra na etapa seguinte (hoje tem a mesma funcionalidade com textos próprios). Testes: `tests/folder-actions.test.mjs`.
+- `assets/js/ui/folder-panel.js` é o painel de Pasta (sessão no navegador + pasta do computador) do FastSim. `experiments/circuit-editor/folder-panel.js` (EEVL Spice) e `experiments/scripts/app.js` (EEVL Scripts) ainda têm implementações próprias da árvore, por causa de recursos específicos (bibliotecas `.include`/`.lib` no Spice; vínculo com as abas no Scripts). A unificação é gradual.
+- `assets/js/ui/folder-actions.js` é a parte já comum: **Renomear, Duplicar e Excluir** itens da árvore (ícones ao passar o mouse, menu de contexto com botão direito, tecla de menu ou pressão longa no toque). Textos em pt-BR, en e es no próprio módulo, para os aplicativos dizerem o mesmo. Usado no FastSim e no Spice; o Scripts migra na etapa seguinte (hoje tem a mesma funcionalidade com textos próprios). Testes: `tests/folder-actions.test.mjs`.

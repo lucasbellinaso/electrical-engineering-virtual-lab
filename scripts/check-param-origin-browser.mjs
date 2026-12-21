@@ -1,4 +1,4 @@
-// Real-browser check: the inspector shows where a name written in a field is defined ("Vdc → 48 V") and the button goes to the definition (Fast Sim).
+// Real-browser check: the inspector shows where a name written in a field is defined ("Vdc → 48 V") and the button goes to the definition (FastSim).
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-param-origin-browser.mjs
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';

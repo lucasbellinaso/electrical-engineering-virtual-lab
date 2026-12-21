@@ -6,7 +6,7 @@
 //  - amplitude de um lado: A_0 = |F_0|/N, A_k = 2|F_k|/N (k ≥ 1); no bin de Nyquist (nfft par) A = |F|/N, sem dobrar;
 //  - com janela w, divide-se pelo ganho coerente sum(w)/N, e o pico de uma senoide mantém a amplitude correta;
 //  - com completamento de zeros (nfft > N) a normalização continua sendo por N, o número de amostras do sinal.
-// Tempo não uniforme (saída do Spice, Fast Sim com eventos) é reamostrado por interpolação linear em passo constante
+// Tempo não uniforme (saída do Spice, FastSim com eventos) é reamostrado por interpolação linear em passo constante
 // (resampleUniform); o resultado informa quando isso aconteceu.
 
 import { fft as coreFft, hann as coreHann, hamming as coreHamming, blackman as coreBlackman } from './signal.js';

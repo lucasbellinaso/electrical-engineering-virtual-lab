@@ -1,0 +1,224 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "saturation",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Limiter and nonlinearities",
+  "summary": "Static or memory-based nonlinearity block: the “Type” menu chooses saturation, dynamic saturation, derivative limiter, dead zone, relay or backlash.",
+  "selector": {
+    "kind": "family",
+    "key": "nonlinear",
+    "note": "“Type” menu of the inspector (icons); switching converts the block and keeps the wires by pin name."
+  },
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar or vector (for saturation also complex)",
+      "unit": "that of the connected signal",
+      "text": "Input.",
+      "example": "u=v_ref"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "real, same width as u",
+      "unit": "that of the input",
+      "text": "Limited or transformed output.",
+      "example": "y=v_lim"
+    }
+  ],
+  "variations": {
+    "saturation": {
+      "type": "saturation",
+      "label": "Saturation",
+      "summary": "Limits the signal between `lower` and `upper`.",
+      "params": {
+        "lower": {
+          "text": "Lower limit. Scalar or vector with the signal width (one limit per element). Accepts `-inf`.",
+          "example": "-1"
+        },
+        "upper": {
+          "text": "Upper limit; must be greater than `lower` in all elements.",
+          "example": "[1 2 2]"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y = \\operatorname{sat}(u) = \\min\\!\\big(\\max(u,\\ \\ell),\\ h\\big)",
+          "text": "Element by element, $\\ell$ = `lower`, $h$ = `upper`."
+        },
+        {
+          "tex": "|y| = \\min\\!\\big(\\max(|u|,\\ \\ell),\\ h\\big), \\qquad \\angle y = \\angle u",
+          "text": "Complex input: limits the modulus and preserves the angle. $\\ell \\le 0$ does not limit from below; $u = 0$ with $\\ell > 0$ becomes $\\ell + 0j$."
+        }
+      ],
+      "notes": [
+        "`lower` ≥ `upper` in any element is an error when starting the simulation.",
+        "Stateless: it is not anti-windup. To limit an integrator, use the limits of the integrator itself."
+      ]
+    },
+    "dynamic_saturation": {
+      "type": "dynamic_saturation",
+      "label": "Dynamic saturation",
+      "summary": "Saturation with limits coming from signals (pins `up` and `lo`).",
+      "ports": [
+        {
+          "id": "up",
+          "kind": "signal (input)",
+          "var": "real, scalar or vector",
+          "unit": "same as u",
+          "text": "Upper limit, time-varying.",
+          "example": "up=imax"
+        },
+        {
+          "id": "lo",
+          "kind": "signal (input)",
+          "var": "real, scalar or vector",
+          "unit": "same as u",
+          "text": "Lower limit, time-varying.",
+          "example": "lo=imin"
+        }
+      ],
+      "params": {},
+      "equations": [
+        {
+          "tex": "y = \\min\\!\\big(\\max(u,\\ lo),\\ up\\big)",
+          "text": "Element by element, with scalar broadcasting between `u`, `up` and `lo`. If $lo > up$, $up$ applies."
+        }
+      ],
+      "notes": [
+        "No parameters: the limits are the signals connected to the pins."
+      ]
+    },
+    "rate_limiter": {
+      "type": "rate_limiter",
+      "label": "Derivative limiter",
+      "summary": "Limits the rate of change of the output (rise and fall).",
+      "params": {
+        "rising": {
+          "text": "Maximum rising rate, in signal units per second (≥ 0).",
+          "example": "1e3"
+        },
+        "falling": {
+          "text": "Maximum falling rate, in units per second, negative as in Simulink; a positive value counts as $-|\\text{falling}|$.",
+          "example": "-500"
+        },
+        "y0": {
+          "text": "Output at the first step (without limiting).",
+          "example": "0"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y_k = y_{k-1} + \\min\\!\\Big(\\max\\big(u_k - y_{k-1},\\ -|R_f|\\,\\Delta t\\big),\\ R_r\\,\\Delta t\\Big), \\qquad y_0 = \\text{y0}",
+          "text": "$R_r$ = `rising`, $R_f$ = `falling`, $\\Delta t$ = simulation step. The limit is per step, so it depends on the step."
+        }
+      ],
+      "notes": [
+        "With direct feedthrough and state (the previous output)."
+      ]
+    },
+    "deadzone": {
+      "type": "deadzone",
+      "label": "Dead zone",
+      "summary": "Output zero in a band around zero and offset outside it.",
+      "params": {
+        "start": {
+          "text": "Start of the dead zone (lower limit).",
+          "example": "-0.5"
+        },
+        "end": {
+          "text": "End of the dead zone (upper limit); `start` ≤ `end`.",
+          "example": "0.5"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y = \\begin{cases} u - e, & u > e \\\\ 0, & s \\le u \\le e \\\\ u - s, & u < s \\end{cases}",
+          "text": "$s$ = `start`, $e$ = `end`, per element (scalars or vectors of the signal width)."
+        }
+      ],
+      "notes": []
+    },
+    "relay": {
+      "type": "relay",
+      "label": "Relay (hysteresis)",
+      "summary": "Two-level output with hysteresis between the on and off thresholds.",
+      "params": {
+        "on": {
+          "text": "On threshold: with $u \\ge$ `on` the output goes to `yon`.",
+          "example": "0.5"
+        },
+        "off": {
+          "text": "Off threshold: with $u \\le$ `off` the output goes to `yoff`; `off` ≤ `on`.",
+          "example": "-0.5"
+        },
+        "yon": {
+          "text": "Output in the on state.",
+          "example": "1"
+        },
+        "yoff": {
+          "text": "Output in the off state.",
+          "example": "0"
+        },
+        "y0": {
+          "text": "Initial output: the initial state is that of `yon` or `yoff` closest to this value.",
+          "example": "0"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y_k = \\begin{cases} y_{on}, & u_k \\ge \\text{on} \\\\ y_{off}, & u_k \\le \\text{off} \\\\ y_{k-1}, & \\text{off} < u_k < \\text{on} \\end{cases}",
+          "text": "Between the thresholds the output keeps the previous state (hysteresis)."
+        }
+      ],
+      "notes": [
+        "The relay decides on the step grid; it does not locate the crossing within the step as the comparator does."
+      ]
+    },
+    "backlash": {
+      "type": "backlash",
+      "label": "Backlash",
+      "summary": "Mechanical backlash: the output moves only when the input overcomes a band of width `width`.",
+      "params": {
+        "width": {
+          "text": "Total width of the backlash (≥ 0).",
+          "example": "0.2"
+        },
+        "y0": {
+          "text": "Initial output.",
+          "example": "0"
+        }
+      },
+      "equations": [
+        {
+          "tex": "y_k = \\begin{cases} u_k - w/2, & u_k > y_{k-1} + w/2 \\\\ u_k + w/2, & u_k < y_{k-1} - w/2 \\\\ y_{k-1}, & \\text{caso contrário} \\end{cases}",
+          "text": "$w$ = `width`."
+        }
+      ],
+      "notes": []
+    }
+  },
+  "common": {
+    "params": {},
+    "notes": [
+      "All have direct feedthrough. Limits and parameters may be scalars (valid for all elements) or vectors with the signal width.",
+      "In the text model the types are `saturation`, `dynamic_saturation`, `rate_limiter`, `deadzone`, `relay` and `backlash`."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Saturated and rate-limited reference",
+      "text": "Step from 0 to 5, limited to ±2 and with a maximum rising rate of 1000 per second.",
+      "code": "S1 = step(y=r, t0=0, before=0, after=5)\nNLN1 = saturation(u=r, y=rs, lower=-2, upper=2)\nNLN2 = rate_limiter(u=rs, y=rr, rising=1e3, falling=-1e3, y0=0)"
+    }
+  ],
+  "seeAlso": [
+    "integrator",
+    "compare",
+    "sum"
+  ],
+  "todo": []
+}

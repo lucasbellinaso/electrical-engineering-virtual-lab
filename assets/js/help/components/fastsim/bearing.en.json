@@ -1,0 +1,136 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "bearing",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Viscous friction",
+  "summary": "Friction proportional to speed, $T = B\\,\\omega$. The menu “Type” chooses the assembly: bearing on the shaft (friction against the housing) or damper between two shafts (friction proportional to the difference in speeds).",
+  "selector": {
+    "kind": "family",
+    "key": "mount",
+    "note": "“Type” inspector menu; switching converts the component and keeps the wires (pins p and n)."
+  },
+  "variations": {
+    "bearing": {
+      "type": "bearing",
+      "label": "Bearing (on the shaft)",
+      "summary": "The shaft passes through the bearing (p and n are the same shaft) and the friction acts between the shaft and the stationary housing.",
+      "ports": [
+        {
+          "id": "p",
+          "kind": "mechanical",
+          "var": "shaft angular velocity",
+          "unit": "rad/s",
+          "text": "One side of the shaft. It may be left unconnected if `n` is connected (one of the two is mandatory).",
+          "example": "p=a"
+        },
+        {
+          "id": "n",
+          "kind": "mechanical",
+          "var": "shaft angular velocity (the same shaft as p)",
+          "unit": "rad/s",
+          "text": "The other side of the same shaft: $\\omega_n = \\omega_p$, the torque passes through the bearing. It may be left unconnected.",
+          "example": "n=b"
+        }
+      ],
+      "params": {
+        "B": {
+          "text": "Viscous friction coefficient between the shaft and the housing. B = 0 counts as no friction (free shaft); negative is a compilation error.",
+          "example": "1e-3"
+        }
+      },
+      "equations": [
+        {
+          "tex": "T_B = B\\,\\omega, \\qquad \\omega = \\omega_p = \\omega_n",
+          "text": "Friction torque that the bearing takes from the shaft (brakes the rotation in both directions). In the network it is a resistor of value $1/B$ between the shaft and the housing. With p and n connected to different networks, they are joined by a zero-speed source (rigid shaft)."
+        },
+        {
+          "tex": "P_B = B\\,\\omega^2",
+          "text": "Power dissipated in the bearing, in W (not recorded automatically)."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Time constant J/B",
+          "text": "Torque of 2 N·m on a flywheel of 2 kg·m² with a bearing of 2 N·m·s/rad: $\\omega = 1 - e^{-t}$; in 1 s, `SPM1` ≈ 0.632 rad/s. The bearing is between the torque and the flywheel, with the shaft passing through it.",
+          "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nFR1 = bearing(p=a, n=b, B=2)\nJM1 = inertia(p=b, J=2)\nSPM1 = speed_meter(p=b, w=w)"
+        }
+      ],
+      "notes": [
+        "Since the bearing already rests on the housing, it alone serves as the reference of the mechanical network."
+      ]
+    },
+    "between": {
+      "type": "friction",
+      "label": "Between two shafts",
+      "summary": "Damper (viscous clutch) between two shafts: the torque is proportional to the difference in speeds. With `n` unconnected, the second shaft is the housing.",
+      "ports": [
+        {
+          "id": "p",
+          "kind": "mechanical",
+          "var": "shaft 1 angular velocity",
+          "unit": "rad/s",
+          "text": "First shaft (mandatory). The torque $T_B$ leaves this shaft when it rotates faster than shaft n.",
+          "example": "p=a"
+        },
+        {
+          "id": "n",
+          "kind": "mechanical",
+          "var": "shaft 2 angular velocity",
+          "unit": "rad/s",
+          "text": "Second shaft, which receives the torque $T_B$. If unconnected, the housing applies ($\\omega_n = 0$) and the component becomes a bearing.",
+          "example": "n=b"
+        }
+      ],
+      "params": {
+        "B": {
+          "text": "Viscous friction coefficient between the two shafts. B = 0 leaves the shafts unconnected from each other; negative is a compilation error.",
+          "example": "0.05"
+        }
+      },
+      "equations": [
+        {
+          "tex": "T_B = B\\,(\\omega_p - \\omega_n)",
+          "text": "Torque transmitted from shaft p to shaft n. It brakes the faster shaft and drags the slower one. In the network it is a resistor of value $1/B$ between the two shafts (between p and the housing, if n is unconnected)."
+        },
+        {
+          "tex": "P_B = B\\,(\\omega_p - \\omega_n)^2",
+          "text": "Power dissipated by the slip between the shafts."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Viscous coupling between two flywheels",
+          "text": "The first flywheel starts at 10 rad/s and drags the second, stationary one, until both speeds equalize at 5 rad/s (time constant $J_1 J_2 / (B\\,(J_1 + J_2))$ = 1 s).",
+          "code": "JM1 = inertia(p=a, J=1, w0=10)\nFR1 = friction(p=a, n=b, B=0.5)\nJM2 = inertia(p=b, J=1)\nSPM1 = speed_meter(p=a, w=w1)\nSPM2 = speed_meter(p=b, w=w2)"
+        }
+      ],
+      "notes": [
+        "It is the only one of the two types that existed in the first models: old files with friction keep opening with this behaviour."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "measure": "“Measurement” recorded in the Workspace without changing the diagram: «w» records the speed of the first pin (`p`) as `W_<id>`, in rad/s. On a bearing with `p` unconnected there is nothing to measure (warning)."
+    },
+    "equations": [
+      {
+        "tex": "\\frac{1}{B} \\leftrightarrow R, \\qquad \\omega \\leftrightarrow v, \\qquad T \\leftrightarrow i",
+        "text": "In the motor analogy, viscous friction is a resistor of value $1/B$ in the mechanical network, which is integrated exactly at each mechanical step $h_m = N_m\\,\\Delta t$ (`mechDecimation`)."
+      }
+    ],
+    "notes": [
+      "The model is viscous only (linear). There is no Coulomb (dry) or stiction friction: for a nonlinear friction, use a block that computes the torque from the measured speed (for example a table or a `nlss` model) and applies it with an external torque; this path goes through signals and has the delay of one mechanical step."
+    ]
+  },
+  "seeAlso": [
+    "inertia",
+    "gearbox",
+    "shaft_torque",
+    "mech_ground",
+    "resistor"
+  ],
+  "todo": []
+}

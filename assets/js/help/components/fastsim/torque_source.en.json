@@ -1,0 +1,75 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "torque_source",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Torque source (legacy)",
+  "summary": "Torque source controlled by a signal between two shafts, with the current-source convention: torque leaves p and enters n. It was removed from the palette but still opens and simulates in saved models; for new models, use the “External torque”.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mechanical",
+      "var": "shaft angular velocity",
+      "unit": "rad/s",
+      "text": "Shaft from which the torque is taken (required). With u > 0, the source brakes this shaft.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "mechanical",
+      "var": "shaft angular velocity",
+      "unit": "rad/s",
+      "text": "Shaft that receives the torque. With u > 0, the source accelerates this shaft. Unconnected, it takes the housing ($\\omega_n = 0$): then the source acts only on p, like a load.",
+      "example": "n=b"
+    },
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real scalar (width 1)",
+      "unit": "dimensionless or that of the connected signal (torque is gain·u, in N·m)",
+      "text": "Torque command. Must be a real scalar: a vector gives a compilation error.",
+      "example": "u=Tload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "T = \\text{gain}\\cdot u \\quad \\text{(de p para n)}",
+      "text": "Current source of the mechanical network with $a = p$ and $b = n$: torque $T$ enters shaft n and leaves shaft p. On each shaft: $J_n\\,\\dot\\omega_n = +T + \\dots$ and $J_p\\,\\dot\\omega_p = -T + \\dots$"
+    },
+    {
+      "tex": "\\text{torque\\_source}(p = a,\\ n\\ \\text{solto}) \\equiv \\text{shaft\\_torque}(p = a)\\ \\text{com}\\ u \\to -u",
+      "text": "Relation to the new component: with n unconnected, u positive is a load that brakes shaft p; the “External torque” uses the opposite convention (u positive accelerates)."
+    },
+    {
+      "tex": "u_k = u(t_k - \\Delta t) \\quad \\text{(explícito)}, \\qquad u_k = \\frac{1}{N_m}\\sum_{j=1}^{N_m} u_j \\quad \\text{(preditivo)}",
+      "text": "Value used at each mechanical step, as with the external torque: that of the last electrical step of the interval in explicit coupling (default), or the interval average in the predictive one."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "gain": {
+        "text": "Command gain: torque, in N·m, per unit of the signal u.",
+        "example": "15"
+      }
+    },
+    "notes": [
+      "Pay attention when converting old models to the external torque: flip the sign of the command (or of `gain`) when `n` was unconnected.",
+      "With `n` connected to another shaft, the source acts between the two (action and reaction), which the external torque does not do: it always reacts on the housing."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Motor and load on a flywheel",
+      "text": "The external torque applies 5 N·m and the old source, with n unconnected, a 2 N·m load: the 1 kg·m² flywheel accelerates at 3 rad/s² and reaches 3 rad/s at 1 s.",
+      "code": "K1 = constant(y=um, value=5)\nK2 = constant(y=ul, value=2)\nTQE1 = shaft_torque(p=a, u=um)\nTQS1 = torque_source(p=a, u=ul)\nJM1 = inertia(p=a, J=1)\nSPM1 = speed_meter(p=a, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "shaft_torque",
+    "torque_sensor",
+    "idc"
+  ],
+  "todo": []
+}

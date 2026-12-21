@@ -1,6 +1,6 @@
 # Help dos componentes (rascunho para revisão)
 
-Conteúdo-fonte das páginas de help por componente do Fast Sim, conforme o plano de help
+Conteúdo-fonte das páginas de help por componente do FastSim, conforme o plano de help
 (`planos/plano-help.md` do projeto). **Ainda não está ligado à interface**: não há botão Help,
 página de ajuda nem teste de cobertura; este PR traz só o texto, para revisão.
 

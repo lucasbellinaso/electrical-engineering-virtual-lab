@@ -1,4 +1,4 @@
-// Variable types of the simulators' Workspace and the checkbox filter above the table (shared by EEVL Spice and Fast Sim).
+// Variable types of the simulators' Workspace and the checkbox filter above the table (shared by EEVL Spice and FastSim).
 // The filter only hides rows: scripts and simulations are not affected. No innerHTML.
 // API: createKindFilter({host, kinds, tr, storageKey, onChange, defaultHidden}) -> {shows(kind), update(counts), refreshLabels()}.
 // Labels: tr('ws.kind.<kind>') in the table's Type column, tr('ws.filter.<kind>') beside each checkbox, tr('ws.filterLabel') for the group.

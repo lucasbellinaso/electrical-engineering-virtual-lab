@@ -1,0 +1,123 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "fft",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "FFT: amplitude spectrum of a simulated signal (fftplot)",
+  "summary": "Shows which frequencies a simulation signal is made of and with what amplitude. The **FFT (amplitude spectrum)** item in the **Analyses ▾** list writes a call `fftplot(t, sinal, ...)` to the output script, which draws the one-sided spectrum, with peak amplitude in the unit of the signal (V, A, rad/s…).",
+  "where": "**Scripts** tab → **Post-processing (post)** sub-tab → **Analyses ▾** button, in the bar above the editor, next to ▶ → **FFT (amplitude spectrum)**. The button appears only in the post script and offers analyses only after a time simulation; before that it says «Simulate in time first».",
+  "keywords": [
+    "FFT",
+    "spectrum",
+    "fftplot",
+    "Fourier transform",
+    "DFT",
+    "window",
+    "Hann",
+    "Hamming",
+    "Blackman",
+    "spectral leakage",
+    "frequency resolution",
+    "Nyquist",
+    "Analyses"
+  ],
+  "sections": [
+    {
+      "title": "What it is for",
+      "text": "The FFT decomposes the chosen segment of the signal into sinusoids of frequencies $f_k = k\\,\\Delta f$ and shows the amplitude of each one. Use it when you do not know in advance which frequencies exist in the signal. When you already know the fundamental and want the exact amplitudes of its multiples, prefer **Harmonics and THD**.",
+      "items": [
+        "See the switching harmonics in the output voltage of an inverter or in the current of a rectifier.",
+        "Check how much an LC filter attenuates the switching frequency of a DC-DC converter.",
+        "Find the frequency of a poorly damped oscillation or of a resonance after a step."
+      ]
+    },
+    {
+      "title": "Step by step in the interface",
+      "steps": [
+        "Record the signal with a Probe (electrical network) or a Scope (block output) and run a time simulation.",
+        "Open **Scripts** → **Post-processing (post)**. If you want the code at a point in the script, click in the editor there first; without focus in the editor, the code goes to the end of the script.",
+        "Click **Analyses ▾** → **FFT (amplitude spectrum)**.",
+        "Choose the **Signal** and fill in the options (see the next section). Only the signal is required.",
+        "Click **Insert into script**. “Analysis inserted in the final script.” and two lines appear: a comment `% FFT de vout` and the call `fftplot(...)`.",
+        "Run the script: the ▶ next to **Analyses ▾** (“Run this script”) runs only the post script over the last result, without simulating again. The post script also runs on its own at the end of each simulation. The spectrum appears in the figures panel.",
+        "The inserted code is the analysis: edit it freely (change the window, the start, add options that the form does not have)."
+      ]
+    },
+    {
+      "title": "What each field does",
+      "items": [
+        "**Signal**: the signals recorded in the main time vector `t`. Characters that are not letters, digits or `_` become `_` in the variable name (the signal `M1.w` becomes `M1_w`). Discrete-time signals, recorded at their own rate, do not appear in the list.",
+        "**Window** → `'window'`: **Rectangular** (`rect`, the default, which the code does not even write), **Hann**, **Hamming** or **Blackman**. The rectangular window gives the narrowest peak and is exact when the segment has an integer number of periods; the others reduce leakage when it does not, at the cost of wider peaks.",
+        "**Start from (s)** → `'tstart'`: start of the analyzed segment; empty uses the whole signal. Use it to skip the start-up transient.",
+        "**Maximum frequency (Hz)** → `'fmax'`: only cuts the plot (and the returned vectors) at $f \\le f_{\\max}$. It does not change the resolution or the sampling. Above $f_s/2$ it issues the warning that the useful band ends at $f_s/2$.",
+        "**Frequency axis** → `'scale'`: **Linear** or **Logarithmic** (`'log'`). On a log scale the point $f = 0$ is not drawn. The amplitude is always linear; for dB use `mag2db(A)` (example below).",
+        "Code only: `'tend'` (end of the segment), `'detrend'` (default 1: removes the mean before the FFT; 0 keeps it) and `'nfft'` (number of FFT points, from N to 524 288, padding with zeros).",
+        "With outputs, `[f, A, dc] = fftplot(...)` only computes and does not plot: `f` in Hz, `A` in the unit of the signal (peak amplitude) and `dc` the mean of the segment. The form `fftplot(x, fs)` accepts a vector sampled at the rate `fs` (Hz)."
+      ]
+    },
+    {
+      "title": "The mathematics implemented",
+      "text": "The calculation is in `assets/js/core/spectrum.js` (functions `sliceWindow`, `resampleUniform` and `amplitudeSpectrum`), called by `fftplot` in `fn-analysis.js`. The amplitude convention is that of the EEVL DFT Spectrum application.",
+      "equations": [
+        {
+          "tex": "\\mathcal{J} = \\left\\{ (t_i, x_i) : t_{\\text{start}} \\le t_i \\le t_{\\text{end}} \\right\\}",
+          "text": "Cut: the samples within the segment are kept (default: the whole signal). There must be at least 2; $t$ must be strictly increasing and free of NaN or Inf."
+        },
+        {
+          "tex": "\\Delta t = \\frac{t_{\\text{fim}} - t_{\\text{ini}}}{N - 1}, \\qquad N = \\left\\lfloor \\frac{t_{\\text{fim}} - t_{\\text{ini}}}{\\min_i \\left(t_i - t_{i-1}\\right)} \\right\\rfloor + 1 \\le 2^{18}, \\qquad x_n = x\\!\\left(t_{\\text{ini}} + n\\,\\Delta t\\right)",
+          "text": "The FFT requires a constant step. The step is considered constant if the largest and smallest differ by at most $10^{-6}$ of the mean step; otherwise (for example, with switching events) the segment is resampled at the smallest step by linear interpolation, with the warning «non-uniform signal: resampled…». If the ceiling of $2^{18} = 262\\,144$ points is reached, the step increases and the warning says so."
+        },
+        {
+          "tex": "f_s = \\frac{1}{\\Delta t} = \\frac{N-1}{t_{\\text{fim}} - t_{\\text{ini}}}, \\qquad \\bar x = \\frac{1}{N}\\sum_{n=0}^{N-1} x_n, \\qquad u_n = \\begin{cases} \\left(x_n - \\bar x\\right) w_n, & 0 \\le n < N \\\\ 0, & N \\le n < N_{\\text{fft}} \\end{cases}",
+          "text": "Sampling rate, mean (output `dc`) and the signal without the mean and multiplied by the window $w_n$. With `'detrend', 0` the mean is not subtracted. Without `'nfft'`, $N_{\\text{fft}} = N$."
+        },
+        {
+          "tex": "X_k = \\sum_{n=0}^{N_{\\text{fft}}-1} u_n\\, e^{-j 2\\pi k n / N_{\\text{fft}}}, \\qquad f_k = k\\,\\frac{f_s}{N_{\\text{fft}}}, \\qquad k = 0, 1, \\dots, \\left\\lfloor N_{\\text{fft}}/2 \\right\\rfloor",
+          "text": "Discrete Fourier transform (computed by the FFT) and the frequency of each bin; the spectrum goes from 0 to $f_s/2$."
+        },
+        {
+          "tex": "A_k = \\begin{cases} \\dfrac{\\left|X_k\\right|}{N\\,g}, & k = 0 \\ \\text{ou}\\ k = N_{\\text{fft}}/2 \\ (N_{\\text{fft}}\\ \\text{par}) \\\\[6pt] \\dfrac{2\\left|X_k\\right|}{N\\,g}, & \\text{demais } k \\end{cases} \\qquad g = \\frac{1}{N}\\sum_{n=0}^{N-1} w_n",
+          "text": "One-sided amplitude: the factor 2 adds the negative frequencies; dividing by the coherent gain $g$ of the window makes the peak of a sinusoid $a\\sin(2\\pi f t)$ equal $a$ when $f$ falls on a bin. The normalization is always by $N$ (samples of the signal), even with zeros padded."
+        },
+        {
+          "tex": "w_n = a_0 - a_1 \\cos\\frac{2\\pi n}{N} + a_2 \\cos\\frac{4\\pi n}{N}, \\quad n = 0,\\dots,N-1 \\qquad \\begin{array}{l|ccc|c} \\text{janela} & a_0 & a_1 & a_2 & g \\\\ \\hline \\text{rect} & 1 & 0 & 0 & 1 \\\\ \\text{hann} & 0{,}5 & 0{,}5 & 0 & 0{,}5 \\\\ \\text{hamming} & 0{,}54 & 0{,}46 & 0 & 0{,}54 \\\\ \\text{blackman} & 0{,}42 & 0{,}5 & 0{,}08 & 0{,}42 \\end{array}",
+          "text": "Windows in periodic form (the symmetric one of N + 1 points without the last, as in MATLAB), suitable for spectral analysis. In periodic form the coherent gain is exactly $a_0$."
+        },
+        {
+          "tex": "\\Delta f = \\frac{f_s}{N_{\\text{fft}}} \\approx \\frac{1}{T_{\\text{trecho}}}, \\qquad f_{\\text{Nyquist}} = \\frac{f_s}{2} = \\frac{1}{2\\,\\Delta t}",
+          "text": "Resolution and highest representable frequency. The figure title shows the window used, $\\Delta f$, $f_s/2$ and the mean (DC). Only a longer segment improves $\\Delta f$; a larger `'nfft'` only interpolates the drawing."
+        }
+      ]
+    },
+    {
+      "title": "Worked example: a signal of known content",
+      "text": "Paste it into the post script (or into EEVL Scripts) and run it. The signal has a mean of 1 V, 10 V peak at 60 Hz and 2 V at 180 Hz, sampled at $f_s = 100$ kHz for 0.1 s. The names `ts` and `xs` avoid overwriting the `t` of the simulation. **1st figure**, from 0.05 to 0.1 s: there are 3 whole periods of 60 Hz and 5001 samples, $\\Delta f = 19{,}996$ Hz, and the rectangular window gives 10.00 V on the 60 Hz line (59.99 Hz) and 2.00 V on the 180 Hz line, with the neighboring lines below 0.01 V. **2nd figure**, from 0.02 to 0.1 s: there are 4.8 periods, $\\Delta f \\approx 12{,}5$ Hz, and 60 Hz falls between two lines. The largest peak comes out at 62.5 Hz with 9.75 V in Hann (9.38 V in rectangular, 9.69 V in Hamming and 9.80 V in Blackman), and the mean of the segment gives 0.73 V instead of 1 V. With Hann and whole periods, the peak stays 10.00 V, but the neighboring line (80 Hz) shows 5.0 V, because the main lobe of Hann occupies two lines on each side.",
+      "code": "% Test signal: 1 V mean, 10 V at 60 Hz and 2 V at 180 Hz\nts = (0:1e-5:0.1)';\nxs = 1 + 10*sin(2*pi*60*ts) + 2*sin(2*pi*180*ts);\n% 1) 3 whole periods (0.05 to 0.1 s), rectangular window\nfigure;\nfftplot(ts, xs, 'tstart', 0.05, 'fmax', 400);\n% 2) 4.8 periods (0.02 to 0.1 s): leakage; Hann reduces the peak error\nfigure;\nfftplot(ts, xs, 'window', 'hann', 'tstart', 0.02, 'fmax', 400);\n% 3) Only compute: frequencies, amplitudes and mean\n[f, A, dc] = fftplot(ts, xs, 'tstart', 0.05);\n[Apico, k] = max(A);\nfprintf('pico de %g V em %g Hz; media %g V\\n', Apico, f(k), dc);"
+    },
+    {
+      "title": "In your model",
+      "text": "With the signal `vout` recorded, this is the line the menu writes with the Hann window, start at 0.02 s and cut at 5 kHz, followed by the same analysis in dB. `A(1)` is the 0 Hz line, almost null because the mean was removed; it is left out of the dB plot, since `mag2db(0)` gives `-Inf`.",
+      "code": "% FFT of vout\nfftplot(t, vout, 'window', 'hann', 'tstart', 0.02, 'fmax', 5000);\n% The same spectrum in dB in a new figure\n[f, A] = fftplot(t, vout, 'window', 'hann', 'tstart', 0.02, 'fmax', 5000);\nfigure;\nplot(f(2:end), mag2db(A(2:end))); grid on;\nxlabel('f (Hz)'); ylabel('|V| (dB)');"
+    },
+    {
+      "title": "Cautions",
+      "notes": [
+        "Spectral leakage: if the segment does not contain an integer number of periods, the energy of a sinusoid spreads into the neighbouring bins and the peak becomes smaller than the true amplitude (up to 36 % smaller with the rectangular window). Set **From (s)** so that the segment up to the end of the simulation contains whole periods, or use Hann, Hamming or Blackman. For the amplitudes of the harmonics of a known fundamental, use **Harmonics and THD**, which has no leakage.",
+        "Resolution: $\\Delta f \\approx 1/T_{\\text{trecho}}$. To separate 60 Hz from 70 Hz, well over 0.1 s of signal is needed. **Maximum frequency** and `nfft` do not improve the resolution.",
+        "Nyquist: nothing above $f_s/2 = 1/(2\\,\\Delta t)$ appears. With a step of 1 µs, $f_s/2 = 500$ kHz. To see the switching and some of its multiples, the simulation step must be much smaller than the switching period.",
+        "Variable step (switching events): resampling by linear interpolation smooths the higher frequencies. The warning states the step used and whether the limit of 262 144 points was reached.",
+        "DC component: with the mean removed (default), $A(1) \\approx 0$; the mean appears in the title and in the output `dc`. Use `'detrend', 0` to see the DC in `A(1)`.",
+        "Each analysis inserted from the menu starts with `figure;` and draws in a new figure, so an FFT and a THD run one after the other are both visible. When writing by hand, put `figure;` before each analysis: without it, the second one clears the figure of the first.",
+        "Size: a constant-step segment goes entirely to the FFT, which accepts at most 524 288 samples. With a step of 1 µs, this is about 0.52 s; above that the error «the signal has … samples, above the FFT limit of 524288» appears. Shorten the segment with `'tstart'` or `'tend'`, or record fewer points (larger decimation). (The 262 144-point limit applies only to the resampled signal.)",
+        "Discrete-time signals, recorded at their own rate, reach the post as `x` (samples) and `x_t` (instants). Write the call by hand: `fftplot(x_t, x)`."
+      ]
+    }
+  ],
+  "seeAlso": [
+    "thd",
+    "sigfreq",
+    "winstats",
+    "harmonic_meter"
+  ]
+}

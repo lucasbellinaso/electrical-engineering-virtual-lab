@@ -1,0 +1,173 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "inductor",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Inductor",
+  "summary": "Inductancia entre dos terminales, con corriente inicial y resistencias serie y paralelo opcionales. El nivel del modelo elige entre el inductor lineal ($v = L\\,di/dt$) y el saturable, con enlace de flujo $\\lambda(i)$ simple, por tabla o por función.",
+  "selector": {
+    "kind": "level",
+    "note": "Lista «Nivel del modelo» del inspector; cambiar convierte el tipo y mantiene los cables."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 1. La tensión $v = v_p - v_n$ y la corriente $i$, contada de p a n dentro del inductor, usan este terminal como referencia positiva.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 2.",
+      "example": "n=b"
+    }
+  ],
+  "variations": {
+    "linear": {
+      "type": "inductor",
+      "label": "Lineal",
+      "summary": "Inductor ideal $v_L = L\\,di_L/dt$, con resistencia serie $r_{ser}$ y resistencia en paralelo $r_{par}$ opcionales, y corriente inicial $i_0$.",
+      "params": {
+        "L": {
+          "text": "Inductancia; debe ser mayor que cero. Acepta un número o una expresión del script de inicialización.",
+          "example": "10e-3"
+        },
+        "i0": {
+          "text": "Condición inicial: corriente $i_L$ de la inductancia en el instante 0, de p a n.",
+          "example": "0"
+        },
+        "rser": {
+          "text": "Resistencia serie (resistencia del hilo, DCR), entre el terminal p y la inductancia. Valor único, sin dependencia de la temperatura ni de la frecuencia. 0 = sin resistencia.",
+          "example": "0.05"
+        },
+        "rpar": {
+          "text": "Resistencia en paralelo con la inductancia (después de $r_{ser}$). 0 = sin resistencia. No es la resistencia del hilo: use un valor alto (por ejemplo 1 MΩ) para regularizar un inductor en serie con una fuente de corriente o con un interruptor abierto, que sin ella da una red singular. Desvía una pequeña corriente $v_L/r_{par}$.",
+          "example": "1e6"
+        },
+        "symbolStyle": "Topología: solo cambia el dibujo del símbolo (núcleo de aire, núcleo de hierro o serie RL), nunca el modelo. Para incluir la resistencia del hilo en la simulación, complete rser."
+      },
+      "equations": [
+        {
+          "tex": "v_p - v_n = r_{ser}\\, i + v_L, \\qquad v_L = L\\,\\frac{di_L}{dt}, \\qquad i = i_L + \\frac{v_L}{r_{par}}, \\qquad i_L(0) = i_0",
+          "text": "$i_L$ es la corriente de la inductancia ideal (variable de estado) y $i$ la corriente en los terminales, de p a n. Con $r_{ser} = 0$ o $r_{par} = 0$ el término correspondiente desaparece (0 lo desactiva, no es un cortocircuito). En el motor el inductor es una fuente de corriente de valor $i_L$, y la tensión que impone la red da $di_L/dt = v_L/L$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Circuito RL",
+          "text": "Escalón de 10 V sobre $L = 10$ mH con $r_{ser} = 0{,}5$ Ω y carga de 4.5 Ω: $\\tau = L/(R + r_{ser}) = 2$ ms, y la corriente registrada en `I_L1` tiende a 2 A.",
+          "code": "V1 = vdc(p=a, n=0, V=10)\nL1 = inductor(p=a, n=b, L=10e-3, rser=0.5, measure='i')\nR1 = resistor(p=b, n=0, R=4.5)"
+        }
+      ],
+      "notes": [
+        "L debe ser mayor que cero; de lo contrario la compilación se detiene con un error.",
+        "Un corte formado solo por inductores y fuentes de corriente (por ejemplo, un inductor en serie con una fuente de corriente ideal) deja la red singular (FASTSIM_SINGULAR). Use $r_{par} > 0$ o ofrezca otro camino a la corriente.",
+        "La medida «i» registra la corriente en los terminales, $i = i_L + v_L/r_{par}$; con $r_{par} = 0$ es la propia $i_L$."
+      ]
+    },
+    "saturable": {
+      "type": "sat_inductor",
+      "label": "Saturable",
+      "summary": "Inductor cuyo enlace de flujo $\\lambda$ es una función lineal por tramos (PWL) de la corriente: la inductancia incremental cae cuando la corriente supera el nivel de saturación. Sin histéresis: $\\lambda$ es una función unívoca de $i_L$.",
+      "params": {
+        "mode": "«Simple» usa Lunsat, Lsat e Isat (curva simétrica de dos tramos); «tabla» usa los vectores i y lambda; «función» llama a la función elegida en fn y la muestrea en range con n segmentos.",
+        "Lunsat": {
+          "text": "Modo simple: inductancia por debajo de la saturación ($|i_L| \\le I_{sat}$). Debe ser mayor que cero.",
+          "example": "10e-3"
+        },
+        "Lsat": {
+          "text": "Modo simple: inductancia incremental por encima de la saturación ($|i_L| > I_{sat}$), en general mucho menor que Lunsat. Debe ser mayor que cero.",
+          "example": "1e-3"
+        },
+        "Isat": {
+          "text": "Modo simple: corriente a la que la pendiente cambia de Lunsat a Lsat (en ambos sentidos). Debe ser mayor que cero.",
+          "example": "5"
+        },
+        "i": {
+          "text": "Modo tabla: corrientes de los puntos, estrictamente crecientes. Acepta números o expresiones del script de inicialización.",
+          "example": "[-10 -5 5 10]"
+        },
+        "lambda": {
+          "text": "Modo tabla: enlaces de flujo de los puntos (Wb), uno para cada corriente, estrictamente crecientes. Solo las pendientes $d\\lambda/di$ entran en la dinámica.",
+          "example": "[-0.055 -0.05 0.05 0.055]"
+        },
+        "fn": "Modo función: nombre de una función de la pestaña de funciones del script del modelo, en el formato lambda = f(i) con entrada y salida escalares. Se llama punto a punto, una vez, en la compilación.",
+        "range": {
+          "text": "Modo función: rango [mín máx] de corriente en el que se muestrea la función; debe cumplirse mín < máx.",
+          "example": "[-10 10]"
+        },
+        "n": "Modo función: número de segmentos uniformes del muestreo; la función se evalúa en $n + 1$ puntos. Entero de 1 a 100000.",
+        "i0": {
+          "text": "Condición inicial: corriente $i_L$ en el instante 0; también elige el segmento inicial de la curva.",
+          "example": "0"
+        },
+        "rpar": {
+          "text": "Resistencia en paralelo (0 = sin resistencia). Misma función de regularización que en el inductor lineal. El inductor saturable no tiene resistencia serie: para la resistencia del hilo, coloque un resistor en serie.",
+          "example": "1e6"
+        }
+      },
+      "equations": [
+        {
+          "tex": "\\lambda = f(i_L), \\qquad v = v_p - v_n = \\frac{d\\lambda}{dt} = L_k\\,\\frac{di_L}{dt}, \\qquad L_k = \\frac{\\lambda_{k+1} - \\lambda_k}{i_{k+1} - i_k} \\quad (i_k \\le i_L \\le i_{k+1})",
+          "text": "En cada segmento $k$ el inductor es lineal, con inductancia incremental $L_k$. El estado es la corriente $i_L$; cuando cruza la frontera de un segmento, el motor divide el paso en el instante estimado del cruce y cambia $L_k$. Fuera de la tabla vale el primer o el último segmento, prolongado en línea recta."
+        },
+        {
+          "tex": "i = i_L + \\frac{v}{r_{par}}, \\qquad i_L(0) = i_0",
+          "text": "Corriente en los terminales; el término de $r_{par}$ desaparece con $r_{par} = 0$."
+        },
+        {
+          "tex": "\\lambda(i) = \\begin{cases} L_{unsat}\\, i, & |i| \\le I_{sat} \\\\ \\operatorname{sign}(i)\\,\\big[ L_{unsat}\\, I_{sat} + L_{sat}\\,(|i| - I_{sat}) \\big], & |i| > I_{sat} \\end{cases}",
+          "text": "Modo simple. El código construye una tabla de cuatro puntos, $\\pm I_{sat}$ y $\\pm 100\\, I_{sat}$; más allá de ellos la extrapolación mantiene la pendiente $L_{sat}$, por lo que la curva anterior vale para cualquier corriente."
+        },
+        {
+          "tex": "i_k = i_{min} + k\\,\\frac{i_{max} - i_{min}}{n}, \\qquad \\lambda_k = f(i_k), \\qquad k = 0, \\dots, n",
+          "text": "Modo función: muestreo uniforme del rango range en $n$ segmentos."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Inductor que entra en saturación",
+          "text": "Con 10 V aplicados, la corriente sube a unos 1000 A/s ($V/L_{unsat}$) hasta 5 A y luego unas 10 veces más rápido ($V/L_{sat}$), hasta que la resistencia la limita.",
+          "code": "V1 = vdc(p=a, n=0, V=10)\nL1 = sat_inductor(p=a, n=b, mode='simple', Lunsat=10e-3, Lsat=1e-3, Isat=5, measure='i')\nR1 = resistor(p=b, n=0, R=0.1)"
+        }
+      ],
+      "notes": [
+        "Cada segmento debe tener $L_k > 0$ ($\\lambda$ estrictamente creciente); si no, la compilación se detiene con el error «λ(i) debe ser estrictamente creciente». La tabla necesita al menos 2 puntos, con i y lambda del mismo tamaño.",
+        "La curva es continua: el flujo no salta en el cambio de segmento, solo cambia la pendiente.",
+        "Para no oscilar en la frontera, el segmento actual solo se abandona cuando $i_L$ la supera en más de $10^{-9}$ del ancho de la tabla.",
+        "Al convertir desde lineal, el modo simple empieza con Lunsat = Lsat = L (el mismo inductor lineal hasta que cambie Lsat).",
+        "Sin histéresis magnética, sin pérdidas en el núcleo y sin dependencia de la temperatura."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "measure": "Medida registrada en el Workspace sin cambiar el diagrama: «v» registra la tensión $v_p - v_n$ como `V_<id>`; «i» inserta un amperímetro en serie en el terminal p y registra la corriente de p a n como `I_<id>`; «vi» registra ambas."
+    },
+    "equations": [
+      {
+        "tex": "\\dot{x} = A_\\sigma\\, x + B_\\sigma \\begin{bmatrix} u \\\\ 1 \\end{bmatrix}, \\qquad x = \\begin{bmatrix} i_L \\\\ v_C \\end{bmatrix}",
+        "text": "Cómo ve el motor la red eléctrica: las corrientes de los inductores ($i_L$) y las tensiones de los capacitores ($v_C$) son los estados; $u$ son las fuentes. Para cada topología $\\sigma$ (estado de los interruptores, diodos y segmentos de las tablas no lineales) la red resistiva se resuelve una vez (MNA) y da las matrices $A_\\sigma$ y $B_\\sigma$."
+      },
+      {
+        "tex": "x_{k+1} = e^{A_\\sigma \\Delta t}\\, x_k + \\left( \\int_0^{\\Delta t} e^{A_\\sigma \\tau}\\, d\\tau \\right) B_\\sigma \\begin{bmatrix} u_k \\\\ 1 \\end{bmatrix}",
+        "text": "Discretización exacta por retenedor de orden cero (ZOH), guardada en caché por topología: dentro del paso $\\Delta t$ las fuentes permanecen constantes y la respuesta del circuito lineal es exacta, sin error de integración. El error proviene solo de que las fuentes varíen dentro del paso y de los cambios de topología."
+      }
+    ],
+    "notes": [
+      "En el motor, cada inductor es una variable de estado (la corriente $i_L$); la integración es exacta dentro del paso (ver las ecuaciones anteriores)."
+    ]
+  },
+  "seeAlso": [
+    "transformer",
+    "capacitor",
+    "resistor"
+  ],
+  "todo": []
+}

@@ -1,4 +1,4 @@
-// Compiles a black-box Fast Sim controller's C sources to a raw (unobfuscated) .wasm module.
+// Compiles a black-box FastSim controller's C sources to a raw (unobfuscated) .wasm module.
 //
 // Reuses the project's own WCC compiler as-is: the same pinned, provenance-checked binary and
 // sysroot that `assets/js/c-compiler/` already loads in the browser (see
@@ -6,7 +6,7 @@
 // (`assets/js/c-compiler/compile-core.js`), just invoked from Node instead of a Worker. No part of
 // the compiler changes; only where it runs does.
 //
-// This tool is deliberately outside `assets/` and `experiments/fast-sim/`: the Fast Sim page never
+// This tool is deliberately outside `assets/` and `experiments/fast-sim/`: the FastSim page never
 // imports it, and a manufacturer's C source never has to leave their machine to reach the site.
 import { readFileSync } from 'node:fs';
 import { compileWithWcc } from '../../../assets/js/c-compiler/compile-core.js';
@@ -27,7 +27,7 @@ function loadWccResources() {
  * Compiles a black-box controller project to a raw .wasm module.
  *
  * `files`: map of relative `.c`/`.h` paths to source text (same shape `createCCompiler().compile`
- * takes in the browser). `entryPoints`: exported function names; for the Fast Sim black-box
+ * takes in the browser). `entryPoints`: exported function names; for the FastSim black-box
  * controller contract this is `['__eevl_inputs', '__eevl_outputs', '__eevl_step']` (see
  * `assets/js/fastsim/simple-c.js:simpleCExports` and `README.md` in this directory).
  *

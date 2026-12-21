@@ -1,0 +1,65 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "product",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Producto",
+  "summary": "Multiplica n señales elemento a elemento (n = 2 a 16). Para dividir use el bloque de división.",
+  "ports": [
+    {
+      "id": "u1, u2, …, un",
+      "kind": "señal (entrada)",
+      "var": "real, entero, lógico o complejo; escalar o vector",
+      "unit": "cualquiera (la unidad de la salida es el producto de las unidades)",
+      "text": "Factores, un pin por entrada (`n` pines). Anchos iguales o 1: una entrada escalar multiplica todos los elementos de un vector.",
+      "example": "u1=v, u2=i"
+    },
+    {
+      "id": "y",
+      "kind": "señal (salida)",
+      "var": "escalar o vector (ancho común); entero si todas las entradas son enteras o lógicas, complejo si alguna es compleja, si no real",
+      "unit": "producto de las unidades de las entradas (ej.: V·A = W)",
+      "text": "Producto elemento a elemento.",
+      "example": "y=p"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y_i = \\prod_{k=1}^{n} u_{k,i}",
+      "text": "Producto elemento a elemento ($i$ = índice del elemento); una entrada escalar vale para todos los $i$. No es producto matricial: para eso use la ganancia matricial."
+    },
+    {
+      "tex": "(a + jb)(c + jd) = (ac - bd) + j\\,(ad + bc)",
+      "text": "Con alguna entrada compleja, los factores se multiplican como números complejos."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "n": {
+        "text": "Número de entradas (2 a 16). Cambia el número de pines u1…un.",
+        "example": "3"
+      },
+      "symbolStyle": "Topología del dibujo: cuadrado con 2 entradas (izquierda y abajo), cuadrado con 3 (izquierda, abajo y arriba) o rectángulo con todas las entradas a la izquierda (obligatorio con 4 o más). Elegir el cuadrado ajusta `n` a 2 o 3."
+    },
+    "notes": [
+      "Este bloque no tiene opción de división: la división es el bloque `divide`, con entradas de numerador y denominador y una política para denominador nulo.",
+      "Sin estado y con paso directo (cuidado con los lazos algebraicos).",
+      "Ejemplo típico: potencia instantánea $p = v\\,i$ a partir de dos sensores."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Potencia instantánea",
+      "text": "Producto de tensión y corriente (señales de medidores o de fuentes de señal).",
+      "code": "V1 = sine(y=v, amp=311, f=60, phase=0, offset=0)\nI1 = sine(y=i, amp=10, f=60, phase=-30, offset=0)\nPR1 = product(u1=v, u2=i, y=p, n=2)"
+    }
+  ],
+  "seeAlso": [
+    "divide",
+    "gain",
+    "sum"
+  ],
+  "todo": []
+}

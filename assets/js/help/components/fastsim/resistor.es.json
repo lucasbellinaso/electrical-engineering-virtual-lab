@@ -1,0 +1,118 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "resistor",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Resistor",
+  "summary": "Resistencia entre dos terminales. El nivel del modelo elige entre el resistor lineal y el no lineal (tabla o función).",
+  "selector": {
+    "kind": "level",
+    "note": "Lista «Nivel del modelo» del inspector; cambiar convierte el tipo y mantiene los cables."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 1. La tensión $v = v_p - v_n$ y la corriente $i$ (de p a n) usan este terminal como referencia positiva.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 2.",
+      "example": "n=0 (tierra)"
+    }
+  ],
+  "variations": {
+    "linear": {
+      "type": "resistor",
+      "label": "Lineal",
+      "summary": "Resistor ideal, $v = R\\,i$.",
+      "params": {
+        "R": {
+          "text": "Valor de la resistencia; debe ser mayor que cero.",
+          "example": "10"
+        },
+        "symbolStyle": "Topología: solo cambia el dibujo del símbolo (zigzag o rectángulo), nunca el modelo."
+      },
+      "equations": [
+        {
+          "tex": "v_p - v_n = R\\, i",
+          "text": "Ley de Ohm, con $i$ contada de p a n. Entra como conductancia $1/R$ en la matriz nodal (MNA) de cada topología."
+        },
+        {
+          "tex": "p(t) = R\\, i^2 = \\frac{(v_p - v_n)^2}{R}",
+          "text": "Potencia disipada (no se registra automáticamente; use la medición o un bloque de producto)."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Divisor resistivo",
+          "text": "Fuente de 12 V sobre dos resistores; la medición `v` del segundo registra la tensión de salida como `V_R2`.",
+          "code": "V1 = vdc(p=a, n=0, V=12)\nR1 = resistor(p=a, n=b, R=10)\nR2 = resistor(p=b, n=0, R=20, measure='v')"
+        }
+      ],
+      "notes": []
+    },
+    "nonlinear": {
+      "type": "nl_resistor",
+      "label": "No lineal (tabla o función)",
+      "summary": "Resistor con curva $i = f(v)$ dada por una tabla de puntos o por una función del script del modelo.",
+      "params": {
+        "mode": "«Tabla» usa los vectores v e i; «función» llama a la función elegida en fn.",
+        "v": {
+          "text": "Tensiones de los puntos de la tabla, estrictamente crecientes. Acepta números o expresiones del script de inicialización.",
+          "example": "linspace(-2,3,501)"
+        },
+        "i": {
+          "text": "Corrientes de los puntos, una para cada tensión.",
+          "example": "[-0.1 0 0.1]"
+        },
+        "fn": "Nombre de la función del script del modelo (pestaña de funciones), en la forma y = f(x) con escalar, que da la corriente para cada tensión. Se llama en la compilación.",
+        "range": {
+          "text": "Rango [mín máx] de tensión en el que se muestrea la función.",
+          "example": "[-1 1]"
+        },
+        "n": "Número de segmentos uniformes usados para muestrear la función (puntos de muestreo).",
+        "gmin": "Conductancia mínima sumada a la curva ($g_{min}\\,v$), para evitar un nodo flotante."
+      },
+      "equations": [
+        {
+          "tex": "i = f(v) + g_{min}\\,v, \\qquad v = v_p - v_n",
+          "text": "Curva usada por el motor: la tabla (o la función muestreada) más la conductancia mínima."
+        },
+        {
+          "tex": "i = s_k\\, v + o_k, \\quad s_k = \\frac{i_{k+1} - i_k}{v_{k+1} - v_k}, \\quad o_k = i_k - s_k v_k \\quad (v_k \\le v \\le v_{k+1})",
+          "text": "Lineal por tramos (PWL): en cada segmento $k$ el resistor es una conductancia $s_k$ en paralelo con una fuente de corriente $o_k$. Fuera de la tabla rige el primer o el último segmento, prolongado en línea recta."
+        },
+        {
+          "tex": "v_k = v_{min} + k\\,\\frac{v_{max} - v_{min}}{n}, \\quad i_k = f(v_k), \\quad k = 0, \\dots, n",
+          "text": "Modo función: la función se muestrea en $n$ segmentos uniformes del rango `range`, una sola vez, en la compilación."
+        }
+      ],
+      "notes": [
+        "La curva debe ser monótona no decreciente (pendiente ≥ 0); las curvas no monótonas son rechazadas.",
+        "Cuantos más puntos, menor el error; concentre puntos donde la curvatura es mayor.",
+        "Si la tensión cruza la frontera de un segmento dentro de un paso, hay un error de orden dt; use un paso menor o más segmentos.",
+        "Al convertir desde lineal, la tabla inicial reproduce el resistor lineal: v = [-1 0 1] e i = [-1/R 0 1/R]."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "measure": "Medida registrada en el Workspace sin cambiar el diagrama: «v» registra la tensión $v_p - v_n$ como `V_<id>`; «i» inserta un amperímetro en serie en el terminal p y registra la corriente de p a n como `I_<id>`; «vi» registra ambas."
+    },
+    "notes": []
+  },
+  "seeAlso": [
+    "diode",
+    "inductor",
+    "capacitor"
+  ],
+  "todo": []
+}

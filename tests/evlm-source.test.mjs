@@ -9,7 +9,7 @@ import { expandEvlm } from '../assets/js/evlm/expand.js';
 import { sourceText, lineRange, applyEdits, argumentOf, indentAt, lineBreakOf } from '../assets/js/evlm/source.js';
 
 const DIRS = [new URL('../docs/evlm/examples/', import.meta.url), new URL('../experiments/fast-sim/examples/', import.meta.url)];
-// every file in the 1.0 form (the Fast Sim examples join when they are converted)
+// every file in the 1.0 form (the FastSim examples join when they are converted)
 const files = DIRS.flatMap((d) => readdirSync(d).filter((n) => n.endsWith('.evlm')).map((n) => [n, readFileSync(new URL(n, d), 'utf8')]))
   .filter(([, t]) => /^(\s*%.*\n)*\s*evlm \d/.test(t));
 const read = (n) => files.find(([f]) => f === n)[1];

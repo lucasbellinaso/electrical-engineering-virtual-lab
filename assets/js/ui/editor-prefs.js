@@ -1,4 +1,4 @@
-// Preferências comuns aos editores de diagrama (Circuit Editor, Fast Sim): armazenamento seguro, tema e idioma inicial.
+// Preferências comuns aos editores de diagrama (Circuit Editor, FastSim): armazenamento seguro, tema e idioma inicial.
 // Não conhece nenhum aplicativo; cada um passa seus idiomas disponíveis.
 
 /** localStorage que não lança quando bloqueado (modo privado, iframes). */

@@ -1,0 +1,70 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "torque_meter",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Torque meter",
+  "summary": "Measurement flange in series on the shaft: reads the torque transmitted from one side to the other, without changing the speed. It is the mechanical equivalent of the ammeter.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "mechanical",
+      "var": "shaft angular velocity",
+      "unit": "rad/s",
+      "text": "Input side of the shaft. Torque is positive when it passes from side p to side n (side p drives side n). Required.",
+      "example": "p=b"
+    },
+    {
+      "id": "n",
+      "kind": "mechanical",
+      "var": "shaft angular velocity",
+      "unit": "rad/s",
+      "text": "Output side of the shaft, with the same speed as p. Required.",
+      "example": "n=c"
+    },
+    {
+      "id": "T",
+      "kind": "signal (output)",
+      "var": "real scalar (width 1)",
+      "unit": "N·m",
+      "text": "Reading of the torque transmitted from p to n. The pin may be left unconnected: the reading is recorded in the Workspace with the meter's id (for example `TQF1`).",
+      "example": "T=tq"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "\\omega_p = \\omega_n, \\qquad T = T_{p \\to n}",
+      "text": "The meter is a zero-speed source between p and n (a rigid shaft); the reading is the «flow» passing through that source, the torque going from side p to side n. It does not change the system's speeds or torques."
+    },
+    {
+      "tex": "T[k] = T(t_k), \\qquad t_k = k\\,h_m",
+      "text": "The value is read at the end of each mechanical step ($h_m$ = `mechDecimation`·$\\Delta t$) and held until the next: blocks that use the reading receive it with up to one mechanical step of delay."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {},
+    "notes": [
+      "Because it is a rigid shaft, a meter in parallel with another rigid path (for example with both sides also connected by another wire) creates a source loop and the network becomes singular: always connect it in series.",
+      "When there are inertias on both sides of the meter, the engine applies the rigid-shaft regularization described on the inertia page; the meter still reads the transmitted torque.",
+      "To read the torque entering a pin without drawing the meter, use the Probe on that pin with the variable T (it inserts a torque meter in series without changing the diagram).",
+      "Same signal as the old “Torque sensor” (`torque_sensor`), which was removed from the palette."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Torque reaching the load after a reduction",
+      "text": "2 N·m accelerate $J_1$ = 0.5 kg·m² and, through a 4:1 reduction, $J_2$ = 8 kg·m² (reflected: 8/16 = 0.5). The meter before the gear reads 1 N·m (what goes to the load); the load speed after 1 s is 0.5 rad/s.",
+      "code": "K1 = constant(y=u, value=2)\nTQE1 = shaft_torque(p=a, u=u)\nJM1 = inertia(p=a, p2=b, J=0.5)\nTQF1 = torque_meter(p=b, n=c, T=tq)\nGB1 = gearbox(p=c, n=d, ratio=4)\nJM2 = inertia(p=d, J=8)\nSPM1 = speed_meter(p=d, w=w)"
+    }
+  ],
+  "seeAlso": [
+    "speed_meter",
+    "torque_sensor",
+    "gearbox",
+    "inertia",
+    "ammeter"
+  ],
+  "todo": []
+}

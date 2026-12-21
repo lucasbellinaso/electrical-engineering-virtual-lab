@@ -40,7 +40,7 @@ test('text not applied, a diagram change the text cannot hold and an error stop 
   const bad = createEvlmDocument(read(RL).replace('R1 = resistor(p=n1, n=n2, R=R)', 'R1 = resistor(p=n1, n=n2, R=Rxyz)'));
   r = prepareDocumentRun({ doc: bad, model: structuredClone(bad.view.model), ...opts });
   assert.equal(r.ok, false); assert.ok(r.reason.line > 1); assert.match(r.reason.message, /Rxyz/);
-  // what the Fast Sim does not run yet (E116)
+  // what the FastSim does not run yet (E116)
   const isr = createEvlmDocument(read('docs/evlm/examples/buck_isr.evlm'));
   r = prepareDocumentRun({ doc: isr, model: structuredClone(isr.view.model), ...opts });
   assert.equal(r.ok, false); assert.equal(r.reason.code, 'E116');

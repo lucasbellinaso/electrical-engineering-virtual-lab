@@ -2,7 +2,7 @@
   "name": "eevl-blackbox-wasm-compiler",
   "private": true,
   "version": "0.1.0",
-  "description": "Standalone CLI: compiles a black-box Fast Sim controller's C sources to .wasm and strips/reorders it with Binaryen. Separate from the EEVL site; never imported by it.",
+  "description": "Standalone CLI: compiles a black-box FastSim controller's C sources to .wasm and strips/reorders it with Binaryen. Separate from the EEVL site; never imported by it.",
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs"

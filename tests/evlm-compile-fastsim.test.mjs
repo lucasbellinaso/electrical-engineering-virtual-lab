@@ -1,4 +1,4 @@
-// The .evlm compiler for the Fast Sim (assets/js/evlm/compile-fastsim.js, docs/evlm/PLANO.md PR 6c.1): one compilation path for the
+// The .evlm compiler for the FastSim (assets/js/evlm/compile-fastsim.js, docs/evlm/PLANO.md PR 6c.1): one compilation path for the
 // editor, the text and the AI, independent of the page and of the drawing; the kinds of change (graphic, numeric, structural); and the
 // same numbers from an .evlm as from the equivalent JSON model: time steps, every recorded signal (control signals and events included),
 // the sample times of discrete signals, the initial workspace (initial conditions) and the post script's results.
@@ -45,7 +45,7 @@ test('the editor draws exactly what the compiler gives: the view adds only layou
   }
 });
 
-test('one list says what the Fast Sim does not run yet, and every such line stops Simulate with its line', () => {
+test('one list says what the FastSim does not run yet, and every such line stops Simulate with its line', () => {
   for (const f of readdirSync(DOCS)) {
     const c = compile(read(DOCS, f));
     for (const e of c.problems.engine) {
@@ -94,7 +94,7 @@ const short = (m) => {
   return { ...m, simulation: { ...s, tStop: Math.min(Number(s.tStop) || 0.01, 200 * dt * dec) } };   // 200 recorded points
 };
 
-test('an .evlm gives the same numbers as the equivalent JSON model, in every Fast Sim example', async () => {
+test('an .evlm gives the same numbers as the equivalent JSON model, in every FastSim example', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'evlm-eq-')), loader = makeLoader(dir);
   try {
     for (const f of fsFiles) {
@@ -111,7 +111,7 @@ test('an .evlm gives the same numbers as the equivalent JSON model, in every Fas
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('a language example the Fast Sim can run compiles and runs; one it cannot says why on its line', async () => {
+test('a language example the FastSim can run compiles and runs; one it cannot says why on its line', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'evlm-run-')), loader = makeLoader(dir);
   try {
     const c = compile(read(DOCS, 'buck_interleaved.evlm'));

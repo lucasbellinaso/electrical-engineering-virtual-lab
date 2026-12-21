@@ -1,5 +1,5 @@
 /**
- * The .evlm compiler for the Fast Sim (docs/evlm/PLANO.md, PR 6c): IR -> Fast Sim model, with no drawing.
+ * The .evlm compiler for the FastSim (docs/evlm/PLANO.md, PR 6c): IR -> FastSim model, with no drawing.
  *
  *   compileEvlm(text, {lang, values, engine}) -> {ok, ir, model, sources, ids, placeholders, problems, canSimulate}
  *   compileIr(ir, {lang, engine}) -> {model, sources, ids, placeholders, engine}
@@ -8,9 +8,9 @@
  * One path for the editor, the text and the AI: the editor's view (fastsim-view.js) adds only the drawing (layout, wires, drawings) to what
  * this module gives, and Simulate, the command line and the AI tools run what it gives. The module knows nothing of the page or of the
  * drawing: the engine's own knowledge (its component descriptors, its port rules, its literals) comes in as `engine`
- * (fastsim-engine.js gives the Fast Sim's).
+ * (fastsim-engine.js gives the FastSim's).
  *
- * What the Fast Sim does not run yet is one list, ENGINE_LIMITS: each case is drawn as a box with the pins of its line and stops Simulate
+ * What the FastSim does not run yet is one list, ENGINE_LIMITS: each case is drawn as a box with the pins of its line and stops Simulate
  * with E116 and the line (library instances, bus, c_function, blackbox, enable and trigger ports, phasor ports, physical ports with
  * size > 1, system, analysis). An unknown type stops Simulate too.
  * @module evlm/compile-fastsim
@@ -20,7 +20,7 @@ import { component } from './catalog.js';
 import { REFERENCE_NETS } from './language.js';
 import { checkSignalNames } from './checks.js';
 
-/** What the Fast Sim does not run yet: the kinds of E116 this compiler gives, each with its message. */
+/** What the FastSim does not run yet: the kinds of E116 this compiler gives, each with its message. */
 export const ENGINE_LIMITS = Object.freeze(['library', 'language', 'unknown', 'phasor', 'size', 'port', 'system', 'analysis']);
 
 const PORT_KIND = { e: 'e', m: 'm', th: 'th', in: 'in', out: 'out' };
@@ -28,27 +28,27 @@ const PORT_KIND = { e: 'e', m: 'm', th: 'th', in: 'in', out: 'out' };
 const PORT_PIN = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };
 const SIDE_CODE = { left: 'l', right: 'r', top: 't', bottom: 'b' };
 const SUB_INSTANCE_ARGS = ['symbolCols', 'symbolRows'];
-/** How a pin the Fast Sim cannot see is drawn on a placeholder: physical pins keep their domain (a phasor pin is drawn electrical). */
+/** How a pin the FastSim cannot see is drawn on a placeholder: physical pins keep their domain (a phasor pin is drawn electrical). */
 const DRAW_KIND = { e: 'e', m: 'm', th: 'th', ph: 'e', in: 'in', out: 'out', '?': 'in' };
 
 const MESSAGES = {
   'pt-BR': {
-    library: '{name}: bibliotecas ainda não são simuladas pelo Fast Sim ({type}).', language: '{name}: {type} ainda não é simulado pelo Fast Sim.',
-    unknown: '{name}: {type} não pôde ser lido; corrija a linha para simular.', phasor: 'porta {name}: o domínio fasorial ainda não é simulado pelo Fast Sim.',
-    size: 'porta {name}: size={size} ainda não é simulado pelo Fast Sim.', port: 'porta {name}: {kind} ainda não é simulada pelo Fast Sim.',
-    system: 'system (domínio fasorial) ainda não é lido pelo Fast Sim.', analysis: 'analysis ainda não é lida pelo Fast Sim.',
+    library: '{name}: bibliotecas ainda não são simuladas pelo FastSim ({type}).', language: '{name}: {type} ainda não é simulado pelo FastSim.',
+    unknown: '{name}: {type} não pôde ser lido; corrija a linha para simular.', phasor: 'porta {name}: o domínio fasorial ainda não é simulado pelo FastSim.',
+    size: 'porta {name}: size={size} ainda não é simulado pelo FastSim.', port: 'porta {name}: {kind} ainda não é simulada pelo FastSim.',
+    system: 'system (domínio fasorial) ainda não é lido pelo FastSim.', analysis: 'analysis ainda não é lida pelo FastSim.',
   },
   en: {
-    library: '{name}: libraries are not simulated by the Fast Sim yet ({type}).', language: '{name}: {type} is not simulated by the Fast Sim yet.',
-    unknown: '{name}: {type} could not be read; fix the line to simulate.', phasor: 'port {name}: the phasor domain is not simulated by the Fast Sim yet.',
-    size: 'port {name}: size={size} is not simulated by the Fast Sim yet.', port: 'port {name}: {kind} is not simulated by the Fast Sim yet.',
-    system: 'system (phasor domain) is not read by the Fast Sim yet.', analysis: 'analysis is not read by the Fast Sim yet.',
+    library: '{name}: libraries are not simulated by the FastSim yet ({type}).', language: '{name}: {type} is not simulated by the FastSim yet.',
+    unknown: '{name}: {type} could not be read; fix the line to simulate.', phasor: 'port {name}: the phasor domain is not simulated by the FastSim yet.',
+    size: 'port {name}: size={size} is not simulated by the FastSim yet.', port: 'port {name}: {kind} is not simulated by the FastSim yet.',
+    system: 'system (phasor domain) is not read by the FastSim yet.', analysis: 'analysis is not read by the FastSim yet.',
   },
   es: {
-    library: '{name}: las bibliotecas todavía no se simulan en el Fast Sim ({type}).', language: '{name}: {type} todavía no se simula en el Fast Sim.',
-    unknown: '{name}: {type} no se pudo leer; corrija la línea para simular.', phasor: 'puerto {name}: el dominio fasorial todavía no se simula en el Fast Sim.',
-    size: 'puerto {name}: size={size} todavía no se simula en el Fast Sim.', port: 'puerto {name}: {kind} todavía no se simula en el Fast Sim.',
-    system: 'system (dominio fasorial) todavía no lo lee el Fast Sim.', analysis: 'analysis todavía no la lee el Fast Sim.',
+    library: '{name}: las bibliotecas todavía no se simulan en el FastSim ({type}).', language: '{name}: {type} todavía no se simula en el FastSim.',
+    unknown: '{name}: {type} no se pudo leer; corrija la línea para simular.', phasor: 'puerto {name}: el dominio fasorial todavía no se simula en el FastSim.',
+    size: 'puerto {name}: size={size} todavía no se simula en el FastSim.', port: 'puerto {name}: {kind} todavía no se simula en el FastSim.',
+    system: 'system (dominio fasorial) todavía no lo lee el FastSim.', analysis: 'analysis todavía no la lee el FastSim.',
   },
 };
 const say = (lang, kind, params) => (MESSAGES[lang] ?? MESSAGES.en)[kind].replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
@@ -77,7 +77,7 @@ class Compiler {
   constructor(lang, E) { Object.assign(this, { lang, E, engine: [], placeholders: {} }); }
   block(source, kind, params) { this.engine.push({ code: 'E116', line: source?.line ?? 1, col: 1, kind, params, message: say(this.lang, kind, params), source }); }
 
-  /** A box with the pins of a line the Fast Sim cannot draw or run: an empty submodel, so the diagram keeps it and its wires. */
+  /** A box with the pins of a line the FastSim cannot draw or run: an empty submodel, so the diagram keeps it and its wires. */
   placeholder(c, taken, nets) {
     let key = `evlm_${String(c.name).replace(/[^A-Za-z0-9_]+/g, '_')}`.replace(/_+$/, '');
     if (!this.E.keyRe.test(key)) key = 'evlm_block';
@@ -206,7 +206,7 @@ class Compiler {
 
 
 /**
- * The Fast Sim model of an IR, in netlist form, with no drawing: `{model, sources, ids, placeholders, engine, levels}`. `sources[model][id]`
+ * The FastSim model of an IR, in netlist form, with no drawing: `{model, sources, ids, placeholders, engine, levels}`. `sources[model][id]`
  * is where each component and port was written, `ids[model][editorId]` the name in the text of an editor id (S(2) is S_2), `levels[model]`
  * what the view needs to add the drawing of that level (idOf, portKinds).
  */
@@ -228,12 +228,12 @@ export function compileIr(ir, { lang = 'pt-BR', engine } = {}) {
 }
 
 /**
- * An .evlm text compiled for the Fast Sim: `{ok, ir, model, sources, ids, placeholders, problems: {syntax, validation, engine},
+ * An .evlm text compiled for the FastSim: `{ok, ir, model, sources, ids, placeholders, problems: {syntax, validation, engine},
  * canSimulate, levels}`. With a syntax error there is no IR and no model. `canSimulate` is false with a meaning error, a line the Fast
  * Sim does not run yet or a reserved section.
  */
-export function compileEvlm(text, { lang = 'pt-BR', values, engine } = {}) {
-  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts }, values, tolerant: true });
+export function compileEvlm(text, { lang = 'pt-BR', values, engine, files = null, path = '' } = {}) {
+  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts }, values, tolerant: true, files, path });
   const syntax = x.issues.filter((i) => i.code === 'E113');
   if (!x.ir) return { ok: false, ir: null, model: null, sources: {}, ids: {}, placeholders: {}, levels: {}, problems: { syntax: syntax.length ? syntax : x.errors, validation: [], engine: [] }, canSimulate: false };
   const validation = x.issues.filter((i) => i.code !== 'E113');

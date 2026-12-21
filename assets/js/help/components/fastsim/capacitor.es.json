@@ -1,0 +1,151 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "capacitor",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Capacitor",
+  "summary": "Capacitancia entre dos terminales, con tensión inicial y resistencia serie (ESR) opcional. El nivel del modelo elige entre el capacitor lineal ($i = C\\,dv/dt$) y el no lineal, con curva de carga $q(v)$ por tabla o función.",
+  "selector": {
+    "kind": "level",
+    "note": "Lista «Nivel del modelo» del inspector; cambiar convierte el tipo y mantiene los cables."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 1 (el «+» de la convención). La tensión $v = v_p - v_n$ y la corriente $i$, contada de p a n dentro del capacitor, usan este terminal como referencia positiva.",
+      "example": "p=b"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal 2.",
+      "example": "n=0 (tierra)"
+    }
+  ],
+  "variations": {
+    "linear": {
+      "type": "capacitor",
+      "label": "Lineal",
+      "summary": "Capacitor ideal $i = C\\,dv_C/dt$, con resistencia serie $r_{ser}$ opcional y tensión inicial $v_0$.",
+      "params": {
+        "C": {
+          "text": "Capacitancia; debe ser mayor que cero. Acepta un número o una expresión del script de inicialización.",
+          "example": "100e-6"
+        },
+        "v0": {
+          "text": "Condición inicial: tensión $v_C$ de la capacitancia en el instante 0. Con $r_{ser} > 0$, la tensión en los terminales en $t = 0$ todavía incluye la caída $r_{ser}\\,i$.",
+          "example": "0"
+        },
+        "rser": {
+          "text": "Resistencia serie equivalente (ESR), entre el terminal p y la capacitancia. 0 = sin resistencia. Un valor pequeño (mΩ) también regulariza un capacitor conectado directamente a una fuente de tensión o a otro capacitor en paralelo, que sin ella da una red singular.",
+          "example": "0.01"
+        },
+        "symbolStyle": "Topología: solo cambia el dibujo del símbolo (placas paralelas, polarizado o serie RC), nunca el modelo. Para tener la ESR en la simulación, complete rser."
+      },
+      "equations": [
+        {
+          "tex": "v_p - v_n = v_C + r_{ser}\\, i, \\qquad i = C\\,\\frac{dv_C}{dt}, \\qquad v_C(0) = v_0",
+          "text": "$v_C$ es la tensión de la capacitancia ideal (variable de estado), $i$ la corriente de p a n. En el motor el capacitor es una fuente de tensión de valor $v_C$ con la resistencia $r_{ser}$ en la misma fila de la matriz; la corriente que impone la red da $dv_C/dt = i/C$."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Carga RC",
+          "text": "Fuente de 10 V, resistencia de 1 kΩ y capacitor de 1 µF: $\\tau = RC = 1$ ms. La medida «vi» registra `V_C1` (sube hasta 10 V) y `I_C1` (empieza en 10 mA y cae con $e^{-t/\\tau}$).",
+          "code": "V1 = vdc(p=a, n=0, V=10)\nR1 = resistor(p=a, n=b, R=1000)\nC1 = capacitor(p=b, n=0, C=1e-6, v0=0, measure='vi')"
+        }
+      ],
+      "notes": [
+        "C debe ser mayor que cero; si no, la compilación se detiene con un error.",
+        "Un lazo solo de capacitores y fuentes de tensión (por ejemplo, un capacitor directamente en los terminales de una fuente de tensión) sin $r_{ser}$ deja la red singular (FASTSIM_SINGULAR). Use $r_{ser} > 0$.",
+        "La medida «v» registra $v_p - v_n$, que incluye la caída en $r_{ser}$; con $r_{ser} = 0$ es la propia $v_C$."
+      ]
+    },
+    "nonlinear": {
+      "type": "nl_capacitor",
+      "label": "No lineal (tabla o función)",
+      "summary": "Capacitor con curva de carga $q = f(v)$, lineal por tramos (PWL), dada por una tabla de puntos o por una función del script del modelo, muestreada en la compilación.",
+      "params": {
+        "mode": "«Tabla» usa los vectores v y q; «función» llama a la función elegida en fn y la muestrea en range con n segmentos.",
+        "v": {
+          "text": "Tensiones de los puntos de la tabla, estrictamente crecientes. Acepta números o expresiones del script de inicialización.",
+          "example": "[-10 -5 5 10]"
+        },
+        "q": {
+          "text": "Cargas de los puntos (C), una por cada tensión, estrictamente crecientes. Solo las pendientes $dq/dv$ entran en la dinámica: sumar una constante a todas las cargas no cambia la simulación.",
+          "example": "[-7.5e-6 -5e-6 5e-6 7.5e-6]"
+        },
+        "fn": "Nombre de una función de la pestaña de funciones del script del modelo, con la forma q = f(v) y entrada y salida escalares. Se llama punto por punto, una vez, en la compilación.",
+        "range": {
+          "text": "Rango de tensión [mín máx] en el que se muestrea la función (modo función); debe cumplir mín < máx.",
+          "example": "[-10 10]"
+        },
+        "n": "Número de segmentos uniformes del muestreo (modo función): la función se evalúa en $n + 1$ puntos. Entero de 1 a 100000.",
+        "v0": {
+          "text": "Condición inicial: tensión $v_C$ en el instante 0. También elige el segmento inicial de la tabla.",
+          "example": "0"
+        },
+        "rser": "Resistencia serie equivalente (ESR), como en el capacitor lineal. 0 = sin resistencia."
+      },
+      "equations": [
+        {
+          "tex": "q = f(v_C), \\qquad i = \\frac{dq}{dt} = C_k\\,\\frac{dv_C}{dt}, \\qquad C_k = \\frac{q_{k+1} - q_k}{v_{k+1} - v_k} \\quad (v_k \\le v_C \\le v_{k+1})",
+          "text": "En cada segmento $k$ el capacitor es lineal, con capacitancia incremental $C_k$. El estado sigue siendo la tensión $v_C$; cuando cruza un límite de segmento, el motor divide el paso en el instante estimado del cruce y cambia $C_k$. Fuera de la tabla rige el primer o el último segmento, prolongado en línea recta."
+        },
+        {
+          "tex": "v_p - v_n = v_C + r_{ser}\\, i, \\qquad v_C(0) = v_0",
+          "text": "Misma conexión de terminales que el capacitor lineal."
+        },
+        {
+          "tex": "v_k = v_{min} + k\\,\\frac{v_{max} - v_{min}}{n}, \\qquad q_k = f(v_k), \\qquad k = 0, \\dots, n",
+          "text": "Modo función: muestreo uniforme del rango range en $n$ segmentos."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Tabla de tres segmentos",
+          "text": "Capacitancia incremental de 0.5 µF por debajo de −5 V y por encima de 5 V, y de 1 µF entre −5 V y 5 V (es la tabla por defecto del componente).",
+          "code": "V1 = vdc(p=a, n=0, V=8)\nR1 = resistor(p=a, n=b, R=1000)\nC1 = nl_capacitor(p=b, n=0, mode='table', v=[-10 -5 5 10], q=[-7.5e-6 -5e-6 5e-6 7.5e-6], measure='v')"
+        }
+      ],
+      "notes": [
+        "Cada segmento debe tener $C_k > 0$ (q estrictamente creciente); si no, la compilación se detiene con el error «q(v) deve ser estritamente crescente».",
+        "La tabla necesita al menos 2 puntos, con v y q del mismo tamaño y v estrictamente creciente.",
+        "La curva es continua: la carga no salta al cambiar de segmento, solo cambia la pendiente. Concentre los puntos donde la curva cambia más.",
+        "Para no vibrar en el límite, el segmento actual solo se abandona cuando $v_C$ lo sobrepasa en más de $10^{-9}$ del ancho de la tabla.",
+        "Al convertir desde lineal, la tabla inicial reproduce el capacitor lineal: v = [-10 -5 5 10] y q = C·v.",
+        "Solo en el dominio eléctrico; sin histéresis del dieléctrico ni dependencia de la temperatura."
+      ]
+    }
+  },
+  "common": {
+    "params": {
+      "measure": "Medida registrada en el Workspace sin cambiar el diagrama: «v» registra la tensión $v_p - v_n$ como `V_<id>`; «i» inserta un amperímetro en serie en el terminal p y registra la corriente de p a n como `I_<id>`; «vi» registra ambas."
+    },
+    "equations": [
+      {
+        "tex": "\\dot{x} = A_\\sigma\\, x + B_\\sigma \\begin{bmatrix} u \\\\ 1 \\end{bmatrix}, \\qquad x = \\begin{bmatrix} i_L \\\\ v_C \\end{bmatrix}",
+        "text": "Cómo ve el motor la red eléctrica: las corrientes de los inductores ($i_L$) y las tensiones de los capacitores ($v_C$) son los estados; $u$ son las fuentes. Para cada topología $\\sigma$ (estado de los interruptores, diodos y segmentos de las tablas no lineales) la red resistiva se resuelve una vez (MNA) y da las matrices $A_\\sigma$ y $B_\\sigma$."
+      },
+      {
+        "tex": "x_{k+1} = e^{A_\\sigma \\Delta t}\\, x_k + \\left( \\int_0^{\\Delta t} e^{A_\\sigma \\tau}\\, d\\tau \\right) B_\\sigma \\begin{bmatrix} u_k \\\\ 1 \\end{bmatrix}",
+        "text": "Discretización exacta por retenedor de orden cero (ZOH), guardada en caché por topología: dentro del paso $\\Delta t$ las fuentes permanecen constantes y la respuesta del circuito lineal es exacta, sin error de integración. El error proviene solo de que las fuentes varíen dentro del paso y de los cambios de topología."
+      }
+    ],
+    "notes": [
+      "En el motor, cada capacitor es una variable de estado (la tensión $v_C$); la integración es exacta dentro del paso (ver las ecuaciones de arriba)."
+    ]
+  },
+  "seeAlso": [
+    "resistor",
+    "inductor",
+    "vdc"
+  ],
+  "todo": []
+}

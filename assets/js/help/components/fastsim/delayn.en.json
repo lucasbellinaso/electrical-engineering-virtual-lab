@@ -1,0 +1,82 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "delayn",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "N-sample delay (z⁻ᴺ)",
+  "summary": "Delay of $N$ samples of period `Ts`: $y[n] = u[n-N]$, with a circular buffer of $N$ positions. With $N = 1$ it is equal to `delay`. It has no direct feedthrough.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer, logical or complex; scalar or vector (width N)",
+      "unit": "that of the connected signal",
+      "text": "Signal to delay, read at the sampling instants.",
+      "example": "u=v"
+    },
+    {
+      "id": "y",
+      "kind": "signal (output)",
+      "var": "same type as u; width of x0 if x0 is a vector, otherwise that of u; discrete signal",
+      "unit": "same as u",
+      "text": "Input from $N$ samples earlier, held between samples. The first $N$ outputs equal `x0`.",
+      "example": "y=vN"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "y[n] = \\begin{cases} x_0, & n < N \\\\ u[n - N], & n \\ge N \\end{cases} \\qquad H(z) = z^{-N}, \\qquad t_n = t_{off} + n\\,T_s",
+      "text": "Pure delay of $N\\,T_s$ seconds, only at the sampling instants."
+    },
+    {
+      "tex": "\\text{em } t_n:\\quad y \\leftarrow r[h], \\quad r[h] \\leftarrow u(t_n), \\quad h \\leftarrow (h + 1) \\bmod N",
+      "text": "Implementation: circular buffer $r$ of $N$ positions (each with the width of the signal), all filled with $x_0$ at the start, and index $h$. The output reads the oldest position before the current input is written into it, so there is no direct feedthrough."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Ts": {
+        "text": "Sampling period, in seconds: number or expression with variables from the initialization script (e.g.: `1/fs`). The inspector shows $f_s = 1/T_s$ and $\\omega_s = 2\\pi/T_s$ below the field when Ts is a constant expression. Must be an integer multiple of the simulation step (events off). The Inherit box, to the right of the field, uses the period of the previous block: the field then shows, read-only, the inherited Ts, and below it $f_s$, $\\omega_s$ and the block the period came from. With several inputs of different periods, the smallest applies.",
+        "example": "1e-3"
+      },
+      "N": {
+        "text": "Number of delay samples: integer ≥ 1 (number or expression). A non-integer value or one less than 1 gives an error. The delay in seconds is $N\\,T_s$.",
+        "example": "4"
+      },
+      "x0": {
+        "text": "Value of the first $N$ outputs (and before the first sample). A vector sets the output width.",
+        "example": "0"
+      },
+      "offset": "Instant of the first sample, in [0, `Ts`) and a multiple of the step (events off). It does not appear in the inspector (only `zoh` and `sampler` show the field); models that already have it simulate the same. Default 0."
+    },
+    "equations": [],
+    "notes": [
+      "The memory occupies $N$ times the signal width; for long delays in continuous time prefer `tdelay`.",
+      "No direct feedthrough: it breaks algebraic loops, such as the `delay`.",
+      "Discrete output; same rate rules as the `delay` (Ts a multiple of the step and of the Ts of a discrete input, with events off).",
+      "Accepts vectors and complex signals.",
+      "Inherit (box next to Ts): the period and the time of the first sample come from the input signal, which must come from a sampled block (sampler, zoh, delay, discrete controller…), passing through stateless blocks (gain, sum, mux…) and through other blocks that also inherit. With several inputs of different periods, the smallest applies. If the input is continuous-time (source, continuous transfer function, voltmeter, electrical pins of a meter), only constants, or a loop with no block that has a defined Ts, the simulation stops with an error naming the block and where the input comes from: define the Ts or put a sampler before it."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Delay of 3 samples",
+      "text": "Sampled ramp every 1 ms (0, 1, 2, …) delayed by 3 samples with x0 = −1: the output is −1, −1, −1, 0, 1, 2…",
+      "code": "R1 = ramp(y=r, slope=1000)\nAM1 = sampler(u=r, y=rs, Ts=1e-3)\nDN1 = delayn(u=rs, y=r3, Ts=1e-3, N=3, x0=-1)\nP1 = probe(u=r3, name='r3')"
+    },
+    {
+      "title": "Moving average of 4 samples",
+      "text": "Cumulative sum $a[n] = a[n-1] + u[n] - u[n-4]$ (delayn and delay) and $y = a/4$: the average of the last 4 samples of a ramp (0, 1, 2, …) is 0; 0.25; 0.75; 1.5; 2.5; 3.5…",
+      "code": "R1 = ramp(y=r, slope=1000)\nAM1 = sampler(u=r, y=rs, Ts=1e-3)\nDN1 = delayn(u=rs, y=r4, Ts=1e-3, N=4, x0=0)\nSUM1 = sum(u1=rs, u2=r4, u3=ap, y=a, signs='+-+')\nD1 = delay(u=a, y=ap, Ts=1e-3, x0=0)\nG1 = gain(u=a, y=y, K=0.25)\nP1 = probe(u=y, name='y')"
+    }
+  ],
+  "seeAlso": [
+    "delay",
+    "circbuf",
+    "tdelay",
+    "sampler"
+  ],
+  "todo": []
+}

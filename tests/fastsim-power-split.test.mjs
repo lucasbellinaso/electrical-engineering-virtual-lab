@@ -1,4 +1,4 @@
-// Bloco power_split (separador de potências, PS) do Fast Sim: IEEE 1459 (padrão), Fryze e Budeanu contra valores analíticos e core/power-measure.js.
+// Bloco power_split (separador de potências, PS) do FastSim: IEEE 1459 (padrão), Fryze e Budeanu contra valores analíticos e core/power-measure.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';

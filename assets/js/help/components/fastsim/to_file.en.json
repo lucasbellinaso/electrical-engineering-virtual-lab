@@ -1,0 +1,60 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "to_file",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "File saving",
+  "summary": "Records the signal connected to the input, like a probe, and after the simulation generates a CSV file with the time column and one column per signal element. The file is downloaded by the browser at the end of each simulation or only when you request it, depending on “When to save”.",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "real, integer or logical; scalar or vector of width N",
+      "unit": "that of the connected signal",
+      "text": "Recorded signal. A scalar becomes one column; a vector of width N becomes N columns, name(1) … name(N).",
+      "example": "u=vout"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "file": {
+        "text": "“CSV file name”. Without the .csv extension, it is also the name of the recorded signal (it appears in the Workspace and in the post-processing script, as the name of a probe). In the downloaded file, characters other than letters, digits, space, «.», «_» and «-» become «_». Inside a submodel, the name gets the instance path as prefix.",
+        "example": "saida.csv"
+      },
+      "save": "“When to save”: “At the end of each run” downloads the CSV automatically at the end of each simulation run from the root diagram; “Only with the button” only generates the file with the “Download CSV of the last run” button of the properties."
+    },
+    "equations": [
+      {
+        "tex": "\\texttt{t},\\ \\texttt{nome(1)},\\ \\dots,\\ \\texttt{nome(N)} \\qquad\\longrightarrow\\qquad t_k,\\ u_1(t_k),\\ \\dots,\\ u_N(t_k)",
+        "text": "CSV content: one header line and one line per recorded instant $t_k$ of the common grid (dt steps with the simulation's «save step»), separated by commas, with a decimal point. For a scalar signal the header is `t,nome`."
+      },
+      {
+        "tex": "u(t_k) = u[j] \\quad \\text{para } \\tau_j \\le t_k < \\tau_{j+1}",
+        "text": "Discrete signal (with its own rate, sampling instants $\\tau_j$): in the CSV each line of the common grid receives the last available sample, held between samples."
+      }
+    ],
+    "notes": [
+      "The block does not change the simulation: it only records. The file comes from the last simulation; if the block has no data yet, the button shows «No data from this block yet: run the simulation».",
+      "Automatic download applies to blocks in the root diagram and only when the simulation is run from it. Blocks inside submodels record the signal (with the instance prefix) but do not download the file by themselves.",
+      "The generated CSV is read back by the block “Read from file” (first column as time, header skipped).",
+      "To save memory in long simulations, increase the simulation's save step: the CSV uses the same recorded grid."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Recording a table's reference",
+      "text": "The signal r, read from a table, is recorded as `ref` and downloaded as ref.csv at the end of the simulation, with the columns t, ref(1) and ref(2).",
+      "code": "F1 = from_file(y=r, fileData='0 0 1;0.01 10 2;0.02 10 3')\nT1 = to_file(u=r, file='ref.csv')"
+    }
+  ],
+  "seeAlso": [
+    "from_file",
+    "probe"
+  ],
+  "todo": [
+    "Complex signal at the input: the record stores nome.re and nome.im, and the button seems not to find data under the file name; confirm whether any CSV is produced.",
+    "Confirm the CSV number formatting (the code uses JavaScript's standard number conversion, for example 1e-7)."
+  ]
+}

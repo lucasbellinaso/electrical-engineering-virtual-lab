@@ -1,0 +1,85 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "deadtime",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Dead time / live time",
+  "summary": "Turns a logic command into a complementary pair (g, gn) and inserts an interval of fixed duration at each switch: both outputs off (dead time, for legs fed by a voltage source) or both on (live time, for a current source).",
+  "ports": [
+    {
+      "id": "u",
+      "kind": "signal (input)",
+      "var": "logical 0/1 (real; ≥ 0.5 is true), scalar or vector (width N)",
+      "unit": "dimensionless",
+      "text": "Leg command: 1 requests the upper switch (g), 0 the lower one (gn). A vector generates one pair per element. Unconnected it is 0 (g = 0, gn = 1).",
+      "example": "u=cmd"
+    },
+    {
+      "id": "g",
+      "kind": "signal (output)",
+      "var": "logical 0/1 (bool), same width as u",
+      "unit": "dimensionless",
+      "text": "Upper switch command: follows u, with the interval inserted at each switch.",
+      "example": "g=gh"
+    },
+    {
+      "id": "gn",
+      "kind": "signal (output)",
+      "var": "logical 0/1 (bool), same width as u",
+      "unit": "dimensionless",
+      "text": "Complementary command (lower switch): follows $1 - u$, with the same interval.",
+      "example": "gn=gl"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "timingMode": "Dead time (voltage source, default): at a command change the side that turns off drops immediately and the one that turns on rises only after “Time”; in the interval $g = g_n = 0$ (never both switches of the leg on). Live time (current source): the side that turns on rises immediately and the one that turns off waits; in the interval $g = g_n = 1$ (never both off).",
+      "deadTime": {
+        "text": "Duration of the dead or live time interval, in seconds: finite scalar and ≥ 0, number or expression. 0 gives ideal complementary commands, with no interval.",
+        "example": "1e-6"
+      }
+    },
+    "equations": [
+      {
+        "tex": "\\sigma(t) = \\mathbf{1}\\big[u(t) \\ge 0{,}5\\big], \\qquad t_c = \\text{instante da última troca de } \\sigma",
+        "text": "The command is read with a 0.5 threshold. Each element of a vector has its own $t_c$."
+      },
+      {
+        "tex": "g(t) = \\begin{cases} \\sigma(t), & t - t_c \\ge t_d \\\\ 0 \\ (\\text{morto}) \\ \\text{ou} \\ 1 \\ (\\text{vivo}), & t - t_c < t_d \\end{cases} \\qquad g_n(t) = \\begin{cases} 1 - \\sigma(t), & t - t_c \\ge t_d \\\\ 0 \\ (\\text{morto}) \\ \\text{ou} \\ 1 \\ (\\text{vivo}), & t - t_c < t_d \\end{cases}",
+        "text": "Dead mode: after each change, both outputs are held at 0 for $t_d$ and only then does the new output rise (rising-edge delay). Live mode: both are held at 1 for $t_d$ and only then does the old output fall (falling-edge delay)."
+      },
+      {
+        "tex": "t_d^{\\,ef} = \\left\\lceil \\frac{t_d - \\varepsilon}{\\Delta t} \\right\\rceil \\Delta t, \\qquad \\varepsilon = \\min\\!\\left(10^{-6}\\,\\Delta t,\\ \\tfrac{t_d}{4}\\right)",
+        "text": "Without switching events, the change and the end of the interval are seen only on the dt grid: the effective interval is $t_d$ rounded up to a multiple of the step $\\Delta t$ ($\\varepsilon$ is the code's rounding tolerance)."
+      }
+    ],
+    "notes": [
+      "A reversal of the command before the end of the interval cancels the pending edge and restarts the count. In dead mode, a pulse of u shorter than $t_d$ reaches no output: both stay at 0 until $t_d$ after the last change. In a tie, the new edge wins.",
+      "At the start of the simulation the present command is considered already established: there is no interval at $t = 0$.",
+      "With switching events (`switchingEvents`), if u comes from a pwm, compare, latch or traceable logic, the interval starts at the located instant of the change and may end within another step; the switches receive both exact instants. With «automatic resolution» the engine chooses dt/64, dt/128 or dt/256 to have 16 divisions in the smallest dead time.",
+      "The mode does not check the circuit topology: choose «dead» for legs with a voltage source (avoids a short circuit) and «live» for a current source (avoids opening the inductor).",
+      "The pwm block already has the same fields; use this block when the command comes from elsewhere (comparator, script, logic)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Complementary pair with 2 µs dead time",
+      "text": "A 10 kHz pulse becomes two commands that are never at 1 at the same time.",
+      "code": "P1 = pulse(y=cmd, f=10e3, duty=0.5)\nDT1 = deadtime(u=cmd, g=gh, gn=gl, deadTime=2e-6)\nPH = probe(u=gh, name='gh')\nPL = probe(u=gl, name='gl')"
+    },
+    {
+      "title": "Live time",
+      "text": "Same command with overlap: g and gn are at 1 together for 2 µs at each switch, as in a current-source inverter.",
+      "code": "P1 = pulse(y=cmd, f=10e3, duty=0.5)\nDT1 = deadtime(u=cmd, g=gh, gn=gl, timingMode='overlap', deadTime=2e-6)"
+    }
+  ],
+  "seeAlso": [
+    "pwm",
+    "compare",
+    "latch",
+    "not"
+  ],
+  "todo": []
+}

@@ -82,7 +82,13 @@ import { ENTRIES as FILEIO } from './fn-fileio.js';
 import { ENTRIES as ANALYSIS } from './fn-analysis.js';
 import { ENTRIES as DSP } from './fn-dsp.js';
 import { ENTRIES as GRAPHICS_3D } from './fn-graphics3d.js';
+import { tableFromArgs, isTable } from './table.js';
 import { ENTRIES as STRUCTS } from './fn-struct.js';
+import { ENTRIES as CELLS } from './fn-cell.js';
+import { ENTRIES as TABLES } from './fn-table.js';
+import { ENTRIES as TABLE_OPS } from './fn-table-ops.js';
+import { ENTRIES as TABLE_GROUP } from './fn-table-group.js';
+import { ENTRIES as TIMETABLES } from './fn-timetable.js';
 import { ENTRIES as EVLM } from './fn-evlm.js';
 
 // ---- construção e forma ------------------------------------------------------------------------
@@ -397,6 +403,14 @@ const shapeCtor = (name, doc, example, fn) => entry({
 });
 
 const ENTRIES = [
+  entry({ name: "table", fn: (a, n, hints) => [tableFromArgs(a, hints)], minIn: 0, maxIn: Infinity, retKind: "table", onComplex: "n/a", nameHints: true,
+    doc: "Agrupa variáveis de mesma altura. Use table(L,C) ou table(L,C,'VariableNames',{'x','y'}). Consulte T.Properties.VariableNames e filtre com T(T.x>0,:).", example: "T = table([1;2], [3;4])" }),
+  entry({ name: "height", fn: a => [sizeOf(a[0])[0]], onComplex: "n/a",
+    doc: "Número de linhas.", example: "n = height(table([1;2]))" }),
+  entry({ name: "width", fn: a => [sizeOf(a[0])[1]], onComplex: "n/a",
+    doc: "Número de variáveis da tabela ou colunas da matriz.", example: "n = width(table([1 2]))" }),
+  entry({ name: "istable", fn: a => [isTable(a[0])], retKind: "logical", onComplex: "n/a",
+    doc: "Verdadeiro se o valor é uma tabela.", example: "flag = istable(table(1))" }),
   shapeCtor('zeros', 'Matriz de zeros: zeros(n), zeros(m,n) ou zeros([m n]).', 'zeros(2,3)', fill(0)),
   shapeCtor('ones', 'Matriz de uns: ones(n), ones(m,n) ou ones([m n]).', 'ones(2,3)', fill(1)),
   shapeCtor('eye', 'Matriz identidade: eye(n), eye(m,n) ou eye([m n]).', 'eye(3)', (a) => eye(a)),
@@ -482,7 +496,7 @@ const ENTRIES = [
   }),
 ];
 
-const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES, ...GRAPHICS, ...GRAPHICS_MORE, ...GRAPHICS_3D, ...FILEIO, ...ANALYSIS, ...DSP, ...STRUCTS, ...EVLM];
+const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES, ...GRAPHICS, ...GRAPHICS_MORE, ...GRAPHICS_3D, ...FILEIO, ...ANALYSIS, ...DSP, ...STRUCTS, ...CELLS, ...TABLES, ...TABLE_OPS, ...TABLE_GROUP, ...TIMETABLES, ...EVLM];
 
 export const registry = new Map();
 for (const e of ALL_ENTRIES) {
@@ -499,7 +513,7 @@ export function lookup(name) {
 }
 
 /** Chama uma função do registro validando a aridade. Devolve array com max(1, nargout) saídas. */
-export function callFunction(name, args, nargout = 1) {
+export function callFunction(name, args, nargout = 1, hints) {
   const e = lookup(name);
   if (!e) return fail('undefinedFunction', { name });
   if (args.length < e.minIn) fail('tooFewInputs', { name: e.name, min: e.minIn });
@@ -508,7 +522,7 @@ export function callFunction(name, args, nargout = 1) {
   // Entradas com maxOut 0 (disp, clc...) aceitam nargout ≤ 1 (o chamador sempre passa ≥ 1) e devolvem [];
   // pedir um valor delas (x = disp(1)) é erro `noOutput` do executor.
   if (want > Math.max(1, e.maxOut)) fail('tooManyOutputs', { name: e.name, max: e.maxOut });
-  const res = e.fn(args, want);
+  const res = e.nameHints ? e.fn(args, want, hints) : e.fn(args, want);
   if (e.maxOut === 0) return [];
   const outs = Array.isArray(res) ? res : [res];
   return outs.slice(0, want);

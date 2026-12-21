@@ -1,0 +1,85 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "latch",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "SR latch",
+  "summary": "One-bit memory: S (set) drives output q to 1, R (reset) drives it to 0, and with no command the value is kept. «Priority» decides the case S = R = 1.",
+  "ports": [
+    {
+      "id": "s",
+      "kind": "signal (input)",
+      "var": "logic 0/1 (real; ≥ 0.5 is true), scalar or vector",
+      "unit": "dimensionless",
+      "text": "Set: with $s \\ge 0{,}5$ (and r below 0.5) the output goes to 1. With no connection it is 0.",
+      "example": "s=liga"
+    },
+    {
+      "id": "r",
+      "kind": "signal (input)",
+      "var": "logic 0/1 (real; ≥ 0.5 is true), scalar or vector",
+      "unit": "dimensionless",
+      "text": "Reset: with $r \\ge 0{,}5$ (and s below 0.5) the output goes to 0. With no connection it is 0.",
+      "example": "r=desliga"
+    },
+    {
+      "id": "q",
+      "kind": "signal (output)",
+      "var": "logical 0/1 (bool), width equal to the largest of the inputs",
+      "unit": "dimensionless",
+      "text": "Latch state.",
+      "example": "q=g"
+    },
+    {
+      "id": "qn",
+      "kind": "signal (output)",
+      "var": "logic 0/1 (bool), same width as q",
+      "unit": "dimensionless",
+      "text": "Complement: $1 - q$.",
+      "example": "qn=gn"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "priority": "What applies when S and R are active at the same time: “Reset wins” (default) drives q to 0; “Set wins” drives q to 1.",
+      "q0": "State of q before the first step (0 or 1). Applies to all elements of a vector latch."
+    },
+    "equations": [
+      {
+        "tex": "q[k] = \\begin{cases} 1, & S = 1,\\ R = 0 \\\\ 0, & S = 0,\\ R = 1 \\\\ q[k-1], & S = R = 0 \\\\ 1 \\ (\\text{set vence}) \\ \\text{ou} \\ 0 \\ (\\text{reset vence}), & S = R = 1 \\end{cases} \\qquad S = \\mathbf{1}[s \\ge 0{,}5],\\quad R = \\mathbf{1}[r \\ge 0{,}5]",
+        "text": "Evaluated at each step with the inputs of that same step (direct feedthrough): q changes in the same step in which S or R changes. Before the first step, $q[-1] = q_0$. With vectors, each element has its own state; a scalar input applies to all."
+      },
+      {
+        "tex": "\\bar q[k] = 1 - q[k]",
+        "text": "Output qn."
+      }
+    ],
+    "notes": [
+      "It is level-sensitive, not edge-sensitive: while S = 1 and R = 0 the output stays at 1. There is no dedicated block for edge-triggered flip-flops.",
+      "The input threshold is 0.5 (the logic block uses ≠ 0).",
+      "With switching events (`switchingEvents`), if q or qn drives a switch and S and R come from pwm or compare (directly or through not, logic, mux, demux), the engine applies S and R in the order of their instants within the step, and the switch toggles at the exact instant. An input with no traceable origin takes the value it had at the start of the step.",
+      "Since it has direct feedthrough, connecting q (or qn) back to s or r only through stateless blocks forms an algebraic loop; put a delay in the path."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Set and reset at the same time",
+      "text": "q rises to 1 at 1 ms (set). From 3 ms the reset is also active: with “Set wins”, as here, q stays at 1; with the default “Reset wins”, q would drop to 0.",
+      "code": "T1 = step(y=s, t0=1e-3)\nT2 = step(y=r, t0=3e-3)\nLAT1 = latch(s=s, r=r, q=q, qn=qn, priority='set')"
+    },
+    {
+      "title": "Pulse from two thresholds",
+      "text": "A sawtooth from 0 to 1 turns q on when it crosses 0.25 and turns it off when it crosses 0.75 (reset wins when both are active). On the ramp's return the two comparators go back to 0 and the latch holds q = 0: a 50 % pulse delayed by a quarter of a period.",
+      "code": "C1 = carrier(y=c, f=50e3, min=0, max=1, duty=1)\nK1 = constant(y=on, value=0.25)\nK2 = constant(y=off, value=0.75)\nCMP1 = compare(a=c, b=on, y=s, op='>=')\nCMP2 = compare(a=c, b=off, y=r, op='>=')\nLAT1 = latch(s=s, r=r, q=q, qn=qn)"
+    }
+  ],
+  "seeAlso": [
+    "compare",
+    "logic",
+    "not",
+    "deadtime"
+  ],
+  "todo": []
+}

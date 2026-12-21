@@ -1,0 +1,75 @@
+evlm 1
+% Buck síncrono-diodo para escolher o semicondutor: o parâmetro de modelo SwitchModel troca a chave (MOSFET ou IGBT) sem editar a
+% netlist, fsw varia a frequência e o modelo grava, em W e °C, as perdas do interruptor e do diodo e a temperatura de junção.
+%
+% Como usar no EEVL Scripts (varredura com 6 casos, 2 chaves × 3 frequências):
+%   SwitchModel(1) = component('mosfet', 'Ron', 0.02, ...); SwitchModel(2) = component('igbt', 'Vce0', 1.2, ...);   % veja tests/script-table-buck.test.mjs
+%   fsw = [20 40 80]*1e3; Entradas = combinations(SwitchModel, fsw);   % colunas com os nomes dos parâmetros
+%   r = simulate('buck_perdas.evlm', table2struct(Entradas(k, :)));
+%   Perda = mean(r.signals.Q1_Ploss(r.t >= 10e-3) + r.signals.D1_Ploss(r.t >= 10e-3));   % janela de regime: t >= 10 ms
+%
+% As perdas gravadas são a média por passo térmico (thermalDecimation·dt = 0,1 ms) do modelo do FastSim (docs/FAST-SIM.md): condução
+% (Vce0·i + rce·i² ou Ron·i²), energias de comutação Eon, Eoff e Err escaladas por v/Vref e i/Iref e o diodo do ramo livre. A junção
+% do interruptor e a do diodo dividem o mesmo dissipador. Os valores dos dispositivos são ilustrativos, não de uma folha de dados.
+model buck_perdas
+  title = text(pt_BR='Buck para escolha de semicondutor', en='Buck for semiconductor selection')
+  description = text(
+    pt_BR='Buck de 48 V para 12 V (D = 0,25). O parâmetro de modelo SwitchModel escolhe MOSFET ou IGBT e fsw a frequência; grava perdas e Tj.',
+    en='48 V to 12 V buck (D = 0.25). The SwitchModel model parameter picks a MOSFET or an IGBT and fsw sets the frequency; it records losses and Tj.',
+  )
+
+  parameters
+    SwitchModel = param(
+      component('mosfet', Ron=0.02, Eon=60e-6, Eoff=40e-6, Vref=48, Iref=20, Rth_jc=0.5, Cth_j=0, measureP=true, measureTj=true, pins={p: d, n: s, g: g, j: j}),
+      interface=PowerSwitch,
+      choices=[component('mosfet', Ron=0.02, Eon=60e-6, Eoff=40e-6, Vref=48, Iref=20, Rth_jc=0.5, Cth_j=0, measureP=true, measureTj=true, pins={p: d, n: s, g: g, j: j}), component('igbt', Vce0=1.2, rce=0.02, Ron=0.02, Eon=120e-6, Eoff=150e-6, Vref=48, Iref=20, Rth_jc=0.5, Cth_j=0, measureP=true, measureTj=true, pins={p: c, n: e, g: g, j: j})],
+      label='Interruptor',
+    )
+    fsw = param(20e3, unit='Hz', min=1e3, label='Frequência de chaveamento')
+    Vdc = param(48, unit='V', min=0, label='Tensão de entrada')
+    D = param(0.25, min=0, max=1, label='Razão cíclica')
+    L = param(100e-6, unit='H', min=0, label='Indutância')
+    C = param(100e-6, unit='F', min=0, label='Capacitância de saída')
+    R = param(1, unit='ohm', min=0.01, label='Carga')
+    Tamb = param(40, unit='°C', label='Temperatura do dissipador (ambiente)')
+  end
+
+  netlist
+    G = ground(p=gnd)
+    V1 = vdc(p=vin, n=gnd, V=Vdc)
+    REF = constant(y=d, value=D)
+    CAR = carrier(y=c, f=fsw, min=0, max=1)
+    PWM = pwm(m=d, c=c, g=g1, gn=g2)
+    Q1 = SwitchModel(p=vin, n=x, g=g1, j=th)
+    D1 = diode(
+      a=gnd,
+      k=x,
+      j=th,
+      Vf=0.7,
+      Ron=0.01,
+      Err=20e-6,
+      Vref=48,
+      Iref=20,
+      Rth_jc=0.5,
+      Cth_j=0,
+      thermal='pin',
+      measureP=true,
+    )
+    L1 = inductor(p=x, n=vo, L=L)
+    C1 = capacitor(p=vo, n=gnd, C=C)
+    R1 = resistor(p=vo, n=gnd, R=R)
+    VM = voltmeter(p=vo, n=gnd, v=vout)
+    HS = heatsink(p=th, Rth=1, Cth=2e-3, Tamb=Tamb)  % constante de tempo de 2 ms: em 15 ms a temperatura de junção está em regime
+  end
+
+  simulation = transient(tStop=15e-3, dt=1e-7, decimation=10)
+
+  model PowerSwitch  % a interface do interruptor: potência, comando e junção térmica
+    ports
+      p = electrical()
+      n = electrical()
+      g = input()
+      j = thermal()
+    end
+  end
+end

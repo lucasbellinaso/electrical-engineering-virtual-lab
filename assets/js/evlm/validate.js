@@ -5,11 +5,11 @@
  * `requirements` with the default parameter values.
  *
  * `validateEvlm(text, {lang, engine})` -> {ok, issues, requirements, tree}. `engine.portSpecs(type, params)` gives the exact pins of the
- * components whose pins depend on parameters (the Fast Sim passes assets/js/fastsim/model.js); without it those pins are not checked.
+ * components whose pins depend on parameters (the FastSim passes assets/js/fastsim/model.js); without it those pins are not checked.
  * @module evlm/validate
  */
 import { parseEvlm } from './parser.js';
-import { elaborateModels, isDescriptorCall } from './resolve-models.js';
+import { elaborateModels, findCycles, isDescriptorCall } from './resolve-models.js';
 import { formatExpr } from './format.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
@@ -26,13 +26,21 @@ const MESSAGES = {
     modelPositional: 'component(...) recebe um só argumento sem nome (o modelo); os parâmetros vão com nome, como R=10.',
     modelPins: 'pins= de component(...) é um mapa porta da interface: porta do modelo, como pins={p: d, n: s}. Um parâmetro interno chamado pins recebe valor na instância (X1 = Load(..., pins=4)) ou no campo params do valor dado de fora.',
     modelValue: 'O valor dado para {name} não é um descritor de modelo válido (em {detail}): params aceita número finito, true/false, texto, vetor ou matriz retangular de números finitos e {expr: \'texto\'}; pins, nomes de portas.',
-    unknownModel: 'O modelo {value} de {name} não existe.', modelSourceLater: 'O modelo {value} de {name} vem de um arquivo ou biblioteca, que ainda não são lidos: use um tipo do catálogo ou um submodelo local.',
+    unknownModel: 'O modelo {value} de {name} não existe.', modelSourceLater: 'O modelo {value} de {name} vem de um arquivo ou biblioteca, que aqui não são lidos (arquivos .evlm da pasta, só pelo EEVL Scripts e pela linha de comando): use um tipo do catálogo ou um submodelo local.',
+    modelFileMissing: 'O arquivo {value} (modelo de {name}) não está na pasta aberta.', modelFileOutside: 'O arquivo {value} de {name} fica fora da pasta aberta: use um caminho relativo dentro dela.',
+    modelFileLimit: 'O arquivo {value} de {name} não foi lido: o modelo passa do limite de {max} arquivos .evlm.', modelFileDepth: 'O arquivo {value} de {name} não foi lido: a cadeia de arquivos passa de {max} níveis.', modelFileSize: 'O arquivo {value} de {name} não foi lido: passa de {max} caracteres.', modelFileSyntax: 'O arquivo {value} de {name} tem um erro de sintaxe na linha {line}: {detail}',
     modelParamShadows: 'O parâmetro de modelo {name} tem o nome de um componente ou submodelo: escolha outro nome.',
     modelInterface: 'interface= de {name} deve ser um submodelo local: {value} não existe.', modelInterfaceBody: 'O submodelo {value}, interface de {name}, só deve declarar portas (e parâmetros), sem netlist.',
     modelChoiceTwice: 'choices de {name} tem dois candidatos da implementação {value}: deixe um só, para o mapeamento de portas não ficar ambíguo.',
     modelPinsConflict: 'O pins= dado para {value} ({given}) é diferente do pins= do candidato em choices de {name} ({other}): use o mesmo mapeamento ou tire o pins= do valor.',
     modelPinsTarget: '{value} não tem a porta {port} (pins= de {name}). Portas: {ports}.', modelPinsTwice: 'Com o pins= de {name}, as portas {from} da interface chegam à mesma porta {port} de {value} (as que pins= não cita vão pelo mesmo nome): o mapeamento é um para um.',
     modelPinsKey: '{port} não é porta da interface {iface} de {name}. Portas da interface: {ports}.',
+    modelPortMissing: '{value} não tem as portas que a interface {iface} de {name} pede: {ports}. Use pins= para ligar a uma porta de outro nome.',
+    modelPortMismatch: 'As portas de {value} não cumprem a interface {iface} de {name} (interface / modelo): {ports}.',
+    modelPortExtra: '{value} tem portas obrigatórias que a interface {iface} de {name} não liga: {ports}.',
+    modelInterfaceNeeded: 'As portas de {value}, o padrão de {name}, dependem de parâmetros: declare interface= para dizer as portas de todo modelo escolhido.',
+    modelInterfaceUsed: '{value} é a interface de um parâmetro de modelo (só portas, sem netlist): não serve como modelo de {name}; escolha uma implementação.', interfaceInstance: '{value} é uma interface (só portas, sem netlist) e não pode ser instanciado direto: use um parâmetro de modelo com interface={value}.',
+    submodelCycle: 'Submodelos em ciclo: {chain}. Um modelo não pode conter a si mesmo, nem por um parâmetro de modelo.',
     unknownValue: '{name} não é parâmetro do modelo: não dá para trocar o valor.', outOfRange: '{name} = {value} está fora dos limites ({limit}).',
     wrongType: '{name} espera {expected}, mas recebeu {value}.', mixedRates: '{name} herda o período de entradas com períodos diferentes ({periods}): fica com o menor.',
     mixedRatesNotMultiple: '{name} herda o período de entradas cujos períodos não são múltiplos inteiros ({periods}): fica com o menor, e as amostras não coincidem.',
@@ -73,13 +81,21 @@ const MESSAGES = {
     modelPositional: 'component(...) takes one argument without a name (the model); parameters go with names, such as R=10.',
     modelPins: 'pins= of component(...) is a map interface port: model port, such as pins={p: d, n: s}. An internal parameter named pins gets its value on the instance (X1 = Load(..., pins=4)) or in the params field of a value given from outside.',
     modelValue: 'The value given for {name} is not a valid model descriptor (at {detail}): params takes a finite number, true/false, a text, a vector or rectangular matrix of finite numbers and {expr: \'text\'}; pins, port names.',
-    unknownModel: 'The model {value} of {name} does not exist.', modelSourceLater: 'The model {value} of {name} comes from a file or a library, which are not read yet: use a catalog type or a local submodel.',
+    unknownModel: 'The model {value} of {name} does not exist.', modelSourceLater: 'The model {value} of {name} comes from a file or a library, which are not read here (.evlm files of the folder only through EEVL Scripts and the command line): use a catalog type or a local submodel.',
+    modelFileMissing: 'The file {value} (the model of {name}) is not in the open folder.', modelFileOutside: 'The file {value} of {name} is outside the open folder: use a relative path inside it.',
+    modelFileLimit: 'The file {value} of {name} was not read: the model goes past the limit of {max} .evlm files.', modelFileDepth: 'The file {value} of {name} was not read: the chain of files goes past {max} levels.', modelFileSize: 'The file {value} of {name} was not read: it is longer than {max} characters.', modelFileSyntax: 'The file {value} of {name} has a syntax error at line {line}: {detail}',
     modelParamShadows: 'The model parameter {name} has the name of a component or submodel: choose another name.',
     modelInterface: 'interface= of {name} must be a local submodel: {value} does not exist.', modelInterfaceBody: 'The submodel {value}, the interface of {name}, should only declare ports (and parameters), with no netlist.',
     modelChoiceTwice: 'choices of {name} has two candidates of the implementation {value}: keep only one, so the port mapping is not ambiguous.',
     modelPinsConflict: 'The pins= given for {value} ({given}) differs from the pins= of the candidate in choices of {name} ({other}): use the same mapping or drop pins= from the value.',
     modelPinsTarget: '{value} has no port {port} (pins= of {name}). Ports: {ports}.', modelPinsTwice: 'With the pins= of {name}, the interface ports {from} reach the same port {port} of {value} (those pins= does not name go by the same name): the mapping is one to one.',
     modelPinsKey: '{port} is not a port of the interface {iface} of {name}. Interface ports: {ports}.',
+    modelPortMissing: '{value} lacks the ports that the interface {iface} of {name} asks for: {ports}. Use pins= to connect to a port with another name.',
+    modelPortMismatch: 'The ports of {value} do not meet the interface {iface} of {name} (interface / model): {ports}.',
+    modelPortExtra: '{value} has required ports that the interface {iface} of {name} does not connect: {ports}.',
+    modelInterfaceNeeded: 'The ports of {value}, the default of {name}, depend on parameters: declare interface= to say the ports of every chosen model.',
+    modelInterfaceUsed: '{value} is the interface of a model parameter (ports only, no netlist): it cannot be the model of {name}; choose an implementation.', interfaceInstance: '{value} is an interface (ports only, no netlist) and cannot be instantiated directly: use a model parameter with interface={value}.',
+    submodelCycle: 'Submodels in a cycle: {chain}. A model cannot contain itself, not even through a model parameter.',
     unknownValue: '{name} is not a parameter of the model: its value cannot be changed.', outOfRange: '{name} = {value} is outside its limits ({limit}).',
     wrongType: '{name} expects {expected}, but got {value}.', mixedRates: '{name} inherits its period from inputs with different periods ({periods}): it takes the smallest.',
     mixedRatesNotMultiple: '{name} inherits its period from inputs whose periods are not whole multiples ({periods}): it takes the smallest, and the samples do not coincide.',
@@ -120,13 +136,21 @@ const MESSAGES = {
     modelPositional: 'component(...) recibe un solo argumento sin nombre (el modelo); los parámetros van con nombre, como R=10.',
     modelPins: 'pins= de component(...) es un mapa puerto de la interfaz: puerto del modelo, como pins={p: d, n: s}. Un parámetro interno llamado pins recibe su valor en la instancia (X1 = Load(..., pins=4)) o en el campo params del valor dado desde fuera.',
     modelValue: 'El valor dado para {name} no es un descriptor de modelo válido (en {detail}): params acepta número finito, true/false, texto, vector o matriz rectangular de números finitos y {expr: \'texto\'}; pins, nombres de puertos.',
-    unknownModel: 'El modelo {value} de {name} no existe.', modelSourceLater: 'El modelo {value} de {name} viene de un archivo o una biblioteca, que todavía no se leen: use un tipo del catálogo o un submodelo local.',
+    unknownModel: 'El modelo {value} de {name} no existe.', modelSourceLater: 'El modelo {value} de {name} viene de un archivo o una biblioteca, que aquí no se leen (archivos .evlm de la carpeta, solo por EEVL Scripts y la línea de comandos): use un tipo del catálogo o un submodelo local.',
+    modelFileMissing: 'El archivo {value} (modelo de {name}) no está en la carpeta abierta.', modelFileOutside: 'El archivo {value} de {name} está fuera de la carpeta abierta: use una ruta relativa dentro de ella.',
+    modelFileLimit: 'El archivo {value} de {name} no se leyó: el modelo pasa el límite de {max} archivos .evlm.', modelFileDepth: 'El archivo {value} de {name} no se leyó: la cadena de archivos pasa de {max} niveles.', modelFileSize: 'El archivo {value} de {name} no se leyó: pasa de {max} caracteres.', modelFileSyntax: 'El archivo {value} de {name} tiene un error de sintaxis en la línea {line}: {detail}',
     modelParamShadows: 'El parámetro de modelo {name} tiene el nombre de un componente o submodelo: elija otro nombre.',
     modelInterface: 'interface= de {name} debe ser un submodelo local: {value} no existe.', modelInterfaceBody: 'El submodelo {value}, interfaz de {name}, solo debe declarar puertos (y parámetros), sin netlist.',
     modelChoiceTwice: 'choices de {name} tiene dos candidatos de la implementación {value}: deje uno solo, para que el mapeo de puertos no sea ambiguo.',
     modelPinsConflict: 'El pins= dado para {value} ({given}) es distinto del pins= del candidato en choices de {name} ({other}): use el mismo mapeo o quite el pins= del valor.',
     modelPinsTarget: '{value} no tiene el puerto {port} (pins= de {name}). Puertos: {ports}.', modelPinsTwice: 'Con el pins= de {name}, los puertos {from} de la interfaz llegan al mismo puerto {port} de {value} (los que pins= no cita van por el mismo nombre): el mapeo es uno a uno.',
     modelPinsKey: '{port} no es un puerto de la interfaz {iface} de {name}. Puertos de la interfaz: {ports}.',
+    modelPortMissing: '{value} no tiene los puertos que pide la interfaz {iface} de {name}: {ports}. Use pins= para conectar a un puerto de otro nombre.',
+    modelPortMismatch: 'Los puertos de {value} no cumplen la interfaz {iface} de {name} (interfaz / modelo): {ports}.',
+    modelPortExtra: '{value} tiene puertos obligatorios que la interfaz {iface} de {name} no conecta: {ports}.',
+    modelInterfaceNeeded: 'Los puertos de {value}, el predeterminado de {name}, dependen de parámetros: declare interface= para indicar los puertos de todo modelo elegido.',
+    modelInterfaceUsed: '{value} es la interfaz de un parámetro de modelo (solo puertos, sin netlist): no sirve como modelo de {name}; elija una implementación.', interfaceInstance: '{value} es una interfaz (solo puertos, sin netlist) y no puede instanciarse directamente: use un parámetro de modelo con interface={value}.',
+    submodelCycle: 'Submodelos en ciclo: {chain}. Un modelo no puede contenerse a sí mismo, ni por un parámetro de modelo.',
     unknownValue: '{name} no es un parámetro del modelo: no se puede cambiar su valor.', outOfRange: '{name} = {value} está fuera de sus límites ({limit}).',
     wrongType: '{name} espera {expected}, pero recibió {value}.', mixedRates: '{name} hereda el período de entradas con períodos distintos ({periods}): toma el menor.',
     mixedRatesNotMultiple: '{name} hereda el período de entradas cuyos períodos no son múltiplos enteros ({periods}): toma el menor, y las muestras no coinciden.',
@@ -170,7 +194,7 @@ const CODE = {
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117',
   systemTop: 'E102', notPositive: 'E117', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
-  modelSourceLater: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
+  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
 };
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
@@ -296,20 +320,24 @@ export const tryEval = (n, env) => { try { return evaluate(n, env); } catch (e) 
  * `{code, kind, severity:'error'|'warning', line, col, params, message}`; `requirements` with `{name, line, ok: true|false|null, message}`
  * (null when the condition needs a value only the simulation knows).
  */
-export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {} } = {}) {
+export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {}, files = null, path = '' } = {}) {
   const tree = parseEvlm(text, { lang });
   const issues = tree.errors.map((e) => ({ ...e, severity: 'error' }));
   const requirements = [];
   const seen = new Set(issues.map((i) => `${i.code}:${i.line}:${i.col}`));
   const add = (kind, at, params = {}) => {
-    const code = CODE[kind], key = `${code}:${at?.line}:${at?.col}:${kind}`;
+    const code = CODE[kind], key = `${code}:${at?.line}:${at?.col}:${kind}${at?.evlmFile ? `:${at.evlmFile}:${at.evlmLine}` : ''}`;
     if (seen.has(key)) return;
     seen.add(key);
-    issues.push({ code, kind, severity: code[0] === 'W' ? 'warning' : 'error', line: at?.line ?? 1, col: at?.col ?? 1, params, message: validateMessage(kind, params, lang) });
+    // um problema dentro de um arquivo .evlm lido (component('x.evlm')): na linha do component(...), com o arquivo e a linha dele
+    const inFile = at?.evlmFile ? { file: at.evlmFile, fileLine: at.evlmLine } : {};
+    const message = validateMessage(kind, params, lang);
+    issues.push({ code, kind, severity: code[0] === 'W' ? 'warning' : 'error', line: at?.line ?? 1, col: at?.col ?? 1, params, ...inFile, message: at?.evlmFile ? `${at.evlmFile}:${at.evlmLine}: ${message}` : message });
   };
   if (tree.model && !tree.errors.some((e) => e.code === 'E113')) {
     // modelos substituíveis: as instâncias de um parâmetro de modelo passam a chamar o modelo escolhido (resolve-models.js)
-    elaborateModels(tree, { values, add });
+    elaborateModels(tree, { values, add, engine, files, path, evaluate: (n, env) => { try { return tryEval(n, env); } catch { return undefined; } } });
+    findCycles(tree, add);
     new ModelCheck(tree.model, { add, engine, requirements, parents: [], top: true, lang, values }).run();
   }
   issues.sort((a, b) => a.line - b.line || a.col - b.col);
@@ -349,11 +377,15 @@ class ModelCheck {
     this.checkValues();
     this.checkModelLines();
     this.checkSections();
-    this.checkNetlist();
-    this.checkReferences();
-    this.checkVariants();
+    // uma interface (submodelo de interface=, só portas): as declarações são conferidas, mas não há implementação para conferir
+    // (uma saída declarada não tem quem a escreva, e isso é certo num contrato); os submodelos concretos continuam com tudo
+    if (!this.model.isInterface) {
+      this.checkNetlist();
+      this.checkReferences();
+      this.checkVariants();
+    }
     this.checkRequirements();
-    this.checkWarnings();
+    if (!this.model.isInterface) this.checkWarnings();
     for (const child of this.children) {
       new ModelCheck(child, { add: this.add, engine: this.engine, requirements: this.requirements, parents: [...this.parents, this.model], top: false, lang: this.lang }).run();
     }

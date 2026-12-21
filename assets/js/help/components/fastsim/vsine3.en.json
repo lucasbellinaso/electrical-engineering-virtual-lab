@@ -1,0 +1,92 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vsine3",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Three-phase sinusoidal source (legacy)",
+  "summary": "Three sinusoidal voltage sources in star with a common neutral n, defined by the line RMS voltage Vll. Legacy type: removed from the palette, but still opens and simulates in old models and netlists. In new models use the three-phase AC voltage source (vsine3p), which takes the peak per phase.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a: $v_a - v_n$.",
+      "example": "a=A"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b, lagging phase a by 120°.",
+      "example": "b=B"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c, lagging 240° (leading 120°) relative to phase a.",
+      "example": "c=C"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Common neutral of the three sources (negative terminal of each one).",
+      "example": "n=0"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Vll": {
+        "text": "RMS voltage between phases (line voltage). The peak of each phase is $V_{ll}\\sqrt{2/3}$: 380 V gives about 310.3 V peak (219.4 V RMS) per phase.",
+        "example": "380"
+      },
+      "f": {
+        "text": "Frequency in Hz.",
+        "example": "60"
+      },
+      "phase": {
+        "text": "Initial phase of phase a, in degrees.",
+        "example": "0"
+      },
+      "startTime": {
+        "text": "Start instant of the sinusoids, finite and ≥ 0, common to the three phases. Without switching events, align it to the dt grid.",
+        "example": "0"
+      },
+      "beforeStart": "What the sources deliver before startTime: the initial value of each sinusoid (no jump) or the offset, which here is 0 (a jump may occur)."
+    },
+    "equations": [
+      {
+        "tex": "V_{pk} = V_{ll}\\,\\sqrt{\\tfrac{2}{3}}, \\qquad v_m(t) = V_{pk}\\,\\sin\\!\\Big(2\\pi f\\,(t - t_s) + \\varphi - m\\,\\tfrac{2\\pi}{3}\\Big), \\quad m = 0, 1, 2 \\;\\;(a, b, c), \\quad t \\ge t_s",
+        "text": "Each phase is an ideal voltage source between its pin and n ($v_m = v_{pino} - v_n$), without offset. $\\varphi$ = phase in radians, $t_s$ = startTime. Positive sequence a, b, c; the line voltage has a peak of $\\sqrt{3}\\,V_{pk} = \\sqrt{2}\\,V_{ll}$."
+      },
+      {
+        "tex": "v_m(t) = \\begin{cases} V_{pk}\\sin\\!\\big(\\varphi - m\\,\\tfrac{2\\pi}{3}\\big), & t < t_s,\\ \\text{beforeStart} = \\text{initial} \\\\ 0, & t < t_s,\\ \\text{beforeStart} = \\text{offset} \\end{cases}",
+        "text": "Before the start. Within the step the engine uses the source value at the midpoint of the step, as in the other sinusoidal sources."
+      }
+    ],
+    "notes": [
+      "Legacy type: does not appear in the palette. To replace it with vsine3p, use Vpk = Vll·√(2/3), connect an, bn and cn to the same neutral node and keep f and phase.",
+      "Unlike vsine3p, the three sources already have a common neutral (pin n) and there is no offset.",
+      "It does not have the measurement option (measure)."
+    ]
+  },
+  "examples": [
+    {
+      "title": "380 V star network with resistive load",
+      "text": "Vll = 380 V at 60 Hz: the voltage on the phase a load has a peak of about 310.3 V (at the instant 1/240 s).",
+      "code": "VT = vsine3(a=A, b=B, c=C, n=0, Vll=380, f=60)\nRA = resistor(p=A, n=0, R=10, measure='v')\nRB = resistor(p=B, n=0, R=10)\nRC = resistor(p=C, n=0, R=10)"
+    }
+  ],
+  "seeAlso": [
+    "vsine",
+    "vdc"
+  ],
+  "todo": []
+}

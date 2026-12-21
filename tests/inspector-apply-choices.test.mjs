@@ -11,7 +11,7 @@ import {analogDomain} from '../assets/js/editor/domains/analog.js';
 const setup = (domain) => { const registry = createRegistry([domain]), doc = createDocument({domain: domain.id, registry}); return {registry, doc, stack: createCommandStack(doc)}; };
 const apply = (stack, id, changes, label = 'choice') => stack.transaction(label, (s) => { for (const [n, v] of changes) s.setParam(id, n, v); });
 
-test('Fast Sim integrator: choosing a layout applies it and what `derive` links to it in ONE undo step', () => {
+test('FastSim integrator: choosing a layout applies it and what `derive` links to it in ONE undo step', () => {
   const {doc, stack} = setup(fastsimDomain);
   const id = stack.addComponent({type: 'integrator', position: {x: 100, y: 100}});
   const id1 = typeof id === 'string' ? id : doc.state.components.at(-1).id, d0 = stack.undoDepth;
@@ -22,7 +22,7 @@ test('Fast Sim integrator: choosing a layout applies it and what `derive` links 
   assert.deepEqual([doc.getComponent(id1).params.layout, doc.getComponent(id1).params.lower, doc.getComponent(id1).params.upper], ['normal', '-inf', 'inf']);
 });
 
-test('Fast Sim integrator: a layout with fewer pins removes the wires of the pins that go away, and one undo brings them back', () => {
+test('FastSim integrator: a layout with fewer pins removes the wires of the pins that go away, and one undo brings them back', () => {
   const {doc, stack} = setup(fastsimDomain);
   stack.addComponent({type: 'integrator', position: {x: 300, y: 200}}); stack.addComponent({type: 'gain', position: {x: 200, y: 300}});
   const [iid, gid] = ['integrator', 'gain'].map((t) => doc.state.components.find((c) => c.type === t).id);
@@ -98,7 +98,7 @@ test('inspector source: pending results block only OK (closing), never a choice 
   assert.match(src, /return applyAll\(only, soft\)/);
 });
 
-test('Fast Sim identifies whether a component actually supplies an automatic value', () => {
+test('FastSim identifies whether a component actually supplies an automatic value', () => {
   const {registry} = setup(fastsimDomain);
   assert.equal(registry.getType('ss').primaryValueParam, null);
   assert.equal(registry.getType('tf').primaryValueParam, null);
@@ -112,7 +112,7 @@ test('inspector preserves unapplied display text when a choice rebuilds the form
   assert.match(src, /kept\.push\(\['field:display-text', textField\.value\]\)/);
   assert.match(src, /tin\.dataset\.field = 'display-text'/);
 });
-test('Fast Sim matrices have no automatic value and retain individual parameter display flags', () => {
+test('FastSim matrices have no automatic value and retain individual parameter display flags', () => {
   const {registry, doc, stack} = setup(fastsimDomain);
   for (const type of ['tf', 'ss', 'nlss']) {
     const d = registry.getType(type);

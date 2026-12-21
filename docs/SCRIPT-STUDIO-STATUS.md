@@ -409,7 +409,7 @@ Python do autor. Procedimento, limitações e verificação numérica em
 
 ## Pendências técnicas (não bloqueiam o uso)
 
-- Linguagem: tipo `string`, `table`, `datetime`, arrays N-D, tipos inteiros do MATLAB (`int8`…`uint64`); `[z,p,k] =
+- Linguagem: tipo `string`, extensões de [table](SCRIPT-RUNTIME.md#tabelas-numéricas-etapa-a), `datetime`, arrays N-D, tipos inteiros do MATLAB (`int8`…`uint64`); `[z,p,k] =
   butter(...)` (o tipo de saída dependeria de `nargout`); `help` só existe na Command Window.
 - Validador do código gerado: os casos pendentes foram revisados. Passagem indevida de `env`, deslocamentos e
   `yield` fora das formas emitidas são rejeitados; vírgula de sequência e retorno de lista são aceitos por serem
@@ -449,7 +449,7 @@ Python do autor. Procedimento, limitações e verificação numérica em
   em `experiments/scripts/help-content/i18n/docs-en.js` e `docs-es.js`, mensagens em
   `assets/js/script/messages/` (pt-BR, en, es — há testes de paridade), docs em SCRIPT-RUNTIME.md, índice regenerado.
   Teste em Run e Fast Run (`tests/helpers/run-script.mjs`, opção `mode`).
-- **Exemplos**: `experiments/scripts/examples.js`; `tests/script-studio-examples.test.mjs` exige que os 6 rodem
+- **Exemplos**: `experiments/scripts/examples.js`; `tests/script-studio-examples.test.mjs` exige que os 11 rodem
   inteiros em Run e Fast Run nos 3 idiomas e que o código (sem comentários e textos) seja idêntico entre idiomas.
 - **Referências sem Octave no ambiente**: valores calculados com NumPy/SciPy fora do repositório (scripts em `scripts/`
   e `scripts/reference/`, fixtures em `tests/fixtures/`) ou à mão, justificados, e o caso acrescentado a

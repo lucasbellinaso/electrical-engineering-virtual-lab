@@ -2,6 +2,241 @@
 
 **Estado no baseline atual:** runtime implementado em `assets/js/script/runtime/` e chamado pelo tradutor/executor experimental. Fases e rótulos abaixo são registros do plano histórico. As funções, contratos e limitações atuais estão descritos por seção; veja também [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md) para host e interface. As regras de linguagem estão em [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md).
 
+## Tabelas numéricas (etapa A)
+
+Em Run e Fast Run, cada linha representa um ensaio. O identificador do ensaio deve ser uma variável explícita para sobreviver a filtros e reordenações.
+
+~~~matlab
+Caso = [1;2;3];
+L = [1;2;3]*1e-3;
+T = table(Caso,L);
+T.C = [100;220;470]*1e-6;
+A = T(T.L > 1e-3,:);
+B = table(A.Caso,A.C,'VariableNames',{'id','C'});
+disp(B.Properties.VariableNames)
+~~~
+
+L em H e C em F são pares por posição. A construção exige alturas iguais, sem replicação. Um vetor linha é uma variável multicoluna de um ensaio. Identificadores simples dão o nome da variável, expressões recebem Var1, Var2 etc. Os nomes devem permitir acesso por ponto, ser únicos e diferentes de Properties. A lista de textos entre chaves vai no argumento VariableNames, e a lista de Properties.VariableNames pode ser reutilizada nele.
+
+height, width, size, class e istable consultam o esquema. T(linhas,variáveis) usa dois índices numéricos (base 1), lógicos ou dois-pontos. Linhas podem se repetir. Uma seleção vazia mantém tipos e larguras. T.x lê, cria ou substitui uma variável. Alterar a cópia preserva a origem. [A B] exige alturas iguais e nomes distintos. [A; B] exige nomes na mesma ordem, tipos (real, complexo ou lógico) e larguras iguais.
+
+### Texto, células, estruturas e índices por nome (etapa B)
+
+~~~matlab
+Nome = {'mosfet'; 'igbt'; 'sic'};
+L = [1; 2; 3]*1e-3;
+Forma = {[1 2]; 5; 'x'};          % cada linha com um valor de tamanho próprio
+S(1).k = 1; S(2).k = 2; S(3).k = 3;
+T = table(Nome, L, Forma, S);
+A = T(strcmp(T.Nome, 'igbt'), :);  % filtro por texto
+B = T(:, {'L', 'Nome'});           % variáveis por nome, na ordem pedida
+x = T{2:3, 'L'};                   % o valor: matriz, ou [a b] quando são várias
+r = T(3, :).S;                     % um registro
+~~~
+
+- **Variáveis:** além de números e lógicos, uma variável pode ser uma célula N×w (texto como célula de textos, ou um valor de
+  tamanho próprio por linha) ou um array de estruturas com N registros. A estrutura fica na orientação pública do EEVL Scripts:
+  `T.S` dá o array 1×N, `T(k,:).S` um registro. Uma variável multicoluna (`X` N×2) e uma célula com matrizes (`M{k}` de qualquer
+  tamanho) convivem: `T{k,'X'}` é a linha 1×2, `T.M{k}` a matriz da linha k.
+- **Por nome:** `T(linhas, 'L')`, `T(linhas, {'L','C'})` (nomes únicos) e `T{linhas, variáveis}`, que aceita nomes, números,
+  máscaras e `:`, e repetições. Um nome que não existe diz qual é.
+- **Empilhar:** `[A; B]` confere também o tipo de cada variável, a largura das células e os campos (na mesma ordem) das estruturas.
+- **Ainda não:** `T(…) = valor` e `T{…} = valor` (troque a variável inteira com `T.nome = coluna`), e o tipo `string` do MATLAB
+  (texto vai numa célula de textos).
+
+O módulo table.js guarda altura, nomes e colunas em buffers do runtime. O limite maxElements vale para a soma dos elementos de todas as variáveis (complexos contam duas vezes), antes de alocar os dados de seleção ou empilhamento. O Workspace e os snapshots incluem os nomes na contagem. O console mostra as linhas (etapa E, abaixo) e até 32 variáveis.
+
+### Arquivos e registros (etapa C)
+
+~~~matlab
+T = readtable('ensaios.csv');                       % tipos por coluna; cabeçalho original em VariableDescriptions
+T = readtable('br.csv');                            % ; e vírgula decimal detectados
+writetable(T(:, {'Caso', 'Perda_W'}), 'ranking.csv');
+writetable(T, 'planilha.csv', 'Delimiter', ';', 'DecimalSeparator', ',');
+S = table2struct(T);  U = struct2table(S);          % um registro por linha, ida e volta
+~~~
+
+- **readtable** lê texto delimitado da pasta aberta, pelos mesmos ganchos de `readmatrix` (o tradutor lista o nome literal
+  para o host enviar o arquivo). Delimitador entre `, ; tab |` e vírgula decimal são detectados; `'Delimiter'`,
+  `'DecimalSeparator'`, `'ReadVariableNames'`, `'TreatAsMissing'` e `'FileType', 'text'` fixam. Cada coluna vira números
+  (campo vazio ou ausente vira NaN), lógicos (só quando todos os campos são true/false) ou célula de textos (vazio vira `''`).
+  Campo entre aspas é sempre texto: `"123"` fica `'123'`; `""` dentro de aspas é uma aspa.
+- **Nomes:** `'VariableNamingRule', 'modify'` (padrão) troca cada trecho inválido por `_`, põe `x` antes de um nome que não
+  começa por letra e numera repetidos; o cabeçalho original fica em `T.Properties.VariableDescriptions`. `'preserve'` só aceita
+  cabeçalhos que já são nomes válidos e únicos (o EEVL não guarda nomes arbitrários) e diz qual não é.
+- **writetable** grava números com todos os algarismos (a leitura devolve o mesmo double), NaN como campo vazio, Inf como
+  `Inf`/`-Inf`, lógicos como `true`/`false` e texto entre aspas quando ele poderia ser lido como outra coisa (delimitador, aspas,
+  número, true/false, vazio). Variável com várias colunas sai como `nome_1, nome_2...`. Estrutura, complexo e célula que não é
+  texto são recusados com o nome da variável, em vez de virar algo que não volta igual.
+- **table2struct** devolve um registro por linha num array 1×N (a orientação das estruturas do EEVL; o MATLAB dá N×1) e, com
+  `'ToScalar', true`, uma estrutura 1×1 com as variáveis inteiras. **struct2table** faz o caminho inverso: campos lógicos,
+  numéricos (escalares ou linhas de mesmo tamanho), estruturas e, no resto, célula. Numa estrutura 1×1, cada campo já é uma
+  variável; `'AsArray', true` a trata como um registro.
+
+### Varreduras e ordenação (etapa D)
+
+~~~matlab
+L = (1:10)*1e-3; C = (1:5)*100e-6; fsw = (10:10:100)*1e3;
+Casos = combinations(L, C, fsw);              % 500 linhas; fsw varia mais rápido
+Ranking = sortrows(Aptos, 'Perda_W');          % estável; [B, i] = sortrows(...) dá a ordem
+head(Ranking, 3)                               % tail(T, k); 8 linhas se k for omitido
+summary(Casos)                                 % s = summary(T) devolve uma estrutura
+~~~
+
+- **combinations** gera uma linha por configuração, com o último fator variando mais rápido. Repetições ficam, e um fator vazio
+  dá zero linhas com o esquema definido. Um fator é um vetor numérico ou lógico (linha ou coluna: os dois são N níveis), uma
+  célula vetor, um array de estruturas (um registro por nível) ou uma tabela (uma linha por nível, com as suas variáveis). Os
+  nomes vêm dos argumentos que são variáveis simples, como em `table`, senão `Var1`, `Var2`...; um nome em dois fatores é
+  recusado. O número de linhas e o custo de todas as variáveis são conferidos antes de alocar, e o erro mostra os fatores
+  (`10000×10000×100`), as linhas e o limite.
+- **sortrows** ordena tabelas, matrizes e células de textos de forma estável: por todas as variáveis (ou colunas), por nome,
+  por célula de nomes, por número (negativo = decrescente) ou por máscara, com uma direção para todas ou uma célula com uma por
+  chave. Números complexos comparam por módulo e depois ângulo, lógicos põem false antes de true e textos seguem os códigos dos
+  caracteres. NaN vai para o fim em `'ascend'` e para o começo em `'descend'`; `'MissingPlacement', 'first'`/`'last'` fixa.
+  Estrutura e célula que não é texto são recusadas com o nome da variável.
+- **summary** sem saída imprime, por variável, o tamanho, o tipo, mínimo, mediana e máximo dos números (sem os NaN, contados em
+  NumMissing), true/false dos lógicos e textos vazios. Com saída, devolve uma estrutura com um campo por variável (`s.L.Median`).
+
+### Console e Workspace (etapa E)
+
+- **Console:** `T` e `disp(T)` mostram o tamanho, os nomes sublinhados e as linhas, como o MATLAB. Números no formato atual,
+  alinhados à direita e sem fator de escala comum (cada subcoluna decide fixo ou científico); lógicos como `true`/`false`; células
+  como na exibição de células; estruturas como `1×1 struct`. Até 40 linhas aparecem todas; acima disso, as 20 primeiras e as 5
+  últimas, com a contagem das omitidas e como vê-las (`head`, `tail` ou o Workspace). Até 32 variáveis.
+- **Workspace:** o botão ⊞ no valor de uma tabela abre o visualizador (`experiments/scripts/table-view.js`, lógica pura em
+  `table-view-core.js`): tamanho, nomes, unidades (as descrições, onde `readtable` guarda o cabeçalho original) e tipos, e as
+  linhas numa grade virtual. Só a janela visível, com 8 linhas de folga, existe no DOM; a rolagem troca o texto dessas linhas. Os
+  números de cada subcoluna usam um formatador decidido uma vez com todos os valores, para o formato não mudar ao rolar.
+- **Ordenar a vista:** clicar num nome alterna crescente, decrescente e a ordem original, com as regras de `sortrows` (estável,
+  NaN no fim em crescente e no começo em decrescente); a tabela não muda, e a coluna `#` mostra a linha original. A memória extra
+  é a ordem, 4 bytes por linha; os valores são lidos no lugar.
+- **Limites:** o Workspace recebe o valor de uma tabela até 10⁶ elementos (os mesmos de `ws`; ver SCRIPT-EXECUTION.md); acima
+  disso só chega o resumo, e o visualizador mostra o esquema (até 200 variáveis) e como ver as linhas com `head(T, k)` ou
+  `T(linhas, :)`.
+- **Stop, clear e nova execução:** com o visualizador aberto, o Workspace novo (inclusive o snapshot restaurado por Stop)
+  redesenha a vista mantendo a ordenação e a rolagem; se a variável sumiu ou deixou de ser tabela, a vista avisa.
+- **Medições** (Node, `tests/script-table-view.test.mjs`, 4 variáveis numéricas): abrir 0,5 ms com 500 linhas, 4 ms com 10 mil e
+  48 ms com 1 milhão; uma janela de 40 linhas em menos de 0,4 ms; ordenar 3 ms com 10 mil e cerca de 450 ms com 1 milhão (só a
+  vista chega a esse tamanho com uma variável, pelo limite de 10⁶ elementos). Em Chrome, `scripts/lib/studio-table-view-checks.mjs`
+  (`--only-table-view`, também no CI) mede abrir, rolar, ordenar e a memória com 500, 10 mil e 240 mil linhas.
+
+### Casos, simulate, parfor e AI Connection (etapa F)
+
+- **Descritores numa tabela:** uma variável pode ser um array de descritores de `component(...)` (`combinations(Carga, fsw)`).
+  `p = table2struct(T(k, :))` devolve os parâmetros do caso k, com o descritor no seu campo, prontos para `simulate(arquivo, p)`.
+- **parfor:** a tabela de casos entra na região, só para leitura, e cada iteração lê a sua linha; ver SCRIPT-PARFOR.md, "Tabelas
+  de casos". As saídas continuam numéricas e prealocadas, e a tabela de resultados é montada fora do laço.
+- **AI Connection:** `readtable` e `writetable` usam os mesmos arquivos de `readmatrix` e `writematrix`, na pasta do projeto ou
+  nos arquivos enviados, e o resultado volta no pacote de arquivos; o catálogo (`experiments/ai-connection/tools.json`) e a
+  orientação da conexão citam as funções de tabela.
+
+### Grupos, junções e ausentes (etapa G)
+
+~~~matlab
+G = groupsummary(Resultados, 'Carga', {'mean', 'max'}, 'Perda_W');   % GroupCount, mean_Perda_W, max_Perda_W
+C = join(Ensaios, Componentes, 'Keys', 'Modelo');                    % as variáveis de Componentes, na ordem de Ensaios
+R = rmmissing(Medidas);                                              % sem as linhas com NaN ou ''
+F = fillmissing(Medidas, 'linear', 'SamplePoints', Medidas.t);       % 'EndValues' decide as pontas
+~~~
+
+- **Ausente:** NaN num número (real ou complexo) e `''` numa célula de textos; lógicos e estruturas nunca são ausentes.
+- **groupsummary:** uma linha por combinação das variáveis de grupo (números ou lógicos de uma coluna, ou textos), em ordem
+  lexicográfica estável, a 1.ª variável sendo a chave principal (a mesma comparação de `sortrows`), com `GroupCount` e uma variável `método_dado` por método (`mean`, `sum`, `min`, `max`, `range`,
+  `median`, `std`, `var`, `nnz`, `nummissing`) e variável de dados (números e lógicos; sem dados, todas as numéricas que não são
+  grupo). Os métodos ignoram os NaN; um grupo só com NaN dá NaN (0 em `sum` e `nnz`). `min`, `max` e `range` percorrem os valores em um
+  laço (grupos de milhões de linhas); `mean`, `median`, `var` e `std` não estouram sem necessidade (`mean` de `[1e308 1e308]`
+  é `1e308`, `std` de `[-1e308 1e308]` é `1.4142135623730951e308`); só a variância que não cabe no double, e a soma, dão
+  `Inf`. `var` e `std` com `Inf` dão NaN. Os nomes de saída (`GroupCount`, `método_dado`) são cortados em 63 caracteres e,
+  se repetirem, ganham `_1`, `_2`… Um valor ausente na chave forma um grupo
+  próprio, no fim; `'IncludeMissingGroups', false` o tira. Uma tabela sem linhas dá zero grupos com o esquema completo.
+- **join:** acrescenta a `A` as variáveis de `B` da linha com a mesma chave, mantendo a ordem e as repetições de `A`. Chave padrão:
+  as variáveis de mesmo nome; `'Keys'`, ou `'LeftKeys'` com `'RightKeys'`, escolhem. Cada chave de `A` precisa existir em `B`,
+  e as de `B` não se repetem; o erro mostra a chave e a linha. Chaves compostas não colidem (texto com separadores ou NUL);
+  chave ausente (NaN ou `''`) não combina com nada, nem com outra ausente (erro se estiver em `A`); texto e número não se
+  juntam. Uma variável que não é chave e existe dos dois lados ganha os
+  sufixos `_left` e `_right` (o MATLAB usa os nomes das tabelas), cortando o nome para caber em 63 caracteres e numerando se
+  o resultado já existir.
+- **rmmissing:** tira as linhas com algum ausente (num vetor, os elementos); `'MinNumMissing', n` e `'DataVariables'`. A 2.ª saída
+  marca as linhas tiradas, com a orientação do vetor (linha para vetor linha, coluna nos demais casos).
+- **fillmissing:** coluna a coluna, `'constant'` v, `'previous'`, `'next'`, `'nearest'` (empate: o seguinte) ou `'linear'` (pela
+  posição ou por `'SamplePoints'`, finito e crescente; a interpolação não estoura, e `[-1e308 NaN 1e308]` dá `0` no meio). `'EndValues'`: `'extrap'` (padrão: o método também nas pontas; `linear` prolonga a
+  reta dos dois pontos mais próximos), `'none'`, `'previous'`, `'next'` ou um número. Texto só com `'constant'` e um texto,
+  `'previous'`, `'next'` e `'nearest'`; complexo é recusado. A 2.ª saída marca o que foi preenchido.
+
+### Séries no tempo (etapa H)
+
+~~~matlab
+Med = timetable(t_med, Vo, 'VariableNames', {'Vo_med'});        % tempo em segundos na 1.ª variável, Time
+Sim = timetable(r.t, r.signals.VM, 'VariableNames', {'Vo_sim'});
+S = synchronize(Med, Sim, 'union', 'linear');                     % base comum; NaN fora dos dados
+U = retime(Cmd, Med.Time, 'previous');                            % comando discreto: retenção de ordem zero
+~~~
+
+- **timetable** é uma tabela cuja primeira variável é o tempo, em segundos (vetor real de uma coluna, finito): `timetable(t, x, y)`,
+  `'SampleRate'`, `'TimeStep'` com `'StartTime'`, `'RowTimes'`; `table2timetable`, `timetable2table` e `istimetable`. Seleção,
+  `sortrows`, troca de variável e empilhamento mantêm o tipo enquanto o tempo continua sendo a primeira variável. Diferença do
+  MATLAB: o tempo é um número, não `duration`/`datetime`, aparece em `Properties.VariableNames`, e `istable` também é verdadeiro.
+- **retime** e **synchronize** trocam a base de tempo com política declarada:
+  - método: `'fillwithmissing'` (padrão: só os instantes que existem), `'fillwithconstant'` (`'Constant'`), `'previous'`
+    (retenção de ordem zero), `'next'`, `'nearest'`, `'linear'`, ou `'mean'`, `'sum'`, `'min'`, `'max'`, `'count'` por intervalo
+    `[t(i), t(i+1))` (NaN ignorados);
+  - pontas: fora do intervalo dos dados dá NaN; `'EndValues', 'extrap'` aplica o método também fora (linear prolonga o primeiro e
+    o último segmento; previous mantém o último valor) e um número o usa;
+  - tempos repetidos: erro, que diz o instante, até que `'RepeatedTimes'` diga `'first'`, `'last'`, `'mean'` ou `'step'`. Com
+    `'step'` o instante repetido é um degrau, com o valor de antes e o de depois: a interpolação não o atravessa, e no instante vale
+    o de depois. É a forma de não interpolar através de uma descontinuidade.
+    Na agregação (`mean`, `sum`, `min`, `max`, `count`) a opção vale quando dita (`'error'` recusa; `'first'`, `'last'` e `'mean'`
+    reduzem o grupo a uma amostra); sem ela, todas as amostras contam, como em `'step'`.
+  - robustez: a interpolação usa pesos quando `yb - ya` ou a distância entre instantes estouram (`[-1e308 1e308]` dá `0` no meio),
+    e `mean`, `min`, `max` e `sum` vêm de `robust-stats.js` (sem `Math.max(...x)`, que estoura a pilha com centenas de milhares de
+    amostras).
+  - base nova: um vetor crescente, `'regular'` com `'TimeStep'` ou `'SampleRate'` (do primeiro ao último instante); um instante gerado
+    que difere de um instante dos dados por menos de `1e-9 * TimeStep` (erro de `0.1 * 3`) passa a ser o do dado, e a última amostra não se perde; em
+    `synchronize`, também `'union'` (padrão), `'intersection'`, `'first'` e `'last'`. Os tempos dos dados precisam estar em ordem
+    crescente (`sortrows(TT)`). Nomes repetidos entre timetables ganham `_1`, `_2`.
+- **Verificação** (`tests/script-timetable.test.mjs`): duas bases conhecidas (seno a 100 Hz e cosseno a 1/0,013 Hz) alinhadas com
+  erro dentro de h²/8·max|f''|; perto de um degrau marcado com `'step'` o erro é zero, e sem a marca a interpolação espalha o
+  degrau (o teste confere que o erro passa de 0,5); um comando discreto com `'previous'` sai exato.
+
+### Validação integrada e exemplos (fechamento das etapas A–H)
+
+- **Buck real:** [buck_perdas.evlm](evlm/examples/buck_perdas.evlm) troca a chave (MOSFET ou IGBT, parâmetro de modelo
+  `SwitchModel`) e a frequência; grava `Q1_Ploss`, `D1_Ploss` e `Q1_Tj`. `tests/script-table-buck.test.mjs` varre as seis
+  configurações (2 chaves × 20, 40 e 80 kHz), calcula a perda média na janela de regime `t >= 10 ms`, filtra por Tj, ordena por
+  perdas, confere `for` e `parfor` bit a bit nos dois modos e exporta/reimporta o ranking em CSV. A referência independente é a
+  fórmula fechada do buck (erro de 4 % a 7 %, atribuído à tensão de saída real, ~11,3 V, contra os 12 V ideais da referência).
+- **Exemplos do catálogo** (menu Exemplos do EEVL Scripts): `parameter-sweep` (500 configurações), `semiconductor-selection`
+  (MOSFET × IGBT com modelo médio) e `experimental-comparison` (ensaio × simulação com `timetable`, `rmmissing`, `retime` e
+  `synchronize`, dados sintéticos). `tests/script-table-examples.test.mjs` confere os três contra referências em JavaScript puro.
+- **Tempo e memória** com 500, 10 mil e 1 milhão de linhas: [validation/script-tables-performance.md](validation/script-tables-performance.md)
+  (`scripts/bench-script-tables.mjs`). Rastreabilidade das etapas: [SCRIPT-TABLES-TRACEABILITY.md](SCRIPT-TABLES-TRACEABILITY.md).
+
+## Células
+
+~~~matlab
+c = {1, 'abc'; [1 2 3], {}};   % qualquer valor em cada posição
+x = c{2, 1};                    % o conteúdo de uma posição
+c{3, 2} = 7;                    % grava; a célula cresce, com [] no meio
+d = c(:, 2);                    % outra célula
+c(1, :) = [];                   % apaga linhas
+c(2) = {'novo'};                % c(i) = {valor}
+v = {}; v{end+1} = 3;           % end vale nas chaves
+nomes = {'a'; 'bb'}; ok = strcmp(nomes, 'a');
+~~~
+
+- **Valor:** `{type: 'cell', rows, cols, items}`, com os itens coluna a coluna, como os números de uma matriz
+  (`runtime/cell-core.js`). As posições de `c(i)`, `c{i}`, `c(i) = …` e `c{i} = …` saem das mesmas regras de índice das matrizes
+  (`runtime/cell.js`). Uma célula dentro de `{…}` fica como item: não se junta. `[c, d]` e `[c; d]` juntam células; `[c, 2]` é
+  `cellConcat`.
+- **Chaves leem e gravam uma posição por vez:** `c{:}` com várias posições é `cellMultiple` (não vira lista de argumentos, como no
+  MATLAB). `c{2}(3) = v`, `s.c{1} = v` e `c{1}.a.b = v` gravam pelo mesmo caminho das estruturas. Chaves numa matriz são
+  `braceNotCell`; numa função, `braceOnFunction` na tradução.
+- **Funções:** `cell`, `iscell`, `iscellstr`, `num2cell`, `cell2mat`; `strcmp`, `strcmpi`, `strncmp` e `strncmpi` comparam texto
+  com cada posição (o resultado é lógico na forma da célula); `ismember` aceita textos numa célula; `isequal`, `size`, `numel`,
+  `isempty`, `class` e a transposta funcionam. `cellfun` fica para depois.
+- **Exibição:** uma grade com o resumo de cada posição (`{[1]}`, `{'abc'}`, `{2×3 double}`), até 50 linhas e 12 colunas.
+- **parfor:** células não entram na iteração (`parforUnsupported`).
+
 ## Arquivos
 
 | Arquivo | Conteúdo |
@@ -362,7 +597,7 @@ Resumo do que a fase 6 acrescentou ao registro, com a semântica adotada (o come
 | --- | --- | --- |
 | `unique` (`fn-arrays.js`) | `[C, ia, ic] = unique(A[, 'first' \| 'last' \| 'stable' \| 'sorted'])` | `C = A(ia)` e `A(:) = C(ic)`; ordem crescente (`'stable'`: da primeira ocorrência). `ia`, `ic` sempre colunas; `C` linha só para vetor linha, senão coluna. Cada NaN é distinto e vai para o fim; `-0 = 0`; complexos por módulo e ângulo (como `sort`); texto e lógico mantêm a classe. Vazios: `0×0 → 0×0`, `1×0 → 1×0`, os outros `0×1`. **Sem** `'rows'`, `'legacy'` nem `uniquetol` |
 | `xcorr` (`fn-signal.js`) | `[r, lags] = xcorr(x[, y][, maxlag][, modo])` | `r(m) = Σ x(n+m)·conj(y(n))` (core `xcorr`). Segundo argumento escalar é `maxlag`, vetor é `y`; `maxlag` padrão `N−1`; modos `'none'` (padrão), `'biased'`, `'unbiased'`, `'coeff'`. `r` é linha só se as entradas são linhas; `lags` é sempre linha. Só vetores (sem multicanal); complexo suportado |
-| `fftplot` (`fn-analysis.js`) | `fftplot(t, x[, opções])`, `fftplot(x, fs[, opções])`, `[f, A, dc] = fftplot(...)` | Espectro de amplitude de um lado (convenção do `dft-spectrum`: `A_0 = |F_0|/N`, `A_k = 2|F_k|/N`, corrigida pelo ganho coerente da janela). Como instrução desenha; com saídas só calcula. Tempo não uniforme (Spice, Fast Sim com eventos) é reamostrado por interpolação linear no menor passo, teto de 2^18 pontos, com aviso. Opções: `'window'` (`rect`, `hann`, `hamming`, `blackman`), `'tstart'`, `'tend'`, `'fmax'`, `'scale'` (eixo da **frequência**, `linear` ou `log`; a escala da amplitude é sempre linear, a opção dB ficou para uma etapa futura), `'detrend'` (padrão 1; `dc` é a média), `'nfft'` |
+| `fftplot` (`fn-analysis.js`) | `fftplot(t, x[, opções])`, `fftplot(x, fs[, opções])`, `[f, A, dc] = fftplot(...)` | Espectro de amplitude de um lado (convenção do `dft-spectrum`: `A_0 = |F_0|/N`, `A_k = 2|F_k|/N`, corrigida pelo ganho coerente da janela). Como instrução desenha; com saídas só calcula. Tempo não uniforme (Spice, FastSim com eventos) é reamostrado por interpolação linear no menor passo, teto de 2^18 pontos, com aviso. Opções: `'window'` (`rect`, `hann`, `hamming`, `blackman`), `'tstart'`, `'tend'`, `'fmax'`, `'scale'` (eixo da **frequência**, `linear` ou `log`; a escala da amplitude é sempre linear, a opção dB ficou para uma etapa futura), `'detrend'` (padrão 1; `dc` é a média), `'nfft'` |
 | `thd` (`fn-analysis.js`) | `[p, A, dc] = thd(t, x, f1[, N][, opções])` | Harmônicos 1 a N (padrão 10) de `f1` por soma coerente sobre períodos inteiros (sem vazamento); `p = 100·sqrt(Σ_{k=2..N} A_k²)/A_1` em **%** (diverge do `thd` do MATLAB, que dá dBc). Opções `'tstart'`, `'tend'`, `'periods'`. Como instrução, desenha barras e escreve a tabela |
 | `rms` (`fn-analysis.js`) | `rms(x)` | `sqrt(mean(abs(x).^2))`: escalar para vetor, por coluna para matriz. Sem o argumento `dim` (o tipo do resultado não pode depender de valores) |
 | `winstats` (`fn-analysis.js`) | `[rms, media, pp, xmax, xmin, xfinal] = winstats(t, x[, opções])` | Medidas integradas no tempo (trapézio exato do sinal linear por partes, vale para passo variável). Janela por `'tstart'`/`'tend'` ou por períodos inteiros (`'f'`, `'periods'`) terminando em `tend` |
@@ -502,7 +737,7 @@ Testes: `tests/script-struct.test.mjs` (os dois modos, exibição, workspace e m
 
 ## Modelos .evlm: simulate e validate (`fn-evlm.js`)
 
-Um modelo `.evlm` da pasta aberta roda no mesmo compilador, simulador e avaliador de checks da página do Fast Sim, do terminal e da AI
+Um modelo `.evlm` da pasta aberta roda no mesmo compilador, simulador e avaliador de checks da página do FastSim, do terminal e da AI
 Connection (`assets/js/evlm/run.js`). A redução de pontos da AI Connection (200 por padrão, no máximo 5000) não vale aqui: o script
 recebe todas as amostras gravadas.
 
@@ -524,10 +759,10 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
   de campo válido (`vo_` inclusive) fica como está; um que não é vira campo com `_` no lugar dos caracteres inválidos, sem tomar o
   nome de um válido (sufixo `_2`, `_3`...), e `info.signalNames` guarda o original. A base de tempo própria de um sinal fica em
   `r.time` com o mesmo nome de campo do sinal.
-- **`validate`:** `ok` é verdadeiro quando o modelo, com esses valores, não tem erro e o Fast Sim o simula; `problemas` é um array de
+- **`validate`:** `ok` é verdadeiro quando o modelo, com esses valores, não tem erro e o FastSim o simula; `problemas` é um array de
   estruturas com `where`, `severity`, `code`, `line`, `col` e `message` (1×0 quando não há). Sem saída, mostra os problemas.
 - **Onde roda:** o Worker do script só monta o pedido (lê o arquivo, converte os valores) e o resultado. A página compila e simula no
-  Worker do Fast Sim (`exec/evlm-host.js`), como a AI Connection; um Stop encerra esse Worker. O código gerado chama `rt.callAsync` e
+  Worker do FastSim (`exec/evlm-host.js`), como a AI Connection; um Stop encerra esse Worker. O código gerado chama `rt.callAsync` e
   espera a resposta (ver SCRIPT-EXECUTION.md, "Chamadas que esperam").
 - **Otimização:** a função objetivo de `fminsearch`, `fminbnd` e `fzero` pode simular; o otimizador espera cada simulação e avalia os
   mesmos pontos que com uma função comum.
@@ -544,15 +779,33 @@ disp(r.passed)                                  % [] quando o modelo não tem ch
   (inclusive por várias), nos dois modos. Guardada num campo de estrutura, ela só funciona no Run.
 - **Isolamento:** cada `simulate` começa do estado inicial do modelo: o estado `persistent` dos blocos `script` e o `static` dos blocos
   `simple_c` não passam de uma chamada para a outra (`tests/evlm-run-isolation.test.mjs`: A, B, A dão a primeira e a terceira iguais bit
-  a bit). O Worker do Fast Sim é reaproveitado entre as chamadas e o C de um `simple_c` é compilado uma vez por código.
+  a bit). O Worker do FastSim é reaproveitado entre as chamadas e o C de um `simple_c` é compilado uma vez por código.
 - **Limites:** `simulate`/`validate` são chamadas pelo nome, no script, em funções do usuário (inclusive em cadeia) e em anônimas. Por
   handle (`@simulate`) ou `feval` são erro (`asyncOnly`; `asyncHandle` na tradução do Fast Run). `ode45`, `integral`, `arrayfun` e afins
-  chamam sem esperar: uma função que simula ali é `asyncInSyncCall`, antes de qualquer simulação. Dentro de `parfor` são `parforWaits` (próxima etapa,
-  docs/evlm/PLANO.md).
+  chamam sem esperar: uma função que simula ali é `asyncInSyncCall`, antes de qualquer simulação. Dentro de `parfor` rodam no Worker da
+  própria iteração, com o mesmo resultado do `for` (docs/SCRIPT-PARFOR.md, "Simulações .evlm").
+
+- **Modelos substituíveis (`component`, `ismodel`):** `Q = component('mosfet', 'Ron', 0.05)` monta o descritor de um parâmetro de modelo
+  do .evlm (docs/evlm/PROPOSTA-MODELOS-SUBSTITUIVEIS.md): uma estrutura 1×1 de campos fixos, `evlm` (`'model/1'`), `source` (`catalog`,
+  `local` ou `file`, pela forma do primeiro argumento: `'#rl'` é um submodelo do próprio arquivo, `'rl.evlm'` ou `'rl.evlm#sub'` um
+  arquivo da pasta), `ref`, `params` e `pins`. Por ter sempre os mesmos campos, `Q(1) = component(...); Q(2) = component(...)` é um
+  array de estruturas comum. `pins.p = 'd'; Q = component('mosfet', 'pins', pins)` liga portas de nomes diferentes; `'pins'` só é
+  reservado aqui. Um valor inválido é erro no próprio `component`. O descritor vai em `simulate('m.evlm', 'SwitchModel', Q)`, por pares
+  ou por estrutura, e volta em `r.params.SwitchModel` (com `{expr}` para o que no .evlm era uma expressão), pronto para ser mandado de novo.
+  `ismodel(x)` confere o envelope; um `evlm`, `source` ou `ref` alterado à mão é recusado no pedido.
+- **Arquivos .evlm pedidos por `component('x.evlm')`:** a página lê, antes da execução, só os .evlm que o modelo, os arquivos que ele
+  pede e o próprio script pedem (`prepareRunFiles`, experiments/scripts/files-io.js), pelo caminho e não pela busca de funções: subpastas
+  (`component('Semicondutores/SiC/C3M0065100K.evlm')`), `../` enquanto o caminho fica dentro da pasta, e nomes com hífen, espaço ou iguais
+  a uma função reservada. O Worker do script refaz a pré-passagem com esses textos (`collectFiles`, assets/js/evlm/files.js), que segue
+  as regras léxicas do .evlm: uma referência num comentário ou dentro de um texto não conta, nem para os limites (32 arquivos, 8 níveis,
+  2 milhões de caracteres por arquivo). Um limite ultrapassado é um diagnóstico próprio, diferente de arquivo ausente. O resultado do
+  núcleo traz `dependencies` com o SHA-256 de cada arquivo lido.
 
 Testes: `tests/script-evlm.test.mjs` (os dois modos, igualdade com o núcleo e com a AI Connection, otimização, erros e mensagens),
+`tests/evlm-replaceable-files.test.mjs` (`component`, `ismodel`, descritores em `simulate`/`validate`, otimização sobre um parâmetro
+interno e arquivos .evlm),
 `tests/evlm-run-isolation.test.mjs` (isolamento entre execuções) e
-`tests/browser/script-exec.js` (o caminho completo pela página e pelo Worker do Fast Sim).
+`tests/browser/script-exec.js` (o caminho completo pela página e pelo Worker do FastSim).
 
 ## Erros
 
@@ -594,3 +847,7 @@ As referências de mpmath/numpy são geradas por `python3 scripts/build-numpy-re
 ### MathNotation e altura física (experimental)
 
 `set(groot, 'MathNotation', 'auto'|'none')` controla a notação automática. `figure(1, 'MathNotation', 'none', 'Height', 100)` permite definir exceções por figura; Height é em mm (10 a 1000), sem alterar a largura do preset. `latexname(A, 'none')` preserva o nome; `latexname(A, 'auto')` restaura o padrão; uma expressão LaTeX sobrescreve a notação automática. Rótulos explícitos permanecem intactos. Validação visual e integração completa com Workspace/datatips pendentes.
+
+`synchronize` trata como o mesmo instante os tempos de séries diferentes que diferem menos de 1e-9 do menor passo positivo
+(por exemplo `0.3` e `0.1*3`): a união os funde, a interseção os casa e `retime` usa o instante da base. Com passos
+genuinamente diferentes nada se funde.

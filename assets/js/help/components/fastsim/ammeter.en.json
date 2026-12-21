@@ -1,0 +1,94 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "ammeter",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Ammeter",
+  "summary": "Measures the current entering at p and leaving at n, connected in series in the branch (zero voltage drop), and delivers it as a real signal, in amperes.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal through which the positive current enters (marked by the polarity dot on the circle; on the other types, the arrow points from p to n).",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terminal through which the positive current leaves. Both terminals exist in all types.",
+      "example": "n=b"
+    },
+    {
+      "id": "i",
+      "kind": "signal (output)",
+      "var": "real scalar (width 1)",
+      "unit": "A",
+      "text": "Reading $i$, positive from p to n. In “Circle” it only appears with “Signal output” connected; “Hall sensor” always has it; “Arrow and name” has no pin (the signal is published under the name). The signal value is the current itself, in A.",
+      "example": "i=iload"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v_p - v_n = 0, \\qquad i = i_{p \\to n}",
+      "text": "The ammeter is a 0 V voltage source between p and n (a voltage branch of modified nodal analysis); the reading is the current of this branch, positive when it enters through p. It does not change circuit voltages or currents."
+    },
+    {
+      "tex": "\\bar{i}_m = \\frac{1}{T}\\int_{mT}^{(m+1)T} i\\,dt, \\qquad I_{\\mathrm{rms},m} = \\sqrt{\\frac{1}{T}\\int_{mT}^{(m+1)T} i^2\\,dt}",
+      "text": "Per-period analyses (optional): average and RMS value of the reading $i$ over the window $m$ of duration $T$ (`analysisPeriod`). The «integral» and «integral of the square» series record the two integrals without dividing by $T$. Each value is recorded at the end instant of its window; only complete windows are included."
+    },
+    {
+      "tex": "\\int_{t_k}^{t_{k+1}} i\\,dt = h\\,\\frac{a+b}{2}, \\qquad \\int_{t_k}^{t_{k+1}} i^2\\,dt = h\\,\\frac{a^2 + a b + b^2}{3}",
+      "text": "How the integrals are accumulated: between two instants accepted by the solver (separated by $h$) the reading is taken as a straight line between $a = i(t_k)$ and $b = i(t_{k+1})$; the interval is cut at the window edges. At discontinuities, both the left-hand and right-hand limits are used."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "symbolStyle": "“Type”, chosen by icon. “Circle”: circle with A; optional i output. “Arrow and name”: only an arrow over the wire and the name; with no signal pin, it publishes the reading under the name (mandatory). “Hall sensor”: oval around the wire, i pin always present and optional name; with a name, the net of pin i receives that name. All three have p and n 40 px apart from each other, so switching the type keeps the wires.",
+      "output": "“Signal output” (Circle only): connects pin i. When off, the reading is still recorded in the Workspace with the id (for example `AM1`). In the model text, a circle with output on and nothing at i is written with `output=1`.",
+      "name": {
+        "text": "“Signal name” (Arrow, mandatory; Hall, optional): the reading is recorded with this name and published as a signal net with this name, which every matching «Remote link» label receives. Name rules: starts with a letter, then letters, digits or _, up to 24 characters; cannot be an automatic node name (N001, n2) or gnd; must be unique among the diagram's signals, case-insensitive, and different from the id of any component. `v_C1` is drawn as a v with index C1.",
+        "example": "i_L1"
+      },
+      "analysisMean": "“Mean per period”: records the average of the reading in each window of duration T (`analysisPeriod`) as the series `analysis_<nome>_mean`, in A. `<nome>` is the meter's signal name (or the id, if there is no name); symbols become _ and, if the name already exists, it gets the suffix _2, _3…",
+      "analysisRms": "“RMS per period”: records the RMS value of the reading in each window as `analysis_<nome>_rms`, in A.",
+      "analysisIntegral": "“Integral per period”: records $\\int i\\,dt$ in each window as `analysis_<nome>_integral`, in A·s.",
+      "analysisIntegral2": "“Integral of the square per period”: records $\\int i^2\\,dt$ in each window as `analysis_<nome>_integral2`, in A²·s.",
+      "analysisPeriod": {
+        "text": "“Analysis period” T, in seconds: duration of each window of the analyses above. The windows start at t = 0, are consecutive and do not overlap. Accepts a number or an expression from the initialization script; must be positive and finite. Only applies when some analysis is checked.",
+        "example": "1/60"
+      }
+    },
+    "notes": [
+      "Because it is a 0 V source, the ammeter short-circuits p and n: connect it in series, never in parallel with a component or with a voltage source (in parallel with a voltage source it forms a loop of sources only, and the network becomes singular).",
+      "Compilation errors for named meters (names compared case-insensitively): two meters with the same name (voltmeters and ammeters share the same namespace); a name equal to a component's id; a label or net whose name differs from the signal only in uppercase/lowercase; the name used on a physical net label or on a net that already has another signal producer. Also an error: a named ammeter having its i pin on another net (with a named Hall, the pin's net is the one from the name; with a label of another name on the pin, it is also an error).",
+      "The inspector tip mentions «1 V por A», inherited from EEVL Spice (where the output is a voltage node). In FastSim the i output is a signal and its value is the current in A.",
+      "Per-period analyses require the “Source, PWM and clock events” option enabled in the simulation settings (otherwise compilation gives an error) and do not work in “Continuous simulation”. The engine limits the number of windows and recorded values: if the limit error appears, reduce the simulation duration or increase the period.",
+      "To measure the current entering a pin without placing an ammeter, use the Probe on a pin with the variable i (it inserts an ammeter in series without changing the diagram); resistors, inductors, etc. also have the option «measured» = i."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Load current in a block",
+      "text": "The series ammeter records `AM1` = 1.2 A and delivers the signal `ia` (same current) to a gain that computes the power $12\\,i$ = 14.4 W.",
+      "code": "V1 = vdc(p=a, n=0, V=12)\nAM1 = ammeter(p=a, n=b, i=ia)\nR1 = resistor(p=b, n=0, R=10)\nG1 = gain(u=ia, y=pot, K=12)"
+    },
+    {
+      "title": "Named arrow in an RL circuit",
+      "text": "Type “Arrow and name”: the inductor current is recorded as `iL` and reaches the gain through the net of the same name (rises up to 6 A with a time constant of 0.5 ms).",
+      "code": "V1 = vdc(p=a, n=0, V=12)\nAM1 = ammeter(p=a, n=b, name='iL', symbolStyle='arrow')\nR1 = resistor(p=b, n=c, R=2)\nL1 = inductor(p=c, n=0, L=1e-3)\nG1 = gain(u=iL, y=y, K=0.5)"
+    }
+  ],
+  "seeAlso": [
+    "voltmeter",
+    "label",
+    "probe",
+    "power_meter"
+  ],
+  "todo": []
+}

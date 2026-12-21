@@ -4,17 +4,17 @@ import {createRegistry} from '../assets/js/editor/document.js';
 import {fastsimDomain, getSpec, sumLayout, productLayout} from '../assets/js/editor/domains/fastsim.js';
 import {BLOCK_SYMBOL_STYLES} from '../assets/js/editor/block-symbols.js';
 
-test('Fast Sim gain and sum have the same graphic variants as the EEVL Spice blocks (default first, positional value stays first)', () => {
+test('FastSim gain and sum have the same graphic variants as the EEVL Spice blocks (default first, positional value stays first)', () => {
   const registry = createRegistry([fastsimDomain]);
   for (const [type, shape] of [['gain', 'gain'], ['sum', 'sum']]) {
     const d = registry.getType(type), s = d.params.symbolStyle;
-    assert.deepEqual([...s.options].sort(), [...BLOCK_SYMBOL_STYLES[shape], ...(type === 'sum' ? ['circle-sigma'] : [])].sort(), type);   // the Σ circle with one vector input is Fast Sim only
+    assert.deepEqual([...s.options].sort(), [...BLOCK_SYMBOL_STYLES[shape], ...(type === 'sum' ? ['circle-sigma'] : [])].sort(), type);   // the Σ circle with one vector input is FastSim only
     assert.equal(s.default, s.options[0]);
     assert.notEqual(Object.keys(d.params)[0], 'symbolStyle');
   }
 });
 
-test('Fast Sim sum: five layouts, the layout defines the inputs, old files get the nearest layout', () => {
+test('FastSim sum: five layouts, the layout defines the inputs, old files get the nearest layout', () => {
   const ids = (p) => getSpec('sum', p).ports.filter((q) => q.kind === 'in' || q.id.startsWith('u')).map((q) => [q.id, q.offset.x, q.offset.y]);
   assert.deepEqual(ids({signs: '+-', symbolStyle: 'circle'}), [['u1', 0, 30], ['u2', 30, 60]]);   // 60 x 60 frame, circle of diameter 30 (3 grid steps)
   assert.deepEqual(ids({signs: '+-', symbolStyle: 'circle-tb'}), [['u1', 30, 0], ['u2', 30, 60]]);
@@ -27,14 +27,14 @@ test('Fast Sim sum: five layouts, the layout defines the inputs, old files get t
   assert.equal(sumLayout({signs: '++', symbolStyle: 'box'}), 'box');
 });
 
-test('Fast Sim sum: choosing a layout sets the signs and `over`; changing them picks the layout', () => {
+test('FastSim sum: choosing a layout sets the signs and `over`; changing them picks the layout', () => {
   const d = createRegistry([fastsimDomain]).getType('sum');
   assert.deepEqual(d.derive({signs: '+-+-', over: 'ports', symbolStyle: 'circle'}, 'symbolStyle'), {set: {signs: '+-', over: 'ports'}});
   assert.deepEqual(d.derive({signs: '+-', over: 'ports', symbolStyle: 'circle-sigma'}, 'symbolStyle'), {set: {signs: '+', over: 'elements'}});
   assert.deepEqual(d.derive({signs: '+', over: 'elements', symbolStyle: 'circle'}, 'over').set?.symbolStyle, 'circle-sigma');
 });
 
-test('Fast Sim sum: from the vector form (over = elements) the inspector can go back to scalar inputs, whatever the order its fields are applied in', async () => {
+test('FastSim sum: from the vector form (over = elements) the inspector can go back to scalar inputs, whatever the order its fields are applied in', async () => {
   const {createDocument} = await import('../assets/js/editor/document.js');
   const {createCommandStack} = await import('../assets/js/editor/commands.js');
   const orders = [['signs', 'over', 'symbolStyle'], ['over', 'symbolStyle', 'signs'], ['symbolStyle', 'signs', 'over']];
@@ -49,7 +49,7 @@ test('Fast Sim sum: from the vector form (over = elements) the inspector can go 
   }
 });
 
-test('Fast Sim gain and sum: same drawing as EEVL Spice, arrowheads touch the body (mux / demux included)', async () => {
+test('FastSim gain and sum: same drawing as EEVL Spice, arrowheads touch the body (mux / demux included)', async () => {
   const {blockSymbol} = await import('../assets/js/editor/block-symbols.js');
   const view = await import('../assets/js/editor/domains/fastsim-view.js');
   const registry = createRegistry([fastsimDomain]);
@@ -96,7 +96,7 @@ test('Sistemas Lineares: os símbolos de integrator (layouts, domínios) e de tf
   assert.equal(getSpec('integrator', {layout: 'reset'}).H, 60); assert.equal(getSpec('integrator', {layout: 'normal'}).H, 40);
 });
 
-test('Fast Sim product and divide: rounded square / rectangle layouts, the layout defines the inputs, leads of one grid step', () => {
+test('FastSim product and divide: rounded square / rectangle layouts, the layout defines the inputs, leads of one grid step', () => {
   const pins = (type, p) => getSpec(type, p).ports.map((q) => [q.id, q.offset.x, q.offset.y]);
   assert.deepEqual(pins('product', {n: 2, symbolStyle: 'square'}), [['u1', 0, 30], ['u2', 30, 60], ['y', 60, 30]]);
   assert.deepEqual(pins('product', {n: 3, symbolStyle: 'square3'}), [['u1', 0, 30], ['u2', 30, 60], ['u3', 30, 0], ['y', 60, 30]]);
@@ -115,7 +115,7 @@ test('Fast Sim product and divide: rounded square / rectangle layouts, the layou
   assert.deepEqual(d.derive({n: 2, symbolStyle: 'rect'}, 'n'), {set: {symbolStyle: 'rect'}});
 });
 
-test('Fast Sim product and divide are drawn as rounded rectangles (no circle), leads end on the body, pins on the 10 px grid', async () => {
+test('FastSim product and divide are drawn as rounded rectangles (no circle), leads end on the body, pins on the 10 px grid', async () => {
   const view = await import('../assets/js/editor/domains/fastsim-view.js');
   const registry = createRegistry([fastsimDomain]);
   const fake = {createElementNS: (ns, tag) => ({tag, attrs: {}, children: [], style: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; }})};
@@ -140,7 +140,7 @@ test('Fast Sim product and divide are drawn as rounded rectangles (no circle), l
   }
 });
 
-test('Fast Sim: comparator output on the apex row; join / split leads of one grid step; pins on the 10 px grid', () => {
+test('FastSim: comparator output on the apex row; join / split leads of one grid step; pins on the 10 px grid', () => {
   const registry = createRegistry([fastsimDomain]), defaults = (t) => Object.fromEntries(Object.entries(registry.getType(t).params ?? {}).map(([k, s]) => [k, s.default]));
   const cmp = getSpec('compare', defaults('compare'));
   assert.equal(cmp.ports.find((q) => q.id === 'y').offset.y, cmp.H / 2, 'compare: output centred between a and b (the apex of the triangle), no jog');

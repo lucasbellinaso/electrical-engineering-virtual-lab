@@ -1,0 +1,65 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "vdc",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Fuente CC de tensión",
+  "summary": "Fuente de tensión constante ideal entre dos terminales: $v_p - v_n = V$, sea cual sea la corriente.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal positivo (lado del «+» en el dibujo; en el dibujo de batería, la placa larga).",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal negativo.",
+      "example": "n=0 (tierra)"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "v_p - v_n = V",
+      "text": "Restricción ideal: la corriente es la que impone el circuito. En la matriz nodal (MNA) la fuente agrega una fila con su corriente de rama."
+    },
+    {
+      "tex": "i_{p \\to n} < 0 \\;\\text{ quando a fonte entrega potência}",
+      "text": "Convención de signos del motor: la corriente de la fuente se cuenta de p a n por dentro de ella (convención de receptor). Una fuente que alimenta una carga tiene corriente medida negativa; la potencia entregada es $-V\\,i_{p \\to n}$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "V": {
+        "text": "Valor de la tensión (puede ser negativo). Número o expresión / variable del script de inicialización del modelo.",
+        "example": "Vdc/2"
+      },
+      "symbolStyle": "Dibujo: símbolo de fuente (círculo con + y −) o batería. Solo cambia el dibujo.",
+      "measure": "Medida registrada en el Workspace sin cambiar el diagrama: «v» registra la tensión $v_p - v_n$ como `V_<id>`; «i» inserta un amperímetro en serie en el terminal p y registra la corriente que atraviesa la fuente de p a n como `I_<id>`; «vi» registra ambas."
+    },
+    "notes": [
+      "Dos fuentes de tensión ideales en paralelo, o un lazo solo de fuentes de tensión y capacitores, dejan la red singular (FASTSIM_SINGULAR). Ponga una resistencia en serie o use rser en el capacitor.",
+      "Para una tensión que varía en el tiempo use la fuente CA o la fuente controlada por señal."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Fuente alimentando una carga",
+      "text": "12 V sobre 6 Ω: la medida «i» registra `I_V1` = −2 A, porque la corriente se cuenta de p a n por dentro de la fuente.",
+      "code": "V1 = vdc(p=a, n=0, V=12, measure='i')\nR1 = resistor(p=a, n=0, R=6)"
+    }
+  ],
+  "seeAlso": [
+    "idc",
+    "vsine",
+    "ground"
+  ],
+  "todo": []
+}

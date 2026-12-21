@@ -1,0 +1,87 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "heatsink",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Heat sink",
+  "summary": "Heat sink with built-in ambient air: one heat sink–ambient thermal resistance, one thermal capacitance and the air temperature, in a single one-pin block. It is a first-order RC model (not Foster or Cauer with several cells).",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "thermal",
+      "var": "thermal node (temperature)",
+      "unit": "°C",
+      "text": "Base of the heat sink, where pin j (case) of the semiconductors or a case–heat sink resistance connects. The «T» measurement reads the temperature of this node.",
+      "example": "p=hs"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "C_{th}\\,\\frac{dT_s}{dt} = P_{\\text{entra}} - \\frac{T_s - T_{amb}}{R_{th}}, \\qquad T_s(0) = T_{amb}",
+      "text": "$T_s$ is the temperature of pin p. The engine builds three elements: resistance $R_{th}$ from p to an internal node, temperature source $T_{amb}$ at that node (up to 0 °C) and capacitance $C_{th}$ from p to 0 °C, which starts at $T_{amb}$."
+    },
+    {
+      "tex": "\\tau = R_{th}\\,C_{th}, \\qquad T_s(\\infty) = T_{amb} + R_{th}\\,\\bar{P}",
+      "text": "Time constant and steady state with average power $\\bar P$. With the default values (0.1 K/W and 500 J/K), $\\tau = 50$ s: choose `tStop` and `thermalDecimation` accordingly."
+    },
+    {
+      "tex": "T_j = T_s + R_{th,jc}\\,P",
+      "text": "With a semiconductor connected through pin j: the engine creates the junction node with $R_{th,jc}$ (and $C_{th,j}$, if > 0) up to p, and injects the average loss power into it."
+    },
+    {
+      "tex": "\\dot{\\mathbf{x}} = A\\,\\mathbf{x} + B\\,\\mathbf{u}, \\qquad \\mathbf{x}_{m+1} = e^{A h_T}\\,\\mathbf{x}_m + \\left(\\int_0^{h_T} e^{A\\sigma}\\,d\\sigma\\right) B\\,\\mathbf{u}_m, \\qquad h_T = N_T\\,\\Delta t",
+      "text": "How the thermal network is solved: it is a network separate from the electrical one, built by the same code (temperature in place of voltage, power in place of current). The states $\\mathbf{x}$ are the temperatures of the thermal capacitances. The network advances only every $N_T$ electrical steps (`thermalDecimation` in the simulation settings; $\\Delta t$ is the `dt` step), with exact discretization by zero-order hold (ZOH): the inputs $\\mathbf{u}_m$ (imposed temperatures and injected powers) stay constant over the interval $h_T$."
+    },
+    {
+      "tex": "\\bar{P}_m = \\frac{E_m}{h_T} = \\frac{1}{h_T}\\int_{t_m}^{t_m + h_T} p_{\\text{perdas}}(t)\\,dt",
+      "text": "Coupling with the semiconductor losses (IGBT, MOSFET and diode with thermal): the conduction and switching energy $E_m$ is accumulated at each electrical step and enters the thermal network as the average power of the interval, injected at the junction node."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Rth": {
+        "text": "Heat sink–ambient thermal resistance, in K/W; must be greater than zero. Taken from the heat sink datasheet (for the ventilation used).",
+        "example": "0.4"
+      },
+      "Cth": {
+        "text": "Heat capacity of the heat sink, in J/K ($m\\,c_p$ of the metal); must be greater than zero. Sets how slowly it heats up.",
+        "example": "200"
+      },
+      "Tamb": {
+        "text": "Ambient air temperature, in °C. Also the initial temperature of the heat sink.",
+        "example": "40"
+      },
+      "measure": "Measurement recorded in the Workspace without changing the diagram: «T» inserts a synthetic temperature meter at pin p and records the temperature of that node (in °C) as `T_<id>`. Empty: nothing is recorded."
+    },
+    "notes": [
+      "For a model with several time constants, assemble the ladder with Thermal resistances and Thermal capacitances: since the Thermal capacitance always connects to 0 °C, the direct form is Cauer (capacitances from each node to the reference). The Foster form (capacitances in parallel with each resistance, between two nodes) cannot be drawn directly.",
+      "The ambient air is inside the block: do not connect an Ambient temperature to the same pin (gives «singular network») and no Thermal reference is needed.",
+      "Several semiconductors can share the same heat sink by connecting all pins j to the same pin p.",
+      "Choice of `thermalDecimation`: the engine suggests in the log the largest $N_T$ with $N_T\\,\\Delta t \\le \\tau_{min}/20$ ($\\tau_{min}$ = smallest time constant of the thermal network). With «automatic decimation» enabled this value is adopted. Between two updates, the temperatures and flows seen by the blocks stay fixed (steps of duration $h_T$).",
+      "Temperature dependence: the junction temperature $T_j$ read from the thermal network only updates the electrical parameters of the semiconductors (Ron, Vf, energies) at thermal steps, with a delay of one thermal step, and quantized in steps of 1 %."
+    ]
+  },
+  "examples": [
+    {
+      "title": "MOSFET conducting on a heat sink",
+      "text": "12 V across 1 Ω with the MOSFET always on (Ron = 20 mΩ): $I \\approx 11{,}76$ A and losses $I^2 R_{on} \\approx 2{,}77$ W. At steady state, $T_s \\approx 40 + 2 \\cdot 2{,}77 = 45{,}5$ °C and $T_j \\approx 48{,}3$ °C ($\\tau = 20$ s; simulate 100 s with `dt` = 0.1 ms and `thermalDecimation` = 1000). Records `T_HS1`, `MQ1.Ploss` and `MQ1.Tj`.",
+      "code": "V1 = vdc(p=a, n=0, V=12)\nR1 = resistor(p=a, n=d, R=1)\nK1 = constant(y=g, value=1)\nMQ1 = mosfet(d=d, s=0, g=g, j=hs, Ron=0.02, Rth_jc=1, measureP=1, measureTj=1)\nHS1 = heatsink(p=hs, Rth=2, Cth=10, Tamb=40, measure='T')"
+    },
+    {
+      "title": "Heat source and flow meter",
+      "text": "50 W pass through 0.5 K/W to the heat sink (0.4 K/W, 200 J/K, 40 °C): $\\tau = 80$ s, the heat sink goes to 60 °C and the junction to 85 °C; `HFM1` records the 50 W entering the heat sink.",
+      "code": "K1 = constant(y=pw, value=50)\nHQ1 = heat_source(p=j, n=0, u=pw, gain=1)\nRT1 = thermal_resistor(p=j, n=c, R=0.5)\nHFM1 = heat_meter(p=c, n=hs, q=qflow)\nHS1 = heatsink(p=hs, Rth=0.4, Cth=200, Tamb=40, measure='T')\nTS1 = temp_sensor(p=j, T=tj)"
+    }
+  ],
+  "seeAlso": [
+    "thermal_resistor",
+    "thermal_capacitor",
+    "ambient",
+    "igbt",
+    "mosfet",
+    "diode"
+  ],
+  "todo": []
+}

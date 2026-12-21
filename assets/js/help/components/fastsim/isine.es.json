@@ -1,0 +1,210 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "isine",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Fuente de corriente CA",
+  "summary": "Fuente sinusoidal de corriente. El menú «Tipo» elige el número de fases (1, 2 o 3) y si la amplitud, la frecuencia y la fase son propiedades fijas o provienen de señales externas (versiones controladas).",
+  "selector": {
+    "kind": "family",
+    "key": "phases",
+    "note": "Menú «Tipo» del inspector; cambiarlo convierte el componente y mantiene los cables (pin a pin, en orden)."
+  },
+  "ports": [
+    {
+      "id": "p",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal de donde sale la flecha (versiones monofásicas): la corriente $i$ atraviesa la fuente de p a n.",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal al que apunta la flecha: la corriente sale de la fuente por n y entra en el circuito externo.",
+      "example": "n=0"
+    },
+    {
+      "id": "a, b, c",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal de donde sale la flecha de cada fase en las versiones bifásicas (a, b) y trifásicas (a, b, c).",
+      "example": "a=A, b=B, c=C"
+    },
+    {
+      "id": "an, bn, cn",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Retorno de cada fase. Las fuentes de las fases son independientes (no hay neutro interno): conecte an, bn y cn juntos para tener un neutro común.",
+      "example": "an=0, bn=0, cn=0"
+    },
+    {
+      "id": "amp",
+      "kind": "señal (entrada)",
+      "var": "escalar real",
+      "unit": "A",
+      "text": "Solo en las versiones controladas: amplitud de pico (Ipk) de cada fase, leída en cada paso. Sin cable, vale la propiedad Ipk.",
+      "example": "amp=iamp (ex.: 0 a 10)"
+    },
+    {
+      "id": "f",
+      "kind": "señal (entrada)",
+      "var": "escalar real",
+      "unit": "Hz",
+      "text": "Solo en las versiones controladas: frecuencia, integrada en el ángulo (la onda continúa sin salto cuando cambia f). Sin cable, vale la propiedad f.",
+      "example": "f=freq (ex.: 50 a 60)"
+    },
+    {
+      "id": "ph",
+      "kind": "señal (entrada)",
+      "var": "escalar real",
+      "unit": "°",
+      "text": "Solo en las versiones controladas: fase en grados, sumada al ángulo (común a las fases). Sin cable, vale la propiedad phase.",
+      "example": "ph=theta (ex.: −30 a 30)"
+    }
+  ],
+  "variations": {
+    "1": {
+      "type": "isine",
+      "label": "Monofásica",
+      "summary": "Una fuente sinusoidal de corriente; la corriente atraviesa la fuente de p a n.",
+      "params": {
+        "measure": "Medida registrada en el Workspace (solo en la versión monofásica): «v» registra $v_p - v_n$ como `V_<id>`; «i» inserta un amperímetro en serie en el terminal p y registra la corriente que atraviesa la fuente de p a n como `I_<id>`; «vi» registra ambas."
+      },
+      "examples": [
+        {
+          "title": "Corriente sinusoidal en una resistencia",
+          "text": "1 A de pico, 60 Hz, entrando en el nodo a (p a tierra, n en a): la resistencia de 10 Ω tiene 10 V de pico en fase con la corriente.",
+          "code": "I1 = isine(p=0, n=a, Ipk=1, f=60, measure='i')\nR1 = resistor(p=a, n=0, R=10, measure='v')"
+        }
+      ],
+      "notes": []
+    },
+    "2": {
+      "type": "isine2p",
+      "label": "Bifásica",
+      "summary": "Dos fuentes independientes (a–an y b–bn); la fase b atrasa shift grados respecto a la fase a.",
+      "params": {
+        "shift": "Desfase de la segunda fase respecto a la primera: 90° (componentes α y β), 120° o 180°."
+      },
+      "notes": []
+    },
+    "3": {
+      "type": "isine3p",
+      "label": "Trifásica",
+      "summary": "Tres fuentes independientes (a–an, b–bn, c–cn), desfasadas 0°, −120° y +120°. Ipk es el pico de cada fuente, es decir, el pico fase-neutro cuando an, bn y cn están conectados juntos.",
+      "params": {},
+      "examples": [
+        {
+          "title": "Corrientes trifásicas en estrella",
+          "text": "Tres corrientes de 2 A de pico inyectadas en una carga resistiva en estrella puesta a tierra.",
+          "code": "IS = isine3p(a=0, an=A, b=0, bn=B, c=0, cn=C, Ipk=2, f=60)\nRA = resistor(p=A, n=0, R=5, measure='v')\nRB = resistor(p=B, n=0, R=5)\nRC = resistor(p=C, n=0, R=5)"
+        }
+      ],
+      "notes": [
+        "Como cada fase es una fuente de corriente ideal, conectar las tres fuentes en serie con inductores, o dejar una fase sin camino, produce una red singular o un nodo sin referencia."
+      ]
+    },
+    "1c": {
+      "type": "isinec",
+      "label": "Monofásica, control externo",
+      "summary": "Igual que la versión monofásica, con entradas de señal para amplitud (amp), frecuencia (f) y fase (ph).",
+      "params": {},
+      "equations": [
+        {
+          "tex": "\\theta_{k+1} = \\big(\\theta_k + 2\\pi f_k\\,\\Delta t\\big) \\bmod 2\\pi, \\qquad \\theta_0 = 0",
+          "text": "Versiones controladas: un bloque interno integra la frecuencia del pin f (o de la propiedad f) en cada paso. Por eso la onda es continua cuando cambia la frecuencia; la nueva frecuencia entra en el ángulo solo en el paso siguiente."
+        },
+        {
+          "tex": "i_m(t_k) = I_{off} + A_k\\,\\sin\\!\\big(\\theta_k + \\varphi_k - m\\,\\delta\\big), \\qquad \\varphi_k = \\frac{\\pi}{180}\\,\\text{ph}_k",
+          "text": "$A_k$ proviene del pin amp (o de Ipk), $\\text{ph}_k$ del pin ph en grados (o de phase) y $I_{off}$ de la propiedad offset. $m$ y $\\delta$ como en las versiones fijas (una, dos o tres fases). Como toda fuente comandada por señal, el valor calculado en el paso $k$ se aplica a la red durante el paso y aparece registrado un paso después."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Salto de frecuencia sin salto de onda",
+          "text": "Amplitud fija de 10 A por el pin amp y frecuencia que pasa de 50 Hz a 60 Hz en 50 ms; ph sin cable usa phase = 0.",
+          "code": "A1 = constant(y=amp, value=10)\nF1 = step(y=fr, t0=0.05, before=50, after=60)\nI1 = isinec(p=0, n=a, amp=amp, f=fr, Ipk=1)\nR1 = resistor(p=a, n=0, R=10, measure='v')"
+        }
+      ],
+      "notes": [
+        "No tiene startTime ni beforeStart: el ángulo comienza en 0 en el instante 0.",
+        "Los pines aceptan solo señales escalares (ancho 1).",
+        "No tiene la opción de medida (measure)."
+      ]
+    },
+    "2c": {
+      "type": "isine2pc",
+      "label": "Bifásica, control externo",
+      "summary": "Bifásica con entradas de señal; amplitud, frecuencia y fase son comunes a ambas fases y la fase b atrasa shift grados. Mismas ecuaciones que la monofásica controlada, con $m = 0, 1$ y $\\delta$ = shift.",
+      "params": {
+        "shift": "Desfase de la segunda fase: 90°, 120° o 180°."
+      },
+      "notes": []
+    },
+    "3c": {
+      "type": "isine3pc",
+      "label": "Trifásica, control externo",
+      "summary": "Trifásica con entradas de señal comunes a las tres fases (la fase del pin ph se suma a las tres). Mismas ecuaciones que la monofásica controlada, con $m = 0, 1, 2$ y $\\delta = 120°$.",
+      "params": {},
+      "notes": []
+    }
+  },
+  "common": {
+    "params": {
+      "Ipk": {
+        "text": "Amplitud de pico de la corriente de cada fase (no es el valor eficaz). En las versiones controladas, vale mientras el pin amp esté sin cable.",
+        "example": "1"
+      },
+      "f": {
+        "text": "Frecuencia en Hz. En las versiones controladas, vale mientras el pin f esté sin cable.",
+        "example": "60"
+      },
+      "phase": {
+        "text": "Fase inicial en grados (de la fase a). En las versiones controladas, vale mientras el pin ph esté sin cable.",
+        "example": "-30"
+      },
+      "offset": {
+        "text": "Valor constante sumado a la sinusoide (nivel CC), en A. En las versiones controladas es siempre esta propiedad (no hay pin).",
+        "example": "0"
+      },
+      "startTime": {
+        "text": "Instante de inicio de la sinusoide, finito y ≥ 0. Solo en las versiones de valor fijo. Sin eventos de conmutación, alínelo a la rejilla de dt para que el salto no caiga dentro de un paso.",
+        "example": "0.01"
+      },
+      "beforeStart": "Lo que entrega la fuente antes de startTime (solo en las versiones de valor fijo): el valor inicial de la sinusoide (offset + amplitud·sen φ, sin salto al inicio) o solo el offset (puede haber salto al inicio)."
+    },
+    "equations": [
+      {
+        "tex": "i(t) = \\begin{cases} I_{pk}\\,\\sin\\varphi + I_{off}, & t < t_s,\\ \\text{beforeStart} = \\text{initial} \\\\ I_{off}, & t < t_s,\\ \\text{beforeStart} = \\text{offset} \\\\ I_{pk}\\,\\sin\\!\\big(2\\pi f\\,(t - t_s) + \\varphi\\big) + I_{off}, & t \\ge t_s \\end{cases}",
+        "text": "Versiones de valor fijo (1, 2 y 3 fases). $I_{pk}$ = Ipk, $f$ = f (Hz), $\\varphi$ = phase convertida de grados a radianes, $I_{off}$ = offset, $t_s$ = startTime. $i$ atraviesa la fuente de p a n. Antes del inicio la fuente permanece en el valor inicial de la sinusoide o solo en el offset."
+      },
+      {
+        "tex": "i_m(t) = I_{pk}\\,\\sin\\!\\big(2\\pi f\\,(t - t_s) + \\varphi - m\\,\\delta\\big) + I_{off}, \\qquad m = 0, 1, 2 \\;\\; (a, b, c)",
+        "text": "Fases de las versiones de 2 y 3 fases: la fase b atrasa $\\delta$ respecto a la fase a y la fase c atrasa $2\\delta$. Dos fases: $\\delta$ = shift (90°, 120° o 180°). Tres fases: $\\delta = 120°$, es decir, a, b, c en secuencia positiva (0°, −120°, +120°). Mismo startTime y beforeStart para todas."
+      },
+      {
+        "tex": "u_k = i\\!\\left(t_k + \\tfrac{\\Delta t}{2}\\right), \\qquad i_{\\text{gravada}}(t_{k+1}) = i(t_{k+1})",
+        "text": "Cómo usa el motor la fuente: dentro de cada paso la red avanza con la corriente constante (ZOH) igual al valor en el punto medio del paso, lo que reduce el error de fase; la salida registrada al final del paso usa el valor exacto en ese instante. Con eventos de conmutación activos (switchingEvents), el paso también se divide en startTime."
+      }
+    ],
+    "notes": [
+      "Una fuente de corriente ideal no proporciona referencia de potencial y no puede colocarse en serie con inductores ni con otra fuente de corriente (red singular).",
+      "Las fuentes de 2 y 3 fases no tienen la opción de medida (measure)."
+    ]
+  },
+  "seeAlso": [
+    "vsine",
+    "idc",
+    "transformer3ph"
+  ],
+  "todo": [
+    "Confirmar el instante exacto en que la versión controlada aplica la señal con el acoplamiento predictivo activado (el código usa el promedio de la señal en el paso en este modo)."
+  ]
+}
