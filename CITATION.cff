@@ -1,9 +1,9 @@
 # Registro de software da plataforma EEVL (GitHub "Cite this repository" e Zenodo).
 # Aplicativos com registro próprio e a autoria de cada aplicativo: ver CITATION.md.
-# Quando o DOI do Zenodo for criado, acrescente "doi:" e "identifiers:" aqui e "doi" em data/citation.json.
 cff-version: 1.2.0
 message: "Se usar o EEVL, cite-o como abaixo. Se usou só um aplicativo, cite também os autores dele (CITATION.md)."
 type: software
+doi: "10.5281/zenodo.25506639"
 title: "EEVL – Electrical Engineering Virtual Lab"
 abstract: "The Electrical Engineering Virtual Lab (EEVL) is an open collection of browser-based tools for teaching and learning electrical engineering. Students and instructors can model circuits and dynamic systems, design controllers, and analyze signals. FastSim supports switched power converters and multidomain models. EEVL Scripts provides a MATLAB/Octave-inspired language for numerical experiments and visualization. Simulations run locally in the browser."
 authors:
