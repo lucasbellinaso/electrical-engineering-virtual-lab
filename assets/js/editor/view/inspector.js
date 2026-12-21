@@ -902,6 +902,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (f.group) { if (rawOf(f) !== f.shown) gvals[name] = r.value; continue; }   // only what was typed (or linked) counts: the others keep their exact stored value
       if (r.value !== comp.params[name]) changes.push([name, r.value]);
     }
+    if (typeof d.finalize === 'function' && !bad) for (const [n, v] of Object.entries(d.finalize(comp.params, Object.fromEntries(changes)) ?? {})) if (v !== comp.params[n]) changes.push([n, v]);
     if (exprCfg && !bad) { const w = exprCfg.write(nextExprs); if (w !== (comp.params[exprCfg.param] ?? '')) changes.push([exprCfg.param, w]); }
     // coupled group: the fields of the equivalent transformer become the L and k of each inductor
     const gsets = [];

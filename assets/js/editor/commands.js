@@ -3,6 +3,7 @@
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
   normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs} from './document.js?v=1.1.183';
+import {SEP_REGION_TYPE} from './regions.js?v=1.1.183';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.183';
 
 export const DEFAULT_LIMIT = 500;
@@ -18,6 +19,15 @@ function idList(state, ids, what = 'componente') {
     set.add(id);
   }
   return set;
+}
+/** Região SEP: um componente removido deixa de constar em `members` (a associação é por id, e um id ausente seria um membro inexistente). */
+function pruneRegionMembers(components, gone) {
+  return components.map((c) => {
+    if (c.type !== SEP_REGION_TYPE) return c;
+    let list; try { list = JSON.parse(c.params.members ?? '[]'); } catch { return c; }
+    const kept = list.filter((m) => !gone.has(m));
+    return kept.length === list.length ? c : {...c, params: {...c.params, members: JSON.stringify(kept)}};
+  });
 }
 const sameVerts = (a, b) => a.length === b.length && a.every((p, i) => samePoint(p, b[i]));
 const intOr = (v, what) => { if (!isInt(v)) fail('invalid-point', `${what} deve ser inteiro (grade).`); return v; };
@@ -418,7 +428,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       return run('remover componente', (s) => {
         const set = idList(s, ids);
         const gone = s.wires.filter((w) => set.has(w.from.componentId) || set.has(w.to.componentId));
-        const next = {...s, components: s.components.filter((c) => !set.has(c.id)), wires: s.wires.filter((w) => !gone.includes(w))};
+        const next = {...s, components: pruneRegionMembers(s.components.filter((c) => !set.has(c.id)), set), wires: s.wires.filter((w) => !gone.includes(w))};
         return {state: tidyJunctions(next, junctionsOf(gone)), result: [...set]};
       });
     },

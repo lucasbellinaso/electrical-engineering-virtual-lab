@@ -14,6 +14,7 @@ function artworkPoints(params) {
 /** Local artwork handles; endpoint tools keep both endpoints independently editable. */
 export function artworkHandles(component, bbox) {
   const p = component.params;
+  if (component.type === 'sep_region') return [['nw', 0, 0], ['n', .5, 0], ['ne', 1, 0], ['e', 1, .5], ['se', 1, 1], ['s', .5, 1], ['sw', 0, 1], ['w', 0, .5]].map(([handle, u, v]) => ({handle, x: bbox.w * u, y: bbox.h * v}));   // Região SEP: a alça redimensiona o retângulo (region-interaction.js)
   if (p.kind === 'line' || p.kind === 'arrow') return (readDrawingPoints(p.points) ?? []).filter((_, i, a) => i === 0 || i === a.length - 1).map((point, i) => ({...point, handle: `point-${i}`}));
   if (component.type === 'note' || p.text !== undefined) return [{x: 0, y: bbox.h / 2, handle: 'w'}, {x: p.width || bbox.w, y: bbox.h / 2, handle: 'e'}];
   const pts = artworkPoints(p);

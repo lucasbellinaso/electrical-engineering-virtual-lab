@@ -89,3 +89,10 @@ export function regionMessage(d, lang = 'pt-BR') {
   const text = table[d.code] ?? REGION_MESSAGES['pt-BR'][d.code] ?? d.code;
   return text.replace(/\{(\w+)\}/g, (m, k) => (d[k] !== undefined ? String(Array.isArray(d[k]) ? d[k].join(', ') : d[k]) : m));
 }
+
+/** Termos curtos do cabeçalho da região (modo e representação), por idioma. Siglas e nomes de grandezas não mudam. */
+export const REGION_TERMS = Object.freeze({
+  'pt-BR': {mode: {emt: 'EMT', steady: 'Fasorial estacionário', rms: 'Fasorial RMS'}, representation: {single: 'monofásico', positive: 'seq. positiva', abc: 'ABC', '012': '012'}},
+  en: {mode: {emt: 'EMT', steady: 'Steady-state phasor', rms: 'RMS phasor'}, representation: {single: 'single-phase', positive: 'positive seq.', abc: 'ABC', '012': '012'}},
+  es: {mode: {emt: 'EMT', steady: 'Fasorial estacionario', rms: 'Fasorial RMS'}, representation: {single: 'monofásico', positive: 'sec. positiva', abc: 'ABC', '012': '012'}},
+});

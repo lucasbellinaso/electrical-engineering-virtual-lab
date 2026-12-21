@@ -1,0 +1,48 @@
+// Interação da Região SEP no Canvas: o que o editor genérico precisa saber da região sem conhecer o domínio. Funções sobre o documento e a pilha de
+// comandos (nada de DOM): membros que acompanham a região, nesting proibido, associação ao inserir e redimensionamento pela alça.
+import {EditorError} from '../document.js?v=1.1.183';
+import {SEP_REGION_TYPE, resizeRegion, resolveDropTarget, checkTransfer, validateRegionSet, assignMembers} from '../regions.js?v=1.1.183';
+import {regionsOfState, componentFromRegion} from '../region-component.js?v=1.1.183';
+import {regionMessage} from '../region-messages.js?v=1.1.183';
+
+const langOf = () => globalThis.document?.documentElement?.lang || 'pt-BR';
+export const isRegion = (c) => c?.type === SEP_REGION_TYPE;
+
+export function createRegionTools(doc, stack) {
+  const regions = () => regionsOfState(doc.state).regions;
+  /** `ids` mais os membros de cada região entre eles: mover a região desloca seus membros (redimensionar não). */
+  function withMembers(ids) {
+    const out = new Set(ids);
+    for (const r of regions()) if (out.has(r.id)) for (const m of r.members) if (doc.getComponent(m)) out.add(m);
+    return [...out];
+  }
+  /** Lança `EditorError` (a pilha desfaz a transação) quando o conjunto de regiões deixou de ser válido: região dentro de outra. */
+  function assertNoNesting() {
+    const bad = validateRegionSet(regions()).find((d) => d.code === 'region-nested');
+    if (bad) throw new EditorError('region-nested', regionMessage(bad, langOf()), bad);
+  }
+  /**
+   * Associa o componente recém-inserido à região sob `point`, se houver destino único e compatível. Devolve
+   * `{region, reason}`: região associada (ou null) e o motivo de não ter associado (`ambiguous`, ou o código de incompatibilidade).
+   */
+  function assignOnInsert(s, id, point) {
+    const c = doc.getComponent(id);
+    if (!c || isRegion(c)) return {region: null};
+    const list = regions(), target = resolveDropTarget(list, point);
+    if (target.status === 'none') return {region: null};
+    if (target.status === 'ambiguous') return {region: null, reason: 'ambiguous'};
+    const region = list.find((r) => r.id === target.id), t = checkTransfer([{id, type: c.type}], region);
+    if (!t.ok) return {region: null, reason: t.issues[0].code};
+    const next = assignMembers(list, [id], region.id).regions.find((r) => r.id === region.id);
+    s.setParam(region.id, 'members', JSON.stringify(next.members));
+    return {region: region.id};
+  }
+  /** Redimensiona pela alça a partir da região `start` (o estado ao começar o gesto): move a posição se a borda é a oeste ou norte; os membros ficam. */
+  function applyResize(id, start, handle, dx, dy) {
+    const {region} = resizeRegion(start, handle, dx, dy), cur = doc.getComponent(id), c = componentFromRegion(region);
+    const mx = c.position.x - cur.position.x, my = c.position.y - cur.position.y;
+    if (mx || my) stack.moveComponents([id], mx, my);
+    for (const k of ['width', 'height']) if (doc.getComponent(id).params[k] !== c.params[k]) stack.setParam(id, k, c.params[k]);
+  }
+  return {regions, withMembers, assertNoNesting, assignOnInsert, applyResize};
+}

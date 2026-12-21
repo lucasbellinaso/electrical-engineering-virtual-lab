@@ -22,6 +22,7 @@ import {gainDisplayArea, subDisplayArea, sizedSubSpec, subDisplayMaxWidth, GAIN_
 import {parseComplexVector} from '../../fastsim/tf-layouts.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
+import {renderSepRegion} from '../view/region-view.js?v=1.1.183';
 
 /** Control pins of the AC sources (amplitude, frequency, phase) on the bottom edge `y`. */
 /** Rotational shaft inside a symbol: thick gray line with a dark core (as the mechanical wires). */
@@ -582,6 +583,7 @@ function subSymbol(component, baseSpec, doc) {
 export function fastsimSymbolRenderer(component, {document: doc = document} = {}) {
   if (component.type === 'drawing') return renderCanvasDrawing(mk(doc, 'g'), component, doc);
   if (component.type === 'note') return renderCanvasNote(mk(doc, 'g'), component, doc);
+  if (component.type === 'sep_region') return renderSepRegion(mk(doc, 'g'), component, doc);
   const sub = getSubSpec(component.type);
   if (sub) return subSymbol(component, sub, doc);
   const spec = getSpec(component.type, component.params);

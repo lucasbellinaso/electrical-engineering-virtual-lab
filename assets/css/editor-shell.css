@@ -521,3 +521,12 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-frow .eevl-directory-action:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .eev-segmented{display:inline-flex;flex:1;min-width:0;border:1px solid var(--blue);border-radius:6px;overflow:hidden}.eev-seg-opt{flex:1 1 0;min-width:0;min-height:30px;padding:3px 10px;border:0;border-left:1px solid var(--blue);background:var(--paper);color:var(--blue);font:inherit;font-size:12.5px;cursor:pointer;line-height:1.2;overflow-wrap:anywhere}.eev-seg-opt:first-child{border-left:0}.eev-seg-opt:hover{background:var(--blue-soft)}.eev-seg-opt[aria-checked=true]{background:var(--blue);color:#fff;font-weight:600}.eev-seg-opt:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
 @media(max-width:900px){.eev-seg-opt{min-height:44px;font-size:15px}}
+
+/* Região SEP (assets/js/editor/view/region-view.js): moldura tracejada, tom leve de fundo e cabeçalho; só o cabeçalho e a borda recebem cliques */
+.eev-region-tint{fill:var(--blue);fill-opacity:.05}
+.eev-region-frame{stroke:var(--blue);stroke-width:1.5;opacity:.75}
+.eev-region-head{fill:var(--blue);fill-opacity:.14;stroke:var(--blue);stroke-width:1.5;stroke-opacity:.75}
+.eev-region-title,.eev-region-summary{fill:var(--ink);font-family:inherit;pointer-events:none;user-select:none}
+.eev-region-summary{opacity:.8}
+.eev-comp[data-region].eev-selected .eev-region-frame{stroke-width:2.5;opacity:1}
+.eev-comp[data-region].eev-active .eev-region-frame{stroke-width:2.5;opacity:1;stroke-dasharray:none}

@@ -66,3 +66,12 @@ lista e variantes à família, sem alterar o contrato da região.
 - **Validador:** E121 e E106 (`validate.js`), com mensagens pt-BR, en e es de `assets/js/editor/region-messages.js`, reutilizadas pela interface.
 - **Compatibilidade:** os exemplos do FastSim abrem e salvam sem mudança de texto; uma região não altera a netlist. Um arquivo com região em uma versão
   anterior do aplicativo é recusado por tipo desconhecido; os arquivos antigos abrem normalmente aqui.
+
+## Etapa A3: a região no Canvas do FastSim
+
+- **Paleta:** categoria permanente "Sistemas Elétricos de Potência (SEP)" com o item Região SEP (insere com um clique; tamanho padrão 480×320, mesma grade de 10).
+- **Desenho** (`view/region-view.js`): retângulo tingido atrás dos componentes, quadro tracejado, cabeçalho com `id` (e rótulo, se houver) e resumo do modo (`REGION_TERMS`, pt-BR/en/es). Só o cabeçalho e a borda selecionam (`regionFrameHit`); o interior continua livre para os componentes.
+- **Associação explícita:** um componente inserido sobre uma região única e compatível entra em `members`; sobre sobreposição ambígua ou fora de região, não. Remover o componente o retira de `members` (desfazer restaura os dois).
+- **Mover e redimensionar:** mover a região leva seus membros; redimensionar (8 alças) não transfere membros. Região dentro de outra é recusada e desfeita; sobreposição parcial vale.
+- **Propriedades:** `derive`/`finalize`/`check` do descritor trocam o modo escolhendo representação e análise válidas, guardam as do modo deixado em `extra` e validam f_nom e S_base.
+- **Teste de navegador:** `node scripts/check-sep-region-browser.mjs --shots=<pasta>`.

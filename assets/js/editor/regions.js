@@ -123,6 +123,17 @@ export function regionsAt(regions, p) {
 export const HEADER_HEIGHT = 30;
 export const headerRect = (region) => ({x: region.rect.x, y: region.rect.y, w: region.rect.w, h: Math.min(HEADER_HEIGHT, region.rect.h)});
 
+/**
+ * A região só reage ao clique no cabeçalho ou na borda (faixa de `tol` ao redor do contorno); o interior é fundo comum do Canvas.
+ * `rect` em coordenadas do documento.
+ */
+export function regionFrameHit(rect, p, tol = GRID) {
+  if (p.x < rect.x - tol || p.x > rect.x + rect.w + tol || p.y < rect.y - tol || p.y > rect.y + rect.h + tol) return false;
+  if (p.y <= rect.y + Math.min(HEADER_HEIGHT, rect.h)) return true;
+  const inner = {x: rect.x + tol, y: rect.y + tol, w: rect.w - 2 * tol, h: rect.h - 2 * tol};
+  return !(inner.w > 0 && inner.h > 0 && containsPoint(inner, p));
+}
+
 export const HANDLES = Object.freeze(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']);
 /** Redimensiona pela alça, em coordenadas da grade. Mover a borda NÃO transfere componentes: `members` é preservado. */
 export function resizeRegion(region, handle, dx, dy) {
