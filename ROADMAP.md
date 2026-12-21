@@ -201,7 +201,7 @@ Capacidades pretendidas, sem ordem de entrega:
 - **Ferramentas de autoria:** visualização de slides (miniaturas e organizador), **ferramenta
   Inserir simulador** (integral ou parte, nível de interação, sessão), **recorte** de imagens,
   figuras e quadros por retângulo e por forma geométrica (não destrutivo) e **temas** em camadas
-  (padrão da pessoa e do professor); ver o [plano, seção 9.1](docs/EEVL-LECTURE-PLAN.md#91-ferramentas-essenciais-de-autoria).
+  (padrão da pessoa e do professor); ver o [plano, seção 9.1](docs/EEVL-LECTURE-PLAN.md#91-ferramentas-essenciais-de-autoria-proposta).
 - **Aplicativos incorporados:** incorporação integral ou parcial de EEVL Spice, FastSim, EEVL
   Scripts, SISO Design, laboratórios de componentes semicondutores e demais miniaplicativos,
   atuais e futuros; mostrar somente o circuito, o gráfico, o workspace, o código ou os controles
@@ -229,6 +229,7 @@ workspace e resposta temporal; aula de eletrônica com laboratório interativo d
 aula de sistemas elétricos de potência com diagrama unifilar e simulação de estabilidade
 transitória na própria apresentação.
 
+A [investigação técnica](docs/EEVL-LECTURE-RESEARCH.md) reúne os testes e a comparação de ferramentas.
 O [plano de implementação](docs/EEVL-LECTURE-PLAN.md) adota um **motor próprio de
 apresentação** em HTML, CSS e JavaScript. L0 verifica quais funções do Canvas existente
 podem servir ao editor de slides. L2 reutiliza essas funções e L3 valida navegação,
