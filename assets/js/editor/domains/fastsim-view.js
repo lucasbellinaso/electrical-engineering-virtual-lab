@@ -273,7 +273,7 @@ const DRAW = {
   // PV generator: a rectangle (the module) with a triangle on top (the sun's roof); terminals on the sides, `+` on the pin p. With inputs (G, T) two pins leave the bottom edge.
   // constant-power load / generator (DC): circle with P and an arrow beside it: toward the component = load (absorbs), away from it = generator (delivers)
   cpl_dc: ({path, add, text, p}) => {
-    add('circle', {...dot([20, 40], 18)}); path('M20 0V22M20 58V80');
+    path('M2 40a18 18 0 1 0 36 0a18 18 0 1 0 -36 0M20 0V22M20 58V80');   // the circle as a path: the picker's miniature fills every <circle>
     text('P', 20, 40, 14); text('=', 20, 52, 10);
     path(p.pdir === 'gen' ? 'M35 18V4M32 8L35 4L38 8' : 'M35 4V18M32 14L35 18L38 14');
   },

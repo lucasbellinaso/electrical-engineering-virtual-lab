@@ -126,7 +126,7 @@ test('descritor: pinos por forma e caixas, campos condicionais e categoria machi
   assert.deepEqual(ids({ pqmode: 'qonly', extP: true, extQ: true }), ['a', 'b', 'c', 'theta', 'Q']);
   assert.deepEqual(cplAc3Inputs({ pqmode: 'pf', extFP: true }), ['theta', 'FP']);
   const s = getSpec('cpl_ac3', {});
-  assert.equal(s.cat, 'machines'); assert.equal(getSpec('cpl_ac3_core', {}).cat, 'variant');
+  assert.equal(s.cat, 'variant'); assert.equal(getSpec('cpl_ac3_core', {}).cat, 'variant');
   assert.deepEqual(s.params.Q.when, { pqmode: ['pq', 'qonly'], extQ: [false] });
   assert.ok(getSpec('cpl_ac3', {}).ports.filter((q) => q.id === 'theta').every((q) => q.offset.x === 0), 'theta à esquerda');
 });

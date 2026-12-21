@@ -887,8 +887,8 @@
    }
   },
   "cpl_ac1": {
-   "category": "machines",
-   "palette": true,
+   "category": null,
+   "palette": false,
    "prefix": "CP",
    "name": {
     "pt-BR": "Carga/gerador de potência constante (CA monofásico)",
@@ -1447,8 +1447,8 @@
    }
   },
   "cpl_ac3": {
-   "category": "machines",
-   "palette": true,
+   "category": null,
+   "palette": false,
    "prefix": "CP",
    "name": {
     "pt-BR": "Carga/gerador de potência constante (CA trifásico)",
@@ -1953,9 +1953,9 @@
    "palette": true,
    "prefix": "CP",
    "name": {
-    "pt-BR": "Carga/gerador de potência constante (CC)",
-    "en": "Constant-power load/generator (DC)",
-    "es": "Carga/generador de potencia constante (CC)"
+    "pt-BR": "Carga/gerador de potência constante",
+    "en": "Constant-power load/generator",
+    "es": "Carga/generador de potencia constante"
    },
    "primary": "P",
    "ports": [

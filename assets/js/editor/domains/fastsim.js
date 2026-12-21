@@ -413,6 +413,10 @@ const pvParams = () => ({pvModel: {type: 'enum', options: ['desoto', 'iec'], def
 const PV_PORTS = [port('e', 'p', 20, 0), port('e', 'n', 20, 80)];
 def('pv_generator', {prefix: 'PV', variants: PV_SOURCE, cat: 'machines', W: 40, H: 80, ports: PV_PORTS, params: {...pvParams(), G: num('1000', 'W/m²'), T: num('25', '°C')}});
 def('pv_generatorc', {prefix: 'PV', variants: PV_SOURCE, cat: 'variant', W: 40, H: 80, ports: [...PV_PORTS, port('in', 'G', 0, 40), port('in', 'T', 0, 60)], params: pvParams()});
+// Constant-power load / generator: one palette item (drawn as the DC one); DC, single-phase AC and three-phase AC are picked by icon in the properties. The wires follow the
+// pin with the same role: the terminals in order (p / a, n / an / b, c) and the signal pins by their own id (P, theta...). Each kind keeps its own type, so saved files need no migration.
+const CPL_ROLE = {p: 'e1', a: 'e1', n: 'e2', an: 'e2', b: 'e2', c: 'e3'};
+const CPL = {...family('kind', [['dc', 'cpl_dc', 'variant.cpl.dc'], ['ac1', 'cpl_ac1', 'variant.cpl.ac1'], ['ac3', 'cpl_ac3', 'variant.cpl.ac3']]), role: (id) => CPL_ROLE[id] ?? id};
 // Constant-power load / generator, DC (docs/FASTSIM-PLANO-MELHORIAS.md, Item 3): vertical, `p` on top and `n` below; `pdir` = load (absorbs) | gen (delivers), P and Imax are magnitudes;
 // with `extP` the power comes from the signal pin `P` (left, W, any sign: a negative value reverses the configured direction) and the field `P` is disabled.
 function cplDcLayout(p) {
@@ -430,7 +434,7 @@ function cplDcLayout(p) {
     startup: {type: 'enum', options: ['cc', 'soft'], default: 'cc', since: true, when: {pdir: ['gen']}},
   };
   const first = cplDcLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
-  def('cpl_dc', {prefix: 'CP', cat: 'machines', layout: cplDcLayout, W: first.W, H: first.H, ports: first.ports, params, val: ['P', 'W']});
+  def('cpl_dc', {prefix: 'CP', variants: CPL, cat: 'machines', layout: cplDcLayout, W: first.W, H: first.H, ports: first.ports, params, val: ['P', 'W']});
 }
 // Constant-power load / generator, three-phase three-wire AC (Item 3): terminals a, b, c on the right; signal inputs on the left, from the top: `theta` (rad, external and
 // always required: any synchronization algorithm), then `P`, `Q` or `FP` when their "external control" boxes are on and the reference form uses them. `pqmode` = pq | pf | ponly | qonly.
@@ -459,7 +463,7 @@ const CPL_AC3_PARAMS = {
 };
 {
   const first = cplAc3Layout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));
-  def('cpl_ac3', {prefix: 'CP', cat: 'machines', layout: cplAc3Layout, W: first.W, H: first.H, ports: first.ports, params: CPL_AC3_PARAMS, val: ['pqmode', '']});
+  def('cpl_ac3', {prefix: 'CP', variants: CPL, cat: 'variant', layout: cplAc3Layout, W: first.W, H: first.H, ports: first.ports, params: CPL_AC3_PARAMS, val: ['pqmode', '']});
   const coreLayout = (p) => {
     const ins = ['vab', 'vbc', ...cplAc3Inputs(p)];
     return {W: 80, H: Math.max(100, 20 + 20 * ins.length), ports: [...ins.map((id, k) => port('in', id, 0, 20 + 20 * k)), ...['iab', 'ibc', 'ica'].map((id, k) => port('out', id, 80, 20 + 20 * k))]};
@@ -484,7 +488,7 @@ const CPL_AC1_PARAMS = {
 };
 {
   const defaults = Object.fromEntries(Object.entries(CPL_AC1_PARAMS).map(([k, v]) => [k, v.default])), first = cplAc1Layout(defaults);
-  def('cpl_ac1', {prefix: 'CP', cat: 'machines', layout: cplAc1Layout, W: first.W, H: first.H, ports: first.ports, params: CPL_AC1_PARAMS, val: ['pqmode', '']});
+  def('cpl_ac1', {prefix: 'CP', variants: CPL, cat: 'variant', layout: cplAc1Layout, W: first.W, H: first.H, ports: first.ports, params: CPL_AC1_PARAMS, val: ['pqmode', '']});
   const coreLayout = (p) => {
     const ins = ['v', ...cplAc1Inputs(p)];
     return {W: 80, H: Math.max(100, 20 + 20 * ins.length), ports: [...ins.map((id, k) => port('in', id, 0, 20 + 20 * k)), port('out', 'i', 80, 20)]};

@@ -37,7 +37,7 @@ test('descritor: pinos por amplitude, frequência e forma; campos condicionais; 
   assert.deepEqual(ids({ ampsrc: 'nominal', extF: true }), ['a', 'an', 'theta'], 'f só existe com a amplitude interna');
   assert.deepEqual(cplAc1Inputs({ ampsrc: 'ext', extF: true, pqmode: 'pf', extFP: true }), ['theta', 'amp', 'FP']);
   const s = getSpec('cpl_ac1', {});
-  assert.equal(s.cat, 'machines'); assert.equal(getSpec('cpl_ac1_core', {}).cat, 'variant');
+  assert.equal(s.cat, 'variant'); assert.equal(s.variants.options.map((o) => o.type).join(), 'cpl_dc,cpl_ac1,cpl_ac3'); assert.equal(getSpec('cpl_ac1_core', {}).cat, 'variant');
   assert.deepEqual(s.params.Vnom.when, { ampsrc: ['nominal'] }); assert.deepEqual(s.params.extF.when, { ampsrc: ['internal'] });
 });
 
