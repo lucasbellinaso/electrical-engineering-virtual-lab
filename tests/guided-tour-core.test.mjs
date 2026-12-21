@@ -98,13 +98,13 @@ test('resolveStepIndex and clampIndex', () => {
 });
 
 test('validateSteps: accepts a good list and names each problem', () => {
-  const ok = [{ id: 'welcome' }, { id: 'palette', view: 'parts', target: '#x', advanceOn: 'component:added', phone: { view: 'diagram', target: ['#a', '#b'] } }, { id: 'fn', target: () => null, before() {}, doIt() {} }];
+  const ok = [{ id: 'welcome' }, { id: 'palette', view: 'parts', target: '#x', advanceOn: 'component:added', phone: { view: 'diagram', target: ['#a', '#b'] } }, { id: 'fn', target: () => null, before() {}, doIt() {}, extra() {} }];
   assert.deepEqual(validateSteps(ok), []);
   const bad = validateSteps([
     { id: 'a' }, { id: 'a' }, { id: 'Bad Id' }, { id: 'v', view: 'nowhere' }, { id: 'e', advanceOn: 'nothing' },
-    { id: 't', target: '' }, { id: 't2', target: [] }, { id: 'b', before: 1 }, { id: 'd', doIt: 'x' }, { id: 'p', phone: { view: 'x' } },
+    { id: 't', target: '' }, { id: 't2', target: [] }, { id: 'b', before: 1 }, { id: 'd', doIt: 'x' }, { id: 'x', extra: 1 }, { id: 'p', phone: { view: 'x' } },
   ]);
-  for (const m of ['id repetido', 'id inválido', 'view desconhecida «nowhere»', 'advanceOn desconhecido', 'target inválido', 'before deve ser função', 'doIt deve ser função', 'phone.view']) {
+  for (const m of ['id repetido', 'id inválido', 'view desconhecida «nowhere»', 'advanceOn desconhecido', 'target inválido', 'before deve ser função', 'doIt deve ser função', 'extra deve ser função', 'phone.view']) {
     assert.ok(bad.some((e) => e.includes(m)), m);
   }
   assert.deepEqual(validateSteps([]), ['a lista de passos está vazia']);

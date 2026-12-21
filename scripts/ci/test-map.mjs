@@ -60,7 +60,7 @@ export const MODULES = Object.freeze({
 export const BROWSER = Object.freeze({
   canvas: {
     pages: ['experiments/circuit-editor/index.html', 'experiments/fast-sim/index.html'],
-    scripts: ['scripts/check-circuit-editor-browser.mjs', 'scripts/check-canvas-parity-browser.mjs', 'scripts/check-guided-tour-browser.mjs'],
+    scripts: ['scripts/check-circuit-editor-browser.mjs', 'scripts/check-canvas-parity-browser.mjs', 'scripts/check-guided-tour-browser.mjs', 'scripts/check-fastsim-tour-browser.mjs'],
     paths: ['assets/css/'],
   },
   scripts: {

@@ -1,0 +1,221 @@
+// Real-browser check of the FastSim «Comece por aqui» tutorial (experiments/fast-sim/tour/): invitation, own tab with the RC model, every step
+// shows its target (halo over it, popover inside the window and off the target), «Fazer por mim» builds the circuit and runs it, the result matches
+// the analytic RC response, pause/resume, URL entry, and no console errors or CSP violations.
+// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-tour-browser.mjs [--shots=<dir>]
+import assert from 'node:assert/strict';
+import {launchPage, sleep} from './lib/browser-page.mjs';
+
+const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
+const page = await launchPage({shots});
+const {ev, wait, size, shot, runtimeErrors} = page;
+const T = 'window.__fastSimTest';
+const APP = '/experiments/fast-sim/index.html';
+try {
+  const open = async (query = '', hash = '', {clear = true} = {}) => {
+    await page.navigate(`${APP}${query}${hash}`);
+    await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'fastsim ready');
+    assert.equal(await ev(`document.documentElement.dataset.error||''`), '', 'app boots');
+    await ev(`localStorage.setItem('eevl-language','pt-BR');true`);
+    if (clear) await ev(`localStorage.removeItem('eevl-fastsim-tour-v1');true`);
+  };
+  const rect = (sel) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}})()`);
+  const state = () => ev(`(()=>{const q=s=>document.querySelector(s);const pop=q('.gt-pop');if(!pop)return null;const p=pop.getBoundingClientRect(),h=q('.gt-halo');
+    return {pop:{l:p.left,t:p.top,r:p.right,b:p.bottom},haloHidden:h.hidden,halo:h.hidden?null:(r=>({l:r.left,t:r.top,r:r.right,b:r.bottom}))(h.getBoundingClientRect()),
+    title:q('.gt-title').textContent,count:q('.gt-count').textContent,kind:q('.gt-note').dataset.kind,side:pop.dataset.side,vw:innerWidth,vh:innerHeight}})()`);
+  const overlap = (a, c) => a.l < c.r - 1 && c.l < a.r - 1 && a.t < c.b - 1 && c.t < a.b - 1;
+  const step = () => ev(`document.querySelector('.gt-count').textContent`);
+  const stepId = () => ev(`(JSON.parse(localStorage.getItem('eevl-fastsim-tour-v1')||'{}')).step||''`);
+  const next = async () => { const before = await step(); await ev(`document.querySelector('.gt-next').click();true`); await wait(async () => (await step()) !== before || !(await ev(`!!document.querySelector('.gt-root')`)), 'next step'); await sleep(200); };
+
+  await size(1366, 800);
+
+  // 1) invitation: discreet banner on the first visit, dismissed for good; the menu entry is always there
+  await open();
+  assert.equal(await ev(`document.querySelector('#tour-banner').hidden`), false, 'banner on the first visit');
+  assert.equal(await ev(`document.querySelector('#tour-banner').getAttribute('role')`), 'region');
+  assert.equal(await ev(`document.activeElement===document.querySelector('#tour-banner-go')`), false, 'focus is not taken');
+  await shot('banner');
+  await ev(`document.querySelector('#tour-banner-no').click();true`);
+  assert.equal(JSON.parse(await ev(`localStorage.getItem('eevl-fastsim-tour-v1')`)).status, 'seen');
+  await open('', '', {clear: false});
+  assert.equal(await ev(`document.querySelector('#tour-banner').hidden`), true, 'dismissed: no banner again');
+  await open('?test=1');
+  assert.equal(await ev(`document.querySelector('#tour-banner').hidden`), true, 'no banner under ?test=1');
+  assert.equal(await ev(`typeof document.querySelector('#menu-tour')`), 'object');
+  console.log('PASS  invitation: banner on the first visit, dismissed for good, never while testing');
+
+  // 2) start from the menu: own tab with the RC model (build path: the R1-C1 wire and the probe are missing)
+  await open('?test=1');
+  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens');
+  await sleep(400);
+  assert.equal(await ev(`${T}.projectTabs.activeName`), 'Tutorial', 'own tab');
+  assert.deepEqual(await ev(`${T}.doc.state.components.map(c=>c.id).sort()`), ['C1', 'GND1', 'GND2', 'R1', 'V1']);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 3, 'build path: one wire missing');
+  assert.equal(await ev(`(${T}.model.probes||[]).length`), 0, 'build path: no probe yet');
+  assert.equal(await ev(`document.querySelector('.gt-title').textContent`), 'Bem-vindo ao FastSim');
+  assert.equal(await ev(`document.querySelectorAll('.gt-paths input').length`), 2, 'path chooser');
+  await shot('welcome');
+  console.log('PASS  menu opens the tutorial in its own tab with the RC model');
+
+  // 3) every step: target visible (no «not visible» notice), halo over it, popover inside the window and off it
+  const seen = [];
+  for (let guard = 0; guard < 40; guard++) {
+    const s = await state();
+    if (!s) break;
+    const id = await stepId();
+    seen.push(id);
+    assert.ok(s.pop.l >= 0 && s.pop.t >= 0 && s.pop.r <= s.vw + 0.5 && s.pop.b <= s.vh + 0.5, `${id}: popover inside the window ${JSON.stringify(s.pop)}`);
+    if (!['welcome', 'end'].includes(id)) {
+      assert.notEqual(s.kind, 'hidden', `${id}: target is visible`);
+      assert.equal(s.haloHidden, false, `${id}: halo shown`);
+      const halo = s.halo;
+      assert.ok(halo.r - halo.l > 8 && halo.b - halo.t > 8, `${id}: halo has size`);
+      assert.ok(!overlap(s.pop, halo), `${id}: popover off the target ${JSON.stringify([s.pop, halo])}`);
+    }
+    await shot(`step-${String(seen.length).padStart(2, '0')}-${id}`);
+    if (id === 'end') break;
+    await next();
+  }
+  assert.deepEqual(seen, ['welcome', 'layout-left', 'layout-center', 'layout-right', 'layout-console', 'toolbar', 'palette', 'variants', 'wiring', 'probe', 'simtype', 'init', 'run', 'workspace', 'figures', 'post', 'runs', 'files', 'help', 'end']);
+  console.log(`PASS  ${seen.length} steps: target visible, halo over it, popover inside the window and off the target`);
+
+  // 4) «Fazer por mim» builds the missing wire and the probe, configures nothing by itself, runs init, the simulation, plots, runs post and saves the run
+  const popClickable = () => ev(`(()=>{const n=document.querySelector('.gt-next').getBoundingClientRect();const e=document.elementFromPoint(n.left+n.width/2,n.top+n.height/2);return !!e&&e.closest('.gt-pop')!==null})()`);
+  const waitNote = (kind, label) => wait(() => ev(`document.querySelector('.gt-note')?.dataset.kind===${JSON.stringify(kind)}`), label);
+  await open('?test=1', '#tour=wiring');
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens at #tour=wiring');
+  await sleep(300);
+  assert.equal(await stepId(), 'wiring');
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 3);
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'wire done');
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4, 'wire R1.n - C1.p added');
+  await ev(`${T}.stack.undo();true`);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 3, 'one undo entry reverts it');
+  await ev(`${T}.stack.redo();true`);
+  await next();
+  assert.equal(await stepId(), 'probe');
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'probe done');
+  assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), ['vc']);
+  await next();
+  assert.equal(await stepId(), 'simtype');
+  assert.equal(await ev(`document.querySelector('#sim-dialog').open`), true, 'dialog opened by the step');
+  assert.equal(await ev(`document.querySelector('.gt-root').parentNode.id`), 'sim-dialog', 'overlay lives inside the modal dialog');
+  assert.ok(await popClickable(), 'popover is clickable above the modal dialog');
+  await shot('simtype-in-dialog');
+  await next();
+  assert.equal(await ev(`document.querySelector('#sim-dialog').open`), false, 'dialog closed when leaving the step');
+  assert.equal(await ev(`document.querySelector('.gt-root').parentNode===document.body`), true);
+  assert.equal(await stepId(), 'init');
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'init script ran');
+  await next();
+  assert.equal(await stepId(), 'run');
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'simulation finished');
+  const vc = await ev(`(()=>{const r=window.__fastSimLastResult;const k=r.t.length-1;return {t:r.t[k],v:r.signals.vc[k],n:r.t.length}})()`);
+  const exact = 5 * (1 - Math.exp(-vc.t / 1e-3));
+  assert.ok(Math.abs(vc.v - exact) < 1e-6, `vc(${vc.t}) = ${vc.v}, analytic ${exact}`);
+  await next(); // workspace
+  assert.equal(await stepId(), 'workspace');
+  assert.ok(await ev(`[...document.querySelectorAll('#ws-table tbody tr')].some(r=>r.textContent.includes('vc'))`), 'vc listed in the workspace');
+  await next(); // figures
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'figure created');
+  await next(); // post
+  assert.equal(await stepId(), 'post');
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'post script ran');
+  assert.match(await ev(`document.querySelector('#panel-console').textContent`), /reaches 63\.2% of Vdc at 1\.000 ms \(RC = 1\.000 ms\)/, 'post measured tau = RC');
+  await next(); // runs
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'run saved');
+  console.log('PASS  «Fazer por mim»: wire (one undo entry), probe, dialog step, init, run (matches the analytic RC response), figure, post (tau = RC), save run');
+
+  // 5) pause keeps the step; the banner offers to continue; the URL entry and the menu resume there; closing the tab pauses
+  await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
+  assert.equal(await ev(`!!document.querySelector('.gt-root')`), false);
+  assert.deepEqual(await ev(`(r=>[r.status,r.step])(JSON.parse(localStorage.getItem('eevl-fastsim-tour-v1')))`), ['paused', 'runs']);
+  await open('', '', {clear: false});
+  assert.equal(await ev(`document.querySelector('#tour-banner').hidden`), false, 'resume banner');
+  assert.equal(await ev(`document.querySelector('#tour-banner-go').textContent`), 'Continuar');
+  await ev(`document.querySelector('#tour-banner-go').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed');
+  assert.equal(await stepId(), 'runs', 'resumes at the saved step');
+  await ev(`document.querySelector('.gt-x')?.click();true`);
+  console.log('PASS  pause keeps the step; the banner and the menu resume there');
+
+  // 5b) resuming in the same page goes back to the tutorial tab: the student's work and the undo history are not reloaded over
+  await open('?test=1', '#tour=wiring');
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens at #tour=wiring');
+  await sleep(300);
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'wire done');
+  const depth = await ev(`${T}.stack.undoDepth`);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+  await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
+  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed in the same page');
+  await sleep(400);
+  assert.equal(await stepId(), 'wiring', 'resumes at the saved step');
+  assert.equal(await ev(`${T}.projectTabs.count`), 1, 'no second tutorial tab');
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4, 'the student\'s wire survives the resume');
+  assert.equal(await ev(`${T}.stack.undoDepth`), depth, 'the undo history survives the resume');
+  // and once more
+  await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
+  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed again');
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+  console.log('PASS  resuming goes back to the tutorial tab: the work and the undo history are kept');
+
+  // 5c) the path chosen in the first step is the one stored, so a resume does not load the incomplete circuit
+  await open('?test=1');
+  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens');
+  await sleep(300);
+  await ev(`document.querySelector('.gt-paths input[value=view]').click();true`);
+  await wait(() => ev(`${T}.doc.state.wires.length===4`), 'the view model is loaded');
+  await next();
+  assert.deepEqual(await ev(`(r=>[r.status,r.path])(JSON.parse(localStorage.getItem('eevl-fastsim-tour-v1')))`), ['paused', 'view'], 'the record keeps the path chosen in the app');
+  await ev(`document.querySelector('.gt-pop').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`);
+  assert.equal(await ev(`JSON.parse(localStorage.getItem('eevl-fastsim-tour-v1')).path`), 'view');
+  await open('?test=1', '', {clear: false});
+  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'resumed after a reload');
+  await sleep(300);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4, 'the resume loads the complete circuit');
+  console.log('PASS  the chosen path is stored and a resume loads that circuit');
+
+  // 5d) «Fazer por mim» puts the wire and the probe in one undo step (the probe lives in the model, outside the document history)
+  await open('?test=1', '#tour=run');
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens at #tour=run');
+  await sleep(300);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 3);
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'simulation finished');
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+  assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), ['vc']);
+  await ev(`${T}.stack.undo();true`);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 3, 'undo takes the wire back');
+  assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), [], 'undo takes the probe back with it');
+  await ev(`${T}.stack.redo();true`);
+  assert.equal(await ev(`${T}.doc.state.wires.length`), 4);
+  assert.deepEqual(await ev(`${T}.model.probes.map(p=>p.name)`), ['vc'], 'redo puts the probe back');
+  console.log('PASS  undo and redo of the completed circuit carry the probe');
+
+  // 6) the tour never touches the user's own tab: a project with content stays as it was, the tutorial opens beside it
+  await open('?test=1');
+  await ev(`${T}.openExample('rl-pi');true`);
+  await wait(() => ev(`${T}.doc.state.components.length>0`), 'example open');
+  await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop') && ${T}.projectTabs.activeName==='Tutorial'`), 'tour in its own tab');
+  assert.equal(await ev(`${T}.projectTabs.count`), 2, 'the example tab is still there');
+  console.log('PASS  the tutorial opens in a new tab and leaves the open project alone');
+
+  assert.deepEqual(runtimeErrors, [], `no console errors or CSP violations:\n${runtimeErrors.join('\n')}`);
+  console.log('PASS  no console errors');
+} finally {
+  await page.close();
+}
