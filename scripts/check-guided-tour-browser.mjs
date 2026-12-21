@@ -116,6 +116,19 @@ try {
   await ev(`document.querySelector('.gt-doit').click();true`);
   await wait(() => ev(`window.__did===1 && document.querySelector('.gt-note').dataset.kind==='done'`), 'do it for me');
   await ev(`__emit('component:added');true`);
+  // regression: a slow «Fazer por mim» that finishes after the student moved on must not mark the next step as done
+  await ev(`window.__hold=true;__tour.goTo('two');true`);
+  await wait(() => ev(`__tour.stepId==='two' && document.querySelector('.gt-note').dataset.kind===''`), 'step two fresh');
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await wait(() => ev(`typeof window.__release==='function'`), 'slow action started');
+  await ev(`document.querySelector('.gt-next').click();true`);
+  await wait(() => ev(`__tour.stepId==='three'`), 'moved on during the action');
+  await ev(`window.__release();window.__hold=false;true`);
+  await sleep(300);
+  assert.equal(await ev(`document.querySelector('.gt-note').dataset.kind`), 'hidden', 'the slow action did not mark step three done (it only shows its own notice)');
+  assert.notEqual(await ev(`document.querySelector('.gt-note').dataset.kind`), 'done');
+  await ev(`__tour.goTo('two');true`);
+  await wait(() => ev(`__tour.stepId==='two'`), 'back to two');
   await ev(`document.querySelector('.gt-prev').click();true`);
   await wait(() => ev(`__tour.stepId==='one'`), 'back');
   await ev(`document.querySelector('.gt-next').click();true`);

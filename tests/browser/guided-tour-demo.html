@@ -34,7 +34,7 @@ const adapter = {
 };
 const steps = [
   { id: 'one', target: '#btn-a', advanceOn: 'click' },
-  { id: 'two', target: ['#btn-a', '#btn-b'], advanceOn: 'component:added', doIt: () => { window.__did = (window.__did || 0) + 1; } },
+  { id: 'two', target: ['#btn-a', '#btn-b'], advanceOn: 'component:added', doIt: async () => { window.__did = (window.__did || 0) + 1; if (window.__hold) await new Promise((r) => { window.__release = r; }); } },
   { id: 'three', target: '#btn-hidden' },
   { id: 'four', target: () => document.getElementById('panel-d'), prefer: 'left' },
   { id: 'five' },

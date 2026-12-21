@@ -260,9 +260,12 @@ export function createTour(o) {
     ui.root.classList.toggle('gt-phone', !!adapter.isPhone?.());
   }
   async function doItForMe() {
-    const step = steps[index];
+    const step = steps[index], token = seq;
     if (typeof step.doIt !== 'function') return;
-    try { await step.doIt(ctx); markDone(); } catch (e) { log('«fazer por mim» falhou', step.id, e); }
+    try { await step.doIt(ctx); } catch (e) { log('«fazer por mim» falhou', step.id, e); return; }
+    // Se o usuário avançou (ou o passo foi refeito) enquanto a ação rodava, o resultado não pertence ao passo que está na tela.
+    if (token !== seq || destroyed || !open) return;
+    markDone();
     // O alvo pode ter mudado de lugar depois da ação.
     targets = resolveRaw(step); schedule();
   }
