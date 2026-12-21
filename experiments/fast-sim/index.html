@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="../../assets/css/page-loading.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/editor-shell.css?v=1.1.183">
+<link rel="stylesheet" href="../../assets/css/guided-tour.css?v=1.1.183">
 <link rel="stylesheet" href="fast-sim.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/presenter/host.css?v=1.1.87">
 <link rel="stylesheet" href="../../assets/css/drawing-properties.css?v=1.1.183">
@@ -30,6 +31,7 @@
   <div class="ce-menu" id="ce-menu">
     <button type="button" class="ce-btn ce-icon-btn ce-menu-btn" id="ce-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="ce-menu-pop" data-m="moreMenu" data-icon="more"></button>
     <div class="ce-menu-pop" id="ce-menu-pop" role="menu" data-m-aria="moreMenu">
+      <button type="button" class="ce-btn" id="menu-tour" role="menuitem" data-m="tour.menu">Comece por aqui</button>
       <button type="button" class="ce-btn ce-menu-run" id="menu-run-op" role="menuitem" data-m="menuRun">Executar simulação</button>
     </div>
   </div>
@@ -106,6 +108,11 @@
       <progress id="run-progress" class="fs-progress" max="100" value="0" hidden></progress>
     </div>
     <div id="doc-tabs"></div>
+    <div class="fs-tour-banner" id="tour-banner" role="region" aria-live="polite" data-m-aria="tour.menu" hidden>
+      <span id="tour-banner-text"></span>
+      <button type="button" class="ce-btn" id="tour-banner-go"></button>
+      <button type="button" class="ce-btn" id="tour-banner-no"></button>
+    </div>
     <nav id="crumb" class="fs-crumb" data-m-aria="sub.breadcrumb" aria-label="Submodel path" hidden></nav>
     <div id="canvas" class="ce-canvas"></div>
     <div class="ce-propbar" id="propbar" hidden>
@@ -348,6 +355,7 @@
 <link rel="modulepreload" href="../../assets/js/ui/folder-actions.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/folder-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/folder-search.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/guided-tour-core.js?v=1.1.138">
 <link rel="modulepreload" href="../../assets/js/ui/icons.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/int-stepper.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/palette-categories.js?v=1.1.183">

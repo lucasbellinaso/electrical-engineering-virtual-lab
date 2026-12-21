@@ -180,3 +180,8 @@
 .eev-inherit-hint.eev-inherit-error{color:#ba3535}[data-theme=dark] .eev-inherit-hint.eev-inherit-error{color:#ff9a9a}
 .ce-insp-win .eev-field>.eev-inherit-hint{grid-column:2;margin:0}
 @media(max-width:900px){.ce-insp-win .eev-field>.eev-inherit-hint{grid-column:1}}
+
+/* Convite do tutorial «Comece por aqui» (faixa discreta, não modal; ver docs/GUIDED-TOUR.md). */
+.fs-tour-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:6px;background:var(--blue-soft);font-size:12px}
+.fs-tour-banner[hidden]{display:none}
+.fs-tour-banner span{flex:1 1 auto}
