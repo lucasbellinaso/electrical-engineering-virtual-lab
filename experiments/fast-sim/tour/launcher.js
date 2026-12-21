@@ -63,7 +63,7 @@ export async function openFastSimTour(host, {stepId, path = 'build'} = {}) {
   const onTab = (e) => { if (e.detail === 'tab:changed' && tour.isOpen && !host.isTourTab()) tour.pause(); };
   document.addEventListener('fastsim:tour-event', onTab);
   current = tour;
-  const ok = await adapter.loadTutorial(path);
+  const ok = await adapter.openTutorial(path);
   if (!ok) { tour.destroy(); adapter.dispose(); current = null; return null; }
   await tour.start({stepId, path});
   return tour;

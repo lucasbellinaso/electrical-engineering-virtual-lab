@@ -66,6 +66,17 @@ try {
   await sleep(300);
   assert.equal(await ev(`document.querySelector('.gt-note').dataset.kind`), 'hidden', 'the slow action did not mark step three done (it only shows its own notice)');
   assert.notEqual(await ev(`document.querySelector('.gt-note').dataset.kind`), 'done');
+  // regression: a «Fazer por mim» that reports no result (false: timeout, error) is not a success
+  await ev(`window.__fail=true;__tour.goTo('two');true`);
+  await wait(() => ev(`__tour.stepId==='two' && document.querySelector('.gt-note').dataset.kind===''`), 'step two fresh again');
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await wait(() => ev(`document.querySelector('.gt-note').dataset.kind==='failed'`), 'failed action is reported');
+  await ev(`window.__fail=false;true`);
+  // regression: the path the app switched to after opening is the one stored (not the one received at start)
+  await ev(`window.__path='view';document.querySelector('.gt-next').click();true`);
+  await wait(() => ev(`__tour.stepId==='three'`), 'next after the path change');
+  await wait(() => ev(`JSON.parse(localStorage.getItem('eevl-demo-tour')).path==='view'`), 'record keeps the path chosen in the app');
+  await ev(`window.__path=undefined;true`);
   await ev(`__tour.goTo('two');true`);
   await wait(() => ev(`__tour.stepId==='two'`), 'back to two');
   await ev(`document.querySelector('.gt-prev').click();true`);
