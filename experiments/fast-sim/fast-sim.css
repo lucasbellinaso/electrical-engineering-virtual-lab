@@ -185,3 +185,12 @@
 .fs-tour-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:6px;background:var(--blue-soft);font-size:12px}
 .fs-tour-banner[hidden]{display:none}
 .fs-tour-banner span{flex:1 1 auto}
+
+.ce-top .fs-help-link {
+  flex: none;
+  gap: 6px;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
