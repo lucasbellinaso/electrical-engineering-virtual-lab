@@ -169,13 +169,21 @@ encerrar este plano. A classificação experimental do EEVL Scripts permanece.
 
 ## EEVL Lecture (planejado; sem implementação)
 
+**Coautores do EEVL Lecture** — Lucas Bellinaso e Bruno Boessio Vizzotto.
+
+O arquivo `.html` é a fonte da aula. Professor e IA poderão alternar a edição visual e a
+edição direta da marcação, sem manter uma segunda cópia dos slides em JSON. O aluno
+abrirá o mesmo arquivo no navegador para experimentar, responder a questões de fixação
+e receber feedback. O editor e o Modo do Apresentador ficarão no Lecture. O plano
+detalha questões parametrizadas e atividades ligadas a medições dos simuladores (7.5–7.6).
+
 Proposta de um aplicativo de **autoria e apresentação de aulas interativas** de Engenharia
 Elétrica em HTML (no catálogo, simplesmente "Lecture"). O professor apresentaria teoria,
 equações, circuitos, códigos e simulações no mesmo ambiente; o aluno abriria depois a mesma
 aula, alteraria parâmetros e reproduziria os experimentos no navegador. **Nada disso existe
 hoje**: não há código, formato de arquivo, API ou entrada no catálogo, e o Modo Apresentador
 (acima) é outra funcionalidade, que projeta e anota aplicativos já existentes. A escolha de
-tecnologia de incorporação e dos formatos fica para a etapa de especificação, com consumidores
+tecnologia de incorporação e da sintaxe dos objetos HTML fica para a etapa de especificação, com consumidores
 reais; o que se registra aqui é a intenção. A diretriz que orienta, desde já, os demais
 desenvolvimentos está em [Composição e incorporação de aplicativos](ARCHITECTURE.md#composição-e-incorporação-de-aplicativos).
 
