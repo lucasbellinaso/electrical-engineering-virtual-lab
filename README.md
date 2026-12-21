@@ -4,9 +4,27 @@ O EEVL é um portal aberto de aplicativos educacionais para Engenharia Elétrica
 
 Os aplicativos rodam localmente no navegador, sem backend ou instalação obrigatória. O projeto é estático e compatível com GitHub Pages em subdiretórios; a instalação como PWA é opcional. Não é um substituto completo para MATLAB, Simulink ou outros ambientes científicos.
 
-> **EN:** An open, browser-based collection of electrical engineering learning apps, built around usability, mathematical transparency, and modularity.
+> **EN:** [Open EEVL](https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/) to simulate circuits and control systems, run numerical experiments and plot results in your browser. See the [citation guide](CITATION.md) for platform and application credits.
 >
 > **ES:** Colección abierta de aplicaciones educativas de ingeniería eléctrica para navegador, centrada en la facilidad de uso, la transparencia matemática y la modularidad.
+
+## Como citar
+
+Use [CITATION.cff](CITATION.cff) para citar a plataforma. Para identificar os autores de cada aplicativo e consultar as referências disponíveis, veja o [guia de citação](CITATION.md).
+
+### Autoria dos aplicativos
+
+- [Lucas Vizzotto Bellinaso](https://orcid.org/0000-0002-0979-0948) — plataforma EEVL, Scripts, FastSim, SISO e Spice.
+- [Mauricio Sperandio](https://orcid.org/0000-0003-4507-8437) — linhas de transmissão.
+- [Carlos Henrique Barriquello](https://orcid.org/0000-0003-4454-6809) — modulação digital e conversão A/D.
+- [Tiago Martinuzzi Buriol](https://orcid.org/0000-0002-3054-4434) — transformada discreta de Fourier.
+- [Rodrigo Varella Tambara](https://orcid.org/0000-0003-2968-6184) — MRAC Design.
+- [Renan Rodrigo Duarte](https://orcid.org/0000-0001-8427-8621) — laboratórios de transistores e amplificadores.
+- [Bruno Boessio Vizzotto](https://orcid.org/0009-0002-2911-9972) — codificação, streaming e compressão de imagens.
+
+O GitHub usa `CITATION.cff` e o Zenodo usa `.zenodo.json`. Ao atualizar os créditos, confira os dois arquivos e `data/people.json`. Os autores de cada aplicativo devem constar como criadores no registro individual e podem publicar o software em sua própria conta no Zenodo. Relacione o registro ao DOI geral do EEVL com `IsPartOf` e cadastre o DOI do aplicativo em `data/citation.json`. Depois, execute `node scripts/build-citation.mjs`.
+
+Estão previstos registros individuais para Scripts, FastSim, SISO e MRAC Design. Na publicação de Spice e Lecture, estão previstos registros próprios, com coautoria de Lucas Vizzotto Bellinaso e Bruno Boessio Vizzotto no Lecture.
 
 ## Executar e verificar
 

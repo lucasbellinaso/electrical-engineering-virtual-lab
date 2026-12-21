@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "people": [
-    { "name": "Lucas Vizzotto Bellinaso", "title": "titleProfDr", "institution": "UFSM" },
-    { "name": "Mauricio Sperandio", "title": "titleProfDr", "institution": "UFSM" },
-    { "name": "Carlos Henrique Barriquello", "title": "titleProfDr", "institution": "UFSM" },
-    { "name": "Tiago Martinazzi Buriol", "title": "titleProfDr", "institution": "UFSM" },
-    { "name": "Rodrigo Varella Tambara", "title": "titleProfDr", "institution": "UFSM" },
-    { "name": "Renan Rodrigo Duarte", "title": "titleProfDr", "institution": "UFSM" },
-    { "name": "Bruno Boessio Vizzotto", "title": "titleProfDr", "institution": "Unipampa" }
+    { "name": "Lucas Vizzotto Bellinaso", "title": "titleProfDr", "institution": "UFSM", "orcid": "0000-0002-0979-0948" },
+    { "name": "Mauricio Sperandio", "title": "titleProfDr", "institution": "UFSM", "orcid": "0000-0003-4507-8437" },
+    { "name": "Carlos Henrique Barriquello", "title": "titleProfDr", "institution": "UFSM", "orcid": "0000-0003-4454-6809" },
+    { "name": "Tiago Martinuzzi Buriol", "title": "titleProfDr", "institution": "UFSM", "orcid": "0000-0002-3054-4434" },
+    { "name": "Rodrigo Varella Tambara", "title": "titleProfDr", "institution": "UFSM", "orcid": "0000-0003-2968-6184" },
+    { "name": "Renan Rodrigo Duarte", "title": "titleProfDr", "institution": "UFSM", "orcid": "0000-0001-8427-8621" },
+    { "name": "Bruno Boessio Vizzotto", "title": "titleProfDr", "institution": "Unipampa", "orcid": "0009-0002-2911-9972" }
   ]
 }

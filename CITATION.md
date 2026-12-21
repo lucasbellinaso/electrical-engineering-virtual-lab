@@ -47,7 +47,7 @@ Cada aplicativo do EEVL também tem um botão **Citar** na barra superior, com a
 | Streaming adaptativo de vídeo (ABR) | Prof. Dr. Bruno Boessio Vizzotto |
 | Busca de mínimos | Prof. Dr. Lucas Vizzotto Bellinaso |
 | Curvas de módulos e arranjos fotovoltaicos | Prof. Dr. Lucas Vizzotto Bellinaso |
-| Transformada discreta de Fourier: espectro, ruído e filtragem | Prof. Dr. Tiago Martinazzi Buriol |
+| Transformada discreta de Fourier: espectro, ruído e filtragem | Prof. Dr. Tiago Martinuzzi Buriol |
 | ADC: Amostragem e quantização | Prof. Dr. Carlos Henrique Barriquello |
 | Compressão de imagem com DCT (estilo JPEG) | Prof. Dr. Bruno Boessio Vizzotto |
 
