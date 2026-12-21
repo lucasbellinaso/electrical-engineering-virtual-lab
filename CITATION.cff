@@ -5,10 +5,11 @@ cff-version: 1.2.0
 message: "Se usar o EEVL, cite-o como abaixo. Se usou só um aplicativo, cite também os autores dele (CITATION.md)."
 type: software
 title: "EEVL – Electrical Engineering Virtual Lab"
-abstract: "Laboratório virtual de engenharia elétrica: simuladores interativos de controle, eletrônica, circuitos, eletromagnetismo, sistemas de potência, comunicações e processamento de sinais, além do EEVL Scripts, FastSim e EEVL Spice. Roda no navegador, sem servidor."
+abstract: "The Electrical Engineering Virtual Lab (EEVL) is an open collection of browser-based tools for teaching and learning electrical engineering. Students and instructors can model circuits and dynamic systems, design controllers, and analyze signals. FastSim supports switched power converters and multidomain models. EEVL Scripts provides a MATLAB/Octave-inspired language for numerical experiments and visualization. Simulations run locally in the browser."
 authors:
   - family-names: Bellinaso
     given-names: Lucas Vizzotto
+    orcid: "https://orcid.org/0000-0002-0979-0948"
     affiliation: Universidade Federal de Santa Maria (UFSM)
 repository-code: "https://github.com/lucasbellinaso/electrical-engineering-virtual-lab"
 url: "https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/"
