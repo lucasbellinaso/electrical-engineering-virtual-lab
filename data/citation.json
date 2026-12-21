@@ -5,7 +5,7 @@
     "authors": ["Lucas Vizzotto Bellinaso"],
     "siteUrl": "https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/",
     "repositoryUrl": "https://github.com/lucasbellinaso/electrical-engineering-virtual-lab",
-    "doi": ""
+    "doi": "10.5281/zenodo.25506639"
   },
   "units": {
     "script-studio": { "doi": "" },
