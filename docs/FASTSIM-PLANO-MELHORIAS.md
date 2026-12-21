@@ -2,6 +2,7 @@
 
 Estado: **plano (rascunho para revisão do autor). Nada aqui está implementado.** Este documento reúne, em seções numeradas
 por item, as melhorias propostas para o FastSim (`experiments/fast-sim/`). Hoje são **6 itens**. Cada item é independente e pode virar uma ou mais PRs.
+**Estado de cada afirmação:** *Decisão aprovada* = pedida ou aprovada pelo autor em 21/12/2026; *Proposta* = recomendação deste plano, ainda sem aprovação; *Questão aberta* = depende do autor. Os pontos marcados **a verificar** dependem de leitura do código na implementação.
 Novos itens entram no fim, com o próximo número, sem alterar os anteriores.
 
 Contratos vigentes (não duplicados aqui): [FAST-SIM.md](FAST-SIM.md), [FASTSIM-RELEASE-READINESS.md](FASTSIM-RELEASE-READINESS.md),
@@ -10,11 +11,11 @@ Contratos vigentes (não duplicados aqui): [FAST-SIM.md](FAST-SIM.md), [FASTSIM-
 | Item | Tema | Estado |
 |---|---|---|
 | 1 | Tutorial «Comece por aqui» com destaque (spotlight) | plano |
-| 2 | Categoria «Cargas e Geradores» (troca do rótulo da paleta) | plano |
-| 3 | Carga/gerador de potência constante (DC, AC monofásico, AC trifásico) | plano |
-| 4 | Controlador C completo | plano |
-| 5 | DSP simulado (A/D, D/A, quantização, atraso de cálculo) | plano |
-| 6 | Controlador caixa-preta (Wasm) | plano |
+| 2 | Categoria «Cargas e Geradores» (troca do rótulo da paleta) | rótulo aprovado |
+| 3 | Carga/gerador de potência constante (CC, CA monofásico, CA trifásico) | plano, decisões aprovadas |
+| 4 | Controlador C completo | plano, decisões aprovadas |
+| 5 | DSP simulado (A/D, D/A, quantização, atraso de cálculo, PWM digital) | plano, decisões aprovadas |
+| 6 | Controlador caixa-preta (Wasm) | plano, decisões aprovadas |
 
 ---
 
@@ -298,7 +299,7 @@ como os módulos pesados); `VERSION` do *service worker* não é editada à mão
 | Idiomas en/es por IA | Revisão do autor antes de declarar; igual à ajuda por componente |
 | Tamanho do roteiro | Dois caminhos (curto/montar) e passos opcionais |
 
-**Perguntas para o autor** (cada uma tem uma recomendação padrão, para não travar):
+**Questões abertas** (o plano do Item 1 foi preservado sem mudanças; nenhuma foi respondida até aqui; cada uma tem recomendação padrão, para não travar):
 
 1. Modelo do tutorial: RC com degrau (recomendado, mais simples) ou um conversor chaveado (mais atraente, mas `dt` e perdas distraem)?
 2. «Fazer por mim» em todos os passos interativos (recomendado) ou só nos de montagem?
@@ -320,7 +321,9 @@ Item pequeno e independente; pode sair antes do Item 3.
 - Hoje contém, entre outros, `induction_motor`, `dc_machine`, `pmsm` (e a variante de excitação) e `pv_generator`.
 - Há também `ws.filter.auto` («Automáticos (máquinas)»): é outro conceito (filtro do workspace) e **não** muda.
 
-### 2.2 Mudança proposta
+### 2.2 Mudança
+
+**Decisão aprovada (Lucas, 21/12/2026): trocar «Máquinas e Geradores» por «Cargas e Geradores» na paleta.** O restante abaixo é proposta de execução.
 
 - Trocar **apenas o rótulo** (`cat.machines`): pt-BR «Cargas e Geradores», en «Loads and Generators», es «Cargas y Generadores».
 - **Manter o id `machines`**: arquivos salvos, exemplos, testes e preferências de categorias recolhidas (`palette-categories.js`) continuam
@@ -335,139 +338,287 @@ Item pequeno e independente; pode sair antes do Item 3.
   com o novo texto e não restou «Máquinas e Geradores» em `locales.json`, `docs/` e na ajuda (busca textual, com lista de exceções históricas).
 - Verificação em navegador: a categoria aparece com o novo nome em desktop e celular e a busca de componentes continua achando os mesmos itens.
 
-### 2.4 Perguntas (com recomendação padrão)
+### 2.4 Questões abertas (com recomendação padrão)
 
 1. Motores (indução, CC, PMSM) continuam na mesma categoria? **Recomendado: sim** (são cargas elétricas e geradores quando acionados).
 2. Manter o id `machines`? **Recomendado: sim** (só o rótulo muda).
 
 ---
 
-## Item 3 — Carga/gerador de potência constante (DC, AC monofásico, AC trifásico)
+## Item 3 — Carga/gerador de potência constante (CC, CA monofásico, CA trifásico)
 
 ### 3.1 Objetivo
 
-Um componente único, na categoria «Cargas e Geradores», que se comporta como **carga ou gerador de potência constante**, em **três
-opções no mesmo componente** (escolhidas no inspetor, menu «Tipo», como as fontes CA): **DC**, **AC monofásico** e **AC trifásico**.
-É **bidirecional** (o sinal de $P$ diz se absorve ou fornece). Inclui limite de corrente (baixa tensão) e de tensão (alta tensão).
-No AC há potência reativa $Q$ constante, com prioridade escolhível ($P$ ou $Q$) quando a corrente satura, e uma **entrada de ângulo da
-rede** pelo lado esquerdo, vinda de uma PLL, sem a qual $P$ e $Q$ não podem ser separados.
+Um **único componente**, na categoria «Cargas e Geradores» (Item 2), que se comporta como carga ou gerador de potência constante, com seleção de tipo
+(menu «Tipo» do inspetor, como as fontes CA): **CC**, **CA monofásico** e **CA trifásico**. Opera nos dois sentidos, tem limite de corrente (baixa tensão:
+corrente constante, CC) e de tensão (alta tensão, modo gerador: tensão constante, CV). No CA há potência reativa constante, com prioridade P ou Q quando a corrente
+satura, e **ângulo da rede como entrada externa**. Este item só planeja; nada foi implementado.
 
-### 3.2 Estado atual relevante
+### 3.2 Decisões aprovadas (Lucas, 21/12/2026)
 
-- Rede elétrica do FastSim é **linear por partes** com discretização exata por topologia ([FAST-SIM.md](FAST-SIM.md), seção 1). Uma
-  potência constante é **não linear** ($i = P/v$); precisa de tratamento explícito (seção 3.5).
-- Já existem fontes de corrente controladas por sinal (variantes `isinec`, `isine3pc`, `idc` etc.) e o texto do contrato diz: «como toda
-  fonte controlada por sinal, a saída responde um passo depois». É o mecanismo mais direto para reaproveitar.
-- A PLL (`pll`) tem saídas `theta`, `f`, `w`, `vd`, `vq`, `amp`, `locked`, para 1 ou 3 fases; Clarke/Park usam **amplitude invariante** por
-  padrão (opção de potência invariante). O ângulo entra pela esquerda nos blocos de Park, o mesmo padrão pedido aqui.
-- Famílias de variantes (`family(...)`) já permitem um item de paleta com vários tipos (ex.: `AC_V` com fases 1, 2, 3 e versões controladas).
-- Medidas de $P$/$Q$ (IEEE 1459) existem na categoria «Medidas elétricas» e servem de verificação nos testes.
+1. **Sentido da potência ativa**, propriedade explícita: *Absorver (Carga)* ou *Fornecer (Gerador)*. Os valores digitados são sempre **positivos** nos dois sentidos.
+2. **Sentido da potência reativa** (só CA), propriedade independente: *Absorver (Indutivo)* ou *Fornecer (Capacitivo)*. Quatro quadrantes.
+3. **Convenção passiva interna**: $P>0$ absorve, $P<0$ fornece; $Q>0$ absorve (indutivo), $Q<0$ fornece (capacitivo). Os campos constantes são **magnitudes não negativas**; o sentido
+   vem das propriedades. Com **referência externa**, o sinal de entrada pode ser negativo e **inverte dinamicamente** o sentido configurado.
+4. **Controle externo independente**: caixa *Controle externo de P* e caixa *Controle externo de Q* (só CA). Ligada, a caixa cria o pino de entrada de sinal real, **à esquerda**,
+   e desativa o campo constante correspondente. Todas as combinações valem (P const./Q const., P ext./Q const., P const./Q ext., P ext./Q ext.). Os sentidos independem da origem
+   da referência. Segue o padrão de propriedades condicionais e portas dinâmicas já existente no FastSim (seção 3.4).
+5. **Símbolo** com seta que indica o sentido configurado da potência ativa.
+6. **Ângulo $\theta$ obrigatoriamente externo** nos tipos CA, pino à esquerda, em rad, compatível com a saída `theta` da PLL existente, mas **aceitando qualquer algoritmo de
+   sincronização**. Nenhuma PLL interna; não se exige que o sinal venha de um bloco `pll`.
+7. **Transformadas**: reutilizar Clarke/Park do FastSim; não duplicar. Se preciso, extrair as funções para módulo compartilhado preservando os blocos atuais.
+8. **Amplitude da tensão monofásica**: opções (a) estimativa interna usando o ângulo externo, (b) entrada externa compatível com a saída `amp` da PLL, (c) amplitude nominal, se
+   tecnicamente conveniente. Sem PLL interna para isso.
+9. **Testes obrigatórios**: quatro quadrantes, inversão dinâmica, passagem por zero e saturação com prioridade P ou Q.
 
-### 3.3 Convenções
+### 3.3 Estado atual do código (lido na `main` em 21/12/2026, `d80bd83`)
 
-- **Convenção de carga**: $P>0$ e $Q>0$ = a carga **absorve** potência ativa e reativa indutiva; $P<0$ = **fornece** (gerador). Corrente
-  positiva entra pelo pino `+` (DC) ou é a corrente de fase entrando no terminal. A página de ajuda mostra a convenção desenhada.
-- $P$ e $Q$ são valores **de regime (médios)**: no monofásico a potência instantânea tem ondulação em $2\omega$, que é real e fica no resultado.
-- Ângulo $\theta$ em rad, da PLL, alinhado com a tensão (SRF-PLL: $v_q\to 0$, $v_d$ = amplitude).
+- **Clarke/Park** em `assets/js/fastsim/blocks.js` (≈ linhas 2123–2168): `clarke`, `iclarke`, `parkAxes`, `clarkePark(from, to)` e os seis blocos `abc2ab`, `ab2abc`, `ab2dq`,
+  `dq2ab`, `abc2dq`, `dq2abc`. **As funções `clarke`, `iclarke` e `parkAxes` são privadas do módulo** (não exportadas); `clarkePark` é uma fábrica de bloco, não função matemática reutilizável.
+- Convenção padrão do bloco (`refaxis = 'd'`, `qaxis = 'lead'`, `scaling = 'amplitude'`): o eixo d está em $\theta$ medido a partir de $\alpha$ (fase a) e o eixo q em $\theta+90^\circ$ (`parkAxes`). Com
+  $k=2/3$ (amplitude invariante) e $v_a=V\cos\theta$, resulta $v_\alpha=V\cos\theta$, $v_\beta=V\sin\theta$ e, em dq, $v_d=V$, $v_q=0$. A inversa é
+  $[\alpha;\beta]=x_d[\cos d;\sin d]+x_q[\cos q;\sin q]$ seguida de `iclarke` com $k=1$.
+- **PLL** (`BLOCKS.pll`, `measure-pins.js`): saídas `theta` (padrão), `w`, `f` (padrão), `vd`, `vq`, `amp`, `locked`; `amp` é a **amplitude de pico** da sequência positiva (ou $\sqrt{3/2}$ vezes com
+  `scaling = power`); **sem passagem direta** (um passo de atraso em `vd`, `vq`, `amp`, `locked`). Convenção: $v_a=V\cos\omega t$ dá $\theta=\omega t$; $v_a=V\sin\omega t$ dá $\theta=\omega t-\pi/2$.
+- **Elementos não lineares `NR`** (`i=f(v)` por tabela PWL, [FAST-SIM.md](FAST-SIM.md), «Elementos não lineares»): companheiro de Norton por segmento, segmento decidido pela tensão do **fim do passo**,
+  índices dos segmentos na chave de topologia do cache LRU, histerese de $10^{-9}$ relativo e iteração até `maxSwitchIter`. **Exigem inclinação $s_k\ge 0$** (monótonos não decrescentes); uma curva
+  de potência constante tem inclinação **negativa**, logo **não cabe no `NR`**.
+- **Fontes controladas por sinal** (`isinec`, `isine3pc`, `idc` com entrada): «responde um passo depois».
+- **Propriedades condicionais e portas dinâmicas**: parâmetros com `when: {param: [valores]}` ou `whenExpr` (`paramActiveByWhen`, `fieldActive` em `app.js` desativa/oculta o campo); parâmetros booleanos
+  (`type: 'boolean'`, ex.: `analysisMean`); portas calculadas por função `layout(params)` (`pllLayout`, `powerMeterLayout`, medidores), com lista de parâmetros que alteram portas em `measure-pins.js`
+  (`PLL_PORT_PARAMS`, `show_<saída>`); conversão de tipo preservando fios por papel (`role`, `family(...)`).
+- **Símbolos de seta**: `assets/js/editor/arrow-symbols.js`; desenhos do FastSim em `assets/js/editor/domains/fastsim-view.js`.
 
-### 3.4 Variantes e pinos
+### 3.4 Propriedades, pinos e símbolo
 
-| Tipo (`kind`) | Pinos elétricos | Entradas de sinal | Observação |
+Nomes provisórios (decididos na implementação; os ids ficam em inglês, como os demais).
+
+| Propriedade | Tipos | Valores | Observação |
 |---|---|---|---|
-| DC | `p`, `n` | opcional `P` externo | corrente CC; bidirecional |
-| AC monofásico | `a`, `an` | **`theta` (esquerda, obrigatória)**; opcional `P`, `Q` externos | $i = I_p\cos\theta + I_q\sin\theta$ |
-| AC trifásico | `a`, `b`, `c` (equilibrado, sequência positiva) | **`theta` (esquerda, obrigatória)**; opcional `P`, `Q` externos | controle em dq; corrente trifásica |
+| `kind` (Tipo) | todos | `dc`, `ac1`, `ac3` | família de tipos (`family('kind', …)`), como `AC_V` |
+| `pdir` Sentido de P | todos | *Absorver (Carga)* · *Fornecer (Gerador)* | padrão: Absorver; $\sigma_P=+1$ ou $-1$ |
+| `qdir` Sentido de Q | CA | *Absorver (Indutivo)* · *Fornecer (Capacitivo)* | padrão: Absorver; $\sigma_Q=+1$ ou $-1$ |
+| `extP` Controle externo de P | todos | caixa | cria o pino `P` à esquerda; desativa `P` |
+| `extQ` Controle externo de Q | CA | caixa | cria o pino `Q` à esquerda; desativa `Q` |
+| `P` (W) | todos | número $\ge 0$ ou expressão | ativo só com `extP` desligada; validação: negativo é erro |
+| `Q` (var) | CA | número $\ge 0$ ou expressão | ativo só com `extQ` desligada |
+| `Imax` (A) | todos | $>0$ | **pico por fase** (CA) ou corrente CC |
+| `Vmax` (V) | CC (e AC, ver 3.14) | $>0$ | tensão do modo CV (gerador) |
+| `Vmin` (V) | todos | $>0$ | piso de regularização (seção 3.5) |
+| `priority` | CA | `P` · `Q` | quem é preservado quando $|I|>I_{max}$ |
+| `ampsrc` | `ac1` | `internal` · `input` · `nominal` | seção 3.8; `input` cria o pino `amp`; `nominal` ativa `Vnom` |
+| `Vnom` (V) | `ac1` | $>0$ | só com `ampsrc = nominal` |
+| `pqform` | `ac3` | `aligned` · `exact` | seção 3.7 |
 
-Parâmetros (nomes provisórios): `P` (W), `Q` (var; AC), `Imax` (A), `Vmax` (V), `Vmin` (V, piso para não dividir por zero),
-`priority` (`P` | `Q`; AC), `source` (`param` | `input`, como a convenção `c` das fontes). Saída opcional `mode` (0 = potência constante,
-1 = limite de corrente, 2 = limite de tensão), para colorir/registrar no workspace.
+**Pinos.** Elétricos: CC `p`, `n`; CA monofásico `a`, `an`; CA trifásico `a`, `b`, `c` (sequência positiva, equilibrado; sem neutro na 1ª versão), reaproveitando as funções de portas elétricas
+já usadas pelas fontes. **Sinais de entrada à esquerda, nesta ordem de cima para baixo: `theta` (CA, sempre), `amp` (`ac1` com `ampsrc = input`), `P` (`extP`), `Q` (`extQ`).** Saída opcional `mode`
+(0 = CP, 1 = CC, 2 = CV, 3 = bloqueado) para registro no workspace. Pinos e campos dependentes de propriedades usam o padrão existente (`layout(params)`, `when`); trocar `extP`/`extQ` ou o
+tipo preserva os fios por papel (como `convert` das transformadas de Clarke/Park).
 
-### 3.5 Modelo
+**Combinações de controle externo (CA):** as quatro valem; `extP` e `extQ` são independentes. No CC só existe `extP`.
 
-**DC.** Com $v$ a tensão nos terminais e $i$ a corrente que entra (convenção de carga):
+**Quadrantes (CA), convenção passiva interna:**
 
-$$ i = \operatorname{clip}\!\left(\frac{P}{\max(|v|, V_{\min})},\,-I_{\max},\,I_{\max}\right) $$
+| `pdir` | `qdir` | $P$ | $Q$ | Significado |
+|---|---|---|---|---|
+| Absorver | Absorver (indutivo) | $+$ | $+$ | carga RL |
+| Absorver | Fornecer (capacitivo) | $+$ | $-$ | carga RC |
+| Fornecer | Absorver (indutivo) | $-$ | $+$ | gerador que absorve reativo |
+| Fornecer | Fornecer (capacitivo) | $-$ | $-$ | gerador que fornece reativo |
 
-- **Baixa tensão** ($|P|/|v| > I_{\max}$): fica em **corrente constante** (CC), $i = \pm I_{\max}$ (o sinal segue $P$).
-- **Alta tensão**: para $v \ge V_{\max}$ o componente passa a **tensão constante** (CV): em modo gerador ($P<0$) a tensão é mantida em $V_{\max}$
-  e a corrente é a que a rede exigir, sem exceder $|P|/V_{\max}$ nem $I_{\max}$; em modo carga ($P>0$) não há CV, só potência constante
-  (decisão a confirmar, pergunta 1).
-- **Bidirecional**: a troca de sinal de $P$ inverte o sentido da corrente (carga ↔ gerador); em $P=0$, $i=0$.
+**Sinal efetivo.** Com referência constante: $P=\sigma_P\,P_{prop}$, $Q=\sigma_Q\,Q_{prop}$ (magnitudes $\ge0$). Com referência externa: $P=\sigma_P\,P_{in}$, $Q=\sigma_Q\,Q_{in}$, com $P_{in}$, $Q_{in}$ de
+qualquer sinal; o sinal da entrada **inverte** o sentido configurado (ex.: *Gerador* com $P_{in}<0$ absorve). O símbolo mostra o sentido **configurado** (seta para dentro = Absorver, para fora = Fornecer);
+a inversão dinâmica aparece no sinal registrado de $P$ e na saída `mode`, não no desenho.
 
-**AC monofásico.** Referências de corrente de pico a partir de $P$, $Q$ e da amplitude $\hat V$ (estimada; seção 3.6):
+### 3.5 Modelo CC
 
-$$ I_p^{*} = \frac{2P}{\hat V},\qquad I_q^{*} = \frac{2Q}{\hat V},\qquad i(t) = I_p\cos\theta + I_q\sin\theta $$
+Convenção passiva: $i$ entra pelo terminal `p`; $v=v_p-v_n$ (**com sinal**); $p_{abs}=v\,i$. Corrente de referência de potência constante: $i=P/v$. O sinal de $v$ importa: a expressão
+$P/\max(|v|,V_{min})$ **não preserva o sinal**, pois com $v<0$ dá $i>0$ e $p_{abs}=v\,i<0$, isto é, uma «carga» que fornece. Formulação corrigida, **ímpar em $v$**:
 
-(com $v = \hat V\cos\theta$ e carga indutiva absorvendo $Q>0$).
+$$ i(v)=\operatorname{clip}\!\left(\frac{P\,v}{\max(v^2,\,V_{z}^2)},\,-I_{max},\,+I_{max}\right),\qquad V_z=\min\!\left(V_{min},\frac{|P|}{I_{max}}\right) $$
 
-**AC trifásico.** Em dq com amplitude invariante e $v_q\approx 0$ (alinhado pela PLL):
+- Para $|v|\ge V_z$: $i=P/v$ (potência constante, sinal correto nas duas polaridades), limitada a $\pm I_{max}$.
+- **Corrente constante (CC, baixa tensão)**: para $|v|<V_{cc}=|P|/I_{max}$ a corrente satura em $\pm I_{max}$.
+- **Tensão quase nula**: para $|v|<V_z$ o termo vira $P\,v/V_z^2$, **linear em $v$ (resistência equivalente $V_z^2/P$)**, contínuo, com $i(0)=0$. Evita a singularidade, **inicia com tensão nula sem
+  indeterminação de sinal** e mantém $p_{abs}=P\,v^2/V_z^2\ge0$ para carga. Para $V_z<V_{cc}$ a corrente fica em $\pm I_{max}$ até $|v|$ pequeno e só então desce linearmente a zero.
+- **Consistência entre $V_{min}$ e $I_{max}$**: $V_z=\min(V_{min},|P|/I_{max})$ garante que a região linear não ultrapasse o patamar CC, para qualquer $P$ (inclusive dinâmico). Se o usuário escolher
+  $V_{min}>|P|/I_{max}$, o modelo usa $|P|/I_{max}$ e o inspetor avisa. Valores sugeridos: $V_{min}\approx 1\%$ de $V_{nom}$.
+- **Bidirecional**: $P$ já tem o sinal pela convenção passiva; $P<0$ dá $i$ de sinal oposto a $v$ (fornece). A troca de sinal passa por $P=0$, $i=0$, **continuamente**.
+- **$P=0$**: define-se $i=0$ (evita $0/0$ em $V_z=0$).
+- **Polaridade invertida** ($v<0$): o modelo continua coerente (absorve $|P|$ com $i<0$), sem tratamento especial.
 
-$$ I_d^{*} = \frac{2P}{3 v_d},\qquad I_q^{*} = \frac{2Q}{3 v_d} $$
+Limites **físicos** do modelo (não numéricos): uma carga de potência constante tem resistência incremental **negativa** ($di/dv=-P/v^2$); com fonte de resistência $R_s$ e tensão $V_s$ não há equilíbrio se
+$P>V_s^2/(4R_s)$, e o equilíbrio é instável com filtro LC quando $R_s<v^2/P$ (critério de Middlebrook). Estes comportamentos **devem aparecer na simulação**, não ser «consertados».
 
-(na convenção de carga; sinal de $I_q$ a conferir contra Clarke/Park do repositório antes de implementar). A corrente $i_{abc}$ é
-obtida pela transformada inversa com o ângulo de entrada.
+### 3.6 Modo gerador, limites de tensão e modos CP, CC, CV
 
-**Limite de corrente com prioridade (AC).** Com $|I|=\sqrt{I_d^2+I_q^2}\le I_{\max}$ (no monofásico, $\sqrt{I_p^2+I_q^2}$):
+**Por que um elemento de corrente calculada com a tensão do passo anterior não serve para o CV:** a tensão só é corrigida no passo seguinte, então $v$ oscila em torno de $V_{max}$ com
+amplitude que depende de $dt$ e da capacitância; a regulação **não é exata** e pode instabilizar.
 
-- **Prioridade P**: $I_d=\operatorname{sat}(I_d^*, I_{\max})$; $I_q=\operatorname{sat}\!\big(I_q^*,\sqrt{I_{\max}^2-I_d^2}\big)$.
-- **Prioridade Q**: simétrico, $I_q$ primeiro.
+Alternativas avaliadas (compatíveis com a arquitetura de [FAST-SIM.md](FAST-SIM.md), seção 1: rede linear por partes, $(A_d,B_d)$ em cache por topologia):
 
-A saída `mode` indica quando o limite está ativo. Em baixa tensão o mesmo limite gera o comportamento CC do DC.
+| Alternativa | Como | Regulação exata em $V_{max}$ | Cache | Desempenho | Observação |
+|---|---|---|---|---|---|
+| A. Fonte de corrente por sinal (atraso de um passo) | $i_k=f(v_{k-1})$ | **Não** | inalterado | melhor | usar só para P externo muito simples; **descartada para CV** |
+| B. **Elemento de rede com estados de modo** (CP/CC como fonte de corrente; **CV como Thévenin $V_{max}$ + $R_{cv}$ pequena**), modo decidido na verificação de consistência do fim do passo, como `NR` e diodos | companheiro por modo | **Sim** (no fim do passo), com $R_{cv}$ finita | o modo entra na chave de topologia (LRU) | uma topologia a mais por modo visitado | **recomendada** |
+| C. Iteração escalar dentro do passo para achar $i$ | $v_{fim}(i)=a+b\,i$, $a$, $b$ da resposta linear da rede | CV: $i=(V_{max}-a)/b$, fechado | inalterado | uma divisão por passo | complementa B no valor da corrente; exige $b\neq0$ |
+| D. Laço de tensão (PI em blocos) | controlador | aproximada, com dinâmica própria | inalterado | sinal a cada passo | é outro modelo (conversor real), **não** CV ideal; vale como exemplo didático |
+| E. `NR` com curva PWL | tabela $i=f(v)$ | CV com inclinação alta | por segmento | bom | **exige $s_k\ge0$ e tabela estática**: não hospeda CP (inclinação negativa) nem $P$ externo; só serve CC/CV |
 
-**Integração com o motor (decisão).** Três opções:
+**Escolha proposta: B + C.** Um novo elemento de rede (na linha do `NR`, **a verificar** em `network.js`/`devices.js`) com quatro estados:
 
-| Opção | Como | Prós | Contras |
-|---|---|---|---|
-| A. Fonte de corrente controlada, valor do passo anterior | $i_k = f(v_{k-1})$ | Reaproveita a fonte controlada; sem mudar o motor; mantém o cache por topologia | Atraso de um passo; potência constante tem resistência incremental **negativa**, o que pode instabilizar com filtros LC se $dt$ não for pequeno frente à dinâmica |
-| B. Linearização por passo (Norton: $G=-P/v_0^2$) | acrescenta condutância negativa à rede | Estável para passos maiores | Quebra o cache de $(A_d,B_d)$ por topologia (muda a cada passo) |
-| C. Iteração dentro do passo (como o teste de consistência dos diodos) | repete o passo até $i=f(v)$ convergir | Preciso | Mais caro; exige integrar com o laço de comutação |
+- **CP**: fonte de corrente $i=P v/\max(v^2,V_z^2)$ (seção 3.5), sem mudança de matrizes.
+- **CC**: fonte de corrente $\pm I_{max}$.
+- **CV** (só quando entrega potência): $V_{max}$ em série com $R_{cv}$ (condutância $1/R_{cv}$ na MNA e fonte na coluna constante, como o $V_f$ do diodo). $R_{cv}$ pequena e finita para não criar
+  laços de fontes ideais com capacitores ou indutores (mesma razão pela qual o app regulariza com resistências série); valor sugerido: fração de $V_{max}/I_{max}$, a calibrar.
+- **Bloqueado**: $i=0$ (rede impõe $v>V_{max}$ e o elemento não pode absorver).
 
-**Recomendado: A na primeira PR**, com a limitação documentada e um aviso em tempo de simulação se o passo for grande demais
-(critério a definir), e **C como opção posterior** (`iterate`) se os testes de estabilidade mostrarem necessidade. Detalhes de onde
-a fonte controlada é montada ficam em `assets/js/fastsim/network.js`/`devices.js` (**a verificar** na implementação).
+**Critérios de entrada e saída (modo gerador; $j=-i\ge0$ é a corrente entregue):**
 
-### 3.6 Entrada de ângulo e estimativa de amplitude
+| De → Para | Condição, avaliada com a solução do fim do passo | Histerese |
+|---|---|---|
+| CP → CC | $|P|/v>I_{max}$ (equivale a $v<V_{cc}$) | $10^{-9}$ relativo, como `NR` |
+| CC → CP | $|P|/v<I_{max}$ | idem |
+| CP ou CC → CV | $v>V_{max}$ na solução em CP/CC | idem |
+| CV → CP ou CC | corrente necessária para manter $V_{max}$ excede $\min(|P|/V_{max},I_{max})$ (potência ou corrente esgotadas) | idem |
+| CV → Bloqueado | corrente necessária $<0$ (a rede pede para o gerador **absorver** para limitar $V_{max}$) | idem |
+| Bloqueado → CP | $v$ cai abaixo de $V_{max}$ | idem |
 
-- **Pino `theta` à esquerda**, tipo escalar real (rad), exigido nos tipos AC. Sem ligação, erro de compilação do modelo claro:
-  «ligue o ângulo da rede (saída `theta` de uma PLL)». Não há ângulo interno por padrão: o componente é **seguidor de rede**.
-- **Amplitude $\hat V$**: trifásico usa $v_d$ calculado internamente (Clarke/Park com o $\theta$ de entrada). Monofásico precisa de uma
-  estimativa: **média móvel de meio ciclo de $2v\cos\theta$** (frequência a partir de $\mathrm{d}\theta/\mathrm{d}t$), ou, opcionalmente,
-  `amp` da PLL ligada em pino extra. Recomendação: média móvel interna, com opção `Vnom` fixo para quem prefere estimativa trivial.
-- O efeito de um erro de ângulo $\delta$ entre $\theta$ e a rede é mistura de $P$ e $Q$:
-  $P_{med}\approx P\cos\delta + Q\sin\delta$, o que justifica a entrada e vira teste (seção 3.8).
+**Continuidade**: em $v=V_{max}$ a corrente do CP é $|P|/V_{max}$ e a do CV na fronteira é a mesma, então a corrente **não salta** na troca de modo (só a inclinação), o que reduz a vibração (mesma propriedade (c)
+citada para o `NR`). **Oscilação entre modos**: mesma estratégia dos diodos e do `NR` (histerese, `maxSwitchIter`, passo «cuidadoso», `recoverySplits`); ao esgotar, erro `FASTSIM_CONVERGENCE` com o
+elemento e o motivo.
 
-### 3.7 Arquivos previstos
+**Rede que impõe $v>V_{max}$**: o gerador não consegue regular (modo bloqueado); a tensão supera $V_{max}$ e isso é **limite físico**, não falha. Se a opção `sink` (a decidir, seção 3.14) estiver ligada, o
+CV pode absorver até $I_{max}$ (como um conversor bidirecional ou bateria), e o bloqueado só ocorre além disso.
 
-- `assets/js/editor/domains/fastsim.js`: tipos `cpl_dc`, `cpl_ac1`, `cpl_ac3` numa `family('kind', …)` na categoria `machines`; layout com `theta` à
-  esquerda nos AC; `val` com `P`.
-- `assets/js/fastsim/devices.js`/`network.js`: modelo (a verificar o ponto exato de integração).
-- `experiments/fast-sim/locales.json`: rótulos e dicas nos 3 idiomas; ajuda por componente (`assets/js/help/components/fastsim/cpl_*.pt-BR.json`,
-  equações do código, nunca de memória, conforme [COMPONENT-HELP.md](COMPONENT-HELP.md)).
-- Exemplos: (i) fonte + filtro LC + carga CC de potência constante (instabilidade de Middlebrook e critério $R_{fonte}<v^2/P$); (ii) rede
-  trifásica + PLL + carga/gerador com $P,Q$ e saturação; (iii) bateria bidirecional (DC).
-- `docs/FAST-SIM.md`: seção do componente; `docs/FASTSIM-PLANO-MELHORIAS.md`: marcar o item.
+**Respeito simultâneo aos limites**: a corrente final é $\min$ dos limites ativos, na ordem física: $|i|\le I_{max}$ sempre; potência $|v\,i|\le|P|$ em CP; $v\le V_{max}$ em CV com
+$|i|\le\min(|P|/V_{max},I_{max})$. A saída `mode` informa qual limite governa.
 
-### 3.8 Testes
+**Modo carga.** Sem CV (decisão proposta, questão aberta 2). Subtensão como `Vmin` apenas regulariza; um desligamento por subtensão (UVLO) fica para o futuro.
 
-- **DC, analítico**: fonte $V_s$ com $R_s$ e carga $P$: $v$ de regime é raiz de $v^2-V_sv+R_sP=0$ (ramo estável); comparar com a simulação
-  dentro de tolerância declarada. Casos: sem solução ($P>V_s^2/(4R_s)$, colapso) deve avisar; região CC (cargas altas); região CV (gerador
-  em tensão alta); inversão de sinal; $P=0$.
-- **AC mono/tri, regime**: com rede ideal e PLL travada, $P$ e $Q$ medidos (IEEE 1459) = referências; verificar o limite de corrente e as duas
-  prioridades com valores onde $\sqrt{I_p^2+I_q^2}>I_{\max}$ (conferir $I_d,I_q$ resultantes contra a fórmula).
-- **Erro de ângulo** $\delta$: confere $P_{med}$ e $Q_{med}$ com a mistura prevista.
-- **Estabilidade/convergência**: critério de passo da opção A (resposta a degrau de $P$ com $dt$ decrescente converge).
-- **Compatibilidade**: arquivos antigos abrem sem mudança; paridade i18n; navegador: item aparece na categoria, trocar o tipo preserva os fios por papel.
-- Comparação cruzada opcional com o EEVL Spice (fonte controlada $i=P/v$) para o caso DC.
+### 3.7 CA trifásico: referência de corrente em dq
 
-### 3.9 Perguntas (com recomendação padrão)
+Usa o ângulo externo $\theta$ para obter $v_d$, $v_q$ dos terminais (Clarke amplitude invariante + Park, convenção padrão do bloco) e, depois, $i_{abc}$ pela inversa. Verificação (conferida contra
+`clarke`, `parkAxes`, `iclarke`):
 
-1. Em modo **carga** ($P>0$), a «tensão máxima» deve ter efeito? **Recomendado: não**; $V_{\max}$ vale só no modo gerador (CV), e uma
-   `Vmin` opcional (subtensão) desliga/limita a carga.
-2. Integração com o motor: opção A (atraso de um passo) agora, C depois? **Recomendado: sim.**
-3. No AC, o limite de tensão alta também aplica CV? **Recomendado: não na 1ª versão** (o seguidor de rede só limita corrente).
-4. Trifásico: só equilibrado, sequência positiva? **Recomendado: sim**; desequilíbrio/sequência negativa em item futuro.
-5. $P$ e $Q$ também como **entradas de sinal** (variante controlada)? **Recomendado: sim**, no mesmo componente (`source`).
-6. Monofásico: média móvel interna para $\hat V$ ou amplitude vinda da PLL? **Recomendado: média móvel interna**, com `Vnom` opcional.
+- Com $q$ adiantado de $90^\circ$: $v_\alpha+jv_\beta=(v_d+jv_q)e^{j\theta}$ e $i_\alpha+ji_\beta=(i_d+ji_q)e^{j\theta}$.
+- Convenção passiva, amplitude invariante: $S=\tfrac32\,\underline v\,\underline i^{*}=\tfrac32\big[(v_di_d+v_qi_q)+j(v_qi_d-v_di_q)\big]$, logo
+
+$$ P=\tfrac32\,(v_d i_d+v_q i_q),\qquad Q=\tfrac32\,(v_q i_d-v_d i_q). $$
+
+- **Formulação 1, alinhada ($v_q\approx0$)**: $\;I_d^{*}=\dfrac{2P}{3V_d},\quad I_q^{*}=-\dfrac{2Q}{3V_d}.\;$ **Confirmado**; a versão anterior deste plano trazia $+2Q/(3V_d)$, **que estava errada** para $q$ adiantado e
+  convenção passiva: $Q>0$ (indutivo, corrente atrasada) exige $I_q<0$.
+- **Formulação 2, geral ($v_q\ne0$)**, resolvendo o sistema $2\times2$ com $P'=2P/3$, $Q'=2Q/3$:
+
+$$ I_d^{*}=\frac{V_dP'+V_qQ'}{V_d^2+V_q^2},\qquad I_q^{*}=\frac{V_qP'-V_dQ'}{V_d^2+V_q^2}. $$
+
+  Verificação: substituindo, $V_dI_d+V_qI_q=P'$ e $V_qI_d-V_dI_q=Q'$ (conferido também **numericamente** contra os blocos reais `abc2dq`/`dq2abc`, erro $<10^{-11}$, para $\delta$ de $-0{,}3$ a $0{,}5$ rad); com $V_q=0$ reduz-se à formulação 1.
+
+**Comparação.**
+
+| | 1. Alinhada | 2. Geral |
+|---|---|---|
+| Fórmula | $2P/(3V_d)$, $-2Q/(3V_d)$ | divisão por $V_d^2+V_q^2$ |
+| Se $\theta$ está defasado de $\delta$ ($v_q=V\sin\delta$, $v_d=V\cos\delta$) | $P_{real}=P-Q\tan\delta$, $Q_{real}=Q+P\tan\delta$ (mistura, **como um conversor seguidor de rede real durante transitório da PLL**) | $P_{real}=P$, $Q_{real}=Q$ **exatos**; o resultado em $\alpha\beta$ **não depende de $\theta$** |
+| Papel de $\theta$ | essencial (define o quadro de referência da corrente) | só define o quadro dq de monitoramento e de filtros opcionais |
+| Distorção e desequilíbrio de $v$ | $V_d$ tem ondulação, corrente acompanha em parte | corrente $\propto \underline v/|\underline v|^2$: segue a distorção instantânea |
+| Singularidade | $V_d\to0$ | $V_d^2+V_q^2\to0$ (regularizar com $V_z^2$) |
+| Uso didático | mostra o efeito da PLL e do erro de ângulo | carga ideal de $P$ e $Q$ |
+
+**Recomendação: formulação 1 como padrão** (a finalidade do componente é representar um conversor seguidor de rede com sincronismo externo; e é a que o autor apresentou), com a **formulação 2 como opção**
+`pqform = exact`, documentando que nela $\theta$ não altera a corrente em regime ideal. Em ambas: $V_d$ (ou $V_d^2+V_q^2$) regularizado por $V_z^2$ e saturação conforme 3.9.
+
+### 3.8 CA monofásico: equações e amplitude
+
+Com $v=\hat V\cos(\theta+\delta)$ ($\delta$ = erro do ângulo externo), carga com corrente $i=\hat I\cos(\theta+\delta-\varphi)$ (indutivo $\varphi>0$): $P=\tfrac12\hat V\hat I\cos\varphi$, $Q=\tfrac12\hat V\hat I\sin\varphi$.
+Referência na base $\{\cos\theta,\sin\theta\}$ e inversa:
+
+$$ i(t)=I_p\cos\theta+I_q\sin\theta,\qquad I_p=\frac{2P}{\hat V},\quad I_q=\frac{2Q}{\hat V}. $$
+
+(O sinal difere do trifásico porque aqui a base é $\{\cos\theta,\sin\theta\}$ e lá $q$ está $+90^\circ$; os dois descrevem corrente atrasada para $Q>0$, pois $I_q^{(3\phi)}=-I_q^{(1\phi)}$ para a mesma carga.)
+**Erro angular**: $P_{real}=P\cos\delta-Q\sin\delta$, $Q_{real}=Q\cos\delta+P\sin\delta$ (derivado por produto de cossenos; vira teste). Comparado ao trifásico alinhado, falta a divisão por $\cos\delta$, porque
+$\hat V$ vem de estimativa de amplitude e não da projeção $V_d$. A potência instantânea tem ondulação de $2\omega$ (real). Limite de corrente: seção 3.9 com $\sqrt{I_p^2+I_q^2}\le I_{max}$.
+
+**Fontes de $\hat V$** (decisão 8):
+
+| Opção | Como | Vantagens | Limitações e atrasos | Partida, perda de sincronismo, subtensão |
+|---|---|---|---|---|
+| (a) **Interna com $\theta$ externo** | $\hat V=2\sqrt{\langle v\cos\theta\rangle^2+\langle v\sin\theta\rangle^2}$, médias de **meio ciclo** (anulam o termo de $2\omega$), $f$ a partir de $d\theta/dt$ | sem pino extra; **insensível ao erro $\delta$** (usa as duas projeções); fornece também $\delta$ estimado | atraso de até $T/2$ (≈ 8,3 ms a 60 Hz) na amplitude; ondulação com harmônicos; $f$ errada se $\theta$ salta | partida: corrente **zero** até a janela encher (ou `Vnom` como valor provisório, a decidir); perda de sincronismo: continua estimando amplitude correta, mas $P$/$Q$ se misturam por $\delta$ variável; subtensão: $\hat V$ pequeno, $I=2P/\hat V$ satura em $I_{max}$ (CC) |
+| (b) **Entrada externa `amp`** (saída `amp` da PLL) | pino real à esquerda | sem atraso extra do componente; a PLL já filtrou | herda o atraso de um passo da PLL e o transitório do SOGI; vale só se a fonte for confiável | partida: `amp`≈0 até travar, corrente satura em $I_{max}$ → **proteger com $\hat V\ge V_z$**; perda de sincronismo: depende da PLL (`locked`); subtensão: igual (a) |
+| (c) **Nominal `Vnom`** | parâmetro | sem atraso, sem estimador | $P_{real}=P\,\hat V_{real}/V_{nom}$: **deixa de ser potência constante** (comporta-se como corrente constante); útil para testes e redes rígidas | sem partida; sem sensibilidade a subtensão |
+
+**Recomendação:** (a) como padrão e (b) quando já houver PLL no modelo; (c) disponível, rotulada como «não é potência constante». Em todas as opções, $\hat V_{ef}=\max(\hat V,V_z)$.
+Observação: o componente **não detecta** perda de sincronismo; a PLL tem a saída `locked`. Habilitar/desabilitar a injeção por um pino de entrada fica como questão aberta (seção 3.14).
+
+### 3.9 Limite de corrente e prioridade
+
+$I_{max}$ é o **pico por fase** (CA) ou a corrente CC; no trifásico, com amplitude invariante, $\sqrt{I_d^2+I_q^2}$ é o pico da corrente de fase. Referências $I_d^*,I_q^*$ (ou $I_p^*,I_q^*$):
+
+- **Prioridade P**: $I_d=\operatorname{clip}(I_d^*,\pm I_{max})$; $I_q=\operatorname{clip}\!\big(I_q^*,\pm\sqrt{I_{max}^2-I_d^2}\big)$.
+- **Prioridade Q**: simétrico (q primeiro).
+- Contínuo na passagem por zero das referências e na inversão de sinal; em prioridade P com $|I_d^*|\ge I_{max}$, $I_q=0$ (reativo totalmente cortado). Saída `mode` marca CC quando algum eixo satura.
+
+### 3.10 Integração com o motor e com as transformadas
+
+**Transformadas (sem duplicar).** Extrair `clarke`, `iclarke`, `parkAxes` e a rotação de Park (hoje inline em `clarkePark`) para um módulo compartilhado, por exemplo `assets/js/fastsim/transforms.js`
+(sem dependência de blocos), exportando funções puras. `blocks.js` passa a importá-las; **nenhum comportamento muda**. O novo componente usa as mesmas funções. Teste de regressão: as saídas dos seis blocos
+antes e depois da extração são **idênticas bit a bit** em um conjunto de entradas (todas as combinações de `scaling`, `zeroseq`, `refaxis`, `qaxis`). Pastas candidatas para o módulo (`assets/js/fastsim/` ou `assets/js/core/`) a
+decidir na PR, conforme o uso por outros motores.
+
+**Valor da corrente no passo (CP).** Três formas, de **O($dt$)** a mais estável:
+
+| Forma | Como | Efeito |
+|---|---|---|
+| E. Explícita com o estado do início do passo | $i=f(v(x_k))$, com $v$ vindo de um estado (tensão de capacitor) | sem laço algébrico; erro $O(dt)$; sem atraso extra se $v$ é estado |
+| I. Algébrica instantânea | quando $v$ depende de $i$ por caminho resistivo ($D\ne0$): $v=a+d\,i$ e $i=Pv/\ldots$ vira equação do 2º grau | exata no instante; sem atraso; **a verificar** se a rede expõe $D$ por elemento |
+| T. Implícita no fim do passo | $v_{fim}=a+b\,i$ com $b$ de $B_d$ | amortece numericamente; **pode mascarar a instabilidade física** |
+
+**Proposta:** E por padrão (e I quando houver laço resistivo); T apenas como opção documentada. Referência externa de $P$ ou $Q$ chega por sinal e **responde um passo depois**, como toda fonte controlada.
+
+### 3.11 Estabilidade numérica e passo
+
+Distinguir:
+
+- **Limitações físicas**: resistência incremental negativa; ausência de equilíbrio; colapso de tensão; CV que não regula por impor rede; potência indisponível com $v\to0$. Valem para qualquer método.
+- **Limitações numéricas**: erro $O(dt)$ do valor mantido constante no passo; possível vibração entre modos; instabilidade **espúria** se $dt$ não resolve a dinâmica LC; mascaramento por esquema implícito.
+
+**Critério de passo proposto (a calibrar em teste, não afirmado):** $dt\le T_{res}/20$ com $T_{res}=2\pi\sqrt{L C}$ do filtro mais rápido que vê a carga; aviso em tempo de execução quando $dt>T_{res}/10$ (estimativa por
+rede, **a verificar** se é viável) e estatística de trocas de modo. A não instabilidade numérica é confirmada pelo teste de refino: ao reduzir $dt$ o limite de estabilidade **não** muda (a instabilidade
+de Middlebrook é física).
+
+**Cache e desempenho.** CP e CC não alteram matrizes (só a coluna de entrada); CV e bloqueado são topologias com chave própria (índice de modo na chave, como os segmentos do `NR`); crescimento limitado
+pelo `cacheLimit` (LRU). Piores casos com $n$ elementos: até $4^n$ combinações, na prática poucas visitadas; `stepper.stats()` ganha `modeSwitches` e `modeSplits`. Sem elementos de potência constante, caminho quente idêntico ao atual.
+
+### 3.12 Arquivos previstos (na implementação)
+
+`assets/js/fastsim/transforms.js` (novo, extraído); `assets/js/editor/domains/fastsim.js` (tipos `cpl_dc`, `cpl_ac1`, `cpl_ac3` na categoria `machines`, `layout`, `when`); `assets/js/fastsim/devices.js` e `network.js` (elemento
+e modos, **a verificar**); `assets/js/editor/domains/fastsim-view.js` e `arrow-symbols.js` (seta de sentido); `experiments/fast-sim/locales.json` (3 idiomas); ajuda por componente com as equações **extraídas do código**
+([COMPONENT-HELP.md](COMPONENT-HELP.md)); exemplos: (i) fonte + LC + carga CP (Middlebrook), (ii) rede trifásica + PLL + carga/gerador em quatro quadrantes com saturação, (iii) bateria CC bidirecional com CV;
+documentação na seção de componentes de [FAST-SIM.md](FAST-SIM.md).
+
+### 3.13 Testes
+
+- **Quatro quadrantes** (CA mono e tri), nas duas formulações do trifásico: $P$ e $Q$ medidos (IEEE 1459, categoria «Medidas elétricas») = referências, nos sinais da convenção passiva.
+- **Inversão dinâmica**: $P_{in}$ e $Q_{in}$ externos que mudam de sinal; **passagem por zero** contínua, sem salto de corrente nem de modo espúrio.
+- **Combinações de controle externo**: as quatro (P/Q constante ou externo); campo constante desativado quando a caixa está ligada; pinos criados e removidos mantendo os fios.
+- **Saturação**: prioridade P e prioridade Q, com valores onde $\sqrt{I_d^2+I_q^2}>I_{max}$; conferir $I_d$, $I_q$ contra a fórmula; transição contínua.
+- **Erro angular** $\delta$: mono $P\cos\delta-Q\sin\delta$ e tri $P-Q\tan\delta$ (alinhada) e exatidão na geral.
+- **CC**: $V_s$, $R_s$, $P$: $v$ de regime é raiz de $v^2-V_sv+R_sP=0$ (ramo estável), sem solução quando $P>V_s^2/4R_s$ (colapso); polaridade negativa, tensão inicial zero, $V_z$ vs $I_{max}$, transição CP↔CC contínua.
+- **CV**: tensão regulada em $V_{max}$ no fim do passo dentro de tolerância; saída para CP/CC por esgotamento de potência/corrente; modo bloqueado com rede impondo $v>V_{max}$; ausência de vibração; estatísticas de cache.
+- **Estabilidade**: instabilidade de Middlebrook reproduzida e **independente do refino de $dt$**; convergência com $dt$ decrescente.
+- **Amplitude monofásica**: três opções; partida, queda de tensão e salto de ângulo; atraso de meio ciclo da (a).
+- **Regressão das transformadas** após a extração (bit a bit) e paridade i18n; navegador: seta do símbolo, pinos à esquerda, troca de tipo preserva fios.
+
+### 3.14 Questões abertas do Item 3 (com recomendação padrão)
+
+1. **Modo carga**: a tensão máxima deve ter algum efeito (por exemplo, desligar a carga acima de $V_{max}$)? **Recomendado: não**; $V_{max}$ vale só quando o componente entrega potência.
+2. **`sink`** (CV pode absorver até $I_{max}$, como bateria bidirecional) em vez de bloquear? **Recomendado: opção desligada por padrão.**
+3. **Limite de tensão no CA**: aplicar CV ou limitar a injeção quando a amplitude passa de $V_{max}$? **Recomendado: não na 1ª versão** (só corrente).
+4. **Formulação trifásica padrão**: alinhada (padrão) ou geral? **Recomendado: alinhada, com `pqform = exact` opcional** (seção 3.7).
+5. **Forma da corrente CP**: E (padrão) e I quando houver laço resistivo? **Recomendado: sim**; T apenas opcional.
+6. **Partida da estimativa monofásica (a)**: corrente zero até a janela encher ou usar `Vnom` provisório? **Recomendado: corrente zero.**
+7. **Pino opcional de habilitação** (por exemplo, ligar `locked` da PLL)? **Recomendado: fora da 1ª versão.**
+8. **$R_{cv}$**: valor fixo derivado de $V_{max}/I_{max}$ ou parâmetro? **Recomendado: derivado, com campo avançado.**
 
 ---
 
@@ -475,154 +626,183 @@ a fonte controlada é montada ficam em `assets/js/fastsim/network.js`/`devices.j
 
 ### 4.1 Objetivo
 
-Hoje o bloco `simple_c` («Simple C Function») recebe o **corpo** de uma função em C. O objetivo é um bloco de controlador em **C completo**: o
-usuário escreve um programa de controle de verdade, com vários arquivos e funções, estruturas, vetores, parâmetros ajustáveis, estado
-reiniciável, números `double` e funções matemáticas, como num firmware de DSP/microcontrolador, e o FastSim o compila no navegador e
-executa a cada passo da amostragem.
+O bloco `simple_c` («Simple C Function») recebe o **corpo** de uma função em C. O objetivo é um bloco de controlador em **C completo**: vários arquivos e funções, estruturas, vetores, parâmetros ajustáveis, estado
+reiniciável, `double` e funções matemáticas, como num firmware de DSP/microcontrolador, compilado no navegador e executado a cada passo de amostragem.
 
-### 4.2 Estado atual (levantado no repositório)
+### 4.2 Decisões aprovadas (Lucas, 21/12/2026)
 
-- Compilador: WCC/XCC em WebAssembly, em Worker, com WASI em memória (`assets/js/c-compiler/`, [C-COMPILER.md](C-COMPILER.md)); aceita
-  vários arquivos `.c`/`.h`, `entryPoints`, `noMain`. Limitações declaradas: sysroot reduzido, **sem `sinf`/`sqrtf`**, sem depurador,
-  sem limite de tempo/memória na execução; `wcc/1` é imutável (alterações vão em diretório novo e versionado).
-- Bloco `simple_c` (`assets/js/fastsim/simple-c.js`, `simple-c-build.js`, `BLOCKS.simple_c` em `blocks.js`): ABI com `__eevl_inputs()`,
-  `__eevl_outputs()`, `__eevl_step()` e `memory`, **sem imports**; 1 a 16 entradas e saídas **escalares em float32**; um módulo por bloco;
-  `cWasm` (base64) e `cStamp` guardados no modelo; reiniciar a simulação recria a instância.
-- Painel do bloco em `experiments/fast-sim/app.js` e seu editor de código compartilhado (`assets/js/ui/code-editor.js`).
+- **ABI v2 compartilhada** entre este bloco e o caixa-preta (Item 6).
+- **`double` como precisão padrão; `float` como opção.**
+- **Reinicialização determinística.**
+- **Limites de memória.**
+- **Compatibilidade com o `simple_c` existente, que é preservado** (ABI v1 inalterada, modelos salvos abrem como hoje).
+- **Tarefas rápida e lenta** no mesmo bloco.
+- **Watchdog com supervisão externa ao Worker de execução** (seção 4.5).
 
-### 4.3 O que significa «completo» (escopo proposto)
+### 4.3 Estado atual (lido na `main`)
 
-1. **ABI v2** (versionada, `__eevl_abi()`): entradas/saídas `double` (float32 como opção de fidelidade a firmware), **vetores** como pinos de
-   largura $N$ (como o resto do FastSim), parâmetros ajustáveis exportados (`__eevl_params()`) editáveis no inspetor sem recompilar,
-   `__eevl_init()`, `__eevl_reset()` (reinício determinístico sem recriar a instância) e `__eevl_step()`.
-2. **Mais de uma tarefa/período** no mesmo bloco, como interrupções de firmware: `eevl_step_fast()` (ex.: laço de corrente a $T_{s1}$) e
-   `eevl_step_slow()` (ex.: tensão/MPPT a $T_{s2}$, múltiplo de $T_{s1}$), escalonadas pelo relógio do motor (reaproveita `hit`/`schedule`).
-3. **Projeto em vários arquivos**: editor com abas (`controller.c`, `*.h`), cabeçalho `eevl.h` fornecido (tipos, macros de entradas/saídas,
-   declarações da ABI), erros do compilador mapeados para arquivo e linha no editor.
-4. **Biblioteca matemática**: `sin`, `cos`, `sqrt`, `atan2`, `fabs`, `floor`, `fmod`, `exp`, `log`, `pow`, `fmin/fmax`. O sysroot do WCC não as tem
-   e `wcc/1` não pode ser alterado: oferecer um **cabeçalho/fonte de libm mínima de licença permissiva** (inventário e licença por arquivo
-   conforme [AGENTS.md](../AGENTS.md)) injetado em `files`, ou usar intrínsecos do Wasm (`sqrt`, `floor`, `abs` existem como instruções) via
-   `__builtin_*` se o WCC os gerar (**a verificar**). Testar contra as funções do `assets/js/core/` com tolerância declarada (ver seção 4.7).
-5. **Segurança de execução** (comum ao Item 6): módulo sem imports (ou lista fechada), teto de memória, **orçamento de tempo por passo**
-   com *watchdog* no Worker, erro claro («o controlador excedeu N ms no passo k»).
-6. **Diagnóstico**: `eevl_log()` opcional (import fechado, só em modo desenvolvimento) que escreve no console do FastSim; inspeção das
-   variáveis estáticas selecionadas no workspace (símbolos exportados). Sem depurador passo a passo na primeira versão.
-7. **Exemplos**: PI com anti-windup, controlador ressonante (PR), controle dq de corrente, MPPT P&O, observador; cada um comparado com o equivalente em
-   blocos/EEVL Scripts.
+- Compilador: WCC/XCC em WebAssembly, em Worker, com WASI em memória (`assets/js/c-compiler/`, [C-COMPILER.md](C-COMPILER.md)); vários `.c`/`.h`, `entryPoints`, `noMain`; timeout de 30 s só da **compilação**. Limitações
+  declaradas: sysroot reduzido, **sem `sinf`/`sqrtf`**, sem depurador, sem limite de tempo/memória na **execução**; `wcc/1` imutável.
+- `simple_c` (`simple-c.js`, `simple-c-build.js`, `BLOCKS.simple_c`): ABI `__eevl_inputs()`, `__eevl_outputs()`, `__eevl_step()`, `memory`, **sem imports**; 1 a 16 entradas/saídas **escalares em float32**; `cWasm` (base64) e
+  `cStamp` no modelo; reiniciar recria a instância; `sampleTime = Ts`, saídas seguradas (ZOH) entre amostras.
+- A execução do motor acontece no `sim-worker` (Worker de módulo); ele envia `progress` (no máximo um a cada 50 ms, sempre que o motor cede) e `chunk`/`log`, e aceita `pause`/`resume`; a página já usa `Worker.terminate()` com timeout
+  (`app.js`, execução de scripts, 30 s). **Não há `SharedArrayBuffer`**: o projeto não o habilita (GitHub Pages não define COOP/COEP) e **descartou** o `coi-serviceworker` ([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), seção sobre o gerador de pausa).
 
-**Fora do escopo**: depurador interativo, `malloc` dinâmico irrestrito (vetor estático/arena fixa), threads, E/S de arquivos, compilar
-C++ ou Rust no navegador.
+### 4.4 Escopo
 
-### 4.4 Relação com os Itens 5 e 6
+1. **ABI v2** (`__eevl_abi()`): entradas/saídas `double` (ou `float` por opção), **vetores** como pinos de largura $N$, parâmetros ajustáveis (`__eevl_params()`) editáveis no inspetor sem recompilar, `__eevl_init()`,
+   `__eevl_reset()` (reinício determinístico sem recriar a instância) e as tarefas. Documento: `docs/C-CONTROLLER-ABI.md` (consumido pelo Item 6).
+2. **Duas tarefas**, como interrupções: `eevl_step_fast()` (período $T_{s1}$) e `eevl_step_slow()` ($T_{s2}$); agenda pelo relógio do motor (`schedule`/`hit`, eventos de relógio), com a mesma **ordem em instantes coincidentes** já
+   documentada (a rápida e a lenta no mesmo instante: lenta primeiro ou rápida primeiro, a decidir; recomendado: **lenta primeiro**, como um escalonador por prioridade invertida em firmware simples).
+3. **Vários arquivos**: editor com abas, cabeçalho `eevl.h` fornecido, erros do compilador com arquivo e linha.
+4. **Matemática**: `sin`, `cos`, `sqrt`, `atan2`, `fabs`, `floor`, `fmod`, `exp`, `log`, `pow`, `fmin/fmax`. Sem libm no sysroot e sem alterar `wcc/1`: testar `__builtin_*` do WCC (**a verificar**) e, só se faltar,
+   **libm mínima de licença permissiva injetada em `files`**, com inventário e licença por arquivo ([AGENTS.md](../AGENTS.md)); comparação com `assets/js/core/` com tolerâncias e referência independente.
+5. **Segurança** (seção 4.5): sem imports, teto de memória, interrupção efetiva de laço infinito.
+6. **Diagnóstico**: `eevl_log()` opcional por import fechado, **só em modo desenvolvimento** (nunca no caixa-preta), saída no console do FastSim; variáveis exportadas no workspace.
+7. **Exemplos**: PI com anti-windup, PR, controle dq, MPPT, observador, comparados com blocos/EEVL Scripts.
 
-- **ABI v2 é uma só** e vira o contrato do Item 6 (caixa-preta): o mesmo `.wasm` rodaria no bloco de C completo ou no bloco caixa-preta.
-  Recomenda-se definir a ABI v2 **neste item**, em `docs/C-CONTROLLER-ABI.md`, e o Item 6 apenas a consome.
-- O Item 5 (DSP simulado) cobre o que **cerca** o controlador (A/D, D/A, atraso de cálculo, PWM digital). Aritmética de ponto fixo
-  (`int16_t`, `int32_t`, Q15) é do próprio C do usuário e funciona assim que `stdint.h` estiver no sysroot (**a verificar**).
+**Fora do escopo:** depurador interativo, `malloc` irrestrito (arena fixa), threads, E/S de arquivos, C++/Rust no navegador.
 
-### 4.5 Compatibilidade
+### 4.5 Arquitetura do watchdog
 
-- `simple_c` continua funcionando como está (ABI v1 por `__eevl_abi` ausente); o novo bloco é um tipo novo ou um `level` do mesmo item de
-  paleta (decisão na pergunta 1). Modelos salvos não mudam; `cStamp` passa a incluir versão da ABI e hash do conjunto de arquivos.
-- Float32 versus `double`: o modelo de simulação é `double`; a conversão fica explícita e documentada (erro de arredondamento é parte do firmware real).
+**Problema.** Um laço infinito em Wasm **não pode ser interrompido por temporizador no próprio Worker que o executa**: o Worker não processa eventos enquanto roda, e o Wasm não tem pontos de interrupção.
+O mecanismo precisa de um observador **fora** da thread que executa.
 
-### 4.6 Arquivos previstos
+**Alternativas avaliadas.**
 
-`docs/C-CONTROLLER-ABI.md`; `assets/js/fastsim/c-controller.js` (instância, escalonamento, reset, watchdog); extensão de
-`simple-c-build.js` (vários arquivos, versão da ABI); `assets/js/c-compiler/` (injeção do `eevl.h` e da libm mínima, sem mexer em
-`wcc/1`); `experiments/fast-sim/` painel de projeto com abas; ajuda e exemplos; testes.
+| Alternativa | Como | Custo por passo | Viabilidade | Resultado |
+|---|---|---|---|---|
+| A. **Supervisão por batimento pelo thread principal** (ou Worker supervisor) | o `sim-worker` já envia `progress`/`chunk`/`log` sempre que o motor cede entre fatias; o supervisor mantém um temporizador; se não chega mensagem em $T_{stall}$ (padrão 5 s, configurável), chama `worker.terminate()` | **zero** (nenhuma mensagem por passo) | funciona em hospedagem estática, sem COOP/COEP; `terminate()` interrompe até laço infinito de Wasm | **recomendada** |
+| B. Executar o Wasm do controlador em sub-Worker com `SharedArrayBuffer` e `Atomics.wait` com tempo limite | o `sim-worker` espera a resposta e chama `terminate()` do filho | **alto**: ida e volta a cada passo (microssegundos a dezenas deles) → milhões de passos em minutos extras | exige `SharedArrayBuffer` (**indisponível**, ver 4.3) | **descartada** |
+| C. Sub-Worker com troca de mensagens por passo | `postMessage` | **muito alto** (assíncrono: não cabe no laço síncrono do motor) | inviável | descartada |
+| D. **Instrumentação com combustível** (contador decrementado em cabeça de laço e entrada de função, `trap` ao zerar) | passe sobre o `.wasm` (Binaryen já é usado em `tools/blackbox-wasm/`) | baixo a médio (a medir) | determinístico, **independente de relógio**, atribui o erro ao bloco; precisa carregar/instrumentar o módulo (Binaryen é grande) ou escrever passe próprio | **opção futura**, complementar a A |
+| E. Orçamento de tempo medido sem interromper | `performance.now()` a cada $N$ chamadas | desprezível | só diagnostica, não interrompe | complementar (aviso) |
+
+**Escolha: A (+ E de diagnóstico), D como evolução.** Detalhes:
+
+- **Quem supervisiona.** Quem cria o `sim-worker` (hoje `app.js`) ganha um **supervisor de batimento** reaproveitável (`assets/js/workers/` junto ao `task-manager.js`, que já tem `timeoutMs`; **estender com batimento** em vez
+  de criar outro gerenciador). Qualquer mensagem do Worker (`progress`, `chunk`, `log`) renova o prazo; `pause` suspende o prazo; execuções longas e normais não são afetadas porque o motor já cede e envia progresso.
+- **Granularidade.** O prazo é de segundos, não de passos: um controlador lento mas finito (ex.: 50 ms/passo) **não** dispara; um laço infinito dispara em $T_{stall}$. O custo de uma falha é a simulação perdida, não o travamento da página.
+- **Atribuição do erro.** Depois de `terminate()`, o supervisor informa o **último batimento** (tempo simulado e passo) e, por cálculo determinístico a partir do modelo (relógios e fases), **quais controladores estavam agendados no passo seguinte**. Sem
+  `SharedArrayBuffer` não se lê o estado interno do Worker; a mensagem diz «provável laço infinito em um dos controladores agendados em $t$».
+- **Reinício limpo.** Como `terminate()` descarta a instância, a próxima execução cria Worker e módulos novos (reinício determinístico).
+- **Impacto de desempenho**: nenhum por passo; custo = um temporizador no thread principal e as mensagens de progresso que já existem. Medido em teste com $10^6$ a $10^7$ passos (comparar com e sem supervisor).
+- **Limite de memória.** Validar no carregamento a seção de memória do `.wasm` (analisador pequeno do cabeçalho binário, sem executar): **rejeitar** módulo sem máximo declarado ou com máximo acima do limite
+  (padrão 16 MiB, configurável); `memory.grow` respeita o máximo declarado pelo próprio Wasm. Pilha: estouro gera `RangeError` capturado e reportado com o bloco.
+- **Traps** (divisão inteira por zero, `unreachable`, acesso fora da memória) são capturados por passo com `try/catch` do chamador e viram erro do bloco, sem derrubar a página.
+- **Imports**: nenhum (exceto `eevl_log` em desenvolvimento); validado por `WebAssembly.Module.imports()` antes de instanciar.
+
+### 4.6 Compatibilidade e arquivos
+
+`simple_c` continua como está (ausência de `__eevl_abi` ⇒ ABI v1). O bloco novo é tipo próprio (proposta; questão aberta 1). `cStamp` passa a incluir versão da ABI e hash do conjunto de arquivos. Arquivos previstos:
+`docs/C-CONTROLLER-ABI.md`; `assets/js/fastsim/c-controller.js` (instância, agenda, reset, traps); `simple-c-build.js` (vários arquivos, ABI); `assets/js/c-compiler/` (cabeçalho `eevl.h`, libm mínima
+se necessária); `assets/js/workers/` (batimento); painel com abas em `experiments/fast-sim/`; ajuda, exemplos, testes.
 
 ### 4.7 Testes
 
-- Node, com Wasm pequeno compilado em teste: contrato da ABI (exports, ponteiros alinhados, larguras), `reset` reproduz a mesma saída,
-  duas tarefas com períodos 1:4, `double` versus `float`, vetores, parâmetros ajustáveis.
-- Comparação de funções matemáticas da libm mínima com a implementação do `core/` e referência independente, com tolerâncias e casos
-  extremos registrados (mesma regra de [AGENTS.md](../AGENTS.md) para funções equivalentes); erro máximo e mediana/p95 de tempo.
-- Equivalência: PI em C versus bloco PI do FastSim e versus script, mesma saída até a tolerância do arredondamento declarado.
-- Segurança: `while(1)` é interrompido pelo *watchdog* sem travar a página; estouro de memória gera erro legível.
-- Navegador: editor multiarquivo, mapeamento de erros para a linha, salvar/abrir modelo com o projeto C, i18n das mensagens.
+- Contrato da ABI (exports, ponteiros alinhados, larguras), `double` versus `float`, vetores, parâmetros ajustáveis, `reset` reproduzindo a mesma saída, duas tarefas 1:4 e **ordem em instante coincidente**.
+- **Watchdog**: `while(1)` interrompido em $\approx T_{stall}$ **sem** travar a página; mensagem com último batimento e controladores candidatos; execução normal longa sem falso positivo; pausa não dispara; custo
+  por passo medido (sem diferença significativa).
+- Memória: módulo sem máximo ou acima do limite é rejeitado; `memory.grow` além do máximo falha com erro legível; trap capturado.
+- Libm mínima (se houver): comparação com `core/` e referência independente, erro máximo e mediana/p95 de tempo, casos extremos.
+- Equivalência: PI em C versus bloco PI e versus script, até o arredondamento declarado; `simple_c` existente passa em toda a suíte atual sem mudança.
+- Navegador: editor multiarquivo, erro mapeado para linha, salvar/abrir.
 
-### 4.8 Perguntas (com recomendação padrão)
+### 4.8 Questões abertas do Item 4
 
-1. Tipo novo («Controlador C») ou nível do `simple_c`? **Recomendado: tipo novo**, mantendo `simple_c` intacto.
-2. Precisão: `double` por padrão com opção `float`? **Recomendado: sim.**
-3. Libm: escrever mínima própria/permissiva ou testar `__builtin_*` primeiro? **Recomendado: testar `__builtin_*` e só então injetar libm.**
-4. Duas tarefas (rápida e lenta) já na primeira versão? **Recomendado: sim**, é o que um controlador real precisa.
-5. Log de depuração em import fechado? **Recomendado: sim, só no modo desenvolvimento** (nunca no caixa-preta, Item 6).
+1. Tipo novo («Controlador C») ou nível do `simple_c`? **Recomendado: tipo novo**, `simple_c` intacto.
+2. Libm: testar `__builtin_*` primeiro e só então injetar? **Recomendado: sim.**
+3. $T_{stall}$ padrão de 5 s e configurável no diálogo da simulação? **Recomendado: sim.**
+4. Na mesma data, tarefa lenta antes da rápida? **Recomendado: lenta primeiro.**
+5. `eevl_log` em modo desenvolvimento? **Recomendado: sim, nunca no caixa-preta.**
+6. Combustível (D) já na 1ª versão ou depois? **Recomendado: depois**, só se A mostrar-se insuficiente.
 
 ---
 
-## Item 5 — DSP simulado (A/D, D/A, quantização)
+## Item 5 — DSP simulado (A/D, D/A, quantização, atraso, PWM digital)
 
 ### 5.1 Objetivo
 
-Simular o que existe entre a planta e o controlador num DSP/microcontrolador real: **conversores A/D e D/A com resolução finita**, instantes
-de amostragem, tempo de conversão e de cálculo (atraso), saturação e **quantização**, e a saída por PWM digital. Assim o estudante vê o
-efeito da quantização, do atraso e da amostragem sincronizada sobre a malha, e o Item 4 (controlador em C) ganha um «hardware» realista.
+Simular o que existe entre a planta e o controlador em um DSP/microcontrolador real: A/D e D/A de resolução finita, instante de amostragem, conversão, execução do controlador, atraso computacional, escrita
+no registrador de PWM e atualização efetiva. O Item 4 passa a ter um «hardware» realista.
 
-### 5.2 Estado atual
+### 5.2 Decisões aprovadas (Lucas, 21/12/2026)
 
-- `quantizer` / `quantizer_s` (`assets/js/fastsim/blocks.js`): com `Ts` > 0 já amostra, quantiza em $L=2^N$ níveis e segura (A/D simples); faixa de
-  entrada e saída, saída inteira (`dtype: 'int'`) ou real; saturação nas pontas. Semântica: índice $=\operatorname{round}((u-\text{inMin})\,M/(\text{inMax}-\text{inMin}))$,
-  $M=L-1$.
-- `sampler`, `zoh`, `delay`/`delayn`, blocos `pwm` e `compare` (com `switchingEvents` o cruzamento exato dentro do passo é calculado).
-- O aplicativo **ADC: Amostragem e quantização** (`simulators/signal-processing/adc-sampling-quantization/`, [ADC-SAMPLING-QUANTIZATION.md](ADC-SAMPLING-QUANTIZATION.md)) fornece
-  as fórmulas didáticas ($\Delta=(V_{\max}-V_{\min})/2^N$; mid-tread, mid-rise, truncamento) e serve de **referência cruzada**. Esse app não
-  modela jitter, DNL/INL nem ruído; o plano os trata como extensões opcionais.
+- **Manter ADC, DAC, atraso computacional e PWM digital.**
+- Documentar a **sequência temporal** dos eventos (seção 5.4), tratando **eventos simultâneos** e **períodos que não são múltiplos inteiros de $dt$**.
+- **Reutilizar** os mecanismos existentes de eventos, amostragem, quantização e PWM.
+- **Testes analíticos** dos atrasos e da quantização, incluindo a influência na resposta dinâmica de sistemas em malha fechada.
 
-### 5.3 Blocos propostos
+### 5.3 O que já existe (lido na `main`; [FAST-SIM.md](FAST-SIM.md), «Tempo discreto e múltiplas taxas»)
 
-| Bloco | Modelo | Parâmetros principais |
-|---|---|---|
-| **ADC** | amostra-e-segura no instante de disparo, conversão com atraso $T_{conv}$, quantização, saturação; saída em código inteiro e/ou em unidade física | `N` bits, faixa `Vmin`..`Vmax`, modo (mid-tread/mid-rise/truncar), `Ts` ou **disparo externo** (entrada `trig`), `Tconv`, offset, erro de ganho, ruído (RMS, com semente), bipolar/unipolar |
-| **DAC** | recebe código/valor no instante de escrita, quantiza e segura (ZOH) | `N`, faixa, `Tsettle` (atraso), erro de ganho/offset, filtro de reconstrução opcional |
-| **PWM digital** | contador, portadora (dente de serra ou triangular), registrador de comparação quantizado, **recarga** (ao pico, ao vale ou imediata), tempo morto | `fclk`, `fpwm`, modo, `deadtime`, resolução do contador |
-| **Atraso de cálculo** | o valor calculado no tick $k$ só é aplicado no tick $k+1$ (ou após $T_{comp}$) | `Tcomp` em amostras ou segundos |
-| **Cena DSP** (submodelo opcional) | agrupa ADCs + controlador C (Item 4) + PWM com a **linha do tempo** da interrupção | modelo de referência pronto (submodelo) |
+- **Relógios e eventos.** Com *Eventos de fontes, PWM e relógios* ligado, $T_s$ e `offset` **podem ficar fora da grade de $dt$**: os instantes são $\text{offset}+nT_s$; o motor divide o passo nesses instantes
+  (`stats.clockCuts`); relógios de 50 µs e 1 ms com $dt=13$ µs coincidem em 1 ms. Sem eventos, $T_s$ e `offset` devem ser múltiplos inteiros de $dt$ (`samples()` lança erro).
+- **Ordem em instantes coincidentes**, por passo: (1) saídas de todos os blocos em ordem topológica; (2) registro; (3) `update` dos blocos que amostram naquele passo; (4) redes físicas. Determinística.
+- **`quantizer`/`quantizer_s`** (`blocks.js`): $L=2^N$ níveis em `[inMin,inMax]`, saída `[outMin,outMax]` ou índice inteiro (`dtype: 'int'`); `quantizer_s` com $T_s>0$ amostra, quantiza e segura.
+- **`zoh`** é o D/A explícito; o **`pwm`** é o D/A do controle digital e não emite aviso de ZOH implícito; `delay`/`delayn`, `sampler`, `compare` (com `switchingEvents` o cruzamento é localizado).
+- **Exemplo** [DAB com controle digital](FAST-SIM.md): período de 20 µs, filtro de medição, PI, portadora dente de serra, `ZH1` segurando a defasagem; **precedente** do arranjo que o Item 5 generaliza.
+- App **ADC: Amostragem e quantização**: fórmulas de referência (mid-tread, mid-rise, truncamento), sem jitter, DNL/INL nem ruído.
 
-Linha do tempo de um período (a ser desenhada na ajuda): disparo do ADC (vale ou pico da portadora) → fim da conversão ($+T_{conv}$) →
-interrupção: controlador roda ($+T_{comp}$) → registrador de comparação escrito → **recarregado no próximo evento** da portadora (por
-isso o atraso total típico de ~1,5 $T_s$ com atualização no pico/vale). O plano garante que esse atraso **é medido por teste**, não afirmado.
+### 5.4 Sequência temporal (a documentar na ajuda e a testar)
 
-### 5.4 Decisões de modelagem
+Um período de controle $T_s$ (tarefa rápida); os instantes são **eventos de relógio** agendados pelo motor, não passos da grade:
 
-- Os blocos novos **reaproveitam `quantFn`** (mesma fórmula do `quantizer`), para não haver duas quantizações divergentes; as opções de arredondamento
-  do app ADC (mid-rise e truncamento) entram como parâmetro, com teste de equivalência numérica com esse app.
-- Disparo sincronizado à portadora precisa de **evento exato**: estender o mecanismo de `switchingEvents` (que hoje localiza cruzamentos de
-  `pwm`/`compare`) para um evento de disparo do ADC; sem `switchingEvents`, o disparo cai na grade de $dt$ (documentar o erro de até $dt$).
-- Ruído e jitter **determinísticos** (gerador com semente por bloco), para as execuções serem reproduzíveis e comparáveis.
-- Resultados em **código inteiro** e em unidade física; ponto fixo (`Q15` etc.) fica no C do usuário (Item 4).
-- Sem nova infraestrutura geral além do necessário: a «cena DSP» é submodelo (netlist generalizada) e não bloco novo do motor.
+| Evento | Instante | Efeito | Mecanismo existente |
+|---|---|---|---|
+| 1. **Disparo da amostragem** | $t_0=\text{offset}+nT_s$ (ou vale/pico da portadora) | congela o instante de captura | relógio com `offset`; disparo sincronizado à portadora usa a localização de cruzamento do `pwm`/`compare` (**a estender**) |
+| 2. **Sample and hold** | $t_0$ | $x_s=x(t_0)$ mantido durante a conversão | `sampler`/`zoh` |
+| 3. **Conversão A/D** | $t_0\to t_0+T_{conv}$ | quantização $x_q=Q(x_s)$ com $N$ bits, offset e ganho | `quantFn`; $T_{conv}$ é atraso (`delay` ou relógio) |
+| 4. **Resultado disponível** | $t_1=t_0+T_{conv}$ | registrador do ADC atualizado (código inteiro) | saída do bloco ADC |
+| 5. **Execução do controlador** | $t_1$ | calcula $u$ (Item 4); sem tempo simulado, a menos de $T_{comp}$ | `simple_c`/controlador C em seu relógio |
+| 6. **Atraso computacional** | $t_1\to t_2=t_1+T_{comp}$ | $u$ só existe em $t_2$ | bloco de atraso (uma amostra ou segundos) |
+| 7. **Escrita no registrador do PWM** | $t_2$ | valor vai para o registrador **sombra** | bloco PWM digital (novo, parte do Item 5) |
+| 8. **Atualização efetiva do PWM** | próximo evento de recarga $t_3\ge t_2$: **pico**, **vale** ou imediato | o comparador usa o novo valor | recarga como evento da portadora |
 
-### 5.5 Relação com os outros itens
+Atraso total do dado ao efeito: $t_3-t_0=T_{conv}+T_{comp}+\text{espera até a recarga}$; típico em controle síncrono ao pico/vale: **$\tfrac32T_s$** quando a leitura ocorre no vale, o cálculo cabe em $T_s/2$ e a recarga é no vale seguinte.
+O plano **mede** esse valor por teste (seção 5.7), não o assume.
 
-- O ADC alimenta o controlador do Item 4; o PWM digital alimenta a planta com o atraso correto; o Item 6 (caixa-preta) usa as mesmas portas.
-- O tutorial do Item 1 pode ganhar um passo opcional «do controle analógico ao digital» depois deste item.
+**Eventos simultâneos.** Quando disparo, recarga e instantes de outros relógios coincidem, vale a ordem já documentada (saídas → registro → `update` → rede). Em particular, a **recarga em $t_3$ lê o registrador escrito em $t_2\le t_3$**; se $t_2=t_3$,
+o valor novo **é** usado (escrita precede recarga no mesmo instante: regra a fixar e testar, com a regra oposta como opção `latch`). O controlador executa **depois** do ADC no mesmo instante ($T_{conv}=0$).
+
+**Períodos não múltiplos de $dt$.** Com eventos ligados, disparo, conversão e recarga caem em instantes **exatos** (corte do passo, `clockCuts`), e o PWM usa `eventQuant` para o cruzamento; sem eventos, o plano **impõe** a regra
+do motor (múltiplos inteiros de $dt$) e a ajuda avisa que o disparo cai na grade (erro até $dt$). Períodos incomensuráveis (ex.: 50 µs e 13 µs) produzem cortes frequentes: documentar o custo (`clockCuts`) e recomendar $dt$ = mdc dos períodos.
+
+### 5.5 Blocos propostos
+
+| Bloco | Modelo | Reuso | Parâmetros principais |
+|---|---|---|---|
+| **ADC** | S&H no disparo, atraso $T_{conv}$, quantização, saturação, saída em código e/ou unidade física | `quantFn`, relógio, `zoh` | `N`, faixa, modo (mid-tread/mid-rise/truncar), `Ts` ou disparo externo `trig`, `Tconv`, offset, erro de ganho; ruído com semente (depois) |
+| **DAC** | recebe valor na escrita, quantiza e segura | `quantFn`, `zoh` | `N`, faixa, `Tsettle` |
+| **Atraso de cálculo** | aplica o valor $T_{comp}$ depois | `delay` | em amostras ou segundos |
+| **PWM digital** | contador, portadora, registrador sombra, recarga (pico/vale/imediata), tempo morto | `pwm`, `deadtime`, `compare` | `fclk`, `fpwm`, modo, recarga, resolução do contador |
+| **Cena DSP** | submodelo que agrupa ADCs + controlador + PWM | netlist generalizada | exemplo pronto |
+
+Reuso antes de criar: a quantização é a do `quantizer` (mesma função, sem segunda implementação divergente); a agenda é a dos relógios existentes; a localização do cruzamento é a do PWM. A extensão **nova** mínima é o disparo do ADC sincronizado à portadora e a recarga com
+registrador sombra.
 
 ### 5.6 Arquivos previstos
 
-`assets/js/fastsim/blocks.js` (ou `blocks-dsp.js`, se o arquivo ficar grande demais; verificar tamanho antes) para `adc`, `dac`, `pwm_dsp`,
-`compute_delay`; descritores em `domains/fastsim.js` na categoria `discrete`; rótulos nos 3 idiomas; ajuda por componente com equações; exemplo
-«conversor buck com controle digital: efeito de N bits e do atraso»; submodelo `dsp-scene`.
+`assets/js/fastsim/blocks.js` (ou `blocks-dsp.js` se o arquivo crescer demais; verificar o tamanho antes) para ADC, DAC, atraso, PWM digital; descritores em `domains/fastsim.js` (categoria `discrete`); rótulos nos 3
+idiomas; ajuda com o diagrama de tempo da seção 5.4; exemplo «buck com controle digital: efeito de $N$ e do atraso»; submodelo `dsp-scene`.
 
 ### 5.7 Testes
 
-- **Quantização**: erro máximo $\le\Delta/2$ (mid-tread) e $<\Delta$ (truncar) dentro da faixa; saturação nas pontas; código inteiro correto nos
-  extremos; equivalência com o app ADC para as três regras.
-- **SQNR**: para senoide em plena escala e muitas amostras, $\approx 6{,}02N+1{,}76$ dB com tolerância estatística declarada.
-- **Atraso**: resposta a degrau com $T_{conv}$, $T_{comp}$ e recarga no pico/vale tem o deslocamento previsto (exato em múltiplos de $dt$); com
-  `switchingEvents`, o instante de disparo coincide com o cruzamento (erro $\ll dt$).
-- **Determinismo**: mesma semente, mesma saída; sementes diferentes alteram só o ruído.
-- **Malha completa**: efeito de $N$ e do atraso na margem de fase de um laço de corrente simples, comparado com a previsão analítica (atraso puro $e^{-sT_d}$).
-- Navegador: parâmetros, seletor de modo, i18n, celular.
+- **Quantização**: erro $\le\Delta/2$ (mid-tread) e $<\Delta$ (truncar) dentro da faixa; saturação; códigos nos extremos; **equivalência com o app ADC** para as três regras; SQNR de uma senoide em plena escala $\approx 6{,}02N+1{,}76$ dB com tolerância estatística declarada.
+- **Atraso, analítico**: resposta a degrau de um bloco com $T_{conv}$, $T_{comp}$ e recarga no pico/vale tem o deslocamento previsto ($t_3-t_0$), **exato em instantes de relógio** (com eventos) e a $\pm dt$ (sem eventos); caso de $T_s$ **não múltiplo** de $dt$ com eventos;
+  eventos simultâneos (escrita e recarga no mesmo instante) segundo a regra fixada.
+- **Malha fechada**: laço de corrente simples ($L$, controlador $I$ ou PI discreto): com atraso puro $T_d$, a margem de fase cai $\omega_c T_d$ rad e a sobre-elevação/estabilidade conferem com a previsão $e^{-sT_d}$ (e a de ZOH $e^{-sT_s/2}$);
+  efeito de $N$ (ciclo-limite por quantização) comparado com a estimativa $\Delta/2$.
+- **Determinismo**: mesma semente, mesma saída; contagem de `clockCuts` esperada.
+- Navegador: parâmetros, i18n, celular.
 
-### 5.8 Perguntas (com recomendação padrão)
+### 5.8 Questões abertas do Item 5
 
-1. Escopo da 1ª PR: ADC + DAC + atraso de cálculo, deixando PWM digital e «cena DSP» para PRs seguintes? **Recomendado: sim.**
-2. Modelos de erro (offset, ganho, ruído) já na 1ª versão ou só quantização/atraso? **Recomendado: quantização, atraso, offset e ganho; ruído e INL depois.**
-3. ADC com 1 canal por bloco ou multiplexado com conversão sequencial? **Recomendado: 1 canal por bloco** (multiplexação em PR futura).
-4. Ponto fixo nativo no motor (tipos inteiros saturantes) ou só no C do usuário? **Recomendado: só no C do usuário.**
-5. A «cena DSP» deve ser exemplo/submodelo ou bloco pronto da paleta? **Recomendado: submodelo de exemplo.**
+1. **Escopo da 1ª PR**: ADC + DAC + atraso, deixando PWM digital e cena DSP para depois? **Recomendado: sim.**
+2. Erros do ADC na 1ª versão: quantização, atraso, offset e ganho; ruído e INL depois? **Recomendado: sim.**
+3. Regra para escrita e recarga no mesmo instante: **escrita antes da recarga** (padrão) com opção `latch`? **Recomendado: sim.**
+4. Um canal por bloco ADC (sem multiplexação sequencial)? **Recomendado: sim.**
+5. Ponto fixo nativo no motor ou só no C do usuário? **Recomendado: só no C do usuário.**
+6. Cena DSP como submodelo de exemplo (e não bloco da paleta)? **Recomendado: sim.**
 
 ---
 
@@ -630,54 +810,42 @@ isso o atraso total típico de ~1,5 $T_s$ com atualização no pico/vale). O pla
 
 ### 6.1 Objetivo e situação
 
-Permitir que um fabricante ou o autor forneça um **controlador compilado**, sem o código-fonte C, para ser simulado no FastSim sem expor o algoritmo
-de forma casual. A avaliação completa está em `planos/plano-bloco-wasm-caixa-preta.md` (pasta de planos do projeto, data 18/12/2026); este item a
-resume e a encaixa nos Itens 4 e 5. **Nada novo foi executado aqui**; as afirmações vêm daquele documento e do código lido.
+Permitir que o autor (ou, no futuro, um fabricante) forneça um controlador **compilado**, sem o código-fonte C, simulado no FastSim sem expor o algoritmo de forma casual. A avaliação completa está em
+`planos/plano-bloco-wasm-caixa-preta.md` (pasta de planos do projeto, 18/12/2026); este item a resume e a liga aos Itens 4 e 5.
 
-### 6.2 O que já existe
+### 6.2 Decisões aprovadas (Lucas, 21/12/2026)
 
-- O compilador C do FastSim gera **WebAssembly**, não assembly: WCC/XCC em Worker. O bloco `simple_c` já instancia um módulo Wasm por bloco
-  com a ABI `__eevl_inputs/__eevl_outputs/__eevl_step`; o caixa-preta é uma **variante pequena**: o `cWasm` vem pronto de fora, sem `cSource`.
-- **Etapa 1 entregue** (PR #461, `tools/blackbox-wasm/`, [C-COMPILER.md](C-COMPILER.md), seção do endurecimento): CLI em Node que reaproveita
-  o WCC e usa o **Binaryen** (Apache-2.0) para remover nomes, código morto e reordenar funções e variáveis locais (`--level strip`); a página de
-  compilação já tem `createHardener`. Testes de equivalência passo a passo entre módulo cru e ofuscado.
-- Decisão já tomada pelo autor: **Wasm ofuscado**, não execução remota; ferramenta de compilação/ofuscação **separada** do FastSim.
+- **ABI v2 compartilhada** com o Item 4; **`double` por padrão, `float` como opção**; **reinicialização determinística**; **limites de memória**; **`simple_c` preservado**; **tarefas rápida e lenta**.
+- **Watchdog por supervisão externa ao Worker** (a arquitetura da seção 4.5 vale integralmente aqui).
+- Decisão anterior do autor: **Wasm ofuscado**, ferramenta de compilação/ofuscação **separada** do FastSim; etapa 1 entregue (PR #461, `tools/blackbox-wasm/`).
 
-### 6.3 Resumo das conclusões do plano de avaliação (a manter)
+### 6.3 O que já existe
 
-- Viabilidade técnica alta; **proteção parcial**: o Wasm é desmontável (`wasm2wat`, Ghidra, DevTools). Protege contra cópia casual e contra
-  ver o C; **não** protege contra engenharia reversa determinada, e um controlador pequeno é recuperável por identificação entrada/saída.
-- Nada de chave guardada no cliente: o EEVL é estático e não tem backend; **assinatura digital** dá integridade e origem, não confidencialidade.
-- Riscos: código de terceiros (limites de tempo/memória, sem imports), **perda de auditabilidade** (contraria a transparência matemática do EEVL: rotular
-  como «caixa-preta, não auditável»), o `.wasm` viaja dentro do modelo salvo (base64), `float32` por padrão, ABI precisa de versão.
+- Compilador C → Wasm (WCC), bloco `simple_c` com ABI v1; o caixa-preta é uma **variante pequena**: o `cWasm` vem pronto, sem `cSource`.
+- `tools/blackbox-wasm/` (Binaryen, Apache-2.0: remove nomes, código morto, reordena funções e locais; `--level strip`) e `createHardener` ([C-COMPILER.md](C-COMPILER.md), seção do endurecimento); testes de equivalência entre módulo cru e ofuscado.
+- Conclusões do plano de avaliação a manter: proteção **parcial** (Wasm é desmontável; protege contra cópia casual e contra ver o C, **não** contra engenharia reversa determinada); sem chave guardada no cliente (EEVL estático, sem backend);
+  assinatura dá integridade e origem, não confidencialidade; **perda de auditabilidade** (rotular «caixa-preta, não auditável»); o `.wasm` viaja no modelo salvo em base64; código de terceiros exige limites de tempo e de memória.
 
-### 6.4 Etapas restantes (ordem proposta)
+### 6.4 Etapas restantes
 
-1. **Contrato**: a ABI v2 vem do Item 4 (`docs/C-CONTROLLER-ABI.md`); este item acrescenta apenas as regras de módulo externo (sem imports, sem `start`,
-   limites de memória e de tempo) em `docs/BLACKBOX-WASM.md`, com cabeçalho `controller_iface.h` de exemplo para fornecedores.
-2. **Importar módulo externo**: arquivo `.wasm` ou pacote `.eevlblock` (Wasm + metadados: portas, nomes, $T_s$ sugerido, versão da ABI, hash); validação
-   estrutural (`WebAssembly.Module.imports/exports`), exibição de **SHA-256**, tamanho e rótulo «caixa-preta»; `cSource` vazio e ausente do arquivo salvo.
-3. **Segurança de execução** (compartilhada com o Item 4): *watchdog* por passo, teto de memória, rejeição de imports.
-4. **Assinatura** (opcional, depende da decisão 2): Ed25519 via WebCrypto, lista de chaves confiáveis, aviso para módulo sem assinatura.
-5. **Ofuscação adicional** (achatamento de fluxo, predicados opacos, constantes divididas): na ferramenta separada, fora do FastSim.
-6. Ajuda e exemplo didático em pt-BR/en/es, com módulo de teste pequeno.
-
-Etapas 1 a 3 são pequenas e não mudam o motor; dependem do Item 4 (ABI) apenas para a versão 2.
+1. **Contrato** (`docs/BLACKBOX-WASM.md`): regras de módulo externo (sem imports, sem `start`, memória com máximo, duas tarefas), cabeçalho `controller_iface.h` para fornecedores; a ABI v2 vem do Item 4.
+2. **Importar** `.wasm` ou pacote `.eevlblock` (Wasm + metadados: portas, nomes, $T_s$, versão da ABI, hash); validação estrutural; exibir **SHA-256** e tamanho; `cSource` ausente do arquivo salvo.
+3. **Segurança de execução**: o supervisor por batimento e a validação de memória e imports da **seção 4.5**, reaproveitados sem código novo próprio deste item.
+4. **Assinatura** (se houver terceiros): Ed25519 via WebCrypto e lista de chaves confiáveis.
+5. **Ofuscação adicional** (achatamento de fluxo, predicados opacos, constantes): na ferramenta separada.
+6. Ajuda e exemplo didático (pt-BR/en/es) com módulo de teste pequeno.
 
 ### 6.5 Testes
 
-- Node: módulo mínimo importado reproduz a saída do `simple_c` equivalente; módulo com imports, com `start`, sem exports ou com memória fora do limite é
-  **rejeitado** com mensagem; `while(1)` interrompido pelo *watchdog*; hash exibido igual ao SHA-256 do arquivo.
-- Equivalência cru versus ofuscado: já coberta pela PR #461; manter como regressão.
-- Navegador: importar, simular, salvar e reabrir o modelo; modelo salvo não contém `cSource`; rótulo e aviso visíveis nos três idiomas.
+- Módulo mínimo importado reproduz o `simple_c`/controlador C equivalente; módulo com imports, com `start`, sem exports ou memória sem máximo **rejeitado** com mensagem; `while(1)` encerrado pelo supervisor; hash exibido igual ao SHA-256 do arquivo.
+- Equivalência cru versus ofuscado (já coberta pela PR #461): manter como regressão; modelo salvo sem `cSource`; rótulo e aviso nos três idiomas.
 
-### 6.6 Perguntas (com recomendação padrão; as da avaliação original que ainda estão abertas)
+### 6.6 Questões abertas do Item 6
 
-1. Quem produz o Wasm: só o autor ou também terceiros? **Recomendado: só o autor na 1ª versão** (assinatura fica para quando houver terceiros).
-2. O módulo viaja **dentro do modelo** ou em `.eevlblock` separado? **Recomendado: dentro do modelo** (simples), com o rótulo de caixa-preta e o hash visíveis.
-3. Precisão da ABI: `float32` basta ou `double` já na v2? **Recomendado: `double` na ABI v2** (herdado do Item 4).
-4. Ofuscação adicional além de `strip`? **Recomendado: no build do fornecedor, não no EEVL.**
-5. Aceitar o rótulo «caixa-preta, não auditável» na ajuda e no arquivo? **Recomendado: sim.**
+1. Quem produz o Wasm: só o autor na 1ª versão (assinatura depois)? **Recomendado: sim.**
+2. O módulo viaja **dentro do modelo** ou em `.eevlblock` separado? **Recomendado: dentro do modelo**, com rótulo e hash visíveis.
+3. Ofuscação além de `strip`: no build do fornecedor, não no EEVL? **Recomendado: sim.**
+4. Aceitar o rótulo «caixa-preta, não auditável» na ajuda e no arquivo? **Recomendado: sim.**
 
 ---
 
