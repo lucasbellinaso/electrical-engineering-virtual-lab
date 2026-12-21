@@ -412,6 +412,25 @@ const pvParams = () => ({pvModel: {type: 'enum', options: ['desoto', 'iec'], def
 const PV_PORTS = [port('e', 'p', 20, 0), port('e', 'n', 20, 80)];
 def('pv_generator', {prefix: 'PV', variants: PV_SOURCE, cat: 'machines', W: 40, H: 80, ports: PV_PORTS, params: {...pvParams(), G: num('1000', 'W/m²'), T: num('25', '°C')}});
 def('pv_generatorc', {prefix: 'PV', variants: PV_SOURCE, cat: 'variant', W: 40, H: 80, ports: [...PV_PORTS, port('in', 'G', 0, 40), port('in', 'T', 0, 60)], params: pvParams()});
+// Constant-power load / generator, DC (docs/FASTSIM-PLANO-MELHORIAS.md, Item 3): vertical, `p` on top and `n` below; `pdir` = load (absorbs) | gen (delivers), P and Imax are magnitudes;
+// with `extP` the power comes from the signal pin `P` (left, W, any sign: a negative value reverses the configured direction) and the field `P` is disabled.
+function cplDcLayout(p) {
+  return {W: 40, H: 80, ports: [port('e', 'p', 20, 0), port('e', 'n', 20, 80), ...(p.extP === true || p.extP === 'true' ? [port('in', 'P', 0, 40)] : [])]};
+}
+{
+  const params = {
+    pdir: {type: 'enum', options: ['load', 'gen'], default: 'load', since: true},
+    extP: {type: 'boolean', default: false, since: true},
+    P: {...num('1000', 'W'), since: true, when: {extP: [false]}},
+    Imax: {...num('50', 'A'), since: true},
+    Vmax: {...num('48', 'V'), since: true},
+    Vmin: {...num('1', 'V'), since: true},
+    vneg: {type: 'enum', options: ['block', 'cc'], default: 'block', since: true, when: {pdir: ['gen']}},
+    startup: {type: 'enum', options: ['cc', 'soft'], default: 'cc', since: true, when: {pdir: ['gen']}},
+  };
+  const first = cplDcLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
+  def('cpl_dc', {prefix: 'CP', cat: 'machines', layout: cplDcLayout, W: first.W, H: first.H, ports: first.ports, params, val: ['P', 'W']});
+}
 def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
   params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
     Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss

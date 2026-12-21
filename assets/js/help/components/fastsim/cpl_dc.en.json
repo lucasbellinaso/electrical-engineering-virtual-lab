@@ -1,0 +1,117 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cpl_dc",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Constant-power load/generator (DC)",
+  "summary": "Two-terminal element that **absorbs** (load) or **delivers** (generator) a constant power $P$ in direct current, with a current limit $I_{max}$ (low voltage: constant current) and, for the generator, a voltage limit $V_{max}$ (high voltage: constant voltage). Represents regulated power converters (regulated DC-DC converter load, bench supply in power mode, electronic load, MPPT panel, battery at constant power). It is in the category «Loads and Generators».",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Positive terminal (top). Passive convention: current $i$ enters through $p$ and the voltage is $v=v_p-v_n$ with sign; $p_{abs}=v\\,i$ (positive absorbs, negative delivers).",
+      "example": "p=a"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Negative terminal (bottom).",
+      "example": "n=0"
+    },
+    {
+      "id": "P",
+      "kind": "signal input",
+      "var": "reference power",
+      "unit": "W",
+      "text": "Exists only with «External control of P» enabled (left). Real signal in watts, of any sign: the sign of the input **inverts** the configured direction (a generator with $P_{in}<0$ absorbs). Responds one step later, like any controlled source, and is quantized in relative steps of 0.1 %.",
+      "example": "P=pref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "i_{c}(v)=\\operatorname{clip}\\!\\left(\\frac{P\\,v}{\\max(v^2,V_z^2)},\\,-I_{max},\\,+I_{max}\\right),\\quad V_z=\\min\\!\\big(V_{min},\\,P/I_{max}\\big)",
+      "text": "**Load** ($P>0$ absorbs): odd characteristic in $v$. Above $V_z$ it is $i=P/v$; below $V_{trans}=P/I_{max}$ the current stays at $I_{max}$ (constant current); for $|v|<V_z$ there is a linear region (resistance $V_z^2/P$) with $i(0)=0$: a load does not drain power from zero voltage. The sign always follows the voltage, so the load absorbs in both polarities."
+    },
+    {
+      "tex": "i_{g}(v)=\\begin{cases}-I_{max}, & 0\\le v\\le V_{trans}\\\\ -P_g/v, & V_{trans}<v<V_{max}\\\\ \\text{regula } v=V_{max}, & v\\ge V_{max}\\\\ 0\\ (\\text{ou } -I_{max}), & v<0\\end{cases}",
+      "text": "**Generator** ($P<0$ delivers, $P_g=|P|$): $i<0$ is current delivered through $p$. **Unilateral** characteristic: constant current $I_{max}$ up to $V_{trans}=P_g/I_{max}$ (this is startup: a generator charges a discharged capacitor), constant power between $V_{trans}$ and $V_{max}$, and constant voltage at $V_{max}$ (CV mode, with current from $P_g/V_{max}$ down to zero). With $v<0$ the generator **blocks** (default) or conducts $-I_{max}$ (`vneg = cc`)."
+    },
+    {
+      "tex": "t_{tr}=\\frac{C\\,P_g}{I_{max}^2},\\qquad v(t)=\\sqrt{V_{trans}^2+\\frac{2P_g\\,(t-t_{tr})}{C}},\\qquad t_V=\\frac{C}{2P_g}\\Big(V_{max}^2+\\frac{P_g^2}{I_{max}^2}\\Big)",
+      "text": "**Startup** of an ideal discharged capacitor $C$: $v=I_{max}t/C$ until $t_{tr}$, then $v=\\sqrt{\\cdot}$ up to $V_{max}$ at $t_V$. If $V_{trans}\\ge V_{max}$ there is no constant-power region: the generator goes directly from constant current to constant voltage (time $C V_{max}/I_{max}$) and the configured power is not reached."
+    },
+    {
+      "tex": "\\frac{L\\,P}{C\\,V^2}<R_s<\\frac{V^2}{P},\\qquad V_\\pm=\\frac{V_s\\pm\\sqrt{V_s^2-4R_sP}}{2}",
+      "text": "**Local stability** of a load in the constant-power region, fed by $V_s$ in series with $R_s$ and $L$, with capacitor $C$ in parallel: the Jacobian of $L\\,\\dot i=V_s-R_si-v$, $C\\,\\dot v=i-P/v$ has trace $-R_s/L+P/(CV^2)$ and determinant $(1-R_sP/V^2)/(LC)$. The equilibrium $V_+$ is stable if, and only if, the inequality holds (the load has incremental negative resistance $-V^2/P$); $V_-$ is a saddle; without equilibrium ($V_s^2<4R_sP$) the voltage collapses."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "pdir": {
+        "text": "Direction of active power: *Absorb (load)* or *Deliver (generator)*. Entered values are always positive in both directions; the symbol shows the arrow accordingly.",
+        "example": "load"
+      },
+      "extP": {
+        "text": "External control of $P$: creates the input pin `P` (left) and disables the $P$ field.",
+        "example": "false"
+      },
+      "P": {
+        "text": "Constant power, in watts, $\\ge 0$ (magnitude; the direction comes from `pdir`). Negative is an error.",
+        "example": "1000"
+      },
+      "Imax": {
+        "text": "Maximum current, in amperes, greater than 0: the converter's current capacity. At low voltage the element becomes a current source $\\pm I_{max}$.",
+        "example": "50"
+      },
+      "Vmax": {
+        "text": "Voltage of the generator's constant-voltage mode, in volts, greater than 0. Has no effect on the load (in this version). Regulation uses a small series resistance ($10^{-3}V_{max}/I_{max}$): the voltage stays up to 0.1 % above $V_{max}$.",
+        "example": "48"
+      },
+      "Vmin": {
+        "text": "Regularization floor, in volts, $\\ge 0$: below it the load is a resistance $V_z^2/P$ (avoids the singularity at $v=0$). If $V_{min}>P/I_{max}$ it equals $P/I_{max}$ and the result is the same as using that voltage.",
+        "example": "1"
+      },
+      "vneg": {
+        "text": "Generator with negative voltage: *Block (zero current)* (default; the network brings $v$ to $\\ge 0$ and the generator enters constant current) or *Conduct at constant current* (delivers $I_{max}$, useful for reverse precharge).",
+        "example": "block"
+      },
+      "startup": {
+        "text": "Generator startup: *Constant current* (default: charges a discharged bus) or *Soft* (uses the odd characteristic of the load, with $i(0)=0$: does not energize a bus at 0 V, for networks that already impose voltage).",
+        "example": "cc"
+      }
+    },
+    "notes": [
+      "The characteristic is a piecewise linear table of FastSim's nonlinear resistor, with vertices arranged for a maximum relative error of about $4\\cdot10^{-4}$ in $P/v$. The network solves the element at the end of the step (like diodes), without the one-step delay of a controlled source; the numerical stability of the scheme follows that of the physics, and the step $dt$ must resolve the resonance $T_{res}=2\\pi\\sqrt{LC}$ of the filter feeding the load.",
+      "A constant-power load has **negative** incremental resistance in the constant-power region: an LC filter with little damping oscillates and diverges (physical instability, not numerical). The current limit stops growth (constant current is stable). When voltage collapse requires swapping many vertices per step, the simulation stops with a convergence error (FASTSIM_CONVERGENCE) indicating the element; reduce $dt$.",
+      "Configuration warnings (do not prevent the simulation): if $P/I_{max}\\ge V_{max}$ at the generator, «The configured power will not be reached because of the current and voltage limits.»; if $V_{min}>P/I_{max}$, the effective floor is $P/I_{max}$.",
+      "With external control of $P$ the curves are generated on a fixed grid of voltages (from $10^{-3}V_{max}$ to $100V_{max}$) and the power is quantized in 0.1 % steps: the knee between constant current and constant power is approximated by the grid (current error of a few percent at the vertex). A constant power in `P` uses exact vertices.",
+      "In this version only the DC type exists; the single-phase and three-phase (with $Q$, power factor, external angle $\\theta$ and saturation by priority) will be added to the same component."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Generator charging a capacitor",
+      "text": "Generator of 1000 W, 50 A and 48 V on a discharged 1 mF capacitor: $v=50\\,t/C$ until 0.400 ms (20 V), then $v=\\sqrt{400+2\\,P_g(t-t_{tr})/C}$ until 48 V at 1.352 ms (tStop = 2 ms, dt = 1 µs).",
+      "code": "CP1 = cpl_dc(p=a, n=0, pdir='gen', P=1000, Imax=50, Vmax=48, Vmin=1)\nC1 = capacitor(p=a, n=0, C=1e-3, v0=0)\nVM1 = voltmeter(p=a, v=va, grounded=1)"
+    },
+    {
+      "title": "Constant-power load fed by an LC filter",
+      "text": "48 V source, $R_s=0{,}1\\ \\Omega$, $L=100\\ \\mu$H, $C=1$ mF and a 1000 W load: stable equilibrium at $V_+=45{,}8$ V (eigenvalues $-262\\pm j3075$ s$^{-1}$). With $C=100\\ \\mu$F the same network is unstable (+1882 s$^{-1}$).",
+      "code": "V1 = vdc(p=s, n=0, V=48)\nR1 = resistor(p=s, n=m, R=0.1)\nL1 = inductor(p=m, n=a, L=1e-4, i0=21.82)\nC1 = capacitor(p=a, n=0, C=1e-3, v0=45.817)\nCP1 = cpl_dc(p=a, n=0, pdir='load', P=1000, Imax=500, Vmax=1000, Vmin=0.5)\nVM1 = voltmeter(p=a, v=va, grounded=1)"
+    }
+  ],
+  "seeAlso": [
+    "capacitor",
+    "inductor",
+    "vdc",
+    "pv_generator",
+    "dc_machine"
+  ],
+  "todo": []
+}
