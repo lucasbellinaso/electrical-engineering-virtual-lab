@@ -149,14 +149,18 @@ export class AmpWindow {
   constructor(dt, fNominal, buckets = 64) {
     if (!(dt > 0) || !(fNominal > 0)) throw new Error('AmpWindow: dt e f devem ser > 0');
     if (dt > 1 / (8 * fNominal)) throw new Error(`o passo dt = ${dt} s não resolve a janela de meio ciclo do estimador de amplitude (f = ${fNominal} Hz): use dt ≤ ${1 / (8 * fNominal)} s`);
-    this.dt = dt; this.M = buckets; this.cap = 8 * buckets;
+    this.dt = dt; this.fNominal = fNominal; this.M = buckets; this.rejectedF = 0; this.wasReady = false; this.shortWindow = false; this.cap = 8 * buckets;
     this.T = new Float64Array(this.cap); this.Fc = new Float64Array(this.cap); this.Fs = new Float64Array(this.cap);
     this.n = 1; this.first = 0;   // pontos guardados: números absolutos first … first+n−1 (ciclo no anel)
     this.t = 0; this.fc = 0; this.fs = 0; this.nextT = 0; this.lo = 0;
     this.Vhat = 0; this.ready = false; this.truncated = false;
   }
+  /** O passo resolve o semiciclo de frequência `f`? (dt ≤ 1/(8f)) */
+  resolves(f) { return this.dt <= 1 / (8 * f); }
   /** Acrescenta a amostra (v, θ), que vale para o intervalo (t, t + dt], e recalcula V̂; `f` = frequência efetiva (Hz). */
   push(v, theta, f) {
+    // frequência efetiva que o passo não resolve (dt > 1/(8f)): mantém a nominal e registra a última rejeitada (`rejectedF`) para o diagnóstico
+    if (!this.resolves(f)) { this.rejectedF = f; f = this.fNominal; }
     const dt = this.dt, W = 1 / (2 * f);
     this.t += dt; this.fc += v * Math.cos(theta) * dt; this.fs += v * Math.sin(theta) * dt;
     if (this.t >= this.nextT - 1e-12 * dt) {   // fronteira: guarda (t, F)
@@ -167,7 +171,8 @@ export class AmpWindow {
     }
     const tw = this.t - W;
     this.ready = tw >= 0;
-    if (!this.ready) { this.Vhat = 0; return 0; }
+    if (!this.ready) { this.shortWindow = this.wasReady; this.Vhat = 0; return 0; }   // janela ainda insuficiente (partida) ou, se já estava pronta, depois de uma mudança abrupta de f
+    this.wasReady = true;
     // ponteiro lo: maior ponto guardado com T ≤ tw (em índices relativos a `first`)
     const at = (k) => (this.first + k) % this.cap;
     if (tw < this.T[at(0)] - 1e-12 * dt) { this.truncated = true; this.lo = 0; }

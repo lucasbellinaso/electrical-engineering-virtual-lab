@@ -176,7 +176,8 @@
       "El ángulo $\\theta$ es siempre externo: el componente no detecta pérdida de sincronismo (el PLL tiene la salida `locked`). Con $\\theta$ desfasado en $\\delta$ las potencias reales se mezclan como en la ecuación anterior.",
       "Arranque de la opción interna: corriente cero hasta que se llene la ventana de medio ciclo (retardo de unos 8,3 ms a 60 Hz). Si $\\theta$ salta o $f$ es incorrecta, aumenta el rizado residual de la amplitud.",
       "Subtensión: un $\\hat V$ pequeño hace que $I=2P/\\hat V$ sature en $I_{max}$ (modo de corriente constante); por debajo de $V_{min}$ la corriente cae linealmente.",
-      "Sin modo de tensión constante y sin salidas `mode`/`lim` en CA en esta versión."
+      "Sin modo de tensión constante y sin salidas `mode`/`lim` en CA en esta versión.",
+      "**Frecuencia externa y paso:** el estimador exige $dt\\le 1/(8f_{ef})$ también para la frecuencia efectiva del pin `f`: si el paso no la resuelve, la ventana mantiene la frecuencia nominal y el simulador emite un aviso (una vez); tras un cambio brusco de $f$ que deje la ventana mayor que el historial guardado, también hay aviso y la amplitud es provisional."
     ]
   },
   "examples": [

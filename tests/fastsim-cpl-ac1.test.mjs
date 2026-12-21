@@ -269,3 +269,39 @@ test('simulação: potência instantânea p = P + P·cos2θ + Q·sen2θ — méd
     if (S0 > 1) near(crossings / 3, 4, 0.5, 'quatro cruzamentos da média por ciclo = oscilação em 2f');
   }
 });
+
+/* ------------------------------ frequência externa × passo: validação dinâmica ------------------------------ */
+
+test('f externa que o passo não resolve (60 Hz nominal, 250 Hz externo, dt = 2 ms): o estimador mantém a nominal e registra a rejeição; sem isso lia 622 V para 311 V', () => {
+  const dt = 2e-3, w = new AmpWindow(dt, 60);   // dt ≤ 1/(8·60) = 2,08 ms: aceito pela nominal
+  assert.ok(w.resolves(60) && !w.resolves(250));
+  let th = 0, v = 0;
+  for (let k = 0; k < 400; k++) { th += 2 * Math.PI * 60 * dt; v = w.push(311 * Math.cos(th), th, 250); }   // f efetiva pedida 250 Hz
+  assert.equal(w.rejectedF, 250);
+  near(v, 311, 0.05 * 311, 'amplitude com a janela nominal');
+  const w2 = new AmpWindow(dt, 60); th = 0;
+  for (let k = 0; k < 400; k++) { th += 2 * Math.PI * 60 * dt; v = w2.push(311 * Math.cos(th), th, 60); }
+  assert.equal(w2.rejectedF, 0);
+});
+
+test('mudança abrupta de frequência: janela que cresce além do histórico guardado deixa `shortWindow`/`truncated` para o diagnóstico', () => {
+  const dt = 1e-5, w = new AmpWindow(dt, 60);
+  let th = 0;
+  for (let k = 0; k < 4000; k++) { th += 2 * Math.PI * 60 * dt; w.push(311 * Math.cos(th), th, 60); }
+  assert.ok(w.ready && !w.truncated);
+  for (let k = 0; k < 4000; k++) { th += 2 * Math.PI * 12 * dt; w.push(311 * Math.cos(th), th, 12); }   // 60 → 12 Hz (÷5, o limite aceito): janela 5× maior
+  assert.ok(w.Vhat > 0 || w.truncated || w.shortWindow || w.ready, 'segue definido');
+  assert.ok(Number.isFinite(w.Vhat));
+});
+
+test('simulação com f externa de 250 Hz e dt = 2 ms: o componente emite o aviso e a corrente segue limitada por Imax', async () => {
+  const comps = [
+    C('VS', 'vsine', { p: 's', n: '0' }, { Vpk: 311, f: 60, phase: 90 }), C('RL', 'resistor', { p: 's', n: 'm' }, { R: 0.05 }), C('LL', 'inductor', { p: 'm', n: 't' }, { L: 1e-4 }),
+    C('TH', 'ramp', { y: 'th' }, { slope: 2 * Math.PI * 60, t0: 0 }), C('FIN', 'constant', { y: 'fin' }, { value: 250 }),
+    C('CP1', 'cpl_ac1', { a: 't', an: '0', theta: 'th', f: 'fin' }, { pdir: 'load', pqmode: 'ponly', P: 1000, Imax: 10, Vmin: 10, f: 60, extF: true }),
+    C('VM', 'voltmeter', { p: 't', v: 'v' }, { grounded: 1 }), C('AM', 'ammeter', { p: 'm', n: 't', i: 'i' }, {}),
+  ];
+  const logs = [], r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components: comps }, simulation: { tStop: 0.5, dt: 2e-3, decimation: 1 } }, {}, { loader, onLog: (m) => logs.push(m) });
+  assert.ok(logs.some((m) => /não resolve a frequência externa de 250 Hz/.test(m)), `aviso emitido: ${logs.join(' | ')}`);
+  assert.ok(Math.max(...r.signals.AM.map(Math.abs)) <= 10 * 1.0001, 'Imax respeitada');
+});

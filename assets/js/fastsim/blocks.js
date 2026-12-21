@@ -2205,7 +2205,7 @@ BLOCKS.cpl_ac1_core = {
     if (!(f > 0 && Number.isFinite(f))) throw new Error(`fastsim: ${c.id}: f inválido`);
     const Vnom = Number(p.Vnom ?? 311);
     if (ampsrc === 'nominal' && !(Vnom > 0 && Number.isFinite(Vnom))) throw new Error(`fastsim: ${c.id}: Vnom inválido`);
-    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, extF: asOn(p.extF) && ampsrc === 'internal', win: ampsrc === 'internal' ? (() => { try { return new AmpWindow(c.dt, f); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); } })() : null, fEff: f };
+    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, extF: asOn(p.extF) && ampsrc === 'internal', warn: c.warn, warned: { rej: false, short: false }, win: ampsrc === 'internal' ? (() => { try { return new AmpWindow(c.dt, f); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); } })() : null, fEff: f };
     return s;
   },
   output: (s, ins, outs) => {
@@ -2219,6 +2219,9 @@ BLOCKS.cpl_ac1_core = {
     const j = s.at('f'), fin = s.extF && j >= 0 ? ins[j][0] : NaN, k = s.at('theta');
     s.fEff = effectiveFrequency(s.f, fin);
     s.win.push(ins[0][0], k < 0 ? 0 : ins[k][0], s.fEff);
+    if (s.win.rejectedF && !s.warned.rej) { s.warned.rej = true; s.warn?.(`${c.id}: o passo dt = ${s.win.dt} s não resolve a frequência externa de ${s.win.rejectedF} Hz (dt ≤ 1/(8f) = ${1 / (8 * s.win.rejectedF)} s); a janela do estimador mantém a frequência nominal`); }
+    if (s.win.truncated && !s.warned.trunc) { s.warned.trunc = true; s.warn?.(`${c.id}: a janela de meio ciclo excede o histórico guardado após uma mudança abrupta de frequência; a amplitude estimada é provisória`); }
+    if (s.win.shortWindow && !s.warned.short) { s.warned.short = true; s.warn?.(`${c.id}: a janela de meio ciclo ficou insuficiente após uma mudança abrupta de frequência; a corrente é zero até a janela voltar a encher`); }
   },
 };
 

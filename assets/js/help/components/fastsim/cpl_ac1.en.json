@@ -176,7 +176,8 @@
       "The angle $\\theta$ is always external: the component does not detect loss of synchronism (the PLL has the `locked` output). With $\\theta$ shifted by $\\delta$ the real powers mix as in the equation above.",
       "Start-up of the internal option: zero current until the half-cycle window fills (delay of about 8.3 ms at 60 Hz). If $\\theta$ jumps or $f$ is wrong, the residual ripple of the amplitude increases.",
       "Undervoltage: a small $\\hat V$ makes $I=2P/\\hat V$ saturate at $I_{max}$ (constant current mode); below $V_{min}$ the current falls linearly.",
-      "No constant-voltage mode and no `mode`/`lim` outputs for AC in this version."
+      "No constant-voltage mode and no `mode`/`lim` outputs for AC in this version.",
+      "**External frequency and step:** the estimator requires $dt\\le 1/(8f_{ef})$ also for the effective frequency of the `f` pin: if the step does not resolve it, the window keeps the nominal frequency and the simulator emits a warning (once); after an abrupt change of $f$ that leaves the window longer than the stored history, there is also a warning and the amplitude is provisional."
     ]
   },
   "examples": [
