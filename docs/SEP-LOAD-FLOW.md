@@ -9,7 +9,9 @@ A rede mantém os ramos π, taps e shunts do núcleo. Acrescentar a cada barra:
 - `type:'slack', voltage:{re,im}` (não nulo; uma única slack por ilha);
 - `type:'pq', p, q, initial?` (injeção líquida positiva = geração; carga negativa);
 - `type:'pv', p, vm, qMin?, qMax?, initial?` (vm > 0; limites de injeção líquida de Q, não de um gerador individual).
-  Sem limite informado não se impõe limite. Inicial padrão 1∠0 para PQ, vm∠0 para PV.
+  Sem limite informado não se impõe limite. Inicial padrão 1∠θslack para PQ, vm∠θslack para PV, com θslack da respectiva ilha.
+  O fasor complexo `initial`, quando fornecido, é usado sem rotação ou normalização, inclusive em PV.
+  O chute padrão não considera defasagens nominais de transformadores.
 - PQ pode ter `zip:{p:[z,i,p],q:[z,i,p]}`, frações não negativas cuja soma é 1 em cada vetor.
   A injeção nominal é multiplicada por z·|V|²+i·|V|+p em V-base. Assim, Z, I e P são casos particulares.
   Para representar demandas distintas numa barra, agregá-las antes de resolver; não há múltiplos modelos de carga individuais ainda.
@@ -18,11 +20,14 @@ Opções: `method` 'newton-raphson' ou 'gauss-seidel'; `tolerance` (1e-9),
 `maxIter` por etapa de limites (50 Newton, 1000 GS), `lineSearch` (true para Newton),
 `accel` (1; 0 < accel < 2, só GS). O residual máximo é mistura de erros P/Q em pu e
 erro |V|² em pu²; a unidade do erro da restrição PV é explicitamente diferente.
-Retorno `{converged, reason, method, passes, limits, residual, buses, branches}`.
+Retorno `{converged, reason, method, passes, limits, residual, buses, branches, warnings}`.
 A solução candidata pode ser retornada mesmo sem convergência, e **não** deve inicializar a dinâmica nesse caso.
 `passes` guarda histórico por solução, `limits` as conversões PV→PQ. Barras retornam
 tipos original e efetivo, tensão, injeção e potência. Ramos retornam correntes e potências nos terminais.
-Entradas inválidas e ilhas sem exatamente uma slack são erros.
+Entradas inválidas e ilhas sem exatamente uma slack são erros. Em soluções convergentes,
+`warnings` lista `{code:'LOW_VOLTAGE', id, vm, threshold:0.8}` para cada barra com |V| < 0,8 pu.
+É um diagnóstico heurístico de baixa tensão, não um critério de rejeição, de estabilidade ou de unicidade.
+Um chute alinhado à referência evita a dependência indevida da rotação global, mas não garante convergência para o ramo de alta tensão em toda rede.
 
 ## Equações
 I=YV e S=V·conj(I). Para V=r+jt e I=a+jb, P=ra+tb e Q=ta-rb.
@@ -42,6 +47,7 @@ A [dinâmica RMS clássica](SEP-RMS.md) usa este fluxo para inicializar a rede.
 
 ## Testes
 `node --test tests/sep-phasor.test.mjs tests/sep-load-flow.test.mjs`: soluções analíticas de duas e três barras,
-PQ, PV, limites superior/inferior, ZIP, balanço de potência, ilhas e não convergência.
+PQ, PV, limites superior/inferior, ZIP, balanço de potência, ilhas e não convergência; invariância angular de Newton e GS,
+rotações independentes de ilhas, chutes explícitos e diagnóstico de solução de baixa tensão.
 Tolerância de verificação 1e-8 pu; critério de resíduos padrão 1e-9.
 Casos IEEE de referência, comparação com software externo e escala maior ainda pendentes.
