@@ -12,6 +12,8 @@ const T = 'window.__fastSimTest';
 const APP = '/experiments/fast-sim/index.html';
 try {
   const open = async (query = '', hash = '', {clear = true} = {}) => {
+    // A tutorial started by the URL saves its record while the app boots: clear the old record BEFORE loading that URL, not after.
+    if (clear && hash) { await page.navigate(`${APP}?clear=1`); await ev(`localStorage.removeItem('eevl-fastsim-tour-v1');true`); }
     await page.navigate(`${APP}${query}${hash}`);
     await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'fastsim ready');
     assert.equal(await ev(`document.documentElement.dataset.error||''`), '', 'app boots');
@@ -250,10 +252,51 @@ try {
   await next();
   assert.equal(await ev(`document.querySelector('#ce-layout').dataset.panel`), 'ws', 'workspace step shows the Workspace view');
   console.log('PASS  phone: «Fazer por mim» builds, runs and the views follow');
+  // the phone simulation jumps to the Workspace by itself: the step that needs the scripts panel gets it back (post opened without a result)
+  await open('?test=1', '#tour=post');
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'phone tour at post');
+  await sleep(400);
+  assert.equal(await stepId(), 'post');
+  assert.equal(await ev(`${T}.mobile.isPhone()`), true);
+  assert.equal(await ev(`${T}.runSimulation ? !!window.__fastSimLastResult : false`), true, 'the step ran the simulation by itself');
+  assert.notEqual(await ev(`document.querySelector('#ce-layout').dataset.panel`), 'ws', 'the scripts panel is back after the automatic simulation');
+  const postState = await state();
+  assert.equal(postState.haloHidden, false, 'phone: the highlighted scripts control is visible');
+  assert.notEqual(postState.kind, 'hidden');
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'phone: post script ran');
+  console.log('PASS  phone: after the automatic simulation the scripts panel of the step is restored');
+
   await open('', '', {clear: true});
   assert.equal(await ev(`document.querySelector('#tour-banner').hidden`), false, 'phone: the banner is offered');
   await shot('phone-banner');
   console.log('PASS  phone: invitation and menu entry');
+
+  // 8) other phone sizes (compact, large, landscape) and a rotation in the middle of the tutorial
+  for (const [w, h] of [[360, 800], [412, 915], [844, 390]]) {
+    await size(w, h, true);
+    await open('?test=1');
+    await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), `tour opens at ${w}x${h}`);
+    await sleep(400);
+    await walk(`${w}x${h}`, STEPS);
+    console.log(`PASS  ${w}x${h}: the 20 steps keep target, halo and popover inside the window`);
+  }
+  await size(390, 844, true);
+  await open('?test=1', '#tour=variants');
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens before the rotation');
+  await sleep(500);
+  const before = await stepId();
+  for (const [w, h] of [[844, 390], [390, 844], [360, 800]]) {
+    await size(w, h, true);
+    await sleep(600);
+    assert.equal(await stepId(), before, `${w}x${h}: same step after rotating`);
+    const r = await state();
+    assert.ok(r && r.pop.l >= 0 && r.pop.t >= 0 && r.pop.r <= r.vw + 0.5 && r.pop.b <= r.vh + 0.5, `${w}x${h}: popover inside the window ${JSON.stringify(r?.pop)}`);
+    assert.equal(r.haloHidden, false, `${w}x${h}: halo still on the target`);
+    assert.notEqual(r.kind, 'hidden', `${w}x${h}: target still visible`);
+  }
+  console.log('PASS  rotating the phone in the middle of the tutorial keeps the step, the halo and the popover in the window');
 
   assert.deepEqual(runtimeErrors, [], `no console errors or CSP violations:\n${runtimeErrors.join('\n')}`);
   console.log('PASS  no console errors');
