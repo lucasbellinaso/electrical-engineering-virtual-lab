@@ -104,6 +104,20 @@ try {
   await ev(`${T}.stack.undo();true`);
   assert.deepEqual(await ids('sep_region'), ['SEP1']);
 
+  // 7b. setas e controle de toque também recusam uma região que passaria a conter outra (a transação inteira é desfeita)
+  await ev(`${T}.stack.addComponent({id:'SEP2',type:'sep_region',position:{x:${cur.x + cur.p.width + 20},y:${cur.y + 20}},params:{width:120,height:80}});true`);
+  await ev(`${T}.view.setTool('select');true`);
+  await click(cur.x + 300, cur.y + 12);
+  const gridStep = await ev(`${T}.view.getGridSize()`);
+  const steps = Math.ceil(170 / gridStep);
+  for (let i = 0; i < steps; i++) await ev(`${T}.view.nudge(1,0);true`);
+  const nudged = await comp('SEP1');
+  assert.ok(nudged.x < cur.x + 150, `SEP1 não engole SEP2 pelo nudge (x=${nudged.x})`);
+  assert.ok(nudged.x > cur.x, 'SEP1 andou até o limite');
+  while ((await ids('sep_region')).length > 1) await ev(`${T}.stack.undo();true`);
+  assert.equal((await comp('SEP1')).x, cur.x, 'desfeito até o estado anterior');
+  assert.deepEqual(await ids('sep_region'), ['SEP1']);
+
   // 8. save and reopen (JSON of the editor and text model) keeps the region and its members
   const json = await ev(`JSON.stringify(${T}.doc.toJSON())`);
   assert.ok(json.includes('"sep_region"'));

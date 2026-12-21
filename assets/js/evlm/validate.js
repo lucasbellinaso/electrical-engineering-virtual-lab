@@ -655,7 +655,7 @@ class ModelCheck {
       const members = kw('members');
       const list = members?.type === 'list' ? members.rows.flat().map((m) => wordOf(m)).filter((m) => m !== null) : [];
       for (const m of list) if (!this.components.has(m) && !this.ports.has(m) && !this.expandedName(m)) this.add('unknownComponentRef', members, { name: m, did: closest(m, [...this.components.keys()]) ?? undefined });
-      raws.push({ id: s.name, name: val('label') ?? '', rect: { x: val('x') ?? 0, y: val('y') ?? 0, w: val('width') ?? 600, h: val('height') ?? 400 },
+      raws.push({ id: s.name, name: val('label') ?? '', rect: { x: val('x') ?? 0, y: val('y') ?? 0, w: val('width') ?? 480, h: val('height') ?? 320 },
         mode: word('mode'), representation: word('representation'), analysis: word('analysis'), fNom: val('f_nom'), Sbase: val('S_base'), Vbase: val('V_base') || null,
         units: { power: word('unit_power'), voltage: word('unit_voltage'), impedance: word('unit_impedance') }, init: word('init'), members: list });
       nodes.set(s.name, s);

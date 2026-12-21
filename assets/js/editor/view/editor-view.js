@@ -693,6 +693,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
 
   // ---------- commands ----------
+  /** Seta do teclado e controle de toque: a região leva os membros e, se ficar dentro de outra, a transação inteira é desfeita. */
+  function nudgeSelection(ids, dx, dy) {
+    const move = (s) => { s.moveComponents(regionTools.withMembers(ids), dx, dy); s.joinPortsToWires(ids); };
+    if (!ids.some((id) => isRegion(doc.getComponent(id)))) return attempt(() => move(stack));
+    return attempt(() => stack.transaction('mover', (s) => { move(s); regionTools.assertNoNesting(); }));
+  }
   function attempt(fn) {
     try { return fn(); } catch (e) {
       if (e instanceof EditorError) { say(refusal(e.code, e.message), 'error'); return undefined; }
@@ -1563,7 +1569,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       default:
         if (action.startsWith('nudge-')) {
           const [dx, dy] = NUDGE[action.slice(6)], ids = selectedComponents();
-          if (ids.length) { attempt(() => { stack.moveComponents(regionTools.withMembers(ids), dx * grid, dy * grid); stack.joinPortsToWires(ids); }); detourAttached(ids); }   // onto a wire: joins it, like a drag
+          if (ids.length) { nudgeSelection(ids, dx * grid, dy * grid); detourAttached(ids); }   // onto a wire: joins it, like a drag
         } else if (action.startsWith('pan-')) {
           const [dx, dy] = NUDGE[action.slice(4)]; vb = panBy(vb, -dx * vb.w / 10, -dy * vb.h / 10); applyViewBox();
         }
@@ -1675,7 +1681,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     /** Move the selected components by whole grid cells (touch nudge pad). */
     nudge(dx, dy) {
       if (tool === 'insert' && insertConfirm) { lastWorld = snapPoint({x: (lastWorld?.x ?? 0) + dx * grid, y: (lastWorld?.y ?? 0) + dy * grid}, grid); renderOverlay(); return; }
-      const ids = selectedComponents(); if (ids.length) { attempt(() => { stack.moveComponents(regionTools.withMembers(ids), dx * grid, dy * grid); stack.joinPortsToWires(ids); }); detourAttached(ids); }
+      const ids = selectedComponents(); if (ids.length) { nudgeSelection(ids, dx * grid, dy * grid); detourAttached(ids); }
     },
     /** Confirmed (touch) insertion: place the waiting ghost / drop it. */
     isConfirming: () => tool === 'insert' && insertConfirm,

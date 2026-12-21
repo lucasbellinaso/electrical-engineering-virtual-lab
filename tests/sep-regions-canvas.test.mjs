@@ -7,6 +7,9 @@ import {createCommandStack} from '../assets/js/editor/commands.js';
 import {fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
 import {regionFrameHit, SEP_REGION_TYPE, HEADER_HEIGHT} from '../assets/js/editor/regions.js';
 import {sepRegionDescriptor, regionFromComponent, componentFromRegion} from '../assets/js/editor/region-component.js';
+import {validateEvlm} from '../assets/js/evlm/validate.js';
+import {FASTSIM_ENGINE} from '../assets/js/evlm/fastsim-engine.js';
+import {SEP_REGION_PARAMS} from '../assets/js/editor/region-component.js';
 import {createRegionTools} from '../assets/js/editor/view/region-interaction.js';
 
 const reg = createRegistry([fastsimDomain]);
@@ -76,4 +79,21 @@ test('region UI strings exist in pt-BR, en and es', () => {
   const keys = Object.keys(loc['pt-BR']).filter((k) => /sep_region|^cat\.sep$/.test(k));
   assert.ok(keys.length >= 10);
   for (const l of ['en', 'es']) for (const k of keys) assert.ok(loc[l]?.[k], `${l}:${k}`);
+});
+
+const BASE = ['evlm 1', 'model rede', '  netlist', '    R1 = resistor(p=a, n=gnd, R=1)', '    V1 = vdc(p=a, n=gnd, V=1)', '  end'];
+const withRegions = (...lines) => [...BASE, '  drawings', ...lines.map((l) => '    ' + l), '  end', 'end', ''].join('\n');
+const nesting = (...l) => validateEvlm(withRegions(...l), {lang: 'en', engine: FASTSIM_ENGINE}).issues.filter((i) => i.code === 'E121').length;
+test('regression: the EVLM validator uses the same default size as the editor (no false nesting)', () => {
+  assert.deepEqual([SEP_REGION_PARAMS.width.default, SEP_REGION_PARAMS.height.default], [480, 320]);
+  // SEP2 sai do retângulo padrão 480x320 de SEP1: sobreposição parcial, nunca aninhamento
+  assert.equal(nesting('SEP1 = sep_region(x=0, y=0)', 'SEP2 = sep_region(width=120, height=80, x=470, y=10)'), 0);
+  assert.equal(nesting('SEP1 = sep_region(x=0, y=0)', 'SEP2 = sep_region(width=120, height=80, x=300, y=10)'), 1);
+});
+test('regression: changing the mode keeps other data already stored for the departing mode', () => {
+  const extra = JSON.stringify({steady: {representation: 'positive', analysis: 'power-flow', custom: {a: 1}}, rms: {x: 2}});
+  const f = sepRegionDescriptor.finalize({mode: 'steady', representation: 'three-phase', analysis: 'power-flow', extra}, {mode: 'emt'});
+  const out = JSON.parse(f.extra);
+  assert.deepEqual(out.steady, {representation: 'three-phase', analysis: 'power-flow', custom: {a: 1}});
+  assert.deepEqual(out.rms, {x: 2});
 });

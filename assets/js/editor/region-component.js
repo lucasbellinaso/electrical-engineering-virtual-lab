@@ -63,7 +63,8 @@ function derive(params, changed) {
 function finalize(before, changes) {
   if (changes.mode === undefined || changes.mode === before.mode) return {};
   const extra = parseJson(before.extra, {});
-  extra[before.mode] = {representation: before.representation, analysis: before.analysis};
+  const kept = extra[before.mode];   // outras propriedades já guardadas para o modo deixado não se perdem
+  extra[before.mode] = {...(kept && typeof kept === 'object' ? kept : {}), representation: before.representation, analysis: before.analysis};
   return {extra: JSON.stringify(extra)};
 }
 /** Regras entre campos: combinação modo, representação e análise, frequência e potência-base (mensagem no idioma da página). */
