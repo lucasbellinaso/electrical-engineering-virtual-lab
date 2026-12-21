@@ -4,9 +4,13 @@ O EEVL é um portal aberto de aplicativos educacionais para Engenharia Elétrica
 
 Os aplicativos rodam localmente no navegador, sem backend ou instalação obrigatória. O projeto é estático e compatível com GitHub Pages em subdiretórios; a instalação como PWA é opcional. Não é um substituto completo para MATLAB, Simulink ou outros ambientes científicos.
 
-> **EN:** An open, browser-based collection of electrical engineering learning apps, built around usability, mathematical transparency, and modularity.
+> **EN:** [Open EEVL](https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/) to simulate circuits and control systems, run numerical experiments and plot results in your browser. See the [citation guide](CITATION.md) for platform and application credits.
 >
 > **ES:** Colección abierta de aplicaciones educativas de ingeniería eléctrica para navegador, centrada en la facilidad de uso, la transparencia matemática y la modularidad.
+
+## Como citar
+
+Use [CITATION.cff](CITATION.cff) para citar a plataforma. Para identificar os autores de cada aplicativo e consultar as referências disponíveis, veja o [guia de citação](CITATION.md).
 
 ## Executar e verificar
 
