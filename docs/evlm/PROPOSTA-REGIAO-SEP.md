@@ -27,9 +27,19 @@ Duas regiões independentes podem operar a 50 e 60 Hz ou com potências-base dis
 4. Oferecer recolhimento com terminais externos, destaque opcional de zonas, valores nas barras e consulta das bases e de sua origem. Identificar zonas por texto além da cor. Uma linha que cruza a borda graficamente não muda de domínio.
 5. Ao alterar o modo, listar por instância os dados faltantes e as portas externas afetadas. Aplicar a mudança somente após validar o conjunto. Preservar os dados exclusivos dos demais modos, posições, conexões, identificadores e configurações de medição.
 
+### Biblioteca integrada e contexto do Canvas
+
+A biblioteca hierárquica do Canvas FastSim mantém permanentemente a categoria **Sistemas Elétricos de Potência (SEP)**. Ela contém a própria Região SEP e subgrupos de barras e redes equivalentes; geração; linhas e cabos; transformadores e reguladores; cargas e compensação; manobra e proteção; e medição. Os itens compartilhados são referências ao mesmo catálogo de componentes FastSim, sem duplicar definições ou instâncias. Componentes exclusivos de uma região permanecem visíveis fora dela, desabilitados com o motivo e a orientação para uso. Indicar igualmente incompatibilidade com a análise selecionada. A biblioteca e os circuitos existentes continuam disponíveis; a primeira versão não permite aninhar regiões.
+
+Não há seletor global de região. A última interação no Canvas com o fundo, um componente ou uma conexão de uma região torna essa região ativa; clicar fora restaura o contexto convencional. Passar o cursor sobre uma região ou navegar na biblioteca não altera o contexto ativo. Uma borda discreta identifica a região ativa, com indicação acessível que não dependa apenas de cor.
+
+Durante o arraste, apresentar uma prévia do símbolo contextual e das portas conforme o destino sob o cursor, sem mudar a identidade ou os dados da instância. Ao soltar, validar o destino, as conexões e a compatibilidade por análise; uma transferência inválida deve explicar o motivo e preservar a posição e o estado anteriores. Cancelar o arraste restaura o estado anterior. Em regiões sobrepostas, exigir escolha inequívoca do destino antes de concluir. A mudança de contexto não altera automaticamente o método de solução escolhido nem componentes existentes; permitir selecionar variantes individuais compatíveis, preservando os dados comuns e os dados específicos das demais variantes.
+
+Slack, PV e PQ são propriedades e condições de operação configuráveis dos elementos e barras pertinentes, não componentes duplicados na biblioteca. Validar por ilha a referência e as condições de controle, inclusive limites de potência reativa e a mudança de PV para PQ quando aplicável.
+
 ### Exibição do fluxo de potência no unifilar
 
-Reutilizar a opção global **Ponto de operação** do FastSim para resolver o fluxo nas regiões SEP fasoriais; o domínio determina o método estacionário aplicável (Newton-Raphson ou Gauss-Seidel no SEP). Não acrescentar um segundo tipo global de simulação denominado fluxo de potência. A opção existente do FastSim ainda está desabilitada e o caminho antigo de extrair a última amostra temporal não substitui uma solução algébrica.
+Reutilizar a opção global **Ponto de operação** do FastSim para resolver o fluxo nas regiões SEP fasoriais; o domínio determina o método estacionário aplicável (por exemplo, Newton-Raphson, Gauss-Seidel ou Backward/Forward Sweep para rede radial compatível). Não acrescentar um segundo tipo global de simulação denominado fluxo de potência. A opção existente do FastSim ainda está desabilitada e o caminho antigo de extrair a última amostra temporal não substitui uma solução algébrica.
 
 Nas propriedades de cada região SEP, oferecer a opção **Mostrar resultados do fluxo de potência**, com seleção independente para barras e ramos. Os resultados são anotações do último fluxo convergente, não parâmetros do componente:
 
@@ -109,6 +119,14 @@ Incluir máquinas elétricas com seus terminais elétricos e mecânicos, parâme
 
 A escolha do modo seleciona uma implementação antes de montar a rede. Reutilizar a resolução e os diagnósticos de [modelos substituíveis](PROPOSTA-MODELOS-SUBSTITUIVEIS.md). A mudança de domínio recompila o contrato externo da região. Dentro de cada modo, preservar a exigência de portas compatíveis. Não deduzir dados de sequência zero, saturação ou dinâmica de uma única impedância positiva. Informar os dados ou hipóteses exigidos.
 
+### Transmissão e distribuição na mesma região
+
+A mesma Região SEP pode representar transmissão e distribuição conectadas, sem impor uma região ou solver separado para cada nível. Modelar ramais monofásicos, bifásicos e trifásicos com fases efetivamente presentes e ordem explícita, inclusive neutro multiaterrado e impedâncias de aterramento. Em desequilíbrio, conservar o acoplamento entre fases e neutro no modelo ABC; uma redução de neutro só é válida com hipóteses, aterramentos e equivalência documentados. Não completar fases ausentes artificialmente.
+
+Prever cargas ZIP por fase, geração distribuída com limites e modo de controle, reguladores de tensão, religadores, fusíveis e bancos de capacitores chaveados. Registrar estado de manobra, fases atuadas, taps e controles; distinguir solução de regime com estados fixos da sequência de operação de controles e proteção. A referência Slack, os limites e a conectividade devem ser verificados por ilha energizada.
+
+Para fluxo radial de distribuição, oferecer **Backward/Forward Sweep** quando a topologia e os modelos forem compatíveis, com tolerâncias, limite de iterações, diagnóstico de não convergência e verificação de balanço e limites de tensão/corrente. Detectar malhas, ilhas sem referência e dispositivos ou controles não suportados e explicar a restrição antes de resolver; não tratar automaticamente uma malha como radial. Comparar com Newton-Raphson em casos que ambos suportem, usando as mesmas bases, fases, modelos, estados de controle e critérios de convergência. Controladores podem exigir iteração externa e limites de operação; declarar o suporte antes de habilitá-los.
+
 ## 6. EVLM, inicialização e fronteiras
 
 **Persistência proposta.** Manter uma coleção de regiões com identificador, modo, representação, análise, referência às bases e configurações do sistema. Referenciar a região em cada instância ou por escopo explícito. Guardar geometria e estado visual no layout. A representação intermediária deve preservar vínculos, bases declaradas e origem das conversões. Definir a gramática e a migração em PR própria. Hoje `system = power_system(...)` tem escopo global. Preservá-lo como padrão nos arquivos existentes e introduzir escopo regional explícito para configurações independentes. Não inferir região de arquivos antigos pelas coordenadas.
@@ -117,18 +135,24 @@ A escolha do modo seleciona uma implementação antes de montar a rede. Reutiliz
 
 **Fronteiras.** EMT ABC e o circuito temporal externo podem compartilhar o mesmo motor por um adaptador unifilar–fases com ordem e neutro explícitos. Entre representações fasoriais, usar transformação identificada. Manter E108 para ligação direta fasorial–EMT e E118 para representações incompatíveis. Introduzir primeiro medição e reconstrução unidirecionais. Para acoplamento bidirecional, definir equivalente de interface, atualização entre passos, atrasos, troca de potência e critérios de estabilidade antes de liberar o recurso. Não ligar diretamente redes com frequências de referência incompatíveis.
 
+Interfaces com EMT e controle devem explicitar fases, neutro, sinais, unidades, sentido de potência e frequência de referência. Exportar medições e comandos por contratos compatíveis, com amostragem, atraso e estados de manobra definidos. Não presumir que uma solução estacionária reproduza transitórios de religamento ou a dinâmica dos controles; validar a inicialização e a continuidade conforme os limites descritos acima.
+
 ## 7. Entregas e testes de aceitação
 
 | Etapa | Entrega | Verificação mínima |
 | --- | --- | --- |
-| A | Escopo EVLM, representação intermediária e região gráfica | Ida e volta EVLM/JSON, mover, redimensionar, desfazer, duas regiões e arquivo legado sem mudança elétrica |
+| A | Escopo EVLM, representação intermediária e região gráfica | Ida e volta EVLM/JSON, mover, redimensionar, desfazer, duas regiões e arquivo legado sem mudança elétrica; testar ativação por fundo, componente e conexão, clique fora, hover, biblioteca, sobreposição e proibição de aninhamento |
 | B | Bases, unidades e zonas | Reproduzir a tabela, testar tap, Δ/Y, malha inconsistente, base manual, terciário e equivalência SI/pu |
-| C | Biblioteca unifilar e EMT ABC | Comparar com circuito trifásico explícito no Fast Sim e repetir após troca de modo e retorno |
+| C | Biblioteca hierárquica integrada, variantes e EMT ABC | Comparar com circuito trifásico explícito no FastSim; testar referências compartilhadas, itens desabilitados e seus motivos, prévia por destino, cancelamento, transferência incompatível e troca de modo e retorno |
 | D | Fasorial estacionário positivo e fluxo de potência, reutilizando Ponto de operação | Caso de duas barras com referência independente, balanço P/Q, limites de reativo e ilhamento; conferir anotações de barras/ramos, sinais, unidades, terminais, perdas, contraste, visibilidade e invalidação de resultados |
-| E | ABC, 012 e faltas | Conferir transformação inversa, potência e correntes de falta entre ABC e 012, inclusive neutro isolado e aterrado |
+| E | ABC, 012, faltas e distribuição radial | Conferir transformação inversa, potência e correntes de falta entre ABC e 012; testar fases ausentes, neutro multiaterrado, ZIP e GD por fase, reguladores, proteção e bancos chaveados; comparar Backward/Forward Sweep com Newton-Raphson nos casos comuns e rejeitar malha ou modelos incompatíveis |
 | F | Inicialização por fluxo e dinâmica RMS | Verificar equilíbrio sem perturbação e resposta a degrau com refinamento de passo |
 | G | Medição e reconstrução entre domínios | Comparar módulo, fase, atraso e convenções de corrente em sinais conhecidos |
 | H | Co-simulação bidirecional | Conferir estabilidade e balanço energético com diferentes razões de passo e impedâncias de interface |
+
+**Dependências.** A estabelece contexto, persistência e contratos; B depende de A para bases e zonas. C depende de A e B para reutilização e unidades. D usa A–C para fluxo e resultados; E amplia D com ABC e distribuição. F depende de D/E e dos modelos dinâmicos disponíveis; G depende dos contratos de A/C e das representações de D/E; H depende de F e G e dos critérios de estabilidade. Implementar cada capacidade somente após suas dependências e validações; controles, proteção e variantes indisponíveis permanecem identificados como futuros.
+
+**Ensaio de distribuição.** Definir e versionar um alimentador radial reproduzível com fonte trifásica, barras e impedâncias de linha por fase e neutro, dois pontos de aterramento, ramais A e AB, cargas ZIP assimétricas e GD; incluir regulador e banco chaveado com estado fixo inicialmente. Publicar todos os dados, bases, topologia, condições de referência, tolerâncias e resultados de referência independentes. Conferir tensões por fase, correntes de neutro e aterramento, perdas e balanço de potência; comparar Backward/Forward Sweep e Newton-Raphson para modelos comuns. Testar alteração de tap e chaveamento, rejeição de malha, limite de iterações e não convergência. Em etapa posterior, ativar controles e comparar o estado convergido e seus limites; conferir medições e comandos na interface EMT/controle sem atribuir ao fluxo comportamento transitório.
 
 **Ensaio integrador.** Alimentador de 230/69/13.8 kV em 100 MVA com carga e GD. Comparar regime equilibrado em positiva, ABC e 012. Aplicar falta fase-terra em 100 ms no temporal e resolver a condição correspondente em ABC e 012. Repetir em EMT com dois ângulos de incidência. Comparar a fundamental em janelas de regime compatíveis e tratar separadamente a componente contínua e os picos. Não comparar uma amostra instantânea diretamente com um valor RMS.
 
