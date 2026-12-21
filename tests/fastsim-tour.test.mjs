@@ -74,6 +74,18 @@ test('texts: every {ui:key} exists in the three languages of locales.json; math 
   }
 });
 
+test('texts: pt-BR, en and es all exist, with the same keys, and every .text/.phone fits 45 words', () => {
+  assert.deepEqual(Object.keys(dict).sort(), ['en', 'es', 'pt-BR']);
+  for (const [lang, d] of Object.entries(dict)) {
+    for (const [k, v] of Object.entries(d)) {
+      if (/\.(text|phone)$/.test(k)) assert.ok(wordCount(v) <= 45, `${lang}/${k}: ${wordCount(v)} words`);
+      tokenize(v);
+    }
+  }
+  // the names of the app's own controls are translated as the app does: the {ui:} references resolve in each language
+  for (const lang of ['en', 'es']) for (const v of Object.values(dict[lang])) for (const key of uiKeys(v)) assert.ok(locales[lang][key] !== undefined, `${lang}: {ui:${key}}`);
+});
+
 test('texts: the engine labels (gt.*) are all translated, and the spans of every language that exists match pt-BR', () => {
   for (const k of Object.keys(ENGINE_LABELS)) assert.ok(dict['pt-BR'][k], k);
   for (const [lang, d] of Object.entries(dict)) {

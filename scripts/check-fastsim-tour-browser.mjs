@@ -197,6 +197,29 @@ try {
   await shot('phone-banner');
   console.log('PASS  phone: invitation and menu entry');
 
+  // 8) languages: English and Spanish texts, rendered with the app's own control names; switching language mid-step keeps the step
+  await size(1366, 800);
+  for (const [lang, title, menu] of [['en', 'Welcome to FastSim', 'Start here'], ['es', 'Bienvenido a FastSim', 'Empiece aquí']]) {
+    await page.navigate(`${APP}?test=1`);
+    await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'ready');
+    await ev(`localStorage.setItem('eevl-language',${JSON.stringify(lang)});localStorage.removeItem('eevl-fastsim-tour-v1');true`);
+    await page.navigate(`${APP}?test=1`);
+    await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'ready');
+    assert.equal(await ev(`document.querySelector('#menu-tour').textContent`), menu, `${lang}: menu entry`);
+    await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), `${lang}: tour opens`);
+    assert.equal(await ev(`document.querySelector('.gt-title').textContent`), title);
+    assert.ok(!(await ev(`document.querySelector('.gt-pop').textContent`)).includes('Bem-vindo'), `${lang}: no Portuguese`);
+    if (lang === 'en') {
+      await ev(`document.querySelector('.gt-next').click();true`);
+      await wait(() => ev(`document.querySelector('.gt-title').textContent!==${JSON.stringify(title)}`), 'step 2');
+      await ev(`(s=>{s.value='es';s.dispatchEvent(new Event('change',{bubbles:true}))})(document.querySelector('#language'));true`);
+      await wait(() => ev(`document.querySelector('.gt-title').textContent==='Carpeta, componentes y scripts'`), 'language switch re-renders the current step');
+      assert.equal(await stepId(), 'layout-left', 'same step after the switch');
+    }
+  }
+  console.log('PASS  en and es: the tutorial reads in the app language; switching language keeps the step');
+
   assert.deepEqual(runtimeErrors, [], `no console errors or CSP violations:\n${runtimeErrors.join('\n')}`);
   console.log('PASS  no console errors');
 } finally {
