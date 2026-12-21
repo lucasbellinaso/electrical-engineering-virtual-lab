@@ -648,6 +648,13 @@ powerBalanceError, kclResiduals/maxKclResidual e matrix (A,b,solution, G/B/i/e).
 symbolicTerms retorna termos de estampa de elementos, não expressões simbólicas arbitrárias.
 LIMITS impõe 2…5 nós não referência, até 24 componentes e demais bounds do fonte.
 
+## Núcleo SEP fasorial (experimental)
+
+`assets/js/power-systems/per-unit.js`: `threePhaseBase`, `impedanceBaseFactor`, `voltageBases`.
+`assets/js/power-systems/phasor-network.js`: `branchAdmittance`, `buildYbus`, `solvePhasorNetwork`.
+Rede linear de sequência positiva RMS em pu, com fontes de tensão fixa, injeções de corrente e ramos π com tap complexo.
+Contratos, convenções e testes em [SEP-PHASOR.md](SEP-PHASOR.md). Ainda sem integração ao FastSim, fluxo PQ/PV ou dinâmica RMS.
+
 ## Análise fasorial: simulators/electrical-circuits/nodal-analysis-ac/model.js
 
 Exporta LIMITS, TYPES, PRESETS, defaults, `validateCircuit(circuit)`, `omegaOf(frequency)`,
