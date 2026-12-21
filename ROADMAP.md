@@ -229,13 +229,12 @@ workspace e resposta temporal; aula de eletrônica com laboratório interativo d
 aula de sistemas elétricos de potência com diagrama unifilar e simulação de estabilidade
 transitória na própria apresentação.
 
-Investigação e plano: [docs/EEVL-LECTURE-PLAN.md](docs/EEVL-LECTURE-PLAN.md) audita o
-Reveal.js (MIT) como possível **motor de apresentação**, inventaria a infraestrutura existente,
-compara alternativas e propõe etapas L0–L12. A recomendação, ainda sujeita à decisão do autor,
-é manter documento, editor, sessões e persistência no EEVL, com o Reveal.js atrás de um
-adaptador substituível, confirmado antes por experimentos descartáveis (etapa L0). O Reveal.js
-**não** foi incorporado ao repositório; o editor visual comercial Slides.com não é MIT e não
-será usado.
+O [plano de implementação](docs/EEVL-LECTURE-PLAN.md) adota um **motor próprio de
+apresentação** em HTML, CSS e JavaScript. L0 verifica quais funções do Canvas existente
+podem servir ao editor de slides. L2 reutiliza essas funções e L3 valida navegação,
+foco e escala no HTML do aluno. L9 integra o Modo Apresentador existente. O conteúdo
+permanece em HTML semântico. O Reveal.js serve apenas como referência funcional.
+KaTeX e CodeMirror continuam disponíveis para as funções especializadas.
 
 Limites do planejamento: nenhum aplicativo existente é refatorado em função do Lecture, o
 catálogo não muda e nenhuma tecnologia específica de incorporação é imposta. Cada etapa
