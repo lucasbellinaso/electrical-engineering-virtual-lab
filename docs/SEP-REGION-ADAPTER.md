@@ -4,7 +4,7 @@
 É a camada entre uma futura região gráfica/EVLM e os motores [linear](SEP-PHASOR.md),
 [fluxo](SEP-LOAD-FLOW.md), [RMS](SEP-RMS.md) e [ABC/012](SEP-THREE-PHASE.md).
 Ainda não há objeto gráfico, persistência EVLM/JSON do editor, integração de tempo com o
-FastSim EMT, acesso no EEVL Scripts ou AI Connection. Esta API pura não altera o FastSim convencional.
+FastSim EMT, acesso no EEVL Scripts. A AI Connection oferece a ferramenta experimental `fastsim.sep.run` em Worker, com entrada JSON e limites de custo. Esta API pura não altera o FastSim convencional.
 
 ## Contrato da região
 `{id,mode,representation,fNom,Sbase,buses,branches}`. Modos escritos `linear`, `flow`, `rms`;
@@ -56,3 +56,7 @@ NumPy 2.4.6, SciPy 1.18.0, resíduo 2.89e-13 pu, em
 Newton e GS comparados com erro complexo máximo <1e-8 pu e resíduo <1e-10 pu no EEVL.
 A referência não é uma execução do MATPOWER, só utiliza os dados de entrada publicados.
 Sem validação externa de RMS/ABC ou benchmark de escala.
+
+### AI Connection
+
+A ferramenta `fastsim.sep.run` aceita `{region,options?}` e devolve metadados e resultado em pu via o protocolo existente. Worker de módulo, cancelamento e timeout de 30 s, limites de 100 barras positiva/40 trifásica/30 RMS, 200 ramos (60 RMS), até 20 máquinas e 32 eventos; maxSteps RMS padrão 250, máximo 500. Não recebe código ou arquivos. Uma solução de fluxo não convergida tem `ok:false` com diagnóstico.

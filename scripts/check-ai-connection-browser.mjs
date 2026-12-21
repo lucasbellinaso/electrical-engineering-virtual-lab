@@ -112,6 +112,15 @@ try {
     assert.equal(bad.ok, false);
     assert.equal(bad.result.problems[0].code, 'E101');
   });
+  await step('experimental SEP region tool runs load flow in its Worker', async () => {
+    const catalog = JSON.parse(await ev("fetch('tools.json').then((r)=>r.text())"));
+    const example = catalog.tools.find(t=>t.id==='fastsim.sep.run').example;
+    const r = await run(example);
+    assert.equal(r.ok,true,JSON.stringify(r).slice(0,400));
+    assert.equal(r.result.result.converged,true);
+    assert.ok(Math.abs(r.result.result.buses[1].voltage.re-0.95)<1e-8);
+    assert.equal(r.result.metadata.buses[1].V,13800);
+  });
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
   failed = results.some(([ok]) => !ok);
   console.log(`Browser: ${(await json('/json/version')).Browser}; ${results.filter(([ok]) => ok).length}/${results.length} passed`);
