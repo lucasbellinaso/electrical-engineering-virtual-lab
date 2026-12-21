@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; base-uri 'none'; object-src 'none'">
+<link rel="icon" href="../../logoEEVL.svg">
+<title>Demonstração do motor do tutorial guiado</title>
+<link rel="stylesheet" href="../../assets/css/main.css">
+<link rel="stylesheet" href="../../assets/css/guided-tour.css">
+<link rel="stylesheet" href="guided-tour-demo.css">
+</head>
+<body>
+<!-- Página de teste do motor (assets/js/ui/guided-tour.js): não faz parte de nenhum aplicativo. Ver scripts/check-guided-tour-browser.mjs. -->
+<header class="demo-bar"><button id="btn-a" type="button">A</button><button id="btn-b" type="button">B</button><button id="btn-hidden" type="button" hidden>oculto</button></header>
+<main class="demo-main"><section id="panel-c" tabindex="0">Painel C</section><section id="panel-d" tabindex="0">Painel D</section></main>
+<script type="module">
+import { createTour } from '../../assets/js/ui/guided-tour.js?v=1.1.138';
+const dict = {
+  'tour.one.title': 'Primeiro', 'tour.one.text': 'Clique em {ui:btn.a} e use `Vdc` com $\\tau = RC$.',
+  'tour.two.title': 'Segundo', 'tour.two.text': 'Dois alvos juntos.',
+  'tour.three.title': 'Terceiro', 'tour.three.text': 'Alvo oculto: passo centralizado, sem halo.',
+  'tour.four.title': 'Quarto', 'tour.four.text': 'Alvo por função.', 'tour.four.phone': 'Alvo por função (celular).',
+  'tour.five.title': 'Quinto', 'tour.five.text': 'Fim.',
+  'btn.a': 'Botão A',
+};
+const listeners = new Map();
+const adapter = {
+  ctx: { name: 'demo' },
+  isPhone: () => matchMedia('(max-width: 600px)').matches,
+  phoneQuery: matchMedia('(max-width: 600px)'),
+  events: { subscribe(name, cb) { const s = listeners.get(name) || new Set(); s.add(cb); listeners.set(name, s); return () => s.delete(cb); } },
+  isDone: () => false,
+};
+const steps = [
+  { id: 'one', target: '#btn-a', advanceOn: 'click' },
+  { id: 'two', target: ['#btn-a', '#btn-b'], advanceOn: 'component:added', doIt: async () => { window.__did = (window.__did || 0) + 1; if (window.__hold) await new Promise((r) => { window.__release = r; }); } },
+  { id: 'three', target: '#btn-hidden' },
+  { id: 'four', target: () => document.getElementById('panel-d'), prefer: 'left' },
+  { id: 'five' },
+];
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* bloqueado */ } } };
+window.__emit = (name) => (listeners.get(name) || []).forEach((f) => f());
+window.__tour = createTour({
+  steps, adapter, store, storageKey: 'eevl-demo-tour', version: 1, waitMs: 200,
+  tr: (k, p) => { const v = dict[k]; return v === undefined ? k : v.replace(/\{(\w+)\}/g, (m, n) => (p && n in p ? p[n] : m)); },
+  log: (...a) => { (window.__log = window.__log || []).push(a.map(String).join(' ')); },
+  onClose: (s) => { window.__closed = s; },
+});
+document.documentElement.dataset.ready = '1';
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ Estado: **plano (rascunho para revisão do autor). Nada aqui está implementado.
 por item, as melhorias propostas para o FastSim (`experiments/fast-sim/`). Hoje são **6 itens**. Cada item é independente e pode virar uma ou mais PRs.
 **Estado de cada afirmação:** *Decisão aprovada* = pedida ou aprovada pelo autor em 21/12/2026; *Proposta* = recomendação deste plano, ainda sem aprovação; *Questão aberta* = depende do autor. Os pontos marcados **a verificar** dependem de leitura do código na implementação.
 Novos itens entram no fim, com o próximo número, sem alterar os anteriores.
+Plano separado (bibliotecas de componentes, FastSim e EEVL Spice): [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md).
 
 Contratos vigentes (não duplicados aqui): [FAST-SIM.md](FAST-SIM.md), [FASTSIM-RELEASE-READINESS.md](FASTSIM-RELEASE-READINESS.md),
 [COMPONENT-HELP.md](COMPONENT-HELP.md), [I18N.md](I18N.md), [UI-CONVENTIONS.md](UI-CONVENTIONS.md), [ARCHITECTURE.md](../ARCHITECTURE.md).
@@ -281,7 +282,7 @@ como os módulos pesados); `VERSION` do *service worker* não é editada à mão
 
 ### 1.13 Fases e PRs sugeridas
 
-1. **PR 1 — Motor**: `guided-tour(-core|-text).js` + CSS + testes unitários + página de demonstração mínima de teste (sem tocar no FastSim).
+1. **PR 1 — Motor** *(implementado; ver [GUIDED-TOUR.md](GUIDED-TOUR.md))*: `guided-tour(-core|-text).js` + CSS + testes unitários + página de demonstração mínima de teste (sem tocar no FastSim).
 2. **PR 2 — Roteiro FastSim (desktop)**: adaptador, passos 0–15, modelo `tour-rc`, textos pt-BR, gatilho (faixa + menu + URL), verificação em navegador.
 3. **PR 3 — Celular**: folha inferior, passos `phone`, verificação em 390×844.
 4. **PR 4 — en/es** (revisados) e documentação: [COMPONENT-HELP.md](COMPONENT-HELP.md) e [FAST-SIM.md](FAST-SIM.md) apontam para o tutorial;

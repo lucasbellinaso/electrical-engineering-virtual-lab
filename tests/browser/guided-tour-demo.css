@@ -1,0 +1,6 @@
+/* Só para a página de demonstração do tutorial guiado. */
+.demo-bar{display:flex;gap:12px;padding:16px}
+.demo-bar button{padding:10px 18px}
+.demo-main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;min-height:60vh}
+.demo-main section{border:1px solid var(--line);background:var(--paper);padding:16px}
+@media(max-width:600px){.demo-main{grid-template-columns:1fr}}
