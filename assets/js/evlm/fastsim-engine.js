@@ -6,8 +6,24 @@
 import { portSpecs, optionalPorts, parseLiteral, MODEL_FORMAT, STRING_PARAMS } from '../fastsim/model.js';
 import { FASTSIM_MODEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { subTypeName, KEY_RE } from '../fastsim/submodel.js';
+import { normalizeRegion, checkRegionSettings, validateRegionSet } from '../editor/regions.js?v=1.1.183';
+import { regionMessage } from '../editor/region-messages.js?v=1.1.183';
+
+/** Diagnósticos das regiões SEP de um modelo lido do texto: `[{region, code, text}]` (configuração, dupla associação, aninhamento). Membros inexistentes são do validador. */
+function checkRegions(raws, lang) {
+  const out = [], regions = [], say = (id, d) => out.push({ region: id, code: d.code, text: regionMessage(d, lang) });
+  for (const raw of raws) {
+    const { region, diagnostics } = normalizeRegion(raw);
+    for (const d of diagnostics) say(raw.id, d);
+    if (!region) continue;
+    for (const d of checkRegionSettings(region)) if (d.severity === 'error' && !diagnostics.some((x) => x.code === d.code)) say(raw.id, d);
+    regions.push(region);
+  }
+  for (const d of validateRegionSet(regions)) if (d.code !== 'member-unknown') say(d.id ?? d.inner ?? regions.find((r) => r.members.includes(d.component))?.id, d);
+  return out;
+}
 
 export const FASTSIM_ENGINE = Object.freeze({
   name: 'fastsim', format: MODEL_FORMAT, types: FASTSIM_MODEL_TYPES, stringParams: STRING_PARAMS,
-  portSpecs, optionalPorts, parseLiteral, subTypeName, keyRe: KEY_RE,
+  portSpecs, optionalPorts, parseLiteral, subTypeName, keyRe: KEY_RE, checkRegions,
 });

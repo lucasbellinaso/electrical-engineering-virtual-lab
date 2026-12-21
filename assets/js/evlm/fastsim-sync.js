@@ -124,7 +124,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     if (!isDrawingType(c.type)) continue;
     const b = bc.get(id), src = sources[`drawing:${id}`];
     if (b && src && same(pos(b), pos(c)) && same(b.params, c.params)) continue;
-    const line = drawingLine(c, id), value = line.slice(line.indexOf('=') + 1).trim();
+    const line = drawingLine(c, id, textName), value = line.slice(line.indexOf('=') + 1).trim();
     if (src) steps.push(['setLine', { model: key, key: `drawing:${id}`, value }]);
     else steps.push(['addLine', { model: key, section: 'drawings', line }]);
   }

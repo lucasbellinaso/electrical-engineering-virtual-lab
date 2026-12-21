@@ -73,6 +73,7 @@ const MESSAGES = {
     baseMismatch: 'A rede {net} liga {first} (V_base={a}) a {second} (V_base={b}): uma barra tem uma só tensão-base; a mudança de nível fica num transformador.',
     systemTop: 'system só fica no modelo principal: a frequência e as bases valem para o sistema todo.',
     notPositive: '{name} precisa ser maior que zero, mas vale {value}.',
+    regionIssue: '{text}',
     domain: { e: 'elétrica', m: 'mecânica', th: 'térmica', ph: 'fasorial', s: 'sinal' },
   },
   en: {
@@ -128,6 +129,7 @@ const MESSAGES = {
     baseMismatch: 'The net {net} joins {first} (V_base={a}) to {second} (V_base={b}): a bus has one base voltage; the change of level goes in a transformer.',
     systemTop: 'system only goes in the main model: the frequency and the bases hold for the whole system.',
     notPositive: '{name} must be greater than zero, but it is {value}.',
+    regionIssue: '{text}',
     domain: { e: 'electrical', m: 'mechanical', th: 'thermal', ph: 'phasor', s: 'signal' },
   },
   es: {
@@ -183,6 +185,7 @@ const MESSAGES = {
     baseMismatch: 'La red {net} une {first} (V_base={a}) a {second} (V_base={b}): una barra tiene una sola tensión base; el cambio de nivel va en un transformador.',
     systemTop: 'system solo va en el modelo principal: la frecuencia y las bases valen para todo el sistema.',
     notPositive: '{name} debe ser mayor que cero, pero vale {value}.',
+    regionIssue: '{text}',
     domain: { e: 'eléctrica', m: 'mecánica', th: 'térmica', ph: 'fasorial', s: 'señal' },
   },
 };
@@ -192,7 +195,7 @@ const CODE = {
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117',
-  systemTop: 'E102', notPositive: 'E117', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
+  systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
   modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
 };
@@ -632,10 +635,32 @@ class ModelCheck {
         for (const k of call.kwargs) if (k.name !== 'label') this.checkExpr(k.value);
         break;
       case 'layout': this.layoutRefs.push(s); break;
+      case 'drawings': if (call.callee === 'sep_region') (this._regions ?? (this._regions = [])).push(s); break;
       case 'wires': if (call.callee === 'wire') call.args.forEach((a) => this.wireRefs.push(a)); break;
       case 'external': if (call.callee === 'pin' && !this.ports.has(s.name)) this.add('unknownPort', s, { name: s.name, did: closest(s.name, [...this.ports.keys()]) ?? undefined }); break;
       default: break;
     }
+  }
+  /**
+   * Regiões SEP (`sep_region` em drawings). Aqui só se leem os argumentos e se confere que cada membro é componente da netlist; a
+   * configuração, a dupla associação e o aninhamento são julgados pelo motor (`engine.checkRegions`), para o compilador não depender do editor.
+   * Só gráfico: não muda o modelo elétrico.
+   */
+  checkRegions() {
+    const env = this.env(), raws = [], nodes = new Map();
+    for (const s of this._regions ?? []) {
+      const kw = (n) => s.value.kwargs.find((k) => k.name === n)?.value;
+      const word = (n) => { const v = kw(n); return v ? wordOf(v) ?? undefined : undefined; };
+      const val = (n) => { const v = kw(n); return v ? tryEval(v, env) : undefined; };
+      const members = kw('members');
+      const list = members?.type === 'list' ? members.rows.flat().map((m) => wordOf(m)).filter((m) => m !== null) : [];
+      for (const m of list) if (!this.components.has(m) && !this.ports.has(m) && !this.expandedName(m)) this.add('unknownComponentRef', members, { name: m, did: closest(m, [...this.components.keys()]) ?? undefined });
+      raws.push({ id: s.name, name: val('label') ?? '', rect: { x: val('x') ?? 0, y: val('y') ?? 0, w: val('width') ?? 600, h: val('height') ?? 400 },
+        mode: word('mode'), representation: word('representation'), analysis: word('analysis'), fNom: val('f_nom'), Sbase: val('S_base'), Vbase: val('V_base') || null,
+        units: { power: word('unit_power'), voltage: word('unit_voltage'), impedance: word('unit_impedance') }, init: word('init'), members: list });
+      nodes.set(s.name, s);
+    }
+    for (const d of this.engine?.checkRegions?.(raws, this.lang) ?? []) this.add('regionIssue', nodes.get(d.region) ?? nodes.values().next().value, { text: d.text, code: d.code });
   }
   get layoutRefs() { return this._layout ?? (this._layout = []); }
   get wireRefs() { return this._wires ?? (this._wires = []); }
@@ -1052,6 +1077,7 @@ class ModelCheck {
         if (!this.allNets.has(net)) this.add('unknownSignal', n, { name: net, did: closest(net, nets) ?? undefined });
       } else if (r.kind !== 'probe') this.checkExpr(n);
     }
+    this.checkRegions();
     for (const s of this.layoutRefs) if (!this.components.has(s.name) && !this.ports.has(s.name) && !this.expandedName(s.name)) this.add('unknownComponentRef', s, { name: s.name, did: closest(s.name, [...this.components.keys()]) ?? undefined });
     const joints = new Set(callsOf(this.statementsOf('wires')).filter((s) => s.value.callee !== 'wire').map((s) => s.name));
     for (const a of this.wireRefs) {

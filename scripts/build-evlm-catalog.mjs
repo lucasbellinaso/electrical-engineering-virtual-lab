@@ -19,7 +19,7 @@ export const CATALOG_JSON = join(ROOT, 'docs', 'evlm', 'catalog.json');
 export const CATALOG_JS = join(ROOT, 'assets', 'js', 'evlm', 'catalog-data.js');
 const LANGS = ['pt-BR', 'en', 'es'];
 /** Editor types that are not netlist components: they belong to the `drawings` section. */
-const SKIP = new Set(['drawing', 'note']);
+const SKIP = new Set(['drawing', 'note', 'sep_region']);
 
 /** Value kind of a parameter, as the language sees it: number (number or expression), integer, bool, choice or text. */
 function valueKind(name, s) {

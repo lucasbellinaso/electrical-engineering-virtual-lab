@@ -16,6 +16,8 @@ import {formatSig} from '../../util.js?v=1.1.183';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
 import {transformerLayout, transformerPortIds} from '../transformer-symbol.js?v=1.1.183';
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
+import {sepRegionDescriptor} from '../region-component.js?v=1.1.183';
+import {SEP_REGION_TYPE} from '../regions.js?v=1.1.183';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
@@ -1297,7 +1299,7 @@ const OLD_TRANSFORMER_PINS = Object.freeze(Object.fromEntries([2, 3, 4, 5, 6].ma
 export const fastsimDomain = Object.freeze({
   id: FASTSIM_DOMAIN_ID, adaptToConnection, legacy: Object.freeze({4: OLD_TRANSFORMER_PINS}),
   types: Object.freeze({...Object.fromEntries(Object.entries(SPECS).filter(([, s]) => s.cat !== '_engine').map(([t, s]) => [t, descriptor(t, s)])),
-    drawing: canvasDrawingDescriptor, note: canvasNoteDescriptor}),
+    drawing: canvasDrawingDescriptor, note: canvasNoteDescriptor, [SEP_REGION_TYPE]: sepRegionDescriptor}),
   aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES, ...PORT_ALIASES, ...BOX_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
 });
 /** Types of the engine and of the text models: the editor types, with the canonical voltage and current sensors in place of the editor meters (see CANONICAL_METERS). */

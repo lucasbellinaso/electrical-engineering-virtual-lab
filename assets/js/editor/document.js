@@ -308,6 +308,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
     ...(Object.prototype.hasOwnProperty.call(d, 'primaryValueParam') ? {primaryValueParam: d.primaryValueParam} : {}),
     ...(d.drawing === true ? {drawing: true} : {}),
+    ...(d.region === true ? {region: true} : {}),   // Região SEP (editor/region-component.js): retângulo sem portas, com membros explícitos
     // across: the component reads the voltage across its pins (a voltmeter) and carries no current between them, so a wire it is dropped on is
     // kept between its pins (joinPortsToWires); other components take the place of the piece of wire between two of their pins
     ...(d.across === true ? {across: true} : {}),

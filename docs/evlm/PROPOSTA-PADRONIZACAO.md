@@ -341,6 +341,7 @@ Correção: R1 = resistor(p=vo, n=gnd, R=10)
 | E117 | Valor fora de `min`/`max`, ou de outro tipo que o padrão (um texto onde o padrão é número), no padrão ou num valor dado para a simulação; `size` que não é inteiro ≥ 1; `f_nom`, `S_base` ou `V_base` que não é positivo | erro |
 | E118 | Portas físicas ligadas com `size` diferente, portas fasoriais com `representation` diferente, ou `abc`/`012` sem `size=3` | erro |
 | E119 | Parâmetro de modelo (`component(...)`): modelo inexistente, `pins=` inválido ou em conflito, `choices`, `interface=`, valor dado de fora malformado e contrato de portas (porta que falta, domínio, direção, `size`, `type` ou `representation` diferente, porta obrigatória que a interface não liga) | erro |
+| E121 | Região SEP (`sep_region`): configuração inválida ou incompatível, membro em duas regiões, região dentro de outra | erro |
 | E120 | Submodelos em ciclo, direto ou por um parâmetro de modelo, com a cadeia inteira (`a1 > b1 > M: a1`) | erro |
 | W201 | Parâmetro declarado e nunca usado | aviso |
 | W202 | Nó ligado a um único terminal | aviso |

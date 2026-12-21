@@ -16,6 +16,8 @@ import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v
 import { fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue } from '../fastsim/submodel.js';
 import { DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor, isDrawingType } from '../editor/drawing.js?v=1.1.183';
+import { SEP_REGION_TYPE } from '../editor/regions.js?v=1.1.183';
+import { SEP_REGION_PARAMS } from '../editor/region-component.js?v=1.1.183';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -134,7 +136,28 @@ export function instanceLine(c, id, subs, fences) {
 /** The value of a junction's or a net label's line of the `wires` section, from the editor (a junction, or a label component). */
 export const junctionValue = (j) => `junction(x=${num(j.position.x)}, y=${num(j.position.y)})`;
 export const labelValue = (c) => `net_label(${quote(c.params?.name ?? '')}, ${place({ x: c.position.x, y: c.position.y, rotation: c.rotation, mirror: c.mirror })})`;
-export function drawingLine(c, id) {
+/** A Região SEP: `id = sep_region(...)`; membros pelo nome que cada componente tem no texto (`nameOf`), parâmetros iguais aos padrão omitidos. */
+function regionLine(c, id, nameOf) {
+  const args = [];
+  for (const [k, s] of Object.entries(SEP_REGION_PARAMS)) {
+    if (!(k in (c.params ?? {}))) continue;
+    const v = c.params[k];
+    if (v === s.default) continue;
+    if (k === 'members') {
+      let list = []; try { list = JSON.parse(v); } catch { list = []; }
+      if (list.length) args.push(`members=[${list.map((m) => quote(nameOf(m))).join(', ')}]`);
+      continue;
+    }
+    if (k === 'extra' && v === '') continue;
+    if (typeof v === 'number' || typeof v === 'boolean') { args.push(`${k}=${v}`); continue; }
+    const t = String(v);
+    args.push(`${k}=${s.type === 'enum' && IDENT.test(t) && !RESERVED.has(t) ? t : quote(t)}`);
+  }
+  args.push(place({ x: c.position?.x ?? 0, y: c.position?.y ?? 0 }));
+  return `${id} = sep_region(${args.join(', ')})`;
+}
+export function drawingLine(c, id, nameOf = (m) => m) {
+  if (c.type === SEP_REGION_TYPE) return regionLine(c, id, nameOf);
   const note = c.type === DRAWING_NOTE_TYPE, spec = (note ? canvasNoteDescriptor : canvasDrawingDescriptor).params;
   const kind = note ? 'note' : c.params?.kind ?? 'line', args = [];
   for (const [k, s] of Object.entries(spec)) {
@@ -254,7 +277,8 @@ export function modelLines(model, { key, isRoot, subs, notes, depth }) {
     for (const j of d.junctions ?? []) W.push(`${identOf(j.id, drawn)} = ${junctionValue(j)}`);
     for (const w of d.wires ?? []) W.push(`${identOf(w.id, drawn)} = wire(${end(w.from)}, ${end(w.to)}${w.vertices?.length ? `, via=[${w.vertices.map((p) => `${num(p.x)} ${num(p.y)}`).join('; ')}]` : ''})`);
     if (W.length) { L.push(`${I(1)}wires`); L.push(...W.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
-    const D = (d.components ?? []).filter((c) => isDrawingType(c.type)).map((c) => drawingLine(c, identOf(c.id, drawn)));
+    const textName = (m) => ids.get(m) ?? portName.get(m) ?? m;
+    const D = (d.components ?? []).filter((c) => isDrawingType(c.type)).map((c) => drawingLine(c, identOf(c.id, drawn), textName));
     if (D.length) { L.push(`${I(1)}drawings`); L.push(...D.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
   }
   const ext = model.external;

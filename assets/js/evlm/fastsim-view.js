@@ -24,6 +24,8 @@
 import { compileEvlm } from './compile-fastsim.js';
 import { FASTSIM_ENGINE } from './fastsim-engine.js';
 import { DRAWING_TYPE, DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor } from '../editor/drawing.js?v=1.1.183';
+import { SEP_REGION_TYPE } from '../editor/regions.js?v=1.1.183';
+import { SEP_REGION_PARAMS } from '../editor/region-component.js?v=1.1.183';
 import { mergeTextIntoModel } from '../fastsim/text-model.js?v=1.1.183';
 
 /** Pin of a port component by its kind (port_in writes `y` inside the model, port_out reads `u`). */
@@ -49,6 +51,12 @@ function addDrawing(m, out, sources, { idOf, portKinds }) {
   if (m.drawings) {
     out.drawings = m.drawings.map((x) => {
       sources[`drawing:${x.name}`] = x.source;
+      if (x.type === 'sep_region') {   // Região SEP: parâmetros iguais aos do componente; os membros voltam do nome no texto ao id do editor
+        const params = Object.fromEntries(Object.entries(SEP_REGION_PARAMS).map(([k, s]) => [k, s.default]));
+        for (const [k, v] of Object.entries(x)) if (k in SEP_REGION_PARAMS && k !== 'members') params[k] = v;
+        if (x.members !== undefined) params.members = JSON.stringify((Array.isArray(x.members) ? x.members : [x.members]).map((n) => idOf(String(n))));
+        return { id: x.name, type: SEP_REGION_TYPE, domainId: 'fastsim', position: { x: x.x ?? 0, y: x.y ?? 0 }, rotation: 0, mirror: false, params };
+      }
       const note = x.type === 'note', spec = (note ? canvasNoteDescriptor : canvasDrawingDescriptor).params;
       const params = Object.fromEntries(Object.entries(spec).map(([k, s]) => [k, s.default]));
       if (!note) params.kind = x.type;

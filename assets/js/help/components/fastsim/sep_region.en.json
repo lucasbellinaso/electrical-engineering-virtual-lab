@@ -1,0 +1,66 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sep_region",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "SEP region (electrical power systems)",
+  "summary": "Resizable rectangle on the canvas that groups, by explicit association, the components of an electrical power system study (single-line diagram) and keeps the common settings of that study: solution mode, representation, analysis, nominal frequency and base power. At this stage it is only graphic and configuration: it has no pins and does not enter the simulation or change the circuit.",
+  "ports": [],
+  "variations": {},
+  "common": {
+    "params": {
+      "label": "“Label” shown in the region header. It is presentation text only.",
+      "width": {
+        "text": "Width of the rectangle, in grid pixels (minimum 120). Changing the size of the border does not move components into or out of the region.",
+        "example": "600"
+      },
+      "height": {
+        "text": "Height of the rectangle, in grid pixels (minimum 80).",
+        "example": "400"
+      },
+      "mode": "Solution mode of the region: EMT time-domain, steady-state phasor or dynamic RMS phasor. Switching preserves the data of the other modes.",
+      "representation": "Network representation: single-phase, positive sequence, ABC or 012, within the options the mode allows. A phase-to-ground fault requires ABC or 012; power flow requires single-phase or positive sequence.",
+      "analysis": "Analysis under study: transient, sinusoidal steady state, power flow, short circuit or RMS dynamics. Only power flow has a solver today; the other analyses are accepted in the configuration and marked as unavailable.",
+      "f_nom": {
+        "text": "Nominal frequency of the region, in Hz. Two regions can be 50 and 60 Hz.",
+        "example": "60"
+      },
+      "S_base": {
+        "text": "Three-phase base power of the region, in VA. Two regions can have different base powers.",
+        "example": "100e6"
+      },
+      "V_base": {
+        "text": "Initial line-to-line base voltage, in V. 0 means it has not been defined yet.",
+        "example": "230e3"
+      },
+      "unit_power": "Standard power unit for inputs and display: VA, kVA, MVA or pu.",
+      "unit_voltage": "Standard voltage unit: V, kV or pu.",
+      "unit_impedance": "Standard impedance unit: ohm or pu.",
+      "init": "Initialization: from the existing conditions or from steady state.",
+      "show_flow": "Show the results of the last converged power flow over the single-line diagram. Still without effect at this stage.",
+      "show_flow_buses": "Show the results at the buses (voltage magnitude and angle).",
+      "show_flow_branches": "Show the results on the branches (complex power at the terminals).",
+      "collapsed": "Collapse the region into a block with external terminals. Still without effect at this stage."
+    },
+    "notes": [
+      "The region is ignored when the simulation model is assembled: changing it never changes the results.",
+      "Component association is explicit, by identifier, and never inferred from the position on the drawing.",
+      "A region cannot contain another region; regions may partially overlap, and the destination of a component must be unambiguous.",
+      "In the text model the region is a `sep_region(...)` line in the `drawings` section, with `members` listing the components by name."
+    ]
+  },
+  "examples": [
+    {
+      "title": "50 Hz region with two components",
+      "text": "A region named «Rede A» at 50 Hz with a base power of 50 MVA, containing components R1 and V1, written in the text model."
+    }
+  ],
+  "seeAlso": [
+    "drawing",
+    "note"
+  ],
+  "todo": [
+    "Confirm the help text once the region interface (insertion, properties and menus) is complete."
+  ]
+}

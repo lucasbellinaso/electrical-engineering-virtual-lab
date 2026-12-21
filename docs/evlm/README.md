@@ -514,7 +514,20 @@ drawings
 end
 ```
 Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos de desenho: `pen`, `highlight`, `line`, `arrow`, `box`,
-`circle`, `image`, `note`.
+`circle`, `image`, `note` e `sep_region`.
+
+**Região SEP (`sep_region`, Etapa A da [proposta](PROPOSTA-REGIAO-SEP.md)).** Uma linha de `drawings`, só gráfica: não altera a netlist nem os motores.
+```
+drawings
+  SEP1 = sep_region(label='Rede A', width=500, height=300, mode=steady, f_nom=50, S_base=50e6, members=['R1', 'V1'], x=40, y=60)
+end
+```
+`x`, `y`, `width`, `height` (grade, mínimo 120×80) são o retângulo; `label`, `mode` (`emt`, `steady`, `rms`), `representation`, `analysis`,
+`f_nom`, `S_base`, `V_base`, `unit_power`, `unit_voltage`, `unit_impedance`, `init`, `show_flow`, `show_flow_buses`, `show_flow_branches`,
+`collapsed` e `extra` (JSON dos dados de outros modos) têm os padrões de [SEP-REGION-CANVAS.md](../SEP-REGION-CANVAS.md) e são omitidos quando iguais a eles.
+`members` lista os componentes da região **pelo nome**; a associação nunca é inferida pela posição. O `system = power_system(...)` global dos
+arquivos existentes continua valendo e não é alterado; a configuração elétrica por região (bases, zonas) é da Etapa B. Erros: E121 (configuração,
+membro em duas regiões, aninhamento) e E106 (membro que não é componente).
 
 ### Texto e editor
 O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.

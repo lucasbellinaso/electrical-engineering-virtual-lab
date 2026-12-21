@@ -1,0 +1,66 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "sep_region",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Região SEP (sistemas elétricos de potência)",
+  "summary": "Retângulo redimensionável no canvas que agrupa, por associação explícita, os componentes de um estudo de sistema elétrico de potência (unifilar) e guarda as configurações comuns desse estudo: modo de solução, representação, análise, frequência nominal e potência-base. Nesta etapa é só gráfica e de configuração: não tem pinos e não entra na simulação nem altera o circuito.",
+  "ports": [],
+  "variations": {},
+  "common": {
+    "params": {
+      "label": "«Rótulo» mostrado no cabeçalho da região. É só texto de apresentação.",
+      "width": {
+        "text": "Largura do retângulo, em pixels da grade (mínimo 120). Mudar o tamanho da borda não transfere componentes para dentro nem para fora da região.",
+        "example": "600"
+      },
+      "height": {
+        "text": "Altura do retângulo, em pixels da grade (mínimo 80).",
+        "example": "400"
+      },
+      "mode": "Modo de solução da região: temporal EMT, fasorial estacionário ou fasorial dinâmico RMS. A troca preserva os dados dos demais modos.",
+      "representation": "Representação da rede: monofásica, sequência positiva, ABC ou 012, dentro das opções que o modo permite. Uma falta fase-terra exige ABC ou 012; o fluxo de potência exige monofásica ou sequência positiva.",
+      "analysis": "Análise estudada: transitório, regime senoidal, fluxo de potência, curto-circuito ou dinâmica RMS. Só o fluxo de potência tem solucionador hoje; as outras análises são aceitas na configuração e indicadas como indisponíveis.",
+      "f_nom": {
+        "text": "Frequência nominal da região, em Hz. Duas regiões podem ter 50 e 60 Hz.",
+        "example": "60"
+      },
+      "S_base": {
+        "text": "Potência-base trifásica da região, em VA. Duas regiões podem ter potências-base diferentes.",
+        "example": "100e6"
+      },
+      "V_base": {
+        "text": "Tensão-base de linha inicial, em V. 0 significa que ainda não foi definida.",
+        "example": "230e3"
+      },
+      "unit_power": "Unidade padrão de potência nas entradas e na exibição: VA, kVA, MVA ou pu.",
+      "unit_voltage": "Unidade padrão de tensão: V, kV ou pu.",
+      "unit_impedance": "Unidade padrão de impedância: ohm ou pu.",
+      "init": "Inicialização: pelas condições existentes ou por regime permanente.",
+      "show_flow": "Mostrar os resultados do último fluxo de potência convergente sobre o unifilar. Ainda sem efeito nesta etapa.",
+      "show_flow_buses": "Mostrar os resultados nas barras (módulo e ângulo da tensão).",
+      "show_flow_branches": "Mostrar os resultados nos ramos (potência complexa nos terminais).",
+      "collapsed": "Recolher a região em um bloco com terminais externos. Ainda sem efeito nesta etapa."
+    },
+    "notes": [
+      "A região é ignorada na montagem do modelo de simulação: mudá-la nunca muda os resultados.",
+      "A associação dos componentes é explícita, por identificador, e nunca inferida pela posição no desenho.",
+      "Uma região não pode conter outra região; regiões podem se sobrepor parcialmente, e o destino de um componente precisa ser inequívoco.",
+      "No modelo de texto a região é uma linha `sep_region(...)` da seção `drawings`, com `members` listando os componentes pelo nome."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Região de 50 Hz com dois componentes",
+      "text": "Uma região chamada «Rede A» a 50 Hz com potência-base de 50 MVA, contendo os componentes R1 e V1, escrita no modelo de texto."
+    }
+  ],
+  "seeAlso": [
+    "drawing",
+    "note"
+  ],
+  "todo": [
+    "Confirmar o texto de ajuda quando a interface da região (inserção, propriedades e menus) estiver completa."
+  ]
+}

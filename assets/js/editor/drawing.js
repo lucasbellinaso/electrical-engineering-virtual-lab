@@ -1,9 +1,10 @@
 // Persistent canvas graphics use local coordinates within an ordinary editor object.
+import {SEP_REGION_TYPE} from './regions.js?v=1.1.183';
 export const DRAWING_KINDS = Object.freeze(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image']);
 export const MAX_DRAWING_POINTS = 1_000;
 export const DRAWING_TYPE = 'drawing';
 export const DRAWING_NOTE_TYPE = 'note';
-export const isDrawingType = (type) => type === DRAWING_TYPE || type === DRAWING_NOTE_TYPE;
+export const isDrawingType = (type) => type === DRAWING_TYPE || type === DRAWING_NOTE_TYPE || type === SEP_REGION_TYPE;   // gráficos persistentes do Canvas: fora da netlist e dos motores
 
 export const DRAWING_FONT_FAMILIES = Object.freeze(['system-ui', 'Arial', 'Times New Roman', 'Georgia', 'Courier New', 'Verdana']);
 export const ARROW_END_STYLES = Object.freeze(['none', 'open', 'closed', 'dot']);

@@ -1,0 +1,71 @@
+// A Região SEP como componente do documento do editor (sem portas, como desenhos e notas): o retângulo é a posição e `width`/`height`;
+// os dados são parâmetros do componente, portanto a ida e volta JSON do documento, o desfazer e o EVLM reutilizam os mesmos caminhos.
+// Os nomes dos parâmetros são os da linguagem EVLM (`f_nom`, `S_base`, `V_base`), para o texto e o componente coincidirem.
+import {SEP_REGION_TYPE, SEP_REGION_PREFIX, REGION_MODES, REGION_REPRESENTATIONS, REGION_ANALYSES, UNITS, INIT_MODES, MIN_SIZE, REGION_DEFAULTS, normalizeRegion} from './regions.js?v=1.1.183';
+
+const union = (o) => [...new Set(Object.values(o).flat())];
+const jsonList = (s) => { try { const v = JSON.parse(s); return Array.isArray(v) && v.every((x) => typeof x === 'string'); } catch { return false; } };
+const jsonObj = (s) => { if (s === '') return true; try { const v = JSON.parse(s); return v !== null && typeof v === 'object' && !Array.isArray(v); } catch { return false; } };
+const MAX = 10_000_000;
+
+export const SEP_REGION_PARAMS = Object.freeze({
+  label: {type: 'string', default: ''},   // texto do cabeçalho (não `name`: na EVLM `name` é o identificador da linha)
+  width: {type: 'number', min: MIN_SIZE.w, max: MAX, default: 600},
+  height: {type: 'number', min: MIN_SIZE.h, max: MAX, default: 400},
+  mode: {type: 'enum', options: REGION_MODES, default: REGION_DEFAULTS.mode},
+  representation: {type: 'enum', options: union(REGION_REPRESENTATIONS), default: REGION_DEFAULTS.representation},
+  analysis: {type: 'enum', options: union(REGION_ANALYSES), default: REGION_DEFAULTS.analysis},
+  f_nom: {type: 'number', min: 1e-3, max: 1e4, default: REGION_DEFAULTS.fNom, unit: 'Hz'},
+  S_base: {type: 'number', min: 1e-3, max: 1e15, default: REGION_DEFAULTS.Sbase, unit: 'VA'},
+  V_base: {type: 'number', min: 0, max: 1e9, default: 0, unit: 'V'},   // 0 = sem tensão-base inicial
+  unit_power: {type: 'enum', options: UNITS.power, default: REGION_DEFAULTS.units.power},
+  unit_voltage: {type: 'enum', options: UNITS.voltage, default: REGION_DEFAULTS.units.voltage},
+  unit_impedance: {type: 'enum', options: UNITS.impedance, default: REGION_DEFAULTS.units.impedance},
+  init: {type: 'enum', options: INIT_MODES, default: REGION_DEFAULTS.init},
+  show_flow: {type: 'boolean', default: false},
+  show_flow_buses: {type: 'boolean', default: true},
+  show_flow_branches: {type: 'boolean', default: true},
+  collapsed: {type: 'boolean', default: false},
+  members: {type: 'string', default: '[]', hidden: true, validate: jsonList},   // ids dos componentes da região (JSON); associação explícita
+  extra: {type: 'string', default: '', hidden: true, validate: jsonObj},        // dados exclusivos de outros modos (JSON)
+});
+
+export const sepRegionDescriptor = Object.freeze({
+  prefix: SEP_REGION_PREFIX, label: 'SEP region', region: true, hiddenByDefault: true, status: 'region', ports: [], params: SEP_REGION_PARAMS,
+});
+
+/** Componente do documento -> região normalizada `{region, diagnostics}` (o retângulo vem da posição e de width/height). */
+export function regionFromComponent(c) {
+  const p = c.params ?? {};
+  const members = (() => { try { return JSON.parse(p.members ?? '[]'); } catch { return []; } })();
+  const extra = (() => { try { return p.extra ? JSON.parse(p.extra) : undefined; } catch { return undefined; } })();
+  return normalizeRegion({
+    id: c.id, name: p.label, rect: {x: c.position.x, y: c.position.y, w: p.width, h: p.height}, mode: p.mode, representation: p.representation,
+    analysis: p.analysis, fNom: p.f_nom, Sbase: p.S_base, Vbase: p.V_base ? p.V_base : null,
+    units: {power: p.unit_power, voltage: p.unit_voltage, impedance: p.unit_impedance}, init: p.init,
+    showFlow: {enabled: p.show_flow, buses: p.show_flow_buses, branches: p.show_flow_branches}, collapsed: p.collapsed, members, extra,
+  });
+}
+
+/** Região -> `{type, position, params}` para `addComponent`/`setParam` (inverso de `regionFromComponent`). */
+export function componentFromRegion(r) {
+  return {
+    type: SEP_REGION_TYPE, position: {x: r.rect.x, y: r.rect.y},
+    params: {label: r.name, width: r.rect.w, height: r.rect.h, mode: r.mode, representation: r.representation, analysis: r.analysis, f_nom: r.fNom, S_base: r.Sbase,
+      V_base: r.Vbase ?? 0, unit_power: r.units.power, unit_voltage: r.units.voltage, unit_impedance: r.units.impedance, init: r.init,
+      show_flow: r.showFlow.enabled, show_flow_buses: r.showFlow.buses, show_flow_branches: r.showFlow.branches, collapsed: r.collapsed,
+      members: JSON.stringify(r.members), extra: r.extra ? JSON.stringify(r.extra) : ''},
+  };
+}
+
+/** Regiões de um estado do documento (na ordem dos componentes; a última fica por cima) com os diagnósticos de todas. */
+export function regionsOfState(state) {
+  const regions = [], diagnostics = [];
+  for (const c of state.components) {
+    if (c.type !== SEP_REGION_TYPE) continue;
+    const r = regionFromComponent(c);
+    diagnostics.push(...r.diagnostics);
+    if (r.region) regions.push(r.region);
+  }
+  return {regions, diagnostics};
+}

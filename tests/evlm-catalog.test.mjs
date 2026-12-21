@@ -25,7 +25,7 @@ test('every palette component and every engine type is in the catalog', () => {
       assert.equal(component(t).palette, true, t);
     }
   }
-  for (const t of Object.keys(FASTSIM_MODEL_TYPES)) if (t !== 'drawing' && t !== 'note') assert.ok(component(t), t);
+  for (const t of Object.keys(FASTSIM_MODEL_TYPES)) if (t !== 'drawing' && t !== 'note' && t !== 'sep_region') assert.ok(component(t), t);
   assert.equal(Object.values(CATALOG.components).filter((c) => c.palette).length, FASTSIM_CATEGORIES.reduce((n, c) => n + c.types.length, 0));
 });
 

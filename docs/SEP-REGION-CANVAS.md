@@ -7,7 +7,7 @@ biblioteca na interface**; as PRs seguintes da Etapa A consomem este contrato:
 | PR | Escopo |
 | --- | --- |
 | A1 | Este núcleo e os testes `tests/sep-regions-core.test.mjs` |
-| A2 | Persistência: documento do editor, gramática EVLM, IR, validador, ida e volta |
+| A2 | Persistência: documento do editor, gramática EVLM, IR, validador, ida e volta (**esta PR**, `tests/sep-regions-persistence.test.mjs`) |
 | A3 | Região no Canvas: inserir, selecionar, mover, redimensionar, associar, desfazer, propriedades, i18n |
 | A4 | Contexto ativo, categoria SEP na biblioteca, símbolos contextuais, prévia no arraste |
 
@@ -52,3 +52,17 @@ biblioteca fica habilitado se alguma variante serve (`sepLibrary` devolve `varia
 Um teste compara cada item com a família do FastSim. **Cargas de potência constante (PR 589):** o item `cpl` cobre `cpl_dc` (só
 transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: ['constant-power']`. A generalização ZIP acrescenta modelos a essa
 lista e variantes à família, sem alterar o contrato da região.
+
+## Persistência (A2)
+- **Documento do editor (JSON):** tipo `sep_region` do pacote FastSim (`assets/js/editor/region-component.js`), sem portas, `hiddenByDefault`, fora da paleta.
+  Posição = canto do retângulo; `width`, `height` e os ajustes são parâmetros (`f_nom`, `S_base`, `V_base`, `unit_*`, `show_flow*`), `members` e `extra` são JSON.
+  `regionFromComponent`, `componentFromRegion` e `regionsOfState` convertem. A versão do formato não muda; arquivos sem região são idênticos.
+  Desfazer e refazer valem por serem parâmetros e posição do documento. A interface (A3) deve trocar modo, representação e análise em uma só
+  operação (`changeMode`), pois ajustar um parâmetro por vez passa por combinações incompatíveis.
+- **Fora dos motores:** `isDrawingType` inclui a região; netlist, `model.js`, submodelos e a análise SPICE a ignoram, como a desenhos e notas.
+- **EVLM:** linha `sep_region(...)` na seção `drawings` (ver [README](evlm/README.md#desenho-opcional-layout-wires-drawings)), com `members` pelo nome
+  do componente no texto. Entra na IR em `drawings` (`type: 'sep_region'`), é impressa por `fastsim-print.js`, lida por `fastsim-view.js` e
+  sincronizada por `fastsim-sync.js` como qualquer desenho. O `power_system(...)` global fica como está; o escopo elétrico regional (bases, zonas) é da Etapa B.
+- **Validador:** E121 e E106 (`validate.js`), com mensagens pt-BR, en e es de `assets/js/editor/region-messages.js`, reutilizadas pela interface.
+- **Compatibilidade:** os exemplos do FastSim abrem e salvam sem mudança de texto; uma região não altera a netlist. Um arquivo com região em uma versão
+  anterior do aplicativo é recusado por tipo desconhecido; os arquivos antigos abrem normalmente aqui.

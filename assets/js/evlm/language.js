@@ -49,7 +49,12 @@ export const SECTION_CALLS = Object.freeze({
     junction: { pos: [0, 0], kw: ['x', 'y'] },
     net_label: { pos: [1, 1], kw: PLACE },
   },
-  drawings: Object.fromEntries(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image', 'note'].map((k) => [k, { pos: [0, 0], kw: DRAW }])),
+  drawings: {
+    ...Object.fromEntries(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image', 'note'].map((k) => [k, { pos: [0, 0], kw: DRAW }])),
+    // Região SEP (docs/SEP-REGION-CANVAS.md): retângulo, configurações da região e membros por nome; só gráfico, sem efeito nos motores
+    sep_region: { pos: [0, 0], kw: [...PLACE, 'width', 'height', 'label', 'mode', 'representation', 'analysis', 'f_nom', 'S_base', 'V_base', 'unit_power',
+      'unit_voltage', 'unit_impedance', 'init', 'show_flow', 'show_flow_buses', 'show_flow_branches', 'collapsed', 'members', 'extra'] },
+  },
 });
 
 /** Lines of a model outside the sections: `title = text(...)`, `simulation = transient(...)`, `alias = library('file.evlm')`. */
