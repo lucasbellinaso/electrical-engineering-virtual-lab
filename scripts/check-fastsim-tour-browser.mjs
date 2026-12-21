@@ -59,26 +59,31 @@ try {
   console.log('PASS  menu opens the tutorial in its own tab with the RC model');
 
   // 3) every step: target visible (no «not visible» notice), halo over it, popover inside the window and off it
-  const seen = [];
-  for (let guard = 0; guard < 40; guard++) {
-    const s = await state();
-    if (!s) break;
-    const id = await stepId();
-    seen.push(id);
-    assert.ok(s.pop.l >= 0 && s.pop.t >= 0 && s.pop.r <= s.vw + 0.5 && s.pop.b <= s.vh + 0.5, `${id}: popover inside the window ${JSON.stringify(s.pop)}`);
-    if (!['welcome', 'end'].includes(id)) {
-      assert.notEqual(s.kind, 'hidden', `${id}: target is visible`);
-      assert.equal(s.haloHidden, false, `${id}: halo shown`);
-      const halo = s.halo;
-      assert.ok(halo.r - halo.l > 8 && halo.b - halo.t > 8, `${id}: halo has size`);
-      assert.ok(!overlap(s.pop, halo), `${id}: popover off the target ${JSON.stringify([s.pop, halo])}`);
+  const walk = async (label, expectedSteps) => {
+    const seen = [];
+    for (let guard = 0; guard < 40; guard++) {
+      const s = await state();
+      if (!s) break;
+      const id = await stepId();
+      seen.push(id);
+      await shot(`${label}-step-${String(seen.length).padStart(2, '0')}-${id}`);
+      assert.ok(s.pop.l >= 0 && s.pop.t >= 0 && s.pop.r <= s.vw + 0.5 && s.pop.b <= s.vh + 0.5, `${label}/${id}: popover inside the window ${JSON.stringify(s.pop)}`);
+      if (!['welcome', 'end'].includes(id)) {
+        assert.notEqual(s.kind, 'hidden', `${label}/${id}: target is visible`);
+        assert.equal(s.haloHidden, false, `${label}/${id}: halo shown`);
+        const halo = s.halo;
+        assert.ok(halo.r - halo.l > 8 && halo.b - halo.t > 8, `${label}/${id}: halo has size`);
+        assert.ok(halo.r > 0 && halo.l < s.vw && halo.b > 0 && halo.t < s.vh, `${label}/${id}: halo on screen ${JSON.stringify(halo)}`);
+        assert.ok(!overlap(s.pop, halo), `${label}/${id}: popover off the target ${JSON.stringify([s.pop, halo])}`);
+      }
+      if (id === 'end') break;
+      await next();
     }
-    await shot(`step-${String(seen.length).padStart(2, '0')}-${id}`);
-    if (id === 'end') break;
-    await next();
-  }
-  assert.deepEqual(seen, ['welcome', 'layout-left', 'layout-center', 'layout-right', 'layout-console', 'toolbar', 'palette', 'variants', 'wiring', 'probe', 'simtype', 'init', 'run', 'workspace', 'figures', 'post', 'runs', 'files', 'help', 'end']);
-  console.log(`PASS  ${seen.length} steps: target visible, halo over it, popover inside the window and off the target`);
+    assert.deepEqual(seen, expectedSteps);
+    console.log(`PASS  ${label}: ${seen.length} steps: target visible, halo over it, popover inside the window and off the target`);
+  };
+  const STEPS = ['welcome', 'layout-left', 'layout-center', 'layout-right', 'layout-console', 'toolbar', 'palette', 'variants', 'wiring', 'probe', 'simtype', 'init', 'run', 'workspace', 'figures', 'post', 'runs', 'files', 'help', 'end'];
+  await walk('desktop', STEPS);
 
   // 4) «Fazer por mim» builds the missing wire and the probe, configures nothing by itself, runs init, the simulation, plots, runs post and saves the run
   const popClickable = () => ev(`(()=>{const n=document.querySelector('.gt-next').getBoundingClientRect();const e=document.elementFromPoint(n.left+n.width/2,n.top+n.height/2);return !!e&&e.closest('.gt-pop')!==null})()`);
@@ -155,6 +160,42 @@ try {
   await wait(() => ev(`!!document.querySelector('.gt-pop') && ${T}.projectTabs.activeName==='Tutorial'`), 'tour in its own tab');
   assert.equal(await ev(`${T}.projectTabs.count`), 2, 'the example tab is still there');
   console.log('PASS  the tutorial opens in a new tab and leaves the open project alone');
+
+  // 7) phone (390x844): the same 20 steps, sheet above the bottom tab bar, views switched by the adapter
+  await size(390, 844, true);
+  await open('?test=1');
+  await ev(`document.querySelector('#ce-menu-btn').click();true`);
+  await wait(() => ev(`document.querySelector('#ce-menu').classList.contains('is-open')`), 'menu open');
+  assert.equal(await ev(`getComputedStyle(document.querySelector('#menu-tour')).display!=='none'`), true, 'the entry is in the phone menu');
+  await ev(`document.querySelector('#menu-tour').click();true`);
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens on the phone');
+  await sleep(400);
+  assert.equal(await ev(`document.querySelector('.gt-pop').dataset.side`), 'sheet');
+  await walk('phone', STEPS);
+  assert.ok(await ev(`document.querySelector('.gt-root').classList.contains('gt-phone')`));
+  // the actions work on the phone too (views switch by themselves)
+  await open('?test=1', '#tour=wiring');
+  await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'phone tour at wiring');
+  await sleep(300);
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'phone: wire done');
+  await next();
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'phone: probe done');
+  for (let i = 0; i < 2; i++) await next();   // simtype, init
+  await next();
+  assert.equal(await stepId(), 'run');
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await waitNote('done', 'phone: simulation finished');
+  const pv = await ev(`(()=>{const r=window.__fastSimLastResult;const k=r.t.length-1;return {t:r.t[k],v:r.signals.vc[k]}})()`);
+  assert.ok(Math.abs(pv.v - 5 * (1 - Math.exp(-pv.t / 1e-3))) < 1e-6, 'phone: same result as the analytic RC response');
+  await next();
+  assert.equal(await ev(`document.querySelector('#ce-layout').dataset.panel`), 'ws', 'workspace step shows the Workspace view');
+  console.log('PASS  phone: «Fazer por mim» builds, runs and the views follow');
+  await open('', '', {clear: true});
+  assert.equal(await ev(`document.querySelector('#tour-banner').hidden`), false, 'phone: the banner is offered');
+  await shot('phone-banner');
+  console.log('PASS  phone: invitation and menu entry');
 
   assert.deepEqual(runtimeErrors, [], `no console errors or CSP violations:\n${runtimeErrors.join('\n')}`);
   console.log('PASS  no console errors');

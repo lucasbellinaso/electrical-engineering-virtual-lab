@@ -87,10 +87,16 @@ export function createFastSimTourAdapter(host) {
   });
   const ctx = {
     $, host,
+    isPhone: () => adapter.isPhone(),
     compEl: (id) => host.view.svg.querySelector(`g.eev-comp[data-id="${CSS.escape(id)}"]`),
-    showLeftTab(key) { host.shell.expand('left'); host.selectTab('edit', key); },
+    showLeftTab(key) { host.shell.expand('left'); host.selectTab('edit', key); if (adapter.isPhone()) host.mobile.showPanel(key === 'components' ? 'parts' : 'model'); },
     showScript(role) { host.selectScriptTab(role); },
-    showRight(tab) { host.shell.expand('right'); host.setWsTab(tab); },
+    showRight(tab) { host.shell.expand('right'); host.setWsTab(tab); if (adapter.isPhone()) host.mobile.showPanel('ws'); },
+    showConsole() { if (adapter.isPhone()) host.mobile.showPanel('console'); },
+    showCanvas() { if (adapter.isPhone()) host.mobile.showPanel('canvas'); },
+    /** Phone: the ⋯ menu holds the tutorial entry; open it to point at the item. */
+    openMenu() { if (!$('#ce-menu').classList.contains('is-open')) $('#ce-menu-btn').click(); },
+    closeMenu() { host.mobile?.closeMenu?.(true); },
     showPaletteItem(type) {
       ctx.showLeftTab('components');
       const item = $(`.ce-pal[data-type="${type}"]`), sec = item?.closest('.fs-cat');
@@ -141,12 +147,15 @@ export function createFastSimTourAdapter(host) {
 
   const adapter = {
     ctx,
-    isPhone: () => false,   // o celular entra na PR 3
+    isPhone: () => !!host.mobile?.isPhone(),
+    phoneQuery: window.matchMedia('(max-width: 900px)'),
+    showView: (view) => host.mobile?.showPanel(view),
     ensure,
     events: {subscribe(name, cb) { const set = listeners.get(name) ?? new Set(); listeners.set(name, set); set.add(cb); return () => set.delete(cb); }},
     isDone: (name) => (name === 'wire:added' ? hasWire() : name === 'probe:added' ? hasProbe() : name === 'sim:finished' ? host.hasResult() : false),
     mountPoint: () => (simDialog.open ? simDialog : null),
-    insets: () => ({}),
+    /** Phone: the bottom tab bar stays visible under the sheet. */
+    insets: () => (adapter.isPhone() ? {bottom: Math.round($('.ce-nav')?.getBoundingClientRect().height ?? 0)} : {}),
     loadTutorial,
     get path() { return path; },
     dispose() { cleanups.splice(0).forEach((f) => f()); ctx.closeSim(); ctx.closeInspector(); },

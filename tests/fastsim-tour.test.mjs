@@ -22,12 +22,36 @@ const locales = JSON.parse(read('locales.json'));
 const html = read('index.html');
 const steps = buildSteps();
 const texts = Object.fromEntries(steps.map((s) => [s.id, {title: dict['pt-BR'][`tour.${s.id}.title`], text: dict['pt-BR'][`tour.${s.id}.text`]}]));
+const phoneTexts = Object.entries(dict['pt-BR']).filter(([k]) => k.endsWith('.phone'));
 
 test('steps: valid, ids unique, every step has a title and a text of at most 45 words', () => {
   assert.deepEqual(validateSteps(steps, {events: [...new Set([...DEFAULT_EVENTS, ...TOUR_EVENTS])], texts}), []);
   assert.equal(steps.length, 20);
   assert.equal(steps[0].id, 'welcome');
   assert.equal(steps.at(-1).id, 'end');
+});
+
+test('phone: every .phone text belongs to a step, has at most 45 words and references existing controls', () => {
+  assert.ok(phoneTexts.length >= 6);
+  for (const [k, v] of phoneTexts) {
+    const id = k.slice(5, -6);
+    assert.ok(steps.some((s) => s.id === id), `${k}: no such step`);
+    assert.ok(wordCount(v) <= 45, `${k}: ${wordCount(v)} words`);
+    for (const key of uiKeys(v)) for (const lang of ['pt-BR', 'en', 'es']) assert.ok(locales[lang][key] !== undefined, `${k}: {ui:${key}} missing in ${lang}`);
+  }
+});
+
+test('phone: the step targets named for the phone exist in index.html or are dynamic', () => {
+  const dynamic = ['.ce-insp-win .eev-inspector-head', '#menu-tour', '#sim-fields', '.ce-toolbar'];
+  for (const s of steps) {
+    const t = s.phone?.target;
+    if (t === undefined || typeof t === 'function') continue;
+    for (const sel of [t].flat()) {
+      if (dynamic.includes(sel) || sel.startsWith('#panel-console')) continue;
+      const id = /^#([\w-]+)$/.exec(sel)?.[1];
+      assert.ok(id && new RegExp(`\\bid="${id}"`).test(html), `${s.id}: ${sel}`);
+    }
+  }
 });
 
 test('steps: every static selector names an element of index.html (dynamic targets are listed)', () => {

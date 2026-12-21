@@ -30,6 +30,7 @@
 .gt-skiprow label{display:flex;gap:6px;align-items:center;flex:1 1 100%}
 .gt-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 .gt-root.gt-phone .gt-pop{border-radius:12px 12px 0 0}
+.gt-root.gt-phone .gt-pop[data-side=sheet-top]{border-radius:0 0 12px 12px}
 .gt-root.gt-phone .gt-actions button,.gt-root.gt-phone .gt-x,.gt-root.gt-phone .gt-skip{min-height:44px;min-width:44px}
 @media(prefers-reduced-motion:reduce){.gt-halo{transition:none}}
 @media(forced-colors:active){.gt-halo{border-color:Highlight;box-shadow:none}.gt-pop{border-color:CanvasText}.gt-actions .gt-primary{forced-color-adjust:none;background:Highlight;color:HighlightText}}
