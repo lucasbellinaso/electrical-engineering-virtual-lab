@@ -137,3 +137,52 @@ test('invalid input is reported, never thrown, and never silently accepted', () 
   const same = formZones({buses: [{id: 'A'}, {id: 'B'}], ties: [{id: 'L', a: 'A', b: 'B'}], transformers: [{id: 'T', windings: [{bus: 'A', Vn: 1e3}, {bus: 'B', Vn: 2e3}]}]}, {anchor: {bus: 'A', Vb: 1e3}});
   assert.ok(codes(same).includes('transformer-same-zone'));
 });
+
+// ---- regressões da revisão da PR #603 ----
+const PAR = (r1, r2, ids = ['T1', 'T2']) => ({buses: [{id: 'P'}, {id: 'S'}], transformers: [
+  {id: ids[0], windings: [{bus: 'P', Vn: 230e3}, {bus: 'S', Vn: r1}]}, {id: ids[1], windings: [{bus: 'P', Vn: 230e3}, {bus: 'S', Vn: r2}]}]});
+const shape = (r) => JSON.stringify({ok: r.ok, z: r.zones.map((z) => [z.id, z.Vb, z.status]), d: r.diagnostics.map((d) => [d.code, d.zone ?? ''])});
+
+test('parallel transformers with incompatible ratios are a conflict, whatever their names or order', () => {
+  const a = formZones(PAR(69e3, 66e3), {anchor: {bus: 'P', Vb: 230e3}, Sb: 100e6});
+  assert.equal(a.ok, false);
+  assert.ok(codes(a).includes('base-loop-inconsistent'));
+  const d = a.diagnostics.find((x) => x.code === 'base-loop-inconsistent');
+  assert.equal(d.edges.length, 1); assert.deepEqual(d.zones, ['Z:S']);
+  assert.equal(a.busBase.get('S').Vb, null, 'nenhuma das duas relações é escolhida');
+  // trocar os nomes e a ordem dos transformadores não muda o resultado
+  assert.equal(shape(formZones(PAR(66e3, 69e3), {anchor: {bus: 'P', Vb: 230e3}, Sb: 100e6})), shape(a));
+  assert.equal(shape(formZones(PAR(69e3, 66e3, ['T9', 'A1']), {anchor: {bus: 'P', Vb: 230e3}, Sb: 100e6})), shape(a));
+  const swapped = PAR(69e3, 66e3); swapped.transformers.reverse();
+  assert.equal(shape(formZones(swapped, {anchor: {bus: 'P', Vb: 230e3}, Sb: 100e6})), shape(a));
+  // com a mesma relação em paralelo não há conflito
+  assert.deepEqual(formZones(PAR(69e3, 69e3), {anchor: {bus: 'P', Vb: 230e3}}).diagnostics, []);
+  // uma decisão explícita resolve e registra a relação residual do outro transformador
+  const fixed = formZones(PAR(69e3, 66e3), {anchor: {bus: 'P', Vb: 230e3}, decisions: {'Z:S': 69e3}});
+  assert.equal(fixed.ok, true);
+  const resid = fixed.diagnostics.filter((x) => x.code === 'base-residual-ratio');
+  assert.equal(resid.length, 1); near(resid[0].residual, 69 / 66);
+});
+test('parallel transformers between two manual bases keep each residual ratio instead of failing', () => {
+  const net = PAR(69e3, 66e3); net.buses = [{id: 'P', Vb: 230e3}, {id: 'S', Vb: 69e3}];
+  const r = formZones(net, {});
+  assert.equal(r.ok, true);
+  assert.equal(r.diagnostics.filter((d) => d.code === 'base-residual-ratio').length, 1);
+});
+test('invalid base power and phases are structured diagnostics, never exceptions', () => {
+  for (const [opts, code] of [[{Sb: 0}, 'sbase-invalid'], [{Sb: -1e6}, 'sbase-invalid'], [{Sb: NaN}, 'sbase-invalid'], [{Sb: 100e6, phases: 'two'}, 'phases-invalid']]) {
+    let r; assert.doesNotThrow(() => { r = formZones(FEEDER, {anchor: {bus: 'A', Vb: 230e3}, ...opts}); });
+    assert.equal(r.ok, false); assert.ok(codes(r).includes(code), code);
+    assert.ok([...r.busBase.values()].every((b) => b.Zb === undefined && b.Ib === undefined), 'sem Zb e Ib com opção inválida');
+    near(r.busBase.get('B').Vb, 69e3);   // a propagação das tensões segue valendo
+  }
+});
+test('invalid manual decisions are reported (negative, zero, NaN, unknown zone)', () => {
+  const run = (dec) => formZones({buses: [{id: 'A'}]}, {anchor: {bus: 'A', Vb: 1e3}, decisions: dec});
+  for (const v of [-2, 0, NaN, Infinity, '69e3']) {
+    const r = run({'Z:A': v});
+    assert.equal(r.ok, false, String(v)); assert.deepEqual(r.diagnostics.filter((d) => d.code === 'decision-invalid').map((d) => d.zone), ['Z:A']);
+  }
+  assert.ok(codes(run({'Z:X': 1e3})).includes('decision-zone-unknown'));
+  assert.equal(run({'Z:A': 1e3}).ok, true);
+});

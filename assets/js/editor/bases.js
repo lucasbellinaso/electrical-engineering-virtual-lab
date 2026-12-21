@@ -117,6 +117,9 @@ export function rebaseImpedance(zpu, plate, target) {
 export function formZones(net, options = {}) {
   const diagnostics = [], buses = [...(net.buses ?? [])].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   const known = new Set(buses.map((b) => b.id));
+  const optionsOk = {Sb: options.Sb === undefined || finitePositive(options.Sb), phases: options.phases === undefined || PHASES.includes(options.phases)};
+  if (!optionsOk.Sb) diagnostics.push(diag('sbase-invalid', 'error', {Sb: options.Sb}));
+  if (!optionsOk.phases) diagnostics.push(diag('phases-invalid', 'error', {phases: options.phases}));
   for (const t of net.ties ?? []) for (const end of [t.a, t.b]) if (!known.has(end)) diagnostics.push(diag('bus-unknown', 'error', {ref: t.id, bus: end}));
   for (const tr of net.transformers ?? []) for (const w of tr.windings ?? []) {
     if (!known.has(w.bus)) diagnostics.push(diag('bus-unknown', 'error', {ref: tr.id, bus: w.bus}));
@@ -164,7 +167,12 @@ export function formZones(net, options = {}) {
 
   // 4. propagação a partir das zonas-raiz (decisão explícita, base manual ou barra inicial) pelas razões nominais. Uma raiz tem a sua base e
   // não é atravessada: a diferença para a relação nominal é a relação residual (passo 5). Nada depende da ordem de percurso.
-  const decided = new Map(Object.entries(options.decisions ?? {}).filter(([, v]) => finitePositive(v)));
+  const decided = new Map();
+  for (const [zid, v] of Object.entries(options.decisions ?? {})) {
+    if (!zoneById.has(zid)) diagnostics.push(diag('decision-zone-unknown', 'error', {zone: zid}));
+    else if (!finitePositive(v)) diagnostics.push(diag('decision-invalid', 'error', {zone: zid, Vb: v}));
+    else decided.set(zid, v);
+  }
   const roots = zones.filter((z) => (decided.has(z.id) || manual.has(z.id)) && !bad.has(z.id)), isRoot = new Set(roots.map((z) => z.id));
   const adj = new Map(zones.map((z) => [z.id, []]));
   for (const e of edges) { adj.get(e.from).push({to: e.to, ratio: e.nominalRatio}); adj.get(e.to).push({to: e.from, ratio: 1 / e.nominalRatio}); }
@@ -191,13 +199,15 @@ export function formZones(net, options = {}) {
     if (c.every((x) => Math.abs(x.Vb - ref) <= BASE_TOLERANCE * ref)) { z.Vb = ref; z.source = 'propagated'; z.path = c[0].path; z.status = 'resolved'; }
     else z.status = 'conflict';   // duas raízes chegam com valores diferentes: laço entre âncoras
   }
-  // laços: cada aresta entre zonas só propagadas deve fechar com a razão nominal; senão, TODAS as zonas propagadas daquele conjunto ficam sem base
-  const propagated = (zid) => zoneById.get(zid).source === 'propagated';
-  const badEdges = edges.filter((e) => propagated(e.from) && propagated(e.to) && Math.abs(zoneById.get(e.to).Vb - zoneById.get(e.from).Vb * e.nominalRatio) > BASE_TOLERANCE * zoneById.get(e.to).Vb);
+  // laços e transformadores em paralelo: toda aresta com ao menos uma ponta propagada deve fechar com a razão nominal, e só duas raízes (bases
+  // manuais, decisões ou âncora) podem divergir da relação nominal (relação residual). Senão, TODAS as zonas propagadas daquele conjunto ficam sem base.
+  const resolved = (zid) => zoneById.get(zid).Vb !== null, propagated = (zid) => zoneById.get(zid).source === 'propagated';
+  const mismatch = (e) => Math.abs(zoneById.get(e.to).Vb - zoneById.get(e.from).Vb * e.nominalRatio) > BASE_TOLERANCE * zoneById.get(e.to).Vb;
+  const badEdges = edges.filter((e) => resolved(e.from) && resolved(e.to) && (propagated(e.from) || propagated(e.to)) && mismatch(e));
   const groupOf = new Map(), groups = [];
   const visit = (zid, g) => { if (groupOf.has(zid)) return; groupOf.set(zid, g); g.zones.push(zid); for (const n of adj.get(zid)) if (propagated(n.to)) visit(n.to, g); };
-  for (const e of badEdges) if (!groupOf.has(e.from)) { const g = {zones: [], edges: []}; groups.push(g); visit(e.from, g); }
-  for (const e of badEdges) groupOf.get(e.from).edges.push(e);
+  for (const e of badEdges) { const seed = [e.from, e.to].find(propagated); if (!groupOf.has(seed)) { const g = {zones: [], edges: []}; groups.push(g); visit(seed, g); } }
+  for (const e of badEdges) groupOf.get([e.from, e.to].find(propagated)).edges.push(e);
   const tree = new Map(zones.map((z) => [z.id, {Vb: z.Vb, path: z.path}]));
   for (const g of groups) {
     const ids = g.zones.sort();
@@ -220,7 +230,7 @@ export function formZones(net, options = {}) {
   // 6. valores por barra
   const busBase = new Map();
   for (const z of zones) for (const id of z.buses) {
-    const v = z.Vb !== null && options.Sb !== undefined ? baseValues({Sb: options.Sb, Vb: z.Vb, phases: options.phases ?? 'three'}) : null;
+    const v = z.Vb !== null && options.Sb !== undefined && optionsOk.Sb && optionsOk.phases ? baseValues({Sb: options.Sb, Vb: z.Vb, phases: options.phases ?? 'three'}) : null;
     busBase.set(id, {zone: z.id, Vb: z.Vb, ...(v ? {Zb: v.Zb, Ib: v.Ib} : {})});
   }
   const rank = {error: 0, warning: 1, info: 2};
