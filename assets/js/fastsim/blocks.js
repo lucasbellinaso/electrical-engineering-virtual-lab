@@ -29,7 +29,7 @@
 import { createSimpleCInstance } from './simple-c.js';
 import { isInheritTs } from './inherit-ts.js';
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
-import { cplAc3Currents, cplAc3Inputs, deltaCurrents, requestedPowers, effectivePriority } from './cpl-ac.js';
+import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
@@ -2162,28 +2162,63 @@ for (const [type, from, to] of [['abc2ab', 'abc', 'ab'], ['ab2abc', 'ab', 'abc']
  * Formulação alinhada (padrão) ou exata (`pqform`), saturação no domínio das potências (seção 3.9 do plano). Sem passagem de estado.
  */
 const asOn = (v) => v === true || v === 'true';
+/** Parte comum dos núcleos `cpl_ac3_core` e `cpl_ac1_core`: validação dos parâmetros, sentidos e referências constantes de P, Q e FP. */
+function cplRefSetup(p, c, ins) {
+  const at = (k) => ins.indexOf(k), pqmode = p.pqmode ?? 'pq';
+  const need = (name, v, ok) => { if (!ok(v)) throw new Error(`fastsim: ${c.id}: ${name} inválido`); return v; };
+  const Imax = need('Imax', Number(p.Imax), (v) => v > 0 && Number.isFinite(v)), Vmin = need('Vmin', Number(p.Vmin ?? 0), (v) => v >= 0 && Number.isFinite(v));
+  const Slim = p.Slim === undefined || p.Slim === '' ? 0 : need('Slim', Number(p.Slim), (v) => v >= 0 && Number.isFinite(v));   // vazio ou 0 = sem limite
+  const mag = (name, v) => need(name, Number(v), (x) => x >= 0 && Number.isFinite(x));
+  return {
+    at, pqmode, Imax, Vmin, Slim, priority: effectivePriority(p.priority ?? 'auto', pqmode),
+    sigmaP: p.pdir === 'gen' ? -1 : 1, sigmaQ: p.qdir === 'cap' ? -1 : 1,
+    cP: asOn(p.extP) ? null : mag('P', p.P ?? 0), cQ: asOn(p.extQ) ? null : mag('Q', p.Q ?? 0),
+    cFP: asOn(p.extFP) ? null : need('FP', Number(p.FP ?? 1), (x) => x > 0 && x <= 1),
+  };
+}
+/** Potências efetivas (P, Q) do passo: constantes ou lidas dos pinos. */
+function cplRefPowers(s, ins) {
+  const get = (k, fallback) => { const j = s.at(k); return j < 0 ? fallback : ins[j][0]; };
+  return [requestedPowers({ pqmode: s.pqmode, sigmaP: s.sigmaP, sigmaQ: s.sigmaQ }, { P: s.cP ?? get('P', 0), Q: s.cQ ?? get('Q', 0), FP: s.cFP ?? get('FP', 1) }), get];
+}
 BLOCKS.cpl_ac3_core = {
   feedthrough: () => true, sampleTime: () => 0,
   widths: () => [1, 1, 1],
-  init: (p, c) => {
-    const ins = ['vab', 'vbc', ...cplAc3Inputs(p)], at = (k) => ins.indexOf(k), pqmode = p.pqmode ?? 'pq';
-    const need = (name, v, ok) => { if (!ok(v)) throw new Error(`fastsim: ${c.id}: ${name} inválido`); return v; };
-    const Imax = need('Imax', Number(p.Imax), (v) => v > 0 && Number.isFinite(v)), Vmin = need('Vmin', Number(p.Vmin ?? 0), (v) => v >= 0 && Number.isFinite(v));
-    const Slim = p.Slim === undefined || p.Slim === '' ? 0 : need('Slim', Number(p.Slim), (v) => v >= 0 && Number.isFinite(v));   // vazio ou 0 = sem limite
-    const mag = (name, v) => need(name, Number(v), (x) => x >= 0 && Number.isFinite(x));
-    return {
-      at, pqmode, Imax, Vmin, Slim, pqform: p.pqform === 'exact' ? 'exact' : 'aligned', priority: effectivePriority(p.priority ?? 'auto', pqmode),
-      sigmaP: p.pdir === 'gen' ? -1 : 1, sigmaQ: p.qdir === 'cap' ? -1 : 1,
-      cP: asOn(p.extP) ? null : mag('P', p.P ?? 0), cQ: asOn(p.extQ) ? null : mag('Q', p.Q ?? 0),
-      cFP: asOn(p.extFP) ? null : need('FP', Number(p.FP ?? 1), (x) => x > 0 && x <= 1), i: new Float64Array(3), d: new Float64Array(3),
-    };
-  },
+  init: (p, c) => ({ ...cplRefSetup(p, c, ['vab', 'vbc', ...cplAc3Inputs(p)]), pqform: p.pqform === 'exact' ? 'exact' : 'aligned', i: new Float64Array(3), d: new Float64Array(3) }),
   output: (s, ins, outs) => {
-    const get = (k, fallback) => { const j = s.at(k); return j < 0 ? fallback : ins[j][0]; };
-    const [P, Q] = requestedPowers({ pqmode: s.pqmode, sigmaP: s.sigmaP, sigmaQ: s.sigmaQ }, { P: s.cP ?? get('P', 0), Q: s.cQ ?? get('Q', 0), FP: s.cFP ?? get('FP', 1) });
+    const [[P, Q], get] = cplRefPowers(s, ins);
     cplAc3Currents({ vab: ins[0][0], vbc: ins[1][0], theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, pqform: s.pqform, priority: s.priority }, s.i);
     deltaCurrents(s.i, s.d);
     outs[0][0] = s.d[0]; outs[1][0] = s.d[1]; outs[2][0] = s.d[2];
+  },
+};
+/**
+ * Núcleo do `cpl_ac1` (monofásico; `expandCplAc`): entradas `v` (tensão medida), `theta` (rad, externo), `amp` (se `ampsrc = ext`), `f` (se `extF`) e as referências P, Q, FP;
+ * saída `i` (corrente absorvida em `a`). Amplitude V̂: `internal` (janela de meio ciclo com θ externo e f efetiva; corrente zero até a janela encher), `ext` (pino, como a saída
+ * `amp` da PLL) ou `nominal` (`Vnom`, deixa de ser potência constante). A janela e a frequência efetiva são estado: atualizados em `update` com a amostra do passo.
+ */
+BLOCKS.cpl_ac1_core = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: () => [1],
+  init: (p, c) => {
+    const ampsrc = ['internal', 'ext', 'nominal'].includes(p.ampsrc) ? p.ampsrc : 'internal', f = Number(p.f ?? 60);
+    if (!(f > 0 && Number.isFinite(f))) throw new Error(`fastsim: ${c.id}: f inválido`);
+    const Vnom = Number(p.Vnom ?? 311);
+    if (ampsrc === 'nominal' && !(Vnom > 0 && Number.isFinite(Vnom))) throw new Error(`fastsim: ${c.id}: Vnom inválido`);
+    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, extF: asOn(p.extF) && ampsrc === 'internal', win: ampsrc === 'internal' ? new AmpWindow(c.dt, f) : null, fEff: f };
+    return s;
+  },
+  output: (s, ins, outs) => {
+    const [[P, Q], get] = cplRefPowers(s, ins);
+    const Vhat = s.ampsrc === 'ext' ? Math.max(0, get('amp', 0)) : s.ampsrc === 'nominal' ? s.Vnom : s.win.Vhat;
+    if (s.win && !s.win.ready) { outs[0][0] = 0; return; }   // partida da estimativa interna: corrente zero até a janela encher
+    outs[0][0] = cplAc1Current({ Vhat, theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, priority: s.priority }).i;
+  },
+  update: (s, ins, c) => {
+    if (c.dry || !s.win) return;
+    const j = s.at('f'), fin = s.extF && j >= 0 ? ins[j][0] : NaN, k = s.at('theta');
+    s.fEff = effectiveFrequency(s.f, fin);
+    s.win.push(ins[0][0], k < 0 ? 0 : ins[k][0], s.fEff);
   },
 };
 

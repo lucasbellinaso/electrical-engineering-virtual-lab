@@ -9,6 +9,8 @@
     "circbuf",
     "compare",
     "constant",
+    "cpl_ac1",
+    "cpl_ac1_core",
     "cpl_ac3",
     "cpl_ac3_core",
     "cpl_dc",

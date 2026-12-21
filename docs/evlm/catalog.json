@@ -886,6 +886,566 @@
     }
    }
   },
+  "cpl_ac1": {
+   "category": "machines",
+   "palette": true,
+   "prefix": "CP",
+   "name": {
+    "pt-BR": "Carga/gerador de potência constante (CA monofásico)",
+    "en": "Constant-power load/generator (single-phase AC)",
+    "es": "Carga/generador de potencia constante (CA monofásico)"
+   },
+   "primary": "pqmode",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "an",
+     "kind": "e"
+    },
+    {
+     "id": "theta",
+     "kind": "in"
+    }
+   ],
+   "portsFrom": [
+    "extP",
+    "extQ",
+    "ampsrc",
+    "extF"
+   ],
+   "params": {
+    "pqmode": {
+     "kind": "choice",
+     "default": "pq",
+     "choices": [
+      "pq",
+      "pf",
+      "ponly",
+      "qonly"
+     ],
+     "label": {
+      "pt-BR": "Forma de referência",
+      "en": "Reference form",
+      "es": "Forma de referencia"
+     }
+    },
+    "pdir": {
+     "kind": "choice",
+     "default": "load",
+     "choices": [
+      "load",
+      "gen"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência ativa",
+      "en": "Active power direction",
+      "es": "Sentido de la potencia activa"
+     }
+    },
+    "qdir": {
+     "kind": "choice",
+     "default": "ind",
+     "choices": [
+      "ind",
+      "cap"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência reativa",
+      "en": "Reactive power direction",
+      "es": "Sentido de la potencia reactiva"
+     }
+    },
+    "extP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de P",
+      "en": "External control of P",
+      "es": "Control externo de P"
+     }
+    },
+    "P": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ],
+      "extP": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência ativa (P)",
+      "en": "Active power (P)",
+      "es": "Potencia activa (P)"
+     }
+    },
+    "extQ": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de Q",
+      "en": "External control of Q",
+      "es": "Control externo de Q"
+     }
+    },
+    "Q": {
+     "kind": "number",
+     "default": "500",
+     "unit": "var",
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ],
+      "extQ": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência reativa (Q)",
+      "en": "Reactive power (Q)",
+      "es": "Potencia reactiva (Q)"
+     }
+    },
+    "extFP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de FP",
+      "en": "External control of PF",
+      "es": "Control externo de FP"
+     }
+    },
+    "FP": {
+     "kind": "number",
+     "default": "0.9",
+     "when": {
+      "pqmode": [
+       "pf"
+      ],
+      "extFP": [
+       false
+      ]
+     },
+     "label": {
+      "pt-BR": "Fator de potência (FP)",
+      "en": "Power factor (PF)",
+      "es": "Factor de potencia (FP)"
+     }
+    },
+    "Imax": {
+     "kind": "number",
+     "default": "10",
+     "unit": "A",
+     "label": {
+      "pt-BR": "Corrente máxima (pico)",
+      "en": "Maximum current (peak)",
+      "es": "Corriente máxima (pico)"
+     }
+    },
+    "Slim": {
+     "kind": "number",
+     "default": "",
+     "unit": "VA",
+     "label": {
+      "pt-BR": "Potência aparente máxima (Slim; vazio = sem limite)",
+      "en": "Maximum apparent power (Slim; empty = no limit)",
+      "es": "Potencia aparente máxima (Slim; vacío = sin límite)"
+     }
+    },
+    "Vmin": {
+     "kind": "number",
+     "default": "10",
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão mínima de regularização (pico)",
+      "en": "Regularization minimum voltage (peak)",
+      "es": "Tensión mínima de regularización (pico)"
+     }
+    },
+    "priority": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "P",
+      "Q",
+      "FP"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Prioridade na saturação",
+      "en": "Saturation priority",
+      "es": "Prioridad en la saturación"
+     }
+    },
+    "ampsrc": {
+     "kind": "choice",
+     "default": "internal",
+     "choices": [
+      "internal",
+      "ext",
+      "nominal"
+     ],
+     "label": {
+      "pt-BR": "Amplitude da tensão",
+      "en": "Voltage amplitude",
+      "es": "Amplitud de la tensión"
+     }
+    },
+    "Vnom": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "ampsrc": [
+       "nominal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amplitude nominal de pico (Vnom)",
+      "en": "Nominal peak amplitude (Vnom)",
+      "es": "Amplitud nominal de pico (Vnom)"
+     }
+    },
+    "extF": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "ampsrc": [
+       "internal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de frequência",
+      "en": "External frequency control",
+      "es": "Control externo de frecuencia"
+     }
+    },
+    "f": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "ampsrc": [
+       "internal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência nominal (f)",
+      "en": "Nominal frequency (f)",
+      "es": "Frecuencia nominal (f)"
+     }
+    }
+   }
+  },
+  "cpl_ac1_core": {
+   "category": null,
+   "palette": false,
+   "prefix": "CPC",
+   "name": {
+    "pt-BR": "Núcleo da carga/gerador CA monofásico (interno)",
+    "en": "Single-phase AC load/generator core (internal)",
+    "es": "Núcleo de la carga/generador CA monofásico (interno)"
+   },
+   "ports": [
+    {
+     "id": "v",
+     "kind": "in"
+    },
+    {
+     "id": "theta",
+     "kind": "in"
+    },
+    {
+     "id": "i",
+     "kind": "out"
+    }
+   ],
+   "portsFrom": [
+    "extP",
+    "extQ",
+    "ampsrc",
+    "extF"
+   ],
+   "params": {
+    "pqmode": {
+     "kind": "choice",
+     "default": "pq",
+     "choices": [
+      "pq",
+      "pf",
+      "ponly",
+      "qonly"
+     ],
+     "label": {
+      "pt-BR": "Forma de referência",
+      "en": "Reference form",
+      "es": "Forma de referencia"
+     }
+    },
+    "pdir": {
+     "kind": "choice",
+     "default": "load",
+     "choices": [
+      "load",
+      "gen"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência ativa",
+      "en": "Active power direction",
+      "es": "Sentido de la potencia activa"
+     }
+    },
+    "qdir": {
+     "kind": "choice",
+     "default": "ind",
+     "choices": [
+      "ind",
+      "cap"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Sentido da potência reativa",
+      "en": "Reactive power direction",
+      "es": "Sentido de la potencia reactiva"
+     }
+    },
+    "extP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de P",
+      "en": "External control of P",
+      "es": "Control externo de P"
+     }
+    },
+    "P": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ],
+      "extP": [
+       false
+      ]
+     }
+    },
+    "extQ": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de Q",
+      "en": "External control of Q",
+      "es": "Control externo de Q"
+     }
+    },
+    "Q": {
+     "kind": "number",
+     "default": "500",
+     "unit": "var",
+     "when": {
+      "pqmode": [
+       "pq",
+       "qonly"
+      ],
+      "extQ": [
+       false
+      ]
+     }
+    },
+    "extFP": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "pqmode": [
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de FP",
+      "en": "External control of PF",
+      "es": "Control externo de FP"
+     }
+    },
+    "FP": {
+     "kind": "number",
+     "default": "0.9",
+     "when": {
+      "pqmode": [
+       "pf"
+      ],
+      "extFP": [
+       false
+      ]
+     }
+    },
+    "Imax": {
+     "kind": "number",
+     "default": "10",
+     "unit": "A"
+    },
+    "Slim": {
+     "kind": "number",
+     "default": "0",
+     "unit": "VA"
+    },
+    "Vmin": {
+     "kind": "number",
+     "default": "10",
+     "unit": "V"
+    },
+    "priority": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "P",
+      "Q",
+      "FP"
+     ],
+     "when": {
+      "pqmode": [
+       "pq",
+       "pf"
+      ]
+     },
+     "label": {
+      "pt-BR": "Prioridade na saturação",
+      "en": "Saturation priority",
+      "es": "Prioridad en la saturación"
+     }
+    },
+    "ampsrc": {
+     "kind": "choice",
+     "default": "internal",
+     "choices": [
+      "internal",
+      "ext",
+      "nominal"
+     ],
+     "label": {
+      "pt-BR": "Amplitude da tensão",
+      "en": "Voltage amplitude",
+      "es": "Amplitud de la tensión"
+     }
+    },
+    "Vnom": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "ampsrc": [
+       "nominal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Amplitude nominal de pico (Vnom)",
+      "en": "Nominal peak amplitude (Vnom)",
+      "es": "Amplitud nominal de pico (Vnom)"
+     }
+    },
+    "extF": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "ampsrc": [
+       "internal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Controle externo de frequência",
+      "en": "External frequency control",
+      "es": "Control externo de frecuencia"
+     }
+    },
+    "f": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "ampsrc": [
+       "internal"
+      ]
+     }
+    }
+   }
+  },
   "cpl_ac3": {
    "category": "machines",
    "palette": true,

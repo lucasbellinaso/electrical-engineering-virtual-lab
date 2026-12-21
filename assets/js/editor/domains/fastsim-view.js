@@ -283,6 +283,12 @@ const DRAW = {
     add('circle', {...dot([W / 2 - 10, cy], 28)}); path(['a', 'b', 'c'].map((_, k) => `M${W - 20}${[30, 70, 110][k] ?? 30}H${W}`).join(''));
     text('P', W / 2 - 10, cy - 8, 16); text('3~', W / 2 - 10, cy + 12, 11);
     path(p.pdir === 'gen' ? `M${W / 2 + 26} ${cy + 10}V${cy - 10}M${W / 2 + 23} ${cy - 6}L${W / 2 + 26} ${cy - 10}L${W / 2 + 29} ${cy - 6}` : `M${W / 2 + 26} ${cy - 10}V${cy + 10}M${W / 2 + 23} ${cy + 6}L${W / 2 + 26} ${cy + 10}L${W / 2 + 29} ${cy + 6}`);
+  },  // constant-power load / generator (single-phase AC): same symbol with 1~ and the two terminals a, an
+  cpl_ac1: ({path, add, text, p, W, H}) => {
+    const cy = H / 2;
+    add('circle', {...dot([W / 2 - 10, cy], 28)}); path(`M${W / 2 + 10} 30H${W}M${W / 2 + 10} ${H - 30}H${W}`);
+    text('P', W / 2 - 10, cy - 8, 16); text('1~', W / 2 - 10, cy + 12, 11);
+    path(p.pdir === 'gen' ? `M${W / 2 + 26} ${cy + 10}V${cy - 10}M${W / 2 + 23} ${cy - 6}L${W / 2 + 26} ${cy - 10}L${W / 2 + 29} ${cy - 6}` : `M${W / 2 + 26} ${cy - 10}V${cy + 10}M${W / 2 + 23} ${cy + 6}L${W / 2 + 26} ${cy + 10}L${W / 2 + 29} ${cy + 6}`);
   },
   pv_generator: (g) => pvSymbol(g, false),
   pv_generatorc: (g) => pvSymbol(g, true),

@@ -146,40 +146,53 @@ export function deltaCurrents(i, out) {
   out[0] = (i[0] - i[1]) / 3; out[1] = (i[1] - i[2]) / 3; out[2] = (i[2] - i[0]) / 3;
 }
 
+const on = (v) => v === true || v === 'true';
+/** Pinos das referências P, Q e FP (caixas «Controle externo» ligadas e usadas pela forma `pqmode`). */
+function refInputs(p) {
+  const mode = PQ_MODES.includes(p.pqmode) ? p.pqmode : 'pq';
+  return [...(mode !== 'qonly' && on(p.extP) ? ['P'] : []), ...(mode === 'pq' || mode === 'qonly' ? (on(p.extQ) ? ['Q'] : []) : []), ...(mode === 'pf' && on(p.extFP) ? ['FP'] : [])];
+}
+/** Pinos de sinal de entrada do trifásico, de cima para baixo: `theta`, `P` (extP), `Q` (extQ), `FP` (extFP); os que a forma não usa não existem. */
+export function cplAc3Inputs(p) { return ['theta', ...refInputs(p)]; }
 /**
- * Pinos de sinal de entrada do bloco do trifásico, de cima para baixo: `theta`, `P` (extP), `Q` (extQ), `FP` (extFP); os que a forma não usa não existem.
- * @param {object} p  parâmetros (`pqmode`, `extP`, `extQ`, `extFP`)
+ * Pinos de sinal de entrada do monofásico: `theta`, `amp` (ampsrc = ext), `f` (extF, só com ampsrc = internal, que é onde a frequência é usada), depois P, Q, FP.
+ * @param {object} p  parâmetros (`ampsrc`, `extF`, `pqmode`, `extP`, `extQ`, `extFP`)
  */
-export function cplAc3Inputs(p) {
-  const mode = PQ_MODES.includes(p.pqmode) ? p.pqmode : 'pq', on = (v) => v === true || v === 'true';
-  return ['theta', ...(mode !== 'qonly' && on(p.extP) ? ['P'] : []), ...(mode === 'pq' || mode === 'qonly' ? (on(p.extQ) ? ['Q'] : []) : []), ...(mode === 'pf' && on(p.extFP) ? ['FP'] : [])];
+export function cplAc1Inputs(p) {
+  const src = ['internal', 'ext', 'nominal'].includes(p.ampsrc) ? p.ampsrc : 'internal';
+  return ['theta', ...(src === 'ext' ? ['amp'] : []), ...(src === 'internal' && on(p.extF) ? ['f'] : []), ...refInputs(p)];
 }
 
 /** Nome sem caracteres inválidos para ids internos. */
 const safe = (id) => String(id).replace(/[^A-Za-z0-9_]/g, '_');
 
 /**
- * Expansão do `cpl_ac3` antes de compilar (como `expandPowerMeters`): dois voltímetros de linha (vab, vbc), o bloco `cpl_ac3_core` (as correntes de
- * referência) e três fontes de corrente controladas em triângulo (`icontrolled`, ganho 1). A corrente responde um passo depois, como toda fonte controlada.
+ * Expansão do `cpl_ac3` e do `cpl_ac1` antes de compilar (como `expandPowerMeters`). Trifásico: dois voltímetros de linha (vab, vbc), o bloco `cpl_ac3_core` e três fontes de
+ * corrente controladas em triângulo. Monofásico: um voltímetro (a, an), o bloco `cpl_ac1_core` e uma fonte de corrente controlada. A corrente responde um passo depois,
+ * como toda fonte controlada (`icontrolled`, ganho 1).
  * @param {{components:object[], nets?:object[]}} flat
- * @returns {object|null} modelo achatado expandido, ou null se não há `cpl_ac3`
+ * @returns {object|null} modelo achatado expandido, ou null se não há `cpl_ac3` nem `cpl_ac1`
  */
 export function expandCplAc(flat) {
-  if (!flat.components.some((c) => c.type === 'cpl_ac3')) return null;
+  if (!flat.components.some((c) => c.type === 'cpl_ac3' || c.type === 'cpl_ac1')) return null;
   const used = new Set(flat.components.map((c) => c.id)), extra = [];
   const add = (comp) => { if (!used.has(comp.id)) { used.add(comp.id); extra.push(comp); } };
   const comps = flat.components.map((c) => {
-    if (c.type !== 'cpl_ac3') return c;
-    const tag = safe(c.id), net = (n) => `__cpl_${tag}_${n}`;
-    if (['a', 'b', 'c'].some((k) => c.ports[k] === undefined)) return c;   // a validação aponta a porta não conectada
-    add({ id: `__cplvm_${tag}_ab`, type: 'voltmeter', params: {}, ports: { p: c.ports.a, n: c.ports.b, v: net('vab') } });
-    add({ id: `__cplvm_${tag}_bc`, type: 'voltmeter', params: {}, ports: { p: c.ports.b, n: c.ports.c, v: net('vbc') } });
-    const ports = { vab: net('vab'), vbc: net('vbc'), iab: net('iab'), ibc: net('ibc'), ica: net('ica') };
-    for (const k of cplAc3Inputs(c.params ?? {})) if (c.ports[k] !== undefined) ports[k] = c.ports[k];
+    if (c.type !== 'cpl_ac3' && c.type !== 'cpl_ac1') return c;
+    const tag = safe(c.id), net = (n) => `__cpl_${tag}_${n}`, three = c.type === 'cpl_ac3';
+    if ((three ? ['a', 'b', 'c'] : ['a', 'an']).some((k) => c.ports[k] === undefined)) return c;   // a validação aponta a porta não conectada
     const params = { ...(c.params ?? {}) };
     if (params.Slim === '' || params.Slim === undefined) params.Slim = '0';   // vazio = sem limite de potência aparente (0 no bloco)
-    add({ id: `__cplcore_${tag}`, type: 'cpl_ac3_core', params, ports });
-    [['ab', 'a', 'b'], ['bc', 'b', 'c'], ['ca', 'c', 'a']].forEach(([k, p, n]) => add({ id: `__cplis_${tag}_${k}`, type: 'icontrolled', params: { gain: 1 }, ports: { p: c.ports[p], n: c.ports[n], u: net('i' + k) } }));
+    const inputs = three ? cplAc3Inputs(c.params ?? {}) : cplAc1Inputs(c.params ?? {});
+    if (three) {
+      add({ id: `__cplvm_${tag}_ab`, type: 'voltmeter', params: {}, ports: { p: c.ports.a, n: c.ports.b, v: net('vab') } });
+      add({ id: `__cplvm_${tag}_bc`, type: 'voltmeter', params: {}, ports: { p: c.ports.b, n: c.ports.c, v: net('vbc') } });
+    } else add({ id: `__cplvm_${tag}`, type: 'voltmeter', params: {}, ports: { p: c.ports.a, n: c.ports.an, v: net('v') } });
+    const ports = three ? { vab: net('vab'), vbc: net('vbc'), iab: net('iab'), ibc: net('ibc'), ica: net('ica') } : { v: net('v'), i: net('i') };
+    for (const k of inputs) if (c.ports[k] !== undefined) ports[k] = c.ports[k];
+    add({ id: `__cplcore_${tag}`, type: three ? 'cpl_ac3_core' : 'cpl_ac1_core', params, ports });
+    if (three) [['ab', 'a', 'b'], ['bc', 'b', 'c'], ['ca', 'c', 'a']].forEach(([k, p, n]) => add({ id: `__cplis_${tag}_${k}`, type: 'icontrolled', params: { gain: 1 }, ports: { p: c.ports[p], n: c.ports[n], u: net('i' + k) } }));
+    else add({ id: `__cplis_${tag}`, type: 'icontrolled', params: { gain: 1 }, ports: { p: c.ports.a, n: c.ports.an, u: net('i') } });
     return null;
   }).filter(Boolean);
   const all = [...comps, ...extra], nets = [...(flat.nets ?? [])], known = new Set(nets.map((n) => n.id));

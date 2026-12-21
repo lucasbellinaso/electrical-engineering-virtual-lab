@@ -10,7 +10,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {evalConstant} from '../../fastsim/sample-rate.js';
-import {cplAc3Inputs} from '../../fastsim/cpl-ac.js';
+import {cplAc1Inputs, cplAc3Inputs} from '../../fastsim/cpl-ac.js';
 import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
 import {formatSig} from '../../util.js?v=1.1.183';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
@@ -466,6 +466,31 @@ const CPL_AC3_PARAMS = {
   };
   const c0 = coreLayout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));
   def('cpl_ac3_core', {prefix: 'CPC', cat: 'variant', layout: coreLayout, W: c0.W, H: c0.H, ports: c0.ports, params: {...CPL_AC3_PARAMS, Slim: {...num('0', 'VA'), since: true}}});   // internal (expansion of cpl_ac3): 0 = no apparent-power limit
+}
+// Constant-power load / generator, single-phase AC (Item 3): terminals a, an on the right; inputs on the left: `theta` (rad, external and always required), `amp` (ampsrc = ext),
+// `f` (extF, with ampsrc = internal) and then `P`, `Q`, `FP`. Expanded before compiling (`expandCplAc`): one voltmeter, the core block `cpl_ac1_core` and one controlled current source.
+function cplAc1Layout(p) {
+  const ins = cplAc1Inputs(p), H = Math.max(100, 40 + 30 * ins.length);
+  return {W: 80, H, ports: [port('e', 'a', 80, 30), port('e', 'an', 80, H - 30), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
+}
+const CPL_AC1_PARAMS = {
+  pqmode: CPL_AC3_PARAMS.pqmode, pdir: CPL_AC3_PARAMS.pdir, qdir: CPL_AC3_PARAMS.qdir, extP: CPL_AC3_PARAMS.extP, P: {...CPL_AC3_PARAMS.P, ...num('1000', 'W'), since: true},
+  extQ: CPL_AC3_PARAMS.extQ, Q: {...CPL_AC3_PARAMS.Q, ...num('500', 'var'), since: true}, extFP: CPL_AC3_PARAMS.extFP, FP: CPL_AC3_PARAMS.FP,
+  Imax: {...num('10', 'A'), since: true}, Slim: CPL_AC3_PARAMS.Slim, Vmin: {...num('10', 'V'), since: true}, priority: CPL_AC3_PARAMS.priority,
+  ampsrc: {type: 'enum', options: ['internal', 'ext', 'nominal'], default: 'internal', since: true},
+  Vnom: {...num('311', 'V'), since: true, when: {ampsrc: ['nominal']}},
+  extF: {type: 'boolean', default: false, since: true, when: {ampsrc: ['internal']}},
+  f: {...num('60', 'Hz'), since: true, when: {ampsrc: ['internal']}},
+};
+{
+  const defaults = Object.fromEntries(Object.entries(CPL_AC1_PARAMS).map(([k, v]) => [k, v.default])), first = cplAc1Layout(defaults);
+  def('cpl_ac1', {prefix: 'CP', cat: 'machines', layout: cplAc1Layout, W: first.W, H: first.H, ports: first.ports, params: CPL_AC1_PARAMS, val: ['pqmode', '']});
+  const coreLayout = (p) => {
+    const ins = ['v', ...cplAc1Inputs(p)];
+    return {W: 80, H: Math.max(100, 20 + 20 * ins.length), ports: [...ins.map((id, k) => port('in', id, 0, 20 + 20 * k)), port('out', 'i', 80, 20)]};
+  };
+  const c0 = coreLayout(defaults);
+  def('cpl_ac1_core', {prefix: 'CPC', cat: 'variant', layout: coreLayout, W: c0.W, H: c0.H, ports: c0.ports, params: {...CPL_AC1_PARAMS, Slim: {...num('0', 'VA'), since: true}}});   // internal (expansion of cpl_ac1)
 }
 def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
   params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),

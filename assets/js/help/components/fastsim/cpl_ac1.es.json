@@ -1,0 +1,186 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "cpl_ac1",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Carga/generador de potencia constante (CA monofásico)",
+  "summary": "Carga o generador monofásico que absorbe o entrega **potencia activa $P$ y reactiva $Q$ constantes** (o $P$ y factor de potencia, solo $P$, solo $Q$), con límite de corriente $I_{max}$ y de potencia aparente $S_{lim}$. La corriente es $i=I_p\\cos\\theta+I_q\\sin\\theta$, referida al **ángulo externo $\\theta$** (entrada obligatoria, en rad, compatible con la salida `theta` del PLL, pero admitiendo cualquier algoritmo de sincronización). La amplitud de la tensión proviene de un estimador interno de medio ciclo (predeterminado), de un pin `amp` o de un valor nominal. La potencia instantánea tiene un rizado de $2\\omega$ (real). Se encuentra en la categoría «Cargas y Generadores».",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal de fase (a la derecha). Convención pasiva: la corriente absorbida entra por `a` y sale por `an`.",
+      "example": "a=ta"
+    },
+    {
+      "id": "an",
+      "kind": "eléctrica",
+      "var": "nodo eléctrico (potencial)",
+      "unit": "V",
+      "text": "Terminal de retorno (neutro) de la carga/generador monofásico.",
+      "example": "an=0"
+    },
+    {
+      "id": "theta",
+      "kind": "entrada de señal",
+      "var": "ángulo de la red",
+      "unit": "rad",
+      "text": "Ángulo $\\theta$ de la red (a la izquierda, siempre existe). Con $v_a=V\\cos\\omega t$ vale $\\theta=\\omega t$: el eje $d$ queda en $\\theta$ medido desde la fase a y el eje $q$ adelantado de $90^\\circ$ (convención de los bloques `abc2dq` y `dq2abc`). No hay PLL interno.",
+      "example": "theta=th"
+    },
+    {
+      "id": "amp",
+      "kind": "entrada de señal",
+      "var": "amplitud de pico de la tensión",
+      "unit": "V",
+      "text": "Solo existe con `ampsrc = ext`: amplitud de pico $\\hat V$ de la tensión, compatible con la salida `amp` del PLL. Hereda el retardo de la fuente de la señal; con $\\hat V<V_{min}$ vale el piso $V_{min}$.",
+      "example": "amp=vamp"
+    },
+    {
+      "id": "f",
+      "kind": "entrada de señal",
+      "var": "frecuencia de la red",
+      "unit": "Hz",
+      "text": "Solo existe con «Control externo de frecuencia» (y `ampsrc = interno`): frecuencia efectiva usada en la ventana del estimador. Fuera del rango de 0,2 a 5 veces la nominal, o si no es finita, vale la frecuencia nominal `f`. Compatible con la salida `f` del PLL.",
+      "example": "f=fpll"
+    },
+    {
+      "id": "P",
+      "kind": "entrada de señal",
+      "var": "referencia de potencia activa",
+      "unit": "W",
+      "text": "Solo existe con «Control externo de P». Cualquier señal: el signo de la entrada **invierte** el sentido configurado (un generador con $P_{in}<0$ absorbe).",
+      "example": "P=pref"
+    },
+    {
+      "id": "Q",
+      "kind": "entrada de señal",
+      "var": "referencia de potencia reactiva",
+      "unit": "var",
+      "text": "Solo existe con «Control externo de Q» (formas `pq` y `qonly`). Cualquier señal; el signo invierte el sentido configurado de $Q$.",
+      "example": "Q=qref"
+    },
+    {
+      "id": "FP",
+      "kind": "entrada de señal",
+      "var": "referencia de factor de potencia",
+      "unit": "1",
+      "text": "Solo existe con «Control externo de FP» (forma `pf`). $|FP|$ se limita a $[0{,}01;\\,1]$; el signo invierte el sentido configurado de $Q$.",
+      "example": "FP=fpref"
+    }
+  ],
+  "equations": [
+    {
+      "tex": "i(t)=I_p\\cos\\theta+I_q\\sin\\theta,\\qquad I_p=\\frac{2P}{\\hat V_{ef}},\\quad I_q=\\frac{2Q}{\\hat V_{ef}},\\quad \\hat V_{ef}=\\max(\\hat V,V_{min})",
+      "text": "Convención pasiva: $P>0$ y $Q>0$ absorben (una carga RL es $P>0$, $Q>0$: la corriente atrasa a la tensión). Con los sentidos `pdir` y `qdir` son posibles los cuatro cuadrantes; los valores ingresados son siempre magnitudes no negativas. Con error de sincronismo $\\delta$: $P_{real}=P\\cos\\delta-Q\\sin\\delta$ y $Q_{real}=Q\\cos\\delta+P\\sin\\delta$."
+    },
+    {
+      "tex": "\\hat V=2\\sqrt{\\langle v\\cos\\theta\\rangle^2+\\langle v\\sin\\theta\\rangle^2},\\qquad N=\\operatorname{round}\\!\\Big(\\frac{1}{2f\\,dt}\\Big)",
+      "text": "**`ampsrc = internal`** (predeterminado): promedios de **medio ciclo** (anulan el término de $2\\omega$), insensibles al error angular $\\delta$. Retardo de hasta $T/2$ en la amplitud; la corriente es **cero hasta que la ventana se llene**. **`ext`:** pin `amp`. **`nominal`:** $\\hat V=V_{nom}$ — deja de ser potencia constante (se comporta como corriente constante)."
+    },
+    {
+      "tex": "Q=\\sigma_Q\\,|P|\\tan\\varphi,\\qquad \\tan\\varphi=\\frac{\\sqrt{1-FP^2}}{FP}",
+      "text": "**Forma `pf`:** $FP$ es una magnitud en $(0;1]$ y el sentido de la reactiva proviene de `qdir`, independientemente del signo de $P$ (convención pasiva, no la de «adelantado/atrasado»). Continuo en $P=0$; $FP_{min}=0{,}01$. **`ponly`:** $Q=0$. **`qonly`:** $P=0$."
+    },
+    {
+      "tex": "I_{lim}=\\min\\!\\Big(I_{max},\\frac{2S_{lim}}{\\hat V}\\Big),\\qquad S_{max}=\\min\\!\\big(S_{lim},\\tfrac12\\hat V_{ef}I_{max}\\big)",
+      "text": "**Los límites físicos siempre valen**, con cualquier error angular: saturación en el dominio de las potencias (prioridades P, Q y FP, como en el trifásico) y, al final, $\\sqrt{I_p^2+I_q^2}\\le I_{lim}$ con la magnitud real de la tensión, preservando la dirección de la corriente. La prioridad vale en el referencial de $\\theta$."
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "pqmode": {
+        "text": "Forma de referencia: `pq` ($P$ y $Q$), `pf` ($P$ y factor de potencia), `ponly` (solo $P$, $Q=0$) o `qonly` (solo $Q$, $P=0$). Solo la forma elegida muestra sus campos y pines.",
+        "example": "pq"
+      },
+      "pdir": {
+        "text": "Sentido de la potencia activa: *Absorber (carga)* o *Entregar (generador)*.",
+        "example": "load"
+      },
+      "qdir": {
+        "text": "Sentido de la potencia reactiva: *Absorber (inductivo)* o *Entregar (capacitivo)*, independiente de `pdir`.",
+        "example": "ind"
+      },
+      "extP": {
+        "text": "Control externo de $P$: crea el pin `P` y desactiva el campo $P$.",
+        "example": "false"
+      },
+      "P": {
+        "text": "Potencia activa, en vatios, $\\ge 0$ (magnitud).",
+        "example": "1000"
+      },
+      "extQ": {
+        "text": "Control externo de $Q$: crea el pin `Q` y desactiva el campo $Q$.",
+        "example": "false"
+      },
+      "Q": {
+        "text": "Potencia reactiva, en var, $\\ge 0$ (magnitud).",
+        "example": "500"
+      },
+      "extFP": {
+        "text": "Control externo de FP (forma `pf`): crea el pin `FP`.",
+        "example": "false"
+      },
+      "FP": {
+        "text": "Factor de potencia, en $(0;1]$ (magnitud).",
+        "example": "0.9"
+      },
+      "Imax": {
+        "text": "Corriente máxima, **pico**, en amperios, mayor que 0.",
+        "example": "10"
+      },
+      "Slim": {
+        "text": "Potencia aparente máxima en VA (nominal del equipo); vacío = sin límite. Independiente de $I_{max}$ (capacidad de corriente de los semiconductores).",
+        "example": ""
+      },
+      "Vmin": {
+        "text": "Piso de regularización de la tensión de pico, en voltios: por debajo de él la corriente cae linealmente con la tensión (cero con tensión nula).",
+        "example": "10"
+      },
+      "priority": {
+        "text": "Qué se preserva cuando la corriente o $S_{lim}$ saturan. *Automática*: $P$ en `pq`, FP en `pf`.",
+        "example": "auto"
+      },
+      "ampsrc": {
+        "text": "Origen de la amplitud de pico $\\hat V$ de la tensión: *interna* (estimador de medio ciclo con $\\theta$ y $f$), *externa* (pin `amp`) o *nominal* (`Vnom`, no es potencia constante).",
+        "example": "internal"
+      },
+      "Vnom": {
+        "text": "Amplitud de pico nominal, en voltios (solo con `ampsrc = nominal`).",
+        "example": "311"
+      },
+      "extF": {
+        "text": "Control externo de frecuencia (solo con `ampsrc = internal`): crea el pin `f`; el campo `f` pasa a ser la reserva.",
+        "example": "false"
+      },
+      "f": {
+        "text": "Frecuencia nominal de la red, en Hz (predeterminado 60), usada para dimensionar la ventana del estimador de amplitud. $\\theta$ sigue siendo obligatorio e independiente.",
+        "example": "60"
+      }
+    },
+    "notes": [
+      "El componente se expande antes de compilar: un voltímetro entre `a` y `an`, el bloque interno `cpl_ac1_core` y una fuente de corriente controlada. La corriente responde **un paso después** (error de fase $\\omega\\,dt$, como en toda fuente controlada).",
+      "El ángulo $\\theta$ es siempre externo: el componente no detecta pérdida de sincronismo (el PLL tiene la salida `locked`). Con $\\theta$ desfasado en $\\delta$ las potencias reales se mezclan como en la ecuación anterior.",
+      "Arranque de la opción interna: corriente cero hasta que se llene la ventana de medio ciclo (retardo de unos 8,3 ms a 60 Hz). Si $\\theta$ salta o $f$ es incorrecta, aumenta el rizado residual de la amplitud.",
+      "Subtensión: un $\\hat V$ pequeño hace que $I=2P/\\hat V$ sature en $I_{max}$ (modo de corriente constante); por debajo de $V_{min}$ la corriente cae linealmente.",
+      "Sin modo de tensión constante y sin salidas `mode`/`lim` en CA en esta versión."
+    ]
+  },
+  "examples": [
+    {
+      "title": "Carga RL de 1 kW y 500 var a 127 V",
+      "text": "Fuente monofásica con $\\theta=\\omega t$ ($v=V\\cos\\omega t$) y resistencia de línea de $0{,}05\\ \\Omega$. Tras llenarse la ventana (8,3 ms) la potencia en el terminal es $P\\approx1000$ W y $Q\\approx500$ var, con el error de un paso de $dt$.",
+      "code": "VS = vsine(p=s, n=0, Vpk=179.6, f=60, phase=90)\nRL = resistor(p=s, n=ta, R=0.05)\nTH = ramp(y=th, slope=377, t0=0)\nCP1 = cpl_ac1(a=ta, an=0, theta=th, pdir='load', qdir='ind', pqmode='pq', P=1000, Q=500, Imax=20, Vmin=10)"
+    }
+  ],
+  "seeAlso": [
+    "cpl_ac3",
+    "cpl_dc",
+    "pll"
+  ],
+  "todo": []
+}
