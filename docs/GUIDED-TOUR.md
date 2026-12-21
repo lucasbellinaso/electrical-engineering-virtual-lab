@@ -42,4 +42,4 @@ Arquivos em `experiments/fast-sim/tour/`: `steps.js` (20 passos: ids, alvos, aç
 - O tutorial abre numa **aba própria** («Tutorial»); mudar de aba ou fechá-la pausa o tutorial. Nada do trabalho do usuário é tocado.
 - Os dois caminhos do convite são escolhidos no primeiro passo: «Montar comigo» (o modelo vem sem o fio e a sonda; «Fazer por mim» os cria, numa única operação de desfazer) e «Só ver a tela» (modelo completo).
 - Se o estudante pular a montagem, o adaptador completa o circuito antes de simular e avisa numa linha.
-- Verificação: `tests/fastsim-tour.test.mjs` (passos, alvos no `index.html`, textos e chaves, modelo RC contra \(5(1-e^{-t/RC})\)) e `node scripts/check-fastsim-tour-browser.mjs` (Chrome real, percorre os 20 passos e as ações).
+- Verificação: `tests/fastsim-tour.test.mjs` (passos, alvos no `index.html`, textos e chaves, modelo RC contra 5(1 − e^(−t/RC))) e `node scripts/check-fastsim-tour-browser.mjs` (Chrome real, percorre os 20 passos e as ações).
