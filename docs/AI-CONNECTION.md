@@ -38,3 +38,7 @@ The browser route supports the restricted numerical parfor subset through EEVL S
 including per-loop worker counts (default two) and cancellation of child Workers. See [SCRIPT-PARFOR.md](SCRIPT-PARFOR.md).
 The numerical Node command reports unavailable parallel execution explicitly; it
 does not skip the loop. No new redundant tool or automatic parallelism is added.
+
+## Região SEP experimental do FastSim
+
+`fastsim.sep.run` executa o adaptador de região [SEP](SEP-REGION-ADAPTER.md) no navegador em Worker, com entrada JSON estruturada e saída canônica em pu, bases de barras e diagnóstico de convergência. É uma função especializada, não substitui a execução genérica do EEVL Scripts. Não lê arquivos, não usa texto executável nem cria um objeto de Canvas. O catálogo `tools.json` inclui um caso de duas barras e os limites de custo.

@@ -648,6 +648,13 @@ powerBalanceError, kclResiduals/maxKclResidual e matrix (A,b,solution, G/B/i/e).
 symbolicTerms retorna termos de estampa de elementos, não expressões simbólicas arbitrárias.
 LIMITS impõe 2…5 nós não referência, até 24 componentes e demais bounds do fonte.
 
+## Núcleo SEP fasorial (experimental)
+
+`assets/js/power-systems/per-unit.js`: `threePhaseBase`, `impedanceBaseFactor`, `voltageBases`.
+`assets/js/power-systems/phasor-network.js`: `branchAdmittance`, `buildYbus`, `solvePhasorNetwork`.
+Rede linear de sequência positiva RMS em pu, com fontes de tensão fixa, injeções de corrente e ramos π com tap complexo.
+Contratos, convenções e testes em [SEP-PHASOR.md](SEP-PHASOR.md). O núcleo linear não resolve fluxo PQ/PV; o módulo `assets/js/power-systems/load-flow.js` oferece `solveLoadFlow(network, options)` (Newton-Raphson e Gauss-Seidel, PQ/PV/slack, ZIP, limites Q). Contrato em [SEP-LOAD-FLOW.md](SEP-LOAD-FLOW.md). `assets/js/power-systems/rms-simulation.js` oferece `simulateRms(network, options)` para máquina síncrona clássica e eventos em sequência positiva; [SEP-RMS.md](SEP-RMS.md). `assets/js/power-systems/three-phase.js` fornece `transformPhasor`, `transformPhaseMatrix`, `threePhasePower`, `faultShunt`, `threePhaseBranchStamp` e `solveThreePhaseNetwork` (rede linear ABC/012 acoplada); [SEP-THREE-PHASE.md](SEP-THREE-PHASE.md). O adaptador puro `assets/js/fastsim/sep-region.js` oferece `compileSepRegion` e `runSepRegion` (zonas de tensão, SI/pu, despacho por modo); [SEP-REGION-ADAPTER.md](SEP-REGION-ADAPTER.md). Ainda sem integração gráfica, EVLM ou co-simulação EMT.
+
 ## Análise fasorial: simulators/electrical-circuits/nodal-analysis-ac/model.js
 
 Exporta LIMITS, TYPES, PRESETS, defaults, `validateCircuit(circuit)`, `omegaOf(frequency)`,

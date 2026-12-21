@@ -283,9 +283,9 @@ como os módulos pesados); `VERSION` do *service worker* não é editada à mão
 ### 1.13 Fases e PRs sugeridas
 
 1. **PR 1 — Motor** *(implementado; ver [GUIDED-TOUR.md](GUIDED-TOUR.md))*: `guided-tour(-core|-text).js` + CSS + testes unitários + página de demonstração mínima de teste (sem tocar no FastSim).
-2. **PR 2 — Roteiro FastSim (desktop)**: adaptador, passos 0–15, modelo `tour-rc`, textos pt-BR, gatilho (faixa + menu + URL), verificação em navegador.
-3. **PR 3 — Celular**: folha inferior, passos `phone`, verificação em 390×844.
-4. **PR 4 — en/es** (revisados) e documentação: [COMPONENT-HELP.md](COMPONENT-HELP.md) e [FAST-SIM.md](FAST-SIM.md) apontam para o tutorial;
+2. **PR 2 — Roteiro FastSim (desktop)** *(implementado; ver [GUIDED-TOUR.md](GUIDED-TOUR.md))*: adaptador, passos 0–15, modelo `tour-rc`, textos pt-BR, gatilho (faixa + menu + URL), verificação em navegador.
+3. **PR 3 — Celular** *(implementado; ver [GUIDED-TOUR.md](GUIDED-TOUR.md))*: folha inferior, passos `phone`, verificação em 390×844.
+4. **PR 4 — en/es** *(implementado como rascunho de IA; revisão do autor pendente; ver [GUIDED-TOUR.md](GUIDED-TOUR.md))* e documentação: [COMPONENT-HELP.md](COMPONENT-HELP.md) e [FAST-SIM.md](FAST-SIM.md) apontam para o tutorial;
    [I18N.md](I18N.md) cita o novo dicionário.
 5. Depois: avaliar o mesmo tutorial para o EEVL Spice (reuso do motor, passos próprios).
 

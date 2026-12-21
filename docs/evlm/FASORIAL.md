@@ -4,6 +4,10 @@ Reservado na linguagem 1.0. O leitor, o validador e a representação intermedi�
 configuração do sistema; os componentes fasoriais e o solucionador (fluxo de carga e, depois, estabilidade eletromecânica no estilo dos
 programas de estabilidade transitória) vêm em etapas seguintes. Escrever os modelos agora com estas convenções evita mudar arquivos depois.
 
+O [núcleo linear experimental de sequência positiva](../SEP-PHASOR.md) já resolve redes por injeção de corrente em pu, mas ainda não está ligado ao FastSim ou à EVLM e não resolve fluxo de potência PQ/PV.
+
+Para o estado do núcleo SEP, ver [SEP-STATUS.md](../SEP-STATUS.md) e a [proposta de região](PROPOSTA-REGIAO-SEP.md).
+
 Exemplo: [geracao_distribuida.evlm](examples/geracao_distribuida.evlm), um alimentador de 13,8 kV com rede equivalente de 69 kV,
 transformador, gerador síncrono, inversor fotovoltaico e cargas.
 

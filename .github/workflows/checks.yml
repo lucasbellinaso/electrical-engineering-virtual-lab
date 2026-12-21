@@ -128,6 +128,9 @@ jobs:
       - name: Verify guided-tour engine
         timeout-minutes: 4
         run: node scripts/check-guided-tour-browser.mjs
+      - name: Verify FastSim tutorial
+        timeout-minutes: 6
+        run: node scripts/check-fastsim-tour-browser.mjs
       - name: Verify FastSim offline package (network off, every example simulates)
         timeout-minutes: 8
         run: node scripts/check-fastsim-offline-browser.mjs
@@ -158,6 +161,9 @@ jobs:
       - name: Verify portable math SVG and PNG in Chromium
         timeout-minutes: 5
         run: node scripts/check-worker-browser.mjs --math-export
+      - name: Verify SEP region tool in AI Connection Chromium Worker
+        timeout-minutes: 3
+        run: node scripts/check-ai-connection-browser.mjs '--only=experimental SEP region tool'
       - name: EEVL Scripts benchmark regression smoke
         env:
           BENCH_REPS: '2'

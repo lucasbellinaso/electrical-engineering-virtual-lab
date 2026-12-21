@@ -12,7 +12,7 @@ export const ENGINE_LABELS = {
   'gt.label': 'Guided tour', 'gt.prev': 'Back', 'gt.next': 'Next', 'gt.finish': 'Finish', 'gt.pause': 'Pause tutorial',
   'gt.close': 'Close', 'gt.skip': 'Skip tutorial', 'gt.skipAsk': 'Do not show the invitation again', 'gt.skipOk': 'Skip',
   'gt.cancel': 'Cancel', 'gt.step': 'Step {n} of {total}', 'gt.announce': 'Step {n} of {total}: {title}', 'gt.doit': 'Do it for me',
-  'gt.done': 'Done ✓', 'gt.already': 'You already did this', 'gt.hidden': 'This part is not visible right now',
+  'gt.done': 'Done ✓', 'gt.already': 'You already did this', 'gt.hidden': 'This part is not visible right now', 'gt.failed': 'That did not work. Try again or do this step yourself',
 };
 
 const fmt = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && k in p ? String(p[k]) : m));
@@ -36,6 +36,8 @@ export function createTour(o) {
   const ctx = adapter.ctx;
   const log = o.log || ((...a) => console.warn('[tour]', ...a));
   let path = o.path || 'build';
+  /** O aplicativo pode mudar o caminho depois (ex.: «Só ver a tela»): vale o que o adaptador diz, não só o recebido ao abrir. */
+  const currentPath = () => adapter.path || path;
 
   const t = (key, params) => {
     const v = o.tr ? o.tr(key, params) : key;
@@ -50,7 +52,7 @@ export function createTour(o) {
   const loadRecord = () => (o.store && o.storageKey ? parseRecord(o.store.get(o.storageKey)) : null);
   const saveRecord = (action, extra = {}) => {
     if (!o.store || !o.storageKey) return;
-    const next = reduceRecord(loadRecord(), action, { version, stepId: steps[index]?.id || '', path, now: now(), ...extra });
+    const next = reduceRecord(loadRecord(), action, { version, stepId: steps[index]?.id || '', path: currentPath(), now: now(), ...extra });
     o.store.set(o.storageKey, serializeRecord(next));
   };
 
@@ -226,6 +228,7 @@ export function createTour(o) {
     if (token !== seq || destroyed) return;
     if (!rect && step.target !== undefined) log('alvo ausente ou oculto', step.id);
     render(step, !!rect);
+    mount();
     listenAdvance(step);
     observe();
     saveRecord('progress');
@@ -235,6 +238,10 @@ export function createTour(o) {
   function render(step, hasTarget) {
     ui.title.textContent = stepText(step, 'title');
     ui.body.replaceChildren(renderText(stepText(step, 'text'), doc, { tr: o.tr ? (k) => o.tr(k) : undefined, renderMath: o.renderMath }));
+    if (typeof step.extra === 'function') {
+      try { const node = step.extra({ doc, ctx, t, step, next: () => go(index + 1), close: (status) => (status === 'done' ? finish() : pause()), refresh: schedule }); if (node) { const box = doc.createElement('div'); box.className = 'gt-extra'; box.appendChild(node); ui.body.appendChild(box); } }
+      catch (e) { log('extra falhou', step.id, e); }
+    }
     if (step.learnMore) {
       const a = typeof step.learnMore === 'function' ? step.learnMore(ctx) : step.learnMore;
       if (a?.href) {
@@ -259,12 +266,20 @@ export function createTour(o) {
     ui.live.textContent = t('gt.announce', { n, total, title: ui.title.textContent });
     ui.root.classList.toggle('gt-phone', !!adapter.isPhone?.());
   }
+  /** Moves the overlay into `adapter.mountPoint()` (an open modal dialog makes everything outside it inert, popover included); body otherwise. */
+  function mount() {
+    const host = adapter.mountPoint?.() || doc.body;
+    if (ui.root.parentNode !== host) host.appendChild(ui.root);
+  }
   async function doItForMe() {
     const step = steps[index], token = seq;
     if (typeof step.doIt !== 'function') return;
-    try { await step.doIt(ctx); } catch (e) { log('«fazer por mim» falhou', step.id, e); return; }
+    let result;
+    try { result = await step.doIt(ctx); } catch (e) { log('«fazer por mim» falhou', step.id, e); result = false; }
     // Se o usuário avançou (ou o passo foi refeito) enquanto a ação rodava, o resultado não pertence ao passo que está na tela.
     if (token !== seq || destroyed || !open) return;
+    // `false` = a ação não chegou ao resultado (tempo esgotado, erro): o passo não conta como feito.
+    if (result === false) { log('«fazer por mim» sem resultado', step.id); setNote('failed'); ui.live.textContent = t('gt.failed'); return; }
     markDone();
     // O alvo pode ter mudado de lugar depois da ação.
     targets = resolveRaw(step); schedule();
