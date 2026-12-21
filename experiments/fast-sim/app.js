@@ -190,7 +190,7 @@ function restoreSim(state) {
 let exampleLinks;
 /** Milestones the guided tour (tour/) can wait for; a plain document event, so nothing changes when the tour is not loaded. */
 const tourEvent = (name) => document.dispatchEvent(new CustomEvent('fastsim:tour-event', {detail: name}));
-let activeOrigin = null;
+let activeOrigin = null, tourTabId = null;
 const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
@@ -1611,7 +1611,14 @@ function tourHost() {
   return {
     store, tr, lang: () => lang, say, stack, doc, view, shell, selectTab, projectTabs, mobile,
     isTourTab: () => activeOrigin === 'tour',
-    openModelText: (text, name, tabName, origin) => openModelText(text, name, tabName, origin),
+    openModelText: (text, name, tabName, origin) => {
+      const res = openModelText(text, name, tabName, origin);
+      if (origin === 'tour' && res?.ok !== false) tourTabId = projectTabs.activeId;
+      return res;
+    },
+    /** The tutorial's own tab, if it is still open (resuming goes back to it instead of reloading the model over the student's work). */
+    tourTab: () => (tourTabId != null && projectTabs.list().some((t) => t.id === tourTabId) ? tourTabId : null),
+    selectProjectTab: (id) => projectTabs.switchTo(id),
     reloadHere: (text, name) => openModelTextHere(text, name),
     closeActiveTab: () => projectTabs.close(projectTabs.activeId),
     selectScriptTab: (role) => { const list = tabLists.scripts; list.select(list.tabs.find((t) => t.dataset.script === role)); },

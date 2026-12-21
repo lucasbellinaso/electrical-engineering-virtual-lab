@@ -12,7 +12,7 @@ export const ENGINE_LABELS = {
   'gt.label': 'Guided tour', 'gt.prev': 'Back', 'gt.next': 'Next', 'gt.finish': 'Finish', 'gt.pause': 'Pause tutorial',
   'gt.close': 'Close', 'gt.skip': 'Skip tutorial', 'gt.skipAsk': 'Do not show the invitation again', 'gt.skipOk': 'Skip',
   'gt.cancel': 'Cancel', 'gt.step': 'Step {n} of {total}', 'gt.announce': 'Step {n} of {total}: {title}', 'gt.doit': 'Do it for me',
-  'gt.done': 'Done ✓', 'gt.already': 'You already did this', 'gt.hidden': 'This part is not visible right now',
+  'gt.done': 'Done ✓', 'gt.already': 'You already did this', 'gt.hidden': 'This part is not visible right now', 'gt.failed': 'That did not work. Try again or do this step yourself',
 };
 
 const fmt = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && k in p ? String(p[k]) : m));
@@ -36,6 +36,8 @@ export function createTour(o) {
   const ctx = adapter.ctx;
   const log = o.log || ((...a) => console.warn('[tour]', ...a));
   let path = o.path || 'build';
+  /** O aplicativo pode mudar o caminho depois (ex.: «Só ver a tela»): vale o que o adaptador diz, não só o recebido ao abrir. */
+  const currentPath = () => adapter.path || path;
 
   const t = (key, params) => {
     const v = o.tr ? o.tr(key, params) : key;
@@ -50,7 +52,7 @@ export function createTour(o) {
   const loadRecord = () => (o.store && o.storageKey ? parseRecord(o.store.get(o.storageKey)) : null);
   const saveRecord = (action, extra = {}) => {
     if (!o.store || !o.storageKey) return;
-    const next = reduceRecord(loadRecord(), action, { version, stepId: steps[index]?.id || '', path, now: now(), ...extra });
+    const next = reduceRecord(loadRecord(), action, { version, stepId: steps[index]?.id || '', path: currentPath(), now: now(), ...extra });
     o.store.set(o.storageKey, serializeRecord(next));
   };
 
@@ -272,9 +274,12 @@ export function createTour(o) {
   async function doItForMe() {
     const step = steps[index], token = seq;
     if (typeof step.doIt !== 'function') return;
-    try { await step.doIt(ctx); } catch (e) { log('«fazer por mim» falhou', step.id, e); return; }
+    let result;
+    try { result = await step.doIt(ctx); } catch (e) { log('«fazer por mim» falhou', step.id, e); result = false; }
     // Se o usuário avançou (ou o passo foi refeito) enquanto a ação rodava, o resultado não pertence ao passo que está na tela.
     if (token !== seq || destroyed || !open) return;
+    // `false` = a ação não chegou ao resultado (tempo esgotado, erro): o passo não conta como feito.
+    if (result === false) { log('«fazer por mim» sem resultado', step.id); setNote('failed'); ui.live.textContent = t('gt.failed'); return; }
     markDone();
     // O alvo pode ter mudado de lugar depois da ação.
     targets = resolveRaw(step); schedule();
