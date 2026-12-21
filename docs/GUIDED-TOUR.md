@@ -1,6 +1,6 @@
 # Tutorial guiado (motor compartilhado)
 
-Estado: **motor implementado** (PR 1) e **roteiro do FastSim no desktop implementado** (PR 2), ambos do Item 1 de [FASTSIM-PLANO-MELHORIAS.md](FASTSIM-PLANO-MELHORIAS.md). O celular (PR 3) e as traduções en/es (PR 4) ainda não existem: no celular o tutorial não é oferecido, e em en/es o texto do tutorial aparece em pt-BR, com um aviso.
+Estado: **motor implementado** (PR 1) e **roteiro do FastSim no desktop implementado** (PR 2), ambos do Item 1 de [FASTSIM-PLANO-MELHORIAS.md](FASTSIM-PLANO-MELHORIAS.md). O **celular** também está implementado (PR 3). As traduções en/es (PR 4) ainda não existem: em en/es o texto do tutorial aparece em pt-BR, com um aviso.
 
 O motor destaca uma parte da tela real (halo) e a explica num popover. Ele é de propósito geral: recebe **passos** e um **adaptador** do aplicativo e não importa nenhum aplicativo.
 
@@ -27,7 +27,7 @@ O motor destaca uma parte da tela real (halo) e a explica num popover. Ele é de
 ## Comportamento
 
 - O halo é `aria-hidden` e `pointer-events: none`; o popover é `role="dialog"` não modal, sem prender o foco. Teclado: Esc pausa; ← → navegam quando o foco está no popover (decisão sobre `Alt+←/→`: não usado, para não colidir com abas ARIA).
-- Celular: o adaptador informa `isPhone()`; o popover vira folha inferior (`insets().bottom` para a barra de abas) e o passo usa `phone.view`/`phone.target`/`tour.<id>.phone`. Atravessar o ponto de corte durante o tutorial refaz o passo atual.
+- Celular (`max-width: 900px`): a folha vai para o topo (`side: 'sheet-top'`) quando cobriria o alvo e o topo não o cobre; o adaptador troca a vista (`mobile.showPanel`) e o passo pode ter `phone.target` e o texto `tour.<id>.phone`. Os passos do menu ⋯ abrem o menu e destacam o item. O adaptador informa `isPhone()`; o popover vira folha inferior (`insets().bottom` para a barra de abas) e o passo usa `phone.view`/`phone.target`/`tour.<id>.phone`. Atravessar o ponto de corte durante o tutorial refaz o passo atual.
 - Andamento (`store` + `storageKey`): `{version, status: new|seen|skipped|done|paused, step, path, at}`. Cada passo mostrado grava `paused` com o passo atual, de modo que recarregar a página no meio permite continuar. Versão do roteiro mais nova que a gravada nunca retoma passos antigos. O caminho gravado é o de `adapter.path` quando o adaptador o expõe (o aplicativo pode trocá-lo depois de abrir), senão o recebido em `start`.
 - Segurança: texto por nós DOM; matemática por `renderMath` injetado (KaTeX com `trust: false` no aplicativo); sem `eval`/`Function`; estilos por CSSOM (compatível com `style-src 'self'`).
 

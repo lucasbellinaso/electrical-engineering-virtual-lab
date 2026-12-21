@@ -82,7 +82,35 @@ test('placePopover: phone sheet is full width, sits above the bottom inset and h
   assert.equal(p.width, 390);
   assert.equal(p.top + p.height, 844 - 56);
   const tall = placePopover(t, { width: 360, height: 5000 }, { width: 390, height: 844 }, { sheet: true, insets: { bottom: 56 }, margin: 0 });
-  assert.equal(tall.height, 844 - 56);
+  assert.equal(tall.top + tall.height, 844 - 56);
+  assert.ok(!hits(tall, t), 'a sheet taller than the screen shrinks below the target instead of covering it');
+});
+
+test('placePopover: landscape phone, no position clears the target: the sheet shrinks to the larger free band and never covers it', () => {
+  const vp = { width: 844, height: 390 }, size = { width: 360, height: 262 }, o = { sheet: true, insets: { bottom: 50 }, margin: 8 };
+  const topRow = { left: 0, top: 41, width: 844, height: 53 };
+  const p = placePopover(topRow, size, vp, o);
+  assert.ok(!hits(p, topRow), JSON.stringify(p));
+  assert.ok(p.height < size.height && p.height >= 96);
+  assert.equal(p.side, 'sheet');
+  assert.ok(p.top + p.height <= 390 - 50 - 8 + 0.5);
+  const mid = { left: 0, top: 150, width: 844, height: 60 };
+  const q = placePopover(mid, size, vp, o);
+  assert.ok(!hits(q, mid), JSON.stringify(q));
+});
+
+test('placePopover: phone sheet moves to the top when it would cover a target in the lower part of the screen', () => {
+  const vp = { width: 390, height: 844 }, size = { width: 360, height: 280 }, o = { sheet: true, insets: { bottom: 56 }, margin: 0 };
+  const low = { left: 100, top: 700, width: 80, height: 40 };
+  const p = placePopover(low, size, vp, o);
+  assert.equal(p.side, 'sheet-top');
+  assert.equal(p.top, 0);
+  assert.ok(!hits(p, low));
+  const high = { left: 100, top: 60, width: 80, height: 40 };
+  assert.equal(placePopover(high, size, vp, o).side, 'sheet', 'target at the top: sheet stays at the bottom');
+  const huge = { left: 0, top: 0, width: 390, height: 800 };
+  assert.equal(placePopover(huge, size, vp, o).side, 'sheet', 'covered either way: stays at the bottom');
+  assert.equal(placePopover(null, size, vp, o).side, 'sheet', 'no target: bottom');
 });
 
 test('resolveStepIndex and clampIndex', () => {

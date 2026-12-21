@@ -45,7 +45,7 @@ const OPPOSITE = { bottom: 'top', top: 'bottom', left: 'right', right: 'left' };
  * @param viewport {width,height} da janela visível
  * @param opts     {prefer='bottom', gap=12, margin=8, insets={top,right,bottom,left}, sheet=false}
  *   `sheet`: folha inferior do celular (largura total, colada embaixo, acima do inset inferior).
- * @returns {left, top, width, height, side: 'top'|'bottom'|'left'|'right'|'center'|'sheet', arrow: px|null}
+ * @returns {left, top, width, height, side: 'top'|'bottom'|'left'|'right'|'center'|'sheet'|'sheet-top', arrow: px|null}
  *   `arrow` é a posição da seta ao longo da aresta que toca o alvo (relativa ao popover); `null` sem seta.
  */
 export function placePopover(target, size, viewport, opts = {}) {
@@ -59,7 +59,22 @@ export function placePopover(target, size, viewport, opts = {}) {
   const width = Math.min(size.width, aw), height = Math.min(size.height, ah);
   const clampX = (x) => Math.min(Math.max(x, area.left), area.right - width);
   const clampY = (y) => Math.min(Math.max(y, area.top), area.bottom - height);
-  if (sheet) return { left: area.left, top: area.bottom - height, width: aw, height, side: 'sheet', arrow: null };
+  if (sheet) {
+    // Folha do celular: embaixo por padrão; sobe para o topo quando cobriria o alvo e o topo não o cobre.
+    const tr0 = toRect(target), at = (top) => ({ left: area.left, top, width: aw, height, side: 'sheet', arrow: null });
+    const hit = (top) => tr0 && tr0.top < top + height && top < tr0.bottom;
+    const bottom = area.bottom - height;
+    if (hit(bottom) && !hit(area.top)) return { ...at(area.top), side: 'sheet-top' };
+    if (hit(bottom) && hit(area.top) && tr0) {
+      // Tela baixa (celular deitado): nenhuma posição livra o alvo com a altura natural. A folha encolhe para a faixa livre maior (rola por dentro).
+      const below = area.bottom - (tr0.bottom + 4), above = tr0.top - 4 - area.top, MIN = 96;
+      if (Math.max(below, above) >= MIN) {
+        if (below >= above) { const h = Math.min(height, below); return { left: area.left, top: area.bottom - h, width: aw, height: h, side: 'sheet', arrow: null }; }
+        const h = Math.min(height, above); return { left: area.left, top: area.top, width: aw, height: h, side: 'sheet-top', arrow: null };
+      }
+    }
+    return at(bottom);
+  }
   const t = toRect(target);
   const center = () => ({ left: clampX((viewport.width - width) / 2), top: clampY((viewport.height - height) / 2), width, height, side: 'center', arrow: null });
   if (!t) return center();

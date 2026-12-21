@@ -65,6 +65,14 @@
   "tour.help.title": "Onde encontrar ajuda",
   "tour.help.text": "O menu ⋯ reúne mais ações e reabre este tutorial a qualquer hora, em «Comece por aqui». O botão Help de cada componente abre sua página de ajuda.",
   "tour.end.title": "Pronto!",
-  "tour.end.text": "Você montou, configurou, simulou e leu um resultado. O que fazer agora: abrir um exemplo mais completo, consultar a ajuda de um componente, ou fechar a aba do tutorial."
+  "tour.end.text": "Você montou, configurou, simulou e leu um resultado. O que fazer agora: abrir um exemplo mais completo, consultar a ajuda de um componente, ou fechar a aba do tutorial.",
+  "tour.layout-left.phone": "Na barra inferior, Componentes e Modelo abrem o painel com a pasta de modelos, a paleta, os scripts e o modelo em texto. As abas no topo trocam entre eles.",
+  "tour.layout-center.phone": "A aba Diagrama mostra o circuito e a barra de ferramentas. É aqui que você monta o modelo e simula com {ui:tb.run}.",
+  "tour.layout-right.phone": "A aba Workspace mostra as variáveis e os sinais do resultado, a comparação entre execuções e as figuras.",
+  "tour.layout-console.phone": "A aba Mensagens reúne os avisos, os erros e o texto que os seus scripts imprimem.",
+  "tour.palette.phone": "Toque num componente para escolhê-lo e depois toque no diagrama para inseri-lo. A busca filtra e Categorias abre ou fecha os grupos. Desfazer fica no menu ⋯.",
+  "tour.variants.phone": "Toque num componente e o inspetor abre sobre o diagrama. Em alguns, o menu {ui:inspector.menu.label} troca o tipo (fonte CC, CA mono ou trifásica; transformador de 2 a 6 enrolamentos). O botão Ajuda explica o tipo.",
+  "tour.wiring.phone": "Falta ligar R1 a C1. Com {ui:toolWire}, arraste de um pino ao outro; dois dedos movem e dão zoom no diagrama. Pino sobre pino também conecta. Ou toque em «Fazer por mim».",
+  "tour.help.phone": "O menu ⋯ reúne mais ações e reabre este tutorial a qualquer hora, em «Comece por aqui». O botão Ajuda de cada componente abre sua página de ajuda."
  }
 }

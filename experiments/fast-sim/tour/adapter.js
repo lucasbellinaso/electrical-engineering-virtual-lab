@@ -109,10 +109,16 @@ export function createFastSimTourAdapter(host) {
   });
   const ctx = {
     $, host,
+    isPhone: () => adapter.isPhone(),
     compEl: (id) => host.view.svg.querySelector(`g.eev-comp[data-id="${CSS.escape(id)}"]`),
-    showLeftTab(key) { host.shell.expand('left'); host.selectTab('edit', key); },
+    showLeftTab(key) { host.shell.expand('left'); host.selectTab('edit', key); if (adapter.isPhone()) host.mobile.showPanel(key === 'components' ? 'parts' : 'model'); },
     showScript(role) { host.selectScriptTab(role); },
-    showRight(tab) { host.shell.expand('right'); host.setWsTab(tab); },
+    showRight(tab) { host.shell.expand('right'); host.setWsTab(tab); if (adapter.isPhone()) host.mobile.showPanel('ws'); },
+    showConsole() { if (adapter.isPhone()) host.mobile.showPanel('console'); },
+    showCanvas() { if (adapter.isPhone()) host.mobile.showPanel('canvas'); },
+    /** Phone: the ⋯ menu holds the tutorial entry; open it to point at the item. */
+    openMenu() { if (!$('#ce-menu').classList.contains('is-open')) $('#ce-menu-btn').click(); },
+    closeMenu() { host.mobile?.closeMenu?.(true); },
     showPaletteItem(type) {
       ctx.showLeftTab('components');
       const item = $(`.ce-pal[data-type="${type}"]`), sec = item?.closest('.fs-cat');
@@ -126,23 +132,24 @@ export function createFastSimTourAdapter(host) {
     closeSim() { if (simDialog.open) simDialog.close(); },
     ensureWire, ensureProbe,
     /** Devolve `true` se a simulação terminou, `false` se não houve resultado no prazo (o motor não marca o passo como feito). */
-    async run() {
+    async run(restore) {
       await ensureComplete();
       const done = waitFor('sim:finished', RESULT_WAIT_MS); host.runSimulation();
       const ok = await done;
       if (!ok) host.say(host.tourText('tour.noResult'));
+      else restore?.();   // no celular o FastSim vai sozinho para o Workspace ao terminar: volta ao painel que o passo destaca
       return ok;
     },
     async runScript(role) {
       ctx.showScript(role);
-      if (role === 'post' && !host.hasResult() && !(await ctx.run())) return false;
+      if (role === 'post' && !host.hasResult() && !(await ctx.run(() => { ctx.showLeftTab('scripts'); ctx.showScript(role); }))) return false;
       const done = waitFor('script:ran', RESULT_WAIT_MS); click($('#script-run'));
       const ok = await done;
       if (!ok) host.say(host.tourText('tour.noResult'));
       return ok;
     },
-    async plot() { if (!host.hasResult() && !(await ctx.run())) return false; host.plotSignals([PROBE.name], {fresh: true}); return true; },
-    async saveRun() { if (!host.hasResult() && !(await ctx.run())) return false; host.saveCurrentRun(); return true; },
+    async plot() { if (!host.hasResult() && !(await ctx.run(() => ctx.showRight('workspace')))) return false; host.plotSignals([PROBE.name], {fresh: true}); return true; },
+    async saveRun() { if (!host.hasResult() && !(await ctx.run(() => ctx.showRight('workspace')))) return false; host.saveCurrentRun(); return true; },
     pathChooser(doc, t) {
       const box = doc.createElement('fieldset'); box.className = 'gt-paths';
       for (const key of ['build', 'view']) {
@@ -167,18 +174,23 @@ export function createFastSimTourAdapter(host) {
   };
 
   /** Pede que o resultado exista (passos 10 a 16): roda o modelo do tutorial se preciso. */
-  async function ensure(requires) {
-    if (requires === 'result' && !host.hasResult()) await ctx.run();
+  async function ensure(requires, step) {
+    if (requires !== 'result' || host.hasResult()) return;
+    // No celular o FastSim vai sozinho para o Workspace ao terminar a simulação: o passo refaz a preparação para voltar ao painel que ele destaca.
+    await ctx.run(() => step?.before?.(ctx, {phone: adapter.isPhone()}));
   }
 
   const adapter = {
     ctx,
-    isPhone: () => false,   // o celular entra na PR 3
+    isPhone: () => !!host.mobile?.isPhone(),
+    phoneQuery: window.matchMedia('(max-width: 900px)'),
+    showView: (view) => host.mobile?.showPanel(view),
     ensure,
     events: {subscribe(name, cb) { const set = listeners.get(name) ?? new Set(); listeners.set(name, set); set.add(cb); return () => set.delete(cb); }},
     isDone: (name) => (name === 'wire:added' ? hasWire() : name === 'probe:added' ? hasProbe() : name === 'sim:finished' ? host.hasResult() : false),
     mountPoint: () => (simDialog.open ? simDialog : null),
-    insets: () => ({}),
+    /** Phone: the bottom tab bar stays visible under the sheet. */
+    insets: () => (adapter.isPhone() ? {bottom: Math.round($('.ce-nav')?.getBoundingClientRect().height ?? 0)} : {}),
     loadTutorial, openTutorial,
     get path() { return path; },
     dispose() { cleanups.splice(0).forEach((f) => f()); ctx.closeSim(); ctx.closeInspector(); },

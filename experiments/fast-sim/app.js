@@ -1598,7 +1598,7 @@ const projectIsEmpty = () => !path.length && !doc.state.components.length && !mo
 const tourBlocked = () => !!requestedExample(location.href, EXAMPLES) || !!window.__presenterHost?.active?.() || !projectIsEmpty() || new URLSearchParams(location.search).get('test') === '1';
 function syncTourInvite() {
   const banner = $('#tour-banner'); if (!banner) return;
-  const kind = mobile?.isPhone() ? null : inviteKind(tourRecord(), TOUR_VERSION, {blocked: tourBlocked()});
+  const kind = inviteKind(tourRecord(), TOUR_VERSION, {blocked: tourBlocked()});
   const rec = tourRecord(), resume = kind === 'resume' && rec?.version === TOUR_VERSION;
   banner.hidden = !(kind === 'banner' || resume);
   if (banner.hidden) return;
@@ -1609,7 +1609,7 @@ function syncTourInvite() {
 /** What the tour needs from the app (tour/adapter.js is the only consumer). */
 function tourHost() {
   return {
-    store, tr, lang: () => lang, say, stack, doc, view, shell, selectTab, projectTabs,
+    store, tr, lang: () => lang, say, stack, doc, view, shell, selectTab, projectTabs, mobile,
     isTourTab: () => activeOrigin === 'tour',
     openModelText: (text, name, tabName, origin) => {
       const res = openModelText(text, name, tabName, origin);
@@ -1647,11 +1647,11 @@ function mountTourInvite() {
   go.addEventListener('click', openTourFromUi);
   no.addEventListener('click', () => { saveTourRecord('invited'); $('#tour-banner').hidden = true; });
   menu.addEventListener('click', openTourFromUi);
-  const phone = matchMedia('(max-width: 900px)'), sync = () => { menu.hidden = phone.matches; syncTourInvite(); };   // the phone roteiro arrives with its own PR
-  phone.addEventListener('change', sync); sync();
+  matchMedia('(max-width: 900px)').addEventListener('change', syncTourInvite);
+  syncTourInvite();
   stack.subscribe((e) => { if (e.type === 'do' && !$('#tour-banner').hidden && tourRecord()?.status !== 'paused') { saveTourRecord('invited'); $('#tour-banner').hidden = true; } });
   const at = parseTourLocation(location.search, location.hash);
-  if (at.open && !phone.matches) startTour(at.step ? {stepId: at.step} : {});
+  if (at.open) startTour(at.step ? {stepId: at.step} : {});
 }
 
 // ---------- boot ----------
