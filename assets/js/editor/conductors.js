@@ -146,12 +146,15 @@ export function selectConductors(from, to) {
 
 /**
  * Permutação explícita de condutores (ex.: troca de sequência ACB). `order` é um mapa condutor -> condutor do outro lado
- * e deve ser uma bijeção sobre o conjunto. Identidade é aceita (devolve `identity: true`).
+ * e deve ser uma bijeção sobre o conjunto que só troca A, B e C entre si: N e G ficam nas suas posições (`permutation-fixed-conductor`). Identidade é aceita (devolve `identity: true`).
  */
 export function permuteConductors(set, order) {
   const c = canonicalSet(set);
   if (!c.ok) return c;
   if (order === null || typeof order !== 'object' || Array.isArray(order)) return diag('permutation-invalid');
+  // Só A, B e C trocam entre si; N e G são fixos (ligação trocada de neutro/terra seria falta, modelada por outro mecanismo).
+  for (const k of c.list) if ((k === 'N' || k === 'G') && order[k] !== k) return diag('permutation-fixed-conductor', {conductor: k});
+  for (const k of c.list) if ((k === 'A' || k === 'B' || k === 'C') && ['N', 'G'].includes(order[k])) return diag('permutation-fixed-conductor', {conductor: order[k]});
   const targets = new Set();
   for (const k of c.list) {
     const t = order[k];

@@ -124,6 +124,24 @@ test('permutação: bijeção explícita (ACB), identidade sinalizada, não-bije
   assert.equal(permuteConductors('ABC', {A: 'A', B: 'B', C: 'C', N: 'N'}).code, 'permutation-invalid');
 });
 
+test('permutação: só A, B e C trocam; N e G permanecem fixos', () => {
+  const ok = permuteConductors('ABCN', {A: 'A', B: 'C', C: 'B', N: 'N'});
+  assert.deepEqual([ok.ok, ok.identity], [true, false]);
+  assert.equal(permuteConductors('ABC', {A: 'C', B: 'A', C: 'B'}).ok, true);
+  for (const [set, order, c] of [
+    ['ABCN', {A: 'N', B: 'B', C: 'C', N: 'A'}, 'N'],
+    ['ABCN', {A: 'A', B: 'B', C: 'N', N: 'C'}, 'N'],
+    ['ABCN', {A: 'N', B: 'B', C: 'C', N: 'A'}, 'N'],
+    ['ANG', {A: 'G', N: 'N', G: 'A'}, 'G'],
+    ['ANG', {A: 'G', N: 'N', G: 'A'}, 'G'],
+  ]) { const r = permuteConductors(set, order); assert.equal(r.ok, false); assert.equal(r.code, 'permutation-fixed-conductor', JSON.stringify(order)); }
+  // casos da revisão: NBCA e GNA
+  assert.equal(permuteConductors('ABCN', {A: 'N', B: 'B', C: 'C', N: 'A'}).code, 'permutation-fixed-conductor');
+  assert.equal(permuteConductors('ANG', {A: 'G', N: 'N', G: 'A'}).code, 'permutation-fixed-conductor');
+  assert.equal(permuteConductors('ANG', {A: 'A', N: 'G', G: 'N'}).code, 'permutation-fixed-conductor');
+  assert.equal(permuteConductors('ABCNG', {A: 'A', B: 'C', C: 'B', N: 'N', G: 'G'}).ok, true);
+});
+
 test('neutro', () => {
   assert.equal(hasNeutral('ABCN'), true);
   assert.equal(hasNeutral('ABC'), false);
