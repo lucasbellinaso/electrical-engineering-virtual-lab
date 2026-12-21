@@ -11,6 +11,7 @@ import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/
 import {createDocument, fromJSON, emptyState, componentPorts, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
 import {whenActive} from '../../assets/js/fastsim/param-when.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
+import {parseBundleDomain} from '../../assets/js/editor/conductors.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
@@ -1422,7 +1423,7 @@ function wireInfo(wireId) {
       const command = domain === 'signal' && isCommandNet(n.ports.map((p) => ({component: doc.getComponent(p.componentId), port: p.portId})), names);
       // pins that always carry a vector (Clarke / Park) are drawn thick before any run
       const vectorPin = n.ports.some((p) => vectorPinsOf(doc.getComponent(p.componentId)?.type).includes(p.portId));
-      for (const w of n.wires) byWire.set(w, {...(vectorPin ? {'data-vec': '1'} : {}), 'data-dom': domain, ...(command ? {'data-cmd': '1'} : {}), ...(bundle ? {'data-vec': '1', 'data-bundle': '1'} : {}), ...(info ? {'data-sig': info.dtype, ...(info.width > 1 ? {'data-vec': '1'} : {})} : {})});
+      for (const w of n.wires) byWire.set(w, {...(vectorPin ? {'data-vec': '1'} : {}), 'data-dom': domain, ...(command ? {'data-cmd': '1'} : {}), ...(bundle ? {'data-vec': '1', 'data-bundle': '1', ...(parseBundleDomain(n.domain)?.identified ? {'data-conductors': parseBundleDomain(n.domain).set} : {})} : {}), ...(info ? {'data-sig': info.dtype, ...(info.width > 1 ? {'data-vec': '1'} : {})} : {})});
     }
     netMemo = {state: doc.state, byWire};
   }

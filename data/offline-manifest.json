@@ -2906,6 +2906,7 @@
         "assets/js/editor/view/canvas-drawing.js",
         "assets/js/editor/view/canvas-export.js",
         "assets/js/editor/view/canvas-note.js",
+        "assets/js/editor/view/conductor-marks.js",
         "assets/js/editor/view/context-menu-model.js",
         "assets/js/editor/view/drawing-properties.js",
         "assets/js/editor/view/editor-view.js",

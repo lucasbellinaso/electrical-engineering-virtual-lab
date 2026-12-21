@@ -16,6 +16,7 @@ import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBl
 import {createInspector} from './inspector.js?v=1.1.183';
 import {artworkHandles, resizeArtworkParams} from './artwork-resize.js?v=1.1.183';
 import {nextActiveRegion} from '../regions.js?v=1.1.183';
+import {conductorMarks} from './conductor-marks.js?v=1.1.183';
 import {createRegionTools, isRegion} from './region-interaction.js?v=1.1.183';
 import {regionFrameHit} from '../regions.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
@@ -331,6 +332,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const d = hopPathData(w.points, others.map((o) => o.points), 5, others.filter(diff).map((o) => o.points));
       gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, ...info, ...(isShaft && !isStraight(w.points) ? {'data-bent': '1'} : {}), d,
         fill: 'none', role: 'img', 'aria-label': t('aria.wire', {id: w.id})}));
+      const marks = info['data-conductors'] ? conductorMarks(w.points, info['data-conductors']) : null;   // identified bundle: one oblique tick per conductor and the set label (U2b)
+      if (marks) {
+        for (const k of marks.ticks) gWires.append(S('line', {class: 'eev-conductor-tick', x1: k.x1, y1: k.y1, x2: k.x2, y2: k.y2}));
+        const lab = S('text', {class: 'eev-conductor-label', x: marks.label.x, y: marks.label.y, 'text-anchor': marks.label.anchor});
+        lab.textContent = marks.label.text;
+        gWires.append(lab);
+      }
       if (isShaft) gWires.append(S('path', {class: 'eev-shaft-core', d, fill: 'none'}));   // a rotational wire is drawn as a shaft: a dark core inside a thick gray line
     }
     for (const d of doc.connectionDots()) gJunctions.append(S('circle', {class: 'eev-junction', cx: d.x, cy: d.y, r: 3.5, 'data-kind': d.kind, 'data-id': d.id}));
