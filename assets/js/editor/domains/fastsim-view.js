@@ -280,7 +280,7 @@ const DRAW = {
   // constant-power load / generator (three-phase AC): circle with P and 3~; the arrow beside it shows the configured active-power direction (toward = load, away = generator)
   cpl_ac3: ({path, add, text, p, W, H}) => {
     const cy = H / 2;
-    add('circle', {...dot([W / 2 - 10, cy], 28)}); path(['a', 'b', 'c'].map((_, k) => `M${W - 20}${[30, 70, 110][k] ?? 30}H${W}`).join(''));
+    add('circle', {...dot([W / 2 - 10, cy], 28)}); path(['a', 'b', 'c'].map((_, k) => `M${W - 20} ${[30, 70, 110][k] ?? 30}H${W}`).join(''));
     text('P', W / 2 - 10, cy - 8, 16); text('3~', W / 2 - 10, cy + 12, 11);
     path(p.pdir === 'gen' ? `M${W / 2 + 26} ${cy + 10}V${cy - 10}M${W / 2 + 23} ${cy - 6}L${W / 2 + 26} ${cy - 10}L${W / 2 + 29} ${cy - 6}` : `M${W / 2 + 26} ${cy - 10}V${cy + 10}M${W / 2 + 23} ${cy + 6}L${W / 2 + 26} ${cy + 10}L${W / 2 + 29} ${cy + 6}`);
   },
