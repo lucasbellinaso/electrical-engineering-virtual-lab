@@ -48,7 +48,17 @@ export function saturatePowers(P, Q, Smax, priority = 'P') {
 /** Prioridade efetiva: `auto` = P em pq e FP em pf; ponly e qonly têm um só eixo. */
 export const effectivePriority = (priority, pqmode) => (priority === 'P' || priority === 'Q' || priority === 'FP' ? priority : pqmode === 'pf' ? 'FP' : 'P');
 
-const dqScratch = new Float64Array(2), abScratch = new Float64Array(3), iabc = new Float64Array(3);
+const dqScratch = new Float64Array(2), abScratch = new Float64Array(3), iabc = new Float64Array(3), alScratch = new Float64Array(3);
+
+/**
+ * Limite físico da corrente, válido em qualquer formulação e com qualquer erro angular: |I| ≤ Ilim = min(Imax, 2·Slim/(n·V̂)), com V̂ a MAGNITUDE real da tensão
+ * (pico de fase; n = 3 no trifásico, S = (3/2)·V̂·I, e n = 1 no monofásico, S = (1/2)·V̂·I). Escala o vetor (a, b) preservando a direção (e, portanto, o fator de potência).
+ * @returns {{a:number, b:number, clipped:boolean}}
+ */
+export function limitCurrent(a, b, Vhat, Imax, Slim, n) {
+  const lim = Slim > 0 && Vhat > 0 ? Math.min(Imax, 2 * Slim / (n * Vhat)) : Imax, mag = Math.hypot(a, b);
+  return mag > lim ? { a: a * lim / mag, b: b * lim / mag, clipped: true } : { a, b, clipped: false };
+}
 
 /**
  * Correntes de linha de referência (amplitude invariante) de um carga/gerador trifásico a três fios, a partir das tensões de linha vab e vbc.
@@ -57,29 +67,78 @@ const dqScratch = new Float64Array(2), abScratch = new Float64Array(3), iabc = n
  * @param {number} o.P @param {number} o.Q potências efetivas (passiva) antes da saturação
  * @param {number} o.Imax pico por fase (A) @param {number} [o.Slim] VA (omitido/≤0: sem limite) @param {number} [o.Vmin] piso de tensão de pico (V)
  * @param {'aligned'|'exact'} [o.pqform] @param {'P'|'Q'|'FP'} [o.priority]
+ * Formulação alinhada: i_d = 2·P/(3·v_d,ef), i_q = −2·Q/(3·v_d,ef) com v_d,ef = max(v_d, Vmin) e v_d ≤ 0 → corrente nula (sem projeção da tensão no eixo d não há
+ * como entregar potência; não inverte o sentido). Sempre vale, no fim, o limite físico `limitCurrent` com a magnitude real da tensão.
  * @param {Float64Array} out  recebe [ia, ib, ic]
- * @returns {{vd:number, vq:number, P:number, Q:number, Smax:number, limited:boolean}}  P e Q realizados (após a saturação)
+ * @returns {{vd:number, vq:number, Vhat:number, P:number, Q:number, Smax:number, limited:boolean}}  P e Q realizados (após a saturação)
  */
 export function cplAc3Currents({ vab, vbc, theta, P, Q, Imax, Slim, Vmin = 0, pqform = 'aligned', priority = 'P' }, out) {
   const va = (2 * vab + vbc) / 3, vb = (vbc - vab) / 3, vc = -va - vb;
   abScratch[0] = va; abScratch[1] = vb; abScratch[2] = vc;
-  const al = new Float64Array(3);
-  clarke(abScratch, al, false);
+  clarke(abScratch, alScratch, false);
   const [d, q] = parkAxes({ refaxis: 'd', qaxis: 'lead' }, theta);
-  alphaBetaToDq(al[0], al[1], d, q, dqScratch);
-  const vd = dqScratch[0], vq = dqScratch[1], exact = pqform === 'exact';
+  alphaBetaToDq(alScratch[0], alScratch[1], d, q, dqScratch);
+  const vd = dqScratch[0], vq = dqScratch[1], exact = pqform === 'exact', Vhat = Math.hypot(vd, vq);
   const v2 = exact ? Math.max(vd * vd + vq * vq, Vmin * Vmin) : 0, Vef = exact ? Math.sqrt(v2) : Math.max(vd, Vmin);
   const SI = 1.5 * Vef * Imax, Smax = Slim > 0 ? Math.min(Slim, SI) : SI;
   const [Pl, Ql] = Vef > 0 ? saturatePowers(P, Q, Smax, priority) : [0, 0];
   let id = 0, iq = 0;
   if (Vef > 0) {
     if (exact) { const k = 2 / (3 * v2); id = k * (vd * Pl + vq * Ql); iq = k * (vq * Pl - vd * Ql); }
-    else { const k = 2 * vd / (3 * Vef * Vef); id = k * Pl; iq = -k * Ql; }   // = 2P/(3vd) acima do piso Vmin; linear em vd abaixo dele (zero com tensão nula)
+    else { const k = 2 * Math.max(vd, 0) / (3 * Vef * Vef); id = k * Pl; iq = -k * Ql; }   // = 2P/(3vd) acima do piso Vmin; linear em vd abaixo dele (zero com tensão nula ou negativa)
   }
-  dqToAlphaBeta(id, iq, d, q, dqScratch);
+  const lim = limitCurrent(id, iq, Vhat, Imax, Slim, 3);
+  dqToAlphaBeta(lim.a, lim.b, d, q, dqScratch);
   iclarke(dqScratch[0], dqScratch[1], 0, iabc, false);
   out[0] = iabc[0]; out[1] = iabc[1]; out[2] = iabc[2];
-  return { vd, vq, P: Pl, Q: Ql, Smax, limited: Pl !== P || Ql !== Q };
+  return { vd, vq, Vhat, P: Pl, Q: Ql, Smax, limited: Pl !== P || Ql !== Q || lim.clipped };
+}
+
+/**
+ * Corrente de referência de um carga/gerador monofásico: i = Ip·cosθ + Iq·sinθ (base {cosθ, sinθ}; Q > 0 indutivo atrasa), Ip = 2·P/V̂ef, Iq = 2·Q/V̂ef,
+ * V̂ef = max(V̂, Vmin), saturação no domínio das potências com Smax = min(Slim, V̂ef·Imax/2) e, no fim, o mesmo limite físico `limitCurrent` (n = 1).
+ * @param {{Vhat:number, theta:number, P:number, Q:number, Imax:number, Slim?:number, Vmin?:number, priority?:string}} o  `Vhat` = amplitude de pico da tensão
+ * @returns {{i:number, Ip:number, Iq:number, P:number, Q:number, Smax:number, limited:boolean}}
+ */
+export function cplAc1Current({ Vhat, theta, P, Q, Imax, Slim, Vmin = 0, priority = 'P' }) {
+  const Vef = Math.max(Number.isFinite(Vhat) ? Vhat : 0, Vmin), SI = 0.5 * Vef * Imax, Smax = Slim > 0 ? Math.min(Slim, SI) : SI;
+  if (!(Vef > 0)) return { i: 0, Ip: 0, Iq: 0, P: 0, Q: 0, Smax: 0, limited: P !== 0 || Q !== 0 };
+  const [Pl, Ql] = saturatePowers(P, Q, Smax, priority), lim = limitCurrent(2 * Pl / Vef, 2 * Ql / Vef, Vhat, Imax, Slim, 1);
+  return { i: lim.a * Math.cos(theta) + lim.b * Math.sin(theta), Ip: lim.a, Iq: lim.b, P: Pl, Q: Ql, Smax, limited: Pl !== P || Ql !== Q || lim.clipped };
+}
+
+/** Frequência efetiva da janela do estimador: a lida do pino `f` se for finita e estiver numa faixa plausível (0,2 a 5 vezes a nominal); senão a nominal. */
+export function effectiveFrequency(fNominal, fInput) {
+  return Number.isFinite(fInput) && fInput >= 0.2 * fNominal && fInput <= 5 * fNominal ? fInput : fNominal;
+}
+
+/**
+ * Estimador de amplitude de pico da tensão monofásica com θ externo (opção «interna»): V̂ = 2·√(⟨v·cosθ⟩² + ⟨v·sinθ⟩²), médias de MEIO ciclo (N = round(1/(2·f·dt))
+ * amostras, que anulam o termo de 2ω). Insensível ao erro angular δ (usa as duas projeções). Até a janela encher, `ready` é falso e V̂ = 0 (corrente zero).
+ */
+export class AmpWindow {
+  constructor(dt, fNominal, maxN = 1 << 20) {
+    this.dt = dt; this.fNominal = fNominal; this.maxN = maxN;
+    this.cap = Math.min(maxN, Math.max(2, Math.round(1 / (2 * 0.2 * fNominal * dt)) + 2));   // cobre a menor frequência aceita
+    this.c = new Float64Array(this.cap); this.s = new Float64Array(this.cap);
+    this.head = 0; this.count = 0; this.sc = 0; this.ss = 0; this.N = this.windowFor(fNominal); this.Vhat = 0; this.ready = false;
+  }
+  windowFor(f) { return Math.min(this.cap - 1, Math.max(2, Math.round(1 / (2 * f * this.dt)))); }
+  /** Acrescenta a amostra (v, θ) e recalcula V̂; `f` = frequência efetiva (Hz). */
+  push(v, theta, f) {
+    const N = this.windowFor(f), cap = this.cap;
+    this.c[this.head] = v * Math.cos(theta); this.s[this.head] = v * Math.sin(theta);
+    this.head = (this.head + 1) % cap; if (this.count < cap) this.count++;
+    if (N !== this.N) { this.N = N; this.sc = 0; this.ss = 0; const n = Math.min(N, this.count); for (let k = 1; k <= n; k++) { const j = (this.head - k + cap) % cap; this.sc += this.c[j]; this.ss += this.s[j]; } }
+    else {
+      const n = this.count; this.sc += this.c[(this.head - 1 + cap) % cap]; this.ss += this.s[(this.head - 1 + cap) % cap];
+      if (n > N) { const j = (this.head - 1 - N + 2 * cap) % cap; this.sc -= this.c[j]; this.ss -= this.s[j]; }
+    }
+    this.ready = this.count >= N;
+    const m = Math.min(N, this.count);
+    this.Vhat = this.ready ? 2 * Math.hypot(this.sc / m, this.ss / m) : 0;
+    return this.Vhat;
+  }
 }
 
 /** Correntes das três fontes em triângulo (a→b, b→c, c→a) que produzem as correntes de linha ia, ib, ic (soma nula). */

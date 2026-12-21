@@ -155,6 +155,7 @@
       "Desequilibrio y armónicos: el modelo es de secuencia positiva equilibrada; con tensiones desequilibradas o distorsionadas la corriente sigue la proyección $V_d$ (alineada) o $\\underline v/|\\underline v|^2$ (exacta).",
       "No hay señal `mode` ni los modos de tensión constante en esta versión: el CA limita solo por corriente y potencia aparente.",
       "El componente no detecta pérdida de sincronismo: el PLL tiene la salida `locked`. Con $\\theta$ desfasado, la formulación alineada reproduce lo que haría un convertidor seguidor de red real; la exacta no depende de $\\theta$ en régimen ideal.",
+      "**Los límites físicos siempre se cumplen**, con cualquier error angular y en las dos formulaciones: $|I|\\le I_{lim}=\\min\\!\\big(I_{max},\\,2S_{lim}/(3\\hat V)\\big)$, con $\\hat V=\\sqrt{v_d^2+v_q^2}$ la magnitud real de la tensión (la corriente se escala conservando su dirección). En la formulación alineada, con $v_d\\le 0$ la corriente es nula (nunca invierte el sentido) y por debajo de $V_{min}$ crece linealmente con $v_d$.",
       "En la compilación: $I_{max}>0$, $V_{min}\\ge0$, $P$ y $Q$ magnitudes $\\ge0$, $0<FP\\le1$ y $S_{lim}$ vacío o $>0$; si no, la simulación se detiene con error."
     ]
   },

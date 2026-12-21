@@ -155,6 +155,7 @@
       "Unbalance and harmonics: the model is balanced positive-sequence; with unbalanced or distorted voltages the current follows the projection $V_d$ (aligned) or $\\underline v/|\\underline v|^2$ (exact).",
       "There is no `mode` signal nor the constant-voltage modes in this version: the three-phase AC component limits only by current and apparent power.",
       "The component does not detect loss of synchronism: the PLL has the `locked` output. With a shifted $\\theta$, the aligned formulation reproduces what a real grid-following converter would do; the exact one does not depend on $\\theta$ in ideal steady state.",
+      "**The physical limits always hold**, for any angle error and in both formulations: $|I|\\le I_{lim}=\\min\\!\\big(I_{max},\\,2S_{lim}/(3\\hat V)\\big)$, with $\\hat V=\\sqrt{v_d^2+v_q^2}$ the real voltage magnitude (the current is scaled keeping its direction). In the aligned formulation, with $v_d\\le 0$ the current is zero (it never reverses direction) and below $V_{min}$ it grows linearly with $v_d$.",
       "At compile time: $I_{max}>0$, $V_{min}\\ge0$, $P$ and $Q$ magnitudes $\\ge0$, $0<FP\\le1$ and $S_{lim}$ empty or $>0$; otherwise the simulation stops with an error."
     ]
   },
