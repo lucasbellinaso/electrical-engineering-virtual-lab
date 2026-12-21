@@ -547,7 +547,23 @@ Além disso: golden test de que **arquivos existentes** (exemplos do FastSim e d
 **Comparação.**
 
 1. **Estrutural:** netlists achatadas isomorfas (canonicalizar nomes de redes); em caso de diferença, reportar a primeira divergência.
-2. **Numérica ponto a ponto:** mesmo vetor de tempos; `max |Δ|` de cada tensão e corrente de fase, com critério **misto** `|Δ| ≤ max(rtol · F, atol)`, `rtol = 1e-9`, onde `F` é a maior amplitude da mesma grandeza entre as três fases (o isomorfismo deve dar igualdade exata; a tolerância cobre só a ordem de montagem da matriz). A **tolerância absoluta** `atol = 1e-9 · F` é obrigatória para grandezas teoricamente nulas ou muito menores que `F`: corrente de neutro, componente de sequência zero e correntes de fases ausentes, em que a faixa do próprio sinal é ruído numérico e uma tolerância só relativa daria falso negativo. Para essas grandezas o teste também exige o valor absoluto abaixo de `atol` em **ambas** as versões, não só a diferença entre elas. Inclui o transitório de chaveamento, o pico de falta e a componente contínua.
+2. **Numérica ponto a ponto:** mesmo vetor de tempos; para cada amostra *k* de cada grandeza, critério misto no estilo `allclose`, com duas escalas distintas:
+
+   ```text
+   |x_uni,k − x_conv,k| ≤ atol + rtol · |x_conv,k|
+   rtol = 1e-9                  (relativa à própria amostra)
+   atol = 1e-12 · F             (piso absoluto, F = maior amplitude da mesma grandeza entre as três fases)
+   ```
+
+   `rtol` cobre a diferença de arredondamento proporcional ao valor; `atol` só vale perto de zero (cruzamentos por zero, correntes pequenas) e, por ser `1e-3` de `rtol·F`, não a torna redundante nem a substitui. O isomorfismo estrutural deve dar igualdade exata; a tolerância cobre apenas a ordem de montagem da matriz. A comparação é **sempre entre as duas representações**, também para a corrente de neutro e a componente de sequência zero.
+
+   **Valor absoluto próximo de zero só onde há justificativa física.** O requisito adicional `|x| ≤ 1e-9 · F` (em **ambas** as versões, não só na diferença) vale exclusivamente nestes casos de controle, nunca no circuito principal desequilibrado com falta fase-terra (onde essas correntes são fisicamente não nulas e só se compara a diferença):
+
+   | Caso de controle | Grandeza esperada nula | Justificativa |
+   | --- | --- | --- |
+   | Carga e fonte equilibradas, neutro isolado, sem falta | Corrente de neutro e componentes 0 e 2 | Simetria |
+   | Ramal sem a fase C (AB) | Corrente na fase C do ramal | Condutor inexistente |
+   | Lado em Δ ou Y isolado | Corrente de sequência zero no enrolamento | Sem caminho de retorno |
 3. **Sensibilidade (anti falso positivo):** repetir com uma troca B↔C num fio do unifilar e com uma carga ligeiramente alterada; o teste **deve falhar**.
 4. **Desequilíbrio:** comparar também as componentes 0, 1 e 2 (Fortescue) das correntes, para provar que a corrente de sequência zero é a mesma.
 
