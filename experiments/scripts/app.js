@@ -22,6 +22,7 @@ import { conflictingFile, executableStem, protectedFunctionName } from '../../as
 import { createTabs, validateName, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS, DEFAULT_EXTENSION } from './files-core.js';
 import { createFilesStore } from './files-store.js';
 import { showUndo } from './undo-toast.js';
+import {bindAppsMenu} from '../../assets/js/ui/apps-menu.js';
 import { openContextMenu, closeContextMenu, bindContextMenu } from './context-menu.js?v=1.1.57';
 import { EXAMPLES } from './examples.js';
 import { planOpenExample, exampleMenuItems } from './examples-core.js';
@@ -2553,32 +2554,7 @@ $('app-strip').hidden = false;
   exBtn.addEventListener('click', () => { const was = wasOpen; wasOpen = false; if (!was) openExamplesMenu(exBtn); });
   exBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (exBtn.getAttribute('aria-expanded') !== 'true') openExamplesMenu(exBtn); } });
 }
-// Aplicativos existentes abrem em outra guia, sem mudar o script atual.
-function openAppsMenu(anchor) {
-  const btn = $('apps-btn');
-  // Os atalhos apontam para laboratórios que têm seu próprio preparo offline.
-  const apps = [
-    { id: 'siso', label: 'SisoApp', detail: tr('sisoAppSummary'),
-      image: new URL('../../assets/images/siso.svg', import.meta.url).href,
-      path: '../../simulators/control-systems/siso/?full=1' },
-    { id: 'mrac-design', label: 'MRAC Design', detail: tr('mracAppSummary'),
-      image: new URL('../../assets/images/mrac-design.svg', import.meta.url).href,
-      path: '../../simulators/control-systems/mrac-design/index.html' },
-  ];
-  const items = apps.map(({ path, ...item }) => ({
-    ...item,
-    hint: '\u2197',
-    onSelect: () => window.open(new URL(path, import.meta.url).href, '_blank', 'noopener'),
-  }));
-  if (anchor === btn) btn.setAttribute('aria-expanded', 'true');
-  openContextMenu({ title: '', label: tr('appsMenu'), items, anchor, returnFocus: anchor, focusFirst: true, onClose: () => btn.setAttribute('aria-expanded', 'false') });
-}
-{
-  const btn = $('apps-btn'); let wasOpen = false;
-  document.addEventListener('pointerdown', e => { wasOpen = !!e.target.closest?.('#apps-btn') && btn.getAttribute('aria-expanded') === 'true'; }, true);
-  btn.addEventListener('click', () => { const was = wasOpen; wasOpen = false; if (!was) openAppsMenu(btn); });
-  btn.addEventListener('keydown', e => { if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (btn.getAttribute('aria-expanded') !== 'true') openAppsMenu(btn); } });
-}
+const openAppsMenu = bindAppsMenu($('apps-btn'), 'script-studio', tr);
 let filesWasOpen = false; // o pointerdown fora do menu (inclusive neste botão) já o fechou: o clique seguinte só alterna
 document.addEventListener('pointerdown', (e) => { filesWasOpen = !!e.target.closest?.('#files-menu-btn') && filesBtn.getAttribute('aria-expanded') === 'true'; }, true);
 filesBtn.addEventListener('click', () => { const was = filesWasOpen; filesWasOpen = false; if (!was) openFileMenu(); });

@@ -133,7 +133,8 @@ async function runChecks() {
     await teacher.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
     await teacher.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
     await wait(()=>teacher.ev("document.activeElement?.dataset.id==='siso'"),'Apps keyboard focus');
-    assert(await teacher.ev("document.querySelector('#apps-btn').getAttribute('aria-expanded')==='true' && document.querySelectorAll('.s-ctx [role=menuitem]').length===2"),'both app shortcuts appear');
+    assert(await teacher.ev("document.querySelector('#apps-btn').getAttribute('aria-expanded')==='true' && document.querySelectorAll('.s-ctx [role=menuitem]').length===3"),'three app shortcuts appear');
+    assert(await teacher.ev("document.querySelector('.s-ctx [data-id=fast-sim] img')?.src.endsWith('/assets/images/fast-sim.webp') && !document.querySelector('.s-ctx [data-id=script-studio]')"),'FastSim shortcut without a Scripts self-link');
     await wait(()=>teacher.ev("(()=>{const i=document.querySelector('.s-ctx-image');return i?.complete&&i.naturalWidth>0})()"),'catalog thumbnail loaded');
     assert(await teacher.ev("(()=>{const b=document.querySelector('.s-ctx [data-id=siso]'),i=b.querySelector('img'),d=b.querySelector('.s-ctx-detail'),r=i.getBoundingClientRect();return i.src.endsWith('/assets/images/siso.svg')&&i.alt===''&&r.width===72&&r.height===45&&d.textContent.includes('Bode')&&d.textContent.includes('raízes')&&d.getBoundingClientRect().left>r.right})()"),'SisoApp summary and reduced catalog icon');
     await shot(teacher,'apps-menu-descricao');

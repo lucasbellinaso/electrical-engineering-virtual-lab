@@ -46,6 +46,7 @@ import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
+import {bindAppsMenu} from '../../assets/js/ui/apps-menu.js';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import {createAnalysisMenu} from '../../assets/js/ui/analysis-menu.js?v=1.1.183';
 import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
@@ -1680,6 +1681,7 @@ async function boot() {
   projectTabs.setActiveName(tr('tabs.untitled'));
   // Same toolbar slot as EEVL Scripts: presenter mode, offline, then Settings (shared assets/js/presenter and assets/js/offline.js).
   const settingsSlot = document.querySelector('.canvas-settings');
+  bindAppsMenu($('#apps-btn'), 'fast-sim', tr);
   settingsSlot.before($('#presenter-btn'));
   registerPWA();
   setupOfflineButton({before: settingsSlot, translate: tr});
