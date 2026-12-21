@@ -9,7 +9,7 @@ const finite = (x, name) => {
   return x;
 };
 function voltage(x, name) {
-  if (!x || !Number.isFinite(x.re) || !Number.isFinite(x.im) || c.abs(x) === 0)
+  if (!x || !Number.isFinite(x.re) || !Number.isFinite(x.im) || !Number.isFinite(c.abs(x)) || c.abs(x) === 0)
     throw new RangeError('Invalid voltage: ' + name);
   return c.make(x.re, x.im);
 }
@@ -27,19 +27,25 @@ function powers(Y, V) {
     return { ir: re, ii: im, p: r * re + t * im, q: t * re - r * im };
   });
 }
-function checkIslands(ids, stamps, b) {
+/** Verify references and return each bus's normalized slack phasor. */
+function islandReferences(ids, stamps, b) {
   const a = ids.map(() => []);
   for (const { f, t } of stamps) { a[f].push(t); a[t].push(f); }
-  const seen = new Set();
+  const seen = new Set(), references = new Array(ids.length);
   for (let i = 0; i < ids.length; i++) {
     if (seen.has(i)) continue;
     const q = [i]; seen.add(i);
     for (let j = 0; j < q.length; j++) for (const k of a[q[j]]) {
       if (!seen.has(k)) { seen.add(k); q.push(k); }
     }
-    if (q.filter(k => b[k].type === 'slack').length !== 1)
+    const slacks = q.filter(k => b[k].type === 'slack');
+    if (slacks.length !== 1)
       throw new RangeError('Exactly one slack bus required in island: ' + q.map(k => ids[k]).join(', '));
+    const v = b[slacks[0]].initial, mag = c.abs(v);
+    const direction = c.make(v.re / mag, v.im / mag);
+    for (const k of q) references[k] = direction;
   }
+  return references;
 }
 function fractions(a, name) {
   if (!Array.isArray(a) || a.length !== 3 || a.some(x=>!Number.isFinite(x)||x<0) ||
@@ -60,14 +66,14 @@ function specs(b) {
   const p = finite(b.p, b.id + '.p');
   if (b.type === 'pq') return { ...b, p, q: finite(b.q, b.id + '.q'),
     zip: b.zip === undefined ? null : {p:fractions(b.zip?.p,b.id+'.zip.p'),q:fractions(b.zip?.q,b.id+'.zip.q')},
-    initial: voltage(b.initial ?? c.make(1, 0), b.id) };
+    initial: b.initial == null ? null : voltage(b.initial, b.id) };
   const vm = finite(b.vm, b.id + '.vm');
   if (vm <= 0) throw new RangeError('Nonpositive PV magnitude: ' + b.id);
   const qMin = b.qMin === undefined ? -Infinity : finite(b.qMin, b.id + '.qMin');
   const qMax = b.qMax === undefined ? Infinity : finite(b.qMax, b.id + '.qMax');
   if (qMin > qMax) throw new RangeError('Reversed Q limits: ' + b.id);
-  const v = voltage(b.initial ?? c.make(vm, 0), b.id);
-  return { ...b, p, vm, qMin, qMax, initial: c.scale(v, vm / c.abs(v)), originalType: 'pv' };
+  const initial = b.initial == null ? null : voltage(b.initial, b.id);
+  return { ...b, p, vm, qMin, qMax, initial, originalType: 'pv' };
 }
 function problem(Y, b, free, base) {
   const pack = V => free.flatMap(i => [V[i].re, V[i].im]);
@@ -130,7 +136,7 @@ function gs(Y, b, free, initial, opts, mismatch) {
 export function solveLoadFlow(network, options = {}) {
   const { Y, ids, stamps } = buildYbus(network);
   const b = network.buses.map(specs);
-  checkIslands(ids,stamps,b);
+  const references = islandReferences(ids,stamps,b);
   const method = options.method ?? 'newton-raphson', tolerance = options.tolerance ?? 1e-9;
   const maxIter = options.maxIter ?? (method === 'gauss-seidel' ? 1000 : 50);
   const accel = options.accel ?? 1;
@@ -139,7 +145,9 @@ export function solveLoadFlow(network, options = {}) {
     throw new RangeError('Invalid load flow options');
   const opts = { tolerance,maxIter,accel };
   const free = b.map((x,i) => x.type === 'slack' ? -1 : i).filter(i => i >= 0);
-  let V = b.map(x => x.initial);
+  // A flat start is relative to each island's slack, not absolute zero.
+  // Explicit initial phasors (including PV magnitude) are never rotated or normalized.
+  let V = b.map((x,i) => x.initial ?? c.scale(references[i], x.type === 'pv' ? x.vm : 1));
   const passes = [], limits = [];
   let converged = false, reason = '';
   for (let pass = 0; pass <= free.length; pass++) {
@@ -182,7 +190,14 @@ export function solveLoadFlow(network, options = {}) {
   // Report the physical candidate without claiming convergence. All known
   // voltages call the shared branch evaluation; no second nonlinear solve.
   const state = solvePhasorNetwork(network,{ voltages:new Map(ids.map((id,i)=>[id,V[i]])) });
-  return { converged, reason: converged ? '' : reason, method, passes, limits,
+  // A small residual alone cannot distinguish a high- from low-voltage root.
+  // Heuristic screening threshold, not a grid-code limit or stability certificate.
+  const threshold = 0.8;
+  const warnings = converged ? state.buses.flatMap(({ id, voltage }) => {
+    const vm = c.abs(voltage);
+    return vm < threshold ? [{ code:'LOW_VOLTAGE', id, vm, threshold }] : [];
+  }) : [];
+  return { converged, reason: converged ? '' : reason, method, passes, limits, warnings,
     residual:passes.at(-1).residual,
     buses:state.buses.map(({ referenceInjection, ...x },i)=>({...x,type:b[i].type, specifiedType:network.buses[i].type})),
     branches:state.branches };
