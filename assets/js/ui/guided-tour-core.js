@@ -116,7 +116,7 @@ export function wordCount(text) {
 
 /**
  * Valida a lista de passos. Devolve a lista de problemas (vazia se está tudo certo).
- * Passo: {id, view?, target?, advanceOn?, requires?, before?, doIt?, learnMore?, phone?: {view?, target?}}.
+ * Passo: {id, view?, target?, advanceOn?, requires?, before?, doIt?, extra?, learnMore?, phone?: {view?, target?}}.
  * Os textos ficam no dicionário (`tour.<id>.title|text`); `texts` (opcional) é `{id: {title,text}}` para checar o tamanho.
  */
 export function validateSteps(steps, opts = {}) {
@@ -139,6 +139,7 @@ export function validateSteps(steps, opts = {}) {
     }
     if (s.before !== undefined && typeof s.before !== 'function') errors.push(`${at}: before deve ser função`);
     if (s.doIt !== undefined && typeof s.doIt !== 'function') errors.push(`${at}: doIt deve ser função`);
+    if (s.extra !== undefined && typeof s.extra !== 'function') errors.push(`${at}: extra deve ser função`);
     if (texts) {
       const t = texts[s.id];
       if (!t || !t.title || !t.text) errors.push(`${at}: faltam título/texto`);

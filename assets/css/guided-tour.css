@@ -33,3 +33,9 @@
 .gt-root.gt-phone .gt-actions button,.gt-root.gt-phone .gt-x,.gt-root.gt-phone .gt-skip{min-height:44px;min-width:44px}
 @media(prefers-reduced-motion:reduce){.gt-halo{transition:none}}
 @media(forced-colors:active){.gt-halo{border-color:Highlight;box-shadow:none}.gt-pop{border-color:CanvasText}.gt-actions .gt-primary{forced-color-adjust:none;background:Highlight;color:HighlightText}}
+.gt-extra{margin-top:8px}
+.gt-paths{border:0;margin:0;padding:0;display:grid;gap:6px}
+.gt-paths label{display:flex;gap:8px;align-items:center}
+.gt-links{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.gt-links button,.gt-links a{border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:6px;padding:6px 12px;font-size:12px}
+.gt-links a{text-decoration:none}
