@@ -1169,6 +1169,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function cancelGesture() {
     clearTimeout(gesture?.timer);
+    dropPreview = null;   // a prévia do arraste (destaque e símbolo do destino) não sobrevive ao cancelamento (Esc, pointercancel, pinça)
     if (gesture?.type === 'artwork-resize' && gesture.started) stack.rollback();
     if (['move', 'wireedit', 'junction'].includes(gesture?.type) && gesture.started && gesture.depth !== undefined) {
       // abort a drag: undo the (single, coalesced) entry
@@ -1486,13 +1487,23 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
             say(regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason: regionMessage(plan.issues[0], langNow())}, langNow()), 'error');
             break;
           }
+          if (plan.status === 'transfer') {
+            // mover e mudar de região são UM passo de desfazer: o movimento (já aplicado durante o arraste) é refeito numa só transação com a associação
+            const prev = regionTools.regions().find((r) => r.members.includes(plan.ids[0]))?.id ?? '', total = {...g.applied};
+            stack.breakCoalescing(); if (stack.undoDepth > g.depth) stack.undo();
+            const done = attempt(() => stack.transaction('mover e associar à região', (s) => {
+              s.moveComponents(regionTools.withMembers(ids), total.x, total.y); s.joinPortsToWires(ids); regionTools.applyDrop(s, plan); regionTools.assertNoNesting(); return true;
+            }));
+            if (done) { detourAttached(ids); setActiveRegion(plan.to); say(regionMessage({code: plan.to ? 'joined' : 'left', component: plan.ids.join(', '), region: plan.to ?? prev}, langNow())); }
+            break;
+          }
           if (ids.length) { attempt(() => stack.joinPortsToWires(ids)); detourAttached(ids); }
           stack.breakCoalescing();
           // uma região não pode acabar dentro de outra: o movimento é desfeito e o motivo aparece (mover também não transfere membros)
           try {
             regionTools.assertNoNesting();
-            if (plan.status === 'transfer') { const prev = regionTools.regions().find((r) => r.members.includes(plan.ids[0]))?.id ?? ''; attempt(() => stack.transaction('associar à região', (s) => regionTools.applyDrop(s, plan))); say(regionMessage({code: plan.to ? 'joined' : 'left', component: plan.ids.join(', '), region: plan.to ?? prev}, langNow())); }
-            else say(plan.status === 'ambiguous' ? regionMessage({code: 'drop-ambiguous'}, langNow()) : t('status.moved'));
+            if (plan.status === 'unchanged' && plan.to) setActiveRegion(plan.to);   // soltar dentro da região é interagir com ela
+            say(plan.status === 'ambiguous' ? regionMessage({code: 'drop-ambiguous'}, langNow()) : t('status.moved'));
           } catch (err) { if (!(err instanceof EditorError)) throw err; stack.undo(); say(err.message); }
         }
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);

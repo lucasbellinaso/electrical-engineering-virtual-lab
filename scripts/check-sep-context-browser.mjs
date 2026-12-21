@@ -58,13 +58,15 @@ try {
   assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="cpl_ac1"]')?.disabled`), false, 'cpl variant that serves the analysis');
   assert.ok((await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').title`)).length > 5, 'reason as title');
   // the member is drawn with the unifilar symbol, the non-member is not
-  assert.equal(await ev(`document.querySelectorAll('[data-unifilar="source"]').length`), 1);
+  assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="source"]').length`), 1);
+  assert.equal(await ev(`!!document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="vsine"] svg [data-unifilar]')`), true, 'miniatura da biblioteca com o símbolo do contexto');
   await shot('sep-6-contexto-regiao');
 
   // 3. clicking on the empty background outside every region restores the conventional context
   await click(600, 460);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
+  assert.equal(await ev(`!!document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="vsine"] svg [data-unifilar]')`), false, 'miniatura convencional fora da região');
   await shot('sep-7-contexto-convencional');
 
   // 4. hovering does not change the context (only a click does)
@@ -81,7 +83,26 @@ try {
     await shot('sep-8-previa-arraste');
     await mouse('mouseReleased', b); await sleep(100); }
   assert.ok((await members('SEP1')).includes('OUT2'), 'dropped inside: member');
+  assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1', 'o contexto ativo passa a ser o do destino');
   assert.equal(await ev(`!!document.querySelector('.eev-drop-ok')`), false, 'preview cleared');
+
+  // 5b. Esc cancels the drag: the preview (highlight and destination symbol) is gone and the component stays where it was
+  await ev(`${T}.stack.addComponent({id:'OUT3',type:'vsine',position:{x:700,y:300}});true`); await sleep(100);
+  const o3 = await comp('OUT3');
+  { const a = await toClient(o3.x + 20, o3.y + 20), b = await toClient(300, 300);
+    await mouse('mouseMoved', a); await mouse('mousePressed', a);
+    for (let i = 1; i <= 8; i++) await mouse('mouseMoved', {x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8});
+    assert.equal(await ev(`!!document.querySelector('.eev-drop-ok')`), true, 'preview before Esc');
+    assert.equal(await ev(`!!document.querySelector('.eev-comp[data-id="OUT3"] [data-unifilar]')`), true, 'o símbolo já é o do destino');
+    await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+    await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+    await sleep(80);
+    assert.equal(await ev(`!!document.querySelector('.eev-drop-ok, .eev-drop-bad')`), false, 'preview cleared by Esc');
+    assert.equal(await ev(`!!document.querySelector('.eev-comp[data-id="OUT3"] [data-unifilar]')`), false, 'símbolo convencional de volta');
+    await mouse('mouseReleased', b); await sleep(100); }
+  const o3b = await comp('OUT3');
+  assert.deepEqual([o3b.x, o3b.y], [o3.x, o3.y], 'Esc: componente no lugar');
+  assert.equal((await members('SEP1')).includes('OUT3'), false);
 
   // 6. an incompatible component is refused: the move is cancelled and the component returns
   const oc = await comp('OUT1');
@@ -101,8 +122,21 @@ try {
     for (let i = 1; i <= 8; i++) await mouse('mouseMoved', {x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8});
     await mouse('mouseReleased', b); await sleep(100); }
   assert.equal((await members('SEP1')).includes('OUT2'), false, 'left the region');
-  await ev(`${T}.stack.undo();true`); await ev(`${T}.stack.undo();true`);
-  assert.ok((await members('SEP1')).includes('OUT2'), 'undo restores the association');
+  assert.equal(await ev(`${T}.view.getActiveRegion()`), null, 'saiu: contexto convencional');
+  await ev(`${T}.stack.undo();true`);   // UM passo desfaz o movimento e a associação
+  assert.ok((await members('SEP1')).includes('OUT2'), 'um undo restaura a associação');
+  const back = await comp('OUT2'); assert.deepEqual([back.x, back.y], [m2.x, m2.y], 'um undo restaura a posição');
+
+  // 7c. multi-terminal symbols inside the region: one lead per side, shaft and signals drawn apart (screenshot for the visual review)
+  await ev(`(()=>{const s=${T}.stack;const m=JSON.parse(${T}.doc.getComponent('SEP1').params.members);
+    const a=s.addComponent({type:'pmsm',position:{x:330,y:70}}), b=s.addComponent({type:'transformer3ph',position:{x:420,y:130}}), c=s.addComponent({type:'cpl_ac1',position:{x:310,y:200}});
+    s.setParam('SEP1','members',JSON.stringify([...m,a,b,c]));return true})()`);
+  await sleep(150);
+  assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="machine"] .fs-uni-shaft').length`), 1);
+  assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="machine"] .fs-uni-signal').length`), 1);
+  assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="transformer"] .fs-uni-lead').length`), 2);
+  assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar] .fs-uni-lead[data-uni-pin]').length > 0`), true);
+  await shot('sep-9-simbolos-unifilares');
 
   // 8. removing the active region clears the context
   await ev(`${T}.stack.removeComponent(['SEP1']);true`); await sleep(100);

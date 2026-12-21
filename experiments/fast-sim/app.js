@@ -14,7 +14,7 @@ import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
-import {sepLibrary, compatibility, SEP_REGION_TYPE} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {sepLibrary, compatibility, contextualSymbol, SEP_REGION_TYPE} from '../../assets/js/editor/regions.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -211,8 +211,9 @@ const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; 
   isPristine: () => !path.length && !doc.state.components.length && !model.netlist && !textDirty});
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
-function previewSvg(name) {
-  const d = registry.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...pv?.params}});
+/** Miniatura do item; `region` (a Região SEP ativa) dá a ela o símbolo do contexto, o mesmo que o componente terá no Canvas. */
+function previewSvg(name, region = null) {
+  const d = registry.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...pv?.params}}, region ? {region} : undefined);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), m = 6;
   svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
   svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false'); svg.append(out.node);
@@ -236,7 +237,7 @@ function addCategory(box, id, title, items) {
     const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name ?? '', 'aria-pressed': String(activeType === name)});
     if (group) p.setAttribute('data-sep-item', '1');
     if (disabled) { p.disabled = true; p.setAttribute('aria-disabled', 'true'); p.title = reason ?? ''; p.classList.add('is-disabled'); }
-    try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
+    try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name, activeRegionObj())); } catch (e) { console.warn('preview', name, e); }
     p.append(el('span', {}, label));
     const tip = special === 'probe' ? tr('palette.probeTip') : tr('tip.' + name);
     if (!disabled && name && tip !== 'tip.' + name) p.title = tip;
@@ -274,6 +275,12 @@ function refreshSepContext() {
     const type = b.dataset.type; if (!type || type === PROBE_ITEM || !registry.hasType(type)) continue;
     const c = type === SEP_REGION_TYPE ? {ok: !region, reason: 'no-nesting'} : compatibility(type, region);
     b.disabled = !c.ok; b.classList.toggle('is-disabled', !c.ok); if (!c.ok) b.title = reasonText(c.reason); else if (b.title === reasonText('analysis-incompatible') || b.title === reasonText('needs-region') || b.title === reasonText('no-nesting')) b.title = tr('tip.' + type) !== 'tip.' + type ? tr('tip.' + type) : '';
+  }
+  // as miniaturas dos itens com símbolo contextual passam a mostrar o símbolo do contexto atual (unifilar dentro de uma região)
+  for (const b of document.querySelectorAll('.ce-pal[data-type]')) {
+    const type = b.dataset.type, svg = b.querySelector('svg');
+    if (!type || type === PROBE_ITEM || !svg || !registry.hasType(type) || contextualSymbol(type, {id: 'probe'}).context !== 'unifilar') continue;
+    try { svg.replaceWith(previewSvg(type, region)); } catch (e) { console.warn('preview', type, e); }
   }
   filterPalette();
 }

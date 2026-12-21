@@ -71,3 +71,37 @@ test('A4 messages exist in pt-BR, en and es with the same placeholders', () => {
   }
   assert.match(regionMessage({code: 'joined', component: 'R1', region: 'SEP1'}, 'es'), /R1.*SEP1/);
 });
+
+// ---- geometria dos símbolos unifilares: terminais elétricos, sinais, eixos mecânicos e térmicos têm traços diferentes ----
+import {getSpec} from '../assets/js/editor/domains/fastsim.js';
+import {unifilarGeometry} from '../assets/js/editor/view/unifilar-symbol.js';
+const geo = (type) => { const d = reg.getType(type), spec = getSpec(type, Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]))); return {spec, g: unifilarGeometry({W: spec.W, H: spec.H, ports: spec.ports})}; };
+const len = (s) => Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y);
+const dist = (p, c) => Math.hypot(p.x - c.x, p.y - c.y);
+
+test('unifilar geometry: the three phases of a machine join into one lead; signals and the shaft are not electrical leads', () => {
+  const {spec, g} = geo('pmsm');
+  const by = (cls) => g.segments.filter((s) => s.cls === cls);
+  assert.equal(by('lead').length, 1, 'uma só ligação para as três fases');
+  assert.equal(by('bus').filter((s) => s.pin).length, 3, 'um toco por fase');
+  assert.equal(by('tick').length, 3, 'três traços = três condutores');
+  assert.equal(by('shaft').length, 1);
+  assert.deepEqual([by('shaft')[0].pin, by('shaft')[0].to], ['shaft', g.center]);
+  const theta = by('signal'); assert.deepEqual(theta.map((s) => s.pin), ['theta']);
+  assert.ok(len(theta[0]) <= 12, 'o sinal é só um toco');
+  assert.ok(dist(theta[0].to, g.center) > g.r, 'o sinal nunca chega ao corpo');
+  // nenhum pino do símbolo some: cada terminal do componente aparece em algum traço
+  for (const q of spec.ports) assert.ok(g.segments.some((s) => s.pin === q.id), q.id);
+});
+test('unifilar geometry: controlled loads keep the control input off the body; a transformer has one lead per side; single terminals go straight in', () => {
+  const ac1 = geo('cpl_ac1').g;
+  assert.deepEqual(ac1.segments.filter((s) => s.cls === 'signal').map((s) => s.pin), ['theta']);
+  assert.equal(ac1.segments.filter((s) => s.cls === 'lead').length, 1);
+  const tr = geo('transformer3ph').g;
+  assert.equal(tr.segments.filter((s) => s.cls === 'lead').length, 2, 'primário e secundário');
+  const dc = geo('cpl_dc').g;
+  assert.deepEqual(dc.segments.map((s) => s.cls), ['lead', 'lead']);
+  const wf = geo('wfsm').g;   // campo no topo: uma ligação vertical própria, sem misturar com as fases
+  assert.equal(wf.segments.filter((s) => s.cls === 'lead').length, 2);
+  assert.ok(wf.segments.every((s) => ![s.from, s.to].some((p) => Number.isNaN(p.x) || Number.isNaN(p.y))));
+});
