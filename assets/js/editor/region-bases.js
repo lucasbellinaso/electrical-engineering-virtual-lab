@@ -1,7 +1,7 @@
 // Bases da Região SEP sobre a rede de uma região (Etapa B2): extrai barras, ligações e transformadores dos componentes-membros e aplica `formZones`
 // (editor/bases.js). Puro: o chamador (editor ou validador EVLM) entrega os componentes com os pinos já ligados a redes. Os diagnósticos têm
 // códigos estáveis e nomeiam as barras por pino (`Comp.pino`), o mesmo nome usado em `anchor`, `bases` e `decisions`.
-import {formZones} from './bases.js?v=1.1.183';
+import {formZones, BASE_TOLERANCE} from './bases.js?v=1.1.183';
 
 /** Elementos de dois terminais em série: ligam duas barras da mesma zona (linhas e impedâncias). Em derivação (um terminal na referência) não ligam nada. */
 export const TIE_TYPES = Object.freeze(['resistor', 'inductor', 'capacitor']);
@@ -11,6 +11,8 @@ export const TRANSFORMER_WINDINGS = Object.freeze([
   {k: 1, phases: ['A', 'B', 'C']}, {k: 2, phases: ['a', 'b', 'c']}, {k: 3, phases: ['t1', 't2', 't3']},
 ]);
 /** Fator tensão de linha / tensão de fase da ligação: Y vale √3, D vale 1 (a tensão de fase do triângulo já é a de linha). */
+/** Pino de neutro -> número do enrolamento. */
+const NEUTRAL_PINS = Object.freeze({N: 1, n: 2, tn: 3});
 export const LINE_FACTOR = Object.freeze({Y: Math.sqrt(3), D: 1});
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
@@ -38,12 +40,28 @@ export function transformerWindings(params = {}) {
  * Sem âncora nem bases manuais declaradas não há o que conferir (`declared: false`), como nos arquivos legados.
  */
 export function analyzeRegionBases(region, comps, {reference = new Set()} = {}) {
-  const base = region.base ?? null, declared = !!(base && (base.anchor || base.points.length));
+  const base = region.base ?? null, declared = !!(base && (base.anchor || base.points.length || base.decisions.length));
   if (!declared) return {declared: false, diagnostics: [], zones: [], pins: new Map()};
   const diagnostics = [], members = new Set(region.members), mine = comps.filter((c) => members.has(c.id));
   const netOf = new Map(), pinsOf = new Map();   // 'Comp.pino' -> rede; rede -> ['Comp.pino']
+  // Neutros do transformador: condutor do enrolamento, não zona de tensão própria. Uma rede de neutro que só tem pinos de neutro (e não é a referência) fica
+  // fora das barras e o pino de neutro vale a barra das fases do seu enrolamento (Y-Y com neutro comum ou flutuante não junta nem separa zonas).
+  const isNeutral = (c, pin) => c.type === 'transformer3ph' && NEUTRAL_PINS[pin] !== undefined;
+  const shuntToRef = (c) => TIE_TYPES.includes(c.type) && TIE_PINS.some((q) => reference.has(c.pins?.[q]));   // resistor de aterramento de neutro etc.
+  const phaseNets = new Set();
+  for (const c of mine) if (!shuntToRef(c)) for (const [pin, net] of Object.entries(c.pins ?? {})) if (!isNeutral(c, pin)) phaseNets.add(net);
+  const neutralNet = new Map();   // rede só de neutro -> rede das fases do enrolamento dono do neutro
+  const neutralOf = new Map();    // 'Comp.pino' do neutro de transformador -> rede das fases do seu enrolamento (vale também com neutro comum)
+  for (const c of mine) for (const [pin, net] of Object.entries(c.pins ?? {})) {
+    if (!isNeutral(c, pin) || reference.has(net) || phaseNets.has(net)) continue;
+    const w = TRANSFORMER_WINDINGS[NEUTRAL_PINS[pin] - 1], own = w?.phases.map((q) => c.pins?.[q]).find((n) => n && !reference.has(n));
+    if (own === undefined) continue;
+    neutralOf.set(`${c.id}.${pin}`, own);
+    if (!neutralNet.has(net)) neutralNet.set(net, own);
+  }
   for (const c of mine) for (const [pin, net] of Object.entries(c.pins ?? {})) {
     const ref = `${c.id}.${pin}`;
+    if (neutralOf.has(ref) || neutralNet.has(net)) { netOf.set(ref, neutralOf.get(ref) ?? neutralNet.get(net)); continue; }
     netOf.set(ref, net);
     if (reference.has(net)) continue;
     if (!pinsOf.has(net)) pinsOf.set(net, []);
@@ -92,7 +110,16 @@ export function analyzeRegionBases(region, comps, {reference = new Set()} = {}) 
   const opts = {Sb: region.Sbase, phases: base.phases, ...(anchor ? {anchor} : {})};
   // decisões: o pino nomeia a zona (a primeira passada dá o mapa barra -> zona)
   const first = formZones(net0, opts), zoneOfNet = new Map(first.zones.flatMap((z) => z.buses.map((b) => [b, z.id]))), decisions = {};
-  for (const {pin, Vb} of base.decisions) { const net = busOf(pin, 'decisions'); if (net !== null) decisions[zoneOfNet.get(net)] = Vb; }
+  const decided = new Map();   // zona -> {pin, Vb}; duas decisões diferentes na mesma zona são incompatíveis, qualquer que seja a ordem
+  const clash = new Set();
+  for (const {pin, Vb} of base.decisions) {
+    const net = busOf(pin, 'decisions');
+    if (net === null) continue;
+    const z = zoneOfNet.get(net), cur = decided.get(z);
+    if (!cur) decided.set(z, {pin, Vb});
+    else if (Math.abs(cur.Vb - Vb) > BASE_TOLERANCE * Math.max(cur.Vb, Vb)) { clash.add(z); diagnostics.push(diag('base-incompatible-in-zone', 'error', {buses: [cur.pin, pin].sort(), pins: [cur.pin, pin].sort()})); }
+  }
+  for (const [z, d] of decided) if (!clash.has(z)) decisions[z] = d.Vb;
   const r = Object.keys(decisions).length ? formZones(net0, {...opts, decisions}) : first;
   const zoneLabel = (zid) => label(r.zones.find((z) => z.id === zid)?.buses[0] ?? zid);
   const named = (list) => list.map((b) => label(b));

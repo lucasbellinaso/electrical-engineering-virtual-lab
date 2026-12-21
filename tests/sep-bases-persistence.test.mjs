@@ -125,6 +125,52 @@ test('unknown pins, pins on the reference and a zone without any base are report
   assert.deepEqual(run(iso).diagnostics.map((d) => d.code), ['base-unanchored']);
 });
 
+test('regression: two different decisions in one zone are incompatible, whatever the order', () => {
+  const pts = [{pin: 'L2.p', Vb: 69e3}, {pin: 'T1.a', Vb: 66e3}];   // both pins are in the 69 kV zone
+  for (const decisions of [pts, [...pts].reverse()]) {
+    const r = run(feeder({decisions}));
+    const d = r.diagnostics.find((x) => x.code === 'base-incompatible-in-zone');
+    assert.ok(d && d.severity === 'error', JSON.stringify(r.diagnostics));
+    assert.deepEqual(d.buses, ['L2.p', 'T1.a']);
+  }
+  assert.ok(!run(feeder({decisions: [{pin: 'L2.p', Vb: 69e3}, {pin: 'T1.a', Vb: 69e3}]})).diagnostics.some((x) => x.code === 'base-incompatible-in-zone'));
+});
+
+test('regression: transformer neutrals are conductors of their winding, not zones that need their own base', () => {
+  const withNeutrals = (shared) => {
+    const f = feeder();
+    f.comps = f.comps.map((c) => (c.id === 'T1' ? {...c, pins: {...c.pins, N: 'n1', n: shared ? 'n1' : 'n2'}} : c));
+    return f;
+  };
+  for (const shared of [false, true]) {
+    const r = run(withNeutrals(shared));
+    assert.deepEqual(r.diagnostics, [], JSON.stringify(r.diagnostics));
+    assert.equal(r.zones.length, 3);
+    near(r.pins.get('T1.N').Vb, 230e3); near(r.pins.get('T1.n').Vb, 69e3);   // each neutral takes the base of its own winding
+  }
+  const f = withNeutrals(false); f.comps.push({id: 'RN', type: 'resistor', pins: {p: 'n2', n: 'gnd'}}); f.region = {...f.region, members: [...f.region.members, 'RN']};
+  assert.deepEqual(run(f).diagnostics, []);   // grounding resistor on a neutral
+  const an = {...withNeutrals(false), region: feeder({anchor: 'T1.N'}).region};   // a neutral pin can be the anchor: it is the bus of its winding
+  assert.deepEqual(run(an).diagnostics, []);
+  near(run(an).pins.get('R3.p').Vb, 13.8e3);
+});
+
+test('regression: decisions alone are analyzed (unknown pin and unanchored zones are reported)', () => {
+  const f = feeder({anchor: '', decisions: [{pin: 'X.p', Vb: 69e3}]});
+  assert.equal(f.region.base.decisions.length, 1);
+  const codes = run(f).diagnostics.map((d) => d.code);
+  assert.ok(codes.includes('base-pin-unknown'), codes.join());
+  assert.equal(run(f).declared, true);
+  const ok = run(feeder({anchor: '', decisions: [{pin: 'L2.p', Vb: 69e3}]}));
+  assert.deepEqual(ok.diagnostics, []);
+  near(ok.pins.get('G.p').Vb, 230e3);
+});
+
+test('regression (EVLM): decisions alone reach the validator', () => {
+  assert.deepEqual(issues("base_decisions=['X.p=69e3'], ").map((i) => i.code), ['E122']);
+  assert.deepEqual(issues("base_decisions=['R2.p=69e3'], "), []);
+});
+
 test('without anchor or bases nothing is analyzed: legacy regions are untouched', () => {
   const f = feeder(); f.region = norm({members: f.region.members, Vbase: 230e3}).region;
   assert.equal(f.region.base, undefined);
