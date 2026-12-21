@@ -31,10 +31,27 @@ test('bloco identificado: pino do feixe tem domínio b.e#<conjunto> e as linhas 
   assert.deepEqual(componentPorts(reg, {type: 'mux', params: p}).filter((q) => q.id !== 'y').map((q) => [q.id, q.kind, q.domain]), [['u1', 'electrical', 'electrical'], ['u2', 'electrical', 'electrical'], ['u3', 'electrical', 'electrical']]);
 });
 
-test('conductors inválido, fora da ordem canônica ou de tamanho diferente de n é ignorado (feixe anônimo ou vetor, como antes)', () => {
-  for (const c of ['', 'CBA', 'ABX', 'AAB', 'AB']) assert.equal(aggConductors({n: 3, conductors: c}), null, c);
-  assert.equal(isBundleBlock({n: 3, conductors: 'CBA'}), false);
-  assert.equal(dom('mux', {n: 3, as: 'bundle', conductors: 'AB'}, 'y').domain, 'b.sss');
+test('conductors ausente preserva o comportamento legado (vetor ou feixe anônimo)', () => {
+  assert.equal(aggConductors({n: 3, conductors: ''}), null);
+  assert.equal(aggConductors({n: 3}), null);
+  assert.equal(isBundleBlock({n: 3, conductors: ''}), false);
+  assert.equal(dom('mux', {n: 3, as: 'bundle', conductors: ''}, 'y').domain, 'b.sss');
+  assert.equal(dom('mux', {n: 3, as: 'bundle', lines: 'eee'}, 'y').domain, 'b.eee');
+});
+
+test('conductors inválido ou de tamanho diferente de n é um erro explícito, nunca vira sinal em silêncio', () => {
+  for (const c of ['ACB', 'CBA', 'AAB', 'ABX', 'abc', 'A B']) {
+    assert.throws(() => aggConductors({n: 3, conductors: c}), /conjunto inválido/, c);
+    assert.throws(() => componentPorts(reg, {type: 'mux', params: {n: 3, as: 'bundle', conductors: c}}), /conjunto inválido/, c);
+  }
+  assert.throws(() => aggConductors({n: 3, conductors: 'AB'}), /tem 2 condutores, mas n = 3/);
+  assert.throws(() => aggConductors({n: 2, conductors: 'ABC'}), /tem 3 condutores, mas n = 2/);
+  // carregar o arquivo e editar o parâmetro também recusam
+  for (const c of ['ACB', 'AAB']) assert.throws(() => fromJSON(build([['B', 'mux', 0, 0, {n: 3, as: 'bundle', conductors: c}]]), reg), /conductors|inválido/, c);
+  assert.throws(() => fromJSON(build([['B', 'mux', 0, 0, {n: 3, as: 'bundle', conductors: 'AB'}]]), reg), /tem 2 condutores/);
+  const doc = createDocument({registry: reg, state: fromJSON(build([['B', 'mux', 0, 0, {n: 3, as: 'bundle', conductors: 'ABC'}]]), reg).state}), st = createCommandStack(doc);
+  assert.throws(() => st.setParam('B', 'conductors', 'ACB'));
+  assert.equal(doc.state.components[0].params.conductors, 'ABC');   // o valor anterior permanece
 });
 
 test('compatibilidade: igual liga; ABC×ABCN, ABC×AB e identificado×anônimo são recusados com o motivo', () => {
@@ -108,20 +125,33 @@ test('um Agrupar/Separar sem fios adota o conjunto do feixe identificado ao ser 
   assert.equal(doc.state.wires.length, 2);
 });
 
-test('blocos livres de natureza diferente: o primeiro adapta ao segundo e o resultado nunca é misto', () => {
-  const d = build([['B', 'mux', 0, 0, {n: 3, as: 'bundle', lines: 'eee'}], ['S', 'demux', 300, 0, {n: 3, as: 'bundle', conductors: 'ABC'}]]);
-  const doc = createDocument({registry: reg, state: fromJSON(d, reg).state}), st = createCommandStack(doc), par = (id) => doc.state.components.find((c) => c.id === id).params;
-  st.addWire({from: e('B', 'y'), to: e('S', 'u')});
-  assert.deepEqual([par('B').conductors, par('S').conductors], ['ABC', 'ABC']);
-  assert.equal(dom('mux', par('B'), 'y').domain, dom('demux', par('S'), 'u').domain);
-  // o inverso: um bloco identificado livre adota o feixe anônimo e perde o conjunto
-  const d2 = build([['B', 'mux', 0, 0, {n: 3, as: 'bundle', lines: 'eee'}], ['S', 'demux', 300, 0, {n: 3, as: 'bundle', conductors: 'ABC'}]]);
-  const doc2 = createDocument({registry: reg, state: fromJSON(d2, reg).state}), st2 = createCommandStack(doc2);
-  st2.addWire({from: e('S', 'u'), to: e('B', 'y')});   // S (identificado) vem primeiro e adota o feixe anônimo
-  const p2 = (id) => doc2.state.components.find((c) => c.id === id).params;
-  assert.deepEqual([p2('B').conductors, p2('S').conductors, p2('S').lines], ['', '', 'eee']);
-  assert.equal(dom('mux', p2('B'), 'y').domain, 'b.eee');
-  assert.equal(dom('demux', p2('S'), 'u').domain, 'b.eee');
+test('bloco com conductors explícito preserva a configuração: nunca adota o feixe ligado, em qualquer ordem de ligação', () => {
+  // tabela da revisão: ABC×ABCN, AB×BC, AN×AB (blocos ainda sem fios) permanecem como configurados e a ligação é recusada
+  for (const [x, y] of [['ABC', 'ABCN'], ['ABCN', 'ABC'], ['AB', 'BC'], ['AN', 'AB']]) {
+    for (const flip of [false, true]) {
+      const d = build([['B', 'mux', 0, 0, {n: x.length, as: 'bundle', conductors: x}], ['S', 'demux', 300, 0, {n: y.length, as: 'bundle', conductors: y}]]);
+      const doc = createDocument({registry: reg, state: fromJSON(d, reg).state}), st = createCommandStack(doc), par = (id) => doc.state.components.find((c) => c.id === id).params;
+      const [a, b] = flip ? [e('S', 'u'), e('B', 'y')] : [e('B', 'y'), e('S', 'u')];
+      const r = checkConnection(doc.state, reg, a, b);
+      assert.deepEqual([x, y, r.ok, r.code], [x, y, false, 'bundle-mismatch']);
+      assert.throws(() => st.addWire({from: a, to: b}));
+      assert.deepEqual([par('B').conductors, par('B').n, par('S').conductors, par('S').n], [x, x.length, y, y.length]);
+    }
+  }
+});
+
+test('bloco novo (sem conductors) adota o conjunto do bloco explícito, em qualquer ordem; anônimo explícito não é alterado', () => {
+  for (const flip of [false, true]) {
+    const d = build([['B', 'mux', 0, 0, {n: 3, as: 'bundle', conductors: 'ABC'}], ['S', 'demux', 300, 0]]);
+    const doc = createDocument({registry: reg, state: fromJSON(d, reg).state}), st = createCommandStack(doc), par = (id) => doc.state.components.find((c) => c.id === id).params;
+    st.addWire(flip ? {from: e('S', 'u'), to: e('B', 'y')} : {from: e('B', 'y'), to: e('S', 'u')});
+    assert.deepEqual([par('B').conductors, par('S').conductors, par('S').n, par('S').as], ['ABC', 'ABC', 3, 'bundle']);
+  }
+  // identificado explícito x anônimo já ligado a fios: recusa; nenhum dos dois muda
+  const d = build([['B', 'mux', 0, 0, {n: 3, as: 'bundle', conductors: 'ABC'}], ['S', 'demux', 300, 0, {n: 3, as: 'bundle', lines: 'eee'}], ['R', 'resistor', 600, 0]], [['S.y1', 'R.p']]);
+  const doc = createDocument({registry: reg, state: fromJSON(d, reg).state}), par = (id) => doc.state.components.find((c) => c.id === id).params;
+  assert.equal(checkConnection(doc.state, reg, e('S', 'u'), e('B', 'y')).code, 'bundle-mismatch');
+  assert.deepEqual([par('B').conductors, par('S').conductors, par('S').lines], ['ABC', '', 'eee']);
 });
 
 test('ida e volta JSON preserva conductors', () => {

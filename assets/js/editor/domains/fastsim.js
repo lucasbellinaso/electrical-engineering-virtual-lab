@@ -880,9 +880,19 @@ const AGG_AS = {type: 'enum', options: ['vector', 'bundle'], default: 'vector', 
 const AGG_LINES = {type: 'string', default: '', since: true, hidden: true};
 // Hidden `conductors` (U2, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md 5.2): a canonical conductor set ("ABC", "ABCN", "AB"...). It turns the bundle into an IDENTIFIED one: every
 // line is electrical, the bundle pin's domain is "b.e#<set>" and pin i (u<i>/y<i>) is the i-th conductor in canonical order. Only bundles of the same set connect (by name).
-const AGG_CONDUCTORS = {type: 'string', default: '', since: true, hidden: true};
-/** Canonical conductor set of a join/split (e.g. 'ABC'), or null when the block is not identified (absent, invalid, or not matching `n`). */
-export const aggConductors = (p) => { const c = canonicalSet(String(p.conductors ?? '')); return c.ok && c.set === String(p.conductors) && c.set.length === countOf(p, 'n') ? c.set : null; };
+// An EXPLICIT set is never reinterpreted: an invalid one (ACB, AAB, ABX) is refused when set or loaded, and one whose size differs from `n` raises an explicit error; only the
+// ABSENT parameter ('') keeps the legacy anonymous/vector behaviour. A block with an explicit set never adapts to what it is wired to (adaptToConnection): a mismatch is refused.
+const validConductors = (v) => { if (v === '') return true; const c = canonicalSet(v); return c.ok && c.set === v; };
+const AGG_CONDUCTORS = {type: 'string', default: '', since: true, hidden: true, validate: (v) => typeof v === 'string' && validConductors(v)};
+/** Canonical conductor set of a join/split (e.g. 'ABC'), or null when the block has none (legacy). Throws when a set is present but its size is not `n`. */
+export const aggConductors = (p) => {
+  const t = String(p.conductors ?? '');
+  if (t === '') return null;
+  if (!validConductors(t)) throw new Error(`conductors '${t}': conjunto inválido (use A, B, C e N sem repetir, em ordem canônica, como ABC ou ABCN)`);
+  const n = countOf(p, 'n');
+  if (t.length !== n) throw new Error(`conductors '${t}' tem ${t.length} condutores, mas n = ${n}: ajuste n ou conductors`);
+  return t;
+};
 /** Line codes of a join/split (length n, missing = signal). An identified block is all electrical. */
 export const aggLines = (p) => { const n = countOf(p, 'n'), t = String(p.lines ?? ''), id = aggConductors(p); return Array.from({length: n}, (_, i) => (id ? 'e' : LINE_CODES[t[i]] ? t[i] : 's')); };
 /** True when the block carries a bundle (some physical line, or the person chose `bundle`), false when it makes/extracts a numeric vector. */
@@ -1263,10 +1273,11 @@ function adaptToConnection({component: c, portId, otherPort: q, state}) {
   const n = Number(c.params.n), lines = aggLines(c.params);
   if (portId === bundlePin) {
     if (q.kind !== 'bundle' || state.wires.some((w) => [w.from, w.to].some((e) => e.componentId === c.id))) return null;
+    if (aggConductors(c.params)) return null;   // explicit conductors are preserved: a different bundle is refused by the connection rule, never adopted
     const idb = parseBundleDomain(q.domain);
     if (idb?.identified) return idb.size >= 2 && idb.size <= MAXN && (idb.set !== aggConductors(c.params) || c.params.as !== 'bundle') ? {n: idb.size, conductors: idb.set, lines: '', as: 'bundle'} : null;
     const m = /^b\.([emts]+)$/.exec(q.domain);
-    return m && m[1].length >= 2 && m[1].length <= MAXN && (m[1] !== lines.join('') || m[1].length !== n || c.params.as !== 'bundle' || aggConductors(c.params)) ? {n: m[1].length, lines: m[1], conductors: '', as: 'bundle'} : null;
+    return m && m[1].length >= 2 && m[1].length <= MAXN && (m[1] !== lines.join('') || m[1].length !== n || c.params.as !== 'bundle') ? {n: m[1].length, lines: m[1], as: 'bundle'} : null;
   }
   if (aggConductors(c.params)) return null;   // identified bundle: every line is an electrical conductor, nothing to detect
   const i = Number(portId.slice(1)) - 1;
