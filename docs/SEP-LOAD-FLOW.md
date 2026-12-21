@@ -44,4 +44,4 @@ A [dinâmica RMS clássica](SEP-RMS.md) usa este fluxo para inicializar a rede.
 `node --test tests/sep-phasor.test.mjs tests/sep-load-flow.test.mjs`: soluções analíticas de duas e três barras,
 PQ, PV, limites superior/inferior, ZIP, balanço de potência, ilhas e não convergência.
 Tolerância de verificação 1e-8 pu; critério de resíduos padrão 1e-9.
-Casos IEEE de referência, comparação com software externo e escala maior ainda pendentes.
+Caso de 9 barras do MATPOWER 6.0 conferido contra solução polar independente do SciPy; veja [SEP-REGION-ADAPTER.md](SEP-REGION-ADAPTER.md). Comparação contra o programa MATPOWER e escala maior ainda pendentes.
