@@ -70,3 +70,55 @@ test('ZIP impedance and general mixture converge to analytical known voltages',(
   }
   assert.throws(()=>solveLoadFlow({buses:[slack,{...b,zip:{p:[1,1,0],q}}],branches:[branch]}),/ZIP/);
 });
+
+const rotate = (v,theta)=>z(v.re*Math.cos(theta)-v.im*Math.sin(theta),
+  v.re*Math.sin(theta)+v.im*Math.cos(theta));
+const cxNear=(a,b,t=1e-8)=>{near(a.re,b.re,t);near(a.im,b.im,t);};
+const reviewBranch={id:'L',from:'a',to:'b',z:z(0.01,0.1)};
+const reviewPQ={id:'b',type:'pq',p:-0.5,q:-0.2};
+// With slack V=1, imag(Vb)=imag(z*conj(S))=-0.048. The real
+// part follows r²-r+0.025+0.048²=0; both roots are mathematical solutions.
+const realRoot=sign=>(1+sign*Math.sqrt(1-4*(0.025+0.048**2)))/2;
+for(const method of methods){
+  test(method+': review case preserves high-voltage root under global slack rotation',()=>{
+    const expected=z(realRoot(1),-0.048);
+    for(const theta of [0,Math.PI/4,Math.PI/2,Math.PI,-2*Math.PI/3]){
+      const n={buses:[{...slack,voltage:rotate(z(1),theta)},reviewPQ],branches:[reviewBranch]};
+      const r=solveLoadFlow(n,{method});
+      assert.ok(r.converged,r.reason);
+      cxNear(r.buses[1].voltage,rotate(expected,theta));
+      near(Math.hypot(r.buses[1].voltage.re,r.buses[1].voltage.im),0.973091,1e-6);
+      assert.deepEqual(r.warnings,[]);
+      cxNear(r.buses[1].power,z(-0.5,-0.2));
+    }
+  });
+  test(method+': independent island rotations with PQ ZIP and PV Q limit',()=>{
+    const pqZip={...pq,zip:{p:[0.2,0.3,0.5],q:[0.3,0.2,0.5]}};
+    const pv={id:'d',type:'pv',p:0.5,vm:1.05,qMax:0.1};
+    const n={buses:[slack,pqZip,{id:'c',type:'slack',voltage:z(1)},pv],
+      branches:[branch,{id:'M',from:'c',to:'d',z:z(0,0.2)}]};
+    const ref=solveLoadFlow(n,{method});assert.ok(ref.converged,ref.reason);
+    const angles=[Math.PI,Math.PI,-Math.PI/2,-Math.PI/2];
+    const rotated={...n,buses:n.buses.map((b,i)=>b.type==='slack'?{...b,voltage:rotate(b.voltage,angles[i])}:b)};
+    const r=solveLoadFlow(rotated,{method});assert.ok(r.converged,r.reason);
+    r.buses.forEach((b,i)=>{cxNear(b.voltage,rotate(ref.buses[i].voltage,angles[i]));cxNear(b.power,ref.buses[i].power);});
+    assert.deepEqual(r.limits,ref.limits);
+  });
+  test(method+': explicit PQ low-voltage initial is preserved and diagnosed without rejecting root',()=>{
+    const theta=Math.PI,initial=rotate(z(realRoot(-1),-0.048),theta);
+    const n={buses:[{...slack,voltage:rotate(z(1),theta)},{...reviewPQ,initial}],branches:[reviewBranch]};
+    const r=solveLoadFlow(n,{method});
+    assert.ok(r.converged,r.reason);
+    cxNear(r.buses[1].voltage,initial);
+    assert.equal(r.passes[0].iterations,0);
+    assert.equal(r.warnings.length,1);
+    const w=r.warnings[0];assert.equal(w.code,'LOW_VOLTAGE');assert.equal(w.id,'b');near(w.vm,0.055617,1e-6);near(w.threshold,0.8);
+  });
+  test(method+': explicit PV phasor is used as given, even off specified magnitude',()=>{
+    const n={buses:[{...slack,voltage:z(-1)},{id:'b',type:'pv',p:0,vm:1,initial:z(-0.5)}],
+      branches:[{...reviewBranch,z:z(0,0.2)}]};
+    const r=solveLoadFlow(n,{method});
+    near(r.passes[0].history[0],0.75);
+    assert.ok(r.converged,r.reason);cxNear(r.buses[1].voltage,z(-1));
+  });
+}
