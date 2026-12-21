@@ -8,11 +8,15 @@
  */
 
 /** Tolerância relativa padrão da aproximação linear por partes de P/v (razão entre vértices consecutivos r = 1 + √(8·tol)). */
-export const CPL_TOL = 2e-4;
+export const CPL_TOL = 2e-5;
 /** Fração de Vmax/Imax usada como resistência série R_cv do modo de tensão constante (regulação de Vmax com erro ≤ esta fração de Vmax). */
 export const CPL_RCV_FRACTION = 1e-3;
 /** Alcance da tabela acima da tensão de transição (múltiplos de V_trans); além dele a corrente permanece constante. */
 const REACH = 1e3;
+/** Piso de V_z como fração de V_trans (a região linear da carga nunca tem largura nula, mesmo com Vmin = 0). */
+const VZ_FLOOR = 1e-3;
+/** Alcance mínimo da tabela, em múltiplos de Vmax: potências pequenas (V_trans ≈ 0) continuam P/v até esta tensão. */
+const REACH_VMAX = 1e3;
 
 const fin = (v, name) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`cpl: ${name} inválido`); return v; };
 const pos = (v, name) => { if (!(fin(v, name) > 0)) throw new Error(`cpl: ${name} deve ser > 0`); return v; };
@@ -40,7 +44,7 @@ function table(pairs) {
 export function cplDerived({ P, Imax, Vmax, Vmin = 0 }) {
   const Pa = Math.abs(fin(P, 'P')); pos(Imax, 'Imax'); pos(Vmax, 'Vmax');
   const Vtrans = Pa / Imax, warnings = [];
-  const Vz = Math.min(Math.max(Vmin, 0), Vtrans);
+  const Vz = Math.max(Math.min(Math.max(Vmin, 0), Vtrans), VZ_FLOOR * Vtrans);   // piso relativo: Vmin = 0 não pode colapsar a região linear (vértices coincidentes)
   if (Vmin > Vtrans && Pa > 0) warnings.push('vmin');
   if (Vtrans >= Vmax && Pa > 0) warnings.push('power-unreachable');
   return { Vtrans, Vz, Pmax: Imax * Vmax, warnings };
@@ -71,24 +75,24 @@ export function cplDcCurve({ P, Imax, Vmax, Vmin = 0, vneg = 'block', startup = 
   const { Vtrans, Vz } = d, Rcv = rcv ?? CPL_RCV_FRACTION * Vmax / Imax;
   if (Pa === 0) return { x: Float64Array.of(-1, 0, 1), y: Float64Array.of(0, 0, 0), Vtrans, Vz, Rcv, warnings: d.warnings };
   if (P > 0) {
-    const vhi = REACH * Vtrans, half = loadHalf(Pa, Imax, Vz, Vtrans, tol, vhi);
+    const vhi = Math.max(REACH * Vtrans, REACH_VMAX * Vmax), half = loadHalf(Pa, Imax, Vz, Vtrans, tol, vhi);
     const neg = half.slice(1).reverse().map(([v, i]) => [-v, -i]);
     return { ...table([...neg, ...half]), Vtrans, Vz, Rcv, warnings: d.warnings };
   }
   // gerador: corrente absorvida i ≤ 0 em operação normal; modo CV: parede de inclinação 1/Rcv em Vmax
   const iV = Math.min(Imax, Pa / Vmax), wall = [[Vmax, -iV], [Vmax + Rcv * iV, 0], [Vmax + Rcv * iV + Vmax, 0]];
   const cutoff = (REACH * Math.max(Vmax, Vtrans));
-  if (startup === 'soft') {
-    // odd characteristic of the load of the same power, negated (it does not energize a discharged bus: i(0) = 0)
-    const half = loadHalf(Pa, Imax, Vz, Vtrans, tol, Math.max(Vmax, Vtrans));
-    const upto = half.filter(([v]) => v < Vmax);
-    const pos0 = [...upto.map(([v, i]) => [v, -i]), [Vmax, -iV], ...wall.slice(1)];
-    const neg = upto.slice(1).reverse().map(([v, i]) => [-v, i]);
-    return { ...table([[-cutoff, 0], ...neg, ...pos0]), Vtrans, Vz, Rcv, warnings: d.warnings };
-  }
   const eps = 1e-3 * Math.min(Vmax, Math.max(Vtrans, Vz, 1e-3 * Vmax));   // rampa de bloqueio → condução em v = 0
-  const left = vneg === 'cc' ? [[-cutoff, -Imax]] : [[-cutoff, 0], [-eps, 0]];
-  const pts = [...left, [0, -Imax]];
+  // v < 0: `vneg` decide sempre (também com startup = soft): bloqueia ou conduz −Imax
+  const negSide = (iAt0) => (vneg === 'cc' ? [[-cutoff, -Imax], [-eps, -Imax], [0, iAt0]] : [[-cutoff, 0], [-eps, 0], [0, iAt0]]);
+  if (startup === 'soft') {
+    // v ≥ 0: característica ímpar da carga de mesma potência, com sinal trocado (i(0) = 0: não energiza um barramento descarregado)
+    const half = loadHalf(Pa, Imax, Vz, Vtrans, tol, Math.max(Vmax, Vtrans));
+    const upto = half.filter(([v]) => v > 0 && v < Vmax);
+    const pos0 = [...upto.map(([v, i]) => [v, -i]), [Vmax, -iV], ...wall.slice(1)];
+    return { ...table([...negSide(0), ...pos0]), Vtrans, Vz, Rcv, warnings: d.warnings };
+  }
+  const pts = [...negSide(-Imax)];
   if (Vtrans < Vmax) {
     pts.push([Vtrans, -Imax]);
     for (const v of geometric(Vtrans, Vmax, 1 + Math.sqrt(8 * tol)).slice(1, -1)) pts.push([v, -Pa / v]);
@@ -163,8 +167,9 @@ export function cplDcBank({ Imax, Vmax, Vmin = 0, vneg = 'block', startup = 'cc'
   pos(Imax, 'Imax'); pos(Vmax, 'Vmax');
   const lo = Vmax * 1e-3, hi = Vmax * 100, r = 1.02, g = geometric(lo, hi, r);
   const eps = 1e-3 * Math.min(Vmax, 1e-3 * Vmax), wall = Vmax + CPL_RCV_FRACTION * Vmax;
-  const xs = [...g.map((v) => -v).reverse(), -eps, 0, ...g, Vmax, wall].filter((v, k, a) => k === 0 || v > a[k - 1] + 1e-12).sort((a, b) => a - b);
-  const x = Float64Array.from(new Set(xs)), Pref = 1e-6 * Imax * Vmax, ln = Math.log(CPL_P_BIN);
+  const sorted = [...g.map((v) => -v).reverse(), -eps, 0, ...g, Vmax, wall].sort((a, b) => a - b);   // ordenar ANTES de eliminar repetidos: Vmax e a parede ficam na grade
+  const xs = sorted.filter((v, k, a) => k === 0 || v > a[k - 1] + 1e-12 * Math.max(1, Math.abs(v)));
+  const x = Float64Array.from(xs), Pref = 1e-6 * Imax * Vmax, ln = Math.log(CPL_P_BIN);
   const cache = new Map();
   const powerOfBin = (b) => (b === 0 ? 0 : Math.sign(b) * Pref * CPL_P_BIN ** (Math.abs(b) - 1));
   return {

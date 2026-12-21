@@ -74,7 +74,7 @@
         "example": "48"
       },
       "Vmin": {
-        "text": "Piso de regularización, en voltios, $\\ge 0$: por debajo de él la carga es una resistencia $V_z^2/P$ (evita la singularidad en $v=0$). Si $V_{min}>P/I_{max}$ vale $P/I_{max}$ y el resultado es el mismo que usando esa tensión.",
+        "text": "Piso de regularización, en voltios, $\\ge 0$: por debajo de él la carga es una resistencia $V_z^2/P$ (evita la singularidad en $v=0$). Si $V_{min}>P/I_{max}$ vale $P/I_{max}$ y el resultado es el mismo que usando esa tensión. Con $V_{min}=0$ el piso vale $10^{-3}P/I_{max}$ (la región lineal nunca tiene ancho nulo).",
         "example": "1"
       },
       "vneg": {
@@ -82,12 +82,12 @@
         "example": "block"
       },
       "startup": {
-        "text": "Arranque del generador: *Corriente constante* (predeterminado: energiza un bus descargado) o *Suave* (usa la característica impar de la carga, con $i(0)=0$: no energiza un bus a 0 V, para redes que ya imponen tensión).",
+        "text": "Arranque del generador: *Corriente constante* (predeterminado: energiza un bus descargado) o *Suave* (usa la característica impar de la carga, con $i(0)=0$: no energiza un bus a 0 V, para redes que ya imponen tensión). Precedencia: con $v<0$ siempre vale `vneg` (bloquea o conduce), también con `soft`; el arranque solo decide el comportamiento con $v\\ge 0$.",
         "example": "cc"
       }
     },
     "notes": [
-      "La característica es una tabla lineal por tramos del resistor no lineal de FastSim, con vértices dispuestos para un error relativo máximo de alrededor de $4\\cdot10^{-4}$ en $P/v$. La red resuelve el elemento al final del paso (como los diodos), sin el retardo de un paso de una fuente controlada; la estabilidad numérica del esquema sigue la de la física, y el paso $dt$ debe resolver la resonancia $T_{res}=2\\pi\\sqrt{LC}$ del filtro que alimenta la carga.",
+      "La característica es una tabla lineal por tramos del resistor no lineal de FastSim, con vértices dispuestos para un error relativo máximo de alrededor de $4\\cdot10^{-5}$ en $P/v$. La red resuelve el elemento al final del paso (como los diodos), sin el retardo de un paso de una fuente controlada; la estabilidad numérica del esquema sigue la de la física, y el paso $dt$ debe resolver la resonancia $T_{res}=2\\pi\\sqrt{LC}$ del filtro que alimenta la carga.",
       "La carga de potencia constante tiene resistencia incremental **negativa** en la región de potencia constante: un filtro LC con poco amortiguamiento oscila y diverge (inestabilidad física, no numérica). El límite de corriente frena el crecimiento (la corriente constante es estable). Cuando el colapso de tensión exige cambiar muchos vértices por paso, la simulación se detiene con error de convergencia (FASTSIM_CONVERGENCE) indicando el elemento; reduzca $dt$.",
       "Avisos de configuración (no impiden la simulación): si $P/I_{max}\\ge V_{max}$ en el generador, «La potencia configurada no se alcanzará debido a los límites de corriente y tensión.»; si $V_{min}>P/I_{max}$, el piso efectivo es $P/I_{max}$.",
       "Con el control externo de $P$ las curvas se generan en una malla fija de tensiones (de $10^{-3}V_{max}$ a $100V_{max}$) y la potencia se cuantiza en intervalos de 0,1 %: la rodilla entre corriente constante y potencia constante se aproxima por la malla (error de corriente de pocos por ciento en el vértice). Una potencia constante en `P` usa vértices exactos.",
