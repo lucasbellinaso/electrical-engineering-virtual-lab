@@ -28,6 +28,7 @@
  */
 import { createSimpleCInstance } from './simple-c.js';
 import { isInheritTs } from './inherit-ts.js';
+import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
@@ -2123,20 +2124,6 @@ BLOCKS.sigswitch = {
  * Clarke (abc <-> αβ0) and Park (αβ0 <-> dq0) transforms; abc <-> dq0 is their composition. `scaling`: amplitude invariant (default) or power invariant.
  * `zeroseq` = 'yes' carries the zero-sequence component as the third element. `refaxis`: which axis lies on phase a (α) at theta = 0; `qaxis`: q leads or lags d by 90°.
  */
-const SQRT3 = Math.sqrt(3);
-function clarke(x, out, power) {
-  const [a, b, c] = x, k = power ? Math.sqrt(2 / 3) : 2 / 3;
-  out[0] = k * (a - (b + c) / 2); out[1] = k * (SQRT3 / 2) * (b - c); out[2] = (a + b + c) * (power ? 1 / SQRT3 : 1 / 3);
-}
-function iclarke(al, be, z, y, power) {
-  const k = power ? Math.sqrt(2 / 3) : 1, z0 = power ? z / SQRT3 : z;
-  y[0] = k * al + z0; y[1] = k * (-al / 2 + (SQRT3 / 2) * be) + z0; y[2] = k * (-al / 2 - (SQRT3 / 2) * be) + z0;
-}
-/** Angles of the d and q axes measured from α. */
-function parkAxes(p, th) {
-  const lead = p.qaxis === 'lag' ? -Math.PI / 2 : Math.PI / 2, d = p.refaxis === 'q' ? th - lead : th;
-  return [d, d + lead];
-}
 function clarkePark(from, to) {
   return {
     feedthrough: () => true, sampleTime: () => 0,
@@ -2153,13 +2140,13 @@ function clarkePark(from, to) {
       else if (from === 'ab') { ab[0] = x[0]; ab[1] = x[1]; ab[2] = x.length > 2 ? x[2] : 0; }
       else {
         const [d, q] = parkAxes(p, ins[1][0]);
-        ab[0] = x[0] * Math.cos(d) + x[1] * Math.cos(q); ab[1] = x[0] * Math.sin(d) + x[1] * Math.sin(q); ab[2] = x.length > 2 ? x[2] : 0;
+        dqToAlphaBeta(x[0], x[1], d, q, ab); ab[2] = x.length > 2 ? x[2] : 0;
       }
       // αβ0 -> output
       if (to === 'abc') { iclarke(ab[0], ab[1], ab[2], y, power); return; }
       if (to === 'dq') {
-        const [d, q] = parkAxes(p, ins[1][0]), al = ab[0], be = ab[1];
-        y[0] = al * Math.cos(d) + be * Math.sin(d); y[1] = al * Math.cos(q) + be * Math.sin(q);
+        const [d, q] = parkAxes(p, ins[1][0]);
+        alphaBetaToDq(ab[0], ab[1], d, q, y);
       } else { y[0] = ab[0]; y[1] = ab[1]; }
       if (y.length > 2) y[2] = ab[2];
     },
