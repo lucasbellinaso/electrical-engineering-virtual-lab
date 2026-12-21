@@ -370,6 +370,8 @@ satura, e **ângulo da rede como entrada externa**. Este item só planeja; nada 
 8. **Amplitude da tensão monofásica**: opções (a) estimativa interna usando o ângulo externo, (b) entrada externa compatível com a saída `amp` da PLL, (c) amplitude nominal, se
    tecnicamente conveniente. Sem PLL interna para isso.
 9. **Testes obrigatórios**: quatro quadrantes, inversão dinâmica, passagem por zero e saturação com prioridade P ou Q.
+10. **Formas de referência no CA** (Lucas, 21/12/2026, 2ª mensagem): além de $P$ e $Q$, **P e fator de potência** (constante ou externo, com sentido indutivo/capacitivo), **só P** ($Q=0$) e **só Q** ($P=0$). A existência dessas formas
+    é decisão aprovada; o desenho detalhado da seção 3.4.1 é proposta, com questões abertas na seção 3.14.
 
 ### 3.3 Estado atual do código (lido na `main` em 21/12/2026, `d80bd83`)
 
@@ -405,7 +407,10 @@ Nomes provisórios (decididos na implementação; os ids ficam em inglês, como 
 | `Imax` (A) | todos | $>0$ | **pico por fase** (CA) ou corrente CC |
 | `Vmax` (V) | CC (e AC, ver 3.14) | $>0$ | tensão do modo CV (gerador) |
 | `Vmin` (V) | todos | $>0$ | piso de regularização (seção 3.5) |
-| `priority` | CA | `P` · `Q` | quem é preservado quando $|I|>I_{max}$ |
+| `pqmode` Forma de referência | CA | `pq` · `pf` · `ponly` · `qonly` | seção 3.4.1; padrão `pq` |
+| `FP` | CA, `pqmode = pf` | $0<FP\le1$ | magnitude; o sentido vem de `qdir`; desativado com `extFP` |
+| `extFP` Controle externo de FP | CA, `pqmode = pf` | caixa | cria o pino `FP` à esquerda; desativa `FP` |
+| `priority` | CA | `P` · `Q` (e `FP` em `pf`) | quem é preservado quando $|I|>I_{max}$; seção 3.9 |
 | `ampsrc` | `ac1` | `internal` · `input` · `nominal` | seção 3.8; `input` cria o pino `amp`; `nominal` ativa `Vnom` |
 | `Vnom` (V) | `ac1` | $>0$ | só com `ampsrc = nominal` |
 | `pqform` | `ac3` | `aligned` · `exact` | seção 3.7 |
@@ -415,7 +420,28 @@ já usadas pelas fontes. **Sinais de entrada à esquerda, nesta ordem de cima pa
 (0 = CP, 1 = CC, 2 = CV, 3 = bloqueado) para registro no workspace. Pinos e campos dependentes de propriedades usam o padrão existente (`layout(params)`, `when`); trocar `extP`/`extQ` ou o
 tipo preserva os fios por papel (como `convert` das transformadas de Clarke/Park).
 
-**Combinações de controle externo (CA):** as quatro valem; `extP` e `extQ` são independentes. No CC só existe `extP`.
+**Combinações de controle externo (CA):** na forma `pq` as quatro valem; `extP` e `extQ` são independentes; nas outras formas, ver a seção 3.4.1. No CC só existe `extP`.
+
+#### 3.4.1 Formas de referência no CA (`pqmode`)
+
+Propriedade `pqmode`; só a forma escolhida mostra seus campos e pinos (mesmo padrão `when` e `layout(params)`). Os sentidos `pdir` e `qdir` e a convenção passiva valem em todas as formas.
+
+| `pqmode` | Referências | Campos e caixas visíveis | Pinos de sinal à esquerda (após `theta`/`amp`) | $P$ e $Q$ efetivos |
+|---|---|---|---|---|
+| `pq` (padrão) | $P$ e $Q$ | `P`, `Q`, `extP`, `extQ`, `pdir`, `qdir` | `P` se `extP`; `Q` se `extQ` | $P=\sigma_P P_{ref}$, $Q=\sigma_Q Q_{ref}$ |
+| `pf` | $P$ e fator de potência | `P`, `FP`, `extP`, `extFP`, `pdir`, `qdir` | `P` se `extP`; `FP` se `extFP` | $P=\sigma_P P_{ref}$; $Q=\sigma_Q\,|P|\tan\varphi$, $\tan\varphi=\sqrt{1-FP^2}/FP$ |
+| `ponly` | só $P$ ($Q=0$) | `P`, `extP`, `pdir` (`Q`, `qdir`, `extQ` ocultos) | `P` se `extP` | $Q=0$ |
+| `qonly` | só $Q$ ($P=0$) | `Q`, `extQ`, `qdir` (`P`, `pdir`, `extP` ocultos) | `Q` se `extQ` | $P=0$ |
+
+- **As quatro combinações constante/externo** do `pq` valem como já decidido. Em `pf` as combinações são $P$ const. + $FP$ const., $P$ ext. + $FP$ const., $P$ const. + $FP$ ext., $P$ ext. + $FP$ ext.; em `ponly` e `qonly`, só constante ou externo da única referência.
+  `extQ` e `extFP` **não coexistem** (o campo que define o reativo é um só por forma).
+- **Fator de potência.** $FP$ é magnitude em $(0,1]$ (campo constante) e o **sentido do reativo vem de `qdir`**: *Absorver (Indutivo)* dá $Q>0$, *Fornecer (Capacitivo)* dá $Q<0$, **independente do sinal de $P$**
+  (é a convenção passiva, não a de «adiantado/atrasado» do gerador; a ajuda mostra o desenho). Com $FP$ externo, o sinal da entrada **inverte** o sentido configurado de $Q$, como em $Q_{in}$ (propostas: $|FP_{in}|$ limitado a $[FP_{min},1]$).
+  $Q=\sigma_Q|P|\tan\varphi$ é contínuo em $P=0$ (vai a $Q=0$); $FP=1$ dá $Q=0$; $FP_{min}$ (padrão $0{,}01$, proposta) evita $\tan\varphi\to\infty$. O mesmo $P$ efetivo (com sinal) entra na conta, de modo que inverter $P$ dinamicamente não troca o sentido de $Q$.
+- **Só $P$ e só $Q$** equivalem a $FP=1$ e $P=0$, respectivamente; existem como formas próprias porque escondem campos e pinos inúteis e deixam a prioridade sem efeito (um só eixo a limitar).
+- **Prioridade na saturação por forma:** `pq`: `P` ou `Q` (seção 3.9). `pf`: `P`, `Q` ou **`FP`** (preserva o ângulo da corrente e reduz $P$ e $Q$ proporcionalmente). `ponly`: só $I_d$ (ou $I_p$) satura; `qonly`: só $I_q$; a propriedade `priority` fica oculta.
+- **Sinais registrados** (workspace): $P$ e $Q$ efetivos e $FP$ efetivo (após saturação), para o usuário ver a diferença entre referência e realizado.
+- **Conversão de forma preserva fios por papel**: trocar `pqmode` mantém `theta`/`amp` e os pinos `P`; `Q` e `FP` são papéis diferentes e perdem a ligação se a forma deixar de usá-los (aviso na conversão, como os conversores de tipo existentes).
 
 **Quadrantes (CA), convenção passiva interna:**
 
@@ -556,6 +582,8 @@ $I_{max}$ é o **pico por fase** (CA) ou a corrente CC; no trifásico, com ampli
 
 - **Prioridade P**: $I_d=\operatorname{clip}(I_d^*,\pm I_{max})$; $I_q=\operatorname{clip}\!\big(I_q^*,\pm\sqrt{I_{max}^2-I_d^2}\big)$.
 - **Prioridade Q**: simétrico (q primeiro).
+- **Prioridade FP** (só em `pqmode = pf`): se $|I^*|=\sqrt{I_d^{*2}+I_q^{*2}}>I_{max}$, multiplica $I_d^*$ e $I_q^*$ por $I_{max}/|I^*|$, preservando o ângulo (e, portanto, o fator de potência); $P$ e $Q$ caem juntos.
+- Em `ponly` e `qonly` há um único eixo e a saturação é simples; a propriedade `priority` não se aplica.
 - Contínuo na passagem por zero das referências e na inversão de sinal; em prioridade P com $|I_d^*|\ge I_{max}$, $I_q=0$ (reativo totalmente cortado). Saída `mode` marca CC quando algum eixo satura.
 
 ### 3.10 Integração com o motor e com as transformadas
@@ -601,7 +629,9 @@ documentação na seção de componentes de [FAST-SIM.md](FAST-SIM.md).
 - **Quatro quadrantes** (CA mono e tri), nas duas formulações do trifásico: $P$ e $Q$ medidos (IEEE 1459, categoria «Medidas elétricas») = referências, nos sinais da convenção passiva.
 - **Inversão dinâmica**: $P_{in}$ e $Q_{in}$ externos que mudam de sinal; **passagem por zero** contínua, sem salto de corrente nem de modo espúrio.
 - **Combinações de controle externo**: as quatro (P/Q constante ou externo); campo constante desativado quando a caixa está ligada; pinos criados e removidos mantendo os fios.
-- **Saturação**: prioridade P e prioridade Q, com valores onde $\sqrt{I_d^2+I_q^2}>I_{max}$; conferir $I_d$, $I_q$ contra a fórmula; transição contínua.
+- **Formas de referência**: `pf` com $P$ e $FP$ constantes ou externos nas quatro combinações (medir $FP$, $P$, $Q$ e o sinal de $Q$ nos dois valores de `qdir`); $FP=1$ dá $Q=0$; $P\to0$ contínuo; inversão do sinal de $FP_{in}$; limite em $FP_{min}$;
+  `ponly` mede $Q\approx0$ e `qonly` mede $P\approx0$; troca de `pqmode` mantém fios por papel e avisa quando perde `Q` ou `FP`.
+- **Saturação**: prioridade P e prioridade Q (e FP em `pf`: ângulo da corrente preservado), com valores onde $\sqrt{I_d^2+I_q^2}>I_{max}$; conferir $I_d$, $I_q$ contra a fórmula; transição contínua.
 - **Erro angular** $\delta$: mono $P\cos\delta-Q\sin\delta$ e tri $P-Q\tan\delta$ (alinhada) e exatidão na geral.
 - **CC**: $V_s$, $R_s$, $P$: $v$ de regime é raiz de $v^2-V_sv+R_sP=0$ (ramo estável), sem solução quando $P>V_s^2/4R_s$ (colapso); polaridade negativa, tensão inicial zero, $V_z$ vs $I_{max}$, transição CP↔CC contínua.
 - **CV**: tensão regulada em $V_{max}$ no fim do passo dentro de tolerância; saída para CP/CC por esgotamento de potência/corrente; modo bloqueado com rede impondo $v>V_{max}$; ausência de vibração; estatísticas de cache.
@@ -619,6 +649,11 @@ documentação na seção de componentes de [FAST-SIM.md](FAST-SIM.md).
 6. **Partida da estimativa monofásica (a)**: corrente zero até a janela encher ou usar `Vnom` provisório? **Recomendado: corrente zero.**
 7. **Pino opcional de habilitação** (por exemplo, ligar `locked` da PLL)? **Recomendado: fora da 1ª versão.**
 8. **$R_{cv}$**: valor fixo derivado de $V_{max}/I_{max}$ ou parâmetro? **Recomendado: derivado, com campo avançado.**
+9. **Sentido do reativo no modo `pf`**: seguir `qdir` (absorver/fornecer, **independente do sinal de $P$**) ou a convenção «atrasado/adiantado» da corrente em relação à tensão? **Recomendado: `qdir`**, por ser a mesma convenção do restante do componente.
+10. **Prioridade padrão em `pf`**: `FP` (preserva o ângulo) ou `P`? **Recomendado: `FP`.** Em `pq` o padrão continua `P`.
+11. **$FP_{min}$** (limite inferior do fator de potência externo ou constante): valor padrão $0{,}01$ e campo avançado? **Recomendado: sim.**
+12. **Sinal negativo em $FP_{in}$** inverte o sentido configurado do reativo (como $Q_{in}$)? **Recomendado: sim.**
+13. **Formas `ponly` e `qonly`** como valores de `pqmode` (recomendado) ou apenas como o caso $Q=0$ / $P=0$ das outras formas, com campos ocultos?
 
 ---
 
