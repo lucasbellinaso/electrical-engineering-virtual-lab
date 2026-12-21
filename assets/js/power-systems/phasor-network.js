@@ -3,7 +3,8 @@
  * are positive INTO the branch from their respective terminal. See docs/SEP-PHASOR.md.
  */
 import * as c from '../core/complex.js';
-import { czeros, csolve } from '../core/cmatrix.js';
+import { czeros } from '../core/cmatrix.js';
+import { requireReferenceIslands, solveFixedVoltages } from './nodal-linear.js';
 
 const zero = () => c.make(0, 0);
 const one = () => c.make(1, 0);
@@ -74,24 +75,10 @@ export function solvePhasorNetwork(network, { voltages, injections = new Map(), 
   for (const key of [...voltages.keys(), ...injections.keys()]) {
     if (!index.has(key)) throw new RangeError('Unknown bus: ' + key);
   }
-  const n = ids.length, V = ids.map(k => voltages.has(k) ? complex(voltages.get(k), 'voltage ' + k) : null);
+  const voltage = ids.map(k => voltages.has(k) ? complex(voltages.get(k), 'voltage ' + k) : null);
   const I = ids.map(k => injections.has(k) ? complex(injections.get(k), 'injection ' + k) : zero());
-  const known = [], free = [], adj = Array.from({ length: n }, () => []);
-  V.forEach((v, i) => (v === null ? free : known).push(i));
-  for (const { f, t } of stamps) { adj[f].push(t); adj[t].push(f); }
-  const reached = new Set(known), queue = known.slice();
-  for (let i = 0; i < queue.length; i++) {
-    for (const j of adj[queue[i]]) if (!reached.has(j)) { reached.add(j); queue.push(j); }
-  }
-  if (reached.size !== n) throw new RangeError('Island without fixed voltage: ' + ids.filter((_, i) => !reached.has(i)).join(', '));
-  if (free.length) {
-    const A = free.map(i => free.map(j => Y[i][j]));
-    const rhs = free.map(i => [known.reduce((r, j) => c.sub(r, c.mul(Y[i][j], V[j])), I[i])]);
-    const x = csolve(A, rhs, solverOptions);
-    free.forEach((i, k) => { V[i] = x[k][0]; });
-  }
-  const netInjection = Y.map(row => row.reduce((sum, y, j) => c.add(sum, c.mul(y, V[j])), zero()));
-  const residual = free.reduce((max, i) => Math.max(max, c.abs(c.sub(netInjection[i], I[i]))), 0);
+  requireReferenceIslands(ids, stamps, ids.flatMap((k,i)=>voltages.has(k)?[i]:[]));
+  const { V, net:netInjection, residual } = solveFixedVoltages(Y, voltage, I, solverOptions);
   const power = (v, i) => c.mul(v, c.conj(i));
   return {
     buses: ids.map((key, i) => ({
