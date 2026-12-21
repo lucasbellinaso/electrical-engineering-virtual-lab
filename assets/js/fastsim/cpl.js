@@ -23,17 +23,23 @@ const pos = (v, name) => { if (!(fin(v, name) > 0)) throw new Error(`cpl: ${name
 
 /** Vértices geométricos de a até b (inclusive), razão ≤ r. */
 function geometric(a, b, r) {
-  const n = Math.max(1, Math.ceil(Math.log(b / a) / Math.log(r))), q = (b / a) ** (1 / n), out = [a];
-  for (let k = 1; k < n; k++) out.push(a * q ** k);
+  const n = Math.max(1, Math.ceil(Math.log(b / a) / Math.log(r))), q = Math.exp(Math.log(b / a) / n), out = [a];
+  let v = a;
+  for (let k = 1; k < n; k++) out.push(v *= q);   // produto acumulado (sem pow por vértice: a geração da tabela é o custo do banco de curvas)
   out.push(b);
   return out;
 }
 
 /** Tabela (x estritamente crescente) a partir de pares; descarta vértices repetidos. */
 function table(pairs) {
-  const x = [], y = [];
-  for (const [vx, vy] of pairs) { if (x.length && !(vx > x[x.length - 1] + 1e-12 * Math.max(1, Math.abs(vx)))) continue; x.push(vx); y.push(vy); }
-  return { x: Float64Array.from(x), y: Float64Array.from(y) };
+  const n = pairs.length, x = new Float64Array(n), y = new Float64Array(n);
+  let m = 0;
+  for (let k = 0; k < n; k++) {
+    const vx = pairs[k][0];
+    if (m && !(vx > x[m - 1] + 1e-12 * (Math.abs(vx) > 1 ? Math.abs(vx) : 1))) continue;
+    x[m] = vx; y[m++] = pairs[k][1];
+  }
+  return { x: x.subarray(0, m), y: y.subarray(0, m) };
 }
 
 /**
@@ -141,49 +147,31 @@ export function cplStability({ Vs, Rs, L, C, P }) {
   };
 }
 
-/** Reamostra a tabela `curve` nos vértices `xs` (crescentes), por varredura de dois ponteiros. */
-function resample(curve, xs) {
-  const { x, y } = curve, n = x.length, out = new Float64Array(xs.length);
-  let k = 0;
-  for (let j = 0; j < xs.length; j++) {
-    const v = xs[j];
-    while (k < n - 2 && v > x[k + 1]) k++;
-    out[j] = y[k] + (y[k + 1] - y[k]) * (v - x[k]) / (x[k + 1] - x[k]);
-  }
-  return out;
-}
-
 /** Largura relativa dos intervalos de quantização da potência de referência externa (0,1 %). */
 export const CPL_P_BIN = 1.001;
 
 /**
- * Banco de curvas para a potência de referência EXTERNA (pino `P`): os vértices x são fixos (grade geométrica de Vmax·1e-3 a Vmax·100, nos dois sentidos,
- * mais 0 e a parede do CV) e a corrente absorvida y depende da potência quantizada em intervalos relativos de 0,1 %. Aproxima os joelhos de CC↔CP pela grade
- * (a tabela de uma potência constante usa vértices exatos: `cplDcCurve`).
- * @param {{Imax:number, Vmax:number, Vmin?:number, vneg?:string, startup?:string, tol?:number}} o
- * @returns {{x:Float64Array, binOf:(P:number)=>number, powerOfBin:(bin:number)=>number, curveOfBin:(bin:number)=>Float64Array, size:()=>number}}
+ * Banco de curvas para a potência de referência EXTERNA (pino `P`): cada intervalo de potência (largura relativa `CPL_P_BIN` = 0,1 %) tem a MESMA tabela
+ * `cplDcCurve` que o modelo de potência constante teria para a potência quantizada `powerOfBin(bin)`: vértices exatos (±Vz, Vtrans, rampa de bloqueio em ±eps,
+ * parede do CV), simétricos em torno de zero nas cargas, sem grade fixa. A tabela tem número de vértices variável; a rede troca a tabela inteira
+ * (`setNrCurve(id, bin, {x, y})`). O erro do controle externo em relação ao modelo constante é, portanto, só a quantização da potência (≤ 0,05 %).
+ * @param {{Imax:number, Vmax:number, Vmin?:number, vneg?:string, startup?:string, tol?:number, maxCurves?:number}} o
+ * @returns {{binOf:(P:number)=>number, powerOfBin:(bin:number)=>number, curveOfBin:(bin:number)=>{x:Float64Array, y:Float64Array}, size:()=>number}}
  */
-export function cplDcBank({ Imax, Vmax, Vmin = 0, vneg = 'block', startup = 'cc', tol = CPL_TOL, maxCurves = 64 }) {
+export function cplDcBank({ Imax, Vmax, Vmin = 0, vneg = 'block', startup = 'cc', tol = CPL_TOL, maxCurves = 256 }) {
   pos(Imax, 'Imax'); pos(Vmax, 'Vmax');
-  const lo = Vmax * 1e-3, hi = Vmax * 100, r = 1.02, g = geometric(lo, hi, r);
-  const eps = 1e-3 * Math.min(Vmax, 1e-3 * Vmax), wall = Vmax + CPL_RCV_FRACTION * Vmax;
-  const sorted = [...g.map((v) => -v).reverse(), -eps, 0, ...g, Vmax, wall].sort((a, b) => a - b);   // ordenar ANTES de eliminar repetidos: Vmax e a parede ficam na grade
-  const xs = sorted.filter((v, k, a) => k === 0 || v > a[k - 1] + 1e-12 * Math.max(1, Math.abs(v)));
-  const x = Float64Array.from(xs), Pref = 1e-6 * Imax * Vmax, ln = Math.log(CPL_P_BIN);
-  const cache = new Map();
+  const Pref = 1e-6 * Imax * Vmax, ln = Math.log(CPL_P_BIN), cache = new Map();
   const powerOfBin = (b) => (b === 0 ? 0 : Math.sign(b) * Pref * CPL_P_BIN ** (Math.abs(b) - 1));
   return {
-    x,
     binOf: (P) => (!Number.isFinite(P) || Math.abs(P) < Pref ? 0 : Math.sign(P) * (1 + Math.round(Math.log(Math.abs(P) / Pref) / ln))),
     powerOfBin,
     curveOfBin(bin) {
       if (cache.has(bin)) { const c = cache.get(bin); cache.delete(bin); cache.set(bin, c); return c; }
-      const P = powerOfBin(bin), iV = Math.min(Imax, Math.abs(P) / Vmax) || Imax;
-      const t = cplDcCurve({ P, Imax, Vmax, Vmin, vneg, startup, tol: Math.max(tol, 1e-3), rcv: CPL_RCV_FRACTION * Vmax / iV });
-      const y = resample(t, x);
-      cache.set(bin, y);
+      const { x, y } = cplDcCurve({ P: powerOfBin(bin), Imax, Vmax, Vmin, vneg, startup, tol });
+      const c = { x, y };
+      cache.set(bin, c);
       if (cache.size > maxCurves) cache.delete(cache.keys().next().value);
-      return y;
+      return c;
     },
     size: () => cache.size,
   };
