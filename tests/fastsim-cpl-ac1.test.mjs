@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runModel } from '../assets/js/fastsim/runner.js';
-import { cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency } from '../assets/js/fastsim/cpl-ac.js';
+import { cplAc1Current, cplAc1Realized, cplAc1Inputs, AmpWindow, effectiveFrequency } from '../assets/js/fastsim/cpl-ac.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { C, makeLoader } from './helpers/harness.mjs';
 
@@ -139,4 +139,133 @@ test('inversão dinâmica por P externo: o sinal inverte o sentido, passagem por
   assert.ok(jump < 2, `salto ${jump}`);
   const w = (t) => powers(S, Math.round(t / DT), Math.round(t / DT) + CYC);
   assert.ok(w(0.0097).P < 0 && w(0.09).P > 0, 'gerador antes e carga depois do zero');
+});
+
+/* ------------------------------ potência instantânea: núcleo analítico ------------------------------ */
+// v = V̂·cosθ, i = Ip·cosθ + Iq·sinθ (Ip = Id* = 2P/V̂; Iq = −Iq,Park = 2Q/V̂) ⇒ p(t) = P + P·cos2θ + Q·sin2θ: oscilação natural de 2f, amplitude S = √(P²+Q²).
+
+const CASES = [[1000, 0], [1000, 500], [1000, -500], [-1000, 500], [0, 1000], [0, 0]];
+test('potência instantânea (núcleo, 50 e 60 Hz): média P, Pmax = P + S, Pmin = P − S, componente de 2f com amplitude S, Id e Iq constantes', () => {
+  const V = 311, N = 4000;
+  for (const f of [50, 60]) for (const [P, Q] of CASES) {
+    const T = 1 / f, S = Math.hypot(P, Q);
+    let mean = 0, pmax = -Infinity, pmin = Infinity, c2 = 0, s2 = 0, c1 = 0, s1 = 0, c3 = 0, s3 = 0, ipRef = null, iqRef = null;
+    for (let k = 0; k < N; k++) {
+      const t = T * k / N, th = 2 * Math.PI * f * t, r = cplAc1Current({ Vhat: V, theta: th, P, Q, Imax: 50, Vmin: 1 }), p = V * Math.cos(th) * r.i;
+      mean += p / N; pmax = Math.max(pmax, p); pmin = Math.min(pmin, p);
+      c2 += 2 * p * Math.cos(2 * th) / N; s2 += 2 * p * Math.sin(2 * th) / N; c1 += 2 * p * Math.cos(th) / N; s1 += 2 * p * Math.sin(th) / N; c3 += 2 * p * Math.cos(3 * th) / N; s3 += 2 * p * Math.sin(3 * th) / N;
+      ipRef ??= r.Ip; iqRef ??= r.Iq;
+      assert.equal(r.Ip, ipRef); assert.equal(r.Iq, iqRef);   // Id, Iq constantes em regime
+    }
+    near(mean, P, 1e-9 * (1 + S), `${f} Hz P=${P} Q=${Q}: média`);
+    near(pmax, P + S, 1e-2 * (1 + S) * 1e-1, 'Pmax'); near(pmin, P - S, 1e-2 * (1 + S) * 1e-1, 'Pmin');
+    near(c2, P, 1e-9 * (1 + S), 'cos 2θ = P'); near(s2, Q, 1e-9 * (1 + S), 'sen 2θ = Q'); near(Math.hypot(c2, s2), S, 1e-9 * (1 + S), 'amplitude em 2f = S');
+    for (const x of [c1, s1, c3, s3]) near(x, 0, 1e-9 * (1 + S), 'sem outros harmônicos');
+    near(2 * ipRef * 0 + 0.5 * V * ipRef, P, 1e-9 * (1 + S), 'Id* = 2P/V̂'); near(0.5 * V * iqRef, Q, 1e-9 * (1 + S), 'Iq (multiplicador do seno) = 2Q/V̂ = −Iq de Park');
+  }
+});
+
+test('Q ≠ 0: a potência instantânea fica negativa em parte do ciclo mesmo com P > 0; com FP unitário também oscila', () => {
+  const V = 311, ps = (P, Q) => Array.from({ length: 360 }, (_, k) => { const th = k * Math.PI / 180; return V * Math.cos(th) * cplAc1Current({ Vhat: V, theta: th, P, Q, Imax: 50, Vmin: 1 }).i; });
+  assert.ok(Math.min(...ps(1000, 500)) < 0, 'P > 0, Q ≠ 0: p < 0 em parte do ciclo');
+  const u = ps(1000, 0); near(Math.min(...u), 0, 1e-6); near(Math.max(...u), 2000, 1e-6);   // FP = 1: oscila entre 0 e 2P
+});
+
+test('equivalência com a convenção de Park: i = Id*·cosθ − Iq*·sinθ com Id* = 2P/V̂ e Iq* = −2Q/V̂', () => {
+  for (const [P, Q] of CASES) for (const th of [0.3, 1.2, 2.9, -2]) {
+    const V = 200, r = cplAc1Current({ Vhat: V, theta: th, P, Q, Imax: 50, Vmin: 1 }), Id = 2 * P / V, Iqp = -2 * Q / V;
+    near(r.i, Id * Math.cos(th) - Iqp * Math.sin(th), 1e-12);
+  }
+});
+
+/* ------------------------------ subtensão contínua ------------------------------ */
+
+test('subtensão: V̂ = 0 dá corrente nula; linear abaixo de Vmin, contínua em Vmin; sem NaN com Vmin = 0; |I| ≤ Imax e S ≤ Slim com a amplitude usada', () => {
+  const a = { P: 5000, Q: 0, Imax: 10, Slim: 1000, Vmin: 10, theta: 0 };
+  assert.equal(cplAc1Current({ ...a, Vhat: 0 }).i, 0);
+  near(cplAc1Current({ ...a, Vhat: 1e-9 }).i, 0, 1e-6);
+  // caso reproduzido na revisão: antes dava i = 10 A com V̂ = 0
+  const lin = { P: 50, Q: 0, Imax: 100, Vmin: 10, theta: 0 };   // sem saturação: Ip = 2·P·V̂/Vef²
+  for (const V of [1, 2.5, 5, 9.99]) near(cplAc1Current({ ...lin, Vhat: V }).i, 2 * 50 * V / 100, 1e-12, `linear em ${V}`);
+  near(cplAc1Current({ ...lin, Vhat: 10 - 1e-9 }).i, cplAc1Current({ ...lin, Vhat: 10 + 1e-9 }).i, 1e-6, 'contínua em Vmin');
+  near(cplAc1Current({ ...lin, Vhat: 10 }).i, 2 * 50 / 10, 1e-12);
+  for (const Vmin of [0, 1e-9, 5]) for (const V of [0, 1e-12, 1e-6, 1, 100]) for (const [P, Q] of CASES) for (const th of [0, 1, 2]) {
+    for (const priority of ['P', 'Q', 'FP']) {
+      const r = cplAc1Current({ Vhat: V, theta: th, P, Q, Imax: 10, Slim: 800, Vmin, priority });
+      assert.ok(Number.isFinite(r.i) && Number.isFinite(r.Ip) && Number.isFinite(r.Iq), `finito (Vmin=${Vmin}, V=${V})`);
+      assert.ok(Math.hypot(r.Ip, r.Iq) <= 10 * (1 + 1e-9) + 1e-12 && 0.5 * V * Math.hypot(r.Ip, r.Iq) <= 800 * (1 + 1e-9) + 1e-12);
+      if (V === 0) assert.equal(r.i, 0);
+    }
+  }
+  // varredura fina em V̂ (0 a 60 V, passo 0,01 V): sem saltos em toda a faixa, nos quatro quadrantes (a raiz da prioridade P tem tangente vertical em |Pl| = Smax: por isso o limite é de 1 A por passo)
+  for (const [P, Q] of [[1000, 500], [1000, -500], [-1000, 500], [-1000, -500]]) {
+    let prev = null;
+    for (let k = 0; k <= 6000; k++) {
+      const V = k * 0.01, r = cplAc1Current({ Vhat: V, theta: 0.7, P, Q, Imax: 10, Slim: 900, Vmin: 20 });
+      if (prev) assert.ok(Math.abs(r.i - prev.i) <= 1, `salto em ${V} V`);
+      prev = r;
+    }
+  }
+});
+
+test('passagem instantânea da tensão por zero não desliga a corrente: em θ = 90° com Q ≠ 0 a corrente vale Iq, com V̂ ≠ 0', () => {
+  const r = cplAc1Current({ Vhat: 311, theta: Math.PI / 2, P: 1000, Q: 500, Imax: 50, Vmin: 1 });
+  near(r.i, 2 * 500 / 311, 1e-12); assert.ok(Math.abs(r.i) > 3);
+});
+
+test('potências pedidas, limitadas e realizadas (monofásico): saturação separa Preq de P; erro angular dá P cosδ − Q senδ', () => {
+  const r = cplAc1Current({ Vhat: 200, theta: 0, P: 3000, Q: 1000, Imax: 8, Slim: 0, Vmin: 1, priority: 'P' });
+  near(r.Preq, 3000, 0); near(r.Qreq, 1000, 0); assert.ok(r.limited && r.P < 3000 + 1e-9);
+  near(Math.hypot(r.P, r.Q), 0.5 * 200 * 8, 1e-9, 'S limitada = V̂·Imax/2');
+  const real0 = cplAc1Realized(r, 200, 0); near(real0.P, r.P, 1e-9); near(real0.Q, r.Q, 1e-9);
+  const d = 0.3, rd = cplAc1Realized(r, 200, d);
+  near(rd.P, r.P * Math.cos(d) - r.Q * Math.sin(d), 1e-9); near(rd.Q, r.Q * Math.cos(d) + r.P * Math.sin(d), 1e-9);
+  const reg = cplAc1Current({ Vhat: 5, theta: 0, P: 100, Q: 0, Imax: 100, Vmin: 10 });
+  assert.ok(reg.regularized && !reg.limited); near(reg.P, 25, 1e-9, 'regularizada (V̂/Vmin)² · P');
+});
+
+/* ------------------------------ estimador: janela independente de dt e custo ------------------------------ */
+
+test('estimador: V̂ correto para dt de 10 µs a 1 ns (a janela de meio ciclo mantém a duração física), memória fixa, erro explícito se dt é grande', () => {
+  for (const dt of [1e-5, 1e-6, 5e-9, 1e-9]) {
+    const w = new AmpWindow(dt, 60), n = Math.round(0.0125 / dt);
+    let v = 0; for (let k = 1; k <= n; k++) { const th = 2 * Math.PI * 60 * k * dt; v = w.push(311 * Math.cos(th), th, 60); }
+    near(v, 311, 0.003 * 311, `dt = ${dt}`); assert.ok(w.ready && w.cap <= 512, 'memória limitada'); assert.ok(!w.truncated);
+  }
+  assert.throws(() => new AmpWindow(5e-3, 60), /não resolve a janela/);
+});
+
+test('estimador com frequência variando continuamente: segue a amplitude com f efetiva e custa O(1) por amostra', () => {
+  const dt = 1e-5, w = new AmpWindow(dt, 60);
+  let th = 0, v = 0, worst = 0;
+  const t0 = performance.now();
+  for (let k = 0; k < 400000; k++) {
+    const f = 60 + 5 * Math.sin(2 * Math.PI * 0.5 * k * dt);
+    th += 2 * Math.PI * f * dt; v = w.push(311 * Math.cos(th), th, f);
+    if (k > 4000) worst = Math.max(worst, Math.abs(v - 311));
+  }
+  assert.ok(worst < 0.01 * 311, `desvio máximo ${worst}`);
+  assert.ok(performance.now() - t0 < 2000, 'custo por amostra limitado');
+});
+
+/* ------------------------------ potência instantânea: simulação completa (50 e 60 Hz) ------------------------------ */
+// Separada do núcleo analítico: aqui valem o atraso de um passo da fonte controlada (erro de fase ω·dt ≈ 0,2°, ≈ 1 % de Q) e a dinâmica do estimador (corrente zero até a janela encher).
+
+test('simulação: potência instantânea p = P + P·cos2θ + Q·sen2θ — média, Pmax/Pmin, componente de 2f e frequência da oscilação, em 50 e 60 Hz', async () => {
+  for (const f of [50, 60]) for (const [P, Q] of [[1000, 0], [1000, 500], [1000, -500], [-1000, 500], [0, 1000], [0, 0]]) {
+    const pdir = P < 0 ? 'gen' : 'load', qdir = Q < 0 ? 'cap' : 'ind';
+    const r = await sim(circuit({ pdir, qdir, pqmode: 'pq', P: Math.abs(P), Q: Math.abs(Q), Imax: 20, Vmin: 10, f }, { fNet: f }), 0.1), S = r.signals;
+    const T = Math.round(1 / f / DT), n = S.VM.length, from = n - 3 * T, S0 = Math.hypot(P, Q), tol = 0.03 * S0 + 2;
+    let mean = 0, pmax = -Infinity, pmin = Infinity, a2 = 0, b2 = 0, crossings = 0, prev = null;
+    for (let k = from; k < n; k++) {
+      const p = S.VM[k] * S.AM[k], th = 2 * Math.PI * f * k * DT;
+      mean += p / (3 * T); pmax = Math.max(pmax, p); pmin = Math.min(pmin, p);
+      a2 += 2 * p * Math.cos(2 * th) / (3 * T); b2 += 2 * p * Math.sin(2 * th) / (3 * T);
+    }
+    for (let k = from; k < n; k++) { const x = S.VM[k] * S.AM[k] - mean; if (prev !== null && prev < 0 !== x < 0) crossings++; prev = x; }
+    near(mean, P, tol, `${f} Hz P=${P} Q=${Q}: média`);
+    near(pmax, P + S0, tol, 'Pmax'); near(pmin, P - S0, tol, 'Pmin');
+    near(Math.hypot(a2, b2), S0, tol, 'amplitude em 2f');
+    if (S0 > 1) near(crossings / 3, 4, 0.5, 'quatro cruzamentos da média por ciclo = oscilação em 2f');
+  }
 });

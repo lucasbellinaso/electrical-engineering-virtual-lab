@@ -74,20 +74,28 @@
   ],
   "equations": [
     {
-      "tex": "i(t)=I_p\\cos\\theta+I_q\\sin\\theta,\\qquad I_p=\\frac{2P}{\\hat V_{ef}},\\quad I_q=\\frac{2Q}{\\hat V_{ef}},\\quad \\hat V_{ef}=\\max(\\hat V,V_{min})",
-      "text": "Convenção passiva: $P>0$ e $Q>0$ absorvem (carga RL é $P>0$, $Q>0$: a corrente atrasa a tensão). Com os sentidos `pdir` e `qdir` os quatro quadrantes são possíveis; os valores digitados são sempre magnitudes não negativas. Com erro de sincronismo $\\delta$: $P_{real}=P\\cos\\delta-Q\\sin\\delta$ e $Q_{real}=Q\\cos\\delta+P\\sin\\delta$."
+      "tex": "i(t)=I_d^{*}\\cos\\theta-I_q^{*}\\sin\\theta=I_p\\cos\\theta+I_q\\sin\\theta,\\qquad I_d^{*}=I_p=\\frac{2P}{\\hat V},\\quad I_q^{*}=-\\frac{2Q}{\\hat V}=-I_q",
+      "text": "Com $v(t)=\\hat V\\cos\\theta$ e a convenção de Park do FastSim (eixo $d$ em $\\theta$, eixo $q$ adiantado de $90^\\circ$), o componente mantém a potência ativa **média** $P$ e a reativa $Q$ por meio das componentes de corrente $I_d^{*}$ e $I_q^{*}$, constantes em regime com amplitude constante e ângulo sincronizado. O multiplicador do seno ($I_q$ na implementação, $i=I_p\\cos\\theta+I_q\\sin\\theta$) tem **sinal oposto** ao $I_q^{*}$ de Park; as duas escritas são equivalentes. Convenção passiva: $P>0$ e $Q>0$ absorvem (carga RL é $P>0$, $Q>0$, corrente atrasada). Não há transformada de Park artificial nem fase fictícia."
     },
     {
-      "tex": "\\hat V=2\\sqrt{\\langle v\\cos\\theta\\rangle^2+\\langle v\\sin\\theta\\rangle^2},\\qquad N=\\operatorname{round}\\!\\Big(\\frac{1}{2f\\,dt}\\Big)",
-      "text": "**`ampsrc = internal`** (padrão): médias de **meio ciclo** (anulam o termo de $2\\omega$), insensíveis ao erro angular $\\delta$. Atraso de até $T/2$ na amplitude; a corrente é **zero até a janela encher**. **`ext`:** pino `amp`. **`nominal`:** $\\hat V=V_{nom}$ — deixa de ser potência constante (comporta-se como corrente constante)."
+      "tex": "p(t)=v\\,i=P+P\\cos2\\theta+Q\\sin2\\theta,\\qquad \\bar p=P,\\quad p_{max}=P+S,\\quad p_{min}=P-S,\\quad S=\\sqrt{P^2+Q^2}",
+      "text": "**Potência instantânea:** a oscilação de $2f$ (120 Hz em 60 Hz, 100 Hz em 50 Hz) é natural no monofásico e **não é eliminada**; sua amplitude é $S=\\sqrt{P^2+Q^2}$. Existe mesmo com fator de potência unitário ($p$ oscila entre $0$ e $2P$) e, com $Q\\ne0$, $p$ fica negativa em parte do ciclo mesmo com $P>0$. Com erro de sincronismo $\\delta$ ($v=\\hat V\\cos(\\theta+\\delta)$): $P_{real}=P\\cos\\delta-Q\\sin\\delta$ e $Q_{real}=Q\\cos\\delta+P\\sin\\delta$."
+    },
+    {
+      "tex": "\\hat V_{ef}=\\max(\\hat V,V_{min}),\\qquad I_p=\\frac{2P\\,\\hat V}{\\hat V_{ef}^{2}},\\quad I_q=\\frac{2Q\\,\\hat V}{\\hat V_{ef}^{2}}",
+      "text": "**Subtensão (regularização contínua):** acima de $V_{min}$ vale $I=2P/\\hat V$; abaixo, a corrente cai **linearmente** com $\\hat V$ e é **nula** com $\\hat V=0$ (contínua em $V_{min}$; sem divisão por zero com $V_{min}=0$). Só a amplitude nula zera a corrente: a passagem instantânea da senoide por zero **não** desliga a corrente."
+    },
+    {
+      "tex": "\\hat V=\\frac{2}{W}\\sqrt{\\Big(\\int v\\cos\\theta\\,dt\\Big)^2+\\Big(\\int v\\sin\\theta\\,dt\\Big)^2},\\qquad W=\\frac{1}{2f}",
+      "text": "**`ampsrc = internal`** (padrão): integrais sobre uma janela de **meio ciclo** (anulam o termo de $2\\omega$), insensíveis ao erro angular $\\delta$. A duração física $W$ independe de $dt$ e a memória é fixa (integral acumulada em instantes de fronteira, custo constante por amostra, também com $f$ variando); se $dt>W/4$ o componente avisa com um erro explícito. Atraso de até $T/2$ na amplitude; a corrente é **zero até a janela encher**. **`ext`:** pino `amp`. **`nominal`:** $\\hat V=V_{nom}$ — deixa de ser potência constante."
     },
     {
       "tex": "Q=\\sigma_Q\\,|P|\\tan\\varphi,\\qquad \\tan\\varphi=\\frac{\\sqrt{1-FP^2}}{FP}",
       "text": "**Forma `pf`:** $FP$ é magnitude em $(0;1]$ e o sentido do reativo vem de `qdir`, independentemente do sinal de $P$ (convenção passiva, não a de «adiantado/atrasado»). Contínuo em $P=0$; $FP_{min}=0{,}01$. **`ponly`:** $Q=0$. **`qonly`:** $P=0$."
     },
     {
-      "tex": "I_{lim}=\\min\\!\\Big(I_{max},\\frac{2S_{lim}}{\\hat V}\\Big),\\qquad S_{max}=\\min\\!\\big(S_{lim},\\tfrac12\\hat V_{ef}I_{max}\\big)",
-      "text": "**Limites físicos sempre valem**, com qualquer erro angular: saturação no domínio das potências (prioridades P, Q e FP, como no trifásico) e, no fim, $\\sqrt{I_p^2+I_q^2}\\le I_{lim}$ com a magnitude real da tensão, preservando a direção da corrente. A prioridade vale no referencial de $\\theta$."
+      "tex": "I_{lim}=\\min\\!\\Big(I_{max},\\frac{2S_{lim}}{\\hat V}\\Big),\\qquad S_{max}=\\min\\!\\big(S_{lim},\\tfrac12\\hat V I_{max}\\big)",
+      "text": "**Limites físicos sempre valem**, com a amplitude $\\hat V$ usada pelo modelo: saturação no domínio das potências regularizadas (prioridades P, Q e FP, como no trifásico) e, no fim, $\\sqrt{I_p^2+I_q^2}\\le I_{lim}$ preservando a direção da corrente. A prioridade vale no referencial de $\\theta$. Distinguem-se potências **pedidas** ($P$, $Q$), **limitadas** (depois da regularização e da saturação) e **realizadas** (em regime, as limitadas; com erro angular, as fórmulas de $\\delta$)."
     }
   ],
   "variations": {},
@@ -164,6 +172,7 @@
     },
     "notes": [
       "O componente é expandido antes de compilar: um voltímetro entre `a` e `an`, o bloco interno `cpl_ac1_core` e uma fonte de corrente controlada. A corrente responde **um passo depois** (erro de fase $\\omega\\,dt$, como em toda fonte controlada).",
+      "**Potência instantânea × média (didático).** No monofásico $p(t)=v\\,i$ oscila em $2f$ em torno da média $P$: o que se controla é a potência **média** (e a reativa), não $p(t)$. A parte oscilante, de amplitude $\\sqrt{P^2+Q^2}$, é consequência física de uma tensão e uma corrente senoidais de mesma frequência e deve ser absorvida pelo armazenamento do lado CC do conversor. Em um sistema **trifásico equilibrado**, com tensões e correntes senoidais de sequência positiva, as oscilações de potência de cada fase se **cancelam** na soma trifásica, e a potência total é constante.",
       "O ângulo $\\theta$ é sempre externo: o componente não detecta perda de sincronismo (a PLL tem a saída `locked`). Com $\\theta$ defasado de $\\delta$ as potências reais se misturam como na equação acima.",
       "Partida da opção interna: corrente zero até a janela de meio ciclo encher (atraso de cerca de 8,3 ms a 60 Hz). Se $\\theta$ salta ou $f$ está errada, a ondulação residual da amplitude aumenta.",
       "Subtensão: $\\hat V$ pequeno faz $I=2P/\\hat V$ saturar em $I_{max}$ (modo de corrente constante); abaixo de $V_{min}$ a corrente cai linearmente.",

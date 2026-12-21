@@ -89,3 +89,33 @@ test('monofásico sem saturação: Ip = 2P/V̂, Iq = 2Q/V̂ e as prioridades coi
   const [Pl, Ql] = saturatePowers(1000, 500, 800, 'Q');
   assert.ok(Math.abs(s.P - Pl) < 1e-9 && Math.abs(s.Q - Ql) < 1e-9);
 });
+
+test('trifásico: potências pedidas, limitadas e realizadas coerentes com as correntes finais (regularização e saturação), nas duas formulações', () => {
+  const i = new Float64Array(3);
+  for (const pqform of ['aligned', 'exact']) for (const V of [311, 150, 15, 3, 0.5]) for (const [P, Q] of [[3000, 1000], [3000, -1000], [-3000, 1000], [-3000, -1000], [9000, 0]]) for (const d of [0, 20, -35]) {
+    const theta = 0.9, { vab, vbc } = lines(V, theta, d), cfg = { Imax: 10, Slim: 2500, Vmin: 20, pqform, priority: 'P' };
+    const r = cplAc3Currents({ vab, vbc, theta, P, Q, ...cfg }, i);
+    assert.equal(r.Preq, P); assert.equal(r.Qreq, Q);
+    const va = (2 * vab + vbc) / 3, vb = (vbc - vab) / 3, vc = -va - vb;
+    const pr = va * i[0] + vb * i[1] + vc * i[2], qr = ((vb - vc) * i[0] + (vc - va) * i[1] + (va - vb) * i[2]) / Math.sqrt(3);
+    assert.ok(Math.abs(r.Pr - pr) <= 1e-9 * (1 + Math.abs(pr)) && Math.abs(r.Qr - qr) <= 1e-9 * (1 + Math.abs(qr)), `realizadas = potências das correntes (${pqform}, V=${V}, δ=${d}°)`);
+    if (d === 0) { assert.ok(Math.abs(r.Pr - r.P) <= 1e-6 * (1 + Math.abs(r.P)) && Math.abs(r.Qr - r.Q) <= 1e-6 * (1 + Math.abs(r.Q)), 'sem erro angular, realizadas = limitadas'); }
+    assert.ok(Math.hypot(r.P, r.Q) <= 2500 * (1 + 1e-9) + 1e-9, 'limitadas ≤ Slim');
+  }
+});
+
+test('trifásico em subtensão: corrente nula com tensão nula, contínua com Vmin > 0 e sem NaN com Vmin = 0 (sem regularização a corrente satura em Imax para qualquer V > 0)', () => {
+  const i = new Float64Array(3);
+  for (const pqform of ['aligned', 'exact']) for (const Vmin of [0, 20]) {
+    let prev = null;
+    for (let k = 0; k <= 3000; k++) {
+      const V = k * 0.02, { vab, vbc } = lines(V, 0.4, 0);
+      cplAc3Currents({ vab, vbc, theta: 0.4, P: 800, Q: 300, Imax: 10, Slim: 0, Vmin, pqform }, i);
+      assert.ok(i.every(Number.isFinite));
+      if (V === 0) assert.ok(i.every((x) => x === 0 || Math.abs(x) < 1e-12), 'tensão nula: corrente nula');
+      const I = peak3(i);
+      if (prev !== null && Vmin > 0) assert.ok(Math.abs(I - prev) <= 0.5, `salto em ${V} V (${pqform}, Vmin=${Vmin})`);
+      prev = I;
+    }
+  }
+});

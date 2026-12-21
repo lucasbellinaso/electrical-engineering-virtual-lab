@@ -61,16 +61,34 @@ export function limitCurrent(a, b, Vhat, Imax, Slim, n) {
 }
 
 /**
+ * Regularização contínua em subtensão e saturação no domínio das potências, COMUNS ao monofásico (n = 1, S = V̂·I/2) e ao trifásico (n = 3, S = 3·V·I/2).
+ * `Vref` é a amplitude usada pelo modelo (monofásico: V̂; trifásico alinhado: v_d⁺ = max(v_d, 0); exato: |v|), `Vef = max(Vref, Vmin)`.
+ * Abaixo de `Vmin` as potências pedidas caem com (Vref/Vef)², o que dá corrente 2·P·Vref/Vef² (linear em Vref, nula com Vref = 0, contínua em Vmin e sem 0/0 com
+ * Vmin = 0). Depois saturam no disco S ≤ min(Slim, k·Vref·Imax), com a MESMA amplitude Vref que gera a corrente: assim |I| ≤ Imax e S ≤ Slim valem pela amplitude usada.
+ * Distingue as potências **pedidas** (P, Q), as **regularizadas** (Preg, Qreg), as **limitadas** (Pl, Ql: depois da saturação) e, em regime e sem erro angular, as
+ * **realizadas** (iguais às limitadas; com erro angular δ ver `cplAc1Realized` e os campos Pr, Qr do trifásico).
+ * @returns {{Pl:number, Ql:number, Preg:number, Qreg:number, Smax:number, saturated:boolean, regularized:boolean}}
+ */
+export function regulatedPowers({ P, Q, Vref, Vmin = 0, Imax, Slim, priority = 'P', n = 1 }) {
+  if (!(Vref > 0) || !Number.isFinite(Vref)) return { Pl: 0, Ql: 0, Preg: 0, Qreg: 0, Smax: 0, saturated: P !== 0 || Q !== 0, regularized: true };
+  const Vef = Math.max(Vref, Vmin), g = (Vref / Vef) ** 2, Preg = P * g, Qreg = Q * g;
+  const SI = (n === 3 ? 1.5 : 0.5) * Vref * Imax, Smax = Slim > 0 ? Math.min(Slim, SI) : SI;
+  const [Pl, Ql] = saturatePowers(Preg, Qreg, Smax, priority);
+  return { Pl, Ql, Preg, Qreg, Smax, saturated: Pl !== Preg || Ql !== Qreg, regularized: g < 1 };
+}
+
+/**
  * Correntes de linha de referência (amplitude invariante) de um carga/gerador trifásico a três fios, a partir das tensões de linha vab e vbc.
  * @param {object} o
  * @param {number} o.vab @param {number} o.vbc @param {number} o.theta ângulo externo (rad), eixo d em θ a partir da fase a
- * @param {number} o.P @param {number} o.Q potências efetivas (passiva) antes da saturação
+ * @param {number} o.P @param {number} o.Q potências efetivas pedidas (passiva) antes da regularização e da saturação
  * @param {number} o.Imax pico por fase (A) @param {number} [o.Slim] VA (omitido/≤0: sem limite) @param {number} [o.Vmin] piso de tensão de pico (V)
  * @param {'aligned'|'exact'} [o.pqform] @param {'P'|'Q'|'FP'} [o.priority]
- * Formulação alinhada: i_d = 2·P/(3·v_d,ef), i_q = −2·Q/(3·v_d,ef) com v_d,ef = max(v_d, Vmin) e v_d ≤ 0 → corrente nula (sem projeção da tensão no eixo d não há
- * como entregar potência; não inverte o sentido). Sempre vale, no fim, o limite físico `limitCurrent` com a magnitude real da tensão.
+ * Formulação alinhada: i_d = 2·P/(3·v_d), i_q = −2·Q/(3·v_d) com a regularização de `regulatedPowers` (Vref = v_d⁺: v_d ≤ 0 → corrente nula, sem inverter o sentido).
+ * Exata: i_dq = 2/(3|v|²)·[[v_d, v_q], [v_q, −v_d]]·(P, Q) (Vref = |v|). Sempre vale, no fim, o limite físico `limitCurrent` com a magnitude real da tensão.
  * @param {Float64Array} out  recebe [ia, ib, ic]
- * @returns {{vd:number, vq:number, Vhat:number, P:number, Q:number, Smax:number, limited:boolean}}  P e Q realizados (após a saturação)
+ * @returns {{vd:number, vq:number, Vhat:number, Preq:number, Qreq:number, P:number, Q:number, Pr:number, Qr:number, Smax:number, limited:boolean}}
+ *   `Preq`, `Qreq` pedidas; `P`, `Q` limitadas (regularização + saturação); `Pr`, `Qr` realizadas pelas correntes finais com a tensão medida (1,5·(vd·id + vq·iq), 1,5·(vq·id − vd·iq))
  */
 export function cplAc3Currents({ vab, vbc, theta, P, Q, Imax, Slim, Vmin = 0, pqform = 'aligned', priority = 'P' }, out) {
   const va = (2 * vab + vbc) / 3, vb = (vbc - vab) / 3, vc = -va - vb;
@@ -79,32 +97,40 @@ export function cplAc3Currents({ vab, vbc, theta, P, Q, Imax, Slim, Vmin = 0, pq
   const [d, q] = parkAxes({ refaxis: 'd', qaxis: 'lead' }, theta);
   alphaBetaToDq(alScratch[0], alScratch[1], d, q, dqScratch);
   const vd = dqScratch[0], vq = dqScratch[1], exact = pqform === 'exact', Vhat = Math.hypot(vd, vq);
-  const v2 = exact ? Math.max(vd * vd + vq * vq, Vmin * Vmin) : 0, Vef = exact ? Math.sqrt(v2) : Math.max(vd, Vmin);
-  const SI = 1.5 * Vef * Imax, Smax = Slim > 0 ? Math.min(Slim, SI) : SI;
-  const [Pl, Ql] = Vef > 0 ? saturatePowers(P, Q, Smax, priority) : [0, 0];
+  const Vref = exact ? Vhat : Math.max(vd, 0), r = regulatedPowers({ P, Q, Vref, Vmin, Imax, Slim, priority, n: 3 });
   let id = 0, iq = 0;
-  if (Vef > 0) {
-    if (exact) { const k = 2 / (3 * v2); id = k * (vd * Pl + vq * Ql); iq = k * (vq * Pl - vd * Ql); }
-    else { const k = 2 * Math.max(vd, 0) / (3 * Vef * Vef); id = k * Pl; iq = -k * Ql; }   // = 2P/(3vd) acima do piso Vmin; linear em vd abaixo dele (zero com tensão nula ou negativa)
+  if (Vref > 0) {
+    if (exact) { const k = 2 / (3 * Vref * Vref); id = k * (vd * r.Pl + vq * r.Ql); iq = k * (vq * r.Pl - vd * r.Ql); }
+    else { id = 2 * r.Pl / (3 * vd); iq = -2 * r.Ql / (3 * vd); }
   }
   const lim = limitCurrent(id, iq, Vhat, Imax, Slim, 3);
   dqToAlphaBeta(lim.a, lim.b, d, q, dqScratch);
   iclarke(dqScratch[0], dqScratch[1], 0, iabc, false);
   out[0] = iabc[0]; out[1] = iabc[1]; out[2] = iabc[2];
-  return { vd, vq, Vhat, P: Pl, Q: Ql, Smax, limited: Pl !== P || Ql !== Q || lim.clipped };
+  return { vd, vq, Vhat, Preq: P, Qreq: Q, P: r.Pl, Q: r.Ql, Pr: 1.5 * (vd * lim.a + vq * lim.b), Qr: 1.5 * (vq * lim.a - vd * lim.b), Smax: r.Smax, limited: r.saturated || lim.clipped };
 }
 
 /**
- * Corrente de referência de um carga/gerador monofásico: i = Ip·cosθ + Iq·sinθ (base {cosθ, sinθ}; Q > 0 indutivo atrasa), Ip = 2·P/V̂ef, Iq = 2·Q/V̂ef,
- * V̂ef = max(V̂, Vmin), saturação no domínio das potências com Smax = min(Slim, V̂ef·Imax/2) e, no fim, o mesmo limite físico `limitCurrent` (n = 1).
+ * Corrente de referência de um carga/gerador monofásico. Com v = V̂·cosθ, a corrente que mantém a potência ativa MÉDIA P e a reativa Q é
+ *   i = Id*·cosθ − Iq*·sinθ,  Id* = 2P/V̂,  Iq* = −2Q/V̂  (convenção de Park do FastSim: eixo d em θ, q adiantado de 90°),
+ * escrita aqui como i = Ip·cosθ + Iq·sinθ com Ip = Id* e Iq = −Iq* = +2Q/V̂ (o multiplicador do seno tem sinal oposto ao Iq de Park). A potência instantânea
+ * é p = P + P·cos2θ + Q·sin2θ: oscilação natural de 2f e amplitude √(P²+Q²) (não é eliminada). Regularização e saturação: `regulatedPowers` (n = 1);
+ * limite físico final `limitCurrent` (n = 1). A passagem instantânea da tensão por zero não desliga a corrente (só V̂ = 0 a zera).
  * @param {{Vhat:number, theta:number, P:number, Q:number, Imax:number, Slim?:number, Vmin?:number, priority?:string}} o  `Vhat` = amplitude de pico da tensão
- * @returns {{i:number, Ip:number, Iq:number, P:number, Q:number, Smax:number, limited:boolean}}
+ * @returns {{i:number, Ip:number, Iq:number, Preq:number, Qreq:number, P:number, Q:number, Smax:number, limited:boolean, regularized:boolean}}  P, Q = limitadas
  */
 export function cplAc1Current({ Vhat, theta, P, Q, Imax, Slim, Vmin = 0, priority = 'P' }) {
-  const Vef = Math.max(Number.isFinite(Vhat) ? Vhat : 0, Vmin), SI = 0.5 * Vef * Imax, Smax = Slim > 0 ? Math.min(Slim, SI) : SI;
-  if (!(Vef > 0)) return { i: 0, Ip: 0, Iq: 0, P: 0, Q: 0, Smax: 0, limited: P !== 0 || Q !== 0 };
-  const [Pl, Ql] = saturatePowers(P, Q, Smax, priority), lim = limitCurrent(2 * Pl / Vef, 2 * Ql / Vef, Vhat, Imax, Slim, 1);
-  return { i: lim.a * Math.cos(theta) + lim.b * Math.sin(theta), Ip: lim.a, Iq: lim.b, P: Pl, Q: Ql, Smax, limited: Pl !== P || Ql !== Q || lim.clipped };
+  const V = Number.isFinite(Vhat) && Vhat > 0 ? Vhat : 0, r = regulatedPowers({ P, Q, Vref: V, Vmin, Imax, Slim, priority, n: 1 });
+  const lim = V > 0 ? limitCurrent(2 * r.Pl / V, 2 * r.Ql / V, V, Imax, Slim, 1) : { a: 0, b: 0, clipped: false };
+  return { i: lim.a * Math.cos(theta) + lim.b * Math.sin(theta), Ip: lim.a, Iq: lim.b, Preq: P, Qreq: Q, P: r.Pl, Q: r.Ql, Smax: r.Smax, limited: r.saturated || lim.clipped, regularized: r.regularized };
+}
+
+/**
+ * Potências MÉDIAS realizadas em regime por um monofásico cuja corrente (Ip, Iq) foi calculada com a amplitude V̂ e que está ligado a uma tensão de amplitude `Vtrue`
+ * com erro angular δ (v = Vtrue·cos(θ+δ)): P = (Vtrue/2)(Ip·cosδ − Iq·sinδ), Q = (Vtrue/2)(Ip·sinδ + Iq·cosδ). Com Vtrue = V̂ e δ = 0 igual às limitadas.
+ */
+export function cplAc1Realized({ Ip, Iq }, Vtrue, delta = 0) {
+  return { P: 0.5 * Vtrue * (Ip * Math.cos(delta) - Iq * Math.sin(delta)), Q: 0.5 * Vtrue * (Ip * Math.sin(delta) + Iq * Math.cos(delta)) };
 }
 
 /** Frequência efetiva da janela do estimador: a lida do pino `f` se for finita e estiver numa faixa plausível (0,2 a 5 vezes a nominal); senão a nominal. */
@@ -113,30 +139,46 @@ export function effectiveFrequency(fNominal, fInput) {
 }
 
 /**
- * Estimador de amplitude de pico da tensão monofásica com θ externo (opção «interna»): V̂ = 2·√(⟨v·cosθ⟩² + ⟨v·sinθ⟩²), médias de MEIO ciclo (N = round(1/(2·f·dt))
- * amostras, que anulam o termo de 2ω). Insensível ao erro angular δ (usa as duas projeções). Até a janela encher, `ready` é falso e V̂ = 0 (corrente zero).
+ * Estimador de amplitude de pico da tensão monofásica com θ externo (opção «interna»): V̂ = (2/W)·√((∫v·cosθ dt)² + (∫v·sinθ dt)²) sobre a janela W = 1/(2f) de MEIO
+ * ciclo (anula o termo de 2ω); insensível ao erro angular δ. A duração física da janela independe de dt: guarda-se a integral acumulada F(t) = ∫v·cosθ, ∫v·sinθ em
+ * instantes de fronteira espaçados de W/`buckets` (memória limitada a `8·buckets` pontos, nunca proporcional a 1/dt) e a janela é F(t) − F(t − W), com interpolação
+ * linear dentro do intervalo. Custo O(1) por amostra, também quando f varia continuamente (o ponteiro de busca só avança). Até a janela encher (`ready` falso) V̂ = 0.
+ * Requer dt ≤ W/4 (senão o estimador não resolve o semiciclo): lança um erro explícito.
  */
 export class AmpWindow {
-  constructor(dt, fNominal, maxN = 1 << 20) {
-    this.dt = dt; this.fNominal = fNominal; this.maxN = maxN;
-    this.cap = Math.min(maxN, Math.max(2, Math.round(1 / (2 * 0.2 * fNominal * dt)) + 2));   // cobre a menor frequência aceita
-    this.c = new Float64Array(this.cap); this.s = new Float64Array(this.cap);
-    this.head = 0; this.count = 0; this.sc = 0; this.ss = 0; this.N = this.windowFor(fNominal); this.Vhat = 0; this.ready = false;
+  constructor(dt, fNominal, buckets = 64) {
+    if (!(dt > 0) || !(fNominal > 0)) throw new Error('AmpWindow: dt e f devem ser > 0');
+    if (dt > 1 / (8 * fNominal)) throw new Error(`o passo dt = ${dt} s não resolve a janela de meio ciclo do estimador de amplitude (f = ${fNominal} Hz): use dt ≤ ${1 / (8 * fNominal)} s`);
+    this.dt = dt; this.M = buckets; this.cap = 8 * buckets;
+    this.T = new Float64Array(this.cap); this.Fc = new Float64Array(this.cap); this.Fs = new Float64Array(this.cap);
+    this.n = 1; this.first = 0;   // pontos guardados: números absolutos first … first+n−1 (ciclo no anel)
+    this.t = 0; this.fc = 0; this.fs = 0; this.nextT = 0; this.lo = 0;
+    this.Vhat = 0; this.ready = false; this.truncated = false;
   }
-  windowFor(f) { return Math.min(this.cap - 1, Math.max(2, Math.round(1 / (2 * f * this.dt)))); }
-  /** Acrescenta a amostra (v, θ) e recalcula V̂; `f` = frequência efetiva (Hz). */
+  /** Acrescenta a amostra (v, θ), que vale para o intervalo (t, t + dt], e recalcula V̂; `f` = frequência efetiva (Hz). */
   push(v, theta, f) {
-    const N = this.windowFor(f), cap = this.cap;
-    this.c[this.head] = v * Math.cos(theta); this.s[this.head] = v * Math.sin(theta);
-    this.head = (this.head + 1) % cap; if (this.count < cap) this.count++;
-    if (N !== this.N) { this.N = N; this.sc = 0; this.ss = 0; const n = Math.min(N, this.count); for (let k = 1; k <= n; k++) { const j = (this.head - k + cap) % cap; this.sc += this.c[j]; this.ss += this.s[j]; } }
-    else {
-      const n = this.count; this.sc += this.c[(this.head - 1 + cap) % cap]; this.ss += this.s[(this.head - 1 + cap) % cap];
-      if (n > N) { const j = (this.head - 1 - N + 2 * cap) % cap; this.sc -= this.c[j]; this.ss -= this.s[j]; }
+    const dt = this.dt, W = 1 / (2 * f);
+    this.t += dt; this.fc += v * Math.cos(theta) * dt; this.fs += v * Math.sin(theta) * dt;
+    if (this.t >= this.nextT - 1e-12 * dt) {   // fronteira: guarda (t, F)
+      const j = (this.first + this.n) % this.cap;
+      this.T[j] = this.t; this.Fc[j] = this.fc; this.Fs[j] = this.fs;
+      if (this.n < this.cap) this.n++; else { this.first = (this.first + 1) % this.cap; if (this.lo > 0) this.lo--; }
+      this.nextT = this.t + W / this.M;
     }
-    this.ready = this.count >= N;
-    const m = Math.min(N, this.count);
-    this.Vhat = this.ready ? 2 * Math.hypot(this.sc / m, this.ss / m) : 0;
+    const tw = this.t - W;
+    this.ready = tw >= 0;
+    if (!this.ready) { this.Vhat = 0; return 0; }
+    // ponteiro lo: maior ponto guardado com T ≤ tw (em índices relativos a `first`)
+    const at = (k) => (this.first + k) % this.cap;
+    if (tw < this.T[at(0)] - 1e-12 * dt) { this.truncated = true; this.lo = 0; }
+    else {
+      this.lo = Math.min(this.lo, this.n - 2);
+      while (this.lo > 0 && this.T[at(this.lo)] > tw) this.lo--;
+      while (this.lo < this.n - 2 && this.T[at(this.lo + 1)] <= tw) this.lo++;
+    }
+    const k0 = at(this.lo), k1 = at(this.lo + 1), span = this.T[k1] - this.T[k0], u = span > 0 ? Math.min(1, Math.max(0, (tw - this.T[k0]) / span)) : 0;
+    const wc = this.fc - (this.Fc[k0] + u * (this.Fc[k1] - this.Fc[k0])), ws = this.fs - (this.Fs[k0] + u * (this.Fs[k1] - this.Fs[k0]));
+    this.Vhat = 2 * Math.hypot(wc, ws) / W;
     return this.Vhat;
   }
 }

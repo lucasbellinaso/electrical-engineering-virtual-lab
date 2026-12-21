@@ -2205,7 +2205,7 @@ BLOCKS.cpl_ac1_core = {
     if (!(f > 0 && Number.isFinite(f))) throw new Error(`fastsim: ${c.id}: f inválido`);
     const Vnom = Number(p.Vnom ?? 311);
     if (ampsrc === 'nominal' && !(Vnom > 0 && Number.isFinite(Vnom))) throw new Error(`fastsim: ${c.id}: Vnom inválido`);
-    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, extF: asOn(p.extF) && ampsrc === 'internal', win: ampsrc === 'internal' ? new AmpWindow(c.dt, f) : null, fEff: f };
+    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, extF: asOn(p.extF) && ampsrc === 'internal', win: ampsrc === 'internal' ? (() => { try { return new AmpWindow(c.dt, f); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); } })() : null, fEff: f };
     return s;
   },
   output: (s, ins, outs) => {
