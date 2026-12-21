@@ -43,8 +43,8 @@ suíte existente**, não reexaminados à mão; o que foi exercitado diretamente 
 
 Entrada `fast-sim` em `data/simulators.json`: título **EEVL FastSim**, versão `beta-2026-12-20`, `status: available`, caminho
 `experiments/fast-sim/index.html`, categoria Eletrônica de Potência, dificuldade avançada, descrição técnica e acessível em pt-BR, en e es, palavras-chave,
-autoria, miniatura `assets/images/fast-sim.svg` (conversor buck com MOSFET, comando PWM, diodo, L, C e R, sem terminais soltos, no padrão visual de
-`buck.svg`), `validation: ["experimental"]`. O pacote offline passou de "integração" para simulador do catálogo (um pacote só, 726 recursos). `noindex` e o
+autoria, miniatura `assets/images/fast-sim.webp` (imagem escolhida pelo autor: painel fotovoltaico, torre de transmissão, PWM com senoide, IGBT com diodo e
+motor; completada com branco para 2:1, a proporção do cartão), `validation: ["experimental"]`. O pacote offline passou de "integração" para simulador do catálogo (um pacote só, 726 recursos). `noindex` e o
 rótulo "(experimental)" da página foram mantidos, como no EEVL Scripts. `ai-connection` continua como integração.
 
 ## 4. Evidências

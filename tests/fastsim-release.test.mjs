@@ -28,12 +28,12 @@ test('catálogo: EEVL FastSim, Beta, disponível, nível de validação experime
   assert.ok(!catalog.some((e) => /spice/i.test(e.id) && e.status === 'available' && /circuit-editor/.test(e.path)), 'o EEVL Spice não é promovido junto');
 });
 
-test('miniatura: SVG no padrão dos outros aplicativos (viewBox 480×230, fundo claro, traço azul-petróleo)', () => {
-  const svg = read(entry.thumbnail);
-  assert.match(svg, /viewBox="0 0 480 230"/);
-  assert.match(svg, /fill="#edf4f8"/);
-  assert.match(svg, /stroke="#17364b" stroke-width="4"/);
-  assert.doesNotMatch(svg, /<script|<image|href=/i);
+test('miniatura: a imagem escolhida pelo autor, em WebP 2:1 (a proporção do cartão), leve e disponível offline na casca do catálogo', () => {
+  assert.equal(entry.thumbnail, 'assets/images/fast-sim.webp');
+  const bytes = readFileSync(new URL(`../${entry.thumbnail}`, import.meta.url));
+  assert.equal(bytes.toString('latin1', 8, 12), 'WEBP');
+  assert.ok(bytes.length < 120 * 1024, `${bytes.length} bytes`);
+  assert.ok(read('service-worker.js').includes(`'${entry.thumbnail}'`));
 });
 
 test('pacote offline: o FastSim é um simulador do catálogo (um só pacote), com Worker, locales, compilador C e exemplos', () => {
