@@ -3,85 +3,24 @@
 // missing target (centred, no halo), resume after reload, phone sheet, and no console errors or CSP violations.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-guided-tour-browser.mjs [--shots=<dir>]
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import {mkdtemp, readFile, realpath, rm, mkdir, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join, resolve, relative, isAbsolute, extname} from 'node:path';
-import {fileURLToPath} from 'node:url';
-import http from 'node:http';
+import {launchPage, sleep} from './lib/browser-page.mjs';
 
-const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
-const mime = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml'};
-const server = http.createServer(async (req, res) => {
-  try {
-    const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    const file = await realpath(resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname)));
-    const rel = relative(root, file);
-    if (rel.startsWith('..') || isAbsolute(rel)) throw Error('outside workspace');
-    res.writeHead(200, {'content-type': (mime[extname(file)] || 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-store'}).end(await readFile(file));
-  } catch { res.writeHead(404).end(); }
-});
-const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
-const port = await listen(server);
-const probe = http.createServer();
-const debugPort = await listen(probe);
-await new Promise((r) => probe.close(r));
-const profile = await mkdtemp(join(tmpdir(), 'eevl-tour-'));
-const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'];
-if (process.env.EEVL_CHROME_NO_SANDBOX === '1') args.unshift('--no-sandbox');
-const chrome = spawn(process.env.CHROME || (process.platform === 'win32' ? 'msedge' : '/usr/bin/google-chrome'), args, {stdio: 'ignore'});
-let chromeError;
-chrome.once('error', (e) => { chromeError = e; });
-const chromeClosed = new Promise((r) => chrome.once('close', r));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const get = async (p) => (await fetch(`http://127.0.0.1:${debugPort}${p}`)).json();
-const runtimeErrors = [];
-async function wait(fn, label) {
-  const end = Date.now() + 15000;
-  while (Date.now() < end) {
-    if (chromeError) throw Error(`Could not start browser: ${chromeError.message}`);
-    try { const v = await fn(); if (v) return v; } catch { /* retry */ }
-    await sleep(50);
-  }
-  throw Error(`${label}: timed out${runtimeErrors.length ? `\n${runtimeErrors.join('\n')}` : ''}`);
-}
-let ws, id = 0;
-const pending = new Map();
-const cdp = (method, params = {}) => new Promise((resolve, reject) => { const i = ++id; pending.set(i, {resolve, reject}); ws.send(JSON.stringify({id: i, method, params})); });
+const page = await launchPage({shots});
+const {ev, wait, size, shot, runtimeErrors} = page;
 try {
-  const page = await wait(() => get('/json/list').then((p) => p.find((x) => x.type === 'page')), 'Chrome page');
-  ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  ws.onmessage = (event) => {
-    const m = JSON.parse(event.data);
-    if (m.method === 'Runtime.exceptionThrown') runtimeErrors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') runtimeErrors.push(m.params.args.map((a) => a.value || a.description || '').join(' '));
-    if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') runtimeErrors.push(m.params.entry.text);
-    if (!m.id) return;
-    const r = pending.get(m.id); pending.delete(m.id);
-    m.error ? r.reject(Error(m.error.message)) : r.resolve(m.result);
-  };
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', {expression, returnByValue: true, awaitPromise: true, userGesture: true});
-    if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable');
-  const size = (width, height, mobile = false) => cdp('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile});
   const goto = async (clear = true) => {
-    await cdp('Page.navigate', {url: `http://127.0.0.1:${port}/tests/browser/guided-tour-demo.html`});
+    await page.navigate('/tests/browser/guided-tour-demo.html');
     await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'demo ready');
     if (clear) await ev(`localStorage.removeItem('eevl-demo-tour');true`);
   };
-  const shot = async (name) => { if (!shots) return; await mkdir(shots, {recursive: true}); await writeFile(join(shots, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot', {format: 'png'})).data, 'base64')); };
   const R = (sel) => `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}})()`;
   const state = () => ev(`(()=>{const q=s=>document.querySelector(s);const p=q('.gt-pop').getBoundingClientRect();const h=q('.gt-halo');
     return {id:__tour.stepId,idx:__tour.index,pop:{l:p.left,t:p.top,r:p.right,b:p.bottom},haloHidden:h.hidden,halo:h.hidden?null:(r=>({l:r.left,t:r.top,r:r.right,b:r.bottom}))(h.getBoundingClientRect()),
     title:q('.gt-title').textContent,count:q('.gt-count').textContent,note:q('.gt-note').textContent,side:q('.gt-pop').dataset.side,
     focus:document.activeElement===q('.gt-pop'),vw:innerWidth,vh:innerHeight}})()`);
   const inside = (s) => s.pop.l >= 0 && s.pop.t >= 0 && s.pop.r <= s.vw + 0.5 && s.pop.b <= s.vh + 0.5;
-  const overlap = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+  const overlap = (a, c) => a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b;
 
   // 1) desktop: halo over the target, popover beside it, clicks pass through, advance on click is optional
   await size(1280, 800);
@@ -127,6 +66,17 @@ try {
   await sleep(300);
   assert.equal(await ev(`document.querySelector('.gt-note').dataset.kind`), 'hidden', 'the slow action did not mark step three done (it only shows its own notice)');
   assert.notEqual(await ev(`document.querySelector('.gt-note').dataset.kind`), 'done');
+  // regression: a «Fazer por mim» that reports no result (false: timeout, error) is not a success
+  await ev(`window.__fail=true;__tour.goTo('two');true`);
+  await wait(() => ev(`__tour.stepId==='two' && document.querySelector('.gt-note').dataset.kind===''`), 'step two fresh again');
+  await ev(`document.querySelector('.gt-doit').click();true`);
+  await wait(() => ev(`document.querySelector('.gt-note').dataset.kind==='failed'`), 'failed action is reported');
+  await ev(`window.__fail=false;true`);
+  // regression: the path the app switched to after opening is the one stored (not the one received at start)
+  await ev(`window.__path='view';document.querySelector('.gt-next').click();true`);
+  await wait(() => ev(`__tour.stepId==='three'`), 'next after the path change');
+  await wait(() => ev(`JSON.parse(localStorage.getItem('eevl-demo-tour')).path==='view'`), 'record keeps the path chosen in the app');
+  await ev(`window.__path=undefined;true`);
   await ev(`__tour.goTo('two');true`);
   await wait(() => ev(`__tour.stepId==='two'`), 'back to two');
   await ev(`document.querySelector('.gt-prev').click();true`);
@@ -204,9 +154,5 @@ try {
   assert.deepEqual(runtimeErrors, [], `no console errors or CSP violations:\n${runtimeErrors.join('\n')}`);
   console.log('PASS  no console errors');
 } finally {
-  try { ws?.close(); } catch { /* ignore */ }
-  chrome.kill();
-  await Promise.race([chromeClosed, sleep(3000)]);
-  server.close();
-  await rm(profile, {recursive: true, force: true}).catch(() => {});
+  await page.close();
 }

@@ -166,6 +166,71 @@
         "lang": "optional \"en\" (default), \"pt-BR\" or \"es\" for messages and check lines"
       },
       "output": "{ok, canSimulate, problems, passed (true: every check passed; false: one failed; null: the model has no checks), checks:[{name, type, signal, line, passed, measured, limit, reason?, text}], t, signals:{name: values at t (a discrete signal held between its samples)}, points:{recorded, returned}, output (post script), stats}. When the model cannot be simulated: ok false with its problems. Timeout 60 s. The same result from the command line: node scripts/evlm.mjs simulate|check model.evlm (repository root, trusted models only)."
+    },
+    {
+      "id": "fastsim.sep.run",
+      "status": "available",
+      "app": "FastSim",
+      "description": "Run an experimental SEP region in a Worker: linear positive/ABC/012, balanced load flow or classical RMS dynamics, based on a common nominal voltage-zone model.",
+      "documentation": "../../docs/SEP-REGION-ADAPTER.md",
+      "example": {
+        "tool": "fastsim.sep.run",
+        "input": {
+          "region": {
+            "id": "two-bus",
+            "mode": "flow",
+            "representation": "positive",
+            "fNom": 60,
+            "Sbase": 100000000,
+            "buses": [
+              {
+                "id": "grid",
+                "Vbase": 13800,
+                "type": "slack",
+                "voltage": {
+                  "value": {
+                    "re": 1,
+                    "im": 0
+                  },
+                  "unit": "pu"
+                }
+              },
+              {
+                "id": "load",
+                "type": "pq",
+                "p": {
+                  "value": -0.475,
+                  "unit": "pu"
+                },
+                "q": {
+                  "value": 0.05,
+                  "unit": "pu"
+                }
+              }
+            ],
+            "branches": [
+              {
+                "id": "line",
+                "kind": "line",
+                "from": "grid",
+                "to": "load",
+                "z": {
+                  "value": {
+                    "re": 0.1,
+                    "im": 0.2
+                  },
+                  "unit": "pu"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "input": {
+        "region": "Region JSON described in docs/SEP-REGION-ADAPTER.md; max 100 positive-sequence/40 three-phase/30 RMS buses, max 200 branches (60 RMS), no files or code.",
+        "options": "Optional engine options; flow maxIter ≤ 2000; RMS machines ≤20, events ≤32, maxSteps ≤500 (default 250). Request ≤250000 characters; Worker timeout 30s."
+      },
+      "output": "metadata containing voltage zones and SI bases; result with bus/branch phasors and powers, or RMS samples. All electrical outputs in canonical pu. Nonconverged flow returns ok:false with candidate and diagnostics. Result ≤4000000 characters. No EMT, graphical region or EVLM compiler."
     }
   ],
   "repository": "lucasbellinaso/electrical-engineering-virtual-lab"

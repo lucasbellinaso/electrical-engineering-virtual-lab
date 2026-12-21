@@ -1,0 +1,41 @@
+evlm 1
+model tour_rc
+  title = text(
+    en='Tutorial: RC circuit step response',
+    pt_BR='Tutorial: resposta ao degrau de um circuito RC',
+    es='Tutorial: respuesta al escalón de un circuito RC',
+  )
+  netlist
+    V1 = vdc(p=n1, n=gnd, V=Vdc)
+    R1 = resistor(p=n1, n=n2, R=R)
+    C1 = capacitor(p=n3, n=gnd, C=C)
+    GND1 = ground(p=gnd)
+    GND2 = ground(p=gnd)
+  end
+  simulation = transient(tStop=0.005, dt=0.00001)
+  layout
+    V1 = place(x=100, y=100, rot=180)
+    R1 = place(x=250, y=60)
+    C1 = place(x=460, y=60)
+    GND1 = place(x=20, y=60, rot=90)
+    GND2 = place(x=540, y=100, rot=270)
+  end
+  wires
+    W1 = wire(V1.n, GND1.p)
+    W2 = wire(C1.n, GND2.p)
+    W3 = wire(V1.p, R1.p)
+  end
+
+  ```evls init
+  Vdc = 5;      % tensão do degrau (V)
+  R = 1e3;      % resistência (ohm)
+  C = 1e-6;     % capacitância (F)
+  fprintf('tau = RC = %g ms\n', 1e3*R*C);
+  ```
+
+  ```evls post
+  figure(1); plot(1000*t, vc); xlabel('t (ms)'); ylabel('v_C (V)'); grid on;
+  k = find(vc >= 0.632*Vdc, 1);
+  fprintf('v_C reaches 63.2%% of Vdc at %.3f ms (RC = %.3f ms)\n', 1e3*t(k), 1e3*R*C);
+  ```
+end
