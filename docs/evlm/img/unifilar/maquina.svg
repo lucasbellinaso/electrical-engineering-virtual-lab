@@ -31,7 +31,7 @@
 <text x="480" y="112" text-anchor="middle" fill="#222" font-size="12">S (ABC)</text>
 <line x1="681" y1="130" x2="820" y2="130" stroke="#1f3a5f" stroke-width="4"/>
 <circle cx="820" cy="130" r="3" fill="#fff" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="820" y="150" text-anchor="middle" fill="#222" font-size="12">eixo (mecânico)</text>
+<text x="840" y="150" text-anchor="end" fill="#222" font-size="12">eixo (mecânico)</text>
 <line x1="645" y1="94" x2="645" y2="60" stroke="#6a3d9a" stroke-width="1.6"/>
 <circle cx="645" cy="60" r="3" fill="#fff" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="700" y="58" text-anchor="middle" fill="#6a3d9a" font-size="12">f, fn (excitação)</text>

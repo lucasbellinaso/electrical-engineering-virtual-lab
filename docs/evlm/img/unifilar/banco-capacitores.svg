@@ -2,21 +2,21 @@
 <rect width="860" height="260" fill="#fff"/>
 <rect x="10" y="10" width="410" height="240" rx="6" fill="#eef3fa" stroke="#9db3d1"/>
 <text x="215.0" y="28" text-anchor="middle" fill="#222" font-size="12" font-weight="700">Convencional: 3 capacitores + ligação explícita</text>
-<line x1="80" y1="50" x2="80" y2="100" stroke="#1f3a5f" stroke-width="1.6"/>
-<line x1="66" y1="100" x2="94" y2="100" stroke="#1f3a5f" stroke-width="2"/><line x1="66" y1="108" x2="94" y2="108" stroke="#1f3a5f" stroke-width="2"/><line x1="80" y1="108" x2="80" y2="150" stroke="#1f3a5f" stroke-width="1.6"/>
-<circle cx="80" cy="50" r="3" fill="#fff" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="80" y="42" text-anchor="middle" fill="#222" font-size="12">A</text>
-<line x1="180" y1="50" x2="180" y2="100" stroke="#1f3a5f" stroke-width="1.6"/>
-<line x1="166" y1="100" x2="194" y2="100" stroke="#1f3a5f" stroke-width="2"/><line x1="166" y1="108" x2="194" y2="108" stroke="#1f3a5f" stroke-width="2"/><line x1="180" y1="108" x2="180" y2="150" stroke="#1f3a5f" stroke-width="1.6"/>
-<circle cx="180" cy="50" r="3" fill="#fff" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="180" y="42" text-anchor="middle" fill="#222" font-size="12">B</text>
-<line x1="280" y1="50" x2="280" y2="100" stroke="#1f3a5f" stroke-width="1.6"/>
-<line x1="266" y1="100" x2="294" y2="100" stroke="#1f3a5f" stroke-width="2"/><line x1="266" y1="108" x2="294" y2="108" stroke="#1f3a5f" stroke-width="2"/><line x1="280" y1="108" x2="280" y2="150" stroke="#1f3a5f" stroke-width="1.6"/>
-<circle cx="280" cy="50" r="3" fill="#fff" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="280" y="42" text-anchor="middle" fill="#222" font-size="12">C</text>
-<line x1="80" y1="150" x2="280" y2="150" stroke="#1f3a5f" stroke-width="1.6"/>
-<line x1="180" y1="150" x2="180" y2="185" stroke="#1f3a5f" stroke-width="1.6"/>
-<text x="180" y="203" text-anchor="middle" fill="#222" font-size="12">N / terra (explícito)</text>
+<line x1="80" y1="70" x2="80" y2="120" stroke="#1f3a5f" stroke-width="1.6"/>
+<line x1="66" y1="120" x2="94" y2="120" stroke="#1f3a5f" stroke-width="2"/><line x1="66" y1="128" x2="94" y2="128" stroke="#1f3a5f" stroke-width="2"/><line x1="80" y1="128" x2="80" y2="170" stroke="#1f3a5f" stroke-width="1.6"/>
+<circle cx="80" cy="70" r="3" fill="#fff" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="80" y="62" text-anchor="middle" fill="#222" font-size="12">A</text>
+<line x1="180" y1="70" x2="180" y2="120" stroke="#1f3a5f" stroke-width="1.6"/>
+<line x1="166" y1="120" x2="194" y2="120" stroke="#1f3a5f" stroke-width="2"/><line x1="166" y1="128" x2="194" y2="128" stroke="#1f3a5f" stroke-width="2"/><line x1="180" y1="128" x2="180" y2="170" stroke="#1f3a5f" stroke-width="1.6"/>
+<circle cx="180" cy="70" r="3" fill="#fff" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="180" y="62" text-anchor="middle" fill="#222" font-size="12">B</text>
+<line x1="280" y1="70" x2="280" y2="120" stroke="#1f3a5f" stroke-width="1.6"/>
+<line x1="266" y1="120" x2="294" y2="120" stroke="#1f3a5f" stroke-width="2"/><line x1="266" y1="128" x2="294" y2="128" stroke="#1f3a5f" stroke-width="2"/><line x1="280" y1="128" x2="280" y2="170" stroke="#1f3a5f" stroke-width="1.6"/>
+<circle cx="280" cy="70" r="3" fill="#fff" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="280" y="62" text-anchor="middle" fill="#222" font-size="12">C</text>
+<line x1="80" y1="170" x2="280" y2="170" stroke="#1f3a5f" stroke-width="1.6"/>
+<line x1="180" y1="170" x2="180" y2="205" stroke="#1f3a5f" stroke-width="1.6"/>
+<text x="180" y="223" text-anchor="middle" fill="#222" font-size="12">N / terra (explícito)</text>
 <rect x="440" y="10" width="410" height="240" rx="6" fill="#eefaf0" stroke="#9db3d1"/>
 <text x="645.0" y="28" text-anchor="middle" fill="#222" font-size="12" font-weight="700">Unifilar: banco trifásico</text>
 <line x1="480" y1="90" x2="600" y2="90" stroke="#1f3a5f" stroke-width="3.6"/>

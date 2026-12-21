@@ -159,7 +159,7 @@ Preserva-se o comportamento de `nextActiveRegion` (fundo, membro, conexão ativa
 
 O perfil de portas precisa chegar a `portsOf(registry, component)`, que hoje só enxerga `component.params` (mecanismo `dynamicPorts`/`layout(params)`). Alternativas:
 
-- **(a) Parâmetro oculto `view`** (`conv` | `uni`, `since`, padrão `conv`), lido por `layout(params)` como já é lido `symbolStyle` do transformador. Não toca `document.js` e é compatível com arquivos antigos (parâmetro ausente = `conv`). Escrito na **mesma operação** que `assignMembers`. **Recomendada.**
+- **(a) Parâmetro oculto `view`** (`conv` | `uni`, `since`, padrão `conv`), lido por `layout(params)` como já é lido `symbolStyle` do transformador. Não toca `document.js` e é compatível com arquivos antigos (parâmetro ausente = `conv`). Escrito na **mesma operação atômica** que `assignMembers`: nenhum caminho de código grava um sem o outro (inserção, arraste, colar, desfazer, refazer, abrir arquivo migrado). Fica oculto no inspetor; o usuário **nunca** o configura à mão no uso normal, e o único sinal visível é o selo de legado (membro em `conv`) com a ação "converter", que passa por `planTransfer`. **Recomendada.**
 - (b) Derivar da pertinência na região, dando a `portsOf` acesso às regiões. Mais fiel ao princípio "a região é a autoridade", mas altera a assinatura usada em todo o editor e no Spice.
 
 Com (a), o risco é divergência entre `view` e `members` (por exemplo, edição manual do arquivo). Mitigação: `validateState` emite diagnóstico (`E1xx`, número provisório) quando `view = uni` fora de região, ou quando um membro de região suporta perfil unifilar mas está em `conv`, **sem corrigir sozinho**. Membros antigos (A3/A4) ficam em `conv`, com selo "converter para unifilar", e o símbolo deixa de desenhar o barramento (Q0).
@@ -346,7 +346,16 @@ Dois círculos sobrepostos por enrolamento duplo (três para triplo, como o dese
 
 ### 9.1 Variantes
 
-`capacitor` ganha a família `phases`: `capacitor` (monofásico, como hoje) e `capacitor3ph` (categoria `variant`, não listada na paleta). O mesmo para `inductor3ph` e `resistor3ph`. **Dentro de uma região**, inserir `capacitor` seleciona por padrão `capacitor3ph` (padrão de contexto declarado em `SEP_COMPAT[id].contextDefault`), com o seletor visível para voltar ao monofásico. A variante é a própria unidade física replicada três vezes: `C` por fase, `rser` e `v0` por fase.
+`capacitor` ganha a família `phases`: `capacitor` (monofásico, como hoje) e `capacitor3ph` (categoria `variant`, não listada na paleta). O mesmo para `inductor3ph` e `resistor3ph`. **Dentro de uma região**, a variante inicial segue a **configuração da região** e o contexto do ponto de inserção (padrão `SEP_COMPAT[id].contextDefault`, função pura de `region.representation` e do destino), sempre com o seletor visível:
+
+| Contexto de inserção | Variante inicial |
+| --- | --- |
+| Região de representação `single` (monofásica) | Monofásico (`capacitor`) |
+| Região trifásica (`abc`, `012` ou `positive`), sobre o fundo ou sobre um fio agrupado `ABC`/`ABCN` | Banco trifásico (`capacitor3ph`) |
+| Sobre fio ou barra agrupados com um só condutor (`A`, `B` ou `C`, ramal monofásico) ou dois (`AB`) | Monofásico, no condutor correspondente |
+| Fora de região | Monofásico, como hoje |
+
+A escolha é feita **na inserção** e mostrada ao usuário; nunca muda depois por conta própria. Trocar a região ou o modo não converte instâncias existentes.
 
 Papel (`role`): **shunt** (um grupo `P` + neutro/terra conforme a ligação) ou **série** (grupos `P` e `N`: três elementos iguais em série com as fases). Série e shunt são parâmetros explícitos, não inferidos.
 
@@ -381,7 +390,7 @@ Ligação **triângulo**: cada capacitância vê `V_L`.
 Q = 3 · ω C_Δ · V_L²                     C_Δ = Q / (3 ω V_L²) = C_Y / 3
 ```
 
-Admitância equivalente por fase em estrela: `Y_eq = jωC_Y = j3ωC_Δ`; por isso um banco Δ e um Y com `C_Y = 3C_Δ` são equivalentes nos terminais **em regime equilibrado**, mas **não** em desequilíbrio ou sob sequência zero (Δ não tem caminho de sequência zero; Yg tem). Esse é o motivo de a ligação ser dado explícito.
+Admitância equivalente por fase em estrela: `Y_eq = jωC_Y = j3ωC_Δ`. Com **capacitâncias simétricas** e `C_Y = 3 C_Δ`, as correntes de linha dependem só das tensões de linha e a equivalência vale em regime senoidal também sob **tensões desequilibradas**, desde que o neutro do Y esteja **isolado** (Y sem caminho de retorno): Y isolado e Δ são equivalentes nos terminais. Já o **Y aterrado (Yg)** oferece caminho de sequência zero e pode se comportar de forma diferente do Δ quando há tensão ou corrente de sequência zero (desequilíbrio com terra, falta fase-terra). O Δ nunca tem esse caminho. Por isso a ligação continua sendo dado explícito: `Y` (neutro isolado) e `Δ` equivalem-se; `Yg` é outra coisa. Ressalva: a equivalência exige as três capacitâncias iguais; com valores diferentes a transformação estrela–triângulo tem outros valores e este plano não a usa.
 
 Com resistência série `Rs` por unidade (Y) e `Qn` definida nos terminais do ramo à tensão `V_f`, `Q_f = Qn/3`, `X = 1/(ωC)`, e `S_f = V_f²/(Rs + jX)`:
 
@@ -391,7 +400,7 @@ X = [ V_f² + √(V_f⁴ − 4 Q_f² Rs²) ] / (2 Q_f)        existência: V_f²
 C = 1/(ωX),     P_perdas/fase = V_f² Rs / (Rs² + X²)
 ```
 
-Em pu (base `Sb`, `Vb = V_L`): `b_pu = ω C_Y Vb²/Sb = Qn/Sb` (Y) e `b_pu = 3 ω C_Δ Vb²/Sb = Qn/Sb` (Δ). Com `C` fixo, `Q(f) = Qn · f/fn`: `Qn` é **dado de placa em `fn`**, não uma restrição à simulação em outra frequência.
+Em pu (base `Sb`, `Vb = V_L`): `b_pu = ω C_Y Vb²/Sb = Qn/Sb` (Y) e `b_pu = 3 ω C_Δ Vb²/Sb = Qn/Sb` (Δ). `Qn` é **dado de placa em `fn`**, não uma restrição à simulação em outra frequência. Com `C` fixo e tensão constante, o **capacitor ideal** (`Rs = 0`) dá `Q(f) = Qn · f/fn`. Com resistência série, a magnitude da potência reativa por ramo é `|Q| = V² ωC / (1 + (ωC Rs)²)` e **não** é proporcional a `f`; a conversão entre `C` e `Qn` com `Rs ≠ 0` usa a equação do segundo grau acima, em `fn`, e a relação com `Rs` nula é só o caso limite.
 
 Exemplo numérico (conferido por fasores, erro relativo < 5·10⁻¹⁶): `Qn = 1,2 Mvar`, `V_L = 13,8 kV`, `60 Hz` → `C_Y = 16,7144 µF`, `C_Δ = 5,5715 µF`, `Qn/Sb = 0,012 pu` com `Sb = 100 MVA`; com `Rs = 0,5 Ω` por unidade, `C = 16,7146 µF` e perda de `1,260 kW` por fase; em 50 Hz, o mesmo `C_Y` dá `1,0 Mvar`.
 
@@ -538,7 +547,7 @@ Além disso: golden test de que **arquivos existentes** (exemplos do FastSim e d
 **Comparação.**
 
 1. **Estrutural:** netlists achatadas isomorfas (canonicalizar nomes de redes); em caso de diferença, reportar a primeira divergência.
-2. **Numérica ponto a ponto:** mesmo vetor de tempos; `max |Δ|` de cada tensão e corrente de fase, com tolerância relativa de **1e-9** da faixa do sinal (o isomorfismo deve dar igualdade exata; a tolerância cobre só a ordem de montagem da matriz). Inclui o transitório de chaveamento, o pico de falta e a componente contínua.
+2. **Numérica ponto a ponto:** mesmo vetor de tempos; `max |Δ|` de cada tensão e corrente de fase, com critério **misto** `|Δ| ≤ max(rtol · F, atol)`, `rtol = 1e-9`, onde `F` é a maior amplitude da mesma grandeza entre as três fases (o isomorfismo deve dar igualdade exata; a tolerância cobre só a ordem de montagem da matriz). A **tolerância absoluta** `atol = 1e-9 · F` é obrigatória para grandezas teoricamente nulas ou muito menores que `F`: corrente de neutro, componente de sequência zero e correntes de fases ausentes, em que a faixa do próprio sinal é ruído numérico e uma tolerância só relativa daria falso negativo. Para essas grandezas o teste também exige o valor absoluto abaixo de `atol` em **ambas** as versões, não só a diferença entre elas. Inclui o transitório de chaveamento, o pico de falta e a componente contínua.
 3. **Sensibilidade (anti falso positivo):** repetir com uma troca B↔C num fio do unifilar e com uma carga ligeiramente alterada; o teste **deve falhar**.
 4. **Desequilíbrio:** comparar também as componentes 0, 1 e 2 (Fortescue) das correntes, para provar que a corrente de sequência zero é a mesma.
 
@@ -607,4 +616,4 @@ B2 (EVLM/IR para bases e zonas) e B3 (interface) não consomem a Etapa U. Dois p
 | R8 | Linha com acoplamento entre fases pede indutâncias mútuas 3×3 | Compor com indutores acoplados existentes; Bergeron fica para depois |
 | R9 | Conectar EMT e fasorial parece possível com grupos | Domínios distintos; E108/E118 mantidos; bloco explícito |
 
-**Decisões que dependem de Lucas** (a recomendação vem primeiro): (1) `view` como parâmetro oculto, e não derivação por região (seção 4.1); (2) variantes `capacitor3ph`/`inductor3ph`/`resistor3ph` em vez de perfil sobre o componente de 2 pinos (seção 9.1); (3) Yg como dado `grounding` interno, com `*n` ainda disponível para impedância de aterramento (seção 8.1); (4) rótulos de fase `A B C` (sem opção `R S T` inicial); (5) inserir a Etapa U antes de C (seção 16.1).
+**Decisões, após a revisão de Lucas.** Aprovados: eliminar duplicados, reutilizar `bundle`, identificar A, B, C e N, uma porta principal por enrolamento, neutro separado e aterramento configurável, variantes `capacitor3ph`/`inductor3ph`/`resistor3ph` e Etapa U antes da C. `view` oculto: aprovado **com a condição** de gravação atômica junto da associação à região e sem configuração manual (seção 4.1). Correções da revisão incorporadas: equivalência Y isolado × Δ (seção 9.3), `|Q|` com resistência série (seção 9.3), variante inicial conforme a região e o ponto de inserção (seção 9.1) e tolerância absoluta nos testes (seção 15.2). Ainda em aberto: rótulos de fase `A B C` sem opção `R S T` inicial.
