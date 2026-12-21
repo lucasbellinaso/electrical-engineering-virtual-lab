@@ -1,6 +1,6 @@
 # Tutorial guiado (motor compartilhado)
 
-Estado: **motor implementado** (PR 1) e **roteiro do FastSim no desktop implementado** (PR 2), ambos do Item 1 de [FASTSIM-PLANO-MELHORIAS.md](FASTSIM-PLANO-MELHORIAS.md). O **celular** também está implementado (PR 3). As traduções en/es (PR 4) ainda não existem: em en/es o texto do tutorial aparece em pt-BR, com um aviso.
+Estado: **motor implementado** (PR 1) e **roteiro do FastSim no desktop implementado** (PR 2), ambos do Item 1 de [FASTSIM-PLANO-MELHORIAS.md](FASTSIM-PLANO-MELHORIAS.md). O **celular** também está implementado (PR 3). As traduções **en e es** também estão implementadas (PR 4): rascunho feito por IA (Claude Haiku), com a conferência automática de variáveis e equações idênticas; **a revisão do autor ainda é necessária** antes de declará-las revisadas (ver [I18N.md](I18N.md)).
 
 O motor destaca uma parte da tela real (halo) e a explica num popover. Ele é de propósito geral: recebe **passos** e um **adaptador** do aplicativo e não importa nenhum aplicativo.
 
@@ -37,7 +37,7 @@ O motor destaca uma parte da tela real (halo) e a explica num popover. Ele é de
 
 ## FastSim: «Comece por aqui»
 
-Arquivos em `experiments/fast-sim/tour/`: `steps.js` (20 passos: ids, alvos, ações), `adapter.js` (único ponto que conhece o FastSim), `launcher.js` (carregado sob demanda), `tour-locales.json` (textos pt-BR; en/es na PR 4), `tour-rc.evlm` e `tour-rc-build.evlm` (modelo RC com degrau; a variante «montar» sai sem o fio R1–C1 e sem a sonda). `app.js` só tem o convite (faixa não modal, item «Comece por aqui» no menu ⋯, `?tour=1` / `#tour` / `#tour=<passo>`) e eventos `fastsim:tour-event` (`sim:finished`, `script:ran`, `figure:created`, `run:saved`, `probe:added`, `tab:changed`).
+Arquivos em `experiments/fast-sim/tour/`: `steps.js` (20 passos: ids, alvos, ações), `adapter.js` (único ponto que conhece o FastSim), `launcher.js` (carregado sob demanda), `tour-locales.json` (textos pt-BR, en e es), `tour-rc.evlm` e `tour-rc-build.evlm` (modelo RC com degrau; a variante «montar» sai sem o fio R1–C1 e sem a sonda). `app.js` só tem o convite (faixa não modal, item «Comece por aqui» no menu ⋯, `?tour=1` / `#tour` / `#tour=<passo>`) e eventos `fastsim:tour-event` (`sim:finished`, `script:ran`, `figure:created`, `run:saved`, `probe:added`, `tab:changed`).
 
 - O tutorial abre numa **aba própria** («Tutorial»); mudar de aba ou fechá-la pausa o tutorial. Nada do trabalho do usuário é tocado.
 - Os dois caminhos do convite são escolhidos no primeiro passo: «Montar comigo» (o modelo vem sem o fio e a sonda; «Fazer por mim» os cria, numa única operação de desfazer) e «Só ver a tela» (modelo completo).
