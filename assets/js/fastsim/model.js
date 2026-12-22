@@ -230,6 +230,7 @@ const phaseStep = (params, phases) => (phases === 2 ? Number(params.shift ?? 90)
  * (then Zs = Z1 + Zn and Zm = Zn, exactly the phase matrix of a transposed network). It needs Z0 ≥ Z1 in R and in X; a smaller Z0 would need mutual inductances (not modelled).
  * Literal numbers only (the values come from a closed formula).
  */
+const SERIES_TAU = 1e-8;   // s
 export function gridBank(c) {
   if (c.type !== 'equivalent_grid') return [c];
   const p = c.params, lit = (k, dflt) => { const raw = p[k] === undefined || p[k] === '' ? dflt : p[k], v = Number(raw); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
@@ -240,11 +241,12 @@ export function gridBank(c) {
   if (dR < -eps || dX < -eps) throw new Error(`fastsim: ${c.id}: Z0 menor que Z1 (R ou X) pede indutância mútua entre as fases, que a rede equivalente não modela; use z0z1 ≥ 1 e xr0 compatível`);
   const Rn = Math.max(0, dR) / 3, Xn = Math.max(0, dX) / 3, w = 2 * Math.PI * lit('f', 60), nn = Rn > 0 || Xn > 0 ? `${c.id}.nn` : (c.ports.n ?? `${c.id}.n`);
   const out = [{ id: `${c.id}_src`, type: 'vsine3', params: { Vll: lit('Vn', 13800), f: lit('f', 60), phase: lit('phase', 0), startTime: 0, beforeStart: 'initial' }, ports: { a: `${c.id}.ea`, b: `${c.id}.eb`, c: `${c.id}.ec`, n: nn } }];
-  // the neutral inductor gets a 1 GΩ parallel resistor (rpar): at t = 0 it is an open current source and would leave the internal neutral without a DC path
+  // rpar = L/SERIES_TAU across each phase inductor: without it an inductive load, line or transformer on the bus is a cut of inductors (singular network); the error is about 2πf·SERIES_TAU.
+  // The neutral inductor gets 1 GΩ: at t = 0 it is an open current source and would leave the internal neutral without a DC path
   const series = (tag, from, to, R, X) => {   // R and/or L in series from `from` to `to` (a zero element is left out)
     const mid = R > 0 && X > 0 ? `${c.id}.m${tag}` : to;
     if (R > 0) out.push({ id: `${c.id}_R${tag}`, type: 'resistor', params: { R }, ports: { p: from, n: mid } });
-    if (X > 0) out.push({ id: `${c.id}_L${tag}`, type: 'inductor', params: { L: X / w, i0: 0, ...(tag === 'n' ? { rpar: 1e9 } : {}) }, ports: { p: R > 0 ? mid : from, n: to } });
+    if (X > 0) out.push({ id: `${c.id}_L${tag}`, type: 'inductor', params: { L: X / w, i0: 0, rpar: tag === 'n' ? 1e9 : X / w / SERIES_TAU }, ports: { p: R > 0 ? mid : from, n: to } });
   };
   for (const k of ['a', 'b', 'c']) series(k, `${c.id}.e${k}`, c.ports[k], g.Z1.R, g.Z1.X);
   if (nn === `${c.id}.nn`) series('n', nn, c.ports.n ?? `${c.id}.n`, Rn, Xn);
