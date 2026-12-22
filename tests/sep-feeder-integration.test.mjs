@@ -28,6 +28,9 @@ const LOAD = {Pn: 2e6, Qn: 1e6, Vn: 13800};
 const FAULT = {faultType: 'ag', Rf: 0.05, Rg: 0.01, t_on: T_ON, t_off: -1};
 const str = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
 
+/** Amperímetros nas três fases entre o transformador e a linha (corrente de entrada do alimentador); no unifilar, Separar → amperímetros → Agrupar em volta do fio B2. */
+const amm = (uni) => [...(uni ? [C('SB', 'demux', {u: 'B2', y1: 'sa', y2: 'sb', y3: 'sc'}, {n: 3, as: 'bundle', conductors: 'ABC'}), C('JB', 'mux', {u1: 'ma', u2: 'mb', u3: 'mc', y: 'B2b'}, {n: 3, as: 'bundle', conductors: 'ABC'})] : []),
+  ...['a', 'b', 'c'].flatMap((k) => [C('AM' + k, 'ammeter', {p: 's' + k, n: 'm' + k, i: 'i' + k}, {output: true}), C('PRi' + k, 'probe', {u: 'i' + k}, {name: 'i' + k})])];
 function feeder(uni) {
   const bun = (name, nets) => C('J' + name, 'mux', {u1: nets[0], u2: nets[1], u3: nets[2], y: name}, {n: 3, as: 'bundle', conductors: 'ABC'});
   const probes = ['va', 'vb', 'vc'].map((s) => C('PR' + s, 'probe', {u: s}, {name: s}));
@@ -35,14 +38,14 @@ function feeder(uni) {
   if (!uni) {
     return [C('G', 'equivalent_grid', {a: 'ga', b: 'gb', c: 'gc', n: '0'}, str(GRID)),
       C('T', 'transformer3ph', {A: 'ga', B: 'gb', C: 'gc', a: 'sa', b: 'sb', c: 'sc', n: 'N2'}, str(TR)), C('RN2', 'resistor', {p: 'N2', n: '0'}, {R: '1e-3'}),
-      C('L', 'line', {a: 'sa', b: 'sb', c: 'sc', a2: 'xa', b2: 'xb', c2: 'xc'}, str(LINE)),
+      ...amm(false), C('L', 'line', {a: 'ma', b: 'mb', c: 'mc', a2: 'xa', b2: 'xb', c2: 'xc'}, str(LINE)),
       C('RL', 'resistor3ph', {a: 'xa', b: 'xb', c: 'xc'}, str({input: 'power', Pn: LOAD.Pn, Vn: LOAD.Vn, connection: 'Y'})),
       C('XL', 'inductor3ph', {a: 'xa', b: 'xb', c: 'xc'}, str({input: 'power', Qn: LOAD.Qn, Vn: LOAD.Vn, fnom: F, connection: 'Y', rpar: 1e8})),
       C('FT', 'fault', {a: 'xa', b: 'xb', c: 'xc', n: '0'}, str(FAULT)), ...meters, ...probes];
   }
   return [C('G', 'equivalent_grid', {S: 'B1', Sn: '0'}, {...str(GRID), view: 'uni'}),
     C('T', 'transformer3ph', {H: 'B1', X: 'B2', Xn: 'N2'}, {...str(TR), view: 'uni'}), C('RN2', 'resistor', {p: 'N2', n: '0'}, {R: '1e-3'}),
-    C('L', 'line', {P: 'B2', Q: 'B3'}, {...str(LINE), view: 'uni'}),
+    ...amm(true), C('L', 'line', {P: 'B2b', Q: 'B3'}, {...str(LINE), view: 'uni'}),
     C('RL', 'resistor3ph', {P: 'B3'}, {...str({input: 'power', Pn: LOAD.Pn, Vn: LOAD.Vn, connection: 'Y'}), view: 'uni'}),
     C('XL', 'inductor3ph', {P: 'B3'}, {...str({input: 'power', Qn: LOAD.Qn, Vn: LOAD.Vn, fnom: F, connection: 'Y', rpar: 1e8}), view: 'uni'}),
     C('FT', 'fault', {F: 'B3', Fn: '0'}, {...str(FAULT), view: 'uni'}),
@@ -66,6 +69,8 @@ function reference() {
   return {pre: cabs(Vpre), Va: cabs(scale(I, 3 * Zf)), Vb: cabs(cadd(V0, cadd(cmul(a2, V1), cmul(a, V2))))};
 }
 const CYC = Math.round(1 / F / SIM.dt), rms = (a, t1) => { const e = Math.round(t1 / SIM.dt); return Math.sqrt(a.slice(e - CYC, e).reduce((s, v) => s + v * v, 0) / CYC); };
+/** Valor rms do 60 Hz na janela de um ciclo que termina em t1 (a energização deixa um nível contínuo que só decai devagar nas correntes). */
+const fundamental = (a, t1) => { const e = Math.round(t1 / SIM.dt); let re = 0, im = 0; for (let k = e - CYC; k < e; k++) { const t = k * SIM.dt; re += a[k] * Math.cos(W * t); im += a[k] * Math.sin(W * t); } return Math.hypot(re, im) * 2 / CYC / Math.SQRT2; };
 const near = (a, b, rel, msg) => assert.ok(Math.abs(a - b) <= rel * Math.max(Math.abs(a), Math.abs(b)), `${msg}: ${a} vs ${b}`);
 
 test('regime antes e durante a falta fase–terra no fim do alimentador: tensões rms conferem com a rede de sequência (convencional)', async () => {
@@ -84,4 +89,15 @@ test('o alimentador desenhado com portas de grupo e fios agrupados responde igua
     assert.equal(a[n].length, b[n].length);
     for (let k = 0; k < a[n].length; k++) assert.ok(Math.abs(a[n][k] - b[n][k]) <= 1e-9 * Fmax, `${n}[${k}]`);
   }
+  // correntes de entrada do alimentador, com escala em ampères própria (a divisão de corrente entre os ramos do circuito não pode depender do desenho)
+  const Imax = Math.max(...a.ia.map(Math.abs));
+  assert.ok(Imax > 10, `pico da corrente de entrada: ${Imax}`);
+  for (const n of ['ia', 'ib', 'ic']) for (let k = 0; k < a[n].length; k++) assert.ok(Math.abs(a[n][k] - b[n][k]) <= 1e-9 * Imax, `${n}[${k}]`);
+});
+
+test('a corrente de entrada sobe na fase em falta e a de carga antes da falta é a da potência nominal (corrente rms de 2 MW e 1 Mvar a 13,8 kV, na entrada do primário da linha)', async () => {
+  const S = (await run(feeder(false))).signals, ref = reference();
+  const Iload = Math.hypot(LOAD.Pn, LOAD.Qn) / (Math.sqrt(3) * 13800) * (ref.pre / (13800 / Math.sqrt(3)));   // S ≈ √3·V·I, com a tensão real da carga
+  for (const n of ['ia', 'ib', 'ic']) near(fundamental(S[n], T_ON - 0.01), Iload, 0.02, `corrente de carga, fase ${n.slice(1)}`);
+  assert.ok(fundamental(S.ia, SIM.tStop - 0.01) > 8 * fundamental(S.ib, SIM.tStop - 0.01), 'a falta fase–terra em a leva a corrente da fase a, bem acima da das fases sãs');
 });
