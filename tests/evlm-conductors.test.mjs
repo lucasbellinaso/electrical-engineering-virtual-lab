@@ -59,3 +59,17 @@ test('porta do submodelo com outro conjunto de condutores não é igual ao pino 
   const child = ok.ir.models.child.ports[0];
   assert.deepEqual([child.size, child.conductors], [3, 'ABC']);
 });
+
+test("G (terra) é um nome reservado aceito: 'AG' é válido, entra no IR em ordem canônica e não implica aterramento", () => {
+  const t = model(["p = electrical(size=2, conductors='GA')"]);
+  assert.deepEqual(errors(t), []);
+  const r = expandEvlm(t);
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  const port = r.ir.models.m.ports[0];
+  assert.deepEqual([port.size, port.conductors], [2, 'AG']);
+  // nenhuma referência de terra é criada pela presença do G
+  assert.ok(!Object.keys(r.ir.models.m.nets ?? {}).some((n) => /^(gnd|0)$/.test(n)));
+  // size 2 sem conductors continua anônimo, e conductors com tamanho diferente continua E118
+  assert.equal(expandEvlm(model(['p = electrical(size=2)'])).ir.models.m.ports[0].conductors, undefined);
+  assert.ok(errors(model(["p = electrical(size=3, conductors='AG')"])).some((d) => d.code === 'E118'));
+});

@@ -80,7 +80,7 @@ end
   dimensão não diz o que os terminais são: `phasor(size=3)` são três terminais de sequência positiva, e não um sistema trifásico.
 - `representation` diz o que cada terminal carrega: `positive` (padrão), `negative` ou `zero` (um fasor de sequência por terminal), `abc`
   (as três fases) ou `012` (as sequências zero, positiva e negativa). `abc` e `012` pedem `size=3` (E118).
-- `electrical(size=N, conductors='ABC')` dá **nome** aos condutores da porta agrupada (A, B, C, N, sem repetir; a ordem escrita não importa, o IR guarda a forma canônica). Sem `conductors`, `size=3` é `ABC` e `size=4` é `ABCN`; outros tamanhos ficam anônimos. Conjunto inválido ou repetido é E117; tamanho diferente de `size`, ou conjuntos diferentes na mesma rede, é E118 (`ABC` ≠ `ABCN`). Ver `PLANO-REPRESENTACAO-UNIFILAR-SEP.md`, seção 5.
+- `electrical(size=N, conductors='ABC')` dá **nome** aos condutores da porta agrupada (A, B, C, N e G, sem repetir; **G** é o condutor de terra, reservado: é só um nome, nunca implica aterramento nem ligação à referência; a ordem escrita não importa, o IR guarda a forma canônica). Sem `conductors`, `size=3` é `ABC` e `size=4` é `ABCN`; outros tamanhos ficam anônimos. Conjunto inválido ou repetido é E117; tamanho diferente de `size`, ou conjuntos diferentes na mesma rede, é E118 (`ABC` ≠ `ABCN`). Ver `PLANO-REPRESENTACAO-UNIFILAR-SEP.md`, seção 5.
 - Ligações: portas físicas na mesma rede precisam do mesmo `size` e portas fasoriais da mesma `representation` (E118). Porta fasorial não
   liga em porta elétrica instantânea (E108): a interface entre os dois domínios (fonte controlada por fasor, medidor de fasor) será um
   bloco próprio.
