@@ -201,3 +201,34 @@ test('planTransfer: uni -> conv expande os fios do grupo nos pinos físicos, sem
   assert.deepEqual([H.kind, H.pins, H.wires.length], ['expand', ['A', 'B', 'C'], 1]);
   assert.deepEqual(H.wires, wireIds(st, 'T1', 'H'));
 });
+
+test('planTransfer: fusão exige reciprocidade — com derivação no outro lado nenhuma ponta propõe fusão unilateral (nas duas ordens)', () => {
+  // T1.a,b,c <-> T2.A,B,C diretos, e T2.A tem também uma derivação (R1)
+  const parts = [T2('T1', {a: 'm1', b: 'm2', c: 'm3'}, {conn2: 'D'}), T2('T2', {A: 'm1', B: 'm2', C: 'm3'}, {}), C('R1', 'resistor', {p: 'm1', n: '0'}, {R: '1'})];
+  const st = stateOf(parts);
+  for (const ids of [['T1', 'T2'], ['T2', 'T1']]) {
+    const p = planTransfer(st, ids, 'uni');
+    const kinds = p.items.flatMap((i) => i.sides.map((s) => `${i.id}.${s.group}:${s.kind}`));
+    assert.ok(!kinds.some((k) => k.endsWith(':merge')), kinds.join(' '));
+    assert.equal(p.ok, false);
+  }
+  // sem a derivação, a fusão volta a ser proposta nas duas pontas
+  const ok = planTransfer(stateOf(parts.slice(0, 2)), ['T1', 'T2'], 'uni');
+  assert.deepEqual(ok.items.flatMap((i) => i.sides.filter((s) => s.kind === 'merge').map((s) => `${i.id}.${s.group}`)).sort(), ['T1.X', 'T2.H']);
+});
+
+test('planTransfer: derivação só no outro lado (T1 com um fio por fase): T1 fica ambíguo por falta de reciprocidade', () => {
+  const d = diagram([T2('T1', {a: 'm1', b: 'm2', c: 'm3'}, {conn2: 'D'}), T2('T2', {A: 'm1', B: 'm2', C: 'm3'}, {}), C('R1', 'resistor', {p: 'z', n: '0'}, {R: '1'})]);
+  const pa = componentPorts(reg, d.components.find((c) => c.id === 'T2')).find((q) => q.id === 'A'), t2 = d.components.find((c) => c.id === 'T2'), r1 = d.components.find((c) => c.id === 'R1');
+  const rp = componentPorts(reg, r1).find((q) => q.id === 'p');
+  d.wires.push({id: 'WX', from: {componentId: 'T2', portId: 'A'}, to: {componentId: 'R1', portId: 'p'}, vertices: [{x: t2.position.x + pa.offset.x, y: r1.position.y + rp.offset.y}]});
+  const st = fromJSON(d, reg).state;
+  assert.equal(st.wires.filter((w) => [w.from, w.to].some((e) => e.componentId === 'T1' && e.portId === 'a')).length, 1);
+  for (const ids of [['T1', 'T2'], ['T2', 'T1']]) {
+    const p = planTransfer(st, ids, 'uni'), t1 = p.items.find((i) => i.id === 'T1').sides.find((s) => s.group === 'X'), tb = p.items.find((i) => i.id === 'T2').sides.find((s) => s.group === 'H');
+    assert.equal(t1.kind, 'ambiguous');
+    assert.equal(p.decisions.find((x) => x.id === 'T1' && x.group === 'X').reason, 'peer-not-reciprocal');
+    assert.equal(tb.kind, 'ambiguous');
+    assert.ok(!p.items.some((i) => i.sides.some((s) => s.kind === 'merge')));
+  }
+});

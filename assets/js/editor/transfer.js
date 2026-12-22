@@ -30,7 +30,14 @@ function classifySide(state, id, side, moving, destinationOf) {
   const peerView = moving.has(peerId) ? destinationOf(peer) : viewOf(peer.params);
   const peerSides = PHYSICAL[peer.type]?.(peer.params) ?? [];
   const peerSide = peerSides.find((s) => ends.every((e, k) => e.portId === s.pins[k]));
-  if (peerSide && peerView === 'uni') return {kind: 'merge', peer: peerId, peerGroup: peerSide.group, wires: per.map((w) => w[0].id)};
+  if (peerSide && peerView === 'uni') {
+    // reciprocidade: o outro lado também tem UM fio por fase, e cada um é o mesmo fio que chega aqui. Sem isso (derivação, fio a mais, fase solta) a fusão é unilateral e
+    // removeria fios de que o outro lado precisa: o lado fica ambíguo e pede decisão.
+    const mine = per.map((w) => w[0].id);
+    const reciprocal = peerSide.pins.every((pin, k) => { const ws = wiresAt(state, peerId, pin); return ws.length === 1 && ws[0].id === mine[k]; });
+    if (!reciprocal) return {kind: 'ambiguous', reason: 'peer-not-reciprocal', wires: mine};
+    return {kind: 'merge', peer: peerId, peerGroup: peerSide.group, wires: mine};
+  }
   return {kind: 'boundary', peers: [...comps], wires: per.map((w) => w[0].id), ends: ends.map(endpointKey)};
 }
 
