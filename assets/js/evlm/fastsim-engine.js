@@ -4,6 +4,7 @@
  * @module evlm/fastsim-engine
  */
 import { portSpecs, optionalPorts, parseLiteral, MODEL_FORMAT, STRING_PARAMS } from '../fastsim/model.js';
+import { symbolFromExternal } from './symbol-drawings.js';
 import { FASTSIM_MODEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { subTypeName, KEY_RE } from '../fastsim/submodel.js';
 import { normalizeRegion, checkRegionSettings, validateRegionSet, parsePinValue } from '../editor/regions.js?v=1.1.183';
@@ -69,4 +70,6 @@ export const FASTSIM_ENGINE = Object.freeze({
   portSpecs, optionalPorts, parseLiteral, subTypeName, keyRe: KEY_RE, checkRegions, checkBases, runRegions,
   /** Group ports of a component in the unifilar profile (`view='uni'`): [{group, set, pins}] (U5: `S=bus` is one pin per conductor, `bus.A` ...). */
   groupsOf,
+  /** The symbol of a block from its `external` section, and what of it cannot be drawn. */
+  symbolOf: symbolFromExternal,
 });

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {LINK_ORIGINS, LinkError, fetchLinkedText, linkSource, pageLink, parseLink} from '../assets/js/remote-file.js';
+import {LINK_ORIGINS, LinkError, fetchLinkedText, linkRevision, linkSource, pageLink, parseLink, shareLink} from '../assets/js/remote-file.js';
 import {sha256Text} from '../assets/js/evlm/sha256.js';
 
 const PAGE = 'https://x.github.io/eevl/experiments/fast-sim/', SHA = 'a'.repeat(40), RAW = `https://raw.githubusercontent.com/ana/pesquisa/${SHA}/research.evlm`;
@@ -19,6 +19,19 @@ test('?model= com o link codificado chega inteiro, com o resumo', () => {
 test('de quem é o arquivo, nas três origens', () => {
   assert.equal(linkSource(RAW), 'ana/pesquisa'); assert.equal(linkSource('https://cdn.jsdelivr.net/gh/ana/bibs@1/c.evlm'), 'ana/bibs');
   assert.equal(linkSource('https://gist.githubusercontent.com/ana/0123/raw'), 'ana');
+});
+test('um commit não muda; ramo, tag, versão e Gist sem revisão podem mudar', () => {
+  const H = 'https://raw.githubusercontent.com/ana/p/', J = 'https://cdn.jsdelivr.net/gh/ana/p', G = 'https://gist.githubusercontent.com/ana/0123abcd/raw';
+  for (const u of [`${H}${SHA}/a.evlm`, `${J}@${SHA}/a.evlm`, `${G}/${SHA}/a.evlm`]) assert.deepEqual(linkRevision(u), {fixed: true, ref: SHA}, u);
+  assert.deepEqual([`${H}main/a.evlm`, `${H}refs/heads/aula-1/a.evlm`, `${H}v1.0/a.evlm`, `${J}@1.2/a.evlm`, `${J}/a.evlm`, G].map((u) => linkRevision(u)).map((r) => [r.fixed, r.ref]),
+    [[false, 'main'], [false, 'aula-1'], [false, 'v1.0'], [false, '1.2'], [false, ''], [false, '']]);
+  assert.equal(linkRevision(`${H}${SHA.slice(1)}/a.evlm`).fixed, false, 'um commit abreviado não é aceito como fixo');
+});
+test('o link compartilhado volta a ser o mesmo endereço, com e sem resumo', () => {
+  const file = RAW.replace('research', 'pasta%20com%20espa%C3%A7o/a&b'), sha256 = 'c'.repeat(64), page = `${PAGE}index.html?test=1&model=x#y`;
+  assert.deepEqual(parseLink(pageLink(shareLink(page, file, {sha256}))), {url: file, sha256, name: 'a&b.evlm'});
+  assert.equal(pageLink(shareLink(page, file)), file);
+  assert.ok(shareLink(page, file).startsWith(`${PAGE}?model=https%3A%2F%2F`));
 });
 test('sem codificar, o resumo cairia fora do link: é recusado, e um # de outra coisa não', () => {
   assert.throws(() => pageLink(`${PAGE}?model=${RAW}#sha256=${'b'.repeat(64)}`), kind('linkUncoded'));

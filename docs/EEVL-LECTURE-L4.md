@@ -1,4 +1,4 @@
-# EEVL Lecture — texto formatado, equações e links (L4, primeira parte)
+# EEVL Lecture — texto, equações, formas e SVG (L4)
 
 O texto de cada objeto é editado no inspetor em Markdown, com botões de formatação. O arquivo continua guardando HTML semântico e LaTeX, conforme a [convenção nativa](EEVL-LECTURE-FORMAT.md). O Markdown existe apenas no campo de edição.
 
@@ -29,18 +29,49 @@ Ao salvar, os desenhos vão para um `<template data-eevl-lecture-math>` depois d
 
 Uma equação com erro fica sublinhada no slide, com a mensagem do KaTeX no inspetor. Ela não impede o salvamento.
 
+## Formas e setas
+
+```html
+<div id="servidor" data-shape="box" data-fill="surface" data-layout-x="520" data-layout-y="90"
+  data-layout-width="220" data-layout-height="96" data-layout-layer="0">Servidor <strong>NFS</strong></div>
+<div id="pedido" data-shape="arrow" data-direction="right" aria-label="Do cliente ao servidor" data-layout-x="300"
+  data-layout-y="130" data-layout-width="220" data-layout-height="16" data-layout-layer="0"></div>
+```
+
+| Atributo | Valor | Padrão |
+| --- | --- | --- |
+| `data-shape` | `box`, `ellipse`, `arrow` ou `line` | obrigatório |
+| `data-direction` | Setas e linhas: `right`, `left`, `down`, `up` ou diagonais como `right-down` | `right` |
+| `data-stroke`, `data-fill` | Cor do tema (`accent`, `text`, `surface` e outras) ou `#rrggbb`; `data-fill` aceita `none` | `accent`, `none` |
+| `data-stroke-width`, `data-stroke-style` | 1 a 32; `solid`, `dashed`, `dotted` ou `none` | `3`, `solid` |
+| `data-arrow-start`, `data-arrow-end` | `none`, `open`, `closed` ou `dot` | `none`, `open` |
+| `data-corner-radius`, `data-opacity` | 0 a 256; 0 a 1 | `8`, `1` |
+
+Os nomes e padrões seguem `editor/drawing.js`, do Canvas do EEVL. A forma exige os cinco atributos de layout e não ocupa espaço no fluxo do slide. O rótulo é texto comum, com as mesmas marcas e equações. Uma seta liga cantos opostos da sua caixa; nas direções horizontais e verticais, passa pelo meio.
+
+O [módulo de formas](../assets/js/lecture/shape.js) desenha o SVG no editor e na apresentação com o mesmo código. Só os atributos ficam no arquivo. No editor, a seta tem uma alça em cada ponta, com ajuste por ponteiro ou pelas setas do teclado. A área interna de uma forma sem preenchimento deixa selecionar o que está abaixo.
+
+Em tela estreita, um slide com formas mantém o layout em escala, pois as setas perderiam o alvo se o texto refluísse. A pessoa pode ampliar com os dedos ou girar o aparelho.
+
+## Imagens SVG
+
+O arquivo SVG entra como `img`, em Base64 ou por caminho relativo. Nesse contexto o navegador não executa scripts nem carrega recursos externos. Ao importar, o [módulo de SVG](../assets/js/lecture/svg.js) também remove scripts, eventos e referências externas da cópia. Um SVG vinculado por caminho não passa por essa limpeza.
+
 ## Reprodução
 
 ```sh
-node --test tests/lecture-text.test.mjs
+node --test tests/lecture-text.test.mjs tests/lecture-shape.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-l4-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-l4-shapes-browser.mjs
 ```
 
-Com `EDITOR_FILE=/caminho/editor.html`, o roteiro de navegador verifica o editor em arquivo único. Esse editor passou a incluir as regras e as fontes TTF do KaTeX, com cerca de 1,4 MB no total.
+Com `EDITOR_FILE=/caminho/editor.html`, os roteiros de navegador verificam o editor em arquivo único. Esse editor passou a incluir as regras e as fontes TTF do KaTeX, com cerca de 1,4 MB no total.
 
 ## Limites
 
-- Formas, setas e SVG, também previstos no L4, ficam para a segunda parte.
+- As setas não acompanham as formas quando elas são movidas. Não há rotação, agrupamento nem desenho à mão livre.
+- Um SVG importado mantém as próprias cores e pode ficar pouco visível em um tema escuro.
+- Sem JavaScript, aparecem os rótulos, mas não os desenhos.
 - A edição é feita no inspetor, não diretamente sobre o slide. O editor visual de equações pertence ao L4b.
 - O leitor de tela recebe o LaTeX como descrição da equação, sem MathML.
 - Sem JavaScript, as equações aparecem como LaTeX.

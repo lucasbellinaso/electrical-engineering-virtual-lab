@@ -1,5 +1,6 @@
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
+import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import { clientToWorld, snapPoint } from '../../assets/js/editor/view/geometry.js?v=1.1.183';
 
@@ -31,6 +32,7 @@ function contentView(node, label, path = []) {
     element.alt = node.attrs.alt;
     element.src = node.attrs.src;
   }
+  if (isLectureShape(node)) for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;
   if (node.tag === 'td' || node.tag === 'th') element.dataset.cell = JSON.stringify(path);
@@ -77,7 +79,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   function paint(view, layout) {
     const element = view.element;
     view.live = layout;
-    if (layout && !view.ghost) {
+    if (layout && !view.ghost && !view.shape) {
       // An invisible copy keeps the natural space of a positioned object in the flow, as in the presentation.
       view.ghost = makeElement('div', 'stage-object object-ghost');
       view.ghost.setAttribute('aria-hidden', 'true');
@@ -96,13 +98,38 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     element.style.width = `${layout.width}px`;
     element.style.height = `${layout.height}px`;
     element.style.zIndex = String(layout.layer);
+    if (!view.shape) return;
+    if (view.direction) view.shape.setAttribute('data-direction', view.direction);
+    paintLectureShape(view.shape, layout.width, layout.height);
+    if (!view.ends) return;
+    const ends = lectureLineEnds({ x: -2, y: -2, width: layout.width, height: layout.height }, view.direction);
+    ends.forEach(({ x, y }, index) => {
+      view.ends[index].style.left = `${x}px`;
+      view.ends[index].style.top = `${y}px`;
+    });
   }
+
+  // A line also stores its direction, which changes when an end crosses the other one.
+  const stateOf = (view, id) => view.ends ? { ...layoutOf(id), direction: view.direction } : layoutOf(id);
+  function apply(view, { direction, ...layout }) {
+    if (direction) view.direction = direction;
+    paint(view, layout);
+  }
+  const commit = (id, { direction, ...layout }, focus) => onLayout(id, layout, focus, direction);
 
   const point = event => clientToWorld(
     { x: 0, y: 0, w: blocks.offsetWidth, h: Math.max(1, blocks.offsetHeight) },
     blocks.getBoundingClientRect(), event.clientX, event.clientY,
   );
-  function moved(original, dx, dy, kind) {
+  function moved(original, dx, dy, kind, view) {
+    if (kind === 'start' || kind === 'end') {
+      const ends = lectureLineEnds(original, original.direction);
+      const target = ends[kind === 'start' ? 0 : 1];
+      target.x = Math.max(0, target.x + dx);
+      target.y = Math.max(0, target.y + dy);
+      const next = lectureLineLayout(...ends);
+      return next ? { ...next.box, layer: original.layer, direction: next.direction } : { ...view.live, direction: view.direction };
+    }
     return kind === 'resize'
       ? { ...original, width: Math.max(40, original.width + dx), height: Math.max(32, original.height + dy) }
       : { ...original, x: Math.max(0, original.x + dx), y: Math.max(0, original.y + dy) };
@@ -112,7 +139,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     button.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button !== 0 || gesture) return;
       const starting = point(event);
-      gesture = { pointer: event.pointerId, starting, original: layoutOf(id), before: view.live, changed: false };
+      gesture = { pointer: event.pointerId, starting, original: stateOf(view, id), before: view.live, changed: false };
       button.setPointerCapture(event.pointerId);
       event.preventDefault();
     });
@@ -122,17 +149,18 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       const delta = snapPoint({ x: current.x - gesture.starting.x, y: current.y - gesture.starting.y }, 4);
       if (delta.x === 0 && delta.y === 0 && !gesture.changed) return;
       gesture.changed = true;
-      paint(view, moved(gesture.original, delta.x, delta.y, kind));
+      apply(view, moved(gesture.original, delta.x, delta.y, kind, view));
       extent();
     });
-    function finish(event, commit) {
+    function finish(event, keep) {
       if (gesture?.pointer !== event.pointerId) return;
       const { original, before, changed } = gesture;
       gesture = null;
-      if (commit && changed && JSON.stringify(view.live) !== JSON.stringify(original)) {
-        onLayout(id, view.live, false);
+      if (keep && changed && JSON.stringify(stateOf(view, id)) !== JSON.stringify(original)) {
+        commit(id, stateOf(view, id), false);
       } else if (changed) {
-        paint(view, before);
+        if (before) apply(view, { ...before, direction: original.direction });
+        else paint(view, before);
         extent();
       }
     }
@@ -153,13 +181,24 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     body.append(contentView(content, label));
     if (content.tag === 'aside') slot.dataset.note = '';
     const view = { slot, element, live: null, ghost: null };
+    let grips = [['move', '↔'], ['resize', '↘']];
+    if (isLectureShape(content)) {
+      element.dataset.free = '';
+      view.shape = body.firstElementChild;
+      if (isLectureLine(content.attrs['data-shape'])) {
+        view.ends = [];
+        view.direction = content.attrs['data-direction'] ?? 'right';
+        grips = [['move', '↔'], ['start', ''], ['end', '']];
+      }
+    }
     element.append(body);
-    for (const [kind, icon] of [['move', '↔'], ['resize', '↘']]) {
+    for (const [kind, icon] of grips) {
       const grip = makeElement('button', 'grip', icon);
       grip.type = 'button';
       grip.dataset[kind] = '';
       grip.title = label(kind);
       grip.setAttribute('aria-label', label(kind));
+      if (kind === 'start' || kind === 'end') view.ends.push(grip);
       attachGrip(grip, view, id, kind);
       element.append(grip);
     }
@@ -172,14 +211,15 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     element.addEventListener('keydown', event => {
       const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
       if (!Object.hasOwn(directions, event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
-      const kind = event.target.hasAttribute('data-resize') ? 'resize' : 'move';
+      const kind = ['resize', 'start', 'end'].find(name => event.target.hasAttribute(`data-${name}`)) ?? 'move';
       if (event.target !== element && !event.target.closest('.grip')) return;
       event.preventDefault();
       const step = event.shiftKey ? 12 : 1;
       const [x, y] = directions[event.key];
-      onLayout(id, moved(layoutOf(id), x * step, y * step, kind), event.target === element ? 'object' : kind);
+      commit(id, moved(stateOf(view, id), x * step, y * step, kind, view), event.target === element ? 'object' : kind);
     });
-    slot.append(element);
+    if (view.shape) view.slot = element;
+    else slot.append(element);
     return view;
   }
 
@@ -227,7 +267,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     focus(id, where = 'object') {
       const target = views.get(id)?.element;
       if (where === 'object') target?.focus({ preventScroll: true });
-      else target?.querySelector(where === 'move' ? '[data-move]' : '[data-resize]')?.focus({ preventScroll: true });
+      else target?.querySelector(`[data-${where}]`)?.focus({ preventScroll: true });
     },
   };
 }

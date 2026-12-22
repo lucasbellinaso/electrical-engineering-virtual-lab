@@ -2,11 +2,14 @@ import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
 import { createLectureMath } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
+import { isLectureShape } from '../../assets/js/lecture/shape.js';
+import { cleanLectureSvg } from '../../assets/js/lecture/svg.js';
 import { parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { blankLecture, createLectureEditor, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { createLectureCanvas, makeElement, paintTheme } from './canvas.js';
 import { createThemePanel } from './theme-panel.js';
 import { createTextPanel } from './text-panel.js';
+import { createShapePanel } from './shape-panel.js';
 import { prepareOfflineMath } from './offline-math.js';
 import { messages } from './messages.js';
 
@@ -35,6 +38,7 @@ const changeObject = (draft, id = objectId) => changeSlide(draft).objects.find(o
 prepareOfflineMath(document);
 const math = createLectureMath(document);
 const textPanel = createTextPanel({ label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive });
+const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive, say });
 const canvas = createLectureCanvas({
   workspace: get('workspace'), frame: get('sheet-frame'), sheet: get('sheet'),
   blocks: get('blocks'), title: get('current-title'), label, math,
@@ -46,8 +50,13 @@ const canvas = createLectureCanvas({
     canvas.select(id, cell);
     inspector();
   },
-  onLayout(id, layout, focus) {
-    edit(draft => { changeObject(draft, id).layout = layout; });
+  onLayout(id, layout, focus, direction) {
+    edit(draft => {
+      const object = changeObject(draft, id);
+      object.layout = layout;
+      if (direction === 'right') delete object.content.attrs['data-direction'];
+      else if (direction) object.content.attrs['data-direction'] = direction;
+    });
     if (focus) canvas.focus(id, focus);
   },
 });
@@ -172,7 +181,11 @@ function inspector() {
     const { field, element } = labeledInput(label('alt'), object.content.attrs.alt, { key: 'alt' });
     bindLive(element, `${object.id}:alt`, (draft, value) => { changeObject(draft).content.attrs.alt = value; });
     panel.append(field);
-  } else textPanel(panel, object, cellPath, (draft, id) => changeObject(draft, id));
+  } else {
+    const find = (draft, id) => changeObject(draft, id);
+    if (isLectureShape(object.content)) shapePanel(panel, object, find);
+    textPanel(panel, object, cellPath, find);
+  }
 
   panel.append(makeElement('h3', '', label('position')));
   const grid = makeElement('div', 'dimensions');
@@ -296,15 +309,17 @@ async function save() {
   }
 }
 
-function addObject(prefix, content, slide = slideId) {
+function addObject(prefix, content, slide = slideId, layout = null) {
   if (!lesson.slides.some(item => item.id === slide)) return;
   const id = nextLectureId(lesson, prefix);
-  if (edit(draft => { changeSlide(draft, slide).objects.push({ id, content }); }) && slide === slideId) {
+  if (edit(draft => { changeSlide(draft, slide).objects.push({ id, content, ...(layout ? { layout } : {}) }); }) && slide === slideId) {
     themes.show(false);
     objectId = id;
     cellPath = null;
     canvas.select(id, null);
     inspector();
+    // A new shape is usually placed first: the arrow keys move it.
+    if (layout) { canvas.focus(id); return; }
     const field = get('object-properties').querySelector('textarea, input');
     field?.focus();
     field?.select();
@@ -412,23 +427,40 @@ get('add-equation').addEventListener('click', () => addObject('equacao', { tag: 
 get('add-code').addEventListener('click', () => addObject('codigo', { tag: 'pre', attrs: {}, children: [
   { tag: 'code', attrs: {}, children: [label('added-code')] },
 ] }));
+function addShape(prefix, shape, width, height) {
+  const { objects } = currentSlide();
+  const step = objects.filter(({ content }) => isLectureShape(content)).length % 8 * 24;
+  const layer = Math.max(0, ...objects.map(({ layout }) => layout?.layer ?? 0));
+  addObject(prefix, { tag: 'div', attrs: { 'data-shape': shape }, children: [] }, slideId, { x: 280 + step, y: 120 + step, width, height, layer });
+}
+get('add-shape').addEventListener('click', () => addShape('forma', 'box', 220, 96));
+get('add-arrow').addEventListener('click', () => addShape('seta', 'arrow', 220, 16));
 get('add-image').addEventListener('click', () => get('image-file').click());
-get('image-file').addEventListener('change', event => {
+get('image-file').addEventListener('change', async event => {
   const [file] = event.target.files;
   event.target.value = '';
   if (!file) return;
-  if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024) {
+  if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024) {
     say('error-image', true);
     return;
   }
   const version = loadVersion;
   const slide = slideId;
+  const vector = file.type === 'image/svg+xml';
+  let removed = 0;
   const reader = new FileReader();
   reader.onload = () => {
-    if (version === loadVersion) addObject('imagem', { tag: 'img', attrs: { src: reader.result, alt: '' }, children: [] }, slide);
+    if (version !== loadVersion) return;
+    addObject('imagem', { tag: 'img', attrs: { src: reader.result, alt: '' }, children: [] }, slide);
+    if (removed) say('svg-cleaned');
   };
   reader.onerror = () => { if (version === loadVersion) say('error-image', reader.error); };
-  reader.readAsDataURL(file);
+  if (!vector) { reader.readAsDataURL(file); return; }
+  try {
+    const clean = cleanLectureSvg(await file.text(), window);
+    ({ removed } = clean);
+    reader.readAsDataURL(new Blob([clean.svg], { type: 'image/svg+xml' }));
+  } catch (error) { if (version === loadVersion) say('error-image', error); }
 });
 
 bindTitle('lesson-title', 'lesson');

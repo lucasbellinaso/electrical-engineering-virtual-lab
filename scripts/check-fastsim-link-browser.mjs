@@ -12,7 +12,9 @@ const {ev, wait, size, shot, cdp, runtimeErrors} = page;
 const T = 'window.__fastSimTest', J = JSON.stringify, RAW = `https://raw.githubusercontent.com/ana/pesquisa/${'a'.repeat(40)}/research.evlm`;
 const TEXT = "evlm 1\nmodel research\nparameters\nR = param(10)\nend\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=a, n=gnd, V=10)\nR1 = resistor(p=a, n=gnd, R=R)\nend\nsimulation = transient(tStop=1e-3, dt=1e-5)\nend\n";
 const sha = createHash('sha256').update(TEXT).digest('hex');
-const FILES = {[RAW]: [200, TEXT], [RAW.replace('research', 'pagina')]: [200, '<!doctype html><title>x</title>']};
+const MAIN = RAW.replace('a'.repeat(40), 'main'), WITH_FILE = MAIN.replace('research', 'arquivo');
+const BROKEN = TEXT.replace('R1 = resistor(', 'R1 = resistr('), DEPENDS = TEXT.replace('R = param(10)', "R = param(10)\nL = param(component('cargas/rl.evlm'))"), at = (u, n) => u.replace('research', n);
+const FILES = {[at(RAW, 'erro')]: [200, BROKEN], [at(MAIN, 'erro')]: [200, BROKEN], [at(RAW, 'arquivo')]: [200, DEPENDS], [RAW]: [200, TEXT], [MAIN]: [200, TEXT], [WITH_FILE]: [200, TEXT.replace('R = param(10)', "R = param(10)\nL = param(component('cargas/rl.evlm'))")], [RAW.replace('research', 'pagina')]: [200, '<!doctype html><title>x</title>']};
 const stub = `(()=>{const F=${J(FILES)},real=window.fetch;window.__asked=[];window.fetch=async(u,o)=>{if(!String(u).startsWith('https://raw.'))return real(u,o);window.__asked.push([String(u),o.credentials,o.referrerPolicy]);const f=F[u];const r=new Response(f?f[1]:'404',{status:f?f[0]:404});Object.defineProperty(r,'url',{value:String(u)});return r}})()`;
 const open = async (query) => {
   await page.navigate(`/experiments/fast-sim/index.html?test=1${query}`);
@@ -61,10 +63,54 @@ try {
   await wait(async () => (await ids()).includes('MEU'), 'the open project is kept');
   console.log('PASS  dialog: the page of GitHub, a tab of its own, the open project kept');
 
+  // sharing: the published file is read, compared with the open model, and the link opens it again
+  await open('');
+  await ev(`${T}.openModelText(${J(TEXT)},'research.evlm')`);
+  await ev("(()=>{window.__copied=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.__copied.push(t)}}});document.querySelector('#menu-share-link').click()})()");
+  const check = async (v) => { await ev(`(()=>{const i=document.querySelector('#share-link');i.value=${J(v)};i.dispatchEvent(new Event('input'));i.form.requestSubmit();return true})()`);
+    await wait(() => ev("!document.querySelector('.fs-share-out').hidden || !!document.querySelector('#share-link-status.is-error')"), 'checked');
+    return ev("({notes:[...document.querySelectorAll('.fs-share-notes li')].map(l=>[l.dataset.kind,l.textContent]),out:document.querySelector('#share-out')?.value??'',pin:!!document.querySelector('#share-pin'),error:document.querySelector('#share-link-status').textContent})"); };
+  const copy = async (what) => { await ev(`document.querySelector('[data-act=copy-${what}]').click()`); await wait(() => ev('window.__copied.length>0'), 'copied'); return ev('window.__copied.pop()'); };
+  const written = await ev(`${T}.evlmDoc.text`);
+  const fixed = await check(RAW.replace('raw.githubusercontent.com/ana/pesquisa/', 'github.com/ana/pesquisa/blob/'));
+  assert.deepEqual(fixed.notes.map((n) => n[0]), ['ok', 'ok', 'ok'], J(fixed)); assert.match(fixed.notes[1][1], /mesmo modelo/); assert.match(fixed.notes[2][1], /commit aaaaaaa/);
+  assert.equal(await ev(`${T}.evlmDoc.text`), written, 'checking does not write in the open document');
+  await shot('compartilhar');
+  const link = await copy('link');
+  assert.equal(new URL(link).searchParams.get('model'), `${RAW}#sha256=${sha}`);
+  assert.match(await copy('readme'), /^\[Abrir «research» no EEVL FastSim\]\(http/); assert.match(await copy('article'), new RegExp(`commit ${'a'.repeat(40)}\\)\\. SHA-256: ${sha}`));
+  await ev("(()=>{const p=document.querySelector('#share-pin');p.click();return true})()");
+  assert.equal(new URL(await copy('link')).searchParams.get('model'), RAW, 'without the digest');
+  const moving = await check(MAIN);
+  assert.equal(moving.pin, false, 'a content that may change is not pinned'); assert.equal(moving.notes[2][0], 'warn'); assert.match(moving.notes[2][1], /«main».*tecla Y/);
+  assert.match((await check(WITH_FILE)).notes[0][1], /cargas\/rl\.evlm/);
+  assert.match((await check(RAW.replace('research', 'pagina'))).error, /não leva a um arquivo/);
+  // the text for a paper claims a simulation only when the file was checked to simulate, in the three languages and with both kinds of address
+  const language = (l) => ev(`(()=>{const s=document.querySelector('#language');s.value=${J(l)};s.dispatchEvent(new Event('change'));return true})()`);
+  for (const [l, simulates, opens] of [['en', /can be simulated/, /can be opened/], ['es', /se puede simular/, /se puede abrir/], ['pt-BR', /pode ser simulado/, /pode ser aberto/]]) {
+    await language(l); await ev("document.querySelector('.fs-link-win [data-act=close]').click()"); await ev("document.querySelector('#menu-share-link').click()");
+    for (const base of [RAW, MAIN]) {
+      assert.deepEqual((await check(base)).notes[0][0], 'ok'); assert.match(await copy('article'), simulates);
+      for (const name of ['erro', 'arquivo']) {
+        const r = await check(at(base, name)), text = await copy('article');
+        assert.equal(r.notes[0][0], 'warn', `${l} ${name}`); assert.match(text, opens); assert.doesNotMatch(text, simulates); assert.equal(text.includes('a'.repeat(40) + ')'), base === RAW, text);
+      }
+    }
+  }
+  await ev("document.querySelector('.fs-link-win [data-act=close]').click()");
+  await ev(`${T}.openModelText(${J(TEXT.replace('param(10)', 'param(20)'))},'outro.evlm')`);
+  await ev("document.querySelector('#menu-share-link').click()");
+  const other = await check(RAW); assert.deepEqual(other.notes[1][0], 'warn', J(other)); assert.match(other.notes[1][1], /diferente do modelo aberto/);
+  await page.navigate(new URL(link).pathname + new URL(link).search + '&test=1');
+  await wait(async () => { try { return (await ids()).includes('R1'); } catch { return false; } }, 'the shared link opens the model');
+  console.log('PASS  share: fixed and current addresses, same or different model, texts, and the link opens the model again');
+
   await size(390, 780);
   await ev("document.querySelector('#menu-open-link').click()");
   const box = await ev("(()=>{const r=document.querySelector('.fs-link-win').getBoundingClientRect();return [r.left>=0,r.right<=innerWidth,r.bottom<=innerHeight]})()");
   assert.deepEqual(box, [true, true, true], 'fits the phone'); await shot('celular');
+  await ev("document.querySelector('.fs-link-win [data-act=cancel]').click()"); await ev("document.querySelector('#menu-share-link').click()"); await check(MAIN);
+  assert.deepEqual(await ev("(()=>{const d=document.querySelector('.fs-link-win'),r=d.getBoundingClientRect();return [r.left>=0,r.right<=innerWidth,r.bottom<=innerHeight,d.scrollWidth<=d.clientWidth]})()"), [true, true, true, true], 'the share dialog fits the phone'); await shot('compartilhar-celular');
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS  phone size; no console error or CSP violation');
 } catch (e) { console.error('FAIL ', e); process.exitCode = 1; } finally { await page.close(); }
