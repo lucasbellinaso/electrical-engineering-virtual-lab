@@ -45,7 +45,6 @@ test('the examples give no error (the future sketch only E114)', () => {
       const r = validateEvlm(text, withEngine ? { engine } : {});
       const errors = r.issues.filter((i) => i.severity === 'error').map((i) => `${i.code} ${i.line}: ${i.message}`);
       if (name.includes('futuro')) assert.deepEqual(r.issues.map((i) => i.code), ['E114'], name);
-      else if (name === 'pll_lab.evlm') assert.deepEqual(r.issues.map((i) => i.code), ['W211'], name);   // the drawing of its symbol is not shown yet
       else assert.deepEqual(r.issues, [], `${name}: ${errors.join('; ')}`);
     }
   }
@@ -224,7 +223,7 @@ test('a wire can end on a pin of one instance of an array: S(2).p', () => {
   only(text.replace('wire(S(2).n,', 'wire(SS(2).n,'), 'E106');
   // a script's pins u1.. and y1.. follow its inputs and outputs lists
   const pll = readFileSync(new URL('pll_lab.evlm', EX), 'utf8').replace(/\nend\n$/, '\n  wires\n    W1 = wire(CTL.y3, CTL.u1)\n  end\nend\n');
-  assert.deepEqual(codes(run(pll)), ['W211']);
+  assert.deepEqual(codes(run(pll)), []);
 });
 
 test('system with another call is reported, not a crash', () => {

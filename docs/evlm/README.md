@@ -486,6 +486,12 @@ end
 ```
 Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita.
 
+- **Tamanho:** `width` e `height` em px do diagrama (20 a 1000), arredondados para cima em 20 px e nunca menores que as portas pedem. A porta de ordem *k* fica a 20·*k* px do canto.
+- **Desenhos:** `line`, `pen`, `highlight`, `arrow`, `circle`, `image` (só raster, em `data:`) e `note` (texto e LaTeX), com os argumentos da seção `drawings`, até 200. A origem é o canto
+  superior esquerdo do bloco. Sem `color` ou `strokeWidth`, o desenho usa a tinta e o traço do símbolo, no tema claro e no escuro; uma cor `#rrggbb` vale nos dois.
+- **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.
+- O que não dá para desenhar é listado no aviso W211 e fica fora. O símbolo nunca muda a simulação, e vai junto quando o componente é copiado para uma biblioteca.
+
 ### Código C e binários
 ````
 ```c PI1                     ← corpo do bloco simple_c PI1: usa os nomes de inputs, outputs e parameters, e Ts

@@ -68,7 +68,7 @@ class ModelExpander {
     this.errors = [];
   }
   warn(kind, line, params) {
-    const code = { mixedRates: 'W205', mixedRatesNotMultiple: 'W206' }[kind];
+    const code = codeOf(kind);
     this.issues.push({ code, kind, severity: 'warning', line: line ?? 1, col: 1, params, message: validateMessage(kind, params, this.lang) });
   }
   /** Items of the model with the variant cases chosen by the parameter values. */
@@ -271,6 +271,8 @@ class ModelExpander {
     if (drawings.length) ir.drawings = drawings.map((s) => ({ name: s.name, type: s.value.callee, ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.name === 'points' && k.value.type === 'list' ? k.value.rows.map((r) => r.map((n) => valueOf(n, this.lookup))) : plainValue(k.value)])), source: this.source(s) }));
     const ext = calls(this.section(items, 'external'));
     if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...args(s.value) }));
+    const lost = this.engine?.symbolOf?.(ir.external).lost;
+    if (lost?.length) this.warn('symbolIgnored', ext.find((s) => lost.includes(s.name))?.line ?? ext[0].line, { names: lost.join(', ') });
     return ir;
   }
 

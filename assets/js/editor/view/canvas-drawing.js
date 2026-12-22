@@ -9,7 +9,7 @@ const element = (doc, name, attrs) => {
 };
 
 /** Draw one persistent graphic in the Canvas coordinates local to its component. */
-export function renderCanvasDrawing(group, component, doc = group.ownerDocument) {
+export function renderCanvasDrawing(group, component, doc = group.ownerDocument, {ink = '#2563eb', line = 3} = {}) {   // ink, line: colour and width of a drawing that sets none
   const {kind, color, fill, opacity, strokeWidth, strokeStyle} = component.params;
   if (kind === 'image') {
     const x = Number(component.params.x) || 0, y = Number(component.params.y) || 0;
@@ -27,8 +27,8 @@ export function renderCanvasDrawing(group, component, doc = group.ownerDocument)
   let shape;
   const tips = [];
   const ownFill = /^#[0-9a-f]{6}$/i.test(fill) ? fill : 'none';
-  const stroke = /^#[0-9a-f]{6}$/i.test(color) ? color : '#2563eb';
-  const lineWidth = Number.isFinite(strokeWidth) ? strokeWidth : 3;
+  const stroke = /^#[0-9a-f]{6}$/i.test(color) ? color : ink;
+  const lineWidth = Number.isFinite(strokeWidth) ? strokeWidth : line;
   if (kind === 'box') {
     const bounds = annotationBounds(first, last);
     const radius = Math.min(component.params.cornerRadius ?? 8, bounds.width / 2, bounds.height / 2);

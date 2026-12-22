@@ -209,9 +209,8 @@ class Compiler {
     // a value in pu or % in the field of an R, L or C needs the region of its member to become SI when the model runs: the compiled model carries the regions (text names as ids)
     const regions = this.E.runRegions?.(comps, m.drawings, idOf) ?? [];
     if (regions.length) out.drawings = regions;
-    out.external = { ports: [], symbol: {} };
+    out.external = { ports: [], symbol: this.E.symbolOf(m.external).symbol };
     for (const e of m.external ?? []) {
-      if (e.type === 'box' && e.name === 'symbol' && typeof e.label === 'string') out.external.symbol.label = e.label;
       if (e.type === 'pin') out.external.ports.push({ id: e.name, side: SIDE_CODE[e.side] ?? 'l', ...(typeof e.order === 'number' ? { order: e.order - 1 } : {}) });
     }
     out.submodels = {};
@@ -268,7 +267,7 @@ export function compileIr(ir, { lang = 'pt-BR', engine } = {}) {
  * Sim does not run yet or a reserved section.
  */
 export function compileEvlm(text, { lang = 'pt-BR', values, engine, files = null, path = '' } = {}) {
-  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts, groupsOf: engine.groupsOf }, values, tolerant: true, files, path });
+  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts, symbolOf: engine.symbolOf, groupsOf: engine.groupsOf }, values, tolerant: true, files, path });
   const syntax = x.issues.filter((i) => i.code === 'E113');
   if (!x.ir) return { ok: false, ir: null, model: null, sources: {}, ids: {}, placeholders: {}, levels: {}, problems: { syntax: syntax.length ? syntax : x.errors, validation: [], engine: [] }, canSimulate: false };
   const validation = x.issues.filter((i) => i.code !== 'E113');

@@ -65,7 +65,7 @@ const MESSAGES = {
     instanceChoiceIgnored: 'O valor de {name} muda a montagem de {type} e precisa ser conhecido antes de simular; aqui ele depende do script init, e a instância usa o valor padrão ({value}).',
     tooManyVersions: 'As instâncias de {type} pedem mais de {max} montagens diferentes. Reduza as combinações dos parâmetros que mudam o circuito.',
     nestedVariants: 'variants dentro de um case ainda não é lido: o que está nele fica fora da simulação. Use dois blocos variants lado a lado.',
-    symbolIgnored: 'O FastSim ainda não desenha isto no símbolo do bloco: {names}. O símbolo é uma caixa com o rótulo e os pinos.',
+    symbolIgnored: 'Isto não pode ser desenhado no símbolo do bloco: {names}. Confira os pontos, as cores, os tamanhos (20 a 1000) e o limite de 200 desenhos.',
     unused: '{name} é declarado e nunca usado.', singleTerminal: 'A rede {net} liga um só terminal ({pin}).',
     similarNames: '{a} e {b} são quase iguais: confira se é o mesmo nome.',
     literalInCode: 'O número {value} no código é o valor de {param}: passe {param} como parâmetro do bloco.',
@@ -131,7 +131,7 @@ const MESSAGES = {
     instanceChoiceIgnored: 'The value of {name} changes how {type} is built and must be known before simulating; here it depends on the init script, so the instance uses the default value ({value}).',
     tooManyVersions: 'The instances of {type} need more than {max} different versions. Reduce the combinations of the parameters that change the circuit.',
     nestedVariants: 'variants inside a case is not read yet: what is in it is left out of the simulation. Use two variants blocks side by side.',
-    symbolIgnored: 'The FastSim does not draw this in the block symbol yet: {names}. The symbol is a box with the label and the pins.',
+    symbolIgnored: 'This cannot be drawn in the block symbol: {names}. Check the points, the colors, the sizes (20 to 1000) and the limit of 200 drawings.',
     unused: '{name} is declared and never used.', singleTerminal: 'The net {net} connects a single terminal ({pin}).',
     similarNames: '{a} and {b} are almost the same: check whether they are the same name.',
     literalInCode: 'The number {value} in the code is the value of {param}: pass {param} as a block parameter.',
@@ -197,7 +197,7 @@ const MESSAGES = {
     instanceChoiceIgnored: 'El valor de {name} cambia el montaje de {type} y debe conocerse antes de simular; aquí depende del script init, y la instancia usa el valor predeterminado ({value}).',
     tooManyVersions: 'Las instancias de {type} piden más de {max} montajes diferentes. Reduzca las combinaciones de los parámetros que cambian el circuito.',
     nestedVariants: 'variants dentro de un case todavía no se lee: lo que contiene queda fuera de la simulación. Use dos bloques variants uno al lado del otro.',
-    symbolIgnored: 'El FastSim todavía no dibuja esto en el símbolo del bloque: {names}. El símbolo es una caja con el rótulo y los pines.',
+    symbolIgnored: 'Esto no se puede dibujar en el símbolo del bloque: {names}. Revise los puntos, los colores, los tamaños (20 a 1000) y el límite de 200 dibujos.',
     unused: '{name} se declara y nunca se usa.', singleTerminal: 'La red {net} conecta un solo terminal ({pin}).',
     similarNames: '{a} y {b} son casi iguales: verifique si es el mismo nombre.',
     literalInCode: 'El número {value} en el código es el valor de {param}: pase {param} como parámetro del bloque.',
@@ -1270,9 +1270,6 @@ class ModelCheck {
 
   /* ---------- warnings ---------- */
   checkWarnings() {
-    const symbol = this.statementsOf('external').filter((s) => s.value?.type === 'call');
-    const lost = symbol.flatMap((s) => (s.value.callee === 'box' ? s.value.kwargs.filter((k) => ['width', 'height'].includes(k.name)).map((k) => k.name) : s.value.callee === 'pin' ? [] : [s.name]));
-    if (lost.length) this.add('symbolIgnored', symbol[0], { names: lost.join(', ') });
     const code = this.fences.filter((f) => f.lang === 'c' || f.lang === 'evls');
     const words = new Set([...code.flatMap((f) => f.text.match(/[A-Za-z_]\w*/g) ?? []), ...this.reservedWords]);
     for (const [name, s] of [...this.params, ...this.constants]) {

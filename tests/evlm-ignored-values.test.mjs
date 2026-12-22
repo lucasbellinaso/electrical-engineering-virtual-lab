@@ -38,11 +38,11 @@ test('W210: variants dentro de um case', () => {
   const nested = VARIANTS.replace("        netlist\n          R1 = resistor(p=p, n=n, R=R)\n        end\n", "        variants tipo\n          case 'a'\n            netlist\n              R1 = resistor(p=p, n=n, R=R)\n            end\n          case 'b'\n            netlist\n              R1 = resistor(p=p, n=n, R=R)\n            end\n        end\n");
   assert.deepEqual(ignored(bench(['X = v(p=x, n=gnd)'], nested)).map((w) => w.code), ['W210']);
 });
-test('W211: tamanho e desenhos do símbolo; rótulo e pinos não avisam', () => {
-  const ext = (body) => COUNT.replace(/ {2}end\n$/, `    external\n${body}    end\n  end\n`);
-  const w = ignored(bench(['X = f(p=x, n=gnd)'], ext("      symbol = box(width=120, height=80, label='F')\n      p = pin(side='left', order=1)\n      L1 = line(points=[0 0; 10 10])\n")));
-  assert.deepEqual(w.map((x) => x.code), ['W211']); assert.match(w[0].message, /width, height, L1/);
-  assert.deepEqual(ignored(bench(['X = f(p=x, n=gnd)'], ext("      symbol = box(label='F')\n      p = pin(side='left', order=1)\n"))), []);
+test('W211: só o que não dá para desenhar; tamanho e desenhos válidos não avisam', () => {
+  const ext = (body) => COUNT.replace(/ {2}end\n$/, `    external\n${body}    end\n  end\n`), w = (body) => ignored(bench(['X = f(p=x, n=gnd)'], ext(body)));
+  assert.deepEqual(w("      symbol = box(width=120, height=80, label='F')\n      p = pin(side='left', order=1)\n      L1 = line(points=[0 0; 10 10])\n      T1 = note(text='a')\n"), []);
+  const bad = w("      symbol = box(width=5000, height=80)\n      L1 = line(points=[0 0; 10 10], color='url(#x)')\n      L2 = line(points=[0 0; 10 10])\n      I1 = image(src='https://a/b.svg')\n      L3 = line(points=[0 0; 1 1], strokeWidth=99)\n");
+  assert.deepEqual(bad.map((x) => x.code), ['W211']); assert.match(bad[0].message, /: width, L1, I1, L3\./);
 });
 test('os avisos existem nos três idiomas e não impedem simular', () => {
   const text = bench(['X = f(p=x, n=gnd, N=Nc)'], COUNT, '  ```evls init\n  Nc = 3;\n  ```\n'), all = ['pt-BR', 'en', 'es'].map((l) => ignored(text, l)[0].message);
