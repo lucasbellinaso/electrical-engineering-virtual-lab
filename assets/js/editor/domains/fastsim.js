@@ -358,7 +358,7 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
   const when = {level: ['equivalent']}, W3 = {windings: ['3']};
   // `input` = plate (SEP, windings = 2): the model is given by nameplate data (Snom, line voltages, z%, x/r, i0%, P0%) and the electrical parameters below are derived from them (plateDerive, in the same
   // setParam); with `input` = electrical (the default, as in every older file) the electrical parameters are typed directly and the plate fields are hidden.
-  const ELEC = {inputMode: ['electrical']}, PLATE = {inputMode: ['plate']};
+  const ELEC = {inputMode: ['electrical']}, PLATE = {inputMode: ['plate'], view: ['uni']};   // the plate form belongs to the SEP (unifilar) transformer: the common one does not offer it
   const winding = (k, extra = {}) => Object.fromEntries(Object.entries({['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent'], ...(k === 3 ? {} : ELEC)}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent'], ...(k === 3 ? {} : ELEC)}}, ['ll' + k]: {...num('0', 'H'), when: {...when, ...(k === 3 ? {} : ELEC)}}})
     .map(([key, v]) => [key, {...v, ...extra, when: {...v.when, ...extra.when}}]));
   // two drawings with their own pin layout: `legs` (one leg per phase, 80 x 160) and `circles` (two overlapping circles, primary and secondary, 120 x 100). With three
@@ -388,7 +388,7 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
     ports: legsPins,
     params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), grounding1: grounding(1), conn2: conn(), grounding2: grounding(2), conn3: {...conn(), since: true, when: W3}, grounding3: {...grounding(3), when: {conn3: ['Y'], windings: ['3']}},
       view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}, clock: {type: 'enum', options: ['auto', ...Array.from({length: 12}, (_, i) => String(i))], default: 'auto', since: true, when: {windings: ['2']}}, tap: {...num('1'), since: true}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
-      inputMode: {type: 'enum', options: ['electrical', 'plate'], default: 'electrical', since: true, when: {windings: ['2']}},
+      inputMode: {type: 'enum', options: ['electrical', 'plate'], default: 'electrical', since: true, when: {windings: ['2'], view: ['uni']}},
       Snom: {...num('10e6', 'VA'), since: true, when: PLATE}, Vn1: {...num('69000', 'V'), since: true, when: PLATE}, Vn2: {...num('13800', 'V'), since: true, when: PLATE}, zpct: {...num('8', '%'), since: true, when: PLATE},
       xr: {...num('10'), since: true, when: PLATE}, i0pct: {...num('0', '%'), since: true, when: PLATE}, p0pct: {...num('0', '%'), since: true, when: PLATE}, fn: {...num('60', 'Hz'), since: true, when: PLATE},
       lm: {...num('0.1', 'H'), when: {...when, ...ELEC}}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when: {...when, ...ELEC}}, ideal: {...txt('auto'), since: true, hidden: true},
@@ -1355,7 +1355,7 @@ const transformerDerive = (p, changed) => {
 // transformer3ph with `input` = plate: the nameplate data (line voltages, z%, x/r, i0%, P0%) are converted to n, r, ll, lm and rpar once, in the same edit (transformer-nameplate.js)
 const PLATE_FIELDS = ['inputMode', 'Snom', 'Vn1', 'Vn2', 'zpct', 'xr', 'i0pct', 'p0pct', 'fn', 'conn1', 'conn2'];
 function plateDerive(p, changed) {
-  if (p.inputMode === 'plate' && changed === 'windings' && String(p.windings) === '3') return {set: {inputMode: 'electrical'}};   // the plate form is for two windings: the derived values stay as typed
+  if (p.inputMode === 'plate' && ((changed === 'windings' && String(p.windings) === '3') || (changed === 'view' && p.view !== 'uni'))) return {set: {inputMode: 'electrical'}};   // the plate form is for two windings: the derived values stay as typed
   if (p.inputMode !== 'plate' || !PLATE_FIELDS.includes(changed)) return {};
   const [Snom, Vn1, Vn2, zpct, xr, i0, p0, f] = ['Snom', 'Vn1', 'Vn2', 'zpct', 'xr', 'i0pct', 'p0pct', 'fn'].map((k) => evalConstant(p[k]));
   if ([Snom, Vn1, Vn2, zpct, xr, i0, p0, f].some((x) => x === null)) return {};   // a value that is not a plain number yet (being typed): nothing to derive

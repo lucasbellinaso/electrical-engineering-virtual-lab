@@ -13635,6 +13635,9 @@
      "when": {
       "windings": [
        "2"
+      ],
+      "view": [
+       "uni"
       ]
      },
      "label": {
@@ -13650,6 +13653,9 @@
      "when": {
       "inputMode": [
        "plate"
+      ],
+      "view": [
+       "uni"
       ]
      },
      "label": {
@@ -13665,6 +13671,9 @@
      "when": {
       "inputMode": [
        "plate"
+      ],
+      "view": [
+       "uni"
       ]
      },
      "label": {
@@ -13680,6 +13689,9 @@
      "when": {
       "inputMode": [
        "plate"
+      ],
+      "view": [
+       "uni"
       ]
      },
      "label": {
@@ -13695,6 +13707,9 @@
      "when": {
       "inputMode": [
        "plate"
+      ],
+      "view": [
+       "uni"
       ]
      },
      "label": {
@@ -13709,6 +13724,9 @@
      "when": {
       "inputMode": [
        "plate"
+      ],
+      "view": [
+       "uni"
       ]
      },
      "label": {
@@ -13724,6 +13742,9 @@
      "when": {
       "inputMode": [
        "plate"
+      ],
+      "view": [
+       "uni"
       ]
      },
      "label": {
@@ -13739,6 +13760,9 @@
      "when": {
       "inputMode": [
        "plate"
+      ],
+      "view": [
+       "uni"
       ]
      },
      "label": {
@@ -13754,6 +13778,9 @@
      "when": {
       "inputMode": [
        "plate"
+      ],
+      "view": [
+       "uni"
       ]
      },
      "label": {
