@@ -42,13 +42,16 @@ try {
   await check('analyses', 'power-flow', true);
   assert.equal(await status(), 'error', 'só análise: ainda incompleto');
   await check('representations', 'positive', true);
-  assert.equal(await status(), 'ok', 'declaração conferida pelas peças (um resistor)');
+  assert.equal(await status(), 'error', 'resistor monofásico em sequência positiva: o solucionador de fluxo recusa (flow-unsupported)');
+  await check('representations', 'abc', true); await check('representations', 'positive', false);
+  assert.equal(await status(), 'ok', 'por fase o solucionador aceita o resistor monofásico');
   // back to the root: the palette button follows the declaration
   await click('#crumb .fs-crumb-btn[data-depth="0"]'); await sleep(250);
+  await ev(`${T}.stack.setParam('SEP1','representation','abc');true`); await sleep(250);
   await tap(130, 210);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1');
-  st = await subState(); assert.equal(st.off, false, 'com declaração conferida: habilitado na região (fluxo de potência, positiva)');
-  assert.deepEqual(await ev(`${T}.model.submodels.cel.sep`), {analyses: ['power-flow'], representations: ['positive']});
+  st = await subState(); assert.equal(st.off, false, 'com declaração conferida: habilitado na região (fluxo de potência, abc)');
+  assert.deepEqual(await ev(`${T}.model.submodels.cel.sep`), {analyses: ['power-flow'], representations: ['abc']});
   await click(sub); await sleep(100);
   assert.equal(await ev(`${T}.view.getTool()`), 'insert', 'a inserção é armada');
   const count = () => ev(`${T}.doc.state.components.filter(c=>c.type==='sub.cel').length`), before = await count();
@@ -57,7 +60,7 @@ try {
   assert.equal(await ev(`JSON.parse(${T}.doc.getComponent('SEP1').params.members).length`), 2, 'virou membro da região');
 
   // outside the declared combination the reason says so
-  await ev(`${T}.stack.setParam('SEP1','analysis','short-circuit');true`); await ev(`${T}.stack.setParam('SEP1','representation','abc');true`); await sleep(250);
+  await ev(`${T}.stack.setParam('SEP1','analysis','short-circuit');true`); await sleep(250);
   st = await subState(); assert.equal(st.off, true, 'short-circuit não foi declarado'); assert.match(st.reason, /análise/i);
   assert.deepEqual(runtimeErrors, [], 'sem erros no console');
   console.log('SEP custom component profile browser check: ok');

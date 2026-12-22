@@ -1,6 +1,7 @@
 // Perfil SEP de um componente personalizado (submodelo `sub.*`): as análises e representações de região em que ele declara poder ser usado.
 // A declaração é CONFERIDA (docs/SEP-REGION-CANVAS.md, "Perfil SEP declarado"): cada peça do submodelo precisa aceitar cada combinação declarada; uma declaração que as peças não sustentam é erro, não confiança no autor.
 // Módulo puro, sem DOM. A região consulta o resultado por `setSepProfileProvider` (regions.js).
+import {flowTerminals, METERS, SINGLE_PHASE} from '../fastsim/sep-flow-network.js';
 import {compatibility, classifyType, REGION_MODES, REGION_ANALYSES, REGION_REPRESENTATIONS} from './regions.js?v=1.1.183';
 import {isDrawingType} from './drawing.js?v=1.1.183';
 
@@ -28,6 +29,12 @@ export function declaredPairs(profile) {
   }
   return out;
 }
+
+/**
+ * Peça que o solucionador de fluxo (`regionFlowNetwork`) representa: terminais trifásicos, terra, medidores e, por fase (abc/012), R, L e C monofásicos. Em sequência positiva um R monofásico
+ * interno vira `flow-unsupported`: o bloco precisa de R/L/C trifásicos (resistor3ph...). É a mesma lista do solucionador, não só a permissão de desenho da região.
+ */
+const flowAccepts = (c, representation) => c.type === 'ground' || METERS.has(c.type) || !!flowTerminals(c.type, c.params ?? {}) || (representation !== 'positive' && SINGLE_PHASE.has(c.type));
 
 /** Tipos que a conferência olha: os componentes elétricos e de controle do submodelo (desenhos e portas do submodelo não contam). */
 const isPiece = (c) => c && typeof c.type === 'string' && !isDrawingType(c.type) && !/^port(_[a-z]+)?$/.test(c.type);
@@ -58,6 +65,7 @@ export function checkSepProfile(sub, subs = {}, seen = new Set()) {
       if (classifyType(c.type) === 'unclassified') { flag({code: 'sep-profile-piece', type: c.type, analysis, representation}); continue; }
       const k = compatibility(c.type, region);
       if (!k.ok) flag({code: 'sep-profile-piece', type: c.type, analysis, representation, reason: k.reason});
+      else if ((analysis === 'power-flow' || analysis === 'short-circuit') && !flowAccepts(c, representation)) flag({code: 'sep-profile-piece', type: c.type, analysis, representation, reason: 'flow-unsupported'});
     }
   }
   return {ok: issues.length === 0, profile, issues};

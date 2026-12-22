@@ -15,19 +15,19 @@ test('normalização e combinações: só valores conhecidos; análise × repres
   assert.deepEqual(normalizeSepProfile({analyses: ['power-flow', 'power-flow', 'zzz'], representations: ['positive']}), {analyses: ['power-flow'], representations: ['positive']});
   assert.deepEqual(declaredPairs({analyses: ['power-flow', 'rms-dynamics'], representations: ['positive', 'abc']}).map((p) => `${p.analysis}/${p.representation}`), ['power-flow/positive', 'power-flow/abc', 'rms-dynamics/positive']);
   assert.deepEqual(declaredPairs({analyses: ['short-circuit'], representations: ['positive', 'abc', '012']}).map((p) => p.representation), ['abc', '012'], 'short-circuit/positive é recusado pela região: não é oferecido');
-  assert.equal(checkSepProfile(sub(['resistor']), {}).issues[0].code, 'sep-profile-none');
-  assert.equal(checkSepProfile(sub(['resistor'], {analyses: ['rms-dynamics'], representations: ['abc']}), {}).issues[0].code, 'sep-profile-empty', 'rms só tem representação positiva');
+  assert.equal(checkSepProfile(sub(['resistor3ph']), {}).issues[0].code, 'sep-profile-none');
+  assert.equal(checkSepProfile(sub(['resistor3ph'], {analyses: ['rms-dynamics'], representations: ['abc']}), {}).issues[0].code, 'sep-profile-empty', 'rms só tem representação positiva');
 });
 test('a declaração é conferida: peças que a sustentam passam; um diodo não sustenta o fluxo de potência', () => {
-  const ok = sub(['resistor', 'inductor', 'transformer3ph'], {analyses: ['power-flow', 'short-circuit'], representations: ['positive', 'abc']});
+  const ok = sub(['resistor3ph', 'inductor3ph', 'transformer3ph'], {analyses: ['power-flow', 'short-circuit'], representations: ['positive', 'abc']});
   assert.deepEqual(checkSepProfile(ok, {}).issues, []);
-  const bad = checkSepProfile(sub(['resistor', 'diode'], {analyses: ['power-flow'], representations: ['positive']}), {});
+  const bad = checkSepProfile(sub(['resistor3ph', 'diode'], {analyses: ['power-flow'], representations: ['positive']}), {});
   assert.equal(bad.ok, false); assert.deepEqual(bad.issues.map((i) => [i.code, i.type, i.reason]), [['sep-profile-piece', 'diode', 'analysis-incompatible']]);
   assert.equal(checkSepProfile(sub(['diode', 'mosfet'], {analyses: ['transient'], representations: ['abc']}), {}).ok, true, 'em EMT as peças de chaveamento valem');
 });
 test('submodelo dentro de submodelo: precisa de perfil conferido que cubra a combinação; ciclo e ausente são recusados', () => {
-  const inner = sub(['resistor'], {analyses: ['power-flow'], representations: ['positive']});
-  const subs = {inner, outer: sub(['sub.inner'], {analyses: ['power-flow'], representations: ['positive']}), wide: sub(['sub.inner'], {analyses: ['power-flow', 'short-circuit'], representations: ['positive', 'abc']}), lost: sub(['sub.nada'], {analyses: ['power-flow'], representations: ['positive']}), loop: sub(['sub.loop'], {analyses: ['power-flow'], representations: ['positive']}), plain: sub(['resistor'])};
+  const inner = sub(['resistor3ph'], {analyses: ['power-flow'], representations: ['positive']});
+  const subs = {inner, outer: sub(['sub.inner'], {analyses: ['power-flow'], representations: ['positive']}), wide: sub(['sub.inner'], {analyses: ['power-flow', 'short-circuit'], representations: ['positive', 'abc']}), lost: sub(['sub.nada'], {analyses: ['power-flow'], representations: ['positive']}), loop: sub(['sub.loop'], {analyses: ['power-flow'], representations: ['positive']}), plain: sub(['resistor3ph'])};
   assert.equal(checkSepProfile(subs.outer, subs).ok, true);
   assert.equal(checkSepProfile(subs.wide, subs).ok, false, 'o interno não declara short-circuit');
   assert.equal(checkSepProfile(subs.lost, subs).issues[0].code, 'sep-profile-missing-sub');
@@ -36,7 +36,7 @@ test('submodelo dentro de submodelo: precisa de perfil conferido que cubra a com
   assert.equal(checkSepProfile(sub(['sub.plain'], {analyses: ['power-flow'], representations: ['positive']}), subs).ok, false, 'peça sem declaração');
 });
 test('região: sem declaração fica de fora (D5); com declaração conferida entra só nas combinações declaradas, com o motivo certo nas demais', () => {
-  const subs = {ok: sub(['resistor'], {analyses: ['power-flow'], representations: ['positive']}), bad: sub(['diode'], {analyses: ['power-flow'], representations: ['positive']}), none: sub(['resistor'])};
+  const subs = {ok: sub(['resistor3ph'], {analyses: ['power-flow'], representations: ['positive']}), bad: sub(['diode'], {analyses: ['power-flow'], representations: ['positive']}), none: sub(['resistor3ph'])};
   assert.deepEqual(compatibility('sub.ok', region('power-flow')), {ok: false, reason: 'no-sep-profile'}, 'sem provedor');
   setSepProfileProvider(sepProfileProviderFor(() => subs));
   assert.deepEqual(compatibility('sub.ok', region('power-flow')), {ok: true});
@@ -57,4 +57,14 @@ test('texto do modelo: o perfil SEP vai e volta (com hífen nas análises) e a a
   assert.equal(r.ok, true); assert.deepEqual(r.model.submodels.a.sep, {analyses: ['power-flow', 'steady-state'], representations: ['positive', 'abc']});
   assert.deepEqual(r.model.submodels.a.external, {ports: [], symbol: {}}, 'o perfil não fica duplicado em external');
   const none = parseModelText(printModelText(mk(null))); assert.equal(none.ok, true); assert.equal(none.model.submodels.a.sep, undefined);
+});
+
+test('certificação pelo solucionador: bloco trifásico de R e L passa; monofásico em positiva e tipo elétrico sem adaptador são recusados; abc aceita o monofásico', () => {
+  const flow = {analyses: ['power-flow'], representations: ['positive']};
+  assert.equal(checkSepProfile(sub(['resistor3ph', 'inductor3ph', 'ground', 'voltmeter'], flow), {}).ok, true);
+  const single = checkSepProfile(sub(['resistor'], flow), {});
+  assert.deepEqual(single.issues.map((i) => [i.code, i.type, i.reason]), [['sep-profile-piece', 'resistor', 'flow-unsupported']], 'o resistor monofásico vira flow-unsupported em sequência positiva');
+  assert.equal(checkSepProfile(sub(['resistor', 'inductor'], {analyses: ['power-flow'], representations: ['abc']}), {}).ok, true, 'por fase o monofásico é aceito');
+  assert.equal(checkSepProfile(sub(['vdc'], flow), {}).issues[0].reason, 'flow-unsupported', 'neutro elétrico sem adaptador de fluxo');
+  assert.equal(checkSepProfile(sub(['resistor'], {analyses: ['transient'], representations: ['abc']}), {}).ok, true, 'em EMT vale a permissão de tipos');
 });
