@@ -16,7 +16,7 @@ const scalar = (name, v, {positive = false} = {}) => {
  * A linha tem o pino de terra (`g`; `G` no perfil unifilar)? Só no modelo π com `grounding` = pin (padrão, também dos desenhos antigos). Com `grounding` = solid a referência das capacitâncias
  * é a terra, ligada por dentro: não há pino nem símbolo de terra. A mesma regra vale no editor, no perfil de portas e nos motores.
  */
-export const lineGroundPin = (params = {}) => String(params.lineModel ?? 'pi') === 'pi' && String(params.grounding ?? 'pin') === 'pin';
+export const lineGroundPin = (params = {}) => lineHasShunt(params) && String(params.grounding ?? 'pin') === 'pin';
 
 /** Matriz de fase 3×3 de uma linha transposta a partir dos valores de sequência positiva e zero. */
 export function sequenceToPhase(x1, x0) {
@@ -58,14 +58,31 @@ const lowest = (M) => { const e = symmetricEigenvalues(M), norm = Math.max(Math.
 const definite = (name, M) => { if (!(lowest(M) > PASSIVE_TOL)) throw new LineError('line-not-passive', `${name} deve ser definida positiva (energia armazenada > 0 para qualquer corrente ou tensão)`, {name}); };
 const semidefinite = (name, M) => { if (!(lowest(M) >= -PASSIVE_TOL)) throw new LineError('line-not-passive', `${name} deve ser semidefinida positiva (a linha não pode gerar energia)`, {name}); };
 
+/** O modelo da linha tem capacitâncias (e o pino `g`)? Só o π; `series` e `impedance` são ramos em série. */
+export const lineHasShunt = (params = {}) => String(params.lineModel ?? 'pi') === 'pi';
+/** Linha no modelo de impedância com tudo vazio ou zero: a ligação ideal, eletricamente o próprio fio. `params` já avaliados. */
+export const isIdealLine = (params = {}) => String(params.lineModel ?? 'pi') === 'impedance' && ['R1t', 'X1t', 'R0t', 'X0t'].every((k) => Number(params[k] ?? 0) === 0);
+/**
+ * Impedância TOTAL da linha (`model` = 'impedance'): R + jX em Ω de sequência positiva (`R1t`, `X1t`) e zero (`R0t`, `X0t`; vazio = igual à positiva), com X na frequência `fX` (Hz): L = X/(2π·fX).
+ * R = X = 0 nas duas sequências é a ligação ideal. Com X = 0 a linha é só resistiva e sem acoplamento, então pede R0 = R1; com X > 0, as duas reatâncias são positivas (energia > 0).
+ */
+function impedanceMatrices({R1t = 0, X1t = 0, R0t = '', X0t = '', fX = 60}) {
+  const blank = (v) => v === undefined || v === null || v === '', w = 2 * Math.PI * scalar('fX', fX, {positive: true});
+  const R1 = scalar('R1t', blank(R1t) ? 0 : R1t), X1 = scalar('X1t', blank(X1t) ? 0 : X1t), R0 = blank(R0t) ? R1 : scalar('R0t', R0t), X0 = blank(X0t) ? X1 : scalar('X0t', X0t);
+  if ((X1 > 0) !== (X0 > 0)) throw new LineError('line-impedance-sequence', `X1t e X0t devem ser ambas > 0 ou ambas nulas (X1t = ${X1}, X0t = ${X0})`, {name: 'X0t'});
+  if (X1 === 0 && Math.abs(R1 - R0) > 1e-9 * Math.max(R1, R0)) throw new LineError('line-impedance-sequence', `sem reatância, R0t deve ser igual a R1t (R1t = ${R1}, R0t = ${R0}); informe X1t e X0t > 0 para sequências diferentes`, {name: 'R0t'});
+  return {R: sequenceToPhase(R1, X1 === 0 ? R1 : R0), L: sequenceToPhase(X1 / w, X0 / w), C: null};
+}
+
 /**
  * Matrizes totais da linha. `input` = 'sequence' (R1, L1, C1, R0, L0, C0 por km) ou 'matrix' (Rm, Lm, Cm 3×3 por km, simétricas; Cm é a matriz NODAL, com mútuos ≤ 0).
- * `model` = 'pi' (com capacitâncias) ou 'series' (linha curta, sem capacitâncias: C não é lida).
+ * `model` = 'pi' (com capacitâncias), 'series' (linha curta, sem capacitâncias: C não é lida) ou 'impedance' (impedância total em Ω, sem comprimento: impedanceMatrices).
  * @returns {{R:number[][], L:number[][], C:number[][]|null}}
  */
-export function lineMatrices({input = 'sequence', model = 'pi', len, R1, L1, C1, R0, L0, C0, Rm, Lm, Cm}) {
+export function lineMatrices({input = 'sequence', model = 'pi', len, R1, L1, C1, R0, L0, C0, Rm, Lm, Cm, ...total}) {
+  if (model === 'impedance') return impedanceMatrices(total);
   if (input !== 'sequence' && input !== 'matrix') throw new LineError('line-invalid-input', `input deve ser sequence ou matrix (valor: ${input})`, {name: 'input'});
-  if (model !== 'pi' && model !== 'series') throw new LineError('line-invalid-input', `model deve ser pi ou series (valor: ${model})`, {name: 'model'});
+  if (model !== 'pi' && model !== 'series') throw new LineError('line-invalid-input', `model deve ser pi, series ou impedance (valor: ${model})`, {name: 'model'});
   scalar('len', len, {positive: true});
   const pi = model === 'pi';
   let R, L, C = null;
@@ -84,6 +101,6 @@ export function lineMatrices({input = 'sequence', model = 'pi', len, R1, L1, C1,
       if ([C[0][1], C[0][2], C[1][2]].some((x) => x > 0)) throw new LineError('line-capacitance', 'Cm é a matriz nodal de capacitâncias: os termos fora da diagonal devem ser ≤ 0', {name: 'Cm'});
     }
   }
-  const total = (M) => M.map((r) => r.map((x) => x * len));
-  return {R: total(R), L: total(L), C: C && total(C)};
+  const whole = (M) => M.map((r) => r.map((x) => x * len));
+  return {R: whole(R), L: whole(L), C: C && whole(C)};
 }

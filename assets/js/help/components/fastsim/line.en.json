@@ -68,7 +68,7 @@
   "common": {
     "params": {
       "lineModel": {
-        "text": "pi: with shunt capacitances; series: short line, only R and L, without pin g.",
+        "text": "pi: with shunt capacitances; series: short line, only R and L, without pin g; impedance: total impedance R + jX, without length or pin g.",
         "example": "pi"
       },
       "grounding": {
@@ -82,6 +82,26 @@
       "len": {
         "text": "Length (km).",
         "example": "50"
+      },
+      "R1t": {
+        "text": "Total positive-sequence resistance (Ω, or pu and % in a SEP region with a base). Empty = 0.",
+        "example": "0.5"
+      },
+      "X1t": {
+        "text": "Total positive-sequence reactance (Ω, or pu and % in a SEP region with a base), at the frequency fX. Empty = 0.",
+        "example": "2"
+      },
+      "R0t": {
+        "text": "Total zero-sequence resistance; empty = same as R1t.",
+        "example": "1.5"
+      },
+      "X0t": {
+        "text": "Total zero-sequence reactance; empty = same as X1t. X1t and X0t are both positive or both zero.",
+        "example": "6"
+      },
+      "fX": {
+        "text": "Frequency (Hz) at which the reactances apply: L = X/(2π·fX).",
+        "example": "60"
       },
       "R1": {
         "text": "Positive-sequence resistance (Ω/km).",
@@ -130,6 +150,7 @@
     },
     "notes": [
       "Transposed line: for R, L and C, self = (X0 + 2·X1)/3 and mutual = (X0 − X1)/3. The capacitance between two phases is (C1 − C0)/3 and from each phase to ground, C0.",
+      "Line impedance: on a grouped ABC wire of a SEP region, a double click asks for R and X and puts this component in series in the clicked section. With no value (or R = X = 0) the line is an ideal connection. Without reactance, R0t must equal R1t.",
       "L and C are physical quantities: there is no reference frequency. R is constant with frequency (no skin effect).",
       "Validity: the π cell is a lumped model, good while each cell is short compared with the wavelength. There is no propagation delay: traveling waves (energization, lightning) need a Bergeron model, not available here yet. At 60 Hz one cell is enough up to about 100 km; use more cells for long lines.",
       "The regularization τ lets lines, transformers and sources share a bus (series inductors and parallel capacitors would be singular). The relative steady-state error is about 2πf·τ: 4·10⁻⁶ at 60 Hz with 10 ns.",

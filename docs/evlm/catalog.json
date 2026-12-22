@@ -7219,7 +7219,8 @@
      "default": "pi",
      "choices": [
       "pi",
-      "series"
+      "series",
+      "impedance"
      ],
      "label": {
       "pt-BR": "Modelo",
@@ -7252,6 +7253,12 @@
       "sequence",
       "matrix"
      ],
+     "when": {
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
      "label": {
       "pt-BR": "Dados da linha",
       "en": "Line data",
@@ -7262,10 +7269,91 @@
      "kind": "number",
      "default": "50",
      "unit": "km",
+     "when": {
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
      "label": {
       "pt-BR": "Comprimento",
       "en": "Length",
       "es": "Longitud"
+     }
+    },
+    "R1t": {
+     "kind": "number",
+     "default": "",
+     "unit": "Ω",
+     "when": {
+      "lineModel": [
+       "impedance"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência total (R)",
+      "en": "Total resistance (R)",
+      "es": "Resistencia total (R)"
+     }
+    },
+    "X1t": {
+     "kind": "number",
+     "default": "",
+     "unit": "Ω",
+     "when": {
+      "lineModel": [
+       "impedance"
+      ]
+     },
+     "label": {
+      "pt-BR": "Reatância total (X)",
+      "en": "Total reactance (X)",
+      "es": "Reactancia total (X)"
+     }
+    },
+    "R0t": {
+     "kind": "number",
+     "default": "",
+     "unit": "Ω",
+     "when": {
+      "lineModel": [
+       "impedance"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência de sequência zero (R0; vazio = R)",
+      "en": "Zero-sequence resistance (R0; empty = R)",
+      "es": "Resistencia de secuencia cero (R0; vacío = R)"
+     }
+    },
+    "X0t": {
+     "kind": "number",
+     "default": "",
+     "unit": "Ω",
+     "when": {
+      "lineModel": [
+       "impedance"
+      ]
+     },
+     "label": {
+      "pt-BR": "Reatância de sequência zero (X0; vazio = X)",
+      "en": "Zero-sequence reactance (X0; empty = X)",
+      "es": "Reactancia de secuencia cero (X0; vacío = X)"
+     }
+    },
+    "fX": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "lineModel": [
+       "impedance"
+      ]
+     },
+     "label": {
+      "pt-BR": "Frequência em que X vale",
+      "en": "Frequency at which X applies",
+      "es": "Frecuencia a la que vale X"
      }
     },
     "R1": {
@@ -7275,6 +7363,10 @@
      "when": {
       "input": [
        "sequence"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
       ]
      },
      "label": {
@@ -7290,6 +7382,10 @@
      "when": {
       "input": [
        "sequence"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
       ]
      },
      "label": {
@@ -7323,6 +7419,10 @@
      "when": {
       "input": [
        "sequence"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
       ]
      },
      "label": {
@@ -7338,6 +7438,10 @@
      "when": {
       "input": [
        "sequence"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
       ]
      },
      "label": {
@@ -7371,6 +7475,10 @@
      "when": {
       "input": [
        "matrix"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
       ]
      },
      "label": {
@@ -7386,6 +7494,10 @@
      "when": {
       "input": [
        "matrix"
+      ],
+      "lineModel": [
+       "pi",
+       "series"
       ]
      },
      "label": {
@@ -7415,6 +7527,12 @@
     "sections": {
      "kind": "number",
      "default": "1",
+     "when": {
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
      "label": {
       "pt-BR": "Número de células",
       "en": "Number of sections",
@@ -7425,6 +7543,12 @@
      "kind": "number",
      "default": "1e-8",
      "unit": "s",
+     "when": {
+      "lineModel": [
+       "pi",
+       "series"
+      ]
+     },
      "label": {
       "pt-BR": "Constante de regularização (tau)",
       "en": "Regularization constant (tau)",

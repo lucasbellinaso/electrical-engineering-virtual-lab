@@ -11,8 +11,11 @@ export const REGION_MODES = Object.freeze(['emt', 'steady', 'rms']);
 export const REGION_REPRESENTATIONS = Object.freeze({emt: ['single', 'abc'], steady: ['single', 'positive', 'abc', '012'], rms: ['positive']});
 export const REGION_ANALYSES = Object.freeze({emt: ['transient'], steady: ['steady-state', 'power-flow', 'short-circuit'], rms: ['rms-dynamics']});
 /** Análises que já têm solucionador no motor puro (docs/SEP-REGION-ADAPTER.md); as demais são válidas no modelo, mas ainda indisponíveis. */
-export const AVAILABLE_ANALYSES = Object.freeze(['power-flow']);
+export const AVAILABLE_ANALYSES = Object.freeze(['power-flow', 'short-circuit']);
 export const UNITS = Object.freeze({power: ['VA', 'kVA', 'MVA', 'pu'], voltage: ['V', 'kV', 'pu'], impedance: ['ohm', 'pu']});
+/** Método do fluxo de potência: Newton ou varredura radial (docs/SEP-RADIAL-SWEEP.md), com tolerância em pu e limite de iterações. */
+export const FLOW_METHODS = Object.freeze(['newton', 'sweep']);
+export const FLOW_DEFAULTS = Object.freeze({method: 'newton', tolerance: 1e-9, maxIter: 100});
 export const INIT_MODES = Object.freeze(['existing', 'steady-state']);
 export const MIN_SIZE = Object.freeze({w: 120, h: 80});
 export const GRID = 10;
@@ -98,6 +101,10 @@ export function normalizeRegion(raw) {
     showFlow: {enabled: flow.enabled === true, buses: flow.buses !== false, branches: flow.branches !== false},
     collapsed: raw.collapsed === true, members,
   };
+  // método do fluxo: como a base, só entra na região quando difere do padrão
+  const rawSolver = isObj(raw.solver) ? raw.solver : {}, solver = {method: pick(rawSolver.method, FLOW_METHODS, FLOW_DEFAULTS.method, 'region-method-invalid'), tolerance: num(rawSolver.tolerance, FLOW_DEFAULTS.tolerance, 'region-tolerance-invalid'), maxIter: num(rawSolver.maxIter, FLOW_DEFAULTS.maxIter, 'region-iterations-invalid')};
+  if (!isInt(solver.maxIter)) { diagnostics.push(diag('region-iterations-invalid', 'error', {id, value: solver.maxIter})); solver.maxIter = FLOW_DEFAULTS.maxIter; }
+  if (Object.keys(FLOW_DEFAULTS).some((k) => solver[k] !== FLOW_DEFAULTS[k])) region.solver = solver;
   if (conversions.length) region.conversions = conversions;
   if (base.phases !== BASE_DEFAULTS.phases || base.anchor || base.points.length || base.decisions.length) region.base = base;
   if (isObj(raw.extra)) region.extra = structuredClone(raw.extra);   // dados exclusivos de outros modos: nunca descartados
@@ -114,7 +121,7 @@ export function checkRegionSettings(region) {
   if (!REGION_REPRESENTATIONS[region.mode]?.includes(region.representation)) out.push(diag('region-representation-incompatible', 'error', {id: region.id, mode: region.mode, representation: region.representation}));
   if (!REGION_ANALYSES[region.mode]?.includes(region.analysis)) out.push(diag('region-analysis-incompatible', 'error', {id: region.id, mode: region.mode, analysis: region.analysis}));
   // um fluxo equilibrado em sequência positiva não representa uma falta fase-terra (proposta, seção 3)
-  if (region.analysis === 'short-circuit' && region.representation === 'positive') out.push(diag('region-fault-needs-abc-012', 'error', {id: region.id}));
+  if (region.analysis === 'short-circuit' && !['abc', '012'].includes(region.representation)) out.push(diag('region-fault-needs-abc-012', 'error', {id: region.id}));
   if (!AVAILABLE_ANALYSES.includes(region.analysis) && out.length === 0) out.push(diag('analysis-unavailable', 'warning', {id: region.id, analysis: region.analysis}));
   return out;
 }
@@ -288,7 +295,6 @@ export function nextActiveRegion(regions, current, event) {
  */
 export const SEP_GROUPS = Object.freeze(['region', 'buses', 'generation', 'lines', 'transformers', 'loads', 'switching', 'measurement']);
 const ALL = Object.freeze(['transient', 'steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']);
-const PHASOR = Object.freeze(['transient', 'steady-state', 'power-flow', 'rms-dynamics']);
 const freezeAll = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze([...v])])));
 const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
   ...(o.representations ? {representations: Object.freeze([...o.representations])} : {}), ...(o.variantRepresentations ? {variantRepresentations: freezeAll(o.variantRepresentations)} : {}),
@@ -308,7 +314,7 @@ export const SEP_COMPAT = Object.freeze([
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
   // PR 589: um só componente de potência constante com seletor de tipo (CC, CA monofásica, CA trifásica). O CC não entra em fluxo CA.
-  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: PHASOR, cpl_ac3: PHASOR}}),
+  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: ALL, cpl_ac3: ALL}}),
   item('switch', 'switching', 'switch', {variants: Object.fromEntries(['switch', 'switch_nc', 'switch_spdt'].map((t) => [t, ['transient', 'steady-state', 'short-circuit']]))}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),
@@ -358,8 +364,13 @@ export const SEP_NEUTRAL = Object.freeze({
     'thyristor', 'dc_machine', 'pv_generator', 'pv_generatorc', 'cpl_ac3_core', 'cpl_ac1_core', 'capacitor3ph', 'inductor3ph', 'resistor3ph'],
 });
 const NEUTRAL_TYPES = new Set(Object.values(SEP_NEUTRAL).flat());
-/** Dispositivos de chaveamento da eletrônica de potência: ficam fora das análises fasoriais e de regime (fluxo de potência, regime permanente, curto-circuito, dinâmica RMS); só a região EMT (`transient`) os admite. */
-export const SEP_TRANSIENT_ONLY = Object.freeze(['diode', 'igbt', 'mosfet', 'thyristor', 'diode_curve']);
+/**
+ * Componentes de circuito que NÃO são de SEP: dispositivos de chaveamento da eletrônica de potência, fontes controladas, amp-op, transformador monofásico e bobinas acopladas,
+ * fontes CC, elementos não lineares, máquina CC e o controle de chaveamento (PWM, portadora, tempo morto). Ficam fora das análises fasoriais e de regime (fluxo de potência, regime permanente, curto-circuito, dinâmica RMS), em cinza com o motivo;
+ * só a região EMT (`transient`) os admite. O que é de SEP (itens do catálogo, bancos trifásicos, fontes e correntes CA) continua habilitado.
+ */
+export const SEP_TRANSIENT_ONLY = Object.freeze(['diode', 'igbt', 'mosfet', 'thyristor', 'diode_curve', 'vcontrolled', 'icontrolled', 'opamp', 'transformer', 'transformer3', 'transformer4', 'transformer5', 'transformer6',
+  'vdc', 'idc', 'nl_resistor', 'sat_inductor', 'nl_capacitor', 'cinductor', 'dc_machine', 'pwm', 'carrier', 'deadtime']);
 /** Como um tipo é tratado pela região: `catalog` (em `SEP_COMPAT`), `neutral` (em `SEP_NEUTRAL`) ou `unclassified` (componente novo, de biblioteca ou personalizado: não verificado). */
 export function classifyType(type, catalog = SEP_CATALOG) {
   if (catalogItemForType(type, catalog)) return 'catalog';

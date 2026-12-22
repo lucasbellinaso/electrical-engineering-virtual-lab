@@ -435,16 +435,21 @@ function coupledSeries(id, from, to, R, L, tau = 0) {
 /**
  * Three-phase line (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7 and decision R8): `sections` equal π cells in cascade with the 3×3 matrices of line-parameters.js. Each cell has the
  * coupled series branch R/N, L/N; the shunt capacitance is C/2N at the two ends and C/N between cells, one capacitor per phase to pin `g` with the coupling between phases as MC terms.
- * `lineModel` = series: a short line, no capacitance and no pin `g`. `grounding` = solid: no pin `g` either, the capacitances return to the ground net. No reference frequency: L and C are physical.
+ * `lineModel` = series: a short line, no capacitance and no pin `g`; impedance: the same branch from the total R + jX (without reactance: three resistors; all zero: three ideal connections, each a 0 V source
+ * on input `zero`, as in the ammeter). `grounding` = solid: no pin `g` either, the capacitances return to the ground net. No reference frequency: L and C are physical.
  * `tau` (s): numerical regularization, so that lines, transformers and sources can share a bus (two inductors in series or two capacitors in parallel are singular for the network solver):
  * rpar = Lkk/tau across each phase inductor and rser = tau/Ckk in series with each capacitor. The relative error in steady state is about 2πf·tau (4·10⁻⁶ at 60 Hz with 10 ns); 0 = ideal elements.
  */
-export function lineElements(c) {
+export function lineElements(c, { zero } = {}) {
   const p = c.params, id = c.id, N = Number(p.sections ?? 1), tau = Number(p.tau ?? SERIES_TAU), lineModel = String(p.lineModel ?? 'pi');
   if (!(Number.isInteger(N) && N >= 1 && N <= 20)) throw new Error(`fastsim: ${id}: sections deve ser um inteiro de 1 a 20 (valor: ${p.sections})`);
   if (!(Number.isFinite(tau) && tau >= 0)) throw new Error(`fastsim: ${id}: tau deve ser finito e ≥ 0 (valor: ${p.tau})`);
   let m;
   try { m = lineMatrices({ ...p, model: lineModel, input: String(p.input ?? 'sequence') }); } catch (e) { throw new Error(`fastsim: ${id}: ${e.message}`); }
+  if (lineModel === 'impedance' && m.L[0][0] === 0) return [0, 1, 2].map((k) => {
+    const a = c.ports['abc'[k]], b = c.ports[`${'abc'[k]}2`], tag = 'abc'[k];
+    return m.R[k][k] > 0 ? { id: `${id}_R${tag}`, kind: 'R', a, b, value: m.R[k][k] } : { id: `${id}_W${tag}`, kind: 'V', a, b, gain: 0, input: zero?.() ?? 0 };
+  });
   const div = (M, q) => M.map((r) => r.map((x) => x / q)), R = div(m.R, N), L = div(m.L, N), earth = lineGroundPin(p) ? c.ports.g : '0', el = [];
   const at = (s, k) => (s === 0 ? c.ports['abc'[k]] : s === N ? c.ports[`${'abc'[k]}2`] : `${id}.s${s}${'abc'[k]}`);
   for (let s = 1; s <= N; s++) el.push(...coupledSeries(`${id}_${s}`, [0, 1, 2].map((k) => at(s - 1, k)), [0, 1, 2].map((k) => at(s, k)), R, L, tau));
@@ -1532,7 +1537,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         E.elements.push({ id, kind: 'THY', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), ih: num(c, 'Ih'), initialOn: c.params.initialState === 'on' });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
       case 'vgnd': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
-      case 'line': E.elements.push(...lineElements({ ...c, ports: Object.fromEntries(c.specs.map((q) => [q.id, node(c, q.id)])) })); break;
+      case 'line': E.elements.push(...lineElements({ ...c, ports: Object.fromEntries(c.specs.map((q) => [q.id, node(c, q.id)])) }, { zero: () => zero(E, 'e0') })); break;
       case 'coupled_series': E.elements.push(...coupledSeries(id, c.from.map((n) => node({ id, ports: { p: n } }, 'p')), c.to.map((n) => node({ id, ports: { p: n } }, 'p')), c.R, c.L, SERIES_TAU)); break;   // gridBank, Z0 < Z1
       case 'cinductor': {
         const l1 = num(c, 'L1'), l2 = num(c, 'L2'), kk = num(c, 'k');

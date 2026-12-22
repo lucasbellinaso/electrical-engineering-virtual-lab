@@ -8,7 +8,7 @@ import {isInheritTs} from '../../fastsim/inherit-ts.js';
 import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
 import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex.js?v=1.1.183';
-import {lineGroundPin} from '../line-parameters.js?v=1.1.183';
+import {lineGroundPin, lineHasShunt} from '../line-parameters.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
@@ -49,6 +49,15 @@ const mk = (doc, tag, attrs = {}) => { const n = doc.createElementNS(NS, tag); f
 const BLOCK_RX = 5;
 const short = (s, n = 11) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
+/** Total impedance of a line as written, `R + jX unit` (positive sequence): one unit when both parts agree, a zero part is omitted. */
+export function impedanceText(p = {}) {
+  const part = (v) => { const s = String(v ?? '').trim() || '0', m = /^(.*?)\s*(pu|%)$/i.exec(s); return {s: m ? m[1] : s, unit: m ? m[2].toLowerCase() : 'Ω', zero: Number(m ? m[1] : s) === 0}; };
+  const r = part(p.R1t), x = part(p.X1t), j = (q) => `j${/^[\d.]+(e[-+]?\d+)?$/i.test(q.s) ? q.s : `(${q.s})`}`;
+  if (r.zero && x.zero) return '0 Ω';
+  if (x.zero) return short(`${r.s} ${r.unit}`, 28);
+  if (r.zero) return short(`${j(x)} ${x.unit}`, 28);
+  return short(r.unit === x.unit ? `${r.s} + ${j(x)} ${x.unit}` : `${r.s} ${r.unit} + ${j(x)} ${x.unit}`, 28);
+}
 /** Text shown under the id: the main parameter with its unit. */
 export function valueText(component) {
   if (component.type === 'sampler') { const v = component.params?.Ts; return v === undefined || v === '' ? '' : short(v + (/^[-+0-9.eE]+$/.test(String(v)) ? ' s' : ''), 24); }   // Ts only; fs and ωs are drawn under the block (rateReadoutLines)
@@ -61,6 +70,7 @@ export function valueText(component) {
     if (q.angle === 'planetary') return short(`ρ = ${q.rho ?? ''}`, 24);
     if (q.angle === 'split') return short(`${q.ratio ?? ''}:1 / ${q.ratio2 ?? ''}:1`, 24);
   }
+  if (component.type === 'line' && component.params?.lineModel === 'impedance') return impedanceText(component.params);
   const [name, unit] = spec.val;
   const v = component.params?.[name];
   if (name === 'Ts' && isInheritTs(v)) return '';   // inherited period (the Herdar box): the value is shown, read-only, in the inspector; the stored -1 is never drawn
@@ -163,10 +173,11 @@ const DRAW = {
     path(uni ? 'M36 8L22 34H36L26 58' : 'M40 12L24 38H40L30 60'); path(uni ? 'M24 48L26 58L34 52M26 58H30V60' : 'M27 50L30 60L38 53');
   },
   line: ({path, spec, p, text}) => {   // unifilar: a linha é um traço cheio, com a derivação só quando há pino de terra; convencional: caixa com a letra do modelo
+    if (p.lineModel === 'impedance' && p.view === 'uni') { path('M0 10H8M32 10H40'); path('M8 4H32V16H8Z'); return; }   // caixa sobre o próprio fio; o valor fica no rótulo
     const pin = lineGroundPin(p);
     if (p.view === 'uni') { const {y} = spec.ports[0].offset; path(`${phaseLeads(spec, 12)}${pin ? `M50 ${y}V${spec.H}` : ''}`); path(`M12 ${y}H88`, {'stroke-width': 3.5}); return; }
     path(`${phaseLeads(spec, 20)}M20 10H80V90H20Z${pin ? 'M50 90V100' : ''}`);
-    text(p.lineModel === 'series' ? 'Z' : 'π', 50, 54, 14);
+    text(!lineHasShunt(p) ? 'Z' : 'π', 50, 54, 14);
   },
   busbar: ({path, spec, W}) => { path(spec.ports.map(({offset: {x, y}}) => `M${x} ${y}V20`).join('')); path(`M8 20H${W - 8}`, {'stroke-width': 6, 'stroke-linecap': 'round', class: 'fs-bus-bar'}); },
   abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),

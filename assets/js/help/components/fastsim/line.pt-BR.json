@@ -68,7 +68,7 @@
   "common": {
     "params": {
       "lineModel": {
-        "text": "pi: com capacitâncias em derivação; series: linha curta, só R e L, sem o pino g.",
+        "text": "pi: com capacitâncias em derivação; series: linha curta, só R e L, sem o pino g; impedance: impedância total R + jX, sem comprimento nem pino g.",
         "example": "pi"
       },
       "grounding": {
@@ -82,6 +82,26 @@
       "len": {
         "text": "Comprimento (km).",
         "example": "50"
+      },
+      "R1t": {
+        "text": "Resistência total de sequência positiva (Ω, ou pu e % numa Região SEP com base). Vazio = 0.",
+        "example": "0.5"
+      },
+      "X1t": {
+        "text": "Reatância total de sequência positiva (Ω, ou pu e % numa Região SEP com base), na frequência fX. Vazio = 0.",
+        "example": "2"
+      },
+      "R0t": {
+        "text": "Resistência total de sequência zero; vazio = igual a R1t.",
+        "example": "1.5"
+      },
+      "X0t": {
+        "text": "Reatância total de sequência zero; vazio = igual a X1t. X1t e X0t são ambas positivas ou ambas nulas.",
+        "example": "6"
+      },
+      "fX": {
+        "text": "Frequência (Hz) em que as reatâncias valem: L = X/(2π·fX).",
+        "example": "60"
       },
       "R1": {
         "text": "Resistência de sequência positiva (Ω/km).",
@@ -130,6 +150,7 @@
     },
     "notes": [
       "Linha transposta: para R, L e C, próprio = (X0 + 2·X1)/3 e mútuo = (X0 − X1)/3. Entre fases há a capacitância (C1 − C0)/3 e de cada fase à terra, C0.",
+      "Impedância da linha: num fio agrupado ABC de uma Região SEP, o clique duplo pede R e X e põe este componente em série no trecho clicado. Sem valor (ou com R = X = 0), a linha é uma ligação ideal. Sem reatância, R0t deve ser igual a R1t.",
       "L e C são grandezas físicas: não há frequência de referência. R é constante com a frequência (sem efeito pelicular).",
       "Validade: a célula π é um modelo concentrado, bom enquanto cada célula é curta diante do comprimento de onda. Não há tempo de propagação: ondas viajantes (energização, descargas) pedem um modelo de Bergeron, que ainda não existe aqui. Em 60 Hz, uma célula basta até cerca de 100 km; use mais células em linhas longas.",
       "A regularização τ permite ligar linhas, transformadores e fontes à mesma barra (indutores em série e capacitores em paralelo seriam singulares). O erro relativo em regime é cerca de 2πf·τ: 4·10⁻⁶ em 60 Hz com 10 ns.",

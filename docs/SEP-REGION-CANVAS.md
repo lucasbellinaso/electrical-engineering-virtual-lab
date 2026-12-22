@@ -20,9 +20,9 @@ O retângulo está na grade (inteiros, mínimo 120×80). `members` lista ids de 
 inferida pela posição. A região será um componente `sep_region` sem portas, como desenhos e notas.
 
 - **Modos e representações** (proposta, seção 3): `emt` (`single`, `abc`), `steady` (`single`, `positive`, `abc`, `012`), `rms` (`positive`).
-- **Análises:** `transient` (EMT); `steady-state`, `power-flow`, `short-circuit` (estacionário); `rms-dynamics`. Só `power-flow` tem
+- **Análises:** `transient` (EMT); `steady-state`, `power-flow`, `short-circuit` (estacionário); `rms-dynamics`. `power-flow` e `short-circuit` têm
   solucionador (`AVAILABLE_ANALYSES`); as demais geram o aviso `analysis-unavailable`, sem bloquear a edição.
-- **Bloqueios** de `checkRegionSettings`: falta em sequência positiva (`region-fault-needs-abc-012`). O fluxo aceita ABC e 012 desde que o motor puro resolve o caso desequilibrado ([SEP-THREE-PHASE-FLOW.md](SEP-THREE-PHASE-FLOW.md)).
+- **Bloqueios** de `checkRegionSettings`: falta em sequência positiva ou monofásica (`region-fault-needs-abc-012`). O fluxo aceita ABC e 012 desde que o motor puro resolve o caso desequilibrado ([SEP-THREE-PHASE-FLOW.md](SEP-THREE-PHASE-FLOW.md)).
 - **Troca de modo** (`changeMode`) valida o conjunto antes de aplicar, guarda representação e análise do modo deixado em `extra.<modo>` e as **restaura** ao voltar a ele (uma escolha explícita prevalece); posição, tamanho e membros ficam.
 - `fNom` e `Sbase` são obrigatórios e positivos (nulo, zero, negativo e não finito geram diagnóstico); só `Vbase` pode ser nulo.
 - Cada região guarda `fNom` e `Sbase` próprios (50 e 60 Hz, potências distintas). Sem relógio por retângulo.
@@ -103,10 +103,26 @@ transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: [
 - **Terra da linha:** no modelo π, `grounding` diz por onde volta a corrente das capacitâncias. `solid` (com que a linha nasce ao ser inserida) liga a referência à terra por dentro: não há pino nem símbolo de terra, e no unifilar a linha é só um traço cheio. `pin` traz o pino `g` (`G` no unifilar), a ligar à terra; é o padrão de quem não tem o parâmetro, isto é, dos desenhos e textos EVLM já salvos. O cálculo (EMT e fluxo) é o mesmo nos dois. Trocar `pin` por `solid` no inspetor remove o fio do pino; o símbolo de terra que sobrar é apagado à mão.
 - **Teste de navegador:** `node scripts/check-sep-library-browser.mjs --shots=<pasta>`.
 
+## Impedância da linha (o fio agrupado)
+
+- **Uso:** numa região, selecionar o fio agrupado ABC e dar clique duplo (ou menu de contexto "Impedância da linha…"; no celular, o botão Propriedades) abre a janela com R e X do trecho, em Ω, pu ou %, e a sequência zero opcional.
+  Sem valor, ou com tudo zero, o fio continua o conector comum: nenhum desenho existente muda.
+- **Forma interna:** o trecho recebe em série o componente `line` no modelo `lineModel = impedance` (`R1t`, `X1t`, `R0t`, `X0t` totais e `fX`, a frequência em que X vale: `L = X/(2π·fX)`), como uma caixa pequena sobre o fio, com o valor escrito.
+  Por ser um componente, vale na simulação temporal, no fluxo (sequência positiva, ABC e 012) e no texto EVLM sem regra própria, e pertence à região. O fio não ganha atributos.
+- **Derivação:** só o trecho clicado (entre duas conexões) recebe a impedância; os outros ramos ficam como estão.
+- **Sequência zero:** vazia, é igual à positiva (fases sem acoplamento). `X1t` e `X0t` são ambas positivas ou ambas nulas; sem reatância, `R0t = R1t`. Tudo zero é uma ligação ideal também nos motores: no fluxo os dois lados são a mesma barra (independe de `S_base` e de `sections`); no EMT, fontes de 0 V, como o amperímetro.
+- **Voltar ao conector comum:** botão no inspetor da impedância. Inserir e retirar são um passo de desfazer cada (`insertSeries` e `bypassSeries` em `editor/commands.js`; o lugar no fio vem de `editor/series-insert.js`).
+- **Limites:** o trecho precisa de um segmento reto de 40 px. Fios de uma só fase (desenho convencional) não têm a janela: neles, use o componente Linha.
+- **Testes:** `tests/sep-line-impedance.test.mjs` (matrizes, inserção, pu, fluxo analítico e EMT contra o fluxo ABC) e `node scripts/check-line-impedance-browser.mjs --shots=<pasta>`.
+
 ## Desenho da região e paleta por análise
 
 - **Desenho** (`drawing`, `uni` por padrão ou `conv`): propriedade própria da região, independente da representação elétrica e da análise (plano, seção 4.3; PR #547). `viewForRegion` devolve o Desenho: numa região unifilar, os componentes inseridos nascem no perfil `uni` (R, L e C como bancos trifásicos). Trocar o Desenho vale para as próximas inserções; os componentes já inseridos não são convertidos. A representação `single` ("Monofásica") deixou de implicar o desenho unifilar.
-- **Dispositivos de chaveamento** (`SEP_TRANSIENT_ONLY`: diodo, MOSFET, IGBT, tiristor e diodo por curva) só são compatíveis com a análise `transient` (região EMT). Nas demais análises o botão fica cinza com o motivo e a inserção é recusada. `compatibleVariants` agora aplica a compatibilidade também a tipos sem item no catálogo.
+- **Dispositivos de chaveamento** (`SEP_TRANSIENT_ONLY`, ampliada na seção "Classificação da paleta na região" abaixo) só são compatíveis com a análise `transient` (região EMT). Nas demais análises o botão fica cinza com o motivo e a inserção é recusada. `compatibleVariants` agora aplica a compatibilidade também a tipos sem item no catálogo.
+
+## Classificação da paleta na região (o que é de SEP)
+
+Dentro de uma região com análise fasorial ou de regime (fluxo de potência, regime permanente, curto-circuito, RMS), o que é de SEP fica habilitado e o que não é fica em cinza com o motivo. Em cinza: dispositivos de chaveamento (diodo, MOSFET, IGBT, tiristor), fontes controladas, amp-op, transformador monofásico e bobinas acopladas, fontes CC, elementos não lineares, máquina CC e o controle de chaveamento (PWM, portadora, tempo morto) — lista `SEP_TRANSIENT_ONLY` em `regions.js`; só a região EMT os admite. Habilitados: itens do catálogo (R, L, C, fontes e máquinas, transformador trifásico, cargas, medidores), bancos trifásicos, fontes de corrente CA e os blocos de sinal, mecânicos e térmicos. A miniatura de um item compartilhado com perfil unifilar (transformador trifásico) usa o mesmo símbolo e perfil que a inserção dá ao componente na região.
 
 ## Componentes personalizados e o seletor Desenho (D5)
 
