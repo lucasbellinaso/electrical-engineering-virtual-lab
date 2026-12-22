@@ -605,7 +605,7 @@ Cada PR é independente do ponto de vista de merge, com testes, i18n e documenta
 | PR | Conteúdo | Depende de |
 |---|---|---|
 | A | **Correção no `.evlm`:** peça auxiliar vale só dentro do modelo que a contém (defeito descrito em 5.1); submodelos aninhados preservados ao salvar. **Feita.** | — |
-| 0 | **Medição de base** (seção 10) nos dois aplicativos: script de carga/paleta e relatório com ambiente, mediana e p95 | — |
+| 0 | **Medição de base** (seção 10) nos dois aplicativos: script de carga/paleta e relatório com ambiente e mediana. **Feita:** [carga-das-paginas.md](validation/carga-das-paginas.md), que recomenda não fazer a PR 8 | — |
 | 1 | **Núcleo compartilhado** `assets/js/component-library/`: leitor e gravador do `.evlib`, validação, forma normalizada, *hash*, semver, limites, armazenamento IndexedDB, contrato de adaptador; testes; `API.md`. **Feita.** | A |
 | 2 | **Feita** (falta a lista de componentes no botão Citar)**.** **Biblioteca personalizada no FastSim:** «Adicionar à biblioteca…», criar, organizar e exportar `.evlib` (seção 13, itens 1 a 5). **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
 | 3 | **Adaptador EEVL Spice, instalação por arquivo:** validar `models.spice`, categoria na paleta, inserção de `.subckt`/`.model` copiado para a netlist com `* @lib` (procedência e nomes únicos), i18n; reutiliza o gerenciador da PR 2 | 1, 2 (gerenciador) |
