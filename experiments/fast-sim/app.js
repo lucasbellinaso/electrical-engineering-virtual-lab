@@ -240,7 +240,7 @@ const CAT_KEY = 'eevl-fast-sim-categories';
 /** Collapsed categories {id: true}; remembered per viewer. Without a saved state only the first category is open. */
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
-const {applyCats, filterPalette, toggleAllCats} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches});
+const {applyCats, filterPalette, toggleAllCats, groups: paletteGroups} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches, groups: {store, key: 'eevl-fast-sim-hidden-groups'}});
 function addCategory(box, id, title, items) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'fs-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'fs-cat-' + id});
@@ -470,7 +470,7 @@ function openModelForLibrary() {
   return doc.state.components.some((c) => c.type === 'port') ? {label: model.name || tr('sub.rootModel'), add: () => addToLibrary(null)} : null;
 }
 function mountLibraries() {
-  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, simulator: 'fastsim', say, check: libraryComponent, getOpenModel: openModelForLibrary,
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, simulator: 'fastsim', say, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => download(name, 'text/plain', text)});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
   let shown = false;   // without libraries, before and now, the palette is already right

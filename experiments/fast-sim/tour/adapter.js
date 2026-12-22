@@ -122,6 +122,7 @@ export function createFastSimTourAdapter(host) {
     showPaletteItem(type) {
       ctx.showLeftTab('components');
       const item = $(`.ce-pal[data-type="${type}"]`), sec = item?.closest('.fs-cat');
+      if (sec?.hidden) sec.hidden = false;   // a group the user hid from the palette: shown for this step only
       const btn = sec?.querySelector('.fs-cat-btn');
       if (btn && btn.getAttribute('aria-expanded') === 'false') btn.click();
       item?.scrollIntoView?.({block: 'nearest'});

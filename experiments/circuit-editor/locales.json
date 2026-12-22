@@ -1,5 +1,12 @@
 {
  "pt-BR": {
+  "groups.title": "Grupos do EEVL na paleta",
+  "groups.titleOff": "Grupos do EEVL na paleta ({n} fora)",
+  "groups.hint": "Desmarque o que não usa para a paleta ficar menor. Nada sai do simulador: circuitos que usam estes componentes abrem e simulam igual, e a busca ainda os encontra.",
+  "groups.showAll": "Mostrar todos",
+  "groups.hiddenHere": "Este grupo está fora da paleta.",
+  "groups.showThis": "Mostrar na paleta",
+  "groups.allHidden": "Todos os grupos estão fora da paleta. Escolha os que quer ver em «Bibliotecas…».",
   "lib.button": "Bibliotecas…",
   "lib.buttonTip": "Bibliotecas de componentes: criar, instalar e organizar",
   "lib.title": "Bibliotecas de componentes",
@@ -1183,6 +1190,13 @@
   "opt.ideal-diode": "Nível 1 · Ideal (sem queda e sem resistência)"
  },
  "en": {
+  "groups.title": "EEVL groups in the palette",
+  "groups.titleOff": "EEVL groups in the palette ({n} left out)",
+  "groups.hint": "Clear what you do not use to make the palette smaller. Nothing leaves the simulator: circuits with these components open and simulate the same, and the search still finds them.",
+  "groups.showAll": "Show all",
+  "groups.hiddenHere": "This group is not in the palette.",
+  "groups.showThis": "Show in the palette",
+  "groups.allHidden": "Every group is out of the palette. Choose the ones to see in “Libraries…”.",
   "lib.button": "Libraries…",
   "lib.buttonTip": "Component libraries: create, install and organise",
   "lib.title": "Component libraries",
@@ -2366,6 +2380,13 @@
   "opt.ideal-diode": "Level 1 · Ideal (no drop, no resistance)"
  },
  "es": {
+  "groups.title": "Grupos de EEVL en la paleta",
+  "groups.titleOff": "Grupos de EEVL en la paleta ({n} fuera)",
+  "groups.hint": "Desmarque lo que no usa para que la paleta quede más corta. Nada sale del simulador: los circuitos con estos componentes se abren y simulan igual, y la búsqueda aún los encuentra.",
+  "groups.showAll": "Mostrar todos",
+  "groups.hiddenHere": "Este grupo está fuera de la paleta.",
+  "groups.showThis": "Mostrar en la paleta",
+  "groups.allHidden": "Todos los grupos están fuera de la paleta. Elija los que quiere ver en «Bibliotecas…».",
   "lib.button": "Bibliotecas…",
   "lib.buttonTip": "Bibliotecas de componentes: crear, instalar y organizar",
   "lib.title": "Bibliotecas de componentes",
