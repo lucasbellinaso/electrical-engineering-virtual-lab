@@ -22,6 +22,10 @@ const PROFILES = {
   // fontes trifásicas: três fontes independentes (a/an, b/bn, c/cn). No perfil `uni` são uma fonte em Y: porta `S` (ABC) e `Sn`, o neutro comum que liga os três retornos.
   vsine3p: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'an', 'bn', 'cn')}]},
   isine3p: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'an', 'bn', 'cn')}]},
+  // máquinas trifásicas: o estator tem só os três terminais (o ponto de estrela é interno), então o perfil `uni` é a porta `S` sem neutro; eixo, theta e campo ficam como estão.
+  induction_motor: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
+  pmsm: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
+  wfsm: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
 };
 
 /** O tipo tem perfil unifilar? */

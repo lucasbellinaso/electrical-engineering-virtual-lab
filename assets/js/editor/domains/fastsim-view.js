@@ -200,7 +200,7 @@ const DRAW = {
   induction_motor: (g) => {
     const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}`); add('circle', {...dot([cx, cy], r)});
+    shaft(g, 'M52 30H60'); path(g.p?.view === 'uni' ? `M0 30H${edge(30)}` : `M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}`); add('circle', {...dot([cx, cy], r)});
     text('M', cx, cy - 6, 13); text('3~', cx, cy + 8, 11);
   },
   vgnd: ({path, add, text}) => { path('M20 0V4M20 32V38M8 38H32M13 43H27M18 48H22'); add('circle', {...dot([20, 18], 14)}); text('+', 20, 12, 10); text('−', 20, 25, 10); },
@@ -326,14 +326,14 @@ const DRAW = {
   pmsm: (g) => {
     const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M30 52V60`); add('circle', {...dot([cx, cy], r)});
+    shaft(g, 'M52 30H60'); path(`${g.p?.view === 'uni' ? `M0 30H${edge(30)}` : `M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}`}M30 52V60`); add('circle', {...dot([cx, cy], r)});
     text('PM', cx, cy - 6, 12); text('3~', cx, cy + 8, 10);
   },
   // wound-field synchronous machine: as the PM one, the field winding enters from the top (f, fn) through a coil to the rotor
   wfsm: (g) => {
     const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1), top = (x) => +(cy - Math.sqrt(r * r - (x - cx) ** 2)).toFixed(1);
-    shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M30 52V60`); add('circle', {...dot([cx, cy], r)});
+    shaft(g, 'M52 30H60'); path(`${g.p?.view === 'uni' ? `M0 30H${edge(30)}` : `M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}`}M30 52V60`); add('circle', {...dot([cx, cy], r)});
     path(`M20 0V${top(20)}M40 0V${top(40)}`);
     text('SM', cx, cy - 4, 12); text('3~', cx, cy + 10, 10);
   },

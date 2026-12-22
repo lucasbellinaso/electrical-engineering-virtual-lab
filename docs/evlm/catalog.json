@@ -5080,8 +5080,19 @@
      "kind": "m"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "Rs": {
      "kind": "number",
      "default": "0.5",
@@ -7441,8 +7452,19 @@
      "kind": "out"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "Rs": {
      "kind": "number",
      "default": "0.5",
@@ -13560,8 +13582,19 @@
      "kind": "e"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "Rs": {
      "kind": "number",
      "default": "0.5",
