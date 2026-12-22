@@ -334,8 +334,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         fill: 'none', role: 'img', 'aria-label': t('aria.wire', {id: w.id})}));
       const marks = info['data-conductors'] ? conductorMarks(w.points, info['data-conductors']) : null;   // identified bundle: one oblique tick per conductor and the set label (U2b)
       if (marks) {
-        for (const k of marks.ticks) gWires.append(S('line', {class: 'eev-conductor-tick', x1: k.x1, y1: k.y1, x2: k.x2, y2: k.y2}));
-        const lab = S('text', {class: 'eev-conductor-label', x: marks.label.x, y: marks.label.y, 'text-anchor': marks.label.anchor});
+        for (const k of marks.ticks) gWires.append(S('line', {class: 'eev-conductor-tick', 'data-wire': w.id, x1: k.x1, y1: k.y1, x2: k.x2, y2: k.y2}));
+        const lab = S('text', {class: 'eev-conductor-label', 'data-wire': w.id, x: marks.label.x, y: marks.label.y, 'text-anchor': marks.label.anchor});
         lab.textContent = marks.label.text;
         gWires.append(lab);
       }

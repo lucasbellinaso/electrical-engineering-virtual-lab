@@ -35,9 +35,16 @@ test('o trecho mais longo da polilinha recebe as marcas; fio curto ou inválido 
 
 test('a etiqueta fica de um lado do fio, sem cobrir as marcas', () => {
   const h = conductorMarks([{x: 0, y: 50}, {x: 100, y: 50}], 'ABC');
-  assert.ok(h.label.y < 50);                                         // acima do fio horizontal
+  assert.ok(h.label.y < 50 - 5);                                       // acima do fio horizontal
   const v = conductorMarks([{x: 50, y: 0}, {x: 50, y: 100}], 'ABC');
   assert.ok(v.label.x > 50 && near(v.label.y - 4, 50));              // à direita do fio vertical
+  assert.equal(v.label.anchor, 'start');                              // cresce para longe do fio: ABCN não cobre as marcas
+  assert.equal(h.label.anchor, 'middle');
+  const vn = conductorMarks([{x: 50, y: 0}, {x: 50, y: 100}], 'ABCN');
+  assert.equal(vn.label.anchor, 'start');
+  for (const t of vn.ticks) assert.ok(vn.label.x > Math.max(t.x1, t.x2), 'a etiqueta começa depois da maior extensão horizontal das marcas');
+  const vl = conductorMarks([{x: 50, y: 100}, {x: 50, y: 0}], 'ABCN');   // fio desenhado de baixo para cima: mesmo lado
+  assert.ok(vl.label.x > 50 && vl.label.anchor === 'start');
   for (const t of h.ticks) assert.ok(Math.min(t.y1, t.y2) >= 50 - 5 - 1e-9 && Math.max(t.y1, t.y2) <= 50 + 5 + 1e-9);
 });
 

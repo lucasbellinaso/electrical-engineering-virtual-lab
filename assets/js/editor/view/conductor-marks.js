@@ -4,7 +4,7 @@ import {canonicalSet} from '../conductors.js?v=1.1.183';
 
 /** Comprimento mínimo (px) do trecho mais longo para caber os traços; fios menores ficam sem marcas (a cor e a espessura já indicam o feixe). */
 export const MIN_MARK_SEGMENT = 24;
-const TICK_GAP = 5, TICK_HALF = 5, TICK_SLANT = 3, LABEL_OFFSET = 12;
+const TICK_GAP = 5, TICK_HALF = 5, TICK_SLANT = 3, LABEL_OFFSET = 17, VERTICAL_LABEL_GAP = TICK_HALF + TICK_SLANT + 4;
 
 /**
  * Marcas de um fio agrupado: `points` é a polilinha do fio (vértices em coordenadas do mundo), `set` o conjunto de condutores ('ABC').
@@ -28,7 +28,9 @@ export function conductorMarks(points, set) {
     const o = (k - (n - 1) / 2) * TICK_GAP, cx = mx + ux * o, cy = my + uy * o;
     return {x1: cx - nx * TICK_HALF - ux * TICK_SLANT, y1: cy - ny * TICK_HALF - uy * TICK_SLANT, x2: cx + nx * TICK_HALF + ux * TICK_SLANT, y2: cy + ny * TICK_HALF + uy * TICK_SLANT};
   });
-  // etiqueta do lado "de cima" (normal com y negativo); em fio vertical, à direita
-  const sign = ny < 0 || (ny === 0 && nx > 0) ? 1 : -1;
+  // fio horizontal: etiqueta centrada acima do fio. Fio vertical: etiqueta À DIREITA, começando depois das marcas (anchor 'start', sem centralizar), para que nomes longos
+  // como ABCN cresçam para longe do fio em vez de cobrir as marcas.
+  if (Math.abs(nx) > Math.abs(ny)) return {ticks, label: {x: mx + VERTICAL_LABEL_GAP, y: my + 4, text: c.set, anchor: 'start'}};
+  const sign = ny < 0 ? 1 : -1;
   return {ticks, label: {x: mx + sign * nx * LABEL_OFFSET, y: my + sign * ny * LABEL_OFFSET + 4, text: c.set, anchor: 'middle'}};
 }

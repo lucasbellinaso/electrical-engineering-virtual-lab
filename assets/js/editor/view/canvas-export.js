@@ -18,6 +18,8 @@ export function canvasSvg(view, {selection = false, margin = 20, area = null} = 
       const owners = (label.dataset.owners ?? label.dataset.owner ?? '').split(' ');
       if (!owners.some((id) => selected.has('c:' + id))) label.remove();
     }
+    // identified-bundle marks belong to their wire (data-wire): the ones of wires left out of the selection go too
+    for (const mark of clone.querySelectorAll('.eev-conductor-tick, .eev-conductor-label')) if (!selected.has('w:' + mark.getAttribute('data-wire'))) mark.remove();
     clone.querySelector('.eev-junctions')?.replaceChildren();
   }
   for (const node of clone.querySelectorAll('.eev-grid, .eev-ports, .eev-overlay, .eev-sel-box, .eev-resize-handles, title')) node.remove();
@@ -40,7 +42,7 @@ export function canvasSvg(view, {selection = false, margin = 20, area = null} = 
   clone.setAttribute('width', String(Math.ceil(width * 1.5)));
   clone.setAttribute('height', String(Math.ceil(height * 1.5)));
   const style = document.createElementNS(NS, 'style');
-  style.textContent = 'svg{font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif}.eev-comp,.eev-wire{color:#1b2a3a}.eev-comp g{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.eev-wire{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.eev-junction{fill:#1b2a3a}.eev-conductor-tick{stroke:#6b5b95;stroke-width:1.6;stroke-linecap:round}.eev-conductor-label{fill:#6b5b95;font:600 11px "Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif}.eev-label{font:11px "Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;fill:#1b2a3a}.eev-note-text{font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif}';
+  style.textContent = 'svg{font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif}.eev-comp,.eev-wire{color:#1b2a3a}.eev-comp g{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.eev-wire{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.eev-junction{fill:#1b2a3a}.eev-wire[data-bundle]{stroke-width:5;color:#6b5b95}.eev-conductor-tick{stroke:#6b5b95;stroke-width:1.6;stroke-linecap:round}.eev-conductor-label{fill:#6b5b95;font:600 11px "Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif}.eev-label{font:11px "Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;fill:#1b2a3a}.eev-note-text{font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif}';
   const background = document.createElementNS(NS, 'rect');
   for (const [key, value] of Object.entries({x, y, width, height, fill: '#ffffff'})) background.setAttribute(key, String(value));
   if (area) clone.prepend(style); else clone.prepend(style, background);
