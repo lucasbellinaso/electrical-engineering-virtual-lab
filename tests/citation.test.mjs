@@ -64,6 +64,12 @@ test('trabalhos dos componentes: DOI lido da citação, sem repetir, BibTeX como
     { component: 'pll_2', references: ['Silva, J. (2020). PLL. https://doi.org/10.1234/ex.(1).2', 'LIMA, A. Tese sem DOI. 2019.'] },
   ]);
   assert.deepEqual(w.map((x) => [x.doi, x.components]), [['10.1234/EX.(1).2', ['pll_k', 'pll_2']], ['', ['pll_2']]]);
+  // o DOI pode terminar em parêntese; a pontuação da frase e o parêntese aberto antes dele não fazem parte
+  for (const [text, doi] of [['DOI: 10.1234/EX.(1).', '10.1234/EX.(1)'], ['(DOI: 10.1234/EX.(1)).', '10.1234/EX.(1)'], ['(10.1234/abc)', '10.1234/abc'], ['10.1016/0370-2693(94)90001-9;', '10.1016/0370-2693(94)90001-9'],
+    ['[10.1002/(SICI)1097-0258(1998)17:8<857::AID>3.0.CO;2-E]', '10.1002/(SICI)1097-0258(1998)17:8<857::AID>3.0.CO;2-E'], ['https://doi.org/10.1234/a[1],', '10.1234/a[1]'], ['<https://doi.org/10.1234/x>.', '10.1234/x'], ['sem doi 10.12/x', '']]) {
+    const [x] = citedWorks([{ component: 'c', references: [text] }]);
+    assert.equal(x.doi, doi, text); assert.equal(x.bibtex.includes(`doi = {${doi}}`), !!doi, text);
+  }
   assert.match(w[0].bibtex, /^@misc\{eevlcomponent1,\n  note = \{SILVA, J\. PLL \\& filtro.*\},\n  doi = \{10\.1234\/EX\.\(1\)\.2\}/);
   assert.doesNotMatch(w[1].bibtex, /doi/);
 });
