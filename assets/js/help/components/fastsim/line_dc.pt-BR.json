@@ -1,0 +1,137 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "line_dc",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Linha de transmissão CC (π)",
+  "summary": "Linha CC com um condutor por pino: polos P e N (bipolar), polo e retorno (monopolar PR) ou polos com retorno metálico (PMN). Células π com R, L e acoplamento Lm entre todos os condutores; a capacitância só existe nos polos, em relação ao pino g. Pinos p, m, n, r numa ponta e p2, m2, n2, r2 na outra.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Condutor P, primeiro terminal.",
+      "example": "p=p"
+    },
+    {
+      "id": "m",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Condutor M, primeiro terminal.",
+      "example": "m=m"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Condutor N, primeiro terminal.",
+      "example": "n=n"
+    },
+    {
+      "id": "r",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Condutor R, primeiro terminal.",
+      "example": "r=r"
+    },
+    {
+      "id": "p2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Condutor P, segundo terminal.",
+      "example": "p2=p2"
+    },
+    {
+      "id": "m2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Condutor M, segundo terminal.",
+      "example": "m2=m2"
+    },
+    {
+      "id": "n2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Condutor N, segundo terminal.",
+      "example": "n2=n2"
+    },
+    {
+      "id": "r2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Condutor R, segundo terminal.",
+      "example": "r2=r2"
+    },
+    {
+      "id": "g",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terra de referência das capacitâncias dos polos; não existe com lineModel = series.",
+      "example": "g=g"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conjunto de condutores: PN (bipolar sem retorno), PR (monopolar com retorno) ou PMN (bipolar com retorno metálico). Se omitido, PN.",
+        "example": "PN"
+      },
+      "lineModel": {
+        "text": "pi: capacitâncias dos polos em derivação; series: só R e L, sem o pino g.",
+        "example": "pi"
+      },
+      "len": {
+        "text": "Comprimento (km).",
+        "example": "500"
+      },
+      "R": {
+        "text": "Resistência de cada polo (Ω/km).",
+        "example": "0.015"
+      },
+      "L": {
+        "text": "Indutância própria de cada polo (H/km).",
+        "example": "0.0008"
+      },
+      "Lm": {
+        "text": "Indutância mútua entre todos os condutores (H/km); precisa manter a matriz passiva.",
+        "example": "0"
+      },
+      "C": {
+        "text": "Capacitância de cada polo ao pino g (F/km).",
+        "example": "1.3e-7"
+      },
+      "Rr": {
+        "text": "Resistência do condutor de retorno (Ω/km).",
+        "example": "0.05"
+      },
+      "Lr": {
+        "text": "Indutância própria do condutor de retorno (H/km).",
+        "example": "0.0015"
+      },
+      "sections": {
+        "text": "Número de células π (1 a 20).",
+        "example": "5"
+      },
+      "tau": {
+        "text": "Constante de tempo de amortecimento numérico (s).",
+        "example": "0.001"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "line"
+  ],
+  "todo": []
+}

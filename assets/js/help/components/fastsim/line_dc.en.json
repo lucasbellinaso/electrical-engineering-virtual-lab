@@ -1,0 +1,137 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "line_dc",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "DC transmission line (π)",
+  "summary": "DC line with one conductor per pin: poles P and N (bipolar), pole and return (monopolar PR) or poles with a metallic return (PMN). π cells with R, L and mutual inductance Lm between all conductors; capacitance exists only on the poles, to pin g. Pins p, m, n, r at one end and p2, m2, n2, r2 at the other.",
+  "ports": [
+    {
+      "id": "p",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Conductor P, first terminal.",
+      "example": "p=p"
+    },
+    {
+      "id": "m",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Conductor M, first terminal.",
+      "example": "m=m"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Conductor N, first terminal.",
+      "example": "n=n"
+    },
+    {
+      "id": "r",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Conductor R, first terminal.",
+      "example": "r=r"
+    },
+    {
+      "id": "p2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Conductor P, second terminal.",
+      "example": "p2=p2"
+    },
+    {
+      "id": "m2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Conductor M, second terminal.",
+      "example": "m2=m2"
+    },
+    {
+      "id": "n2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Conductor N, second terminal.",
+      "example": "n2=n2"
+    },
+    {
+      "id": "r2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Conductor R, second terminal.",
+      "example": "r2=r2"
+    },
+    {
+      "id": "g",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Reference ground of the pole capacitances; absent with lineModel = series.",
+      "example": "g=g"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conductor set: PN (bipolar, no return), PR (monopolar with return) or PMN (bipolar with metallic return). PN when omitted.",
+        "example": "PN"
+      },
+      "lineModel": {
+        "text": "pi: pole capacitances to ground; series: R and L only, no g pin.",
+        "example": "pi"
+      },
+      "len": {
+        "text": "Length (km).",
+        "example": "500"
+      },
+      "R": {
+        "text": "Resistance of each pole (Ω/km).",
+        "example": "0.015"
+      },
+      "L": {
+        "text": "Self inductance of each pole (H/km).",
+        "example": "0.0008"
+      },
+      "Lm": {
+        "text": "Mutual inductance between all conductors (H/km); the matrix must stay passive.",
+        "example": "0"
+      },
+      "C": {
+        "text": "Capacitance of each pole to pin g (F/km).",
+        "example": "1.3e-7"
+      },
+      "Rr": {
+        "text": "Resistance of the return conductor (Ω/km).",
+        "example": "0.05"
+      },
+      "Lr": {
+        "text": "Self inductance of the return conductor (H/km).",
+        "example": "0.0015"
+      },
+      "sections": {
+        "text": "Number of π cells (1 to 20).",
+        "example": "5"
+      },
+      "tau": {
+        "text": "Numerical damping time constant (s).",
+        "example": "0.001"
+      }
+    }
+  },
+  "examples": [],
+  "seeAlso": [
+    "line"
+  ],
+  "todo": []
+}
