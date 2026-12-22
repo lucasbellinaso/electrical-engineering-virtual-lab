@@ -7,8 +7,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {resolveComponents, runModel} from '../assets/js/fastsim/runner.js';
 import {solveRegionFlow} from '../assets/js/fastsim/sep-flow.js';
-import {faultLevels} from '../assets/js/fastsim/sep-short-circuit.js';
-import {nodalThevenin} from '../assets/js/power-systems/nodal-flow.js';
+import {faultLevels, linearLoad} from '../assets/js/fastsim/sep-short-circuit.js';
+import {nodalThevenin, solveNodalFlow} from '../assets/js/power-systems/nodal-flow.js';
+import {zipCurrent} from '../assets/js/power-systems/three-phase-flow.js';
 import * as c from '../assets/js/core/complex.js';
 import {faultCurrents, gridImpedances} from '../assets/js/editor/grid-equivalent.js';
 import {checkRegionSettings, compatibility, normalizeRegion} from '../assets/js/editor/regions.js';
@@ -106,6 +107,54 @@ test('EMT: núcleo acoplado Y–Y e linha π não transposta', async () => {
   const Rm = [[0.25, 0.09, 0.08], [0.09, 0.26, 0.09], [0.08, 0.09, 0.25]], Lm = [[2.2e-3, 1.0e-3, 0.8e-3], [1.0e-3, 2.1e-3, 1.0e-3], [0.8e-3, 1.0e-3, 2.2e-3]], Cm = [[1e-8, -2e-9, -1e-9], [-2e-9, 1.1e-8, -2e-9], [-1e-9, -2e-9, 1e-8]];
   await compare([C('EQ', 'equivalent_grid', {...abc('g'), n: '0'}, {Vn: 69000, Scc: 1e9, xr: 10}), C('T', 'transformer3ph', {...upper('g'), ...abc('s'), N: '0', n: '0'}, {...TR, conn1: 'Y', n1: 69000 / S3, r1: TR.r1 / 3, ll1: TR.ll1 / 3, lm: TR.lm / 3, lm0: TR.lm / 60}),
     C('L', 'line', {...abc('s'), ...abc('x', '2'), g: '0'}, {lineModel: 'pi', input: 'matrix', len: 8, Rm, Lm, Cm, sections: 2}), C('RL', 'resistor3ph', abc('x'), {R: 60, connection: 'Y'})], fault('F', 'x', 'abg', {Rf: 0.1, Rg: 0.3}), POINTS);
+});
+
+test('carga só reativa vira admitância em qualquer ângulo, também capacitiva, e a corrente cai com a tensão', async () => {
+  const vn = 13800 / S3, v = c.make(-3804.346736437203, -6607.952816792777);
+  for (const Q of [1e5, -1e5]) for (const at of [v, c.make(vn), c.fromPolar(0.9 * vn, 2)]) {
+    const p = {t: [c.make(1), c.make(-1)], u: [c.make(1), c.make(-1)], m: 1, P: 0, Q, vn, zip: null}, l = linearLoad({id: 'C', nodes: ['a', null], parts: [p]}, [{v: at, ...zipCurrent(p, at, 'C', 0)}]);
+    near(l.Y[0][0].im / (-Q / c.abs(at) ** 2), 1, 1e-12); near(l.Y[0][0].re, 0, 1e-15); assert.ok(l.J.every((j) => c.abs(j) === 0));
+  }
+  for (const Q of [1e6, -1e6]) for (const phase of [0, 37, 120]) {
+    const r = await study([grid('EQ', 's', {phase}), line('L', 's', 'x'), load('CP', 'x', {perphase: true, conn: 'Y', Pa: 0, Pb: 0, Pc: 0, Qa: Q, Qb: Q, Qc: Q}, '0'), TH, fault('F', 'x', 'abcg', {Rf: 2})]); assert.ok(r.ok);
+    const b = bus(r, 'F.a'), k = b.phases[0].V / b.prefault.phases[0].V, t = el(r, 'CP').terminals[0]; assert.ok(k < 0.8); t.phases.forEach((f) => near(f.Q / (Q * k * k), 1, 1e-6)); near(t.phases[1].I / t.phases[0].I, 1, 1e-6);
+  }
+});
+
+test('geração e carga nula não são caminho para a terra na rede isolada; uma impedância é', async () => {
+  const gen = (p = {}) => load('GD', 's', {perphase: true, conn: 'Y', Pa: -1e5, Pb: -1e5, Pc: -1e5, Qa: 0, Qb: 0, Qc: 0, ...p}, '0'), none = load('C0', 's', {perphase: true, conn: 'Y', Pa: 0, Pb: 0, Pc: 0, Qa: 0, Qb: 0, Qc: 0}, '0');
+  const alone = level(await study([grid('EQ', 's', {}, null)]), 'EQ.a');
+  for (const extra of [gen(), none]) {
+    const r = await study([grid('EQ', 's', {}, null), extra, TH, fault('F', 's', 'ag')]); assert.ok(r.ok, JSON.stringify(r.diagnostics)); const l = level(r, 'EQ.a');
+    assert.deepEqual([l.floating, l.Z0, l.single], [true, null, 0]); near(l.Z1.im / alone.Z1.im, 1, 1e-9); near(r.faults[0].phases[0].I, 0, 0.01);
+  }
+  const real = await study([grid('EQ', 's', {}, null), gen(), C('RG', 'resistor3ph', {...abc('s'), n: '0'}, {R: 500, connection: 'Yg'}), TH, fault('F', 's', 'ag')]); assert.ok(real.ok); const l = level(real, 'EQ.a');
+  assert.equal(l.floating, false); assert.ok(l.single > 10); near(real.faults[0].phases[0].I / l.single, 1, 1e-3);
+  // corrente sem retorno num grupo isolado: não há solução, e nada é escondido na referência artificial
+  const push = {Sbase: 1e3, nodes: ['a', 'b', 'c'].map((id) => ({id, V: 100})), elements: [{id: 'Z', nodes: ['a', 'b', 'c'], Y: PH.map((_, i) => PH.map((_q, j) => c.make(i === j ? 2 : -1))), links: [[0, 1, 2]]}, {id: 'J', nodes: ['a'], Y: [[c.make()]], J: [c.make(1)], links: []}]};
+  assert.equal(solveNodalFlow(push, {trios: [['a', 'b', 'c']]}).singular, true);
+});
+
+test('a potência-base não muda nenhum valor físico', async () => {
+  const parts = [C('EQ', 'equivalent_grid', {...abc('g'), n: '0'}, {Vn: 69000, Scc: 1e9, xr: 10}), C('T', 'transformer3ph', {...upper('g'), ...abc('s'), n: '0'}, {conn1: 'D', conn2: 'Y', n1: 69000, n2: 13800 / S3, level: 'ideal'}), line('L', 's', 'x'), C('R1', 'resistor', {p: 'xa', n: '0'}, {R: 300}), fault('F', 'x', 'bcg', {Rf: 0.1})];
+  const ref = await study(parts);
+  for (const Sbase of [500, 1e5, 1e9, 1e12]) {
+    const r = await study(parts, {Sbase}); assert.ok(r.ok, JSON.stringify(r.diagnostics));
+    r.levels.forEach((l, k) => { assert.equal(l.ideal, false); for (const q of ['three', 'single', 'pair', 'pairGround', 'Scc']) near(l[q] / ref.levels[k][q], 1, 1e-6, `${q} com Sbase ${Sbase}`); });
+    near(r.faults[0].ground.I / ref.faults[0].ground.I, 1, 1e-6); near(bus(r, 'F.a').phases[0].V / bus(ref, 'F.a').phases[0].V, 1, 1e-6);
+    const one = level(await study([grid('EQ', 's')], {Sbase}), 'EQ.a'); assert.equal(one.ideal, false); near(one.Scc / 200e6, 1, 1e-9);
+  }
+});
+
+test('fonte ideal: ∞ na barra dela e atrás de elementos ideais; fase-terra conforme o neutro', async () => {
+  const src = {flowBus: 'slack'}, ideal = {conn1: 'D', conn2: 'Y', n1: 13800, n2: 380 / S3, level: 'ideal'}, T = (ports, p = {}) => C('T', 'transformer3ph', {...upper('s'), ...abc('w'), ...ports}, {...ideal, ...p});
+  for (const Sbase of [500, 10e6, 1e9]) {
+    const at = async (parts, pin) => level(await study(parts, {Sbase}), pin), INF = [Infinity, Infinity, Infinity];
+    let l = await at([grid('EQ', 's', src), T({n: '0'})], 'T.a'); assert.deepEqual([l.ideal, l.three, l.pair, l.pairGround, l.single], [true, ...INF, Infinity]);
+    l = await at([grid('EQ', 's', src, null)], 'EQ.a'); assert.deepEqual([l.ideal, l.three, l.pair, l.pairGround, l.single], [true, ...INF, 0]);
+    l = await at([grid('EQ', 's', src), T({n: 'nn'}), C('RN', 'resistor', {p: 'nn', n: '0'}, {R: 2})], 'T.a'); assert.equal(l.ideal, true); near(l.single / (380 / S3 / 2), 1, 1e-4); assert.equal(l.three, Infinity);
+    l = await at([grid('EQ', 's', src), T({n: '0'}, {level: 'equivalent', r1: 0, ll1: 0, r2: 1e-3, ll2: 1e-5, lm: 100})], 'T.a'); assert.equal(l.ideal, false); near(l.three / (380 / S3 / Math.hypot(1e-3, W * 1e-5)), 1, 1e-4);
+  }
 });
 
 test('duas faltas desenhadas são aplicadas ao mesmo tempo', async () => {

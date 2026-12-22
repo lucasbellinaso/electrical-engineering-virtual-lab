@@ -9,23 +9,24 @@ import { nodalThevenin, solveNodalFlow } from '../power-systems/nodal-flow.js';
 import { transformPhaseMatrix } from '../power-systems/three-phase.js';
 import { phaseCircuit, phaseSolution } from './sep-flow-abc.js';
 
-/** Impedância (pu) abaixo da qual a barra é a de uma fonte ideal: a corrente de curto franco não tem limite. */
-const IDEAL_Z = 5e-6;
 const PAIRS = [[0, 1], [1, 2], [2, 0]];
 
 /**
  * Carga como elemento linear, a partir da sua tensão e corrente pré-falta: cada parcela que consome vira a admitância i/v; a que gera (P < 0) mantém a corrente, como um conversor
- * controlado, porque uma resistência negativa não representa a contribuição dela para a falta.
+ * controlado, porque uma resistência negativa não representa a contribuição dela para a falta. Quem decide é o sinal da potência especificada: a calculada numa carga só reativa é resíduo.
+ * Só as parcelas com admitância ligam os seus nós (`links`): uma fonte de corrente não é caminho para a terra.
  */
 export function linearLoad(load, state) {
-  const n = load.nodes.length, Y = Array.from({ length: n }, () => Array.from({ length: n }, () => c.make())), J = Array.from({ length: n }, () => c.make());
+  const n = load.nodes.length, links = [], Y = Array.from({ length: n }, () => Array.from({ length: n }, () => c.make())), J = Array.from({ length: n }, () => c.make());
   load.parts.forEach((p, k) => {
     const { v, i } = state[k];
-    if (c.mul(v, c.conj(i)).re < 0) { p.u.forEach((u, a) => { J[a] = c.sub(J[a], c.mul(u, i)); }); return; }
-    const y = c.abs(i) > 0 ? c.div(i, v) : c.make();
+    if (p.P < 0) { p.u.forEach((u, a) => { J[a] = c.sub(J[a], c.mul(u, i)); }); return; }
+    if (!(c.abs(i) > 0)) return;
+    const y = c.div(i, v);
+    links.push(p.t.flatMap((t, a) => (c.abs(t) > 0 ? [a] : [])));
     p.u.forEach((u, a) => p.t.forEach((t, b) => { Y[a][b] = c.add(Y[a][b], c.mul(c.mul(u, y), t)); }));
   });
-  return { id: load.id, nodes: load.nodes, Y, J, links: [load.nodes.map((_, k) => k)] };
+  return { id: load.id, nodes: load.nodes, Y, J, links };
 }
 
 /**
@@ -47,7 +48,8 @@ export function faultLevels(v, Z, floating = false) {
  * @param {object} before solução pré-falta de `solvePhaseFlow`
  * @returns {{singular?: boolean, solution: object|null, faults: object[], levels: object[]}} `solution`: a rede com TODAS as faltas aplicadas, lida como a de `solvePhaseFlow` (null sem falta energizada);
  *   `faults`: `{id, bus, type, currents}`, correntes de fase (complexas, A) que saem da barra; `levels`: por barra energizada, `{bus, ideal, floating, Z1, Z0, three, single, pair, pairGround, Scc}`,
- *   com Z em Ω, correntes em A e Scc = √3·Vnom·I trifásica em VA. Numa barra de fonte ideal só `ideal` vale.
+ *   com Z em Ω, correntes em A e Scc = √3·Vnom·I trifásica em VA. Numa barra presa a uma fonte ideal (`ideal`), Z1 é nula e as
+ *   correntes sem limite são Infinity; a fase-terra é finita se a sequência zero tiver impedância, e nula sem caminho para a terra.
  */
 export function solveShortCircuit(net, region, before, options = {}) {
   const linear = [...before.loads.values()].map((l) => linearLoad(l, before.parts.get(l.id))), live = net.buses.filter((b) => b.live);
@@ -56,7 +58,10 @@ export function solveShortCircuit(net, region, before, options = {}) {
   if (!seen) return { singular: true, solution: null, faults: [], levels: [] };
   const levels = live.map((b, k) => {
     const { Z, floating } = seen[k], base = { bus: b.id, floating }, Zs = transformPhaseMatrix(Z, 'abc', '012');
-    if (!(c.abs(Zs[1][1]) > IDEAL_Z * b.Vnom ** 2 / region.Sbase)) return { ...base, ideal: true };
+    if (sound.ideal.has(b.id)) {
+      const v = before.bus(b.nets), some = Z.every((r, i) => c.abs(r[i]) > 1e3 * sound.zero(b.Vnom)), single = floating ? 0 : some ? Math.max(...v.map((x, i) => c.abs(c.div(x, Z[i][i])))) : Infinity;
+      return { ...base, ideal: true, Z1: null, Z0: null, three: Infinity, single, pair: Infinity, pairGround: Infinity, Scc: Infinity };
+    }
     const I = faultLevels(before.bus(b.nets), Z, floating);
     return { ...base, ideal: false, Z1: Zs[1][1], Z0: floating ? null : Zs[0][0], ...I, Scc: Math.sqrt(3) * b.Vnom * I.three };
   });

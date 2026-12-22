@@ -34,7 +34,7 @@ function powerValues({P, Q}, unit, Sbase) {
   return {P: t(P), Q: t(Q)};
 }
 /** Corrente (A) em kA, com quatro algarismos. */
-export const formatFaultCurrent = (I) => (I < 1e-3 ? '0' : digits(I / 1e3, 4));
+export const formatFaultCurrent = (I) => (I === Infinity ? '∞' : I < 1e-3 ? '0' : digits(I / 1e3, 4));
 const powerUnits = (unit) => ({P: POWER[unit]?.[1] ?? 'pu', Q: POWER[unit]?.[2] ?? 'pu'});
 
 /** Base de tensão de uma barra para mostrar em pu: a da zona (painel Bases e zonas) ou a nominal calculada. */
@@ -83,8 +83,8 @@ function faultTables(region, {faults, levels}, name) {
   const unit = region.units?.power, k = {VA: 1, kVA: 1e3, MVA: 1e6}[unit] ?? region.Sbase, I = formatFaultCurrent;
   return {faultUnits: {I: 'kA', ground: 'kA', three: 'kA', single: 'kA', pair: 'kA', pairGround: 'kA', Scc: unit ?? 'pu'},
     faults: faults.map((f) => ({id: f.id, type: f.type, bus: name(f.bus), rows: [...perPhase(region, f).map(([phase, v]) => ({phase, I: I(v.I), angle: v.I > 1e-3 ? formatFlowAngle(v.angle) : '—'})), {phase: 'ground', I: I(f.ground.I), angle: f.ground.I > 1e-3 ? formatFlowAngle(f.ground.angle) : '—'}]})),
-    levels: levels.map((l) => ({bus: name(l.bus), ...(l.ideal ? {Scc: '∞', three: '∞', single: '∞', pair: '∞', pairGround: '∞', xr: '—'}
-      : {Scc: digits(l.Scc / k, 4), three: I(l.three), single: I(l.single), pair: I(l.pair), pairGround: I(l.pairGround), xr: l.Z1.re > 1e-9 * Math.abs(l.Z1.im) ? digits(l.Z1.im / l.Z1.re, 3) : '∞'})}))};
+    levels: levels.map((l) => ({bus: name(l.bus), Scc: l.ideal ? '∞' : digits(l.Scc / k, 4), three: I(l.three), single: I(l.single), pair: I(l.pair), pairGround: I(l.pairGround),
+      xr: l.ideal ? '—' : l.Z1.re > 1e-9 * Math.abs(l.Z1.im) ? digits(l.Z1.im / l.Z1.re, 3) : '∞'}))};
 }
 
 /** Caixa das portas de um componente: sem a tela, é o que se sabe do tamanho do símbolo. */
