@@ -518,8 +518,11 @@ anterior guardada e o motivo registrado. Regra sugerida para o AGENTS.md: «um e
 
 1. Para cada caminho da seção 4.3, em mouse, toque, teclado e texto: o modelo compilado fica igual depois da tentativa.
 2. Colocar e tirar sondas próprias, e nunca as do autor.
-3. **Sinais idênticos** com e sem cada tipo de sonda permitido, nos exemplos da seção 2.3, incluindo `R1` de `inverter-motor`. Tolerância zero: qualquer diferença reprova.
+3. **Sinais idênticos** com e sem cada tipo de sonda permitido, nos exemplos da seção 2.3, incluindo `R1` de `inverter-motor`, com o mesmo
+   solver, passo e condições iniciais. Tolerância zero: qualquer diferença reprova, e a medição só é liberada depois de passar.
 4. Script do leitor com erro, `clear all`, `close all` e `figure(1)`: variáveis, figuras e sinais do autor iguais.
+   **Isolamento, no FastSim e no Scripts:** executar a publicação; acrescentar uma análise que sobrescreva uma variável do autor e depois falhe; conferir
+   que os sinais calculados continuam disponíveis; reabrir o original e conferir texto e referência; descartar a análise sem perder nenhuma linha do autor.
 5. Restaurar devolve o texto original byte a byte; fechar e reabrir mantém o `sha256`.
 6. Cópia: independente, com autoria, licença e referências.
 7. Sem rede, no celular e com arquivos antigos.
@@ -575,7 +578,7 @@ O [MRAC Design](../MRAC-DESIGN.md) já existe no EEVL e deve ser a base do contr
 | **D6** | Onde publicar versões antigas | repositório separado, só marcos |
 | **D7** | O leitor pode mudar o tempo de simulação no modo Experimentação? | não, salvo se o autor liberar |
 | **D8** | Exemplos oficiais passam a abrir protegidos | sim, com «Criar cópia» a um toque |
-| **D9** | Corrente enquanto não houver leitura direta | recusar no protegido, com explicação |
+| **D9** | Corrente enquanto não houver leitura direta | recusar no protegido, com explicação e o caminho para criar uma cópia |
 | **D10** | QR Code | depois; exige gerador próprio ou biblioteca nova |
 | **D11** | Zenodo como origem | testar antes; não prometer |
 | **D12** | Prefixo dos metadados em `.m` | `% @` |
