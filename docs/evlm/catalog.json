@@ -4120,6 +4120,81 @@
       "es": "Relación X/R de secuencia cero (negativa = igual a la positiva)"
      }
     },
+    "flowBus": {
+     "kind": "choice",
+     "default": "emf",
+     "choices": [
+      "emf",
+      "slack",
+      "pv"
+     ],
+     "label": {
+      "pt-BR": "Papel no fluxo de potência",
+      "en": "Role in the power flow",
+      "es": "Papel en el flujo de potencia"
+     }
+    },
+    "Vset": {
+     "kind": "number",
+     "default": "1",
+     "unit": "pu",
+     "when": {
+      "flowBus": [
+       "slack",
+       "pv"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tensão fixada no terminal (pu de Vn)",
+      "en": "Terminal voltage setpoint (pu of Vn)",
+      "es": "Tensión fijada en el terminal (pu de Vn)"
+     }
+    },
+    "Pg": {
+     "kind": "number",
+     "default": "50e6",
+     "unit": "W",
+     "when": {
+      "flowBus": [
+       "pv"
+      ]
+     },
+     "label": {
+      "pt-BR": "Potência ativa entregue (Pg)",
+      "en": "Delivered active power (Pg)",
+      "es": "Potencia activa entregada (Pg)"
+     }
+    },
+    "Qmin": {
+     "kind": "number",
+     "default": "",
+     "unit": "var",
+     "when": {
+      "flowBus": [
+       "pv"
+      ]
+     },
+     "label": {
+      "pt-BR": "Reativo mínimo entregue (vazio = sem limite)",
+      "en": "Minimum delivered reactive power (empty = no limit)",
+      "es": "Reactiva mínima entregada (vacío = sin límite)"
+     }
+    },
+    "Qmax": {
+     "kind": "number",
+     "default": "",
+     "unit": "var",
+     "when": {
+      "flowBus": [
+       "pv"
+      ]
+     },
+     "label": {
+      "pt-BR": "Reativo máximo entregue (vazio = sem limite)",
+      "en": "Maximum delivered reactive power (empty = no limit)",
+      "es": "Reactiva máxima entregada (vacío = sin límite)"
+     }
+    },
     "view": {
      "kind": "choice",
      "default": "conv",

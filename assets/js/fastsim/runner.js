@@ -6,7 +6,7 @@
 import { compileScript, loadModule, createScriptContext, runMain, bindFunction } from '../script/exec/function-module.js';
 import { lowerEquations } from './equation.js';
 import { makeMatrix } from '../script/runtime/value.js';
-import { injectSine, flattenModel, validateModel, compileModel, pendingExpressions, parseLiteral, isLiteral, EFFECTIVE_TS } from './model.js';
+import { injectSine, flattenModel, validateModel, compileModel, resolvedParams, pendingExpressions, parseLiteral, isLiteral, EFFECTIVE_TS } from './model.js';
 /** Blocks whose `args` are expressions of the init workspace, one per argument (simple_c: the values of its named parameters). */
 const ARG_BLOCKS = new Set(['script', 'nlss', 'simple_c']);
 import { simulate, simulateSteps } from './engine.js';
@@ -398,6 +398,18 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
 }
 export { flattenModel };
 
+
+/**
+ * The flat components of a model with every parameter as a number, matrix or text: init and expressions evaluated as in a run, nothing compiled or
+ * simulated. Used by the algebraic analyses (power flow of a drawn SEP region, sep-flow.js).
+ */
+export async function resolveComponents(model, params = {}, { loader, onLog } = {}) {
+  const chk = validateModel(model);
+  if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
+  const flat = lowerEquations(chk.flat);
+  const { resolved } = await initStage(flat, params, { loader, log: (s) => { if (onLog) onLog(String(s)); } });
+  return flat.components.map((c) => ({ ...c, params: resolvedParams(c, resolved) }));
+}
 
 /**
  * Runs only the init (role `init`) or only the post (role `post`, over the signals of an earlier run: `result` = {t, signals, times}) of a model,

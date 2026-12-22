@@ -12,7 +12,7 @@ biblioteca na interface**; as PRs seguintes da Etapa A consomem este contrato:
 | A4 | Contexto ativo, categoria SEP na biblioteca, símbolos contextuais, prévia no arraste |
 
 Não há solucionadores novos: o fluxo continua em [SEP-LOAD-FLOW.md](SEP-LOAD-FLOW.md) e o adaptador em
-[SEP-REGION-ADAPTER.md](SEP-REGION-ADAPTER.md) (`adapterMode(region)` só indica o modo correspondente).
+[SEP-REGION-ADAPTER.md](SEP-REGION-ADAPTER.md) (`adapterMode(region)` só indica o modo correspondente). A execução do fluxo a partir do desenho está em [SEP-FLOW-CANVAS.md](SEP-FLOW-CANVAS.md).
 
 ## Região
 `{id, name, rect:{x,y,w,h}, mode, representation, analysis, fNom, Sbase, Vbase, units, init, showFlow, collapsed, members, extra?}`.

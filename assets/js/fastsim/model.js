@@ -850,7 +850,7 @@ export function validateModel(model, library) {
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {
-    for (const [k, v] of Object.entries(c.params)) if (typeof v === 'string' && !STRING_PARAMS.has(k) && !isLiteral(v)) out.push({ id: c.id, param: k, expr: v, scope: c.scope ?? '' });
+    for (const [k, v] of Object.entries(c.params)) if (typeof v === 'string' && v.trim() && !STRING_PARAMS.has(k) && !isLiteral(v)) out.push({ id: c.id, param: k, expr: v, scope: c.scope ?? '' });
   }
   return out;
 }
@@ -859,6 +859,24 @@ export function pendingExpressions(flat) {
 const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', 'torque_sensor', 'torque_meter', 'speed_meter', 'temp_sensor', 'heat_meter']);
 const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', torque_meter: 'T', speed_meter: 'w', temp_sensor: 'T', heat_meter: 'q' };
 const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
+
+/** Parameters of a flat component as the engine reads them: type defaults, literals parsed and the expressions already evaluated by the runner (`resolved`).
+ *  An optional parameter (its default is empty) left empty stays ''. */
+export function resolvedParams(c, resolved = {}) {
+  const params = {}, dflt = defaultParams(c.type);
+  for (const k of new Set([...Object.keys(dflt), ...Object.keys(c.params)])) {
+    let val = c.expanded ? undefined : resolved.params?.[c.id]?.[k];   // expandFaults already merged them
+    if (val === undefined) {
+      val = c.params[k] ?? dflt[k];
+      if (c.params[k] === undefined && val === '2*pi') val = 2 * Math.PI;   // the default of `unwrap.period`: an expression that is not a literal
+      if (typeof val === 'string' && !STRING_PARAMS.has(k) && !(dflt[k] === '' && !val.trim())) {
+        try { val = parseLiteral(val); } catch { throw new Error(`fastsim: ${c.id}.${k} = '${val}' não foi avaliado`); }
+      }
+    }
+    params[k] = val;
+  }
+  return params;
+}
 
 /** Gerador fotovoltaico: mensagens dos erros do modelo compartilhado (`assets/js/core/photovoltaic.js`) e condutância mínima somada à tabela (inclinação estritamente positiva na cauda limitada). */
 const PV_ERRORS = { invalid: 'parâmetros inválidos (todos devem ser números finitos; Rd de 0 a 100000 Ω)', datasheet: 'dados de catálogo inconsistentes (0 < Vmp < Voc e 0 < Imp < Isc)',
@@ -1059,19 +1077,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const warnings = [...pr.warnings];
   const comps = new Map();
   for (const c of flat.components) {
-    const params = {};
-    const dflt = defaultParams(c.type);
-    for (const k of new Set([...Object.keys(dflt), ...Object.keys(c.params)])) {
-      let val = c.expanded ? undefined : resolved.params?.[c.id]?.[k];   // expandFaults already merged them
-      if (val === undefined) {
-        val = c.params[k] ?? dflt[k];
-        if (c.params[k] === undefined && val === '2*pi') val = 2 * Math.PI;   // the default of `unwrap.period`: an expression that is not a literal
-        if (typeof val === 'string' && !STRING_PARAMS.has(k)) {
-          try { val = parseLiteral(val); } catch { throw new Error(`fastsim: ${c.id}.${k} = '${val}' não foi avaliado`); }
-        }
-      }
-      params[k] = val;
-    }
+    const params = resolvedParams(c, resolved);
     comps.set(c.id, { ...c, params, specs: portSpecs(c.type, params) });
   }
 

@@ -70,6 +70,7 @@
     <div class="ce-panel-body fs-pane" id="folder-body" role="tabpanel" aria-labelledby="tab-folder" hidden></div>
     <div class="ce-panel-body fs-pane" id="palette-body" role="tabpanel" aria-labelledby="tab-components">
       <details id="sep-bases" class="fs-bases" hidden><summary data-m="bases.summary">Bases e zonas da região</summary><div id="sep-bases-body" class="fs-bases-body"></div></details>
+      <details id="sep-flow" class="fs-bases" hidden><summary data-m="flow.summary">Fluxo de potência da região</summary><div id="sep-flow-body" class="fs-bases-body"></div></details>
       <div class="fs-pal-bar">
         <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
         <button type="button" class="ce-btn fs-mini fs-cat-all" id="cats-toggle" data-m="cats.toggle" data-m-title="cats.toggleTip">Categorias</button>
@@ -255,6 +256,7 @@
 <link rel="modulepreload" href="../../assets/js/editor/region-bases.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-component.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-conversions.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/region-flow-model.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-messages.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-pu-fields.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/regions.js?v=1.1.183">
@@ -310,7 +312,6 @@
 <link rel="modulepreload" href="../../assets/js/evlm/sha256.js">
 <link rel="modulepreload" href="../../assets/js/evlm/source.js">
 <link rel="modulepreload" href="../../assets/js/evlm/validate.js">
-<link rel="modulepreload" href="../../assets/js/fastsim/analysis.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/blocks.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/clock.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/component-library.js">
@@ -529,6 +530,7 @@
 <link rel="modulepreload" href="model-core.js?v=1.1.183">
 <link rel="modulepreload" href="model-panel.js?v=1.1.183">
 <link rel="modulepreload" href="probe-layer.js?v=1.1.183">
+<link rel="modulepreload" href="region-flow.js?v=1.1.183">
 <link rel="modulepreload" href="script-functions.js">
 <link rel="modulepreload" href="submodel-panel.js?v=1.1.183">
 <link rel="modulepreload" href="wire-style.js?v=1.1.183">

@@ -202,8 +202,13 @@ for (const [type, prefix, val, element, power, other] of [
 const gridLayout = (p) => (p.view === 'uni'
   ? {W: 60, H: 80, ports: [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 60, y: 30}}, port('e', 'Sn', 30, 80)]}
   : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 60, 15 + 25 * k)), port('e', 'n', 30, 80)]});
+// Role in the power flow only (docs/SEP-FLOW-CANVAS.md), the time simulation always uses the Thévenin source: `emf` = that same source, `slack` = terminal voltage Vset∠phase, `pv` = terminal
+// magnitude Vset (pu of Vn) and delivered power Pg, with optional reactive limits (empty = none).
+const GRID_HELD = {flowBus: ['slack', 'pv']}, GRID_PV = {flowBus: ['pv']};
+const GRID_FLOW = {flowBus: {type: 'enum', options: ['emf', 'slack', 'pv'], default: 'emf', since: true}, Vset: {...num('1', 'pu'), since: true, when: GRID_HELD}, Pg: {...num('50e6', 'W'), since: true, when: GRID_PV},
+  Qmin: {...num('', 'var'), since: true, when: GRID_PV}, Qmax: {...num('', 'var'), since: true, when: GRID_PV}};
 def('equivalent_grid', {prefix: 'EQ', cat: 'variant', W: 60, H: 80, ports: gridLayout({}).ports, layout: gridLayout, portCarry: (b, a) => neutralCarry('equivalent_grid', b, a), val: ['Scc', 'VA'],
-  params: {Vn: num('13800', 'V'), Scc: num('250e6', 'VA'), xr: num('8', ''), f: num('60', 'Hz'), phase: num('0', '°'), z0z1: {...num('1', ''), since: true}, xr0: {...num('-1', ''), since: true}, ...VIEW}});
+  params: {Vn: num('13800', 'V'), Scc: num('250e6', 'VA'), xr: num('8', ''), f: num('60', 'Hz'), phase: num('0', '°'), z0z1: {...num('1', ''), since: true}, xr0: {...num('-1', ''), since: true}, ...GRID_FLOW, ...VIEW}});
 // Three-phase line of lumped parameters (Etapa C5): `sections` π cells with full 3×3 R, L and C matrices, given by sequence values per km (`input` = sequence: transposed line) or as matrices per km
 // (`input` = matrix: untransposed). `lineModel` = series drops the capacitances and the pin `g`. Compiled by lineElements (model.js); matrices checked in line-parameters.js.
 const lineLayout = (p) => {

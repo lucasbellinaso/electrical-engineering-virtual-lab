@@ -24,6 +24,8 @@ dinâmica multifísica ou compatibilidade completa com ferramentas SEP.
 Região gráfica, Etapa A: [SEP-REGION-CANVAS.md](SEP-REGION-CANVAS.md) (núcleo puro de modelo, contexto e catálogo).
 Bases, unidades e zonas, Etapa B: [SEP-BASES.md](SEP-BASES.md) (núcleo puro, B1).
 
+Fluxo a partir do desenho, Etapa D: [SEP-FLOW-CANVAS.md](SEP-FLOW-CANVAS.md) (sequência positiva, tipo de simulação Ponto de operação).
+
 ## Próximas entregas em PRs de escopo independente
 1. Contrato regional EVLM e IR: identidade explícita e representação de cada região e zona,
    configuração de análise e unidades, round-trip EVLM/JSON, diagnósticos sem inferência geométrica;

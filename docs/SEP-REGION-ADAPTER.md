@@ -10,6 +10,8 @@ FastSim EMT, acesso no EEVL Scripts. A AI Connection oferece a ferramenta experi
 `{id,mode,representation,fNom,Sbase,buses,branches}`. Modos escritos `linear`, `flow`, `rms`;
 representações `positive` (padrão), `abc`, `012`. `linear` e `flow` aceitam ABC/012; `rms` só sequência positiva.
 No `flow` em ABC/012 as cargas são por fase (`loads` em cada barra PQ, positivo absorve; não se usam `p`, `q` e `zip` da barra) e não há barras PV: ver [SEP-THREE-PHASE-FLOW.md](SEP-THREE-PHASE-FLOW.md).
+Em sequência positiva o `flow` também aceita `loads`, trifásicas: `{id?,p,q,zip?,V0?}` em quantidades com unidade ([SEP-LOAD-FLOW.md](SEP-LOAD-FLOW.md)). O `rms` recusa `loads`.
+A região desenhada chega a este adaptador por `sep-flow-network.js` ([SEP-FLOW-CANVAS.md](SEP-FLOW-CANVAS.md)).
 fNom em Hz; Sbase em VA trifásicos. Identidades de barras e ramos são únicas em cada coleção.
 O adaptador não usa posições gráficas. Barras `{id,Vbase?,shunt?,...}`; Vbase é tensão nominal
 de linha RMS em V. Ramos `{id,from,to,kind,z,yShunt?,tap?,enabled?}`, kind `line` ou
