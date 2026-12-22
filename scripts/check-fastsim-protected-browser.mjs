@@ -119,6 +119,10 @@ try {
   await ev(`(${T}.projectTabs.switchTo(${tabs.at(-2)[0]}),true)`);
   assert.equal(await ev(`${T}.lock.kind`), 'link'); assert.equal(await author(), before, 'the original is as it was');
   await quiet(`${T}.stack.setParam('R1','R','9')`); assert.equal(await author(), before, 'and still protected');
+  // a copy made with a submodel open says it too
+  await ev(`(${T}.openSub('box'),document.querySelector('#lock-copy').click(),true)`);
+  assert.match(await ev(`${T}.evlmDoc.text`), /^evlm 1\n% Copy of https:\S+ sha256=(ab)+\n/); assert.equal(await author(), before);
+  assert.deepEqual(await run(), original, 'and is the same model');
   console.log('PASS  the copy is free and says where it came from; the original stays protected');
 
   // the owner: release in the table, lock and unlock

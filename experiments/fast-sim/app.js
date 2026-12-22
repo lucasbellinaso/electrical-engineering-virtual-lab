@@ -1220,7 +1220,8 @@ function copyLocked() {
   if (r && r.ok === false) { say(r.message); return; }
   setLock(null);
   projectTabs.setActiveName(tr('lock.copyName', {name: projectTabs.activeName.replace(/ \(\d+\)$/, '')}));
-  if (from.kind === 'link' && !path.length) {   // where it came from goes in the text, so the copy never passes for the original
+  if (from.kind === 'link') {   // where it came from goes in the text of the main model, so the copy never passes for the original
+    goToDepth(0);
     const text = modelEvlmText();
     if (text !== null) { evlmDoc = createEvlmDocument(copyText(text, from, tr('lock.copyOf')), {lang}); evlmGenerated = false; showDocumentText(); }
   }
