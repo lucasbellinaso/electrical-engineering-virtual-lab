@@ -293,10 +293,10 @@ const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o
   ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {})});
 export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
-  item('bus', 'buses', 'busbar', {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
+  item('bus', 'buses', 'busbar', {scope: 'region'}),
   // Conversores (plano 6.4, decisão de 22/12/2026): UM botão com seletor de tipo no inspetor; interface de fronteira, acessível dentro e fora da região (`scope: 'boundary'`). Sem componente ainda: aparece desabilitado como futuro
   item('converters', 'buses', null, {scope: 'boundary'}),
-  item('equivalent_grid', 'buses', 'equivalent_grid', {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
+  item('equivalent_grid', 'buses', 'equivalent_grid', {scope: 'region'}),
   item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, ALL]))}),
   item('induction_motor', 'generation', 'induction_motor', {symbol: 'machine'}),
   item('pmsm', 'generation', 'pmsm', {symbol: 'machine', variants: {pmsm: ALL, wfsm: ALL}}),
@@ -342,7 +342,6 @@ const representationsOf = (it, type) => it.variantRepresentations?.[type] ?? it.
  */
 export const SEP_NEUTRAL = Object.freeze({
   // tipo de variante, criado por ferramenta própria da região (o item do catálogo continua `ref: null` na paleta); sem restrição de contexto no tipo
-  regionTool: ['equivalent_grid'],
   annotation: ['label', 'drawing', 'note', 'port', 'ground', 'vgnd', 'probe'],
   signal: ['constant', 'step', 'sine', 'ramp', 'carrier', 'pulse', 'points', 'random', 'gain', 'sum', 'product', 'saturation', 'tdelay', 'dynamic_saturation',
     'rate_limiter', 'deadzone', 'backlash', 'rms_mean', 'power_split', 'harmonic_meter', 'pll', 'abc2ab', 'ab2abc', 'abc2dq', 'dq2abc', 'ab2dq', 'dq2ab', 'tf', 'ss',

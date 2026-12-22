@@ -35,15 +35,15 @@ test('região unifilar: R, L e C nascem como o banco trifásico, no perfil unifi
 });
 
 test('região unifilar: transformador, fontes, máquinas e bancos com perfil unifilar nascem uni', () => {
-  for (const type of ['transformer3ph', 'vsine3p', 'isine3p', 'induction_motor', 'pmsm', 'cpl_ac3', 'capacitor3ph']) {
+  for (const type of ['transformer3ph', 'vsine3p', 'isine3p', 'induction_motor', 'pmsm', 'cpl_ac3', 'capacitor3ph', 'switch']) {
     const k = scene(), id = insert(k, type, IN);
     assert.equal(k.doc.getComponent(id).type, type);
     assert.equal(k.doc.getComponent(id).params.view, 'uni', type);
   }
 });
 
-test('o que não tem perfil unifilar não ganha view e o seu tipo não muda (chave, diodo, fonte monofásica)', () => {
-  for (const type of ['switch', 'diode', 'vsine', 'ground']) {
+test('o que não tem perfil unifilar não ganha view e o seu tipo não muda (diodo, fonte monofásica)', () => {
+  for (const type of ['diode', 'vsine', 'ground']) {
     const k = scene(), id = insert(k, type, IN);
     assert.equal(k.doc.getComponent(id).type, type);
     assert.equal(k.doc.getComponent(id).params.view, undefined, type);
