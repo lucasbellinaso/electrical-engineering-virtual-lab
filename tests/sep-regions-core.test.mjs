@@ -107,15 +107,15 @@ test('library: region-only items stay visible and disabled outside with reason; 
   assert.equal(R.compatibility('switch', null).ok, true);
   assert.deepEqual(outside.map((g) => g.group), ['region', 'buses', 'lines', 'transformers', 'switching', 'measurement'], 'só grupos com itens exclusivos');
 });
-test('library: every item is exclusive to the region, so no component appears twice in the palette (zero duplicates)', () => {
+test('library: every item is exclusive to the region (or a boundary item such as Conversores), so no component appears twice in the palette (zero duplicates)', () => {
   const known = new Set(FASTSIM_CATEGORIES.flatMap((c) => c.types));
   const lib = R.sepLibrary(null).flatMap((g) => g.items);
   for (const it of lib) {
     const compat = R.SEP_COMPAT.find((c) => c.id === it.id);
-    assert.equal(compat.scope, 'region', `${it.id} is shared: it belongs to its original category`);
+    assert.ok(['region', 'boundary'].includes(compat.scope), `${it.id} is shared: it belongs to its original category`);
     if (it.ref && it.ref !== R.SEP_REGION_TYPE) assert.ok(!known.has(it.ref), `${it.ref} already exists in another category`);
   }
-  assert.deepEqual(R.SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids).sort(), R.SEP_COMPAT.filter((i) => i.scope === 'region').map((i) => i.id).sort());
+  assert.deepEqual(R.SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids).sort(), R.SEP_COMPAT.filter((i) => i.scope !== 'shared').map((i) => i.id).sort());
   for (const shared of ['vsine', 'induction_motor', 'pmsm', 'transformer3ph', 'resistor', 'inductor', 'capacitor', 'cpl', 'switch', 'voltmeter', 'ammeter', 'power_meter']) {
     assert.ok(!lib.some((i) => i.id === shared), shared);
     assert.ok(R.SEP_COMPAT.some((i) => i.id === shared), `${shared} keeps its compatibility entry`);

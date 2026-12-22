@@ -551,7 +551,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .fs-bases-messages{margin:6px 0;padding-left:16px}
 .fs-bases-messages li[data-severity=error]{font-weight:600}
 .fs-sep-ctx{grid-column:1/-1;margin:0 0 2px;font-size:12px;color:var(--muted,#667)}
-.ce-pal.is-disabled,.ce-pal:disabled{opacity:.45;cursor:not-allowed}
+.ce-pal.is-disabled,.ce-pal:disabled,.ce-pal[aria-disabled=true]{opacity:.45;cursor:not-allowed}
+.ce-pal[aria-disabled=true]:hover{border-color:var(--line)}
 /* Bibliotecas de componentes (assets/js/ui/component-library-panel.js) */
 .fs-pal-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 8px}.fs-pal-tools>.ce-btn{width:100%;margin:0!important}
 .lib-dialog{overflow:auto}.lib-dialog h2{margin:0 0 8px;font-size:1.05rem}.lib-dialog h3{margin:0;font-size:1rem;overflow-wrap:anywhere}

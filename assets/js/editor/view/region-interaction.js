@@ -28,7 +28,8 @@ export function createRegionTools(doc, stack) {
   }
   /**
    * Associa o componente recém-inserido à região sob `point`, se houver destino único e compatível. Devolve
-   * `{region, reason}`: região associada (ou null) e o motivo de não ter associado (`ambiguous`, ou o código de incompatibilidade).
+   * `{region, reason}`: região associada (ou null) e o motivo de não ter associado (`ambiguous`). Destino único INCOMPATÍVEL lança `EditorError`
+   * com o código da incompatibilidade (a pilha desfaz a transação de inserção: nada é inserido nem alterado).
    */
   function assignOnInsert(s, id, point) {
     const c = doc.getComponent(id);
@@ -37,7 +38,7 @@ export function createRegionTools(doc, stack) {
     if (target.status === 'none') return {region: null};
     if (target.status === 'ambiguous') return {region: null, reason: 'ambiguous'};
     const region = list.find((r) => r.id === target.id), t = checkTransfer([{id, type: c.type}], region);
-    if (!t.ok) return {region: null, reason: t.issues[0].code};
+    if (!t.ok) { const bad = t.issues[0]; throw new EditorError(bad.code, regionMessage(bad, langOf()), bad); }   // recusa: a transação inteira é desfeita e o documento não muda
     const next = assignMembers(list, [id], region.id).regions.find((r) => r.id === region.id);
     s.setParam(region.id, 'members', JSON.stringify(next.members));
     return {region: region.id};
