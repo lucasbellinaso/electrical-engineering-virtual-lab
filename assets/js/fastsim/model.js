@@ -20,6 +20,7 @@ import { createNetwork } from './network.js';
 import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
 import { expandCplAc } from './cpl-ac.js';
+import { capacitanceFromQ, inductanceFromQ, resistanceFromP } from '../editor/shunt-equivalents.js?v=1.1.183';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 import { cplDcCurve, cplDcBank } from './cpl.js';
 import { curveSource } from '../core/photovoltaic.js';
@@ -94,6 +95,7 @@ export function portSpecs(type, params = {}) {
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
     case 'gearbox': return ['p', 'n', ...(params.angle === 'planetary' || params.angle === 'split' ? ['q'] : [])].map((id) => ({ id, dir: 'm' }));   // `angle` = topology
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
+    case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
     case 'transformer3ph': return [...['A', 'B', 'C', 'N', 'a', 'b', 'c', 'n'], ...(String(params.windings) === '3' ? ['t1', 't2', 't3', 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
     default: {
@@ -220,6 +222,38 @@ export function toNetlist(model, lib) {
 const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine2pc: 2, isine2pc: 2, vsine3pc: 3, isine3pc: 3 };
 /** Lag of each following phase (radians): the `shift` of a two-phase source, 120 degrees otherwise. */
 const phaseStep = (params, phases) => (phases === 2 ? Number(params.shift ?? 90) * Math.PI / 180 : 2 * Math.PI / 3);
+/** Pins of a three-phase R/L/C bank: shunt `a b c` (+ `n` when grounded wye, `connection` = Yg), series `a b c` to `a2 b2 c2`. */
+const shuntPins = (params = {}) => (String(params.role) === 'series' ? ['a', 'b', 'c', 'a2', 'b2', 'c2'] : ['a', 'b', 'c', ...(params.connection === 'Yg' ? ['n'] : [])]);
+const SHUNT_ELEMENT = { capacitor3ph: ['capacitor', 'C'], inductor3ph: ['inductor', 'L'], resistor3ph: ['resistor', 'R'] };
+/**
+ * Three-phase R/L/C bank (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 9): three identical single-phase elements. `role` = shunt (`connection` Y: star with an isolated
+ * neutral, Yg: star with the neutral on pin `n`, D: delta) or series (phase k from `a`/`b`/`c` to `a2`/`b2`/`c2`). `input` = element (the value C, L or R of ONE element, kept as
+ * written, so an expression still works) or power (shunt only: Qn for C and L, Pn for R, with the line voltage `Vn` and the nominal frequency `fnom`, converted with shunt-equivalents;
+ * literal numbers only). The other parameters (v0, i0, rser, rpar) are copied to each element.
+ */
+export function shuntBank(c) {
+  const spec = SHUNT_ELEMENT[c.type];
+  if (!spec) return [c];
+  const [type, key] = spec, p = c.params, series = String(p.role) === 'series', connection = p.connection ?? 'Y';
+  if (!series && !['Y', 'Yg', 'D'].includes(connection)) throw new Error(`fastsim: ${c.id}: ligação desconhecida "${connection}" (use Y, Yg ou D)`);
+  let value = p[key];
+  if (String(p.input) === 'power') {
+    if (series) throw new Error(`fastsim: ${c.id}: a entrada por potência vale só para o banco em derivação`);
+    const pk = c.type === 'resistor3ph' ? 'Pn' : 'Qn', lit = (k) => { const v = Number(p[k]); if (!(Number.isFinite(v) && v > 0)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número positivo (valor: ${p[k]}); na entrada por potência só vale número literal`); return v; };
+    const a = { VL: lit('Vn'), connection };
+    try {
+      value = c.type === 'capacitor3ph' ? capacitanceFromQ({ ...a, Qn: lit('Qn'), fn: lit('fnom'), Rs: Number(p.rser ?? 0) || 0 })
+        : c.type === 'inductor3ph' ? inductanceFromQ({ ...a, Qn: lit('Qn'), fn: lit('fnom') }) : resistanceFromP({ ...a, Pn: lit('Pn') });
+    } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); }
+  }
+  const { role, connection: _c, input, Qn, Pn, Vn, fnom, view, [key]: _v, ...rest } = p;
+  const neutral = c.ports.n ?? `${c.id}.n`;   // an unconnected neutral of a wye bank is an isolated node
+  return [0, 1, 2].map((k) => {
+    const ph = 'abc'[k], nx = 'abc'[(k + 1) % 3];
+    const pair = series ? [c.ports[ph], c.ports[`${ph}2`]] : connection === 'D' ? [c.ports[ph], c.ports[nx]] : [c.ports[ph], neutral];
+    return { ...c, id: `${c.id}_${ph}`, type, params: { ...rest, [key]: value }, ports: { p: pair[0], n: pair[1] } };
+  });
+}
 /**
  * Three-phase transformer = bank of three two-winding transformers (no zero-sequence coupling between the legs). `conn1` / `conn2`: 'Y' (winding k from the
  * phase to the neutral N / n; an unconnected neutral is a floating node) or 'D' (winding k from phase k to phase k+1). n1 : n2 is the ratio of one winding.
@@ -1046,7 +1080,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const viscous = (c) => { const B = num(c, 'B'); if (!(Number.isFinite(B) && B >= 0)) throw new Error(`fastsim: ${c.id}: o atrito B deve ser >= 0`); return B; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
 
-  for (const c0 of [...comps.values()].flatMap(transformerBank)) {
+  for (const c0 of [...comps.values()].flatMap(transformerBank).flatMap(shuntBank)) {
     let c = c0;   // `let`: the semiconductors take their model level (atLevel)
     let t = c.type;
     const id = c.id;

@@ -633,6 +633,135 @@
     }
    }
   },
+  "capacitor3ph": {
+   "category": null,
+   "palette": false,
+   "prefix": "C",
+   "primary": "C",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "role",
+    "connection"
+   ],
+   "params": {
+    "role": {
+     "kind": "choice",
+     "default": "shunt",
+     "choices": [
+      "shunt",
+      "series"
+     ]
+    },
+    "connection": {
+     "kind": "choice",
+     "default": "Y",
+     "choices": [
+      "Y",
+      "Yg",
+      "D"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "input": {
+     "kind": "choice",
+     "default": "element",
+     "choices": [
+      "element",
+      "power"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "C": {
+     "kind": "number",
+     "default": "1e-6",
+     "unit": "F",
+     "when": {
+      "input": [
+       "element"
+      ]
+     }
+    },
+    "Qn": {
+     "kind": "number",
+     "default": "1e6",
+     "unit": "var",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "fnom": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "v0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "V"
+    },
+    "rser": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "carrier": {
    "category": "logic",
    "palette": true,
@@ -5254,6 +5383,140 @@
     }
    }
   },
+  "inductor3ph": {
+   "category": null,
+   "palette": false,
+   "prefix": "L",
+   "primary": "L",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "role",
+    "connection"
+   ],
+   "params": {
+    "role": {
+     "kind": "choice",
+     "default": "shunt",
+     "choices": [
+      "shunt",
+      "series"
+     ]
+    },
+    "connection": {
+     "kind": "choice",
+     "default": "Y",
+     "choices": [
+      "Y",
+      "Yg",
+      "D"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "input": {
+     "kind": "choice",
+     "default": "element",
+     "choices": [
+      "element",
+      "power"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "L": {
+     "kind": "number",
+     "default": "1e-3",
+     "unit": "H",
+     "when": {
+      "input": [
+       "element"
+      ]
+     }
+    },
+    "Qn": {
+     "kind": "number",
+     "default": "1e6",
+     "unit": "var",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "fnom": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "i0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "A"
+    },
+    "rser": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω"
+    },
+    "rpar": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "inertia": {
    "category": "mechanical",
    "palette": true,
@@ -9472,6 +9735,112 @@
       "en": "Measurement",
       "es": "Medición"
      }
+    }
+   }
+  },
+  "resistor3ph": {
+   "category": null,
+   "palette": false,
+   "prefix": "R",
+   "primary": "R",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "role",
+    "connection"
+   ],
+   "params": {
+    "role": {
+     "kind": "choice",
+     "default": "shunt",
+     "choices": [
+      "shunt",
+      "series"
+     ]
+    },
+    "connection": {
+     "kind": "choice",
+     "default": "Y",
+     "choices": [
+      "Y",
+      "Yg",
+      "D"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "input": {
+     "kind": "choice",
+     "default": "element",
+     "choices": [
+      "element",
+      "power"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "R": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω",
+     "when": {
+      "input": [
+       "element"
+      ]
+     }
+    },
+    "Pn": {
+     "kind": "number",
+     "default": "1e6",
+     "unit": "W",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },

@@ -29,6 +29,12 @@ const PROFILES = {
   cpl_ac3: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},   // carga/gerador de potência constante a três fios: terminais a, b, c, sem neutro
 };
 
+// Banco trifásico R/L/C em derivação ou série (Etapa C4): `a b c` (+ `n` na ligação Yg) em derivação; `a b c` e `a2 b2 c2` em série. No perfil `uni`: porta `P` (e `Q` em série) e o neutro `N` (Yg).
+const shuntProfile = (params = {}) => (String(params.role) === 'series'
+  ? [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}, {group: 'Q', set: 'ABC', pins: ['a2', 'b2', 'c2'], neutral: null}]
+  : [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: params.connection === 'Yg' ? neutralOf('N', 'n') : null}]);
+for (const t of ['capacitor3ph', 'inductor3ph', 'resistor3ph']) PROFILES[t] = {uni: shuntProfile};
+
 /** O tipo tem perfil unifilar? */
 export const hasUniProfile = (type) => Boolean(PROFILES[type]?.uni);
 

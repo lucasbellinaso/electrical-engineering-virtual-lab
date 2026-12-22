@@ -168,6 +168,31 @@ const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[typ
 def('resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
 def('inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H'], check: passiveCheck('rser', 'rpar')});
 def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F'], check: passiveCheck('rser')});
+
+const VIEW = {view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}};
+// ---- three-phase R/L/C bank (Etapa C4, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 9): three identical elements; `role` shunt (connection Y / Yg / D) or series. Conventional profile:
+// pins a b c (+ n when grounded wye) and, in series, a2 b2 c2; `view` = 'uni': grouped port `P` (and `Q`), neutral `N` (Yg). The value is the ONE element (`input` = element) or comes from the
+// nominal power, line voltage and frequency (`input` = power, shunt only; shunt-equivalents.js). Compiled by shuntBank (model.js) into three single-phase elements.
+const bank3Layout = (p) => {
+  const series = String(p.role) === 'series', yg = !series && p.connection === 'Yg', uni = p.view === 'uni', g = (id, x) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y: 50}});
+  if (uni) return {W: 60, H: 100, ports: [g('P', 0), ...(series ? [g('Q', 60)] : yg ? [port('e', 'N', 30, 100)] : [])]};
+  const left = ['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k));
+  return {W: 60, H: 100, ports: [...left, ...(series ? ['a2', 'b2', 'c2'].map((id, k) => port('e', id, 60, 20 + 30 * k)) : yg ? [port('e', 'n', 30, 100)] : [])]};
+};
+const bank3Params = (valueParams, powerParams) => ({
+  role: {type: 'enum', options: ['shunt', 'series'], default: 'shunt', since: true},
+  connection: {type: 'enum', options: ['Y', 'Yg', 'D'], default: 'Y', since: true, when: {role: ['shunt']}},
+  input: {type: 'enum', options: ['element', 'power'], default: 'element', since: true, when: {role: ['shunt']}},
+  ...Object.fromEntries(Object.entries(valueParams.element).map(([k, v]) => [k, {...v, since: true, when: {input: ['element']}}])),
+  ...Object.fromEntries(Object.entries(powerParams).map(([k, v]) => [k, {...v, since: true, when: {role: ['shunt'], input: ['power']}}])),
+  ...valueParams.other, ...VIEW,
+});
+for (const [type, prefix, val, element, power, other] of [
+  ['capacitor3ph', 'C', ['C', 'F'], {C: num('1e-6', 'F')}, {Qn: num('1e6', 'var'), Vn: num('13800', 'V'), fnom: num('60', 'Hz')}, {v0: num('0', 'V'), rser: num('0', 'Ω')}],
+  ['inductor3ph', 'L', ['L', 'H'], {L: num('1e-3', 'H')}, {Qn: num('1e6', 'var'), Vn: num('13800', 'V'), fnom: num('60', 'Hz')}, {i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω')}],
+  ['resistor3ph', 'R', ['R', 'Ω'], {R: num('1', 'Ω')}, {Pn: num('1e6', 'W'), Vn: num('13800', 'V')}, {}],
+]) def(type, {prefix, cat: 'variant', W: 60, H: 100, ports: bank3Layout({}).ports, layout: bank3Layout, portCarry: (b, a) => neutralCarry(type, b, a), params: bank3Params({element, other}, power), val,
+  ...(type === 'capacitor3ph' ? {check: passiveCheck('rser')} : type === 'inductor3ph' ? {check: passiveCheck('rser', 'rpar')} : {})});
 // ---- controlled sources: the shared drawing of EEVL Spice and FastSim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
 // model.js toNetlist connects to `u`). The engine always sees the canonical `vcontrolled` / `icontrolled` with `u`; style and signal are presentation.
@@ -313,7 +338,6 @@ def('isine', {prefix: 'ISA', variants: AC_I, cat: 'electrical', ports: E2(), par
 const THREE = () => ['a', 'b', 'c'].flatMap((p, k) => [port('e', p, 0, 10 + 40 * k), port('e', p + 'n', 60, 10 + 40 * k)]);
 // `view` = 'uni' (Etapa C3, port-profile.js): one grouped port `S` (b.e#ABC) and the common neutral `Sn` replace the six pins; the compiler ties an, bn and cn to Sn.
 const UNI3 = () => [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 60, y: 30}}, port('e', 'Sn', 60, 70)];
-const VIEW = {view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}};
 const layout3p = (p) => ({W: 60, H: 100, ports: p.view === 'uni' ? UNI3() : THREE()});
 def('vsine3p', {prefix: 'VS', variants: AC_V, cat: 'variant', W: 60, H: 100, ports: THREE(), layout: layout3p, portCarry: (b, a) => neutralCarry('vsine3p', b, a), params: {...sineParams('Vpk', '311', 'V'), ...VIEW}, val: ['Vpk', 'V']});
 def('isine3p', {prefix: 'ISA', variants: AC_I, cat: 'variant', W: 60, H: 100, ports: THREE(), layout: layout3p, portCarry: (b, a) => neutralCarry('isine3p', b, a), params: {...sineParams('Ipk', '1', 'A'), ...VIEW}, val: ['Ipk', 'A']});

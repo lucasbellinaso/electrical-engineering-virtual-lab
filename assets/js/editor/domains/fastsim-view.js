@@ -133,6 +133,14 @@ function cplInputLabels({text, spec}) {
   for (const q of spec.ports) if (q.offset.x === 0) text(CPL_PIN_SHOWN[q.id] ?? q.id, 15, q.offset.y, 9, {anchor: 'start', tex: CPL_PIN_TEX[q.id] ?? q.id});
 }
 
+/** Symbol of a three-phase R/L/C bank: `glyph(y)` is the path of one element centred on row y. Conventional: three rows (pins a, b, c), the common bus on the right for a shunt bank (neutral n
+ *  when grounded) and the pins a2 b2 c2 for a series one; uni: a single row on the grouped port. */
+function bank3Symbol({path, text, p}, glyph) {
+  const series = String(p.role) === 'series', yg = !series && p.connection === 'Yg';
+  if (p.view === 'uni') { path(glyph(50) + (yg ? 'M30 50V100' : '')); text(series ? '3~' : p.connection === 'D' ? 'Δ' : 'Y', 30, 28, 10); return; }
+  path([20, 50, 80].map(glyph).join('') + (series ? '' : p.connection === 'D' ? 'M60 20V80' : `M60 20V80${yg ? 'M60 80V90H30V100' : ''}`));
+  text(series ? '3~' : p.connection === 'D' ? 'Δ' : 'Y', 30, 3, 9);
+}
 const DRAW = {
   abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),
   // power meter (WM): box with the series (current) coil drawn across it in the electrical version; outputs named at their pins
@@ -164,6 +172,10 @@ const DRAW = {
     path('M0 20H16M44 20H60'); add('circle', {...dot([30, 20], 14)}); text('+', 22, 20, 11); text('−', 38, 20, 11);
   },
   vsine: ({path, add, text}) => { path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); add('circle', {...dot([30, 20], 14)}); text('+', 9, 12, 9); },
+  // three-phase R/L/C bank (C4): one element glyph per phase (conventional) or a single one on the grouped port (uni); `3~` and the wiring letter say what it is
+  capacitor3ph: (g) => bank3Symbol(g, (y) => `M0 ${y}H26M26 ${y - 12}V${y + 12}M34 ${y - 12}V${y + 12}M34 ${y}H60`),
+  inductor3ph: (g) => bank3Symbol(g, (y) => `M0 ${y}H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60`),
+  resistor3ph: (g) => bank3Symbol(g, (y) => `M0 ${y}H15M15 ${y - 8}H45V${y + 8}H15ZM45 ${y}H60`),
   vsine3p: ({path, add, text, p}) => { if (p.view === 'uni') { path('M30 36V30H60M30 64V70H60M22 50c2-8 6-8 8 0s6 8 8 0'); add('circle', {...dot([30, 50], 14)}); text('+', 24, 41, 9); return; } for (const y of [20, 60, 100]) { const c = y - 10; path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); add('circle', {...dot([30, c], 14)}); text('+', 9, c - 8, 9); } },
   vsinec: (g) => { g.path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); g.add('circle', {...dot([30, 20], 14)}); g.text('+', 9, 12, 9); controlPins(g, 60); },
   isinec: (g) => { g.path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); g.add('circle', {...dot([30, 20], 14)}); controlPins(g, 60); },
