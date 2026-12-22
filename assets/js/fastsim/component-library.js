@@ -140,8 +140,9 @@ export function updateComponent(model, key, component, provenance = null) {
   const missing = [...ports(old[key])].filter(([n, dir]) => now.get(n) !== dir).map(([n]) => n);
   if (missing.length) return { missing };
   const { [key]: before, ...rest } = old, parts = usedSubmodels(old, key, before);
-  const p = placeComponent(rest, component, provenance), next = { ...p.submodels }, top = next[p.key];
-  if (p.key !== key && p.added.includes(p.key)) delete next[p.key];
+  // o nome da cópia continua ocupado enquanto as peças novas recebem os seus: uma delas pode chamar-se assim, e a cópia passaria a conter a si mesma
+  const p = placeComponent({ ...rest, [key]: {} }, component, provenance), next = { ...p.submodels }, top = next[p.key];
+  if (p.added.includes(p.key)) delete next[p.key];
   next[key] = { ...top, name: key, ...(provenance ? { provenance: { ...provenance } } : {}) };
   const used = new Set([...usedSubmodels(next, null, model), ...Object.keys(next).filter((k) => !parts.includes(k)).flatMap((k) => [k, ...usedSubmodels(next, k)])]);
   for (const k of parts) if (!used.has(k)) delete next[k];

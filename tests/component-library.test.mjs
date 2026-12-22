@@ -256,6 +256,18 @@ test('atualizar a cópia: mesmo nome no circuito, peças antigas saem, o que out
   assert.deepEqual(usedSubmodels(r.submodels, 'buck_2'), ['nucleo']);
   const text = printEvlmModel({name: 't', netlist: {components: []}, submodels: r.submodels}).text, blocks = text.slice(text.search(/^ {2}model /m), text.lastIndexOf('end'));
   near(await current(MAIN('X = buck_2(p=b, n=c)\nY = outro(p=c, n=gnd)', blocks)), 10 / 100, 'a cópia nova é a simulada');
+  // a versão nova tem uma peça com o nome que a cópia tem no circuito, e outra com o do `buck` que já existia: ninguém se sobrescreve nem se chama
+  for (const [part, name] of [['buck_2', 'buck_2_2'], ['buck_3', 'buck_3']]) {
+    const u = updateComponent(root(placed.submodels), 'buck_2', read(comp('buck', 90).trimEnd().replaceAll('celula', part)), from);
+    assert.deepEqual(Object.keys(u.submodels).sort(), ['buck', 'buck_2', name, 'celula', 'outro'].sort(), part);
+    assert.deepEqual(usedSubmodels(u.submodels, 'buck_2'), [name]); assert.ok(!u.submodels[name].diagram.components.some((c) => c.type.startsWith('sub.')), 'sem ciclo');
+    assert.deepEqual(u.submodels.buck, placed.submodels.buck, 'o outro buck não muda');
+    const t = printEvlmModel({name: 't', netlist: {components: []}, submodels: u.submodels}).text;
+    near(await current(MAIN('X = buck_2(p=b, n=c)\nY = outro(p=c, n=gnd)', t.slice(t.search(/^ {2}model /m), t.lastIndexOf('end')))), 10 / 100, part);
+  }
+  // a cópia com o nome original, e uma peça nova que se chama buck_2
+  const plain = placeComponent({}, read(comp('buck', 40).trimEnd()), from), same = updateComponent({diagram: {components: [{type: subTypeName('buck')}]}, submodels: plain.submodels}, 'buck', read(comp('buck', 90).trimEnd().replaceAll('celula', 'buck_2')), from);
+  assert.deepEqual([Object.keys(same.submodels).sort(), usedSubmodels(same.submodels, 'buck')], [['buck', 'buck_2'], ['buck_2']]);
   const other = read(`model buck\n${PORTS.replace('n = ', 'm = ')}netlist\nR1 = resistor(p=p, n=m, R=1)\nend\nend`);
   assert.deepEqual(updateComponent(root(placed.submodels), 'buck_2', other, from), {missing: ['n']});
   // igual a um submodelo que já está no circuito: vira uma cópia dele, sem tirar o outro
