@@ -59,6 +59,8 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
+import {fetchLinkedText, linkSource, pageLink} from '../../assets/js/remote-file.js';
+import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
 import {localText} from '../../assets/js/component-library/format.js';
 import {componentFromModel, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
 import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
@@ -1157,6 +1159,31 @@ async function openExample(id) {
   catch (e) { const message = String(e?.message ?? e); say(tr('example.error', {name, message})); log(tr('example.error', {name, message}), 'error'); return {ok: false, message}; }
 }
 
+// ---------- open by link (docs/FAST-SIM.md, "Abrir por link") ----------
+const linkErrorText = (e) => tr('link.err.' + (e?.kind ?? 'linkNetwork'), e?.params ?? {});
+/** Downloads an .evlm from a public link and opens it in a tab of its own. Nothing of it runs before Simulate, and saving never touches the origin. */
+async function openModelLink(link) {
+  let file;
+  try { file = await fetchLinkedText(link); } catch (e) { return {ok: false, message: linkErrorText(e)}; }
+  if (!/^\uFEFF?(\s|%[^\n]*\n)*(evlm|evlib)\b/.test(file.text)) return {ok: false, message: tr('link.err.linkNotModel')};
+  // the address of a Gist ends in `raw`: the name of the tab is then the model's own
+  const name = /\.(evlm|evlib)$/i.test(file.name) ? file.name : `${/^\s*(?:model|library)\s+([A-Za-z]\w*)/m.exec(file.text)?.[1] ?? 'model'}.${/^\uFEFF?(\s|%[^\n]*\n)*evlib\b/.test(file.text) ? 'evlib' : 'evlm'}`;
+  const r = await openModelText(file.text, name);
+  if (!r?.ok) return {ok: false, message: r?.message ?? tr('link.err.linkNotModel')};
+  if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say(tr(key, {name, from: linkSource(file.url)})); log(tr(key, {name, from: file.url})); }
+  return {ok: true};
+}
+const openLinkDialog = createOpenLinkDialog({tr, openLink: openModelLink});
+/** The model of `?model=<link>`; when it cannot be opened, the dialog shows the link and the reason. */
+async function openPageLink() {
+  let link = null;
+  try { link = pageLink(location.href); } catch (e) { openLinkDialog.show('', linkErrorText(e)); return; }
+  if (!link) return;
+  say(tr('link.loading'));
+  const r = await openModelLink(link);
+  if (!r.ok) { say(r.message); openLinkDialog.show(link, r.message); }
+}
+
 // ---------- text tab (docs/FAST-SIM-TEXT.md) ----------
 /** Lists errors and warnings under the editor (text + line/column, no innerHTML). */
 function showProblems(errors, warnings = []) {
@@ -1860,7 +1887,7 @@ const tourRecord = () => parseRecord(store.get(TOUR_KEY));
 const saveTourRecord = (action, extra = {}) => store.set(TOUR_KEY, serializeRecord(reduceRecord(tourRecord(), action, {version: TOUR_VERSION, now: new Date().toISOString(), ...extra})));
 const projectIsEmpty = () => !path.length && !doc.state.components.length && !model.netlist && !textDirty;
 /** The tutorial does not open by itself when the URL carries a model, the presenter is on, or the open project has content. */
-const tourBlocked = () => !!requestedExample(location.href, EXAMPLES) || !!window.__presenterHost?.active?.() || !projectIsEmpty() || new URLSearchParams(location.search).get('test') === '1';
+const tourBlocked = () => !!requestedExample(location.href, EXAMPLES) || new URLSearchParams(location.search).has('model') || !!window.__presenterHost?.active?.() || !projectIsEmpty() || new URLSearchParams(location.search).get('test') === '1';
 function syncTourInvite() {
   const banner = $('#tour-banner'); if (!banner) return;
   const kind = inviteKind(tourRecord(), TOUR_VERSION, {blocked: tourBlocked()});
@@ -2059,7 +2086,7 @@ async function boot() {
   on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close());
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
-  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
+  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click()); on('#menu-open-link', () => openLinkDialog.show());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
   on('#run-sim', runSimulation); on('#stop-sim', stopSimulation);
   $('#file-input').addEventListener('change', async (e) => {
@@ -2083,7 +2110,7 @@ async function boot() {
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
   const linkedExample = requestedExample(location.href, EXAMPLES);
-  if (linkedExample) await openExample(linkedExample);
+  if (linkedExample) await openExample(linkedExample); else await openPageLink();
   mountTourInvite();
   document.documentElement.dataset.ready = '1';
 }

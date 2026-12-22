@@ -200,3 +200,13 @@
 .fs .canvas-settings-pop .ce-prefs>label,.fs .fs-font-field{display:flex;flex-direction:column;align-items:stretch;gap:6px;font-size:12px;font-weight:600}
 .fs .canvas-settings-pop .ce-prefs>label+label,.fs .fs-font-field{border-top:1px solid var(--line);padding-top:10px}
 .fs .fs-font-field .s-size-trigger{align-self:flex-start;width:44px}
+
+/* Abrir de link (ui/open-link-dialog.js) */
+.fs-link-win { inset:0; margin:auto; width:min(560px, calc(100vw - 24px)); height:fit-content; }
+.fs-link-form { display:flex; flex-direction:column; gap:8px; padding:14px 16px; }
+.fs-link-form input { width:100%; min-height:40px; padding:6px 10px; font:inherit; }
+.fs-link-form p { margin:0; overflow-wrap:anywhere; }
+.fs-link-form [role=status]:empty { display:none; }
+.fs-link-actions { display:flex; gap:8px; justify-content:flex-end; }
+.fs-link-form .is-error { color:#b3261e; font-weight:600; }
+[data-theme="dark"] .fs-link-form .is-error { color:#ffb4ab; }
