@@ -514,7 +514,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const c = s.components.find((x) => x.id === id);
         if (!c) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
         const d0 = registry.getType(c.type), d1 = registry.getType(newType);
-        if (d0.domainId !== d1.domainId || d0.prefix !== d1.prefix) fail('invalid-component', `${c.type} não pode virar ${newType}.`, {id});
+        if (d0.domainId !== d1.domainId || (d0.prefix !== d1.prefix && !d0.variants?.options.some((o) => o.type === newType))) fail('invalid-component', `${c.type} não pode virar ${newType}.`, {id});
         if (c.type === newType) return {state: s, result: false};
         const carried = Object.fromEntries(Object.entries(c.params).filter(([k]) => k in d1.params));
         const params = resolveParams(d1, carried);

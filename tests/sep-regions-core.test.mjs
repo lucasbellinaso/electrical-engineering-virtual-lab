@@ -113,7 +113,7 @@ test('library: every item is exclusive to the region (or a boundary item such as
   for (const it of lib) {
     const compat = R.SEP_COMPAT.find((c) => c.id === it.id);
     assert.ok(['region', 'boundary'].includes(compat.scope), `${it.id} is shared: it belongs to its original category`);
-    if (it.ref && it.ref !== R.SEP_REGION_TYPE) assert.ok(!known.has(it.ref), `${it.ref} already exists in another category`);
+    if (it.ref && it.ref !== R.SEP_REGION_TYPE && it.id !== 'converters') assert.ok(!known.has(it.ref), `${it.ref} already exists in another category`);
   }
   assert.deepEqual(R.SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids).sort(), R.SEP_COMPAT.filter((i) => i.scope !== 'shared').map((i) => i.id).sort());
   for (const shared of ['vsine', 'induction_motor', 'pmsm', 'transformer3ph', 'resistor', 'inductor', 'capacitor', 'cpl', 'switch', 'voltmeter', 'ammeter', 'power_meter']) {

@@ -59,7 +59,7 @@ try {
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="transformer3ph"]').getAttribute('aria-disabled')==='true'`), false, 'transformador habilitado na região de fluxo');
   assert.equal(await ev(`${T}.doc.getComponent('SEP1').params.drawing`), 'uni', 'Desenho padrão da região: unifilar');
   assert.equal(await ev(`document.querySelectorAll('.ce-pal[data-type="vsine"]').length`), 1, 'sem duplicatas: a fonte aparece só na categoria original');
-  assert.deepEqual(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])')].map((b)=>b.dataset.type)`), ['busbar', 'equivalent_grid', 'line', 'fault'], 'a categoria SEP lista só a região e os itens exclusivos (os demais são futuros, sem tipo)');
+  assert.deepEqual(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])')].map((b)=>b.dataset.type)`), ['busbar', 'mux', 'equivalent_grid', 'line', 'fault'], 'a categoria SEP lista só a região e os itens exclusivos (os demais são futuros, sem tipo)');
   assert.ok((await ev(`document.querySelector('.ce-pal[data-type="switch"]').title`)).length > 5, 'reason as title');
   // o botão da família cpl_dc segue habilitado: há variantes CA válidas em fluxo de potência; a miniatura e a ferramenta usam a primeira delas
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false, 'família com variante compatível');
@@ -92,9 +92,9 @@ try {
   await ev(`${T}.stack.setParam('SEP1','representation','positive');true`); await sleep(100);
   await shot('sep-6-contexto-regiao');
 
-  // Conversores: uma só entrada na categoria SEP, igual dentro e fora da região (componente ainda não implementado: desabilitado como futuro)
+  // Conversores: uma só entrada na categoria SEP, igual dentro e fora da região (Agrupar/Separar, habilitado)
   assert.equal(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal span')].filter((n)=>n.textContent==='Conversores').length`), 1, 'Conversores aparece uma só vez dentro da região');
-  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-sep-item]:has(span)')&&[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal')].find((n)=>n.textContent==='Conversores').getAttribute('aria-disabled')`), 'true', 'futuro: desabilitado, mesmo lugar');
+  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-sep-item]:has(span)')&&[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal')].find((n)=>n.textContent==='Conversores').getAttribute('aria-disabled')`), null, 'habilitado, mesmo lugar');
 
   // 3. clicking on the empty background outside every region restores the conventional context
   await click(600, 460);

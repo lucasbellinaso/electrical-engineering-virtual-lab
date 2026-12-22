@@ -262,6 +262,8 @@ const CAT_KEY = 'eevl-fast-sim-categories';
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
 const {applyCats, filterPalette, toggleAllCats, groups: paletteGroups} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches, groups: {store, key: 'eevl-fast-sim-hidden-groups'}});
+/** "Conversores": starts as an identified three-phase bundle (Agrupar fases A, B, C); the Type menu of the inspector swaps it for Separar. */
+const CONVERTER_PRESET = Object.freeze({n: 3, as: 'bundle', conductors: 'ABC'});
 function addCategory(box, id, title, items) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'fs-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'fs-cat-' + id});
@@ -270,17 +272,18 @@ function addCategory(box, id, title, items) {
   h.append(b); sec.append(h, grid);
   let lastGroup = null;
   if (id === 'sep') grid.append(el('p', {class: 'fs-sep-ctx', id: 'sep-context', role: 'status'}, sepContextText()), el('p', {class: 'fs-sep-ctx fs-sep-note'}, tr('sep.note')));
-  for (const {name, label, special, group, groupLabel, disabled, reason} of items) {
+  for (const {name, label, special, group, groupLabel, disabled, reason, sepId} of items) {
     if (group && group !== lastGroup) { lastGroup = group; grid.append(el('h4', {class: 'fs-sub', 'data-group': group}, groupLabel)); }
     const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name ?? '', 'aria-pressed': String(activeType === name)});
     if (group) p.setAttribute('data-sep-item', '1');
+    if (sepId === 'converters') p.dataset.sepId = sepId;
     if (disabled) setPalOff(p, reason ?? '');
     try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name, activeRegionObj())); } catch (e) { console.warn('preview', name, e); }
     p.append(el('span', {}, label));
     const tip = special === 'probe' ? tr('palette.probeTip') : tr('tip.' + name);
     if (!disabled && name && tip !== 'tip.' + name) p.title = tip;
     if (special === 'probe') { p.setAttribute('aria-pressed', String(probeArmed)); p.addEventListener('click', () => { armProbeTool(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); }); grid.append(p); continue; }
-    p.addEventListener('click', () => { if (p.getAttribute('aria-disabled') === 'true') { say(p.dataset.reasonText ?? ''); return; } const armed = p.dataset.armType || name; activeType = armed; view.setTool('insert', {type: armed, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
+    p.addEventListener('click', () => { if (p.getAttribute('aria-disabled') === 'true') { say(p.dataset.reasonText ?? ''); return; } const armed = p.dataset.armType || name; if (p.dataset.sepId === 'converters') pendingModel = {type: armed, params: CONVERTER_PRESET, converter: true}; else if (pendingModel?.converter) pendingModel = null; activeType = armed; view.setTool('insert', {type: armed, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(p);
   }
   box.append(sec);
@@ -300,7 +303,7 @@ function sepItems() {
   const out = [];
   for (const {group, items} of sepLibrary(region, {known})) for (const it of items) {
     const type = it.variants?.[0] ?? it.ref;
-    out.push({name: it.ref ? type : null, label: tr('sep.item.' + it.id), group, groupLabel: tr('sep.group.' + group),
+    out.push({name: it.ref ? type : null, sepId: it.id, label: tr('sep.item.' + it.id), group, groupLabel: tr('sep.group.' + group),
       disabled: !it.enabled, reason: it.enabled ? '' : reasonText(it.reason)});
   }
   return out;

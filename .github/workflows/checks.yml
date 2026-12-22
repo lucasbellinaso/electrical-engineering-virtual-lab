@@ -164,6 +164,9 @@ jobs:
       - name: Verify custom components stay out of the SEP region
         timeout-minutes: 4
         run: node scripts/check-sep-custom-block-browser.mjs
+      - name: Verify the SEP Conversores item (Agrupar / Separar)
+        timeout-minutes: 4
+        run: node scripts/check-sep-converters-browser.mjs
       - name: Verify SEP region-only items (busbar, grid, line, fault)
         timeout-minutes: 4
         run: node scripts/check-sep-library-browser.mjs
