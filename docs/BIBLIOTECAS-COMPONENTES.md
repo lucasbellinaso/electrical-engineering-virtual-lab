@@ -1,6 +1,6 @@
 # Bibliotecas de componentes (FastSim e EEVL Spice)
 
-Estado: **plano (rascunho para revisão do autor). Nada aqui está implementado.** Este documento planeja bibliotecas de componentes que o usuário
+Estado: **plano; só a PR A (correção no `.evlm`, seção 15) está implementada.** Este documento planeja bibliotecas de componentes que o usuário
 inclui por arquivo ou por link, bibliotecas do próprio EEVL que não são carregadas por padrão, e bibliotecas criadas pelo usuário, que aparecem
 na paleta como uma categoria. O **formato de arquivo (`.evlib`) e o carregador são compartilhados** entre o FastSim (`experiments/fast-sim/`) e o EEVL Spice
 (`experiments/circuit-editor/`); o **modelo de cada componente é separado por simulador**: blocos e submodelos no FastSim, `.subckt` e `.model`
@@ -221,9 +221,9 @@ end
 **Leitura deste documento:** `models.fastsim` é o bloco `model` do componente; `models.spice` é o código Spice que o acompanhará, cuja sintaxe no `.evlib` está
 em aberto (Questão 22).
 
-**Pré-requisito verificado no motor** (`main` `74ef6c4`, em Node, com resistores): dois modelos que têm, cada um, uma peça auxiliar **de mesmo nome** (`celula`)
-são hoje simulados com uma só das duas, **sem erro nem aviso**. Com 10 Ω em um e 40 Ω no outro, em série em 10 V, a corrente deu 0,5 A em vez de 0,2 A; o
-mesmo ocorre por `component('lib.evlm#buck')`. O nome da peça auxiliar precisa valer só dentro do modelo que a contém. A correção vem antes das bibliotecas (PR A).
+**Pré-requisito, corrigido na PR A** (`tests/evlm-nested-models.test.mjs`). Como era na `main` `74ef6c4`, em Node, com resistores: dois modelos que têm, cada um, uma peça auxiliar **de mesmo nome** (`celula`)
+eram simulados com uma só das duas, **sem erro nem aviso**. Com 10 Ω em um e 40 Ω no outro, em série em 10 V, a corrente deu 0,5 A em vez de 0,2 A; o
+mesmo ocorria por `component('lib.evlm#buck')`. Agora o nome da peça auxiliar vale só dentro do modelo que a contém ([evlm/README.md](evlm/README.md), «Escopo dos submodelos»).
 
 ### 5.2 Modelo do FastSim (`models.fastsim`)
 
@@ -604,7 +604,7 @@ Cada PR é independente do ponto de vista de merge, com testes, i18n e documenta
 
 | PR | Conteúdo | Depende de |
 |---|---|---|
-| A | **Correção no `.evlm`:** peça auxiliar vale só dentro do modelo que a contém (defeito descrito em 5.1); submodelos aninhados preservados ao salvar | — |
+| A | **Correção no `.evlm`:** peça auxiliar vale só dentro do modelo que a contém (defeito descrito em 5.1); submodelos aninhados preservados ao salvar. **Feita.** | — |
 | 0 | **Medição de base** (seção 10) nos dois aplicativos: script de carga/paleta e relatório com ambiente, mediana e p95 | — |
 | 1 | **Núcleo compartilhado** `assets/js/component-library/`: leitor e gravador do `.evlib`, validação, forma normalizada, *hash*, semver, limites, armazenamento IndexedDB, contrato de adaptador; testes; `API.md` | A |
 | 2 | **Biblioteca personalizada no FastSim:** «Adicionar à biblioteca…», criar, organizar e exportar `.evlib` (seção 13, itens 1 a 5). **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
