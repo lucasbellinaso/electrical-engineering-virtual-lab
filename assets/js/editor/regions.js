@@ -360,6 +360,12 @@ export const SEP_NEUTRAL = Object.freeze({
 const NEUTRAL_TYPES = new Set(Object.values(SEP_NEUTRAL).flat());
 /** Dispositivos de chaveamento da eletrônica de potência: ficam fora das análises fasoriais e de regime (fluxo de potência, regime permanente, curto-circuito, dinâmica RMS); só a região EMT (`transient`) os admite. */
 export const SEP_TRANSIENT_ONLY = Object.freeze(['diode', 'igbt', 'mosfet', 'thyristor', 'diode_curve']);
+/**
+ * Perfil SEP declarado por um componente personalizado (`sub.*`): quem o chama (a página) registra uma função `(type) => {analyses, representations} | null` que devolve só os perfis JÁ CONFERIDOS
+ * (`editor/sep-profile.js`). Sem função registrada ou sem perfil, o tipo continua sem declaração (D5).
+ */
+let sepProfileProvider = () => null;
+export const setSepProfileProvider = (fn) => { sepProfileProvider = typeof fn === 'function' ? fn : () => null; };
 /** Como um tipo é tratado pela região: `catalog` (em `SEP_COMPAT`), `neutral` (em `SEP_NEUTRAL`) ou `unclassified` (componente novo, de biblioteca ou personalizado: não verificado). */
 export function classifyType(type, catalog = SEP_CATALOG) {
   if (catalogItemForType(type, catalog)) return 'catalog';
@@ -375,7 +381,13 @@ export function compatibility(type, region, catalog = SEP_CATALOG) {
   const it = catalogItemForType(type, catalog);
   if (!it && region && SEP_TRANSIENT_ONLY.includes(type) && region.analysis !== 'transient') return {ok: false, reason: 'analysis-incompatible'};
   // D5 (docs/COMPONENTES-PERSONALIZADOS.md, 3.6): sem declaração SEP (nem no catálogo nem entre os auxiliares permitidos), o componente não entra na região, em nenhuma análise; fora dela nada muda
-  if (!it) return region && classifyType(type, catalog) === 'unclassified' ? {ok: false, reason: 'no-sep-profile'} : {ok: true};
+  if (!it) {
+    if (!region || classifyType(type, catalog) !== 'unclassified') return {ok: true};
+    const profile = sepProfileProvider(type);   // componente personalizado com perfil SEP declarado e conferido: vale para as análises e representações declaradas
+    if (!profile) return {ok: false, reason: 'no-sep-profile'};
+    if (!profile.analyses.includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
+    return profile.representations.includes(region.representation) ? {ok: true} : {ok: false, reason: 'representation-incompatible'};
+  }
   if (it.scope === 'region' && !region) return {ok: false, reason: 'needs-region'};
   if (region && !analysesOf(it, type).includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
   const reps = region && representationsOf(it, type);

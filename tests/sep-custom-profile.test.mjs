@@ -1,0 +1,59 @@
+// Perfil SEP declarado por um componente personalizado (submodelo `sub.*`): conferido contra as peças, aceito pela região só nas combinações declaradas, e ida e volta no texto do modelo.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {compatibility, compatibleVariants, checkTransfer, setSepProfileProvider} from '../assets/js/editor/regions.js';
+import {checkSepProfile, normalizeSepProfile, declaredPairs, sepProfileProviderFor} from '../assets/js/editor/sep-profile.js';
+import {printModelText, parseModelText} from '../assets/js/fastsim/text-model.js';
+
+const piece = (id, type, params = {}) => ({id, type, params, ports: {}});
+const sub = (types, sep) => ({diagram: {components: [...types.map((t, i) => piece(`C${i}`, t)), piece('P1', 'port_e'), piece('N1', 'note')]}, external: {ports: [], symbol: {}}, ...(sep ? {sep} : {})});
+const region = (analysis, representation = 'positive', mode = 'steady') => ({id: 'SEP1', analysis, representation, mode});
+test.afterEach(() => setSepProfileProvider(null));
+
+test('normalização e combinações: só valores conhecidos; análise × representação que existem juntas numa região', () => {
+  assert.equal(normalizeSepProfile(null), null); assert.equal(normalizeSepProfile({analyses: ['x']}), null);
+  assert.deepEqual(normalizeSepProfile({analyses: ['power-flow', 'power-flow', 'zzz'], representations: ['positive']}), {analyses: ['power-flow'], representations: ['positive']});
+  assert.deepEqual(declaredPairs({analyses: ['power-flow', 'rms-dynamics'], representations: ['positive', 'abc']}).map((p) => `${p.analysis}/${p.representation}`), ['power-flow/positive', 'power-flow/abc', 'rms-dynamics/positive']);
+  assert.equal(checkSepProfile(sub(['resistor']), {}).issues[0].code, 'sep-profile-none');
+  assert.equal(checkSepProfile(sub(['resistor'], {analyses: ['rms-dynamics'], representations: ['abc']}), {}).issues[0].code, 'sep-profile-empty', 'rms só tem representação positiva');
+});
+test('a declaração é conferida: peças que a sustentam passam; um diodo não sustenta o fluxo de potência', () => {
+  const ok = sub(['resistor', 'inductor', 'transformer3ph'], {analyses: ['power-flow', 'short-circuit'], representations: ['positive', 'abc']});
+  assert.deepEqual(checkSepProfile(ok, {}).issues, []);
+  const bad = checkSepProfile(sub(['resistor', 'diode'], {analyses: ['power-flow'], representations: ['positive']}), {});
+  assert.equal(bad.ok, false); assert.deepEqual(bad.issues.map((i) => [i.code, i.type, i.reason]), [['sep-profile-piece', 'diode', 'analysis-incompatible']]);
+  assert.equal(checkSepProfile(sub(['diode', 'mosfet'], {analyses: ['transient'], representations: ['abc']}), {}).ok, true, 'em EMT as peças de chaveamento valem');
+});
+test('submodelo dentro de submodelo: precisa de perfil conferido que cubra a combinação; ciclo e ausente são recusados', () => {
+  const inner = sub(['resistor'], {analyses: ['power-flow'], representations: ['positive']});
+  const subs = {inner, outer: sub(['sub.inner'], {analyses: ['power-flow'], representations: ['positive']}), wide: sub(['sub.inner'], {analyses: ['power-flow', 'short-circuit'], representations: ['positive']}), lost: sub(['sub.nada'], {analyses: ['power-flow'], representations: ['positive']}), loop: sub(['sub.loop'], {analyses: ['power-flow'], representations: ['positive']}), plain: sub(['resistor'])};
+  assert.equal(checkSepProfile(subs.outer, subs).ok, true);
+  assert.equal(checkSepProfile(subs.wide, subs).ok, false, 'o interno não declara short-circuit');
+  assert.equal(checkSepProfile(subs.lost, subs).issues[0].code, 'sep-profile-missing-sub');
+  assert.equal(checkSepProfile(subs.loop, subs).ok, false, 'ciclo: recusado sem laço infinito');
+  assert.equal(checkSepProfile(subs.loop, subs, new Set(['loop'])).issues[0].code, 'sep-profile-cycle');
+  assert.equal(checkSepProfile(sub(['sub.plain'], {analyses: ['power-flow'], representations: ['positive']}), subs).ok, false, 'peça sem declaração');
+});
+test('região: sem declaração fica de fora (D5); com declaração conferida entra só nas combinações declaradas, com o motivo certo nas demais', () => {
+  const subs = {ok: sub(['resistor'], {analyses: ['power-flow'], representations: ['positive']}), bad: sub(['diode'], {analyses: ['power-flow'], representations: ['positive']}), none: sub(['resistor'])};
+  assert.deepEqual(compatibility('sub.ok', region('power-flow')), {ok: false, reason: 'no-sep-profile'}, 'sem provedor');
+  setSepProfileProvider(sepProfileProviderFor(() => subs));
+  assert.deepEqual(compatibility('sub.ok', region('power-flow')), {ok: true});
+  assert.deepEqual(compatibility('sub.ok', region('short-circuit')), {ok: false, reason: 'analysis-incompatible'});
+  assert.deepEqual(compatibility('sub.ok', region('power-flow', 'abc')), {ok: false, reason: 'representation-incompatible'});
+  assert.deepEqual(compatibility('sub.bad', region('power-flow')), {ok: false, reason: 'no-sep-profile'}, 'declaração não sustentada não vale');
+  assert.deepEqual(compatibility('sub.none', region('power-flow')), {ok: false, reason: 'no-sep-profile'});
+  assert.deepEqual(compatibility('sub.ok', null), {ok: true}, 'fora da região nada muda');
+  assert.deepEqual(compatibleVariants('sub.ok', region('power-flow')), ['sub.ok']); assert.deepEqual(compatibleVariants('sub.ok', region('short-circuit')), []);
+  assert.equal(checkTransfer([{id: 'X', type: 'sub.ok'}], region('power-flow')).ok, true);
+  assert.equal(checkTransfer([{id: 'X', type: 'sub.bad'}], region('power-flow')).issues[0].code, 'no-sep-profile');
+});
+test('texto do modelo: o perfil SEP vai e volta (com hífen nas análises) e a ausência continua ausente', () => {
+  const mk = (sep) => ({name: 't', netlist: {components: []}, submodels: {a: {netlist: {components: [piece('R1', 'resistor', {R: '1'}), piece('P1', 'port', {name: 'x', portKind: 'e'})]}, external: {ports: [], symbol: {}}, ...(sep ? {sep} : {})}}});
+  const text = printModelText(mk({analyses: ['power-flow', 'steady-state'], representations: ['positive', 'abc']}));
+  assert.match(text, /sep analyses power-flow steady-state/); assert.match(text, /sep representations positive abc/);
+  const r = parseModelText(text);
+  assert.equal(r.ok, true); assert.deepEqual(r.model.submodels.a.sep, {analyses: ['power-flow', 'steady-state'], representations: ['positive', 'abc']});
+  assert.deepEqual(r.model.submodels.a.external, {ports: [], symbol: {}}, 'o perfil não fica duplicado em external');
+  const none = parseModelText(printModelText(mk(null))); assert.equal(none.ok, true); assert.equal(none.model.submodels.a.sep, undefined);
+});

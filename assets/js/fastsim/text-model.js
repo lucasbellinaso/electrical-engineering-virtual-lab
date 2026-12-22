@@ -633,6 +633,12 @@ class TextParser {
       const t = this.readTextValue();
       if (t === null) return bad();
       M.external.symbol.label = t;
+    } else if (w === 'sep') {   // perfil SEP declarado: `sep analyses <análise>...` / `sep representations <representação>...` (conferido pelo editor; ver editor/sep-profile.js)
+      const kind = this.readWord(); if (kind !== 'analyses' && kind !== 'representations') return bad();
+      const list = [];
+      for (;;) { this.skipInline(); const m = /^[A-Za-z0-9_-]+/.exec(this.s.slice(this.i, this.i + 40)); if (!m) break; this.i += m[0].length; list.push(m[0]); }   // palavras com hífen (power-flow)
+      if (!list.length) return bad();
+      M.external.sep = { ...(M.external.sep ?? {}), [kind]: list };
     } else return bad();
     this.endOfLine('the entry');
   }
@@ -871,6 +877,7 @@ function assemble(P, M, lib, isRoot) {
   }
   if (M.instances || comps.length) out.netlist = { components: comps };
   out.external = M.external ?? { ports: [], symbol: {} };
+  if (out.external.sep) { out.sep = out.external.sep; out.external = { ports: out.external.ports, symbol: out.external.symbol }; }   // perfil SEP declarado: em `sub.sep`
   out.submodels = {};
   const layout = {};
   for (const [id, L] of Object.entries(M.layout)) {
@@ -1117,10 +1124,13 @@ function printOne(m, reg, subs, { key, isRoot, wires = false }) {
     L.push(I(base, 'end'));
   }
   const ext = m.external;
-  if (isObj(ext) && ((ext.ports ?? []).length || ext.symbol?.label)) {
+  const sepOf = (e) => (isObj(e?.sep) ? e.sep : null) ?? (isObj(m.sep) ? m.sep : null);   // o perfil SEP declarado fica em `sub.sep` (e, lido do texto, em `external.sep`)
+  const sep = sepOf(ext);
+  if (isObj(ext) && ((ext.ports ?? []).length || ext.symbol?.label || sep)) {
     L.push(I(base, 'external'));
     for (const p of ext.ports ?? []) if (SIDE_WORD[p.side]) L.push(I(base + 1, `port ${p.id} ${SIDE_WORD[p.side]}${Number.isInteger(p.order) ? ` ${p.order}` : ''}`));
     if (ext.symbol?.label) L.push(I(base + 1, `symbol label ${quote(oneLine(ext.symbol.label))}`));
+    for (const kind of ['analyses', 'representations']) if (Array.isArray(sep?.[kind]) && sep[kind].length) L.push(I(base + 1, `sep ${kind} ${sep[kind].filter((x) => /^[A-Za-z0-9_-]+$/.test(x)).join(' ')}`));
     L.push(I(base, 'end'));
   }
   if (!isRoot) L.push(I(base - 1, 'end'));
