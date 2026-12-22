@@ -1318,7 +1318,7 @@ export const pivotOfBox = (W, H) => ({x: Math.floor(W / 2 / PIVOT_GRID + 0.5) * 
  * Valores em pu ou % no campo de R, L ou C (docs/SEP-BASES.md, B5): só dentro de uma Região SEP. O editor recusa a digitação fora dela; se a base da zona é válida quem confere é a regra
  * registrada por `fastsim/pu-guard.js` (precisa compilar a rede, o que este módulo não importa). Mover para fora ou apagar a região é sinalizado na hora (`puIssues`) e a simulação para.
  */
-const PU_PARAM = {resistor: 'R', inductor: 'L', capacitor: 'C'};
+const PU_PARAM = {resistor: 'R', inductor: 'L', capacitor: 'C', resistor3ph: 'R', inductor3ph: 'L', capacitor3ph: 'C'};
 let puGuardRule = null;
 export const setPuFieldGuard = (fn) => { puGuardRule = typeof fn === 'function' ? fn : null; };
 const puLang = () => globalThis.document?.documentElement?.lang || 'pt-BR';

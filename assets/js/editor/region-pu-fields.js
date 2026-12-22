@@ -1,7 +1,7 @@
 // Valores em pu ou % escritos direto no campo do componente (Etapa B5, plano unifilar): `R1.R = 0.05pu`, `L1.L = 8%`, `C1.C = 2pu`. O texto do campo é a origem do valor;
 // na montagem da rede do FastSim ele vira o valor em SI com a base da ZONA do componente (Vb) e a `S_base` da região (Zb = Vb²/Sb, ω = 2π·f_nom da região). O EEVL Spice não
 // reconhece a sintaxe: ela só vale para R do `resistor`, L do `indutor` e C do `capacitor` que são membros de uma Região SEP com base declarada. Módulo puro, sem DOM.
-import {CONVERSION_PARAMS, conversionToSI, checkPuFields} from './region-conversions.js?v=1.1.183';
+import {conversionToSI, checkPuFields, bankFactor, puFieldUnsupported} from './region-conversions.js?v=1.1.183';
 import {basesReport, netlistForBases} from './region-bases-model.js?v=1.1.183';
 import {regionMessage} from './region-messages.js?v=1.1.183';
 import {SEP_REGION_PARAMS, regionParamDefaults, regionFromComponent} from './region-component.js?v=1.1.183';
@@ -40,7 +40,8 @@ export function resolvePuFields(netlist, regions, {isElectrical = () => true} = 
   const patch = new Map();
   for (const f of fields) {
     const ref = `${f.id}.${f.param}`;
-    if (!CONVERSION_PARAMS[f.type]?.includes(f.param)) bad(f.id, `o valor em ${f.unit} ('${f.text}') só vale para R do resistor, L do indutor e C do capacitor (parâmetro ${f.param} de ${f.type})`);
+    const comp = netlist.components.find((x) => x.id === f.id);
+    if (puFieldUnsupported(f.type, f.param, comp.params)) bad(f.id, `o valor em ${f.unit} ('${f.text}') só vale para R, L e C (resistor, indutor, capacitor e o elemento dos bancos trifásicos com entrada por elemento): parâmetro ${f.param} de ${f.type}`);
     const region = regions.find((r) => r.members.includes(f.id));
     if (!region) bad(f.id, `o valor em ${f.unit} de ${ref} ('${f.text}') precisa de uma Região SEP com base: ponha ${f.id} entre os membros de uma região`);
     if (!reports.has(region.id)) reports.set(region.id, basesReport(region, netlist, {isElectrical}));
@@ -48,7 +49,7 @@ export function resolvePuFields(netlist, regions, {isElectrical = () => true} = 
     let zone = null;
     for (const [pin, b] of report.pins) if (pin.startsWith(`${f.id}.`) && b.Vb !== null && b.Vb !== undefined) { zone = b; break; }
     if (!report.declared || !zone) bad(f.id, `o valor em ${f.unit} de ${ref} ('${f.text}') precisa da base da zona de ${f.id} na região ${region.id}: defina a barra inicial (anchor) ou uma base manual`);
-    const si = conversionToSI({component: f.id, param: f.param, value: f.value, unit: f.unit, Sb: region.Sbase, Vb: zone.Vb}, f.type, {fNom: region.fNom});
+    const si = conversionToSI({component: f.id, param: f.param, value: f.value, unit: f.unit, Sb: region.Sbase, Vb: zone.Vb}, f.type, {fNom: region.fNom, factor: bankFactor(f.type, comp.params)});
     if (si === null || !Number.isFinite(si) || !(si > 0)) bad(f.id, `o valor em ${f.unit} de ${ref} ('${f.text}') não dá um parâmetro válido`);
     (patch.get(f.id) ?? patch.set(f.id, {}).get(f.id))[f.param] = siText(si);
     converted.push({id: f.id, param: f.param, text: f.text, si: siText(si)});

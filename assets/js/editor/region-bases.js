@@ -6,6 +6,8 @@ import {formZones, BASE_TOLERANCE} from './bases.js?v=1.1.183';
 /** Elementos de dois terminais em série: ligam duas barras da mesma zona (linhas e impedâncias). Em derivação (um terminal na referência) não ligam nada. */
 export const TIE_TYPES = Object.freeze(['resistor', 'inductor', 'capacitor']);
 const TIE_PINS = Object.freeze(['p', 'n']);
+/** Bancos trifásicos de R, L ou C: as fases a, b, c são uma barra no unifilar; em série (`role=series`) cada fase liga `a` a `a2` etc. e a zona continua do outro lado. */
+export const BANK_TYPES = Object.freeze(['resistor3ph', 'inductor3ph', 'capacitor3ph']);
 /** Enrolamentos do transformador trifásico: pinos de fase de cada um e os parâmetros de espiras e ligação. */
 export const TRANSFORMER_WINDINGS = Object.freeze([
   {k: 1, phases: ['A', 'B', 'C']}, {k: 2, phases: ['a', 'b', 'c']}, {k: 3, phases: ['t1', 't2', 't3']},
@@ -74,6 +76,9 @@ export function analyzeRegionBases(region, comps, {reference = new Set()} = {}) 
     if (TIE_TYPES.includes(c.type)) {
       const [a, b] = TIE_PINS.map((p) => c.pins?.[p]);
       if (a && b && a !== b && buses.has(a) && buses.has(b)) ties.push({id: c.id, a, b});
+    } else if (BANK_TYPES.includes(c.type)) {
+      const pairs = [['a', 'b'], ['a', 'c'], ...(String(c.params?.role) === 'series' ? [['a', 'a2'], ['b', 'b2'], ['c', 'c2']] : [])];
+      for (const [x, y] of pairs) { const a = c.pins?.[x], b = c.pins?.[y]; if (a && b && a !== b && buses.has(a) && buses.has(b)) ties.push({id: `${c.id}:${x}${y}`, a, b}); }
     } else if (c.type === 'transformer3ph') {
       const {windings, unknown} = transformerWindings(c.params);
       if (unknown) diagnostics.push(diag('base-transformer-ratio-unknown', 'warning', {transformer: c.id}));

@@ -720,7 +720,7 @@ class ModelCheck {
   regionParams(c) {
     const out = {};
     for (const k of c.s?.value?.kwargs ?? []) {
-      const named = /^(n[123]|conn[123]|windings|R|L|C)$/.test(k.name);
+      const named = /^(n[123]|conn[123]|windings|R|L|C|role|connection|input)$/.test(k.name);
       const v = named || k.value?.type === 'string' ? this.literal(k.value, c.env ?? {}) : undefined;
       if (v !== undefined && (named || (typeof v === 'string' && /(pu|%)\s*$/i.test(v)))) out[k.name] = v;   // um texto em pu ou % em qualquer parâmetro: o motor o recusa onde não vale (B5)
     }

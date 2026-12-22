@@ -49,7 +49,7 @@ test('errors say why: outside a region, without base, unsupported parameter', ()
   assert.throws(() => net({members: "['G', 'R2', 'LL', 'CC']"}), /L1: .*precisa de uma Região SEP/);
   assert.throws(() => net({anchor: ''}), /precisa da base da zona de L1 na região SEP1/);
   const reg = {id: 'S', members: ['V1'], Sbase: 1e6, fNom: 60};
-  assert.throws(() => resolvePuFields({components: [{id: 'V1', type: 'vdc', params: {V: '0.5pu'}, ports: {p: 'a', n: 'g'}}]}, [reg]), /só vale para R do resistor/);
+  assert.throws(() => resolvePuFields({components: [{id: 'V1', type: 'vdc', params: {V: '0.5pu'}, ports: {p: 'a', n: 'g'}}]}, [reg]), /só vale para R, L e C/);
 });
 
 test('puFieldsOf finds only fields written in pu', () => {
@@ -76,7 +76,7 @@ test('EVLM validator: pu fields are silent inside a region with a base; errors s
 test('unsupported parameter: a pu value on a voltage source is an error', () => {
   const t = text({}).replace("V=1)", "V='0.5pu')");
   const out = validateEvlm(t, {lang: 'en', engine: FASTSIM_ENGINE}).issues;
-  assert.ok(out.some((i) => i.code === 'E122' && /only applies to R of the resistor/.test(i.message)), JSON.stringify(out.map((i) => i.message)));
+  assert.ok(out.some((i) => i.code === 'E122' && /only applies to R, L and C/.test(i.message)), JSON.stringify(out.map((i) => i.message)));
 });
 
 test('EVLM round trip: the text keeps the value as written in pu (the netlist conversion never leaks into the text)', () => {
@@ -167,4 +167,49 @@ test('diagram to text: a value typed in pu is written quoted, so Simulate does n
   applyDiagram(doc, m, doc.viewRevision);
   assert.match(doc.text, /L1 = resistor\(p=a, n=b, R='0\.05pu'\)/); assert.match(doc.text, /L='8%'/);
   assert.deepEqual(validateEvlm(doc.text, {lang: 'en', engine: FASTSIM_ENGINE}).issues, []);
+});
+
+// ---- bancos trifásicos (resistor3ph, inductor3ph, capacitor3ph) ----
+import {capacitanceFromQ, inductanceFromQ, resistanceFromP} from '../assets/js/editor/shunt-equivalents.js';
+const bank = ({type = 'capacitor3ph', key = 'C', value = '2pu', connection = 'Y', role = 'shunt', input = 'element', extra = ''} = {}) => ['evlm 1', 'model rede', '  netlist',
+  '    G = vdc(p=a, n=gnd, V=1)', '    T1 = resistor(p=a, n=b, R=1)', `    BK = ${type}(a=b, b=b, c=b${role === 'series' ? ', a2=d, b2=d, c2=d' : ''}, role=${role}, connection=${connection}, input=${input}, ${key}='${value}'${extra})`, `    R2 = resistor(p=${role === 'series' ? 'd' : 'b'}, n=gnd, R=1)`, '  end', '  drawings',
+  "    SEP1 = sep_region(members=['G', 'T1', 'BK', 'R2'], V_base=230e3, S_base=100e6, anchor='G.p', x=0, y=0)", '  end', 'end', ''].join('\n');
+const bankNet = (o) => toNetlist(createEvlmDocument(bank(o)).view.model, createRegistry([fastsimDomain]), {resolvePu: true}).components.find((c) => c.id === 'BK');
+test('three-phase banks: element value in pu uses Zb per phase; a delta element is 3 Zb (C: one third)', () => {
+  const Zb = 230e3 ** 2 / 100e6, w = 2 * Math.PI * 60;
+  near(Number(bankNet({type: 'resistor3ph', key: 'R', value: '0.05pu', connection: 'Y'}).params.R), 0.05 * Zb);
+  near(Number(bankNet({type: 'resistor3ph', key: 'R', value: '0.05pu', connection: 'D'}).params.R), 3 * 0.05 * Zb);
+  near(Number(bankNet({type: 'inductor3ph', key: 'L', value: '8%', connection: 'D'}).params.L), 3 * 0.08 * Zb / w);
+  near(Number(bankNet({type: 'capacitor3ph', key: 'C', value: '2pu', connection: 'Y'}).params.C), 1 / (w * 2 * Zb));
+  near(Number(bankNet({type: 'capacitor3ph', key: 'C', value: '2pu', connection: 'D'}).params.C), 1 / (w * 2 * Zb * 3));
+  near(Number(bankNet({type: 'capacitor3ph', key: 'C', value: '2pu', connection: 'Yg'}).params.C), 1 / (w * 2 * Zb), 1e-9);
+});
+
+test('three-phase banks: agrees with the independent Qn / Pn conversions of shunt-equivalents (pu = Sb / Qn)', () => {
+  const Sb = 100e6, VL = 230e3, fn = 60;
+  for (const connection of ['Y', 'Yg', 'D']) {
+    const Qn = 25e6, z = Sb / Qn;   // b_pu = Qn / Sb, so the reactance in pu is Sb / Qn
+    near(Number(bankNet({type: 'capacitor3ph', key: 'C', value: `${z}pu`, connection}).params.C), capacitanceFromQ({VL, Qn, fn, connection, Rs: 0}), 1e-9);
+    near(Number(bankNet({type: 'inductor3ph', key: 'L', value: `${z}pu`, connection}).params.L), inductanceFromQ({VL, Qn, fn, connection}), 1e-9);
+    const Pn = 10e6;
+    near(Number(bankNet({type: 'resistor3ph', key: 'R', value: `${Sb / Pn}pu`, connection}).params.R), resistanceFromP({VL, Pn, connection}), 1e-9);
+  }
+});
+
+test('three-phase banks: a series bank ties the zone across it; power input and non-element parameters refuse pu', () => {
+  near(Number(bankNet({type: 'resistor3ph', key: 'R', value: '0.05pu', role: 'series'}).params.R), 0.05 * 230e3 ** 2 / 100e6);
+  assert.throws(() => bankNet({input: 'power', value: '0.05pu'}), /só vale para R, L e C/);
+  assert.deepEqual(issues({}), []);
+  const out = validateEvlm(bank({input: 'power'}), {lang: 'en', engine: FASTSIM_ENGINE}).issues;
+  assert.ok(out.some((i) => i.code === 'E122' && /only applies to R, L and C/.test(i.message)), JSON.stringify(out.map((i) => i.message)));
+  assert.deepEqual(validateEvlm(bank({}), {lang: 'en', engine: FASTSIM_ENGINE}).issues, [], 'a valid bank in pu is silent');
+});
+
+test('three-phase banks: typing pu outside a region is refused like the two-terminal types', () => {
+  const reg = createRegistry([guardedDomain]), model = createEvlmDocument(bank({value: '1', members: undefined})).view.model.diagram;
+  const doc = createDocument({domain: 'fastsim', registry: reg, state: fromJSON(JSON.parse(JSON.stringify(model)), reg).state}), stack = createCommandStack(doc);
+  stack.setParam('BK', 'C', '2pu');
+  assert.equal(doc.getComponent('BK').params.C, '2pu');
+  stack.setParam('SEP1', 'members', JSON.stringify(['G', 'T1', 'R2']));
+  assert.throws(() => stack.setParam('BK', 'C', '3pu'), /precisa de uma Região SEP/);
 });
