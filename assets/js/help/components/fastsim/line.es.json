@@ -1,0 +1,143 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "line",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Línea de transmisión trifásica (π)",
+  "summary": "Línea trifásica de parámetros concentrados: una o más celdas π con matrices R, L y C 3×3, es decir, con acoplamiento entre fases. Los datos son valores de secuencia por km (línea transpuesta) o matrices por km (línea no transpuesta). Pines a, b, c de un lado, a2, b2, c2 del otro y g (retorno de las capacitancias), o los puertos agrupados P y Q y el pin G en el perfil unifilar.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a, primer terminal (conductor A del puerto P).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b, primer terminal (conductor B del puerto P).",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c, primer terminal (conductor C del puerto P).",
+      "example": "c=c"
+    },
+    {
+      "id": "a2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a, segundo terminal (conductor A del puerto Q).",
+      "example": "a2=a2"
+    },
+    {
+      "id": "b2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b, segundo terminal (conductor B del puerto Q).",
+      "example": "b2=b2"
+    },
+    {
+      "id": "c2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c, segundo terminal (conductor C del puerto Q).",
+      "example": "c2=c2"
+    },
+    {
+      "id": "g",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Tierra de referencia de las capacitancias (pin G en el perfil unifilar); conéctelo a tierra. No existe con lineModel = series.",
+      "example": "g=g"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "lineModel": {
+        "text": "pi: con capacitancias en derivación; series: línea corta, solo R y L, sin el pin g.",
+        "example": "pi"
+      },
+      "input": {
+        "text": "sequence: R, L y C de secuencia positiva (1) y cero (0) por km; matrix: matrices 3×3 por km.",
+        "example": "sequence"
+      },
+      "len": {
+        "text": "Longitud (km).",
+        "example": "50"
+      },
+      "R1": {
+        "text": "Resistencia de secuencia positiva (Ω/km).",
+        "example": "0.1"
+      },
+      "L1": {
+        "text": "Inductancia de secuencia positiva (H/km); L1 = X1/(2πf) si el dato es la reactancia.",
+        "example": "1.2e-3"
+      },
+      "C1": {
+        "text": "Capacitancia de secuencia positiva (F/km).",
+        "example": "10e-9"
+      },
+      "R0": {
+        "text": "Resistencia de secuencia cero (Ω/km).",
+        "example": "0.35"
+      },
+      "L0": {
+        "text": "Inductancia de secuencia cero (H/km).",
+        "example": "3.6e-3"
+      },
+      "C0": {
+        "text": "Capacitancia de secuencia cero (F/km), ≤ C1.",
+        "example": "6e-9"
+      },
+      "Rm": {
+        "text": "Matriz de resistencias (Ω/km), simétrica y semidefinida positiva; los términos mutuos vienen del retorno por tierra.",
+        "example": "[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]"
+      },
+      "Lm": {
+        "text": "Matriz de inductancias (H/km), simétrica y definida positiva.",
+        "example": "[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]"
+      },
+      "Cm": {
+        "text": "Matriz nodal de capacitancias (F/km): fuera de la diagonal, menos la capacitancia entre las dos fases (≤ 0).",
+        "example": "[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]"
+      },
+      "sections": {
+        "text": "Número de celdas π iguales en cascada (1 a 20). Más celdas representan mejor líneas largas y transitorios rápidos, con más estados.",
+        "example": "1"
+      },
+      "tau": {
+        "text": "Constante de tiempo de la regularización numérica (s): rpar = L/τ en cada inductor y rser = τ/C en cada capacitor. 0 = elementos ideales.",
+        "example": "1e-8"
+      }
+    },
+    "notes": [
+      "Línea transpuesta: para R, L y C, propio = (X0 + 2·X1)/3 y mutuo = (X0 − X1)/3. Entre dos fases hay una capacitancia (C1 − C0)/3 y de cada fase a tierra, C0.",
+      "L y C son magnitudes físicas: no hay frecuencia de referencia. R es constante con la frecuencia (sin efecto pelicular).",
+      "Validez: la celda π es un modelo concentrado, bueno mientras cada celda sea corta frente a la longitud de onda. No hay tiempo de propagación: las ondas viajeras (energización, descargas) requieren un modelo de Bergeron, que aún no existe aquí. A 60 Hz basta una celda hasta unos 100 km; use más celdas en líneas largas.",
+      "La regularización τ permite conectar líneas, transformadores y fuentes a la misma barra (inductores en serie y capacitores en paralelo serían singulares). El error relativo en régimen es de unos 2πf·τ: 4·10⁻⁶ a 60 Hz con 10 ns.",
+      "Deducciones y decisiones (R6 y R8): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, secciones 7 y 17; matrices en editor/line-parameters.js."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "equivalent_grid",
+    "fault",
+    "capacitor3ph",
+    "transformer3ph"
+  ],
+  "todo": []
+}

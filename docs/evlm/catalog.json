@@ -550,6 +550,81 @@
     }
    }
   },
+  "busbar": {
+   "category": null,
+   "palette": false,
+   "prefix": "BB",
+   "name": {
+    "pt-BR": "Barra",
+    "en": "Bus",
+    "es": "Barra"
+   },
+   "ports": [
+    {
+     "id": "T1",
+     "kind": "e"
+    },
+    {
+     "id": "T2",
+     "kind": "e"
+    },
+    {
+     "id": "T3",
+     "kind": "e"
+    },
+    {
+     "id": "T4",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "taps"
+   ],
+   "params": {
+    "conductors": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "ABCN",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ],
+     "label": {
+      "pt-BR": "Condutores",
+      "en": "Conductors",
+      "es": "Conductores"
+     }
+    },
+    "taps": {
+     "kind": "integer",
+     "default": 4,
+     "min": 2,
+     "max": 16,
+     "label": {
+      "pt-BR": "Número de derivações",
+      "en": "Number of taps",
+      "es": "Número de derivaciones"
+     }
+    },
+    "pitch": {
+     "kind": "integer",
+     "default": 40,
+     "unit": "px",
+     "min": 20,
+     "max": 400,
+     "label": {
+      "pt-BR": "Distância entre derivações",
+      "en": "Distance between taps",
+      "es": "Distancia entre derivaciones"
+     }
+    }
+   }
+  },
   "capacitor": {
    "category": "electrical",
    "palette": true,
@@ -1310,6 +1385,60 @@
       "en": "Nominal frequency (f)",
       "es": "Frecuencia nominal (f)"
      }
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ]
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
     }
    }
   },
@@ -1572,6 +1701,60 @@
        "internal"
       ]
      }
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ]
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
     }
    }
   },
@@ -1606,7 +1789,8 @@
    "portsFrom": [
     "view",
     "extP",
-    "extQ"
+    "extQ",
+    "conn"
    ],
    "params": {
     "view": {
@@ -1681,6 +1865,9 @@
        "pq",
        "pf",
        "ponly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -1716,6 +1903,9 @@
       "pqmode": [
        "pq",
        "qonly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -1749,6 +1939,9 @@
      "when": {
       "pqmode": [
        "pf"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -1846,6 +2039,182 @@
       "pt-BR": "Frequência nominal (f)",
       "en": "Nominal frequency (f)",
       "es": "Frecuencia nominal (f)"
+     }
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ]
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "conn": {
+     "kind": "choice",
+     "default": "delta",
+     "choices": [
+      "delta",
+      "Y"
+     ]
+    },
+    "perphase": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "conn": [
+       "Y"
+      ]
+     }
+    },
+    "Pa": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qa": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
+    },
+    "Pb": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qb": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
+    },
+    "Pc": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qc": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
      }
     }
    }
@@ -1962,6 +2331,9 @@
        "pq",
        "pf",
        "ponly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -1992,6 +2364,9 @@
       "pqmode": [
        "pq",
        "qonly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -2020,6 +2395,9 @@
      "when": {
       "pqmode": [
        "pf"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -2093,6 +2471,182 @@
      "kind": "number",
      "default": "60",
      "unit": "Hz"
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ]
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "conn": {
+     "kind": "choice",
+     "default": "delta",
+     "choices": [
+      "delta",
+      "Y"
+     ]
+    },
+    "perphase": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "conn": [
+       "Y"
+      ]
+     }
+    },
+    "Pa": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qa": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
+    },
+    "Pb": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qb": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
+    },
+    "Pc": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qc": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
     }
    }
   },
@@ -3497,6 +4051,11 @@
    "category": null,
    "palette": false,
    "prefix": "EQ",
+   "name": {
+    "pt-BR": "Rede equivalente",
+    "en": "Equivalent grid",
+    "es": "Red equivalente"
+   },
    "primary": "Scc",
    "ports": [
     {
@@ -3522,34 +4081,69 @@
     "Vn": {
      "kind": "number",
      "default": "13800",
-     "unit": "V"
+     "unit": "V",
+     "label": {
+      "pt-BR": "Tensão nominal de linha (Vn, eficaz)",
+      "en": "Nominal line voltage (Vn, RMS)",
+      "es": "Tensión nominal de línea (Vn, eficaz)"
+     }
     },
     "Scc": {
      "kind": "number",
      "default": "250e6",
-     "unit": "VA"
+     "unit": "VA",
+     "label": {
+      "pt-BR": "Potência de curto-circuito trifásico (Scc)",
+      "en": "Three-phase short-circuit power (Scc)",
+      "es": "Potencia de cortocircuito trifásico (Scc)"
+     }
     },
     "xr": {
      "kind": "number",
-     "default": "8"
+     "default": "8",
+     "label": {
+      "pt-BR": "Relação X/R de sequência positiva",
+      "en": "Positive-sequence X/R ratio",
+      "es": "Relación X/R de secuencia positiva"
+     }
     },
     "f": {
      "kind": "number",
      "default": "60",
-     "unit": "Hz"
+     "unit": "Hz",
+     "label": {
+      "pt-BR": "Frequência (f)",
+      "en": "Frequency (f)",
+      "es": "Frecuencia (f)"
+     }
     },
     "phase": {
      "kind": "number",
      "default": "0",
-     "unit": "°"
+     "unit": "°",
+     "label": {
+      "pt-BR": "Ângulo da fase A",
+      "en": "Phase A angle",
+      "es": "Ángulo de la fase A"
+     }
     },
     "z0z1": {
      "kind": "number",
-     "default": "1"
+     "default": "1",
+     "label": {
+      "pt-BR": "Relação |Z0|/|Z1|",
+      "en": "|Z0|/|Z1| ratio",
+      "es": "Relación |Z0|/|Z1|"
+     }
     },
     "xr0": {
      "kind": "number",
-     "default": "-1"
+     "default": "-1",
+     "label": {
+      "pt-BR": "Relação X/R de sequência zero (negativa = igual à positiva)",
+      "en": "Zero-sequence X/R ratio (negative = same as positive)",
+      "es": "Relación X/R de secuencia cero (negativa = igual a la positiva)"
+     }
     },
     "view": {
      "kind": "choice",
@@ -3954,6 +4548,162 @@
      "default": 2,
      "min": 2,
      "max": 24
+    }
+   }
+  },
+  "fault": {
+   "category": null,
+   "palette": false,
+   "prefix": "FLT",
+   "name": {
+    "pt-BR": "Falta",
+    "en": "Fault",
+    "es": "Falla"
+   },
+   "primary": "faultType",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "control",
+    "view"
+   ],
+   "params": {
+    "control": {
+     "kind": "choice",
+     "default": "time",
+     "choices": [
+      "time",
+      "signal",
+      "vector"
+     ],
+     "label": {
+      "pt-BR": "Comando",
+      "en": "Command",
+      "es": "Comando"
+     }
+    },
+    "faultType": {
+     "kind": "choice",
+     "default": "abcg",
+     "choices": [
+      "abc",
+      "abcg",
+      "ag",
+      "bg",
+      "cg",
+      "ab",
+      "bc",
+      "ca",
+      "abg",
+      "bcg",
+      "cag"
+     ],
+     "when": {
+      "control": [
+       "time",
+       "signal"
+      ]
+     },
+     "label": {
+      "pt-BR": "Tipo de falta",
+      "en": "Fault type",
+      "es": "Tipo de falla"
+     }
+    },
+    "Rf": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência de falta por fase (Rf)",
+      "en": "Fault resistance per phase (Rf)",
+      "es": "Resistencia de falla por fase (Rf)"
+     }
+    },
+    "Rg": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω",
+     "label": {
+      "pt-BR": "Resistência de terra (Rg)",
+      "en": "Ground resistance (Rg)",
+      "es": "Resistencia de tierra (Rg)"
+     }
+    },
+    "Lf": {
+     "kind": "number",
+     "default": "0",
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de falta por fase (Lf)",
+      "en": "Fault inductance per phase (Lf)",
+      "es": "Inductancia de falla por fase (Lf)"
+     }
+    },
+    "Lg": {
+     "kind": "number",
+     "default": "0",
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de terra (Lg)",
+      "en": "Ground inductance (Lg)",
+      "es": "Inductancia de tierra (Lg)"
+     }
+    },
+    "t_on": {
+     "kind": "number",
+     "default": "0.1",
+     "unit": "s",
+     "when": {
+      "control": [
+       "time"
+      ]
+     },
+     "label": {
+      "pt-BR": "Instante da falta",
+      "en": "Fault instant",
+      "es": "Instante de la falla"
+     }
+    },
+    "t_off": {
+     "kind": "number",
+     "default": "-1",
+     "unit": "s",
+     "when": {
+      "control": [
+       "time"
+      ]
+     },
+     "label": {
+      "pt-BR": "Início da eliminação (negativo = nunca)",
+      "en": "Start of clearing (negative = never)",
+      "es": "Inicio de la eliminación (negativo = nunca)"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -6259,6 +7009,260 @@
       "en": "Initial state of Q",
       "es": "Estado inicial de Q"
      }
+    }
+   }
+  },
+  "line": {
+   "category": null,
+   "palette": false,
+   "prefix": "LN",
+   "name": {
+    "pt-BR": "Linha de transmissão",
+    "en": "Transmission line",
+    "es": "Línea de transmisión"
+   },
+   "primary": "len",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "a2",
+     "kind": "e"
+    },
+    {
+     "id": "b2",
+     "kind": "e"
+    },
+    {
+     "id": "c2",
+     "kind": "e"
+    },
+    {
+     "id": "g",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "lineModel"
+   ],
+   "params": {
+    "lineModel": {
+     "kind": "choice",
+     "default": "pi",
+     "choices": [
+      "pi",
+      "series"
+     ],
+     "label": {
+      "pt-BR": "Modelo",
+      "en": "Model",
+      "es": "Modelo"
+     }
+    },
+    "input": {
+     "kind": "choice",
+     "default": "sequence",
+     "choices": [
+      "sequence",
+      "matrix"
+     ],
+     "label": {
+      "pt-BR": "Dados da linha",
+      "en": "Line data",
+      "es": "Datos de la línea"
+     }
+    },
+    "len": {
+     "kind": "number",
+     "default": "50",
+     "unit": "km",
+     "label": {
+      "pt-BR": "Comprimento",
+      "en": "Length",
+      "es": "Longitud"
+     }
+    },
+    "R1": {
+     "kind": "number",
+     "default": "0.1",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "sequence"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência de sequência positiva por km (R1)",
+      "en": "Positive-sequence resistance per km (R1)",
+      "es": "Resistencia de secuencia positiva por km (R1)"
+     }
+    },
+    "L1": {
+     "kind": "number",
+     "default": "1.2e-3",
+     "unit": "H/km",
+     "when": {
+      "input": [
+       "sequence"
+      ]
+     },
+     "label": {
+      "pt-BR": "Indutância de sequência positiva por km (L1)",
+      "en": "Positive-sequence inductance per km (L1)",
+      "es": "Inductancia de secuencia positiva por km (L1)"
+     }
+    },
+    "C1": {
+     "kind": "number",
+     "default": "10e-9",
+     "unit": "F/km",
+     "when": {
+      "input": [
+       "sequence"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     },
+     "label": {
+      "pt-BR": "Capacitância de sequência positiva por km (C1)",
+      "en": "Positive-sequence capacitance per km (C1)",
+      "es": "Capacitancia de secuencia positiva por km (C1)"
+     }
+    },
+    "R0": {
+     "kind": "number",
+     "default": "0.35",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "sequence"
+      ]
+     },
+     "label": {
+      "pt-BR": "Resistência de sequência zero por km (R0)",
+      "en": "Zero-sequence resistance per km (R0)",
+      "es": "Resistencia de secuencia cero por km (R0)"
+     }
+    },
+    "L0": {
+     "kind": "number",
+     "default": "3.6e-3",
+     "unit": "H/km",
+     "when": {
+      "input": [
+       "sequence"
+      ]
+     },
+     "label": {
+      "pt-BR": "Indutância de sequência zero por km (L0)",
+      "en": "Zero-sequence inductance per km (L0)",
+      "es": "Inductancia de secuencia cero por km (L0)"
+     }
+    },
+    "C0": {
+     "kind": "number",
+     "default": "6e-9",
+     "unit": "F/km",
+     "when": {
+      "input": [
+       "sequence"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     },
+     "label": {
+      "pt-BR": "Capacitância de sequência zero por km (C0)",
+      "en": "Zero-sequence capacitance per km (C0)",
+      "es": "Capacitancia de secuencia cero por km (C0)"
+     }
+    },
+    "Rm": {
+     "kind": "number",
+     "default": "[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "matrix"
+      ]
+     },
+     "label": {
+      "pt-BR": "Matriz de resistências por km (3×3)",
+      "en": "Resistance matrix per km (3×3)",
+      "es": "Matriz de resistencias por km (3×3)"
+     }
+    },
+    "Lm": {
+     "kind": "number",
+     "default": "[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]",
+     "unit": "H/km",
+     "when": {
+      "input": [
+       "matrix"
+      ]
+     },
+     "label": {
+      "pt-BR": "Matriz de indutâncias por km (3×3)",
+      "en": "Inductance matrix per km (3×3)",
+      "es": "Matriz de inductancias por km (3×3)"
+     }
+    },
+    "Cm": {
+     "kind": "number",
+     "default": "[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]",
+     "unit": "F/km",
+     "when": {
+      "input": [
+       "matrix"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     },
+     "label": {
+      "pt-BR": "Matriz de capacitâncias por km (3×3)",
+      "en": "Capacitance matrix per km (3×3)",
+      "es": "Matriz de capacitancias por km (3×3)"
+     }
+    },
+    "sections": {
+     "kind": "number",
+     "default": "1",
+     "label": {
+      "pt-BR": "Número de células",
+      "en": "Number of sections",
+      "es": "Número de celdas"
+     }
+    },
+    "tau": {
+     "kind": "number",
+     "default": "1e-8",
+     "unit": "s",
+     "label": {
+      "pt-BR": "Constante de regularização (tau)",
+      "en": "Regularization constant (tau)",
+      "es": "Constante de regularización (tau)"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -11095,6 +12099,48 @@
       "en": "Poles",
       "es": "Polos"
      }
+    },
+    "poleControl": {
+     "kind": "choice",
+     "default": "common",
+     "choices": [
+      "common",
+      "vector"
+     ],
+     "when": {
+      "poles": [
+       "2",
+       "3",
+       "4"
+      ]
+     },
+     "label": {
+      "pt-BR": "Comando dos polos",
+      "en": "Pole command",
+      "es": "Mando de los polos"
+     }
+    },
+    "opening": {
+     "kind": "choice",
+     "default": "immediate",
+     "choices": [
+      "immediate",
+      "zero"
+     ],
+     "label": {
+      "pt-BR": "Abertura",
+      "en": "Opening",
+      "es": "Apertura"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -11195,6 +12241,48 @@
       "en": "Poles",
       "es": "Polos"
      }
+    },
+    "poleControl": {
+     "kind": "choice",
+     "default": "common",
+     "choices": [
+      "common",
+      "vector"
+     ],
+     "when": {
+      "poles": [
+       "2",
+       "3",
+       "4"
+      ]
+     },
+     "label": {
+      "pt-BR": "Comando dos polos",
+      "en": "Pole command",
+      "es": "Mando de los polos"
+     }
+    },
+    "opening": {
+     "kind": "choice",
+     "default": "immediate",
+     "choices": [
+      "immediate",
+      "zero"
+     ],
+     "label": {
+      "pt-BR": "Abertura",
+      "en": "Opening",
+      "es": "Apertura"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },

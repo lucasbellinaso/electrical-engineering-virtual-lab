@@ -53,6 +53,7 @@ function identOf(name, used) {
 export function exprText(text) {
   const s = String(text).trim();
   if (!s) return "''";
+  if (/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\s*(?:pu|%)$/i.test(s)) return quote(s);   // a value in pu or % (B5) stays text: `8%` would be read as the number 8
   const r = parseEvlm(`x = ${s}`, { fragment: true });
   const st = r.items?.[0];
   return !r.errors.length && r.items?.length === 1 && st?.type === 'statement' && st.endLine === 1 ? formatExpr(st.value) : quote(s);

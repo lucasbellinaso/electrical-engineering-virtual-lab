@@ -29,6 +29,7 @@
 import { createSimpleCInstance } from './simple-c.js';
 import { isInheritTs } from './inherit-ts.js';
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
+import { zipConfig } from './zip.js';
 import { cplAc3Currents, cplAc3Inputs, cplAc1Current, cplAc1Inputs, AmpWindow, effectiveFrequency, deltaCurrents, requestedPowers, effectivePriority } from './cpl-ac.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
@@ -2170,7 +2171,7 @@ function cplRefSetup(p, c, ins) {
   const Slim = p.Slim === undefined || p.Slim === '' ? 0 : need('Slim', Number(p.Slim), (v) => v >= 0 && Number.isFinite(v));   // vazio ou 0 = sem limite
   const mag = (name, v) => need(name, Number(v), (x) => x >= 0 && Number.isFinite(x));
   return {
-    at, pqmode, Imax, Vmin, Slim, priority: effectivePriority(p.priority ?? 'auto', pqmode),
+    at, pqmode, Imax, Vmin, Slim, zip: zipConfig(p, c.id), priority: effectivePriority(p.priority ?? 'auto', pqmode),
     sigmaP: p.pdir === 'gen' ? -1 : 1, sigmaQ: p.qdir === 'cap' ? -1 : 1,
     cP: asOn(p.extP) ? null : mag('P', p.P ?? 0), cQ: asOn(p.extQ) ? null : mag('Q', p.Q ?? 0),
     cFP: asOn(p.extFP) ? null : need('FP', Number(p.FP ?? 1), (x) => x > 0 && x <= 1),
@@ -2187,7 +2188,7 @@ BLOCKS.cpl_ac3_core = {
   init: (p, c) => ({ ...cplRefSetup(p, c, ['vab', 'vbc', ...cplAc3Inputs(p)]), pqform: p.pqform === 'exact' ? 'exact' : 'aligned', i: new Float64Array(3), d: new Float64Array(3) }),
   output: (s, ins, outs) => {
     const [[P, Q], get] = cplRefPowers(s, ins);
-    cplAc3Currents({ vab: ins[0][0], vbc: ins[1][0], theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, pqform: s.pqform, priority: s.priority }, s.i);
+    cplAc3Currents({ vab: ins[0][0], vbc: ins[1][0], theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, pqform: s.pqform, priority: s.priority, zip: s.zip }, s.i);
     deltaCurrents(s.i, s.d);
     outs[0][0] = s.d[0]; outs[1][0] = s.d[1]; outs[2][0] = s.d[2];
   },
@@ -2212,7 +2213,7 @@ BLOCKS.cpl_ac1_core = {
     const [[P, Q], get] = cplRefPowers(s, ins);
     const Vhat = s.ampsrc === 'ext' ? Math.max(0, get('amp', 0)) : s.ampsrc === 'nominal' ? s.Vnom : s.win.Vhat;
     if (s.win && !s.win.ready) { outs[0][0] = 0; return; }   // partida da estimativa interna: corrente zero até a janela encher
-    outs[0][0] = cplAc1Current({ Vhat, theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, priority: s.priority }).i;
+    outs[0][0] = cplAc1Current({ Vhat, theta: get('theta', 0), P, Q, Imax: s.Imax, Slim: s.Slim, Vmin: s.Vmin, priority: s.priority, zip: s.zip }).i;
   },
   update: (s, ins, c) => {
     if (c.dry || !s.win) return;

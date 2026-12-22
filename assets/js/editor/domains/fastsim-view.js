@@ -89,7 +89,9 @@ function thermalMark(path, text, p, canBeBare = false) {
 export {rateReadoutLines};   // fs and ωs are shown by the inspector under the Ts field (fastsim.js fieldHint), not on the canvas
 /** Switch symbols: leads, blade, command down to the blade (`tip`) or written above, and the contact dots. With poles the same contact repeats every 40 px,
  *  tied to the first one by the dashed mechanical link. */
-function contactDrawing({path, add, text, p}, blade, tip, dots, leads, poles = 1) {
+function contactDrawing({path, add, text, p, spec}, blade, tip, dots, leads) {
+  const uni = spec.ports.some((q) => q.id === 'P'), poles = uni ? (spec.ports.some((q) => q.id === 'Pn') ? 2 : 1) : spec.ports.filter((q) => q.id.startsWith('p')).length || 1;
+  if (uni) path('M5 25L9 15M8 25L12 15M11 25L15 15M46 25L50 15M49 25L53 15M52 25L56 15', {'stroke-width': 1});   // three conductors
   const named = p.symbolStyle === 'name';
   path(named ? leads + blade : `${leads}${blade}M30 0V${tip}`);
   for (let k = 0; k < poles; k++) {
@@ -141,7 +143,30 @@ function bank3Symbol({path, text, p}, glyph) {
   path([20, 50, 80].map(glyph).join('') + (series ? '' : p.connection === 'D' ? 'M60 20V80' : `M60 20V80${yg ? 'M60 80V90H30V100' : ''}`));
   text(series ? '3~' : p.connection === 'D' ? 'Δ' : 'Y', 30, 3, 9);
 }
+// Componentes exclusivos da Região SEP: no perfil unifilar, uma ligação por porta agrupada; no convencional, uma por fase.
+const phaseLeads = (spec, x) => spec.ports.filter((q) => q.offset.x === 0 || q.offset.x === spec.W).map(({offset: q}) => `M${q.x} ${q.y}H${q.x === 0 ? x : spec.W - x}`).join('');
 const DRAW = {
+  equivalent_grid: ({path, spec, p}) => {   // quadrado hachurado: o sistema externo
+    const y0 = p.view === 'uni' ? 12 : 6, y1 = p.view === 'uni' ? 48 : 70;
+    let hatch = '';
+    for (let k = 12; k < 36 + y1 - y0; k += 12) {   // diagonais nos dois sentidos, cortadas no retângulo
+      const a = [Math.min(k, 36), Math.max(0, k - 36)], b = [Math.max(0, k - (y1 - y0)), Math.min(k, y1 - y0)];
+      hatch += `M${8 + a[0]} ${y0 + a[1]}L${8 + b[0]} ${y0 + b[1]}M${44 - a[0]} ${y0 + a[1]}L${44 - b[0]} ${y0 + b[1]}`;
+    }
+    path(`M8 ${y0}H44V${y1}H8Z`); path(hatch, {'stroke-width': 0.8}); path(`${phaseLeads(spec, 16)}M30 ${y1}V80`);
+  },
+  fault: ({path, spec, p}) => {   // raio: curto-circuito
+    const uni = p.view === 'uni';
+    if (!uni) path('M14 6V70');
+    path(`${phaseLeads(spec, uni ? 24 : 14)}${uni ? '' : 'M14 38H24'}M30 60V80`);
+    path(uni ? 'M36 8L22 34H36L26 58' : 'M40 12L24 38H40L30 60'); path(uni ? 'M24 48L26 58L34 52M26 58H30V60' : 'M27 50L30 60L38 53');
+  },
+  line: ({path, spec, p, text}) => {   // impedância série com a letra do modelo
+    const uni = p.view === 'uni', y0 = uni ? 38 : 10, y1 = uni ? 62 : 90;
+    path(`${phaseLeads(spec, 20)}M20 ${y0}H80V${y1}H20Z${p.lineModel === 'series' ? '' : `M50 ${y1}V100`}`);
+    text(p.lineModel === 'series' ? 'Z' : 'π', 50, 54, 14);
+  },
+  busbar: ({path, spec, W}) => { path(spec.ports.map(({offset: {x, y}}) => `M${x} ${y}V20`).join('')); path(`M8 20H${W - 8}`, {'stroke-width': 6, 'stroke-linecap': 'round', class: 'fs-bus-bar'}); },
   abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),
   // power meter (WM): box with the series (current) coil drawn across it in the electrical version; outputs named at their pins
   power_meter: (g) => powerMeterBody(g, 'W'),
@@ -190,9 +215,9 @@ const DRAW = {
   isine: ({path, add}) => { path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); add('circle', {...dot([30, 20], 14)}); },
   isine3p: ({path, add, p}) => { if (p.view === 'uni') { path('M30 36V30H60M30 64V70H60M22 47c2-7 6-7 8 0s6 7 8 0M23 57H37M33 54L37 57L33 60'); add('circle', {...dot([30, 50], 14)}); return; } for (const c of [10, 50, 90]) { path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); add('circle', {...dot([30, c], 14)}); } },
   // control signal on the pin g (top), or (symbolStyle name) written above the blade, no pin
-  switch: (g) => contactDrawing(g, 'M16 20L42 8', 13.5, [[16, 20], [44, 20]], 'M0 20H16M44 20H60', g.spec.ports.filter((q) => q.id.startsWith('p')).length),
+  switch: (g) => contactDrawing(g, 'M16 20L42 8', 13.5, [[16, 20], [44, 20]], 'M0 20H16M44 20H60'),
   // normally closed: the blade rests on the contact (its small stop above)
-  switch_nc: (g) => contactDrawing(g, 'M16 20L47 15M44 20V11', 17.7, [[16, 20], [44, 20]], 'M0 20H16M44 20H60', g.spec.ports.filter((q) => q.id.startsWith('p')).length),
+  switch_nc: (g) => contactDrawing(g, 'M16 20L47 15M44 20V11', 17.7, [[16, 20], [44, 20]], 'M0 20H16M44 20H60'),
   // changeover: common on the left, the normally closed output above (touched by the blade) and the normally open one below
   switch_spdt: (g) => contactDrawing(g, 'M16 30L47 11', 20, [[16, 30], [44, 10], [44, 50]], 'M0 30H16M44 10H60M44 50H60'),
   opamp: ({path, text}) => { path('M0 10H12M0 30H12M48 20H60M12 2L48 20L12 38Z'); text('+', 18, 11, 9); text('−', 18, 29, 9); },
@@ -675,7 +700,7 @@ function measureArrow(add, spec, params) {
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
 const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare', 'latch']);
 /** Distance (px) from a signal input pin to the body edge where its arrowhead tip goes, when it is not the usual 10: bar of join / split, switch blade, and so on. */
-const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
+const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, fault: 7, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
 function pinDots(add, spec, W) {
   for (const q of spec.ports) {

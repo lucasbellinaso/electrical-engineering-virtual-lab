@@ -135,7 +135,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const key = (p) => p ? `${p.status}|${p.to ?? ''}|${(p.candidates ?? []).join(',')}` : '';
     if (key(plan) === key(dropPreview)) return;
     dropPreview = plan.status === 'none' && !plan.ids.length ? null : plan; render();
-    if (plan.status === 'refused') say(regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason: regionMessage(plan.issues[0], langNow())}, langNow()), 'error');
+    if (plan.status === 'refused') say(transferRefused(plan), 'error');
     else if (plan.status === 'ambiguous') say(regionMessage({code: 'drop-ambiguous'}, langNow()));
   }
   const clearDropPreview = () => { if (dropPreview) { dropPreview = null; render(); } };
@@ -551,13 +551,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (tool === 'insert' && insertType) {
       const w = lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2};
       try {
-        const out = symbolRenderer(ghostComponent({x: 0, y: 0}));
-        const pos = ghostPos(w);
-        const gd = registry.getType(insertType), gcomp = ghostComponent(pos);
+        const plan = ghostPlan(w), pos = plan.pos, gcomp = ghostComponent(plan), out = symbolRenderer({...gcomp, position: {x: 0, y: 0}});
+        const gd = registry.getType(gcomp.type);
         const gtilt = ghostTilt ? tiltedMatrix(placementMatrix(ghostRot, ghostMirror, pos), transformPoint(pivotOf(gd), ghostRot, ghostMirror, pos)) : null;
         const kids = gtilt ? tiltedParts(gd, gcomp, out.node, gtilt, '__ghost') : [out.node];   // tilted ghost: the leads already end on the grid pins
         if (insertConfirm) kids.unshift(S('rect', {class: 'eev-ghost-box', x: out.bbox.x - 6, y: out.bbox.y - 6, width: out.bbox.w + 12, height: out.bbox.h + 12, rx: 6}));
-        gOverlay.append(S('g', {class: 'eev-ghost' + (insertConfirm ? ' eev-ghost-hot' : ''), 'data-rotation': ghostRot, 'data-mirror': ghostMirror, ...(ghostTilt ? {'data-tilt': 'true'} : {}), transform: `matrix(${(ghostTilt ? tiltedMatrix(placementMatrix(ghostRot, ghostMirror, pos), transformPoint(pivotOf(registry.getType(insertType)), ghostRot, ghostMirror, pos)).m : placementMatrix(ghostRot, ghostMirror, pos)).join(' ')})`}, ...kids));
+        gOverlay.append(S('g', {class: 'eev-ghost' + (insertConfirm ? ' eev-ghost-hot' : ''), 'data-rotation': ghostRot, 'data-mirror': ghostMirror, ...(ghostTilt ? {'data-tilt': 'true'} : {}), transform: `matrix(${(ghostTilt ? tiltedMatrix(placementMatrix(ghostRot, ghostMirror, pos), transformPoint(pivotOf(gd), ghostRot, ghostMirror, pos)).m : placementMatrix(ghostRot, ghostMirror, pos)).join(' ')})`}, ...kids));
       } catch { /* renderer refused the ghost: no preview */ }
     }
   }
@@ -585,11 +584,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (paths.length || dots.length) { const leads = S('g', {class: 'eev-tilt-leads'}); leads.append(...paths, ...dots); parts.push(leads); }
     return parts;
   }
-  function ghostComponent(pos) {
-    const d = registry.getType(insertType), params = {};
+  function ghostComponent({at, type, pos}) {
+    const d = registry.getType(type), params = {};
     for (const [n, s] of Object.entries(d.params)) params[n] = s.default;
-    Object.assign(params, insertParams?.(insertType) ?? {});
-    return {id: '__ghost', type: insertType, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), params};
+    Object.assign(params, insertParams?.(type) ?? {}, regionTools.insertParams(type, at));
+    return {id: '__ghost', type, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), params};
   }
 
   // Drawings use the same component commands as the other editable Canvas objects.
@@ -694,7 +693,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   // The ghost (and the placement) keeps the type's pivot (the symbol centre on the grid) under the snapped cursor, so
   // rotating / flipping it never makes it jump: position = positionForPivot(pivot at the cursor, rotation, mirror).
-  function ghostPos(w) { return positionForPivot(registry.getType(insertType), snapPoint(w, grid), ghostRot, ghostMirror); }
+  function ghostPlan(w) { const at = snapPoint(w, grid), type = regionTools.insertTypeFor(insertType, at); return {at, type, pos: positionForPivot(registry.getType(type), at, ghostRot, ghostMirror)}; }   // destino e tipo decididos UMA vez pelo ponto da grade; a origem só posiciona
+  function ghostPos(w) { return ghostPlan(w).pos; }   // R, L, C numa região unifilar: o banco trifásico
   function ghostOp(op) {
     const r = placementAfter(registry.getType(insertType), {position: {x: 0, y: 0}, rotation: ghostRot, mirror: ghostMirror, tilt: ghostTilt}, op);
     ghostRot = r.rotation; ghostMirror = r.mirror; ghostTilt = r.tilt === true; renderOverlay();
@@ -748,9 +748,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (!ids.some((id) => isRegion(doc.getComponent(id)))) return attempt(() => move(stack));
     return attempt(() => stack.transaction('mover', (s) => { move(s); regionTools.assertNoNesting(); }));
   }
+  /** Motivo de um arraste recusado; ao sair de uma região não há região de destino para nomear. */
+  function transferRefused(plan) {
+    const reason = regionMessage(plan.issues[0], langNow());
+    return plan.to ? regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason}, langNow()) : reason;
+  }
   function attempt(fn) {
     try { return fn(); } catch (e) {
-      if (e instanceof EditorError) { say(refusal(e.code, e.message), 'error'); return undefined; }
+      if (e instanceof EditorError) { say(e.details?.insertion ? e.message : refusal(e.code, e.message), 'error'); return undefined; }   // a refused insertion already says why
       throw e;
     }
   }
@@ -897,18 +902,18 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function place(world, keepNow = false) {
     if (!insertType) return;
     regionAssign = null;
-    const pos = ghostPos(world), d = registry.getType(insertType), label = !!d.netLabel;
-    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : insertParams?.(insertType);
+    const {at, type, pos} = ghostPlan(world), d = registry.getType(type), label = !!d.netLabel;
+    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : {...insertParams?.(type), ...regionTools.insertParams(type, at)};
     // A pin dropped on a wire joins it (the wire is split at the pin): one undo entry for the insertion and the join.
     const cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
-      const id = s.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
+      const id = s.addComponent({type, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
       s.joinPortsToWires([id]);
       if (isRegion(doc.getComponent(id))) regionTools.assertNoNesting();   // uma região dentro de outra é recusada (a transação inteira é desfeita)
-      else regionAssign = regionTools.assignOnInsert(s, id, pos);          // dentro de uma região: associação explícita, se o destino é único e compatível
+      else { regionAssign = regionTools.assignOnInsert(s, id, at); regionTools.assertInserted(type, regionAssign); }   // dentro de uma região: associação explícita, se o destino é único e compatível
       return id;
     }));
     if (cid === undefined) return;
-    if (!isRegion(doc.getComponent(cid))) interact({kind: 'background', point: pos}); else setActiveRegion(cid);   // inserir também é interagir: a região sob o ponto vira a ativa
+    if (!isRegion(doc.getComponent(cid))) interact({kind: 'background', point: at}); else setActiveRegion(cid);   // inserir também é interagir: a região sob o ponto vira a ativa
     say(regionAssign?.reason ? regionNotice(regionAssign.reason) : t('status.inserted', {id: cid}));
     if (label) lastLabelName = params[d.netLabel.param];
     const sticky = insertKeep || keepNow;
@@ -1492,7 +1497,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
           clearDropPreview();
           if (plan.status === 'refused') {   // incompatível com a região de destino: o movimento é cancelado e o componente volta ao lugar
             stack.breakCoalescing(); stack.undo();
-            say(regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason: regionMessage(plan.issues[0], langNow())}, langNow()), 'error');
+            say(transferRefused(plan), 'error');
             break;
           }
           if (plan.status === 'transfer') {
@@ -1768,8 +1773,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     /** Diagnostics: placement ghost state and whether a wire is being drawn. */
     getGhost: () => {
       if (!insertType) return {type: null, rotation: ghostRot, mirror: ghostMirror};
-      const d = registry.getType(insertType), position = ghostPos(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2});
-      return {type: insertType, rotation: ghostRot, mirror: ghostMirror, tilt: ghostTilt, position, pivot: transformPoint(pivotOf(d), ghostRot, ghostMirror, position)};
+      const {type, pos: position} = ghostPlan(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}), d = registry.getType(type);
+      return {type, rotation: ghostRot, mirror: ghostMirror, tilt: ghostTilt, position, pivot: transformPoint(pivotOf(d), ghostRot, ghostMirror, position)};
     }, isWiring: () => !!wiring, undo: doUndo, redo: doRedo,
     /** Wire two ports like the wire tool does (route + validate + addWire). Returns true on success. */
     connect, refresh: render,

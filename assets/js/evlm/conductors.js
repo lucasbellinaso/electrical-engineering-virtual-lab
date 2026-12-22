@@ -8,6 +8,16 @@
 /** Condutores válidos, na ordem canônica. `G` (terra) está reservado: é aceito no conjunto, mas nenhuma PR atual o usa. */
 export const CONDUCTOR_IDS = Object.freeze(['A', 'B', 'C', 'N', 'G']);
 const ORDER = new Map(CONDUCTOR_IDS.map((c, i) => [c, i]));
+/**
+ * Sistema CC (plano 12.1, decisão de 22/12/2026; implementação futura da HVDC, fatia 1: só a identidade dos condutores). O SISTEMA faz parte da identidade
+ * do conjunto: `b.e#...` é CA e `b.d#...` é CC, então `N` do CA (neutro) e `N` do CC (polo negativo) nunca se confundem e uma porta CA nunca liga numa CC.
+ * Perfis CC: `PR` monopolar (polo e retorno), `PN` bipolar, `PMN` bipolar com retorno metálico. `M` e `R` nunca se unem a neutro CA ou a terra implicitamente.
+ */
+export const DC_CONDUCTOR_IDS = Object.freeze(['P', 'M', 'N', 'R']);
+export const DC_SETS = Object.freeze(['PR', 'PN', 'PMN']);
+const DC_ORDER = new Map(DC_CONDUCTOR_IDS.map((c, i) => [c, i]));
+/** Código de tipo de cada sistema no domínio do feixe: `e` (CA, elétrico trifásico/monofásico) e `d` (CC). */
+export const BUNDLE_SYSTEMS = Object.freeze({e: 'ac', d: 'dc'});
 /** Prefixo do domínio de porta agrupada e separador do conjunto identificado. Sem `#`, o feixe é anônimo (legado, `b.eee`). */
 export const BUNDLE_PREFIX = 'b.';
 export const SET_SEPARATOR = '#';
@@ -34,6 +44,24 @@ export function canonicalSet(input) {
   return {ok: true, set: sorted.join(''), list: sorted};
 }
 
+/**
+ * Como `canonicalSet`, para um conjunto CC. Só os perfis `PR`, `PN` e `PMN` são válidos (`dc-set-unsupported` para outra combinação de ids válidos).
+ * @returns {{ok:true, set:string, list:string[]} | {ok:false, code:string, conductor?:string}}
+ */
+export function canonicalDcSet(input) {
+  const list = typeof input === 'string' ? [...input] : Array.isArray(input) ? input.map(String) : null;
+  if (!list || list.length === 0) return diag('conductors-empty');
+  const seen = new Set();
+  for (const c of list) {
+    if (!DC_ORDER.has(c)) return diag('conductor-invalid', {conductor: c});
+    if (seen.has(c)) return diag('conductor-duplicate', {conductor: c});
+    seen.add(c);
+  }
+  const sorted = [...seen].sort((x, y) => DC_ORDER.get(x) - DC_ORDER.get(y)), set = sorted.join('');
+  if (!DC_SETS.includes(set)) return diag('dc-set-unsupported', {set});
+  return {ok: true, set, list: sorted};
+}
+
 /** Conjunto padrão de uma porta `electrical(size=N)` sem `conductors` (seção 5.5): 3 -> ABC, 4 -> ABCN; outros tamanhos exigem conjunto explícito. */
 export function defaultConductors(size) {
   if (size === 3) return 'ABC';
@@ -43,9 +71,9 @@ export function defaultConductors(size) {
 
 /** Domínio canônico de porta agrupada identificada: `bundleDomain('e', 'CBA')` -> 'b.e#ABC'. `codes` é o código de tipo (hoje só 'e', elétrico). */
 export function bundleDomain(conductors, codes = 'e') {
-  const c = canonicalSet(conductors);
+  if (!Object.hasOwn(BUNDLE_SYSTEMS, codes)) return diag('bundle-kind-unsupported', {codes});
+  const c = codes === 'd' ? canonicalDcSet(conductors) : canonicalSet(conductors);
   if (!c.ok) return c;
-  if (codes !== 'e') return diag('bundle-kind-unsupported', {codes});
   return {ok: true, domain: `${BUNDLE_PREFIX}${codes}${SET_SEPARATOR}${c.set}`, set: c.set, list: c.list};
 }
 
@@ -61,10 +89,11 @@ export function parseBundleDomain(domain) {
   const hash = body.indexOf(SET_SEPARATOR);
   if (hash < 0) return /^[A-Za-z]+$/.test(body) ? {identified: false, codes: body, size: body.length} : null;
   const codes = body.slice(0, hash);
-  const c = canonicalSet(body.slice(hash + 1));
+  if (!Object.hasOwn(BUNDLE_SYSTEMS, codes)) return null;
+  const c = codes === 'd' ? canonicalDcSet(body.slice(hash + 1)) : canonicalSet(body.slice(hash + 1));
   // Só a forma canônica é um domínio válido: 'b.e#CBA' não é (evita dois textos para o mesmo conjunto).
-  if (codes !== 'e' || !c.ok || c.set !== body.slice(hash + 1)) return null;
-  return {identified: true, codes, set: c.set, list: c.list, size: c.list.length};
+  if (!c.ok || c.set !== body.slice(hash + 1)) return null;
+  return {identified: true, codes, system: BUNDLE_SYSTEMS[codes], set: c.set, list: c.list, size: c.list.length};
 }
 
 /** `true` se o domínio é um feixe identificado (conjunto de condutores nomeados). */
@@ -80,8 +109,10 @@ export function checkBundleDomains(a, b) {
   if (!pa || !pb) return diag('bundle-domain-invalid', {a, b});
   if (pa.identified !== pb.identified) return diag('bundle-identity-mismatch', {a, b});
   if (!pa.identified) return a === b ? {ok: true} : diag('bundle-mismatch', {a, b});
+  // CA e CC nunca se ligam: a passagem entre sistemas é uma estação conversora (conversão física de potência), não um adaptador de condutores.
+  if (pa.codes !== pb.codes) return diag('bundle-system-mismatch', {a, b, expected: pa.system, found: pb.system});
   if (pa.set === pb.set) return {ok: true};
-  const adapter = suggestAdapter(pa.set, pb.set);
+  const adapter = pa.system === 'ac' ? suggestAdapter(pa.set, pb.set) : null;   // CC: sem adaptação de conjunto presumida (retorno metálico não se infere)
   return diag('bundle-mismatch', {a, b, expected: pa.set, found: pb.set, ...(adapter ? {adapter} : {})});
 }
 

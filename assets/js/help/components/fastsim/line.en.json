@@ -1,0 +1,143 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "line",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Three-phase transmission line (π)",
+  "summary": "Lumped-parameter three-phase line: one or more π cells with 3×3 R, L and C matrices, that is, with coupling between phases. Data are sequence values per km (transposed line) or matrices per km (untransposed line). Pins a, b, c on one side, a2, b2, c2 on the other and g (return of the capacitances), or the grouped ports P and Q and pin G in the single-line profile.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a, first terminal (conductor A of port P).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b, first terminal (conductor B of port P).",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c, first terminal (conductor C of port P).",
+      "example": "c=c"
+    },
+    {
+      "id": "a2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a, second terminal (conductor A of port Q).",
+      "example": "a2=a2"
+    },
+    {
+      "id": "b2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b, second terminal (conductor B of port Q).",
+      "example": "b2=b2"
+    },
+    {
+      "id": "c2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c, second terminal (conductor C of port Q).",
+      "example": "c2=c2"
+    },
+    {
+      "id": "g",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Reference ground of the capacitances (pin G in the single-line profile); connect it to ground. Absent with lineModel = series.",
+      "example": "g=g"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "lineModel": {
+        "text": "pi: with shunt capacitances; series: short line, only R and L, without pin g.",
+        "example": "pi"
+      },
+      "input": {
+        "text": "sequence: positive- (1) and zero-sequence (0) R, L and C per km; matrix: 3×3 matrices per km.",
+        "example": "sequence"
+      },
+      "len": {
+        "text": "Length (km).",
+        "example": "50"
+      },
+      "R1": {
+        "text": "Positive-sequence resistance (Ω/km).",
+        "example": "0.1"
+      },
+      "L1": {
+        "text": "Positive-sequence inductance (H/km); L1 = X1/(2πf) when the datum is the reactance.",
+        "example": "1.2e-3"
+      },
+      "C1": {
+        "text": "Positive-sequence capacitance (F/km).",
+        "example": "10e-9"
+      },
+      "R0": {
+        "text": "Zero-sequence resistance (Ω/km).",
+        "example": "0.35"
+      },
+      "L0": {
+        "text": "Zero-sequence inductance (H/km).",
+        "example": "3.6e-3"
+      },
+      "C0": {
+        "text": "Zero-sequence capacitance (F/km), ≤ C1.",
+        "example": "6e-9"
+      },
+      "Rm": {
+        "text": "Resistance matrix (Ω/km), symmetric and positive semidefinite; the mutual terms come from the earth return.",
+        "example": "[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]"
+      },
+      "Lm": {
+        "text": "Inductance matrix (H/km), symmetric and positive definite.",
+        "example": "[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]"
+      },
+      "Cm": {
+        "text": "Nodal capacitance matrix (F/km): off the diagonal, minus the capacitance between the two phases (≤ 0).",
+        "example": "[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]"
+      },
+      "sections": {
+        "text": "Number of equal cascaded π cells (1 to 20). More cells represent long lines and fast transients better, with more states.",
+        "example": "1"
+      },
+      "tau": {
+        "text": "Time constant of the numerical regularization (s): rpar = L/τ across each inductor and rser = τ/C in each capacitor. 0 = ideal elements.",
+        "example": "1e-8"
+      }
+    },
+    "notes": [
+      "Transposed line: for R, L and C, self = (X0 + 2·X1)/3 and mutual = (X0 − X1)/3. The capacitance between two phases is (C1 − C0)/3 and from each phase to ground, C0.",
+      "L and C are physical quantities: there is no reference frequency. R is constant with frequency (no skin effect).",
+      "Validity: the π cell is a lumped model, good while each cell is short compared with the wavelength. There is no propagation delay: traveling waves (energization, lightning) need a Bergeron model, not available here yet. At 60 Hz one cell is enough up to about 100 km; use more cells for long lines.",
+      "The regularization τ lets lines, transformers and sources share a bus (series inductors and parallel capacitors would be singular). The relative steady-state error is about 2πf·τ: 4·10⁻⁶ at 60 Hz with 10 ns.",
+      "Derivations and decisions (R6 and R8): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sections 7 and 17; matrices in editor/line-parameters.js."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "equivalent_grid",
+    "fault",
+    "capacitor3ph",
+    "transformer3ph"
+  ],
+  "todo": []
+}
