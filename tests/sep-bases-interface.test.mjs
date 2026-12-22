@@ -126,3 +126,17 @@ test('conversions model (B4): candidates with the zone base, row states and mess
   assert.equal(withRec(si, {...c, component: 'G', param: 'V'}).rows[0].status, 'invalid');
   assert.equal(withRec(si, c).rows[0].text, formatConversion(c));
 });
+
+import {basesView} from '../assets/js/editor/region-bases-model.js';
+
+test('basesView: one compilation; a failing compilation leaves the panel usable and recovers on the next update', () => {
+  const model = {...createEvlmDocument(text("anchor='G.p', ")).view.model}, region = regionFromComponent(model.diagram.components.find((c) => c.id === 'SEP1')).region;
+  let calls = 0;
+  const ok = basesView(region, () => { calls += 1; return toNetlist(model, reg); }, {isElectrical: electrical});
+  assert.equal(calls, 1, 'the diagram is compiled once for the report and the conversions');
+  assert.equal(ok.error, null); assert.ok(ok.report.declared); assert.equal(ok.conversions.candidates.length, 2);
+  const bad = basesView(region, () => { throw new Error('não compila'); }, {isElectrical: electrical});
+  assert.equal(bad.report, null); assert.equal(bad.conversions, null); assert.match(bad.error.message, /não compila/);
+  const again = basesView(region, () => toNetlist(model, reg), {isElectrical: electrical});
+  assert.equal(again.conversions.candidates.length, 2, 'after the fix the conversions are back');
+});

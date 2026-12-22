@@ -59,7 +59,7 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
-import {basesReport, conversionsModel} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
+import {basesView} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
 import {conversionToSI, rebaseConversion, formatConversion} from '../../assets/js/editor/region-conversions.js?v=1.1.183';
 import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
 import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
@@ -308,12 +308,10 @@ function syncSepBases(force = false) {
   if (!box.open) { basesSig = null; return; }
   if (!force && basesSig && basesSig.state === doc.state && basesSig.lang === lang && basesSig.id === r.id) return;
   basesSig = {state: doc.state, lang, id: r.id};
-  let report = null;
-  try {
-    report = basesReport(r, toNetlist({diagram: doc.toJSON()}, registry), {lang, isElectrical: (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); }});
-  } catch (e) { console.warn('bases', e); }
+  const isElectrical = (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); };
+  const {report, conversions: conv, error} = basesView(r, () => toNetlist({diagram: doc.toJSON()}, registry), {lang, isElectrical});   // uma só compilação; se falha, o painel segue sem relatório
+  if (error) console.warn('bases', error);
   const body = $('#sep-bases-body'), focused = document.activeElement?.id;
-  const net = toNetlist({diagram: doc.toJSON()}, registry), conv = report ? conversionsModel(r, net, report, {lang}) : null;
   const siText = (v) => String(Number(v.toPrecision(10)));   // os parâmetros R, L e C do FastSim são texto (aceitam expressões)
   const guard = (fn) => { try { fn(); } catch (e) { say(e.message, 'error'); } };
   const save = (list) => stack.setParam(r.id, 'conversions', JSON.stringify(list.map(formatConversion)));

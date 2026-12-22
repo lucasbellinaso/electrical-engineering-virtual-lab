@@ -78,3 +78,17 @@ export function conversionsModel(region, netlist, report, {lang = 'pt-BR'} = {})
   }
   return {rows, candidates};
 }
+
+/**
+ * Relatório de bases e modelo de conversões de uma região a partir de UMA compilação da rede (`buildNetlist()`). Se a compilação falha (diagrama em edição
+ * que ainda não compila), devolve `{report: null, conversions: null, error}` em vez de lançar: o painel continua utilizável e volta a mostrar tudo
+ * na próxima atualização.
+ */
+export function basesView(region, buildNetlist, opts = {}) {
+  let netlist;
+  try { netlist = buildNetlist(); } catch (error) { return {report: null, conversions: null, error}; }
+  try {
+    const report = basesReport(region, netlist, opts);
+    return {report, conversions: conversionsModel(region, netlist, report, opts), error: null};
+  } catch (error) { return {report: null, conversions: null, error}; }
+}
