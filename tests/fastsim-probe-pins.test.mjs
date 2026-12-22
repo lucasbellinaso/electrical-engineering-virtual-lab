@@ -28,6 +28,28 @@ test('the current of a pin counts every branch inside, also of a submodel inside
   assert.deepEqual((await run(drawn(text("A = probe(net=X.p, vars=['i'])", nested)))).last, { A_i: 2 });
 });
 
+test('several currents on the same pin, inside and around it: each one is right, in any order', async () => {
+  const nested = 'Y = leaf(a=p, b=n)\nR3 = resistor(p=p, n=n, R=2)\nend\nmodel leaf\nports\na = electrical()\nb = electrical()\nend\nnetlist\nR2 = resistor(p=a, n=b, R=4)\nR5 = resistor(p=a, n=b, R=4)\nend';
+  const base = (await run(drawn(text('vy = probe(net=R1.n)\nC = probe(net=R1.p)', nested)))).signals;
+  const all = [['A', 'X.p', 2], ['B', 'X.p', 2], ['D', 'X.n', -2], ['E', 'X/Y.a', 1], ['F', 'X/R3.p', 1], ['H', 'X/Y/R2.p', 0.5], ['I', 'X/Y.a', 1], ['J', 'R4.p', 2], ['K', 'X/Y/R2.p', 0.5]];
+  const orders = [all, [...all].reverse(), [...all.slice(3), ...all.slice(0, 3)], [all[5], all[0], all[3], all[1], all[7], all[2], all[8], all[4], all[6]]];
+  for (const list of orders) {
+    const m = drawn(text('vy = probe(net=R1.n)\nC = probe(net=R1.p)', nested));
+    m.probes.push(...list.map(([name, net]) => ({ name, net, vars: ['i'] })));
+    const r = await run(m);
+    assert.deepEqual(r.warnings, []);
+    for (const [name, , i] of list) assert.equal(r.last[`${name}_i`], i, `${name} in ${list.map((x) => x[0]).join('')}`);
+    for (const k of ['vy', 'C']) assert.ok(Array.from(r.signals[k]).every((x, n) => Math.abs(x - base[k][n]) < 1e-9), k);
+  }
+});
+
+test('cuts that cross each other are refused, never read wrong', async () => {
+  // p and q are the same net inside: the current of p goes on through q, so both at once need a node between them that the flat model does not have
+  const t = text("A = probe(net=X.p, vars=['i'])\nB = probe(net=X.q, vars=['i'])").replace('X = box(p=y, n=gnd)', 'X = box(p=y, q=z, n=gnd)').replace('R4 = resistor(p=y', 'R4 = resistor(p=z').replace('p = electrical()\n', 'p = electrical()\nq = electrical(net=p)\n');
+  const r = await run(drawn(t));
+  assert.equal(r.last.A_i, 4); assert.equal(r.last.B_i, undefined); assert.match(r.warnings.join(), /pino 'X\.q'/);
+});
+
 test('two pins on the same net inside and outside: the current of one is not a branch, so the reason and no number', async () => {
   const t = text("A = probe(net=X.p, vars=['v', 'i'])").replace('X = box(p=y, n=gnd)', 'X = box(p=y, q=y, n=gnd)').replace('p = electrical()\n', 'p = electrical()\nq = electrical(net=p)\n');
   const r = await run(drawn(t));

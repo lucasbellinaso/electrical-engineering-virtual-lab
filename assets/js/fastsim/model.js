@@ -1013,6 +1013,26 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
     return c ? c.ports?.[ref.slice(i + 1)] : pins[ref]?.net;
   };
   const safe = (id) => String(id).replace(/[^A-Za-z0-9_]/g, '_');
+  /**
+   * Where a series sensor goes for the current into a set of component pins (one pin, or all those inside a pin of a submodel). A sensor already in series with
+   * part of the set stands for that part, so sensors on the same pin, on a component and on the submodel around it stack instead of undoing each other.
+   * Null when the set is not on one net any more, or a component of it was replaced by others: no sensor there would read that current.
+   */
+  const cuts = [];   // {set: Set of 'component\nport', sensor}
+  const cutAround = (members) => {
+    const set = new Set(members.map(([id, port]) => `${id}\n${port}`)), ends = new Map();
+    const within = cuts.filter((c) => [...c.set].every((k) => set.has(k)));
+    for (const [id, port] of members) {
+      let last = null;   // the outermost one: the largest set, and of equal sets the last placed
+      for (const c of within) if (c.set.has(`${id}\n${port}`) && (!last || c.set.size >= last.set.size)) last = c;
+      const at = last ? -1 : comps.findIndex((x) => x.id === id);
+      if (!last && comps[at]?.ports?.[port] === undefined) return null;
+      if (last) ends.set(last.sensor, { net: last.sensor.ports.p, move: (n) => { last.sensor.ports = { ...last.sensor.ports, p: n }; } });
+      else ends.set(`${id}\n${port}`, { net: comps[at].ports[port], move: (n) => { comps[at] = { ...comps[at], ports: { ...comps[at].ports, [port]: n } }; } });
+    }
+    const nets = new Set([...ends.values()].map((e) => e.net));
+    return nets.size === 1 ? { set, net: [...nets][0], move: (n) => { for (const e of ends.values()) e.move(n); } } : null;
+  };
   /** Variables of a pin probe (`vars`): potentials read on the pin's net, flows read by a series sensor between the net and the component pin (`Componente.porta`). */
   const pinVars = (p, k, name, ref, net, dir) => {
     const allowed = PROBE_VARS[dir], flows = PROBE_FLOW_VARS[dir];
@@ -1027,14 +1047,16 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
       if (names.has(nm) || used.has(nm)) { warnings.push(`sonda '${name}': nome '${nm}' repetido`); return; }
       names.add(nm); extra.push({ id: `${tag}_${v}_rec`, type: 'probe', params: { name: nm }, ports: { u: sig } });
     };
-    const series = (type, outPort, v) => {   // sensor in series: net -> sensor -> component pin
+    const series = (type, outPort, v) => {   // sensor in series: net -> sensor -> the pins on the component's side
       const inside = ci < 0 ? pins[ref] : null;
-      if (inside && !inside.inner?.length) { warnings.push(`sonda '${name}': '${v}' não pode ser medida no pino '${ref}' do submodelo: ele se liga ao terra por dentro ou a outro pino pela mesma rede; meça num componente`); return; }
+      const refuse = () => warnings.push(`sonda '${name}': '${v}' não pode ser medida no pino '${ref}' do submodelo: a corrente dele não passa por um ramo só; meça num componente`);
+      if (inside && !inside.inner?.length) { refuse(); return; }
       if (!inside && (ci < 0 || comps[ci].ports?.[pid] === undefined)) { warnings.push(`sonda '${name}': '${v}' precisa de um pino Componente.porta (recebeu '${ref}')`); return; }
-      const mid = `${tag}_${v}_n`, sig = `${tag}_${v}_s`, cur = netOfPort(ref);
-      extra.push({ id: `${tag}_${v}`, type, params: {}, ports: { p: cur, n: mid, [outPort]: sig } });
-      for (const [at, port] of inside ? inside.inner.map(([cid, q]) => [comps.findIndex((x) => x.id === cid), q]) : [[ci, pid]]) if (at >= 0) comps[at] = { ...comps[at], ports: { ...comps[at].ports, [port]: mid } };
-      midNets.push(mid);
+      const cut = cutAround(inside ? inside.inner : [[comps[ci].id, pid]]);
+      if (!cut) { refuse(); return; }
+      const mid = `${tag}_${v}_n`, sig = `${tag}_${v}_s`, sensor = { id: `${tag}_${v}`, type, params: {}, ports: { p: cut.net, n: mid, [outPort]: sig } };
+      cut.move(mid); cuts.push({ set: cut.set, sensor });
+      extra.push(sensor); midNets.push(mid);
       rec(v, sig);
     };
     for (const v of good) {
