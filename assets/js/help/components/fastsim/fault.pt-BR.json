@@ -67,6 +67,14 @@
         "text": "Resistência de terra (Ω), entre o nó de falta e o pino n nos tipos com terra. Com 0, o nó de falta é o próprio pino n.",
         "example": "0.01"
       },
+      "Lf": {
+        "text": "Indutância de falta por fase (H), em série com Rf; ≥ 0. Para uma reatância X em Ω na frequência f, use X/(2πf). Com 0, a falta é só resistiva.",
+        "example": "0"
+      },
+      "Lg": {
+        "text": "Indutância do retorno comum (H), em série com Rg; ≥ 0. Age nos tipos com terra e no comando vetorial.",
+        "example": "0"
+      },
       "t_on": {
         "text": "Instante em que a falta é aplicada (s).",
         "example": "0.1"

@@ -67,6 +67,14 @@
         "text": "Resistencia de tierra (Ω), entre el nodo de falta y el pin n en los tipos con tierra. Con 0, el nodo de falta es el propio pin n.",
         "example": "0.01"
       },
+      "Lf": {
+        "text": "Inductancia de falla por fase (H), en serie con Rf; ≥ 0. Para una reactancia X en Ω a la frecuencia f, use X/(2πf). Con 0, la falla es solo resistiva.",
+        "example": "0"
+      },
+      "Lg": {
+        "text": "Inductancia del retorno común (H), en serie con Rg; ≥ 0. Actúa en los tipos con tierra y con el comando vectorial.",
+        "example": "0"
+      },
       "t_on": {
         "text": "Instante en que se aplica la falta (s).",
         "example": "0.1"

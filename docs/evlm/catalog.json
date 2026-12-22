@@ -4167,6 +4167,26 @@
       "es": "Resistencia de tierra (Rg)"
      }
     },
+    "Lf": {
+     "kind": "number",
+     "default": "0",
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de falta por fase (Lf)",
+      "en": "Fault inductance per phase (Lf)",
+      "es": "Inductancia de falla por fase (Lf)"
+     }
+    },
+    "Lg": {
+     "kind": "number",
+     "default": "0",
+     "unit": "H",
+     "label": {
+      "pt-BR": "Indutância de terra (Lg)",
+      "en": "Ground inductance (Lg)",
+      "es": "Inductancia de tierra (Lg)"
+     }
+    },
     "t_on": {
      "kind": "number",
      "default": "0.1",

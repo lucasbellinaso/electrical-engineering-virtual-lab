@@ -268,6 +268,7 @@ export function gridBank(c) {
  * current of the line and source inductances and create an artificial overvoltage (tens of times the rated voltage). `dt`: the simulation step (width of the gate pulse).
  * `control`: time (t_on, t_off), signal (pin `cmd`, scalar: the fault `faultType` is applied while it is > 0.5) or vector (cmd = [A, B, C, ground]: one path per phase and one of resistance Rg
  * to the ground, each with its own command and its own current zero; `faultType` is not read).
+ * `Lf`, `Lg` ≥ 0: inductances in series with Rf (each phase) and with Rg (common return); 0 = none, no element.
  * It adds signal blocks, so it runs on the flat model before the signal graph is built (expandFaults).
  */
 const FAULT_CONTROLS = ['time', 'signal', 'vector'];
@@ -280,14 +281,17 @@ export function faultBank(c, dt = DEFAULT_SIM.dt) {
   const phases = [...(m[1] ?? m[3])], grounded = Boolean(m[2] || m[3]);
   const control = String(p.control ?? 'time'), vector = control === 'vector';
   if (!FAULT_CONTROLS.includes(control)) throw new Error(`fastsim: ${c.id}: control inválido (${control})`);
-  const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), earthPath = vector || grounded;
+  const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), Lf = lit('Lf', 0), Lg = lit('Lg', 0), earthPath = vector || grounded;
   if (!(Rf > 0)) throw new Error(`fastsim: ${c.id}: Rf deve ser > 0 (use um valor pequeno, como 1e-3, para uma falta franca)`);
   if (earthPath && !(vector ? Rg > 0 : Rg >= 0)) throw new Error(`fastsim: ${c.id}: Rg deve ser ${vector ? '> 0 no comando vetorial (é a resistência do caminho de terra)' : '≥ 0'}`);
+  for (const [k, v] of [['Lf', Lf], ['Lg', Lg]]) if (!(v >= 0)) throw new Error(`fastsim: ${c.id}: ${k} deve ser ≥ 0`);
   if (earthPath && c.ports.n === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.n: porta não conectada (${vector ? 'o comando vetorial' : `a falta ${type}`} exige o retorno de terra: ligue o pino n, ou Fn no perfil unifilar)`);
   if (control !== 'time' && c.ports.cmd === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.cmd: porta não conectada (o comando externo da falta)`);
-  const earth = c.ports.n, fx = grounded && !vector && Rg === 0 ? earth : `${c.id}.f`, out = [];
+  const earth = c.ports.n, fx = grounded && !vector && Rg === 0 && Lg === 0 ? earth : `${c.id}.f`, out = [];
   const block = (tag, btype, params, ports, y = 'y') => { const id = `${c.id}_${tag}`; out.push({ id, type: btype, params, ports: { ...ports, [y]: `${id}.${y}` } }); return `${id}.${y}`; };
   const step = (tag, t0) => block(`t${tag}`, 'step', { t0: String(t0), before: '0', after: '1' }, {}), minus = (tag, u1, u2) => block(tag, 'sum', { signs: '+-' }, { u1, u2 });
+  // series inductance of a path: from the switch side (node returned) to `to`; rpar as in the other inductors of the network, so it never makes a singular cut
+  const reactor = (k, L, to) => { if (!(L > 0)) return to; const from = `${c.id}.l${k}`; out.push({ id: `${c.id}_L${k}`, type: 'inductor', params: { L: String(L), i0: '0', rpar: String(L / SERIES_TAU) }, ports: { p: from, n: to } }); return from; };
   // one path of resistance R from p to n: a switch and, when it can clear, the antiparallel SCRs that take the current over until its next zero (`via`: node of their anode side)
   const path = (k, R, a, b, closed, arc, via = a) => {
     const sw = { Ron: String(R), Roff: String(FAULT_ROFF) }, scr = { ...sw, Vf: '0', Ih: '0', initialState: 'off' };
@@ -297,7 +301,7 @@ export function faultBank(c, dt = DEFAULT_SIM.dt) {
   if (control === 'time') {
     const tOn = lit('t_on', 0.1), tOff = lit('t_off', -1), clears = tOff > tOn, on = step('on', tOn), off = clears ? step('off', tOff) : null;
     const closed = clears ? minus('closed', on, off) : on, arc = clears ? minus('arc', off, step('arc', tOff + 2 * dt)) : null;
-    for (const k of phases) path(k, Rf, c.ports[k], fx, closed, arc);
+    for (const k of phases) path(k, Rf, c.ports[k], reactor(k, Lf, fx), closed, arc);
   } else {
     // External command (applied while > 0.5). A command that falls gates the SCRs for two steps, as above. If it comes back before the current zero, the arc is still there: the switch waits for
     // the SCRs to stop (their current, read one step before, so there is no algebraic loop), otherwise two paths in parallel would halve the resistance.
@@ -311,11 +315,14 @@ export function faultBank(c, dt = DEFAULT_SIM.dt) {
     };
     if (vector) {
       out.push({ id: `${c.id}_cmd`, type: 'demux', params: { n: 4 }, ports: { u: c.ports.cmd, ...Object.fromEntries([1, 2, 3, 4].map((q) => [`y${q}`, `${c.id}_cmd.y${q}`])) } });
-      ['a', 'b', 'c'].forEach((k, q) => commanded(k, Rf, c.ports[k], fx, `${c.id}_cmd.y${q + 1}`));
-      commanded('g', Rg, fx, earth, `${c.id}_cmd.y4`);
-    } else for (const k of phases) commanded(k, Rf, c.ports[k], fx, c.ports.cmd);
+      ['a', 'b', 'c'].forEach((k, q) => commanded(k, Rf, c.ports[k], reactor(k, Lf, fx), `${c.id}_cmd.y${q + 1}`));
+      commanded('g', Rg, fx, reactor('g', Lg, earth), `${c.id}_cmd.y4`);
+    } else for (const k of phases) commanded(k, Rf, c.ports[k], reactor(k, Lf, fx), c.ports.cmd);
   }
-  if (!vector && grounded && Rg > 0) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: earth } });
+  if (!vector && grounded && (Rg > 0 || Lg > 0)) {
+    if (Rg > 0) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: reactor('g', Lg, earth) } });
+    else out.push({ id: `${c.id}_Lg`, type: 'inductor', params: { L: String(Lg), i0: '0', rpar: String(Lg / SERIES_TAU) }, ports: { p: fx, n: earth } });
+  }
   return out;
 }
 /** The flat model with every `fault` (its parameters already evaluated in `resolved`, as in compileModel) replaced by its switches, SCRs, resistors and command blocks (faultBank). */

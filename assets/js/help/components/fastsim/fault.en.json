@@ -67,6 +67,14 @@
         "text": "Ground resistance (Ω), between the fault node and pin n in the grounded types. With 0, the fault node is pin n itself.",
         "example": "0.01"
       },
+      "Lf": {
+        "text": "Fault inductance per phase (H), in series with Rf; ≥ 0. For a reactance X in Ω at frequency f, use X/(2πf). With 0 the fault is purely resistive.",
+        "example": "0"
+      },
+      "Lg": {
+        "text": "Inductance of the common return (H), in series with Rg; ≥ 0. It acts in the grounded types and with the vector command.",
+        "example": "0"
+      },
       "t_on": {
         "text": "Instant the fault is applied (s).",
         "example": "0.1"
