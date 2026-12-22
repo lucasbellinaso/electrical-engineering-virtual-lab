@@ -28,6 +28,13 @@ Núcleo puro em `assets/js/editor/bases.js`, sem DOM e sem motor numérico. Impl
 - **Validador EVLM:** `engine.checkBases` (`fastsim-engine.js`) sobre a netlist da primeira combinação de variantes: **E122** (erros) e **W208** (relação residual, razão indeterminada); mensagens pt-BR, en e es em `region-messages.js`. O W207 das portas fasoriais legadas segue como está.
 - **Limite desta etapa:** a origem das conversões de parâmetros de componentes em pu (valor, unidade e base de cada parâmetro) ainda não é guardada: B2 persiste as bases declaradas da região e as unidades de exibição. Isso exige uma gramática de parâmetro com unidade e fica para uma etapa própria. A interface é da B3.
 
+## Etapa B3: interface no FastSim
+- **Painel "Bases e zonas da região"** (`<details>` no topo da aba de componentes, `region-bases-panel.js`): aparece com uma Região SEP ativa e só calcula aberto. Edita **fases** (trifásico ou monofásico), **tensão-base inicial** (`V_base`, na unidade de tensão da região), **barra inicial**, **bases manuais** e **decisões de zona** (barra por pino + tensão de linha), e mostra a tabela de zonas com **Vb, Zb, Ib** e a origem (barra inicial, base manual, relação nominal ou decisão), mais os erros e avisos em texto (E122/W208 com a mesma mensagem do validador).
+- **Cada edição é uma operação desfazível** do documento (`setParam`), então Ctrl+Z, o texto EVLM e o JSON seguem iguais. O painel usa a rede do editor (`toNetlist`) e `analyzeRegionBases`, por isso o resultado coincide com o do validador (`region-bases-model.js`, sem DOM).
+- **Canvas:** o cabeçalho da região mostra a tensão-base inicial e a marca `1φ` quando monofásica; regiões sem esses dados mantêm o cabeçalho de antes.
+- Textos em pt-BR, en e es (`experiments/fast-sim/locales.json`). Verificação: `tests/sep-bases-interface.test.mjs` e `scripts/check-sep-bases-browser.mjs` (CI).
+- **Fora desta etapa:** rótulos de Vb sobre cada barra no desenho e a origem das conversões de parâmetros em pu (ver B2).
+
 ## Verificação
 `tests/sep-bases-persistence.test.mjs` (B2): ida e volta JSON e EVLM, omissão dos padrões, alimentador 230/69/13,8 kV, Y×Δ, paralelo incompatível, base manual com residual e decisão, pinos desconhecidos, E122/W208 em três idiomas e arquivos legados inalterados.
 `tests/sep-bases-core.test.mjs`: tabela da proposta (100 MVA; 230, 69 e 13,8 kV: 251,02 A e 529 Ω; 836,74 A e 47,61 Ω; 4.183,70 A e 1,9044 Ω), equivalência SI/pu, mudança de base física e por reinterpretação, impedância de placa, Δ/Y, tap, terciário, base manual, malha inconsistente (independente da ordem de entrada) e entradas inválidas. Os valores numéricos foram conferidos de forma independente por outro cálculo (Python).

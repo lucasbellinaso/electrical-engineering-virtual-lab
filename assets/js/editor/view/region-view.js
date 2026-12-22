@@ -16,7 +16,9 @@ export function formatSbase(va) {
 /** Resumo do cabeçalho: modo · representação · frequência · potência-base, no idioma. */
 export function regionSummary(region, lang = 'pt-BR') {
   const T = REGION_TERMS[lang] ?? REGION_TERMS['pt-BR'];
-  return [T.mode[region.mode], T.representation[region.representation], `${Number(region.fNom.toPrecision(4))} Hz`, formatSbase(region.Sbase)].join(' · ');
+  // bases (Etapa B): a tensão-base inicial e, se monofásica, a marca 1φ; regiões sem elas mantêm o resumo de antes
+  const bases = [region.Vbase ? `${Number((region.Vbase / 1e3).toPrecision(5))} kV` : '', region.base?.phases === 'single' ? '1φ' : ''].filter(Boolean);
+  return [T.mode[region.mode], T.representation[region.representation], `${Number(region.fNom.toPrecision(4))} Hz`, formatSbase(region.Sbase), ...bases].join(' · ');
 }
 
 export function renderSepRegion(group, component, doc = group.ownerDocument) {

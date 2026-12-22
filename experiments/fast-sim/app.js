@@ -8,7 +8,7 @@ import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/
 // EEVL FastSim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createDocument, fromJSON, emptyState, componentPorts, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
+import {createDocument, fromJSON, emptyState, componentPorts, descriptorPorts, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
 import {whenActive} from '../../assets/js/fastsim/param-when.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {parseBundleDomain} from '../../assets/js/editor/conductors.js?v=1.1.183';
@@ -58,7 +58,9 @@ import {fastSimOrigin} from '../../assets/js/fastsim/signal-origin.js?v=1.1.183'
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
-import {flattenModel} from '../../assets/js/fastsim/model.js';
+import {flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
+import {basesReport} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
+import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
 import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
@@ -294,7 +296,25 @@ function refreshSepContext() {
 }
 let sepKey = '';
 /** Só reconstrói a biblioteca quando muda o contexto: a região ativa ou a análise dela. */
-function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.analysis}|${r.mode}` : ''; if (key !== sepKey) { sepKey = key; refreshSepContext(); } }
+function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.analysis}|${r.mode}` : ''; if (key !== sepKey) { sepKey = key; refreshSepContext(); } syncSepBases(); }
+let basesSig = null;
+/** Painel de bases e zonas da região ativa: só aparece com uma região ativa e só calcula aberto; reconstrói quando o documento ou o idioma mudam. */
+function syncSepBases(force = false) {
+  const box = $('#sep-bases'), r = activeRegionObj();
+  if (!box) return;
+  box.hidden = !r;
+  if (!r) { basesSig = null; return; }
+  if (!box.open) { basesSig = null; return; }
+  if (!force && basesSig && basesSig.state === doc.state && basesSig.lang === lang && basesSig.id === r.id) return;
+  basesSig = {state: doc.state, lang, id: r.id};
+  let report = null;
+  try {
+    report = basesReport(r, toNetlist({diagram: doc.toJSON()}, registry), {lang, isElectrical: (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); }});
+  } catch (e) { console.warn('bases', e); }
+  const body = $('#sep-bases-body'), focused = document.activeElement?.id;
+  renderBasesPanel(body, {region: r, report, tr, setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
+  if (focused) body.querySelector(`#${CSS.escape(focused)}`)?.focus();
+}
 const sepContextText = () => { const r = activeRegionObj(); return r ? tr('sep.context.region').replace('{id}', r.id) : tr('sep.context.none'); };
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
@@ -1829,6 +1849,7 @@ async function boot() {
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
   stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe(invalidateSimulationResults);
   stack.subscribe(() => subPanel.renderExternal()); stack.subscribe(() => syncSepContext());
+  $('#sep-bases').addEventListener('toggle', () => syncSepBases(true));
   $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x.startsWith('c:')); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } });
   view.svg.addEventListener('eev-tool', syncPropbar);
   view.svg.addEventListener('dblclick', () => {
@@ -1837,7 +1858,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));

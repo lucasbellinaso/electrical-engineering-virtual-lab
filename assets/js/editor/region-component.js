@@ -29,7 +29,7 @@ export const SEP_REGION_PARAMS = Object.freeze({
   collapsed: {type: 'boolean', default: false},
   members: {type: 'string', default: '[]', hidden: true, validate: jsonList},   // ids dos componentes da região (JSON); associação explícita
   extra: {type: 'string', default: '', hidden: true, validate: jsonObj},        // dados exclusivos de outros modos (JSON)
-  // bases (Etapa B2): cada barra é nomeada por um pino `Comp.pino`; edição pela interface na B3, por ora só texto e arquivo
+  // bases (Etapa B2): cada barra é nomeada por um pino `Comp.pino`; editados pelo painel "Bases e zonas" do FastSim (B3), pelo texto EVLM e pelo arquivo
   phases: {type: 'enum', options: BASE_PHASES, default: BASE_DEFAULTS.phases, hidden: true},                 // trifásico (potência total, tensão de linha) ou monofásico
   anchor: {type: 'string', default: BASE_DEFAULTS.anchor, hidden: true},                                      // pino da barra inicial; a tensão dela é `V_base`
   bases: {type: 'string', default: '[]', hidden: true, validate: jsonList},                                   // bases manuais: JSON ['Comp.pino=Vb', ...]

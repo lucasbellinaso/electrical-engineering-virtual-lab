@@ -2,7 +2,7 @@
 
 Estado: **plano (rascunho para revisão do autor). Nada aqui está implementado.** Este documento planeja bibliotecas de componentes que o usuário
 inclui por arquivo ou por link, bibliotecas do próprio EEVL que não são carregadas por padrão, e bibliotecas criadas pelo usuário, que aparecem
-na paleta como uma categoria. O **formato-envelope e o carregador são compartilhados** entre o FastSim (`experiments/fast-sim/`) e o EEVL Spice
+na paleta como uma categoria. O **formato de arquivo (`.evlib`) e o carregador são compartilhados** entre o FastSim (`experiments/fast-sim/`) e o EEVL Spice
 (`experiments/circuit-editor/`); o **modelo de cada componente é separado por simulador**: blocos e submodelos no FastSim, `.subckt` e `.model`
 no estilo Spice no EEVL Spice. É um plano à parte do [plano de melhorias do FastSim](FASTSIM-PLANO-MELHORIAS.md) (6 itens) para não disputar o
 mesmo arquivo; se o autor preferir, vira o Item 7 dele sem mudar o conteúdo.
@@ -26,7 +26,7 @@ Contratos vigentes (não duplicados aqui): [FAST-SIM.md](FAST-SIM.md) (formato d
    paleta mostra só o que importa ao usuário.
 3. **Biblioteca própria**: o usuário cria componentes (com seu domínio físico: elétrico, mecânico, térmico ou de sinal), agrupa-os numa
    biblioteca, e ela aparece como uma **categoria na paleta**.
-4. **Um só mecanismo para os dois simuladores.** Formato-envelope, carregador, armazenamento, gerenciador e regras de segurança são os mesmos no
+4. **Um só mecanismo para os dois simuladores.** Formato de arquivo, carregador, armazenamento, gerenciador e regras de segurança são os mesmos no
    FastSim e no EEVL Spice. Cada componente traz o **modelo de cada simulador separado** (no Spice, modelado no estilo Spice); um componente
    pode ter um modelo só ou os dois.
 
@@ -57,6 +57,16 @@ Revisão da PR pelo autor (21/12/2026), incorporada ao plano:
    e parâmetros configuráveis, e documentação e ajuda (seção 13.1). É recurso fundamental para colaboradores desenvolverem bibliotecas completas.
 9. **Primeira biblioteca oficial, de demonstração:** «Conversores Estáticos» (Buck, Boost, Buck-Boost, ponte completa e inversor trifásico), com
    componentes compostos, **sem retirar nenhum componente da instalação padrão** (seção 4.5).
+
+Formato do arquivo, decidido pelo autor em 21/12/2026 (substitui o envelope JSON da primeira redação):
+
+10. **Formato próprio `.evlib`, em texto** (não JSON nem ZIP), com vários modelos EVLM dentro. A biblioteca serve para armazenar os modelos que a pessoa criou.
+11. **Só os modelos do primeiro nível são componentes** e aparecem na paleta. Um modelo dentro de outro é peça auxiliar e não aparece.
+12. **A paleta copia para o circuito só o modelo do componente colocado** (com o que está dentro dele), nunca a biblioteca inteira.
+13. **Sem bloco de exemplo** (`example`) na biblioteca.
+14. **A biblioteca serve somente para colocar componentes na paleta.** O circuito não a referencia: usa a cópia do componente.
+15. **Funciona como uma *playlist*.** O usuário cria componentes no FastSim (modelos com portas e entradas) e os coloca na biblioteca personalizada que quiser.
+    É o uso principal, e por isso entra já na PR 2.
 
 Todo o resto abaixo é *Proposta* ou *Questão aberta* (seção 16).
 
@@ -101,15 +111,11 @@ de **dados** (viáveis já, reutilizando submodelos) e **tipos nativos opcionais
 
 ### 4.1 O que é uma biblioteca (Proposta)
 
-Um arquivo JSON versionado, **só dados**, que agrupa:
+Um arquivo de texto `.evlib` (Decisão 10, seção 5), **só dados**, com os metadados da biblioteca e um bloco `model … end` por componente. Peças auxiliares
+ficam dentro do modelo que as usa (Decisão 11), de modo que cada componente é autossuficiente. Predefinições de parâmetros (folhas de dados, cartões
+`.model`) e textos de ajuda no arquivo ficam para depois da primeira versão.
 
-- **componentes**: cada um tem metadados de paleta comuns (rótulo, palavras de busca, descrição, ajuda) e **um modelo por simulador**:
-  `models.fastsim` (um submodelo no formato existente `eevl-fastsim-model`) e/ou `models.spice` (um `.subckt` ou `.model` em texto Spice, seção 5.2);
-- **conjuntos de parâmetros** (predefinições): no FastSim, o mesmo conceito de `eevl-fastsim-component`, agrupado (por exemplo, folhas de dados de
-  IGBTs); no Spice, cartões `.model` com nome (diodo, BJT, MOSFET), que o «Buscar na pasta» já sabe aplicar;
-- opcionalmente, **textos de ajuda** de cada componente (seção 11.3).
-
-Biblioteca não contém JavaScript, HTML, SVG nem binários. Os scripts dos componentes do FastSim (`init`, `functions`) são texto do EEVL Scripts e só
+Biblioteca não contém JavaScript, HTML nem SVG. Os scripts dos componentes do FastSim (`init`, `functions`) são texto do EEVL Scripts e só
 rodam pelo caminho já seguro (seção 8.3); o texto Spice só passa pelo analisador do EEVL Spice (`netlist-expand.js` e o leitor de netlist).
 
 **Modelos separados por simulador, identidade compartilhada.** Um componente da biblioteca tem um `id` conceitual, rótulo e símbolo comuns
@@ -121,7 +127,7 @@ a interface diz quando o outro simulador não tem (por exemplo, «sem modelo Spi
 
 | Origem | Onde está | Quando carrega | Identidade |
 |---|---|---|---|
-| **Do EEVL (opcional)** | `assets/libraries/<id>/library.json`, listada em `assets/libraries/index.json` (pasta compartilhada, **a decidir**, Questão 14) | só depois de o usuário **instalar**; nunca por padrão | prefixo reservado `eevl.` |
+| **Do EEVL (opcional)** | `assets/libraries/<id>.evlib`, listada em `assets/libraries/index.json` (pasta compartilhada, **a decidir**, Questão 14) | só depois de o usuário **instalar**; nunca por padrão | prefixo reservado `eevl.` |
 | **De arquivo** | escolhido no computador (seletor de arquivo ou arrastar) | ao instalar; copia para o armazenamento local | `autor.nome` declarado no arquivo |
 | **De link** | URL https escolhida pelo usuário | ao instalar; copia para o armazenamento local e guarda a origem | idem, mais a URL e o *hash* |
 | **Do usuário** | criada no próprio aplicativo | desde a criação; fica no armazenamento local | `user.<apelido>` |
@@ -139,7 +145,7 @@ elétrico (nós e correntes); os pinos de `models.spice` não têm domínio, só
 
 ### 4.4 Duas camadas de «não carregar por padrão» (Proposta)
 
-- **Camada A, dados (viável já).** Componentes compostos e predefinições vivem em arquivos JSON separados; a paleta só mostra, e o registro só
+- **Camada A, dados (viável já).** Componentes compostos vivem em arquivos `.evlib` separados; a paleta só mostra, e o registro só
   conhece, os das bibliotecas instaladas. Ganho: paleta menor, menos miniaturas desenhadas na abertura, ajuda e textos fora de
   `locales.json`. **Não** reduz o JavaScript do motor.
 - **Camada B, tipos nativos opcionais (só depois de medir).** Tirar do pacote padrão tipos que o motor implementa em código (por exemplo, um
@@ -149,7 +155,7 @@ elétrico (nós e correntes); os pinos de `models.spice` não têm domínio, só
 
 ### 4.5 Primeira biblioteca oficial: «Conversores Estáticos» (Decisão 9)
 
-Serve para validar toda a infraestrutura (envelope, instalação sob demanda, paleta, cópia para o documento, procedência, ajuda e três idiomas) **antes** de
+Serve para validar toda a infraestrutura (arquivo, instalação sob demanda, paleta, cópia para o documento, procedência, ajuda e três idiomas) **antes** de
 expandi-la. Regras:
 
 - Id `eevl.conversores-estaticos`, opcional (nunca carregada por padrão), com título e descrição em pt-BR, en e es. **Nada sai da instalação padrão**: um
@@ -167,68 +173,61 @@ expandi-la. Regras:
   Fórmulas e referências bibliográficas só entram **depois de verificadas na fonte**; nenhum valor é afirmado antes.
 - **Procedência:** autoria, instituição, licença e referências preenchidas (seção 12.5), pois a biblioteca é também o exemplo de como preencher.
 
-## 5. Formato da biblioteca (`eevl-component-library`, versão 1) (Proposta)
+## 5. Formato da biblioteca (`.evlib`, versão 1) (Decisões 10 a 15; detalhes propostos)
 
-### 5.1 Envelope comum
+### 5.1 Arquivo
 
-```json
-{
-  "format": "eevl-component-library",
-  "version": 1,
-  "id": "joana.conversores",
-  "libraryVersion": "1.2.0",
-  "title": {"pt-BR": "Conversores prontos", "en": "Ready-made converters", "es": "Convertidores listos"},
-  "description": {"pt-BR": "…", "en": "…", "es": "…"},
-  "authors": [{"name": "Joana Silva", "institution": "Universidade Exemplo", "orcid": "0000-0000-0000-0000"}],
-  "license": "CC-BY-4.0",
-  "references": [{"text": "SILVA, J. Conversores estáticos. Editora, 2020.", "doi": "10.0000/exemplo"}],
-  "homepage": "https://exemplo.org/conversores",
-  "simulators": ["fastsim", "spice"],
-  "domains": ["electrical", "signal"],
-  "components": {
-    "buck": {
-      "label": {"pt-BR": "Buck síncrono", "en": "Synchronous buck", "es": "Buck síncrono"},
-      "description": {"en": "…"},
-      "keywords": ["buck", "step-down", "abaixador"],
-      "help": {"en": {"summary": "…"}},
-      "models": {
-        "fastsim": {"requires": {"blocks": ["resistor", "switch", "diode"]}, "model": {"format": "eevl-fastsim-model", "version": 1, "…": "submodelo completo, FAST-SIM.md seção 3"}},
-        "spice":   {"kind": "subckt", "name": "BUCK_SYNC", "pins": [{"name": "vin", "side": "l", "role": "supply"}, {"name": "vout", "side": "r", "role": "out"}, {"name": "gnd", "side": "b", "role": "ground"}],
-                    "text": ".subckt BUCK_SYNC vin vout gnd PARAMS: L=10u C=100u\n…\n.ends"}
-      }
-    }
-  },
-  "presets": [
-    {"simulator": "fastsim", "kind": "igbt", "name": "FF300R12", "params": {"Vce0": 0.9, "rce": "4e-3"}},
-    {"simulator": "spice", "kind": "model", "type": "NPN", "name": "Q2N2222", "text": ".model Q2N2222 NPN (Is=14.34f Bf=255)"}
-  ]
-}
+```
+evlib 1
+library conversores
+  title = text(pt_BR='Conversores prontos', en='Ready-made converters', es='Convertidores listos')
+  id = 'joana.conversores'
+  version = '1.2.0'
+  authors = ['Joana Silva']
+  license = 'CC-BY-4.0'
+
+  model buck                       % primeiro nível: componente da paleta
+    title = text(pt_BR='Buck síncrono', en='Synchronous buck')
+    ports ... end
+    parameters ... end
+    netlist
+      X1 = celula(...)
+    end
+    model celula ... end           % dentro de outro modelo: peça auxiliar, fora da paleta
+  end
+
+  model boost ... end
+end
 ```
 
-Regras do envelope (valem para os dois simuladores; o validador comum cuida delas, os adaptadores cuidam de `models.*`):
+- `.evlm` se abre e simula; `.evlib` se instala na paleta. Cada `model` tem a sintaxe do `.evlm` ([evlm/README.md](evlm/README.md)) e é lido pelo mesmo leitor;
+  são novos o cabeçalho `evlib 1`, o bloco `library … end`, os metadados e vários `model` lado a lado (hoje o segundo dá E113).
+- A ordem dos modelos no arquivo é a ordem na paleta. Um modelo de primeiro nível **não usa** outro de primeiro nível: a peça comum a dois componentes é
+  repetida dentro de cada um, o que mantém a cópia (Decisão 12) completa sem buscar dependências.
+- `simulation`, `analysis` e `checks` não valem na biblioteca. Um modelo `.evlm` salvo na biblioteca perde essas linhas, com aviso.
+- `id` é `autor.nome` (`^[a-z0-9]+(\.[a-z0-9_-]+)+$`, até 64 caracteres); o prefixo `eevl.` é reservado às bibliotecas do EEVL e **verificado pela origem**,
+  nunca pela declaração do arquivo. `version` é semver (seção 6).
+- **Metadados na biblioteca do usuário:** só o nome é pedido; `id` e `version` são preenchidos pelo aplicativo. Bibliotecas do EEVL exigem `title` nos três
+  idiomas, autor e licença. Nas de terceiros, a falta de autor ou licença gera aviso. Instituição, ORCID, referências e DOI (Decisão 7): sintaxe a definir na PR 1.
+  São campos **declarados**: o EEVL não os confirma.
+- Nome de componente: `^[A-Za-z][A-Za-z0-9_]{0,47}$`, sem `__`. Sem `title`, a paleta mostra o nome.
+- **Limites** (validados antes de instalar): arquivo até 2 MiB e até 200 componentes; rótulos até 80 caracteres, descrições até 2 000.
+- ***Hash* por componente:** `sha256` da forma normalizada do bloco `model`, com o que está dentro dele; mudar o `boost` não marca o `buck` como alterado.
+  O *hash* do **arquivo** é outro valor, usado só para fixar um link (seção 6).
+- **Erros** dizem arquivo, linha e motivo, como no `.evlm`.
+- **Sem referência a partir do circuito (Decisão 14):** um `.evlm` não aponta para um `.evlib`. O `library('arquivo.evlm')` das etapas 14 e 15 de
+  [evlm/PLANO.md](evlm/PLANO.md) é outro recurso, entre modelos, e não faz parte deste plano.
 
-- `format`/`version` identificam o esquema; `libraryVersion` é a versão da biblioteca (semver, seção 6). `id` é `autor.nome`
-  (`^[a-z0-9]+(\.[a-z0-9_-]+)+$`, até 64 caracteres); o prefixo `eevl.` é reservado às bibliotecas do EEVL e **verificado pela origem**
-  (só vale se o arquivo veio do índice do site), nunca pela declaração do arquivo.
-- `simulators` lista para quais simuladores há ao menos um modelo (conferido: não pode declarar um sem modelo, nem ter modelo não declarado).
-  Simulador desconhecido na versão atual é **ignorado com aviso**, não erro (uma biblioteca com modelo para um simulador futuro continua útil nos atuais).
-- **Textos localizados** são `{pt-BR, en, es}`. `en` é obrigatório; falta de outro idioma cai em `en` e depois no nome da chave (a mesma
-  regra de `localized()` e de `tr()`; [I18N.md](I18N.md)). Bibliotecas **do EEVL** exigem os três idiomas revisados, com teste de paridade.
-- Chave de componente: `^[A-Za-z][A-Za-z0-9_]{0,47}$` **e sem `__`** (começa por letra, só letras, dígitos e `_`: é o mesmo alfabeto de `KEY_RE` de
-  `assets/js/fastsim/submodel.js`, `/^[A-Za-z][A-Za-z0-9_]*$/`); cada componente tem **pelo menos um** modelo. Um componente pode repetir `authors`, `license`
-  e `references` próprios; sem eles herda os da biblioteca.
-- **Procedência** (`authors` com `name`, `institution` e `orcid` opcionais; `license` como identificador SPDX ou `"proprietary"`; `references` com `text` e
-  `doi` opcionais): **obrigatória** `license` e ao menos um autor nas bibliotecas do EEVL, **recomendada** nas demais (aviso na confirmação se faltar).
-  Esses campos são **declarados pela biblioteca**: o EEVL não os valida como verdadeiros (só o *hash* é verificado) e a interface os rotula assim.
-- **Limites** (validados no carregamento): arquivo até 2 MiB; até 200 componentes e 200 predefinições; textos de rótulo até 80 caracteres e de
-  descrição até 2 000. Chaves `__proto__`, `constructor` e `prototype` são recusadas em qualquer nível. Limites de cada modelo estão em 5.2 e 5.3.
-- **Forma canônica e *hash*.** `sha256` do JSON canônico (chaves ordenadas, UTF-8, sem espaços) identifica o conteúdo. Serve para fixar versão
-  (seção 6), detectar alteração e saber se dois arquivos são iguais.
-- **Erros** listam caminho e motivo (`components.buck.models.spice.text: linha 3 …`).
+**Leitura deste documento:** `models.fastsim` é o bloco `model` do componente; `models.spice` é o código Spice que o acompanhará, cuja sintaxe no `.evlib` está
+em aberto (Questão 22).
+
+**Pré-requisito verificado no motor** (`main` `74ef6c4`, em Node, com resistores): dois modelos que têm, cada um, uma peça auxiliar **de mesmo nome** (`celula`)
+são hoje simulados com uma só das duas, **sem erro nem aviso**. Com 10 Ω em um e 40 Ω no outro, em série em 10 V, a corrente deu 0,5 A em vez de 0,2 A; o
+mesmo ocorre por `component('lib.evlm#buck')`. O nome da peça auxiliar precisa valer só dentro do modelo que a contém. A correção vem antes das bibliotecas (PR A).
 
 ### 5.2 Modelo do FastSim (`models.fastsim`)
 
-Um submodelo no formato vigente, **sem formato novo** para o conteúdo: abrir, simular e achatar usam `flattenModel` sem mudança. O adaptador valida
+Um `model` na sintaxe vigente do `.evlm`, **sem formato novo** para o conteúdo: abrir, simular e achatar usam `flattenModel` sem mudança. O adaptador valida
 com `validateModel`, confere `requires.blocks` contra os tipos conhecidos (tipo desconhecido **bloqueia a instalação desse componente**, por exemplo,
 biblioteca feita para uma versão mais nova) e limita a profundidade de submodelos aninhados a 8. Predefinições `simulator: "fastsim"` usam o validador
 de `eevl-fastsim-component`.
@@ -252,9 +251,9 @@ O modelo é **texto Spice** no dialeto que o EEVL Spice já lê ([SPICE-DIALECTS
 
 ## 6. Versionamento (Proposta)
 
-- **Esquema (`version`).** Inteiro; mudança incompatível sobe o número, e o EEVL recusa versões maiores que a conhecida com mensagem clara. Campos
+- **Esquema (`evlib 1`).** Inteiro; mudança incompatível sobe o número, e o EEVL recusa versões maiores que a conhecida com mensagem clara. Campos
   novos opcionais não sobem o número (chaves desconhecidas são ignoradas **com aviso**, nunca copiadas para o modelo).
-- **Biblioteca (`libraryVersion`, semver).** Patch = correção sem mudar interface; minor = componentes novos ou parâmetros novos com padrão; major =
+- **Biblioteca (`version`, semver; `libraryVersion` na cópia local).** Patch = correção sem mudar interface; minor = componentes novos ou parâmetros novos com padrão; major =
   portas ou parâmetros removidos/renomeados, ou semântica alterada. O validador compara a interface de cada componente com a versão instalada e
   **avisa** quando uma atualização marcada como minor/patch alterou portas (erro do autor da biblioteca).
 - **Atualização.** Nunca automática e nunca silenciosa. O diálogo mostra a diferença (componentes novos, removidos, interface alterada) e pede
@@ -271,7 +270,7 @@ de interface compartilhado** (`assets/js/ui/`), que recebe do aplicativo o simul
 e marca as que não têm modelo para o simulador aberto (esmaecidas, com o motivo em texto):
 
 1. **Instaladas**: lista com título, versão, origem (EEVL, arquivo, link, minha), domínios, número de componentes, selo «contém scripts»,
-   chave **ativa** (a paleta mostra a categoria ou não, sem desinstalar), **Atualizar**, **Remover** e **Exportar** (baixa o JSON).
+   chave **ativa** (a paleta mostra a categoria ou não, sem desinstalar), **Atualizar**, **Remover** e **Exportar** (baixa o `.evlib`).
 2. **Disponíveis do EEVL**: o `index.json` das bibliotecas do site (id, título nos 3 idiomas, tamanho, domínios, descrição curta). Nada além desse índice
    é baixado até o usuário pedir **Instalar**.
 3. **Adicionar**: escolher arquivo ou arrastar; ou colar um link https. Em ambos, antes de instalar o diálogo mostra o **resumo** (id, versão,
@@ -304,7 +303,7 @@ revisada (Questão 2).
 
 ### 8.3 Conteúdo e execução
 
-- **Validação antes de tudo:** `JSON.parse` com limite de tamanho prévio, validação estrutural por esquema, chaves proibidas (5), listas
+- **Validação antes de tudo:** limite de tamanho prévio, leitura pelo analisador do `.evlm` (nada é executado), nomes proibidos (`__proto__`, `constructor`, `prototype`), listas
   fechadas de tipos nativos; nada é mesclado ao modelo antes de passar.
 - **Apresentação:** nome, descrição e rótulos só entram na interface por `textContent`; nunca `innerHTML`. A miniatura de cada componente é
   **gerada** pelo desenhista de símbolos do próprio editor (como o `previewSvg` de hoje); **SVG vindo da biblioteca não é aceito** na versão 1.
@@ -404,7 +403,7 @@ descritor já fornece. O teste `tests/component-help.test.mjs` continua cobrindo
 ### 11.4 i18n (pt-BR, en, es)
 
 - Textos da **interface do gerenciador** vão em `experiments/fast-sim/locales.json` (chaves novas `lib.*`) nos três idiomas, com o teste de paridade.
-- Textos **da biblioteca** (título, descrição, rótulos, ajuda) vivem no arquivo, `{pt-BR, en, es}`, `en` obrigatório, queda em `en`.
+- Textos **da biblioteca** (título, descrição, rótulos, ajuda) vivem no arquivo, em `text(pt_BR=…, en=…, es=…)`, com queda em `en`, depois no idioma que houver e por fim no nome.
 - Bibliotecas do EEVL só entram com os três idiomas revisados (regra de [I18N.md](I18N.md): declarar apenas idiomas realmente revisados);
   bibliotecas de terceiros podem ter só um.
 - Identificadores, unidades e LaTeX independem do idioma; números por `Intl`.
@@ -444,7 +443,7 @@ Colocar o componente copia o submodelo para `model.submodels`, e o arquivo salvo
   diz; um simulador externo as ignora como comentário). Sem a linha, o circuito é igual e perde só a procedência. **A verificar** o tratamento de linhas
   `@` desconhecidas na leitura (precisam ser preservadas e não rejeitadas).
 - Isso mantém a netlist **portátil** para exportação ([SPICE-DIALECTS.md](SPICE-DIALECTS.md)) e **não** depende de `.include` nem de pasta aberta.
-  Alternativa de referenciar sem copiar: Questão 15.
+  Referenciar sem copiar foi descartado (Decisões 12 e 14).
 - Circuitos e exemplos existentes não mudam; teste de regressão: analisar todos os exemplos antes e depois com o mesmo resultado.
 
 - **Coexistência no Spice (12.4).** Se a netlist já tem um `.subckt` de **mesmo nome** com texto diferente, o novo é inserido com nome único (`<nome>_<h8>`,
@@ -477,12 +476,13 @@ válidas em `KEY_RE`; simulação do modelo com v1+v2 igual à de dois modelos s
 
 ### 12.5 Procedência, citação e `.evlm` (Decisão 7)
 
-**O que se preserva** (copiado do envelope, seção 5.1, para dentro do documento no momento da colocação): autor(es) e instituição (e ORCID quando houver),
+**O que se preserva** (copiado do arquivo, seção 5.1, para dentro do documento no momento da colocação): autor(es) e instituição (e ORCID quando houver),
 `library` e `libraryVersion`, `component`, `sha256` do conteúdo de origem, `license`, `references` com DOI, `homepage`/`source` (arquivo, link ou EEVL) e a data
 de instalação. Em `submodels.<chave>.origin` no JSON; em `* @lib` no Spice (campos longos em linhas de continuação do mesmo comentário, **a verificar** o
 limite de linha).
 
-**No `.evlm`.** Proposta de sintaxe, no estilo do texto atual (`title = text(…)`, `x = param(…)`; [FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) seção 2): dentro do
+**No `.evlm`.** A forma `provenance = library(...)` abaixo **não serve como está**: `library(...)` já é a referência a arquivo da linguagem. Recomendação: bloco próprio
+`provenance … end` com os mesmos campos (Questão 6). Redação original, no que vale para campos e requisitos: proposta de sintaxe, no estilo do texto atual (`title = text(…)`, `x = param(…)`; [FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) seção 2): dentro do
 bloco `model … end` da cópia, uma atribuição `provenance = library(...)` com os campos acima (`id`, `version`, `component`, `sha256`, `license`, `authors`,
 `institution`, `doi`, `references`, `source`, `modified`); no modelo raiz, `libraries = list(…)` com as bibliotecas de origem. Requisitos: (a) toda a
 procedência sobrevive à ida e volta modelo → texto → modelo, **sem perda e sem reordenação que mude o *hash***; (b) texto e JSON são equivalentes para
@@ -518,13 +518,15 @@ só pela página de ajuda); (vi) o editor é a ferramenta para os colaboradores 
 **FastSim** (submodelos):
 
 1. O usuário cria o componente como hoje (aba Modelo › Submodelos, «criar a partir da seleção», portas com domínio, parâmetros, símbolo externo).
-2. **Salvar na minha biblioteca**: escolhe a biblioteca `user.<apelido>` (cria na primeira vez), rótulo nos idiomas que quiser, palavras de busca e
-   descrição. O submodelo é copiado para a biblioteca local (IndexedDB). A categoria aparece na paleta na hora, com o título escolhido.
+2. **Adicionar à biblioteca…** (Decisão 15), no menu do componente e na lista de submodelos: mostra as bibliotecas do usuário e **Nova biblioteca…**, que só
+   pede o nome. O modelo é copiado para a biblioteca local (IndexedDB) e aparece na paleta na hora. O usuário pode ter várias bibliotecas, e o mesmo
+   componente pode estar em mais de uma; cada uma guarda a sua cópia (Proposta). Na biblioteca dá para renomear, reordenar, remover e copiar ou mover para outra.
+   Título em outros idiomas, palavras de busca e descrição são opcionais. Nome repetido na mesma biblioteca pergunta: substituir ou guardar com outro nome.
 3. **Domínio físico:** o sistema lê as portas e mostra os domínios usados (informativo); o usuário não digita domínio à mão, para não divergir do
    que o motor aceita.
 4. **Editar:** duplo clique em um item da categoria abre o submodelo da biblioteca no editor de submodelos; ao voltar, a biblioteca é atualizada
    (patch automático de `libraryVersion` com diferença de interface mostrada, como na seção 6). Modelos que já usam a versão antiga não mudam.
-5. **Exportar:** baixa o JSON da biblioteca (`eevl-component-library`) para compartilhar por arquivo ou hospedar num link. Importação é o mesmo caminho
+5. **Exportar:** baixa o `.evlib` da biblioteca para compartilhar por arquivo ou hospedar num link. Importação é o mesmo caminho
    da seção 7.
 6. **Do modelo para a biblioteca em lote:** «Exportar submodelos do modelo como biblioteca» agrupa todos os submodelos do modelo aberto.
 
@@ -545,7 +547,7 @@ biblioteca se ela não tiver sido exportada.
 ### 14.1 Onde fica o código (Proposta, segue [AGENTS.md](../AGENTS.md))
 
 - **Compartilhado e agnóstico de simulador** (já com **dois consumidores**, então não é generalização prematura): `assets/js/component-library/` — esquema do
-  envelope e validação genérica (limites, chaves proibidas, forma canônica, *hash*, comparação de versões), armazenamento IndexedDB, busca segura por URL com
+  arquivo e validação genérica (limites, nomes proibidos, forma normalizada, *hash*, comparação de versões), armazenamento IndexedDB, busca segura por URL com
   os limites da seção 8.4, regras de conflito de `id`/*hash* e o contrato de **adaptador de simulador** (`validateModel(models[sim])`, `describe`, `place`,
   `interfaceOf` para o aviso de versão). Não conhece blocos nem `.subckt`. Interface comum do gerenciador em `assets/js/ui/` (diálogo, abas, resumo de
   confirmação), recebendo textos e adaptador do aplicativo, no padrão de `createPaletteCategories`.
@@ -567,16 +569,18 @@ biblioteca se ela não tiver sido exportada.
   recusa erro bloqueante; ida e volta editar → exportar → importar sem perda.
 - **Biblioteca «Conversores Estáticos» (Decisão 9):** paleta e tipos padrão idênticos sem a biblioteca; casos analíticos dos cinco componentes; peça a peça
   igual ao componente; três idiomas; ajuda.
-- **Envelope e adaptadores:** biblioteca só com `models.fastsim`, só com `models.spice` e com os dois; simulador desconhecido ignorado com aviso;
-  `simulators` incoerente com os modelos; componente sem modelo; o mesmo componente aparece só no aplicativo que tem modelo para ele; instalar num
+- **Arquivo e adaptadores:** componente só com modelo do FastSim, só com modelo Spice e com os dois;
+  componente sem modelo; o mesmo componente aparece só no aplicativo que tem modelo para ele; instalar num
   aplicativo e listar no outro; remover em um remove nos dois.
 - **Spice:** `.subckt` válido com pinos/lados/papéis; pinos incoerentes com a linha `.subckt`; `.include`, `.lib`, `.control`, `.end` e linhas `* @` recusados;
   `.model` de tipo fora da lista recusado; limites de tamanho e aninhamento; inserção copia o `.subckt` uma vez e é **uma** entrada de desfazer; conflito de nome
   com texto diferente pede decisão; circuito salvo abre **sem** a biblioteca e simula igual; linha `* @lib` preservada na ida e volta netlist ↔ diagrama e
   ignorada na exportação; regressão: todos os exemplos do Spice analisam igual (nós, elementos e resultado de ponto de operação) antes e depois.
-- **Esquema e limites:** biblioteca válida; `format`/`version` errados; `id` inválido ou `eevl.` de origem externa; tamanhos acima do limite;
-  profundidade e contagens; chaves `__proto__`/`constructor`/`prototype`; tipos nativos desconhecidos; JSON malformado; campos desconhecidos.
-- **Forma canônica e *hash*:** ordem de chaves e espaços não mudam o *hash*; um byte alterado muda.
+- **Peças auxiliares:** dois componentes com peça interna de mesmo nome e conteúdo diferente simulam cada um com a sua; a paleta
+  lista só o primeiro nível; colocar um componente não traz os outros da biblioteca; ida e volta do `.evlib` e do `.evlm` com modelos aninhados.
+- **Esquema e limites:** biblioteca válida; cabeçalho `evlib` ausente ou de versão maior; `id` inválido ou `eevl.` de origem externa; tamanhos acima do limite;
+  profundidade e contagens; chaves `__proto__`/`constructor`/`prototype`; tipos nativos desconhecidos; texto malformado; campos desconhecidos.
+- **Forma normalizada e *hash*:** espaços e comentários não mudam o *hash* do componente; um valor alterado muda; mudar um componente não altera o dos outros.
 - **Versionamento:** comparação semver; interface alterada em patch/minor gera aviso; versão de esquema maior é recusada.
 - **Segurança:** nome e descrição com `<img onerror>` e `<script>` aparecem como texto (DOM, sem `innerHTML`); SVG na biblioteca é rejeitado; URL
   `http:`, com credenciais, fora da lista, com redirecionamento para fora, resposta acima de 2 MiB e tempo esgotado são recusados com a mensagem
@@ -590,7 +594,7 @@ biblioteca se ela não tiver sido exportada.
 - **Simulação:** cada componente de biblioteca do EEVL tem teste de caso analítico ou de referência (conforme [VALIDATION.md](VALIDATION.md)); a
   biblioteca de terceiros não é validada pelo EEVL e a interface diz isso.
 - **i18n:** paridade de chaves e de `{placeholders}` de `lib.*` nos três idiomas; bibliotecas do EEVL com `pt-BR`, `en` e `es` completos.
-- **Ajuda:** biblioteca do EEVL com `help` nos três idiomas e exemplo que passa por `parseModelText`.
+- **Ajuda:** biblioteca do EEVL com ajuda nos três idiomas (PR 7).
 - **Navegador:** gerenciador em tela larga e celular (alvos de 44 px, foco visível, teclado), evidência visual conforme o padrão dos planos
   anteriores; `node scripts/check.mjs` e `npm test`.
 
@@ -600,17 +604,18 @@ Cada PR é independente do ponto de vista de merge, com testes, i18n e documenta
 
 | PR | Conteúdo | Depende de |
 |---|---|---|
+| A | **Correção no `.evlm`:** peça auxiliar vale só dentro do modelo que a contém (defeito descrito em 5.1); submodelos aninhados preservados ao salvar | — |
 | 0 | **Medição de base** (seção 10) nos dois aplicativos: script de carga/paleta e relatório com ambiente, mediana e p95 | — |
-| 1 | **Núcleo compartilhado** `assets/js/component-library/`: envelope, validação, forma canônica, *hash*, semver, limites, armazenamento IndexedDB, contrato de adaptador; testes; `API.md` | — |
-| 2 | **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
+| 1 | **Núcleo compartilhado** `assets/js/component-library/`: leitor e gravador do `.evlib`, validação, forma normalizada, *hash*, semver, limites, armazenamento IndexedDB, contrato de adaptador; testes; `API.md` | A |
+| 2 | **Biblioteca personalizada no FastSim:** «Adicionar à biblioteca…», criar, organizar e exportar `.evlib` (seção 13, itens 1 a 5). **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
 | 3 | **Adaptador EEVL Spice, instalação por arquivo:** validar `models.spice`, categoria na paleta, inserção de `.subckt`/`.model` copiado para a netlist com `* @lib` (procedência e nomes únicos), i18n; reutiliza o gerenciador da PR 2 | 1, 2 (gerenciador) |
-| 4 | **Biblioteca do usuário e editor de componente, partes 1 a 3** (modelo interno, símbolo e pinos, propriedades; seção 13.1): salvar/editar/exportar, no FastSim (submodelos) e no Spice (netlist); anexar o outro modelo ao mesmo componente | 2, 3 |
+| 4 | **Editor de componente, partes 1 a 3** (modelo interno, símbolo e pinos, propriedades; seção 13.1): salvar/editar/exportar, no FastSim (submodelos) e no Spice (netlist); anexar o outro modelo ao mesmo componente | 2, 3 |
 | 5 | **Instalação por link:** ajuste de CSP **nas duas páginas**, busca segura, *hash* fixado, confirmação com resumo; testes de segurança | 2 |
 | 6 | **Bibliotecas opcionais do EEVL:** índice, aba «Disponíveis», instalação sob demanda e cópia local, manifesto offline; **primeira biblioteca «Conversores Estáticos»** (seção 4.5; Buck, Boost, Buck-Boost, ponte completa e inversor trifásico) com três idiomas, ajuda e testes analíticos, sem retirar nada do padrão; modelos Spice só se validados | 2 (e 3 para os modelos Spice) |
 | 7 | **Parte 4 do editor (documentação e ajuda):** páginas de ajuda vindas do arquivo (seção 11.3), editor de documentação com pré-visualização e tutorial curto «Minha biblioteca» | 2, 4 |
 | 8 | **(Condicional) Tipos nativos opcionais** (camada B), plano próprio, só se a PR 0 mostrar ganho; regressão numérica bit a bit | 0, 6 |
 
-Ordem sugerida: 0 e 1 em paralelo; 2; depois 3 (ou 3 e 5 em paralelo); 4 e 6; 7; 8 só com decisão do autor. As PRs 2 e 3 compartilham o gerenciador, então a 3
+Ordem sugerida: A primeiro; 0 e 1 em paralelo; 2; depois 3 (ou 3 e 5 em paralelo); 4 e 6; 7; 8 só com decisão do autor. As PRs 2 e 3 compartilham o gerenciador, então a 3
 só começa depois que a interface da 2 estiver aprovada. Se o autor quiser o Spice antes do FastSim, basta trocar a ordem dos adaptadores: o núcleo e o
 gerenciador não dependem de nenhum dos dois.
 
@@ -630,7 +635,7 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
 5. **Instalar por `?lib=` ou ao abrir um modelo que cite uma biblioteca:** **Recomendado: nunca instalar sozinho**; o aplicativo apenas oferece
    «Instalar <título> (de <origem>)» num aviso.
 6. **Forma da procedência no `.evlm`** (a **preservação** já é decisão, seção 2): a sintaxe `provenance = library(…)` e `libraries = list(…)` da seção 12.5
-   serve, ou o autor prefere um bloco próprio (`provenance … end`)? **Recomendado: a atribuição `provenance = library(…)`**, por seguir o estilo do texto atual.
+   serve, ou um bloco próprio (`provenance … end`)? **Recomendado: o bloco próprio**, porque `library(…)` já significa referência a arquivo.
 7. **Atualizar a cópia de um modelo existente:** só por ação explícita no inspetor (e em lote por modelo)? **Recomendado: sim, nunca automático.**
 8. **Pedir armazenamento persistente** (`navigator.storage.persist()`) ao criar a primeira biblioteca do usuário? **Recomendado: sim, com explicação,
    uma vez.**
@@ -643,9 +648,7 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
 13. **Limites** (2 MiB, 200 componentes, profundidade 8; 64 KiB e 32 pinos por componente Spice): servem? **Recomendado: sim**, configuráveis em constantes testadas e revisáveis pela medição.
 14. **Pasta das bibliotecas do EEVL:** `assets/libraries/` (compartilhada, **recomendado**, já que servem aos dois aplicativos) ou uma pasta por
     aplicativo (duplica arquivos que tenham os dois modelos)?
-15. **Spice: copiar ou referenciar.** Copiar o `.subckt` para a netlist (**recomendado**: portátil, autossuficiente, igual ao que o usuário digitaria) ou
-    gravar `.include` apontando para a biblioteca (netlist menor, mas depende de arquivo virtual do navegador e quebra a exportação)? Se o autor quiser a
-    referência, só como opção avançada com o arquivo embutido na exportação.
+15. **Spice: copiar ou referenciar.** Resolvida pelas Decisões 12 e 14: copiar o `.subckt` para a netlist.
 16. **Dialeto Spice** das bibliotecas: aceitar só o subconjunto que o EEVL Spice lê hoje (**recomendado**), avisando as divergências do
     [SPICE-DIALECTS.md](SPICE-DIALECTS.md), ou permitir `dialect: ltspice | ngspice` no modelo e converter na instalação?
 17. **Componente com os dois modelos:** o mesmo símbolo e nome para FastSim e Spice, sem garantir equivalência numérica (**recomendado**, com o selo
@@ -657,3 +660,5 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
     plataforma e a autoria da biblioteca.
 20. **Obrigatoriedade de licença e autoria** em bibliotecas de terceiros (5.1): só aviso (**recomendado**) ou recusar a instalação sem elas?
 21. **Rótulo «modificada»** (12.4): bastar o *hash* divergente (**recomendado**) ou também guardar o diff da cópia?
+22. **Código Spice no `.evlib`:** como o `.subckt` acompanha o `model` (por exemplo, uma cerca ```` ```spice ```` dentro dele)? **Recomendado: decidir na PR 3**, sem
+    bloquear o FastSim.
