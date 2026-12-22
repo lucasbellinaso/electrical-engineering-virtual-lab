@@ -123,6 +123,7 @@ SEP_COMPAT   (interno)                 SEP_LIBRARY_LAYOUT   (visual)
 | Item | Decisão | Categoria final | Observação |
 | --- | --- | --- | --- |
 | `sep_region` | Manter | SEP | Exclusivo |
+| **Conversores** | Uma entrada com seletor de tipo no inspetor (seção 6.4) | SEP | Interface disponível dos dois lados da fronteira |
 | `bus` (barra) | Novo | SEP | Exclusivo; ver seção 6.3 |
 | `equivalent_grid` | Novo | SEP | Thévenin com Z1/Z0 e nível de curto-circuito |
 | `line` | Novo | SEP | π de linha (R, L, C por fase/sequência), reaproveitando as fórmulas do [aplicativo de linha](../TRANSMISSION-LINE.md) |
@@ -183,6 +184,7 @@ O inspetor mostra, para um membro em `uni`, os campos de placa e ligação do co
 | Família ou item | Contexto convencional | Região SEP ativa |
 | --- | --- | --- |
 | R, L, C, fontes, transformadores, máquinas, cargas, chaves e medidores compartilhados | Ícone e variante usuais | Ícone da representação SEP e variante compatível, quando suportados (por exemplo, símbolo unifilar com portas agrupadas e variante 3φ em ABC) |
+| **Conversores** (interface, seção 6.4) | Acessível para ligar o circuito à SEP | Acessível para ligar a SEP ao circuito |
 | Componente exclusivo SEP já implementado (por exemplo, rede equivalente) | Visível, desabilitado | Habilitado se o contexto admitir o componente |
 | Componente incompatível com o contexto ativo | Habilitado se admitido no contexto convencional | Visível, desabilitado, com ícone, texto e botão em cinza-claro |
 | Componente futuro sem modelo disponível | Visível, desabilitado | Visível, desabilitado |
@@ -203,6 +205,7 @@ O inspetor mostra, para um membro em `uni`, os campos de placa e ligação do co
 
 #### Aceitação da etapa L2
 
+- [ ] Verificar que **Conversores** aparece uma única vez na categoria SEP, dentro e fora da região. Conferir a seleção de tipo no inspetor, a atualização das portas e a preservação das conexões ao cancelar uma troca incompatível.
 - [ ] Criar uma região SEP e conferir atualização imediata da paleta. Ativar outra região e depois clicar fora, verificando a restauração convencional, sem eliminar ou alterar as regiões.
 - [ ] Comparar as miniaturas antes/depois em R, L, C, fonte, transformador, máquina e carga, conforme o suporte efetivamente existente. Inserir a partir de cada família e verificar correspondência entre miniatura, tipo/variante e perfil de portas no Canvas.
 - [ ] Usar regiões com configurações diferentes e alterar a representação/solução/análise da mesma região. Verificar que os estados habilitado/desabilitado e os símbolos acompanham a mudança sem um novo clique de ativação.
@@ -307,6 +310,10 @@ Um fio entre pinos `bundle` do mesmo domínio é um fio comum do documento (mesm
 Barra = elemento gráfico alongado, redimensionável, com um **grupo de condutores** (parâmetro `conductors`, padrão `ABC`) e N derivações. Matematicamente é uma rede única por condutor (não há componente físico no EMT, como uma junção); no solucionador SEP é a barra, com identidade para tensão-base, resultados e referência angular. Não se infere conectividade por proximidade; derivações são pinos explícitos.
 
 ### 6.4 Adaptadores
+
+**Decisão de interface para implementação futura.** A categoria SEP terá um único botão **Conversores**, sem subgrupo nem botões separados por conversão. Ao inserir ou selecionar o componente, o usuário escolhe o **Tipo** no inspetor. A miniatura do seletor, o símbolo no Canvas, os terminais e os parâmetros acompanham o tipo escolhido. A troca de tipo deve sinalizar conexões incompatíveis antes de aplicá-la e permitir desfazer.
+
+O botão fica acessível nos dois contextos por ser uma interface de fronteira. Aplicar as regras de compatibilidade a cada tipo e às portas de cada lado. Oferecer somente operações implementadas e compatíveis com os domínios conectados. A entrada única reutiliza Agrupar/Separar para a adaptação elétrica e mantém distintas as operações matemáticas de conversão. Os tipos previstos abaixo seguem seus respectivos estágios de implementação.
 
 - **Unifilar–fases (Agrupar/Separar estendidos).** O Agrupar/Separar existente ganha `conductors` (oculto, como `lines`): pinos nomeados `A`, `B`, `C`, `N`, domínio `b.e#...`. Serve para ligar uma rede unifilar a um **inversor trifásico convencional**, a medidores escalares ou a componentes sem perfil unifilar (figura abaixo). É adaptação **gráfica** e sem custo: o achatamento já faz a ligação.
 - **Seletor de fases.** Atalho opcional para ABC→AB/A sem desenhar dois blocos; adiar até haver evidência de uso.
