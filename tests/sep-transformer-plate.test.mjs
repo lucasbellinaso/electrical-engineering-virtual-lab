@@ -34,7 +34,7 @@ test('derive: modo elétrico, campo alheio ou valor em digitação não derivam;
   assert.match(d.derive({...base, Snom: 'Sn'}, 'Snom').error, /Snom/);
   assert.ok(d.derive({...base, zpct: '0'}, 'zpct').error);
   assert.deepEqual(d.derive({...base, windings: '3'}, 'windings'), {set: {inputMode: 'electrical'}});
-  assert.deepEqual(d.derive({...base, view: 'conv'}, 'view'), {set: {inputMode: 'electrical'}});
+  assert.equal(d.derive({...base, view: 'conv'}, 'view').set.inputMode, 'electrical');
 });
 
 test('i0 = 0 e P0 = 0 (padrão): sem ramo de magnetização (lm = 0, rpar = 0); com P0 > 0 só a perda no núcleo', () => {
@@ -115,4 +115,22 @@ test('placa inválida no modelo é recusada explicitamente (não simula com valo
   const sym = plateModel({}, {Snom: 'Sn'}); sym.parameters = {Sn: 10e6};
   near(await n2Of(sym), (13800 / Math.sqrt(3)) / 69000, 1e-9, 'Snom por parâmetro do modelo, avaliado antes da derivação');
   await assert.rejects(resolveAll(plateModel({}, {zpct: '0'}), {}, {loader}), /zpct/);
+});
+
+test('sair do modo placa materializa os valores elétricos (a física não muda); placa simbólica é erro explícito; placa com 3 enrolamentos é recusada no modelo', async () => {
+  const ref = d.derive(base, 'zpct').set;
+  // importado só com placa: os elétricos estão nos padrões; trocar para elétrico grava os da placa
+  const stale = {...base, inputMode: 'electrical', n2: '1', r1: '0', ll1: '0', lm: '0.1', rpar: '1e8'};
+  const out = d.derive(stale, 'inputMode');
+  for (const k of ['n1', 'n2', 'r1', 'r2', 'll1', 'll2', 'lm', 'rpar']) assert.equal(out.set[k], ref[k], k);
+  // e pelo perfil (voltar ao convencional, também na transferência de região): inputMode volta a elétrico junto com os valores
+  const conv = d.derive({...base, view: 'conv'}, 'view');
+  assert.equal(conv.set.inputMode, 'electrical'); assert.equal(conv.set.n2, ref.n2);
+  assert.match(d.derive({...stale, Snom: 'Sn'}, 'inputMode').error, /Snom/);
+  assert.match(d.derive({...base, view: 'conv', zpct: 'x'}, 'view').error, /zpct/);
+  assert.deepEqual(d.derive({...stale, windings: '3'}, 'inputMode'), {});
+  const three = plateModel({}, {windings: '3'});
+  for (const k of ['t1', 't2', 't3']) three.netlist.components.find((c) => c.id === 'T').ports[k] = 'st' + k;
+  for (const k of ['t1', 't2', 't3']) three.netlist.components.push(C('Rt' + k, 'resistor', {p: 'st' + k, n: '0'}, {R: '1e9'}));
+  await assert.rejects(resolveAll(three, {}, {loader}), /windings = 2/);
 });

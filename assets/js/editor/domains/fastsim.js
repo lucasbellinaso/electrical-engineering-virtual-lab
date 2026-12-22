@@ -1359,7 +1359,14 @@ const transformerDerive = (p, changed) => {
 // transformer3ph with `input` = plate: the nameplate data (line voltages, z%, x/r, i0%, P0%) are converted to n, r, ll, lm and rpar once, in the same edit (transformer-nameplate.js)
 const PLATE_FIELDS = ['inputMode', 'Snom', 'Vn1', 'Vn2', 'zpct', 'xr', 'i0pct', 'p0pct', 'fn', 'conn1', 'conn2'];
 function plateDerive(p, changed) {
-  if (p.inputMode === 'plate' && ((changed === 'windings' && String(p.windings) === '3') || (changed === 'view' && p.view !== 'uni'))) return {set: {inputMode: 'electrical'}};   // the plate form is for two windings in the SEP profile: the derived values stay as typed
+  // leaving the plate form (the user picks `electrical`, the view goes back to conventional or there are three windings): the physics must not change, so the values the plate gives are
+  // written into the electrical fields now (a component that came from text may never have had them); a plate that is not plain numbers cannot be converted: an explicit error, never the defaults
+  const leaving = (changed === 'inputMode' && p.inputMode === 'electrical') || (p.inputMode === 'plate' && ((changed === 'windings' && String(p.windings) === '3') || (changed === 'view' && p.view !== 'uni')));
+  if (leaving) {
+    if (String(p.windings) === '3') return p.inputMode === 'plate' ? {set: {inputMode: 'electrical'}} : {};   // the plate does not describe three windings: nothing to convert
+    const r = plateModelParams(p, fmtNum);
+    return r.ok ? {set: {...r.set, ...(p.inputMode === 'plate' ? {inputMode: 'electrical'} : {})}} : {error: `${r.error}; converta a placa em números antes de sair do modo de placa`};
+  }
   if (p.inputMode !== 'plate' || !PLATE_FIELDS.includes(changed)) return {};
   const r = plateModelParams(p, fmtNum);   // the same conversion the model compiler applies to any plate-form component (transformer-nameplate.js)
   return r.ok ? {set: r.set} : {error: r.error};

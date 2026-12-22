@@ -900,7 +900,8 @@ export function resolvedParams(c, resolved = {}) {
   }
   // transformer3ph in plate form (`inputMode = plate`): the nameplate is the source, so n, R, L, lm and rpar are derived here for every origin (diagram, EVLM text, JSON) from the evaluated values and
   // never read stale; an invalid plate is an error naming the field
-  if (c.type === 'transformer3ph' && params.inputMode === 'plate' && String(params.windings ?? '2') !== '3') {
+  if (c.type === 'transformer3ph' && params.inputMode === 'plate') {
+    if (String(params.windings ?? '2') === '3') throw new Error(`fastsim: ${c.id}: inputMode = plate vale só com dois enrolamentos (windings = 2)`);
     const q = plateModelParams(params, (v) => v);
     if (!q.ok) throw new Error(`fastsim: ${c.id}: ${q.error}`);
     Object.assign(params, q.set);
