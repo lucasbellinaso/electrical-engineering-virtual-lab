@@ -1385,6 +1385,60 @@
       "en": "Nominal frequency (f)",
       "es": "Frecuencia nominal (f)"
      }
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ]
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
     }
    }
   },
@@ -1645,6 +1699,60 @@
      "when": {
       "ampsrc": [
        "internal"
+      ]
+     }
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ]
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
       ]
      }
     }
@@ -1922,6 +2030,60 @@
       "en": "Nominal frequency (f)",
       "es": "Frecuencia nominal (f)"
      }
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ]
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
     }
    }
   },
@@ -2168,6 +2330,60 @@
      "kind": "number",
      "default": "60",
      "unit": "Hz"
+    },
+    "loadModel": {
+     "kind": "choice",
+     "default": "constant-power",
+     "choices": [
+      "constant-power",
+      "zip"
+     ]
+    },
+    "V0": {
+     "kind": "number",
+     "default": "311",
+     "unit": "V",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zp": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "ip": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "zq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
+    },
+    "iq": {
+     "kind": "number",
+     "default": "0",
+     "when": {
+      "loadModel": [
+       "zip"
+      ]
+     }
     }
    }
   },

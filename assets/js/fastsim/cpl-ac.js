@@ -8,6 +8,7 @@
  * @module fastsim/cpl-ac
  */
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
+import { applyZip } from './zip.js';
 
 /** Fator de potência mínimo aceito (evita tan φ → ∞). */
 export const FP_MIN = 0.01;
@@ -90,13 +91,14 @@ export function regulatedPowers({ P, Q, Vref, Vmin = 0, Imax, Slim, priority = '
  * @returns {{vd:number, vq:number, Vhat:number, Preq:number, Qreq:number, P:number, Q:number, Pr:number, Qr:number, Smax:number, limited:boolean}}
  *   `Preq`, `Qreq` pedidas; `P`, `Q` limitadas (regularização + saturação); `Pr`, `Qr` realizadas pelas correntes finais com a tensão medida (1,5·(vd·id + vq·iq), 1,5·(vq·id − vd·iq))
  */
-export function cplAc3Currents({ vab, vbc, theta, P, Q, Imax, Slim, Vmin = 0, pqform = 'aligned', priority = 'P' }, out) {
+export function cplAc3Currents({ vab, vbc, theta, P: P0, Q: Q0, Imax, Slim, Vmin = 0, pqform = 'aligned', priority = 'P', zip = null }, out) {
   const va = (2 * vab + vbc) / 3, vb = (vbc - vab) / 3, vc = -va - vb;
   abScratch[0] = va; abScratch[1] = vb; abScratch[2] = vc;
   clarke(abScratch, alScratch, false);
   const [d, q] = parkAxes({ refaxis: 'd', qaxis: 'lead' }, theta);
   alphaBetaToDq(alScratch[0], alScratch[1], d, q, dqScratch);
   const vd = dqScratch[0], vq = dqScratch[1], exact = pqform === 'exact', Vhat = Math.hypot(vd, vq);
+  const [P, Q] = applyZip(zip, P0, Q0, Vhat);   // ZIP (zip.js): as potências pedidas seguem a tensão de pico de fase
   const Vref = exact ? Vhat : Math.max(vd, 0), r = regulatedPowers({ P, Q, Vref, Vmin, Imax, Slim, priority, n: 3 });
   let id = 0, iq = 0;
   if (Vref > 0) {
@@ -119,8 +121,8 @@ export function cplAc3Currents({ vab, vbc, theta, P, Q, Imax, Slim, Vmin = 0, pq
  * @param {{Vhat:number, theta:number, P:number, Q:number, Imax:number, Slim?:number, Vmin?:number, priority?:string}} o  `Vhat` = amplitude de pico da tensão
  * @returns {{i:number, Ip:number, Iq:number, Preq:number, Qreq:number, P:number, Q:number, Smax:number, limited:boolean, regularized:boolean}}  P, Q = limitadas
  */
-export function cplAc1Current({ Vhat, theta, P, Q, Imax, Slim, Vmin = 0, priority = 'P' }) {
-  const V = Number.isFinite(Vhat) && Vhat > 0 ? Vhat : 0, r = regulatedPowers({ P, Q, Vref: V, Vmin, Imax, Slim, priority, n: 1 });
+export function cplAc1Current({ Vhat, theta, P: P0, Q: Q0, Imax, Slim, Vmin = 0, priority = 'P', zip = null }) {
+  const V = Number.isFinite(Vhat) && Vhat > 0 ? Vhat : 0, [P, Q] = applyZip(zip, P0, Q0, V), r = regulatedPowers({ P, Q, Vref: V, Vmin, Imax, Slim, priority, n: 1 });
   const lim = V > 0 ? limitCurrent(2 * r.Pl / V, 2 * r.Ql / V, V, Imax, Slim, 1) : { a: 0, b: 0, clipped: false };
   return { i: lim.a * Math.cos(theta) + lim.b * Math.sin(theta), Ip: lim.a, Iq: lim.b, Preq: P, Qreq: Q, P: r.Pl, Q: r.Ql, Smax: r.Smax, limited: r.saturated || lim.clipped, regularized: r.regularized };
 }
