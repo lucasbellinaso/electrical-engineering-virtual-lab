@@ -133,7 +133,7 @@ function phaseReport(net, region, r, say = null) {
     out.power = { P: s.power.re, Q: s.power.im };
     if (s.single) return { ...out, terminals: [{ bus: e.terminals[0].bus, ...out.power, I: c.abs(s.single) }] };
     out.terminals = s.currents.map((i, k) => {
-      const { bus } = e.terminals[k], v = volts.get(bus), phases = list(v, i), sequence = list(toSequence(v), toSequence(i), 3);
+      const { bus } = e.terminals[k], v = volts.get(bus) ?? i.map(() => c.make()), phases = list(v, i), sequence = list(toSequence(v), toSequence(i), 3);
       return { bus, P: phases.reduce((n, x) => n + x.P, 0), Q: phases.reduce((n, x) => n + x.Q, 0), I: null, phases, sequence };
     });
     if (out.terminals.length > 1) out.loss = { ...out.power };

@@ -263,7 +263,7 @@ export function regionFlowNetwork(comps, region) {
       if (!(ron > 0)) return say('flow-parameter', 'error', { component: x.id, param: 'Ron', value: x.params.Ron });
       if (!byPhase && new Set(closed.slice(0, 3)).size > 1) return say('flow-switch-poles', 'error', { component: x.id });
       if (some) branches.push({ id: x.id, kind: 'line', from, to, z: c.make(ron, 0) });
-      elements.push({ id: x.id, type: x.type, kind: 'switch', closed, open: !closed.some(Boolean), terminals: [{ bus: from, branch: x.id, end: 'from' }, { bus: to, branch: x.id, end: 'to' }] });
+      elements.push({ id: x.id, type: x.type, kind: 'switch', closed, open: !(byPhase ? closed : closed.slice(0, 3)).some(Boolean), terminals: [{ bus: from, branch: x.id, end: 'from' }, { bus: to, branch: x.id, end: 'to' }] });
     },
     fault(x, [bus]) {
       if (!shortCircuit) return say('flow-fault-ignored', 'warning', { component: x.id });
@@ -293,7 +293,7 @@ export function regionFlowNetwork(comps, region) {
     else elements.push({ id: x.id, type: x.type, kind: isSwitch(x) ? 'switch' : 'shunt', ...(isSwitch(x) ? { closed: [true], open: false } : {}), single: true, terminals: [{ bus: home }] });
   }
   if (byPhase) for (const x of mine) {   // chave de um polo aberta: não conduz, mas aparece com o seu estado
-    const bus = singlePole(x) && !state.get(x.id)[0] ? ['p', 'n'].map((p) => circuit.get(net(x, p))).find(Boolean) : null;
+    const bus = singlePole(x) && state.get(x.id)?.[0] === false ? ['p', 'n'].map((p) => circuit.get(net(x, p))).find(Boolean) : null;
     if (bus) elements.push({ id: x.id, type: x.type, kind: 'switch', closed: [false], open: true, terminals: [{ bus }] });
   }
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
@@ -316,8 +316,20 @@ export function regionFlowNetwork(comps, region) {
   }
   if (islands.every((i) => i.reference === null)) { diagnostics.length = 0; say('flow-no-source', 'error', { buses: islands.flatMap((i) => i.buses) }); return fail(); }
 
+  const live = (id) => !dead.has(id);
+  /* só o neutro fechado, com um dos lados sem tensão: sem caminho até a terra o contato não conduz; com ele, esse lado aterra o neutro da rede viva, e o circuito dele não faz parte do cálculo */
+  for (const e of elements) {
+    if (e.kind !== 'switch' || e.open || e.single || e.closed.slice(0, 3).some(Boolean) || e.terminals.every((t) => live(t.bus)) || !e.terminals.some((t) => live(t.bus))) continue;
+    const x = mine.find((q) => q.id === e.id), start = net(x, live(e.terminals[0].bus) ? 'n4' : 'p4');
+    if (refRoots.has(start)) continue;   // aterrado direto: o contato é a ligação à terra
+    const seen = new Set([start]), out = (n) => refRoots.has(n) || (circuit.has(n) && live(circuit.get(n)));
+    for (const at of seen) if (!out(at)) for (const q of comps) { if (q.id === x.id || METERS.has(q.type)) continue; const nets = Object.values(q.ports).map(find); if (nets.includes(at)) nets.forEach((n) => seen.add(n)); }
+    if ([...seen].some(out)) { say('flow-switch-neutral', 'error', { component: x.id }); return fail(); }
+    e.open = true;
+  }
+
   /* entrada do adaptador puro (sep-region.js) */
-  const live = (id) => !dead.has(id), Zb = (id) => Vbase.get(id) ** 2 / region.Sbase;
+  const Zb = (id) => Vbase.get(id) ** 2 / region.Sbase;
   const input = { id: region.id, mode: 'flow', representation: 'positive', fNom: region.fNom, Sbase: region.Sbase,
     buses: [...spec.values()].filter((b) => live(b.id)).map((b) => {
       const s = b.source, out = { id: b.id, Vbase: Vbase.get(b.id), shunt: { value: b.shunt, unit: 'S' } };
