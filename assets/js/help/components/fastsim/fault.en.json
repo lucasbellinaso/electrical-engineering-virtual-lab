@@ -67,7 +67,7 @@
     "notes": [
       "Clearing at the current zero: at t_off the fault path behaves as an arc, extinguished in each phase at the first zero of its current (up to about half a cycle later; longer with a DC component). Chopping the current at t_off would create an artificial overvoltage, tens of times the rated voltage, across the network inductances.",
       "Once extinguished the path is 1 GΩ. The current zero is seen on the simulation step: on a bus with almost no load or capacitance, the small current left in that step can give a one-sample voltage spike. Turn on source, PWM and clock events in the simulation options to locate the zero inside the step.",
-      "In the grounded types pin n (Fn in the single-line profile) must be connected to the return; left open, there is no ground current.",
+      "In the grounded types pin n (Fn in the single-line profile) must be connected to the return; left open, the simulation is refused. In the ungrounded types it may stay open.",
       "Reference currents: editor/grid-equivalent.js (faultCurrents). Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7."
     ]
   },

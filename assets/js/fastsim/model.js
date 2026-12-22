@@ -268,7 +268,8 @@ export function faultBank(c, dt = DEFAULT_SIM.dt) {
   const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), tOn = lit('t_on', 0.1), tOff = lit('t_off', -1), clears = tOff > tOn;
   if (!(Rf > 0)) throw new Error(`fastsim: ${c.id}: Rf deve ser > 0 (use um valor pequeno, como 1e-3, para uma falta franca)`);
   if (grounded && !(Rg >= 0)) throw new Error(`fastsim: ${c.id}: Rg deve ser ≥ 0`);
-  const earth = c.ports.n ?? `${c.id}.n`, fx = grounded && Rg === 0 ? earth : `${c.id}.f`, out = [];
+  if (grounded && c.ports.n === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.n: porta não conectada (a falta ${type} exige o retorno de terra: ligue o pino n, ou Fn no perfil unifilar)`);
+  const earth = c.ports.n, fx = grounded && Rg === 0 ? earth : `${c.id}.f`, out = [];
   const step = (tag, t0) => { const id = `${c.id}_t${tag}`; out.push({ id, type: 'step', params: { t0: String(t0), before: '0', after: '1' }, ports: { y: `${id}.y` } }); return `${id}.y`; };
   const minus = (tag, u1, u2) => { const id = `${c.id}_${tag}`; out.push({ id, type: 'sum', params: { signs: '+-' }, ports: { u1, u2, y: `${id}.y` } }); return `${id}.y`; };
   const on = step('on', tOn), off = clears ? step('off', tOff) : null;
@@ -601,7 +602,8 @@ export function optionalPorts(type, params = {}, specs = null) {
   if (type === 'igbt' || type === 'mosfet' || type === 'diode') return new Set(['j']);
   if (CONTROLLED_AC[type]) return new Set(['amp', 'f', 'ph']);
   if (type === 'transformer3ph') return new Set(['N', 'n', 'tn']);
-  if (type === 'equivalent_grid' || type === 'fault') return new Set(['n']);   // without Z0 ≠ Z1 the reference pin may stay open (floating wye source)
+  if (type === 'fault') return new Set(/g$/.test(String(params.faultType ?? 'abcg')) ? [] : ['n']);   // the grounded types need the return (faultBank reports it: expandFaults runs before this check)
+  if (type === 'equivalent_grid') return new Set(['n']);   // without Z0 ≠ Z1 the reference pin may stay open (floating wye source)
   if (OPTIONAL_SHAFT[type]) return new Set(OPTIONAL_SHAFT[type]);
   if (type === 'switch_spdt') return new Set(['n', 'q']);
   if (COMMAND_PINS[type]) return new Set(COMMAND_PINS[type]);

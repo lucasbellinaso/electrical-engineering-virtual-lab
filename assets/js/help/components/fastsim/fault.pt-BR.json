@@ -67,7 +67,7 @@
     "notes": [
       "Eliminação no zero de corrente: em t_off o caminho de falta fica como um arco, que se extingue em cada fase no primeiro zero da corrente dela (até cerca de meio ciclo depois; mais, se houver componente contínua). Cortar a corrente no instante t_off criaria uma sobretensão artificial de dezenas de vezes a nominal nas indutâncias da rede.",
       "Extinto, o caminho tem 1 GΩ. O zero de corrente é visto no passo da simulação: com a barra quase sem carga nem capacitância, a pequena corrente que resta no passo pode dar um pico de tensão de uma amostra. Ative os eventos de fontes, PWM e relógios nas opções de simulação para localizar o zero dentro do passo.",
-      "Nos tipos com terra, o pino n (Fn no perfil unifilar) precisa estar ligado ao retorno; aberto, não há corrente de terra.",
+      "Nos tipos com terra, o pino n (Fn no perfil unifilar) precisa estar ligado ao retorno; aberto, a simulação é recusada. Nos tipos sem terra ele pode ficar aberto.",
       "Correntes de referência: editor/grid-equivalent.js (faultCurrents). Plano: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, seção 7."
     ]
   },
