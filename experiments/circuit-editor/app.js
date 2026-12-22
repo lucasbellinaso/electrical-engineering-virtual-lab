@@ -42,8 +42,13 @@ import {initNetlistPanel} from './netlist-panel.js?v=1.1.183';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.183';
 import {initFolderPanel} from './folder-panel.js?v=1.1.183';
 import {subcktPinsPanel} from './subckt-pins-panel.js?v=1.1.183';
-import {insertSubcircuitText, insertSubcircuitBlockText, insertModelText, validateModelSelection, folderCatalog} from './folder-core.js?v=1.1.183';
+import {scanSubcircuits, insertSubcircuitText, insertSubcircuitBlockText, insertModelText, validateModelSelection, folderCatalog} from './folder-core.js?v=1.1.183';
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
+import {createLibraryStore} from '../../assets/js/component-library/store.js';
+import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
+import {localText} from '../../assets/js/component-library/format.js';
+import {readSpiceComponent, placeSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../../assets/js/circuits/component-library.js';
+import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -119,14 +124,14 @@ const CAT_KEY = 'eevl-circuit-editor-categories';
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
 const {applyCats, filterPalette, toggleAllCats} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches});
-function addCategory(box, id) {
+function addCategory(box, id, title = tr('cat.' + id)) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'ce-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'ce-cat-' + id});
   const count = el('span', {class: 'fs-cat-count'}, '0');
-  b.append(el('span', {class: 'fs-cat-ico'}), el('span', {class: 'fs-cat-name'}, tr('cat.' + id)), count);
+  b.append(el('span', {class: 'fs-cat-ico'}), el('span', {class: 'fs-cat-name'}, title), count);
   b.addEventListener('click', () => { catState[id] = !catState[id]; saveCats(); applyCats(); });
   h.append(b); sec.append(h, grid); box.append(sec);
-  return {grid, count};
+  return {grid, count, sec};
 }
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
@@ -144,18 +149,118 @@ function buildPalette() {
     const pv = METER_PALETTE_PREVIEW[name] ?? null, params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...pv?.params};
     const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name), 'data-group': id});
     try {
-      const out = analogViewAdapter.symbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params});
-      const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
-      const m = 6; svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
-      svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
-      svg.append(out.node);
-      b.append(svg);
+      b.append(previewSvg(name, params, pv?.rotation ?? 0));
     } catch { /* no preview */ }
     b.append(el('span', {}, name === 'math_min' ? tr('palette.minmax') : typeLabel(name)));
-    b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone(), confirm: !!mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
+    b.addEventListener('click', (e) => { pendingLibrary = null; activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone(), confirm: !!mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(b); count.textContent = String(+count.textContent + 1);
   }
+  for (const e of libraries.entries) if (e.enabled && e.library) addLibraryCategory(box, e);
   filterPalette();
+}
+
+// ---------- component libraries (docs/EVLIB.md): one palette category per library; placing a component copies its `.subckt` into the circuit ----------
+const SUBCKT = 'spice_subckt';
+const libraries = createLibraryCatalog({store: createLibraryStore()});
+let libraryPanel = null, pendingLibrary = null;   // pendingLibrary: the parameters of the component being placed
+const readComponents = new Map();   // text -> readSpiceComponent
+function libraryComponent(text) {
+  let r = readComponents.get(text);
+  if (!r) { r = readSpiceComponent(text); if (readComponents.size > 500) readComponents.clear(); readComponents.set(text, r); }
+  return r;
+}
+const forSpice = (c) => c.simulators.includes('spice');
+/** Components are read and drawn when their button is about to be seen: a large library costs nothing at start. */
+const libraryPreviews = new IntersectionObserver((seen) => {
+  for (const {target: b, isIntersecting} of seen) {
+    if (!isIntersecting) continue;
+    libraryPreviews.unobserve(b);
+    const c = libraries.entries.find((e) => e.id === b.dataset.library)?.library?.components.find((x) => x.name === b.dataset.component);
+    if (!c) continue;
+    const r = libraryComponent(c.text);
+    if (!r.ok) { b.disabled = true; b.classList.add('is-disabled'); b.title = libraryPanel?.problemText(r.problems[0]) ?? ''; continue; }
+    try { b.prepend(previewSvg(SUBCKT, {subckt: r.name, pins: r.pins})); } catch { /* no preview */ }
+  }
+}, {rootMargin: '200px'});
+function previewSvg(type, params, rotation = 0) {
+  const d = registry.getType(type), out = analogViewAdapter.symbolRenderer({id: 'P', type, domainId: d.domainId, position: {x: 0, y: 0}, rotation, mirror: false, params});
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), m = 6;
+  svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
+  svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false'); svg.append(out.node);
+  return svg;
+}
+function addLibraryCategory(box, entry) {
+  const list = entry.library.components.filter(forSpice);
+  if (!list.length) return;
+  const id = 'lib:' + entry.id, title = localText(entry.library.title, lang, entry.library.name), {grid, count, sec} = addCategory(box, id, title);
+  sec.classList.add('fs-lib'); count.textContent = String(list.length); sec.querySelector('.fs-cat-btn').title = tr('lib.categoryTip', {name: title});
+  for (const c of list) {
+    const label = localText(c.title, lang, c.name), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': `${id}/${c.name}`, 'data-library': entry.id, 'data-component': c.name, 'aria-pressed': 'false'});
+    b.append(el('span', {}, label)); b.title = tr('lib.placeTip', {name: label});
+    b.addEventListener('click', () => placeFromLibrary(entry, c, label, b.dataset.type));
+    grid.append(b); libraryPreviews.observe(b);
+  }
+}
+/** Subcircuit names in use besides the ones the library blocks carry: generated by other blocks, or defined in the folder files the circuit includes. */
+function subcircuitNames() {
+  let text = ''; try { text = buildNetlist(doc).text; } catch (e) { if (!(e instanceof NetlistError)) throw e; }
+  const included = new Set([...text.matchAll(/^\s*\.(?:include|inc|lib)\s+"?([^"\n]+?)"?\s*$/gim)].map((m) => m[1].split(/[\\/]/).pop().toLowerCase()));
+  const files = Object.entries(libraryFiles() ?? {}).filter(([path]) => included.has(path.split('/').pop().toLowerCase())).map(([, t]) => t);
+  return [text, ...files].flatMap((t) => scanSubcircuits(t).filter((s) => !s.nested).map((s) => s.name));
+}
+/** Arms the insertion of a library component: the block carries the copy, so placing it is one ordinary, undoable insertion. */
+function placeFromLibrary(entry, c, label, item) {
+  const r = libraryComponent(c.text), lib = entry.library;
+  if (!r.ok) { saying(libraryPanel.problemText(r.problems[0]), 'warn'); return; }
+  const origin = {library: entry.id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})};
+  const params = placeSpiceComponent(r, {blocks: doc.state.components.filter((x) => x.type === SUBCKT).map((x) => x.params), taken: subcircuitNames(), origin});
+  pendingLibrary = null; view.setTool('select');
+  pendingLibrary = params; activeType = item;
+  view.setTool('insert', {type: SUBCKT, keep: !mobile?.isPhone(), confirm: !!mobile?.isPhone()});
+  markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true});
+  saying(tr('lib.placing', {name: label}));
+}
+/** «Adicionar à biblioteca» for a subcircuit block (its own definition, or the one of its folder file). */
+function blockToLibrary(comp) {
+  const p = comp.params, files = libraryFiles() ?? {}, path = Object.keys(files).find((f) => f.split('/').pop().toLowerCase() === String(p.libraryFile ?? '').toLowerCase());
+  const source = p.definition || (path ? files[path] : ''), from = originOf(p);
+  libraryPanel.openAdd({name: p.subckt, title: libraries.entries.find((e) => e.id === from?.library)?.library?.components.find((c) => c.name === from.component)?.title ?? {},
+    make: (name, title) => componentFromSubckt({name, title, source, subckt: p.subckt, files, pins: p.pins})});
+}
+/** The whole circuit as a component: its net labels are the pins, on the side of the box where they are in the drawing. */
+function circuitToLibrary() {
+  const isLabel = (c) => registry.getType(c.type).netLabel, all = doc.state.components, xs = all.map((c) => c.position.x), middle = (Math.min(...xs) + Math.max(...xs)) / 2, seen = new Set(), pins = [];
+  for (const c of all.filter(isLabel)) {
+    const node = String(c.params[registry.getType(c.type).netLabel.param] ?? ''), k = node.toLowerCase();
+    if (!node || k === '0' || seen.has(k)) continue;
+    seen.add(k); pins.push({node, side: c.position.x > middle ? 'r' : 'l'});
+  }
+  libraryPanel.openAdd({name: projectTabs.activeName || 'circuito', make: (name, title) => componentFromCircuit({name, title, netlist: buildNetlist(doc).text, pins, files: libraryFiles()})});
+}
+function openModelForLibrary() {
+  const one = selectedKeys.length === 1 && selectedKeys[0][0] === 'c' ? doc.state.components.find((c) => c.id === selectedKeys[0].slice(2)) : null;
+  if (one?.type === SUBCKT) return {label: `${one.id} (${one.params.subckt})`, add: () => blockToLibrary(one)};
+  return doc.state.components.length ? {label: tr('lib.thisCircuit'), add: circuitToLibrary} : null;
+}
+/** Under the pins of a subcircuit block: where it came from, and the way to put it in a library. */
+function subcktPanel(comp, api) {
+  const pins = subcktPinsPanel(comp, api);
+  if (!pins) return pins;
+  const box = el('div'); box.append(pins);
+  const o = originOf(comp.params);
+  if (o) box.append(el('p', {class: 'eev-field-hint', 'data-origin': ''}, [tr('lib.from', {component: o.component, title: o.title || o.library, version: o.version}), o.authors, o.license].filter(Boolean).join(' · ')));
+  const b = el('button', {type: 'button', class: 'ce-btn', 'data-act': 'to-library'}, tr('lib.addTo'));
+  b.addEventListener('click', () => blockToLibrary(doc.state.components.find((c) => c.id === comp.id) ?? comp));
+  box.append(b);
+  return box;
+}
+function mountLibraries() {
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, simulator: 'spice', say: saying, check: libraryComponent, getOpenModel: openModelForLibrary,
+    download: (name, text) => { const a = el('a', {download: name, href: URL.createObjectURL(new Blob([text], {type: 'text/plain'}))}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }});
+  $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
+  let shown = false;   // without libraries, before and now, the palette is already right
+  libraries.subscribe((entries) => { if (shown || entries.length) buildPalette(); shown = entries.length > 0; });
+  libraries.load().catch((e) => { console.warn('libraries', e); });
 }
 function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === activeType)); }
 let selectedKeys = [];
@@ -175,7 +280,7 @@ function syncToolButtons() {
   $('#tool-wire').setAttribute('aria-pressed', String(tool === 'wire'));
   $('#tool-erase').setAttribute('aria-pressed', String(tool === 'erase'));
   syncNudge();
-  if (tool !== 'insert') activeType = null;
+  if (tool !== 'insert') activeType = pendingLibrary = null;
   markPalette();
 }
 
@@ -382,6 +487,7 @@ async function saveNetlistFile(asNew = false) {
 }
 /** Opens netlist text as ONE undoable change; with errors the circuit stays as it was. Returns {ok, message?}. */
 function openNetlistText(text, name = 'netlist.cir') {
+  if (/\.evlib$/i.test(name) || /^(\s|%[^\n]*\n)*evlib[ \t]+\d/.test(text)) { libraryPanel.offer(text, name); return {ok: true}; }   // a library is installed, not opened
   return projectTabs.open({name: name.replace(/\.(cir|net|asc|sp|txt)$/i, ''), load: () => openNetlistTextHere(text, name)});
 }
 function openNetlistTextHere(text, name) {
@@ -527,7 +633,7 @@ async function boot() {
     getFolderDiodeModels: (kind = 'D') => folder?.eligibleModels(kind) ?? [],
     folderModelOf: (type) => FOLDER_MODEL[type] ?? null,
     searchFolder: (opts) => folderSearch?.open(opts),
-    extraPanel: subcktPinsPanel,
+    extraPanel: subcktPanel,
     showOpampBode: ({gain,gbw,name}) => {
       const ac=opampBode(gain,gbw);
       const {spec}=acBodeSpec(ac,{signals:['gain'],labels:{freq:tr('opampBodeFreq'),mag:tr('opampBodeMag'),phase:tr('opampBodePhase'),title:tr('opampBodeTitle',{name})}});
@@ -537,7 +643,7 @@ async function boot() {
       try { return validateModelSelection(buildNetlist(doc,{layout:true}).text, id, model, libraryFiles(), FOLDER_MODEL[doc.getComponent(id)?.type]?.kind ?? 'D'); }
       catch (error) { return {ok:false, diagnostics:[{message:error.message}]}; }
     },
-    insertParams: (type) => (type === 'vgnd' && lastVgndStyle ? {style: lastVgndStyle} : undefined),
+    insertParams: (type) => (type === SUBCKT && pendingLibrary ? pendingLibrary : type === 'vgnd' && lastVgndStyle ? {style: lastVgndStyle} : undefined),
     onSelection: (keys) => { selectedKeys = keys; syncNudge(); }});
   mountCanvasToolbar($('#canvas-actions'), {view});
   drawingToolbar = mountDrawingToolbar($('#tool-drawing'), $('#tool-text'), view, {onImage: () => pickCanvasImage(view, lang)});
@@ -607,6 +713,7 @@ async function boot() {
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
   folderSearch = initFolderSearch({tr, getItems: () => { const f = folder?.getFiles(); return f ? folderCatalog(f) : null; }, kinds: ['', 'SUBCKT', 'D', 'NPN', 'PNP', 'NMOS', 'PMOS'], onInsert: insertFromCatalog});
   $('#palette-folder-search').addEventListener('click', () => folderSearch.open());
+  mountLibraries();
   // Collapsed rail: the small folder button picks (or reopens) a folder, then unfolds the dock on the Folder tab, as the rail of EEVL Scripts does.
   $('#dock-folder-pick').addEventListener('click', async () => { await folder.pick(); if (folder.getFiles()) { shell.expand('left'); folder.setTab('folder'); } });
   $('#cats-toggle').addEventListener('click', toggleAllCats);
@@ -650,7 +757,7 @@ async function boot() {
   });
 
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); wsView.refreshLabels(); folderSearch?.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); wsView.refreshLabels(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();
   });
   $('#show-visual').addEventListener('change', (e) => { showVisual = e.target.checked; buildPalette(); });
   $('#tool-select').addEventListener('click', () => view.setTool('select'));
@@ -686,7 +793,7 @@ async function boot() {
   });
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, openDividerExample, projectTabs, runOperatingPoint, get results() { return results; }};
+    window.__editorTestHook = {libraries, get libraryPanel() { return libraryPanel; }, folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, openDividerExample, projectTabs, runOperatingPoint, get results() { return results; }};
   }
   exampleLinks = createExampleLinks({anchor: $('#example-select'), className: 'ce-btn ce-icon-btn', tr, notify: key => saying(tr(key))});
   const linkedExample = requestedExample(location.href, [...EXAMPLES, {id: DIVIDER_ID}]);

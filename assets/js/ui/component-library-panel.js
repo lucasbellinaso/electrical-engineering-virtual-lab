@@ -14,11 +14,13 @@ const retitled = (title, lang, text) => (Object.keys(title ?? {}).filter((l) => 
 
 /**
  * @param {{tr:Function, getLang:()=>string, catalog:object, check:(text:string)=>{ok:boolean, problems:object[]}, download:(name:string, text:string)=>void,
- *   say:(text:string)=>void, getOpenModel:()=>{label:string, add:()=>void}|null}} o  `check` diz se o simulador usa o componente.
+ *   simulator:'fastsim'|'spice', say:(text:string)=>void, getOpenModel:()=>{label:string, add:()=>void}|null}} o  `check` diz se o simulador usa o componente; os que não têm modelo
+ *   para `simulator` só aparecem no gerenciador, com um aviso.
  */
-export function createLibraryPanel({tr, getLang, catalog, check, download, say, getOpenModel}) {
+export function createLibraryPanel({tr, getLang, catalog, simulator, check, download, say, getOpenModel}) {
   let dlg = null, addDlg = null, open = new Set(), editing = null, confirming = null, pendingFile = null, addState = null, focusKey = null;
   const titleOf = (lib) => localText(lib?.title, getLang(), lib?.name ?? '');
+  const foreign = (c) => !c.simulators.includes(simulator);
   const compTitle = (c) => localText(c.title, getLang(), c.name);
   const errorText = (e) => {
     if (e?.kind === 'invalid' && e.params?.errors) return e.params.errors.slice(0, 5).map(problemText).join('\n');
@@ -65,7 +67,7 @@ export function createLibraryPanel({tr, getLang, catalog, check, download, say, 
     : button(label, act, () => { confirming = id; editing = null; focusKey = `${id}:yes`; render(); }, {aria, key: id}));
 
   function componentRow(e, c, i) {
-    const r = check(c.text), name = compTitle(c), id = `${e.id}/${c.name}`, last = e.library.components.length - 1;
+    const r = foreign(c) ? null : check(c.text), name = compTitle(c), id = `${e.id}/${c.name}`, last = e.library.components.length - 1;
     const li = mk('li', {'data-component': c.name});
     if (editing === id) {
       li.append(nameForm(name, (v) => run(() => catalog.edit(e.id, (lib) => {
@@ -76,7 +78,8 @@ export function createLibraryPanel({tr, getLang, catalog, check, download, say, 
     }
     li.append(mk('span', {class: 'lib-name'}, name));
     if (name !== c.name) li.append(mk('code', {}, c.name));
-    if (!r.ok) li.append(mk('span', {class: 'fs-err'}, problemText(r.problems[0] ?? {kind: 'unusable'})));
+    if (!r) li.append(mk('span', {class: 'ce-hint'}, tr('lib.otherSimulator')));
+    else if (!r.ok) li.append(mk('span', {class: 'fs-err'}, problemText(r.problems[0] ?? {kind: 'unusable'})));
     const others = catalog.entries.filter((x) => x.id !== e.id && x.library);
     const bar = mk('div', {class: 'lib-actions'},
       button('↑', 'up', () => { focusKey = `${id}:up`; run(() => catalog.edit(e.id, (lib) => moveComponent(lib, c.name, -1))); }, {aria: tr('lib.up', {name}), disabled: i === 0, key: `${id}:up`}),
@@ -126,11 +129,12 @@ export function createLibraryPanel({tr, getLang, catalog, check, download, say, 
     const {name, result, text} = pendingFile, box = mk('section', {class: 'lib-item lib-file', 'data-file': name});
     const drop = () => { pendingFile = null; render(); };
     if (!result.ok) { box.append(mk('h3', {}, tr('lib.fileBad', {name})), mk('p', {class: 'fs-err', role: 'alert'}, result.errors.slice(0, 8).map(problemText).join('\n')), mk('div', {class: 'lib-actions'}, button(tr('lib.cancel'), 'file-cancel', drop))); return box; }
-    const lib = result.library, bad = lib.components.filter((c) => !check(c.text).ok), title = titleOf(lib);
+    const lib = result.library, other = lib.components.filter(foreign), bad = lib.components.filter((c) => !foreign(c) && !check(c.text).ok), title = titleOf(lib);
     box.append(mk('h3', {}, tr('lib.fileTitle', {name: title})),
       mk('p', {class: 'ce-hint'}, tr('lib.meta', {n: lib.components.length, version: lib.version, id: lib.id})),
       mk('p', {class: 'ce-hint'}, [lib.authors.length ? tr('lib.authors', {authors: lib.authors.join(', ')}) : tr('lib.noAuthors'), lib.license ? tr('lib.license', {license: lib.license}) : tr('lib.noLicense')].join(' · ')),
       mk('p', {class: 'ce-hint'}, tr('lib.notReviewed')));
+    if (other.length) box.append(mk('p', {class: 'ce-hint'}, tr('lib.othersIn', {names: other.map(compTitle).join(', ')})));
     if (bad.length) box.append(mk('p', {class: 'fs-err'}, tr('lib.someUnusable', {names: bad.map(compTitle).join(', ')})));
     const go = (mode) => run(async () => { const id = await catalog.install(text, {mode, lang: getLang()}); open.add(id); pendingFile = null; }, tr('lib.installed', {name: title}));
     if (result.status === 'same') box.append(mk('p', {}, tr('lib.same')), mk('div', {class: 'lib-actions'}, button(tr('lib.close'), 'file-cancel', drop)));

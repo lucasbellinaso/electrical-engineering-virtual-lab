@@ -1860,7 +1860,9 @@
   "opt.sep_region.power-flow": "Fluxo de potência",
   "opt.sep_region.short-circuit": "Curto-circuito",
   "opt.sep_region.rms-dynamics": "Dinâmica RMS",
-  "opt.sep_region.existing": "Condições existentes"
+  "opt.sep_region.existing": "Condições existentes",
+  "lib.otherSimulator": "Só para o EEVL Spice: não aparece nesta paleta.",
+  "lib.othersIn": "Só para o EEVL Spice, fora desta paleta: {names}."
  },
  "en": {
   "appHelpTip": "Open the documentation in a new tab",
@@ -3723,7 +3725,9 @@
   "opt.sep_region.power-flow": "Power flow",
   "opt.sep_region.short-circuit": "Short circuit",
   "opt.sep_region.rms-dynamics": "RMS dynamics",
-  "opt.sep_region.existing": "Existing conditions"
+  "opt.sep_region.existing": "Existing conditions",
+  "lib.otherSimulator": "For EEVL Spice only: it is not in this palette.",
+  "lib.othersIn": "For EEVL Spice only, not in this palette: {names}."
  },
  "es": {
   "appHelpTip": "Abrir la documentación en una nueva pestaña",
@@ -5586,6 +5590,8 @@
   "opt.sep_region.power-flow": "Flujo de potencia",
   "opt.sep_region.short-circuit": "Cortocircuito",
   "opt.sep_region.rms-dynamics": "Dinámica RMS",
-  "opt.sep_region.existing": "Condiciones existentes"
+  "opt.sep_region.existing": "Condiciones existentes",
+  "lib.otherSimulator": "Solo para EEVL Spice: no aparece en esta paleta.",
+  "lib.othersIn": "Solo para EEVL Spice, fuera de esta paleta: {names}."
  }
 }

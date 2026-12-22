@@ -60,7 +60,7 @@ import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {localText} from '../../assets/js/component-library/format.js';
 import {componentFromModel, readComponent, placeComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
-import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js';
+import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
@@ -375,7 +375,7 @@ function buildPalette() {
   for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), [...cat.types, ...(cat.id === 'io' ? [PROBE_ITEM] : [])].map((name) => name === PROBE_ITEM ? {name, special: 'probe', label: tr('palette.probe')} : ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? tr('palette.clarkepark') : name === 'real2complex' ? tr('palette.complex') : typeLabel(name)})));
   // Sistemas Elétricos de Potência (SEP): categoria permanente; nesta etapa só a própria Região SEP (a biblioteca unifilar completa vem da A4)
   addCategory(box, 'sep', tr('cat.sep'), sepItems());
-  for (const e of libraries.entries) if (e.enabled && e.library?.components.length) addLibraryCategory(box, e);
+  for (const e of libraries.entries) if (e.enabled && e.library?.components.some(forFastSim)) addLibraryCategory(box, e);
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
   filterPalette();
@@ -393,6 +393,7 @@ function libraryComponent(text) {
   }
   return r;
 }
+const forFastSim = (c) => c.simulators.includes('fastsim');   // the others have a model for EEVL Spice only
 const libraryCatId = (id) => 'lib:' + id;
 /** A component is read and drawn when its button is about to show: a palette with hundreds of them opens as fast as an empty one. */
 const libraryPreviews = new IntersectionObserver((seen) => {
@@ -411,9 +412,9 @@ function addLibraryCategory(box, entry) {
   const id = libraryCatId(entry.id), title = localText(entry.library.title, lang, entry.library.name);
   addCategory(box, id, title, []);
   const sec = box.lastElementChild, grid = sec.querySelector('.ce-palette-list');
-  sec.classList.add('fs-lib'); sec.querySelector('.fs-cat-count').textContent = String(entry.library.components.length);
+  sec.classList.add('fs-lib'); sec.querySelector('.fs-cat-count').textContent = String(entry.library.components.filter(forFastSim).length);
   sec.querySelector('.fs-cat-btn').title = tr('lib.categoryTip', {name: title});
-  for (const c of entry.library.components) {
+  for (const c of entry.library.components.filter(forFastSim)) {
     const label = localText(c.title, lang, c.name), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': `${id}/${c.name}`, 'data-library': entry.id, 'data-component': c.name, 'aria-pressed': 'false'});
     b.append(el('span', {}, label)); b.title = tr('lib.placeTip', {name: label});
     b.addEventListener('click', () => placeFromLibrary(entry, c, label));
@@ -469,7 +470,7 @@ function openModelForLibrary() {
   return doc.state.components.some((c) => c.type === 'port') ? {label: model.name || tr('sub.rootModel'), add: () => addToLibrary(null)} : null;
 }
 function mountLibraries() {
-  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, say, check: libraryComponent, getOpenModel: openModelForLibrary,
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, simulator: 'fastsim', say, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => download(name, 'text/plain', text)});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
   let shown = false;   // without libraries, before and now, the palette is already right

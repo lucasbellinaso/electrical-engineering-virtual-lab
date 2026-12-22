@@ -59,7 +59,7 @@ test('round trip: the block is written with `* @block` and read back as ONE comp
   const blocks = r.state.components.filter((c) => c.type === 'spice_subckt');
   assert.equal(blocks.length, 1);
   assert.equal(r.state.components.some((c) => c.type === 'resistor'), false, 'the subcircuit is not flattened');
-  assert.deepEqual({...blocks[0].params}, {subckt: 'divider', pins: 'in:l,out:r,gnd:b', libraryFile: 'parts.lib', sparams: 'k=0.25'});
+  assert.deepEqual({...blocks[0].params}, {subckt: 'divider', pins: 'in:l,out:r,gnd:b', libraryFile: 'parts.lib', sparams: 'k=0.25', definition: '', origin: ''});
   assert.equal(buildNetlist(docOf(r.state), {layout: true}).text, t1);
 });
 

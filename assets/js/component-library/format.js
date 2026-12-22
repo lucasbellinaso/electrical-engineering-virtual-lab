@@ -6,11 +6,14 @@
  *   printLibrary(library)              -> o texto; parseLibrary(printLibrary(x)) devolve o mesmo conteúdo
  *   newLibrary(name, {id, lang, taken})
  *   putComponent, removeComponent, renameComponent, moveComponent, withDetails -> uma biblioteca nova (a recebida não muda), com a versão ajustada
- *   componentInfo(text)                -> {name, title} de um bloco `model ... end`
+ *   componentInfo(text)                -> {name, title, simulators} de um bloco `model ... end`
+ *   spiceFences(text)                  -> os textos das cercas ```spice do componente
+ *   mergeModels(before, text)          -> `text` com o modelo do outro simulador que só `before` tem
  *   normalizedText(text), componentHash(text) -> a forma sem comentários, espaços nem procedência, e o SHA-256 dela
  *
- * Uma biblioteca é `{name, id, version, title, description, authors, license, components: [{name, title, text}]}`; `text` é o bloco
- * `model ... end` como escrito (sem recuo), com os comentários.
+ * Uma biblioteca é `{name, id, version, title, description, authors, license, components: [{name, title, simulators, text}]}`; `text` é o
+ * bloco `model ... end` como escrito (sem recuo), com os comentários. `simulators` diz para quais simuladores ele tem modelo: 'spice' quando traz
+ * uma cerca ```spice; 'fastsim' quando traz qualquer outra coisa além dos dados (ou nada: um modelo vazio é um EVLM por escrever).
  * @module component-library/format
  */
 import { parseEvlm } from '../evlm/parser.js';
@@ -41,6 +44,10 @@ export function identFrom(name, fallback = 'componente') {
   if (!COMPONENT_NAME_RE.test(s) || FORBIDDEN.has(s)) return fallback;
   return parseEvlm(`evlm 1\nmodel ${s}\nend\n`).errors.length ? `${s.slice(0, 46)}_1` : s;   // uma palavra da linguagem (end, for...)
 }
+
+const isSpice = (i) => i.type === 'fence' && i.lang === 'spice';
+const isData = (i) => i.type === 'statement' && (i.name === 'title' || i.name === 'summary' || i.name === 'provenance');
+const simulatorsOf = (node) => { const spice = node.items.some(isSpice); return [...(!spice || node.items.some((i) => !isSpice(i) && !isData(i)) ? ['fastsim'] : []), ...(spice ? ['spice'] : [])]; };
 
 /* ----------------------------- leitura ----------------------------- */
 /** As linhas de um bloco sem o recuo comum da primeira linha (o interior das cercas acompanha o bloco). */
@@ -77,7 +84,7 @@ export function parseLibrary(text, { lang = 'pt-BR' } = {}) {
     if (isModel(it)) {
       if (!COMPONENT_NAME_RE.test(it.name) || FORBIDDEN.has(it.name)) fail('componentName', it.line, { name: it.name });
       const title = textOf(it.items.find((i) => i.type === 'statement' && i.name === 'title' && i.value?.type === 'call')?.value);
-      lib.components.push({ name: it.name, title, text: dedent(src.slice(it.span[0], it.span[1])) });
+      lib.components.push({ name: it.name, title, simulators: simulatorsOf(it), text: dedent(src.slice(it.span[0], it.span[1])) });
       continue;
     }
     if (it.type !== 'statement') { fail('onlyModels', it.line, { name: it.name ?? it.type }); continue; }
@@ -127,7 +134,23 @@ function componentNode(text) {
 }
 export function componentInfo(text) {
   const n = componentNode(text);
-  return { name: n.name, title: textOf(n.items.find((i) => i.type === 'statement' && i.name === 'title')?.value) };
+  return { name: n.name, title: textOf(n.items.find((i) => i.type === 'statement' && i.name === 'title')?.value), simulators: simulatorsOf(n) };
+}
+export const spiceFences = (text) => componentNode(text).items.filter(isSpice).map((f) => f.text);
+/** As linhas [primeira, última) das cercas ```spice do primeiro nível, no texto do bloco. */
+const spiceLines = (text) => componentNode(text).items.filter(isSpice).map((f) => [f.line - 3, f.endLine - 2]);
+/**
+ * Um componente pode ter um modelo para cada simulador. Regravado a partir de um deles, o modelo do outro continua no bloco: o de `before`
+ * que `text` não traz. O nome e o título são os de `text`.
+ */
+export function mergeModels(before, text) {
+  const old = componentInfo(before), now = componentInfo(text), has = (x, s) => x.simulators.includes(s);
+  const lines = (t) => t.split('\n'), cut = (t) => { const L = lines(t); for (const [a, b] of spiceLines(t).reverse()) L.splice(a, b - a); return L; };
+  const fences = (t) => spiceLines(t).flatMap(([a, b]) => lines(t).slice(a, b));
+  const withFences = (L, f) => [...L.slice(0, -1), ...f, L.at(-1)].join('\n');
+  if (has(old, 'spice') && !has(now, 'spice')) return withFences(lines(text), fences(before));
+  if (has(old, 'fastsim') && !has(now, 'fastsim')) return withNameAndTitle(withFences(cut(before), fences(text)), { name: now.name, title: now.title });
+  return text;
 }
 /** O bloco com outro nome e outro título (`title` vazio tira a linha); o resto fica como escrito. */
 export function withNameAndTitle(text, { name, title }) {
@@ -187,17 +210,17 @@ export function freeComponentName(lib, name) {
 }
 /** Acrescenta o componente no fim, ou põe no lugar do de mesmo nome (`replace`). */
 export function putComponent(lib, text, { replace = false } = {}) {
-  const { name, title } = componentInfo(text), at = lib.components.findIndex((c) => c.name === name);
+  const { name } = componentInfo(text), at = lib.components.findIndex((c) => c.name === name);
   if (at >= 0 && !replace) throw new Error(`evlib: ${name} já existe`);
   if (at < 0 && lib.components.length >= LIBRARY_LIMITS.components) throw new Error(`evlib: até ${LIBRARY_LIMITS.components} componentes`);
-  const components = [...lib.components];
-  components.splice(at < 0 ? components.length : at, at < 0 ? 0 : 1, { name, title, text });
+  const components = [...lib.components], next = at < 0 ? text : mergeModels(lib.components[at].text, text);
+  components.splice(at < 0 ? components.length : at, at < 0 ? 0 : 1, { ...componentInfo(next), text: next });
   return { ...lib, components, version: bumpVersion(lib.version, at < 0 ? 'minor' : 'patch') };
 }
 export const removeComponent = (lib, name) => ({ ...lib, components: lib.components.filter((c) => c.name !== name), version: bumpVersion(lib.version, 'major') });
 export function renameComponent(lib, from, { name, title }) {
   if (name !== from && lib.components.some((c) => c.name === name)) throw new Error(`evlib: ${name} já existe`);
-  const components = lib.components.map((c) => (c.name === from ? { name, title, text: withNameAndTitle(c.text, { name, title }) } : c));
+  const components = lib.components.map((c) => (c.name === from ? { ...c, name, title, text: withNameAndTitle(c.text, { name, title }) } : c));
   return { ...lib, components, version: bumpVersion(lib.version, name === from ? 'patch' : 'major') };
 }
 /** Autoria, licença e descrição: textos aparados, autores sem vazios nem repetidos. Sem mudança, devolve a mesma biblioteca. */

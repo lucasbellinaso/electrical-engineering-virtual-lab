@@ -90,7 +90,7 @@ test('versões, nomes e mudanças na biblioteca', () => {
   assert.deepEqual(moveComponent(l, 'boost', -1).components.map((c) => c.name), ['boost', 'buck']);
   assert.equal(moveComponent(l, 'boost', 1), l, 'fora da lista: nada muda');
   const r = renameComponent(l, 'buck', {name: 'abaixador', title: {'pt-BR': "O 'meu'"}});
-  assert.deepEqual(componentInfo(r.components[0].text), {name: 'abaixador', title: {'pt-BR': "O 'meu'"}});
+  assert.deepEqual(componentInfo(r.components[0].text), {name: 'abaixador', title: {'pt-BR': "O 'meu'"}, simulators: ['fastsim']});
   assert.equal(r.version, '2.0.0');
   assert.deepEqual(removeComponent(l, 'buck').components.map((c) => c.name), ['boost']);
   assert.deepEqual(parseLibrary(printLibrary(r)).library, r);

@@ -1,0 +1,106 @@
+// Real-browser check of the component libraries of EEVL Spice (docs/EVLIB.md, section 4): a circuit drawn with net labels becomes a component of a
+// new library, shows as a palette category, is placed in another circuit with its definition, survives the netlist round trip and undo, simulates,
+// and goes back to a library from the inspector. FastSim components of the same library stay out of this palette. Phone size, languages, no errors.
+// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-spice-libraries-browser.mjs [--shots=<dir>]
+import assert from 'node:assert/strict';
+import {launchPage, sleep} from './lib/browser-page.mjs';
+
+const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
+const page = await launchPage({shots});
+const {ev, wait, size, shot, cdp, runtimeErrors} = page;
+const T = 'window.__editorTestHook', J = JSON.stringify;
+const click = (sel) => ev(`(()=>{const n=document.querySelector(${J(sel)});if(!n)throw Error('no '+${J(sel)});n.click();return true})()`);
+const type = (sel, v) => ev(`(()=>{const n=document.querySelector(${J(sel)});n.focus();n.value=${J(v)};n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+const cats = () => ev(`[...document.querySelectorAll('.fs-lib')].map(s=>[s.querySelector('.fs-cat-name').textContent,[...s.querySelectorAll('.ce-pal')].map(b=>b.querySelector(':scope>span').textContent)])`);
+const blocks = () => ev(`${T}.doc.state.components.filter(c=>c.type==='spice_subckt').map(c=>c.params.subckt)`);
+const language = async (l) => { await ev(`(()=>{const s=document.querySelector('#language');s.value=${J(l)};s.dispatchEvent(new Event('change'));return true})()`); await sleep(100); };
+const open = async () => {
+  await page.navigate('/experiments/circuit-editor/index.html?test=1');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'spice ready');
+  assert.equal(await ev(`document.documentElement.dataset.error||''`), '', 'app boots');
+};
+const tapCanvas = async (dx = 0, dy = 0) => {
+  const p = await ev(`(()=>{const r=${T}.view.svg.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+  for (const t of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', {type: t, x: p.x + dx, y: p.y + dy, button: t === 'mouseMoved' ? 'none' : 'left', clickCount: t === 'mouseMoved' ? 0 : 1});
+};
+const added = () => wait(() => ev(`!document.querySelector('#library-add').open`), 'added');
+const DIVIDER = 'divider\nR1 vin saida 3k\nR2 saida 0 1k\n.op\n.end\n';
+const FASTSIM = "model so_fastsim\nports\np = electrical()\nn = electrical()\nend\nnetlist\nR1 = resistor(p=p, n=n, R=1)\nend\nend\n";
+try {
+  await size(1366, 850); await open(); await language('pt-BR');
+  assert.deepEqual(await cats(), []);
+
+  // 1) the circuit on the canvas becomes a component
+  await ev(`${T}.openNetlistText(${J(DIVIDER)},'d.cir');true`); await wait(() => ev(`${T}.doc.state.components.length>3`), 'divider open');
+  await click('#palette-libraries'); await wait(() => ev(`document.querySelector('#library-dialog').open`), 'manager');
+  assert.match(await ev(`document.querySelector('[data-act=add-open]').textContent`), /Adicionar este circuito/);
+  await click('[data-act=add-open]');
+  await type('#lib-add-name', 'Divisor 1/4'); await type('#lib-add-new', 'Minhas <b>peças</b>'); await shot('add');
+  await click('[data-act=add-ok]'); await added();
+  assert.deepEqual(await cats(), [['Minhas <b>peças</b>', ['Divisor 1/4']]]); assert.equal(await ev(`document.querySelectorAll('.fs-lib b').length`), 0);
+  console.log('PASS  a circuit with labels becomes a component of a new library');
+
+  // 2) placed in another circuit, after a reload
+  await open(); await wait(async () => (await cats()).length === 1, 'kept after a reload');
+  const item = '.fs-lib [data-component=Divisor_1_4]';
+  await ev(`document.querySelector(${J(item)}).scrollIntoView();true`); await wait(() => ev(`!!document.querySelector(${J(item + ' svg')})`), 'preview');
+  await click(item); assert.equal(await ev(`document.querySelector(${J(item)}).getAttribute('aria-pressed')`), 'true');
+  await ev(`${T}.view.setTool('select');true`); assert.deepEqual(await blocks(), [], 'given up: nothing stays');
+  await click('.ce-pal[data-type=spice_subckt]'); await tapCanvas(-200, -150); await ev(`${T}.view.setTool('select');true`);
+  assert.deepEqual(await blocks(), ['SUBCKT'], 'the ordinary block is not affected'); await ev(`${T}.stack.undo();true`);
+  await click(item); await tapCanvas(-120, 0); await tapCanvas(160, 0); await ev(`${T}.view.setTool('select');true`);
+  assert.deepEqual(await blocks(), ['Divisor_1_4', 'Divisor_1_4']);
+  await ev(`${T}.stack.undo();${T}.stack.undo();true`); assert.deepEqual(await blocks(), []); await ev(`${T}.stack.redo();${T}.stack.redo();true`);
+  const text = await ev(`${T}.netlist.getFullText()`);
+  assert.equal(text.match(/^\.subckt Divisor_1_4 vin saida$/gm)?.length, 1, 'one definition for the two'); assert.doesNotMatch(text, /\.include/);
+  await shot('placed');
+  await ev(`${T}.openNetlistText(${J(text)},'again.cir');true`); await sleep(200);
+  assert.deepEqual(await blocks(), ['Divisor_1_4', 'Divisor_1_4'], 'the saved file opens without the library');
+  console.log('PASS  palette: preview, give up, two copies with one definition, undo and redo, saved and reopened');
+
+  // 3) inspector: provenance and back to a library
+  await ev(`(()=>{const c=${T}.doc.state.components.find(c=>c.type==='spice_subckt');${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id);return true})()`);
+  await wait(() => ev(`!!document.querySelector('[data-origin]')`), 'provenance in the inspector'); await shot('inspector');
+  assert.equal(await ev(`[...document.querySelectorAll('.eev-inspector input')].some(i=>/subckt Div|"library"/.test(i.value))`), false, 'what the block carries is not a field');
+  assert.match(await ev(`document.querySelector('[data-origin]').textContent`), /Divisor_1_4, da biblioteca Minhas <b>peças<\/b> \(1\.1\.0\)/);
+  await click('.eev-inspector [data-act=to-library]'); await wait(() => ev(`document.querySelector('#library-add').open`), 'add dialog');
+  await type('#lib-add-name', 'Copia'); await click('[data-act=add-ok]'); await added();
+  assert.deepEqual((await cats())[0][1], ['Divisor 1/4', 'Copia']);
+
+  // 4) simulation: 12 V on the divider
+  const sim = `t\nV1 a 0 DC 12\nX1 a b Divisor_1_4\nRL b 0 1g\n${/^\.subckt Divisor_1_4[\s\S]*?^\.ends.*$/m.exec(text)[0]}\n* @block X1 spice_subckt subckt=Divisor_1_4 pins=vin:l,saida:r\n.op\n.end\n`;
+  await ev(`${T}.openNetlistText(${J(sim)},'sim.cir');true`); await sleep(200);
+  assert.deepEqual(await blocks(), ['Divisor_1_4']);
+  await ev(`${T}.runOperatingPoint();true`);
+  await wait(() => ev(`[...document.querySelectorAll('tr')].some(r=>/V\\(b\\)/.test(r.textContent)&&/2\\.99999|\\b3\\b/.test(r.textContent))`), 'V(b) = 3 V', 20000);
+  console.log('PASS  inspector: provenance and «Adicionar à biblioteca»; the circuit simulates');
+
+  // 5) a library with a FastSim component and a bad one
+  const lib = `evlib 1\nlibrary mista\nid = 'x.mista'\nversion = '1.0.0'\n${FASTSIM}model ruim\n\`\`\`spice\n.subckt a p n\n.include "x"\nR1 p n 1\n.ends\n\`\`\`\nend\nmodel boa\n\`\`\`spice\n.subckt a p n\nR1 p n 1\n.ends\n\`\`\`\nend\nend\n`;
+  await ev(`${T}.openNetlistText(${J(lib)},'m.evlib');true`); await wait(() => ev(`!!document.querySelector('.lib-file')`), 'summary');
+  const summary = await ev(`document.querySelector('.lib-file').textContent`);
+  assert.match(summary, /Só para o FastSim, fora desta paleta: so_fastsim/); assert.match(summary, /não funcionam nesta versão do EEVL Spice: ruim/);
+  await shot('install'); await click('[data-act=file-install]'); await wait(async () => (await cats()).length === 2, 'installed');
+  assert.deepEqual((await cats())[1], ['mista', ['ruim', 'boa']]);
+  await ev(`document.querySelector('#library-dialog').close();document.querySelector('.fs-lib [data-component=ruim]').scrollIntoView();true`);
+  await wait(() => ev(`document.querySelector('.fs-lib [data-component=ruim]').disabled`), 'the bad one is disabled');
+  assert.match(await ev(`document.querySelector('.fs-lib [data-component=ruim]').title`), /\.include não pode ficar/);
+  for (const [l, title] of [['en', 'Component libraries'], ['es', 'Bibliotecas de componentes'], ['pt-BR', 'Bibliotecas de componentes']]) {
+    await language(l); await click('#palette-libraries'); assert.equal(await ev(`document.querySelector('#library-title').textContent`), title);
+    assert.doesNotMatch(await ev(`document.querySelector('#library-dialog').textContent`), /lib\.|undefined|null/); await ev(`document.querySelector('#library-dialog').close();true`);
+  }
+  // the same libraries in FastSim: only the component with a model for it
+  await page.navigate('/experiments/fast-sim/index.html?test=1'); await wait(() => ev(`document.documentElement.dataset.ready==='1'`), 'fastsim ready');
+  await wait(async () => (await cats()).length === 1, 'the library with a FastSim component'); assert.deepEqual(await cats(), [['mista', ['so_fastsim']]]);
+  console.log('PASS  each simulator lists the components with a model for it; languages');
+
+  // 6) phone
+  await size(390, 844, true); await open(); await wait(async () => (await cats()).length === 2, 'libraries on the phone');
+  await ev(`document.querySelector('.ce-tab[data-target=parts]').click();true`); await sleep(200); await shot('phone-palette');
+  await click('#palette-libraries'); await ev(`for(const d of document.querySelectorAll('.lib-item details'))d.open=true;true`); await sleep(150); await shot('phone-manager');
+  const fit = await ev(`(()=>{const d=document.querySelector('#library-dialog'),r=d.getBoundingClientRect();return {l:r.left,r:r.right,w:innerWidth,over:d.scrollWidth-d.clientWidth,small:[...d.querySelectorAll('button')].filter(b=>b.offsetParent&&b.getBoundingClientRect().height<43.5).map(b=>b.textContent)}})()`);
+  assert.ok(fit.l >= 0 && fit.r <= fit.w && fit.over <= 0, J(fit)); assert.deepEqual(fit.small, []);
+  await ev(`document.querySelector('#library-dialog').close();true`);
+  await click(item); await wait(() => ev(`${T}.view.isConfirming()`), 'the phone positions it first'); await shot('phone-place');
+  console.log('PASS  phone'); assert.deepEqual(runtimeErrors, []); console.log('PASS  no console errors');
+} finally { await page.close(); }

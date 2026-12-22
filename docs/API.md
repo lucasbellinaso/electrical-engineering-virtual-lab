@@ -1362,6 +1362,9 @@ escreve o arquivo. `putComponent`, `renameComponent`, `moveComponent` e `removeC
 componente. `createLibraryStore()` guarda no IndexedDB e `createLibraryCatalog({store})` junta as duas coisas. No FastSim (`assets/js/fastsim/component-library.js`):
 `componentFromModel(model, key, {name, title, view})`, `readComponent(text)` e `placeComponent(submodels, component, provenance)`.
 
+No EEVL Spice (`assets/js/circuits/component-library.js`): `readSpiceComponent(texto)` devolve a definição, os pinos e os parâmetros; `placeSpiceComponent(componente, {blocks, taken, origin})`,
+os parâmetros do bloco `spice_subckt` que a leva; `componentFromSubckt` e `componentFromCircuit` escrevem o componente. Contrato em [EVLIB.md](EVLIB.md).
+
 ## FastSim: transformadores e referências
 
 O contrato dos três níveis do transformador, o erro estruturado `FASTSIM_MISSING_REFERENCE` e os limites numéricos estão em [FAST-SIM.md](FAST-SIM.md#8-modelos-de-dispositivos-implementados). `assets/js/fastsim/reference.js` exporta `unreferencedRegions(elements)` → `{nodes,elements}[]` e `requireElectricalReferences(elements)` (lança o erro com `code` e `regions`). Operam sobre elementos elétricos expandidos, sem DOM. Não adicionam componentes nem modificam o modelo. A geometria de bobina `transformerWindingPath(a,b,width=60)` em `assets/js/editor/transformer-symbol.js` é compartilhada por Spice e FastSim; preserva os terminais fornecidos pelo descritor.

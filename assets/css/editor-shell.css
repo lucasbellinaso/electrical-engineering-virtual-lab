@@ -562,6 +562,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .lib-form{display:flex;flex-wrap:wrap;gap:6px}.lib-form input{flex:1 1 180px;min-width:0}
 .lib-form input,.lib-dialog .fs-field input,.lib-dialog .fs-field select{min-height:38px;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit;font-size:16px}
 .lib-dialog .fs-field textarea{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit;font:inherit;font-size:16px;resize:vertical}
+.lib-dialog .fs-err{color:#ba3535;font-size:12px}[data-theme=dark] .lib-dialog .fs-err{color:#ff9a9a}.lib-dialog .fs-field label{font-size:13px;font-weight:700}
 .lib-dialog .fs-field{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}
 .lib-components{list-style:none;margin:8px 0 0;padding:0}.lib-components li{border-top:1px solid var(--line);padding:8px 0;display:flex;flex-direction:column;gap:6px}
 .lib-components code{font-size:12px;color:var(--muted)}.lib-name{font-weight:600;overflow-wrap:anywhere}

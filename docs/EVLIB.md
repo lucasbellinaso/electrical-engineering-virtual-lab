@@ -1,9 +1,10 @@
 # Bibliotecas de componentes: arquivo `.evlib`
 
-Contrato do que está **implementado** no FastSim. O que ainda é plano (Spice, instalação por link, bibliotecas do EEVL, editor de componente, ajuda no
-arquivo) está em [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md).
+Contrato do que está **implementado** no FastSim e no EEVL Spice. O que ainda é plano (instalação por link, grupos do EEVL na paleta, ajuda no arquivo)
+está em [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md).
 
-Uma biblioteca funciona como uma *playlist*: a pessoa cria componentes no FastSim (submodelos com portas) e os coloca na biblioteca que quiser. Ela serve
+Uma biblioteca funciona como uma *playlist*: a pessoa cria componentes no canvas (submodelos com portas no FastSim, circuitos ou
+subcircuitos no EEVL Spice) e os coloca na biblioteca que quiser. Ela serve
 **somente para a paleta**. O circuito recebe uma cópia do componente e não depende mais da biblioteca.
 
 ## 1. O arquivo
@@ -61,7 +62,33 @@ end
 **Ainda não copiados**, com aviso: componentes com `variants`, com parâmetro estrutural (`structural=true`) ou com parâmetro de modelo (`component(...)`). O editor já os
 desenrola ao abrir, e a cópia perderia o sentido do parâmetro. O script `post`, os ajustes da simulação, as pontas de prova e os `checks` são do circuito e não vão para a biblioteca.
 
-## 4. Módulos
+## 4. No EEVL Spice
+
+O arquivo, as bibliotecas instaladas e as janelas são os mesmos. O modelo Spice de um componente é uma cerca `spice` dentro do `model`:
+
+````
+model divisor
+  title = text(pt_BR='Divisor')
+  ```spice
+  * @pins in:l,out:r,gnd:b
+  .subckt divisor in out gnd params: k=0.5
+  R1 in out {1k*(1-k)}
+  R2 out gnd {1k*k}
+  .ends divisor
+  ```
+end
+````
+
+- **Um `.subckt` só**, do começo ao `.ends`, com o que ele usa dentro dele: subcircuitos auxiliares, `.model`, `.param`, `.func`, `.ic` e `.nodeset`. Arquivos (`.include`, `.lib`), análises, `.control` e `.end` são recusados, com o motivo. Até 64 KiB e 32 pinos.
+- O nome no circuito é o do `model`, qualquer que seja o do `.subckt`. Os parâmetros do cabeçalho viram os da instância.
+- `* @pins nome:lado,...` (opcional; `l`, `r` ou `b`, um só embaixo) diz onde fica cada pino. Sem a linha, ou se ela não confere com o cabeçalho, vale a regra do bloco «Subcircuito SPICE».
+- **Cada simulador mostra na paleta só os componentes com modelo para ele.** Um componente pode ter os dois (a cerca ao lado de `ports` e `netlist`), sem garantia de que deem o mesmo resultado. Substituir um componente a partir de um simulador conserva o modelo do outro.
+- **Colocar** cria um bloco «Subcircuito SPICE» que leva a própria definição. O netlist fica completo: o `.subckt` é escrito uma vez, sem `.include`, e abre em qualquer navegador, sem a biblioteca. Editar esse `.subckt` na aba Netlist muda os blocos que o usam.
+- **Mesmo nome e mesma definição:** reaproveitada. **Mesmo nome e outra definição** (de outro bloco, ou de um arquivo da pasta incluído): entra como `divisor_2`.
+- **Procedência:** vai em `origin` na linha `* @block`, com os mesmos campos do FastSim, e aparece nas propriedades do bloco.
+- **Adicionar à biblioteca:** nas propriedades de um bloco «Subcircuito SPICE» (o de um arquivo da pasta leva junto o que usa); ou, em **Bibliotecas…**, o circuito inteiro. Nesse caso cada rótulo de rede vira um pino, à esquerda ou à direita conforme a posição no desenho, e as análises ficam de fora. O nó `0` continua sendo o terra do circuito.
+
+## 5. Módulos
 
 | Módulo | O que faz |
 |---|---|
@@ -70,10 +97,12 @@ desenrola ao abrir, e a cópia perderia o sentido do parâmetro. O script `post`
 | `assets/js/component-library/catalog.js` | as bibliotecas instaladas: criar, editar, instalar, mostrar, excluir |
 | `assets/js/ui/component-library-panel.js` | as janelas; recebe do aplicativo os textos e quem confere um componente |
 | `assets/js/fastsim/component-library.js` | submodelo → bloco da biblioteca, e bloco → submodelos do circuito |
+| `assets/js/circuits/component-library.js` | subcircuito ou circuito Spice → bloco da biblioteca, e bloco → parâmetros do `spice_subckt` |
 
 Os três primeiros não conhecem simulador. **Versões automáticas:** componente novo sobe o segundo número; removido ou renomeado, o primeiro; o resto, o terceiro.
 
 **Segurança:** o arquivo é só dado. Nada é executado na leitura; os scripts do componente rodam depois, na simulação, pelo caminho dos scripts do FastSim
 ([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md)). Os textos entram na página como texto. Não há acesso à rede.
 
-**Testes:** `tests/component-library.test.mjs` e, no navegador, `scripts/check-fastsim-libraries-browser.mjs`.
+**Testes:** `tests/component-library.test.mjs`, `tests/spice-component-library.test.mjs` e, no navegador, `scripts/check-fastsim-libraries-browser.mjs` e
+`scripts/check-spice-libraries-browser.mjs`.
