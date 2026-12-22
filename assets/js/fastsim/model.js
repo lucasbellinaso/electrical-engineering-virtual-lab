@@ -71,6 +71,14 @@ const seq = (pre, n) => Array.from({ length: n }, (_, i) => `${pre}${i + 1}`);
 const structural = (params, k, dflt) => { const v = params?.[k]; if (v === undefined) return dflt; const x = typeof v === 'number' ? v : Number(v); return Number.isFinite(x) ? x : dflt; };
 /** Portas de um tipo canônico: [{id, dir:'e'|'m'|'th'|'in'|'out'}]. Lança Error se o tipo for desconhecido. */
 export function portSpecs(type, params = {}) {
+  const base = portSpecsOf(type, params), sides = groupsOf(type, params);
+  if (!sides.length) return base;
+  // unifilar profile (`view` = 'uni', written by net names: `S=bus`): the group ports and the neutral port stand for the physical pins of their sides (expandGroupPins)
+  const gone = new Set(sides.flatMap((x) => [...x.pins, ...(x.neutral ? x.neutral.pins : [])]));
+  const own = sides.flatMap((x) => [x.group, ...(x.neutral ? [x.neutral.id] : [])]);
+  return [...own.map((id) => ({ id, dir: 'e' })), ...base.filter((p) => !gone.has(p.id) && !own.includes(p.id))];
+}
+function portSpecsOf(type, params = {}) {
   const I = (id) => ({ id, dir: 'in' }), O = (id) => ({ id, dir: 'out' });
   switch (type) {
     case 'sum': return [...seq('u', String(params.signs ?? '+-').length).map(I), O('y')];
@@ -120,7 +128,7 @@ const normComp = (c) => {
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
 };
 /** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */
-export function toNetlist(model, lib) {
+export function toNetlist(model, lib, { keepGroups = false } = {}) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
     // components of the unifilar profile written by net names (EVLM): `S=bus` is `a=bus.A, b=bus.B, c=bus.C` (expandGroupPins), the conventional netlist the engine runs
@@ -155,25 +163,27 @@ export function toNetlist(model, lib) {
   }
   // ports of the unifilar profile (`view` = 'uni', editor/port-profile.js) are flattened into the physical pins of the conventional profile: conductor k of a group port is the scalar
   // net of conductor k of its bundle net (the same one the Agrupar/Separar pins give), a neutral port is its physical pin. The netlist is then the conventional one.
+  const groupKeys = [];   // [net of conductor, bundle net, conductor] of every group port kept (keepGroups)
   for (const c of out) {
     const sides = groupsOf(c.type, c.params);
     if (hasUniProfile(c.type) && !sides.length) { delete c.params.view; continue; }   // `view` only chooses the pins in the editor: it is not an engine parameter
     if (!sides.length) continue;
     for (const s of sides) {
-      if (s.neutral && c.ports[s.neutral.id] !== undefined) { for (const pin of s.neutral.pins) c.ports[pin] = c.ports[s.neutral.id]; delete c.ports[s.neutral.id]; }   // several return pins (3-phase source in Y) are one net
+      if (s.neutral && c.ports[s.neutral.id] !== undefined && !keepGroups) { for (const pin of s.neutral.pins) c.ports[pin] = c.ports[s.neutral.id]; delete c.ports[s.neutral.id]; }   // several return pins (3-phase source in Y) are one net
       const bn = c.ports[s.group];
       if (bn === undefined) continue;
-      delete c.ports[s.group];
+      if (!keepGroups) delete c.ports[s.group];
       const bundleNet = nets.find((x) => x.id === bn);
       const blocks = bundleNet ? bundleNet.ports.map((p) => kindOfComp.get(p.componentId)).filter((q) => q && isBundle(q)) : [];
       [...s.set].forEach((cond, i) => {
         const key = `${bn}#${cond}`;
-        c.ports[s.pins[i]] = key;
+        if (!keepGroups) c.ports[s.pins[i]] = key;
+        groupKeys.push([key, bn, cond]);
         for (const q of blocks) { const x = netOf.get(`${q.id}.${q.type === 'mux' ? 'u' : 'y'}${i + 1}`); if (x === undefined) continue; const a = find(key), b = find(x); if (a !== b) parent.set(b, a); }
         merged = true;
       });
     }
-    delete c.params.view;
+    if (!keepGroups) delete c.params.view;   // keepGroups (printing): the group port and `view` are written as they are
   }
   if (merged) for (const c of out) for (const [k, v] of Object.entries(c.ports)) c.ports[k] = find(v);
   // `output=1` of a canonical meter only tells that the pin exists with nothing on v / i: a connected pin already says it
@@ -218,7 +228,8 @@ export function toNetlist(model, lib) {
     for (const [, to] of rename) if (used.has(to) && ![...rename.keys()].includes(to)) throw new Error(`fastsim: o sinal '${to}' de um medidor coincide com o nome de outra rede`);
     for (const c of out) for (const [k, v] of Object.entries(c.ports)) if (rename.has(v)) c.ports[k] = rename.get(v);
   }
-  return { components: attachNamedMeters(out) };
+  const groupNets = keepGroups ? new Map(groupKeys.map(([key, bn, cond]) => [find(key), { net: bn, cond }])) : null;   // scalar net of a conductor of a grouped net -> {net, cond}
+  return { components: attachNamedMeters(out), ...(groupNets ? { groupNets } : {}) };
 }
 
 /** Sources of a control signal that can have it written inside (`name` style, no pin) -> their control pin: the controlled sources (`u`) and the switch (`g`). */
