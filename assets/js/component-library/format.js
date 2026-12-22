@@ -5,7 +5,7 @@
  *   parseLibrary(text, {lang})         -> {ok, library, errors: [{code, key?, params?, line, message?}]}
  *   printLibrary(library)              -> o texto; parseLibrary(printLibrary(x)) devolve o mesmo conteúdo
  *   newLibrary(name, {id, lang, taken})
- *   putComponent, removeComponent, renameComponent, moveComponent -> uma biblioteca nova (a recebida não muda), com a versão ajustada
+ *   putComponent, removeComponent, renameComponent, moveComponent, withDetails -> uma biblioteca nova (a recebida não muda), com a versão ajustada
  *   componentInfo(text)                -> {name, title} de um bloco `model ... end`
  *   normalizedText(text), componentHash(text) -> a forma sem comentários, espaços nem procedência, e o SHA-256 dela
  *
@@ -199,6 +199,13 @@ export function renameComponent(lib, from, { name, title }) {
   if (name !== from && lib.components.some((c) => c.name === name)) throw new Error(`evlib: ${name} já existe`);
   const components = lib.components.map((c) => (c.name === from ? { name, title, text: withNameAndTitle(c.text, { name, title }) } : c));
   return { ...lib, components, version: bumpVersion(lib.version, name === from ? 'patch' : 'major') };
+}
+/** Autoria, licença e descrição: textos aparados, autores sem vazios nem repetidos. Sem mudança, devolve a mesma biblioteca. */
+export function withDetails(lib, { authors = lib.authors, license = lib.license, description = lib.description } = {}) {
+  const clean = (t) => String(t).replace(/\s+/g, ' ').trim();
+  const next = { authors: [...new Set(authors.map(clean).filter(Boolean))], license: clean(license), description: Object.fromEntries(Object.entries(description).map(([l, t]) => [l, clean(t)]).filter(([, t]) => t)) };
+  if (JSON.stringify(next) === JSON.stringify({ authors: lib.authors, license: lib.license, description: lib.description })) return lib;
+  return { ...lib, ...next, version: bumpVersion(lib.version, 'patch') };
 }
 export function moveComponent(lib, name, step) {
   const components = [...lib.components], i = components.findIndex((c) => c.name === name), j = i + step;

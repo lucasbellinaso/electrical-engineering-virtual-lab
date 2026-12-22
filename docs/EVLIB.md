@@ -45,7 +45,7 @@ end
 ## 2. No FastSim
 
 - **Aba Modelo › Submodelos › Adicionar à biblioteca…** escolhe uma biblioteca ou cria outra. O nome digitado vira o título na paleta e, sem acentos nem espaços, o nome do modelo. Um nome que já existe só é substituído com a caixa marcada.
-- **Componentes › Bibliotecas…** cria, renomeia, mostra ou esconde, exporta, instala um arquivo e exclui bibliotecas; e reordena, renomeia, copia e remove componentes. Com um modelo aberto que tem portas (ou dentro de um submodelo), oferece adicioná-lo.
+- **Componentes › Bibliotecas…** cria, renomeia, dá autoria, licença e descrição, mostra ou esconde, exporta, instala um arquivo e exclui bibliotecas; e reordena, renomeia, copia e remove componentes. Com um modelo aberto que tem portas (ou dentro de um submodelo), oferece adicioná-lo.
 - **Paleta:** uma categoria por biblioteca mostrada, antes de «Submodelos». Cada componente só é lido e desenhado quando o botão dele está perto de aparecer.
 - **Instalar** sempre mostra antes o resumo do arquivo. Com um `id` já instalado e conteúdo diferente, pergunta: substituir ou manter as duas.
 - As bibliotecas ficam neste navegador (IndexedDB `eevl-component-libraries`), uma cópia para todas as abas. Limpar os dados do site as apaga: exporte o `.evlib`. Se o banco não abre (navegação privada restrita), valem até fechar a página, e a janela avisa. Depois de aberto, um erro ao gravar (falta de espaço, por exemplo) é mostrado e nada é dado como guardado.

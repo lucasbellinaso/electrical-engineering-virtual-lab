@@ -102,6 +102,12 @@ try {
   await wait(async () => (await cats())[0][1][0] === 'Elevador', 'renamed');
   await click('.lib-item [data-act=rename]'); await key('Escape');
   assert.equal(await ev(`document.querySelector('#library-dialog').open && !document.querySelector('#lib-rename')`), true, 'Esc leaves the field, not the window');
+  await click('.lib-item [data-act=details]');
+  assert.equal(await ev(`document.activeElement.id`), 'lib-d-authors');
+  await type('#lib-d-authors', 'Joana Silva\n<i>José</i>'); await type('#lib-d-license', 'CC-BY-4.0'); await type('#lib-d-description', "Conversores d'aula");
+  await shot('details');
+  await click('[data-act=details-save]'); await wait(() => ev(`document.querySelector('.lib-item').textContent.includes('Joana Silva, <i>José</i> · CC-BY-4.0')`), 'authors and license shown as text');
+  assert.equal(await ev(`document.activeElement.dataset.act`), 'details', 'the focus returns to the button');
   await shot('manager');
   assert.doesNotMatch(await ev(`document.querySelector('#library-dialog').textContent`), /null|undefined|lib\./);
   await click('[data-act=enabled]'); await wait(async () => (await cats()).length === 0, 'hidden from the palette');
@@ -109,7 +115,7 @@ try {
   await captureDownloads();
   await click('.lib-item [data-act=export]');
   const file = await wait(() => ev(`window.__dl[0]`), 'exported');
-  assert.match(file, /^evlib 1\nlibrary /); assert.match(await ev(`window.__dlName`), /\.evlib$/);
+  assert.match(file, /^evlib 1\nlibrary /); assert.match(file, /authors = \['Joana Silva', '<i>José<\/i>'\]\n  license = 'CC-BY-4\.0'/); assert.match(await ev(`window.__dlName`), /\.evlib$/);
   await click('.lib-item [data-act=delete]'); assert.equal((await cats()).length, 1, 'asks first');
   await click('[data-act=delete-yes]'); await wait(async () => (await cats()).length === 0, 'deleted');
   assert.deepEqual(await subs(), ['celula', 'Buck_sincrono'], 'the circuit does not change');
@@ -140,6 +146,7 @@ try {
   // the copy as saved, with an instance in the place of the resistor X
   const text = `evlm 1\nmodel u\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=a, n=gnd, V=10)\nAM = ammeter(p=a, n=b, i=ia)\nX = Buck_sincrono(p=b, n=c)\nY = resistor(p=c, n=gnd, R=40)\nend\nsimulation = transient(tStop=1e-3, dt=1e-5)\n${saved.slice(saved.indexOf('\n  model ') + 1)}`;
   assert.match(text, /Buck_sincrono\(/); assert.match(text, /provenance = source\(\s*library=/);
+  assert.match(text, /authors='Joana Silva; <i>José<\/i>',\s*license='CC-BY-4\.0'/, 'the credit goes with the copy');
   await ev(`${T}.openModelText(${J(text)},'v.evlm')`); await sleep(200);
   await ev(`${T}.runSimulation();true`);
   await wait(() => ev(`!!${T}.wsPanel && document.querySelector('#ws-table')?.textContent.includes('AM')`), 'simulated', 30000);

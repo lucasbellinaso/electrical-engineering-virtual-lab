@@ -1,7 +1,7 @@
 // Bibliotecas de componentes (docs/EVLIB.md): o gerenciador (instalar, criar, renomear, exportar, excluir; reordenar, copiar e remover
 // componentes) e a janela «Adicionar à biblioteca». Só DOM: o catálogo (component-library/catalog.js) guarda e o aplicativo diz como um
 // componente é lido. Textos vindos de bibliotecas entram por textContent; nada aqui usa innerHTML nem faz rede.
-import {LIBRARY_EXTENSION, LIBRARY_LIMITS, freeComponentName, identFrom, localText, moveComponent, printLibrary, putComponent, removeComponent, renameComponent, withNameAndTitle} from '../component-library/format.js';
+import {LIBRARY_EXTENSION, LIBRARY_LIMITS, freeComponentName, identFrom, localText, moveComponent, printLibrary, putComponent, removeComponent, renameComponent, withDetails, withNameAndTitle} from '../component-library/format.js';
 
 const mk = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -45,6 +45,19 @@ export function createLibraryPanel({tr, getLang, catalog, check, download, say, 
     const save = () => { const v = input.value.trim(); if (v) onSave(v); else input.focus(); }, cancel = () => { focusKey = `${editing}:rename`; editing = null; render(); };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } });
     return mk('div', {class: 'lib-form'}, input, button(tr('lib.save'), 'save', save), button(tr('lib.cancel'), 'cancel', cancel));
+  }
+  /** Autoria (um por linha), licença e descrição no idioma atual. */
+  function detailsForm(e) {
+    const lib = e.library, field = (key, control) => { control.id = `lib-d-${key}`; return mk('div', {class: 'fs-field'}, mk('label', {for: control.id}, tr(`lib.d.${key}`)), control); };
+    const authors = mk('textarea', {rows: 2}), license = mk('input', {type: 'text', autocomplete: 'off', maxlength: 120}), about = mk('textarea', {rows: 3, maxlength: LIBRARY_LIMITS.description});
+    authors.value = lib.authors.join('\n'); license.value = lib.license; about.value = localText(lib.description, getLang());
+    const cancel = () => { focusKey = `${e.id}:details`; editing = null; render(); };
+    const save = () => { focusKey = `${e.id}:details`; run(() => catalog.edit(e.id, (l) => withDetails(l, {authors: authors.value.split('\n'), license: license.value,
+      description: about.value.trim() === localText(l.description, getLang()) ? l.description : {...l.description, [getLang()]: about.value}})), tr('lib.detailsSaved')); };
+    const form = mk('div', {class: 'lib-details'}, field('authors', authors), field('license', license), field('description', about), mk('p', {class: 'ce-hint'}, tr('lib.d.hint')),
+      mk('div', {class: 'lib-actions'}, button(tr('lib.save'), 'details-save', save), button(tr('lib.cancel'), 'details-cancel', cancel)));
+    form.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel(); } });
+    return form;
   }
   /** Um botão que pede confirmação no próprio lugar antes de excluir. */
   const confirmButton = (label, act, id, fn, aria) => (confirming === id
@@ -99,7 +112,9 @@ export function createLibraryPanel({tr, getLang, catalog, check, download, say, 
     sec.append(mk('div', {class: 'lib-actions'},
       button(tr('lib.export'), 'export', () => { download(`${lib.name}${LIBRARY_EXTENSION}`, printLibrary(lib)); status(tr('lib.exported', {name})); }, {aria: tr('lib.exportNamed', {name}), key: `${e.id}:export`}),
       button(tr('lib.rename'), 'rename', () => { editing = e.id; confirming = null; focusKey = '#lib-rename'; render(); }, {aria: tr('lib.renameNamed', {name}), key: `${e.id}:rename`}),
+      button(tr('lib.details'), 'details', () => { editing = `${e.id}:details`; confirming = null; focusKey = '#lib-d-authors'; render(); }, {aria: tr('lib.detailsNamed', {name}), key: `${e.id}:details`}),
       confirmButton(tr('lib.delete'), 'delete', e.id, () => run(() => catalog.remove(e.id), tr('lib.deleted', {name})), tr('lib.deleteNamed', {name}))));
+    if (editing === `${e.id}:details`) sec.append(detailsForm(e));
     const det = mk('details', {}, mk('summary', {}, tr('lib.components', {n: lib.components.length}))); det.open = open.has(e.id);
     det.addEventListener('toggle', () => { if (det.open) open.add(e.id); else open.delete(e.id); });
     det.append(lib.components.length ? mk('ul', {class: 'lib-components'}, ...lib.components.map((c, i) => componentRow(e, c, i))) : mk('p', {class: 'ce-hint'}, tr('lib.emptyLibrary')));

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {LIBRARY_LIMITS, bumpVersion, compareVersions, componentHash, componentInfo, freeComponentName, identFrom, moveComponent, newLibrary, parseLibrary, printLibrary, putComponent, removeComponent, renameComponent, withNameAndTitle} from '../assets/js/component-library/format.js';
+import {LIBRARY_LIMITS, bumpVersion, compareVersions, componentHash, componentInfo, freeComponentName, identFrom, moveComponent, newLibrary, parseLibrary, printLibrary, putComponent, removeComponent, renameComponent, withDetails, withNameAndTitle} from '../assets/js/component-library/format.js';
 import {createLibraryStore} from '../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../assets/js/component-library/catalog.js';
 import {componentFromModel, placeComponent, readComponent, usedSubmodels} from '../assets/js/fastsim/component-library.js';
@@ -96,6 +96,15 @@ test('versões, nomes e mudanças na biblioteca', () => {
   assert.deepEqual(parseLibrary(printLibrary(r)).library, r);
   const back = withNameAndTitle(r.components[0].text, {name: 'buck', title: {}});
   assert.equal(back, comp('buck', 10).trimEnd(), 'tirar o título devolve o texto');
+});
+
+test('autoria, licença e descrição: aparadas, sem repetição, no arquivo; sem mudança, a versão fica', () => {
+  const l = {...newLibrary('Meus'), description: {en: 'Mine'}};
+  const d = withDetails(l, {authors: [' Joana  Silva ', '', 'José', 'Joana Silva'], license: ' CC-BY-4.0\n', description: {en: 'Mine', 'pt-BR': "Meus 'conversores'\nprontos"}});
+  assert.deepEqual([d.authors, d.license, d.description, d.version], [['Joana Silva', 'José'], 'CC-BY-4.0', {en: 'Mine', 'pt-BR': "Meus 'conversores' prontos"}, '1.0.1']);
+  assert.deepEqual(parseLibrary(printLibrary(d)).library, d);
+  assert.equal(withDetails(d, {authors: ['Joana Silva', 'José']}), d);
+  assert.deepEqual(withDetails(d, {authors: [], license: '', description: {en: 'Mine', 'pt-BR': ' '}}).description, {en: 'Mine'}, 'apagar um idioma não apaga o outro');
 });
 
 test('catálogo: criar, editar, instalar com conflito, ids reservados e texto que não se lê', async () => {
