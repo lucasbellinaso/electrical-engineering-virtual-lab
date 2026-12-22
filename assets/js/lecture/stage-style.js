@@ -26,6 +26,10 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content :is(caption, figcaption) { color: var(--lecture-muted); }
 .object-content img { display: block; max-width: 100%; height: auto; max-height: 440px; }
 .stage-object[data-positioned] > .object-content > img { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+.crop-frame { display: block; position: relative; overflow: hidden; aspect-ratio: var(--crop-ratio, 1); width: min(100%, var(--crop-width, 100%), calc(440px * var(--crop-ratio, 1))); }
+.crop-frame > img { position: absolute; display: block; max-width: none !important; max-height: none !important; }
+.stage-object[data-positioned] > .object-content:has(> .crop-frame) { container-type: size; display: grid; place-items: center; overflow: hidden; }
+.stage-object[data-positioned] > .object-content > .crop-frame { width: min(100cqw, calc(100cqh * var(--crop-ratio, 1))); }
 .stage-object[data-free] { pointer-events: none; }
 .stage-object[data-free] > .object-content { padding: 0; overflow: visible; }
 .object-content [data-shape] { height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 10px; line-height: 1.25; }

@@ -24,7 +24,7 @@
         "text": "Dibujo de los componentes que nacen en la región: unifilar (puertos agrupados, por defecto) o multifilar (un pin por conductor). Independiente de la representación y del análisis; no convierte los componentes ya insertados.",
         "example": "uni"
       },
-      "representation": "Representación de la red: monofásica, secuencia positiva, ABC o 012, dentro de las opciones que permite el modo. Una falta fase-tierra exige ABC o 012; el flujo de potencia exige monofásica o secuencia positiva.",
+      "representation": "Representación de la red: monofásica, secuencia positiva, ABC o 012, dentro de las opciones que permite el modo. Una falta fase-tierra exige ABC o 012; el flujo de potencia dibujado resuelve secuencia positiva, ABC y 012 (resultados por fase o por secuencia).",
       "analysis": "Análisis estudiado: transitorio, régimen senoidal, flujo de potencia, cortocircuito o dinámica RMS. Solo el flujo de potencia tiene solucionador hoy; los demás análisis se aceptan en la configuración y se indican como no disponibles.",
       "f_nom": {
         "text": "Frecuencia nominal de la región, en Hz. Dos regiones pueden ser de 50 y 60 Hz.",

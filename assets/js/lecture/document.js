@@ -1,5 +1,6 @@
 import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
+import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
@@ -19,7 +20,7 @@ const CHILDREN = {
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href'], aside: ['data-role'], code: ['data-math'], div: ['aria-label', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src'], th: ['scope'],
+  a: ['href'], aside: ['data-role'], code: ['data-math'], div: ['aria-label', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src', ...LECTURE_CROP_ATTRIBUTES], th: ['scope'],
 };
 const NO_TEXT = new Set(['br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
@@ -81,6 +82,10 @@ function validateAttributes(tag, attrs, path, references) {
   }
   if (tag === 'img') requireValue(Object.hasOwn(attrs, 'alt') && Object.hasOwn(attrs, 'src') && imageSource(attrs.src),
     'invalid-image', path, 'Informe alt e um caminho relativo ou dado de imagem aceito.');
+  if (tag === 'img') {
+    const problem = lectureCropProblem(attrs);
+    if (problem) throw new LectureFormatError('invalid-crop', `${path}.${problem.name}`, problem.message);
+  }
   if (tag === 'div') {
     const problem = lectureShapeProblem(attrs);
     if (problem) throw new LectureFormatError('invalid-shape', `${path}.${problem.name}`, problem.message);

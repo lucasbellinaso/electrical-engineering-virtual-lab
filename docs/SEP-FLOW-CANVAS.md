@@ -1,10 +1,8 @@
-# Fluxo de potência a partir da Região SEP desenhada (Etapa D)
+# Fluxo de potência a partir da Região SEP desenhada (Etapas D e E)
 
-Uma Região SEP no modo estacionário, com a análise de fluxo de potência e representação de sequência positiva, é resolvida pelo tipo de simulação
+Uma Região SEP no modo estacionário, com a análise de fluxo de potência, é resolvida em sequência positiva, ABC ou 012 pelo tipo de simulação
 **Ponto de operação** do FastSim. O fluxo usa os mesmos componentes e os mesmos dados físicos da simulação temporal; não há segundo desenho nem parâmetros em duplicata.
 Os resultados aparecem no painel "Fluxo de potência da região" e, se a região pedir, sobre o diagrama.
-
-ABC e 012 a partir do desenho ainda não estão ligados (`flow-representation`); o motor puro já existe em [SEP-THREE-PHASE-FLOW.md](SEP-THREE-PHASE-FLOW.md).
 
 ## Caminho do cálculo
 
@@ -12,7 +10,8 @@ ABC e 012 a partir do desenho ainda não estão ligados (`flow-representation`);
 | --- | --- |
 | Init e expressões avaliados como numa execução, sem compilar nem simular | `resolveComponents` em `assets/js/fastsim/runner.js` |
 | Componentes achatados e região para rede, com diagnósticos | `regionFlowNetwork` em `assets/js/fastsim/sep-flow-network.js` |
-| Bases, pu e Newton | [adaptador](SEP-REGION-ADAPTER.md) e [fluxo](SEP-LOAD-FLOW.md) |
+| Circuito por fase, em ABC e 012 | `assets/js/fastsim/sep-flow-abc.js` e `solveNodalFlow` em `assets/js/power-systems/nodal-flow.js` |
+| Bases, pu e Newton em sequência positiva | [adaptador](SEP-REGION-ADAPTER.md) e [fluxo](SEP-LOAD-FLOW.md) |
 | Resultado em V, W, var e A, por barra e terminal | `solveRegionFlow` em `assets/js/fastsim/sep-flow.js` |
 | Textos, tabelas, posição dos rótulos e validade | `assets/js/editor/region-flow-model.js` |
 | Camada SVG e painel | `experiments/fast-sim/region-flow.js` |
@@ -40,10 +39,26 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 
 `Imax`, `Vmin` e `Slim` da carga atuam na simulação temporal. O fluxo resolve a carga sem eles e avisa quando a solução os ultrapassa.
 
+## ABC e 012
+
+As barras, ilhas e bases são as da seção anterior. O cálculo é feito por condutor: cada fase, neutro e ponto comum é um nó, e a terra é a referência. A escolha entre ABC e 012 só muda a apresentação.
+
+- **Transformador:** cada enrolamento liga os mesmos nós da simulação temporal (`transformerBank`), com relógio, tap, três enrolamentos e núcleo acoplado (`lm0`). Δ e neutro isolado bloqueiam a sequência zero sem artifício.
+- **Neutros:** aterrados, isolados ou ligados por um resistor, indutor ou capacitor monofásico. Uma parte sem caminho para a terra recebe a média das três tensões igual a zero; a corrente dessa referência é nula, então nada mais muda.
+- **Linha:** matrizes 3×3 completas, também não transpostas, com o retorno `g`.
+- **Elementos monofásicos:** `resistor`, `inductor` e `capacitor` entre fases, neutro e terra de uma mesma barra.
+- **Carga `cpl_ac3`:** em Y e em Δ por fase são três cargas monofásicas. Em Δ sem carga por fase, o modelo é o de potência trifásica total com corrente de sequência positiva;
+  no EMT esse núcleo, com tensão desequilibrada, também produz uma pequena corrente de sequência negativa e harmônicos, que o fluxo não representa.
+- **Rede equivalente:** Thévenin com `z0z1` e `xr0`, ou tensão fixa. PV não é aceito (`flow-pv-abc`).
+- **Rede sem solução única** gera `flow-singular`.
+
+O Newton impõe a lei das correntes em cada nó, com Jacobiano analítico. Parte da solução linear com as cargas como impedâncias.
+
 ## Resultados
 
 - **Tensão** de linha RMS e ângulo relativo à fonte de referência da ilha. Em pu, usa a base da zona declarada na região ou, sem ela, a nominal calculada.
 - **Potência** positiva entra no elemento; nas fontes, a tabela mostra a potência entregue. No diagrama, a seta dá o sentido da potência ativa (da reativa, se a ativa é nula).
+- **Por fase (ABC) ou por sequência (012):** tensões à referência em cada barra, |V2|/|V1|, e P, Q e I em cada terminal. No diagrama, a barra mostra as três tensões e o terminal a potência total.
 - **Totais:** fontes = cargas e derivações + perdas nos ramos.
 - **Sem convergência não há valores**, só o diagnóstico.
 - **Tensão fora de 0,8 a 1,2 pu** gera aviso. É uma heurística, não um limite de norma.
@@ -54,8 +69,10 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 
 `tests/sep-flow-canvas.test.mjs`: solução analítica de duas barras; três alimentadores comparados com o EMT do mesmo desenho (módulo a 0,2 % e ângulo a 0,15°, incluindo Δ–Y, relógio 5 com tap e
 linha π em três trechos); PV com limites, duas fontes, transformadores em paralelo, três enrolamentos, banco série, carga ZIP, ilhas e cada diagnóstico.
+`tests/sep-flow-canvas-abc.test.mjs`: caso equilibrado igual ao de sequência positiva; oito circuitos desequilibrados comparados fase a fase com o EMT (0,2 % e 0,15°), com Δ–Y, neutro por resistor,
+núcleo acoplado, terciário em Δ e linha não transposta; cargas por fase em Y e Δ (0,05 %) e com ZIP (0,6 %). No EMT as três fases da carga usam o mesmo θ, e o teste desconta esse desvio de ângulo, exceto no ZIP.
 `node scripts/check-region-flow-browser.mjs --shots=<pasta>` confere a execução, os rótulos, o painel e a validade no navegador.
 
 ## Limites atuais
 
-Só sequência positiva; sem curto-circuito, varredura radial, despacho de várias fontes numa barra ou controle automático de tap. A matriz é densa.
+Sem ramais monofásicos ou bifásicos como barras, sem PV em ABC e 012, sem curto-circuito, varredura radial, despacho de várias fontes numa barra ou controle automático de tap. A matriz é densa.

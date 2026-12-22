@@ -1,0 +1,140 @@
+/**
+ * Fluxo de potência ABC e 012 de uma Região SEP desenhada (Etapa E; docs/SEP-FLOW-CANVAS.md): a rede já reconhecida por sep-flow-network.js vira um circuito de condutores
+ * (fases, neutros e terra), resolvido por power-systems/nodal-flow.js. As ligações dos bancos e dos transformadores são as mesmas da simulação temporal (`shuntBank`, `transformerBank`).
+ * @module fastsim/sep-flow-abc
+ */
+import * as c from '../core/complex.js';
+import { cadd, cinv, cmmul, cscale, ctranspose, czeros } from '../core/cmatrix.js';
+import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
+import { lineMatrices } from '../editor/line-parameters.js?v=1.1.183';
+import { solveNodalFlow } from '../power-systems/nodal-flow.js';
+import { transformPhasor } from '../power-systems/three-phase.js';
+import { cplAc3Split } from './cpl-ac.js';
+import { shuntBank, transformerBank } from './model.js';
+import { cascadePi } from './sep-flow-network.js';
+
+const SQRT3 = Math.sqrt(3), TAU = 2 * Math.PI, ONE = c.make(1), ABC = ['a', 'b', 'c'], ABC2 = ['a2', 'b2', 'c2'];
+/** Impedância série mínima (pu) de um elemento ideal e admitância magnetizante mínima (pu) de um transformador sem ramo de magnetização. */
+const MIN_Z = 1e-6, MIN_YM = 1e-9;
+const phaseOf = (k) => c.fromPolar(1, -TAU * k / 3), scaleAll = (M, s) => M.map((r) => r.map((x) => c.scale(x, s)));
+const complexMatrix = (R, X) => R.map((r, i) => r.map((v, j) => c.make(v, X[i][j])));
+/** Leva uma admitância entre "ramos" (tensão = Σ A·V dos nós) para os nós: Aᵀ·Y·A (A real). */
+const toNodes = (A, Y) => cmmul(cmmul(ctranspose(A), Y), A);
+/** Matriz de incidência: uma linha por ramo `[nó +, nó −]`, índices em `n` nós. */
+const incidence = (pairs, n) => pairs.map(([p, q]) => Array.from({ length: n }, (_, k) => c.make((k === p ? 1 : 0) - (k === q ? 1 : 0))));
+/** `shuntBank` e `transformerBank` tratam um pino ausente como nó isolado: a referência precisa de um nome. */
+const GROUND = '0', named = (id) => id ?? GROUND, unnamed = (id) => (id === GROUND ? null : id);
+const blocks = (rows) => rows.flatMap((row) => row[0].map((_, i) => row.flatMap((M) => M[i])));
+
+/** Admitância nodal (2 terminais × 3 fases + retorno) de um π com matrizes de fase. */
+function piElement({ z, y }) {
+  const ys = cinv(z), h = y ? cscale(y, 0.5) : czeros(3, 3), d = cadd(ys, h), Y = blocks([[d, cscale(ys, -1)], [cscale(ys, -1), d]]);
+  return toNodes(incidence([0, 1, 2, 3, 4, 5].map((k) => [k, 6]), 7), Y);
+}
+/** Transformador: modelo T de cada enrolamento com a tensão interna de cada perna eliminada. `legs`: [[v1, v2(, v3)] por perna] como pares de nós; `ym`: admitância magnetizante 3×3 no lado 1. */
+export function transformerAdmittance({ legs, turns, z, ym, size }) {
+  const nw = turns.length, y = z.map((v) => c.div(ONE, v)), pairs = legs.flat(), N = pairs.length, a = turns.map((t) => t / turns[0]);
+  // E = D·v, D = (Ym + Σ a²y)⁻¹·[a·y]; i = y·(v − a·E)
+  const M = ym.map((r, i) => r.map((v, j) => (i === j ? y.reduce((s, q, k) => c.add(s, c.scale(q, a[k] * a[k])), v) : v)));
+  const G = Array.from({ length: 3 }, (_, leg) => Array.from({ length: N }, (_x, w) => (Math.floor(w / nw) === leg ? c.scale(y[w % nw], a[w % nw]) : c.make()))), D = cmmul(cinv(M), G);
+  const Yw = Array.from({ length: N }, (_, w) => Array.from({ length: N }, (_x, v) => { const k = w % nw, leg = Math.floor(w / nw), t = c.scale(c.mul(y[k], D[leg][v]), -a[k]); return w === v ? c.add(y[k], t) : t; }));
+  return toNodes(incidence(pairs, size), Yw);
+}
+
+/** Circuito por fase da rede de `regionFlowNetwork`: a entrada de `solveNodalFlow` e, por elemento, os nós de cada terminal. */
+export function phaseCircuit(net, region) {
+  const W = TAU * region.fNom, byId = new Map(net.members.map((x) => [x.id, x])), S = region.Sbase, nodes = new Map(), elements = [], loads = [], fixed = new Map(), terminals = new Map();
+  const live = net.buses.filter((b) => b.live), bus = new Map(live.map((b) => [b.id, b]));
+  for (const b of live) for (const n of b.nets) nodes.set(n, b.Vnom / SQRT3);
+  for (const e of net.elements) {
+    if (!e.live) continue;
+    const x = byId.get(e.id), p = x.params, ends = e.terminals.map((t) => bus.get(t.bus)), V = ends[0].Vnom, num = (k, dflt) => (p[k] === undefined || p[k] === '' ? dflt : Number(p[k]));
+    /** Nó de um pino; um neutro sem ligação é um nó isolado do próprio componente. */
+    const node = (pin, name = `${x.id}.${pin}`, Vn = V) => { const n = net.node(x, pin), id = n === undefined ? name : n; if (id !== null && !nodes.has(id)) nodes.set(id, Vn / SQRT3); return id; };
+    const phases = ends.map((b) => b.nets);
+    const list = [], add = (id) => { list.push(id); return list.length - 1; };
+    if (e.kind === 'source') {
+      const f = phases[0], n = node(x.type === 'vsine3p' ? 'an' : 'n'), emf = e.role === 'emf', angle = num('phase', 0) * Math.PI / 180;
+      const E = x.type === 'vsine3p' ? num('Vpk', 311) / Math.SQRT2 : x.type === 'vsine3' ? num('Vll', 380) / SQRT3 : num('Vn', 13800) * (emf ? 1 : num('Vset', 1)) / SQRT3, e3 = ABC.map((_, k) => c.scale(c.mul(phaseOf(k), c.fromPolar(1, angle)), E));
+      terminals.set(x.id, [f]);
+      if (!emf && n === null) { f.forEach((id, k) => fixed.set(id, e3[k])); continue; }
+      let z = c.make(0, MIN_Z * V * V / S), m = c.make();
+      if (emf) { const x0 = num('xr0', -1), xr = num('xr', 8), g = gridImpedances({ Vn: num('Vn', 13800), Scc: num('Scc', 250e6), xr, fn: region.fNom, z0z1: num('z0z1', 1), xr0: x0 < 0 ? xr : x0 }); z = c.make(g.self.R, g.self.X); m = c.make(g.mutual.R, g.mutual.X); }
+      const y = cinv([0, 1, 2].map((i) => [0, 1, 2].map((j) => (i === j ? z : m)))), A = incidence([[0, 3], [1, 3], [2, 3]], 4), J = cmmul(ctranspose(A), cmmul(y, e3.map((v) => [v]))).map((r) => r[0]);
+      elements.push({ id: x.id, nodes: [...f, n], Y: toNodes(A, y), J, links: [[0, 1, 2, 3]] });
+    } else if (e.kind === 'line') {
+      const N = num('sections', 1), m = lineMatrices({ ...p, model: String(p.lineModel ?? 'pi'), input: String(p.input ?? 'sequence') }), g = m.C ? node('g') : null, k = (M) => scaleAll(M.map((r) => r.map((v) => c.make(v))), 1 / N);
+      const cell = { z: complexMatrix(m.R, m.L.map((r) => r.map((v) => v * W))).map((r) => r.map((v) => c.scale(v, 1 / N))), y: m.C ? k(m.C).map((r) => r.map((v) => c.make(0, W * v.re))) : null };
+      elements.push({ id: x.id, nodes: [...phases[0], ...phases[1], g], Y: piElement(cascadePi(cell.z, cell.y, N)), links: [[0, 3], [1, 4], [2, 5]] });   // a capacitância não é caminho galvânico, mas fixa o modo comum
+      if (m.C) elements.at(-1).links.push([0, 1, 2, 6]);
+      terminals.set(x.id, phases);
+    } else if (e.kind === 'series' || e.kind === 'shunt') {
+      const cells = e.single ? [x] : shuntBank({ ...x, ports: Object.fromEntries([...ABC.map((k, j) => [k, phases[0][j]]), ...(e.kind === 'series' ? ABC2.map((k, j) => [k, phases[1][j]]) : p.connection === 'Yg' ? [['n', named(node('n'))]] : [])]) });
+      cells.forEach((q) => {
+        const pos = (k) => (Number(q.params[k] ?? 0) > 0 ? Number(q.params[k]) : 0), ends2 = e.single ? [node('p'), node('n')] : [q.ports.p, q.ports.n].map(unnamed);
+        for (const id of ends2) if (id !== null && !nodes.has(id)) nodes.set(id, V / SQRT3);
+        let z = q.type === 'resistor' ? c.make(Number(q.params.R)) : q.type === 'capacitor' ? c.make(pos('rser'), -1 / (W * Number(q.params.C))) : c.make(0, W * Number(q.params.L));
+        if (q.type === 'inductor') { if (pos('rpar')) z = c.div(c.scale(z, pos('rpar')), c.add(z, c.make(pos('rpar')))); z = c.add(z, c.make(pos('rser'))); }
+        if (!Number.isFinite(z.re) || !Number.isFinite(z.im)) throw Object.assign(new RangeError('Invalid element'), { diag: { component: x.id, param: { resistor: 'R', capacitor: 'C', inductor: 'L' }[q.type], value: String(q.params.R ?? q.params.L ?? q.params.C) } });
+        const zb = V * V / S, y = c.div(ONE, c.abs(z) > MIN_Z * zb ? z : c.make(0, MIN_Z * zb));
+        elements.push({ id: e.single ? x.id : q.id, of: x.id, single: e.single, nodes: ends2, Y: [[y, c.scale(y, -1)], [c.scale(y, -1), y]], links: [[0, 1]] });
+      });
+      terminals.set(x.id, phases);
+    } else if (e.kind === 'transformer') {
+      const ideal = String(p.level ?? 'equivalent') === 'ideal', nw = ends.length, zb = ends.map((b) => b.Vnom ** 2 / S), pins = [['A', 'B', 'C'], ABC, ['t1', 't2', 't3']], neutral = ['N', 'n', 'tn'];
+      const ports = {};
+      for (let k = 0; k < nw; k++) { pins[k].forEach((pin, j) => { ports[pin] = phases[k][j]; }); if (String(p[`conn${k + 1}`] ?? 'Y') !== 'D') ports[neutral[k]] = named(node(neutral[k], `${x.id}.${neutral[k]}`, ends[k].Vnom)); }
+      const where = new Map(), slot = (id) => { if (id === null) return add(null); if (!where.has(id)) where.set(id, add(id)); return where.get(id); }, legs = transformerBank({ ...x, ports });
+      const winding = nw === 3 ? [['w1a', 'w1b'], ['w2a', 'w2b'], ['w3a', 'w3b']] : [['p1', 'p2'], ['s1', 's2']];
+      const pairs = legs.map((l) => winding.map(([q, r]) => [slot(unnamed(l.ports[q])), slot(unnamed(l.ports[r]))])), turns = winding.map((_, k) => Number(legs[0].params[`n${k + 1}`] ?? 1));
+      const z = winding.map((_, k) => { const v = ideal ? c.make() : c.make(num(`r${k + 1}`, 0), W * num(`ll${k + 1}`, 0)); return c.abs(v) > MIN_Z * zb[k] ? v : c.make(0, MIN_Z * zb[k]); });
+      const lm = ideal ? 0 : num('lm', 0.1), lm0 = ideal ? 0 : num('lm0', 0), gp = !ideal && num('rpar', 1e8) > 0 ? 1 / num('rpar', 1e8) : 0;
+      const self = lm0 > 0 ? (lm0 + 2 * lm) / 3 : lm, mutual = lm0 > 0 ? (lm0 - lm) / 3 : 0;
+      let ym = lm > 0 ? cinv([0, 1, 2].map((i) => [0, 1, 2].map((j) => c.make(0, W * (i === j ? self : mutual))))) : czeros(3, 3);
+      ym = ym.map((r, i) => r.map((v, j) => (i === j ? c.add(v, c.make(gp || (lm > 0 ? 0 : MIN_YM / zb[0]))) : v)));
+      elements.push({ id: x.id, nodes: list, Y: transformerAdmittance({ legs: pairs, turns, z, ym, size: list.length }), links: pairs.flat() });
+      terminals.set(x.id, phases);
+    } else if (e.kind === 'load') {
+      const f = phases[0], { parts: powers, zip } = e.load, split = cplAc3Split(p), delta = p.conn !== 'Y', V0 = zip ? zip.V0 / Math.SQRT2 : V / SQRT3, frac = (a, b) => [a, b, Math.max(0, 1 - a - b)];
+      const law = zip ? { p: frac(zip.zp, zip.ip), q: frac(zip.zq, zip.iq) } : null, total = powers.reduce((s, q) => [s[0] + q[0], s[1] + q[1]], [0, 0]);
+      let list2, parts;
+      if (!split) {   // o núcleo trifásico em dq absorve corrente de sequência positiva: v = V1, S = 3·V1·conj(I1)
+        list2 = f; parts = [{ t: ABC.map((_, k) => c.scale(c.conj(phaseOf(k)), 1 / 3)), u: ABC.map((_, k) => phaseOf(k)), m: 3, P: total[0], Q: total[1], vn: V0, zip: law, limit: 1, ratio: 1 }];
+      } else {
+        list2 = delta ? f : [...f, node('n')];
+        parts = [0, 1, 2].map((k) => { const to = delta ? (k + 1) % 3 : 3, t = list2.map((_, j) => c.make((j === k ? 1 : 0) - (j === to ? 1 : 0))), [P, Q] = powers.length === 3 ? powers[k] : [total[0] / 3, total[1] / 3];
+          return { t, u: t, m: 1, P, Q, vn: V0 * (delta ? SQRT3 : 1), zip: law, limit: 3, ratio: delta ? SQRT3 : 1 }; });
+      }
+      loads.push({ id: x.id, nodes: list2, parts });
+      terminals.set(x.id, [f]);
+    }
+  }
+  return { input: { Sbase: S, nodes: [...nodes].map(([id, V]) => ({ id, V })), fixed, elements, loads }, terminals, trios: live.map((b) => b.nets) };
+}
+
+/** Potência complexa Σ V·conj(I). */
+const power = (v, i) => v.reduce((s, x, k) => c.add(s, c.mul(x, c.conj(i[k]))), c.make());
+
+/**
+ * Resolve o circuito por fase. Devolve `{converged, reason, singular?, iterations, residual, bus(id), element(id)}`:
+ * `bus`: tensões de fase à referência (V RMS); `element`: `{terminals: [{currents}], power}` com as correntes ENTRANDO por fase (A RMS) e a potência total do componente, com os neutros; `parts(id)`: tensão
+ * e corrente de cada parcela de uma carga.
+ */
+export function solvePhaseFlow(net, region, options = {}) {
+  const circuit = phaseCircuit(net, region), { input, terminals } = circuit, r = solveNodalFlow(input, { ...options, trios: circuit.trios });
+  if (!r.converged) return r;
+  const volt = (id) => (id === null ? c.make() : r.voltage.get(id)), own = new Map();
+  for (const e of input.elements) own.set(e.of ?? e.id, [...(own.get(e.of ?? e.id) ?? []), e]);
+  for (const l of input.loads) own.set(l.id, [l]);
+  return { ...r, loads: new Map(input.loads.map((l) => [l.id, l])), bus: (nets) => nets.map(volt),
+    element(id) {
+      const list = own.get(id), trios = terminals.get(id);
+      if (!list) { const i = trios[0].map((n) => c.scale(r.fixedCurrent.get(n), -1)); return { currents: [i], power: power(trios[0].map(volt), i) }; }   // fonte ideal: entrega o que a rede pede
+      const at = new Map();
+      let total = c.make();
+      for (const e of list) { const i = r.currents.get(e.id); e.nodes.forEach((n, k) => { if (n !== null) at.set(n, c.add(at.get(n) ?? c.make(), i[k])); }); total = c.add(total, power(e.nodes.map(volt), i)); }
+      if (list[0].single) return { single: r.currents.get(id)[0], power: total };
+      return { currents: trios.map((t) => t.map((n) => at.get(n) ?? c.make())), power: total };
+    } };
+}
+export const toSequence = (v) => transformPhasor(v, 'abc', '012');

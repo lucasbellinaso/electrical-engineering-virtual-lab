@@ -47,25 +47,27 @@ function normalizeLoad(load, bus, k) {
 }
 /** Below this fraction of the nominal voltage a branch is de-energized: a constant-current or constant-power share has no defined current there. */
 const ZERO_VOLTAGE = 1e-10;
-const isDead = (load, m) => m <= ZERO_VOLTAGE * load.v0;
-/** Current absorbed by a single-phase load at voltage v (phase pu) and its real 2x2 Jacobian d(ire, iim)/d(vre, vim).
- * S = v·conj(i)/3 on the three-phase base, so i = 3(P - jQ)/conj(v) = (a - jb)v with a = 3P/|v|², b = 3Q/|v|². Each ZIP share is taken
+/** Current absorbed at voltage v by a branch with P + jQ = m·v·conj(i) and the ZIP law on u = |v|/vn (`zip` = {p:[z,i,p], q:[z,i,p]} or null), and its real 2x2
+ * Jacobian d(ire, iim)/d(vre, vim). i = (P - jQ)/(m·conj(v)) = (a - jb)v with a = P/(m|v|²), b = Q/(m|v|²). Each ZIP share is taken
  * separately: the constant impedance one is linear in v (also at v = 0). A de-energized branch with another share throws `ZERO_BRANCH_VOLTAGE`. */
-export function phaseLoadCurrent(load, j, v) {
-  if (load.p[j] === 0 && load.q[j] === 0) return { i: z(), J: [[0, 0], [0, 0]] };
-  const vn = load.v0 * (load.conn === 'delta' ? SQRT3 : 1), m = Math.hypot(v.re, v.im);
-  const [zp, ip, pp] = load.zip?.p[j] ?? [0, 0, 1], [zq, iq, pq] = load.zip?.q[j] ?? [0, 0, 1], P = 3 * load.p[j], Q = 3 * load.q[j];
+export function zipCurrent({ P: P0, Q: Q0, vn, m: scale = 1, zip = null }, v, name, branch = 0) {
+  if (P0 === 0 && Q0 === 0) return { i: z(), J: [[0, 0], [0, 0]] };
+  const m = Math.hypot(v.re, v.im), [zp, ip, pp] = zip?.p ?? [0, 0, 1], [zq, iq, pq] = zip?.q ?? [0, 0, 1], P = P0 / scale, Q = Q0 / scale;
   // [a, b] of the constant impedance share, and coefficients of 1/|v| (current) and 1/|v|² (power)
   const gz = P * zp / (vn * vn), bz = Q * zq / (vn * vn), ci = [P * ip / vn, Q * iq / vn], cp = [P * pp, Q * pq];
   let a = gz, b = bz, da = 0, db = 0, mr = 0, mi = 0;
   if ([...ci, ...cp].some((x) => x !== 0)) {
-    if (isDead(load, m)) throw Object.assign(new RangeError(`Zero voltage on phase branch ${j + 1} of load ${load.id}: its constant-current or constant-power share is undefined`), { code: 'ZERO_BRANCH_VOLTAGE', load: load.id, branch: j });
+    if (m <= ZERO_VOLTAGE * vn) throw Object.assign(new RangeError(`Zero voltage on phase branch ${branch + 1} of load ${name}: its constant-current or constant-power share is undefined`), { code: 'ZERO_BRANCH_VOLTAGE', load: name, branch });
     a += ci[0] / m + cp[0] / (m * m); b += ci[1] / m + cp[1] / (m * m);
     da = -ci[0] / (m * m) - 2 * cp[0] / (m * m * m); db = -ci[1] / (m * m) - 2 * cp[1] / (m * m * m);
     mr = v.re / m; mi = v.im / m;
   }
   const kr = da * v.re + db * v.im, ki = da * v.im - db * v.re;
   return { i: c.make(a * v.re + b * v.im, a * v.im - b * v.re), J: [[a + kr * mr, b + kr * mi], [-b + ki * mr, a + ki * mi]] };
+}
+/** Current of branch j of a normalized load (phase pu; S = v·conj(i)/3 on the three-phase base) and its Jacobian. */
+export function phaseLoadCurrent(load, j, v) {
+  return zipCurrent({ P: load.p[j], Q: load.q[j], m: 1 / 3, vn: load.v0 * (load.conn === 'delta' ? SQRT3 : 1), zip: load.zip && { p: load.zip.p[j], q: load.zip.q[j] } }, v, load.id, j);
 }
 
 /**

@@ -24,7 +24,7 @@
         "text": "Drawing of the components created in the region: single-line (grouped ports, default) or multi-line (one pin per conductor). Independent of the representation and the analysis; does not convert components already inserted.",
         "example": "uni"
       },
-      "representation": "Network representation: single-phase, positive sequence, ABC or 012, within the options the mode allows. A phase-to-ground fault requires ABC or 012; power flow requires single-phase or positive sequence.",
+      "representation": "Network representation: single-phase, positive sequence, ABC or 012, within the options the mode allows. A phase-to-ground fault requires ABC or 012; the drawn power flow solves positive sequence, ABC and 012 (results per phase or per sequence).",
       "analysis": "Analysis under study: transient, sinusoidal steady state, power flow, short circuit or RMS dynamics. Only power flow has a solver today; the other analyses are accepted in the configuration and marked as unavailable.",
       "f_nom": {
         "text": "Nominal frequency of the region, in Hz. Two regions can be 50 and 60 Hz.",
