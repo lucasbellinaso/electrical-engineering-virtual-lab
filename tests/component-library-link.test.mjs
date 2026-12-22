@@ -16,6 +16,9 @@ test('addresses: the three origins, the pages of GitHub and Gist, nothing else',
   assert.equal(parseLink('https://cdn.jsdelivr.net/gh/ana/bibs@1/c.evlib').name, 'c.evlib');
   assert.equal(parseLink(`${RAW}#sha256=${'A'.repeat(64)}`).sha256, 'a'.repeat(64));
   for (const bad of ['', 'x.evlib', RAW.replace('https', 'http'), RAW.replace('https://', 'https://u:p@'), RAW.replace('.com/', '.com:8443/'), `${RAW}#sha256=12`, 'javascript:alert(1)', 'data:text/plain,evlib 1', 'file:///etc/passwd']) assert.throws(() => parseLink(bad), {kind: 'linkBad'}, bad);
+  assert.equal(parseLink(`${RAW}#SHA256=${'b'.repeat(64)}`).sha256, 'b'.repeat(64));
+  assert.equal(parseLink('https://github.com/ana/bibs/blob/main/c.evlib#L10').sha256, '', 'a line of the page of GitHub is not a pin');
+  for (const [i, pin] of ['#SHA256=abc', '#Sha256=12', '#sHa256', '#sha256:' + 'a'.repeat(64), '#sha-256=' + 'a'.repeat(64), '#x&sha256=' + 'a'.repeat(64), '#sha256=' + 'a'.repeat(65)].entries()) assert.throws(() => parseLink(RAW + pin), {kind: 'linkBad'}, `${i}: ${pin}`);
   for (const other of ['https://example.com/a.evlib', 'https://raw.githubusercontent.com.evil.com/a', 'https://github.com/ana/bibs', 'https://evil.com/raw.githubusercontent.com']) assert.throws(() => parseLink(other), {kind: 'linkOrigin'}, other);
 });
 
@@ -24,6 +27,9 @@ test('download: private request, pinned content, and every failure with its reas
   const r = await fetchLibrary(`${RAW}#sha256=${sha256Text('evlib 1 é')}`, {fetch: async (url, o) => { asked = {url, ...o}; return answer('evlib 1 é'); }});
   assert.deepEqual(r, {text: 'evlib 1 é', name: 'conv a.evlib'});
   assert.deepEqual([asked.url, asked.credentials, asked.referrerPolicy, asked.cache], [RAW, 'omit', 'no-referrer', 'no-store']);
+  let calls = 0;
+  await assert.rejects(fetchLibrary(`${RAW}#SHA256=abc`, {fetch: async () => { calls++; return answer('evlib 1'); }}), {kind: 'linkBad'});
+  assert.equal(calls, 0, 'a pin that cannot be read stops before the download');
   const fails = (kind, reply, link = RAW, o = {}) => assert.rejects(fetchLibrary(link, {fetch: async (_, q) => reply(q), ...o}), {kind});
   await fails('linkHash', () => answer('other'), `${RAW}#sha256=${sha256Text('x')}`);
   assert.equal((await fetchLibrary(`${RAW}#sha256=${sha256Text('\uFEFFevlib 1')}`, {fetch: async () => answer(new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('evlib 1')]))})).text, '\uFEFFevlib 1', 'the hash is the one of the file, with its BOM');
