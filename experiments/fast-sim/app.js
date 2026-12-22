@@ -81,6 +81,7 @@ import {puIssues, regionsOf as puRegionsOf} from '../../assets/js/editor/region-
 import {conversionToSI, rebaseConversion, formatConversion} from '../../assets/js/editor/region-conversions.js?v=1.1.183';
 import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
 import {PROBE_VARS, PROBE_FLOW_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
+import {createLineImpedance} from './line-impedance.js?v=1.1.183';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
@@ -1737,7 +1738,15 @@ function selectTab(group, key) {
 /** Phone: one selected component offers its parameters in the bottom bar (same behaviour as the Spice page); drawing items use the selection bar's own settings. */
 function syncPropbar() {
   const comps = selectedKeys.filter((k) => k.startsWith('c:'));
-  $('#propbar').hidden = !(view?.getTool() === 'select' && comps.length === 1 && selectedKeys.length === 1 && !view.getDrawingProperties?.().selected);
+  const wire = selectedLineWire();
+  $('#propbar').hidden = !(view?.getTool() === 'select' && (comps.length === 1 || wire) && selectedKeys.length === 1 && !view.getDrawingProperties?.().selected);
+}
+/** Impedância da linha (line-impedance.js): o fio agrupado de uma Região SEP, configurado ao selecioná-lo. */
+const lineImpedance = createLineImpedance({doc, stack, tr, say, el, atRoot: () => !path.length, refuse: () => refuseLocked(), reportOf, onInserted: (id) => view.selectComponents([id])});
+/** O fio selecionado, se for o único e aceitar impedância; senão null. */
+function selectedLineWire() {
+  const k = selectedKeys.length === 1 && selectedKeys[0].startsWith('w:') ? selectedKeys[0].slice(2) : null;
+  return k && lineImpedance.target(k)?.ok ? k : null;
 }
 
 /** Where a name written in a block field is defined (inspector line "Vdc → 48 V"): a parameter or constant of the model open now, or a variable of its init script. */
@@ -2130,14 +2139,15 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); if (selectedLineWire()) say(tr(mobile?.isPhone() ? 'limp.hintPhone' : 'limp.hint')); }, onWireOpen: (id) => lineImpedance.open(id), onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? lineImpedance.panel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
       const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;
       if (!net) return [];
       const has = probeList().some((p) => !p.vars && netOfRef(p.net, doc)?.id === net.id);
-      return [{id: 'fs-probe', label: tr(has ? 'probe.menuRemove' : 'probe.menu'), run: () => toggleProbeAt(net.id)}];
+      const line = lineImpedance.target(seg.wireId)?.ok ? [{id: 'fs-line-impedance', label: tr('limp.menu'), run: () => lineImpedance.open(seg.wireId)}] : [];
+      return [...line, {id: 'fs-probe', label: tr(has ? 'probe.menuRemove' : 'probe.menu'), run: () => toggleProbeAt(net.id)}];
     }});
   mountCanvasToolbar($('#canvas-actions'), {view});
   drawingToolbar = mountDrawingToolbar($('#tool-drawing'), $('#tool-text'), view, {onImage: () => pickCanvasImage(view, lang)});
@@ -2250,7 +2260,7 @@ async function boot() {
   stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe(invalidateSimulationResults);
   stack.subscribe(() => subPanel.renderExternal()); stack.subscribe(() => syncSepContext());
   $('#sep-bases').addEventListener('toggle', () => syncSepBases(true)); $('#sep-flow').addEventListener('toggle', () => syncRegionFlow());
-  $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x.startsWith('c:')); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } });
+  $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x.startsWith('c:')); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } else { const w = selectedLineWire(); if (w) lineImpedance.open(w); } });
   view.svg.addEventListener('eev-tool', syncPropbar);
   view.svg.addEventListener('dblclick', () => {
     if (selectedKeys.length !== 1) return;

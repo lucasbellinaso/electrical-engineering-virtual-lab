@@ -56,10 +56,11 @@ function isStraight(points) {
 
 /**
  * createEditorView(container, {doc, stack, registry, symbolRenderer, i18n, grid=10, numbers, paramActive, onMessage, onSelection})
+ * onWireOpen(wireId) -> true when the host handled a double click on that wire (e.g. it opened the wire's properties); otherwise nothing changes.
  * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?, hideParams?: parameter names never written beside the symbol}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
-export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams, onActiveRegion, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
+export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, onWireOpen, insertParams, onActiveRegion, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, helpUrl} = {}) {
   if (!container || !doc || !stack || typeof symbolRenderer !== 'function' || !i18n) throw new TypeError('createEditorView: container, doc, stack, symbolRenderer and i18n are required');
   const t = (k, p) => i18n.t(k, p);
   const id = ++uid;
@@ -1597,6 +1598,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function onDblClick(e) {
     if (tool !== 'select') return;
     const hit = pickAt(toWorld(e), false, {portRadius: 0, wireTol: 0});
+    if (onWireOpen && hit?.kind !== 'component') {
+      const on = pickAt(toWorld(e), false, {portRadius: 0, wireTol: pxToWorld(6)});
+      if ((on?.kind === 'segment' || on?.kind === 'vertex') && onWireOpen(on.wireId)) return;
+    }
     if (!hit) { openNoteEditor({world: toWorld(e), snapToGrid: e.ctrlKey}); return; }
     if (hit.kind !== 'component') return;
     if (isNote(hit.id)) editNote(hit.id); else editParams(hit.id);
