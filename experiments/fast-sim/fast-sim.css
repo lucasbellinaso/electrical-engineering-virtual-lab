@@ -231,3 +231,7 @@
 .fs-release{margin:4px 0 8px;font-size:12.5px}.fs-release[hidden],.fs-field[hidden]{display:none}.fs-release summary{cursor:pointer;padding:4px 0}
 .fs-release-row{display:flex;align-items:center;gap:8px;min-height:32px}.fs-release-row input{width:18px;height:18px;flex:0 0 auto}
 @media (max-width:900px){.fs-lock-bar .ce-btn,.fs-release-row{min-height:44px}}
+.fs-limp{width:min(420px,calc(100vw - 8px));margin:auto;inset:0;height:fit-content}
+.fs-limp-help{margin:0 0 10px;font-size:12.5px;color:var(--muted)}.fs-limp-zero summary{cursor:pointer;padding:6px 0;font-size:13px}
+.fs-limp-error{margin:6px 0 0;color:#ba3535;font-size:12.5px}.fs-limp-error:empty{display:none}
+@media (max-width:900px){.fs-limp .eev-field input[type=text],.fs-limp .eev-field select{font-size:16px;min-height:44px}.fs-limp .ce-btn{min-height:44px}}

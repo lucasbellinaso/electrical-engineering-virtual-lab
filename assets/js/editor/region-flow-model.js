@@ -1,18 +1,18 @@
 // Resultados do fluxo de potência de uma Região SEP para a interface (Etapa D, docs/SEP-FLOW-CANVAS.md): textos nas unidades da região, tabelas de barras e de ramos,
 // posição das anotações sobre o desenho e a assinatura que diz se o resultado ainda vale. Sem DOM e sem resolver nada: mudar unidade ou visibilidade só refaz os textos.
 import {portsOf, wirePoints} from './document.js?v=1.1.183';
-import {adapterMode} from './regions.js?v=1.1.183';
 import {rectsIntersect} from './view/geometry.js?v=1.1.183';
 
 /** Portas desenhadas de cada lado de um elemento: `conv` (a da fase a) e `uni` (a porta agrupada), na ordem dos terminais de `flowTerminals` (fastsim/sep-flow-network.js). */
 const DRAWN = Object.freeze({
   line: [['a', 'P'], ['a2', 'Q']], resistor3ph: [['a', 'P'], ['a2', 'Q']], inductor3ph: [['a', 'P'], ['a2', 'Q']], capacitor3ph: [['a', 'P'], ['a2', 'Q']],
-  transformer3ph: [['A', 'H'], ['a', 'X'], ['t1', 'T']],
+  transformer3ph: [['A', 'H'], ['a', 'X'], ['t1', 'T']], fault: [['a', 'F']],
 });
 const drawnPins = (type, side) => (DRAWN[type] ?? [['a', 'S']])[side] ?? [];
 
-/** Uma região cujo ponto de operação é o fluxo de potência. */
-export const isFlowRegion = (region) => adapterMode(region) === 'flow';
+/** Uma região que o tipo de simulação Ponto de operação resolve: fluxo de potência ou curto-circuito. */
+export const isFlowRegion = (region) => region.mode === 'steady' && ['power-flow', 'short-circuit'].includes(region.analysis);
+export const isFaultStudy = (region) => region.analysis === 'short-circuit';
 
 const minus = (s) => s.replace('-', '−');
 const digits = (v, n) => { if (Math.abs(v) < 1e-9) return '0'; const s = Number(v.toPrecision(n)); return minus(Math.abs(s) >= 1e6 || Math.abs(s) < 1e-4 ? s.toExponential() : String(s)); };
@@ -33,6 +33,8 @@ function powerValues({P, Q}, unit, Sbase) {
   const k = POWER[unit]?.[0] ?? Sbase, floor = 1e-6 * Math.max(Math.abs(P), Math.abs(Q), 1e-9 * Sbase), t = (v) => (Math.abs(v) <= floor ? '0' : digits(v / k, 4));
   return {P: t(P), Q: t(Q)};
 }
+/** Corrente (A) em kA, com quatro algarismos. */
+export const formatFaultCurrent = (I) => (I === Infinity ? '∞' : I < 1e-3 ? '0' : digits(I / 1e3, 4));
 const powerUnits = (unit) => ({P: POWER[unit]?.[1] ?? 'pu', Q: POWER[unit]?.[2] ?? 'pu'});
 
 /** Base de tensão de uma barra para mostrar em pu: a da zona (painel Bases e zonas) ou a nominal calculada. */
@@ -66,7 +68,7 @@ function perPhase(region, x) {
 /** Tabelas do painel: em ABC e 012 cada barra e cada terminal traz `rows`, uma linha por fase ou sequência (tensões de fase à referência), e a barra o desequilíbrio |V2|/|V1|. Barras (nome, tensão, ângulo, carregamento em relação à nominal) e terminais (elemento, barra, P, Q, I) e os totais, com as unidades à parte. */
 export function flowTables(region, result, {report = null, names = new Map()} = {}) {
   const u = region.units ?? {}, name = (id) => names.get(id)?.name ?? id, S = region.Sbase;
-  const phaseRows = (b) => { const rows = perPhase(region, b), Vb = baseOf(b, report) / Math.sqrt(3); return rows ? {unbalance: b.unbalance === null ? '—' : `${digits(100 * (b.unbalance < 1e-6 ? 0 : b.unbalance), 3)} %`, rows: rows.map(([phase, v]) => ({phase, V: formatFlowVoltage(v.V, u.voltage, Vb), pu: formatFlowVoltage(v.V, 'pu', Vb), angle: formatFlowAngle(v.angle)}))} : {}; };
+  const phaseRows = (b) => { const rows = perPhase(region, b), Vb = baseOf(b, report) / Math.sqrt(3); return rows ? {unbalance: b.unbalance === null ? '—' : `${digits(100 * (b.unbalance < 1e-6 ? 0 : b.unbalance), 3)} %`, rows: rows.map(([phase, v], k) => ({phase, ...(b.prefault ? {pre: formatFlowVoltage(perPhase(region, b.prefault)[k][1].V, u.voltage, Vb)} : {}), V: formatFlowVoltage(v.V, u.voltage, Vb), pu: formatFlowVoltage(v.V, 'pu', Vb), angle: formatFlowAngle(v.angle)}))} : {}; };
   const buses = result.buses.map((b) => (b.live ? {id: b.id, name: name(b.id), live: true, ...phaseRows(b), V: formatFlowVoltage(b.V, u.voltage, baseOf(b, report)), pu: formatFlowVoltage(b.V, 'pu', baseOf(b, report)), angle: formatFlowAngle(b.angle)}
     : {id: b.id, name: name(b.id), live: false, V: '—', pu: '—', angle: '—'}));
   const terminals = result.elements.filter((e) => e.live).flatMap((e) => e.terminals.map((t) => {
@@ -74,7 +76,15 @@ export function flowTables(region, result, {report = null, names = new Map()} = 
     return {element: e.id, kind: e.kind, bus: name(t.bus), ...texts(t), ...(rows ? {rows} : {})};
   }));
   const totals = result.totals && Object.fromEntries(Object.entries(result.totals).map(([k, v]) => [k, powerValues(v, u.power, S)]));
-  return {buses, terminals, totals, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A'}};
+  return {buses, terminals, totals, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A'}, ...(result.levels ? faultTables(region, result, name) : {})};
+}
+/** Tabelas do curto-circuito, em kA: `faults` (uma linha por fase ou sequência e a corrente de terra) e `levels` (Scc na unidade de potência da região; ∞ na barra de fonte ideal). */
+function faultTables(region, {faults, levels}, name) {
+  const unit = region.units?.power, k = {VA: 1, kVA: 1e3, MVA: 1e6}[unit] ?? region.Sbase, I = formatFaultCurrent;
+  return {faultUnits: {I: 'kA', ground: 'kA', three: 'kA', single: 'kA', pair: 'kA', pairGround: 'kA', Scc: unit ?? 'pu'},
+    faults: faults.map((f) => ({id: f.id, type: f.type, bus: name(f.bus), rows: [...perPhase(region, f).map(([phase, v]) => ({phase, I: I(v.I), angle: v.I > 1e-3 ? formatFlowAngle(v.angle) : '—'})), {phase: 'ground', I: I(f.ground.I), angle: f.ground.I > 1e-3 ? formatFlowAngle(f.ground.angle) : '—'}]})),
+    levels: levels.map((l) => ({bus: name(l.bus), Scc: l.ideal ? '∞' : digits(l.Scc / k, 4), three: I(l.three), single: I(l.single), pair: I(l.pair), pairGround: I(l.pairGround),
+      xr: l.ideal ? '—' : l.Z1.re > 1e-9 * Math.abs(l.Z1.im) ? digits(l.Z1.im / l.Z1.re, 3) : '∞'}))};
 }
 
 /** Caixa das portas de um componente: sem a tela, é o que se sabe do tamanho do símbolo. */
@@ -89,7 +99,7 @@ const ARROWS = Object.freeze({'1,0': '→', '-1,0': '←', '0,1': '↓', '0,-1':
 
 /**
  * Anotações de um resultado sobre o desenho: `[{kind:'bus'|'branch', key, x, y, w, h, lines}]` (canto superior esquerdo da caixa). Barra: módulo e ângulo (em ABC e 012, um por fase ou sequência). Terminal de elemento: seta no sentido
- * da potência ativa (da reativa, se a ativa é nula), P total sem sinal e Q com sinal em relação à seta. As caixas desviam dos símbolos, das outras caixas e, se couber, dos fios; não mudam o desenho.
+ * da potência ativa (da reativa, se a ativa é nula), P total sem sinal e Q com sinal em relação à seta; no curto-circuito, a corrente de cada fase ou sequência. As caixas desviam dos símbolos, das outras caixas e, se couber, dos fios; não mudam o desenho.
  * `taken`: caixas ocupadas no desenho (símbolos e textos), medidas na tela; sem elas valem as caixas das portas.
  */
 export function flowLabelPlan(region, result, {state, registry, report = null, names, taken = null}) {
@@ -137,7 +147,9 @@ export function flowLabelPlan(region, result, {state, registry, report = null, n
     e.terminals.forEach((t, side) => {
       const p = portOf(comps.get(e.id), registry, side);
       if (!p) return;
-      const d = outward(p), lead = Math.abs(t.P) > 1e-6 * Math.abs(t.Q) ? t.P : t.Q, sign = lead < 0 ? -1 : 1, s = formatFlowPower({P: sign * t.P, Q: sign * t.Q}, u.power, region.Sbase);
+      const d = outward(p), amps = isFaultStudy(region) && perPhase(region, t);
+      if (amps) return put('branch', `${e.id}.${side + 1}`, amps.map(([k, v]) => `${k}: ${formatFaultCurrent(v.I)} kA`), around(p.position, d));
+      const lead = Math.abs(t.P) > 1e-6 * Math.abs(t.Q) ? t.P : t.Q, sign = lead < 0 ? -1 : 1, s = formatFlowPower({P: sign * t.P, Q: sign * t.Q}, u.power, region.Sbase);
       // potência positiva entra no elemento: sentido oposto ao da saída do pino
       put('branch', `${e.id}.${side + 1}`, [`${ARROWS[[0 - sign * d.x, 0 - sign * d.y].map((v) => v + 0).join(',')] ?? '→'} ${s.P}`, s.Q], around(p.position, d));
     });
@@ -152,6 +164,6 @@ const VISUAL = new Set(['view', 'symbolStyle', 'connIcon', 'layout', 'show']);
  */
 export function flowSignature(region, netlist, model = {}) {
   const comps = (netlist?.components ?? []).map((c) => [c.id, c.type, Object.entries(c.params ?? {}).filter(([k]) => !VISUAL.has(k)), c.ports]);
-  return JSON.stringify([[region.mode, region.representation, region.analysis, region.fNom, region.Sbase, region.Vbase, region.base ?? null, region.members], comps,
+  return JSON.stringify([[region.mode, region.representation, region.analysis, region.fNom, region.Sbase, region.Vbase, region.base ?? null, region.members, ...(region.solver ? [region.solver] : [])], comps,
     model.constants ?? {}, model.parameters ?? {}, model.scripts?.init ?? '', model.scripts?.functions ?? '', model.submodels ?? {}]);
 }
