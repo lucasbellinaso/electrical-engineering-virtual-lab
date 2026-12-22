@@ -131,10 +131,12 @@ test('geração e carga nula não são caminho para a terra na rede isolada; uma
   const real = await study([grid('EQ', 's', {}, null), gen(), C('RG', 'resistor3ph', {...abc('s'), n: '0'}, {R: 500, connection: 'Yg'}), TH, fault('F', 's', 'ag')]); assert.ok(real.ok); const l = level(real, 'EQ.a');
   assert.equal(l.floating, false); assert.ok(l.single > 10); near(real.faults[0].phases[0].I / l.single, 1, 1e-3);
   // corrente sem retorno num grupo isolado: não há solução, e nada é escondido na referência artificial
-  const push = (Sbase, currents) => ({Sbase, nodes: ['a', 'b', 'c'].map((id) => ({id, V: 100})), elements: [{id: 'Z', nodes: ['a', 'b', 'c'], Y: PH.map((_, i) => PH.map((_q, j) => c.make(i === j ? 2 : -1))), links: [[0, 1, 2]]}, ...currents.map((I, k) => ({id: 'J' + k, nodes: [PH[k]], Y: [[c.make()]], J: [c.make(I)], links: []}))]});
+  const push = (Sbase, currents, inner = null) => ({Sbase, nodes: PH.map((id) => ({id, V: inner ? Math.abs(inner[0]) : 100})), elements: [{id: 'Z', nodes: ['a', 'b', 'c'], Y: PH.map((_, i) => PH.map((_q, j) => c.make(i === j ? 2 : -1))), links: [[0, 1, 2]], ...(inner ? {J: inner.map((x) => c.make(x))} : {})}, ...currents.map((I, k) => ({id: 'J' + k, nodes: [PH[k]], Y: [[c.make()]], J: [c.make(I)], links: []}))]});
   for (const Sbase of [1, 1e3, 1e8, 1e9, 1e12]) for (const trios of [[PH], []]) {
     for (const I of [[1], [1, -0.99], [1e-6], [1e5]]) assert.equal(solveNodalFlow(push(Sbase, I), {trios}).singular, true, `${I} com Sbase ${Sbase}`);
     const ok = solveNodalFlow(push(Sbase, [1, -1]), {trios}); assert.equal(ok.converged, true); near(ok.currents.get('Z')[0].re, 1, 1e-9); near(ok.currents.get('Z')[1].re, -1, 1e-9); near(ok.currents.get('Z')[2].re, 0, 1e-9);
+    // uma fonte interna grande e equilibrada não esconde a corrente sem retorno
+    for (const big of [1e3, 1e5, 1e7]) { const inner = [big, -big, 0]; assert.equal(solveNodalFlow(push(Sbase, [1], inner), {trios}).singular, true); assert.equal(solveNodalFlow(push(Sbase, [], inner), {trios}).converged, true); const back = solveNodalFlow(push(Sbase, [1, 0, -1], inner), {trios}); assert.equal(back.converged, true); near(back.currents.get('Z')[0].re, 1, 1e-6); near(back.currents.get('Z')[2].re, -1, 1e-6); }
   }
 });
 
