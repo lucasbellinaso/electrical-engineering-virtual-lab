@@ -561,6 +561,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .lib-file{border-color:var(--blue)}
 .lib-check{display:flex;align-items:center;gap:8px;min-height:32px}.lib-check[hidden],.lib-dialog .fs-field[hidden]{display:none}
 .lib-form{display:flex;flex-wrap:wrap;gap:6px}.lib-form input{flex:1 1 180px;min-width:0}
+.lib-form input[type=url]{flex-basis:260px}
 .lib-form input,.lib-dialog .fs-field input,.lib-dialog .fs-field select{min-height:38px;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit;font-size:16px}
 .lib-dialog .fs-field textarea{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit;font:inherit;font-size:16px;resize:vertical}
 .lib-dialog .fs-err{color:#ba3535;font-size:12px}[data-theme=dark] .lib-dialog .fs-err{color:#ff9a9a}.lib-dialog .fs-field label{font-size:13px;font-weight:700}

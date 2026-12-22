@@ -58,6 +58,7 @@ import {fastSimOrigin} from '../../assets/js/fastsim/signal-origin.js?v=1.1.183'
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
+import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {localText} from '../../assets/js/component-library/format.js';
 import {componentFromModel, readComponent, placeComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
 import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
@@ -470,7 +471,7 @@ function openModelForLibrary() {
   return doc.state.components.some((c) => c.type === 'port') ? {label: model.name || tr('sub.rootModel'), add: () => addToLibrary(null)} : null;
 }
 function mountLibraries() {
-  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, simulator: 'fastsim', say, check: libraryComponent, getOpenModel: openModelForLibrary,
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, fetchLink: fetchLibrary, simulator: 'fastsim', say, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => download(name, 'text/plain', text)});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
   let shown = false;   // without libraries, before and now, the palette is already right

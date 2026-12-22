@@ -1,6 +1,7 @@
 // Bibliotecas de componentes (docs/EVLIB.md): o gerenciador (instalar, criar, renomear, exportar, excluir; reordenar, copiar e remover
 // componentes) e a janela «Adicionar à biblioteca». Só DOM: o catálogo (component-library/catalog.js) guarda e o aplicativo diz como um
-// componente é lido. Textos vindos de bibliotecas entram por textContent; nada aqui usa innerHTML nem faz rede.
+// componente é lido. Textos vindos de bibliotecas entram por textContent; nada aqui usa innerHTML nem faz rede
+// (quem baixa um link é o `fetchLink` do aplicativo, component-library/link.js, e só quando o usuário pede).
 import {LIBRARY_EXTENSION, LIBRARY_LIMITS, freeComponentName, identFrom, localText, moveComponent, printLibrary, putComponent, removeComponent, renameComponent, withDetails, withNameAndTitle} from '../component-library/format.js';
 
 const mk = (tag, attrs = {}, ...kids) => {
@@ -17,7 +18,7 @@ const retitled = (title, lang, text) => (Object.keys(title ?? {}).filter((l) => 
  *   simulator:'fastsim'|'spice', say:(text:string)=>void, getOpenModel:()=>{label:string, add:()=>void}|null}} o  `check` diz se o simulador usa o componente; os que não têm modelo
  *   para `simulator` só aparecem no gerenciador, com um aviso. `groups` (palette-categories.js) são os grupos do próprio EEVL na paleta.
  */
-export function createLibraryPanel({tr, getLang, catalog, groups = null, simulator, check, download, say, getOpenModel}) {
+export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLink = null, simulator, check, download, say, getOpenModel}) {
   let dlg = null, addDlg = null, groupsOpen = false, open = new Set(), editing = null, confirming = null, pendingFile = null, addState = null, focusKey = null;
   const titleOf = (lib) => localText(lib?.title, getLang(), lib?.name ?? '');
   const foreign = (c) => !c.simulators.includes(simulator);
@@ -47,6 +48,21 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, simulat
     const save = () => { const v = input.value.trim(); if (v) onSave(v); else input.focus(); }, cancel = () => { focusKey = `${editing}:rename`; editing = null; render(); };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } });
     return mk('div', {class: 'lib-form'}, input, button(tr('lib.save'), 'save', save), button(tr('lib.cancel'), 'cancel', cancel));
+  }
+  /** O link de um `.evlib`: baixa só com o botão, e o que chega passa pelo mesmo resumo de um arquivo. */
+  function linkForm() {
+    const input = mk('input', {type: 'url', id: 'lib-link', autocomplete: 'off', spellcheck: 'false', inputmode: 'url', placeholder: 'https://', 'aria-describedby': 'lib-link-hint'});
+    let busy = false;
+    const go = button(tr('lib.linkGet'), 'link-get', async () => {
+      if (busy) return;
+      if (!input.value.trim()) { input.focus(); return; }
+      busy = true; go.disabled = true; status(tr('lib.linkLoading'));
+      try { const r = await fetchLink(input.value); if (input.isConnected && dlg.open) offer(r.text, r.name); }
+      catch (e) { if (input.isConnected) { status(errorText(e), true); go.disabled = false; input.focus(); } } finally { busy = false; }
+    });
+    const cancel = () => { focusKey = 'link'; editing = null; status(''); render(); };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } });
+    return mk('section', {class: 'lib-item'}, mk('label', {for: 'lib-link'}, tr('lib.linkLabel')), mk('div', {class: 'lib-form'}, input, go, button(tr('lib.cancel'), 'link-cancel', cancel)), mk('p', {class: 'ce-hint', id: 'lib-link-hint'}, tr('lib.linkHint')));
   }
   /** Autoria (um por linha), licença e descrição no idioma atual. */
   function detailsForm(e) {
@@ -164,9 +180,9 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, simulat
     dlg.querySelector('[data-act=close]').textContent = tr('lib.close');
     dlg.querySelector('.lib-hint').textContent = tr(catalog.persistent ? 'lib.hint' : 'lib.sessionOnly');
     dlg.querySelector('[data-act=file]').textContent = tr('lib.installFile');
-    dlg.querySelector('[data-act=new]').textContent = tr('lib.new');
+    dlg.querySelector('[data-act=new]').textContent = tr('lib.new'); dlg.querySelector('[data-act=link]').textContent = tr('lib.installLink');
     const ctx = getOpenModel(), add = dlg.querySelector('[data-act=add-open]'); add.textContent = ctx ? tr('lib.addOpen', {name: ctx.label}) : ''; add.hidden = !ctx;
-    body.replaceChildren(...(pendingFile ? [filePreview()] : []), ...(editing === '+new' ? [mk('section', {class: 'lib-item'}, nameForm('', (v) => run(async () => { open.add(await catalog.create(v, {lang: getLang()})); }, tr('lib.created', {name: v})), 'lib-rename'))] : []),
+    body.replaceChildren(...(pendingFile ? [filePreview()] : []), ...(editing === '+link' ? [linkForm()] : []), ...(editing === '+new' ? [mk('section', {class: 'lib-item'}, nameForm('', (v) => run(async () => { open.add(await catalog.create(v, {lang: getLang()})); }, tr('lib.created', {name: v})), 'lib-rename'))] : []),
       ...catalog.entries.map(libraryItem), ...(catalog.entries.length || pendingFile || editing === '+new' ? [] : [mk('p', {class: 'ce-hint'}, tr('lib.none'))]), ...(groups ? [groupsItem()] : []));
     body.scrollTop = scroll;
     if (focusKey) { const k = focusKey; focusKey = null; const n = k.startsWith('#') ? dlg.querySelector(k) : dlg.querySelector(`[data-key="${CSS.escape(k)}"]`); (n?.disabled ? n.parentElement.querySelector('button:not(:disabled)') : n)?.focus(); n?.select?.(); }
@@ -177,7 +193,7 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, simulat
     dlg = mk('dialog', {class: 'ce-fsearch lib-dialog', id: 'library-dialog', 'aria-labelledby': 'library-title'},
       mk('div', {class: 'ce-fsearch-head'}, mk('h2', {id: 'library-title'}), button('', 'close', () => dlg.close())),
       mk('p', {class: 'ce-hint lib-hint'}),
-      mk('div', {class: 'lib-actions lib-top'}, button('', 'new', () => { editing = '+new'; confirming = null; focusKey = '#lib-rename'; render(); }), button('', 'file', () => input.click()), button('', 'add-open', () => { const c = getOpenModel(); dlg.close(); c?.add(); }), input),
+      mk('div', {class: 'lib-actions lib-top'}, button('', 'new', () => { editing = '+new'; confirming = null; focusKey = '#lib-rename'; render(); }), button('', 'file', () => input.click()), fetchLink ? button('', 'link', () => { editing = '+link'; confirming = pendingFile = null; status(''); focusKey = '#lib-link'; render(); }, {key: 'link'}) : mk('button', {hidden: true, 'data-act': 'link'}), button('', 'add-open', () => { const c = getOpenModel(); dlg.close(); c?.add(); }), input),
       mk('p', {class: 'lib-status ce-hint', role: 'status', hidden: true}), mk('div', {class: 'lib-list'}));
     dlg.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types ?? [])].includes('Files')) e.preventDefault(); });
     dlg.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (f) { e.preventDefault(); readFile(f); } });

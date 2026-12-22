@@ -111,6 +111,28 @@ try {
     console.log('PASS  a group of EEVL leaves the palette and comes back; the search still finds it');
   }
 
+  // from a link: the page may reach the three origins only, and what arrives is confirmed like a file (the answer is simulated; no network)
+  {
+    const blocked = (url) => ev(`new Promise(ok=>{const h=(e)=>{if(e.blockedURI.startsWith(${J(url)}))ok(true)};document.addEventListener('securitypolicyviolation',h);fetch(${J(url)}).catch(()=>{}).then(()=>setTimeout(()=>ok(false),300))})`);
+    assert.equal(await blocked('https://example.com'), true, 'the CSP refuses another origin');
+    runtimeErrors.splice(0, runtimeErrors.length, ...runtimeErrors.filter((e) => !/example\.com/.test(e)));
+    const linked = `evlib 1\nlibrary web\nid = 'x.web'\nversion = '1.0.0'\nmodel r1\n\`\`\`spice\n.subckt a p n\nR1 p n 1\n.ends\n\`\`\`\nend\nend\n`;
+    await ev(`(()=>{const f=window.fetch;window.__asked=[];window.fetch=(u,o)=>{if(!String(u).startsWith('https://raw.'))return f(u,o);window.__asked.push(String(u));return Promise.resolve(String(u).includes('nope')?new Response('',{status:404}):new Response(${J(linked)}))};return true})()`);
+    const before = (await cats()).length;
+    await click('#palette-libraries'); await click('[data-act=link]'); assert.equal(await ev(`document.activeElement.id`), 'lib-link');
+    const status = () => ev(`document.querySelector('.lib-status').textContent`);
+    await type('#lib-link', 'https://example.com/a.evlib'); await click('[data-act=link-get]'); await wait(async () => /Só links de raw/.test(await status()), 'another origin refused');
+    await type('#lib-link', 'https://github.com/ana/bibs/blob/main/nope.evlib'); await click('[data-act=link-get]'); await wait(async () => /404/.test(await status()), 'missing file');
+    await shot('link');
+    await type('#lib-link', 'https://github.com/ana/bibs/blob/main/web.evlib'); await click('[data-act=link-get]'); await wait(() => ev(`!!document.querySelector('.lib-file')`), 'summary first');
+    assert.equal((await cats()).length, before, 'nothing installed by itself');
+    assert.deepEqual(await ev('window.__asked'), ['https://raw.githubusercontent.com/ana/bibs/main/nope.evlib', 'https://raw.githubusercontent.com/ana/bibs/main/web.evlib']);
+    await click('[data-act=file-install]'); await wait(async () => (await cats()).length === before + 1, 'installed');
+    await click('.lib-item[data-library="x.web"] [data-act=delete]'); await click('[data-act=delete-yes]'); await wait(async () => (await cats()).length === before, 'removed');
+    await ev(`document.querySelector('#library-dialog').close();true`);
+    console.log('PASS  from a link: origins, errors, summary before installing');
+  }
+
   // 6) phone
   await size(390, 844, true); await open(); await wait(async () => (await cats()).length === 2, 'libraries on the phone');
   await ev(`document.querySelector('.ce-tab[data-target=parts]').click();true`); await sleep(200); await shot('phone-palette');

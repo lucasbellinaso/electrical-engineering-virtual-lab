@@ -299,7 +299,7 @@ scripts, nunca dispara rede por si, e nada do projeto do usuário é enviado a l
 
 ### 8.2 Carregar por link e a CSP
 
-Hoje `connect-src 'self'` impede qualquer busca externa. Alternativas:
+Antes da PR 5, `connect-src 'self'` impedia qualquer busca externa. Alternativas avaliadas (escolhida a **C**, Decisão 18):
 
 | Opção | Descrição | Prós | Contras |
 |---|---|---|---|
@@ -621,7 +621,7 @@ Cada PR é independente do ponto de vista de merge, com testes, i18n e documenta
 | 2 | **Feita** (falta a lista de componentes no botão Citar)**.** **Biblioteca personalizada no FastSim:** «Adicionar à biblioteca…», criar, organizar e exportar `.evlib` (seção 13, itens 1 a 5). **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
 | 3 | **Feita.** **EEVL Spice:** modelo na cerca `spice`, categoria na paleta, bloco com a própria definição, procedência na linha `* @block`, circuito ou subcircuito para a biblioteca ([EVLIB.md](EVLIB.md), seção 4); reutiliza o gerenciador da PR 2 | 2 |
 | 4 | ~~Editor de componente~~ Sem efeito (Decisão 19) | — |
-| 5 | **Instalação por link:** ajuste de CSP **nas duas páginas**, busca segura, *hash* fixado, confirmação com resumo; testes de segurança | 2 |
+| 5 | **Feita.** **Instalação por link:** ajuste de CSP **nas duas páginas**, busca segura, *hash* fixado, confirmação com resumo; testes de segurança | 2 |
 | 6 | ~~Bibliotecas opcionais do EEVL e «Conversores Estáticos»~~ Sem efeito (Decisão 16) | — |
 | 7 | **Ajuda:** textos de ajuda do componente vindos do arquivo (seção 11.3) e tutorial curto «Minha biblioteca» | 2, 3 |
 | 8 | **Feita.** **Grupos do EEVL na janela Bibliotecas** com «Mostrar na paleta» (Decisão 21), no lugar dos tipos nativos opcionais; tudo ligado por ora | 2, 3 |
