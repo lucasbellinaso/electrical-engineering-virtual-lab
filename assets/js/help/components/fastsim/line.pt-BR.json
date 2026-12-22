@@ -5,7 +5,7 @@
   "lang": "pt-BR",
   "status": "draft-for-review",
   "title": "Linha de transmissão trifásica (π)",
-  "summary": "Linha trifásica de parâmetros concentrados: uma ou mais células π com matrizes R, L e C 3×3, isto é, com acoplamento entre as fases. Os dados são valores de sequência por km (linha transposta) ou matrizes por km (linha não transposta). Pinos a, b, c de um lado, a2, b2, c2 do outro e g (retorno das capacitâncias), ou as portas agrupadas P e Q e o pino G no perfil unifilar.",
+  "summary": "Linha trifásica de parâmetros concentrados: uma ou mais células π com matrizes R, L e C 3×3, isto é, com acoplamento entre as fases. Os dados são valores de sequência por km (linha transposta) ou matrizes por km (linha não transposta). Pinos a, b, c de um lado, a2, b2, c2 do outro e g (retorno das capacitâncias), ou as portas agrupadas P e Q e o pino G no perfil unifilar. Com grounding = solid não há pino g: a referência de terra é interna.",
   "ports": [
     {
       "id": "a",
@@ -60,7 +60,7 @@
       "kind": "electrical",
       "var": "electrical node (potential)",
       "unit": "V",
-      "text": "Terra de referência das capacitâncias (pino G no perfil unifilar); ligue ao terra. Não existe com lineModel = series.",
+      "text": "Terra de referência das capacitâncias (pino G no perfil unifilar); ligue ao terra. Só existe com lineModel = pi e grounding = pin.",
       "example": "g=g"
     }
   ],
@@ -70,6 +70,10 @@
       "lineModel": {
         "text": "pi: com capacitâncias em derivação; series: linha curta, só R e L, sem o pino g.",
         "example": "pi"
+      },
+      "grounding": {
+        "text": "pin: o retorno das capacitâncias sai no pino g, a ligar ao terra (padrão, desenhos antigos); solid: ligado à terra por dentro, sem pino nem desenho de aterramento (a linha inserida numa Região SEP nasce assim). O cálculo é o mesmo do pino g ligado ao terra.",
+        "example": "solid"
       },
       "input": {
         "text": "sequence: R, L e C de sequência positiva (1) e zero (0) por km; matrix: matrizes 3×3 por km.",

@@ -7191,6 +7191,7 @@
    ],
    "portsFrom": [
     "lineModel",
+    "grounding",
     "view"
    ],
    "unifilar": {
@@ -7224,6 +7225,24 @@
       "pt-BR": "Modelo",
       "en": "Model",
       "es": "Modelo"
+     }
+    },
+    "grounding": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid"
+     ],
+     "when": {
+      "lineModel": [
+       "pi"
+      ]
+     },
+     "label": {
+      "pt-BR": "Referência de terra",
+      "en": "Ground reference",
+      "es": "Referencia de tierra"
      }
     },
     "input": {

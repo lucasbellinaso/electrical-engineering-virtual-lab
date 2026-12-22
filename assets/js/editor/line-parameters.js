@@ -12,6 +12,12 @@ const scalar = (name, v, {positive = false} = {}) => {
   return v;
 };
 
+/**
+ * A linha tem o pino de terra (`g`; `G` no perfil unifilar)? Só no modelo π com `grounding` = pin (padrão, também dos desenhos antigos). Com `grounding` = solid a referência das capacitâncias
+ * é a terra, ligada por dentro: não há pino nem símbolo de terra. A mesma regra vale no editor, no perfil de portas e nos motores.
+ */
+export const lineGroundPin = (params = {}) => String(params.lineModel ?? 'pi') === 'pi' && String(params.grounding ?? 'pin') === 'pin';
+
 /** Matriz de fase 3×3 de uma linha transposta a partir dos valores de sequência positiva e zero. */
 export function sequenceToPhase(x1, x0) {
   const s = (x0 + 2 * x1) / 3, m = (x0 - x1) / 3;

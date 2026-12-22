@@ -6,7 +6,7 @@
 import * as c from '../core/complex.js';
 import { cadd, cinv, cmmul, cscale, ctranspose, czeros } from '../core/cmatrix.js';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
-import { lineMatrices } from '../editor/line-parameters.js?v=1.1.183';
+import { lineGroundPin, lineMatrices } from '../editor/line-parameters.js?v=1.1.183';
 import { solveNodalFlow } from '../power-systems/nodal-flow.js';
 import { transformPhasor } from '../power-systems/three-phase.js';
 import { cplAc3Split } from './cpl-ac.js';
@@ -63,7 +63,7 @@ export function phaseCircuit(net, region) {
       const y = cinv([0, 1, 2].map((i) => [0, 1, 2].map((j) => (i === j ? z : m)))), A = incidence([[0, 3], [1, 3], [2, 3]], 4), J = cmmul(ctranspose(A), cmmul(y, e3.map((v) => [v]))).map((r) => r[0]);
       elements.push({ id: x.id, nodes: [...f, n], Y: toNodes(A, y), J, links: [[0, 1, 2, 3]] });
     } else if (e.kind === 'line') {
-      const N = num('sections', 1), m = lineMatrices({ ...p, model: String(p.lineModel ?? 'pi'), input: String(p.input ?? 'sequence') }), g = m.C ? node('g') : null, k = (M) => scaleAll(M.map((r) => r.map((v) => c.make(v))), 1 / N);
+      const N = num('sections', 1), m = lineMatrices({ ...p, model: String(p.lineModel ?? 'pi'), input: String(p.input ?? 'sequence') }), g = lineGroundPin(p) ? node('g') : null, k = (M) => scaleAll(M.map((r) => r.map((v) => c.make(v))), 1 / N);
       const cell = { z: complexMatrix(m.R, m.L.map((r) => r.map((v) => v * W))).map((r) => r.map((v) => c.scale(v, 1 / N))), y: m.C ? k(m.C).map((r) => r.map((v) => c.make(0, W * v.re))) : null };
       elements.push({ id: x.id, nodes: [...phases[0], ...phases[1], g], Y: piElement(cascadePi(cell.z, cell.y, N)), links: [[0, 3], [1, 4], [2, 5]] });   // a capacitância não é caminho galvânico, mas fixa o modo comum
       if (m.C) elements.at(-1).links.push([0, 1, 2, 6]);

@@ -100,6 +100,7 @@ transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: [
 - **Inserção:** o componente nasce no perfil de portas da região (`viewForRegion`: unifilar em `single`, por fase nas demais) e a prévia mostra o mesmo. Fora de uma região, em regiões sobrepostas ou com análise incompatível, a inserção é desfeita e a mensagem diz o motivo.
 - **Arraste:** `checkTransfer` recusa levar um item exclusivo para fora de regiões (`needs-region`).
 - **Bases:** a linha liga as duas pontas na mesma zona (`analyzeRegionBases`).
+- **Terra da linha:** no modelo π, `grounding` diz por onde volta a corrente das capacitâncias. `solid` (com que a linha nasce ao ser inserida) liga a referência à terra por dentro: não há pino nem símbolo de terra, e no unifilar a linha é só um traço cheio. `pin` traz o pino `g` (`G` no unifilar), a ligar à terra; é o padrão de quem não tem o parâmetro, isto é, dos desenhos e textos EVLM já salvos. O cálculo (EMT e fluxo) é o mesmo nos dois. Trocar `pin` por `solid` no inspetor remove o fio do pino; o símbolo de terra que sobrar é apagado à mão.
 - **Teste de navegador:** `node scripts/check-sep-library-browser.mjs --shots=<pasta>`.
 
 ## Desenho da região e paleta por análise
