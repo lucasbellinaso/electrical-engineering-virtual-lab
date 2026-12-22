@@ -17,7 +17,9 @@ export function dcBases({V, P, terminals, scope} = {}) {
   if (!finitePositive(P)) return {ok: false, code: 'dc-base-power-invalid'};
   if (!DC_VOLTAGE_TERMINALS.includes(terminals)) return {ok: false, code: 'dc-base-terminals-invalid'};
   if (!DC_POWER_SCOPES.includes(scope)) return {ok: false, code: 'dc-base-scope-invalid'};
-  return {ok: true, Vb: V, Pb: P, Ib: P / V, Zb: (V * V) / P, terminals, scope};
+  const Ib = P / V, Zb = V / Ib;   // V/Ib evita o produto intermediário V*V, que estoura para tensões e potências muito grandes
+  if (!Number.isFinite(Ib) || !Number.isFinite(Zb) || Ib <= 0 || Zb <= 0) return {ok: false, code: 'dc-base-out-of-range'};
+  return {ok: true, Vb: V, Pb: P, Ib, Zb, terminals, scope};
 }
 
 /**
@@ -25,8 +27,10 @@ export function dcBases({V, P, terminals, scope} = {}) {
  * Mesma corrente de polo (`Ib` igual) e `Zb` diferente (a convenção polo–polo tem o dobro): quem declara pu deve declarar a convenção.
  */
 export function symmetricBipoleBases({Vpole, Ptotal} = {}) {
-  if (!finitePositive(Vpole) || !finitePositive(Ptotal)) return {ok: false, code: 'dc-base-voltage-invalid'};
-  return {ok: true,
-    poleToPole: dcBases({V: 2 * Vpole, P: Ptotal, terminals: 'pole-pole', scope: 'total'}),
-    poleToGround: dcBases({V: Vpole, P: Ptotal / 2, terminals: 'pole-ground', scope: 'per-pole'})};
+  if (!finitePositive(Vpole)) return {ok: false, code: 'dc-base-voltage-invalid'};
+  if (!finitePositive(Ptotal)) return {ok: false, code: 'dc-base-power-invalid'};
+  const poleToPole = dcBases({V: 2 * Vpole, P: Ptotal, terminals: 'pole-pole', scope: 'total'}), poleToGround = dcBases({V: Vpole, P: Ptotal / 2, terminals: 'pole-ground', scope: 'per-pole'});
+  if (!poleToPole.ok) return poleToPole;
+  if (!poleToGround.ok) return poleToGround;
+  return {ok: true, poleToPole, poleToGround};
 }

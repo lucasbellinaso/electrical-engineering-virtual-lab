@@ -51,7 +51,7 @@ test('bases CC: bipolo ±320 kV e 1 GW dá 1,5625 kA nas duas convenções, e Zb
   assert.equal(b.poleToGround.Ib, 1562.5);
   assert.ok(Math.abs(b.poleToPole.Zb - 409.6) < 1e-9);
   assert.ok(Math.abs(b.poleToGround.Zb - 204.8) < 1e-9);
-  assert.equal(b.poleToPole.Zb, 2 * b.poleToGround.Zb);
+  assert.ok(Math.abs(b.poleToPole.Zb - 2 * b.poleToGround.Zb) < 1e-9);
   // sem fator trifásico: Ib = P/V, Zb = V²/P, e Zb·Ib² = Pb
   const z = dcBases({V: 100e3, P: 50e6, terminals: 'pole-return', scope: 'total'});
   assert.ok(Math.abs(z.Zb * z.Ib ** 2 - z.Pb) < 1e-6);
@@ -61,4 +61,12 @@ test('bases CC: entradas inválidas são recusadas com código, sem inferir tens
   for (const [patch, code] of [[{V: 0}, 'dc-base-voltage-invalid'], [{V: NaN}, 'dc-base-voltage-invalid'], [{P: -1}, 'dc-base-power-invalid'], [{P: '5'}, 'dc-base-power-invalid'],
     [{terminals: undefined}, 'dc-base-terminals-invalid'], [{terminals: 'ac'}, 'dc-base-terminals-invalid'], [{scope: undefined}, 'dc-base-scope-invalid']]) assert.equal(dcBases({...ok, ...patch}).code, code, JSON.stringify(patch));
   assert.equal(symmetricBipoleBases({Vpole: 0, Ptotal: 1}).code, 'dc-base-voltage-invalid');
+  // a potência inválida com tensão válida é diagnosticada como potência (e não como tensão)
+  for (const Ptotal of [0, -1, undefined, NaN, '1']) assert.equal(symmetricBipoleBases({Vpole: 320e3, Ptotal}).code, 'dc-base-power-invalid', String(Ptotal));
+  for (const Vpole of [0, -1, undefined]) assert.equal(symmetricBipoleBases({Vpole, Ptotal: 1e9}).code, 'dc-base-voltage-invalid', String(Vpole));
+});
+test('bases CC: grandezas extremas não estouram no produto intermediário e o resultado é sempre finito', () => {
+  const big = dcBases({V: 1e200, P: 1e200, terminals: 'pole-pole', scope: 'total'});
+  assert.deepEqual([big.ok, big.Ib, big.Zb], [true, 1, 1e200 / 1]);
+  assert.equal(dcBases({V: 1e-300, P: 1e300, terminals: 'pole-pole', scope: 'total'}).code, 'dc-base-out-of-range');
 });
