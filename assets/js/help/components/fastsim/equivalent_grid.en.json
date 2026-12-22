@@ -64,7 +64,7 @@
         "example": "0"
       },
       "z0z1": {
-        "text": "|Z0|/|Z1| (≥ 1). With 1, Z0 = Z1 and the neutral goes straight to pin n.",
+        "text": "|Z0|/|Z1| (> 0). With 1 (and the same X/R), Z0 = Z1 and the neutral goes straight to pin n.",
         "example": "1"
       },
       "xr0": {
@@ -73,8 +73,8 @@
       }
     },
     "notes": [
-      "Z1 = Vn²/Scc per phase. For Z0 > Z1 a neutral impedance Zn = (Z0 − Z1)/3 goes between the source neutral and pin n (transposed network: Zs = (Z0 + 2·Z1)/3, Zm = (Z0 − Z1)/3). Z0 smaller than Z1 would need mutual inductance and is rejected.",
-      "Z0 ≥ Z1 must hold for R and for X separately (R₀ ≥ R₁ and X₀ ≥ X₁): |Z0| ≥ |Z1| is not enough when the angles differ. For example z0z1 = 1 with xr0 below xr gives X₀ < X₁ and is rejected. Zero sequence needs a return path through pin n (Sn in the single-line profile).",
+      "Z1 = Vn²/Scc per phase. The phase matrix is that of a transposed network: Zs = (Z0 + 2·Z1)/3 and Zm = (Z0 − Z1)/3. Zero sequence needs a return path through pin n (Sn in the single-line profile).",
+      "When R₀ ≥ R₁ and X₀ ≥ X₁ (both conditions, not just |Z0| ≥ |Z1|), Zm is a neutral impedance Zn = (Z0 − Z1)/3 between the source neutral and pin n. If one of them fails (for example, z0z1 = 1 with xr0 below xr gives X₀ < X₁), the phases get mutual inductance and resistance, with the same Zs and Zm; this case needs X₀ > 0 and X₁ > 0.",
       "Equations and risks (R6): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sections 7 and 11; numbers from editor/grid-equivalent.js."
     ]
   },

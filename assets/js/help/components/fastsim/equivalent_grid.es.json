@@ -64,7 +64,7 @@
         "example": "0"
       },
       "z0z1": {
-        "text": "|Z0|/|Z1| (≥ 1). Con 1, Z0 = Z1 y el neutro va directo al pin n.",
+        "text": "|Z0|/|Z1| (> 0). Con 1 (y el mismo X/R), Z0 = Z1 y el neutro va directo al pin n.",
         "example": "1"
       },
       "xr0": {
@@ -73,8 +73,8 @@
       }
     },
     "notes": [
-      "Z1 = Vn²/Scc por fase. Para Z0 > Z1 entra la impedancia de neutro Zn = (Z0 − Z1)/3 entre el neutro de la fuente y el pin n (red transpuesta: Zs = (Z0 + 2·Z1)/3, Zm = (Z0 − Z1)/3). Z0 menor que Z1 pediría inductancia mutua y se rechaza.",
-      "Z0 ≥ Z1 debe cumplirse para R y para X por separado (R₀ ≥ R₁ y X₀ ≥ X₁): |Z0| ≥ |Z1| no basta si los ángulos difieren. Por ejemplo z0z1 = 1 con xr0 menor que xr da X₀ < X₁ y se rechaza. La secuencia cero necesita camino de retorno por el pin n (Sn en el perfil unifilar).",
+      "Z1 = Vn²/Scc por fase. La matriz de fase es la de una red transpuesta: Zs = (Z0 + 2·Z1)/3 y Zm = (Z0 − Z1)/3. La secuencia cero necesita camino de retorno por el pin n (Sn en el perfil unifilar).",
+      "Cuando R₀ ≥ R₁ y X₀ ≥ X₁ (ambas condiciones, no solo |Z0| ≥ |Z1|), Zm es una impedancia de neutro Zn = (Z0 − Z1)/3 entre el neutro de la fuente y el pin n. Si una falla (por ejemplo, z0z1 = 1 con xr0 menor que xr da X₀ < X₁), las fases pasan a tener inductancia y resistencia mutuas, con los mismos Zs y Zm; ese caso exige X₀ > 0 y X₁ > 0.",
       "Ecuaciones y riesgos (R6): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, secciones 7 y 11; cálculos en editor/grid-equivalent.js."
     ]
   },

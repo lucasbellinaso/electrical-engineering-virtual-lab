@@ -38,6 +38,8 @@ for (const t of ['capacitor3ph', 'inductor3ph', 'resistor3ph']) PROFILES[t] = {u
 PROFILES.equivalent_grid = {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'n')}]};
 // falta (Etapa C5): mesmos terminais da rede equivalente (a, b, c e a terra de referência n); no perfil `uni`, a porta `F` e o pino `Fn`.
 PROFILES.fault = {uni: () => [{group: 'F', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Fn', 'n')}]};
+// linha (Etapa C5): emissor a, b, c e receptor a2, b2, c2; no perfil `uni`, as portas `P` e `Q` (como no banco em série). O pino `g` (retorno das capacitâncias, só no modelo π) é o `G`.
+PROFILES.line = {uni: (params = {}) => [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: params.lineModel === 'series' ? null : neutralOf('G', 'g')}, {group: 'Q', set: 'ABC', pins: ['a2', 'b2', 'c2'], neutral: null}]};
 
 /** O tipo tem perfil unifilar? */
 export const hasUniProfile = (type) => Boolean(PROFILES[type]?.uni);

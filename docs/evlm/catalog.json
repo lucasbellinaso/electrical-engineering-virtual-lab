@@ -6338,6 +6338,185 @@
     }
    }
   },
+  "line": {
+   "category": null,
+   "palette": false,
+   "prefix": "LN",
+   "primary": "len",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "a2",
+     "kind": "e"
+    },
+    {
+     "id": "b2",
+     "kind": "e"
+    },
+    {
+     "id": "c2",
+     "kind": "e"
+    },
+    {
+     "id": "g",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "lineModel"
+   ],
+   "params": {
+    "lineModel": {
+     "kind": "choice",
+     "default": "pi",
+     "choices": [
+      "pi",
+      "series"
+     ]
+    },
+    "input": {
+     "kind": "choice",
+     "default": "sequence",
+     "choices": [
+      "sequence",
+      "matrix"
+     ]
+    },
+    "len": {
+     "kind": "number",
+     "default": "50",
+     "unit": "km"
+    },
+    "R1": {
+     "kind": "number",
+     "default": "0.1",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "sequence"
+      ]
+     }
+    },
+    "L1": {
+     "kind": "number",
+     "default": "1.2e-3",
+     "unit": "H/km",
+     "when": {
+      "input": [
+       "sequence"
+      ]
+     }
+    },
+    "C1": {
+     "kind": "number",
+     "default": "10e-9",
+     "unit": "F/km",
+     "when": {
+      "input": [
+       "sequence"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     }
+    },
+    "R0": {
+     "kind": "number",
+     "default": "0.35",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "sequence"
+      ]
+     }
+    },
+    "L0": {
+     "kind": "number",
+     "default": "3.6e-3",
+     "unit": "H/km",
+     "when": {
+      "input": [
+       "sequence"
+      ]
+     }
+    },
+    "C0": {
+     "kind": "number",
+     "default": "6e-9",
+     "unit": "F/km",
+     "when": {
+      "input": [
+       "sequence"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     }
+    },
+    "Rm": {
+     "kind": "number",
+     "default": "[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]",
+     "unit": "Ω/km",
+     "when": {
+      "input": [
+       "matrix"
+      ]
+     }
+    },
+    "Lm": {
+     "kind": "number",
+     "default": "[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]",
+     "unit": "H/km",
+     "when": {
+      "input": [
+       "matrix"
+      ]
+     }
+    },
+    "Cm": {
+     "kind": "number",
+     "default": "[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]",
+     "unit": "F/km",
+     "when": {
+      "input": [
+       "matrix"
+      ],
+      "lineModel": [
+       "pi"
+      ]
+     }
+    },
+    "sections": {
+     "kind": "number",
+     "default": "1"
+    },
+    "tau": {
+     "kind": "number",
+     "default": "1e-8",
+     "unit": "s"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "logic": {
    "category": "logic",
    "palette": true,
