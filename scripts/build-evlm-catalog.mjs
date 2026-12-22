@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FASTSIM_MODEL_TYPES, FASTSIM_CATEGORIES, vectorPinsOf } from '../assets/js/editor/domains/fastsim.js';
 import { portSpecs, optionalPorts, STRING_PARAMS } from '../assets/js/fastsim/model.js';
+import { groupsOf } from '../assets/js/editor/port-profile.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const CATALOG_JSON = join(ROOT, 'docs', 'evlm', 'catalog.json');
@@ -65,6 +66,15 @@ function portsFrom(type, d, base) {
   return out;
 }
 
+/** Pins of the unifilar profile (`view=uni`: grouped ports such as `S=bus`), when the type has one and its pins differ from the conventional ones: `unifilar: {ports}`. */
+function unifilarOf(type, d, base) {
+  if (!base || !d.params?.view?.options?.includes('uni')) return {};
+  const uni = pins(type, { ...defaults(d), view: 'uni' });
+  if (!uni || pinKey(uni) === pinKey(base)) return {};
+  const sides = groupsOf(type, { ...defaults(d), view: 'uni' }), group = new Map(sides.map((x) => [x.group, [...x.set].join('')])), neutral = new Set(sides.flatMap((x) => (x.neutral ? [x.neutral.id] : [])));
+  return { unifilar: { ports: uni.map((p) => ({ id: p.id, kind: p.dir, ...(group.has(p.id) ? { conductors: group.get(p.id) } : neutral.has(p.id) ? { neutral: true } : {}) })) } };
+}
+
 export function buildCatalog() {
   const locales = JSON.parse(readFileSync(join(ROOT, 'experiments', 'fast-sim', 'locales.json'), 'utf8'));
   const text = (key) => Object.fromEntries(LANGS.map((l) => [l, locales[l]?.[key]]).filter(([, v]) => typeof v === 'string'));
@@ -88,6 +98,7 @@ export function buildCatalog() {
       ...(d.primaryValueParam ? { primary: d.primaryValueParam } : {}),
       ports: base ? base.map((p) => ({ id: p.id, kind: p.dir, ...(vector.has(p.id) ? { vector: true } : {}), ...(optional.has(p.id) ? { optional: true } : {}) })) : [],
       portsFrom: base ? portsFrom(type, d, base) : [],
+      ...unifilarOf(type, d, base),
       params,
     };
   }
