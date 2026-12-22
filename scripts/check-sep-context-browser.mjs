@@ -66,6 +66,12 @@ try {
   await click(300, 300);
   const placed = await ev(`${T}.doc.state.components.filter(c=>/^cpl_ac/.test(c.type)).map(c=>c.type)`);
   assert.deepEqual(placed, ['cpl_ac1'], 'inseriu a variante CA válida dentro da região');
+  // fluxo de potência em ABC: a variante trifásica também é inserida na região (e a CC continua recusada, já verificada acima)
+  await ev(`${T}.stack.setParam('SEP1','representation','abc');true`); await sleep(100);
+  await ev(`${T}.view.setTool('insert',{type:'cpl_ac3',keep:false});true`); await click(420, 150);
+  assert.deepEqual(await ev(`${T}.doc.state.components.filter(c=>/^cpl_ac/.test(c.type)).map(c=>c.type).sort()`), ['cpl_ac1', 'cpl_ac3'], 'cpl_ac3 inserido em fluxo de potência ABC');
+  assert.ok((await members('SEP1')).length >= 4, 'a carga trifásica é membro da região');
+  await ev(`${T}.stack.setParam('SEP1','representation','positive');true`); await sleep(100);
   await ev(`${T}.view.setTool('select');true`);
   // the member is drawn with the unifilar symbol, the non-member is not
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="source"]').length`), 1);
