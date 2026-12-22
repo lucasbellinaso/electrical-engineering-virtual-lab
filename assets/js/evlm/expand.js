@@ -420,6 +420,7 @@ export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, t
   const issues = [...v.issues];
   const root = new ModelExpander(v.tree.model, { lib, engine, values, top: true, lang, issues }).expand();
   for (const [name, s] of Object.entries(lib)) models[name] = new ModelExpander(s, { lib, engine, top: false, lang, issues }).expand();
+  for (const [name, s] of Object.entries(lib)) if (s.sourceName) models[name].sourceName = s.sourceName;   // o nome no texto, quando se repete
   const reserved = v.tree.model.items.filter((i) => i.type === 'reserved').map((r) => r.name);
   // modelos que vieram de arquivos .evlm (component('x.evlm')): de onde cada um veio, e a impressão digital de cada arquivo lido
   for (const [name, s] of Object.entries(lib)) if (s.evlmFile) models[name].file = s.displayName ?? s.evlmFile;

@@ -242,6 +242,8 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
       }
     }
     for (const id of removed) steps.push(['remove', { id, model: key }]);
+    /** The line with the submodel's name as the text writes it (a name used in two models has its own key in the editor: `boost_celula`). */
+    const asWritten = (line) => line.replace(/^(\s*[^=]+=\s*)([A-Za-z_]\w*)(?=\()/, (all, head, type) => (view.ir?.models?.[type]?.sourceName ? head + view.ir.models[type].sourceName : all));
     /** The nets of the pins of a component the line is written for (an unconnected pin gets a net of its own). */
     const portsOf = (c) => {
       const ports = {}, wired = E.comps.get(c.id)?.ports ?? {};
@@ -257,7 +259,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     for (const c of retyped) {
       const ports = portsOf(c);
       if (!ports) { refused.push(say(lang, 'arrayWire', { id: c.id })); continue; }
-      const line = instanceLine({ ...c, ports }, textName(c.id), base.model.submodels ?? {}, []);
+      const line = asWritten(instanceLine({ ...c, ports }, textName(c.id), base.model.submodels ?? {}, []));
       steps.push(['setLine', { model: key, key: c.id, value: line.slice(line.indexOf('=') + 1).trim() }]);
     }
     for (const c of added) {
@@ -265,7 +267,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
       if (!IDENT_RE.test(name) || irModel?.components.some((x) => x.name === name || x.array === name)) { refused.push(say(lang, 'name', { id: c.id })); continue; }
       const ports = portsOf(c);
       if (!ports) { refused.push(say(lang, 'arrayWire', { id: c.id })); continue; }
-      steps.push(['addLine', { model: key, section: 'netlist', line: instanceLine({ ...c, ports }, name, base.model.submodels ?? {}, []) }]);
+      steps.push(['addLine', { model: key, section: 'netlist', line: asWritten(instanceLine({ ...c, ports }, name, base.model.submodels ?? {}, [])) }]);
       steps.push(['move', { id: c.id, model: key, ...pos(c), _new: name }]);
     }
     if (refused.length) return;
@@ -419,6 +421,7 @@ export function diagramSteps(view, edited, { lang = 'pt-BR' } = {}) {
     model = renameSubmodel(structuredClone(model), from, to);
     const alias = (o) => { const x = { ...o, [to]: o[from] }; delete x[from]; return x; };
     view = { ...view, model, sources: alias(view.sources), ids: alias(view.ids), ir: { ...view.ir, models: alias(view.ir.models) } };
+    if (view.ir.models[to]?.sourceName) { const { sourceName, ...rest } = view.ir.models[to]; void sourceName; view.ir.models[to] = rest; }   // the text now writes `to`
   }
   const keys = [view.root, ...Object.keys({ ...(view.model.submodels ?? {}), ...(edited.submodels ?? {}) })].filter((k) => !placeholder(k));
   for (const key of new Set(keys)) {

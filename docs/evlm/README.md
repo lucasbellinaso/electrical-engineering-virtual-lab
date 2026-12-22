@@ -269,6 +269,9 @@ end
   `parameters={Kp: Kp}` leva parâmetros para dentro do código C; `args=[P, Ts]` para a função do script. **`Ts` dentro do código, e
   `Ts` sozinho em `args` ou `parameters`, é sempre o período efetivo** (já resolvido o `inherit`; num subsistema disparado, o tempo entre bordas).
 - Tipos: os da biblioteca do FastSim ([FAST-SIM.md](../FAST-SIM.md) seção 4), o nome de um submodelo, ou `lib.<modelo>` de uma biblioteca.
+- **Escopo dos submodelos:** um `model` vale no modelo que o contém e nos que estão dentro dele; o mais interno ganha. Dois modelos podem ter,
+  cada um, uma peça `celula` diferente. No FastSim, que tem uma lista só, a que se repete aparece com o nome do modelo que a contém
+  (`boost_celula`); o texto não muda. Dois submodelos de mesmo nome no mesmo modelo são erro.
 - **disabled=true**: o componente sai da simulação; pino que fica solto gera aviso. **bypass=true**: só blocos de sinal com uma entrada
   e uma saída. Os dois nomes são reservados em todos os componentes.
 

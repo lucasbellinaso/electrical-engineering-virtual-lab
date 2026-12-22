@@ -22,6 +22,7 @@
  *                                                portas, lê os arquivos .evlm de `files`; os problemas vão
  *                                                por `add(kind, nó, params)`
  *   findCycles(tree, add)                      -> submodelos em ciclo, direto ou por um parâmetro de modelo (E120)
+ *   uniqueModelNames(root)                     -> um nome próprio para cada submodelo de mesmo nome em modelos diferentes (o texto não muda)
  *   literalOf(nó)                              -> o valor literal de um nó, ou undefined
  * @module evlm/resolve-models
  */
@@ -413,6 +414,54 @@ export function findCycles(tree, add) {
 }
 
 /**
+ * Dá um nome próprio a cada submodelo cujo nome se repete em outro lugar do arquivo. Um nome vale no modelo que o contém e nos que estão
+ * dentro dele (o mais interno ganha), mas o IR e o FastSim têm um espaço de nomes só: sem isto, `celula` de `buck` e `celula` de `boost`
+ * seriam a mesma peça. Fica com o nome escrito o que está mais perto do modelo principal (o primeiro, no mesmo nível); os outros viram
+ * `boost_celula`, com o nome do texto em `sourceName`. As referências (instâncias, `component(...)`, `interface=`) seguem o escopo. Só a
+ * árvore lida muda; sem nomes repetidos, nada muda.
+ */
+export function uniqueModelNames(root) {
+  const childrenOf = (m) => m.items.filter((i) => i.type === 'model');
+  const order = [{ m: root, parent: null }];   // em largura: o mais perto do principal primeiro
+  for (let i = 0; i < order.length; i++) for (const c of childrenOf(order[i].m)) order.push({ m: c, parent: order[i].m });
+  const written = new Set(order.map((x) => x.m.name));
+  if (written.size === order.length) return root;
+  const taken = new Set(), textName = new Map(order.map((x) => [x.m, x.m.name]));
+  for (const { m, parent } of order) {
+    const name = m.name;
+    if (taken.has(name)) {
+      const base = `${parent.name}_${name}`;
+      let n = base;
+      for (let k = 2; taken.has(n) || written.has(n); k++) n = `${base}_${k}`;
+      m.sourceName = name; m.name = n;
+    }
+    taken.add(m.name);
+  }
+  const visit = (m, parents) => {
+    const scope = [m, ...parents];
+    const target = (n) => { for (const s of scope) { const x = childrenOf(s).find((c) => textName.get(c) === n); if (x) return x.name; } return n; };
+    const params = statementsOf(m, 'parameters'), own = new Set(params.map((s) => s.name));
+    // uma instância que chama um parâmetro de modelo não é uma referência a submodelo
+    for (const s of statementsOf(m, 'netlist')) if (s.value?.type === 'call' && !own.has(s.value.callee)) s.value.callee = target(s.value.callee);
+    const refs = (n) => {
+      if (Array.isArray(n)) { n.forEach(refs); return; }
+      if (n === null || typeof n !== 'object') return;
+      if (isDescriptorCall(n)) {
+        const a = n.args[0];
+        if (a?.type === 'name') a.name = target(a.name);
+        else if (a?.type === 'string' && a.value.trim().startsWith('#')) a.value = `#${target(a.value.trim().slice(1))}`;
+      }
+      if (n.type === 'call' && n.callee === 'param') { const k = n.kwargs.find((x) => x.name === 'interface'); if (k?.value?.type === 'name') k.value.name = target(k.value.name); }
+      for (const k of Object.keys(n)) if (k !== 'span' && n[k] && typeof n[k] === 'object') refs(n[k]);
+    };
+    params.forEach((s) => refs(s.value));
+    for (const c of childrenOf(m)) visit(c, scope);
+  };
+  visit(root, []);
+  return root;
+}
+
+/**
  * Elabora os parâmetros de modelo de `tree.model` e de todos os submodelos: para cada `P = param(component(...))`, escolhe o descritor
  * (o valor dado de fora em `values[P]`, só no modelo principal, ou o padrão), confere `choices`, e troca as instâncias `X = P(...)`.
  * Devolve `{models: Map(nó do modelo -> Map(nome -> {descriptor, call, target}))}` para o validador e a expansão.
@@ -434,7 +483,9 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     if (text.length > FILE_LIMITS.chars) { loaded.set(p, { limit: 'size' }); return loaded.get(p); }
     const parsed = parseEvlm(text);
     if (!parsed.model || parsed.errors.length) { loaded.set(p, { syntax: parsed.errors[0] ?? { line: 1, message: '?' } }); return loaded.get(p); }
-    const root = parsed.model, inner = allModels(root), rename = new Map();
+    const root = parsed.model;
+    uniqueModelNames(root);   // duas peças de mesmo nome em modelos diferentes do arquivo são duas peças
+    const inner = allModels(root), rename = new Map();
     const base = `f_${p.replace(/\.evlm$/i, '').replace(/[^A-Za-z0-9]/g, '_')}`;
     for (const x of inner) {
       let n = x === root ? base : `${base}__${x.name}`, k = 2;
@@ -453,7 +504,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
       for (const k of Object.keys(n)) if (k !== 'span' && n[k] && typeof n[k] === 'object') fix(n[k]);
     };
     fix(root);
-    for (const x of inner) { x.displayName = x === root ? p : `${p}#${x.name}`; x.name = rename.get(x); x.evlmFile = p; }
+    for (const x of inner) { x.displayName = x === root ? p : `${p}#${x.sourceName ?? x.name}`; x.name = rename.get(x); x.evlmFile = p; }
     // as posições são do outro arquivo: cada nó guarda o arquivo e a linha dele, e passa a apontar o component(...) que o pediu, para
     // uma mensagem sair como "cargas/rl.evlm:12: ..." na linha certa do texto principal; sem `span`, o editor não grava nada ali
     const place = (n) => {
@@ -550,7 +601,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     for (const s of statementsOf(m, 'parameters')) {
       const call = s.value;
       if (call?.type !== 'call' || call.callee !== 'param' || !isDescriptorCall(call.args[0])) continue;
-      if (catalogComponent(s.name) || submodel(s.name)) add('modelParamShadows', s, { name: s.name });
+      if (catalogComponent(s.name) || submodel(s.name) || scope.some((x) => x.items.some((i) => i.type === 'model' && i.sourceName === s.name))) add('modelParamShadows', s, { name: s.name });
       const isGiven = top && Object.hasOwn(values, s.name);
       const d = isGiven ? descriptorFromValue(values[s.name], call.args[0]) : descriptorFromCall(call.args[0]);
       if (d.error) { add(d.error, d.at, { name: s.name, detail: d.detail ?? '-' }); continue; }
