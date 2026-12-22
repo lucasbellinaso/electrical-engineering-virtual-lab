@@ -1287,6 +1287,7 @@ pessoa pode editar fora daqui: a proteção não é segredo nem controle de lice
 - **Criar cópia** abre outra aba, livre, com os valores e as sondas de quem lê. A cópia de um link leva no texto a origem e o `sha256`. O original segue protegido na aba dele.
 - **Restaurar** volta ao modelo como foi aberto.
 - **Travar modelo** (menu ⋯) protege o projeto aberto, até **Destravar modelo**. Isso vale na aba e não vai para o arquivo.
+- Os exemplos liberam todos os parâmetros do modelo principal; o circuito, os scripts e os ajustes da simulação ficam travados. Teste: `tests/fastsim-examples-open.test.mjs`.
 - **O que o leitor pode mudar** (aba Modelo) marca os parâmetros e os ajustes da simulação, e grava `open=true` no texto.
 - Salvar grava em arquivo do computador de quem lê, e nunca na origem.
 
