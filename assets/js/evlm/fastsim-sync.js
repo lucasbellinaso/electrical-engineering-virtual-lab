@@ -364,7 +364,7 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     for (const k of Object.keys(bmap ?? {})) if (!(k in (emap ?? {}))) steps.push(['removeStatement', { model: key, section, name: k }]);
   };
   named('parameters', base.parameters, ed.parameters,
-    (k, p) => `${k} = param(${[literalText(valueOf(p)), ...(p?.unit ? [`unit=${quote(p.unit)}`] : []), ...(p?.description ? [`label=${quote(oneLine(p.description))}`] : [])].join(', ')})`,
+    (k, p) => `${k} = param(${[literalText(valueOf(p)), ...(p?.unit ? [`unit=${quote(p.unit)}`] : []), ...(p?.description ? [`label=${quote(oneLine(p.description))}`] : []), ...(p?.open === true ? ['open=true'] : [])].join(', ')})`,
     (b, p, k) => {
       const args = {}, drop = [];
       if (JSON.stringify(valueOf(b)) !== JSON.stringify(valueOf(p))) {
@@ -375,6 +375,7 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
       }
       if ((b?.unit ?? '') !== (p?.unit ?? '')) { if (p?.unit) args.unit = quote(p.unit); else drop.push('unit'); }
       if ((b?.description ?? '') !== (p?.description ?? '')) { if (p?.description) args.label = quote(oneLine(p.description)); else drop.push('label'); }
+      if ((b?.open === true) !== (p?.open === true)) { if (p.open) args.open = 'true'; else drop.push('open'); }   // released to the reader of a protected model
       return Object.keys(args).length || drop.length ? { args, drop } : null;
     });
   named('constants', base.constants, ed.constants, (k, v) => `${k} = const(${literalText(valueOf(v))})`,

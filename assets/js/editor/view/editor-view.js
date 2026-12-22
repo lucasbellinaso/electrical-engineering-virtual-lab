@@ -759,6 +759,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       throw e;
     }
   }
+  /** Says that an edit was done, or why the document could not change (a protected model). */
+  function done(key) { const why = stack.refusal; if (why) say(refusal('protected', why), 'error'); else say(t(key)); }
   function refusal(code, reason) {
     const k = 'reason.' + code, s = t(k);
     return t('status.refused', {reason: s === k ? reason : s});
@@ -848,7 +850,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (cs.length) s.removeComponent(cs);
     }));
     clearSelection();
-    say(t('status.deleted'));
+    done('status.deleted');
   }
   function doUndo() { if (gesture?.type === 'artwork-resize') { cancelGesture(); render(); return; } stack.undo() ? say(t('status.undone')) : say(t('status.nothingUndo')); }
   function doRedo() { if (gesture?.type === 'artwork-resize') { cancelGesture(); render(); return; } stack.redo() ? say(t('status.redone')) : say(t('status.nothingRedo')); }
@@ -887,7 +889,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const {wireId, segment} = menuSeg; menuSeg = null;
     attempt(() => stack.deleteWireSegment(wireId, segment));
     clearSelection();
-    say(t('status.segmentDeleted'));
+    done('status.segmentDeleted');
   }
   /** Name for the next placed net label: the last one used (so one label can be dropped at several places), else the first free "N<k>". */
   function nextLabelName(d) {
@@ -1516,13 +1518,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
           try {
             regionTools.assertNoNesting();
             if (plan.status === 'unchanged' && plan.to) setActiveRegion(plan.to);   // soltar dentro da região é interagir com ela
-            say(plan.status === 'ambiguous' ? regionMessage({code: 'drop-ambiguous'}, langNow()) : t('status.moved'));
+            if (plan.status === 'ambiguous') say(regionMessage({code: 'drop-ambiguous'}, langNow())); else done('status.moved');
           } catch (err) { if (!(err instanceof EditorError)) throw err; stack.undo(); say(err.message); }
         }
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);
         break;
       case 'wireedit': case 'junction':
-        if (g.started) { if (g.type === 'wireedit') { attempt(() => stack.joinFreeEnds([g.wireId])); detourWire(g.wireId); } stack.breakCoalescing(); say(t('status.moved')); }
+        if (g.started) { if (g.type === 'wireedit') { attempt(() => stack.joinFreeEnds([g.wireId])); detourWire(g.wireId); } stack.breakCoalescing(); done('status.moved'); }
         break;
       case 'marquee': {
         if (g.started) {

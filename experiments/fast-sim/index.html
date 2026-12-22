@@ -54,6 +54,7 @@
       <button type="button" class="ce-btn" id="menu-tour" role="menuitem" data-m="tour.menu">Comece por aqui</button>
       <button type="button" class="ce-btn" id="menu-open-link" role="menuitem" data-m="link.menu">Abrir de link…</button>
       <button type="button" class="ce-btn" id="menu-share-link" role="menuitem" data-m="share.menu">Compartilhar modelo…</button>
+      <button type="button" class="ce-btn" id="menu-lock" role="menuitem">Travar modelo</button>
       <button type="button" class="ce-btn ce-menu-run" id="menu-run-op" role="menuitem" data-m="menuRun">Executar simulação</button>
     </div>
   </div>
@@ -133,6 +134,7 @@
       <progress id="run-progress" class="fs-progress" max="100" value="0" hidden></progress>
     </div>
     <div id="doc-tabs"></div>
+    <div id="lock-bar" hidden></div>
     <div class="fs-tour-banner" id="tour-banner" role="region" aria-live="polite" data-m-aria="tour.menu" hidden>
       <span id="tour-banner-text"></span>
       <button type="button" class="ce-btn" id="tour-banner-go"></button>
@@ -532,6 +534,7 @@
 <link rel="modulepreload" href="model-core.js?v=1.1.183">
 <link rel="modulepreload" href="model-panel.js?v=1.1.183">
 <link rel="modulepreload" href="probe-layer.js?v=1.1.183">
+<link rel="modulepreload" href="protection.js?v=1.1.183">
 <link rel="modulepreload" href="script-functions.js">
 <link rel="modulepreload" href="submodel-panel.js?v=1.1.183">
 <link rel="modulepreload" href="wire-style.js?v=1.1.183">

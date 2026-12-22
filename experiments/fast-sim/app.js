@@ -70,6 +70,7 @@ import {localText} from '../../assets/js/component-library/format.js';
 import {componentFromModel, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
 import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
+import {copyText, createLockBar, mayEditParam, mayEditSimulation, mayRemoveProbe} from './protection.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {DEFAULT_SIM, flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
 import {basesReport, baseLabelPlan, basesView} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
@@ -78,7 +79,7 @@ import '../../assets/js/fastsim/pu-guard.js';   // the editor refuses a pu value
 import {puIssues, regionsOf as puRegionsOf} from '../../assets/js/editor/region-pu-fields.js?v=1.1.183';
 import {conversionToSI, rebaseConversion, formatConversion} from '../../assets/js/editor/region-conversions.js?v=1.1.183';
 import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
-import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
+import {PROBE_VARS, PROBE_FLOW_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
@@ -150,6 +151,12 @@ const applyTheme = createThemeApplier(system);
 const registry = createFastSimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
+/** Protected mode (protection.js): null in a free model. `loading`: the page itself is putting a model in the editor, which no lock stops. */
+let lock = null, loading = 0, lockBar = null;
+stack.setGuard(() => { if (!lock || loading) return null; lockBar?.flash(); return tr('lock.refused'); });
+const whileLoading = (fn) => { loading++; try { return fn(); } finally { loading--; } };
+/** True, with the reason said, when the open model is protected: for the changes that do not go through the command stack. */
+function refuseLocked() { if (!lock) return false; say(tr('lock.refusedLong')); lockBar?.flash(); return true; }
 let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, evlmDoc = null, evlmGenerated = false, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
 /** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
@@ -224,8 +231,9 @@ let activeOrigin = null, tourTabId = null;
 const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; exampleLinks?.select(id); tourEvent('tab:changed'); }, host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
-  capture: () => ({model:structuredClone(buildModel()), path:[...path], history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated}),
+  capture: () => ({model:structuredClone(buildModel()), path:[...path], history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty, lock, evlmText:evlmDoc?.drawnText ?? evlmDoc?.text ?? null, evlmGenerated}),
   restore: (snap) => {
+    lock = null;
     loadModel(structuredClone(snap.model), tr('file.openUndo'), {silent: true});
     path = [...snap.path];
     if (path.length) showContext(tr('file.openUndo'));
@@ -234,6 +242,7 @@ const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; 
     script = snap.script; showScript();
     textEditor?.setText(snap.textDraft ?? ''); textDirty = snap.textDirty;
     evlmDoc = snap.evlmText == null ? null : createEvlmDocument(snap.evlmText, {lang}); evlmGenerated = !!snap.evlmGenerated;
+    setLock(snap.lock ?? null);
   },
   isPristine: () => !path.length && !doc.state.components.length && !model.netlist && !textDirty});
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
@@ -459,6 +468,7 @@ const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localTe
   ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
 /** Changes the copy `key` for the one the library has now. The instances keep their wires and the values of the parameters that still exist. */
 function updateCopy(key, {entry, component: c}) {
+  if (refuseLocked()) return false;
   if (path.length) { say(tr('lib.updateRoot')); return false; }
   const r = libraryComponent(c.text), name = localText(c.title, lang, c.name);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return false; }
@@ -474,6 +484,7 @@ function updateCopy(key, {entry, component: c}) {
   return true;
 }
 function placeFromLibrary(entry, c, label) {
+  if (refuseLocked()) return;
   const r = libraryComponent(c.text);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
   dropUnplaced();
@@ -558,6 +569,7 @@ function syncToolButtons() {
 let probeLayer = null;
 const probeList = () => (path.length ? [] : (model.probes ??= []));
 function removeProbe(name) {
+  if (!mayRemoveProbe(lock, name)) { refuseLocked(); return; }
   model.probes = probeList().filter((p) => p.name !== name);
   probeLayer.redraw(); say(tr('probe.removed', {name}));
 }
@@ -576,7 +588,7 @@ function netOfHit(hit) {
 function pinProbe(hit) {
   const c = doc.getComponent(hit.componentId), port = c && componentPorts(registry, c).find((q) => q.id === hit.portId);
   const dom = c && !registry.getType(c.type).netLabel ? probeDomainOfPort(port) : null;
-  return dom ? {ref: `${hit.componentId}.${hit.portId}`, vars: [...PROBE_VARS[dom]]} : null;
+  return dom ? {ref: `${hit.componentId}.${hit.portId}`, vars: PROBE_VARS[dom].filter((v) => !lock || !PROBE_FLOW_VARS[dom].includes(v))} : null;   // protected: a current needs a series sensor, which changes the circuit that is solved
 }
 /** Probe item of the palette: click a wire or a pin to put a probe there (the same probe as the wire menu "Probe this net"); stays armed until Esc. */
 function armProbeTool() {
@@ -821,6 +833,12 @@ function showSimFields() {
   host.onchange = refreshTimes;
   syncExec();
   if (advanced.childElementCount > 1) host.append(advanced);
+  if (!mayEditSimulation(lock, model)) lockSimFields(host);
+}
+/** Protected model with the run settings not released: they can be read, not changed. How the run is shown (live, scope window) is the reader's. */
+function lockSimFields(host) {
+  for (const f of host.querySelectorAll('input, select')) if (!f.closest('#sim-exec, #sim-an-dc, #sim-an-ac') && f.id !== 'sim-type') f.disabled = true;
+  host.prepend(el('p', {class: 'ce-hint fs-sim-locked', role: 'note'}, tr('lock.sim')));
 }
 /** Continuous mode ignores the stop time and needs the scope window; real time only matters then. */
 function syncExec() {
@@ -829,7 +847,7 @@ function syncExec() {
   for (const k of ['dc', 'ac']) { const g = $('#sim-an-' + k); if (g) g.hidden = tt !== k; }
   const ex = $('#sim-exec'); if (ex) ex.hidden = tt !== 'tran';
   const hint = $('#sim-type-hint'); if (hint) hint.textContent = tr('an.' + tt + 'Hint');
-  const tstop = $('#sim-tStop'); if (tstop) tstop.disabled = tt === 'ac' || (tt === 'tran' && contOn);
+  const tstop = $('#sim-tStop'); if (tstop) tstop.disabled = tt === 'ac' || (tt === 'tran' && contOn) || !mayEditSimulation(lock, model);
   const w = $('#sim-window'); if (w) w.disabled = !contOn;
   const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
   const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
@@ -938,7 +956,7 @@ function loadModel(m, undoLabel, {silent = false} = {}) {
   catch (e) { registry.setSubmodels(previous); throw e; }
   model = {...m, submodels: subs, scripts: {...m.scripts}, simulation: {...m.simulation}};
   path = [];
-  stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), undoLabel);
+  whileLoading(() => stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), undoLabel));
   stack.clearHistory();
   modelPanel.setModel(model); showSimFields();
   codeEditor?.setText(model.scripts[script] ?? '');
@@ -964,7 +982,7 @@ function showContext(label) {
   clearSimulationResults();
   const c = ctxModel(); if (path.length) normalizeSub(c);
   const loaded = c.diagram ? fromJSON(c.diagram, registry) : null;
-  stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label);
+  whileLoading(() => stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label));
   stack.clearHistory();
   modelPanel.setModel(c);
   codeEditor?.setText(c.scripts?.[script] ?? '');
@@ -1001,6 +1019,7 @@ function checkNewKey(key) {
   subPanel.error(''); return true;
 }
 function createSubmodel(key) {
+  if (refuseLocked()) return;
   if (!checkNewKey(key)) return;
   captureContext();
   model.submodels[key] = normalizeSub(newSubmodel(key));
@@ -1008,6 +1027,7 @@ function createSubmodel(key) {
   buildPalette(); subPanel.refresh(); say(tr('sub.created', {name: key}));
 }
 function submodelFromSelection(key) {
+  if (refuseLocked()) return;
   if (!checkNewKey(key)) return;
   const ids = selectedKeys.filter((k) => k.startsWith('c:')).map((k) => k.slice(2));
   if (!ids.length) { subPanel.error(tr('sub.nothingSelected')); return; }
@@ -1026,6 +1046,7 @@ function submodelFromSelection(key) {
   } catch (e) { registry.setSubmodels(model.submodels); subPanel.error(String(e?.message ?? e)); }
 }
 function renameSub(from, to) {
+  if (refuseLocked()) return;
   if (path.length) { subPanel.error(tr('sub.onlyRoot')); return; }
   if (!KEY_RE.test(to)) { subPanel.error(tr('sub.badKey')); return; }
   if (to !== from && model.submodels[to]) { subPanel.error(tr('sub.exists', {name: to})); return; }
@@ -1035,6 +1056,7 @@ function renameSub(from, to) {
   showContext(tr('sub.renameUndo')); subPanel.error(''); say(tr('sub.renamed', {from, to}));
 }
 function deleteSub(key) {
+  if (refuseLocked()) return;
   if (path.length) { subPanel.error(tr('sub.onlyRoot')); return; }
   captureContext();
   const users = submodelUsers(model, key);
@@ -1147,12 +1169,59 @@ async function openModelSearch({id = null, kind = ''} = {}) {
   folderSearch.open(id ? {kind, pick: (item) => (item.kind === kind ? applyModelTo(id, item) : {ok: false, message: tr('model.wrongKind', {kind})})} : {});
 }
 let modelCatalogReady = false;
-function openModelText(text, name, tabName, origin) {
+function openModelText(text, name, tabName, origin, protect = null) {
   if (/\.evlib$/i.test(name) || /^(\s|%[^\n]*\n)*evlib\b/.test(text)) { libraryPanel.offer(text, name); return {ok: true}; }   // a library is installed, not opened
   if (looksLikeComponentModel(text)) { say(tr('model.isComponentModel', {name})); return {ok: false, message: tr('model.isComponentModel', {name})}; }
-  return projectTabs.open({origin, name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name)});
+  return projectTabs.open({origin, name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name, protect)});
 }
-function openModelTextHere(text, name) {
+/** Protects the open model ({kind, ...}) or frees it (null), and shows it in every part of the page. */
+function setLock(next) {
+  lock = next;
+  if (lock && view && view.tool !== 'select') view.setTool('select');
+  codeEditor?.setReadOnly(!!lock); textEditor?.setReadOnly(!!lock);
+  if (modelPanel) { modelPanel.refreshLabels(); showSimFields(); }
+  subPanel?.refresh(); syncLock();
+}
+function syncLock() {
+  const released = Object.values(model.parameters ?? {}).filter((p) => p.open === true).length + (model.simulation?.open === true ? 1 : 0);
+  lockBar?.show(lock, released);
+  const b = $('#menu-lock'); if (b) { b.hidden = !!lock && lock.kind !== 'own'; b.textContent = tr(lock ? 'lock.unlock' : 'lock.lock'); }
+}
+const authorProbes = () => (model.probes ?? []).map((p) => p.name);
+/** The owner locks (against slips in class or in a talk) and unlocks the open project; nothing of this goes to the file. */
+function toggleOwnLock() {
+  if (lock) { if (lock.kind === 'own') { setLock(null); say(tr('lock.unlocked')); } return; }
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
+  if (textDirty) { say(tr('lock.pendingText')); return; }
+  captureContext(); setLock({kind: 'own', probes: authorProbes()}); say(tr('lock.locked'));
+}
+/** A free copy in a tab of its own, with the reader's values and probes; the protected model stays in its tab. */
+function copyLocked() {
+  if (!lock) return;
+  const from = lock, r = projectTabs.duplicate();
+  if (r && r.ok === false) { say(r.message); return; }
+  setLock(null);
+  projectTabs.setActiveName(tr('lock.copyName', {name: projectTabs.activeName.replace(/ \(\d+\)$/, '')}));
+  if (from.kind === 'link' && !path.length) {   // where it came from goes in the text, so the copy never passes for the original
+    const text = modelEvlmText();
+    if (text !== null) { evlmDoc = createEvlmDocument(copyText(text, from, tr('lock.copyOf')), {lang}); evlmGenerated = false; showDocumentText(); }
+  }
+  projectTabs.markDirty(); say(tr('lock.copied'));
+}
+/** Back to the model as it was opened: values, probes and results of the reader are left. */
+function restoreLocked() {
+  if (!lock?.text) return;
+  const r = openModelTextHere(lock.text, lock.name, lock);
+  if (r.ok) { projectTabs.markClean(); say(tr('lock.restored')); }
+}
+function openModelTextHere(text, name, protect = null) {
+  const previous = lock;
+  lock = null;
+  const r = readModelText(text, name);
+  setLock(!r.ok ? previous : protect ? {...protect, text, name, probes: authorProbes()} : null);
+  return r;
+}
+function readModelText(text, name) {
   try {
     if (text.length > MAX_FILE_BYTES) throw new Error(tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
     const isText = /\.(evlm|eevl)$/i.test(name) || /^(\s|%[^\n]*\n)*(evlm|model)\b/.test(text);
@@ -1179,12 +1248,12 @@ function openModelTextHere(text, name) {
   say(tr('file.opened', {name})); log(tr('file.opened', {name}));
   return {ok: true};
 }
-function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; evlmGenerated = false; return {ok: true}; }}); say(tr('file.newDone')); }
+function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { setLock(null); loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; evlmGenerated = false; return {ok: true}; }}); say(tr('file.newDone')); }
 async function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
   const name = tr('example.name.' + id);
   say(tr('example.loading'));
-  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name, name, id); }
+  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name, name, id, {kind: 'example'}); }
   catch (e) { const message = String(e?.message ?? e); say(tr('example.error', {name, message})); log(tr('example.error', {name, message}), 'error'); return {ok: false, message}; }
 }
 
@@ -1197,7 +1266,7 @@ async function openModelLink(link) {
   if (!/^\uFEFF?(\s|%[^\n]*\n)*(evlm|evlib)\b/.test(file.text)) return {ok: false, message: tr('link.err.linkNotModel')};
   // the address of a Gist ends in `raw`: the name of the tab is then the model's own
   const name = /\.(evlm|evlib)$/i.test(file.name) ? file.name : `${/^\s*(?:model|library)\s+([A-Za-z]\w*)/m.exec(file.text)?.[1] ?? 'model'}.${/^\uFEFF?(\s|%[^\n]*\n)*evlib\b/.test(file.text) ? 'evlib' : 'evlm'}`;
-  const r = await openModelText(file.text, name);
+  const r = await openModelText(file.text, name, undefined, undefined, {kind: 'link', origin: file.url, sha256: file.sha256 ?? ''});
   if (!r?.ok) return {ok: false, message: r?.message ?? tr('link.err.linkNotModel')};
   if (!/\.evlib$/i.test(name)) { const key = file.sha256 ? 'link.openedPinned' : 'link.opened'; say(tr(key, {name, from: linkSource(file.url)})); log(tr(key, {name, from: file.url})); }
   return {ok: true};
@@ -1298,6 +1367,7 @@ function generateText() {
 }
 /** The text becomes the document's new revision (one step of its undo) and the diagram is drawn again from it. */
 function applyText() {
+  if (refuseLocked()) return;
   if (path.length) { say(tr('text.inSubmodel')); return; }
   const text = textEditor.getText();
   if (!/^(\s|%[^\n]*\n)*evlm\b/.test(text) && /^(\s|%[^\n]*\n)*model\b/.test(text)) { say(tr('text.oldForm')); return; }
@@ -1887,6 +1957,7 @@ function openScriptFunction(fn, skeleton = null) {
   const cur = codeEditor.getText();
   if (!skeleton && !findFunction(cur, fn)) { say(tr('script.fnMissing', {name: fn})); return false; }
   const r = ensureFunction(cur, fn, skeleton ?? '');
+  if (r.created && refuseLocked()) return false;
   if (r.created) { codeEditor.setText(r.text); ctxModel().scripts.functions = r.text; projectTabs.markDirty(); invalidateSimulationResults(); }
   codeEditor.refresh(); codeEditor.reveal(r.from, r.to); codeEditor.focus?.();
   say(tr(r.created ? 'script.fnCreated' : 'script.fnOpened', {name: fn}));
@@ -2066,9 +2137,13 @@ async function boot() {
   shell = initFastSimShell();
   buildPalette();
 
-  modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => { projectTabs.markDirty(); invalidateSimulationResults(); }});
+  modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => { projectTabs.markDirty(); invalidateSimulationResults(); },
+    getLock: () => (lock ? {param: (name) => mayEditParam(lock, model, path, name)} : null),
+    getRelease: () => (lock || path.length ? null : {simulation: model.simulation?.open === true, setSimulation: (on) => { const {open, ...rest} = model.simulation; model.simulation = on ? {...rest, open: true} : rest; }})});
   subPanel = createSubmodelPanel({host: $('#pane-model'), tr, getSubs: () => model.submodels, getPath: () => path, getContext: ctxModel, getDiagram: () => doc.toJSON(),
-    actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, toLibrary: addToLibrary, users: (k) => submodelUsers(model, k)}});
+    actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, toLibrary: addToLibrary, users: (k) => submodelUsers(model, k)}, isLocked: () => !!lock});
+  lockBar = createLockBar({host: $('#lock-bar'), tr, onCopy: copyLocked, onRestore: restoreLocked, onUnlock: toggleOwnLock});
+  $('#menu-lock').addEventListener('click', toggleOwnLock); syncLock();
   mountLibraries();
   renderCrumb();
   showSimFields();
@@ -2093,7 +2168,7 @@ async function boot() {
     getSignals: () => Object.entries(lastResult?.signals ?? {}).filter(([n, v]) => !lastResult.times?.[n] && v?.length === lastResult.t?.length)   // same length as t: sampled on the main time vector
       .map(([n]) => ({id: n.replace(/[^A-Za-z0-9_]/g, '_'), label: n})),
     onInsert: (lines, {atCursor}) => {
-      if (script !== 'post') return;
+      if (script !== 'post' || refuseLocked()) return;
       if (atCursor && codeEditor.insertLines) codeEditor.insertLines(lines);   // user edit: onChange stores it in the model
       else { const text = appendScriptLines(codeEditor.getText(), lines); codeEditor.setText(text); ctxModel().scripts.post = text; projectTabs.markDirty(); }
       say(tr('analysis.inserted'));
@@ -2112,6 +2187,7 @@ async function boot() {
       ...(!path.length && lastResult?.signals ? [{id: 'save-run', label: tr('ws.menuSaveRun'), run: saveCurrentRun}] : []),
       ...(sig ? [{id: 'plot', label: tr('ws.menuPlot'), run: () => plotSignals([row.name])}, {id: 'plot-new', label: tr('ws.menuPlotNew'), run: () => plotSignals([row.name], {fresh: true})}] : []),
       {id: 'write', label: tr('ws.menuWrite'), run: () => {
+        if (refuseLocked()) return;
         if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();
         const sc = ctxModel().scripts; sc.post = appendScriptLines(sc.post, lines);
         shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'scripts');
@@ -2142,7 +2218,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncPuIssues(); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncPuIssues(); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); syncLock(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));
@@ -2170,7 +2246,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});

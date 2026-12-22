@@ -1271,6 +1271,29 @@ A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`
 Módulos: `assets/js/remote-file.js` (link e download, comum às bibliotecas `.evlib`), `assets/js/ui/open-link-dialog.js` e `assets/js/ui/share-link-dialog.js`. Testes:
 `tests/remote-file.test.mjs` e `scripts/check-fastsim-link-browser.mjs`, com respostas simuladas.
 
+## Modo protegido
+
+Um modelo aberto por link, um exemplo do FastSim ou um projeto que o dono travou não muda por engano. O arquivo `.evlm` continua sendo um arquivo comum, que qualquer
+pessoa pode editar fora daqui: a proteção não é segredo nem controle de licença.
+
+| No modelo protegido | |
+|---|---|
+| Simular, navegar, abrir submodelos, ler scripts e texto, copiar, exportar | sim |
+| Pôr e tirar as próprias sondas | sim; as do autor ficam. Só tensão, velocidade, temperatura e sinais: corrente, torque e fluxo de calor pedem um sensor em série, que muda o circuito resolvido |
+| Mudar um parâmetro com `open=true`, dentro de `min` e `max` | sim |
+| Mudar tempo, passo e método | só com `open=true` em `transient(...)` |
+| Circuito, desenho, outros parâmetros, scripts, texto, submodelos, desfazer | não; a página diz o motivo |
+
+- **Criar cópia** abre outra aba, livre, com os valores e as sondas de quem lê. A cópia de um link leva no texto a origem e o `sha256`. O original segue protegido na aba dele.
+- **Restaurar** volta ao modelo como foi aberto.
+- **Travar modelo** (menu ⋯) protege o projeto aberto, até **Destravar modelo**. Isso vale na aba e não vai para o arquivo.
+- **O que o leitor pode mudar** (aba Modelo) marca os parâmetros e os ajustes da simulação, e grava `open=true` no texto.
+- Salvar grava em arquivo do computador de quem lê, e nunca na origem.
+
+Implementação: `experiments/fast-sim/protection.js`; `setGuard` em `assets/js/editor/commands.js` recusa todo comando do diagrama, de qualquer origem; o que não passa por comandos (tabelas,
+scripts, texto, submodelos, ajustes) confere o cadeado na página. O EEVL Spice não usa a guarda. Testes: `tests/fastsim-protected.test.mjs` e `scripts/check-fastsim-protected-browser.mjs`, que
+compara o modelo antes e depois de cada tentativa.
+
 ## Execuções salvas e aba Compare
 
 O botão **Salvar execução** guarda, só na memória da aba do projeto, uma cópia decimada (≤ 20 000 pontos por curva, envelope mín/máx preservado) dos sinais, do workspace e dos parâmetros escalares da execução (`assets/js/ui/saved-runs.js`). As salvas marcadas na lista aparecem tracejadas nas figuras. A estrela ★ marca a **referência**.

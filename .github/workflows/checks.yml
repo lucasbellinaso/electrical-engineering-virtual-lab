@@ -149,6 +149,9 @@ jobs:
       - name: Verify the citation request after an export
         timeout-minutes: 4
         run: node scripts/check-cite-reminder-browser.mjs
+      - name: Verify the FastSim protected mode
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-protected-browser.mjs
       - name: Verify EEVL Spice component libraries
         timeout-minutes: 5
         run: node scripts/check-spice-libraries-browser.mjs
