@@ -57,6 +57,33 @@ try {
   assert.equal(JSON.parse(await param('bases')).length, 1);
   await ev(`${T}.stack.undo();true`); await sleep(100);
   assert.equal(await param('bases'), '[]');
+  // 5b. per-unit conversions (B4): registering applies the SI value and records the origin in ONE undo step; edits and base changes are flagged in text
+  const compParam = (id, n) => ev(`${T}.doc.getComponent(${JSON.stringify(id)}).params[${JSON.stringify(n)}]`);
+  const convRows = () => ev(`[...document.querySelectorAll('#sep-bases-body .fs-conv-table tbody tr')].map(r=>({ref:r.dataset.ref,status:r.dataset.status,text:r.textContent}))`);
+  await pick('#sep-bases-body select[id$="-conv-target"]', 'L1');
+  await ev(`(()=>{const i=document.querySelector('#sep-bases-body input[id$="-conv-value"]');i.value='0.05';i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  await ev(`document.querySelector('#sep-bases-body button[id$="-conv-apply"]').click();true`); await sleep(200);
+  assert.ok(Math.abs(Number(await compParam('L1', 'R')) - 26.45) < 1e-6, 'R = 0.05 pu x 529 ohm: ' + await compParam('L1', 'R') + ' ' + JSON.stringify(runtimeErrors));
+  assert.deepEqual(JSON.parse(await param('conversions')), ['L1.R=0.05pu@100000000/230000']);
+  let rows = await convRows();
+  assert.equal(rows.length, 1); assert.equal(rows[0].status, 'consistent'); assert.match(rows[0].text, /0\.05 pu @ 100 MVA \/ 230 kV/);
+  await ev(`${T}.stack.setParam('L1','R','30');true`); await sleep(200);
+  assert.equal((await convRows())[0].status, 'edited', 'manual edit after the conversion is flagged');
+  await ev(`${T}.stack.undo();true`); await sleep(200);
+  assert.equal((await convRows())[0].status, 'consistent');
+  await ev(`${T}.stack.undo();true`); await sleep(200);
+  assert.equal(Number(await compParam('L1', 'R')), 1, 'one undo reverts the parameter and the record together');
+  assert.equal(await param('conversions'), '[]');
+  await ev(`${T}.stack.redo();true`); await sleep(200);
+  assert.equal((await convRows()).length, 1);
+  await ev(`${T}.stack.setParam('SEP1','S_base',50e6);true`); await sleep(200);
+  assert.equal((await convRows())[0].status, 'base-changed', 'changing the region base flags the record');
+  await ev(`document.querySelector('#sep-bases-body .fs-conv-table button[aria-label^="Rebasear"]').click();true`); await sleep(200);
+  assert.deepEqual(JSON.parse(await param('conversions')), ['L1.R=0.025pu@50000000/230000'], 'physical rebase: 0.05 pu on 100 MVA = 0.025 pu on 50 MVA');
+  assert.ok(Math.abs(Number(await compParam('L1', 'R')) - 26.45) < 1e-6, 'physical rebase keeps the parameter');
+  assert.equal((await convRows())[0].status, 'consistent');
+  await ev(`document.querySelector('#sep-bases-body .fs-conv-table button[aria-label^="Remover"]').click();true`); await sleep(200);
+  assert.equal(await param('conversions'), '[]'); assert.ok(Math.abs(Number(await compParam('L1', 'R')) - 26.45) < 1e-6, 'removing the record keeps the SI parameter');
   // 6. an error is shown as text, with the bus names
   await pick('#sep-bases-body select[id$="-anchor"]', '');
   await ev(`${T}.stack.setParam('SEP1','anchor','X.p');true`); await sleep(150);

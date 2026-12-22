@@ -59,7 +59,8 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
-import {basesReport} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
+import {basesReport, conversionsModel} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
+import {conversionToSI, rebaseConversion, formatConversion} from '../../assets/js/editor/region-conversions.js?v=1.1.183';
 import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
 import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
@@ -312,7 +313,31 @@ function syncSepBases(force = false) {
     report = basesReport(r, toNetlist({diagram: doc.toJSON()}, registry), {lang, isElectrical: (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); }});
   } catch (e) { console.warn('bases', e); }
   const body = $('#sep-bases-body'), focused = document.activeElement?.id;
-  renderBasesPanel(body, {region: r, report, tr, setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
+  const net = toNetlist({diagram: doc.toJSON()}, registry), conv = report ? conversionsModel(r, net, report, {lang}) : null;
+  const siText = (v) => String(Number(v.toPrecision(10)));   // os parâmetros R, L e C do FastSim são texto (aceitam expressões)
+  const guard = (fn) => { try { fn(); } catch (e) { say(e.message, 'error'); } };
+  const save = (list) => stack.setParam(r.id, 'conversions', JSON.stringify(list.map(formatConversion)));
+  const actions = {
+    // aplica o parâmetro em SI e guarda a origem na mesma operação (um único desfazer)
+    register: (id, value, unit) => guard(() => {
+      const cand = conv?.candidates.find((c) => c.id === id); if (!cand || cand.Vb === null || cand.Sb === null) throw new Error(tr('conv.nobase'));
+      const c = {component: id, param: cand.param, value, unit, Sb: cand.Sb, Vb: cand.Vb}, si = conversionToSI(c, cand.type, {fNom: r.fNom});
+      if (si === null || !Number.isFinite(si)) throw new Error(tr('conv.invalid'));
+      stack.transaction('conversão para pu', () => { stack.setParam(id, cand.param, siText(si)); save([...(r.conversions ?? []).filter((x) => !(x.component === id && x.param === cand.param)), c]); });
+    }),
+    // base mudou: `physical` refaz o número em pu e conserva o valor físico; `reinterpret` conserva o número em pu e muda o parâmetro
+    rebase: (index, mode) => guard(() => {
+      const row = conv?.rows.find((x) => x.index === index), cand = row && conv.candidates.find((c) => c.id === row.conversion.component);
+      if (!row || !cand || cand.Vb === null) throw new Error(tr('conv.nobase'));
+      const next = rebaseConversion(row.conversion, {Sb: cand.Sb, Vb: cand.Vb}, {mode}), list = (r.conversions ?? []).map((x, i) => (i === index ? next : x));
+      stack.transaction('rebase de conversão', () => {
+        if (mode === 'reinterpret') { const si = conversionToSI(next, cand.type, {fNom: r.fNom}); if (si === null || !Number.isFinite(si)) throw new Error(tr('conv.invalid')); stack.setParam(cand.id, cand.param, siText(si)); }
+        save(list);
+      });
+    }),
+    remove: (index) => guard(() => save((r.conversions ?? []).filter((_, i) => i !== index))),
+  };
+  renderBasesPanel(body, {region: r, report, tr, conversions: conv, actions, setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
   if (focused) body.querySelector(`#${CSS.escape(focused)}`)?.focus();
 }
 const sepContextText = () => { const r = activeRegionObj(); return r ? tr('sep.context.region').replace('{id}', r.id) : tr('sep.context.none'); };

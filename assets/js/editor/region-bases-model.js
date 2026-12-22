@@ -2,6 +2,7 @@
 // interface mostra: zonas com Vb, Zb e Ib já em texto, mensagens traduzidas e as barras (pinos) que podem ser âncora, base manual ou decisão. Sem DOM.
 import {analyzeRegionBases} from './region-bases.js?v=1.1.183';
 import {regionMessage} from './region-messages.js?v=1.1.183';
+import {CONVERSION_PARAMS, checkConversions, conversionToSI, formatConversion} from './region-conversions.js?v=1.1.183';
 
 const NUM_PARAMS = /^(n[123]|windings)$/;
 
@@ -48,4 +49,32 @@ export function basesReport(region, netlist, {lang = 'pt-BR', isElectrical = () 
   });
   const messages = a.diagnostics.map((d) => ({severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, text: regionMessage(d, lang)}));
   return {declared: a.declared, zones, messages, choices, pins: a.pins};
+}
+
+/**
+ * Conversões para pu da região (Etapa B4) para a interface: `{rows, candidates}`. `rows`: um por registro, com origem em texto, valor atual do parâmetro,
+ * valor que a origem dá e o estado (`consistent`, `edited`, `base-changed`, `not-numeric`, `invalid`); `candidates`: membros R, L ou C que aceitam registro,
+ * com a base (Vb da zona e Sbase da região) que seria usada. Sem DOM; `report` é o de `basesReport` (a base da zona de cada pino).
+ */
+export function conversionsModel(region, netlist, report, {lang = 'pt-BR'} = {}) {
+  const {comps} = netlistForBases(netlist), by = new Map(comps.map((c) => [c.id, c]));
+  const zoneOf = (id) => { for (const [pin, b] of report?.pins ?? []) if (pin.startsWith(`${id}.`) && b.Vb !== null && b.Vb !== undefined) return b; return null; };
+  const diags = checkConversions(region, comps, {zoneBase: zoneOf});
+  const unit = region.units?.voltage === 'V' ? 'V' : 'kV';
+  const rows = (region.conversions ?? []).map((c, index) => {
+    const ref = `${c.component}.${c.param}`, mine = diags.filter((d) => d.ref === ref), comp = by.get(c.component);
+    const has = (code) => mine.some((d) => d.code === code);
+    const status = mine.some((d) => d.severity === 'error') ? 'invalid' : has('conversion-param-not-numeric') ? 'not-numeric' : has('conversion-base-changed') ? 'base-changed' : has('conversion-value-diverges') ? 'edited' : 'consistent';
+    const si = comp ? conversionToSI(c, comp.type, {fNom: region.fNom}) : null;
+    return {index, ref, conversion: c, status, origin: `${c.value} ${c.unit} @ ${Number((c.Sb / 1e6).toPrecision(6))} MVA / ${formatVoltage(c.Vb, unit)}`, text: formatConversion(c),
+      current: comp?.params?.[c.param] ?? null, expected: si, messages: mine.map((d) => regionMessage(d, lang))};
+  });
+  const candidates = [];
+  for (const id of region.members) {
+    const c = by.get(id), param = CONVERSION_PARAMS[c?.type]?.[0];
+    if (!param) continue;
+    const z = zoneOf(id);
+    candidates.push({id, type: c.type, param, current: c.params?.[param] ?? null, Vb: z?.Vb ?? null, Sb: region.Sbase ?? null});
+  }
+  return {rows, candidates};
 }

@@ -76,4 +76,35 @@ export function renderBasesPanel(container, ctx) {
     container.append(h('ul', {class: 'fs-bases-messages', role: 'status'}, ...report.messages.map((m) => h('li', {'data-severity': m.severity},
       h('strong', {text: tr(m.severity === 'error' ? 'bases.error' : 'bases.warning') + ': '}), m.text))));
   }
+  renderConversions(container, ctx, id);
+}
+
+
+/** Seção "Conversões para pu" (B4): registros de origem, estado de cada um e o formulário que aplica o parâmetro em SI e guarda a origem numa só operação. */
+function renderConversions(container, ctx, id) {
+  const {conversions, tr, actions} = ctx;
+  if (!conversions || !actions) return;
+  const box = h('fieldset', {class: 'fs-bases-list fs-conv'}, h('legend', {text: tr('conv.title')}), h('p', {class: 'ce-hint', text: tr('conv.hint')}));
+  if (conversions.rows.length) {
+    const head = h('tr', {}, ...['ref', 'origin', 'current', 'state', 'actions'].map((c) => h('th', {scope: 'col', text: tr('conv.col.' + c)})));
+    const body = conversions.rows.map((r) => {
+      const btn = (key, on, enabled = true) => { const b = h('button', {type: 'button', class: 'ce-btn fs-mini', text: tr('conv.' + key), disabled: !enabled, 'aria-label': `${tr('conv.' + key)} ${r.ref}`}); b.addEventListener('click', on); return b; };
+      return h('tr', {'data-ref': r.ref, 'data-status': r.status},
+        h('th', {scope: 'row', text: r.ref}), h('td', {text: r.origin}), h('td', {text: r.current === null ? '—' : String(r.current)}),
+        h('td', {text: tr('conv.state.' + r.status) + (r.messages.length ? ` — ${r.messages.join(' ')}` : '')}),
+        h('td', {}, btn('rebase', () => actions.rebase(r.index, 'physical'), r.status === 'base-changed'), btn('reinterpret', () => actions.rebase(r.index, 'reinterpret'), r.status === 'base-changed'), btn('remove', () => actions.remove(r.index))));
+    });
+    box.append(h('table', {class: 'fs-bases-zones fs-conv-table'}, h('thead', {}, head), h('tbody', {}, ...body)));
+  } else box.append(h('p', {class: 'ce-hint', role: 'status', text: tr('conv.none')}));
+  const usable = conversions.candidates.filter((c) => c.Vb !== null && c.Sb !== null);
+  if (!conversions.candidates.length) { container.append(box); return; }
+  const sel = h('select', {id: id('conv-target'), 'aria-label': tr('conv.target')});
+  for (const c of conversions.candidates) sel.append(h('option', {value: c.id, text: `${c.id}.${c.param}`, disabled: c.Vb === null || c.Sb === null}));
+  const value = h('input', {id: id('conv-value'), type: 'number', step: 'any', min: '0', 'aria-label': tr('conv.value')});
+  const unit = h('select', {id: id('conv-unit'), 'aria-label': tr('conv.unit')}, h('option', {value: 'pu', text: 'pu'}), h('option', {value: '%', text: '%'}));
+  const go = h('button', {type: 'button', class: 'ce-btn fs-mini', id: id('conv-apply'), text: tr('conv.apply'), disabled: !usable.length});
+  go.addEventListener('click', () => { const v = Number(value.value); if (Number.isFinite(v) && v > 0) actions.register(sel.value, v, unit.value); else value.focus(); });
+  box.append(h('div', {class: 'fs-bases-item'}, sel, value, unit, go));
+  if (!usable.length) box.append(h('p', {class: 'ce-hint', text: tr('conv.nobase')}));
+  container.append(box);
 }
