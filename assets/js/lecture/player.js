@@ -5,9 +5,10 @@
  * `views` maps object ids to embedded components:
  *   { mount(container, { scale }) -> { resize({ scale }), unmount() }, snapshot() -> Node }
  * A view exists only while its slide is on stage. Its session must live outside of it.
+ * `drawShape` is drawLectureShape with its arrow head: (element, width, height).
  * snapshot() returns static content and must not start any computation.
  */
-export function lecturePlayer(document, views = {}) {
+export function lecturePlayer(document, views = {}, drawShape = null) {
   const WIDTH = 960;
   const HEIGHT = 540;
   const NARROW = 640;
@@ -51,26 +52,39 @@ export function lecturePlayer(document, views = {}) {
     title.classList.add('sheet-title');
     title.tabIndex = -1;
     let bottom = 0;
+    let fixed = false;
     for (const element of objects) {
       if (element.localName === 'aside') continue; // Teacher notes stay hidden, outside the stage.
       const slot = make('div', 'object-slot');
       const layout = layoutOf(element);
-      const ghost = layout ? element.cloneNode(true) : null;
+      // A shape is drawn over the slide and takes no space in the flow.
+      const free = element.hasAttribute('data-shape');
+      const ghost = layout && !free ? element.cloneNode(true) : null;
       const object = wrap(element);
       if (Object.hasOwn(views, element.id)) object.dataset.lectureView = element.id;
       if (layout) {
         // An invisible copy keeps the natural space of a positioned object in the flow.
-        for (const node of [ghost, ...ghost.querySelectorAll('[id]')]) node.removeAttribute('id');
-        const space = wrap(ghost);
-        space.classList.add('object-ghost');
-        space.setAttribute('aria-hidden', 'true');
-        slot.append(space);
+        if (ghost) {
+          for (const node of [ghost, ...ghost.querySelectorAll('[id]')]) node.removeAttribute('id');
+          const space = wrap(ghost);
+          space.classList.add('object-ghost');
+          space.setAttribute('aria-hidden', 'true');
+          slot.append(space);
+        }
         object.dataset.positioned = '';
         for (const [name, value] of [['left', layout.x], ['top', layout.y], ['width', layout.width], ['height', layout.height]]) {
           object.style.setProperty(name, `${value}px`);
         }
         object.style.setProperty('z-index', String(layout.layer));
         bottom = Math.max(bottom, layout.y + layout.height);
+      }
+      if (free) {
+        object.dataset.free = '';
+        fixed = true;
+        if (element.hasAttribute('aria-label') && !element.textContent.trim()) element.setAttribute('role', 'img');
+        if (layout) drawShape?.(element, layout.width, layout.height);
+        blocks.append(object);
+        continue;
       }
       slot.append(object);
       blocks.append(slot);
@@ -79,7 +93,7 @@ export function lecturePlayer(document, views = {}) {
     sheet.append(title, blocks);
     frame.append(sheet);
     section.prepend(frame);
-    return { section, title, frame, sheet };
+    return { section, title, frame, sheet, fixed };
   }
   // Equations drawn by the editor. Without a drawing, for example after an external edit, the LaTeX stays visible.
   const drawings = new Map(Array.from(document.querySelector('template[data-eevl-lecture-math]')?.content.children ?? [],
@@ -132,8 +146,9 @@ export function lecturePlayer(document, views = {}) {
   const viewsOf = index => Object.keys(views).filter(id => slides[index].contains(container(id)));
 
   function fit() {
-    const { section, frame, sheet } = stages[active];
-    const flow = window.innerWidth < NARROW;
+    const { section, frame, sheet, fixed } = stages[active];
+    // Shapes point at places of the slide: on a narrow screen it keeps its layout, and can be zoomed.
+    const flow = window.innerWidth < NARROW && !fixed;
     root.toggleAttribute('data-lecture-flow', flow);
     const place = value => {
       sheet.style.setProperty('transform', `scale(${value})`);

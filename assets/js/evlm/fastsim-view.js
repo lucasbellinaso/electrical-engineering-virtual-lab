@@ -23,7 +23,7 @@
  */
 import { compileEvlm } from './compile-fastsim.js';
 import { FASTSIM_ENGINE } from './fastsim-engine.js';
-import { DRAWING_TYPE, DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor } from '../editor/drawing.js?v=1.1.183';
+import { drawingComponent } from './symbol-drawings.js';
 import { SEP_REGION_TYPE } from '../editor/regions.js?v=1.1.183';
 import { SEP_REGION_PARAMS, regionParamDefaults } from '../editor/region-component.js?v=1.1.183';
 import { VISUAL_BLOCK_TYPES } from '../fastsim/visual-blocks.js?v=1.1.183';
@@ -61,14 +61,7 @@ function addDrawing(m, out, sources, { idOf, portKinds }) {
         if (x.members !== undefined) params.members = JSON.stringify((Array.isArray(x.members) ? x.members : [x.members]).map((n) => idOf(String(n))));
         return { id: x.name, type: SEP_REGION_TYPE, domainId: 'fastsim', position: { x: x.x ?? 0, y: x.y ?? 0 }, rotation: 0, mirror: false, params };
       }
-      const note = x.type === 'note', spec = (note ? canvasNoteDescriptor : canvasDrawingDescriptor).params;
-      const params = Object.fromEntries(Object.entries(spec).map(([k, s]) => [k, s.default]));
-      if (!note) params.kind = x.type;
-      for (const [k, v] of Object.entries(x)) {
-        if (['name', 'type', 'x', 'y', 'rot', 'mirror', 'source'].includes(k) || !(k in spec)) continue;
-        params[k] = k === 'points' && Array.isArray(v) ? JSON.stringify(v.map(([px, py]) => ({ x: px, y: py }))) : Array.isArray(v) ? v.join('\n') : v;
-      }
-      return { id: x.name, type: note ? DRAWING_NOTE_TYPE : DRAWING_TYPE, domainId: 'fastsim', position: { x: x.x ?? 0, y: x.y ?? 0 }, rotation: x.rot ?? 0, mirror: x.mirror === true, params };
+      return drawingComponent(x);
     });
   }
 }

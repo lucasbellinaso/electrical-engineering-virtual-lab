@@ -9,11 +9,12 @@
  *   - parameters and constants evaluated where they can be (expression kept as text, value when known);
  *   - every pin mapped to a net, every net listing its endpoints with the pin kind (e, m, th, in, out);
  *   - the sample period of each block resolved: continuous, discrete (with its value), inherited from its discrete sources, or triggered;
+ *   - each instance that changes how its submodel is built gets its own version of it (`instances`, elaborateInstances);
  *   - library instances kept as references (the library is read in PR 14).
  * The IR is plain JSON: a simulator compiles it (the FastSim in PR 8), the editor draws from it, an AI can read it.
  * @module evlm/expand
  */
-import { validateEvlm, validateMessage, tryEval } from './validate.js';
+import { validateEvlm, validateMessage, tryEval, namesOf, codeOf } from './validate.js';
 import { formatExpr } from './format.js';
 import { canonicalSet, defaultConductors } from './conductors.js';
 import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor, externalDescriptor, withChoicePins } from './resolve-models.js';
@@ -67,7 +68,7 @@ class ModelExpander {
     this.errors = [];
   }
   warn(kind, line, params) {
-    const code = { mixedRates: 'W205', mixedRatesNotMultiple: 'W206' }[kind];
+    const code = codeOf(kind);
     this.issues.push({ code, kind, severity: 'warning', line: line ?? 1, col: 1, params, message: validateMessage(kind, params, this.lang) });
   }
   /** Items of the model with the variant cases chosen by the parameter values. */
@@ -89,6 +90,10 @@ class ModelExpander {
     this.chosen = chosen;
     return out;
   }
+  /** Does a constant read a parameter, directly or through another constant? Its value then depends on the instance. */
+  readsParameter(node, seen = new Set()) {
+    return [...namesOf(node)].some((n) => this.paramNodes.has(n) || (this.constNodes.has(n) && !seen.has(n) && this.readsParameter(this.constNodes.get(n).value.args[0], seen.add(n))));
+  }
   section(items, name) { return items.filter((i) => i.type === 'section' && i.name === name).flatMap((s) => s.statements); }
 
   expand() {
@@ -98,7 +103,7 @@ class ModelExpander {
     this.constNodes = new Map(calls(m.items.filter((i) => i.type === 'section' && i.name === 'constants').flatMap((s) => s.statements)).map((s) => [s.name, s]));
     const cache = new Map(), busy = new Set();
     this.lookup = (name) => {
-      if (this.top && Object.hasOwn(this.values, name)) return this.values[name];
+      if (Object.hasOwn(this.values, name)) return this.values[name];   // of the run (the root model) or of one instance (elaborateInstances)
       if (cache.has(name)) return cache.get(name);
       const s = this.paramNodes.get(name) ?? this.constNodes.get(name);
       if (!s?.value.args[0] || busy.has(name)) return undefined;
@@ -156,7 +161,7 @@ class ModelExpander {
       ir.parameters[name] = p;
     }
     ir.constants = {};
-    for (const [name, s] of this.constNodes) ir.constants[name] = { ...exprEntry(s.value.args[0], this.lookup), ...(kwOf(s.value, 'unit')?.type === 'string' ? { unit: kwOf(s.value, 'unit').value } : {}), source: this.source(s) };
+    for (const [name, s] of this.constNodes) ir.constants[name] = { ...exprEntry(s.value.args[0], this.lookup), ...(this.readsParameter(s.value.args[0]) ? { derived: true } : {}), ...(kwOf(s.value, 'unit')?.type === 'string' ? { unit: kwOf(s.value, 'unit').value } : {}), source: this.source(s) };
     // ports
     ir.ports = [];
     for (const s of calls(this.section(items, 'ports'))) {
@@ -266,6 +271,8 @@ class ModelExpander {
     if (drawings.length) ir.drawings = drawings.map((s) => ({ name: s.name, type: s.value.callee, ...Object.fromEntries(s.value.kwargs.map((k) => [k.name, k.name === 'points' && k.value.type === 'list' ? k.value.rows.map((r) => r.map((n) => valueOf(n, this.lookup))) : plainValue(k.value)])), source: this.source(s) }));
     const ext = calls(this.section(items, 'external'));
     if (ext.length) ir.external = ext.map((s) => ({ name: s.name, type: s.value.callee, ...args(s.value) }));
+    const lost = this.engine?.symbolOf?.(ir.external).lost;
+    if (lost?.length) this.warn('symbolIgnored', ext.find((s) => lost.includes(s.name))?.line ?? ext[0].line, { names: lost.join(', ') });
     return ir;
   }
 
@@ -423,6 +430,50 @@ class ModelExpander {
   }
 }
 
+/** Versions of one submodel a model may need: more than this is a mistake (or a cycle being drawn), and would only fill the memory. */
+export const MAX_VERSIONS = 64;
+/** Parameters that change how a submodel is built: the structural ones and those that choose a `case` of `variants`. */
+const buildParams = (ir, node) => new Set([...Object.keys(ir.parameters).filter((k) => ir.parameters[k].structural), ...node.items.filter((i) => i.type === 'variants').map((i) => i.param)]);
+/**
+ * The submodels as each instance builds them. `models` keeps one definition per submodel, with its default values: what the text says and the
+ * editor draws. An instance that gives another value to a parameter that changes the netlist (`X = conv(..., topology='npc')`, `N=3`) uses a
+ * version of it, expanded with those values: `{versions: {'conv#1': {of, values, model}}, use: {<model or version>: {<instance>: 'conv#1'}}}`,
+ * or null when every instance uses the defaults. Instances with the same values share the version, and the submodels inside a version are
+ * elaborated with its values too. Only the values that change the netlist make a version: the others stay parameters of the run.
+ */
+function elaborateInstances({ root, models, lib, expand, tooMany, failed, warned }) {
+  const versions = {}, use = {}, byValues = new Map(), count = new Map();
+  const queue = [[root.name, root], ...Object.entries(models)];
+  for (let i = 0; i < queue.length; i++) {
+    const [owner, ir] = queue[i];
+    for (const c of ir.components) {
+      const base = c.origin === 'submodel' ? models[c.type] : null;
+      if (!base) continue;
+      const values = {};
+      for (const name of [...buildParams(base, lib[c.type])].sort()) {
+        const v = c.params[name]?.value;
+        if (v !== undefined && base.parameters[name] && JSON.stringify(v) !== JSON.stringify(base.parameters[name].value)) values[name] = v;
+      }
+      if (!Object.keys(values).length) continue;
+      const key = `${c.type} ${JSON.stringify(values)}`;
+      let id = byValues.get(key);
+      if (!id) {
+        const n = (count.get(c.type) ?? 0) + 1;
+        if (n > MAX_VERSIONS) { tooMany(c); continue; }
+        count.set(c.type, n);
+        id = `${c.type}#${n}`;
+        const own = [], model = expand(lib[c.type], values, own);
+        byValues.set(key, id); versions[id] = { of: c.type, values, model };
+        for (const r of model.requirements) if (r.ok === false) failed(c, r);
+        for (const w of own) warned(c, w);
+        queue.push([id, model]);
+      }
+      (use[owner] ??= {})[c.name] = id;
+    }
+  }
+  return Object.keys(versions).length ? { versions, use } : null;
+}
+
 /**
  * Expand an .evlm text into the IR. `values` overrides root parameter values (a variant, a structural count). Errors of the validator stop
  * the expansion; warnings come in `issues`.
@@ -441,10 +492,18 @@ export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, t
   const root = new ModelExpander(v.tree.model, { lib, engine, values, top: true, lang, issues }).expand();
   for (const [name, s] of Object.entries(lib)) models[name] = new ModelExpander(s, { lib, engine, top: false, lang, issues }).expand();
   for (const [name, s] of Object.entries(lib)) if (s.sourceName) models[name].sourceName = s.sourceName;   // o nome no texto, quando se repete
+  const report = (kind, c, params) => { const i = { code: codeOf(kind), kind, severity: 'error', line: c.line ?? 1, col: 1, params, message: validateMessage(kind, params, lang) }; issues.push(i); errors.push(i); };
+  const seen = new Set(issues.map((w) => `${w.line} ${w.message}`));
+  const instances = elaborateInstances({ root, models, lib, expand: (node, values, own) => new ModelExpander(node, { lib, engine, values, top: false, lang, issues: own }).expand(),
+    // a warning only this version has (periods that do not match in the chosen `case`): said once, with the instance that brings it
+    warned: (c, w) => { const key = `${w.line} ${w.message}`; if (seen.has(key)) return; seen.add(key); issues.push({ ...w, params: { ...w.params, instance: c.name }, message: `${c.name} (${lib[c.type].sourceName ?? c.type}): ${w.message}` }); },
+    tooMany: (c) => { if (!errors.some((e) => e.kind === 'tooManyVersions')) report('tooManyVersions', c, { type: c.type, max: MAX_VERSIONS }); },
+    failed: (c, r) => report('requirementFailed', c, { message: `${c.name}: ${r.message ?? r.expr}` }) });
+  if (errors.length && !tolerant) return { ok: false, ir: null, errors, issues };
   const reserved = v.tree.model.items.filter((i) => i.type === 'reserved').map((r) => r.name);
   // modelos que vieram de arquivos .evlm (component('x.evlm')): de onde cada um veio, e a impressão digital de cada arquivo lido
   for (const [name, s] of Object.entries(lib)) if (s.evlmFile) models[name].file = s.displayName ?? s.evlmFile;
   const dependencies = v.tree.dependencies ?? [];
-  const ir = { format: IR_FORMAT, version: IR_VERSION, root: root.name, models: { [root.name]: root, ...models }, ...(reserved.length ? { reserved } : {}), ...(dependencies.length ? { dependencies } : {}) };
+  const ir = { format: IR_FORMAT, version: IR_VERSION, root: root.name, models: { [root.name]: root, ...models }, ...(instances ? { instances } : {}), ...(reserved.length ? { reserved } : {}), ...(dependencies.length ? { dependencies } : {}) };
   return { ok: !errors.length, ir, errors, issues: issues.sort((a, b) => a.line - b.line || a.col - b.col) };
 }

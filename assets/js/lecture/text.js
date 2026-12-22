@@ -3,7 +3,7 @@
 
 const SPECIAL = /[\\`*$[\]~^]/g;
 const MARKS = [['**', 'strong'], ['*', 'em'], ['~', 'sub'], ['^', 'sup']];
-const INLINE_CONTAINERS = new Set(['p', 'h3', 'li', 'td', 'th', 'caption', 'figcaption']);
+const INLINE_CONTAINERS = new Set(['p', 'div', 'h3', 'li', 'td', 'th', 'caption', 'figcaption']);
 const INLINE = new Set(['a', 'br', 'code', 'em', 'strong', 'sub', 'sup']);
 const LINK = /^\]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/;
 const ADDRESS = /^(?:https?:\/\/[^\s]+|#[a-z][a-z0-9-]*)$/i;
