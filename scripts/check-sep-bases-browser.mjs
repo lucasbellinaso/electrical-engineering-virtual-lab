@@ -92,6 +92,11 @@ try {
   assert.equal((await convRows())[0].status, 'consistent');
   await ev(`document.querySelector('#sep-bases-body .fs-conv-table button[aria-label^="Remover"]').click();true`); await sleep(200);
   assert.equal(await param('conversions'), '[]'); assert.ok(Math.abs(Number(await compParam('L1', 'R')) - 26.45) < 1e-6, 'removing the record keeps the SI parameter');
+  // 5c. B5: a value written in pu in the field stays as written; the panel and the editor keep working
+  await ev(`${T}.stack.setParam('L1','R','0.05pu');true`); await sleep(250);
+  assert.equal(await compParam('L1', 'R'), '0.05pu', 'the field keeps what was written');
+  assert.match(await ev(`document.getElementById('sep-bases-body').textContent`), /Conversões para pu/, 'the panel still renders with a pu field');
+  await ev(`${T}.stack.setParam('L1','R','1');true`); await sleep(150);
   // 6. an error is shown as text, with the bus names
   await pick('#sep-bases-body select[id$="-anchor"]', '');
   await ev(`${T}.stack.setParam('SEP1','anchor','X.p');true`); await sleep(150);

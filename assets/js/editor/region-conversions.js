@@ -76,3 +76,20 @@ export function checkConversions(region, comps, {zoneBase = () => null} = {}) {
   }
   return out;
 }
+
+/**
+ * Campos escritos em pu ou % (`R='0.05pu'`) conferidos contra as regiões: `regions`: regiões normalizadas; `comps`: `[{id, type, params, pins}]`; `zoneBase(regionId, componentId)`
+ * devolve a base da zona do componente ou null. Erros: `pu-field-unsupported` (parâmetro ou tipo que não aceita pu), `pu-field-no-region` (componente fora de qualquer região)
+ * e `pu-field-no-base` (a zona do componente não tem base).
+ */
+export function checkPuFields(regions, comps, {zoneBase = () => null} = {}) {
+  const out = [], pu = /^\s*(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\s*(?:pu|%)\s*$/i;
+  for (const c of comps) for (const [k, v] of Object.entries(c.params ?? {})) {
+    if (typeof v !== 'string' || !pu.test(v)) continue;
+    const ref = `${c.id}.${k}`, region = regions.find((r) => r.members.includes(c.id));
+    if (!CONVERSION_PARAMS[c.type]?.includes(k)) out.push(diag('pu-field-unsupported', 'error', {ref, type: c.type, component: c.id}));
+    else if (!region) out.push(diag('pu-field-no-region', 'error', {ref, component: c.id}));
+    else if (!pos(zoneBase(region.id, c.id)?.Vb)) out.push(diag('pu-field-no-base', 'error', {ref, component: c.id, region: region.id}));
+  }
+  return out;
+}
