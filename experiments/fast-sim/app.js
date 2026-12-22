@@ -60,8 +60,8 @@ import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {localText} from '../../assets/js/component-library/format.js';
-import {componentFromModel, readComponent, placeComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
-import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
+import {componentFromModel, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
+import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
@@ -424,13 +424,30 @@ function addLibraryCategory(box, entry) {
   for (const b of grid.children) libraryPreviews.observe(b);
 }
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
+const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
+  ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+/** Changes the copy `key` for the one the library has now. The instances keep their wires and the values of the parameters that still exist. */
+function updateCopy(key, {entry, component: c}) {
+  if (path.length) { say(tr('lib.updateRoot')); return false; }
+  const r = libraryComponent(c.text), name = localText(c.title, lang, c.name);
+  if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return false; }
+  captureContext();
+  const u = updateComponent(model, key, r, provenanceOf(entry, c, r));
+  if (u.missing) { say(tr('lib.updatePorts', {name, ports: u.missing.join(', ')})); return false; }
+  for (const s of Object.values(u.submodels)) normalizeSub(s);
+  model.submodels = u.submodels; registry.setSubmodels(model.submodels);
+  const type = subTypeName(key), params = registry.getType(type).params;
+  for (const m of [model, ...Object.values(model.submodels)]) for (const x of m.diagram?.components ?? []) if (x.type === type) x.params = Object.fromEntries(Object.entries(params).map(([k, d]) => [k, Object.hasOwn(x.params ?? {}, k) ? x.params[k] : d.default]));
+  showContext(tr('lib.updateUndo', {name})); invalidateSimulationResults(); projectTabs.markDirty(); buildPalette(); subPanel?.refresh();
+  say(tr('lib.updated', {name, version: entry.library.version}));
+  return true;
+}
 function placeFromLibrary(entry, c, label) {
   const r = libraryComponent(c.text);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
   dropUnplaced();
   captureContext();
-  const lib = entry.library, p = placeComponent(model.submodels, r, {library: entry.id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
-    ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+  const p = placeComponent(model.submodels, r, provenanceOf(entry, c, r));
   if (path.some((k) => k === p.key || usedSubmodels(p.submodels, p.key).includes(k))) { say(tr('lib.err.insideItself', {name: label})); return; }
   for (const k of p.added) normalizeSub(p.submodels[k]);
   model.submodels = p.submodels; registry.setSubmodels(model.submodels);
@@ -485,6 +502,8 @@ function subInfoPanel(comp) {
   if (about) box.append(el('p', {class: 'eev-field-hint', 'data-about': ''}, about));
   for (const work of works) box.append(el('p', {class: 'eev-field-hint', 'data-work': ''}, tr('lib.citeWork', {work})));
   if (o) box.append(el('p', {class: 'eev-field-hint', 'data-origin': ''}, [tr('lib.from', {component: o.component ?? key, title: o.title || o.library, version: o.version ?? '?'}), o.authors, o.license].filter(Boolean).join(' · ')));
+  const newer = libraries.newerThan(o, (t) => libraryComponent(t).sha256);
+  if (newer) box.append(updateNote({tr, version: newer.entry.library.version, run: () => { if (updateCopy(key, newer)) view.inspector.show(comp.id); }}));
   return box;
 }
 function mountLibraries() {

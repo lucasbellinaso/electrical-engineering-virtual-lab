@@ -4,6 +4,7 @@
  *
  *   readSpiceComponent(text)                               -> {ok, name, definition, pins, sparams, sha256, problems}
  *   placeSpiceComponent(component, {blocks, taken, origin}) -> os parâmetros do bloco `spice_subckt` a colocar
+ *   updateSpiceComponent(params, component, origin)        -> {params} da cópia atualizada, ou {missing}
  *   componentFromSubckt({name, title, source, subckt, files, pins})  -> o texto do componente, de um `.subckt` do circuito ou da pasta
  *   componentFromCircuit({name, title, netlist, pins, files})        -> o texto do componente, do circuito inteiro com os rótulos como pinos
  * @module circuits/component-library
@@ -88,6 +89,18 @@ export function placeSpiceComponent(component, { blocks = [], taken = [], origin
   let n = component.name;
   for (let i = 2; used.has(lc(n)); i++) n = `${component.name}_${i}`;
   return params(n);
+}
+/**
+ * Os parâmetros novos de um bloco cuja cópia passa a ser a do componente, com o mesmo nome no circuito, ou {missing: [pinos]}. Os pinos que o bloco
+ * tinha precisam continuar, na mesma ordem (os fios estão ligados a eles); os novos vêm depois. Ficam o lado de cada pino e o valor dos parâmetros.
+ */
+export function updateSpiceComponent(params, component, origin) {
+  const old = parsePins(params.pins).pins ?? [], now = parsePins(component.pins).pins;
+  const missing = old.filter((p, i) => now[i]?.name !== p.name).map((p) => p.name);
+  if (missing.length) return { missing };
+  const pairs = (t) => new Map(String(t ?? '').split(/\s+/).filter(Boolean).map((x) => [x.slice(0, x.indexOf('=')), x])), mine = pairs(params.sparams);
+  const pins = now.map((p, i) => (old[i] ? { ...p, side: old[i].side } : { ...p, side: p.side === 'b' && old.some((q) => q.side === 'b') ? 'l' : p.side }));
+  return { params: { pins: pinsText(pins), sparams: [...pairs(component.sparams)].map(([k, x]) => mine.get(k) ?? x).join(' '), definition: renameDefinition(component.definition, params.subckt), origin: JSON.stringify(origin) } };
 }
 /** De onde veio o componente de um bloco, ou null. */
 export function originOf(params) {

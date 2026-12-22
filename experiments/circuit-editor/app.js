@@ -48,8 +48,8 @@ import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {localText, withTexts} from '../../assets/js/component-library/format.js';
-import {readSpiceComponent, placeSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../../assets/js/circuits/component-library.js';
-import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
+import {readSpiceComponent, placeSpiceComponent, updateSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../../assets/js/circuits/component-library.js';
+import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -209,11 +209,23 @@ function subcircuitNames() {
   const files = Object.entries(libraryFiles() ?? {}).filter(([path]) => included.has(path.split('/').pop().toLowerCase())).map(([, t]) => t);
   return [text, ...files].flatMap((t) => scanSubcircuits(t).filter((s) => !s.nested).map((s) => s.name));
 }
+const originFor = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(Object.values(c.description).some(Boolean) ? {description: c.description} : {}), ...(c.references.length ? {references: c.references} : {}), ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+/** Changes the copies with this name for the one the library has now, as ONE undoable change; wires, sides and parameter values stay. */
+function updateCopy(comp, {entry, component: c}) {
+  const r = libraryComponent(c.text), name = localText(c.title, lang, c.name);
+  if (!r.ok) { saying(libraryPanel.problemText(r.problems[0]), 'warn'); return false; }
+  const same = doc.state.components.filter((x) => x.type === SUBCKT && x.params.subckt === comp.params.subckt), next = same.map((x) => [x.id, updateSpiceComponent(x.params, r, originFor(entry, c, r))]);
+  const missing = next.find(([, u]) => u.missing)?.[1].missing;
+  if (missing) { saying(tr('lib.updatePorts', {name, ports: missing.join(', ')}), 'warn'); return false; }
+  stack.transaction(tr('lib.updateUndo', {name}), (s) => { for (const [id, u] of next) for (const [k, v] of Object.entries(u.params)) s.setParam(id, k, v); });
+  saying(tr('lib.updated', {name, version: entry.library.version}));
+  return true;
+}
 /** Arms the insertion of a library component: the block carries the copy, so placing it is one ordinary, undoable insertion. */
 function placeFromLibrary(entry, c, label, item) {
-  const r = libraryComponent(c.text), lib = entry.library;
+  const r = libraryComponent(c.text);
   if (!r.ok) { saying(libraryPanel.problemText(r.problems[0]), 'warn'); return; }
-  const origin = {library: entry.id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(Object.values(c.description).some(Boolean) ? {description: c.description} : {}), ...(c.references.length ? {references: c.references} : {}), ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})};
+  const origin = originFor(entry, c, r);
   const params = placeSpiceComponent(r, {blocks: doc.state.components.filter((x) => x.type === SUBCKT).map((x) => x.params), taken: subcircuitNames(), origin});
   pendingLibrary = null; view.setTool('select');
   pendingLibrary = params; activeType = item;
@@ -255,6 +267,8 @@ function subcktPanel(comp, api) {
   if (about) box.append(el('p', {class: 'eev-field-hint', 'data-about': ''}, about));
   for (const work of worksOfBlock(comp.params)) box.append(el('p', {class: 'eev-field-hint', 'data-work': ''}, tr('lib.citeWork', {work})));
   if (o) box.append(el('p', {class: 'eev-field-hint', 'data-origin': ''}, [tr('lib.from', {component: o.component, title: o.title || o.library, version: o.version}), o.authors, o.license].filter(Boolean).join(' · ')));
+  const newer = libraries.newerThan(o, (t) => libraryComponent(t).sha256);
+  if (newer) box.append(updateNote({tr, version: newer.entry.library.version, run: () => { if (updateCopy(comp, newer)) view.inspector.show(comp.id); }}));
   const b = el('button', {type: 'button', class: 'ce-btn', 'data-act': 'to-library'}, tr('lib.addTo'));
   b.addEventListener('click', () => blockToLibrary(doc.state.components.find((c) => c.id === comp.id) ?? comp));
   box.append(b);

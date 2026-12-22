@@ -8,6 +8,7 @@
  *   await catalog.edit(id, (library) => library)   grava a biblioteca que a função devolve
  *   catalog.check(text, {lang})                 -> {ok, library, errors, status: 'new'|'same'|'changed', installed}
  *   await catalog.install(text, {mode, lang})   mode 'replace' (a de mesmo id) ou 'copy' (com id novo) quando status é 'changed'
+ *   catalog.newerThan(origin, hashOf)           -> {entry, component} quando a biblioteca tem outra versão do que foi copiado
  *   await catalog.setEnabled(id, on), catalog.remove(id); catalog.subscribe(fn)
  * @module component-library/catalog
  */
@@ -70,6 +71,13 @@ export function createLibraryCatalog({ store }) {
       const order = nextOrder(), kept = textFor(library);
       await change(library.id, (r) => ({ ...(r ?? { enabled: true, order }), text: kept }));
       return library.id;
+    },
+    /** O componente de que uma cópia veio (`origin`: {library, component, sha256}), quando a biblioteca instalada o tem com outro conteúdo; senão null. */
+    newerThan(origin, hashOf) {
+      const e = entries.find((x) => x.id === origin?.library), component = e?.library?.components.find((c) => c.name === origin.component);
+      if (!component || !origin.sha256) return null;
+      const sha256 = hashOf(component.text);
+      return sha256 && sha256 !== origin.sha256 ? { entry: e, component } : null;
     },
     setEnabled: (id, on) => change(id, (r) => (r ? { ...r, enabled: !!on } : undefined)),
     remove: (id) => change(id, () => null),

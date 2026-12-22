@@ -10,6 +10,15 @@ const mk = (tag, attrs = {}, ...kids) => {
   n.append(...kids.filter((x) => x !== null && x !== undefined));
   return n;
 };
+/** Nas propriedades de uma cópia: a biblioteca tem outra versão. Nada muda sem o clique e a confirmação no próprio lugar. */
+export function updateNote({tr, version, run}) {
+  const box = mk('div', {class: 'lib-update', 'data-update': true}), text = mk('p', {class: 'eev-field-hint', role: 'status'}, tr('lib.updateThere', {version}));
+  const b = (label, act, fn) => { const n = mk('button', {type: 'button', class: 'ce-btn', 'data-act': act}, label); n.addEventListener('click', fn); return n; };
+  const start = () => { text.textContent = tr('lib.updateThere', {version}); box.replaceChildren(text, b(tr('lib.update'), 'update', ask)); };
+  const ask = () => { text.textContent = tr('lib.updateAsk'); const yes = b(tr('lib.updateYes'), 'update-yes', run); box.replaceChildren(text, yes, b(tr('lib.cancel'), 'update-no', () => { start(); box.querySelector('button').focus(); })); yes.focus(); };
+  start();
+  return box;
+}
 /** O título com o texto do idioma atual trocado; um título só num idioma passa a ser o novo, sem deixar o antigo nos outros. */
 const retitled = (title, lang, text) => (Object.keys(title ?? {}).filter((l) => title[l]).length > 1 ? {...title, [lang]: text} : {[lang]: text});
 

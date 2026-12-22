@@ -556,7 +556,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .fs-pal-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 8px}.fs-pal-tools>.ce-btn{width:100%;margin:0!important}
 .lib-dialog{overflow:auto}.lib-dialog h2{margin:0 0 8px;font-size:1.05rem}.lib-dialog h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
 .lib-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.lib-actions select{min-height:34px;max-width:100%;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit}
-.lib-hint a{color:var(--blue);text-decoration:underline}.lib-top{margin:8px 0}.lib-foot{justify-content:flex-end;margin-top:12px}
+.lib-hint a{color:var(--blue);text-decoration:underline}.lib-top{margin:8px 0}.lib-update{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.lib-update p{flex-basis:100%;margin:0}
+@media(max-width:900px){.lib-update .ce-btn{min-height:44px}}.lib-foot{justify-content:flex-end;margin-top:12px}
 .lib-item{border:1px solid var(--line);border-radius:8px;padding:10px;margin:0 0 10px;display:flex;flex-direction:column;gap:8px}.lib-item p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .lib-file{border-color:var(--blue)}
 .lib-check{display:flex;align-items:center;gap:8px;min-height:32px}.lib-check[hidden],.lib-dialog .fs-field[hidden]{display:none}

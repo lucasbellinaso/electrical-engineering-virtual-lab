@@ -6,6 +6,7 @@
  *   componentFromModel(model, key, {name, title, view}) -> o texto do bloco (`key` null: o próprio modelo, que precisa ter portas)
  *   readComponent(text, {lang})                         -> {ok, key, submodels, problems, sha256}
  *   placeComponent(submodels, component, provenance)    -> {submodels, key, added}
+ *   updateComponent(model, key, component, provenance)  -> {submodels} com a cópia `key` trocada pela do componente, ou {missing: [portas]}
  *   usedSubmodels(submodels, key)                       -> as peças que `key` usa, direta ou indiretamente
  * @module fastsim/component-library
  */
@@ -128,4 +129,21 @@ export function placeComponent(submodels, component, provenance = null) {
     if (k === component.key && provenance && !next[n].provenance) next[n].provenance = { ...provenance };
   }
   return { submodels: next, key: names.get(component.key), added };
+}
+
+/**
+ * Troca a cópia `key` pelo conteúdo atual do componente, com o mesmo nome no circuito: as instâncias e os fios ficam. As portas que a cópia tinha
+ * precisam existir no componente novo (`missing` diz quais faltam, e nada muda). As peças que só a cópia antiga usava saem.
+ */
+export function updateComponent(model, key, component, provenance = null) {
+  const old = model.submodels, ports = (s) => new Map(listSubPorts(s).ports.map((p) => [p.name, p.dir])), now = ports(component.submodels[component.key]);
+  const missing = [...ports(old[key])].filter(([n, dir]) => now.get(n) !== dir).map(([n]) => n);
+  if (missing.length) return { missing };
+  const { [key]: before, ...rest } = old, parts = usedSubmodels(old, key, before);
+  const p = placeComponent(rest, component, provenance), next = { ...p.submodels }, top = next[p.key];
+  if (p.key !== key && p.added.includes(p.key)) delete next[p.key];
+  next[key] = { ...top, name: key, ...(provenance ? { provenance: { ...provenance } } : {}) };
+  const used = new Set([...usedSubmodels(next, null, model), ...Object.keys(next).filter((k) => !parts.includes(k)).flatMap((k) => [k, ...usedSubmodels(next, k)])]);
+  for (const k of parts) if (!used.has(k)) delete next[k];
+  return { submodels: next };
 }

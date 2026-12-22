@@ -1,5 +1,13 @@
 {
  "pt-BR": {
+  "lib.updateThere": "A biblioteca (versão {version}) tem outra versão deste componente.",
+  "lib.update": "Atualizar a cópia",
+  "lib.updateAsk": "Todas as cópias deste componente no circuito mudam, e o que foi editado nelas se perde. Fios e valores dos parâmetros ficam.",
+  "lib.updateYes": "Confirmar atualização",
+  "lib.updated": "{name} atualizado para o da biblioteca (versão {version}).",
+  "lib.updateUndo": "atualizar {name}",
+  "lib.updatePorts": "{name} não foi atualizado: na biblioteca, os pinos {ports} mudaram ou não existem mais. Coloque o componente novo pela paleta.",
+  "lib.updateRoot": "Volte ao modelo principal para atualizar a cópia.",
   "lib.citeWork": "Ao usar, cite: {work}",
   "lib.worksHint": "Só para componentes propostos num trabalho: a citação completa, uma por linha, com o DOI se houver. O botão Citar a mostra para quem usar o componente. O EEVL não confere a citação.",
   "lib.worksLabel": "Trabalho a citar (opcional)",
@@ -1894,6 +1902,14 @@
   "lib.othersIn": "Só para o EEVL Spice, fora desta paleta: {names}."
  },
  "en": {
+  "lib.updateThere": "The library (version {version}) has another version of this component.",
+  "lib.update": "Update the copy",
+  "lib.updateAsk": "Every copy of this component in the circuit changes, and what was edited in them is lost. Wires and parameter values stay.",
+  "lib.updateYes": "Confirm update",
+  "lib.updated": "{name} updated to the one in the library (version {version}).",
+  "lib.updateUndo": "update {name}",
+  "lib.updatePorts": "{name} was not updated: in the library, the pins {ports} changed or no longer exist. Place the new component from the palette.",
+  "lib.updateRoot": "Go back to the main model to update the copy.",
   "lib.citeWork": "When using it, cite: {work}",
   "lib.worksHint": "Only for components proposed in a work: the full citation, one per line, with the DOI if there is one. The Cite button shows it to whoever uses the component. EEVL does not check the citation.",
   "lib.worksLabel": "Work to cite (optional)",
@@ -3788,6 +3804,14 @@
   "lib.othersIn": "For EEVL Spice only, not in this palette: {names}."
  },
  "es": {
+  "lib.updateThere": "La biblioteca (versión {version}) tiene otra versión de este componente.",
+  "lib.update": "Actualizar la copia",
+  "lib.updateAsk": "Todas las copias de este componente en el circuito cambian, y lo que se editó en ellas se pierde. Los cables y los valores de los parámetros quedan.",
+  "lib.updateYes": "Confirmar actualización",
+  "lib.updated": "{name} actualizado al de la biblioteca (versión {version}).",
+  "lib.updateUndo": "actualizar {name}",
+  "lib.updatePorts": "{name} no se actualizó: en la biblioteca, los pines {ports} cambiaron o ya no existen. Coloque el componente nuevo desde la paleta.",
+  "lib.updateRoot": "Vuelva al modelo principal para actualizar la copia.",
   "lib.citeWork": "Al usarlo, cite: {work}",
   "lib.worksHint": "Solo para componentes propuestos en un trabajo: la cita completa, una por línea, con el DOI si lo hay. El botón Citar la muestra a quien use el componente. EEVL no comprueba la cita.",
   "lib.worksLabel": "Trabajo a citar (opcional)",
