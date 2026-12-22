@@ -90,6 +90,7 @@
       "En los tipos con tierra, el pin n (Fn en el perfil unifilar) debe estar conectado al retorno; abierto, la simulación se rechaza. En los tipos sin tierra puede quedar abierto.",
       "Comando externo: cada bajada del comando inicia la eliminación en el cero de corriente, por fase, y cada subida aplica la falla de nuevo. Si el comando vuelve antes del cero, el arco todavía conduce y la falla continúa con la misma resistencia; en el cero siguiente la tensión puede reaparecer durante una a tres muestras. El comando puede venir de un escalón, de una lógica de protección o de un script.",
       "Comando vectorial: A, B y C conectan cada fase al nodo de falla por Rf, y la tierra conecta el nodo de falla al pin n por Rg (> 0). Sirve para fallas evolutivas, como [1 0 0 1] (fase A a tierra) que pasa a [1 1 0 1]. Un comando solo, una única fase o solo la tierra, no cierra circuito y no produce falla.",
+      "Rf, Rg, Lf y Lg aceptan valores en pu o %, como 0.05pu u 8%, cuando la falla es miembro de una Región SEP con base. La base es la de la zona de la falla (Zb = Vb²/Sb); Lf y Lg en pu son la reactancia a la frecuencia nominal de la región (L = x·Zb/(2πf)). El valor debe ser mayor que cero; para una falla solo resistiva, deje Lf y Lg en 0.",
       "Corrientes de referencia: editor/grid-equivalent.js (faultCurrents). Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sección 7."
     ]
   },

@@ -15,6 +15,10 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content :is(ul, ol) { padding-inline-start: 1.4em; }
 .object-content pre { background: var(--lecture-surface); border: 1px solid var(--lecture-line); padding: 7px; white-space: pre-wrap; }
 .object-content code { font: .86em/1.35 ui-monospace, monospace; white-space: pre-wrap; }
+.object-content code[data-drawn] { font: inherit; font-size: 1.12em; white-space: normal; }
+.object-content code[data-drawn] > svg { display: inline-block; max-width: 100%; overflow: visible; }
+.object-content code[data-math="display"][data-drawn] { display: block; text-align: center; margin: .35em 0; }
+.object-content :is(sub, sup) { line-height: 0; }
 .object-content table { border-collapse: collapse; width: 100%; font: inherit; }
 .object-content :is(th, td) { border: 1px solid var(--lecture-line); padding: 6px 9px; text-align: start; }
 .object-content th { background: var(--lecture-surface); }

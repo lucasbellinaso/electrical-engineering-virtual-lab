@@ -51,9 +51,10 @@ const cspHash = text => {
 
 /**
  * Lesson file for the student: the canonical HTML plus the presentation engine, under its own CSP.
+ * `equations` are the drawings of createLectureMath. An equation without one is shown as LaTeX.
  * `views` is the source of a project function (document) => views for the engine. Never pass user text.
  */
-export function buildLecturePage(document, { views = '' } = {}) {
+export function buildLecturePage(document, { views = '', equations = [] } = {}) {
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
@@ -63,6 +64,8 @@ export function buildLecturePage(document, { views = '' } = {}) {
     `script-src ${cspHash(script)}`, `style-src ${cspHash(theme)} ${cspHash(rules)}`].join('; ');
   const styles = `<style data-eevl-lecture-theme>${theme}</style>\n<style data-eevl-lecture-player>${rules}</style>\n`;
   const [, start, end] = /^([\s\S]*?<title>[^<]*<\/title>\n)(?:<style[\s\S]*?<\/style>\n)?([\s\S]*)<\/body>\n<\/html>\n$/.exec(lesson);
+  const drawings = equations.filter(({ svg }) => svg).map(({ svg }) => svg).join('\n');
+  const math = drawings && `<template data-eevl-lecture-math>\n${drawings}\n</template>\n`;
   return `${start.replace('<meta charset="utf-8">\n', () => `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${policy}">\n`)
-  }${styles}${end}<script data-eevl-lecture-player>${script}</script>\n</body>\n</html>\n`;
+  }${styles}${end}${math}<script data-eevl-lecture-player>${script}</script>\n</body>\n</html>\n`;
 }

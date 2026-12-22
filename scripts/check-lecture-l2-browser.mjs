@@ -42,7 +42,8 @@ try {
   assert.equal(await page.ev("document.querySelector('[data-cell-selected]').textContent"), 'Configuração revisada no L2');
   await click('[data-slide="atualizacao-perdida"]');
   await click('[data-object="conferir-arquivo"]');
-  await set('[data-field="text-2"]', ' Leia o arquivo e explique o limite perdido.');
+  assert.match(await field('[data-field="text-1"]'), /^\*\*4 — No cliente:\*\* /);
+  await set('[data-field="text-1"]', '**4 — No cliente:** Leia o arquivo e explique o limite perdido.');
   assert.match(await page.ev("document.querySelector('[data-object=conferir-arquivo]').textContent"), /limite perdido/);
   const y = Number(await field('[data-field="y"]'));
   await drag('[data-object="conferir-arquivo"] [data-move]', 20, 26);

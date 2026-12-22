@@ -87,6 +87,11 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 #theme-contrast { font-size: .84rem; margin: 0 0 .65rem; }
 #theme-contrast[data-low="true"] { color: #9d2934; }
 #theme[aria-pressed="true"] { background: #e9f2fe; border-color: #2b65a7; }
+.text-tools { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
+.text-tools button { min-width: 2.1rem; min-height: 2.1rem; padding: .1rem .4rem; }
+.inspector textarea[data-kind="code"] { font: .85rem/1.4 ui-monospace, monospace; }
+.math-error { color: #9d2934; font-size: .84rem; margin: 0 0 .65rem; overflow-wrap: anywhere; }
+.object-content code[data-math-error] { text-decoration: underline wavy #c2414d; }
 .hint { color: var(--muted); font-size: .84rem; }
 .dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .52rem; }
 footer { min-height: 2.6rem; border-top: 1px solid var(--line); background: #f8fafd; font-size: .83rem; color: #40566d; }
