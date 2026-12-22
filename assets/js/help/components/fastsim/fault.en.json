@@ -1,0 +1,104 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "fault",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Three-phase fault",
+  "summary": "Time-controlled short circuit: joins the chosen phases to a fault node (and to ground, in the grounded types) at t_on and clears it at t_off. Pins a, b, c and n (reference ground), or the grouped port F and pin Fn in the single-line profile.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a (conductor A of the grouped port F).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c.",
+      "example": "c=c"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Reference ground (pin Fn in the single-line profile). Only used by the grounded types (…g and phase–ground); it may stay open in the others.",
+      "example": "n=n"
+    },
+    {
+      "id": "cmd",
+      "kind": "signal (input)",
+      "var": "signal",
+      "unit": "",
+      "text": "External command, only with control = signal (scalar) or vector (4-element vector: A, B, C and ground). Above 0.5 it applies the fault; below, clearing starts.",
+      "example": "cmd=trip"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "control": {
+        "text": "time: applied at t_on, cleared from t_off on. signal: pin cmd applies the fault of faultType while it is above 0.5. vector: cmd = [A, B, C, ground], one command per path; faultType is not read.",
+        "example": "time"
+      },
+      "faultType": {
+        "text": "Type: abc (three-phase), abcg (three-phase to ground), ag/bg/cg (phase–ground), ab/bc/ca (phase–phase), abg/bcg/cag (phase–phase–ground).",
+        "example": "abcg"
+      },
+      "Rf": {
+        "text": "Fault resistance per phase (Ω), > 0: it is the resistance of the fault path of each faulted phase. For a bolted fault use a small value such as 1e-3.",
+        "example": "0.01"
+      },
+      "Rg": {
+        "text": "Ground resistance (Ω), between the fault node and pin n in the grounded types. With 0, the fault node is pin n itself.",
+        "example": "0.01"
+      },
+      "Lf": {
+        "text": "Fault inductance per phase (H), in series with Rf; ≥ 0. For a reactance X in Ω at frequency f, use X/(2πf). With 0 the fault is purely resistive.",
+        "example": "0"
+      },
+      "Lg": {
+        "text": "Inductance of the common return (H), in series with Rg; ≥ 0. It acts in the grounded types and with the vector command.",
+        "example": "0"
+      },
+      "t_on": {
+        "text": "Instant the fault is applied (s).",
+        "example": "0.1"
+      },
+      "t_off": {
+        "text": "Instant clearing starts (s): each phase stops conducting at the next zero of its own current. A negative value, or one not above t_on, = the fault is never cleared.",
+        "example": "-1"
+      }
+    },
+    "notes": [
+      "Clearing at the current zero: at t_off the fault path behaves as an arc, extinguished in each phase at the first zero of its current (up to about half a cycle later; longer with a DC component). Chopping the current at t_off would create an artificial overvoltage, tens of times the rated voltage, across the network inductances.",
+      "Once extinguished the path is 1 GΩ. The current zero is seen on the simulation step: on a bus with almost no load or capacitance, the small current left in that step can give a one-sample voltage spike. Turn on source, PWM and clock events in the simulation options to locate the zero inside the step.",
+      "In the grounded types pin n (Fn in the single-line profile) must be connected to the return; left open, the simulation is refused. In the ungrounded types it may stay open.",
+      "External command: each fall of the command starts clearing at the current zero, per phase, and each rise applies the fault again. If the command returns before the zero, the arc is still conducting and the fault goes on with the same resistance; at the next zero the voltage may reappear for one to three samples. The command can come from a step, a protection logic or a script.",
+      "Vector command: A, B and C connect each phase to the fault node through Rf, and ground connects the fault node to pin n through Rg (> 0). It is meant for evolving faults, such as [1 0 0 1] (phase A to ground) turning into [1 1 0 1]. A single command, one phase only or ground only, closes no circuit and makes no fault.",
+      "Rf, Rg, Lf and Lg accept values in pu or %, such as 0.05pu or 8%, when the fault is a member of a SEP region with a base. The base is that of the zone of the fault (Zb = Vb²/Sb); Lf and Lg in pu are the reactance at the nominal frequency of the region (L = x·Zb/(2πf)). The value must be greater than zero; for a purely resistive fault, leave Lf and Lg at 0.",
+      "Reference currents: editor/grid-equivalent.js (faultCurrents). Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "equivalent_grid",
+    "switch",
+    "transformer3ph"
+  ],
+  "todo": []
+}

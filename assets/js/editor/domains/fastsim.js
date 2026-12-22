@@ -20,6 +20,9 @@ import {transformerLayout, transformerPortIds} from '../transformer-symbol.js?v=
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {sepRegionDescriptor} from '../region-component.js?v=1.1.183';
 import {SEP_REGION_TYPE} from '../regions.js?v=1.1.183';
+import {PU_FIELD_PARAMS} from '../region-conversions.js?v=1.1.183';
+import {parsePuField, regionOfMember} from '../region-pu-fields.js?v=1.1.183';
+import {regionMessage} from '../region-messages.js?v=1.1.183';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
@@ -201,6 +204,45 @@ const gridLayout = (p) => (p.view === 'uni'
   : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 60, 15 + 25 * k)), port('e', 'n', 30, 80)]});
 def('equivalent_grid', {prefix: 'EQ', cat: 'variant', W: 60, H: 80, ports: gridLayout({}).ports, layout: gridLayout, portCarry: (b, a) => neutralCarry('equivalent_grid', b, a), val: ['Scc', 'VA'],
   params: {Vn: num('13800', 'V'), Scc: num('250e6', 'VA'), xr: num('8', ''), f: num('60', 'Hz'), phase: num('0', '°'), z0z1: {...num('1', ''), since: true}, xr0: {...num('-1', ''), since: true}, ...VIEW}});
+// Three-phase line of lumped parameters (Etapa C5): `sections` π cells with full 3×3 R, L and C matrices, given by sequence values per km (`input` = sequence: transposed line) or as matrices per km
+// (`input` = matrix: untransposed). `lineModel` = series drops the capacitances and the pin `g`. Compiled by lineElements (model.js); matrices checked in line-parameters.js.
+const lineLayout = (p) => {
+  const pi = p.lineModel !== 'series', g = (id, x) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y: 50}});
+  if (p.view === 'uni') return {W: 100, H: 100, ports: [g('P', 0), g('Q', 100), ...(pi ? [port('e', 'G', 50, 100)] : [])]};
+  return {W: 100, H: 100, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k)), ...['a2', 'b2', 'c2'].map((id, k) => port('e', id, 100, 20 + 30 * k)), ...(pi ? [port('e', 'g', 50, 100)] : [])]};
+};
+{
+  const seq = {input: ['sequence']}, mat = {input: ['matrix']}, pi = {lineModel: ['pi']}, by = (d, u, when) => ({...num(d, u), since: true, when});
+  def('line', {prefix: 'LN', cat: 'variant', W: 100, H: 100, ports: lineLayout({}).ports, layout: lineLayout, portCarry: (b, a) => neutralCarry('line', b, a), val: ['len', 'km'],
+    params: {lineModel: {type: 'enum', options: ['pi', 'series'], default: 'pi', since: true}, input: {type: 'enum', options: ['sequence', 'matrix'], default: 'sequence', since: true}, len: {...num('50', 'km'), since: true},
+      R1: by('0.1', 'Ω/km', seq), L1: by('1.2e-3', 'H/km', seq), C1: by('10e-9', 'F/km', {...seq, ...pi}), R0: by('0.35', 'Ω/km', seq), L0: by('3.6e-3', 'H/km', seq), C0: by('6e-9', 'F/km', {...seq, ...pi}),
+      Rm: by('[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]', 'Ω/km', mat), Lm: by('[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]', 'H/km', mat),
+      Cm: by('[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]', 'F/km', {...mat, ...pi}), sections: {...num('1', ''), since: true}, tau: {...num('1e-8', 's'), since: true}, ...VIEW}});
+}
+// Busbar (Etapa C5; `bus(...)` is a reserved word of the EVLM, the signal bus): `taps` grouped pins T1..Tn that are one and the same node per conductor (descriptor flag `tie`: computeNets joins them). No equation and no element: toNetlist drops it.
+// Odd taps are above the bar and even ones below, `pitch` px apart, so a new tap never moves the existing ones and `pitch` stretches the bar.
+const BUS_SETS = ['ABC', 'ABCN', 'AB', 'BC', 'AC', 'A', 'B', 'C'];
+const busLayout = (p) => {
+  const n = countOf(p, 'taps'), pitch = Number(p.pitch), domain = bundleDomain(p.conductors ?? 'ABC').domain;
+  return {W: 40 + pitch * (Math.ceil(n / 2) - 1), H: 40, ports: seqIds('T', n).map((id, i) => ({id, kind: 'bundle', domain, side: i % 2 ? 'b' : 't', offset: {x: 20 + pitch * (i >> 1), y: i % 2 ? 40 : 0}}))};
+};
+{
+  const params = {conductors: {type: 'enum', options: BUS_SETS, default: 'ABC', since: true}, taps: count(4, 2, MAXN), pitch: {...count(40, 20, 400), unit: 'px', step: 10, validate: (v) => v % 10 === 0}};
+  def('busbar', {prefix: 'BB', cat: 'variant', tie: true, ...busLayout({conductors: 'ABC', taps: 4, pitch: 40}), layout: busLayout, params});
+}
+// Three-phase fault (Etapa C5): a time-controlled short circuit, `faultType` = the phases involved and whether the fault touches the ground (pin `n`): abc, abcg, ag, bg, cg, ab, bc, ca, abg, bcg, cag.
+// Each faulted phase goes through its own path of resistance `Rf` to a common fault node (closed at `t_on`; from `t_off` > t_on each phase clears at its next current zero; t_off < 0 = never); `Rg` joins that node to `n`
+// in the grounded types. Compiled by faultBank (model.js).
+const FAULT_TYPES = ['abc', 'abcg', 'ag', 'bg', 'cg', 'ab', 'bc', 'ca', 'abg', 'bcg', 'cag'];
+// `control`: time (t_on, t_off), signal (pin `cmd`: the fault is applied while it is > 0.5) or vector (cmd = [A, B, C, ground], one command per path; `faultType` is not read).
+const faultLayout = (p) => {
+  const cmd = p.control === 'signal' || p.control === 'vector' ? [{...port('in', 'cmd', 30, 0), side: 't'}] : [];
+  return p.view === 'uni'
+    ? {W: 60, H: 80, ports: [{id: 'F', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 0, y: 30}}, port('e', 'Fn', 30, 80), ...cmd]}
+    : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 15 + 25 * k)), port('e', 'n', 30, 80), ...cmd]};
+};
+def('fault', {prefix: 'FLT', cat: 'variant', W: 60, H: 80, ports: faultLayout({}).ports, layout: faultLayout, portCarry: (b, a) => neutralCarry('fault', b, a), val: ['faultType', ''],
+  params: {control: {type: 'enum', options: ['time', 'signal', 'vector'], default: 'time', since: true}, faultType: {type: 'enum', options: FAULT_TYPES, default: 'abcg', since: true, when: {control: ['time', 'signal']}}, Rf: {...num('0.01', 'Ω'), since: true}, Rg: {...num('0.01', 'Ω'), since: true}, Lf: {...num('0', 'H'), since: true}, Lg: {...num('0', 'H'), since: true}, t_on: {...num('0.1', 's'), since: true, when: {control: ['time']}}, t_off: {...num('-1', 's'), since: true, when: {control: ['time']}}, ...VIEW}});
 
 // ---- controlled sources: the shared drawing of EEVL Spice and FastSim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
@@ -376,15 +418,19 @@ def('vsine3', {prefix: 'VT', cat: 'legacy', W: 60, H: 60, ports: [port('e', 'a',
 // Contacts: normally open (`switch`), normally closed (`switch_nc`: command 0 = closed) or changeover (`switch_spdt`: `p` common, `n` the normally open output,
 // `q` the normally closed one), chosen in the properties. Same Ron / Roff and command for all; tdOn / tdOff = delay to close / to open a contact.
 const CONTACTS = {...family('contacts', [['no', 'switch', 'variant.switch.no'], ['nc', 'switch_nc', 'variant.switch.nc'], ['spdt', 'switch_spdt', 'variant.switch.spdt']]), byId: true};
-// NO and NC have 1 to 4 poles (up to three phases and neutral) worked by the one command: pole 1 is p / n, the others p2 / n2 ... 40 px apart.
+// NO and NC have 1 to 4 poles (up to three phases and neutral): pole 1 is p / n, the others p2 / n2 ... 40 px apart. One command works all of them, or (`poleControl` = vector) the pin g is a
+// vector with one command per pole. `opening` = zero: each pole opens at the next zero of its own current (switchBank, model.js).
+// `view` = 'uni' (port-profile.js), with three or four poles: grouped ports `P` and `Q` and, with four, the neutral pole `Pn` / `Qn`.
 export const SWITCH_POLES = Object.freeze(['1', '2', '3', '4']);
 const polePorts = (poles) => Array.from({length: Number(poles) - 1}, (_, k) => [port('e', `p${k + 2}`, 0, 60 + 40 * k), port('e', `n${k + 2}`, 60, 60 + 40 * k)]).flat();
 const poleSwitch = (type, cat) => {
   const lay = (p) => {
-    const n = Number(p.poles ?? 1), command = controlledStyle(p) === 'name' ? [] : [port('in', 'g', 30, 0)];
+    const n = Number(p.poles ?? 1), command = controlledStyle(p) === 'name' ? [] : [port('in', 'g', 30, 0)], g = (id, x) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y: 20}});
+    if (p.view === 'uni' && n >= 3) return {W: 60, H: 40 * (n - 2), ports: [g('P', 0), g('Q', 60), ...command, ...(n === 4 ? [port('e', 'Pn', 0, 60), port('e', 'Qn', 60, 60)] : [])]};
     return {W: 60, H: 40 * n, ports: [...E2(), ...command, ...polePorts(n)]};
   };
-  def(type, {prefix: 'SW', variants: CONTACTS, cat, layout: lay, ...lay({poles: '1'}), params: {...switchParams(), poles: {type: 'enum', options: [...SWITCH_POLES], default: '1', since: true}},
+  def(type, {prefix: 'SW', variants: CONTACTS, cat, layout: lay, ...lay({poles: '1'}), portCarry: (b, a) => neutralCarry(type, b, a), params: {...switchParams(), poles: {type: 'enum', options: [...SWITCH_POLES], default: '1', since: true},
+    poleControl: {type: 'enum', options: ['common', 'vector'], default: 'common', since: true, when: {poles: ['2', '3', '4']}}, opening: {type: 'enum', options: ['immediate', 'zero'], default: 'immediate', since: true}, ...VIEW},
     check: (p) => validateControlledParams(p, {measures: false})});
 };
 const ANALYSIS_SWITCH = {analysisSwitch: {type: 'boolean', default: false, since: true}};   // records the command (0 / 1) at its change instants: `analysis_<id>_switch`
@@ -497,21 +543,28 @@ function cplDcLayout(p) {
 // The component is expanded before compiling (`expandCplAc`): two line voltmeters, the core block `cpl_ac3_core` and three controlled current sources in delta.
 const on = (v) => v === true || v === 'true';
 function cplAc3Layout(p) {
-  const ins = cplAc3Inputs(p), H = Math.max(140, 60 + 30 * ins.length);
+  const wye = p.conn === 'Y', ins = cplAc3Inputs(p), H = Math.max(wye ? 180 : 140, 60 + 30 * ins.length);
   // `view` = 'uni' (Etapa C3, port-profile.js): the three terminals become the grouped port `S` (b.e#ABC) at the middle one; the signal inputs stay.
   const terminals = p.view === 'uni' ? [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 80, y: 70}}] : ['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k));
-  return {W: 80, H, ports: [...terminals, ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
+  return {W: 80, H, ports: [...terminals, ...(wye ? [port('e', 'n', 80, 150)] : []), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
 }
+// ZIP load model (fastsim/zip.js, Etapa Z1): P = P0·(zp·v² + ip·v + pp), Q = Q0·(zq·v² + iq·v + pq), v = V/V0 (V0 = peak phase voltage); the rest of zp + ip (zq + iq) is constant power.
+const ZIP_PARAMS = {
+  loadModel: {type: 'enum', options: ['constant-power', 'zip'], default: 'constant-power', since: true},
+  V0: {...num('311', 'V'), since: true, when: {loadModel: ['zip']}},
+  zp: {...num('0'), since: true, when: {loadModel: ['zip']}}, ip: {...num('0'), since: true, when: {loadModel: ['zip']}},
+  zq: {...num('0'), since: true, when: {loadModel: ['zip']}}, iq: {...num('0'), since: true, when: {loadModel: ['zip']}},
+};
 const CPL_AC3_PARAMS = {
   ...VIEW,
   pqmode: {type: 'enum', options: ['pq', 'pf', 'ponly', 'qonly'], default: 'pq', since: true},
   pdir: {type: 'enum', options: ['load', 'gen'], default: 'load', since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
   qdir: {type: 'enum', options: ['ind', 'cap'], default: 'ind', since: true, when: {pqmode: ['pq', 'pf', 'qonly']}},
-  extP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
+  extP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'pf', 'ponly'], conn: ['delta']}},
   P: {...num('3000', 'W'), since: true, when: {pqmode: ['pq', 'pf', 'ponly'], extP: [false]}},
-  extQ: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'qonly']}},
+  extQ: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'qonly'], conn: ['delta']}},
   Q: {...num('1000', 'var'), since: true, when: {pqmode: ['pq', 'qonly'], extQ: [false]}},
-  extFP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pf']}},
+  extFP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pf'], conn: ['delta']}},
   FP: {...num('0.9'), since: true, when: {pqmode: ['pf'], extFP: [false]}},
   Imax: {...num('10', 'A'), since: true},
   Slim: {...num('', 'VA'), since: true},
@@ -519,6 +572,12 @@ const CPL_AC3_PARAMS = {
   priority: {type: 'enum', options: ['auto', 'P', 'Q', 'FP'], default: 'auto', since: true, when: {pqmode: ['pq', 'pf']}},
   pqform: {type: 'enum', options: ['aligned', 'exact'], default: 'aligned', since: true},
   f: {...num('60', 'Hz'), since: true},
+  ...ZIP_PARAMS,
+  // Etapa Z2 (R4): `conn = 'Y'` = three single-phase loads between each phase and the neutral pin `n` (expandCplAc); `perphase` gives each phase its own P and Q (unbalanced loads).
+  // In Y there are no external P/Q/FP controls (a delta load, as before, keeps them).
+  conn: {type: 'enum', options: ['delta', 'Y'], default: 'delta', since: true},
+  perphase: {type: 'boolean', default: false, since: true, when: {conn: ['Y']}},   // the per-phase fields follow the effective pqmode: P in pq, pf, ponly; Q in pq, qonly
+  ...Object.fromEntries(['a', 'b', 'c'].flatMap((k) => [['P' + k, {...num('1000', 'W'), since: true, when: {conn: ['Y'], perphase: [true], pqmode: ['pq', 'pf', 'ponly']}}], ['Q' + k, {...num('300', 'var'), since: true, when: {conn: ['Y'], perphase: [true], pqmode: ['pq', 'qonly']}}]])),
 };
 {
   const first = cplAc3Layout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));
@@ -537,13 +596,14 @@ function cplAc1Layout(p) {
   return {W: 80, H, ports: [port('e', 'a', 80, 30), port('e', 'an', 80, H - 30), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
 }
 const CPL_AC1_PARAMS = {
-  pqmode: CPL_AC3_PARAMS.pqmode, pdir: CPL_AC3_PARAMS.pdir, qdir: CPL_AC3_PARAMS.qdir, extP: CPL_AC3_PARAMS.extP, P: {...CPL_AC3_PARAMS.P, ...num('1000', 'W'), since: true},
-  extQ: CPL_AC3_PARAMS.extQ, Q: {...CPL_AC3_PARAMS.Q, ...num('500', 'var'), since: true}, extFP: CPL_AC3_PARAMS.extFP, FP: CPL_AC3_PARAMS.FP,
+  pqmode: CPL_AC3_PARAMS.pqmode, pdir: CPL_AC3_PARAMS.pdir, qdir: CPL_AC3_PARAMS.qdir, extP: {...CPL_AC3_PARAMS.extP, when: {pqmode: ['pq', 'pf', 'ponly']}}, P: {...CPL_AC3_PARAMS.P, ...num('1000', 'W'), since: true},
+  extQ: {...CPL_AC3_PARAMS.extQ, when: {pqmode: ['pq', 'qonly']}}, Q: {...CPL_AC3_PARAMS.Q, ...num('500', 'var'), since: true}, extFP: {...CPL_AC3_PARAMS.extFP, when: {pqmode: ['pf']}}, FP: CPL_AC3_PARAMS.FP,
   Imax: {...num('10', 'A'), since: true}, Slim: CPL_AC3_PARAMS.Slim, Vmin: {...num('10', 'V'), since: true}, priority: CPL_AC3_PARAMS.priority,
   ampsrc: {type: 'enum', options: ['internal', 'ext', 'nominal'], default: 'internal', since: true},
   Vnom: {...num('311', 'V'), since: true, when: {ampsrc: ['nominal']}},
   extF: {type: 'boolean', default: false, since: true, when: {ampsrc: ['internal']}},
   f: {...num('60', 'Hz'), since: true, when: {ampsrc: ['internal']}},
+  ...ZIP_PARAMS,
 };
 {
   const defaults = Object.fromEntries(Object.entries(CPL_AC1_PARAMS).map(([k, v]) => [k, v.default])), first = cplAc1Layout(defaults);
@@ -1312,13 +1372,25 @@ export function integratorHint(name, raw, params) {
  */
 const PIVOT_GRID = 10;
 export const pivotOfBox = (W, H) => ({x: Math.floor(W / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID, y: Math.floor(H / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID});
+/**
+ * Valores em pu ou % nos campos de `PU_FIELD_PARAMS` (R, L e C dos elementos e a impedância da falta; docs/SEP-BASES.md, B5): só dentro de uma Região SEP. O editor recusa a digitação fora dela; se a base da zona é válida quem confere é a regra
+ * registrada por `fastsim/pu-guard.js` (precisa compilar a rede, o que este módulo não importa). Mover para fora ou apagar a região é sinalizado na hora (`puIssues`) e a simulação para.
+ */
+let puGuardRule = null;
+export const setPuFieldGuard = (fn) => { puGuardRule = typeof fn === 'function' ? fn : null; };
+const puLang = () => globalThis.document?.documentElement?.lang || 'pt-BR';
+function puGuard(state, comp, name, value) {
+  if (!PU_FIELD_PARAMS[comp.type]?.includes(name) || typeof value !== 'string' || !parsePuField(value)) return null;
+  if (!regionOfMember(state.components, comp.id)) return regionMessage({code: 'pu-field-no-region', ref: `${comp.id}.${name}`, component: comp.id}, puLang());
+  return puGuardRule ? puGuardRule(state, comp, name, value, puLang()) : null;
+}
 function descriptor(type, s) {
   if (s.fitDisplay) return {...descriptorWithoutFit(type, s), fitDisplay: s.fitDisplay, ...(s.displayMaxWidth ? {displayMaxWidth: s.displayMaxWidth} : {})};
   return descriptorWithoutFit(type, s);
 }
 function descriptorWithoutFit(type, s) {
   return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
-    ...(s.check ? {check: s.check} : {}), ...(s.portCarry ? {portCarry: s.portCarry} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
+    ...(s.check ? {check: s.check} : {}), ...(PU_FIELD_PARAMS[type] ? {guardParam: puGuard} : {}), ...(s.portCarry ? {portCarry: s.portCarry} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(s.tie ? {tie: true} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
  * Join/split (mux/demux) detect their lines from the wiring, line by line. A member pin without a wire takes the kind of the port it is connected to (physical port -> that line

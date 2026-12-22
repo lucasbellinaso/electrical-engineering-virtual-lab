@@ -1,11 +1,13 @@
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
-import { lectureAcceptsText } from '../../assets/js/lecture/document.js';
+import { createLectureMath } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { parseLectureHtml } from '../../assets/js/lecture/html.js';
-import { blankLecture, createLectureEditor, lectureNodeAt, lectureTextPaths, nextLectureId } from '../../assets/js/lecture/editor-state.js';
+import { blankLecture, createLectureEditor, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { createLectureCanvas, makeElement, paintTheme } from './canvas.js';
 import { createThemePanel } from './theme-panel.js';
+import { createTextPanel } from './text-panel.js';
+import { prepareOfflineMath } from './offline-math.js';
 import { messages } from './messages.js';
 
 const get = id => document.getElementById(id);
@@ -30,9 +32,12 @@ const currentSlide = () => lesson.slides.find(slide => slide.id === slideId);
 const changeSlide = (draft, id = slideId) => draft.slides.find(slide => slide.id === id);
 const changeObject = (draft, id = objectId) => changeSlide(draft).objects.find(object => object.id === id);
 
+prepareOfflineMath(document);
+const math = createLectureMath(document);
+const textPanel = createTextPanel({ label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive });
 const canvas = createLectureCanvas({
   workspace: get('workspace'), frame: get('sheet-frame'), sheet: get('sheet'),
-  blocks: get('blocks'), title: get('current-title'), label,
+  blocks: get('blocks'), title: get('current-title'), label, math,
   onSelect(id, cell) {
     themes.show(false);
     editor.endGroup();
@@ -152,31 +157,6 @@ function bindLive(element, group, operation) {
   element.addEventListener('blur', () => editor.endGroup());
 }
 
-function textInspector(panel, object) {
-  const isTable = object.content.tag === 'table';
-  if (isTable && cellPath === null) {
-    panel.append(makeElement('p', 'hint', label('table-hint')));
-    return;
-  }
-  const path = cellPath ?? [];
-  const content = lectureNodeAt(object.content, path);
-  const leaves = lectureTextPaths(content, path);
-  const inputs = leaves.length ? leaves : lectureAcceptsText(content.tag) ? [{ path, value: '', empty: true }] : [];
-  inputs.forEach(({ path: leaf, value, empty }, index) => {
-    const name = label(isTable ? 'cell' : 'text');
-    const key = `text-${index + 1}`;
-    const { field, element } = labeledInput(inputs.length > 1 ? `${name} ${index + 1}` : name,
-      value, { key, rows: value.length > 75 || value.includes('\n') ? 3 : 2 });
-    if (isTable) element.dataset.cellInput = '';
-    bindLive(element, `${object.id}:${leaf.join('.')}`, (draft, next) => {
-      const top = changeObject(draft, object.id).content;
-      if (empty) lectureNodeAt(top, leaf).children = [next];
-      else lectureNodeAt(top, leaf.slice(0, -1)).children[leaf.at(-1)] = next;
-    });
-    panel.append(field);
-  });
-}
-
 function inspector() {
   get('lesson-title').value = lesson.title;
   get('slide-title').value = currentSlide().title;
@@ -192,7 +172,7 @@ function inspector() {
     const { field, element } = labeledInput(label('alt'), object.content.attrs.alt, { key: 'alt' });
     bindLive(element, `${object.id}:alt`, (draft, value) => { changeObject(draft).content.attrs.alt = value; });
     panel.append(field);
-  } else textInspector(panel, object);
+  } else textPanel(panel, object, cellPath, (draft, id) => changeObject(draft, id));
 
   panel.append(makeElement('h3', '', label('position')));
   const grid = makeElement('div', 'dimensions');
@@ -293,7 +273,9 @@ async function save() {
   busy = true;
   status();
   try {
-    const html = buildLecturePage(editor.model);
+    const { model } = editor;
+    const equations = await math.all(model);
+    const html = buildLecturePage(model, { equations });
     if (fileHandle) {
       const stream = await fileHandle.createWritable();
       try { await stream.write(html); await stream.close(); }
@@ -303,7 +285,8 @@ async function save() {
     }
     if (version === loadVersion) {
       editor.markSaved(revision);
-      say(fileHandle ? 'saved' : 'download');
+      const complete = equations.every(({ svg }) => svg);
+      say(complete ? fileHandle ? 'saved' : 'download' : 'math-missing', !complete);
     }
   } catch (error) {
     if (version === loadVersion) say('error-save', error);
@@ -423,6 +406,12 @@ get('delete-slide').addEventListener('click', () => {
   }
 });
 get('add-text').addEventListener('click', () => addObject('texto', { tag: 'p', attrs: {}, children: [label('added-text')] }));
+get('add-equation').addEventListener('click', () => addObject('equacao', { tag: 'p', attrs: {}, children: [
+  { tag: 'code', attrs: { 'data-math': 'display' }, children: ['v(t) = V_0\\, e^{-t/\\tau}'] },
+] }));
+get('add-code').addEventListener('click', () => addObject('codigo', { tag: 'pre', attrs: {}, children: [
+  { tag: 'code', attrs: {}, children: [label('added-code')] },
+] }));
 get('add-image').addEventListener('click', () => get('image-file').click());
 get('image-file').addEventListener('change', event => {
   const [file] = event.target.files;

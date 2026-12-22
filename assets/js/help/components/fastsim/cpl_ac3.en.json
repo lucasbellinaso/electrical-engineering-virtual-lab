@@ -148,6 +148,62 @@
       "f": {
         "text": "Nominal grid frequency in Hz (default 60). In this version of the three-phase component it does not change the current; it is kept for consistency with the single-phase component (amplitude estimator) and with the step warnings.",
         "example": "60"
+      },
+      "loadModel": {
+        "text": "Load model: `constant-power` (default) or `zip` (constant impedance, current and power composition of the voltage: $P=P_0(z_p v^2+i_p v+p_p)$, $Q=Q_0(z_q v^2+i_q v+p_q)$, $v=V/V_0$).",
+        "example": "constant-power"
+      },
+      "V0": {
+        "text": "Reference voltage $V_0$ of the ZIP model, in volts of **phase peak**: at $v=1$ the load takes $P_0$ and $Q_0$.",
+        "example": "311"
+      },
+      "zp": {
+        "text": "**Constant-impedance** fraction of the active power ($v^2$), 0 to 1; `zp + ip` $\\le 1$ and the rest is constant power.",
+        "example": "0.3"
+      },
+      "ip": {
+        "text": "**Constant-current** fraction of the active power ($v$), 0 to 1.",
+        "example": "0.4"
+      },
+      "zq": {
+        "text": "Constant-impedance fraction of the reactive power ($v^2$), independent of the active one.",
+        "example": "0.5"
+      },
+      "iq": {
+        "text": "Constant-current fraction of the reactive power ($v$).",
+        "example": "0"
+      },
+      "conn": {
+        "text": "Three-phase load connection: `delta` (three delta-connected current sources, no neutral, default) or `Y` (three single-phase loads between each phase and pin `n`, the neutral; no external P, Q or FP controls).",
+        "example": "Y"
+      },
+      "perphase": {
+        "text": "In `Y`: gives each phase its own $P$ and $Q$ (unbalanced loads). Off, the total $P$ and $Q$ are split by 3.",
+        "example": "false"
+      },
+      "Pa": {
+        "text": "Active power of phase a (W, magnitude), with `Y` and per-phase.",
+        "example": "1000"
+      },
+      "Qa": {
+        "text": "Reactive power of phase a (var, magnitude; direction from `qdir`), with `Y` and per-phase.",
+        "example": "300"
+      },
+      "Pb": {
+        "text": "Active power of phase b (W, magnitude), with `Y` and per-phase.",
+        "example": "1000"
+      },
+      "Qb": {
+        "text": "Reactive power of phase b (var, magnitude; direction from `qdir`), with `Y` and per-phase.",
+        "example": "300"
+      },
+      "Pc": {
+        "text": "Active power of phase c (W, magnitude), with `Y` and per-phase.",
+        "example": "1000"
+      },
+      "Qc": {
+        "text": "Reactive power of phase c (var, magnitude; direction from `qdir`), with `Y` and per-phase.",
+        "example": "300"
       }
     },
     "notes": [

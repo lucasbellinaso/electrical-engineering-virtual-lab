@@ -305,3 +305,11 @@ test('simulação com f externa de 250 Hz e dt = 2 ms: o componente emite o avis
   assert.ok(logs.some((m) => /não resolve a frequência externa de 250 Hz/.test(m)), `aviso emitido: ${logs.join(' | ')}`);
   assert.ok(Math.max(...r.signals.AM.map(Math.abs)) <= 10 * 1.0001, 'Imax respeitada');
 });
+
+test('ZIP na rede (Etapa Z1): P e Q medidos seguem P0·(zp·v² + ip·v + pp) na tensão medida; Z puro e P constante nos extremos', async () => {
+  const cfg = { pdir: 'load', qdir: 'ind', pqmode: 'pq', P: 1000, Q: 500, Imax: 50, Vmin: 10 }, f = (z, i, v) => z * v * v + i * v + 1 - z - i;
+  for (const [Vpk, zp, ip, zq, iq] of [[179.6, 0.3, 0.4, 0.5, 0], [140, 0.3, 0.4, 0.5, 0], [140, 1, 0, 1, 0], [140, 0, 1, 0, 1], [140, 0, 0, 0, 0]]) {
+    const m = tail((await sim(circuit({ ...cfg, loadModel: 'zip', V0: 311, zp, ip, zq, iq }, { Vpk }))).signals), v = m.Vpk / 311;
+    near(m.P, 1000 * f(zp, ip, v), 0.03 * 1000, `P Vpk=${Vpk} (${zp},${ip})`); near(m.Q, 500 * f(zq, iq, v), 0.03 * 500, `Q Vpk=${Vpk} (${zq},${iq})`);
+  }
+});

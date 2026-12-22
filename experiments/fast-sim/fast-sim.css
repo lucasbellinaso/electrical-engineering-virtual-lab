@@ -53,6 +53,8 @@
 /* run status, progress (the Warnings / Output panel is shared: assets/css/editor-shell.css, assets/js/ui/console-panel.js) */
 .fs-progress{width:110px;height:10px;align-self:center}
 .fs-run-status{min-height:1.4em;margin:0}
+.fs-pu-issues{margin:.25em 0;padding:.35em .6em;border:1px solid var(--bad,#b3261e);border-left-width:4px;border-radius:4px;color:var(--bad,#b3261e);background:transparent;font-weight:600}
+.fs-pu-issues[hidden]{display:none}
 /* narrow screens (<= 900 px): the circuit editor's phone layout (bottom tab bar Diagram / Palette / Model / Results, ⋯ menu; circuit-editor.css + mobile.js) */
 @media(max-width:900px){
   .fs .ce-menu-pop .ce-btn[hidden]{display:none}
@@ -200,3 +202,13 @@
 .fs .canvas-settings-pop .ce-prefs>label,.fs .fs-font-field{display:flex;flex-direction:column;align-items:stretch;gap:6px;font-size:12px;font-weight:600}
 .fs .canvas-settings-pop .ce-prefs>label+label,.fs .fs-font-field{border-top:1px solid var(--line);padding-top:10px}
 .fs .fs-font-field .s-size-trigger{align-self:flex-start;width:44px}
+
+/* Abrir de link (ui/open-link-dialog.js) */
+.fs-link-win { inset:0; margin:auto; width:min(560px, calc(100vw - 24px)); height:fit-content; }
+.fs-link-form { display:flex; flex-direction:column; gap:8px; padding:14px 16px; }
+.fs-link-form input { width:100%; min-height:40px; padding:6px 10px; font:inherit; }
+.fs-link-form p { margin:0; overflow-wrap:anywhere; }
+.fs-link-form [role=status]:empty { display:none; }
+.fs-link-actions { display:flex; gap:8px; justify-content:flex-end; }
+.fs-link-form .is-error { color:#b3261e; font-weight:600; }
+[data-theme="dark"] .fs-link-form .is-error { color:#ffb4ab; }

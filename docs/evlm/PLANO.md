@@ -32,7 +32,7 @@ Chromium. Nenhuma faz merge sozinha.
 | 14 | Bibliotecas locais e pacote único | `library('caminho.evlm')`; "Salvar como pacote único" embute tudo com hash. | Mudança na biblioteca vale para todas as instâncias; pacote abre sem a pasta. |
 | 15 | Arquivos por link | `library(...)` e `files` com `remote(...)`; `https://`, `github:` e Google Drive (confirmar a leitura por outro site); cópia offline; `sha256=`; commit registrado; pergunta antes de site novo. | Downloads simulados: hash igual e diferente, site novo, offline, link do Drive convertido. |
 | 16 | Aviso de versão nova | Commit novo num `@main`: Atualizar, Manter, Ver mudanças, Comparar versões (duas simulações na aba Comparar, com os checks). | Commit novo e mesmo commit; limite da API; Comparar gera duas execuções rotuladas. |
-| 17 | Abrir por link | FastSim > Abrir > Abrir de link e `?model=<link>`; Salvar grava um arquivo local. | Abertura pelo parâmetro; Salvar não toca a origem. |
+| 17 | Abrir por link (**feito**, sem a forma `github:`; [FAST-SIM.md](../FAST-SIM.md), «Abrir por link») | FastSim > Abrir > Abrir de link e `?model=<link>`; Salvar grava um arquivo local. | Abertura pelo parâmetro; Salvar não toca a origem. |
 | 18 | Repositório privado do GitHub | `auth='github'`: cadeado ao abrir, janela do token ao simular, token só no navegador; Configurações > Tokens do GitHub. | Sem token, token válido, 401/404, apagar; o token nunca vai para o `.evlm`. |
 | 19 | Código C e caixa-preta | `c_function(fn=, file=)` com `.c`/`.h` (locais ou por link), `blackbox(file='x.wasm')`. | Compilação e simulação; `#include` resolvido por cerca e por `files`. |
 

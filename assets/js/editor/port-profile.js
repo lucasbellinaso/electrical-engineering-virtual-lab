@@ -36,6 +36,13 @@ const shuntProfile = (params = {}) => (String(params.role) === 'series'
 for (const t of ['capacitor3ph', 'inductor3ph', 'resistor3ph']) PROFILES[t] = {uni: shuntProfile};
 // rede equivalente (Etapa C5): terminais a, b, c e o neutro/terra de referência n; no perfil `uni`, a porta `S` e o pino elétrico `Sn`.
 PROFILES.equivalent_grid = {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'n')}]};
+// falta (Etapa C5): mesmos terminais da rede equivalente (a, b, c e a terra de referência n); no perfil `uni`, a porta `F` e o pino `Fn`.
+PROFILES.fault = {uni: () => [{group: 'F', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Fn', 'n')}]};
+// linha (Etapa C5): emissor a, b, c e receptor a2, b2, c2; no perfil `uni`, as portas `P` e `Q` (como no banco em série). O pino `g` (retorno das capacitâncias, só no modelo π) é o `G`.
+PROFILES.line = {uni: (params = {}) => [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: params.lineModel === 'series' ? null : neutralOf('G', 'g')}, {group: 'Q', set: 'ABC', pins: ['a2', 'b2', 'c2'], neutral: null}]};
+
+// chave NA / NF: com três polos, as portas `P` (p, p2, p3) e `Q` (n, n2, n3); com quatro, o polo de neutro fica nos pinos `Pn` (p4) e `Qn` (n4). Com um ou dois polos não há perfil: os pinos são os convencionais.
+for (const t of ['switch', 'switch_nc']) PROFILES[t] = {uni: (params = {}) => (Number(params.poles ?? 1) < 3 ? [] : [['P', 'p'], ['Q', 'n']].map(([group, x]) => ({group, set: 'ABC', pins: [x, `${x}2`, `${x}3`], neutral: String(params.poles) === '4' ? neutralOf(`${group}n`, `${x}4`) : null})))};
 
 /** O tipo tem perfil unifilar? */
 export const hasUniProfile = (type) => Boolean(PROFILES[type]?.uni);
@@ -47,6 +54,27 @@ export const uniSides = (type, params) => PROFILES[type]?.uni?.(params ?? {}) ??
 export function groupsOf(type, params) {
   if (viewOf(params) !== 'uni') return [];
   return PROFILES[type]?.uni?.(params ?? {}) ?? [];
+}
+
+/**
+ * Pinos físicos de um componente do perfil `uni` escrito por nomes de rede (EVLM, Etapa U5): a porta de grupo `S=bus` vira um pino por condutor, `a=bus.A, b=bus.B, c=bus.C` (a rede
+ * do condutor A de `bus` chama-se `bus.A`, a mesma que um pino convencional escreve como `bus.A`), e a porta de neutro vira o(s) seu(s) pino(s) físico(s). `ports` = {pino: rede};
+ * devolve {ports, params}: as portas físicas (sem `view`, que só escolhe os pinos) e os parâmetros sem `view`. Sem perfil ativo devolve os mesmos pinos.
+ */
+export function expandGroupPins(type, params, ports) {
+  const {view, ...rest} = params ?? {};
+  void view;
+  const sides = groupsOf(type, params);
+  if (!sides.length) return {ports: {...ports}, params: rest};
+  const out = {...ports};
+  for (const s of sides) {
+    if (s.neutral && out[s.neutral.id] !== undefined) { for (const pin of s.neutral.pins) out[pin] = out[s.neutral.id]; delete out[s.neutral.id]; }
+    const net = out[s.group];
+    if (net === undefined) continue;
+    delete out[s.group];
+    [...s.set].forEach((cond, i) => { out[s.pins[i]] = `${net}.${cond}`; });
+  }
+  return {ports: out, params: rest};
 }
 
 /** Domínio da porta agrupada de um lado: 'b.e#ABC'. */

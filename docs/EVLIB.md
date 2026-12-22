@@ -101,7 +101,7 @@ end
 | `assets/js/component-library/format.js` | ler, conferir, alterar e escrever o `.evlib`; versões; *hash* |
 | `assets/js/component-library/store.js` | IndexedDB, com alternativa em memória e aviso entre abas |
 | `assets/js/component-library/catalog.js` | as bibliotecas instaladas: criar, editar, instalar, mostrar, excluir |
-| `assets/js/component-library/link.js` | os links aceitos e o download, com limites |
+| `assets/js/component-library/link.js` | o download de um `.evlib` por link, sobre `assets/js/remote-file.js` (links aceitos e limites, comum aos modelos `.evlm`) |
 | `assets/js/ui/component-library-panel.js` | as janelas; recebe do aplicativo os textos e quem confere um componente |
 | `assets/js/fastsim/component-library.js` | submodelo → bloco da biblioteca, e bloco → submodelos do circuito |
 | `assets/js/circuits/component-library.js` | subcircuito ou circuito Spice → bloco da biblioteca, e bloco → parâmetros do `spice_subckt` |

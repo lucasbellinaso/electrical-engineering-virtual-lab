@@ -547,6 +547,7 @@ SEP1 = sep_region(V_base=230e3, S_base=100e6, phases=three, anchor='G.p', bases=
 - A razão nominal de um `transformer3ph` vem de `n1..n3` e `conn1..conn3` (a tensão de linha é proporcional a `n·√3` para `Y` e a `n` para `D`); uma ligação ou espira inválida deixa as zonas do transformador separadas (W208).
 - Diagnósticos: **E122** (pino inexistente ou na referência, `anchor` sem `V_base`, bases incompatíveis na zona, laço de razões inconsistente, zona sem base) e **W208** (relação residual entre a base manual e a nominal; razão do transformador indeterminada). Valores ou pinos mal formados são E121. O W207 das portas fasoriais legadas continua como está.
 - `conversions=['R1.R=0.05pu@100e6/13800']`: origem de parâmetros de membros dados em pu ou % (ver [SEP-BASES.md](../SEP-BASES.md), Etapa B4); só documenta e confere, o parâmetro do componente segue em SI.
+- `R='0.05pu'`, `L='8%'`, `C='2pu'` (membros de uma região com base): valor em pu ou % escrito direto no campo do resistor, indutor e capacitor; a conversão para SI usa a base da zona e acontece só na rede que o motor recebe (ver [SEP-BASES.md](../SEP-BASES.md), Etapa B5). Entre aspas, como toda expressão.
 
 ### Texto e editor
 O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.
