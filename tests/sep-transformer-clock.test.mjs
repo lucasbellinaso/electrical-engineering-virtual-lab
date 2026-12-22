@@ -87,6 +87,22 @@ test('dados de placa: relação, impedâncias de base e correntes nominais (conf
   for (const bad of [{Snom: 0}, {Vn1: -1}, {conn1: 'Z'}, {split: 2}, {zpu: 0}]) { const q = deriveNameplate({Snom: 1e6, Vn1: 1, Vn2: 1, zpu: 0.05, ...bad}); assert.equal(q.ok, false); }
 });
 
+test('dados de placa: valores não finitos são recusados com o campo certo (Infinity, 1e309, NaN, texto), inclusive i0pu, p0pu e xr', () => {
+  const base = {Snom: 1e6, Vn1: 13800, Vn2: 380, zpu: 0.05};
+  for (const [field, value] of [['f', Infinity], ['Vn1', Infinity], ['Vn2', '1e309'], ['Snom', NaN], ['zpu', Infinity], ['i0pu', Infinity], ['i0pu', '1e309'], ['p0pu', NaN], ['p0pu', -1], ['xr', Infinity], ['split', Infinity], ['f', 'abc'], ['Snom', true]]) {
+    const r = deriveNameplate({...base, [field]: value});
+    assert.deepEqual([r.ok, r.field], [false, field], `${field}=${String(value)}`);
+  }
+  // finitos que estouram na conversão não passam com ok:true
+  const o = deriveNameplate({...base, Vn1: 1e300, Vn2: 1e300, Snom: 1e-300});
+  assert.equal(o.ok, false);
+  assert.equal(o.code, 'nameplate-overflow');
+  // um caso normal continua válido, e todos os parâmetros derivados são finitos
+  const ok = deriveNameplate({...base, i0pu: 0.01, p0pu: 0.002});
+  assert.equal(ok.ok, true);
+  assert.ok(Object.values(ok.params).every(Number.isFinite));
+});
+
 test('dados de placa na simulação: tensão a vazio na relação nominal (±1%)', async () => {
   const pl = deriveNameplate({Snom: 1e6, Vn1: 13800, Vn2: 400, conn1: 'D', conn2: 'Y', zpu: 0.06, xr: 10, i0pu: 0.01});
   const prm = {...Object.fromEntries(Object.entries(pl.params).map(([k, v]) => [k, String(v)]))};
