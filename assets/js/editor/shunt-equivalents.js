@@ -27,8 +27,11 @@ export function capacitanceFromQ({Qn, VL, fn, connection = 'Y', Rs = 0}) {
   need('Qn', Qn); need('Rs', Rs, {allowZero: true});
   const w = omega(fn), Ve = elementVoltage(connection, VL), Qe = Qn / 3;
   if (Rs === 0) return Qe / (w * Ve * Ve);
-  const disc = Ve ** 4 - 4 * Qe * Qe * Rs * Rs;
-  if (disc < 0) throw new ShuntError('shunt-rs-too-large', `Não existe C: Rs = ${Rs} Ω é grande demais para ${Qn} var em ${VL} V (exige Ve² ≥ 2·Qe·Rs).`, {Rs, Qn, VL});
+  // discriminante Ve⁴ − 4 Qe² Rs² = (Ve² − 2 Qe Rs)(Ve² + 2 Qe Rs): fatorado, não perde precisão perto do limite físico Ve² = 2 Qe Rs (onde X = Rs). Um resíduo de
+  // arredondamento (relativo ≤ 1e-12) na fronteira vale zero; acima disso o caso é inviável.
+  const tol = 1e-12 * Ve * Ve, raw = Ve * Ve - 2 * Qe * Rs, gap = Math.abs(raw) <= tol ? 0 : raw;
+  if (gap < -tol) throw new ShuntError('shunt-rs-too-large', `Não existe C: Rs = ${Rs} Ω é grande demais para ${Qn} var em ${VL} V (exige Ve² ≥ 2·Qe·Rs).`, {Rs, Qn, VL});
+  const disc = gap * (Ve * Ve + 2 * Qe * Rs);
   const X = (Ve * Ve + Math.sqrt(disc)) / (2 * Qe);
   return 1 / (w * X);
 }
@@ -79,9 +82,9 @@ export const powerFromPu = (pu, Sb) => need('pu', pu, {allowZero: true}) * need(
  */
 export function convertConnection({kind, value, from, to}) {
   need('value', value); conn(from); conn(to);
+  if (kind !== 'C' && kind !== 'L' && kind !== 'R') throw new ShuntError('shunt-invalid-kind', `kind deve ser C, L ou R (valor: ${kind}).`, {value: kind});   // antes do retorno antecipado: Y → Yg também recusa
   const wye = (c) => c !== 'D';
   if (wye(from) === wye(to)) return value;
-  if (kind !== 'C' && kind !== 'L' && kind !== 'R') throw new ShuntError('shunt-invalid-kind', `kind deve ser C, L ou R (valor: ${kind}).`, {value: kind});
   const toDelta = wye(from), factor = kind === 'C' ? 1 / 3 : 3;   // C_Δ = C_Y/3; L_Δ = 3 L_Y; R_Δ = 3 R_Y
   return toDelta ? value * factor : value / factor;
 }

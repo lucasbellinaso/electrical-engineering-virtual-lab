@@ -39,6 +39,7 @@ test('existência: Rs grande demais não tem C (erro com código) e entradas inv
   assert.throws(() => S.capacitanceFromQ({...A, Rs: -1}), (e) => e.details.name === 'Rs');
   assert.throws(() => S.capacitanceFromQ({...A, connection: 'Z'}), (e) => e.code === 'shunt-invalid-connection');
   assert.throws(() => S.convertConnection({kind: 'X', value: 1, from: 'Y', to: 'D'}), (e) => e.code === 'shunt-invalid-kind');
+  assert.throws(() => S.convertConnection({kind: 'X', value: 1, from: 'Y', to: 'Yg'}), (e) => e.code === 'shunt-invalid-kind', 'Y → Yg também valida o tipo');
 });
 
 // ---- conferência independente por fasores complexos ----
@@ -78,4 +79,27 @@ test('Y isolado e Δ (C_Y = 3 C_Δ) dão as MESMAS correntes de linha com tensõ
   near(lD, S.inductanceFromQ({...A, connection: 'D'}), 1e-12); near(S.convertConnection({kind: 'L', value: lD, from: 'D', to: 'Yg'}), lY, 1e-12);
   const jY = lineCurrents(admL(lY, w), 'Y', v), jD = lineCurrents(admL(lD, w), 'D', v);
   for (let k = 0; k < 3; k++) { near(jY[k].re, jD[k].re, 1e-9); near(jY[k].im, jD[k].im, 1e-9); }
+});
+
+test('fronteira física do Rs (revisão da #630): em VL² = 2·Qn·Rs (Y) e 3·VL² = 2·Qn·Rs (Δ) a solução existe com X = Rs; logo abaixo vale, logo acima não', () => {
+  const w = 2 * Math.PI * 60;
+  const exact = S.capacitanceFromQ({Qn: 72200, VL: 380, fn: 60, Rs: 1});                        // Y: VL² = 144400 = 2·72200·1
+  near(exact, 1 / w, 1e-12, 'X = Rs = 1 Ω');
+  near(S.reactiveFromCapacitance({C: exact, VL: 380, fn: 60, Rs: 1}), 72200, 1e-12, 'a função inversa devolve Qn');
+  const exactD = S.capacitanceFromQ({Qn: 216600, VL: 380, fn: 60, Rs: 1, connection: 'D'});     // Δ: 3·VL² = 433200 = 2·216600·1
+  near(exactD, 1 / w, 1e-12);
+  near(S.reactiveFromCapacitance({C: exactD, VL: 380, fn: 60, Rs: 1, connection: 'D'}), 216600, 1e-12);
+  // logo abaixo do limite (Qn menor): existe, X ligeiramente maior que Rs, e volta a Qn
+  for (const [Qn, connection] of [[72200 * (1 - 1e-6), 'Y'], [216600 * (1 - 1e-6), 'D']]) {
+    const C = S.capacitanceFromQ({Qn, VL: 380, fn: 60, Rs: 1, connection});
+    assert.ok(1 / (w * C) > 1, 'X > Rs');
+    near(S.reactiveFromCapacitance({C, VL: 380, fn: 60, Rs: 1, connection}), Qn, 1e-9);
+  }
+  // logo acima (fora da tolerância de arredondamento): inviável, com código
+  for (const [Qn, connection] of [[72200 * (1 + 1e-6), 'Y'], [216600 * (1 + 1e-6), 'D']]) assert.throws(() => S.capacitanceFromQ({Qn, VL: 380, fn: 60, Rs: 1, connection}), (e) => e.code === 'shunt-rs-too-large', connection);
+  // vários pontos da fronteira, com arredondamento qualquer: a identidade Ve² = 2·Qe·Rs não depende de a expressão cair em −4,8e-7
+  for (const VL of [380, 13800, 230e3, 1e3 / 3]) for (const Rs of [0.1, 1, 7.3]) {
+    const Qn = VL * VL / (2 * Rs);
+    near(S.capacitanceFromQ({Qn, VL, fn: 60, Rs}), 1 / (w * Rs), 1e-9, `VL=${VL} Rs=${Rs}`);
+  }
 });
