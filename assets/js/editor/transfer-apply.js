@@ -19,7 +19,7 @@ const endAt = (w, id, pin) => (w.from.componentId === id && w.from.portId === pi
  * @returns {{applied:boolean, plan:object}} `applied=false` quando cancelado
  */
 export function applyTransfer({doc, stack, registry}, ids, destino, {choices = {}, extra = null} = {}) {
-  let plan = planTransfer(doc.state, ids, destino);
+  let plan = planTransfer(doc.state, ids, destino, {registry});
   if (plan.blocked.length) throw new EditorError('transfer-blocked', `Transferência recusada: ${plan.blocked.join(', ')}`, plan);
   const pending = (p) => p.decisions.filter((d) => !choices[`${d.id}.${d.group}`] || !d.options.includes(choices[`${d.id}.${d.group}`]));
   if (pending(plan).length) throw new EditorError('transfer-undecided', `Decisão pendente: ${pending(plan).map((d) => `${d.id}.${d.group}`).join(', ')}`, {decisions: pending(plan)});
@@ -28,7 +28,7 @@ export function applyTransfer({doc, stack, registry}, ids, destino, {choices = {
   // em vez de uma fusão para uma porta agrupada que não vai existir. Decisões novas que surgirem ainda precisam de resposta.
   const keep = new Set(plan.decisions.filter((d) => choices[`${d.id}.${d.group}`] === 'keep-conventional').map((d) => d.id));
   if (keep.size) {
-    plan = planTransfer(doc.state, ids, destino, {keep});
+    plan = planTransfer(doc.state, ids, destino, {keep, registry});
     if (pending(plan).length) throw new EditorError('transfer-undecided', `Decisão pendente: ${pending(plan).map((d) => `${d.id}.${d.group}`).join(', ')}`, {decisions: pending(plan)});
     if (plan.decisions.some((d) => choices[`${d.id}.${d.group}`] === 'cancel')) return {applied: false, plan};
   }
