@@ -134,5 +134,6 @@ export async function exportCanvas(view, {format = 'svg', selection = false, nam
   document.body.append(a); a.click(); a.remove();
   if (dimensions?.clipped) onClipped();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+  document.dispatchEvent(new CustomEvent('eevl-export'));   // a citation reminder, once per visit (cite-button.js)
   return true;
 }
