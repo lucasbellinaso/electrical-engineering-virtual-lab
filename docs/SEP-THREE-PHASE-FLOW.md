@@ -30,6 +30,7 @@ Retorno `{converged, reason, iterations, history, residual, warnings, representa
 - `buses`: tensão, injeção e potência na representação da rede, e `unbalance` = |V2|/|V1|.
 - `branches`: correntes, potências nos terminais e perdas.
 - `loads`: por fase, `voltage`, `current`, `power` (pu da base trifásica), `lineCurrent`, e em Y `neutralVoltage` e `neutralCurrent`. Sempre em ABC.
+- Ramo sem tensão (por exemplo Va = Vb numa carga Δ): a parcela de impedância constante tem corrente zero; com parcela de corrente ou de potência constante, a corrente não é definida, e o fluxo devolve `converged:false` com a carga e o ramo em `reason`.
 - `warnings`: `LOW_VOLTAGE` com a menor tensão de fase abaixo de 0,8 pu. Uma solução não convergente é devolvida com `converged:false` e não deve ser usada.
 
 ## Equações
