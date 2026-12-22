@@ -364,8 +364,13 @@ export const SEP_NEUTRAL = Object.freeze({
     'thyristor', 'dc_machine', 'pv_generator', 'pv_generatorc', 'cpl_ac3_core', 'cpl_ac1_core', 'capacitor3ph', 'inductor3ph', 'resistor3ph'],
 });
 const NEUTRAL_TYPES = new Set(Object.values(SEP_NEUTRAL).flat());
-/** Dispositivos de chaveamento da eletrônica de potência: ficam fora das análises fasoriais e de regime (fluxo de potência, regime permanente, curto-circuito, dinâmica RMS); só a região EMT (`transient`) os admite. */
-export const SEP_TRANSIENT_ONLY = Object.freeze(['diode', 'igbt', 'mosfet', 'thyristor', 'diode_curve']);
+/**
+ * Componentes de circuito que NÃO são de SEP: dispositivos de chaveamento da eletrônica de potência, fontes controladas, amp-op, transformador monofásico e bobinas acopladas,
+ * fontes CC, elementos não lineares, máquina CC e o controle de chaveamento (PWM, portadora, tempo morto). Ficam fora das análises fasoriais e de regime (fluxo de potência, regime permanente, curto-circuito, dinâmica RMS), em cinza com o motivo;
+ * só a região EMT (`transient`) os admite. O que é de SEP (itens do catálogo, bancos trifásicos, fontes e correntes CA) continua habilitado.
+ */
+export const SEP_TRANSIENT_ONLY = Object.freeze(['diode', 'igbt', 'mosfet', 'thyristor', 'diode_curve', 'vcontrolled', 'icontrolled', 'opamp', 'transformer', 'transformer3', 'transformer4', 'transformer5', 'transformer6',
+  'vdc', 'idc', 'nl_resistor', 'sat_inductor', 'nl_capacitor', 'cinductor', 'dc_machine', 'pwm', 'carrier', 'deadtime']);
 /** Como um tipo é tratado pela região: `catalog` (em `SEP_COMPAT`), `neutral` (em `SEP_NEUTRAL`) ou `unclassified` (componente novo, de biblioteca ou personalizado: não verificado). */
 export function classifyType(type, catalog = SEP_CATALOG) {
   if (catalogItemForType(type, catalog)) return 'catalog';
