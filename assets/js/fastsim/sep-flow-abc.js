@@ -106,7 +106,7 @@ function buildCircuit(net, region, { faults = false }, scales, records = []) {
     } else if (e.kind === 'transformer') {
       const ideal = String(p.level ?? 'equivalent') === 'ideal', nw = ends.length, pins = [['A', 'B', 'C'], ABC, ['t1', 't2', 't3']], neutral = ['N', 'n', 'tn'];
       const ports = {};
-      for (let k = 0; k < nw; k++) { pins[k].forEach((pin, j) => { ports[pin] = phases[k][j]; }); if (String(p[`conn${k + 1}`] ?? 'Y') !== 'D') ports[neutral[k]] = named(node(neutral[k], `${x.id}.${neutral[k]}`, ends[k].Vnom)); }
+      for (let k = 0; k < nw; k++) { pins[k].forEach((pin, j) => { ports[pin] = phases[k][j]; }); if (String(p[`conn${k + 1}`] ?? 'Y') !== 'D' && String(p[`grounding${k + 1}`] ?? 'pin') !== 'solid') ports[neutral[k]] = named(node(neutral[k], `${x.id}.${neutral[k]}`, ends[k].Vnom)); }
       const where = new Map(), slot = (id) => { if (id === null) return add(null); if (!where.has(id)) where.set(id, add(id)); return where.get(id); }, legs = transformerBank({ ...x, ports });
       const winding = nw === 3 ? [['w1a', 'w1b'], ['w2a', 'w2b'], ['w3a', 'w3b']] : [['p1', 'p2'], ['s1', 's2']];
       const pairs = legs.map((l) => winding.map(([q, r]) => [slot(unnamed(l.ports[q])), slot(unnamed(l.ports[r]))])), turns = winding.map((_, k) => Number(legs[0].params[`n${k + 1}`] ?? 1));

@@ -13441,6 +13441,25 @@
       "es": "Conexión del primario"
      }
     },
+    "grounding1": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid",
+      "open"
+     ],
+     "when": {
+      "conn1": [
+       "Y"
+      ]
+     },
+     "label": {
+      "pt-BR": "Neutro do primário (Y)",
+      "en": "Primary neutral (Y)",
+      "es": "Neutro del primario (Y)"
+     }
+    },
     "conn2": {
      "kind": "choice",
      "default": "Y",
@@ -13452,6 +13471,25 @@
       "pt-BR": "Ligação do secundário",
       "en": "Secondary connection",
       "es": "Conexión del secundario"
+     }
+    },
+    "grounding2": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid",
+      "open"
+     ],
+     "when": {
+      "conn2": [
+       "Y"
+      ]
+     },
+     "label": {
+      "pt-BR": "Neutro do secundário (Y)",
+      "en": "Secondary neutral (Y)",
+      "es": "Neutro del secundario (Y)"
      }
     },
     "conn3": {
@@ -13470,6 +13508,28 @@
       "pt-BR": "Ligação do terciário",
       "en": "Tertiary connection",
       "es": "Conexión del terciario"
+     }
+    },
+    "grounding3": {
+     "kind": "choice",
+     "default": "pin",
+     "choices": [
+      "pin",
+      "solid",
+      "open"
+     ],
+     "when": {
+      "conn3": [
+       "Y"
+      ],
+      "windings": [
+       "3"
+      ]
+     },
+     "label": {
+      "pt-BR": "Neutro do terciário (Y)",
+      "en": "Tertiary neutral (Y)",
+      "es": "Neutro del terciario (Y)"
      }
     },
     "view": {

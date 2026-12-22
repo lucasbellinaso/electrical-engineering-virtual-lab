@@ -161,6 +161,9 @@ jobs:
       - name: Verify SEP context, library and drop preview
         timeout-minutes: 4
         run: node scripts/check-sep-context-browser.mjs
+      - name: Verify custom components stay out of the SEP region
+        timeout-minutes: 4
+        run: node scripts/check-sep-custom-block-browser.mjs
       - name: Verify SEP region-only items (busbar, grid, line, fault)
         timeout-minutes: 4
         run: node scripts/check-sep-library-browser.mjs

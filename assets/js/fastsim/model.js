@@ -498,13 +498,13 @@ export function shuntBank(c) {
 export function transformerBank(c) {
   if (c.type !== 'transformer3ph') return [c];
   const three = String(c.params.windings ?? '2') === '3';   // three windings per leg: primary P (A B C N), secondary S (a b c n), tertiary T (t1 t2 t3 tn)
-  const sides = [[['A', 'B', 'C'], 'N', c.params.conn1], [['a', 'b', 'c'], 'n', c.params.conn2], ...(three ? [[['t1', 't2', 't3'], 'tn', c.params.conn3]] : [])];
+  const sides = [[['A', 'B', 'C'], 'N', c.params.conn1, c.params.grounding1], [['a', 'b', 'c'], 'n', c.params.conn2, c.params.grounding2], ...(three ? [[['t1', 't2', 't3'], 'tn', c.params.conn3, c.params.grounding3]] : [])];
   // `clock` (hour 0..11, two windings only): connection variants that give that phase shift (clock.js); 'auto' / absent = the legacy connection. `tap` = residual ratio of winding 2.
   const hour = String(c.params.clock ?? 'auto'), plan = !three && hour !== 'auto' ? clockPlan(c.params.conn1, c.params.conn2, hour) : null;
   if (!three && hour !== 'auto' && !plan) throw new Error(`fastsim: ${c.id}: o relógio ${hour} não existe na ligação ${c.params.conn1}–${c.params.conn2} (Y–Y e Δ–Δ: pares; Y–Δ: ímpares)`);
-  const side = ([phases, neutral, conn], k, which = 0) => {
+  const side = ([phases, neutral, conn, grounding], k, which = 0) => {
     const o = plan && which === 0 ? {d: plan.flip1 ? 2 : 1, rot: 0, pol: 0} : plan && which === 1 ? {d: plan.flip2 ? 2 : 1, rot: plan.rot, pol: plan.pol} : {d: 1, rot: 0, pol: 0};
-    const m = (k + o.rot) % 3, pair = conn === 'D' ? [c.ports[phases[m]], c.ports[phases[(m + o.d) % 3]]] : [c.ports[phases[m]], c.ports[neutral] ?? `${c.id}.${neutral}`];
+    const m = (k + o.rot) % 3, pair = conn === 'D' ? [c.ports[phases[m]], c.ports[phases[(m + o.d) % 3]]] : [c.ports[phases[m]], grounding === 'solid' ? '0' : grounding === 'open' ? `${c.id}.${neutral}` : c.ports[neutral] ?? `${c.id}.${neutral}`];   // `grounding` (star): solid = ground net, open = own floating node, pin (default) = the neutral pin (floating when unconnected)
     return o.pol ? [pair[1], pair[0]] : pair;
   };
   const tap = Number(c.params.tap ?? 1), lm0 = Number(c.params.lm0 ?? 0), deltas = sides.filter((x) => x[2] === 'D').length;

@@ -211,6 +211,10 @@
       "rpar": {
         "text": "Level 2: core-loss resistance of each leg, in parallel with lm; 0 disables it. It is not the wire resistance (default 100 MΩ). Positive below 1 kΩ generates a warning.",
         "example": "1e5"
+      },
+      "grounding1": {
+        "text": "Neutral of each star side: `grounding1`/`grounding2`/`grounding3` = pin (accessible neutral, default), grounded (Yg, tied to ground, no pin) or ungrounded (isolated Y, no pin).",
+        "example": "grounding1=solid"
       }
     },
     "notes": [
