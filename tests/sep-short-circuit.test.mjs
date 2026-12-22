@@ -131,8 +131,11 @@ test('geração e carga nula não são caminho para a terra na rede isolada; uma
   const real = await study([grid('EQ', 's', {}, null), gen(), C('RG', 'resistor3ph', {...abc('s'), n: '0'}, {R: 500, connection: 'Yg'}), TH, fault('F', 's', 'ag')]); assert.ok(real.ok); const l = level(real, 'EQ.a');
   assert.equal(l.floating, false); assert.ok(l.single > 10); near(real.faults[0].phases[0].I / l.single, 1, 1e-3);
   // corrente sem retorno num grupo isolado: não há solução, e nada é escondido na referência artificial
-  const push = {Sbase: 1e3, nodes: ['a', 'b', 'c'].map((id) => ({id, V: 100})), elements: [{id: 'Z', nodes: ['a', 'b', 'c'], Y: PH.map((_, i) => PH.map((_q, j) => c.make(i === j ? 2 : -1))), links: [[0, 1, 2]]}, {id: 'J', nodes: ['a'], Y: [[c.make()]], J: [c.make(1)], links: []}]};
-  assert.equal(solveNodalFlow(push, {trios: [['a', 'b', 'c']]}).singular, true);
+  const push = (Sbase, currents) => ({Sbase, nodes: ['a', 'b', 'c'].map((id) => ({id, V: 100})), elements: [{id: 'Z', nodes: ['a', 'b', 'c'], Y: PH.map((_, i) => PH.map((_q, j) => c.make(i === j ? 2 : -1))), links: [[0, 1, 2]]}, ...currents.map((I, k) => ({id: 'J' + k, nodes: [PH[k]], Y: [[c.make()]], J: [c.make(I)], links: []}))]});
+  for (const Sbase of [1, 1e3, 1e8, 1e9, 1e12]) for (const trios of [[PH], []]) {
+    for (const I of [[1], [1, -0.99], [1e-6], [1e5]]) assert.equal(solveNodalFlow(push(Sbase, I), {trios}).singular, true, `${I} com Sbase ${Sbase}`);
+    const ok = solveNodalFlow(push(Sbase, [1, -1]), {trios}); assert.equal(ok.converged, true); near(ok.currents.get('Z')[0].re, 1, 1e-9); near(ok.currents.get('Z')[1].re, -1, 1e-9); near(ok.currents.get('Z')[2].re, 0, 1e-9);
+  }
 });
 
 test('a potência-base não muda nenhum valor físico', async () => {
@@ -154,6 +157,19 @@ test('fonte ideal: ∞ na barra dela e atrás de elementos ideais; fase-terra co
     l = await at([grid('EQ', 's', src, null)], 'EQ.a'); assert.deepEqual([l.ideal, l.three, l.pair, l.pairGround, l.single], [true, ...INF, 0]);
     l = await at([grid('EQ', 's', src), T({n: 'nn'}), C('RN', 'resistor', {p: 'nn', n: '0'}, {R: 2})], 'T.a'); assert.equal(l.ideal, true); near(l.single / (380 / S3 / 2), 1, 1e-4); assert.equal(l.three, Infinity);
     l = await at([grid('EQ', 's', src), T({n: '0'}, {level: 'equivalent', r1: 0, ll1: 0, r2: 1e-3, ll2: 1e-5, lm: 100})], 'T.a'); assert.equal(l.ideal, false); near(l.three / (380 / S3 / Math.hypot(1e-3, W * 1e-5)), 1, 1e-4);
+  }
+});
+
+test('só uma impedância nula é ideal: impedância pequena dá nível finito, e a falta na fonte ideal isolada não depende da base', async () => {
+  const src = {flowBus: 'slack'}, E = 13800 / S3;
+  for (const Sbase of [500, 10e6, 1e9]) {
+    for (const [type, Rf] of [['abc', 0.01], ['abc', 1e-4], ['bc', 0.01]]) {
+      const r = await study([grid('EQ', 's', src, null), fault('F', 's', type, {Rf})], {Sbase}); assert.ok(r.ok, JSON.stringify(r.diagnostics)); near(r.faults[0].phases[1].I / (type === 'abc' ? E / Rf : 13800 / (2 * Rf)), 1, 1e-5, `${type} Rf ${Rf} Sbase ${Sbase}`);
+    }
+    for (const n of ['0', null]) for (const R of [1e-2, 1e-4, 1e-6]) {
+      const r = await study([grid('EQ', 's', src, n), C('RS', 'resistor3ph', {...abc('s'), ...abc('x', '2')}, {role: 'series', R}), load('CP', 'x', {P: 1e6, Q: 0}), TH, fault('F', 'x', 'abc', {Rf: 1})], {Sbase}), l = level(r, 'CP.a');
+      assert.ok(r.ok, JSON.stringify(r.diagnostics)); assert.equal(l.ideal, false); near(l.three / (E / R), 1, 1e-3, `R ${R} neutro ${n} Sbase ${Sbase}`); assert.equal(level(r, 'EQ.a').ideal, true); near(r.faults[0].phases[0].I / (E / (1 + R)), 1, 1e-4); near(el(r, 'CP').terminals[0].P / 1e6, 1 / (1 + R) ** 2, 1e-3);
+    }
   }
 });
 
