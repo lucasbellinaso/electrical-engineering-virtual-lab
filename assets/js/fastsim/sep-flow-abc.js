@@ -65,7 +65,6 @@ export function phaseCircuit(net, region) {
     } else if (e.kind === 'line') {
       const N = num('sections', 1), m = lineMatrices({ ...p, model: String(p.lineModel ?? 'pi'), input: String(p.input ?? 'sequence') }), g = m.C ? node('g') : null, k = (M) => scaleAll(M.map((r) => r.map((v) => c.make(v))), 1 / N);
       const cell = { z: complexMatrix(m.R, m.L.map((r) => r.map((v) => v * W))).map((r) => r.map((v) => c.scale(v, 1 / N))), y: m.C ? k(m.C).map((r) => r.map((v) => c.make(0, W * v.re))) : null };
-      if (cell.z.every((r) => r.every((v) => !(c.abs(v) > 0)))) cell.z.forEach((r, i) => { r[i] = c.make(0, MIN_Z * ends[0].Vnom ** 2 / S); });   // impedância zero: ligação ideal, com o mesmo piso dos demais ramos
       elements.push({ id: x.id, nodes: [...phases[0], ...phases[1], g], Y: piElement(cascadePi(cell.z, cell.y, N)), links: [[0, 3], [1, 4], [2, 5]] });   // a capacitância não é caminho galvânico, mas fixa o modo comum
       if (m.C) elements.at(-1).links.push([0, 1, 2, 6]);
       terminals.set(x.id, phases);

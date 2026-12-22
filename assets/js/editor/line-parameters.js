@@ -54,6 +54,8 @@ const semidefinite = (name, M) => { if (!(lowest(M) >= -PASSIVE_TOL)) throw new 
 
 /** O modelo da linha tem capacitâncias (e o pino `g`)? Só o π; `series` e `impedance` são ramos em série. */
 export const lineHasShunt = (params = {}) => String(params.lineModel ?? 'pi') === 'pi';
+/** Linha no modelo de impedância com tudo vazio ou zero: a ligação ideal, eletricamente o próprio fio. `params` já avaliados. */
+export const isIdealLine = (params = {}) => String(params.lineModel ?? 'pi') === 'impedance' && ['R1t', 'X1t', 'R0t', 'X0t'].every((k) => Number(params[k] ?? 0) === 0);
 /**
  * Impedância TOTAL da linha (`model` = 'impedance'): R + jX em Ω de sequência positiva (`R1t`, `X1t`) e zero (`R0t`, `X0t`; vazio = igual à positiva), com X na frequência `fX` (Hz): L = X/(2π·fX).
  * R = X = 0 nas duas sequências é a ligação ideal. Com X = 0 a linha é só resistiva e sem acoplamento, então pede R0 = R1; com X > 0, as duas reatâncias são positivas (energia > 0).

@@ -87,8 +87,8 @@ test('pu: vale pela base da zona e da região, igual ao valor em ohms; sem base 
 
 const abc = (net, suffix = '') => Object.fromEntries(PH.map((k) => [k + suffix, net + k]));
 const model = (parts, extra = {}) => ({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components: parts}, ...extra});
-const flow = async (parts, representation) => {
-  const n = normalizeRegion({id: 'SEP1', rect: {x: 0, y: 0, w: 800, h: 400}, members: parts.map((p) => p.id), Sbase: 10e6, representation, mode: 'steady', analysis: 'power-flow'}); assert.deepEqual(n.diagnostics, []);
+const flow = async (parts, representation, Sbase = 10e6) => {
+  const n = normalizeRegion({id: 'SEP1', rect: {x: 0, y: 0, w: 800, h: 400}, members: parts.map((p) => p.id), Sbase, representation, mode: 'steady', analysis: 'power-flow'}); assert.deepEqual(n.diagnostics, []);
   return solveRegionFlow(await resolveComponents(model(parts), {}, {loader}), n.region);
 };
 const circuit = (p, R = {a: 40, b: 60, c: 90}) => [C('EQ', 'equivalent_grid', {...abc('s'), n: '0'}, {Vn: 13800, Scc: 200e6, xr: 10}), C('LN', 'line', {...abc('s'), ...abc('r', '2')}, p), ...PH.map((k) => C(`R${k}`, 'resistor', {p: 'r' + k, n: '0'}, {R: R[k]})), C('RB', 'resistor3ph', abc('r'), {R: 500, connection: 'Y'})];
@@ -106,7 +106,21 @@ for (const [name, p] of [['R + jX com sequência zero própria', Z], ['só resis
     const parts = circuit(p), r = await flow(parts, 'abc'), dt = 1e-5; assert.ok(r.ok, JSON.stringify(r.diagnostics));
     const meters = ['s', 'r'].flatMap((net) => PH.flatMap((k) => [C(`VM${net}${k}`, 'voltmeter', {p: net + k, n: '0', v: `v${net}${k}`}), C(`PR${net}${k}`, 'probe', {u: `v${net}${k}`}, {name: `v${net}${k}`})]));
     const {signals} = await runModel(model([...parts, ...meters], {simulation: {decimation: 1, tStop: 0.3, dt}}), {}, {loader});
-    PH.forEach((k, j) => { for (const [net, pin] of [['s', 'LN.a'], ['r', 'LN.a2']]) near3(rms(signals[`v${net}${k}`], dt), bus(r, pin).phases[j].V, 2e-3, `${net}${k}`); });
-    if (name.startsWith('não')) PH.forEach((k, j) => { near3(bus(r, 'LN.a').phases[j].V, bus(r, 'LN.a2').phases[j].V, 1e-5); near(Math.max(...signals[`vs${k}`].map((v, i) => Math.abs(v - signals[`vr${k}`][i]))), 0, 1e-3); });
+    PH.forEach((k, j) => { for (const [net, pin] of [['s', 'EQ.a'], ['r', 'RB.a']]) near3(rms(signals[`v${net}${k}`], dt), bus(r, pin).phases[j].V, 2e-3, `${net}${k}`); });
+    if (name.startsWith('não')) PH.forEach((k, j) => { assert.equal(bus(r, 'EQ.a'), bus(r, 'RB.a')); near(Math.max(...signals[`vs${k}`].map((v, i) => Math.abs(v - signals[`vr${k}`][i]))), 0, 1e-3); });
   });
 }
+
+test('linha de impedância zero é o próprio fio: mesma solução para qualquer S_base e número de células, em sequência positiva, ABC e 012', async () => {
+  // caso da revisão da PR 698: fonte ideal de 13,8 kV e 1 Ω por fase dão E/R = 7967,43 A, qualquer que seja a potência-base
+  const ideal = (p) => [C('V', 'vsine3', {...abc('s'), n: '0'}, {Vll: 13800}), ...(p ? [C('LN', 'line', {...abc('s'), ...abc('r', '2')}, p)] : []), C('RB', 'resistor3ph', abc(p ? 'r' : 's'), {R: 1, connection: 'Y'})];
+  const wired = (p) => (p ? circuit(p) : circuit({}).filter((x) => x.id !== 'LN').map((x) => ({...x, ports: Object.fromEntries(Object.entries(x.ports).map(([k, n]) => [k, n.replace(/^r/, 's')]))})));
+  for (const Sbase of [500, 10e6, 1e9]) for (const rep of ['positive', 'abc', '012']) {
+    const wire = await flow(ideal(null), rep, Sbase), grid = rep === 'positive' ? null : await flow(wired(null), rep, Sbase); assert.ok(wire.ok);
+    for (const p of [{}, {R1t: 0, X1t: 0}, {R1t: 0, X1t: 0, R0t: 0, X0t: 0, sections: 5}, {sections: 20}].map((q) => ({lineModel: 'impedance', ...q}))) {
+      const r = await flow(ideal(p), rep, Sbase); assert.ok(r.ok, JSON.stringify(r.diagnostics)); assert.deepEqual(r.diagnostics.map((d) => d.code), wire.diagnostics.map((d) => d.code));
+      assert.equal(bus(r, 'RB.a').V, bus(wire, 'RB.a').V); near3(bus(r, 'RB.a').V, 13800, 1e-9); near3(r.totals.load.P, 13800 ** 2, 1e-9);
+      if (grid) { const g = await flow(wired(p), rep, Sbase); assert.ok(g.ok); bus(g, 'RB.a').phases.forEach((f, k) => near3(f.V, bus(grid, 'RB.a').phases[k].V, 1e-12)); }
+    }
+  }
+});

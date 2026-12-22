@@ -109,7 +109,7 @@ transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: [
 - **Forma interna:** o trecho recebe em série o componente `line` no modelo `lineModel = impedance` (`R1t`, `X1t`, `R0t`, `X0t` totais e `fX`, a frequência em que X vale: `L = X/(2π·fX)`), como uma caixa pequena sobre o fio, com o valor escrito.
   Por ser um componente, vale na simulação temporal, no fluxo (sequência positiva, ABC e 012) e no texto EVLM sem regra própria, e pertence à região. O fio não ganha atributos.
 - **Derivação:** só o trecho clicado (entre duas conexões) recebe a impedância; os outros ramos ficam como estão.
-- **Sequência zero:** vazia, é igual à positiva (fases sem acoplamento). `X1t` e `X0t` são ambas positivas ou ambas nulas; sem reatância, `R0t = R1t`. Tudo zero é uma ligação ideal também no motor (fontes de 0 V, como o amperímetro).
+- **Sequência zero:** vazia, é igual à positiva (fases sem acoplamento). `X1t` e `X0t` são ambas positivas ou ambas nulas; sem reatância, `R0t = R1t`. Tudo zero é uma ligação ideal também nos motores: no fluxo os dois lados são a mesma barra (independe de `S_base` e de `sections`); no EMT, fontes de 0 V, como o amperímetro.
 - **Voltar ao conector comum:** botão no inspetor da impedância. Inserir e retirar são um passo de desfazer cada (`insertSeries` e `bypassSeries` em `editor/commands.js`; o lugar no fio vem de `editor/series-insert.js`).
 - **Limites:** o trecho precisa de um segmento reto de 40 px. Fios de uma só fase (desenho convencional) não têm a janela: neles, use o componente Linha.
 - **Testes:** `tests/sep-line-impedance.test.mjs` (matrizes, inserção, pu, fluxo analítico e EMT contra o fluxo ABC) e `node scripts/check-line-impedance-browser.mjs --shots=<pasta>`.
