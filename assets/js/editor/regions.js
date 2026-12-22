@@ -112,7 +112,6 @@ export function checkRegionSettings(region) {
   if (!REGION_ANALYSES[region.mode]?.includes(region.analysis)) out.push(diag('region-analysis-incompatible', 'error', {id: region.id, mode: region.mode, analysis: region.analysis}));
   // um fluxo equilibrado em sequência positiva não representa uma falta fase-terra (proposta, seção 3)
   if (region.analysis === 'short-circuit' && region.representation === 'positive') out.push(diag('region-fault-needs-abc-012', 'error', {id: region.id}));
-  if (region.analysis === 'power-flow' && !['single', 'positive'].includes(region.representation)) out.push(diag('region-flow-representation', 'error', {id: region.id, representation: region.representation}));
   if (!AVAILABLE_ANALYSES.includes(region.analysis) && out.length === 0) out.push(diag('analysis-unavailable', 'warning', {id: region.id, analysis: region.analysis}));
   return out;
 }
@@ -282,7 +281,7 @@ export function nextActiveRegion(regions, current, event) {
  * a carga de potência constante da PR 589) lista seus tipos em `variants`, com as análises de cada um; a compatibilidade de uma instância
  * usa o tipo dela, a do item da biblioteca vale se ALGUM tipo serve (o seletor escolhe a variante). `ref: null` marca item futuro.
  * `scope`: `shared` (existe fora da região) ou `region` (exclusivo). `analyses`: análises em que o item é válido.
- * `loadModels` (cargas): hoje potência constante; a generalização ZIP acrescenta modelos aqui sem mudar o contrato da região.
+ * `loadModels` (cargas): potência constante e ZIP; `variantLoadModels` restringe a lista para uma variante (a carga CC não tem ZIP).
  */
 export const SEP_GROUPS = Object.freeze(['region', 'buses', 'generation', 'lines', 'transformers', 'loads', 'switching', 'measurement']);
 const ALL = Object.freeze(['transient', 'steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']);
@@ -290,7 +289,7 @@ const PHASOR = Object.freeze(['transient', 'steady-state', 'power-flow', 'rms-dy
 const freezeAll = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze([...v])])));
 const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
   ...(o.representations ? {representations: Object.freeze([...o.representations])} : {}), ...(o.variantRepresentations ? {variantRepresentations: freezeAll(o.variantRepresentations)} : {}),
-  ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {})});
+  ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {}), ...(o.variantLoadModels ? {variantLoadModels: freezeAll(o.variantLoadModels)} : {})});
 export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', 'busbar', {scope: 'region'}),
@@ -306,7 +305,7 @@ export const SEP_COMPAT = Object.freeze([
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
   // PR 589: um só componente de potência constante com seletor de tipo (CC, CA monofásica, CA trifásica). O CC não entra em fluxo CA.
-  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power'], variants: {cpl_dc: ['transient'], cpl_ac1: PHASOR, cpl_ac3: PHASOR}}),
+  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: PHASOR, cpl_ac3: PHASOR}}),
   item('switch', 'switching', 'switch', {variants: Object.fromEntries(['switch', 'switch_nc', 'switch_spdt'].map((t) => [t, ['transient', 'steady-state', 'short-circuit']]))}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),

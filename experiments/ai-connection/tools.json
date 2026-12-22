@@ -171,7 +171,7 @@
       "id": "fastsim.sep.run",
       "status": "available",
       "app": "FastSim",
-      "description": "Run an experimental SEP region in a Worker: linear positive/ABC/012, balanced load flow or classical RMS dynamics, based on a common nominal voltage-zone model.",
+      "description": "Run an experimental SEP region in a Worker: linear positive/ABC/012, balanced load flow, unbalanced ABC/012 load flow with per-phase ZIP loads (wye or delta) or classical RMS dynamics, based on a common nominal voltage-zone model.",
       "documentation": "../../docs/SEP-REGION-ADAPTER.md",
       "example": {
         "tool": "fastsim.sep.run",
@@ -227,7 +227,7 @@
         }
       },
       "input": {
-        "region": "Region JSON described in docs/SEP-REGION-ADAPTER.md; max 100 positive-sequence/40 three-phase/30 RMS buses, max 200 branches (60 RMS), no files or code.",
+        "region": "Region JSON described in docs/SEP-REGION-ADAPTER.md; max 100 positive-sequence/40 three-phase/30 RMS buses, max 200 branches (60 RMS), max 120 per-phase loads (ABC/012 flow, docs/SEP-THREE-PHASE-FLOW.md), no files or code.",
         "options": "Optional engine options; flow maxIter ≤ 2000; RMS machines ≤20, events ≤32, maxSteps ≤500 (default 250). Request ≤250000 characters; Worker timeout 30s."
       },
       "output": "metadata containing voltage zones and SI bases; result with bus/branch phasors and powers, or RMS samples. All electrical outputs in canonical pu. Nonconverged flow returns ok:false with candidate and diagnostics. Result ≤4000000 characters. No EMT, graphical region or EVLM compiler."

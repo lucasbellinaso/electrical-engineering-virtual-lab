@@ -7,6 +7,7 @@ import { solvePhasorNetwork } from '../power-systems/phasor-network.js';
 import { solveLoadFlow } from '../power-systems/load-flow.js';
 import { simulateRms } from '../power-systems/rms-simulation.js';
 import { solveThreePhaseNetwork } from '../power-systems/three-phase.js';
+import { solveThreePhaseFlow } from '../power-systems/three-phase-flow.js';
 
 const id=x=>{if(typeof x!=='string'||!x.length)throw new TypeError('Invalid SEP id');return x;};
 function positive(x,name){if(!Number.isFinite(x)||x<=0)throw new RangeError('Invalid '+name);return x;}
@@ -35,10 +36,21 @@ function amount(q,b,kind,shape='complex'){
   if(shape==='scalar')return scalar(scalar(v,kind)*f,kind+' normalized');
   const scale=x=>c.scale(complex(x,kind),f);
   if(shape==='complex')return scale(v);
+  if(shape==='reals'&&Array.isArray(v)&&v.length===3)return v.map(x=>scalar(scalar(x,kind)*f,kind+' normalized'));
   if(shape==='vector'&&Array.isArray(v)&&v.length===3)return v.map(scale);
   if(shape==='matrix'&&Array.isArray(v)&&v.length===3&&v.every(r=>Array.isArray(r)&&r.length===3))
     return cscale(v.map(r=>r.map(x=>complex(x,kind))),f);
   throw new TypeError('Invalid '+shape+' for '+kind);
+}
+/** Per-phase load of an ABC/012 flow: SI or pu quantities to the canonical pu of its bus. */
+function loadToPu(l,b){
+  if(!l||typeof l!=='object')throw new TypeError('Invalid load');
+  const out={conn:l.conn,p:amount(l.p,b,'p','reals'),q:amount(l.q,b,'q','reals')};
+  if(l.id!==undefined)out.id=l.id;
+  if(l.zip!==undefined)out.zip=l.zip;
+  if(l.V0!==undefined)out.v0=amount(l.V0,b,'voltage','scalar');
+  if(l.zn!==undefined)out.zn=l.zn===null?null:amount(l.zn,b,'z');
+  return out;
 }
 /** Build nominal voltage zones (including open nominal lines) and propagate
  * voltage bases from bus anchors through transformer nameplate ratios. */
@@ -47,7 +59,7 @@ export function compileSepRegion(region){
   id(region.id);positive(fNom,'fNom');positive(Sbase,'Sbase');
   if(!['linear','flow','rms'].includes(mode)||!['positive','abc','012'].includes(representation))
     throw new RangeError('Unsupported SEP mode/representation (EMT not implemented)');
-  if(mode!=='linear'&&representation!=='positive')throw new RangeError('Flow and RMS currently require positive sequence');
+  if(mode==='rms'&&representation!=='positive')throw new RangeError('RMS currently requires positive sequence');
   if(!Array.isArray(buses)||!buses.length||!Array.isArray(branches))throw new TypeError('Invalid SEP network');
   const ids=buses.map(b=>id(b.id)),parent=new Map(ids.map(k=>[k,k]));
   if(parent.size!==ids.length)throw new RangeError('Duplicate bus');
@@ -84,8 +96,14 @@ export function compileSepRegion(region){
     }else{
       if(spec.injection!==undefined)throw new RangeError('Current injection not supported in flow/RMS: '+b.id);
       out.type=spec.type;
-      if(spec.type==='slack')out.voltage=amount(spec.voltage,base,'voltage');
-      else{
+      if(representation==='positive'&&spec.loads!==undefined)throw new RangeError('Per-phase loads require the abc or 012 representation: '+b.id);
+      if(spec.type==='slack')out.voltage=amount(spec.voltage,base,'voltage',shape);
+      if(representation!=='positive'){
+        if(!['slack','pq'].includes(spec.type))throw new RangeError('ABC/012 flow supports slack and pq buses only: '+b.id);
+        for(const k of ['p','q','zip'])if(spec[k]!==undefined)throw new RangeError('ABC/012 flow takes per-phase loads, not '+k+': '+b.id);
+        if(spec.loads!==undefined&&!Array.isArray(spec.loads))throw new TypeError('Invalid loads: '+b.id);
+        out.loads=(spec.loads??[]).map(l=>loadToPu(l,base));
+      }else if(spec.type!=='slack'){
         out.p=amount(spec.p,base,'p','scalar');
         if(spec.initial!==undefined)out.initial=amount(spec.initial,base,'voltage');
         if(spec.type==='pq'){
@@ -119,7 +137,7 @@ export function compileSepRegion(region){
 export function runSepRegion(region,options={}){
   const {network,voltages,injections,metadata}=compileSepRegion(region);
   let result;
-  if(metadata.mode==='flow')result=solveLoadFlow(network,options);
+  if(metadata.mode==='flow')result=metadata.representation==='positive'?solveLoadFlow(network,options):solveThreePhaseFlow(network,options);
   else if(metadata.mode==='rms')result=simulateRms(network,{...options,fNom:metadata.fNom});
   else if(metadata.representation==='positive')result=solvePhasorNetwork(network,{...options,voltages,injections});
   else result=solveThreePhaseNetwork(network,{...options,voltages,injections});
