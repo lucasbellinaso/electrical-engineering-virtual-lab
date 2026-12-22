@@ -91,3 +91,28 @@ test('EMT: com i0 = 0 a corrente a vazio do primário é desprezível; com i0 = 
   assert.ok(i0 < 1e-3 * Inom, `i0=0: ${i0} A`);
   assert.ok(i1 > 5e-3 * Inom && i1 < 2e-2 * Inom, `i0=1%: ${i1} A (Inom ${Inom})`);
 });
+
+// texto EVLM só com a placa (sem n/R/L/lm derivados): a compilação deriva, em qualquer origem; placa simbólica é erro
+import {printEvlmModel} from '../assets/js/evlm/fastsim-print.js';
+import {compileEvlm} from '../assets/js/evlm/compile-fastsim.js';
+import {FASTSIM_ENGINE} from '../assets/js/evlm/fastsim-engine.js';
+import {resolveComponents as resolveAll} from '../assets/js/fastsim/runner.js';
+const PL = {inputMode: 'plate', Snom: '10e6', Vn1: '69000', Vn2: '13800', zpct: '8', xr: '10', i0pct: '0', p0pct: '0', fn: '60'};
+const plateModel = (extra = {}, tr = {}) => ({format: 'eevl-fastsim-model', version: 1, name: 'p', netlist: {components: [
+  C('V', 'vsine3p', {a: 'A', an: '0', b: 'B', bn: '0', c: 'C', cn: '0'}, {Vpk: String(69000 * Math.sqrt(2 / 3)), f: '60'}),
+  C('T', 'transformer3ph', {A: 'A', B: 'B', C: 'C', a: 'sa', b: 'sb', c: 'sc'}, {...PL, conn1: 'D', conn2: 'Y', grounding2: 'solid', ...tr}),
+  ...['a', 'b', 'c'].map((k) => C('R' + k, 'resistor', {p: 's' + k, n: '0'}, {R: '1e9'}))]}, simulation: {tStop: 0.02, dt: 2e-5, decimation: 1}, ...extra});
+const n2Of = async (m) => Number((await resolveAll(m, {}, {loader})).find((c) => c.id === 'T').params.n2);
+test('texto EVLM só com a placa: a compilação deriva n2 (D–Y), e mudar Vn2 no texto muda o modelo', async () => {
+  const {text} = printEvlmModel(plateModel()), c = compileEvlm(text, {engine: FASTSIM_ENGINE});
+  assert.ok(c.model, JSON.stringify(c.errors ?? c.diagnostics ?? {}).slice(0, 300));
+  assert.ok(!/\bn2=/.test(text), 'o texto não carrega n2 derivado');
+  near(await n2Of(c.model), (13800 / Math.sqrt(3)) / 69000, 1e-9, 'n2 D–Y');
+  const c2 = compileEvlm(text.replace('inputMode=plate', 'inputMode=plate, Vn2=6900'), {engine: FASTSIM_ENGINE});
+  near(await n2Of(c2.model), (6900 / Math.sqrt(3)) / 69000, 1e-9, 'n2 depois de mudar Vn2 no texto');
+});
+test('placa inválida no modelo é recusada explicitamente (não simula com valores velhos); expressão resolvida pelo init vale', async () => {
+  const sym = plateModel({}, {Snom: 'Sn'}); sym.parameters = {Sn: 10e6};
+  near(await n2Of(sym), (13800 / Math.sqrt(3)) / 69000, 1e-9, 'Snom por parâmetro do modelo, avaliado antes da derivação');
+  await assert.rejects(resolveAll(plateModel({}, {zpct: '0'}), {}, {loader}), /zpct/);
+});

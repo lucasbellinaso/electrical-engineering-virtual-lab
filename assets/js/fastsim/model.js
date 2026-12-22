@@ -11,6 +11,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
 import { groupsOf, hasUniProfile, expandGroupPins } from '../editor/port-profile.js?v=1.1.183';
 import { clockPlan } from './clock.js';
+import { plateModelParams } from '../editor/transformer-nameplate.js?v=1.1.183';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
@@ -896,6 +897,13 @@ export function resolvedParams(c, resolved = {}) {
       }
     }
     params[k] = val;
+  }
+  // transformer3ph in plate form (`inputMode = plate`): the nameplate is the source, so n, R, L, lm and rpar are derived here for every origin (diagram, EVLM text, JSON) from the evaluated values and
+  // never read stale; an invalid plate is an error naming the field
+  if (c.type === 'transformer3ph' && params.inputMode === 'plate' && String(params.windings ?? '2') !== '3') {
+    const q = plateModelParams(params, (v) => v);
+    if (!q.ok) throw new Error(`fastsim: ${c.id}: ${q.error}`);
+    Object.assign(params, q.set);
   }
   return params;
 }

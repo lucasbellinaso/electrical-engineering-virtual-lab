@@ -70,6 +70,11 @@ export function createRegionTools(doc, stack) {
     // `preset` (a SEP library item that starts a shared type with its own form, e.g. the SEP transformer with `inputMode = plate`) only applies inside a unifilar region
     return exclusive(type) || view === 'uni' ? {view, ...(view === 'uni' ? preset ?? {} : {})} : {};
   }
+  /** Item de biblioteca com `preset` (Transformador de SEP) solto onde o preset não se aplica (fora de região ou em região de desenho convencional): recusado em vez de virar, em silêncio, o componente comum. */
+  function assertPreset(type, preset, params) {
+    if (!preset || Object.keys(preset).every((k) => params?.[k] !== undefined)) return;
+    throw new EditorError('needs-region', regionMessage({code: 'needs-region'}, langOf()), {type, insertion: true});
+  }
   /** Item exclusivo (barra, linha, falta, rede equivalente) que não ficou em região alguma: lança `EditorError` e a inserção é desfeita. */
   function assertInserted(type, assigned) {
     if (assigned?.region || !exclusive(type)) return;
@@ -117,5 +122,5 @@ export function createRegionTools(doc, stack) {
     const to = plan.to ? regions().find((r) => r.id === plan.to) : null;
     return applyTransfer({doc, stack, registry}, plan.ids, viewForRegion(to), {choices, extra: (s) => applyDrop(s, plan)});
   }
-  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, applyResize, dropPlan, applyDrop, applyDropWithProfile, insertTypeFor};
+  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, assertPreset, applyResize, dropPlan, applyDrop, applyDropWithProfile, insertTypeFor};
 }

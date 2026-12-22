@@ -30,10 +30,16 @@ try {
   const comp = JSON.parse(await ev(`JSON.stringify(${T}.doc.state.components.filter((c)=>c.type==='transformer3ph').pop())`));
   assert.equal(comp.params.view, 'uni', 'perfil unifilar');
   assert.equal(comp.params.inputMode, 'plate', 'forma de placa');
-  const n2 = Number(comp.params.n2);
-  assert.ok(Math.abs(n2 - (13800 / Math.sqrt(3)) / 69000) < 1e-6 * n2 + 1e-9 || Math.abs(n2 - 13800 / 69000) < 1, `n2 derivado da placa: ${comp.params.n2}`);
-  assert.notEqual(comp.params.n2, '1', 'a relação não ficou no padrão elétrico');
+  // ligações padrão Y–Y: n2 = (13,8 kV/√3) / (69 kV/√3) = 0,2 exatamente (a tolerância é só a do texto de 12 dígitos)
+  assert.equal(comp.params.conn1 ?? 'Y', 'Y'); assert.equal(comp.params.conn2 ?? 'Y', 'Y');
+  assert.ok(Math.abs(Number(comp.params.n2) - 13800 / 69000) < 1e-9, `n2 derivado da placa: ${comp.params.n2}`);
+  assert.equal(comp.params.lm, '0', 'i0 = 0: sem ramo de magnetização');
   assert.ok(JSON.parse(await ev(`${T}.doc.getComponent('SEP1').params.members`)).includes(comp.id), 'vinculado à região');
+  // solto fora da região o item é recusado (não vira, em silêncio, o transformador comum)
+  const before = await ev(`${T}.doc.state.components.filter((c)=>c.type==='transformer3ph').length`);
+  await ev(`document.querySelector('${item}').click();true`);
+  await move(850, 500); await click(850, 500);
+  assert.equal(await ev(`${T}.doc.state.components.filter((c)=>c.type==='transformer3ph').length`), before, 'fora da região nada é inserido');
   assert.deepEqual(runtimeErrors, [], 'sem erros de execução');
   console.log('SEP transformer browser check: ok');
 } finally { await page.close?.(); }

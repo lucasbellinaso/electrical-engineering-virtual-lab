@@ -919,7 +919,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const id = s.addComponent({type, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
       s.joinPortsToWires([id]);
       if (isRegion(doc.getComponent(id))) regionTools.assertNoNesting();   // uma região dentro de outra é recusada (a transação inteira é desfeita)
-      else { regionAssign = regionTools.assignOnInsert(s, id, at); regionTools.assertInserted(type, regionAssign); }   // dentro de uma região: associação explícita, se o destino é único e compatível
+      else { regionAssign = regionTools.assignOnInsert(s, id, at); regionTools.assertInserted(type, regionAssign); regionTools.assertPreset(type, insertPreset, params); }   // dentro de uma região: associação explícita, se o destino é único e compatível
       return id;
     }));
     if (cid === undefined) return;
