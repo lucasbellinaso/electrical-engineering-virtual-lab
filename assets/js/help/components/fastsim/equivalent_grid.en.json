@@ -72,7 +72,7 @@
         "example": "-1"
       },
       "flowBus": {
-        "text": "Role of this source in the power flow (Operating point of a SEP region): emf = the same Thévenin source of the time simulation; slack = reference bus, with the terminal voltage fixed; pv = active power and terminal voltage magnitude fixed. The time simulation always uses the Thévenin source.",
+        "text": "Role of this source in the power flow (Operating point of a SEP region): emf = the same Thévenin source of the time simulation; slack = reference bus, with the terminal voltage fixed; pv = active power and terminal voltage magnitude fixed. In ABC and 012 only emf and slack apply. The time simulation always uses the Thévenin source.",
         "example": "pv"
       },
       "Vset": {

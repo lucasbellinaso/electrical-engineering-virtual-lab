@@ -85,6 +85,15 @@ try {
   await ev(`${T}.stack.undo();document.getElementById('sep-flow-show_flow_branches').click();true`); await run();
   assert.equal(await state(), 'ok');
   await ev(`document.documentElement.dataset.theme='dark';true`); await sleep(200); await shot('flow-3-escuro');
+  // ABC with an unbalanced load, then the same result per sequence: the numbers come from tests/sep-flow-canvas-abc.test.mjs, here only the interface is checked
+  await ev(`document.documentElement.dataset.theme='light';for (const [k,v] of [['unit_voltage','kV'],['representation','abc']]) ${T}.stack.setParam('SEP1',k,v);for (const [k,v] of [['perphase',true],['Pa','2e6'],['Pb','1e6'],['Pc','1e6'],['Qa','8e5'],['Qb','3e5'],['Qc','4e5']]) ${T}.stack.setParam('CP1',k,v);true`);
+  assert.equal(await state(), 'stale'); await run();
+  assert.equal(await state(), 'ok', await ev(`document.getElementById('sep-flow').textContent`));
+  const phase = await rows('sep-flow-buses'); assert.equal(phase.length, 9); assert.deepEqual(phase.map((r) => r.at(-4)).slice(0, 3), ['a', 'b', 'c']);
+  assert.equal((await rows('sep-flow-unbalance')).length, 3); assert.equal((await rows('sep-flow-terminals')).length, 21);
+  assert.match((await labels()).find(([k]) => k === 'EQ1.a')?.[1] ?? '', /^a: .* b: .* c: /); await shot('flow-4-abc');
+  await ev(`${T}.stack.setParam('SEP1','representation','012');true`); await run();
+  assert.deepEqual((await rows('sep-flow-buses')).map((r) => r.at(-4)).slice(0, 3), ['0', '1', '2']); await shot('flow-5-012');
   assert.deepEqual(runtimeErrors, []);
   console.log('Region power flow in the browser: ok');
 } finally { await page.close(); }

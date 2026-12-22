@@ -72,7 +72,7 @@
         "example": "-1"
       },
       "flowBus": {
-        "text": "Papel desta fonte no fluxo de potência (Ponto de operação de uma Região SEP): emf = a mesma fonte de Thévenin da simulação no tempo; slack = barra de referência, com a tensão do terminal fixa; pv = potência ativa e módulo da tensão do terminal fixos. A simulação no tempo sempre usa a fonte de Thévenin.",
+        "text": "Papel desta fonte no fluxo de potência (Ponto de operação de uma Região SEP): emf = a mesma fonte de Thévenin da simulação no tempo; slack = barra de referência, com a tensão do terminal fixa; pv = potência ativa e módulo da tensão do terminal fixos. Em ABC e 012 só valem emf e slack. A simulação no tempo sempre usa a fonte de Thévenin.",
         "example": "pv"
       },
       "Vset": {

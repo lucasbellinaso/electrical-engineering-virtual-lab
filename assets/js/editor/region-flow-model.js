@@ -15,7 +15,7 @@ const drawnPins = (type, side) => (DRAWN[type] ?? [['a', 'S']])[side] ?? [];
 export const isFlowRegion = (region) => adapterMode(region) === 'flow';
 
 const minus = (s) => s.replace('-', '−');
-const digits = (v, n) => { if (v === 0) return '0'; const s = Number(v.toPrecision(n)); return minus(Math.abs(s) >= 1e6 || Math.abs(s) < 1e-4 ? s.toExponential() : String(s)); };
+const digits = (v, n) => { if (Math.abs(v) < 1e-9) return '0'; const s = Number(v.toPrecision(n)); return minus(Math.abs(s) >= 1e6 || Math.abs(s) < 1e-4 ? s.toExponential() : String(s)); };
 /** Tensão de linha (V) na unidade da região; em pu usa `Vb`, a base da zona declarada na região ou, sem ela, a tensão nominal levada da fonte. */
 export function formatFlowVoltage(V, unit, Vb) {
   if (unit === 'pu' && Vb > 0) return `${minus((V / Vb).toFixed(3))} pu`;
@@ -58,14 +58,23 @@ function portOf(component, registry, side) {
   try { return portsOf(registry, component).find((p) => names.includes(p.id)) ?? null; } catch { return null; }
 }
 
-/** Tabelas do painel: barras (nome, tensão, ângulo, carregamento em relação à nominal) e terminais (elemento, barra, P, Q, I) e os totais, com as unidades à parte. */
+/** Valores por fase (ABC) ou por sequência (012) de uma barra ou de um terminal: `[[rótulo, valor]]`, ou null em sequência positiva e nos elementos monofásicos. */
+function perPhase(region, x) {
+  if (!x.phases) return null;
+  return region.representation === '012' ? x.sequence.map((v, k) => [String(k), v]) : x.phases.map((v, k) => ['abc'[k], v]);
+}
+/** Tabelas do painel: em ABC e 012 cada barra e cada terminal traz `rows`, uma linha por fase ou sequência (tensões de fase à referência), e a barra o desequilíbrio |V2|/|V1|. Barras (nome, tensão, ângulo, carregamento em relação à nominal) e terminais (elemento, barra, P, Q, I) e os totais, com as unidades à parte. */
 export function flowTables(region, result, {report = null, names = new Map()} = {}) {
   const u = region.units ?? {}, name = (id) => names.get(id)?.name ?? id, S = region.Sbase;
-  const buses = result.buses.map((b) => (b.live ? {id: b.id, name: name(b.id), live: true, V: formatFlowVoltage(b.V, u.voltage, baseOf(b, report)), pu: formatFlowVoltage(b.V, 'pu', baseOf(b, report)), angle: formatFlowAngle(b.angle)}
+  const phaseRows = (b) => { const rows = perPhase(region, b), Vb = baseOf(b, report) / Math.sqrt(3); return rows ? {unbalance: b.unbalance === null ? '—' : `${digits(100 * (b.unbalance < 1e-6 ? 0 : b.unbalance), 3)} %`, rows: rows.map(([phase, v]) => ({phase, V: formatFlowVoltage(v.V, u.voltage, Vb), pu: formatFlowVoltage(v.V, 'pu', Vb), angle: formatFlowAngle(v.angle)}))} : {}; };
+  const buses = result.buses.map((b) => (b.live ? {id: b.id, name: name(b.id), live: true, ...phaseRows(b), V: formatFlowVoltage(b.V, u.voltage, baseOf(b, report)), pu: formatFlowVoltage(b.V, 'pu', baseOf(b, report)), angle: formatFlowAngle(b.angle)}
     : {id: b.id, name: name(b.id), live: false, V: '—', pu: '—', angle: '—'}));
-  const terminals = result.elements.filter((e) => e.live).flatMap((e) => e.terminals.map((t) => ({element: e.id, kind: e.kind, bus: name(t.bus), ...powerValues(e.kind === 'source' ? {P: -t.P, Q: -t.Q} : t, u.power, S), I: digits(t.I, 4)})));
+  const terminals = result.elements.filter((e) => e.live).flatMap((e) => e.terminals.map((t) => {
+    const out = e.kind === 'source' ? -1 : 1, texts = (v) => ({...powerValues({P: out * v.P, Q: out * v.Q}, u.power, S), I: v.I === null ? '' : digits(v.I, 4)}), rows = perPhase(region, t)?.map(([phase, v]) => ({phase, ...texts(v)}));
+    return {element: e.id, kind: e.kind, bus: name(t.bus), ...texts(t), ...(rows ? {rows} : {})};
+  }));
   const totals = result.totals && Object.fromEntries(Object.entries(result.totals).map(([k, v]) => [k, powerValues(v, u.power, S)]));
-  return {buses, terminals, totals, units: {...powerUnits(u.power), I: 'A'}};
+  return {buses, terminals, totals, byPhase: buses.some((b) => b.rows), units: {...powerUnits(u.power), I: 'A'}};
 }
 
 /** Caixa das portas de um componente: sem a tela, é o que se sabe do tamanho do símbolo. */
@@ -79,8 +88,8 @@ const CHAR = 5.9, LINE = 12, GAP = 5;
 const ARROWS = Object.freeze({'1,0': '→', '-1,0': '←', '0,1': '↓', '0,-1': '↑'});
 
 /**
- * Anotações de um resultado sobre o desenho: `[{kind:'bus'|'branch', key, x, y, w, h, lines}]` (canto superior esquerdo da caixa). Barra: módulo e ângulo. Terminal de elemento: seta no sentido
- * da potência ativa (da reativa, se a ativa é nula), P sem sinal e Q com sinal em relação à seta. As caixas desviam dos símbolos, das outras caixas e, se couber, dos fios; não mudam o desenho.
+ * Anotações de um resultado sobre o desenho: `[{kind:'bus'|'branch', key, x, y, w, h, lines}]` (canto superior esquerdo da caixa). Barra: módulo e ângulo (em ABC e 012, um por fase ou sequência). Terminal de elemento: seta no sentido
+ * da potência ativa (da reativa, se a ativa é nula), P total sem sinal e Q com sinal em relação à seta. As caixas desviam dos símbolos, das outras caixas e, se couber, dos fios; não mudam o desenho.
  * `taken`: caixas ocupadas no desenho (símbolos e textos), medidas na tela; sem elas valem as caixas das portas.
  */
 export function flowLabelPlan(region, result, {state, registry, report = null, names, taken = null}) {
@@ -113,14 +122,15 @@ export function flowLabelPlan(region, result, {state, registry, report = null, n
   };
   if (show.buses) for (const b of result.buses) {
     if (!b.live) continue;
-    const text = `${formatFlowVoltage(b.V, u.voltage, baseOf(b, report))} ∠ ${formatFlowAngle(b.angle)}`, bar = comps.get(names?.get(b.id)?.busbar);
+    const Vb = baseOf(b, report), polar = (v, base) => `${formatFlowVoltage(v.V, u.voltage, base)} ∠ ${formatFlowAngle(v.angle)}`, bar = comps.get(names?.get(b.id)?.busbar);
+    const text = perPhase(region, b)?.map(([k, v]) => `${k}: ${polar(v, Vb / Math.sqrt(3))}`) ?? [polar(b, Vb)];
     if (bar) {
       const r = portsBox(registry, bar), mid = r.x + r.w / 2;
-      put('bus', b.id, [text], (w, h) => [1, 2, 3, 4].flatMap((k) => [[mid - w / 2, r.y - h - k * LINE], [mid - w / 2, r.y + r.h + k * LINE], [r.x + r.w + GAP, r.y - h - k * LINE], [r.x - w - GAP, r.y - h - k * LINE]]));
+      put('bus', b.id, text, (w, h) => [1, 2, 3, 4].flatMap((k) => [[mid - w / 2, r.y - h - k * LINE], [mid - w / 2, r.y + r.h + k * LINE], [r.x + r.w + GAP, r.y - h - k * LINE], [r.x - w - GAP, r.y - h - k * LINE]]));
       continue;
     }
     const p = terminalsOfBus(result, b.id).map(({element, side}) => portOf(comps.get(element.id), registry, side)).find(Boolean);
-    if (p) put('bus', b.id, [text], around(p.position, outward(p)));
+    if (p) put('bus', b.id, text, around(p.position, outward(p)));
   }
   if (show.branches) for (const e of result.elements) {
     if (!e.live) continue;

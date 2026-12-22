@@ -71,11 +71,23 @@ export function createRegionFlow(ctx) {
     const head = (c) => tr('flow.col.' + c) + (t.units[c] ? ` (${t.units[c]})` : '');
     const table = (id, caption, cols, rows) => h('table', {class: 'fs-bases-zones', id}, h('caption', {text: tr(caption)}), h('thead', {}, h('tr', {}, cols.map((c) => h('th', {scope: 'col', text: head(c)})))),
       h('tbody', {}, rows.map((cells) => h('tr', {}, cells.map((v, i) => h(i ? 'td' : 'th', {scope: i ? null : 'row', text: v}))))));
-    const pu = region.units.voltage === 'pu';
+    const pu = region.units.voltage === 'pu', element = (x) => (x.kind === 'source' ? `${x.element} (${tr('flow.source')})` : x.element);
+    /** Linhas por fase ou por sequência: o nome ocupa todas as linhas do grupo. */
+    const grouped = (id, caption, cols, groups) => h('table', {class: 'fs-bases-zones', id}, h('caption', {text: tr(caption)}), h('thead', {}, h('tr', {}, cols.map((c) => h('th', {scope: 'col', text: head(c)})))),
+      groups.map(({name, rows}) => h('tbody', {}, rows.map((cells, i) => h('tr', {}, i ? null : h('th', {scope: 'rowgroup', rowspan: rows.length, text: name}), cells.map((v) => h('td', {text: v})))))));
+    const totals = table('sep-flow-totals', 'flow.totals', ['total', 'P', 'Q'], ['source', 'load', 'loss'].map((k) => [tr('flow.total.' + k), t.totals[k].P, t.totals[k].Q]));
+    if (t.byPhase) {
+      const kind = region.representation === '012' ? 'sequence' : 'phase';
+      body.append(grouped('sep-flow-buses', 'flow.busesPhase', pu ? ['bus', kind, 'V', 'angle'] : ['bus', kind, 'V', 'pu', 'angle'], t.buses.map((b) => ({name: b.name, rows: b.rows ? b.rows.map((x) => (pu ? [x.phase, x.V, x.angle] : [x.phase, x.V, x.pu, x.angle])) : [['', ...(pu ? ['—', '—'] : ['—', '—', '—'])]]}))),
+        table('sep-flow-unbalance', 'flow.unbalance', ['bus', 'unbalance'], t.buses.filter((b) => b.rows).map((b) => [b.name, b.unbalance])),
+        grouped('sep-flow-terminals', 'flow.terminals', ['element', kind, 'P', 'Q', 'I'], t.terminals.map((x) => ({name: `${element(x)} · ${x.bus}`, rows: x.rows ? x.rows.map((v) => [v.phase, v.P, v.Q, v.I]) : [['', x.P, x.Q, x.I]]}))),
+        h('p', {class: 'ce-hint', text: tr('flow.signs')}), totals);
+      return;
+    }
     body.append(table('sep-flow-buses', 'flow.buses', pu ? ['bus', 'V', 'angle'] : ['bus', 'V', 'pu', 'angle'], t.buses.map((b) => (pu ? [b.name, b.V, b.angle] : [b.name, b.V, b.pu, b.angle]))),
-      table('sep-flow-terminals', 'flow.terminals', ['element', 'bus', 'P', 'Q', 'I'], t.terminals.map((x) => [x.kind === 'source' ? `${x.element} (${tr('flow.source')})` : x.element, x.bus, x.P, x.Q, x.I])),
+      table('sep-flow-terminals', 'flow.terminals', ['element', 'bus', 'P', 'Q', 'I'], t.terminals.map((x) => [element(x), x.bus, x.P, x.Q, x.I])),
       h('p', {class: 'ce-hint', text: tr('flow.signs')}),
-      table('sep-flow-totals', 'flow.totals', ['total', 'P', 'Q'], ['source', 'load', 'loss'].map((k) => [tr('flow.total.' + k), t.totals[k].P, t.totals[k].Q])));
+      totals);
   }
 
   return {

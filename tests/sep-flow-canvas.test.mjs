@@ -5,7 +5,7 @@ import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {resolveComponents, runModel} from '../assets/js/fastsim/runner.js';
-import {cascadePi, regionFlowNetwork} from '../assets/js/fastsim/sep-flow-network.js';
+import {cascadePi} from '../assets/js/fastsim/sep-flow-network.js';
 import {solveRegionFlow} from '../assets/js/fastsim/sep-flow.js';
 import {normalizeRegion} from '../assets/js/editor/regions.js';
 import {createDocument, createRegistry} from '../assets/js/editor/document.js';
@@ -141,11 +141,6 @@ test('diagnósticos do que o fluxo não representa', async () => {
   await has('flow-load-limit', [grid('EQ', 's'), ...load('CP', 's', {Imax: 10})]);
   const un = await has('flow-unbalanced-load', [grid('EQ', 's'), ...load('CP', 's', {perphase: true, Pa: 1e6, Pb: 2e6, Pc: 3e6, Qa: 0, Qb: 0, Qc: 0})]); near(el(un, 'CP').terminals[0].P, 6e6, 1);
   await has('flow-voltage-range', [grid('EQ', 's', {Scc: 30e6}), ...load('CP', 's', {P: 3e6, Q: 7e6})]);
-});
-
-test('ABC e 012 ainda não são resolvidos a partir do desenho', async () => {
-  const comps = await resolveComponents(model([grid('EQ', 's')]), {}, {loader});
-  for (const representation of ['abc', '012']) assert.deepEqual(regionFlowNetwork(comps, {...regionOf([{id: 'EQ'}]), representation}).diagnostics.map((d) => d.code), ['flow-representation']);
 });
 
 test('cascadePi: n células valem o π de uma linha longa quando n cresce', () => {

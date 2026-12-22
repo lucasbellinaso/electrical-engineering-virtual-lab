@@ -1,7 +1,7 @@
 # Fluxo de potência trifásico desequilibrado (ABC e 012) com cargas ZIP por fase
 
-Estado: motor experimental puro, acessível por `runSepRegion` e pela ferramenta `fastsim.sep.run` da AI Connection. **Ainda não é
-executado a partir da Região SEP desenhada no Canvas.** Complementa o [fluxo de sequência positiva](SEP-LOAD-FLOW.md) e usa a rede e as
+Estado: motor experimental puro, acessível por `runSepRegion` e pela ferramenta `fastsim.sep.run` da AI Connection. A Região SEP
+desenhada usa o circuito por condutor de [SEP-FLOW-CANVAS.md](SEP-FLOW-CANVAS.md), com a mesma lei ZIP (`zipCurrent`). Complementa o [fluxo de sequência positiva](SEP-LOAD-FLOW.md) e usa a rede e as
 convenções de [SEP-THREE-PHASE.md](SEP-THREE-PHASE.md).
 
 `solveThreePhaseFlow(network, options)` em `assets/js/power-systems/three-phase-flow.js`.

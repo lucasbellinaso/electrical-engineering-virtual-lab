@@ -6,6 +6,7 @@
 import * as c from '../core/complex.js';
 import { runSepRegion } from './sep-region.js';
 import { regionFlowNetwork } from './sep-flow-network.js';
+import { solvePhaseFlow, toSequence } from './sep-flow-abc.js';
 
 const DEG = 180 / Math.PI, wrap = (deg) => { const d = ((deg + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; };
 /** Queda de tensão que ainda não é diagnóstico: fora de [0,8; 1,2] pu da nominal a barra é apontada (heurística, não um limite de norma). */
@@ -17,6 +18,8 @@ export const VOLTAGE_RANGE = Object.freeze([0.8, 1.2]);
  * @param {{maxIter?:number, tolerance?:number}} [options]
  * @returns {{ok:boolean, region:string, diagnostics:object[], islands:object[], buses:object[], elements:object[], limits:object[], totals:object|null, iterations:number, residual:number|null}}
  *   `buses`: `{id, pins, live, V (linha, V RMS), angle (graus, relativo à referência da ilha), Vnom}`; `elements`: `{id, type, kind, role, terminals:[{bus, P, Q, I}], loss}` com
+ *   Em ABC e 012 cada barra traz também `phases` (tensão de fase à referência) e `sequence` (0, 1, 2), `[{V, angle}]`, e `unbalance` = |V2|/|V1|; `V` e `angle` são os de sequência positiva.
+ *   Cada terminal traz `phases` e `sequence`, `[{P, Q, I}]`, e `I` nulo; um elemento monofásico só tem os totais e a sua corrente.
  *   P e Q (W, var) positivos ENTRANDO no elemento e I a corrente de linha RMS (A). Nas fontes, a potência entregue é a oposta.
  */
 export function solveRegionFlow(comps, region, options = {}) {
@@ -24,6 +27,7 @@ export function solveRegionFlow(comps, region, options = {}) {
   const empty = (extra = {}) => ({ ok: false, region: region.id, diagnostics, islands: net.islands, buses: [], elements: [], limits: [], totals: null, iterations: 0, residual: null, ...extra });
   const say = (code, severity, details) => diagnostics.push({ code, severity, region: region.id, ...details });
   if (!net.input) return empty();
+  if (region.representation !== 'positive') return byPhase(net, region, options, { diagnostics, say, empty });
   let result;
   try { ({ result } = runSepRegion(net.input, { ...options, multipleReferences: true })); }
   catch (e) { say('flow-failed', 'error', { reason: e.message }); return empty(); }
@@ -60,10 +64,57 @@ export function solveRegionFlow(comps, region, options = {}) {
     }
     return out;
   });
-  for (const b of buses) if (b.live && (b.V < VOLTAGE_RANGE[0] * b.Vnom || b.V > VOLTAGE_RANGE[1] * b.Vnom)) say('flow-voltage-range', 'warning', { bus: b.id, value: `${Number((b.V / b.Vnom).toPrecision(3))} pu` });
+  for (const b of buses) if (b.live) checkVoltage(b.id, b.V / b.Vnom, say);
   const limits = result.limits.map((l) => ({ bus: l.id, bound: l.bound, Q: l.q * S, element: net.elements.find((e) => e.kind === 'source' && e.terminals[0].source && e.terminals[0].bus === l.id)?.id ?? null }));
   for (const l of limits) say('flow-q-limit', 'warning', { component: l.element, param: l.bound === 'max' ? 'Qmax' : 'Qmin' });
   const sum = (kinds, sign = 1) => { let P = 0, Q = 0; for (const e of elements) if (e.live && kinds.includes(e.kind)) for (const t of e.terminals) { P += sign * t.P; Q += sign * t.Q; } return { P, Q }; };
   const totals = { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series']) };
   return { ok: true, region: region.id, diagnostics, islands: net.islands, buses, elements, limits, totals, iterations, residual: result.residual };
+}
+function checkVoltage(bus, pu, say) {
+  if (pu < VOLTAGE_RANGE[0] || pu > VOLTAGE_RANGE[1]) say('flow-voltage-range', 'warning', { bus, value: `${Number(pu.toPrecision(3))} pu` });
+}
+
+/** Mesmo resultado com uma tensão, uma corrente e uma potência por fase e por sequência. */
+function byPhase(net, region, options, { diagnostics, say, empty }) {
+  let r;
+  try { r = solvePhaseFlow(net, region, options); }
+  catch (e) { if (e.diag) say('flow-parameter', 'error', e.diag); else say('flow-failed', 'error', { reason: e.message }); return empty(); }
+  const { iterations, residual } = r;
+  if (!r.converged) { if (r.singular) say('flow-singular', 'error', {}); else say('flow-not-converged', 'error', { iterations, reason: r.reason }); return empty({ iterations, residual }); }
+  const volts = new Map(net.buses.filter((b) => b.live).map((b) => [b.id, r.bus(b.nets)]));
+  const list = (v, i, k = 1) => v.map((x, j) => { const s = c.scale(c.mul(x, c.conj(i[j])), k); return { P: s.re, Q: s.im, I: c.abs(i[j]) }; });
+  const buses = net.buses.map((b) => {
+    if (!b.live) return { id: b.id, pins: b.pins, live: false, V: null, angle: null, Vnom: null };
+    const v = volts.get(b.id), s = toSequence(v), ref = net.islands[b.island].phase, polar = (x) => ({ V: c.abs(x), angle: c.abs(x) > 1e-6 * b.Vnom ? wrap((c.arg(x) - ref) * DEG) : 0 });
+    const worst = v.map((x) => c.abs(x) * Math.sqrt(3) / b.Vnom).reduce((p, q) => (Math.abs(q - 1) > Math.abs(p - 1) ? q : p));
+    checkVoltage(b.id, worst, say);
+    return { id: b.id, pins: b.pins, live: true, V: c.abs(s[1]) * Math.sqrt(3), angle: polar(s[1]).angle, Vnom: b.Vnom, phases: v.map(polar), sequence: s.map(polar), unbalance: c.abs(s[1]) > 0 ? c.abs(s[2]) / c.abs(s[1]) : null };
+  });
+  const elements = net.elements.map((e) => {
+    const out = { id: e.id, type: e.type, kind: e.kind, ...(e.role ? { role: e.role } : {}), live: e.live, terminals: [], loss: null };
+    if (!e.live) return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: null, Q: null, I: null })) };
+    const s = r.element(e.id);
+    out.power = { P: s.power.re, Q: s.power.im };
+    if (s.single) return { ...out, terminals: [{ bus: e.terminals[0].bus, ...out.power, I: c.abs(s.single) }] };
+    out.terminals = s.currents.map((i, k) => {
+      const { bus } = e.terminals[k], v = volts.get(bus), phases = list(v, i), sequence = list(toSequence(v), toSequence(i), 3);
+      return { bus, P: phases.reduce((n, x) => n + x.P, 0), Q: phases.reduce((n, x) => n + x.Q, 0), I: null, phases, sequence };
+    });
+    if (out.terminals.length > 1) out.loss = { ...out.power };
+    if (e.limits) {
+      const hit = new Set(), { Imax, Vmin, Slim } = e.limits, over = 1 + 1e-9;
+      r.loads.get(e.id).parts.forEach((p, k) => {
+        const { v, i } = r.parts.get(e.id)[k], V = c.abs(v), I = c.abs(i);
+        if (I * Math.SQRT2 * p.ratio > Imax * over) hit.add('Imax');
+        if (V * Math.SQRT2 * over < Vmin * p.ratio) hit.add('Vmin');
+        if (Slim > 0 && p.m * V * I * p.limit > Slim * over) hit.add('Slim');
+      });
+      if (hit.size) say('flow-load-limit', 'warning', { component: e.id, param: [...hit].join(', ') });
+    }
+    return out;
+  });
+  const sum = (kinds, sign = 1) => elements.filter((e) => e.live && kinds.includes(e.kind)).reduce((t, e) => ({ P: t.P + sign * e.power.P, Q: t.Q + sign * e.power.Q }), { P: 0, Q: 0 });
+  return { ok: true, region: region.id, representation: region.representation, diagnostics, islands: net.islands, buses, elements, limits: [], iterations, residual,
+    totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series']) } };
 }
