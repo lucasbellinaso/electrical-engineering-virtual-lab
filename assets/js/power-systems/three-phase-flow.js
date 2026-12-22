@@ -45,20 +45,26 @@ function normalizeLoad(load, bus, k) {
     throw new RangeError('An isolated-neutral Y load needs a constant-impedance or constant-current share in P and Q; use delta or ground the neutral: ' + name);
   return { id: name, bus, conn: load.conn, p, q, zip, v0, zn, active: p.some((x) => x !== 0) || q.some((x) => x !== 0) };
 }
-/** Power (three-phase pu) of one phase at magnitude m, and its derivative; m normalized by the nominal magnitude `vn`. */
-function phasePower(load, j, m, vn) {
-  if (!load.zip) return { p: load.p[j], q: load.q[j], dp: 0, dq: 0 };
-  const u = m / vn, [zp, ip, pp] = load.zip.p[j], [zq, iq, pq] = load.zip.q[j];
-  return { p: load.p[j] * (zp * u * u + ip * u + pp), q: load.q[j] * (zq * u * u + iq * u + pq),
-    dp: load.p[j] * (2 * zp * u + ip) / vn, dq: load.q[j] * (2 * zq * u + iq) / vn };
-}
+/** Below this fraction of the nominal voltage a branch is de-energized: a constant-current or constant-power share has no defined current there. */
+const ZERO_VOLTAGE = 1e-10;
+const isDead = (load, m) => m <= ZERO_VOLTAGE * load.v0;
 /** Current absorbed by a single-phase load at voltage v (phase pu) and its real 2x2 Jacobian d(ire, iim)/d(vre, vim).
- * S = v·conj(i)/3 on the three-phase base, so i = 3(P - jQ)/conj(v) = 3(a - jb)v with a = P/|v|², b = Q/|v|². */
+ * S = v·conj(i)/3 on the three-phase base, so i = 3(P - jQ)/conj(v) = (a - jb)v with a = 3P/|v|², b = 3Q/|v|². Each ZIP share is taken
+ * separately: the constant impedance one is linear in v (also at v = 0). A de-energized branch with another share throws `ZERO_BRANCH_VOLTAGE`. */
 export function phaseLoadCurrent(load, j, v) {
   if (load.p[j] === 0 && load.q[j] === 0) return { i: z(), J: [[0, 0], [0, 0]] };
-  const vn = load.v0 * (load.conn === 'delta' ? SQRT3 : 1), m = Math.hypot(v.re, v.im), { p, q, dp, dq } = phasePower(load, j, m, vn);
-  const m2 = m * m, a = 3 * p / m2, b = 3 * q / m2, da = 3 * (dp / m2 - 2 * p / (m2 * m)), db = 3 * (dq / m2 - 2 * q / (m2 * m));
-  const kr = da * v.re + db * v.im, ki = da * v.im - db * v.re, mr = v.re / m, mi = v.im / m;
+  const vn = load.v0 * (load.conn === 'delta' ? SQRT3 : 1), m = Math.hypot(v.re, v.im);
+  const [zp, ip, pp] = load.zip?.p[j] ?? [0, 0, 1], [zq, iq, pq] = load.zip?.q[j] ?? [0, 0, 1], P = 3 * load.p[j], Q = 3 * load.q[j];
+  // [a, b] of the constant impedance share, and coefficients of 1/|v| (current) and 1/|v|² (power)
+  const gz = P * zp / (vn * vn), bz = Q * zq / (vn * vn), ci = [P * ip / vn, Q * iq / vn], cp = [P * pp, Q * pq];
+  let a = gz, b = bz, da = 0, db = 0, mr = 0, mi = 0;
+  if ([...ci, ...cp].some((x) => x !== 0)) {
+    if (isDead(load, m)) throw Object.assign(new RangeError(`Zero voltage on phase branch ${j + 1} of load ${load.id}: its constant-current or constant-power share is undefined`), { code: 'ZERO_BRANCH_VOLTAGE', load: load.id, branch: j });
+    a += ci[0] / m + cp[0] / (m * m); b += ci[1] / m + cp[1] / (m * m);
+    da = -ci[0] / (m * m) - 2 * cp[0] / (m * m * m); db = -ci[1] / (m * m) - 2 * cp[1] / (m * m * m);
+    mr = v.re / m; mi = v.im / m;
+  }
+  const kr = da * v.re + db * v.im, ki = da * v.im - db * v.re;
   return { i: c.make(a * v.re + b * v.im, a * v.im - b * v.re), J: [[a + kr * mr, b + kr * mi], [-b + ki * mr, a + ki * mi]] };
 }
 
@@ -126,15 +132,20 @@ export function solveThreePhaseFlow(network, options = {}) {
     return J;
   };
   const x0 = [...free.flatMap((n) => [V0[n].re, V0[n].im]), ...new Array(2 * (size - free.length)).fill(0)];
-  const r = size ? fsolve(residual, x0, { jacobian, tolFun: tolerance, maxIter, lineSearch: options.lineSearch ?? true })
-    : { x: [], exitflag: 1, output: { history: [0], message: '' } };
+  const orDead = (f, dead) => { try { return f(); } catch (e) { if (e.code !== 'ZERO_BRANCH_VOLTAGE') throw e; return dead(e); } };
+  // a de-energized branch with a constant-current or constant-power share stops the solution with its reason; what is reported then is the no-load state
+  const r = orDead(() => {
+    if (size) return fsolve(residual, x0, { jacobian, tolFun: tolerance, maxIter, lineSearch: options.lineSearch ?? true });
+    each([], V0, (l, j, v) => phaseLoadCurrent(l, j, v));
+    return { x: [], exitflag: 1, output: { history: [0], message: '' } };
+  }, (e) => ({ x: x0, exitflag: -1, output: { history: [], message: e.message } }));
   const V = unpack(r.x), out = (v) => transformPhasor(v, 'abc', representation);
   // every voltage is known now: the shared evaluation gives branch currents, powers and losses
   const state = solveThreePhaseNetwork({ ...network, buses: network.buses.map(({ id, shunt }) => ({ id, ...(shunt === undefined ? {} : { shunt }) })), representation },
     { voltages: new Map(ids.map((id, i) => [id, out(V.slice(3 * i, 3 * i + 3))])) });
   const results = new Map(loads.map((l) => [l.id, { id: l.id, bus: l.bus, conn: l.conn, voltage: [z(), z(), z()], current: [z(), z(), z()], power: [z(), z(), z()], lineCurrent: [z(), z(), z()], neutralVoltage: l.conn === 'Y' ? z() : null, neutralCurrent: l.conn === 'Y' ? z() : null }]));
   each(r.x, V, (l, j, v, p, q, vn) => {
-    const o = results.get(l.id), { i } = phaseLoadCurrent(l, j, v), [from, to] = BRANCHES[l.conn][j];
+    const o = results.get(l.id), { i } = orDead(() => phaseLoadCurrent(l, j, v), () => ({ i: z() })), [from, to] = BRANCHES[l.conn][j];
     o.voltage[j] = v; o.current[j] = i; o.power[j] = c.scale(c.mul(v, c.conj(i)), 1 / 3);
     o.lineCurrent[from] = c.add(o.lineCurrent[from], i);
     if (to === null) { o.neutralVoltage = vn; o.neutralCurrent = c.add(o.neutralCurrent, i); } else o.lineCurrent[to] = c.sub(o.lineCurrent[to], i);
@@ -146,6 +157,6 @@ export function solveThreePhaseFlow(network, options = {}) {
     if (converged && vm < threshold) warnings.push({ code: 'LOW_VOLTAGE', id: b.id, vm, threshold });
     return { ...b, type: buses[i].type, unbalance: c.abs(v1) > 0 ? c.abs(v2) / c.abs(v1) : null };
   });
-  return { converged, reason, method: 'newton-raphson', representation, iterations: r.output.history.length - 1, history: r.output.history, residual: r.output.history.at(-1),
+  return { converged, reason, method: 'newton-raphson', representation, iterations: Math.max(0, r.output.history.length - 1), history: r.output.history, residual: r.output.history.at(-1) ?? null,
     warnings, buses: busResults, branches: state.branches, loads: [...results.values()] };
 }

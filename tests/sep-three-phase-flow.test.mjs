@@ -146,3 +146,26 @@ for (const conn of ['Y', 'delta']) test(`o mesmo caso em EMT (cpl_ac3 por fase c
     assert.ok(dv < 0.002 * B.Vphase, `v${k}: ${dv}`); assert.ok(di < 0.02 * Imax, `i${k}: ${di} de ${Imax}`);
   });
 });
+
+test('tensão nula no ramo: impedância constante dá corrente zero e Jacobiano linear', () => {
+  const Zc = { p: [[1, 0, 0], [1, 0, 0], [1, 0, 0]], q: [[1, 0, 0], [1, 0, 0], [1, 0, 0]] };
+  const at0 = phaseLoadCurrent({ id: 'Z', conn: 'Y', p: [0.1, 0, 0], q: [0, 0, 0], zip: Zc, v0: 1 }, 0, z());
+  cx(at0.i, z(), 0); [[0.3, 0], [0, 0.3]].forEach((row, i) => row.forEach((x, k) => near(at0.J[i][k], x, 1e-15)));
+  const rl = phaseLoadCurrent({ id: 'Z', conn: 'Y', p: [0.1, 0, 0], q: [0.05, 0, 0], zip: Zc, v0: 1 }, 0, z());
+  [[0.3, 0.15], [-0.15, 0.3]].forEach((row, i) => row.forEach((x, k) => near(rl.J[i][k], x, 1e-15)));
+});
+
+test('Δ com Va = Vb: Z constante resolve sem corrente em ab; parcela I ou P para com o motivo, sem NaN', () => {
+  const same = [abc[0], abc[0], abc[2]], finite = (x) => { if (typeof x === 'number') assert.ok(Number.isFinite(x)); else if (x && typeof x === 'object') Object.values(x).forEach(finite); };
+  const load = (zip) => ({ id: 'D', conn: 'delta', p: [0.1, 0, 0], q: [0.02, 0, 0], ...(zip ? { zip: { p: zip, q: zip } } : {}) });
+  const line = (l) => solveThreePhaseFlow({ buses: [{ id: 's', type: 'slack', voltage: same }, { id: 'b', type: 'pq', loads: [l] }], branches: [{ id: 'L', from: 's', to: 'b', z: diag(z(0.02, 0.08)) }] });
+  const slack = (l) => solveThreePhaseFlow({ buses: [{ id: 's', type: 'slack', voltage: same, loads: [l] }], branches: [] });
+  for (const run of [line, slack]) {
+    const ok = run(load([1, 0, 0]));
+    assert.ok(ok.converged, ok.reason); finite(ok); cx(ok.loads[0].current[0], z(), 1e-12);
+    for (const zip of [[0, 1, 0], [0.5, 0, 0.5], null]) {
+      const bad = run(load(zip));
+      assert.equal(bad.converged, false); assert.match(bad.reason, /Zero voltage on phase branch 1 of load D/); finite({ ...bad, residual: 0 });
+    }
+  }
+});
