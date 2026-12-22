@@ -175,6 +175,17 @@ test('só uma impedância nula é ideal: impedância pequena dá nível finito, 
   }
 });
 
+test('impedância na linha: pequena dá nível finito e nula é o próprio fio, também com transformador ideal e em qualquer base', async () => {
+  const E = 13800 / S3, tr = C('T', 'transformer3ph', {...upper('s'), ...abc('w')}, {conn1: 'D', conn2: 'Y', grounding2: 'solid', n1: 13800, n2: 380 / S3, level: 'ideal'}), wire = (a, b, p) => C('LI', 'line', {...abc(a), ...abc(b, '2')}, {lineModel: 'impedance', fX: 60, ...p});
+  for (const Sbase of [500, 10e6, 1e9]) {
+    for (const R of [1e-2, 1e-4, 1e-6]) {
+      const r = await study([grid('EQ', 's', {flowBus: 'slack'}), wire('s', 'x', {R1t: R}), load('CP', 'x', {P: 1e6, Q: 0}), TH], {Sbase}), l = level(r, 'CP.a'); assert.ok(r.ok, JSON.stringify(r.diagnostics)); assert.equal(l.ideal, false); near(l.three / (E / R), 1, 1e-3, `R ${R} Sbase ${Sbase}`);
+      const t = level(await study([grid('EQ', 's'), tr, wire('w', 'x', {R1t: R * 1e-2}), load('CP', 'x', {P: 1e5, Q: 0}), TH], {Sbase}), 'CP.a'), z = R * 1e-2, Zs = 13800 ** 2 / 200e6 * (380 / 13800) ** 2, th = Math.atan(10); near(t.three / (380 / S3 / Math.hypot(z + Zs * Math.cos(th), Zs * Math.sin(th))), 1, 1e-4);
+    }
+    const a = await study([grid('EQ', 's'), wire('s', 'x', {}), load('CP', 'x'), TH, fault('F', 'x', 'ag')], {Sbase}), b = await study([grid('EQ', 's'), load('CP', 's'), TH, fault('F', 's', 'ag')], {Sbase}); assert.ok(a.ok, JSON.stringify(a.diagnostics)); near(a.faults[0].phases[0].I / b.faults[0].phases[0].I, 1, 1e-9);
+  }
+});
+
 test('duas faltas desenhadas são aplicadas ao mesmo tempo', async () => {
   const parts = [grid('EQ', 's'), line('L', 's', 'x')], r = await study([...parts, fault('F1', 's', 'ag', {Rf: 1}), fault('F2', 'x', 'bg', {Rf: 1})]);
   assert.ok(r.ok); balance(r); assert.deepEqual(r.faults.map((f) => f.id), ['F1', 'F2']); assert.ok(r.faults[0].phases[0].I > 1e3 && r.faults[1].phases[1].I > 1e3);

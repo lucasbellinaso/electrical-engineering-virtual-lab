@@ -149,6 +149,7 @@ export function solveNodalFlow(network, options = {}) {
   let r = { x: free.flatMap((i) => [V0[i].re, V0[i].im]), exitflag: 1, output: { history: [0], message: '' } };
   try { if (sweeping && free.length) r = sweepFlow(); else if (free.length) r = fsolve(residual, r.x, { jacobian, tolFun: Math.max(tolerance, floor), maxIter, lineSearch: options.lineSearch ?? true }); else eachPart(V0, (l, p, idx, v, branch) => zipCurrent(p, v, l.id, branch)); }
   catch (e) { if (e.code !== 'ZERO_BRANCH_VOLTAGE') throw e; return { converged: false, reason: e.message, iterations: 0, residual: null }; }
+  if (r.exitflag === 2 && r.output.history.at(-1) <= 16 * floor) r.exitflag = 1;   // the voltages no longer change and the residual is the rounding of the linear solution
   return finish(r);
   /** The same equations by sweeps, from the voltages without load. */
   function sweepFlow() {

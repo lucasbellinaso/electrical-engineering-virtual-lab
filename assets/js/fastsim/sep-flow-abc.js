@@ -43,14 +43,14 @@ export function transformerAdmittance({ legs, turns, z, ym, size }) {
 
 /**
  * Escalas (VA) das aproximações numéricas, tiradas só dos elementos reais: a potência-base é uma escolha de unidade e não pode mudar o resultado.
- * `size`: a maior potência V²/|z| dos elementos, ou a maior carga; os bancos série e as faltas (`small`) podem ter impedâncias muito menores que as do resto e ficam à parte.
- * `ideal`: V²/ideal é a impedância que faz o papel de uma nula, 10⁶ vezes menor que a menor impedância real, ou o que o arredondamento permite entre a menor impedância e o porte da rede.
+ * `size`: a maior potência V²/|z| dos elementos, ou a maior carga; os bancos série, a impedância posta num fio e as faltas (`small`) podem ter impedâncias muito menores que as do resto e ficam à parte.
+ * `ideal`: V²/ideal é a impedância que faz o papel de uma nula, 10⁶ vezes menor que a do porte da rede e, havendo impedâncias menores, 10⁴ vezes menor que a menor delas, ou o que o arredondamento permite.
  * `limit`: V²/limit é a menor impedância não nula que a precisão numérica distingue; uma menor é elevada a ela, sem virar ideal.
  */
 function networkScales(records) {
   const of = (small) => records.filter((r) => r.small === small && r.S > 0 && Number.isFinite(r.S)).reduce((m, r) => Math.max(m, r.S), 0);
   const main = of(false), size = main || of(true) || 1e6, limit = main ? main / MIN_REAL : Infinity, top = Math.max(size, Math.min(of(true), limit));
-  return { size, limit, ideal: Math.max(size / MIN_Z, Math.min(top / MIN_Z, Math.sqrt(size * top / Number.EPSILON))) };
+  return { size, limit, ideal: Math.max(size / MIN_Z, Math.min(1e4 * top, Math.sqrt(size * top / Number.EPSILON))) };
 }
 /** Circuito por fase da rede de `regionFlowNetwork`: a entrada de `solveNodalFlow` e, por elemento, os nós de cada terminal. As faltas desenhadas só entram com `faults`.
  * `zero(V)`: módulo da impedância (Ω) usada no lugar de um elemento ideal; `ideal`: barras presas a uma fonte de tensão ideal, direto ou por elementos ideais. */
@@ -86,7 +86,7 @@ function buildCircuit(net, region, { faults = false }, scales, records = []) {
     } else if (e.kind === 'line') {
       const N = num('sections', 1), m = lineMatrices({ ...p, model: String(p.lineModel ?? 'pi'), input: String(p.input ?? 'sequence') }), g = m.C ? node('g') : null, k = (M) => scaleAll(M.map((r) => r.map((v) => c.make(v))), 1 / N);
       const cell = { z: complexMatrix(m.R, m.L.map((r) => r.map((v) => v * W))).map((r) => r.map((v) => c.scale(v, 1 / N))), y: m.C ? k(m.C).map((r) => r.map((v) => c.make(0, W * v.re))) : null };
-      record(V, c.abs(cell.z[0][0]) * N);
+      record(V, c.abs(cell.z[0][0]) * N, p.lineModel === 'impedance');   // a impedância posta num fio pode ser muito pequena, como a de um banco série
       elements.push({ id: x.id, nodes: [...phases[0], ...phases[1], g], Y: piElement(cascadePi(cell.z, cell.y, N)), links: [[0, 3], [1, 4], [2, 5]] });   // a capacitância não é caminho galvânico, mas fixa o modo comum
       if (m.C) elements.at(-1).links.push([0, 1, 2, 6]);
       terminals.set(x.id, phases);
