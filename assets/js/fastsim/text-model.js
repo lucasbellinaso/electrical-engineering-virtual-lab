@@ -1277,7 +1277,11 @@ export function mergeTextIntoModel(model, parsed, opts = {}) {
     }
     if (dst && isObj(dst.diagram)) {
       let same = false;
-      try { same = !src.wiring && sameTopology(toNetlist({ ...dst, netlist: undefined }, regOld), src.netlist ?? { components: [] }); } catch (e) { warnings.push(`${where}: ${e.message}`); }
+      const written = src.netlist ?? { components: [] }, uni = (written.components ?? []).some((c) => c.params?.view === 'uni');
+      // the pins of the unifilar profile are compared as the conventional ones, and a component whose profile changed has other pins to draw
+      const view = new Map((written.components ?? []).map((c) => [c.id, c.params?.view === 'uni']));
+      const sameViews = dst.diagram.components.every((c) => !view.has(c.id) || view.get(c.id) === (c.params?.view === 'uni'));
+      try { same = !src.wiring && sameViews && sameTopology(toNetlist({ ...dst, netlist: undefined }, regOld), uni ? toNetlist({ netlist: written }, regOld) : written); } catch (e) { warnings.push(`${where}: ${e.message}`); }
       if (same) {
         const next = { ...src }, d = clone(dst.diagram);
         changes += patchDiagram(d, src, regOld, subsOld);

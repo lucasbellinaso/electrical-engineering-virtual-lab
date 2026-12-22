@@ -137,11 +137,18 @@ export function toNetlist(model, lib, { keepGroups = false, resolvePu = false } 
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
     // components of the unifilar profile written by net names (EVLM): `S=bus` is `a=bus.A, b=bus.B, c=bus.C` (expandGroupPins), the conventional netlist the engine runs
     const expand = (c) => (c.params?.view === 'uni' ? { ...c, ...expandGroupPins(c.type, c.params, c.ports ?? {}) } : c);
-    const comps = attachNamedMeters(model.netlist.components.map(normComp).map(expand).map((c) => writtenSignal(c)).map((c) => writtenThermal(c)));
+    // (`keepGroups`: the group ports stay as written, and `groupNets` names the scalar net of each conductor, as for a diagram)
+    const grouped = model.netlist.components.map(normComp);
+    const comps = attachNamedMeters((keepGroups ? grouped : grouped.map(expand)).map((c) => writtenSignal(c)).map((c) => writtenThermal(c)));
     // text models: a value in pu or % needs the regions the compiled model carries in `drawings` (docs/SEP-BASES.md, B5)
     if (resolvePu && puFieldsOf(comps).length) {
       const isElectrical = (type, pin, params) => portSpecs(type, params).some((p) => p.id === pin && p.dir === 'e');
       return { components: resolvePuFields({ components: comps }, regionsOf(model.drawings), { isElectrical }).components };
+    }
+    if (keepGroups) {
+      const groupNets = new Map();
+      for (const c of comps) for (const s of groupsOf(c.type, c.params)) if (c.ports[s.group] !== undefined) for (const cond of s.set) groupNets.set(`${c.ports[s.group]}.${cond}`, { net: String(c.ports[s.group]), cond });
+      return { components: comps, groupNets, ambiguous: false };
     }
     return { components: comps };
   }

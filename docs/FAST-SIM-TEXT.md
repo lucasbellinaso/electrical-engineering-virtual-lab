@@ -70,6 +70,11 @@ O modelo compilado vem em forma `netlist`. `mergeTextIntoModel(null, parsed)` de
 desenho guardado é usado como está (nada é re-roteado) e os componentes ficam na ordem do texto; sem eles, o auto-layout compartilhado
 (`assets/js/editor/auto-layout.js`, adaptador `assets/js/fastsim/netlist-diagram.js`) posiciona e roteia.
 
+**Perfil unifilar.** Os componentes com `view=uni` são desenhados com as portas de grupo, e os blocos só do desenho (Agrupar, Separar e o
+barramento, `assets/js/fastsim/visual-blocks.js`) voltam das suas linhas de `wires`. Onde o texto liga um pino a um condutor (`p=bus.A`) e
+nenhum bloco o tira do barramento, é usado um pino livre de um Separar que já está nele, ou um Separar novo. As ligações do desenho, com os
+feixes desfeitos, são conferidas com as do texto; se não fecharem, o mesmo circuito é desenhado com os pinos convencionais, com um aviso.
+
 O FastSim ainda não simula tudo o que a linguagem 1.0 escreve. O que ele não lê dá erro E116 com a linha, e o arquivo não abre pela
 metade: bibliotecas (`library`), barramentos (`bus`), `c_function`, `blackbox`, `enable`, `trigger` e portas físicas com `size` maior que 1
 (e as portas do domínio fasorial, quando ele entrar na linguagem). `analysis` dá aviso E116: o resto do modelo abre.
@@ -98,6 +103,9 @@ Num documento escrito, ao salvar, ao **Gerar do diagrama** e ao abrir a aba Text
 - um fio, uma junção ou um rótulo de rede guardado no texto (seção `wires`) movido, acrescentado ou removido escreve a linha dele. Sem seção
   `wires`, os fios são roteados de novo pelo posicionamento automático, e a posição de um símbolo que ele desenha (terra, rótulo) não fica no
   texto (aviso no console);
+- um Agrupar, um Separar ou um barramento segue a mesma regra dos rótulos: a linha dele em `wires`. Um pino ligado a um condutor leva o nome
+  `bus.A`, e um componente que troca de perfil (`view`) tem a linha escrita de novo, com os pinos do perfil novo. Dois barramentos ligados por
+  um condutor só (Separar ligado a Separar) são recusados, porque o texto não tem nome para essa rede;
 - um submodelo criado na página (novo ou a partir da seleção) ganha o seu bloco `model`; um renomeado troca o nome na linha `model` e em
   cada instância, e o resto do bloco fica como foi escrito; um apagado leva o bloco;
 - fora do diagrama: a tabela de parâmetros (valor, unidade, descrição, linhas novas e apagadas), constantes, estados, pontas de prova, os

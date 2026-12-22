@@ -48,6 +48,10 @@ export const SECTION_CALLS = Object.freeze({
     wire: { pos: [2, 2], kw: ['via'] },
     junction: { pos: [0, 0], kw: ['x', 'y'] },
     net_label: { pos: [1, 1], kw: PLACE },
+    // drawing-only blocks of the unifilar profile: Agrupar, Separar and the busbar (the netlist names the conductors: `S=bus`, `p=bus.A`)
+    mux: { pos: [0, 0], kw: ['n', 'as', 'lines', 'conductors', ...PLACE] },
+    demux: { pos: [0, 0], kw: ['n', 'as', 'lines', 'conductors', ...PLACE] },
+    busbar: { pos: [0, 0], kw: ['conductors', 'taps', 'pitch', ...PLACE] },
   },
   drawings: {
     ...Object.fromEntries(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image', 'note'].map((k) => [k, { pos: [0, 0], kw: DRAW }])),

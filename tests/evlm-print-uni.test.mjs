@@ -1,5 +1,5 @@
 // Etapa U5 (print simples): um desenho no perfil unifilar é escrito em EVLM com as portas de grupo (`S=bus`, `view=uni`) e os pinos convencionais sobre
-// um condutor como `bus.A`; o texto compila e dá a mesma resposta do desenho. Limite conhecido: os blocos Agrupar/Separar (visuais) não vão para o texto.
+// um condutor como `bus.A`; o texto compila e dá a mesma resposta do desenho. Os blocos Agrupar/Separar (visuais) são linhas da seção `wires`: ver evlm-uni-roundtrip.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync} from 'node:fs';
