@@ -260,7 +260,7 @@ const DRAW = {
     const mark = (conn, star, delta) => { if (p.connIcon !== 'off') path(conn === 'D' ? delta : star); };
     // neutral of a star side: a lead to the pin (`pin`), a lead ending in the ground symbol (`solid`, Y aterrado) or none (`open`, Y isolado)
     const gnd = (k) => (p['conn' + k] === 'D' ? 'none' : (p['grounding' + k] ?? 'pin'));
-    const earth = (x, y) => `M${x} ${y}V${y + 6}M${x - 7} ${y + 6}H${x + 7}M${x - 4.5} ${y + 9}H${x + 4.5}M${x - 2} ${y + 12}H${x + 2}`;
+    const earth = (x, y, up = false) => { const d = up ? -1 : 1; return `M${x} ${y}V${y + 6 * d}M${x - 7} ${y + 6 * d}H${x + 7}M${x - 4.5} ${y + 9 * d}H${x + 4.5}M${x - 2} ${y + 12 * d}H${x + 2}`; };   // `up`: the ground hangs upward (a neutral that leaves the winding upward)
     if (p.view === 'uni') {
       // unifilar profile (Etapa U4): one lead per three-phase side (the grouped port H / X / T) and one for each star neutral (Hn / Xn / Tn); no phase pins, no bus
       const r = 22, Ystar = ([cx, cy]) => `M${cx - 6} ${cy - 8}L${cx} ${cy}L${cx + 6} ${cy - 8}M${cx} ${cy}V${cy + 9}`, Dtri = ([cx, cy]) => `M${cx} ${cy - 9}L${cx + 8} ${cy + 7}H${cx - 8}Z`;
@@ -269,7 +269,7 @@ const DRAW = {
         const P = [52, 70], S = [90, 50], T = [90, 90];
         path(`${ring(P)}${ring(S)}${ring(T)}M0 65H31M130 35H106M130 95H106`);
         if (gnd(1) === 'pin') path('M52 92V112H40V130'); else if (gnd(1) === 'solid') path('M52 92V112' + earth(52, 112));
-        if (gnd(2) === 'pin') path('M90 28V0'); else if (gnd(2) === 'solid') path('M90 28V10' + earth(90, 10));
+        if (gnd(2) === 'pin') path('M90 28V0'); else if (gnd(2) === 'solid') path('M90 28V14' + earth(90, 14, true));
         if (gnd(3) === 'pin') path('M90 112V130'); else if (gnd(3) === 'solid') path('M90 112V118' + earth(90, 118));
         mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
       } else {
@@ -291,7 +291,7 @@ const DRAW = {
       path(`M130 20H${S[0] + dx}V${(S[1] - dy).toFixed(2)}M130 40H${edge(50, 40)}M130 60H${edge(50, 60)}`);
       path(`M130 80H${edge(90, 80)}M130 100H${edge(90, 100)}M130 120H${T[0] + dx}V${(T[1] + +dy).toFixed(2)}`);
       if (gnd(1) === 'pin') path('M50 91.9V130'); else if (gnd(1) === 'solid') path('M50 91.9V112' + earth(50, 112));
-      if (gnd(2) === 'pin') path('M90 28V0'); else if (gnd(2) === 'solid') path('M90 28V10' + earth(90, 10));
+      if (gnd(2) === 'pin') path('M90 28V0'); else if (gnd(2) === 'solid') path('M90 28V14' + earth(90, 14, true));
       if (gnd(3) === 'pin') path('M90 112V130'); else if (gnd(3) === 'solid') path('M90 112V118' + earth(90, 118));
       const Ystar = ([cx, cy]) => `M${cx - 6} ${cy - 8}L${cx} ${cy}L${cx + 6} ${cy - 8}M${cx} ${cy}V${cy + 9}`, Dtri = ([cx, cy]) => `M${cx} ${cy - 9}L${cx + 8} ${cy + 7}H${cx - 8}Z`;
       mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
