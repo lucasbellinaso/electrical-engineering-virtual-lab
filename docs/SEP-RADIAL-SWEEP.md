@@ -35,7 +35,7 @@ Módulos: `assets/js/power-systems/radial-sweep.js` (varredura), usado por `load
 
 A matriz ainda é montada densa, então não se espera ganho de tempo em relação ao Newton.
 
-Barras sem fonte, tensão fora da faixa e limites das cargas têm os mesmos avisos dos dois métodos. Reguladores, chaves e ramais de uma ou duas fases como barras não têm modelo de fluxo.
+Barras sem fonte, tensão fora da faixa e limites das cargas têm os mesmos avisos dos dois métodos. Uma chave aberta não fecha malha. Reguladores e ramais de uma ou duas fases como barras não têm modelo de fluxo.
 
 ## Verificação
 

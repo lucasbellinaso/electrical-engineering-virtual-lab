@@ -172,6 +172,10 @@
       "opening": {
         "text": "“Opening” (NO and NC): immediate = the contact opens at the instant of the command; zero = each pole keeps conducting until the first zero of its own current, as a circuit breaker does. It requires 0 < Ron < Roff.",
         "example": "zero"
+      },
+      "flowState": {
+        "text": "«State in the power flow» (NO and NC): auto = the state a constant command gives; closed or open = the chosen one, without reading the command. A command that changes in time requires the choice. Used by the power flow and the short circuit of the SEP region; the time simulation ignores it.",
+        "example": "closed"
       }
     },
     "equations": [

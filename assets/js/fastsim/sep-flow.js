@@ -18,7 +18,7 @@ export const VOLTAGE_RANGE = Object.freeze([0.8, 1.2]);
  * @param {object} region região normalizada
  * @param {{maxIter?:number, tolerance?:number}} [options]
  * @returns {{ok:boolean, region:string, diagnostics:object[], islands:object[], buses:object[], elements:object[], limits:object[], totals:object|null, iterations:number, residual:number|null}}
- *   `buses`: `{id, pins, live, V (linha, V RMS), angle (graus, relativo à referência da ilha), Vnom}`; `elements`: `{id, type, kind, role, terminals:[{bus, P, Q, I}], loss}` com
+ *   `buses`: `{id, pins, live, V (linha, V RMS), angle (graus, relativo à referência da ilha), Vnom}`; `elements`: `{id, type, kind, role, terminals:[{bus, P, Q, I}], loss}` (na chave, `closed`: o estado de cada polo) com
  *   Em ABC e 012 cada barra traz também `phases` (tensão de fase à referência) e `sequence` (0, 1, 2), `[{V, angle}]`, e `unbalance` = |V2|/|V1|; `V` e `angle` são os de sequência positiva.
  *   Cada terminal traz `phases` e `sequence`, `[{P, Q, I}]`, e `I` nulo; um elemento monofásico só tem os totais e a sua corrente.
  *   No curto-circuito, `buses` e `elements` valem com as faltas aplicadas; há ainda `buses[].prefault`, `faults` e `levels` (sep-short-circuit.js).
@@ -57,8 +57,9 @@ export function solveRegionFlow(comps, region, options = {}) {
     return { id: b.id, pins: b.pins, live: true, V: volts(b.id), angle: wrap((c.arg(at.get(b.id).voltage) - ref) * DEG), Vnom: b.Vnom };
   });
   const elements = net.elements.map((e) => {
-    const out = { id: e.id, type: e.type, kind: e.kind, ...(e.role ? { role: e.role } : {}), live: e.live, terminals: [], loss: null };
+    const out = { id: e.id, type: e.type, kind: e.kind, ...(e.role ? { role: e.role } : {}), ...(e.closed ? { closed: e.closed } : {}), live: e.live, terminals: [], loss: null };
     if (!e.live) return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: null, Q: null, I: null })) };
+    if (e.open) return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: 0, Q: 0, I: 0 })), loss: { P: 0, Q: 0 } };
     out.terminals = e.terminals.map((t) => {
       let s;
       if (t.branch) s = byBranch.get(t.branch)[`${t.end}Power`];
@@ -81,7 +82,7 @@ export function solveRegionFlow(comps, region, options = {}) {
   const limits = result.limits.map((l) => ({ bus: l.id, bound: l.bound, Q: l.q * S, element: net.elements.find((e) => e.kind === 'source' && e.terminals[0].source && e.terminals[0].bus === l.id)?.id ?? null }));
   for (const l of limits) say('flow-q-limit', 'warning', { component: l.element, param: l.bound === 'max' ? 'Qmax' : 'Qmin' });
   const sum = (kinds, sign = 1) => { let P = 0, Q = 0; for (const e of elements) if (e.live && kinds.includes(e.kind)) for (const t of e.terminals) { P += sign * t.P; Q += sign * t.Q; } return { P, Q }; };
-  const totals = { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series']) };
+  const totals = { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']) };
   return { ok: true, region: region.id, method: sweep ? 'sweep' : 'newton', diagnostics, islands: net.islands, buses, elements, limits, totals, iterations, residual: result.residual };
 }
 function checkVoltage(bus, pu, say) {
@@ -117,8 +118,9 @@ function phaseReport(net, region, r, say = null) {
     return { id: b.id, pins: b.pins, live: true, V: c.abs(s[1]) * Math.sqrt(3), angle: polar(s[1]).angle, Vnom: b.Vnom, phases: v.map(polar), sequence: s.map(polar), unbalance: c.abs(s[1]) > 0 ? c.abs(s[2]) / c.abs(s[1]) : null };
   });
   const elements = net.elements.filter((e) => e.kind !== 'fault' || !say).map((e) => {
-    const out = { id: e.id, type: e.type, kind: e.kind, ...(e.role ? { role: e.role } : {}), live: e.live, terminals: [], loss: null };
+    const out = { id: e.id, type: e.type, kind: e.kind, ...(e.role ? { role: e.role } : {}), ...(e.closed ? { closed: e.closed } : {}), live: e.live, terminals: [], loss: null };
     if (!e.live) return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: null, Q: null, I: null })) };
+    if (e.open) { const none = () => [0, 1, 2].map(() => ({ P: 0, Q: 0, I: 0 })); return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: 0, Q: 0, ...(e.terminals.length > 1 ? { I: null, phases: none(), sequence: none() } : { I: 0 }) })), power: { P: 0, Q: 0 }, loss: { P: 0, Q: 0 } }; }
     const s = r.element(e.id);
     out.power = { P: s.power.re, Q: s.power.im };
     if (s.single) return { ...out, terminals: [{ bus: e.terminals[0].bus, ...out.power, I: c.abs(s.single) }] };
@@ -140,5 +142,5 @@ function phaseReport(net, region, r, say = null) {
     return out;
   });
   const sum = (kinds, sign = 1) => elements.filter((e) => e.live && kinds.includes(e.kind)).reduce((t, e) => ({ P: t.P + sign * e.power.P, Q: t.Q + sign * e.power.Q }), { P: 0, Q: 0 });
-  return { buses, elements, totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series']), ...(elements.some((e) => e.kind === 'fault') ? { fault: sum(['fault']) } : {}) } };
+  return { buses, elements, totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series', 'switch']), ...(elements.some((e) => e.kind === 'fault') ? { fault: sum(['fault']) } : {}) } };
 }

@@ -443,7 +443,8 @@ const poleSwitch = (type, cat) => {
     return {W: 60, H: 40 * n, ports: [...E2(), ...command, ...polePorts(n)]};
   };
   def(type, {prefix: 'SW', variants: CONTACTS, cat, layout: lay, ...lay({poles: '1'}), portCarry: (b, a) => neutralCarry(type, b, a), params: {...switchParams(), poles: {type: 'enum', options: [...SWITCH_POLES], default: '1', since: true},
-    poleControl: {type: 'enum', options: ['common', 'vector'], default: 'common', since: true, when: {poles: ['2', '3', '4']}}, opening: {type: 'enum', options: ['immediate', 'zero'], default: 'immediate', since: true}, ...VIEW},
+    poleControl: {type: 'enum', options: ['common', 'vector'], default: 'common', since: true, when: {poles: ['2', '3', '4']}}, opening: {type: 'enum', options: ['immediate', 'zero'], default: 'immediate', since: true},
+    flowState: {type: 'enum', options: ['auto', 'closed', 'open'], default: 'auto', since: true}, ...VIEW},
     check: (p) => validateControlledParams(p, {measures: false})});
 };
 const ANALYSIS_SWITCH = {analysisSwitch: {type: 'boolean', default: false, since: true}};   // records the command (0 / 1) at its change instants: `analysis_<id>_switch`

@@ -33,7 +33,7 @@ A potência-base só muda a unidade: os resultados em ohm, volt e ampère não d
 ## Limites
 
 Não é um cálculo por norma: não há fator de tensão c, corrente de pico nem corrente de interrupção da IEC 60909. Máquinas não têm modelo de fluxo, então não contribuem. Conversores não têm limite de
-corrente. A carga vira impedância constante, enquanto na simulação temporal a de potência constante satura em `Imax` ou cede abaixo de `Vmin`. Sem equivalente PV e sem chaves.
+corrente. A carga vira impedância constante, enquanto na simulação temporal a de potência constante satura em `Imax` ou cede abaixo de `Vmin`. Sem equivalente PV. A chave vale com o mesmo estado do [fluxo](SEP-FLOW-CANVAS.md).
 
 ## Verificação
 
