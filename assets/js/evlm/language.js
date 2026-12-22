@@ -23,7 +23,7 @@ export const SECTION_CALLS = Object.freeze({
     trigger: { pos: [0, 0], kw: ['edge', 'runAtStart', 'label'], role: 'trigger' },
   },
   constants: { const: { pos: [1, 1], kw: ['unit', 'label'] } },
-  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'group', 'when', 'structural', 'interface'] } },
+  parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'group', 'when', 'structural', 'interface', 'open'] } },
   requirements: { require: { pos: [1, 1], kw: ['message'] } },
   states: { state: { pos: [1, 1], kw: [] } },
   probes: { probe: { pos: [0, 0], kw: ['net', 'vars', 'label'] } },
@@ -68,7 +68,7 @@ export const MODEL_LINES = Object.freeze({
   references: { works: { pos: [1, 10], kw: [] } },   // os trabalhos a citar por quem usa o modelo (docs/EVLIB.md): citações completas, só informação
   provenance: { source: { pos: [0, 0], kw: ['library', 'title', 'version', 'component', 'sha256', 'authors', 'license'] } },   // de que biblioteca o modelo foi copiado (docs/EVLIB.md)
   simulation: { transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter',
-    'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'] } },
+    'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant', 'open'] } },   // `open=true`: the reader of a protected model may change it
   system: { power_system: { pos: [0, 0], kw: ['f_nom', 'S_base', 'frame', 'angle_ref'] } },   // settings of the phasor domain (docs/evlm/FASORIAL.md)
   analysis: {
     op: { pos: [0, 0], kw: [] },

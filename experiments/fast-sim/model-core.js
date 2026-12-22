@@ -51,6 +51,17 @@ export function formatValue(v) {
   return String(v);
 }
 
+/** A text in quotes as an .evlm writes it ('srf', a quote doubled), or the words a period takes: kept as they are written. */
+const TEXT_VALUE_RE = /^'(?:[^'\n]|'')*'$|^(?:inherit|continuous)$/;
+/** Value of a parameter from its cell: true / false, a text in quotes, inherit / continuous, or what parseValue reads; throws RangeError. */
+export function parseParam(text) {
+  const s = String(text).trim();
+  if (s === 'true' || s === 'false') return s === 'true';
+  return TEXT_VALUE_RE.test(s) ? s : parseValue(s);
+}
+/** Whether a parameter can be swept: one number, not a text, a switch or a matrix. */
+export const isNumericParam = (p) => { try { return typeof parseParam(formatValue(p?.value)) === 'number'; } catch { return false; } };
+
 /** Validates a parsed model object; returns {ok:true, model} (normalised copy) or {ok:false, message}. */
 export function checkModel(data) {
   const fail = (message) => ({ok: false, message});
@@ -67,7 +78,7 @@ export function checkModel(data) {
   for (const [name, v] of Object.entries(m.constants)) { if (!NAME_RE.test(name)) return fail(`constant name "${name}"`); try { parseValue(formatValue(v)); } catch { return fail(`constant ${name}`); } }
   for (const [name, p] of Object.entries(m.parameters)) {
     if (!NAME_RE.test(name) || !isObj(p)) return fail(`parameter "${name}"`);
-    try { parseValue(formatValue(p.value)); } catch { return fail(`parameter ${name}: value`); }
+    try { parseParam(formatValue(p.value)); } catch { return fail(`parameter ${name}: value`); }
   }
   for (const [name, e] of Object.entries(m.states)) if (!NAME_RE.test(name) || typeof e !== 'string') return fail(`state "${name}"`);
   for (const f of SIM_FIELDS) {

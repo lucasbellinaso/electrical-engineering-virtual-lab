@@ -241,6 +241,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       if (isObj(p) && Array.isArray(p.choices) && p.choices.length) extra.push(`choices=[${p.choices.map(quote).join(', ')}]`);
       if (isObj(p) && typeof p.group === 'string' && p.group) extra.push(`group=${quote(p.group)}`);
       if (isObj(p) && typeof p.when === 'string' && p.when) extra.push(`when=${p.when}`);
+      if (isObj(p) && p.open === true) extra.push('open=true');
       L.push(`${I(2)}${k} = param(${[literalText(v), ...extra].join(', ')})`);
     }
     L.push(`${I(1)}end`);

@@ -155,7 +155,10 @@ escolhe o controle pelo valor:
 | `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
 | `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
 
-Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural` e, no parâmetro de modelo, `interface`.
+Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural`, `open` e, no parâmetro de modelo, `interface`.
+
+**Parâmetro liberado** (`open=true`): num modelo aberto protegido no FastSim, o leitor pode mudar o valor. Não muda a simulação. `simulation = transient(..., open=true)`
+libera do mesmo modo o tempo, o passo e o método. Vale só no modelo principal ([Modo protegido](../FAST-SIM.md#modo-protegido)). Um EEVL anterior a esta versão recusa o argumento.
 
 **Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.

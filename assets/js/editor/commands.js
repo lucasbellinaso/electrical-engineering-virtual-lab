@@ -282,6 +282,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     : {state: s, endpoint: normalizeEndpoint(s, registry, e)};
   let undoStack = [], redoStack = [];       // entries: {label, before, after, key}
   let tx = null;                            // {depth, label, before}
+  let guard = null;                         // () -> null | reason why the document cannot change now (a protected model)
   let lastKey = null;                       // coalescing key of the top undo entry (null = closed)
   const listeners = new Set();
 
@@ -299,6 +300,8 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     const {state, result, key: rkey} = reducer(before);
     const key = rkey !== undefined ? rkey : key0;
     if (state === before) return result;
+    const refused = guard?.();
+    if (refused) fail('protected', refused);
     doc.replaceState(state, {validate: false});
     if (tx) { lastKey = null; emit('do', label, before); return result; }
     const top = undoStack[undoStack.length - 1];
@@ -329,11 +332,16 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       return () => listeners.delete(fn);
     },
     unsubscribe(fn) { return listeners.delete(fn); },
+    /** `fn() -> null | reason`: while it gives a reason, every command, undo and redo leaves the document as it is (commands throw 'protected'). Off by default. */
+    setGuard(fn) { guard = fn ?? null; },
+    /** The reason the guard gives now, or null. */
+    get refusal() { return guard?.() ?? null; },
     /** Close the coalescing run: the next move starts a new history entry. */
     breakCoalescing() { lastKey = null; },
 
     undo() {
       if (tx) fail('transaction-open', 'undo indisponível dentro de transação.');
+      if (guard?.()) return false;
       const e = undoStack.pop();
       if (!e) return false;
       const prev = doc.state;
@@ -344,6 +352,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     },
     redo() {
       if (tx) fail('transaction-open', 'redo indisponível dentro de transação.');
+      if (guard?.()) return false;
       const e = redoStack.pop();
       if (!e) return false;
       const prev = doc.state;

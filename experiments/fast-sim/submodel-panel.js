@@ -15,7 +15,7 @@ const SIDES = ['l', 'r', 't', 'b'];
  * @param {{host:HTMLElement, tr:Function, getSubs:()=>Record<string,object>, getPath:()=>string[], getContext:()=>object, getDiagram:()=>object,
  *   actions:{create:(key)=>void, fromSelection:(key)=>void, open:(key)=>void, openSelected:()=>void, rename:(from,to)=>void, remove:(key)=>void, toLibrary:(key)=>void, users:(key)=>string[]}}} o
  */
-export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, getDiagram, actions}) {
+export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, getDiagram, actions, isLocked = () => false}) {
   const wrap = el('section', {class: 'fs-sec fs-subs', 'aria-labelledby': 'fs-sec-subs'});
   const h = el('h3', {id: 'fs-sec-subs'}), hint = el('p', {class: 'ce-hint'});
   const nameRow = el('div', {class: 'fs-field'}), nameLabel = el('label', {for: 'fs-sub-name'});
@@ -35,6 +35,8 @@ export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, get
 
   const error = (text) => { msg.textContent = text ?? ''; msg.hidden = !text; };
   function renderList() {
+    const locked = isLocked();
+    for (const x of [nameRow, bNew, bSel]) x.hidden = locked;
     list.replaceChildren();
     const subs = Object.keys(getSubs());
     if (!subs.length) { list.append(el('li', {class: 'fs-none'}, tr('sub.none'))); return; }
@@ -49,6 +51,7 @@ export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, get
       del.addEventListener('click', () => actions.remove(k));
       const lib = el('button', {type: 'button', class: 'ce-btn', 'data-act': 'library', 'aria-label': tr('lib.addNamed', {name: k})}, tr('lib.addTo'));
       lib.addEventListener('click', () => actions.toLibrary(k));
+      ren.hidden = del.hidden = locked;
       li.append(open, ren, lib, del);
       list.append(li);
     }
@@ -60,14 +63,14 @@ export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, get
     if (!path.length) { ext.replaceChildren(); ext.hidden = true; extSig = ''; return; }
     ext.hidden = false;
     const c = getContext(), {ports} = listSubPorts({diagram: getDiagram()});
-    const sig = path.join('/') + '|' + ports.map((p) => `${p.name}:${p.dir}`).join(',');
+    const locked = isLocked(), sig = `${locked}|` + path.join('/') + '|' + ports.map((p) => `${p.name}:${p.dir}`).join(',');
     if (!force && sig === extSig) return;
     extSig = sig;
     c.external = {ports: [...(c.external?.ports ?? [])], symbol: {...(c.external?.symbol ?? {})}};
     ext.replaceChildren();
     ext.append(el('h4', {}, tr('sub.external')), el('p', {class: 'ce-hint'}, tr('sub.externalHint')));
     const lf = el('div', {class: 'fs-field'}), ll = el('label', {for: 'fs-ext-label'}, tr('sub.symbolLabel')), li = el('input', {id: 'fs-ext-label', type: 'text', autocomplete: 'off'});
-    li.value = c.external.symbol.label ?? '';
+    li.value = c.external.symbol.label ?? ''; li.readOnly = locked;
     li.addEventListener('input', () => { c.external.symbol = {...c.external.symbol, label: li.value}; });
     lf.append(ll, li); ext.append(lf);
     if (!ports.length) { ext.append(el('p', {class: 'ce-hint'}, tr('sub.noPorts'))); return; }
@@ -86,6 +89,7 @@ export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, get
       const order = el('input', {type: 'text', inputmode: 'numeric', 'aria-label': `${tr('sub.extOrder')} ${p.name}`, 'data-col': 'order'});
       order.value = String(Number.isFinite(e?.order) ? e.order : i);
       order.addEventListener('input', () => { const v = Number(order.value); if (order.value.trim() !== '' && Number.isFinite(v)) { const en = entry(p.name); en.order = v; en.side ??= side.value; } });
+      side.disabled = order.disabled = locked;
       const tdName = el('td', {}, `${p.name} (${p.dir})`), tdSide = el('td'), tdOrder = el('td');
       tdSide.append(side); tdOrder.append(order); row.append(tdName, tdSide, tdOrder); body.append(row);
     });

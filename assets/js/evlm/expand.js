@@ -156,7 +156,7 @@ class ModelExpander {
       if (ch?.type === 'list') p.choices = ch.rows.flat().map((x) => (x.type === 'string' ? x.value : formatExpr(x)));
       const when = kwOf(c, 'when');
       if (when) p.when = formatExpr(when);
-      if (plain(kwOf(c, 'structural')) === 'true') p.structural = true;
+      for (const k of ['structural', 'open']) if (plain(kwOf(c, k)) === 'true') p[k] = true;
       p.source = this.source(s);
       ir.parameters[name] = p;
     }
