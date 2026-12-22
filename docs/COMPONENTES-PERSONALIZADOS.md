@@ -165,13 +165,20 @@ arrastáveis e as ferramentas de desenho atuais; desfazer, copiar, alinhar à gr
 
 - O componente **declara** onde pode ser usado, e a declaração é **conferida**: cada peça do `case` ativo precisa aceitar a análise.
   Uma declaração que as peças não sustentam é erro na biblioteca, e não confiança no autor.
-- Sem declaração, o componente é aceito em EMT e **recusado com motivo** em fluxo de potência, curto-circuito e RMS (**[Decisão D5]**; a #647 hoje aceita sem verificar).
+- Sem declaração, o componente **não entra na região**: a paleta o mostra bloqueado, e a inserção explica que ele deve ficar fora dela (**[Decisão D5]**; a #647 hoje aceita sem verificar).
+  A região atende principalmente estudos fasoriais; o circuito detalhado, com chaves e controle, fica do lado de fora, em EMT.
+- **Conversor EMT–fasorial:** o lado de fora se liga à região por um bloco explícito, que permite simular as duas partes juntas (co-simulação). É um item
+  novo, do plano da Região SEP, e não deste. Hoje [PLANO-REPRESENTACAO-UNIFILAR-SEP.md](evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md) (D7) o prevê num sentido só, no
+  início, e a etapa H de [PROPOSTA-REGIAO-SEP.md](evlm/PROPOSTA-REGIAO-SEP.md) trata dos dois sentidos.
 - A mesma regra de `regions.js` serve à paleta e à inserção; este plano só fornece os dados do componente.
 - Portas unifilares usam a mesma notação de condutores das PRs #638, #646 e #662: `ABC`, `ABCN`, e em CC `PR`, `PN` e `PMN`. CA e CC nunca se ligam direto.
 - ABC, sequência positiva e 012 vêm da região. O componente não escolhe a própria representação.
 - **Conversores (botão da #643)** adapta a fronteira de uma região. **Estação conversora** transforma CA em CC. São coisas diferentes e ficam com nomes diferentes.
 
 ### 3.7 Catálogo oficial
+
+**Sem prioridade por ora (D8).** Os componentes nativos continuam sempre na paleta, e a pessoa inclui outros por arquivo `.evlib`. O desenho abaixo fica guardado
+para quando o autor quiser retomá-lo.
 
 - **Arquivos:** `assets/libraries/<nome>.evlib` e `assets/libraries/index.json`, gerado por script a partir dos cabeçalhos. O `check.mjs` confere índice, resumo e versão.
 - **Carga:** o índice é pedido ao abrir a aba Catálogo, e a biblioteca ao instalar. Nada entra na abertura da página.
@@ -404,7 +411,7 @@ Cada PR parte da `main`, traz testes, três idiomas e documentação do que muda
 | **C2** | `role` no Inspetor com miniaturas; biblioteca aceita `variants`, estrutural e modelo trocável | médio | `param-window.js`, `inspector.js` |
 | **C3** | Troca que preserva fios e parâmetros, diagnóstico e um só desfazer | médio | `submodel.js`, `commands.js` |
 | **L1** | `extras`, índice gerado, aba Catálogo, busca e atualização | médio | `component-library/`, `ui/component-library-panel.js` |
-| **P1** | Perfil SEP declarado e conferido | médio | `regions.js`, depois da #647 |
+| **P1** | Perfil SEP declarado e conferido; componente sem perfil fica fora da região, com o motivo | médio | `regions.js`, depois da #647 |
 | **P2** | Moldura `single` e portas agrupadas de componente | médio | `port-profile.js`, depois da #646 |
 | **B1** | Biblioteca CC-CC (Buck, Boost, Buck-Boost, ponte H) com dois níveis e testes numéricos | médio | `assets/libraries/` |
 | **B2+** | Uma PR por família: inversores, DAB, controle com rede, LCC, VSC-HVDC, MMC | médias | `assets/libraries/` |
@@ -454,19 +461,21 @@ F1 pode ser dividida: primeiro `constants`, depois `variants` e estrutural, por 
 | MMC detalhado lento | medir antes; oferecer só o médio se não servir |
 | Linguagem crescer demais | cada item novo precisa de um caso da seção 3.8 que não se resolva sem ele |
 
-## 12. Decisões que dependem do autor
+## 12. Decisões do autor
 
-| | Decisão | Recomendação |
-|---|---|---|
-| **D1** | O pedido atual traz de volta bibliotecas oficiais, retiradas pela Decisão 16. Ela passa a valer só como «não obrigatórias»? | Sim: o catálogo existe, e nada vem instalado |
-| **D2** | O **modo Símbolo no Canvas** respeita a Decisão 19 (sem editor próprio)? | Sim, por ser o mesmo Canvas |
-| **D3** | Corrigir as escolhas por instância antes de qualquer símbolo ou catálogo, sabendo que o resultado de arquivos afetados muda? | Sim, com F0 avisando antes |
-| **D4** | Nomes na linguagem: `single`, `icon` e `view` em `external`; `glyph`, `role`, `labels`, `extras` | Como estão; mudar agora é barato |
-| **D5** | Componente sem declaração numa Região SEP: aceito só em EMT ou aceito sempre com aviso? | Só em EMT, com o mesmo motivo de bloqueio na paleta e na inserção (#643, seção 4.3) |
-| **D6** | Bibliotecas externas no catálogo entram por PR no repositório? | Sim, com *commit* e `sha256` fixados |
-| **D7** | Licença das bibliotecas oficiais e quem assina a revisão técnica de cada uma | Decisão do autor; sem recomendação |
-| **D8** | Primeira biblioteca de referência | CC-CC, por não depender da SEP |
-| **D9** | O nível «permanente» fica fora até existir análise de regime fora da SEP? | Sim |
-| **D10** | Referências científicas de cada componente | Só as que o autor fornecer ou conferir; este plano não cita trabalhos |
+Respondidas pelo autor em 22/12/2026, salvo a D9, que segue a recomendação e ainda não foi perguntada.
 
-Aprovado o plano, a primeira PR de código seria a **F0**, seguida de **F1**. S1 e o código de L1 poderiam andar em paralelo.
+| | Pergunta | Recomendação | Decisão |
+|---|---|---|---|
+| **D1** | O pedido atual traz de volta bibliotecas oficiais, retiradas pela Decisão 16. Ela passa a valer só como «não obrigatórias»? | Sim: o catálogo existe, e nada vem instalado | **Sim.** Os componentes de sempre continuam na paleta, e a pessoa pode incluir outros |
+| **D2** | O **modo Símbolo no Canvas** respeita a Decisão 19 (sem editor próprio)? | Sim, por ser o mesmo Canvas | **Sim**, no mesmo Canvas |
+| **D3** | Corrigir as escolhas por instância antes de qualquer símbolo ou catálogo, sabendo que o resultado de arquivos afetados muda? | Sim, com F0 avisando antes | **Sim.** Feito: F0 e F1 na `main` |
+| **D4** | Nomes na linguagem: `single`, `icon` e `view` em `external`; `glyph`, `role`, `labels`, `extras` | Como estão; mudar agora é barato | **Como estão** |
+| **D5** | Componente sem declaração numa Região SEP: aceito só em EMT ou aceito sempre com aviso? | Só em EMT, com o mesmo motivo de bloqueio na paleta e na inserção (#643, seção 4.3) | **Nem um nem outro:** não pode ser colocado na região; o aviso diz que é para fora dela. Um conversor liga EMT e fasorial (seção 3.6) |
+| **D6** | Bibliotecas externas no catálogo entram por PR no repositório? | Sim, com *commit* e `sha256` fixados | **Sim**, com aprovação do autor |
+| **D7** | Licença das bibliotecas oficiais e quem assina a revisão técnica de cada uma | Decisão do autor; sem recomendação | **MIT**, com pedido de citação. Revisão pelo autor ou por colega que ele indicar |
+| **D8** | Primeira biblioteca de referência | CC-CC, por não depender da SEP | **Nenhuma no momento:** bibliotecas oficiais não são prioridade |
+| **D9** | O nível «permanente» fica fora até existir análise de regime fora da SEP? | Sim | Pendente; vale a recomendação |
+| **D10** | Referências científicas de cada componente | Só as que o autor fornecer ou conferir; este plano não cita trabalhos | **Só as que o autor fornecer ou conferir** |
+
+**F0**, **F1** e **S1** já estão na `main` (#681). A seguir vêm **C1** e **C2** (seletor com miniaturas) e **S2** e **S3** (desenhar o símbolo). L1, B1 e B2+ esperam o autor retomá-las (D8).
