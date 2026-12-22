@@ -60,14 +60,18 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
-import {fetchLinkedText, linkSource, pageLink} from '../../assets/js/remote-file.js';
+import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
+import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
+import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
+import {fileRefs} from '../../assets/js/evlm/files.js';
+import {sha256Text} from '../../assets/js/evlm/sha256.js';
 import {localText} from '../../assets/js/component-library/format.js';
 import {componentFromModel, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
 import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
-import {flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
+import {DEFAULT_SIM, flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
 import {basesReport, baseLabelPlan, basesView} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
 import {createBaseLabelLayer} from './base-labels.js?v=1.1.183';
 import '../../assets/js/fastsim/pu-guard.js';   // the editor refuses a pu value for a member without a valid zone base (B5)
@@ -1209,6 +1213,41 @@ async function openPageLink() {
   if (!r.ok) { say(r.message); openLinkDialog.show(link, r.message); }
 }
 
+/** What the open model means as Save would write it, read from a copy: the document and its history stay as they are. Null when it cannot be written. */
+function openModelIr() {
+  try {
+    const create = (t) => createEvlmDocument(t, {lang});
+    return create(evlmSaveText({doc: evlmDoc && create(evlmDoc.text), generated: evlmGenerated, dirtyText: textDirty && textEditor ? textEditor.getText() : null, model: buildModel(), lang, create, print: (m) => printEvlmModel(m).text}).text).view.ir;
+  } catch { return null; }
+}
+/** Save writes every run setting; a file written by hand may leave out the ones that have the default value. */
+const withSimDefaults = (ir) => ({...ir, models: {...ir.models, [ir.root]: {...ir.models[ir.root], simulation: {type: 'transient', ...DEFAULT_SIM, ...ir.models[ir.root].simulation}}}});
+/** What the dialog "Compartilhar modelo" says of a published file: whether it opens, whether it is the open model, and whether its address can change. */
+async function checkSharedModel(link) {
+  let file;
+  try { file = await fetchLinkedText(link); } catch (e) { return {ok: false, message: linkErrorText(e)}; }
+  const published = /^\uFEFF?(\s|%[^\n]*\n)*evlm\b/.test(file.text) ? createEvlmDocument(file.text, {lang}).view : null;
+  if (!published) return {ok: false, message: tr('link.err.linkNotModel')};
+  if (!published.model) return {ok: false, message: tr('share.syntax', {message: published.problems.syntax[0]?.message ?? ''})};
+  const {fixed, ref} = linkRevision(file.url), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)});
+  const files = [...new Set(fileRefs(file.text).map(String))];
+  if (files.length) add('warn', 'share.files', {files: files.join(', ')});
+  else if (published.canSimulate) add('ok', 'share.opens');
+  else add('warn', 'share.cannotRun', {message: [...published.problems.validation.filter((p) => p.severity === 'error'), ...published.problems.engine][0]?.message ?? ''});
+  if (!projectIsEmpty()) {
+    const ir = openModelIr();
+    if (ir && published.ir) add(...(['none', 'graphic'].includes(classifyChange(withSimDefaults(ir), withSimDefaults(published.ir)).kind) ? ['ok', 'share.same'] : ['warn', 'share.different']));
+  }
+  add(fixed ? 'ok' : 'warn', fixed ? 'share.fixed' : 'share.moving', {ref: ref || linkSource(file.url), commit: ref.slice(0, 7)});
+  const title = published.model.title?.[lang] || published.model.name || file.name;
+  return {ok: true, notes, fixed, build: ({pin}) => {
+    const sha256 = pin ? sha256Text(file.text) : '', url = shareLink(location.href, file.url, {sha256});
+    return {link: url, readme: `[${tr('share.readme', {title: title.replace(/([\\[\]])/g, '\\$1')})}](${url})`,
+      article: tr(fixed ? 'share.articleFixed' : 'share.article', {title, link: url, file: file.url, commit: ref}) + (sha256 ? ` SHA-256: ${sha256}.` : '')};
+  }};
+}
+const shareLinkDialog = createShareLinkDialog({tr, check: checkSharedModel, say});
+
 // ---------- text tab (docs/FAST-SIM-TEXT.md) ----------
 /** Lists errors and warnings under the editor (text + line/column, no innerHTML). */
 function showProblems(errors, warnings = []) {
@@ -2111,7 +2150,7 @@ async function boot() {
   on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close());
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
-  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click()); on('#menu-open-link', () => openLinkDialog.show());
+  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click()); on('#menu-open-link', () => openLinkDialog.show()); on('#menu-share-link', () => shareLinkDialog.show());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
   on('#run-sim', runSimulation); on('#stop-sim', stopSimulation);
   $('#file-input').addEventListener('change', async (e) => {

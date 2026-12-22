@@ -1260,10 +1260,13 @@ A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`
 - **Fixar o conteúdo:** o link com o *commit* no lugar do ramo e, no fim, `#sha256=<resumo>` (`%23sha256%3D…` depois de codificar). Outro conteúdo é
   recusado. Um resumo que ficou fora do link, por falta de codificação, também: o arquivo abriria sem ser conferido.
 - **O que abre:** uma aba própria; o projeto aberto continua na dele. Nada do arquivo roda antes de Simular. Salvar grava uma cópia, e o arquivo de origem não muda.
+- **⋯ → Compartilhar modelo…** monta esse link. Cole o endereço público do arquivo; a janela o lê e diz se ele abre e simula, se é o mesmo modelo que está aberto e se o endereço
+  é fixo (tem o *commit*) ou acompanha um ramo ou uma tag. Só o endereço fixo oferece o `sha256`: num ramo, a próxima mudança quebraria o link. No GitHub, a tecla `Y` na
+  página do arquivo troca o ramo pelo *commit*. Copia o link, um texto em Markdown para README e uma frase para artigo. Nada é enviado, e o documento aberto não muda.
 - **Ainda não há:** a forma curta `github:dono/repo@versão/caminho`, arquivos ao lado do modelo e outras origens
   ([plano](evlm/PLANO.md), etapas 14, 15 e 17).
 
-Módulos: `assets/js/remote-file.js` (link e download, comum às bibliotecas `.evlib`) e `assets/js/ui/open-link-dialog.js`. Testes:
+Módulos: `assets/js/remote-file.js` (link e download, comum às bibliotecas `.evlib`), `assets/js/ui/open-link-dialog.js` e `assets/js/ui/share-link-dialog.js`. Testes:
 `tests/remote-file.test.mjs` e `scripts/check-fastsim-link-browser.mjs`, com respostas simuladas.
 
 ## Execuções salvas e aba Compare
