@@ -32,10 +32,11 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 | Rede equivalente | conforme "Papel no fluxo": fonte atrás da impedância de Thévenin (padrão, igual ao EMT), tensão fixa no terminal, ou PV com `Pg`, `Vset` e limites `Qmin` e `Qmax` |
 | Fontes trifásicas de tensão | tensão fixa no terminal; a de seis pinos exige os três retornos no mesmo nó |
 | Linha | π equivalente exato das `sections` células em sequência positiva; com matriz não transposta, usa a sequência positiva e avisa |
+| Linha no modelo impedância | R + jX totais, também a posta num fio pela janela [Impedância da linha](SEP-REGION-CANVAS.md#impedância-da-linha-o-fio-agrupado); tudo zero une os dois lados numa só barra, como o fio, sem impedância artificial nem linha de resultado própria |
 | Bancos R, L e C | derivação (Y ou Δ) ou série, com `rser` e `rpar` |
 | Transformador trifásico | modelo T com 2 ou 3 enrolamentos, ligação, relógio, tap, magnetização e perdas no ferro |
 | Carga de potência constante e ZIP | P, Q e as frações ZIP, com `V0`; por fase, soma as três e avisa se forem desiguais |
-| Falta | ignorada, com aviso: o ponto de operação é o do circuito são |
+| Falta | ignorada, com aviso: o ponto de operação é o do circuito são. Para aplicá-la, use a análise [curto-circuito](SEP-SHORT-CIRCUIT.md) |
 
 `Imax`, `Vmin` e `Slim` da carga atuam na simulação temporal. O fluxo resolve a carga sem eles e avisa quando a solução os ultrapassa.
 
@@ -52,7 +53,7 @@ As barras, ilhas e bases são as da seção anterior. O cálculo é feito por co
 - **Rede equivalente:** Thévenin com `z0z1` e `xr0`, ou tensão fixa. PV não é aceito (`flow-pv-abc`).
 - **Rede sem solução única** gera `flow-singular`.
 
-O Newton impõe a lei das correntes em cada nó, com Jacobiano analítico. Parte da solução linear com as cargas como impedâncias.
+O método é Newton ou, em redes radiais, a [varredura](SEP-RADIAL-SWEEP.md). O Newton impõe a lei das correntes em cada nó, com Jacobiano analítico. Parte da solução linear com as cargas como impedâncias.
 
 ## Resultados
 
@@ -75,4 +76,4 @@ núcleo acoplado, terciário em Δ e linha não transposta; cargas por fase em Y
 
 ## Limites atuais
 
-Sem ramais monofásicos ou bifásicos como barras, sem PV em ABC e 012, sem curto-circuito, varredura radial, despacho de várias fontes numa barra ou controle automático de tap. A matriz é densa.
+Sem ramais monofásicos ou bifásicos como barras, sem PV em ABC e 012, sem despacho de várias fontes numa barra ou controle automático de tap. A matriz é densa.

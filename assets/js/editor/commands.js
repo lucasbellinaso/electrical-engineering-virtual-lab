@@ -4,6 +4,7 @@
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
   normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs} from './document.js?v=1.1.183';
 import {SEP_REGION_TYPE} from './regions.js?v=1.1.183';
+import {seriesPlacement} from './series-insert.js?v=1.1.183';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.183';
 
 export const DEFAULT_LIMIT = 500;
@@ -843,6 +844,67 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           s = next; count++;
         }
         return {state: s, result: count};
+      });
+    },
+    /**
+     * insertSeries(wireId, {type, params?, ports: [p, q]}) -> component id. Puts a two-terminal component in series in ONE wire (the piece between two connections; other branches of the net are not
+     * touched): the wire is cut at the two pins and the piece between them is replaced by the component, turned along the wire. The place is chosen by seriesPlacement (series-insert.js).
+     * Error `series-no-room`: no straight segment is long enough. Net labels, junctions and components at both ends keep their connections.
+     */
+    insertSeries(wireId, {type, params = {}, ports: [pp, qp]}) {
+      return run('inserir em série', (s) => {
+        const w = findWire(s, wireId), d = registry.getType(type), path = simplifyPath(fullPts(s, w)), n = nextId(s, 'component', d.prefix);
+        const base = {id: n.id, type, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params: resolveParams(d, params)};
+        const boxOf = (c) => { const at = componentPorts(registry, c).map((q) => pos(s, {componentId: c.id, portId: q.id})), xs = at.map((q) => q.x), ys = at.map((q) => q.y); return at.length ? {x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys)} : null; };
+        const turned = [0, 90].map((rotation) => { const c = {...base, rotation}, st = {...s, components: [...s.components, c]}; return {rotation, p: pos(st, {componentId: n.id, portId: pp}), q: pos(st, {componentId: n.id, portId: qp})}; });
+        const place = seriesPlacement(path, turned, {
+          boxes: s.components.filter((c) => !registry.getType(c.type).hiddenByDefault).map(boxOf).filter(Boolean),
+          paths: s.wires.filter((x) => x.id !== w.id).map((x) => fullPts(s, x)),
+        });
+        if (!place) fail('series-no-room', `O trecho ${wireId} é curto demais para um elemento em série; afaste os componentes.`, {wireId});
+        const comp = {...base, rotation: place.rotation, position: checkPoint(place.position, 'position')};
+        const [first, last] = place.reversed ? [qp, pp] : [pp, qp], extra = [];
+        const wires = s.wires.filter((x) => x.id !== w.id);
+        let counters = {...s.counters, component: {...s.counters.component, [d.prefix]: n.n}};
+        if (place.before.length > 1) extra.push({id: w.id, from: w.from, to: {componentId: n.id, portId: first}, vertices: mapVerts(place.before)});
+        if (place.after.length > 1) {
+          let id = w.id;
+          if (extra.length) { const nw = nextId(s, 'wire', WIRE_PREFIX); id = nw.id; counters = {...counters, wire: nw.n}; }
+          extra.push({id, from: {componentId: n.id, portId: last}, to: w.to, vertices: mapVerts(place.after)});
+        }
+        const next = {...s, counters, components: [...s.components, comp], wires: [...wires, ...extra]};
+        validateState(next, registry);
+        return {state: next, result: n.id};
+      });
+    },
+    /**
+     * bypassSeries(id, [p, q]) -> the inverse of insertSeries: removes the component and joins what was at its two pins with a plain wire. A pin that only touches another pin or a junction
+     * (no wire) is joined to it.
+     */
+    bypassSeries(id, [pp, qp]) {
+      return run('trocar por fio', (s0) => {
+        const c = s0.components.find((x) => x.id === id);
+        if (!c) fail('unknown-component', `Componente "${id}" inexistente.`, {id});
+        const ends = [pp, qp].map((portId) => ({componentId: id, portId})), at = ends.map((e) => pos(s0, e)), made = [];
+        let s = s0;
+        const joins = ends.map((e, k) => {
+          const mine = (x) => x.componentId === id && x.portId === e.portId, P = at[k];
+          if (!s0.wires.some((w) => mine(w.from) || mine(w.to))) {
+            for (const o of s0.components) for (const q of o.id === id ? [] : componentPorts(registry, o)) { const t = {componentId: o.id, portId: q.id}, X = pos(s0, t); if (X && samePoint(X, P)) return t; }
+            const j = s0.junctions.find((x) => samePoint(x.position, P));
+            if (j) return {junctionId: j.id};
+          }
+          const nj = nextId(s, 'junction', JUNCTION_PREFIX), to = {junctionId: nj.id};
+          made.push(nj.id);
+          s = {...s, counters: {...s.counters, junction: nj.n}, junctions: [...s.junctions, {id: nj.id, position: {x: P.x, y: P.y}}], wires: s.wires.map((w) => ({...w, from: mine(w.from) ? to : w.from, to: mine(w.to) ? to : w.to}))};
+          return to;
+        });
+        const others = s.wires.filter((w) => w.from.componentId === id || w.to.componentId === id), nw = nextId(s, 'wire', WIRE_PREFIX);
+        s = {...s, counters: {...s.counters, wire: nw.n}, components: pruneRegionMembers(s.components.filter((x) => x.id !== id), new Set([id])),
+          wires: [...s.wires.filter((w) => !others.includes(w)), {id: nw.id, from: joins[0], to: joins[1], vertices: mapVerts(orthogonalizePath(at, 'h'))}]};
+        s = tidyJunctions(s, [...made, ...junctionsOf(others)]);
+        validateState(s, registry);
+        return {state: s, result: true};
       });
     },
     /** splitWire(wireId, point) -> junction id: cut a wire at any point of its path and create (or reuse) a junction there. */
