@@ -545,8 +545,8 @@ const on = (v) => v === true || v === 'true';
 function cplAc3Layout(p) {
   const wye = p.conn === 'Y', ins = cplAc3Inputs(p), H = Math.max(wye ? 180 : 140, 60 + 30 * ins.length);
   // `view` = 'uni' (Etapa C3, port-profile.js): the three terminals become the grouped port `S` (b.e#ABC) at the middle one; the signal inputs stay.
-  const terminals = p.view === 'uni' ? [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 80, y: 70}}] : ['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k));
-  return {W: 80, H, ports: [...terminals, ...(wye ? [port('e', 'n', 80, 150)] : []), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
+  const terminals = p.view === 'uni' ? [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 80, y: 70}}, ...(wye ? [port('e', 'Sn', 80, 150)] : [])] : ['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k));
+  return {W: 80, H, ports: [...terminals, ...(wye && p.view !== 'uni' ? [port('e', 'n', 80, 150)] : []), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
 }
 // ZIP load model (fastsim/zip.js, Etapa Z1): P = P0·(zp·v² + ip·v + pp), Q = Q0·(zq·v² + iq·v + pq), v = V/V0 (V0 = peak phase voltage); the rest of zp + ip (zq + iq) is constant power.
 const ZIP_PARAMS = {
