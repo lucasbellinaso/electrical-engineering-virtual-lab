@@ -299,7 +299,7 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
   def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, portCarry: viewCarry, W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
     ports: legsPins,
     params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: W3},
-      view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
+      view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}, clock: {type: 'enum', options: ['auto', ...Array.from({length: 12}, (_, i) => String(i))], default: 'auto', since: true, when: {windings: ['2']}}, tap: {...num('1'), since: true}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
       lm: {...num('0.1', 'H'), when}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
       ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}, check: equivalentPassiveCheck});
 }

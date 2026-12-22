@@ -11694,6 +11694,34 @@
      ],
      "hidden": true
     },
+    "clock": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11"
+     ],
+     "when": {
+      "windings": [
+       "2"
+      ]
+     }
+    },
+    "tap": {
+     "kind": "number",
+     "default": "1"
+    },
     "symbolStyle": {
      "kind": "choice",
      "default": "legs",

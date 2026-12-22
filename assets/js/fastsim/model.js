@@ -9,6 +9,7 @@ import { createRegistry, fromJSON, computeNets } from '../editor/document.js?v=1
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
 import { groupsOf } from '../editor/port-profile.js?v=1.1.183';
+import { clockPlan } from './clock.js';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
@@ -230,12 +231,19 @@ function transformerBank(c) {
   if (c.type !== 'transformer3ph') return [c];
   const three = String(c.params.windings ?? '2') === '3';   // three windings per leg: primary P (A B C N), secondary S (a b c n), tertiary T (t1 t2 t3 tn)
   const sides = [[['A', 'B', 'C'], 'N', c.params.conn1], [['a', 'b', 'c'], 'n', c.params.conn2], ...(three ? [[['t1', 't2', 't3'], 'tn', c.params.conn3]] : [])];
-  const side = ([phases, neutral, conn], k) => (conn === 'D' ? [c.ports[phases[k]], c.ports[phases[(k + 1) % 3]]] : [c.ports[phases[k]], c.ports[neutral] ?? `${c.id}.${neutral}`]);
-  const lm0 = Number(c.params.lm0 ?? 0), deltas = sides.filter((x) => x[2] === 'D').length;
+  // `clock` (hour 0..11, two windings only): connection variants that give that phase shift (clock.js); 'auto' / absent = the legacy connection. `tap` = residual ratio of winding 2.
+  const hour = String(c.params.clock ?? 'auto'), plan = !three && hour !== 'auto' ? clockPlan(c.params.conn1, c.params.conn2, hour) : null;
+  if (!three && hour !== 'auto' && !plan) throw new Error(`fastsim: ${c.id}: o relógio ${hour} não existe na ligação ${c.params.conn1}–${c.params.conn2} (Y–Y e Δ–Δ: pares; Y–Δ: ímpares)`);
+  const side = ([phases, neutral, conn], k, which = 0) => {
+    const o = plan && which === 0 ? {d: plan.flip1 ? 2 : 1, rot: 0, pol: 0} : plan && which === 1 ? {d: plan.flip2 ? 2 : 1, rot: plan.rot, pol: plan.pol} : {d: 1, rot: 0, pol: 0};
+    const m = (k + o.rot) % 3, pair = conn === 'D' ? [c.ports[phases[m]], c.ports[phases[(m + o.d) % 3]]] : [c.ports[phases[m]], c.ports[neutral] ?? `${c.id}.${neutral}`];
+    return o.pol ? [pair[1], pair[0]] : pair;
+  };
+  const tap = Number(c.params.tap ?? 1), lm0 = Number(c.params.lm0 ?? 0), deltas = sides.filter((x) => x[2] === 'D').length;
   return [0, 1, 2].map((k) => {
-    const [[p1, p2], [s1, s2], [t1, t2]] = [side(sides[0], k), side(sides[1], k), three ? side(sides[2], k) : []];
+    const [[p1, p2], [s1, s2], [t1, t2]] = [side(sides[0], k, 0), side(sides[1], k, 1), three ? side(sides[2], k, 2) : []];
     const ports = three ? { w1a: p1, w1b: p2, w2a: s1, w2b: s2, w3a: t1, w3b: t2 } : { p1, p2, s1, s2 };
-    return { ...c, id: `${c.id}_${'abc'[k]}`, type: three ? 'transformer3' : 'transformer', ports, ...(lm0 !== 0 ? { zs: { lm0, base: c.id, leg: k } } : {}), ...(deltas >= 2 ? { dd: true } : {}) };
+    return { ...c, ...(tap !== 1 ? { params: { ...c.params, n2: Number(c.params.n2 ?? 1) * tap } } : {}), id: `${c.id}_${'abc'[k]}`, type: three ? 'transformer3' : 'transformer', ports, ...(lm0 !== 0 ? { zs: { lm0, base: c.id, leg: k } } : {}), ...(deltas >= 2 ? { dd: true } : {}) };
   });
 }
 /** Shaft pins that may be left open: the far side of an inertia; either side of a bearing; the second side of a damper (`friction`) or of an old torque source (then grounded). */
