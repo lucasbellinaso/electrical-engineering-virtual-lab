@@ -81,6 +81,21 @@ export function lecturePlayer(document, views = {}) {
     section.prepend(frame);
     return { section, title, frame, sheet };
   }
+  // Equations drawn by the editor. Without a drawing, for example after an external edit, the LaTeX stays visible.
+  const drawings = new Map(Array.from(document.querySelector('template[data-eevl-lecture-math]')?.content.children ?? [],
+    drawing => [`${drawing.dataset.math} ${drawing.getAttribute('aria-label')}`, drawing]));
+  for (const element of main.querySelectorAll('code[data-math]')) {
+    const drawing = drawings.get(`${element.dataset.math} ${element.textContent}`)?.cloneNode(true);
+    if (!drawing) continue;
+    drawing.style.setProperty('vertical-align', `-${drawing.dataset.depth}`);
+    element.replaceChildren(drawing);
+    element.dataset.drawn = '';
+  }
+  // A reference opened during the presentation must not replace it.
+  for (const link of main.querySelectorAll('a[href^="http"]')) {
+    link.target = '_blank';
+    link.rel = 'noopener';
+  }
   const stages = slides.map(prepare);
 
   const bar = make('nav', 'lecture-bar');

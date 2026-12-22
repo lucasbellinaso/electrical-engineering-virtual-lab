@@ -24,6 +24,15 @@ function getFont(style){
  if(!fonts.has(name))fonts.set(name,fetch(new URL(name,fontDir)).then(r=>{if(!r.ok)throw Error('Math font unavailable: '+name);return r.arrayBuffer();}).then(readTrueType).catch(e=>{fonts.delete(name);throw e;}));
  return fonts.get(name);
 }
+/** For pages without access to the font files: `files` maps the TTF names to ArrayBuffers. The page already has the KaTeX rules. */
+export function useEmbeddedLatexFonts(files,doc=globalThis.document){
+ for(const [name,buffer] of Object.entries(files)){
+  const [family,variant]=name.replace(/\.ttf$/,'').split('-');
+  fonts.set(name,Promise.resolve(buffer).then(readTrueType));
+  doc.fonts.add(new doc.defaultView.FontFace(family,buffer.slice(0),{weight:variant.startsWith('Bold')?'700':'400',style:variant.endsWith('Italic')?'italic':'normal'}));
+ }
+ sheets.set(doc,Promise.resolve());
+}
 const svgNode=(doc,tag,attrs={})=>{const e=doc.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;};
 function visible(el,view){const s=view.getComputedStyle(el);return s.visibility!=='hidden'&&s.display!=='none'&&s.opacity!=='0'&&s.color!=='transparent'&&s.color!=='rgba(0, 0, 0, 0)';}
 function color(style){return style.color;}

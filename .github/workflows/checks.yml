@@ -137,6 +137,9 @@ jobs:
       - name: Verify FastSim component libraries
         timeout-minutes: 5
         run: node scripts/check-fastsim-libraries-browser.mjs
+      - name: Verify opening a FastSim model from a link
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-link-browser.mjs
       - name: Verify EEVL Spice component libraries
         timeout-minutes: 5
         run: node scripts/check-spice-libraries-browser.mjs

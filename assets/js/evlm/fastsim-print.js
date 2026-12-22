@@ -68,7 +68,9 @@ const place = (p) => [`x=${num(p.x)}`, `y=${num(p.y)}`, ...(p.rotation ? [`rot=$
 /** Netlist of a model with readable nets: ground nets are gnd, then port names, labels and named meters; the rest n1, n2... */
 function readableNetlist(model, subs) {
   const reg = createFastSimRegistry(subs);
-  const nl = toNetlist(model, reg);
+  let nl = toNetlist(model, reg, { keepGroups: true });
+  if (nl.ambiguous) nl = toNetlist(model, reg);   // two groups share a scalar net: the group names could not say so, so the conventional pins are written (same circuit)
+  // otherwise the pins of the unifilar profile are written as they are (`S=bus, view=uni`); the other pins on a conductor of that net are `bus.A`
   const wanted = new Map(), grounds = new Set();
   for (const c of nl.components) if (GROUND_TYPES.has(c.type)) for (const n of Object.values(c.ports)) grounds.add(String(n));
   for (const c of nl.components) if (c.type === 'port' && IDENT.test(String(c.params?.name ?? ''))) for (const n of Object.values(c.ports)) if (!wanted.has(n)) wanted.set(n, String(c.params.name));
@@ -82,6 +84,8 @@ function readableNetlist(model, subs) {
     const key = String(net);
     if (names.has(key)) return names.get(key);
     let v;
+    const grp = nl.groupNets?.get(key);
+    if (grp) { v = `${nameOf(grp.net)}.${grp.cond}`; names.set(key, v); return v; }
     // only a ground symbol or the engine's reference names make a net gnd: a port called gnd is a pin like any other
     if (key === '0' || key.toLowerCase() === 'gnd' || grounds.has(key)) v = 'gnd';
     else if (wanted.has(key)) v = identOf(wanted.get(key), used);

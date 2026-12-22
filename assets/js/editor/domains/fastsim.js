@@ -20,6 +20,7 @@ import {transformerLayout, transformerPortIds} from '../transformer-symbol.js?v=
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {sepRegionDescriptor} from '../region-component.js?v=1.1.183';
 import {SEP_REGION_TYPE} from '../regions.js?v=1.1.183';
+import {PU_FIELD_PARAMS} from '../region-conversions.js?v=1.1.183';
 import {parsePuField, regionOfMember} from '../region-pu-fields.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
@@ -1391,15 +1392,14 @@ export function integratorHint(name, raw, params) {
 const PIVOT_GRID = 10;
 export const pivotOfBox = (W, H) => ({x: Math.floor(W / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID, y: Math.floor(H / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID});
 /**
- * Valores em pu ou % no campo de R, L ou C (docs/SEP-BASES.md, B5): só dentro de uma Região SEP. O editor recusa a digitação fora dela; se a base da zona é válida quem confere é a regra
+ * Valores em pu ou % nos campos de `PU_FIELD_PARAMS` (R, L e C dos elementos e a impedância da falta; docs/SEP-BASES.md, B5): só dentro de uma Região SEP. O editor recusa a digitação fora dela; se a base da zona é válida quem confere é a regra
  * registrada por `fastsim/pu-guard.js` (precisa compilar a rede, o que este módulo não importa). Mover para fora ou apagar a região é sinalizado na hora (`puIssues`) e a simulação para.
  */
-const PU_PARAM = {resistor: 'R', inductor: 'L', capacitor: 'C', resistor3ph: 'R', inductor3ph: 'L', capacitor3ph: 'C'};
 let puGuardRule = null;
 export const setPuFieldGuard = (fn) => { puGuardRule = typeof fn === 'function' ? fn : null; };
 const puLang = () => globalThis.document?.documentElement?.lang || 'pt-BR';
 function puGuard(state, comp, name, value) {
-  if (PU_PARAM[comp.type] !== name || typeof value !== 'string' || !parsePuField(value)) return null;
+  if (!PU_FIELD_PARAMS[comp.type]?.includes(name) || typeof value !== 'string' || !parsePuField(value)) return null;
   if (!regionOfMember(state.components, comp.id)) return regionMessage({code: 'pu-field-no-region', ref: `${comp.id}.${name}`, component: comp.id}, puLang());
   return puGuardRule ? puGuardRule(state, comp, name, value, puLang()) : null;
 }
@@ -1409,7 +1409,7 @@ function descriptor(type, s) {
 }
 function descriptorWithoutFit(type, s) {
   return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
-    ...(s.check ? {check: s.check} : {}), ...(PU_PARAM[type] ? {guardParam: puGuard} : {}), ...(s.portCarry ? {portCarry: s.portCarry} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(s.tie ? {tie: true} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
+    ...(s.check ? {check: s.check} : {}), ...(PU_FIELD_PARAMS[type] ? {guardParam: puGuard} : {}), ...(s.portCarry ? {portCarry: s.portCarry} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(s.tie ? {tie: true} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
  * Join/split (mux/demux) detect their lines from the wiring, line by line. A member pin without a wire takes the kind of the port it is connected to (physical port -> that line

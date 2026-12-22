@@ -110,3 +110,11 @@ test('bipolar com retorno metálico PMN e cargas desiguais: a corrente no retorn
   near(last(S.va), x[0], 2e-3, 'a2'); near(last(S.vm), x[1], 5e-3, 'm2'); near(last(S.vb), x[2], 2e-3, 'b2');
   assert.ok(Math.abs(x[1]) > 1e-3, 'o desequilíbrio das cargas move o potencial do retorno');
 });
+
+test('conjunto explícito inválido falha na compilação (P, ABC); só o campo ausente vira PN', async () => {
+  const mk = (extra) => [C('V1', 'vdc', {p: 'a1', n: '0'}, {V: '100'}), C('V2', 'vdc', {p: '0', n: 'b1'}, {V: '100'}),
+    C('LD', 'line_dc', {p: 'a1', n: 'b1', p2: 'a2', n2: 'b2', g: '0'}, text({...rs, sections: 1, ...extra})),
+    C('RA', 'resistor', {p: 'a2', n: '0'}, {R: '20'}), C('RB', 'resistor', {p: '0', n: 'b2'}, {R: '20'})];
+  for (const bad of ['P', 'ABC']) await assert.rejects(() => run(mk({conductors: bad}), 0.01), /conductors|fora de \[PN, PR, PMN\]/, bad);
+  await run(mk({}), 0.01);   // sem o campo: PN por padrão
+});

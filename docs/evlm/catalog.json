@@ -732,7 +732,8 @@
    ],
    "portsFrom": [
     "role",
-    "connection"
+    "connection",
+    "view"
    ],
    "params": {
     "role": {
@@ -4079,7 +4080,9 @@
      "optional": true
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
     "Vn": {
      "kind": "number",
@@ -6226,7 +6229,8 @@
    ],
    "portsFrom": [
     "role",
-    "connection"
+    "connection",
+    "view"
    ],
    "params": {
     "role": {
@@ -7056,7 +7060,8 @@
     }
    ],
    "portsFrom": [
-    "lineModel"
+    "lineModel",
+    "view"
    ],
    "params": {
     "lineModel": {
@@ -7303,7 +7308,8 @@
    ],
    "portsFrom": [
     "conductors",
-    "lineModel"
+    "lineModel",
+    "view"
    ],
    "params": {
     "conductors": {
@@ -10961,7 +10967,8 @@
    ],
    "portsFrom": [
     "role",
-    "connection"
+    "connection",
+    "view"
    ],
    "params": {
     "role": {
@@ -13319,7 +13326,8 @@
     }
    ],
    "portsFrom": [
-    "windings"
+    "windings",
+    "view"
    ],
    "params": {
     "level": {
