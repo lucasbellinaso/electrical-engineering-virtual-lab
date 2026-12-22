@@ -255,7 +255,7 @@ test('atualizar a cópia: mesmo nome no circuito, peças antigas saem, o que out
   assert.deepEqual(placed.submodels.buck_2.provenance.sha256, 'velho', 'a entrada não muda');
   assert.deepEqual(usedSubmodels(r.submodels, 'buck_2'), ['nucleo']);
   const text = printEvlmModel({name: 't', netlist: {components: []}, submodels: r.submodels}).text, blocks = text.slice(text.search(/^ {2}model /m), text.lastIndexOf('end'));
-  near((await current(MAIN('X = buck_2(p=b, n=c)\nY = outro(p=c, n=gnd)', blocks))).at(-1), 10 / 100, 'a cópia nova é a simulada');
+  near(await current(MAIN('X = buck_2(p=b, n=c)\nY = outro(p=c, n=gnd)', blocks)), 10 / 100, 'a cópia nova é a simulada');
   const other = read(`model buck\n${PORTS.replace('n = ', 'm = ')}netlist\nR1 = resistor(p=p, n=m, R=1)\nend\nend`);
   assert.deepEqual(updateComponent(root(placed.submodels), 'buck_2', other, from), {missing: ['n']});
   // igual a um submodelo que já está no circuito: vira uma cópia dele, sem tirar o outro
