@@ -48,7 +48,7 @@ import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183'
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
-import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, isNumericParam, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
 import {bindAppsMenu, bindHeaderMenu} from '../../assets/js/ui/apps-menu.js';
 import {createFontPicker, FONT_LABEL, FONT_SIZES, parseFont} from '../../assets/js/ui/font-preferences.js';
@@ -661,7 +661,7 @@ function fillAnLists() {
     sel.value = values.includes(want) ? want : (values[0] ?? '');
     return sel.value;
   };
-  const params = Object.keys(buildModel().parameters ?? {});
+  const params = Object.entries(buildModel().parameters ?? {}).filter(([, p]) => isNumericParam(p)).map(([k]) => k);   // a text or a switch has no sweep
   an.dc.param = fill('#sim-dc-param', params, an.dc.param) ?? '';
   const outs = [];
   for (const c of doc.state.components) {

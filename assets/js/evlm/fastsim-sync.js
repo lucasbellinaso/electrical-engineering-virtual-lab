@@ -342,7 +342,9 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
       const args = {}, drop = [];
       if (JSON.stringify(valueOf(b)) !== JSON.stringify(valueOf(p))) {
         args['0'] = literalText(valueOf(p));
-        if (view.ir?.models?.[key]?.parameters?.[k]?.structural) structural.push(k);   // the topology follows: the diagram is drawn again
+        // the topology follows a structural parameter and the one that chooses the `case` of `variants`: the diagram is drawn again
+        const ir = view.ir?.models?.[key];
+        if (ir?.parameters?.[k]?.structural || Object.hasOwn(ir?.variants ?? {}, k)) structural.push(k);
       }
       if ((b?.unit ?? '') !== (p?.unit ?? '')) { if (p?.unit) args.unit = quote(p.unit); else drop.push('unit'); }
       if ((b?.description ?? '') !== (p?.description ?? '')) { if (p?.description) args.label = quote(oneLine(p.description)); else drop.push('label'); }

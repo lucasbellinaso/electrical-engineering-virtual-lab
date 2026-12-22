@@ -140,6 +140,9 @@ jobs:
       - name: Verify the symbol a FastSim block draws for itself
         timeout-minutes: 4
         run: node scripts/check-fastsim-symbol-browser.mjs
+      - name: Verify text and true/false parameters in the Model tab
+        timeout-minutes: 4
+        run: node scripts/check-fastsim-parameters-browser.mjs
       - name: Verify opening a FastSim model from a link
         timeout-minutes: 4
         run: node scripts/check-fastsim-link-browser.mjs

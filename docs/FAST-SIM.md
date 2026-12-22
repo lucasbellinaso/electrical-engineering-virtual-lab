@@ -111,6 +111,8 @@ A coluna L do mecânico (mola, 1/k) é só a analogia: ainda não há componente
 }
 ```
 
+**Valores que não são número na tabela de parâmetros.** Um parâmetro do modelo principal também pode ser um texto entre aspas simples (`'srf'`), `true` ou `false`, ou as palavras de período `inherit` e `continuous`. Com `choices` no `.evlm`, a aba Modelo mostra uma lista; `true` e `false` são uma caixa de marcar. Quando o parâmetro escolhe o `case` de `variants`, simular ou salvar redesenha o diagrama do caso escolhido. A varredura CC oferece só os parâmetros de um número. Teste: `tests/fastsim-text-parameter.test.mjs`.
+
 **Origem do valor de um parâmetro escrito por nome.** No inspetor, um campo que contém nomes (`Vdc`, `Rl/2`) mostra abaixo de si, para cada nome definido, `Vdc → 48 V (parâmetro do modelo)` e o botão ↗ que leva à definição: a linha da tabela de parâmetros ou constantes (aba Modelo) ou a atribuição no script `init` (aba Scripts). O valor de uma variável do `init` só aparece depois de simular e some quando o modelo é editado (antes, o inspetor mostra só o lugar da definição). O mesmo mecanismo vale para o EEVL Spice (variáveis do script inicial). Infraestrutura compartilhada em `assets/js/editor/param-origin.js`; cada aplicativo fornece a função `paramOrigin(componente, parâmetro, texto)` ao editor.
 
 - **Parâmetros de componentes** podem ser número ou **expressão** (string) no idioma do Script
