@@ -11620,6 +11620,48 @@
       "en": "Poles",
       "es": "Polos"
      }
+    },
+    "poleControl": {
+     "kind": "choice",
+     "default": "common",
+     "choices": [
+      "common",
+      "vector"
+     ],
+     "when": {
+      "poles": [
+       "2",
+       "3",
+       "4"
+      ]
+     },
+     "label": {
+      "pt-BR": "Comando dos polos",
+      "en": "Pole command",
+      "es": "Mando de los polos"
+     }
+    },
+    "opening": {
+     "kind": "choice",
+     "default": "immediate",
+     "choices": [
+      "immediate",
+      "zero"
+     ],
+     "label": {
+      "pt-BR": "Abertura",
+      "en": "Opening",
+      "es": "Apertura"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -11720,6 +11762,48 @@
       "en": "Poles",
       "es": "Polos"
      }
+    },
+    "poleControl": {
+     "kind": "choice",
+     "default": "common",
+     "choices": [
+      "common",
+      "vector"
+     ],
+     "when": {
+      "poles": [
+       "2",
+       "3",
+       "4"
+      ]
+     },
+     "label": {
+      "pt-BR": "Comando dos polos",
+      "en": "Pole command",
+      "es": "Mando de los polos"
+     }
+    },
+    "opening": {
+     "kind": "choice",
+     "default": "immediate",
+     "choices": [
+      "immediate",
+      "zero"
+     ],
+     "label": {
+      "pt-BR": "Abertura",
+      "en": "Opening",
+      "es": "Apertura"
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },

@@ -96,6 +96,7 @@ export function portSpecs(type, params = {}) {
     case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
     case 'gearbox': return ['p', 'n', ...(params.angle === 'planetary' || params.angle === 'split' ? ['q'] : [])].map((id) => ({ id, dir: 'm' }));   // `angle` = topology
+    case 'gatedelay': return [I('u'), O('y')];   // internal block of the switches (switchBank)
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'equivalent_grid': return ['a', 'b', 'c', 'n'].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
     case 'line': return ['a', 'b', 'c', 'a2', 'b2', 'c2', ...(params.lineModel === 'series' ? [] : ['g'])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
@@ -261,6 +262,35 @@ export function gridBank(c) {
   return out;
 }
 /**
+ * Controlled path that opens at a zero of its own current, as an arc does (faultBank, switchBank): a switch and a pair of antiparallel SCRs that take the current over when it opens.
+ * `out` receives the components, whose ids are `pre` + tag; `dt`: the simulation step.
+ */
+function arcPaths(out, pre, dt) {
+  const block = (tag, btype, params, ports, y = 'y') => { const id = `${pre}${tag}`; out.push({ id, type: btype, params, ports: { ...ports, [y]: `${id}.${y}` } }); return `${id}.${y}`; };
+  const minus = (tag, u1, u2) => block(tag, 'sum', { signs: '+-' }, { u1, u2 });
+  let halfNet = null;
+  const half = () => (halfNet ??= block('half', 'constant', { value: '0.5' }, {}));
+  // one path of resistance R (Roff when open) from a to b: the switch and, when it can clear, the SCRs, gated by `arc` (`via`: node of their anode side; `main`: id and parameters of the switch)
+  const path = (k, R, Roff, a, b, closed, arc, via = a, main = {}) => {
+    const sw = { Ron: String(R), Roff: String(Roff) }, scr = { ...sw, Vf: '0', Ih: '0', initialState: 'off' };
+    out.push({ id: main.id ?? `${pre}S${k}`, type: 'switch', params: { ...sw, ...main.params }, ports: { p: a, n: b, g: closed } });
+    if (arc) out.push({ id: `${pre}P${k}`, type: 'thyristor', params: scr, ports: { a: via, k: b, g: arc } }, { id: `${pre}N${k}`, type: 'thyristor', params: scr, ports: { a: b, k: via, g: arc } });
+  };
+  // The same path under a command `on` (0 / 1). A command that falls gates the SCRs for two steps. If it comes back before the current zero, the arc is still there: the switch waits for the SCRs
+  // to stop (their current, read one step before, so there is no algebraic loop), otherwise two paths in parallel would halve the resistance. The reading only counts with the switch open: with it
+  // closed, both |i| and |v| of the SCRs can be rounding noise (a current that is zero at the start) and a false arc would open the switch for one step.
+  const late = (tag, u, N) => block(tag, 'delayn', { N: String(N), Ts: String(dt) }, { u }), abs = (tag, u) => block(tag, 'mathfn', { fn: 'abs' }, { u }), greater = (tag, a, b) => block(tag, 'compare', { op: '>' }, { a, b });
+  const commanded = (k, R, Roff, a, b, on, main) => {
+    const via = `${pre}v${k}`, i = block(`A${k}`, 'ammeter', {}, { p: a, n: via }, 'i'), v = block(`V${k}`, 'voltmeter', {}, { p: via, n: b }, 'v');
+    // the SCRs conduct when |v/i| is nearer to R than to the leakage resistance: |i|·√(R·Roff) > |v|, whatever the voltage level
+    const conducts = greater(`conducts${k}`, block(`drop${k}`, 'gain', { K: String(Math.sqrt(R * Roff)) }, { u: abs(`iabs${k}`, i) }), abs(`vabs${k}`, v)), was = `${pre}was_arc${k}.y`;
+    const closed = minus(`closed${k}`, on, was), open = greater(`open${k}`, half(), closed);
+    late(`was_arc${k}`, block(`arcing${k}`, 'logic', { op: 'and', n: 2 }, { u1: conducts, u2: open }), 1);
+    path(k, R, Roff, a, b, closed, minus(`arc${k}`, late(`was${k}`, on, 2), on), via, main);
+  };
+  return { block, minus, greater, half, path, commanded };
+}
+/**
  * Three-phase fault (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7, `fault`): each faulted phase goes through its own controlled path of resistance Rf to a common fault node
  * `${id}.f`; the grounded types join that node to pin `n` through Rg (Rg = 0: the fault node is `n`). Rf is the on-resistance of the path itself, so no hidden resistance is added.
  * The path is a switch closed from `t_on` on. With clearing (`t_off` > `t_on`) the switch opens at `t_off` and hands its current over to a pair of antiparallel SCRs, gated only for the two
@@ -288,36 +318,22 @@ export function faultBank(c, dt = DEFAULT_SIM.dt) {
   if (earthPath && c.ports.n === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.n: porta não conectada (${vector ? 'o comando vetorial' : `a falta ${type}`} exige o retorno de terra: ligue o pino n, ou Fn no perfil unifilar)`);
   if (control !== 'time' && c.ports.cmd === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.cmd: porta não conectada (o comando externo da falta)`);
   const earth = c.ports.n, fx = grounded && !vector && Rg === 0 && Lg === 0 ? earth : `${c.id}.f`, out = [];
-  const block = (tag, btype, params, ports, y = 'y') => { const id = `${c.id}_${tag}`; out.push({ id, type: btype, params, ports: { ...ports, [y]: `${id}.${y}` } }); return `${id}.${y}`; };
-  const step = (tag, t0) => block(`t${tag}`, 'step', { t0: String(t0), before: '0', after: '1' }, {}), minus = (tag, u1, u2) => block(tag, 'sum', { signs: '+-' }, { u1, u2 });
+  const { block, minus, greater, half, path, commanded } = arcPaths(out, `${c.id}_`, dt);
+  const step = (tag, t0) => block(`t${tag}`, 'step', { t0: String(t0), before: '0', after: '1' }, {});
   // series inductance of a path: from the switch side (node returned) to `to`; rpar as in the other inductors of the network, so it never makes a singular cut
   const reactor = (k, L, to) => { if (!(L > 0)) return to; const from = `${c.id}.l${k}`; out.push({ id: `${c.id}_L${k}`, type: 'inductor', params: { L: String(L), i0: '0', rpar: String(L / SERIES_TAU) }, ports: { p: from, n: to } }); return from; };
-  // one path of resistance R from p to n: a switch and, when it can clear, the antiparallel SCRs that take the current over until its next zero (`via`: node of their anode side)
-  const path = (k, R, a, b, closed, arc, via = a) => {
-    const sw = { Ron: String(R), Roff: String(FAULT_ROFF) }, scr = { ...sw, Vf: '0', Ih: '0', initialState: 'off' };
-    out.push({ id: `${c.id}_S${k}`, type: 'switch', params: sw, ports: { p: a, n: b, g: closed } });
-    if (arc) out.push({ id: `${c.id}_P${k}`, type: 'thyristor', params: scr, ports: { a: via, k: b, g: arc } }, { id: `${c.id}_N${k}`, type: 'thyristor', params: scr, ports: { a: b, k: via, g: arc } });
-  };
   if (control === 'time') {
     const tOn = lit('t_on', 0.1), tOff = lit('t_off', -1), clears = tOff > tOn, on = step('on', tOn), off = clears ? step('off', tOff) : null;
     const closed = clears ? minus('closed', on, off) : on, arc = clears ? minus('arc', off, step('arc', tOff + 2 * dt)) : null;
-    for (const k of phases) path(k, Rf, c.ports[k], reactor(k, Lf, fx), closed, arc);
+    for (const k of phases) path(k, Rf, FAULT_ROFF, c.ports[k], reactor(k, Lf, fx), closed, arc);
   } else {
-    // External command (applied while > 0.5). A command that falls gates the SCRs for two steps, as above. If it comes back before the current zero, the arc is still there: the switch waits for
-    // the SCRs to stop (their current, read one step before, so there is no algebraic loop), otherwise two paths in parallel would halve the resistance.
-    const late = (tag, u, N) => block(tag, 'delayn', { N: String(N), Ts: String(dt) }, { u }), abs = (tag, u) => block(tag, 'mathfn', { fn: 'abs' }, { u }), greater = (tag, a, b) => block(tag, 'compare', { op: '>' }, { a, b });
-    const half = block('half', 'constant', { value: '0.5' }, {});
-    const commanded = (k, R, a, b, u) => {
-      const on = greater(`on${k}`, u, half), via = `${c.id}.v${k}`, i = block(`A${k}`, 'ammeter', {}, { p: a, n: via }, 'i'), v = block(`V${k}`, 'voltmeter', {}, { p: via, n: b }, 'v');
-      // the SCRs conduct when |v/i| is nearer to R than to the leakage resistance: |i|·√(R·Roff) > |v|, whatever the voltage level
-      const arcing = late(`was_arc${k}`, greater(`arcing${k}`, block(`drop${k}`, 'gain', { K: String(Math.sqrt(R * FAULT_ROFF)) }, { u: abs(`iabs${k}`, i) }), abs(`vabs${k}`, v)), 1);
-      path(k, R, a, b, minus(`closed${k}`, on, arcing), minus(`arc${k}`, late(`was${k}`, on, 2), on), via);
-    };
+    // external command: applied while > 0.5
+    const under = (k, R, a, b, u) => commanded(k, R, FAULT_ROFF, a, b, greater(`on${k}`, u, half()));
     if (vector) {
       out.push({ id: `${c.id}_cmd`, type: 'demux', params: { n: 4 }, ports: { u: c.ports.cmd, ...Object.fromEntries([1, 2, 3, 4].map((q) => [`y${q}`, `${c.id}_cmd.y${q}`])) } });
-      ['a', 'b', 'c'].forEach((k, q) => commanded(k, Rf, c.ports[k], reactor(k, Lf, fx), `${c.id}_cmd.y${q + 1}`));
-      commanded('g', Rg, fx, reactor('g', Lg, earth), `${c.id}_cmd.y4`);
-    } else for (const k of phases) commanded(k, Rf, c.ports[k], reactor(k, Lf, fx), c.ports.cmd);
+      ['a', 'b', 'c'].forEach((k, q) => under(k, Rf, c.ports[k], reactor(k, Lf, fx), `${c.id}_cmd.y${q + 1}`));
+      under('g', Rg, fx, reactor('g', Lg, earth), `${c.id}_cmd.y4`);
+    } else for (const k of phases) under(k, Rf, c.ports[k], reactor(k, Lf, fx), c.ports.cmd);
   }
   if (!vector && grounded && (Rg > 0 || Lg > 0)) {
     if (Rg > 0) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: reactor('g', Lg, earth) } });
@@ -325,10 +341,37 @@ export function faultBank(c, dt = DEFAULT_SIM.dt) {
   }
   return out;
 }
-/** The flat model with every `fault` (its parameters already evaluated in `resolved`, as in compileModel) replaced by its switches, SCRs, resistors and command blocks (faultBank). */
+/**
+ * Normally open / closed switch whose poles do not all follow the plain element: `poleControl` = vector (pin `g` carries one command per pole, in the order of the poles) and / or `opening` = zero (each
+ * pole opens at the first zero of its own current after the command, arcPaths). One switch per wired pole, ids `id`, `id_p2`...; the plain case returns the component as it is.
+ * With `opening` = zero the command (inverted in the normally closed type) goes through the delay block first: tdOff counts until the opening starts.
+ */
+export function switchBank(c, dt = DEFAULT_SIM.dt) {
+  if (c.type !== 'switch' && c.type !== 'switch_nc') return [c];
+  const { poles, poleControl, opening, ...params } = c.params, n = poleCount(c.params), vector = poleControl === 'vector' && n > 1, zero = opening === 'zero', contacts = switchContacts(c);
+  if ((!vector && !zero) || !contacts.length || c.ports.g === undefined) return [c];   // incomplete wiring: validateFlat reports it
+  const out = [], { block, greater, half, commanded } = arcPaths(out, `${c.id}.`, dt), nc = c.type === 'switch_nc';
+  const lit = (k, d) => { const v = Number(params[k] === undefined || params[k] === '' ? d : params[k]); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${params[k]})`); return v; };
+  const Ron = lit('Ron', DESC.switch.params.Ron.default), Roff = lit('Roff', DESC.switch.params.Roff.default), tdOn = lit('tdOn', 0), tdOff = lit('tdOff', 0);
+  if (zero && !(Ron > 0 && Roff > Ron)) throw new Error(`fastsim: ${c.id}: a abertura no zero de corrente exige 0 < Ron < Roff`);
+  if (vector) out.push({ id: `${c.id}.g`, type: 'demux', params: { n }, ports: { u: c.ports.g, ...Object.fromEntries(seq('y', n).map((y) => [y, `${c.id}.g.${y}`])) } });
+  const delayed = tdOn > 0 || tdOff > 0, command = new Map();
+  for (const q of contacts) {
+    const k = q.a === 'p' ? 1 : Number(q.a.slice(1)), u = vector ? `${c.id}.g.y${k}` : c.ports.g, id = c.id + q.id, a = c.ports[q.a], b = c.ports[q.b];
+    if (!zero) { out.push({ ...c, id, params, ports: { p: a, n: b, g: u }, expanded: true }); continue; }
+    if (!command.has(u)) command.set(u, delayed ? block(`on${k}`, 'gatedelay', { tdOn, tdOff, invert: nc }, { u }) : block(`on${k}`, 'compare', { op: nc ? '<=' : '>' }, { a: u, b: half() }));
+    commanded(String(k), Ron, Roff, a, b, command.get(u), { id, params: { analysisSwitch: params.analysisSwitch } });
+  }
+  for (const x of out) x.expanded = true;
+  return out;
+}
+/** The flat model with every `fault` (faultBank) and every switch with vector command or opening at the current zero (switchBank) replaced by elementary components. Their parameters come already evaluated in `resolved`, as in compileModel. */
 export function expandFaults(flat, resolved = {}) {
-  if (!flat?.components?.some((c) => c.type === 'fault')) return flat;
-  const dt = Number(flat.simulation?.dt) || DEFAULT_SIM.dt, components = flat.components.flatMap((c) => (c.type === 'fault' ? faultBank({ ...c, params: { ...c.params, ...resolved.params?.[c.id] } }, dt) : [c])), known = new Set((flat.nets ?? []).map((n) => n.id)), nets = [...(flat.nets ?? [])];
+  const bank = { fault: faultBank, switch: switchBank, switch_nc: switchBank };
+  if (!flat?.components?.some((c) => bank[c.type])) return flat;
+  const dt = Number(flat.simulation?.dt) || DEFAULT_SIM.dt, parts = flat.components.map((c) => { const x = bank[c.type]?.({ ...c, params: { ...c.params, ...resolved.params?.[c.id] } }, dt); return !x || (x.length === 1 && x[0].id === c.id && !x[0].expanded) ? [c] : x; });
+  if (parts.every((x, k) => x[0] === flat.components[k])) return flat;
+  const components = parts.flat(), known = new Set((flat.nets ?? []).map((n) => n.id)), nets = [...(flat.nets ?? [])];
   for (const c of components) for (const n of Object.values(c.ports)) if (!known.has(n)) { known.add(n); nets.push({ id: n, ports: [] }); }
   return { ...flat, components, nets };
 }
@@ -974,7 +1017,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     const params = {};
     const dflt = defaultParams(c.type);
     for (const k of new Set([...Object.keys(dflt), ...Object.keys(c.params)])) {
-      let val = resolved.params?.[c.id]?.[k];
+      let val = c.expanded ? undefined : resolved.params?.[c.id]?.[k];   // expandFaults already merged them
       if (val === undefined) {
         val = c.params[k] ?? dflt[k];
         if (c.params[k] === undefined && val === '2*pi') val = 2 * Math.PI;   // the default of `unwrap.period`: an expression that is not a literal
