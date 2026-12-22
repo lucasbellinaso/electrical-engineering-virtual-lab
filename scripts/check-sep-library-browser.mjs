@@ -25,6 +25,10 @@ try {
 
   await ev(`${T}.stack.addComponent({id:'SEP1',type:'sep_region',position:{x:40,y:40},params:{width:760,height:440,mode:'emt',representation:'single',analysis:'transient'}});${T}.view.setViewBox({x:0,y:0,w:1000,h:520});true`);
   await sleep(150);
+  // a região criada fica ativa ao nascer (D2 da #643, em ritmo que varia com a máquina): sai dela clicando fora e espera o estado, em vez de presumir inativa por um atraso fixo
+  await click(900, 450);
+  await wait(async () => (await ev(`${T}.view.getActiveRegion()`)) === null, 'região inativa depois de clicar fora');
+  await wait(() => ev(`${button('busbar')}.getAttribute('aria-disabled')==='true'`), 'paleta desabilitada fora da região');
   for (const t of ITEMS) assert.equal(await ev(`${button(t)}.getAttribute('aria-disabled')==='true'`), true, `${t}: sem região ativa fica desabilitado`);
   await click(500, 450);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1');
