@@ -374,7 +374,8 @@ export function compatibility(type, region, catalog = SEP_CATALOG) {
   if (type === SEP_REGION_TYPE && region) return {ok: false, reason: 'no-nesting'};
   const it = catalogItemForType(type, catalog);
   if (!it && region && SEP_TRANSIENT_ONLY.includes(type) && region.analysis !== 'transient') return {ok: false, reason: 'analysis-incompatible'};
-  if (!it) return {ok: true};
+  // D5 (docs/COMPONENTES-PERSONALIZADOS.md, 3.6): sem declaração SEP (nem no catálogo nem entre os auxiliares permitidos), o componente não entra na região, em nenhuma análise; fora dela nada muda
+  if (!it) return region && classifyType(type, catalog) === 'unclassified' ? {ok: false, reason: 'no-sep-profile'} : {ok: true};
   if (it.scope === 'region' && !region) return {ok: false, reason: 'needs-region'};
   if (region && !analysesOf(it, type).includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
   const reps = region && representationsOf(it, type);
@@ -382,7 +383,7 @@ export function compatibility(type, region, catalog = SEP_CATALOG) {
   return {ok: true};
 }
 
-/** Como `compatibility`, com a procedência da resposta (`source`: `catalog`, `neutral` ou `unclassified`). Um tipo `unclassified` é aceito, mas não verificado. */
+/** Como `compatibility`, com a procedência da resposta (`source`: `catalog`, `neutral` ou `unclassified`). Um tipo `unclassified` (componente personalizado ou de biblioteca, sem declaração SEP) é recusado dentro de uma região (`no-sep-profile`) e livre fora dela. */
 export const compatibilityInfo = (type, region, catalog = SEP_CATALOG) => ({...compatibility(type, region, catalog), source: classifyType(type, catalog)});
 
 /** Variantes do item de `type` que servem à região (a biblioteca habilita o item se houver alguma; o seletor mostra só essas). */

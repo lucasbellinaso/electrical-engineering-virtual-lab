@@ -106,3 +106,8 @@ transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: [
 
 - **Desenho** (`drawing`, `uni` por padrão ou `conv`): propriedade própria da região, independente da representação elétrica e da análise (plano, seção 4.3; PR #547). `viewForRegion` devolve o Desenho: numa região unifilar, os componentes inseridos nascem no perfil `uni` (R, L e C como bancos trifásicos). Trocar o Desenho vale para as próximas inserções; os componentes já inseridos não são convertidos. A representação `single` ("Monofásica") deixou de implicar o desenho unifilar.
 - **Dispositivos de chaveamento** (`SEP_TRANSIENT_ONLY`: diodo, MOSFET, IGBT, tiristor e diodo por curva) só são compatíveis com a análise `transient` (região EMT). Nas demais análises o botão fica cinza com o motivo e a inserção é recusada. `compatibleVariants` agora aplica a compatibilidade também a tipos sem item no catálogo.
+
+## Componentes personalizados e o seletor Desenho (D5)
+
+- **Sem perfil SEP, fora da região.** Um tipo sem declaração (nem em `SEP_COMPAT`, nem entre os auxiliares de `SEP_NEUTRAL`: componentes personalizados `sub.*` e de biblioteca) é recusado dentro de qualquer região, em qualquer análise (`no-sep-profile`, texto nos três idiomas). A paleta o mostra em cinza com o motivo, o botão da biblioteca recusa antes de copiar o modelo, e a inserção e a transferência por arraste são desfeitas com o mesmo motivo. Fora da região nada muda, e os componentes que já estão numa região não são alterados. Verificação de navegador: `scripts/check-sep-custom-block-browser.mjs`.
+- O rótulo do seletor **Desenho** informa que ele se aplica às próximas inserções.

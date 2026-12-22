@@ -328,6 +328,7 @@ function refreshSepContext() {
     if (!type || type === PROBE_ITEM || !svg || !registry.hasType(shown) || (contextualSymbol(shown, {id: 'probe'}).context !== 'unifilar' && (b.dataset.thumb ?? type) === shown)) continue;
     try { svg.replaceWith(previewSvg(shown, region)); b.dataset.thumb = shown; } catch (e) { console.warn('preview', shown, e); }
   }
+  syncLibraryButtons(region);
   filterPalette();
 }
 let sepKey = '';
@@ -475,10 +476,18 @@ function addLibraryCategory(box, entry) {
   for (const c of entry.library.components.filter(forFastSim)) {
     const label = localText(c.title, lang, c.name), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': `${id}/${c.name}`, 'data-library': entry.id, 'data-component': c.name, 'aria-pressed': 'false'});
     b.append(el('span', {}, label)); b.title = [localText(c.description, lang), tr('lib.placeTip', {name: label})].filter(Boolean).join('\n');
-    b.addEventListener('click', () => placeFromLibrary(entry, c, label));
+    b.dataset.tip = b.title;
+    b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') === 'true') { say(b.dataset.reasonText ?? ''); return; } placeFromLibrary(entry, c, label); });
     grid.append(b);
   }
   for (const b of grid.children) libraryPreviews.observe(b);
+  syncLibraryButtons(activeRegionObj());
+}
+/** D5: com uma região ativa, os componentes de biblioteca (sem declaração SEP) ficam em cinza com o motivo; fora dela, voltam ao normal. */
+function syncLibraryButtons(region) {
+  for (const b of document.querySelectorAll('.ce-pal[data-library]')) {
+    if (region) setPalOff(b, reasonText('no-sep-profile')); else if (b.getAttribute('aria-disabled') === 'true') setPalOn(b, b.dataset.tip ?? '');
+  }
 }
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
 const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
@@ -502,6 +511,7 @@ function updateCopy(key, {entry, component: c}) {
 }
 function placeFromLibrary(entry, c, label) {
   if (refuseLocked()) return;
+  if (activeRegionObj()) { say(reasonText('no-sep-profile')); return; }   // D5: componente de biblioteca sem declaração SEP não entra na região; nada é copiado para o modelo
   const r = libraryComponent(c.text);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
   dropUnplaced();
