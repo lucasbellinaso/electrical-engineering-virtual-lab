@@ -94,6 +94,23 @@ try {
   await wait(async () => (await cats()).length === 1, 'the library with a FastSim component'); assert.deepEqual(await cats(), [['mista', ['so_fastsim']]]);
   console.log('PASS  each simulator lists the components with a model for it; languages');
 
+  // groups of EEVL itself: hidden from the palette only
+  {
+    await size(1366, 850); await open();
+    const group = '.fs-cat[data-cat=logic]', shown = () => ev(`!document.querySelector(${J(group)}).hidden`), first = await ev(`document.querySelector(${J(group + ' .ce-pal span')}).textContent`);
+    const types = await ev(`${T}.registry.typeNames().length`);
+    await click('#palette-libraries'); await ev(`document.querySelector('.lib-groups').open=true;true`); await sleep(50);
+    assert.equal(await ev(`[...document.querySelectorAll('[data-group-id]')].every(b=>b.checked)`), true, 'everything on at first');
+    await click('[data-group-id=logic]'); assert.equal(await shown(), false); assert.equal(await ev(`document.activeElement.dataset.groupId`), 'logic', 'the focus stays');
+    await shot('groups'); await ev(`document.querySelector('#library-dialog').close();true`);
+    assert.equal(await ev(`${T}.registry.typeNames().length`), types, 'no type leaves the simulator');
+    await open(); assert.equal(await shown(), false, 'remembered'); 
+    await type('#palette-search', first); assert.equal(await shown(), true, 'the search finds it'); await shot('group-search');
+    await click(group + ' .fs-cat-off button'); await type('#palette-search', ''); assert.equal(await shown(), true, 'back for good');
+    assert.equal(await ev(`document.querySelectorAll('.fs-cat-off').length`), 0);
+    console.log('PASS  a group of EEVL leaves the palette and comes back; the search still finds it');
+  }
+
   // 6) phone
   await size(390, 844, true); await open(); await wait(async () => (await cats()).length === 2, 'libraries on the phone');
   await ev(`document.querySelector('.ce-tab[data-target=parts]').click();true`); await sleep(200); await shot('phone-palette');

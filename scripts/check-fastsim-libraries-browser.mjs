@@ -152,6 +152,23 @@ try {
   await wait(() => ev(`!!${T}.wsPanel && document.querySelector('#ws-table')?.textContent.includes('AM')`), 'simulated', 30000);
   console.log('PASS  a circuit with a library component is saved, reopened and simulated');
 
+  // groups of EEVL itself: hidden from the palette only
+  {
+    
+    const group = '.fs-cat[data-cat=thermal]', shown = () => ev(`!document.querySelector(${J(group)}).hidden`), first = await ev(`document.querySelector(${J(group + ' .ce-pal span')}).textContent`);
+    const types = await ev(`${T}.registry.typeNames().length`);
+    await click('#palette-libraries'); await ev(`document.querySelector('.lib-groups').open=true;true`); await sleep(50);
+    assert.equal(await ev(`[...document.querySelectorAll('[data-group-id]')].every(b=>b.checked)`), true, 'everything on at first');
+    await click('[data-group-id=thermal]'); assert.equal(await shown(), false); assert.equal(await ev(`document.activeElement.dataset.groupId`), 'thermal', 'the focus stays');
+    await shot('groups'); await ev(`document.querySelector('#library-dialog').close();true`);
+    assert.equal(await ev(`${T}.registry.typeNames().length`), types, 'no type leaves the simulator');
+    await open(); assert.equal(await shown(), false, 'remembered'); 
+    await type('#palette-search', first); assert.equal(await shown(), true, 'the search finds it'); await shot('group-search');
+    await click(group + ' .fs-cat-off button'); await type('#palette-search', ''); assert.equal(await shown(), true, 'back for good');
+    assert.equal(await ev(`document.querySelectorAll('.fs-cat-off').length`), 0);
+    console.log('PASS  a group of EEVL leaves the palette and comes back; the search still finds it');
+  }
+
   // 5) languages and phone
   for (const [l, title] of [['en', 'Component libraries'], ['es', 'Bibliotecas de componentes']]) {
     await language(l); await click('#palette-libraries'); assert.equal(await ev(`document.querySelector('#library-title').textContent`), title);

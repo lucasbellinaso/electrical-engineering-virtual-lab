@@ -1,6 +1,6 @@
 # Bibliotecas de componentes: arquivo `.evlib`
 
-Contrato do que está **implementado** no FastSim e no EEVL Spice. O que ainda é plano (instalação por link, grupos do EEVL na paleta, ajuda no arquivo)
+Contrato do que está **implementado** no FastSim e no EEVL Spice. O que ainda é plano (instalação por link, ajuda no arquivo)
 está em [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md).
 
 Uma biblioteca funciona como uma *playlist*: a pessoa cria componentes no canvas (submodelos com portas no FastSim, circuitos ou
@@ -48,6 +48,7 @@ end
 - **Aba Modelo › Submodelos › Adicionar à biblioteca…** escolhe uma biblioteca ou cria outra. O nome digitado vira o título na paleta e, sem acentos nem espaços, o nome do modelo. Um nome que já existe só é substituído com a caixa marcada.
 - **Componentes › Bibliotecas…** cria, renomeia, dá autoria, licença e descrição, mostra ou esconde, exporta, instala um arquivo e exclui bibliotecas; e reordena, renomeia, copia e remove componentes. Com um modelo aberto que tem portas (ou dentro de um submodelo), oferece adicioná-lo.
 - **Paleta:** uma categoria por biblioteca mostrada, antes de «Submodelos». Cada componente só é lido e desenhado quando o botão dele está perto de aparecer.
+- **Grupos do EEVL na paleta**, na mesma janela (FastSim e EEVL Spice): cada categoria do próprio EEVL tem uma caixa que a mostra ou esconde. Tudo vem ligado. A escolha fica neste navegador, uma para cada aplicativo, e só muda a paleta: os tipos continuam no simulador, os circuitos que os usam abrem e simulam igual, e a busca ainda encontra o componente, com o botão que traz o grupo de volta.
 - **Instalar** sempre mostra antes o resumo do arquivo. Com um `id` já instalado e conteúdo diferente, pergunta: substituir ou manter as duas.
 - As bibliotecas ficam neste navegador (IndexedDB `eevl-component-libraries`), uma cópia para todas as abas. Limpar os dados do site as apaga: exporte o `.evlib`. Se o banco não abre (navegação privada restrita), valem até fechar a página, e a janela avisa. Depois de aberto, um erro ao gravar (falta de espaço, por exemplo) é mostrado e nada é dado como guardado.
 

@@ -15,10 +15,10 @@ const retitled = (title, lang, text) => (Object.keys(title ?? {}).filter((l) => 
 /**
  * @param {{tr:Function, getLang:()=>string, catalog:object, check:(text:string)=>{ok:boolean, problems:object[]}, download:(name:string, text:string)=>void,
  *   simulator:'fastsim'|'spice', say:(text:string)=>void, getOpenModel:()=>{label:string, add:()=>void}|null}} o  `check` diz se o simulador usa o componente; os que não têm modelo
- *   para `simulator` só aparecem no gerenciador, com um aviso.
+ *   para `simulator` só aparecem no gerenciador, com um aviso. `groups` (palette-categories.js) são os grupos do próprio EEVL na paleta.
  */
-export function createLibraryPanel({tr, getLang, catalog, simulator, check, download, say, getOpenModel}) {
-  let dlg = null, addDlg = null, open = new Set(), editing = null, confirming = null, pendingFile = null, addState = null, focusKey = null;
+export function createLibraryPanel({tr, getLang, catalog, groups = null, simulator, check, download, say, getOpenModel}) {
+  let dlg = null, addDlg = null, groupsOpen = false, open = new Set(), editing = null, confirming = null, pendingFile = null, addState = null, focusKey = null;
   const titleOf = (lib) => localText(lib?.title, getLang(), lib?.name ?? '');
   const foreign = (c) => !c.simulators.includes(simulator);
   const compTitle = (c) => localText(c.title, getLang(), c.name);
@@ -124,6 +124,19 @@ export function createLibraryPanel({tr, getLang, catalog, simulator, check, down
     sec.append(det);
     return sec;
   }
+  /** Os grupos do próprio EEVL: cada um com a caixa que o mostra na paleta. */
+  function groupsItem() {
+    const list = groups.list(), off = list.filter((g) => !g.shown).length, box = mk('details', {class: 'lib-item lib-groups'});
+    box.open = groupsOpen; box.addEventListener('toggle', () => { groupsOpen = box.open; });
+    box.append(mk('summary', {}, off ? tr('groups.titleOff', {n: off}) : tr('groups.title')), mk('p', {class: 'ce-hint'}, tr('groups.hint')));
+    for (const g of list) {
+      const input = mk('input', {type: 'checkbox', 'data-group-id': g.id, 'data-key': `group:${g.id}`}); input.checked = g.shown;
+      input.addEventListener('change', () => { focusKey = `group:${g.id}`; groups.set(g.id, input.checked); render(); });
+      box.append(mk('label', {class: 'lib-check'}, input, `${g.label} (${g.count})`));
+    }
+    if (off) box.append(mk('div', {class: 'lib-actions'}, button(tr('groups.showAll'), 'groups-all', () => { focusKey = `group:${list[0].id}`; groups.showAll(); render(); })));
+    return box;
+  }
   /** Um arquivo escolhido: o resumo antes de instalar, e a escolha quando já há uma biblioteca com o mesmo id. */
   function filePreview() {
     const {name, result, text} = pendingFile, box = mk('section', {class: 'lib-item lib-file', 'data-file': name});
@@ -154,7 +167,7 @@ export function createLibraryPanel({tr, getLang, catalog, simulator, check, down
     dlg.querySelector('[data-act=new]').textContent = tr('lib.new');
     const ctx = getOpenModel(), add = dlg.querySelector('[data-act=add-open]'); add.textContent = ctx ? tr('lib.addOpen', {name: ctx.label}) : ''; add.hidden = !ctx;
     body.replaceChildren(...(pendingFile ? [filePreview()] : []), ...(editing === '+new' ? [mk('section', {class: 'lib-item'}, nameForm('', (v) => run(async () => { open.add(await catalog.create(v, {lang: getLang()})); }, tr('lib.created', {name: v})), 'lib-rename'))] : []),
-      ...catalog.entries.map(libraryItem), ...(catalog.entries.length || pendingFile || editing === '+new' ? [] : [mk('p', {class: 'ce-hint'}, tr('lib.none'))]));
+      ...catalog.entries.map(libraryItem), ...(catalog.entries.length || pendingFile || editing === '+new' ? [] : [mk('p', {class: 'ce-hint'}, tr('lib.none'))]), ...(groups ? [groupsItem()] : []));
     body.scrollTop = scroll;
     if (focusKey) { const k = focusKey; focusKey = null; const n = k.startsWith('#') ? dlg.querySelector(k) : dlg.querySelector(`[data-key="${CSS.escape(k)}"]`); (n?.disabled ? n.parentElement.querySelector('button:not(:disabled)') : n)?.focus(); n?.select?.(); }
   }

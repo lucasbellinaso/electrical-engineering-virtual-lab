@@ -123,7 +123,7 @@ const CAT_KEY = 'eevl-circuit-editor-categories';
 /** Collapsed categories {id: true}; remembered per viewer. Without a saved state only the first category (basic) is open. */
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
-const {applyCats, filterPalette, toggleAllCats} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches});
+const {applyCats, filterPalette, toggleAllCats, groups: paletteGroups} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches, groups: {store, key: 'eevl-circuit-editor-hidden-groups'}});
 function addCategory(box, id, title = tr('cat.' + id)) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'ce-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'ce-cat-' + id});
@@ -255,7 +255,7 @@ function subcktPanel(comp, api) {
   return box;
 }
 function mountLibraries() {
-  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, simulator: 'spice', say: saying, check: libraryComponent, getOpenModel: openModelForLibrary,
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, simulator: 'spice', say: saying, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => { const a = el('a', {download: name, href: URL.createObjectURL(new Blob([text], {type: 'text/plain'}))}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
   let shown = false;   // without libraries, before and now, the palette is already right
