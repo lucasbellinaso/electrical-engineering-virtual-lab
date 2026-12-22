@@ -642,13 +642,14 @@ export function flattenModel(model, library) {
     name: model.name ?? 'model', constants: { ...(model.constants ?? {}) }, parameters: structuredCloneSafe(model.parameters ?? {}), states: { ...(model.states ?? {}) }, stateScope: {}, scopes: [],
     scripts: { init: model.scripts?.init ?? '', functions: model.scripts?.functions ?? '', post: model.scripts?.post ?? '' },
     simulation: { ...DEFAULT_SIM, ...(model.simulation ?? {}) }, components: [], nets: [],
-    probes: Array.isArray(model.probes) ? model.probes.map((p) => ({ net: String(p?.net ?? ''), name: String(p?.name ?? ''), ...(Array.isArray(p?.vars) && p.vars.length ? { vars: p.vars.map(String) } : {}) })) : [],
+    probes: Array.isArray(model.probes) ? model.probes.map((p) => ({ net: String(p?.net ?? ''), name: String(p?.name ?? ''), ...(p?.at ? { at: String(p.at) } : {}), ...(Array.isArray(p?.vars) && p.vars.length ? { vars: p.vars.map(String) } : {}) })) : [],
     checks: Array.isArray(model.checks) ? structuredCloneSafe(model.checks) : [],   // read after the run (runner.js, evlm/checks.js); the root's only
   };
   if (build.constants?.['']) flat.derived = { ...build.constants[''] };
   if ('motorCoupling' in flat.simulation && !('physicalCoupling' in model.simulation)) flat.simulation.physicalCoupling = flat.simulation.motorCoupling;
   delete flat.simulation.motorCoupling;
-  const parent = new Map();
+  let parent = new Map();
+  const joined = new Map();   // pin of a submodel instance -> [net outside, net inside]
   const find = (k) => { let r = k; while (parent.has(r) && parent.get(r) !== r) r = parent.get(r); return r; };
   const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
   const comps = [];
@@ -723,7 +724,7 @@ export function flattenModel(model, library) {
           if (sp.type !== 'port') continue;
           const name = sp.params.name, pn = c.ports[name];
           const pid = Object.keys(sp.ports)[0];
-          if (pn !== undefined && pid !== undefined) union(netKey(prefix, pn), netKey(cp, sp.ports[pid]));
+          if (pn !== undefined && pid !== undefined) { const pair = [netKey(prefix, pn), netKey(cp, sp.ports[pid])]; union(...pair); joined.set(`${prefix}${c.id}.${name}`, pair); }
         }
         expand({ components: subNet.components.filter((sp) => sp.type !== 'port') }, cp, cp, ctag, new Set(Object.keys(sub.states ?? {})), depth + 1, [...chain, { sub, key, ...(version ? { version } : {}) }], childLibs, def.map);
         continue;
@@ -755,6 +756,21 @@ export function flattenModel(model, library) {
     flat.components.push({ ...c, ports });
   }
   flat.nets = [...nets.values()];
+  // pins of submodel instances that a probe reads (they are not components of the flat model): the net, and the component pins on the inner side of the pin,
+  // which is where a series sensor goes. No inner side: another path joins both sides, or the pin is grounded inside, so its current is not one branch.
+  const whole = parent;
+  for (const ref of new Set(flat.probes.flatMap((p) => [p.net, p.at]))) {
+    if (!joined.has(ref)) continue;
+    const [outer, inner] = joined.get(ref), pin = { net: find(outer) };
+    if (flat.probes.some((p) => p.net === ref && p.vars)) {
+      parent = new Map();
+      for (const [k, pair] of joined) if (k !== ref) union(...pair);
+      const side = find(inner);
+      if (side !== find(outer) && side !== find('0')) pin.inner = comps.flatMap((c) => Object.entries(c.ports).filter(([, k]) => find(k) === side).map(([port]) => [c.id, port]));
+      parent = whole;
+    }
+    (flat.instancePins ??= {})[ref] = pin;
+  }
   return flat;
 }
 function structuredCloneSafe(o) { return JSON.parse(JSON.stringify(o)); }
@@ -975,7 +991,7 @@ function withMeasures(flat, warnings) {
 
 /**
  * Sondas de fio (`model.probes: [{net, name}]`, docs/FAST-SIM.md seção 13): cada uma vira um sensor sintético na rede, sem alterar o diagrama.
- * `net` é `Componente.porta` (qualquer porta da rede) ou o nome de uma rede da netlist; o domínio da rede decide o sensor:
+ * `net` é `Componente.porta` (qualquer porta da rede, também o pino de uma instância de submodelo) ou o nome de uma rede do texto, com um pino dela em `at`; o domínio da rede decide o sensor:
  * elétrica -> `voltmeter` com `grounded=1` (tensão em relação à rede 0), mecânica -> `speed_sensor`, térmica -> `temp_sensor`, sinal -> bloco `probe`.
  * Sondas inválidas, repetidas ou de rede inexistente viram aviso. @returns {{flat:object, warnings:string[]}}
  */
@@ -989,13 +1005,34 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
   if (cpx) flat = cpx;
   if (!list.length) return { flat, warnings };
   const comps = [...flat.components], extra = [], used = new Set(flat.components.map((c) => c.id)), names = new Set(), midNets = [];
+  const pins = flat.instancePins ?? {};
   const netOfPort = (ref) => {
     const i = ref.lastIndexOf('.');
     if (i <= 0) return undefined;
     const c = comps.find((x) => x.id === ref.slice(0, i));
-    return c?.ports?.[ref.slice(i + 1)];
+    return c ? c.ports?.[ref.slice(i + 1)] : pins[ref]?.net;
   };
   const safe = (id) => String(id).replace(/[^A-Za-z0-9_]/g, '_');
+  /**
+   * Where a series sensor goes for the current into a set of component pins (one pin, or all those inside a pin of a submodel). A sensor already in series with
+   * part of the set stands for that part, so sensors on the same pin, on a component and on the submodel around it stack instead of undoing each other.
+   * Null when the set is not on one net any more, or a component of it was replaced by others: no sensor there would read that current.
+   */
+  const cuts = [];   // {set: Set of 'component\nport', sensor}
+  const cutAround = (members) => {
+    const set = new Set(members.map(([id, port]) => `${id}\n${port}`)), ends = new Map();
+    const within = cuts.filter((c) => [...c.set].every((k) => set.has(k)));
+    for (const [id, port] of members) {
+      let last = null;   // the outermost one: the largest set, and of equal sets the last placed
+      for (const c of within) if (c.set.has(`${id}\n${port}`) && (!last || c.set.size >= last.set.size)) last = c;
+      const at = last ? -1 : comps.findIndex((x) => x.id === id);
+      if (!last && comps[at]?.ports?.[port] === undefined) return null;
+      if (last) ends.set(last.sensor, { net: last.sensor.ports.p, move: (n) => { last.sensor.ports = { ...last.sensor.ports, p: n }; } });
+      else ends.set(`${id}\n${port}`, { net: comps[at].ports[port], move: (n) => { comps[at] = { ...comps[at], ports: { ...comps[at].ports, [port]: n } }; } });
+    }
+    const nets = new Set([...ends.values()].map((e) => e.net));
+    return nets.size === 1 ? { set, net: [...nets][0], move: (n) => { for (const e of ends.values()) e.move(n); } } : null;
+  };
   /** Variables of a pin probe (`vars`): potentials read on the pin's net, flows read by a series sensor between the net and the component pin (`Componente.porta`). */
   const pinVars = (p, k, name, ref, net, dir) => {
     const allowed = PROBE_VARS[dir], flows = PROBE_FLOW_VARS[dir];
@@ -1010,11 +1047,16 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
       if (names.has(nm) || used.has(nm)) { warnings.push(`sonda '${name}': nome '${nm}' repetido`); return; }
       names.add(nm); extra.push({ id: `${tag}_${v}_rec`, type: 'probe', params: { name: nm }, ports: { u: sig } });
     };
-    const series = (type, outPort, v) => {   // sensor in series: net -> sensor -> component pin
-      if (ci < 0 || comps[ci].ports?.[pid] === undefined) { warnings.push(`sonda '${name}': '${v}' precisa de um pino Componente.porta (recebeu '${ref}')`); return; }
-      const mid = `${tag}_${v}_n`, sig = `${tag}_${v}_s`, cur = netOfPort(ref);
-      extra.push({ id: `${tag}_${v}`, type, params: {}, ports: { p: cur, n: mid, [outPort]: sig } });
-      comps[ci] = { ...comps[ci], ports: { ...comps[ci].ports, [pid]: mid } }; midNets.push(mid);
+    const series = (type, outPort, v) => {   // sensor in series: net -> sensor -> the pins on the component's side
+      const inside = ci < 0 ? pins[ref] : null;
+      const refuse = () => warnings.push(`sonda '${name}': '${v}' não pode ser medida no pino '${ref}' do submodelo: a corrente dele não passa por um ramo só; meça num componente`);
+      if (inside && !inside.inner?.length) { refuse(); return; }
+      if (!inside && (ci < 0 || comps[ci].ports?.[pid] === undefined)) { warnings.push(`sonda '${name}': '${v}' precisa de um pino Componente.porta (recebeu '${ref}')`); return; }
+      const cut = cutAround(inside ? inside.inner : [[comps[ci].id, pid]]);
+      if (!cut) { refuse(); return; }
+      const mid = `${tag}_${v}_n`, sig = `${tag}_${v}_s`, sensor = { id: `${tag}_${v}`, type, params: {}, ports: { p: cut.net, n: mid, [outPort]: sig } };
+      cut.move(mid); cuts.push({ set: cut.set, sensor });
+      extra.push(sensor); midNets.push(mid);
       rec(v, sig);
     };
     for (const v of good) {
@@ -1032,7 +1074,7 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
     const name = String(p.name ?? ''), ref = String(p.net ?? '');
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) { warnings.push(`sonda '${name}': nome inválido`); return; }
     if (names.has(name) || used.has(name)) { warnings.push(`sonda '${name}': nome repetido`); return; }
-    let net = netOfPort(ref);
+    let net = netOfPort(ref) ?? (p.at ? netOfPort(p.at) : undefined);   // `at`: a pin of the net the text names; a drawn model has no such names
     if (net === undefined) net = comps.some((c) => Object.values(c.ports).includes(ref)) ? ref : (GROUND_NAMES.has(ref) ? '0' : undefined);
     if (net === undefined) { warnings.push(`sonda '${name}': rede '${ref}' não existe`); return; }
     let dir = null;

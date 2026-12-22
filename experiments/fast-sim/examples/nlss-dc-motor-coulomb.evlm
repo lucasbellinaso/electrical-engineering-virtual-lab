@@ -12,13 +12,13 @@ model nlss_dc_motor_coulomb
     pt_BR='A tensão de armadura dá degrau 0 -> 0,15 V em 0,2 s e depois para 12 V em 0,6 s. Abaixo de Tc R/Ke = 0,2 V o torque do motor Kt*i não vence o atrito de Coulomb (aderência): o rotor fica (quase) parado em 0,15 V e acelera em 12 V. O termo de Coulomb Tc sinal(w) é regularizado como Tc tanh(w/wc), wc = 0,05 rad/s.',
   )
   parameters
-    R = param(1, unit='ohm', label='armature resistance')
-    L = param(0.005, unit='H', label='armature inductance')
-    Ke = param(0.1, unit='V s/rad', label='back-EMF constant (= Kt in SI)')
-    J = param(0.001, unit='kg m^2', label='inertia')
-    B = param(0.0001, unit='N m s/rad', label='viscous friction')
-    Tc = param(0.02, unit='N m', label='Coulomb friction torque')
-    wc = param(0.05, unit='rad/s', label='regularisation width of sign(w)')
+    R = param(1, unit='ohm', label='armature resistance', open=true)
+    L = param(0.005, unit='H', label='armature inductance', open=true)
+    Ke = param(0.1, unit='V s/rad', label='back-EMF constant (= Kt in SI)', open=true)
+    J = param(0.001, unit='kg m^2', label='inertia', open=true)
+    B = param(0.0001, unit='N m s/rad', label='viscous friction', open=true)
+    Tc = param(0.02, unit='N m', label='Coulomb friction torque', open=true)
+    wc = param(0.05, unit='rad/s', label='regularisation width of sign(w)', open=true)
   end
   netlist
     S1 = step(y=n1, t0=0.2, after=0.15)

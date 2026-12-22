@@ -99,7 +99,7 @@ try {
   const flag = (name) => ev(`(document.querySelector('.fs-probe[data-name="${name}"]').dispatchEvent(new MouseEvent('click',{bubbles:true})),true)`);
   await flag('vx');
   assert.ok(await ev(`${T}.model.probes.some(p=>p.name==='vx')`), "the author's probe stays");
-  await ev(`(${T}.addReaderProbe('R1.n'),true)`);
+  await ev(`(${T}.addReaderProbe('X.p'),true)`);
   const mine = await ev(`${T}.model.probes.at(-1)`), withMine = await run();
   assert.deepEqual(mine.vars, ['v'], 'no current: it would need a sensor in series');
   assert.equal(withMine.length, changed.length + 1, JSON.stringify({mine, changed, withMine, text: await ev(`${T}.evlmDoc.text`)})); assert.deepEqual(withMine.filter(([n]) => n === 'vx'), changed.filter(([n]) => n === 'vx'), 'the probe of the reader changes no signal');

@@ -12,7 +12,7 @@ model nlss_van_der_pol
     pt_BR='x1'' = x2, x2'' = mu (1 - x1^2) x2 - x1. Qualquer ponto inicial converge para o mesmo ciclo limite; experimente mu = 5 para oscilações de relaxação (talvez seja preciso reduzir o passo do RK4). A função de saída g está vazia: as saídas são os estados (y = x).',
   )
   parameters
-    mu = param(1, label='nonlinearity')
+    mu = param(1, label='nonlinearity', open=true)
   end
   netlist
     Z = constant(y=n1, value=0)

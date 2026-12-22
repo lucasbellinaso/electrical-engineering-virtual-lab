@@ -14,15 +14,15 @@ model pendulum_observer
     pt_BR='Planta = função de espaço de estados não linear contínuo que devolve a derivada dos estados (um bloco integrador fecha a malha). Controlador e observador de estados = um script em tempo discreto (Ts). O script de inicialização lineariza numericamente em torno do ponto vertical e projeta o servo LQR (dlqr) e o ganho do observador (dlqr dual).',
   )
   parameters
-    M = param(0.5, unit='kg', label='cart mass')
-    m = param(0.2, unit='kg', label='pendulum mass')
-    b = param(0.1, unit='N s/m', label='cart friction')
-    L = param(0.3, unit='m', label='distance to the pendulum center of mass')
-    J = param(0.006, unit='kg m^2', label='pendulum inertia')
-    g = param(9.81, unit='m/s^2', label='gravity')
-    Ts = param(0.01, unit='s', label='controller sampling period')
-    th0 = param(0.2, unit='rad', label='initial angle error from upright')
-    rstep = param(0.5, unit='m', label='cart position reference step')
+    M = param(0.5, unit='kg', label='cart mass', open=true)
+    m = param(0.2, unit='kg', label='pendulum mass', open=true)
+    b = param(0.1, unit='N s/m', label='cart friction', open=true)
+    L = param(0.3, unit='m', label='distance to the pendulum center of mass', open=true)
+    J = param(0.006, unit='kg m^2', label='pendulum inertia', open=true)
+    g = param(9.81, unit='m/s^2', label='gravity', open=true)
+    Ts = param(0.01, unit='s', label='controller sampling period', open=true)
+    th0 = param(0.2, unit='rad', label='initial angle error from upright', open=true)
+    rstep = param(0.5, unit='m', label='cart position reference step', open=true)
   end
   netlist
     R = step(y=r, t0=1, after=rstep)

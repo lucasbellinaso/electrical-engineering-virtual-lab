@@ -78,7 +78,9 @@ for (const name of ['inverter-motor', 'buck-submodel', 'dab-battery']) {
     for (const k of ['init', 'functions', 'post']) assert.equal(back.scripts[k], dedent(m.scripts[k]), k);
     assert.deepEqual(back.constants, m.constants);
     const clean = (ps) => Object.fromEntries(Object.entries(ps).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([, x]) => x !== ''))]));
-    assert.deepEqual(back.parameters, clean(m.parameters));
+    // `open` belongs to the .evlm (docs/evlm/README.md): this older form, which no page writes, has no word for it
+    const older = (ps) => Object.fromEntries(Object.entries(clean(ps)).map(([k, { open, ...p }]) => [k, p]));
+    assert.deepEqual(back.parameters, older(m.parameters));
     assert.deepEqual(back.states, m.states);
     assert.deepEqual(back.simulation, m.simulation);
     for (const [k, s] of Object.entries(m.submodels ?? {})) {

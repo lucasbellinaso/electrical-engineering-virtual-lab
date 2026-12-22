@@ -10,12 +10,12 @@ model rl_pi
     en='Written entirely in text: netlist, parameters, init/functions/post scripts and simulation settings.',
   )
   parameters
-    R = param(2, unit='ohm', label='load resistance')
-    L = param(0.005, unit='H', label='load inductance')
-    Kp = param(20, unit='V/A', label='proportional gain')
-    Ki = param(4000, unit='V/(A s)', label='integral gain')
-    Iref = param(5, unit='A', label='current step')
-    Vmax = param(50, unit='V', label='voltage limit of the source')
+    R = param(2, unit='ohm', label='load resistance', open=true)
+    L = param(0.005, unit='H', label='load inductance', open=true)
+    Kp = param(20, unit='V/A', label='proportional gain', open=true)
+    Ki = param(4000, unit='V/(A s)', label='integral gain', open=true)
+    Iref = param(5, unit='A', label='current step', open=true)
+    Vmax = param(50, unit='V', label='voltage limit of the source', open=true)
   end
   netlist
     Vs = vcontrolled(p=n1, n=gnd, u=vda)

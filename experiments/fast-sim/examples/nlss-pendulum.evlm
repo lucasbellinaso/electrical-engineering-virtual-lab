@@ -12,12 +12,12 @@ model nlss_pendulum
     pt_BR='theta'' = omega, omega'' = -(g/L) sen(theta) - c omega + u/(m L^2). O torque u é um degrau em t = 4 s. O bloco Espaço de estados não linear contém as equações (funções f e g no script de funções); o solver integra os estados com RK4. Compare com o modelo linear (sen theta ~ theta) aumentando theta0.',
   )
   parameters
-    g = param(9.81, unit='m/s^2', label='gravity')
-    L = param(0.5, unit='m', label='rod length')
-    m = param(0.2, unit='kg', label='mass')
-    c = param(0.15, unit='1/s', label='viscous friction')
-    theta0 = param(2.5, unit='rad', label='initial angle (large: strongly non-linear)')
-    T0 = param(0.3, unit='N m', label='torque step applied at t = 4 s')
+    g = param(9.81, unit='m/s^2', label='gravity', open=true)
+    L = param(0.5, unit='m', label='rod length', open=true)
+    m = param(0.2, unit='kg', label='mass', open=true)
+    c = param(0.15, unit='1/s', label='viscous friction', open=true)
+    theta0 = param(2.5, unit='rad', label='initial angle (large: strongly non-linear)', open=true)
+    T0 = param(0.3, unit='N m', label='torque step applied at t = 4 s', open=true)
   end
   netlist
     TQ = step(y=n1, t0=4, after=T0)

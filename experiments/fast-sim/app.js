@@ -81,7 +81,7 @@ import {puIssues, regionsOf as puRegionsOf} from '../../assets/js/editor/region-
 import {conversionToSI, rebaseConversion, formatConversion} from '../../assets/js/editor/region-conversions.js?v=1.1.183';
 import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
 import {PROBE_VARS, PROBE_FLOW_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
-import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
+import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, probePin, freeName} from './probe-layer.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {createEvlmDocument, EvlmEditError} from '../../assets/js/evlm/edit.js';
@@ -637,7 +637,7 @@ function toggleProbeAt(netId, pin = null) {
   const net = doc.nets().find((n) => n.id === netId); if (!net) return;
   const ref = pin?.ref ?? netRef(net, registry, doc);
   if (!ref) { say(tr('probe.noPort')); return; }
-  const list = probeList(), ex = pin ? list.find((p) => p.net === ref) : list.find((p) => !p.vars && netOfRef(p.net, doc)?.id === netId);
+  const list = probeList(), ex = pin ? list.find((p) => p.net === ref) : list.find((p) => !p.vars && netOfRef(probePin(p), doc)?.id === netId);
   if (ex) { removeProbe(ex.name); return; }
   const p = {net: ref, name: freeName(net, list), ...(pin?.vars ? {vars: pin.vars} : {})};
   model.probes = [...list, p]; probeLayer.redraw(); say(tr(p.vars ? 'probe.addedVars' : 'probe.added', {name: p.name, net: ref, vars: p.vars?.join(', ')}));
@@ -1607,7 +1607,7 @@ async function runSimulation() {
       const text = String(msg.text ?? '');
       if (REC_LINE.test(text)) recs.push(text);
       const m1 = DISPLAY_CUT.test(text) ? /(\d+)\D+?(\d+)/.exec(text) : null;
-      if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text);
+      if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text, /^aviso: sonda /.test(text) ? 'warn' : 'info');   // a probe that recorded nothing is said in Warnings
     }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names; }
     else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
@@ -2151,7 +2151,7 @@ async function boot() {
     menuExtras: (seg) => {
       const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;
       if (!net) return [];
-      const has = probeList().some((p) => !p.vars && netOfRef(p.net, doc)?.id === net.id);
+      const has = probeList().some((p) => !p.vars && netOfRef(probePin(p), doc)?.id === net.id);
       return [{id: 'fs-probe', label: tr(has ? 'probe.menuRemove' : 'probe.menu'), run: () => toggleProbeAt(net.id)}];
     }});
   mountCanvasToolbar($('#canvas-actions'), {view});

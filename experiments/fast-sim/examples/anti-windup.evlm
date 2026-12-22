@@ -10,12 +10,12 @@ model anti_windup
     en='First-order plant 1/(s+1) with a PI controller and an actuator limited to ±1. Loop A: plain integrator (winds up). Loop B: the integrator is paused while the actuator is saturated (conditional integration), so it does not wind up.',
   )
   parameters
-    Kp = param(2, label='proportional gain')
-    Ki = param(4, label='integral gain [1/s]')
-    Rhi = param(3, label='high reference: needs u > Umax (the actuator saturates)')
-    Rlo = param(0.8, label='final reference: reachable (u = 0.8 in steady state)')
-    Tdrop = param(1.5, unit='s', label='instant at which the reference drops')
-    Umax = param(1, label='actuator limit')
+    Kp = param(2, label='proportional gain', open=true)
+    Ki = param(4, label='integral gain [1/s]', open=true)
+    Rhi = param(3, label='high reference: needs u > Umax (the actuator saturates)', open=true)
+    Rlo = param(0.8, label='final reference: reachable (u = 0.8 in steady state)', open=true)
+    Tdrop = param(1.5, unit='s', label='instant at which the reference drops', open=true)
+    Umax = param(1, label='actuator limit', open=true)
   end
   netlist
     REF1 = step(y=n1, t0=0.2, after=Rhi)
