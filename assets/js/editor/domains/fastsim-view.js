@@ -270,6 +270,9 @@ const DRAW = {
   transformer3ph: ({path, add, p}) => {
     // the connection mark of a side (`connIcon`): the star or the upright triangle drawn with the symbol's own strokes, or none
     const mark = (conn, star, delta) => { if (p.connIcon !== 'off') path(conn === 'D' ? delta : star); };
+    // neutral of a star side: a lead to the pin (`pin`), a lead ending in the ground symbol (`solid`, Y aterrado) or none (`open`, Y isolado)
+    const gnd = (k) => (p['conn' + k] === 'D' ? 'none' : (p['grounding' + k] ?? 'pin'));
+    const earth = (x, y, up = false) => { const d = up ? -1 : 1; return `M${x} ${y}V${y + 6 * d}M${x - 7} ${y + 6 * d}H${x + 7}M${x - 4.5} ${y + 9 * d}H${x + 4.5}M${x - 2} ${y + 12 * d}H${x + 2}`; };   // `up`: the ground hangs upward (a neutral that leaves the winding upward)
     if (p.view === 'uni') {
       // unifilar profile (Etapa U4): one lead per three-phase side (the grouped port H / X / T) and one for each star neutral (Hn / Xn / Tn); no phase pins, no bus
       const r = 22, Ystar = ([cx, cy]) => `M${cx - 6} ${cy - 8}L${cx} ${cy}L${cx + 6} ${cy - 8}M${cx} ${cy}V${cy + 9}`, Dtri = ([cx, cy]) => `M${cx} ${cy - 9}L${cx + 8} ${cy + 7}H${cx - 8}Z`;
@@ -277,14 +280,14 @@ const DRAW = {
       if (String(p.windings) === '3') {
         const P = [52, 70], S = [90, 50], T = [90, 90];
         path(`${ring(P)}${ring(S)}${ring(T)}M0 65H31M130 35H106M130 95H106`);
-        if (p.conn1 !== 'D') path('M52 92V112H40V130');
-        if (p.conn2 !== 'D') path('M90 28V0');
-        if (p.conn3 !== 'D') path('M90 112V130');
+        if (gnd(1) === 'pin') path('M52 92V112H40V130'); else if (gnd(1) === 'solid') path('M52 92V112' + earth(52, 112));
+        if (gnd(2) === 'pin') path('M90 28V0'); else if (gnd(2) === 'solid') path('M90 28V14' + earth(90, 14, true));
+        if (gnd(3) === 'pin') path('M90 112V130'); else if (gnd(3) === 'solid') path('M90 112V118' + earth(90, 118));
         mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
       } else {
         path(`${ring([40, 50])}${ring([80, 50])}M0 50H18M120 50H102`);
-        if (p.conn1 !== 'D') path('M40 72V100');
-        if (p.conn2 !== 'D') path('M80 72V100');
+        if (gnd(1) === 'pin') path('M40 72V100'); else if (gnd(1) === 'solid') path('M40 72V82' + earth(40, 82));
+        if (gnd(2) === 'pin') path('M80 72V100'); else if (gnd(2) === 'solid') path('M80 72V82' + earth(80, 82));
         mark(p.conn1, Ystar([40, 50]), Dtri([40, 50])); mark(p.conn2, Ystar([80, 50]), Dtri([80, 50]));
       }
       return;
@@ -299,9 +302,9 @@ const DRAW = {
       path(`M0 40H${P[0] - dx}V${(P[1] - dy).toFixed(2)}M0 70H${P[0] - r + 0}M0 100H${P[0] - dx}V${(P[1] + +dy).toFixed(2)}`);
       path(`M130 20H${S[0] + dx}V${(S[1] - dy).toFixed(2)}M130 40H${edge(50, 40)}M130 60H${edge(50, 60)}`);
       path(`M130 80H${edge(90, 80)}M130 100H${edge(90, 100)}M130 120H${T[0] + dx}V${(T[1] + +dy).toFixed(2)}`);
-      if (p.conn1 !== 'D') path('M50 91.9V130');
-      if (p.conn2 !== 'D') path('M90 28V0');
-      if (p.conn3 !== 'D') path('M90 112V130');
+      if (gnd(1) === 'pin') path('M50 91.9V130'); else if (gnd(1) === 'solid') path('M50 91.9V112' + earth(50, 112));
+      if (gnd(2) === 'pin') path('M90 28V0'); else if (gnd(2) === 'solid') path('M90 28V14' + earth(90, 14, true));
+      if (gnd(3) === 'pin') path('M90 112V130'); else if (gnd(3) === 'solid') path('M90 112V118' + earth(90, 118));
       const Ystar = ([cx, cy]) => `M${cx - 6} ${cy - 8}L${cx} ${cy}L${cx + 6} ${cy - 8}M${cx} ${cy}V${cy + 9}`, Dtri = ([cx, cy]) => `M${cx} ${cy - 9}L${cx + 8} ${cy + 7}H${cx - 8}Z`;
       mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
       return;
@@ -311,8 +314,8 @@ const DRAW = {
       // of a star side goes straight down. (The shared core `lm0` has no mark in this drawing.)
       const r = 22, cy = 50, ring = (cx) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
       path(`${ring(40)}${ring(80)}M0 20H24V34.9M0 50H18M0 80H24V65.1M120 20H96V34.9M120 50H102M120 80H96V65.1`);
-      if (p.conn1 !== 'D') path('M40 72V100');
-      if (p.conn2 !== 'D') path('M80 72V100');
+      if (gnd(1) === 'pin') path('M40 72V100'); else if (gnd(1) === 'solid') path('M40 72V82' + earth(40, 82));
+      if (gnd(2) === 'pin') path('M80 72V100'); else if (gnd(2) === 'solid') path('M80 72V82' + earth(80, 82));
       const Ystar = (cx) => `M${cx - 6} 42L${cx} 50L${cx + 6} 42M${cx} 50V59`, Dtri = (cx) => `M${cx} 41L${cx + 8} 57H${cx - 8}Z`;   // an upright Δ
       mark(p.conn1, Ystar(40), Dtri(40)); mark(p.conn2, Ystar(80), Dtri(80));
       return;
@@ -332,8 +335,8 @@ const DRAW = {
       if (side2) { if (i > 0) dot(70, y + 14); } else dot(wrap ? 74 : 68, next);
     });
     if (shared) path('M38 4V116M42 4V116');
-    if (side1) path('M10 34V140H0');
-    if (side2) path('M70 34V140H80');
+    if (side1 && gnd(1) === 'pin') path('M10 34V140H0'); else if (side1 && gnd(1) === 'solid') path('M10 34V126' + earth(10, 126));
+    if (side2 && gnd(2) === 'pin') path('M70 34V140H80'); else if (side2 && gnd(2) === 'solid') path('M70 34V126' + earth(70, 126));
     mark(p.conn1, star(27), delta(27)); mark(p.conn2, star(53), delta(53));
   },
   mosfet: ({path, text, p}) => {

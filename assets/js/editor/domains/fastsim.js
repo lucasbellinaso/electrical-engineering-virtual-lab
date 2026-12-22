@@ -354,6 +354,10 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
  *  transformer (port by index: p1, p2, s1, s2) keeps the wires of one phase. */
 {
   const conn = () => ({type: 'enum', options: ['Y', 'D'], default: 'Y'});
+  // Star neutral of a side (Etapa C2, `grounding`): `pin` = brought out to the neutral pin (to ground it, through an impedance or leave it floating, as before), `solid` = solidly
+  // grounded (no pin, tied to ground), `open` = ungrounded (no pin, floating). A delta side has no neutral. Same rule in port-profile.js (unifilar) and model.js (compilation).
+  const grounding = (k) => ({type: 'enum', options: ['pin', 'solid', 'open'], default: 'pin', since: true, when: {['conn' + k]: ['Y']}});
+  const neutralPin = (p, k) => p['conn' + k] !== 'D' && (p['grounding' + k] ?? 'pin') === 'pin';
   const when = {level: ['equivalent']}, W3 = {windings: ['3']};
   const winding = (k, extra = {}) => Object.fromEntries(Object.entries({['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent']}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent']}}, ['ll' + k]: {...num('0', 'H'), when}})
     .map(([key, v]) => [key, {...v, ...extra, when: {...v.when, ...extra.when}}]));
@@ -373,16 +377,16 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
   };
   const layout3 = (p) => {
     if (p.view === 'uni') {
-      const three = String(p.windings) === '3', pins = uniPins(three), noNeutral = (q) => (q.id === 'Hn' && p.conn1 === 'D') || (q.id === 'Xn' && p.conn2 === 'D') || (q.id === 'Tn' && p.conn3 === 'D');
+      const three = String(p.windings) === '3', pins = uniPins(three), noNeutral = (q) => (q.id === 'Hn' && !neutralPin(p, 1)) || (q.id === 'Xn' && !neutralPin(p, 2)) || (q.id === 'Tn' && !neutralPin(p, 3));
       return {W: three ? 130 : 120, H: three ? 130 : 100, ports: pins.filter((q) => !noNeutral(q))};
     }
     const three = String(p.windings) === '3', circles = three || p.symbolStyle === 'circles';
-    const noNeutral = (q) => (q.id === 'N' && p.conn1 === 'D') || (q.id === 'n' && p.conn2 === 'D') || (q.id === 'tn' && p.conn3 === 'D');
+    const noNeutral = (q) => (q.id === 'N' && !neutralPin(p, 1)) || (q.id === 'n' && !neutralPin(p, 2)) || (q.id === 'tn' && !neutralPin(p, 3));
     return {W: three ? 130 : circles ? 120 : 80, H: three ? 130 : circles ? 100 : 160, ports: (three ? threePins : circles ? circlePins : legsPins).filter((q) => !noNeutral(q))};
   };
   def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, portCarry: (b, a) => neutralCarry('transformer3ph', b, a), W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
     ports: legsPins,
-    params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: W3},
+    params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), grounding1: grounding(1), conn2: conn(), grounding2: grounding(2), conn3: {...conn(), since: true, when: W3}, grounding3: {...grounding(3), when: {conn3: ['Y'], windings: ['3']}},
       view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}, clock: {type: 'enum', options: ['auto', ...Array.from({length: 12}, (_, i) => String(i))], default: 'auto', since: true, when: {windings: ['2']}}, tap: {...num('1'), since: true}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
       lm: {...num('0.1', 'H'), when}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
       ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}, check: equivalentPassiveCheck});

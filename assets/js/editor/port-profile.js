@@ -18,7 +18,7 @@ const SIDES = [
 const neutralOf = (id, ...pins) => ({id, pin: pins[0], pins});
 const PROFILES = {
   transformer3ph: {
-    uni: (params = {}) => SIDES.filter((s) => !s.when || s.when(params)).map((s) => ({group: s.group, set: 'ABC', pins: s.pins, neutral: params[s.conn] === 'D' ? null : neutralOf(s.neutral, s.neutralPin)})),
+    uni: (params = {}) => SIDES.filter((s) => !s.when || s.when(params)).map((s) => ({group: s.group, set: 'ABC', pins: s.pins, neutral: params[s.conn] === 'D' || (params['grounding' + s.conn.slice(-1)] ?? 'pin') !== 'pin' ? null : neutralOf(s.neutral, s.neutralPin)})),   // só o neutro `pin` é uma porta: aterrado (`solid`) e isolado (`open`) não têm
   },
   // fontes trifásicas: três fontes independentes (a/an, b/bn, c/cn). No perfil `uni` são uma fonte em Y: porta `S` (ABC) e `Sn`, o neutro comum que liga os três retornos.
   vsine3p: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'an', 'bn', 'cn')}]},
