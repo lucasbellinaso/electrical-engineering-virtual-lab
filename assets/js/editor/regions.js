@@ -292,12 +292,12 @@ const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o
   ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {})});
 export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
-  item('bus', 'buses', null, {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
-  item('equivalent_grid', 'buses', null, {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
+  item('bus', 'buses', 'busbar', {scope: 'region'}),
+  item('equivalent_grid', 'buses', 'equivalent_grid', {scope: 'region'}),
   item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, ALL]))}),
   item('induction_motor', 'generation', 'induction_motor', {symbol: 'machine'}),
   item('pmsm', 'generation', 'pmsm', {symbol: 'machine', variants: {pmsm: ALL, wfsm: ALL}}),
-  item('line', 'lines', null, {scope: 'region'}),
+  item('line', 'lines', 'line', {scope: 'region'}),
   item('transformer3ph', 'transformers', 'transformer3ph', {symbol: 'transformer'}),
   item('resistor', 'loads', 'resistor', {}),
   item('inductor', 'loads', 'inductor', {}),
@@ -305,7 +305,7 @@ export const SEP_COMPAT = Object.freeze([
   // PR 589: um só componente de potência constante com seletor de tipo (CC, CA monofásica, CA trifásica). O CC não entra em fluxo CA.
   item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power'], variants: {cpl_dc: ['transient'], cpl_ac1: PHASOR, cpl_ac3: PHASOR}}),
   item('switch', 'switching', 'switch', {variants: Object.fromEntries(['switch', 'switch_nc', 'switch_spdt'].map((t) => [t, ['transient', 'steady-state', 'short-circuit']]))}),
-  item('fault', 'switching', null, {scope: 'region', analyses: ['transient', 'short-circuit']}),
+  item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),
   item('ammeter', 'measurement', 'ammeter', {}),
   item('power_meter', 'measurement', 'power_meter', {}),
@@ -355,9 +355,10 @@ export function compatibleVariants(type, region, catalog = SEP_CATALOG) {
  */
 export function checkTransfer(items, to, catalog = SEP_CATALOG) {
   const issues = [];
-  if (to) for (const it of items) {
+  for (const it of items) {   // fora de região (`to` null) só os itens exclusivos são recusados; a própria região vive fora de regiões
+    if (!to && it.type === SEP_REGION_TYPE) continue;
     const c = compatibility(it.type, to, catalog);
-    if (!c.ok) issues.push(diag(c.reason, 'error', {component: it.id, type: it.type, region: to.id}));
+    if (!c.ok) issues.push(diag(c.reason, 'error', {component: it.id, type: it.type, region: to?.id ?? null}));
   }
   return {ok: issues.length === 0, issues};
 }

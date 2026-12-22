@@ -135,7 +135,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const key = (p) => p ? `${p.status}|${p.to ?? ''}|${(p.candidates ?? []).join(',')}` : '';
     if (key(plan) === key(dropPreview)) return;
     dropPreview = plan.status === 'none' && !plan.ids.length ? null : plan; render();
-    if (plan.status === 'refused') say(regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason: regionMessage(plan.issues[0], langNow())}, langNow()), 'error');
+    if (plan.status === 'refused') say(transferRefused(plan), 'error');
     else if (plan.status === 'ambiguous') say(regionMessage({code: 'drop-ambiguous'}, langNow()));
   }
   const clearDropPreview = () => { if (dropPreview) { dropPreview = null; render(); } };
@@ -588,7 +588,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function ghostComponent(pos) {
     const d = registry.getType(insertType), params = {};
     for (const [n, s] of Object.entries(d.params)) params[n] = s.default;
-    Object.assign(params, insertParams?.(insertType) ?? {});
+    Object.assign(params, insertParams?.(insertType) ?? {}, regionTools.insertParams(insertType, pos));
     return {id: '__ghost', type: insertType, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), params};
   }
 
@@ -748,9 +748,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (!ids.some((id) => isRegion(doc.getComponent(id)))) return attempt(() => move(stack));
     return attempt(() => stack.transaction('mover', (s) => { move(s); regionTools.assertNoNesting(); }));
   }
+  /** Motivo de um arraste recusado; ao sair de uma região não há região de destino para nomear. */
+  function transferRefused(plan) {
+    const reason = regionMessage(plan.issues[0], langNow());
+    return plan.to ? regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason}, langNow()) : reason;
+  }
   function attempt(fn) {
     try { return fn(); } catch (e) {
-      if (e instanceof EditorError) { say(refusal(e.code, e.message), 'error'); return undefined; }
+      if (e instanceof EditorError) { say(e.details?.insertion ? e.message : refusal(e.code, e.message), 'error'); return undefined; }   // a refused insertion already says why
       throw e;
     }
   }
@@ -898,13 +903,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (!insertType) return;
     regionAssign = null;
     const pos = ghostPos(world), d = registry.getType(insertType), label = !!d.netLabel;
-    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : insertParams?.(insertType);
+    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : {...insertParams?.(insertType), ...regionTools.insertParams(insertType, pos)};
     // A pin dropped on a wire joins it (the wire is split at the pin): one undo entry for the insertion and the join.
     const cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
       const id = s.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
       s.joinPortsToWires([id]);
       if (isRegion(doc.getComponent(id))) regionTools.assertNoNesting();   // uma região dentro de outra é recusada (a transação inteira é desfeita)
-      else regionAssign = regionTools.assignOnInsert(s, id, pos);          // dentro de uma região: associação explícita, se o destino é único e compatível
+      else { regionAssign = regionTools.assignOnInsert(s, id, pos); regionTools.assertInserted(insertType, regionAssign); }   // dentro de uma região: associação explícita, se o destino é único e compatível
       return id;
     }));
     if (cid === undefined) return;
@@ -1492,7 +1497,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
           clearDropPreview();
           if (plan.status === 'refused') {   // incompatível com a região de destino: o movimento é cancelado e o componente volta ao lugar
             stack.breakCoalescing(); stack.undo();
-            say(regionMessage({code: 'transfer-refused', component: plan.ids.join(', '), region: plan.to, reason: regionMessage(plan.issues[0], langNow())}, langNow()), 'error');
+            say(transferRefused(plan), 'error');
             break;
           }
           if (plan.status === 'transfer') {

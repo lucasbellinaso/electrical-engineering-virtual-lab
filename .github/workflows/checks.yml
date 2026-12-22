@@ -143,6 +143,9 @@ jobs:
       - name: Verify SEP context, library and drop preview
         timeout-minutes: 4
         run: node scripts/check-sep-context-browser.mjs
+      - name: Verify SEP region-only items (busbar, grid, line, fault)
+        timeout-minutes: 4
+        run: node scripts/check-sep-library-browser.mjs
       - name: Verify SEP bases panel
         timeout-minutes: 4
         run: node scripts/check-sep-bases-browser.mjs
