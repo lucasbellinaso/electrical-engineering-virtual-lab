@@ -1789,7 +1789,8 @@
    "portsFrom": [
     "view",
     "extP",
-    "extQ"
+    "extQ",
+    "conn"
    ],
    "params": {
     "view": {
@@ -1864,6 +1865,9 @@
        "pq",
        "pf",
        "ponly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -1899,6 +1903,9 @@
       "pqmode": [
        "pq",
        "qonly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -1932,6 +1939,9 @@
      "when": {
       "pqmode": [
        "pf"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -2084,6 +2094,128 @@
        "zip"
       ]
      }
+    },
+    "conn": {
+     "kind": "choice",
+     "default": "delta",
+     "choices": [
+      "delta",
+      "Y"
+     ]
+    },
+    "perphase": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "conn": [
+       "Y"
+      ]
+     }
+    },
+    "Pa": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qa": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
+    },
+    "Pb": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qb": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
+    },
+    "Pc": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qc": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
     }
    }
   },
@@ -2199,6 +2331,9 @@
        "pq",
        "pf",
        "ponly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -2229,6 +2364,9 @@
       "pqmode": [
        "pq",
        "qonly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -2257,6 +2395,9 @@
      "when": {
       "pqmode": [
        "pf"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -2382,6 +2523,128 @@
      "when": {
       "loadModel": [
        "zip"
+      ]
+     }
+    },
+    "conn": {
+     "kind": "choice",
+     "default": "delta",
+     "choices": [
+      "delta",
+      "Y"
+     ]
+    },
+    "perphase": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "conn": [
+       "Y"
+      ]
+     }
+    },
+    "Pa": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qa": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
+    },
+    "Pb": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qb": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
+      ]
+     }
+    },
+    "Pc": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
+      ]
+     }
+    },
+    "Qc": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
       ]
      }
     }

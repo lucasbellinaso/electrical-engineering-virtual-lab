@@ -172,6 +172,38 @@
       "iq": {
         "text": "Fração de corrente constante da potência reativa ($v$).",
         "example": "0"
+      },
+      "conn": {
+        "text": "Ligação da carga trifásica: `delta` (três fontes de corrente em triângulo, sem neutro, o padrão) ou `Y` (três cargas monofásicas entre cada fase e o pino `n`, neutro; sem controles externos de P, Q e FP).",
+        "example": "Y"
+      },
+      "perphase": {
+        "text": "Em `Y`: dá a cada fase o seu $P$ e o seu $Q$ (cargas desequilibradas). Desligado, $P$ e $Q$ totais dividem-se por 3.",
+        "example": "false"
+      },
+      "Pa": {
+        "text": "Potência ativa da fase a (W, magnitude), com `Y` e por fase.",
+        "example": "1000"
+      },
+      "Qa": {
+        "text": "Potência reativa da fase a (var, magnitude; o sentido vem de `qdir`), com `Y` e por fase.",
+        "example": "300"
+      },
+      "Pb": {
+        "text": "Potência ativa da fase b (W, magnitude), com `Y` e por fase.",
+        "example": "1000"
+      },
+      "Qb": {
+        "text": "Potência reativa da fase b (var, magnitude; o sentido vem de `qdir`), com `Y` e por fase.",
+        "example": "300"
+      },
+      "Pc": {
+        "text": "Potência ativa da fase c (W, magnitude), com `Y` e por fase.",
+        "example": "1000"
+      },
+      "Qc": {
+        "text": "Potência reativa da fase c (var, magnitude; o sentido vem de `qdir`), com `Y` e por fase.",
+        "example": "300"
       }
     },
     "notes": [

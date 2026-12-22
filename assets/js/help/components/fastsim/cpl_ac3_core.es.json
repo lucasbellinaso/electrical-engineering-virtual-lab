@@ -83,6 +83,38 @@
       "iq": {
         "text": "Fracción de corriente constante de la potencia reactiva ($v$).",
         "example": "0"
+      },
+      "conn": {
+        "text": "Conexión de la carga trifásica: `delta` (tres fuentes de corriente en triángulo, sin neutro, por defecto) o `Y` (tres cargas monofásicas entre cada fase y el pin `n`, neutro; sin controles externos de P, Q ni FP).",
+        "example": "Y"
+      },
+      "perphase": {
+        "text": "En `Y`: da a cada fase su $P$ y su $Q$ (cargas desequilibradas). Apagado, $P$ y $Q$ totales se dividen entre 3.",
+        "example": "false"
+      },
+      "Pa": {
+        "text": "Potencia activa de la fase a (W, magnitud), con `Y` y por fase.",
+        "example": "1000"
+      },
+      "Qa": {
+        "text": "Potencia reactiva de la fase a (var, magnitud; el sentido viene de `qdir`), con `Y` y por fase.",
+        "example": "300"
+      },
+      "Pb": {
+        "text": "Potencia activa de la fase b (W, magnitud), con `Y` y por fase.",
+        "example": "1000"
+      },
+      "Qb": {
+        "text": "Potencia reactiva de la fase b (var, magnitud; el sentido viene de `qdir`), con `Y` y por fase.",
+        "example": "300"
+      },
+      "Pc": {
+        "text": "Potencia activa de la fase c (W, magnitud), con `Y` y por fase.",
+        "example": "1000"
+      },
+      "Qc": {
+        "text": "Potencia reactiva de la fase c (var, magnitud; el sentido viene de `qdir`), con `Y` y por fase.",
+        "example": "300"
       }
     },
     "notes": [
