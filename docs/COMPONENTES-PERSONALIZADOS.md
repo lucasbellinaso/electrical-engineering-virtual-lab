@@ -87,6 +87,9 @@ Outras lacunas:
 | pu e bases | `region-conversions.js` | unidades próprias da biblioteca |
 | Distribuição | gerenciador, link e IndexedDB atuais | loja, conta ou servidor |
 
+O [plano da EVLM](evlm/PLANO.md) já prevê parte disto: a etapa 11 (símbolo com `external`, desenhos e portas com `when=`) é a base de S1 e C1, e a
+etapa 12 (`variants`, com a troca mudando a simulação) é o que F1 completa para as instâncias. Este documento detalha as duas e não abre outro caminho.
+
 ### 2.4 PRs abertas que se cruzam com este plano
 
 Consulta de 22/12/2026.
