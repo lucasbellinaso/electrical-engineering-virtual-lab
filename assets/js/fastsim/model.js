@@ -9,7 +9,7 @@ import { createRegistry, fromJSON, computeNets, descriptorPorts } from '../edito
 import { resolvePuFields, puFieldsOf, regionsOf } from '../editor/region-pu-fields.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
-import { groupsOf, hasUniProfile } from '../editor/port-profile.js?v=1.1.183';
+import { groupsOf, hasUniProfile, expandGroupPins } from '../editor/port-profile.js?v=1.1.183';
 import { clockPlan } from './clock.js';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
@@ -127,7 +127,9 @@ const normComp = (c) => {
 export function toNetlist(model, lib, { resolvePu = false } = {}) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
-    const comps = attachNamedMeters(model.netlist.components.map(normComp).map((c) => writtenSignal(c)).map((c) => writtenThermal(c)));
+    // components of the unifilar profile written by net names (EVLM): `S=bus` is `a=bus.A, b=bus.B, c=bus.C` (expandGroupPins), the conventional netlist the engine runs
+    const expand = (c) => (c.params?.view === 'uni' ? { ...c, ...expandGroupPins(c.type, c.params, c.ports ?? {}) } : c);
+    const comps = attachNamedMeters(model.netlist.components.map(normComp).map(expand).map((c) => writtenSignal(c)).map((c) => writtenThermal(c)));
     // text models: a value in pu or % needs the regions the compiled model carries in `drawings` (docs/SEP-BASES.md, B5)
     if (resolvePu && puFieldsOf(comps).length) {
       const isElectrical = (type, pin, params) => portSpecs(type, params).some((p) => p.id === pin && p.dir === 'e');

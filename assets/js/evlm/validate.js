@@ -73,6 +73,7 @@ const MESSAGES = {
     badSize: 'size de {name} precisa ser um número inteiro ≥ 1, mas vale {value}.',
     badConductors: 'conductors de {name} precisa ser um texto com condutores A, B, C, N ou G (terra, reservado) sem repetir (por exemplo \'ABC\'), mas vale {value}.',
     conductorsSize: 'conductors=\'{conductors}\' de {name} tem {n} condutores, mas size={size}: ajuste um dos dois.',
+    badConductorRef: 'A rede {net} tem os condutores {conductors}: {net}.{conductor} não existe.',
     conductorsMismatch: 'A rede {net} liga {first} (condutores {a}) a {second} (condutores {b}): portas agrupadas ligadas precisam do mesmo conjunto de condutores.',
     baseMismatch: 'A rede {net} liga {first} (V_base={a}) a {second} (V_base={b}): uma barra tem uma só tensão-base; a mudança de nível fica num transformador.',
     systemTop: 'system só fica no modelo principal: a frequência e as bases valem para o sistema todo.',
@@ -134,6 +135,7 @@ const MESSAGES = {
     badSize: 'size of {name} must be a whole number ≥ 1, but it is {value}.',
     badConductors: 'conductors of {name} must be a text of conductors A, B, C, N or G (ground, reserved) without repeats (for example \'ABC\'), but it is {value}.',
     conductorsSize: 'conductors=\'{conductors}\' of {name} has {n} conductors, but size={size}: change one of them.',
+    badConductorRef: 'The net {net} has conductors {conductors}: {net}.{conductor} does not exist.',
     conductorsMismatch: 'The net {net} joins {first} (conductors {a}) to {second} (conductors {b}): connected grouped ports need the same set of conductors.',
     baseMismatch: 'The net {net} joins {first} (V_base={a}) to {second} (V_base={b}): a bus has one base voltage; the change of level goes in a transformer.',
     systemTop: 'system only goes in the main model: the frequency and the bases hold for the whole system.',
@@ -195,6 +197,7 @@ const MESSAGES = {
     badSize: 'size de {name} debe ser un número entero ≥ 1, pero vale {value}.',
     badConductors: 'conductors de {name} debe ser un texto con conductores A, B, C, N o G (tierra, reservado) sin repetir (por ejemplo \'ABC\'), pero vale {value}.',
     conductorsSize: 'conductors=\'{conductors}\' de {name} tiene {n} conductores, pero size={size}: ajuste uno de los dos.',
+    badConductorRef: 'La red {net} tiene los conductores {conductors}: {net}.{conductor} no existe.',
     conductorsMismatch: 'La red {net} une {first} (conductores {a}) a {second} (conductores {b}): los puertos agrupados unidos necesitan el mismo conjunto de conductores.',
     baseMismatch: 'La red {net} une {first} (V_base={a}) a {second} (V_base={b}): una barra tiene una sola tensión base; el cambio de nivel va en un transformador.',
     systemTop: 'system solo va en el modelo principal: la frecuencia y las bases valen para todo el sistema.',
@@ -210,7 +213,7 @@ const CODE = {
   forNotStructural: 'E102', forNotInteger: 'E102', missingPin: 'E103', pinNotNet: 'E103', missingValue: 'E103', unknownArg: 'E104', positionalPin: 'E105',
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
-  mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118',
+  mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118', badConductorRef: 'E118',
   systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
   modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
@@ -783,6 +786,7 @@ class ModelCheck {
     this.checked = new Set();
     this.allNets = new Set();
     this.netKinds = new Map();
+    this.conductorRefs = [];
     for (const combo of this.combos()) {
       const items = this.expand(combo), nets = new Map(), comps = [];
       const names = new Map();
@@ -799,6 +803,12 @@ class ModelCheck {
         nets.get(e.net).push(e);
       }
       this.addPorts(nets);
+      for (const { head, member, node, once } of this.conductorRefs.splice(0)) {   // `bus.A`: needs `bus` to be a grouped net with the conductor A
+        const set = (nets.get(head) ?? []).find((e) => e.conductors)?.conductors;
+        if (!set) once(() => this.add('undefinedName', node, { name: head }));
+        else if ([...set].includes(member)) (this.groupMentions ??= new Set()).add(head);   // whole conductor name: `AB` is not a substring match
+        else once(() => this.add('badConductorRef', node, { net: head, conductor: member, conductors: set }));
+      }
       if (!this._netData) this._netData = { comps };   // a primeira combinação de variantes: as bases das regiões se conferem sobre ela
       for (const [net, eps] of nets) { this.allNets.add(net); const k = this.netKinds.get(net) ?? new Set(); eps.forEach((e) => k.add(e.kind)); this.netKinds.set(net, k); }
       this.netRules(nets, comps);
@@ -835,10 +845,13 @@ class ModelCheck {
       const r = this.netName(k.value, env);
       if (!r) { once(() => this.add('pinNotNet', k.value, { pin: k.name, name })); return; }
       if (r.dotted) {
-        const [head, member] = r.net.split('.');
+        const dot = r.net.indexOf('.'), head = r.net.slice(0, dot), member = r.net.slice(dot + 1);   // `member` is all that follows the first dot: bus.A.B is not conductor A
         this.refs.add(head);
-        if (!this.buses.has(head) && !this.components.has(head)) once(() => this.add('undefinedName', k.value, { name: head }));
-        else this.checkBusMember(head, member, k.value, once);
+        if (!this.buses.has(head) && !this.components.has(head)) {
+          // `bus.A`: one conductor of a grouped net (a net on a group pin, U5); whether `bus` is one is known when the whole netlist is read (conductorRefs)
+          this.conductorRefs?.push({ head, member, node: k.value, once });
+          this.refs.add(r.net);
+        } else this.checkBusMember(head, member, k.value, once);
       }
       if (!disabled) endpoints.push({ net: r.net, kind: r.dotted ? '?' : kind, comp: name, pin: k.name, node: k.value, ...extra });
     };
@@ -886,7 +899,11 @@ class ModelCheck {
     for (const k of call.kwargs) {
       used.add(k.name);
       if (universal(k)) continue;
-      if (pinById.has(k.name)) { const p = pinById.get(k.name); pin(k, p.kind, { vector: p.vector ? true : vectorComp ? false : undefined }); continue; }
+      if (pinById.has(k.name)) {
+        const p = pinById.get(k.name), g = cat ? this.engine?.groupsOf?.(call.callee, literals)?.find((x) => x.group === k.name) : null;   // a group port (S=bus): size and conductors of the set
+        pin(k, p.kind, { vector: p.vector ? true : vectorComp ? false : undefined, ...(g ? { size: g.set.length, conductors: g.set } : {}) });
+        continue;
+      }
       if (ext.pins?.[k.name]) { pin(k, ext.pins[k.name]); continue; }
       if (ext.nets?.[k.name]) {
         const kind = ext.nets[k.name], items = k.value.type === 'list' ? k.value.rows.flat() : k.value.type === 'map' ? k.value.entries.map((e) => e.value) : [k.value];
@@ -1114,7 +1131,7 @@ class ModelCheck {
     }
     for (const c of comps) if (c.ts?.kind === 'inherit' && !discrete.has(c.name) && !c.disabled) this.add('inheritNoSource', c.ts.node, { name: c.name });
   }
-  mentioned(net) { return (this.mentions ?? (this.mentions = this.collectMentions())).has(net); }
+  mentioned(net) { return (this.mentions ?? (this.mentions = this.collectMentions())).has(net) || Boolean(this.groupMentions?.has(net)); }
   collectMentions() {
     const out = new Set();
     for (const r of [...(this.signalRefs ?? []), ...this.wireRefs.map((node) => ({ node }))]) walk(r.node, (n) => { if (n.type === 'name') out.add(n.name.split('.')[0]); });
