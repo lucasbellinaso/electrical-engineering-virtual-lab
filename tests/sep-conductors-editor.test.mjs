@@ -154,6 +154,27 @@ test('bloco novo (sem conductors) adota o conjunto do bloco explícito, em qualq
   assert.deepEqual([par('B').conductors, par('S').conductors, par('S').lines], ['ABC', '', 'eee']);
 });
 
+test('anônimo configurado explicitamente, mesmo sem fios, não vira identificado (nas duas direções); bloco novo adota', () => {
+  for (const anon of [{as: 'bundle', lines: 'eee'}, {as: 'bundle'}, {lines: 'eee'}]) {
+    for (const flip of [false, true]) {
+      const d = build([['B', 'mux', 0, 0, {n: 3, as: 'bundle', conductors: 'ABC'}], ['S', 'demux', 300, 0, {n: 3, ...anon}]]);
+      const doc = createDocument({registry: reg, state: fromJSON(d, reg).state}), st = createCommandStack(doc), par = (id) => doc.state.components.find((c) => c.id === id).params;
+      const [a, b] = flip ? [e('S', 'u'), e('B', 'y')] : [e('B', 'y'), e('S', 'u')];
+      const r = checkConnection(doc.state, reg, a, b);
+      assert.deepEqual([r.ok, r.code], [false, 'bundle-mismatch'], JSON.stringify(anon) + flip);
+      assert.throws(() => st.addWire({from: a, to: b}));
+      assert.deepEqual([par('B').conductors, par('S').conductors, par('S').as, par('S').lines], ['ABC', '', anon.as ?? 'vector', anon.lines ?? '']);
+    }
+  }
+  // bloco novo (vetor, sem linhas) adota nas duas direções
+  for (const flip of [false, true]) {
+    const d = build([['B', 'mux', 0, 0, {n: 3, as: 'bundle', conductors: 'ABC'}], ['S', 'demux', 300, 0]]);
+    const doc = createDocument({registry: reg, state: fromJSON(d, reg).state}), st = createCommandStack(doc);
+    st.addWire(flip ? {from: e('S', 'u'), to: e('B', 'y')} : {from: e('B', 'y'), to: e('S', 'u')});
+    assert.equal(doc.state.components.find((c) => c.id === 'S').params.conductors, 'ABC');
+  }
+});
+
 test('ida e volta JSON preserva conductors', () => {
   const d = build([['B', 'mux', 0, 0, {n: 3, as: 'bundle', conductors: 'ABC'}]]);
   const j = fromJSON(d, reg).toJSON();

@@ -1275,6 +1275,7 @@ function adaptToConnection({component: c, portId, otherPort: q, state}) {
     if (q.kind !== 'bundle' || state.wires.some((w) => [w.from, w.to].some((e) => e.componentId === c.id))) return null;
     if (aggConductors(c.params)) return null;   // explicit conductors are preserved: a different bundle is refused by the connection rule, never adopted
     const idb = parseBundleDomain(q.domain);
+    if (idb?.identified && isBundleBlock(c.params)) return null;   // a block already configured as a (anonymous) bundle keeps it: only a NEW block (vector, no lines) adopts identified conductors
     if (idb?.identified) return idb.size >= 2 && idb.size <= MAXN && (idb.set !== aggConductors(c.params) || c.params.as !== 'bundle') ? {n: idb.size, conductors: idb.set, lines: '', as: 'bundle'} : null;
     const m = /^b\.([emts]+)$/.exec(q.domain);
     return m && m[1].length >= 2 && m[1].length <= MAXN && (m[1] !== lines.join('') || m[1].length !== n || c.params.as !== 'bundle') ? {n: m[1].length, lines: m[1], as: 'bundle'} : null;
