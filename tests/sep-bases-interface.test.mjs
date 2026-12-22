@@ -104,3 +104,18 @@ test('regression: ports that depend on the parameters are read for the instance 
   assert.ok(!two.choices.includes('T1.t1'));
   assert.equal(electrical('transformer3ph', 'N', {conn1: 'D'}), false, 'a delta primary has no neutral pin');
 });
+
+// ---- rótulos de Vb sobre as barras ----
+import {baseLabelPlan} from '../assets/js/editor/region-bases-model.js';
+test('labels: one Vb per bus at its pin, only for resolved zones, in the region voltage unit', () => {
+  const {region, report: rp} = report("anchor='G.p', ");
+  const where = {'G.p': {x: 10, y: 20}, 'R2.p': {x: 300, y: 40}};
+  const plan = baseLabelPlan(region, rp, (id, pin) => where[`${id}.${pin}`] ?? null);
+  assert.deepEqual(plan.map((l) => [l.pin, l.x, l.y, l.text]), [['G.p', 10, 20, '230 kV'], ['R2.p', 300, 40, '69 kV']]);
+  assert.deepEqual(baseLabelPlan({...region, units: {voltage: 'V'}}, rp, (id, pin) => where[`${id}.${pin}`] ?? null).map((l) => l.text), ['230000 V', '69000 V']);
+  assert.deepEqual(baseLabelPlan(region, rp, () => null), [], 'pin without position: no label');
+  const none = report('');   // nothing declared: no label
+  assert.deepEqual(baseLabelPlan(none.region, none.report, () => ({x: 0, y: 0})), []);
+  const bad = report("anchor='X.p', ");   // unknown anchor: no resolved zone, no label
+  assert.deepEqual(baseLabelPlan(bad.region, bad.report, () => ({x: 0, y: 0})), []);
+});

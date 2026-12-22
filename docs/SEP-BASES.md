@@ -33,7 +33,8 @@ Núcleo puro em `assets/js/editor/bases.js`, sem DOM e sem motor numérico. Impl
 - **Cada edição é uma operação desfazível** do documento (`setParam`), então Ctrl+Z, o texto EVLM e o JSON seguem iguais. O painel usa a rede do editor (`toNetlist`) e `analyzeRegionBases`, por isso o resultado coincide com o do validador (`region-bases-model.js`, sem DOM).
 - **Canvas:** o cabeçalho da região mostra a tensão-base inicial e a marca `1φ` quando monofásica; regiões sem esses dados mantêm o cabeçalho de antes.
 - Textos em pt-BR, en e es (`experiments/fast-sim/locales.json`). Verificação: `tests/sep-bases-interface.test.mjs` e `scripts/check-sep-bases-browser.mjs` (CI).
-- **Fora desta etapa:** rótulos de Vb sobre cada barra no desenho e a origem das conversões de parâmetros em pu (ver B2).
+- **Rótulos de Vb no desenho:** cada barra de uma região com bases declaradas mostra `Vb <valor>` junto ao pino, na unidade de tensão da região (`baseLabelPlan` em `region-bases-model.js`; camada `experiments/fast-sim/base-labels.js`, que não captura o mouse). Zona sem base resolvida não tem rótulo (o painel diz o motivo); regiões sem bases declaradas não mostram nada. Os rótulos acompanham o documento, o desfazer e o refazer.
+- **Fora desta etapa:** a origem das conversões de parâmetros em pu (ver B2).
 
 ## Verificação
 `tests/sep-bases-persistence.test.mjs` (B2): ida e volta JSON e EVLM, omissão dos padrões, alimentador 230/69/13,8 kV, Y×Δ, paralelo incompatível, base manual com residual e decisão, pinos desconhecidos, E122/W208 em três idiomas e arquivos legados inalterados.

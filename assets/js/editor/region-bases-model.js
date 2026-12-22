@@ -49,3 +49,18 @@ export function basesReport(region, netlist, {lang = 'pt-BR', isElectrical = () 
   const messages = a.diagnostics.map((d) => ({severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, text: regionMessage(d, lang)}));
   return {declared: a.declared, zones, messages, choices, pins: a.pins};
 }
+
+/**
+ * Rótulos de Vb sobre as barras de uma região: um por barra (a rede de cada pino representante), no ponto do pino. `positionOf(componentId, pin)`
+ * devolve a posição do pino no desenho (ou null). Só barras com base resolvida têm rótulo; zona sem base fica sem rótulo e o painel explica o motivo.
+ */
+export function baseLabelPlan(region, report, positionOf) {
+  const unit = region.units?.voltage === 'V' ? 'V' : 'kV', out = [];
+  for (const pin of report?.choices ?? []) {
+    const b = report.pins.get(pin);
+    if (!b || b.Vb === null || b.Vb === undefined) continue;
+    const at = pin.indexOf('.'), p = positionOf(pin.slice(0, at), pin.slice(at + 1));
+    if (p) out.push({pin, zone: b.zone, x: p.x, y: p.y, text: formatVoltage(b.Vb, unit)});
+  }
+  return out;
+}

@@ -8,7 +8,7 @@ import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/
 // EEVL FastSim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createDocument, fromJSON, emptyState, componentPorts, descriptorPorts, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
+import {createDocument, fromJSON, emptyState, componentPorts, descriptorPorts, endpointPosition, paramActiveByWhen} from '../../assets/js/editor/document.js?v=1.1.183';
 import {whenActive} from '../../assets/js/fastsim/param-when.js';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {parseBundleDomain} from '../../assets/js/editor/conductors.js?v=1.1.183';
@@ -59,7 +59,8 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
-import {basesReport} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
+import {basesReport, baseLabelPlan} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
+import {createBaseLabelLayer} from './base-labels.js?v=1.1.183';
 import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
 import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
@@ -296,7 +297,31 @@ function refreshSepContext() {
 }
 let sepKey = '';
 /** Só reconstrói a biblioteca quando muda o contexto: a região ativa ou a análise dela. */
-function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.analysis}|${r.mode}` : ''; if (key !== sepKey) { sepKey = key; refreshSepContext(); } syncSepBases(); }
+function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.analysis}|${r.mode}` : ''; if (key !== sepKey) { sepKey = key; refreshSepContext(); } syncSepBases(); syncBaseLabels(); }
+let netlistMemo = null;
+const isElectricalPin = (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); };
+/** Relatório de bases de uma região sobre a rede do documento atual (a netlist é refeita só quando o documento muda); null se a rede não pode ser montada. */
+function reportOf(region) {
+  try {
+    if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry)};
+    return basesReport(region, netlistMemo.netlist, {lang, isElectrical: isElectricalPin});
+  } catch (e) { console.warn('bases', e); return null; }
+}
+let baseLabelLayer = null, baseLabelFrame = 0;
+/** Rótulos de Vb sobre as barras das regiões com bases declaradas; agrupa várias mudanças seguidas em um só desenho. */
+function syncBaseLabels() {
+  if (!baseLabelLayer || baseLabelFrame) return;
+  baseLabelFrame = requestAnimationFrame(() => {
+    baseLabelFrame = 0;
+    const labels = [];
+    for (const r of regionsOfState(doc.state).regions) {
+      if (!r.base || !(r.base.anchor || r.base.points.length || r.base.decisions.length)) continue;
+      const report = reportOf(r);
+      if (report?.declared) labels.push(...baseLabelPlan(r, report, (componentId, portId) => endpointPosition(doc.state, registry, {componentId, portId})));
+    }
+    baseLabelLayer.redraw(labels);
+  });
+}
 let basesSig = null;
 /** Painel de bases e zonas da região ativa: só aparece com uma região ativa e só calcula aberto; reconstrói quando o documento ou o idioma mudam. */
 function syncSepBases(force = false) {
@@ -307,10 +332,7 @@ function syncSepBases(force = false) {
   if (!box.open) { basesSig = null; return; }
   if (!force && basesSig && basesSig.state === doc.state && basesSig.lang === lang && basesSig.id === r.id) return;
   basesSig = {state: doc.state, lang, id: r.id};
-  let report = null;
-  try {
-    report = basesReport(r, toNetlist({diagram: doc.toJSON()}, registry), {lang, isElectrical: (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); }});
-  } catch (e) { console.warn('bases', e); }
+  const report = reportOf(r);
   const body = $('#sep-bases-body'), focused = document.activeElement?.id;
   renderBasesPanel(body, {region: r, report, tr, setParam: (name, value) => { try { stack.setParam(r.id, name, value); } catch (e) { say(e.message, 'error'); } }});
   if (focused) body.querySelector(`#${CSS.escape(focused)}`)?.focus();
@@ -722,7 +744,7 @@ function loadModel(m, undoLabel, {silent = false} = {}) {
   stack.clearHistory();
   modelPanel.setModel(model); showSimFields();
   codeEditor?.setText(model.scripts[script] ?? '');
-  buildPalette(); renderCrumb(); subPanel?.refresh(); probeLayer?.redraw();
+  buildPalette(); renderCrumb(); subPanel?.refresh(); probeLayer?.redraw(); syncBaseLabels();
   view.fitInitial(); view.svg.focus({preventScroll: true});
   refreshTextState();
 }
@@ -749,7 +771,7 @@ function showContext(label) {
   modelPanel.setModel(c);
   codeEditor?.setText(c.scripts?.[script] ?? '');
   buildPalette(); renderCrumb(); subPanel.refresh(); view.fitInitial(); view.svg.focus({preventScroll: true});
-  probeLayer?.redraw();
+  probeLayer?.redraw(); syncBaseLabels();
 }
 function openSub(key) {
   if (!model.submodels[key]) return;
@@ -1775,6 +1797,7 @@ async function boot() {
   setupOfflineButton({before: settingsSlot, translate: tr});
   setupCiteButton({parent: document.querySelector('.ce-brand')}).catch(() => {});
   translateStatic();
+  baseLabelLayer = createBaseLabelLayer({svg: view.svg});
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
   view.svg.addEventListener('eev-tool', syncToolButtons);
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
