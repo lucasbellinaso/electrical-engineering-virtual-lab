@@ -44,6 +44,20 @@ PROFILES.line = {uni: (params = {}) => [{group: 'P', set: 'ABC', pins: ['a', 'b'
 // chave NA / NF: com três polos, as portas `P` (p, p2, p3) e `Q` (n, n2, n3); com quatro, o polo de neutro fica nos pinos `Pn` (p4) e `Qn` (n4). Com um ou dois polos não há perfil: os pinos são os convencionais.
 for (const t of ['switch', 'switch_nc']) PROFILES[t] = {uni: (params = {}) => (Number(params.poles ?? 1) < 3 ? [] : [['P', 'p'], ['Q', 'n']].map(([group, x]) => ({group, set: 'ABC', pins: [x, `${x}2`, `${x}3`], neutral: String(params.poles) === '4' ? neutralOf(`${group}n`, `${x}4`) : null})))};
 
+// linha CC (HVDC, fatia 2): um pino por condutor em cada ponta (`p`, `m`, `n`, `r` na ponta de envio e `p2`, `m2`, `n2`, `r2` na de recebimento) e o `g` (retorno das capacitâncias dos polos, só no modelo π).
+// No perfil `uni`, as portas `P` e `Q` identificadas `b.d#<conjunto>` (o sistema CC faz parte do domínio) e o pino `G`.
+export const DC_LINE_SETS = Object.freeze(['PN', 'PR', 'PMN']);
+const dcPins = (set, end) => [...set].map((c) => `${c.toLowerCase()}${end === 2 ? '2' : ''}`);
+PROFILES.line_dc = {uni: (params = {}) => {
+  const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
+  return [{group: 'P', set, system: 'd', pins: dcPins(set, 1), neutral: params.lineModel === 'series' ? null : neutralOf('G', 'g')}, {group: 'Q', set, system: 'd', pins: dcPins(set, 2), neutral: null}];
+}};
+/** Pinos físicos de uma linha CC no perfil convencional: ponta de envio, ponta de recebimento (e `g` no modelo π). */
+export const dcLinePins = (params = {}) => {
+  const set = DC_LINE_SETS.includes(params.conductors) ? params.conductors : 'PN';
+  return {set, end1: dcPins(set, 1), end2: dcPins(set, 2), g: params.lineModel === 'series' ? null : 'g'};
+};
+
 /** O tipo tem perfil unifilar? */
 export const hasUniProfile = (type) => Boolean(PROFILES[type]?.uni);
 
@@ -78,7 +92,7 @@ export function expandGroupPins(type, params, ports) {
 }
 
 /** Domínio da porta agrupada de um lado: 'b.e#ABC'. */
-export const groupDomain = (side) => bundleDomain(side.set).domain;
+export const groupDomain = (side) => bundleDomain(side.set, side.system ?? 'e').domain;
 
 /**
  * Mapa de compilação de uma porta do perfil `uni`: porta de grupo -> {conductors: {A: 'A', B: 'B', C: 'C'}} (condutor -> pino físico);

@@ -301,6 +301,7 @@ export const SEP_COMPAT = Object.freeze([
   item('induction_motor', 'generation', 'induction_motor', {symbol: 'machine'}),
   item('pmsm', 'generation', 'pmsm', {symbol: 'machine', variants: {pmsm: ALL, wfsm: ALL}}),
   item('line', 'lines', 'line', {scope: 'region'}),
+  item('dc_line', 'lines', 'line_dc', {scope: 'region'}),   // linha CC (HVDC, plano 12.1): sem restrição de análise declarada além da região; os condutores CC não ligam em CA
   item('transformer3ph', 'transformers', 'transformer3ph', {symbol: 'transformer'}),
   item('resistor', 'loads', 'resistor', {}),
   item('inductor', 'loads', 'inductor', {}),
