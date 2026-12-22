@@ -1869,6 +1869,9 @@
       ],
       "conn": [
        "delta"
+      ],
+      "perphase": [
+       false
       ]
      },
      "label": {
@@ -1907,6 +1910,9 @@
       ],
       "conn": [
        "delta"
+      ],
+      "perphase": [
+       false
       ]
      },
      "label": {
@@ -1943,6 +1949,9 @@
       ],
       "conn": [
        "delta"
+      ],
+      "perphase": [
+       false
       ]
      },
      "label": {
@@ -2106,21 +2115,13 @@
     },
     "perphase": {
      "kind": "bool",
-     "default": false,
-     "when": {
-      "conn": [
-       "Y"
-      ]
-     }
+     "default": false
     },
     "Pa": {
      "kind": "number",
      "default": "1000",
      "unit": "W",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2136,9 +2137,6 @@
      "default": "300",
      "unit": "var",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2153,9 +2151,6 @@
      "default": "1000",
      "unit": "W",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2171,9 +2166,6 @@
      "default": "300",
      "unit": "var",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2188,9 +2180,6 @@
      "default": "1000",
      "unit": "W",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2206,9 +2195,6 @@
      "default": "300",
      "unit": "var",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2335,6 +2321,9 @@
       ],
       "conn": [
        "delta"
+      ],
+      "perphase": [
+       false
       ]
      },
      "label": {
@@ -2368,6 +2357,9 @@
       ],
       "conn": [
        "delta"
+      ],
+      "perphase": [
+       false
       ]
      },
      "label": {
@@ -2399,6 +2391,9 @@
       ],
       "conn": [
        "delta"
+      ],
+      "perphase": [
+       false
       ]
      },
      "label": {
@@ -2537,21 +2532,13 @@
     },
     "perphase": {
      "kind": "bool",
-     "default": false,
-     "when": {
-      "conn": [
-       "Y"
-      ]
-     }
+     "default": false
     },
     "Pa": {
      "kind": "number",
      "default": "1000",
      "unit": "W",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2567,9 +2554,6 @@
      "default": "300",
      "unit": "var",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2584,9 +2568,6 @@
      "default": "1000",
      "unit": "W",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2602,9 +2583,6 @@
      "default": "300",
      "unit": "var",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2619,9 +2597,6 @@
      "default": "1000",
      "unit": "W",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
@@ -2637,9 +2612,6 @@
      "default": "300",
      "unit": "var",
      "when": {
-      "conn": [
-       "Y"
-      ],
       "perphase": [
        true
       ],
