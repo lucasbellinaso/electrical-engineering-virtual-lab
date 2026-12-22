@@ -67,8 +67,9 @@ try {
   await click('#tab-components');
   assert.deepEqual(await subs(), []);
   const item = '.fs-lib [data-component=Buck_sincrono]';
-  if (await ev(`document.querySelector('.fs-lib .ce-palette-list').hidden`)) await click('.fs-lib .fs-cat-btn');
-  await wait(() => ev(`!!document.querySelector(${J(item + ' svg')})`), 'preview drawn when the category is open');
+  assert.equal(await ev(`document.querySelectorAll('.fs-lib .ce-pal svg').length`), 0, 'nothing is read or drawn far from the view');
+  await ev(`document.querySelector('.fs-lib').scrollIntoView();true`);
+  await wait(() => ev(`!!document.querySelector(${J(item + ' svg')})`), 'preview drawn when it comes into view');
   await click(item);
   assert.deepEqual(await subs(), ['celula', 'Buck_sincrono']);
   await ev(`${T}.view.setTool('select');true`);
@@ -126,6 +127,7 @@ try {
   assert.equal(await ev(`document.querySelectorAll('#library-dialog img').length`), 0, 'texts of a library are text');
   await click('[data-act=file-install]'); await wait(async () => (await cats()).length === 3, 'installed');
   await ev(`document.querySelector('#library-dialog').close();true`);
+  await ev(`document.querySelector('.fs-lib [data-component=q]').scrollIntoView();true`);
   await wait(() => ev(`document.querySelector('[data-library="x.y"] , .fs-lib [data-component=q]')?.disabled===true`), 'a component this FastSim cannot use is disabled');
   console.log('PASS  manager: keyboard, reorder, rename, hide, export, delete, install, conflict, bad file, unusable component');
 

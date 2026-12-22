@@ -125,6 +125,30 @@ test('catálogo: criar, editar, instalar com conflito, ids reservados e texto qu
   assert.deepEqual(catalog.entries.map((x) => x.id), ['user.meus', 'joana.conversores-2']);
 });
 
+test('armazenamento: o banco que não abre dá lugar à memória em qualquer ordem; um erro depois de aberto não é escondido', async () => {
+  const later = (r, name, result) => { queueMicrotask(() => { r.result = result; r[name]?.(); }); return r; };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    for (const first of ['change', 'list']) {
+      const s = createLibraryStore({indexedDB: {open: () => later({error: new Error('sem acesso')}, 'onerror')}, BroadcastChannel: null});
+      if (first === 'list') assert.deepEqual(await s.list(), []);
+      await s.change('a.b', () => ({text: 'x', order: 1}));
+      assert.deepEqual([(await s.list()).map((r) => r.id), s.persistent], [['a.b'], false], first);
+    }
+    const thrown = createLibraryStore({indexedDB: {open() { throw new Error('SecurityError'); }}, BroadcastChannel: null});
+    await thrown.change('a.b', () => ({text: 'x'}));
+    assert.equal(thrown.persistent, false, 'open que lança');
+  } finally { console.warn = warn; }
+  // aberto, mas sem espaço para gravar: o erro aparece, e continua a ser o banco
+  let told = 0;
+  const full = new Error('QuotaExceededError');
+  const db = {transaction: () => { const tx = {error: full, objectStore: () => ({get: () => later({}, 'onsuccess', undefined), put: () => queueMicrotask(() => tx.onabort()), getAll: () => later({}, 'onsuccess', [])})}; return tx; }};
+  const s = createLibraryStore({indexedDB: {open: () => later({}, 'onsuccess', db)}, BroadcastChannel: null});
+  s.subscribe(() => told++);
+  await assert.rejects(s.change('a.b', () => ({text: 'x'})), (e) => e === full);
+  assert.deepEqual([await s.list(), s.persistent, told], [[], true, 0], 'nada é dado como guardado');
+});
+
 test('do circuito para a biblioteca: só o que o componente usa, com as peças dentro e os nomes do texto', () => {
   const doc = createEvlmDocument(MAIN('X = buck(p=b, n=c)\nY = boost(p=c, n=gnd)', comp('buck', 10) + comp('boost', 40, "title = text(pt_BR='Elevador')\nparameters\nK = param(2, unit='V', label='Ganho', min=1, max=5)\nend\n") + cell(9, 'outro')));
   const m = doc.view.model;

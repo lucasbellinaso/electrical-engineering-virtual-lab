@@ -346,7 +346,19 @@ function libraryComponent(text) {
   return r;
 }
 const libraryCatId = (id) => 'lib:' + id;
-/** The category of a library. Its components are only read (and drawn) when the category is open. */
+/** A component is read and drawn when its button is about to show: a palette with hundreds of them opens as fast as an empty one. */
+const libraryPreviews = new IntersectionObserver((seen) => {
+  for (const {isIntersecting, target: b} of seen) {
+    if (!isIntersecting) continue;
+    libraryPreviews.unobserve(b);
+    const c = libraries.entries.find((e) => e.id === b.dataset.library)?.library?.components.find((x) => x.name === b.dataset.component);
+    if (!c || !b.isConnected) continue;
+    const r = libraryComponent(c.text);
+    if (!r.ok) { b.disabled = true; b.classList.add('is-disabled'); b.title = r.problems[0] ? libraryPanel?.problemText(r.problems[0]) ?? '' : ''; continue; }
+    try { r.registry ??= createFastSimRegistry(r.submodels); b.prepend(previewSvg(subTypeName(r.key), null, r.registry)); } catch (e) { console.warn('preview', c.name, e); }
+  }
+}, {rootMargin: '200px'});
+/** The category of a library. */
 function addLibraryCategory(box, entry) {
   const id = libraryCatId(entry.id), title = localText(entry.library.title, lang, entry.library.name);
   addCategory(box, id, title, []);
@@ -359,17 +371,7 @@ function addLibraryCategory(box, entry) {
     b.addEventListener('click', () => placeFromLibrary(entry, c, label));
     grid.append(b);
   }
-  const draw = () => {
-    if (grid.hidden || sec.dataset.drawn) return;
-    sec.dataset.drawn = '1';
-    for (const b of grid.children) {
-      const c = entry.library.components.find((x) => x.name === b.dataset.component), r = libraryComponent(c.text);
-      if (!r.ok) { b.disabled = true; b.classList.add('is-disabled'); b.title = r.problems[0] ? libraryPanel?.problemText(r.problems[0]) ?? '' : ''; continue; }
-      try { r.registry ??= createFastSimRegistry(r.submodels); b.prepend(previewSvg(subTypeName(r.key), null, r.registry)); } catch (e) { console.warn('preview', c.name, e); }
-    }
-  };
-  new MutationObserver(draw).observe(grid, {attributes: true, attributeFilter: ['hidden']});
-  queueMicrotask(draw);
+  for (const b of grid.children) libraryPreviews.observe(b);
 }
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
 function placeFromLibrary(entry, c, label) {
@@ -422,7 +424,8 @@ function mountLibraries() {
   libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, say, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => download(name, 'text/plain', text)});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
-  libraries.subscribe(() => buildPalette());
+  let shown = false;   // without libraries, before and now, the palette is already right
+  libraries.subscribe((entries) => { if (shown || entries.length) buildPalette(); shown = entries.length > 0; });
   document.addEventListener('languagechange', () => readComponents.clear());   // the problems are written in the page's language
   libraries.load().catch((e) => { console.warn('libraries', e); });
 }
