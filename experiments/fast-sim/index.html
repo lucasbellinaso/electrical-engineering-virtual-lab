@@ -73,7 +73,10 @@
         <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
         <button type="button" class="ce-btn fs-mini fs-cat-all" id="cats-toggle" data-m="cats.toggle" data-m-title="cats.toggleTip">Categorias</button>
       </div>
-      <button type="button" class="ce-btn" id="palette-folder-search" data-m="folderSearch.button">Buscar na pasta…</button>
+      <div class="fs-pal-tools">
+        <button type="button" class="ce-btn" id="palette-folder-search" data-m="folderSearch.button">Buscar na pasta…</button>
+        <button type="button" class="ce-btn" id="palette-libraries" data-m="lib.button" data-m-title="lib.buttonTip">Bibliotecas…</button>
+      </div>
       <div id="palette" class="fs-palette" role="group" data-m-aria="palette"></div>
       <p id="palette-none" class="ce-hint" hidden data-m="paletteNone">Nenhum componente corresponde ao filtro.</p>
     </div>
@@ -111,7 +114,7 @@
       <button type="button" class="ce-btn ce-icon-btn" id="act-new" data-m="tb.new" data-m-tip="tb.newTip" data-icon="box"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-open-file" data-m="tb.open" data-m-tip="tb.openTip" data-icon="file-open"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-save-file" data-m="tb.save" data-m-tip="tb.saveTip" data-icon="save"></button>
-      <input type="file" id="file-input" accept=".json,.evlm,.eevl,application/json,text/plain" hidden>
+      <input type="file" id="file-input" accept=".json,.evlm,.eevl,.evlib,application/json,text/plain" hidden>
       <span class="ce-sep" aria-hidden="true"></span>
       <button type="button" class="ce-btn ce-icon-btn" id="tool-select" aria-pressed="true" data-m="toolSelect" data-m-tip="toolSelectTip" data-icon="pointer"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="tool-wire" aria-pressed="false" data-m="toolWire" data-m-tip="toolWireTip" data-icon="wire"></button>
@@ -201,6 +204,9 @@
 <link rel="modulepreload" href="../../assets/js/citation.js">
 <link rel="modulepreload" href="../../assets/js/cite-button.js">
 <link rel="modulepreload" href="../../assets/js/common.js">
+<link rel="modulepreload" href="../../assets/js/component-library/catalog.js">
+<link rel="modulepreload" href="../../assets/js/component-library/format.js">
+<link rel="modulepreload" href="../../assets/js/component-library/store.js">
 <link rel="modulepreload" href="../../assets/js/core/analysis.js">
 <link rel="modulepreload" href="../../assets/js/core/complex.js">
 <link rel="modulepreload" href="../../assets/js/core/control.js">
@@ -236,14 +242,20 @@
 <link rel="modulepreload" href="../../assets/js/editor/domains/fastsim-view.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/domains/fastsim.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/drawing.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/grid-equivalent.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/meter-symbols.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/palette-aliases.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/param-origin.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/port-profile.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-bases-model.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-bases.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-component.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/region-conversions.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-messages.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/regions.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/shunt-equivalents.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/transfer-apply.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/transfer.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/transformer-symbol.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/upright-text.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/view/artwork-resize.js?v=1.1.183">
@@ -277,6 +289,7 @@
 <link rel="modulepreload" href="../../assets/js/evlm/catalog.js">
 <link rel="modulepreload" href="../../assets/js/evlm/checks.js">
 <link rel="modulepreload" href="../../assets/js/evlm/compile-fastsim.js">
+<link rel="modulepreload" href="../../assets/js/evlm/conductors.js">
 <link rel="modulepreload" href="../../assets/js/evlm/edit.js">
 <link rel="modulepreload" href="../../assets/js/evlm/expand.js">
 <link rel="modulepreload" href="../../assets/js/evlm/fastsim-engine.js">
@@ -294,6 +307,8 @@
 <link rel="modulepreload" href="../../assets/js/evlm/validate.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/analysis.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/blocks.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/clock.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/component-library.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/component-models.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/fastsim/cpl-ac.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/cpl.js">
@@ -367,6 +382,7 @@
 <link rel="modulepreload" href="../../assets/js/ui/code-editor.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/compare-core.js">
 <link rel="modulepreload" href="../../assets/js/ui/compare-panel.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/component-library-panel.js">
 <link rel="modulepreload" href="../../assets/js/ui/console-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/context-menu.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/doc-tabs.js?v=1.1.183">
@@ -496,6 +512,7 @@
 <link rel="modulepreload" href="../../assets/vendor/codemirror/style-mod/style-mod.js">
 <link rel="modulepreload" href="../../assets/vendor/codemirror/w3c-keyname/index.js">
 <link rel="modulepreload" href="../../assets/vendor/tscircuit/schematic-trace-solver/minimum-spanning-tree.js">
+<link rel="modulepreload" href="base-labels.js?v=1.1.183">
 <link rel="modulepreload" href="examples.js?v=1.1.183">
 <link rel="modulepreload" href="inherit-ts-panel.js">
 <link rel="modulepreload" href="integrator-panel.js">

@@ -1,0 +1,133 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "capacitor3ph",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Banco trifásico R, L, C",
+  "summary": "Tres elementos iguales, uno por fase: banco de condensadores, reactor o resistencia. En derivación (estrella con neutro aislado, estrella puesta a tierra o triángulo) o en serie con la línea. Pines a, b, c (y n en estrella a tierra; a2, b2, c2 en serie), o los puertos agrupados P, Q y N en el perfil unifilar.",
+  "selector": {
+    "kind": "family",
+    "key": "phases",
+    "note": "Variante de la paleta del condensador, del inductor y de la resistencia; el papel, la conexión y la forma de dar el dato son parámetros."
+  },
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a (conductor A del puerto agrupado P).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c.",
+      "example": "c=c"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Neutro de la estrella a tierra (Yg); conéctelo a tierra o al neutro del sistema. No existe en Y (neutro aislado) ni en triángulo.",
+      "example": "n=n"
+    },
+    {
+      "id": "a2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a, lado de la carga de un banco en serie.",
+      "example": "a2=a2"
+    },
+    {
+      "id": "b2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b, lado de la carga de un banco en serie.",
+      "example": "b2=b2"
+    },
+    {
+      "id": "c2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c, lado de la carga de un banco en serie.",
+      "example": "c2=c2"
+    }
+  ],
+  "variations": {
+    "capacitor": {
+      "type": "capacitor3ph",
+      "label": "Banco de condensadores",
+      "summary": "Tres condensadores iguales. Valor por elemento (C) o a partir de la potencia reactiva nominal Qn, la tensión de línea Vn y la frecuencia fnom.",
+      "params": {
+        "C": "Capacitancia de UN elemento (F), con input element.",
+        "Qn": "Potencia reactiva trifásica nominal (var) en Vn y fnom. Con rser, C ya considera la resistencia serie para que Qn valga en los terminales.",
+        "Vn": "Tensión nominal RMS de línea (V).",
+        "fnom": "Frecuencia nominal (Hz): dato de placa, no una restricción de la simulación.",
+        "v0": "Tensión inicial de cada condensador (V).",
+        "rser": "Resistencia serie de cada elemento (Ω). Regulariza un triángulo de condensadores, que de otro modo es un lazo de condensadores."
+      },
+      "notes": [
+        "El triángulo de condensadores es un lazo de condensadores: use rser para la solución en CC. Una estrella aislada solo con condensadores necesita un camino a tierra en otra parte de la red."
+      ]
+    },
+    "inductor": {
+      "type": "inductor3ph",
+      "label": "Reactor",
+      "summary": "Tres reactores iguales. Valor por elemento (L) o a partir de la potencia reactiva nominal Qn absorbida.",
+      "params": {
+        "L": "Inductancia de UN elemento (H), con input element.",
+        "Qn": "Potencia reactiva trifásica nominal (var) en Vn y fnom. Con rser, C ya considera la resistencia serie para que Qn valga en los terminales.",
+        "Vn": "Tensión nominal RMS de línea (V).",
+        "fnom": "Frecuencia nominal (Hz): dato de placa, no una restricción de la simulación.",
+        "i0": "Corriente inicial de cada reactor (A).",
+        "rser": "Resistencia serie de cada elemento (Ω). Regulariza un triángulo de condensadores, que de otro modo es un lazo de condensadores.",
+        "rpar": "Resistencia en paralelo de cada reactor (Ω); 0 = ninguna."
+      },
+      "notes": []
+    },
+    "resistor": {
+      "type": "resistor3ph",
+      "label": "Banco de resistencias",
+      "summary": "Tres resistencias iguales. Valor por elemento (R) o a partir de la potencia activa nominal Pn.",
+      "params": {
+        "R": "Resistencia de UN elemento (Ω), con input element.",
+        "Pn": "Potencia activa trifásica nominal (W) en Vn.",
+        "Vn": "Tensión nominal RMS de línea (V)."
+      },
+      "notes": []
+    }
+  },
+  "common": {
+    "params": {
+      "role": "shunt (entre fases y neutro o entre fases) o series (cada fase de a a a2, de b a b2, de c a c2).",
+      "connection": "Solo en derivación: Y (neutro aislado), Yg (neutro en el pin n) o D (triángulo, cada elemento entre dos fases). Y e Yg tienen el mismo valor por elemento; en D, C/3, 3L y 3R para la misma potencia.",
+      "input": "Solo en derivación: element (el valor de un elemento) o power (potencia nominal, tensión de línea y frecuencia; el valor por elemento se deriva)."
+    },
+    "notes": [
+      "Ecuaciones y ejemplos: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sección 9 (13,8 kV, 60 Hz, 1,2 Mvar: C_Y = 16,714 µF, C_Δ = 5,571 µF, L_Y = 0,4210 H, R_Y = 158,70 Ω)."
+    ]
+  },
+  "seeAlso": [
+    "capacitor",
+    "inductor",
+    "resistor",
+    "transformer3ph"
+  ],
+  "todo": []
+}

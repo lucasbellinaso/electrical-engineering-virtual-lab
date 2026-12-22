@@ -43,6 +43,14 @@ try {
   assert.equal(z.length, 2, JSON.stringify(z));
   assert.ok(z.some((r) => r[2] === '230 kV' && r[3] === '529 Ω' && /^251\.0/.test(r[4])), JSON.stringify(z));
   assert.ok(z.some((r) => r[2] === '69 kV' && r[3] === '47.61 Ω' && /^836\.7/.test(r[4])), JSON.stringify(z));
+  // 2b. the buses of the region carry their Vb on the canvas (one label per bus), and the labels follow the declaration
+  await sleep(150);
+  const labels = () => ev(`[...document.querySelectorAll('#canvas .fs-base-labels .fs-base-label')].map(t=>t.textContent).sort()`);
+  assert.deepEqual(await labels(), ['Vb 230 kV', 'Vb 230 kV', 'Vb 69 kV'], 'Vb labels on the buses: ' + JSON.stringify(await labels()));
+  assert.equal(await ev(`getComputedStyle(document.querySelector('.fs-base-labels')).pointerEvents`), 'none', 'labels never take the mouse');
+  await ev(`${T}.stack.setParam('SEP1','bases',JSON.stringify(['R2.p=69000']));true`); await sleep(200);
+  assert.deepEqual(await labels(), ['Vb 230 kV', 'Vb 230 kV', 'Vb 69 kV'], 'a manual base keeps the labels');
+  await ev(`${T}.stack.undo();true`); await sleep(150);
   // 3. phases: single-phase drops the square root of three in Ib
   await pick('#sep-bases-body select[id$="-phases"]', 'single');
   assert.equal(await param('phases'), 'single');
@@ -57,6 +65,33 @@ try {
   assert.equal(JSON.parse(await param('bases')).length, 1);
   await ev(`${T}.stack.undo();true`); await sleep(100);
   assert.equal(await param('bases'), '[]');
+  // 5b. per-unit conversions (B4): registering applies the SI value and records the origin in ONE undo step; edits and base changes are flagged in text
+  const compParam = (id, n) => ev(`${T}.doc.getComponent(${JSON.stringify(id)}).params[${JSON.stringify(n)}]`);
+  const convRows = () => ev(`[...document.querySelectorAll('#sep-bases-body .fs-conv-table tbody tr')].map(r=>({ref:r.dataset.ref,status:r.dataset.status,text:r.textContent}))`);
+  await pick('#sep-bases-body select[id$="-conv-target"]', 'L1');
+  await ev(`(()=>{const i=document.querySelector('#sep-bases-body input[id$="-conv-value"]');i.value='0.05';i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  await ev(`document.querySelector('#sep-bases-body button[id$="-conv-apply"]').click();true`); await sleep(200);
+  assert.ok(Math.abs(Number(await compParam('L1', 'R')) - 26.45) < 1e-6, 'R = 0.05 pu x 529 ohm: ' + await compParam('L1', 'R') + ' ' + JSON.stringify(runtimeErrors));
+  assert.deepEqual(JSON.parse(await param('conversions')), ['L1.R=0.05pu@100000000/230000']);
+  let rows = await convRows();
+  assert.equal(rows.length, 1); assert.equal(rows[0].status, 'consistent'); assert.match(rows[0].text, /0\.05 pu @ 100 MVA \/ 230 kV/);
+  await ev(`${T}.stack.setParam('L1','R','30');true`); await sleep(200);
+  assert.equal((await convRows())[0].status, 'edited', 'manual edit after the conversion is flagged');
+  await ev(`${T}.stack.undo();true`); await sleep(200);
+  assert.equal((await convRows())[0].status, 'consistent');
+  await ev(`${T}.stack.undo();true`); await sleep(200);
+  assert.equal(Number(await compParam('L1', 'R')), 1, 'one undo reverts the parameter and the record together');
+  assert.equal(await param('conversions'), '[]');
+  await ev(`${T}.stack.redo();true`); await sleep(200);
+  assert.equal((await convRows()).length, 1);
+  await ev(`${T}.stack.setParam('SEP1','S_base',50e6);true`); await sleep(200);
+  assert.equal((await convRows())[0].status, 'base-changed', 'changing the region base flags the record');
+  await ev(`document.querySelector('#sep-bases-body .fs-conv-table button[aria-label^="Rebasear"]').click();true`); await sleep(200);
+  assert.deepEqual(JSON.parse(await param('conversions')), ['L1.R=0.025pu@50000000/230000'], 'physical rebase: 0.05 pu on 100 MVA = 0.025 pu on 50 MVA');
+  assert.ok(Math.abs(Number(await compParam('L1', 'R')) - 26.45) < 1e-6, 'physical rebase keeps the parameter');
+  assert.equal((await convRows())[0].status, 'consistent');
+  await ev(`document.querySelector('#sep-bases-body .fs-conv-table button[aria-label^="Remover"]').click();true`); await sleep(200);
+  assert.equal(await param('conversions'), '[]'); assert.ok(Math.abs(Number(await compParam('L1', 'R')) - 26.45) < 1e-6, 'removing the record keeps the SI parameter');
   // 6. an error is shown as text, with the bus names
   await pick('#sep-bases-body select[id$="-anchor"]', '');
   await ev(`${T}.stack.setParam('SEP1','anchor','X.p');true`); await sleep(150);
@@ -69,9 +104,11 @@ try {
   // 8. the region header on the canvas shows the base voltage and the single-phase mark
   assert.match(await ev(`document.querySelector('[data-region="SEP1"] .eev-region-summary').textContent`), /230 kV · 1φ/);
   await ev(`document.getElementById('sep-bases').scrollIntoView();true`); await shot('bases-painel');
-  // 9. removing the region hides the panel
+  assert.deepEqual((await labels()).length > 0, true);
+  // 9. removing the region hides the panel and its labels
   await ev(`${T}.stack.removeComponent(['SEP1']);true`); await sleep(150);
   assert.equal(await hidden(), true);
+  assert.deepEqual(await labels(), [], 'no labels without the region');
   assert.deepEqual(runtimeErrors.filter((e) => !/favicon/i.test(String(e))), [], 'no console errors');
   console.log('SEP bases browser check: ok');
 } catch (e) {

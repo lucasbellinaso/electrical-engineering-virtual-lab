@@ -134,6 +134,9 @@ jobs:
       - name: Verify FastSim tutorial
         timeout-minutes: 6
         run: node scripts/check-fastsim-tour-browser.mjs
+      - name: Verify FastSim component libraries
+        timeout-minutes: 5
+        run: node scripts/check-fastsim-libraries-browser.mjs
       - name: Verify SEP region on the FastSim canvas
         timeout-minutes: 4
         run: node scripts/check-sep-region-browser.mjs

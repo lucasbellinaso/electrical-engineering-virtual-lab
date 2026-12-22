@@ -76,6 +76,17 @@ export function normalizeRegion(raw) {
     }
     base[key].sort((a, b) => (a.pin < b.pin ? -1 : a.pin > b.pin ? 1 : 0));
   }
+  // conversões para pu (Etapa B4): origem de parâmetros de membros dados em pu ou %; entradas `{component, param, value, unit, Sb, Vb}`
+  const conversions = [], seenConv = new Set(), posNum = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  for (const e of Array.isArray(raw.conversions) ? raw.conversions : []) {
+    const ref = isObj(e) ? `${e.component}.${e.param}` : String(e);
+    if (!isObj(e) || !/^[A-Za-z][A-Za-z0-9_]*$/.test(String(e.component)) || !/^[A-Za-z][A-Za-z0-9_]*$/.test(String(e.param)) || !['pu', '%'].includes(e.unit) || !posNum(e.value) || !posNum(e.Sb) || !posNum(e.Vb)) {
+      diagnostics.push(diag('region-conversion-invalid', 'error', {id, entry: ref})); continue;
+    }
+    if (seenConv.has(ref)) { diagnostics.push(diag('region-conversion-duplicate', 'error', {id, entry: ref})); continue; }
+    seenConv.add(ref); conversions.push({component: e.component, param: e.param, value: e.value, unit: e.unit, Sb: e.Sb, Vb: e.Vb});
+  }
+  conversions.sort((a, b) => { const x = `${a.component}.${a.param}`, y = `${b.component}.${b.param}`; return x < y ? -1 : x > y ? 1 : 0; });
   const region = {
     id, name: typeof raw.name === 'string' ? raw.name : REGION_DEFAULTS.name, rect: {x: r.x, y: r.y, w: r.w, h: r.h},
     mode, representation, analysis, fNom: num(raw.fNom, REGION_DEFAULTS.fNom, 'region-fnom-invalid'),
@@ -84,6 +95,7 @@ export function normalizeRegion(raw) {
     showFlow: {enabled: flow.enabled === true, buses: flow.buses !== false, branches: flow.branches !== false},
     collapsed: raw.collapsed === true, members,
   };
+  if (conversions.length) region.conversions = conversions;
   if (base.phases !== BASE_DEFAULTS.phases || base.anchor || base.points.length || base.decisions.length) region.base = base;
   if (isObj(raw.extra)) region.extra = structuredClone(raw.extra);   // dados exclusivos de outros modos: nunca descartados
   return {region, diagnostics};
@@ -278,7 +290,7 @@ const PHASOR = Object.freeze(['transient', 'steady-state', 'power-flow', 'rms-dy
 const freezeAll = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze([...v])])));
 const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
   ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {})});
-export const SEP_CATALOG = Object.freeze([
+export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', null, {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
   item('equivalent_grid', 'buses', null, {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
@@ -297,7 +309,20 @@ export const SEP_CATALOG = Object.freeze([
   item('voltmeter', 'measurement', 'voltmeter', {}),
   item('ammeter', 'measurement', 'ammeter', {}),
   item('power_meter', 'measurement', 'power_meter', {}),
+  // futuros exclusivos da região (sem componente ainda): aparecem desabilitados com o motivo
+  item('voltage_regulator', 'transformers', null, {scope: 'region'}),
+  item('recloser', 'switching', null, {scope: 'region'}),
+  item('relay', 'measurement', null, {scope: 'region'}),
 ]);
+/** Alias de leitura do catálogo de compatibilidade (testes e consumidores anteriores à separação entre compatibilidade e biblioteca visual). */
+export const SEP_CATALOG = SEP_COMPAT;
+
+/**
+ * Organização VISUAL da biblioteca SEP: só a Região SEP e os itens exclusivos (`scope: 'region'`). Os itens compartilhados (fontes, transformadores,
+ * máquinas, cargas, chaves e medidores) continuam em `SEP_COMPAT` (compatibilidade, transferência e símbolo contextual) mas aparecem uma única vez,
+ * na categoria original da paleta, e se adaptam à região ativa. Grupos sem itens não existem.
+ */
+export const SEP_LIBRARY_LAYOUT = Object.freeze(SEP_GROUPS.map((group) => Object.freeze({group, ids: Object.freeze(SEP_COMPAT.filter((i) => i.group === group && i.scope === 'region').map((i) => i.id))})).filter((g) => g.ids.length));
 
 /** Tipos FastSim que o item cobre: o `ref` e, se houver seletor de tipo, todas as variantes. */
 export const itemTypes = (it) => it.variants ? Object.keys(it.variants) : it.ref ? [it.ref] : [];
@@ -338,12 +363,13 @@ export function checkTransfer(items, to, catalog = SEP_CATALOG) {
 }
 
 /**
- * Biblioteca SEP para o contexto atual (`region` ativa ou null): grupos com itens `{id, ref, enabled, reason?, variants?}`. Itens exclusivos
+ * Biblioteca SEP para o contexto atual (`region` ativa ou null; ver `SEP_LIBRARY_LAYOUT`: só itens exclusivos): grupos com itens `{id, ref, enabled, reason?, variants?}`. Itens exclusivos
  * de região ficam visíveis e desabilitados fora dela, com o motivo; não há seletor global. `known` (opcional): tipos registrados; um `ref`
  * ausente é tratado como futuro.
  */
 export function sepLibrary(region, {catalog = SEP_CATALOG, known = null} = {}) {
-  return SEP_GROUPS.map((group) => ({group, items: catalog.filter((i) => i.group === group).map((i) => {
+  const shown = new Set(SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids));
+  return SEP_LIBRARY_LAYOUT.map(({group}) => ({group, items: catalog.filter((i) => i.group === group && shown.has(i.id)).map((i) => {
     if (i.ref === null || (known && !known.has(i.ref))) return {id: i.id, ref: null, enabled: false, reason: 'not-implemented'};
     if (i.ref === SEP_REGION_TYPE) return region ? {id: i.id, ref: i.ref, enabled: false, reason: 'no-nesting'} : {id: i.id, ref: i.ref, enabled: true};
     const ok = itemTypes(i).filter((t) => compatibility(t, region, catalog).ok);

@@ -11,6 +11,7 @@
  */
 import { parseEvlm } from './parser.js';
 import { formatEvlm, formatExpr } from './format.js';
+import { MODEL_LINES } from './language.js';
 import { portSpecs, toNetlist, STRING_PARAMS } from '../fastsim/model.js';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
@@ -148,7 +149,7 @@ function regionLine(c, id, nameOf) {
       if (list.length) args.push(`members=[${list.map((m) => quote(nameOf(m))).join(', ')}]`);
       continue;
     }
-    if (k === 'bases' || k === 'base_decisions') {   // lista de 'Comp.pino=Vb': a parte do componente leva o nome que ele tem no texto
+    if (k === 'bases' || k === 'base_decisions' || k === 'conversions') {   // lista de 'Comp.pino=Vb': a parte do componente leva o nome que ele tem no texto
       let list = []; try { list = JSON.parse(v); } catch { list = []; }
       if (list.length) args.push(`${k}=[${list.map((t) => quote(String(t).replace(/^([^.=\s]+)\./, (m, c) => `${nameOf(c)}.`))).join(', ')}]`);
       continue;
@@ -186,6 +187,7 @@ const fence = (f, pad) => {
   return [`${pad}${ticks}${f.lang} ${f.target}`, ...String(f.text).replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((l) => (l.trim() ? pad + l : '')), `${pad}${ticks}`];
 };
 
+const PROVENANCE_KEYS = MODEL_LINES.provenance.source.kw;
 export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   // a submodel's own library (`submodels` inside it) is written inside its block: the same scope, the inner name first
   const own = isObj(model.submodels) ? model.submodels : {}, subs = isRoot ? outer : { ...outer, ...own };
@@ -193,6 +195,8 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   const name = isRoot ? identOf(model.name || 'model') : key;
   L.push(`${pad}model ${name}`);
   for (const f of ['title', 'description']) { const t = textMap(model[f]); if (t) L.push(`${I(1)}${f} = text(${t})`); }
+  const from = isObj(model.provenance) ? PROVENANCE_KEYS.filter((k) => typeof model.provenance[k] === 'string' && model.provenance[k]) : [];
+  if (from.length) L.push(`${I(1)}provenance = source(${from.map((k) => `${k}=${quote(model.provenance[k].replace(/\s*\n\s*/g, ' '))}`).join(', ')})`);
   const comps = readableNetlist(model, subs);
   const used = new Set(), ids = new Map(), portName = new Map();
   for (const c of comps) if (c.type === 'port') portName.set(c.id, identOf(c.params?.name ?? c.id, used));
@@ -219,6 +223,11 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       const v = isObj(p) ? p.value : p, extra = [];
       if (isObj(p) && p.unit) extra.push(`unit=${quote(p.unit)}`);
       if (isObj(p) && p.description) extra.push(`label=${quote(String(p.description).replace(/\s*\n\s*/g, ' '))}`);
+      // what the parameter window needs, as the text had it (`structural` stays out: the loops it counts are already unrolled here)
+      for (const w of ['min', 'max']) if (isObj(p) && typeof p[w] === 'number') extra.push(`${w}=${num(p[w])}`);
+      if (isObj(p) && Array.isArray(p.choices) && p.choices.length) extra.push(`choices=[${p.choices.map(quote).join(', ')}]`);
+      if (isObj(p) && typeof p.group === 'string' && p.group) extra.push(`group=${quote(p.group)}`);
+      if (isObj(p) && typeof p.when === 'string' && p.when) extra.push(`when=${p.when}`);
       L.push(`${I(2)}${k} = param(${[literalText(v), ...extra].join(', ')})`);
     }
     L.push(`${I(1)}end`);

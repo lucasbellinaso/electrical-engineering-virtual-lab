@@ -101,10 +101,26 @@ test('library: region-only items stay visible and disabled outside with reason; 
   const inside = R.sepLibrary(mk('A', 0, 0));
   assert.equal(flat(inside).find((i) => i.id === 'sep_region').enabled, false);
   assert.equal(flat(inside).find((i) => i.id === 'sep_region').reason, 'no-nesting');
-  assert.equal(flat(inside).find((i) => i.id === 'switch').enabled, false);   // switch is not valid for power flow
-  assert.equal(flat(inside).find((i) => i.id === 'switch').reason, 'analysis-incompatible');
-  assert.equal(flat(outside).find((i) => i.id === 'switch').enabled, true);
-  assert.deepEqual(outside.map((g) => g.group), [...R.SEP_GROUPS]);
+  for (const id of ['voltage_regulator', 'recloser', 'relay']) assert.deepEqual([flat(outside).find((i) => i.id === id).enabled, flat(outside).find((i) => i.id === id).reason], [false, 'not-implemented'], id);
+  // os itens compartilhados saíram da biblioteca visual, mas a compatibilidade deles continua a mesma
+  assert.equal(R.compatibility('switch', mk('A', 0, 0)).reason, 'analysis-incompatible');   // switch is not valid for power flow
+  assert.equal(R.compatibility('switch', null).ok, true);
+  assert.deepEqual(outside.map((g) => g.group), ['region', 'buses', 'lines', 'transformers', 'switching', 'measurement'], 'só grupos com itens exclusivos');
+});
+test('library: every item is exclusive to the region, so no component appears twice in the palette (zero duplicates)', () => {
+  const known = new Set(FASTSIM_CATEGORIES.flatMap((c) => c.types));
+  const lib = R.sepLibrary(null).flatMap((g) => g.items);
+  for (const it of lib) {
+    const compat = R.SEP_COMPAT.find((c) => c.id === it.id);
+    assert.equal(compat.scope, 'region', `${it.id} is shared: it belongs to its original category`);
+    if (it.ref && it.ref !== R.SEP_REGION_TYPE) assert.ok(!known.has(it.ref), `${it.ref} already exists in another category`);
+  }
+  assert.deepEqual(R.SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids).sort(), R.SEP_COMPAT.filter((i) => i.scope === 'region').map((i) => i.id).sort());
+  for (const shared of ['vsine', 'induction_motor', 'pmsm', 'transformer3ph', 'resistor', 'inductor', 'capacitor', 'cpl', 'switch', 'voltmeter', 'ammeter', 'power_meter']) {
+    assert.ok(!lib.some((i) => i.id === shared), shared);
+    assert.ok(R.SEP_COMPAT.some((i) => i.id === shared), `${shared} keeps its compatibility entry`);
+  }
+  assert.equal(R.SEP_CATALOG, R.SEP_COMPAT, 'SEP_CATALOG stays as the read alias');
 });
 test('catalog entries are references to existing FastSim types, never duplicate definitions', () => {
   const known = new Set(FASTSIM_CATEGORIES.flatMap((c) => c.types));
@@ -124,8 +140,6 @@ test('regression: variants cpl_ac1 and cpl_ac3 get their own compatibility and t
   for (const t of ['cpl_ac1', 'cpl_ac3']) { assert.equal(R.compatibility(t, flow).ok, true, t); assert.equal(R.contextualSymbol(t, flow).key, 'load', t); }
   assert.equal(R.compatibility('cpl_dc', emt).ok, true);
   assert.deepEqual(R.compatibleVariants('cpl_dc', flow), ['cpl_ac1', 'cpl_ac3']);
-  const load = R.sepLibrary(flow).flatMap((g) => g.items).find((i) => i.id === 'cpl');
-  assert.deepEqual([load.enabled, load.variants], [true, ['cpl_ac1', 'cpl_ac3']]);
   assert.equal(R.checkTransfer([{id: 'C3', type: 'cpl_ac3'}, {id: 'C0', type: 'cpl_dc'}], flow).issues.map((i) => i.component).join(), 'C0');
 });
 test('catalog covers every type of each FastSim variant family it references', () => {

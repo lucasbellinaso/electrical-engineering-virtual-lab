@@ -1,0 +1,169 @@
+// Real-browser check of the component libraries of FastSim (docs/EVLIB.md): a submodel made in the editor goes to a new library, shows as a
+// palette category, is placed in another circuit (only that component is copied), survives a reload, is exported and installed again, and the
+// circuit simulates and reopens without the library. Keyboard, phone size, the three languages and no console errors or CSP violations.
+// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-fastsim-libraries-browser.mjs [--shots=<dir>]
+import assert from 'node:assert/strict';
+import {launchPage, sleep} from './lib/browser-page.mjs';
+
+const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
+const page = await launchPage({shots});
+const {ev, wait, size, shot, cdp, runtimeErrors} = page;
+const T = 'window.__fastSimTest', J = JSON.stringify;
+const PORTS = 'ports\np = electrical()\nn = electrical()\nend\n';
+const comp = (name, R) => `model ${name}\n${PORTS}netlist\nX1 = celula(p=p, n=n)\nend\nmodel celula\n${PORTS}netlist\nR1 = resistor(p=p, n=n, R=${R})\nend\nend\nend\n`;
+const MAIN = `evlm 1\nmodel t\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=a, n=gnd, V=10)\nAM = ammeter(p=a, n=b, i=ia)\nX = buck(p=b, n=c)\nY = boost(p=c, n=gnd)\nend\nsimulation = transient(tStop=1e-3, dt=1e-5)\n${comp('buck', 10)}${comp('boost', 40)}end\n`;
+const click = (sel) => ev(`(()=>{const n=document.querySelector(${J(sel)});if(!n)throw Error('no '+${J(sel)});n.click();return true})()`);
+const type = (sel, v) => ev(`(()=>{const n=document.querySelector(${J(sel)});n.focus();n.value=${J(v)};n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+const key = async (k, code = k) => { for (const t of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {type: t, key: k, code, windowsVirtualKeyCode: {Enter: 13, Escape: 27, Tab: 9}[k], ...(k === 'Enter' && t === 'keyDown' ? {text: '\r'} : {})}); };
+const cats = () => ev(`[...document.querySelectorAll('.fs-lib')].map(s=>[s.querySelector('.fs-cat-name').textContent,[...s.querySelectorAll('.ce-pal')].map(b=>b.querySelector(':scope>span').textContent)])`);
+const subs = () => ev(`Object.keys(${T}.model.submodels)`);
+const open = async (query = '?test=1') => {
+  await page.navigate(`/experiments/fast-sim/index.html${query}`);
+  await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'fastsim ready');
+  assert.equal(await ev(`document.documentElement.dataset.error||''`), '', 'app boots');
+};
+const language = async (l) => { await ev(`(()=>{const s=document.querySelector('#language');s.value=${J(l)};s.dispatchEvent(new Event('change'));return true})()`); await sleep(100); };
+/** Clicks an empty spot of the diagram (with the insertion armed). */
+const tapCanvas = async (dx = 0, dy = 0) => {
+  const p = await ev(`(()=>{const r=${T}.view.svg.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+  for (const t of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', {type: t, x: p.x + dx, y: p.y + dy, button: t === 'mouseMoved' ? 'none' : 'left', clickCount: t === 'mouseMoved' ? 0 : 1});
+};
+/** Contents of what the page downloads: the blob is read instead of saved. */
+const captureDownloads = () => ev(`(()=>{window.__dl=[];const o=URL.createObjectURL;URL.createObjectURL=(b)=>{const u=o.call(URL,b);b.text().then(t=>window.__dl.push(t));return u};HTMLAnchorElement.prototype.click=function(){window.__dlName=this.download};return true})()`);
+try {
+  await size(1366, 850);
+  await open(); await language('pt-BR');
+  assert.deepEqual(await cats(), [], 'no library, no category');
+  await ev(`${T}.openModelText(${J(MAIN)},'t.evlm')`);
+  await wait(() => ev(`!!${T}.model.submodels.buck`), 'model open');
+
+  // 1) a submodel goes to a new library, from its row in the Model tab
+  await click('#tab-model');
+  await click('.fs-sublist li[data-key=buck] [data-act=library]');
+  await wait(() => ev(`document.querySelector('#library-add').open`), 'add dialog');
+  assert.equal(await ev(`document.activeElement.id`), 'lib-add-new', 'no library yet: the focus asks for its name');
+  assert.equal(await ev(`document.querySelector('#lib-add-name').value`), 'buck');
+  await click('[data-act=add-ok]');
+  assert.match(await ev(`document.querySelector('#lib-add-error').textContent`), /nome da nova biblioteca/);
+  await type('#lib-add-name', 'Buck síncrono'); await type('#lib-add-new', 'Conversores <b>meus</b>');
+  await shot('add');
+  await key('Enter');
+  await wait(() => ev(`!document.querySelector('#library-add').open`), 'added');
+  assert.deepEqual(await cats(), [['Conversores <b>meus</b>', ['Buck síncrono']]], 'the category shows at once, with the name as text');
+  assert.equal(await ev(`document.querySelectorAll('.fs-lib b').length`), 0);
+  await click('.fs-sublist li[data-key=boost] [data-act=library]');
+  await type('#lib-add-name', 'Boost'); await click('[data-act=add-ok]');
+  await wait(() => ev(`!document.querySelector('#library-add').open`), 'second one added');
+  assert.deepEqual((await cats())[0][1], ['Buck síncrono', 'Boost']);
+  // the same name asks before replacing
+  await click('.fs-sublist li[data-key=boost] [data-act=library]');
+  await type('#lib-add-name', 'Boost'); await click('[data-act=add-ok]');
+  assert.match(await ev(`document.querySelector('#lib-add-error').textContent`), /Já há um componente/);
+  await click('[data-act=add-cancel]');
+  console.log('PASS  «Adicionar à biblioteca»: new library, second component, name already used');
+
+  // 2) after a reload and in another circuit: placing copies that component only
+  await open(); await wait(async () => (await cats()).length === 1, 'library kept after a reload');
+  await click('#tab-components');
+  assert.deepEqual(await subs(), []);
+  const item = '.fs-lib [data-component=Buck_sincrono]';
+  assert.equal(await ev(`document.querySelectorAll('.fs-lib .ce-pal svg').length`), 0, 'nothing is read or drawn far from the view');
+  await ev(`document.querySelector('.fs-lib').scrollIntoView();true`);
+  await wait(() => ev(`!!document.querySelector(${J(item + ' svg')})`), 'preview drawn when it comes into view');
+  await click(item);
+  assert.deepEqual(await subs(), ['celula', 'Buck_sincrono']);
+  await ev(`${T}.view.setTool('select');true`);
+  assert.deepEqual(await subs(), [], 'given up before placing: nothing stays');
+  await click(item); await tapCanvas();
+  await wait(() => ev(`${T}.doc.state.components.some(c=>c.type==='sub.Buck_sincrono')`), 'placed');
+  await ev(`${T}.view.setTool('select');true`);
+  assert.deepEqual(await subs(), ['celula', 'Buck_sincrono'], 'only this component and what is inside it');
+  assert.equal(await ev(`${T}.model.submodels.Buck_sincrono.provenance.library`), 'user.conversores_b_meus_b');
+  await ev(`${T}.stack.undo();${T}.stack.redo();true`);
+  assert.equal(await ev(`${T}.doc.state.components.filter(c=>c.type==='sub.Buck_sincrono').length`), 1, 'undo and redo');
+  await click(item); await tapCanvas(0, 160); await ev(`${T}.view.setTool('select');true`);
+  assert.deepEqual(await subs(), ['celula', 'Buck_sincrono'], 'the second one uses the same copy');
+  await shot('placed');
+  await type('#palette-search', 'sincrono');
+  assert.equal(await ev(`[...document.querySelectorAll('.fs-lib .ce-pal')].filter(b=>!b.hidden).length`), 1, 'the palette search finds it without accents');
+  await type('#palette-search', '');
+  console.log('PASS  palette: category kept, preview, copy of one component, given up, undo and redo, reuse, search');
+
+  // 3) manager: keyboard, rename, reorder, hide, export, delete, install
+  await ev(`document.querySelector('#palette-libraries').focus();true`); await key('Enter');
+  await wait(() => ev(`document.querySelector('#library-dialog').open`), 'manager open');
+  await click('.lib-item summary'); await sleep(50);
+  await click('[data-component=Boost] [data-act=up]');
+  await wait(async () => (await cats())[0][1][0] === 'Boost', 'reordered');
+  assert.equal(await ev(`!!document.activeElement.closest('[data-component=Boost]')`), true, 'the focus stays on the component moved');
+  await click('[data-component=Boost] [data-act=rename]');
+  assert.equal(await ev(`document.activeElement.id`), 'lib-rename');
+  await type('#lib-rename', 'Elevador'); await key('Enter');
+  await wait(async () => (await cats())[0][1][0] === 'Elevador', 'renamed');
+  await click('.lib-item [data-act=rename]'); await key('Escape');
+  assert.equal(await ev(`document.querySelector('#library-dialog').open && !document.querySelector('#lib-rename')`), true, 'Esc leaves the field, not the window');
+  await click('.lib-item [data-act=details]');
+  assert.equal(await ev(`document.activeElement.id`), 'lib-d-authors');
+  await type('#lib-d-authors', 'Joana Silva\n<i>José</i>'); await type('#lib-d-license', 'CC-BY-4.0'); await type('#lib-d-description', "Conversores d'aula");
+  await shot('details');
+  await click('[data-act=details-save]'); await wait(() => ev(`document.querySelector('.lib-item').textContent.includes('Joana Silva, <i>José</i> · CC-BY-4.0')`), 'authors and license shown as text');
+  assert.equal(await ev(`document.activeElement.dataset.act`), 'details', 'the focus returns to the button');
+  await shot('manager');
+  assert.doesNotMatch(await ev(`document.querySelector('#library-dialog').textContent`), /null|undefined|lib\./);
+  await click('[data-act=enabled]'); await wait(async () => (await cats()).length === 0, 'hidden from the palette');
+  await click('[data-act=enabled]'); await wait(async () => (await cats()).length === 1, 'shown again');
+  await captureDownloads();
+  await click('.lib-item [data-act=export]');
+  const file = await wait(() => ev(`window.__dl[0]`), 'exported');
+  assert.match(file, /^evlib 1\nlibrary /); assert.match(file, /authors = \['Joana Silva', '<i>José<\/i>'\]\n  license = 'CC-BY-4\.0'/); assert.match(await ev(`window.__dlName`), /\.evlib$/);
+  await click('.lib-item [data-act=delete]'); assert.equal((await cats()).length, 1, 'asks first');
+  await click('[data-act=delete-yes]'); await wait(async () => (await cats()).length === 0, 'deleted');
+  assert.deepEqual(await subs(), ['celula', 'Buck_sincrono'], 'the circuit does not change');
+  const offer = (text, name = 'x.evlib') => ev(`${T}.openModelText(${J(text)},${J(name)});true`);
+  await offer(file); await wait(() => ev(`!!document.querySelector('.lib-file')`), 'summary before installing');
+  assert.equal((await cats()).length, 0, 'nothing is installed by itself');
+  await shot('install');
+  await click('[data-act=file-install]'); await wait(async () => (await cats()).length === 1, 'installed');
+  assert.deepEqual((await cats())[0][1], ['Elevador', 'Buck síncrono']);
+  await offer(file.replace('R=10', 'R=12')); await wait(() => ev(`!!document.querySelector('[data-act=file-copy]')`), 'same id, other content: asks');
+  await click('[data-act=file-copy]'); await wait(async () => (await cats()).length === 2, 'both kept');
+  await offer('evlib 1\nlibrary a\nend\n'); assert.match(await ev(`document.querySelector('.lib-file').textContent`), /Linha 2: Falta um id/);
+  await offer(`evlib 1\nlibrary a\nid = 'x.y'\nversion = '1.0.0'\ntitle = text(en='<img src=x onerror=alert(1)>')\nmodel q\n${PORTS}netlist\nQ = bloco_futuro(p=p, n=n)\nend\nend\nend\n`);
+  assert.match(await ev(`document.querySelector('.lib-file').textContent`), /não funcionam nesta versão.*q/);
+  assert.equal(await ev(`document.querySelectorAll('#library-dialog img').length`), 0, 'texts of a library are text');
+  await click('[data-act=file-install]'); await wait(async () => (await cats()).length === 3, 'installed');
+  await ev(`document.querySelector('#library-dialog').close();true`);
+  await ev(`document.querySelector('.fs-lib [data-component=q]').scrollIntoView();true`);
+  await wait(() => ev(`document.querySelector('[data-library="x.y"] , .fs-lib [data-component=q]')?.disabled===true`), 'a component this FastSim cannot use is disabled');
+  console.log('PASS  manager: keyboard, reorder, rename, hide, export, delete, install, conflict, bad file, unusable component');
+
+  // 4) the circuit with components of the library: saved, reopened and simulated
+  await ev(`${T}.openModelText(${J(MAIN.replace(comp('buck', 10), '').replace(comp('boost', 40), '').replace('X = buck(p=b, n=c)', 'X = resistor(p=b, n=c, R=10)').replace('Y = boost(p=c, n=gnd)', 'Y = resistor(p=c, n=gnd, R=40)'))},'u.evlm')`);
+  await wait(() => ev(`${T}.doc.state.components.some(c=>c.id==='Y')`), 'second circuit');
+  await click('.fs-lib [data-component=Buck_sincrono]'); await tapCanvas(250, 200); await ev(`${T}.view.setTool('select');true`);
+  await wait(() => ev(`${T}.doc.state.components.some(c=>c.type==='sub.Buck_sincrono')`), 'placed in the second circuit');
+  const saved = await ev(`${T}.printEvlmModel(${T}.buildModel()).text`);
+  // the copy as saved, with an instance in the place of the resistor X
+  const text = `evlm 1\nmodel u\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=a, n=gnd, V=10)\nAM = ammeter(p=a, n=b, i=ia)\nX = Buck_sincrono(p=b, n=c)\nY = resistor(p=c, n=gnd, R=40)\nend\nsimulation = transient(tStop=1e-3, dt=1e-5)\n${saved.slice(saved.indexOf('\n  model ') + 1)}`;
+  assert.match(text, /Buck_sincrono\(/); assert.match(text, /provenance = source\(\s*library=/);
+  assert.match(text, /authors='Joana Silva; <i>José<\/i>',\s*license='CC-BY-4\.0'/, 'the credit goes with the copy');
+  await ev(`${T}.openModelText(${J(text)},'v.evlm')`); await sleep(200);
+  await ev(`${T}.runSimulation();true`);
+  await wait(() => ev(`!!${T}.wsPanel && document.querySelector('#ws-table')?.textContent.includes('AM')`), 'simulated', 30000);
+  console.log('PASS  a circuit with a library component is saved, reopened and simulated');
+
+  // 5) languages and phone
+  for (const [l, title] of [['en', 'Component libraries'], ['es', 'Bibliotecas de componentes']]) {
+    await language(l); await click('#palette-libraries'); assert.equal(await ev(`document.querySelector('#library-title').textContent`), title);
+    assert.doesNotMatch(await ev(`document.querySelector('#library-dialog').textContent`), /lib\./); await ev(`document.querySelector('#library-dialog').close();true`);
+  }
+  await language('pt-BR');
+  await size(390, 844, true); await open(); await wait(async () => (await cats()).length === 3, 'libraries on the phone');
+  await click('#tab-parts'); await sleep(200); await shot('phone-palette');
+  await click('#palette-libraries'); await ev(`for(const d of document.querySelectorAll('.lib-item details'))d.open=true;true`); await sleep(150); await shot('phone-manager');
+  const fit = await ev(`(()=>{const d=document.querySelector('#library-dialog'),r=d.getBoundingClientRect();return {l:r.left,r:r.right,w:innerWidth,over:d.scrollWidth-d.clientWidth,small:[...d.querySelectorAll('button')].filter(b=>b.offsetParent&&b.getBoundingClientRect().height<43.5).map(b=>b.textContent)}})()`);
+  assert.ok(fit.l >= 0 && fit.r <= fit.w && fit.over <= 0, J(fit)); assert.deepEqual(fit.small, [], 'touch targets of 44 px');
+  console.log('PASS  en, es and pt-BR; phone: the window fits and the targets are 44 px');
+  assert.deepEqual(runtimeErrors, []);
+  console.log('PASS  no console errors');
+} finally { await page.close(); }

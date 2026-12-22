@@ -1,0 +1,87 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "equivalent_grid",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Red equivalente (Thévenin)",
+  "summary": "Red trifásica equivalente: fuente senoidal de tensión de línea Vn detrás de la impedancia de cortocircuito (nivel Scc, relación X/R) en cada fase. Pines a, b, c y n (referencia/tierra), o el puerto agrupado S y el pin Sn en el perfil unifilar.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a (conductor A del puerto agrupado S).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c.",
+      "example": "c=c"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Neutro/tierra de referencia (pin Sn en el perfil unifilar). La impedancia de secuencia cero queda entre el neutro de la fuente y este pin.",
+      "example": "n=n"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Vn": {
+        "text": "Tensión RMS de línea (V).",
+        "example": "13800"
+      },
+      "Scc": {
+        "text": "Potencia de cortocircuito trifásica (VA).",
+        "example": "250e6"
+      },
+      "xr": {
+        "text": "Relación X/R de secuencia positiva.",
+        "example": "8"
+      },
+      "f": {
+        "text": "Frecuencia de referencia (Hz): la reactancia se fija en esta frecuencia (L = X/ω).",
+        "example": "60"
+      },
+      "phase": {
+        "text": "Fase de la tensión de la fuente (grados).",
+        "example": "0"
+      },
+      "z0z1": {
+        "text": "|Z0|/|Z1| (≥ 1). Con 1, Z0 = Z1 y el neutro va directo al pin n.",
+        "example": "1"
+      },
+      "xr0": {
+        "text": "Relación X/R de secuencia cero; negativo = igual a xr.",
+        "example": "-1"
+      }
+    },
+    "notes": [
+      "Z1 = Vn²/Scc por fase. Para Z0 > Z1 entra la impedancia de neutro Zn = (Z0 − Z1)/3 entre el neutro de la fuente y el pin n (red transpuesta: Zs = (Z0 + 2·Z1)/3, Zm = (Z0 − Z1)/3). Z0 menor que Z1 pediría inductancia mutua y se rechaza.",
+      "Ecuaciones y riesgos (R6): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, secciones 7 y 11; cálculos en editor/grid-equivalent.js."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "vsine3",
+    "transformer3ph",
+    "capacitor3ph"
+  ],
+  "todo": []
+}

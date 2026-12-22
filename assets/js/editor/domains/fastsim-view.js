@@ -133,6 +133,14 @@ function cplInputLabels({text, spec}) {
   for (const q of spec.ports) if (q.offset.x === 0) text(CPL_PIN_SHOWN[q.id] ?? q.id, 15, q.offset.y, 9, {anchor: 'start', tex: CPL_PIN_TEX[q.id] ?? q.id});
 }
 
+/** Symbol of a three-phase R/L/C bank: `glyph(y)` is the path of one element centred on row y. Conventional: three rows (pins a, b, c), the common bus on the right for a shunt bank (neutral n
+ *  when grounded) and the pins a2 b2 c2 for a series one; uni: a single row on the grouped port. */
+function bank3Symbol({path, text, p}, glyph) {
+  const series = String(p.role) === 'series', yg = !series && p.connection === 'Yg';
+  if (p.view === 'uni') { path(glyph(50) + (yg ? 'M30 50V100' : '')); text(series ? '3~' : p.connection === 'D' ? 'Δ' : 'Y', 30, 28, 10); return; }
+  path([20, 50, 80].map(glyph).join('') + (series ? '' : p.connection === 'D' ? 'M60 20V80' : `M60 20V80${yg ? 'M60 80V90H30V100' : ''}`));
+  text(series ? '3~' : p.connection === 'D' ? 'Δ' : 'Y', 30, 3, 9);
+}
 const DRAW = {
   abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),
   // power meter (WM): box with the series (current) coil drawn across it in the electrical version; outputs named at their pins
@@ -164,7 +172,11 @@ const DRAW = {
     path('M0 20H16M44 20H60'); add('circle', {...dot([30, 20], 14)}); text('+', 22, 20, 11); text('−', 38, 20, 11);
   },
   vsine: ({path, add, text}) => { path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); add('circle', {...dot([30, 20], 14)}); text('+', 9, 12, 9); },
-  vsine3p: ({path, add, text}) => { for (const y of [20, 60, 100]) { const c = y - 10; path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); add('circle', {...dot([30, c], 14)}); text('+', 9, c - 8, 9); } },
+  // three-phase R/L/C bank (C4): one element glyph per phase (conventional) or a single one on the grouped port (uni); `3~` and the wiring letter say what it is
+  capacitor3ph: (g) => bank3Symbol(g, (y) => `M0 ${y}H26M26 ${y - 12}V${y + 12}M34 ${y - 12}V${y + 12}M34 ${y}H60`),
+  inductor3ph: (g) => bank3Symbol(g, (y) => `M0 ${y}H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60`),
+  resistor3ph: (g) => bank3Symbol(g, (y) => `M0 ${y}H15M15 ${y - 8}H45V${y + 8}H15ZM45 ${y}H60`),
+  vsine3p: ({path, add, text, p}) => { if (p.view === 'uni') { path('M30 36V30H60M30 64V70H60M22 50c2-8 6-8 8 0s6 8 8 0'); add('circle', {...dot([30, 50], 14)}); text('+', 24, 41, 9); return; } for (const y of [20, 60, 100]) { const c = y - 10; path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); add('circle', {...dot([30, c], 14)}); text('+', 9, c - 8, 9); } },
   vsinec: (g) => { g.path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); g.add('circle', {...dot([30, 20], 14)}); g.text('+', 9, 12, 9); controlPins(g, 60); },
   isinec: (g) => { g.path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); g.add('circle', {...dot([30, 20], 14)}); controlPins(g, 60); },
   vsine3pc: (g) => { for (const y of [20, 60, 100]) { const c = y - 10; g.path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); g.add('circle', {...dot([30, c], 14)}); g.text('+', 9, c - 8, 9); } controlPins(g, 130); },
@@ -176,7 +188,7 @@ const DRAW = {
   idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
   // AC current source: a sine inside the circle and the reference arrow below it
   isine: ({path, add}) => { path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); add('circle', {...dot([30, 20], 14)}); },
-  isine3p: ({path, add}) => { for (const c of [10, 50, 90]) { path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); add('circle', {...dot([30, c], 14)}); } },
+  isine3p: ({path, add, p}) => { if (p.view === 'uni') { path('M30 36V30H60M30 64V70H60M22 47c2-7 6-7 8 0s6 7 8 0M23 57H37M33 54L37 57L33 60'); add('circle', {...dot([30, 50], 14)}); return; } for (const c of [10, 50, 90]) { path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); add('circle', {...dot([30, c], 14)}); } },
   // control signal on the pin g (top), or (symbolStyle name) written above the blade, no pin
   switch: (g) => contactDrawing(g, 'M16 20L42 8', 13.5, [[16, 20], [44, 20]], 'M0 20H16M44 20H60', g.spec.ports.filter((q) => q.id.startsWith('p')).length),
   // normally closed: the blade rests on the contact (its small stop above)
@@ -200,7 +212,7 @@ const DRAW = {
   induction_motor: (g) => {
     const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}`); add('circle', {...dot([cx, cy], r)});
+    shaft(g, 'M52 30H60'); path(g.p?.view === 'uni' ? `M0 30H${edge(30)}` : `M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}`); add('circle', {...dot([cx, cy], r)});
     text('M', cx, cy - 6, 13); text('3~', cx, cy + 8, 11);
   },
   vgnd: ({path, add, text}) => { path('M20 0V4M20 32V38M8 38H32M13 43H27M18 48H22'); add('circle', {...dot([20, 18], 14)}); text('+', 20, 12, 10); text('−', 20, 25, 10); },
@@ -221,6 +233,25 @@ const DRAW = {
   transformer3ph: ({path, add, p}) => {
     // the connection mark of a side (`connIcon`): the star or the upright triangle drawn with the symbol's own strokes, or none
     const mark = (conn, star, delta) => { if (p.connIcon !== 'off') path(conn === 'D' ? delta : star); };
+    if (p.view === 'uni') {
+      // unifilar profile (Etapa U4): one lead per three-phase side (the grouped port H / X / T) and one for each star neutral (Hn / Xn / Tn); no phase pins, no bus
+      const r = 22, Ystar = ([cx, cy]) => `M${cx - 6} ${cy - 8}L${cx} ${cy}L${cx + 6} ${cy - 8}M${cx} ${cy}V${cy + 9}`, Dtri = ([cx, cy]) => `M${cx} ${cy - 9}L${cx + 8} ${cy + 7}H${cx - 8}Z`;
+      const ring = ([cx, cy]) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+      if (String(p.windings) === '3') {
+        const P = [52, 70], S = [90, 50], T = [90, 90];
+        path(`${ring(P)}${ring(S)}${ring(T)}M0 65H31M130 35H106M130 95H106`);
+        if (p.conn1 !== 'D') path('M52 92V112H40V130');
+        if (p.conn2 !== 'D') path('M90 28V0');
+        if (p.conn3 !== 'D') path('M90 112V130');
+        mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
+      } else {
+        path(`${ring([40, 50])}${ring([80, 50])}M0 50H18M120 50H102`);
+        if (p.conn1 !== 'D') path('M40 72V100');
+        if (p.conn2 !== 'D') path('M80 72V100');
+        mark(p.conn1, Ystar([40, 50]), Dtri([40, 50])); mark(p.conn2, Ystar([80, 50]), Dtri([80, 50]));
+      }
+      return;
+    }
     if (String(p.windings) === '3') {
       // three windings per leg (primary P, secondary S, tertiary T): three overlapping circles, P on the left, S above and T below on the right; the outer phase leads are
       // square elbows, the neutral of a star side goes straight out (P and T down, S up)
@@ -307,14 +338,14 @@ const DRAW = {
   pmsm: (g) => {
     const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M30 52V60`); add('circle', {...dot([cx, cy], r)});
+    shaft(g, 'M52 30H60'); path(`${g.p?.view === 'uni' ? `M0 30H${edge(30)}` : `M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}`}M30 52V60`); add('circle', {...dot([cx, cy], r)});
     text('PM', cx, cy - 6, 12); text('3~', cx, cy + 8, 10);
   },
   // wound-field synchronous machine: as the PM one, the field winding enters from the top (f, fn) through a coil to the rotor
   wfsm: (g) => {
     const {path, add, text} = g;
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1), top = (x) => +(cy - Math.sqrt(r * r - (x - cx) ** 2)).toFixed(1);
-    shaft(g, 'M52 30H60'); path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M30 52V60`); add('circle', {...dot([cx, cy], r)});
+    shaft(g, 'M52 30H60'); path(`${g.p?.view === 'uni' ? `M0 30H${edge(30)}` : `M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}`}M30 52V60`); add('circle', {...dot([cx, cy], r)});
     path(`M20 0V${top(20)}M40 0V${top(40)}`);
     text('SM', cx, cy - 4, 12); text('3~', cx, cy + 10, 10);
   },

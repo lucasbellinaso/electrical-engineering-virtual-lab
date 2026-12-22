@@ -1355,6 +1355,13 @@ O componente também mantém os controles de nova aba e de lista fora da faixa r
 
 `parseEngineeringQuantity` interpreta um escalar com prefixo SI e unidade esperada opcionais, como `1 MHz` ou `0.1 s`; unidades incompatíveis são rejeitadas. Essa função não interpreta netlists SPICE.
 
+## Bibliotecas de componentes: assets/js/component-library/
+
+Contrato, limites e testes em [EVLIB.md](EVLIB.md). `parseLibrary(text, {lang})` devolve `{ok, library, errors}`, com a linha de cada erro; `printLibrary(library)`
+escreve o arquivo. `putComponent`, `renameComponent`, `moveComponent` e `removeComponent` devolvem uma biblioteca nova. `componentHash(text)` identifica o conteúdo de um
+componente. `createLibraryStore()` guarda no IndexedDB e `createLibraryCatalog({store})` junta as duas coisas. No FastSim (`assets/js/fastsim/component-library.js`):
+`componentFromModel(model, key, {name, title, view})`, `readComponent(text)` e `placeComponent(submodels, component, provenance)`.
+
 ## FastSim: transformadores e referências
 
 O contrato dos três níveis do transformador, o erro estruturado `FASTSIM_MISSING_REFERENCE` e os limites numéricos estão em [FAST-SIM.md](FAST-SIM.md#8-modelos-de-dispositivos-implementados). `assets/js/fastsim/reference.js` exporta `unreferencedRegions(elements)` → `{nodes,elements}[]` e `requireElectricalReferences(elements)` (lança o erro com `code` e `regions`). Operam sobre elementos elétricos expandidos, sem DOM. Não adicionam componentes nem modificam o modelo. A geometria de bobina `transformerWindingPath(a,b,width=60)` em `assets/js/editor/transformer-symbol.js` é compartilhada por Spice e FastSim; preserva os terminais fornecidos pelo descritor.

@@ -104,3 +104,66 @@ test('regression: ports that depend on the parameters are read for the instance 
   assert.ok(!two.choices.includes('T1.t1'));
   assert.equal(electrical('transformer3ph', 'N', {conn1: 'D'}), false, 'a delta primary has no neutral pin');
 });
+
+// ---- rótulos de Vb sobre as barras ----
+import {baseLabelPlan} from '../assets/js/editor/region-bases-model.js';
+test('labels: one Vb per bus at its pin, only for resolved zones, in the region voltage unit', () => {
+  const {region, report: rp} = report("anchor='G.p', ");
+  const where = {'G.p': {x: 10, y: 20}, 'R2.p': {x: 300, y: 40}};
+  const plan = baseLabelPlan(region, rp, (id, pin) => where[`${id}.${pin}`] ?? null);
+  assert.deepEqual(plan.map((l) => [l.pin, l.x, l.y, l.text]), [['G.p', 10, 20, '230 kV'], ['R2.p', 300, 40, '69 kV']]);
+  assert.deepEqual(baseLabelPlan({...region, units: {voltage: 'V'}}, rp, (id, pin) => where[`${id}.${pin}`] ?? null).map((l) => l.text), ['230000 V', '69000 V']);
+  assert.deepEqual(baseLabelPlan(region, rp, () => null), [], 'pin without position: no label');
+  const none = report('');   // nothing declared: no label
+  assert.deepEqual(baseLabelPlan(none.region, none.report, () => ({x: 0, y: 0})), []);
+  const bad = report("anchor='X.p', ");   // unknown anchor: no resolved zone, no label
+  assert.deepEqual(baseLabelPlan(bad.region, bad.report, () => ({x: 0, y: 0})), []);
+});
+
+test('base labels: nearby buses (5 px apart, same y) never overlap; far ones stay level', async () => {
+  const mk = () => { const el = {attrs: {}, kids: [], setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.kids.push(...c); }, replaceChildren() { this.kids = []; }}; return el; };
+  globalThis.document = {createElementNS: () => mk()};
+  try {
+    const {createBaseLabelLayer} = await import('../experiments/fast-sim/base-labels.js');
+    const svg = mk(), layer = createBaseLabelLayer({svg});
+    layer.redraw([{pin: 'A.p', zone: 'z1', x: 100, y: 50, text: '230 kV'}, {pin: 'B.p', zone: 'z1', x: 105, y: 50, text: '230 kV'}, {pin: 'C.p', zone: 'z2', x: 400, y: 50, text: '69 kV'}]);
+    const ys = layer.group.kids.map((t) => Number(t.attrs.y));
+    assert.equal(ys[0], 44); assert.equal(ys[1], 33, 'second label moves up when its box would overlap'); assert.equal(ys[2], 44, 'far label stays level');
+  } finally { delete globalThis.document; }
+});
+
+import {conversionsModel} from '../assets/js/editor/region-bases-model.js';
+import {conversionToSI, formatConversion} from '../assets/js/editor/region-conversions.js';
+
+test('conversions model (B4): candidates with the zone base, row states and messages', () => {
+  const model = {...createEvlmDocument(text("anchor='G.p', ")).view.model}, nl = toNetlist(model, reg);
+  const base = regionFromComponent(model.diagram.components.find((c) => c.id === 'SEP1')).region;
+  const rp = basesReport(base, nl, {isElectrical: electrical});
+  let m = conversionsModel(base, nl, rp, {lang: 'pt-BR'});
+  assert.deepEqual(m.rows, []);
+  assert.deepEqual(m.candidates.map((c) => [c.id, c.type, c.param, c.Vb, c.Sb]), [['L1', 'resistor', 'R', 230e3, 100e6], ['R2', 'resistor', 'R', 69e3, 100e6]]);
+  // register 0.05 pu on L1 (230 kV, 100 MVA): R = 26.45 ohm; a consistent record
+  const c = {component: 'L1', param: 'R', value: 0.05, unit: 'pu', Sb: 100e6, Vb: 230e3}, si = conversionToSI(c, 'resistor', {fNom: base.fNom});
+  assert.ok(Math.abs(si - 26.45) < 1e-9);
+  const withRec = (si2, rec) => { const mm = JSON.parse(JSON.stringify(model)); mm.diagram.components.find((x) => x.id === 'L1').params.R = String(si2); const r = {...base, conversions: [rec]}; const n2 = toNetlist(mm, reg); return conversionsModel(r, n2, basesReport(r, n2, {isElectrical: electrical}), {lang: 'pt-BR'}); };
+  assert.equal(withRec(si, c).rows[0].status, 'consistent');
+  assert.equal(withRec(30, c).rows[0].status, 'edited');
+  assert.match(withRec(30, c).rows[0].messages[0], /L1\.R/);
+  assert.equal(withRec(si, {...c, Vb: 115e3}).rows[0].status, 'base-changed');
+  assert.equal(withRec(si, {...c, component: 'G', param: 'V'}).rows[0].status, 'invalid');
+  assert.equal(withRec(si, c).rows[0].text, formatConversion(c));
+});
+
+import {basesView} from '../assets/js/editor/region-bases-model.js';
+
+test('basesView: one compilation; a failing compilation leaves the panel usable and recovers on the next update', () => {
+  const model = {...createEvlmDocument(text("anchor='G.p', ")).view.model}, region = regionFromComponent(model.diagram.components.find((c) => c.id === 'SEP1')).region;
+  let calls = 0;
+  const ok = basesView(region, () => { calls += 1; return toNetlist(model, reg); }, {isElectrical: electrical});
+  assert.equal(calls, 1, 'the diagram is compiled once for the report and the conversions');
+  assert.equal(ok.error, null); assert.ok(ok.report.declared); assert.equal(ok.conversions.candidates.length, 2);
+  const bad = basesView(region, () => { throw new Error('não compila'); }, {isElectrical: electrical});
+  assert.equal(bad.report, null); assert.equal(bad.conversions, null); assert.match(bad.error.message, /não compila/);
+  const again = basesView(region, () => toNetlist(model, reg), {isElectrical: electrical});
+  assert.equal(again.conversions.candidates.length, 2, 'after the fix the conversions are back');
+});

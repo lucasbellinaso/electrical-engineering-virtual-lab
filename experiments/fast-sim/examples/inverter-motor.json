@@ -811,6 +811,7 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "view": "conv",
           "Rs": "Rs",
           "Rr": "Rr",
           "Ls": "Lls",

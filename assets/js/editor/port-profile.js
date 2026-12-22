@@ -1,0 +1,81 @@
+// Etapa U4: perfil de portas por contexto (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, seções 4.1 e 13). Módulo PURO, sem DOM.
+// Um componente com perfil alternativo guarda o parâmetro oculto `view` ('conv' = convencional, 'uni' = unifilar; ausente = 'conv'). Em `uni`, os pinos físicos de cada lado
+// trifásico são trocados por UMA porta agrupada identificada (`b.e#ABC`) e o neutro vira um pino elétrico próprio. O mapa de compilação abaixo diz a qual pino físico
+// cada condutor da porta agrupada corresponde: a compilação achata a porta nos MESMOS pinos do convencional, então a netlist (e a resposta física) não muda.
+import {bundleDomain} from './conductors.js?v=1.1.183';
+
+export const VIEWS = Object.freeze(['conv', 'uni']);
+export const viewOf = (params) => (params?.view === 'uni' ? 'uni' : 'conv');
+
+// transformer3ph: lado H (A B C / N), X (a b c / n) e, com três enrolamentos, T (t1 t2 t3 / tn). Um lado em triângulo não tem neutro (como no perfil convencional).
+const SIDES = [
+  {group: 'H', neutral: 'Hn', pins: ['A', 'B', 'C'], neutralPin: 'N', conn: 'conn1'},
+  {group: 'X', neutral: 'Xn', pins: ['a', 'b', 'c'], neutralPin: 'n', conn: 'conn2'},
+  {group: 'T', neutral: 'Tn', pins: ['t1', 't2', 't3'], neutralPin: 'tn', conn: 'conn3', when: (p) => String(p.windings) === '3'},
+];
+// `neutral.pins`: os pinos físicos que o neutro do lado liga. Um pino só (transformador: N, n, tn) ou vários que ficam na MESMA rede (fonte 3φ em Y: an, bn, cn).
+const neutralOf = (id, ...pins) => ({id, pin: pins[0], pins});
+const PROFILES = {
+  transformer3ph: {
+    uni: (params = {}) => SIDES.filter((s) => !s.when || s.when(params)).map((s) => ({group: s.group, set: 'ABC', pins: s.pins, neutral: params[s.conn] === 'D' ? null : neutralOf(s.neutral, s.neutralPin)})),
+  },
+  // fontes trifásicas: três fontes independentes (a/an, b/bn, c/cn). No perfil `uni` são uma fonte em Y: porta `S` (ABC) e `Sn`, o neutro comum que liga os três retornos.
+  vsine3p: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'an', 'bn', 'cn')}]},
+  isine3p: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'an', 'bn', 'cn')}]},
+  // máquinas trifásicas: o estator tem só os três terminais (o ponto de estrela é interno), então o perfil `uni` é a porta `S` sem neutro; eixo, theta e campo ficam como estão.
+  induction_motor: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
+  pmsm: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
+  wfsm: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
+  cpl_ac3: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},   // carga/gerador de potência constante a três fios: terminais a, b, c, sem neutro
+};
+
+// Banco trifásico R/L/C em derivação ou série (Etapa C4): `a b c` (+ `n` na ligação Yg) em derivação; `a b c` e `a2 b2 c2` em série. No perfil `uni`: porta `P` (e `Q` em série) e o neutro `N` (Yg).
+const shuntProfile = (params = {}) => (String(params.role) === 'series'
+  ? [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}, {group: 'Q', set: 'ABC', pins: ['a2', 'b2', 'c2'], neutral: null}]
+  : [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: params.connection === 'Yg' ? neutralOf('N', 'n') : null}]);
+for (const t of ['capacitor3ph', 'inductor3ph', 'resistor3ph']) PROFILES[t] = {uni: shuntProfile};
+// rede equivalente (Etapa C5): terminais a, b, c e o neutro/terra de referência n; no perfil `uni`, a porta `S` e o pino elétrico `Sn`.
+PROFILES.equivalent_grid = {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'n')}]};
+
+/** O tipo tem perfil unifilar? */
+export const hasUniProfile = (type) => Boolean(PROFILES[type]?.uni);
+
+/** Lados do perfil unifilar de um tipo, qualquer que seja o perfil ativo agora (para planejar a conversão). [] se o tipo não tem perfil. */
+export const uniSides = (type, params) => PROFILES[type]?.uni?.(params ?? {}) ?? [];
+
+/** Lados trifásicos do perfil ativo: [{group, set, pins, neutral:{id,pin}|null}]. Vazio no perfil convencional ou em tipo sem perfil. */
+export function groupsOf(type, params) {
+  if (viewOf(params) !== 'uni') return [];
+  return PROFILES[type]?.uni?.(params ?? {}) ?? [];
+}
+
+/** Domínio da porta agrupada de um lado: 'b.e#ABC'. */
+export const groupDomain = (side) => bundleDomain(side.set).domain;
+
+/**
+ * Mapa de compilação de uma porta do perfil `uni`: porta de grupo -> {conductors: {A: 'A', B: 'B', C: 'C'}} (condutor -> pino físico);
+ * neutro -> {pin: 'N'}. Retorna null para uma porta que não é do perfil.
+ */
+export function compileMap(type, params, portId) {
+  for (const s of groupsOf(type, params)) {
+    if (s.group === portId) return {conductors: Object.fromEntries([...s.set].map((c, i) => [c, s.pins[i]]))};
+    if (s.neutral?.id === portId) return s.neutral.pins.length === 1 ? {pin: s.neutral.pin} : {pins: s.neutral.pins};
+  }
+  return null;
+}
+
+/** Pinos físicos que o perfil `uni` esconde (todos os pinos de fase e neutro dos lados): útil para validar que nenhum fio ficou preso a um pino que deixou de existir. */
+export function hiddenPhysicalPins(type, params) {
+  return groupsOf(type, params).flatMap((s) => [...s.pins, ...(s.neutral ? s.neutral.pins : [])]);
+}
+
+/**
+ * Portas que mudam de nome quando `view` muda, para o fio acompanhar (`portCarry` do editor): convencional -> unifilar leva cada pino de neutro à porta de neutro (vários pinos
+ * de retorno vão à MESMA porta: a rede é a mesma); unifilar -> convencional leva a porta ao primeiro pino físico (os demais ganham fios de amarração na transferência).
+ */
+export function neutralCarry(type, before, after) {
+  const bv = viewOf(before), av = viewOf(after);
+  if (bv === av) return {};
+  const sides = uniSides(type, {...before, ...after, view: 'uni'}).filter((x) => x.neutral);
+  return Object.fromEntries(sides.flatMap((x) => (av === 'uni' ? x.neutral.pins.map((p) => [p, x.neutral.id]) : [[x.neutral.id, x.neutral.pin]])));
+}

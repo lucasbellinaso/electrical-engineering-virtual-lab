@@ -15,7 +15,7 @@ export const SECTION_CALLS = Object.freeze({
   ports: {
     input: { pos: [0, 0], kw: ['size', 'unit', 'label', 'type', 'when', 'net'], role: 'in' },
     output: { pos: [0, 0], kw: ['size', 'unit', 'label', 'type', 'when', 'net', 'initial'], role: 'out' },
-    electrical: { pos: [0, 0], kw: ['size', 'net', 'unit', 'label', 'when'], role: 'e' },
+    electrical: { pos: [0, 0], kw: ['size', 'conductors', 'net', 'unit', 'label', 'when'], role: 'e' },   // `conductors`: grouped port with named conductors (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md 5.5)
     mechanical: { pos: [0, 0], kw: ['net', 'unit', 'label', 'when'], role: 'm' },
     thermal: { pos: [0, 0], kw: ['net', 'unit', 'label', 'when'], role: 'th' },
     phasor: { pos: [0, 0], kw: ['size', 'representation', 'V_base', 'net', 'unit', 'label', 'when'], role: 'ph' },   // phasor domain (docs/evlm/FASORIAL.md)
@@ -53,7 +53,7 @@ export const SECTION_CALLS = Object.freeze({
     ...Object.fromEntries(['pen', 'highlight', 'line', 'arrow', 'box', 'circle', 'image', 'note'].map((k) => [k, { pos: [0, 0], kw: DRAW }])),
     // Região SEP (docs/SEP-REGION-CANVAS.md): retângulo, configurações da região e membros por nome; só gráfico, sem efeito nos motores
     sep_region: { pos: [0, 0], kw: [...PLACE, 'width', 'height', 'label', 'mode', 'representation', 'analysis', 'f_nom', 'S_base', 'V_base', 'unit_power',
-      'unit_voltage', 'unit_impedance', 'init', 'show_flow', 'show_flow_buses', 'show_flow_branches', 'collapsed', 'members', 'extra', 'phases', 'anchor', 'bases', 'base_decisions'] },
+      'unit_voltage', 'unit_impedance', 'init', 'show_flow', 'show_flow_buses', 'show_flow_branches', 'collapsed', 'members', 'extra', 'phases', 'anchor', 'bases', 'base_decisions', 'conversions'] },
   },
 });
 
@@ -61,6 +61,7 @@ export const SECTION_CALLS = Object.freeze({
 export const MODEL_LINES = Object.freeze({
   title: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
   description: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
+  provenance: { source: { pos: [0, 0], kw: ['library', 'title', 'version', 'component', 'sha256', 'authors', 'license'] } },   // de que biblioteca o modelo foi copiado (docs/EVLIB.md)
   simulation: { transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter',
     'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'] } },
   system: { power_system: { pos: [0, 0], kw: ['f_nom', 'S_base', 'frame', 'angle_ref'] } },   // settings of the phasor domain (docs/evlm/FASORIAL.md)

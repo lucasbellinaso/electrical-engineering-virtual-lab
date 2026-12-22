@@ -1,6 +1,6 @@
 # Bibliotecas de componentes (FastSim e EEVL Spice)
 
-Estado: **plano; só a PR A (correção no `.evlm`, seção 15) está implementada.** Este documento planeja bibliotecas de componentes que o usuário
+Estado: **plano; as PRs A, 1 e 2 (seção 15) estão implementadas no FastSim**, com o contrato em [EVLIB.md](EVLIB.md), que vale onde este texto divergir. Este documento planeja bibliotecas de componentes que o usuário
 inclui por arquivo ou por link, bibliotecas do próprio EEVL que não são carregadas por padrão, e bibliotecas criadas pelo usuário, que aparecem
 na paleta como uma categoria. O **formato de arquivo (`.evlib`) e o carregador são compartilhados** entre o FastSim (`experiments/fast-sim/`) e o EEVL Spice
 (`experiments/circuit-editor/`); o **modelo de cada componente é separado por simulador**: blocos e submodelos no FastSim, `.subckt` e `.model`
@@ -481,8 +481,8 @@ válidas em `KEY_RE`; simulação do modelo com v1+v2 igual à de dois modelos s
 de instalação. Em `submodels.<chave>.origin` no JSON; em `* @lib` no Spice (campos longos em linhas de continuação do mesmo comentário, **a verificar** o
 limite de linha).
 
-**No `.evlm`.** A forma `provenance = library(...)` abaixo **não serve como está**: `library(...)` já é a referência a arquivo da linguagem. Recomendação: bloco próprio
-`provenance … end` com os mesmos campos (Questão 6). Redação original, no que vale para campos e requisitos: proposta de sintaxe, no estilo do texto atual (`title = text(…)`, `x = param(…)`; [FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) seção 2): dentro do
+**No `.evlm`.** A forma `provenance = library(...)` abaixo **não serve como está**: `library(...)` já é a referência a arquivo da linguagem. Implementado:
+`provenance = source(…)` ([EVLIB.md](EVLIB.md), seção 3). Redação original, no que vale para campos e requisitos: proposta de sintaxe, no estilo do texto atual (`title = text(…)`, `x = param(…)`; [FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) seção 2): dentro do
 bloco `model … end` da cópia, uma atribuição `provenance = library(...)` com os campos acima (`id`, `version`, `component`, `sha256`, `license`, `authors`,
 `institution`, `doi`, `references`, `source`, `modified`); no modelo raiz, `libraries = list(…)` com as bibliotecas de origem. Requisitos: (a) toda a
 procedência sobrevive à ida e volta modelo → texto → modelo, **sem perda e sem reordenação que mude o *hash***; (b) texto e JSON são equivalentes para
@@ -605,9 +605,9 @@ Cada PR é independente do ponto de vista de merge, com testes, i18n e documenta
 | PR | Conteúdo | Depende de |
 |---|---|---|
 | A | **Correção no `.evlm`:** peça auxiliar vale só dentro do modelo que a contém (defeito descrito em 5.1); submodelos aninhados preservados ao salvar. **Feita.** | — |
-| 0 | **Medição de base** (seção 10) nos dois aplicativos: script de carga/paleta e relatório com ambiente, mediana e p95 | — |
-| 1 | **Núcleo compartilhado** `assets/js/component-library/`: leitor e gravador do `.evlib`, validação, forma normalizada, *hash*, semver, limites, armazenamento IndexedDB, contrato de adaptador; testes; `API.md` | A |
-| 2 | **Biblioteca personalizada no FastSim:** «Adicionar à biblioteca…», criar, organizar e exportar `.evlib` (seção 13, itens 1 a 5). **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
+| 0 | **Medição de base** (seção 10) nos dois aplicativos: script de carga/paleta e relatório com ambiente e mediana. **Feita:** [carga-das-paginas.md](validation/carga-das-paginas.md), que recomenda não fazer a PR 8 | — |
+| 1 | **Núcleo compartilhado** `assets/js/component-library/`: leitor e gravador do `.evlib`, validação, forma normalizada, *hash*, semver, limites, armazenamento IndexedDB, contrato de adaptador; testes; `API.md`. **Feita.** | A |
+| 2 | **Feita** (falta a lista de componentes no botão Citar)**.** **Biblioteca personalizada no FastSim:** «Adicionar à biblioteca…», criar, organizar e exportar `.evlib` (seção 13, itens 1 a 5). **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
 | 3 | **Adaptador EEVL Spice, instalação por arquivo:** validar `models.spice`, categoria na paleta, inserção de `.subckt`/`.model` copiado para a netlist com `* @lib` (procedência e nomes únicos), i18n; reutiliza o gerenciador da PR 2 | 1, 2 (gerenciador) |
 | 4 | **Editor de componente, partes 1 a 3** (modelo interno, símbolo e pinos, propriedades; seção 13.1): salvar/editar/exportar, no FastSim (submodelos) e no Spice (netlist); anexar o outro modelo ao mesmo componente | 2, 3 |
 | 5 | **Instalação por link:** ajuste de CSP **nas duas páginas**, busca segura, *hash* fixado, confirmação com resumo; testes de segurança | 2 |
@@ -635,7 +635,7 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
 5. **Instalar por `?lib=` ou ao abrir um modelo que cite uma biblioteca:** **Recomendado: nunca instalar sozinho**; o aplicativo apenas oferece
    «Instalar <título> (de <origem>)» num aviso.
 6. **Forma da procedência no `.evlm`** (a **preservação** já é decisão, seção 2): a sintaxe `provenance = library(…)` e `libraries = list(…)` da seção 12.5
-   serve, ou um bloco próprio (`provenance … end`)? **Recomendado: o bloco próprio**, porque `library(…)` já significa referência a arquivo.
+   serve, ou outra? **Implementado: `provenance = source(…)`**, no estilo de `title = text(…)`, porque `library(…)` já significa referência a arquivo.
 7. **Atualizar a cópia de um modelo existente:** só por ação explícita no inspetor (e em lote por modelo)? **Recomendado: sim, nunca automático.**
 8. **Pedir armazenamento persistente** (`navigator.storage.persist()`) ao criar a primeira biblioteca do usuário? **Recomendado: sim, com explicação,
    uma vez.**

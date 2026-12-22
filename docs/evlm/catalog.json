@@ -633,6 +633,135 @@
     }
    }
   },
+  "capacitor3ph": {
+   "category": null,
+   "palette": false,
+   "prefix": "C",
+   "primary": "C",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "role",
+    "connection"
+   ],
+   "params": {
+    "role": {
+     "kind": "choice",
+     "default": "shunt",
+     "choices": [
+      "shunt",
+      "series"
+     ]
+    },
+    "connection": {
+     "kind": "choice",
+     "default": "Y",
+     "choices": [
+      "Y",
+      "Yg",
+      "D"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "input": {
+     "kind": "choice",
+     "default": "element",
+     "choices": [
+      "element",
+      "power"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "C": {
+     "kind": "number",
+     "default": "1e-6",
+     "unit": "F",
+     "when": {
+      "input": [
+       "element"
+      ]
+     }
+    },
+    "Qn": {
+     "kind": "number",
+     "default": "1e6",
+     "unit": "var",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "fnom": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "v0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "V"
+    },
+    "rser": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "carrier": {
    "category": "logic",
    "palette": true,
@@ -1475,10 +1604,20 @@
     }
    ],
    "portsFrom": [
+    "view",
     "extP",
     "extQ"
    ],
    "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "pqmode": {
      "kind": "choice",
      "default": "pq",
@@ -1751,6 +1890,15 @@
     "extQ"
    ],
    "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "pqmode": {
      "kind": "choice",
      "default": "pq",
@@ -3344,6 +3492,75 @@
    ],
    "portsFrom": [],
    "params": {}
+  },
+  "equivalent_grid": {
+   "category": null,
+   "palette": false,
+   "prefix": "EQ",
+   "primary": "Scc",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e",
+     "optional": true
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V"
+    },
+    "Scc": {
+     "kind": "number",
+     "default": "250e6",
+     "unit": "VA"
+    },
+    "xr": {
+     "kind": "number",
+     "default": "8"
+    },
+    "f": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz"
+    },
+    "phase": {
+     "kind": "number",
+     "default": "0",
+     "unit": "°"
+    },
+    "z0z1": {
+     "kind": "number",
+     "default": "1"
+    },
+    "xr0": {
+     "kind": "number",
+     "default": "-1"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
   },
   "expression": {
    "category": "math",
@@ -5080,8 +5297,19 @@
      "kind": "m"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "Rs": {
      "kind": "number",
      "default": "0.5",
@@ -5221,6 +5449,140 @@
       "en": "Measurement",
       "es": "Medición"
      }
+    }
+   }
+  },
+  "inductor3ph": {
+   "category": null,
+   "palette": false,
+   "prefix": "L",
+   "primary": "L",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "role",
+    "connection"
+   ],
+   "params": {
+    "role": {
+     "kind": "choice",
+     "default": "shunt",
+     "choices": [
+      "shunt",
+      "series"
+     ]
+    },
+    "connection": {
+     "kind": "choice",
+     "default": "Y",
+     "choices": [
+      "Y",
+      "Yg",
+      "D"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "input": {
+     "kind": "choice",
+     "default": "element",
+     "choices": [
+      "element",
+      "power"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "L": {
+     "kind": "number",
+     "default": "1e-3",
+     "unit": "H",
+     "when": {
+      "input": [
+       "element"
+      ]
+     }
+    },
+    "Qn": {
+     "kind": "number",
+     "default": "1e6",
+     "unit": "var",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "fnom": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "i0": {
+     "kind": "number",
+     "default": "0",
+     "unit": "A"
+    },
+    "rser": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω"
+    },
+    "rpar": {
+     "kind": "number",
+     "default": "0",
+     "unit": "Ω"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -5626,7 +5988,9 @@
      "kind": "e"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
     "Ipk": {
      "kind": "number",
@@ -5670,6 +6034,15 @@
       "en": "Value before start",
       "es": "Valor antes del inicio"
      }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -7430,8 +7803,19 @@
      "kind": "out"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "Rs": {
      "kind": "number",
      "default": "0.5",
@@ -9420,6 +9804,112 @@
       "en": "Measurement",
       "es": "Medición"
      }
+    }
+   }
+  },
+  "resistor3ph": {
+   "category": null,
+   "palette": false,
+   "prefix": "R",
+   "primary": "R",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "role",
+    "connection"
+   ],
+   "params": {
+    "role": {
+     "kind": "choice",
+     "default": "shunt",
+     "choices": [
+      "shunt",
+      "series"
+     ]
+    },
+    "connection": {
+     "kind": "choice",
+     "default": "Y",
+     "choices": [
+      "Y",
+      "Yg",
+      "D"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "input": {
+     "kind": "choice",
+     "default": "element",
+     "choices": [
+      "element",
+      "power"
+     ],
+     "when": {
+      "role": [
+       "shunt"
+      ]
+     }
+    },
+    "R": {
+     "kind": "number",
+     "default": "1",
+     "unit": "Ω",
+     "when": {
+      "input": [
+       "element"
+      ]
+     }
+    },
+    "Pn": {
+     "kind": "number",
+     "default": "1e6",
+     "unit": "W",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V",
+     "when": {
+      "role": [
+       "shunt"
+      ],
+      "input": [
+       "power"
+      ]
+     }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -11685,6 +12175,43 @@
       "es": "Conexión del terciario"
      }
     },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
+    "clock": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11"
+     ],
+     "when": {
+      "windings": [
+       "2"
+      ]
+     }
+    },
+    "tap": {
+     "kind": "number",
+     "default": "1"
+    },
     "symbolStyle": {
      "kind": "choice",
      "default": "legs",
@@ -13281,7 +13808,9 @@
      "kind": "e"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
     "Vpk": {
      "kind": "number",
@@ -13325,6 +13854,15 @@
       "en": "Value before start",
       "es": "Valor antes del inicio"
      }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -13501,8 +14039,19 @@
      "kind": "e"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "Rs": {
      "kind": "number",
      "default": "0.5",

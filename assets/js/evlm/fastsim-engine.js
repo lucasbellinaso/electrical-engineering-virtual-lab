@@ -8,13 +8,18 @@ import { FASTSIM_MODEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { subTypeName, KEY_RE } from '../fastsim/submodel.js';
 import { normalizeRegion, checkRegionSettings, validateRegionSet, parsePinValue } from '../editor/regions.js?v=1.1.183';
 import { analyzeRegionBases } from '../editor/region-bases.js?v=1.1.183';
+import { parseConversion, checkConversions } from '../editor/region-conversions.js?v=1.1.183';
 import { regionMessage } from '../editor/region-messages.js?v=1.1.183';
 
 /** Região lida do texto: as bases manuais e decisões chegam como textos `'Comp.pino=Vb'` e viram `{pin, Vb}`; o que não casa fica inválido (o normalizador acusa). */
 function withBases(raw) {
-  if (!raw.base) return raw;
-  const entries = (list) => (list ?? []).map((t) => (typeof t === 'string' ? parsePinValue(t) ?? { pin: t.split('=')[0], Vb: Number.NaN } : t));
-  return { ...raw, base: { ...raw.base, points: entries(raw.base.points), decisions: entries(raw.base.decisions) } };
+  let out = raw;
+  if (raw.base) {
+    const entries = (list) => (list ?? []).map((t) => (typeof t === 'string' ? parsePinValue(t) ?? { pin: t.split('=')[0], Vb: Number.NaN } : t));
+    out = { ...out, base: { ...raw.base, points: entries(raw.base.points), decisions: entries(raw.base.decisions) } };
+  }
+  if (raw.conversions) out = { ...out, conversions: raw.conversions.map((t) => (typeof t === 'string' ? parseConversion(t) ?? { component: t, param: '', value: Number.NaN } : t)) };
+  return out;
 }
 
 /** Diagnósticos das regiões SEP de um modelo lido do texto: `[{region, code, text}]` (configuração, dupla associação, aninhamento). Membros inexistentes são do validador. */
@@ -40,7 +45,9 @@ function checkBases(raws, comps, reference, lang) {
   for (const raw of raws.map(withBases)) {
     const { region } = normalizeRegion(raw);
     if (!region) continue;
-    for (const d of analyzeRegionBases(region, comps, { reference: ref }).diagnostics) {
+    const a = analyzeRegionBases(region, comps, { reference: ref });
+    const zoneBase = (id) => { for (const [pin, b] of a.pins) if (pin.startsWith(`${id}.`)) return b; return null; };
+    for (const d of [...a.diagnostics, ...checkConversions(region, comps, { zoneBase })]) {
       out.push({ region: raw.id, severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, text: regionMessage(d, lang) });
     }
   }

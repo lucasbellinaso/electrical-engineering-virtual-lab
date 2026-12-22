@@ -8,6 +8,8 @@ import {requireElectricalReferences} from './reference.js';
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
+import { groupsOf, hasUniProfile } from '../editor/port-profile.js?v=1.1.183';
+import { clockPlan } from './clock.js';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
@@ -18,6 +20,8 @@ import { createNetwork } from './network.js';
 import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
 import { expandCplAc } from './cpl-ac.js';
+import { capacitanceFromQ, inductanceFromQ, resistanceFromP } from '../editor/shunt-equivalents.js?v=1.1.183';
+import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 import { cplDcCurve, cplDcBank } from './cpl.js';
 import { curveSource } from '../core/photovoltaic.js';
@@ -92,6 +96,8 @@ export function portSpecs(type, params = {}) {
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
     case 'gearbox': return ['p', 'n', ...(params.angle === 'planetary' || params.angle === 'split' ? ['q'] : [])].map((id) => ({ id, dir: 'm' }));   // `angle` = topology
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
+    case 'equivalent_grid': return ['a', 'b', 'c', 'n'].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
+    case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
     case 'transformer3ph': return [...['A', 'B', 'C', 'N', 'a', 'b', 'c', 'n'], ...(String(params.windings) === '3' ? ['t1', 't2', 't3', 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
     default: {
@@ -145,6 +151,28 @@ export function toNetlist(model, lib) {
       for (const x of ids.slice(1)) { const a = find(ids[0]), b = find(x); if (a !== b) { parent.set(b, a); merged = true; } }
     }
   }
+  // ports of the unifilar profile (`view` = 'uni', editor/port-profile.js) are flattened into the physical pins of the conventional profile: conductor k of a group port is the scalar
+  // net of conductor k of its bundle net (the same one the Agrupar/Separar pins give), a neutral port is its physical pin. The netlist is then the conventional one.
+  for (const c of out) {
+    const sides = groupsOf(c.type, c.params);
+    if (hasUniProfile(c.type) && !sides.length) { delete c.params.view; continue; }   // `view` only chooses the pins in the editor: it is not an engine parameter
+    if (!sides.length) continue;
+    for (const s of sides) {
+      if (s.neutral && c.ports[s.neutral.id] !== undefined) { for (const pin of s.neutral.pins) c.ports[pin] = c.ports[s.neutral.id]; delete c.ports[s.neutral.id]; }   // several return pins (3-phase source in Y) are one net
+      const bn = c.ports[s.group];
+      if (bn === undefined) continue;
+      delete c.ports[s.group];
+      const bundleNet = nets.find((x) => x.id === bn);
+      const blocks = bundleNet ? bundleNet.ports.map((p) => kindOfComp.get(p.componentId)).filter((q) => q && isBundle(q)) : [];
+      [...s.set].forEach((cond, i) => {
+        const key = `${bn}#${cond}`;
+        c.ports[s.pins[i]] = key;
+        for (const q of blocks) { const x = netOf.get(`${q.id}.${q.type === 'mux' ? 'u' : 'y'}${i + 1}`); if (x === undefined) continue; const a = find(key), b = find(x); if (a !== b) parent.set(b, a); }
+        merged = true;
+      });
+    }
+    delete c.params.view;
+  }
   if (merged) for (const c of out) for (const [k, v] of Object.entries(c.ports)) c.ports[k] = find(v);
   // `output=1` of a canonical meter only tells that the pin exists with nothing on v / i: a connected pin already says it
   for (const c of out) if (METER_SIGNAL_PORT[c.type] && c.ports[METER_SIGNAL_PORT[c.type]] !== undefined) delete c.params.output;
@@ -197,6 +225,64 @@ const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine2pc: 2, isine2pc: 2, vsine3pc
 /** Lag of each following phase (radians): the `shift` of a two-phase source, 120 degrees otherwise. */
 const phaseStep = (params, phases) => (phases === 2 ? Number(params.shift ?? 90) * Math.PI / 180 : 2 * Math.PI / 3);
 /**
+ * Thévenin equivalent network (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7): a balanced `vsine3` source (line voltage Vn, f, phase) behind R1 + L1 per phase (grid-equivalent.js:
+ * Z1 = Vn²/Scc, X/R = xr). Zero sequence: Z0 = z0z1·|Z1| (X/R `xr0`, negative = xr) is carried by a neutral impedance Zn = (Z0 − Z1)/3 between the internal neutral and pin `n`
+ * (then Zs = Z1 + Zn and Zm = Zn, exactly the phase matrix of a transposed network). It needs Z0 ≥ Z1 in R and in X; a smaller Z0 would need mutual inductances (not modelled).
+ * Literal numbers only (the values come from a closed formula).
+ */
+export function gridBank(c) {
+  if (c.type !== 'equivalent_grid') return [c];
+  const p = c.params, lit = (k, dflt) => { const raw = p[k] === undefined || p[k] === '' ? dflt : p[k], v = Number(raw); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
+  const xr = lit('xr', 8);
+  let g;
+  try { g = gridImpedances({ Vn: lit('Vn', 13800), Scc: lit('Scc', 250e6), xr, fn: lit('f', 60), z0z1: lit('z0z1', 1), xr0: lit('xr0', -1) < 0 ? xr : lit('xr0', -1) }); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); }
+  const eps = 1e-9 * Math.max(g.Z1.R, g.Z1.X, 1e-12), dR = g.Z0.R - g.Z1.R, dX = g.Z0.X - g.Z1.X;
+  if (dR < -eps || dX < -eps) throw new Error(`fastsim: ${c.id}: Z0 menor que Z1 (R ou X) pede indutância mútua entre as fases, que a rede equivalente não modela; use z0z1 ≥ 1 e xr0 compatível`);
+  const Rn = Math.max(0, dR) / 3, Xn = Math.max(0, dX) / 3, w = 2 * Math.PI * lit('f', 60), nn = Rn > 0 || Xn > 0 ? `${c.id}.nn` : (c.ports.n ?? `${c.id}.n`);
+  const out = [{ id: `${c.id}_src`, type: 'vsine3', params: { Vll: lit('Vn', 13800), f: lit('f', 60), phase: lit('phase', 0), startTime: 0, beforeStart: 'initial' }, ports: { a: `${c.id}.ea`, b: `${c.id}.eb`, c: `${c.id}.ec`, n: nn } }];
+  // the neutral inductor gets a 1 GΩ parallel resistor (rpar): at t = 0 it is an open current source and would leave the internal neutral without a DC path
+  const series = (tag, from, to, R, X) => {   // R and/or L in series from `from` to `to` (a zero element is left out)
+    const mid = R > 0 && X > 0 ? `${c.id}.m${tag}` : to;
+    if (R > 0) out.push({ id: `${c.id}_R${tag}`, type: 'resistor', params: { R }, ports: { p: from, n: mid } });
+    if (X > 0) out.push({ id: `${c.id}_L${tag}`, type: 'inductor', params: { L: X / w, i0: 0, ...(tag === 'n' ? { rpar: 1e9 } : {}) }, ports: { p: R > 0 ? mid : from, n: to } });
+  };
+  for (const k of ['a', 'b', 'c']) series(k, `${c.id}.e${k}`, c.ports[k], g.Z1.R, g.Z1.X);
+  if (nn === `${c.id}.nn`) series('n', nn, c.ports.n ?? `${c.id}.n`, Rn, Xn);
+  return out;
+}
+/** Pins of a three-phase R/L/C bank: shunt `a b c` (+ `n` when grounded wye, `connection` = Yg), series `a b c` to `a2 b2 c2`. */
+const shuntPins = (params = {}) => (String(params.role) === 'series' ? ['a', 'b', 'c', 'a2', 'b2', 'c2'] : ['a', 'b', 'c', ...(params.connection === 'Yg' ? ['n'] : [])]);
+const SHUNT_ELEMENT = { capacitor3ph: ['capacitor', 'C'], inductor3ph: ['inductor', 'L'], resistor3ph: ['resistor', 'R'] };
+/**
+ * Three-phase R/L/C bank (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 9): three identical single-phase elements. `role` = shunt (`connection` Y: star with an isolated
+ * neutral, Yg: star with the neutral on pin `n`, D: delta) or series (phase k from `a`/`b`/`c` to `a2`/`b2`/`c2`). `input` = element (the value C, L or R of ONE element, kept as
+ * written, so an expression still works) or power (shunt only: Qn for C and L, Pn for R, with the line voltage `Vn` and the nominal frequency `fnom`, converted with shunt-equivalents;
+ * literal numbers only). The other parameters (v0, i0, rser, rpar) are copied to each element.
+ */
+export function shuntBank(c) {
+  const spec = SHUNT_ELEMENT[c.type];
+  if (!spec) return [c];
+  const [type, key] = spec, p = c.params, series = String(p.role) === 'series', connection = p.connection ?? 'Y';
+  if (!series && !['Y', 'Yg', 'D'].includes(connection)) throw new Error(`fastsim: ${c.id}: ligação desconhecida "${connection}" (use Y, Yg ou D)`);
+  let value = p[key];
+  if (String(p.input) === 'power') {
+    if (series) throw new Error(`fastsim: ${c.id}: a entrada por potência vale só para o banco em derivação`);
+    const pk = c.type === 'resistor3ph' ? 'Pn' : 'Qn', lit = (k) => { const v = Number(p[k]); if (!(Number.isFinite(v) && v > 0)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número positivo (valor: ${p[k]}); na entrada por potência só vale número literal`); return v; };
+    const a = { VL: lit('Vn'), connection };
+    try {
+      value = c.type === 'capacitor3ph' ? capacitanceFromQ({ ...a, Qn: lit('Qn'), fn: lit('fnom'), Rs: Number(p.rser ?? 0) || 0 })
+        : c.type === 'inductor3ph' ? inductanceFromQ({ ...a, Qn: lit('Qn'), fn: lit('fnom') }) : resistanceFromP({ ...a, Pn: lit('Pn') });
+    } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); }
+  }
+  const { role, connection: _c, input, Qn, Pn, Vn, fnom, view, [key]: _v, ...rest } = p;
+  const neutral = c.ports.n ?? `${c.id}.n`;   // an unconnected neutral of a wye bank is an isolated node
+  return [0, 1, 2].map((k) => {
+    const ph = 'abc'[k], nx = 'abc'[(k + 1) % 3];
+    const pair = series ? [c.ports[ph], c.ports[`${ph}2`]] : connection === 'D' ? [c.ports[ph], c.ports[nx]] : [c.ports[ph], neutral];
+    return { ...c, id: `${c.id}_${ph}`, type, params: { ...rest, [key]: value }, ports: { p: pair[0], n: pair[1] } };
+  });
+}
+/**
  * Three-phase transformer = bank of three two-winding transformers (no zero-sequence coupling between the legs). `conn1` / `conn2`: 'Y' (winding k from the
  * phase to the neutral N / n; an unconnected neutral is a floating node) or 'D' (winding k from phase k to phase k+1). n1 : n2 is the ratio of one winding.
  * `lm0` > 0 couples the three legs through a shared core (zero-sequence magnetizing inductance, referred to winding 1, like `lm`): each leg gets `zs` and the magnetizing
@@ -207,12 +293,19 @@ function transformerBank(c) {
   if (c.type !== 'transformer3ph') return [c];
   const three = String(c.params.windings ?? '2') === '3';   // three windings per leg: primary P (A B C N), secondary S (a b c n), tertiary T (t1 t2 t3 tn)
   const sides = [[['A', 'B', 'C'], 'N', c.params.conn1], [['a', 'b', 'c'], 'n', c.params.conn2], ...(three ? [[['t1', 't2', 't3'], 'tn', c.params.conn3]] : [])];
-  const side = ([phases, neutral, conn], k) => (conn === 'D' ? [c.ports[phases[k]], c.ports[phases[(k + 1) % 3]]] : [c.ports[phases[k]], c.ports[neutral] ?? `${c.id}.${neutral}`]);
-  const lm0 = Number(c.params.lm0 ?? 0), deltas = sides.filter((x) => x[2] === 'D').length;
+  // `clock` (hour 0..11, two windings only): connection variants that give that phase shift (clock.js); 'auto' / absent = the legacy connection. `tap` = residual ratio of winding 2.
+  const hour = String(c.params.clock ?? 'auto'), plan = !three && hour !== 'auto' ? clockPlan(c.params.conn1, c.params.conn2, hour) : null;
+  if (!three && hour !== 'auto' && !plan) throw new Error(`fastsim: ${c.id}: o relógio ${hour} não existe na ligação ${c.params.conn1}–${c.params.conn2} (Y–Y e Δ–Δ: pares; Y–Δ: ímpares)`);
+  const side = ([phases, neutral, conn], k, which = 0) => {
+    const o = plan && which === 0 ? {d: plan.flip1 ? 2 : 1, rot: 0, pol: 0} : plan && which === 1 ? {d: plan.flip2 ? 2 : 1, rot: plan.rot, pol: plan.pol} : {d: 1, rot: 0, pol: 0};
+    const m = (k + o.rot) % 3, pair = conn === 'D' ? [c.ports[phases[m]], c.ports[phases[(m + o.d) % 3]]] : [c.ports[phases[m]], c.ports[neutral] ?? `${c.id}.${neutral}`];
+    return o.pol ? [pair[1], pair[0]] : pair;
+  };
+  const tap = Number(c.params.tap ?? 1), lm0 = Number(c.params.lm0 ?? 0), deltas = sides.filter((x) => x[2] === 'D').length;
   return [0, 1, 2].map((k) => {
-    const [[p1, p2], [s1, s2], [t1, t2]] = [side(sides[0], k), side(sides[1], k), three ? side(sides[2], k) : []];
+    const [[p1, p2], [s1, s2], [t1, t2]] = [side(sides[0], k, 0), side(sides[1], k, 1), three ? side(sides[2], k, 2) : []];
     const ports = three ? { w1a: p1, w1b: p2, w2a: s1, w2b: s2, w3a: t1, w3b: t2 } : { p1, p2, s1, s2 };
-    return { ...c, id: `${c.id}_${'abc'[k]}`, type: three ? 'transformer3' : 'transformer', ports, ...(lm0 !== 0 ? { zs: { lm0, base: c.id, leg: k } } : {}), ...(deltas >= 2 ? { dd: true } : {}) };
+    return { ...c, ...(tap !== 1 ? { params: { ...c.params, n2: Number(c.params.n2 ?? 1) * tap } } : {}), id: `${c.id}_${'abc'[k]}`, type: three ? 'transformer3' : 'transformer', ports, ...(lm0 !== 0 ? { zs: { lm0, base: c.id, leg: k } } : {}), ...(deltas >= 2 ? { dd: true } : {}) };
   });
 }
 /** Shaft pins that may be left open: the far side of an inertia; either side of a bearing; the second side of a damper (`friction`) or of an old torque source (then grounded). */
@@ -470,6 +563,7 @@ export function optionalPorts(type, params = {}, specs = null) {
   if (type === 'igbt' || type === 'mosfet' || type === 'diode') return new Set(['j']);
   if (CONTROLLED_AC[type]) return new Set(['amp', 'f', 'ph']);
   if (type === 'transformer3ph') return new Set(['N', 'n', 'tn']);
+  if (type === 'equivalent_grid') return new Set(['n']);   // without Z0 ≠ Z1 the reference pin may stay open (floating wye source)
   if (OPTIONAL_SHAFT[type]) return new Set(OPTIONAL_SHAFT[type]);
   if (type === 'switch_spdt') return new Set(['n', 'q']);
   if (COMMAND_PINS[type]) return new Set(COMMAND_PINS[type]);
@@ -1015,7 +1109,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const viscous = (c) => { const B = num(c, 'B'); if (!(Number.isFinite(B) && B >= 0)) throw new Error(`fastsim: ${c.id}: o atrito B deve ser >= 0`); return B; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
 
-  for (const c0 of [...comps.values()].flatMap(transformerBank)) {
+  for (const c0 of [...comps.values()].flatMap(transformerBank).flatMap(shuntBank).flatMap(gridBank)) {
     let c = c0;   // `let`: the semiconductors take their model level (atLevel)
     let t = c.type;
     const id = c.id;

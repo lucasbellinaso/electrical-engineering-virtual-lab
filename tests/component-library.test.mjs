@@ -1,0 +1,242 @@
+// Bibliotecas `.evlib` (docs/EVLIB.md): formato, catálogo e cópia de componentes para o circuito do FastSim.
+// Referência analítica dos circuitos: resistores em série em 10 V, I = 10 / (soma).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {LIBRARY_LIMITS, bumpVersion, compareVersions, componentHash, componentInfo, freeComponentName, identFrom, moveComponent, newLibrary, parseLibrary, printLibrary, putComponent, removeComponent, renameComponent, withDetails, withNameAndTitle} from '../assets/js/component-library/format.js';
+import {createLibraryStore} from '../assets/js/component-library/store.js';
+import {createLibraryCatalog} from '../assets/js/component-library/catalog.js';
+import {componentFromModel, placeComponent, readComponent, usedSubmodels} from '../assets/js/fastsim/component-library.js';
+import {createEvlmDocument} from '../assets/js/evlm/edit.js';
+import {applyDiagram} from '../assets/js/evlm/fastsim-sync.js';
+import {printEvlmModel} from '../assets/js/evlm/fastsim-print.js';
+import {runEvlm} from '../assets/js/evlm/run.js';
+import {runModel} from '../assets/js/fastsim/runner.js';
+import {createFastSimRegistry, subTypeName} from '../assets/js/fastsim/submodel.js';
+import {makeLoader} from './helpers/harness.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'evlib-')), loader = makeLoader(dir);
+test.after(() => rmSync(dir, {recursive: true, force: true}));
+const PORTS = 'ports\np = electrical()\nn = electrical()\nend\n';
+const cell = (R, name = 'celula') => `model ${name}\n${PORTS}netlist\nR1 = resistor(p=p, n=n, R=${R})\nend\nend\n`;
+const comp = (name, R, extra = '') => `model ${name}\n${extra}${PORTS}netlist\nX1 = celula(p=p, n=n)\nend\n${cell(R)}end\n`;
+const lib = (body, head = "id = 'joana.conversores'\nversion = '1.2.0'\n") => `evlib 1\nlibrary conversores\n${head}${body}end\n`;
+const keys = (text) => parseLibrary(text).errors.map((e) => e.key ?? e.code);
+const MAIN = (net, subs = '') => `evlm 1\nmodel t\nnetlist\nG = ground(p=gnd)\nV1 = vdc(p=a, n=gnd, V=10)\nAM = ammeter(p=a, n=b, i=ia)\n${net}\nend\nsimulation = transient(tStop=1e-3, dt=1e-5)\n${subs}end\n`;
+const current = async (text) => { const r = await runEvlm(text, {run: (m, p) => runModel(m, p, {loader}), lang: 'pt-BR'}); assert.ok(r.ok, JSON.stringify(r.problems)); return Array.from(r.signals.AM).at(-1); };
+const near = (a, b, label) => assert.ok(Math.abs(a - b) < 1e-9, `${label}: ${a} != ${b}`);
+const read = (text) => { const r = readComponent(text); assert.ok(r.ok, JSON.stringify(r.problems)); return r; };
+
+test('o formato: metadados, só o primeiro nível é componente, comentários e ida e volta', () => {
+  const text = `% uma biblioteca\nevlib 1  % formato\n% outra linha\nlibrary conversores\n  title = text(pt_BR='Conversores d''água', en='Converters')\n  id = 'joana.conversores'\n  version = '1.2.0'\n  authors = ['Joana', 'José']\n  license = 'CC-BY-4.0'\n\n  model buck  % o abaixador\n    ${PORTS.replace(/\n/g, '\n    ')}netlist\n      X1 = celula(p=p, n=n)  % a peça\n    end\n    model celula\n      ports\n        p = electrical()\n        n = electrical()\n      end\n    end\n  end\nend\n`;
+  const r = parseLibrary(text);
+  assert.deepEqual(r.errors, []);
+  const {components, ...meta} = r.library;
+  assert.deepEqual(meta, {name: 'conversores', id: 'joana.conversores', version: '1.2.0', title: {'pt-BR': "Conversores d'água", en: 'Converters'}, description: {}, authors: ['Joana', 'José'], license: 'CC-BY-4.0'});
+  assert.deepEqual(components.map((c) => c.name), ['buck']);
+  assert.match(components[0].text, /^model buck {2}% o abaixador\n/);
+  const again = printLibrary(r.library);
+  assert.deepEqual(parseLibrary(again).library, r.library);
+  assert.equal(printLibrary(parseLibrary(again).library), again);
+  assert.deepEqual(parseLibrary(text.replace(/\n/g, '\r\n')).library, r.library, 'CRLF');
+  assert.deepEqual(parseLibrary(`\uFEFF${text}`).library, r.library, 'BOM');
+});
+
+test('o formato recusa o que não é biblioteca, com a linha', () => {
+  assert.deepEqual(keys(lib('')), []);
+  assert.deepEqual(keys('evlm 1\nmodel a\nend\n'), ['header']);
+  assert.deepEqual(keys(''), ['header']);
+  assert.deepEqual(keys(lib('').replace('evlib 1', 'evlib 2')), ['newer']);
+  assert.deepEqual(keys(lib('').replace('evlib 1', 'evlib 0')), ['header']);
+  assert.deepEqual(keys(lib('', "version = '1.0.0'\n")), ['id']);
+  assert.deepEqual(keys(lib('', "id = 'Joana'\nversion = '1.0'\n")), ['id', 'version']);
+  assert.deepEqual(keys(lib("id = 'a.b'\n")), ['twice']);
+  assert.deepEqual(keys(lib('license = 3\nauthors = 3\ntitle = 3\ncor = 3\n')), ['metaString', 'metaList', 'metaText', 'unknownLine']);
+  assert.deepEqual(keys(lib('simulation = transient(tStop=1)\nnetlist\nend\n')), ['unknownLine', 'onlyModels']);
+  assert.deepEqual(keys(lib(comp('a__b', 1))), ['componentName']);
+  assert.deepEqual(keys(lib(comp('constructor', 1))), ['componentName']);
+  const e = parseLibrary(lib(comp('buck', 1) + comp('buck', 2))).errors;
+  assert.deepEqual(e.map((x) => [x.key, x.params.name, x.line]), [['sameName', 'buck', 23]]);
+  assert.deepEqual(keys(lib(comp('buck', 1).replace(cell(1), cell(1) + cell(2)))), ['sameName'], 'peças repetidas no mesmo modelo');
+  assert.deepEqual(keys(lib(comp('a', 1) + comp('b', 2) + comp('c', 3))), [], 'cada componente com a sua celula');
+  assert.deepEqual(keys(lib(`title = text(en='${'x'.repeat(LIBRARY_LIMITS.title + 1)}')\n`)), ['tooLong']);
+  assert.deepEqual(keys(lib(`% ${'x'.repeat(LIBRARY_LIMITS.bytes)}\n`)), ['tooBig']);
+  const syntax = parseLibrary(lib('model a\nnetlist\nR1 = = 3\nend\nend\n')).errors;
+  assert.equal(syntax[0].line, 7, JSON.stringify(syntax));
+});
+
+test('hash: comentários, espaços, título de outro componente e procedência não contam; um valor conta', () => {
+  const a = comp('buck', 10).trimEnd(), h = componentHash(a);
+  assert.equal(componentHash(a.replace('model buck', 'model   buck % nota').replace(/\n/g, '\n\n')), h);
+  assert.equal(componentHash(a.replace('model buck\n', "model buck\nprovenance = source(library='x.y', version='1.0.0')\n")), h);
+  assert.equal(componentHash(a.replace('model buck\n', "model buck\ntitle = text(en='50% off')\n")) === h, false, 'um % dentro de um texto não é comentário');
+  assert.notEqual(componentHash(a.replace('R=10', 'R=11')), h);
+});
+
+test('versões, nomes e mudanças na biblioteca', () => {
+  assert.equal(compareVersions('1.10.0', '1.9.9'), 1);
+  assert.deepEqual(['major', 'minor', 'patch'].map((k) => bumpVersion('1.2.3', k)), ['2.0.0', '1.3.0', '1.2.4']);
+  assert.equal(identFrom('Buck síncrono (2 kW)'), 'Buck_sincrono_2_kW');
+  assert.equal(identFrom('123'), 'componente');
+  let l = newLibrary('Meus conversores', {taken: ['user.meus_conversores']});
+  assert.equal(l.id, 'user.meus_conversores-2');
+  l = putComponent(putComponent(l, comp('buck', 10).trimEnd()), comp('boost', 40).trimEnd());
+  assert.equal(l.version, '1.2.0');
+  assert.throws(() => putComponent(l, comp('buck', 5).trimEnd()), /já existe/);
+  assert.equal(putComponent(l, comp('buck', 5).trimEnd(), {replace: true}).components[0].text.includes('R=5'), true);
+  assert.equal(freeComponentName(l, 'buck'), 'buck_2');
+  assert.deepEqual(moveComponent(l, 'boost', -1).components.map((c) => c.name), ['boost', 'buck']);
+  assert.equal(moveComponent(l, 'boost', 1), l, 'fora da lista: nada muda');
+  const r = renameComponent(l, 'buck', {name: 'abaixador', title: {'pt-BR': "O 'meu'"}});
+  assert.deepEqual(componentInfo(r.components[0].text), {name: 'abaixador', title: {'pt-BR': "O 'meu'"}});
+  assert.equal(r.version, '2.0.0');
+  assert.deepEqual(removeComponent(l, 'buck').components.map((c) => c.name), ['boost']);
+  assert.deepEqual(parseLibrary(printLibrary(r)).library, r);
+  const back = withNameAndTitle(r.components[0].text, {name: 'buck', title: {}});
+  assert.equal(back, comp('buck', 10).trimEnd(), 'tirar o título devolve o texto');
+});
+
+test('autoria, licença e descrição: aparadas, sem repetição, no arquivo; sem mudança, a versão fica', () => {
+  const l = {...newLibrary('Meus'), description: {en: 'Mine'}};
+  const d = withDetails(l, {authors: [' Joana  Silva ', '', 'José', 'Joana Silva'], license: ' CC-BY-4.0\n', description: {en: 'Mine', 'pt-BR': "Meus 'conversores'\nprontos"}});
+  assert.deepEqual([d.authors, d.license, d.description, d.version], [['Joana Silva', 'José'], 'CC-BY-4.0', {en: 'Mine', 'pt-BR': "Meus 'conversores' prontos"}, '1.0.1']);
+  assert.deepEqual(parseLibrary(printLibrary(d)).library, d);
+  assert.equal(withDetails(d, {authors: ['Joana Silva', 'José']}), d);
+  assert.deepEqual(withDetails(d, {authors: [], license: '', description: {en: 'Mine', 'pt-BR': ' '}}).description, {en: 'Mine'}, 'apagar um idioma não apaga o outro');
+});
+
+test('catálogo: criar, editar, instalar com conflito, ids reservados e texto que não se lê', async () => {
+  const catalog = createLibraryCatalog({store: createLibraryStore({indexedDB: null, BroadcastChannel: null})});
+  assert.equal(catalog.persistent, false);
+  await catalog.load();
+  const id = await catalog.create('Meus', {lang: 'pt-BR'});
+  await catalog.edit(id, (l) => putComponent(l, comp('buck', 10).trimEnd()));
+  assert.deepEqual(catalog.entries.map((e) => [e.id, e.enabled, e.library.components.length]), [['user.meus', true, 1]]);
+  await assert.rejects(catalog.edit(id, () => { throw new Error('não'); }), /não/);
+  await assert.rejects(catalog.edit(id, (l) => ({...l, id: 'X'})), (e) => e.kind === 'invalid');
+  assert.equal(catalog.entries[0].library.components.length, 1, 'um erro não muda nada');
+  const file = lib(comp('buck', 10));
+  assert.equal(catalog.check(file).status, 'new');
+  await catalog.install(file);
+  assert.equal(catalog.check(file.replace('evlib 1', 'evlib 1 % nota')).status, 'same');
+  const v2 = file.replace('1.2.0', '2.0.0').replace('R=10', 'R=12');
+  assert.equal(catalog.check(v2).status, 'changed');
+  await assert.rejects(catalog.install(v2), (e) => e.kind === 'conflict');
+  assert.equal(await catalog.install(v2, {mode: 'copy'}), 'joana.conversores-2');
+  await catalog.setEnabled('joana.conversores', false);
+  await catalog.install(v2, {mode: 'replace'});
+  const e = catalog.entries.find((x) => x.id === 'joana.conversores');
+  assert.deepEqual([e.library.version, e.enabled], ['2.0.0', false], 'substituir mantém a escolha de não mostrar');
+  assert.equal(catalog.check(file.replace('joana.', 'eevl.')).errors[0].key, 'reserved');
+  await catalog.remove('joana.conversores');
+  assert.deepEqual(catalog.entries.map((x) => x.id), ['user.meus', 'joana.conversores-2']);
+});
+
+test('armazenamento: o banco que não abre dá lugar à memória em qualquer ordem; um erro depois de aberto não é escondido', async () => {
+  const later = (r, name, result) => { queueMicrotask(() => { r.result = result; r[name]?.(); }); return r; };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    for (const first of ['change', 'list']) {
+      const s = createLibraryStore({indexedDB: {open: () => later({error: new Error('sem acesso')}, 'onerror')}, BroadcastChannel: null});
+      if (first === 'list') assert.deepEqual(await s.list(), []);
+      await s.change('a.b', () => ({text: 'x', order: 1}));
+      assert.deepEqual([(await s.list()).map((r) => r.id), s.persistent], [['a.b'], false], first);
+    }
+    const thrown = createLibraryStore({indexedDB: {open() { throw new Error('SecurityError'); }}, BroadcastChannel: null});
+    await thrown.change('a.b', () => ({text: 'x'}));
+    assert.equal(thrown.persistent, false, 'open que lança');
+  } finally { console.warn = warn; }
+  // aberto, mas sem espaço para gravar: o erro aparece, e continua a ser o banco
+  let told = 0;
+  const full = new Error('QuotaExceededError');
+  const db = {transaction: () => { const tx = {error: full, objectStore: () => ({get: () => later({}, 'onsuccess', undefined), put: () => queueMicrotask(() => tx.onabort()), getAll: () => later({}, 'onsuccess', [])})}; return tx; }};
+  const s = createLibraryStore({indexedDB: {open: () => later({}, 'onsuccess', db)}, BroadcastChannel: null});
+  s.subscribe(() => told++);
+  await assert.rejects(s.change('a.b', () => ({text: 'x'})), (e) => e === full);
+  assert.deepEqual([await s.list(), s.persistent, told], [[], true, 0], 'nada é dado como guardado');
+});
+
+test('do circuito para a biblioteca: só o que o componente usa, com as peças dentro e os nomes do texto', () => {
+  const doc = createEvlmDocument(MAIN('X = buck(p=b, n=c)\nY = boost(p=c, n=gnd)', comp('buck', 10) + comp('boost', 40, "title = text(pt_BR='Elevador')\nparameters\nK = param(2, unit='V', label='Ganho', min=1, max=5)\nend\n") + cell(9, 'outro')));
+  const m = doc.view.model;
+  assert.deepEqual(usedSubmodels(m.submodels, 'boost'), ['boost_celula']);
+  const text = componentFromModel(m, 'boost', {name: 'boost', view: doc.view});
+  assert.match(text, /model celula/); assert.doesNotMatch(text, /boost_celula|outro/);
+  assert.match(text, /K = param\(2, unit='V', label='Ganho', min=1, max=5\)/);
+  assert.deepEqual(componentInfo(text).title, {'pt-BR': 'Elevador'});
+  assert.throws(() => componentFromModel({...m, submodels: {vazio: {name: 'vazio', diagram: null, netlist: {components: []}}}}, 'vazio', {name: 'vazio'}), (e) => e.kind === 'noPorts');
+  assert.throws(() => componentFromModel(m, 'nada', {name: 'nada'}), (e) => e.kind === 'missing');
+});
+
+test('o próprio modelo aberto vira componente quando tem portas, sem os ajustes da simulação nem o script final', () => {
+  const doc = createEvlmDocument(`evlm 1\nmodel filtro\n${PORTS}netlist\nX1 = celula(p=p, n=n)\nend\nsimulation = transient(tStop=1e-3, dt=1e-5)\n\`\`\`evls post\ny = 1;\n\`\`\`\n${cell(10)}end\n`);
+  const text = componentFromModel(doc.view.model, null, {name: 'filtro', view: doc.view});
+  assert.doesNotMatch(text, /simulation|post/);
+  assert.deepEqual(Object.keys(read(text).submodels).sort(), ['celula', 'filtro']);
+  const plain = createEvlmDocument(MAIN('R = resistor(p=b, n=gnd, R=1)'));
+  assert.throws(() => componentFromModel(plain.view.model, null, {name: 'x'}), (e) => e.kind === 'noPorts');
+});
+
+test('o que a cópia mudaria de sentido é recusado, na ida e na volta', () => {
+  const structural = `model bank\nparameters\nN = param(2, structural=true)\nend\n${PORTS}netlist\nfor k = 1:N\nR(k) = resistor(p=p, n=n, R=1)\nend\nend\nend`;
+  assert.equal(readComponent(structural).problems[0].kind, 'structural');
+  const replaceable = `model a\nparameters\nL = param(component('resistor', R=1))\nend\n${PORTS}netlist\nX = L(p=p, n=n)\nend\nend`;
+  assert.equal(readComponent(replaceable).problems[0].kind, 'replaceable');
+  const doc = createEvlmDocument(MAIN('X = bank(p=b, n=gnd)', `${structural}\n`));
+  assert.throws(() => componentFromModel(doc.view.model, 'bank', {name: 'bank', view: doc.view}), (e) => e.kind === 'structural');
+  assert.equal(readComponent('model a\nnetlist\nC = constant(y=x, value=1)\nG1 = gain(u=x, y=z, K=2)\nend\nend').problems.at(-1).kind, 'noPorts');
+  const unknown = readComponent(`model a\n${PORTS}netlist\nQ = bloco_do_futuro(p=p, n=n)\nend\nend`);
+  assert.ok(!unknown.ok && unknown.problems[0].line === 7, JSON.stringify(unknown.problems));
+});
+
+test('da biblioteca para o circuito: reaproveita o igual, separa versões e guarda a procedência', () => {
+  const v1 = read(comp('buck', 10).trimEnd()), v2 = read(comp('buck', 20).trimEnd()), from = {library: 'user.x', version: '1.0.0', component: 'buck', sha256: v1.sha256};
+  const one = placeComponent({}, v1, from);
+  assert.deepEqual([one.key, one.added], ['buck', ['celula', 'buck']]);
+  assert.deepEqual(one.submodels.buck.provenance, from);
+  const again = placeComponent(one.submodels, v1, from);
+  assert.deepEqual([again.key, again.added], ['buck', []], 'o mesmo conteúdo não duplica');
+  const both = placeComponent(one.submodels, v2);
+  assert.deepEqual([both.key, both.added], ['buck_2', ['celula_2', 'buck_2']]);
+  assert.equal(both.submodels.buck_2.diagram.components.find((c) => c.id === 'X1').type, 'sub.celula_2');
+  assert.deepEqual(both.submodels.buck, one.submodels.buck, 'a primeira cópia não muda');
+  const edited = structuredClone(one.submodels); edited.celula.diagram.components.find((c) => c.id === 'R1').params.R = '99';
+  assert.equal(placeComponent(edited, v1).key, 'buck_2', 'uma cópia modificada é preservada e a original entra ao lado');
+  const shared = placeComponent(one.submodels, read(comp('boost', 10).trimEnd()));
+  assert.deepEqual(shared.added, ['boost'], 'a peça igual é a mesma');
+});
+
+test('circuito com v1 e v2 da biblioteca: gravado no texto aberto, reaberto sem a biblioteca e simulado', async () => {
+  const text = MAIN('X = resistor(p=b, n=c, R=50)\nY = resistor(p=c, n=gnd, R=50)', '% comentário do autor\n'), doc = createEvlmDocument(text), m = structuredClone(doc.view.model);
+  const a = placeComponent(m.submodels, read(comp('buck', 10).trimEnd()), {library: 'user.x', title: "Do 'x'", version: '1.0.0', component: 'buck', sha256: 'a'.repeat(64), authors: 'Joana', license: 'CC-BY-4.0'});
+  const b = placeComponent(a.submodels, read(comp('buck', 40).trimEnd()));
+  m.submodels = b.submodels;
+  // os dois resistores dão lugar aos componentes, no mesmo ponto do diagrama e com os fios refeitos pelos pinos
+  const net = {...structuredClone(m), diagram: null, layout: undefined, wiring: undefined};
+  const nl = createEvlmDocument(text).view.ir.models.t.components;
+  net.netlist = {components: nl.map((c) => ({id: c.name, type: c.name === 'X' ? subTypeName(a.key) : c.name === 'Y' ? subTypeName(b.key) : c.type, params: c.name === 'V1' ? {V: '10'} : {}, ports: Object.fromEntries(Object.entries(c.pins).map(([p, x]) => [p, x.net]))}))};
+  const printed = printEvlmModel(net).text;
+  near(await current(printed), 0.2, 'modelo novo');
+  const back = createEvlmDocument(printed).view.model;
+  assert.deepEqual(back.submodels.buck.provenance, m.submodels.buck.provenance, 'a procedência sobrevive ao arquivo');
+  assert.equal(placeComponent(back.submodels, read(comp('buck', 10).trimEnd())).added.length, 0, 'reaberto, o circuito reconhece a cópia');
+  // num texto escrito pelo usuário, os submodelos novos entram no fim e o resto fica como estava
+  applyDiagram(doc, m, doc.viewRevision);
+  assert.match(doc.text, /% comentário do autor/);
+  assert.match(doc.text, /provenance = source\(library='user\.x', title='Do ''x''', version='1\.0\.0'/);
+  near(await current(doc.text.replace('X = resistor(p=b, n=c, R=50)', 'X = buck(p=b, n=c)').replace('Y = resistor(p=c, n=gnd, R=50)', 'Y = buck_2(p=c, n=gnd)')), 0.2, 'texto do usuário');
+  assert.doesNotThrow(() => createFastSimRegistry(back.submodels));
+});
+
+test('os textos da interface existem nos três idiomas, com os mesmos campos', () => {
+  const all = JSON.parse(readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8')), fields = (t) => [...t.matchAll(/\{(\w+)\}/g)].map((x) => x[1]).sort();
+  const own = Object.keys(all['pt-BR']).filter((k) => k.startsWith('lib.'));
+  assert.ok(own.length > 80);
+  for (const k of own) for (const l of ['en', 'es']) assert.deepEqual(fields(all[l][k] ?? ''), fields(all['pt-BR'][k]), `${l} ${k}`);
+  const used = ['../assets/js/ui/component-library-panel.js', '../experiments/fast-sim/app.js', '../experiments/fast-sim/submodel-panel.js'].flatMap((f) => [...readFileSync(new URL(f, import.meta.url), 'utf8').matchAll(/'(lib\.[A-Za-z.]*[A-Za-z])'/g)].map((x) => x[1]));
+  for (const k of used) assert.ok(all.en[k], k);
+  const kinds = [...readFileSync(new URL('../assets/js/component-library/format.js', import.meta.url), 'utf8').matchAll(/fail\('(\w+)'/g)].map((x) => x[1]);
+  for (const k of kinds) assert.ok(all.en[`lib.err.${k}`], k);
+});

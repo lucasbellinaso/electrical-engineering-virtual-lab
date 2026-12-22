@@ -55,7 +55,7 @@ function addDrawing(m, out, sources, { idOf, portKinds }) {
         const params = regionParamDefaults(x.mode);   // o que o texto omite segue o modo
         // bases: os pinos `Comp.pino` (anchor, bases, base_decisions) voltam do nome no texto ao id do editor
         const pinId = (t) => String(t).replace(/^([^.=\s]+)\./, (m, c) => `${idOf(c)}.`);
-        for (const [k, v] of Object.entries(x)) if (k in SEP_REGION_PARAMS && k !== 'members') params[k] = k === 'anchor' ? pinId(v) : (k === 'bases' || k === 'base_decisions') ? JSON.stringify((Array.isArray(v) ? v : [v]).map(pinId)) : v;
+        for (const [k, v] of Object.entries(x)) if (k in SEP_REGION_PARAMS && k !== 'members') params[k] = k === 'anchor' ? pinId(v) : (k === 'bases' || k === 'base_decisions' || k === 'conversions') ? JSON.stringify((Array.isArray(v) ? v : [v]).map(pinId)) : v;
         if (x.members !== undefined) params.members = JSON.stringify((Array.isArray(x.members) ? x.members : [x.members]).map((n) => idOf(String(n))));
         return { id: x.name, type: SEP_REGION_TYPE, domainId: 'fastsim', position: { x: x.x ?? 0, y: x.y ?? 0 }, rotation: 0, mirror: false, params };
       }

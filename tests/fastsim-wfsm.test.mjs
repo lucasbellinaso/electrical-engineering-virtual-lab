@@ -126,7 +126,10 @@ test('Máquina síncrona: um item na paleta com duas excitações (ímãs perman
   const t = fastsimDomain.types;
   assert.equal(t.pmsm.variants.param, 'excitation');
   assert.deepEqual(t.pmsm.variants.options.map((o) => o.type), ['pmsm', 'wfsm']);
-  assert.deepEqual(t.wfsm.ports.slice(0, 5).map((p) => p.id), t.pmsm.ports.map((p) => p.id), 'a conversão preserva os fios pelo índice do pino');
-  assert.deepEqual(t.wfsm.ports.slice(5).map((p) => p.id), ['f', 'fn']);
+  const portsOf = (type, params = {}) => (typeof t[type].ports === 'function' ? t[type].ports(params) : t[type].ports).map((p) => p.id);   // com perfil unifilar (C3) a lista depende de `view`
+  for (const params of [{}, {view: 'uni'}]) {
+    assert.deepEqual(portsOf('wfsm', params).slice(0, portsOf('pmsm', params).length), portsOf('pmsm', params), 'a conversão preserva os fios pelo índice do pino');
+    assert.deepEqual(portsOf('wfsm', params).slice(portsOf('pmsm', params).length), ['f', 'fn']);
+  }
   assert.equal(getSpec('pmsm').cat, 'machines'); assert.equal(getSpec('wfsm').cat, 'variant');   // wfsm is chosen in the properties, not listed in the palette
 });

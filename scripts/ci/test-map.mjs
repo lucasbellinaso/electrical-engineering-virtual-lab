@@ -32,8 +32,8 @@ export const NO_TESTS = Object.freeze([/\.md$/i, /^assets\/css\/[^/]+\.css$/, /^
 export const MODULES = Object.freeze({
   evlm: {paths: ['assets/js/evlm/', 'docs/evlm/', 'experiments/evlm-demo/'], tests: /^evlm-/},
   fastsim: {
-    paths: ['assets/js/fastsim/', 'experiments/fast-sim/', 'assets/js/editor/domains/fastsim'],
-    tests: /^(?:fastsim-|component-help\.|evlm-catalog\.)/, browser: ['canvas'],
+    paths: ['assets/js/fastsim/', 'assets/js/component-library/', 'experiments/fast-sim/', 'assets/js/editor/domains/fastsim'],
+    tests: /^(?:fastsim-|component-library\.|component-help\.|evlm-catalog\.)/, browser: ['canvas'],
   },
   scripts: {
     paths: ['assets/js/script/', 'experiments/scripts/', 'experiments/script-studio/', 'experiments/script-studio-poc/',
@@ -60,7 +60,7 @@ export const MODULES = Object.freeze({
 export const BROWSER = Object.freeze({
   canvas: {
     pages: ['experiments/circuit-editor/index.html', 'experiments/fast-sim/index.html'],
-    scripts: ['scripts/check-circuit-editor-browser.mjs', 'scripts/check-canvas-parity-browser.mjs', 'scripts/check-conductor-marks-browser.mjs', 'scripts/check-guided-tour-browser.mjs', 'scripts/check-fastsim-tour-browser.mjs'],
+    scripts: ['scripts/check-circuit-editor-browser.mjs', 'scripts/check-canvas-parity-browser.mjs', 'scripts/check-conductor-marks-browser.mjs', 'scripts/check-guided-tour-browser.mjs', 'scripts/check-fastsim-tour-browser.mjs', 'scripts/check-fastsim-libraries-browser.mjs'],
     paths: ['assets/css/'],
   },
   scripts: {

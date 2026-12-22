@@ -532,12 +532,12 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-comp[data-region].eev-active .eev-region-frame{stroke-width:2.5;opacity:1;stroke-dasharray:none}
 /* Símbolo unifilar (componente membro de uma Região SEP): só o corpo muda; os pinos e fios são os de sempre */
 .fs-uni-body{fill:var(--panel,#fff);stroke:var(--ink);stroke-width:1.6}
-.fs-uni-lead,.fs-uni-bus,.fs-uni-wave{stroke:var(--ink);stroke-width:1.6;fill:none}
-.fs-uni-tick{stroke:var(--ink);stroke-width:1.2;fill:none}
+.fs-uni-lead,.fs-uni-wave{stroke:var(--ink);stroke-width:1.6;fill:none}
 .fs-uni-shaft{stroke:var(--ink);stroke-width:3;fill:none;stroke-linecap:butt}
 .fs-uni-signal{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 2;fill:none;opacity:.8}
 .fs-uni-text{fill:var(--ink);stroke:none}
 .fs-cat .fs-sub{grid-column:1/-1;margin:6px 0 0;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#667)}
+.fs-base-label{font-size:10px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--panel,#fff);stroke-width:3px;stroke-linejoin:round}
 .fs-bases{margin-top:8px;border:1px solid var(--line,#ccd);border-radius:6px;padding:4px 8px;font-size:12px}
 .fs-bases>summary{cursor:pointer;font-weight:600}
 .fs-bases-title{margin:6px 0;font-size:13px}
@@ -551,3 +551,20 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .fs-bases-messages li[data-severity=error]{font-weight:600}
 .fs-sep-ctx{grid-column:1/-1;margin:0 0 2px;font-size:12px;color:var(--muted,#667)}
 .ce-pal.is-disabled,.ce-pal:disabled{opacity:.45;cursor:not-allowed}
+/* Bibliotecas de componentes (assets/js/ui/component-library-panel.js) */
+.fs-pal-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 8px}.fs-pal-tools>.ce-btn{width:100%;margin:0!important}
+.lib-dialog{overflow:auto}.lib-dialog h2{margin:0 0 8px;font-size:1.05rem}.lib-dialog h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
+.lib-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.lib-actions select{min-height:34px;max-width:100%;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit}
+.lib-top{margin:8px 0}.lib-foot{justify-content:flex-end;margin-top:12px}
+.lib-item{border:1px solid var(--line);border-radius:8px;padding:10px;margin:0 0 10px;display:flex;flex-direction:column;gap:8px}.lib-item p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.lib-file{border-color:var(--blue)}
+.lib-check{display:flex;align-items:center;gap:8px;min-height:32px}.lib-check[hidden],.lib-dialog .fs-field[hidden]{display:none}
+.lib-form{display:flex;flex-wrap:wrap;gap:6px}.lib-form input{flex:1 1 180px;min-width:0}
+.lib-form input,.lib-dialog .fs-field input,.lib-dialog .fs-field select{min-height:38px;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit;font-size:16px}
+.lib-dialog .fs-field textarea{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit;font:inherit;font-size:16px;resize:vertical}
+.lib-dialog .fs-field{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}
+.lib-components{list-style:none;margin:8px 0 0;padding:0}.lib-components li{border-top:1px solid var(--line);padding:8px 0;display:flex;flex-direction:column;gap:6px}
+.lib-components code{font-size:12px;color:var(--muted)}.lib-name{font-weight:600;overflow-wrap:anywhere}
+.lib-confirm{display:inline-flex;gap:6px}.lib-dialog .is-danger{color:#ba3535}[data-theme=dark] .lib-dialog .is-danger{color:#f0a0a0}
+.lib-dialog summary{cursor:pointer;min-height:32px;display:list-item;padding-top:6px}
+@media(max-width:900px){.lib-dialog .ce-btn,.lib-actions select,.lib-check,.lib-dialog summary{min-height:44px}}

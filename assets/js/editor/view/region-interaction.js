@@ -3,10 +3,13 @@
 import {EditorError} from '../document.js?v=1.1.183';
 import {SEP_REGION_TYPE, resizeRegion, resolveDropTarget, checkTransfer, validateRegionSet, assignMembers, regionOfComponent} from '../regions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
+import {applyTransfer} from '../transfer-apply.js?v=1.1.183';
 import {regionsOfState, componentFromRegion} from '../region-component.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
 
 const langOf = () => globalThis.document?.documentElement?.lang || 'pt-BR';
+/** Perfil de portas de uma região: representação `single` (unifilar) -> `uni`; qualquer outra, ou fora de região, `conv`. */
+export const viewForRegion = (region) => (region?.representation === 'single' ? 'uni' : 'conv');
 export const isRegion = (c) => c?.type === SEP_REGION_TYPE;
 
 export function createRegionTools(doc, stack) {
@@ -71,5 +74,13 @@ export function createRegionTools(doc, stack) {
       if (before && (before.members.length !== r.members.length || before.members.some((m, i) => m !== r.members[i]))) s.setParam(r.id, 'members', JSON.stringify(r.members));
     }
   }
-  return {regions, withMembers, assertNoNesting, assignOnInsert, applyResize, dropPlan, applyDrop};
+  /**
+   * Transferência atômica de um `dropPlan` `transfer`: associação à região, `view` dos componentes com perfil alternativo, fios e adaptadores num ÚNICO passo de desfazer.
+   * O perfil de destino é o da região (`viewForRegion`); fora de região, convencional. `registry`: o do documento.
+   */
+  function applyDropWithProfile(registry, plan, {choices = {}} = {}) {
+    const to = plan.to ? regions().find((r) => r.id === plan.to) : null;
+    return applyTransfer({doc, stack, registry}, plan.ids, viewForRegion(to), {choices, extra: (s) => applyDrop(s, plan)});
+  }
+  return {regions, withMembers, assertNoNesting, assignOnInsert, applyResize, dropPlan, applyDrop, applyDropWithProfile};
 }

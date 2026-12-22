@@ -1,0 +1,133 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "capacitor3ph",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Three-phase R, L, C bank",
+  "summary": "Three identical elements, one per phase: capacitor bank, reactor or resistor. In shunt (wye with isolated neutral, grounded wye or delta) or in series with the line. Pins a, b, c (and n in grounded wye; a2, b2, c2 in series), or the grouped ports P, Q and N in the unifilar profile.",
+  "selector": {
+    "kind": "family",
+    "key": "phases",
+    "note": "Palette variant of the capacitor, inductor and resistor; the role, the connection and the data entry are parameters."
+  },
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a (A conductor of the grouped port P).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c.",
+      "example": "c=c"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Neutral of the grounded wye (Yg); connect it to ground or to the system neutral. Not present in Y (isolated neutral) or delta.",
+      "example": "n=n"
+    },
+    {
+      "id": "a2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a, load side of a series bank.",
+      "example": "a2=a2"
+    },
+    {
+      "id": "b2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b, load side of a series bank.",
+      "example": "b2=b2"
+    },
+    {
+      "id": "c2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c, load side of a series bank.",
+      "example": "c2=c2"
+    }
+  ],
+  "variations": {
+    "capacitor": {
+      "type": "capacitor3ph",
+      "label": "Capacitor bank",
+      "summary": "Three equal capacitors. Value per element (C) or from the rated reactive power Qn, line voltage Vn and frequency fnom.",
+      "params": {
+        "C": "Capacitance of ONE element (F), when input is element.",
+        "Qn": "Rated three-phase reactive power (var) at Vn and fnom. With rser, C accounts for the series resistance so that Qn holds at the terminals.",
+        "Vn": "Rated line-to-line RMS voltage (V).",
+        "fnom": "Rated frequency (Hz): nameplate data, not a restriction of the simulation.",
+        "v0": "Initial voltage of each capacitor (V).",
+        "rser": "Series resistance of each element (Ω). Regularizes a delta of capacitors, which is otherwise a loop of capacitors."
+      },
+      "notes": [
+        "Δ of capacitors is a loop of capacitors: use rser for the DC solution. An isolated wye with only capacitors needs a path to ground elsewhere in the network."
+      ]
+    },
+    "inductor": {
+      "type": "inductor3ph",
+      "label": "Reactor",
+      "summary": "Three equal reactors. Value per element (L) or from the rated reactive power Qn absorbed.",
+      "params": {
+        "L": "Inductance of ONE element (H), when input is element.",
+        "Qn": "Rated three-phase reactive power (var) at Vn and fnom. With rser, C accounts for the series resistance so that Qn holds at the terminals.",
+        "Vn": "Rated line-to-line RMS voltage (V).",
+        "fnom": "Rated frequency (Hz): nameplate data, not a restriction of the simulation.",
+        "i0": "Initial current of each reactor (A).",
+        "rser": "Series resistance of each element (Ω). Regularizes a delta of capacitors, which is otherwise a loop of capacitors.",
+        "rpar": "Parallel resistance of each reactor (Ω); 0 = none."
+      },
+      "notes": []
+    },
+    "resistor": {
+      "type": "resistor3ph",
+      "label": "Resistor bank",
+      "summary": "Three equal resistors. Value per element (R) or from the rated active power Pn.",
+      "params": {
+        "R": "Resistance of ONE element (Ω), when input is element.",
+        "Pn": "Rated three-phase active power (W) at Vn.",
+        "Vn": "Rated line-to-line RMS voltage (V)."
+      },
+      "notes": []
+    }
+  },
+  "common": {
+    "params": {
+      "role": "shunt (between phases and neutral or between phases) or series (each phase from a to a2, b to b2, c to c2).",
+      "connection": "Shunt only: Y (neutral isolated), Yg (neutral on pin n) or D (delta, each element between two phases). Y and Yg have the same value per element; D has C/3, 3L and 3R for the same power.",
+      "input": "Shunt only: element (the value of one element) or power (rated power, line voltage and frequency; the value per element is derived)."
+    },
+    "notes": [
+      "Equations and examples: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 9 (13.8 kV, 60 Hz, 1.2 Mvar: C_Y = 16.714 µF, C_Δ = 5.571 µF, L_Y = 0.4210 H, R_Y = 158.70 Ω)."
+    ]
+  },
+  "seeAlso": [
+    "capacitor",
+    "inductor",
+    "resistor",
+    "transformer3ph"
+  ],
+  "todo": []
+}

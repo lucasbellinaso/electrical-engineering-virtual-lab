@@ -30,6 +30,7 @@
 import { component as catalogComponent, componentTypes, closest, portsOf as catalogPorts } from './catalog.js';
 import { parseEvlm } from './parser.js';
 import { sha256Text } from './sha256.js';
+import { canonicalSet, defaultConductors } from './conductors.js';
 import { FILE_LIMITS, dirOf, joinPath, splitFileRef } from './files.js';
 export { collectFiles, joinPath, dirOf } from './files.js';
 
@@ -321,12 +322,13 @@ function modelSignatures(model, env, evaluate) {
     const sz = kw('size'), v = sz ? evaluate(sz, env) : 1, size = finite(v) ? v : null;
     const type = wordOf(kw('type')), representation = kind === 'ph' ? wordOf(kw('representation')) ?? 'positive' : undefined;
     const conditional = !!kw('when');
-    return { name: st.name, kind, size, ...(type ? { type } : {}), ...(representation ? { representation } : {}), optional: kind === 'out' || kind === 'enable' || conditional, conditional };
+    const cw = kw('conductors'), cs = cw?.type === 'string' ? canonicalSet(cw.value) : null, conductors = kind === 'e' ? (cs?.ok ? cs.set : cw ? undefined : size !== null ? defaultConductors(size) ?? undefined : undefined) : undefined;
+    return { name: st.name, kind, size, ...(conductors ? { conductors } : {}), ...(type ? { type } : {}), ...(representation ? { representation } : {}), optional: kind === 'out' || kind === 'enable' || conditional, conditional };
   });
 }
 /** Uma porta como se escreve no .evlm (`electrical(size=3)`, `input(type=bool)`), para as mensagens nos três idiomas. */
 const describe = (x) => {
-  const args = [...(x.size !== 1 && x.size !== null ? [`size=${x.size}`] : []), ...(x.type ? [`type=${x.type}`] : []),
+  const args = [...(x.size !== 1 && x.size !== null ? [`size=${x.size}`] : []), ...(x.conductors && x.conductors !== defaultConductors(x.size) ? [`conductors='${x.conductors}'`] : []), ...(x.type ? [`type=${x.type}`] : []),
     ...(x.representation && x.representation !== 'positive' ? [`representation=${x.representation}`] : [])];
   return `${CALLEE[x.kind] ?? x.kind}(${args.join(', ')})`;
 };
@@ -366,7 +368,7 @@ function checkContract(d, target, iface, name, at, add, ctx, overrides) {
     if (!got) { if (!want.conditional) missing.push(to === want.name ? want.name : `${want.name} → ${to}`); continue; }
     reached.add(to);
     const differ = want.kind !== got.kind || (want.size !== null && got.size !== null && want.size !== got.size)
-      || (want.type && got.type && want.type !== got.type) || (want.representation && got.representation && want.representation !== got.representation);
+      || (want.conductors && got.conductors && want.conductors !== got.conductors) || (want.type && got.type && want.type !== got.type) || (want.representation && got.representation && want.representation !== got.representation);
     if (differ) wrong.push(`${want.name}${to === want.name ? '' : ` → ${to}`}: ${describe(want)} / ${describe(got)}`);
   }
   const extra = sigs.filter((x) => !reached.has(x.name) && !x.optional).map((x) => x.name);

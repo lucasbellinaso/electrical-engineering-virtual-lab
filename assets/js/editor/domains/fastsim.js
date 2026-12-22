@@ -10,6 +10,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {canonicalSet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
+import {neutralCarry} from '../port-profile.js?v=1.1.183';
 import {evalConstant} from '../../fastsim/sample-rate.js';
 import {cplAc1Inputs, cplAc3Inputs} from '../../fastsim/cpl-ac.js';
 import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
@@ -167,6 +168,40 @@ const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[typ
 def('resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
 def('inductor', {measureOptions: INDUCTOR_MEASURES, prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H'], check: passiveCheck('rser', 'rpar')});
 def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F'], check: passiveCheck('rser')});
+
+const VIEW = {view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}};
+// ---- three-phase R/L/C bank (Etapa C4, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 9): three identical elements; `role` shunt (connection Y / Yg / D) or series. Conventional profile:
+// pins a b c (+ n when grounded wye) and, in series, a2 b2 c2; `view` = 'uni': grouped port `P` (and `Q`), neutral `N` (Yg). The value is the ONE element (`input` = element) or comes from the
+// nominal power, line voltage and frequency (`input` = power, shunt only; shunt-equivalents.js). Compiled by shuntBank (model.js) into three single-phase elements.
+const bank3Layout = (p) => {
+  const series = String(p.role) === 'series', yg = !series && p.connection === 'Yg', uni = p.view === 'uni', g = (id, x) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y: 50}});
+  if (uni) return {W: 60, H: 100, ports: [g('P', 0), ...(series ? [g('Q', 60)] : yg ? [port('e', 'N', 30, 100)] : [])]};
+  const left = ['a', 'b', 'c'].map((id, k) => port('e', id, 0, 20 + 30 * k));
+  return {W: 60, H: 100, ports: [...left, ...(series ? ['a2', 'b2', 'c2'].map((id, k) => port('e', id, 60, 20 + 30 * k)) : yg ? [port('e', 'n', 30, 100)] : [])]};
+};
+const bank3Params = (valueParams, powerParams) => ({
+  role: {type: 'enum', options: ['shunt', 'series'], default: 'shunt', since: true},
+  connection: {type: 'enum', options: ['Y', 'Yg', 'D'], default: 'Y', since: true, when: {role: ['shunt']}},
+  input: {type: 'enum', options: ['element', 'power'], default: 'element', since: true, when: {role: ['shunt']}},
+  ...Object.fromEntries(Object.entries(valueParams.element).map(([k, v]) => [k, {...v, since: true, when: {input: ['element']}}])),
+  ...Object.fromEntries(Object.entries(powerParams).map(([k, v]) => [k, {...v, since: true, when: {role: ['shunt'], input: ['power']}}])),
+  ...valueParams.other, ...VIEW,
+});
+for (const [type, prefix, val, element, power, other] of [
+  ['capacitor3ph', 'C', ['C', 'F'], {C: num('1e-6', 'F')}, {Qn: num('1e6', 'var'), Vn: num('13800', 'V'), fnom: num('60', 'Hz')}, {v0: num('0', 'V'), rser: num('0', 'Ω')}],
+  ['inductor3ph', 'L', ['L', 'H'], {L: num('1e-3', 'H')}, {Qn: num('1e6', 'var'), Vn: num('13800', 'V'), fnom: num('60', 'Hz')}, {i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω')}],
+  ['resistor3ph', 'R', ['R', 'Ω'], {R: num('1', 'Ω')}, {Pn: num('1e6', 'W'), Vn: num('13800', 'V')}, {}],
+]) def(type, {prefix, cat: 'variant', W: 60, H: 100, ports: bank3Layout({}).ports, layout: bank3Layout, portCarry: (b, a) => neutralCarry(type, b, a), params: bank3Params({element, other}, power), val,
+  ...(type === 'capacitor3ph' ? {check: passiveCheck('rser')} : type === 'inductor3ph' ? {check: passiveCheck('rser', 'rpar')} : {})});
+// Three-phase Thévenin equivalent network (Etapa C5, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7): a source of line voltage `Vn` behind Z1 = Vn²/Scc (X/R = `xr`) per phase;
+// `z0z1` = |Z0|/|Z1| ≥ 1 (and `xr0`, negative = `xr`) puts the zero-sequence difference in a neutral impedance Zn = (Z0 − Z1)/3 between the source neutral and pin `n` (the reference/ground).
+// Conventional pins a b c n; `view` = 'uni': grouped port `S` and the electrical pin `Sn`. Compiled by gridBank (model.js); numbers come from grid-equivalent.js.
+const gridLayout = (p) => (p.view === 'uni'
+  ? {W: 60, H: 80, ports: [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 60, y: 30}}, port('e', 'Sn', 30, 80)]}
+  : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 60, 15 + 25 * k)), port('e', 'n', 30, 80)]});
+def('equivalent_grid', {prefix: 'EQ', cat: 'variant', W: 60, H: 80, ports: gridLayout({}).ports, layout: gridLayout, portCarry: (b, a) => neutralCarry('equivalent_grid', b, a), val: ['Scc', 'VA'],
+  params: {Vn: num('13800', 'V'), Scc: num('250e6', 'VA'), xr: num('8', ''), f: num('60', 'Hz'), phase: num('0', '°'), z0z1: {...num('1', ''), since: true}, xr0: {...num('-1', ''), since: true}, ...VIEW}});
+
 // ---- controlled sources: the shared drawing of EEVL Spice and FastSim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
 // model.js toNetlist connects to `u`). The engine always sees the canonical `vcontrolled` / `icontrolled` with `u`; style and signal are presentation.
@@ -278,15 +313,26 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
   const threePins = [port('e', 'A', 0, 40), port('e', 'N', 50, 130), port('e', 'a', 130, 20), port('e', 'n', 90, 0), port('e', 'B', 0, 70), port('e', 'C', 0, 100), port('e', 'b', 130, 40), port('e', 'c', 130, 60),
     port('e', 't1', 130, 80), port('e', 't2', 130, 100), port('e', 't3', 130, 120), port('e', 'tn', 90, 130)];
   // a delta side has no neutral: its pin (N / n / tn) is not there (a wire on it is removed when the connection changes, as with the other pins that depend on parameters)
+  // `view` = 'uni' (Etapa U4, port-profile.js): one grouped port per three-phase side (H, X, T: `b.e#ABC`) and a plain electrical pin for each star neutral (Hn, Xn, Tn); the
+  // compiler flattens each group into the physical pins above, so the netlist is the conventional one.
+  const uniPins = (three) => {
+    const g = (id, x, y) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y}});
+    return three ? [g('H', 0, 65), g('X', 130, 35), g('T', 130, 95), port('e', 'Hn', 40, 130), port('e', 'Xn', 90, 0), port('e', 'Tn', 90, 130)]
+      : [g('H', 0, 50), g('X', 120, 50), port('e', 'Hn', 40, 100), port('e', 'Xn', 80, 100)];
+  };
   const layout3 = (p) => {
+    if (p.view === 'uni') {
+      const three = String(p.windings) === '3', pins = uniPins(three), noNeutral = (q) => (q.id === 'Hn' && p.conn1 === 'D') || (q.id === 'Xn' && p.conn2 === 'D') || (q.id === 'Tn' && p.conn3 === 'D');
+      return {W: three ? 130 : 120, H: three ? 130 : 100, ports: pins.filter((q) => !noNeutral(q))};
+    }
     const three = String(p.windings) === '3', circles = three || p.symbolStyle === 'circles';
     const noNeutral = (q) => (q.id === 'N' && p.conn1 === 'D') || (q.id === 'n' && p.conn2 === 'D') || (q.id === 'tn' && p.conn3 === 'D');
     return {W: three ? 130 : circles ? 120 : 80, H: three ? 130 : circles ? 100 : 160, ports: (three ? threePins : circles ? circlePins : legsPins).filter((q) => !noNeutral(q))};
   };
-  def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
+  def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, portCarry: (b, a) => neutralCarry('transformer3ph', b, a), W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
     ports: legsPins,
     params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: W3},
-      symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
+      view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}, clock: {type: 'enum', options: ['auto', ...Array.from({length: 12}, (_, i) => String(i))], default: 'auto', since: true, when: {windings: ['2']}}, tap: {...num('1'), since: true}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
       lm: {...num('0.1', 'H'), when}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
       ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}, check: equivalentPassiveCheck});
 }
@@ -299,8 +345,11 @@ def('idc', {prefix: 'IS', cat: 'electrical', ports: E2(), params: {I: num('1', '
 def('isine', {prefix: 'ISA', variants: AC_I, cat: 'electrical', ports: E2(), params: sineParams('Ipk', '1', 'A'), val: ['Ipk', 'A']});
 /** Three independent sources drawn side by side (phases 0, -120 and +120 degrees), not connected to each other: each has its two pins. */
 const THREE = () => ['a', 'b', 'c'].flatMap((p, k) => [port('e', p, 0, 10 + 40 * k), port('e', p + 'n', 60, 10 + 40 * k)]);
-def('vsine3p', {prefix: 'VS', variants: AC_V, cat: 'variant', W: 60, H: 100, ports: THREE(), params: sineParams('Vpk', '311', 'V'), val: ['Vpk', 'V']});
-def('isine3p', {prefix: 'ISA', variants: AC_I, cat: 'variant', W: 60, H: 100, ports: THREE(), params: sineParams('Ipk', '1', 'A'), val: ['Ipk', 'A']});
+// `view` = 'uni' (Etapa C3, port-profile.js): one grouped port `S` (b.e#ABC) and the common neutral `Sn` replace the six pins; the compiler ties an, bn and cn to Sn.
+const UNI3 = () => [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 60, y: 30}}, port('e', 'Sn', 60, 70)];
+const layout3p = (p) => ({W: 60, H: 100, ports: p.view === 'uni' ? UNI3() : THREE()});
+def('vsine3p', {prefix: 'VS', variants: AC_V, cat: 'variant', W: 60, H: 100, ports: THREE(), layout: layout3p, portCarry: (b, a) => neutralCarry('vsine3p', b, a), params: {...sineParams('Vpk', '311', 'V'), ...VIEW}, val: ['Vpk', 'V']});
+def('isine3p', {prefix: 'ISA', variants: AC_I, cat: 'variant', W: 60, H: 100, ports: THREE(), layout: layout3p, portCarry: (b, a) => neutralCarry('isine3p', b, a), params: {...sineParams('Ipk', '1', 'A'), ...VIEW}, val: ['Ipk', 'A']});
 /** AC sources with external control: signal inputs for the amplitude, the frequency (Hz) and the phase (degrees; common to the three phases). A pin
  *  left open takes the value of the property. */
 const control = (y) => [port('in', 'amp', 10, y), port('in', 'f', 30, y), port('in', 'ph', 50, y)];
@@ -405,8 +454,12 @@ def('mosfet', {prefix: 'MQ', cat: 'electrical', W: 60, H: 60, layout: thermalLay
     ...atTwoTemperatures([['Ron', '18e-3', 'Ω'], ['Vf', '0.7', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '150e-6', 'J'], ['Eoff', '90e-6', 'J'], ['Err', '30e-6', 'J']]), ...THERMAL_FB}});
 def('thyristor', {prefix: 'TH', cat: 'electrical', ports: [...E2('a', 'k'), port('in', 'g', 50, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A'), initialState: {type: 'enum', options: ['off', 'on'], default: 'off', since: true}}});
 // ---- machines ----
-def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)],
-  params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
+// `view` = 'uni' (Etapa C3, port-profile.js): the three stator terminals become one grouped port `S` (b.e#ABC) at the middle one; shaft, theta and field stay where they are.
+const UNI_S = () => ({id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 0, y: 30}});
+const machineLayout = (conv) => (p) => ({W: 60, H: 60, ports: p.view === 'uni' ? conv.map((q) => (q.id === 'a' ? UNI_S() : q)).filter((q) => q.id !== 'b' && q.id !== 'c') : conv});
+const IM_PORTS = [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)];
+def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: IM_PORTS, layout: machineLayout(IM_PORTS),
+  params: {...VIEW, Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
 def('dc_machine', {prefix: 'MD', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 50), port('m', 'shaft', 60, 30)],
   params: {Ra: num('0.5', 'Ω'), La: num('5e-3', 'H'), k: num('0.5', 'V·s/rad'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
 // ---- photovoltaic generator (docs/FAST-SIM.md): the module datasheet of the photovoltaic app (docs/PHOTOVOLTAIC.md), one of its two models, an array of Ns x Np modules.
@@ -445,9 +498,12 @@ function cplDcLayout(p) {
 const on = (v) => v === true || v === 'true';
 function cplAc3Layout(p) {
   const ins = cplAc3Inputs(p), H = Math.max(140, 60 + 30 * ins.length);
-  return {W: 80, H, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k)), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
+  // `view` = 'uni' (Etapa C3, port-profile.js): the three terminals become the grouped port `S` (b.e#ABC) at the middle one; the signal inputs stay.
+  const terminals = p.view === 'uni' ? [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 80, y: 70}}] : ['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k));
+  return {W: 80, H, ports: [...terminals, ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
 }
 const CPL_AC3_PARAMS = {
+  ...VIEW,
   pqmode: {type: 'enum', options: ['pq', 'pf', 'ponly', 'qonly'], default: 'pq', since: true},
   pdir: {type: 'enum', options: ['load', 'gen'], default: 'load', since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
   qdir: {type: 'enum', options: ['ind', 'cap'], default: 'ind', since: true, when: {pqmode: ['pq', 'pf', 'qonly']}},
@@ -499,13 +555,15 @@ const CPL_AC1_PARAMS = {
   const c0 = coreLayout(defaults);
   def('cpl_ac1_core', {prefix: 'CPC', cat: 'variant', layout: coreLayout, W: c0.W, H: c0.H, ports: c0.ports, params: {...CPL_AC1_PARAMS, Slim: {...num('0', 'VA'), since: true}}});   // internal (expansion of cpl_ac1)
 }
-def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
-  params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
+const PM_PORTS = [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)];
+def('pmsm', {prefix: 'MP', variants: SYNC, cat: 'machines', W: 60, H: 60, ports: PM_PORTS, layout: machineLayout(PM_PORTS),
+  params: {...VIEW, Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
     Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss
 // External field: the same stator, plus a field winding (f, fn) with resistance Rf, inductance Lf and mutual inductance Maf (peak, per stator phase) with the d axis.
 // `lambda` (optional, 0 = none) adds permanent magnets to the field flux. First five ports as `pmsm` (the converter keeps wires by port index).
-def('wfsm', {prefix: 'MP', variants: SYNC, cat: 'variant', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60), port('e', 'f', 20, 0), port('e', 'fn', 40, 0)],
-  params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), Maf: num('0.08', 'H'), Rf: num('20', 'Ω'), Lf: num('3', 'H'), p: intTxt('2', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
+const WF_PORTS = [...PM_PORTS, port('e', 'f', 20, 0), port('e', 'fn', 40, 0)];
+def('wfsm', {prefix: 'MP', variants: SYNC, cat: 'variant', W: 60, H: 60, ports: WF_PORTS, layout: machineLayout(WF_PORTS),
+  params: {...VIEW, Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), Maf: num('0.08', 'H'), Rf: num('20', 'Ω'), Lf: num('3', 'H'), p: intTxt('2', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
     lambda: {...num('0', 'Wb'), since: true}, Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // lambda = 0: no magnets; Ld/Lq = 0: use Ls; Rc = 0: no iron loss
 // ---- mechanical (rotational) ----
 def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});
