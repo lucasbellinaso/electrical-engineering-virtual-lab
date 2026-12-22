@@ -17,6 +17,8 @@ import { zipCurrent } from './three-phase-flow.js';
 const zero = () => c.make(), EPS = 2 ** -52;
 /** Above this voltage (pu) the linear solution is that of a singular network. */
 const RUNAWAY = 1e3;
+/** Common voltage (pu) of an ungrounded group above which its artificial reference carries a real current. */
+const UNBALANCE = 1e-5;
 
 /** Groups of nodes without a galvanic path to the reference: their common voltage is undefined. */
 function floatingGroups(nodes, elements, loads) {
@@ -43,15 +45,16 @@ function assemble({ Sbase, nodes, fixed = new Map(), elements, loads = [] }, tri
   });
   // An ungrounded group gets one reference: the mean of a set of nodes held at zero. The law of currents makes its current exactly zero, so no result changes.
   const held = (id) => fixed.has(id);
-  const floating = new Set();
+  const floating = new Set(), references = [];
   for (const group of floatingGroups(nodes, elements, loads)) {
     if (group.some(held)) continue;
     for (const id of group) floating.add(id);
     const trio = trios.find((t) => t.every((x) => group.includes(x))) ?? [group[0]], g = c.make(1 / trio.length);
+    references.push(trio.map(at));
     for (const a of trio) for (const b of trio) Y[at(a)][at(b)] = c.add(Y[at(a)][at(b)], g);
   }
   const free = nodes.map((_, i) => i).filter((i) => !held(nodes[i].id)), pos = new Array(n).fill(-1); free.forEach((i, k) => { pos[i] = k; });
-  return { at, held, Vn, Y, J, free, pos, floating };
+  return { at, held, Vn, Y, J, free, pos, floating, references };
 }
 
 /**
@@ -71,7 +74,7 @@ export function nodalThevenin(network, groups, options = {}) {
 
 export function solveNodalFlow(network, options = {}) {
   const { Sbase, nodes, fixed = new Map(), elements, loads = [] } = network, tolerance = options.tolerance ?? 1e-9, maxIter = options.maxIter ?? 50;
-  const { at, held, Vn, Y, J, free, pos } = assemble(network, options.trios);
+  const { at, held, Vn, Y, J, free, pos, references } = assemble(network, options.trios);
   const V0 = nodes.map((x, i) => (held(x.id) ? c.scale(fixed.get(x.id), 1 / Vn[i]) : zero()));
   /** Visits every part of every load: `f(load, part, idx, v, branch)` with idx = matrix index of each node, v = voltage of the part and branch = its position in the load. */
   const eachPart = (V, f) => { for (const l of loads) { const idx = l.nodes.map(at); l.parts.forEach((p, branch) => {
@@ -113,6 +116,8 @@ export function solveNodalFlow(network, options = {}) {
   catch (e) { if (e.code !== 'ZERO_BRANCH_VOLTAGE') throw e; return { converged: false, reason: e.message, iterations: 0, residual: null }; }
   const out = { converged: r.exitflag === 1, reason: r.exitflag === 1 ? '' : r.output.message, iterations: Math.max(0, r.output.history.length - 1), residual: r.output.history.at(-1) ?? null };
   if (!out.converged) return out;
+  // the reference of an ungrounded group must carry no current; if it does, sources push into the group a current without a return
+  { const V = unpack(r.x); if (references.some((g) => c.abs(g.reduce((s, i) => c.add(s, V[i]), zero())) > UNBALANCE)) return { ...out, converged: false, singular: true, reason: 'no return path' }; }
   const V = unpack(r.x), voltage = new Map(nodes.map((x, i) => [x.id, c.scale(V[i], Vn[i])])), volt = (id) => (id === null ? zero() : voltage.get(id)), net = new Map(nodes.map((x) => [x.id, zero()]));
   const drain = (list, currents) => list.forEach((id, k) => { if (id !== null) net.set(id, c.add(net.get(id), currents[k])); });
   const currents = new Map();
