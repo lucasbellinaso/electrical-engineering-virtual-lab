@@ -76,6 +76,17 @@ export function normalizeRegion(raw) {
     }
     base[key].sort((a, b) => (a.pin < b.pin ? -1 : a.pin > b.pin ? 1 : 0));
   }
+  // conversões para pu (Etapa B4): origem de parâmetros de membros dados em pu ou %; entradas `{component, param, value, unit, Sb, Vb}`
+  const conversions = [], seenConv = new Set(), posNum = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  for (const e of Array.isArray(raw.conversions) ? raw.conversions : []) {
+    const ref = isObj(e) ? `${e.component}.${e.param}` : String(e);
+    if (!isObj(e) || !/^[A-Za-z][A-Za-z0-9_]*$/.test(String(e.component)) || !/^[A-Za-z][A-Za-z0-9_]*$/.test(String(e.param)) || !['pu', '%'].includes(e.unit) || !posNum(e.value) || !posNum(e.Sb) || !posNum(e.Vb)) {
+      diagnostics.push(diag('region-conversion-invalid', 'error', {id, entry: ref})); continue;
+    }
+    if (seenConv.has(ref)) { diagnostics.push(diag('region-conversion-duplicate', 'error', {id, entry: ref})); continue; }
+    seenConv.add(ref); conversions.push({component: e.component, param: e.param, value: e.value, unit: e.unit, Sb: e.Sb, Vb: e.Vb});
+  }
+  conversions.sort((a, b) => { const x = `${a.component}.${a.param}`, y = `${b.component}.${b.param}`; return x < y ? -1 : x > y ? 1 : 0; });
   const region = {
     id, name: typeof raw.name === 'string' ? raw.name : REGION_DEFAULTS.name, rect: {x: r.x, y: r.y, w: r.w, h: r.h},
     mode, representation, analysis, fNom: num(raw.fNom, REGION_DEFAULTS.fNom, 'region-fnom-invalid'),
@@ -84,6 +95,7 @@ export function normalizeRegion(raw) {
     showFlow: {enabled: flow.enabled === true, buses: flow.buses !== false, branches: flow.branches !== false},
     collapsed: raw.collapsed === true, members,
   };
+  if (conversions.length) region.conversions = conversions;
   if (base.phases !== BASE_DEFAULTS.phases || base.anchor || base.points.length || base.decisions.length) region.base = base;
   if (isObj(raw.extra)) region.extra = structuredClone(raw.extra);   // dados exclusivos de outros modos: nunca descartados
   return {region, diagnostics};

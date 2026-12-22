@@ -541,6 +541,7 @@ SEP1 = sep_region(V_base=230e3, S_base=100e6, phases=three, anchor='G.p', bases=
 - `bases`: lista de textos `'Componente.pino=tensão'` com bases manuais; `base_decisions`: o mesmo formato, para decidir uma zona em conflito. Uma barra é nomeada pelo pino, que é estável entre o texto e o editor.
 - A razão nominal de um `transformer3ph` vem de `n1..n3` e `conn1..conn3` (a tensão de linha é proporcional a `n·√3` para `Y` e a `n` para `D`); uma ligação ou espira inválida deixa as zonas do transformador separadas (W208).
 - Diagnósticos: **E122** (pino inexistente ou na referência, `anchor` sem `V_base`, bases incompatíveis na zona, laço de razões inconsistente, zona sem base) e **W208** (relação residual entre a base manual e a nominal; razão do transformador indeterminada). Valores ou pinos mal formados são E121. O W207 das portas fasoriais legadas continua como está.
+- `conversions=['R1.R=0.05pu@100e6/13800']`: origem de parâmetros de membros dados em pu ou % (ver [SEP-BASES.md](../SEP-BASES.md), Etapa B4); só documenta e confere, o parâmetro do componente segue em SI.
 
 ### Texto e editor
 O arquivo `.evlm` é o documento; o editor gráfico é uma vista dele.

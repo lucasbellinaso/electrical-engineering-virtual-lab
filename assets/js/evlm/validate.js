@@ -670,18 +670,20 @@ class ModelCheck {
       raws.push({ id: s.name, name: val('label') ?? '', rect: { x: val('x') ?? 0, y: val('y') ?? 0, w: val('width') ?? 480, h: val('height') ?? 320 },
         mode: word('mode'), representation: word('representation'), analysis: word('analysis'), fNom: val('f_nom'), Sbase: val('S_base'), Vbase: val('V_base') || null,
         units: { power: word('unit_power'), voltage: word('unit_voltage'), impedance: word('unit_impedance') }, init: word('init'), members: list,
-        base: this.regionBaseRaw(s, kw, word, env) });
+        base: this.regionBaseRaw(s, kw, word, env), conversions: this.regionStrings(kw, 'conversions') });
       nodes.set(s.name, s);
     }
     for (const d of this.engine?.checkRegions?.(raws, this.lang) ?? []) this.add('regionIssue', nodes.get(d.region) ?? nodes.values().next().value, { text: d.text, code: d.code });
     // bases e zonas (Etapa B2): sobre a rede da primeira combinação de variantes; só regiões com anchor ou bases declarados
-    if (this.engine?.checkBases && raws.some((r) => r.base)) {
+    if (this.engine?.checkBases && raws.some((r) => r.base || r.conversions.length)) {
       const comps = (this._netData?.comps ?? []).filter((c) => !c.disabled).map((c) => ({
         id: c.name, type: c.type, pins: Object.fromEntries(c.endpoints.filter((e) => e.kind === 'e' && !e.port).map((e) => [e.pin, e.net])), params: this.regionParams(c),
       }));
       for (const d of this.engine.checkBases(raws, comps, [...REFERENCE_NETS], this.lang)) this.add(d.severity === 'error' ? 'baseIssue' : 'baseNote', nodes.get(d.region) ?? nodes.values().next().value, { text: d.text, code: d.code });
     }
   }
+  /** Lista de textos de um argumento de região (`conversions=['R1.R=0.05pu@100e6/13800']`). */
+  regionStrings(kw, name) { const v = kw(name); return v?.type === 'list' ? v.rows.flat().map((m) => wordOf(m)).filter((m) => m !== null) : []; }
   /** Argumentos de base de uma região em texto (`phases`, `anchor`, `bases`, `base_decisions`); undefined se a região não os declara. */
   regionBaseRaw(s, kw, word, env) {
     const strings = (n) => { const v = kw(n); return v?.type === 'list' ? v.rows.flat().map((m) => wordOf(m)).filter((m) => m !== null) : []; };
@@ -693,7 +695,7 @@ class ModelCheck {
   regionParams(c) {
     const out = {};
     for (const k of c.s?.value?.kwargs ?? []) {
-      if (!/^(n[123]|conn[123]|windings)$/.test(k.name)) continue;
+      if (!/^(n[123]|conn[123]|windings|R|L|C)$/.test(k.name)) continue;
       const v = this.literal(k.value, c.env ?? {});
       if (v !== undefined) out[k.name] = v;
     }

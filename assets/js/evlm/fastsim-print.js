@@ -148,7 +148,7 @@ function regionLine(c, id, nameOf) {
       if (list.length) args.push(`members=[${list.map((m) => quote(nameOf(m))).join(', ')}]`);
       continue;
     }
-    if (k === 'bases' || k === 'base_decisions') {   // lista de 'Comp.pino=Vb': a parte do componente leva o nome que ele tem no texto
+    if (k === 'bases' || k === 'base_decisions' || k === 'conversions') {   // lista de 'Comp.pino=Vb': a parte do componente leva o nome que ele tem no texto
       let list = []; try { list = JSON.parse(v); } catch { list = []; }
       if (list.length) args.push(`${k}=[${list.map((t) => quote(String(t).replace(/^([^.=\s]+)\./, (m, c) => `${nameOf(c)}.`))).join(', ')}]`);
       continue;
