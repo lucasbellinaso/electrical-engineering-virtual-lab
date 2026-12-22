@@ -61,6 +61,14 @@ test('Newton, varredura, representações e potência-base dão a mesma soluçã
   }
 });
 
+test('eixo, campo, ângulo da carga e comando da chave podem ficar abertos no ponto de operação, não na simulação temporal', async () => {
+  const bare = C('M', 'wfsm', abc('g'), WF), cp = C('CP', 'cpl_ac3', abc('g'), {pqmode: 'pq', P: 3000, Q: 1000, Imax: 1e3, Vmin: 10}), parts = [GRID, bare, cp], r = await study(parts); assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const wired = await study([GRID, machine('wfsm', WF), {...cp, ports: {...cp.ports, theta: 'th'}}, C('TH', 'constant', {y: 'th'}, {})]); near(r.buses[0].V, wired.buses[0].V, 1e-9);
+  await assert.rejects(runModel(model(parts, {simulation: {tStop: 1e-3, dt: 1e-5}}), {}, {loader}), /M\.shaft: porta não conectada/);
+  const poles = {p: 'ga', n: 'ma', p2: 'gb', n2: 'mb', p3: 'gc', n3: 'mc'}, sw = (o) => study([GRID, C('S', 'switch', poles, {poles: '3', ...o}), machine('induction_motor', IM, 'm')]);
+  assert.ok((await sw({flowState: 'closed'})).ok); assert.deepEqual(codes(await sw({})), ['flow-switch-command']);
+});
+
 test('tabela, totais e diagnósticos', async () => {
   const im = await study([GRID, machine('induction_motor', IM)], {representation: 'positive'}), region = regionOf([GRID], {});
   assert.match(flowTables(region, im).terminals.find((t) => t.element === 'M').machine.join(' '), /^slip 1[.,]\d+ %$/); assert.ok(flowTables(region, im).totals.machine);
