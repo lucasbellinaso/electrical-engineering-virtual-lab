@@ -1,4 +1,5 @@
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
+import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import { clientToWorld, snapPoint } from '../../assets/js/editor/view/geometry.js?v=1.1.183';
 
@@ -30,13 +31,14 @@ function contentView(node, label, path = []) {
     element.alt = node.attrs.alt;
     element.src = node.attrs.src;
   }
+  if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;
   if (node.tag === 'td' || node.tag === 'th') element.dataset.cell = JSON.stringify(path);
   node.children.forEach((child, index) => element.append(contentView(child, label, [...path, index])));
   return element;
 }
 
-export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, onSelect, onLayout }) {
+export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, onSelect, onLayout }) {
   let views = new Map();
   let selected;
   let cell;
@@ -181,6 +183,21 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     return view;
   }
 
+  // Equations arrive later on the first use. The copies that keep the space of moved objects need them too.
+  function drawMath() {
+    for (const element of blocks.querySelectorAll('code[data-math]:not([data-drawn], [data-math-error])')) {
+      const equation = { latex: element.textContent, mode: element.dataset.math };
+      if (!equation.latex.trim()) continue;
+      const show = result => {
+        if (result.svg) placeLectureMath(element, result);
+        else element.dataset.mathError = '';
+      };
+      const ready = math.get(equation.latex, equation.mode);
+      if (ready) show(ready);
+      else void math.request(equation).then(result => { if (element.isConnected) show(result); });
+    }
+  }
+
   function select(id, path) {
     selected = id;
     cell = path;
@@ -202,6 +219,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       views = new Map(slide.objects.map(object => [object.id, makeView(object)]));
       blocks.replaceChildren(...Array.from(views.values(), view => view.slot));
       for (const object of slide.objects) if (object.layout) paint(views.get(object.id), object.layout);
+      drawMath();
       select(id, path);
       extent();
       fit();

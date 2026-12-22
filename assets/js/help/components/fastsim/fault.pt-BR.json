@@ -90,6 +90,7 @@
       "Nos tipos com terra, o pino n (Fn no perfil unifilar) precisa estar ligado ao retorno; aberto, a simulação é recusada. Nos tipos sem terra ele pode ficar aberto.",
       "Comando externo: cada descida do comando inicia a eliminação no zero de corrente, por fase, e cada subida aplica a falta de novo. Se o comando volta antes do zero, o arco ainda conduz e a falta continua com a mesma resistência; no zero seguinte a tensão pode reaparecer por uma a três amostras. O comando pode vir de um degrau, de uma lógica de proteção ou de um script.",
       "Comando vetorial: A, B e C ligam cada fase ao nó de falta por Rf, e a terra liga o nó de falta ao pino n por Rg (> 0). Serve para faltas evolutivas, como [1 0 0 1] (fase A–terra) que passa a [1 1 0 1]. Um comando sozinho, só uma fase ou só a terra, não fecha circuito e não produz falta.",
+      "Rf, Rg, Lf e Lg aceitam valores em pu ou %, como 0.05pu ou 8%, quando a falta é membro de uma Região SEP com base. A base é a da zona da falta (Zb = Vb²/Sb); Lf e Lg em pu são a reatância na frequência nominal da região (L = x·Zb/(2πf)). O valor tem de ser maior que zero; para falta só resistiva, deixe Lf e Lg em 0.",
       "Correntes de referência: editor/grid-equivalent.js (faultCurrents). Plano: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, seção 7."
     ]
   },
