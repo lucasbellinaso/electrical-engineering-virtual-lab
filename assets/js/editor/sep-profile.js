@@ -2,7 +2,7 @@
 // A declaração é CONFERIDA (docs/SEP-REGION-CANVAS.md, "Perfil SEP declarado"): cada peça do submodelo precisa aceitar cada combinação declarada; uma declaração que as peças não sustentam é erro, não confiança no autor.
 // Módulo puro, sem DOM. A região consulta o resultado por `setSepProfileProvider` (regions.js).
 import {flowTerminals, METERS, SINGLE_PHASE} from '../fastsim/sep-flow-network.js';
-import {compatibility, classifyType, REGION_MODES, REGION_ANALYSES, REGION_REPRESENTATIONS} from './regions.js?v=1.1.183';
+import {compatibility, classifyType, checkRegionSettings, REGION_MODES, REGION_ANALYSES, REGION_REPRESENTATIONS} from './regions.js?v=1.1.183';
 import {isDrawingType} from './drawing.js?v=1.1.183';
 
 export const SEP_PROFILE_ANALYSES = Object.freeze(Object.values(REGION_ANALYSES).flat());
@@ -24,7 +24,8 @@ export function declaredPairs(profile) {
   for (const analysis of profile?.analyses ?? []) for (const representation of profile?.representations ?? []) {
     const mode = REGION_MODES.find((m) => REGION_ANALYSES[m].includes(analysis) && REGION_REPRESENTATIONS[m].includes(representation));
     if (!mode) continue;
-    if (analysis === 'short-circuit' && representation === 'positive') continue;   // checkRegionSettings recusa: um fluxo de sequência positiva não representa falta fase-terra
+    // a mesma regra de checkRegionSettings (só erros): curto-circuito exige abc ou 012; uma região inválida não existe, então o par não é oferecido
+    if (checkRegionSettings({id: 'probe', mode, analysis, representation, fNom: 50, Sbase: 1e6, Vbase: null}).some((d) => d.severity === 'error')) continue;
     out.push({analysis, representation, mode});
   }
   return out;
@@ -76,5 +77,5 @@ export const sepProfileProviderFor = (getSubs) => (type) => {
   if (typeof type !== 'string' || !type.startsWith(SUB)) return null;
   const subs = getSubs() ?? {}, sub = subs[type.slice(SUB.length)];
   const r = sub ? checkSepProfile(sub, subs, new Set([type.slice(SUB.length)])) : null;
-  return r?.ok ? r.profile : null;
+  return r?.ok ? {...r.profile, pairs: declaredPairs(r.profile).map((p) => `${p.analysis}/${p.representation}`)} : null;
 };

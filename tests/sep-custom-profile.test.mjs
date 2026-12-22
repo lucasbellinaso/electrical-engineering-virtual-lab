@@ -15,6 +15,10 @@ test('normalização e combinações: só valores conhecidos; análise × repres
   assert.deepEqual(normalizeSepProfile({analyses: ['power-flow', 'power-flow', 'zzz'], representations: ['positive']}), {analyses: ['power-flow'], representations: ['positive']});
   assert.deepEqual(declaredPairs({analyses: ['power-flow', 'rms-dynamics'], representations: ['positive', 'abc']}).map((p) => `${p.analysis}/${p.representation}`), ['power-flow/positive', 'power-flow/abc', 'rms-dynamics/positive']);
   assert.deepEqual(declaredPairs({analyses: ['short-circuit'], representations: ['positive', 'abc', '012']}).map((p) => p.representation), ['abc', '012'], 'short-circuit/positive é recusado pela região: não é oferecido');
+  assert.deepEqual(declaredPairs({analyses: ['short-circuit'], representations: ['single']}), [], 'short-circuit/single: a região recusa');
+  assert.deepEqual(declaredPairs({analyses: ['power-flow'], representations: ['positive']}).map((p) => p.representation), ['positive'], 'positive isolado vale em fluxo');
+  assert.deepEqual(declaredPairs({analyses: ['short-circuit'], representations: ['single']}), [], 'short-circuit/single: a região recusa');
+  assert.deepEqual(declaredPairs({analyses: ['power-flow'], representations: ['positive']}).map((p) => p.representation), ['positive'], 'positive isolado vale em fluxo');
   assert.equal(checkSepProfile(sub(['resistor3ph']), {}).issues[0].code, 'sep-profile-none');
   assert.equal(checkSepProfile(sub(['resistor3ph'], {analyses: ['rms-dynamics'], representations: ['abc']}), {}).issues[0].code, 'sep-profile-empty', 'rms só tem representação positiva');
 });
@@ -67,4 +71,14 @@ test('certificação pelo solucionador: bloco trifásico de R e L passa; monofá
   assert.equal(checkSepProfile(sub(['resistor', 'inductor'], {analyses: ['power-flow'], representations: ['abc']}), {}).ok, true, 'por fase o monofásico é aceito');
   assert.equal(checkSepProfile(sub(['isine'], flow), {}).issues[0].reason, 'flow-unsupported', 'neutro elétrico (fonte de corrente) sem adaptador de fluxo');
   assert.equal(checkSepProfile(sub(['resistor'], {analyses: ['transient'], representations: ['abc']}), {}).ok, true, 'em EMT vale a permissão de tipos');
+});
+
+test('perfil misto: o par precisa ser uma região válida; o provedor entrega só os pares conferidos', () => {
+  const subs = {mix: sub(['resistor3ph'], {analyses: ['power-flow', 'short-circuit'], representations: ['positive', 'abc']}), only: sub(['resistor3ph'], {analyses: ['short-circuit'], representations: ['single']})};
+  assert.equal(checkSepProfile(subs.only, subs).issues[0].code, 'sep-profile-empty', 'short-circuit/single isolado não é conferido');
+  setSepProfileProvider(sepProfileProviderFor(() => subs));
+  assert.deepEqual(compatibility('sub.mix', region('power-flow', 'positive')), {ok: true});
+  assert.deepEqual(compatibility('sub.mix', region('short-circuit', 'abc')), {ok: true});
+  assert.equal(compatibility('sub.mix', region('short-circuit', 'positive')).ok, false, 'o cruzamento curto/positiva não foi declarado como par válido');
+  assert.equal(compatibility('sub.only', region('short-circuit', 'single')).ok, false);
 });

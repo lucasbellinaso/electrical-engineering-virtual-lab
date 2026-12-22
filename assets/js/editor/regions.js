@@ -397,7 +397,9 @@ export function compatibility(type, region, catalog = SEP_CATALOG) {
     const profile = sepProfileProvider(type);   // componente personalizado com perfil SEP declarado e conferido: vale para as análises e representações declaradas
     if (!profile) return {ok: false, reason: 'no-sep-profile'};
     if (!profile.analyses.includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
-    return profile.representations.includes(region.representation) ? {ok: true} : {ok: false, reason: 'representation-incompatible'};
+    if (!profile.representations.includes(region.representation)) return {ok: false, reason: 'representation-incompatible'};
+    // o par declarado e conferido (as listas se cruzam, mas nem todo cruzamento é uma região válida, como curto-circuito em sequência positiva)
+    return !profile.pairs || profile.pairs.includes(`${region.analysis}/${region.representation}`) ? {ok: true} : {ok: false, reason: 'representation-incompatible'};
   }
   if (it.scope === 'region' && !region) return {ok: false, reason: 'needs-region'};
   if (region && !analysesOf(it, type).includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
