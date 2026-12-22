@@ -16,8 +16,9 @@
 .fs-field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .fs-field label,.fs-sec h3{font-size:13px;font-weight:700}
 .fs-sec{margin:0 0 14px}.fs-sec h3{margin:0 0 2px}
-.fs-model input[type=text]{width:100%;box-sizing:border-box;min-height:32px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px}
+.fs-model input[type=text],.fs-model .fs-table select{width:100%;box-sizing:border-box;min-height:32px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px}
 .fs-model input[aria-invalid=true]{border-color:#ba3535}
+.fs-model .fs-table input[type=checkbox]{width:18px;height:18px;margin:7px 4px}
 .fs-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:4px 0}
 .fs-table th{text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:2px 3px}
 .fs-table td{padding:2px 3px;vertical-align:top}
@@ -222,3 +223,11 @@
 [data-theme="dark"] .fs-share-notes li::before { color:#7fd49a; } [data-theme="dark"] .fs-share-notes li[data-kind=warn]::before { color:#f0a96a; }
 .fs-share-pin { display:flex; gap:8px; align-items:center; } .fs-share-pin input { width:auto; min-height:0; }
 .fs-share-copy { display:flex; flex-wrap:wrap; gap:8px; }
+/* protected mode (protection.js) */
+.fs-lock-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:5px 10px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:6px;background:var(--blue-soft);font-size:12px}
+.fs-lock-bar[hidden]{display:none}.fs-lock-bar span{flex:1 1 220px}.fs-lock-bar .ce-icon{flex:0 0 auto}
+.fs-lock-bar.is-flash{outline:3px solid var(--blue);outline-offset:-1px}
+.fs-model input[readonly]{background:transparent;border-style:dashed;color:var(--muted)}
+.fs-release{margin:4px 0 8px;font-size:12.5px}.fs-release[hidden],.fs-field[hidden]{display:none}.fs-release summary{cursor:pointer;padding:4px 0}
+.fs-release-row{display:flex;align-items:center;gap:8px;min-height:32px}.fs-release-row input{width:18px;height:18px;flex:0 0 auto}
+@media (max-width:900px){.fs-lock-bar .ce-btn,.fs-release-row{min-height:44px}}

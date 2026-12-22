@@ -56,6 +56,7 @@ export const ICON_PATHS = {
   example: 'M6 3h9l4 4v14H6ZM15 3v4h4M9 16h1.5l1-3 2 5 1-2H16',
   'operating-point': 'M7 4l13 8-13 8Z',
   play: 'M7 4l13 8-13 8Z',
+  lock: 'M6 11h12v9H6ZM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   probe: 'M5 20l7-7M11 14l-2-2 5-5 3 3-5 5ZM15 6l3-3 3 3-3 3',
   check: 'm5 12.5 4.5 4.5L19 7',
   stop: 'M7 7h10v10H7Z',

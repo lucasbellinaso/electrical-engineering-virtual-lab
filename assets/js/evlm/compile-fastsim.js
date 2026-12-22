@@ -120,7 +120,7 @@ class Compiler {
     // um parâmetro de modelo já foi resolvido na elaboração (resolve-models.js): não vai para o init da simulação
     out.parameters = Object.fromEntries(Object.entries(m.parameters).filter(([, p]) => p.kind !== 'model').map(([k, p]) => [k, { value: literalOf(this.E, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.label ? { description: p.label } : {}),
       ...(typeof p.min === 'number' ? { min: p.min } : {}), ...(typeof p.max === 'number' ? { max: p.max } : {}), ...(Array.isArray(p.choices) ? { choices: p.choices.map(String) } : {}),
-      ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}) }]));
+      ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}), ...(p.open ? { open: true } : {}) }]));
     out.states = { ...m.states };
     if (m.probes.length) out.probes = m.probes.map((p) => ({ name: p.name, net: p.net, ...(p.vars ? { vars: p.vars } : {}) }));
     // checks are read after the run (evlm/checks.js); an argument written as an expression goes as its text, evaluated in the run's workspace

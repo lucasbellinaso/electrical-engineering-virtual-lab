@@ -114,6 +114,7 @@ try {
     if (app === 'fastsim') {   // Simulate runs the .evlm document in memory; the Text tab and its download are that document (6c.3)
       await ev(`${H}.openExample('rl-pi').then(()=>true)`);
       await wait(() => ev(`!!${H}.evlmDoc && /model rl_pi/.test(${H}.evlmDoc.text)`), 'rl-pi open as a document');
+      await ev(`${H}.copyLocked();true`);   // examples open protected: the edits below are made in a copy
       await ev("document.querySelector('#tab-model').click();true");   // the Text tab stays open during the diagram change
       await wait(() => ev(`${H}.textEditor.getText() === ${H}.evlmDoc.text`), 'Text tab shows the document');
       // only the .evlm the tab saves (text/plain): the page makes other blobs too (a worker's script, say)
