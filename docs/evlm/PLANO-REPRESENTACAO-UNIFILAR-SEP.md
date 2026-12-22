@@ -608,7 +608,7 @@ Z1 ──► Z2  (ZIP; só depende de #589; Z2 usa C-conv)
 | **U5** | EVLM/IR/validador/print/sync/AI Connection/submodelos para grupos | U2 (paralela a U3/U4) | `evlm/*`, `docs/evlm/*` | Ida e volta; arquivos antigos intactos | `evlm-*.test.mjs` | Médio |
 | **C2** | Transformador unifilar completo: placa, `clock`, tap, aterramento | U4 | `fastsim.js`, `model.js` | Seção 8 | Defasagem, sequência zero, relação | Médio |
 | **C3** | Fontes, máquinas, cargas, chaves, medidores no perfil `uni` | U4 | idem | Seção 10 | Eixo preservado | Médio |
-| **C4** | Variantes 3φ de R, L, C e banco; `shunt-equivalents` | U4, B1 | `fastsim.js`, módulo puro | Tabelas 9.3 e 9.4 | Numérico e UI | Médio |
+| **C4** (parte 1 implementada: módulo puro `editor/shunt-equivalents.js` — C/L/R ↔ Qn/Pn em Y, Yg e Δ, com `Rs`, pu e conversão de ligação — e `tests/sep-shunt-equivalents.test.mjs`, conferido por fasores; pendentes: variantes `capacitor3ph`/`inductor3ph`/`resistor3ph` e a interface) | Variantes 3φ de R, L, C e banco; `shunt-equivalents` | U4, B1 | `fastsim.js`, módulo puro | Tabelas 9.3 e 9.4 | Numérico e UI | Médio |
 | **C5** | Exclusivos SEP: barra, rede equivalente, linha, falta | U4 | `fastsim.js`, novos modelos | Cada um com EMT e doc | Analítico + referência | Alto (modelagem) |
 | **C6** | Integração EMT ABC do unifilar completo (alimentador, ensaio de distribuição) | C2–C5 | — | Ensaio integrador | Comparação com convencional | Médio |
 | **Z1** | Núcleo ZIP puro e parâmetros em `cpl_*` | #589 | `fastsim/cpl*.js` | Seção 11 | Numérico ZIP | Médio |
