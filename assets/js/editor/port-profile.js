@@ -13,14 +13,22 @@ const SIDES = [
   {group: 'X', neutral: 'Xn', pins: ['a', 'b', 'c'], neutralPin: 'n', conn: 'conn2'},
   {group: 'T', neutral: 'Tn', pins: ['t1', 't2', 't3'], neutralPin: 'tn', conn: 'conn3', when: (p) => String(p.windings) === '3'},
 ];
+// `neutral.pins`: os pinos físicos que o neutro do lado liga. Um pino só (transformador: N, n, tn) ou vários que ficam na MESMA rede (fonte 3φ em Y: an, bn, cn).
+const neutralOf = (id, ...pins) => ({id, pin: pins[0], pins});
 const PROFILES = {
   transformer3ph: {
-    uni: (params = {}) => SIDES.filter((s) => !s.when || s.when(params)).map((s) => ({group: s.group, set: 'ABC', pins: s.pins, neutral: params[s.conn] === 'D' ? null : {id: s.neutral, pin: s.neutralPin}})),
+    uni: (params = {}) => SIDES.filter((s) => !s.when || s.when(params)).map((s) => ({group: s.group, set: 'ABC', pins: s.pins, neutral: params[s.conn] === 'D' ? null : neutralOf(s.neutral, s.neutralPin)})),
   },
+  // fontes trifásicas: três fontes independentes (a/an, b/bn, c/cn). No perfil `uni` são uma fonte em Y: porta `S` (ABC) e `Sn`, o neutro comum que liga os três retornos.
+  vsine3p: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'an', 'bn', 'cn')}]},
+  isine3p: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'an', 'bn', 'cn')}]},
 };
 
 /** O tipo tem perfil unifilar? */
 export const hasUniProfile = (type) => Boolean(PROFILES[type]?.uni);
+
+/** Lados do perfil unifilar de um tipo, qualquer que seja o perfil ativo agora (para planejar a conversão). [] se o tipo não tem perfil. */
+export const uniSides = (type, params) => PROFILES[type]?.uni?.(params ?? {}) ?? [];
 
 /** Lados trifásicos do perfil ativo: [{group, set, pins, neutral:{id,pin}|null}]. Vazio no perfil convencional ou em tipo sem perfil. */
 export function groupsOf(type, params) {
@@ -38,12 +46,23 @@ export const groupDomain = (side) => bundleDomain(side.set).domain;
 export function compileMap(type, params, portId) {
   for (const s of groupsOf(type, params)) {
     if (s.group === portId) return {conductors: Object.fromEntries([...s.set].map((c, i) => [c, s.pins[i]]))};
-    if (s.neutral?.id === portId) return {pin: s.neutral.pin};
+    if (s.neutral?.id === portId) return s.neutral.pins.length === 1 ? {pin: s.neutral.pin} : {pins: s.neutral.pins};
   }
   return null;
 }
 
 /** Pinos físicos que o perfil `uni` esconde (todos os pinos de fase e neutro dos lados): útil para validar que nenhum fio ficou preso a um pino que deixou de existir. */
 export function hiddenPhysicalPins(type, params) {
-  return groupsOf(type, params).flatMap((s) => [...s.pins, ...(s.neutral ? [s.neutral.pin] : [])]);
+  return groupsOf(type, params).flatMap((s) => [...s.pins, ...(s.neutral ? s.neutral.pins : [])]);
+}
+
+/**
+ * Portas que mudam de nome quando `view` muda, para o fio acompanhar (`portCarry` do editor): convencional -> unifilar leva cada pino de neutro à porta de neutro (vários pinos
+ * de retorno vão à MESMA porta: a rede é a mesma); unifilar -> convencional leva a porta ao primeiro pino físico (os demais ganham fios de amarração na transferência).
+ */
+export function neutralCarry(type, before, after) {
+  const bv = viewOf(before), av = viewOf(after);
+  if (bv === av) return {};
+  const sides = uniSides(type, {...before, ...after, view: 'uni'}).filter((x) => x.neutral);
+  return Object.fromEntries(sides.flatMap((x) => (av === 'uni' ? x.neutral.pins.map((p) => [p, x.neutral.id]) : [[x.neutral.id, x.neutral.pin]])));
 }

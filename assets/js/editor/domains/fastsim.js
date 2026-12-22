@@ -10,6 +10,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {canonicalSet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
+import {neutralCarry} from '../port-profile.js?v=1.1.183';
 import {evalConstant} from '../../fastsim/sample-rate.js';
 import {cplAc1Inputs, cplAc3Inputs} from '../../fastsim/cpl-ac.js';
 import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
@@ -294,9 +295,7 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
     const noNeutral = (q) => (q.id === 'N' && p.conn1 === 'D') || (q.id === 'n' && p.conn2 === 'D') || (q.id === 'tn' && p.conn3 === 'D');
     return {W: three ? 130 : circles ? 120 : 80, H: three ? 130 : circles ? 100 : 160, ports: (three ? threePins : circles ? circlePins : legsPins).filter((q) => !noNeutral(q))};
   };
-  // changing `view` keeps the wire of each star neutral: N / n / tn <-> Hn / Xn / Tn (the phase pins are replaced by the grouped ports, see transfer-apply.js)
-  const viewCarry = (before, after) => (before.view === after.view ? {} : after.view === 'uni' ? {N: 'Hn', n: 'Xn', tn: 'Tn'} : {Hn: 'N', Xn: 'n', Tn: 'tn'});
-  def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, portCarry: viewCarry, W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
+  def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, portCarry: (b, a) => neutralCarry('transformer3ph', b, a), W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
     ports: legsPins,
     params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: W3},
       view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}, clock: {type: 'enum', options: ['auto', ...Array.from({length: 12}, (_, i) => String(i))], default: 'auto', since: true, when: {windings: ['2']}}, tap: {...num('1'), since: true}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
@@ -312,8 +311,12 @@ def('idc', {prefix: 'IS', cat: 'electrical', ports: E2(), params: {I: num('1', '
 def('isine', {prefix: 'ISA', variants: AC_I, cat: 'electrical', ports: E2(), params: sineParams('Ipk', '1', 'A'), val: ['Ipk', 'A']});
 /** Three independent sources drawn side by side (phases 0, -120 and +120 degrees), not connected to each other: each has its two pins. */
 const THREE = () => ['a', 'b', 'c'].flatMap((p, k) => [port('e', p, 0, 10 + 40 * k), port('e', p + 'n', 60, 10 + 40 * k)]);
-def('vsine3p', {prefix: 'VS', variants: AC_V, cat: 'variant', W: 60, H: 100, ports: THREE(), params: sineParams('Vpk', '311', 'V'), val: ['Vpk', 'V']});
-def('isine3p', {prefix: 'ISA', variants: AC_I, cat: 'variant', W: 60, H: 100, ports: THREE(), params: sineParams('Ipk', '1', 'A'), val: ['Ipk', 'A']});
+// `view` = 'uni' (Etapa C3, port-profile.js): one grouped port `S` (b.e#ABC) and the common neutral `Sn` replace the six pins; the compiler ties an, bn and cn to Sn.
+const UNI3 = () => [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 60, y: 30}}, port('e', 'Sn', 60, 70)];
+const VIEW = {view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}};
+const layout3p = (p) => ({W: 60, H: 100, ports: p.view === 'uni' ? UNI3() : THREE()});
+def('vsine3p', {prefix: 'VS', variants: AC_V, cat: 'variant', W: 60, H: 100, ports: THREE(), layout: layout3p, portCarry: (b, a) => neutralCarry('vsine3p', b, a), params: {...sineParams('Vpk', '311', 'V'), ...VIEW}, val: ['Vpk', 'V']});
+def('isine3p', {prefix: 'ISA', variants: AC_I, cat: 'variant', W: 60, H: 100, ports: THREE(), layout: layout3p, portCarry: (b, a) => neutralCarry('isine3p', b, a), params: {...sineParams('Ipk', '1', 'A'), ...VIEW}, val: ['Ipk', 'A']});
 /** AC sources with external control: signal inputs for the amplitude, the frequency (Hz) and the phase (degrees; common to the three phases). A pin
  *  left open takes the value of the property. */
 const control = (y) => [port('in', 'amp', 10, y), port('in', 'f', 30, y), port('in', 'ph', 50, y)];

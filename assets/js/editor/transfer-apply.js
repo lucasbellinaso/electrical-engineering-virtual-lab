@@ -3,7 +3,7 @@
 //               transformador (os três fios reaproveitados, sem tocar na outra ponta); em seguida `view` muda e o neutro mantém o fio (portCarry).
 //  uni -> conv: cada fio de grupo passa por um Separar ABC junto do transformador, ligado aos pinos físicos; `view` muda. Nada se descarta.
 import {EditorError, portsOf} from './document.js?v=1.1.183';
-import {groupsOf} from './port-profile.js?v=1.1.183';
+import {groupsOf, uniSides} from './port-profile.js?v=1.1.183';
 import {planTransfer} from './transfer.js?v=1.1.183';
 
 const ADAPTER = {n: 3, as: 'bundle', conductors: 'ABC'};
@@ -21,7 +21,7 @@ const endAt = (w, id, pin) => (w.from.componentId === id && w.from.portId === pi
 export function applyTransfer({doc, stack, registry}, ids, destino, {choices = {}, extra = null} = {}) {
   let plan = planTransfer(doc.state, ids, destino);
   if (plan.blocked.length) throw new EditorError('transfer-blocked', `Transferência recusada: ${plan.blocked.join(', ')}`, plan);
-  const pending = (p) => p.decisions.filter((d) => !choices[`${d.id}.${d.group}`]);
+  const pending = (p) => p.decisions.filter((d) => !choices[`${d.id}.${d.group}`] || !d.options.includes(choices[`${d.id}.${d.group}`]));
   if (pending(plan).length) throw new EditorError('transfer-undecided', `Decisão pendente: ${pending(plan).map((d) => `${d.id}.${d.group}`).join(', ')}`, {decisions: pending(plan)});
   if (plan.decisions.some((d) => choices[`${d.id}.${d.group}`] === 'cancel')) return {applied: false, plan};
   // `keep-conventional` tira o componente INTEIRO da conversão; o plano é refeito com a seleção efetiva, de modo que um par que contava com ele passa a ter fronteira (adaptador)
@@ -60,7 +60,15 @@ export function applyTransfer({doc, stack, registry}, ids, destino, {choices = {
       }
     }
     for (const j of joins.values()) for (const w of j.remove) if (doc.state.wires.some((x) => x.id === w)) s.removeWire(w);
+    // uni -> conv: the common neutral (`Sn`) wire moves to the first return pin (portCarry); the other return pins are tied to it with wires, so nothing is left floating
+    const ties = destino === 'conv' ? items.flatMap((it) => uniSides(it.type, doc.getComponent(it.id).params).filter((x) => x.neutral?.pins.length > 1 && wiresAt(doc, it.id, x.neutral.id).length > 0).map((x) => ({id: it.id, pins: x.neutral.pins}))) : [];
+    // conv -> uni: a wire joining two return pins of the same component (an–bn) becomes a wire from Sn to Sn: it is redundant once they are one port, so it goes first (nothing is lost)
+    if (destino === 'uni') for (const it of items) for (const x of uniSides(it.type, doc.getComponent(it.id).params).filter((q) => q.neutral?.pins.length > 1)) {
+      const mine = new Set(x.neutral.pins);
+      for (const w of doc.state.wires.filter((q) => [q.from, q.to].every((e) => e.componentId === it.id && mine.has(e.portId)))) s.removeWire(w.id);
+    }
     for (const it of items) s.setParam(it.id, 'view', destino);
+    for (const t of ties) for (const p of t.pins.slice(1)) s.addWire({from: {componentId: t.id, portId: t.pins[0]}, to: {componentId: t.id, portId: p}});
     for (const j of joins.values()) s.addWire({from: j.a, to: j.b});
     for (const a of adapters) {
       if (a.members) for (const m of a.members) s.addWire(m);

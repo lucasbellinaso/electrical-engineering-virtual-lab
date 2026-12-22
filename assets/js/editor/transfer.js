@@ -1,9 +1,9 @@
 // Etapa U4: plano de transferência de contexto (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, seção 13). Módulo PURO: lê o estado, NÃO o altera e não toca no DOM.
 // `planTransfer(state, ids, destino)` devolve o plano completo para visualização, decisão e aplicação atômica (a aplicação, um único passo de desfazer, vem na etapa seguinte).
 // Hoje o único perfil alternativo é o do transformador trifásico (conv <-> uni). Componentes sem perfil alternativo "movem sem alterar".
-import {groupsOf, hasUniProfile, viewOf} from './port-profile.js?v=1.1.183';
+import {uniSides, groupsOf, hasUniProfile, viewOf} from './port-profile.js?v=1.1.183';
 
-const PHYSICAL = {transformer3ph: (params) => groupsOf('transformer3ph', {...params, view: 'uni'})};   // lados e pinos físicos, qualquer que seja o perfil atual
+const PHYSICAL = new Proxy({}, {get: (_, type) => (params) => uniSides(type, params)});   // lados e pinos físicos, qualquer que seja o perfil atual
 
 const endpointKey = (e) => (e.componentId !== undefined ? `${e.componentId}.${e.portId}` : e.junctionId !== undefined ? `junction:${e.junctionId}` : 'point');
 const wiresAt = (state, id, pin) => state.wires.filter((w) => [w.from, w.to].some((e) => e.componentId === id && e.portId === pin));
@@ -28,7 +28,7 @@ function classifySide(state, id, side, moving, destinationOf) {
   if (!peer) return {kind: 'ambiguous', reason: 'unknown-peer'};
   // o par vira feixe se o outro componente também vai (ou já está) em `uni` e os três fios chegam aos pinos A, B, C do MESMO lado dele, na mesma ordem
   const peerView = moving.has(peerId) ? destinationOf(peer) : viewOf(peer.params);
-  const peerSides = PHYSICAL[peer.type]?.(peer.params) ?? [];
+  const peerSides = uniSides(peer.type, peer.params);
   const peerSide = peerSides.find((s) => ends.every((e, k) => e.portId === s.pins[k]));
   if (peerSide && peerView === 'uni') {
     // reciprocidade: o outro lado também tem UM fio por fase, e cada um é o mesmo fio que chega aqui. Sem isso (derivação, fio a mais, fase solta) a fusão é unilateral e
@@ -39,6 +39,18 @@ function classifySide(state, id, side, moving, destinationOf) {
     return {kind: 'merge', peer: peerId, peerGroup: peerSide.group, wires: mine};
   }
   return {kind: 'boundary', peers: [...comps], wires: per.map((w) => w[0].id), ends: ends.map(endpointKey)};
+}
+
+/** Os pinos estão na mesma rede por fios/junções (ou todos sem fio)? União dos extremos de cada fio; pinos de componentes diferentes ligados ao mesmo pino também contam. */
+function tied(state, id, pins) {
+  const parent = new Map(), find = (a) => { while (parent.has(a) && parent.get(a) !== a) a = parent.get(a); return a; };
+  const key = (e) => endpointKey(e);
+  for (const w of state.wires) { const a = find(key(w.from)), b = find(key(w.to)); if (a !== b) parent.set(b, a); }
+  const wired = pins.map((p) => wiresAt(state, id, p).length > 0);
+  if (wired.every((x) => !x)) return true;
+  if (wired.some((x) => !x)) return false;
+  const roots = pins.map((p) => find(key({componentId: id, portId: p})));
+  return roots.every((r) => r === roots[0]);
 }
 
 /**
@@ -62,11 +74,13 @@ export function planTransfer(state, ids, destino, {keep = null} = {}) {
     const from = viewOf(c.params);
     if (stay.has(c.id)) { plan.items.push({id: c.id, type: c.type, change: 'move', from, to: from, sides: []}); continue; }
     if (from === destino) { plan.items.push({id: c.id, type: c.type, change: 'move', from, to: destino, sides: []}); continue; }
-    const sides = PHYSICAL[c.type](c.params).map((s) => {
+    const sides = uniSides(c.type, c.params).map((s) => {
       if (destino === 'conv') {
         // grupo -> N fios: cada fio da porta agrupada vira um por condutor, nos pinos físicos
         return {group: s.group, kind: 'expand', wires: wiresAt(state, c.id, s.group).map((w) => w.id), pins: s.pins};
       }
+      // vários pinos de retorno que o perfil unifilar amarra num só neutro (fonte 3φ): só convertem se JÁ estão na mesma rede, senão a conversão mudaria o circuito
+      if (s.neutral?.pins.length > 1 && !tied(state, c.id, s.neutral.pins)) plan.decisions.push({id: c.id, group: s.group, reason: 'neutral-not-common', options: ['keep-conventional', 'cancel']});
       const r = classifySide(state, c.id, s, moving, destinationOf);
       if (r.kind === 'ambiguous') plan.decisions.push({id: c.id, group: s.group, reason: r.reason, options: ['keep-conventional', 'insert-adapters', 'cancel']});
       if (r.kind === 'boundary') plan.warnings.push(`${c.id}.${s.group}: fios de fronteira; será inserido um adaptador Agrupar (ABC) por lado`);

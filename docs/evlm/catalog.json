@@ -5626,7 +5626,9 @@
      "kind": "e"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
     "Ipk": {
      "kind": "number",
@@ -5670,6 +5672,15 @@
       "en": "Value before start",
       "es": "Valor antes del inicio"
      }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },
@@ -13318,7 +13329,9 @@
      "kind": "e"
     }
    ],
-   "portsFrom": [],
+   "portsFrom": [
+    "view"
+   ],
    "params": {
     "Vpk": {
      "kind": "number",
@@ -13362,6 +13375,15 @@
       "en": "Value before start",
       "es": "Valor antes del inicio"
      }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
     }
    }
   },

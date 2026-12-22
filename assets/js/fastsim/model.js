@@ -8,7 +8,7 @@ import {requireElectricalReferences} from './reference.js';
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
-import { groupsOf } from '../editor/port-profile.js?v=1.1.183';
+import { groupsOf, hasUniProfile } from '../editor/port-profile.js?v=1.1.183';
 import { clockPlan } from './clock.js';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
@@ -151,10 +151,10 @@ export function toNetlist(model, lib) {
   // net of conductor k of its bundle net (the same one the Agrupar/Separar pins give), a neutral port is its physical pin. The netlist is then the conventional one.
   for (const c of out) {
     const sides = groupsOf(c.type, c.params);
-    if (c.type === 'transformer3ph' && !sides.length) { delete c.params.view; continue; }   // `view` only chooses the pins in the editor: it is not an engine parameter
+    if (hasUniProfile(c.type) && !sides.length) { delete c.params.view; continue; }   // `view` only chooses the pins in the editor: it is not an engine parameter
     if (!sides.length) continue;
     for (const s of sides) {
-      if (s.neutral && c.ports[s.neutral.id] !== undefined) { c.ports[s.neutral.pin] = c.ports[s.neutral.id]; delete c.ports[s.neutral.id]; }
+      if (s.neutral && c.ports[s.neutral.id] !== undefined) { for (const pin of s.neutral.pins) c.ports[pin] = c.ports[s.neutral.id]; delete c.ports[s.neutral.id]; }   // several return pins (3-phase source in Y) are one net
       const bn = c.ports[s.group];
       if (bn === undefined) continue;
       delete c.ports[s.group];
