@@ -1,7 +1,7 @@
 // Model tab of FastSim: editable tables of constants, parameters and script states (docs/FAST-SIM.md section 3).
 // Rows keep the text the person typed; invalid rows stay visible with an error message and are left out of getTables()
 // (hasErrors() tells the page, which refuses to run). No innerHTML.
-import {NAME_RE, parseValue, formatValue} from './model-core.js?v=1.1.183';
+import {NAME_RE, parseValue, parseParam, formatValue} from './model-core.js?v=1.1.183';
 
 const el = (tag, attrs = {}, text) => {
   const e = document.createElement(tag);
@@ -14,6 +14,11 @@ const SECTIONS = [
   {id: 'parameters', cols: ['name', 'value', 'unit', 'desc'], hint: 'model.parametersHint'},
   {id: 'states', cols: ['name', 'expr'], hint: 'model.statesHint'},
 ];
+/** What the text says of a parameter beyond the columns of the table: kept with its row, so an edit of the value does not lose it. */
+const extrasOf = ({value, unit, description, ...more} = {}) => more;
+/** The choices of a parameter as cell texts ({value, label}); in quotes when its value is a text. */
+const choicesOf = (row) => (Array.isArray(row.more?.choices) && row.more.choices.length
+  ? [...new Set(row.more.choices.map(String))].map((label) => ({label, value: row.text ? `'${label.replace(/'/g, "''")}'` : label})) : null);
 const COL_KEY = {name: 'model.colName', value: 'model.colValue', unit: 'model.colUnit', desc: 'model.colDesc', expr: 'model.colExpr'};
 
 export function createModelPanel({host, tr, onChange = () => {}}) {
@@ -50,8 +55,18 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
     if (!NAME_RE.test(row.name)) e.name = 'model.badName';
     else if (all.filter((r) => r.name === row.name).length > 1) e.name = 'model.dupName';
     if (id === 'states') { if (!row.expr.trim()) e.expr = 'model.badValue'; }
-    else { try { parseValue(row.value); } catch { e.value = 'model.badValue'; } }
+    else { try { (id === 'parameters' ? parseParam : parseValue)(row.value); } catch { e.value = id === 'parameters' ? 'model.badParam' : 'model.badValue'; } }
     return e;
+  }
+  /** A parameter with choices is a list and one that is true or false is a checkbox, as in the window of a block (param-window.js); null = text field. */
+  function choiceControl(row, attrs) {
+    if (row.flag) { const box = el('input', {type: 'checkbox', ...attrs}); box.checked = row.value === 'true'; return box; }
+    const choices = choicesOf(row);
+    if (!choices) return null;
+    if (!choices.some((o) => o.value === row.value)) choices.unshift({value: row.value, label: row.value});   // a value out of the list stays visible
+    const list = el('select', attrs);
+    list.append(...choices.map((o) => el('option', {value: o.value}, o.label)));
+    return list;
   }
   function render(id) {
     const body = bodies[id], s = SECTIONS.find((x) => x.id === id);
@@ -61,9 +76,10 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
       const r = el('tr');
       for (const c of s.cols) {
         const td = el('td'), eid = `fs-${id}-${i}-${c}`;
-        const input = el('input', {type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-col': c, 'aria-label': `${tr(COL_KEY[c])} ${i + 1}`});
-        input.value = row[c === 'name' ? 'name' : c];
-        input.addEventListener('input', () => { row[c] = input.value; onChange(); });
+        const label = {'data-col': c, 'aria-label': c === 'value' && row.name ? `${tr(COL_KEY[c])} ${i + 1} (${row.name})` : `${tr(COL_KEY[c])} ${i + 1}`};
+        const input = (id === 'parameters' && c === 'value' && choiceControl(row, label)) || el('input', {type: 'text', autocomplete: 'off', spellcheck: 'false', ...label});
+        if (input.type !== 'checkbox') input.value = row[c];
+        input.addEventListener('input', () => { row[c] = input.type === 'checkbox' ? String(input.checked) : input.value; onChange(); });
         input.addEventListener('change', () => paint(id));   // errors are repainted in place: re-rendering would drop the focus
         td.append(input, el('div', {class: 'fs-err', id: eid, role: 'alert', hidden: true}));
         r.append(td);
@@ -80,7 +96,7 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
     [...bodies[id].children].forEach((r, i) => {
       const row = rows[id][i]; if (!row) return;
       const errs = rowErrors(id, row, rows[id]);
-      for (const input of r.querySelectorAll('input')) {
+      for (const input of r.querySelectorAll('input, select')) {
         const c = input.dataset.col, key = errs[c], box = input.nextElementSibling;
         if (key) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', box.id); box.textContent = tr(key); box.hidden = false; }
         else { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); box.textContent = ''; box.hidden = true; }
@@ -100,7 +116,7 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
   function setModel(model) {
     nameValue = model.name ?? ''; nameInput.value = nameValue; extra = {title: model.title ?? {}, description: model.description ?? {}};
     rows.constants = Object.entries(model.constants ?? {}).map(([name, v]) => ({...blank(), name, value: formatValue(v)}));
-    rows.parameters = Object.entries(model.parameters ?? {}).map(([name, p]) => ({...blank(), name, value: formatValue(p.value), unit: p.unit ?? '', desc: typeof p.description === 'string' ? p.description : (p.description?.[document.documentElement.lang] ?? p.description?.en ?? '')}));
+    rows.parameters = Object.entries(model.parameters ?? {}).map(([name, p]) => ({...blank(), name, value: formatValue(p.value), more: extrasOf(p), flag: typeof p.value === 'boolean', text: /^\s*'/.test(String(p.value)), unit: p.unit ?? '', desc: typeof p.description === 'string' ? p.description : (p.description?.[document.documentElement.lang] ?? p.description?.en ?? '')}));
     rows.states = Object.entries(model.states ?? {}).map(([name, expr]) => ({...blank(), name, expr: String(expr)}));
     renderAll();
   }
@@ -114,7 +130,7 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
       constants: Object.fromEntries(ok('constants').map((r) => [r.name, parseValue(r.value)])),
       parameters: Object.fromEntries(ok('parameters').map((r) => {
         const d = keepDesc(r.name), desc = typeof d === 'object' && d ? {...d, [document.documentElement.lang]: r.desc} : r.desc;
-        return [r.name, {value: parseValue(r.value), ...(r.unit ? {unit: r.unit} : {}), ...(r.desc || d ? {description: desc} : {})}];
+        return [r.name, {value: parseParam(r.value), ...r.more, ...(r.unit ? {unit: r.unit} : {}), ...(r.desc || d ? {description: desc} : {})}];
       })),
       states: Object.fromEntries(ok('states').map((r) => [r.name, r.expr.trim()])),
     };
@@ -123,7 +139,7 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
   /** Focuses the value of the row `name` of the section ('constants' | 'parameters' | 'states') and scrolls it into view; false when there is none. */
   function focusRow(section, name) {
     const i = rows[section]?.findIndex((r) => r.name === name) ?? -1;
-    const input = i < 0 ? null : bodies[section].children[i]?.querySelector('input[data-col="value"], input[data-col="expr"]');
+    const input = i < 0 ? null : bodies[section].children[i]?.querySelector('[data-col="value"], [data-col="expr"]');
     if (!input) return false;
     input.scrollIntoView({block: 'center'}); input.focus(); input.select?.();
     return true;

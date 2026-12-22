@@ -16,8 +16,9 @@
 .fs-field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .fs-field label,.fs-sec h3{font-size:13px;font-weight:700}
 .fs-sec{margin:0 0 14px}.fs-sec h3{margin:0 0 2px}
-.fs-model input[type=text]{width:100%;box-sizing:border-box;min-height:32px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px}
+.fs-model input[type=text],.fs-model .fs-table select{width:100%;box-sizing:border-box;min-height:32px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px}
 .fs-model input[aria-invalid=true]{border-color:#ba3535}
+.fs-model .fs-table input[type=checkbox]{width:18px;height:18px;margin:7px 4px}
 .fs-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:4px 0}
 .fs-table th{text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:2px 3px}
 .fs-table td{padding:2px 3px;vertical-align:top}
