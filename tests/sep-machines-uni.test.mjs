@@ -93,3 +93,21 @@ test('transferência conv -> uni -> conv do motor: um desfazer cada e a resposta
   stack.undo(); assert.equal(JSON.stringify(doc.state), mid);
   stack.undo(); assert.equal(JSON.stringify(doc.state), before);
 });
+
+// ---- WFSM com excitação não nula (sugestão da revisão da #628): corrente de campo, velocidade e correntes de estator nos dois perfis ----
+const WM = 2 * Math.PI * 60 / 2;
+const WF = str({Rs: 0.1, Ls: 0.0128, Maf: 0.1, Rf: 10, Lf: 4, p: 2, J: 1e6, B: 0, w0: WM});
+function wfsmCircuit(uni) {
+  const P = [C('F', 'vdc', {p: 'fs', n: '0'}, {V: '48'}), C('Af', 'ammeter', {p: 'fs', n: 'f', i: 'iff'}, {output: true}), C('PRf', 'probe', {u: 'iff'}, {name: 'iff'}),
+    ...['a', 'b', 'c'].flatMap((x) => [C('R' + x, 'resistor', {p: 'm' + x, n: 'n0'}, {R: '5'}), C('A' + x, 'ammeter', {p: 'n' + x, n: 'm' + x, i: 'i' + x}, {output: true}), C('PR' + x, 'probe', {u: 'i' + x}, {name: 'i' + x})]),
+    C('G', 'ground', {p: 'n0'}), C('SP', 'speed_sensor', {p: 'sh', w: 'w'}), C('PRw', 'probe', {u: 'w'}, {name: 'w'}), C('PRt', 'probe', {u: 'th'}, {name: 'th'})];
+  if (uni) P.push(C('JM', 'mux', {u1: 'na', u2: 'nb', u3: 'nc', y: 'BM'}, {n: 3, as: 'bundle', conductors: 'ABC'}), C('M', 'wfsm', {S: 'BM', shaft: 'sh', theta: 'th', f: 'f', fn: '0'}, {...WF, view: 'uni'}));
+  else P.push(C('M', 'wfsm', {a: 'na', b: 'nb', c: 'nc', shaft: 'sh', theta: 'th', f: 'f', fn: '0'}, WF));
+  return P;
+}
+test('wfsm: gerador com campo em 48 V — correntes de campo e de estator e velocidade iguais nos dois perfis', async () => {
+  const sim = (d) => runModel({format: 'eevl-fastsim-model', version: 1, diagram: d, simulation: {tStop: 0.5, dt: 1e-4, decimation: 4}}, {}, {loader});
+  const a = await sim(diagramOf(reg, wfsmCircuit(false))), b = await sim(diagramOf(reg, wfsmCircuit(true)));
+  assert.ok(peak(a.signals.iff) > 1 && peak(a.signals.ia) > 1 && peak(a.signals.w) > 10, 'excitação e carga não triviais');
+  same(a, b, ['iff', 'ia', 'ib', 'ic', 'w']);
+});
