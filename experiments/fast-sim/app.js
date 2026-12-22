@@ -1231,8 +1231,9 @@ async function checkSharedModel(link) {
   if (!published.model) return {ok: false, message: tr('share.syntax', {message: published.problems.syntax[0]?.message ?? ''})};
   const {fixed, ref} = linkRevision(file.url), notes = [], add = (kind, key, params) => notes.push({kind, text: tr(key, params)});
   const files = [...new Set(fileRefs(file.text).map(String))];
+  const runs = !files.length && published.canSimulate;   // the text for a paper only says it simulates when that was checked
   if (files.length) add('warn', 'share.files', {files: files.join(', ')});
-  else if (published.canSimulate) add('ok', 'share.opens');
+  else if (runs) add('ok', 'share.opens');
   else add('warn', 'share.cannotRun', {message: [...published.problems.validation.filter((p) => p.severity === 'error'), ...published.problems.engine][0]?.message ?? ''});
   if (!projectIsEmpty()) {
     const ir = openModelIr();
@@ -1243,7 +1244,7 @@ async function checkSharedModel(link) {
   return {ok: true, notes, fixed, build: ({pin}) => {
     const sha256 = pin ? sha256Text(file.text) : '', url = shareLink(location.href, file.url, {sha256});
     return {link: url, readme: `[${tr('share.readme', {title: title.replace(/([\\[\]])/g, '\\$1')})}](${url})`,
-      article: tr(fixed ? 'share.articleFixed' : 'share.article', {title, link: url, file: file.url, commit: ref}) + (sha256 ? ` SHA-256: ${sha256}.` : '')};
+      article: tr(`share.article${runs ? '' : 'Open'}${fixed ? 'Fixed' : ''}`, {title, link: url, file: file.url, commit: ref}) + (sha256 ? ` SHA-256: ${sha256}.` : '')};
   }};
 }
 const shareLinkDialog = createShareLinkDialog({tr, check: checkSharedModel, say});
