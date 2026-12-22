@@ -233,7 +233,7 @@ export function compileIr(ir, { lang = 'pt-BR', engine } = {}) {
  * Sim does not run yet or a reserved section.
  */
 export function compileEvlm(text, { lang = 'pt-BR', values, engine, files = null, path = '' } = {}) {
-  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts }, values, tolerant: true, files, path });
+  const x = expandEvlm(String(text), { lang, engine: { portSpecs: engine.portSpecs, optionalPorts: engine.optionalPorts, groupsOf: engine.groupsOf }, values, tolerant: true, files, path });
   const syntax = x.issues.filter((i) => i.code === 'E113');
   if (!x.ir) return { ok: false, ir: null, model: null, sources: {}, ids: {}, placeholders: {}, levels: {}, problems: { syntax: syntax.length ? syntax : x.errors, validation: [], engine: [] }, canSimulate: false };
   const validation = x.issues.filter((i) => i.code !== 'E113');

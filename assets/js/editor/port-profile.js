@@ -49,6 +49,27 @@ export function groupsOf(type, params) {
   return PROFILES[type]?.uni?.(params ?? {}) ?? [];
 }
 
+/**
+ * Pinos físicos de um componente do perfil `uni` escrito por nomes de rede (EVLM, Etapa U5): a porta de grupo `S=bus` vira um pino por condutor, `a=bus.A, b=bus.B, c=bus.C` (a rede
+ * do condutor A de `bus` chama-se `bus.A`, a mesma que um pino convencional escreve como `bus.A`), e a porta de neutro vira o(s) seu(s) pino(s) físico(s). `ports` = {pino: rede};
+ * devolve {ports, params}: as portas físicas (sem `view`, que só escolhe os pinos) e os parâmetros sem `view`. Sem perfil ativo devolve os mesmos pinos.
+ */
+export function expandGroupPins(type, params, ports) {
+  const {view, ...rest} = params ?? {};
+  void view;
+  const sides = groupsOf(type, params);
+  if (!sides.length) return {ports: {...ports}, params: rest};
+  const out = {...ports};
+  for (const s of sides) {
+    if (s.neutral && out[s.neutral.id] !== undefined) { for (const pin of s.neutral.pins) out[pin] = out[s.neutral.id]; delete out[s.neutral.id]; }
+    const net = out[s.group];
+    if (net === undefined) continue;
+    delete out[s.group];
+    [...s.set].forEach((cond, i) => { out[s.pins[i]] = `${net}.${cond}`; });
+  }
+  return {ports: out, params: rest};
+}
+
 /** Domínio da porta agrupada de um lado: 'b.e#ABC'. */
 export const groupDomain = (side) => bundleDomain(side.set).domain;
 

@@ -337,7 +337,11 @@ class ModelExpander {
       const byId = new Map(ports.map((p) => [p.id, p]));
       for (const k of call.kwargs) {
         if (flag(k)) continue;
-        if (byId.has(k.name)) { const p = byId.get(k.name); pins[k.name] = { net: net(k.value), kind: p.kind, ...(p.vector ? { vector: true } : {}) }; continue; }
+        if (byId.has(k.name)) {
+          const p = byId.get(k.name), g = cat ? this.engine?.groupsOf?.(call.callee, literals)?.find((x) => x.group === k.name) : null;   // a group port (S=bus): the set of conductors it carries
+          pins[k.name] = { net: net(k.value), kind: p.kind, ...(p.vector ? { vector: true } : {}), ...(g ? { size: g.set.length, conductors: g.set } : {}) };
+          continue;
+        }
         if (ext.pins?.[k.name]) { pins[k.name] = { net: net(k.value), kind: ext.pins[k.name] }; continue; }
         if (ext.nets?.[k.name]) {
           const items = k.value.type === 'list' ? k.value.rows.flat().map((x) => ({ net: net(x) })) : k.value.type === 'map' ? k.value.entries.map((e) => ({ name: e.key, net: net(e.value) })) : [{ net: net(k.value) }];

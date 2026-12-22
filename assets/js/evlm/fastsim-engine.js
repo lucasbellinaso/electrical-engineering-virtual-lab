@@ -10,6 +10,7 @@ import { normalizeRegion, checkRegionSettings, validateRegionSet, parsePinValue 
 import { analyzeRegionBases } from '../editor/region-bases.js?v=1.1.183';
 import { parseConversion, checkConversions } from '../editor/region-conversions.js?v=1.1.183';
 import { regionMessage } from '../editor/region-messages.js?v=1.1.183';
+import { groupsOf } from '../editor/port-profile.js?v=1.1.183';
 
 /** Região lida do texto: as bases manuais e decisões chegam como textos `'Comp.pino=Vb'` e viram `{pin, Vb}`; o que não casa fica inválido (o normalizador acusa). */
 function withBases(raw) {
@@ -57,4 +58,6 @@ function checkBases(raws, comps, reference, lang) {
 export const FASTSIM_ENGINE = Object.freeze({
   name: 'fastsim', format: MODEL_FORMAT, types: FASTSIM_MODEL_TYPES, stringParams: STRING_PARAMS,
   portSpecs, optionalPorts, parseLiteral, subTypeName, keyRe: KEY_RE, checkRegions, checkBases,
+  /** Group ports of a component in the unifilar profile (`view='uni'`): [{group, set, pins}] (U5: `S=bus` is one pin per conductor, `bus.A` ...). */
+  groupsOf,
 });
