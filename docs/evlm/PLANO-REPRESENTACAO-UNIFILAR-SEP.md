@@ -27,6 +27,7 @@ Linguagem: o plano diz o que **existe** (verificado no código da `main`, com o 
 10. [Máquinas e outros componentes](#10-máquinas-e-outros-componentes)
 11. [Cargas e geradores: evolução ZIP](#11-cargas-e-geradores-evolução-zip)
 12. [Independência entre representação e solução](#12-independência-entre-representação-e-solução)
+    - [Redes híbridas CA/CC e transmissão HVDC](#121-redes-híbridas-cacc-e-transmissão-hvdc)
 13. [Transferência entre regiões](#13-transferência-entre-regiões)
 14. [Persistência e compatibilidade](#14-persistência-e-compatibilidade)
 15. [Testes de aceitação](#15-testes-de-aceitação)
@@ -520,6 +521,46 @@ A representação gráfica (convencional ou unifilar) e a solução (EMT, fasori
 - Redução a sequência positiva só é aceita quando todos os componentes e ramais são compatíveis (nenhum ramal monofásico/bifásico, sem desequilíbrio declarado). O validador explica a incompatibilidade, indicando ABC ou 012 (como em `checkRegionSettings`).
 - ABC e 012 usam as matrizes completas; redes de sequência independentes só quando há desacoplamento, como na proposta #547.
 - O domínio de uma porta física agrupada é **neutro quanto ao método**; portas `phasor(...)` continuam existindo apenas nos contratos de submodelos EVLM.
+
+### 12.1 Redes híbridas CA/CC e transmissão HVDC
+
+**Decisão de arquitetura (22/12/2026). Implementação futura.** Uma mesma Região SEP deve admitir trechos CA e CC, inclusive elos HVDC ponto a ponto e redes multiterminais. O usuário pode conectar duas redes CA por estações conversoras e uma linha CC sem criar uma região especial para HVDC. A representação unifilar é independente da tecnologia da estação e do método de solução.
+
+**Estação conversora** será um componente de potência com seleção interna de tecnologia (LCC, VSC de dois níveis ou MMC) e nível de modelagem. Expõe terminais elétricos CA e CC, com controle e medições conforme o modelo. O item **Conversores** da seção 6.4 continua responsável pela adaptação de portas e representações na fronteira. Agrupar fios ou transformar coordenadas não realiza conversão física de potência CA/CC.
+
+#### Condutores e equipamentos
+
+Estender os perfis de portas e o catálogo compartilhado. Identificar o sistema elétrico e a função de cada terminal explicitamente, pois a letra N pode indicar neutro CA ou polo negativo CC. Os nomes abaixo são uma convenção proposta para a especificação dos perfis.
+
+| Perfil | Condutores | Função |
+| --- | --- | --- |
+| CA trifásico | A, B, C e opcionalmente N | Fases e neutro |
+| CC monopolar | P, R | Polo e retorno, com polaridade e caminho de retorno declarados |
+| CC bipolar | P, N | Polos positivo e negativo |
+| CC bipolar com retorno metálico | P, M, N | Polos e condutor metálico de retorno |
+
+- Reutilizar as famílias de barra e linha com variantes CA e CC. Permitir parâmetros por condutor e representar explicitamente o retorno, o aterramento e os acoplamentos pertinentes. Não unir M, R, neutro CA e terra implicitamente.
+- Estender falta, chave e medidores para CC. Prever faltas polo–terra, polo–polo e de ambos os polos à terra. Em CC, a abertura não pode pressupor um zero natural de corrente. Explicitar o modelo de interrupção e o caminho de dissipação da energia indutiva.
+- Usar as mesmas regras de compatibilidade na paleta, na inserção, na transferência e na validação EVLM. Preservar a conexão por identidade dos condutores. Bloquear ligações incompatíveis com diagnóstico. Manter os arquivos CA existentes e o comportamento das variantes atuais.
+
+#### Modelagem, bases e controle
+
+| Nível proposto | Uso | Contrato mínimo |
+| --- | --- | --- |
+| Regime permanente | Fluxo de potência híbrido CA/CC | P e Q no lado CA, tensão e corrente CC, perdas e limites |
+| Médio dinâmico | Estudos de controle e estabilidade | Estados de energia, controles, referências e saturações |
+| Chaveado | EMT | Topologia, comutação e disparos explícitos |
+| Detalhado | Estudos de dispositivos | Modelos e perdas dos semicondutores conforme suporte |
+
+Habilitar apenas combinações de tecnologia, modelo e análise validadas. No fluxo híbrido, resolver a rede CC com grandezas reais e acoplá-la às equações CA pelas estações. Definir por ilha CC a regulação de tensão (estação reguladora ou controle compartilhado por droop), as referências de potência das demais estações e o tratamento dos limites. Distinguir a referência de potencial do circuito da regulação da tensão do elo. No modelo médio e no EMT, declarar os estados e as condições iniciais.
+
+Cada zona CC declara os terminais da tensão-base (polo–terra, polo–retorno ou polo–polo) e se a potência-base é por polo ou total. Para o mesmo par de terminais e a mesma convenção de potência, usar $I_b=P_b/V_b$ e $Z_b=V_b^2/P_b$. Exemplo de bipolo simétrico de ±320 kV e 1 GW total: 640 kV e 1 GW entre polos, ou 320 kV e 500 MW por polo, dão 1,5625 kA em ambos os casos. Não aplicar fatores trifásicos no trecho CC nem inferir tensão polo–terra de uma rede flutuante. Parametrizar L e C em SI até definir bases dinâmicas próprias para CC.
+
+#### Entregas e aceitação propostas
+
+1. Perfis CA/CC, bases, barras, linhas, medição, faltas e manobra. Testar isolamento entre polos, continuidade do retorno, rejeição de conexões incompatíveis e ida e volta JSON/EVLM.
+2. Elo ponto a ponto com duas estações. Comparar o unifilar com um circuito convencional equivalente em EMT. Com potências positivas entrando na estação, conferir $P_{CA}+P_{CC}=P_{perdas}+dE/dt$ e o balanço em regime permanente. Ensaiar os sentidos de transferência admitidos pela tecnologia.
+3. Fluxo híbrido e rede multiterminal. Verificar divisão de potência, controle de tensão, perdas e limites. Diagnosticar ilhas sem referência adequada. Documentar hipóteses, tolerâncias e modelos efetivamente disponíveis antes de habilitar cada opção.
 
 ## 13. Transferência entre regiões
 
