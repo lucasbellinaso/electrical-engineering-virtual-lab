@@ -64,7 +64,7 @@
         "example": "0"
       },
       "z0z1": {
-        "text": "|Z0|/|Z1| (≥ 1). Com 1, Z0 = Z1 e o neutro vai direto ao pino n.",
+        "text": "|Z0|/|Z1| (> 0). Com 1 (e o mesmo X/R), Z0 = Z1 e o neutro vai direto ao pino n.",
         "example": "1"
       },
       "xr0": {
@@ -73,7 +73,8 @@
       }
     },
     "notes": [
-      "Z1 = Vn²/Scc por fase. Para Z0 > Z1 entra a impedância de neutro Zn = (Z0 − Z1)/3 entre o neutro da fonte e o pino n (rede transposta: Zs = (Z0 + 2·Z1)/3, Zm = (Z0 − Z1)/3). Z0 menor que Z1 pediria indutância mútua e é rejeitado.",
+      "Z1 = Vn²/Scc por fase. A matriz de fase é a de uma rede transposta: Zs = (Z0 + 2·Z1)/3 e Zm = (Z0 − Z1)/3. A sequência zero precisa de caminho de retorno pelo pino n (Sn no perfil unifilar).",
+      "Quando R₀ ≥ R₁ e X₀ ≥ X₁ (as duas condições, não só |Z0| ≥ |Z1|), Zm é uma impedância de neutro Zn = (Z0 − Z1)/3 entre o neutro da fonte e o pino n. Se uma delas falha (por exemplo, z0z1 = 1 com xr0 menor que xr dá X₀ < X₁), as fases passam a ter indutância e resistência mútuas, com os mesmos Zs e Zm; esse caso exige X₀ > 0 e X₁ > 0.",
       "Equações e riscos (R6): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, seções 7 e 11; cálculos em editor/grid-equivalent.js."
     ]
   },

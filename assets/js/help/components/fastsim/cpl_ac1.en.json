@@ -168,6 +168,30 @@
       "f": {
         "text": "Nominal grid frequency, in Hz (default 60), used to size the amplitude estimator window. $\\theta$ remains mandatory and independent.",
         "example": "60"
+      },
+      "loadModel": {
+        "text": "Load model: `constant-power` (default) or `zip` (constant impedance, current and power composition of the voltage: $P=P_0(z_p v^2+i_p v+p_p)$, $Q=Q_0(z_q v^2+i_q v+p_q)$, $v=V/V_0$).",
+        "example": "constant-power"
+      },
+      "V0": {
+        "text": "Reference voltage $V_0$ of the ZIP model, in volts of **phase peak**: at $v=1$ the load takes $P_0$ and $Q_0$.",
+        "example": "311"
+      },
+      "zp": {
+        "text": "**Constant-impedance** fraction of the active power ($v^2$), 0 to 1; `zp + ip` $\\le 1$ and the rest is constant power.",
+        "example": "0.3"
+      },
+      "ip": {
+        "text": "**Constant-current** fraction of the active power ($v$), 0 to 1.",
+        "example": "0.4"
+      },
+      "zq": {
+        "text": "Constant-impedance fraction of the reactive power ($v^2$), independent of the active one.",
+        "example": "0.5"
+      },
+      "iq": {
+        "text": "Constant-current fraction of the reactive power ($v$).",
+        "example": "0"
       }
     },
     "notes": [

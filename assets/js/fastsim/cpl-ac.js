@@ -8,6 +8,7 @@
  * @module fastsim/cpl-ac
  */
 import { clarke, iclarke, parkAxes, dqToAlphaBeta, alphaBetaToDq } from './transforms.js';
+import { applyZip } from './zip.js';
 
 /** Fator de potência mínimo aceito (evita tan φ → ∞). */
 export const FP_MIN = 0.01;
@@ -90,13 +91,14 @@ export function regulatedPowers({ P, Q, Vref, Vmin = 0, Imax, Slim, priority = '
  * @returns {{vd:number, vq:number, Vhat:number, Preq:number, Qreq:number, P:number, Q:number, Pr:number, Qr:number, Smax:number, limited:boolean}}
  *   `Preq`, `Qreq` pedidas; `P`, `Q` limitadas (regularização + saturação); `Pr`, `Qr` realizadas pelas correntes finais com a tensão medida (1,5·(vd·id + vq·iq), 1,5·(vq·id − vd·iq))
  */
-export function cplAc3Currents({ vab, vbc, theta, P, Q, Imax, Slim, Vmin = 0, pqform = 'aligned', priority = 'P' }, out) {
+export function cplAc3Currents({ vab, vbc, theta, P: P0, Q: Q0, Imax, Slim, Vmin = 0, pqform = 'aligned', priority = 'P', zip = null }, out) {
   const va = (2 * vab + vbc) / 3, vb = (vbc - vab) / 3, vc = -va - vb;
   abScratch[0] = va; abScratch[1] = vb; abScratch[2] = vc;
   clarke(abScratch, alScratch, false);
   const [d, q] = parkAxes({ refaxis: 'd', qaxis: 'lead' }, theta);
   alphaBetaToDq(alScratch[0], alScratch[1], d, q, dqScratch);
   const vd = dqScratch[0], vq = dqScratch[1], exact = pqform === 'exact', Vhat = Math.hypot(vd, vq);
+  const [P, Q] = applyZip(zip, P0, Q0, Vhat);   // ZIP (zip.js): as potências pedidas seguem a tensão de pico de fase
   const Vref = exact ? Vhat : Math.max(vd, 0), r = regulatedPowers({ P, Q, Vref, Vmin, Imax, Slim, priority, n: 3 });
   let id = 0, iq = 0;
   if (Vref > 0) {
@@ -119,8 +121,8 @@ export function cplAc3Currents({ vab, vbc, theta, P, Q, Imax, Slim, Vmin = 0, pq
  * @param {{Vhat:number, theta:number, P:number, Q:number, Imax:number, Slim?:number, Vmin?:number, priority?:string}} o  `Vhat` = amplitude de pico da tensão
  * @returns {{i:number, Ip:number, Iq:number, Preq:number, Qreq:number, P:number, Q:number, Smax:number, limited:boolean, regularized:boolean}}  P, Q = limitadas
  */
-export function cplAc1Current({ Vhat, theta, P, Q, Imax, Slim, Vmin = 0, priority = 'P' }) {
-  const V = Number.isFinite(Vhat) && Vhat > 0 ? Vhat : 0, r = regulatedPowers({ P, Q, Vref: V, Vmin, Imax, Slim, priority, n: 1 });
+export function cplAc1Current({ Vhat, theta, P: P0, Q: Q0, Imax, Slim, Vmin = 0, priority = 'P', zip = null }) {
+  const V = Number.isFinite(Vhat) && Vhat > 0 ? Vhat : 0, [P, Q] = applyZip(zip, P0, Q0, V), r = regulatedPowers({ P, Q, Vref: V, Vmin, Imax, Slim, priority, n: 1 });
   const lim = V > 0 ? limitCurrent(2 * r.Pl / V, 2 * r.Ql / V, V, Imax, Slim, 1) : { a: 0, b: 0, clipped: false };
   return { i: lim.a * Math.cos(theta) + lim.b * Math.sin(theta), Ip: lim.a, Iq: lim.b, Preq: P, Qreq: Q, P: r.Pl, Q: r.Ql, Smax: r.Smax, limited: r.saturated || lim.clipped, regularized: r.regularized };
 }
@@ -200,7 +202,7 @@ function refInputs(p) {
   return [...(mode !== 'qonly' && on(p.extP) ? ['P'] : []), ...(mode === 'pq' || mode === 'qonly' ? (on(p.extQ) ? ['Q'] : []) : []), ...(mode === 'pf' && on(p.extFP) ? ['FP'] : [])];
 }
 /** Pinos de sinal de entrada do trifásico, de cima para baixo: `theta`, `P` (extP), `Q` (extQ), `FP` (extFP); os que a forma não usa não existem. */
-export function cplAc3Inputs(p) { return ['theta', ...refInputs(p)]; }
+export function cplAc3Inputs(p) { return ['theta', ...(p.conn === 'Y' ? [] : refInputs(p))]; }   // em estrela (conn = 'Y') não há controles externos de P, Q e FP: nem pinos
 /**
  * Pinos de sinal de entrada do monofásico: `theta`, `amp` (ampsrc = ext), `f` (extF, só com ampsrc = internal, que é onde a frequência é usada), depois P, Q, FP.
  * @param {object} p  parâmetros (`ampsrc`, `extF`, `pqmode`, `extP`, `extQ`, `extFP`)
@@ -208,6 +210,35 @@ export function cplAc3Inputs(p) { return ['theta', ...refInputs(p)]; }
 export function cplAc1Inputs(p) {
   const src = ['internal', 'ext', 'nominal'].includes(p.ampsrc) ? p.ampsrc : 'internal';
   return ['theta', ...(src === 'ext' ? ['amp'] : []), ...(src === 'internal' && on(p.extF) ? ['f'] : []), ...refInputs(p)];
+}
+
+/** Fases do `cpl_ac3` em estrela: pino da fase, deslocamento do ângulo (a fase b atrasa 120°, a c adianta 120°) e sufixos dos parâmetros por fase. */
+const WYE_PHASES = Object.freeze([['a', 0], ['b', -2 * Math.PI / 3], ['c', 2 * Math.PI / 3]]);
+/**
+ * `cpl_ac3` com `conn = 'Y'` (Etapa Z2, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, R4): três cargas monofásicas entre cada fase e o neutro `n`, cada uma um `cpl_ac1_core` com
+ * o seu voltímetro de fase, o seu ângulo (`theta`, −120°, +120°) e a sua fonte de corrente controlada. Sem `perphase`, P e Q totais dividem-se por 3 (e Slim); com `perphase`,
+ * `Pa/Pb/Pc` e `Qa/Qb/Qc` são as potências de cada fase (P e Q independentes e desequilibradas). O ZIP vale em cada fase (V0 é o pico de fase). Os controles externos P, Q e FP
+ * não existem em Y. Devolve null: o componente é substituído.
+ */
+function expandWye(c, tag, net, add) {
+  const p = c.params ?? {}, perphase = on(p.perphase), ports = c.ports;
+  if (refInputs(p).length) throw new Error(`fastsim: ${c.id}: a ligação em estrela (conn = Y) não aceita controle externo de ${refInputs(p).join(', ')}; volte a conn = delta, desligue ${refInputs(p).map((x) => 'ext' + x).join(', ')} e troque de novo (as ligações do componente ficam como estão)`);
+  if (['a', 'b', 'c', 'n'].some((k) => ports[k] === undefined)) return c;   // a validação aponta a porta não conectada
+  const num = (name) => { const x = Number(p[name] ?? 0); if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: ${name} inválido para a ligação em estrela (use um número)`); return x; };
+  const slim = p.Slim === '' || p.Slim === undefined ? 0 : num('Slim') / 3;
+  WYE_PHASES.forEach(([k, off]) => {
+    const t = `${tag}_${k}`, th = off === 0 ? ports.theta : net(`theta_${k}`);
+    if (off !== 0) {
+      add({ id: `__cplth_${t}`, type: 'constant', params: { value: off }, ports: { y: net(`off_${k}`) } });
+      add({ id: `__cplts_${t}`, type: 'sum', params: { signs: '++' }, ports: { u1: ports.theta, u2: net(`off_${k}`), y: th } });
+    }
+    add({ id: `__cplvm_${t}`, type: 'voltmeter', params: {}, ports: { p: ports[k], n: ports.n, v: net(`v_${k}`) } });
+    const params = { ...p, Slim: String(slim), P: perphase ? num('P' + k) : num('P') / 3, Q: perphase ? num('Q' + k) : num('Q') / 3, ampsrc: 'internal', extP: false, extQ: false, extFP: false, extF: false };
+    for (const x of ['conn', 'perphase', 'Pa', 'Pb', 'Pc', 'Qa', 'Qb', 'Qc', 'pqform', 'view']) delete params[x];
+    add({ id: `__cplcore_${t}`, type: 'cpl_ac1_core', params, ports: { v: net(`v_${k}`), theta: th, i: net(`i_${k}`) } });
+    add({ id: `__cplis_${t}`, type: 'icontrolled', params: { gain: 1 }, ports: { p: ports[k], n: ports.n, u: net(`i_${k}`) } });
+  });
+  return null;
 }
 
 /** Nome sem caracteres inválidos para ids internos. */
@@ -227,6 +258,7 @@ export function expandCplAc(flat) {
   const comps = flat.components.map((c) => {
     if (c.type !== 'cpl_ac3' && c.type !== 'cpl_ac1') return c;
     const tag = safe(c.id), net = (n) => `__cpl_${tag}_${n}`, three = c.type === 'cpl_ac3';
+    if (three && String(c.params?.conn ?? 'delta') === 'Y') return expandWye(c, tag, net, add);   // ligação em estrela com neutro (Etapa Z2)
     if ((three ? ['a', 'b', 'c'] : ['a', 'an']).some((k) => c.ports[k] === undefined)) return c;   // a validação aponta a porta não conectada
     const params = { ...(c.params ?? {}) };
     if (params.Slim === '' || params.Slim === undefined) params.Slim = '0';   // vazio = sem limite de potência aparente (0 no bloco)

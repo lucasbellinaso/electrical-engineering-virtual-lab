@@ -1,10 +1,20 @@
+import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
+import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
 import { clientToWorld, snapPoint } from '../../assets/js/editor/view/geometry.js?v=1.1.183';
+
+const stageStyle = new CSSStyleSheet();
+stageStyle.replaceSync(LECTURE_STAGE_RULES);
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, stageStyle];
 
 export function makeElement(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
   if (text !== undefined) element.textContent = text;
   return element;
+}
+
+export function paintTheme(element, theme) {
+  for (const [name, value] of Object.entries(lectureThemeProperties(theme))) element.style.setProperty(name, value);
 }
 
 function contentView(node, label, path = []) {
@@ -64,11 +74,18 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
 
   function paint(view, layout) {
     const element = view.element;
-    if (!view.live && !view.slot.style.minHeight) view.slot.style.minHeight = `${element.offsetHeight}px`;
     view.live = layout;
+    if (layout && !view.ghost) {
+      // An invisible copy keeps the natural space of a positioned object in the flow, as in the presentation.
+      view.ghost = makeElement('div', 'stage-object object-ghost');
+      view.ghost.setAttribute('aria-hidden', 'true');
+      view.ghost.append(element.querySelector('.object-content').cloneNode(true));
+      view.slot.prepend(view.ghost);
+    }
     element.toggleAttribute('data-positioned', !!layout);
     if (!layout) {
-      view.slot.style.minHeight = '';
+      view.ghost?.remove();
+      view.ghost = null;
       for (const key of ['left', 'top', 'width', 'height', 'z-index']) element.style.removeProperty(key);
       return;
     }
@@ -132,7 +149,8 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     element.setAttribute('aria-label', `${label('object')} ${id}`);
     const body = makeElement('div', 'object-content');
     body.append(contentView(content, label));
-    const view = { slot, element, live: null };
+    if (content.tag === 'aside') slot.dataset.note = '';
+    const view = { slot, element, live: null, ghost: null };
     element.append(body);
     for (const [kind, icon] of [['move', '↔'], ['resize', '↘']]) {
       const grip = makeElement('button', 'grip', icon);
@@ -177,16 +195,12 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   return {
     layoutOf,
     select,
-    render(slide, id, path) {
+    render(slide, id, path, theme) {
       gesture = null;
+      paintTheme(sheet, theme);
       title.textContent = slide.title;
       views = new Map(slide.objects.map(object => [object.id, makeView(object)]));
       blocks.replaceChildren(...Array.from(views.values(), view => view.slot));
-      // Capture each natural height before removing any object from the flow.
-      for (const object of slide.objects) if (object.layout) {
-        const view = views.get(object.id);
-        view.slot.style.minHeight = `${view.element.offsetHeight}px`;
-      }
       for (const object of slide.objects) if (object.layout) paint(views.get(object.id), object.layout);
       select(id, path);
       extent();

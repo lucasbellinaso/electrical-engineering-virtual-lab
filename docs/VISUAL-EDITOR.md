@@ -178,6 +178,8 @@ portas de um componente (com cache por objeto `params`, que é imutável). Descr
 - **Núcleo.** `portsOf`, `computeNets`, `normalizeEndpoint` (`unknown-port` para a 4ª entrada de um `n = 3`), `checkConnection`, `endpointPosition`, `joinPortsToWires` e a
   validação do estado usam as portas do componente. A vista usa `doc.ports(id)` (a posição já vem da lista dinâmica) e o desenhista de símbolos recebe o componente, então o
   bloco cresce com as portas (`getSpec(type, params)` no domínio `fastsim`).
+- **Barra (`tie: true`).** Todos os pinos do componente são um mesmo nó: `computeNets` os une em uma rede, como faz com rótulos de mesmo nome. Exige pinos do mesmo tipo e domínio. O componente não tem equação
+  (`busbar` do FastSim).
 - **Comando.** `setParam` de um parâmetro que muda as portas, num único passo de desfazer: os fios ligados às portas que **somem** são removidos (junções tidied, como em
   `convertComponentType`), os demais acompanham as portas que se moveram (rubber band). Desfazer devolve o estado exato anterior. O inspetor não precisa de código
   próprio: aplicar o campo (`n`, `signs`, `nin`, `nout`) chama `setParam` e a vista é redesenhada.

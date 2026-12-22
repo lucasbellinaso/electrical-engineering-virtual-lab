@@ -43,7 +43,7 @@ function idbBackend(idb) {
  * `createLibraryStore({indexedDB, BroadcastChannel})` -> `{list, change(id, fn), subscribe(fn), persistent}`. `fn(record|null)` devolve o
  * registro novo, null para apagar ou undefined para não mexer; se lança, nada muda. `subscribe` avisa das mudanças, também as de outra aba.
  */
-export function createLibraryStore({ indexedDB = globalThis.indexedDB, BroadcastChannel = globalThis.BroadcastChannel } = {}) {
+export function createLibraryStore({ indexedDB = globalThis.indexedDB, BroadcastChannel = globalThis.BroadcastChannel, storage = globalThis.navigator?.storage } = {}) {
   let backend = indexedDB ? idbBackend(indexedDB) : memoryBackend();
   const listeners = new Set(), tell = () => { for (const f of listeners) f(); };
   let channel = null;
@@ -53,11 +53,15 @@ export function createLibraryStore({ indexedDB = globalThis.indexedDB, Broadcast
   // de leitura ou de gravação chega a quem pediu: trocar de lugar nessa hora diria que está guardado o que não está
   let start = null;
   const ready = () => (start ??= backend.open().catch((e) => { console.warn('libraries: IndexedDB', e); backend = memoryBackend(); }));
+  // depois da primeira gravação da página, pede ao navegador que não apague estes dados por falta de espaço (o Firefox pergunta à pessoa; os
+  // outros decidem sozinhos). É só um pedido: recusado ou sem suporte, tudo funciona igual. Limpar os dados do site continua apagando
+  let asked = false;
+  const keep = async () => { if (asked || !backend.persistent) return; asked = true; try { if (!(await storage?.persisted?.())) await storage?.persist?.(); } catch (e) { console.warn('libraries: persist', e); } };
   const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.id < b.id ? -1 : 1);
   return {
     get persistent() { return backend.persistent; },
     async list() { await ready(); return (await backend.all()).sort(byOrder); },
-    async change(id, fn) { await ready(); await backend.change(id, fn); channel?.postMessage('changed'); tell(); },
+    async change(id, fn) { await ready(); await backend.change(id, fn); channel?.postMessage('changed'); tell(); keep(); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     close() { channel?.close(); },
   };

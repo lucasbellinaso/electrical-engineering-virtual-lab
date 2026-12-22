@@ -2,8 +2,10 @@
 // ONE palette item for any subcircuit: its pins come from the `.subckt` header and the user chooses the side of the box (left, right,
 // bottom) of each one. No DOM, no eval/Function (docs/VISUAL-EDITOR.md, "Subcircuito SPICE").
 //
-// Netlist: `X<name> <pin nodes> <subckt> [K=V ...]` + `.include "<file>"` (the definition stays in the library file; it is NOT copied).
-// Round trip: `* @block <X> spice_subckt subckt=<name> pins=<a:l,b:r,...> [libraryFile=<uri>] [sparams=<uri>]` + the X card; text ->
+// Netlist: `X<name> <pin nodes> <subckt> [K=V ...]` + `.include "<file>"` (the definition stays in the library file; it is NOT copied), or, for
+// a component of an `.evlib` library (docs/EVLIB.md), + the `.subckt` the block carries in `definition` (written once per definition).
+// Round trip: `* @block <X> spice_subckt subckt=<name> pins=<a:l,b:r,...> [libraryFile=<uri>] [sparams=<uri>] [origin=<uri>]` + the X card
+// (+ the definition, read back from the netlist itself); text ->
 // diagram keeps the instance as this block (not flattened into its cards) only when `@block` describes it and the card agrees with it
 // (same node count, same subcircuit name); otherwise it is an ordinary instance, expanded.
 import {chipSymbol, CHIP_WIDTH} from '../block-symbols.js?v=1.1.183';
@@ -36,6 +38,21 @@ export function parsePins(text) {
   if (pins.filter((p) => p.side === 'b').length > 1) return {error: 'only one pin may be at the bottom'};
   return {pins};
 }
+/** Largest `.subckt` text a block carries. */
+export const DEFINITION_MAX = 64 * 1024;
+/** One `.subckt <name> ... .ends` and nothing after it (nested definitions inside it are fine). */
+export function isDefinition(text, name = null) {
+  if (typeof text !== 'string' || text.length > DEFINITION_MAX) return false;
+  const lines = text.split('\n');
+  let depth = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const w = lines[i].trim().split(/\s+/), h = w[0].toLowerCase();
+    if (i === 0 && (h !== '.subckt' || !SUBCKT_RE.test(w[1] ?? '') || (name !== null && w[1].toLowerCase() !== String(name).toLowerCase()))) return false;
+    if (h === '.subckt') depth++; else if (h === '.ends') depth--;
+    if (depth === 0) return i === lines.length - 1;
+  }
+  return false;
+}
 export const pinsText = (pins) => pins.map((p) => `${p.name}:${p.side}`).join(',');
 /** Default sides of the pins of a `.subckt` header: inputs / supplies on the left, outputs on the right, ground at the bottom (one pin). */
 export function defaultPins(names) {
@@ -45,6 +62,11 @@ export function defaultPins(names) {
     if (!used && bottom.test(name)) { used = true; return {name, side: 'b'}; }
     return {name, side: right.test(name) ? 'r' : 'l'};
   });
+}
+/** The ports of a `.subckt` header as pin names the block accepts: other characters become `_`, and none repeats. */
+export function pinNames(ports) {
+  const seen = new Set();
+  return ports.map((p, i) => { let n = String(p).replace(/[^A-Za-z0-9_.$+\-#]/g, '_').slice(0, 24) || 'p' + (i + 1); while (seen.has(n.toLowerCase())) n += '_'; seen.add(n.toLowerCase()); return n; });
 }
 const FALLBACK = parsePins('a:l,b:r').pins;
 const pinsOf = (params = {}) => { const r = parsePins(params.pins ?? 'a:l,b:r'); return r.pins ?? FALLBACK; };
@@ -62,7 +84,10 @@ export function subcktBlockParamSchema() {
     subckt: {type: 'string', default: 'SUBCKT', validate: (s) => typeof s === 'string' && SUBCKT_RE.test(s)},
     pins: {type: 'string', default: 'a:l,b:r', validate: (s) => parsePins(s).error === undefined},
     libraryFile: {type: 'string', default: '', optional: true, omitDefault: true, validate: (s) => s === '' || (typeof s === 'string' && FILE_RE.test(s))},
-    sparams: {type: 'string', default: '', optional: true, omitDefault: true, validate: (s) => normalizeSparams(s) !== null}
+    sparams: {type: 'string', default: '', optional: true, omitDefault: true, validate: (s) => normalizeSparams(s) !== null},
+    // carried by the block, not typed: the `.subckt` text (it goes into the netlist, not into `* @block`) and where the component came from
+    definition: {type: 'string', default: '', optional: true, since: true, omitDefault: true, hiddenInspector: true, notInBlock: true, validate: (s) => s === '' || isDefinition(s)},
+    origin: {type: 'string', default: '', optional: true, since: true, omitDefault: true, hiddenInspector: true, validate: (s) => typeof s === 'string' && s.length <= 24000 && !/[\r\n]/.test(s)}
   };
 }
 export function checkSubcktBlockParams(params = {}) {
@@ -71,6 +96,7 @@ export function checkSubcktBlockParams(params = {}) {
   const r = parsePins(params.pins ?? 'a:l,b:r');
   if (r.error) return fail('pins', 'block.err.compile', {message: r.error}, r.error);
   if (params.libraryFile && !FILE_RE.test(params.libraryFile)) return fail('libraryFile', 'block.err.compile', {message: 'invalid file name'}, 'Invalid file name.');
+  if (params.definition && !isDefinition(params.definition, params.subckt)) return fail('subckt', 'block.err.compile', {message: 'the block carries the definition of another subcircuit'}, 'The block carries the definition of another subcircuit.');
   if (normalizeSparams(params.sparams) === null) return fail('sparams', 'block.err.compile', {message: 'parameters must be K=V'}, 'Parameters must be K=V.');
   return null;
 }
@@ -96,7 +122,7 @@ export function subcktBlockPortsOf(params = {}) {
 }
 
 /* ---------------- realization ---------------- */
-/** SPICE lines: [X card, `.include "<file>"` when the block names a library file]. */
+/** SPICE lines: [X card, the `.subckt` the block carries, or `.include "<file>"` when it names a library file]. */
 export function subcktBlockLines(name, nodes, params = {}) {
   const err = checkSubcktBlockParams(params);
   if (err) throw new RangeError(err.message);
@@ -104,7 +130,8 @@ export function subcktBlockLines(name, nodes, params = {}) {
   if (!Array.isArray(nodes) || nodes.length !== pins.length) throw new TypeError('Invalid node list');
   const sp = normalizeSparams(params.sparams);
   const lines = [`${name} ${nodes.join(' ')} ${params.subckt}${sp ? ' ' + sp : ''}`];
-  if (params.libraryFile) lines.push(`.include "${params.libraryFile}"`);
+  if (params.definition) lines.push(params.definition);
+  else if (params.libraryFile) lines.push(`.include "${params.libraryFile}"`);
   return lines;
 }
 /** Short text under the symbol: the instance parameters. */
@@ -124,9 +151,10 @@ export function subcktBlockDescriptorSpec() {
 /* ---------------- text -> diagram ---------------- */
 /**
  * An `X` card (tokens) described by `@block` (params) -> {params, nodes} or {reason}: the nodes come before the subcircuit name, the
- * instance parameters (K=V) after it; the count of nodes and the name must agree with the description.
+ * instance parameters (K=V) after it; the count of nodes and the name must agree with the description. `defOf(name)`: the cards of a `.subckt`
+ * written in the netlist itself, which the block then carries (a block of a library file keeps its `.include`).
  */
-export function matchSubcktBlockInstance(params, tokens) {
+export function matchSubcktBlockInstance(params, tokens, defOf = () => null) {
   const pins = parsePins(params.pins ?? '');
   if (pins.error) return {reason: pins.error};
   const eq = tokens.findIndex((t, i) => i > 0 && t.includes('=')), end = eq < 0 ? tokens.length : eq;
@@ -136,5 +164,6 @@ export function matchSubcktBlockInstance(params, tokens) {
   if (nodes.length !== pins.pins.length) return {reason: `the instance has ${nodes.length} nodes; the block has ${pins.pins.length} pins`};
   const sp = normalizeSparams(tokens.slice(end).join(' '));
   if (sp === null) return {reason: 'the instance parameters are not K=V'};
-  return {params: {...params, sparams: sp}, nodes};   // the card is the truth for the instance parameters
+  const own = params.libraryFile ? null : defOf(sub)?.join('\n') ?? null;
+  return {params: {...params, sparams: sp, ...(own !== null && isDefinition(own, sub) ? {definition: own} : {})}, nodes};   // the card is the truth for the instance parameters
 }

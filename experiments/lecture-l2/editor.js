@@ -1,9 +1,11 @@
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
-import { lectureAcceptsText, serializeLecture } from '../../assets/js/lecture/document.js';
+import { lectureAcceptsText } from '../../assets/js/lecture/document.js';
+import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { blankLecture, createLectureEditor, lectureNodeAt, lectureTextPaths, nextLectureId } from '../../assets/js/lecture/editor-state.js';
-import { createLectureCanvas, makeElement } from './canvas.js';
+import { createLectureCanvas, makeElement, paintTheme } from './canvas.js';
+import { createThemePanel } from './theme-panel.js';
 import { messages } from './messages.js';
 
 const get = id => document.getElementById(id);
@@ -11,6 +13,10 @@ let language = resolveLanguage(storage.get('eevl-language'), navigator.language)
 const label = key => messages[key][SUPPORTED_LANGUAGES.indexOf(language)];
 const blank = () => blankLecture(language, label('untitled'), `${label('slide')} 1`);
 const editor = createLectureEditor(blank());
+const themes = createThemePanel({
+  label, say, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), refresh: () => render(),
+  lesson: () => lesson, slideId: () => slideId,
+});
 let lesson = editor.model;
 let slideId = lesson.slides[0].id;
 let objectId = null;
@@ -28,6 +34,7 @@ const canvas = createLectureCanvas({
   workspace: get('workspace'), frame: get('sheet-frame'), sheet: get('sheet'),
   blocks: get('blocks'), title: get('current-title'), label,
   onSelect(id, cell) {
+    themes.show(false);
     editor.endGroup();
     objectId = id;
     cellPath = cell;
@@ -81,6 +88,7 @@ function slideItem(slide, index, grid = false) {
   button.dataset.slide = slide.id;
   if (slide.id === slideId) button.setAttribute('aria-current', 'true');
   const thumb = makeElement('span', 'thumb');
+  paintTheme(thumb, themes.resolve(slide));
   thumb.setAttribute('aria-hidden', 'true');
   thumb.append(makeElement('span', 'thumb-title', slide.title));
   for (const object of slide.objects.slice(0, 5)) {
@@ -220,7 +228,8 @@ function render({ preserveFields = false } = {}) {
   if (!currentSlide()) slideId = lesson.slides[0].id;
   if (!currentSlide().objects.some(object => object.id === objectId)) clearSelection();
   renderSlides();
-  canvas.render(currentSlide(), objectId, cellPath);
+  canvas.render(currentSlide(), objectId, cellPath, themes.resolve(currentSlide()));
+  themes.render();
   status();
   if (!preserveFields) inspector();
 }
@@ -284,7 +293,7 @@ async function save() {
   busy = true;
   status();
   try {
-    const html = serializeLecture(editor.model);
+    const html = buildLecturePage(editor.model);
     if (fileHandle) {
       const stream = await fileHandle.createWritable();
       try { await stream.write(html); await stream.close(); }
@@ -308,6 +317,7 @@ function addObject(prefix, content, slide = slideId) {
   if (!lesson.slides.some(item => item.id === slide)) return;
   const id = nextLectureId(lesson, prefix);
   if (edit(draft => { changeSlide(draft, slide).objects.push({ id, content }); }) && slide === slideId) {
+    themes.show(false);
     objectId = id;
     cellPath = null;
     canvas.select(id, null);
@@ -360,7 +370,8 @@ get('language').addEventListener('change', event => {
 get('new-lesson').addEventListener('click', () => {
   if (!mayDiscard()) return;
   loadVersion++;
-  install(blank(), 'aula.html');
+  install(themes.start(blank()), 'aula.html');
+  themes.show(false);
   get('lesson-title').select();
 });
 get('open-lesson').addEventListener('click', async () => {
@@ -397,6 +408,7 @@ get('add-slide').addEventListener('click', () => {
   slideId = id;
   clearSelection();
   edit(draft => draft.slides.push({ id, title: `${label('slide')} ${draft.slides.length + 1}`, objects: [] }));
+  themes.show(false);
   get('workspace').scrollTo(0, 0);
   get('slide-title').select();
 });
@@ -405,7 +417,10 @@ get('later').addEventListener('click', () => reorder(1));
 get('delete-slide').addEventListener('click', () => {
   if (lesson.slides.length < 2) return;
   const index = lesson.slides.indexOf(currentSlide());
-  if (edit(draft => { draft.slides.splice(index, 1); })) get('slide-title').focus();
+  if (edit(draft => { draft.slides.splice(index, 1); })) {
+    themes.show(false);
+    get('slide-title').focus();
+  }
 });
 get('add-text').addEventListener('click', () => addObject('texto', { tag: 'p', attrs: {}, children: [label('added-text')] }));
 get('add-image').addEventListener('click', () => get('image-file').click());

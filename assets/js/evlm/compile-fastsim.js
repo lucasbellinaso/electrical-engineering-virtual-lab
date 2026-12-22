@@ -98,7 +98,7 @@ class Compiler {
   }
 
   model(m, subsOut, taken) {
-    const out = { format: this.E.format, version: 1, name: m.name, title: m.title ?? {}, description: m.description ?? {}, ...(m.provenance ? { provenance: { ...m.provenance } } : {}) };
+    const out = { format: this.E.format, version: 1, name: m.name, title: m.title ?? {}, description: m.description ?? {}, ...(m.references ? { references: [...m.references] } : {}), ...(m.provenance ? { provenance: { ...m.provenance } } : {}) };
     const sources = {}, ids = {};
     // editor ids are plain names: an instance of an array, S(2), is drawn as S_2 (ids maps the editor id back to the name in the text)
     const used = new Set(m.components.map((c) => c.name).filter((n) => this.E.keyRe.test(n)));
@@ -201,13 +201,17 @@ class Compiler {
       sources[`PORT_${p.name}`] = p.source;
       comps.push({ id: `PORT_${p.name}`, type: 'port', params: { name: p.name, portKind: kind }, ports: { [PORT_PIN[kind]]: p.net } });
     }
+    const idOf = (n) => (n in portKinds ? `PORT_${n}` : idOfName.get(n) ?? n);
+    // values in pu or % written in the field of an R, L or C of a SEP region member become SI here (the text and the drawing keep what was written)
     out.netlist = { components: comps };
+    // a value in pu or % in the field of an R, L or C needs the region of its member to become SI when the model runs: the compiled model carries the regions (text names as ids)
+    const regions = this.E.runRegions?.(comps, m.drawings, idOf) ?? [];
+    if (regions.length) out.drawings = regions;
     out.external = { ports: [], symbol: {} };
     for (const e of m.external ?? []) {
       if (e.type === 'box' && e.name === 'symbol' && typeof e.label === 'string') out.external.symbol.label = e.label;
       if (e.type === 'pin') out.external.ports.push({ id: e.name, side: SIDE_CODE[e.side] ?? 'l', ...(typeof e.order === 'number' ? { order: e.order - 1 } : {}) });
     }
-    const idOf = (n) => (n in portKinds ? `PORT_${n}` : idOfName.get(n) ?? n);
     out.submodels = {};
     return { model: out, sources, ids, idOf, portKinds };
   }

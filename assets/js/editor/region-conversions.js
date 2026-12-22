@@ -5,6 +5,12 @@ import {baseValues, rebaseImpedance} from './bases.js?v=1.1.183';
 
 /** Parâmetros que aceitam registro de origem, por tipo de componente: resistência `R`, indutância `L` e capacitância `C` de dois terminais. */
 export const CONVERSION_PARAMS = Object.freeze({resistor: Object.freeze(['R']), inductor: Object.freeze(['L']), capacitor: Object.freeze(['C'])});
+/** Parâmetros que aceitam valor em pu escrito direto no campo (B5): os de dois terminais e o elemento dos bancos trifásicos (`input=element`). */
+export const PU_FIELD_PARAMS = Object.freeze({...CONVERSION_PARAMS, resistor3ph: Object.freeze(['R']), inductor3ph: Object.freeze(['L']), capacitor3ph: Object.freeze(['C'])});
+/** Fator da impedância de UM elemento do banco para a base por fase: em triângulo em derivação o elemento vale 3× (a Y equivalente é a impedância de base); o resto vale 1. */
+export const bankFactor = (type, params = {}) => (type in PU_FIELD_PARAMS && !(type in CONVERSION_PARAMS) && String(params.role) !== 'series' && String(params.connection) === 'D' ? 3 : 1);
+/** O campo `param` de um componente `type` não aceita pu: parâmetro fora da lista, ou banco trifásico com entrada por potência (o valor do elemento não é o dado). */
+export const puFieldUnsupported = (type, param, params = {}) => !PU_FIELD_PARAMS[type]?.includes(param) || (!(type in CONVERSION_PARAMS) && String(params.input) === 'power');
 export const CONVERSION_UNITS = Object.freeze(['pu', '%']);
 /** Registro: `Comp.param=<valor><pu|%>@<Sb>/<Vb>`; Sb em VA (total) e Vb em V (de linha). */
 const RE = /^([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)=([0-9.]+(?:[eE][+-]?\d+)?)(pu|%)@([0-9.]+(?:[eE][+-]?\d+)?)\/([0-9.]+(?:[eE][+-]?\d+)?)$/;
@@ -25,14 +31,14 @@ export const puOf = (c) => (c.unit === '%' ? c.value / 100 : c.value);
  * Valor em SI do parâmetro que o registro descreve, na frequência `fNom`: `R = z·Zb`; `L = z·Zb/(2πf)`; `C = 1/(2πf·z·Zb)`, com `Zb = Vb²/Sb`.
  * (L é a reatância em pu e C a reatância capacitiva em pu, as formas usuais; a frequência é a da região.)
  */
-export function conversionToSI(c, type, {fNom}) {
-  if (!CONVERSION_PARAMS[type]?.includes(c.param)) return null;
+export function conversionToSI(c, type, {fNom, factor = 1}) {
+  if (!PU_FIELD_PARAMS[type]?.includes(c.param)) return null;
   const z = puOf(c), {Zb} = baseValues({Sb: c.Sb, Vb: c.Vb}), w = 2 * Math.PI * fNom;
   if (!pos(fNom) && c.param !== 'R') return null;
   switch (c.param) {
-    case 'R': return z * Zb;
-    case 'L': return (z * Zb) / w;
-    case 'C': return 1 / (w * z * Zb);
+    case 'R': return factor * z * Zb;
+    case 'L': return (factor * z * Zb) / w;
+    case 'C': return 1 / (w * z * Zb * factor);
     default: return null;
   }
 }
@@ -73,6 +79,23 @@ export function checkConversions(region, comps, {zoneBase = () => null} = {}) {
     if ((pos(Vz) && Math.abs(Vz - c.Vb) > REL * c.Vb) || (pos(Sz) && Math.abs(Sz - c.Sb) > REL * c.Sb)) {
       out.push(diag('conversion-base-changed', 'warning', {ref, from: `${c.Sb}/${c.Vb}`, to: `${Sz}/${pos(Vz) ? Vz : c.Vb}`}));
     }
+  }
+  return out;
+}
+
+/**
+ * Campos escritos em pu ou % (`R='0.05pu'`) conferidos contra as regiões: `regions`: regiões normalizadas; `comps`: `[{id, type, params, pins}]`; `zoneBase(regionId, componentId)`
+ * devolve a base da zona do componente ou null. Erros: `pu-field-unsupported` (parâmetro ou tipo que não aceita pu), `pu-field-no-region` (componente fora de qualquer região)
+ * e `pu-field-no-base` (a zona do componente não tem base).
+ */
+export function checkPuFields(regions, comps, {zoneBase = () => null} = {}) {
+  const out = [], pu = /^\s*(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\s*(?:pu|%)\s*$/i;
+  for (const c of comps) for (const [k, v] of Object.entries(c.params ?? {})) {
+    if (typeof v !== 'string' || !pu.test(v)) continue;
+    const ref = `${c.id}.${k}`, region = regions.find((r) => r.members.includes(c.id));
+    if (puFieldUnsupported(c.type, k, c.params)) out.push(diag('pu-field-unsupported', 'error', {ref, type: c.type, component: c.id}));
+    else if (!region) out.push(diag('pu-field-no-region', 'error', {ref, component: c.id}));
+    else if (!pos(zoneBase(region.id, c.id)?.Vb)) out.push(diag('pu-field-no-base', 'error', {ref, component: c.id, region: region.id}));
   }
   return out;
 }

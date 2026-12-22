@@ -1,0 +1,25 @@
+// Slide rules shared by the editor and by the presentation. A slide is laid out in a 960 x 540 plane.
+export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
+.sheet { width: 960px; min-height: 540px; padding: 38px 43px 40px; transform-origin: top left; background: var(--lecture-background); color: var(--lecture-text); font: var(--lecture-size)/1.4 var(--lecture-font); }
+.sheet .sheet-title { color: var(--lecture-heading); font-size: calc(var(--lecture-size) * 1.762); font-weight: 700; line-height: 1.2; margin: 0 0 22px; overflow-wrap: anywhere; }
+.blocks { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lecture-spacing); align-content: start; }
+.object-slot { min-width: 0; }
+.object-slot[data-note] { order: 1; }
+.object-ghost { visibility: hidden; }
+.stage-object { position: relative; border: 2px solid transparent; border-radius: 4px; min-width: 0; }
+.stage-object[data-positioned] { position: absolute; }
+.object-content { padding: 3px 8px; overflow-wrap: anywhere; }
+.stage-object[data-positioned] > .object-content { height: 100%; overflow: auto; }
+.object-content :is(p, pre, ul, ol, blockquote, figure, aside, h3) { margin: 0; }
+.object-content h3 { color: var(--lecture-heading); font-size: 1.17em; line-height: 1.2; }
+.object-content :is(ul, ol) { padding-inline-start: 1.4em; }
+.object-content pre { background: var(--lecture-surface); border: 1px solid var(--lecture-line); padding: 7px; white-space: pre-wrap; }
+.object-content code { font: .86em/1.35 ui-monospace, monospace; white-space: pre-wrap; }
+.object-content table { border-collapse: collapse; width: 100%; font: inherit; }
+.object-content :is(th, td) { border: 1px solid var(--lecture-line); padding: 6px 9px; text-align: start; }
+.object-content th { background: var(--lecture-surface); }
+.object-content :is(aside, blockquote) { border-inline-start: 4px solid var(--lecture-line); color: var(--lecture-muted); padding-inline-start: 10px; }
+.object-content :is(caption, figcaption) { color: var(--lecture-muted); }
+.object-content img { display: block; max-width: 100%; height: auto; max-height: 440px; }
+.stage-object[data-positioned] > .object-content > img { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+.object-content :is(a, [data-link]) { color: var(--lecture-accent); text-decoration: underline; }`;

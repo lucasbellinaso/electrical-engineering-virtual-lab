@@ -4,7 +4,7 @@
 import {splitTokens, expandNetlistText} from '../../assets/js/circuits/netlist-expand.js';
 import {parseNetlist} from '../../assets/js/circuits/nonlinear-netlist.js';
 import {parseNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
-import {defaultPins, pinsText} from '../../assets/js/editor/domains/analog-subckt-block.js?v=1.1.183';
+import {defaultPins, pinNames, pinsText} from '../../assets/js/editor/domains/analog-subckt-block.js?v=1.1.183';
 
 /** Files that are circuits: a click opens them in the editor. */
 export const CIRCUIT_EXTENSIONS = Object.freeze(['cir', 'sp', 'spice', 'net', 'ckt', 'txt', 'asc']);
@@ -226,8 +226,7 @@ export function insertSubcircuitBlockText(text, sub, file) {
   let end = -1;
   for (let i = lines.length - 1; i >= 0; i--) if (/^\s*\.end\s*$/i.test(lines[i])) { end = i; break; }
   if (end < 0) end = lines.length && lines[lines.length - 1] === '' ? lines.length - 1 : lines.length;
-  const instance = nextInstanceName(text), base = file.split('/').pop(), seen = new Set();
-  const names = sub.ports.map((p, i) => { let n = String(p).replace(/[^A-Za-z0-9_.$+\-#]/g, '_').slice(0, 24) || 'p' + (i + 1); while (seen.has(n.toLowerCase())) n += '_'; seen.add(n.toLowerCase()); return n; });
+  const instance = nextInstanceName(text), base = file.split('/').pop(), names = pinNames(sub.ports);
   const add = [];
   if (!hasInclude(text, base)) add.push(`.include "${base}"`);
   add.push([instance, ...freeNodes(text, names.length), sub.name].join(' '));

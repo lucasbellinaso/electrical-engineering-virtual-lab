@@ -152,6 +152,61 @@ try {
   await wait(() => ev(`!!${T}.wsPanel && document.querySelector('#ws-table')?.textContent.includes('AM')`), 'simulated', 30000);
   console.log('PASS  a circuit with a library component is saved, reopened and simulated');
 
+  // groups of EEVL itself: hidden from the palette only
+  {
+    
+    const group = '.fs-cat[data-cat=thermal]', shown = () => ev(`!document.querySelector(${J(group)}).hidden`), first = await ev(`document.querySelector(${J(group + ' .ce-pal span')}).textContent`);
+    const types = await ev(`${T}.registry.typeNames().length`);
+    await click('#palette-libraries'); await ev(`document.querySelector('.lib-groups').open=true;true`); await sleep(50);
+    assert.equal(await ev(`[...document.querySelectorAll('[data-group-id]')].every(b=>b.checked)`), true, 'everything on at first');
+    await click('[data-group-id=thermal]'); assert.equal(await shown(), false); assert.equal(await ev(`document.activeElement.dataset.groupId`), 'thermal', 'the focus stays');
+    await shot('groups'); await ev(`document.querySelector('#library-dialog').close();true`);
+    assert.equal(await ev(`${T}.registry.typeNames().length`), types, 'no type leaves the simulator');
+    await open(); assert.equal(await shown(), false, 'remembered'); 
+    await type('#palette-search', first); assert.equal(await shown(), true, 'the search finds it'); await shot('group-search');
+    await click(group + ' .fs-cat-off button'); await type('#palette-search', ''); assert.equal(await shown(), true, 'back for good');
+    assert.equal(await ev(`document.querySelectorAll('.fs-cat-off').length`), 0);
+    console.log('PASS  a group of EEVL leaves the palette and comes back; the search still finds it');
+  }
+
+  // properties of the copy: where it came from; the guide opens at its page
+  {
+    const k = await ev(`(()=>{const c=${T}.doc.state.components.find(c=>c.type==='sub.Buck_sincrono');if(!c)return '';${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id);return c.id})()`);
+    if (!k) {
+      await click('.fs-lib [data-component=Buck_sincrono]'); await tapCanvas(0, 120); await ev(`${T}.view.setTool('select');(()=>{const c=${T}.doc.state.components.find(c=>c.type==='sub.Buck_sincrono');${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id)})();true`);
+    }
+    await wait(() => ev(`/Buck_sincrono, da biblioteca/.test(document.querySelector('.eev-inspector [data-origin]')?.textContent)`), 'provenance in the properties');
+    await shot('fs-inspector'); await ev(`${T}.view.inspector.hide();true`);
+    // a component proposed in a work: written in the library, carried by the copy, in the properties and in the Cite panel
+    const cited = `evlib 1\nlibrary c\nid = 'x.c'\nversion = '1.0.0'\nmodel pll_x\nreferences = works('SILVA, J. PLL. 2020. DOI: 10.1234/pll.')\n${PORTS}netlist\nR1 = resistor(p=p, n=n, R=1)\nend\nend\nend\n`;
+    const works = async () => { await ev(`document.querySelector('.eevl-cite-btn').click();true`); const t = await ev(`document.querySelector('dialog.eevl-cite .works')?.textContent??''`); await ev(`document.querySelector('dialog.eevl-cite').close();true`); return t; };
+    assert.equal(await works(), '', 'nothing to cite yet');
+    await ev(`${T}.openModelText(${J(cited)},'c.evlib');true`); await wait(() => ev(`!!document.querySelector('[data-act=file-install]')`), 'summary'); await click('[data-act=file-install]');
+    await wait(async () => (await cats()).length === 4, 'installed'); await ev(`document.querySelector('#library-dialog').close();true`);
+    await click('.fs-lib [data-component=pll_x]'); await tapCanvas(0, -120); await ev(`${T}.view.setTool('select');true`);
+    assert.match(await works(), /pll_x[\s\S]*SILVA, J\. PLL/);
+    const again = await ev(`${T}.printEvlmModel(${T}.buildModel()).text`); assert.match(again, /references = works\('SILVA, J\. PLL\. 2020\. DOI: 10\.1234\/pll\.'\)/);
+    await ev(`${T}.openModelText(${J(again)},'r.evlm');true`); await sleep(300);
+    assert.match(await works(), /pll_x/, 'saved and reopened: still cited');
+    // the library changes: the copy is offered the new one and changes only when confirmed; the instance stays
+    const R = () => ev(`(()=>{const s=${T}.buildModel().submodels.pll_x;return [s.diagram.components.find(c=>c.type==='resistor').params.R, s.provenance.version]})()`), before = await R();
+    const show = () => ev(`(()=>{const c=${T}.doc.state.components.find(c=>c.type==='sub.pll_x');${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id);return !!document.querySelector('.eev-inspector [data-update]')})()`);
+    assert.equal(await show(), false, 'nothing newer');
+    await ev(`${T}.openModelText(${J(cited.replace("'1.0.0'", "'1.1.0'").replace('R=1)', 'R=7)'))},'c.evlib');true`); await wait(() => ev(`!!document.querySelector('[data-act=file-replace]')`), 'conflict'); await click('[data-act=file-replace]'); await wait(() => ev(`!document.querySelector('.lib-file')`), 'replaced'); await ev(`document.querySelector('#library-dialog').close();true`);
+    assert.equal(await show(), true, 'offered'); assert.deepEqual(await R(), before, 'nothing changes by itself');
+    await click('.eev-inspector [data-act=update]'); await click('.eev-inspector [data-act=update-yes]');
+    const after = await R(); assert.equal(String(after[0]), '7'); assert.equal(after[1], '1.1.0'); assert.equal(await ev(`${T}.doc.state.components.filter(c=>c.type==='sub.pll_x').length`), 1); assert.equal(await show(), false, 'up to date');
+    await ev(`${T}.view.inspector.hide();true`);
+    await click('#palette-libraries'); await click('.lib-item[data-library="x.c"] [data-act=delete]'); await click('[data-act=delete-yes]'); await wait(async () => (await cats()).length === 3, 'removed');
+    assert.match(await works(), /pll_x/, 'without the library too');
+    const guide = await ev(`document.querySelector('.lib-hint a')?.getAttribute('href')`); assert.equal(guide, 'help.html#u-libraries');
+    await page.navigate('/experiments/fast-sim/help.html#u-libraries'); await wait(() => ev(`!!document.getElementById('u-libraries')`), 'guide page');
+    assert.match(await ev(`document.getElementById('u-libraries').textContent`), /minha biblioteca/); await shot('guide');
+    runtimeErrors.splice(0, runtimeErrors.length, ...runtimeErrors.filter((e) => !/^Applying inline style violates/.test(e)));   // KaTeX on the help page, on every article of it
+    await open(); await wait(async () => (await cats()).length === 3, 'back');
+    console.log('PASS  properties of the copy and the guide');
+  }
+
   // 5) languages and phone
   for (const [l, title] of [['en', 'Component libraries'], ['es', 'Bibliotecas de componentes']]) {
     await language(l); await click('#palette-libraries'); assert.equal(await ev(`document.querySelector('#library-title').textContent`), title);

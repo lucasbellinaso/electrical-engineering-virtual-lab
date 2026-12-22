@@ -34,6 +34,7 @@
       <button type="button" id="add-image" data-label="add-image"></button>
     </div>
     <div class="tools">
+      <button type="button" id="theme" data-label="theme" aria-pressed="false" aria-controls="theme-panel"></button>
       <button type="button" id="organize" data-label="organize"></button>
       <button type="button" id="reference" data-label="reference"></button>
     </div>
@@ -54,16 +55,40 @@
     <main id="workspace" class="workspace" data-aria="stage">
       <div id="sheet-frame" class="sheet-frame">
         <article id="sheet" class="sheet">
-          <h1 id="current-title"></h1>
+          <h1 id="current-title" class="sheet-title"></h1>
           <div id="blocks" class="blocks"></div>
         </article>
       </div>
     </main>
-    <aside class="inspector" aria-labelledby="property-title">
+    <aside class="inspector" data-aria="properties">
+      <div id="property-panel">
       <h2 id="property-title" data-label="properties"></h2>
       <label><span data-label="lesson-title"></span><input type="text" id="lesson-title"></label>
       <label><span data-label="slide-title"></span><input type="text" id="slide-title"></label>
       <section id="object-properties"></section>
+      </div>
+      <section id="theme-panel" aria-labelledby="theme-title" hidden>
+        <h2 id="theme-title" data-label="theme"></h2>
+        <label><span data-label="theme-scope"></span><select id="theme-scope">
+          <option value="lesson" data-label="theme-lesson"></option>
+          <option value="slide" data-label="theme-slide"></option>
+        </select></label>
+        <label><span data-label="theme-base"></span><select id="theme-base"></select></label>
+        <p class="hint" id="theme-origin"></p>
+        <div class="theme-colors" id="theme-colors"></div>
+        <label><span data-label="theme-font"></span><select id="theme-font"></select></label>
+        <div class="dimensions" id="theme-numbers"></div>
+        <p id="theme-contrast" role="status"></p>
+        <h3 data-label="theme-defaults"></h3>
+        <label><span data-label="theme-person"></span><select id="theme-person"></select></label>
+        <p class="hint" id="theme-course"></p>
+        <div class="theme-actions">
+          <button type="button" id="theme-set-course" data-label="theme-set-course"></button>
+          <button type="button" id="theme-clear-course" data-label="theme-clear-course"></button>
+          <button type="button" id="theme-import" data-label="theme-import"></button>
+          <button type="button" id="theme-export" data-label="theme-export"></button>
+        </div>
+      </section>
     </aside>
   </div>
   <footer><span id="status" role="status"></span><span id="position"></span></footer>
@@ -76,6 +101,7 @@
   </dialog>
   <input type="file" id="lesson-file" accept=".html,.htm,text/html" hidden>
   <input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+  <input type="file" id="theme-file" accept=".json,application/json" hidden>
   <script type="module" src="./editor.js"></script>
 </body>
 </html>

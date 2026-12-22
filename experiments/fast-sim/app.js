@@ -15,7 +15,8 @@ import {parseBundleDomain} from '../../assets/js/editor/conductors.js?v=1.1.183'
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
-import {sepLibrary, compatibility, contextualSymbol, SEP_REGION_TYPE} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {sepLibrary, compatibility, compatibleVariants, contextualSymbol, SEP_REGION_TYPE} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -58,14 +59,17 @@ import {fastSimOrigin} from '../../assets/js/fastsim/signal-origin.js?v=1.1.183'
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
+import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {localText} from '../../assets/js/component-library/format.js';
-import {componentFromModel, readComponent, placeComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
-import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js';
+import {componentFromModel, readComponent, placeComponent, updateComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
+import {createLibraryPanel, updateNote} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
 import {basesReport, baseLabelPlan, basesView} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
 import {createBaseLabelLayer} from './base-labels.js?v=1.1.183';
+import '../../assets/js/fastsim/pu-guard.js';   // the editor refuses a pu value for a member without a valid zone base (B5)
+import {puIssues, regionsOf as puRegionsOf} from '../../assets/js/editor/region-pu-fields.js?v=1.1.183';
 import {conversionToSI, rebaseConversion, formatConversion} from '../../assets/js/editor/region-conversions.js?v=1.1.183';
 import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
 import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
@@ -230,7 +234,7 @@ const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.'
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
 /** Miniatura do item; `region` (a Região SEP ativa) dá a ela o símbolo do contexto, o mesmo que o componente terá no Canvas. */
 function previewSvg(name, region = null, reg = registry) {
-  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...pv?.params}}, region ? {region} : undefined);
+  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...(region && d.params.view && compatibility(name, null).reason === 'needs-region' ? {view: viewForRegion(region)} : {}), ...pv?.params}}, region ? {region} : undefined);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), m = 6;
   svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
   svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false'); svg.append(out.node);
@@ -240,7 +244,7 @@ const CAT_KEY = 'eevl-fast-sim-categories';
 /** Collapsed categories {id: true}; remembered per viewer. Without a saved state only the first category is open. */
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
-const {applyCats, filterPalette, toggleAllCats} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches});
+const {applyCats, filterPalette, toggleAllCats, groups: paletteGroups} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches, groups: {store, key: 'eevl-fast-sim-hidden-groups'}});
 function addCategory(box, id, title, items) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'fs-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'fs-cat-' + id});
@@ -253,18 +257,23 @@ function addCategory(box, id, title, items) {
     if (group && group !== lastGroup) { lastGroup = group; grid.append(el('h4', {class: 'fs-sub', 'data-group': group}, groupLabel)); }
     const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name ?? '', 'aria-pressed': String(activeType === name)});
     if (group) p.setAttribute('data-sep-item', '1');
-    if (disabled) { p.disabled = true; p.setAttribute('aria-disabled', 'true'); p.title = reason ?? ''; p.classList.add('is-disabled'); }
+    if (disabled) setPalOff(p, reason ?? '');
     try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name, activeRegionObj())); } catch (e) { console.warn('preview', name, e); }
     p.append(el('span', {}, label));
     const tip = special === 'probe' ? tr('palette.probeTip') : tr('tip.' + name);
     if (!disabled && name && tip !== 'tip.' + name) p.title = tip;
-    if (disabled) { grid.append(p); continue; }
     if (special === 'probe') { p.setAttribute('aria-pressed', String(probeArmed)); p.addEventListener('click', () => { armProbeTool(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); }); grid.append(p); continue; }
-    p.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
+    p.addEventListener('click', () => { if (p.getAttribute('aria-disabled') === 'true') { say(p.dataset.reasonText ?? ''); return; } const armed = p.dataset.armType || name; activeType = armed; view.setTool('insert', {type: armed, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(p);
   }
   box.append(sec);
 }
+/**
+ * Item da paleta indisponível no contexto atual: `aria-disabled` em vez de `disabled` (o botão nativo desabilitado sai do foco, não mostra o motivo ao teclado nem ao
+ * toque). O botão continua na mesma posição, em cinza-claro; o motivo vai no `title`, em `aria-description` e na linha de status ao ativá-lo.
+ */
+function setPalOff(b, text) { b.classList.add('is-disabled'); b.setAttribute('aria-disabled', 'true'); b.dataset.reasonText = text; b.title = text; b.setAttribute('aria-description', text); b.setAttribute('aria-pressed', 'false'); }
+function setPalOn(b, tip = '') { b.classList.remove('is-disabled'); b.removeAttribute('aria-disabled'); b.removeAttribute('aria-description'); delete b.dataset.reasonText; b.title = tip; }
 /** Região SEP ativa (a da última interação do usuário) ou null: define o contexto da biblioteca. */
 function activeRegionObj() { const id = view?.getActiveRegion?.(); return id ? regionsOfState(doc.state).regions.find((r) => r.id === id) ?? null : null; }
 const reasonText = (code) => tr('sep.reason.' + code);
@@ -290,20 +299,23 @@ function refreshSepContext() {
   }
   for (const b of document.querySelectorAll('.ce-pal[data-type]:not([data-sep-item])')) {
     const type = b.dataset.type; if (!type || type === PROBE_ITEM || !registry.hasType(type)) continue;
-    const c = type === SEP_REGION_TYPE ? {ok: !region, reason: 'no-nesting'} : compatibility(type, region);
-    b.disabled = !c.ok; b.classList.toggle('is-disabled', !c.ok); if (!c.ok) b.title = reasonText(c.reason); else if (b.title === reasonText('analysis-incompatible') || b.title === reasonText('needs-region') || b.title === reasonText('no-nesting')) b.title = tr('tip.' + type) !== 'tip.' + type ? tr('tip.' + type) : '';
+    // o botão é da FAMÍLIA: habilitado se há ao menos uma variante compatível; a ferramenta é armada com a primeira delas (miniatura e inserção coincidem)
+    const armed = type === SEP_REGION_TYPE ? (region ? null : type) : compatibleVariants(type, region)[0] ?? null;
+    const c = armed ? {ok: true} : type === SEP_REGION_TYPE ? {ok: false, reason: 'no-nesting'} : compatibility(type, region);
+    if (armed) b.dataset.armType = armed; else delete b.dataset.armType;
+    if (!c.ok) setPalOff(b, reasonText(c.reason)); else if (b.getAttribute('aria-disabled') === 'true') setPalOn(b, tr('tip.' + type) !== 'tip.' + type ? tr('tip.' + type) : '');
   }
   // as miniaturas dos itens com símbolo contextual passam a mostrar o símbolo do contexto atual (unifilar dentro de uma região)
   for (const b of document.querySelectorAll('.ce-pal[data-type]')) {
-    const type = b.dataset.type, svg = b.querySelector('svg');
-    if (!type || type === PROBE_ITEM || !svg || !registry.hasType(type) || contextualSymbol(type, {id: 'probe'}).context !== 'unifilar') continue;
-    try { svg.replaceWith(previewSvg(type, region)); } catch (e) { console.warn('preview', type, e); }
+    const type = b.dataset.type, svg = b.querySelector('svg'), shown = b.dataset.armType || type;
+    if (!type || type === PROBE_ITEM || !svg || !registry.hasType(shown) || (contextualSymbol(shown, {id: 'probe'}).context !== 'unifilar' && (b.dataset.thumb ?? type) === shown)) continue;
+    try { svg.replaceWith(previewSvg(shown, region)); b.dataset.thumb = shown; } catch (e) { console.warn('preview', shown, e); }
   }
   filterPalette();
 }
 let sepKey = '';
-/** Só reconstrói a biblioteca quando muda o contexto: a região ativa ou a análise dela. */
-function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.analysis}|${r.mode}` : ''; if (key !== sepKey) { sepKey = key; refreshSepContext(); } syncSepBases(); syncBaseLabels(); }
+/** Só reconstrói a biblioteca quando muda o contexto: a região ativa, o modo, a análise ou a representação dela. */
+function syncSepContext() { const r = activeRegionObj(), key = r ? `${r.id}|${r.mode}|${r.analysis}|${r.representation}` : ''; if (key !== sepKey) { sepKey = key; refreshSepContext(); } syncSepBases(); syncBaseLabels(); syncPuIssues(); }
 let netlistMemo = null;
 const isElectricalPin = (type, pin, params) => { const d = registry.hasType(type) ? registry.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); };
 /** Relatório de bases de uma região sobre a rede do documento atual (a netlist é refeita só quando o documento muda); null se a rede não pode ser montada. */
@@ -312,6 +324,20 @@ function reportOf(region) {
     if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry)};
     return basesReport(region, netlistMemo.netlist, {lang, isElectrical: isElectricalPin});
   } catch (e) { console.warn('bases', e); return null; }
+}
+/** Valores em pu ou % que não valem agora (componente fora de região, região apagada, zona sem base): aviso imediato e persistente; a simulação para com o mesmo motivo. */
+function syncPuIssues() {
+  const box = $('#pu-issues');
+  if (!box) return;
+  let list = [];
+  if (doc.state.components.some((c) => Object.values(c.params ?? {}).some((v) => typeof v === 'string' && /(pu|%)\s*$/i.test(v)))) {
+    try {
+      if (!netlistMemo || netlistMemo.state !== doc.state) netlistMemo = {state: doc.state, netlist: toNetlist({diagram: doc.toJSON()}, registry)};
+      list = puIssues(netlistMemo.netlist, puRegionsOf(doc.state.components), {lang, isElectrical: isElectricalPin});
+    } catch (e) { console.warn('pu', e); }
+  }
+  box.hidden = !list.length;
+  box.textContent = list.length ? `${tr('pu.issues')} ${list.map((i) => i.text).join(' ')}` : '';
 }
 let baseLabelLayer = null, baseLabelFrame = 0;
 /** Rótulos de Vb sobre as barras das regiões com bases declaradas; agrupa várias mudanças seguidas em um só desenho. */
@@ -375,7 +401,7 @@ function buildPalette() {
   for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), [...cat.types, ...(cat.id === 'io' ? [PROBE_ITEM] : [])].map((name) => name === PROBE_ITEM ? {name, special: 'probe', label: tr('palette.probe')} : ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? tr('palette.clarkepark') : name === 'real2complex' ? tr('palette.complex') : typeLabel(name)})));
   // Sistemas Elétricos de Potência (SEP): categoria permanente; nesta etapa só a própria Região SEP (a biblioteca unifilar completa vem da A4)
   addCategory(box, 'sep', tr('cat.sep'), sepItems());
-  for (const e of libraries.entries) if (e.enabled && e.library?.components.length) addLibraryCategory(box, e);
+  for (const e of libraries.entries) if (e.enabled && e.library?.components.some(forFastSim)) addLibraryCategory(box, e);
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
   filterPalette();
@@ -393,6 +419,7 @@ function libraryComponent(text) {
   }
   return r;
 }
+const forFastSim = (c) => c.simulators.includes('fastsim');   // the others have a model for EEVL Spice only
 const libraryCatId = (id) => 'lib:' + id;
 /** A component is read and drawn when its button is about to show: a palette with hundreds of them opens as fast as an empty one. */
 const libraryPreviews = new IntersectionObserver((seen) => {
@@ -411,24 +438,41 @@ function addLibraryCategory(box, entry) {
   const id = libraryCatId(entry.id), title = localText(entry.library.title, lang, entry.library.name);
   addCategory(box, id, title, []);
   const sec = box.lastElementChild, grid = sec.querySelector('.ce-palette-list');
-  sec.classList.add('fs-lib'); sec.querySelector('.fs-cat-count').textContent = String(entry.library.components.length);
+  sec.classList.add('fs-lib'); sec.querySelector('.fs-cat-count').textContent = String(entry.library.components.filter(forFastSim).length);
   sec.querySelector('.fs-cat-btn').title = tr('lib.categoryTip', {name: title});
-  for (const c of entry.library.components) {
+  for (const c of entry.library.components.filter(forFastSim)) {
     const label = localText(c.title, lang, c.name), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': `${id}/${c.name}`, 'data-library': entry.id, 'data-component': c.name, 'aria-pressed': 'false'});
-    b.append(el('span', {}, label)); b.title = tr('lib.placeTip', {name: label});
+    b.append(el('span', {}, label)); b.title = [localText(c.description, lang), tr('lib.placeTip', {name: label})].filter(Boolean).join('\n');
     b.addEventListener('click', () => placeFromLibrary(entry, c, label));
     grid.append(b);
   }
   for (const b of grid.children) libraryPreviews.observe(b);
 }
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
+const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
+  ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+/** Changes the copy `key` for the one the library has now. The instances keep their wires and the values of the parameters that still exist. */
+function updateCopy(key, {entry, component: c}) {
+  if (path.length) { say(tr('lib.updateRoot')); return false; }
+  const r = libraryComponent(c.text), name = localText(c.title, lang, c.name);
+  if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return false; }
+  captureContext();
+  const u = updateComponent(model, key, r, provenanceOf(entry, c, r));
+  if (u.missing) { say(tr('lib.updatePorts', {name, ports: u.missing.join(', ')})); return false; }
+  for (const s of Object.values(u.submodels)) normalizeSub(s);
+  model.submodels = u.submodels; registry.setSubmodels(model.submodels);
+  const type = subTypeName(key), params = registry.getType(type).params;
+  for (const m of [model, ...Object.values(model.submodels)]) for (const x of m.diagram?.components ?? []) if (x.type === type) x.params = Object.fromEntries(Object.entries(params).map(([k, d]) => [k, Object.hasOwn(x.params ?? {}, k) ? x.params[k] : d.default]));
+  showContext(tr('lib.updateUndo', {name})); invalidateSimulationResults(); projectTabs.markDirty(); buildPalette(); subPanel?.refresh();
+  say(tr('lib.updated', {name, version: entry.library.version}));
+  return true;
+}
 function placeFromLibrary(entry, c, label) {
   const r = libraryComponent(c.text);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
   dropUnplaced();
   captureContext();
-  const lib = entry.library, p = placeComponent(model.submodels, r, {library: entry.id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
-    ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+  const p = placeComponent(model.submodels, r, provenanceOf(entry, c, r));
   if (path.some((k) => k === p.key || usedSubmodels(p.submodels, p.key).includes(k))) { say(tr('lib.err.insideItself', {name: label})); return; }
   for (const k of p.added) normalizeSub(p.submodels[k]);
   model.submodels = p.submodels; registry.setSubmodels(model.submodels);
@@ -468,8 +512,27 @@ function openModelForLibrary() {
   if (path.length) return {label: path.at(-1), add: () => addToLibrary(path.at(-1))};
   return doc.state.components.some((c) => c.type === 'port') ? {label: model.name || tr('sub.rootModel'), add: () => addToLibrary(null)} : null;
 }
+/** Os trabalhos a citar do modelo aberto e dos submodelos que ele usa, para o botão Citar. */
+function worksToCite() {
+  captureContext();
+  const own = model.references?.length ? [{component: model.name || tr('sub.rootModel'), references: model.references}] : [];
+  return [...own, ...usedSubmodels(model.submodels ?? {}, null, model).map((k) => ({component: localText(model.submodels[k].title, lang, k), references: model.submodels[k].references ?? []}))];
+}
+/** Propriedades de um submodelo: a descrição dele e, se veio de uma biblioteca, de qual. */
+function subInfoPanel(comp) {
+  const key = subKeyOf(comp.type), m = key === null ? null : model.submodels?.[key], about = localText(m?.description, lang), o = m?.provenance;
+  const works = m?.references ?? [];
+  if (!about && !o && !works.length) return null;
+  const box = el('div', {class: 'fs-sub-info'});
+  if (about) box.append(el('p', {class: 'eev-field-hint', 'data-about': ''}, about));
+  for (const work of works) box.append(el('p', {class: 'eev-field-hint', 'data-work': ''}, tr('lib.citeWork', {work})));
+  if (o) box.append(el('p', {class: 'eev-field-hint', 'data-origin': ''}, [tr('lib.from', {component: o.component ?? key, title: o.title || o.library, version: o.version ?? '?'}), o.authors, o.license].filter(Boolean).join(' · ')));
+  const newer = libraries.newerThan(o, (t) => libraryComponent(t).sha256);
+  if (newer) box.append(updateNote({tr, version: newer.entry.library.version, run: () => { if (updateCopy(key, newer)) view.inspector.show(comp.id); }}));
+  return box;
+}
 function mountLibraries() {
-  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, say, check: libraryComponent, getOpenModel: openModelForLibrary,
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, fetchLink: fetchLibrary, guideUrl: 'help.html#u-libraries', simulator: 'fastsim', say, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => download(name, 'text/plain', text)});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
   let shown = false;   // without libraries, before and now, the palette is already right
@@ -1856,7 +1919,7 @@ function tourHost() {
     setProbes: (list) => { model.probes = list; probeLayer.redraw(); projectTabs.markDirty(); },
     addProbe: (ref, name) => { model.probes = [...probeList(), {net: ref, name}]; probeLayer.redraw(); projectTabs.markDirty(); tourEvent('probe:added'); },
     sameNet: (a, b) => { const x = netOfRef(a, doc), y = netOfRef(b, doc); return !!x && !!y && x.id === y.id; },
-    onTourClosed: () => syncTourInvite(),
+    onTourClosed: () => { filterPalette(); syncTourInvite(); },   // a group shown for a step goes back to how the user left it
   };
 }
 async function startTour(opts = {}) {
@@ -1892,7 +1955,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
@@ -1925,7 +1988,7 @@ async function boot() {
   document.addEventListener('languagechange', () => fontPicker.setValue(fontKey));
   registerPWA();
   setupOfflineButton({before: settingsSlot, translate: tr});
-  setupCiteButton({parent: document.querySelector('.ce-brand')}).catch(() => {});
+  setupCiteButton({parent: document.querySelector('.ce-brand'), works: worksToCite}).catch(() => {});
   translateStatic();
   baseLabelLayer = createBaseLabelLayer({svg: view.svg});
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
@@ -2012,7 +2075,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncPuIssues(); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));

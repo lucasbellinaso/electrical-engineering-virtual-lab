@@ -1,10 +1,13 @@
 import { LECTURE_LAYOUT_FIELDS, LECTURE_VERSION, LectureFormatError, lectureAcceptsText, validateLecture } from './document.js';
+import { LECTURE_THEME_FIELDS, lectureThemeFromText } from './theme.js';
 
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 const ELEMENT = 1;
 const TEXT = 3;
 const COMMENT = 8;
 const LAYOUT_ATTRIBUTES = LECTURE_LAYOUT_FIELDS.map(field => `data-layout-${field}`);
+const THEME_ATTRIBUTES = LECTURE_THEME_FIELDS.map(field => `data-theme-${field}`);
+const DERIVED = [['style', 'data-eevl-lecture-theme'], ['style', 'data-eevl-lecture-player'], ['script', 'data-eevl-lecture-player']];
 const DECIMAL = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 
 function attributes(element, allowed, path) {
@@ -69,14 +72,20 @@ function readObject(element, path) {
   return result;
 }
 
+function readTheme(element) {
+  const entries = LECTURE_THEME_FIELDS.filter(field => element.hasAttribute(`data-theme-${field}`))
+    .map(field => [field, element.getAttribute(`data-theme-${field}`)]);
+  return entries.length ? { theme: lectureThemeFromText(Object.fromEntries(entries)) } : {};
+}
+
 function readSlide(element, index) {
   const path = `aula.slides[${index}]`;
   if (element.localName !== 'section') throw new LectureFormatError('invalid-slide', path, 'Esperado um elemento section.');
-  attributes(element, ['id'], path);
+  attributes(element, ['id', ...THEME_ATTRIBUTES], path);
   const [title, ...objects] = structure(element, path);
   return {
     id: element.getAttribute('id'), title: heading(title, 'h2', path),
-    objects: objects.map((element, at) => readObject(element, `${path}.objects[${at}]`)),
+    objects: objects.map((element, at) => readObject(element, `${path}.objects[${at}]`)), ...readTheme(element),
   };
 }
 
@@ -98,7 +107,7 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
     throw new LectureFormatError('unsupported-version', 'aula', `Versão ${version} sem migração disponível.`);
   }
 
-  attributes(main, ['data-eevl-lecture-version', 'lang', 'data-author', 'data-license'], 'aula');
+  attributes(main, ['data-eevl-lecture-version', 'lang', 'data-author', 'data-license', ...THEME_ATTRIBUTES], 'aula');
   for (const element of roots) {
     if (element === main) continue;
     if (element.localName === 'title') {
@@ -107,6 +116,11 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
       attributes(element, ['charset'], 'html');
     } else if (element.localName === 'meta' && element.getAttribute('name') === 'viewport') {
       attributes(element, ['name', 'content'], 'html');
+    } else if (element.localName === 'meta' && element.getAttribute('http-equiv') === 'Content-Security-Policy') {
+      attributes(element, ['http-equiv', 'content'], 'html');
+    } else if (DERIVED.some(([tag, name]) => element.localName === tag && element.hasAttribute(name))) {
+      // Theme style and presentation engine: never read or executed here, and written again on save.
+      if (element.getAttributeNames().length > 1) attributes(element, [], 'html');
     } else {
       throw new LectureFormatError('unsupported-element', 'html', `Elemento fora do documento de aula: ${element.localName}.`);
     }
@@ -116,6 +130,6 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
     .map(key => [key, main.getAttribute(`data-${key}`)]));
   return validateLecture({
     version: LECTURE_VERSION, lang: main.getAttribute('lang'), title: heading(title, 'h1', 'aula'),
-    slides: slides.map(readSlide), ...metadata,
+    slides: slides.map(readSlide), ...metadata, ...readTheme(main),
   });
 }

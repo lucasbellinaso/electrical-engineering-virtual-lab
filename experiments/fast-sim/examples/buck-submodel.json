@@ -818,7 +818,10 @@
               "tdOff": "0",
               "symbolStyle": "pin",
               "signal": "",
-              "poles": "1"
+              "poles": "1",
+              "poleControl": "common",
+              "opening": "immediate",
+              "view": "conv"
             }
           },
           {

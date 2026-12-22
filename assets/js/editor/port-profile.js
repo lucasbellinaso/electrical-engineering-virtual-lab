@@ -36,6 +36,13 @@ const shuntProfile = (params = {}) => (String(params.role) === 'series'
 for (const t of ['capacitor3ph', 'inductor3ph', 'resistor3ph']) PROFILES[t] = {uni: shuntProfile};
 // rede equivalente (Etapa C5): terminais a, b, c e o neutro/terra de referência n; no perfil `uni`, a porta `S` e o pino elétrico `Sn`.
 PROFILES.equivalent_grid = {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'n')}]};
+// falta (Etapa C5): mesmos terminais da rede equivalente (a, b, c e a terra de referência n); no perfil `uni`, a porta `F` e o pino `Fn`.
+PROFILES.fault = {uni: () => [{group: 'F', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Fn', 'n')}]};
+// linha (Etapa C5): emissor a, b, c e receptor a2, b2, c2; no perfil `uni`, as portas `P` e `Q` (como no banco em série). O pino `g` (retorno das capacitâncias, só no modelo π) é o `G`.
+PROFILES.line = {uni: (params = {}) => [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: params.lineModel === 'series' ? null : neutralOf('G', 'g')}, {group: 'Q', set: 'ABC', pins: ['a2', 'b2', 'c2'], neutral: null}]};
+
+// chave NA / NF: com três polos, as portas `P` (p, p2, p3) e `Q` (n, n2, n3); com quatro, o polo de neutro fica nos pinos `Pn` (p4) e `Qn` (n4). Com um ou dois polos não há perfil: os pinos são os convencionais.
+for (const t of ['switch', 'switch_nc']) PROFILES[t] = {uni: (params = {}) => (Number(params.poles ?? 1) < 3 ? [] : [['P', 'p'], ['Q', 'n']].map(([group, x]) => ({group, set: 'ABC', pins: [x, `${x}2`, `${x}3`], neutral: String(params.poles) === '4' ? neutralOf(`${group}n`, `${x}4`) : null})))};
 
 /** O tipo tem perfil unifilar? */
 export const hasUniProfile = (type) => Boolean(PROFILES[type]?.uni);

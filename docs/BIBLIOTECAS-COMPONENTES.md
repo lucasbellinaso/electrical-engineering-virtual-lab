@@ -55,8 +55,7 @@ Revisão da PR pelo autor (21/12/2026), incorporada ao plano:
    *hash* do conteúdo, referência bibliográfica e DOI quando houver, e licença (seção 12.5). Liga-se à política de citações do EEVL ([CITATION.md](../CITATION.md)).
 8. **O editor de componentes cobre quatro partes:** modelo interno, representação gráfica externa com posicionamento de pinos, caixa de propriedades
    e parâmetros configuráveis, e documentação e ajuda (seção 13.1). É recurso fundamental para colaboradores desenvolverem bibliotecas completas.
-9. **Primeira biblioteca oficial, de demonstração:** «Conversores Estáticos» (Buck, Boost, Buck-Boost, ponte completa e inversor trifásico), com
-   componentes compostos, **sem retirar nenhum componente da instalação padrão** (seção 4.5).
+9. ~~Primeira biblioteca oficial «Conversores Estáticos».~~ Retirada pela Decisão 16.
 
 Formato do arquivo, decidido pelo autor em 21/12/2026 (substitui o envelope JSON da primeira redação):
 
@@ -67,6 +66,19 @@ Formato do arquivo, decidido pelo autor em 21/12/2026 (substitui o envelope JSON
 14. **A biblioteca serve somente para colocar componentes na paleta.** O circuito não a referencia: usa a cópia do componente.
 15. **Funciona como uma *playlist*.** O usuário cria componentes no FastSim (modelos com portas e entradas) e os coloca na biblioteca personalizada que quiser.
     É o uso principal, e por isso entra já na PR 2.
+
+Decisões de 22/12/2026 (valem sobre o texto anterior das seções seguintes):
+
+16. **A biblioteca oficial «Conversores Estáticos» não é necessária.** Quem cria as bibliotecas é o usuário. A seção 4.5, a Questão 4 e a PR 6 ficam sem efeito.
+17. **O EEVL Spice também tem bibliotecas, com o mesmo `.evlib`** e o modelo em netlist Spice.
+18. **Instalação por link:** sim, só de `raw.githubusercontent.com`, `gist.githubusercontent.com` e `cdn.jsdelivr.net` (seção 8.2, opção C).
+19. **Sem editor de componente próprio** (substitui a Decisão 8): os canvas do FastSim e do EEVL Spice são o editor. A PR 4 fica sem efeito.
+20. **Ajuda** logo depois do Spice; a lista de componentes no botão **Citar** fica para depois.
+21. **Paleta menor sem mexer no motor** (substitui a camada B, PR 8): os grupos de componentes do próprio EEVL entram na janela **Bibliotecas…** com «Mostrar na paleta».
+    Um grupo escondido sai só da paleta: os circuitos que o usam abrem e simulam igual. **Por ora, tudo vem ligado.**
+
+22. **Citação por componente.** Alguns componentes, poucos e específicos, são propostos num trabalho (por exemplo, a PLL de Cardoso, que ainda não existe no EEVL) e precisam
+    dizer o que citar. O campo é opcional, e o botão **Citar** só mostra essa parte quando o circuito usa um deles. Antecipa a parte da Decisão 20 que ficaria para depois.
 
 Todo o resto abaixo é *Proposta* ou *Questão aberta* (seção 16).
 
@@ -153,7 +165,9 @@ elétrico (nós e correntes); os pinos de `models.spice` não têm domínio, só
   e carregar também a ajuda e a tradução desses tipos. O registro aceita pacotes extras (`registry.register`), mas as tabelas do motor são
   estáticas (**a verificar**). Por risco de regressão numérica, é um plano à parte (PR 8 da seção 15), condicionado à medição da PR 0.
 
-### 4.5 Primeira biblioteca oficial: «Conversores Estáticos» (Decisão 9)
+### 4.5 Primeira biblioteca oficial: «Conversores Estáticos» (retirada pela Decisão 16)
+
+Mantida só como registro; não será feita.
 
 Serve para validar toda a infraestrutura (arquivo, instalação sob demanda, paleta, cópia para o documento, procedência, ajuda e três idiomas) **antes** de
 expandi-la. Regras:
@@ -288,7 +302,7 @@ scripts, nunca dispara rede por si, e nada do projeto do usuário é enviado a l
 
 ### 8.2 Carregar por link e a CSP
 
-Hoje `connect-src 'self'` impede qualquer busca externa. Alternativas:
+Antes da PR 5, `connect-src 'self'` impedia qualquer busca externa. Alternativas avaliadas (escolhida a **C**, Decisão 18):
 
 | Opção | Descrição | Prós | Contras |
 |---|---|---|---|
@@ -607,13 +621,13 @@ Cada PR é independente do ponto de vista de merge, com testes, i18n e documenta
 | A | **Correção no `.evlm`:** peça auxiliar vale só dentro do modelo que a contém (defeito descrito em 5.1); submodelos aninhados preservados ao salvar. **Feita.** | — |
 | 0 | **Medição de base** (seção 10) nos dois aplicativos: script de carga/paleta e relatório com ambiente e mediana. **Feita:** [carga-das-paginas.md](validation/carga-das-paginas.md), que recomenda não fazer a PR 8 | — |
 | 1 | **Núcleo compartilhado** `assets/js/component-library/`: leitor e gravador do `.evlib`, validação, forma normalizada, *hash*, semver, limites, armazenamento IndexedDB, contrato de adaptador; testes; `API.md`. **Feita.** | A |
-| 2 | **Feita** (falta a lista de componentes no botão Citar)**.** **Biblioteca personalizada no FastSim:** «Adicionar à biblioteca…», criar, organizar e exportar `.evlib` (seção 13, itens 1 a 5). **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
-| 3 | **Adaptador EEVL Spice, instalação por arquivo:** validar `models.spice`, categoria na paleta, inserção de `.subckt`/`.model` copiado para a netlist com `* @lib` (procedência e nomes únicos), i18n; reutiliza o gerenciador da PR 2 | 1, 2 (gerenciador) |
-| 4 | **Editor de componente, partes 1 a 3** (modelo interno, símbolo e pinos, propriedades; seção 13.1): salvar/editar/exportar, no FastSim (submodelos) e no Spice (netlist); anexar o outro modelo ao mesmo componente | 2, 3 |
-| 5 | **Instalação por link:** ajuste de CSP **nas duas páginas**, busca segura, *hash* fixado, confirmação com resumo; testes de segurança | 2 |
-| 6 | **Bibliotecas opcionais do EEVL:** índice, aba «Disponíveis», instalação sob demanda e cópia local, manifesto offline; **primeira biblioteca «Conversores Estáticos»** (seção 4.5; Buck, Boost, Buck-Boost, ponte completa e inversor trifásico) com três idiomas, ajuda e testes analíticos, sem retirar nada do padrão; modelos Spice só se validados | 2 (e 3 para os modelos Spice) |
-| 7 | **Parte 4 do editor (documentação e ajuda):** páginas de ajuda vindas do arquivo (seção 11.3), editor de documentação com pré-visualização e tutorial curto «Minha biblioteca» | 2, 4 |
-| 8 | **(Condicional) Tipos nativos opcionais** (camada B), plano próprio, só se a PR 0 mostrar ganho; regressão numérica bit a bit | 0, 6 |
+| 2 | **Feita.** **Biblioteca personalizada no FastSim:** «Adicionar à biblioteca…», criar, organizar e exportar `.evlib` (seção 13, itens 1 a 5). **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
+| 3 | **Feita.** **EEVL Spice:** modelo na cerca `spice`, categoria na paleta, bloco com a própria definição, procedência na linha `* @block`, circuito ou subcircuito para a biblioteca ([EVLIB.md](EVLIB.md), seção 4); reutiliza o gerenciador da PR 2 | 2 |
+| 4 | ~~Editor de componente~~ Sem efeito (Decisão 19) | — |
+| 5 | **Feita.** **Instalação por link:** ajuste de CSP **nas duas páginas**, busca segura, *hash* fixado, confirmação com resumo; testes de segurança | 2 |
+| 6 | ~~Bibliotecas opcionais do EEVL e «Conversores Estáticos»~~ Sem efeito (Decisão 16) | — |
+| 7 | **Feita.** **Ajuda:** descrição de cada componente no próprio arquivo, na dica da paleta e nas propriedades; página «Bibliotecas de componentes» na ajuda, em três idiomas. A ajuda estruturada da seção 11.3 (pinos, parâmetros e exemplo por componente) não foi feita | 2, 3 |
+| 8 | **Feita.** **Grupos do EEVL na janela Bibliotecas** com «Mostrar na paleta» (Decisão 21), no lugar dos tipos nativos opcionais; tudo ligado por ora | 2, 3 |
 
 Ordem sugerida: A primeiro; 0 e 1 em paralelo; 2; depois 3 (ou 3 e 5 em paralelo); 4 e 6; 7; 8 só com decisão do autor. As PRs 2 e 3 compartilham o gerenciador, então a 3
 só começa depois que a interface da 2 estiver aprovada. Se o autor quiser o Spice antes do FastSim, basta trocar a ordem dos adaptadores: o núcleo e o
@@ -636,8 +650,8 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
    «Instalar <título> (de <origem>)» num aviso.
 6. **Forma da procedência no `.evlm`** (a **preservação** já é decisão, seção 2): a sintaxe `provenance = library(…)` e `libraries = list(…)` da seção 12.5
    serve, ou outra? **Implementado: `provenance = source(…)`**, no estilo de `title = text(…)`, porque `library(…)` já significa referência a arquivo.
-7. **Atualizar a cópia de um modelo existente:** só por ação explícita no inspetor (e em lote por modelo)? **Recomendado: sim, nunca automático.**
-8. **Pedir armazenamento persistente** (`navigator.storage.persist()`) ao criar a primeira biblioteca do usuário? **Recomendado: sim, com explicação,
+7. **(Feito, só por ação explícita.) Atualizar a cópia de um modelo existente:** só por ação explícita no inspetor (e em lote por modelo)? **Recomendado: sim, nunca automático.**
+8. **(Feito, depois de cada primeira gravação da página, sem janela própria.) Pedir armazenamento persistente** (`navigator.storage.persist()`) ao criar a primeira biblioteca do usuário? **Recomendado: sim, com explicação,
    uma vez.**
 9. **Compartilhar bibliotecas entre dispositivos do usuário:** só por arquivo/link (sem conta)? **Recomendado: sim.**
 10. **Selo de confiança** para bibliotecas externas (por exemplo, «não revisada pelo EEVL»): sempre visível? **Recomendado: sim**, na confirmação e na
@@ -660,5 +674,4 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
     plataforma e a autoria da biblioteca.
 20. **Obrigatoriedade de licença e autoria** em bibliotecas de terceiros (5.1): só aviso (**recomendado**) ou recusar a instalação sem elas?
 21. **Rótulo «modificada»** (12.4): bastar o *hash* divergente (**recomendado**) ou também guardar o diff da cópia?
-22. **Código Spice no `.evlib`:** como o `.subckt` acompanha o `model` (por exemplo, uma cerca ```` ```spice ```` dentro dele)? **Recomendado: decidir na PR 3**, sem
-    bloquear o FastSim.
+22. **Código Spice no `.evlib`.** Resolvida na PR 3: uma cerca `spice` dentro do `model`, com um `.subckt`.

@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://raw.githubusercontent.com https://gist.githubusercontent.com https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex">
 <title>EEVL FastSim (experimental)</title>
@@ -141,6 +141,7 @@
     <div class="ce-propbar" id="propbar" hidden>
       <button type="button" class="ce-btn" id="prop-open" data-m="propOpen" data-icon="properties"></button>
     </div>
+    <p id="pu-issues" class="fs-pu-issues" role="alert" hidden></p>
     <p id="run-status" class="ce-hint fs-run-status" role="status" aria-live="polite"></p>
   </section>
   <div class="ce-split ce-split-h" id="split-console" aria-controls="panel-console" data-m-aria="splitConsole" data-m-title="splitTip"></div>
@@ -206,6 +207,7 @@
 <link rel="modulepreload" href="../../assets/js/common.js">
 <link rel="modulepreload" href="../../assets/js/component-library/catalog.js">
 <link rel="modulepreload" href="../../assets/js/component-library/format.js">
+<link rel="modulepreload" href="../../assets/js/component-library/link.js">
 <link rel="modulepreload" href="../../assets/js/component-library/store.js">
 <link rel="modulepreload" href="../../assets/js/core/analysis.js">
 <link rel="modulepreload" href="../../assets/js/core/complex.js">
@@ -243,6 +245,7 @@
 <link rel="modulepreload" href="../../assets/js/editor/domains/fastsim.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/drawing.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/grid-equivalent.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/line-parameters.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/meter-symbols.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/palette-aliases.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/param-origin.js?v=1.1.183">
@@ -252,6 +255,7 @@
 <link rel="modulepreload" href="../../assets/js/editor/region-component.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-conversions.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/region-messages.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/editor/region-pu-fields.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/regions.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/shunt-equivalents.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/editor/transfer-apply.js?v=1.1.183">
@@ -325,6 +329,7 @@
 <link rel="modulepreload" href="../../assets/js/fastsim/param-when.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/param-window.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/probe-vars.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/pu-guard.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/reference.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/sample-rate.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/signal-file.js?v=1.1.183">
@@ -336,6 +341,7 @@
 <link rel="modulepreload" href="../../assets/js/fastsim/tf-layouts.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/transforms.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/workspace-summary.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/zip.js">
 <link rel="modulepreload" href="../../assets/js/graphics/engineering-axis.js">
 <link rel="modulepreload" href="../../assets/js/graphics/figure-math-dom.js">
 <link rel="modulepreload" href="../../assets/js/graphics/figure-styles.js">
@@ -382,7 +388,7 @@
 <link rel="modulepreload" href="../../assets/js/ui/code-editor.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/compare-core.js">
 <link rel="modulepreload" href="../../assets/js/ui/compare-panel.js?v=1.1.183">
-<link rel="modulepreload" href="../../assets/js/ui/component-library-panel.js">
+<link rel="modulepreload" href="../../assets/js/ui/component-library-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/console-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/context-menu.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/doc-tabs.js?v=1.1.183">

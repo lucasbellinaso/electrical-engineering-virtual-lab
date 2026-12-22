@@ -8,7 +8,7 @@ O [editor experimental](../experiments/lecture-l2/index.html) abre e salva a [co
 - Adicionar texto e incorporar imagens PNG, JPEG, GIF ou WebP. Editar textos, títulos, texto alternativo e conteúdo textual de uma célula existente no inspetor.
 - Selecionar, mover e redimensionar objetos por alças ou pelos campos do inspetor. No palco, as setas movem o objeto em uma unidade. Shift amplia o passo e, com foco na alça de tamanho, as setas redimensionam.
 - Salvar e reabrir o HTML. Quando o navegador oferece acesso de escrita ao arquivo selecionado pelo editor, Salvar grava nesse arquivo. No modo portátil ou em navegadores sem esse acesso, Salvar gera um download.
-- A geometria é mantida na marcação do documento. A leitura direta do HTML salvo segue a ordem semântica do conteúdo. A aplicação da geometria à apresentação é trabalho do L3.
+- A geometria é mantida na marcação do documento. O [motor do L3](EEVL-LECTURE-L3.md) aplica essa geometria ao abrir o HTML salvo.
 
 O caso principal vem da [aula de Sistemas de Arquivos Distribuídos](../experiments/lecture-l1/sistemas-arquivos.html). O segundo caso, [resposta de um circuito RC](../experiments/lecture-l2/resposta-rc.html), verifica a conservação simultânea de imagem incorporada e LaTeX. A curva usa a expressão fechada normalizada de carga para um capacitor inicialmente descarregado, com a abscissa medida em constantes de tempo.
 

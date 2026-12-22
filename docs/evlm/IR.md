@@ -24,6 +24,7 @@ Cada modelo:
 | `states`, `probes`, `files`, `libraries` | como no arquivo, já em texto e números |
 | `simulation`, `analysis`, `requirements`, `checks`, `layout`, `external` | argumentos já avaliados; uma expressão fica `{expr, value?}` |
 | `dependencies` | só no IR: os arquivos .evlm lidos por `component('x.evlm')`, `[{path, sha256}]`; cada modelo que veio de um arquivo tem `file` (`'cargas/rl.evlm'` ou `'controles.evlm#pi'`) |
+| `references` | só quando o modelo pede uma citação: os textos de `references = works(...)`; sem efeito na simulação |
 | `provenance` | só num modelo copiado de uma biblioteca: os textos de `provenance = source(...)` ([EVLIB.md](../EVLIB.md)); sem efeito na simulação |
 | `sourceName` | só num submodelo cujo nome se repete em outro modelo do arquivo: o nome escrito no texto. A chave em `models` é própria (`boost_celula`) e as instâncias já apontam para ela |
 | `wires`, `drawings` | o desenho: `{name, type: 'wire', from, to, via: [[x, y], ...]}` (pontas `{component, pin}`, `{junction}` ou `{point}`), `junction` e `net_label` com `x`, `y`; desenhos com seus argumentos e `points` como `[[x, y], ...]`; `sep_region` com os argumentos da região, `members` como lista de nomes e, se declaradas, `phases`, `anchor`, `bases` e `base_decisions` (listas de textos `'Componente.pino=tensão'`) |

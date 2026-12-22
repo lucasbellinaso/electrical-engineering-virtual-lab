@@ -27,6 +27,7 @@ Linguagem: o plano diz o que **existe** (verificado no código da `main`, com o 
 10. [Máquinas e outros componentes](#10-máquinas-e-outros-componentes)
 11. [Cargas e geradores: evolução ZIP](#11-cargas-e-geradores-evolução-zip)
 12. [Independência entre representação e solução](#12-independência-entre-representação-e-solução)
+    - [Redes híbridas CA/CC e transmissão HVDC](#121-redes-híbridas-cacc-e-transmissão-hvdc)
 13. [Transferência entre regiões](#13-transferência-entre-regiões)
 14. [Persistência e compatibilidade](#14-persistência-e-compatibilidade)
 15. [Testes de aceitação](#15-testes-de-aceitação)
@@ -46,7 +47,7 @@ Decisões propostas (detalhadas nas seções indicadas):
 | # | Decisão | Seção |
 | --- | --- | --- |
 | D1 | Separar o **catálogo de compatibilidade SEP** (interno) da **organização visual da biblioteca**. A categoria SEP lista só itens exclusivos. | 3 |
-| D2 | Miniaturas das categorias originais seguem a região ativa. Sem seletor global. | 4 |
+| D2 | Paleta acompanha a região ativa, inclusive logo após criá-la: ícones contextuais, itens incompatíveis visíveis e desabilitados, posições fixas e validação da inserção. Sem seletor global. | 4, 4.3 |
 | D3 | Porta agrupada = **feixe identificado**: o tipo `bundle` existente, com lista ordenada de condutores nomeados. Fases são ligadas por **nome**, nunca por posição. É analiticamente neutra: não diz EMT nem fasorial. | 5 |
 | D4 | Distinguir **porta física agrupada** (diagrama), **sinal vetorial** (`input(size=3)`) e **porta fasorial** (`phasor(...)`, contrato de submodelo). Nunca ligam entre si sem bloco explícito. | 5, 12 |
 | D5 | O componente guarda seus **terminais físicos** como hoje; o perfil unifilar apenas os **expõe agrupados**. A compilação gera exatamente os mesmos pinos. Isso preserva o modelo EMT. | 5, 8 |
@@ -123,6 +124,7 @@ SEP_COMPAT   (interno)                 SEP_LIBRARY_LAYOUT   (visual)
 | Item | Decisão | Categoria final | Observação |
 | --- | --- | --- | --- |
 | `sep_region` | Manter | SEP | Exclusivo |
+| **Conversores** | Uma entrada com seletor de tipo no inspetor (seção 6.4) | SEP | Interface disponível dos dois lados da fronteira |
 | `bus` (barra) | Novo | SEP | Exclusivo; ver seção 6.3 |
 | `equivalent_grid` | Novo | SEP | Thévenin com Z1/Z0 e nível de curto-circuito |
 | `line` | Novo | SEP | π de linha (R, L, C por fase/sequência), reaproveitando as fórmulas do [aplicativo de linha](../TRANSMISSION-LINE.md) |
@@ -136,7 +138,7 @@ SEP_COMPAT   (interno)                 SEP_LIBRARY_LAYOUT   (visual)
 | `switch*` | Remover da SEP | Elétrica | |
 | Medidores | Remover da SEP | Medidas elétricas | |
 
-Fora da SEP, itens incompatíveis com a análise da região ativa continuam **desabilitados com o motivo** (comportamento do A4), o que cobre o requisito da proposta sem duplicar entradas.
+Em todas as categorias da paleta, os itens incompatíveis com o contexto ativo ficam **visíveis e desabilitados com o motivo**, conforme a decisão da seção 4.3. Itens exclusivos de SEP são desabilitados no contexto convencional. A disponibilidade não altera a organização das categorias.
 
 ### 3.3 Descoberta
 
@@ -148,7 +150,7 @@ Preserva-se o comportamento de `nextActiveRegion` (fundo, membro, conexão ativa
 
 | Aspecto | Hoje (A4) | Proposto |
 | --- | --- | --- |
-| Miniatura nas categorias originais | Parcial | Redesenhada **automaticamente** quando a região ativa muda (evento `onActiveRegion`). Itens com perfil unifilar mostram o símbolo, as portas agrupadas e o selo "3φ"; os demais não mudam. Cache por `(tipo, contexto)`; ~15 itens. |
+| Miniatura nas categorias originais | Parcial | Atualizada **automaticamente** com a região ativa e suas configurações (seção 4.3). O símbolo, as portas e o selo "3φ", quando aplicável, correspondem à variante inserida. Itens incompatíveis ficam visíveis, em cinza-claro e desabilitados com o motivo. |
 | Símbolo | Só corpo, mesmos pinos | Símbolo **e** perfil de portas |
 | Propriedades | Iguais | Inspetor com campos do contexto (ver abaixo) |
 | Parametrização | Igual | Dados de placa (Snom, Vn de linha, z%, ligação) no contexto SEP, convertidos **uma vez** |
@@ -167,6 +169,53 @@ Com (a), o risco é divergência entre `view` e `members` (por exemplo, edição
 ### 4.2 Propriedades por contexto
 
 O inspetor mostra, para um membro em `uni`, os campos de placa e ligação do contexto; os campos do outro contexto **permanecem guardados** (mesmo mecanismo de `extra.<modo>` da região). Trocar de contexto e voltar restaura os valores.
+
+### 4.3 Paleta sensível à Região SEP (decisões de 22/12/2026 — etapa L2)
+
+**Estado:** decisões aprovadas para implementação posterior. A presença de uma Região SEP deve tornar evidente quais componentes podem ser usados nela e como serão representados ao inseri-los. Esta atualização do plano é exclusivamente documental.
+
+#### Contexto da interface
+
+- Ao concluir a criação de uma Região SEP, ela passa a ser a região ativa e a paleta se atualiza imediatamente, sem exigir um clique adicional. Ao selecionar/interagir com uma região existente ou um de seus membros, a paleta acompanha o contexto ativo do Canvas. Ao voltar ao espaço convencional, restaura-se a paleta convencional, mesmo que o documento ainda contenha regiões SEP.
+- Preservar a semântica de `nextActiveRegion`: passar o ponteiro pela região ou usar a própria paleta não troca a região ativa. Não criar um seletor global de modo. Com duas regiões de configurações diferentes, cada ativação deve refletir a região correspondente.
+- Se mudar o modo de solução, a representação ou a análise da região ativa, atualizar a paleta mesmo sem mudança do identificador da região. Remoção da região, desfazer/refazer e abertura de documento devem resolver novamente o contexto quando necessário.
+
+#### Aparência e disponibilidade
+
+| Família ou item | Contexto convencional | Região SEP ativa |
+| --- | --- | --- |
+| R, L, C, fontes, transformadores, máquinas, cargas, chaves e medidores compartilhados | Ícone e variante usuais | Ícone da representação SEP e variante compatível, quando suportados (por exemplo, símbolo unifilar com portas agrupadas e variante 3φ em ABC) |
+| **Conversores** (interface, seção 6.4) | Acessível para ligar o circuito à SEP | Acessível para ligar a SEP ao circuito |
+| Componente exclusivo SEP já implementado (por exemplo, rede equivalente) | Visível, desabilitado | Habilitado se o contexto admitir o componente |
+| Componente incompatível com o contexto ativo | Habilitado se admitido no contexto convencional | Visível, desabilitado, com ícone, texto e botão em cinza-claro |
+| Componente futuro sem modelo disponível | Visível, desabilitado | Visível, desabilitado |
+| Ferramenta de criação de Região SEP | Habilitada | Desabilitada enquanto a região estiver ativa (sem aninhamento) |
+
+- Os símbolos devem corresponder ao componente que será efetivamente inserido, incluindo o perfil de portas e a variante inicial. Usar a miniatura unifilar para o perfil unifilar; para outros perfis, usar a respectiva representação disponível. Um componente compatível sem símbolo SEP específico conserva seu ícone convencional. Nenhuma miniatura deve sugerir suporte inexistente no motor.
+- Cada família permanece em sua categoria original, sem duplicação na SEP. A alternância de contexto não move, oculta, reordena nem redimensiona os botões. Itens incompatíveis continuam visíveis nas categorias exibidas e nos resultados pertinentes da busca. A apresentação em cinza-claro utiliza tokens de tema e mantém texto e ícone legíveis nos temas claro e escuro.
+- Mostrar uma dica traduzida com o motivo da indisponibilidade (por exemplo, exclusivo de Região SEP, incompatível com a análise/representação, ainda não implementado ou região aninhada). O estado deve ser perceptível pelo teclado e por tecnologias assistivas, com acesso ao motivo também quando um botão nativo desabilitado não puder receber foco ou interação. Considerar toque.
+- Respeitar busca, categorias recolhidas e preferências explícitas de visibilidade de grupos/bibliotecas. A mudança de contexto por si só não deve esconder grupos nem modificar as preferências do usuário. Coordenar com a [PR #639](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/639) (visibilidade de grupos), que estava em andamento quando esta decisão foi registrada.
+
+#### Uma única regra de compatibilidade para paleta e inserção
+
+- Reutilizar o catálogo e as funções existentes (`SEP_COMPAT`, `compatibility`, `compatibleVariants`, `contextualSymbol`, perfis de portas e o mecanismo de transferência). Consultar o registro de tipos para distinguir componente registrado de item futuro. A seleção da variante e do perfil deve ser a mesma na miniatura, no seletor e na inserção.
+- Avaliar modo (`emt`, `steady`, `rms`), análise e representação (por exemplo, ABC, sequência positiva e 012) conforme as combinações suportadas. Esta etapa não implementa modelos ou análises que ainda não existem.
+- Auditar a cobertura do catálogo para todos os itens da paleta. O retorno permissivo de `compatibility` para tipos fora de `SEP_COMPAT` não prova compatibilidade com SEP. Registrar a compatibilidade efetiva, inclusive das variantes trifásicas, sem excluir os blocos de controle, sinal, medição ou outros domínios que sejam legitimamente utilizados naquela região. Não presumir compatibilidade de componentes personalizados/bibliotecas sem verificar seus contratos. Manter os itens necessários para adaptação e fronteiras entre domínios.
+- Além do bloqueio visual e semântico do botão, impedir que um componente incompatível seja inserido via clique, atalhos existentes, busca, arraste ou confirmação de colocação no celular. Reavaliar a compatibilidade com o destino real antes de confirmar a inserção/transferência (inclusive se o contexto tiver mudado desde que a ferramenta foi armada). Em caso de recusa, mostrar o motivo e preservar o documento. Não alterar componentes, fios, parâmetros ou netlist apenas por ativar uma região.
+- Na implementação, inspecionar `refreshSepContext`, `syncSepContext`, `previewSvg` e a montagem da paleta em `experiments/fast-sim/app.js`. Esses pontos já têm tratamento parcial de contexto. A chave de atualização deve incluir a representação, além da região, modo e análise. Reutilizar o renderizador de símbolos e os perfis do Canvas. Evitar reconstruções a cada movimento de ponteiro ou a cada passo de simulação. Preservar estado da busca, posição de rolagem e foco sempre que possível.
+
+#### Aceitação da etapa L2
+
+- [ ] Verificar que **Conversores** aparece uma única vez na categoria SEP, dentro e fora da região. Conferir a seleção de tipo no inspetor, a atualização das portas e a preservação das conexões ao cancelar uma troca incompatível.
+- [ ] Criar uma região SEP e conferir atualização imediata da paleta. Ativar outra região e depois clicar fora, verificando a restauração convencional, sem eliminar ou alterar as regiões.
+- [ ] Comparar as miniaturas antes/depois em R, L, C, fonte, transformador, máquina e carga, conforme o suporte efetivamente existente. Inserir a partir de cada família e verificar correspondência entre miniatura, tipo/variante e perfil de portas no Canvas.
+- [ ] Usar regiões com configurações diferentes e alterar a representação/solução/análise da mesma região. Verificar que os estados habilitado/desabilitado e os símbolos acompanham a mudança sem um novo clique de ativação.
+- [ ] Conferir componente compartilhado compatível, compartilhado incompatível, exclusivo SEP, futuro e a criação de outra região. Verificar que as posições dos itens não mudam, que continuam encontráveis pela busca e que o motivo traduzido é acessível. Testar tema claro/escuro, teclado e toque.
+- [ ] Tentar inserção incompatível pelas formas de acesso disponíveis, incluindo ferramenta anteriormente armada e arraste para destino incompatível. Verificar recusa sem alteração do documento e inserção válida em destino compatível.
+- [ ] Preservar categorias recolhidas, preferências de grupos/bibliotecas, submodelos e comportamento do editor compartilhado no EEVL Spice. Confirmar que a mera alternância de região não modifica a netlist.
+- [ ] Acrescentar testes unitários de compatibilidade/variantes e testes de navegador da paleta e inserção, além de evidências visuais de ambos os contextos. Executar `npm test` e verificações do projeto, com textos em pt-BR, en e es.
+
+**Entrega de implementação:** uma PR própria de L2, com testes e evidências dos critérios acima. A presente revisão do plano não altera JavaScript, CSS, modelos, testes nem o estado de implementação das etapas existentes.
 
 ## 5. Portas elétricas agrupadas
 
@@ -259,9 +308,13 @@ Um fio entre pinos `bundle` do mesmo domínio é um fio comum do documento (mesm
 
 ### 6.3 Barra (`bus`)
 
-Barra = elemento gráfico alongado, redimensionável, com um **grupo de condutores** (parâmetro `conductors`, padrão `ABC`) e N derivações. Matematicamente é uma rede única por condutor (não há componente físico no EMT, como uma junção); no solucionador SEP é a barra, com identidade para tensão-base, resultados e referência angular. Não se infere conectividade por proximidade; derivações são pinos explícitos.
+Barra = elemento gráfico alongado, redimensionável, com um **grupo de condutores** (parâmetro `conductors`, padrão `ABC`) e N derivações. Matematicamente é uma rede única por condutor (não há componente físico no EMT, como uma junção); no solucionador SEP é a barra, com identidade para tensão-base, resultados e referência angular. Não se infere conectividade por proximidade; derivações são pinos explícitos. **Implementado (C5, parte 5)** como tipo `busbar`, porque `bus(...)` é reservado na EVLM para o barramento de sinais: `conductors`, `taps` (2 a 16; ímpares acima e pares abaixo, para que uma derivação nova não mova as demais) e `pitch` (distância entre derivações, que estica a barra). `Vbase` e o tipo Slack/PV/PQ entram com o consumidor deles, o fluxo de carga da região; as bases continuam na região, por pino de equipamento.
 
 ### 6.4 Adaptadores
+
+**Decisão de interface para implementação futura.** A categoria SEP terá um único botão **Conversores**, sem subgrupo nem botões separados por conversão. Ao inserir ou selecionar o componente, o usuário escolhe o **Tipo** no inspetor. A miniatura do seletor, o símbolo no Canvas, os terminais e os parâmetros acompanham o tipo escolhido. A troca de tipo deve sinalizar conexões incompatíveis antes de aplicá-la e permitir desfazer.
+
+O botão fica acessível nos dois contextos por ser uma interface de fronteira. Aplicar as regras de compatibilidade a cada tipo e às portas de cada lado. Oferecer somente operações implementadas e compatíveis com os domínios conectados. A entrada única reutiliza Agrupar/Separar para a adaptação elétrica e mantém distintas as operações matemáticas de conversão. Os tipos previstos abaixo seguem seus respectivos estágios de implementação.
 
 - **Unifilar–fases (Agrupar/Separar estendidos).** O Agrupar/Separar existente ganha `conductors` (oculto, como `lines`): pinos nomeados `A`, `B`, `C`, `N`, domínio `b.e#...`. Serve para ligar uma rede unifilar a um **inversor trifásico convencional**, a medidores escalares ou a componentes sem perfil unifilar (figura abaixo). É adaptação **gráfica** e sem custo: o achatamento já faz a ligação.
 - **Seletor de fases.** Atalho opcional para ABC→AB/A sem desenhar dois blocos; adiar até haver evidência de uso.
@@ -347,6 +400,8 @@ Dois círculos sobrepostos por enrolamento duplo (três para triplo, como o dese
 ### 9.1 Variantes
 
 `capacitor` ganha a família `phases`: `capacitor` (monofásico, como hoje) e `capacitor3ph` (categoria `variant`, não listada na paleta). O mesmo para `inductor3ph` e `resistor3ph`. **Dentro de uma região**, a variante inicial segue a **configuração da região** e o contexto do ponto de inserção (padrão `SEP_COMPAT[id].contextDefault`, função pura de `region.representation` e do destino), sempre com o seletor visível:
+
+> Seletor `phases` na peça já colocada: **adiado por decisão de projeto**. Os pinos do R/L/C monofásico (dois terminais `a`,`b`) não correspondem por índice aos do banco (`a b c` mais `n` ou `a2 b2 c2`), então a troca descartaria fios ou os ligaria errado; a escolha do banco na inserção por contexto (PR de inserção) cobre o caso principal.
 
 | Contexto de inserção | Variante inicial |
 | --- | --- |
@@ -468,6 +523,46 @@ A representação gráfica (convencional ou unifilar) e a solução (EMT, fasori
 - Redução a sequência positiva só é aceita quando todos os componentes e ramais são compatíveis (nenhum ramal monofásico/bifásico, sem desequilíbrio declarado). O validador explica a incompatibilidade, indicando ABC ou 012 (como em `checkRegionSettings`).
 - ABC e 012 usam as matrizes completas; redes de sequência independentes só quando há desacoplamento, como na proposta #547.
 - O domínio de uma porta física agrupada é **neutro quanto ao método**; portas `phasor(...)` continuam existindo apenas nos contratos de submodelos EVLM.
+
+### 12.1 Redes híbridas CA/CC e transmissão HVDC
+
+**Decisão de arquitetura (22/12/2026). Implementação futura.** Uma mesma Região SEP deve admitir trechos CA e CC, inclusive elos HVDC ponto a ponto e redes multiterminais. O usuário pode conectar duas redes CA por estações conversoras e uma linha CC sem criar uma região especial para HVDC. A representação unifilar é independente da tecnologia da estação e do método de solução.
+
+**Estação conversora** será um componente de potência com seleção interna de tecnologia (LCC, VSC de dois níveis ou MMC) e nível de modelagem. Expõe terminais elétricos CA e CC, com controle e medições conforme o modelo. O item **Conversores** da seção 6.4 continua responsável pela adaptação de portas e representações na fronteira. Para a paleta não confundir os dois, usar rótulos distintos (por exemplo, "Conversores de portas" para o botão de fronteira e "Estação conversora" para o componente de potência; a definir). Agrupar fios ou transformar coordenadas não realiza conversão física de potência CA/CC.
+
+#### Condutores e equipamentos
+
+Estender os perfis de portas e o catálogo compartilhado. Identificar o sistema elétrico e a função de cada terminal explicitamente, pois a letra N pode indicar neutro CA ou polo negativo CC. Os nomes abaixo são uma convenção proposta para a especificação dos perfis. **O sistema faz parte da identidade do conjunto**: o domínio do feixe CA é `b.e#...` e o do CC é `b.d#...`, de modo que o `N` do neutro CA e o `N` do polo negativo CC nunca se confundem e uma porta CA nunca liga numa CC (`bundle-system-mismatch`, sem adaptador: a passagem é uma estação conversora). Os conjuntos CC válidos são `PR`, `PN` e `PMN`, só na forma canônica; nomes de **condutor** (A, B, C, N, P, M, R) ficam separados de nomes de **porta** de componente (por exemplo, P e Q, e Pn e Qn, nas chaves). A identidade dos condutores CC e as bases da zona CC são propostas no núcleo puro pela PR #662 (fatia 1; atualizar este texto depois da integração); o editor e os componentes ainda não existem.
+
+| Perfil | Condutores | Função |
+| --- | --- | --- |
+| CA trifásico | A, B, C e opcionalmente N | Fases e neutro |
+| CC monopolar | P, R | Polo e retorno, com polaridade e caminho de retorno declarados |
+| CC bipolar | P, N | Polos positivo e negativo |
+| CC bipolar com retorno metálico | P, M, N | Polos e condutor metálico de retorno |
+
+- Reutilizar as famílias de barra e linha com variantes CA e CC. Permitir parâmetros por condutor e representar explicitamente o retorno, o aterramento e os acoplamentos pertinentes. Não unir M, R, neutro CA e terra implicitamente.
+- Compatibilidade de componente com o sistema (CA ou CC) é um **eixo próprio por variante**, separado da representação (ABC, 012, sequência positiva, unifilar) e da análise; o catálogo atual trata todas as variantes como CA. Estender falta, chave e medidores para CC. Prever faltas polo–terra, polo–polo e de ambos os polos à terra. Em CC, a abertura não pode pressupor um zero natural de corrente. Explicitar o modelo de interrupção e o caminho de dissipação da energia indutiva.
+- Usar as mesmas regras de compatibilidade na paleta, na inserção, na transferência e na validação EVLM. Preservar a conexão por identidade dos condutores. Bloquear ligações incompatíveis com diagnóstico. Manter os arquivos CA existentes e o comportamento das variantes atuais.
+
+#### Modelagem, bases e controle
+
+| Nível proposto | Uso | Contrato mínimo |
+| --- | --- | --- |
+| Regime permanente | Fluxo de potência híbrido CA/CC | P e Q no lado CA, tensão e corrente CC, perdas e limites |
+| Médio dinâmico | Estudos de controle e estabilidade | Estados de energia, controles, referências e saturações |
+| Chaveado | EMT | Topologia, comutação e disparos explícitos |
+| Detalhado | Estudos de dispositivos | Modelos e perdas dos semicondutores conforme suporte |
+
+Habilitar apenas combinações de tecnologia, modelo e análise validadas. No fluxo híbrido, resolver a rede CC com grandezas reais e acoplá-la às equações CA pelas estações. Definir por ilha CC a regulação de tensão (estação reguladora ou controle compartilhado por droop), as referências de potência das demais estações e o tratamento dos limites. Distinguir a referência de potencial do circuito da regulação da tensão do elo. No modelo médio e no EMT, declarar os estados e as condições iniciais.
+
+Cada zona CC declara os terminais da tensão-base (polo–terra, polo–retorno ou polo–polo) e se a potência-base é por polo ou total. Para o mesmo par de terminais e a mesma convenção de potência, usar $I_b=P_b/V_b$ e $Z_b=V_b^2/P_b$. Exemplo de bipolo simétrico de ±320 kV e 1 GW total: 640 kV e 1 GW entre polos, ou 320 kV e 500 MW por polo, dão 1,5625 kA em ambos os casos; as impedâncias-base, porém, diferem: $Z_b=V_b^2/P_b$ vale 409,6 Ω entre polos e 204,8 Ω por polo. Declarar a convenção junto com qualquer valor em pu. Não aplicar fatores trifásicos no trecho CC nem inferir tensão polo–terra de uma rede flutuante. Parametrizar L e C em SI até definir bases dinâmicas próprias para CC.
+
+#### Entregas e aceitação propostas
+
+1. Perfis CA/CC, bases, barras, linhas, medição, faltas e manobra. Testar isolamento entre polos, continuidade do retorno, rejeição de conexões incompatíveis e ida e volta JSON/EVLM.
+2. Elo ponto a ponto com duas estações. Comparar o unifilar com um circuito convencional equivalente em EMT. Com potências positivas entrando na estação, conferir $P_{CA}+P_{CC}=P_{perdas}+dE/dt$ e o balanço em regime permanente. Ensaiar os sentidos de transferência admitidos pela tecnologia.
+3. Fluxo híbrido e rede multiterminal. Verificar divisão de potência, controle de tensão, perdas e limites. Diagnosticar ilhas sem referência adequada. Documentar hipóteses, tolerâncias e modelos efetivamente disponíveis antes de habilitar cada opção.
 
 ## 13. Transferência entre regiões
 
@@ -600,19 +695,19 @@ Z1 ──► Z2  (ZIP; só depende de #589; Z2 usa C-conv)
 | --- | --- | --- | --- | --- | --- | --- |
 | **Q0** (implementada) | Símbolo unifilar não une pinos: sem barramento; fios individuais saindo do corpo | A4 | `view/unifilar-symbol.js`, `fastsim-view.js` | Nenhum segmento liga dois pinos; símbolo legível | Geometria pura; capturas | Baixo |
 | **L1** (implementada, sem a seção de ajuda por componente) | `SEP_COMPAT` × layout visual; categoria SEP só exclusivos; itens futuros desabilitados | A4 | `editor/regions.js`, paleta, i18n, ajuda | Zero duplicados; `compatibility` e `checkTransfer` iguais | Teste de duplicação; regressão #600 | Médio (descoberta) |
-| **L2** | Miniaturas contextuais nas categorias originais | L1 | `fastsim-view.js`, paleta | Regeneram só na mudança de região ativa | Unitário + visual | Baixo |
+| **L2** (decisões aprovadas; implementação pendente, seção 4.3) | Paleta contextual completa: ícones, disponibilidade, dicas e validação de inserção | L1; perfis U4 e variantes disponíveis | `experiments/fast-sim/app.js`, `regions.js`, `fastsim-view.js`, código de inserção, CSS/i18n | Critérios da seção 4.3; posições fixas, compatibilidade por variante/contexto e correspondência com o Canvas | Unitário + navegador + regressão Spice | Médio (interface e inserção) |
 | **U1** (implementada: `assets/js/editor/conductors.js`, `tests/sep-conductors-core.test.mjs`) | Núcleo puro `editor/conductors.js`: conjuntos, domínio canônico, compatibilidade, plano de achatamento, seleção de fases | — | novo + testes | Todas as combinações da seção 5.2 | Unitários; propriedades (ordem não importa) | Baixo |
 | **U2** (implementada: feixe identificado em Agrupar/Separar, `tests/sep-conductors-editor.test.mjs`; U2b: marcas do fio agrupado, `view/conductor-marks.js`) | Editor: porta de grupo identificada, `checkPortCompatibility`, `computeNets`, desenho do fio agrupado, Agrupar/Separar com `conductors`, junções | U1 | `document.js`, `fastsim.js`, `fastsim-view.js`, `commands.js`, `wire-*.js` | Ligações por nome; recusas com motivo; sem efeito no Spice | Documento, JSON ida e volta, regressão Spice | **Alto** (núcleo compartilhado) |
 | **U3** (implementada: `tests/sep-conductors-flatten.test.mjs`, achatamento por nome em `fastsim/model.js`) | Achatamento em `toNetlist` e **teste numérico principal** | U2 | `fastsim/model.js`, `tests/` | Isomorfismo e igualdade 1e-9 (15.2) | Seção 15.2 | Médio |
 | **U4** | Perfil de portas por contexto (`view`), `planTransfer`, transferência atômica, selo de legado; transformador como primeiro cliente. **Implementada em duas PRs:** parte 1 (perfil `view`, achatamento, `planTransfer` puro) e parte 2 (`applyTransfer` atômico com um passo de desfazer, adaptadores, fio do neutro preservado, diagnósticos e lista de membros legados). **Pendente de interface:** prévia e diálogo de confirmação do plano no arraste, selo visual de legado e ligação ao arraste do Canvas (`applyDropWithProfile` está pronto). | U2, U3, A4 | `regions.js`, `region-interaction.js`, `fastsim.js` | Seção 13 completa | Unitário + navegador | Alto |
 | **U5** (parte 1 implementada: `electrical(size, conductors)` no leitor, validador, IR e contrato de submodelo, `tests/evlm-conductors.test.mjs`; parte 2 implementada: componente de grupo na EVLM — `S=bus` com `view='uni'` expande em `bus.A`, `bus.B`, `bus.C`, validador (E118/E106) e `tests/evlm-group-pins.test.mjs`; parte 3 implementada: portas de modelo agrupadas com condutores nomeados — uma porta por condutor (`bus.A`, ...), instância `bus=g` liga `bus.A=g.A, ...`, `tests/evlm-group-ports.test.mjs`; `size>1` sem nomes de condutor segue bloqueando; parte 4 (print simples) implementada: o desenho em diagrama é escrito com `view=uni`, portas de grupo (`S=n1`) e pinos convencionais sobre um condutor como `n1.A`, `tests/evlm-print-uni.test.mjs`; pendentes: leitura do texto de volta ao diagrama unifilar (sync que preserva Agrupar/Separar), AI Connection) | EVLM/IR/validador/print/sync/AI Connection/submodelos para grupos | U2 (paralela a U3/U4) | `evlm/*`, `docs/evlm/*` | Ida e volta; arquivos antigos intactos | `evlm-*.test.mjs` | Médio |
 | **C2** (parte 1 implementada: `clock` por fasores em `fastsim/clock.js`, `tap`, derivação de placa em `editor/transformer-nameplate.js`, `tests/sep-transformer-clock.test.mjs`; pendentes: campos de placa e aterramento `grounding` no inspetor, `z%` e `i0%` por interface) | Transformador unifilar completo: placa, `clock`, tap, aterramento | U4 | `fastsim.js`, `model.js` | Seção 8 | Defasagem, sequência zero, relação | Médio |
-| **C3** (parte 1 implementada: fontes `vsine3p`/`isine3p` no perfil `uni` — porta `S` e neutro comum `Sn`, adaptador de neutro na transferência, `tests/sep-sources-uni.test.mjs`; parte 2: máquinas `induction_motor`/`pmsm`/`wfsm` com a porta `S` sem neutro, `tests/sep-machines-uni.test.mjs`; parte 3: `cpl_ac3` com a porta `S`, `tests/sep-cpl-ac3-uni.test.mjs`; pendentes: chaves e medidores trifásicos, que ainda não existem como componentes, e a ZIP por fase (Z2)) | Fontes, máquinas, cargas, chaves, medidores no perfil `uni` | U4 | idem | Seção 10 | Eixo preservado | Médio |
-| **C4** (parte 1 implementada: módulo puro `editor/shunt-equivalents.js` — C/L/R ↔ Qn/Pn em Y, Yg e Δ, com `Rs`, pu e conversão de ligação — e `tests/sep-shunt-equivalents.test.mjs`, conferido por fasores; parte 2: tipos `capacitor3ph`/`inductor3ph`/`resistor3ph` — derivação Y/Yg/Δ e série, entrada por elemento ou por potência, perfil `uni` com `P`/`Q`/`N`, compilação em três elementos, `tests/sep-bank3ph.test.mjs` com conferência EMT e página de ajuda; pendentes: o seletor `phases` nos tipos monofásicos e a inserção por contexto na região, na interface) | Variantes 3φ de R, L, C e banco; `shunt-equivalents` | U4, B1 | `fastsim.js`, módulo puro | Tabelas 9.3 e 9.4 | Numérico e UI | Médio |
-| **C5** (parte 1 implementada: módulo puro `editor/grid-equivalent.js` — Z1/Z0 a partir de `Vn`, `Scc`, X/R e `z0z1`, par próprio/mútua para o EMT e correntes de falta —, conferido por matriz de fase independente em `tests/sep-grid-equivalent.test.mjs`; parte 2 implementada: componente `equivalent_grid` — fonte `vsine3` atrás de R+L por fase com Z1 = Vn²/Scc; Z0 ≥ Z1 por impedância de neutro Zn = (Z0 − Z1)/3 entre o neutro da fonte e o pino `n` (rede transposta, Zs/Zm exatos), conferido em EMT contra queda de tensão e correntes de falta fase–terra e trifásica; uni = porta `S` + `Sn`; Z0 < Z1 é rejeitado, pois pediria mútua entre fases; pendentes: barra, linha e falta) | Exclusivos SEP: barra, rede equivalente, linha, falta | U4 | `fastsim.js`, novos modelos | Cada um com EMT e doc | Analítico + referência | Alto (modelagem) |
-| **C6** | Integração EMT ABC do unifilar completo (alimentador, ensaio de distribuição) | C2–C5 | — | Ensaio integrador | Comparação com convencional | Médio |
-| **Z1** | Núcleo ZIP puro e parâmetros em `cpl_*` | #589 | `fastsim/cpl*.js` | Seção 11 | Numérico ZIP | Médio |
-| **Z2** | ZIP por fase, Y/Δ/neutro e análises fasoriais | Z1, C3 | idem | P e Q independentes | Idem + desequilíbrio | Médio |
+| **C3** (parte 1 implementada: fontes `vsine3p`/`isine3p` no perfil `uni` — porta `S` e neutro comum `Sn`, adaptador de neutro na transferência, `tests/sep-sources-uni.test.mjs`; parte 2: máquinas `induction_motor`/`pmsm`/`wfsm` com a porta `S` sem neutro, `tests/sep-machines-uni.test.mjs`; parte 3: `cpl_ac3` com a porta `S`, `tests/sep-cpl-ac3-uni.test.mjs`; parte 4: chaves `switch`/`switch_nc` de três e quatro polos com as portas `P` e `Q` (neutro em `Pn`/`Qn`), comando vetorial por polo e abertura no zero de corrente, `tests/sep-switch-poles.test.mjs`; pendentes: medidores trifásicos, que ainda não existem como componentes, e a ZIP por fase (Z2)) | Fontes, máquinas, cargas, chaves, medidores no perfil `uni` | U4 | idem | Seção 10 | Eixo preservado | Médio |
+| **C4** (parte 1 implementada: módulo puro `editor/shunt-equivalents.js` — C/L/R ↔ Qn/Pn em Y, Yg e Δ, com `Rs`, pu e conversão de ligação — e `tests/sep-shunt-equivalents.test.mjs`, conferido por fasores; parte 2: tipos `capacitor3ph`/`inductor3ph`/`resistor3ph` — derivação Y/Yg/Δ e série, entrada por elemento ou por potência, perfil `uni` com `P`/`Q`/`N`, compilação em três elementos, `tests/sep-bank3ph.test.mjs` com conferência EMT e página de ajuda; inserção por contexto implementada: numa região unifilar, R, L e C da paleta nascem como o banco trifásico e os itens com perfil unifilar nascem `uni` (`insertTypeFor`/`insertParams` em `view/region-interaction.js`, `tests/sep-insert-context.test.mjs`); pendente: o seletor `phases` nos tipos monofásicos, na interface) | Variantes 3φ de R, L, C e banco; `shunt-equivalents` | U4, B1 | `fastsim.js`, módulo puro | Tabelas 9.3 e 9.4 | Numérico e UI | Médio |
+| **C5** (parte 1 implementada: módulo puro `editor/grid-equivalent.js` — Z1/Z0 a partir de `Vn`, `Scc`, X/R e `z0z1`, par próprio/mútua para o EMT e correntes de falta —, conferido por matriz de fase independente em `tests/sep-grid-equivalent.test.mjs`; parte 2 implementada: componente `equivalent_grid` — fonte `vsine3` atrás de R+L por fase com Z1 = Vn²/Scc; Z0 ≥ Z1 por impedância de neutro Zn = (Z0 − Z1)/3 entre o neutro da fonte e o pino `n` (rede transposta, Zs/Zm exatos), conferido em EMT contra queda de tensão e correntes de falta fase–terra e trifásica; uni = porta `S` + `Sn`; Z0 < Z1 (em R ou em X) por resistência e indutância mútuas entre as fases, com os mesmos Zs/Zm; parte 3 implementada: componente `fault` — caminho de resistência `Rf` por fase envolvida até um nó de falta, fechado em `t_on` e, com `t_off`, extinto no zero seguinte da corrente de cada fase (chave que passa a corrente a um par de SCRs em antiparalelo), e `Rg` à terra nos tipos com terra (abc, abcg, ag/bg/cg, ab/bc/ca, abg/bcg/cag), expandido antes do grafo de sinais (`expandFaults`); conferido em EMT contra as correntes analíticas de falta; uni = porta `F` + `Fn`; `control` = `signal` (pino `cmd` escalar) ou `vector` (`cmd` = [A, B, C, terra], faltas evolutivas), com reaplicação e eliminação individual no zero (`tests/sep-fault-command.test.mjs`); impedância de falta RL com `Lf` por fase e `Lg` no retorno (`tests/sep-fault-rl.test.mjs`); parte 4 implementada: componente `line` — células π com matrizes R, L e C 3×3 (`editor/line-parameters.js`: sequências por km ou matrizes por km), termos `MR` e `MC` na rede, `lineModel` série para linha curta, uni = portas `P` e `Q` + `G`, conferido em EMT contra a solução fasorial trifásica de `power-systems/three-phase.js` e contra a linha distribuída em vazio (`tests/sep-line.test.mjs`); parte 6 implementada: os quatro itens habilitados na biblioteca SEP, com inserção só dentro da região e no perfil dela (`tests/sep-library-c5.test.mjs`); parte 5 implementada: componente `busbar` — derivações agrupadas `T1..Tn` que são um só nó por condutor (marca `tie` do descritor, unida em `computeNets`), sem elemento na netlist, conferido contra o mesmo circuito com ligações diretas (`tests/sep-busbar.test.mjs`)) | Exclusivos SEP: barra, rede equivalente, linha, falta | U4 | `fastsim.js`, novos modelos | Cada um com EMT e doc | Analítico + referência | Alto (modelagem) |
+| **C6** (implementada: `tests/sep-feeder-integration.test.mjs` — rede equivalente 69 kV, transformador Dyn, linha, carga RL e falta fase–terra, desenhados convencional e unifilar, iguais amostra a amostra e conferidos pela rede de sequência em complexos; pendente: ensaio de distribuição com máquinas e cargas de potência constante) | Integração EMT ABC do unifilar completo (alimentador, ensaio de distribuição) | C2–C5 | — | Ensaio integrador | Comparação com convencional | Médio |
+| **Z1** (implementada: `fastsim/zip.js`, parâmetros `loadModel`, `V0`, `zp`, `ip`, `zq`, `iq` em `cpl_ac1`/`cpl_ac3`, `tests/fastsim-zip.test.mjs`; o catálogo `loadModels` da região só ganha `zip` na Z2, pois `cpl_dc` não tem ZIP) | Núcleo ZIP puro e parâmetros em `cpl_*` | #589 | `fastsim/cpl*.js` | Seção 11 | Numérico ZIP | Médio |
+| **Z2** (parte 1 implementada, decisão de R4: **nova expansão sob o mesmo tipo**, `cpl_ac3` com `conn = 'Y'` — pino `n`, três `cpl_ac1_core` fase–neutro, `perphase` com `Pa..Qc`, ZIP em cada fase, `tests/fastsim-cpl-ac3-wye.test.mjs`; pendentes: perfil `uni` com neutro em Y, Δ por fase, análises fasoriais, `loadModels` no catálogo) | ZIP por fase, Y/Δ/neutro e análises fasoriais | Z1, C3 | idem | P e Q independentes | Idem + desequilíbrio | Médio |
 
 ### 16.4 Etapa B em paralelo
 
@@ -625,11 +720,11 @@ B2 (EVLM/IR para bases e zonas) e B3 (interface) não consomem a Etapa U. Dois p
 | R1 | Núcleo do editor é compartilhado com o EEVL Spice | Mudanças aditivas; domínio Spice não declara grupos; regressão do Spice na U2 |
 | R2 | `view` pode divergir da pertinência à região | Validador; transferência única; nunca corrigir em silêncio |
 | R3 | Remoção dos duplicados reduz descoberta | Filtro global, nota na categoria, ajuda |
-| R4 | `cpl_ac3` é em triângulo e sem neutro; P/Q por fase e Y exigem outra expansão | Decidir em Z2 se é novo `conn` ou nova expansão sob o mesmo tipo |
+| R4 | `cpl_ac3` é em triângulo e sem neutro; P/Q por fase e Y exigem outra expansão | **Decidido em Z2: novo `conn` (`delta` | `Y`) com expansão própria sob o mesmo tipo** |
 | R5 | Defasagem por relógio exige novas ligações | Testes numéricos de defasagem antes de expor |
-| R6 | Equivalente Z em EMT depende da frequência | Frequência de referência declarada e limitação documentada |
+| R6 | Equivalente Z em EMT depende da frequência | Frequência de referência declarada e limitação documentada. **Decidido:** no `equivalent_grid`, L = X/ω em `f`; na `line` os dados são R, L e C físicos por km, sem frequência de referência |
 | R7 | Arquivo com `view` não abre em versão antiga | Mesmo critério de #595; aviso na ajuda |
-| R8 | Linha com acoplamento entre fases pede indutâncias mútuas 3×3 | Compor com indutores acoplados existentes; Bergeron fica para depois |
+| R8 | Linha com acoplamento entre fases pede indutâncias mútuas 3×3 | Compor com indutores acoplados existentes; Bergeron fica para depois. **Decidido:** três indutores com mútuas `M`, resistências mútuas `MR` e capacitâncias mútuas `MC` na própria rede (sem nós nem estados extras); regularização `tau` para barras só com indutâncias ou com capacitâncias em paralelo |
 | R9 | Conectar EMT e fasorial parece possível com grupos | Domínios distintos; E108/E118 mantidos; bloco explícito |
 
 **Decisões, após a revisão de Lucas.** Aprovados: eliminar duplicados, reutilizar `bundle`, identificar A, B, C e N, uma porta principal por enrolamento, neutro separado e aterramento configurável, variantes `capacitor3ph`/`inductor3ph`/`resistor3ph` e Etapa U antes da C. `view` oculto: aprovado **com a condição** de gravação atômica junto da associação à região e sem configuração manual (seção 4.1). Correções da revisão incorporadas: equivalência Y isolado × Δ (seção 9.3), `|Q|` com resistência série (seção 9.3), variante inicial conforme a região e o ponto de inserção (seção 9.1) e tolerância absoluta nos testes (seção 15.2). Ainda em aberto: rótulos de fase `A B C` sem opção `R S T` inicial.

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
-import { buildCitation, findCitationEntry, splitName } from '../assets/js/citation.js';
+import { buildCitation, findCitationEntry, splitName, citedWorks } from '../assets/js/citation.js';
 import { parsePeople } from '../assets/js/contributors.js';
 
 const read = async (p) => JSON.parse(await readFile(new URL(`../${p}`, import.meta.url), 'utf8'));
@@ -54,4 +54,24 @@ test('dados: unidades existem, autores cadastrados, CITATION.cff e CITATION.md e
   assert.match(cff, /^cff-version: 1\.2\.0$/m);
   assert.match(cff, /^title: "EEVL – Electrical Engineering Virtual Lab"$/m);
   execFileSync(process.execPath, [new URL('../scripts/build-citation.mjs', import.meta.url).pathname, '--check']);
+});
+
+test('trabalhos dos componentes: DOI lido da citação, sem repetir, BibTeX como nota; sem trabalhos, lista vazia', () => {
+  assert.deepEqual(citedWorks([{ component: 'a', references: [] }, { component: 'b' }]), []);
+  const w = citedWorks([
+    { component: 'pll_k', references: ['SILVA, J. PLL & filtro. 2020. DOI: 10.1234/EX.(1).2.'] },
+    { component: 'pll_k', references: ['SILVA, J. PLL & filtro. 2020. DOI: 10.1234/EX.(1).2.'] },
+    { component: 'pll_2', references: ['Silva, J. (2020). PLL. https://doi.org/10.1234/ex.(1).2', 'LIMA, A. Tese sem DOI. 2019.'] },
+  ]);
+  assert.deepEqual(w.map((x) => [x.doi, x.components]), [['10.1234/EX.(1).2', ['pll_k', 'pll_2']], ['', ['pll_2']]]);
+  // o DOI pode terminar em parêntese; a pontuação da frase e o parêntese aberto antes dele não fazem parte
+  for (const [text, doi] of [['DOI: 10.1234/EX.(1).', '10.1234/EX.(1)'], ['(DOI: 10.1234/EX.(1)).', '10.1234/EX.(1)'], ['(10.1234/abc)', '10.1234/abc'], ['10.1016/0370-2693(94)90001-9;', '10.1016/0370-2693(94)90001-9'],
+    ['[10.1002/(SICI)1097-0258(1998)17:8<857::AID>3.0.CO;2-E]', '10.1002/(SICI)1097-0258(1998)17:8<857::AID>3.0.CO;2-E'], ['https://doi.org/10.1234/a[1],', '10.1234/a[1]'], ['<https://doi.org/10.1234/x>.', '10.1234/x'], ['sem doi 10.12/x', '']]) {
+    const [x] = citedWorks([{ component: 'c', references: [text] }]);
+    assert.equal(x.doi, doi, text); assert.equal(x.bibtex.includes(`doi = {${doi}}`), !!doi, text);
+  }
+  const one = citedWorks([{ component: 'a', references: ['SILVA. DOI: 10.1234/EX.(1).'] }, { component: 'b', references: ['Silva (https://doi.org/10.1234/EX.(1))'] }]);
+  assert.deepEqual(one.map((x) => [x.doi, x.components]), [['10.1234/EX.(1)', ['a', 'b']]]); assert.match(one[0].bibtex, /\n  doi = \{10\.1234\/EX\.\(1\)\},\n  url = \{https:\/\/doi\.org\/10\.1234\/EX\.\(1\)\}/);
+  assert.match(w[0].bibtex, /^@misc\{eevlcomponent1,\n  note = \{SILVA, J\. PLL \\& filtro.*\},\n  doi = \{10\.1234\/EX\.\(1\)\.2\}/);
+  assert.doesNotMatch(w[1].bibtex, /doi/);
 });

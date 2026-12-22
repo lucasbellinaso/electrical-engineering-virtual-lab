@@ -1,0 +1,314 @@
+/**
+ * Presentation engine for a lesson in the native HTML format.
+ *
+ * Its source is embedded in the saved file, so it must not use anything outside its own body.
+ * `views` maps object ids to embedded components:
+ *   { mount(container, { scale }) -> { resize({ scale }), unmount() }, snapshot() -> Node }
+ * A view exists only while its slide is on stage. Its session must live outside of it.
+ * snapshot() returns static content and must not start any computation.
+ */
+export function lecturePlayer(document, views = {}) {
+  const WIDTH = 960;
+  const HEIGHT = 540;
+  const NARROW = 640;
+  const TEXTS = {
+    pt: ['Slide anterior', 'Próximo slide', 'Ir para o slide', 'Tela cheia', 'Sair da tela cheia', 'Navegação da aula', 'Slide', 'de'],
+    en: ['Previous slide', 'Next slide', 'Go to slide', 'Full screen', 'Exit full screen', 'Lesson navigation', 'Slide', 'of'],
+    es: ['Diapositiva anterior', 'Diapositiva siguiente', 'Ir a la diapositiva', 'Pantalla completa', 'Salir de pantalla completa', 'Navegación de la lección', 'Diapositiva', 'de'],
+  };
+  const window = document.defaultView;
+  const root = document.documentElement;
+  const main = document.querySelector('main[data-eevl-lecture-version]');
+  const slides = Array.from(main?.children ?? []).filter(element => element.localName === 'section');
+  if (!slides.length) return null;
+  const [previousText, nextText, goText, fullText, exitText, barText, slideText, ofText] = TEXTS[main.lang.split('-')[0]] ?? TEXTS.en;
+
+  const make = (tag, className, text) => {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  };
+
+  // Stage: the original elements are moved, not copied. The document order does not change.
+  const layoutOf = element => {
+    const [x, y, width, height, layer] = ['x', 'y', 'width', 'height', 'layer'].map(key =>
+      element.hasAttribute(`data-layout-${key}`) ? Number(element.getAttribute(`data-layout-${key}`)) : NaN);
+    return Number.isFinite(x + y + width + height + layer) ? { x, y, width, height, layer } : null;
+  };
+  const wrap = content => {
+    const object = make('div', 'stage-object');
+    const body = make('div', 'object-content');
+    body.append(content);
+    object.append(body);
+    return object;
+  };
+  function prepare(section) {
+    const [title, ...objects] = section.children;
+    const frame = make('div', 'sheet-frame');
+    const sheet = make('div', 'sheet');
+    const blocks = make('div', 'blocks');
+    title.classList.add('sheet-title');
+    title.tabIndex = -1;
+    let bottom = 0;
+    for (const element of objects) {
+      if (element.localName === 'aside') continue; // Teacher notes stay hidden, outside the stage.
+      const slot = make('div', 'object-slot');
+      const layout = layoutOf(element);
+      const ghost = layout ? element.cloneNode(true) : null;
+      const object = wrap(element);
+      if (Object.hasOwn(views, element.id)) object.dataset.lectureView = element.id;
+      if (layout) {
+        // An invisible copy keeps the natural space of a positioned object in the flow.
+        for (const node of [ghost, ...ghost.querySelectorAll('[id]')]) node.removeAttribute('id');
+        const space = wrap(ghost);
+        space.classList.add('object-ghost');
+        space.setAttribute('aria-hidden', 'true');
+        slot.append(space);
+        object.dataset.positioned = '';
+        for (const [name, value] of [['left', layout.x], ['top', layout.y], ['width', layout.width], ['height', layout.height]]) {
+          object.style.setProperty(name, `${value}px`);
+        }
+        object.style.setProperty('z-index', String(layout.layer));
+        bottom = Math.max(bottom, layout.y + layout.height);
+      }
+      slot.append(object);
+      blocks.append(slot);
+    }
+    blocks.style.setProperty('min-height', `${bottom}px`);
+    sheet.append(title, blocks);
+    frame.append(sheet);
+    section.prepend(frame);
+    return { section, title, frame, sheet };
+  }
+  const stages = slides.map(prepare);
+
+  const bar = make('nav', 'lecture-bar');
+  bar.setAttribute('aria-label', barText);
+  const button = (text, icon) => {
+    const element = make('button', '', icon);
+    element.type = 'button';
+    element.title = text;
+    element.setAttribute('aria-label', text);
+    return element;
+  };
+  const previous = button(previousText, '←');
+  const next = button(nextText, '→');
+  const full = button(fullText, '⛶');
+  previous.dataset.previous = '';
+  next.dataset.next = '';
+  full.dataset.fullscreen = '';
+  const choice = make('select');
+  choice.setAttribute('aria-label', goText);
+  stages.forEach(({ title }, index) => choice.add(new window.Option(`${index + 1}. ${title.textContent}`, String(index))));
+  const name = make('span', 'lecture-name', main.querySelector('h1').textContent);
+  name.setAttribute('aria-hidden', 'true');
+  const position = make('span', 'lecture-position');
+  position.setAttribute('aria-hidden', 'true');
+  const announcement = make('span', 'lecture-announcement');
+  announcement.setAttribute('role', 'status');
+  bar.append(name, previous, choice, position, next, full, announcement);
+  main.after(bar);
+
+  let active = -1;
+  let scale = 1;
+  const mounted = new Map();
+  const container = id => document.getElementById(id);
+  const viewsOf = index => Object.keys(views).filter(id => slides[index].contains(container(id)));
+
+  function fit() {
+    const { section, frame, sheet } = stages[active];
+    const flow = window.innerWidth < NARROW;
+    root.toggleAttribute('data-lecture-flow', flow);
+    const place = value => {
+      sheet.style.setProperty('transform', `scale(${value})`);
+      frame.style.setProperty('width', `${WIDTH * value}px`);
+      frame.style.setProperty('height', `${sheet.offsetHeight * value}px`);
+    };
+    let value = 1;
+    if (flow) {
+      sheet.style.removeProperty('transform');
+      frame.style.removeProperty('width');
+      frame.style.removeProperty('height');
+    } else {
+      value = Math.min(section.offsetWidth / WIDTH, section.offsetHeight / HEIGHT) || 1;
+      // A slightly tall slide shrinks, down to 80%, instead of scrolling.
+      const whole = section.offsetHeight / sheet.offsetHeight;
+      if (whole < value && whole >= value * .8) value = whole;
+      place(value);
+      // A tall slide scrolls. Leave room for a scrollbar that takes space.
+      if (section.clientWidth < WIDTH * value) place(value = section.clientWidth / WIDTH);
+    }
+    if (value === scale) return;
+    scale = value;
+    for (const view of mounted.values()) view.resize?.({ scale });
+  }
+
+  function leave() {
+    for (const [id, view] of mounted) {
+      view.unmount();
+      container(id).replaceChildren(views[id].snapshot());
+    }
+    mounted.clear();
+  }
+
+  function setHash(id) {
+    // Some hosts, such as sandboxed frames, do not allow history changes.
+    try { window.history.replaceState(null, '', `#${id}`); } catch { /* The address is optional. */ }
+  }
+
+  function show(index, { focus = true, hash = true } = {}) {
+    if (!Number.isInteger(index) || index < 0 || index >= stages.length || index === active) return;
+    const inBar = bar.contains(document.activeElement);
+    if (active >= 0) leave();
+    active = index;
+    slides.forEach((slide, at) => { slide.hidden = at !== index; });
+    slides[index].scrollTop = 0;
+    fit();
+    for (const id of viewsOf(index)) {
+      container(id).replaceChildren();
+      mounted.set(id, views[id].mount(container(id), { scale }));
+    }
+    choice.value = String(index);
+    previous.setAttribute('aria-disabled', String(index === 0));
+    next.setAttribute('aria-disabled', String(index === stages.length - 1));
+    position.textContent = `${index + 1} / ${stages.length}`;
+    if (hash) setHash(slides[index].id);
+    // The focused title is read out. When the focus stays in the bar, the status is.
+    announcement.textContent = focus && inBar ? `${slideText} ${index + 1} ${ofText} ${stages.length}: ${stages[index].title.textContent}` : '';
+    if (focus && !inBar) stages[index].title.focus({ preventScroll: true });
+  }
+
+  function follow(focus = true) {
+    let id;
+    try { id = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
+    const target = id && document.getElementById(id);
+    const index = slides.findIndex(slide => slide.contains(target || null));
+    if (index === -1) return;
+    show(index, { focus: false, hash: false });
+    if (!focus) return;
+    const destination = target === slides[index] ? stages[index].title : target;
+    if (!destination.hasAttribute('tabindex')) destination.tabIndex = -1;
+    destination.focus();
+  }
+
+  const LOCAL = 'input, select, textarea, [contenteditable], [tabindex="0"], [data-lecture-view]';
+  function onKey(event) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.(LOCAL)) return;
+    const { key } = event;
+    if (event.shiftKey && key !== ' ') return;
+    if (key === ' ' && event.target.closest?.('button, a, summary')) return;
+    const page = key === 'PageDown' || (key === ' ' && !event.shiftKey) ? 1 : key === 'PageUp' || key === ' ' ? -1 : 0;
+    const section = slides[active];
+    let index;
+    if (page) {
+      // Presentation remotes send these keys. Read a tall slide to its end before changing it.
+      const room = page > 0 ? section.scrollHeight - section.clientHeight - section.scrollTop : section.scrollTop;
+      if (room > 2) section.scrollBy({ top: page * section.clientHeight * .85 });
+      else index = active + page;
+    } else if (key === 'ArrowRight') index = active + 1;
+    else if (key === 'ArrowLeft') index = active - 1;
+    else if (key === 'Home') index = 0;
+    else if (key === 'End') index = stages.length - 1;
+    else return;
+    event.preventDefault();
+    if (index !== undefined) show(index);
+  }
+
+  let touch = null;
+  main.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch') return;
+    const zoomed = (window.visualViewport?.scale ?? 1) > 1.01;
+    touch = event.isPrimary && !zoomed && !event.target.closest(LOCAL) ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  });
+  main.addEventListener('pointerup', event => {
+    if (touch?.id !== event.pointerId) return;
+    const dx = event.clientX - touch.x;
+    const dy = event.clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) show(active + (dx < 0 ? 1 : -1));
+  });
+  main.addEventListener('pointercancel', () => { touch = null; });
+
+  previous.addEventListener('click', () => show(active - 1));
+  next.addEventListener('click', () => show(active + 1));
+  choice.addEventListener('change', () => show(Number(choice.value)));
+  document.addEventListener('keydown', onKey);
+  window.addEventListener('hashchange', () => follow());
+  full.hidden = !document.fullscreenEnabled;
+  full.addEventListener('click', () => {
+    const change = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen();
+    change.catch(() => { full.hidden = true; });
+  });
+  document.addEventListener('fullscreenchange', () => {
+    const text = document.fullscreenElement ? exitText : fullText;
+    full.title = text;
+    full.setAttribute('aria-label', text);
+  });
+
+  // The live view stays mounted while its snapshot is printed in its place.
+  let printing = null;
+  function endPrint() {
+    if (!printing) return;
+    const { copies, focused } = printing;
+    printing = null;
+    for (const copy of copies) copy.remove();
+    for (const id of mounted.keys()) container(id).removeAttribute('data-lecture-live');
+    if (focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+  }
+  window.addEventListener('afterprint', endPrint);
+  window.addEventListener('beforeprint', () => {
+    endPrint();
+    // Sessions may have changed since a slide was left: print the current state of every view.
+    const copies = [];
+    printing = { copies, focused: document.activeElement };
+    for (const id of Object.keys(views)) {
+      const place = container(id);
+      if (!place) continue;
+      const snapshot = views[id].snapshot();
+      if (!mounted.has(id)) {
+        place.replaceChildren(snapshot);
+        continue;
+      }
+      const copy = place.cloneNode(false);
+      copy.removeAttribute('id');
+      copy.dataset.lectureCopy = '';
+      copy.append(snapshot);
+      place.dataset.lectureLive = '';
+      place.after(copy);
+      copies.push(copy);
+    }
+    root.dataset.lectureMeasure = '';
+    // One page per slide, down to half size. The measure needs all slides in the 960 px layout.
+    const flow = root.hasAttribute('data-lecture-flow');
+    root.removeAttribute('data-lecture-flow');
+    for (const { section, sheet } of stages) {
+      const { hidden } = section;
+      section.hidden = false;
+      sheet.style.setProperty('--lecture-print', String(Math.max(.5, Math.min(1, (HEIGHT - 1) / sheet.offsetHeight))));
+      section.hidden = hidden;
+    }
+    root.toggleAttribute('data-lecture-flow', flow);
+    root.removeAttribute('data-lecture-measure');
+  });
+
+  root.dataset.lecturePlayer = '';
+  for (const id of Object.keys(views)) container(id)?.replaceChildren(views[id].snapshot());
+  follow(false);
+  if (active === -1) show(0, { focus: false, hash: false });
+  const observer = new window.ResizeObserver(fit);
+  observer.observe(main);
+  for (const { sheet, section } of stages) {
+    observer.observe(sheet);
+    // Positioned objects can scroll. Make them reachable by keyboard only when they do.
+    const reach = new window.ResizeObserver(entries => {
+      for (const { target } of entries) {
+        if (section.hidden) continue;
+        if (target.scrollHeight > target.clientHeight + 1 || target.scrollWidth > target.clientWidth + 1) target.tabIndex = 0;
+        else target.removeAttribute('tabindex');
+      }
+    });
+    for (const body of sheet.querySelectorAll('[data-positioned] > .object-content')) reach.observe(body);
+  }
+  return { show, get index() { return active; }, get scale() { return scale; } };
+}

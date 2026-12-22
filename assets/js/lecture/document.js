@@ -1,5 +1,6 @@
 import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
+import { LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
 export const LECTURE_VERSION = 1;
 export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height', 'layer']);
@@ -119,19 +120,27 @@ function validateLayout(layout, path) {
   'invalid-layout', path, 'Posição e dimensões precisam ser finitas, com dimensões positivas e camada inteira não negativa.');
 }
 
+function validateTheme(owner, path) {
+  if (!Object.hasOwn(owner, 'theme')) return;
+  const problem = lectureThemeProblem(owner.theme);
+  if (problem) throw new LectureFormatError('invalid-theme', [path, 'theme', problem.field].filter(Boolean).join('.'), problem.message);
+}
+
 export function validateLecture(document) {
-  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license']);
+  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme']);
   const { version, lang, title, slides } = document;
   requireValue(version === LECTURE_VERSION, 'unsupported-version', 'aula', `Versão ${String(version)} sem migração disponível.`);
   requireValue(typeof lang === 'string' && LOCALE.test(lang), 'invalid-language', 'aula.lang', 'Informe o idioma, como pt-BR.');
   text(title, 'aula.title', true);
   for (const key of ['author', 'license']) if (Object.hasOwn(document, key)) text(document[key], `aula.${key}`, true);
+  validateTheme(document, 'aula');
   requireValue(Array.isArray(slides) && slides.length > 0, 'empty-lesson', 'aula.slides', 'A aula precisa de ao menos um slide.');
   const ids = new Set();
   const references = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
-    shape(slide, ['id', 'title', 'objects'], path);
+    shape(slide, ['id', 'title', 'objects'], path, ['theme']);
+    validateTheme(slide, path);
     addId(ids, slide.id, `${path}.id`);
     text(slide.title, `${path}.title`, true);
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
@@ -167,13 +176,18 @@ function serializeNode(node, object, depth) {
   return `${open}${body}</${tag}>`;
 }
 
+const themeAttributes = theme => LECTURE_THEME_FIELDS.filter(field => theme && Object.hasOwn(theme, field))
+  .map(field => ` data-theme-${field}="${normalizedText(String(theme[field]))}"`).join('');
+
 export function serializeLecture(document) {
   validateLecture(document);
-  const { version, lang, title, slides } = document;
+  const { version, lang, title, slides, theme } = document;
+  const stylesheet = lectureThemeStylesheet(document);
+  const style = stylesheet && `<style data-eevl-lecture-theme>\n${stylesheet}\n</style>\n`;
   const metadata = ['author', 'license'].filter(key => Object.hasOwn(document, key))
     .map(key => ` data-${key}="${normalizedText(document[key])}"`).join('');
   const body = slides.map(slide => [
-    `  <section id="${slide.id}">`, `    <h2>${normalizedText(slide.title)}</h2>`,
+    `  <section id="${slide.id}"${themeAttributes(slide.theme)}>`, `    <h2>${normalizedText(slide.title)}</h2>`,
     ...slide.objects.map(object => `    ${serializeNode(object.content, object, 2)}`), '  </section>',
   ].join('\n')).join('\n');
   return `<!doctype html>
@@ -182,9 +196,9 @@ export function serializeLecture(document) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${normalizedText(title)}</title>
-</head>
+${style}</head>
 <body>
-<main data-eevl-lecture-version="${version}" lang="${lang}"${metadata}>
+<main data-eevl-lecture-version="${version}" lang="${lang}"${metadata}${themeAttributes(theme)}>
   <h1>${normalizedText(title)}</h1>
 ${body}
 </main>

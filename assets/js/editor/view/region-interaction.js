@@ -1,8 +1,9 @@
 // Interação da Região SEP no Canvas: o que o editor genérico precisa saber da região sem conhecer o domínio. Funções sobre o documento e a pilha de
 // comandos (nada de DOM): membros que acompanham a região, nesting proibido, associação ao inserir e redimensionamento pela alça.
 import {EditorError} from '../document.js?v=1.1.183';
-import {SEP_REGION_TYPE, resizeRegion, resolveDropTarget, checkTransfer, validateRegionSet, assignMembers, regionOfComponent} from '../regions.js?v=1.1.183';
+import {SEP_REGION_TYPE, resizeRegion, resolveDropTarget, checkTransfer, validateRegionSet, assignMembers, regionOfComponent, compatibility} from '../regions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
+import {hasUniProfile} from '../port-profile.js?v=1.1.183';
 import {applyTransfer} from '../transfer-apply.js?v=1.1.183';
 import {regionsOfState, componentFromRegion} from '../region-component.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
@@ -11,6 +12,8 @@ const langOf = () => globalThis.document?.documentElement?.lang || 'pt-BR';
 /** Perfil de portas de uma região: representação `single` (unifilar) -> `uni`; qualquer outra, ou fora de região, `conv`. */
 export const viewForRegion = (region) => (region?.representation === 'single' ? 'uni' : 'conv');
 export const isRegion = (c) => c?.type === SEP_REGION_TYPE;
+/** O banco trifásico que a paleta insere no lugar do elemento monofásico numa região unifilar. */
+export const BANK_OF = Object.freeze({resistor: 'resistor3ph', inductor: 'inductor3ph', capacitor: 'capacitor3ph'});
 
 export function createRegionTools(doc, stack) {
   const regions = () => regionsOfState(doc.state).regions;
@@ -27,7 +30,8 @@ export function createRegionTools(doc, stack) {
   }
   /**
    * Associa o componente recém-inserido à região sob `point`, se houver destino único e compatível. Devolve
-   * `{region, reason}`: região associada (ou null) e o motivo de não ter associado (`ambiguous`, ou o código de incompatibilidade).
+   * `{region, reason}`: região associada (ou null) e o motivo de não ter associado (`ambiguous`). Destino único INCOMPATÍVEL lança `EditorError`
+   * com o código da incompatibilidade (a pilha desfaz a transação de inserção: nada é inserido nem alterado).
    */
   function assignOnInsert(s, id, point) {
     const c = doc.getComponent(id);
@@ -36,10 +40,39 @@ export function createRegionTools(doc, stack) {
     if (target.status === 'none') return {region: null};
     if (target.status === 'ambiguous') return {region: null, reason: 'ambiguous'};
     const region = list.find((r) => r.id === target.id), t = checkTransfer([{id, type: c.type}], region);
-    if (!t.ok) return {region: null, reason: t.issues[0].code};
+    if (!t.ok) { const bad = t.issues[0]; throw new EditorError(bad.code, regionMessage(bad, langOf()), bad); }   // recusa: a transação inteira é desfeita e o documento não muda
     const next = assignMembers(list, [id], region.id).regions.find((r) => r.id === region.id);
     s.setParam(region.id, 'members', JSON.stringify(next.members));
     return {region: region.id};
+  }
+  const exclusive = (type) => compatibility(type, null).reason === 'needs-region';
+  const targetRegion = (point) => {
+    const list = regions(), target = resolveDropTarget(list, point);
+    return target.status === 'none' || target.status === 'ambiguous' ? null : list.find((r) => r.id === target.id);
+  };
+  /**
+   * Tipo que a paleta insere em `point`: numa região unifilar, o resistor, o indutor e o capacitor nascem como o banco trifásico (a variante `phases=3` da biblioteca, `BANK_OF`);
+   * em qualquer outro contexto, o próprio tipo. Só a região de destino único decide: fora de região, ou em sobreposição, o tipo não muda.
+   */
+  function insertTypeFor(type, point) {
+    return BANK_OF[type] && viewForRegion(targetRegion(point)) === 'uni' ? BANK_OF[type] : type;
+  }
+  /**
+   * Parâmetros de inserção do tipo `type` (já o de `insertTypeFor`) em `point`: um item exclusivo da região nasce no perfil de portas dela (unifilar ou por fase), igual ao da prévia;
+   * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos.
+   */
+  function insertParams(type, point) {
+    if (!hasUniProfile(type)) return {};
+    const region = targetRegion(point);
+    if (!region) return {};
+    const view = viewForRegion(region);
+    return exclusive(type) || view === 'uni' ? {view} : {};
+  }
+  /** Item exclusivo (barra, linha, falta, rede equivalente) que não ficou em região alguma: lança `EditorError` e a inserção é desfeita. */
+  function assertInserted(type, assigned) {
+    if (assigned?.region || !exclusive(type)) return;
+    const code = assigned?.reason ?? 'needs-region';
+    throw new EditorError(code, regionMessage({code: code === 'ambiguous' ? 'insert-ambiguous' : code}, langOf()), {type, insertion: true});
   }
   /** Redimensiona pela alça a partir da região `start` (o estado ao começar o gesto): move a posição se a borda é a oeste ou norte; os membros ficam. */
   function applyResize(id, start, handle, dx, dy) {
@@ -82,5 +115,5 @@ export function createRegionTools(doc, stack) {
     const to = plan.to ? regions().find((r) => r.id === plan.to) : null;
     return applyTransfer({doc, stack, registry}, plan.ids, viewForRegion(to), {choices, extra: (s) => applyDrop(s, plan)});
   }
-  return {regions, withMembers, assertNoNesting, assignOnInsert, applyResize, dropPlan, applyDrop, applyDropWithProfile};
+  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, applyResize, dropPlan, applyDrop, applyDropWithProfile, insertTypeFor};
 }

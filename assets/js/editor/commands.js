@@ -631,6 +631,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         checkParamValue(d.params[name], name, value);
         if (d.netLabel?.param === name) checkLabelName(d, value);
         if (c.params[name] === value) return {state: s, result: false};
+        if (d.guardParam) { const m = d.guardParam(s, c, name, value); if (m) fail('invalid-param', m, {name, value}); }
         let params = {...c.params, [name]: value};
         if (d.derive) {   // linked parameters of the type (e.g. transformer k <-> Lm, form switch) change in the same undo step
           const r = d.derive(params, name) ?? {};

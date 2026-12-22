@@ -8,7 +8,8 @@ import { FASTSIM_MODEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { subTypeName, KEY_RE } from '../fastsim/submodel.js';
 import { normalizeRegion, checkRegionSettings, validateRegionSet, parsePinValue } from '../editor/regions.js?v=1.1.183';
 import { analyzeRegionBases } from '../editor/region-bases.js?v=1.1.183';
-import { parseConversion, checkConversions } from '../editor/region-conversions.js?v=1.1.183';
+import { puFieldsOf, regionComponentsFromDrawings } from '../editor/region-pu-fields.js?v=1.1.183';
+import { parseConversion, checkConversions, checkPuFields } from '../editor/region-conversions.js?v=1.1.183';
 import { regionMessage } from '../editor/region-messages.js?v=1.1.183';
 import { groupsOf } from '../editor/port-profile.js?v=1.1.183';
 
@@ -42,22 +43,30 @@ function checkRegions(raws, lang) {
  * Devolve `[{region, severity, code, text}]`; só regiões que declaram `anchor` ou `bases` são conferidas.
  */
 function checkBases(raws, comps, reference, lang) {
-  const out = [], ref = new Set(reference);
+  const out = [], ref = new Set(reference), regions = [], zones = new Map();
   for (const raw of raws.map(withBases)) {
     const { region } = normalizeRegion(raw);
     if (!region) continue;
+    regions.push(region);
     const a = analyzeRegionBases(region, comps, { reference: ref });
-    const zoneBase = (id) => { for (const [pin, b] of a.pins) if (pin.startsWith(`${id}.`)) return b; return null; };
+    const zoneBase = (id) => { for (const [pin, b] of a.pins) if (pin.startsWith(`${id}.`) && b.Vb !== null && b.Vb !== undefined) return b; return null; };
+    zones.set(region.id, zoneBase);
     for (const d of [...a.diagnostics, ...checkConversions(region, comps, { zoneBase })]) {
       out.push({ region: raw.id, severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, text: regionMessage(d, lang) });
     }
   }
+  // valores em pu escritos no campo (R='0.05pu'): precisam de região com base (B5)
+  const zoneOf = (rid, id) => zones.get(rid)?.(id) ?? null;
+  for (const d of checkPuFields(regions, comps, { zoneBase: zoneOf })) out.push({ region: d.region ?? regions.find((r) => r.members.includes(d.component))?.id ?? null, component: d.component, severity: 'error', code: d.code, text: regionMessage(d, lang) });
   return out;
 }
 
+/** Regiões (`sep_region`) que o modelo compilado leva para a execução, só quando algum campo está escrito em pu ou % (B5): `comps` = componentes da rede, `drawings` = os do IR. */
+function runRegions(comps, drawings, idOf) { return puFieldsOf(comps).length ? regionComponentsFromDrawings(drawings, idOf) : []; }
+
 export const FASTSIM_ENGINE = Object.freeze({
   name: 'fastsim', format: MODEL_FORMAT, types: FASTSIM_MODEL_TYPES, stringParams: STRING_PARAMS,
-  portSpecs, optionalPorts, parseLiteral, subTypeName, keyRe: KEY_RE, checkRegions, checkBases,
+  portSpecs, optionalPorts, parseLiteral, subTypeName, keyRe: KEY_RE, checkRegions, checkBases, runRegions,
   /** Group ports of a component in the unifilar profile (`view='uni'`): [{group, set, pins}] (U5: `S=bus` is one pin per conductor, `bus.A` ...). */
   groupsOf,
 });

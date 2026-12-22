@@ -5,7 +5,8 @@ import {requireElectricalReferences} from './reference.js';
  * `{components:[{id,type,params,ports:{porta:nome-da-rede}}]}`; redes chamadas '0' ou 'gnd' são a referência de qualquer domínio.
  * @module fastsim/model
  */
-import { createRegistry, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
+import { createRegistry, fromJSON, computeNets, descriptorPorts } from '../editor/document.js?v=1.1.183';
+import { resolvePuFields, puFieldsOf, regionsOf } from '../editor/region-pu-fields.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
 import { groupsOf, hasUniProfile, expandGroupPins } from '../editor/port-profile.js?v=1.1.183';
@@ -22,6 +23,7 @@ import { expandPowerMeters } from './meter-expand.js';
 import { expandCplAc } from './cpl-ac.js';
 import { capacitanceFromQ, inductanceFromQ, resistanceFromP } from '../editor/shunt-equivalents.js?v=1.1.183';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
+import { lineMatrices, sequenceToPhase } from '../editor/line-parameters.js?v=1.1.183';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 import { cplDcCurve, cplDcBank } from './cpl.js';
 import { curveSource } from '../core/photovoltaic.js';
@@ -103,8 +105,10 @@ function portSpecsOf(type, params = {}) {
     case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
     case 'gearbox': return ['p', 'n', ...(params.angle === 'planetary' || params.angle === 'split' ? ['q'] : [])].map((id) => ({ id, dir: 'm' }));   // `angle` = topology
+    case 'gatedelay': return [I('u'), O('y')];   // internal block of the switches (switchBank)
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'equivalent_grid': return ['a', 'b', 'c', 'n'].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
+    case 'line': return ['a', 'b', 'c', 'a2', 'b2', 'c2', ...(params.lineModel === 'series' ? [] : ['g'])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
     case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
     case 'transformer3ph': return [...['A', 'B', 'C', 'N', 'a', 'b', 'c', 'n'], ...(String(params.windings) === '3' ? ['t1', 't2', 't3', 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
@@ -128,19 +132,26 @@ const normComp = (c) => {
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
 };
 /** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */
-export function toNetlist(model, lib, { keepGroups = false } = {}) {
+export function toNetlist(model, lib, { keepGroups = false, resolvePu = false } = {}) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
     // components of the unifilar profile written by net names (EVLM): `S=bus` is `a=bus.A, b=bus.B, c=bus.C` (expandGroupPins), the conventional netlist the engine runs
     const expand = (c) => (c.params?.view === 'uni' ? { ...c, ...expandGroupPins(c.type, c.params, c.ports ?? {}) } : c);
-    return { components: attachNamedMeters(model.netlist.components.map(normComp).map(expand).map((c) => writtenSignal(c)).map((c) => writtenThermal(c))) };
+    const comps = attachNamedMeters(model.netlist.components.map(normComp).map(expand).map((c) => writtenSignal(c)).map((c) => writtenThermal(c)));
+    // text models: a value in pu or % needs the regions the compiled model carries in `drawings` (docs/SEP-BASES.md, B5)
+    if (resolvePu && puFieldsOf(comps).length) {
+      const isElectrical = (type, pin, params) => portSpecs(type, params).some((p) => p.id === pin && p.dir === 'e');
+      return { components: resolvePuFields({ components: comps }, regionsOf(model.drawings), { isElectrical }).components };
+    }
+    return { components: comps };
   }
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastSimRegistry(lib) : registry;
   const { state } = fromJSON(model.diagram, reg);
   const nets = computeNets(state, reg);
   const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && isBundleBlock(c.params ?? {});   // Agrupar/Separar carrying a bundle (visual)
-  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c))
+  const isTie = (c) => reg.getType(c.type).tie === true;   // busbar: computeNets already made its pins one net
+  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c) && !isTie(c))
     .map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));
   const out = comps.map((c) => ({ id: c.id, type: c.type, params: { ...c.params }, ports: {} }));
   const byId = new Map(out.map((c) => [c.id, c]));
@@ -239,6 +250,12 @@ export function toNetlist(model, lib, { keepGroups = false } = {}) {
       else groupNets.set(root, { net: bn, cond });
     }
   }
+  // values written in pu or % in the field of an R, L or C (docs/SEP-BASES.md, B5) become SI with the base of the component's zone in its SEP region
+  if (resolvePu && puFieldsOf(out).length) {
+    const regions = regionsOf(state.components);
+    const isElectrical = (type, pin, params) => { const d = reg.hasType(type) ? reg.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); };
+    return { components: attachNamedMeters(resolvePuFields({ components: out }, regions, { isElectrical }).components) };
+  }
   return { components: attachNamedMeters(out), ...(groupNets ? { groupNets, ambiguous } : {}) };
 }
 
@@ -249,10 +266,11 @@ const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine2pc: 2, isine2pc: 2, vsine3pc
 const phaseStep = (params, phases) => (phases === 2 ? Number(params.shift ?? 90) * Math.PI / 180 : 2 * Math.PI / 3);
 /**
  * Thévenin equivalent network (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7): a balanced `vsine3` source (line voltage Vn, f, phase) behind R1 + L1 per phase (grid-equivalent.js:
- * Z1 = Vn²/Scc, X/R = xr). Zero sequence: Z0 = z0z1·|Z1| (X/R `xr0`, negative = xr) is carried by a neutral impedance Zn = (Z0 − Z1)/3 between the internal neutral and pin `n`
- * (then Zs = Z1 + Zn and Zm = Zn, exactly the phase matrix of a transposed network). It needs Z0 ≥ Z1 in R and in X; a smaller Z0 would need mutual inductances (not modelled).
- * Literal numbers only (the values come from a closed formula).
+ * Z1 = Vn²/Scc, X/R = xr). Zero sequence: Z0 = z0z1·|Z1| (X/R `xr0`, negative = xr). With R0 ≥ R1 and X0 ≥ X1 it is carried by a neutral impedance Zn = (Z0 − Z1)/3 between the internal
+ * neutral and pin `n` (then Zs = Z1 + Zn and Zm = Zn, exactly the phase matrix of a transposed network). Otherwise Zm has a negative part, which no neutral impedance gives: the phases become a
+ * coupled series branch (`coupled_series`) with the same Zs and Zm. It needs X0 > 0 (the inductance matrix must be positive definite).
  */
+const SERIES_TAU = 1e-8;   // s
 export function gridBank(c) {
   if (c.type !== 'equivalent_grid') return [c];
   const p = c.params, lit = (k, dflt) => { const raw = p[k] === undefined || p[k] === '' ? dflt : p[k], v = Number(raw); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
@@ -260,19 +278,177 @@ export function gridBank(c) {
   let g;
   try { g = gridImpedances({ Vn: lit('Vn', 13800), Scc: lit('Scc', 250e6), xr, fn: lit('f', 60), z0z1: lit('z0z1', 1), xr0: lit('xr0', -1) < 0 ? xr : lit('xr0', -1) }); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); }
   const eps = 1e-9 * Math.max(g.Z1.R, g.Z1.X, 1e-12), dR = g.Z0.R - g.Z1.R, dX = g.Z0.X - g.Z1.X;
-  if (dR < -eps || dX < -eps) throw new Error(`fastsim: ${c.id}: Z0 menor que Z1 (R ou X) pede indutância mútua entre as fases, que a rede equivalente não modela; use z0z1 ≥ 1 e xr0 compatível`);
+  if (dR < -eps || dX < -eps) {
+    if (!(g.Z0.X > eps && g.Z1.X > eps)) throw new Error(`fastsim: ${c.id}: Z0 menor que Z1 (em R ou em X) exige X1 > 0 e X0 > 0 (use xr > 0 e xr0 > 0)`);
+    const n = c.ports.n ?? `${c.id}.n`, inner = ['a', 'b', 'c'].map((k) => `${c.id}.e${k}`);
+    return [{ id: `${c.id}_src`, type: 'vsine3', params: { Vll: lit('Vn', 13800), f: lit('f', 60), phase: lit('phase', 0), startTime: 0, beforeStart: 'initial' }, ports: { a: inner[0], b: inner[1], c: inner[2], n } },
+      { id: c.id, type: 'coupled_series', from: inner, to: ['a', 'b', 'c'].map((k) => c.ports[k]), R: sequenceToPhase(g.Z1.R, g.Z0.R), L: sequenceToPhase(g.Z1.L, g.Z0.L), params: {}, ports: {} }];
+  }
   const Rn = Math.max(0, dR) / 3, Xn = Math.max(0, dX) / 3, w = 2 * Math.PI * lit('f', 60), nn = Rn > 0 || Xn > 0 ? `${c.id}.nn` : (c.ports.n ?? `${c.id}.n`);
   const out = [{ id: `${c.id}_src`, type: 'vsine3', params: { Vll: lit('Vn', 13800), f: lit('f', 60), phase: lit('phase', 0), startTime: 0, beforeStart: 'initial' }, ports: { a: `${c.id}.ea`, b: `${c.id}.eb`, c: `${c.id}.ec`, n: nn } }];
-  // the neutral inductor gets a 1 GΩ parallel resistor (rpar): at t = 0 it is an open current source and would leave the internal neutral without a DC path
+  // rpar = L/SERIES_TAU across each phase inductor: without it an inductive load, line or transformer on the bus is a cut of inductors (singular network); the error is about 2πf·SERIES_TAU.
+  // The neutral inductor gets 1 GΩ: at t = 0 it is an open current source and would leave the internal neutral without a DC path
   const series = (tag, from, to, R, X) => {   // R and/or L in series from `from` to `to` (a zero element is left out)
     const mid = R > 0 && X > 0 ? `${c.id}.m${tag}` : to;
     if (R > 0) out.push({ id: `${c.id}_R${tag}`, type: 'resistor', params: { R }, ports: { p: from, n: mid } });
-    if (X > 0) out.push({ id: `${c.id}_L${tag}`, type: 'inductor', params: { L: X / w, i0: 0, ...(tag === 'n' ? { rpar: 1e9 } : {}) }, ports: { p: R > 0 ? mid : from, n: to } });
+    if (X > 0) out.push({ id: `${c.id}_L${tag}`, type: 'inductor', params: { L: X / w, i0: 0, rpar: tag === 'n' ? 1e9 : X / w / SERIES_TAU }, ports: { p: R > 0 ? mid : from, n: to } });
   };
   for (const k of ['a', 'b', 'c']) series(k, `${c.id}.e${k}`, c.ports[k], g.Z1.R, g.Z1.X);
   if (nn === `${c.id}.nn`) series('n', nn, c.ports.n ?? `${c.id}.n`, Rn, Xn);
   return out;
 }
+/**
+ * Controlled path that opens at a zero of its own current, as an arc does (faultBank, switchBank): a switch and a pair of antiparallel SCRs that take the current over when it opens.
+ * `out` receives the components, whose ids are `pre` + tag; `dt`: the simulation step.
+ */
+function arcPaths(out, pre, dt) {
+  const block = (tag, btype, params, ports, y = 'y') => { const id = `${pre}${tag}`; out.push({ id, type: btype, params, ports: { ...ports, [y]: `${id}.${y}` } }); return `${id}.${y}`; };
+  const minus = (tag, u1, u2) => block(tag, 'sum', { signs: '+-' }, { u1, u2 });
+  let halfNet = null;
+  const half = () => (halfNet ??= block('half', 'constant', { value: '0.5' }, {}));
+  // one path of resistance R (Roff when open) from a to b: the switch and, when it can clear, the SCRs, gated by `arc` (`via`: node of their anode side; `main`: id and parameters of the switch)
+  const path = (k, R, Roff, a, b, closed, arc, via = a, main = {}) => {
+    // With the SCRs there are three elements in parallel: each one blocks with 3·Roff and conducts with a resistance that discounts the two blocked ones, so the path as a whole has exactly R or Roff.
+    const sw = arc ? { Ron: String(1 / (1 / R - 2 / (3 * Roff))), Roff: String(3 * Roff) } : { Ron: String(R), Roff: String(Roff) }, scr = { ...sw, Vf: '0', Ih: '0', initialState: 'off' };
+    out.push({ id: main.id ?? `${pre}S${k}`, type: 'switch', params: { ...sw, ...main.params }, ports: { p: a, n: b, g: closed } });
+    if (arc) out.push({ id: `${pre}P${k}`, type: 'thyristor', params: scr, ports: { a: via, k: b, g: arc } }, { id: `${pre}N${k}`, type: 'thyristor', params: scr, ports: { a: b, k: via, g: arc } });
+  };
+  // The same path under a command `on` (0 / 1). A command that falls gates the SCRs for two steps. If it comes back before the current zero, the arc is still there: the switch waits for the SCRs
+  // to stop (their current, read one step before, so there is no algebraic loop), otherwise two paths in parallel would halve the resistance. The reading only counts with the switch open: with it
+  // closed, both |i| and |v| of the SCRs can be rounding noise (a current that is zero at the start) and a false arc would open the switch for one step.
+  const late = (tag, u, N) => block(tag, 'delayn', { N: String(N), Ts: String(dt) }, { u }), abs = (tag, u) => block(tag, 'mathfn', { fn: 'abs' }, { u }), greater = (tag, a, b) => block(tag, 'compare', { op: '>' }, { a, b });
+  const commanded = (k, R, Roff, a, b, on, main) => {
+    const via = `${pre}v${k}`, i = block(`A${k}`, 'ammeter', {}, { p: a, n: via }, 'i'), v = block(`V${k}`, 'voltmeter', {}, { p: via, n: b }, 'v');
+    // the pair of SCRs has the conductance 1/R − 1/(3·Roff) when one conducts and 2/(3·Roff) when both block (see `path`): the limit is the geometric mean of the two, whatever the voltage level
+    const limit = 1 / Math.sqrt((1 / R - 1 / (3 * Roff)) * (2 / (3 * Roff)));
+    const conducts = greater(`conducts${k}`, block(`drop${k}`, 'gain', { K: String(limit) }, { u: abs(`iabs${k}`, i) }), abs(`vabs${k}`, v)), was = `${pre}was_arc${k}.y`;
+    const closed = minus(`closed${k}`, on, was), open = greater(`open${k}`, half(), closed);
+    late(`was_arc${k}`, block(`arcing${k}`, 'logic', { op: 'and', n: 2 }, { u1: conducts, u2: open }), 1);
+    path(k, R, Roff, a, b, closed, minus(`arc${k}`, late(`was${k}`, on, 2), on), via, main);
+  };
+  return { block, minus, greater, half, path, commanded };
+}
+/**
+ * Three-phase fault (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7, `fault`): each faulted phase goes through its own controlled path of resistance Rf to a common fault node
+ * `${id}.f`; the grounded types join that node to pin `n` through Rg (Rg = 0: the fault node is `n`). Rf is the on-resistance of the path itself, so no hidden resistance is added.
+ * The path is a switch closed from `t_on` on. With clearing (`t_off` > `t_on`) the switch opens at `t_off` and hands its current over to a pair of antiparallel SCRs, gated only for the two
+ * steps after `t_off`: the SCR of the present current direction latches and stops conducting at the next zero of that phase current, as an arc does. Opening only the switch would chop the
+ * current of the line and source inductances and create an artificial overvoltage (tens of times the rated voltage). `dt`: the simulation step (width of the gate pulse).
+ * `control`: time (t_on, t_off), signal (pin `cmd`, scalar: the fault `faultType` is applied while it is > 0.5) or vector (cmd = [A, B, C, ground]: one path per phase and one of resistance Rg
+ * to the ground, each with its own command and its own current zero; `faultType` is not read).
+ * `Lf`, `Lg` ≥ 0: inductances in series with Rf (each phase) and with Rg (common return); 0 = none, no element.
+ * It adds signal blocks, so it runs on the flat model before the signal graph is built (expandFaults).
+ */
+const FAULT_CONTROLS = ['time', 'signal', 'vector'];
+const FAULT_ROFF = 1e9;   // Ω, open path: leakage of 10 µA at 10 kV
+export function faultBank(c, dt = DEFAULT_SIM.dt) {
+  if (c.type !== 'fault') return [c];
+  const p = c.params, lit = (k, d) => { const v = Number(p[k] === undefined || p[k] === '' ? d : p[k]); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
+  const type = String(p.faultType ?? 'abcg'), m = /^(?:(abc|ab|bc|ca)(g?)|([abc])g)$/.exec(type);
+  if (!m) throw new Error(`fastsim: ${c.id}: faultType inválido (${type})`);
+  const phases = [...(m[1] ?? m[3])], grounded = Boolean(m[2] || m[3]);
+  const control = String(p.control ?? 'time'), vector = control === 'vector';
+  if (!FAULT_CONTROLS.includes(control)) throw new Error(`fastsim: ${c.id}: control inválido (${control})`);
+  const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), Lf = lit('Lf', 0), Lg = lit('Lg', 0), earthPath = vector || grounded;
+  if (!(Rf > 0)) throw new Error(`fastsim: ${c.id}: Rf deve ser > 0 (use um valor pequeno, como 1e-3, para uma falta franca)`);
+  if (earthPath && !(vector ? Rg > 0 : Rg >= 0)) throw new Error(`fastsim: ${c.id}: Rg deve ser ${vector ? '> 0 no comando vetorial (é a resistência do caminho de terra)' : '≥ 0'}`);
+  for (const [k, v] of [['Lf', Lf], ['Lg', Lg]]) if (!(v >= 0)) throw new Error(`fastsim: ${c.id}: ${k} deve ser ≥ 0`);
+  if (earthPath && c.ports.n === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.n: porta não conectada (${vector ? 'o comando vetorial' : `a falta ${type}`} exige o retorno de terra: ligue o pino n, ou Fn no perfil unifilar)`);
+  if (control !== 'time' && c.ports.cmd === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.cmd: porta não conectada (o comando externo da falta)`);
+  const earth = c.ports.n, fx = grounded && !vector && Rg === 0 && Lg === 0 ? earth : `${c.id}.f`, out = [];
+  const { block, minus, greater, half, path, commanded } = arcPaths(out, `${c.id}_`, dt);
+  const step = (tag, t0) => block(`t${tag}`, 'step', { t0: String(t0), before: '0', after: '1' }, {});
+  // series inductance of a path: from the switch side (node returned) to `to`; rpar as in the other inductors of the network, so it never makes a singular cut
+  const reactor = (k, L, to) => { if (!(L > 0)) return to; const from = `${c.id}.l${k}`; out.push({ id: `${c.id}_L${k}`, type: 'inductor', params: { L: String(L), i0: '0', rpar: String(L / SERIES_TAU) }, ports: { p: from, n: to } }); return from; };
+  if (control === 'time') {
+    const tOn = lit('t_on', 0.1), tOff = lit('t_off', -1), clears = tOff > tOn, on = step('on', tOn), off = clears ? step('off', tOff) : null;
+    const closed = clears ? minus('closed', on, off) : on, arc = clears ? minus('arc', off, step('arc', tOff + 2 * dt)) : null;
+    for (const k of phases) path(k, Rf, FAULT_ROFF, c.ports[k], reactor(k, Lf, fx), closed, arc);
+  } else {
+    // external command: applied while > 0.5
+    const under = (k, R, a, b, u) => commanded(k, R, FAULT_ROFF, a, b, greater(`on${k}`, u, half()));
+    if (vector) {
+      out.push({ id: `${c.id}_cmd`, type: 'demux', params: { n: 4 }, ports: { u: c.ports.cmd, ...Object.fromEntries([1, 2, 3, 4].map((q) => [`y${q}`, `${c.id}_cmd.y${q}`])) } });
+      ['a', 'b', 'c'].forEach((k, q) => under(k, Rf, c.ports[k], reactor(k, Lf, fx), `${c.id}_cmd.y${q + 1}`));
+      under('g', Rg, fx, reactor('g', Lg, earth), `${c.id}_cmd.y4`);
+    } else for (const k of phases) under(k, Rf, c.ports[k], reactor(k, Lf, fx), c.ports.cmd);
+  }
+  if (!vector && grounded && (Rg > 0 || Lg > 0)) {
+    if (Rg > 0) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: reactor('g', Lg, earth) } });
+    else out.push({ id: `${c.id}_Lg`, type: 'inductor', params: { L: String(Lg), i0: '0', rpar: String(Lg / SERIES_TAU) }, ports: { p: fx, n: earth } });
+  }
+  return out;
+}
+/**
+ * Normally open / closed switch whose poles do not all follow the plain element: `poleControl` = vector (pin `g` carries one command per pole, in the order of the poles) and / or `opening` = zero (each
+ * pole opens at the first zero of its own current after the command, arcPaths). One switch per wired pole, ids `id`, `id_p2`...; the plain case returns the component as it is.
+ * With `opening` = zero the command (inverted in the normally closed type) goes through the delay block first: tdOff counts until the opening starts.
+ */
+export function switchBank(c, dt = DEFAULT_SIM.dt) {
+  if (c.type !== 'switch' && c.type !== 'switch_nc') return [c];
+  const { poles, poleControl, opening, ...params } = c.params, n = poleCount(c.params), vector = poleControl === 'vector' && n > 1, zero = opening === 'zero', contacts = switchContacts(c);
+  if ((!vector && !zero) || !contacts.length || c.ports.g === undefined) return [c];   // incomplete wiring: validateFlat reports it
+  const out = [], { block, greater, half, commanded } = arcPaths(out, `${c.id}.`, dt), nc = c.type === 'switch_nc';
+  const lit = (k, d) => { const v = Number(params[k] === undefined || params[k] === '' ? d : params[k]); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${params[k]})`); return v; };
+  const Ron = lit('Ron', DESC.switch.params.Ron.default), Roff = lit('Roff', DESC.switch.params.Roff.default), tdOn = lit('tdOn', 0), tdOff = lit('tdOff', 0);
+  if (zero && !(Ron > 0 && Roff > Ron)) throw new Error(`fastsim: ${c.id}: a abertura no zero de corrente exige 0 < Ron < Roff`);
+  if (vector) out.push({ id: `${c.id}.g`, type: 'demux', params: { n }, ports: { u: c.ports.g, ...Object.fromEntries(seq('y', n).map((y) => [y, `${c.id}.g.${y}`])) } });
+  const delayed = tdOn > 0 || tdOff > 0, command = new Map();
+  for (const q of contacts) {
+    const k = q.a === 'p' ? 1 : Number(q.a.slice(1)), u = vector ? `${c.id}.g.y${k}` : c.ports.g, id = c.id + q.id, a = c.ports[q.a], b = c.ports[q.b];
+    if (!zero) { out.push({ ...c, id, params, ports: { p: a, n: b, g: u }, expanded: true }); continue; }
+    if (!command.has(u)) command.set(u, delayed ? block(`on${k}`, 'gatedelay', { tdOn, tdOff, invert: nc }, { u }) : block(`on${k}`, 'compare', { op: nc ? '<=' : '>' }, { a: u, b: half() }));
+    commanded(String(k), Ron, Roff, a, b, command.get(u), { id, params: { analysisSwitch: params.analysisSwitch } });
+  }
+  for (const x of out) x.expanded = true;
+  return out;
+}
+/** The flat model with every `fault` (faultBank) and every switch with vector command or opening at the current zero (switchBank) replaced by elementary components. Their parameters come already evaluated in `resolved`, as in compileModel. */
+export function expandFaults(flat, resolved = {}) {
+  const bank = { fault: faultBank, switch: switchBank, switch_nc: switchBank };
+  if (!flat?.components?.some((c) => bank[c.type])) return flat;
+  const dt = Number(flat.simulation?.dt) || DEFAULT_SIM.dt, parts = flat.components.map((c) => { const x = bank[c.type]?.({ ...c, params: { ...c.params, ...resolved.params?.[c.id] } }, dt); return !x || (x.length === 1 && x[0].id === c.id && !x[0].expanded) ? [c] : x; });
+  if (parts.every((x, k) => x[0] === flat.components[k])) return flat;
+  const components = parts.flat(), known = new Set((flat.nets ?? []).map((n) => n.id)), nets = [...(flat.nets ?? [])];
+  for (const c of components) for (const n of Object.values(c.ports)) if (!known.has(n)) { known.add(n); nets.push({ id: n, ports: [] }); }
+  return { ...flat, components, nets };
+}
+/**
+ * Elements of a coupled three-phase series branch: `from[k]` → R, L (3×3, symmetric) → `to[k]`. One inductor per phase, mutual inductances (M) and the resistance matrix inside the inductor
+ * branches (MR: no extra node, no extra state). `tau` > 0 adds rpar = Lkk/tau across each branch.
+ */
+function coupledSeries(id, from, to, R, L, tau = 0) {
+  const el = [0, 1, 2].map((k) => ({ id: `${id}_L${'abc'[k]}`, kind: 'L', a: from[k], b: to[k], value: L[k][k], i0: 0, ...(tau > 0 ? { rpar: L[k][k] / tau } : {}) }));
+  for (let i = 0; i < 3; i++) for (let j = 0; j <= i; j++) {
+    if (j < i && L[i][j] !== 0) el.push({ kind: 'M', l1: el[j].id, l2: el[i].id, value: L[i][j] });
+    if (R[i][j] !== 0) el.push({ kind: 'MR', l1: el[j].id, l2: el[i].id, value: R[i][j] });
+  }
+  return el;
+}
+/**
+ * Three-phase line (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7 and decision R8): `sections` equal π cells in cascade with the 3×3 matrices of line-parameters.js. Each cell has the
+ * coupled series branch R/N, L/N; the shunt capacitance is C/2N at the two ends and C/N between cells, one capacitor per phase to pin `g` with the coupling between phases as MC terms.
+ * `lineModel` = series: a short line, no capacitance and no pin `g`. No reference frequency: L and C are physical.
+ * `tau` (s): numerical regularization, so that lines, transformers and sources can share a bus (two inductors in series or two capacitors in parallel are singular for the network solver):
+ * rpar = Lkk/tau across each phase inductor and rser = tau/Ckk in series with each capacitor. The relative error in steady state is about 2πf·tau (4·10⁻⁶ at 60 Hz with 10 ns); 0 = ideal elements.
+ */
+export function lineElements(c) {
+  const p = c.params, id = c.id, N = Number(p.sections ?? 1), tau = Number(p.tau ?? SERIES_TAU), lineModel = String(p.lineModel ?? 'pi');
+  if (!(Number.isInteger(N) && N >= 1 && N <= 20)) throw new Error(`fastsim: ${id}: sections deve ser um inteiro de 1 a 20 (valor: ${p.sections})`);
+  if (!(Number.isFinite(tau) && tau >= 0)) throw new Error(`fastsim: ${id}: tau deve ser finito e ≥ 0 (valor: ${p.tau})`);
+  let m;
+  try { m = lineMatrices({ ...p, model: lineModel, input: String(p.input ?? 'sequence') }); } catch (e) { throw new Error(`fastsim: ${id}: ${e.message}`); }
+  const div = (M, q) => M.map((r) => r.map((x) => x / q)), R = div(m.R, N), L = div(m.L, N), el = [];
+  const at = (s, k) => (s === 0 ? c.ports['abc'[k]] : s === N ? c.ports[`${'abc'[k]}2`] : `${id}.s${s}${'abc'[k]}`);
+  for (let s = 1; s <= N; s++) el.push(...coupledSeries(`${id}_${s}`, [0, 1, 2].map((k) => at(s - 1, k)), [0, 1, 2].map((k) => at(s, k)), R, L, tau));
+  if (m.C) for (let s = 0; s <= N; s++) {
+    const C = div(m.C, s === 0 || s === N ? 2 * N : N), caps = [0, 1, 2].map((k) => ({ id: `${id}_C${s}${'abc'[k]}`, kind: 'C', a: at(s, k), b: c.ports.g, value: C[k][k], v0: 0, ...(tau > 0 ? { rser: tau / C[k][k] } : {}) }));
+    el.push(...caps);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) if (C[i][j] !== 0) el.push({ kind: 'MC', c1: caps[j].id, c2: caps[i].id, value: C[i][j] });
+  }
+  return el;
+}
+
 /** Pins of a three-phase R/L/C bank: shunt `a b c` (+ `n` when grounded wye, `connection` = Yg), series `a b c` to `a2 b2 c2`. */
 const shuntPins = (params = {}) => (String(params.role) === 'series' ? ['a', 'b', 'c', 'a2', 'b2', 'c2'] : ['a', 'b', 'c', ...(params.connection === 'Yg' ? ['n'] : [])]);
 const SHUNT_ELEMENT = { capacitor3ph: ['capacitor', 'C'], inductor3ph: ['inductor', 'L'], resistor3ph: ['resistor', 'R'] };
@@ -533,7 +709,7 @@ export function flattenModel(model, library) {
         const def = defOf(sub, key);
         const childLibs = sub.submodels && Object.keys(sub.submodels).length ? [sub.submodels, ...libs] : libs;
         const nkey = `${idOf(sub)}|${scopeOf(childLibs).key}`;
-        if (!netlists.has(nkey)) netlists.set(nkey, toNetlist(sub, scopeOf(childLibs).reg));
+        if (!netlists.has(nkey)) netlists.set(nkey, toNetlist(sub, scopeOf(childLibs).reg, { resolvePu: true }));
         const subNet = netlists.get(nkey);
         for (const sp of subNet.components) {
           if (sp.type !== 'port') continue;
@@ -557,7 +733,7 @@ export function flattenModel(model, library) {
     }
   }
   const rootLibs = [rootLib];
-  expand(toNetlist(model, scopeOf(rootLibs).reg), '', '', '', null, 0, [], rootLibs, null);
+  expand(toNetlist(model, scopeOf(rootLibs).reg, { resolvePu: true }), '', '', '', null, 0, [], rootLibs, null);
 
   const nets = new Map();
   for (const c of comps) {
@@ -586,6 +762,7 @@ export function optionalPorts(type, params = {}, specs = null) {
   if (type === 'igbt' || type === 'mosfet' || type === 'diode') return new Set(['j']);
   if (CONTROLLED_AC[type]) return new Set(['amp', 'f', 'ph']);
   if (type === 'transformer3ph') return new Set(['N', 'n', 'tn']);
+  if (type === 'fault') return new Set(params.control === 'vector' || /g$/.test(String(params.faultType ?? 'abcg')) ? [] : ['n']);   // the grounded types need the return (faultBank reports it: expandFaults runs before this check)
   if (type === 'equivalent_grid') return new Set(['n']);   // without Z0 ≠ Z1 the reference pin may stay open (floating wye source)
   if (OPTIONAL_SHAFT[type]) return new Set(OPTIONAL_SHAFT[type]);
   if (type === 'switch_spdt') return new Set(['n', 'q']);
@@ -868,7 +1045,7 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
  * @param {{scriptHost?:{call:Function}}} [opts]  necessário para inferir a largura das saídas de blocos script
  */
 export function compileModel(flat0, resolved = {}, opts = {}) {
-  const pr = withProbes(flat0), flat = pr.flat;
+  const pr = withProbes(expandFaults(flat0, resolved)), flat = pr.flat;
   const v = validateFlat(flat);
   if (!v.ok) throw new Error(`fastsim: modelo inválido: ${v.errors.join('; ')}`);
   const sim = { ...DEFAULT_SIM, ...flat.simulation };
@@ -878,7 +1055,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     const params = {};
     const dflt = defaultParams(c.type);
     for (const k of new Set([...Object.keys(dflt), ...Object.keys(c.params)])) {
-      let val = resolved.params?.[c.id]?.[k];
+      let val = c.expanded ? undefined : resolved.params?.[c.id]?.[k];   // expandFaults already merged them
       if (val === undefined) {
         val = c.params[k] ?? dflt[k];
         if (c.params[k] === undefined && val === '2*pi') val = 2 * Math.PI;   // the default of `unwrap.period`: an expression that is not a literal
@@ -1299,6 +1476,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         E.elements.push({ id, kind: 'THY', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), ih: num(c, 'Ih'), initialOn: c.params.initialState === 'on' });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
       case 'vgnd': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
+      case 'line': E.elements.push(...lineElements({ ...c, ports: Object.fromEntries(c.specs.map((q) => [q.id, node(c, q.id)])) })); break;
+      case 'coupled_series': E.elements.push(...coupledSeries(id, c.from.map((n) => node({ id, ports: { p: n } }, 'p')), c.to.map((n) => node({ id, ports: { p: n } }, 'p')), c.R, c.L, SERIES_TAU)); break;   // gridBank, Z0 < Z1
       case 'cinductor': {
         const l1 = num(c, 'L1'), l2 = num(c, 'L2'), kk = num(c, 'k');
         if (!(Math.abs(kk) < 1)) throw new Error(`fastsim: ${id}: |k| deve ser < 1`);

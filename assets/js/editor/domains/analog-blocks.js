@@ -72,7 +72,7 @@ export const isBlockType = (id) => BY_ID.has(id);
 export const SEQUENTIAL_BLOCK_TYPES = Object.freeze(['logic_latch', 'logic_flipflop']);
 /** Power converter controller (analog-power-controller.js): also an `X` instance of a generated `.subckt` with a `* @block` line. */
 export const SUBCKT_BLOCK_TYPES = Object.freeze([...SEQUENTIAL_BLOCK_TYPES, 'power_controller', 'spice_subckt']);   // spice_subckt: analog-subckt-block.js
-const ENCODED_KEYS = Object.freeze(['expr', 'libraryFile', 'sparams']);   // values written URI-encoded in `* @block` (they hold spaces, `=` or `/`)
+const ENCODED_KEYS = Object.freeze(['expr', 'libraryFile', 'sparams', 'origin']);   // values written URI-encoded in `* @block` (they hold spaces, `=` or `/`)
 const hasLayoutLine = (id) => BY_ID.has(id) || isGenericBehavioralType(id) || SUBCKT_BLOCK_TYPES.includes(id);
 export const blockTypeOf = (id) => BY_ID.get(id) ?? null;
 
@@ -428,7 +428,7 @@ export function blockLayoutLine(c, schema) {
   if (!hasLayoutLine(c.type)) return null;
   const items = [];
   for (const [k, spec] of Object.entries(schema)) {
-    if (!isActive(spec, c.params) || LAYOUT_PARAMS.includes(k)) continue;   // the symbol style goes to `* @params` (as the resistor's)
+    if (!isActive(spec, c.params) || LAYOUT_PARAMS.includes(k) || spec.notInBlock) continue;   // the symbol style goes to `* @params` (as the resistor's)
     const v = c.params[k];
     if (v === undefined || v === '') continue;
     if (spec.omitDefault && v === spec.default) continue;   // the default name is not written (netlists without it stay byte for byte)
@@ -447,7 +447,7 @@ export function parseBlockLayout(args, schemaOf) {
   const params = {};
   for (const a of rest) {
     const m = /^([A-Za-z][A-Za-z0-9]*)=(\S+)$/.exec(a);
-    if (!m || !(m[1] in schema) || m[1] in params) return {error: `@block ${id}: unexpected "${a}".`};
+    if (!m || !Object.hasOwn(schema, m[1]) || schema[m[1]].notInBlock || m[1] in params) return {error: `@block ${id}: unexpected "${a}".`};
     const [, k, raw] = m, spec = schema[k];
     let v;
     if (ENCODED_KEYS.includes(k)) { try { v = decodeURIComponent(raw); } catch { return {error: `@block ${id}: invalid encoding for "${k}".`}; } }
