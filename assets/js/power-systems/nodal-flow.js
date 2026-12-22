@@ -47,11 +47,11 @@ export function solveNodalFlow({ Sbase, nodes, fixed = new Map(), elements, load
   }
   const free = nodes.map((_, i) => i).filter((i) => !held(nodes[i].id)), pos = new Array(n).fill(-1); free.forEach((i, k) => { pos[i] = k; });
   const V0 = nodes.map((x, i) => (held(x.id) ? c.scale(fixed.get(x.id), 1 / Vn[i]) : zero()));
-  /** Currents of the loads, per part; `f(load, part, i, J, idx)` with idx = matrix index of each node. */
-  const eachPart = (V, f) => { for (const l of loads) { const idx = l.nodes.map(at); for (const p of l.parts) {
+  /** Visits every part of every load: `f(load, part, idx, v, branch)` with idx = matrix index of each node, v = voltage of the part and branch = its position in the load. */
+  const eachPart = (V, f) => { for (const l of loads) { const idx = l.nodes.map(at); l.parts.forEach((p, branch) => {
     const v = p.t.reduce((s, t, k) => (idx[k] < 0 ? s : c.add(s, c.mul(t, c.scale(V[idx[k]], Vn[idx[k]])))), zero());
-    f(l, p, idx, v);
-  } } };
+    f(l, p, idx, v, branch);
+  }); } };
   /* start: the loads as the admittance that takes their power at nominal voltage */
   const A = Y.map((r) => r.slice());
   eachPart(V0, (l, p, idx) => { const y = c.make(p.P / (p.m * p.vn * p.vn), -p.Q / (p.m * p.vn * p.vn)); idx.forEach((i, a) => idx.forEach((j, b) => { if (i >= 0 && j >= 0) A[i][j] = c.add(A[i][j], c.scale(c.mul(c.mul(p.u[a], y), p.t[b]), Vn[i] * Vn[j] / Sbase)); })); });
@@ -66,15 +66,15 @@ export function solveNodalFlow({ Sbase, nodes, fixed = new Map(), elements, load
   const residual = (x) => {
     const V = unpack(x), F = new Array(2 * free.length);
     free.forEach((i, k) => { let re = -J[i].re, im = -J[i].im; Y[i].forEach((y, j) => { re += y.re * V[j].re - y.im * V[j].im; im += y.re * V[j].im + y.im * V[j].re; }); F[2 * k] = re; F[2 * k + 1] = im; });
-    eachPart(V, (l, p, idx, v) => { const { i } = zipCurrent(p, v, l.id); idx.forEach((a, k) => { if (a >= 0 && pos[a] >= 0) { const w = c.scale(c.mul(p.u[k], i), Vn[a] / Sbase); F[2 * pos[a]] += w.re; F[2 * pos[a] + 1] += w.im; } }); });
+    eachPart(V, (l, p, idx, v, branch) => { const { i } = zipCurrent(p, v, l.id, branch); idx.forEach((a, k) => { if (a >= 0 && pos[a] >= 0) { const w = c.scale(c.mul(p.u[k], i), Vn[a] / Sbase); F[2 * pos[a]] += w.re; F[2 * pos[a] + 1] += w.im; } }); });
     return F;
   };
   const jacobian = (x) => {
     const V = unpack(x), M = Array.from({ length: 2 * free.length }, () => new Array(2 * free.length).fill(0));
     free.forEach((i, r) => free.forEach((j, k) => { const y = Y[i][j]; M[2 * r][2 * k] = y.re; M[2 * r][2 * k + 1] = -y.im; M[2 * r + 1][2 * k] = y.im; M[2 * r + 1][2 * k + 1] = y.re; }));
     const real = (z, s) => [[z.re * s, -z.im * s], [z.im * s, z.re * s]], mul = (a, b) => a.map((r) => [0, 1].map((k) => r[0] * b[0][k] + r[1] * b[1][k]));
-    eachPart(V, (l, p, idx, v) => {
-      const D = zipCurrent(p, v, l.id).J;
+    eachPart(V, (l, p, idx, v, branch) => {
+      const D = zipCurrent(p, v, l.id, branch).J;
       idx.forEach((a, ka) => { if (a < 0 || pos[a] < 0) return; const L = mul(real(p.u[ka], Vn[a] / Sbase), D);
         idx.forEach((b, kb) => { if (b < 0 || pos[b] < 0) return; const G = mul(L, real(p.t[kb], Vn[b])); for (let r = 0; r < 2; r++) for (let k = 0; k < 2; k++) M[2 * pos[a] + r][2 * pos[b] + k] += G[r][k]; }); });
     });
@@ -83,7 +83,7 @@ export function solveNodalFlow({ Sbase, nodes, fixed = new Map(), elements, load
   // the residual cannot fall below the rounding of the largest admittance
   const floor = 64 * EPS * Math.max(1, ...free.map((i) => Y[i].reduce((s, y) => s + c.abs(y), 0)));
   let r = { x: free.flatMap((i) => [V0[i].re, V0[i].im]), exitflag: 1, output: { history: [0], message: '' } };
-  try { if (free.length) r = fsolve(residual, r.x, { jacobian, tolFun: Math.max(tolerance, floor), maxIter, lineSearch: options.lineSearch ?? true }); }
+  try { if (free.length) r = fsolve(residual, r.x, { jacobian, tolFun: Math.max(tolerance, floor), maxIter, lineSearch: options.lineSearch ?? true }); else eachPart(V0, (l, p, idx, v, branch) => zipCurrent(p, v, l.id, branch)); }
   catch (e) { if (e.code !== 'ZERO_BRANCH_VOLTAGE') throw e; return { converged: false, reason: e.message, iterations: 0, residual: null }; }
   const out = { converged: r.exitflag === 1, reason: r.exitflag === 1 ? '' : r.output.message, iterations: Math.max(0, r.output.history.length - 1), residual: r.output.history.at(-1) ?? null };
   if (!out.converged) return out;
@@ -92,7 +92,7 @@ export function solveNodalFlow({ Sbase, nodes, fixed = new Map(), elements, load
   const currents = new Map();
   for (const e of elements) { const i = e.nodes.map((_, p) => e.nodes.reduce((s, b, q) => c.add(s, c.mul(e.Y[p][q], volt(b))), e.J ? c.scale(e.J[p], -1) : zero())); currents.set(e.id, i); drain(e.nodes, i); }
   const parts = new Map(loads.map((l) => [l.id, []]));
-  eachPart(V, (l, p, idx, v) => { parts.get(l.id).push({ v, ...zipCurrent(p, v, l.id) }); });
+  eachPart(V, (l, p, idx, v, branch) => { parts.get(l.id).push({ v, ...zipCurrent(p, v, l.id, branch) }); });
   for (const l of loads) { const i = l.nodes.map((_, k) => l.parts.reduce((s, p, j) => c.add(s, c.mul(p.u[k], parts.get(l.id)[j].i)), zero())); currents.set(l.id, i); drain(l.nodes, i); }
   /** `fixedCurrent`: what each ideal voltage delivers to the network at its node. */
   return { ...out, voltage, currents, parts, fixedCurrent: new Map([...fixed.keys()].map((id) => [id, net.get(id)])) };
