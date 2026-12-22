@@ -298,6 +298,7 @@ export function layoutMetrics(state, registry) {
 }
 /** Routing class of a port: 'power' (electrical domain), 'mechanical', 'thermal' or 'signal'. Power wires are routed first and bend / cross least. */
 export function portClass(port) {
+  if (port.kind === 'bundle') return 'power';   // a grouped port of the unifilar profile
   if (port.kind !== 'electrical') return 'signal';
   return port.domain === 'thermal' ? 'thermal' : port.domain === 'mechanical' ? 'mechanical' : 'power';
 }
@@ -351,6 +352,8 @@ const defaultSize = (registry) => (c) => {
   const ps = componentPorts(registry, c);
   return {W: Math.max(20, ...ps.map((p) => p.offset.x)), H: Math.max(20, ...ps.map((p) => p.offset.y))};
 };
+/** A port that joins conductors (electrical, or a grouped port): its nets have no driver. */
+const isPhysical = (port) => port.kind === 'electrical' || port.kind === 'bundle';
 const refOf = (id, port) => `${id}.${port}`;
 const dist1 = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
@@ -423,6 +426,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   let shaftsOpen = 0;                          // shafts (mechanical nets) that could not be drawn straight
   const labels = findLabelTypes(registry);
   const isLabelType = (t) => !!registry.getType(t).netLabel;
+  const isTie = (c) => registry.getType(c.type).tie === true;   // a busbar: its pins are one node without any wire
 
   /* ---------- 1. input: real components, pins, nets ---------- */
   const real = [], groundPool = [];            // groundPool: netlist ground components (reused as symbols of reference nets)
@@ -680,20 +684,21 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const weightsOf = (n) => (prioOn ? WEIGHTS[netClass(n)] : null);
   const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name)).map((n) => ({n, span: spanOf(n), rank: CLASS_RANK[netClass(n)]})).sort((a, b) => a.rank - b.rank || a.span - b.span);
   const labelCapable = (n) => {
-    const kinds = new Set(n.pins.map((p) => (p.port.kind === 'electrical' ? 'e' : 's')));
+    const kinds = new Set(n.pins.map((p) => (isPhysical(p.port) ? 'e' : 's')));
     if (kinds.size !== 1) return false;
+    if (n.pins.some((p) => isTie(p.comp))) return false;   // the bar already is the node: wires to it, never labels
     // a shaft (rotational mechanical net) is never drawn with net labels, only with wire; unless the net was named by the user (namedNets)
     if (!isNamed(n) && n.pins.some((p) => p.port.domain === 'mechanical')) return false;
     return kinds.has('e') ? new Set(n.pins.map(domainOf)).size === 1 && labels.phys.has(n.pins[0].port.domain) : !!(labels.goto && labels.from);
   };
   const backward = (n) => {
-    if (n.pins.some((p) => p.port.kind === 'electrical')) return false;
+    if (n.pins.some((p) => isPhysical(p.port))) return false;
     const drv = n.pins.filter((p) => p.port.kind === 'signal-out'), con = n.pins.filter((p) => p.port.kind === 'signal-in');
     return drv.some((d) => con.some((c) => router.pinPos(c.ref).x <= router.pinPos(d.ref).x));
   };
   function labelNet(n) {
     const name = labelName(n);
-    const kinds = n.pins[0].port.kind === 'electrical' ? 'phys' : 'sig';
+    const kinds = isPhysical(n.pins[0].port) ? 'phys' : 'sig';
     const plans = [];
     for (const pin of n.pins) {
       const type = kinds === 'phys' ? labels.phys.get(pin.port.domain) : (pin.port.kind === 'signal-out' ? labels.goto : labels.from);
@@ -704,11 +709,38 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     for (const pl of plans) { commitStub(pl); stats.labelsAdded++; }
     return true;
   }
+  /**
+   * Wires of a net with busbars: every other pin goes to a tap of its own while there are free ones (the nearest), and each bar after the first is
+   * wired to the one before. Returns lists of refs, each one tree of wires; null for a net without a busbar.
+   */
+  function tapGroups(n) {
+    const bars = [...new Set(n.pins.filter((p) => isTie(p.comp)).map((p) => p.comp))];
+    if (!bars.length) return null;
+    const at = (p) => router.pinPos(p.ref), taps = n.pins.filter((p) => isTie(p.comp)), used = new Map();
+    const nearest = (from, list) => {
+      const free = list.filter((t) => !used.has(t.ref)), pool = free.length ? free : list;
+      return pool.reduce((a, b) => (dist1(at(b), at(from)) < dist1(at(a), at(from)) ? b : a));
+    };
+    const join = (tap, ref) => used.set(tap.ref, [...(used.get(tap.ref) ?? [tap.ref]), ref]);
+    bars.slice(1).forEach((bar, i) => { const a = nearest(taps.find((t) => t.comp === bar), taps.filter((t) => t.comp === bars[i])); const b = nearest(a, taps.filter((t) => t.comp === bar)); join(a, b.ref); used.set(b.ref, used.get(b.ref) ?? [b.ref]); });
+    for (const p of n.pins) if (!isTie(p.comp)) join(nearest(p, taps), p.ref);
+    return [...used.values()].filter((g) => g.length > 1);
+  }
   for (const {n, span} of work) {
     stats.netsRouted++;
     const cap = labelCapable(n);
     if (isNamed(n) && cap) { if (labelNet(n)) continue; warnings.push(`rede ${n.name}: sem espaço para os rótulos com o nome da rede`); }
     if (n.pins.length < 2) continue;
+    const taps = tapGroups(n);
+    if (taps) {
+      for (const g of taps) {
+        const tag = ++tagSeq;
+        if (routerKind === 'grid' && router.routeNet(tag, g, weightsOf(n)).ok) { stubNets.push(tag); continue; }
+        if (routerKind === 'grid') warnings.push(`rede ${n.name}: sem rota livre; fios ortogonais simples (podem cruzar símbolos)`);
+        pairWires(g);
+      }
+      continue;
+    }
     if (cap && (span > labelThreshold || backward(n))) { if (labelNet(n)) continue; }
     const refs = n.pins.map((p) => p.ref);
     if (routerKind === 'grid') {
@@ -762,7 +794,7 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
       if (n.reference) continue;
       const pins = n.pins.filter((p) => index.has(p.comp.id));
       if (pins.length < 2) continue;
-      if (pins[0].port.kind === 'electrical') {
+      if (isPhysical(pins[0].port)) {
         for (const p of pins) for (const q of pins) if (p.comp.id !== q.comp.id) { physAdj.get(p.comp.id).add(q.comp.id); }
       } else {
         const drv = pins.filter((p) => p.port.kind === 'signal-out'), con = pins.filter((p) => p.port.kind === 'signal-in');

@@ -17,8 +17,11 @@ export const INIT_MODES = Object.freeze(['existing', 'steady-state']);
 export const MIN_SIZE = Object.freeze({w: 120, h: 80});
 export const GRID = 10;
 
+/** Desenho da região (plano 4.3): `uni` (unifilar, portas agrupadas; padrão) ou `conv` (multifilar, um pino por condutor). Independe da representação elétrica e da análise. */
+export const REGION_DRAWINGS = Object.freeze(['uni', 'conv']);
+
 export const REGION_DEFAULTS = Object.freeze({
-  name: '', mode: 'steady', representation: 'positive', analysis: 'power-flow', fNom: 60, Sbase: 100e6, Vbase: null,
+  name: '', mode: 'steady', drawing: 'uni', representation: 'positive', analysis: 'power-flow', fNom: 60, Sbase: 100e6, Vbase: null,
   units: Object.freeze({power: 'MVA', voltage: 'kV', impedance: 'pu'}), init: 'existing',
   showFlow: Object.freeze({enabled: false, buses: true, branches: true}), collapsed: false,
 });
@@ -89,7 +92,7 @@ export function normalizeRegion(raw) {
   conversions.sort((a, b) => { const x = `${a.component}.${a.param}`, y = `${b.component}.${b.param}`; return x < y ? -1 : x > y ? 1 : 0; });
   const region = {
     id, name: typeof raw.name === 'string' ? raw.name : REGION_DEFAULTS.name, rect: {x: r.x, y: r.y, w: r.w, h: r.h},
-    mode, representation, analysis, fNom: num(raw.fNom, REGION_DEFAULTS.fNom, 'region-fnom-invalid'),
+    mode, drawing: pick(raw.drawing, REGION_DRAWINGS, REGION_DEFAULTS.drawing, 'region-drawing-invalid'), representation, analysis, fNom: num(raw.fNom, REGION_DEFAULTS.fNom, 'region-fnom-invalid'),
     Sbase: num(raw.Sbase, REGION_DEFAULTS.Sbase, 'region-sbase-invalid'), Vbase: raw.Vbase === undefined ? null : num(raw.Vbase, null, 'region-vbase-invalid', {nullable: true}),
     units, init: pick(raw.init, INIT_MODES, REGION_DEFAULTS.init, 'region-init-invalid'),
     showFlow: {enabled: flow.enabled === true, buses: flow.buses !== false, branches: flow.branches !== false},
@@ -112,7 +115,6 @@ export function checkRegionSettings(region) {
   if (!REGION_ANALYSES[region.mode]?.includes(region.analysis)) out.push(diag('region-analysis-incompatible', 'error', {id: region.id, mode: region.mode, analysis: region.analysis}));
   // um fluxo equilibrado em sequência positiva não representa uma falta fase-terra (proposta, seção 3)
   if (region.analysis === 'short-circuit' && region.representation === 'positive') out.push(diag('region-fault-needs-abc-012', 'error', {id: region.id}));
-  if (region.analysis === 'power-flow' && !['single', 'positive'].includes(region.representation)) out.push(diag('region-flow-representation', 'error', {id: region.id, representation: region.representation}));
   if (!AVAILABLE_ANALYSES.includes(region.analysis) && out.length === 0) out.push(diag('analysis-unavailable', 'warning', {id: region.id, analysis: region.analysis}));
   return out;
 }
@@ -282,7 +284,7 @@ export function nextActiveRegion(regions, current, event) {
  * a carga de potência constante da PR 589) lista seus tipos em `variants`, com as análises de cada um; a compatibilidade de uma instância
  * usa o tipo dela, a do item da biblioteca vale se ALGUM tipo serve (o seletor escolhe a variante). `ref: null` marca item futuro.
  * `scope`: `shared` (existe fora da região) ou `region` (exclusivo). `analyses`: análises em que o item é válido.
- * `loadModels` (cargas): hoje potência constante; a generalização ZIP acrescenta modelos aqui sem mudar o contrato da região.
+ * `loadModels` (cargas): potência constante e ZIP; `variantLoadModels` restringe a lista para uma variante (a carga CC não tem ZIP).
  */
 export const SEP_GROUPS = Object.freeze(['region', 'buses', 'generation', 'lines', 'transformers', 'loads', 'switching', 'measurement']);
 const ALL = Object.freeze(['transient', 'steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']);
@@ -290,7 +292,7 @@ const PHASOR = Object.freeze(['transient', 'steady-state', 'power-flow', 'rms-dy
 const freezeAll = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze([...v])])));
 const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
   ...(o.representations ? {representations: Object.freeze([...o.representations])} : {}), ...(o.variantRepresentations ? {variantRepresentations: freezeAll(o.variantRepresentations)} : {}),
-  ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {})});
+  ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {}), ...(o.variantLoadModels ? {variantLoadModels: freezeAll(o.variantLoadModels)} : {})});
 export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', 'busbar', {scope: 'region'}),
@@ -306,7 +308,7 @@ export const SEP_COMPAT = Object.freeze([
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
   // PR 589: um só componente de potência constante com seletor de tipo (CC, CA monofásica, CA trifásica). O CC não entra em fluxo CA.
-  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power'], variants: {cpl_dc: ['transient'], cpl_ac1: PHASOR, cpl_ac3: PHASOR}}),
+  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: PHASOR, cpl_ac3: PHASOR}}),
   item('switch', 'switching', 'switch', {variants: Object.fromEntries(['switch', 'switch_nc', 'switch_spdt'].map((t) => [t, ['transient', 'steady-state', 'short-circuit']]))}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),
@@ -356,6 +358,8 @@ export const SEP_NEUTRAL = Object.freeze({
     'thyristor', 'dc_machine', 'pv_generator', 'pv_generatorc', 'cpl_ac3_core', 'cpl_ac1_core', 'capacitor3ph', 'inductor3ph', 'resistor3ph'],
 });
 const NEUTRAL_TYPES = new Set(Object.values(SEP_NEUTRAL).flat());
+/** Dispositivos de chaveamento da eletrônica de potência: ficam fora das análises fasoriais e de regime (fluxo de potência, regime permanente, curto-circuito, dinâmica RMS); só a região EMT (`transient`) os admite. */
+export const SEP_TRANSIENT_ONLY = Object.freeze(['diode', 'igbt', 'mosfet', 'thyristor', 'diode_curve']);
 /** Como um tipo é tratado pela região: `catalog` (em `SEP_COMPAT`), `neutral` (em `SEP_NEUTRAL`) ou `unclassified` (componente novo, de biblioteca ou personalizado: não verificado). */
 export function classifyType(type, catalog = SEP_CATALOG) {
   if (catalogItemForType(type, catalog)) return 'catalog';
@@ -369,6 +373,7 @@ export function classifyType(type, catalog = SEP_CATALOG) {
 export function compatibility(type, region, catalog = SEP_CATALOG) {
   if (type === SEP_REGION_TYPE && region) return {ok: false, reason: 'no-nesting'};
   const it = catalogItemForType(type, catalog);
+  if (!it && region && SEP_TRANSIENT_ONLY.includes(type) && region.analysis !== 'transient') return {ok: false, reason: 'analysis-incompatible'};
   if (!it) return {ok: true};
   if (it.scope === 'region' && !region) return {ok: false, reason: 'needs-region'};
   if (region && !analysesOf(it, type).includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
@@ -383,7 +388,7 @@ export const compatibilityInfo = (type, region, catalog = SEP_CATALOG) => ({...c
 /** Variantes do item de `type` que servem à região (a biblioteca habilita o item se houver alguma; o seletor mostra só essas). */
 export function compatibleVariants(type, region, catalog = SEP_CATALOG) {
   const it = catalogItemForType(type, catalog);
-  return it ? itemTypes(it).filter((t) => compatibility(t, region, catalog).ok) : [type];
+  return (it ? itemTypes(it) : [type]).filter((t) => compatibility(t, region, catalog).ok);
 }
 
 /**

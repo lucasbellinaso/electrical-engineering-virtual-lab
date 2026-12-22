@@ -10,7 +10,8 @@ import {regionMessage} from '../region-messages.js?v=1.1.183';
 
 const langOf = () => globalThis.document?.documentElement?.lang || 'pt-BR';
 /** Perfil de portas de uma região: representação `single` (unifilar) -> `uni`; qualquer outra, ou fora de região, `conv`. */
-export const viewForRegion = (region) => (region?.representation === 'single' ? 'uni' : 'conv');
+/** Perfil de portas dos componentes que nascem na região: o Desenho dela (`uni` por padrão). */
+export const viewForRegion = (region) => (region ? (region.drawing ?? 'uni') : 'conv');
 export const isRegion = (c) => c?.type === SEP_REGION_TYPE;
 /** O banco trifásico que a paleta insere no lugar do elemento monofásico numa região unifilar. */
 export const BANK_OF = Object.freeze({resistor: 'resistor3ph', inductor: 'inductor3ph', capacitor: 'capacitor3ph'});

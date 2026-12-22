@@ -64,16 +64,11 @@ function key(x){
   if(typeof x!=='string'||!x.length)throw new TypeError('Invalid identifier');
   return x;
 }
-/** Solve a linear network in ABC or 012. All 3x3 parameters and all
- * vectors must use the declared representation, including fault shunts. */
-export function solveThreePhaseNetwork({buses,branches,representation='abc'},{
-    voltages,injections=new Map(),solverOptions}={}){
-  rep(representation);
-  if(!Array.isArray(buses)||!buses.length||!Array.isArray(branches)||!(voltages instanceof Map)||!(injections instanceof Map))
-    throw new TypeError('Invalid three-phase network');
+/** Nodal admittance matrix (three rows per bus, in bus order) and the stamps of the active branches. */
+export function buildThreePhaseYbus({buses,branches}){
+  if(!Array.isArray(buses)||!buses.length||!Array.isArray(branches))throw new TypeError('Invalid three-phase network');
   const ids=buses.map(b=>key(b.id)),index=new Map(ids.map((id,i)=>[id,i]));
   if(index.size!==ids.length)throw new RangeError('Duplicate bus');
-  for(const id of [...voltages.keys(),...injections.keys()])if(!index.has(id))throw new RangeError('Unknown bus: '+id);
   const n=ids.length,Y=czeros(3*n,3*n),stamps=[],seen=new Set();
   buses.forEach((b,i)=>addBlock(Y,i,i,matrix(b.shunt??czeros(3,3),'bus shunt')));
   for(const b of branches){
@@ -86,6 +81,16 @@ export function solveThreePhaseNetwork({buses,branches,representation='abc'},{
     addBlock(Y,f,f,s.ff);addBlock(Y,f,t,s.ft);addBlock(Y,t,f,s.tf);addBlock(Y,t,t,s.tt);
     stamps.push({id,f,t,...s});
   }
+  return {Y,ids,index,stamps};
+}
+/** Solve a linear network in ABC or 012. All 3x3 parameters and all
+ * vectors must use the declared representation, including fault shunts. */
+export function solveThreePhaseNetwork({buses,branches,representation='abc'},{
+    voltages,injections=new Map(),solverOptions}={}){
+  rep(representation);
+  if(!(voltages instanceof Map)||!(injections instanceof Map))throw new TypeError('Invalid three-phase network');
+  const {Y,ids,index,stamps}=buildThreePhaseYbus({buses,branches});
+  for(const id of [...voltages.keys(),...injections.keys()])if(!index.has(id))throw new RangeError('Unknown bus: '+id);
   const voltage=[],I=[],fixedBuses=[];
   ids.forEach((id,i)=>{
     let vv=voltages.has(id)?vector(voltages.get(id),id):null;

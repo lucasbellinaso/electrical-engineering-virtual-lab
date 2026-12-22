@@ -19,8 +19,12 @@ O fluxo é de sequência positiva, as faltas ABC/012 são estacionárias, e o RM
 máquina clássica com cargas equivalentes Z. Nenhuma alegação de validação de grande rede,
 dinâmica multifísica ou compatibilidade completa com ferramentas SEP.
 
+[Fluxo ABC/012 desequilibrado](SEP-THREE-PHASE-FLOW.md) — cargas ZIP por fase em Y (neutro aterrado, com impedância ou isolado) e Δ; motor puro, região programável e AI Connection.
+
 Região gráfica, Etapa A: [SEP-REGION-CANVAS.md](SEP-REGION-CANVAS.md) (núcleo puro de modelo, contexto e catálogo).
 Bases, unidades e zonas, Etapa B: [SEP-BASES.md](SEP-BASES.md) (núcleo puro, B1).
+
+Fluxo a partir do desenho, Etapas D e E: [SEP-FLOW-CANVAS.md](SEP-FLOW-CANVAS.md) (sequência positiva, ABC e 012, tipo de simulação Ponto de operação).
 
 ## Próximas entregas em PRs de escopo independente
 1. Contrato regional EVLM e IR: identidade explícita e representação de cada região e zona,

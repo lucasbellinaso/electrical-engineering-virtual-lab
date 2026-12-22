@@ -21,7 +21,11 @@ const choicesOf = (row) => (Array.isArray(row.more?.choices) && row.more.choices
   ? [...new Set(row.more.choices.map(String))].map((label) => ({label, value: row.text ? `'${label.replace(/'/g, "''")}'` : label})) : null);
 const COL_KEY = {name: 'model.colName', value: 'model.colValue', unit: 'model.colUnit', desc: 'model.colDesc', expr: 'model.colExpr'};
 
-export function createModelPanel({host, tr, onChange = () => {}}) {
+/**
+ * `getLock()`: null in a free model, otherwise {param: (name) => whether its value can change}: everything else is read only.
+ * `getRelease()`: null, or what the owner may release to the reader: {simulation: boolean, setSimulation(on)}.
+ */
+export function createModelPanel({host, tr, onChange = () => {}, getLock = () => null, getRelease = () => null}) {
   const rows = {constants: [], parameters: [], states: []};
   let nameValue = '', extra = {};   // title/description objects are kept as loaded
   const bodies = {};
@@ -47,6 +51,19 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
     sec[s.id] = {h, hint, table, add, tr0};
   }
   const blank = (id) => ({name: '', value: '', unit: '', desc: '', expr: ''});
+  const release = el('details', {class: 'fs-release'}), releaseHead = el('summary'), releaseList = el('div'); release.append(releaseHead, releaseList);
+  sec.parameters.table.after(release);
+  /** What the reader of the protected model may change (`open=true` in the text): one box per parameter, and one for the run settings. */
+  function renderRelease() {
+    const r = getRelease(), named = rows.parameters.filter((p) => NAME_RE.test(p.name));
+    release.hidden = !r; if (!r) return;
+    const count = named.filter((p) => p.more?.open === true).length + (r.simulation ? 1 : 0);
+    releaseHead.textContent = tr('lock.release', {n: count});
+    const line = (text, on, set) => { const l = el('label', {class: 'fs-release-row'}), b = el('input', {type: 'checkbox'}); b.checked = on; b.addEventListener('change', () => { set(b.checked); onChange(); renderRelease(); }); l.append(b, el('span', {}, text)); return l; };
+    releaseList.replaceChildren(el('p', {class: 'ce-hint'}, tr('lock.releaseHint')),
+      ...named.map((p) => line(p.desc ? `${p.name} (${p.desc})` : p.name, p.more?.open === true, (on) => { const {open, ...more} = p.more ?? {}; p.more = on ? {...more, open: true} : more; })),
+      line(tr('lock.releaseSim'), r.simulation, r.setSimulation));
+  }
   const focusLast = (id) => { const inputs = bodies[id].querySelectorAll('input[data-col="name"]'); inputs[inputs.length - 1]?.focus(); };
 
   // validation of one row of a section: {name?:key, value?:key} (translation keys)
@@ -69,7 +86,9 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
     return list;
   }
   function render(id) {
-    const body = bodies[id], s = SECTIONS.find((x) => x.id === id);
+    const body = bodies[id], s = SECTIONS.find((x) => x.id === id), lock = getLock();
+    sec[id].add.hidden = !!lock; nameInput.readOnly = !!lock;
+    if (id === 'parameters') renderRelease();
     body.replaceChildren();
     if (!rows[id].length) { const r = el('tr'), td = el('td', {colspan: s.cols.length + 1, class: 'fs-none'}, tr('model.empty')); r.append(td); body.append(r); return; }
     rows[id].forEach((row, i) => {
@@ -81,10 +100,12 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
         if (input.type !== 'checkbox') input.value = row[c];
         input.addEventListener('input', () => { row[c] = input.type === 'checkbox' ? String(input.checked) : input.value; onChange(); });
         input.addEventListener('change', () => paint(id));   // errors are repainted in place: re-rendering would drop the focus
+        if (lock && !(id === 'parameters' && c === 'value' && lock.param(row.name))) { if (input.type === 'text') input.readOnly = true; else input.disabled = true; input.title = tr('lock.refused'); }
         td.append(input, el('div', {class: 'fs-err', id: eid, role: 'alert', hidden: true}));
         r.append(td);
       }
       const del = el('button', {type: 'button', class: 'ce-btn fs-del', 'aria-label': tr('model.remove', {name: row.name || String(i + 1)}), title: tr('model.remove', {name: row.name || String(i + 1)})}, '×');
+      del.hidden = !!lock;
       del.addEventListener('click', () => { rows[id].splice(i, 1); render(id); onChange(); });
       const tdDel = el('td'); tdDel.append(del); r.append(tdDel);
       body.append(r);

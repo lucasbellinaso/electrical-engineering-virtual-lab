@@ -2,6 +2,9 @@ import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
 import { createLectureMath } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
+import {
+  cropLectureImage, flattenLectureCrop, LECTURE_CROP_ATTRIBUTES, lectureRecropLayout, readLectureCrop,
+} from '../../assets/js/lecture/crop.js';
 import { isLectureShape } from '../../assets/js/lecture/shape.js';
 import { cleanLectureSvg } from '../../assets/js/lecture/svg.js';
 import { parseLectureHtml } from '../../assets/js/lecture/html.js';
@@ -10,6 +13,7 @@ import { createLectureCanvas, makeElement, paintTheme } from './canvas.js';
 import { createThemePanel } from './theme-panel.js';
 import { createTextPanel } from './text-panel.js';
 import { createShapePanel } from './shape-panel.js';
+import { createCropDialog } from './crop-dialog.js';
 import { prepareOfflineMath } from './offline-math.js';
 import { messages } from './messages.js';
 
@@ -39,6 +43,7 @@ prepareOfflineMath(document);
 const math = createLectureMath(document);
 const textPanel = createTextPanel({ label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive });
 const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive, say });
+const cropDialog = createCropDialog({ label });
 const canvas = createLectureCanvas({
   workspace: get('workspace'), frame: get('sheet-frame'), sheet: get('sheet'),
   blocks: get('blocks'), title: get('current-title'), label, math,
@@ -95,6 +100,79 @@ function clearSelection() {
   cellPath = null;
 }
 
+const pictureOf = content => content.tag === 'img' ? content
+  : content.tag === 'figure' ? content.children.find(({ tag }) => tag === 'img') : undefined;
+
+function setCrop(object, attrs, size) {
+  const before = readLectureCrop(pictureOf(object.content).attrs);
+  edit(draft => {
+    const target = changeObject(draft, object.id);
+    const picture = pictureOf(target.content);
+    for (const name of LECTURE_CROP_ATTRIBUTES) delete picture.attrs[name];
+    Object.assign(picture.attrs, attrs);
+    if (target.layout && picture === target.content && size) {
+      target.layout = lectureRecropLayout(target.layout, before, readLectureCrop(picture.attrs), size);
+    }
+  });
+}
+
+async function discardCropped(object) {
+  if (!window.confirm(label('crop-discard-question'))) return;
+  const version = loadVersion;
+  const revision = editor.revision;
+  const slide = slideId;
+  const { attrs } = pictureOf(object.content);
+  try {
+    const { src, vector } = await flattenLectureCrop({ src: attrs.src, attrs }, window);
+    if (version !== loadVersion || revision !== editor.revision || slide !== slideId) return;
+    // A vector becomes a larger bitmap: keep the size it has on the slide.
+    const layout = vector && !object.layout && object.content.tag === 'img' ? canvas.imageLayout(object.id) : null;
+    edit(draft => {
+      const target = changeObject(draft, object.id);
+      const picture = pictureOf(target.content);
+      for (const name of LECTURE_CROP_ATTRIBUTES) delete picture.attrs[name];
+      picture.attrs.src = src;
+      if (layout) target.layout = layout;
+    });
+    say(vector ? 'crop-discarded-vector' : 'crop-discarded');
+  } catch (error) { if (version === loadVersion) say('error-crop', error); }
+}
+
+function cropPanel(panel, object) {
+  const picture = pictureOf(object.content);
+  if (!picture) return;
+  panel.append(makeElement('h3', '', label('crop')));
+  if (!picture.attrs.src.startsWith('data:')) {
+    panel.append(makeElement('p', 'hint', label('crop-linked')));
+    return;
+  }
+  const actions = makeElement('div', 'theme-actions');
+  const action = (key, run) => {
+    const button = makeElement('button', '', label(key));
+    button.type = 'button';
+    button.dataset.crop = key;
+    button.addEventListener('click', run);
+    actions.append(button);
+  };
+  action('crop-open', () => cropDialog.open(picture.attrs, (attrs, size) => {
+    setCrop(object, attrs, size);
+    get('object-properties').querySelector('[data-crop="crop-open"]')?.focus();
+  }));
+  if (picture.attrs['data-crop']) {
+    action('crop-remove', async () => {
+      const image = new Image();
+      image.src = picture.attrs.src;
+      await image.decode().catch(() => {});
+      if (currentSlide().objects.some(({ id }) => id === object.id)) {
+        setCrop(object, {}, image.naturalWidth ? { width: image.naturalWidth, height: image.naturalHeight } : null);
+      }
+    });
+    action('crop-discard', () => void discardCropped(object));
+  }
+  panel.append(actions);
+  if (picture.attrs['data-crop']) panel.append(makeElement('p', 'hint', label('crop-hint')));
+}
+
 function slideItem(slide, index, grid = false) {
   const item = makeElement('li');
   const button = makeElement('button', 'slide-choice');
@@ -108,6 +186,16 @@ function slideItem(slide, index, grid = false) {
   for (const object of slide.objects.slice(0, 5)) {
     const mark = makeElement('span', 'thumb-block');
     mark.dataset.tag = object.content.tag;
+    const picture = pictureOf(object.content);
+    if (picture?.attrs.src.startsWith('data:')) {
+      const image = makeElement('img');
+      image.src = picture.attrs.src;
+      image.alt = '';
+      mark.dataset.picture = '';
+      mark.append(image);
+      for (const name of LECTURE_CROP_ATTRIBUTES) if (picture.attrs[name]) image.setAttribute(name, picture.attrs[name]);
+      if (picture.attrs['data-crop']) cropLectureImage(image);
+    }
     thumb.append(mark);
   }
   button.append(thumb, makeElement('span', 'slide-caption', `${index + 1} · ${slide.title}`));
@@ -187,6 +275,7 @@ function inspector() {
     textPanel(panel, object, cellPath, find);
   }
 
+  cropPanel(panel, object);
   panel.append(makeElement('h3', '', label('position')));
   const grid = makeElement('div', 'dimensions');
   const layout = canvas.layoutOf(object.id);

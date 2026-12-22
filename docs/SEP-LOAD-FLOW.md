@@ -2,11 +2,11 @@
 
 Estado: motor experimental puro, independente do Canvas. Base numérica: [SEP-PHASOR.md](SEP-PHASOR.md).
 `solveLoadFlow(network, options)` em `assets/js/power-systems/load-flow.js` usa a mesma Ybus e
-mesmas convenções RMS trifásicas em pu. Não está ainda ligado ao compilador EVLM, FastSim ou AI Connection.
+mesmas convenções RMS trifásicas em pu. O FastSim o usa a partir da Região SEP desenhada: [SEP-FLOW-CANVAS.md](SEP-FLOW-CANVAS.md).
 
 ## Contrato
 A rede mantém os ramos π, taps e shunts do núcleo. Acrescentar a cada barra:
-- `type:'slack', voltage:{re,im}` (não nulo; uma única slack por ilha);
+- `type:'slack', voltage:{re,im}` (não nulo; uma única slack por ilha, ou ao menos uma com a opção `multipleReferences`);
 - `type:'pq', p, q, initial?` (injeção líquida positiva = geração; carga negativa);
 - `type:'pv', p, vm, qMin?, qMax?, initial?` (vm > 0; limites de injeção líquida de Q, não de um gerador individual).
   Sem limite informado não se impõe limite. Inicial padrão 1∠θslack para PQ, vm∠θslack para PV, com θslack da respectiva ilha.
@@ -14,11 +14,12 @@ A rede mantém os ramos π, taps e shunts do núcleo. Acrescentar a cada barra:
   O chute padrão não considera defasagens nominais de transformadores.
 - PQ pode ter `zip:{p:[z,i,p],q:[z,i,p]}`, frações não negativas cuja soma é 1 em cada vetor.
   A injeção nominal é multiplicada por z·|V|²+i·|V|+p em V-base. Assim, Z, I e P são casos particulares.
-  Para representar demandas distintas numa barra, agregá-las antes de resolver; não há múltiplos modelos de carga individuais ainda.
+- Qualquer barra pode ter `loads:[{id?, p, q, zip?, v0?}]`: cargas próprias, positivas quando absorvem, somadas à injeção da barra. `v0` (pu, padrão 1) é a tensão de referência do ZIP.
+  Numa barra PV os limites de Q são da fonte e não contam as cargas. O resultado traz `loads:[{id, bus, power}]`.
 
 Opções: `method` 'newton-raphson' ou 'gauss-seidel'; `tolerance` (1e-9),
 `maxIter` por etapa de limites (50 Newton, 1000 GS), `lineSearch` (true para Newton),
-`accel` (1; 0 < accel < 2, só GS). O residual máximo é mistura de erros P/Q em pu e
+`accel` (1; 0 < accel < 2, só GS), `multipleReferences` (false; aceita várias slack na mesma ilha, e o chute inicial usa o ângulo da primeira). O residual máximo é mistura de erros P/Q em pu e
 erro |V|² em pu²; a unidade do erro da restrição PV é explicitamente diferente.
 Retorno `{converged, reason, method, passes, limits, residual, buses, branches, warnings}`.
 A solução candidata pode ser retornada mesmo sem convergência, e **não** deve inicializar a dinâmica nesse caso.

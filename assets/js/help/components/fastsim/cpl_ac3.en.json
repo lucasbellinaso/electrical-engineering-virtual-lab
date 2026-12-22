@@ -174,40 +174,41 @@
         "example": "0"
       },
       "conn": {
-        "text": "Three-phase load connection: `delta` (three delta-connected current sources, no neutral, default) or `Y` (three single-phase loads between each phase and pin `n`, the neutral; no external P, Q or FP controls).",
+        "text": "Three-phase load connection: `delta` (no neutral, default) or `Y` (three single-phase loads between each phase and pin `n`, the neutral; no external P, Q or PF controls).",
         "example": "Y"
       },
       "perphase": {
-        "text": "In `Y`: gives each phase its own $P$ and $Q$ (unbalanced loads). Off, the total $P$ and $Q$ are split by 3.",
+        "text": "Gives each of the three loads its own $P$ and $Q$ (unbalanced loads), without external P, Q or PF controls. In `Y` the loads sit between each phase and the neutral; in `delta`, between phases ab, bc and ca. Off, the total $P$ and $Q$ apply: split by 3 in `Y`; the balanced three-phase model in `delta`.",
         "example": "false"
       },
       "Pa": {
-        "text": "Active power of phase a (W, magnitude), with `Y` and per-phase.",
+        "text": "Active power of the load of phase a (in `Y`) or between phases ab (in `delta`), in W, magnitude; with `perphase`.",
         "example": "1000"
       },
       "Qa": {
-        "text": "Reactive power of phase a (var, magnitude; direction from `qdir`), with `Y` and per-phase.",
+        "text": "Reactive power of the load of phase a (in `Y`) or between phases ab (in `delta`), in var, magnitude (direction from `qdir`); with `perphase`.",
         "example": "300"
       },
       "Pb": {
-        "text": "Active power of phase b (W, magnitude), with `Y` and per-phase.",
+        "text": "Active power of the load of phase b (in `Y`) or between phases bc (in `delta`), in W, magnitude; with `perphase`.",
         "example": "1000"
       },
       "Qb": {
-        "text": "Reactive power of phase b (var, magnitude; direction from `qdir`), with `Y` and per-phase.",
+        "text": "Reactive power of the load of phase b (in `Y`) or between phases bc (in `delta`), in var, magnitude (direction from `qdir`); with `perphase`.",
         "example": "300"
       },
       "Pc": {
-        "text": "Active power of phase c (W, magnitude), with `Y` and per-phase.",
+        "text": "Active power of the load of phase c (in `Y`) or between phases ca (in `delta`), in W, magnitude; with `perphase`.",
         "example": "1000"
       },
       "Qc": {
-        "text": "Reactive power of phase c (var, magnitude; direction from `qdir`), with `Y` and per-phase.",
+        "text": "Reactive power of the load of phase c (in `Y`) or between phases ca (in `delta`), in var, magnitude (direction from `qdir`); with `perphase`.",
         "example": "300"
       }
     },
     "notes": [
       "Implementation: two line voltmeters (vab, vbc), a block that computes the reference currents with the Clarke/Park functions shared with the `abc2dq`/`dq2abc` blocks (`transforms.js`), and three controlled current sources in delta. For this reason the current **responds one step after the voltage**, like any controlled source: the phase error is $\\omega\\,dt$ (≈ 0.2° with dt = 10 µs at 60 Hz), which appears as a $Q$ error of about $P\\,\\omega\\,dt$.",
+      "**Per-phase delta** (`delta` with `perphase`): three single-phase loads between phases ab, bc and ca, each with its own $P$ and $Q$. `V0`, `Vmin` and `Imax` are still phase quantities (peak phase-to-neutral voltage and peak line current): each load uses $\\sqrt3\\,V_0$, $\\sqrt3\\,V_{min}$ and $I_{max}/\\sqrt3$, so a balanced load has the same currents in `Y` and in `delta`. When unbalanced, a line current can reach $2I_{max}/\\sqrt3$. The angle of each load comes from $\\theta$ assuming positive sequence: if the grid voltages are unbalanced in angle, the $P$ and $Q$ of each load have the corresponding error.",
       "Unbalance and harmonics: the model is balanced positive-sequence; with unbalanced or distorted voltages the current follows the projection $V_d$ (aligned) or $\\underline v/|\\underline v|^2$ (exact).",
       "There is no `mode` signal nor the constant-voltage modes in this version: the three-phase AC component limits only by current and apparent power.",
       "The component does not detect loss of synchronism: the PLL has the `locked` output. With a shifted $\\theta$, the aligned formulation reproduces what a real grid-following converter would do; the exact one does not depend on $\\theta$ in ideal steady state.",

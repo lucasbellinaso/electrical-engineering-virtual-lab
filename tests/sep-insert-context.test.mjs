@@ -51,7 +51,7 @@ test('o que não tem perfil unifilar não ganha view e o seu tipo não muda (dio
 });
 
 test('região por fase, fora de região e região sobreposta: o tipo e os parâmetros ficam como estavam', () => {
-  const abc = scene({...EMT, representation: 'abc'}), idA = insert(abc, 'capacitor', IN);
+  const abc = scene({...EMT, representation: 'abc', drawing: 'conv'}), idA = insert(abc, 'capacitor', IN);
   assert.equal(abc.doc.getComponent(idA).type, 'capacitor'); assert.equal(abc.tools.insertTypeFor('resistor', IN), 'resistor');
   assert.deepEqual(abc.tools.insertParams('transformer3ph', IN), {});
   const k = scene(); assert.equal(k.tools.insertTypeFor('resistor', OUT), 'resistor'); assert.deepEqual(k.tools.insertParams('transformer3ph', OUT), {});
@@ -62,7 +62,7 @@ test('região por fase, fora de região e região sobreposta: o tipo e os parâm
 
 test('um item exclusivo da região segue nascendo no perfil da região (barra, linha, falta, rede equivalente)', () => {
   for (const [representation, view] of [['single', 'uni'], ['abc', 'conv']]) for (const type of ['equivalent_grid', 'line', 'fault']) {
-    const k = scene({...EMT, representation});
+    const k = scene({...EMT, representation, drawing: view});
     assert.equal(k.doc.getComponent(insert(k, type, IN)).params.view, view, `${type} ${representation}`);
   }
 });

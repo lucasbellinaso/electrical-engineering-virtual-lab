@@ -24,6 +24,8 @@ import { applyEdits, lineRange, indentAt, lineBreakOf, argumentOf } from './sour
 import { evlmView, checkRevision, snapshotValues } from './fastsim-view.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** A net, or one conductor of a grouped one (`bus.A`). */
+const NET = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Z])?$/;
 
 /** Error of an edit the editor cannot make, with a reason the page can show. */
 export class EvlmEditError extends Error {
@@ -141,7 +143,7 @@ const OPS = {
   setPin(view, tree, text, { id, model = view.root, pin, net }) {
     const t = target(view, id, model);
     if (t.src.index) refuse('array', `${t.name} é uma instância de ${statementAt(tree, t.src.span[0]).name}(${Object.keys(t.src.index).join(', ')}): as ligações vêm da linha do for e valem para todas as instâncias. Edite a linha do for no texto.`);
-    if (!IDENT.test(net)) refuse('net', `${net} não é um nome de rede.`);
+    if (!NET.test(net)) refuse('net', `${net} não é um nome de rede.`);
     return { edits: [setArgument(text, statementAt(tree, t.src.span[0]).value, pin, net)] };
   },
   /** A new component: its netlist line (in the active case of a variants when `inCase`) and its layout line. */

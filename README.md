@@ -12,6 +12,24 @@ Os aplicativos rodam localmente no navegador, sem backend ou instalação obriga
 
 ## Como citar
 
+**Se você usar o EEVL em artigo, trabalho acadêmico, relatório ou material didático, cite-o.** A citação é um pedido, e não uma condição da licença MIT. Ela ajuda a manter o projeto e reconhece quem fez cada aplicativo.
+
+> BELLINASO, Lucas Vizzotto. EEVL – Electrical Engineering Virtual Lab. [S. l.]: EEVL, 2026. DOI: 10.5281/zenodo.25506639. Disponível em: https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/. Acesso em: dia mês ano.
+
+```bibtex
+@software{bellinaso2026eevl,
+  author = {Bellinaso, Lucas Vizzotto},
+  title  = {EEVL -- Electrical Engineering Virtual Lab},
+  year   = {2026},
+  doi    = {10.5281/zenodo.25506639},
+  url    = {https://doi.org/10.5281/zenodo.25506639}
+}
+```
+
+> **EN:** If you use EEVL in a paper, thesis, report or teaching material, please cite it as above.
+>
+> **ES:** Si usa EEVL en un artículo, tesis, informe o material didáctico, cítelo como arriba.
+
 Para citar a plataforma, use o [DOI geral do EEVL](https://doi.org/10.5281/zenodo.25506639). Para reproduzir um resultado, cite a versão utilizada. A [v1.0.0](https://doi.org/10.5281/zenodo.25506640) tem DOI próprio.
 
 Use [CITATION.cff](CITATION.cff) para citar a plataforma. Para identificar os autores de cada aplicativo e consultar as referências disponíveis, veja o [guia de citação](CITATION.md).

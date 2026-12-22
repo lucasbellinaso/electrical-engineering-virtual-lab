@@ -1,4 +1,5 @@
 import { sha256Text } from '../evlm/sha256.js';
+import { cropLectureImage } from './crop.js';
 import { serializeLecture } from './document.js';
 import { lecturePlayer } from './player.js';
 import { lectureShapeSource } from './shape.js';
@@ -18,6 +19,8 @@ const PLAYER_RULES = `[hidden] { display: none !important; }
 [data-lecture-flow] .sheet { width: auto; min-height: 100%; padding: 20px 14px; }
 [data-lecture-flow] .stage-object[data-positioned] { position: relative; left: 0 !important; top: 0 !important; width: auto !important; height: auto !important; }
 [data-lecture-flow] .stage-object[data-positioned] > .object-content > img { height: auto; }
+[data-lecture-flow] .stage-object[data-positioned] > .object-content:has(> .crop-frame) { container-type: normal; display: block; }
+[data-lecture-flow] .stage-object[data-positioned] > .object-content > .crop-frame { width: min(100%, var(--crop-width, 100%), calc(440px * var(--crop-ratio, 1))); }
 [data-lecture-flow] .blocks { min-height: 0 !important; }
 [data-lecture-flow] .object-ghost { display: none; }
 }
@@ -59,7 +62,7 @@ export function buildLecturePage(document, { views = '', equations = [] } = {}) 
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
-  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()});`;
+  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()}, ${cropLectureImage});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
   const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", "img-src 'self' data:",
     `script-src ${cspHash(script)}`, `style-src ${cspHash(theme)} ${cspHash(rules)}`].join('; ');

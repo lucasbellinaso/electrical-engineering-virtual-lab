@@ -61,7 +61,7 @@ test('Lecture L4: pontas da linha e caixa são equivalentes nas oito direções'
 
 test('Lecture L4: o desenho incorporado é autocontido', () => {
   const [, script] = /<script[^>]*>([\s\S]*?)<\/script>/.exec(buildLecturePage(lesson({ 'data-shape': 'arrow' })));
-  const source = script.slice(script.lastIndexOf(', {}, ') + 6, -2);
+  const source = script.slice(script.lastIndexOf(', {}, ') + 6, script.lastIndexOf(', function cropLectureImage'));
   const nodes = [];
   const make = tag => ({ tag, attributes: {}, style: { setProperty() {} }, setAttribute(name, value) { this.attributes[name] = value; }, append(...items) { nodes.push(...items); } });
   const element = {

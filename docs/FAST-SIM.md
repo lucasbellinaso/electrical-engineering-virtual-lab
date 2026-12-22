@@ -233,7 +233,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `pv_generator` / `pv_generatorc` | e: `p`,`n`; in (só `pv_generatorc`): `G`, `T` | `pvModel` (`desoto`, padrão, ou `iec`), `Voc`, `Isc`, `Vmp`, `Imp`, `alpha`, `beta` (%/°C), `cells`, `Ns`, `Np`, `Rd` (só `iec`); `pv_generator` também `G` (W/m²) e `T` (°C); família «G e T nos parâmetros / Entradas G e T», categoria Geradores e máquinas |
 | `cpl_dc` | e: `p`,`n`; in (só com `extP`): `P` | `pdir` (`load`, padrão, ou `gen`), `extP`, `P` (W, ≥ 0), `Imax`, `Vmax`, `Vmin`, `vneg` (`block` ou `cc`), `startup` (`cc` ou `soft`); categoria «Cargas e Geradores» |
 | `cpl_ac1` | e: `a`,`an`; in: `theta` (sempre), `amp` (`ampsrc = ext`), `f` (`extF`, só com `ampsrc = internal`) e `P`, `Q`, `FP` conforme as caixas «Controle externo» e `pqmode` | `pqmode`, `pdir`, `qdir`, `extP`, `extQ`, `extFP`, `P`, `Q`, `FP`, `Imax` (pico), `Slim` (vazio = sem limite), `Vmin`, `priority`, `ampsrc` (`internal`, `ext`, `nominal`), `Vnom`, `extF`, `f`; categoria «Cargas e Geradores» |
-| `cpl_ac3` | e: `a`,`b`,`c`; in: `theta` (sempre) e `P`, `Q`, `FP` conforme as caixas «Controle externo» e `pqmode` | `pqmode` (`pq`, `pf`, `ponly`, `qonly`), `pdir`, `qdir`, `extP`, `extQ`, `extFP`, `P`, `Q`, `FP`, `Imax` (pico por fase), `Slim` (vazio = sem limite), `Vmin`, `priority` (`auto`, `P`, `Q`, `FP`), `pqform` (`aligned`, `exact`), `f`; categoria «Cargas e Geradores» |
+| `cpl_ac3` | e: `a`,`b`,`c` (e `n` com `conn = Y`); in: `theta` (sempre) e, sem carga por fase, `P`, `Q`, `FP` conforme as caixas «Controle externo» e `pqmode` | `pqmode` (`pq`, `pf`, `ponly`, `qonly`), `pdir`, `qdir`, `extP`, `extQ`, `extFP`, `P`, `Q`, `FP`, `Imax` (pico por fase), `Slim` (vazio = sem limite), `Vmin`, `priority` (`auto`, `P`, `Q`, `FP`), `pqform` (`aligned`, `exact`), `f`, `conn` (`delta`, `Y`), `perphase` com `Pa`..`Qc` (em `delta`, cargas ab, bc e ca), ZIP (`loadModel`, `V0`, `zp`, `ip`, `zq`, `iq`); categoria «Cargas e Geradores» |
 | `pmsm` | e: `a`,`b`,`c`; m: `shaft`; out: `theta` (opcional) | `Rs`, `Ls`, `lambda` (Wb), `p`, `theta0` (°), `J`, `B`, `w0`; opcionais (padrão 0): `Ld`, `Lq` (H; 0 = `Ls`, saliência quando diferem), `Rc` (Ω, perdas no ferro; sinal `<id>.Pfe`) |
 | `induction_motor` | e: `a`,`b`,`c`; m: `shaft` | `Rs`, `Rr`, `Ls` (dispersão), `Lr` (dispersão), `Lm`, `p` (pares de polos), `J`, `B`; opcional `Rc` (Ω, perdas no ferro, 0 = nenhuma; sinal `<id>.Pfe`; aceito pelo simulador e pelo netlist/texto, ainda fora do inspetor do editor) |
 | `mech_ground` | m: `p` | — |
@@ -1270,6 +1270,29 @@ A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`
 
 Módulos: `assets/js/remote-file.js` (link e download, comum às bibliotecas `.evlib`), `assets/js/ui/open-link-dialog.js` e `assets/js/ui/share-link-dialog.js`. Testes:
 `tests/remote-file.test.mjs` e `scripts/check-fastsim-link-browser.mjs`, com respostas simuladas.
+
+## Modo protegido
+
+Um modelo aberto por link, um exemplo do FastSim ou um projeto que o dono travou não muda por engano. O arquivo `.evlm` continua sendo um arquivo comum, que qualquer
+pessoa pode editar fora daqui: a proteção não é segredo nem controle de licença.
+
+| No modelo protegido | |
+|---|---|
+| Simular, navegar, abrir submodelos, ler scripts e texto, copiar, exportar | sim |
+| Pôr e tirar as próprias sondas | sim; as do autor ficam. Só tensão, velocidade, temperatura e sinais: corrente, torque e fluxo de calor pedem um sensor em série, que muda o circuito resolvido |
+| Mudar um parâmetro com `open=true`, dentro de `min` e `max` | sim |
+| Mudar tempo, passo e método | só com `open=true` em `transient(...)` |
+| Circuito, desenho, outros parâmetros, scripts, texto, submodelos, desfazer | não; a página diz o motivo |
+
+- **Criar cópia** abre outra aba, livre, com os valores e as sondas de quem lê. A cópia de um link leva no texto a origem e o `sha256`. O original segue protegido na aba dele.
+- **Restaurar** volta ao modelo como foi aberto.
+- **Travar modelo** (menu ⋯) protege o projeto aberto, até **Destravar modelo**. Isso vale na aba e não vai para o arquivo.
+- **O que o leitor pode mudar** (aba Modelo) marca os parâmetros e os ajustes da simulação, e grava `open=true` no texto.
+- Salvar grava em arquivo do computador de quem lê, e nunca na origem.
+
+Implementação: `experiments/fast-sim/protection.js`; `setGuard` em `assets/js/editor/commands.js` recusa todo comando do diagrama, de qualquer origem; o que não passa por comandos (tabelas,
+scripts, texto, submodelos, ajustes) confere o cadeado na página. O EEVL Spice não usa a guarda. Testes: `tests/fastsim-protected.test.mjs` e `scripts/check-fastsim-protected-browser.mjs`, que
+compara o modelo antes e depois de cada tentativa.
 
 ## Execuções salvas e aba Compare
 

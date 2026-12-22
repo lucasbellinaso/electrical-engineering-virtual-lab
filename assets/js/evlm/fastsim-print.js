@@ -16,6 +16,7 @@ import { portSpecs, toNetlist, STRING_PARAMS } from '../fastsim/model.js';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue } from '../fastsim/submodel.js';
+import { isVisualBlock } from '../fastsim/visual-blocks.js?v=1.1.183';
 import { DRAWING_NOTE_TYPE, canvasDrawingDescriptor, canvasNoteDescriptor, isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { SEP_REGION_TYPE } from '../editor/regions.js?v=1.1.183';
 import { SEP_REGION_PARAMS, regionParamDefaults } from '../editor/region-component.js?v=1.1.183';
@@ -142,6 +143,11 @@ export function instanceLine(c, id, subs, fences) {
 /** The value of a junction's or a net label's line of the `wires` section, from the editor (a junction, or a label component). */
 export const junctionValue = (j) => `junction(x=${num(j.position.x)}, y=${num(j.position.y)})`;
 export const labelValue = (c) => `net_label(${quote(c.params?.name ?? '')}, ${place({ x: c.position.x, y: c.position.y, rotation: c.rotation, mirror: c.mirror })})`;
+/** The value of the line of an Agrupar, a Separar or a busbar in the `wires` section: the parameters that are not the default, and the place. */
+export function blockValue(c) {
+  const dflt = defaultsOf(c.type), args = Object.entries(c.params ?? {}).filter(([k, v]) => k in dflt && !sameValue(dflt[k], v)).map(([k, v]) => `${k}=${paramText(c.type, k, v)}`);
+  return `${c.type}(${[...args, place({ x: c.position.x, y: c.position.y, rotation: c.rotation, mirror: c.mirror })].join(', ')})`;
+}
 /** A Região SEP: `id = sep_region(...)`; membros pelo nome que cada componente tem no texto (`nameOf`), parâmetros iguais aos padrão omitidos. */
 function regionLine(c, id, nameOf) {
   const args = [], defaults = regionParamDefaults(c.params?.mode);   // omitido = o padrão do modo da região
@@ -235,6 +241,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       if (isObj(p) && Array.isArray(p.choices) && p.choices.length) extra.push(`choices=[${p.choices.map(quote).join(', ')}]`);
       if (isObj(p) && typeof p.group === 'string' && p.group) extra.push(`group=${quote(p.group)}`);
       if (isObj(p) && typeof p.when === 'string' && p.when) extra.push(`when=${p.when}`);
+      if (isObj(p) && p.open === true) extra.push('open=true');
       L.push(`${I(2)}${k} = param(${[literalText(v), ...extra].join(', ')})`);
     }
     L.push(`${I(1)}end`);
@@ -284,6 +291,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       return `[${num(e.point.x)} ${num(e.point.y)}]`;
     };
     for (const l of wiring?.labels ?? []) W.push(`${identOf(l.id, drawn)} = net_label(${quote(l.name ?? '')}, ${place(l)})`);
+    for (const b of wiring?.blocks ?? []) { const n = identOf(b.id, drawn); ids.set(b.id, n); W.push(`${n} = ${blockValue({ ...b, position: b })}`); }
     for (const j of wiring?.junctions ?? []) W.push(`${identOf(j.id, drawn)} = junction(x=${num(j.x)}, y=${num(j.y)})`);
     for (const w of wiring?.wires ?? []) W.push(`${identOf(w.id, drawn)} = wire(${end(w.from)}, ${end(w.to)}${w.via?.length ? `, via=[${w.via.map((p) => `${num(p.x)} ${num(p.y)}`).join('; ')}]` : ''})`);
     if (W.length) { L.push(`${I(1)}wires`); L.push(...W.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
@@ -298,6 +306,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
       return `[${num(e.point.x)} ${num(e.point.y)}]`;
     };
     for (const c of d.components ?? []) if (LABEL_TYPES.includes(c.type)) W.push(`${identOf(c.id, drawn)} = ${labelValue(c)}`);
+    for (const c of d.components ?? []) if (isVisualBlock(c)) { const n = identOf(c.id, drawn); ids.set(c.id, n); W.push(`${n} = ${blockValue(c)}`); }
     for (const j of d.junctions ?? []) W.push(`${identOf(j.id, drawn)} = ${junctionValue(j)}`);
     for (const w of d.wires ?? []) W.push(`${identOf(w.id, drawn)} = wire(${end(w.from)}, ${end(w.to)}${w.vertices?.length ? `, via=[${w.vertices.map((p) => `${num(p.x)} ${num(p.y)}`).join('; ')}]` : ''})`);
     if (W.length) { L.push(`${I(1)}wires`); L.push(...W.map((x) => I(2) + x)); L.push(`${I(1)}end`); }

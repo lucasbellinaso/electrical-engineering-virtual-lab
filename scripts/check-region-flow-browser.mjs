@@ -1,0 +1,99 @@
+// Real-browser check of the power flow of a drawn SEP region (docs/SEP-FLOW-CANVAS.md, stage D): Operating point solves the region, the results are annotations of the
+// diagram and tables of the panel, display changes do not solve again, and an edit hides them until the next solution.
+// Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-region-flow-browser.mjs [--shots=<dir>]
+import assert from 'node:assert/strict';
+import {portsOf} from '../assets/js/editor/document.js';
+import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
+import {launchPage} from './lib/browser-page.mjs';
+
+const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
+const page = await launchPage({shots});
+const {ev, wait, size, shot, runtimeErrors, sleep} = page, T = 'window.__fastSimTest';
+// EQ1 (69 kV) – BB1 – Δ–Y transformer – BB2 – line – BB3 with a constant power load and a capacitor bank, drawn as a one-line diagram
+const reg = createFastSimRegistry(), str = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
+const comp = (id, type, x, y, params = {}, o = {}) => ({id, type, domainId: reg.getType(type).domainId, position: {x, y}, rotation: 0, mirror: false, ...o,
+  params: {...Object.fromEntries(Object.entries(reg.getType(type).params).map(([k, p]) => [k, p.default])), ...params}});
+const pinOf = reg.getType('ground').ports[0].offset, ground = (id, x, y) => comp(id, 'ground', x - pinOf.x, y - pinOf.y);
+const uni = (o) => ({...str(o), view: 'uni'}), bar = {rotation: 90};
+const components = [comp('EQ1', 'equivalent_grid', 100, 190, uni({Vn: 69000, Scc: 1e9, xr: 10})), ground('G1', 130, 270), comp('BB1', 'busbar', 260, 200, {}, bar),
+  comp('T1', 'transformer3ph', 320, 170, uni({conn1: 'D', conn2: 'Y', n1: 69000, n2: 7967.434, r1: 3.6, ll1: 0.11, r2: 0.05, ll2: 1.5e-3, lm: 200})), ground('G2', 400, 270), comp('BB2', 'busbar', 540, 200, {}, bar),
+  comp('LN1', 'line', 620, 170, uni({lineModel: 'series', len: 5, R1: 0.12, L1: 1e-3, R0: 0.35, L0: 3e-3})), comp('BB3', 'busbar', 820, 200, {}, bar),
+  comp('CP1', 'cpl_ac3', 1010, 150, uni({P: 4e6, Q: 1.5e6, Imax: 1000}), {mirror: true}), comp('TH', 'ramp', 1080, 150, {slope: '376.991118'}),
+  comp('C1', 'capacitor3ph', 930, 330, uni({input: 'power', Qn: 1e6, Vn: 13800, fnom: 60}))];
+components.push(comp('SEP1', 'sep_region', 60, 90, {members: JSON.stringify(components.map((c) => c.id)), V_base: 69e3, anchor: 'EQ1.a', S_base: 10e6, width: 1160, height: 400}));
+const portsAt = (id) => portsOf(reg, components.find((c) => c.id === id));
+const wires = [['EQ1.S', 'BB1.T2'], ['BB1.T1', 'T1.H'], ['T1.X', 'BB2.T2'], ['BB2.T1', 'LN1.P'], ['LN1.Q', 'BB3.T2'], ['BB3.T1', 'CP1.S'], ['BB3.T3', 'C1.P'], ['TH.y', 'CP1.theta']].map((pair, k) => {
+  const [from, to] = pair.map((r) => ({componentId: r.split('.')[0], portId: r.split('.')[1]})), [a, b] = [from, to].map((e) => { const p = portsAt(e.componentId).find((q) => q.id === e.portId); assert.ok(p, JSON.stringify(e)); return p.position; });
+  return {id: `W${k + 1}`, from, to, vertices: a.x === b.x || a.y === b.y ? [] : [{x: a.x + 40, y: a.y}, {x: a.x + 40, y: b.y}]};
+});
+const MODEL = JSON.stringify({format: 'eevl-fastsim-model', version: 1, name: 'fluxo', simulation: {tStop: 0.05, dt: 2e-5},
+  diagram: {format: 'eevl-editor-document', version: 4, domain: 'fastsim', components, junctions: [], wires, meta: {}, counters: {component: {}, wire: 0, junction: 0}}});
+try {
+  await size(1700, 950);
+  await page.navigate('/experiments/fast-sim/index.html?clear=1&test=1');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'fastsim ready');
+  await ev(`localStorage.setItem('eevl-language','pt-BR');true`);
+  await page.navigate('/experiments/fast-sim/index.html?test=1');
+  await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'fastsim ready (pt-BR)');
+  assert.equal(await ev(`document.documentElement.dataset.error||''`), '', 'app boots');
+  const status = () => ev(`document.getElementById('run-status').textContent`);
+  const type = (t) => ev(`document.querySelector('.ce-sim-types [data-sim-type=${t}]').click();document.getElementById('sim-type').value`);
+  const run = async () => { await ev(`${T}.runSimulation();true`); await wait(() => ev(`!document.getElementById('run-sim').disabled`), 'run ended', 30000); await sleep(200); };
+  const labels = () => ev(`[...document.querySelectorAll('.fs-flow-label')].map(g=>[g.dataset.flow,[...g.children].map(t=>t.textContent).join(' ')])`);
+  const rows = (id) => ev(`[...document.querySelectorAll('#${'${id}'} tbody tr')].map(r=>[...r.children].map(c=>c.textContent))`.replace('${id}', id));
+  const state = () => ev(`document.querySelector('.fs-flow-state')?.dataset.state ?? ''`);
+
+  // without a region the operating point is not offered
+  await ev(`document.getElementById('sim-config').click();true`); await sleep(200);
+  assert.equal(await type('op'), 'tran', 'no region: the operating point cannot be chosen');
+  assert.match(await ev(`document.querySelector('.ce-sim-types [data-sim-type=op]').title`), /Regiões SEP/);
+
+  await ev(`${T}.openModelText(${JSON.stringify(MODEL)}, 'fluxo.json');true`); await sleep(800);
+  assert.equal(await type('op'), 'op');
+  assert.equal(await ev(`document.getElementById('sim-tStop').offsetParent === null`), true, 'the time options are hidden');
+  await ev(`document.getElementById('sim-close').click();true`);
+  await run();
+  assert.match(await status(), /Fluxo de potência concluído/);
+  await ev(`${T}.view.setActiveRegion('SEP1');true`); await sleep(200);
+  assert.equal(await state(), 'ok');
+  const buses = await rows('sep-flow-buses');
+  assert.deepEqual(buses.map((b) => b[0]).sort(), ['BB1', 'BB2', 'BB3'], JSON.stringify(buses));
+  assert.deepEqual(await labels(), [], 'show_flow is off: nothing on the diagram');
+  // showing, units and visibility only redraw
+  await ev(`document.getElementById('sep-flow-show_flow').click();true`); await sleep(300);
+  const shown = await labels();
+  assert.equal(shown.length, 3 + 7, JSON.stringify(shown));
+  assert.match(shown.find(([k]) => k === 'CP1.1')[1], /^[←→↑↓] 4 MW 1\.5 Mvar$/);
+  assert.match(shown.find(([, t]) => /kV/.test(t))[1], /^\d+(\.\d+)? kV ∠ −?\d+\.\d°$/);
+  await shot('flow-1');
+  await ev(`${T}.stack.setParam('SEP1','unit_voltage','pu');true`); await sleep(300);
+  assert.ok((await labels()).filter(([, t]) => /^[01]\.\d{3} pu ∠/.test(t)).length === 3); assert.equal(await state(), 'ok', 'a change of unit keeps the result');
+  await ev(`document.getElementById('sep-flow-show_flow_branches').click();true`); await sleep(300);
+  assert.equal((await labels()).length, 3, 'buses only');
+  await ev(`${T}.stack.moveComponents(['C1'],0,20);true`); await sleep(300);
+  assert.equal(await state(), 'ok', 'moving a symbol keeps the result');
+  // an electrical edit hides the values; undoing it brings them back
+  await ev(`${T}.stack.setParam('CP1','P','5e6');true`); await sleep(300);
+  assert.equal(await state(), 'stale'); assert.deepEqual(await labels(), []); assert.match(await ev(`document.querySelector('.fs-flow-stale')?.textContent ?? ''`), /desatualizado/);
+  await shot('flow-2-desatualizado');
+  await ev(`${T}.stack.undo();true`); await sleep(300);
+  assert.equal(await state(), 'ok'); assert.equal((await labels()).length, 3);
+  // a solution that does not exist is never shown as valid
+  await ev(`${T}.stack.setParam('CP1','P','500e6');true`); await run();
+  assert.equal(await state(), 'failed'); assert.deepEqual(await labels(), []); assert.match(await status(), /sem solução válida em SEP1/);
+  assert.match(await ev(`document.querySelector('#sep-flow .fs-bases-messages').textContent`), /Erro: .*não convergiu/);
+  await ev(`${T}.stack.undo();document.getElementById('sep-flow-show_flow_branches').click();true`); await run();
+  assert.equal(await state(), 'ok');
+  await ev(`document.documentElement.dataset.theme='dark';true`); await sleep(200); await shot('flow-3-escuro');
+  // ABC with an unbalanced load, then the same result per sequence: the numbers come from tests/sep-flow-canvas-abc.test.mjs, here only the interface is checked
+  await ev(`document.documentElement.dataset.theme='light';for (const [k,v] of [['unit_voltage','kV'],['representation','abc']]) ${T}.stack.setParam('SEP1',k,v);for (const [k,v] of [['perphase',true],['Pa','2e6'],['Pb','1e6'],['Pc','1e6'],['Qa','8e5'],['Qb','3e5'],['Qc','4e5']]) ${T}.stack.setParam('CP1',k,v);true`);
+  assert.equal(await state(), 'stale'); await run();
+  assert.equal(await state(), 'ok', await ev(`document.getElementById('sep-flow').textContent`));
+  const phase = await rows('sep-flow-buses'); assert.equal(phase.length, 9); assert.deepEqual(phase.map((r) => r.at(-4)).slice(0, 3), ['a', 'b', 'c']);
+  assert.equal((await rows('sep-flow-unbalance')).length, 3); assert.equal((await rows('sep-flow-terminals')).length, 21);
+  assert.match((await labels()).find(([k]) => k === 'EQ1.a')?.[1] ?? '', /^a: .* b: .* c: /); await shot('flow-4-abc');
+  await ev(`${T}.stack.setParam('SEP1','representation','012');true`); await run();
+  assert.deepEqual((await rows('sep-flow-buses')).map((r) => r.at(-4)).slice(0, 3), ['0', '1', '2']); await shot('flow-5-012');
+  assert.deepEqual(runtimeErrors, []);
+  console.log('Region power flow in the browser: ok');
+} finally { await page.close(); }

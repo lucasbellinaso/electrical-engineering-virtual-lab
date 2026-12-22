@@ -41,6 +41,14 @@ const textOf = (text) => {
 };
 
 /* ---------------------------------------------------------------- catalog ---------------------------------------------------------------- */
+/** How to write a component in the unifilar profile, from its own grouped ports (`conductors`) and scalar neutral ports (`neutral`). */
+function unifilarNote(ports) {
+  const groups = ports.filter((p) => p.conductors), neutrals = ports.filter((p) => p.neutral), g = groups[0], ids = (l) => l.map((p) => p.id).join(', ');
+  const stands = g ? `, e.g. ${g.id}=bus stands for ${[...g.conductors].map((x) => `${x}=bus.${x}`).join(', ')}` : '';
+  return `Write view=uni. Grouped port${groups.length > 1 ? 's' : ''} ${ids(groups)}: each takes ONE net that carries every conductor${stands}. `
+    + (neutrals.length ? `Port${neutrals.length > 1 ? 's' : ''} ${ids(neutrals)} ${neutrals.length > 1 ? 'are ordinary scalar nets' : 'is an ordinary scalar net'} (for example gnd). ` : '')
+    + 'A pin of another component on one conductor of a grouped net is written net.CONDUCTOR (bus.A); `bus` is only an example name.';
+}
 /** One component as an AI writes it: its pins (kind, vector), its arguments (kind, default, choices, unit) and a line to start from. */
 function entryOf(type, c, lang) {
   const ports = (c.ports ?? []).map((p) => ({ id: p.id, kind: p.kind, ...(p.vector ? { vector: true } : {}) }));
@@ -50,7 +58,9 @@ function entryOf(type, c, lang) {
   }]));
   const args = [...ports.map((p) => `${p.id}=${p.kind === 'out' || p.kind === 'in' ? 's' : 'n'}${p.id}`),
     ...Object.entries(params).filter(([, p]) => p.default !== undefined && p.kind === 'number').slice(0, 3).map(([k, p]) => `${k}=${p.default}`)];
-  return { type, name: labelOf(c, lang, type), category: c.category, ...(c.portsFrom?.length ? { portsFrom: c.portsFrom } : {}), ports, params,
+  // unifilar profile (view=uni): grouped ports; `S=bus` carries every conductor of `bus` and the pins of the other components on one conductor are `bus.A`
+  const unifilar = c.unifilar ? { ports: c.unifilar.ports.map((p) => ({ id: p.id, kind: p.kind, ...(p.conductors ? { conductors: p.conductors } : {}), ...(p.neutral ? { neutral: true } : {}) })), note: unifilarNote(c.unifilar.ports) } : null;
+  return { type, name: labelOf(c, lang, type), category: c.category, ...(c.portsFrom?.length ? { portsFrom: c.portsFrom } : {}), ports, ...(unifilar ? { unifilar } : {}), params,
     example: `${c.prefix ?? 'X'}1 = ${type}(${args.join(', ')})` };
 }
 export function evlmCatalog(input = {}) {

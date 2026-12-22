@@ -48,7 +48,8 @@ try {
 
   await ev(`(()=>{const v=${T}.view.getViewBox();${T}.view.setViewBox({x:v.x-20,y:v.y-20,w:v.w*1.8,h:v.h*1.8});return true})()`);
   await sleep(150); r = await comp('SEP1');
-  // 3. a component placed inside becomes a member; one placed outside does not
+  // 3. a component placed inside becomes a member; one placed outside does not (Desenho multifilar: o resistor nasce como resistor; no unifilar nasce o banco trifásico)
+  await ev(`${T}.stack.setParam('SEP1','drawing','conv');true`);
   assert.ok(await palette('resistor'));
   await click(r.x + 200, r.y + 200);
   const inside = (await ids('resistor'))[0];

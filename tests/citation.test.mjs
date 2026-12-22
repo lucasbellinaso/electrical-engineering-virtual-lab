@@ -75,3 +75,10 @@ test('trabalhos dos componentes: DOI lido da citação, sem repetir, BibTeX como
   assert.match(w[0].bibtex, /^@misc\{eevlcomponent1,\n  note = \{SILVA, J\. PLL \\& filtro.*\},\n  doi = \{10\.1234\/EX\.\(1\)\.2\}/);
   assert.doesNotMatch(w[1].bibtex, /doi/);
 });
+
+test('README: o pedido de citação traz o DOI e o endereço da plataforma', async () => {
+  const text = await readFile(new URL('../README.md', import.meta.url), 'utf8'), section = text.split('## Como citar')[1].split('\n### ')[0];
+  assert.match(section, /pedido, e não uma condição da licença MIT/);
+  assert.ok(section.includes(`DOI: ${citation.platform.doi}. Disponível em: ${citation.platform.siteUrl}. Acesso em:`));
+  assert.ok(section.includes(`doi    = {${citation.platform.doi}}`));
+});

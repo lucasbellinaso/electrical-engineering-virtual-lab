@@ -21,7 +21,9 @@ import { STRING_PARAMS, createFastSimRegistry, subKeyOf, subTypeName, renameSubm
 import { sameTopology } from '../fastsim/text-model.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
-import { instanceLine, drawingLine, junctionValue, labelValue, literalText, quote, textMap, exprText, modelLines, SIDE_WORD } from './fastsim-print.js';
+import { isVisualBlock, groupNetsOf } from '../fastsim/visual-blocks.js?v=1.1.183';
+import { groupsOf, hiddenPhysicalPins } from '../editor/port-profile.js?v=1.1.183';
+import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, literalText, quote, textMap, exprText, modelLines, SIDE_WORD } from './fastsim-print.js';
 
 /** Parameters the view derives from the text (pin lists, code, function name): changed only in the text. */
 const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'parNames', 'fn', 'cSource', 'cWasm', 'cStamp']);
@@ -35,6 +37,7 @@ const MESSAGES = {
     auto: '{id}: este símbolo é desenhado pelo posicionamento automático e a posição dele não fica no texto.',
     junction: 'Um fio que o texto não guarda mudou; edite os fios no texto.',
     merge: 'A ligação em {what} junta {a} e {b}, redes que o texto usa pelo nome (terra, porta ou ponta de prova); para juntá-las, edite o texto (aba Texto).',
+    buses: 'Dois barramentos do diagrama dividem um condutor (Separar ligado a Separar), e o texto não tem nome para essa rede; ligue os barramentos por um feixe ou use os pinos convencionais.',
     arrayWire: '{id}: as ligações de uma instância de array vêm da linha do for; edite-as no texto.',
     name: '{id}: o nome de um componente novo tem de ser um nome livre do .evlm (letras, números e _).',
     level: 'O submodelo {key} não está no texto: as mudanças dentro dele não podem ser escritas.',
@@ -50,6 +53,7 @@ const MESSAGES = {
     auto: '{id}: this symbol is drawn by the automatic layout and its position is not kept in the text.',
     junction: 'A wire the text does not keep changed; edit the wires in the text.',
     merge: 'The connection at {what} joins {a} and {b}, nets the text uses by name (ground, port or probe); to join them, edit the text (Text tab).',
+    buses: 'Two buses of the diagram share one conductor (Split wired to Split), and the text has no name for that net; join the buses with a bundle or use the conventional pins.',
     arrayWire: '{id}: the connections of an array instance come from the line of the for; edit them in the text.',
     name: '{id}: the name of a new component must be a free .evlm name (letters, digits and _).',
     level: 'Submodel {key} is not in the text: changes inside it cannot be written.',
@@ -65,6 +69,7 @@ const MESSAGES = {
     auto: '{id}: este símbolo lo dibuja el posicionamiento automático y su posición no queda en el texto.',
     junction: 'Cambió un cable que el texto no guarda; edite los cables en el texto.',
     merge: 'La conexión en {what} une {a} y {b}, redes que el texto usa por nombre (tierra, puerto o sonda); para unirlas, edite el texto (pestaña Texto).',
+    buses: 'Dos barras del diagrama comparten un conductor (Separar conectado a Separar), y el texto no tiene nombre para esa red; una las barras con un haz o use los pines convencionales.',
     arrayWire: '{id}: las conexiones de una instancia de array vienen de la línea del for; edítelas en el texto.',
     name: '{id}: el nombre de un componente nuevo debe ser un nombre libre del .evlm (letras, números y _).',
     level: 'El submodelo {key} no está en el texto: los cambios dentro de él no se pueden escribir.',
@@ -100,11 +105,16 @@ function endOf(e, ids, renamed = new Map()) {
 const wireKey = (w) => JSON.stringify([w.from, w.to, (w.vertices ?? []).map((p) => [p.x, p.y])]);
 
 const GROUND = new Set(['ground', 'mech_ground', 'thermal_ground']);
-/** Pin -> net of the editor's netlist of one level: `${id}.${pin}` -> net, with the nets of each component. */
+/** Ports of the unifilar profile of a component (empty in the conventional one): when they change, its line is written again with the new pins. */
+const profilePins = (c) => JSON.stringify(groupsOf(c.type, c.params).map((s) => [s.group, s.neutral?.id ?? null]));
+/**
+ * Pin -> net of the editor's netlist of one level: `${id}.${pin}` -> net, with the nets of each component. Group ports are kept as pins (`S`), and
+ * `groupNets` tells which scalar nets are a conductor of one of their nets (`bus.A` in the text).
+ */
 function pinNets(level) {
-  const nl = toNetlist({ ...level.model, diagram: level.diagram, netlist: undefined }, level.reg), at = new Map(), comps = new Map();
+  const nl = toNetlist({ ...level.model, diagram: level.diagram, netlist: undefined }, level.reg, { keepGroups: true }), at = new Map(), comps = new Map();
   for (const c of nl.components) { comps.set(c.id, c); for (const [p, n] of Object.entries(c.ports ?? {})) at.set(`${c.id}.${p}`, String(n)); }
-  return { at, comps };
+  return { at, comps, groupNets: nl.groupNets ?? new Map(), ambiguous: nl.ambiguous === true };
 }
 
 /** Steps that write the editor's changes of one level into the text, and the reasons for what cannot be written. */
@@ -115,7 +125,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
   const named = (id) => sources[was(id)] !== undefined;
   const textName = (id) => ids[was(id)] ?? was(id);
   const stored = Object.keys(sources).some((k) => k.startsWith('wire:'));   // the text holds the drawing of its wires
-  const isLabel = (c) => LABEL_TYPES.includes(c.type);
+  const isLabel = (c) => LABEL_TYPES.includes(c.type) || isVisualBlock(c);   // drawn by a line of the wires section: a net label, an Agrupar, a Separar, a busbar
   const bc = new Map((base.diagram?.components ?? []).map((c) => [c.id, c])), ec = new Map((ed.diagram?.components ?? []).map((c) => [c.id, c]));
   const isAuto = (c) => !named(c.id) && !isDrawingType(c.type);   // a symbol the automatic layout draws (ground, net label)
   const added = [], removed = [], retyped = [];
@@ -137,7 +147,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     const moved = !same(pos(b), pos(c));
     if (moved) steps.push(['move', { id, model: key, ...pos(c) }]);
     // another type (the editor keeps the parameters both types have and maps the pins): the line is written again, with its nets
-    if (b.type !== c.type) { if (sources[id]?.index) refused.push(say(lang, 'type', { id })); else retyped.push(c); continue; }
+    if (b.type !== c.type || profilePins(b) !== profilePins(c)) { if (sources[id]?.index) refused.push(say(lang, 'type', { id })); else retyped.push(c); continue; }
     const changed = Object.keys({ ...b.params, ...c.params }).filter((k) => !same(b.params?.[k], c.params?.[k]));
     const desc = FASTSIM_MODEL_TYPES[c.type] ?? null, irc = irModel?.components.find((x) => x.name === textName(id));
     for (const k of changed) {
@@ -166,7 +176,13 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     topoChanged = added.length || removed.length || retyped.length || !sameTopology(toNetlist({ ...base.model, diagram: base.diagram, netlist: undefined }, base.reg), edNl);
     if (topoChanged) E = pinNets(ed);
   } catch (e) { refused.push(String(e?.message ?? e)); return; }
+  if (topoChanged && E.ambiguous) { refused.push(say(lang, 'buses')); return; }
   if (topoChanged) {
+    // the scalar net of a conductor is named after its bus (`bus.A`), never by its pins: on the editor's side, the nets of `groupNets`; on the
+    // text's, the names below. `held`: such a net where the text has another name for it that it uses elsewhere (a ground, a port, a probe).
+    const buses = groupNetsOf([...bc.values()].map((c) => ({ type: c.type, params: c.params, ports: Object.fromEntries(Object.entries(irModel?.components.find((x) => x.name === textName(c.id))?.pins ?? {}).map(([p, x]) => [p, x.net])) })));
+    const isConductor = (t) => { const dot = String(t).lastIndexOf('.'); return dot > 0 && buses.has(t.slice(0, dot)) && buses.get(t.slice(0, dot)).includes(t.slice(dot + 1)); };
+    const held = [];
     const grounded = new Set(), textNet = new Map(), used = new Set(Object.keys(irModel?.nets ?? {})), fixed = new Map(), joins = [];
     // nets the text names elsewhere than in pins: the ground, a port's net, a probe's net. Two of them cannot become one net here.
     fixed.set('gnd', 'gnd');
@@ -175,6 +191,8 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     const parent = new Map(), find = (x) => { while (parent.has(x)) x = parent.get(x); return x; };
     const anchors = new Map();   // text net -> the editor nets that hold its port or a ground
     const claim = (enet, tnet, what, anchor = false) => {
+      if (E.groupNets.has(enet)) { if (fixed.has(tnet)) held.push([enet, tnet, what]); return; }
+      if (isConductor(tnet) && !fixed.has(tnet)) return;   // it left the bus: a new net
       if (anchor) anchors.set(tnet, new Set([...(anchors.get(tnet) ?? []), enet]));
       if (!textNet.has(enet)) { textNet.set(enet, tnet); return; }
       const a = find(textNet.get(enet)), b = find(tnet);
@@ -230,12 +248,21 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
         : anchored.length ? enets.filter((e) => !anchored.includes(e)) : [...enets].sort((a, b) => size(b) - size(a)).slice(1);
       for (const e of others) textNet.set(e, fresh());
     }
+    // the conductors take the name of their bus
+    for (const [enet, { net, cond }] of E.groupNets) {
+      if (!textNet.has(net)) textNet.set(net, fresh());
+      textNet.set(enet, `${textNet.get(net)}.${cond}`);
+    }
+    for (const [enet, tnet, what] of held) if (textNet.get(enet) !== tnet) refused.push(say(lang, 'merge', { a: tnet, b: textNet.get(enet), what }));
+    if (refused.length) return;
     // every pin of the text whose net is not the one it now has gets it
     for (const c of E.comps.values()) {
       if (!named(c.id) || retypedIds.has(c.id) || c.type === 'port' || c.id.startsWith('PORT_') || GROUND.has(c.type)) continue;
       const irc = irModel?.components.find((x) => x.name === textName(c.id));
       for (const [pin, x] of Object.entries(irc?.pins ?? {})) {
-        const t = textNet.get(E.at.get(`${c.id}.${pin}`));
+        const n = E.at.get(`${c.id}.${pin}`);
+        if (isConductor(x.net) && !fixed.has(x.net) && !textNet.has(n)) textNet.set(n, fresh());
+        const t = textNet.get(n);
         if (t === undefined || t === x.net) continue;
         if (sources[was(c.id)]?.index) { refused.push(say(lang, 'arrayWire', { id: c.id })); break; }
         steps.push(['setPin', { id: c.id, model: key, pin, net: t }]);
@@ -248,7 +275,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     const portsOf = (c) => {
       const ports = {}, wired = E.comps.get(c.id)?.ports ?? {};
       let pins = Object.keys(wired);
-      try { pins = [...new Set([...portSpecs(c.type, c.params ?? {}).map((x) => x.id), ...pins])]; } catch { /* a submodel: the pins it has */ }
+      try { const hidden = new Set(hiddenPhysicalPins(c.type, c.params)), group = groupsOf(c.type, c.params).flatMap((s) => [s.group, ...(s.neutral ? [s.neutral.id] : [])]); pins = [...new Set([...group, ...portSpecs(c.type, c.params ?? {}).map((x) => x.id).filter((p) => !hidden.has(p)), ...pins])]; } catch { /* a submodel: the pins it has */ }
       for (const pin of pins) {
         const n = wired[pin] === undefined ? `~${c.id}.${pin}` : String(wired[pin]);
         if (!textNet.has(n)) textNet.set(n, fresh());
@@ -292,7 +319,7 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
   for (const [id, j] of ej) if (!bj.has(id) || !same(bj.get(id).position, j.position)) put(id, junctionValue(j));
   for (const id of bj.keys()) if (!ej.has(id)) drop(id);
   const bl = [...bc.values()].filter(isLabel), el = [...ec.values()].filter(isLabel), elIds = new Set(el.map((c) => c.id));
-  for (const c of el) { const b = bc.get(c.id); if (!b || !same(pos(b), pos(c)) || (b.params?.name ?? '') !== (c.params?.name ?? '')) put(c.id, labelValue(c)); }
+  for (const c of el) { const b = bc.get(c.id); if (!b || !same(pos(b), pos(c)) || b.type !== c.type || (isVisualBlock(c) ? !same(b.params, c.params) : (b.params?.name ?? '') !== (c.params?.name ?? ''))) put(c.id, isVisualBlock(c) ? blockValue(c) : labelValue(c)); }
   for (const b of bl) if (!ec.has(b.id)) drop(b.id);
   if (refused.length) return;
   const bw = new Map((base.diagram.wires ?? []).map((w) => [w.id, w])), ew = new Map((ed.diagram.wires ?? []).map((w) => [w.id, w]));
@@ -337,7 +364,7 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     for (const k of Object.keys(bmap ?? {})) if (!(k in (emap ?? {}))) steps.push(['removeStatement', { model: key, section, name: k }]);
   };
   named('parameters', base.parameters, ed.parameters,
-    (k, p) => `${k} = param(${[literalText(valueOf(p)), ...(p?.unit ? [`unit=${quote(p.unit)}`] : []), ...(p?.description ? [`label=${quote(oneLine(p.description))}`] : [])].join(', ')})`,
+    (k, p) => `${k} = param(${[literalText(valueOf(p)), ...(p?.unit ? [`unit=${quote(p.unit)}`] : []), ...(p?.description ? [`label=${quote(oneLine(p.description))}`] : []), ...(p?.open === true ? ['open=true'] : [])].join(', ')})`,
     (b, p, k) => {
       const args = {}, drop = [];
       if (JSON.stringify(valueOf(b)) !== JSON.stringify(valueOf(p))) {
@@ -348,6 +375,7 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
       }
       if ((b?.unit ?? '') !== (p?.unit ?? '')) { if (p?.unit) args.unit = quote(p.unit); else drop.push('unit'); }
       if ((b?.description ?? '') !== (p?.description ?? '')) { if (p?.description) args.label = quote(oneLine(p.description)); else drop.push('label'); }
+      if ((b?.open === true) !== (p?.open === true)) { if (p.open) args.open = 'true'; else drop.push('open'); }   // released to the reader of a protected model
       return Object.keys(args).length || drop.length ? { args, drop } : null;
     });
   named('constants', base.constants, ed.constants, (k, v) => `${k} = const(${literalText(valueOf(v))})`,

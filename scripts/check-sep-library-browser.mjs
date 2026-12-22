@@ -61,8 +61,8 @@ try {
   await wait(() => ev(`!document.querySelector('#run-sim').disabled && !!window.__fastSimLastResult`), 'alimentador unifilar simulado');
   const pins = () => ev(`${button('line')}.querySelectorAll('[data-pin]').length`);
   assert.equal(await pins(), 3, 'miniatura unifilar da linha: P, Q e G');
-  await ev(`${T}.stack.setParam('SEP1','representation','abc');true`); await sleep(100);
-  assert.equal(await pins(), 7, 'representação ABC: a miniatura passa a ter um pino por fase');
+  await ev(`${T}.stack.setParam('SEP1','representation','abc');${T}.stack.setParam('SEP1','drawing','conv');true`); await sleep(100);
+  assert.equal(await pins(), 7, 'Desenho multifilar (ABC): a miniatura passa a ter um pino por fase');
   if (shots) { await ev(`document.querySelector('.fs-cat[data-cat="sep"]').scrollIntoView();true`); await shot('sep-library-palette-abc'); }
   assert.deepEqual(runtimeErrors, [], 'sem erros de execução');
   console.log('SEP library browser check: ok');

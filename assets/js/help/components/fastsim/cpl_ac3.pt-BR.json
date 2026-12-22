@@ -174,40 +174,41 @@
         "example": "0"
       },
       "conn": {
-        "text": "Ligação da carga trifásica: `delta` (três fontes de corrente em triângulo, sem neutro, o padrão) ou `Y` (três cargas monofásicas entre cada fase e o pino `n`, neutro; sem controles externos de P, Q e FP).",
+        "text": "Ligação da carga trifásica: `delta` (triângulo, sem neutro, o padrão) ou `Y` (três cargas monofásicas entre cada fase e o pino `n`, neutro; sem controles externos de P, Q e FP).",
         "example": "Y"
       },
       "perphase": {
-        "text": "Em `Y`: dá a cada fase o seu $P$ e o seu $Q$ (cargas desequilibradas). Desligado, $P$ e $Q$ totais dividem-se por 3.",
+        "text": "Dá a cada uma das três cargas o seu $P$ e o seu $Q$ (cargas desequilibradas), sem controles externos de P, Q e FP. Em `Y` as cargas ficam entre cada fase e o neutro; em `delta`, entre as fases ab, bc e ca. Desligado, valem $P$ e $Q$ totais: em `Y` dividem-se por 3; em `delta` vale o modelo trifásico equilibrado.",
         "example": "false"
       },
       "Pa": {
-        "text": "Potência ativa da fase a (W, magnitude), com `Y` e por fase.",
+        "text": "Potência ativa da carga da fase a (em `Y`) ou entre as fases ab (em `delta`), em W, magnitude; com `perphase`.",
         "example": "1000"
       },
       "Qa": {
-        "text": "Potência reativa da fase a (var, magnitude; o sentido vem de `qdir`), com `Y` e por fase.",
+        "text": "Potência reativa da carga da fase a (em `Y`) ou entre as fases ab (em `delta`), em var, magnitude (o sentido vem de `qdir`); com `perphase`.",
         "example": "300"
       },
       "Pb": {
-        "text": "Potência ativa da fase b (W, magnitude), com `Y` e por fase.",
+        "text": "Potência ativa da carga da fase b (em `Y`) ou entre as fases bc (em `delta`), em W, magnitude; com `perphase`.",
         "example": "1000"
       },
       "Qb": {
-        "text": "Potência reativa da fase b (var, magnitude; o sentido vem de `qdir`), com `Y` e por fase.",
+        "text": "Potência reativa da carga da fase b (em `Y`) ou entre as fases bc (em `delta`), em var, magnitude (o sentido vem de `qdir`); com `perphase`.",
         "example": "300"
       },
       "Pc": {
-        "text": "Potência ativa da fase c (W, magnitude), com `Y` e por fase.",
+        "text": "Potência ativa da carga da fase c (em `Y`) ou entre as fases ca (em `delta`), em W, magnitude; com `perphase`.",
         "example": "1000"
       },
       "Qc": {
-        "text": "Potência reativa da fase c (var, magnitude; o sentido vem de `qdir`), com `Y` e por fase.",
+        "text": "Potência reativa da carga da fase c (em `Y`) ou entre as fases ca (em `delta`), em var, magnitude (o sentido vem de `qdir`); com `perphase`.",
         "example": "300"
       }
     },
     "notes": [
       "Implementação: dois voltímetros de linha (vab, vbc), um bloco que calcula as correntes de referência com as funções de Clarke/Park compartilhadas (`transforms.js`, as mesmas dos blocos `abc2dq`/`dq2abc`) e três fontes de corrente controladas em triângulo. Por isso a corrente **responde um passo depois** da tensão, como toda fonte controlada: o erro de fase é $\\omega\\,dt$ (≈ 0,2° com dt = 10 µs a 60 Hz), que aparece como erro de $Q$ de cerca de $P\\,\\omega\\,dt$.",
+      "**Triângulo por fase** (`delta` com `perphase`): três cargas monofásicas entre as fases ab, bc e ca, cada uma com o seu $P$ e $Q$. `V0`, `Vmin` e `Imax` continuam sendo grandezas de fase (tensão fase–neutro e corrente de linha, de pico): cada carga usa $\\sqrt3\\,V_0$, $\\sqrt3\\,V_{min}$ e $I_{max}/\\sqrt3$, de modo que uma carga equilibrada tem as mesmas correntes em `Y` e em `delta`. Com desequilíbrio, a corrente de uma linha pode chegar a $2I_{max}/\\sqrt3$. O ângulo de cada carga vem de $\\theta$ supondo sequência positiva: se as tensões da rede estão desequilibradas em ângulo, $P$ e $Q$ de cada carga têm o erro correspondente.",
       "Desequilíbrio e harmônicas: o modelo é de sequência positiva equilibrada; com tensões desequilibradas ou distorcidas a corrente segue a projeção $V_d$ (alinhada) ou $\\underline v/|\\underline v|^2$ (exata).",
       "Não há sinal `mode` nem os modos de tensão constante nesta versão: o CA limita só por corrente e potência aparente.",
       "O componente não detecta perda de sincronismo: a PLL tem a saída `locked`. Com $\\theta$ defasado, a formulação alinhada reproduz o que um conversor seguidor de rede real faria; a exata não depende de $\\theta$ em regime ideal.",

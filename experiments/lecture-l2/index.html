@@ -105,6 +105,36 @@
   </dialog>
   <input type="file" id="lesson-file" accept=".html,.htm,text/html" hidden>
   <input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="crop-dialog" aria-labelledby="crop-title">
+    <h2 id="crop-title" data-label="crop-open"></h2>
+    <div class="crop-tools">
+      <label><span data-label="crop-shape"></span><select id="crop-shape">
+        <option value="box" data-label="shape-box"></option>
+        <option value="ellipse" data-label="shape-ellipse"></option>
+        <option value="polygon" data-label="crop-polygon"></option>
+      </select></label>
+      <div id="crop-numbers" class="crop-tools">
+        <label><span>X (%)</span><input type="number" id="crop-x" min="0" max="100" step="any"></label>
+        <label><span>Y (%)</span><input type="number" id="crop-y" min="0" max="100" step="any"></label>
+        <label><span data-label="crop-width"></span><input type="number" id="crop-width" min="1" max="100" step="any"></label>
+        <label><span data-label="crop-height"></span><input type="number" id="crop-height" min="1" max="100" step="any"></label>
+      </div>
+      <div id="crop-points" hidden><button type="button" id="crop-add-point" data-label="crop-add-point"></button></div>
+    </div>
+    <div class="crop-area">
+      <div id="crop-stage" class="crop-stage">
+        <img id="crop-base" alt="" draggable="false">
+        <img id="crop-visible" alt="" draggable="false">
+        <button type="button" class="crop-move" data-handle="move"></button>
+      </div>
+    </div>
+    <p class="hint" data-label="crop-help"></p>
+    <div class="crop-actions">
+      <button type="button" id="crop-reset" data-label="crop-reset"></button>
+      <button type="button" id="crop-cancel" data-label="crop-cancel"></button>
+      <button type="button" class="primary" id="crop-apply" data-label="crop-apply"></button>
+    </div>
+  </dialog>
   <input type="file" id="theme-file" accept=".json,application/json" hidden>
   <script type="module" src="./editor.js"></script>
 </body>

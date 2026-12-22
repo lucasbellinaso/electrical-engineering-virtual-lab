@@ -1,4 +1,5 @@
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
+import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lecture/crop.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { lectureThemeProperties } from '../../assets/js/lecture/theme.js';
@@ -31,6 +32,7 @@ function contentView(node, label, path = []) {
   if (node.tag === 'img') {
     element.alt = node.attrs.alt;
     element.src = node.attrs.src;
+    for (const name of LECTURE_CROP_ATTRIBUTES) if (node.attrs[name]) element.setAttribute(name, node.attrs[name]);
   }
   if (isLectureShape(node)) for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
@@ -251,6 +253,11 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
 
   return {
     layoutOf,
+    /** Box of a cropped image in the flow, without the empty space beside it. */
+    imageLayout(id) {
+      const frame = views.get(id)?.element.querySelector(':scope > .object-content > .crop-frame');
+      return frame ? { ...layoutOf(id), width: frame.offsetWidth + 20, height: frame.offsetHeight + 10 } : null;
+    },
     select,
     render(slide, id, path, theme) {
       gesture = null;
@@ -259,6 +266,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       views = new Map(slide.objects.map(object => [object.id, makeView(object)]));
       blocks.replaceChildren(...Array.from(views.values(), view => view.slot));
       for (const object of slide.objects) if (object.layout) paint(views.get(object.id), object.layout);
+      for (const image of blocks.querySelectorAll('img[data-crop]')) cropLectureImage(image);
       drawMath();
       select(id, path);
       extent();

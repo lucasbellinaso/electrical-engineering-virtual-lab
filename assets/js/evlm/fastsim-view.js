@@ -26,6 +26,7 @@ import { FASTSIM_ENGINE } from './fastsim-engine.js';
 import { drawingComponent } from './symbol-drawings.js';
 import { SEP_REGION_TYPE } from '../editor/regions.js?v=1.1.183';
 import { SEP_REGION_PARAMS, regionParamDefaults } from '../editor/region-component.js?v=1.1.183';
+import { VISUAL_BLOCK_TYPES } from '../fastsim/visual-blocks.js?v=1.1.183';
 import { mergeTextIntoModel } from '../fastsim/text-model.js?v=1.1.183';
 
 /** Pin of a port component by its kind (port_in writes `y` inside the model, port_out reads `u`). */
@@ -44,6 +45,7 @@ function addDrawing(m, out, sources, { idOf, portKinds }) {
     for (const w of m.wires) sources[`wire:${w.name}`] = w.source;
     out.wiring = {
       labels: m.wires.filter((w) => w.type === 'net_label').map((w) => ({ id: w.name, type: 'label', name: String(w.label), x: w.x ?? 0, y: w.y ?? 0, rotation: w.rot ?? 0, mirror: w.mirror === true })),
+      blocks: m.wires.filter((w) => VISUAL_BLOCK_TYPES.includes(w.type)).map(({ name, type, x, y, rot, mirror, source, ...params }) => ({ id: name, type, params, x: x ?? 0, y: y ?? 0, rotation: rot ?? 0, mirror: mirror === true })),
       junctions: m.wires.filter((w) => w.type === 'junction').map((w) => ({ id: w.name, x: w.x ?? 0, y: w.y ?? 0 })),
       wires: m.wires.filter((w) => w.type === 'wire' && w.from && w.to).map((w) => ({ id: w.name, from: end(w.from), to: end(w.to), via: (w.via ?? []).map(([x, y]) => ({ x, y })) })),
     };

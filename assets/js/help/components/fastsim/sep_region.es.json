@@ -20,7 +20,11 @@
         "example": "400"
       },
       "mode": "Modo de solución de la región: temporal EMT, fasorial estacionario o fasorial dinámico RMS. El cambio conserva los datos de los demás modos.",
-      "representation": "Representación de la red: monofásica, secuencia positiva, ABC o 012, dentro de las opciones que permite el modo. Una falta fase-tierra exige ABC o 012; el flujo de potencia exige monofásica o secuencia positiva.",
+      "drawing": {
+        "text": "Dibujo de los componentes que nacen en la región: unifilar (puertos agrupados, por defecto) o multifilar (un pin por conductor). Independiente de la representación y del análisis; no convierte los componentes ya insertados.",
+        "example": "uni"
+      },
+      "representation": "Representación de la red: monofásica, secuencia positiva, ABC o 012, dentro de las opciones que permite el modo. Una falta fase-tierra exige ABC o 012; el flujo de potencia dibujado resuelve secuencia positiva, ABC y 012 (resultados por fase o por secuencia).",
       "analysis": "Análisis estudiado: transitorio, régimen senoidal, flujo de potencia, cortocircuito o dinámica RMS. Solo el flujo de potencia tiene solucionador hoy; los demás análisis se aceptan en la configuración y se indican como no disponibles.",
       "f_nom": {
         "text": "Frecuencia nominal de la región, en Hz. Dos regiones pueden ser de 50 y 60 Hz.",
@@ -38,7 +42,7 @@
       "unit_voltage": "Unidad estándar de tensión: V, kV o pu.",
       "unit_impedance": "Unidad estándar de impedancia: ohm o pu.",
       "init": "Inicialización: a partir de las condiciones existentes o por régimen permanente.",
-      "show_flow": "Mostrar los resultados del último flujo de potencia convergente sobre el unifilar. Todavía sin efecto en esta etapa.",
+      "show_flow": "Mostrar sobre el unifilar los resultados del último flujo de potencia convergente (Punto de operación). Un cambio en el circuito, las bases o los parámetros los oculta hasta un nuevo cálculo.",
       "show_flow_buses": "Mostrar los resultados en las barras (módulo y ángulo de la tensión).",
       "show_flow_branches": "Mostrar los resultados en las ramas (potencia compleja en los terminales).",
       "collapsed": "Contraer la región en un bloque con terminales externos. Todavía sin efecto en esta etapa.",

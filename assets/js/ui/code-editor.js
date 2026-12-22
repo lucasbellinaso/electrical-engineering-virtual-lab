@@ -44,13 +44,13 @@ function createCodeMirror({host, label, text, onChange, language, evlm = null}, 
     {tag: [tags.number, tags.bool, tags.atom], color: V('--fs-code-number', '#a8531a')},
     {tag: [tags.standard(tags.variableName), tags.function(tags.variableName)], color: V('--fs-code-fn', '#6a3fa0')},
   ]);
-  const labelComp = new Compartment();
+  const labelComp = new Compartment(), readOnlyComp = new Compartment();
   const attrs = (l) => EditorView.contentAttributes.of({'aria-label': l ?? '', 'aria-multiline': 'true'});
   const view = new EditorView({
     parent: mount,
     state: EditorState.create({doc: text, extensions: [
       lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), indentOnInput(),
-      StreamLanguage.define(evlm ?? (language === 'c' ? cm.cLanguage : octave)), syntaxHighlighting(highlight), theme, labelComp.of(attrs(label)),
+      StreamLanguage.define(evlm ?? (language === 'c' ? cm.cLanguage : octave)), syntaxHighlighting(highlight), theme, labelComp.of(attrs(label)), readOnlyComp.of(EditorState.readOnly.of(false)),
       keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((t) => t.annotation(programmatic))) onChange(); }),
     ]}),
@@ -69,6 +69,8 @@ function createCodeMirror({host, label, text, onChange, language, evlm = null}, 
     reveal(from, to) { view.dispatch({selection: {anchor: from, head: to}, effects: EditorView.scrollIntoView(from, {y: 'center'})}); view.focus(); },
     refresh: () => view.requestMeasure(),
     setLabel(l) { view.dispatch({effects: labelComp.reconfigure(attrs(l))}); },
+    /** Read only for the person: the text can still be read, selected and copied, and setText still works. */
+    setReadOnly(on) { view.dispatch({effects: readOnlyComp.reconfigure(EditorState.readOnly.of(!!on))}); },
     destroy() { view.destroy(); },
   };
 }
@@ -86,5 +88,5 @@ function createTextarea({host, label, text, onChange}) {
       ta.value = ta.value.slice(0, pos) + text + ta.value.slice(pos); ta.setSelectionRange(pos + text.length, pos + text.length); ta.dispatchEvent(new Event('input')); ta.focus();
     },
     reveal(from, to) { ta.focus(); ta.setSelectionRange(from, to); const line = ta.value.slice(0, from).split('\n').length - 1; ta.scrollTop = Math.max(0, line * 19 - ta.clientHeight / 2); },
-    refresh() {}, setLabel(l) { ta.setAttribute('aria-label', l); }, destroy() { ta.remove(); }};
+    refresh() {}, setLabel(l) { ta.setAttribute('aria-label', l); }, setReadOnly(on) { ta.readOnly = !!on; }, destroy() { ta.remove(); }};
 }

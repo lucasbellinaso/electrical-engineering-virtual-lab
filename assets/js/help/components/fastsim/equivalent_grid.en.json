@@ -70,6 +70,26 @@
       "xr0": {
         "text": "Zero-sequence X/R ratio; negative = same as xr.",
         "example": "-1"
+      },
+      "flowBus": {
+        "text": "Role of this source in the power flow (Operating point of a SEP region): emf = the same Thévenin source of the time simulation; slack = reference bus, with the terminal voltage fixed; pv = active power and terminal voltage magnitude fixed. In ABC and 012 only emf and slack apply. The time simulation always uses the Thévenin source.",
+        "example": "pv"
+      },
+      "Vset": {
+        "text": "Terminal voltage magnitude in the slack and pv roles, in pu of Vn.",
+        "example": "1.02"
+      },
+      "Pg": {
+        "text": "Three-phase active power delivered to the network in the pv role (W).",
+        "example": "50e6"
+      },
+      "Qmin": {
+        "text": "Lowest reactive power delivered in the pv role (var). Empty: no limit. At the limit the bus becomes PQ.",
+        "example": "-20e6"
+      },
+      "Qmax": {
+        "text": "Highest reactive power delivered in the pv role (var). Empty: no limit. At the limit the bus becomes PQ.",
+        "example": "30e6"
       }
     },
     "notes": [

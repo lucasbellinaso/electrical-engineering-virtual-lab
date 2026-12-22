@@ -155,7 +155,10 @@ escolhe o controle pelo valor:
 | `inherit` ou `continuous` (um período) | seletor Contínuo \| Discreto com Herdar; também aceita um número |
 | `const(valor, ...)`, em `constants` | não aparece (protegida); só `unit` e `label` |
 
-Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural` e, no parâmetro de modelo, `interface`.
+Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group`, `when`, `structural`, `open` e, no parâmetro de modelo, `interface`.
+
+**Parâmetro liberado** (`open=true`): num modelo aberto protegido no FastSim, o leitor pode mudar o valor. Não muda a simulação. `simulation = transient(..., open=true)`
+libera do mesmo modo o tempo, o passo e o método. Vale só no modelo principal ([Modo protegido](../FAST-SIM.md#modo-protegido)). Um EEVL anterior a esta versão recusa o argumento.
 
 **Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.
@@ -521,12 +524,18 @@ wires
   S(2) = place(x=300, y=80)                         % (em layout) posição de uma instância de array
   J1 = junction(x=480, y=110)
   NL1 = net_label('Vbus', x=320, y=120, mirror=true)
+  SX = demux(n=3, as=bundle, conductors='ABC', x=700, y=300)   % Separar (Agrupar: mux), só no desenho
+  BB = busbar(taps=4, pitch=60, x=300, y=60)        % barramento, só no desenho
 end
 drawings
   TXT1 = note(text=['linha 1', 'linha 2'], size=14, x=200, y=380)
   DRW1 = box(width=300, height=140, strokeStyle=dashed, x=180, y=260)
 end
 ```
+No perfil unifilar, a netlist já diz a ligação (`S=bus`, `p=bus.A`), e os blocos que só existem no desenho (Agrupar e Separar com feixe, e o
+barramento) são linhas de `wires`, com os fios até os pinos deles (`wire(SX.y1, VMa.p)`). Num texto sem essas linhas, o FastSim desenha um
+Separar em cada barramento que tem pinos ligados a um condutor.
+
 Posição, rotação e espelho são sempre `x=`, `y=`, `rot=` e `mirror=`. Tipos de desenho: `pen`, `highlight`, `line`, `arrow`, `box`,
 `circle`, `image`, `note` e `sep_region`.
 
