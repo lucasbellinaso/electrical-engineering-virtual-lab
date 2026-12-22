@@ -800,8 +800,8 @@ class ModelCheck {
       for (const { head, member, node, once } of this.conductorRefs.splice(0)) {   // `bus.A`: needs `bus` to be a grouped net with the conductor A
         const set = (nets.get(head) ?? []).find((e) => e.conductors)?.conductors;
         if (!set) once(() => this.add('undefinedName', node, { name: head }));
-        else if (set.includes(member)) (this.groupMentions ??= new Set()).add(head);
-        else if (!set.includes(member)) once(() => this.add('badConductorRef', node, { net: head, conductor: member, conductors: set }));
+        else if ([...set].includes(member)) (this.groupMentions ??= new Set()).add(head);   // whole conductor name: `AB` is not a substring match
+        else once(() => this.add('badConductorRef', node, { net: head, conductor: member, conductors: set }));
       }
       if (!this._netData) this._netData = { comps };   // a primeira combinação de variantes: as bases das regiões se conferem sobre ela
       for (const [net, eps] of nets) { this.allNets.add(net); const k = this.netKinds.get(net) ?? new Set(); eps.forEach((e) => k.add(e.kind)); this.netKinds.set(net, k); }
@@ -839,7 +839,7 @@ class ModelCheck {
       const r = this.netName(k.value, env);
       if (!r) { once(() => this.add('pinNotNet', k.value, { pin: k.name, name })); return; }
       if (r.dotted) {
-        const [head, member] = r.net.split('.');
+        const dot = r.net.indexOf('.'), head = r.net.slice(0, dot), member = r.net.slice(dot + 1);   // `member` is all that follows the first dot: bus.A.B is not conductor A
         this.refs.add(head);
         if (!this.buses.has(head) && !this.components.has(head)) {
           // `bus.A`: one conductor of a grouped net (a net on a group pin, U5); whether `bus` is one is known when the whole netlist is read (conductorRefs)

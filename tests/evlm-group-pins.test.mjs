@@ -76,6 +76,12 @@ test('um condutor que o grupo não tem (bus.N num grupo ABC) e uma rede que não
   assert.ok(errors(notGroup).some((d) => d.code === 'E106' && /w/.test(d.message)));
 });
 
+test('só o nome inteiro de um condutor vale: bus.AB, bus.ABC e bus.A.B são E118 (não são substrings aceitas), bus.A, bus.B e bus.C seguem válidos', () => {
+  const ref = (r) => text(`SRC = ${SRC}, S=bus, Sn=gnd)\nR1 = resistor(p=${r}, n=gnd, R=1)`);
+  for (const r of ['bus.AB', 'bus.BC', 'bus.ABC', 'bus.A.B', 'bus.N', 'bus.a']) assert.ok(errors(ref(r)).some((d) => d.code === 'E118'), `${r}: ${JSON.stringify(errors(ref(r)))}`);
+  for (const r of ['bus.A', 'bus.B', 'bus.C']) assert.deepEqual(errors(ref(r)), [], r);
+});
+
 test('o pino de grupo (3 condutores) não liga na mesma rede de um terminal comum (E118 de tamanho)', () => {
   const e = errors(text(`SRC = ${SRC}, S=bus, Sn=gnd)\nR1 = resistor(p=bus, n=gnd, R=1)`));
   assert.ok(e.some((d) => d.code === 'E118'), JSON.stringify(e));
