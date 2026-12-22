@@ -46,7 +46,7 @@ Decisões propostas (detalhadas nas seções indicadas):
 | # | Decisão | Seção |
 | --- | --- | --- |
 | D1 | Separar o **catálogo de compatibilidade SEP** (interno) da **organização visual da biblioteca**. A categoria SEP lista só itens exclusivos. | 3 |
-| D2 | Miniaturas das categorias originais seguem a região ativa. Sem seletor global. | 4 |
+| D2 | Paleta acompanha a região ativa, inclusive logo após criá-la: ícones contextuais, itens incompatíveis visíveis e desabilitados, posições fixas e validação da inserção. Sem seletor global. | 4, 4.3 |
 | D3 | Porta agrupada = **feixe identificado**: o tipo `bundle` existente, com lista ordenada de condutores nomeados. Fases são ligadas por **nome**, nunca por posição. É analiticamente neutra: não diz EMT nem fasorial. | 5 |
 | D4 | Distinguir **porta física agrupada** (diagrama), **sinal vetorial** (`input(size=3)`) e **porta fasorial** (`phasor(...)`, contrato de submodelo). Nunca ligam entre si sem bloco explícito. | 5, 12 |
 | D5 | O componente guarda seus **terminais físicos** como hoje; o perfil unifilar apenas os **expõe agrupados**. A compilação gera exatamente os mesmos pinos. Isso preserva o modelo EMT. | 5, 8 |
@@ -136,7 +136,7 @@ SEP_COMPAT   (interno)                 SEP_LIBRARY_LAYOUT   (visual)
 | `switch*` | Remover da SEP | Elétrica | |
 | Medidores | Remover da SEP | Medidas elétricas | |
 
-Fora da SEP, itens incompatíveis com a análise da região ativa continuam **desabilitados com o motivo** (comportamento do A4), o que cobre o requisito da proposta sem duplicar entradas.
+Em todas as categorias da paleta, os itens incompatíveis com o contexto ativo ficam **visíveis e desabilitados com o motivo**, conforme a decisão da seção 4.3. Itens exclusivos de SEP são desabilitados no contexto convencional. A disponibilidade não altera a organização das categorias.
 
 ### 3.3 Descoberta
 
@@ -148,7 +148,7 @@ Preserva-se o comportamento de `nextActiveRegion` (fundo, membro, conexão ativa
 
 | Aspecto | Hoje (A4) | Proposto |
 | --- | --- | --- |
-| Miniatura nas categorias originais | Parcial | Redesenhada **automaticamente** quando a região ativa muda (evento `onActiveRegion`). Itens com perfil unifilar mostram o símbolo, as portas agrupadas e o selo "3φ"; os demais não mudam. Cache por `(tipo, contexto)`; ~15 itens. |
+| Miniatura nas categorias originais | Parcial | Atualizada **automaticamente** com a região ativa e suas configurações (seção 4.3). O símbolo, as portas e o selo "3φ", quando aplicável, correspondem à variante inserida. Itens incompatíveis ficam visíveis, em cinza-claro e desabilitados com o motivo. |
 | Símbolo | Só corpo, mesmos pinos | Símbolo **e** perfil de portas |
 | Propriedades | Iguais | Inspetor com campos do contexto (ver abaixo) |
 | Parametrização | Igual | Dados de placa (Snom, Vn de linha, z%, ligação) no contexto SEP, convertidos **uma vez** |
@@ -167,6 +167,51 @@ Com (a), o risco é divergência entre `view` e `members` (por exemplo, edição
 ### 4.2 Propriedades por contexto
 
 O inspetor mostra, para um membro em `uni`, os campos de placa e ligação do contexto; os campos do outro contexto **permanecem guardados** (mesmo mecanismo de `extra.<modo>` da região). Trocar de contexto e voltar restaura os valores.
+
+### 4.3 Paleta sensível à Região SEP (decisões de 22/12/2026 — etapa L2)
+
+**Estado:** decisões aprovadas para implementação posterior. A presença de uma Região SEP deve tornar evidente quais componentes podem ser usados nela e como serão representados ao inseri-los. Esta atualização do plano é exclusivamente documental.
+
+#### Contexto da interface
+
+- Ao concluir a criação de uma Região SEP, ela passa a ser a região ativa e a paleta se atualiza imediatamente, sem exigir um clique adicional. Ao selecionar/interagir com uma região existente ou um de seus membros, a paleta acompanha o contexto ativo do Canvas. Ao voltar ao espaço convencional, restaura-se a paleta convencional, mesmo que o documento ainda contenha regiões SEP.
+- Preservar a semântica de `nextActiveRegion`: passar o ponteiro pela região ou usar a própria paleta não troca a região ativa. Não criar um seletor global de modo. Com duas regiões de configurações diferentes, cada ativação deve refletir a região correspondente.
+- Se mudar o modo de solução, a representação ou a análise da região ativa, atualizar a paleta mesmo sem mudança do identificador da região. Remoção da região, desfazer/refazer e abertura de documento devem resolver novamente o contexto quando necessário.
+
+#### Aparência e disponibilidade
+
+| Família ou item | Contexto convencional | Região SEP ativa |
+| --- | --- | --- |
+| R, L, C, fontes, transformadores, máquinas, cargas, chaves e medidores compartilhados | Ícone e variante usuais | Ícone da representação SEP e variante compatível, quando suportados (por exemplo, símbolo unifilar com portas agrupadas e variante 3φ em ABC) |
+| Componente exclusivo SEP já implementado (por exemplo, rede equivalente) | Visível, desabilitado | Habilitado se o contexto admitir o componente |
+| Componente incompatível com o contexto ativo | Habilitado se admitido no contexto convencional | Visível, desabilitado, com ícone, texto e botão em cinza-claro |
+| Componente futuro sem modelo disponível | Visível, desabilitado | Visível, desabilitado |
+| Ferramenta de criação de Região SEP | Habilitada | Desabilitada enquanto a região estiver ativa (sem aninhamento) |
+
+- Os símbolos devem corresponder ao componente que será efetivamente inserido, incluindo o perfil de portas e a variante inicial. Usar a miniatura unifilar para o perfil unifilar; para outros perfis, usar a respectiva representação disponível. Um componente compatível sem símbolo SEP específico conserva seu ícone convencional. Nenhuma miniatura deve sugerir suporte inexistente no motor.
+- Cada família permanece em sua categoria original, sem duplicação na SEP. A alternância de contexto não move, oculta, reordena nem redimensiona os botões. Itens incompatíveis continuam visíveis nas categorias exibidas e nos resultados pertinentes da busca. A apresentação em cinza-claro utiliza tokens de tema e mantém texto e ícone legíveis nos temas claro e escuro.
+- Mostrar uma dica traduzida com o motivo da indisponibilidade (por exemplo, exclusivo de Região SEP, incompatível com a análise/representação, ainda não implementado ou região aninhada). O estado deve ser perceptível pelo teclado e por tecnologias assistivas, com acesso ao motivo também quando um botão nativo desabilitado não puder receber foco ou interação. Considerar toque.
+- Respeitar busca, categorias recolhidas e preferências explícitas de visibilidade de grupos/bibliotecas. A mudança de contexto por si só não deve esconder grupos nem modificar as preferências do usuário. Coordenar com a [PR #639](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/639) (visibilidade de grupos), que estava em andamento quando esta decisão foi registrada.
+
+#### Uma única regra de compatibilidade para paleta e inserção
+
+- Reutilizar o catálogo e as funções existentes (`SEP_COMPAT`, `compatibility`, `compatibleVariants`, `contextualSymbol`, perfis de portas e o mecanismo de transferência). Consultar o registro de tipos para distinguir componente registrado de item futuro. A seleção da variante e do perfil deve ser a mesma na miniatura, no seletor e na inserção.
+- Avaliar modo (`emt`, `steady`, `rms`), análise e representação (por exemplo, ABC, sequência positiva e 012) conforme as combinações suportadas. Esta etapa não implementa modelos ou análises que ainda não existem.
+- Auditar a cobertura do catálogo para todos os itens da paleta. O retorno permissivo de `compatibility` para tipos fora de `SEP_COMPAT` não prova compatibilidade com SEP. Registrar a compatibilidade efetiva, inclusive das variantes trifásicas, sem excluir os blocos de controle, sinal, medição ou outros domínios que sejam legitimamente utilizados naquela região. Não presumir compatibilidade de componentes personalizados/bibliotecas sem verificar seus contratos. Manter os itens necessários para adaptação e fronteiras entre domínios.
+- Além do bloqueio visual e semântico do botão, impedir que um componente incompatível seja inserido via clique, atalhos existentes, busca, arraste ou confirmação de colocação no celular. Reavaliar a compatibilidade com o destino real antes de confirmar a inserção/transferência (inclusive se o contexto tiver mudado desde que a ferramenta foi armada). Em caso de recusa, mostrar o motivo e preservar o documento. Não alterar componentes, fios, parâmetros ou netlist apenas por ativar uma região.
+- Na implementação, inspecionar `refreshSepContext`, `syncSepContext`, `previewSvg` e a montagem da paleta em `experiments/fast-sim/app.js`. Esses pontos já têm tratamento parcial de contexto. A chave de atualização deve incluir a representação, além da região, modo e análise. Reutilizar o renderizador de símbolos e os perfis do Canvas. Evitar reconstruções a cada movimento de ponteiro ou a cada passo de simulação. Preservar estado da busca, posição de rolagem e foco sempre que possível.
+
+#### Aceitação da etapa L2
+
+- [ ] Criar uma região SEP e conferir atualização imediata da paleta. Ativar outra região e depois clicar fora, verificando a restauração convencional, sem eliminar ou alterar as regiões.
+- [ ] Comparar as miniaturas antes/depois em R, L, C, fonte, transformador, máquina e carga, conforme o suporte efetivamente existente. Inserir a partir de cada família e verificar correspondência entre miniatura, tipo/variante e perfil de portas no Canvas.
+- [ ] Usar regiões com configurações diferentes e alterar a representação/solução/análise da mesma região. Verificar que os estados habilitado/desabilitado e os símbolos acompanham a mudança sem um novo clique de ativação.
+- [ ] Conferir componente compartilhado compatível, compartilhado incompatível, exclusivo SEP, futuro e a criação de outra região. Verificar que as posições dos itens não mudam, que continuam encontráveis pela busca e que o motivo traduzido é acessível. Testar tema claro/escuro, teclado e toque.
+- [ ] Tentar inserção incompatível pelas formas de acesso disponíveis, incluindo ferramenta anteriormente armada e arraste para destino incompatível. Verificar recusa sem alteração do documento e inserção válida em destino compatível.
+- [ ] Preservar categorias recolhidas, preferências de grupos/bibliotecas, submodelos e comportamento do editor compartilhado no EEVL Spice. Confirmar que a mera alternância de região não modifica a netlist.
+- [ ] Acrescentar testes unitários de compatibilidade/variantes e testes de navegador da paleta e inserção, além de evidências visuais de ambos os contextos. Executar `npm test` e verificações do projeto, com textos em pt-BR, en e es.
+
+**Entrega de implementação:** uma PR própria de L2, com testes e evidências dos critérios acima. A presente revisão do plano não altera JavaScript, CSS, modelos, testes nem o estado de implementação das etapas existentes.
 
 ## 5. Portas elétricas agrupadas
 
@@ -600,7 +645,7 @@ Z1 ──► Z2  (ZIP; só depende de #589; Z2 usa C-conv)
 | --- | --- | --- | --- | --- | --- | --- |
 | **Q0** (implementada) | Símbolo unifilar não une pinos: sem barramento; fios individuais saindo do corpo | A4 | `view/unifilar-symbol.js`, `fastsim-view.js` | Nenhum segmento liga dois pinos; símbolo legível | Geometria pura; capturas | Baixo |
 | **L1** (implementada, sem a seção de ajuda por componente) | `SEP_COMPAT` × layout visual; categoria SEP só exclusivos; itens futuros desabilitados | A4 | `editor/regions.js`, paleta, i18n, ajuda | Zero duplicados; `compatibility` e `checkTransfer` iguais | Teste de duplicação; regressão #600 | Médio (descoberta) |
-| **L2** | Miniaturas contextuais nas categorias originais | L1 | `fastsim-view.js`, paleta | Regeneram só na mudança de região ativa | Unitário + visual | Baixo |
+| **L2** (decisões aprovadas; implementação pendente, seção 4.3) | Paleta contextual completa: ícones, disponibilidade, dicas e validação de inserção | L1; perfis U4 e variantes disponíveis | `experiments/fast-sim/app.js`, `regions.js`, `fastsim-view.js`, código de inserção, CSS/i18n | Critérios da seção 4.3; posições fixas, compatibilidade por variante/contexto e correspondência com o Canvas | Unitário + navegador + regressão Spice | Médio (interface e inserção) |
 | **U1** (implementada: `assets/js/editor/conductors.js`, `tests/sep-conductors-core.test.mjs`) | Núcleo puro `editor/conductors.js`: conjuntos, domínio canônico, compatibilidade, plano de achatamento, seleção de fases | — | novo + testes | Todas as combinações da seção 5.2 | Unitários; propriedades (ordem não importa) | Baixo |
 | **U2** (implementada: feixe identificado em Agrupar/Separar, `tests/sep-conductors-editor.test.mjs`; U2b: marcas do fio agrupado, `view/conductor-marks.js`) | Editor: porta de grupo identificada, `checkPortCompatibility`, `computeNets`, desenho do fio agrupado, Agrupar/Separar com `conductors`, junções | U1 | `document.js`, `fastsim.js`, `fastsim-view.js`, `commands.js`, `wire-*.js` | Ligações por nome; recusas com motivo; sem efeito no Spice | Documento, JSON ida e volta, regressão Spice | **Alto** (núcleo compartilhado) |
 | **U3** (implementada: `tests/sep-conductors-flatten.test.mjs`, achatamento por nome em `fastsim/model.js`) | Achatamento em `toNetlist` e **teste numérico principal** | U2 | `fastsim/model.js`, `tests/` | Isomorfismo e igualdade 1e-9 (15.2) | Seção 15.2 | Médio |
