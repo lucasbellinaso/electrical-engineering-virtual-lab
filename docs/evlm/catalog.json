@@ -6217,6 +6217,16 @@
      "kind": "number",
      "default": "0",
      "unit": "Ω"
+    },
+    "flowPm": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência no eixo no fluxo (gerador: negativa)",
+      "en": "Shaft power in the flow (generator: negative)",
+      "es": "Potencia en el eje en el flujo (generador: negativa)"
+     }
     }
    }
   },
@@ -9172,6 +9182,16 @@
      "kind": "number",
      "default": "0",
      "unit": "Ω"
+    },
+    "flowPm": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência no eixo no fluxo (gerador: negativa)",
+      "en": "Shaft power in the flow (generator: negative)",
+      "es": "Potencia en el eje en el flujo (generador: negativa)"
+     }
     }
    }
   },
@@ -15669,6 +15689,26 @@
      "kind": "number",
      "default": "0",
      "unit": "Ω"
+    },
+    "flowPm": {
+     "kind": "number",
+     "default": "0",
+     "unit": "W",
+     "label": {
+      "pt-BR": "Potência no eixo no fluxo (gerador: negativa)",
+      "en": "Shaft power in the flow (generator: negative)",
+      "es": "Potencia en el eje en el flujo (generador: negativa)"
+     }
+    },
+    "flowIf": {
+     "kind": "number",
+     "default": "1.25",
+     "unit": "A",
+     "label": {
+      "pt-BR": "Corrente de campo no fluxo",
+      "en": "Field current in the flow",
+      "es": "Corriente de campo en el flujo"
+     }
     }
    }
   },

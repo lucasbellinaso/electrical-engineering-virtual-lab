@@ -149,6 +149,10 @@
           "text": "Peak mutual inductance between the field and each stator phase: the peak no-load emf is $M_{af}\\, i_f\\, \\omega_e$. Must satisfy $1{,}5\\,M_{af}^2 < L_d\\,L_f$.",
           "example": "0.1"
         },
+        "flowIf": {
+          "text": "«Field current in the flow» (external field): DC field current, in A, that sets the emf in the power flow and the short circuit of the SEP region; the circuit at f and fn is not read. In steady state it is $V_f / R_f$.",
+          "example": "1.25"
+        },
         "Rf": {
           "text": "Resistance of the field winding. Greater than 0. In steady state, $i_f = V_f/R_f$.",
           "example": "40"
@@ -235,6 +239,10 @@
       "Rc": {
         "text": "Iron-loss resistance per phase, between the node after Rs and the internal neutral. 0 = no iron losses. With Rc > 0 the simulator records `<id>.Pfe`. Constant: it does not depend on frequency or flux.",
         "example": "500"
+      },
+      "flowPm": {
+        "text": "«Shaft power in the flow»: mechanical power delivered to the shaft load, in W, after the friction B; negative = generator. Used by the power flow and the short circuit of the SEP region, which do not read the mechanical circuit; the time simulation does not use it.",
+        "example": "-8000"
       }
     },
     "equations": [

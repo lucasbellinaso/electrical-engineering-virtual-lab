@@ -53,8 +53,9 @@ function fractions(a, name) {
       Math.abs(a.reduce((s,x)=>s+x,0)-1)>1e-12) throw new RangeError('Invalid ZIP fractions: '+name);
   return a.slice();
 }
-/** ZIP law p, q at voltage magnitude m, and its derivatives with m. */
-function zipPower({p,q,zip,v0=1}, m) {
+/** ZIP law p, q at voltage magnitude m, and its derivatives with m; `law(m)` replaces it (a machine). */
+function zipPower({p,q,zip,v0=1,law}, m) {
+  if (law) return law(m);
   if (!zip) return { p,q,dp:0,dq:0 };
   const [zp,ip,pp]=zip.p, [zq,iq,pq]=zip.q, u=m/v0;
   return { p:p*(zp*u*u+ip*u+pp), q:q*(zq*u*u+iq*u+pq), dp:p*(2*zp*u+ip)/v0, dq:q*(2*zq*u+iq)/v0 };
@@ -70,7 +71,8 @@ function loadSpec(l, bus, k) {
   const id = l.id ?? `${bus}.load${k+1}`, v0 = l.v0 ?? 1;
   if (typeof id !== 'string' || !id.length) throw new TypeError('Invalid load at bus: ' + bus);
   if (!Number.isFinite(v0) || v0 <= 0) throw new RangeError('Invalid load reference voltage: ' + id);
-  return { id, p:finite(l.p, id + '.p'), q:finite(l.q, id + '.q'), v0,
+  if (l.law !== undefined && typeof l.law !== 'function') throw new TypeError('Invalid load law: ' + id);
+  return { id, p:finite(l.p, id + '.p'), q:finite(l.q, id + '.q'), v0, law:l.law,
     zip: l.zip === undefined ? null : {p:fractions(l.zip?.p,id+'.zip.p'),q:fractions(l.zip?.q,id+'.zip.q')} };
 }
 function specs(bus) {

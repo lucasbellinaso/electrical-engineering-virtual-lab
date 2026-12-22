@@ -52,9 +52,11 @@ export function faultLevels(v, Z, floating = false) {
  *   correntes sem limite são Infinity; a fase-terra é finita se a sequência zero tiver impedância, e nula sem caminho para a terra.
  */
 export function solveShortCircuit(net, region, before, options = {}) {
-  const linear = [...before.loads.values()].map((l) => linearLoad(l, before.parts.get(l.id))), live = net.buses.filter((b) => b.live);
+  // máquina: a tensão atrás da impedância transitória fica a pré-falta, J = Y1·V1 − I1; as sequências negativa e zero não têm fonte
+  const machines = new Map([...(before.machines ?? [])].map(([id, { v, i, x }]) => { const f = net.elements.find((e) => e.id === id).machine.fault(x); return [id, { ...f, J: c.sub(c.mul(f.Y1, v[1]), i) }]; }));
+  const linear = [...before.loads.values()].filter((l) => !l.machine).map((l) => linearLoad(l, before.parts.get(l.id))), live = net.buses.filter((b) => b.live);
   const network = (circuit) => ({ ...circuit.input, elements: [...circuit.input.elements, ...linear], loads: [] });
-  const sound = phaseCircuit(net, region), seen = nodalThevenin(network(sound), live.map((b) => b.nets), { trios: sound.trios });
+  const sound = phaseCircuit(net, region, { machines }), seen = nodalThevenin(network(sound), live.map((b) => b.nets), { trios: sound.trios });
   if (!seen) return { singular: true, solution: null, faults: [], levels: [] };
   const levels = live.map((b, k) => {
     const { Z, floating } = seen[k], base = { bus: b.id, floating }, Zs = transformPhaseMatrix(Z, 'abc', '012');
@@ -67,7 +69,7 @@ export function solveShortCircuit(net, region, before, options = {}) {
   });
   const drawn = net.elements.filter((e) => e.kind === 'fault' && e.live);
   if (!drawn.length) return { solution: null, faults: [], levels };
-  const circuit = phaseCircuit(net, region, { faults: true }), input = network(circuit), solution = phaseSolution({ ...circuit, input }, solveNodalFlow(input, { ...options, trios: circuit.trios }));
+  const circuit = phaseCircuit(net, region, { faults: true, machines }), input = network(circuit), solution = phaseSolution({ ...circuit, input }, solveNodalFlow(input, { ...options, trios: circuit.trios }));
   if (!solution.converged) return { singular: true, solution: null, faults: [], levels };
   return { solution, faults: drawn.map((e) => ({ id: e.id, bus: e.terminals[0].bus, type: e.fault.type, currents: solution.element(e.id).currents[0] })), levels };
 }

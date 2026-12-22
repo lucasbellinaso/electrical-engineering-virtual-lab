@@ -148,6 +148,10 @@
       "Rc": {
         "text": "Iron-loss resistance per phase, in parallel with the magnetizing branch (air-gap voltage). 0 = no iron losses. With Rc > 0 the simulator also records `<id>.Pfe`. It is constant: it does not depend on frequency or flux.",
         "example": "600"
+      },
+      "flowPm": {
+        "text": "«Shaft power in the flow»: mechanical power delivered to the shaft load, in W, after the friction B; negative = generator. Used by the power flow and the short circuit of the SEP region, which do not read the mechanical circuit; the time simulation does not use it.",
+        "example": "3000"
       }
     },
     "notes": [
