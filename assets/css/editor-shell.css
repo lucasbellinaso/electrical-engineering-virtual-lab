@@ -498,7 +498,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .fs-cat-ico{display:flex}.fs-cat-ico .ce-ficon{width:14px;height:14px}
 .fs-cat .ce-palette-list{margin:2px 0 8px}
 .fs-cat-all{margin-left:auto}
-.fs-cat[hidden]{display:none}
+.fs-cat[hidden]{display:none}.fs-cat-off{margin:2px 4px 8px;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.lib-groups:not([open]){gap:0}.lib-groups>summary{font-weight:700}
 /* Left column tabs shown as icons only (tooltip + aria-label carry the name) */
 .ce-ltabs-ico .ce-ltab{display:flex;align-items:center;justify-content:center;padding:6px 4px}.ce-ltabs-ico .ce-ltab .ce-icon{width:18px;height:18px}
 .ce-scripts-body{display:flex;flex-direction:column;gap:12px}
@@ -555,11 +556,12 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .fs-pal-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 8px}.fs-pal-tools>.ce-btn{width:100%;margin:0!important}
 .lib-dialog{overflow:auto}.lib-dialog h2{margin:0 0 8px;font-size:1.05rem}.lib-dialog h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
 .lib-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.lib-actions select{min-height:34px;max-width:100%;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit}
-.lib-top{margin:8px 0}.lib-foot{justify-content:flex-end;margin-top:12px}
+.lib-hint a{color:var(--blue);text-decoration:underline}.lib-top{margin:8px 0}.lib-foot{justify-content:flex-end;margin-top:12px}
 .lib-item{border:1px solid var(--line);border-radius:8px;padding:10px;margin:0 0 10px;display:flex;flex-direction:column;gap:8px}.lib-item p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .lib-file{border-color:var(--blue)}
 .lib-check{display:flex;align-items:center;gap:8px;min-height:32px}.lib-check[hidden],.lib-dialog .fs-field[hidden]{display:none}
 .lib-form{display:flex;flex-wrap:wrap;gap:6px}.lib-form input{flex:1 1 180px;min-width:0}
+.lib-form input[type=url]{flex-basis:260px}
 .lib-form input,.lib-dialog .fs-field input,.lib-dialog .fs-field select{min-height:38px;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit;font-size:16px}
 .lib-dialog .fs-field textarea{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:inherit;font:inherit;font-size:16px;resize:vertical}
 .lib-dialog .fs-err{color:#ba3535;font-size:12px}[data-theme=dark] .lib-dialog .fs-err{color:#ff9a9a}.lib-dialog .fs-field label{font-size:13px;font-weight:700}

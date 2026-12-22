@@ -1,0 +1,76 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "libraries",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Bibliotecas de componentes (mi biblioteca)",
+  "summary": "Guarda sus modelos en una biblioteca y los pone en la paleta, como canciones en una playlist. El circuito recibe una copia del componente y ya no depende de la biblioteca. Vale en FastSim y en EEVL Spice.",
+  "where": "Pestaña **Componentes**, botón **Bibliotecas…**, junto a **Buscar en la carpeta…**.",
+  "keywords": [
+    "biblioteca",
+    "bibliotecas",
+    "evlib",
+    "playlist",
+    "paleta",
+    "componente propio",
+    "submodelo",
+    "subcircuito",
+    "subckt",
+    "instalar por enlace",
+    "ocultar grupos"
+  ],
+  "sections": [
+    {
+      "title": "Crear un componente en FastSim",
+      "steps": [
+        "Dibuje el circuito del componente en un submodelo y ponga un bloque **Conexión de submodelo** (categoría Enrutado y puertos) en cada terminal.",
+        "En la pestaña **Modelo**, en **Submodelos**, haga clic en **Añadir a la biblioteca…** en su fila.",
+        "Póngale un nombre, elija la biblioteca (o cree otra) y confirme con **Añadir**."
+      ]
+    },
+    {
+      "title": "Crear un componente en EEVL Spice",
+      "steps": [
+        "Dibuje el circuito y ponga una **Etiqueta de red** en cada nodo que será pin. La etiqueta a la izquierda del dibujo pasa a ser pin de la izquierda; a la derecha, de la derecha.",
+        "Abra **Bibliotecas…** y haga clic en **Añadir este circuito a una biblioteca…**.",
+        "Un bloque **Subcircuito SPICE** también sirve: use **Añadir a la biblioteca…** en sus propiedades."
+      ],
+      "notes": [
+        "El nodo `0` sigue siendo la tierra del circuito. Para un componente con referencia propia, use una etiqueta como `gnd` en lugar del símbolo de tierra.",
+        "Los análisis y las medidas quedan en el circuito, no en el componente."
+      ]
+    },
+    {
+      "title": "Usar un componente",
+      "text": "Cada biblioteca es una categoría al final de la paleta. Haga clic en el componente y luego en el diagrama.",
+      "items": [
+        "Solo el componente colocado, con lo que lleva dentro, se copia al circuito. El archivo guardado se abre en otra computadora sin la biblioteca.",
+        "Cambiar o eliminar la biblioteca no altera los circuitos ya hechos.",
+        "Cada simulador muestra solo los componentes con modelo para él. Un componente puede tener los dos modelos; EEVL no comprueba que den el mismo resultado."
+      ]
+    },
+    {
+      "title": "Organizar",
+      "items": [
+        "**Descripción…** explica para qué sirve el componente. Aparece en la ayuda emergente de la paleta y en las propiedades.",
+        "**Autoría y licencia…** vale para toda la biblioteca y acompaña a cada copia.",
+        "**Copiar a…** pone el mismo componente en otra biblioteca.",
+        "**Mostrar en la paleta** oculta una biblioteca sin borrarla. En **Grupos de EEVL en la paleta**, lo mismo vale para los componentes del propio EEVL: nada sale del simulador y la búsqueda aún los encuentra."
+      ]
+    },
+    {
+      "title": "Guardar y compartir",
+      "steps": [
+        "Haga clic en **Exportar** para descargar el archivo `.evlib`. Es su copia: la biblioteca queda en este navegador, y borrar los datos del sitio la elimina.",
+        "Para instalar, use **Instalar archivo .evlib…** o **Instalar por enlace…** (GitHub, Gist o jsDelivr). Revise el resumen y confirme."
+      ],
+      "notes": [
+        "EEVL no revisa ni valida bibliotecas de terceros.",
+        "Si ya hay una biblioteca con el mismo id, usted elige entre sustituirla y conservar las dos."
+      ]
+    }
+  ],
+  "seeAlso": [],
+  "todo": []
+}

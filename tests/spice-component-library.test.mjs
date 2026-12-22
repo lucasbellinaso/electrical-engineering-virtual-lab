@@ -8,7 +8,7 @@ import {analogDomain, buildNetlist} from '../assets/js/editor/domains/analog.js'
 import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 import {readSpiceComponent, placeSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../assets/js/circuits/component-library.js';
-import {newLibrary, putComponent, renameComponent, printLibrary, parseLibrary} from '../assets/js/component-library/format.js';
+import {newLibrary, putComponent, describeComponent, withTexts, renameComponent, printLibrary, parseLibrary} from '../assets/js/component-library/format.js';
 import {readComponent} from '../assets/js/fastsim/component-library.js';
 
 const reg = createRegistry([analogDomain]);
@@ -95,6 +95,23 @@ test('one component, two simulators: writing one model keeps the other', () => {
   const again = parseLibrary(printLibrary(lib));
   assert.equal(again.ok, true, JSON.stringify(again.errors)); assert.deepEqual(again.library.components, lib.components);
   assert.equal(readSpiceComponent(renameComponent(lib, 'divisor', {name: 'novo', title: {en: 'New'}}).components[0].text).name, 'novo');
+});
+
+test('the description of a component: any language, kept when a model is written again, no effect on which simulators it has', () => {
+  const about = {'pt-BR': "Divisor d'\u00e1gua", en: 'Divider'}, words = (l) => l.components[0].description;
+  for (const start of [DIV, FAST, DIV.replace('model divisor\n', "model divisor\n  title = text(en='D')\n")]) {
+    let lib = putComponent(newLibrary('x'), start);
+    const sims = lib.components[0].simulators, title = lib.components[0].title;
+    lib = describeComponent(lib, 'divisor', about);
+    assert.deepEqual(words(lib), about); assert.equal(lib.version, '1.1.1');
+    const again = parseLibrary(printLibrary(lib));
+    assert.equal(again.ok, true, JSON.stringify(again.errors)); assert.deepEqual(again.library.components, lib.components);
+    assert.deepEqual([again.library.components[0].simulators, again.library.components[0].title], [sims, title]);
+    assert.deepEqual(words(putComponent(lib, start, {replace: true})), about, 'the same simulator writes it again');
+    assert.deepEqual(words(putComponent(lib, start === FAST ? DIV : FAST, {replace: true})), about, 'the other simulator adds its model');
+    assert.deepEqual(words(putComponent(lib, withTexts(start, {description: {en: 'New'}}), {replace: true})), {en: 'New'}, 'a model with its own description');
+    assert.equal(describeComponent(lib, 'divisor', {}).components[0].text, start, 'emptied: the block is as it was');
+  }
 });
 
 test('a component made from a folder file takes what it uses, and only that', () => {

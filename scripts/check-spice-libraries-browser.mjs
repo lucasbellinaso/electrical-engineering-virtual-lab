@@ -94,6 +94,60 @@ try {
   await wait(async () => (await cats()).length === 1, 'the library with a FastSim component'); assert.deepEqual(await cats(), [['mista', ['so_fastsim']]]);
   console.log('PASS  each simulator lists the components with a model for it; languages');
 
+  // groups of EEVL itself: hidden from the palette only
+  {
+    await size(1366, 850); await open();
+    const group = '.fs-cat[data-cat=logic]', shown = () => ev(`!document.querySelector(${J(group)}).hidden`), first = await ev(`document.querySelector(${J(group + ' .ce-pal span')}).textContent`);
+    const types = await ev(`${T}.registry.typeNames().length`);
+    await click('#palette-libraries'); await ev(`document.querySelector('.lib-groups').open=true;true`); await sleep(50);
+    assert.equal(await ev(`[...document.querySelectorAll('[data-group-id]')].every(b=>b.checked)`), true, 'everything on at first');
+    await click('[data-group-id=logic]'); assert.equal(await shown(), false); assert.equal(await ev(`document.activeElement.dataset.groupId`), 'logic', 'the focus stays');
+    await shot('groups'); await ev(`document.querySelector('#library-dialog').close();true`);
+    assert.equal(await ev(`${T}.registry.typeNames().length`), types, 'no type leaves the simulator');
+    await open(); assert.equal(await shown(), false, 'remembered'); 
+    await type('#palette-search', first); assert.equal(await shown(), true, 'the search finds it'); await shot('group-search');
+    await click(group + ' .fs-cat-off button'); await type('#palette-search', ''); assert.equal(await shown(), true, 'back for good');
+    assert.equal(await ev(`document.querySelectorAll('.fs-cat-off').length`), 0);
+    console.log('PASS  a group of EEVL leaves the palette and comes back; the search still finds it');
+  }
+
+  // from a link: the page may reach the three origins only, and what arrives is confirmed like a file (the answer is simulated; no network)
+  {
+    const blocked = (url) => ev(`new Promise(ok=>{const h=(e)=>{if(e.blockedURI.startsWith(${J(url)}))ok(true)};document.addEventListener('securitypolicyviolation',h);fetch(${J(url)}).catch(()=>{}).then(()=>setTimeout(()=>ok(false),300))})`);
+    assert.equal(await blocked('https://example.com'), true, 'the CSP refuses another origin');
+    runtimeErrors.splice(0, runtimeErrors.length, ...runtimeErrors.filter((e) => !/example\.com/.test(e)));
+    const linked = `evlib 1\nlibrary web\nid = 'x.web'\nversion = '1.0.0'\nmodel r1\n\`\`\`spice\n.subckt a p n\nR1 p n 1\n.ends\n\`\`\`\nend\nend\n`;
+    await ev(`(()=>{const f=window.fetch;window.__asked=[];window.fetch=(u,o)=>{if(!String(u).startsWith('https://raw.'))return f(u,o);window.__asked.push(String(u));return Promise.resolve(String(u).includes('nope')?new Response('',{status:404}):new Response(${J(linked)}))};return true})()`);
+    const before = (await cats()).length;
+    await click('#palette-libraries'); await click('[data-act=link]'); assert.equal(await ev(`document.activeElement.id`), 'lib-link');
+    const status = () => ev(`document.querySelector('.lib-status').textContent`);
+    await type('#lib-link', 'https://example.com/a.evlib'); await click('[data-act=link-get]'); await wait(async () => /Só links de raw/.test(await status()), 'another origin refused');
+    await type('#lib-link', 'https://github.com/ana/bibs/blob/main/nope.evlib'); await click('[data-act=link-get]'); await wait(async () => /404/.test(await status()), 'missing file');
+    await shot('link');
+    await type('#lib-link', 'https://github.com/ana/bibs/blob/main/web.evlib'); await click('[data-act=link-get]'); await wait(() => ev(`!!document.querySelector('.lib-file')`), 'summary first');
+    assert.equal((await cats()).length, before, 'nothing installed by itself');
+    assert.deepEqual(await ev('window.__asked'), ['https://raw.githubusercontent.com/ana/bibs/main/nope.evlib', 'https://raw.githubusercontent.com/ana/bibs/main/web.evlib']);
+    await click('[data-act=file-install]'); await wait(async () => (await cats()).length === before + 1, 'installed');
+    await click('.lib-item[data-library="x.web"] [data-act=delete]'); await click('[data-act=delete-yes]'); await wait(async () => (await cats()).length === before, 'removed');
+    await ev(`document.querySelector('#library-dialog').close();true`);
+    console.log('PASS  from a link: origins, errors, summary before installing');
+  }
+
+  // description of a component: manager, palette tooltip, properties of the placed block; and the link to the guide
+  {
+    await click('#palette-libraries'); await ev(`for(const d of document.querySelectorAll('.lib-item details'))d.open=true;true`); await sleep(50);
+    await click('[data-component=Divisor_1_4] [data-act=about]'); assert.equal(await ev(`document.activeElement.id`), 'lib-about');
+    await type('#lib-about', 'Divide por <b>quatro</b>'); await click('[data-act=about-save]');
+    await wait(() => ev(`document.querySelector('[data-component=Divisor_1_4] [data-about]')?.textContent==='Divide por <b>quatro</b>'`), 'description kept as text');
+    assert.match(await ev(`document.querySelector('.lib-hint a').getAttribute('href')`), /help\.html#u-libraries$/); await shot('about');
+    await ev(`document.querySelector('#library-dialog').close();true`);
+    assert.match(await ev(`document.querySelector(${J(item)}).title`), /^Divide por <b>quatro<\/b>\n/);
+    await click(item); await tapCanvas(150, 150); await ev(`${T}.view.setTool('select');(()=>{const c=${T}.doc.state.components.filter(c=>c.type==='spice_subckt').at(-1);${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id)})();true`);
+    await wait(() => ev(`document.querySelector('.eev-inspector [data-about]')?.textContent==='Divide por <b>quatro</b>'`), 'description in the properties');
+    await ev(`${T}.view.inspector.hide();true`);
+    console.log('PASS  description: manager, tooltip and properties');
+  }
+
   // 6) phone
   await size(390, 844, true); await open(); await wait(async () => (await cats()).length === 2, 'libraries on the phone');
   await ev(`document.querySelector('.ce-tab[data-target=parts]').click();true`); await sleep(200); await shot('phone-palette');

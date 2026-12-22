@@ -1,0 +1,76 @@
+{
+  "schema": "eevl-help-tutorial/0-draft",
+  "app": "fastsim",
+  "id": "libraries",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Component libraries (my library)",
+  "summary": "Keeps your models in a library and puts them in the palette, like songs in a playlist. The circuit gets a copy of the component and no longer depends on the library. Works in FastSim and EEVL Spice.",
+  "where": "**Components** tab, **Libraries…** button, next to **Search the folder…**.",
+  "keywords": [
+    "library",
+    "libraries",
+    "evlib",
+    "playlist",
+    "palette",
+    "own component",
+    "submodel",
+    "subcircuit",
+    "subckt",
+    "install from link",
+    "hide groups"
+  ],
+  "sections": [
+    {
+      "title": "Make a component in FastSim",
+      "steps": [
+        "Draw the circuit of the component in a submodel and put a **Submodel connection** block (Routing and ports category) on each terminal.",
+        "In the **Model** tab, under **Submodels**, click **Add to library…** on its row.",
+        "Give it a name, choose the library (or create one) and confirm with **Add**."
+      ]
+    },
+    {
+      "title": "Make a component in EEVL Spice",
+      "steps": [
+        "Draw the circuit and put a **Net label** on each node that will be a pin. A label on the left of the drawing becomes a pin on the left; on the right, on the right.",
+        "Open **Libraries…** and click **Add this circuit to a library…**.",
+        "A **SPICE subcircuit** block works too: use **Add to library…** in its properties."
+      ],
+      "notes": [
+        "Node `0` is still the ground of the circuit. For a component with its own reference, use a label such as `gnd` instead of the ground symbol.",
+        "Analyses and measurements stay in the circuit, not in the component."
+      ]
+    },
+    {
+      "title": "Use a component",
+      "text": "Each library is a category at the end of the palette. Click the component, then the diagram.",
+      "items": [
+        "Only the component you place, with what is inside it, is copied into the circuit. The saved file opens on another computer without the library.",
+        "Changing or deleting the library does not change circuits already made.",
+        "Each simulator shows only the components with a model for it. A component may have both models; EEVL does not check that they give the same result."
+      ]
+    },
+    {
+      "title": "Organise",
+      "items": [
+        "**Description…** says what the component is for. It shows in the palette tooltip and in the properties.",
+        "**Authors and license…** applies to the whole library and goes with each copy.",
+        "**Copy to…** puts the same component in another library.",
+        "**Show in the palette** hides a library without deleting it. Under **EEVL groups in the palette**, the same applies to the components of EEVL itself: nothing leaves the simulator, and the search still finds them."
+      ]
+    },
+    {
+      "title": "Keep and share",
+      "steps": [
+        "Click **Export** to download the `.evlib` file. It is your copy: the library is kept in this browser, and clearing the site data deletes it.",
+        "To install, use **Install .evlib file…** or **Install from link…** (GitHub, Gist or jsDelivr). Check the summary and confirm."
+      ],
+      "notes": [
+        "EEVL does not review or validate third-party libraries.",
+        "If there is already a library with the same id, you choose between replacing it and keeping both."
+      ]
+    }
+  ],
+  "seeAlso": [],
+  "todo": []
+}

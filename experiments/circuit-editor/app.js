@@ -46,6 +46,7 @@ import {scanSubcircuits, insertSubcircuitText, insertSubcircuitBlockText, insert
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
+import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {localText} from '../../assets/js/component-library/format.js';
 import {readSpiceComponent, placeSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../../assets/js/circuits/component-library.js';
 import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
@@ -123,7 +124,7 @@ const CAT_KEY = 'eevl-circuit-editor-categories';
 /** Collapsed categories {id: true}; remembered per viewer. Without a saved state only the first category (basic) is open. */
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
-const {applyCats, filterPalette, toggleAllCats} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches});
+const {applyCats, filterPalette, toggleAllCats, groups: paletteGroups} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches, groups: {store, key: 'eevl-circuit-editor-hidden-groups'}});
 function addCategory(box, id, title = tr('cat.' + id)) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'ce-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'ce-cat-' + id});
@@ -196,7 +197,7 @@ function addLibraryCategory(box, entry) {
   sec.classList.add('fs-lib'); count.textContent = String(list.length); sec.querySelector('.fs-cat-btn').title = tr('lib.categoryTip', {name: title});
   for (const c of list) {
     const label = localText(c.title, lang, c.name), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': `${id}/${c.name}`, 'data-library': entry.id, 'data-component': c.name, 'aria-pressed': 'false'});
-    b.append(el('span', {}, label)); b.title = tr('lib.placeTip', {name: label});
+    b.append(el('span', {}, label)); b.title = [localText(c.description, lang), tr('lib.placeTip', {name: label})].filter(Boolean).join('\n');
     b.addEventListener('click', () => placeFromLibrary(entry, c, label, b.dataset.type));
     grid.append(b); libraryPreviews.observe(b);
   }
@@ -212,7 +213,7 @@ function subcircuitNames() {
 function placeFromLibrary(entry, c, label, item) {
   const r = libraryComponent(c.text), lib = entry.library;
   if (!r.ok) { saying(libraryPanel.problemText(r.problems[0]), 'warn'); return; }
-  const origin = {library: entry.id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})};
+  const origin = {library: entry.id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(Object.values(c.description).some(Boolean) ? {description: c.description} : {}), ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})};
   const params = placeSpiceComponent(r, {blocks: doc.state.components.filter((x) => x.type === SUBCKT).map((x) => x.params), taken: subcircuitNames(), origin});
   pendingLibrary = null; view.setTool('select');
   pendingLibrary = params; activeType = item;
@@ -247,7 +248,8 @@ function subcktPanel(comp, api) {
   const pins = subcktPinsPanel(comp, api);
   if (!pins) return pins;
   const box = el('div'); box.append(pins);
-  const o = originOf(comp.params);
+  const o = originOf(comp.params), about = localText(o?.description, lang);
+  if (about) box.append(el('p', {class: 'eev-field-hint', 'data-about': ''}, about));
   if (o) box.append(el('p', {class: 'eev-field-hint', 'data-origin': ''}, [tr('lib.from', {component: o.component, title: o.title || o.library, version: o.version}), o.authors, o.license].filter(Boolean).join(' · ')));
   const b = el('button', {type: 'button', class: 'ce-btn', 'data-act': 'to-library'}, tr('lib.addTo'));
   b.addEventListener('click', () => blockToLibrary(doc.state.components.find((c) => c.id === comp.id) ?? comp));
@@ -255,7 +257,7 @@ function subcktPanel(comp, api) {
   return box;
 }
 function mountLibraries() {
-  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, simulator: 'spice', say: saying, check: libraryComponent, getOpenModel: openModelForLibrary,
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, fetchLink: fetchLibrary, guideUrl: '../fast-sim/help.html#u-libraries', simulator: 'spice', say: saying, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => { const a = el('a', {download: name, href: URL.createObjectURL(new Blob([text], {type: 'text/plain'}))}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
   let shown = false;   // without libraries, before and now, the palette is already right
