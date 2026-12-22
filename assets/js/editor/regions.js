@@ -367,7 +367,7 @@ export function classifyType(type, catalog = SEP_CATALOG) {
 }
 
 /**
- * Compatibilidade de uma INSTÂNCIA (seu tipo, variante incluída) com uma região: `{ok, reason?}`. Itens fora do catálogo SEP são compatíveis;
+ * Compatibilidade de uma INSTÂNCIA (seu tipo, variante incluída) com uma região: `{ok, reason?}`. Tipos neutros (auxiliares permitidos) são compatíveis; tipo sem declaração SEP (`unclassified`) é recusado dentro da região (`no-sep-profile`, D5);
  * item exclusivo da região exige região; uma região nunca entra em outra (sem aninhamento); item futuro (`ref:null`) não é inserível.
  */
 export function compatibility(type, region, catalog = SEP_CATALOG) {

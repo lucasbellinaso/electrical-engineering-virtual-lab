@@ -48,12 +48,27 @@ try {
   await click(libBtn); await sleep(150);
   assert.equal(await snap(), before, 'a recusa não altera o documento nem os submodelos');
   assert.match(await ev(`document.body.innerText`), /perfil SEP/, 'o motivo é dito');
-  assert.equal(await ev(`${T}.view.getTool?.()?.type ?? ''`).catch(() => ''), '', 'nenhuma inserção armada');
+  assert.notEqual(await ev(`${T}.view.getTool()`), 'insert', 'nenhuma inserção armada');
+
+  // o submodelo local (sub.*) e o botão da biblioteca seguem cinza depois de reconstruir a paleta sem mudar a região (troca de idioma)
+  const sub = `.ce-pal[data-type="sub.cel"]`;
+  const subState = () => ev(`(()=>{const b=document.querySelector(${J(sub)});return b?{off:b.getAttribute('aria-disabled')==='true',reason:b.dataset.reasonText??''}:null})()`);
+  const rebuilt = async (l) => { await ev(`(()=>{const s=document.querySelector('#language');s.value=${J(l)};s.dispatchEvent(new Event('change'));return true})()`); await sleep(250); };
+  assert.equal((await subState()).off, true, 'submodelo local: cinza com a região ativa');
+  for (const l of ['en', 'es', 'pt-BR']) {
+    await rebuilt(l);
+    const st = await subState(); assert.equal(st.off, true, `submodelo local segue cinza depois de reconstruir a paleta (${l})`); assert.ok(st.reason.length > 10, 'motivo traduzido');
+    assert.equal((await state()).off, true, `botão da biblioteca segue cinza (${l})`);
+  }
+  const docBefore = await snap(); await click(sub); await sleep(120);
+  assert.notEqual(await ev(`${T}.view.getTool()`), 'insert', 'o submodelo local recusado não arma a ferramenta'); assert.equal(await snap(), docBefore, 'nem altera o documento');
 
   // outside the region (click on empty canvas far from it) the button is normal again
   await tap(900, 480);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
   assert.equal((await state()).off, false, 'fora da região: habilitado de novo');
+  assert.equal((await subState()).off, false, 'fora da região: o submodelo local volta ao normal');
+  await rebuilt('en'); assert.equal((await subState()).off, false, 'e continua normal depois de reconstruir a paleta'); assert.equal((await state()).off, false);
   assert.deepEqual(runtimeErrors, [], 'sem erros no console');
   console.log('SEP custom component block browser check: ok');
 } finally { await page.close?.(); }

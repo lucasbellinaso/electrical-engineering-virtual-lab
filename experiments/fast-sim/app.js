@@ -314,6 +314,10 @@ function refreshSepContext() {
     addCategory(fresh, 'sep', tr('cat.sep'), sepItems()); while (fresh.firstChild) box.insertBefore(fresh.firstChild, fresh); fresh.remove();
     if (catState) catState.sep = was; applyCats();
   }
+  applyPaletteContext(region);
+}
+/** Aplica o contexto da região ativa a TODOS os botões da paleta (compatibilidade, motivo, miniatura, bibliotecas e submodelos locais); também depois de reconstruir a paleta (idioma, biblioteca, submodelos). */
+function applyPaletteContext(region = activeRegionObj()) {
   for (const b of document.querySelectorAll('.ce-pal[data-type]:not([data-sep-item])')) {
     const type = b.dataset.type; if (!type || type === PROBE_ITEM || !registry.hasType(type)) continue;
     // o botão é da FAMÍLIA: habilitado se há ao menos uma variante compatível; a ferramenta é armada com a primeira delas (miniatura e inserção coincidem)
@@ -437,7 +441,7 @@ function buildPalette() {
   for (const e of libraries.entries) if (e.enabled && e.library?.components.some(forFastSim)) addLibraryCategory(box, e);
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
-  filterPalette();
+  applyPaletteContext();
 }
 // ---------- component libraries (docs/EVLIB.md): one palette category per library; placing a component copies it into the model ----------
 const libraries = createLibraryCatalog({store: createLibraryStore()});
