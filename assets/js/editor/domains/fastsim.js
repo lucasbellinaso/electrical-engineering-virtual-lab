@@ -1358,11 +1358,13 @@ function plateDerive(p, changed) {
   if (p.inputMode === 'plate' && ((changed === 'windings' && String(p.windings) === '3') || (changed === 'view' && p.view !== 'uni'))) return {set: {inputMode: 'electrical'}};   // the plate form is for two windings: the derived values stay as typed
   if (p.inputMode !== 'plate' || !PLATE_FIELDS.includes(changed)) return {};
   const [Snom, Vn1, Vn2, zpct, xr, i0, p0, f] = ['Snom', 'Vn1', 'Vn2', 'zpct', 'xr', 'i0pct', 'p0pct', 'fn'].map((k) => evalConstant(p[k]));
-  if ([Snom, Vn1, Vn2, zpct, xr, i0, p0, f].some((x) => x === null)) return {};   // a value that is not a plain number yet (being typed): nothing to derive
+  // the plate is numeric only: an expression or a model parameter would leave the derived (hidden) electrical values out of date, so it is refused when the edit is confirmed
+  const bad = ['Snom', 'Vn1', 'Vn2', 'zpct', 'xr', 'i0pct', 'p0pct', 'fn'].find((k, i) => [Snom, Vn1, Vn2, zpct, xr, i0, p0, f][i] === null);
+  if (bad) return {error: `${bad}: a placa aceita só números (não expressões nem parâmetros do modelo)`};
   const d = deriveNameplate({Snom, Vn1, Vn2, zpu: zpct / 100, xr, i0pu: i0 / 100, p0pu: p0 / 100, f, conn1: p.conn1, conn2: p.conn2});
   if (!d.ok) return {error: `${d.field}: ${d.code}`};
   const q = d.params;
-  return {set: {n1: fmtNum(q.n1), n2: fmtNum(q.n2), r1: fmtNum(q.r1), r2: fmtNum(q.r2), ll1: fmtNum(q.ll1), ll2: fmtNum(q.ll2), lm: q.lm !== undefined ? fmtNum(q.lm) : '0.1', rpar: q.rpar !== undefined ? fmtNum(q.rpar) : '1e8'}};
+  return {set: {n1: fmtNum(q.n1), n2: fmtNum(q.n2), r1: fmtNum(q.r1), r2: fmtNum(q.r2), ll1: fmtNum(q.ll1), ll2: fmtNum(q.ll2), lm: q.lm !== undefined ? fmtNum(q.lm) : '0', rpar: q.rpar !== undefined ? fmtNum(q.rpar) : '0'}};   // i0 = 0 / P0 = 0: no magnetizing branch / no core loss (lm = 0, rpar = 0 mean none)
 }
 const derive = (type) => type === 'transformer3ph' ? plateDerive : type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'sigswitch' ? sigswitchDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
 

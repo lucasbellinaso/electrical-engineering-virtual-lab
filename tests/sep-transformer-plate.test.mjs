@@ -30,8 +30,64 @@ test('derive: placa -> parâmetros do modelo iguais a deriveNameplate', () => {
 test('derive: modo elétrico, campo alheio ou valor em digitação não derivam; placa inválida dá erro; 3 enrolamentos voltam ao modo elétrico', () => {
   assert.deepEqual(d.derive({...base, inputMode: 'electrical'}, 'zpct'), {});
   assert.deepEqual(d.derive(base, 'tap'), {});
-  assert.deepEqual(d.derive({...base, zpct: '8*'}, 'zpct'), {});
+  assert.match(d.derive({...base, zpct: '8*'}, 'zpct').error, /zpct/);   // expressão: recusada (senão o modelo oculto ficaria desatualizado)
+  assert.match(d.derive({...base, Snom: 'Sn'}, 'Snom').error, /Snom/);
   assert.ok(d.derive({...base, zpct: '0'}, 'zpct').error);
   assert.deepEqual(d.derive({...base, windings: '3'}, 'windings'), {set: {inputMode: 'electrical'}});
   assert.deepEqual(d.derive({...base, view: 'conv'}, 'view'), {set: {inputMode: 'electrical'}});
+});
+
+test('i0 = 0 e P0 = 0 (padrão): sem ramo de magnetização (lm = 0, rpar = 0); com P0 > 0 só a perda no núcleo', () => {
+  const z = d.derive({...base, i0pct: '0', p0pct: '0'}, 'i0pct').set;
+  assert.equal(z.lm, '0'); assert.equal(z.rpar, '0');
+  const p = d.derive({...base, i0pct: '0', p0pct: '0.2'}, 'p0pct').set;
+  assert.equal(p.lm, '0'); assert.ok(evalConstant(p.rpar) > 0);
+  const defaults = d.derive({...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), inputMode: 'plate', view: 'uni'}, 'inputMode').set;
+  assert.equal(defaults.lm, '0'); assert.equal(defaults.rpar, '0');
+});
+
+// simulado de verdade: com i0 = 0 a corrente a vazio do primário é ~0 (antes: lm = 0,1 H a 37 pu)
+import {runModel} from '../assets/js/fastsim/runner.js';
+import {solveRegionFlow} from '../assets/js/fastsim/sep-flow.js';
+import {resolveComponents} from '../assets/js/fastsim/runner.js';
+import {normalizeRegion} from '../assets/js/editor/regions.js';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {C, makeLoader} from './helpers/harness.mjs';
+const dir = mkdtempSync(join(tmpdir(), 'eevl-plate-')), loader = makeLoader(dir);
+test.after(() => rmSync(dir, {recursive: true, force: true}));
+const PH = ['a', 'b', 'c'], abc = (net) => Object.fromEntries(PH.map((k) => [k, net + k]));
+const plateParams = (i0pct, p0pct) => {
+  const set = d.derive({...base, i0pct, p0pct}, 'i0pct').set;
+  return {...set, conn1: 'D', conn2: 'Y', level: 'equivalent'};
+};
+test('EMT e fluxo ABC com a placa padrão (i0 = 0): sem corrente de magnetização; com carga, fluxo coerente', async () => {
+  const tr = (p) => C('T', 'transformer3ph', {A: 'ga', B: 'gb', C: 'gc', ...abc('s')}, p);
+  const parts = [C('EQ', 'equivalent_grid', {...abc('g'), n: '0'}, {Vn: 69000, Scc: 1e9, xr: 10}), tr(plateParams('0', '0')),
+    C('CY', 'cpl_ac3', {...abc('s'), theta: 'th', n: '0'}, {conn: 'Y', pqmode: 'pq', P: 3e6, Q: 1e6, Imax: 1e5, Vmin: 100}), C('TH', 'constant', {y: 'th'}, {})];
+  const run = async (i0) => {
+    const ps = parts.map((c) => (c.id === 'T' ? tr(plateParams(i0, '0')) : c));
+    const n = normalizeRegion({id: 'SEP1', rect: {x: 0, y: 0, w: 800, h: 400}, members: ps.map((c) => c.id), Sbase: 10e6, representation: 'abc', mode: 'steady', analysis: 'power-flow'});
+    return solveRegionFlow(await resolveComponents({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components: ps}}, {}, {loader}), n.region);
+  };
+  const r0 = await run('0'), r1 = await run('1');
+  assert.ok(r0.ok && r1.ok, JSON.stringify([r0.diagnostics, r1.diagnostics]));
+  assert.ok(r0.totals.loss.P < r1.totals.loss.P + 1 && r0.totals.loss.P > 0);   // sem magnetização, só as perdas série
+});
+
+test('EMT: com i0 = 0 a corrente a vazio do primário é desprezível; com i0 = 1% é da ordem de 1% da nominal', async () => {
+  const noLoad = async (i0pct) => {
+    const comps = [C('V', 'vsine3p', {a: 'A', an: '0', b: 'B', bn: '0', c: 'C', cn: '0'}, {Vpk: String(69000 * Math.sqrt(2 / 3)), f: '60'}),
+      ...PH.map((k, i) => C('R' + k, 'resistor', {p: 'ABC'[i], n: 'p' + k}, {R: '1'})),
+      C('T', 'transformer3ph', {A: 'pa', B: 'pb', C: 'pc', a: 'sa', b: 'sb', c: 'sc'}, {...plateParams(i0pct, '0'), conn1: 'Y', conn2: 'Y', grounding1: 'solid', grounding2: 'solid'}),
+      ...PH.map((k) => C('Z' + k, 'resistor', {p: 's' + k, n: '0'}, {R: '1e9'})),
+      C('VM', 'voltmeter', {p: 'A', n: 'pa', v: 'dv'}, {}), C('P', 'probe', {u: 'dv'}, {name: 'dv'})];
+    const res = await runModel({format: 'eevl-fastsim-model', version: 1, netlist: {components: comps}, simulation: {tStop: 0.1, dt: 2e-5, decimation: 1}}, {}, {loader});
+    return Math.max(...res.signals.dv.slice(res.signals.dv.length >> 1).map(Math.abs));   // queda no resistor de 1 Ω = corrente [A]
+  };
+  const Inom = 10e6 / (Math.sqrt(3) * 69000);
+  const i0 = await noLoad('0'), i1 = await noLoad('1');
+  assert.ok(i0 < 1e-3 * Inom, `i0=0: ${i0} A`);
+  assert.ok(i1 > 5e-3 * Inom && i1 < 2e-2 * Inom, `i0=1%: ${i1} A (Inom ${Inom})`);
 });
