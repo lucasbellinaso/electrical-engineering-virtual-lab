@@ -732,6 +732,15 @@
     "connection",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     }
+    ]
+   },
    "params": {
     "role": {
      "kind": "choice",
@@ -1793,6 +1802,19 @@
     "extQ",
     "conn"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "theta",
+      "kind": "in"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
@@ -4052,6 +4074,20 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Sn",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
    "params": {
     "Vn": {
      "kind": "number",
@@ -4633,6 +4669,20 @@
     "control",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "F",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Fn",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
    "params": {
     "control": {
      "kind": "choice",
@@ -6100,6 +6150,19 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "shaft",
+      "kind": "m"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
@@ -6276,6 +6339,15 @@
     "connection",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     }
+    ]
+   },
    "params": {
     "role": {
      "kind": "choice",
@@ -6792,6 +6864,20 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Sn",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
    "params": {
     "Ipk": {
      "kind": "number",
@@ -7107,6 +7193,25 @@
     "lineModel",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "G",
+      "kind": "e",
+      "neutral": true
+     },
+     {
+      "id": "Q",
+      "kind": "e",
+      "conductors": "ABC"
+     }
+    ]
+   },
    "params": {
     "lineModel": {
      "kind": "choice",
@@ -8862,6 +8967,23 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "shaft",
+      "kind": "m"
+     },
+     {
+      "id": "theta",
+      "kind": "out"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
@@ -10887,6 +11009,15 @@
     "connection",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e",
+      "conductors": "ABC"
+     }
+    ]
+   },
    "params": {
     "role": {
      "kind": "choice",
@@ -13246,6 +13377,30 @@
     "windings",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "H",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Hn",
+      "kind": "e",
+      "neutral": true
+     },
+     {
+      "id": "X",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Xn",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
    "params": {
     "level": {
      "kind": "choice",
@@ -14953,6 +15108,20 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "Sn",
+      "kind": "e",
+      "neutral": true
+     }
+    ]
+   },
    "params": {
     "Vpk": {
      "kind": "number",
@@ -15184,6 +15353,31 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e",
+      "conductors": "ABC"
+     },
+     {
+      "id": "shaft",
+      "kind": "m"
+     },
+     {
+      "id": "theta",
+      "kind": "out"
+     },
+     {
+      "id": "f",
+      "kind": "e"
+     },
+     {
+      "id": "fn",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
