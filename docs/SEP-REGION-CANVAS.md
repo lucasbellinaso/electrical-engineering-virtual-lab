@@ -101,3 +101,8 @@ transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: [
 - **Arraste:** `checkTransfer` recusa levar um item exclusivo para fora de regiões (`needs-region`).
 - **Bases:** a linha liga as duas pontas na mesma zona (`analyzeRegionBases`).
 - **Teste de navegador:** `node scripts/check-sep-library-browser.mjs --shots=<pasta>`.
+
+## Desenho da região e paleta por análise
+
+- **Desenho** (`drawing`, `uni` por padrão ou `conv`): propriedade própria da região, independente da representação elétrica e da análise (plano, seção 4.3; PR #547). `viewForRegion` devolve o Desenho: numa região unifilar, os componentes inseridos nascem no perfil `uni` (R, L e C como bancos trifásicos). Trocar o Desenho vale para as próximas inserções; os componentes já inseridos não são convertidos. A representação `single` ("Monofásica") deixou de implicar o desenho unifilar.
+- **Dispositivos de chaveamento** (`SEP_TRANSIENT_ONLY`: diodo, MOSFET, IGBT, tiristor e diodo por curva) só são compatíveis com a análise `transient` (região EMT). Nas demais análises o botão fica cinza com o motivo e a inserção é recusada. `compatibleVariants` agora aplica a compatibilidade também a tipos sem item no catálogo.

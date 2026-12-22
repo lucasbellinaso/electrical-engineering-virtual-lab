@@ -20,6 +20,10 @@
         "example": "400"
       },
       "mode": "Modo de solução da região: temporal EMT, fasorial estacionário ou fasorial dinâmico RMS. A troca preserva os dados dos demais modos.",
+      "drawing": {
+        "text": "Desenho dos componentes que nascem na região: unifilar (portas agrupadas, padrão) ou multifilar (um pino por condutor). Independe da representação e da análise; não converte os componentes já inseridos.",
+        "example": "uni"
+      },
       "representation": "Representação da rede: monofásica, sequência positiva, ABC ou 012, dentro das opções que o modo permite. Uma falta fase-terra exige ABC ou 012; o fluxo de potência desenhado resolve sequência positiva, ABC e 012 (resultados por fase ou por sequência).",
       "analysis": "Análise estudada: transitório, regime senoidal, fluxo de potência, curto-circuito ou dinâmica RMS. O fluxo de potência e o curto-circuito têm solucionador, no tipo de simulação Ponto de operação. O curto-circuito usa ABC ou 012, aplica as faltas desenhadas na região e dá os níveis de curto de cada barra. As outras análises são aceitas na configuração e indicadas como indisponíveis.",
       "flow_method": "Método do fluxo de potência: Newton-Raphson (qualquer rede) ou varredura radial (backward/forward sweep), só para redes radiais e sem fonte PV. Os dois resolvem as mesmas equações.",
