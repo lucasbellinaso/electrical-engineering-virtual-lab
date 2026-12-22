@@ -572,12 +572,12 @@ O [MRAC Design](../MRAC-DESIGN.md) já existe no EEVL e deve ser a base do contr
 |---|---|---|
 | **D1** | `?model=` ou `?url=` | `?model=`, já documentado |
 | **D2** | Campos `publication`, `tested`, `person(...)` | como em 6.2 |
-| **D3** | Permissão por `open=true` no parâmetro | sim |
+| **D3** | Permissão por `open=true` no parâmetro | **Decidido (22/12/2026): sim.** O leitor muda só o que o autor liberar |
 | **D4** | Buscar o *commit* pela API do GitHub | não na primeira versão; instruir a tecla `y` |
 | **D5** | Qual número identifica a versão do EEVL | a *tag* do Release |
 | **D6** | Onde publicar versões antigas | repositório separado, só marcos |
-| **D7** | O leitor pode mudar o tempo de simulação no modo Experimentação? | não, salvo se o autor liberar |
-| **D8** | Exemplos oficiais passam a abrir protegidos | sim, com «Criar cópia» a um toque |
+| **D7** | O leitor pode mudar o tempo de simulação no modo Experimentação? | **Decidido: só se o autor liberar**, com `open=true` em `transient(...)` |
+| **D8** | Exemplos oficiais passam a abrir protegidos | **Decidido: sim**, com «Criar cópia» a um toque |
 | **D9** | Corrente enquanto não houver leitura direta | recusar no protegido, com explicação e o caminho para criar uma cópia |
 | **D10** | QR Code | depois; exige gerador próprio ou biblioteca nova |
 | **D11** | Zenodo como origem | testar antes; não prometer |
