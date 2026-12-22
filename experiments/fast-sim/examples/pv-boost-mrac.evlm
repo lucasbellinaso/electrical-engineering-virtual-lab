@@ -31,7 +31,15 @@ model pv_boost_mrac
     gam = param(95, label='adaptation gain gamma (Table 4)', min=0, group='MRAC', open=true)
     th0 = param(-0.015, unit='A/V', label='initial theta1 and theta2 (not in the paper)', group='MRAC', open=true)
     Adist = param(1, unit='V', label='disturbance amplitude (not in the paper)', min=0, group='MRAC', open=true)
-    fdist = param(700, unit='Hz', label='disturbance frequency (not in the paper)', min=0, group='MRAC', open=true)
+    fdist = param(
+      700,
+      unit='Hz',
+      label='disturbance frequency, up to 2 kHz; 0 = none (not in the paper)',
+      min=0,
+      max=2000,
+      group='MRAC',
+      open=true,
+    )
     KpV = param(
       0.01,
       unit='A/V',
@@ -69,7 +77,19 @@ model pv_boost_mrac
     QA = mosfet(d=n4, s=gnd, g=ga, Ron=0.05)
     DA = diode(a=n4, k=n5, Ron=0.05, Vf=0.8)
     VA = vdc(p=n5, n=gnd, V=Vout)
-    DSPA = dsp(vref=vref, vpv=va, iL=ia, gate=ga, gam=gam, th0=th0, Adist=Adist, fdist=fdist, KpV=KpV, KiV=KiV)
+    DSPA = dsp(
+      vref=vref,
+      vpv=va,
+      iL=ia,
+      gate=ga,
+      gam=gam,
+      th0=th0,
+      Adist=Adist,
+      fdist=fdist,
+      KpV=KpV,
+      KiV=KiV,
+      Vout=Vout,
+    )
     PVB = pv_generatorc(p=n6, n=gnd, G=g, T=tc, Voc=95, Isc=8.33, Vmp=67, Imp=7.5, cells=144)
     CB = capacitor(p=n6, n=gnd, C=Cpv, v0=V1)
     VMB = voltmeter(p=n6, n=gnd, v=vb, symbolStyle='differential')
@@ -78,7 +98,20 @@ model pv_boost_mrac
     QB = mosfet(d=n8, s=gnd, g=gb, Ron=0.05)
     DB = diode(a=n8, k=n9, Ron=0.05, Vf=0.8)
     VB = vdc(p=n9, n=gnd, V=Vout)
-    DSPB = dsp(vref=vref, vpv=vb, iL=ib, gate=gb, mrac=0, gam=gam, th0=th0, Adist=Adist, fdist=fdist, KpV=KpV, KiV=KiV)
+    DSPB = dsp(
+      vref=vref,
+      vpv=vb,
+      iL=ib,
+      gate=gb,
+      mrac=0,
+      gam=gam,
+      th0=th0,
+      Adist=Adist,
+      fdist=fdist,
+      KpV=KpV,
+      KiV=KiV,
+      Vout=Vout,
+    )
     PG = probe(u=g, name='irradiance')
     GNDA = ground(p=gnd)
     GNDB = ground(p=gnd)
@@ -310,7 +343,8 @@ model pv_boost_mrac
   figure(2);
   subplot(2,1,1); plot(1000*(DSPA_theta1_t - t0), DSPA_theta1, 1000*(DSPA_theta2_t - t0), DSPA_theta2);
   legend('$\theta_1$', '$\theta_2$'); ylabel('gain (A/V)'); title('Adaptive gains'); xlim(xl); grid on;
-  subplot(2,1,2); plot(1000*(DSPA_v_model_t - t0), DSPA_v_model, 1000*(DSPA_disturbance_t - t0), V2 + DSPA_disturbance);
+  rs = V1 + (V2 - V1)*(DSPA_disturbance_t >= t0);
+  subplot(2,1,2); plot(1000*(DSPA_v_model_t - t0), DSPA_v_model, 1000*(DSPA_disturbance_t - t0), rs + DSPA_disturbance);
   legend('reference model', 'reference with the probing signal'); xlabel('time after the step (ms)'); ylabel('V'); xlim(xl); grid on;
 
   N = round(1e-4/(t(2) - t(1)));                 % mean of 4 switching periods: the ripple is left out of the indices
@@ -364,9 +398,10 @@ model pv_boost_mrac
       gam = param(95, label='adaptation gain gamma')
       th0 = param(-0.02, label='initial adaptive gains')
       Adist = param(1, unit='V', label='disturbance amplitude')
-      fdist = param(700, unit='Hz', label='disturbance frequency')
+      fdist = param(700, unit='Hz', label='disturbance frequency, up to 2 kHz; 0 = none', min=0, max=2000)
       KpV = param(0.01, label='voltage PI: proportional gain')
       KiV = param(282, label='voltage PI: integral gain')
+      Vout = param(200, unit='V', label='output voltage, for the initial duty cycle')
     end
     netlist
       FV = tf(u=vpv, y=n1, num=1, den=[1/(2*pi*38000), 1])
@@ -385,8 +420,8 @@ model pv_boost_mrac
         nout=5,
         inNames='v, i, r',
         outNames='d, y_th1, y_th2, y_vm, y_dist',
-        parNames='mrac, gam, th0, Adist, fdist, KpV, KiV',
-        args='mrac, gam, th0, Adist, fdist, KpV, KiV',
+        parNames='mrac, gam, th0, Adist, fdist, KpV, KiV, Vout',
+        args='mrac, gam, th0, Adist, fdist, KpV, KiV, Vout',
       )
       PW = pwm(m=n3, g=gate, carrier=triangle, f=40000, min=0)
       P1 = probe(u=th1, name='theta1')
@@ -448,6 +483,7 @@ model pv_boost_mrac
     #define AM   (-0.904837f)    /* reference model Wm(z) = BM/(z + AM), Table 4 */
     #define BM     0.0951625f
     #define IMAX   15.0f         /* current measurement range, Table 6 */
+    #define FMAX 2000.0f         /* highest disturbance frequency: 5 samples per period of the 10 kHz loop */
 
     static int n = 0;
     static int first = 1;
@@ -461,7 +497,7 @@ model pv_boost_mrac
       first = 0;
       th1 = th0; th2 = th0;                  /* theta1 = theta2: iref = 0 when v = r */
       vm = r; zr = r; zy = v; xi = 0.0f;
-      dk = 1.0f - v/200.0f;
+      dk = 1.0f - v/Vout;                    /* limited to 0 to 0.95 below */
     }
 
     if (n == 0) {
@@ -478,9 +514,10 @@ model pv_boost_mrac
         /* disturbance only when needed (Fig. 5): on when |e1| > 3 V, off after 5 ms inside the band */
         if (e1 > 3.0f || e1 < -3.0f) dwell = 0.005f;
         else if (dwell > 0.0f) dwell -= T_V;
-        phase += fdist*T_V;
+        float fd = fdist < 0.0f ? 0.0f : (fdist > FMAX ? FMAX : fdist);
+        phase += fd*T_V;                     /* at most 0.2 per sample: phase stays in 0 to 1, and |dist| <= Adist */
         if (phase >= 1.0f) phase -= 1.0f;
-        if (dwell > 0.0f) {                  /* sine by a parabola: no math library */
+        if (dwell > 0.0f && fd > 0.0f) {     /* sine by a parabola: no math library */
           float x = 2.0f*phase - 1.0f;
           float ax = x < 0.0f ? -x : x;
           dist = -Adist*4.0f*x*(1.0f - ax);

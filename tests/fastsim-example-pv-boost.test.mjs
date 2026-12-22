@@ -39,3 +39,19 @@ test('irradiance step: at low irradiance the PI oscillates and the adaptive cont
   for (const v of [mrac, pi]) { const [a, b] = range(v, 0.055, 0.08); assert.ok(a > 0.95 * 67 && b < 1.05 * 67, `after the step: ${a}..${b}`); }
   assert.ok(Math.max(...range(mrac, 0.04, 0.05)) < 1.35 * 67);
 });
+
+test('the probing signal never passes its amplitude, for any released frequency and beyond it', async () => {
+  const run = async (fdist, forced) => {
+    const m = structuredClone(model); m.simulation.tStop = 0.05;
+    if (forced) delete m.parameters.fdist.max;          // a copy may lose the limit of the field: the C code has its own
+    if (forced) for (const d of Object.values(m.submodels ?? {})) delete d.parameters?.fdist?.max;
+    await buildSimpleC(m, (job) => compileWithWcc(job, { wasmBytes, sysroot }));
+    const { signals } = await runModel(m, { test: "'G 50-1000'", fdist: String(fdist), Adist: '1.5' }, { loader });
+    const k = Object.keys(signals).find((x) => /disturbance/.test(x) && /DSPA/.test(x));
+    assert.ok(k, Object.keys(signals).join(' ')); const v = Array.from(signals[k]);
+    assert.ok(v.every(Number.isFinite)); return Math.max(...v.map(Math.abs));
+  };
+  assert.equal(model.parameters.fdist.max, 2000); assert.equal(await run(0), 0, 'no frequency, no signal');
+  for (const f of [50, 700, 2000]) { const a = await run(f); assert.ok(a > 0.5 && a <= 1.5 + 1e-6, `${f} Hz: ${a}`); }
+  const a = await run(20000, true); assert.ok(a > 0.5 && a <= 1.5 + 1e-6, `20 kHz: ${a}`);
+});
