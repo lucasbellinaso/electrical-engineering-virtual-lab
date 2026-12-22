@@ -7,6 +7,7 @@ import {requireElectricalReferences} from './reference.js';
  */
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
+import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
@@ -136,7 +137,9 @@ export function toNetlist(model, lib) {
   for (const n of nets) {
     if (n.kind !== 'bundle') continue;
     const blocks = n.ports.map((p) => kindOfComp.get(p.componentId)).filter((c) => c && isBundle(c));
-    const width = Math.max(0, ...blocks.map((c) => Number(c.params.n)));
+    // an identified bundle ("b.e#ABC", docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md 5.4) has one scalar net per NAMED conductor, in canonical order: pin u<i>/y<i> of every block is
+    // conductor i, so the same name is the same net. An anonymous bundle (legacy "b.eee") keeps the positional rule.
+    const dom = parseBundleDomain(n.domain), width = dom?.identified ? dom.size : Math.max(0, ...blocks.map((c) => Number(c.params.n)));
     for (let i = 1; i <= width; i++) {
       const ids = blocks.map((c) => netOf.get(`${c.id}.${c.type === 'mux' ? 'u' : 'y'}${i}`)).filter(Boolean);
       for (const x of ids.slice(1)) { const a = find(ids[0]), b = find(x); if (a !== b) { parent.set(b, a); merged = true; } }
