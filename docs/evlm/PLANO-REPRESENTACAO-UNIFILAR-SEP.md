@@ -609,7 +609,7 @@ Z1 ──► Z2  (ZIP; só depende de #589; Z2 usa C-conv)
 | **C2** | Transformador unifilar completo: placa, `clock`, tap, aterramento | U4 | `fastsim.js`, `model.js` | Seção 8 | Defasagem, sequência zero, relação | Médio |
 | **C3** | Fontes, máquinas, cargas, chaves, medidores no perfil `uni` | U4 | idem | Seção 10 | Eixo preservado | Médio |
 | **C4** | Variantes 3φ de R, L, C e banco; `shunt-equivalents` | U4, B1 | `fastsim.js`, módulo puro | Tabelas 9.3 e 9.4 | Numérico e UI | Médio |
-| **C5** | Exclusivos SEP: barra, rede equivalente, linha, falta | U4 | `fastsim.js`, novos modelos | Cada um com EMT e doc | Analítico + referência | Alto (modelagem) |
+| **C5** (parte 1 implementada: módulo puro `editor/grid-equivalent.js` — Z1/Z0 a partir de `Vn`, `Scc`, X/R e `z0z1`, par próprio/mútua para o EMT e correntes de falta —, conferido por matriz de fase independente em `tests/sep-grid-equivalent.test.mjs`; pendentes: o componente `equivalent_grid`, barra, linha e falta) | Exclusivos SEP: barra, rede equivalente, linha, falta | U4 | `fastsim.js`, novos modelos | Cada um com EMT e doc | Analítico + referência | Alto (modelagem) |
 | **C6** | Integração EMT ABC do unifilar completo (alimentador, ensaio de distribuição) | C2–C5 | — | Ensaio integrador | Comparação com convencional | Médio |
 | **Z1** | Núcleo ZIP puro e parâmetros em `cpl_*` | #589 | `fastsim/cpl*.js` | Seção 11 | Numérico ZIP | Médio |
 | **Z2** | ZIP por fase, Y/Δ/neutro e análises fasoriais | Z1, C3 | idem | P e Q independentes | Idem + desequilíbrio | Médio |
