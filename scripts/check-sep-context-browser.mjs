@@ -70,7 +70,7 @@ try {
   }
   assert.equal(await ev(`${T}.doc.getComponent('SEP1').params.drawing`), 'uni', 'Desenho padrão da região: unifilar');
   assert.equal(await ev(`document.querySelectorAll('.ce-pal[data-type="vsine"]').length`), 1, 'sem duplicatas: a fonte aparece só na categoria original');
-  assert.deepEqual(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])')].map((b)=>b.dataset.type)`), ['busbar', 'equivalent_grid', 'line', 'fault'], 'a categoria SEP lista só a região e os itens exclusivos (os demais são futuros, sem tipo)');
+  assert.deepEqual(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])')].map((b)=>b.dataset.type)`), ['busbar', 'equivalent_grid', 'line', 'transformer3ph', 'fault'], 'a categoria SEP lista só a região e os itens exclusivos (os demais são futuros, sem tipo)');
   assert.ok((await ev(`document.querySelector('.ce-pal[data-type="switch"]').title`)).length > 5, 'reason as title');
   // o botão da família cpl_dc segue habilitado: há variantes CA válidas em fluxo de potência; a miniatura e a ferramenta usam a primeira delas
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false, 'família com variante compatível');
