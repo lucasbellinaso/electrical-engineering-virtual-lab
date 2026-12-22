@@ -18,7 +18,9 @@ import { zipCurrent } from './three-phase-flow.js';
 const zero = () => c.make(), EPS = 2 ** -52;
 /** Above this voltage (pu) the linear solution is that of a singular network. */
 const RUNAWAY = 1e3;
-/** Net current that sources push into an ungrounded group, relative to the sum of their currents, above which it has no solution; below, it is the rounding and the tolerance of the state they come from. */
+/** Relative rounding of the sum of the currents of a source whose nodes it joins itself (a Norton equivalent): its own currents cancel, whatever their size. */
+const ROUNDING = 1e-12;
+/** The same for an independent current, which comes from the state of an earlier solution: its tolerance. */
 const UNBALANCE = 1e-4;
 
 /** Groups of nodes without a galvanic path to the reference: their common voltage is undefined. */
@@ -32,17 +34,30 @@ function floatingGroups(nodes, elements, loads) {
   return [...groups.values()];
 }
 
+/** Whether the sources push into an ungrounded group a net current (A), which has no way back. Each source is weighed against its own currents, so that a large balanced one does not hide a small one. */
+function pushesInto(group, elements) {
+  const inside = new Set(group);
+  let net = zero(), slack = 0;
+  for (const e of elements) {
+    if (!e.J) continue;
+    const at = e.nodes.map((_, k) => k).filter((k) => inside.has(e.nodes[k]) && c.abs(e.J[k]) > 0), size = at.reduce((s, k) => s + c.abs(e.J[k]), 0), own = at.reduce((s, k) => c.add(s, e.J[k]), zero());
+    if (c.abs(own) <= ROUNDING * size) continue;
+    net = c.add(net, own); slack += size * (e.links.some((g) => at.every((k) => g.includes(k))) ? ROUNDING : UNBALANCE);
+  }
+  return c.abs(net) > slack;
+}
+
 /** Nodal matrix and sources in per unit (base of each node: its nominal voltage and Sbase), with the ungrounded groups referenced; `pos[i]` = position of node i among the free ones, −1 if its voltage is fixed. */
 function assemble({ Sbase, nodes, fixed = new Map(), elements, loads = [] }, trios = []) {
   const n = nodes.length, index = new Map(nodes.map((x, i) => [x.id, i]));
   if (index.size !== n || !(Sbase > 0) || nodes.some((x) => !(x.V > 0))) throw new RangeError('Invalid nodal network');
   const at = (id) => { if (id === null) return -1; const i = index.get(id); if (i === undefined) throw new RangeError('Unknown node: ' + id); return i; };
-  const Vn = nodes.map((x) => x.V), Y = czeros(n, n), J = new Array(n).fill(null).map(zero), amperes = J.map(() => ({ net: zero(), sum: 0 }));
+  const Vn = nodes.map((x) => x.V), Y = czeros(n, n), J = new Array(n).fill(null).map(zero);
   const stamp = (i, j, y) => { if (i >= 0 && j >= 0) Y[i][j] = c.add(Y[i][j], c.scale(y, Vn[i] * Vn[j] / Sbase)); };
   for (const e of elements) e.nodes.forEach((a, p) => {
     const i = at(a);
     e.nodes.forEach((b, q) => stamp(i, at(b), e.Y[p][q]));
-    if (i >= 0 && e.J) { J[i] = c.add(J[i], c.scale(e.J[p], Vn[i] / Sbase)); amperes[i].net = c.add(amperes[i].net, e.J[p]); amperes[i].sum += c.abs(e.J[p]); }
+    if (i >= 0 && e.J) J[i] = c.add(J[i], c.scale(e.J[p], Vn[i] / Sbase));
   });
   // An ungrounded group gets one reference: the mean of a set of nodes held at zero. The law of currents makes its current exactly zero, so no result changes, unless the sources push into the group a current without a return (`stranded`): then there is no solution.
   const held = (id) => fixed.has(id);
@@ -52,8 +67,7 @@ function assemble({ Sbase, nodes, fixed = new Map(), elements, loads = [] }, tri
     if (group.some(held)) continue;
     for (const id of group) floating.add(id);
     const trio = trios.find((t) => t.every((x) => group.includes(x))) ?? [group[0]], g = c.make(1 / trio.length);
-    const pushed = group.map((id) => amperes[at(id)]);
-    if (c.abs(pushed.reduce((s, x) => c.add(s, x.net), zero())) > UNBALANCE * pushed.reduce((s, x) => s + x.sum, 0)) stranded = true;
+    if (pushesInto(group, elements)) stranded = true;
     for (const a of trio) for (const b of trio) Y[at(a)][at(b)] = c.add(Y[at(a)][at(b)], g);
   }
   const free = nodes.map((_, i) => i).filter((i) => !held(nodes[i].id)), pos = new Array(n).fill(-1); free.forEach((i, k) => { pos[i] = k; });
