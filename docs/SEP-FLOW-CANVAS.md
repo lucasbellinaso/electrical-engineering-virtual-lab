@@ -32,6 +32,7 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 | Rede equivalente | conforme "Papel no fluxo": fonte atrás da impedância de Thévenin (padrão, igual ao EMT), tensão fixa no terminal, ou PV com `Pg`, `Vset` e limites `Qmin` e `Qmax` |
 | Fontes trifásicas de tensão | tensão fixa no terminal; a de seis pinos exige os três retornos no mesmo nó |
 | Linha | π equivalente exato das `sections` células em sequência positiva; com matriz não transposta, usa a sequência positiva e avisa |
+| Linha no modelo impedância | R + jX totais, também a posta num fio pela janela [Impedância da linha](SEP-REGION-CANVAS.md#impedância-da-linha-o-fio-agrupado); tudo zero une os dois lados numa só barra, como o fio, sem impedância artificial nem linha de resultado própria |
 | Bancos R, L e C | derivação (Y ou Δ) ou série, com `rser` e `rpar` |
 | Transformador trifásico | modelo T com 2 ou 3 enrolamentos, ligação, relógio, tap, magnetização e perdas no ferro |
 | Carga de potência constante e ZIP | P, Q e as frações ZIP, com `V0`; por fase, soma as três e avisa se forem desiguais |

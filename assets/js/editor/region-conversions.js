@@ -5,8 +5,8 @@ import {baseValues, rebaseImpedance} from './bases.js?v=1.1.183';
 
 /** Parâmetros que aceitam registro de origem, por tipo de componente: resistência `R`, indutância `L` e capacitância `C` de dois terminais. */
 export const CONVERSION_PARAMS = Object.freeze({resistor: Object.freeze(['R']), inductor: Object.freeze(['L']), capacitor: Object.freeze(['C'])});
-/** Parâmetros que aceitam valor em pu escrito direto no campo (B5): os de dois terminais, o elemento dos bancos trifásicos (`input=element`) e a impedância da falta (L em pu é a reatância na frequência da região). A primeira letra diz a grandeza: R, L ou C. */
-export const PU_FIELD_PARAMS = Object.freeze({...CONVERSION_PARAMS, resistor3ph: Object.freeze(['R']), inductor3ph: Object.freeze(['L']), capacitor3ph: Object.freeze(['C']), fault: Object.freeze(['Rf', 'Rg', 'Lf', 'Lg'])});
+/** Parâmetros que aceitam valor em pu escrito direto no campo (B5): os de dois terminais, o elemento dos bancos trifásicos (`input=element`) a impedância da falta (L em pu é a reatância na frequência da região) e a impedância total da linha. A primeira letra diz a grandeza: R, X, L ou C. */
+export const PU_FIELD_PARAMS = Object.freeze({...CONVERSION_PARAMS, resistor3ph: Object.freeze(['R']), inductor3ph: Object.freeze(['L']), capacitor3ph: Object.freeze(['C']), fault: Object.freeze(['Rf', 'Rg', 'Lf', 'Lg']), line: Object.freeze(['R1t', 'X1t', 'R0t', 'X0t'])});
 /** Fator da impedância de UM elemento do banco para a base por fase: em triângulo em derivação o elemento vale 3× (a Y equivalente é a impedância de base); o resto vale 1. */
 export const bankFactor = (type, params = {}) => (type in PU_FIELD_PARAMS && !(type in CONVERSION_PARAMS) && String(params.role) !== 'series' && String(params.connection) === 'D' ? 3 : 1);
 /** O campo `param` de um componente `type` não aceita pu: parâmetro fora da lista, ou banco trifásico com entrada por potência (o valor do elemento não é o dado). */
@@ -34,9 +34,9 @@ export const puOf = (c) => (c.unit === '%' ? c.value / 100 : c.value);
 export function conversionToSI(c, type, {fNom, factor = 1}) {
   if (!PU_FIELD_PARAMS[type]?.includes(c.param)) return null;
   const z = puOf(c), {Zb} = baseValues({Sb: c.Sb, Vb: c.Vb}), w = 2 * Math.PI * fNom;
-  if (!pos(fNom) && c.param[0] !== 'R') return null;
+  if (!pos(fNom) && !/^[RX]/.test(c.param)) return null;
   switch (c.param[0]) {
-    case 'R': return factor * z * Zb;
+    case 'R': case 'X': return factor * z * Zb;
     case 'L': return (factor * z * Zb) / w;
     case 'C': return 1 / (w * z * Zb * factor);
     default: return null;

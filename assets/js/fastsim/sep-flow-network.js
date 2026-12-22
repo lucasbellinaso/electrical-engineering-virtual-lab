@@ -10,7 +10,7 @@
 import * as c from '../core/complex.js';
 import { cadd, ceye, cinv, cmmul, cscale, csub } from '../core/cmatrix.js';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
-import { lineMatrices, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
+import { isIdealLine, lineMatrices, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
 import { clockPlan } from './clock.js';
 import { cplAc3Split, requestedPowers } from './cpl-ac.js';
 import { shuntBank } from './model.js';
@@ -33,8 +33,11 @@ export function flowTerminals(type, params = {}) {
     default: return null;
   }
 }
-/** Medidores em série: os dois pinos são o mesmo nó. Os demais pinos dos medidores não conduzem. */
+/** Linha de impedância zero: não é um ramo, os dois lados são a mesma barra, sem impedância artificial (o resultado não depende de Sbase). */
+const idealLine = (x) => x.type === 'line' && isIdealLine(x.params);
+/** Medidores em série e linha ideal: os dois pinos são o mesmo nó. Os demais pinos dos medidores não conduzem. */
 function meterTies(x) {
+  if (idealLine(x)) return ABC.map((k, j) => [k, ABC2[j]]);
   if (x.type === 'ammeter') return [['p', 'n']];
   if (x.type === 'power_meter' || x.type === 'power_split') return powerMeterInput(x.params) === 'electrical' ? [['ip', 'in']] : [];
   if (x.type === 'harmonic_meter') return harmonicMeterInput(x.params) === 'current' ? [['p', 'n']] : [];
@@ -87,7 +90,7 @@ export function regionFlowNetwork(comps, region) {
   /* barras: um trio ordenado de redes por terminal */
   const busOfNet = new Map(), buses = new Map(), sides = new Map();
   for (const x of mine) {
-    const terminals = flowTerminals(x.type, x.params);
+    const terminals = idealLine(x) ? null : flowTerminals(x.type, x.params);
     if (!terminals) continue;
     sides.set(x.id, terminals.map((pins) => {
       const nets = pins.map((p) => net(x, p));
@@ -120,7 +123,7 @@ export function regionFlowNetwork(comps, region) {
     const touches = Object.values(x.ports).some((n) => circuit.has(find(n)));
     if (!touches) continue;
     if (!members.has(topId(x.id))) say('flow-boundary', 'error', { component: topId(x.id) });
-    else if (!sides.has(x.id) && !(byPhase && SINGLE_PHASE.has(x.type))) say('flow-unsupported', 'error', { component: x.id, type: x.type });
+    else if (!sides.has(x.id) && !idealLine(x) && !(byPhase && SINGLE_PHASE.has(x.type))) say('flow-unsupported', 'error', { component: x.id, type: x.type });
   }
   if (!buses.size) say('flow-empty', 'error');
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
