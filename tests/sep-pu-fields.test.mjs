@@ -113,3 +113,58 @@ test('end to end: a pu value outside a region or without a base stops the run wi
   await assert.rejects(go(series('0.05pu', "anchor='V1.p', ").replace("members=['V1', 'AM', 'L1', 'R2']", "members=['V1', 'AM', 'R2']")), /L1: .*precisa de uma Região SEP/);
   await assert.rejects(go(series('0.05pu', '')), /precisa da base da zona de L1/);
 });
+
+// ---- edição: a regra vale quando o valor é digitado (comandos do editor), não só na conversão ----
+import {createDocument, fromJSON} from '../assets/js/editor/document.js';
+import {fastsimDomain as guardedDomain} from '../assets/js/editor/domains/fastsim.js?v=1.1.183';   // the same module copy the page (and pu-guard.js) uses
+import {createCommandStack} from '../assets/js/editor/commands.js';
+import {puBaseProblem} from '../assets/js/fastsim/pu-guard.js';
+import {puIssues, regionsOf} from '../assets/js/editor/region-pu-fields.js';
+
+const editor = (args = {}) => { const reg = createRegistry([guardedDomain]), model = createEvlmDocument(text({r: '1', l: '1e-3', c: '1e-6', ...args})).view.model, doc = createDocument({domain: 'fastsim', registry: reg, state: fromJSON(JSON.parse(JSON.stringify(model.diagram)), reg).state}); return {reg, doc, stack: createCommandStack(doc)}; };
+
+test('typing: a pu value is accepted for a member with a base and refused outside a region or without a base', () => {
+  const {doc, stack} = editor();
+  stack.setParam('L1', 'R', '0.05pu');
+  assert.equal(doc.getComponent('L1').params.R, '0.05pu', 'inside the region');
+  stack.setParam('LL', 'L', '8%'); stack.setParam('CC', 'C', '2 pu');
+  stack.setParam('L1', 'R', '12');                                   // plain units and expressions are always fine
+  stack.setParam('L1', 'R', '2*13');
+  const out = editor({members: "['G', 'R2', 'LL', 'CC']"});
+  assert.throws(() => out.stack.setParam('L1', 'R', '0.05pu'), /precisa de uma Região SEP/);
+  assert.equal(out.doc.getComponent('L1').params.R, '1', 'the value was not stored');
+  assert.doesNotThrow(() => out.stack.setParam('L1', 'R', '12'), 'physical values stay free outside the region');
+  const nb = editor({anchor: ''});
+  assert.throws(() => nb.stack.setParam('L1', 'R', '0.05pu'), /precisa da base da zona de L1/);
+});
+
+test('typing: other parameters and types never take pu (no reinterpretation as SI)', () => {
+  const {doc, stack} = editor();
+  stack.setParam('G', 'V', '0.5pu');                                  // a source: plain text expression, the validator and the run refuse it, the editor does not guess
+  assert.equal(doc.getComponent('G').params.V, '0.5pu');
+});
+
+test('moving a member out of the region or deleting it flags the pu value at once and stops the run', () => {
+  const {reg, doc, stack} = editor({r: '0.05pu'});
+  const issues = () => { const model = {diagram: doc.toJSON()}; const nl = toNetlist(model, reg); return puIssues(nl, regionsOf(doc.state.components), {lang: 'pt-BR'}); };
+  assert.deepEqual(issues(), []);
+  stack.setParam('SEP1', 'members', JSON.stringify(['G', 'R2', 'LL', 'CC']));   // L1 leaves the region
+  const out = issues();
+  assert.equal(out.length >= 1 && out[0].component, 'L1'); assert.match(out[0].text, /precisa de uma Região SEP/);
+  assert.throws(() => toNetlist({diagram: doc.toJSON()}, reg, {resolvePu: true}), /L1: .*precisa de uma Região SEP/, 'the run stops; the text is never read as SI');
+  stack.undo();
+  assert.deepEqual(issues(), []);
+  stack.removeComponent(['SEP1']);                                    // the region is deleted
+  assert.equal(issues()[0]?.code, 'pu-field-no-region');
+  assert.throws(() => toNetlist({diagram: doc.toJSON()}, reg, {resolvePu: true}), /precisa de uma Região SEP/);
+});
+
+import {applyDiagram} from '../assets/js/evlm/fastsim-sync.js';
+test('diagram to text: a value typed in pu is written quoted, so Simulate does not refuse it as a bad expression', () => {
+  const doc = createEvlmDocument(text({r: '1', l: '1e-3', c: '1e-6'})), m = structuredClone(doc.view.model);
+  m.diagram.components.find((c) => c.id === 'L1').params.R = '0.05pu';
+  m.diagram.components.find((c) => c.id === 'LL').params.L = '8%';
+  applyDiagram(doc, m, doc.viewRevision);
+  assert.match(doc.text, /L1 = resistor\(p=a, n=b, R='0\.05pu'\)/); assert.match(doc.text, /L='8%'/);
+  assert.deepEqual(validateEvlm(doc.text, {lang: 'en', engine: FASTSIM_ENGINE}).issues, []);
+});

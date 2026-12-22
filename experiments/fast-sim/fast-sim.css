@@ -53,6 +53,8 @@
 /* run status, progress (the Warnings / Output panel is shared: assets/css/editor-shell.css, assets/js/ui/console-panel.js) */
 .fs-progress{width:110px;height:10px;align-self:center}
 .fs-run-status{min-height:1.4em;margin:0}
+.fs-pu-issues{margin:.25em 0;padding:.35em .6em;border:1px solid var(--bad,#b3261e);border-left-width:4px;border-radius:4px;color:var(--bad,#b3261e);background:transparent;font-weight:600}
+.fs-pu-issues[hidden]{display:none}
 /* narrow screens (<= 900 px): the circuit editor's phone layout (bottom tab bar Diagram / Palette / Model / Results, ⋯ menu; circuit-editor.css + mobile.js) */
 @media(max-width:900px){
   .fs .ce-menu-pop .ce-btn[hidden]{display:none}

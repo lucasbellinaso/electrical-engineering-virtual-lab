@@ -318,6 +318,8 @@ export function validateTypeDescriptor(type, domainId, d) {
     // computed read-only text under a field: fieldHint(paramName, rawText, params) -> string | null (pure; drawn by the inspector, redrawn as the field changes)
     ...(typeof d.fieldHint === 'function' ? {fieldHint: d.fieldHint} : {}),
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
+    // guardParam(state, component, name, value) -> message | null: a rule over the whole document that a value must obey when it is typed (setParam refuses with the message)
+    ...(typeof d.guardParam === 'function' ? {guardParam: d.guardParam} : {}),
     // finalize(paramsBefore, changes) -> {name: value}: hidden parameters that must change together with the edited ones (applied in the same history entry)
     ...(typeof d.finalize === 'function' ? {finalize: d.finalize} : {}),
     ...(typeof d.portCarry === 'function' ? {portCarry: d.portCarry} : {}),

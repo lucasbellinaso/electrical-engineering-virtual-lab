@@ -1,8 +1,9 @@
 // Valores em pu ou % escritos direto no campo do componente (Etapa B5, plano unifilar): `R1.R = 0.05pu`, `L1.L = 8%`, `C1.C = 2pu`. O texto do campo é a origem do valor;
 // na montagem da rede do FastSim ele vira o valor em SI com a base da ZONA do componente (Vb) e a `S_base` da região (Zb = Vb²/Sb, ω = 2π·f_nom da região). O EEVL Spice não
 // reconhece a sintaxe: ela só vale para R do `resistor`, L do `indutor` e C do `capacitor` que são membros de uma Região SEP com base declarada. Módulo puro, sem DOM.
-import {CONVERSION_PARAMS, conversionToSI} from './region-conversions.js?v=1.1.183';
-import {basesReport} from './region-bases-model.js?v=1.1.183';
+import {CONVERSION_PARAMS, conversionToSI, checkPuFields} from './region-conversions.js?v=1.1.183';
+import {basesReport, netlistForBases} from './region-bases-model.js?v=1.1.183';
+import {regionMessage} from './region-messages.js?v=1.1.183';
 import {SEP_REGION_PARAMS, regionParamDefaults, regionFromComponent} from './region-component.js?v=1.1.183';
 
 const PU_FIELD = /^\s*((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(pu|%)\s*$/i;
@@ -76,3 +77,29 @@ export function regionComponentsFromDrawings(drawings, idOf = (n) => n) {
 
 /** Regiões normalizadas dos componentes `sep_region` de uma lista (diagrama do editor ou `drawings` do modelo). */
 export const regionsOf = (components) => (components ?? []).filter((c) => c.type === 'sep_region').map((c) => regionFromComponent(c).region).filter(Boolean);
+
+/**
+ * Campos em pu ou % que não valem agora, com o motivo no idioma: `[{component, param, code, text}]`. `netlist`: a rede como escrita (valores sem converter); `regions`: as regiões do
+ * desenho. É o que o editor mostra na hora da edição, ao mover para fora ou apagar a região; a simulação só roda sem nenhum item.
+ */
+export function puIssues(netlist, regions, {isElectrical = () => true, lang = 'pt-BR'} = {}) {
+  const fields = puFieldsOf(netlist.components);
+  if (!fields.length) return [];
+  const {comps} = netlistForBases(netlist), reports = new Map();
+  const zoneBase = (rid, id) => {
+    if (!reports.has(rid)) reports.set(rid, basesReport(regions.find((r) => r.id === rid), netlist, {isElectrical}));
+    for (const [pin, b] of reports.get(rid).pins) if (pin.startsWith(`${id}.`) && b.Vb !== null && b.Vb !== undefined) return b;
+    return null;
+  };
+  return checkPuFields(regions, comps, {zoneBase}).map((d) => ({component: d.component, param: d.ref.split('.').pop(), code: d.code, text: regionMessage(d, lang)}));
+}
+
+/** O componente `id` é membro de alguma região `sep_region` do estado do editor? (`members` é JSON no parâmetro da região.) */
+export function regionOfMember(components, id) {
+  for (const c of components ?? []) {
+    if (c.type !== 'sep_region') continue;
+    let m = []; try { m = JSON.parse(c.params?.members ?? '[]'); } catch { m = []; }
+    if (Array.isArray(m) && m.includes(id)) return c.id;
+  }
+  return null;
+}
