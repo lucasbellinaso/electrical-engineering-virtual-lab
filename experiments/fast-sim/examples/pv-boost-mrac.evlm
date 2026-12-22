@@ -1,0 +1,519 @@
+evlm 1
+% Companion model of an open-access paper (CC BY 4.0): PV boost converter with 2 uF of input capacitance, adaptive (MRAC) and PI voltage control.
+% A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara and L. Michels, IEEE Open J. Ind. Appl., vol. 7, pp. 547-562, 2026.
+% From the paper: tables 2, 4 and 6 and equations 11 to 17. NOT in the paper, chosen for this model: the gains of the PI voltage controller,
+% the amplitude, frequency and dwell time of the disturbance, the initial adaptive gains, the time the irradiance takes to change and
+% the hold of the adaptation while the current reference is saturated. Each one is marked below.
+model pv_boost_mrac
+  title = text(
+    en='PV boost converter: MRAC and PI voltage control (paper)',
+    pt_BR='Boost fotovoltaico: controle de tensão MRAC e PI (artigo)',
+    es='Boost fotovoltaico: control de tensión MRAC y PI (artículo)',
+  )
+  description = text(
+    en='Simulation companion of "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance" (IEEE Open Journal of Industry Applications, 2026, DOI 10.1109/OJIA.2026.3687471). Two equal converters run side by side: one with the adaptive voltage controller of the paper, the other with a fixed-gain PI. Choose the test in the Model tab. The gains of the PI, the disturbance and the initial adaptive gains are not given in the paper and were chosen for this model.',
+    pt_BR='Simulação do artigo "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance" (IEEE Open Journal of Industry Applications, 2026, DOI 10.1109/OJIA.2026.3687471). Dois conversores iguais funcionam lado a lado: um com o controlador adaptativo de tensão do artigo, outro com um PI de ganhos fixos. Escolha o ensaio na aba Modelo. Os ganhos do PI, a perturbação e os ganhos adaptativos iniciais não estão no artigo e foram escolhidos para este modelo.',
+    es='Simulación del artículo "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance" (IEEE Open Journal of Industry Applications, 2026, DOI 10.1109/OJIA.2026.3687471). Dos convertidores iguales funcionan lado a lado: uno con el controlador adaptativo de tensión del artículo, otro con un PI de ganancias fijas. Elija el ensayo en la pestaña Modelo. Las ganancias del PI, la perturbación y las ganancias adaptativas iniciales no están en el artículo y se eligieron para este modelo.',
+  )
+  references = works(
+    'A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara, and L. Michels, "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance," IEEE Open Journal of Industry Applications, vol. 7, pp. 547-562, 2026, doi: 10.1109/OJIA.2026.3687471',
+  )
+  parameters
+    test = param(
+      'G 50-1000',
+      label='test of Table 5: irradiance step (W/m2) or voltage reference step (V)',
+      choices=['G 50-1000', 'G 1000-50', 'G 500-1000', 'G 1000-500', 'V 67-87', 'V 87-67', 'V 67-73.5', 'V 73.5-67'],
+      open=true,
+    )
+    L = param(0.0005, unit='H', label='boost inductor (Table 2)', min=0.000001, group='Converter', open=true)
+    Cpv = param(0.000002, unit='F', label='input capacitor (Table 2)', min=1e-7, group='Converter', open=true)
+    Vout = param(200, unit='V', label='output voltage (Table 2)', min=100, group='Converter', open=true)
+    gam = param(95, label='adaptation gain gamma (Table 4)', min=0, group='MRAC', open=true)
+    th0 = param(-0.015, unit='A/V', label='initial theta1 and theta2 (not in the paper)', group='MRAC', open=true)
+    Adist = param(1, unit='V', label='disturbance amplitude (not in the paper)', min=0, group='MRAC', open=true)
+    fdist = param(700, unit='Hz', label='disturbance frequency (not in the paper)', min=0, group='MRAC', open=true)
+    KpV = param(
+      0.01,
+      unit='A/V',
+      label='voltage PI: proportional gain (not in the paper)',
+      min=0,
+      group='PI',
+      open=true,
+    )
+    KiV = param(282, unit='A/(V s)', label='voltage PI: integral gain (not in the paper)', min=0, group='PI', open=true)
+    tG = param(
+      0.004,
+      unit='s',
+      label='time the irradiance takes to change (not in the paper)',
+      min=0.00001,
+      group='Test',
+      open=true,
+    )
+  end
+  probes
+    v_mrac = probe(net=VMA.v)
+    v_pi = probe(net=VMB.v)
+    i_mrac = probe(net=AMA.i)
+    i_pi = probe(net=AMB.i)
+  end
+  netlist
+    SG = step(y=n1, t0=t0, before=G1, after=G2)
+    RG = rate_limiter(u=n1, y=g, rising=abs(G2 - G1)/tG + 1, falling=-abs(G2 - G1)/tG - 1, y0=G1)
+    TC = constant(y=tc, value=25)
+    SV = step(y=vref, t0=t0, before=V1, after=V2)
+    PVA = pv_generatorc(p=n2, n=gnd, G=g, T=tc, Voc=95, Isc=8.33, Vmp=67, Imp=7.5, cells=144)
+    CA = capacitor(p=n2, n=gnd, C=Cpv, v0=V1)
+    VMA = voltmeter(p=n2, n=gnd, v=va, symbolStyle='differential')
+    AMA = ammeter(p=n2, n=n3, i=ia)
+    LA = inductor(p=n3, n=n4, L=L)
+    QA = mosfet(d=n4, s=gnd, g=ga, Ron=0.05)
+    DA = diode(a=n4, k=n5, Ron=0.05, Vf=0.8)
+    VA = vdc(p=n5, n=gnd, V=Vout)
+    DSPA = dsp(vref=vref, vpv=va, iL=ia, gate=ga, gam=gam, th0=th0, Adist=Adist, fdist=fdist, KpV=KpV, KiV=KiV)
+    PVB = pv_generatorc(p=n6, n=gnd, G=g, T=tc, Voc=95, Isc=8.33, Vmp=67, Imp=7.5, cells=144)
+    CB = capacitor(p=n6, n=gnd, C=Cpv, v0=V1)
+    VMB = voltmeter(p=n6, n=gnd, v=vb, symbolStyle='differential')
+    AMB = ammeter(p=n6, n=n7, i=ib)
+    LB = inductor(p=n7, n=n8, L=L)
+    QB = mosfet(d=n8, s=gnd, g=gb, Ron=0.05)
+    DB = diode(a=n8, k=n9, Ron=0.05, Vf=0.8)
+    VB = vdc(p=n9, n=gnd, V=Vout)
+    DSPB = dsp(vref=vref, vpv=vb, iL=ib, gate=gb, mrac=0, gam=gam, th0=th0, Adist=Adist, fdist=fdist, KpV=KpV, KiV=KiV)
+    PG = probe(u=g, name='irradiance')
+    GNDA = ground(p=gnd)
+    GNDB = ground(p=gnd)
+  end
+  simulation = transient(
+    tStop=0.08,
+    dt=0.000001,
+    decimation=5,
+    maxSwitchIter=16,
+    switchingEvents=true,
+    diodeLocalization=precise,
+  )
+  layout
+    SG = place(x=200, y=940)
+    RG = place(x=320, y=940)
+    TC = place(x=640, y=940)
+    SV = place(x=860, y=940)
+    PVA = place(x=200, y=450)
+    CA = place(x=360, y=460, rot=90)
+    VMA = place(x=400, y=460)
+    AMA = place(x=560, y=420)
+    LA = place(x=640, y=410)
+    QA = place(x=730, y=460)
+    DA = place(x=800, y=410)
+    VA = place(x=940, y=460, rot=90)
+    DSPA = place(x=1140, y=440)
+    PVB = place(x=200, y=710)
+    CB = place(x=360, y=720, rot=90)
+    VMB = place(x=400, y=720)
+    AMB = place(x=560, y=680)
+    LB = place(x=640, y=670)
+    QB = place(x=730, y=720)
+    DB = place(x=800, y=670)
+    VB = place(x=940, y=720, rot=90)
+    DSPB = place(x=1140, y=700)
+    PG = place(x=480, y=990)
+    GNDA = place(x=600, y=570)
+    GNDB = place(x=600, y=830)
+  end
+  wires
+    NA1 = net_label('va', x=490, y=480)
+    NA2 = net_label('ia', x=590, y=470, rot=90)
+    NA3 = net_label('ga', x=720, y=480, mirror=true)
+    NA4 = net_label('g', x=180, y=480, mirror=true)
+    NA5 = net_label('tc', x=170, y=520, mirror=true)
+    NA6 = net_label('va', x=1120, y=450, mirror=true)
+    NA7 = net_label('ia', x=1120, y=470, mirror=true)
+    NA8 = net_label('vref', x=1120, y=490, mirror=true)
+    NA9 = net_label('ga', x=1300, y=450)
+    NB1 = net_label('vb', x=490, y=740)
+    NB2 = net_label('ib', x=590, y=730, rot=90)
+    NB3 = net_label('gb', x=720, y=740, mirror=true)
+    NB4 = net_label('g', x=180, y=740, mirror=true)
+    NB5 = net_label('tc', x=170, y=780, mirror=true)
+    NB6 = net_label('vb', x=1120, y=710, mirror=true)
+    NB7 = net_label('ib', x=1120, y=730, mirror=true)
+    NB8 = net_label('vref', x=1120, y=750, mirror=true)
+    NB9 = net_label('gb', x=1300, y=710)
+    NS1 = net_label('g', x=480, y=950)
+    NS2 = net_label('tc', x=740, y=950)
+    NS3 = net_label('vref', x=960, y=950)
+    JA1 = junction(x=340, y=430)
+    JA2 = junction(x=420, y=430)
+    JA3 = junction(x=760, y=430)
+    JA4 = junction(x=340, y=550)
+    JA5 = junction(x=420, y=550)
+    JA6 = junction(x=620, y=550)
+    JA7 = junction(x=760, y=550)
+    JB1 = junction(x=340, y=690)
+    JB2 = junction(x=420, y=690)
+    JB3 = junction(x=760, y=690)
+    JB4 = junction(x=340, y=810)
+    JB5 = junction(x=420, y=810)
+    JB6 = junction(x=620, y=810)
+    JB7 = junction(x=760, y=810)
+    JS1 = junction(x=440, y=960)
+    WA1 = wire(PVA.p, JA1, via=[220 430])
+    WA2 = wire(JA1, JA2)
+    WA3 = wire(JA2, AMA.p)
+    WA4 = wire(AMA.n, LA.p)
+    WA5 = wire(LA.n, JA3)
+    WA6 = wire(JA3, DA.a)
+    WA7 = wire(DA.k, VA.p, via=[920 430])
+    WA8 = wire(JA1, CA.p)
+    WA9 = wire(JA2, VMA.p)
+    WA10 = wire(JA3, QA.d)
+    WA11 = wire(PVA.n, JA4, via=[220 550])
+    WA12 = wire(JA4, JA5)
+    WA13 = wire(JA5, JA6)
+    WA14 = wire(JA6, JA7)
+    WA15 = wire(JA7, VA.n, via=[920 550])
+    WA16 = wire(CA.n, JA4)
+    WA17 = wire(VMA.n, JA5)
+    WA18 = wire(QA.s, JA7)
+    WA19 = wire(JA6, GNDA.p)
+    WA20 = wire(VMA.v, NA1.p)
+    WA21 = wire(AMA.i, NA2.p)
+    WA22 = wire(QA.g, NA3.p)
+    WA23 = wire(PVA.G, NA4.p)
+    WA24 = wire(PVA.T, NA5.p, via=[180 510; 180 530])
+    WA25 = wire(DSPA.vpv, NA6.p)
+    WA26 = wire(DSPA.iL, NA7.p)
+    WA27 = wire(DSPA.vref, NA8.p)
+    WA28 = wire(DSPA.gate, NA9.p)
+    WB1 = wire(PVB.p, JB1, via=[220 690])
+    WB2 = wire(JB1, JB2)
+    WB3 = wire(JB2, AMB.p)
+    WB4 = wire(AMB.n, LB.p)
+    WB5 = wire(LB.n, JB3)
+    WB6 = wire(JB3, DB.a)
+    WB7 = wire(DB.k, VB.p, via=[920 690])
+    WB8 = wire(JB1, CB.p)
+    WB9 = wire(JB2, VMB.p)
+    WB10 = wire(JB3, QB.d)
+    WB11 = wire(PVB.n, JB4, via=[220 810])
+    WB12 = wire(JB4, JB5)
+    WB13 = wire(JB5, JB6)
+    WB14 = wire(JB6, JB7)
+    WB15 = wire(JB7, VB.n, via=[920 810])
+    WB16 = wire(CB.n, JB4)
+    WB17 = wire(VMB.n, JB5)
+    WB18 = wire(QB.s, JB7)
+    WB19 = wire(JB6, GNDB.p)
+    WB20 = wire(VMB.v, NB1.p)
+    WB21 = wire(AMB.i, NB2.p)
+    WB22 = wire(QB.g, NB3.p)
+    WB23 = wire(PVB.G, NB4.p)
+    WB24 = wire(PVB.T, NB5.p, via=[180 770; 180 790])
+    WB25 = wire(DSPB.vpv, NB6.p)
+    WB26 = wire(DSPB.iL, NB7.p)
+    WB27 = wire(DSPB.vref, NB8.p)
+    WB28 = wire(DSPB.gate, NB9.p)
+    WS1 = wire(SG.y, RG.u)
+    WS2 = wire(RG.y, JS1)
+    WS3 = wire(JS1, NS1.p)
+    WS4 = wire(JS1, PG.u, via=[440 1010])
+    WS5 = wire(TC.y, NS2.p)
+    WS6 = wire(SV.y, NS3.p)
+  end
+  drawings
+    T1 = note(
+      text='Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input Capacitance',
+      size=22,
+      x=60,
+      y=0,
+    )
+    T2 = note(
+      text='Andrei C. Lima, Charles Schardong, Lucas V. Bellinaso, Rodrigo V. Tambara and Leandro Michels',
+      size=15,
+      x=60,
+      y=40,
+    )
+    T3 = note(
+      text='Power Electronics and Control Research Group, Federal University of Santa Maria (UFSM), Brazil',
+      size=13,
+      x=60,
+      y=64,
+    )
+    T4 = note(
+      text=['A. C. Lima, C. Schardong, L. V. Bellinaso, R. V. Tambara, and L. Michels, "Direct Adaptive Control of Photovoltaic Boost Converters With Ultra-Low Input', 'Capacitance," IEEE Open Journal of Industry Applications, vol. 7, pp. 547-562, 2026, doi: [10.1109/OJIA.2026.3687471](https://doi.org/10.1109/OJIA.2026.3687471).'],
+      size=14,
+      x=60,
+      y=96,
+    )
+    T5 = note(
+      text=['Abstract: Boost converters are widely used in the voltage step-up stage of photovoltaic (PV) inverters due to their simple construction. These converters must', 'operate in both maximum power point tracking and limited power tracking modes, which requires effective regulation of both PV voltage and inductor current using a', 'dual-loop control structure. Reducing the input capacitance to eliminate electrolytic capacitors and increase lifetime, however, introduces significant parametric', 'variations, making the control design challenging and limiting the dynamic performance of the voltage controller. This work proposes a dual-loop adaptive control', 'strategy, comprising an outer voltage loop with model reference adaptive control and an inner current loop with a fixed-gain PI controller. The proposed method', 'resolves issues observed in previous works in both steady-state and transient operation, enabling fast PV voltage tracking with an ultra-low 2 μF input capacitor.', 'Experimental results demonstrate stable operation in both continuous conduction mode and discontinuous conduction mode modes, with a settling time of 7 ms at a', 'switching frequency of 40 kHz, improved dynamic response, and applicability in PV systems under rapidly changing irradiance conditions.'],
+      size=13,
+      x=60,
+      y=150,
+    )
+    T6 = note(
+      text='Paper text under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Not given in the paper and chosen for this model: PI voltage gains, disturbance, initial adaptive gains and irradiance ramp.',
+      size=12,
+      x=60,
+      y=318,
+    )
+    T7 = note(text='Adaptive voltage controller (MRAC), proposed in the paper', x=60, y=362)
+    T8 = note(text='Fixed-gain PI voltage controller, for comparison', x=60, y=622)
+    T9 = note(
+      text='Test: irradiance (W/m2), cell temperature (°C) and voltage reference (V). Choose it in the Model tab.',
+      x=60,
+      y=898,
+    )
+  end
+
+  ```evls init
+  t0 = 0.04;                     % instant of the step, after the start-up
+  G1 = 1000;                     % irradiance (W/m2) and voltage reference (V) before and after the step
+  G2 = 1000;
+  V1 = 67;
+  V2 = 67;
+  switch test
+    case 'G 50-1000'
+      G1 = 50;
+    case 'G 1000-50'
+      G2 = 50;
+    case 'G 500-1000'
+      G1 = 500;
+    case 'G 1000-500'
+      G2 = 500;
+    case 'V 67-87'
+      V2 = 87;
+    case 'V 87-67'
+      V1 = 87;
+    case 'V 67-73.5'
+      V2 = 73.5;
+    case 'V 73.5-67'
+      V1 = 73.5;
+  end
+  ```
+
+  ```evls post
+  % Waveforms of both converters, as in Fig. 7 of the paper, and the indices of Table 5 measured in this simulation.
+  if G1 ~= G2
+    testName = sprintf('Irradiance step: %g to %g W/m^2', G1, G2);
+  else
+    testName = sprintf('Reference step: %g to %g V', V1, V2);
+  end
+  ms = 1000*(t - t0);
+  xl = [ms(1) ms(end)];
+  if ms(end) > 0
+    xl(1) = -10;
+  end
+  figure(1);
+  subplot(2,1,1); plot(ms, v_mrac, 'r', ms, v_pi, 'b', [ms(1) 0 0 ms(end)], [V1 V1 V2 V2], 'k--');
+  legend('$v_{PV}$ (MRAC)', '$v_{PV}$ (PI)', 'reference', 'Location', 'southeast'); ylabel('$v_{PV}$ (V)'); title(testName); ylim([0 100]); xlim(xl); grid on;
+  subplot(2,1,2); plot(ms, i_mrac, 'r', ms, i_pi, 'b');
+  legend('$i_L$ (MRAC)', '$i_L$ (PI)', 'Location', 'northeast'); ylim([-1 12]); xlabel('time after the step (ms)'); ylabel('$i_L$ (A)'); xlim(xl); grid on;
+  figure(2);
+  subplot(2,1,1); plot(1000*(DSPA_theta1_t - t0), DSPA_theta1, 1000*(DSPA_theta2_t - t0), DSPA_theta2);
+  legend('$\theta_1$', '$\theta_2$'); ylabel('gain (A/V)'); title('Adaptive gains'); xlim(xl); grid on;
+  subplot(2,1,2); plot(1000*(DSPA_v_model_t - t0), DSPA_v_model, 1000*(DSPA_disturbance_t - t0), V2 + DSPA_disturbance);
+  legend('reference model', 'reference with the probing signal'); xlabel('time after the step (ms)'); ylabel('V'); xlim(xl); grid on;
+
+  N = round(1e-4/(t(2) - t(1)));                 % mean of 4 switching periods: the ripple is left out of the indices
+  w = ones(1, N)/N;
+  names = {'MRAC', 'PI  '};
+  vs = {filter(w, 1, v_mrac(:)), filter(w, 1, v_pi(:))};
+  after = find(t(:) >= t0);
+  if numel(after) > 2000
+    fprintf('%s: settling time (5 %%), largest deviation, error at the end\n', testName);
+    for k = 1:2
+      e = (vs{k}(after) - V2)/V2*100;
+      out = find(abs(e) > 5);
+      if isempty(out)
+        ts = 0;
+      else
+        ts = 1000*(t(after(out(end))) - t0);
+      end
+      if ts > 0.95*1000*(t(end) - t0)
+        txt = 'does not settle';
+      else
+        txt = sprintf('%.1f ms', ts);
+      end
+      if V1 == V2
+        [m, j] = max(abs(e));
+        dev = e(j);
+      else
+        dev = max(0, max(sign(V2 - V1)*e));        % beyond the new reference
+      end
+      fprintf('  %s  %s   %.1f %%   %.1f %%\n', names{k}, txt, dev, mean(e(end-2000:end)));
+    end
+  else
+    fprintf('The simulation ends too soon after the step for the indices.\n');
+  end
+  figure(1);
+  ```
+
+  model dsp
+    title = text(en='Digital controller (C)', pt_BR='Controlador digital (C)', es='Controlador digital (C)')
+    description = text(
+      en='Anti-aliasing filters (Table 6), one C routine at 40 kHz with both control loops, and the PWM. Open the block to read the C code.',
+      pt_BR='Filtros anti-aliasing (Tabela 6), uma rotina em C a 40 kHz com as duas malhas de controle, e o PWM. Abra o bloco para ler o código C.',
+    )
+    ports
+      vpv = input()
+      iL = input()
+      vref = input()
+      gate = output()
+    end
+    parameters
+      mrac = param(1, label='voltage loop: 1 = adaptive (MRAC), 0 = PI')
+      gam = param(95, label='adaptation gain gamma')
+      th0 = param(-0.02, label='initial adaptive gains')
+      Adist = param(1, unit='V', label='disturbance amplitude')
+      fdist = param(700, unit='Hz', label='disturbance frequency')
+      KpV = param(0.01, label='voltage PI: proportional gain')
+      KiV = param(282, label='voltage PI: integral gain')
+    end
+    netlist
+      FV = tf(u=vpv, y=n1, num=1, den=[1/(2*pi*38000), 1])
+      FI = tf(u=iL, y=n2, num=1, den=[1/(2*pi*7920), 1])
+      CTL = simple_c(
+        u1=n1,
+        u2=n2,
+        u3=vref,
+        y1=n3,
+        y2=th1,
+        y3=th2,
+        y4=vm,
+        y5=dist,
+        Ts=2.5e-5,
+        nin=3,
+        nout=5,
+        inNames='v, i, r',
+        outNames='d, y_th1, y_th2, y_vm, y_dist',
+        parNames='mrac, gam, th0, Adist, fdist, KpV, KiV',
+        args='mrac, gam, th0, Adist, fdist, KpV, KiV',
+      )
+      PW = pwm(m=n3, g=gate, carrier=triangle, f=40000, min=0)
+      P1 = probe(u=th1, name='theta1')
+      P2 = probe(u=th2, name='theta2')
+      P3 = probe(u=vm, name='v_model')
+      P4 = probe(u=dist, name='disturbance')
+    end
+    layout
+      FV = place(x=250, y=60)
+      FI = place(x=250, y=180)
+      CTL = place(x=480, y=160)
+      PW = place(x=800, y=160)
+      P1 = place(x=740, y=300)
+      P2 = place(x=740, y=380)
+      P3 = place(x=740, y=460)
+      P4 = place(x=740, y=540)
+      vpv = place(x=40, y=60)
+      iL = place(x=40, y=180)
+      vref = place(x=40, y=300)
+      gate = place(x=960, y=160)
+    end
+    wires
+      NL1 = net_label('vm', x=600, y=230)
+      NL2 = net_label('vm', x=720, y=470, mirror=true)
+      NL3 = net_label('dist', x=680, y=250)
+      NL4 = net_label('dist', x=720, y=550, mirror=true)
+      NL5 = net_label('th1', x=600, y=190)
+      NL6 = net_label('th1', x=720, y=310, mirror=true)
+      NL7 = net_label('th2', x=680, y=210)
+      NL8 = net_label('th2', x=720, y=390, mirror=true)
+      W1 = wire(FV.u, vpv)
+      W2 = wire(FI.u, iL)
+      W3 = wire(CTL.y1, PW.m)
+      W4 = wire(PW.g, gate)
+      W5 = wire(FV.y, CTL.u1, via=[370 80; 370 180])
+      W6 = wire(FI.y, CTL.u2)
+      W7 = wire(CTL.y2, NL5.p)
+      W14 = wire(P1.u, NL6.p)
+      W8 = wire(CTL.y3, NL7.p)
+      W15 = wire(P2.u, NL8.p)
+      W9 = wire(CTL.u3, vref, via=[350 220; 350 320])
+      W10 = wire(CTL.y4, NL1.p)
+      W11 = wire(P3.u, NL2.p)
+      W12 = wire(CTL.y5, NL3.p)
+      W13 = wire(P4.u, NL4.p)
+    end
+    external
+      symbol = box(width=140, height=80, label='DSP (C)')
+      vpv = pin(side=left, order=1)
+      iL = pin(side=left, order=2)
+      vref = pin(side=left, order=3)
+      gate = pin(side=right, order=1)
+    end
+
+    ```c CTL
+    /* Interrupt at 40 kHz: current loop every call, voltage loop every 4th call (10 kHz), as in the paper.
+       Inputs: v = PV voltage, i = inductor current, r = voltage reference. Output: d = duty cycle. */
+    #define T_V   1.0e-4f        /* sampling period of the voltage loop */
+    #define AM   (-0.904837f)    /* reference model Wm(z) = BM/(z + AM), Table 4 */
+    #define BM     0.0951625f
+    #define IMAX   15.0f         /* current measurement range, Table 6 */
+
+    static int n = 0;
+    static int first = 1;
+    static float iref = 0.0f;
+    static float th1, th2, vm, zr, zy, xi;
+    static float sat = 0.0f;                 /* -1: reference stuck at 0 A; +1: at IMAX */
+    static float phase = 0.0f, dwell = 0.0f;
+    static float dk = 0.0f, ek = 0.0f;
+
+    if (first) {                             /* first call: start from the measured voltage */
+      first = 0;
+      th1 = th0; th2 = th0;                  /* theta1 = theta2: iref = 0 when v = r */
+      vm = r; zr = r; zy = v; xi = 0.0f;
+      dk = 1.0f - v/200.0f;
+    }
+
+    if (n == 0) {
+      float u, dist = 0.0f;
+      if (mrac > 0.5f) {
+        /* --- Model reference adaptive control: equations (11) to (16) --- */
+        float e1 = v - vm;
+        float m2 = 1.0f + zr*zr + zy*zy;
+        float g = -gam*T_V*e1/m2;            /* the plant gain is negative (more current, less voltage): the sign goes into gamma */
+        if (sat*e1 <= 0.0f) {                /* not in the paper: hold the gains while the reference is saturated */
+          th1 -= g*zr;
+          th2 += g*zy;
+        }
+        /* disturbance only when needed (Fig. 5): on when |e1| > 3 V, off after 5 ms inside the band */
+        if (e1 > 3.0f || e1 < -3.0f) dwell = 0.005f;
+        else if (dwell > 0.0f) dwell -= T_V;
+        phase += fdist*T_V;
+        if (phase >= 1.0f) phase -= 1.0f;
+        if (dwell > 0.0f) {                  /* sine by a parabola: no math library */
+          float x = 2.0f*phase - 1.0f;
+          float ax = x < 0.0f ? -x : x;
+          dist = -Adist*4.0f*x*(1.0f - ax);
+        }
+        float rd = r + dist;
+        u = th1*rd - th2*v;                  /* control law (16) */
+        zr = BM*rd - AM*zr;                  /* filters (12) and (13) */
+        zy = BM*v - AM*zy;
+        vm = BM*rd - AM*vm;                  /* reference model (11) */
+      } else {
+        /* --- Fixed-gain PI, for comparison --- */
+        float e = v - r;
+        float x = xi + KiV*T_V*e;
+        u = KpV*e + x;
+        if (u >= 0.0f && u <= IMAX) xi = x;  /* conditional integration */
+      }
+      iref = u < 0.0f ? 0.0f : (u > IMAX ? IMAX : u);
+      sat = u < 0.0f ? -1.0f : (u > IMAX ? 1.0f : 0.0f);
+      y_dist = dist;
+    }
+    n = (n + 1) % 4;
+
+    /* --- Current loop: C(z) = (0.016 z - 0.0088)/(z - 1), equation (17) --- */
+    float e = iref - i;
+    dk += 0.016f*e - 0.0088f*ek;
+    if (dk < 0.0f) dk = 0.0f;
+    if (dk > 0.95f) dk = 0.95f;
+    ek = e;
+
+    d = dk;
+    y_th1 = th1;
+    y_th2 = th2;
+    y_vm = vm;
+    ```
+  end
+end

@@ -12,6 +12,8 @@ import { FASTSIM_ENGINE } from '../assets/js/evlm/fastsim-engine.js';
 import { evlmView } from '../assets/js/evlm/fastsim-view.js';
 import { printEvlmModel } from '../assets/js/evlm/fastsim-print.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
+import { buildSimpleC } from '../assets/js/fastsim/simple-c-build.js';
+import { compileWithWcc } from '../assets/js/c-compiler/compile-core.js';
 import { makeLoader } from './helpers/harness.mjs';
 
 const FS = new URL('../experiments/fast-sim/examples/', import.meta.url), DOCS = new URL('../docs/evlm/examples/', import.meta.url);
@@ -79,6 +81,10 @@ test('kinds of change: graphic, numeric (with what changed) and structural', () 
   assert.equal(classifyChange(ir(pll), ir(pll, { values: { method: 'dsogi' } })).kind, 'structural');
 });
 
+let wccFiles;
+/** The C compiler of the site, read once and only when a model has C code. */
+const wcc = () => (wccFiles ??= { wasmBytes: readFileSync(new URL('../assets/vendor/wcc/1/cc.wasm', import.meta.url)), sysroot: JSON.parse(readFileSync(new URL('../assets/vendor/wcc/1/sysroot.json', import.meta.url), 'utf8')) });
+
 /** Every number a run gives that a model decides. */
 function sameRun(a, b, label) {
   assert.deepEqual(Array.from(b.t), Array.from(a.t), `${label}: time steps`);
@@ -104,7 +110,9 @@ test('an .evlm gives the same numbers as the equivalent JSON model, in every Fas
       const text = f.endsWith('.json') ? printEvlmModel(json).text : raw;
       const c = compile(text);
       assert.ok(c.canSimulate, `${f}: ${JSON.stringify([...c.problems.validation, ...c.problems.engine].slice(0, 2))}`);
-      const [a, b] = await Promise.all([runModel(short(json), {}, { loader }), runModel(short(c.model), {}, { loader })]);
+      const ja = short(json), jb = short(c.model);
+      for (const m of [ja, jb]) await buildSimpleC(m, (job) => compileWithWcc(job, wcc()));   // Simple C blocks run compiled, as in the editor
+      const [a, b] = await Promise.all([runModel(ja, {}, { loader }), runModel(jb, {}, { loader })]);
       assert.ok(a.t.length > 10, `${f}: ran`);
       sameRun(a, b, f);
     }
