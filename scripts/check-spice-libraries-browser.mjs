@@ -156,6 +156,26 @@ try {
     console.log('PASS  description: manager, tooltip and properties');
   }
 
+  // the library changes: the copies are offered the new one, change only when confirmed, as one undoable step, with the wires kept
+  {
+    const lib = (k, pins = 'a b') => `evlib 1\nlibrary u\nid = 'x.u'\nversion = '${k}.0.0'\nmodel rr\n\`\`\`spice\n.subckt rr ${pins} params: r=1k\nR1 ${pins} {r*${k}}\n.ends\n\`\`\`\nend\nend\n`;
+    const install = async (text, act) => { await ev(`${T}.openNetlistText(${J(text)},'u.evlib');true`); await wait(() => ev(`!!document.querySelector('[data-act=${act}]')`), act); await click(`[data-act=${act}]`); await wait(() => ev(`!document.querySelector('.lib-file')`), 'installed'); await ev(`document.querySelector('#library-dialog').close();true`); };
+    const show = () => ev(`(()=>{const c=${T}.doc.state.components.find(c=>c.params.subckt==='rr');${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id);return !!document.querySelector('.eev-inspector [data-update]')})()`);
+    const defs = () => ev(`${T}.doc.state.components.filter(c=>c.params.subckt==='rr').map(c=>/r\\*(\\d)/.exec(c.params.definition)[1]+' '+c.params.sparams)`);
+    await install(lib(1), 'file-install');
+    await click('.fs-lib [data-component=rr]'); await tapCanvas(-150, -150); await tapCanvas(120, -150); await ev(`${T}.view.setTool('select');true`);
+    await ev(`(()=>{const [a,b]=${T}.doc.state.components.filter(c=>c.params.subckt==='rr');${T}.view.connect({componentId:a.id,portId:'p2'},{componentId:b.id,portId:'p1'});${T}.stack.setParam(b.id,'sparams','r=5k');return true})()`);
+    const wires = await ev(`${T}.doc.state.wires.length`); assert.equal(await show(), false, 'nothing newer');
+    await install(lib(2), 'file-replace'); assert.equal(await show(), true, 'offered'); assert.deepEqual(await defs(), ['1 r=1k', '1 r=5k'], 'nothing changes by itself');
+    await click('.eev-inspector [data-act=update]'); assert.equal(await ev(`document.activeElement.dataset.act`), 'update-yes'); assert.deepEqual(await defs(), ['1 r=1k', '1 r=5k'], 'asks first'); await shot('update');
+    await click('.eev-inspector [data-act=update-yes]'); assert.deepEqual(await defs(), ['2 r=1k', '2 r=5k'], 'both copies, values kept'); assert.equal(await ev(`${T}.doc.state.wires.length`), wires);
+    assert.equal(await show(), false, 'up to date'); await ev(`${T}.stack.undo();true`); assert.deepEqual(await defs(), ['1 r=1k', '1 r=5k'], 'one undo'); await ev(`${T}.stack.redo();true`);
+    await install(lib(3, 'a c'), 'file-replace'); await show(); await click('.eev-inspector [data-act=update]'); await click('.eev-inspector [data-act=update-yes]');
+    assert.deepEqual(await defs(), ['2 r=1k', '2 r=5k']); assert.match(await ev(`document.querySelector('#canvas .eev-status').textContent`), /não foi atualizado.*pinos b/);
+    await ev(`${T}.view.inspector.hide();true`); await click('#palette-libraries'); await click('.lib-item[data-library="x.u"] [data-act=delete]'); await click('[data-act=delete-yes]'); await wait(() => ev(`!document.querySelector('.lib-item[data-library="x.u"]')`), 'removed'); await ev(`document.querySelector('#library-dialog').close();true`);
+    console.log('PASS  update of the copies: offered, confirmed, undone, refused when a pin is gone');
+  }
+
   // 6) phone
   await size(390, 844, true); await open(); await wait(async () => (await cats()).length === 2, 'libraries on the phone');
   await ev(`document.querySelector('.ce-tab[data-target=parts]').click();true`); await sleep(200); await shot('phone-palette');

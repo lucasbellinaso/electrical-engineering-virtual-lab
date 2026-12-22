@@ -7,7 +7,7 @@ import {createCommandStack} from '../assets/js/editor/commands.js';
 import {analogDomain, buildNetlist} from '../assets/js/editor/domains/analog.js';
 import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
-import {readSpiceComponent, placeSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../assets/js/circuits/component-library.js';
+import {readSpiceComponent, placeSpiceComponent, updateSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../assets/js/circuits/component-library.js';
 import {newLibrary, putComponent, describeComponent, withTexts, renameComponent, printLibrary, parseLibrary} from '../assets/js/component-library/format.js';
 import {readComponent} from '../assets/js/fastsim/component-library.js';
 
@@ -95,6 +95,17 @@ test('one component, two simulators: writing one model keeps the other', () => {
   const again = parseLibrary(printLibrary(lib));
   assert.equal(again.ok, true, JSON.stringify(again.errors)); assert.deepEqual(again.library.components, lib.components);
   assert.equal(readSpiceComponent(renameComponent(lib, 'divisor', {name: 'novo', title: {en: 'New'}}).components[0].text).name, 'novo');
+});
+
+test('updating a copy: name in the circuit, sides and values stay; new pins come after; a pin that moved or left refuses', () => {
+  const read = (t) => { const r = readSpiceComponent(t); assert.ok(r.ok, JSON.stringify(r.problems)); return r; }, origin = {library: 'user.x', component: 'divisor', version: '1.1.0', sha256: 'y'};
+  const old = {...placeSpiceComponent(read(DIV), {taken: ['divisor']}), pins: 'in:r,out:l,gnd:b', sparams: 'k=0.25'};
+  const next = read(comp('divisor', '.subckt d in out gnd en params: k=0.5 r=2k\nR1 in out {r*(1-k)}\nR2 out gnd {r*k}\nR3 en gnd 1meg\n.ends'));
+  const {params} = updateSpiceComponent(old, next, origin);
+  assert.equal(params.pins, 'in:r,out:l,gnd:b,en:l'); assert.equal(params.sparams, 'k=0.25 r=2k'); assert.deepEqual(originOf(params), origin);
+  assert.match(params.definition, /^\.subckt divisor_2 in out gnd en[\s\S]*\.ends divisor_2$/);
+  assert.ok(Math.abs(vout({...old, ...params, pins: 'in:l,out:r,gnd:b,en:l'}).v - 2.5) < 1e-3);
+  for (const [ports, missing] of [['in out', ['gnd']], ['out in gnd', ['in', 'out']], ['in saida gnd', ['out']]]) assert.deepEqual(updateSpiceComponent(old, read(comp('divisor', `.subckt d ${ports}\nR1 ${ports.split(' ').slice(0, 2).join(' ')} 1\n.ends`)), origin), {missing});
 });
 
 const WORK = "SILVA, J. Um 'PLL' de exemplo. Revista X, 2020. DOI: 10.1234/ex.2020.1.";

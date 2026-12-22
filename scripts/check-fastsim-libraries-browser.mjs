@@ -188,6 +188,15 @@ try {
     const again = await ev(`${T}.printEvlmModel(${T}.buildModel()).text`); assert.match(again, /references = works\('SILVA, J\. PLL\. 2020\. DOI: 10\.1234\/pll\.'\)/);
     await ev(`${T}.openModelText(${J(again)},'r.evlm');true`); await sleep(300);
     assert.match(await works(), /pll_x/, 'saved and reopened: still cited');
+    // the library changes: the copy is offered the new one and changes only when confirmed; the instance stays
+    const R = () => ev(`(()=>{const s=${T}.buildModel().submodels.pll_x;return [s.diagram.components.find(c=>c.type==='resistor').params.R, s.provenance.version]})()`), before = await R();
+    const show = () => ev(`(()=>{const c=${T}.doc.state.components.find(c=>c.type==='sub.pll_x');${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id);return !!document.querySelector('.eev-inspector [data-update]')})()`);
+    assert.equal(await show(), false, 'nothing newer');
+    await ev(`${T}.openModelText(${J(cited.replace("'1.0.0'", "'1.1.0'").replace('R=1)', 'R=7)'))},'c.evlib');true`); await wait(() => ev(`!!document.querySelector('[data-act=file-replace]')`), 'conflict'); await click('[data-act=file-replace]'); await wait(() => ev(`!document.querySelector('.lib-file')`), 'replaced'); await ev(`document.querySelector('#library-dialog').close();true`);
+    assert.equal(await show(), true, 'offered'); assert.deepEqual(await R(), before, 'nothing changes by itself');
+    await click('.eev-inspector [data-act=update]'); await click('.eev-inspector [data-act=update-yes]');
+    const after = await R(); assert.equal(String(after[0]), '7'); assert.equal(after[1], '1.1.0'); assert.equal(await ev(`${T}.doc.state.components.filter(c=>c.type==='sub.pll_x').length`), 1); assert.equal(await show(), false, 'up to date');
+    await ev(`${T}.view.inspector.hide();true`);
     await click('#palette-libraries'); await click('.lib-item[data-library="x.c"] [data-act=delete]'); await click('[data-act=delete-yes]'); await wait(async () => (await cats()).length === 3, 'removed');
     assert.match(await works(), /pll_x/, 'without the library too');
     const guide = await ev(`document.querySelector('.lib-hint a')?.getAttribute('href')`); assert.equal(guide, 'help.html#u-libraries');

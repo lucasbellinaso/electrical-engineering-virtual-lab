@@ -650,8 +650,8 @@ As decisões da seção 2 estão aprovadas e **não** voltam aqui.
    «Instalar <título> (de <origem>)» num aviso.
 6. **Forma da procedência no `.evlm`** (a **preservação** já é decisão, seção 2): a sintaxe `provenance = library(…)` e `libraries = list(…)` da seção 12.5
    serve, ou outra? **Implementado: `provenance = source(…)`**, no estilo de `title = text(…)`, porque `library(…)` já significa referência a arquivo.
-7. **Atualizar a cópia de um modelo existente:** só por ação explícita no inspetor (e em lote por modelo)? **Recomendado: sim, nunca automático.**
-8. **Pedir armazenamento persistente** (`navigator.storage.persist()`) ao criar a primeira biblioteca do usuário? **Recomendado: sim, com explicação,
+7. **(Feito, só por ação explícita.) Atualizar a cópia de um modelo existente:** só por ação explícita no inspetor (e em lote por modelo)? **Recomendado: sim, nunca automático.**
+8. **(Feito, depois de cada primeira gravação da página, sem janela própria.) Pedir armazenamento persistente** (`navigator.storage.persist()`) ao criar a primeira biblioteca do usuário? **Recomendado: sim, com explicação,
    uma vez.**
 9. **Compartilhar bibliotecas entre dispositivos do usuário:** só por arquivo/link (sem conta)? **Recomendado: sim.**
 10. **Selo de confiança** para bibliotecas externas (por exemplo, «não revisada pelo EEVL»): sempre visível? **Recomendado: sim**, na confirmação e na
