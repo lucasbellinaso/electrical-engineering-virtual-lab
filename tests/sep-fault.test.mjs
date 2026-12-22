@@ -85,13 +85,23 @@ test('perfil unifilar = convencional (mesma falta fase–terra, mesmas correntes
   for (const n of ['ia', 'ib', 'ic']) for (let k = 0; k < a[n].length; k++) assert.ok(Math.abs(a[n][k] - b[n][k]) <= 1e-9 * F + 1e-9 * Math.abs(a[n][k]), `${n}[${k}]`);
 });
 
-test('perfil unifilar: com Fn aterrado a falta fase–terra circula pelo retorno; com Fn aberto a corrente de terra some (só fugas)', async () => {
+test('perfil unifilar da rede e da falta: com Sn aterrado a falta fase–terra circula; com Sn aberto só restam as fugas', async () => {
   const p = {faultType: 'ag', Rf: '0.02', Rg: '0.03', t_on: '0.05', t_off: '-1'};
-  const open = model(p, true).map((c) => (c.id === 'F1' ? {...c, ports: {F: 'BF'}} : c));
-  const closed = (await run(diagramOf(reg, model(p, true)))).signals, opened = (await run(diagramOf(reg, open))).signals;
-  const e = Vf / Math.hypot(g.self.R + 0.05, g.self.X);
-  near(rms(win(closed.ia, 0.3)), e, 4e-3, 'Fn aterrado');
-  assert.ok(rms(win(opened.ia, 0.3)) < 1e-4 * e, `Fn aberto: ${rms(win(opened.ia, 0.3))}`);
+  const mk = (grounded) => [C('E', 'equivalent_grid', {S: 'BS', ...(grounded ? {Sn: '0'} : {})}, {view: 'uni'}), C('SG', 'demux', {u: 'BS', y1: 'sa', y2: 'sb', y3: 'sc'}, {n: 3, as: 'bundle', conductors: 'ABC'}),
+    ...model(p, true).filter((c) => c.id !== 'E')];
+  const e = Vf / Math.hypot(g.self.R + 0.05, g.self.X), of = async (on) => rms(win((await run(diagramOf(reg, mk(on)))).signals.ia, 0.3));
+  near(await of(true), e, 4e-3, 'Sn aterrado');
+  const open = await of(false); assert.ok(open < 1e-4 * e, `Sn aberto: ${open}`);
+});
+test('falta com terra sem o retorno (n ou Fn aberto) é recusada com o nome da falta; sem terra o pino é opcional', async () => {
+  const cut = (parts) => parts.map((c) => (c.id === 'F1' ? {...c, ports: Object.fromEntries(Object.entries(c.ports).filter(([k]) => k !== 'n' && k !== 'Fn'))} : c));
+  for (const uni of [false, true]) {
+    for (const faultType of ['ag', 'abcg', 'bcg']) for (const Rg of ['0', '0.05']) await assert.rejects(() => run(diagramOf(reg, cut(model({faultType, Rg}, uni)))), new RegExp('F1\\.n: porta não conectada'));
+    for (const faultType of ['bc', 'abc']) {
+      const S = (await run(diagramOf(reg, cut(model({faultType, Rf: '0.05', t_on: '0.05'}, uni))))).signals;
+      near(rms(win(S.ib, 0.3)), faultType === 'bc' ? 13800 / Math.hypot(2 * (g.Z1.R + 0.05), 2 * g.Z1.X) : Vf / Math.hypot(g.Z1.R + 0.05, g.Z1.X), 4e-3, faultType);
+    }
+  }
 });
 
 test('parâmetros por expressão (variável e conta) valem como o número', async () => {

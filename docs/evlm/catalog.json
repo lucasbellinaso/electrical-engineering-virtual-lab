@@ -3977,8 +3977,7 @@
     },
     {
      "id": "n",
-     "kind": "e",
-     "optional": true
+     "kind": "e"
     }
    ],
    "portsFrom": [
