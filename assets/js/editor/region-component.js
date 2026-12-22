@@ -1,7 +1,7 @@
 // A Região SEP como componente do documento do editor (sem portas, como desenhos e notas): o retângulo é a posição e `width`/`height`;
 // os dados são parâmetros do componente, portanto a ida e volta JSON do documento, o desfazer e o EVLM reutilizam os mesmos caminhos.
 // Os nomes dos parâmetros são os da linguagem EVLM (`f_nom`, `S_base`, `V_base`), para o texto e o componente coincidirem.
-import {BASE_PHASES, BASE_DEFAULTS, parsePinValue, formatPinValue, SEP_REGION_TYPE, SEP_REGION_PREFIX, REGION_MODES, REGION_REPRESENTATIONS, REGION_ANALYSES, UNITS, INIT_MODES, MIN_SIZE, REGION_DEFAULTS, normalizeRegion, checkRegionSettings} from './regions.js?v=1.1.183';
+import {BASE_PHASES, BASE_DEFAULTS, parsePinValue, formatPinValue, SEP_REGION_TYPE, SEP_REGION_PREFIX, REGION_MODES, REGION_DRAWINGS, REGION_REPRESENTATIONS, REGION_ANALYSES, UNITS, INIT_MODES, MIN_SIZE, REGION_DEFAULTS, normalizeRegion, checkRegionSettings} from './regions.js?v=1.1.183';
 import {regionMessage} from './region-messages.js?v=1.1.183';
 import {parseConversion, formatConversion} from './region-conversions.js?v=1.1.183';
 
@@ -15,6 +15,7 @@ export const SEP_REGION_PARAMS = Object.freeze({
   width: {type: 'number', min: MIN_SIZE.w, max: MAX, default: 480},
   height: {type: 'number', min: MIN_SIZE.h, max: MAX, default: 320},
   mode: {type: 'enum', options: REGION_MODES, default: REGION_DEFAULTS.mode},
+  drawing: {type: 'enum', options: REGION_DRAWINGS, default: REGION_DEFAULTS.drawing},
   representation: {type: 'enum', options: union(REGION_REPRESENTATIONS), default: REGION_DEFAULTS.representation},
   analysis: {type: 'enum', options: union(REGION_ANALYSES), default: REGION_DEFAULTS.analysis},
   f_nom: {type: 'number', min: 1e-3, max: 1e4, default: REGION_DEFAULTS.fNom, unit: 'Hz'},
@@ -98,7 +99,7 @@ export function regionFromComponent(c) {
   const base = {phases: p.phases, anchor: p.anchor ?? '', points: entries(p.bases), decisions: entries(p.base_decisions)};
   const conversions = (() => { let l = []; try { l = JSON.parse(p.conversions ?? '[]'); } catch { l = []; } return Array.isArray(l) ? l.map((t) => parseConversion(t) ?? {component: String(t), param: '', value: NaN}) : []; })();
   return normalizeRegion({
-    id: c.id, name: p.label, rect: {x: c.position.x, y: c.position.y, w: p.width, h: p.height}, mode: p.mode, representation: p.representation,
+    id: c.id, name: p.label, rect: {x: c.position.x, y: c.position.y, w: p.width, h: p.height}, mode: p.mode, drawing: p.drawing, representation: p.representation,
     analysis: p.analysis, fNom: p.f_nom, Sbase: p.S_base, Vbase: p.V_base ? p.V_base : null,
     units: {power: p.unit_power, voltage: p.unit_voltage, impedance: p.unit_impedance}, init: p.init,
     showFlow: {enabled: p.show_flow, buses: p.show_flow_buses, branches: p.show_flow_branches}, collapsed: p.collapsed, members, extra, base, conversions,
@@ -109,7 +110,7 @@ export function regionFromComponent(c) {
 export function componentFromRegion(r) {
   return {
     type: SEP_REGION_TYPE, position: {x: r.rect.x, y: r.rect.y},
-    params: {label: r.name, width: r.rect.w, height: r.rect.h, mode: r.mode, representation: r.representation, analysis: r.analysis, f_nom: r.fNom, S_base: r.Sbase,
+    params: {label: r.name, width: r.rect.w, height: r.rect.h, mode: r.mode, drawing: r.drawing, representation: r.representation, analysis: r.analysis, f_nom: r.fNom, S_base: r.Sbase,
       V_base: r.Vbase ?? 0, unit_power: r.units.power, unit_voltage: r.units.voltage, unit_impedance: r.units.impedance, init: r.init,
       show_flow: r.showFlow.enabled, show_flow_buses: r.showFlow.buses, show_flow_branches: r.showFlow.branches, collapsed: r.collapsed,
       members: JSON.stringify(r.members), extra: r.extra ? JSON.stringify(r.extra) : '',

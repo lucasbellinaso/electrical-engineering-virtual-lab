@@ -25,7 +25,7 @@ const insert = ({st, tools}, type, position) => st.transaction('inserir', (s) =>
 
 test('dentro da região: entra em members com o perfil unifilar; na representação por fase, com os pinos convencionais', () => {
   for (const [representation, view] of [['single', 'uni'], ['abc', 'conv']]) for (const type of ITEMS) {
-    const k = scene({...EMT, representation}), id = insert(k, type, {x: 100, y: 100}), c = k.doc.getComponent(id);
+    const k = scene({...EMT, representation, drawing: view}), id = insert(k, type, {x: 100, y: 100}), c = k.doc.getComponent(id);
     assert.deepEqual(JSON.parse(k.doc.getComponent('SEP1').params.members), [id], type);
     if (type !== 'busbar') assert.equal(c.params.view, view, `${type} ${representation}`);
     assert.equal(k.doc.ports(id).some((p) => p.kind === 'bundle'), type === 'busbar' || view === 'uni', type);
