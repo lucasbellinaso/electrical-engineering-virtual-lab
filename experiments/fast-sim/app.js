@@ -1867,7 +1867,7 @@ function tourHost() {
     setProbes: (list) => { model.probes = list; probeLayer.redraw(); projectTabs.markDirty(); },
     addProbe: (ref, name) => { model.probes = [...probeList(), {net: ref, name}]; probeLayer.redraw(); projectTabs.markDirty(); tourEvent('probe:added'); },
     sameNet: (a, b) => { const x = netOfRef(a, doc), y = netOfRef(b, doc); return !!x && !!y && x.id === y.id; },
-    onTourClosed: () => syncTourInvite(),
+    onTourClosed: () => { filterPalette(); syncTourInvite(); },   // a group shown for a step goes back to how the user left it
   };
 }
 async function startTour(opts = {}) {
