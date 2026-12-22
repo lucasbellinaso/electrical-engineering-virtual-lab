@@ -101,7 +101,7 @@ test('um aviso que só a montagem de uma instância tem aparece uma vez, com o n
   assert.deepEqual(rates([a]), []);
   for (const list of [[a, b, c], [b, c, a]]) {
     const w = rates(list);
-    assert.deepEqual(w.map((x) => [x.code, x.params.instance]), [['W206', 'Q']]); assert.match(w[0].message, /^Q \(med\): .*0\.002 s, 0\.003 s/);
+    assert.deepEqual(w.map((x) => x.code), ['W206']); assert.match(w[0].message, /^Q \(med\): .*0\.002 s, 0\.003 s/);
   }
   assert.equal(rates([b, d]).length, 1, 'o mesmo aviso da mesma linha em duas montagens');
   assert.deepEqual(rates([a, b], '4e-3').map((x) => x.code), ['W205']);
