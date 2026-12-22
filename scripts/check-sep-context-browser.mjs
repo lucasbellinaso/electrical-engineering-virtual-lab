@@ -57,6 +57,9 @@ try {
   assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').getAttribute('aria-disabled')==='true'`), true, 'no nesting');
   for (const t of ['mosfet', 'diode', 'igbt', 'thyristor']) assert.equal(await ev(`document.querySelector('.ce-pal[data-type="${t}"]').getAttribute('aria-disabled')==='true'`), true, `${t}: dispositivo de chaveamento só na região EMT`);
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="transformer3ph"]').getAttribute('aria-disabled')==='true'`), false, 'transformador habilitado na região de fluxo');
+  for (const t of ['transformer', 'opamp', 'vcontrolled', 'vdc', 'pwm']) assert.equal(await ev(`document.querySelector('.ce-pal[data-type="${t}"]').getAttribute('aria-disabled')==='true'`), true, `${t}: não é de SEP, cinza na região de fluxo`);
+  for (const t of ['resistor', 'vsine', 'voltmeter', 'induction_motor']) assert.equal(await ev(`document.querySelector('.ce-pal[data-type="${t}"]').getAttribute('aria-disabled')==='true'`), false, `${t}: de SEP, habilitado`);
+  assert.ok(await ev(`document.querySelector('.ce-pal[data-type="transformer3ph"] svg').viewBox.baseVal.height < 140`), 'a miniatura do transformador trifásico usa o símbolo unifilar da região (compacto), e não o convencional de seis pinos (altura 172)');
   assert.equal(await ev(`${T}.doc.getComponent('SEP1').params.drawing`), 'uni', 'Desenho padrão da região: unifilar');
   assert.equal(await ev(`document.querySelectorAll('.ce-pal[data-type="vsine"]').length`), 1, 'sem duplicatas: a fonte aparece só na categoria original');
   assert.deepEqual(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])')].map((b)=>b.dataset.type)`), ['busbar', 'equivalent_grid', 'line', 'fault'], 'a categoria SEP lista só a região e os itens exclusivos (os demais são futuros, sem tipo)');

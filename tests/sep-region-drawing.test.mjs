@@ -51,3 +51,13 @@ test('inserir um MOSFET numa região de fluxo de potência é recusado e desfeit
   assert.deepEqual(compatibleVariantsOf('mosfet'), []);
   function compatibleVariantsOf(t) { return compatibleVariants(t, normalizeRegion(raw()).region); }
 });
+
+test('na região de fluxo, o que é de SEP fica habilitado e o que não é de SEP fica cinza (classificação da paleta)', () => {
+  const region = {id: 'R', analysis: 'power-flow', representation: 'positive', mode: 'steady'};
+  const on = ['resistor', 'inductor', 'capacitor', 'transformer3ph', 'vsine', 'isine', 'voltmeter', 'ammeter', 'power_meter', 'induction_motor', 'pmsm', 'cpl_ac3', 'capacitor3ph', 'resistor3ph', 'gain', 'sum', 'constant', 'inertia', 'thermal_resistor'];
+  const off = ['transformer', 'vcontrolled', 'icontrolled', 'vdc', 'idc', 'opamp', 'diode', 'igbt', 'mosfet', 'thyristor', 'dc_machine', 'pwm', 'carrier', 'deadtime', 'switch', 'cpl_dc'];
+  for (const t of on) assert.equal(compatibility(t, region).ok, true, `${t} deve estar habilitado`);
+  for (const t of off) assert.equal(compatibility(t, region).ok, false, `${t} deve estar cinza`);
+  const emt = {id: 'R', analysis: 'transient', representation: 'abc', mode: 'emt'};
+  for (const t of [...SEP_TRANSIENT_ONLY, 'transformer3ph', 'switch']) assert.equal(compatibility(t, emt).ok, true, `${t} em EMT`);
+});
