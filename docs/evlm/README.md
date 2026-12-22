@@ -171,6 +171,8 @@ netlist de novo; os outros parâmetros só mudam valores e não reconstroem o mo
   grupo ganha um título; `when` é avaliado com os valores da janela enquanto se edita (uma condição que não dá para avaliar, como uma
   expressão de outro parâmetro, mostra o campo); `min` e `max` são conferidos na hora quando o campo tem um número. Um texto fica entre aspas no modelo (`method='dsogi'`) e chega ao `init` e ao submodelo como texto; `inherit` e
   `continuous` chegam como a própria palavra.
+- **Limite atual (avisos W209 e W210):** um submodelo é montado uma vez, com os valores padrão. O valor que uma instância dá a um parâmetro estrutural, a um
+  que escolhe o `case` de `variants` ou a um que entra em `constants` ainda não muda essa montagem, e o validador avisa. No modelo principal os três funcionam.
 - `const` só existe em `constants`; `param` só em `parameters`. O leitor recusa a linha no lugar errado
   com uma mensagem clara (ex.: "`const` não pode ficar em `parameters`: mova para `constants`").
 - Cada instância roda o `init` num workspace próprio, com os parâmetros dela.
