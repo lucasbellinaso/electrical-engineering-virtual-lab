@@ -58,7 +58,7 @@ export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, get
     }
   }
   let extSig = '', sepStatus = null;
-  /** Perfil SEP declarado (docs/COMPONENTES-PERSONALIZADOS.md, 3.6): análises e representações de região em que o componente pode ser usado; a declaração é conferida contra as peças do diagrama. */
+  /** Perfil SEP declarado (docs/SEP-REGION-CANVAS.md, "Perfil SEP declarado"): análises e representações de região em que o componente pode ser usado; a declaração é conferida contra as peças do diagrama. */
   function renderSep(c, locked) {
     const box = el('fieldset', {class: 'fs-sep-profile', 'data-sep-profile': ''}), legend = el('legend', {}, tr('sub.sep.title'));
     box.append(legend, el('p', {class: 'ce-hint'}, tr('sub.sep.hint')));

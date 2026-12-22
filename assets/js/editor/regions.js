@@ -380,7 +380,7 @@ export function compatibility(type, region, catalog = SEP_CATALOG) {
   if (type === SEP_REGION_TYPE && region) return {ok: false, reason: 'no-nesting'};
   const it = catalogItemForType(type, catalog);
   if (!it && region && SEP_TRANSIENT_ONLY.includes(type) && region.analysis !== 'transient') return {ok: false, reason: 'analysis-incompatible'};
-  // D5 (docs/COMPONENTES-PERSONALIZADOS.md, 3.6): sem declaração SEP (nem no catálogo nem entre os auxiliares permitidos), o componente não entra na região, em nenhuma análise; fora dela nada muda
+  // D5 (docs/SEP-REGION-CANVAS.md, "Perfil SEP declarado"): sem declaração SEP (nem no catálogo nem entre os auxiliares permitidos), o componente não entra na região, em nenhuma análise; fora dela nada muda
   if (!it) {
     if (!region || classifyType(type, catalog) !== 'unclassified') return {ok: true};
     const profile = sepProfileProvider(type);   // componente personalizado com perfil SEP declarado e conferido: vale para as análises e representações declaradas

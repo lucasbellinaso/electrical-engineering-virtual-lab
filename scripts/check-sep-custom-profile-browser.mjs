@@ -1,4 +1,4 @@
-// Real-browser check of the SEP profile a custom component declares (docs/COMPONENTES-PERSONALIZADOS.md, 3.6): without it the submodel is greyed in the active region; inside the submodel the
+// Real-browser check of the SEP profile a custom component declares (docs/SEP-REGION-CANVAS.md, "Perfil SEP declarado"): without it the submodel is greyed in the active region; inside the submodel the
 // "SEP profile" fieldset declares analyses and representations (checked against the parts); back in the root the component is enabled for those and can be placed in the region.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-sep-custom-profile-browser.mjs
 import assert from 'node:assert/strict';

@@ -14,6 +14,7 @@ test('normalização e combinações: só valores conhecidos; análise × repres
   assert.equal(normalizeSepProfile(null), null); assert.equal(normalizeSepProfile({analyses: ['x']}), null);
   assert.deepEqual(normalizeSepProfile({analyses: ['power-flow', 'power-flow', 'zzz'], representations: ['positive']}), {analyses: ['power-flow'], representations: ['positive']});
   assert.deepEqual(declaredPairs({analyses: ['power-flow', 'rms-dynamics'], representations: ['positive', 'abc']}).map((p) => `${p.analysis}/${p.representation}`), ['power-flow/positive', 'power-flow/abc', 'rms-dynamics/positive']);
+  assert.deepEqual(declaredPairs({analyses: ['short-circuit'], representations: ['positive', 'abc', '012']}).map((p) => p.representation), ['abc', '012'], 'short-circuit/positive é recusado pela região: não é oferecido');
   assert.equal(checkSepProfile(sub(['resistor']), {}).issues[0].code, 'sep-profile-none');
   assert.equal(checkSepProfile(sub(['resistor'], {analyses: ['rms-dynamics'], representations: ['abc']}), {}).issues[0].code, 'sep-profile-empty', 'rms só tem representação positiva');
 });
@@ -26,7 +27,7 @@ test('a declaração é conferida: peças que a sustentam passam; um diodo não 
 });
 test('submodelo dentro de submodelo: precisa de perfil conferido que cubra a combinação; ciclo e ausente são recusados', () => {
   const inner = sub(['resistor'], {analyses: ['power-flow'], representations: ['positive']});
-  const subs = {inner, outer: sub(['sub.inner'], {analyses: ['power-flow'], representations: ['positive']}), wide: sub(['sub.inner'], {analyses: ['power-flow', 'short-circuit'], representations: ['positive']}), lost: sub(['sub.nada'], {analyses: ['power-flow'], representations: ['positive']}), loop: sub(['sub.loop'], {analyses: ['power-flow'], representations: ['positive']}), plain: sub(['resistor'])};
+  const subs = {inner, outer: sub(['sub.inner'], {analyses: ['power-flow'], representations: ['positive']}), wide: sub(['sub.inner'], {analyses: ['power-flow', 'short-circuit'], representations: ['positive', 'abc']}), lost: sub(['sub.nada'], {analyses: ['power-flow'], representations: ['positive']}), loop: sub(['sub.loop'], {analyses: ['power-flow'], representations: ['positive']}), plain: sub(['resistor'])};
   assert.equal(checkSepProfile(subs.outer, subs).ok, true);
   assert.equal(checkSepProfile(subs.wide, subs).ok, false, 'o interno não declara short-circuit');
   assert.equal(checkSepProfile(subs.lost, subs).issues[0].code, 'sep-profile-missing-sub');

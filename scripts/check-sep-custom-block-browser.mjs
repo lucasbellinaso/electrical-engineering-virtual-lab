@@ -1,4 +1,4 @@
-// Real-browser check of D5 (docs/COMPONENTES-PERSONALIZADOS.md, 3.6): a library component (no SEP declaration) is greyed in the palette while a SEP region is active,
+// Real-browser check of D5 (docs/SEP-REGION-CANVAS.md, "Perfil SEP declarado"): a library component (no SEP declaration) is greyed in the palette while a SEP region is active,
 // refuses with the reason on click and changes nothing in the document or in the submodels; outside the region it is normal again.
 // Usage: CHROME=/usr/bin/google-chrome EEVL_CHROME_NO_SANDBOX=1 node scripts/check-sep-custom-block-browser.mjs
 import assert from 'node:assert/strict';

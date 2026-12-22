@@ -1,5 +1,5 @@
 // Perfil SEP de um componente personalizado (submodelo `sub.*`): as análises e representações de região em que ele declara poder ser usado.
-// A declaração é CONFERIDA (docs/COMPONENTES-PERSONALIZADOS.md, 3.6): cada peça do submodelo precisa aceitar cada combinação declarada; uma declaração que as peças não sustentam é erro, não confiança no autor.
+// A declaração é CONFERIDA (docs/SEP-REGION-CANVAS.md, "Perfil SEP declarado"): cada peça do submodelo precisa aceitar cada combinação declarada; uma declaração que as peças não sustentam é erro, não confiança no autor.
 // Módulo puro, sem DOM. A região consulta o resultado por `setSepProfileProvider` (regions.js).
 import {compatibility, classifyType, REGION_MODES, REGION_ANALYSES, REGION_REPRESENTATIONS} from './regions.js?v=1.1.183';
 import {isDrawingType} from './drawing.js?v=1.1.183';
@@ -22,7 +22,9 @@ export function declaredPairs(profile) {
   const out = [];
   for (const analysis of profile?.analyses ?? []) for (const representation of profile?.representations ?? []) {
     const mode = REGION_MODES.find((m) => REGION_ANALYSES[m].includes(analysis) && REGION_REPRESENTATIONS[m].includes(representation));
-    if (mode) out.push({analysis, representation, mode});
+    if (!mode) continue;
+    if (analysis === 'short-circuit' && representation === 'positive') continue;   // checkRegionSettings recusa: um fluxo de sequência positiva não representa falta fase-terra
+    out.push({analysis, representation, mode});
   }
   return out;
 }
