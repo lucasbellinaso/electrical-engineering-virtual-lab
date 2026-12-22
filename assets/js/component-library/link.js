@@ -18,8 +18,9 @@ export function parseLink(text) {
   let u;
   try { u = new URL(String(text).trim()); } catch { throw new LibraryError('linkBad'); }
   if (u.protocol !== 'https:' || u.username || u.password || u.port) throw new LibraryError('linkBad');
+  // quem escreveu algo como um sha quis fixar o conteúdo: se não dá para ler, recusa em vez de baixar sem conferir
   const pin = /^#sha256=([0-9a-f]{64})$/i.exec(u.hash);
-  if (u.hash.startsWith('#sha256') && !pin) throw new LibraryError('linkBad');
+  if (/sha/i.test(u.hash) && !pin) throw new LibraryError('linkBad');
   u.hash = '';
   const blob = u.hostname === 'github.com' && /^\/([^/]+)\/([^/]+)\/(?:blob|raw)\/(.+)$/.exec(u.pathname);
   if (blob) u = new URL(`https://raw.githubusercontent.com/${blob[1]}/${blob[2]}/${blob[3]}`);
