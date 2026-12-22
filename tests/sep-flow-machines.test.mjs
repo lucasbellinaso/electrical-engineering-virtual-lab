@@ -42,6 +42,28 @@ test('regime: a corrente satisfaz as equações e a potência no eixo é a pedid
   }
 });
 
+test('indução com desequilíbrio: a potência no eixo soma as duas sequências, também perto do máximo', async () => {
+  /** Potência útil a partir das tensões de sequência e do escorregamento, pelo circuito de cada uma. */
+  const useful = (p, V1, V2, s) => [[V1, s], [V2, 2 - s]].reduce((sum, [V, q]) => { const zr = c.make(p.Rr / q, W * p.Lr), zp = c.div(c.mul(zr, c.make(0, W * p.Lm)), c.add(zr, c.make(0, W * p.Lm))), ir = c.abs(c.div(c.scale(c.div(zp, c.add(c.make(p.Rs, W * p.Ls), zp)), V), zr)); return sum + 3 * ir ** 2 * p.Rr * (1 - q) / q; }, 0) - p.B * ((1 - s) * W / p.p) ** 2;
+  const m = phasorMachine({type: 'induction_motor', params: IM}, 60), a = m.admittance(215, 43); near(a.x, 0.018271, 1e-6); near(m.admittance(215).x, 0.016923, 1e-6); near(useful(IM, 215, 43, a.x), 5000, 1e-6);
+  const net = (s) => useful(IM, 215, 43, s), top = Math.max(...Array.from({length: 1e5}, (_, k) => net((k + 1) / 1e5))), at = (flowPm) => phasorMachine({type: 'induction_motor', params: {...IM, flowPm}}, 60).admittance(215, 43);
+  assert.equal(at(top * (1 - 1e-6)).stalled, false); assert.equal(at(top * (1 + 1e-6)).stalled, true); near(net(at(0.98 * top).x), 0.98 * top, 1e-6);
+  const heavy = C('RU', 'resistor', {p: 'ga', n: 'gb'}, {R: 1}), solve = (flowPm, o) => study([GRID, heavy, machine('induction_motor', {...IM, flowPm})], o);
+  for (const flowPm of [5000, -4000, 9000]) for (const o of [{}, {representation: '012'}, {solver: {method: 'sweep'}}]) {
+    const r = await solve(flowPm, o); assert.ok(r.ok, JSON.stringify(r.diagnostics)); balance(r); const v = r.buses[0].sequence; assert.ok(v[2].V > 5); near(useful(IM, v[1].V, v[2].V, el(r, 'M').machine.slip), flowPm, 0.05);
+  }
+  let low = 9000, high = 1e5; for (let k = 0; k < 14; k++) { const mid = (low + high) / 2; if ((await solve(mid)).ok) low = mid; else high = mid; }
+  const edge = await solve(low), v = edge.buses[0].sequence; near(useful(IM, v[1].V, v[2].V, el(edge, 'M').machine.slip), low, 0.5); const over = await solve(1.02 * high); assert.ok(codes(over).some((k) => ['flow-machine-overload', 'flow-not-converged'].includes(k)), codes(over).join());
+});
+
+test('indução com tensão desequilibrada e torque imposto: velocidade e correntes iguais ao EMT', async () => {
+  const heavy = C('RU', 'resistor', {p: 'ga', n: 'gb'}, {R: 1}), r = await study([GRID, heavy, machine('induction_motor', IM)]), w = (1 - el(r, 'M').machine.slip) * W / IM.p, dt = 2e-5, T0 = 8;
+  const {signals} = await runModel(model([GRID, heavy, machine('induction_motor', IM, 'm'), C('TL', 'constant', {y: 'tl'}, {value: -IM.flowPm / w}), C('TQ', 'shaft_torque', {p: 'sh', u: 'tl'}, {gain: 1}), C('SP', 'speed_sensor', {p: 'sh', w: 'w'}), C('PW', 'probe', {u: 'w'}, {name: 'w'}),
+    ...PH.flatMap((k) => [C(`A${k}`, 'ammeter', {p: `g${k}`, n: `m${k}`, i: `i${k}`}), C(`P${k}`, 'probe', {u: `i${k}`}, {name: `i${k}`})])], {simulation: {decimation: 1, tStop: T0 + 0.06, dt}}), {}, {loader});
+  const N = Math.round(1 / 60 / dt), mean = signals.w.slice(-N).reduce((s, x) => s + x, 0) / N, sync = W / IM.p; near((sync - mean) / (sync - w), 1, 5e-3, `velocidade: EMT ${mean}, cálculo ${w}`);
+  PH.forEach((k, j) => near(c.abs(fundamental(signals[`i${k}`], dt, T0, STEADY)) / el(r, 'M').terminals[0].phases[j].I, 1, 5e-3, k));
+});
+
 test('Jacobiano igual à diferença central', () => {
   for (const [type, params] of CASES) {
     const m = phasorMachine({type, params}, 60), v = c.make(150, -140), {J} = machineCurrent(m, v), h = 1e-3;

@@ -18,7 +18,7 @@ O fluxo não lê o circuito mecânico nem o de campo. Dois campos das propriedad
 - **Síncrona:** V = E + Rs·I + jωLq·Iq + jωLd·Id, com E = ω(λ + Maf·If)/√2 e Rc depois de Rs. O ângulo de carga é o da tensão em relação à fem, positivo como motor.
 - **Tensão:** a síncrona tem excitação fixa, sem regulador: a tensão da barra e a potência reativa são resultado, não uma barra PV. Para tensão controlada, use a rede equivalente como PV.
 - **Potência além da máxima** na tensão encontrada: erro `flow-machine-overload`, sem valores.
-- **ABC e 012:** a sequência positiva segue o modelo acima. A negativa é uma admitância: escorregamento 2 − s na indução, e reatância (X'd + Xq)/2 na síncrona. Não há sequência zero, porque a estrela é isolada.
+- **ABC e 012:** a sequência positiva segue o modelo acima. A negativa é uma admitância: escorregamento 2 − s na indução, e reatância (X'd + Xq)/2 na síncrona. Na indução, a potência no eixo soma as duas sequências: a negativa freia o rotor, então o desequilíbrio aumenta o escorregamento e reduz a potência máxima. Na síncrona, a perda da sequência negativa no rotor é desprezada. Não há sequência zero, porque a estrela é isolada.
 - Vale no Newton e na varredura, que dão o mesmo resultado.
 
 Na tabela, o nome da máquina traz o escorregamento ou o ângulo de carga. O balanço de potência tem uma linha própria para as máquinas.
@@ -46,5 +46,5 @@ O resultado é a componente alternada inicial. O decaimento do fluxo do rotor (r
 
 ## Verificação
 
-`tests/sep-flow-machines.test.mjs`: solução contra as equações; Newton igual à varredura e ABC igual à sequência positiva; e o mesmo desenho em EMT, com a rede de 380 V e velocidade imposta: pré-falta com erro
+`tests/sep-flow-machines.test.mjs`: solução contra as equações, com e sem desequilíbrio; motor com tensão desequilibrada e torque imposto contra o EMT; Newton igual à varredura e ABC igual à sequência positiva; e o mesmo desenho em EMT, com a rede de 380 V e velocidade imposta: pré-falta com erro
 abaixo de 0,2 % e correntes de falta sem saliência transitória (ímãs em regime, abaixo de 0,3 %; indução e campo externo, componente inicial ajustada, abaixo de 2,5 %).

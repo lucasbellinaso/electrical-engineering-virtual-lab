@@ -144,9 +144,9 @@ function buildCircuit(net, region, { faults = false, machines = null, states = n
       const f = phases[0], v0 = V / SQRT3, frozen = machines?.get(x.id), at = e.machine.admittance(v0), sequences = (Y1, Y2) => transformPhaseMatrix([[c.make(), c.make(), c.make()], [c.make(), Y1, c.make()], [c.make(), c.make(), Y2]], '012', 'abc');
       records.push({ S: V * V * c.abs(at.y), small: false });
       if (frozen) elements.push({ id: x.id, nodes: f, Y: sequences(frozen.Y1, frozen.Y2), J: ABC.map((_, k) => c.mul(phaseOf(k), frozen.J)), links: [[0, 1, 2]] });
-      else {   // sequência positiva: a corrente depende de |V1|; negativa: uma admitância, no escorregamento `states`
-        elements.push({ id: `${x.id}#2`, of: x.id, nodes: f, Y: sequences(c.make(), e.machine.Y2(states?.get(x.id) ?? at.x)), links: [[0, 1, 2]] });
-        loads.push({ id: x.id, machine: true, nodes: f, parts: [{ t: ABC.map((_, k) => c.scale(c.conj(phaseOf(k)), 1 / 3)), u: ABC.map((_, k) => phaseOf(k)), m: 3, P: 3 * v0 * v0 * at.y.re, Q: -3 * v0 * v0 * at.y.im, vn: v0, law: (v) => machineCurrent(e.machine, v) }] });
+      else {   // sequência positiva: a corrente depende de |V1|; negativa: uma admitância; `states`: o escorregamento e |V2| da solução anterior
+        elements.push({ id: `${x.id}#2`, of: x.id, nodes: f, Y: sequences(c.make(), e.machine.Y2(states?.get(x.id).x ?? at.x)), links: [[0, 1, 2]] });
+        loads.push({ id: x.id, machine: true, nodes: f, parts: [{ t: ABC.map((_, k) => c.scale(c.conj(phaseOf(k)), 1 / 3)), u: ABC.map((_, k) => phaseOf(k)), m: 3, P: 3 * v0 * v0 * at.y.re, Q: -3 * v0 * v0 * at.y.im, vn: v0, law: (v) => machineCurrent(e.machine, v, states?.get(x.id).V2) }] });
       }
       terminals.set(x.id, [f]);
     } else if (e.kind === 'fault') {   // cada fase em falta vai por `path` ao nó de falta, e este, nos tipos com terra, por `ground` ao pino n (faultBank, model.js)
@@ -179,12 +179,12 @@ export function solvePhaseFlow(net, region, options = {}) {
     const circuit = phaseCircuit(net, region, { states }), r = phaseSolution(circuit, solveNodalFlow(circuit.input, { ...options, trios: circuit.trios, roots: circuit.roots }));
     iterations += r.iterations;
     if (!r.converged || !running.length) return r;
-    // a admitância de sequência negativa do motor de indução depende do escorregamento, que vem da solução: refaz até a corrente dela não mudar
-    const now = new Map(running.map((e) => { const v = toSequence(r.bus(net.buses.find((b) => b.id === e.terminals[0].bus).nets)), at = machineCurrent(e.machine, v[1]); return [e.id, { ...at, v }]; }));
-    const settled = states && running.every((e) => { const { v, x, i } = now.get(e.id), d = c.sub(e.machine.Y2(x), e.machine.Y2(states.get(e.id))); return c.abs(c.mul(d, v[2])) <= 1e-9 * (c.abs(i) + c.abs(c.mul(e.machine.Y2(x), v[2]))); });
+    // no motor de indução a tensão de sequência negativa entra no equilíbrio do eixo e a admitância dela depende do escorregamento: refaz com as duas da solução até não mudarem
+    const now = new Map(running.map((e) => { const v = toSequence(r.bus(net.buses.find((b) => b.id === e.terminals[0].bus).nets)), V2 = c.abs(v[2]); return [e.id, { ...machineCurrent(e.machine, v[1], V2), v, V2 }]; }));
+    const settled = states && running.every((e) => { const { v, x, V2 } = now.get(e.id), was = states.get(e.id); return Math.abs(V2 - was.V2) + Math.abs(x - was.x) * V2 <= 1e-9 * c.abs(v[1]); });
     if (settled || running.every((e) => e.machine.state !== 'slip')) return { ...r, iterations, machines: now };
-    if (pass === 20) return { converged: false, reason: 'iteration limit', iterations, residual: r.residual };
-    states = new Map([...now].map(([id, m]) => [id, m.x]));
+    if (pass === 50) return { converged: false, reason: 'iteration limit', iterations, residual: r.residual };
+    states = new Map([...now].map(([id, { x, V2 }]) => [id, { x, V2 }]));
   }
 }
 /** Leitura por barra e por elemento de uma solução `r` de `circuit` (a de `solvePhaseFlow`). */

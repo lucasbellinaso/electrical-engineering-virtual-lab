@@ -28,8 +28,8 @@ function balance(f, a, b) {
 /**
  * @param {{type:string, params:object}} x `induction_motor`, `pmsm` ou `wfsm`, com os parâmetros avaliados
  * @param {number} fNom frequência da rede (Hz)
- * @returns {{admittance: function(number): {y: object, x: number, stalled: boolean}, Y2: function(number): object, fault: function(number): {Y1: object, Y2: object}, state: string}}
- *   `admittance(V)`: admitância aparente I1/V1 (S) com a tensão de sequência positiva V (V RMS, fase) e o estado `x`: escorregamento (`state: 'slip'`) ou ângulo da tensão em relação à fem (`'angle'`, rad).
+ * @returns {{admittance: function(number, number=): {y: object, x: number, stalled: boolean}, Y2: function(number): object, fault: function(number): {Y1: object, Y2: object}, state: string}}
+ *   `admittance(V, V2)`: admitância aparente I1/V1 (S) com os módulos das tensões de sequência positiva V e negativa V2 (V RMS, fase; V2 só muda o equilíbrio do motor de indução) e o estado `x`: escorregamento (`state: 'slip'`) ou ângulo da tensão em relação à fem (`'angle'`, rad).
  *   `stalled`: a potência pedida no eixo passa do máximo; vale então o ponto de máximo. `Y2(x)`: admitância de sequência negativa. `fault(x)`: admitâncias transitórias.
  */
 export function phasorMachine({ type, params: p }, fNom) {
@@ -42,10 +42,13 @@ export function phasorMachine({ type, params: p }, fNom) {
     for (const [k, ok] of [['Rr', Rr > 0], ['Ls', Ls >= 0], ['Lr', Lr >= 0], ['Lm', Lm > 0]]) if (!ok) fail(k, p[k]);
     if (!(Ls + Lr > 0)) fail('Ls', p.Ls);
     const gap = (s) => c.add(c.make(Rc > 0 ? 1 / Rc : 0, -1 / (W * Lm)), c.div(c.make(s), c.make(Rr, s * Xr))), Y = (s) => inv(c.add(zs, inv(gap(s))));
-    /** Potência no eixo por V²: conversão menos nada; o atrito é descontado à parte. */
+    /** Potência convertida por V²; o atrito é descontado à parte. */
     const shaft = (s) => { const v = c.abs(c.div(Y(s), gap(s))); return 3 * v * v * (1 - s) * s * Rr / (Rr * Rr + s * s * Xr * Xr); };
-    const top = argmax(shaft, 0, 1), bottom = argmax((s) => -shaft(s), -1, 0);
-    const admittance = (V) => { const r = balance((s) => V * V * shaft(s) - B * ((1 - s) * sync) ** 2 - Pm, bottom, top); return { ...r, y: Y(r.x) }; };
+    /** Potência útil no escorregamento s: a sequência negativa vê o rotor com 2 − s e freia o eixo. */
+    const admittance = (V, V2 = 0) => {
+      const net = (s) => V * V * shaft(s) + V2 * V2 * shaft(2 - s) - B * ((1 - s) * sync) ** 2, r = balance((s) => net(s) - Pm, argmax((s) => -net(s), -1, 0), argmax(net, 0, 1));
+      return { ...r, y: Y(r.x) };
+    };
     return { state: 'slip', admittance, Y2: (s) => Y(2 - s), fault: (s) => ({ Y1: inv(c.make(Rs, W * (Ls + (Lm * Lr) / (Lm + Lr)))), Y2: Y(2 - s) }) };
   }
   function synchronous() {
@@ -67,10 +70,10 @@ export function phasorMachine({ type, params: p }, fNom) {
   }
 }
 
-/** Corrente e Jacobiano real 2×2 de uma admitância que só depende do módulo da tensão: i = y(|v|)·v. */
-export function machineCurrent(machine, v) {
-  const m = c.abs(v), at = machine.admittance(m), y = at.y;
+/** Corrente e Jacobiano real 2×2 de uma admitância que só depende do módulo da tensão: i = y(|v|)·v, com o módulo `V2` da sequência negativa fixo. */
+export function machineCurrent(machine, v, V2 = 0) {
+  const m = c.abs(v), at = machine.admittance(m, V2), y = at.y;
   if (!(m > 0)) return { i: c.make(), J: [[y.re, -y.im], [y.im, y.re]], x: at.x, stalled: at.stalled };
-  const h = 1e-5 * m, d = c.scale(c.sub(machine.admittance(m + h).y, machine.admittance(m - h).y), 1 / (2 * h)), g = c.mul(d, v);   // di = y·dv + v·y′·d|v|
+  const h = 1e-5 * m, d = c.scale(c.sub(machine.admittance(m + h, V2).y, machine.admittance(m - h, V2).y), 1 / (2 * h)), g = c.mul(d, v);   // di = y·dv + v·y′·d|v|
   return { i: c.mul(y, v), J: [[y.re + g.re * v.re / m, -y.im + g.re * v.im / m], [y.im + g.im * v.re / m, y.re + g.im * v.im / m]], x: at.x, stalled: at.stalled };
 }
