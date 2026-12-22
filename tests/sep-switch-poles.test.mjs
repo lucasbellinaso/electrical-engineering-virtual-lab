@@ -104,6 +104,22 @@ test('comando já ligado em t = 0: nenhum passo aberto por ruído de arredondame
   for (const ev of EVENTS) for (const type of ['switch', 'switch_nc']) { const cmd = step('ST', 'cmd', 1, type === 'switch' ? 1 : 0, 0); same(await run(net([cmd, C('SW', type, pins(), {poles: '3'})]), 0.02, ev), await run(net([cmd, C('SW', type, pins(), {poles: '3', opening: 'zero'})]), 0.02, ev), 1e-6); }
 });
 
+test('resistência do polo: Ron fechado e Roff aberto, iguais em immediate e zero, em CC e depois da extinção em CA; a falta extinta tem 1 GΩ', async () => {
+  const meas = (src, parts) => [src, C('A', 'ammeter', {p: 's', n: 'x', i: 'i'}, {output: true}), ...parts, C('VM', 'voltmeter', {p: 'x', v: 'v'}, {output: true}), C('Pi', 'probe', {u: 'i'}, {name: 'i'}), C('Pv', 'probe', {u: 'v'}, {name: 'v'})];
+  const ohm = (S, res, t0, t1, what) => { for (let k = Math.round(t0 / DT); k < Math.round(t1 / DT); k++) assert.ok(Math.abs(S.i[k] * res - S.v[k]) <= 1e-6 * 100, `${what} (${k * DT}): ${S.i[k]} A, ${S.v[k]} V`); };
+  const DC = C('V', 'vdc', {p: 's', n: '0'}, {V: '100'}), AC = C('V', 'vsine', {p: 's', n: '0'}, {Vpk: '100', f: '60'});
+  // Roff/Ron pequeno em metade dos casos: a compensação e o limite de detecção do arco não dependem de Roff >> Ron
+  for (const ev of EVENTS) for (const [Ron, Roff] of [[2, 1e6], [2, 5]]) for (const type of ['switch', 'switch_nc']) for (const opening of ['immediate', 'zero']) {
+    const sw = C('SW', type, {p: 'x', n: '0', g: 'cmd'}, {Ron: String(Ron), Roff: String(Roff), opening}), nc = type === 'switch_nc', what = `${type} ${opening} ${Roff}`;
+    const S = await run(meas(DC, [step('ST', 'cmd', 0.01, nc ? 1 : 0, nc ? 0 : 1), sw]), 0.02, ev);
+    ohm(S, Roff, 1e-3, 0.0099, what + ' aberta'); ohm(S, Ron, 0.0101, 0.0199, what + ' fechada');
+    const X = await run(meas(AC, [step('ST', 'cmd', 0.0195, nc ? 0 : 1, nc ? 1 : 0), sw]), 0.05, ev), z = 0.025;
+    ohm(X, Ron, 1e-3, 0.0194, what + ' fechada CA'); ohm(X, Ron, 0.0197, opening === 'zero' ? z - 3 * DT : 0.0197, what + ' arco'); ohm(X, Roff, opening === 'zero' ? z + 3 * DT : 0.0197, 0.05, what + ' extinta');
+  }
+  const F1 = await run(meas(C('V', 'vsine', {p: 's', n: '0'}, {Vpk: '1e4', f: '60'}), [C('F', 'fault', {a: 'x', b: '0', c: '0', n: '0'}, {faultType: 'ag', Rf: '1', Rg: '0', t_on: '0.01', t_off: '0.02'})]), 0.05);
+  for (let k = Math.round(0.03 / DT); k < Math.round(0.05 / DT); k++) assert.ok(Math.abs(F1.i[k] * 1e9 - F1.v[k]) < 1, `falta ${k}: ${F1.i[k]} A, ${F1.v[k]} V`);
+});
+
 test('tdOff conta até o início da abertura; tdOn atrasa o fechamento com opening = zero', async () => {
   const S = await run(net([step('ST', 'cmd', 0.05, 1, 0), C('SW', 'switch', pins(), {poles: '3', opening: 'zero', tdOff: '6e-3'})]), 0.09);
   PH.forEach((k, q) => assert.ok(Math.abs(extinct(S['i' + k]) - nextZero(0.056, q)) <= 4 * DT, k));

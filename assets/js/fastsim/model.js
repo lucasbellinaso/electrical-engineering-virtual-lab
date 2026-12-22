@@ -272,7 +272,8 @@ function arcPaths(out, pre, dt) {
   const half = () => (halfNet ??= block('half', 'constant', { value: '0.5' }, {}));
   // one path of resistance R (Roff when open) from a to b: the switch and, when it can clear, the SCRs, gated by `arc` (`via`: node of their anode side; `main`: id and parameters of the switch)
   const path = (k, R, Roff, a, b, closed, arc, via = a, main = {}) => {
-    const sw = { Ron: String(R), Roff: String(Roff) }, scr = { ...sw, Vf: '0', Ih: '0', initialState: 'off' };
+    // With the SCRs there are three elements in parallel: each one blocks with 3·Roff and conducts with a resistance that discounts the two blocked ones, so the path as a whole has exactly R or Roff.
+    const sw = arc ? { Ron: String(1 / (1 / R - 2 / (3 * Roff))), Roff: String(3 * Roff) } : { Ron: String(R), Roff: String(Roff) }, scr = { ...sw, Vf: '0', Ih: '0', initialState: 'off' };
     out.push({ id: main.id ?? `${pre}S${k}`, type: 'switch', params: { ...sw, ...main.params }, ports: { p: a, n: b, g: closed } });
     if (arc) out.push({ id: `${pre}P${k}`, type: 'thyristor', params: scr, ports: { a: via, k: b, g: arc } }, { id: `${pre}N${k}`, type: 'thyristor', params: scr, ports: { a: b, k: via, g: arc } });
   };
@@ -282,8 +283,9 @@ function arcPaths(out, pre, dt) {
   const late = (tag, u, N) => block(tag, 'delayn', { N: String(N), Ts: String(dt) }, { u }), abs = (tag, u) => block(tag, 'mathfn', { fn: 'abs' }, { u }), greater = (tag, a, b) => block(tag, 'compare', { op: '>' }, { a, b });
   const commanded = (k, R, Roff, a, b, on, main) => {
     const via = `${pre}v${k}`, i = block(`A${k}`, 'ammeter', {}, { p: a, n: via }, 'i'), v = block(`V${k}`, 'voltmeter', {}, { p: via, n: b }, 'v');
-    // the SCRs conduct when |v/i| is nearer to R than to the leakage resistance: |i|·√(R·Roff) > |v|, whatever the voltage level
-    const conducts = greater(`conducts${k}`, block(`drop${k}`, 'gain', { K: String(Math.sqrt(R * Roff)) }, { u: abs(`iabs${k}`, i) }), abs(`vabs${k}`, v)), was = `${pre}was_arc${k}.y`;
+    // the pair of SCRs has the conductance 1/R − 1/(3·Roff) when one conducts and 2/(3·Roff) when both block (see `path`): the limit is the geometric mean of the two, whatever the voltage level
+    const limit = 1 / Math.sqrt((1 / R - 1 / (3 * Roff)) * (2 / (3 * Roff)));
+    const conducts = greater(`conducts${k}`, block(`drop${k}`, 'gain', { K: String(limit) }, { u: abs(`iabs${k}`, i) }), abs(`vabs${k}`, v)), was = `${pre}was_arc${k}.y`;
     const closed = minus(`closed${k}`, on, was), open = greater(`open${k}`, half(), closed);
     late(`was_arc${k}`, block(`arcing${k}`, 'logic', { op: 'and', n: 2 }, { u1: conducts, u2: open }), 1);
     path(k, R, Roff, a, b, closed, minus(`arc${k}`, late(`was${k}`, on, 2), on), via, main);
