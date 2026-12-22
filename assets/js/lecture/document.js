@@ -1,5 +1,6 @@
 import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
+import { isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
 export const LECTURE_VERSION = 1;
@@ -8,17 +9,17 @@ export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height',
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const LOCALE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const INLINE = ['a', 'br', 'code', 'em', 'strong', 'sub', 'sup'];
-const BLOCKS = ['aside', 'blockquote', 'figure', 'h3', 'img', 'ol', 'p', 'pre', 'table', 'ul'];
+const BLOCKS = ['aside', 'blockquote', 'div', 'figure', 'h3', 'img', 'ol', 'p', 'pre', 'table', 'ul'];
 const CHILDREN = {
   a: INLINE, aside: ['p', 'ol', 'ul'], blockquote: ['p', 'ol', 'ul'], br: [],
-  caption: INLINE, code: [], em: INLINE, figcaption: INLINE, figure: ['img', 'figcaption'],
+  caption: INLINE, code: [], div: INLINE, em: INLINE, figcaption: INLINE, figure: ['img', 'figcaption'],
   h3: INLINE, img: [], li: [...INLINE, 'p', 'ol', 'ul'], ol: ['li'], p: INLINE,
   pre: ['code'], strong: INLINE, sub: INLINE, sup: INLINE,
   table: ['caption', 'thead', 'tbody'], tbody: ['tr'], td: INLINE, th: INLINE,
   thead: ['tr'], tr: ['th', 'td'], ul: ['li'],
 };
 const ATTRIBUTES = {
-  a: ['href'], aside: ['data-role'], code: ['data-math'], img: ['alt', 'src'], th: ['scope'],
+  a: ['href'], aside: ['data-role'], code: ['data-math'], div: ['aria-label', ...LECTURE_SHAPE_ATTRIBUTES], img: ['alt', 'src'], th: ['scope'],
 };
 const NO_TEXT = new Set(['br', 'figure', 'img', 'ol', 'pre', 'table', 'tbody', 'thead', 'tr', 'ul']);
 const VOID = new Set(['br', 'img']);
@@ -56,11 +57,11 @@ function addId(ids, id, path) {
 
 function imageSource(src) {
   if (typeof src !== 'string') return false;
-  const embedded = /^data:image\/(?:png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(src);
+  const embedded = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml);base64,([A-Za-z0-9+/]+={0,2})$/.exec(src);
   if (embedded) {
     return embedded[1].length % 4 === 0;
   }
-  if (!/\.(?:apng|gif|jpe?g|png|webp)$/i.test(src) || /[#%?]/.test(src)) return false;
+  if (!/\.(?:apng|gif|jpe?g|png|svg|webp)$/i.test(src) || /[#%?]/.test(src)) return false;
   try { validateFilePath(src); return true; } catch { return false; }
 }
 
@@ -79,7 +80,11 @@ function validateAttributes(tag, attrs, path, references) {
     if (fragment) references.push({ id: href.slice(1), path });
   }
   if (tag === 'img') requireValue(Object.hasOwn(attrs, 'alt') && Object.hasOwn(attrs, 'src') && imageSource(attrs.src),
-    'invalid-image', path, 'Informe alt e um caminho relativo ou dado de imagem raster aceito.');
+    'invalid-image', path, 'Informe alt e um caminho relativo ou dado de imagem aceito.');
+  if (tag === 'div') {
+    const problem = lectureShapeProblem(attrs);
+    if (problem) throw new LectureFormatError('invalid-shape', `${path}.${problem.name}`, problem.message);
+  }
   if (tag === 'aside') requireValue(Object.hasOwn(attrs, 'data-role') && attrs['data-role'] === 'speaker-note', 'invalid-note', path,
     'O bloco aside precisa de data-role="speaker-note".');
   if (tag === 'th' && Object.hasOwn(attrs, 'scope')) requireValue(['row', 'col'].includes(attrs.scope),
@@ -149,6 +154,8 @@ export function validateLecture(document) {
       shape(object, ['id', 'content'], objectPath, ['layout']);
       addId(ids, object.id, `${objectPath}.id`);
       validateNode(object.content, BLOCKS, objectPath, references);
+      requireValue(!isLectureShape(object.content) || Object.hasOwn(object, 'layout'), 'invalid-layout', objectPath,
+        'Uma forma precisa dos cinco atributos de layout.');
       if (Object.hasOwn(object, 'layout')) validateLayout(object.layout, `${objectPath}.layout`);
     }
   }

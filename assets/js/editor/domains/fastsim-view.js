@@ -617,17 +617,34 @@ function displayLines(doc, g, component, value, x, y, width, height, measureWidt
   }
 }
 
+/** One drawing of a submodel's symbol (evlm/symbol-drawings.js), stretched with the instance; a text keeps its size and stays upright, about its centre. */
+function symbolDrawing(component, d, sx, sy, doc) {
+  const x = d.position.x * sx, y = d.position.y * sy, g = mk(doc, 'g', {'data-symbol-drawing': d.id});
+  if (d.type === 'note') {
+    const out = renderCanvasNote(mk(doc, 'g'), {...d, mirror: false}, doc), cx = out.bbox.x + out.bbox.w / 2, cy = out.bbox.y + out.bbox.h / 2;
+    out.node.setAttribute('transform', `translate(${-cx} ${-cy})`);
+    g.setAttribute('transform', `${uprightTransform(component, x + cx, y + cy)}`);
+    g.appendChild(out.node);
+    return g;
+  }
+  const points = JSON.stringify(JSON.parse(d.params.points).map((p) => ({x: p.x * sx, y: p.y * sy})));
+  const scaled = {...d, params: {...d.params, points, x: d.params.x * sx, y: d.params.y * sy, width: d.params.width * sx, height: d.params.height * sy}};
+  g.setAttribute('transform', `translate(${x} ${y}) rotate(${d.rotation}) scale(${d.mirror ? -1 : 1} 1)`);
+  g.appendChild(renderCanvasDrawing(mk(doc, 'g'), scaled, doc, {ink: 'currentColor', line: 1.5}).node);
+  return g;
+}
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
 function subSymbol(component, baseSpec, doc) {
   const spec = sizedSubSpec(baseSpec, component.params);
   const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
   g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: BLOCK_RX, fill: 'none', 'class': 'fs-submodel'}));
   const txt = (str, x, y, size, anchor = 'middle', weight = 600) => addLabel(doc, g, {text: str, tex: rm(str), size, transform: uprightTransform(component, x, y), anchor, weight});
+  for (const d of spec.drawings) g.appendChild(symbolDrawing(component, d, W / spec.base.W, H / spec.base.H, doc));
   const custom = String(component.display?.text ?? '').trim();
   if (custom) {
     const area = subDisplayArea(spec);
     displayLines(doc, g, component, custom, area.x, area.y, area.width, area.height, subDisplayMaxWidth(baseSpec));
-  } else txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, H / 2, 12);
+  } else if (spec.title) txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, spec.drawings.length ? 16 : H / 2, 12);
   for (const q of spec.ports) {
     const {x, y} = q.offset, inward = q.side === 'l' ? [1, 0] : q.side === 'r' ? [-1, 0] : q.side === 't' ? [0, 1] : [0, -1];
     g.appendChild(mk(doc, 'path', {d: `M${x} ${y}L${x + inward[0] * 8} ${y + inward[1] * 8}`, fill: 'none'}));

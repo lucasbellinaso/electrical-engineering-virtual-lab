@@ -62,6 +62,10 @@ const MESSAGES = {
     inheritNoSource: '{name} herda o período, mas nenhuma origem discreta alimenta suas entradas: dê um Ts numérico.',
     variantsParam: 'variants {param} precisa de um parâmetro com choices.', variantMissing: 'Falta case {value} em variants {param}.',
     variantUnknown: '{value} não é opção de {param}: as opções são {choices}.', requirementFailed: 'Requisito não atendido: {message}',
+    instanceChoiceIgnored: 'O valor de {name} muda a montagem de {type} e precisa ser conhecido antes de simular; aqui ele depende do script init, e a instância usa o valor padrão ({value}).',
+    tooManyVersions: 'As instâncias de {type} pedem mais de {max} montagens diferentes. Reduza as combinações dos parâmetros que mudam o circuito.',
+    nestedVariants: 'variants dentro de um case ainda não é lido: o que está nele fica fora da simulação. Use dois blocos variants lado a lado.',
+    symbolIgnored: 'Isto não pode ser desenhado no símbolo do bloco: {names}. Confira os pontos, as cores, os tamanhos (20 a 1000) e o limite de 200 desenhos.',
     unused: '{name} é declarado e nunca usado.', singleTerminal: 'A rede {net} liga um só terminal ({pin}).',
     similarNames: '{a} e {b} são quase iguais: confira se é o mesmo nome.',
     literalInCode: 'O número {value} no código é o valor de {param}: passe {param} como parâmetro do bloco.',
@@ -124,6 +128,10 @@ const MESSAGES = {
     inheritNoSource: '{name} inherits its period, but no discrete source feeds its inputs: give it a numeric Ts.',
     variantsParam: 'variants {param} needs a parameter with choices.', variantMissing: 'case {value} is missing in variants {param}.',
     variantUnknown: '{value} is not an option of {param}: the options are {choices}.', requirementFailed: 'Requirement not met: {message}',
+    instanceChoiceIgnored: 'The value of {name} changes how {type} is built and must be known before simulating; here it depends on the init script, so the instance uses the default value ({value}).',
+    tooManyVersions: 'The instances of {type} need more than {max} different versions. Reduce the combinations of the parameters that change the circuit.',
+    nestedVariants: 'variants inside a case is not read yet: what is in it is left out of the simulation. Use two variants blocks side by side.',
+    symbolIgnored: 'This cannot be drawn in the block symbol: {names}. Check the points, the colors, the sizes (20 to 1000) and the limit of 200 drawings.',
     unused: '{name} is declared and never used.', singleTerminal: 'The net {net} connects a single terminal ({pin}).',
     similarNames: '{a} and {b} are almost the same: check whether they are the same name.',
     literalInCode: 'The number {value} in the code is the value of {param}: pass {param} as a block parameter.',
@@ -186,6 +194,10 @@ const MESSAGES = {
     inheritNoSource: '{name} hereda el período, pero ningún origen discreto alimenta sus entradas: dele un Ts numérico.',
     variantsParam: 'variants {param} necesita un parámetro con choices.', variantMissing: 'Falta case {value} en variants {param}.',
     variantUnknown: '{value} no es una opción de {param}: las opciones son {choices}.', requirementFailed: 'Requisito no cumplido: {message}',
+    instanceChoiceIgnored: 'El valor de {name} cambia el montaje de {type} y debe conocerse antes de simular; aquí depende del script init, y la instancia usa el valor predeterminado ({value}).',
+    tooManyVersions: 'Las instancias de {type} piden más de {max} montajes diferentes. Reduzca las combinaciones de los parámetros que cambian el circuito.',
+    nestedVariants: 'variants dentro de un case todavía no se lee: lo que contiene queda fuera de la simulación. Use dos bloques variants uno al lado del otro.',
+    symbolIgnored: 'Esto no se puede dibujar en el símbolo del bloque: {names}. Revise los puntos, los colores, los tamaños (20 a 1000) y el límite de 200 dibujos.',
     unused: '{name} se declara y nunca se usa.', singleTerminal: 'La red {net} conecta un solo terminal ({pin}).',
     similarNames: '{a} y {b} son casi iguales: verifique si es el mismo nombre.',
     literalInCode: 'El número {value} en el código es el valor de {param}: pase {param} como parámetro del bloque.',
@@ -216,8 +228,10 @@ const CODE = {
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118', badConductorRef: 'E118',
   systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
-  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
+  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', tooManyVersions: 'E117', nestedVariants: 'W210', symbolIgnored: 'W211',
 };
+/** Code (E101, W201, ...) of a kind of diagnostic. */
+export const codeOf = (kind) => CODE[kind];
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
   const M = MESSAGES[lang] ?? MESSAGES.en;
@@ -230,6 +244,14 @@ export function validateMessage(kind, params = {}, lang = 'pt-BR') {
 
 /* ----------------------------- helpers ----------------------------- */
 const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
+/** Every name an expression reads (functions included: they never collide with a parameter that is read). */
+export function namesOf(node, out = new Set()) {
+  if (!node || typeof node !== 'object') return out;
+  if (Array.isArray(node)) { node.forEach((n) => namesOf(n, out)); return out; }
+  if (node.type === 'name') out.add(node.name);
+  for (const k of ['args', 'kwargs', 'left', 'right', 'value', 'rows', 'start', 'step', 'stop', 'object', 'entries']) if (node[k] && typeof node[k] === 'object') namesOf(node[k], out);
+  return out;
+}
 const domainOf = (kind) => (PHYSICAL.has(kind) ? kind : 's');
 /** Word of an option written bare (`frame=synchronous`) or in quotes (`representation='012'`). */
 /** Where an endpoint is, for messages: the port name, or component.pin. */
@@ -958,7 +980,7 @@ class ModelCheck {
         pin(k, isBus ? '?' : role === 'out' ? 'out' : PHYSICAL.has(role) ? role : 'in', PHYSICAL.has(role) && !isBus ? physicalAttrs(p.value, () => undefined) : {});
         continue;
       }
-      if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); if (specs.has(k.name)) this.checkInstanceValue(k, specs, env, name); continue; }
+      if (params.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) { once(() => this.checkExpr(k.value)); if (specs.has(k.name)) { this.checkInstanceValue(k, specs, env, name); once(() => this.checkInstanceUse(k, sub, specs, env, name)); } continue; }
       once(() => { const names = [...ports.keys(), ...params]; this.add('unknownArg', k, { arg: k.name, type: call.callee, did: closest(k.name, names) ?? undefined, available: names.join(', ') || '-' }); });
     }
     if (!disabled) {
@@ -1000,6 +1022,18 @@ class ModelCheck {
       const opts = choices.rows.flat().map((x) => (x.type === 'string' ? x.value : plain(x)));
       if (!opts.includes(value)) { this.reportedValues.add(key); this.add('badChoice', k.value, { value, arg: key, choices: opts.join(', '), did: closest(value, opts) ?? undefined }); }
     }
+  }
+  /**
+   * W209: the value of a parameter that chooses a `case` of `variants` or is structural is needed before the run, to build this instance's own
+   * version of the submodel (expand.js, elaborateInstances). One that only the `init` script knows cannot be used: the instance is built with
+   * the default.
+   */
+  checkInstanceUse(k, sub, specs, env, instance) {
+    const parent = this.env(), dflt = specs.get(k.name).args[0];
+    if (!dflt || isDescriptorCall(dflt)) return;
+    if (tryEval(k.value, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n))) !== undefined) return;
+    const structural = specs.get(k.name).kwargs.some((x) => x.name === 'structural' && plain(x.value) === 'true');
+    if (structural || sub.items.some((i) => i.type === 'variants' && i.param === k.name)) this.add('instanceChoiceIgnored', k, { name: `${instance}.${k.name}`, type: sub.sourceName ?? sub.name, value: formatExpr(dflt) });
   }
   /** A field of a bus written in this netlist must be one of its arguments (a bus port's fields come from outside and are not checked). */
   checkBusMember(head, member, node, once = (fn) => fn()) {
@@ -1209,6 +1243,7 @@ class ModelCheck {
   /* ---------- variants ---------- */
   checkVariants() {
     for (const v of this.variants) {
+      for (const c of v.cases) for (const it of c.items) if (it.type === 'variants') this.add('nestedVariants', it, {});
       this.refs.add(v.param);
       const p = this.params.get(v.param), choices = p?.value.kwargs.find((k) => k.name === 'choices')?.value;
       if (!p || choices?.type !== 'list') { this.add('variantsParam', v, { param: v.param }); continue; }

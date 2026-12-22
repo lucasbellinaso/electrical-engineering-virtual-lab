@@ -74,8 +74,7 @@ pessoais e do professor no navegador.
 O [motor de apresentação do L3](EEVL-LECTURE-L3.md) vai incorporado ao HTML salvo e atende aos
 critérios da seção 6.4 com sessões simuladas, em Chrome.
 
-A [primeira parte do L4](EEVL-LECTURE-L4.md) traz texto formatado, equações e links. Formas, setas
-e SVG ficam para a segunda parte.
+O [L4](EEVL-LECTURE-L4.md) traz texto formatado, equações, links, formas, setas e imagens SVG.
 
 ## 4. Inventário da infraestrutura existente do EEVL
 

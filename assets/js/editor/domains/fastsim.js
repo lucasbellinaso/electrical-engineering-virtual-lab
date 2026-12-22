@@ -545,8 +545,8 @@ const on = (v) => v === true || v === 'true';
 function cplAc3Layout(p) {
   const wye = p.conn === 'Y', ins = cplAc3Inputs(p), H = Math.max(wye ? 180 : 140, 60 + 30 * ins.length);
   // `view` = 'uni' (Etapa C3, port-profile.js): the three terminals become the grouped port `S` (b.e#ABC) at the middle one; the signal inputs stay.
-  const terminals = p.view === 'uni' ? [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 80, y: 70}}] : ['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k));
-  return {W: 80, H, ports: [...terminals, ...(wye ? [port('e', 'n', 80, 150)] : []), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
+  const terminals = p.view === 'uni' ? [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 80, y: 70}}, ...(wye ? [port('e', 'Sn', 80, 150)] : [])] : ['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k));
+  return {W: 80, H, ports: [...terminals, ...(wye && p.view !== 'uni' ? [port('e', 'n', 80, 150)] : []), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
 }
 // ZIP load model (fastsim/zip.js, Etapa Z1): P = P0·(zp·v² + ip·v + pp), Q = Q0·(zq·v² + iq·v + pq), v = V/V0 (V0 = peak phase voltage); the rest of zp + ip (zq + iq) is constant power.
 const ZIP_PARAMS = {
@@ -560,11 +560,11 @@ const CPL_AC3_PARAMS = {
   pqmode: {type: 'enum', options: ['pq', 'pf', 'ponly', 'qonly'], default: 'pq', since: true},
   pdir: {type: 'enum', options: ['load', 'gen'], default: 'load', since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
   qdir: {type: 'enum', options: ['ind', 'cap'], default: 'ind', since: true, when: {pqmode: ['pq', 'pf', 'qonly']}},
-  extP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'pf', 'ponly'], conn: ['delta']}},
+  extP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'pf', 'ponly'], conn: ['delta'], perphase: [false]}},
   P: {...num('3000', 'W'), since: true, when: {pqmode: ['pq', 'pf', 'ponly'], extP: [false]}},
-  extQ: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'qonly'], conn: ['delta']}},
+  extQ: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'qonly'], conn: ['delta'], perphase: [false]}},
   Q: {...num('1000', 'var'), since: true, when: {pqmode: ['pq', 'qonly'], extQ: [false]}},
-  extFP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pf'], conn: ['delta']}},
+  extFP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pf'], conn: ['delta'], perphase: [false]}},
   FP: {...num('0.9'), since: true, when: {pqmode: ['pf'], extFP: [false]}},
   Imax: {...num('10', 'A'), since: true},
   Slim: {...num('', 'VA'), since: true},
@@ -574,10 +574,10 @@ const CPL_AC3_PARAMS = {
   f: {...num('60', 'Hz'), since: true},
   ...ZIP_PARAMS,
   // Etapa Z2 (R4): `conn = 'Y'` = three single-phase loads between each phase and the neutral pin `n` (expandCplAc); `perphase` gives each phase its own P and Q (unbalanced loads).
-  // In Y there are no external P/Q/FP controls (a delta load, as before, keeps them).
+  // In delta, `perphase` = three single-phase loads ab, bc and ca (Pa/Qa is the one between a and b). Neither has external P/Q/FP controls (a delta load without `perphase` keeps them).
   conn: {type: 'enum', options: ['delta', 'Y'], default: 'delta', since: true},
-  perphase: {type: 'boolean', default: false, since: true, when: {conn: ['Y']}},   // the per-phase fields follow the effective pqmode: P in pq, pf, ponly; Q in pq, qonly
-  ...Object.fromEntries(['a', 'b', 'c'].flatMap((k) => [['P' + k, {...num('1000', 'W'), since: true, when: {conn: ['Y'], perphase: [true], pqmode: ['pq', 'pf', 'ponly']}}], ['Q' + k, {...num('300', 'var'), since: true, when: {conn: ['Y'], perphase: [true], pqmode: ['pq', 'qonly']}}]])),
+  perphase: {type: 'boolean', default: false, since: true},   // the per-phase fields follow the effective pqmode: P in pq, pf, ponly; Q in pq, qonly
+  ...Object.fromEntries(['a', 'b', 'c'].flatMap((k) => [['P' + k, {...num('1000', 'W'), since: true, when: {perphase: [true], pqmode: ['pq', 'pf', 'ponly']}}], ['Q' + k, {...num('300', 'var'), since: true, when: {perphase: [true], pqmode: ['pq', 'qonly']}}]])),
 };
 {
   const first = cplAc3Layout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));

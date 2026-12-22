@@ -86,3 +86,25 @@ test('campos por fase seguem a forma efetiva: P em pq/pf/ponly, Q em pq/qonly; Q
   S = (await sim(circuit({ conn: 'Y', perphase: true, pqmode: 'pf', FP: 0.8, P: 1, Q: 1, Imax: 30, Vmin: 10, ...w }))).signals;
   for (const k of PH) { const m = phasePQ(S, k); near(m.P, w['P' + k], TOL * 3000, `pf P${k}`); near(m.Q, 0.75 * w['P' + k], TOL * 2250 + 5, `pf Q${k} = P·tan φ`); }
 });
+
+test('Y no perfil unifilar: S + neutro Sn, resposta idêntica à do convencional (uma fase desequilibrada)', async () => {
+  const { componentPorts } = await import('../assets/js/editor/document.js');
+  const { createFastSimRegistry } = await import('../assets/js/fastsim/submodel.js');
+  const { diagramOf } = await import('./helpers/diagram-builder.mjs');
+  const reg = createFastSimRegistry(), cp = Object.fromEntries(Object.entries({ conn: 'Y', perphase: true, pqmode: 'pq', Imax: 30, Vmin: 10, Pa: 3000, Pb: 1500, Pc: 500, Qa: 0, Qb: 900, Qc: 400, P: 1, Q: 1, Slim: 0 }).map(([k, v]) => [k, typeof v === 'number' ? String(v) : v]));
+  assert.deepEqual(componentPorts(reg, { type: 'cpl_ac3', params: { conn: 'Y', view: 'uni' } }).map((p) => p.id).sort(), ['S', 'Sn', 'theta']);
+  assert.deepEqual(componentPorts(reg, { type: 'cpl_ac3', params: { view: 'uni' } }).map((p) => p.id).sort(), ['S', 'theta'], 'em triângulo não há neutro');
+  const base = (uni) => [
+    C('VS', 'vsine3', { a: 'sa', b: 'sb', c: 'sc', n: '0' }, { Vll: '380', f: '60', phase: '90' }),
+    ...PH.flatMap((k) => [C('R' + k, 'resistor', { p: 's' + k, n: 'm' + k }, { R: '0.05' }), C('AM' + k, 'ammeter', { p: 'm' + k, n: 't' + k, i: 'i' + k }, { output: true })]),
+    C('TH', 'ramp', { y: 'th' }, { slope: String(WT), t0: '0' }),
+    ...(uni ? [C('JM', 'mux', { u1: 'ta', u2: 'tb', u3: 'tc', y: 'BT' }, { n: 3, as: 'bundle', conductors: 'ABC' }), C('CP', 'cpl_ac3', { S: 'BT', Sn: '0', theta: 'th' }, { ...cp, view: 'uni' })]
+      : [C('CP', 'cpl_ac3', { a: 'ta', b: 'tb', c: 'tc', n: '0', theta: 'th' }, cp)]),
+    ...PH.map((k) => C('PR' + k, 'probe', { u: 'i' + k }, { name: 'i' + k })),
+  ];
+  const go = (d) => runModel({ format: 'eevl-fastsim-model', version: 1, diagram: d, simulation: { tStop: 0.08, dt: DT, decimation: 1 } }, {}, { loader });
+  const a = await go(diagramOf(reg, base(false))), b = await go(diagramOf(reg, base(true)));
+  const F = Math.max(...a.signals.ia.map(Math.abs));
+  assert.ok(F > 1, `F=${F}`);
+  for (const k of PH) for (let i = 0; i < a.signals['i' + k].length; i++) assert.ok(Math.abs(a.signals['i' + k][i] - b.signals['i' + k][i]) <= 1e-12 * F + 1e-9 * Math.abs(a.signals['i' + k][i]), `i${k}[${i}]`);
+});

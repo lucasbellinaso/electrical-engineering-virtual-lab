@@ -306,10 +306,12 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
     if (D.length) { L.push(`${I(1)}drawings`); L.push(...D.map((x) => I(2) + x)); L.push(`${I(1)}end`); }
   }
   const ext = model.external;
-  if (isObj(ext) && ((ext.ports ?? []).length || ext.symbol?.label)) {
+  if (isObj(ext) && ((ext.ports ?? []).length || ['label', 'width', 'height', 'drawings'].some((k) => ext.symbol?.[k]))) {
     L.push(`${I(1)}external`);
-    if (ext.symbol?.label) L.push(`${I(2)}symbol = box(label=${quote(ext.symbol.label)})`);
+    const box = [...['width', 'height'].filter((k) => ext.symbol?.[k]).map((k) => `${k}=${num(ext.symbol[k])}`), ...(ext.symbol?.label ? [`label=${quote(ext.symbol.label)}`] : [])];
+    if (box.length) L.push(`${I(2)}symbol = box(${box.join(', ')})`);
     for (const p of ext.ports ?? []) if (SIDE_WORD[p.side]) L.push(`${I(2)}${identOf(p.id)} = pin(side=${SIDE_WORD[p.side]}${Number.isInteger(p.order) ? `, order=${p.order + 1}` : ''})`);
+    for (const c of ext.symbol?.drawings ?? []) L.push(I(2) + drawingLine(c, identOf(c.id)));
     L.push(`${I(1)}end`);
   }
   for (const w of ['init', 'functions', 'post']) { const t = String(model.scripts?.[w] ?? ''); if (t.trim()) fences.push({ lang: 'evls', target: w, text: t }); }

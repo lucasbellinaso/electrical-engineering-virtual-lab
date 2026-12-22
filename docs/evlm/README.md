@@ -171,6 +171,9 @@ netlist de novo; os outros parâmetros só mudam valores e não reconstroem o mo
   grupo ganha um título; `when` é avaliado com os valores da janela enquanto se edita (uma condição que não dá para avaliar, como uma
   expressão de outro parâmetro, mostra o campo); `min` e `max` são conferidos na hora quando o campo tem um número. Um texto fica entre aspas no modelo (`method='dsogi'`) e chega ao `init` e ao submodelo como texto; `inherit` e
   `continuous` chegam como a própria palavra.
+- **Cada instância monta o submodelo com os valores dela:** `X1 = inversor(..., topologia='npc')` e `X2 = banco(..., N=3)` escolhem o `case` de `variants` e a
+  contagem do `for` só daquela instância, e uma constante calculada de um parâmetro (`Rd = const(V^2/P)`) é refeita. O valor que muda a montagem precisa ser conhecido antes de
+  simular: um número, um texto ou uma conta com parâmetros. Se depender de uma variável do `init`, a instância usa o padrão e o validador avisa (W209).
 - `const` só existe em `constants`; `param` só em `parameters`. O leitor recusa a linha no lugar errado
   com uma mensagem clara (ex.: "`const` não pode ficar em `parameters`: mova para `constants`").
 - Cada instância roda o `init` num workspace próprio, com os parâmetros dela.
@@ -482,6 +485,12 @@ external
 end
 ```
 Sem `external`, o símbolo é gerado das portas: entradas à esquerda, saídas à direita.
+
+- **Tamanho:** `width` e `height` em px do diagrama (20 a 1000), arredondados para cima em 20 px e nunca menores que as portas pedem. A porta de ordem *k* fica a 20·*k* px do canto.
+- **Desenhos:** `line`, `pen`, `highlight`, `arrow`, `circle`, `image` (só raster, em `data:`) e `note` (texto e LaTeX), com os argumentos da seção `drawings`, até 200. A origem é o canto
+  superior esquerdo do bloco. Sem `color` ou `strokeWidth`, o desenho usa a tinta e o traço do símbolo, no tema claro e no escuro; uma cor `#rrggbb` vale nos dois.
+- **Título:** um símbolo com desenhos só mostra título se `label` for escrito, e no alto. Ao girar, os textos ficam de pé; ao alargar a instância, o desenho acompanha.
+- O que não dá para desenhar é listado no aviso W211 e fica fora. O símbolo nunca muda a simulação, e vai junto quando o componente é copiado para uma biblioteca.
 
 ### Código C e binários
 ````

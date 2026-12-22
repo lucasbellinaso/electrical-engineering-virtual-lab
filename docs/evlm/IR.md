@@ -10,6 +10,10 @@ o modelo é validado com esses valores, então `{N: 3.5}`, `{N: 20}` acima de `m
   models: { <nome>: modelo, ... } }      % o principal e cada submodelo
 ```
 
+`instances`, só quando alguma instância muda a montagem do submodelo dela: `{versions: {'conv#1': {of: 'conv', values: {tipo: 'b'}, model}}, use: {<modelo ou versão>: {X1: 'conv#1'}}}`.
+`models` guarda uma definição por submodelo, com os valores padrão, que é o que o texto diz e o editor desenha. Instâncias com os mesmos valores usam a mesma versão, até 64 por submodelo.
+`derived: true` numa constante diz que ela lê um parâmetro, direta ou indiretamente.
+
 Cada modelo:
 
 | Campo | Conteúdo |

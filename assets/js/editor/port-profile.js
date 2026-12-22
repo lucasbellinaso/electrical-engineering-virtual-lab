@@ -26,7 +26,7 @@ const PROFILES = {
   induction_motor: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
   pmsm: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
   wfsm: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
-  cpl_ac3: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},   // carga/gerador de potência constante a três fios: terminais a, b, c, sem neutro
+  cpl_ac3: {uni: (p) => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: p?.conn === 'Y' ? neutralOf('Sn', 'n') : null}]},   // carga/gerador de potência constante: a, b, c; em estrela (conn = Y, Etapa Z2) também o neutro `n`, pino escalar `Sn` no perfil uni
 };
 
 // Banco trifásico R/L/C em derivação ou série (Etapa C4): `a b c` (+ `n` na ligação Yg) em derivação; `a b c` e `a2 b2 c2` em série. No perfil `uni`: porta `P` (e `Q` em série) e o neutro `N` (Yg).

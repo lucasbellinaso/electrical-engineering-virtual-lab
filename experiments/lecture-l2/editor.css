@@ -75,6 +75,13 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .grip[data-move] { top: -31px; right: 0; cursor: move; }
 .grip[data-resize] { right: -16px; bottom: -16px; cursor: nwse-resize; }
 
+.grip:is([data-start], [data-end]) { min-width: 18px; min-height: 18px; width: 18px; height: 18px; padding: 0; border-radius: 50%; border-width: 2px; translate: -50% -50%; cursor: crosshair; pointer-events: auto; }
+.stage-object[data-free] > .grip { pointer-events: auto; }
+.stage-object[data-free] svg > * { pointer-events: visiblePainted; cursor: pointer; }
+.stage-object[data-free] svg > [data-hit] { pointer-events: stroke; }
+.stage-object[data-free][data-selected]:has(> [data-start]) { border-color: transparent; }
+.thumb-block[data-tag="div"] { height: .45rem; width: 25%; background: none; border: 1px solid var(--lecture-accent); }
+
 .inspector label { display: grid; margin-bottom: .65rem; gap: .25rem; font-size: .83rem; font-weight: 600; color: #385067; }
 .inspector :is(input, textarea) { width: 100%; min-width: 0; min-height: 2.35rem; padding: .42rem .48rem; }
 .inspector textarea { resize: vertical; min-height: 3.3rem; font-weight: 400; }

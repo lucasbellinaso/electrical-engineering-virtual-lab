@@ -6,6 +6,8 @@
  *   parseLink(text)                        -> {url, sha256, name}; lança LinkError 'linkBad' ou 'linkOrigin'
  *   await fetchLinkedText(text, {max, ...}) -> {text, name, url, sha256}; lança LinkError com o motivo
  *   linkSource(url)                        -> 'dono/repositório', para mostrar de quem é
+ *   linkRevision(url)                      -> {fixed, ref}: se o endereço aponta um commit (não muda) ou um ramo ou tag (pode mudar)
+ *   shareLink(page, url, {sha256, param})  -> o endereço da página que abre o arquivo, com o link codificado
  *   pageLink(page, param)                  -> o link pedido no endereço da página, ou null; lança 'linkUncoded' se o resumo ficou fora dele
  * @module remote-file
  */
@@ -76,6 +78,20 @@ export function linkSource(url) {
   if (u.hostname === 'gist.githubusercontent.com') return p[0] ?? u.hostname;
   if (u.hostname === 'cdn.jsdelivr.net' && p[0] === 'gh') return `${p[1]}/${(p[2] ?? '').split('@')[0]}`;
   return u.hostname;
+}
+
+/** Um commit (40 dígitos hexadecimais) não muda; um ramo, uma tag, uma versão do jsDelivr ou um Gist sem revisão podem mudar. `ref`: o nome, ou ''. */
+export function linkRevision(url) {
+  const u = new URL(url), p = u.pathname.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+  const ref = u.hostname === 'raw.githubusercontent.com' ? (p[2] === 'refs' ? p[4] : p[2]) : u.hostname === 'cdn.jsdelivr.net' ? /@(.+)$/.exec(p[2] ?? '')?.[1] : p[3];
+  return { fixed: /^[0-9a-f]{40}$/i.test(ref ?? ''), ref: ref ?? '' };
+}
+/** O endereço de `page` (sem a consulta e o # dela) que abre o arquivo; com `sha256`, só abre se o conteúdo for aquele. */
+export function shareLink(page, url, { sha256 = '', param = 'model' } = {}) {
+  const u = new URL('./', page);
+  u.search = ''; u.hash = '';
+  u.searchParams.set(param, sha256 ? `${url}#sha256=${sha256}` : url);
+  return u.href;
 }
 
 /**

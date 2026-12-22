@@ -630,7 +630,7 @@ const encodeTag = (s) => String(s).replace(/[^A-Za-z0-9]/g, (ch) => { const n = 
  * @param {object} model @param {Record<string, object>} [library] submodelos extras (padrão: model.submodels)
  */
 export function flattenModel(model, library) {
-  const rootLib = { ...(model.submodels ?? {}), ...(library ?? {}) };
+  const rootLib = { ...(model.submodels ?? {}), ...(library ?? {}) }, build = model.elaboration ?? {};
   const flat = {
     name: model.name ?? 'model', constants: { ...(model.constants ?? {}) }, parameters: structuredCloneSafe(model.parameters ?? {}), states: { ...(model.states ?? {}) }, stateScope: {}, scopes: [],
     scripts: { init: model.scripts?.init ?? '', functions: model.scripts?.functions ?? '', post: model.scripts?.post ?? '' },
@@ -638,6 +638,7 @@ export function flattenModel(model, library) {
     probes: Array.isArray(model.probes) ? model.probes.map((p) => ({ net: String(p?.net ?? ''), name: String(p?.name ?? ''), ...(Array.isArray(p?.vars) && p.vars.length ? { vars: p.vars.map(String) } : {}) })) : [],
     checks: Array.isArray(model.checks) ? structuredCloneSafe(model.checks) : [],   // read after the run (runner.js, evlm/checks.js); the root's only
   };
+  if (build.constants?.['']) flat.derived = { ...build.constants[''] };
   if ('motorCoupling' in flat.simulation && !('physicalCoupling' in model.simulation)) flat.simulation.physicalCoupling = flat.simulation.motorCoupling;
   delete flat.simulation.motorCoupling;
   const parent = new Map();
@@ -695,10 +696,10 @@ export function flattenModel(model, library) {
     for (const c of netlist.components) {
       const key = scope.lib[c.type] ? c.type : (subKeyOf(c.type) && scope.lib[subKeyOf(c.type)] ? subKeyOf(c.type) : null);
       if (key) {
-        const sub = scope.lib[key];
+        const version = build.use?.[chain.at(-1)?.version ?? chain.at(-1)?.key ?? '']?.[c.id], sub = build.versions?.[version] ?? scope.lib[key];   // the submodel as this instance builds it (compile-fastsim.js, elaborationOf)
         if (chain.some((x) => x.sub === sub)) throw new Error(`fastsim: submodelos em ciclo: ${[...chain.map((x) => x.key), key].join(' > ')}`);
         const cp = `${prefix}${c.id}/`, ctag = encodeTag(cp.replace(/\/$/, '')) + '__';
-        const sc = { tag: cp, parent: scopeTag, key, init: sub.scripts?.init ?? '', post: sub.scripts?.post ?? '', constants: {}, params: {} };
+        const sc = { tag: cp, parent: scopeTag, key, init: sub.scripts?.init ?? '', post: sub.scripts?.post ?? '', constants: {}, params: {}, ...(build.constants?.[key] ? { derived: build.constants[key] } : {}) };
         for (const [k, v] of Object.entries(sub.constants ?? {})) sc.constants[k] = isObj(v) && !Array.isArray(v) ? v.value : v;
         for (const [k, p] of Object.entries(sub.parameters ?? {})) {
           const dflt = isObj(p) && !Array.isArray(p) ? p.value : p, over = c.params?.[k];
@@ -717,7 +718,7 @@ export function flattenModel(model, library) {
           const pid = Object.keys(sp.ports)[0];
           if (pn !== undefined && pid !== undefined) union(netKey(prefix, pn), netKey(cp, sp.ports[pid]));
         }
-        expand({ components: subNet.components.filter((sp) => sp.type !== 'port') }, cp, cp, ctag, new Set(Object.keys(sub.states ?? {})), depth + 1, [...chain, { sub, key }], childLibs, def.map);
+        expand({ components: subNet.components.filter((sp) => sp.type !== 'port') }, cp, cp, ctag, new Set(Object.keys(sub.states ?? {})), depth + 1, [...chain, { sub, key, ...(version ? { version } : {}) }], childLibs, def.map);
         continue;
       }
       const params = { ...c.params };
