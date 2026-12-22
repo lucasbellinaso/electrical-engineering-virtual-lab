@@ -1216,6 +1216,8 @@ function toggleOwnLock() {
 /** A free copy in a tab of its own, with the reader's values and probes; the protected model stays in its tab. */
 function copyLocked() {
   if (!lock) return;
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }   // a value typed wrong would be left out of the copy
+  let said = 'lock.copied';
   const from = lock, r = projectTabs.duplicate();
   if (r && r.ok === false) { say(r.message); return; }
   setLock(null);
@@ -1224,8 +1226,9 @@ function copyLocked() {
     goToDepth(0);
     const text = modelEvlmText();
     if (text !== null) { evlmDoc = createEvlmDocument(copyText(text, from, tr('lock.copyOf')), {lang}); evlmGenerated = false; showDocumentText(); }
+    else said = 'lock.copiedNoOrigin';   // the reason is in the console
   }
-  projectTabs.markDirty(); say(tr('lock.copied'));
+  projectTabs.markDirty(); say(tr(said, {origin: from.origin ?? ''}));
 }
 /** Back to the model as it was opened: values, probes and results of the reader are left. */
 function restoreLocked() {

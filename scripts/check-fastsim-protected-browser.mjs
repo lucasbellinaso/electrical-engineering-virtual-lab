@@ -104,6 +104,10 @@ try {
   assert.deepEqual(mine.vars, ['v'], 'no current: it would need a sensor in series');
   assert.equal(withMine.length, changed.length + 1, JSON.stringify({mine, changed, withMine, text: await ev(`${T}.evlmDoc.text`)})); assert.deepEqual(withMine.filter(([n]) => n === 'vx'), changed.filter(([n]) => n === 'vx'), 'the probe of the reader changes no signal');
   await flag(mine.name); assert.equal(await ev(`${T}.model.probes.length`), 1);
+  // a value typed wrong stops the copy instead of being lost in it
+  const open = await ev(`${T}.projectTabs.count`);
+  await type(cell('k'), 'abc'); await ev("(document.querySelector('#lock-copy').click(),true)");
+  assert.equal(await ev(`${T}.projectTabs.count`), open); assert.match(await status(), /Invalid model/);
   await ev("(document.querySelector('#lock-restore').click(),true)");
   assert.equal(await ev(`${cell('k')}.value`), '3'); assert.deepEqual(await run(), original);
   console.log('PASS  released values change within their limits, and Restore brings the original back');
