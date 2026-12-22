@@ -44,6 +44,8 @@ Não existe seletor global.
 
 **Auditoria e representação (L2a).** Todo tipo registrado precisa estar em `SEP_COMPAT` ou na lista explícita `SEP_NEUTRAL` (controle, sinais, mecânico, térmico, anotações e elétricos fora do catálogo); `classifyType` devolve `catalog`, `neutral` ou `unclassified` e `tests/sep-compat-audit.test.mjs` falha para tipos não classificados. `unclassified` (componente novo, de biblioteca ou personalizado) continua aceito, mas marcado em `compatibilityInfo(...).source`: nenhuma compatibilidade é presumida em silêncio. Itens e variantes podem declarar `representations` / `variantRepresentations`; fora delas `compatibility` devolve `representation-incompatible`. O catálogo atual **não declara** restrições de representação (nenhuma combinação foi presumida; a decisão depende do motor de cada análise). Ver a seção 4.3 do plano unifilar.
 
+**Guarda de inserção (L2b).** Inserir um componente (clique, busca, arraste, confirmação no celular: todos passam por `place`) sobre uma região única e incompatível lança `EditorError` com o código (`analysis-incompatible`, `representation-incompatible`...) em `assignOnInsert`: a transação é desfeita, a ferramenta continua armada e a mensagem aparece no status. Sobreposição ambígua e inserção fora de região não mudam. Teste: `tests/sep-insert-guard.test.mjs`.
+
 `SEP_COMPAT` agrupa os itens em região, barras, geração, linhas, transformadores, cargas, manobra e medição. Os itens são
 **referências** a tipos do catálogo FastSim (`ref`); um teste confere que cada `ref` existe. Itens sem componente ainda (`bus`, `line`,
 `fault`, rede equivalente, regulador, religador, relé) têm `ref: null` e aparecem desabilitados com o motivo `not-implemented`. `sepLibrary(regiãoAtiva)` mantém os
