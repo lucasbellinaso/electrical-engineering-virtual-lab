@@ -46,6 +46,8 @@ Não existe seletor global.
 
 **Guarda de inserção (L2b).** Inserir um componente (clique, busca, arraste, confirmação no celular: todos passam por `place`) sobre uma região única e incompatível lança `EditorError` com o código (`analysis-incompatible`, `representation-incompatible`...) em `assignOnInsert`: a transação é desfeita, a ferramenta continua armada e a mensagem aparece no status. Sobreposição ambígua e inserção fora de região não mudam. Teste: `tests/sep-insert-guard.test.mjs`.
 
+**Conversores (decisão de 22/12/2026, plano 6.4).** O catálogo tem o item `converters` com `scope: 'boundary'`: aparece uma única vez na categoria SEP, igual dentro e fora da região (nunca `needs-region`). Como o componente ainda não existe (`ref: null`), fica desabilitado como futuro (`not-implemented`); o seletor de tipo no inspetor e a troca com aviso de conexões incompatíveis são de implementação futura.
+
 `SEP_COMPAT` agrupa os itens em região, barras, geração, linhas, transformadores, cargas, manobra e medição. Os itens são
 **referências** a tipos do catálogo FastSim (`ref`); um teste confere que cada `ref` existe. Itens sem componente ainda (`bus`, `line`,
 `fault`, rede equivalente, regulador, religador, relé) têm `ref: null` e aparecem desabilitados com o motivo `not-implemented`. `sepLibrary(regiãoAtiva)` mantém os
