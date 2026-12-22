@@ -415,7 +415,8 @@ F1 pode ser dividida: primeiro `constants`, depois `variants` e estrutural, por 
 
 ![Ordem das PRs](images/componentes-personalizados/ordem-das-prs.svg)
 
-- **Em paralelo desde já:** F0, S1 e L1. Quase não tocam nos arquivos disputados pela SEP.
+- **F0 e F1 têm prioridade.** Nenhuma biblioteca oficial entra no catálogo antes de F1: um seletor que não muda a simulação não pode ser distribuído.
+- **Em paralelo:** S1 e o código de L1, com o catálogo ainda vazio. Quase não tocam nos arquivos disputados pela SEP.
 - **F1** mexe em `expand.js` e `compile-fastsim.js`: melhor depois da #638 e da #646, ou combinada com quem as conduz.
 - **C1 e C3** mexem em `submodel.js`: depois da pilha #635, #641, #651, #654 e #660.
 - **P1 e P2** só depois da aprovação da #643 e do merge da #647 e da #646.
@@ -427,7 +428,7 @@ F1 pode ser dividida: primeiro `constants`, depois `variants` e estrutural, por 
 | Tema | Critério |
 |---|---|
 | Equivalência numérica | Componente e circuito montado à mão com as mesmas peças e passo: mesma netlist achatada, salvo os nomes, e diferença até `1e-9` relativo |
-| Escolha por instância | Os sete casos da seção 2.2 viram testes; duas instâncias com tipos diferentes no mesmo circuito dão resultados diferentes e certos |
+| Escolha por instância | Os sete casos da seção 2.2 viram testes. Mais um caso com **duas instâncias** do mesmo modelo no mesmo circuito, uma padrão e outra com `tipo='b'`: corrente, parâmetro estrutural, constante derivada e portas de cada uma. Repetir com a ordem de declaração invertida e depois de salvar e reabrir, para detectar reuso indevido da primeira versão elaborada |
 | Símbolo neutro | Trocar símbolo ou representação não muda a netlist compilada |
 | Níveis | Cada nível declara a grandeza comparada, a janela e a tolerância. Nenhum número é escrito sem o teste que o produz |
 | Ida e volta | `.evlm` → biblioteca → `.evlib` → circuito → `.evlm` preserva símbolo, seletores, portas, textos e referências |
@@ -461,11 +462,11 @@ F1 pode ser dividida: primeiro `constants`, depois `variants` e estrutural, por 
 | **D2** | O **modo Símbolo no Canvas** respeita a Decisão 19 (sem editor próprio)? | Sim, por ser o mesmo Canvas |
 | **D3** | Corrigir as escolhas por instância antes de qualquer símbolo ou catálogo, sabendo que o resultado de arquivos afetados muda? | Sim, com F0 avisando antes |
 | **D4** | Nomes na linguagem: `single`, `icon` e `view` em `external`; `glyph`, `role`, `labels`, `extras` | Como estão; mudar agora é barato |
-| **D5** | Componente sem declaração numa Região SEP: aceito só em EMT ou aceito sempre com aviso? | Só em EMT |
+| **D5** | Componente sem declaração numa Região SEP: aceito só em EMT ou aceito sempre com aviso? | Só em EMT, com o mesmo motivo de bloqueio na paleta e na inserção (#643, seção 4.3) |
 | **D6** | Bibliotecas externas no catálogo entram por PR no repositório? | Sim, com *commit* e `sha256` fixados |
 | **D7** | Licença das bibliotecas oficiais e quem assina a revisão técnica de cada uma | Decisão do autor; sem recomendação |
 | **D8** | Primeira biblioteca de referência | CC-CC, por não depender da SEP |
 | **D9** | O nível «permanente» fica fora até existir análise de regime fora da SEP? | Sim |
 | **D10** | Referências científicas de cada componente | Só as que o autor fornecer ou conferir; este plano não cita trabalhos |
 
-Aprovado o plano, a primeira PR de código seria a **F0**, e S1 e L1 poderiam seguir em paralelo.
+Aprovado o plano, a primeira PR de código seria a **F0**, seguida de **F1**. S1 e o código de L1 poderiam andar em paralelo.
