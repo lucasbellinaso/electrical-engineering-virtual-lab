@@ -694,11 +694,17 @@ class ModelCheck {
     }
     for (const d of this.engine?.checkRegions?.(raws, this.lang) ?? []) this.add('regionIssue', nodes.get(d.region) ?? nodes.values().next().value, { text: d.text, code: d.code });
     // bases e zonas (Etapa B2): sobre a rede da primeira combinação de variantes; só regiões com anchor ou bases declarados
-    if (this.engine?.checkBases && raws.some((r) => r.base || r.conversions.length)) {
-      const comps = (this._netData?.comps ?? []).filter((c) => !c.disabled).map((c) => ({
+    // e valores em pu escritos no campo (R='0.05pu', B5): precisam de região com base, mesmo sem região declarada
+    if (this.engine?.checkBases) {
+      const live = (this._netData?.comps ?? []).filter((c) => !c.disabled);
+      const comps = live.map((c) => ({
         id: c.name, type: c.type, pins: Object.fromEntries(c.endpoints.filter((e) => e.kind === 'e' && !e.port).map((e) => [e.pin, e.net])), params: this.regionParams(c),
       }));
-      for (const d of this.engine.checkBases(raws, comps, [...REFERENCE_NETS], this.lang)) this.add(d.severity === 'error' ? 'baseIssue' : 'baseNote', nodes.get(d.region) ?? nodes.values().next().value, { text: d.text, code: d.code });
+      const puField = comps.some((c) => Object.values(c.params).some((v) => typeof v === 'string' && /(pu|%)\s*$/i.test(v)));
+      if (puField || raws.some((r) => r.base || r.conversions.length)) {
+        const stmt = new Map(live.map((c) => [c.name, c.s]));
+        for (const d of this.engine.checkBases(raws, comps, [...REFERENCE_NETS], this.lang)) this.add(d.severity === 'error' ? 'baseIssue' : 'baseNote', (d.component && stmt.get(d.component)) || nodes.get(d.region) || nodes.values().next().value, { text: d.text, code: d.code });
+      }
     }
   }
   /** Lista de textos de um argumento de região (`conversions=['R1.R=0.05pu@100e6/13800']`). */
@@ -714,9 +720,9 @@ class ModelCheck {
   regionParams(c) {
     const out = {};
     for (const k of c.s?.value?.kwargs ?? []) {
-      if (!/^(n[123]|conn[123]|windings|R|L|C)$/.test(k.name)) continue;
-      const v = this.literal(k.value, c.env ?? {});
-      if (v !== undefined) out[k.name] = v;
+      const named = /^(n[123]|conn[123]|windings|R|L|C|role|connection|input)$/.test(k.name);
+      const v = named || k.value?.type === 'string' ? this.literal(k.value, c.env ?? {}) : undefined;
+      if (v !== undefined && (named || (typeof v === 'string' && /(pu|%)\s*$/i.test(v)))) out[k.name] = v;   // um texto em pu ou % em qualquer parâmetro: o motor o recusa onde não vale (B5)
     }
     return out;
   }

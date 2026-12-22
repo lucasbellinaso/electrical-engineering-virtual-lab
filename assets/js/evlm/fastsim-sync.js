@@ -82,7 +82,7 @@ function valueText(spec, name, value, was) {
   if (typeof value === 'number') return value === Infinity ? 'inf' : value === -Infinity ? '-inf' : String(value);
   if (name === 'Ts' && String(value) === '-1') return 'inherit';
   const s = String(value);
-  if (spec?.type === 'enum' || STRING_PARAMS.has(name) || /^'.*'$/s.test(was ?? '')) return `'${s.replace(/'/g, "''")}'`;
+  if (spec?.type === 'enum' || STRING_PARAMS.has(name) || /^'.*'$/s.test(was ?? '') || /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?\s*(?:pu|%)$/i.test(s)) return `'${s.replace(/'/g, "''")}'`;
   return s;
 }
 /** The level `key` of a model: its diagram and the library of submodels its netlist is read with. */

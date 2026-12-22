@@ -5,7 +5,8 @@ import {requireElectricalReferences} from './reference.js';
  * `{components:[{id,type,params,ports:{porta:nome-da-rede}}]}`; redes chamadas '0' ou 'gnd' são a referência de qualquer domínio.
  * @module fastsim/model
  */
-import { createRegistry, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
+import { createRegistry, fromJSON, computeNets, descriptorPorts } from '../editor/document.js?v=1.1.183';
+import { resolvePuFields, puFieldsOf, regionsOf } from '../editor/region-pu-fields.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
 import { groupsOf, hasUniProfile } from '../editor/port-profile.js?v=1.1.183';
@@ -123,10 +124,16 @@ const normComp = (c) => {
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
 };
 /** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */
-export function toNetlist(model, lib) {
+export function toNetlist(model, lib, { resolvePu = false } = {}) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
-    return { components: attachNamedMeters(model.netlist.components.map(normComp).map((c) => writtenSignal(c)).map((c) => writtenThermal(c))) };
+    const comps = attachNamedMeters(model.netlist.components.map(normComp).map((c) => writtenSignal(c)).map((c) => writtenThermal(c)));
+    // text models: a value in pu or % needs the regions the compiled model carries in `drawings` (docs/SEP-BASES.md, B5)
+    if (resolvePu && puFieldsOf(comps).length) {
+      const isElectrical = (type, pin, params) => portSpecs(type, params).some((p) => p.id === pin && p.dir === 'e');
+      return { components: resolvePuFields({ components: comps }, regionsOf(model.drawings), { isElectrical }).components };
+    }
+    return { components: comps };
   }
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastSimRegistry(lib) : registry;
@@ -219,6 +226,12 @@ export function toNetlist(model, lib) {
     const used = new Set(out.flatMap((c) => Object.values(c.ports)));
     for (const [, to] of rename) if (used.has(to) && ![...rename.keys()].includes(to)) throw new Error(`fastsim: o sinal '${to}' de um medidor coincide com o nome de outra rede`);
     for (const c of out) for (const [k, v] of Object.entries(c.ports)) if (rename.has(v)) c.ports[k] = rename.get(v);
+  }
+  // values written in pu or % in the field of an R, L or C (docs/SEP-BASES.md, B5) become SI with the base of the component's zone in its SEP region
+  if (resolvePu && puFieldsOf(out).length) {
+    const regions = regionsOf(state.components);
+    const isElectrical = (type, pin, params) => { const d = reg.hasType(type) ? reg.getType(type) : null; return !!d && descriptorPorts(d, params).some((p) => p.id === pin && p.domain === 'electrical'); };
+    return { components: attachNamedMeters(resolvePuFields({ components: out }, regions, { isElectrical }).components) };
   }
   return { components: attachNamedMeters(out) };
 }
@@ -673,7 +686,7 @@ export function flattenModel(model, library) {
         const def = defOf(sub, key);
         const childLibs = sub.submodels && Object.keys(sub.submodels).length ? [sub.submodels, ...libs] : libs;
         const nkey = `${idOf(sub)}|${scopeOf(childLibs).key}`;
-        if (!netlists.has(nkey)) netlists.set(nkey, toNetlist(sub, scopeOf(childLibs).reg));
+        if (!netlists.has(nkey)) netlists.set(nkey, toNetlist(sub, scopeOf(childLibs).reg, { resolvePu: true }));
         const subNet = netlists.get(nkey);
         for (const sp of subNet.components) {
           if (sp.type !== 'port') continue;
@@ -697,7 +710,7 @@ export function flattenModel(model, library) {
     }
   }
   const rootLibs = [rootLib];
-  expand(toNetlist(model, scopeOf(rootLibs).reg), '', '', '', null, 0, [], rootLibs, null);
+  expand(toNetlist(model, scopeOf(rootLibs).reg, { resolvePu: true }), '', '', '', null, 0, [], rootLibs, null);
 
   const nets = new Map();
   for (const c of comps) {
