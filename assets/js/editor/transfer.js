@@ -30,7 +30,14 @@ function classifySide(state, id, side, moving, destinationOf) {
   const peerView = moving.has(peerId) ? destinationOf(peer) : viewOf(peer.params);
   const peerSides = PHYSICAL[peer.type]?.(peer.params) ?? [];
   const peerSide = peerSides.find((s) => ends.every((e, k) => e.portId === s.pins[k]));
-  if (peerSide && peerView === 'uni') return {kind: 'merge', peer: peerId, peerGroup: peerSide.group, wires: per.map((w) => w[0].id)};
+  if (peerSide && peerView === 'uni') {
+    // reciprocidade: o outro lado também tem UM fio por fase, e cada um é o mesmo fio que chega aqui. Sem isso (derivação, fio a mais, fase solta) a fusão é unilateral e
+    // removeria fios de que o outro lado precisa: o lado fica ambíguo e pede decisão.
+    const mine = per.map((w) => w[0].id);
+    const reciprocal = peerSide.pins.every((pin, k) => { const ws = wiresAt(state, peerId, pin); return ws.length === 1 && ws[0].id === mine[k]; });
+    if (!reciprocal) return {kind: 'ambiguous', reason: 'peer-not-reciprocal', wires: mine};
+    return {kind: 'merge', peer: peerId, peerGroup: peerSide.group, wires: mine};
+  }
   return {kind: 'boundary', peers: [...comps], wires: per.map((w) => w[0].id), ends: ends.map(endpointKey)};
 }
 
@@ -42,16 +49,18 @@ function classifySide(state, id, side, moving, destinationOf) {
  *  - blocked: motivos que impedem a operação (ex.: destino inválido, componente inexistente)
  *  `uni -> conv` não precisa de decisão: cada fio agrupado se expande em um fio por condutor, nos pinos físicos (`expand`).
  */
-export function planTransfer(state, ids, destino) {
+export function planTransfer(state, ids, destino, {keep = null} = {}) {
   const plan = {ok: true, items: [], decisions: [], warnings: [], blocked: []};
   if (destino !== 'uni' && destino !== 'conv') { plan.blocked.push('invalid-destination'); plan.ok = false; return plan; }
   const comps = ids.map((id) => state.components.find((c) => c.id === id));
   if (comps.some((c) => !c)) { plan.blocked.push('unknown-component'); plan.ok = false; return plan; }
-  const moving = new Set(ids);
+  const stay = keep instanceof Set ? keep : new Set(keep ?? []);   // componentes que o usuário decidiu manter convencionais: não convertem, então não são par de fusão de ninguém
+  const moving = new Set(ids.filter((id) => !stay.has(id)));
   const destinationOf = (c) => (hasUniProfile(c.type) ? destino : viewOf(c.params));
   for (const c of comps) {
     if (!hasUniProfile(c.type)) { plan.items.push({id: c.id, type: c.type, change: 'move', from: null, to: null, sides: []}); continue; }
     const from = viewOf(c.params);
+    if (stay.has(c.id)) { plan.items.push({id: c.id, type: c.type, change: 'move', from, to: from, sides: []}); continue; }
     if (from === destino) { plan.items.push({id: c.id, type: c.type, change: 'move', from, to: destino, sides: []}); continue; }
     const sides = PHYSICAL[c.type](c.params).map((s) => {
       if (destino === 'conv') {
