@@ -94,6 +94,14 @@ test('perfil unifilar: com Fn aterrado a falta fase–terra circula pelo retorno
   assert.ok(rms(win(opened.ia, 0.3)) < 1e-4 * e, `Fn aberto: ${rms(win(opened.ia, 0.3))}`);
 });
 
+test('parâmetros por expressão (variável e conta) valem como o número', async () => {
+  const num = {faultType: 'ag', Rf: '0.02', Rg: '0.03', t_on: '0.05', t_off: '-1'}, exp = {...num, Rf: 'Rfalta/2', t_on: '3/60'};
+  const go = (p, vars) => runModel({format: 'eevl-fastsim-model', version: 1, diagram: diagramOf(reg, model(p)), simulation: {...SIM, tStop: 0.1}, ...(vars ? {scripts: {init: 'Rfalta = 0.04;'}} : {})}, {}, {loader});
+  const a = (await go(num)).signals.ia, b = (await go(exp, true)).signals.ia;
+  assert.ok(Math.max(...a.map(Math.abs)) > 1e4);
+  for (let k = 0; k < a.length; k++) assert.ok(Math.abs(a[k] - b[k]) <= 1e-6 * 3e4, `ia[${k}]`);
+});
+
 // Eliminação no zero de corrente: a carga de 100 Ω por fase mede a sobretensão; cortar a corrente em t_off (indutância de 2 mH) dava 4,8e5 V nesta rede de 11,3 kV de pico por fase.
 const loaded = (faultType) => [C('E', 'equivalent_grid', {a: 'sa', b: 'sb', c: 'sc', n: '0'}, {}), C('F1', 'fault', {a: 'ta', b: 'tb', c: 'tc', n: '0'}, {faultType, t_on: '0.05', t_off: '0.114', Rf: '0.02', Rg: '0.02'}),
   ...['a', 'b', 'c'].flatMap((k) => [C('VM' + k, 'voltmeter', {p: 't' + k, v: 'v' + k}, {output: true}), C('AF' + k, 'ammeter', {p: 's' + k, n: 't' + k, i: 'i' + k}, {output: true}), C('RL' + k, 'resistor', {p: 't' + k, n: '0'}, {R: '100'}),

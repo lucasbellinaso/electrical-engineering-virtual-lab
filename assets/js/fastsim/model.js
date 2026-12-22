@@ -256,7 +256,7 @@ export function gridBank(c) {
  * The path is a switch closed from `t_on` on. With clearing (`t_off` > `t_on`) the switch opens at `t_off` and hands its current over to a pair of antiparallel SCRs, gated only for the two
  * steps after `t_off`: the SCR of the present current direction latches and stops conducting at the next zero of that phase current, as an arc does. Opening only the switch would chop the
  * current of the line and source inductances and create an artificial overvoltage (tens of times the rated voltage). `dt`: the simulation step (width of the gate pulse).
- * Literal numbers only. It adds signal blocks, so it runs on the flat model before the signal graph is built (expandFaults).
+ * It adds signal blocks, so it runs on the flat model before the signal graph is built (expandFaults).
  */
 const FAULT_ROFF = 1e9;   // Ω, open path: leakage of 10 µA at 10 kV
 export function faultBank(c, dt = DEFAULT_SIM.dt) {
@@ -281,10 +281,10 @@ export function faultBank(c, dt = DEFAULT_SIM.dt) {
   if (grounded && Rg > 0) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: earth } });
   return out;
 }
-/** The flat model with every `fault` replaced by its switches, SCRs, resistors and command blocks (faultBank). */
-export function expandFaults(flat) {
+/** The flat model with every `fault` (its parameters already evaluated in `resolved`, as in compileModel) replaced by its switches, SCRs, resistors and command blocks (faultBank). */
+export function expandFaults(flat, resolved = {}) {
   if (!flat?.components?.some((c) => c.type === 'fault')) return flat;
-  const dt = Number(flat.simulation?.dt) || DEFAULT_SIM.dt, components = flat.components.flatMap((c) => faultBank(c, dt)), known = new Set((flat.nets ?? []).map((n) => n.id)), nets = [...(flat.nets ?? [])];
+  const dt = Number(flat.simulation?.dt) || DEFAULT_SIM.dt, components = flat.components.flatMap((c) => (c.type === 'fault' ? faultBank({ ...c, params: { ...c.params, ...resolved.params?.[c.id] } }, dt) : [c])), known = new Set((flat.nets ?? []).map((n) => n.id)), nets = [...(flat.nets ?? [])];
   for (const c of components) for (const n of Object.values(c.ports)) if (!known.has(n)) { known.add(n); nets.push({ id: n, ports: [] }); }
   return { ...flat, components, nets };
 }
@@ -883,7 +883,7 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
  * @param {{scriptHost?:{call:Function}}} [opts]  necessário para inferir a largura das saídas de blocos script
  */
 export function compileModel(flat0, resolved = {}, opts = {}) {
-  const pr = withProbes(expandFaults(flat0)), flat = pr.flat;
+  const pr = withProbes(expandFaults(flat0, resolved)), flat = pr.flat;
   const v = validateFlat(flat);
   if (!v.ok) throw new Error(`fastsim: modelo inválido: ${v.errors.join('; ')}`);
   const sim = { ...DEFAULT_SIM, ...flat.simulation };
