@@ -1475,10 +1475,20 @@
     }
    ],
    "portsFrom": [
+    "view",
     "extP",
     "extQ"
    ],
    "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "pqmode": {
      "kind": "choice",
      "default": "pq",
@@ -1751,6 +1761,15 @@
     "extQ"
    ],
    "params": {
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "pqmode": {
      "kind": "choice",
      "default": "pq",

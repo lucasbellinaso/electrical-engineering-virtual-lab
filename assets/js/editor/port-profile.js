@@ -26,6 +26,7 @@ const PROFILES = {
   induction_motor: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
   pmsm: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
   wfsm: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},
+  cpl_ac3: {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}]},   // carga/gerador de potência constante a três fios: terminais a, b, c, sem neutro
 };
 
 /** O tipo tem perfil unifilar? */

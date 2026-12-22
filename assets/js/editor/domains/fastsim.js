@@ -465,9 +465,12 @@ function cplDcLayout(p) {
 const on = (v) => v === true || v === 'true';
 function cplAc3Layout(p) {
   const ins = cplAc3Inputs(p), H = Math.max(140, 60 + 30 * ins.length);
-  return {W: 80, H, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k)), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
+  // `view` = 'uni' (Etapa C3, port-profile.js): the three terminals become the grouped port `S` (b.e#ABC) at the middle one; the signal inputs stay.
+  const terminals = p.view === 'uni' ? [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 80, y: 70}}] : ['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k));
+  return {W: 80, H, ports: [...terminals, ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
 }
 const CPL_AC3_PARAMS = {
+  ...VIEW,
   pqmode: {type: 'enum', options: ['pq', 'pf', 'ponly', 'qonly'], default: 'pq', since: true},
   pdir: {type: 'enum', options: ['load', 'gen'], default: 'load', since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
   qdir: {type: 'enum', options: ['ind', 'cap'], default: 'ind', since: true, when: {pqmode: ['pq', 'pf', 'qonly']}},
