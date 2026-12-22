@@ -25,9 +25,9 @@ test('two regions may hold 50 and 60 Hz and different base powers independently'
   const a = mk('A', 0, 0, {fNom: 50, Sbase: 50e6}), b = mk('B', 500, 0, {fNom: 60, Sbase: 100e6});
   assert.equal(a.fNom, 50); assert.equal(b.Sbase, 100e6);
 });
-test('settings: positive-sequence fault and ABC power flow are blocked; unavailable analyses warn', () => {
+test('settings: positive-sequence fault is blocked, ABC and 012 power flow are accepted; unavailable analyses warn', () => {
   assert.ok(R.checkRegionSettings({...mk('A', 0, 0), analysis: 'short-circuit', representation: 'positive'}).some((d) => d.code === 'region-fault-needs-abc-012'));
-  assert.ok(R.checkRegionSettings({...mk('A', 0, 0), analysis: 'power-flow', representation: 'abc'}).some((d) => d.code === 'region-flow-representation'));
+  for (const representation of ['abc', '012']) assert.deepEqual(R.checkRegionSettings({...mk('A', 0, 0), analysis: 'power-flow', representation}), []);
   assert.deepEqual(R.checkRegionSettings(mk('A', 0, 0)), []);
   assert.equal(R.checkRegionSettings({...mk('A', 0, 0), analysis: 'steady-state'})[0].code, 'analysis-unavailable');
 });
@@ -133,7 +133,8 @@ test('catalog entries are references to existing FastSim types, never duplicate 
 });
 test('constant-power load is ONE component with a type selector: every variant resolves to the same item', () => {
   const it = R.catalogItemForType('cpl_dc');
-  assert.deepEqual(it.loadModels, ['constant-power']);
+  assert.deepEqual(it.loadModels, ['constant-power', 'zip']);
+  assert.deepEqual(it.variantLoadModels, {cpl_dc: ['constant-power']}, 'a carga CC não tem ZIP');
   for (const t of ['cpl_dc', 'cpl_ac1', 'cpl_ac3']) assert.equal(R.catalogItemForType(t), it, t);
   assert.deepEqual(R.itemTypes(it), ['cpl_dc', 'cpl_ac1', 'cpl_ac3']);
 });

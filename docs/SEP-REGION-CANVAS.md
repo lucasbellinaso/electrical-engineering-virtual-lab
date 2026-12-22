@@ -22,7 +22,7 @@ inferida pela posição. A região será um componente `sep_region` sem portas, 
 - **Modos e representações** (proposta, seção 3): `emt` (`single`, `abc`), `steady` (`single`, `positive`, `abc`, `012`), `rms` (`positive`).
 - **Análises:** `transient` (EMT); `steady-state`, `power-flow`, `short-circuit` (estacionário); `rms-dynamics`. Só `power-flow` tem
   solucionador (`AVAILABLE_ANALYSES`); as demais geram o aviso `analysis-unavailable`, sem bloquear a edição.
-- **Bloqueios** de `checkRegionSettings`: falta em sequência positiva (`region-fault-needs-abc-012`), fluxo em ABC/012 (`region-flow-representation`).
+- **Bloqueios** de `checkRegionSettings`: falta em sequência positiva (`region-fault-needs-abc-012`). O fluxo aceita ABC e 012 desde que o motor puro resolve o caso desequilibrado ([SEP-THREE-PHASE-FLOW.md](SEP-THREE-PHASE-FLOW.md)).
 - **Troca de modo** (`changeMode`) valida o conjunto antes de aplicar, guarda representação e análise do modo deixado em `extra.<modo>` e as **restaura** ao voltar a ele (uma escolha explícita prevalece); posição, tamanho e membros ficam.
 - `fNom` e `Sbase` são obrigatórios e positivos (nulo, zero, negativo e não finito geram diagnóstico); só `Vbase` pode ser nulo.
 - Cada região guarda `fNom` e `Sbase` próprios (50 e 60 Hz, potências distintas). Sem relógio por retângulo.
@@ -60,8 +60,8 @@ itens exclusivos de região visíveis e desabilitados fora dela (`needs-region`)
 `variants`, com as análises de cada um; qualquer tipo da família resolve ao mesmo item. A instância é verificada pelo tipo dela; o item da
 biblioteca fica habilitado se alguma variante serve (`sepLibrary` devolve `variants` compatíveis, `compatibleVariants` para o seletor).
 Um teste compara cada item com a família do FastSim. **Cargas de potência constante (PR 589):** o item `cpl` cobre `cpl_dc` (só
-transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: ['constant-power']`. A generalização ZIP acrescenta modelos a essa
-lista e variantes à família, sem alterar o contrato da região.
+transitório, não entra em fluxo CA), `cpl_ac1` e `cpl_ac3`, com `loadModels: ['constant-power', 'zip']`; a carga CC não tem ZIP
+(`variantLoadModels: {cpl_dc: ['constant-power']}`).
 
 ## Persistência (A2)
 - **Documento do editor (JSON):** tipo `sep_region` do pacote FastSim (`assets/js/editor/region-component.js`), sem portas, `hiddenByDefault`, fora da paleta.
