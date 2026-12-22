@@ -73,3 +73,10 @@ test("G (terra) é um nome reservado aceito: 'AG' é válido, entra no IR em ord
   assert.equal(expandEvlm(model(['p = electrical(size=2)'])).ir.models.m.ports[0].conductors, undefined);
   assert.ok(errors(model(["p = electrical(size=3, conductors='AG')"])).some((d) => d.code === 'E118'));
 });
+
+test('mensagem de conductors inválido lista A, B, C, N e G nos três idiomas (ex.: AX)', () => {
+  for (const [lang, re] of [['pt-BR', /A, B, C, N ou G/], ['en', /A, B, C, N or G/], ['es', /A, B, C, N o G/]]) {
+    const e = errors(model(["p = electrical(size=2, conductors='AX')"]), lang).find((d) => d.code === 'E117');
+    assert.ok(e && re.test(e.message) && /AX/.test(e.message), `${lang}: ${e?.message}`);
+  }
+});
