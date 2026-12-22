@@ -55,5 +55,4 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-l3-browser.mjs
 
 - Verificado em Chrome, com teclado e toque emulados. Firefox, Safari, leitores de tela, aparelhos físicos e Moodle ainda requerem teste.
 - A nota docente fica oculta, mas permanece legível no código do arquivo.
-- O editor ainda não tem um botão para apresentar: salve a aula e abra o arquivo.
 - As alças de mover e redimensionar passaram para fora do objeto, para que o texto tenha a mesma largura no editor e na apresentação.

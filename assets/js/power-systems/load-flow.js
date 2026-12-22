@@ -3,6 +3,7 @@
 import { buildYbus, solvePhasorNetwork } from './phasor-network.js';
 import { fsolve } from '../core/solvers.js';
 import * as c from '../core/complex.js';
+import { radialSweep, roundingFloor, sweepIterations } from './radial-sweep.js';
 
 const finite = (x, name) => {
   if (!Number.isFinite(x)) throw new RangeError('Invalid ' + name);
@@ -145,6 +146,32 @@ function gs(Y, b, free, initial, opts, mismatch) {
   return { V, history, converged:history.at(-1)<=opts.tolerance, reason:'iteration limit' };
 }
 
+/** Backward/forward sweep from the voltages without load (docs/SEP-RADIAL-SWEEP.md). */
+function bfs(Y, b, free, initial, opts, mismatch) {
+  const G = free.map(i => free.map(j => Y[i][j])), at = new Map(free.map((i,k) => [i,k]));
+  const near = b.flatMap((x,i) => x.type === 'slack' ? free.filter(j => c.abs(Y[i][j]) > 0).map(j => at.get(j)) : []);
+  const full = v => { const V = initial.slice(); free.forEach((i,k) => { V[i] = v[k]; }); return V; };
+  const current = (v,loaded) => { const V = full(v); return free.map(i => {
+    const sum = V.reduce((s,x,j) => c.add(s,c.mul(Y[i][j],x)),c.make());
+    if (!loaded) return sum;
+    const d = demand(b[i],V[i]);
+    return c.sub(sum,c.conj(c.div(c.make(d.p,d.q),V[i])));
+  }); };
+  const sweep = radialSweep(G,free.map((_,k) => [k]),near), zero = free.map(() => c.make());
+  const r = sweepIterations({ sweep, V:sweep.solve(current(zero,false).map(x => c.scale(x,-1))), mismatch:v => current(v,true),
+    measure:v => maxAbs(mismatch(full(v))), tolerance:Math.max(opts.tolerance,roundingFloor(G)), maxIter:opts.maxIter });
+  return { ...r, V:full(r.V) };
+}
+/** Radial: as many joined pairs of buses as a tree has, without parallel branches. */
+function requireRadial(stamps, n) {
+  const parent = Array.from({ length:n },(_,i) => i), find = i => { while (parent[i] !== i) i = parent[i]; return i; };
+  for (const { f, t } of stamps) {
+    const p = find(f), q = find(t);
+    if (p === q) throw new RangeError('The sweep needs a radial network');
+    parent[p] = q;
+  }
+}
+
 /** Solve AC power flow. Exactly one slack per connected island (at least one with
  * `multipleReferences`: several ideal sources in the same island). PQ/PV values
  * are net bus injections, before the `loads` of the bus (positive absorbs). PV Q limits use monotone PV->PQ switching and reject
@@ -155,12 +182,16 @@ export function solveLoadFlow(network, options = {}) {
   if (new Set(b.flatMap(x => x.loads.map(l => l.id))).size !== b.reduce((n,x) => n + x.loads.length, 0)) throw new RangeError('Duplicate load');
   const references = islandReferences(ids,stamps,b,options.multipleReferences === true);
   const method = options.method ?? 'newton-raphson', tolerance = options.tolerance ?? 1e-9;
-  const maxIter = options.maxIter ?? (method === 'gauss-seidel' ? 1000 : 50);
+  const maxIter = options.maxIter ?? ({ 'gauss-seidel':1000, sweep:200 }[method] ?? 50);
   const accel = options.accel ?? 1;
-  if (!['newton-raphson','gauss-seidel'].includes(method) || !Number.isFinite(tolerance) || tolerance <= 0 ||
+  if (!['newton-raphson','gauss-seidel','sweep'].includes(method) || !Number.isFinite(tolerance) || tolerance <= 0 ||
       !Number.isInteger(maxIter) || maxIter < 1 || !Number.isFinite(accel) || accel <= 0 || accel >= 2)
     throw new RangeError('Invalid load flow options');
   const opts = { tolerance,maxIter,accel };
+  if (method === 'sweep') {
+    requireRadial(stamps,ids.length);
+    if (b.some(x => x.type === 'pv')) throw new RangeError('The sweep does not support PV buses');
+  }
   const free = b.map((x,i) => x.type === 'slack' ? -1 : i).filter(i => i >= 0);
   // A flat start is relative to each island's slack, not absolute zero.
   // Explicit initial phasors (including PV magnitude) are never rotated or normalized.
@@ -171,8 +202,8 @@ export function solveLoadFlow(network, options = {}) {
     const p = problem(Y,b,free,V);
     let result;
     if (!free.length) result = { V, history:[0], converged:true };
-    else if (method === 'gauss-seidel') {
-      try { result = gs(Y,b,free,V,opts,p.mismatch); }
+    else if (method !== 'newton-raphson') {
+      try { result = (method === 'sweep' ? bfs : gs)(Y,b,free,V,opts,p.mismatch); }
       catch (e) { result = { V, history:[maxAbs(p.mismatch(V))], converged:false, reason:e.message }; }
     } else {
       const r = fsolve(x => p.mismatch(p.unpack(x)),p.pack(V),{

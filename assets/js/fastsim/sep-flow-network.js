@@ -10,7 +10,7 @@
 import * as c from '../core/complex.js';
 import { cadd, ceye, cinv, cmmul, cscale, csub } from '../core/cmatrix.js';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
-import { lineMatrices, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
+import { isIdealLine, lineMatrices, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
 import { clockPlan } from './clock.js';
 import { cplAc3Split, requestedPowers } from './cpl-ac.js';
 import { shuntBank } from './model.js';
@@ -33,8 +33,11 @@ export function flowTerminals(type, params = {}) {
     default: return null;
   }
 }
-/** Medidores em série: os dois pinos são o mesmo nó. Os demais pinos dos medidores não conduzem. */
+/** Linha de impedância zero: não é um ramo, os dois lados são a mesma barra, sem impedância artificial (o resultado não depende de Sbase). */
+const idealLine = (x) => x.type === 'line' && isIdealLine(x.params);
+/** Medidores em série e linha ideal: os dois pinos são o mesmo nó. Os demais pinos dos medidores não conduzem. */
 function meterTies(x) {
+  if (idealLine(x)) return ABC.map((k, j) => [k, ABC2[j]]);
   if (x.type === 'ammeter') return [['p', 'n']];
   if (x.type === 'power_meter' || x.type === 'power_split') return powerMeterInput(x.params) === 'electrical' ? [['ip', 'in']] : [];
   if (x.type === 'harmonic_meter') return harmonicMeterInput(x.params) === 'current' ? [['p', 'n']] : [];
@@ -73,7 +76,7 @@ export function regionFlowNetwork(comps, region) {
   const diagnostics = [], say = (code, severity, details = {}) => { diagnostics.push({ code, severity, region: region.id, ...details }); };
   const fail = () => ({ input: null, buses: [], elements: [], islands: [], diagnostics });
   if (region.base?.phases === 'single') { say('flow-single-phase', 'error'); return fail(); }
-  const members = new Set(region.members), mine = comps.filter((x) => members.has(topId(x.id))), W = TAU * region.fNom, byPhase = region.representation !== 'positive';
+  const members = new Set(region.members), mine = comps.filter((x) => members.has(topId(x.id))), W = TAU * region.fNom, byPhase = region.representation !== 'positive', shortCircuit = region.analysis === 'short-circuit';
 
   /* redes: referência e medidores em série */
   const parent = new Map(), find = (n) => { while (parent.has(n)) n = parent.get(n); return n; };
@@ -87,7 +90,7 @@ export function regionFlowNetwork(comps, region) {
   /* barras: um trio ordenado de redes por terminal */
   const busOfNet = new Map(), buses = new Map(), sides = new Map();
   for (const x of mine) {
-    const terminals = flowTerminals(x.type, x.params);
+    const terminals = idealLine(x) ? null : flowTerminals(x.type, x.params);
     if (!terminals) continue;
     sides.set(x.id, terminals.map((pins) => {
       const nets = pins.map((p) => net(x, p));
@@ -120,7 +123,7 @@ export function regionFlowNetwork(comps, region) {
     const touches = Object.values(x.ports).some((n) => circuit.has(find(n)));
     if (!touches) continue;
     if (!members.has(topId(x.id))) say('flow-boundary', 'error', { component: topId(x.id) });
-    else if (!sides.has(x.id) && !(byPhase && SINGLE_PHASE.has(x.type))) say('flow-unsupported', 'error', { component: x.id, type: x.type });
+    else if (!sides.has(x.id) && !idealLine(x) && !(byPhase && SINGLE_PHASE.has(x.type))) say('flow-unsupported', 'error', { component: x.id, type: x.type });
   }
   if (!buses.size) say('flow-empty', 'error');
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
@@ -224,7 +227,16 @@ export function regionFlowNetwork(comps, region) {
       spec.get(bus).loads.push({ id: x.id, P, Q, ...(zip ? { V0: zip.V0 * Math.sqrt(1.5), zip: { p: frac(zip.zp, zip.ip), q: frac(zip.zq, zip.iq) } } : {}) });
       elements.push({ id: x.id, type: x.type, kind: 'load', terminals: [{ bus, load: x.id }], load: { parts, zip }, limits: { Imax: num(x, 'Imax', Infinity), Vmin: num(x, 'Vmin', 0), Slim: num(x, 'Slim', 0) } });
     },
-    fault(x) { say('flow-fault-ignored', 'warning', { component: x.id }); },
+    fault(x, [bus]) {
+      if (!shortCircuit) return say('flow-fault-ignored', 'warning', { component: x.id });
+      const p = x.params, m = /^(?:(abc|ab|bc|ca)(g?)|([abc])g)$/.exec(String(p.faultType ?? 'abcg')), bad = (k) => say('flow-parameter', 'error', { component: x.id, param: k, value: p[k] });
+      if (String(p.control ?? 'time') === 'vector') return say('flow-fault-vector', 'error', { component: x.id });
+      if (!m) return bad('faultType');
+      const v = { Rf: num(x, 'Rf', 0.01), Rg: num(x, 'Rg', 0.01), Lf: num(x, 'Lf', 0), Lg: num(x, 'Lg', 0) }, wrong = Object.keys(v).find((k) => (k === 'Rf' ? !(v[k] > 0) : !(v[k] >= 0)));
+      if (wrong) return bad(wrong);
+      const grounded = Boolean(m[2] || m[3]);
+      elements.push({ id: x.id, type: x.type, kind: 'fault', terminals: [{ bus }], fault: { type: m[0], phases: [...(m[1] ?? m[3])], grounded, path: c.make(v.Rf, W * v.Lf), ground: c.make(v.Rg, W * v.Lg) } });
+    },
   };
   for (const x of mine) {
     const ends = sides.get(x.id);
@@ -280,6 +292,24 @@ export function regionFlowNetwork(comps, region) {
   return { input, islands, diagnostics, members: mine, node: (x, pin) => { const n = net(x, pin); return n === undefined ? undefined : refRoots.has(n) ? null : n; },
     buses: [...buses.values()].map((b) => ({ id: b.id, pins: b.pins, nets: b.nets, live: live(b.id), Vnom: Vbase.get(b.id) ?? null, island: islands.findIndex((i) => i.buses.includes(b.id)) })),
     elements: elements.map((e) => ({ ...e, live: live(e.terminals[0].bus) })) };
+}
+/**
+ * Primeira malha da rede desenhada: os elementos que a formam, ou null se a rede é radial. Cada elemento de vários terminais liga as suas barras; dois em paralelo já são uma malha.
+ */
+export function findLoop(elements) {
+  const near = new Map(), join = (p, q, id) => { for (const [a, b] of [[p, q], [q, p]]) near.set(a, [...(near.get(a) ?? []), { to: b, id }]); };
+  const path = (from, to) => {
+    const via = new Map([[from, null]]);
+    for (const at of via.keys()) { if (at === to) break; for (const e of near.get(at) ?? []) if (!via.has(e.to)) via.set(e.to, { from: at, id: e.id }); }
+    if (!via.has(to)) return null;
+    const ids = new Set(); for (let at = to; via.get(at); at = via.get(at).from) ids.add(via.get(at).id);
+    return [...ids];
+  };
+  for (const e of elements) {
+    if (!e.live || e.terminals.length < 2) continue;
+    for (const { bus } of e.terminals.slice(1)) { const loop = e.terminals[0].bus === bus ? [] : path(e.terminals[0].bus, bus); if (loop) return [...new Set([...loop, e.id])].sort(); join(e.terminals[0].bus, bus, e.id); }
+  }
+  return null;
 }
 /** Matriz de linha transposta: próprios iguais entre si e mútuos iguais entre si. */
 function balanced(M) {

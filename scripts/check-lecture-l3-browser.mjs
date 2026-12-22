@@ -49,7 +49,7 @@ try {
   // Edit in the editor, save, and compare the slide with the file opened on its own.
   await page.size(1440, 940);
   await page.cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
-  await page.navigate('/experiments/lecture-l2/');
+  await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'Editor');
   await ev(`(() => {
     document.querySelector('[data-object] :is(p)').click();

@@ -7,7 +7,7 @@ import { launchPage } from './lib/browser-page.mjs';
 const artifacts = fileURLToPath(new URL('../artifacts/', import.meta.url));
 await mkdir(artifacts, { recursive: true });
 const folder = await mkdtemp(join(artifacts, 'lecture-l4c-'));
-const single = process.env.EDITOR_FILE ? pathToFileURL(process.env.EDITOR_FILE).href : null;
+const single = process.env.EDITOR_FILE ? pathToFileURL(process.env.EDITOR_FILE).href + '?example=sistemas-arquivos' : null;
 const COLORS = { red: [224, 49, 49], green: [47, 158, 68], blue: [25, 113, 194], yellow: [240, 180, 0] };
 let page;
 try {
@@ -17,7 +17,7 @@ try {
   await page.cdp('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
   const editor = async () => {
     if (single) await page.cdp('Page.navigate', { url: single });
-    else await page.navigate('/experiments/lecture-l2/');
+    else await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
     await page.wait(() => ev("document.querySelectorAll('#slide-list li').length === 3"), 'Editor');
   };
   const click = selector => ev(`document.querySelector(${JSON.stringify(selector)}).click()`);

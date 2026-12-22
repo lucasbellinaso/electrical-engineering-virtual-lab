@@ -10,7 +10,7 @@ let page;
 try {
   page = await launchPage();
   await page.size(1440, 940);
-  await page.navigate('/experiments/lecture-l2/');
+  await page.navigate('/experiments/lecture-l2/?example=sistemas-arquivos');
   await page.wait(() => page.ev("document.querySelectorAll('#slide-list li').length === 3"), 'Aula de referência carregada');
   const click = selector => page.ev(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const set = (selector, value, type = 'input') => page.ev(`(() => {

@@ -60,7 +60,7 @@
       "kind": "electrical",
       "var": "electrical node (potential)",
       "unit": "V",
-      "text": "Tierra de referencia de las capacitancias (pin G en el perfil unifilar); conéctelo a tierra. No existe con lineModel = series.",
+      "text": "Tierra de referencia de las capacitancias (pin G en el perfil unifilar); conéctelo a tierra. No existe con lineModel = series / impedance.",
       "example": "g=g"
     }
   ],
@@ -68,7 +68,7 @@
   "common": {
     "params": {
       "lineModel": {
-        "text": "pi: con capacitancias en derivación; series: línea corta, solo R y L, sin el pin g.",
+        "text": "pi: con capacitancias en derivación; series: línea corta, solo R y L, sin el pin g; impedance: impedancia total R + jX, sin longitud ni pin g.",
         "example": "pi"
       },
       "input": {
@@ -78,6 +78,26 @@
       "len": {
         "text": "Longitud (km).",
         "example": "50"
+      },
+      "R1t": {
+        "text": "Resistencia total de secuencia positiva (Ω, o pu y % en una Región SEP con base). Vacío = 0.",
+        "example": "0.5"
+      },
+      "X1t": {
+        "text": "Reactancia total de secuencia positiva (Ω, o pu y % en una Región SEP con base), a la frecuencia fX. Vacío = 0.",
+        "example": "2"
+      },
+      "R0t": {
+        "text": "Resistencia total de secuencia cero; vacío = igual a R1t.",
+        "example": "1.5"
+      },
+      "X0t": {
+        "text": "Reactancia total de secuencia cero; vacío = igual a X1t. X1t y X0t son ambas positivas o ambas nulas.",
+        "example": "6"
+      },
+      "fX": {
+        "text": "Frecuencia (Hz) a la que valen las reactancias: L = X/(2π·fX).",
+        "example": "60"
       },
       "R1": {
         "text": "Resistencia de secuencia positiva (Ω/km).",
@@ -126,6 +146,7 @@
     },
     "notes": [
       "Línea transpuesta: para R, L y C, propio = (X0 + 2·X1)/3 y mutuo = (X0 − X1)/3. Entre dos fases hay una capacitancia (C1 − C0)/3 y de cada fase a tierra, C0.",
+      "Impedancia de la línea: en un cable agrupado ABC de una Región SEP, el doble clic pide R y X y pone este componente en serie en el tramo pulsado. Sin valor (o con R = X = 0), la línea es una conexión ideal. Sin reactancia, R0t debe ser igual a R1t.",
       "L y C son magnitudes físicas: no hay frecuencia de referencia. R es constante con la frecuencia (sin efecto pelicular).",
       "Validez: la celda π es un modelo concentrado, bueno mientras cada celda sea corta frente a la longitud de onda. No hay tiempo de propagación: las ondas viajeras (energización, descargas) requieren un modelo de Bergeron, que aún no existe aquí. A 60 Hz basta una celda hasta unos 100 km; use más celdas en líneas largas.",
       "La regularización τ permite conectar líneas, transformadores y fuentes a la misma barra (inductores en serie y capacitores en paralelo serían singulares). El error relativo en régimen es de unos 2πf·τ: 4·10⁻⁶ a 60 Hz con 10 ns.",

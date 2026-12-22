@@ -42,7 +42,7 @@ function contentView(node, label, path = []) {
   return element;
 }
 
-export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, onSelect, onLayout }) {
+export function createLectureCanvas({ workspace, frame, sheet, blocks, title, label, math, onSelect, onLayout, onEdit }) {
   let views = new Map();
   let selected;
   let cell;
@@ -51,8 +51,12 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   function fit() {
     if (!workspace.clientWidth) return;
     const style = getComputedStyle(workspace);
-    const available = workspace.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const scale = Math.max(.48, Math.min(1, available / sheet.offsetWidth));
+    const width = workspace.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const height = workspace.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    // The 960 x 540 area fits whole. A taller slide scrolls.
+    const scale = Math.max(.3, Math.min(1, width / 960, height / 540));
+    // Handles keep a usable size when the slide is small.
+    sheet.style.setProperty('--grip-scale', String(Math.max(1, .8 / scale)));
     sheet.style.transform = `scale(${scale})`;
     frame.style.width = `${sheet.offsetWidth * scale}px`;
     frame.style.height = `${sheet.offsetHeight * scale}px`;
@@ -209,8 +213,18 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
       const target = event.target.closest('[data-cell]');
       onSelect(id, target ? JSON.parse(target.dataset.cell) : null);
     });
+    element.addEventListener('dblclick', event => {
+      if (event.target.closest('.grip')) return;
+      const target = event.target.closest('[data-cell]');
+      onEdit(id, target ? JSON.parse(target.dataset.cell) : null);
+    });
     element.addEventListener('focus', () => { if (selected !== id) onSelect(id, null); });
     element.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target === element) {
+        event.preventDefault();
+        onEdit(id, selected === id ? cell : null);
+        return;
+      }
       const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
       if (!Object.hasOwn(directions, event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
       const kind = ['resize', 'start', 'end'].find(name => event.target.hasAttribute(`data-${name}`)) ?? 'move';
@@ -252,6 +266,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   }
 
   return {
+    fit,
     layoutOf,
     /** Box of a cropped image in the flow, without the empty space beside it. */
     imageLayout(id) {

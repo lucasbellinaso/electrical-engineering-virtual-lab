@@ -41,7 +41,7 @@ export function resolvePuFields(netlist, regions, {isElectrical = () => true} = 
   for (const f of fields) {
     const ref = `${f.id}.${f.param}`;
     const comp = netlist.components.find((x) => x.id === f.id);
-    if (puFieldUnsupported(f.type, f.param, comp.params)) bad(f.id, `o valor em ${f.unit} ('${f.text}') só vale para R, L e C (resistor, indutor, capacitor, elemento dos bancos trifásicos com entrada por elemento e Rf, Rg, Lf e Lg da falta): parâmetro ${f.param} de ${f.type}`);
+    if (puFieldUnsupported(f.type, f.param, comp.params)) bad(f.id, `o valor em ${f.unit} ('${f.text}') só vale para R, L e C (resistor, indutor, capacitor, elemento dos bancos trifásicos com entrada por elemento e Rf, Rg, Lf e Lg da falta e impedância total da linha): parâmetro ${f.param} de ${f.type}`);
     const region = regions.find((r) => r.members.includes(f.id));
     if (!region) bad(f.id, `o valor em ${f.unit} de ${ref} ('${f.text}') precisa de uma Região SEP com base: ponha ${f.id} entre os membros de uma região`);
     if (!reports.has(region.id)) reports.set(region.id, basesReport(region, netlist, {isElectrical}));

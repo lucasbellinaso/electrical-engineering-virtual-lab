@@ -17,7 +17,7 @@ A rede mantém os ramos π, taps e shunts do núcleo. Acrescentar a cada barra:
 - Qualquer barra pode ter `loads:[{id?, p, q, zip?, v0?}]`: cargas próprias, positivas quando absorvem, somadas à injeção da barra. `v0` (pu, padrão 1) é a tensão de referência do ZIP.
   Numa barra PV os limites de Q são da fonte e não contam as cargas. O resultado traz `loads:[{id, bus, power}]`.
 
-Opções: `method` 'newton-raphson' ou 'gauss-seidel'; `tolerance` (1e-9),
+Opções: `method` 'newton-raphson', 'gauss-seidel' ou 'sweep' ([rede radial](SEP-RADIAL-SWEEP.md), sem PV); `tolerance` (1e-9),
 `maxIter` por etapa de limites (50 Newton, 1000 GS), `lineSearch` (true para Newton),
 `accel` (1; 0 < accel < 2, só GS), `multipleReferences` (false; aceita várias slack na mesma ilha, e o chute inicial usa o ângulo da primeira). O residual máximo é mistura de erros P/Q em pu e
 erro |V|² em pu²; a unidade do erro da restrição PV é explicitamente diferente.
