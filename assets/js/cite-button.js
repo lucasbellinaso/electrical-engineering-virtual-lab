@@ -67,7 +67,7 @@ function worksSection(list) {
   for (const w of list) {
     const head = mk('div', { className: 'row' }, mk('strong', {}, w.components.join(', ')), mk('span', { className: 'copies' }, copy(tr('copy'), w.text), copy('BibTeX', w.bibtex)));
     sec.append(head, mk('pre', {}, w.text));
-    if (w.doi) sec.append(mk('p', { className: 'note' }, 'DOI: ', mk('a', { href: `https://doi.org/${encodeURI(w.doi)}`, target: '_blank', rel: 'noopener' }, w.doi)));
+    if (w.doi) sec.append(mk('p', { className: 'note' }, 'DOI: ', mk('a', { href: `https://doi.org/${encodeURI(w.doi).replace(/#/g, '%23')}`, target: '_blank', rel: 'noopener' }, w.doi)));
   }
   return sec;
 }

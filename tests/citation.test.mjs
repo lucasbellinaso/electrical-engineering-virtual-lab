@@ -70,6 +70,8 @@ test('trabalhos dos componentes: DOI lido da citação, sem repetir, BibTeX como
     const [x] = citedWorks([{ component: 'c', references: [text] }]);
     assert.equal(x.doi, doi, text); assert.equal(x.bibtex.includes(`doi = {${doi}}`), !!doi, text);
   }
+  const one = citedWorks([{ component: 'a', references: ['SILVA. DOI: 10.1234/EX.(1).'] }, { component: 'b', references: ['Silva (https://doi.org/10.1234/EX.(1))'] }]);
+  assert.deepEqual(one.map((x) => [x.doi, x.components]), [['10.1234/EX.(1)', ['a', 'b']]]); assert.match(one[0].bibtex, /\n  doi = \{10\.1234\/EX\.\(1\)\},\n  url = \{https:\/\/doi\.org\/10\.1234\/EX\.\(1\)\}/);
   assert.match(w[0].bibtex, /^@misc\{eevlcomponent1,\n  note = \{SILVA, J\. PLL \\& filtro.*\},\n  doi = \{10\.1234\/EX\.\(1\)\.2\}/);
   assert.doesNotMatch(w[1].bibtex, /doi/);
 });
