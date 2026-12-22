@@ -526,11 +526,11 @@ A representação gráfica (convencional ou unifilar) e a solução (EMT, fasori
 
 **Decisão de arquitetura (22/12/2026). Implementação futura.** Uma mesma Região SEP deve admitir trechos CA e CC, inclusive elos HVDC ponto a ponto e redes multiterminais. O usuário pode conectar duas redes CA por estações conversoras e uma linha CC sem criar uma região especial para HVDC. A representação unifilar é independente da tecnologia da estação e do método de solução.
 
-**Estação conversora** será um componente de potência com seleção interna de tecnologia (LCC, VSC de dois níveis ou MMC) e nível de modelagem. Expõe terminais elétricos CA e CC, com controle e medições conforme o modelo. O item **Conversores** da seção 6.4 continua responsável pela adaptação de portas e representações na fronteira. Agrupar fios ou transformar coordenadas não realiza conversão física de potência CA/CC.
+**Estação conversora** será um componente de potência com seleção interna de tecnologia (LCC, VSC de dois níveis ou MMC) e nível de modelagem. Expõe terminais elétricos CA e CC, com controle e medições conforme o modelo. O item **Conversores** da seção 6.4 continua responsável pela adaptação de portas e representações na fronteira. Para a paleta não confundir os dois, usar rótulos distintos (por exemplo, "Conversores de portas" para o botão de fronteira e "Estação conversora" para o componente de potência; a definir). Agrupar fios ou transformar coordenadas não realiza conversão física de potência CA/CC.
 
 #### Condutores e equipamentos
 
-Estender os perfis de portas e o catálogo compartilhado. Identificar o sistema elétrico e a função de cada terminal explicitamente, pois a letra N pode indicar neutro CA ou polo negativo CC. Os nomes abaixo são uma convenção proposta para a especificação dos perfis.
+Estender os perfis de portas e o catálogo compartilhado. Identificar o sistema elétrico e a função de cada terminal explicitamente, pois a letra N pode indicar neutro CA ou polo negativo CC. Os nomes abaixo são uma convenção proposta para a especificação dos perfis. **O sistema faz parte da identidade do conjunto**: o domínio do feixe CA é `b.e#...` e o do CC é `b.d#...`, de modo que o `N` do neutro CA e o `N` do polo negativo CC nunca se confundem e uma porta CA nunca liga numa CC (`bundle-system-mismatch`, sem adaptador: a passagem é uma estação conversora). Os conjuntos CC válidos são `PR`, `PN` e `PMN`, só na forma canônica; nomes de **condutor** (A, B, C, N, P, M, R) ficam separados de nomes de **porta** de componente (por exemplo, P e Q, e Pn e Qn, nas chaves). A identidade dos condutores CC e as bases da zona CC existem no núcleo puro (fatia 1, PR #662); o editor e os componentes ainda não.
 
 | Perfil | Condutores | Função |
 | --- | --- | --- |
@@ -540,7 +540,7 @@ Estender os perfis de portas e o catálogo compartilhado. Identificar o sistema 
 | CC bipolar com retorno metálico | P, M, N | Polos e condutor metálico de retorno |
 
 - Reutilizar as famílias de barra e linha com variantes CA e CC. Permitir parâmetros por condutor e representar explicitamente o retorno, o aterramento e os acoplamentos pertinentes. Não unir M, R, neutro CA e terra implicitamente.
-- Estender falta, chave e medidores para CC. Prever faltas polo–terra, polo–polo e de ambos os polos à terra. Em CC, a abertura não pode pressupor um zero natural de corrente. Explicitar o modelo de interrupção e o caminho de dissipação da energia indutiva.
+- Compatibilidade de componente com o sistema (CA ou CC) é um **eixo próprio por variante**, separado da representação (ABC, 012, sequência positiva, unifilar) e da análise; o catálogo atual trata todas as variantes como CA. Estender falta, chave e medidores para CC. Prever faltas polo–terra, polo–polo e de ambos os polos à terra. Em CC, a abertura não pode pressupor um zero natural de corrente. Explicitar o modelo de interrupção e o caminho de dissipação da energia indutiva.
 - Usar as mesmas regras de compatibilidade na paleta, na inserção, na transferência e na validação EVLM. Preservar a conexão por identidade dos condutores. Bloquear ligações incompatíveis com diagnóstico. Manter os arquivos CA existentes e o comportamento das variantes atuais.
 
 #### Modelagem, bases e controle
@@ -554,7 +554,7 @@ Estender os perfis de portas e o catálogo compartilhado. Identificar o sistema 
 
 Habilitar apenas combinações de tecnologia, modelo e análise validadas. No fluxo híbrido, resolver a rede CC com grandezas reais e acoplá-la às equações CA pelas estações. Definir por ilha CC a regulação de tensão (estação reguladora ou controle compartilhado por droop), as referências de potência das demais estações e o tratamento dos limites. Distinguir a referência de potencial do circuito da regulação da tensão do elo. No modelo médio e no EMT, declarar os estados e as condições iniciais.
 
-Cada zona CC declara os terminais da tensão-base (polo–terra, polo–retorno ou polo–polo) e se a potência-base é por polo ou total. Para o mesmo par de terminais e a mesma convenção de potência, usar $I_b=P_b/V_b$ e $Z_b=V_b^2/P_b$. Exemplo de bipolo simétrico de ±320 kV e 1 GW total: 640 kV e 1 GW entre polos, ou 320 kV e 500 MW por polo, dão 1,5625 kA em ambos os casos. Não aplicar fatores trifásicos no trecho CC nem inferir tensão polo–terra de uma rede flutuante. Parametrizar L e C em SI até definir bases dinâmicas próprias para CC.
+Cada zona CC declara os terminais da tensão-base (polo–terra, polo–retorno ou polo–polo) e se a potência-base é por polo ou total. Para o mesmo par de terminais e a mesma convenção de potência, usar $I_b=P_b/V_b$ e $Z_b=V_b^2/P_b$. Exemplo de bipolo simétrico de ±320 kV e 1 GW total: 640 kV e 1 GW entre polos, ou 320 kV e 500 MW por polo, dão 1,5625 kA em ambos os casos; as impedâncias-base, porém, diferem: $Z_b=V_b^2/P_b$ vale 409,6 Ω entre polos e 204,8 Ω por polo. Declarar a convenção junto com qualquer valor em pu. Não aplicar fatores trifásicos no trecho CC nem inferir tensão polo–terra de uma rede flutuante. Parametrizar L e C em SI até definir bases dinâmicas próprias para CC.
 
 #### Entregas e aceitação propostas
 
