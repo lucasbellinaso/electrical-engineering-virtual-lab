@@ -8,6 +8,7 @@ import {requireElectricalReferences} from './reference.js';
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
+import { groupsOf } from '../editor/port-profile.js?v=1.1.183';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
@@ -144,6 +145,28 @@ export function toNetlist(model, lib) {
       const ids = blocks.map((c) => netOf.get(`${c.id}.${c.type === 'mux' ? 'u' : 'y'}${i}`)).filter(Boolean);
       for (const x of ids.slice(1)) { const a = find(ids[0]), b = find(x); if (a !== b) { parent.set(b, a); merged = true; } }
     }
+  }
+  // ports of the unifilar profile (`view` = 'uni', editor/port-profile.js) are flattened into the physical pins of the conventional profile: conductor k of a group port is the scalar
+  // net of conductor k of its bundle net (the same one the Agrupar/Separar pins give), a neutral port is its physical pin. The netlist is then the conventional one.
+  for (const c of out) {
+    const sides = groupsOf(c.type, c.params);
+    if (c.type === 'transformer3ph' && !sides.length) { delete c.params.view; continue; }   // `view` only chooses the pins in the editor: it is not an engine parameter
+    if (!sides.length) continue;
+    for (const s of sides) {
+      if (s.neutral && c.ports[s.neutral.id] !== undefined) { c.ports[s.neutral.pin] = c.ports[s.neutral.id]; delete c.ports[s.neutral.id]; }
+      const bn = c.ports[s.group];
+      if (bn === undefined) continue;
+      delete c.ports[s.group];
+      const bundleNet = nets.find((x) => x.id === bn);
+      const blocks = bundleNet ? bundleNet.ports.map((p) => kindOfComp.get(p.componentId)).filter((q) => q && isBundle(q)) : [];
+      [...s.set].forEach((cond, i) => {
+        const key = `${bn}#${cond}`;
+        c.ports[s.pins[i]] = key;
+        for (const q of blocks) { const x = netOf.get(`${q.id}.${q.type === 'mux' ? 'u' : 'y'}${i + 1}`); if (x === undefined) continue; const a = find(key), b = find(x); if (a !== b) parent.set(b, a); }
+        merged = true;
+      });
+    }
+    delete c.params.view;
   }
   if (merged) for (const c of out) for (const [k, v] of Object.entries(c.ports)) c.ports[k] = find(v);
   // `output=1` of a canonical meter only tells that the pin exists with nothing on v / i: a connected pin already says it

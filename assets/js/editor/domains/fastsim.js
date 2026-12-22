@@ -278,7 +278,18 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
   const threePins = [port('e', 'A', 0, 40), port('e', 'N', 50, 130), port('e', 'a', 130, 20), port('e', 'n', 90, 0), port('e', 'B', 0, 70), port('e', 'C', 0, 100), port('e', 'b', 130, 40), port('e', 'c', 130, 60),
     port('e', 't1', 130, 80), port('e', 't2', 130, 100), port('e', 't3', 130, 120), port('e', 'tn', 90, 130)];
   // a delta side has no neutral: its pin (N / n / tn) is not there (a wire on it is removed when the connection changes, as with the other pins that depend on parameters)
+  // `view` = 'uni' (Etapa U4, port-profile.js): one grouped port per three-phase side (H, X, T: `b.e#ABC`) and a plain electrical pin for each star neutral (Hn, Xn, Tn); the
+  // compiler flattens each group into the physical pins above, so the netlist is the conventional one.
+  const uniPins = (three) => {
+    const g = (id, x, y) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y}});
+    return three ? [g('H', 0, 65), g('X', 130, 35), g('T', 130, 95), port('e', 'Hn', 40, 130), port('e', 'Xn', 90, 0), port('e', 'Tn', 90, 130)]
+      : [g('H', 0, 50), g('X', 120, 50), port('e', 'Hn', 40, 100), port('e', 'Xn', 80, 100)];
+  };
   const layout3 = (p) => {
+    if (p.view === 'uni') {
+      const three = String(p.windings) === '3', pins = uniPins(three), noNeutral = (q) => (q.id === 'Hn' && p.conn1 === 'D') || (q.id === 'Xn' && p.conn2 === 'D') || (q.id === 'Tn' && p.conn3 === 'D');
+      return {W: three ? 130 : 120, H: three ? 130 : 100, ports: pins.filter((q) => !noNeutral(q))};
+    }
     const three = String(p.windings) === '3', circles = three || p.symbolStyle === 'circles';
     const noNeutral = (q) => (q.id === 'N' && p.conn1 === 'D') || (q.id === 'n' && p.conn2 === 'D') || (q.id === 'tn' && p.conn3 === 'D');
     return {W: three ? 130 : circles ? 120 : 80, H: three ? 130 : circles ? 100 : 160, ports: (three ? threePins : circles ? circlePins : legsPins).filter((q) => !noNeutral(q))};
@@ -286,7 +297,7 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
   def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
     ports: legsPins,
     params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: W3},
-      symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
+      view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
       lm: {...num('0.1', 'H'), when}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
       ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}, check: equivalentPassiveCheck});
 }

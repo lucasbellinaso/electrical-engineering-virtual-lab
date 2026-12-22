@@ -11685,6 +11685,15 @@
       "es": "Conexión del terciario"
      }
     },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    },
     "symbolStyle": {
      "kind": "choice",
      "default": "legs",

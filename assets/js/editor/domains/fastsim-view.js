@@ -221,6 +221,25 @@ const DRAW = {
   transformer3ph: ({path, add, p}) => {
     // the connection mark of a side (`connIcon`): the star or the upright triangle drawn with the symbol's own strokes, or none
     const mark = (conn, star, delta) => { if (p.connIcon !== 'off') path(conn === 'D' ? delta : star); };
+    if (p.view === 'uni') {
+      // unifilar profile (Etapa U4): one lead per three-phase side (the grouped port H / X / T) and one for each star neutral (Hn / Xn / Tn); no phase pins, no bus
+      const r = 22, Ystar = ([cx, cy]) => `M${cx - 6} ${cy - 8}L${cx} ${cy}L${cx + 6} ${cy - 8}M${cx} ${cy}V${cy + 9}`, Dtri = ([cx, cy]) => `M${cx} ${cy - 9}L${cx + 8} ${cy + 7}H${cx - 8}Z`;
+      const ring = ([cx, cy]) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+      if (String(p.windings) === '3') {
+        const P = [52, 70], S = [90, 50], T = [90, 90];
+        path(`${ring(P)}${ring(S)}${ring(T)}M0 65H31M130 35H106M130 95H106`);
+        if (p.conn1 !== 'D') path('M52 92V112H40V130');
+        if (p.conn2 !== 'D') path('M90 28V0');
+        if (p.conn3 !== 'D') path('M90 112V130');
+        mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
+      } else {
+        path(`${ring([40, 50])}${ring([80, 50])}M0 50H18M120 50H102`);
+        if (p.conn1 !== 'D') path('M40 72V100');
+        if (p.conn2 !== 'D') path('M80 72V100');
+        mark(p.conn1, Ystar([40, 50]), Dtri([40, 50])); mark(p.conn2, Ystar([80, 50]), Dtri([80, 50]));
+      }
+      return;
+    }
     if (String(p.windings) === '3') {
       // three windings per leg (primary P, secondary S, tertiary T): three overlapping circles, P on the left, S above and T below on the right; the outer phase leads are
       // square elbows, the neutral of a star side goes straight out (P and T down, S up)
