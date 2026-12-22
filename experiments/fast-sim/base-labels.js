@@ -6,17 +6,20 @@ export function createBaseLabelLayer({svg}) {
   const g = document.createElementNS(NS, 'g');
   g.setAttribute('class', 'fs-base-labels'); g.setAttribute('pointer-events', 'none'); g.setAttribute('aria-hidden', 'true');
   svg.append(g);
-  /** `labels`: `[{pin, zone, x, y, text}]`. Rótulos no mesmo ponto sobem em degraus de 11 px para não se sobreporem. */
+  /** `labels`: `[{pin, zone, x, y, text}]`. Um rótulo que invadiria a caixa de outro já posto (largura estimada pelo texto, mesma faixa de 11 px) sobe em degraus de 11 px; vale para pontos próximos, não só idênticos. */
+  const STEP = 11, CHAR = 6.5;
   function redraw(labels) {
     g.replaceChildren();
-    const used = new Map();
+    const placed = [];
     for (const l of labels) {
-      const key = `${Math.round(l.x)},${Math.round(l.y)}`, n = used.get(key) ?? 0;
-      used.set(key, n + 1);
+      const text = `Vb ${l.text}`, w = text.length * CHAR, x = l.x + 6;
+      let y = l.y - 6;
+      while (placed.some((q) => Math.abs(q.y - y) < STEP && x < q.x + q.w && q.x < x + w)) y -= STEP;
+      placed.push({x, y, w});
       const t = document.createElementNS(NS, 'text');
-      t.setAttribute('class', 'fs-base-label'); t.setAttribute('x', String(l.x + 6)); t.setAttribute('y', String(l.y - 6 - n * 11));
+      t.setAttribute('class', 'fs-base-label'); t.setAttribute('x', String(x)); t.setAttribute('y', String(y));
       t.setAttribute('data-pin', l.pin); t.setAttribute('data-zone', l.zone);
-      t.textContent = `Vb ${l.text}`;
+      t.textContent = text;
       g.append(t);
     }
   }

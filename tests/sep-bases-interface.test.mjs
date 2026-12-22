@@ -119,3 +119,15 @@ test('labels: one Vb per bus at its pin, only for resolved zones, in the region 
   const bad = report("anchor='X.p', ");   // unknown anchor: no resolved zone, no label
   assert.deepEqual(baseLabelPlan(bad.region, bad.report, () => ({x: 0, y: 0})), []);
 });
+
+test('base labels: nearby buses (5 px apart, same y) never overlap; far ones stay level', async () => {
+  const mk = () => { const el = {attrs: {}, kids: [], setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.kids.push(...c); }, replaceChildren() { this.kids = []; }}; return el; };
+  globalThis.document = {createElementNS: () => mk()};
+  try {
+    const {createBaseLabelLayer} = await import('../experiments/fast-sim/base-labels.js');
+    const svg = mk(), layer = createBaseLabelLayer({svg});
+    layer.redraw([{pin: 'A.p', zone: 'z1', x: 100, y: 50, text: '230 kV'}, {pin: 'B.p', zone: 'z1', x: 105, y: 50, text: '230 kV'}, {pin: 'C.p', zone: 'z2', x: 400, y: 50, text: '69 kV'}]);
+    const ys = layer.group.kids.map((t) => Number(t.attrs.y));
+    assert.equal(ys[0], 44); assert.equal(ys[1], 33, 'second label moves up when its box would overlap'); assert.equal(ys[2], 44, 'far label stays level');
+  } finally { delete globalThis.document; }
+});
