@@ -48,6 +48,8 @@ Não existe seletor global.
 
 **Paleta contextual (L2c).** Item indisponível no contexto da região ativa fica no mesmo lugar, em cinza-claro, com `aria-disabled` (não `disabled`: o botão continua focável e tocável), o motivo traduzido em `title` e `aria-description` e, ao ser ativado, o motivo na linha de status sem armar a inserção. A chave de atualização da paleta é região + modo + análise + representação. Verificação de navegador: `scripts/check-sep-context-browser.mjs`.
 
+**Conversores (decisão de 22/12/2026, plano 6.4).** O catálogo tem o item `converters` com `scope: 'boundary'`: aparece uma única vez na categoria SEP, igual dentro e fora da região (nunca `needs-region`). Como o componente ainda não existe (`ref: null`), fica desabilitado como futuro (`not-implemented`); o seletor de tipo no inspetor e a troca com aviso de conexões incompatíveis são de implementação futura.
+
 `SEP_COMPAT` agrupa os itens em região, barras, geração, linhas, transformadores, cargas, manobra e medição. Os itens são
 **referências** a tipos do catálogo FastSim (`ref`); um teste confere que cada `ref` existe. Itens sem componente ainda (`bus`, `line`,
 `fault`, rede equivalente, regulador, religador, relé) têm `ref: null` e aparecem desabilitados com o motivo `not-implemented`. `sepLibrary(regiãoAtiva)` mantém os

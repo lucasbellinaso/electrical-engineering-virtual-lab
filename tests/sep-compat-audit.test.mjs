@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRegistry} from '../assets/js/editor/document.js';
 import {fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
-import {SEP_COMPAT, SEP_NEUTRAL, SEP_REGION_TYPE, classifyType, compatibility, compatibilityInfo, compatibleVariants, itemTypes} from '../assets/js/editor/regions.js';
+import {SEP_COMPAT, SEP_NEUTRAL, SEP_REGION_TYPE, classifyType, compatibility, compatibilityInfo, compatibleVariants, itemTypes, sepLibrary, SEP_LIBRARY_LAYOUT} from '../assets/js/editor/regions.js';
 import {REGION_MESSAGES} from '../assets/js/editor/region-messages.js';
 import {readFileSync} from 'node:fs';
 
@@ -46,4 +46,14 @@ test('o catálogo atual não restringe representação (nenhuma combinação foi
 test('todo motivo de recusa tem texto nos três idiomas da paleta', () => {
   const loc = JSON.parse(readFileSync(new URL('../experiments/fast-sim/locales.json', import.meta.url), 'utf8'));
   for (const lang of ['pt-BR', 'en', 'es']) for (const code of ['needs-region', 'analysis-incompatible', 'representation-incompatible', 'no-nesting', 'not-implemented']) assert.ok(loc[lang]['sep.reason.' + code], `${lang} ${code}`);
+});
+test('Conversores: uma só entrada de fronteira na biblioteca SEP, igual dentro e fora da região, desabilitada como futura até existir o componente', () => {
+  const region = {id: 'SEP1', analysis: 'power-flow', mode: 'steady', representation: 'positive'};
+  for (const r of [null, region]) {
+    const found = sepLibrary(r, {known: new Set(known)}).flatMap((g) => g.items).filter((i) => i.id === 'converters');
+    assert.equal(found.length, 1);
+    assert.deepEqual([found[0].enabled, found[0].reason], [false, 'not-implemented']);
+  }
+  assert.equal(SEP_COMPAT.find((i) => i.id === 'converters').scope, 'boundary');
+  assert.ok(SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids).includes('converters'));
 });

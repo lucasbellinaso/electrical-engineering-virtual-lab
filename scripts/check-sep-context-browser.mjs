@@ -74,6 +74,10 @@ try {
   await ev(`${T}.stack.setParam('SEP1','representation','positive');true`); await sleep(100);
   await shot('sep-6-contexto-regiao');
 
+  // Conversores: uma só entrada na categoria SEP, igual dentro e fora da região (componente ainda não implementado: desabilitado como futuro)
+  assert.equal(await ev(`document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-sep-item]:not([data-type])').length + document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-sep-item][data-type=""]').length`), 3, 'futuros: Conversores, regulador/religador/relé conforme o catálogo');
+  assert.equal(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal span')].filter((n)=>n.textContent==='Conversores').length`), 1, 'Conversores aparece uma só vez dentro da região');
+
   // 3. clicking on the empty background outside every region restores the conventional context
   await click(600, 460);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);

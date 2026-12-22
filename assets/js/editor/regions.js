@@ -294,6 +294,8 @@ const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o
 export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', null, {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
+  // Conversores (plano 6.4, decisão de 22/12/2026): UM botão com seletor de tipo no inspetor; interface de fronteira, acessível dentro e fora da região (`scope: 'boundary'`). Sem componente ainda: aparece desabilitado como futuro
+  item('converters', 'buses', null, {scope: 'boundary'}),
   item('equivalent_grid', 'buses', null, {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
   item('vsine', 'generation', 'vsine', {symbol: 'source', variants: Object.fromEntries(['vsine', 'vsine2p', 'vsine3p', 'vsinec', 'vsine2pc', 'vsine3pc'].map((t) => [t, ALL]))}),
   item('induction_motor', 'generation', 'induction_motor', {symbol: 'machine'}),
@@ -319,11 +321,11 @@ export const SEP_COMPAT = Object.freeze([
 export const SEP_CATALOG = SEP_COMPAT;
 
 /**
- * Organização VISUAL da biblioteca SEP: só a Região SEP e os itens exclusivos (`scope: 'region'`). Os itens compartilhados (fontes, transformadores,
+ * Organização VISUAL da biblioteca SEP: só a Região SEP, os itens exclusivos (`scope: 'region'`) e os de fronteira (`scope: 'boundary'`, ex.: Conversores, usáveis dentro e fora da região). Os itens compartilhados (fontes, transformadores,
  * máquinas, cargas, chaves e medidores) continuam em `SEP_COMPAT` (compatibilidade, transferência e símbolo contextual) mas aparecem uma única vez,
  * na categoria original da paleta, e se adaptam à região ativa. Grupos sem itens não existem.
  */
-export const SEP_LIBRARY_LAYOUT = Object.freeze(SEP_GROUPS.map((group) => Object.freeze({group, ids: Object.freeze(SEP_COMPAT.filter((i) => i.group === group && i.scope === 'region').map((i) => i.id))})).filter((g) => g.ids.length));
+export const SEP_LIBRARY_LAYOUT = Object.freeze(SEP_GROUPS.map((group) => Object.freeze({group, ids: Object.freeze(SEP_COMPAT.filter((i) => i.group === group && i.scope !== 'shared').map((i) => i.id))})).filter((g) => g.ids.length));
 
 /** Tipos FastSim que o item cobre: o `ref` e, se houver seletor de tipo, todas as variantes. */
 export const itemTypes = (it) => it.variants ? Object.keys(it.variants) : it.ref ? [it.ref] : [];
