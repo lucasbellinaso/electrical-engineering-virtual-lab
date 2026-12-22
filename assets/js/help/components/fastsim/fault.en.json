@@ -90,6 +90,7 @@
       "In the grounded types pin n (Fn in the single-line profile) must be connected to the return; left open, the simulation is refused. In the ungrounded types it may stay open.",
       "External command: each fall of the command starts clearing at the current zero, per phase, and each rise applies the fault again. If the command returns before the zero, the arc is still conducting and the fault goes on with the same resistance; at the next zero the voltage may reappear for one to three samples. The command can come from a step, a protection logic or a script.",
       "Vector command: A, B and C connect each phase to the fault node through Rf, and ground connects the fault node to pin n through Rg (> 0). It is meant for evolving faults, such as [1 0 0 1] (phase A to ground) turning into [1 1 0 1]. A single command, one phase only or ground only, closes no circuit and makes no fault.",
+      "Rf, Rg, Lf and Lg accept values in pu or %, such as 0.05pu or 8%, when the fault is a member of a SEP region with a base. The base is that of the zone of the fault (Zb = Vb²/Sb); Lf and Lg in pu are the reactance at the nominal frequency of the region (L = x·Zb/(2πf)). The value must be greater than zero; for a purely resistive fault, leave Lf and Lg at 0.",
       "Reference currents: editor/grid-equivalent.js (faultCurrents). Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7."
     ]
   },
