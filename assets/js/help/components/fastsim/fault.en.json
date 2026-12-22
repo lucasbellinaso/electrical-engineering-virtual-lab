@@ -48,11 +48,11 @@
         "example": "abcg"
       },
       "Rf": {
-        "text": "Fault resistance per phase (Ω), in series with the switch of each faulted phase.",
+        "text": "Fault resistance per phase (Ω), > 0: it is the resistance of the fault path of each faulted phase. For a bolted fault use a small value such as 1e-3.",
         "example": "0.01"
       },
       "Rg": {
-        "text": "Ground resistance (Ω), between the fault node and pin n in the grounded types; must be > 0.",
+        "text": "Ground resistance (Ω), between the fault node and pin n in the grounded types. With 0, the fault node is pin n itself.",
         "example": "0.01"
       },
       "t_on": {
@@ -60,12 +60,14 @@
         "example": "0.1"
       },
       "t_off": {
-        "text": "Instant the fault is cleared (s); a negative value, or one not above t_on, = the fault is never cleared.",
+        "text": "Instant clearing starts (s): each phase stops conducting at the next zero of its own current. A negative value, or one not above t_on, = the fault is never cleared.",
         "example": "-1"
       }
     },
     "notes": [
-      "Each faulted phase has a switch (closes at t_on) and, with t_off, a second switch in series (opens at t_off), followed by Rf to the fault node. The switches are ideal (Ron 1 mΩ, Roff 10 MΩ): clearing happens at the requested instant, not at the current zero.",
+      "Clearing at the current zero: at t_off the fault path behaves as an arc, extinguished in each phase at the first zero of its current (up to about half a cycle later; longer with a DC component). Chopping the current at t_off would create an artificial overvoltage, tens of times the rated voltage, across the network inductances.",
+      "Once extinguished the path is 1 GΩ. The current zero is seen on the simulation step: on a bus with almost no load or capacitance, the small current left in that step can give a one-sample voltage spike. Turn on source, PWM and clock events in the simulation options to locate the zero inside the step.",
+      "In the grounded types pin n (Fn in the single-line profile) must be connected to the return; left open, there is no ground current.",
       "Reference currents: editor/grid-equivalent.js (faultCurrents). Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7."
     ]
   },

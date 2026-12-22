@@ -251,39 +251,43 @@ export function gridBank(c) {
   return out;
 }
 /**
- * Three-phase fault (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7, `fault`): per faulted phase a closing switch (a `step` block 0 → 1 at `t_on`) and, when `t_off` > `t_on`, an opening
- * one in series (a normally closed switch driven by a `step` at `t_off`), then Rf to a common fault node `${id}.f`; the grounded types join that node to pin `n` through Rg. Literal numbers only.
- * It adds `step` blocks, so it runs on the flat model before the signal graph is built (expandFaults), not with the electrical banks.
+ * Three-phase fault (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7, `fault`): each faulted phase goes through its own controlled path of resistance Rf to a common fault node
+ * `${id}.f`; the grounded types join that node to pin `n` through Rg (Rg = 0: the fault node is `n`). Rf is the on-resistance of the path itself, so no hidden resistance is added.
+ * The path is a switch closed from `t_on` on. With clearing (`t_off` > `t_on`) the switch opens at `t_off` and hands its current over to a pair of antiparallel SCRs, gated only for the two
+ * steps after `t_off`: the SCR of the present current direction latches and stops conducting at the next zero of that phase current, as an arc does. Opening only the switch would chop the
+ * current of the line and source inductances and create an artificial overvoltage (tens of times the rated voltage). `dt`: the simulation step (width of the gate pulse).
+ * Literal numbers only. It adds signal blocks, so it runs on the flat model before the signal graph is built (expandFaults).
  */
-export function faultBank(c) {
+const FAULT_ROFF = 1e9;   // Ω, open path: leakage of 10 µA at 10 kV
+export function faultBank(c, dt = DEFAULT_SIM.dt) {
   if (c.type !== 'fault') return [c];
   const p = c.params, lit = (k, d) => { const v = Number(p[k] === undefined || p[k] === '' ? d : p[k]); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
-  const type = String(p.faultType ?? 'abcg'), m = /^(abc|ab|bc|ca|a|b|c)(g?)$/.exec(type);
+  const type = String(p.faultType ?? 'abcg'), m = /^(?:(abc|ab|bc|ca)(g?)|([abc])g)$/.exec(type);
   if (!m) throw new Error(`fastsim: ${c.id}: faultType inválido (${type})`);
-  const phases = m[1] === 'abc' ? ['a', 'b', 'c'] : m[1] === 'ca' ? ['c', 'a'] : [...m[1]], grounded = m[2] === 'g' || (phases.length === 1);
-  const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), tOn = lit('t_on', 0.1), tOff = lit('t_off', -1);
-  if (!(Rf >= 0) || !(Rg > 0 || !grounded)) throw new Error(`fastsim: ${c.id}: Rf deve ser ≥ 0 e Rg > 0 nos tipos com terra`);
-  const fx = `${c.id}.f`, out = [];
-  const ron = Rf;
-  const step = (tag, t0, before, after) => { const id = `${c.id}_t${tag}`; out.push({ id, type: 'step', params: { t0: String(t0), before: String(before), after: String(after) }, ports: { y: `${id}.y` } }); return `${id}.y`; };
-  const onSig = step('on', tOn, 0, 1), offSig = tOff > tOn ? step('off', tOff, 0, 1) : null;
+  const phases = [...(m[1] ?? m[3])], grounded = Boolean(m[2] || m[3]);
+  const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), tOn = lit('t_on', 0.1), tOff = lit('t_off', -1), clears = tOff > tOn;
+  if (!(Rf > 0)) throw new Error(`fastsim: ${c.id}: Rf deve ser > 0 (use um valor pequeno, como 1e-3, para uma falta franca)`);
+  if (grounded && !(Rg >= 0)) throw new Error(`fastsim: ${c.id}: Rg deve ser ≥ 0`);
+  const earth = c.ports.n ?? `${c.id}.n`, fx = grounded && Rg === 0 ? earth : `${c.id}.f`, out = [];
+  const step = (tag, t0) => { const id = `${c.id}_t${tag}`; out.push({ id, type: 'step', params: { t0: String(t0), before: '0', after: '1' }, ports: { y: `${id}.y` } }); return `${id}.y`; };
+  const minus = (tag, u1, u2) => { const id = `${c.id}_${tag}`; out.push({ id, type: 'sum', params: { signs: '+-' }, ports: { u1, u2, y: `${id}.y` } }); return `${id}.y`; };
+  const on = step('on', tOn), off = clears ? step('off', tOff) : null;
+  const closed = clears ? minus('closed', on, off) : on, arc = clears ? minus('arc', off, step('arc', tOff + 2 * dt)) : null;
+  const path = { Ron: String(Rf), Roff: String(FAULT_ROFF) }, scr = { ...path, Vf: '0', Ih: '0', initialState: 'off' };
   for (const k of phases) {
-    const mid = `${c.id}.s${k}`, mid2 = offSig ? `${c.id}.o${k}` : mid;
-    out.push({ id: `${c.id}_S${k}`, type: 'switch', params: {}, ports: { p: c.ports[k], n: mid, g: onSig } });
-    if (offSig) out.push({ id: `${c.id}_O${k}`, type: 'switch_nc', params: {}, ports: { p: mid, n: mid2, g: offSig } });
-    out.push({ id: `${c.id}_R${k}`, type: 'resistor', params: { R: String(ron) }, ports: { p: mid2, n: fx } });
+    out.push({ id: `${c.id}_S${k}`, type: 'switch', params: path, ports: { p: c.ports[k], n: fx, g: closed } });
+    if (clears) out.push({ id: `${c.id}_P${k}`, type: 'thyristor', params: scr, ports: { a: c.ports[k], k: fx, g: arc } }, { id: `${c.id}_N${k}`, type: 'thyristor', params: scr, ports: { a: fx, k: c.ports[k], g: arc } });
   }
-  if (grounded) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: c.ports.n ?? `${c.id}.n` } });
+  if (grounded && Rg > 0) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: earth } });
   return out;
 }
-/** The flat model with every `fault` replaced by its switches, resistors and command blocks (faultBank). */
+/** The flat model with every `fault` replaced by its switches, SCRs, resistors and command blocks (faultBank). */
 export function expandFaults(flat) {
   if (!flat?.components?.some((c) => c.type === 'fault')) return flat;
-  const components = flat.components.flatMap(faultBank), known = new Set((flat.nets ?? []).map((n) => n.id)), nets = [...(flat.nets ?? [])];
+  const dt = Number(flat.simulation?.dt) || DEFAULT_SIM.dt, components = flat.components.flatMap((c) => faultBank(c, dt)), known = new Set((flat.nets ?? []).map((n) => n.id)), nets = [...(flat.nets ?? [])];
   for (const c of components) for (const n of Object.values(c.ports)) if (!known.has(n)) { known.add(n); nets.push({ id: n, ports: [] }); }
   return { ...flat, components, nets };
 }
-
 /** Pins of a three-phase R/L/C bank: shunt `a b c` (+ `n` when grounded wye, `connection` = Yg), series `a b c` to `a2 b2 c2`. */
 const shuntPins = (params = {}) => (String(params.role) === 'series' ? ['a', 'b', 'c', 'a2', 'b2', 'c2'] : ['a', 'b', 'c', ...(params.connection === 'Yg' ? ['n'] : [])]);
 const SHUNT_ELEMENT = { capacitor3ph: ['capacitor', 'C'], inductor3ph: ['inductor', 'L'], resistor3ph: ['resistor', 'R'] };

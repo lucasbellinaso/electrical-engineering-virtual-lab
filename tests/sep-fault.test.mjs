@@ -29,17 +29,23 @@ test('portas e mapas: convencional a b c n; unifilar F (b.e#ABC) e Fn', () => {
 });
 
 const flt = (params) => ({id: 'F1', type: 'fault', ports: {a: 'ta', b: 'tb', c: 'tc', n: '0'}, params});
-test('compilação: uma chave e um resistor por fase envolvida; Rg só nos tipos com terra; chave de abertura só com t_off > t_on', () => {
-  const count = (o, t) => o.filter((c) => c.type === t).length;
-  let o = faultBank(flt({faultType: 'ag', Rf: 0.05, Rg: 0.1, t_on: 0.1, t_off: -1}));
-  assert.deepEqual([count(o, 'switch'), count(o, 'switch_nc'), count(o, 'resistor'), count(o, 'step')], [1, 0, 2, 1]);
-  o = faultBank(flt({faultType: 'bc', Rf: 0.05, Rg: 0.1, t_on: 0.1, t_off: 0.2}));
-  assert.deepEqual([count(o, 'switch'), count(o, 'switch_nc'), count(o, 'resistor'), count(o, 'step')], [2, 2, 2, 2], 'fase–fase não toca a terra');
-  o = faultBank(flt({faultType: 'abcg', Rf: 0.05, Rg: 0.1, t_on: 0.1, t_off: 0.2}));
-  assert.equal(count(o, 'resistor'), 4);
+test('compilação: Rf é a resistência do caminho de cada fase envolvida; Rg só nos tipos com terra; par de SCRs por fase só com t_off > t_on', () => {
+  const count = (o, t) => o.filter((c) => c.type === t).length, kinds = (o) => ['switch', 'thyristor', 'resistor', 'step', 'sum'].map((t) => count(o, t));
+  const base = {Rf: 0.05, Rg: 0.1, t_on: 0.1, t_off: -1};
+  let o = faultBank(flt({...base, faultType: 'ag'}));
+  assert.deepEqual(kinds(o), [1, 0, 1, 1, 0]);
+  const sw = o.find((c) => c.type === 'switch'); assert.deepEqual([sw.params.Ron, sw.ports.p, sw.ports.n], ['0.05', 'ta', 'F1.f'], 'sem resistência escondida em série com Rf');
+  assert.deepEqual(kinds(faultBank(flt({...base, faultType: 'ag', t_off: 0.1}))), [1, 0, 1, 1, 0], 't_off = t_on: nunca eliminada');
+  o = faultBank(flt({...base, faultType: 'bc', t_off: 0.2}));
+  assert.deepEqual(kinds(o), [2, 4, 0, 3, 2], 'fase–fase não toca a terra');
+  assert.equal(o.some((c) => Object.values(c.ports).includes('0')), false);
+  assert.deepEqual(kinds(faultBank(flt({...base, faultType: 'abcg', t_off: 0.2}))), [3, 6, 1, 3, 2]);
+  o = faultBank(flt({...base, faultType: 'ag', Rg: 0}));
+  assert.deepEqual([kinds(o), o.find((c) => c.type === 'switch').ports.n], [[1, 0, 0, 1, 0], '0'], 'Rg = 0: o nó de falta é o pino n');
   assert.equal(faultBank({id: 'X', type: 'resistor', params: {}, ports: {}}).length, 1, 'outro tipo passa direto');
-  assert.throws(() => faultBank(flt({faultType: 'zz'})), /faultType inválido/);
-  assert.throws(() => faultBank(flt({faultType: 'ag', Rg: 0})), /Rg > 0/);
+  for (const t of ['zz', 'a', 'ba']) assert.throws(() => faultBank(flt({faultType: t})), /faultType inválido/);
+  assert.throws(() => faultBank(flt({faultType: 'ag', Rg: -1})), /Rg deve ser ≥ 0/);
+  assert.throws(() => faultBank(flt({Rf: 0})), /Rf deve ser > 0/);
   assert.throws(() => faultBank(flt({Rf: 'x'})), /Rf deve ser um número/);
 });
 
@@ -87,3 +93,20 @@ test('perfil unifilar: com Fn aterrado a falta fase–terra circula pelo retorno
   near(rms(win(closed.ia, 0.3)), e, 4e-3, 'Fn aterrado');
   assert.ok(rms(win(opened.ia, 0.3)) < 1e-4 * e, `Fn aberto: ${rms(win(opened.ia, 0.3))}`);
 });
+
+// Eliminação no zero de corrente: a carga de 100 Ω por fase mede a sobretensão; cortar a corrente em t_off (indutância de 2 mH) dava 4,8e5 V nesta rede de 11,3 kV de pico por fase.
+const loaded = (faultType) => [C('E', 'equivalent_grid', {a: 'sa', b: 'sb', c: 'sc', n: '0'}, {}), C('F1', 'fault', {a: 'ta', b: 'tb', c: 'tc', n: '0'}, {faultType, t_on: '0.05', t_off: '0.114', Rf: '0.02', Rg: '0.02'}),
+  ...['a', 'b', 'c'].flatMap((k) => [C('VM' + k, 'voltmeter', {p: 't' + k, v: 'v' + k}, {output: true}), C('AF' + k, 'ammeter', {p: 's' + k, n: 't' + k, i: 'i' + k}, {output: true}), C('RL' + k, 'resistor', {p: 't' + k, n: '0'}, {R: '100'}),
+    C('Pv' + k, 'probe', {u: 'v' + k}, {name: 'v' + k}), C('Pi' + k, 'probe', {u: 'i' + k}, {name: 'i' + k})])];
+for (const events of [{}, {switchingEvents: true}, {switchingEvents: true, diodeLocalization: 'precise'}]) for (const type of ['ag', 'bc', 'bcg', 'abc', 'abcg']) {
+  test(`eliminação da falta ${type} no zero de corrente, sem sobretensão artificial (${JSON.stringify(events)})`, async () => {
+    const S = (await runModel({format: 'eevl-fastsim-model', version: 1, diagram: diagramOf(reg, loaded(type)), simulation: {tStop: 0.2, dt: 2e-5, decimation: 1, ...events}}, {}, {loader})).signals;
+    const peak = (a, t0, t1) => a.slice(Math.round(t0 / SIM.dt), Math.round(t1 / SIM.dt)).reduce((m, x) => Math.max(m, Math.abs(x)), 0), Vpk = Vf * Math.SQRT2;
+    for (const k of ['a', 'b', 'c']) {
+      assert.ok(peak(S['v' + k], 0.1, 0.2) < 1.05 * Vpk, `v${k}: ${peak(S['v' + k], 0.1, 0.2)}`);
+      near(peak(S['i' + k], 0.17, 0.2), Vpk / 100, 0.02, `i${k} volta à carga`);
+    }
+    const inFault = type[0] === 'b' ? 'b' : 'a';
+    assert.ok(peak(S['i' + inFault], 0.1141, 0.1143) > 1e3, 'a corrente de falta segue depois de t_off, até o zero');
+  });
+}
