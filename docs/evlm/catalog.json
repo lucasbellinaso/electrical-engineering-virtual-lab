@@ -592,7 +592,10 @@
       "AC",
       "A",
       "B",
-      "C"
+      "C",
+      "PN",
+      "PR",
+      "PMN"
      ],
      "label": {
       "pt-BR": "Condutores",
@@ -7259,6 +7262,133 @@
       "en": "Regularization constant (tau)",
       "es": "Constante de regularización (tau)"
      }
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
+  "line_dc": {
+   "category": null,
+   "palette": false,
+   "prefix": "LD",
+   "name": {
+    "pt-BR": "Linha CC",
+    "en": "DC line",
+    "es": "Línea CC"
+   },
+   "primary": "len",
+   "ports": [
+    {
+     "id": "p",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e"
+    },
+    {
+     "id": "p2",
+     "kind": "e"
+    },
+    {
+     "id": "n2",
+     "kind": "e"
+    },
+    {
+     "id": "g",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "conductors",
+    "lineModel",
+    "view"
+   ],
+   "params": {
+    "conductors": {
+     "kind": "choice",
+     "default": "PN",
+     "choices": [
+      "PN",
+      "PR",
+      "PMN"
+     ]
+    },
+    "lineModel": {
+     "kind": "choice",
+     "default": "pi",
+     "choices": [
+      "pi",
+      "series"
+     ]
+    },
+    "len": {
+     "kind": "number",
+     "default": "100",
+     "unit": "km"
+    },
+    "R": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω/km"
+    },
+    "L": {
+     "kind": "number",
+     "default": "1e-3",
+     "unit": "H/km"
+    },
+    "Lm": {
+     "kind": "number",
+     "default": "0",
+     "unit": "H/km"
+    },
+    "C": {
+     "kind": "number",
+     "default": "15e-9",
+     "unit": "F/km",
+     "when": {
+      "lineModel": [
+       "pi"
+      ]
+     }
+    },
+    "Rr": {
+     "kind": "number",
+     "default": "0.02",
+     "unit": "Ω/km",
+     "when": {
+      "conductors": [
+       "PR",
+       "PMN"
+      ]
+     }
+    },
+    "Lr": {
+     "kind": "number",
+     "default": "1.5e-3",
+     "unit": "H/km",
+     "when": {
+      "conductors": [
+       "PR",
+       "PMN"
+      ]
+     }
+    },
+    "sections": {
+     "kind": "number",
+     "default": "1"
+    },
+    "tau": {
+     "kind": "number",
+     "default": "1e-8",
+     "unit": "s"
     },
     "view": {
      "kind": "choice",

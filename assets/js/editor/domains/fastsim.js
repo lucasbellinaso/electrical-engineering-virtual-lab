@@ -10,7 +10,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {canonicalSet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
-import {neutralCarry} from '../port-profile.js?v=1.1.183';
+import {neutralCarry, dcLinePins, DC_LINE_SETS} from '../port-profile.js?v=1.1.183';
 import {evalConstant} from '../../fastsim/sample-rate.js';
 import {cplAc1Inputs, cplAc3Inputs} from '../../fastsim/cpl-ac.js';
 import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
@@ -219,11 +219,30 @@ const lineLayout = (p) => {
       Rm: by('[0.18 0.08 0.08; 0.08 0.18 0.08; 0.08 0.08 0.18]', 'Ω/km', mat), Lm: by('[2e-3 0.9e-3 0.7e-3; 0.9e-3 2e-3 0.9e-3; 0.7e-3 0.9e-3 2e-3]', 'H/km', mat),
       Cm: by('[9e-9 -1.7e-9 -0.7e-9; -1.7e-9 9.3e-9 -1.7e-9; -0.7e-9 -1.7e-9 9e-9]', 'F/km', {...mat, ...pi}), sections: {...num('1', ''), since: true}, tau: {...num('1e-8', 's'), since: true}, ...VIEW}});
 }
+// DC line (HVDC, slice 2 of docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 12.1): lumped π line with one conductor per pin of the DC set `conductors` (PN bipolar, PR monopolar with return, PMN bipolar with metallic return).
+// Conventional pins: p/m/n/r at the sending end and p2/m2/n2/r2 at the receiving end, `g` = ground return of the pole capacitances (π only). `view` = 'uni': grouped ports `P` and `Q` (`b.d#<set>`) and `G`.
+// Compiled by dcLineElements (model.js); matrices and assumptions in editor/dc-line-parameters.js. Never joins the AC conductors: the DC system is part of the port domain.
+const dcLineLayout = (p) => {
+  const set = DC_LINE_SETS.includes(p.conductors) ? p.conductors : 'PN', pi = p.lineModel !== 'series', n = [...set].length, H = 40 + 30 * n;
+  if (p.view === 'uni') {
+    const g = (id, x) => ({id, kind: 'bundle', domain: bundleDomain(set, 'd').domain, offset: {x, y: H / 2}});
+    return {W: 100, H, ports: [g('P', 0), g('Q', 100), ...(pi ? [port('e', 'G', 50, H)] : [])]};
+  }
+  const pins = dcLinePins({conductors: set, lineModel: p.lineModel});
+  return {W: 100, H, ports: [...pins.end1.map((id, k) => port('e', id, 0, 20 + 30 * k)), ...pins.end2.map((id, k) => port('e', id, 100, 20 + 30 * k)), ...(pi ? [port('e', 'g', 50, H)] : [])]};
+};
+{
+  const ret = {conductors: ['PR', 'PMN']}, pi = {lineModel: ['pi']}, by = (d, u, when) => ({...num(d, u), since: true, when});
+  def('line_dc', {prefix: 'LD', cat: 'variant', ...dcLineLayout({}), layout: dcLineLayout, portCarry: (b, a) => neutralCarry('line_dc', b, a), val: ['len', 'km'],
+    params: {conductors: {type: 'enum', options: [...DC_LINE_SETS], default: 'PN', since: true}, lineModel: {type: 'enum', options: ['pi', 'series'], default: 'pi', since: true}, len: {...num('100', 'km'), since: true},
+      R: by('0.01', 'Ω/km'), L: by('1e-3', 'H/km'), Lm: by('0', 'H/km'), C: by('15e-9', 'F/km', pi), Rr: by('0.02', 'Ω/km', ret), Lr: by('1.5e-3', 'H/km', ret),
+      sections: {...num('1', ''), since: true}, tau: {...num('1e-8', 's'), since: true}, ...VIEW}});
+}
 // Busbar (Etapa C5; `bus(...)` is a reserved word of the EVLM, the signal bus): `taps` grouped pins T1..Tn that are one and the same node per conductor (descriptor flag `tie`: computeNets joins them). No equation and no element: toNetlist drops it.
 // Odd taps are above the bar and even ones below, `pitch` px apart, so a new tap never moves the existing ones and `pitch` stretches the bar.
-const BUS_SETS = ['ABC', 'ABCN', 'AB', 'BC', 'AC', 'A', 'B', 'C'];
+const BUS_SETS = ['ABC', 'ABCN', 'AB', 'BC', 'AC', 'A', 'B', 'C', 'PN', 'PR', 'PMN'];   // the last three are DC sets (domain b.d#...): a DC busbar never joins an AC conductor
 const busLayout = (p) => {
-  const n = countOf(p, 'taps'), pitch = Number(p.pitch), domain = bundleDomain(p.conductors ?? 'ABC').domain;
+  const n = countOf(p, 'taps'), pitch = Number(p.pitch), domain = bundleDomain(p.conductors ?? 'ABC', DC_LINE_SETS.includes(p.conductors) ? 'd' : 'e').domain;
   return {W: 40 + pitch * (Math.ceil(n / 2) - 1), H: 40, ports: seqIds('T', n).map((id, i) => ({id, kind: 'bundle', domain, side: i % 2 ? 'b' : 't', offset: {x: 20 + pitch * (i >> 1), y: i % 2 ? 40 : 0}}))};
 };
 {

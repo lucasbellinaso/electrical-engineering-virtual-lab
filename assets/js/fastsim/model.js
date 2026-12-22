@@ -9,7 +9,8 @@ import { createRegistry, fromJSON, computeNets, descriptorPorts } from '../edito
 import { resolvePuFields, puFieldsOf, regionsOf } from '../editor/region-pu-fields.js?v=1.1.183';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { parseBundleDomain } from '../editor/conductors.js?v=1.1.183';
-import { groupsOf, hasUniProfile, expandGroupPins } from '../editor/port-profile.js?v=1.1.183';
+import { groupsOf, hasUniProfile, expandGroupPins, dcLinePins, DC_LINE_SETS } from '../editor/port-profile.js?v=1.1.183';
+import { dcLineMatrices } from '../editor/dc-line-parameters.js?v=1.1.183';
 import { clockPlan } from './clock.js';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastSimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
@@ -109,6 +110,7 @@ function portSpecsOf(type, params = {}) {
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'equivalent_grid': return ['a', 'b', 'c', 'n'].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
     case 'line': return ['a', 'b', 'c', 'a2', 'b2', 'c2', ...(params.lineModel === 'series' ? [] : ['g'])].map((id) => ({ id, dir: 'e' }));   // three-phase line (lineElements)
+    case 'line_dc': { const q = dcLinePins(params); return [...q.end1, ...q.end2, ...(q.g ? [q.g] : [])].map((id) => ({ id, dir: 'e' })); }   // DC line (dcLineElements)
     case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
     case 'transformer3ph': return [...['A', 'B', 'C', 'N', 'a', 'b', 'c', 'n'], ...(String(params.windings) === '3' ? ['t1', 't2', 't3', 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
@@ -418,8 +420,8 @@ export function expandFaults(flat, resolved = {}) {
  * branches (MR: no extra node, no extra state). `tau` > 0 adds rpar = Lkk/tau across each branch.
  */
 function coupledSeries(id, from, to, R, L, tau = 0) {
-  const el = [0, 1, 2].map((k) => ({ id: `${id}_L${'abc'[k]}`, kind: 'L', a: from[k], b: to[k], value: L[k][k], i0: 0, ...(tau > 0 ? { rpar: L[k][k] / tau } : {}) }));
-  for (let i = 0; i < 3; i++) for (let j = 0; j <= i; j++) {
+  const n = from.length, el = Array.from({ length: n }, (_, k) => ({ id: `${id}_L${'abc'[k]}`, kind: 'L', a: from[k], b: to[k], value: L[k][k], i0: 0, ...(tau > 0 ? { rpar: L[k][k] / tau } : {}) }));
+  for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) {
     if (j < i && L[i][j] !== 0) el.push({ kind: 'M', l1: el[j].id, l2: el[i].id, value: L[i][j] });
     if (R[i][j] !== 0) el.push({ kind: 'MR', l1: el[j].id, l2: el[i].id, value: R[i][j] });
   }
@@ -445,6 +447,30 @@ export function lineElements(c) {
     const C = div(m.C, s === 0 || s === N ? 2 * N : N), caps = [0, 1, 2].map((k) => ({ id: `${id}_C${s}${'abc'[k]}`, kind: 'C', a: at(s, k), b: c.ports.g, value: C[k][k], v0: 0, ...(tau > 0 ? { rser: tau / C[k][k] } : {}) }));
     el.push(...caps);
     for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) if (C[i][j] !== 0) el.push({ kind: 'MC', c1: caps[j].id, c2: caps[i].id, value: C[i][j] });
+  }
+  return el;
+}
+
+/**
+ * DC line (HVDC, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 12.1): `sections` equal π cells, one series branch per conductor of the DC set with the coupled L (Lm between conductors) and R of
+ * dc-line-parameters.js; the pole capacitances C/2N at the ends and C/N between cells go to pin `g` (the return has none and is NOT grounded by the line). `lineModel` = series drops C and `g`.
+ * Same regularization `tau` as the AC line. No frequency reference: L and C are physical.
+ */
+export function dcLineElements(c) {
+  const p = c.params, id = c.id, N = Number(p.sections ?? 1), tau = Number(p.tau ?? SERIES_TAU), lineModel = String(p.lineModel ?? 'pi');
+  if (!(Number.isInteger(N) && N >= 1 && N <= 20)) throw new Error(`fastsim: ${id}: sections deve ser um inteiro de 1 a 20 (valor: ${p.sections})`);
+  if (!(Number.isFinite(tau) && tau >= 0)) throw new Error(`fastsim: ${id}: tau deve ser finito e ≥ 0 (valor: ${p.tau})`);
+  if (p.conductors !== undefined && p.conductors !== '' && !DC_LINE_SETS.includes(p.conductors)) throw new Error(`fastsim: ${id}: conductors inválido (${JSON.stringify(p.conductors)}); use ${DC_LINE_SETS.join(', ')}`);
+  const q = dcLinePins(p), n = q.end1.length, num = (k) => (p[k] === undefined || p[k] === '' ? undefined : Number(p[k]));
+  let m;
+  try { m = dcLineMatrices({ conductors: q.set, model: lineModel, len: num('len'), R: num('R'), L: num('L'), Lm: num('Lm') ?? 0, C: num('C'), Rr: num('Rr'), Lr: num('Lr') }); } catch (e) { throw new Error(`fastsim: ${id}: ${e.message}`); }
+  const div = (M, k) => M.map((r) => r.map((x) => x / k)), R = div(m.R, N), L = div(m.L, N), el = [];
+  const at = (s, k) => (s === 0 ? c.ports[q.end1[k]] : s === N ? c.ports[q.end2[k]] : `${id}.s${s}${m.list[k]}`);
+  for (let s = 1; s <= N; s++) el.push(...coupledSeries(`${id}_${s}`, m.list.map((_, k) => at(s - 1, k)), m.list.map((_, k) => at(s, k)), R, L, tau));
+  if (m.C) for (let s = 0; s <= N; s++) for (let k = 0; k < n; k++) {
+    if (!(m.C[k] > 0)) continue;   // the metallic return / return conductor has no capacitance
+    const Cv = m.C[k] / (s === 0 || s === N ? 2 * N : N);
+    el.push({ id: `${id}_C${s}${m.list[k]}`, kind: 'C', a: at(s, k), b: c.ports.g, value: Cv, v0: 0, ...(tau > 0 ? { rser: tau / Cv } : {}) });
   }
   return el;
 }
@@ -1477,6 +1503,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
       case 'vgnd': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
       case 'line': E.elements.push(...lineElements({ ...c, ports: Object.fromEntries(c.specs.map((q) => [q.id, node(c, q.id)])) })); break;
+      case 'line_dc': E.elements.push(...dcLineElements({ ...c, ports: Object.fromEntries(c.specs.map((q) => [q.id, node(c, q.id)])) })); break;
       case 'coupled_series': E.elements.push(...coupledSeries(id, c.from.map((n) => node({ id, ports: { p: n } }, 'p')), c.to.map((n) => node({ id, ports: { p: n } }, 'p')), c.R, c.L, SERIES_TAU)); break;   // gridBank, Z0 < Z1
       case 'cinductor': {
         const l1 = num(c, 'L1'), l2 = num(c, 'L2'), kk = num(c, 'k');
