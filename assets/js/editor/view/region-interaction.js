@@ -12,6 +12,8 @@ const langOf = () => globalThis.document?.documentElement?.lang || 'pt-BR';
 /** Perfil de portas de uma região: representação `single` (unifilar) -> `uni`; qualquer outra, ou fora de região, `conv`. */
 export const viewForRegion = (region) => (region?.representation === 'single' ? 'uni' : 'conv');
 export const isRegion = (c) => c?.type === SEP_REGION_TYPE;
+/** O banco trifásico que a paleta insere no lugar do elemento monofásico numa região unifilar. */
+export const BANK_OF = Object.freeze({resistor: 'resistor3ph', inductor: 'inductor3ph', capacitor: 'capacitor3ph'});
 
 export function createRegionTools(doc, stack) {
   const regions = () => regionsOfState(doc.state).regions;
@@ -43,11 +45,27 @@ export function createRegionTools(doc, stack) {
     return {region: region.id};
   }
   const exclusive = (type) => compatibility(type, null).reason === 'needs-region';
-  /** Parâmetros de inserção de um item exclusivo da região em `point`: já nasce no perfil de portas da região (unifilar ou por fase), igual ao da prévia. */
-  function insertParams(type, point) {
-    if (!exclusive(type) || !hasUniProfile(type)) return {};
+  const targetRegion = (point) => {
     const list = regions(), target = resolveDropTarget(list, point);
-    return target.status === 'none' || target.status === 'ambiguous' ? {} : {view: viewForRegion(list.find((r) => r.id === target.id))};
+    return target.status === 'none' || target.status === 'ambiguous' ? null : list.find((r) => r.id === target.id);
+  };
+  /**
+   * Tipo que a paleta insere em `point`: numa região unifilar, o resistor, o indutor e o capacitor nascem como o banco trifásico (a variante `phases=3` da biblioteca, `BANK_OF`);
+   * em qualquer outro contexto, o próprio tipo. Só a região de destino único decide: fora de região, ou em sobreposição, o tipo não muda.
+   */
+  function insertTypeFor(type, point) {
+    return BANK_OF[type] && viewForRegion(targetRegion(point)) === 'uni' ? BANK_OF[type] : type;
+  }
+  /**
+   * Parâmetros de inserção do tipo `type` (já o de `insertTypeFor`) em `point`: um item exclusivo da região nasce no perfil de portas dela (unifilar ou por fase), igual ao da prévia;
+   * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos.
+   */
+  function insertParams(type, point) {
+    if (!hasUniProfile(type)) return {};
+    const region = targetRegion(point);
+    if (!region) return {};
+    const view = viewForRegion(region);
+    return exclusive(type) || view === 'uni' ? {view} : {};
   }
   /** Item exclusivo (barra, linha, falta, rede equivalente) que não ficou em região alguma: lança `EditorError` e a inserção é desfeita. */
   function assertInserted(type, assigned) {
@@ -96,5 +114,5 @@ export function createRegionTools(doc, stack) {
     const to = plan.to ? regions().find((r) => r.id === plan.to) : null;
     return applyTransfer({doc, stack, registry}, plan.ids, viewForRegion(to), {choices, extra: (s) => applyDrop(s, plan)});
   }
-  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, applyResize, dropPlan, applyDrop, applyDropWithProfile};
+  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, applyResize, dropPlan, applyDrop, applyDropWithProfile, insertTypeFor};
 }

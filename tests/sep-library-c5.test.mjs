@@ -40,7 +40,8 @@ test('fora da região, entre regiões sobrepostas ou com análise incompatível:
   k.st.addComponent({type: 'sep_region', id: 'SEP2', position: {x: 300, y: 200}, params: {width: 600, height: 400, ...EMT}});
   assert.throws(() => insert(k, 'line', {x: 400, y: 300}), (e) => e.code === 'ambiguous' && !/undefined|\{/.test(e.message));
   assert.ok(insert(k, 'resistor', {x: 900, y: 900}), 'os itens compartilhados continuam livres');
-  assert.deepEqual(k.tools.insertParams('transformer3ph', {x: 100, y: 100}), {});
+  assert.deepEqual(k.tools.insertParams('transformer3ph', {x: 400, y: 300}), {}, 'sobreposição: nada se decide pela ordem');
+  assert.deepEqual(k.tools.insertParams('transformer3ph', {x: 100, y: 100}), {view: 'uni'}, 'região de destino único (unifilar): o item compartilhado com perfil nasce uni');
 });
 
 test('arrastar para fora da região é recusado; dentro dela, não', () => {
