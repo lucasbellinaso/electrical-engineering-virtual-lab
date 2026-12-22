@@ -134,7 +134,7 @@ try {
   await sleep(150);
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="machine"] .fs-uni-shaft').length`), 1);
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="machine"] .fs-uni-signal').length`), 1);
-  assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="transformer"] .fs-uni-lead').length`), 2);
+  assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="transformer"] .fs-uni-lead').length`), 8, 'um fio por pino, sem barramento');
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar] .fs-uni-lead[data-uni-pin]').length > 0`), true);
   await shot('sep-9-simbolos-unifilares');
 

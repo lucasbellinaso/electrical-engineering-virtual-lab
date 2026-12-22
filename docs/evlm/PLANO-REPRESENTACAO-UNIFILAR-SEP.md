@@ -598,7 +598,7 @@ Z1 ──► Z2  (ZIP; só depende de #589; Z2 usa C-conv)
 
 | PR | Escopo | Depende de | Arquivos principais | Aceitação | Testes | Riscos |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Q0** | Símbolo unifilar não une pinos: sem barramento; fios individuais saindo do corpo | A4 | `view/unifilar-symbol.js`, `fastsim-view.js` | Nenhum segmento liga dois pinos; símbolo legível | Geometria pura; capturas | Baixo |
+| **Q0** (implementada) | Símbolo unifilar não une pinos: sem barramento; fios individuais saindo do corpo | A4 | `view/unifilar-symbol.js`, `fastsim-view.js` | Nenhum segmento liga dois pinos; símbolo legível | Geometria pura; capturas | Baixo |
 | **L1** | `SEP_COMPAT` × layout visual; categoria SEP só exclusivos; itens futuros desabilitados | A4 | `editor/regions.js`, paleta, i18n, ajuda | Zero duplicados; `compatibility` e `checkTransfer` iguais | Teste de duplicação; regressão #600 | Médio (descoberta) |
 | **L2** | Miniaturas contextuais nas categorias originais | L1 | `fastsim-view.js`, paleta | Regeneram só na mudança de região ativa | Unitário + visual | Baixo |
 | **U1** (implementada: `assets/js/editor/conductors.js`, `tests/sep-conductors-core.test.mjs`) | Núcleo puro `editor/conductors.js`: conjuntos, domínio canônico, compatibilidade, plano de achatamento, seleção de fases | — | novo + testes | Todas as combinações da seção 5.2 | Unitários; propriedades (ordem não importa) | Baixo |

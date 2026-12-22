@@ -532,8 +532,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-comp[data-region].eev-active .eev-region-frame{stroke-width:2.5;opacity:1;stroke-dasharray:none}
 /* Símbolo unifilar (componente membro de uma Região SEP): só o corpo muda; os pinos e fios são os de sempre */
 .fs-uni-body{fill:var(--panel,#fff);stroke:var(--ink);stroke-width:1.6}
-.fs-uni-lead,.fs-uni-bus,.fs-uni-wave{stroke:var(--ink);stroke-width:1.6;fill:none}
-.fs-uni-tick{stroke:var(--ink);stroke-width:1.2;fill:none}
+.fs-uni-lead,.fs-uni-wave{stroke:var(--ink);stroke-width:1.6;fill:none}
 .fs-uni-shaft{stroke:var(--ink);stroke-width:3;fill:none;stroke-linecap:butt}
 .fs-uni-signal{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 2;fill:none;opacity:.8}
 .fs-uni-text{fill:var(--ink);stroke:none}

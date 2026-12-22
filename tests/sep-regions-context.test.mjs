@@ -79,12 +79,18 @@ const geo = (type) => { const d = reg.getType(type), spec = getSpec(type, Object
 const len = (s) => Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y);
 const dist = (p, c) => Math.hypot(p.x - c.x, p.y - c.y);
 
-test('unifilar geometry: the three phases of a machine join into one lead; signals and the shaft are not electrical leads', () => {
+test('unifilar geometry: one individual lead per electrical pin, never a bus between pins; signals and the shaft are not electrical leads', () => {
   const {spec, g} = geo('pmsm');
   const by = (cls) => g.segments.filter((s) => s.cls === cls);
-  assert.equal(by('lead').length, 1, 'uma só ligação para as três fases');
-  assert.equal(by('bus').filter((s) => s.pin).length, 3, 'um toco por fase');
-  assert.equal(by('tick').length, 3, 'três traços = três condutores');
+  assert.deepEqual(by('lead').map((s) => s.pin).sort(), ['a', 'b', 'c'], 'um fio por fase');
+  assert.deepEqual(g.segments.filter((s) => !['lead', 'shaft', 'signal'].includes(s.cls)), [], 'sem barramento nem traços');
+  assert.ok(by('lead').every((s) => s.pin), 'todo fio sai de um pino');
+  // nenhum segmento liga dois pinos: as pontas livres dos fios são distintas e cada uma fica no corpo, não em outro pino
+  const pins = spec.ports.map((q) => q.offset);
+  for (const s of g.segments) assert.ok(!pins.some((p) => p !== s.from && Math.hypot(p.x - s.to.x, p.y - s.to.y) < 1), `segmento de ${s.pin} termina em outro pino`);
+  const ends = by('lead').map((s) => `${s.to.x},${s.to.y}`);
+  assert.equal(new Set(ends).size, ends.length, 'os fios entram no corpo em pontos distintos');
+  assert.ok(by('lead').every((s) => dist(s.to, g.center) < g.r), 'os fios terminam dentro do corpo');
   assert.equal(by('shaft').length, 1);
   assert.deepEqual([by('shaft')[0].pin, by('shaft')[0].to], ['shaft', g.center]);
   const theta = by('signal'); assert.deepEqual(theta.map((s) => s.pin), ['theta']);
@@ -93,15 +99,19 @@ test('unifilar geometry: the three phases of a machine join into one lead; signa
   // nenhum pino do símbolo some: cada terminal do componente aparece em algum traço
   for (const q of spec.ports) assert.ok(g.segments.some((s) => s.pin === q.id), q.id);
 });
-test('unifilar geometry: controlled loads keep the control input off the body; a transformer has one lead per side; single terminals go straight in', () => {
+test('unifilar geometry: controlled loads keep the control input off the body; a transformer has one lead per pin; single terminals go straight in', () => {
   const ac1 = geo('cpl_ac1').g;
   assert.deepEqual(ac1.segments.filter((s) => s.cls === 'signal').map((s) => s.pin), ['theta']);
-  assert.equal(ac1.segments.filter((s) => s.cls === 'lead').length, 1);
-  const tr = geo('transformer3ph').g;
-  assert.equal(tr.segments.filter((s) => s.cls === 'lead').length, 2, 'primário e secundário');
+  assert.equal(ac1.segments.filter((s) => s.cls === 'lead').length, 2, 'dois pinos elétricos, dois fios');
+  const tr = geo('transformer3ph');
+  const leads = tr.g.segments.filter((s) => s.cls === 'lead');
+  assert.deepEqual(leads.map((s) => s.pin).sort(), tr.spec.ports.filter((q) => q.domain === 'electrical').map((q) => q.id).sort(), 'um fio por pino, neutros incluídos');
+  const sides = (xs) => leads.filter((s) => xs(s.from)).map((s) => s.pin).sort();
+  assert.deepEqual(sides((p) => p.x < tr.spec.W / 2), ['A', 'B', 'C', 'N'], 'primário: quatro fios independentes');
   const dc = geo('cpl_dc').g;
   assert.deepEqual(dc.segments.map((s) => s.cls), ['lead', 'lead']);
-  const wf = geo('wfsm').g;   // campo no topo: uma ligação vertical própria, sem misturar com as fases
-  assert.equal(wf.segments.filter((s) => s.cls === 'lead').length, 2);
+  const wf = geo('wfsm').g;   // campo no topo: o fio vertical próprio, sem misturar com as fases
+  assert.equal(wf.segments.filter((s) => s.cls === 'lead').length, 5, 'a b c f fn: um fio por pino');
   assert.ok(wf.segments.every((s) => ![s.from, s.to].some((p) => Number.isNaN(p.x) || Number.isNaN(p.y))));
 });
+
