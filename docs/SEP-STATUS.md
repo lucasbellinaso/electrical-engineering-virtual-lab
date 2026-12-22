@@ -28,6 +28,8 @@ Fluxo a partir do desenho, Etapas D e E: [SEP-FLOW-CANVAS.md](SEP-FLOW-CANVAS.md
 
 Curto-circuito a partir do desenho: [SEP-SHORT-CIRCUIT.md](SEP-SHORT-CIRCUIT.md) (ABC e 012, faltas desenhadas e níveis por barra).
 
+Método alternativo para redes radiais: [SEP-RADIAL-SWEEP.md](SEP-RADIAL-SWEEP.md) (varredura para trás e para a frente).
+
 ## Próximas entregas em PRs de escopo independente
 1. Contrato regional EVLM e IR: identidade explícita e representação de cada região e zona,
    configuração de análise e unidades, round-trip EVLM/JSON, diagnósticos sem inferência geométrica;

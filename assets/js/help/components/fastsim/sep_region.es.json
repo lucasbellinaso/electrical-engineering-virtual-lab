@@ -22,6 +22,9 @@
       "mode": "Modo de solución de la región: temporal EMT, fasorial estacionario o fasorial dinámico RMS. El cambio conserva los datos de los demás modos.",
       "representation": "Representación de la red: monofásica, secuencia positiva, ABC o 012, dentro de las opciones que permite el modo. Una falta fase-tierra exige ABC o 012; el flujo de potencia dibujado resuelve secuencia positiva, ABC y 012 (resultados por fase o por secuencia).",
       "analysis": "Análisis estudiado: transitorio, régimen senoidal, flujo de potencia, cortocircuito o dinámica RMS. El flujo de potencia y el cortocircuito tienen solucionador, en el tipo de simulación Punto de operación. El cortocircuito usa ABC o 012, aplica las fallas dibujadas en la región y da los niveles de cortocircuito de cada barra. Los demás análisis se aceptan en la configuración y se indican como no disponibles.",
+      "flow_method": "Método del flujo de potencia: Newton-Raphson (cualquier red) o barrido radial (backward/forward sweep), solo para redes radiales y sin fuente PV. Los dos resuelven las mismas ecuaciones.",
+      "flow_tolerance": "Tolerancia del barrido radial: mayor residuo por barra, en pu de la potencia base.",
+      "flow_iterations": "Límite de iteraciones del barrido radial. Sin convergencia no se muestra ningún valor.",
       "f_nom": {
         "text": "Frecuencia nominal de la región, en Hz. Dos regiones pueden ser de 50 y 60 Hz.",
         "example": "60"

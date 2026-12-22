@@ -116,7 +116,7 @@ export function phaseCircuit(net, region, { faults = false } = {}) {
       terminals.set(x.id, phases);
     }
   }
-  return { input: { Sbase: S, nodes: [...nodes].map(([id, V]) => ({ id, V })), fixed, elements, loads }, terminals, trios: live.map((b) => b.nets) };
+  return { input: { Sbase: S, nodes: [...nodes].map(([id, V]) => ({ id, V })), fixed, elements, loads }, terminals, trios: live.map((b) => b.nets), roots: net.elements.filter((e) => e.live && e.kind === 'source').map((e) => bus.get(e.terminals[0].bus).nets[0]) };
 }
 
 /** Potência complexa Σ V·conj(I). */
@@ -129,7 +129,7 @@ const power = (v, i) => v.reduce((s, x, k) => c.add(s, c.mul(x, c.conj(i[k]))), 
  */
 export function solvePhaseFlow(net, region, options = {}) {
   const circuit = phaseCircuit(net, region);
-  return phaseSolution(circuit, solveNodalFlow(circuit.input, { ...options, trios: circuit.trios }));
+  return phaseSolution(circuit, solveNodalFlow(circuit.input, { ...options, trios: circuit.trios, roots: circuit.roots }));
 }
 /** Leitura por barra e por elemento de uma solução `r` de `circuit` (a de `solvePhaseFlow`). */
 export function phaseSolution({ input, terminals }, r) {

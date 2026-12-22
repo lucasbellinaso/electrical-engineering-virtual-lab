@@ -164,6 +164,6 @@ const VISUAL = new Set(['view', 'symbolStyle', 'connIcon', 'layout', 'show']);
  */
 export function flowSignature(region, netlist, model = {}) {
   const comps = (netlist?.components ?? []).map((c) => [c.id, c.type, Object.entries(c.params ?? {}).filter(([k]) => !VISUAL.has(k)), c.ports]);
-  return JSON.stringify([[region.mode, region.representation, region.analysis, region.fNom, region.Sbase, region.Vbase, region.base ?? null, region.members], comps,
+  return JSON.stringify([[region.mode, region.representation, region.analysis, region.fNom, region.Sbase, region.Vbase, region.base ?? null, region.members, ...(region.solver ? [region.solver] : [])], comps,
     model.constants ?? {}, model.parameters ?? {}, model.scripts?.init ?? '', model.scripts?.functions ?? '', model.submodels ?? {}]);
 }

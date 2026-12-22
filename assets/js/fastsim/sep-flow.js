@@ -5,7 +5,7 @@
  */
 import * as c from '../core/complex.js';
 import { runSepRegion } from './sep-region.js';
-import { regionFlowNetwork } from './sep-flow-network.js';
+import { findLoop, regionFlowNetwork } from './sep-flow-network.js';
 import { solvePhaseFlow, toSequence } from './sep-flow-abc.js';
 import { solveShortCircuit } from './sep-short-circuit.js';
 
@@ -32,12 +32,20 @@ export function solveRegionFlow(comps, region, options = {}) {
   const empty = (extra = {}) => ({ ok: false, region: region.id, diagnostics, islands: net.islands, buses: [], elements: [], limits: [], totals: null, iterations: 0, residual: null, ...extra });
   const say = (code, severity, details) => diagnostics.push({ code, severity, region: region.id, ...details });
   if (!net.input) return empty();
+  const sweep = region.analysis === 'power-flow' && region.solver?.method === 'sweep';
+  if (sweep) {
+    const loop = findLoop(net.elements), held = net.elements.filter((e) => e.live && e.role === 'pv');
+    if (loop) say('flow-sweep-loop', 'error', { components: loop });
+    for (const e of held) say('flow-sweep-pv', 'error', { component: e.id });
+    if (loop || held.length) return empty();
+    options = { tolerance: region.solver.tolerance, maxIter: region.solver.maxIter, ...options, method: 'sweep' };
+  }
   if (region.representation !== 'positive') return byPhase(net, region, options, { diagnostics, say, empty });
   let result;
   try { ({ result } = runSepRegion(net.input, { ...options, multipleReferences: true })); }
   catch (e) { say('flow-failed', 'error', { reason: e.message }); return empty(); }
   const iterations = result.passes.reduce((n, p) => n + p.iterations, 0);
-  if (!result.converged) { say('flow-not-converged', 'error', { iterations, reason: result.reason }); return empty({ iterations, residual: result.residual }); }
+  if (!result.converged) { say(options.method === 'sweep' ? 'flow-sweep-not-converged' : 'flow-not-converged', 'error', { iterations, reason: result.reason }); return empty({ iterations, residual: result.residual }); }
 
   const S = region.Sbase, info = new Map(net.input.buses.map((b) => [b.id, b])), at = new Map(result.buses.map((b) => [b.id, b])), byBranch = new Map(result.branches.map((b) => [b.id, b]));
   const load = new Map(result.loads.map((l) => [l.id, l])), atBus = new Map();
@@ -74,7 +82,7 @@ export function solveRegionFlow(comps, region, options = {}) {
   for (const l of limits) say('flow-q-limit', 'warning', { component: l.element, param: l.bound === 'max' ? 'Qmax' : 'Qmin' });
   const sum = (kinds, sign = 1) => { let P = 0, Q = 0; for (const e of elements) if (e.live && kinds.includes(e.kind)) for (const t of e.terminals) { P += sign * t.P; Q += sign * t.Q; } return { P, Q }; };
   const totals = { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series']) };
-  return { ok: true, region: region.id, diagnostics, islands: net.islands, buses, elements, limits, totals, iterations, residual: result.residual };
+  return { ok: true, region: region.id, method: sweep ? 'sweep' : 'newton', diagnostics, islands: net.islands, buses, elements, limits, totals, iterations, residual: result.residual };
 }
 function checkVoltage(bus, pu, say) {
   if (pu < VOLTAGE_RANGE[0] || pu > VOLTAGE_RANGE[1]) say('flow-voltage-range', 'warning', { bus, value: `${Number(pu.toPrecision(3))} pu` });
@@ -86,9 +94,9 @@ function byPhase(net, region, options, { diagnostics, say, empty }) {
   try { r = solvePhaseFlow(net, region, options); if (region.analysis === 'short-circuit' && r.converged) fault = solveShortCircuit(net, region, r, options); }
   catch (e) { if (e.diag) say('flow-parameter', 'error', e.diag); else say('flow-failed', 'error', { reason: e.message }); return empty(); }
   const { iterations, residual } = r;
-  if (!r.converged) { if (r.singular) say('flow-singular', 'error', {}); else say('flow-not-converged', 'error', { iterations, reason: r.reason }); return empty({ iterations, residual }); }
+  if (!r.converged) { if (r.singular) say('flow-singular', 'error', {}); else say(options.method === 'sweep' ? 'flow-sweep-not-converged' : 'flow-not-converged', 'error', { iterations, reason: r.reason }); return empty({ iterations, residual }); }
   if (fault?.singular) { say('flow-singular', 'error', {}); return empty({ iterations, residual }); }
-  const base = { ok: true, region: region.id, representation: region.representation, diagnostics, islands: net.islands, limits: [], iterations, residual }, before = phaseReport(net, region, r, say);
+  const base = { ok: true, region: region.id, method: options.method === 'sweep' ? 'sweep' : 'newton', representation: region.representation, diagnostics, islands: net.islands, limits: [], iterations, residual }, before = phaseReport(net, region, r, say);
   if (!fault) return { ...base, ...before };
   if (!fault.solution) say('flow-no-fault', 'warning', {});
   const after = fault.solution ? phaseReport(net, region, fault.solution) : before, was = new Map(before.buses.map((b) => [b.id, b]));

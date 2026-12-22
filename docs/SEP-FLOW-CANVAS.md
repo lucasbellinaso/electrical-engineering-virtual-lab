@@ -52,7 +52,7 @@ As barras, ilhas e bases são as da seção anterior. O cálculo é feito por co
 - **Rede equivalente:** Thévenin com `z0z1` e `xr0`, ou tensão fixa. PV não é aceito (`flow-pv-abc`).
 - **Rede sem solução única** gera `flow-singular`.
 
-O Newton impõe a lei das correntes em cada nó, com Jacobiano analítico. Parte da solução linear com as cargas como impedâncias.
+O método é Newton ou, em redes radiais, a [varredura](SEP-RADIAL-SWEEP.md). O Newton impõe a lei das correntes em cada nó, com Jacobiano analítico. Parte da solução linear com as cargas como impedâncias.
 
 ## Resultados
 
@@ -75,4 +75,4 @@ núcleo acoplado, terciário em Δ e linha não transposta; cargas por fase em Y
 
 ## Limites atuais
 
-Sem ramais monofásicos ou bifásicos como barras, sem PV em ABC e 012, sem varredura radial, despacho de várias fontes numa barra ou controle automático de tap. A matriz é densa.
+Sem ramais monofásicos ou bifásicos como barras, sem PV em ABC e 012, sem despacho de várias fontes numa barra ou controle automático de tap. A matriz é densa.

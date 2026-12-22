@@ -22,6 +22,9 @@
       "mode": "Solution mode of the region: EMT time-domain, steady-state phasor or dynamic RMS phasor. Switching preserves the data of the other modes.",
       "representation": "Network representation: single-phase, positive sequence, ABC or 012, within the options the mode allows. A phase-to-ground fault requires ABC or 012; the drawn power flow solves positive sequence, ABC and 012 (results per phase or per sequence).",
       "analysis": "Analysis under study: transient, sinusoidal steady state, power flow, short circuit or RMS dynamics. Power flow and short circuit have a solver, in the Operating point simulation type. The short circuit uses ABC or 012, applies the faults drawn in the region and gives the short-circuit levels of each bus. The other analyses are accepted in the configuration and marked as unavailable.",
+      "flow_method": "Power flow method: Newton-Raphson (any network) or radial sweep (backward/forward sweep), only for radial networks without a PV source. Both solve the same equations.",
+      "flow_tolerance": "Tolerance of the radial sweep: largest residual per bus, in pu of the base power.",
+      "flow_iterations": "Iteration limit of the radial sweep. Without convergence no value is shown.",
       "f_nom": {
         "text": "Nominal frequency of the region, in Hz. Two regions can be 50 and 60 Hz.",
         "example": "60"

@@ -64,7 +64,7 @@ export function createRegionFlow(ctx) {
     const e = entry(region);
     if (!e) { body.append(h('p', {class: 'ce-hint', role: 'status', text: tr('flow.none')})); return; }
     const r = e.result, state = !r.ok ? 'failed' : e.stale ? 'stale' : 'ok';
-    body.append(h('p', {class: 'fs-flow-state', role: 'status', 'data-state': state, text: tr(study && state === 'ok' ? 'sc.ok' : 'flow.' + state).replace('{n}', r.iterations)}));
+    body.append(h('p', {class: 'fs-flow-state', role: 'status', 'data-state': state, text: tr(state !== 'ok' ? 'flow.' + state : study ? 'sc.ok' : r.method === 'sweep' ? 'flow.sweepOk' : 'flow.ok').replace('{n}', r.iterations)}));
     const list = messages(r);
     if (list.length) body.append(h('ul', {class: 'fs-bases-messages'}, list.map((m) => h('li', {'data-severity': m.severity}, h('strong', {text: tr(m.severity === 'error' ? 'bases.error' : 'bases.warning') + ': '}), m.text))));
     if (state !== 'ok') return;

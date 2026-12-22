@@ -103,6 +103,12 @@ try {
   assert.match((await labels()).find(([k]) => k === 'EQ1.a')?.[1] ?? '', /^a: .* b: .* c: /); await shot('flow-4-abc');
   await ev(`${T}.stack.setParam('SEP1','representation','012');true`); await run();
   assert.deepEqual((await rows('sep-flow-buses')).map((r) => r.at(-4)).slice(0, 3), ['0', '1', '2']); await shot('flow-5-012');
+  // radial sweep (docs/SEP-RADIAL-SWEEP.md): the same table as Newton; the choice makes the result outdated
+  await ev(`${T}.stack.setParam('SEP1','representation','positive');true`); await run(); const newton = await rows('sep-flow-buses');
+  await ev(`${T}.stack.setParam('SEP1','flow_method','sweep');true`); assert.equal(await state(), 'stale'); await run();
+  assert.equal(await state(), 'ok', await ev(`document.getElementById('sep-flow').textContent`)); assert.match(await ev(`document.querySelector('.fs-flow-state').textContent`), /^Varredura radial: convergiu em \d+ iterações/);
+  assert.deepEqual(await rows('sep-flow-buses'), newton); await ev(`${T}.view.select?.(['SEP1']);true`); await sleep(200); await shot('flow-5b-varredura');
+  await ev(`${T}.stack.setParam('SEP1','flow_method','newton');true`);
   // short circuit (docs/SEP-SHORT-CIRCUIT.md): the levels need no fault; a drawn fault adds its currents and the labels show the currents of the terminals
   await ev(`${T}.stack.setParam('SEP1','representation','abc');${T}.stack.setParam('SEP1','analysis','short-circuit');true`); assert.equal(await state(), 'stale'); await run();
   assert.equal(await state(), 'ok', await ev(`document.getElementById('sep-flow').textContent`)); assert.match(await status(), /Curto-circuito concluído/);

@@ -22,6 +22,9 @@
       "mode": "Modo de solução da região: temporal EMT, fasorial estacionário ou fasorial dinâmico RMS. A troca preserva os dados dos demais modos.",
       "representation": "Representação da rede: monofásica, sequência positiva, ABC ou 012, dentro das opções que o modo permite. Uma falta fase-terra exige ABC ou 012; o fluxo de potência desenhado resolve sequência positiva, ABC e 012 (resultados por fase ou por sequência).",
       "analysis": "Análise estudada: transitório, regime senoidal, fluxo de potência, curto-circuito ou dinâmica RMS. O fluxo de potência e o curto-circuito têm solucionador, no tipo de simulação Ponto de operação. O curto-circuito usa ABC ou 012, aplica as faltas desenhadas na região e dá os níveis de curto de cada barra. As outras análises são aceitas na configuração e indicadas como indisponíveis.",
+      "flow_method": "Método do fluxo de potência: Newton-Raphson (qualquer rede) ou varredura radial (backward/forward sweep), só para redes radiais e sem fonte PV. Os dois resolvem as mesmas equações.",
+      "flow_tolerance": "Tolerância da varredura radial: maior resíduo por barra, em pu da potência-base.",
+      "flow_iterations": "Limite de iterações da varredura radial. Sem convergência, nenhum valor é mostrado.",
       "f_nom": {
         "text": "Frequência nominal da região, em Hz. Duas regiões podem ter 50 e 60 Hz.",
         "example": "60"

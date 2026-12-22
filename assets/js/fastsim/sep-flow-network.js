@@ -290,6 +290,24 @@ export function regionFlowNetwork(comps, region) {
     buses: [...buses.values()].map((b) => ({ id: b.id, pins: b.pins, nets: b.nets, live: live(b.id), Vnom: Vbase.get(b.id) ?? null, island: islands.findIndex((i) => i.buses.includes(b.id)) })),
     elements: elements.map((e) => ({ ...e, live: live(e.terminals[0].bus) })) };
 }
+/**
+ * Primeira malha da rede desenhada: os elementos que a formam, ou null se a rede é radial. Cada elemento de vários terminais liga as suas barras; dois em paralelo já são uma malha.
+ */
+export function findLoop(elements) {
+  const near = new Map(), join = (p, q, id) => { for (const [a, b] of [[p, q], [q, p]]) near.set(a, [...(near.get(a) ?? []), { to: b, id }]); };
+  const path = (from, to) => {
+    const via = new Map([[from, null]]);
+    for (const at of via.keys()) { if (at === to) break; for (const e of near.get(at) ?? []) if (!via.has(e.to)) via.set(e.to, { from: at, id: e.id }); }
+    if (!via.has(to)) return null;
+    const ids = new Set(); for (let at = to; via.get(at); at = via.get(at).from) ids.add(via.get(at).id);
+    return [...ids];
+  };
+  for (const e of elements) {
+    if (!e.live || e.terminals.length < 2) continue;
+    for (const { bus } of e.terminals.slice(1)) { const loop = e.terminals[0].bus === bus ? [] : path(e.terminals[0].bus, bus); if (loop) return [...new Set([...loop, e.id])].sort(); join(e.terminals[0].bus, bus, e.id); }
+  }
+  return null;
+}
 /** Matriz de linha transposta: próprios iguais entre si e mútuos iguais entre si. */
 function balanced(M) {
   const tol = 1e-9 * Math.max(...M.flat().map(Math.abs)), d = M[0][0], m = M[0][1];

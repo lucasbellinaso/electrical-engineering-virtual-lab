@@ -12,6 +12,7 @@
 import * as c from '../core/complex.js';
 import { csolve, czeros } from '../core/cmatrix.js';
 import { fsolve } from '../core/solvers.js';
+import { radialSweep, roundingFloor, sweepIterations } from './radial-sweep.js';
 import { zipCurrent } from './three-phase-flow.js';
 
 const zero = () => c.make(), EPS = 2 ** -52;
@@ -69,8 +70,9 @@ export function nodalThevenin(network, groups, options = {}) {
   });
 }
 
+/** `options.method`: 'newton-raphson' (default) or 'sweep' (radial-sweep.js), with the buses of `options.trios` as blocks and `options.roots` (node ids) as the start of the feeders. */
 export function solveNodalFlow(network, options = {}) {
-  const { Sbase, nodes, fixed = new Map(), elements, loads = [] } = network, tolerance = options.tolerance ?? 1e-9, maxIter = options.maxIter ?? 50;
+  const { Sbase, nodes, fixed = new Map(), elements, loads = [] } = network, tolerance = options.tolerance ?? 1e-9, sweeping = options.method === 'sweep', maxIter = options.maxIter ?? (sweeping ? 200 : 50);
   const { at, held, Vn, Y, J, free, pos } = assemble(network, options.trios);
   const V0 = nodes.map((x, i) => (held(x.id) ? c.scale(fixed.get(x.id), 1 / Vn[i]) : zero()));
   /** Visits every part of every load: `f(load, part, idx, v, branch)` with idx = matrix index of each node, v = voltage of the part and branch = its position in the load. */
@@ -109,17 +111,38 @@ export function solveNodalFlow(network, options = {}) {
   // the residual cannot fall below the rounding of the largest admittance
   const floor = 64 * EPS * Math.max(1, ...free.map((i) => Y[i].reduce((s, y) => s + c.abs(y), 0)));
   let r = { x: free.flatMap((i) => [V0[i].re, V0[i].im]), exitflag: 1, output: { history: [0], message: '' } };
-  try { if (free.length) r = fsolve(residual, r.x, { jacobian, tolFun: Math.max(tolerance, floor), maxIter, lineSearch: options.lineSearch ?? true }); else eachPart(V0, (l, p, idx, v, branch) => zipCurrent(p, v, l.id, branch)); }
+  try { if (sweeping && free.length) r = sweepFlow(); else if (free.length) r = fsolve(residual, r.x, { jacobian, tolFun: Math.max(tolerance, floor), maxIter, lineSearch: options.lineSearch ?? true }); else eachPart(V0, (l, p, idx, v, branch) => zipCurrent(p, v, l.id, branch)); }
   catch (e) { if (e.code !== 'ZERO_BRANCH_VOLTAGE') throw e; return { converged: false, reason: e.message, iterations: 0, residual: null }; }
-  const out = { converged: r.exitflag === 1, reason: r.exitflag === 1 ? '' : r.output.message, iterations: Math.max(0, r.output.history.length - 1), residual: r.output.history.at(-1) ?? null };
-  if (!out.converged) return out;
-  const V = unpack(r.x), voltage = new Map(nodes.map((x, i) => [x.id, c.scale(V[i], Vn[i])])), volt = (id) => (id === null ? zero() : voltage.get(id)), net = new Map(nodes.map((x) => [x.id, zero()]));
-  const drain = (list, currents) => list.forEach((id, k) => { if (id !== null) net.set(id, c.add(net.get(id), currents[k])); });
-  const currents = new Map();
-  for (const e of elements) { const i = e.nodes.map((_, p) => e.nodes.reduce((s, b, q) => c.add(s, c.mul(e.Y[p][q], volt(b))), e.J ? c.scale(e.J[p], -1) : zero())); currents.set(e.id, i); drain(e.nodes, i); }
-  const parts = new Map(loads.map((l) => [l.id, []]));
-  eachPart(V, (l, p, idx, v, branch) => { parts.get(l.id).push({ v, ...zipCurrent(p, v, l.id, branch) }); });
-  for (const l of loads) { const i = l.nodes.map((_, k) => l.parts.reduce((s, p, j) => c.add(s, c.mul(p.u[k], parts.get(l.id)[j].i)), zero())); currents.set(l.id, i); drain(l.nodes, i); }
-  /** `fixedCurrent`: what each ideal voltage delivers to the network at its node. */
-  return { ...out, voltage, currents, parts, fixedCurrent: new Map([...fixed.keys()].map((id) => [id, net.get(id)])) };
+  return finish(r);
+  /** The same equations by sweeps, from the voltages without load. */
+  function sweepFlow() {
+    // a node that only loads touch (the isolated neutral of a load) has no admittance in the network: there the load gives the linear part of its current, nominal y·(z + i/2), and the rest is swept as current
+    const M = Y.map((row) => row.slice()), wired = new Set(elements.flatMap((e) => e.nodes));
+    eachPart(V0, (l, p, idx) => {
+      if (l.nodes.every((id) => id === null || wired.has(id))) return;
+      const k = 1 / (p.m * p.vn * p.vn), share = (f) => (f ? f[0] + f[1] / 2 : 0), y = c.make(k * p.P * share(p.zip?.p), -k * p.Q * share(p.zip?.q));
+      idx.forEach((i, a) => idx.forEach((j, b) => { if (i >= 0 && j >= 0) M[i][j] = c.add(M[i][j], c.scale(c.mul(c.mul(p.u[a], y), p.t[b]), Vn[i] * Vn[j] / Sbase)); }));
+    });
+    const G = free.map((i) => free.map((j) => M[i][j])), taken = new Set(), blocks = [];
+    for (const list of [...(options.trios ?? []), ...nodes.map((x) => [x.id])]) { const own = list.map((id) => pos[at(id)]).filter((k) => k >= 0 && !taken.has(k)); if (own.length) { own.forEach((k) => taken.add(k)); blocks.push(own); } }
+    const roots = (options.roots ?? []).map((id) => blocks.findIndex((b) => b.includes(pos[at(id)]))).filter((k) => k >= 0), pair = (F) => free.map((_, k) => c.make(F[2 * k], F[2 * k + 1]));
+    let sweep;
+    try { sweep = radialSweep(G, blocks, roots); } catch { return { exitflag: 0, singular: true, output: { history: [], message: 'singular network' } }; }
+    const flat = (V) => V.flatMap((v) => [v.re, v.im]), start = sweep.solve(free.map((i) => V0.reduce((s, v, j) => (pos[j] < 0 ? c.sub(s, c.mul(M[i][j], v)) : s), J[i])));
+    const s = sweepIterations({ sweep, V: start, mismatch: (V) => pair(residual(flat(V))), measure: (_, f) => Math.max(...f.map((z) => Math.max(Math.abs(z.re), Math.abs(z.im)))), tolerance: Math.max(tolerance, roundingFloor(G)), maxIter });
+    return { x: flat(s.V), exitflag: s.converged ? 1 : 0, output: { history: s.history, message: s.reason } };
+  }
+  function finish(r) {
+    const out = { converged: r.exitflag === 1, reason: r.exitflag === 1 ? '' : r.output.message, iterations: Math.max(0, r.output.history.length - 1), residual: r.output.history.at(-1) ?? null };
+    if (!out.converged) return r.singular ? { ...out, singular: true } : out;
+    const V = unpack(r.x), voltage = new Map(nodes.map((x, i) => [x.id, c.scale(V[i], Vn[i])])), volt = (id) => (id === null ? zero() : voltage.get(id)), net = new Map(nodes.map((x) => [x.id, zero()]));
+    const drain = (list, currents) => list.forEach((id, k) => { if (id !== null) net.set(id, c.add(net.get(id), currents[k])); });
+    const currents = new Map();
+    for (const e of elements) { const i = e.nodes.map((_, p) => e.nodes.reduce((s, b, q) => c.add(s, c.mul(e.Y[p][q], volt(b))), e.J ? c.scale(e.J[p], -1) : zero())); currents.set(e.id, i); drain(e.nodes, i); }
+    const parts = new Map(loads.map((l) => [l.id, []]));
+    eachPart(V, (l, p, idx, v, branch) => { parts.get(l.id).push({ v, ...zipCurrent(p, v, l.id, branch) }); });
+    for (const l of loads) { const i = l.nodes.map((_, k) => l.parts.reduce((s, p, j) => c.add(s, c.mul(p.u[k], parts.get(l.id)[j].i)), zero())); currents.set(l.id, i); drain(l.nodes, i); }
+    /** `fixedCurrent`: what each ideal voltage delivers to the network at its node. */
+    return { ...out, voltage, currents, parts, fixedCurrent: new Map([...fixed.keys()].map((id) => [id, net.get(id)])) };
+  }
 }
