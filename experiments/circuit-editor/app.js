@@ -46,6 +46,7 @@ import {scanSubcircuits, insertSubcircuitText, insertSubcircuitBlockText, insert
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
+import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {localText} from '../../assets/js/component-library/format.js';
 import {readSpiceComponent, placeSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../../assets/js/circuits/component-library.js';
 import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
@@ -255,7 +256,7 @@ function subcktPanel(comp, api) {
   return box;
 }
 function mountLibraries() {
-  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, simulator: 'spice', say: saying, check: libraryComponent, getOpenModel: openModelForLibrary,
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, fetchLink: fetchLibrary, simulator: 'spice', say: saying, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => { const a = el('a', {download: name, href: URL.createObjectURL(new Blob([text], {type: 'text/plain'}))}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
   let shown = false;   // without libraries, before and now, the palette is already right

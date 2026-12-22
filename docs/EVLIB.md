@@ -1,6 +1,6 @@
 # Bibliotecas de componentes: arquivo `.evlib`
 
-Contrato do que está **implementado** no FastSim e no EEVL Spice. O que ainda é plano (instalação por link, ajuda no arquivo)
+Contrato do que está **implementado** no FastSim e no EEVL Spice. O que ainda é plano (ajuda no arquivo)
 está em [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md).
 
 Uma biblioteca funciona como uma *playlist*: a pessoa cria componentes no canvas (submodelos com portas no FastSim, circuitos ou
@@ -49,6 +49,7 @@ end
 - **Componentes › Bibliotecas…** cria, renomeia, dá autoria, licença e descrição, mostra ou esconde, exporta, instala um arquivo e exclui bibliotecas; e reordena, renomeia, copia e remove componentes. Com um modelo aberto que tem portas (ou dentro de um submodelo), oferece adicioná-lo.
 - **Paleta:** uma categoria por biblioteca mostrada, antes de «Submodelos». Cada componente só é lido e desenhado quando o botão dele está perto de aparecer.
 - **Grupos do EEVL na paleta**, na mesma janela (FastSim e EEVL Spice): cada categoria do próprio EEVL tem uma caixa que a mostra ou esconde. Tudo vem ligado. A escolha fica neste navegador, uma para cada aplicativo, e só muda a paleta: os tipos continuam no simulador, os circuitos que os usam abrem e simulam igual, e a busca ainda encontra o componente, com o botão que traz o grupo de volta.
+- **Instalar por link:** só de `raw.githubusercontent.com`, `gist.githubusercontent.com` e `cdn.jsdelivr.net` (o endereço da página do arquivo no GitHub ou de um Gist é convertido), só quando a pessoa pede, sem credenciais, até 2 MiB e 10 s. Com `#sha256=<hash do arquivo>` no fim do link, só serve aquele conteúdo exato. O aplicativo nunca instala nem baixa nada sozinho. Para atualizar, use o mesmo link outra vez.
 - **Instalar** sempre mostra antes o resumo do arquivo. Com um `id` já instalado e conteúdo diferente, pergunta: substituir ou manter as duas.
 - As bibliotecas ficam neste navegador (IndexedDB `eevl-component-libraries`), uma cópia para todas as abas. Limpar os dados do site as apaga: exporte o `.evlib`. Se o banco não abre (navegação privada restrita), valem até fechar a página, e a janela avisa. Depois de aberto, um erro ao gravar (falta de espaço, por exemplo) é mostrado e nada é dado como guardado.
 
@@ -96,14 +97,16 @@ end
 | `assets/js/component-library/format.js` | ler, conferir, alterar e escrever o `.evlib`; versões; *hash* |
 | `assets/js/component-library/store.js` | IndexedDB, com alternativa em memória e aviso entre abas |
 | `assets/js/component-library/catalog.js` | as bibliotecas instaladas: criar, editar, instalar, mostrar, excluir |
+| `assets/js/component-library/link.js` | os links aceitos e o download, com limites |
 | `assets/js/ui/component-library-panel.js` | as janelas; recebe do aplicativo os textos e quem confere um componente |
 | `assets/js/fastsim/component-library.js` | submodelo → bloco da biblioteca, e bloco → submodelos do circuito |
 | `assets/js/circuits/component-library.js` | subcircuito ou circuito Spice → bloco da biblioteca, e bloco → parâmetros do `spice_subckt` |
 
-Os três primeiros não conhecem simulador. **Versões automáticas:** componente novo sobe o segundo número; removido ou renomeado, o primeiro; o resto, o terceiro.
+Os quatro primeiros não conhecem simulador. **Versões automáticas:** componente novo sobe o segundo número; removido ou renomeado, o primeiro; o resto, o terceiro.
 
 **Segurança:** o arquivo é só dado. Nada é executado na leitura; os scripts do componente rodam depois, na simulação, pelo caminho dos scripts do FastSim
-([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md)). Os textos entram na página como texto. Não há acesso à rede.
+([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md)). Os textos entram na página como texto. A única rede é o download por link, limitado às três origens também
+no `connect-src` das duas páginas.
 
-**Testes:** `tests/component-library.test.mjs`, `tests/spice-component-library.test.mjs` e, no navegador, `scripts/check-fastsim-libraries-browser.mjs` e
+**Testes:** `tests/component-library.test.mjs`, `tests/component-library-link.test.mjs`, `tests/spice-component-library.test.mjs` e, no navegador, `scripts/check-fastsim-libraries-browser.mjs` e
 `scripts/check-spice-libraries-browser.mjs`.
