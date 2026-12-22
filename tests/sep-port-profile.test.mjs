@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
 import {toNetlist} from '../assets/js/fastsim/model.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
-import {fromJSON, componentPorts, checkConnection} from '../assets/js/editor/document.js';
+import {fromJSON, componentPorts, checkConnection, computeNets} from '../assets/js/editor/document.js';
 import {groupsOf, compileMap, viewOf, hasUniProfile, hiddenPhysicalPins} from '../assets/js/editor/port-profile.js';
 import {C, makeLoader} from './helpers/harness.mjs';
 
@@ -283,5 +283,60 @@ test('transferência com extra: a associação roda na mesma transação (um des
   applyTransfer(env, ['T1'], 'uni', {extra: (s) => s.setParam('T1', 'ideal', 'marcado')});
   assert.equal(doc.getComponent('T1').params.ideal, 'marcado');
   assert.equal(doc.getComponent('T1').params.view, 'uni');
+  stack.undo(); assert.equal(JSON.stringify(doc.state), before);
+});
+
+test('planTransfer: fusão exige reciprocidade — com derivação no outro lado nenhuma ponta propõe fusão unilateral (nas duas ordens)', () => {
+  // T1.a,b,c <-> T2.A,B,C diretos, e T2.A tem também uma derivação (R1)
+  const parts = [T2('T1', {a: 'm1', b: 'm2', c: 'm3'}, {conn2: 'D'}), T2('T2', {A: 'm1', B: 'm2', C: 'm3'}, {}), C('R1', 'resistor', {p: 'm1', n: '0'}, {R: '1'})];
+  const st = stateOf(parts);
+  for (const ids of [['T1', 'T2'], ['T2', 'T1']]) {
+    const p = planTransfer(st, ids, 'uni');
+    const kinds = p.items.flatMap((i) => i.sides.map((s) => `${i.id}.${s.group}:${s.kind}`));
+    assert.ok(!kinds.some((k) => k.endsWith(':merge')), kinds.join(' '));
+    assert.equal(p.ok, false);
+  }
+  // sem a derivação, a fusão volta a ser proposta nas duas pontas
+  const ok = planTransfer(stateOf(parts.slice(0, 2)), ['T1', 'T2'], 'uni');
+  assert.deepEqual(ok.items.flatMap((i) => i.sides.filter((s) => s.kind === 'merge').map((s) => `${i.id}.${s.group}`)).sort(), ['T1.X', 'T2.H']);
+});
+
+test('planTransfer: derivação só no outro lado (T1 com um fio por fase): T1 fica ambíguo por falta de reciprocidade', () => {
+  const d = diagram([T2('T1', {a: 'm1', b: 'm2', c: 'm3'}, {conn2: 'D'}), T2('T2', {A: 'm1', B: 'm2', C: 'm3'}, {}), C('R1', 'resistor', {p: 'z', n: '0'}, {R: '1'})]);
+  const pa = componentPorts(reg, d.components.find((c) => c.id === 'T2')).find((q) => q.id === 'A'), t2 = d.components.find((c) => c.id === 'T2'), r1 = d.components.find((c) => c.id === 'R1');
+  const rp = componentPorts(reg, r1).find((q) => q.id === 'p');
+  d.wires.push({id: 'WX', from: {componentId: 'T2', portId: 'A'}, to: {componentId: 'R1', portId: 'p'}, vertices: [{x: t2.position.x + pa.offset.x, y: r1.position.y + rp.offset.y}]});
+  const st = fromJSON(d, reg).state;
+  assert.equal(st.wires.filter((w) => [w.from, w.to].some((e) => e.componentId === 'T1' && e.portId === 'a')).length, 1);
+  for (const ids of [['T1', 'T2'], ['T2', 'T1']]) {
+    const p = planTransfer(st, ids, 'uni'), t1 = p.items.find((i) => i.id === 'T1').sides.find((s) => s.group === 'X'), tb = p.items.find((i) => i.id === 'T2').sides.find((s) => s.group === 'H');
+    assert.equal(t1.kind, 'ambiguous');
+    assert.equal(p.decisions.find((x) => x.id === 'T1' && x.group === 'X').reason, 'peer-not-reciprocal');
+    assert.equal(tb.kind, 'ambiguous');
+    assert.ok(!p.items.some((i) => i.sides.some((s) => s.kind === 'merge')));
+  }
+});
+
+test('aplicação: keep-conventional num par refaz o plano — o outro vira fronteira (adaptador) e as três redes são preservadas, com um desfazer', async () => {
+  // T1.X <-> T2.H com três fios; T2 tem outra fase sem fio no lado X (ambíguo), e o usuário mantém T2 convencional
+  const parts = [T2('T1', {a: 'm1', b: 'm2', c: 'm3'}, {conn2: 'D'}), T2('T2', {A: 'm1', B: 'm2', C: 'm3', a: 'q1', b: 'q2'}, {}),
+    C('Rq1', 'resistor', {p: 'q1', n: '0'}, {R: '1'}), C('Rq2', 'resistor', {p: 'q2', n: '0'}, {R: '1'})];
+  const env = setup(parts), {doc, stack} = env, before = JSON.stringify(doc.state);
+  const plan = planTransfer(doc.state, ['T1', 'T2'], 'uni');
+  assert.ok(plan.decisions.some((d) => d.id === 'T2'), JSON.stringify(plan.decisions));
+  assert.ok(plan.items.find((i) => i.id === 'T1').sides.some((s) => s.kind === 'merge'));
+  const choices = Object.fromEntries(plan.decisions.map((d) => [`${d.id}.${d.group}`, d.id === 'T2' ? 'keep-conventional' : 'insert-adapters']));
+  const r = applyTransfer(env, ['T1', 'T2'], 'uni', {choices});
+  assert.equal(r.applied, true);
+  assert.equal(doc.getComponent('T2').params.view ?? 'conv', 'conv');
+  assert.equal(doc.getComponent('T1').params.view, 'uni');
+  // T1.X não liga em porta agrupada inexistente: passa por um adaptador, e as três redes entre T1 e T2.A/B/C continuam existindo
+  assert.ok(doc.state.components.some((c) => c.type === 'mux' || c.type === 'demux'));
+  const nets = computeNets(doc.state, reg);
+  const netOf = (c, p) => nets.find((n) => n.ports.some((x) => x.componentId === c && x.portId === p))?.id;
+  const adapter = doc.state.components.find((c) => c.type === 'mux' || c.type === 'demux');
+  const members = adapter.type === 'mux' ? ['u1', 'u2', 'u3'] : ['y1', 'y2', 'y3'];
+  assert.deepEqual(members.map((m) => netOf(adapter.id, m)), ['A', 'B', 'C'].map((p) => netOf('T2', p)));
+  assert.ok(new Set(members.map((m) => netOf(adapter.id, m))).size === 3);
   stack.undo(); assert.equal(JSON.stringify(doc.state), before);
 });
