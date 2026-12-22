@@ -736,7 +736,8 @@
     "ports": [
      {
       "id": "P",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      }
     ]
    },
@@ -1805,7 +1806,8 @@
     "ports": [
      {
       "id": "S",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "theta",
@@ -4104,11 +4106,13 @@
     "ports": [
      {
       "id": "S",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "Sn",
-      "kind": "e"
+      "kind": "e",
+      "neutral": true
      }
     ]
    },
@@ -4622,11 +4626,13 @@
     "ports": [
      {
       "id": "F",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "Fn",
-      "kind": "e"
+      "kind": "e",
+      "neutral": true
      }
     ]
    },
@@ -6101,7 +6107,8 @@
     "ports": [
      {
       "id": "S",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "shaft",
@@ -6289,7 +6296,8 @@
     "ports": [
      {
       "id": "P",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      }
     ]
    },
@@ -6813,11 +6821,13 @@
     "ports": [
      {
       "id": "S",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "Sn",
-      "kind": "e"
+      "kind": "e",
+      "neutral": true
      }
     ]
    },
@@ -7140,15 +7150,18 @@
     "ports": [
      {
       "id": "P",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "G",
-      "kind": "e"
+      "kind": "e",
+      "neutral": true
      },
      {
       "id": "Q",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      }
     ]
    },
@@ -8911,7 +8924,8 @@
     "ports": [
      {
       "id": "S",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "shaft",
@@ -10952,7 +10966,8 @@
     "ports": [
      {
       "id": "P",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      }
     ]
    },
@@ -13319,19 +13334,23 @@
     "ports": [
      {
       "id": "H",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "Hn",
-      "kind": "e"
+      "kind": "e",
+      "neutral": true
      },
      {
       "id": "X",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "Xn",
-      "kind": "e"
+      "kind": "e",
+      "neutral": true
      }
     ]
    },
@@ -15046,11 +15065,13 @@
     "ports": [
      {
       "id": "S",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "Sn",
-      "kind": "e"
+      "kind": "e",
+      "neutral": true
      }
     ]
    },
@@ -15289,7 +15310,8 @@
     "ports": [
      {
       "id": "S",
-      "kind": "e"
+      "kind": "e",
+      "conductors": "ABC"
      },
      {
       "id": "shaft",

@@ -321,14 +321,21 @@ test('the checks read every recorded sample, whatever maxPoints returns', async 
 });
 
 
-test('evlm.catalog: os tipos com perfil unifilar trazem as portas de grupo e a nota de como escrever', () => {
+test('evlm.catalog: os tipos com perfil unifilar trazem as portas de grupo e a nota de como escrever', async () => {
   const t = evlmCatalog({ type: 'transformer3ph' });
-  assert.deepEqual(t.unifilar.ports.map((p) => p.id), ['H', 'Hn', 'X', 'Xn']);
-  assert.match(t.unifilar.note, /view=uni/); assert.match(t.unifilar.note, /bus\.A/);
-  assert.deepEqual(evlmCatalog({ type: 'resistor3ph' }).unifilar.ports.map((p) => p.id), ['P']);
-  assert.deepEqual(evlmCatalog({ type: 'vsine3p' }).unifilar.ports.map((p) => p.id), ['S', 'Sn']);
+  assert.deepEqual(t.unifilar.ports.map((p) => [p.id, p.conductors ?? (p.neutral ? 'neutro' : '-')]), [['H', 'ABC'], ['Hn', 'neutro'], ['X', 'ABC'], ['Xn', 'neutro']]);
+  assert.match(t.unifilar.note, /Grouped ports H, X/); assert.match(t.unifilar.note, /Ports Hn, Xn are ordinary scalar nets/); assert.match(t.unifilar.note, /bus\.A/);
+  const r = evlmCatalog({ type: 'resistor3ph' });
+  assert.deepEqual(r.unifilar.ports.map((p) => p.id), ['P']); assert.match(r.unifilar.note, /Grouped port P: .*P=bus stands for A=bus\.A, B=bus\.B, C=bus\.C/); assert.doesNotMatch(r.unifilar.note, /scalar/, 'o resistor não tem neutro');
+  const v = evlmCatalog({ type: 'vsine3p' });
+  assert.deepEqual(v.unifilar.ports.map((p) => p.id), ['S', 'Sn']); assert.match(v.unifilar.note, /Port Sn is an ordinary scalar net/);
   assert.equal(evlmCatalog({ type: 'resistor' }).unifilar, undefined, 'tipo sem perfil unifilar não ganha o campo');
-  // o que o catálogo ensina é escrito de fato: a rede de grupo compila e simula
-  const ok = evlmValidate({ text: 'evlm 1\nmodel m\n  netlist\n    VS = vsine3p(S=bus, Sn=gnd, view=uni, Vpk=311)\n    RL = resistor3ph(P=bus, R=10, view=uni)\n    G = ground(p=gnd)\n  end\n  simulation = transient(tStop=0.01, dt=0.00002, decimation=1)\nend\n' });
-  assert.equal(ok.ok ?? ok.valid ?? !(ok.errors?.length), true, JSON.stringify(ok).slice(0, 300));
+  // o que o catálogo ensina é escrito de fato: valida, simula e dá uma tensão finita e não nula
+  const text = 'evlm 1\nmodel m\n  netlist\n    VS = vsine3p(S=bus, Sn=gnd, view=uni, Vpk=311)\n    RL = resistor3ph(P=bus, R=10, view=uni)\n    VM = voltmeter(p=bus.A, grounded=1, output=1)\n    G = ground(p=gnd)\n  end\n  simulation = transient(tStop=0.02, dt=0.00002, decimation=1)\nend\n';
+  const ok = evlmValidate({ text });
+  assert.equal(ok.ok, true, JSON.stringify(ok.problems)); assert.equal(ok.canSimulate, true);
+  const sim = await evlmSimulate({ text, maxPoints: 400 }, { run });
+  assert.equal(sim.ok, true, JSON.stringify(sim).slice(0, 300));
+  const names = Object.keys(sim.signals), peak = Math.max(...names.flatMap((n) => Array.from(sim.signals[n], Math.abs)));
+  assert.ok(Number.isFinite(peak) && peak > 300 && peak < 330, `tensão de pico ${peak}`);
 });

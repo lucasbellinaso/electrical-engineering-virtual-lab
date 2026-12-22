@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FASTSIM_MODEL_TYPES, FASTSIM_CATEGORIES, vectorPinsOf } from '../assets/js/editor/domains/fastsim.js';
 import { portSpecs, optionalPorts, STRING_PARAMS } from '../assets/js/fastsim/model.js';
+import { groupsOf } from '../assets/js/editor/port-profile.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const CATALOG_JSON = join(ROOT, 'docs', 'evlm', 'catalog.json');
@@ -70,7 +71,8 @@ function unifilarOf(type, d, base) {
   if (!base || !d.params?.view?.options?.includes('uni')) return {};
   const uni = pins(type, { ...defaults(d), view: 'uni' });
   if (!uni || pinKey(uni) === pinKey(base)) return {};
-  return { unifilar: { ports: uni.map((p) => ({ id: p.id, kind: p.dir })) } };
+  const sides = groupsOf(type, { ...defaults(d), view: 'uni' }), group = new Map(sides.map((x) => [x.group, [...x.set].join('')])), neutral = new Set(sides.flatMap((x) => (x.neutral ? [x.neutral.id] : [])));
+  return { unifilar: { ports: uni.map((p) => ({ id: p.id, kind: p.dir, ...(group.has(p.id) ? { conductors: group.get(p.id) } : neutral.has(p.id) ? { neutral: true } : {}) })) } };
 }
 
 export function buildCatalog() {
