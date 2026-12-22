@@ -26,30 +26,13 @@ const derived = (expr = '20^2/P') => `  model d\n${PORTS}    constants\n      Rd
 const bench = (instances, sub, params = '') => `evlm 1\nmodel t\n${params}  netlist\n    G = ground(p=gnd)\n    V1 = vdc(p=x, n=gnd, V=20)\n    ${instances.join('\n    ')}\n  end\n${sub}end\n`;
 const ignored = (text, lang = 'pt-BR') => validateEvlm(text, { lang }).problems.filter((p) => /^W2(09|10|11)$/.test(p.code));
 
-test('W209: o tipo de variants escolhido pela instância, mesmo com duas instâncias e em qualquer ordem', () => {
-  const a = "X = v(p=x, n=gnd)", b = "Y = v(p=x, n=gnd, tipo='b')";
-  for (const list of [[a, b], [b, a]]) {
-    const w = ignored(bench(list, VARIANTS));
-    assert.deepEqual(w.map((x) => [x.code, x.kind, x.severity]), [['W209', 'instanceChoiceIgnored', 'warning']]);
-    assert.match(w[0].message, /Y\.tipo/); assert.match(w[0].message, /'a'/);
-    assert.equal(w[0].line, 6 + list.indexOf(b));
-  }
-});
-test('W209: o valor igual ao padrão e o parâmetro comum não avisam', () => {
-  assert.deepEqual(ignored(bench(["X = v(p=x, n=gnd, tipo='a', R=5)"], VARIANTS)), []);
-  assert.deepEqual(ignored(bench(['X = f(p=x, n=gnd, N=1)'], COUNT)), []);
-});
-test('W209: parâmetro estrutural, também quando vem de um parâmetro do modelo de cima', () => {
-  assert.deepEqual(ignored(bench(['X = f(p=x, n=gnd, N=3)'], COUNT)).map((w) => w.kind), ['instanceChoiceIgnored']);
-  assert.deepEqual(ignored(bench(['X = f(p=x, n=gnd, N=M)'], COUNT, '  parameters\n    M = param(3)\n  end\n')).map((w) => w.kind), ['instanceChoiceIgnored']);
-  assert.deepEqual(ignored(bench(['X = f(p=x, n=gnd, N=M)'], COUNT, '  parameters\n    M = param(1)\n  end\n')), []);
-});
-test('W209: constante calculada de um parâmetro, direta ou por outra constante', () => {
-  const w = ignored(bench(['X = d(p=x, n=gnd, P=40)'], derived()));
-  assert.deepEqual(w.map((x) => [x.code, x.kind]), [['W209', 'instanceConstantIgnored']]);
-  assert.match(w[0].message, /Rd/);
-  assert.deepEqual(ignored(bench(['X = d(p=x, n=gnd, Q=4)'], derived())), [], 'um parâmetro que nenhuma constante lê');
-  assert.deepEqual(ignored(bench(['X = d(p=x, n=gnd, P=40)'], derived('4'))), []);
+test('W209: só quando o valor não é conhecido antes de simular', () => {
+  for (const inst of ["X = v(p=x, n=gnd, tipo='b')", "X = v(p=x, n=gnd, tipo='a', R=5)"]) assert.deepEqual(ignored(bench([inst], VARIANTS)), []);
+  assert.deepEqual(ignored(bench(['X = f(p=x, n=gnd, N=M)'], COUNT, '  parameters\n    M = param(3)\n  end\n')), []);
+  assert.deepEqual(ignored(bench(['X = d(p=x, n=gnd, P=40)'], derived())), [], 'uma constante calculada do parâmetro é refeita');
+  const w = ignored(bench(['X = f(p=x, n=gnd, N=Nc)', 'Y = f(p=x, n=gnd)'], COUNT, '  ```evls init\n  Nc = 3;\n  ```\n'));
+  assert.deepEqual(w.map((x) => [x.code, x.kind, x.severity]), [['W209', 'instanceChoiceIgnored', 'warning']]);
+  assert.match(w[0].message, /X\.N .*f .*init.*\(1\)/);
 });
 test('W210: variants dentro de um case', () => {
   const nested = VARIANTS.replace("        netlist\n          R1 = resistor(p=p, n=n, R=R)\n        end\n", "        variants tipo\n          case 'a'\n            netlist\n              R1 = resistor(p=p, n=n, R=R)\n            end\n          case 'b'\n            netlist\n              R1 = resistor(p=p, n=n, R=R)\n            end\n        end\n");
@@ -62,7 +45,7 @@ test('W211: tamanho e desenhos do símbolo; rótulo e pinos não avisam', () => 
   assert.deepEqual(ignored(bench(['X = f(p=x, n=gnd)'], ext("      symbol = box(label='F')\n      p = pin(side='left', order=1)\n"))), []);
 });
 test('os avisos existem nos três idiomas e não impedem simular', () => {
-  const text = bench(["X = v(p=x, n=gnd, tipo='b')"], VARIANTS), all = ['pt-BR', 'en', 'es'].map((l) => ignored(text, l)[0].message);
+  const text = bench(['X = f(p=x, n=gnd, N=Nc)'], COUNT, '  ```evls init\n  Nc = 3;\n  ```\n'), all = ['pt-BR', 'en', 'es'].map((l) => ignored(text, l)[0].message);
   assert.equal(new Set(all).size, 3);
   assert.equal(validateEvlm(text, { lang: 'en' }).canSimulate, true);
 });

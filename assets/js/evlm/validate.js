@@ -62,8 +62,8 @@ const MESSAGES = {
     inheritNoSource: '{name} herda o período, mas nenhuma origem discreta alimenta suas entradas: dê um Ts numérico.',
     variantsParam: 'variants {param} precisa de um parâmetro com choices.', variantMissing: 'Falta case {value} em variants {param}.',
     variantUnknown: '{value} não é opção de {param}: as opções são {choices}.', requirementFailed: 'Requisito não atendido: {message}',
-    instanceChoiceIgnored: 'O valor de {name} nesta instância ainda não é usado: ele muda a montagem de {type}, e a simulação usa o valor padrão ({value}). Mude o padrão no modelo, ou faça uma cópia do modelo.',
-    instanceConstantIgnored: 'O valor de {name} nesta instância não chega à constante {constant} de {type}, que usa o valor padrão ({value}). Escreva a conta no argumento do componente ou no script init.',
+    instanceChoiceIgnored: 'O valor de {name} muda a montagem de {type} e precisa ser conhecido antes de simular; aqui ele depende do script init, e a instância usa o valor padrão ({value}).',
+    tooManyVersions: 'As instâncias de {type} pedem mais de {max} montagens diferentes. Reduza as combinações dos parâmetros que mudam o circuito.',
     nestedVariants: 'variants dentro de um case ainda não é lido: o que está nele fica fora da simulação. Use dois blocos variants lado a lado.',
     symbolIgnored: 'O FastSim ainda não desenha isto no símbolo do bloco: {names}. O símbolo é uma caixa com o rótulo e os pinos.',
     unused: '{name} é declarado e nunca usado.', singleTerminal: 'A rede {net} liga um só terminal ({pin}).',
@@ -127,8 +127,8 @@ const MESSAGES = {
     inheritNoSource: '{name} inherits its period, but no discrete source feeds its inputs: give it a numeric Ts.',
     variantsParam: 'variants {param} needs a parameter with choices.', variantMissing: 'case {value} is missing in variants {param}.',
     variantUnknown: '{value} is not an option of {param}: the options are {choices}.', requirementFailed: 'Requirement not met: {message}',
-    instanceChoiceIgnored: 'The value of {name} in this instance is not used yet: it changes how {type} is built, and the simulation uses the default value ({value}). Change the default in the model, or make a copy of the model.',
-    instanceConstantIgnored: 'The value of {name} in this instance does not reach the constant {constant} of {type}, which uses the default value ({value}). Write the calculation in the component argument or in the init script.',
+    instanceChoiceIgnored: 'The value of {name} changes how {type} is built and must be known before simulating; here it depends on the init script, so the instance uses the default value ({value}).',
+    tooManyVersions: 'The instances of {type} need more than {max} different versions. Reduce the combinations of the parameters that change the circuit.',
     nestedVariants: 'variants inside a case is not read yet: what is in it is left out of the simulation. Use two variants blocks side by side.',
     symbolIgnored: 'The FastSim does not draw this in the block symbol yet: {names}. The symbol is a box with the label and the pins.',
     unused: '{name} is declared and never used.', singleTerminal: 'The net {net} connects a single terminal ({pin}).',
@@ -192,8 +192,8 @@ const MESSAGES = {
     inheritNoSource: '{name} hereda el período, pero ningún origen discreto alimenta sus entradas: dele un Ts numérico.',
     variantsParam: 'variants {param} necesita un parámetro con choices.', variantMissing: 'Falta case {value} en variants {param}.',
     variantUnknown: '{value} no es una opción de {param}: las opciones son {choices}.', requirementFailed: 'Requisito no cumplido: {message}',
-    instanceChoiceIgnored: 'El valor de {name} en esta instancia todavía no se usa: cambia el montaje de {type}, y la simulación usa el valor predeterminado ({value}). Cambie el valor predeterminado en el modelo, o haga una copia del modelo.',
-    instanceConstantIgnored: 'El valor de {name} en esta instancia no llega a la constante {constant} de {type}, que usa el valor predeterminado ({value}). Escriba la cuenta en el argumento del componente o en el script init.',
+    instanceChoiceIgnored: 'El valor de {name} cambia el montaje de {type} y debe conocerse antes de simular; aquí depende del script init, y la instancia usa el valor predeterminado ({value}).',
+    tooManyVersions: 'Las instancias de {type} piden más de {max} montajes diferentes. Reduzca las combinaciones de los parámetros que cambian el circuito.',
     nestedVariants: 'variants dentro de un case todavía no se lee: lo que contiene queda fuera de la simulación. Use dos bloques variants uno al lado del otro.',
     symbolIgnored: 'El FastSim todavía no dibuja esto en el símbolo del bloque: {names}. El símbolo es una caja con el rótulo y los pines.',
     unused: '{name} se declara y nunca se usa.', singleTerminal: 'La red {net} conecta un solo terminal ({pin}).',
@@ -225,8 +225,10 @@ const CODE = {
   mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118',
   systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
-  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', instanceConstantIgnored: 'W209', nestedVariants: 'W210', symbolIgnored: 'W211',
+  modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204', instanceChoiceIgnored: 'W209', tooManyVersions: 'E117', nestedVariants: 'W210', symbolIgnored: 'W211',
 };
+/** Code (E101, W201, ...) of a kind of diagnostic. */
+export const codeOf = (kind) => CODE[kind];
 /** Message of a validator diagnostic (kind as in CODE) in a language; `did` and `available` add the suggestion. */
 export function validateMessage(kind, params = {}, lang = 'pt-BR') {
   const M = MESSAGES[lang] ?? MESSAGES.en;
@@ -240,7 +242,7 @@ export function validateMessage(kind, params = {}, lang = 'pt-BR') {
 /* ----------------------------- helpers ----------------------------- */
 const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
 /** Every name an expression reads (functions included: they never collide with a parameter that is read). */
-function namesOf(node, out = new Set()) {
+export function namesOf(node, out = new Set()) {
   if (!node || typeof node !== 'object') return out;
   if (Array.isArray(node)) { node.forEach((n) => namesOf(n, out)); return out; }
   if (node.type === 'name') out.add(node.name);
@@ -999,22 +1001,16 @@ class ModelCheck {
     }
   }
   /**
-   * W209: a value the simulation does not use yet. A submodel is built once, with its default values, so a parameter that chooses a `case`
-   * of `variants` or is structural keeps the default in every instance, and so does a constant calculated from a parameter. A value equal
-   * to the default changes nothing and is not reported.
+   * W209: the value of a parameter that chooses a `case` of `variants` or is structural is needed before the run, to build this instance's own
+   * version of the submodel (expand.js, elaborateInstances). One that only the `init` script knows cannot be used: the instance is built with
+   * the default.
    */
   checkInstanceUse(k, sub, specs, env, instance) {
     const parent = this.env(), dflt = specs.get(k.name).args[0];
     if (!dflt || isDescriptorCall(dflt)) return;
-    const value = tryEval(k.value, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n))), usual = tryEval(dflt, () => undefined);
-    if (value !== undefined && value === usual) return;
-    const params = { name: `${instance}.${k.name}`, type: sub.sourceName ?? sub.name, value: formatExpr(dflt) };
+    if (tryEval(k.value, (n) => (Object.hasOwn(env ?? {}, n) ? env[n] : parent(n))) !== undefined) return;
     const structural = specs.get(k.name).kwargs.some((x) => x.name === 'structural' && plain(x.value) === 'true');
-    if (structural || sub.items.some((i) => i.type === 'variants' && i.param === k.name)) { this.add('instanceChoiceIgnored', k, params); return; }
-    const constants = new Map(sub.items.filter((i) => i.type === 'section' && i.name === 'constants').flatMap((i) => callsOf(i.statements)).map((c) => [c.name, c.value.args[0]]));
-    const reads = (node, seen = new Set()) => [...namesOf(node)].some((n) => n === k.name || (constants.has(n) && !seen.has(n) && reads(constants.get(n), seen.add(n))));
-    const hit = [...constants].find(([, node]) => reads(node));
-    if (hit) this.add('instanceConstantIgnored', k, { ...params, constant: hit[0] });
+    if (structural || sub.items.some((i) => i.type === 'variants' && i.param === k.name)) this.add('instanceChoiceIgnored', k, { name: `${instance}.${k.name}`, type: sub.sourceName ?? sub.name, value: formatExpr(dflt) });
   }
   /** A field of a bus written in this netlist must be one of its arguments (a bus port's fields come from outside and are not checked). */
   checkBusMember(head, member, node, once = (fn) => fn()) {
