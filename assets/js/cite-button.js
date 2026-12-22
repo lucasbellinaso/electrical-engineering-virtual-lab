@@ -7,9 +7,9 @@ import { buildCitation, citedWorks, findCitationEntry } from './citation.js';
 
 const root = new URL('../../', import.meta.url);
 const TEXT = {
-  'pt-BR': { works: 'Componentes deste circuito com trabalho próprio', worksNote: 'Cite também estes trabalhos, indicados por quem fez os componentes. O EEVL não confere as citações.', cite: 'Citar', title: 'Como citar', close: 'Fechar', copy: 'Copiar', copied: 'Copiado!', noDoi: 'DOI ainda não registrado: a citação usa o link do aplicativo.', part: 'Aplicativo da plataforma EEVL. Se usou só este aplicativo, cite os autores dele.', own: 'Aplicativo com registro próprio.', more: 'Mais sobre citação' },
-  en: { works: 'Components of this circuit with a work of their own', worksNote: 'Cite these works too, given by the authors of the components. EEVL does not check the citations.', cite: 'Cite', title: 'How to cite', close: 'Close', copy: 'Copy', copied: 'Copied!', noDoi: 'DOI not registered yet: the citation uses the app link.', part: 'Application of the EEVL platform. If you used only this application, cite its authors.', own: 'Application with its own record.', more: 'More about citation' },
-  es: { works: 'Componentes de este circuito con trabajo propio', worksNote: 'Cite también estos trabajos, indicados por quienes hicieron los componentes. EEVL no comprueba las citas.', cite: 'Citar', title: 'Cómo citar', close: 'Cerrar', copy: 'Copiar', copied: '¡Copiado!', noDoi: 'DOI aún no registrado: la cita usa el enlace de la aplicación.', part: 'Aplicación de la plataforma EEVL. Si usó solo esta aplicación, cite a sus autores.', own: 'Aplicación con registro propio.', more: 'Más sobre la cita' },
+  'pt-BR': { works: 'Componentes deste circuito com trabalho próprio', worksNote: 'Cite também estes trabalhos, indicados por quem fez os componentes. O EEVL não confere as citações.', ask: 'Se usar resultados do EEVL em trabalho acadêmico, relatório ou material didático, cite como abaixo.', remind: 'Vai usar este resultado em um trabalho? Cite o EEVL.', later: 'Agora não', cite: 'Citar', title: 'Como citar', close: 'Fechar', copy: 'Copiar', copied: 'Copiado!', noDoi: 'DOI ainda não registrado: a citação usa o link do aplicativo.', part: 'Aplicativo da plataforma EEVL. Se usou só este aplicativo, cite os autores dele.', own: 'Aplicativo com registro próprio.', more: 'Mais sobre citação' },
+  en: { works: 'Components of this circuit with a work of their own', worksNote: 'Cite these works too, given by the authors of the components. EEVL does not check the citations.', ask: 'If you use EEVL results in academic work, a report or teaching material, please cite as below.', remind: 'Using this result in your work? Please cite EEVL.', later: 'Not now', cite: 'Cite', title: 'How to cite', close: 'Close', copy: 'Copy', copied: 'Copied!', noDoi: 'DOI not registered yet: the citation uses the app link.', part: 'Application of the EEVL platform. If you used only this application, cite its authors.', own: 'Application with its own record.', more: 'More about citation' },
+  es: { works: 'Componentes de este circuito con trabajo propio', worksNote: 'Cite también estos trabajos, indicados por quienes hicieron los componentes. EEVL no comprueba las citas.', ask: 'Si usa resultados de EEVL en un trabajo académico, informe o material didáctico, cite como abajo.', remind: '¿Va a usar este resultado en un trabajo? Cite EEVL.', later: 'Ahora no', cite: 'Citar', title: 'Cómo citar', close: 'Cerrar', copy: 'Copiar', copied: '¡Copiado!', noDoi: 'DOI aún no registrado: la cita usa el enlace de la aplicación.', part: 'Aplicación de la plataforma EEVL. Si usó solo esta aplicación, cite a sus autores.', own: 'Aplicación con registro propio.', more: 'Más sobre la cita' },
 };
 const lang = () => (TEXT[document.documentElement.lang] ? document.documentElement.lang : (document.documentElement.lang || '').startsWith('pt') ? 'pt-BR' : (document.documentElement.lang || '').startsWith('es') ? 'es' : 'en');
 const tr = (k) => TEXT[lang()][k];
@@ -51,7 +51,9 @@ export async function setupCiteButton({ before = null, parent = null, works = nu
   label();
   new MutationObserver(label).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   if (before) before.insertAdjacentElement('beforebegin', button); else parent.append(button);
-  button.addEventListener('click', () => openDialog(findCitationEntry(currentPath(), catalog, citation, pick), citation, works));
+  const open = () => openDialog(findCitationEntry(currentPath(), catalog, citation, pick), citation, works);
+  button.addEventListener('click', open);
+  document.addEventListener('eevl-export', () => remind(open), { once: true });   // the page announces a figure or data file the person saved
   return button;
 }
 
@@ -72,6 +74,17 @@ function worksSection(list) {
   return sec;
 }
 
+/** Pedido de citação depois da primeira figura ou arquivo de dados que a pessoa salva na visita. Não bloqueia nada, não tira o foco e some sozinho. */
+function remind(open) {
+  const note = Object.assign(document.createElement('div'), { className: 'eevl-cite-remind' });
+  note.setAttribute('role', 'status'); note.setAttribute('data-legacy-no-translate', '');
+  const action = (label, run) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label }); b.addEventListener('click', () => { note.remove(); run?.(); }); return b; };
+  document.body.append(note);
+  note.append(Object.assign(document.createElement('span'), { textContent: tr('remind') }), action(tr('cite'), open), action(tr('later')));
+  const leave = () => setTimeout(() => { if (note.matches(':hover, :focus-within')) leave(); else note.remove(); }, 15000);
+  leave();
+}
+
 function openDialog(entry, citation, works) {
   const c = buildCitation(entry, citation, new Date());
   const dlg = document.createElement('dialog');
@@ -81,6 +94,7 @@ function openDialog(entry, citation, works) {
   const block = (name, text) => `<div class="row"><h3>${name}</h3><button type="button" data-copy="${name}">${tr('copy')}</button></div><pre>${esc(text)}</pre>`;
   dlg.innerHTML = `<header><h2 id="eevl-cite-title">${tr('title')}</h2><button type="button" data-close>${tr('close')}</button></header>
     <div class="body"><p class="meta"><strong>${esc(c.title)}</strong>${c.version ? ` · v${esc(c.version)}` : ''} — ${esc(c.authors.join(', '))}</p>
+    <p class="note">${tr('ask')}</p>
     <p class="note">${tr(c.own ? 'own' : 'part')} ${c.doi ? `DOI: <a href="https://doi.org/${esc(c.doi)}" target="_blank" rel="noopener">${esc(c.doi)}</a>` : tr('noDoi')}</p>
     ${block('ABNT', c.abnt)}${block('APA', c.apa)}${block('BibTeX', c.bibtex)}
     <p class="note"><a href="${esc(new URL('CITATION.md', citation.platform.repositoryUrl + '/blob/main/').href)}" target="_blank" rel="noopener">${tr('more')}</a></p></div>`;

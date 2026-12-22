@@ -1082,7 +1082,7 @@ function buildFilePanel(comp, {h, t}) {
   }
   if (comp.type === 'to_file') {
     const button = h('button', {type: 'button', class: 'eev-btn', text: t('file.download')});
-    button.addEventListener('click', () => { if (!saveSignalFile(comp.params.file || comp.id)) say(tr('file.noData')); });
+    button.addEventListener('click', () => { if (saveSignalFile(comp.params.file || comp.id)) document.dispatchEvent(new CustomEvent('eevl-export')); else say(tr('file.noData')); });
     return h('div', {class: 'eev-actions'}, button);
   }
   return null;
