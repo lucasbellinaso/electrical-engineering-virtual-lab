@@ -6,12 +6,12 @@
  *   printLibrary(library)              -> o texto; parseLibrary(printLibrary(x)) devolve o mesmo conteúdo
  *   newLibrary(name, {id, lang, taken})
  *   putComponent, removeComponent, renameComponent, moveComponent, withDetails -> uma biblioteca nova (a recebida não muda), com a versão ajustada
- *   componentInfo(text)                -> {name, title, simulators} de um bloco `model ... end`
+ *   componentInfo(text)                -> {name, title, description, simulators} de um bloco `model ... end`
  *   spiceFences(text)                  -> os textos das cercas ```spice do componente
  *   mergeModels(before, text)          -> `text` com o modelo do outro simulador que só `before` tem
  *   normalizedText(text), componentHash(text) -> a forma sem comentários, espaços nem procedência, e o SHA-256 dela
  *
- * Uma biblioteca é `{name, id, version, title, description, authors, license, components: [{name, title, simulators, text}]}`; `text` é o
+ * Uma biblioteca é `{name, id, version, title, description, authors, license, components: [{name, title, description, simulators, text}]}`; `text` é o
  * bloco `model ... end` como escrito (sem recuo), com os comentários. `simulators` diz para quais simuladores ele tem modelo: 'spice' quando traz
  * uma cerca ```spice; 'fastsim' quando traz qualquer outra coisa além dos dados (ou nada: um modelo vazio é um EVLM por escrever).
  * @module component-library/format
@@ -46,7 +46,7 @@ export function identFrom(name, fallback = 'componente') {
 }
 
 const isSpice = (i) => i.type === 'fence' && i.lang === 'spice';
-const isData = (i) => i.type === 'statement' && (i.name === 'title' || i.name === 'summary' || i.name === 'provenance');
+const isData = (i) => i.type === 'statement' && (i.name === 'title' || i.name === 'description' || i.name === 'provenance');
 const simulatorsOf = (node) => { const spice = node.items.some(isSpice); return [...(!spice || node.items.some((i) => !isSpice(i) && !isData(i)) ? ['fastsim'] : []), ...(spice ? ['spice'] : [])]; };
 
 /* ----------------------------- leitura ----------------------------- */
@@ -83,8 +83,8 @@ export function parseLibrary(text, { lang = 'pt-BR' } = {}) {
   for (const it of root.items) {
     if (isModel(it)) {
       if (!COMPONENT_NAME_RE.test(it.name) || FORBIDDEN.has(it.name)) fail('componentName', it.line, { name: it.name });
-      const title = textOf(it.items.find((i) => i.type === 'statement' && i.name === 'title' && i.value?.type === 'call')?.value);
-      lib.components.push({ name: it.name, title, simulators: simulatorsOf(it), text: dedent(src.slice(it.span[0], it.span[1])) });
+      const words = (f) => { const v = it.items.find((i) => i.type === 'statement' && i.name === f)?.value; return v?.type === 'call' ? textOf(v) : {}; };
+      lib.components.push({ name: it.name, title: words('title'), description: words('description'), simulators: simulatorsOf(it), text: dedent(src.slice(it.span[0], it.span[1])) });
       continue;
     }
     if (it.type !== 'statement') { fail('onlyModels', it.line, { name: it.name ?? it.type }); continue; }
@@ -134,7 +134,7 @@ function componentNode(text) {
 }
 export function componentInfo(text) {
   const n = componentNode(text);
-  return { name: n.name, title: textOf(n.items.find((i) => i.type === 'statement' && i.name === 'title')?.value), simulators: simulatorsOf(n) };
+  return { name: n.name, title: textOf(statementOf(n, 'title')?.value), description: textOf(statementOf(n, 'description')?.value), simulators: simulatorsOf(n) };
 }
 export const spiceFences = (text) => componentNode(text).items.filter(isSpice).map((f) => f.text);
 /** As linhas [primeira, última) das cercas ```spice do primeiro nível, no texto do bloco. */
@@ -148,23 +148,34 @@ export function mergeModels(before, text) {
   const lines = (t) => t.split('\n'), cut = (t) => { const L = lines(t); for (const [a, b] of spiceLines(t).reverse()) L.splice(a, b - a); return L; };
   const fences = (t) => spiceLines(t).flatMap(([a, b]) => lines(t).slice(a, b));
   const withFences = (L, f) => [...L.slice(0, -1), ...f, L.at(-1)].join('\n');
-  if (has(old, 'spice') && !has(now, 'spice')) return withFences(lines(text), fences(before));
-  if (has(old, 'fastsim') && !has(now, 'fastsim')) return withNameAndTitle(withFences(cut(before), fences(text)), { name: now.name, title: now.title });
-  return text;
+  // a descrição de antes fica quando o modelo novo não traz a sua (o canvas não a edita)
+  const about = Object.values(now.description).some(Boolean) ? now.description : old.description;
+  if (has(old, 'spice') && !has(now, 'spice')) return withTexts(withFences(lines(text), fences(before)), { description: about });
+  if (has(old, 'fastsim') && !has(now, 'fastsim')) return withTexts(withFences(cut(before), fences(text)), { name: now.name, title: now.title, description: about });
+  return withTexts(text, { description: about });
 }
-/** O bloco com outro nome e outro título (`title` vazio tira a linha); o resto fica como escrito. */
-export function withNameAndTitle(text, { name, title }) {
-  const n = componentNode(text), head = /^model\s+/.exec(text)[0].length, edits = [[head, head + n.name.length, name]];
-  if (title !== undefined) {
-    const st = n.items.find((i) => i.type === 'statement' && i.name === 'title'), has = Object.values(title).some(Boolean), line = `title = ${textCall(title)}`;
+const statementOf = (n, field) => n.items.find((i) => i.type === 'statement' && i.name === field);
+/** O bloco com outro nome, título ou descrição (um texto vazio tira a linha; ausente, não muda); o resto fica como escrito. */
+export function withTexts(text, { name, ...fields }) {
+  const n = componentNode(text), edits = [], added = [];
+  if (name !== undefined) { const head = /^model\s+/.exec(text)[0].length; edits.push([head, head + n.name.length, name]); }
+  for (const field of ['title', 'description']) {
+    const value = fields[field];
+    if (value === undefined) continue;
+    const st = statementOf(n, field), has = Object.values(value).some(Boolean), line = `${field} = ${textCall(value)}`;
     if (st) {
       let [a, b] = [st.span[0] - OFFSET, st.span[1] - OFFSET];
       if (!has) { while (a > 0 && text[a - 1] !== '\n') a--; const e = text.indexOf('\n', b); b = e < 0 ? text.length : e + 1; }
       edits.push([a, b, has ? line : '']);
-    } else if (has) { const e = text.indexOf('\n'); edits.push([e, e, `\n  ${line}`]); }
+    } else if (has) added.push(`\n  ${line}`);
+  }
+  if (added.length) {   // depois do título, quando há; senão na primeira linha
+    const title = fields.title === undefined || Object.values(fields.title).some(Boolean) ? statementOf(n, 'title') : null, from = title ? title.span[1] - OFFSET : 0, e = text.indexOf('\n', from);
+    edits.push([e, e, added.join('')]);
   }
   return edits.sort((x, y) => y[0] - x[0]).reduce((s, [a, b, t]) => s.slice(0, a) + t + s.slice(b), text);
 }
+export const withNameAndTitle = (text, { name, title }) => withTexts(text, { name, title });
 /** O bloco sem comentários, linhas em branco, espaços de estilo nem a linha `provenance`: o que identifica o conteúdo. */
 export function normalizedText(text) {
   const src = wrap(text), t = parseEvlm(src);
@@ -222,6 +233,12 @@ export function renameComponent(lib, from, { name, title }) {
   if (name !== from && lib.components.some((c) => c.name === name)) throw new Error(`evlib: ${name} já existe`);
   const components = lib.components.map((c) => (c.name === from ? { ...c, name, title, text: withNameAndTitle(c.text, { name, title }) } : c));
   return { ...lib, components, version: bumpVersion(lib.version, name === from ? 'patch' : 'major') };
+}
+/** A descrição de um componente, nos idiomas de `description`: o texto que a paleta e as propriedades mostram como ajuda. */
+export function describeComponent(lib, name, description) {
+  const clean = Object.fromEntries(Object.entries(description).map(([l, t]) => [l, String(t).replace(/\s+/g, ' ').trim().slice(0, LIBRARY_LIMITS.description)]).filter(([, t]) => t));
+  const components = lib.components.map((c) => (c.name === name ? { ...c, description: clean, text: withTexts(c.text, { description: clean }) } : c));
+  return { ...lib, components, version: bumpVersion(lib.version, 'patch') };
 }
 /** Autoria, licença e descrição: textos aparados, autores sem vazios nem repetidos. Sem mudança, devolve a mesma biblioteca. */
 export function withDetails(lib, { authors = lib.authors, license = lib.license, description = lib.description } = {}) {

@@ -417,7 +417,7 @@ function addLibraryCategory(box, entry) {
   sec.querySelector('.fs-cat-btn').title = tr('lib.categoryTip', {name: title});
   for (const c of entry.library.components.filter(forFastSim)) {
     const label = localText(c.title, lang, c.name), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': `${id}/${c.name}`, 'data-library': entry.id, 'data-component': c.name, 'aria-pressed': 'false'});
-    b.append(el('span', {}, label)); b.title = tr('lib.placeTip', {name: label});
+    b.append(el('span', {}, label)); b.title = [localText(c.description, lang), tr('lib.placeTip', {name: label})].filter(Boolean).join('\n');
     b.addEventListener('click', () => placeFromLibrary(entry, c, label));
     grid.append(b);
   }
@@ -470,8 +470,17 @@ function openModelForLibrary() {
   if (path.length) return {label: path.at(-1), add: () => addToLibrary(path.at(-1))};
   return doc.state.components.some((c) => c.type === 'port') ? {label: model.name || tr('sub.rootModel'), add: () => addToLibrary(null)} : null;
 }
+/** Propriedades de um submodelo: a descrição dele e, se veio de uma biblioteca, de qual. */
+function subInfoPanel(comp) {
+  const key = subKeyOf(comp.type), m = key === null ? null : model.submodels?.[key], about = localText(m?.description, lang), o = m?.provenance;
+  if (!about && !o) return null;
+  const box = el('div', {class: 'fs-sub-info'});
+  if (about) box.append(el('p', {class: 'eev-field-hint', 'data-about': ''}, about));
+  if (o) box.append(el('p', {class: 'eev-field-hint', 'data-origin': ''}, [tr('lib.from', {component: o.component ?? key, title: o.title || o.library, version: o.version ?? '?'}), o.authors, o.license].filter(Boolean).join(' · ')));
+  return box;
+}
 function mountLibraries() {
-  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, fetchLink: fetchLibrary, simulator: 'fastsim', say, check: libraryComponent, getOpenModel: openModelForLibrary,
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, groups: paletteGroups, fetchLink: fetchLibrary, guideUrl: 'help.html#u-libraries', simulator: 'fastsim', say, check: libraryComponent, getOpenModel: openModelForLibrary,
     download: (name, text) => download(name, 'text/plain', text)});
   $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
   let shown = false;   // without libraries, before and now, the palette is already right
@@ -1858,7 +1867,7 @@ function tourHost() {
     setProbes: (list) => { model.probes = list; probeLayer.redraw(); projectTabs.markDirty(); },
     addProbe: (ref, name) => { model.probes = [...probeList(), {net: ref, name}]; probeLayer.redraw(); projectTabs.markDirty(); tourEvent('probe:added'); },
     sameNet: (a, b) => { const x = netOfRef(a, doc), y = netOfRef(b, doc); return !!x && !!y && x.id === y.id; },
-    onTourClosed: () => syncTourInvite(),
+    onTourClosed: () => { filterPalette(); syncTourInvite(); },   // a group shown for a step goes back to how the user left it
   };
 }
 async function startTour(opts = {}) {
@@ -1894,7 +1903,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, helpUrl, paramActive: fieldActive, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, onActiveRegion: () => syncSepContext(), extraPanel: (comp, api) => attachInheritTs(comp, api, inheritTsOptions) ?? buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? subInfoPanel(comp) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {

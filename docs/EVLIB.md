@@ -1,7 +1,7 @@
 # Bibliotecas de componentes: arquivo `.evlib`
 
-Contrato do que está **implementado** no FastSim e no EEVL Spice. O que ainda é plano (ajuda no arquivo)
-está em [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md).
+Contrato do que está **implementado** no FastSim e no EEVL Spice. O histórico das
+decisões e o que ficou para depois estão em [BIBLIOTECAS-COMPONENTES.md](BIBLIOTECAS-COMPONENTES.md).
 
 Uma biblioteca funciona como uma *playlist*: a pessoa cria componentes no canvas (submodelos com portas no FastSim, circuitos ou
 subcircuitos no EEVL Spice) e os coloca na biblioteca que quiser. Ela serve
@@ -47,6 +47,8 @@ end
 
 - **Aba Modelo › Submodelos › Adicionar à biblioteca…** escolhe uma biblioteca ou cria outra. O nome digitado vira o título na paleta e, sem acentos nem espaços, o nome do modelo. Um nome que já existe só é substituído com a caixa marcada.
 - **Componentes › Bibliotecas…** cria, renomeia, dá autoria, licença e descrição, mostra ou esconde, exporta, instala um arquivo e exclui bibliotecas; e reordena, renomeia, copia e remove componentes. Com um modelo aberto que tem portas (ou dentro de um submodelo), oferece adicioná-lo.
+- **Descrição…** de um componente: para que serve e como usar, um texto por idioma, na linha `description = text(...)` do `model`. Aparece na dica da paleta e nas propriedades do componente colocado, nos dois simuladores. Gravar o modelo outra vez conserva a descrição, se o novo não traz a sua.
+- **Como usar**, na mesma janela, abre a página «Bibliotecas de componentes» da ajuda (`assets/js/help/tutorials/fastsim/libraries.*.json`).
 - **Paleta:** uma categoria por biblioteca mostrada, antes de «Submodelos». Cada componente só é lido e desenhado quando o botão dele está perto de aparecer.
 - **Grupos do EEVL na paleta**, na mesma janela (FastSim e EEVL Spice): cada categoria do próprio EEVL tem uma caixa que a mostra ou esconde. Tudo vem ligado. A escolha fica neste navegador, uma para cada aplicativo, e só muda a paleta: os tipos continuam no simulador, os circuitos que os usam abrem e simulam igual, e a busca ainda encontra o componente, com o botão que traz o grupo de volta.
 - **Instalar por link:** só de `raw.githubusercontent.com`, `gist.githubusercontent.com` e `cdn.jsdelivr.net` (o endereço da página do arquivo no GitHub ou de um Gist é convertido), só quando a pessoa pede, sem credenciais, até 2 MiB e 10 s. Com `#sha256=<hash do arquivo>` no fim do link, só serve aquele conteúdo exato. O aplicativo nunca instala nem baixa nada sozinho. Para atualizar, use o mesmo link outra vez.

@@ -321,6 +321,26 @@ try {
   }
   console.log('PASS  rotating the phone in the middle of the tutorial keeps the step, the halo and the popover in the window');
 
+  // a group the user hid from the palette: shown for the step that needs it, hidden again when the tutorial closes, and the choice is not touched
+  {
+    const KEY = 'eevl-fast-sim-hidden-groups', group = `document.querySelector('.ce-pal[data-type="wire-probe"]').closest('.fs-cat')`, saved = () => ev(`localStorage.getItem('${KEY}')`);
+    await size(1366, 800); await open('?test=1');
+    const id = await ev(`${group}.dataset.cat`), value = JSON.stringify([id]);
+    await ev(`localStorage.setItem('${KEY}',${JSON.stringify(value)});true`); await open('?test=1');
+    assert.equal(await ev(`${group}.hidden`), true, 'hidden before the tutorial');
+    await ev(`document.querySelector('#ce-menu-btn').click();document.querySelector('#menu-tour').click();true`);
+    await wait(() => ev(`!!document.querySelector('.gt-pop')`), 'tour opens'); await sleep(300);
+    for (let i = 0; i < 12 && (await stepId()) !== 'probe'; i++) await next();
+    assert.equal(await stepId(), 'probe'); await sleep(200);
+    assert.equal(await ev(`${group}.hidden`), false, 'shown during its step');
+    assert.equal(await ev(`document.querySelector('.ce-pal[data-type="wire-probe"]').getBoundingClientRect().height>0`), true, 'the target is on the screen');
+    await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true`); await wait(() => ev(`!document.querySelector('.gt-root')`), 'closed');
+    assert.equal(await ev(`${group}.hidden`), true, 'hidden again when it closes'); assert.equal(await saved(), value, 'the choice was not written over');
+    await open('?test=1', '', {clear: false}); assert.equal(await ev(`${group}.hidden`), true, 'and after a reload'); assert.equal(await saved(), value);
+    await ev(`localStorage.removeItem('${KEY}');true`);
+    console.log('PASS  a group hidden from the palette shows when a step needs it and goes back when the tutorial closes');
+  }
+
   assert.deepEqual(runtimeErrors, [], `no console errors or CSP violations:\n${runtimeErrors.join('\n')}`);
   console.log('PASS  no console errors');
 } finally {

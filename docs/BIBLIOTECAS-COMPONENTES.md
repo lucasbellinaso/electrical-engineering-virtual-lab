@@ -623,7 +623,7 @@ Cada PR é independente do ponto de vista de merge, com testes, i18n e documenta
 | 4 | ~~Editor de componente~~ Sem efeito (Decisão 19) | — |
 | 5 | **Feita.** **Instalação por link:** ajuste de CSP **nas duas páginas**, busca segura, *hash* fixado, confirmação com resumo; testes de segurança | 2 |
 | 6 | ~~Bibliotecas opcionais do EEVL e «Conversores Estáticos»~~ Sem efeito (Decisão 16) | — |
-| 7 | **Ajuda:** textos de ajuda do componente vindos do arquivo (seção 11.3) e tutorial curto «Minha biblioteca» | 2, 3 |
+| 7 | **Feita.** **Ajuda:** descrição de cada componente no próprio arquivo, na dica da paleta e nas propriedades; página «Bibliotecas de componentes» na ajuda, em três idiomas. A ajuda estruturada da seção 11.3 (pinos, parâmetros e exemplo por componente) não foi feita | 2, 3 |
 | 8 | **Feita.** **Grupos do EEVL na janela Bibliotecas** com «Mostrar na paleta» (Decisão 21), no lugar dos tipos nativos opcionais; tudo ligado por ora | 2, 3 |
 
 Ordem sugerida: A primeiro; 0 e 1 em paralelo; 2; depois 3 (ou 3 e 5 em paralelo); 4 e 6; 7; 8 só com decisão do autor. As PRs 2 e 3 compartilham o gerenciador, então a 3
