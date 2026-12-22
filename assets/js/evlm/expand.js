@@ -15,6 +15,7 @@
  */
 import { validateEvlm, validateMessage, tryEval } from './validate.js';
 import { formatExpr } from './format.js';
+import { canonicalSet, defaultConductors } from './conductors.js';
 import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor, externalDescriptor, withChoicePins } from './resolve-models.js';
 import { component, portsOf } from './catalog.js';
 import { SECTION_CALLS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, REFERENCE_NETS } from './language.js';
@@ -25,6 +26,12 @@ const PHYSICAL = new Set(['e', 'm', 'th', 'ph']);
 /** Domain of a net from the kinds of its pins: e, m, th, ph (phasor) or signal. */
 const DOMAIN = { e: 'e', m: 'm', th: 'th', ph: 'ph', in: 'signal', out: 'signal' };
 const plain = (n) => (n?.type === 'name' ? n.name : null);
+/** Canonical conductor set of an `electrical(...)` port: the written `conductors` (any order), else 3 -> ABC and 4 -> ABCN; null when there is none or it is invalid (the validator reports it). */
+function conductorsOf(call, size) {
+  const k = call.kwargs.find((x) => x.name === 'conductors')?.value;
+  if (k) { const c = k.type === 'string' ? canonicalSet(k.value) : { ok: false }; return c.ok ? c.set : null; }
+  return typeof size === 'number' ? defaultConductors(size) : null;
+}
 const calls = (list) => list.filter((s) => s.type === 'statement' && s.value?.type === 'call');
 const kwOf = (call, name) => call.kwargs.find((k) => k.name === name)?.value;
 const json = (v) => (v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? undefined : v);
@@ -153,6 +160,8 @@ class ModelExpander {
       const port = { name: s.name, kind: role, net: plain(kwOf(c, 'net')) ?? s.name };
       const size = valueOf(kwOf(c, 'size'), this.lookup);
       if (typeof size === 'number') port.size = size;
+      const cset = conductorsOf(c, size);
+      if (cset) port.conductors = cset;
       for (const k of ['type', 'edge', 'outputs', 'states']) { const x = kwOf(c, k); if (x) port[k] = x.type === 'string' ? x.value : formatExpr(x); }
       if (role === 'ph') {
         const r = kwOf(c, 'representation');
@@ -304,6 +313,8 @@ class ModelExpander {
           if (PHYSICAL.has(role) && !isBus) {
             const size = valueOf(kwOf(p.value, 'size'), () => undefined);
             if (typeof size === 'number' && size !== 1) pins[k.name].size = size;
+            const cset = role === 'e' ? conductorsOf(p.value, size) : null;
+            if (cset) pins[k.name].conductors = cset;
             if (role === 'ph') { const r = kwOf(p.value, 'representation'); pins[k.name].representation = r ? (r.type === 'string' ? r.value : r.name ?? formatExpr(r)) : 'positive'; }
           }
         } else if (names.has(k.name) || SUBMODEL_INSTANCE_ARGS.includes(k.name)) params[k.name] = exprEntry(k.value, this.lookup);

@@ -11,6 +11,7 @@
 import { parseEvlm } from './parser.js';
 import { elaborateModels, findCycles, isDescriptorCall, duplicateModels, uniqueModelNames } from './resolve-models.js';
 import { formatExpr } from './format.js';
+import { canonicalSet, defaultConductors } from './conductors.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
   REFERENCE_NETS, PHASOR_REPRESENTATIONS, PHASOR_FRAMES } from './language.js';
@@ -70,6 +71,9 @@ const MESSAGES = {
     representationMismatch: 'A rede {net} liga {first} ({a}) a {second} ({b}): portas fasoriais ligadas precisam da mesma representação.',
     representationSize: 'A representação {representation} de {name} tem um fasor por fase ou sequência: use size=3.',
     badSize: 'size de {name} precisa ser um número inteiro ≥ 1, mas vale {value}.',
+    badConductors: 'conductors de {name} precisa ser um texto com condutores A, B, C ou N sem repetir (por exemplo \'ABC\'), mas vale {value}.',
+    conductorsSize: 'conductors=\'{conductors}\' de {name} tem {n} condutores, mas size={size}: ajuste um dos dois.',
+    conductorsMismatch: 'A rede {net} liga {first} (condutores {a}) a {second} (condutores {b}): portas agrupadas ligadas precisam do mesmo conjunto de condutores.',
     baseMismatch: 'A rede {net} liga {first} (V_base={a}) a {second} (V_base={b}): uma barra tem uma só tensão-base; a mudança de nível fica num transformador.',
     systemTop: 'system só fica no modelo principal: a frequência e as bases valem para o sistema todo.',
     notPositive: '{name} precisa ser maior que zero, mas vale {value}.',
@@ -128,6 +132,9 @@ const MESSAGES = {
     representationMismatch: 'The net {net} joins {first} ({a}) to {second} ({b}): connected phasor ports need the same representation.',
     representationSize: 'The representation {representation} of {name} has one phasor per phase or sequence: use size=3.',
     badSize: 'size of {name} must be a whole number ≥ 1, but it is {value}.',
+    badConductors: 'conductors of {name} must be a text of conductors A, B, C or N without repeats (for example \'ABC\'), but it is {value}.',
+    conductorsSize: 'conductors=\'{conductors}\' of {name} has {n} conductors, but size={size}: change one of them.',
+    conductorsMismatch: 'The net {net} joins {first} (conductors {a}) to {second} (conductors {b}): connected grouped ports need the same set of conductors.',
     baseMismatch: 'The net {net} joins {first} (V_base={a}) to {second} (V_base={b}): a bus has one base voltage; the change of level goes in a transformer.',
     systemTop: 'system only goes in the main model: the frequency and the bases hold for the whole system.',
     notPositive: '{name} must be greater than zero, but it is {value}.',
@@ -186,6 +193,9 @@ const MESSAGES = {
     representationMismatch: 'La red {net} une {first} ({a}) a {second} ({b}): los puertos fasoriales unidos necesitan la misma representación.',
     representationSize: 'La representación {representation} de {name} tiene un fasor por fase o secuencia: use size=3.',
     badSize: 'size de {name} debe ser un número entero ≥ 1, pero vale {value}.',
+    badConductors: 'conductors de {name} debe ser un texto con conductores A, B, C o N sin repetir (por ejemplo \'ABC\'), pero vale {value}.',
+    conductorsSize: 'conductors=\'{conductors}\' de {name} tiene {n} conductores, pero size={size}: ajuste uno de los dos.',
+    conductorsMismatch: 'La red {net} une {first} (conductores {a}) a {second} (conductores {b}): los puertos agrupados unidos necesitan el mismo conjunto de conductores.',
     baseMismatch: 'La red {net} une {first} (V_base={a}) a {second} (V_base={b}): una barra tiene una sola tensión base; el cambio de nivel va en un transformador.',
     systemTop: 'system solo va en el modelo principal: la frecuencia y las bases valen para todo el sistema.',
     notPositive: '{name} debe ser mayor que cero, pero vale {value}.',
@@ -200,7 +210,7 @@ const CODE = {
   forNotStructural: 'E102', forNotInteger: 'E102', missingPin: 'E103', pinNotNet: 'E103', missingValue: 'E103', unknownArg: 'E104', positionalPin: 'E105',
   tooManyPositional: 'E105', duplicateName: 'E105', undefinedName: 'E106', undefinedFunction: 'E106', noSource: 'E106', badChoice: 'E106',
   unknownFile: 'E106', unknownSignal: 'E106', unknownPort: 'E106', unknownComponentRef: 'E106', unknownPinRef: 'E106', twoSources: 'E107',
-  mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117',
+  mixedDomains: 'E108', phasorInstant: 'E108', sizeMismatch: 'E118', representationMismatch: 'E118', representationSize: 'E118', badSize: 'E117', badConductors: 'E117', conductorsSize: 'E118', conductorsMismatch: 'E118',
   systemTop: 'E102', notPositive: 'E117', regionIssue: 'E121', baseIssue: 'E122', baseNote: 'W208', baseMismatch: 'W207', vectorScalar: 'E109', noReference: 'E110', inheritNoSource: 'E111', variantsParam: 'E112', variantMissing: 'E112',
   variantUnknown: 'E112', requirementFailed: 'E115', modelRef: 'E119', modelPositional: 'E119', modelPins: 'E119', modelValue: 'E119', unknownModel: 'E119',
   modelSourceLater: 'E119', modelFileMissing: 'E119', modelFileOutside: 'E119', modelFileLimit: 'E119', modelFileDepth: 'E119', modelFileSize: 'E119', modelFileSyntax: 'E119', modelParamShadows: 'E119', modelInterface: 'E119', modelInterfaceBody: 'E119', modelChoiceTwice: 'E119', modelPinsConflict: 'E119', modelPinsTarget: 'E119', modelPinsTwice: 'E119', modelPinsKey: 'E119', modelPortMissing: 'E119', modelPortMismatch: 'E119', modelPortExtra: 'E119', modelInterfaceNeeded: 'E119', modelInterfaceUsed: 'E119', interfaceInstance: 'E119', submodelCycle: 'E120', unknownValue: 'E106', outOfRange: 'E117', wrongType: 'E117', mixedRates: 'W205', mixedRatesNotMultiple: 'W206', unused: 'W201', singleTerminal: 'W202', similarNames: 'W203', literalInCode: 'W204',
@@ -230,6 +240,9 @@ function physicalAttrs(call, env) {
   const node = call.kwargs.find((k) => k.name === 'size')?.value;
   const v = node ? tryEval(node, env) : 1;
   const out = { size: typeof v === 'number' ? v : null };
+  const cw = call.kwargs.find((k) => k.name === 'conductors')?.value, cs = cw?.type === 'string' ? canonicalSet(cw.value) : null;
+  const set = cs?.ok ? cs.set : cw ? undefined : typeof v === 'number' ? defaultConductors(v) ?? undefined : undefined;   // an invalid set is reported once, on the port
+  if (set && SECTION_CALLS.ports[call.callee]?.role === 'e') out.conductors = set;
   if (SECTION_CALLS.ports[call.callee]?.role === 'ph') {
     const r = wordOf(call.kwargs.find((k) => k.name === 'representation')?.value) ?? 'positive';
     if (PHASOR_REPRESENTATIONS.includes(r)) out.representation = r;   // a wrong word is reported once, on the port
@@ -630,6 +643,12 @@ class ModelCheck {
         for (const k of call.kwargs) if (k.name === 'when' || k.name === 'size' || k.name === 'initial' || k.name === 'V_base') this.checkExpr(k.value);
         const size = kw('size') ? tryEval(kw('size'), this.env()) : 1;
         if (typeof size === 'number' && !(Number.isInteger(size) && size >= 1)) this.add('badSize', kw('size'), { name: s.name, value: size });
+        const cw = kw('conductors');
+        if (cw) {
+          const cs = cw.type === 'string' ? canonicalSet(cw.value) : { ok: false };
+          if (!cs.ok) this.add('badConductors', cw, { name: s.name, value: cw.type === 'string' ? `'${cw.value}'` : formatExpr(cw) });
+          else if (typeof size === 'number' && cs.list.length !== size) this.add('conductorsSize', cw, { name: s.name, conductors: cs.set, n: cs.list.length, size });
+        }
         const vb = kw('V_base') ? tryEval(kw('V_base'), this.env()) : undefined;
         if (typeof vb === 'number' && !(vb > 0)) this.add('notPositive', kw('V_base'), { name: `${s.name}.V_base`, value: vb });
         const rep = kw('representation');
@@ -1030,6 +1049,8 @@ class ModelCheck {
         const sized = phys.map((e) => ({ e, size: e.size === undefined ? 1 : e.size })).filter((x) => typeof x.size === 'number');
         const other = sized.find((x) => x.size !== sized[0].size);
         if (other) this.add('sizeMismatch', other.e.node, { net, first: at(sized[0].e), a: sized[0].size, second: at(other.e), b: other.size });
+        const grouped = phys.filter((e) => e.conductors), otherSet = grouped.find((e) => e.conductors !== grouped[0].conductors);
+        if (otherSet) this.add('conductorsMismatch', otherSet.node, { net, first: at(grouped[0]), a: grouped[0].conductors, second: at(otherSet), b: otherSet.conductors });
         const ph = phys.filter((e) => e.kind === 'ph' && e.representation), diff = ph.find((e) => e.representation !== ph[0]?.representation);
         if (diff) this.add('representationMismatch', diff.node, { net, first: at(ph[0]), a: ph[0].representation, second: at(diff), b: diff.representation });
         const based = ph.filter((e) => e.V_base !== undefined), other2 = based.find((e) => e.V_base !== based[0].V_base);

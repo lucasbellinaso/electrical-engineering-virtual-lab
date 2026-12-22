@@ -15,7 +15,7 @@ export const SECTION_CALLS = Object.freeze({
   ports: {
     input: { pos: [0, 0], kw: ['size', 'unit', 'label', 'type', 'when', 'net'], role: 'in' },
     output: { pos: [0, 0], kw: ['size', 'unit', 'label', 'type', 'when', 'net', 'initial'], role: 'out' },
-    electrical: { pos: [0, 0], kw: ['size', 'net', 'unit', 'label', 'when'], role: 'e' },
+    electrical: { pos: [0, 0], kw: ['size', 'conductors', 'net', 'unit', 'label', 'when'], role: 'e' },   // `conductors`: grouped port with named conductors (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md 5.5)
     mechanical: { pos: [0, 0], kw: ['net', 'unit', 'label', 'when'], role: 'm' },
     thermal: { pos: [0, 0], kw: ['net', 'unit', 'label', 'when'], role: 'th' },
     phasor: { pos: [0, 0], kw: ['size', 'representation', 'V_base', 'net', 'unit', 'label', 'when'], role: 'ph' },   // phasor domain (docs/evlm/FASORIAL.md)
