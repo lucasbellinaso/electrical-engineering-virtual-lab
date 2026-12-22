@@ -202,7 +202,7 @@ function refInputs(p) {
   return [...(mode !== 'qonly' && on(p.extP) ? ['P'] : []), ...(mode === 'pq' || mode === 'qonly' ? (on(p.extQ) ? ['Q'] : []) : []), ...(mode === 'pf' && on(p.extFP) ? ['FP'] : [])];
 }
 /** Pinos de sinal de entrada do trifásico, de cima para baixo: `theta`, `P` (extP), `Q` (extQ), `FP` (extFP); os que a forma não usa não existem. */
-export function cplAc3Inputs(p) { return ['theta', ...refInputs(p)]; }
+export function cplAc3Inputs(p) { return ['theta', ...(p.conn === 'Y' ? [] : refInputs(p))]; }   // em estrela (conn = 'Y') não há controles externos de P, Q e FP: nem pinos
 /**
  * Pinos de sinal de entrada do monofásico: `theta`, `amp` (ampsrc = ext), `f` (extF, só com ampsrc = internal, que é onde a frequência é usada), depois P, Q, FP.
  * @param {object} p  parâmetros (`ampsrc`, `extF`, `pqmode`, `extP`, `extQ`, `extFP`)
@@ -222,6 +222,7 @@ const WYE_PHASES = Object.freeze([['a', 0], ['b', -2 * Math.PI / 3], ['c', 2 * M
  */
 function expandWye(c, tag, net, add) {
   const p = c.params ?? {}, perphase = on(p.perphase), ports = c.ports;
+  if (refInputs(p).length) throw new Error(`fastsim: ${c.id}: a ligação em estrela (conn = Y) não aceita controle externo de ${refInputs(p).join(', ')}; volte a conn = delta, desligue ${refInputs(p).map((x) => 'ext' + x).join(', ')} e troque de novo (as ligações do componente ficam como estão)`);
   if (['a', 'b', 'c', 'n'].some((k) => ports[k] === undefined)) return c;   // a validação aponta a porta não conectada
   const num = (name) => { const x = Number(p[name] ?? 0); if (!Number.isFinite(x)) throw new Error(`fastsim: ${c.id}: ${name} inválido para a ligação em estrela (use um número)`); return x; };
   const slim = p.Slim === '' || p.Slim === undefined ? 0 : num('Slim') / 3;

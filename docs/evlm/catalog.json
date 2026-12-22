@@ -1865,6 +1865,9 @@
        "pq",
        "pf",
        "ponly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -1900,6 +1903,9 @@
       "pqmode": [
        "pq",
        "qonly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -1933,6 +1939,9 @@
      "when": {
       "pqmode": [
        "pf"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -2113,6 +2122,11 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
       ]
      }
     },
@@ -2126,6 +2140,10 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
       ]
      }
     },
@@ -2139,6 +2157,11 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
       ]
      }
     },
@@ -2152,6 +2175,10 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
       ]
      }
     },
@@ -2165,6 +2192,11 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
       ]
      }
     },
@@ -2178,6 +2210,10 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
       ]
      }
     }
@@ -2295,6 +2331,9 @@
        "pq",
        "pf",
        "ponly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -2325,6 +2364,9 @@
       "pqmode": [
        "pq",
        "qonly"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -2353,6 +2395,9 @@
      "when": {
       "pqmode": [
        "pf"
+      ],
+      "conn": [
+       "delta"
       ]
      },
      "label": {
@@ -2508,6 +2553,11 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
       ]
      }
     },
@@ -2521,6 +2571,10 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
       ]
      }
     },
@@ -2534,6 +2588,11 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
       ]
      }
     },
@@ -2547,6 +2606,10 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
       ]
      }
     },
@@ -2560,6 +2623,11 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "pf",
+       "ponly"
       ]
      }
     },
@@ -2573,6 +2641,10 @@
       ],
       "perphase": [
        true
+      ],
+      "pqmode": [
+       "pq",
+       "qonly"
       ]
      }
     }

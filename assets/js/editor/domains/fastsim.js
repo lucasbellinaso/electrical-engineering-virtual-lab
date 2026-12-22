@@ -553,11 +553,11 @@ const CPL_AC3_PARAMS = {
   pqmode: {type: 'enum', options: ['pq', 'pf', 'ponly', 'qonly'], default: 'pq', since: true},
   pdir: {type: 'enum', options: ['load', 'gen'], default: 'load', since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
   qdir: {type: 'enum', options: ['ind', 'cap'], default: 'ind', since: true, when: {pqmode: ['pq', 'pf', 'qonly']}},
-  extP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'pf', 'ponly']}},
+  extP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'pf', 'ponly'], conn: ['delta']}},
   P: {...num('3000', 'W'), since: true, when: {pqmode: ['pq', 'pf', 'ponly'], extP: [false]}},
-  extQ: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'qonly']}},
+  extQ: {type: 'boolean', default: false, since: true, when: {pqmode: ['pq', 'qonly'], conn: ['delta']}},
   Q: {...num('1000', 'var'), since: true, when: {pqmode: ['pq', 'qonly'], extQ: [false]}},
-  extFP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pf']}},
+  extFP: {type: 'boolean', default: false, since: true, when: {pqmode: ['pf'], conn: ['delta']}},
   FP: {...num('0.9'), since: true, when: {pqmode: ['pf'], extFP: [false]}},
   Imax: {...num('10', 'A'), since: true},
   Slim: {...num('', 'VA'), since: true},
@@ -569,8 +569,8 @@ const CPL_AC3_PARAMS = {
   // Etapa Z2 (R4): `conn = 'Y'` = three single-phase loads between each phase and the neutral pin `n` (expandCplAc); `perphase` gives each phase its own P and Q (unbalanced loads).
   // In Y there are no external P/Q/FP controls (a delta load, as before, keeps them).
   conn: {type: 'enum', options: ['delta', 'Y'], default: 'delta', since: true},
-  perphase: {type: 'boolean', default: false, since: true, when: {conn: ['Y']}},
-  ...Object.fromEntries(['a', 'b', 'c'].flatMap((k) => [['P' + k, {...num('1000', 'W'), since: true, when: {conn: ['Y'], perphase: [true]}}], ['Q' + k, {...num('300', 'var'), since: true, when: {conn: ['Y'], perphase: [true]}}]])),
+  perphase: {type: 'boolean', default: false, since: true, when: {conn: ['Y']}},   // the per-phase fields follow the effective pqmode: P in pq, pf, ponly; Q in pq, qonly
+  ...Object.fromEntries(['a', 'b', 'c'].flatMap((k) => [['P' + k, {...num('1000', 'W'), since: true, when: {conn: ['Y'], perphase: [true], pqmode: ['pq', 'pf', 'ponly']}}], ['Q' + k, {...num('300', 'var'), since: true, when: {conn: ['Y'], perphase: [true], pqmode: ['pq', 'qonly']}}]])),
 };
 {
   const first = cplAc3Layout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));
@@ -589,8 +589,8 @@ function cplAc1Layout(p) {
   return {W: 80, H, ports: [port('e', 'a', 80, 30), port('e', 'an', 80, H - 30), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
 }
 const CPL_AC1_PARAMS = {
-  pqmode: CPL_AC3_PARAMS.pqmode, pdir: CPL_AC3_PARAMS.pdir, qdir: CPL_AC3_PARAMS.qdir, extP: CPL_AC3_PARAMS.extP, P: {...CPL_AC3_PARAMS.P, ...num('1000', 'W'), since: true},
-  extQ: CPL_AC3_PARAMS.extQ, Q: {...CPL_AC3_PARAMS.Q, ...num('500', 'var'), since: true}, extFP: CPL_AC3_PARAMS.extFP, FP: CPL_AC3_PARAMS.FP,
+  pqmode: CPL_AC3_PARAMS.pqmode, pdir: CPL_AC3_PARAMS.pdir, qdir: CPL_AC3_PARAMS.qdir, extP: {...CPL_AC3_PARAMS.extP, when: {pqmode: ['pq', 'pf', 'ponly']}}, P: {...CPL_AC3_PARAMS.P, ...num('1000', 'W'), since: true},
+  extQ: {...CPL_AC3_PARAMS.extQ, when: {pqmode: ['pq', 'qonly']}}, Q: {...CPL_AC3_PARAMS.Q, ...num('500', 'var'), since: true}, extFP: {...CPL_AC3_PARAMS.extFP, when: {pqmode: ['pf']}}, FP: CPL_AC3_PARAMS.FP,
   Imax: {...num('10', 'A'), since: true}, Slim: CPL_AC3_PARAMS.Slim, Vmin: {...num('10', 'V'), since: true}, priority: CPL_AC3_PARAMS.priority,
   ampsrc: {type: 'enum', options: ['internal', 'ext', 'nominal'], default: 'internal', since: true},
   Vnom: {...num('311', 'V'), since: true, when: {ampsrc: ['nominal']}},

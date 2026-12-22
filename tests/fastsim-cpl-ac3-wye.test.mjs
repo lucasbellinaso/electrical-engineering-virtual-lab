@@ -60,3 +60,29 @@ test('Y com ZIP por fase: cada fase segue o polinômio da sua tensão (rede com 
 test('o triângulo continua o padrão: sem n e com as três correntes em triângulo', () => {
   assert.equal(getSpec('cpl_ac3', {}).ports.some((q) => q.id === 'n'), false);
 });
+
+test('Y não tem controle externo: sem pinos P/Q/FP, campos ocultos e erro explícito (com ext ligado) em vez de potência fixa', async () => {
+  const ids = (p) => getSpec('cpl_ac3', p).ports.map((q) => q.id);
+  assert.deepEqual(ids({ conn: 'Y', extP: true, extQ: true }), ['a', 'b', 'c', 'n', 'theta'], 'Y: nenhum pino de referência externa');
+  assert.deepEqual(ids({ extP: true }), ['a', 'b', 'c', 'theta', 'P'], 'triângulo: o pino P continua');
+  const w = getSpec('cpl_ac3', {}).params;
+  for (const k of ['extP', 'extQ', 'extFP']) assert.deepEqual(w[k].when.conn, ['delta'], `${k} só no triângulo`);
+  for (const [k, ext] of [['P', 'extP'], ['Q', 'extQ']]) await assert.rejects(() => sim(circuit({ conn: 'Y', pqmode: 'pq', P: 3000, Q: 1000, Imax: 30, Vmin: 10, [ext]: true, ports: {} })), /não aceita controle externo/, `${k} externo recusado`);
+  await assert.rejects(() => sim(circuit({ conn: 'Y', pqmode: 'pf', P: 3000, FP: 0.9, Imax: 30, Vmin: 10, extFP: true })), /extFP/, 'FP externo recusado');
+  // a recusa só vale para o que a forma usa: em ponly um extQ esquecido não conta
+  const S = (await sim(circuit({ conn: 'Y', pqmode: 'ponly', P: 3000, Imax: 30, Vmin: 10, extQ: true }))).signals;
+  near(phasePQ(S, 'a').P, 1000, TOL * 1000, 'ponly com extQ esquecido');
+});
+
+test('campos por fase seguem a forma efetiva: P em pq/pf/ponly, Q em pq/qonly; Q por fase não vale em ponly nem P em qonly', async () => {
+  const p = getSpec('cpl_ac3', {}).params;
+  for (const k of ['Pa', 'Pb', 'Pc']) assert.deepEqual(p[k].when.pqmode, ['pq', 'pf', 'ponly']);
+  for (const k of ['Qa', 'Qb', 'Qc']) assert.deepEqual(p[k].when.pqmode, ['pq', 'qonly']);
+  const w = { Pa: 3000, Pb: 1500, Pc: 500, Qa: 900, Qb: 600, Qc: 300 };
+  let S = (await sim(circuit({ conn: 'Y', perphase: true, pqmode: 'ponly', P: 1, Q: 1, Imax: 30, Vmin: 10, ...w }))).signals;
+  for (const k of PH) { const m = phasePQ(S, k); near(m.P, w['P' + k], TOL * 3000, `ponly P${k}`); near(m.Q, 0, 0.03 * 3000, `ponly Q${k} = 0`); }
+  S = (await sim(circuit({ conn: 'Y', perphase: true, pqmode: 'qonly', P: 1, Q: 1, Imax: 30, Vmin: 10, ...w }))).signals;
+  for (const k of PH) { const m = phasePQ(S, k); near(m.Q, w['Q' + k], TOL * 900 + 5, `qonly Q${k}`); near(m.P, 0, 0.03 * 900 + 5, `qonly P${k} = 0`); }
+  S = (await sim(circuit({ conn: 'Y', perphase: true, pqmode: 'pf', FP: 0.8, P: 1, Q: 1, Imax: 30, Vmin: 10, ...w }))).signals;
+  for (const k of PH) { const m = phasePQ(S, k); near(m.P, w['P' + k], TOL * 3000, `pf P${k}`); near(m.Q, 0.75 * w['P' + k], TOL * 2250 + 5, `pf Q${k} = P·tan φ`); }
+});
