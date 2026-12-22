@@ -1,8 +1,9 @@
 // Interação da Região SEP no Canvas: o que o editor genérico precisa saber da região sem conhecer o domínio. Funções sobre o documento e a pilha de
 // comandos (nada de DOM): membros que acompanham a região, nesting proibido, associação ao inserir e redimensionamento pela alça.
 import {EditorError} from '../document.js?v=1.1.183';
-import {SEP_REGION_TYPE, resizeRegion, resolveDropTarget, checkTransfer, validateRegionSet, assignMembers, regionOfComponent} from '../regions.js?v=1.1.183';
+import {SEP_REGION_TYPE, resizeRegion, resolveDropTarget, checkTransfer, validateRegionSet, assignMembers, regionOfComponent, compatibility} from '../regions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
+import {hasUniProfile} from '../port-profile.js?v=1.1.183';
 import {applyTransfer} from '../transfer-apply.js?v=1.1.183';
 import {regionsOfState, componentFromRegion} from '../region-component.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
@@ -40,6 +41,19 @@ export function createRegionTools(doc, stack) {
     const next = assignMembers(list, [id], region.id).regions.find((r) => r.id === region.id);
     s.setParam(region.id, 'members', JSON.stringify(next.members));
     return {region: region.id};
+  }
+  const exclusive = (type) => compatibility(type, null).reason === 'needs-region';
+  /** Parâmetros de inserção de um item exclusivo da região em `point`: já nasce no perfil de portas da região (unifilar ou por fase), igual ao da prévia. */
+  function insertParams(type, point) {
+    if (!exclusive(type) || !hasUniProfile(type)) return {};
+    const list = regions(), target = resolveDropTarget(list, point);
+    return target.status === 'none' || target.status === 'ambiguous' ? {} : {view: viewForRegion(list.find((r) => r.id === target.id))};
+  }
+  /** Item exclusivo (barra, linha, falta, rede equivalente) que não ficou em região alguma: lança `EditorError` e a inserção é desfeita. */
+  function assertInserted(type, assigned) {
+    if (assigned?.region || !exclusive(type)) return;
+    const code = assigned?.reason ?? 'needs-region';
+    throw new EditorError(code, regionMessage({code: code === 'ambiguous' ? 'insert-ambiguous' : code}, langOf()), {type, insertion: true});
   }
   /** Redimensiona pela alça a partir da região `start` (o estado ao começar o gesto): move a posição se a borda é a oeste ou norte; os membros ficam. */
   function applyResize(id, start, handle, dx, dy) {
@@ -82,5 +96,5 @@ export function createRegionTools(doc, stack) {
     const to = plan.to ? regions().find((r) => r.id === plan.to) : null;
     return applyTransfer({doc, stack, registry}, plan.ids, viewForRegion(to), {choices, extra: (s) => applyDrop(s, plan)});
   }
-  return {regions, withMembers, assertNoNesting, assignOnInsert, applyResize, dropPlan, applyDrop, applyDropWithProfile};
+  return {regions, withMembers, assertNoNesting, assignOnInsert, insertParams, assertInserted, applyResize, dropPlan, applyDrop, applyDropWithProfile};
 }

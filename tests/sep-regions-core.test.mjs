@@ -96,7 +96,7 @@ test('active region follows the last interaction; hover and library do not chang
 });
 test('library: region-only items stay visible and disabled outside with reason; future items never insertable; no nesting', () => {
   const outside = R.sepLibrary(null), flat = (l) => l.flatMap((g) => g.items);
-  const bus = flat(outside).find((i) => i.id === 'bus'); assert.deepEqual([bus.enabled, bus.reason], [false, 'not-implemented']);
+  const bus = flat(outside).find((i) => i.id === 'bus'); assert.deepEqual([bus.enabled, bus.reason], [false, 'needs-region']);
   assert.equal(flat(outside).find((i) => i.id === 'sep_region').enabled, true);
   const inside = R.sepLibrary(mk('A', 0, 0));
   assert.equal(flat(inside).find((i) => i.id === 'sep_region').enabled, false);
@@ -126,7 +126,10 @@ test('catalog entries are references to existing FastSim types, never duplicate 
   const known = new Set(FASTSIM_CATEGORIES.flatMap((c) => c.types));
   const ids = R.SEP_CATALOG.map((i) => i.id);
   assert.equal(new Set(ids).size, ids.length);
-  for (const i of R.SEP_CATALOG) if (i.ref && i.ref !== R.SEP_REGION_TYPE) assert.ok(known.has(i.ref), `${i.ref} is not a FastSim type`);
+  for (const i of R.SEP_CATALOG) if (i.ref && i.ref !== R.SEP_REGION_TYPE) {
+    assert.ok(i.ref in fastsimDomain.types, `${i.ref} is not a FastSim type`);
+    assert.equal(known.has(i.ref), i.scope !== 'region', `${i.ref}: um item exclusivo só aparece na categoria SEP, um compartilhado só na original`);
+  }
 });
 test('constant-power load is ONE component with a type selector: every variant resolves to the same item', () => {
   const it = R.catalogItemForType('cpl_dc');

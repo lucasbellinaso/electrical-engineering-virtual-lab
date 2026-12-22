@@ -1,0 +1,73 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "busbar",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Busbar (single-line diagram)",
+  "summary": "Busbar of a single-line diagram: one node per conductor, with N grouped taps T1..Tn. It has no impedance and no equation of its own: everything connected to it is on the same net.",
+  "ports": [
+    {
+      "id": "T1",
+      "kind": "bundle",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Tap 1, above the bar: grouped port with the conductors given by conductors.",
+      "example": "T1=b1"
+    },
+    {
+      "id": "T2",
+      "kind": "bundle",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Tap 2, below the bar: grouped port with the conductors given by conductors.",
+      "example": "T2=b1"
+    },
+    {
+      "id": "T3",
+      "kind": "bundle",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Tap 3, above the bar: grouped port with the conductors given by conductors.",
+      "example": "T3=b1"
+    },
+    {
+      "id": "T4",
+      "kind": "bundle",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Tap 4, below the bar: grouped port with the conductors given by conductors.",
+      "example": "T4=b1"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conductors of the bar: ABC (three-phase), ABCN (with neutral), AB, BC, AC, A, B or C. Only ports with the same set connect. Changing the set of a wired bar detaches its wires, because the taps become ports of another kind.",
+        "example": "ABC"
+      },
+      "taps": {
+        "text": "Number of taps, from 2 to 16. Odd taps are above the bar and even ones below. A larger number does not move the existing taps; a smaller one detaches the wires of the taps that disappear.",
+        "example": "4"
+      },
+      "pitch": {
+        "text": "Distance between neighbouring taps on the same side (px, multiple of 10): stretches or shortens the bar, and the wires follow.",
+        "example": "40"
+      }
+    },
+    "notes": [
+      "The bar is ideal: it is not an element of the simulation and adds no nodes. Connecting two devices to the bar is the same as connecting them to each other, conductor by conductor, by name (A to A, B to B, C to C).",
+      "To measure or to connect a conventional component, split the conductors with the Split block (set ABC) at one of the taps.",
+      "A wire that crosses the bar does not connect: only the taps do. Rotate the component for a vertical bar.",
+      "The base voltage and the bus type (slack, PV, PQ) for load flow are not parameters of the bar yet. Bases are given in the region. Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 6.3."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "line",
+    "equivalent_grid",
+    "demux"
+  ],
+  "todo": []
+}
