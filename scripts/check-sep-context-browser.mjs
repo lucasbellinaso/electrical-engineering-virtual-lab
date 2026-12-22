@@ -53,24 +53,33 @@ try {
   await click(120 + 10, 200 + 10);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1');
   assert.match(await ev(`document.getElementById('sep-context').textContent`), /região SEP1/);
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), true, 'cpl_dc is transient only');
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="switch"]').getAttribute('aria-disabled')==='true'`), true, 'switch (família sem variante válida em fluxo de potência) fica indisponível');
   assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').getAttribute('aria-disabled')==='true'`), true, 'no nesting');
   assert.equal(await ev(`document.querySelectorAll('.ce-pal[data-type="vsine"]').length`), 1, 'sem duplicatas: a fonte aparece só na categoria original');
   assert.equal(await ev(`document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])').length`), 0, 'a categoria SEP lista só a região (os demais são futuros, sem tipo)');
-  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').title`)).length > 5, 'reason as title');
+  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="switch"]').title`)).length > 5, 'reason as title');
+  // o botão da família cpl_dc segue habilitado: há variantes CA válidas em fluxo de potência; a miniatura e a ferramenta usam a primeira delas
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false, 'família com variante compatível');
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').dataset.armType`), 'cpl_ac1');
+  await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').click();true`);
+  assert.equal(await ev(`${T}.view.getTool()`), 'insert');
+  await click(300, 300);
+  const placed = await ev(`${T}.doc.state.components.filter(c=>/^cpl_ac/.test(c.type)).map(c=>c.type)`);
+  assert.deepEqual(placed, ['cpl_ac1'], 'inseriu a variante CA válida dentro da região');
+  await ev(`${T}.view.setTool('select');true`);
   // the member is drawn with the unifilar symbol, the non-member is not
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="source"]').length`), 1);
   assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-unifilar]')`), true, 'miniatura da biblioteca com o símbolo do contexto');
   // L2c: o item indisponível continua no lugar e focável (aria-disabled, não `disabled`), explica o motivo ao ser ativado e não arma a inserção
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false, 'botão focável');
-  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-description')`)).length > 5, 'motivo para tecnologias assistivas');
-  const posBefore = await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="cpl_dc"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`);
-  await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').click();true`);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="switch"]').disabled`), false, 'botão focável');
+  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="switch"]').getAttribute('aria-description')`)).length > 5, 'motivo para tecnologias assistivas');
+  const posBefore = await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="switch"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`);
+  await ev(`document.querySelector('.ce-pal[data-type="switch"]').click();true`);
   assert.equal(await ev(`${T}.view.getTool?.() ?? 'select'`), 'select', 'a inserção não foi armada');
   assert.match(await ev(`document.getElementById('run-status').textContent`), /análise/);
   // a mudança de representação da região ativa também atualiza a paleta (a chave de atualização inclui a representação)
   await ev(`${T}.stack.setParam('SEP1','representation','abc');true`); await sleep(100);
-  assert.deepEqual(await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="cpl_dc"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), posBefore, 'posição do botão não muda com o contexto');
+  assert.deepEqual(await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="switch"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), posBefore, 'posição do botão não muda com o contexto');
   await ev(`${T}.stack.setParam('SEP1','representation','positive');true`); await sleep(100);
   await shot('sep-6-contexto-regiao');
 

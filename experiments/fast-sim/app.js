@@ -15,7 +15,7 @@ import {parseBundleDomain} from '../../assets/js/editor/conductors.js?v=1.1.183'
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
-import {sepLibrary, compatibility, contextualSymbol, SEP_REGION_TYPE} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {sepLibrary, compatibility, compatibleVariants, contextualSymbol, SEP_REGION_TYPE} from '../../assets/js/editor/regions.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -259,7 +259,7 @@ function addCategory(box, id, title, items) {
     const tip = special === 'probe' ? tr('palette.probeTip') : tr('tip.' + name);
     if (!disabled && name && tip !== 'tip.' + name) p.title = tip;
     if (special === 'probe') { p.setAttribute('aria-pressed', String(probeArmed)); p.addEventListener('click', () => { armProbeTool(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); }); grid.append(p); continue; }
-    p.addEventListener('click', () => { if (p.getAttribute('aria-disabled') === 'true') { say(p.dataset.reasonText ?? ''); return; } activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
+    p.addEventListener('click', () => { if (p.getAttribute('aria-disabled') === 'true') { say(p.dataset.reasonText ?? ''); return; } const armed = p.dataset.armType || name; activeType = armed; view.setTool('insert', {type: armed, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(p);
   }
   box.append(sec);
@@ -295,14 +295,17 @@ function refreshSepContext() {
   }
   for (const b of document.querySelectorAll('.ce-pal[data-type]:not([data-sep-item])')) {
     const type = b.dataset.type; if (!type || type === PROBE_ITEM || !registry.hasType(type)) continue;
-    const c = type === SEP_REGION_TYPE ? {ok: !region, reason: 'no-nesting'} : compatibility(type, region);
+    // o botão é da FAMÍLIA: habilitado se há ao menos uma variante compatível; a ferramenta é armada com a primeira delas (miniatura e inserção coincidem)
+    const armed = type === SEP_REGION_TYPE ? (region ? null : type) : compatibleVariants(type, region)[0] ?? null;
+    const c = armed ? {ok: true} : type === SEP_REGION_TYPE ? {ok: false, reason: 'no-nesting'} : compatibility(type, region);
+    if (armed) b.dataset.armType = armed; else delete b.dataset.armType;
     if (!c.ok) setPalOff(b, reasonText(c.reason)); else if (b.getAttribute('aria-disabled') === 'true') setPalOn(b, tr('tip.' + type) !== 'tip.' + type ? tr('tip.' + type) : '');
   }
   // as miniaturas dos itens com símbolo contextual passam a mostrar o símbolo do contexto atual (unifilar dentro de uma região)
   for (const b of document.querySelectorAll('.ce-pal[data-type]')) {
-    const type = b.dataset.type, svg = b.querySelector('svg');
-    if (!type || type === PROBE_ITEM || !svg || !registry.hasType(type) || contextualSymbol(type, {id: 'probe'}).context !== 'unifilar') continue;
-    try { svg.replaceWith(previewSvg(type, region)); } catch (e) { console.warn('preview', type, e); }
+    const type = b.dataset.type, svg = b.querySelector('svg'), shown = b.dataset.armType || type;
+    if (!type || type === PROBE_ITEM || !svg || !registry.hasType(shown) || (contextualSymbol(shown, {id: 'probe'}).context !== 'unifilar' && (b.dataset.thumb ?? type) === shown)) continue;
+    try { svg.replaceWith(previewSvg(shown, region)); b.dataset.thumb = shown; } catch (e) { console.warn('preview', shown, e); }
   }
   filterPalette();
 }
