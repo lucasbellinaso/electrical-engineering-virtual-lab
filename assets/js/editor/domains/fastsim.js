@@ -536,10 +536,10 @@ function cplDcLayout(p) {
 // The component is expanded before compiling (`expandCplAc`): two line voltmeters, the core block `cpl_ac3_core` and three controlled current sources in delta.
 const on = (v) => v === true || v === 'true';
 function cplAc3Layout(p) {
-  const ins = cplAc3Inputs(p), H = Math.max(140, 60 + 30 * ins.length);
+  const wye = p.conn === 'Y', ins = cplAc3Inputs(p), H = Math.max(wye ? 180 : 140, 60 + 30 * ins.length);
   // `view` = 'uni' (Etapa C3, port-profile.js): the three terminals become the grouped port `S` (b.e#ABC) at the middle one; the signal inputs stay.
   const terminals = p.view === 'uni' ? [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 80, y: 70}}] : ['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k));
-  return {W: 80, H, ports: [...terminals, ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
+  return {W: 80, H, ports: [...terminals, ...(wye ? [port('e', 'n', 80, 150)] : []), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
 }
 // ZIP load model (fastsim/zip.js, Etapa Z1): P = P0·(zp·v² + ip·v + pp), Q = Q0·(zq·v² + iq·v + pq), v = V/V0 (V0 = peak phase voltage); the rest of zp + ip (zq + iq) is constant power.
 const ZIP_PARAMS = {
@@ -566,6 +566,11 @@ const CPL_AC3_PARAMS = {
   pqform: {type: 'enum', options: ['aligned', 'exact'], default: 'aligned', since: true},
   f: {...num('60', 'Hz'), since: true},
   ...ZIP_PARAMS,
+  // Etapa Z2 (R4): `conn = 'Y'` = three single-phase loads between each phase and the neutral pin `n` (expandCplAc); `perphase` gives each phase its own P and Q (unbalanced loads).
+  // In Y there are no external P/Q/FP controls (a delta load, as before, keeps them).
+  conn: {type: 'enum', options: ['delta', 'Y'], default: 'delta', since: true},
+  perphase: {type: 'boolean', default: false, since: true, when: {conn: ['Y']}},
+  ...Object.fromEntries(['a', 'b', 'c'].flatMap((k) => [['P' + k, {...num('1000', 'W'), since: true, when: {conn: ['Y'], perphase: [true]}}], ['Q' + k, {...num('300', 'var'), since: true, when: {conn: ['Y'], perphase: [true]}}]])),
 };
 {
   const first = cplAc3Layout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));

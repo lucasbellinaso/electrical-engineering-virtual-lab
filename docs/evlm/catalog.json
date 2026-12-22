@@ -1789,7 +1789,8 @@
    "portsFrom": [
     "view",
     "extP",
-    "extQ"
+    "extQ",
+    "conn"
    ],
    "params": {
     "view": {
@@ -2082,6 +2083,101 @@
      "when": {
       "loadModel": [
        "zip"
+      ]
+     }
+    },
+    "conn": {
+     "kind": "choice",
+     "default": "delta",
+     "choices": [
+      "delta",
+      "Y"
+     ]
+    },
+    "perphase": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "conn": [
+       "Y"
+      ]
+     }
+    },
+    "Pa": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ]
+     }
+    },
+    "Qa": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ]
+     }
+    },
+    "Pb": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ]
+     }
+    },
+    "Qb": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ]
+     }
+    },
+    "Pc": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ]
+     }
+    },
+    "Qc": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
       ]
      }
     }
@@ -2382,6 +2478,101 @@
      "when": {
       "loadModel": [
        "zip"
+      ]
+     }
+    },
+    "conn": {
+     "kind": "choice",
+     "default": "delta",
+     "choices": [
+      "delta",
+      "Y"
+     ]
+    },
+    "perphase": {
+     "kind": "bool",
+     "default": false,
+     "when": {
+      "conn": [
+       "Y"
+      ]
+     }
+    },
+    "Pa": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ]
+     }
+    },
+    "Qa": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ]
+     }
+    },
+    "Pb": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ]
+     }
+    },
+    "Qb": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ]
+     }
+    },
+    "Pc": {
+     "kind": "number",
+     "default": "1000",
+     "unit": "W",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
+      ]
+     }
+    },
+    "Qc": {
+     "kind": "number",
+     "default": "300",
+     "unit": "var",
+     "when": {
+      "conn": [
+       "Y"
+      ],
+      "perphase": [
+       true
       ]
      }
     }
