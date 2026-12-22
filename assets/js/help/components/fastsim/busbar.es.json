@@ -1,0 +1,73 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "busbar",
+  "lang": "es",
+  "status": "draft-for-review",
+  "title": "Barra (diagrama unifilar)",
+  "summary": "Barra de diagrama unifilar: un solo nodo por conductor, con N derivaciones agrupadas T1..Tn. No tiene impedancia ni ecuación propia: todo lo que se conecta a ella queda en la misma red.",
+  "ports": [
+    {
+      "id": "T1",
+      "kind": "bundle",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Derivación 1, encima de la barra: puerto agrupado con los conductores de conductors.",
+      "example": "T1=b1"
+    },
+    {
+      "id": "T2",
+      "kind": "bundle",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Derivación 2, debajo de la barra: puerto agrupado con los conductores de conductors.",
+      "example": "T2=b1"
+    },
+    {
+      "id": "T3",
+      "kind": "bundle",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Derivación 3, encima de la barra: puerto agrupado con los conductores de conductors.",
+      "example": "T3=b1"
+    },
+    {
+      "id": "T4",
+      "kind": "bundle",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Derivación 4, debajo de la barra: puerto agrupado con los conductores de conductors.",
+      "example": "T4=b1"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "conductors": {
+        "text": "Conductores de la barra: ABC (trifásica), ABCN (con neutro), AB, BC, AC, A, B o C. Solo se conectan puertos con el mismo conjunto. Cambiar el conjunto de una barra ya conectada suelta los cables, porque las derivaciones pasan a ser de otro tipo.",
+        "example": "ABC"
+      },
+      "taps": {
+        "text": "Número de derivaciones, de 2 a 16. Las impares quedan encima de la barra y las pares, debajo. Aumentar el número no mueve las existentes; reducirlo suelta los cables de las que desaparecen.",
+        "example": "4"
+      },
+      "pitch": {
+        "text": "Distancia entre derivaciones vecinas del mismo lado (px, múltiplo de 10): estira o acorta la barra, y los cables la siguen.",
+        "example": "40"
+      }
+    },
+    "notes": [
+      "La barra es ideal: no entra en la simulación como elemento y no agrega nodos. Conectar dos equipos a la barra es lo mismo que conectarlos entre sí, conductor por conductor, por nombre (A con A, B con B, C con C).",
+      "Para medir o conectar un componente convencional, separe los conductores con el bloque Separar (conjunto ABC) en una de las derivaciones.",
+      "Cruzar un cable sobre la barra no hace conexión: solo conectan las derivaciones. Gire el componente para una barra vertical.",
+      "La tensión base y el tipo de barra (referencia, PV, PQ) para el flujo de carga todavía no son parámetros de ella. Las bases se dan en la región. Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sección 6.3."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "line",
+    "equivalent_grid",
+    "demux"
+  ],
+  "todo": []
+}

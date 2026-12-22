@@ -142,6 +142,7 @@ function bank3Symbol({path, text, p}, glyph) {
   text(series ? '3~' : p.connection === 'D' ? 'Δ' : 'Y', 30, 3, 9);
 }
 const DRAW = {
+  busbar: ({path, spec, W}) => { path(spec.ports.map(({offset: {x, y}}) => `M${x} ${y}V20`).join('')); path(`M8 20H${W - 8}`, {'stroke-width': 6, 'stroke-linecap': 'round', class: 'fs-bus-bar'}); },
   abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),
   // power meter (WM): box with the series (current) coil drawn across it in the electrical version; outputs named at their pins
   power_meter: (g) => powerMeterBody(g, 'W'),

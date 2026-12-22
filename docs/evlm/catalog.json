@@ -550,6 +550,61 @@
     }
    }
   },
+  "busbar": {
+   "category": null,
+   "palette": false,
+   "prefix": "BB",
+   "ports": [
+    {
+     "id": "T1",
+     "kind": "e"
+    },
+    {
+     "id": "T2",
+     "kind": "e"
+    },
+    {
+     "id": "T3",
+     "kind": "e"
+    },
+    {
+     "id": "T4",
+     "kind": "e"
+    }
+   ],
+   "portsFrom": [
+    "taps"
+   ],
+   "params": {
+    "conductors": {
+     "kind": "choice",
+     "default": "ABC",
+     "choices": [
+      "ABC",
+      "ABCN",
+      "AB",
+      "BC",
+      "AC",
+      "A",
+      "B",
+      "C"
+     ]
+    },
+    "taps": {
+     "kind": "integer",
+     "default": 4,
+     "min": 2,
+     "max": 16
+    },
+    "pitch": {
+     "kind": "integer",
+     "default": 40,
+     "unit": "px",
+     "min": 20,
+     "max": 400
+    }
+   }
+  },
   "capacitor": {
    "category": "electrical",
    "palette": true,

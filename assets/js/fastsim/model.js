@@ -132,7 +132,8 @@ export function toNetlist(model, lib) {
   const { state } = fromJSON(model.diagram, reg);
   const nets = computeNets(state, reg);
   const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && isBundleBlock(c.params ?? {});   // Agrupar/Separar carrying a bundle (visual)
-  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c))
+  const isTie = (c) => reg.getType(c.type).tie === true;   // busbar: computeNets already made its pins one net
+  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c) && !isTie(c))
     .map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));
   const out = comps.map((c) => ({ id: c.id, type: c.type, params: { ...c.params }, ports: {} }));
   const byId = new Map(out.map((c) => [c.id, c]));
