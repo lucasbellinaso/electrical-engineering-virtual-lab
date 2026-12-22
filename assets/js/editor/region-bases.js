@@ -7,6 +7,10 @@ import {formZones, BASE_TOLERANCE} from './bases.js?v=1.1.183';
 export const TIE_TYPES = Object.freeze(['resistor', 'inductor', 'capacitor']);
 const TIE_PINS = Object.freeze(['p', 'n']);
 const LINE_PINS = Object.freeze(['a', 'b', 'c', 'a2', 'b2', 'c2']);
+/** Elementos em série sem queda de tensão nominal (amperímetro, polos das chaves NA e NF): os dois lados são a mesma zona, com o contato aberto ou fechado. A comutadora fica de fora: pode escolher entre tensões diferentes. */
+export const SERIES_PAIRS = Object.freeze({ammeter: Object.freeze([['p', 'n']]), ...Object.fromEntries(['switch', 'switch_nc'].map((t) => [t, Object.freeze([['p', 'n'], ['p2', 'n2'], ['p3', 'n3'], ['p4', 'n4']])]))});
+/** Terminais trifásicos sem outro lado (rede equivalente, falta): as fases a, b, c são uma barra no unifilar. */
+export const PHASE_TERMINALS = Object.freeze(['equivalent_grid', 'fault']);
 /** Bancos trifásicos de R, L ou C: as fases a, b, c são uma barra no unifilar; em série (`role=series`) cada fase liga `a` a `a2` etc. e a zona continua do outro lado. */
 export const BANK_TYPES = Object.freeze(['resistor3ph', 'inductor3ph', 'capacitor3ph']);
 /** Enrolamentos do transformador trifásico: pinos de fase de cada um e os parâmetros de espiras e ligação. */
@@ -80,6 +84,8 @@ export function analyzeRegionBases(region, comps, {reference = new Set()} = {}) 
     } else if (c.type === 'line') {   // linha: as duas pontas estão na mesma zona, e as fases de cada ponta são uma barra
       const nets = LINE_PINS.map((p) => c.pins?.[p]).filter((n) => n && buses.has(n));
       for (const n of nets.slice(1)) if (n !== nets[0]) ties.push({id: c.id, a: nets[0], b: n});
+    } else if (SERIES_PAIRS[c.type] || PHASE_TERMINALS.includes(c.type)) {
+      for (const [x, y] of SERIES_PAIRS[c.type] ?? [['a', 'b'], ['a', 'c']]) { const a = c.pins?.[x], b = c.pins?.[y]; if (a && b && a !== b && buses.has(a) && buses.has(b)) ties.push({id: `${c.id}:${x}${y}`, a, b}); }
     } else if (BANK_TYPES.includes(c.type)) {
       const pairs = [['a', 'b'], ['a', 'c'], ...(String(c.params?.role) === 'series' ? [['a', 'a2'], ['b', 'b2'], ['c', 'c2']] : [])];
       for (const [x, y] of pairs) { const a = c.pins?.[x], b = c.pins?.[y]; if (a && b && a !== b && buses.has(a) && buses.has(b)) ties.push({id: `${c.id}:${x}${y}`, a, b}); }

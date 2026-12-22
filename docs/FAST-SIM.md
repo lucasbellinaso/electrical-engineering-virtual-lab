@@ -1251,6 +1251,21 @@ A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`
 
 **Exemplos** (`experiments/fast-sim/examples/`): `nlss-pendulum.evlm` (pêndulo com atrito e degrau de torque), `nlss-van-der-pol.evlm` (ciclo limite, `gn` vazio) e `nlss-dc-motor-coulomb.evlm` (motor CC com atrito de Coulomb regularizado, aderência abaixo de `Tc·R/Ke`). **Testes:** `tests/fastsim-nlss.test.mjs` compara cada um com RK4 independente de passo fino (erro < 1e-8 nos casos de `dt` = 1 ms), o decaimento exato `e^{-t}` com `rk4`/`heun`/`rosenbrock`, a recursão discreta, o laço sem passagem direta, erros de entrada, texto `model … end` e a equação desenhada na face.
 
+## Abrir por link
+
+**⋯ → Abrir de link…** ou `experiments/fast-sim/?model=<link>` abre um `.evlm` de `raw.githubusercontent.com`, `gist.githubusercontent.com` ou
+`cdn.jsdelivr.net`. O endereço da página do arquivo no GitHub também serve. Limite de 2 MiB, sem credenciais.
+
+- **Codificar o link** (`encodeURIComponent`): `?model=https%3A%2F%2Fraw.githubusercontent.com%2Fautor%2Frepo%2Fmain%2Fresearch.evlm`.
+- **Fixar o conteúdo:** o link com o *commit* no lugar do ramo e, no fim, `#sha256=<resumo>` (`%23sha256%3D…` depois de codificar). Outro conteúdo é
+  recusado. Um resumo que ficou fora do link, por falta de codificação, também: o arquivo abriria sem ser conferido.
+- **O que abre:** uma aba própria; o projeto aberto continua na dele. Nada do arquivo roda antes de Simular. Salvar grava uma cópia, e o arquivo de origem não muda.
+- **Ainda não há:** a forma curta `github:dono/repo@versão/caminho`, arquivos ao lado do modelo e outras origens
+  ([plano](evlm/PLANO.md), etapas 14, 15 e 17).
+
+Módulos: `assets/js/remote-file.js` (link e download, comum às bibliotecas `.evlib`) e `assets/js/ui/open-link-dialog.js`. Testes:
+`tests/remote-file.test.mjs` e `scripts/check-fastsim-link-browser.mjs`, com respostas simuladas.
+
 ## Execuções salvas e aba Compare
 
 O botão **Salvar execução** guarda, só na memória da aba do projeto, uma cópia decimada (≤ 20 000 pontos por curva, envelope mín/máx preservado) dos sinais, do workspace e dos parâmetros escalares da execução (`assets/js/ui/saved-runs.js`). As salvas marcadas na lista aparecem tracejadas nas figuras. A estrela ★ marca a **referência**.

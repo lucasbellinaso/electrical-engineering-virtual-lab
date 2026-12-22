@@ -40,7 +40,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 ## Objetos e marcação
 
 - **Texto e listas.** `p`, `h3`, `blockquote`, `ul` e `ol`. Use `strong`, `em`, `sub`, `sup`, `br`, `code` e `a` dentro de trechos de texto. O link aceita HTTP, HTTPS ou `#id` local.
-- **Código e equações.** Use `pre > code` para um bloco com quebras e recuos literais. `code[data-math="inline"]` ou `code[data-math="display"]` guarda LaTeX como texto. A renderização matemática fica a cargo do leitor em etapa posterior.
+- **Código e equações.** Use `pre > code` para um bloco com quebras e recuos literais. `code[data-math="inline"]` ou `code[data-math="display"]` guarda LaTeX como texto. O editor desenha as equações ao salvar, conforme o [L4](EEVL-LECTURE-L4.md).
 - **Tabela.** Use `table`, `caption` opcional, `thead` opcional e `tbody`, com `tr`, `th` e `td`. `th` aceita `scope="row"` ou `scope="col"`.
 - **Imagem.** Use `img` ou `figure` com `img` e `figcaption`. Forneça `alt`, inclusive `alt=""` para imagem decorativa. `src` aceita caminho relativo dentro do projeto para PNG, APNG, JPEG, GIF ou WebP. PNG, JPEG, GIF e WebP também podem ser incorporados como dados Base64. Caminhos relativos usam barras `/`, sem parâmetros, fragmentos ou escapes percentuais.
 - **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden>…</aside>`. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
@@ -51,7 +51,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 2. `validateLecture(modelo)` verifica estrutura, versão, IDs, referências, atributos e layout. Uma falha gera um `LectureFormatError` com `code`, `path` e mensagem.
 3. `serializeLecture(modelo)` valida e produz HTML em ordem estável de atributos. A serialização preserva conteúdo e IDs. Ela normaliza quebras para LF, ignora comentários e a indentação entre elementos estruturais e recompõe a moldura do documento a partir do `main`.
 
-Use o `h1` do `main` para alterar o título. O salvamento atualiza o `<title>` do navegador a partir dele. Para mudar texto, uma célula ou uma equação, edite somente o conteúdo do objeto pertinente e preserve seu `id`. A saída canônica tem HTML, sem um bloco JSON paralelo de slides. O editor acrescenta a essa saída a CSP, as folhas de estilo e o [motor de apresentação](EEVL-LECTURE-L3.md), que a leitura ignora.
+Use o `h1` do `main` para alterar o título. O salvamento atualiza o `<title>` do navegador a partir dele. Para mudar texto, uma célula ou uma equação, edite somente o conteúdo do objeto pertinente e preserve seu `id`. A saída canônica tem HTML, sem um bloco JSON paralelo de slides. O editor acrescenta a essa saída a CSP, as folhas de estilo, os desenhos das equações e o [motor de apresentação](EEVL-LECTURE-L3.md), que a leitura ignora.
 
 Esta é a primeira versão do contrato nativo. O L0 foi uma prova do leitor. Arquivos do protótipo e HTML livre podem servir de entrada para um adaptador de importação, na etapa L1b. Versões desconhecidas geram `unsupported-version` até existir uma migração explícita.
 
