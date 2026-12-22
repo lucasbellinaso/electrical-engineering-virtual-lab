@@ -547,6 +547,13 @@ function cplAc3Layout(p) {
   const terminals = p.view === 'uni' ? [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 80, y: 70}}] : ['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k));
   return {W: 80, H, ports: [...terminals, ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
 }
+// ZIP load model (fastsim/zip.js, Etapa Z1): P = P0·(zp·v² + ip·v + pp), Q = Q0·(zq·v² + iq·v + pq), v = V/V0 (V0 = peak phase voltage); the rest of zp + ip (zq + iq) is constant power.
+const ZIP_PARAMS = {
+  loadModel: {type: 'enum', options: ['constant-power', 'zip'], default: 'constant-power', since: true},
+  V0: {...num('311', 'V'), since: true, when: {loadModel: ['zip']}},
+  zp: {...num('0'), since: true, when: {loadModel: ['zip']}}, ip: {...num('0'), since: true, when: {loadModel: ['zip']}},
+  zq: {...num('0'), since: true, when: {loadModel: ['zip']}}, iq: {...num('0'), since: true, when: {loadModel: ['zip']}},
+};
 const CPL_AC3_PARAMS = {
   ...VIEW,
   pqmode: {type: 'enum', options: ['pq', 'pf', 'ponly', 'qonly'], default: 'pq', since: true},
@@ -564,6 +571,7 @@ const CPL_AC3_PARAMS = {
   priority: {type: 'enum', options: ['auto', 'P', 'Q', 'FP'], default: 'auto', since: true, when: {pqmode: ['pq', 'pf']}},
   pqform: {type: 'enum', options: ['aligned', 'exact'], default: 'aligned', since: true},
   f: {...num('60', 'Hz'), since: true},
+  ...ZIP_PARAMS,
 };
 {
   const first = cplAc3Layout(Object.fromEntries(Object.entries(CPL_AC3_PARAMS).map(([k, v]) => [k, v.default])));
@@ -589,6 +597,7 @@ const CPL_AC1_PARAMS = {
   Vnom: {...num('311', 'V'), since: true, when: {ampsrc: ['nominal']}},
   extF: {type: 'boolean', default: false, since: true, when: {ampsrc: ['internal']}},
   f: {...num('60', 'Hz'), since: true, when: {ampsrc: ['internal']}},
+  ...ZIP_PARAMS,
 };
 {
   const defaults = Object.fromEntries(Object.entries(CPL_AC1_PARAMS).map(([k, v]) => [k, v.default])), first = cplAc1Layout(defaults);

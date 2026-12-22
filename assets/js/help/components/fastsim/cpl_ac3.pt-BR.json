@@ -148,6 +148,30 @@
       "f": {
         "text": "Frequência nominal da rede em Hz (padrão 60). Nesta versão do trifásico não altera a corrente; fica por consistência com o monofásico (estimador de amplitude) e com os avisos de passo.",
         "example": "60"
+      },
+      "loadModel": {
+        "text": "Modelo da carga: `constant-power` (potência constante, o padrão) ou `zip` (composição de impedância, corrente e potência constantes da tensão: $P=P_0(z_p v^2+i_p v+p_p)$, $Q=Q_0(z_q v^2+i_q v+p_q)$, $v=V/V_0$).",
+        "example": "constant-power"
+      },
+      "V0": {
+        "text": "Tensão de referência $V_0$ do modelo ZIP, em volts de **pico de fase**: em $v=1$ a carga absorve $P_0$ e $Q_0$.",
+        "example": "311"
+      },
+      "zp": {
+        "text": "Fração de **impedância constante** da potência ativa ($v^2$), de 0 a 1; `zp + ip` $\\le 1$ e o resto é potência constante.",
+        "example": "0.3"
+      },
+      "ip": {
+        "text": "Fração de **corrente constante** da potência ativa ($v$), de 0 a 1.",
+        "example": "0.4"
+      },
+      "zq": {
+        "text": "Fração de impedância constante da potência reativa ($v^2$), independente da ativa.",
+        "example": "0.5"
+      },
+      "iq": {
+        "text": "Fração de corrente constante da potência reativa ($v$).",
+        "example": "0"
       }
     },
     "notes": [

@@ -59,7 +59,32 @@
   "equations": [],
   "variations": {},
   "common": {
-    "params": {},
+    "params": {
+      "loadModel": {
+        "text": "Modelo de carga: `constant-power` (potencia constante, por defecto) o `zip` (composición de impedancia, corriente y potencia constantes de la tensión: $P=P_0(z_p v^2+i_p v+p_p)$, $Q=Q_0(z_q v^2+i_q v+p_q)$, $v=V/V_0$).",
+        "example": "constant-power"
+      },
+      "V0": {
+        "text": "Tensión de referencia $V_0$ del modelo ZIP, en voltios de **pico de fase**: en $v=1$ la carga absorbe $P_0$ y $Q_0$.",
+        "example": "311"
+      },
+      "zp": {
+        "text": "Fracción de **impedancia constante** de la potencia activa ($v^2$), de 0 a 1; `zp + ip` $\\le 1$ y el resto es potencia constante.",
+        "example": "0.3"
+      },
+      "ip": {
+        "text": "Fracción de **corriente constante** de la potencia activa ($v$), de 0 a 1.",
+        "example": "0.4"
+      },
+      "zq": {
+        "text": "Fracción de impedancia constante de la potencia reactiva ($v^2$), independiente de la activa.",
+        "example": "0.5"
+      },
+      "iq": {
+        "text": "Fracción de corriente constante de la potencia reactiva ($v$).",
+        "example": "0"
+      }
+    },
     "notes": [
       "Los mismos parámetros que `cpl_ac3` (el campo `Slim` vale 0 cuando no hay límite)."
     ]
