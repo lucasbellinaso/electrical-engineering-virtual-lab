@@ -75,14 +75,15 @@ try {
   await shot('sep-6-contexto-regiao');
 
   // Conversores: uma só entrada na categoria SEP, igual dentro e fora da região (componente ainda não implementado: desabilitado como futuro)
-  assert.equal(await ev(`document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-sep-item]:not([data-type])').length + document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-sep-item][data-type=""]').length`), 3, 'futuros: Conversores, regulador/religador/relé conforme o catálogo');
   assert.equal(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal span')].filter((n)=>n.textContent==='Conversores').length`), 1, 'Conversores aparece uma só vez dentro da região');
+  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-sep-item]:has(span)')&&[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal')].find((n)=>n.textContent==='Conversores').getAttribute('aria-disabled')`), 'true', 'futuro: desabilitado, mesmo lugar');
 
   // 3. clicking on the empty background outside every region restores the conventional context
   await click(600, 460);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false);
   assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-unifilar]')`), false, 'miniatura convencional fora da região');
+  assert.equal(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal span')].filter((n)=>n.textContent==='Conversores').length`), 1, 'Conversores aparece uma só vez fora da região');
   await shot('sep-7-contexto-convencional');
 
   // 4. hovering does not change the context (only a click does)
