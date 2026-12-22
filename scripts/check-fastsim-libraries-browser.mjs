@@ -169,6 +169,23 @@ try {
     console.log('PASS  a group of EEVL leaves the palette and comes back; the search still finds it');
   }
 
+  // properties of the copy: where it came from; the guide opens at its page
+  {
+    const k = await ev(`(()=>{const c=${T}.doc.state.components.find(c=>c.type==='sub.Buck_sincrono');if(!c)return '';${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id);return c.id})()`);
+    if (!k) {
+      await click('.fs-lib [data-component=Buck_sincrono]'); await tapCanvas(0, 120); await ev(`${T}.view.setTool('select');(()=>{const c=${T}.doc.state.components.find(c=>c.type==='sub.Buck_sincrono');${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id)})();true`);
+    }
+    await wait(() => ev(`/Buck_sincrono, da biblioteca/.test(document.querySelector('.eev-inspector [data-origin]')?.textContent)`), 'provenance in the properties');
+    await shot('fs-inspector'); await ev(`${T}.view.inspector.hide();true`);
+    await click('#palette-libraries');
+    const guide = await ev(`document.querySelector('.lib-hint a')?.getAttribute('href')`); assert.equal(guide, 'help.html#u-libraries');
+    await page.navigate('/experiments/fast-sim/help.html#u-libraries'); await wait(() => ev(`!!document.getElementById('u-libraries')`), 'guide page');
+    assert.match(await ev(`document.getElementById('u-libraries').textContent`), /minha biblioteca/); await shot('guide');
+    runtimeErrors.splice(0, runtimeErrors.length, ...runtimeErrors.filter((e) => !/^Applying inline style violates/.test(e)));   // KaTeX on the help page, on every article of it
+    await open(); await wait(async () => (await cats()).length === 3, 'back');
+    console.log('PASS  properties of the copy and the guide');
+  }
+
   // 5) languages and phone
   for (const [l, title] of [['en', 'Component libraries'], ['es', 'Bibliotecas de componentes']]) {
     await language(l); await click('#palette-libraries'); assert.equal(await ev(`document.querySelector('#library-title').textContent`), title);

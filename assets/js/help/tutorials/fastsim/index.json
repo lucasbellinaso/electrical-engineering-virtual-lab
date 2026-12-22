@@ -5,6 +5,7 @@
     "fft",
     "thd",
     "winstats",
-    "sigfreq"
+    "sigfreq",
+    "libraries"
   ]
 }

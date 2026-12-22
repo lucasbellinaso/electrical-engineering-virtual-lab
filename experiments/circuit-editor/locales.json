@@ -1,5 +1,11 @@
 {
  "pt-BR": {
+  "lib.guide": "Como usar",
+  "lib.about": "Descrição…",
+  "lib.aboutNamed": "Descrição de {name}",
+  "lib.aboutLabel": "Para que serve e como usar",
+  "lib.aboutHint": "Aparece na dica da paleta e nas propriedades do componente. Escreva no idioma da página; cada idioma tem o seu texto.",
+  "lib.aboutSaved": "Descrição de {name} salva.",
   "lib.installLink": "Instalar por link…",
   "lib.linkLabel": "Link do arquivo .evlib",
   "lib.linkGet": "Baixar",
@@ -1202,6 +1208,12 @@
   "opt.ideal-diode": "Nível 1 · Ideal (sem queda e sem resistência)"
  },
  "en": {
+  "lib.guide": "How to use",
+  "lib.about": "Description…",
+  "lib.aboutNamed": "Description of {name}",
+  "lib.aboutLabel": "What it is for and how to use it",
+  "lib.aboutHint": "It shows in the palette tooltip and in the properties of the component. Write in the language of the page; each language has its own text.",
+  "lib.aboutSaved": "Description of {name} saved.",
   "lib.installLink": "Install from link…",
   "lib.linkLabel": "Link to the .evlib file",
   "lib.linkGet": "Download",
@@ -2404,6 +2416,12 @@
   "opt.ideal-diode": "Level 1 · Ideal (no drop, no resistance)"
  },
  "es": {
+  "lib.guide": "Cómo usar",
+  "lib.about": "Descripción…",
+  "lib.aboutNamed": "Descripción de {name}",
+  "lib.aboutLabel": "Para qué sirve y cómo usarlo",
+  "lib.aboutHint": "Aparece en la ayuda emergente de la paleta y en las propiedades del componente. Escriba en el idioma de la página; cada idioma tiene su texto.",
+  "lib.aboutSaved": "Descripción de {name} guardada.",
   "lib.installLink": "Instalar por enlace…",
   "lib.linkLabel": "Enlace al archivo .evlib",
   "lib.linkGet": "Descargar",

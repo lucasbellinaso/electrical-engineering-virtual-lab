@@ -133,6 +133,21 @@ try {
     console.log('PASS  from a link: origins, errors, summary before installing');
   }
 
+  // description of a component: manager, palette tooltip, properties of the placed block; and the link to the guide
+  {
+    await click('#palette-libraries'); await ev(`for(const d of document.querySelectorAll('.lib-item details'))d.open=true;true`); await sleep(50);
+    await click('[data-component=Divisor_1_4] [data-act=about]'); assert.equal(await ev(`document.activeElement.id`), 'lib-about');
+    await type('#lib-about', 'Divide por <b>quatro</b>'); await click('[data-act=about-save]');
+    await wait(() => ev(`document.querySelector('[data-component=Divisor_1_4] [data-about]')?.textContent==='Divide por <b>quatro</b>'`), 'description kept as text');
+    assert.match(await ev(`document.querySelector('.lib-hint a').getAttribute('href')`), /help\.html#u-libraries$/); await shot('about');
+    await ev(`document.querySelector('#library-dialog').close();true`);
+    assert.match(await ev(`document.querySelector(${J(item)}).title`), /^Divide por <b>quatro<\/b>\n/);
+    await click(item); await tapCanvas(150, 150); await ev(`${T}.view.setTool('select');(()=>{const c=${T}.doc.state.components.filter(c=>c.type==='spice_subckt').at(-1);${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id)})();true`);
+    await wait(() => ev(`document.querySelector('.eev-inspector [data-about]')?.textContent==='Divide por <b>quatro</b>'`), 'description in the properties');
+    await ev(`${T}.view.inspector.hide();true`);
+    console.log('PASS  description: manager, tooltip and properties');
+  }
+
   // 6) phone
   await size(390, 844, true); await open(); await wait(async () => (await cats()).length === 2, 'libraries on the phone');
   await ev(`document.querySelector('.ce-tab[data-target=parts]').click();true`); await sleep(200); await shot('phone-palette');

@@ -2,7 +2,7 @@
 // componentes) e a janela «Adicionar à biblioteca». Só DOM: o catálogo (component-library/catalog.js) guarda e o aplicativo diz como um
 // componente é lido. Textos vindos de bibliotecas entram por textContent; nada aqui usa innerHTML nem faz rede
 // (quem baixa um link é o `fetchLink` do aplicativo, component-library/link.js, e só quando o usuário pede).
-import {LIBRARY_EXTENSION, LIBRARY_LIMITS, freeComponentName, identFrom, localText, moveComponent, printLibrary, putComponent, removeComponent, renameComponent, withDetails, withNameAndTitle} from '../component-library/format.js';
+import {LIBRARY_EXTENSION, LIBRARY_LIMITS, describeComponent, freeComponentName, identFrom, localText, moveComponent, printLibrary, putComponent, removeComponent, renameComponent, withDetails, withNameAndTitle} from '../component-library/format.js';
 
 const mk = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -16,9 +16,10 @@ const retitled = (title, lang, text) => (Object.keys(title ?? {}).filter((l) => 
 /**
  * @param {{tr:Function, getLang:()=>string, catalog:object, check:(text:string)=>{ok:boolean, problems:object[]}, download:(name:string, text:string)=>void,
  *   simulator:'fastsim'|'spice', say:(text:string)=>void, getOpenModel:()=>{label:string, add:()=>void}|null}} o  `check` diz se o simulador usa o componente; os que não têm modelo
- *   para `simulator` só aparecem no gerenciador, com um aviso. `groups` (palette-categories.js) são os grupos do próprio EEVL na paleta.
+ *   para `simulator` só aparecem no gerenciador, com um aviso. `groups` (palette-categories.js) são os grupos do próprio EEVL na paleta;
+ *   `guideUrl`, a página de ajuda das bibliotecas.
  */
-export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLink = null, simulator, check, download, say, getOpenModel}) {
+export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLink = null, guideUrl = '', simulator, check, download, say, getOpenModel}) {
   let dlg = null, addDlg = null, groupsOpen = false, open = new Set(), editing = null, confirming = null, pendingFile = null, addState = null, focusKey = null;
   const titleOf = (lib) => localText(lib?.title, getLang(), lib?.name ?? '');
   const foreign = (c) => !c.simulators.includes(simulator);
@@ -77,6 +78,16 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     form.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel(); } });
     return form;
   }
+  /** A descrição de um componente, no idioma atual: o que a dica da paleta e as propriedades mostram. */
+  function aboutForm(e, c, id) {
+    const text = mk('textarea', {rows: 4, id: 'lib-about', maxlength: LIBRARY_LIMITS.description}); text.value = c.description[getLang()] ?? localText(c.description, getLang());
+    const cancel = () => { focusKey = `${id}:about`; editing = null; render(); };
+    const save = () => { focusKey = `${id}:about`; run(() => catalog.edit(e.id, (lib) => describeComponent(lib, c.name, {...c.description, [getLang()]: text.value})), tr('lib.aboutSaved', {name: compTitle(c)})); };
+    const form = mk('div', {class: 'lib-details'}, mk('div', {class: 'fs-field'}, mk('label', {for: 'lib-about'}, tr('lib.aboutLabel')), text), mk('p', {class: 'ce-hint'}, tr('lib.aboutHint')),
+      mk('div', {class: 'lib-actions'}, button(tr('lib.save'), 'about-save', save), button(tr('lib.cancel'), 'about-cancel', cancel)));
+    form.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel(); } });
+    return form;
+  }
   /** Um botão que pede confirmação no próprio lugar antes de excluir. */
   const confirmButton = (label, act, id, fn, aria) => (confirming === id
     ? mk('span', {class: 'lib-confirm'}, button(tr('lib.confirm'), `${act}-yes`, fn, {danger: true, key: `${id}:yes`}), button(tr('lib.cancel'), `${act}-no`, () => { confirming = null; focusKey = id; render(); }))
@@ -96,11 +107,14 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     if (name !== c.name) li.append(mk('code', {}, c.name));
     if (!r) li.append(mk('span', {class: 'ce-hint'}, tr('lib.otherSimulator')));
     else if (!r.ok) li.append(mk('span', {class: 'fs-err'}, problemText(r.problems[0] ?? {kind: 'unusable'})));
+    const about = localText(c.description, getLang()); if (about) li.append(mk('span', {class: 'ce-hint', 'data-about': true}, about));
+    if (editing === `${id}:about`) { li.append(aboutForm(e, c, id)); return li; }
     const others = catalog.entries.filter((x) => x.id !== e.id && x.library);
     const bar = mk('div', {class: 'lib-actions'},
       button('↑', 'up', () => { focusKey = `${id}:up`; run(() => catalog.edit(e.id, (lib) => moveComponent(lib, c.name, -1))); }, {aria: tr('lib.up', {name}), disabled: i === 0, key: `${id}:up`}),
       button('↓', 'down', () => { focusKey = `${id}:down`; run(() => catalog.edit(e.id, (lib) => moveComponent(lib, c.name, 1))); }, {aria: tr('lib.down', {name}), disabled: i === last, key: `${id}:down`}),
-      button(tr('lib.rename'), 'rename', () => { editing = id; confirming = null; focusKey = '#lib-rename'; render(); }, {aria: tr('lib.renameNamed', {name}), key: `${id}:rename`}));
+      button(tr('lib.rename'), 'rename', () => { editing = id; confirming = null; focusKey = '#lib-rename'; render(); }, {aria: tr('lib.renameNamed', {name}), key: `${id}:rename`}),
+      button(tr('lib.about'), 'about', () => { editing = `${id}:about`; confirming = null; focusKey = '#lib-about'; render(); }, {aria: tr('lib.aboutNamed', {name}), key: `${id}:about`}));
     if (others.length) {
       const sel = mk('select', {'data-act': 'copy', 'aria-label': tr('lib.copyNamed', {name})}, mk('option', {value: ''}, tr('lib.copyTo')), ...others.map((x) => mk('option', {value: x.id}, titleOf(x.library))));
       sel.addEventListener('change', () => { const to = sel.value; if (to) run(() => catalog.edit(to, (lib) => {
@@ -178,7 +192,7 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     if (!focusKey && body.contains(document.activeElement)) focusKey = document.activeElement.dataset.key ?? null;   // redrawn: the focus stays where it was
     dlg.querySelector('h2').textContent = tr('lib.title');
     dlg.querySelector('[data-act=close]').textContent = tr('lib.close');
-    dlg.querySelector('.lib-hint').textContent = tr(catalog.persistent ? 'lib.hint' : 'lib.sessionOnly');
+    dlg.querySelector('.lib-hint').replaceChildren(tr(catalog.persistent ? 'lib.hint' : 'lib.sessionOnly'), ...(guideUrl ? [' ', mk('a', {href: guideUrl, target: '_blank', rel: 'noopener'}, tr('lib.guide'))] : []));
     dlg.querySelector('[data-act=file]').textContent = tr('lib.installFile');
     dlg.querySelector('[data-act=new]').textContent = tr('lib.new'); dlg.querySelector('[data-act=link]').textContent = tr('lib.installLink');
     const ctx = getOpenModel(), add = dlg.querySelector('[data-act=add-open]'); add.textContent = ctx ? tr('lib.addOpen', {name: ctx.label}) : ''; add.hidden = !ctx;
