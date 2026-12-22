@@ -551,7 +551,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (tool === 'insert' && insertType) {
       const w = lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2};
       try {
-        const pos = ghostPos(w), gcomp = ghostComponent(pos), out = symbolRenderer({...gcomp, position: {x: 0, y: 0}});
+        const plan = ghostPlan(w), pos = plan.pos, gcomp = ghostComponent(plan), out = symbolRenderer({...gcomp, position: {x: 0, y: 0}});
         const gd = registry.getType(gcomp.type);
         const gtilt = ghostTilt ? tiltedMatrix(placementMatrix(ghostRot, ghostMirror, pos), transformPoint(pivotOf(gd), ghostRot, ghostMirror, pos)) : null;
         const kids = gtilt ? tiltedParts(gd, gcomp, out.node, gtilt, '__ghost') : [out.node];   // tilted ghost: the leads already end on the grid pins
@@ -584,10 +584,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (paths.length || dots.length) { const leads = S('g', {class: 'eev-tilt-leads'}); leads.append(...paths, ...dots); parts.push(leads); }
     return parts;
   }
-  function ghostComponent(pos) {
-    const type = regionTools.insertTypeFor(insertType, pos), d = registry.getType(type), params = {};
+  function ghostComponent({at, type, pos}) {
+    const d = registry.getType(type), params = {};
     for (const [n, s] of Object.entries(d.params)) params[n] = s.default;
-    Object.assign(params, insertParams?.(type) ?? {}, regionTools.insertParams(type, pos));
+    Object.assign(params, insertParams?.(type) ?? {}, regionTools.insertParams(type, at));
     return {id: '__ghost', type, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), params};
   }
 
@@ -693,7 +693,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   // The ghost (and the placement) keeps the type's pivot (the symbol centre on the grid) under the snapped cursor, so
   // rotating / flipping it never makes it jump: position = positionForPivot(pivot at the cursor, rotation, mirror).
-  function ghostPos(w) { const at = snapPoint(w, grid); return positionForPivot(registry.getType(regionTools.insertTypeFor(insertType, at)), at, ghostRot, ghostMirror); }   // R, L, C numa região unifilar: o banco trifásico
+  function ghostPlan(w) { const at = snapPoint(w, grid), type = regionTools.insertTypeFor(insertType, at); return {at, type, pos: positionForPivot(registry.getType(type), at, ghostRot, ghostMirror)}; }   // destino e tipo decididos UMA vez pelo ponto da grade; a origem só posiciona
+  function ghostPos(w) { return ghostPlan(w).pos; }   // R, L, C numa região unifilar: o banco trifásico
   function ghostOp(op) {
     const r = placementAfter(registry.getType(insertType), {position: {x: 0, y: 0}, rotation: ghostRot, mirror: ghostMirror, tilt: ghostTilt}, op);
     ghostRot = r.rotation; ghostMirror = r.mirror; ghostTilt = r.tilt === true; renderOverlay();
@@ -901,18 +902,18 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function place(world, keepNow = false) {
     if (!insertType) return;
     regionAssign = null;
-    const pos = ghostPos(world), type = regionTools.insertTypeFor(insertType, pos), d = registry.getType(type), label = !!d.netLabel;
-    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : {...insertParams?.(type), ...regionTools.insertParams(type, pos)};
+    const {at, type, pos} = ghostPlan(world), d = registry.getType(type), label = !!d.netLabel;
+    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : {...insertParams?.(type), ...regionTools.insertParams(type, at)};
     // A pin dropped on a wire joins it (the wire is split at the pin): one undo entry for the insertion and the join.
     const cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
       const id = s.addComponent({type, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
       s.joinPortsToWires([id]);
       if (isRegion(doc.getComponent(id))) regionTools.assertNoNesting();   // uma região dentro de outra é recusada (a transação inteira é desfeita)
-      else { regionAssign = regionTools.assignOnInsert(s, id, pos); regionTools.assertInserted(type, regionAssign); }   // dentro de uma região: associação explícita, se o destino é único e compatível
+      else { regionAssign = regionTools.assignOnInsert(s, id, at); regionTools.assertInserted(type, regionAssign); }   // dentro de uma região: associação explícita, se o destino é único e compatível
       return id;
     }));
     if (cid === undefined) return;
-    if (!isRegion(doc.getComponent(cid))) interact({kind: 'background', point: pos}); else setActiveRegion(cid);   // inserir também é interagir: a região sob o ponto vira a ativa
+    if (!isRegion(doc.getComponent(cid))) interact({kind: 'background', point: at}); else setActiveRegion(cid);   // inserir também é interagir: a região sob o ponto vira a ativa
     say(regionAssign?.reason ? regionNotice(regionAssign.reason) : t('status.inserted', {id: cid}));
     if (label) lastLabelName = params[d.netLabel.param];
     const sticky = insertKeep || keepNow;
@@ -1772,7 +1773,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     /** Diagnostics: placement ghost state and whether a wire is being drawn. */
     getGhost: () => {
       if (!insertType) return {type: null, rotation: ghostRot, mirror: ghostMirror};
-      const position = ghostPos(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}), type = regionTools.insertTypeFor(insertType, position), d = registry.getType(type);
+      const {type, pos: position} = ghostPlan(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}), d = registry.getType(type);
       return {type, rotation: ghostRot, mirror: ghostMirror, tilt: ghostTilt, position, pivot: transformPoint(pivotOf(d), ghostRot, ghostMirror, position)};
     }, isWiring: () => !!wiring, undo: doUndo, redo: doRedo,
     /** Wire two ports like the wire tool does (route + validate + addWire). Returns true on success. */

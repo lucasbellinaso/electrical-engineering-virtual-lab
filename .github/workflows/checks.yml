@@ -146,6 +146,9 @@ jobs:
       - name: Verify SEP region-only items (busbar, grid, line, fault)
         timeout-minutes: 4
         run: node scripts/check-sep-library-browser.mjs
+      - name: Verify SEP contextual insertion at the region edge
+        timeout-minutes: 4
+        run: node scripts/check-sep-insert-context-browser.mjs
       - name: Verify SEP bases panel
         timeout-minutes: 4
         run: node scripts/check-sep-bases-browser.mjs
