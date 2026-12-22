@@ -44,6 +44,8 @@ Não existe seletor global.
 
 **Auditoria e representação (L2a).** Todo tipo registrado precisa estar em `SEP_COMPAT` ou na lista explícita `SEP_NEUTRAL` (controle, sinais, mecânico, térmico, anotações e elétricos fora do catálogo); `classifyType` devolve `catalog`, `neutral` ou `unclassified` e `tests/sep-compat-audit.test.mjs` falha para tipos não classificados. `unclassified` (componente novo, de biblioteca ou personalizado) continua aceito, mas marcado em `compatibilityInfo(...).source`: nenhuma compatibilidade é presumida em silêncio. Itens e variantes podem declarar `representations` / `variantRepresentations`; fora delas `compatibility` devolve `representation-incompatible`. O catálogo atual **não declara** restrições de representação (nenhuma combinação foi presumida; a decisão depende do motor de cada análise). Ver a seção 4.3 do plano unifilar.
 
+**Conversores (decisão de 22/12/2026, plano 6.4).** O catálogo tem o item `converters` com `scope: 'boundary'`: aparece uma única vez na categoria SEP, igual dentro e fora da região (nunca `needs-region`). Como o componente ainda não existe (`ref: null`), fica desabilitado como futuro (`not-implemented`); o seletor de tipo no inspetor e a troca com aviso de conexões incompatíveis são de implementação futura.
+
 `SEP_COMPAT` agrupa os itens em região, barras, geração, linhas, transformadores, cargas, manobra e medição. Os itens são
 **referências** a tipos do catálogo FastSim (`ref`); um teste confere que cada `ref` existe. Itens sem componente ainda (`bus`, `line`,
 `fault`, rede equivalente, regulador, religador, relé) têm `ref: null` e aparecem desabilitados com o motivo `not-implemented`. `sepLibrary(regiãoAtiva)` mantém os
