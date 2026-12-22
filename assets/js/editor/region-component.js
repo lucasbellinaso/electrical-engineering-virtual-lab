@@ -60,6 +60,8 @@ const firstValid = (list, saved, current) => (list.includes(saved) ? saved : lis
  * valem nele, ou as primeiras do modo. Só os campos visíveis; `finalize` guarda os do modo deixado.
  */
 function derive(params, changed) {
+  // o curto-circuito só existe por fase: escolher a análise leva a representação para ABC
+  if (changed === 'analysis' && params.analysis === 'short-circuit' && !['abc', '012'].includes(params.representation)) return {set: {representation: 'abc'}};
   if (changed !== 'mode') return {};
   const from = modeOfAnalysis(params.analysis);
   if (from === params.mode) return {};

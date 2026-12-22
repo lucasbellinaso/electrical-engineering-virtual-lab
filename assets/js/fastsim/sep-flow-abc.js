@@ -41,13 +41,13 @@ export function transformerAdmittance({ legs, turns, z, ym, size }) {
   return toNodes(incidence(pairs, size), Yw);
 }
 
-/** Circuito por fase da rede de `regionFlowNetwork`: a entrada de `solveNodalFlow` e, por elemento, os nós de cada terminal. */
-export function phaseCircuit(net, region) {
+/** Circuito por fase da rede de `regionFlowNetwork`: a entrada de `solveNodalFlow` e, por elemento, os nós de cada terminal. As faltas desenhadas só entram com `faults`. */
+export function phaseCircuit(net, region, { faults = false } = {}) {
   const W = TAU * region.fNom, byId = new Map(net.members.map((x) => [x.id, x])), S = region.Sbase, nodes = new Map(), elements = [], loads = [], fixed = new Map(), terminals = new Map();
   const live = net.buses.filter((b) => b.live), bus = new Map(live.map((b) => [b.id, b]));
   for (const b of live) for (const n of b.nets) nodes.set(n, b.Vnom / SQRT3);
   for (const e of net.elements) {
-    if (!e.live) continue;
+    if (!e.live || (e.kind === 'fault' && !faults)) continue;
     const x = byId.get(e.id), p = x.params, ends = e.terminals.map((t) => bus.get(t.bus)), V = ends[0].Vnom, num = (k, dflt) => (p[k] === undefined || p[k] === '' ? dflt : Number(p[k]));
     /** Nó de um pino; um neutro sem ligação é um nó isolado do próprio componente. */
     const node = (pin, name = `${x.id}.${pin}`, Vn = V) => { const n = net.node(x, pin), id = n === undefined ? name : n; if (id !== null && !nodes.has(id)) nodes.set(id, Vn / SQRT3); return id; };
@@ -107,6 +107,13 @@ export function phaseCircuit(net, region) {
       }
       loads.push({ id: x.id, nodes: list2, parts });
       terminals.set(x.id, [f]);
+    } else if (e.kind === 'fault') {   // cada fase em falta vai por `path` ao nó de falta, e este, nos tipos com terra, por `ground` ao pino n (faultBank, model.js)
+      const { phases: involved, grounded, path, ground } = e.fault, earth = grounded ? node('n') : null, direct = grounded && !(c.abs(ground) > 0), f = direct ? earth : `${x.id}.f`;
+      if (!direct) nodes.set(f, V / SQRT3);
+      const branch = (tag, a, b, z) => { const y = c.div(ONE, z), m = c.scale(y, -1); elements.push({ id: `${x.id}#${tag}`, of: x.id, nodes: [a, b], Y: [[y, m], [m, y]], links: [[0, 1]] }); };
+      for (const k of involved) branch(k, phases[0]['abc'.indexOf(k)], f, path);
+      if (grounded && !direct) branch('g', f, earth, ground);
+      terminals.set(x.id, phases);
     }
   }
   return { input: { Sbase: S, nodes: [...nodes].map(([id, V]) => ({ id, V })), fixed, elements, loads }, terminals, trios: live.map((b) => b.nets) };
@@ -121,7 +128,11 @@ const power = (v, i) => v.reduce((s, x, k) => c.add(s, c.mul(x, c.conj(i[k]))), 
  * e corrente de cada parcela de uma carga.
  */
 export function solvePhaseFlow(net, region, options = {}) {
-  const circuit = phaseCircuit(net, region), { input, terminals } = circuit, r = solveNodalFlow(input, { ...options, trios: circuit.trios });
+  const circuit = phaseCircuit(net, region);
+  return phaseSolution(circuit, solveNodalFlow(circuit.input, { ...options, trios: circuit.trios }));
+}
+/** Leitura por barra e por elemento de uma solução `r` de `circuit` (a de `solvePhaseFlow`). */
+export function phaseSolution({ input, terminals }, r) {
   if (!r.converged) return r;
   const volt = (id) => (id === null ? c.make() : r.voltage.get(id)), own = new Map();
   for (const e of input.elements) own.set(e.of ?? e.id, [...(own.get(e.of ?? e.id) ?? []), e]);

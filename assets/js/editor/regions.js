@@ -11,7 +11,7 @@ export const REGION_MODES = Object.freeze(['emt', 'steady', 'rms']);
 export const REGION_REPRESENTATIONS = Object.freeze({emt: ['single', 'abc'], steady: ['single', 'positive', 'abc', '012'], rms: ['positive']});
 export const REGION_ANALYSES = Object.freeze({emt: ['transient'], steady: ['steady-state', 'power-flow', 'short-circuit'], rms: ['rms-dynamics']});
 /** Análises que já têm solucionador no motor puro (docs/SEP-REGION-ADAPTER.md); as demais são válidas no modelo, mas ainda indisponíveis. */
-export const AVAILABLE_ANALYSES = Object.freeze(['power-flow']);
+export const AVAILABLE_ANALYSES = Object.freeze(['power-flow', 'short-circuit']);
 export const UNITS = Object.freeze({power: ['VA', 'kVA', 'MVA', 'pu'], voltage: ['V', 'kV', 'pu'], impedance: ['ohm', 'pu']});
 export const INIT_MODES = Object.freeze(['existing', 'steady-state']);
 export const MIN_SIZE = Object.freeze({w: 120, h: 80});
@@ -111,7 +111,7 @@ export function checkRegionSettings(region) {
   if (!REGION_REPRESENTATIONS[region.mode]?.includes(region.representation)) out.push(diag('region-representation-incompatible', 'error', {id: region.id, mode: region.mode, representation: region.representation}));
   if (!REGION_ANALYSES[region.mode]?.includes(region.analysis)) out.push(diag('region-analysis-incompatible', 'error', {id: region.id, mode: region.mode, analysis: region.analysis}));
   // um fluxo equilibrado em sequência positiva não representa uma falta fase-terra (proposta, seção 3)
-  if (region.analysis === 'short-circuit' && region.representation === 'positive') out.push(diag('region-fault-needs-abc-012', 'error', {id: region.id}));
+  if (region.analysis === 'short-circuit' && !['abc', '012'].includes(region.representation)) out.push(diag('region-fault-needs-abc-012', 'error', {id: region.id}));
   if (!AVAILABLE_ANALYSES.includes(region.analysis) && out.length === 0) out.push(diag('analysis-unavailable', 'warning', {id: region.id, analysis: region.analysis}));
   return out;
 }
@@ -285,7 +285,6 @@ export function nextActiveRegion(regions, current, event) {
  */
 export const SEP_GROUPS = Object.freeze(['region', 'buses', 'generation', 'lines', 'transformers', 'loads', 'switching', 'measurement']);
 const ALL = Object.freeze(['transient', 'steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']);
-const PHASOR = Object.freeze(['transient', 'steady-state', 'power-flow', 'rms-dynamics']);
 const freezeAll = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze([...v])])));
 const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
   ...(o.representations ? {representations: Object.freeze([...o.representations])} : {}), ...(o.variantRepresentations ? {variantRepresentations: freezeAll(o.variantRepresentations)} : {}),
@@ -305,7 +304,7 @@ export const SEP_COMPAT = Object.freeze([
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
   // PR 589: um só componente de potência constante com seletor de tipo (CC, CA monofásica, CA trifásica). O CC não entra em fluxo CA.
-  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: PHASOR, cpl_ac3: PHASOR}}),
+  item('cpl', 'loads', 'cpl_dc', {symbol: 'load', loadModels: ['constant-power', 'zip'], variantLoadModels: {cpl_dc: ['constant-power']}, variants: {cpl_dc: ['transient'], cpl_ac1: ALL, cpl_ac3: ALL}}),
   item('switch', 'switching', 'switch', {variants: Object.fromEntries(['switch', 'switch_nc', 'switch_spdt'].map((t) => [t, ['transient', 'steady-state', 'short-circuit']]))}),
   item('fault', 'switching', 'fault', {scope: 'region', analyses: ['transient', 'short-circuit']}),
   item('voltmeter', 'measurement', 'voltmeter', {}),

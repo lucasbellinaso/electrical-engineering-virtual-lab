@@ -35,7 +35,7 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 | Bancos R, L e C | derivação (Y ou Δ) ou série, com `rser` e `rpar` |
 | Transformador trifásico | modelo T com 2 ou 3 enrolamentos, ligação, relógio, tap, magnetização e perdas no ferro |
 | Carga de potência constante e ZIP | P, Q e as frações ZIP, com `V0`; por fase, soma as três e avisa se forem desiguais |
-| Falta | ignorada, com aviso: o ponto de operação é o do circuito são |
+| Falta | ignorada, com aviso: o ponto de operação é o do circuito são. Para aplicá-la, use a análise [curto-circuito](SEP-SHORT-CIRCUIT.md) |
 
 `Imax`, `Vmin` e `Slim` da carga atuam na simulação temporal. O fluxo resolve a carga sem eles e avisa quando a solução os ultrapassa.
 
@@ -75,4 +75,4 @@ núcleo acoplado, terciário em Δ e linha não transposta; cargas por fase em Y
 
 ## Limites atuais
 
-Sem ramais monofásicos ou bifásicos como barras, sem PV em ABC e 012, sem curto-circuito, varredura radial, despacho de várias fontes numa barra ou controle automático de tap. A matriz é densa.
+Sem ramais monofásicos ou bifásicos como barras, sem PV em ABC e 012, sem varredura radial, despacho de várias fontes numa barra ou controle automático de tap. A matriz é densa.

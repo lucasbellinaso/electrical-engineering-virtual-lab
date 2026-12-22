@@ -26,6 +26,8 @@ Bases, unidades e zonas, Etapa B: [SEP-BASES.md](SEP-BASES.md) (núcleo puro, B1
 
 Fluxo a partir do desenho, Etapas D e E: [SEP-FLOW-CANVAS.md](SEP-FLOW-CANVAS.md) (sequência positiva, ABC e 012, tipo de simulação Ponto de operação).
 
+Curto-circuito a partir do desenho: [SEP-SHORT-CIRCUIT.md](SEP-SHORT-CIRCUIT.md) (ABC e 012, faltas desenhadas e níveis por barra).
+
 ## Próximas entregas em PRs de escopo independente
 1. Contrato regional EVLM e IR: identidade explícita e representação de cada região e zona,
    configuração de análise e unidades, round-trip EVLM/JSON, diagnósticos sem inferência geométrica;

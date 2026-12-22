@@ -20,9 +20,9 @@ O retângulo está na grade (inteiros, mínimo 120×80). `members` lista ids de 
 inferida pela posição. A região será um componente `sep_region` sem portas, como desenhos e notas.
 
 - **Modos e representações** (proposta, seção 3): `emt` (`single`, `abc`), `steady` (`single`, `positive`, `abc`, `012`), `rms` (`positive`).
-- **Análises:** `transient` (EMT); `steady-state`, `power-flow`, `short-circuit` (estacionário); `rms-dynamics`. Só `power-flow` tem
+- **Análises:** `transient` (EMT); `steady-state`, `power-flow`, `short-circuit` (estacionário); `rms-dynamics`. `power-flow` e `short-circuit` têm
   solucionador (`AVAILABLE_ANALYSES`); as demais geram o aviso `analysis-unavailable`, sem bloquear a edição.
-- **Bloqueios** de `checkRegionSettings`: falta em sequência positiva (`region-fault-needs-abc-012`). O fluxo aceita ABC e 012 desde que o motor puro resolve o caso desequilibrado ([SEP-THREE-PHASE-FLOW.md](SEP-THREE-PHASE-FLOW.md)).
+- **Bloqueios** de `checkRegionSettings`: falta em sequência positiva ou monofásica (`region-fault-needs-abc-012`). O fluxo aceita ABC e 012 desde que o motor puro resolve o caso desequilibrado ([SEP-THREE-PHASE-FLOW.md](SEP-THREE-PHASE-FLOW.md)).
 - **Troca de modo** (`changeMode`) valida o conjunto antes de aplicar, guarda representação e análise do modo deixado em `extra.<modo>` e as **restaura** ao voltar a ele (uma escolha explícita prevalece); posição, tamanho e membros ficam.
 - `fNom` e `Sbase` são obrigatórios e positivos (nulo, zero, negativo e não finito geram diagnóstico); só `Vbase` pode ser nulo.
 - Cada região guarda `fNom` e `Sbase` próprios (50 e 60 Hz, potências distintas). Sem relógio por retângulo.

@@ -74,7 +74,7 @@ import {DEFAULT_SIM, flattenModel, toNetlist} from '../../assets/js/fastsim/mode
 import {basesReport, baseLabelPlan, basesView} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
 import {createBaseLabelLayer} from './base-labels.js?v=1.1.183';
 import {createRegionFlow} from './region-flow.js?v=1.1.183';
-import {isFlowRegion} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
+import {isFaultStudy, isFlowRegion} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
 import '../../assets/js/fastsim/pu-guard.js';   // the editor refuses a pu value for a member without a valid zone base (B5)
 import {puIssues, regionsOf as puRegionsOf} from '../../assets/js/editor/region-pu-fields.js?v=1.1.183';
 import {conversionToSI, rebaseConversion, formatConversion} from '../../assets/js/editor/region-conversions.js?v=1.1.183';
@@ -358,6 +358,7 @@ function syncRegionFlow() {
   analysisTypeButtons?.refresh(); regionFlow?.refresh();
   if (!box || !regionFlow) return;
   box.hidden = !r;
+  if (r) { const key = isFaultStudy(r) ? 'sc.summary' : 'flow.summary', title = $('#sep-flow > summary'); title.dataset.m = key; title.textContent = tr(key); }
   if (!r || !box.open) return;
   const focused = document.activeElement?.id, body = $('#sep-flow-body');
   regionFlow.renderPanel(body, r);
@@ -1583,7 +1584,7 @@ function runRegionFlow(m) {
     else if (data.type === 'flowResult') {
       endRun(); regionFlow.set(data.results, signs);
       for (const r of data.results) for (const x of regionFlow.messages(r)) log(`${r.region}: ${x.text}`, x.severity === 'error' ? 'error' : 'warn');
-      const ok = data.results.filter((r) => r.ok), text = ok.length === data.results.length ? tr('flow.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr('flow.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
+      const faults = regions.filter(isFaultStudy).length, kind = !faults ? 'flow' : faults === regions.length ? 'sc' : 'op', ok = data.results.filter((r) => r.ok), text = ok.length === data.results.length ? tr(kind + '.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr(kind + '.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
       say(text); log(text, ok.length === data.results.length ? 'info' : 'error');
       $('#sep-flow').open = true; syncRegionFlow(); tourEvent('sim:finished');
     }

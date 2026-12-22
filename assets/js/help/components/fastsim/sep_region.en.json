@@ -21,7 +21,7 @@
       },
       "mode": "Solution mode of the region: EMT time-domain, steady-state phasor or dynamic RMS phasor. Switching preserves the data of the other modes.",
       "representation": "Network representation: single-phase, positive sequence, ABC or 012, within the options the mode allows. A phase-to-ground fault requires ABC or 012; the drawn power flow solves positive sequence, ABC and 012 (results per phase or per sequence).",
-      "analysis": "Analysis under study: transient, sinusoidal steady state, power flow, short circuit or RMS dynamics. Only power flow has a solver today; the other analyses are accepted in the configuration and marked as unavailable.",
+      "analysis": "Analysis under study: transient, sinusoidal steady state, power flow, short circuit or RMS dynamics. Power flow and short circuit have a solver, in the Operating point simulation type. The short circuit uses ABC or 012, applies the faults drawn in the region and gives the short-circuit levels of each bus. The other analyses are accepted in the configuration and marked as unavailable.",
       "f_nom": {
         "text": "Nominal frequency of the region, in Hz. Two regions can be 50 and 60 Hz.",
         "example": "60"
@@ -38,7 +38,7 @@
       "unit_voltage": "Standard voltage unit: V, kV or pu.",
       "unit_impedance": "Standard impedance unit: ohm or pu.",
       "init": "Initialization: from the existing conditions or from steady state.",
-      "show_flow": "Show over the single-line diagram the results of the last converged power flow (Operating point). A change in the circuit, the bases or the parameters hides them until the next solution.",
+      "show_flow": "Show over the single-line diagram the results of the last converged Operating point (power flow or short circuit). A change in the circuit, the bases or the parameters hides them until the next solution.",
       "show_flow_buses": "Show the results at the buses (voltage magnitude and angle).",
       "show_flow_branches": "Show the results on the branches (complex power at the terminals).",
       "collapsed": "Collapse the region into a block with external terminals. Still without effect at this stage.",

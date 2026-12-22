@@ -28,6 +28,15 @@ const wires = [['EQ1.S', 'BB1.T2'], ['BB1.T1', 'T1.H'], ['T1.X', 'BB2.T2'], ['BB
 });
 const MODEL = JSON.stringify({format: 'eevl-fastsim-model', version: 1, name: 'fluxo', simulation: {tStop: 0.05, dt: 2e-5},
   diagram: {format: 'eevl-editor-document', version: 4, domain: 'fastsim', components, junctions: [], wires, meta: {}, counters: {component: {}, wire: 0, junction: 0}}});
+const FAULTED = (() => {
+  const m = JSON.parse(MODEL), d = m.diagram, flt = comp('FLT1', 'fault', 700, 330, uni({faultType: 'ag', Rf: 0.1, Rg: 0.5})), at = (id) => portsOf(reg, flt).find((p) => p.id === id).position;
+  d.components.push(flt, ground('G3', at('Fn').x, at('Fn').y));
+  const region = d.components.find((c) => c.type === 'sep_region'); Object.assign(region.params, {members: JSON.stringify([...JSON.parse(region.params.members), 'FLT1', 'G3']), representation: 'abc', analysis: 'short-circuit', show_flow: true});
+  const f = at('F');
+  d.wires.push({id: 'W9', from: {componentId: 'BB3', portId: 'T4'}, to: {componentId: 'FLT1', portId: 'F'}, vertices: []});
+  const t4 = portsAt('BB3').find((p) => p.id === 'T4').position; d.wires.at(-1).vertices = [{x: t4.x, y: 290}, {x: f.x - 20, y: 290}, {x: f.x - 20, y: f.y}];
+  return JSON.stringify(m);
+})();
 try {
   await size(1700, 950);
   await page.navigate('/experiments/fast-sim/index.html?clear=1&test=1');
@@ -94,6 +103,16 @@ try {
   assert.match((await labels()).find(([k]) => k === 'EQ1.a')?.[1] ?? '', /^a: .* b: .* c: /); await shot('flow-4-abc');
   await ev(`${T}.stack.setParam('SEP1','representation','012');true`); await run();
   assert.deepEqual((await rows('sep-flow-buses')).map((r) => r.at(-4)).slice(0, 3), ['0', '1', '2']); await shot('flow-5-012');
+  // short circuit (docs/SEP-SHORT-CIRCUIT.md): the levels need no fault; a drawn fault adds its currents and the labels show the currents of the terminals
+  await ev(`${T}.stack.setParam('SEP1','representation','abc');${T}.stack.setParam('SEP1','analysis','short-circuit');true`); assert.equal(await state(), 'stale'); await run();
+  assert.equal(await state(), 'ok', await ev(`document.getElementById('sep-flow').textContent`)); assert.match(await status(), /Curto-circuito concluído/);
+  assert.equal(await ev(`document.querySelector('#sep-flow > summary').textContent`), 'Curto-circuito da região');
+  assert.equal((await rows('sep-flow-levels')).length, 3); assert.deepEqual(await rows('sep-flow-faults'), []); assert.match(await ev(`document.querySelector('#sep-flow .fs-bases-messages').textContent`), /Nenhuma falta/);
+  await ev(`${T}.openModelText(${JSON.stringify(FAULTED)}, 'curto.json');true`); await sleep(800); await type('op'); await run(); await ev(`${T}.view.setActiveRegion('SEP1');true`); await sleep(300);
+  assert.equal(await state(), 'ok', await ev(`document.getElementById('sep-flow').textContent`));
+  const currents = await rows('sep-flow-faults'); assert.deepEqual(currents.map((r) => r.at(-3)), ['a', 'b', 'c', 'Terra']); assert.equal(currents[1].at(-2), '0'); assert.equal(currents[0].at(-2), currents[3].at(-2));
+  assert.ok(Number(currents[0].at(-2)) > 0.5, JSON.stringify(currents)); assert.match((await labels()).find(([k]) => k === 'FLT1.1')?.[1] ?? '', /^a: [\d.]+ kA b: 0 kA c: 0 kA$/); await shot('flow-6-curto');
+  await ev(`document.getElementById('sep-flow').scrollIntoView();true`); await sleep(200); await shot('flow-7-curto-painel');
   assert.deepEqual(runtimeErrors, []);
   console.log('Region power flow in the browser: ok');
 } finally { await page.close(); }

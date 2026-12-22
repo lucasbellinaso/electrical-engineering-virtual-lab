@@ -73,7 +73,7 @@ export function regionFlowNetwork(comps, region) {
   const diagnostics = [], say = (code, severity, details = {}) => { diagnostics.push({ code, severity, region: region.id, ...details }); };
   const fail = () => ({ input: null, buses: [], elements: [], islands: [], diagnostics });
   if (region.base?.phases === 'single') { say('flow-single-phase', 'error'); return fail(); }
-  const members = new Set(region.members), mine = comps.filter((x) => members.has(topId(x.id))), W = TAU * region.fNom, byPhase = region.representation !== 'positive';
+  const members = new Set(region.members), mine = comps.filter((x) => members.has(topId(x.id))), W = TAU * region.fNom, byPhase = region.representation !== 'positive', shortCircuit = region.analysis === 'short-circuit';
 
   /* redes: referência e medidores em série */
   const parent = new Map(), find = (n) => { while (parent.has(n)) n = parent.get(n); return n; };
@@ -224,7 +224,16 @@ export function regionFlowNetwork(comps, region) {
       spec.get(bus).loads.push({ id: x.id, P, Q, ...(zip ? { V0: zip.V0 * Math.sqrt(1.5), zip: { p: frac(zip.zp, zip.ip), q: frac(zip.zq, zip.iq) } } : {}) });
       elements.push({ id: x.id, type: x.type, kind: 'load', terminals: [{ bus, load: x.id }], load: { parts, zip }, limits: { Imax: num(x, 'Imax', Infinity), Vmin: num(x, 'Vmin', 0), Slim: num(x, 'Slim', 0) } });
     },
-    fault(x) { say('flow-fault-ignored', 'warning', { component: x.id }); },
+    fault(x, [bus]) {
+      if (!shortCircuit) return say('flow-fault-ignored', 'warning', { component: x.id });
+      const p = x.params, m = /^(?:(abc|ab|bc|ca)(g?)|([abc])g)$/.exec(String(p.faultType ?? 'abcg')), bad = (k) => say('flow-parameter', 'error', { component: x.id, param: k, value: p[k] });
+      if (String(p.control ?? 'time') === 'vector') return say('flow-fault-vector', 'error', { component: x.id });
+      if (!m) return bad('faultType');
+      const v = { Rf: num(x, 'Rf', 0.01), Rg: num(x, 'Rg', 0.01), Lf: num(x, 'Lf', 0), Lg: num(x, 'Lg', 0) }, wrong = Object.keys(v).find((k) => (k === 'Rf' ? !(v[k] > 0) : !(v[k] >= 0)));
+      if (wrong) return bad(wrong);
+      const grounded = Boolean(m[2] || m[3]);
+      elements.push({ id: x.id, type: x.type, kind: 'fault', terminals: [{ bus }], fault: { type: m[0], phases: [...(m[1] ?? m[3])], grounded, path: c.make(v.Rf, W * v.Lf), ground: c.make(v.Rg, W * v.Lg) } });
+    },
   };
   for (const x of mine) {
     const ends = sides.get(x.id);

@@ -21,7 +21,7 @@
       },
       "mode": "Modo de solução da região: temporal EMT, fasorial estacionário ou fasorial dinâmico RMS. A troca preserva os dados dos demais modos.",
       "representation": "Representação da rede: monofásica, sequência positiva, ABC ou 012, dentro das opções que o modo permite. Uma falta fase-terra exige ABC ou 012; o fluxo de potência desenhado resolve sequência positiva, ABC e 012 (resultados por fase ou por sequência).",
-      "analysis": "Análise estudada: transitório, regime senoidal, fluxo de potência, curto-circuito ou dinâmica RMS. Só o fluxo de potência tem solucionador hoje; as outras análises são aceitas na configuração e indicadas como indisponíveis.",
+      "analysis": "Análise estudada: transitório, regime senoidal, fluxo de potência, curto-circuito ou dinâmica RMS. O fluxo de potência e o curto-circuito têm solucionador, no tipo de simulação Ponto de operação. O curto-circuito usa ABC ou 012, aplica as faltas desenhadas na região e dá os níveis de curto de cada barra. As outras análises são aceitas na configuração e indicadas como indisponíveis.",
       "f_nom": {
         "text": "Frequência nominal da região, em Hz. Duas regiões podem ter 50 e 60 Hz.",
         "example": "60"
@@ -38,7 +38,7 @@
       "unit_voltage": "Unidade padrão de tensão: V, kV ou pu.",
       "unit_impedance": "Unidade padrão de impedância: ohm ou pu.",
       "init": "Inicialização: pelas condições existentes ou por regime permanente.",
-      "show_flow": "Mostrar sobre o unifilar os resultados do último fluxo de potência convergente (Ponto de operação). Uma mudança no circuito, nas bases ou nos parâmetros os esconde até um novo cálculo.",
+      "show_flow": "Mostrar sobre o unifilar os resultados do último Ponto de operação convergente (fluxo de potência ou curto-circuito). Uma mudança no circuito, nas bases ou nos parâmetros os esconde até um novo cálculo.",
       "show_flow_buses": "Mostrar os resultados nas barras (módulo e ângulo da tensão).",
       "show_flow_branches": "Mostrar os resultados nos ramos (potência complexa nos terminais).",
       "collapsed": "Recolher a região em um bloco com terminais externos. Ainda sem efeito nesta etapa.",

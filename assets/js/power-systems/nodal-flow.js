@@ -1,6 +1,8 @@
 /** Unbalanced AC load flow on single-phase nodes (current-injection Newton). Unlike three-phase-flow.js, a node is one conductor, so delta windings, neutrals and
  * ungrounded parts need no 3x3 approximation. SI in, SI out; per unit only inside. See docs/SEP-FLOW-CANVAS.md.
  *
+ * `nodalThevenin` gives the impedance seen from groups of nodes of the same network without loads (short circuit, docs/SEP-SHORT-CIRCUIT.md).
+ *
  * network: `{Sbase, nodes, fixed, elements, loads}`
  *  - nodes `[{id, V}]`: V = nominal RMS voltage to the reference (scale only). The reference is `null` wherever a node id is expected.
  *  - fixed `Map(id -> complex)`: ideal voltages.
@@ -27,8 +29,9 @@ function floatingGroups(nodes, elements, loads) {
   return [...groups.values()];
 }
 
-export function solveNodalFlow({ Sbase, nodes, fixed = new Map(), elements, loads = [] }, options = {}) {
-  const tolerance = options.tolerance ?? 1e-9, maxIter = options.maxIter ?? 50, n = nodes.length, index = new Map(nodes.map((x, i) => [x.id, i]));
+/** Nodal matrix and sources in per unit (base of each node: its nominal voltage and Sbase), with the ungrounded groups referenced; `pos[i]` = position of node i among the free ones, −1 if its voltage is fixed. */
+function assemble({ Sbase, nodes, fixed = new Map(), elements, loads = [] }, trios = []) {
+  const n = nodes.length, index = new Map(nodes.map((x, i) => [x.id, i]));
   if (index.size !== n || !(Sbase > 0) || nodes.some((x) => !(x.V > 0))) throw new RangeError('Invalid nodal network');
   const at = (id) => { if (id === null) return -1; const i = index.get(id); if (i === undefined) throw new RangeError('Unknown node: ' + id); return i; };
   const Vn = nodes.map((x) => x.V), Y = czeros(n, n), J = new Array(n).fill(null).map(zero);
@@ -40,12 +43,35 @@ export function solveNodalFlow({ Sbase, nodes, fixed = new Map(), elements, load
   });
   // An ungrounded group gets one reference: the mean of a set of nodes held at zero. The law of currents makes its current exactly zero, so no result changes.
   const held = (id) => fixed.has(id);
+  const floating = new Set();
   for (const group of floatingGroups(nodes, elements, loads)) {
     if (group.some(held)) continue;
-    const trio = (options.trios ?? []).find((t) => t.every((x) => group.includes(x))) ?? [group[0]], g = c.make(1 / trio.length);
+    for (const id of group) floating.add(id);
+    const trio = trios.find((t) => t.every((x) => group.includes(x))) ?? [group[0]], g = c.make(1 / trio.length);
     for (const a of trio) for (const b of trio) Y[at(a)][at(b)] = c.add(Y[at(a)][at(b)], g);
   }
   const free = nodes.map((_, i) => i).filter((i) => !held(nodes[i].id)), pos = new Array(n).fill(-1); free.forEach((i, k) => { pos[i] = k; });
+  return { at, held, Vn, Y, J, free, pos, floating };
+}
+
+/**
+ * Thévenin impedance (Ω) of a network without loads seen from each group of nodes: `Z[i][j]` = voltage to the reference at node i of the group per ampere injected at its node j, with the sources at zero.
+ * `floating`: the group has no galvanic path to the reference, so only currents that add up to zero have a meaning. Returns null for a singular network.
+ */
+export function nodalThevenin(network, groups, options = {}) {
+  const { at, Vn, Y, free, pos, floating } = assemble(network, options.trios), columns = groups.flat().map(at), rhs = free.map((i) => columns.map((j) => c.make(i === j ? Vn[j] / network.Sbase : 0)));
+  let x = [];
+  if (free.length) { try { x = csolve(free.map((i) => free.map((j) => Y[i][j])), rhs); } catch { return null; } }
+  let first = 0;
+  return groups.map((group) => {
+    const start = first; first += group.length;
+    return { floating: group.some((id) => floating.has(id)), Z: group.map((id) => group.map((_, k) => (pos[at(id)] < 0 ? zero() : c.scale(x[pos[at(id)]][start + k], Vn[at(id)])))) };
+  });
+}
+
+export function solveNodalFlow(network, options = {}) {
+  const { Sbase, nodes, fixed = new Map(), elements, loads = [] } = network, tolerance = options.tolerance ?? 1e-9, maxIter = options.maxIter ?? 50;
+  const { at, held, Vn, Y, J, free, pos } = assemble(network, options.trios);
   const V0 = nodes.map((x, i) => (held(x.id) ? c.scale(fixed.get(x.id), 1 / Vn[i]) : zero()));
   /** Visits every part of every load: `f(load, part, idx, v, branch)` with idx = matrix index of each node, v = voltage of the part and branch = its position in the load. */
   const eachPart = (V, f) => { for (const l of loads) { const idx = l.nodes.map(at); l.parts.forEach((p, branch) => {

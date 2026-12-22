@@ -1,5 +1,5 @@
 /**
- * Fluxo de potência de uma Região SEP desenhada (Etapa D; docs/SEP-FLOW-CANVAS.md): rede (sep-flow-network.js) -> solucionador (sep-region.js) -> resultados em unidades
+ * Fluxo de potência (docs/SEP-FLOW-CANVAS.md) e curto-circuito (docs/SEP-SHORT-CIRCUIT.md) de uma Região SEP desenhada: rede (sep-flow-network.js) -> solucionador (sep-region.js) -> resultados em unidades
  * físicas, por barra e por terminal de cada elemento. Uma solução que não converge não devolve valores.
  * @module fastsim/sep-flow
  */
@@ -7,6 +7,7 @@ import * as c from '../core/complex.js';
 import { runSepRegion } from './sep-region.js';
 import { regionFlowNetwork } from './sep-flow-network.js';
 import { solvePhaseFlow, toSequence } from './sep-flow-abc.js';
+import { solveShortCircuit } from './sep-short-circuit.js';
 
 const DEG = 180 / Math.PI, wrap = (deg) => { const d = ((deg + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; };
 /** Queda de tensão que ainda não é diagnóstico: fora de [0,8; 1,2] pu da nominal a barra é apontada (heurística, não um limite de norma). */
@@ -20,9 +21,13 @@ export const VOLTAGE_RANGE = Object.freeze([0.8, 1.2]);
  *   `buses`: `{id, pins, live, V (linha, V RMS), angle (graus, relativo à referência da ilha), Vnom}`; `elements`: `{id, type, kind, role, terminals:[{bus, P, Q, I}], loss}` com
  *   Em ABC e 012 cada barra traz também `phases` (tensão de fase à referência) e `sequence` (0, 1, 2), `[{V, angle}]`, e `unbalance` = |V2|/|V1|; `V` e `angle` são os de sequência positiva.
  *   Cada terminal traz `phases` e `sequence`, `[{P, Q, I}]`, e `I` nulo; um elemento monofásico só tem os totais e a sua corrente.
+ *   No curto-circuito, `buses` e `elements` valem com as faltas aplicadas; há ainda `buses[].prefault`, `faults` e `levels` (sep-short-circuit.js).
  *   P e Q (W, var) positivos ENTRANDO no elemento e I a corrente de linha RMS (A). Nas fontes, a potência entregue é a oposta.
  */
 export function solveRegionFlow(comps, region, options = {}) {
+  if (region.analysis === 'short-circuit' && !['abc', '012'].includes(region.representation)) {
+    return { ok: false, region: region.id, diagnostics: [{ code: 'region-fault-needs-abc-012', severity: 'error', region: region.id, id: region.id }], islands: [], buses: [], elements: [], limits: [], totals: null, iterations: 0, residual: null };
+  }
   const net = regionFlowNetwork(comps, region), diagnostics = [...net.diagnostics];
   const empty = (extra = {}) => ({ ok: false, region: region.id, diagnostics, islands: net.islands, buses: [], elements: [], limits: [], totals: null, iterations: 0, residual: null, ...extra });
   const say = (code, severity, details) => diagnostics.push({ code, severity, region: region.id, ...details });
@@ -75,23 +80,35 @@ function checkVoltage(bus, pu, say) {
   if (pu < VOLTAGE_RANGE[0] || pu > VOLTAGE_RANGE[1]) say('flow-voltage-range', 'warning', { bus, value: `${Number(pu.toPrecision(3))} pu` });
 }
 
-/** Mesmo resultado com uma tensão, uma corrente e uma potência por fase e por sequência. */
+/** Mesmo resultado com uma tensão, uma corrente e uma potência por fase e por sequência; no curto-circuito, os valores com as faltas aplicadas e os dados próprios dele. */
 function byPhase(net, region, options, { diagnostics, say, empty }) {
-  let r;
-  try { r = solvePhaseFlow(net, region, options); }
+  let r, fault = null;
+  try { r = solvePhaseFlow(net, region, options); if (region.analysis === 'short-circuit' && r.converged) fault = solveShortCircuit(net, region, r, options); }
   catch (e) { if (e.diag) say('flow-parameter', 'error', e.diag); else say('flow-failed', 'error', { reason: e.message }); return empty(); }
   const { iterations, residual } = r;
   if (!r.converged) { if (r.singular) say('flow-singular', 'error', {}); else say('flow-not-converged', 'error', { iterations, reason: r.reason }); return empty({ iterations, residual }); }
+  if (fault?.singular) { say('flow-singular', 'error', {}); return empty({ iterations, residual }); }
+  const base = { ok: true, region: region.id, representation: region.representation, diagnostics, islands: net.islands, limits: [], iterations, residual }, before = phaseReport(net, region, r, say);
+  if (!fault) return { ...base, ...before };
+  if (!fault.solution) say('flow-no-fault', 'warning', {});
+  const after = fault.solution ? phaseReport(net, region, fault.solution) : before, was = new Map(before.buses.map((b) => [b.id, b]));
+  return { ...base, analysis: 'short-circuit', ...after, buses: after.buses.map((b) => (b.live ? { ...b, prefault: { phases: was.get(b.id).phases, sequence: was.get(b.id).sequence } } : b)),
+    faults: fault.faults.map((f) => { const angle = net.islands[net.buses.find((b) => b.id === f.bus).island].phase, polar = (i) => ({ I: c.abs(i), angle: c.abs(i) > 1e-9 * Math.max(...f.currents.map(c.abs)) ? wrap((c.arg(i) - angle) * DEG) : 0 });
+      return { id: f.id, bus: f.bus, type: f.type, phases: f.currents.map(polar), sequence: toSequence(f.currents).map(polar), ground: polar(f.currents.reduce(c.add)) }; }),
+    levels: fault.levels };
+}
+/** Barras, elementos e totais de uma solução por fase (`solvePhaseFlow`). `say`: recebe os avisos de tensão e de limite de carga; sem ele, não há avisos. */
+function phaseReport(net, region, r, say = null) {
   const volts = new Map(net.buses.filter((b) => b.live).map((b) => [b.id, r.bus(b.nets)]));
   const list = (v, i, k = 1) => v.map((x, j) => { const s = c.scale(c.mul(x, c.conj(i[j])), k); return { P: s.re, Q: s.im, I: c.abs(i[j]) }; });
   const buses = net.buses.map((b) => {
     if (!b.live) return { id: b.id, pins: b.pins, live: false, V: null, angle: null, Vnom: null };
     const v = volts.get(b.id), s = toSequence(v), ref = net.islands[b.island].phase, polar = (x) => ({ V: c.abs(x), angle: c.abs(x) > 1e-6 * b.Vnom ? wrap((c.arg(x) - ref) * DEG) : 0 });
     const worst = v.map((x) => c.abs(x) * Math.sqrt(3) / b.Vnom).reduce((p, q) => (Math.abs(q - 1) > Math.abs(p - 1) ? q : p));
-    checkVoltage(b.id, worst, say);
+    if (say) checkVoltage(b.id, worst, say);
     return { id: b.id, pins: b.pins, live: true, V: c.abs(s[1]) * Math.sqrt(3), angle: polar(s[1]).angle, Vnom: b.Vnom, phases: v.map(polar), sequence: s.map(polar), unbalance: c.abs(s[1]) > 0 ? c.abs(s[2]) / c.abs(s[1]) : null };
   });
-  const elements = net.elements.map((e) => {
+  const elements = net.elements.filter((e) => e.kind !== 'fault' || !say).map((e) => {
     const out = { id: e.id, type: e.type, kind: e.kind, ...(e.role ? { role: e.role } : {}), live: e.live, terminals: [], loss: null };
     if (!e.live) return { ...out, terminals: e.terminals.map(({ bus }) => ({ bus, P: null, Q: null, I: null })) };
     const s = r.element(e.id);
@@ -102,7 +119,7 @@ function byPhase(net, region, options, { diagnostics, say, empty }) {
       return { bus, P: phases.reduce((n, x) => n + x.P, 0), Q: phases.reduce((n, x) => n + x.Q, 0), I: null, phases, sequence };
     });
     if (out.terminals.length > 1) out.loss = { ...out.power };
-    if (e.limits) {
+    if (e.limits && say) {
       const hit = new Set(), { Imax, Vmin, Slim } = e.limits, over = 1 + 1e-9;
       r.loads.get(e.id).parts.forEach((p, k) => {
         const { v, i } = r.parts.get(e.id)[k], V = c.abs(v), I = c.abs(i);
@@ -115,6 +132,5 @@ function byPhase(net, region, options, { diagnostics, say, empty }) {
     return out;
   });
   const sum = (kinds, sign = 1) => elements.filter((e) => e.live && kinds.includes(e.kind)).reduce((t, e) => ({ P: t.P + sign * e.power.P, Q: t.Q + sign * e.power.Q }), { P: 0, Q: 0 });
-  return { ok: true, region: region.id, representation: region.representation, diagnostics, islands: net.islands, buses, elements, limits: [], iterations, residual,
-    totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series']) } };
+  return { buses, elements, totals: { source: sum(['source'], -1), load: sum(['load', 'shunt']), loss: sum(['line', 'transformer', 'series']), ...(elements.some((e) => e.kind === 'fault') ? { fault: sum(['fault']) } : {}) } };
 }
