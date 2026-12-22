@@ -2,6 +2,7 @@
 // `planTransfer(state, ids, destino)` devolve o plano completo para visualização, decisão e aplicação atômica (a aplicação, um único passo de desfazer, vem na etapa seguinte).
 // Hoje o único perfil alternativo é o do transformador trifásico (conv <-> uni). Componentes sem perfil alternativo "movem sem alterar".
 import {uniSides, groupsOf, hasUniProfile, viewOf} from './port-profile.js?v=1.1.183';
+import {computeNets} from './document.js?v=1.1.183';
 
 const PHYSICAL = new Proxy({}, {get: (_, type) => (params) => uniSides(type, params)});   // lados e pinos físicos, qualquer que seja o perfil atual
 
@@ -41,16 +42,18 @@ function classifySide(state, id, side, moving, destinationOf) {
   return {kind: 'boundary', peers: [...comps], wires: per.map((w) => w[0].id), ends: ends.map(endpointKey)};
 }
 
-/** Os pinos estão na mesma rede por fios/junções (ou todos sem fio)? União dos extremos de cada fio; pinos de componentes diferentes ligados ao mesmo pino também contam. */
-function tied(state, id, pins) {
-  const parent = new Map(), find = (a) => { while (parent.has(a) && parent.get(a) !== a) a = parent.get(a); return a; };
-  const key = (e) => endpointKey(e);
-  for (const w of state.wires) { const a = find(key(w.from)), b = find(key(w.to)); if (a !== b) parent.set(b, a); }
-  const wired = pins.map((p) => wiresAt(state, id, p).length > 0);
-  if (wired.every((x) => !x)) return true;
-  if (wired.some((x) => !x)) return false;
-  const roots = pins.map((p) => find(key({componentId: id, portId: p})));
-  return roots.every((r) => r === roots[0]);
+/**
+ * Os pinos já estão na MESMA rede? Usa a conectividade efetiva do editor (`computeNets`): fios, junções, rótulos de rede e pinos coincidentes; a ponta livre de um fio liga
+ * só o próprio fio (três fios com pontas livres distintas NÃO são uma rede). Pinos sem nenhuma ligação, todos, contam como "já amarrados" (nada a perder). Sem `registry` não há
+ * como saber: responde que não (o plano pede decisão em vez de unir os retornos por suposição).
+ */
+function tied(state, registry, id, pins) {
+  if (!registry) return false;
+  const nets = computeNets(state, registry);
+  const netOf = (p) => nets.find((n) => n.ports.some((r) => r.componentId === id && r.portId === p)) ?? null;
+  const found = pins.map(netOf);
+  if (found.every((n) => n === null)) return true;
+  return found.every((n) => n !== null && n === found[0]);
 }
 
 /**
@@ -61,7 +64,7 @@ function tied(state, id, pins) {
  *  - blocked: motivos que impedem a operação (ex.: destino inválido, componente inexistente)
  *  `uni -> conv` não precisa de decisão: cada fio agrupado se expande em um fio por condutor, nos pinos físicos (`expand`).
  */
-export function planTransfer(state, ids, destino, {keep = null} = {}) {
+export function planTransfer(state, ids, destino, {keep = null, registry = null} = {}) {
   const plan = {ok: true, items: [], decisions: [], warnings: [], blocked: []};
   if (destino !== 'uni' && destino !== 'conv') { plan.blocked.push('invalid-destination'); plan.ok = false; return plan; }
   const comps = ids.map((id) => state.components.find((c) => c.id === id));
@@ -80,7 +83,7 @@ export function planTransfer(state, ids, destino, {keep = null} = {}) {
         return {group: s.group, kind: 'expand', wires: wiresAt(state, c.id, s.group).map((w) => w.id), pins: s.pins};
       }
       // vários pinos de retorno que o perfil unifilar amarra num só neutro (fonte 3φ): só convertem se JÁ estão na mesma rede, senão a conversão mudaria o circuito
-      if (s.neutral?.pins.length > 1 && !tied(state, c.id, s.neutral.pins)) plan.decisions.push({id: c.id, group: s.group, reason: 'neutral-not-common', options: ['keep-conventional', 'cancel']});
+      if (s.neutral?.pins.length > 1 && !tied(state, registry, c.id, s.neutral.pins)) plan.decisions.push({id: c.id, group: s.group, reason: 'neutral-not-common', options: ['keep-conventional', 'cancel']});
       const r = classifySide(state, c.id, s, moving, destinationOf);
       if (r.kind === 'ambiguous') plan.decisions.push({id: c.id, group: s.group, reason: r.reason, options: ['keep-conventional', 'insert-adapters', 'cancel']});
       if (r.kind === 'boundary') plan.warnings.push(`${c.id}.${s.group}: fios de fronteira; será inserido um adaptador Agrupar (ABC) por lado`);

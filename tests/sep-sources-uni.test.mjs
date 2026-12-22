@@ -87,7 +87,7 @@ const asDiagram = (doc) => ({format: 'eevl-editor-document', version: 4, domain:
 
 test('transferência conv -> uni da fonte: retornos na mesma rede convertem, a resposta física é a mesma, um desfazer', async () => {
   const env = setup(vcircuit(false)), {doc, stack} = env, before = JSON.stringify(doc.state), ref = await run(asDiagram(doc));
-  const plan = planTransfer(doc.state, ['V'], 'uni');
+  const plan = planTransfer(doc.state, ['V'], 'uni', {registry: reg});
   assert.deepEqual(plan.decisions.filter((d) => d.reason === 'neutral-not-common'), []);
   const choices = Object.fromEntries(plan.decisions.map((d) => [`${d.id}.${d.group}`, 'insert-adapters']));
   applyTransfer(env, ['V'], 'uni', {choices});
@@ -108,7 +108,7 @@ test('transferência uni -> conv: o neutro comum vira três retornos amarrados p
 });
 test('retornos em redes diferentes: conv -> uni muda o circuito, então pede decisão (neutral-not-common) e não converte sozinho', () => {
   const P = vcircuit(false).map((c) => (c.id === 'V' ? {...c, ports: {...c.ports, bn: 'N2', cn: 'N3'}} : c)).concat(C('Rx2', 'resistor', {p: 'N2', n: '0'}, {R: '1'}), C('Rx3', 'resistor', {p: 'N3', n: '0'}, {R: '1'}));
-  const st = fromJSON(diagramOf(reg, P), reg).state, plan = planTransfer(st, ['V'], 'uni');
+  const st = fromJSON(diagramOf(reg, P), reg).state, plan = planTransfer(st, ['V'], 'uni', {registry: reg});
   assert.equal(plan.ok, false);
   assert.ok(plan.decisions.some((d) => d.id === 'V' && d.reason === 'neutral-not-common' && !d.options.includes('insert-adapters')));
   const env = setup(P);
@@ -120,4 +120,39 @@ test('retornos em redes diferentes: conv -> uni muda o circuito, então pede dec
 test('grupos do perfil: um lado S com neutro de três pinos', () => {
   const g = groupsOf('vsine3p', {view: 'uni'});
   assert.deepEqual(g.map((s) => [s.group, s.pins, s.neutral.id, s.neutral.pins]), [['S', ['a', 'b', 'c'], 'Sn', ['an', 'bn', 'cn']]]);
+});
+
+// ---- revisão da #627: "mesma rede" é a conectividade efetiva do editor (computeNets), não a união ingênua de fios ----
+const onlyVd = () => diagramOf(reg, [C('V', 'vsine3p', {}, {Vpk: '311', f: '60'})]);   // documento mutável, sem fios
+const stateOf = (d) => fromJSON(d, reg).state;
+const wire = (id, from, to) => ({id, from, to, vertices: []});
+const neutralDecisions = (st, withReg = true) => planTransfer(st, ['V'], 'uni', withReg ? {registry: reg} : {}).decisions.filter((d) => d.reason === 'neutral-not-common');
+test('três fios com pontas livres distintas NÃO são uma rede: pede decisão e o documento fica intacto', () => {
+  const d = onlyVd();
+  d.wires.push(wire('F1', {componentId: 'V', portId: 'an'}, {point: {x: -50, y: -10}}), wire('F2', {componentId: 'V', portId: 'bn'}, {point: {x: -50, y: -30}}), wire('F3', {componentId: 'V', portId: 'cn'}, {point: {x: -50, y: -50}}));
+  const st = stateOf(d), before = JSON.stringify(st);
+  assert.equal(neutralDecisions(st).length, 1);
+  assert.equal(JSON.stringify(st), before, 'o plano não altera o estado');
+  const env = {doc: createDocument({registry: reg, state: stateOf(d)}), registry: reg};
+  env.stack = createCommandStack(env.doc);
+  const doc0 = JSON.stringify(env.doc.state);
+  assert.throws(() => applyTransfer(env, ['V'], 'uni', {}), (e) => e.code === 'transfer-undecided');
+  assert.equal(JSON.stringify(env.doc.state), doc0);
+});
+test('três contatos por coincidência de pinos, cada um em uma rede: pede decisão (antes passava como "sem fio")', () => {
+  const d = onlyVd(), v = d.components.find((c) => c.id === 'V'), at = (pin) => componentPorts(reg, v).find((p) => p.id === pin).offset;
+  ['an', 'bn', 'cn'].forEach((pin, k) => {
+    const r = diagramOf(reg, [C(`R${k}`, 'resistor', {}, {R: '1'})]).components[0], po = componentPorts(reg, r).find((p) => p.id === 'p').offset;
+    d.components.push({...r, position: {x: v.position.x + at(pin).x - po.x, y: v.position.y + at(pin).y - po.y}});
+  });
+  const st = stateOf(d);
+  assert.equal(neutralDecisions(st).length, 1);
+  assert.equal(neutralDecisions(st, false).length, 1, 'sem registry não há como saber: pede decisão');
+});
+test('junção comum liga os três retornos: converte sem decisão; retornos todos sem ligação também', () => {
+  const d = onlyVd();
+  d.junctions.push({id: 'J1', position: {x: -80, y: 0}});
+  d.wires.push(wire('F1', {componentId: 'V', portId: 'an'}, {junctionId: 'J1'}), wire('F2', {componentId: 'V', portId: 'bn'}, {junctionId: 'J1'}), wire('F3', {componentId: 'V', portId: 'cn'}, {junctionId: 'J1'}));
+  assert.deepEqual(neutralDecisions(stateOf(d)), []);
+  assert.deepEqual(neutralDecisions(stateOf(onlyVd())), []);
 });
