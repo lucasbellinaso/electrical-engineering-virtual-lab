@@ -20,6 +20,10 @@
         "example": "400"
       },
       "mode": "Solution mode of the region: EMT time-domain, steady-state phasor or dynamic RMS phasor. Switching preserves the data of the other modes.",
+      "drawing": {
+        "text": "Drawing of the components created in the region: single-line (grouped ports, default) or multi-line (one pin per conductor). Independent of the representation and the analysis; does not convert components already inserted.",
+        "example": "uni"
+      },
       "representation": "Network representation: single-phase, positive sequence, ABC or 012, within the options the mode allows. A phase-to-ground fault requires ABC or 012; power flow requires single-phase or positive sequence.",
       "analysis": "Analysis under study: transient, sinusoidal steady state, power flow, short circuit or RMS dynamics. Only power flow has a solver today; the other analyses are accepted in the configuration and marked as unavailable.",
       "f_nom": {
