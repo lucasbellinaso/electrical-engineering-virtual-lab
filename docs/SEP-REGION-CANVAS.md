@@ -46,6 +46,8 @@ Não existe seletor global.
 
 **Guarda de inserção (L2b).** Inserir um componente (clique, busca, arraste, confirmação no celular: todos passam por `place`) sobre uma região única e incompatível lança `EditorError` com o código (`analysis-incompatible`, `representation-incompatible`...) em `assignOnInsert`: a transação é desfeita, a ferramenta continua armada e a mensagem aparece no status. Sobreposição ambígua e inserção fora de região não mudam. Teste: `tests/sep-insert-guard.test.mjs`.
 
+**Paleta contextual (L2c).** Item indisponível no contexto da região ativa fica no mesmo lugar, em cinza-claro, com `aria-disabled` (não `disabled`: o botão continua focável e tocável), o motivo traduzido em `title` e `aria-description` e, ao ser ativado, o motivo na linha de status sem armar a inserção. A chave de atualização da paleta é região + modo + análise + representação. Verificação de navegador: `scripts/check-sep-context-browser.mjs`.
+
 `SEP_COMPAT` agrupa os itens em região, barras, geração, linhas, transformadores, cargas, manobra e medição. Os itens são
 **referências** a tipos do catálogo FastSim (`ref`); um teste confere que cada `ref` existe. Itens sem componente ainda (`bus`, `line`,
 `fault`, rede equivalente, regulador, religador, relé) têm `ref: null` e aparecem desabilitados com o motivo `not-implemented`. `sepLibrary(regiãoAtiva)` mantém os

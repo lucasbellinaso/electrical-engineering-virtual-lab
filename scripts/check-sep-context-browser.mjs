@@ -43,30 +43,41 @@ try {
 
   // 1. no active region at the start: conventional library (cpl_dc enabled), SEP items show their reasons
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false);
   assert.match(await ev(`document.getElementById('sep-context').textContent`), /convencional/);
   assert.equal(await ev(`!!document.querySelector('.fs-cat[data-cat="sep"] .fs-sub')`), true, 'SEP groups');
-  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').disabled`), false);
+  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').getAttribute('aria-disabled')==='true'`), false);
   assert.equal(await ev(`document.querySelectorAll('.eev-comp[data-type="resistor"] [data-unifilar]').length`), 0);
 
   // 2. clicking a member component makes its region active: the library updates by itself (no global selector)
   await click(120 + 10, 200 + 10);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1');
   assert.match(await ev(`document.getElementById('sep-context').textContent`), /região SEP1/);
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), true, 'cpl_dc is transient only');
-  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').disabled`), true, 'no nesting');
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), true, 'cpl_dc is transient only');
+  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').getAttribute('aria-disabled')==='true'`), true, 'no nesting');
   assert.equal(await ev(`document.querySelectorAll('.ce-pal[data-type="vsine"]').length`), 1, 'sem duplicatas: a fonte aparece só na categoria original');
   assert.equal(await ev(`document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])').length`), 0, 'a categoria SEP lista só a região (os demais são futuros, sem tipo)');
   assert.ok((await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').title`)).length > 5, 'reason as title');
   // the member is drawn with the unifilar symbol, the non-member is not
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="source"]').length`), 1);
   assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-unifilar]')`), true, 'miniatura da biblioteca com o símbolo do contexto');
+  // L2c: o item indisponível continua no lugar e focável (aria-disabled, não `disabled`), explica o motivo ao ser ativado e não arma a inserção
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false, 'botão focável');
+  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-description')`)).length > 5, 'motivo para tecnologias assistivas');
+  const posBefore = await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="cpl_dc"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`);
+  await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').click();true`);
+  assert.equal(await ev(`${T}.view.getTool?.() ?? 'select'`), 'select', 'a inserção não foi armada');
+  assert.match(await ev(`document.getElementById('run-status').textContent`), /análise/);
+  // a mudança de representação da região ativa também atualiza a paleta (a chave de atualização inclui a representação)
+  await ev(`${T}.stack.setParam('SEP1','representation','abc');true`); await sleep(100);
+  assert.deepEqual(await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="cpl_dc"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), posBefore, 'posição do botão não muda com o contexto');
+  await ev(`${T}.stack.setParam('SEP1','representation','positive');true`); await sleep(100);
   await shot('sep-6-contexto-regiao');
 
   // 3. clicking on the empty background outside every region restores the conventional context
   await click(600, 460);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false);
   assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-unifilar]')`), false, 'miniatura convencional fora da região');
   await shot('sep-7-contexto-convencional');
 
@@ -139,10 +150,18 @@ try {
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar] .fs-uni-lead[data-uni-pin]').length > 0`), true);
   await shot('sep-9-simbolos-unifilares');
 
+  // L2b: com a ferramenta armada antes (ou fora da paleta), soltar um incompatível dentro da região é recusado e o documento não muda
+  const nBefore = (await ids('cpl_dc')).length, undoBefore = await ev(`${T}.doc.state.components.length`);
+  await ev(`${T}.view.setTool('insert',{type:'cpl_dc',keep:false});true`); await click(300, 300);
+  assert.equal((await ids('cpl_dc')).length, nBefore, 'cpl_dc não foi inserido na região de fluxo de potência');
+  assert.equal(await ev(`${T}.doc.state.components.length`), undoBefore);
+  assert.match(await ev(`document.getElementById('run-status').textContent`), /análise/);
+  await ev(`${T}.view.setTool('select');true`);
+
   // 8. removing the active region clears the context
   await ev(`${T}.stack.removeComponent(['SEP1']);true`); await sleep(100);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false);
 
   assert.deepEqual(runtimeErrors.filter((e) => !/favicon/i.test(String(e))), [], 'no console errors');
   console.log('SEP context browser check: ok');
