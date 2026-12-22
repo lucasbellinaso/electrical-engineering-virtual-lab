@@ -98,7 +98,7 @@ class Compiler {
   }
 
   model(m, subsOut, taken) {
-    const out = { format: this.E.format, version: 1, name: m.name, title: m.title ?? {}, description: m.description ?? {} };
+    const out = { format: this.E.format, version: 1, name: m.name, title: m.title ?? {}, description: m.description ?? {}, ...(m.provenance ? { provenance: { ...m.provenance } } : {}) };
     const sources = {}, ids = {};
     // editor ids are plain names: an instance of an array, S(2), is drawn as S_2 (ids maps the editor id back to the name in the text)
     const used = new Set(m.components.map((c) => c.name).filter((n) => this.E.keyRe.test(n)));

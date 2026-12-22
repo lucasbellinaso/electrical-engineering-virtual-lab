@@ -73,7 +73,10 @@
         <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
         <button type="button" class="ce-btn fs-mini fs-cat-all" id="cats-toggle" data-m="cats.toggle" data-m-title="cats.toggleTip">Categorias</button>
       </div>
-      <button type="button" class="ce-btn" id="palette-folder-search" data-m="folderSearch.button">Buscar na pasta…</button>
+      <div class="fs-pal-tools">
+        <button type="button" class="ce-btn" id="palette-folder-search" data-m="folderSearch.button">Buscar na pasta…</button>
+        <button type="button" class="ce-btn" id="palette-libraries" data-m="lib.button" data-m-title="lib.buttonTip">Bibliotecas…</button>
+      </div>
       <div id="palette" class="fs-palette" role="group" data-m-aria="palette"></div>
       <p id="palette-none" class="ce-hint" hidden data-m="paletteNone">Nenhum componente corresponde ao filtro.</p>
     </div>
@@ -111,7 +114,7 @@
       <button type="button" class="ce-btn ce-icon-btn" id="act-new" data-m="tb.new" data-m-tip="tb.newTip" data-icon="box"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-open-file" data-m="tb.open" data-m-tip="tb.openTip" data-icon="file-open"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-save-file" data-m="tb.save" data-m-tip="tb.saveTip" data-icon="save"></button>
-      <input type="file" id="file-input" accept=".json,.evlm,.eevl,application/json,text/plain" hidden>
+      <input type="file" id="file-input" accept=".json,.evlm,.eevl,.evlib,application/json,text/plain" hidden>
       <span class="ce-sep" aria-hidden="true"></span>
       <button type="button" class="ce-btn ce-icon-btn" id="tool-select" aria-pressed="true" data-m="toolSelect" data-m-tip="toolSelectTip" data-icon="pointer"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="tool-wire" aria-pressed="false" data-m="toolWire" data-m-tip="toolWireTip" data-icon="wire"></button>
@@ -201,6 +204,9 @@
 <link rel="modulepreload" href="../../assets/js/citation.js">
 <link rel="modulepreload" href="../../assets/js/cite-button.js">
 <link rel="modulepreload" href="../../assets/js/common.js">
+<link rel="modulepreload" href="../../assets/js/component-library/catalog.js">
+<link rel="modulepreload" href="../../assets/js/component-library/format.js">
+<link rel="modulepreload" href="../../assets/js/component-library/store.js">
 <link rel="modulepreload" href="../../assets/js/core/analysis.js">
 <link rel="modulepreload" href="../../assets/js/core/complex.js">
 <link rel="modulepreload" href="../../assets/js/core/control.js">
@@ -294,6 +300,7 @@
 <link rel="modulepreload" href="../../assets/js/evlm/validate.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/analysis.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/blocks.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/component-library.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/component-models.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/fastsim/cpl-ac.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/cpl.js">
@@ -367,6 +374,7 @@
 <link rel="modulepreload" href="../../assets/js/ui/code-editor.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/compare-core.js">
 <link rel="modulepreload" href="../../assets/js/ui/compare-panel.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/component-library-panel.js">
 <link rel="modulepreload" href="../../assets/js/ui/console-panel.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/context-menu.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/doc-tabs.js?v=1.1.183">

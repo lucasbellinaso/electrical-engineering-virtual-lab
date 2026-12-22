@@ -61,6 +61,7 @@ export const SECTION_CALLS = Object.freeze({
 export const MODEL_LINES = Object.freeze({
   title: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
   description: { text: { pos: [0, 1], kw: ['pt_BR', 'en', 'es'] } },
+  provenance: { source: { pos: [0, 0], kw: ['library', 'title', 'version', 'component', 'sha256', 'authors', 'license'] } },   // de que biblioteca o modelo foi copiado (docs/EVLIB.md)
   simulation: { transient: { pos: [0, 0], kw: ['tStop', 'tStart', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter',
     'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'] } },
   system: { power_system: { pos: [0, 0], kw: ['f_nom', 'S_base', 'frame', 'angle_ref'] } },   // settings of the phasor domain (docs/evlm/FASORIAL.md)

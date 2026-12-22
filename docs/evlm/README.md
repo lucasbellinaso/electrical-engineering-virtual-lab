@@ -65,6 +65,7 @@ evlm 1   % EEVL 1.1.183                       ← versão do formato; o comentá
 model nome                                    ← o modelo principal; as portas do bloco são as de `ports`
   title = text(pt_BR='...', en='...')         ← título e descrição por idioma
   description = text(pt_BR='...')
+  provenance = source(library='...', ...)       ← de que biblioteca o modelo foi copiado (docs/EVLIB.md); só informação
   lib = library('caminho.evlm')               ← outro .evlm usado por referência (arquivo ou link)
   files ... end                               ← .h, .c e .wasm por link
   ports ... end                               ← tipo de cada porta

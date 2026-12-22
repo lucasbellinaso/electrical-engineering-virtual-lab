@@ -28,7 +28,7 @@ export function createPaletteCategories({$, tr, getCatState, saveCats, aliasMatc
     let shown = 0;
     for (const sec of cats()) {
       let any = 0;
-      for (const b of sec.querySelectorAll('.ce-pal')) { const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || aliasMatches(b.dataset.type, q, fold) || fold(tr('cat.' + sec.dataset.cat)).includes(q); b.hidden = !hit; if (hit) any++; }
+      for (const b of sec.querySelectorAll('.ce-pal')) { const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || aliasMatches(b.dataset.type, q, fold) || fold(sec.querySelector('.fs-cat-name')?.textContent ?? tr('cat.' + sec.dataset.cat)).includes(q); b.hidden = !hit; if (hit) any++; }
       sec.hidden = !any; shown += any;
     }
     $('#palette-none').hidden = shown > 0;

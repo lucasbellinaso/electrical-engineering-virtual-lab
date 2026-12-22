@@ -13,7 +13,7 @@ const SIDES = ['l', 'r', 't', 'b'];
 
 /**
  * @param {{host:HTMLElement, tr:Function, getSubs:()=>Record<string,object>, getPath:()=>string[], getContext:()=>object, getDiagram:()=>object,
- *   actions:{create:(key)=>void, fromSelection:(key)=>void, open:(key)=>void, openSelected:()=>void, rename:(from,to)=>void, remove:(key)=>void, users:(key)=>string[]}}} o
+ *   actions:{create:(key)=>void, fromSelection:(key)=>void, open:(key)=>void, openSelected:()=>void, rename:(from,to)=>void, remove:(key)=>void, toLibrary:(key)=>void, users:(key)=>string[]}}} o
  */
 export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, getDiagram, actions}) {
   const wrap = el('section', {class: 'fs-sec fs-subs', 'aria-labelledby': 'fs-sec-subs'});
@@ -47,7 +47,9 @@ export function createSubmodelPanel({host, tr, getSubs, getPath, getContext, get
       ren.addEventListener('click', () => actions.rename(k, key()));
       const del = el('button', {type: 'button', class: 'ce-btn', 'data-act': 'delete', 'aria-label': tr('sub.deleteNamed', {name: k})}, tr('sub.delete'));
       del.addEventListener('click', () => actions.remove(k));
-      li.append(open, ren, del);
+      const lib = el('button', {type: 'button', class: 'ce-btn', 'data-act': 'library', 'aria-label': tr('lib.addNamed', {name: k})}, tr('lib.addTo'));
+      lib.addEventListener('click', () => actions.toLibrary(k));
+      li.append(open, ren, lib, del);
       list.append(li);
     }
   }

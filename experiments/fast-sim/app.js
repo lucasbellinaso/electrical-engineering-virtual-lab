@@ -56,8 +56,13 @@ import {createAnalysisMenu} from '../../assets/js/ui/analysis-menu.js?v=1.1.183'
 import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
 import {fastSimOrigin} from '../../assets/js/fastsim/signal-origin.js?v=1.1.183';
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
+import {createLibraryStore} from '../../assets/js/component-library/store.js';
+import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
+import {localText} from '../../assets/js/component-library/format.js';
+import {componentFromModel, readComponent, placeComponent, usedSubmodels} from '../../assets/js/fastsim/component-library.js';
+import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
-import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
+import {createFastSimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, listSubPorts, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel, toNetlist} from '../../assets/js/fastsim/model.js';
 import {basesReport} from '../../assets/js/editor/region-bases-model.js?v=1.1.183';
 import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
@@ -222,8 +227,8 @@ const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; 
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
 /** Miniatura do item; `region` (a Região SEP ativa) dá a ela o símbolo do contexto, o mesmo que o componente terá no Canvas. */
-function previewSvg(name, region = null) {
-  const d = registry.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...pv?.params}}, region ? {region} : undefined);
+function previewSvg(name, region = null, reg = registry) {
+  const d = reg.getType(name), pv = METER_PALETTE_PREVIEW[name] ?? null, out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params: {...defaultParams(d), ...pv?.params}}, region ? {region} : undefined);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), m = 6;
   svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
   svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false'); svg.append(out.node);
@@ -322,15 +327,110 @@ function buildPalette() {
   for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), [...cat.types, ...(cat.id === 'io' ? [PROBE_ITEM] : [])].map((name) => name === PROBE_ITEM ? {name, special: 'probe', label: tr('palette.probe')} : ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? tr('palette.clarkepark') : name === 'real2complex' ? tr('palette.complex') : typeLabel(name)})));
   // Sistemas Elétricos de Potência (SEP): categoria permanente; nesta etapa só a própria Região SEP (a biblioteca unifilar completa vem da A4)
   addCategory(box, 'sep', tr('cat.sep'), sepItems());
+  for (const e of libraries.entries) if (e.enabled && e.library?.components.length) addLibraryCategory(box, e);
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
   filterPalette();
+}
+// ---------- component libraries (docs/EVLIB.md): one palette category per library; placing a component copies it into the model ----------
+const libraries = createLibraryCatalog({store: createLibraryStore()});
+let libraryPanel = null, placedFromLibrary = null;
+const readComponents = new Map();   // component text -> what readComponent says of it, with its preview registry
+function libraryComponent(text) {
+  let r = readComponents.get(text);
+  if (!r) {
+    try { r = readComponent(text, {lang}); } catch (e) { r = {ok: false, submodels: {}, problems: [{line: 1, message: String(e?.message ?? e)}]}; }
+    if (readComponents.size > 500) readComponents.clear();
+    readComponents.set(text, r);
+  }
+  return r;
+}
+const libraryCatId = (id) => 'lib:' + id;
+/** The category of a library. Its components are only read (and drawn) when the category is open. */
+function addLibraryCategory(box, entry) {
+  const id = libraryCatId(entry.id), title = localText(entry.library.title, lang, entry.library.name);
+  addCategory(box, id, title, []);
+  const sec = box.lastElementChild, grid = sec.querySelector('.ce-palette-list');
+  sec.classList.add('fs-lib'); sec.querySelector('.fs-cat-count').textContent = String(entry.library.components.length);
+  sec.querySelector('.fs-cat-btn').title = tr('lib.categoryTip', {name: title});
+  for (const c of entry.library.components) {
+    const label = localText(c.title, lang, c.name), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': `${id}/${c.name}`, 'data-library': entry.id, 'data-component': c.name, 'aria-pressed': 'false'});
+    b.append(el('span', {}, label)); b.title = tr('lib.placeTip', {name: label});
+    b.addEventListener('click', () => placeFromLibrary(entry, c, label));
+    grid.append(b);
+  }
+  const draw = () => {
+    if (grid.hidden || sec.dataset.drawn) return;
+    sec.dataset.drawn = '1';
+    for (const b of grid.children) {
+      const c = entry.library.components.find((x) => x.name === b.dataset.component), r = libraryComponent(c.text);
+      if (!r.ok) { b.disabled = true; b.classList.add('is-disabled'); b.title = r.problems[0] ? libraryPanel?.problemText(r.problems[0]) ?? '' : ''; continue; }
+      try { r.registry ??= createFastSimRegistry(r.submodels); b.prepend(previewSvg(subTypeName(r.key), null, r.registry)); } catch (e) { console.warn('preview', c.name, e); }
+    }
+  };
+  new MutationObserver(draw).observe(grid, {attributes: true, attributeFilter: ['hidden']});
+  queueMicrotask(draw);
+}
+/** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
+function placeFromLibrary(entry, c, label) {
+  const r = libraryComponent(c.text);
+  if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
+  dropUnplaced();
+  captureContext();
+  const lib = entry.library, p = placeComponent(model.submodels, r, {library: entry.id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
+    ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})});
+  if (path.some((k) => k === p.key || usedSubmodels(p.submodels, p.key).includes(k))) { say(tr('lib.err.insideItself', {name: label})); return; }
+  for (const k of p.added) normalizeSub(p.submodels[k]);
+  model.submodels = p.submodels; registry.setSubmodels(model.submodels);
+  if (p.added.length) buildPalette();
+  subPanel?.refresh();
+  const type = subTypeName(p.key);
+  activeType = type; view.setTool('insert', {type, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true});
+  placedFromLibrary = p.added.length ? {added: p.added, state: doc.state, model} : null;
+  say(tr(p.added.length ? 'lib.placing' : 'lib.placingAgain', {name: label}));
+}
+/** The insertion was given up before anything changed in the diagram: the copy it brought goes away with it. */
+function dropUnplaced() {
+  const p = placedFromLibrary; placedFromLibrary = null;
+  if (!p || p.model !== model || p.state !== doc.state) return;
+  const next = {...model.submodels}; for (const k of p.added) delete next[k];
+  model.submodels = next; registry.setSubmodels(next); buildPalette(); subPanel?.refresh();
+}
+/** The current text's own view of the model, when the diagram comes from an .evlm (what it says about loops and variants). */
+const textView = () => (evlmDoc && !evlmGenerated && !evlmDoc.view.stale ? evlmDoc.view : null);
+/** «Adicionar à biblioteca»: a submodel (`key`) or, with null, the main model itself. */
+function addToLibrary(key) {
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
+  captureContext();
+  const m = key === null ? model : model.submodels[key];
+  if (!m) return;
+  if (!listSubPorts(m).ports.length) { const t = tr('lib.err.noPorts'); subPanel.error(t); say(t); return; }
+  subPanel.error('');
+  libraryPanel.openAdd({name: key ?? (model.name || 'modelo'), title: m.title ?? {}, make: (name, title, libraryId) => {
+    // a copy that goes back to its own library is that library's component again; one from another library keeps the credit
+    const strip = (s) => { if (s?.provenance?.library !== libraryId) return s; const {provenance, ...rest} = s; void provenance; return rest; };
+    const source = key === null ? strip(model) : {...model, submodels: {...model.submodels, [key]: strip(model.submodels[key])}};
+    return componentFromModel(source, key, {name, title, view: textView()});
+  }});
+}
+/** What the manager offers to add: the open submodel, or the main model when it has ports. */
+function openModelForLibrary() {
+  if (path.length) return {label: path.at(-1), add: () => addToLibrary(path.at(-1))};
+  return doc.state.components.some((c) => c.type === 'port') ? {label: model.name || tr('sub.rootModel'), add: () => addToLibrary(null)} : null;
+}
+function mountLibraries() {
+  libraryPanel = createLibraryPanel({tr, getLang: () => lang, catalog: libraries, say, check: libraryComponent, getOpenModel: openModelForLibrary,
+    download: (name, text) => download(name, 'text/plain', text)});
+  $('#palette-libraries').addEventListener('click', () => libraryPanel.open());
+  libraries.subscribe(() => buildPalette());
+  document.addEventListener('languagechange', () => readComponents.clear());   // the problems are written in the page's language
+  libraries.load().catch((e) => { console.warn('libraries', e); });
 }
 function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === PROBE_ITEM ? probeArmed : b.dataset.type === activeType)); }
 function syncToolButtons() {
   const tool = view.getTool();
   for (const [id, t] of [['select', 'select'], ['wire', 'wire'], ['erase', 'erase']]) $('#tool-' + id).setAttribute('aria-pressed', String(tool === t));
-  if (tool !== 'insert') { activeType = null; pendingModel = null; }
+  if (tool !== 'insert') { activeType = null; pendingModel = null; dropUnplaced(); }
   probeArmed = tool === 'pick';
   markPalette();
 }
@@ -928,6 +1028,7 @@ async function openModelSearch({id = null, kind = ''} = {}) {
 }
 let modelCatalogReady = false;
 function openModelText(text, name, tabName, origin) {
+  if (/\.evlib$/i.test(name) || /^(\s|%[^\n]*\n)*evlib\b/.test(text)) { libraryPanel.offer(text, name); return {ok: true}; }   // a library is installed, not opened
   if (looksLikeComponentModel(text)) { say(tr('model.isComponentModel', {name})); return {ok: false, message: tr('model.isComponentModel', {name})}; }
   return projectTabs.open({origin, name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name)});
 }
@@ -1785,7 +1886,8 @@ async function boot() {
 
   modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => { projectTabs.markDirty(); invalidateSimulationResults(); }});
   subPanel = createSubmodelPanel({host: $('#pane-model'), tr, getSubs: () => model.submodels, getPath: () => path, getContext: ctxModel, getDiagram: () => doc.toJSON(),
-    actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, users: (k) => submodelUsers(model, k)}});
+    actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, toLibrary: addToLibrary, users: (k) => submodelUsers(model, k)}});
+  mountLibraries();
   renderCrumb();
   showSimFields();
   simulationSummary = mountSimulationSummary($('#run-sim'), {root:$('#sim-dialog'),config:$('#sim-config'),read:()=>{
@@ -1858,7 +1960,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));
@@ -1886,7 +1988,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
