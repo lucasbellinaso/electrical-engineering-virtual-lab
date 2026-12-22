@@ -266,8 +266,11 @@ export function gridBank(c) {
  * The path is a switch closed from `t_on` on. With clearing (`t_off` > `t_on`) the switch opens at `t_off` and hands its current over to a pair of antiparallel SCRs, gated only for the two
  * steps after `t_off`: the SCR of the present current direction latches and stops conducting at the next zero of that phase current, as an arc does. Opening only the switch would chop the
  * current of the line and source inductances and create an artificial overvoltage (tens of times the rated voltage). `dt`: the simulation step (width of the gate pulse).
+ * `control`: time (t_on, t_off), signal (pin `cmd`, scalar: the fault `faultType` is applied while it is > 0.5) or vector (cmd = [A, B, C, ground]: one path per phase and one of resistance Rg
+ * to the ground, each with its own command and its own current zero; `faultType` is not read).
  * It adds signal blocks, so it runs on the flat model before the signal graph is built (expandFaults).
  */
+const FAULT_CONTROLS = ['time', 'signal', 'vector'];
 const FAULT_ROFF = 1e9;   // Ω, open path: leakage of 10 µA at 10 kV
 export function faultBank(c, dt = DEFAULT_SIM.dt) {
   if (c.type !== 'fault') return [c];
@@ -275,21 +278,44 @@ export function faultBank(c, dt = DEFAULT_SIM.dt) {
   const type = String(p.faultType ?? 'abcg'), m = /^(?:(abc|ab|bc|ca)(g?)|([abc])g)$/.exec(type);
   if (!m) throw new Error(`fastsim: ${c.id}: faultType inválido (${type})`);
   const phases = [...(m[1] ?? m[3])], grounded = Boolean(m[2] || m[3]);
-  const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), tOn = lit('t_on', 0.1), tOff = lit('t_off', -1), clears = tOff > tOn;
+  const control = String(p.control ?? 'time'), vector = control === 'vector';
+  if (!FAULT_CONTROLS.includes(control)) throw new Error(`fastsim: ${c.id}: control inválido (${control})`);
+  const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), earthPath = vector || grounded;
   if (!(Rf > 0)) throw new Error(`fastsim: ${c.id}: Rf deve ser > 0 (use um valor pequeno, como 1e-3, para uma falta franca)`);
-  if (grounded && !(Rg >= 0)) throw new Error(`fastsim: ${c.id}: Rg deve ser ≥ 0`);
-  if (grounded && c.ports.n === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.n: porta não conectada (a falta ${type} exige o retorno de terra: ligue o pino n, ou Fn no perfil unifilar)`);
-  const earth = c.ports.n, fx = grounded && Rg === 0 ? earth : `${c.id}.f`, out = [];
-  const step = (tag, t0) => { const id = `${c.id}_t${tag}`; out.push({ id, type: 'step', params: { t0: String(t0), before: '0', after: '1' }, ports: { y: `${id}.y` } }); return `${id}.y`; };
-  const minus = (tag, u1, u2) => { const id = `${c.id}_${tag}`; out.push({ id, type: 'sum', params: { signs: '+-' }, ports: { u1, u2, y: `${id}.y` } }); return `${id}.y`; };
-  const on = step('on', tOn), off = clears ? step('off', tOff) : null;
-  const closed = clears ? minus('closed', on, off) : on, arc = clears ? minus('arc', off, step('arc', tOff + 2 * dt)) : null;
-  const path = { Ron: String(Rf), Roff: String(FAULT_ROFF) }, scr = { ...path, Vf: '0', Ih: '0', initialState: 'off' };
-  for (const k of phases) {
-    out.push({ id: `${c.id}_S${k}`, type: 'switch', params: path, ports: { p: c.ports[k], n: fx, g: closed } });
-    if (clears) out.push({ id: `${c.id}_P${k}`, type: 'thyristor', params: scr, ports: { a: c.ports[k], k: fx, g: arc } }, { id: `${c.id}_N${k}`, type: 'thyristor', params: scr, ports: { a: fx, k: c.ports[k], g: arc } });
+  if (earthPath && !(vector ? Rg > 0 : Rg >= 0)) throw new Error(`fastsim: ${c.id}: Rg deve ser ${vector ? '> 0 no comando vetorial (é a resistência do caminho de terra)' : '≥ 0'}`);
+  if (earthPath && c.ports.n === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.n: porta não conectada (${vector ? 'o comando vetorial' : `a falta ${type}`} exige o retorno de terra: ligue o pino n, ou Fn no perfil unifilar)`);
+  if (control !== 'time' && c.ports.cmd === undefined) throw new Error(`fastsim: modelo inválido: ${c.id}.cmd: porta não conectada (o comando externo da falta)`);
+  const earth = c.ports.n, fx = grounded && !vector && Rg === 0 ? earth : `${c.id}.f`, out = [];
+  const block = (tag, btype, params, ports, y = 'y') => { const id = `${c.id}_${tag}`; out.push({ id, type: btype, params, ports: { ...ports, [y]: `${id}.${y}` } }); return `${id}.${y}`; };
+  const step = (tag, t0) => block(`t${tag}`, 'step', { t0: String(t0), before: '0', after: '1' }, {}), minus = (tag, u1, u2) => block(tag, 'sum', { signs: '+-' }, { u1, u2 });
+  // one path of resistance R from p to n: a switch and, when it can clear, the antiparallel SCRs that take the current over until its next zero (`via`: node of their anode side)
+  const path = (k, R, a, b, closed, arc, via = a) => {
+    const sw = { Ron: String(R), Roff: String(FAULT_ROFF) }, scr = { ...sw, Vf: '0', Ih: '0', initialState: 'off' };
+    out.push({ id: `${c.id}_S${k}`, type: 'switch', params: sw, ports: { p: a, n: b, g: closed } });
+    if (arc) out.push({ id: `${c.id}_P${k}`, type: 'thyristor', params: scr, ports: { a: via, k: b, g: arc } }, { id: `${c.id}_N${k}`, type: 'thyristor', params: scr, ports: { a: b, k: via, g: arc } });
+  };
+  if (control === 'time') {
+    const tOn = lit('t_on', 0.1), tOff = lit('t_off', -1), clears = tOff > tOn, on = step('on', tOn), off = clears ? step('off', tOff) : null;
+    const closed = clears ? minus('closed', on, off) : on, arc = clears ? minus('arc', off, step('arc', tOff + 2 * dt)) : null;
+    for (const k of phases) path(k, Rf, c.ports[k], fx, closed, arc);
+  } else {
+    // External command (applied while > 0.5). A command that falls gates the SCRs for two steps, as above. If it comes back before the current zero, the arc is still there: the switch waits for
+    // the SCRs to stop (their current, read one step before, so there is no algebraic loop), otherwise two paths in parallel would halve the resistance.
+    const late = (tag, u, N) => block(tag, 'delayn', { N: String(N), Ts: String(dt) }, { u }), abs = (tag, u) => block(tag, 'mathfn', { fn: 'abs' }, { u }), greater = (tag, a, b) => block(tag, 'compare', { op: '>' }, { a, b });
+    const half = block('half', 'constant', { value: '0.5' }, {});
+    const commanded = (k, R, a, b, u) => {
+      const on = greater(`on${k}`, u, half), via = `${c.id}.v${k}`, i = block(`A${k}`, 'ammeter', {}, { p: a, n: via }, 'i'), v = block(`V${k}`, 'voltmeter', {}, { p: via, n: b }, 'v');
+      // the SCRs conduct when |v/i| is nearer to R than to the leakage resistance: |i|·√(R·Roff) > |v|, whatever the voltage level
+      const arcing = late(`was_arc${k}`, greater(`arcing${k}`, block(`drop${k}`, 'gain', { K: String(Math.sqrt(R * FAULT_ROFF)) }, { u: abs(`iabs${k}`, i) }), abs(`vabs${k}`, v)), 1);
+      path(k, R, a, b, minus(`closed${k}`, on, arcing), minus(`arc${k}`, late(`was${k}`, on, 2), on), via);
+    };
+    if (vector) {
+      out.push({ id: `${c.id}_cmd`, type: 'demux', params: { n: 4 }, ports: { u: c.ports.cmd, ...Object.fromEntries([1, 2, 3, 4].map((q) => [`y${q}`, `${c.id}_cmd.y${q}`])) } });
+      ['a', 'b', 'c'].forEach((k, q) => commanded(k, Rf, c.ports[k], fx, `${c.id}_cmd.y${q + 1}`));
+      commanded('g', Rg, fx, earth, `${c.id}_cmd.y4`);
+    } else for (const k of phases) commanded(k, Rf, c.ports[k], fx, c.ports.cmd);
   }
-  if (grounded && Rg > 0) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: earth } });
+  if (!vector && grounded && Rg > 0) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: earth } });
   return out;
 }
 /** The flat model with every `fault` (its parameters already evaluated in `resolved`, as in compileModel) replaced by its switches, SCRs, resistors and command blocks (faultBank). */
@@ -648,7 +674,7 @@ export function optionalPorts(type, params = {}, specs = null) {
   if (type === 'igbt' || type === 'mosfet' || type === 'diode') return new Set(['j']);
   if (CONTROLLED_AC[type]) return new Set(['amp', 'f', 'ph']);
   if (type === 'transformer3ph') return new Set(['N', 'n', 'tn']);
-  if (type === 'fault') return new Set(/g$/.test(String(params.faultType ?? 'abcg')) ? [] : ['n']);   // the grounded types need the return (faultBank reports it: expandFaults runs before this check)
+  if (type === 'fault') return new Set(params.control === 'vector' || /g$/.test(String(params.faultType ?? 'abcg')) ? [] : ['n']);   // the grounded types need the return (faultBank reports it: expandFaults runs before this check)
   if (type === 'equivalent_grid') return new Set(['n']);   // without Z0 ≠ Z1 the reference pin may stay open (floating wye source)
   if (OPTIONAL_SHAFT[type]) return new Set(OPTIONAL_SHAFT[type]);
   if (type === 'switch_spdt') return new Set(['n', 'q']);

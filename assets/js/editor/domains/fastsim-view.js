@@ -698,7 +698,7 @@ function measureArrow(add, spec, params) {
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
 const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare', 'latch']);
 /** Distance (px) from a signal input pin to the body edge where its arrowhead tip goes, when it is not the usual 10: bar of join / split, switch blade, and so on. */
-const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
+const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, fault: 7, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
 function pinDots(add, spec, W) {
   for (const q of spec.ports) {

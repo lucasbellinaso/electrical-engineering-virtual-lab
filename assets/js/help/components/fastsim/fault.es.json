@@ -38,11 +38,23 @@
       "unit": "V",
       "text": "Tierra de referencia (pin Fn en el perfil unifilar). Solo lo usan los tipos con tierra (…g y fase–tierra); puede quedar abierto en los demás.",
       "example": "n=n"
+    },
+    {
+      "id": "cmd",
+      "kind": "señal (entrada)",
+      "var": "signal",
+      "unit": "",
+      "text": "Comando externo, solo con control = signal (escalar) o vector (vector de 4 elementos: A, B, C y tierra). Por encima de 0,5 aplica la falla; por debajo, inicia la eliminación.",
+      "example": "cmd=trip"
     }
   ],
   "variations": {},
   "common": {
     "params": {
+      "control": {
+        "text": "time: aplica en t_on y elimina a partir de t_off. signal: el pin cmd aplica la falla de faultType mientras esté por encima de 0,5. vector: cmd = [A, B, C, tierra], un comando por camino; faultType no se lee.",
+        "example": "time"
+      },
       "faultType": {
         "text": "Tipo: abc (trifásica), abcg (trifásica con tierra), ag/bg/cg (fase–tierra), ab/bc/ca (fase–fase), abg/bcg/cag (fase–fase–tierra).",
         "example": "abcg"
@@ -68,6 +80,8 @@
       "Eliminación en el cero de corriente: en t_off el camino de falta se comporta como un arco, que se extingue en cada fase en el primer cero de su corriente (hasta cerca de medio ciclo después; más, si hay componente continua). Cortar la corriente en t_off crearía una sobretensión artificial de decenas de veces la nominal en las inductancias de la red.",
       "Extinguido, el camino tiene 1 GΩ. El cero de corriente se ve en el paso de simulación: con la barra casi sin carga ni capacitancia, la pequeña corriente que queda en el paso puede dar un pico de tensión de una muestra. Active los eventos de fuentes, PWM y relojes en las opciones de simulación para localizar el cero dentro del paso.",
       "En los tipos con tierra, el pin n (Fn en el perfil unifilar) debe estar conectado al retorno; abierto, la simulación se rechaza. En los tipos sin tierra puede quedar abierto.",
+      "Comando externo: cada bajada del comando inicia la eliminación en el cero de corriente, por fase, y cada subida aplica la falla de nuevo. Si el comando vuelve antes del cero, el arco todavía conduce y la falla continúa con la misma resistencia; en el cero siguiente la tensión puede reaparecer durante una a tres muestras. El comando puede venir de un escalón, de una lógica de protección o de un script.",
+      "Comando vectorial: A, B y C conectan cada fase al nodo de falla por Rf, y la tierra conecta el nodo de falla al pin n por Rg (> 0). Sirve para fallas evolutivas, como [1 0 0 1] (fase A a tierra) que pasa a [1 1 0 1]. Un comando solo, una única fase o solo la tierra, no cierra circuito y no produce falla.",
       "Corrientes de referencia: editor/grid-equivalent.js (faultCurrents). Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sección 7."
     ]
   },

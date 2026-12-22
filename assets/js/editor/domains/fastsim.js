@@ -231,11 +231,15 @@ const busLayout = (p) => {
 // Each faulted phase goes through its own path of resistance `Rf` to a common fault node (closed at `t_on`; from `t_off` > t_on each phase clears at its next current zero; t_off < 0 = never); `Rg` joins that node to `n`
 // in the grounded types. Compiled by faultBank (model.js).
 const FAULT_TYPES = ['abc', 'abcg', 'ag', 'bg', 'cg', 'ab', 'bc', 'ca', 'abg', 'bcg', 'cag'];
-const faultLayout = (p) => (p.view === 'uni'
-  ? {W: 60, H: 80, ports: [{id: 'F', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 0, y: 30}}, port('e', 'Fn', 30, 80)]}
-  : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 15 + 25 * k)), port('e', 'n', 30, 80)]});
+// `control`: time (t_on, t_off), signal (pin `cmd`: the fault is applied while it is > 0.5) or vector (cmd = [A, B, C, ground], one command per path; `faultType` is not read).
+const faultLayout = (p) => {
+  const cmd = p.control === 'signal' || p.control === 'vector' ? [{...port('in', 'cmd', 30, 0), side: 't'}] : [];
+  return p.view === 'uni'
+    ? {W: 60, H: 80, ports: [{id: 'F', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 0, y: 30}}, port('e', 'Fn', 30, 80), ...cmd]}
+    : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 15 + 25 * k)), port('e', 'n', 30, 80), ...cmd]};
+};
 def('fault', {prefix: 'FLT', cat: 'variant', W: 60, H: 80, ports: faultLayout({}).ports, layout: faultLayout, portCarry: (b, a) => neutralCarry('fault', b, a), val: ['faultType', ''],
-  params: {faultType: {type: 'enum', options: FAULT_TYPES, default: 'abcg', since: true}, Rf: {...num('0.01', 'Ω'), since: true}, Rg: {...num('0.01', 'Ω'), since: true}, t_on: {...num('0.1', 's'), since: true}, t_off: {...num('-1', 's'), since: true}, ...VIEW}});
+  params: {control: {type: 'enum', options: ['time', 'signal', 'vector'], default: 'time', since: true}, faultType: {type: 'enum', options: FAULT_TYPES, default: 'abcg', since: true, when: {control: ['time', 'signal']}}, Rf: {...num('0.01', 'Ω'), since: true}, Rg: {...num('0.01', 'Ω'), since: true}, t_on: {...num('0.1', 's'), since: true, when: {control: ['time']}}, t_off: {...num('-1', 's'), since: true, when: {control: ['time']}}, ...VIEW}});
 
 // ---- controlled sources: the shared drawing of EEVL Spice and FastSim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
