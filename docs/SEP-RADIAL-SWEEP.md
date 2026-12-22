@@ -22,8 +22,8 @@ Tolerância e máximo só valem na varredura. O curto-circuito usa sempre Newton
 A forma do livro-texto leva para trás só a corrente. Aqui vai também a admitância, calculada uma vez, porque ela não muda. Numa rede de linhas em série e cargas, as tensões de cada iteração
 são as mesmas do livro-texto. Com a admitância, secundários em Δ, neutros isolados, capacitâncias e transformadores de três enrolamentos não precisam de caso especial.
 
-No neutro isolado de uma carga só a carga fixa a tensão: entra na admitância a parte linear da corrente dela, y·(z + i/2) no modelo ZIP. Se todas são de potência constante, essa parte é nula e o
-resultado é `flow-singular`.
+No neutro isolado de uma carga só a carga fixa a tensão: entra na admitância a parte linear da corrente dela, y·(z + i/2) no modelo ZIP. Se todas são de potência constante, essa parte é nula e a
+varredura para com `flow-sweep-singular`. É uma limitação do método, não uma prova de que a rede não tem solução.
 
 Módulos: `assets/js/power-systems/radial-sweep.js` (varredura), usado por `load-flow.js` e `nodal-flow.js`; `findLoop` em `assets/js/fastsim/sep-flow-network.js` procura malhas.
 
@@ -32,6 +32,8 @@ Módulos: `assets/js/power-systems/radial-sweep.js` (varredura), usado por `load
 - **Malha ou elementos em paralelo:** `flow-sweep-loop`, com os elementos que a formam. A rede nunca é aberta automaticamente.
 - **Rede equivalente PV:** `flow-sweep-pv`.
 - **Sem convergência:** `flow-sweep-not-converged`, sem valores. A convergência é linear e piora com o carregamento; Newton alcança carregamentos maiores.
+
+A matriz ainda é montada densa, então não se espera ganho de tempo em relação ao Newton.
 
 Barras sem fonte, tensão fora da faixa e limites das cargas têm os mesmos avisos dos dois métodos. Reguladores, chaves e ramais de uma ou duas fases como barras não têm modelo de fluxo.
 

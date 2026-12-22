@@ -9,6 +9,7 @@ import {resolveComponents} from '../assets/js/fastsim/runner.js';
 import {solveRegionFlow} from '../assets/js/fastsim/sep-flow.js';
 import {findLoop} from '../assets/js/fastsim/sep-flow-network.js';
 import {radialSweep} from '../assets/js/power-systems/radial-sweep.js';
+import {solveNodalFlow} from '../assets/js/power-systems/nodal-flow.js';
 import {solveLoadFlow} from '../assets/js/power-systems/load-flow.js';
 import {fromJSON} from '../assets/js/editor/document.js';
 import {createFastSimRegistry} from '../assets/js/fastsim/submodel.js';
@@ -52,7 +53,20 @@ for (const rep of ['abc', '012']) test(`${rep}: cargas por fase em Y, Δ e ZIP, 
   assert.ok(r.buses.some((b) => b.unbalance > 1e-3));
 });
 test('ABC: neutro isolado de cargas só de potência constante não fixa a tensão', async () => {
-  const r = await flow([...feeder(), load('C3', 'x', {...PER, conn: 'Y'}, 'cn')], 'abc', SWEEP); assert.equal(r.ok, false); assert.deepEqual(codes(r), ['flow-singular']);
+  const r = await flow([...feeder(), load('C3', 'x', {...PER, conn: 'Y'}, 'cn')], 'abc', SWEEP); assert.equal(r.ok, false); assert.deepEqual(codes(r), ['flow-sweep-singular']);
+});
+test('geração que cancela a admitância nominal da rede: os dois métodos acham a raiz física', async () => {
+  // V − 1 − p/V = 0 em pu, com R = 1 pu; com p = 1 a rede com a carga linearizada é singular, mas a solução existe
+  for (const p of [0.5, 0.99, 1, 1.01, 2, 3]) for (const method of ['sweep', 'newton-raphson']) {
+    const y = c.make(1), m = c.make(-1), one = [c.make(1), c.make(-1)], nodes = ['s', 'x'].map((id) => ({id, V: 100}));
+    const r = solveNodalFlow({Sbase: 1e4, nodes, fixed: new Map([['s', c.make(100)]]), elements: [{id: 'R', nodes: ['s', 'x'], Y: [[y, m], [m, y]], links: [[0, 1]]}], loads: [{id: 'G', nodes: ['x', null], parts: [{t: one, u: one, m: 1, P: -1e4 * p, Q: 0, vn: 100, zip: null}]}]}, {method, maxIter: 100});
+    assert.ok(r.converged, `${method} ${p}: ${r.reason}`); near(r.voltage.get('x').re / 100, (1 + Math.sqrt(1 + 4 * p)) / 2, 1e-8); near(r.voltage.get('x').im, 0, 1e-8);
+  }
+  // o mesmo nas três fases de uma região desenhada
+  const Vn = 1000, R = 10, parts = (P) => [grid('EQ', 's', {Vn, Scc: 1e11, flowBus: 'slack'}), C('RS', 'resistor3ph', {...abc('s'), ...abc('x', '2')}, {role: 'series', R}), load('GD', 'x', {pdir: 'gen', perphase: true, conn: 'Y', ...Object.fromEntries(PH.flatMap((k) => [['P' + k, P], ['Q' + k, 0]]))}, '0'), TH];
+  for (const rep of ['abc', '012']) for (const k of [1, 0.999]) for (const solver of [SWEEP, undefined]) {
+    const r = await flow(parts(k * Vn ** 2 / 3 / R), rep, solver); assert.ok(r.ok, JSON.stringify(r.diagnostics)); near(r.buses.find((b) => b.pins.includes('GD.a')).V / Vn, (1 + Math.sqrt(1 + 4 * k)) / 2, 1e-6);
+  }
 });
 test('ABC: secundário em Δ sem terra, com capacitâncias à terra a jusante', async () => { await same([...feeder({conn1: 'Y', conn2: 'D', n1: 69000 / S3, n2: 13800}, {N: '0'}), load('C2', 'z', PER)], 'abc'); });
 test('ABC: três enrolamentos com terciário em Δ e linha não transposta', async () => {
@@ -108,5 +122,5 @@ test('região: o método só é guardado quando difere do padrão, vai e volta p
   const {region, diagnostics} = normalizeRegion({...raw, solver: {method: 'sweep', maxIter: 40}}); assert.deepEqual(diagnostics, []); assert.deepEqual(region.solver, {method: 'sweep', tolerance: 1e-9, maxIter: 40});
   assert.deepEqual(regionFromComponent({id: 'SEP1', ...componentFromRegion(region)}).region, region); assert.deepEqual(regionFromComponent({id: 'SEP1', ...componentFromRegion(plain)}).region, plain);
   assert.notEqual(flowSignature(region, {components: []}), flowSignature(plain, {components: []}));
-  assert.deepEqual(normalizeRegion({...raw, solver: {method: 'x', tolerance: 0}}).diagnostics.map((d) => d.code), ['region-method-invalid', 'region-tolerance-invalid']);
+  assert.deepEqual(normalizeRegion({...raw, solver: {method: 'x', tolerance: 0}}).diagnostics.map((d) => d.code), ['region-method-invalid', 'region-tolerance-invalid']); assert.deepEqual(normalizeRegion({...raw, solver: {method: 'sweep', maxIter: 1.5}}).diagnostics.map((d) => d.code), ['region-iterations-invalid']);
 });

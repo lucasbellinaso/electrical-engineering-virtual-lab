@@ -103,6 +103,7 @@ export function normalizeRegion(raw) {
   };
   // método do fluxo: como a base, só entra na região quando difere do padrão
   const rawSolver = isObj(raw.solver) ? raw.solver : {}, solver = {method: pick(rawSolver.method, FLOW_METHODS, FLOW_DEFAULTS.method, 'region-method-invalid'), tolerance: num(rawSolver.tolerance, FLOW_DEFAULTS.tolerance, 'region-tolerance-invalid'), maxIter: num(rawSolver.maxIter, FLOW_DEFAULTS.maxIter, 'region-iterations-invalid')};
+  if (!isInt(solver.maxIter)) { diagnostics.push(diag('region-iterations-invalid', 'error', {id, value: solver.maxIter})); solver.maxIter = FLOW_DEFAULTS.maxIter; }
   if (Object.keys(FLOW_DEFAULTS).some((k) => solver[k] !== FLOW_DEFAULTS[k])) region.solver = solver;
   if (conversions.length) region.conversions = conversions;
   if (base.phases !== BASE_DEFAULTS.phases || base.anchor || base.points.length || base.decisions.length) region.base = base;

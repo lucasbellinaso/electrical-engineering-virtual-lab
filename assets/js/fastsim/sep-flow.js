@@ -94,7 +94,7 @@ function byPhase(net, region, options, { diagnostics, say, empty }) {
   try { r = solvePhaseFlow(net, region, options); if (region.analysis === 'short-circuit' && r.converged) fault = solveShortCircuit(net, region, r, options); }
   catch (e) { if (e.diag) say('flow-parameter', 'error', e.diag); else say('flow-failed', 'error', { reason: e.message }); return empty(); }
   const { iterations, residual } = r;
-  if (!r.converged) { if (r.singular) say('flow-singular', 'error', {}); else say(options.method === 'sweep' ? 'flow-sweep-not-converged' : 'flow-not-converged', 'error', { iterations, reason: r.reason }); return empty({ iterations, residual }); }
+  if (!r.converged) { if (r.singular) say(options.method === 'sweep' ? 'flow-sweep-singular' : 'flow-singular', 'error', {}); else say(options.method === 'sweep' ? 'flow-sweep-not-converged' : 'flow-not-converged', 'error', { iterations, reason: r.reason }); return empty({ iterations, residual }); }
   if (fault?.singular) { say('flow-singular', 'error', {}); return empty({ iterations, residual }); }
   const base = { ok: true, region: region.id, method: options.method === 'sweep' ? 'sweep' : 'newton', representation: region.representation, diagnostics, islands: net.islands, limits: [], iterations, residual }, before = phaseReport(net, region, r, say);
   if (!fault) return { ...base, ...before };

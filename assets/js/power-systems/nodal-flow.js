@@ -83,15 +83,31 @@ export function solveNodalFlow(network, options = {}) {
     const v = p.t.reduce((s, t, k) => (idx[k] < 0 ? s : c.add(s, c.mul(t, c.scale(V[idx[k]], Vn[idx[k]])))), zero());
     f(l, p, idx, v, branch);
   }); } };
-  /* start: the loads as the admittance that takes their power at nominal voltage */
-  const A = Y.map((r) => r.slice());
-  eachPart(V0, (l, p, idx) => { const y = c.make(p.P / (p.m * p.vn * p.vn), -p.Q / (p.m * p.vn * p.vn)); idx.forEach((i, a) => idx.forEach((j, b) => { if (i >= 0 && j >= 0) A[i][j] = c.add(A[i][j], c.scale(c.mul(c.mul(p.u[a], y), p.t[b]), Vn[i] * Vn[j] / Sbase)); })); });
-  if (free.length) {
-    let x;
-    const rhs = free.map((i) => [V0.reduce((s, v, j) => (pos[j] < 0 ? c.sub(s, c.mul(A[i][j], v)) : s), J[i])]);
-    try { x = csolve(free.map((i) => free.map((j) => A[i][j])), rhs); } catch { x = null; }
-    if (!x || x.some(([v]) => !(c.abs(v) < RUNAWAY))) return { converged: false, singular: true, reason: 'singular network', iterations: 0, residual: null };
-    free.forEach((i, k) => { V0[i] = x[k][0]; });
+  /* start of Newton (the sweep has its own): the loads as the admittance that takes their power at nominal voltage and the generation as its current at the voltages this gives. As an admittance, generation can cancel that of the network or lead to the wrong root; it is one only where nothing else fixes the voltages. */
+  if (free.length && !sweeping) {
+    const stamp = (takes) => {
+      const A = Y.map((r) => r.slice());
+      eachPart(V0, (l, p, idx) => { if (!takes(p)) return; const y = c.make(p.P / (p.m * p.vn * p.vn), -p.Q / (p.m * p.vn * p.vn)); idx.forEach((i, a) => idx.forEach((j, b) => { if (i >= 0 && j >= 0) A[i][j] = c.add(A[i][j], c.scale(c.mul(c.mul(p.u[a], y), p.t[b]), Vn[i] * Vn[j] / Sbase)); })); });
+      return A;
+    };
+    const solve = (A, I) => {
+      const rhs = free.map((i) => [V0.reduce((s, v, j) => (pos[j] < 0 ? c.sub(s, c.mul(A[i][j], v)) : s), I[i])]);
+      try { const x = csolve(free.map((i) => free.map((j) => A[i][j])), rhs), V = V0.slice(); free.forEach((i, k) => { V[i] = x[k][0]; }); return free.every((i) => c.abs(V[i]) < RUNAWAY) ? V : null; } catch { return null; }
+    };
+    const generates = (p) => p.P < 0, A = stamp((p) => !generates(p));
+    let V = solve(A, J);
+    if (V && loads.some((l) => l.parts.some(generates))) {
+      const I = J.slice();
+      eachPart(V, (l, p, idx, v) => {
+        if (!generates(p) || c.abs(v) < 1e-3 * p.vn) return;
+        const i = c.conj(c.div(c.make(p.P / p.m, p.Q / p.m), v));
+        idx.forEach((a, k) => { if (a >= 0) I[a] = c.sub(I[a], c.scale(c.mul(p.u[k], i), Vn[a] / Sbase)); });
+      });
+      V = solve(A, I);
+    }
+    V ??= solve(stamp(() => true), J);
+    if (!V) return { converged: false, singular: true, reason: 'singular network', iterations: 0, residual: null };
+    free.forEach((i) => { V0[i] = V[i]; });
   }
   const unpack = (x) => { const V = V0.slice(); free.forEach((i, k) => { V[i] = c.make(x[2 * k], x[2 * k + 1]); }); return V; };
   const residual = (x) => {
@@ -132,6 +148,7 @@ export function solveNodalFlow(network, options = {}) {
     let sweep;
     try { sweep = radialSweep(G, blocks, roots); } catch { return { exitflag: 0, singular: true, output: { history: [], message: 'singular network' } }; }
     const flat = (V) => V.flatMap((v) => [v.re, v.im]), start = sweep.solve(free.map((i) => V0.reduce((s, v, j) => (pos[j] < 0 ? c.sub(s, c.mul(M[i][j], v)) : s), J[i])));
+    if (!start.every((v) => c.abs(v) < RUNAWAY)) return { exitflag: 0, singular: true, output: { history: [], message: 'singular network' } };
     const s = sweepIterations({ sweep, V: start, mismatch: (V) => pair(residual(flat(V))), measure: (_, f) => Math.max(...f.map((z) => Math.max(Math.abs(z.re), Math.abs(z.im)))), tolerance: Math.max(tolerance, roundingFloor(G)), maxIter });
     return { x: flat(s.V), exitflag: s.converged ? 1 : 0, output: { history: s.history, message: s.reason } };
   }
