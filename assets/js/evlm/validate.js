@@ -9,7 +9,7 @@
  * @module evlm/validate
  */
 import { parseEvlm } from './parser.js';
-import { elaborateModels, findCycles, isDescriptorCall, uniqueModelNames } from './resolve-models.js';
+import { elaborateModels, findCycles, isDescriptorCall, duplicateModels, uniqueModelNames } from './resolve-models.js';
 import { formatExpr } from './format.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
@@ -347,6 +347,7 @@ export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {},
   };
   if (tree.model && !tree.errors.some((e) => e.code === 'E113')) {
     // peças de mesmo nome em modelos diferentes: um nome próprio para cada uma, e as mensagens com o nome escrito no texto
+    for (const d of duplicateModels(tree.model)) add('duplicateName', d.node, { name: d.name, line: d.line });
     uniqueModelNames(tree.model);
     (function names(m) { if (m.sourceName) written.set(m.name, m.sourceName); m.items.filter((i) => i.type === 'model').forEach(names); })(tree.model);
     // modelos substituíveis: as instâncias de um parâmetro de modelo passam a chamar o modelo escolhido (resolve-models.js)
@@ -417,9 +418,6 @@ class ModelCheck {
     for (const s of callsOf(this.statementsOf('parameters'))) { this.params.set(s.name, s); define(s.name, s); }
     for (const s of callsOf(this.statementsOf('constants'))) { this.constants.set(s.name, s); define(s.name, s); }
     for (const s of callsOf(this.statementsOf('ports'))) { this.ports.set(s.name, s); define(s.name, s); }
-    // dois submodelos de mesmo nome no mesmo modelo: não há como saber qual a instância quer
-    const models = new Map();
-    for (const m of this.children) { const n = m.sourceName ?? m.name; if (models.has(n)) this.add('duplicateName', m, { name: n, line: models.get(n).line }); else models.set(n, m); }
     this.functions = new Set(); this.initVars = new Set();
     for (const f of this.fences) { const n = fenceNames(f); n.functions.forEach((x) => this.functions.add(x)); n.variables.forEach((x) => this.initVars.add(x)); }
     for (const m of this.parents) for (const f of m.items) if (f.type === 'fence' && (f.lang === 'c' || f.target === 'functions')) fenceNames(f).functions.forEach((x) => this.functions.add(x));

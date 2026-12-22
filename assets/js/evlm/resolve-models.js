@@ -22,6 +22,7 @@
  *                                                portas, lê os arquivos .evlm de `files`; os problemas vão
  *                                                por `add(kind, nó, params)`
  *   findCycles(tree, add)                      -> submodelos em ciclo, direto ou por um parâmetro de modelo (E120)
+ *   duplicateModels(root)                      -> submodelos de mesmo nome no mesmo modelo, no texto como escrito (E105)
  *   uniqueModelNames(root)                     -> um nome próprio para cada submodelo de mesmo nome em modelos diferentes (o texto não muda)
  *   literalOf(nó)                              -> o valor literal de um nó, ou undefined
  * @module evlm/resolve-models
@@ -414,6 +415,22 @@ export function findCycles(tree, add) {
 }
 
 /**
+ * Os submodelos com o nome de outro do **mesmo** modelo (`[{node, name, line}]`, `line` a do primeiro): não há como saber qual a instância
+ * quer. É conferido na árvore como foi escrita, antes de uniqueModelNames e de os modelos de um arquivo ficarem lado a lado no principal.
+ */
+export function duplicateModels(root) {
+  const out = [];
+  const visit = (m) => {
+    const first = new Map();
+    for (const c of m.items.filter((i) => i.type === 'model')) {
+      if (first.has(c.name)) out.push({ node: c, name: c.name, line: first.get(c.name).line }); else first.set(c.name, c);
+      visit(c);
+    }
+  };
+  visit(root);
+  return out;
+}
+/**
  * Dá um nome próprio a cada submodelo cujo nome se repete em outro lugar do arquivo. Um nome vale no modelo que o contém e nos que estão
  * dentro dele (o mais interno ganha), mas o IR e o FastSim têm um espaço de nomes só: sem isto, `celula` de `buck` e `celula` de `boost`
  * seriam a mesma peça. Fica com o nome escrito o que está mais perto do modelo principal (o primeiro, no mesmo nível); os outros viram
@@ -483,7 +500,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
     if (text.length > FILE_LIMITS.chars) { loaded.set(p, { limit: 'size' }); return loaded.get(p); }
     const parsed = parseEvlm(text);
     if (!parsed.model || parsed.errors.length) { loaded.set(p, { syntax: parsed.errors[0] ?? { line: 1, message: '?' } }); return loaded.get(p); }
-    const root = parsed.model;
+    const root = parsed.model, twice = duplicateModels(root);
     uniqueModelNames(root);   // duas peças de mesmo nome em modelos diferentes do arquivo são duas peças
     const inner = allModels(root), rename = new Map();
     const base = `f_${p.replace(/\.evlm$/i, '').replace(/[^A-Za-z0-9]/g, '_')}`;
@@ -515,6 +532,7 @@ export function elaborateModels(tree, { values = {}, add = () => {}, engine = nu
       for (const k of Object.keys(n)) if (n[k] && typeof n[k] === 'object') place(n[k]);
     };
     place(root);
+    for (const d of twice) add('duplicateName', d.node, { name: d.name, line: d.line });   // no escopo do arquivo, com a linha dele
     // o modelo principal do arquivo vira submodelo: o que só vale no principal (simulação, análise, sistema, checks) fica de fora
     root.items = root.items.filter((i) => !(i.type === 'statement' && ROOT_ONLY.has(i.name)) && !(i.type === 'section' && i.name === 'checks'));
     // sem posições do outro arquivo nas mensagens deste: um erro dentro do arquivo aponta a linha do component(...) que o pediu

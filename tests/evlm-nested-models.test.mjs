@@ -64,6 +64,25 @@ test('dois submodelos de mesmo nome no mesmo modelo são erro, e as mensagens us
   assert.ok(v.problems.every((p) => !/boost_celula/.test(p.message)), JSON.stringify(v.problems));
 });
 
+test('arquivo externo: a repetição é conferida no escopo original, antes de os modelos ficarem lado a lado', async () => {
+  const pick = (n) => main('X = B(p=b, n=gnd)', '', `B = param(component('lib.evlm#${n}'))`);
+  const problems = (text, lib) => validateEvlm(text, { lang: 'pt-BR', files: { 'lib.evlm': lib }, path: 't.evlm' }).problems.filter((p) => p.severity === 'error');
+  // três (e quatro) peças `celula`, cada uma no seu modelo: válido, e cada modelo usa a sua
+  const four = `evlm 1\nmodel lib\n${withCell('m1', 10)}${withCell('m2', 20)}${withCell('m3', 40)}${withCell('m4', 50)}end\n`;
+  for (const [n, R] of [['m1', 10], ['m2', 20], ['m3', 40], ['m4', 50]]) {
+    assert.deepEqual(problems(pick(n), four), [], n);
+    near(await current(pick(n), { 'lib.evlm': four }), 10 / R, n);
+  }
+  // duas `celula` no mesmo modelo do arquivo: erro, com o arquivo e a linha dele; no primeiro nível e dentro de um modelo
+  const twice = resistor('celula', 10) + resistor('celula', 40);
+  for (const lib of [`evlm 1\nmodel lib\n${withCell('m1', 10)}${twice}end\n`, `evlm 1\nmodel lib\n${model('m1', 'X1 = celula(p=p, n=n)', twice)}end\n`]) {
+    const line = lib.slice(0, lib.lastIndexOf('model celula')).split('\n').length;
+    const e = problems(pick('m1'), lib);
+    assert.equal(e.length, 1, JSON.stringify(e));
+    assert.match(e[0].message, new RegExp(`^lib\\.evlm:${line}: .*celula`));
+  }
+});
+
 test('sem nomes repetidos, os nomes do modelo são os do texto', () => {
   const v = validateEvlm(main('X = buck(p=b, n=gnd)', withCell('buck', 10)));
   assert.deepEqual(Object.keys(v.compiled.model.submodels).sort(), ['buck', 'celula']);
