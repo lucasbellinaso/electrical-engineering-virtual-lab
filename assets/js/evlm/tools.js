@@ -50,7 +50,9 @@ function entryOf(type, c, lang) {
   }]));
   const args = [...ports.map((p) => `${p.id}=${p.kind === 'out' || p.kind === 'in' ? 's' : 'n'}${p.id}`),
     ...Object.entries(params).filter(([, p]) => p.default !== undefined && p.kind === 'number').slice(0, 3).map(([k, p]) => `${k}=${p.default}`)];
-  return { type, name: labelOf(c, lang, type), category: c.category, ...(c.portsFrom?.length ? { portsFrom: c.portsFrom } : {}), ports, params,
+  // unifilar profile (view=uni): grouped ports; `S=bus` carries every conductor of `bus` and the pins of the other components on one conductor are `bus.A`
+  const unifilar = c.unifilar ? { ports: c.unifilar.ports.map((p) => ({ id: p.id, kind: p.kind })), note: "Write view=uni and connect each grouped port to one net: S=bus stands for a=bus.A, b=bus.B, c=bus.C; a pin of another component on one conductor is written bus.A (net.CONDUCTOR)." } : null;
+  return { type, name: labelOf(c, lang, type), category: c.category, ...(c.portsFrom?.length ? { portsFrom: c.portsFrom } : {}), ports, ...(unifilar ? { unifilar } : {}), params,
     example: `${c.prefix ?? 'X'}1 = ${type}(${args.join(', ')})` };
 }
 export function evlmCatalog(input = {}) {

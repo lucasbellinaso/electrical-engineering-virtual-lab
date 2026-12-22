@@ -732,6 +732,14 @@
     "connection",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "role": {
      "kind": "choice",
@@ -1793,6 +1801,18 @@
     "extQ",
     "conn"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e"
+     },
+     {
+      "id": "theta",
+      "kind": "in"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
@@ -4080,6 +4100,18 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e"
+     },
+     {
+      "id": "Sn",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "Vn": {
      "kind": "number",
@@ -4586,6 +4618,18 @@
     "control",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "F",
+      "kind": "e"
+     },
+     {
+      "id": "Fn",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "control": {
      "kind": "choice",
@@ -6053,6 +6097,18 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e"
+     },
+     {
+      "id": "shaft",
+      "kind": "m"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
@@ -6229,6 +6285,14 @@
     "connection",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "role": {
      "kind": "choice",
@@ -6745,6 +6809,18 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e"
+     },
+     {
+      "id": "Sn",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "Ipk": {
      "kind": "number",
@@ -7060,6 +7136,22 @@
     "lineModel",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e"
+     },
+     {
+      "id": "G",
+      "kind": "e"
+     },
+     {
+      "id": "Q",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "lineModel": {
      "kind": "choice",
@@ -8815,6 +8907,22 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e"
+     },
+     {
+      "id": "shaft",
+      "kind": "m"
+     },
+     {
+      "id": "theta",
+      "kind": "out"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",
@@ -10840,6 +10948,14 @@
     "connection",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "P",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "role": {
      "kind": "choice",
@@ -13199,6 +13315,26 @@
     "windings",
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "H",
+      "kind": "e"
+     },
+     {
+      "id": "Hn",
+      "kind": "e"
+     },
+     {
+      "id": "X",
+      "kind": "e"
+     },
+     {
+      "id": "Xn",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "level": {
      "kind": "choice",
@@ -14906,6 +15042,18 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e"
+     },
+     {
+      "id": "Sn",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "Vpk": {
      "kind": "number",
@@ -15137,6 +15285,30 @@
    "portsFrom": [
     "view"
    ],
+   "unifilar": {
+    "ports": [
+     {
+      "id": "S",
+      "kind": "e"
+     },
+     {
+      "id": "shaft",
+      "kind": "m"
+     },
+     {
+      "id": "theta",
+      "kind": "out"
+     },
+     {
+      "id": "f",
+      "kind": "e"
+     },
+     {
+      "id": "fn",
+      "kind": "e"
+     }
+    ]
+   },
    "params": {
     "view": {
      "kind": "choice",

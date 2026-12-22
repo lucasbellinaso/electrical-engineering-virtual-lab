@@ -320,3 +320,15 @@ test('the checks read every recorded sample, whatever maxPoints returns', async 
   assert.ok(b.points.returned > 500);
 });
 
+
+test('evlm.catalog: os tipos com perfil unifilar trazem as portas de grupo e a nota de como escrever', () => {
+  const t = evlmCatalog({ type: 'transformer3ph' });
+  assert.deepEqual(t.unifilar.ports.map((p) => p.id), ['H', 'Hn', 'X', 'Xn']);
+  assert.match(t.unifilar.note, /view=uni/); assert.match(t.unifilar.note, /bus\.A/);
+  assert.deepEqual(evlmCatalog({ type: 'resistor3ph' }).unifilar.ports.map((p) => p.id), ['P']);
+  assert.deepEqual(evlmCatalog({ type: 'vsine3p' }).unifilar.ports.map((p) => p.id), ['S', 'Sn']);
+  assert.equal(evlmCatalog({ type: 'resistor' }).unifilar, undefined, 'tipo sem perfil unifilar não ganha o campo');
+  // o que o catálogo ensina é escrito de fato: a rede de grupo compila e simula
+  const ok = evlmValidate({ text: 'evlm 1\nmodel m\n  netlist\n    VS = vsine3p(S=bus, Sn=gnd, view=uni, Vpk=311)\n    RL = resistor3ph(P=bus, R=10, view=uni)\n    G = ground(p=gnd)\n  end\n  simulation = transient(tStop=0.01, dt=0.00002, decimation=1)\nend\n' });
+  assert.equal(ok.ok ?? ok.valid ?? !(ok.errors?.length), true, JSON.stringify(ok).slice(0, 300));
+});
