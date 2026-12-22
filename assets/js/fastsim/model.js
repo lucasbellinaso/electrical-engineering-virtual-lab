@@ -228,8 +228,18 @@ export function toNetlist(model, lib, { keepGroups = false } = {}) {
     for (const [, to] of rename) if (used.has(to) && ![...rename.keys()].includes(to)) throw new Error(`fastsim: o sinal '${to}' de um medidor coincide com o nome de outra rede`);
     for (const c of out) for (const [k, v] of Object.entries(c.ports)) if (rename.has(v)) c.ports[k] = rename.get(v);
   }
-  const groupNets = keepGroups ? new Map(groupKeys.map(([key, bn, cond]) => [find(key), { net: bn, cond }])) : null;   // scalar net of a conductor of a grouped net -> {net, cond}
-  return { components: attachNamedMeters(out), ...(groupNets ? { groupNets } : {}) };
+  // scalar net of a conductor of a grouped net -> {net, cond}. When two different (bundle net, conductor) pairs share one scalar net (e.g. phase A of two bundles joined by Separar),
+  // the written group names could not say it: `ambiguous` tells the printer to write the conventional pins instead.
+  let groupNets = null, ambiguous = false;
+  if (keepGroups) {
+    groupNets = new Map();
+    for (const [key, bn, cond] of groupKeys) {
+      const root = find(key), prev = groupNets.get(root);
+      if (prev && (prev.net !== bn || prev.cond !== cond)) ambiguous = true;
+      else groupNets.set(root, { net: bn, cond });
+    }
+  }
+  return { components: attachNamedMeters(out), ...(groupNets ? { groupNets, ambiguous } : {}) };
 }
 
 /** Sources of a control signal that can have it written inside (`name` style, no pin) -> their control pin: the controlled sources (`u`) and the switch (`g`). */

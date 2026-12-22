@@ -50,3 +50,27 @@ test('o desenho convencional continua escrito como antes (sem view nem pinos de 
   const {text} = printEvlmModel({format: 'eevl-fastsim-model', version: 1, diagram: diagramOf(reg, conv), simulation: SIM});
   assert.doesNotMatch(text, /view=|\.A\b/);
 });
+
+test('dois grupos que dividem só a fase A (Separar nos dois): o texto cai nos pinos convencionais e o circuito é o mesmo', async () => {
+  const two = [
+    C('VS', 'vsine3p', {S: 'B1', Sn: '0'}, {Vpk: '311', f: '60', view: 'uni'}),
+    C('RL', 'resistor3ph', {P: 'B1'}, {input: 'element', R: '10', view: 'uni'}),
+    C('RM', 'resistor3ph', {P: 'B2'}, {input: 'element', R: '20', view: 'uni'}),
+    C('S1', 'demux', {u: 'B1', y1: 'xa', y2: 'x1b', y3: 'x1c'}, {n: 3, as: 'bundle', conductors: 'ABC'}),
+    C('S2', 'demux', {u: 'B2', y1: 'xa', y2: 'x2b', y3: 'x2c'}, {n: 3, as: 'bundle', conductors: 'ABC'}),
+    ...[['xa', 'va'], ['x1b', 'v1b'], ['x2b', 'v2b']].flatMap(([n, s]) => [C('VM' + s, 'voltmeter', {p: n, v: s}, {output: true}), C('PR' + s, 'probe', {u: s}, {name: s})]),
+  ];
+  const m = {format: 'eevl-fastsim-model', version: 1, diagram: diagramOf(reg, two), simulation: SIM};
+  const {text} = printEvlmModel(m);
+  assert.doesNotMatch(text, /view=uni/, 'a ligação não cabe nos nomes de grupo: pinos convencionais');
+  const c = compileEvlm(text, {engine: FASTSIM_ENGINE});
+  assert.ok(c.model, JSON.stringify(c.errors ?? c.diagnostics ?? {}).slice(0, 300));
+  const a = await runModel(m, {}, {loader}), b = await runModel(c.model, {}, {loader});
+  for (const s of ['va', 'v1b', 'v2b']) {
+    const x = a.signals[s], y = b.signals[s];
+    let peak = 0, err = 0; for (let i = 0; i < x.length; i++) { peak = Math.max(peak, Math.abs(x[i])); err = Math.max(err, Math.abs(x[i] - y[i])); }
+    assert.ok(peak > 50 && err <= 1e-9 * peak, `${s}: erro ${err} (pico ${peak})`);
+  }
+  // a mesma rede nos dois lados: a fase A do segundo feixe vê a tensão da fonte
+  const va = a.signals.va; assert.ok(Math.max(...va.map(Math.abs)) > 300, 'fase A compartilhada na tensão da fonte');
+});
