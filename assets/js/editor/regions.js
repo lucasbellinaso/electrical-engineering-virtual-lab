@@ -289,6 +289,7 @@ const ALL = Object.freeze(['transient', 'steady-state', 'power-flow', 'short-cir
 const PHASOR = Object.freeze(['transient', 'steady-state', 'power-flow', 'rms-dynamics']);
 const freezeAll = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze([...v])])));
 const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
+  ...(o.representations ? {representations: Object.freeze([...o.representations])} : {}), ...(o.variantRepresentations ? {variantRepresentations: freezeAll(o.variantRepresentations)} : {}),
   ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {})});
 export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
@@ -329,6 +330,36 @@ export const itemTypes = (it) => it.variants ? Object.keys(it.variants) : it.ref
 /** Item do catálogo de um tipo de componente FastSim, inclusive uma variante do seletor de tipo (ou null). */
 export const catalogItemForType = (type, catalog = SEP_CATALOG) => catalog.find((i) => i.ref === type || (i.variants && type in i.variants)) ?? null;
 const analysesOf = (it, type) => it.variants?.[type] ?? it.analyses;
+/** Representações que o item (ou a variante) admite: sem restrição declarada, qualquer uma (nenhuma combinação é presumida sem declaração). */
+const representationsOf = (it, type) => it.variantRepresentations?.[type] ?? it.representations ?? null;
+
+/**
+ * Tipos FastSim que NÃO pertencem ao catálogo SEP mas são legitimamente usados dentro de uma região (controle, sinais, medição, domínios mecânico
+ * e térmico, anotações, fronteiras entre domínios). A lista é explícita para a auditoria: um tipo registrado que não esteja em `SEP_COMPAT` nem aqui
+ * é `unclassified` e falha em `tests/sep-compat-audit.test.mjs`. Estar aqui NÃO diz que o modelo é válido para a análise; só que a região não o bloqueia.
+ */
+export const SEP_NEUTRAL = Object.freeze({
+  // tipo de variante, criado por ferramenta própria da região (o item do catálogo continua `ref: null` na paleta); sem restrição de contexto no tipo
+  regionTool: ['equivalent_grid'],
+  annotation: ['label', 'drawing', 'note', 'port', 'ground', 'vgnd', 'probe'],
+  signal: ['constant', 'step', 'sine', 'ramp', 'carrier', 'pulse', 'points', 'random', 'gain', 'sum', 'product', 'saturation', 'tdelay', 'dynamic_saturation',
+    'rate_limiter', 'deadzone', 'backlash', 'rms_mean', 'power_split', 'harmonic_meter', 'pll', 'abc2ab', 'ab2abc', 'abc2dq', 'dq2abc', 'ab2dq', 'dq2ab', 'tf', 'ss',
+    'integrator', 'zoh', 'sampler', 'delay', 'delayn', 'circbuf', 'quantizer', 'compare', 'not', 'latch', 'deadtime', 'pwm', 'mux', 'demux', 'selector', 'logic',
+    'minmax', 'expression', 'mathfn', 'divide', 'unwrap', 'lut', 'sigswitch', 'script', 'simple_c', 'nlss', 'from_file', 'to_file', 'real2complex', 'complex2real',
+    'abs_angle', 'absval', 'datatype', 'relay'],
+  mechanical: ['mech_ground', 'inertia', 'bearing', 'friction', 'shaft_torque', 'torque_meter', 'gearbox', 'torque_source', 'speed_meter', 'speed_sensor', 'torque_sensor'],
+  thermal: ['thermal_ground', 'ambient', 'thermal_resistor', 'thermal_capacitor', 'heat_source', 'heatsink', 'heat_meter', 'temp_sensor'],
+  // elétricos fora do catálogo SEP: a região não os bloqueia (fronteira com eletrônica de potência e bipolos adicionais), sem afirmar suporte na análise
+  electrical: ['vcontrolled', 'icontrolled', 'nl_resistor', 'diode_curve', 'sat_inductor', 'nl_capacitor', 'cinductor', 'transformer', 'transformer3', 'transformer4',
+    'transformer5', 'transformer6', 'vdc', 'idc', 'isine', 'isine3p', 'isinec', 'isine3pc', 'isine2p', 'isine2pc', 'isine2pc', 'vsine3', 'opamp', 'diode', 'igbt', 'mosfet',
+    'thyristor', 'dc_machine', 'pv_generator', 'pv_generatorc', 'cpl_ac3_core', 'cpl_ac1_core', 'capacitor3ph', 'inductor3ph', 'resistor3ph'],
+});
+const NEUTRAL_TYPES = new Set(Object.values(SEP_NEUTRAL).flat());
+/** Como um tipo é tratado pela região: `catalog` (em `SEP_COMPAT`), `neutral` (em `SEP_NEUTRAL`) ou `unclassified` (componente novo, de biblioteca ou personalizado: não verificado). */
+export function classifyType(type, catalog = SEP_CATALOG) {
+  if (catalogItemForType(type, catalog)) return 'catalog';
+  return NEUTRAL_TYPES.has(type) ? 'neutral' : 'unclassified';
+}
 
 /**
  * Compatibilidade de uma INSTÂNCIA (seu tipo, variante incluída) com uma região: `{ok, reason?}`. Itens fora do catálogo SEP são compatíveis;
@@ -340,8 +371,13 @@ export function compatibility(type, region, catalog = SEP_CATALOG) {
   if (!it) return {ok: true};
   if (it.scope === 'region' && !region) return {ok: false, reason: 'needs-region'};
   if (region && !analysesOf(it, type).includes(region.analysis)) return {ok: false, reason: 'analysis-incompatible'};
+  const reps = region && representationsOf(it, type);
+  if (reps && !reps.includes(region.representation)) return {ok: false, reason: 'representation-incompatible'};
   return {ok: true};
 }
+
+/** Como `compatibility`, com a procedência da resposta (`source`: `catalog`, `neutral` ou `unclassified`). Um tipo `unclassified` é aceito, mas não verificado. */
+export const compatibilityInfo = (type, region, catalog = SEP_CATALOG) => ({...compatibility(type, region, catalog), source: classifyType(type, catalog)});
 
 /** Variantes do item de `type` que servem à região (a biblioteca habilita o item se houver alguma; o seletor mostra só essas). */
 export function compatibleVariants(type, region, catalog = SEP_CATALOG) {
