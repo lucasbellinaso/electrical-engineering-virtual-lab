@@ -2903,6 +2903,8 @@
         "assets/js/editor/region-component.js",
         "assets/js/editor/region-messages.js",
         "assets/js/editor/regions.js",
+        "assets/js/editor/transfer-apply.js",
+        "assets/js/editor/transfer.js",
         "assets/js/editor/transformer-symbol.js",
         "assets/js/editor/upright-text.js",
         "assets/js/editor/view/artwork-resize.js",

@@ -68,3 +68,25 @@ export function planTransfer(state, ids, destino) {
   if (plan.decisions.length) plan.ok = false;
   return plan;
 }
+
+// ---------- diagnósticos de coerência entre `view` e região (seção 4.1) e selo de legado ----------
+
+/**
+ * Diagnósticos SEM correção automática: `view-outside-region` (um componente em `uni` que não é membro de região) e `legacy-member`
+ * (membro de região que suporta perfil unifilar mas está em `conv`: recebe o selo "converter para unifilar").
+ * `regions`: [{id, members}] (ver `regionsOfState`).
+ */
+export function viewDiagnostics(state, regions) {
+  const member = new Map();
+  for (const r of regions) for (const m of r.members) member.set(m, r.id);
+  const out = [];
+  for (const c of state.components) {
+    if (!hasUniProfile(c.type)) continue;
+    const v = viewOf(c.params), region = member.get(c.id) ?? null;
+    if (v === 'uni' && !region) out.push({code: 'view-outside-region', id: c.id});
+    if (v === 'conv' && region) out.push({code: 'legacy-member', id: c.id, region});
+  }
+  return out;
+}
+/** Ids dos membros de região que ganham o selo de legado "converter para unifilar". */
+export const legacyMembers = (state, regions) => viewDiagnostics(state, regions).filter((d) => d.code === 'legacy-member').map((d) => d.id);

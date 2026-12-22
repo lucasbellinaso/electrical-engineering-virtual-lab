@@ -294,7 +294,9 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
     const noNeutral = (q) => (q.id === 'N' && p.conn1 === 'D') || (q.id === 'n' && p.conn2 === 'D') || (q.id === 'tn' && p.conn3 === 'D');
     return {W: three ? 130 : circles ? 120 : 80, H: three ? 130 : circles ? 100 : 160, ports: (three ? threePins : circles ? circlePins : legsPins).filter((q) => !noNeutral(q))};
   };
-  def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
+  // changing `view` keeps the wire of each star neutral: N / n / tn <-> Hn / Xn / Tn (the phase pins are replaced by the grouped ports, see transfer-apply.js)
+  const viewCarry = (before, after) => (before.view === after.view ? {} : after.view === 'uni' ? {N: 'Hn', n: 'Xn', tn: 'Tn'} : {Hn: 'N', Xn: 'n', Tn: 'tn'});
+  def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, portCarry: viewCarry, W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
     ports: legsPins,
     params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: W3},
       view: {type: 'enum', options: ['conv', 'uni'], default: 'conv', since: true, hidden: true}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},

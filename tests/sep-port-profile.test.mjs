@@ -201,3 +201,87 @@ test('planTransfer: uni -> conv expande os fios do grupo nos pinos físicos, sem
   assert.deepEqual([H.kind, H.pins, H.wires.length], ['expand', ['A', 'B', 'C'], 1]);
   assert.deepEqual(H.wires, wireIds(st, 'T1', 'H'));
 });
+
+// ---- aplicação atômica (transfer-apply.js) ----
+import {createDocument} from '../assets/js/editor/document.js';
+import {createCommandStack} from '../assets/js/editor/commands.js';
+import {applyTransfer} from '../assets/js/editor/transfer-apply.js';
+import {viewDiagnostics, legacyMembers} from '../assets/js/editor/transfer.js';
+const setup = (parts) => { const doc = createDocument({registry: reg, state: fromJSON(diagram(parts), reg).state}); return {doc, stack: createCommandStack(doc), registry: reg}; };
+const sigs = async (doc) => (await run(doc.toJSON ? doc.toJSON() : {...doc.state, format: 'eevl-editor-document', version: 4, domain: 'fastsim'})).signals;
+const sameSignals = (a, b) => { const F = Math.max(...Object.keys(a).filter((n) => /^(i|v)/.test(n)).map((n) => peak(a[n]))); for (const n of Object.keys(a).filter((q) => /^(i|v)/.test(q))) for (let k = 0; k < a[n].length; k++) assert.ok(Math.abs(a[n][k] - b[n][k]) <= 1e-12 * F + 1e-9 * Math.abs(a[n][k]), `${n}[${k}]`); };
+const asDiagram = (doc) => ({format: 'eevl-editor-document', version: 4, domain: 'fastsim', components: doc.state.components, junctions: doc.state.junctions, wires: doc.state.wires, meta: doc.state.meta ?? {}, counters: doc.state.counters});
+
+test('aplicação atômica conv -> uni -> conv: um passo de desfazer por transferência e resposta física inalterada', async () => {
+  const base = circuit({uni: false, conn1: 'D', conn2: 'Y'}), env = setup(base), {doc, stack} = env;
+  const ref = (await run(asDiagram(doc))).signals, before = JSON.stringify(doc.state);
+  const plan = planTransfer(doc.state, ['T'], 'uni');
+  const choices = Object.fromEntries(plan.decisions.map((d) => [`${d.id}.${d.group}`, 'insert-adapters']));
+  const r = applyTransfer(env, ['T'], 'uni', {choices});
+  assert.equal(r.applied, true);
+  const T = doc.getComponent('T');
+  assert.equal(T.params.view, 'uni');
+  assert.ok(doc.state.components.filter((c) => c.type === 'mux').length >= 1);
+  sameSignals(ref, (await run(asDiagram(doc))).signals);
+  const afterUni = JSON.stringify(doc.state);
+  // um único desfazer volta ao estado inicial, um refazer ao unifilar
+  stack.undo(); assert.equal(JSON.stringify(doc.state), before);
+  stack.redo(); assert.equal(JSON.stringify(doc.state), afterUni);
+  // de volta ao convencional
+  applyTransfer(env, ['T'], 'conv');
+  assert.equal(doc.getComponent('T').params.view, 'conv');
+  sameSignals(ref, (await run(asDiagram(doc))).signals);
+  stack.undo(); assert.equal(JSON.stringify(doc.state), afterUni);
+});
+
+test('aplicação: decisão pendente é erro, cancelar não altera, manter convencional só move', () => {
+  const env = setup(circuit({uni: false, conn1: 'D', conn2: 'Y'})), {doc} = env, before = JSON.stringify(doc.state);
+  const plan = planTransfer(doc.state, ['T'], 'uni');
+  assert.ok(plan.decisions.length > 0);
+  assert.throws(() => applyTransfer(env, ['T'], 'uni', {}), (e) => e.code === 'transfer-undecided');
+  const cancel = Object.fromEntries(plan.decisions.map((d) => [`${d.id}.${d.group}`, 'cancel']));
+  assert.equal(applyTransfer(env, ['T'], 'uni', {choices: cancel}).applied, false);
+  assert.equal(JSON.stringify(doc.state), before);
+  const keep = Object.fromEntries(plan.decisions.map((d) => [`${d.id}.${d.group}`, 'keep-conventional']));
+  applyTransfer(env, ['T'], 'uni', {choices: keep});
+  assert.equal(doc.getComponent('T').params.view ?? 'conv', 'conv');
+});
+
+test('aplicação: dois transformadores em cascata viram um fio agrupado, sem adaptadores', () => {
+  const env = setup([T2('T1', {a: 'm1', b: 'm2', c: 'm3'}, {conn2: 'D'}), T2('T2', {A: 'm1', B: 'm2', C: 'm3'}, {})]), {doc, stack} = env, before = JSON.stringify(doc.state);
+  applyTransfer(env, ['T1', 'T2'], 'uni');
+  assert.equal(doc.state.components.filter((c) => c.type === 'mux' || c.type === 'demux').length, 0);
+  const w = doc.state.wires.filter((x) => [x.from, x.to].some((e) => e.portId === 'X'));
+  assert.equal(w.length, 1);
+  assert.deepEqual([w[0].from, w[0].to].map((e) => `${e.componentId}.${e.portId}`).sort(), ['T1.X', 'T2.H']);
+  stack.undo(); assert.equal(JSON.stringify(doc.state), before);
+});
+
+test('aplicação: o fio do neutro acompanha N -> Hn / n -> Xn nas duas direções', () => {
+  const env = setup([T2('T1', {n: 'g'}, {conn1: 'Y'}), C('R', 'resistor', {p: 'g', n: '0'}, {R: '1'})]), {doc} = env;
+  applyTransfer(env, ['T1'], 'uni');
+  assert.ok(doc.state.wires.some((w) => [w.from, w.to].some((e) => e.componentId === 'T1' && e.portId === 'Xn')));
+  applyTransfer(env, ['T1'], 'conv');
+  assert.ok(doc.state.wires.some((w) => [w.from, w.to].some((e) => e.componentId === 'T1' && e.portId === 'n')));
+});
+
+test('diagnósticos: view uni fora de região e membro legado (selo), sem corrigir sozinho', () => {
+  const st = stateOf([T2('T1', {}, {view: 'uni'}), T2('T2', {}), T2('T3', {}, {view: 'uni'})]);
+  const regions = [{id: 'SEP1', members: ['T2', 'T3']}];
+  assert.deepEqual(viewDiagnostics(st, regions), [{code: 'view-outside-region', id: 'T1'}, {code: 'legacy-member', id: 'T2', region: 'SEP1'}]);
+  assert.deepEqual(legacyMembers(st, regions), ['T2']);
+});
+
+import {viewForRegion} from '../assets/js/editor/view/region-interaction.js';
+test('perfil de destino da região: single -> uni; abc, 012, positive ou fora de região -> conv', () => {
+  assert.equal(viewForRegion({representation: 'single'}), 'uni');
+  for (const r of ['abc', '012', 'positive']) assert.equal(viewForRegion({representation: r}), 'conv');
+  assert.equal(viewForRegion(null), 'conv');
+});
+test('transferência com extra: a associação roda na mesma transação (um desfazer)', () => {
+  const env = setup([T2('T1', {n: 'g'}, {conn1: 'Y'}), C('R', 'resistor', {p: 'g', n: '0'}, {R: '1'})]), {doc, stack} = env, before = JSON.stringify(doc.state);
+  applyTransfer(env, ['T1'], 'uni', {extra: (s) => s.setParam('T1', 'ideal', 'marcado')});
+  assert.equal(doc.getComponent('T1').params.ideal, 'marcado');
+  assert.equal(doc.getComponent('T1').params.view, 'uni');
+  stack.undo(); assert.equal(JSON.stringify(doc.state), before);
+});
