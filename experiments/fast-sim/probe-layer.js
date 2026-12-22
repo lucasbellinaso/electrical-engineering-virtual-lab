@@ -21,6 +21,8 @@ export function netOfRef(ref, doc) {
   const id = ref.slice(0, i), port = ref.slice(i + 1);
   return doc.nets().find((n) => n.ports.some((p) => p.componentId === id && p.portId === port)) ?? null;
 }
+/** Pin a probe is on: `at` when the text names the net, otherwise `net` itself. */
+export const probePin = (p) => p.at ?? p.net;
 /** Free probe name: the net label when it is an identifier and unused, else P1, P2... */
 export function freeName(net, probes) {
   const used = new Set(probes.map((p) => p.name)), lab = net.labels?.[0]?.name;
@@ -93,7 +95,7 @@ export function createProbeLayer({svg, doc, getProbes, onRemove, title}) {
   function redraw() {
     g.replaceChildren();
     getProbes().forEach((p, i) => {
-      const net = netOfRef(p.net, doc), a = net && ((Array.isArray(p.vars) && p.vars.length ? pinAnchorOf(p.net, doc) : null) ?? anchorOf(net, doc));
+      const at = probePin(p), net = netOfRef(at, doc), a = net && ((Array.isArray(p.vars) && p.vars.length ? pinAnchorOf(at, doc) : null) ?? anchorOf(net, doc));
       if (!a) return;
       const col = COLORS[i % COLORS.length], f = document.createElementNS(NS, 'g');
       f.setAttribute('class', 'fs-probe'); f.dataset.name = p.name; f.setAttribute('role', 'button'); f.setAttribute('tabindex', '0');

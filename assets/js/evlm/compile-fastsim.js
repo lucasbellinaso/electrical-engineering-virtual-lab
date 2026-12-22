@@ -122,16 +122,17 @@ class Compiler {
       ...(typeof p.min === 'number' ? { min: p.min } : {}), ...(typeof p.max === 'number' ? { max: p.max } : {}), ...(Array.isArray(p.choices) ? { choices: p.choices.map(String) } : {}),
       ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}), ...(p.open ? { open: true } : {}) }]));
     out.states = { ...m.states };
-    if (m.probes.length) out.probes = m.probes.map((p) => ({ name: p.name, net: p.net, ...(p.vars ? { vars: p.vars } : {}) }));
     // checks are read after the run (evlm/checks.js); an argument written as an expression goes as its text, evaluated in the run's workspace
-    // `at`: a net a check reads, as a pin on it (a drawn model has no net names; the runner records that pin with a hidden probe)
-    const pinOn = (name) => {
+    // `at`: a net a check or a probe reads, as a pin on it (a drawn model has no net names; for a check the runner records that pin with a hidden probe)
+    const pinOfNet = (name) => {
       const head = name.split('.')[0];
       if (name.includes('.')) return idOfName.has(head) && idOfName.get(head) !== head ? `${idOfName.get(head)}.${name.slice(head.length + 1)}` : undefined;
-      if (REFERENCE_NETS.includes(name) || m.probes.some((p) => p.name === name)) return undefined;
-      const e = (m.nets?.[name]?.endpoints ?? []).find((x) => x.component && m.components.find((c) => c.name === x.component)?.origin === 'catalog');
+      if (REFERENCE_NETS.includes(name)) return undefined;
+      const ends = (m.nets?.[name]?.endpoints ?? []).filter((x) => x.component && x.pin), e = ends.find((x) => m.components.find((c) => c.name === x.component)?.origin === 'catalog') ?? ends[0];
       return e ? `${idOfName.get(e.component)}.${e.pin}` : undefined;
     };
+    const pinOn = (name) => (!name.includes('.') && m.probes.some((p) => p.name === name) ? undefined : pinOfNet(name));   // a check of a probe reads the probe
+    if (m.probes.length) out.probes = m.probes.map((p) => { const at = pinOfNet(p.net); return { name: p.name, net: p.net, ...(at ? { at } : {}), ...(p.vars ? { vars: p.vars } : {}) }; });
     if (m.checks?.length) {
       out.checks = m.checks.map(({ source, ...c }) => {
         const at = Object.fromEntries(checkSignalNames(c).map((n) => [n, pinOn(n)]).filter(([, v]) => v));

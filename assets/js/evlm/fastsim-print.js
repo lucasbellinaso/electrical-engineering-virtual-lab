@@ -252,7 +252,7 @@ export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
   if (prs.length) {
     const netRef = (n) => (/^[A-Za-z_]\w*\.[A-Za-z_]\w*$/.test(String(n)) ? String(n) : identOf(n));
     L.push(`${I(1)}probes`);
-    for (const p of prs) L.push(`${I(2)}${identOf(p.name)} = probe(net=${netRef(p.net)}${Array.isArray(p.vars) && p.vars.length ? `, vars=[${p.vars.map(quote).join(', ')}]` : ''})`);
+    for (const p of prs) L.push(`${I(2)}${identOf(p.name)} = probe(net=${netRef(p.at ?? p.net)}${Array.isArray(p.vars) && p.vars.length ? `, vars=[${p.vars.map(quote).join(', ')}]` : ''})`);
     L.push(`${I(1)}end`);
   }
   const fences = [];
