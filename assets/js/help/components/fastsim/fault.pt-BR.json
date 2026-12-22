@@ -1,0 +1,79 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "fault",
+  "lang": "pt-BR",
+  "status": "draft-for-review",
+  "title": "Falta trifásica",
+  "summary": "Curto-circuito comandado no tempo: liga as fases escolhidas a um nó de falta (e à terra, nos tipos com terra) em t_on e desfaz em t_off. Pinos a, b, c e n (terra de referência), ou a porta agrupada F e o pino Fn no perfil unifilar.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase a (condutor A da porta agrupada F).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase b.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Fase c.",
+      "example": "c=c"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Terra de referência (pino Fn no perfil unifilar). Só é usado nos tipos com terra (…g e fase–terra); pode ficar aberto nos demais.",
+      "example": "n=n"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "faultType": {
+        "text": "Tipo: abc (trifásica), abcg (trifásica com terra), ag/bg/cg (fase–terra), ab/bc/ca (fase–fase), abg/bcg/cag (fase–fase–terra).",
+        "example": "abcg"
+      },
+      "Rf": {
+        "text": "Resistência de falta por fase (Ω), em série com a chave de cada fase envolvida.",
+        "example": "0.01"
+      },
+      "Rg": {
+        "text": "Resistência de terra (Ω), entre o nó de falta e o pino n nos tipos com terra; deve ser > 0.",
+        "example": "0.01"
+      },
+      "t_on": {
+        "text": "Instante em que a falta é aplicada (s).",
+        "example": "0.1"
+      },
+      "t_off": {
+        "text": "Instante em que a falta é eliminada (s); valor negativo, ou menor ou igual a t_on, = a falta nunca é eliminada.",
+        "example": "-1"
+      }
+    },
+    "notes": [
+      "Cada fase envolvida tem uma chave (fecha em t_on) e, se houver t_off, uma segunda chave em série (abre em t_off), seguidas de Rf até o nó de falta. As chaves são ideais (Ron 1 mΩ, Roff 10 MΩ): a eliminação é no instante pedido, não no zero de corrente.",
+      "Correntes de referência: editor/grid-equivalent.js (faultCurrents). Plano: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, seção 7."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "equivalent_grid",
+    "switch",
+    "transformer3ph"
+  ],
+  "todo": []
+}

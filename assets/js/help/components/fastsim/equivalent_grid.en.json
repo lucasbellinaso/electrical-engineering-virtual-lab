@@ -74,6 +74,7 @@
     },
     "notes": [
       "Z1 = Vn²/Scc per phase. For Z0 > Z1 a neutral impedance Zn = (Z0 − Z1)/3 goes between the source neutral and pin n (transposed network: Zs = (Z0 + 2·Z1)/3, Zm = (Z0 − Z1)/3). Z0 smaller than Z1 would need mutual inductance and is rejected.",
+      "Z0 ≥ Z1 must hold for R and for X separately (R₀ ≥ R₁ and X₀ ≥ X₁): |Z0| ≥ |Z1| is not enough when the angles differ. For example z0z1 = 1 with xr0 below xr gives X₀ < X₁ and is rejected. Zero sequence needs a return path through pin n (Sn in the single-line profile).",
       "Equations and risks (R6): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sections 7 and 11; numbers from editor/grid-equivalent.js."
     ]
   },

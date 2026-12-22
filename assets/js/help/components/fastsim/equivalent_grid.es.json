@@ -74,6 +74,7 @@
     },
     "notes": [
       "Z1 = Vn²/Scc por fase. Para Z0 > Z1 entra la impedancia de neutro Zn = (Z0 − Z1)/3 entre el neutro de la fuente y el pin n (red transpuesta: Zs = (Z0 + 2·Z1)/3, Zm = (Z0 − Z1)/3). Z0 menor que Z1 pediría inductancia mutua y se rechaza.",
+      "Z0 ≥ Z1 debe cumplirse para R y para X por separado (R₀ ≥ R₁ y X₀ ≥ X₁): |Z0| ≥ |Z1| no basta si los ángulos difieren. Por ejemplo z0z1 = 1 con xr0 menor que xr da X₀ < X₁ y se rechaza. La secuencia cero necesita camino de retorno por el pin n (Sn en el perfil unifilar).",
       "Ecuaciones y riesgos (R6): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, secciones 7 y 11; cálculos en editor/grid-equivalent.js."
     ]
   },

@@ -3957,6 +3957,82 @@
     }
    }
   },
+  "fault": {
+   "category": null,
+   "palette": false,
+   "prefix": "FLT",
+   "primary": "faultType",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e",
+     "optional": true
+    }
+   ],
+   "portsFrom": [
+    "view"
+   ],
+   "params": {
+    "faultType": {
+     "kind": "choice",
+     "default": "abcg",
+     "choices": [
+      "abc",
+      "abcg",
+      "ag",
+      "bg",
+      "cg",
+      "ab",
+      "bc",
+      "ca",
+      "abg",
+      "bcg",
+      "cag"
+     ]
+    },
+    "Rf": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω"
+    },
+    "Rg": {
+     "kind": "number",
+     "default": "0.01",
+     "unit": "Ω"
+    },
+    "t_on": {
+     "kind": "number",
+     "default": "0.1",
+     "unit": "s"
+    },
+    "t_off": {
+     "kind": "number",
+     "default": "-1",
+     "unit": "s"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "friction": {
    "category": null,
    "palette": false,

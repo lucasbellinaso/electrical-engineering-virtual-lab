@@ -1,0 +1,79 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "fault",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Three-phase fault",
+  "summary": "Time-controlled short circuit: joins the chosen phases to a fault node (and to ground, in the grounded types) at t_on and clears it at t_off. Pins a, b, c and n (reference ground), or the grouped port F and pin Fn in the single-line profile.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a (conductor A of the grouped port F).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c.",
+      "example": "c=c"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Reference ground (pin Fn in the single-line profile). Only used by the grounded types (…g and phase–ground); it may stay open in the others.",
+      "example": "n=n"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "faultType": {
+        "text": "Type: abc (three-phase), abcg (three-phase to ground), ag/bg/cg (phase–ground), ab/bc/ca (phase–phase), abg/bcg/cag (phase–phase–ground).",
+        "example": "abcg"
+      },
+      "Rf": {
+        "text": "Fault resistance per phase (Ω), in series with the switch of each faulted phase.",
+        "example": "0.01"
+      },
+      "Rg": {
+        "text": "Ground resistance (Ω), between the fault node and pin n in the grounded types; must be > 0.",
+        "example": "0.01"
+      },
+      "t_on": {
+        "text": "Instant the fault is applied (s).",
+        "example": "0.1"
+      },
+      "t_off": {
+        "text": "Instant the fault is cleared (s); a negative value, or one not above t_on, = the fault is never cleared.",
+        "example": "-1"
+      }
+    },
+    "notes": [
+      "Each faulted phase has a switch (closes at t_on) and, with t_off, a second switch in series (opens at t_off), followed by Rf to the fault node. The switches are ideal (Ron 1 mΩ, Roff 10 MΩ): clearing happens at the requested instant, not at the current zero.",
+      "Reference currents: editor/grid-equivalent.js (faultCurrents). Plan: docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "equivalent_grid",
+    "switch",
+    "transformer3ph"
+  ],
+  "todo": []
+}

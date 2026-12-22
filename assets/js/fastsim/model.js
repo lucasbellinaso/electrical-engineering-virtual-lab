@@ -250,6 +250,40 @@ export function gridBank(c) {
   if (nn === `${c.id}.nn`) series('n', nn, c.ports.n ?? `${c.id}.n`, Rn, Xn);
   return out;
 }
+/**
+ * Three-phase fault (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7, `fault`): per faulted phase a closing switch (a `step` block 0 → 1 at `t_on`) and, when `t_off` > `t_on`, an opening
+ * one in series (a normally closed switch driven by a `step` at `t_off`), then Rf to a common fault node `${id}.f`; the grounded types join that node to pin `n` through Rg. Literal numbers only.
+ * It adds `step` blocks, so it runs on the flat model before the signal graph is built (expandFaults), not with the electrical banks.
+ */
+export function faultBank(c) {
+  if (c.type !== 'fault') return [c];
+  const p = c.params, lit = (k, d) => { const v = Number(p[k] === undefined || p[k] === '' ? d : p[k]); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
+  const type = String(p.faultType ?? 'abcg'), m = /^(abc|ab|bc|ca|a|b|c)(g?)$/.exec(type);
+  if (!m) throw new Error(`fastsim: ${c.id}: faultType inválido (${type})`);
+  const phases = m[1] === 'abc' ? ['a', 'b', 'c'] : m[1] === 'ca' ? ['c', 'a'] : [...m[1]], grounded = m[2] === 'g' || (phases.length === 1);
+  const Rf = lit('Rf', 0.01), Rg = lit('Rg', 0.01), tOn = lit('t_on', 0.1), tOff = lit('t_off', -1);
+  if (!(Rf >= 0) || !(Rg > 0 || !grounded)) throw new Error(`fastsim: ${c.id}: Rf deve ser ≥ 0 e Rg > 0 nos tipos com terra`);
+  const fx = `${c.id}.f`, out = [];
+  const ron = Rf;
+  const step = (tag, t0, before, after) => { const id = `${c.id}_t${tag}`; out.push({ id, type: 'step', params: { t0: String(t0), before: String(before), after: String(after) }, ports: { y: `${id}.y` } }); return `${id}.y`; };
+  const onSig = step('on', tOn, 0, 1), offSig = tOff > tOn ? step('off', tOff, 0, 1) : null;
+  for (const k of phases) {
+    const mid = `${c.id}.s${k}`, mid2 = offSig ? `${c.id}.o${k}` : mid;
+    out.push({ id: `${c.id}_S${k}`, type: 'switch', params: {}, ports: { p: c.ports[k], n: mid, g: onSig } });
+    if (offSig) out.push({ id: `${c.id}_O${k}`, type: 'switch_nc', params: {}, ports: { p: mid, n: mid2, g: offSig } });
+    out.push({ id: `${c.id}_R${k}`, type: 'resistor', params: { R: String(ron) }, ports: { p: mid2, n: fx } });
+  }
+  if (grounded) out.push({ id: `${c.id}_Rg`, type: 'resistor', params: { R: String(Rg) }, ports: { p: fx, n: c.ports.n ?? `${c.id}.n` } });
+  return out;
+}
+/** The flat model with every `fault` replaced by its switches, resistors and command blocks (faultBank). */
+export function expandFaults(flat) {
+  if (!flat?.components?.some((c) => c.type === 'fault')) return flat;
+  const components = flat.components.flatMap(faultBank), known = new Set((flat.nets ?? []).map((n) => n.id)), nets = [...(flat.nets ?? [])];
+  for (const c of components) for (const n of Object.values(c.ports)) if (!known.has(n)) { known.add(n); nets.push({ id: n, ports: [] }); }
+  return { ...flat, components, nets };
+}
+
 /** Pins of a three-phase R/L/C bank: shunt `a b c` (+ `n` when grounded wye, `connection` = Yg), series `a b c` to `a2 b2 c2`. */
 const shuntPins = (params = {}) => (String(params.role) === 'series' ? ['a', 'b', 'c', 'a2', 'b2', 'c2'] : ['a', 'b', 'c', ...(params.connection === 'Yg' ? ['n'] : [])]);
 const SHUNT_ELEMENT = { capacitor3ph: ['capacitor', 'C'], inductor3ph: ['inductor', 'L'], resistor3ph: ['resistor', 'R'] };
@@ -563,7 +597,7 @@ export function optionalPorts(type, params = {}, specs = null) {
   if (type === 'igbt' || type === 'mosfet' || type === 'diode') return new Set(['j']);
   if (CONTROLLED_AC[type]) return new Set(['amp', 'f', 'ph']);
   if (type === 'transformer3ph') return new Set(['N', 'n', 'tn']);
-  if (type === 'equivalent_grid') return new Set(['n']);   // without Z0 ≠ Z1 the reference pin may stay open (floating wye source)
+  if (type === 'equivalent_grid' || type === 'fault') return new Set(['n']);   // without Z0 ≠ Z1 the reference pin may stay open (floating wye source)
   if (OPTIONAL_SHAFT[type]) return new Set(OPTIONAL_SHAFT[type]);
   if (type === 'switch_spdt') return new Set(['n', 'q']);
   if (COMMAND_PINS[type]) return new Set(COMMAND_PINS[type]);
@@ -845,7 +879,7 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
  * @param {{scriptHost?:{call:Function}}} [opts]  necessário para inferir a largura das saídas de blocos script
  */
 export function compileModel(flat0, resolved = {}, opts = {}) {
-  const pr = withProbes(flat0), flat = pr.flat;
+  const pr = withProbes(expandFaults(flat0)), flat = pr.flat;
   const v = validateFlat(flat);
   if (!v.ok) throw new Error(`fastsim: modelo inválido: ${v.errors.join('; ')}`);
   const sim = { ...DEFAULT_SIM, ...flat.simulation };
