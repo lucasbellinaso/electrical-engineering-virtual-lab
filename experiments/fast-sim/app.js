@@ -272,17 +272,18 @@ function addCategory(box, id, title, items) {
   h.append(b); sec.append(h, grid);
   let lastGroup = null;
   if (id === 'sep') grid.append(el('p', {class: 'fs-sep-ctx', id: 'sep-context', role: 'status'}, sepContextText()), el('p', {class: 'fs-sep-ctx fs-sep-note'}, tr('sep.note')));
-  for (const {name, label, special, group, groupLabel, disabled, reason} of items) {
+  for (const {name, label, special, group, groupLabel, disabled, reason, preset} of items) {
     if (group && group !== lastGroup) { lastGroup = group; grid.append(el('h4', {class: 'fs-sub', 'data-group': group}, groupLabel)); }
     const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name ?? '', 'aria-pressed': String(activeType === name)});
     if (group) p.setAttribute('data-sep-item', '1');
+    if (preset) p.dataset.preset = JSON.stringify(preset);
     if (disabled) setPalOff(p, reason ?? '');
     try { if (name) p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name, activeRegionObj())); } catch (e) { console.warn('preview', name, e); }
     p.append(el('span', {}, label));
     const tip = special === 'probe' ? tr('palette.probeTip') : tr('tip.' + name);
     if (!disabled && name && tip !== 'tip.' + name) p.title = tip;
     if (special === 'probe') { p.setAttribute('aria-pressed', String(probeArmed)); p.addEventListener('click', () => { armProbeTool(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); }); grid.append(p); continue; }
-    p.addEventListener('click', () => { if (p.getAttribute('aria-disabled') === 'true') { say(p.dataset.reasonText ?? ''); return; } const armed = p.dataset.armType || name; activeType = armed; view.setTool('insert', {type: armed, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
+    p.addEventListener('click', () => { if (p.getAttribute('aria-disabled') === 'true') { say(p.dataset.reasonText ?? ''); return; } const armed = p.dataset.armType || name; activeType = armed; view.setTool('insert', {type: armed, keep: !mobile?.isPhone(), preset: p.dataset.preset ? JSON.parse(p.dataset.preset) : null}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(p);
   }
   box.append(sec);
@@ -302,7 +303,7 @@ function sepItems() {
   const out = [];
   for (const {group, items} of sepLibrary(region, {known})) for (const it of items) {
     const type = it.variants?.[0] ?? it.ref;
-    out.push({name: it.ref ? type : null, label: tr('sep.item.' + it.id), group, groupLabel: tr('sep.group.' + group),
+    out.push({name: it.ref ? type : null, preset: it.preset ?? null, label: tr('sep.item.' + it.id), group, groupLabel: tr('sep.group.' + group),
       disabled: !it.enabled, reason: it.enabled ? '' : reasonText(it.reason)});
   }
   return out;

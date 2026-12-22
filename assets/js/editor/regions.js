@@ -296,7 +296,7 @@ export function nextActiveRegion(regions, current, event) {
 export const SEP_GROUPS = Object.freeze(['region', 'buses', 'generation', 'lines', 'transformers', 'loads', 'switching', 'measurement']);
 const ALL = Object.freeze(['transient', 'steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']);
 const freezeAll = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze([...v])])));
-const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
+const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', ...(o.preset ? {preset: Object.freeze({...o.preset})} : {}), analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
   ...(o.representations ? {representations: Object.freeze([...o.representations])} : {}), ...(o.variantRepresentations ? {variantRepresentations: freezeAll(o.variantRepresentations)} : {}),
   ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {}), ...(o.variantLoadModels ? {variantLoadModels: freezeAll(o.variantLoadModels)} : {})});
 export const SEP_COMPAT = Object.freeze([
@@ -310,6 +310,8 @@ export const SEP_COMPAT = Object.freeze([
   item('pmsm', 'generation', 'pmsm', {symbol: 'machine', variants: {pmsm: ALL, wfsm: ALL}}),
   item('line', 'lines', 'line', {scope: 'region'}),
   item('transformer3ph', 'transformers', 'transformer3ph', {symbol: 'transformer'}),
+  // Transformador de SEP (decisão de 22/12/2026): o mesmo `transformer3ph` por baixo, mas nasce no perfil unifilar com os dados de placa (`inputMode = plate`) e menos campos que o comum; só dentro de uma região
+  item('sep_transformer', 'transformers', 'transformer3ph', {scope: 'region', symbol: 'transformer', preset: {inputMode: 'plate'}}),
   item('resistor', 'loads', 'resistor', {}),
   item('inductor', 'loads', 'inductor', {}),
   item('capacitor', 'loads', 'capacitor', {}),
@@ -426,9 +428,10 @@ export function sepLibrary(region, {catalog = SEP_CATALOG, known = null} = {}) {
   const shown = new Set(SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids));
   return SEP_LIBRARY_LAYOUT.map(({group}) => ({group, items: catalog.filter((i) => i.group === group && shown.has(i.id)).map((i) => {
     if (i.ref === null || (known && !known.has(i.ref))) return {id: i.id, ref: null, enabled: false, reason: 'not-implemented'};
+    if (i.preset && !region) return {id: i.id, ref: i.ref, preset: i.preset, enabled: false, reason: 'needs-region'};
     if (i.ref === SEP_REGION_TYPE) return region ? {id: i.id, ref: i.ref, enabled: false, reason: 'no-nesting'} : {id: i.id, ref: i.ref, enabled: true};
     const ok = itemTypes(i).filter((t) => compatibility(t, region, catalog).ok);
-    if (ok.length) return {id: i.id, ref: i.ref, enabled: true, ...(i.variants ? {variants: ok} : {})};
+    if (ok.length) return {id: i.id, ref: i.ref, enabled: true, ...(i.preset ? {preset: i.preset} : {}), ...(i.variants ? {variants: ok} : {})};
     return {id: i.id, ref: i.ref, enabled: false, reason: compatibility(i.ref, region, catalog).reason};
   })}));
 }

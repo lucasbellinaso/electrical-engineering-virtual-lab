@@ -153,7 +153,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let lastLabelName = null;   // sticky net-label placement repeats the last name used / typed
 
   // ---------- state ----------
-  let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertKeep = false;
+  let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertPreset = null, insertKeep = false;
   let selection = new Set();           // 'c:<id>' | 'w:<id>'
   let scene = {ports: [], components: [], wires: [], junctions: []};
   let modelComponents = [], drawings = [];
@@ -585,10 +585,17 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (paths.length || dots.length) { const leads = S('g', {class: 'eev-tilt-leads'}); leads.append(...paths, ...dots); parts.push(leads); }
     return parts;
   }
+  // a preset that changes a form (plate data) also needs the values the type derives from it (`derive`, as when the field is edited), since nothing edits the field at insertion
+  function presetDerived(d, params) {
+    if (!insertPreset || !d.derive) return params;
+    const full = {...Object.fromEntries(Object.entries(d.params).map(([n, s]) => [n, s.default])), ...params};
+    const out = d.derive(full, Object.keys(insertPreset)[0]);
+    return out?.set ? {...params, ...out.set} : params;
+  }
   function ghostComponent({at, type, pos}) {
     const d = registry.getType(type), params = {};
     for (const [n, s] of Object.entries(d.params)) params[n] = s.default;
-    Object.assign(params, insertParams?.(type) ?? {}, regionTools.insertParams(type, at));
+    Object.assign(params, insertParams?.(type) ?? {}, regionTools.insertParams(type, at, insertPreset));
     return {id: '__ghost', type, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), params};
   }
 
@@ -906,7 +913,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (!insertType) return;
     regionAssign = null;
     const {at, type, pos} = ghostPlan(world), d = registry.getType(type), label = !!d.netLabel;
-    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : {...insertParams?.(type), ...regionTools.insertParams(type, at)};
+    const params = label ? {[d.netLabel.param]: nextLabelName(d)} : presetDerived(d, {...insertParams?.(type), ...regionTools.insertParams(type, at, insertPreset)});
     // A pin dropped on a wire joins it (the wire is split at the pin): one undo entry for the insertion and the join.
     const cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
       const id = s.addComponent({type, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
@@ -1151,14 +1158,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- pointer handling ----------
   // Insertion is sticky by default: the chosen type stays armed after each placement until Esc, another
   // tool or another palette item. keep:false gives a one-shot insertion.
-  function setTool(next, {type = null, keep = true, confirm = false, onPick = null, hint = ''} = {}) {
+  function setTool(next, {type = null, keep = true, confirm = false, onPick = null, hint = '', preset = null} = {}) {
     if (!['select', 'wire', 'insert', 'erase', 'text', 'pick'].includes(next) && !DRAWING_TOOLS.has(next)) throw new RangeError('Unknown tool: ' + next);
     if (next === 'insert' && (!type || !registry.hasType(type))) throw new RangeError('insert needs a registered type');
     if (DRAWING_TOOLS.has(next) && !registry.hasType(DRAWING_TYPE)) return;
     cancelGesture(); wiring = null; hoverTarget = null;
     hoverPort = null; hoverComp = null; svg.dataset.hover = ''; svg.classList.remove('eev-over-port');
     if (next === 'pick' && typeof onPick !== 'function') throw new RangeError('pick needs onPick');
-    tool = next; insertType = next === 'insert' ? type : null; insertKeep = keep;
+    tool = next; insertType = next === 'insert' ? type : null; insertPreset = next === 'insert' ? preset : null; insertKeep = keep;
     pickHandler = next === 'pick' ? onPick : null;
     insertConfirm = next === 'insert' && confirm;
     ghostRot = 0; ghostMirror = false; ghostTilt = false;

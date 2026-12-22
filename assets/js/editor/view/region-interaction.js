@@ -62,12 +62,13 @@ export function createRegionTools(doc, stack) {
    * Parâmetros de inserção do tipo `type` (já o de `insertTypeFor`) em `point`: um item exclusivo da região nasce no perfil de portas dela (unifilar ou por fase), igual ao da prévia;
    * um item compartilhado com perfil unifilar (transformador, fontes, máquinas, bancos) nasce `uni` dentro de uma região unifilar e fica como estava (sem `view`) nos demais contextos.
    */
-  function insertParams(type, point) {
+  function insertParams(type, point, preset = null) {
     if (!hasUniProfile(type)) return {};
     const region = targetRegion(point);
     if (!region) return {};
     const view = viewForRegion(region);
-    return exclusive(type) || view === 'uni' ? {view} : {};
+    // `preset` (a SEP library item that starts a shared type with its own form, e.g. the SEP transformer with `inputMode = plate`) only applies inside a unifilar region
+    return exclusive(type) || view === 'uni' ? {view, ...(view === 'uni' ? preset ?? {} : {})} : {};
   }
   /** Item exclusivo (barra, linha, falta, rede equivalente) que não ficou em região alguma: lança `EditorError` e a inserção é desfeita. */
   function assertInserted(type, assigned) {

@@ -113,7 +113,8 @@ test('library: every item is exclusive to the region (or a boundary item such as
   for (const it of lib) {
     const compat = R.SEP_COMPAT.find((c) => c.id === it.id);
     assert.ok(['region', 'boundary'].includes(compat.scope), `${it.id} is shared: it belongs to its original category`);
-    if (it.ref && it.ref !== R.SEP_REGION_TYPE) assert.ok(!known.has(it.ref), `${it.ref} already exists in another category`);
+    // unica exceção declarada: o item com `preset` (Transformador de SEP) é a forma de SEP de um tipo compartilhado, só na categoria SEP e só dentro de uma região
+    if (it.ref && it.ref !== R.SEP_REGION_TYPE && !compat.preset) assert.ok(!known.has(it.ref), `${it.ref} already exists in another category`);
   }
   assert.deepEqual(R.SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids).sort(), R.SEP_COMPAT.filter((i) => i.scope !== 'shared').map((i) => i.id).sort());
   for (const shared of ['vsine', 'induction_motor', 'pmsm', 'transformer3ph', 'resistor', 'inductor', 'capacitor', 'cpl', 'switch', 'voltmeter', 'ammeter', 'power_meter']) {
@@ -128,7 +129,7 @@ test('catalog entries are references to existing FastSim types, never duplicate 
   assert.equal(new Set(ids).size, ids.length);
   for (const i of R.SEP_CATALOG) if (i.ref && i.ref !== R.SEP_REGION_TYPE) {
     assert.ok(i.ref in fastsimDomain.types, `${i.ref} is not a FastSim type`);
-    assert.equal(known.has(i.ref), i.scope !== 'region', `${i.ref}: um item exclusivo só aparece na categoria SEP, um compartilhado só na original`);
+    assert.equal(known.has(i.ref), i.scope !== 'region' || !!i.preset, `${i.ref}: um item exclusivo só aparece na categoria SEP, um compartilhado só na original (o item com preset é a forma de SEP de um tipo compartilhado)`);
   }
 });
 test('constant-power load is ONE component with a type selector: every variant resolves to the same item', () => {
@@ -198,4 +199,12 @@ test('input regions are never mutated', () => {
   const a = mk('A', 0, 0, {members: ['R1']}), snap = structuredClone(a);
   R.moveRegion(a, 10, 10); R.resizeRegion(a, 'se', 10, 10); R.changeMode(a, {mode: 'emt'}); R.assignMembers([a], ['R2'], 'A'); R.assignMembers([a], ['R1'], 'zz'); R.pruneMembers([a], []);
   assert.deepEqual(a, snap);
+});
+
+test('Transformador de SEP: item da categoria SEP com o mesmo tipo transformer3ph e preset de placa; só habilitado dentro de uma região', () => {
+  const find = (lib) => lib.flatMap((g) => g.items).find((i) => i.id === 'sep_transformer');
+  const out = find(R.sepLibrary(null)), inn = find(R.sepLibrary({id: 'SEP1', mode: 'emt', analysis: 'transient', representation: 'single'}));
+  assert.equal(out.ref, 'transformer3ph'); assert.equal(out.enabled, false); assert.equal(out.reason, 'needs-region');
+  assert.deepEqual(inn.preset, {inputMode: 'plate'}); assert.equal(inn.enabled, true);
+  assert.equal(R.catalogItemForType('transformer3ph').id, 'transformer3ph', 'o tipo continua resolvendo para o item compartilhado');
 });
