@@ -21,15 +21,38 @@ Duas regiões independentes podem operar a 50 e 60 Hz ou com potências-base dis
 
 ## 2. Operação no editor
 
-1. Inserir a região pela biblioteca. Exibir no cabeçalho nome, modo, representação, frequência e potência-base. Ao desenhar dentro dela, oferecer a biblioteca SEP, com símbolos unifilares e propriedades adequadas ao estudo.
-2. Abrir as propriedades pela borda ou pelo cabeçalho. Escolher modo, representação, análise, unidades e inicialização. Mostrar o passo herdado com acesso às configurações do domínio.
+1. Inserir a região pela biblioteca. Exibir no cabeçalho nome, desenho, modo, representação, frequência e potência-base. Ao desenhar dentro dela, oferecer a biblioteca SEP, com símbolos unifilares e propriedades adequadas ao estudo.
+2. Abrir as propriedades pela borda ou pelo cabeçalho. Escolher desenho, representação elétrica, modo de análise, unidades e inicialização. Mostrar o passo herdado com acesso às configurações do domínio.
 3. Ao inserir um componente, registrar sua região pelo identificador. Mover a região desloca seus membros. Redimensionar a borda não transfere componentes. Ao arrastar entre regiões, mostrar o destino e as incompatibilidades antes de confirmar a transferência. Permitir desfazer. Em sobreposição, exigir destino inequívoco.
 4. Oferecer recolhimento com terminais externos, destaque opcional de zonas, valores nas barras e consulta das bases e de sua origem. Identificar zonas por texto além da cor. Uma linha que cruza a borda graficamente não muda de domínio.
 5. Ao alterar o modo, listar por instância os dados faltantes e as portas externas afetadas. Aplicar a mudança somente após validar o conjunto. Preservar os dados exclusivos dos demais modos, posições, conexões, identificadores e configurações de medição.
 
+### Desenho, representação elétrica e modo de análise
+
+O desenho gráfico da região é uma propriedade separada da configuração elétrica. Hoje a vista unifilar só é obtida ao escolher a representação monofásica, o que obriga a trocar uma configuração elétrica para obter o desenho desejado. As propriedades da região passam a oferecer três controles independentes:
+
+| Controle | Opções | Observação |
+| --- | --- | --- |
+| Desenho | **Unifilar** (padrão de toda nova Região SEP) ou **Multifilar** | Escolha gráfica: não altera o modelo elétrico |
+| Representação elétrica | Monofásica, ABC, sequência positiva ou 012, conforme o modo | Mantém as regras de compatibilidade elétrica existentes |
+| Modo de análise | EMT, fasorial estacionário ou RMS | Mantém as regras de compatibilidade elétrica existentes |
+
+A paleta, a prévia de arraste e as portas inseridas seguem o desenho da região de destino. Alterar somente o desenho preserva fases, conexões, parâmetros, bases e resultados, inclusive em modelos já montados. Se algum agrupamento não puder preservar a topologia, explicar o impedimento e manter o circuito intacto. Trocar a representação elétrica dentro dos modos compatíveis também preserva o desenho escolhido.
+
+No desenho unifilar:
+
+- **Transformador trifásico Δ–Y:** mostrar Δ e Y nos respectivos círculos, uma porta agrupada por lado e o neutro da estrela separado. Atualizar as marcas quando as ligações mudarem.
+- **Linha π:** mostrar P e Q agrupados e manter G separado, como referência das capacitâncias. No multifilar, recuperar as três fases de cada extremidade.
+
 ### Biblioteca integrada e contexto do Canvas
 
 A biblioteca hierárquica do Canvas FastSim mantém permanentemente a categoria **Sistemas Elétricos de Potência (SEP)**. Ela contém a própria Região SEP e subgrupos de barras e redes equivalentes; geração; linhas e cabos; transformadores e reguladores; cargas e compensação; manobra e proteção; e medição. Os itens compartilhados são referências ao mesmo catálogo de componentes FastSim, sem duplicar definições ou instâncias. Componentes exclusivos de uma região permanecem visíveis fora dela, desabilitados com o motivo e a orientação para uso. Indicar igualmente incompatibilidade com a análise selecionada. A biblioteca e os circuitos existentes continuam disponíveis; a primeira versão não permite aninhar regiões.
+
+**Paleta sensível à região.** Ao criar ou ativar a região, trocar o contexto ou clicar fora, a paleta é atualizada. Os itens mantêm as posições originais e mostram o ícone da variante que será inserida. Itens incompatíveis ficam em cinza-claro, com o motivo acessível por teclado e toque, e não podem ser inseridos por clique, arraste, busca ou atalho. Ao sair da região, restaurar a paleta convencional.
+
+- Auxiliares explicitamente permitidos distinguem-se de componentes sem classificação. Hoje `compatibility()` em `assets/js/editor/regions.js` libera tipos ausentes do catálogo, e em `experiments/fast-sim/app.js` uma família permanece habilitada se houver ao menos uma variante compatível. Componentes sem classificação seguem a regra proposta no plano de componentes personalizados (#665), em vez de contarem como compatíveis com qualquer análise.
+- Em famílias mistas, mostrar a variante válida e bloquear a seleção das incompatíveis.
+- Antes de alterar o catálogo, verificar se a criação e a ativação da região propagam o contexto à paleta; o relato de itens ainda disponíveis pode ter essa causa.
 
 Não há seletor global de região. A última interação no Canvas com o fundo, um componente ou uma conexão de uma região torna essa região ativa; clicar fora restaura o contexto convencional. Passar o cursor sobre uma região ou navegar na biblioteca não altera o contexto ativo. Uma borda discreta identifica a região ativa, com indicação acessível que não dependa apenas de cor.
 
@@ -80,6 +103,8 @@ Xc = X0 + a X1 + a² X2
 
 Com tensões fase-neutro em volts e correntes em ampères, a potência trifásica em VA deve satisfazer Σ Vfase·conj(Ifase) = 3 Σ Vseq·conj(Iseq). Em redes assimétricas, transformar a matriz completa e preservar os termos fora da diagonal. Redes de sequência independentes só são válidas quando há desacoplamento. Oferecer vistas por sequência e das interligações de falta onde o equivalente for válido.
 
+Para tornar o ensaio ABC ↔ 012 reproduzível, registrar a ordem das fases, a normalização e a convenção de potência. Com fasores eficazes e a transformação de Fortescue acima, conferir S total = 3 × Σ(Vₖ · conj(Iₖ)), k = 0, 1, 2. O ensaio inclui uma carga monofásica fase-neutro com retorno definido, pois um caso equilibrado sozinho pode esconder a troca das sequências e a perda da sequência zero. Ao alternar a visualização e voltar, conferir também as conexões originais do neutro.
+
 ## 4. Bases e transformadores
 
 Aceitar SI e pu independentemente para entrada e exibição, com unidade explícita por parâmetro e ponto como separador decimal nos valores numéricos. Armazenar o valor informado, unidade e base de origem. Converter uma única vez para a representação do motor. Trocar apenas a unidade exibida deve preservar o circuito físico. Ao redefinir uma base, distinguir a conversão de valores físicos da reinterpretação deliberada de dados em pu.
@@ -102,7 +127,7 @@ Em trifásico, usar potência total e tensão RMS de linha. Em monofásico, usar
 
 Priorizar os **mesmos componentes do FastSim** dentro e fora da Região SEP. No contexto da região, apresentar ícones unifilares e propriedades adequadas, mantendo a identidade da instância, seus parâmetros comuns e vínculos; o ícone é uma representação contextual, não um novo componente independente. Preservar os dados específicos de cada análise, inclusive os que não estiverem em uso, ao mudar o modo e ao retornar.
 
-Agrupar portas trifásicas para o desenho unifilar, mantendo explícita a correspondência com as fases A, B e C e o neutro quando aplicável. Registrar a ligação de enrolamentos e cargas (Y, Δ, neutro e aterramento) como dados explícitos, sem inferi-la do símbolo ou da posição. Validar compatibilidade de domínio, dimensão, representação, ordem e ligação antes de conectar ou trocar de modo.
+Agrupar portas trifásicas no desenho unifilar (multifilar mostra as fases individuais), mantendo explícita a correspondência com as fases A, B e C e o neutro quando aplicável. Registrar a ligação de enrolamentos e cargas (Y, Δ, neutro e aterramento) como dados explícitos, sem inferi-la do símbolo ou da posição. Validar compatibilidade de domínio, dimensão, representação, ordem e ligação antes de conectar ou trocar de modo.
 
 Cada componente deve fornecer implementações compatíveis com a análise escolhida: EMT, fasorial estacionária ou dinâmica e fluxo de potência, quando disponíveis. Compartilhar parâmetros físicos equivalentes e exigir dados específicos, aproximações e hipóteses necessárias para cada implementação. Se uma implementação ou dado faltar, informar a instância e impedir a solução ou a troca incompatível, sem descartar valores.
 
@@ -143,9 +168,9 @@ Interfaces com EMT e controle devem explicitar fases, neutro, sinais, unidades, 
 | --- | --- | --- |
 | A | Escopo EVLM, representação intermediária e região gráfica | Ida e volta EVLM/JSON, mover, redimensionar, desfazer, duas regiões e arquivo legado sem mudança elétrica; testar ativação por fundo, componente e conexão, clique fora, hover, biblioteca, sobreposição e proibição de aninhamento |
 | B | Bases, unidades e zonas | Reproduzir a tabela, testar tap, Δ/Y, malha inconsistente, base manual, terciário e equivalência SI/pu |
-| C | Biblioteca hierárquica integrada, variantes e EMT ABC | Comparar com circuito trifásico explícito no FastSim; testar referências compartilhadas, itens desabilitados e seus motivos, prévia por destino, cancelamento, transferência incompatível e troca de modo e retorno |
+| C | Biblioteca hierárquica integrada, variantes, desenho unifilar/multifilar e EMT ABC | Comparar com circuito trifásico explícito no FastSim; testar referências compartilhadas, itens desabilitados e seus motivos (teclado e toque, sem inserção por clique, arraste, busca ou atalho), prévia por destino, cancelamento, transferência incompatível e troca de modo e retorno. Criar uma região padrão e inserir transformador Δ–Y e linha π sem selecionar “Monofásica”, também em EMT com ABC desequilibrado; conferir as marcas Δ e Y, P, Q e G; alternar unifilar → multifilar → unifilar, salvar e reabrir, comparando conectividade por fase, tensões e correntes. Com a região ativa, o botão de criar outra Região SEP deve ficar bloqueado por aninhamento, e em fluxo de potência a chave sem variante compatível também; conferir no desktop e no celular |
 | D | Fasorial estacionário positivo e fluxo de potência, reutilizando Ponto de operação | Caso de duas barras com referência independente, balanço P/Q, limites de reativo e ilhamento; conferir anotações de barras/ramos, sinais, unidades, terminais, perdas, contraste, visibilidade e invalidação de resultados |
-| E | ABC, 012, faltas e distribuição radial | Conferir transformação inversa, potência e correntes de falta entre ABC e 012; testar fases ausentes, neutro multiaterrado, ZIP e GD por fase, reguladores, proteção e bancos chaveados; comparar Backward/Forward Sweep com Newton-Raphson nos casos comuns e rejeitar malha ou modelos incompatíveis |
+| E | ABC, 012, faltas e distribuição radial | Conferir transformação inversa, S total = 3 × Σ(Vₖ · conj(Iₖ)), com carga monofásica fase-neutro e retorno definido, e correntes de falta entre ABC e 012, e as conexões do neutro após alternar a visualização; testar fases ausentes, neutro multiaterrado, ZIP e GD por fase, reguladores, proteção e bancos chaveados; comparar Backward/Forward Sweep com Newton-Raphson nos casos comuns e rejeitar malha ou modelos incompatíveis |
 | F | Inicialização por fluxo e dinâmica RMS | Verificar equilíbrio sem perturbação e resposta a degrau com refinamento de passo |
 | G | Medição e reconstrução entre domínios | Comparar módulo, fase, atraso e convenções de corrente em sinais conhecidos |
 | H | Co-simulação bidirecional | Conferir estabilidade e balanço energético com diferentes razões de passo e impedâncias de interface |
