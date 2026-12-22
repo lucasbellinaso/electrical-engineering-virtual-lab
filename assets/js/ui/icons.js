@@ -81,6 +81,14 @@ export const ICON_PATHS = {
   'chevron-right': 'm9 6 6 6-6 6',
   'chevron-up': 'm6 15 6-6 6 6',
   'chevron-down': 'm6 9 6 6 6-6',
+  // EEVL Lecture editor.
+  'file-new': 'M6 3h9l4 4v14H6ZM15 3v4h4M12.5 10.5v6M9.5 13.5h6',
+  sigma: 'M18 7V4H6l7 8-7 8h12v-3',
+  shapes: 'M3 3h10v10H3ZM21 15.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0Z',
+  palette: 'M12 3a9 9 0 1 0 0 18c1.8 0 2.1-1.3 1.4-2.4-.8-1.4.1-2.9 1.7-2.9H18a3 3 0 0 0 3-3C21 7.2 17 3 12 3ZM7.5 12h.01M9.5 7.8h.01M14 7.3h.01M17.2 10.7h.01',
+  grid: 'M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z',
+  'panel-left': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16',
+  'panel-right': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM15 4v16',
   search: 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5',
 };
 

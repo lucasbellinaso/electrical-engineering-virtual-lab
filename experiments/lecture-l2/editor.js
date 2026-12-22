@@ -14,6 +14,9 @@ import { createThemePanel } from './theme-panel.js';
 import { createTextPanel } from './text-panel.js';
 import { createShapePanel } from './shape-panel.js';
 import { createCropDialog } from './crop-dialog.js';
+import { createInlineEdit } from './inline-edit.js';
+import { createToolbar } from './toolbar.js';
+import { createPresentation } from './presentation.js';
 import { prepareOfflineMath } from './offline-math.js';
 import { messages } from './messages.js';
 
@@ -54,6 +57,15 @@ const canvas = createLectureCanvas({
     cellPath = cell;
     canvas.select(id, cell);
     inspector();
+    if (!inlineEdit.open) revealProperties();
+  },
+  onEdit(id, cell) {
+    const object = currentSlide().objects.find(item => item.id === id);
+    if (!object) return;
+    if (inlineEdit.object(object, cell)) return;
+    // Several texts, or an image: continue in the properties.
+    revealProperties();
+    get('object-properties').querySelector('textarea, input')?.focus();
   },
   onLayout(id, layout, focus, direction) {
     edit(draft => {
@@ -65,6 +77,28 @@ const canvas = createLectureCanvas({
     if (focus) canvas.focus(id, focus);
   },
 });
+
+const inlineEdit = createInlineEdit({
+  sheet: get('sheet'), label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(),
+  find: (draft, id) => id === undefined ? changeSlide(draft) : changeObject(draft, id),
+  onClose(id, refocus) {
+    inspector();
+    if (refocus && id) canvas.focus(id);
+  },
+});
+get('current-title').addEventListener('dblclick', () => inlineEdit.title(currentSlide().title));
+const toolbar = createToolbar({ onLayout: () => canvas.fit() });
+const presentation = createPresentation({
+  label,
+  onClose(index) {
+    slideId = lesson.slides[index]?.id ?? slideId;
+    clearSelection();
+    render();
+    get('present').focus();
+  },
+});
+// On a narrow screen the properties open when there is something to change.
+const revealProperties = () => { if (toolbar.compact) toolbar.showPanel('inspector', true); };
 
 function say(key, error) {
   const status = get('status');
@@ -311,6 +345,7 @@ function render({ preserveFields = false } = {}) {
   if (!currentSlide().objects.some(object => object.id === objectId)) clearSelection();
   renderSlides();
   canvas.render(currentSlide(), objectId, cellPath, themes.resolve(currentSlide()));
+  inlineEdit.place();
   themes.render();
   status();
   if (!preserveFields) inspector();
@@ -398,6 +433,18 @@ async function save() {
   }
 }
 
+async function present() {
+  if (busy) return;
+  document.activeElement?.blur();
+  const { model } = editor;
+  const index = model.slides.findIndex(slide => slide.id === slideId);
+  const version = loadVersion;
+  try {
+    const equations = await math.all(model);
+    if (version === loadVersion) presentation.open(model, equations, index);
+  } catch (error) { say('error-present', error); }
+}
+
 function addObject(prefix, content, slide = slideId, layout = null) {
   if (!lesson.slides.some(item => item.id === slide)) return;
   const id = nextLectureId(lesson, prefix);
@@ -408,6 +455,7 @@ function addObject(prefix, content, slide = slideId, layout = null) {
     canvas.select(id, null);
     inspector();
     // A new shape is usually placed first: the arrow keys move it.
+    revealProperties();
     if (layout) { canvas.focus(id); return; }
     const field = get('object-properties').querySelector('textarea, input');
     field?.focus();
@@ -459,6 +507,7 @@ get('new-lesson').addEventListener('click', () => {
   loadVersion++;
   install(themes.start(blank()), 'aula.html');
   themes.show(false);
+  revealProperties();
   get('lesson-title').select();
 });
 get('open-lesson').addEventListener('click', async () => {
@@ -488,6 +537,8 @@ get('organize').addEventListener('click', () => {
 });
 get('close-grid').addEventListener('click', () => get('slide-grid').close());
 get('save-lesson').addEventListener('click', save);
+get('present').addEventListener('click', () => void present());
+get('theme').addEventListener('click', () => { if (get('theme').getAttribute('aria-pressed') === 'true') toolbar.showPanel('inspector', true); });
 get('undo').addEventListener('click', () => { editor.undo(); render(); });
 get('redo').addEventListener('click', () => { editor.redo(); render(); });
 get('add-slide').addEventListener('click', () => {
@@ -497,6 +548,7 @@ get('add-slide').addEventListener('click', () => {
   edit(draft => draft.slides.push({ id, title: `${label('slide')} ${draft.slides.length + 1}`, objects: [] }));
   themes.show(false);
   get('workspace').scrollTo(0, 0);
+  revealProperties();
   get('slide-title').select();
 });
 get('earlier').addEventListener('click', () => reorder(-1));
@@ -555,6 +607,11 @@ get('image-file').addEventListener('change', async event => {
 bindTitle('lesson-title', 'lesson');
 bindTitle('slide-title', 'slide');
 document.addEventListener('keydown', event => {
+  if (event.key === 'F5' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    void present();
+    return;
+  }
   if ((!event.ctrlKey && !event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();
   if (key === 's') { event.preventDefault(); void save(); return; }
@@ -568,4 +625,7 @@ document.addEventListener('keydown', event => {
   }
 });
 translate();
-void openReference();
+install(themes.start(blank()), 'aula.html');
+get('status').textContent = '';
+// Examples open by address too, as in the other EEVL applications.
+if (new URLSearchParams(location.search).get('example') === 'sistemas-arquivos') void openReference();

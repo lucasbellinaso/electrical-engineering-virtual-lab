@@ -77,6 +77,9 @@ critérios da seção 6.4 com sessões simuladas, em Chrome.
 O [L4](EEVL-LECTURE-L4.md) traz texto formatado, equações, links, formas, setas e imagens SVG. O
 [L4c](EEVL-LECTURE-L4C.md) acrescenta o recorte não destrutivo de imagens.
 
+A [interface do editor](EEVL-LECTURE-UI.md) segue a barra de ícones dos demais aplicativos e permite
+apresentar e editar no próprio slide.
+
 ## 4. Inventário da infraestrutura existente do EEVL
 
 Estado conferido no repositório em 19/12/2026. "Reutilizável" significa que existe e é

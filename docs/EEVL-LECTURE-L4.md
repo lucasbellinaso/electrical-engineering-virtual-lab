@@ -72,7 +72,7 @@ Com `EDITOR_FILE=/caminho/editor.html`, os roteiros de navegador verificam o edi
 - As setas não acompanham as formas quando elas são movidas. Não há rotação, agrupamento nem desenho à mão livre.
 - Um SVG importado mantém as próprias cores e pode ficar pouco visível em um tema escuro.
 - Sem JavaScript, aparecem os rótulos, mas não os desenhos.
-- A edição é feita no inspetor, não diretamente sobre o slide. O editor visual de equações pertence ao L4b.
+- No slide, a edição usa um campo com as mesmas marcas do inspetor, conforme a [interface do editor](EEVL-LECTURE-UI.md). O editor visual de equações pertence ao L4b.
 - O leitor de tela recebe o LaTeX como descrição da equação, sem MathML.
 - Sem JavaScript, as equações aparecem como LaTeX.
 - Macros próprias do EEVL ainda não estão definidas.
