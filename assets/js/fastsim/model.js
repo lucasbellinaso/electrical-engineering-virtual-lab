@@ -21,6 +21,7 @@ import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { expandPowerMeters } from './meter-expand.js';
 import { expandCplAc } from './cpl-ac.js';
 import { capacitanceFromQ, inductanceFromQ, resistanceFromP } from '../editor/shunt-equivalents.js?v=1.1.183';
+import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 import { cplDcCurve, cplDcBank } from './cpl.js';
 import { curveSource } from '../core/photovoltaic.js';
@@ -95,6 +96,7 @@ export function portSpecs(type, params = {}) {
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
     case 'gearbox': return ['p', 'n', ...(params.angle === 'planetary' || params.angle === 'split' ? ['q'] : [])].map((id) => ({ id, dir: 'm' }));   // `angle` = topology
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
+    case 'equivalent_grid': return ['a', 'b', 'c', 'n'].map((id) => ({ id, dir: 'e' }));   // Thévenin equivalent (gridBank)
     case 'capacitor3ph': case 'inductor3ph': case 'resistor3ph': return [...shuntPins(params)].map((id) => ({ id, dir: 'e' }));   // three-phase R/L/C bank (shuntBank)
     case 'transformer3ph': return [...['A', 'B', 'C', 'N', 'a', 'b', 'c', 'n'], ...(String(params.windings) === '3' ? ['t1', 't2', 't3', 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
@@ -222,6 +224,32 @@ export function toNetlist(model, lib) {
 const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine2pc: 2, isine2pc: 2, vsine3pc: 3, isine3pc: 3 };
 /** Lag of each following phase (radians): the `shift` of a two-phase source, 120 degrees otherwise. */
 const phaseStep = (params, phases) => (phases === 2 ? Number(params.shift ?? 90) * Math.PI / 180 : 2 * Math.PI / 3);
+/**
+ * Thévenin equivalent network (docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7): a balanced `vsine3` source (line voltage Vn, f, phase) behind R1 + L1 per phase (grid-equivalent.js:
+ * Z1 = Vn²/Scc, X/R = xr). Zero sequence: Z0 = z0z1·|Z1| (X/R `xr0`, negative = xr) is carried by a neutral impedance Zn = (Z0 − Z1)/3 between the internal neutral and pin `n`
+ * (then Zs = Z1 + Zn and Zm = Zn, exactly the phase matrix of a transposed network). It needs Z0 ≥ Z1 in R and in X; a smaller Z0 would need mutual inductances (not modelled).
+ * Literal numbers only (the values come from a closed formula).
+ */
+export function gridBank(c) {
+  if (c.type !== 'equivalent_grid') return [c];
+  const p = c.params, lit = (k, dflt) => { const raw = p[k] === undefined || p[k] === '' ? dflt : p[k], v = Number(raw); if (!Number.isFinite(v)) throw new Error(`fastsim: ${c.id}: ${k} deve ser um número (valor: ${p[k]})`); return v; };
+  const xr = lit('xr', 8);
+  let g;
+  try { g = gridImpedances({ Vn: lit('Vn', 13800), Scc: lit('Scc', 250e6), xr, fn: lit('f', 60), z0z1: lit('z0z1', 1), xr0: lit('xr0', -1) < 0 ? xr : lit('xr0', -1) }); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); }
+  const eps = 1e-9 * Math.max(g.Z1.R, g.Z1.X, 1e-12), dR = g.Z0.R - g.Z1.R, dX = g.Z0.X - g.Z1.X;
+  if (dR < -eps || dX < -eps) throw new Error(`fastsim: ${c.id}: Z0 menor que Z1 (R ou X) pede indutância mútua entre as fases, que a rede equivalente não modela; use z0z1 ≥ 1 e xr0 compatível`);
+  const Rn = Math.max(0, dR) / 3, Xn = Math.max(0, dX) / 3, w = 2 * Math.PI * lit('f', 60), nn = Rn > 0 || Xn > 0 ? `${c.id}.nn` : (c.ports.n ?? `${c.id}.n`);
+  const out = [{ id: `${c.id}_src`, type: 'vsine3', params: { Vll: lit('Vn', 13800), f: lit('f', 60), phase: lit('phase', 0), startTime: 0, beforeStart: 'initial' }, ports: { a: `${c.id}.ea`, b: `${c.id}.eb`, c: `${c.id}.ec`, n: nn } }];
+  // the neutral inductor gets a 1 GΩ parallel resistor (rpar): at t = 0 it is an open current source and would leave the internal neutral without a DC path
+  const series = (tag, from, to, R, X) => {   // R and/or L in series from `from` to `to` (a zero element is left out)
+    const mid = R > 0 && X > 0 ? `${c.id}.m${tag}` : to;
+    if (R > 0) out.push({ id: `${c.id}_R${tag}`, type: 'resistor', params: { R }, ports: { p: from, n: mid } });
+    if (X > 0) out.push({ id: `${c.id}_L${tag}`, type: 'inductor', params: { L: X / w, i0: 0, ...(tag === 'n' ? { rpar: 1e9 } : {}) }, ports: { p: R > 0 ? mid : from, n: to } });
+  };
+  for (const k of ['a', 'b', 'c']) series(k, `${c.id}.e${k}`, c.ports[k], g.Z1.R, g.Z1.X);
+  if (nn === `${c.id}.nn`) series('n', nn, c.ports.n ?? `${c.id}.n`, Rn, Xn);
+  return out;
+}
 /** Pins of a three-phase R/L/C bank: shunt `a b c` (+ `n` when grounded wye, `connection` = Yg), series `a b c` to `a2 b2 c2`. */
 const shuntPins = (params = {}) => (String(params.role) === 'series' ? ['a', 'b', 'c', 'a2', 'b2', 'c2'] : ['a', 'b', 'c', ...(params.connection === 'Yg' ? ['n'] : [])]);
 const SHUNT_ELEMENT = { capacitor3ph: ['capacitor', 'C'], inductor3ph: ['inductor', 'L'], resistor3ph: ['resistor', 'R'] };
@@ -535,6 +563,7 @@ export function optionalPorts(type, params = {}, specs = null) {
   if (type === 'igbt' || type === 'mosfet' || type === 'diode') return new Set(['j']);
   if (CONTROLLED_AC[type]) return new Set(['amp', 'f', 'ph']);
   if (type === 'transformer3ph') return new Set(['N', 'n', 'tn']);
+  if (type === 'equivalent_grid') return new Set(['n']);   // without Z0 ≠ Z1 the reference pin may stay open (floating wye source)
   if (OPTIONAL_SHAFT[type]) return new Set(OPTIONAL_SHAFT[type]);
   if (type === 'switch_spdt') return new Set(['n', 'q']);
   if (COMMAND_PINS[type]) return new Set(COMMAND_PINS[type]);
@@ -1080,7 +1109,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const viscous = (c) => { const B = num(c, 'B'); if (!(Number.isFinite(B) && B >= 0)) throw new Error(`fastsim: ${c.id}: o atrito B deve ser >= 0`); return B; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
 
-  for (const c0 of [...comps.values()].flatMap(transformerBank).flatMap(shuntBank)) {
+  for (const c0 of [...comps.values()].flatMap(transformerBank).flatMap(shuntBank).flatMap(gridBank)) {
     let c = c0;   // `let`: the semiconductors take their model level (atLevel)
     let t = c.type;
     const id = c.id;

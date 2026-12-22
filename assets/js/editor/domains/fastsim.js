@@ -193,6 +193,15 @@ for (const [type, prefix, val, element, power, other] of [
   ['resistor3ph', 'R', ['R', 'Ω'], {R: num('1', 'Ω')}, {Pn: num('1e6', 'W'), Vn: num('13800', 'V')}, {}],
 ]) def(type, {prefix, cat: 'variant', W: 60, H: 100, ports: bank3Layout({}).ports, layout: bank3Layout, portCarry: (b, a) => neutralCarry(type, b, a), params: bank3Params({element, other}, power), val,
   ...(type === 'capacitor3ph' ? {check: passiveCheck('rser')} : type === 'inductor3ph' ? {check: passiveCheck('rser', 'rpar')} : {})});
+// Three-phase Thévenin equivalent network (Etapa C5, docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, section 7): a source of line voltage `Vn` behind Z1 = Vn²/Scc (X/R = `xr`) per phase;
+// `z0z1` = |Z0|/|Z1| ≥ 1 (and `xr0`, negative = `xr`) puts the zero-sequence difference in a neutral impedance Zn = (Z0 − Z1)/3 between the source neutral and pin `n` (the reference/ground).
+// Conventional pins a b c n; `view` = 'uni': grouped port `S` and the electrical pin `Sn`. Compiled by gridBank (model.js); numbers come from grid-equivalent.js.
+const gridLayout = (p) => (p.view === 'uni'
+  ? {W: 60, H: 80, ports: [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 60, y: 30}}, port('e', 'Sn', 30, 80)]}
+  : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 60, 15 + 25 * k)), port('e', 'n', 30, 80)]});
+def('equivalent_grid', {prefix: 'EQ', cat: 'variant', W: 60, H: 80, ports: gridLayout({}).ports, layout: gridLayout, portCarry: (b, a) => neutralCarry('equivalent_grid', b, a), val: ['Scc', 'VA'],
+  params: {Vn: num('13800', 'V'), Scc: num('250e6', 'VA'), xr: num('8', ''), f: num('60', 'Hz'), phase: num('0', '°'), z0z1: {...num('1', ''), since: true}, xr0: {...num('-1', ''), since: true}, ...VIEW}});
+
 // ---- controlled sources: the shared drawing of EEVL Spice and FastSim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
 // model.js toNetlist connects to `u`). The engine always sees the canonical `vcontrolled` / `icontrolled` with `u`; style and signal are presentation.

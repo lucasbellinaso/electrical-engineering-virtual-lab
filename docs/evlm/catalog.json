@@ -3493,6 +3493,75 @@
    "portsFrom": [],
    "params": {}
   },
+  "equivalent_grid": {
+   "category": null,
+   "palette": false,
+   "prefix": "EQ",
+   "primary": "Scc",
+   "ports": [
+    {
+     "id": "a",
+     "kind": "e"
+    },
+    {
+     "id": "b",
+     "kind": "e"
+    },
+    {
+     "id": "c",
+     "kind": "e"
+    },
+    {
+     "id": "n",
+     "kind": "e",
+     "optional": true
+    }
+   ],
+   "portsFrom": [],
+   "params": {
+    "Vn": {
+     "kind": "number",
+     "default": "13800",
+     "unit": "V"
+    },
+    "Scc": {
+     "kind": "number",
+     "default": "250e6",
+     "unit": "VA"
+    },
+    "xr": {
+     "kind": "number",
+     "default": "8"
+    },
+    "f": {
+     "kind": "number",
+     "default": "60",
+     "unit": "Hz"
+    },
+    "phase": {
+     "kind": "number",
+     "default": "0",
+     "unit": "°"
+    },
+    "z0z1": {
+     "kind": "number",
+     "default": "1"
+    },
+    "xr0": {
+     "kind": "number",
+     "default": "-1"
+    },
+    "view": {
+     "kind": "choice",
+     "default": "conv",
+     "choices": [
+      "conv",
+      "uni"
+     ],
+     "hidden": true
+    }
+   }
+  },
   "expression": {
    "category": "math",
    "palette": true,

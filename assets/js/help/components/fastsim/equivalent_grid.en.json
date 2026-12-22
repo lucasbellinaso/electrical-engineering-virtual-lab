@@ -1,0 +1,87 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "equivalent_grid",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Equivalent grid (Thévenin)",
+  "summary": "Three-phase equivalent network: a sinusoidal source of line voltage Vn behind the short-circuit impedance (level Scc, X/R ratio) in each phase. Pins a, b, c and n (reference/ground), or the grouped port S and pin Sn in the single-line profile.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a (conductor A of the grouped port S).",
+      "example": "a=a"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b.",
+      "example": "b=b"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c.",
+      "example": "c=c"
+    },
+    {
+      "id": "n",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Reference/ground neutral (pin Sn in the single-line profile). The zero-sequence impedance sits between the source neutral and this pin.",
+      "example": "n=n"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "Vn": {
+        "text": "RMS line voltage (V).",
+        "example": "13800"
+      },
+      "Scc": {
+        "text": "Three-phase short-circuit power (VA).",
+        "example": "250e6"
+      },
+      "xr": {
+        "text": "Positive-sequence X/R ratio.",
+        "example": "8"
+      },
+      "f": {
+        "text": "Reference frequency (Hz): the reactance is fixed at this frequency (L = X/ω).",
+        "example": "60"
+      },
+      "phase": {
+        "text": "Source voltage phase (degrees).",
+        "example": "0"
+      },
+      "z0z1": {
+        "text": "|Z0|/|Z1| (≥ 1). With 1, Z0 = Z1 and the neutral goes straight to pin n.",
+        "example": "1"
+      },
+      "xr0": {
+        "text": "Zero-sequence X/R ratio; negative = same as xr.",
+        "example": "-1"
+      }
+    },
+    "notes": [
+      "Z1 = Vn²/Scc per phase. For Z0 > Z1 a neutral impedance Zn = (Z0 − Z1)/3 goes between the source neutral and pin n (transposed network: Zs = (Z0 + 2·Z1)/3, Zm = (Z0 − Z1)/3). Z0 smaller than Z1 would need mutual inductance and is rejected.",
+      "Equations and risks (R6): docs/evlm/PLANO-REPRESENTACAO-UNIFILAR-SEP.md, sections 7 and 11; numbers from editor/grid-equivalent.js."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "vsine3",
+    "transformer3ph",
+    "capacitor3ph"
+  ],
+  "todo": []
+}

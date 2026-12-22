@@ -34,6 +34,8 @@ const shuntProfile = (params = {}) => (String(params.role) === 'series'
   ? [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}, {group: 'Q', set: 'ABC', pins: ['a2', 'b2', 'c2'], neutral: null}]
   : [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: params.connection === 'Yg' ? neutralOf('N', 'n') : null}]);
 for (const t of ['capacitor3ph', 'inductor3ph', 'resistor3ph']) PROFILES[t] = {uni: shuntProfile};
+// rede equivalente (Etapa C5): terminais a, b, c e o neutro/terra de referência n; no perfil `uni`, a porta `S` e o pino elétrico `Sn`.
+PROFILES.equivalent_grid = {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'n')}]};
 
 /** O tipo tem perfil unifilar? */
 export const hasUniProfile = (type) => Boolean(PROFILES[type]?.uni);
