@@ -278,7 +278,7 @@ const PHASOR = Object.freeze(['transient', 'steady-state', 'power-flow', 'rms-dy
 const freezeAll = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze([...v])])));
 const item = (id, group, ref, o = {}) => Object.freeze({id, group, ref, scope: o.scope ?? 'shared', analyses: o.analyses ?? ALL, symbol: o.symbol ?? null,
   ...(o.variants ? {variants: freezeAll(o.variants)} : {}), ...(o.loadModels ? {loadModels: Object.freeze(o.loadModels)} : {})});
-export const SEP_CATALOG = Object.freeze([
+export const SEP_COMPAT = Object.freeze([
   item('sep_region', 'region', SEP_REGION_TYPE, {scope: 'region', analyses: ALL}),
   item('bus', 'buses', null, {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
   item('equivalent_grid', 'buses', null, {scope: 'region', analyses: ['steady-state', 'power-flow', 'short-circuit', 'rms-dynamics']}),
@@ -297,7 +297,20 @@ export const SEP_CATALOG = Object.freeze([
   item('voltmeter', 'measurement', 'voltmeter', {}),
   item('ammeter', 'measurement', 'ammeter', {}),
   item('power_meter', 'measurement', 'power_meter', {}),
+  // futuros exclusivos da região (sem componente ainda): aparecem desabilitados com o motivo
+  item('voltage_regulator', 'transformers', null, {scope: 'region'}),
+  item('recloser', 'switching', null, {scope: 'region'}),
+  item('relay', 'measurement', null, {scope: 'region'}),
 ]);
+/** Alias de leitura do catálogo de compatibilidade (testes e consumidores anteriores à separação entre compatibilidade e biblioteca visual). */
+export const SEP_CATALOG = SEP_COMPAT;
+
+/**
+ * Organização VISUAL da biblioteca SEP: só a Região SEP e os itens exclusivos (`scope: 'region'`). Os itens compartilhados (fontes, transformadores,
+ * máquinas, cargas, chaves e medidores) continuam em `SEP_COMPAT` (compatibilidade, transferência e símbolo contextual) mas aparecem uma única vez,
+ * na categoria original da paleta, e se adaptam à região ativa. Grupos sem itens não existem.
+ */
+export const SEP_LIBRARY_LAYOUT = Object.freeze(SEP_GROUPS.map((group) => Object.freeze({group, ids: Object.freeze(SEP_COMPAT.filter((i) => i.group === group && i.scope === 'region').map((i) => i.id))})).filter((g) => g.ids.length));
 
 /** Tipos FastSim que o item cobre: o `ref` e, se houver seletor de tipo, todas as variantes. */
 export const itemTypes = (it) => it.variants ? Object.keys(it.variants) : it.ref ? [it.ref] : [];
@@ -338,12 +351,13 @@ export function checkTransfer(items, to, catalog = SEP_CATALOG) {
 }
 
 /**
- * Biblioteca SEP para o contexto atual (`region` ativa ou null): grupos com itens `{id, ref, enabled, reason?, variants?}`. Itens exclusivos
+ * Biblioteca SEP para o contexto atual (`region` ativa ou null; ver `SEP_LIBRARY_LAYOUT`: só itens exclusivos): grupos com itens `{id, ref, enabled, reason?, variants?}`. Itens exclusivos
  * de região ficam visíveis e desabilitados fora dela, com o motivo; não há seletor global. `known` (opcional): tipos registrados; um `ref`
  * ausente é tratado como futuro.
  */
 export function sepLibrary(region, {catalog = SEP_CATALOG, known = null} = {}) {
-  return SEP_GROUPS.map((group) => ({group, items: catalog.filter((i) => i.group === group).map((i) => {
+  const shown = new Set(SEP_LIBRARY_LAYOUT.flatMap((g) => g.ids));
+  return SEP_LIBRARY_LAYOUT.map(({group}) => ({group, items: catalog.filter((i) => i.group === group && shown.has(i.id)).map((i) => {
     if (i.ref === null || (known && !known.has(i.ref))) return {id: i.id, ref: null, enabled: false, reason: 'not-implemented'};
     if (i.ref === SEP_REGION_TYPE) return region ? {id: i.id, ref: i.ref, enabled: false, reason: 'no-nesting'} : {id: i.id, ref: i.ref, enabled: true};
     const ok = itemTypes(i).filter((t) => compatibility(t, region, catalog).ok);

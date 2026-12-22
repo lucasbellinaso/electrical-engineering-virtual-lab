@@ -55,18 +55,19 @@ try {
   assert.match(await ev(`document.getElementById('sep-context').textContent`), /região SEP1/);
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), true, 'cpl_dc is transient only');
   assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').disabled`), true, 'no nesting');
-  assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="cpl_ac1"]')?.disabled`), false, 'cpl variant that serves the analysis');
+  assert.equal(await ev(`document.querySelectorAll('.ce-pal[data-type="vsine"]').length`), 1, 'sem duplicatas: a fonte aparece só na categoria original');
+  assert.equal(await ev(`document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])').length`), 0, 'a categoria SEP lista só a região (os demais são futuros, sem tipo)');
   assert.ok((await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').title`)).length > 5, 'reason as title');
   // the member is drawn with the unifilar symbol, the non-member is not
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="source"]').length`), 1);
-  assert.equal(await ev(`!!document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="vsine"] svg [data-unifilar]')`), true, 'miniatura da biblioteca com o símbolo do contexto');
+  assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-unifilar]')`), true, 'miniatura da biblioteca com o símbolo do contexto');
   await shot('sep-6-contexto-regiao');
 
   // 3. clicking on the empty background outside every region restores the conventional context
   await click(600, 460);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), null);
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').disabled`), false);
-  assert.equal(await ev(`!!document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="vsine"] svg [data-unifilar]')`), false, 'miniatura convencional fora da região');
+  assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-unifilar]')`), false, 'miniatura convencional fora da região');
   await shot('sep-7-contexto-convencional');
 
   // 4. hovering does not change the context (only a click does)

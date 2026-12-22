@@ -241,7 +241,7 @@ function addCategory(box, id, title, items) {
   b.addEventListener('click', () => { catState[id] = !catState[id]; saveCats(); applyCats(); });
   h.append(b); sec.append(h, grid);
   let lastGroup = null;
-  if (id === 'sep') grid.append(el('p', {class: 'fs-sep-ctx', id: 'sep-context', role: 'status'}, sepContextText()));
+  if (id === 'sep') grid.append(el('p', {class: 'fs-sep-ctx', id: 'sep-context', role: 'status'}, sepContextText()), el('p', {class: 'fs-sep-ctx fs-sep-note'}, tr('sep.note')));
   for (const {name, label, special, group, groupLabel, disabled, reason} of items) {
     if (group && group !== lastGroup) { lastGroup = group; grid.append(el('h4', {class: 'fs-sub', 'data-group': group}, groupLabel)); }
     const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name ?? '', 'aria-pressed': String(activeType === name)});

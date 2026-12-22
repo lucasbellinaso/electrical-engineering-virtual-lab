@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createRegistry, createDocument} from '../assets/js/editor/document.js';
 import {createCommandStack} from '../assets/js/editor/commands.js';
 import {fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
-import {SEP_REGION_TYPE, sepLibrary, contextualSymbol, SEP_CATALOG} from '../assets/js/editor/regions.js';
+import {SEP_REGION_TYPE, sepLibrary, contextualSymbol, compatibleVariants, SEP_CATALOG} from '../assets/js/editor/regions.js';
 import {createRegionTools} from '../assets/js/editor/view/region-interaction.js';
 import {REGION_MESSAGES, regionMessage} from '../assets/js/editor/region-messages.js';
 import {regionFromComponent} from '../assets/js/editor/region-component.js';
@@ -46,14 +46,14 @@ test('applyDrop writes the member lists in one go and undo restores them', () =>
   assert.deepEqual(JSON.parse(doc.getComponent('SEP1').params.members), []);
   assert.equal(regionFromComponent(doc.getComponent('SEP1')).region.members.length, 0);
 });
-test('library by context: no global selector, region items with reasons, the cpl variants follow the analysis', () => {
+test('library by context: no global selector, region items with reasons; the cpl variants follow the analysis through the compatibility', () => {
   const known = new Set(reg.typeNames({includeHidden: true}));
   const flat = (lib) => Object.fromEntries(lib.flatMap((g) => g.items).map((i) => [i.id, i]));
   const conv = flat(sepLibrary(null, {known})), inReg = flat(sepLibrary({id: 'SEP1', analysis: 'power-flow'}, {known}));
   assert.equal(conv.sep_region.enabled, true);
   assert.deepEqual([inReg.sep_region.enabled, inReg.sep_region.reason], [false, 'no-nesting']);
-  assert.deepEqual(inReg.cpl.variants, ['cpl_ac1', 'cpl_ac3']);
-  assert.deepEqual(flat(sepLibrary({id: 'SEP1', analysis: 'transient'}, {known})).cpl.variants, ['cpl_dc', 'cpl_ac1', 'cpl_ac3']);
+  assert.deepEqual(compatibleVariants('cpl_dc', {id: 'SEP1', analysis: 'power-flow'}), ['cpl_ac1', 'cpl_ac3']);
+  assert.deepEqual(compatibleVariants('cpl_dc', {id: 'SEP1', analysis: 'transient'}), ['cpl_dc', 'cpl_ac1', 'cpl_ac3']);
   assert.equal(conv.bus.reason, 'not-implemented');
   for (const it of Object.values(inReg)) if (it.ref) assert.ok(known.has(it.ref), it.ref);
 });
