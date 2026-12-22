@@ -94,3 +94,16 @@ test('mudar a escolha refaz o modelo; mover uma linha não', () => {
   assert.notEqual(classifyChange(ir(a), ir(a.replace('netlist\nG', 'netlist\n% nota\nG'))).kind, 'structural');
   assert.equal(evlmView(a).model.submodels.bank.netlist?.components?.length ?? evlmView(a).model.submodels.bank.diagram.components.filter((c) => c.type === 'resistor').length > 0, true);
 });
+test('um aviso que só a montagem de uma instância tem aparece uma vez, com o nome dela, nas duas ordens', () => {
+  const sub = (tb) => `model med\nports\nu = input()\ny = output()\nend\nparameters\ntaxa = param('igual', choices=['igual', 'outra', 'terceira'])\nend\nvariants taxa\n${[['igual', '2e-3'], ['outra', tb], ['terceira', tb]].map(([k, t]) => `case '${k}'\nnetlist\nB_${k} = sampler(u=u, y=ub, Ts=${t})\nend`).join('\n')}\nend\nnetlist\nA = sampler(u=u, y=ua, Ts=2e-3)\nS = script(fn=f, inputs=[ua, ub], outputs=[y], Ts=inherit)\nend\n\`\`\`evls functions\nfunction y = f(a, b, t)\ny = a + b;\nend\n\`\`\`\nend\n`;
+  const rates = (lines, tb = '3e-3') => validateEvlm(`evlm 1\nmodel t\nnetlist\nV = constant(y=u, value=1)\n${lines.join('\n')}\nend\n${sub(tb)}end\n`, { lang: 'pt-BR' }).problems.filter((p) => /^W20[56]$/.test(p.code));
+  const a = 'P = med(u=u, y=y1)', b = "Q = med(u=u, y=y2, taxa='outra')", c = "R = med(u=u, y=y3, taxa='outra')", d = "S = med(u=u, y=y4, taxa='terceira')";
+  assert.deepEqual(rates([a]), []);
+  for (const list of [[a, b, c], [b, c, a]]) {
+    const w = rates(list);
+    assert.deepEqual(w.map((x) => [x.code, x.params.instance]), [['W206', 'Q']]); assert.match(w[0].message, /^Q \(med\): .*0\.002 s, 0\.003 s/);
+  }
+  assert.equal(rates([b, d]).length, 1, 'o mesmo aviso da mesma linha em duas montagens');
+  assert.deepEqual(rates([a, b], '4e-3').map((x) => x.code), ['W205']);
+  assert.deepEqual(rates([a, b], '2e-3'), []);
+});

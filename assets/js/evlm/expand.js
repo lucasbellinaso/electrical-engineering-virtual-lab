@@ -435,7 +435,7 @@ const buildParams = (ir, node) => new Set([...Object.keys(ir.parameters).filter(
  * or null when every instance uses the defaults. Instances with the same values share the version, and the submodels inside a version are
  * elaborated with its values too. Only the values that change the netlist make a version: the others stay parameters of the run.
  */
-function elaborateInstances({ root, models, lib, expand, tooMany, failed }) {
+function elaborateInstances({ root, models, lib, expand, tooMany, failed, warned }) {
   const versions = {}, use = {}, byValues = new Map(), count = new Map();
   const queue = [[root.name, root], ...Object.entries(models)];
   for (let i = 0; i < queue.length; i++) {
@@ -456,9 +456,10 @@ function elaborateInstances({ root, models, lib, expand, tooMany, failed }) {
         if (n > MAX_VERSIONS) { tooMany(c); continue; }
         count.set(c.type, n);
         id = `${c.type}#${n}`;
-        const model = expand(lib[c.type], values);
+        const own = [], model = expand(lib[c.type], values, own);
         byValues.set(key, id); versions[id] = { of: c.type, values, model };
         for (const r of model.requirements) if (r.ok === false) failed(c, r);
+        for (const w of own) warned(c, w);
         queue.push([id, model]);
       }
       (use[owner] ??= {})[c.name] = id;
@@ -486,7 +487,10 @@ export function expandEvlm(text, { lang = 'pt-BR', engine = null, values = {}, t
   for (const [name, s] of Object.entries(lib)) models[name] = new ModelExpander(s, { lib, engine, top: false, lang, issues }).expand();
   for (const [name, s] of Object.entries(lib)) if (s.sourceName) models[name].sourceName = s.sourceName;   // o nome no texto, quando se repete
   const report = (kind, c, params) => { const i = { code: codeOf(kind), kind, severity: 'error', line: c.line ?? 1, col: 1, params, message: validateMessage(kind, params, lang) }; issues.push(i); errors.push(i); };
-  const instances = elaborateInstances({ root, models, lib, expand: (node, own) => new ModelExpander(node, { lib, engine, values: own, top: false, lang, issues: [] }).expand(),
+  const seen = new Set(issues.map((w) => `${w.line} ${w.message}`));
+  const instances = elaborateInstances({ root, models, lib, expand: (node, values, own) => new ModelExpander(node, { lib, engine, values, top: false, lang, issues: own }).expand(),
+    // a warning only this version has (periods that do not match in the chosen `case`): said once, with the instance that brings it
+    warned: (c, w) => { const key = `${w.line} ${w.message}`; if (seen.has(key)) return; seen.add(key); issues.push({ ...w, params: { ...w.params, instance: c.name }, message: `${c.name} (${lib[c.type].sourceName ?? c.type}): ${w.message}` }); },
     tooMany: (c) => { if (!errors.some((e) => e.kind === 'tooManyVersions')) report('tooManyVersions', c, { type: c.type, max: MAX_VERSIONS }); },
     failed: (c, r) => report('requirementFailed', c, { message: `${c.name}: ${r.message ?? r.expr}` }) });
   if (errors.length && !tolerant) return { ok: false, ir: null, errors, issues };
