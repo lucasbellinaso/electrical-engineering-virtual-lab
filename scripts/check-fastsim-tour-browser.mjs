@@ -18,7 +18,7 @@ try {
     await wait(() => ev(`document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error`), 'fastsim ready');
     assert.equal(await ev(`document.documentElement.dataset.error||''`), '', 'app boots');
     await ev(`localStorage.setItem('eevl-language','pt-BR');true`);
-    if (clear) await ev(`localStorage.removeItem('eevl-fastsim-tour-v1');true`);
+    if (clear && !hash) await ev(`localStorage.removeItem('eevl-fastsim-tour-v1');true`);   // with a hash the tour may have saved already: cleared above
   };
   const rect = (sel) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}})()`);
   const state = () => ev(`(()=>{const q=s=>document.querySelector(s);const pop=q('.gt-pop');if(!pop)return null;const p=pop.getBoundingClientRect(),h=q('.gt-halo');
