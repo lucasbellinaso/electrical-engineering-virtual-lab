@@ -193,12 +193,12 @@ test('referências: formato, obrigatoriedade e BibTeX do mesmo registro', () => 
 });
 function referencesOf(c) { return [...(c.references || []), ...Object.values(c.variations || {}).flatMap((v) => v.references || [])]; }
 
-test('help.html: CSP igual à do editor, nada inline, caminhos relativos, módulo local', async () => {
+test('help.html: CSP do editor sem as origens dos links de biblioteca, nada inline, caminhos relativos, módulo local', async () => {
   const html = await readFile(new URL('help.html', fast), 'utf8');
   const editor = await readFile(new URL('index.html', fast), 'utf8');
   const csp = (h) => h.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1];
   assert.ok(csp(html));
-  assert.equal(csp(html), csp(editor), 'a CSP da ajuda é a do editor (o painel do celular é um iframe do mesmo site)');
+  assert.equal(csp(html), csp(editor).replace(/connect-src [^;]+/, "connect-src 'self'"), 'a CSP da ajuda é a do editor (o painel do celular é um iframe do mesmo site), e a ajuda não busca nada fora do site');
   assert.ok(!csp(html).includes('unsafe-eval') && !csp(html).includes('unsafe-inline'));
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) { assert.match(m[1], /\bsrc="help\.js"/); assert.equal(m[2].trim(), ''); }
   assert.ok(!/<style\b/i.test(html) && !/\sstyle\s*=/i.test(html) && !/\son[a-z]+\s*=/i.test(html));
