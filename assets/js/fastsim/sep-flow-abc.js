@@ -14,8 +14,8 @@ import { shuntBank, transformerBank } from './model.js';
 import { cascadePi } from './sep-flow-network.js';
 
 const SQRT3 = Math.sqrt(3), TAU = 2 * Math.PI, ONE = c.make(1), ABC = ['a', 'b', 'c'], ABC2 = ['a2', 'b2', 'c2'];
-/** Impedância série de um elemento ideal, relativa a V²/S com S o porte da rede (`networkStrength`), e admitância magnetizante mínima (pu) de um transformador sem ramo de magnetização. */
-const MIN_Z = 1e-6, MIN_YM = 1e-9;
+/** Impedância que faz o papel de uma nula e menor impedância distinguida, relativas às da rede (`networkScales`), e admitância magnetizante mínima (relativa ao porte da rede) de um transformador sem ramo de magnetização. */
+const MIN_Z = 1e-6, MIN_REAL = 1e-9, MIN_YM = 1e-9;
 const phaseOf = (k) => c.fromPolar(1, -TAU * k / 3), scaleAll = (M, s) => M.map((r) => r.map((x) => c.scale(x, s)));
 const complexMatrix = (R, X) => R.map((r, i) => r.map((v, j) => c.make(v, X[i][j])));
 /** Leva uma admitância entre "ramos" (tensão = Σ A·V dos nós) para os nós: Aᵀ·Y·A (A real). */
@@ -42,24 +42,27 @@ export function transformerAdmittance({ legs, turns, z, ym, size }) {
 }
 
 /**
- * Porte da rede (VA): a maior potência V²/|z| dos seus elementos reais, ou a maior carga. Só serve de escala para a impedância que substitui um elemento ideal; não usa a potência-base,
- * que é uma escolha de unidade e não pode mudar o resultado. Os bancos série só contam se não houver outra referência, porque um valor muito pequeno costuma representar um condutor ideal.
+ * Escalas (VA) das aproximações numéricas, tiradas só dos elementos reais: a potência-base é uma escolha de unidade e não pode mudar o resultado.
+ * `size`: a maior potência V²/|z| dos elementos, ou a maior carga; os bancos série e as faltas (`small`) podem ter impedâncias muito menores que as do resto e ficam à parte.
+ * `ideal`: V²/ideal é a impedância que faz o papel de uma nula, 10⁶ vezes menor que a menor impedância real, ou o que o arredondamento permite entre a menor impedância e o porte da rede.
+ * `limit`: V²/limit é a menor impedância não nula que a precisão numérica distingue; uma menor é elevada a ela, sem virar ideal.
  */
-function networkStrength(records, Sbase) {
-  const of = (weak) => records.filter((r) => r.weak === weak && r.S > 0 && Number.isFinite(r.S)).reduce((m, r) => Math.max(m, r.S), 0);
-  return of(false) || of(true) || Sbase;
+function networkScales(records) {
+  const of = (small) => records.filter((r) => r.small === small && r.S > 0 && Number.isFinite(r.S)).reduce((m, r) => Math.max(m, r.S), 0);
+  const main = of(false), size = main || of(true) || 1e6, limit = main ? main / MIN_REAL : Infinity, top = Math.max(size, Math.min(of(true), limit));
+  return { size, limit, ideal: Math.max(size / MIN_Z, Math.min(top / MIN_Z, Math.sqrt(size * top / Number.EPSILON))) };
 }
 /** Circuito por fase da rede de `regionFlowNetwork`: a entrada de `solveNodalFlow` e, por elemento, os nós de cada terminal. As faltas desenhadas só entram com `faults`.
  * `zero(V)`: módulo da impedância (Ω) usada no lugar de um elemento ideal; `ideal`: barras presas a uma fonte de tensão ideal, direto ou por elementos ideais. */
 export function phaseCircuit(net, region, options = {}) {
   const records = [];
-  buildCircuit(net, region, options, Infinity, records);
-  return buildCircuit(net, region, options, networkStrength(records, region.Sbase));
+  buildCircuit(net, region, options, null, records);
+  return buildCircuit(net, region, options, networkScales(records));
 }
-function buildCircuit(net, region, { faults = false }, strength, records = []) {
-  const zero = (V) => MIN_Z * V * V / strength, record = (V, z, weak = false) => records.push({ S: V * V / z, weak }), joined = [], held = [];
-  /** A impedância, ou a que faz o papel de uma nula; na passagem de medida (`strength` infinito) qualquer valor serve. */
-  const series = (z, V) => (c.abs(z) > zero(V) ? z : c.make(0, zero(V) || 1)), isZero = (z, V) => !(c.abs(z) > zero(V));
+function buildCircuit(net, region, { faults = false }, scales, records = []) {
+  const zero = (V) => (scales ? V * V / scales.ideal : 1), record = (V, z, small = false) => records.push({ S: V * V / z, small }), joined = [], held = [];
+  /** Só uma impedância exatamente nula é ideal; o valor que a substitui é uma aproximação numérica. Na passagem de medida (sem `scales`) qualquer valor serve. */
+  const isZero = (z) => !(c.abs(z) > 0), series = (z, V) => { if (isZero(z)) return c.make(0, zero(V)); const least = scales ? V * V / scales.limit : 0, m = c.abs(z); return m < least ? c.scale(z, least / m) : z; };
   const W = TAU * region.fNom, byId = new Map(net.members.map((x) => [x.id, x])), S = region.Sbase, nodes = new Map(), elements = [], loads = [], fixed = new Map(), terminals = new Map();
   const live = net.buses.filter((b) => b.live), bus = new Map(live.map((b) => [b.id, b]));
   for (const b of live) for (const n of b.nets) nodes.set(n, b.Vnom / SQRT3);
@@ -74,7 +77,7 @@ function buildCircuit(net, region, { faults = false }, strength, records = []) {
       const f = phases[0], n = node(x.type === 'vsine3p' ? 'an' : 'n'), emf = e.role === 'emf', angle = num('phase', 0) * Math.PI / 180;
       const E = x.type === 'vsine3p' ? num('Vpk', 311) / Math.SQRT2 : x.type === 'vsine3' ? num('Vll', 380) / SQRT3 : num('Vn', 13800) * (emf ? 1 : num('Vset', 1)) / SQRT3, e3 = ABC.map((_, k) => c.scale(c.mul(phaseOf(k), c.fromPolar(1, angle)), E));
       terminals.set(x.id, [f]);
-      if (emf) records.push({ S: num('Scc', 250e6), weak: false }); else held.push(e.terminals[0].bus);
+      if (emf) records.push({ S: num('Scc', 250e6), small: false }); else held.push(e.terminals[0].bus);
       if (!emf && n === null) { f.forEach((id, k) => fixed.set(id, e3[k])); continue; }
       let z = series(c.make(), V), m = c.make();
       if (emf) { const x0 = num('xr0', -1), xr = num('xr', 8), g = gridImpedances({ Vn: num('Vn', 13800), Scc: num('Scc', 250e6), xr, fn: region.fNom, z0z1: num('z0z1', 1), xr0: x0 < 0 ? xr : x0 }); z = c.make(g.self.R, g.self.X); m = c.make(g.mutual.R, g.mutual.X); }
@@ -95,7 +98,7 @@ function buildCircuit(net, region, { faults = false }, strength, records = []) {
         let z = q.type === 'resistor' ? c.make(Number(q.params.R)) : q.type === 'capacitor' ? c.make(pos('rser'), -1 / (W * Number(q.params.C))) : c.make(0, W * Number(q.params.L));
         if (q.type === 'inductor') { if (pos('rpar')) z = c.div(c.scale(z, pos('rpar')), c.add(z, c.make(pos('rpar')))); z = c.add(z, c.make(pos('rser'))); }
         if (!Number.isFinite(z.re) || !Number.isFinite(z.im)) throw Object.assign(new RangeError('Invalid element'), { diag: { component: x.id, param: { resistor: 'R', capacitor: 'C', inductor: 'L' }[q.type], value: String(q.params.R ?? q.params.L ?? q.params.C) } });
-        record(V, c.abs(z), e.kind === 'series'); if (e.kind === 'series' && isZero(z, V)) joined.push(e.terminals.map((t) => t.bus));
+        record(V, c.abs(z), e.kind === 'series'); if (e.kind === 'series' && isZero(z)) joined.push(e.terminals.map((t) => t.bus));
         const y = c.div(ONE, series(z, V));
         elements.push({ id: e.single ? x.id : q.id, of: x.id, single: e.single, nodes: ends2, Y: [[y, c.scale(y, -1)], [c.scale(y, -1), y]], links: [[0, 1]] });
       });
@@ -107,13 +110,13 @@ function buildCircuit(net, region, { faults = false }, strength, records = []) {
       const where = new Map(), slot = (id) => { if (id === null) return add(null); if (!where.has(id)) where.set(id, add(id)); return where.get(id); }, legs = transformerBank({ ...x, ports });
       const winding = nw === 3 ? [['w1a', 'w1b'], ['w2a', 'w2b'], ['w3a', 'w3b']] : [['p1', 'p2'], ['s1', 's2']];
       const pairs = legs.map((l) => winding.map(([q, r]) => [slot(unnamed(l.ports[q])), slot(unnamed(l.ports[r]))])), turns = winding.map((_, k) => Number(legs[0].params[`n${k + 1}`] ?? 1));
-      const z = winding.map((_, k) => { const v = ideal ? c.make() : c.make(num(`r${k + 1}`, 0), W * num(`ll${k + 1}`, 0)); return v; }), none = z.map((v, k) => isZero(v, ends[k].Vnom));
-      { const real = z.map((v, k) => ends[k].Vnom ** 2 / c.abs(v)).filter(Number.isFinite); if (real.length) records.push({ S: Math.min(...real), weak: false }); }
+      const z = winding.map((_, k) => { const v = ideal ? c.make() : c.make(num(`r${k + 1}`, 0), W * num(`ll${k + 1}`, 0)); return v; }), none = z.map(isZero);
+      { const real = z.map((v, k) => ends[k].Vnom ** 2 / c.abs(v)).filter(Number.isFinite); if (real.length) records.push({ S: Math.min(...real), small: false }); }
       if (none.filter(Boolean).length > 1) joined.push(e.terminals.filter((_, k) => none[k]).map((t) => t.bus));
       const lm = ideal ? 0 : num('lm', 0.1), lm0 = ideal ? 0 : num('lm0', 0), gp = !ideal && num('rpar', 1e8) > 0 ? 1 / num('rpar', 1e8) : 0;
       const self = lm0 > 0 ? (lm0 + 2 * lm) / 3 : lm, mutual = lm0 > 0 ? (lm0 - lm) / 3 : 0;
       let ym = lm > 0 ? cinv([0, 1, 2].map((i) => [0, 1, 2].map((j) => c.make(0, W * (i === j ? self : mutual))))) : czeros(3, 3);
-      ym = ym.map((r, i) => r.map((v, j) => (i === j ? c.add(v, c.make(gp || (lm > 0 ? 0 : MIN_YM * (Number.isFinite(strength) ? strength : 1) / V ** 2))) : v)));
+      ym = ym.map((r, i) => r.map((v, j) => (i === j ? c.add(v, c.make(gp || (lm > 0 ? 0 : MIN_YM * (scales?.size ?? 1) / V ** 2))) : v)));
       elements.push({ id: x.id, nodes: list, Y: transformerAdmittance({ legs: pairs, turns, z: z.map((v, k) => series(v, ends[k].Vnom)), ym, size: list.length }), links: pairs.flat() });
       terminals.set(x.id, phases);
     } else if (e.kind === 'load') {
@@ -127,12 +130,13 @@ function buildCircuit(net, region, { faults = false }, strength, records = []) {
         parts = [0, 1, 2].map((k) => { const to = delta ? (k + 1) % 3 : 3, t = list2.map((_, j) => c.make((j === k ? 1 : 0) - (j === to ? 1 : 0))), [P, Q] = powers.length === 3 ? powers[k] : [total[0] / 3, total[1] / 3];
           return { t, u: t, m: 1, P, Q, vn: V0 * (delta ? SQRT3 : 1), zip: law, limit: 3, ratio: delta ? SQRT3 : 1 }; });
       }
-      records.push({ S: Math.hypot(...total), weak: false });
+      records.push({ S: Math.hypot(...total), small: false });
       loads.push({ id: x.id, nodes: list2, parts });
       terminals.set(x.id, [f]);
     } else if (e.kind === 'fault') {   // cada fase em falta vai por `path` ao nó de falta, e este, nos tipos com terra, por `ground` ao pino n (faultBank, model.js)
       const { phases: involved, grounded, path, ground } = e.fault, earth = grounded ? node('n') : null, direct = grounded && !(c.abs(ground) > 0), f = direct ? earth : `${x.id}.f`;
       if (!direct) nodes.set(f, V / SQRT3);
+      record(V, c.abs(path), true); if (grounded && !direct) record(V, c.abs(ground), true);
       const branch = (tag, a, b, z) => { const y = c.div(ONE, z), m = c.scale(y, -1); elements.push({ id: `${x.id}#${tag}`, of: x.id, nodes: [a, b], Y: [[y, m], [m, y]], links: [[0, 1]] }); };
       for (const k of involved) branch(k, phases[0]['abc'.indexOf(k)], f, path);
       if (grounded && !direct) branch('g', f, earth, ground);
