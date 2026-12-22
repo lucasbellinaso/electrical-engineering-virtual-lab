@@ -14,6 +14,8 @@ const runs = Number(opt('runs', 20)), cpu = Number(opt('cpu', 1)), libraries = N
 const root = new URL('../', import.meta.url);
 const PAGES = [{app: 'fast-sim', url: '/experiments/fast-sim/index.html'}, {app: 'circuit-editor', url: '/experiments/circuit-editor/index.html'}];
 const quantile = (v, q) => { const s = [...v].sort((a, b) => a - b), i = (s.length - 1) * q, a = Math.floor(i); return s[a] + (s[Math.min(a + 1, s.length - 1)] - s[a]) * (i - a); };
+/** A missing measure stops the run and says where: a renamed selector or function must not become null or 0 in the report. */
+const measured = (value, what, app, run) => { if (!Number.isFinite(value) || value <= 0) throw new Error(`${app}, load ${run + 1}: ${what} was not measured (${value}); has the page changed?`); return value; };
 const stats = (v) => ({median: Math.round(quantile(v, 0.5) * 10) / 10, p95: Math.round(quantile(v, 0.95) * 10) / 10});
 
 const page = await launchPage();
@@ -41,7 +43,7 @@ try {
     const files = await ev(`performance.getEntriesByType('resource').map(e=>new URL(e.name)).filter(u=>u.origin===location.origin).map(u=>u.pathname)`);
     let raw = 0, gzip = 0, js = 0;
     for (const f of new Set([url, ...files])) { const b = await readFile(fileURLToPath(new URL(`.${decodeURIComponent(f)}`, root))).catch(() => null); if (!b) continue; raw += b.length; gzip += gzipSync(b).length; if (/\.m?js$/.test(f)) js += b.length; }
-    for (let i = 0; i < runs; i++) { await load(url); const l = await ev('window.__load'); palette.push(l.palette); ready.push(l.ready); }
+    for (let i = 0; i < runs; i++) { await load(url); const l = await ev('window.__load'); palette.push(measured(l.palette, 'the first palette button', app, i)); ready.push(measured(l.ready, 'data-ready', app, i)); }
     // the profiler slows the page, so its loads are apart from the timed ones; the time is what passes between the samples under the function
     await cdp('Profiler.enable'); await cdp('Profiler.setSamplingInterval', {interval: 200});
     for (let i = 0; i < Math.min(runs, 10); i++) {
@@ -50,7 +52,8 @@ try {
       for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
       const under = (name) => { const memo = new Map(), has = (id) => { if (id === undefined) return false; if (memo.has(id)) return memo.get(id); const r = byId.get(id).callFrame.functionName === name || has(parent.get(id)); memo.set(id, r); return r; };
         return profile.samples.reduce((t, id, k) => t + (has(id) ? profile.timeDeltas[k] : 0), 0) / 1000; };
-      build.push(under('buildPalette')); registry.push(under(app === 'fast-sim' ? 'createFastSimRegistry' : 'createRegistry'));
+      build.push(measured(under('buildPalette'), 'buildPalette', app, i));
+      const reg = app === 'fast-sim' ? 'createFastSimRegistry' : 'createRegistry'; registry.push(measured(under(reg), reg, app, i));
     }
     await cdp('Profiler.disable');
     result.pages[app] = {files: new Set([url, ...files]).size, bytes: raw, gzipBytes: gzip, jsBytes: js, paletteMs: stats(palette), readyMs: stats(ready), buildPaletteMs: stats(build), registryMs: stats(registry)};
