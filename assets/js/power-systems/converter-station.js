@@ -22,6 +22,13 @@ function check({technology, Vac, Smax, loss}) {
   if (![a, b, c].every((x) => finite(x) && x >= 0)) return {ok: false, code: 'station-loss-invalid'};
   return {ok: true};
 }
+/** Rendimento: potência que sai ÷ potência que entra, só quando há transferência entre os lados (sinais opostos); se os dois lados alimentam as perdas, ou não há potência de entrada, é `null`. */
+function efficiencyOf(Pac, Pdc) {
+  if (Pac > 0 && Pdc <= 0) return -Pdc / Pac + 0;
+  if (Pac < 0 && Pdc > 0) return -Pac / Pdc;
+  return null;
+}
+
 /** Perdas (W) e corrente de linha (A) para P_ca e Q_ca dados. */
 function losses({Pac, Qac, Vac, loss}) {
   const S = Math.hypot(Pac, Qac), I = S / (SQRT3 * Vac);
@@ -39,7 +46,7 @@ export function stationFromAc({technology, Pac, Qac = 0, Vac, Smax, loss, Vdc} =
   if (!finite(Pac) || !finite(Qac)) return {ok: false, code: 'station-power-invalid'};
   if (Vdc !== undefined && !positive(Vdc)) return {ok: false, code: 'station-dc-voltage-invalid'};
   const {S, I, Ploss} = losses({Pac, Qac, Vac, loss}), Pdc = Ploss - Pac;
-  const out = {ok: true, Pac, Qac, S, Iac: I, Ploss, Pdc, limit: S > Smax * (1 + 1e-12), efficiency: Math.abs(Pac) > 0 ? (Pac > 0 ? (Pac - Ploss) / Pac : Pac / (Pac - Ploss)) : null};
+  const out = {ok: true, Pac, Qac, S, Iac: I, Ploss, Pdc, limit: S > Smax * (1 + 1e-12), efficiency: efficiencyOf(Pac, Pdc)};
   if (Vdc !== undefined) out.Idc = Pdc / Vdc;
   return out;
 }

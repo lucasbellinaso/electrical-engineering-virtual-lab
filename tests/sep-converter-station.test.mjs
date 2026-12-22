@@ -61,3 +61,16 @@ test('sem perdas, o balanço é P_ca = −P_cc exato e a eficiência é 1', () =
   assert.deepEqual([r.Ploss, r.Pdc, r.efficiency], [0, -7e8, 1]);
   near(stationFromDc({...ST, loss: {a: 0, b: 0, c: 0}, Pdc: -7e8, Qac: 1e8}).Pac, 7e8, 1e-9);
 });
+
+test('rendimento só existe com transferência entre lados de sinais opostos; os dois lados alimentando as perdas dão null (nos dois sentidos da API)', () => {
+  const a = stationFromAc({...ST, Pac: 1e6, Qac: 0});
+  assert.ok(a.Pdc > 0 && a.Pac > 0);   // os dois lados alimentam as perdas
+  assert.equal(a.efficiency, null);
+  const b = stationFromDc({...ST, Pdc: a.Pdc, Qac: 0});
+  assert.equal(b.ok, true); near(b.Pac, 1e6, 1e-6); assert.equal(b.efficiency, null);
+  // potência útil nula: Pac = Ploss(0) + ... → Pdc = 0 (toda a entrada CA vira perda): rendimento 0, não negativo
+  const z = stationFromDc({...ST, Pdc: 0, Qac: 0});
+  assert.equal(z.ok, true);
+  assert.ok(Math.abs(z.Pdc) < 1e-3 && z.Pac > 0);
+  assert.ok(z.efficiency === null || (z.efficiency >= 0 && z.efficiency < 1e-9), `ef=${z.efficiency}`);
+});
