@@ -96,6 +96,36 @@ test('chave de um polo no neutro e o quarto polo: aterram ou isolam a estrela', 
   const four = (v) => [src, Y('nn'), SW('S4', 's', 'y', {poles: '4'}, 'switch', {p4: 'nn', n4: 'ny'}), K(v), C('RG', 'resistor', {p: 'ny', n: '0'}, {R: 1e-3}), ...Rs('R', 'y', [60, 150, 90])], f = await flow(four('1')); assert.ok(f.ok, JSON.stringify(f.diagnostics)); at(solid).forEach((v, k) => near(at(f)[k], v, 1)); assert.equal(el(f, 'S4').closed.length, 4);
 });
 
+test('quatro polos com só o neutro fechado: uma e duas fontes, em cada representação, método e análise', async () => {
+  const src = C('EQ', 'equivalent_grid', {...abc('g'), n: '0'}, GRID), T1 = C('TY', 'transformer3ph', {...upper('g'), ...abc('s'), n: 'nn'}, TR), r1 = Rs('R', 's', [60, 150, 90]), S4 = (n4) => SW('S4', 's', 'y', {poles: '4', poleControl: 'vector', Ron: 1e-3}, 'switch', {p4: 'nn', n4}), only = K('[0 0 0 1]');
+  const at = (r, pin = 'TY.a') => bus(r, pin).phases.map((p) => p.V), same = (a, b, tol = 1e-2) => a.forEach((v, k) => near(v, b[k], tol)), left = [src, T1, ...r1];
+  const wye = C('RY', 'resistor3ph', {...abc('y'), n: 'ny'}, {R: 80, connection: 'Yg'}), isolated = await flow(left), solid = await flow([src, {...T1, ports: {...T1.ports, n: '0'}}, ...r1]);
+  assert.ok(Math.abs(at(isolated)[0] - at(solid)[0]) > 100);
+  // uma fonte: o outro lado sem tensão. Sem caminho à terra o neutro não conduz; ligado direto à terra, aterra; por outro elemento, é recusado
+  for (const solver of [undefined, {method: 'sweep'}]) for (const representation of ['abc', '012']) {
+    const dead = await study([...left, S4('ny'), only, wye], {representation, solver}); assert.ok(dead.ok, JSON.stringify(dead.diagnostics)); balance(dead); same(at(dead), at(isolated)); assert.equal(bus(dead, 'RY.a').live, false); assert.deepEqual(codes(dead).filter((k) => k !== 'flow-voltage-range'), ['flow-no-reference']);
+    const earth = await study([...left, S4('0'), only, {...wye, ports: {...wye.ports, n: '0'}}], {representation, solver}); assert.ok(earth.ok, JSON.stringify(earth.diagnostics)); balance(earth); same(at(earth), at(solid), 1);
+    assert.deepEqual(el(earth, 'S4').closed, [false, false, false, true]); el(earth, 'S4').terminals.forEach((t) => near(t.P, 0, 1e-9));
+    const through = await study([...left, S4('ny'), only, wye, C('RG', 'resistor', {p: 'ny', n: '0'}, {R: 5})], {representation, solver}); assert.ok(!through.ok && codes(through).includes('flow-switch-neutral'), JSON.stringify(through.diagnostics));
+  }
+  // duas fontes: o contato une os neutros
+  const right = [C('E2', 'equivalent_grid', {...abc('h'), n: '0'}, {...GRID, phase: 20}), C('T2', 'transformer3ph', {...upper('h'), ...abc('y'), n: 'ny'}, TR), ...Rs('Q', 'y', [90, 40, 70]), C('RG', 'resistor', {p: 'ny', n: '0'}, {R: 5})];
+  const both = [...left, ...right, S4('ny'), only], ref = await flow(both);
+  assert.ok(ref.ok, JSON.stringify(ref.diagnostics)); balance(ref); assert.ok(Math.abs(at(ref)[0] - at(isolated)[0]) > 10);
+  for (const o of [{representation: '012'}, {solver: {method: 'sweep'}}]) { const r = await study(both, o); assert.ok(r.ok, JSON.stringify(r.diagnostics)); same(at(r), at(ref)); same(at(r, 'T2.a'), at(ref, 'T2.a')); }
+  await compare(both.map((c) => (c.id === 'E2' ? {...c, params: {...c.params, phase: 0}} : c)), [['s', 'TY.a'], ['y', 'T2.a']]);   // o ângulo de cada ilha é relativo à fonte dela
+  const sc = await study([...both, C('F', 'fault', {...abc('s'), n: '0'}, {faultType: 'ag', Rf: 1e-3, Rg: 0, t_on: 0.05})], {analysis: 'short-circuit'}); assert.ok(sc.ok, JSON.stringify(sc.diagnostics)); assert.ok(sc.faults[0].phases[0].I > 100);
+  const deadShort = await study([...left, S4('ny'), only, wye], {analysis: 'short-circuit'}); assert.ok(deadShort.ok, JSON.stringify(deadShort.diagnostics)); const lone = await study(left, {analysis: 'short-circuit'}), single = (r) => r.levels.find((l) => l.bus === bus(r, 'TY.a').id).single; near(single(deadShort), single(lone), 1e-3);
+  // sequência positiva: as três fases abertas
+  for (const parts of [[grid('E1', 's'), S4('ny'), only, wye], [grid('E1', 's'), grid('E2', 'y'), S4('ny'), only]]) for (const solver of [undefined, {method: 'sweep'}]) { const r = await study(parts, {representation: 'positive', solver}); assert.ok(r.ok, JSON.stringify(r.diagnostics)); el(r, 'S4').terminals.forEach((t) => assert.deepEqual([t.P, t.Q, t.I], [0, 0, 0])); }
+});
+
+test('chave de um polo desligada do circuito, com comando que não é constante: não impede o fluxo', async () => {
+  const lone = C('SX', 'switch', {p: 'z1', n: 'z2', g: 'w'}, {}), step = C('ST', 'step', {y: 'w'}, {});
+  for (const o of [{}, {representation: '012'}, {representation: 'positive'}, {analysis: 'short-circuit'}]) { const r = await study([grid('EQ', 's'), line('L', 's', 'x'), lone, step], o); assert.ok(r.ok, JSON.stringify(r.diagnostics)); assert.equal(el(r, 'SX'), undefined); }
+  const touching = await flow([...BASE.slice(0, 1), line('L', 's', 'x'), {...lone, ports: {...lone.ports, p: 'xa'}}, step]); assert.deepEqual(codes(touching), ['flow-switch-command']);
+});
+
 test('curto-circuito: a chave aberta tira a contribuição de uma fonte; a fechada entra com Ron', async () => {
   const parts = (v) => [grid('E1', 's'), grid('E2', 'y'), SW('S1', 's', 'y', {Ron: 1e-3}), K(v), C('F', 'fault', {...abc('s'), n: '0'}, {faultType: 'abc', Rf: 1e-3, t_on: 0.05})], run = (v) => study(parts(v), {analysis: 'short-circuit'});
   const a = await run('0'), b = await run('1'); assert.ok(a.ok && b.ok, JSON.stringify([a.diagnostics, b.diagnostics])); const I = (r) => r.levels.find((l) => l.bus === bus(r, 'E1.a').id).three;

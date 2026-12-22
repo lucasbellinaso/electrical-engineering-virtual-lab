@@ -68,10 +68,10 @@ function buildCircuit(net, region, { faults = false }, scales, records = []) {
   for (const b of live) for (const n of b.nets) nodes.set(n, b.Vnom / SQRT3);
   for (const e of net.elements) {
     if (!e.live || e.open || (e.kind === 'fault' && !faults)) continue;
-    const x = byId.get(e.id), p = x.params, ends = e.terminals.map((t) => bus.get(t.bus)), V = ends[0].Vnom, num = (k, dflt) => (p[k] === undefined || p[k] === '' ? dflt : Number(p[k]));
+    const x = byId.get(e.id), p = x.params, ends = e.terminals.map((t) => bus.get(t.bus)), V = ends.find(Boolean).Vnom, num = (k, dflt) => (p[k] === undefined || p[k] === '' ? dflt : Number(p[k]));
     /** Nó de um pino; um neutro sem ligação é um nó isolado do próprio componente. */
     const node = (pin, name = `${x.id}.${pin}`, Vn = V) => { const n = net.node(x, pin), id = n === undefined ? name : n; if (id !== null && !nodes.has(id)) nodes.set(id, Vn / SQRT3); return id; };
-    const phases = ends.map((b) => b.nets);
+    const phases = ends.map((b) => b?.nets ?? null);   // null: lado sem tensão de uma chave com só o neutro fechado
     const list = [], add = (id) => { list.push(id); return list.length - 1; };
     if (e.kind === 'source') {
       const f = phases[0], n = node(x.type === 'vsine3p' ? 'an' : 'n'), emf = e.role === 'emf', angle = num('phase', 0) * Math.PI / 180;
@@ -91,7 +91,7 @@ function buildCircuit(net, region, { faults = false }, scales, records = []) {
       if (m.C) elements.at(-1).links.push([0, 1, 2, 6]);
       terminals.set(x.id, phases);
     } else if (e.kind === 'switch') {   // um contato fechado é Ron; um aberto não liga nada (Roff da simulação temporal é a fuga de um contato real, desprezada aqui)
-      const ron = num('Ron', 1e-3), y = c.make(1 / ron), m = c.make(-1 / ron), ends2 = e.single ? [[node('p'), node('n')]] : [...phases[0].map((a, k) => [a, phases[1][k]]), ...(e.closed.length > 3 ? [[node('p4'), node('n4', undefined, ends[1].Vnom)]] : [])];
+      const ron = num('Ron', 1e-3), y = c.make(1 / ron), m = c.make(-1 / ron), ends2 = e.single ? [[node('p'), node('n')]] : [...ABC.map((_, k) => [phases[0]?.[k], phases[1]?.[k]]), ...(e.closed.length > 3 ? [[node('p4'), node('n4', undefined, ends[1]?.Vnom)]] : [])];
       if (!(ron > 0)) throw Object.assign(new RangeError('Invalid element'), { diag: { component: x.id, param: 'Ron', value: p.Ron } });
       record(V, ron, true);
       e.closed.forEach((shut, k) => { if (shut) elements.push({ id: e.single ? x.id : `${x.id}#${k + 1}`, of: x.id, single: e.single, nodes: ends2[k], Y: [[y, m], [m, y]], links: [[0, 1]] }); });
@@ -180,7 +180,7 @@ export function phaseSolution({ input, terminals }, r) {
       let total = c.make();
       for (const e of list) { const i = r.currents.get(e.id); e.nodes.forEach((n, k) => { if (n !== null) at.set(n, c.add(at.get(n) ?? c.make(), i[k])); }); total = c.add(total, power(e.nodes.map(volt), i)); }
       if (list[0].single) return { single: r.currents.get(id)[0], power: total };
-      return { currents: trios.map((t) => t.map((n) => at.get(n) ?? c.make())), power: total };
+      return { currents: trios.map((t) => (t ?? ABC).map((n) => at.get(n) ?? c.make())), power: total };
     } };
 }
 export const toSequence = (v) => transformPhasor(v, 'abc', '012');
