@@ -25,10 +25,10 @@ try {
 
   await ev(`${T}.stack.addComponent({id:'SEP1',type:'sep_region',position:{x:40,y:40},params:{width:760,height:440,mode:'emt',representation:'single',analysis:'transient'}});${T}.view.setViewBox({x:0,y:0,w:1000,h:520});true`);
   await sleep(150);
-  for (const t of ITEMS) assert.equal(await ev(`${button(t)}.disabled`), true, `${t}: sem região ativa fica desabilitado`);
+  for (const t of ITEMS) assert.equal(await ev(`${button(t)}.getAttribute('aria-disabled')==='true'`), true, `${t}: sem região ativa fica desabilitado`);
   await click(500, 450);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1');
-  for (const t of ITEMS) assert.equal(await ev(`${button(t)}.disabled`), false, `${t}: habilitado na região EMT`);
+  for (const t of ITEMS) assert.equal(await ev(`${button(t)}.getAttribute('aria-disabled')==='true'`), false, `${t}: habilitado na região EMT`);
 
   const at = {equivalent_grid: [120, 200], busbar: [280, 200], line: [440, 200], fault: [700, 200]}, id = {};
   for (const t of ITEMS) {
