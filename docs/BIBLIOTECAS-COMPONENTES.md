@@ -11,6 +11,8 @@ mesmo arquivo; se o autor preferir, vira o Item 7 dele sem mudar o conteúdo.
 aprovação; *Questão aberta* = depende do autor, com recomendação padrão para não travar; **a verificar** = depende de leitura do código
 na implementação. Números de tamanho vêm de leitura da `main` (`9ab791a`); nenhuma medição de desempenho foi feita ainda.
 
+Continuação em estudo (símbolos próprios, seletores e catálogo oficial): [COMPONENTES-PERSONALIZADOS.md](COMPONENTES-PERSONALIZADOS.md), plano ainda não aprovado.
+
 Contratos vigentes (não duplicados aqui): [FAST-SIM.md](FAST-SIM.md) (formato do modelo, submodelos, modelos de componente),
 [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md) (identidade compartilhada entre Spice e FastSim), [VISUAL-EDITOR.md](VISUAL-EDITOR.md) («Subcircuito SPICE»,
 «Buscar na pasta»), [SPICE-DIALECTS.md](SPICE-DIALECTS.md), [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md), [COMPONENT-HELP.md](COMPONENT-HELP.md),
