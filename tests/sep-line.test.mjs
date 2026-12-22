@@ -11,7 +11,7 @@ import {createNetwork} from '../assets/js/fastsim/network.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {componentPorts} from '../assets/js/editor/document.js';
 import {compileMap, neutralCarry} from '../assets/js/editor/port-profile.js';
-import {lineMatrices, phaseToSequence, sequenceToPhase} from '../assets/js/editor/line-parameters.js';
+import {lineMatrices, phaseToSequence, sequenceToPhase, symmetricEigenvalues} from '../assets/js/editor/line-parameters.js';
 import {gridImpedances} from '../assets/js/editor/grid-equivalent.js';
 import {solveThreePhaseNetwork} from '../assets/js/power-systems/three-phase.js';
 import * as cx from '../assets/js/core/complex.js';
@@ -81,6 +81,27 @@ test('compilação: N células, C/2N nas pontas e C/N no meio, somas iguais às 
   }
   for (const [o, re] of [[{sections: 0}, /sections/], [{sections: 1.5}, /sections/], [{sections: 21}, /sections/], [{tau: -1}, /tau/], [{len: -1}, /T: len/]]) assert.throws(() => lineElements({id: 'T', params: {...SEQ, ...o}, ports}), re);
   assert.equal(lineElements({id: 'T', params: {...SEQ, tau: 0}, ports}).some((e) => e.rpar || e.rser), false);
+});
+
+const PERM = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]], permute = (M, p) => p.map((i) => p.map((j) => M[i][j]));
+test('passividade (revisão da PR 641): R indefinida com pivô quase nulo é recusada em qualquer ordem das fases; R singular válida é aceita', () => {
+  const go = (Rm, o = {}) => lineMatrices({input: 'matrix', model: 'series', len: 1, Lm: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], Rm, ...o}), refused = (f, msg) => assert.throws(f, (e) => e.code === 'line-not-passive', msg);
+  for (const eps of [1e-7, 1e-10, 1e-13, 0, -1e-13, -1e-10]) for (const k of [1, 1e-6, 1e6]) {
+    const M = [[1, 1, 0], [1, 1 - eps, 1], [0, 1, 1]].map((r) => r.map((x) => x * k));   // i = [1, −1, 1]: iᵀ·R·i ≈ −1
+    for (const p of PERM) { refused(() => go(permute(M, p)), `Rm ${eps} ${k} ${p}`); refused(() => go([[1, 0, 0], [0, 1, 0], [0, 0, 1]], {Lm: permute(M, p)}), `Lm ${eps}`); }
+  }
+  const outer = (...vs) => [0, 1, 2].map((i) => [0, 1, 2].map((j) => vs.reduce((s, v) => s + v[i] * v[j], 0)));   // soma de v·vᵀ: semidefinida por construção
+  for (const M of [outer([1, 1, 1]), outer([1, -1, 0]), outer([0.1, 0.7, -0.3], [0.2, 0.2, 0.9]), outer([1e-3, 1, 0]), outer([0, 0, 0]), [[0, 0, 0], [0, 0, 0], [0, 0, 1]]]) for (const p of PERM) { go(permute(M, p)); refused(() => go([[1, 0, 0], [0, 1, 0], [0, 0, 1]], {Lm: permute(M, p)}), 'Lm singular'); }
+});
+test('autovalores 3×3: traço, soma dos menores e determinante; casos exatos', () => {
+  const tri = symmetricEigenvalues([[2, -1, 0], [-1, 2, -1], [0, -1, 2]]);
+  [2 - Math.SQRT2, 2, 2 + Math.SQRT2].forEach((x, i) => near(tri[i], x, 1e-14, 'tridiagonal'));
+  assert.deepEqual(symmetricEigenvalues([[3, 0, 0], [0, -1, 0], [0, 0, 2]]), [-1, 2, 3]);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 * 2 - 1;
+  for (let n = 0; n < 500; n++) {
+    const [a, b, c, d, e, f] = Array.from({length: 6}, rnd), [x, y, z] = symmetricEigenvalues([[a, d, e], [d, b, f], [e, f, c]]), ok = (g, w) => assert.ok(Math.abs(g - w) < 1e-13, `${g} vs ${w}`);
+    ok(x + y + z, a + b + c); ok(x * y + x * z + y * z, a * b + a * c + b * c - d * d - e * e - f * f); ok(x * y * z, a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e));
+  }
 });
 
 // ---- EMT × fasores ----

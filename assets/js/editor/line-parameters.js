@@ -29,18 +29,28 @@ const matrix3 = (name, M) => {
   for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) if (Math.abs(M[i][j] - M[j][i]) > 1e-9 * scale) throw new LineError('line-not-symmetric', `${name} deve ser simétrica (${name}(${i + 1},${j + 1}) ≠ ${name}(${j + 1},${i + 1}))`, {name});
   return M.map((r, i) => r.map((x, j) => (x + M[j][i]) / 2));
 };
-/** Pivôs da fatoração LDLᵀ sem pivoteamento, relativos ao maior elemento da diagonal; todos > 0 ⇔ definida positiva (Sylvester). */
-function pivots(M) {
-  const A = M.map((r) => [...r]), scale = Math.max(...A.map((r, i) => Math.abs(r[i])), Number.MIN_VALUE), out = [];
-  for (let k = 0; k < 3; k++) {
-    out.push(A[k][k] / scale);
-    if (Math.abs(A[k][k]) > 1e-12 * scale) for (let i = k + 1; i < 3; i++) for (let j = k + 1; j < 3; j++) A[i][j] -= A[i][k] * A[k][j] / A[k][k];
-    else if (A[k].slice(k + 1).some((x) => Math.abs(x) > 1e-9 * scale)) out.push(-1);   // pivô nulo com acoplamento: indefinida
+/**
+ * Autovalores de uma matriz 3×3 simétrica pelas rotações de Jacobi. Transformações ortogonais: o erro é da ordem de eps·‖M‖, sem divisão por pivô, e o resultado não depende da ordem das fases.
+ * (Uma LDLᵀ sem pivoteamento aceitava matriz indefinida: um pivô de −1e−10 passava na tolerância e a divisão por ele escondia o autovalor negativo.)
+ */
+export function symmetricEigenvalues(M) {
+  const A = M.map((r) => [...r]);
+  for (let sweep = 0; sweep < 50; sweep++) {
+    const off = Math.hypot(A[0][1], A[0][2], A[1][2]), diag = Math.hypot(A[0][0], A[1][1], A[2][2]);
+    if (off <= 1e-16 * diag || off === 0) break;
+    for (const [p, q, r] of [[0, 1, 2], [0, 2, 1], [1, 2, 0]]) {
+      if (A[p][q] === 0) continue;
+      const th = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = (th < 0 ? -1 : 1) / (Math.abs(th) + Math.hypot(1, th)), c = 1 / Math.hypot(1, t), s = t * c, apq = A[p][q], rp = A[r][p], rq = A[r][q];
+      A[p][p] -= t * apq; A[q][q] += t * apq; A[p][q] = A[q][p] = 0;
+      A[r][p] = A[p][r] = c * rp - s * rq; A[r][q] = A[q][r] = s * rp + c * rq;
+    }
   }
-  return out;
+  return [A[0][0], A[1][1], A[2][2]].sort((a, b) => a - b);
 }
-const definite = (name, M) => { if (pivots(M).some((p) => !(p > 1e-9))) throw new LineError('line-not-passive', `${name} deve ser definida positiva (energia armazenada > 0 para qualquer corrente ou tensão)`, {name}); };
-const semidefinite = (name, M) => { if (pivots(M).some((p) => p < -1e-9)) throw new LineError('line-not-passive', `${name} deve ser semidefinida positiva (a linha não pode gerar energia)`, {name}); };
+const PASSIVE_TOL = 1e-9;   // relativa à norma (maior autovalor em módulo): cobre o arredondamento de dados com cerca de 10 algarismos
+const lowest = (M) => { const e = symmetricEigenvalues(M), norm = Math.max(Math.abs(e[0]), Math.abs(e[2])); return norm > 0 ? e[0] / norm : 0; };
+const definite = (name, M) => { if (!(lowest(M) > PASSIVE_TOL)) throw new LineError('line-not-passive', `${name} deve ser definida positiva (energia armazenada > 0 para qualquer corrente ou tensão)`, {name}); };
+const semidefinite = (name, M) => { if (!(lowest(M) >= -PASSIVE_TOL)) throw new LineError('line-not-passive', `${name} deve ser semidefinida positiva (a linha não pode gerar energia)`, {name}); };
 
 /**
  * Matrizes totais da linha. `input` = 'sequence' (R1, L1, C1, R0, L0, C0 por km) ou 'matrix' (Rm, Lm, Cm 3×3 por km, simétricas; Cm é a matriz NODAL, com mútuos ≤ 0).
