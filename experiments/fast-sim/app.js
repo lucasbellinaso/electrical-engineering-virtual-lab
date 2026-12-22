@@ -315,6 +315,10 @@ function refreshSepContext() {
     addCategory(fresh, 'sep', tr('cat.sep'), sepItems()); while (fresh.firstChild) box.insertBefore(fresh.firstChild, fresh); fresh.remove();
     if (catState) catState.sep = was; applyCats();
   }
+  applyPaletteContext(region);
+}
+/** Aplica o contexto da região ativa a TODOS os botões da paleta (compatibilidade, motivo, miniatura, bibliotecas e submodelos locais); também depois de reconstruir a paleta (idioma, biblioteca, submodelos). */
+function applyPaletteContext(region = activeRegionObj()) {
   for (const b of document.querySelectorAll('.ce-pal[data-type]:not([data-sep-item])')) {
     const type = b.dataset.type; if (!type || type === PROBE_ITEM || !registry.hasType(type)) continue;
     // o botão é da FAMÍLIA: habilitado se há ao menos uma variante compatível; a ferramenta é armada com a primeira delas (miniatura e inserção coincidem)
@@ -329,6 +333,7 @@ function refreshSepContext() {
     if (!type || type === PROBE_ITEM || !svg || !registry.hasType(shown) || (contextualSymbol(shown, {id: 'probe'}).context !== 'unifilar' && (b.dataset.thumb ?? type) === shown)) continue;
     try { svg.replaceWith(previewSvg(shown, region)); b.dataset.thumb = shown; } catch (e) { console.warn('preview', shown, e); }
   }
+  syncLibraryButtons(region);
   filterPalette();
 }
 let sepKey = '';
@@ -437,7 +442,7 @@ function buildPalette() {
   for (const e of libraries.entries) if (e.enabled && e.library?.components.some(forFastSim)) addLibraryCategory(box, e);
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
-  filterPalette();
+  applyPaletteContext();
 }
 // ---------- component libraries (docs/EVLIB.md): one palette category per library; placing a component copies it into the model ----------
 const libraries = createLibraryCatalog({store: createLibraryStore()});
@@ -476,10 +481,18 @@ function addLibraryCategory(box, entry) {
   for (const c of entry.library.components.filter(forFastSim)) {
     const label = localText(c.title, lang, c.name), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': `${id}/${c.name}`, 'data-library': entry.id, 'data-component': c.name, 'aria-pressed': 'false'});
     b.append(el('span', {}, label)); b.title = [localText(c.description, lang), tr('lib.placeTip', {name: label})].filter(Boolean).join('\n');
-    b.addEventListener('click', () => placeFromLibrary(entry, c, label));
+    b.dataset.tip = b.title;
+    b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') === 'true') { say(b.dataset.reasonText ?? ''); return; } placeFromLibrary(entry, c, label); });
     grid.append(b);
   }
   for (const b of grid.children) libraryPreviews.observe(b);
+  syncLibraryButtons(activeRegionObj());
+}
+/** D5: com uma região ativa, os componentes de biblioteca (sem declaração SEP) ficam em cinza com o motivo; fora dela, voltam ao normal. */
+function syncLibraryButtons(region) {
+  for (const b of document.querySelectorAll('.ce-pal[data-library]')) {
+    if (region) setPalOff(b, reasonText('no-sep-profile')); else if (b.getAttribute('aria-disabled') === 'true') setPalOn(b, b.dataset.tip ?? '');
+  }
 }
 /** Copies one component (and only what is inside it) into the model's submodels and arms the insertion of an instance. */
 const provenanceOf = ({id, library: lib}, c, r) => ({library: id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256,
@@ -503,6 +516,7 @@ function updateCopy(key, {entry, component: c}) {
 }
 function placeFromLibrary(entry, c, label) {
   if (refuseLocked()) return;
+  if (activeRegionObj()) { say(reasonText('no-sep-profile')); return; }   // D5: componente de biblioteca sem declaração SEP não entra na região; nada é copiado para o modelo
   const r = libraryComponent(c.text);
   if (!r.ok) { say(libraryPanel.problemText(r.problems[0])); return; }
   dropUnplaced();

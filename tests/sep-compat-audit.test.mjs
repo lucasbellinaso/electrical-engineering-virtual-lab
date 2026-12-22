@@ -25,11 +25,12 @@ test('o catálogo só cita tipos registrados', () => {
   const set = new Set(known);
   for (const it of SEP_COMPAT) for (const t of itemTypes(it)) assert.ok(set.has(t) || t === SEP_REGION_TYPE, `${it.id}: ${t}`);
 });
-test('compatibilityInfo informa a procedência; tipo não classificado é aceito mas marcado', () => {
+test('compatibilityInfo informa a procedência; tipo não classificado fica fora da região (D5) e livre fora dela', () => {
   assert.equal(compatibilityInfo('resistor', null).source, 'catalog');
   assert.equal(compatibilityInfo('gain', {analysis: 'power-flow'}).source, 'neutral');
   const x = compatibilityInfo('custom_lib_part', {analysis: 'power-flow'});
-  assert.deepEqual([x.ok, x.source], [true, 'unclassified']);
+  assert.deepEqual([x.ok, x.reason, x.source], [false, 'no-sep-profile', 'unclassified']);   // D5: sem declaração SEP, não entra na região
+  assert.deepEqual(compatibilityInfo('custom_lib_part', null), {ok: true, source: 'unclassified'}, 'fora da região nada muda');
 });
 test('representação: itens com restrição declarada são recusados com motivo; sem declaração nada é presumido', () => {
   const cat = [{id: 'x', group: 'loads', ref: 'x1', scope: 'shared', analyses: ['power-flow'], symbol: null, variants: {x1: ['power-flow'], x3: ['power-flow']}, variantRepresentations: {x3: ['abc']}}];
