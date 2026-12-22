@@ -122,3 +122,26 @@ for(const method of methods){
     assert.ok(r.converged,r.reason);cxNear(r.buses[1].voltage,z(-1));
   });
 }
+test('loads of a bus: positive absorbs, own reference voltage, any bus type, outside the PV limits',()=>{
+  const net=(b)=>({buses:[slack,b],branches:[branch]});
+  const asInjection=solveLoadFlow(net(pq)), asLoads=solveLoadFlow(net({id:'b',type:'pq',p:0,q:0,loads:[{id:'x',p:0.4,q:0},{p:0.075,q:-0.05}]}));
+  near(asLoads.buses[1].voltage.re,asInjection.buses[1].voltage.re);near(asLoads.buses[1].voltage.im,asInjection.buses[1].voltage.im);
+  assert.deepEqual(asLoads.loads.map(l=>[l.id,l.bus]),[['x','b'],['b.load2','b']]);
+  // constant impedance with v0: the admittance p/v0² to ground
+  const zip={p:[1,0,0],q:[1,0,0]}, r=solveLoadFlow(net({id:'b',type:'pq',p:0,q:0,loads:[{id:'x',p:0.5,q:0.2,v0:1.1,zip}]})), y=z(0.5/1.21,-0.2/1.21);
+  const s=solveLoadFlow({buses:[slack,{id:'b',type:'pq',p:0,q:0,shunt:y}],branches:[branch]});
+  near(r.buses[1].voltage.re,s.buses[1].voltage.re);near(r.buses[1].voltage.im,s.buses[1].voltage.im);
+  // the reactive limit is of the source: the load of the bus does not consume it
+  const pv={id:'b',type:'pv',p:0.5,vm:1.0}, l={...branch,z:z(0,0.2)}, f=solveLoadFlow({buses:[slack,pv],branches:[l]}), q=f.buses[1].power.im;
+  const w=solveLoadFlow({buses:[slack,{...pv,p:0.8,qMax:q+0.3+1e-6,loads:[{id:'x',p:0.3,q:0.3}]}],branches:[l]});
+  assert.deepEqual(w.limits,[]);near(w.buses[1].voltage.im,f.buses[1].voltage.im);
+  assert.equal(solveLoadFlow({buses:[slack,{...pv,p:0.8,qMax:q+0.2,loads:[{id:'x',p:0.3,q:0.3}]}],branches:[l]}).limits.length,1);
+  assert.throws(()=>solveLoadFlow(net({...pq,loads:[{id:'x',p:1,q:0},{id:'x',p:1,q:0}]})),/Duplicate load/);
+  assert.throws(()=>solveLoadFlow(net({...pq,loads:[{id:'x',p:1,q:0,v0:0}]})),/reference voltage/);
+});
+test('multipleReferences accepts two ideal sources in one island and still requires one',()=>{
+  const n={buses:[slack,{id:'b',type:'slack',voltage:z(0.95,-0.1)}],branches:[branch]};
+  assert.throws(()=>solveLoadFlow(n),/Exactly one/);
+  const r=solveLoadFlow(n,{multipleReferences:true});assert.ok(r.converged);near(r.buses[0].power.re,0.5);near(r.buses[1].power.re,-0.475);
+  assert.throws(()=>solveLoadFlow({buses:[pq],branches:[]},{multipleReferences:true}),/At least one/);
+});

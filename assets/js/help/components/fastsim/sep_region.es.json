@@ -38,7 +38,7 @@
       "unit_voltage": "Unidad estándar de tensión: V, kV o pu.",
       "unit_impedance": "Unidad estándar de impedancia: ohm o pu.",
       "init": "Inicialización: a partir de las condiciones existentes o por régimen permanente.",
-      "show_flow": "Mostrar los resultados del último flujo de potencia convergente sobre el unifilar. Todavía sin efecto en esta etapa.",
+      "show_flow": "Mostrar sobre el unifilar los resultados del último flujo de potencia convergente (Punto de operación). Un cambio en el circuito, las bases o los parámetros los oculta hasta un nuevo cálculo.",
       "show_flow_buses": "Mostrar los resultados en las barras (módulo y ángulo de la tensión).",
       "show_flow_branches": "Mostrar los resultados en las ramas (potencia compleja en los terminales).",
       "collapsed": "Contraer la región en un bloque con terminales externos. Todavía sin efecto en esta etapa.",

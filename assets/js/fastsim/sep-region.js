@@ -42,9 +42,17 @@ function amount(q,b,kind,shape='complex'){
     return cscale(v.map(r=>r.map(x=>complex(x,kind))),f);
   throw new TypeError('Invalid '+shape+' for '+kind);
 }
-/** Per-phase load of an ABC/012 flow: SI or pu quantities to the canonical pu of its bus. */
-function loadToPu(l,b){
+/** Load of a flow: SI or pu quantities to the canonical pu of its bus; three-phase P, Q in positive sequence, per phase in ABC/012. */
+function loadToPu(l,b,positiveSequence){
   if(!l||typeof l!=='object')throw new TypeError('Invalid load');
+  if(positiveSequence){
+    if(l.conn!==undefined||l.zn!==undefined||Array.isArray(l.p?.value))throw new RangeError('Per-phase loads require the abc or 012 representation: '+l.id);
+    const o={p:amount(l.p,b,'p','scalar'),q:amount(l.q,b,'q','scalar')};
+    if(l.id!==undefined)o.id=l.id;
+    if(l.zip!==undefined)o.zip=l.zip;
+    if(l.V0!==undefined)o.v0=amount(l.V0,b,'voltage','scalar');
+    return o;
+  }
   const out={conn:l.conn,p:amount(l.p,b,'p','reals'),q:amount(l.q,b,'q','reals')};
   if(l.id!==undefined)out.id=l.id;
   if(l.zip!==undefined)out.zip=l.zip;
@@ -96,13 +104,14 @@ export function compileSepRegion(region){
     }else{
       if(spec.injection!==undefined)throw new RangeError('Current injection not supported in flow/RMS: '+b.id);
       out.type=spec.type;
-      if(representation==='positive'&&spec.loads!==undefined)throw new RangeError('Per-phase loads require the abc or 012 representation: '+b.id);
+      if(spec.loads!==undefined&&!Array.isArray(spec.loads))throw new TypeError('Invalid loads: '+b.id);
+      if(mode==='rms'&&spec.loads!==undefined)throw new RangeError('RMS takes one PQ injection per bus, not a list of loads: '+b.id);
+      if(representation==='positive'&&spec.loads!==undefined)out.loads=spec.loads.map(l=>loadToPu(l,base,true));
       if(spec.type==='slack')out.voltage=amount(spec.voltage,base,'voltage',shape);
       if(representation!=='positive'){
         if(!['slack','pq'].includes(spec.type))throw new RangeError('ABC/012 flow supports slack and pq buses only: '+b.id);
         for(const k of ['p','q','zip'])if(spec[k]!==undefined)throw new RangeError('ABC/012 flow takes per-phase loads, not '+k+': '+b.id);
-        if(spec.loads!==undefined&&!Array.isArray(spec.loads))throw new TypeError('Invalid loads: '+b.id);
-        out.loads=(spec.loads??[]).map(l=>loadToPu(l,base));
+        out.loads=(spec.loads??[]).map(l=>loadToPu(l,base,false));
       }else if(spec.type!=='slack'){
         out.p=amount(spec.p,base,'p','scalar');
         if(spec.initial!==undefined)out.initial=amount(spec.initial,base,'voltage');

@@ -70,6 +70,26 @@
       "xr0": {
         "text": "Relación X/R de secuencia cero; negativo = igual a xr.",
         "example": "-1"
+      },
+      "flowBus": {
+        "text": "Papel de esta fuente en el flujo de potencia (Punto de operación de una Región SEP): emf = la misma fuente de Thévenin de la simulación en el tiempo; slack = barra de referencia, con la tensión del terminal fija; pv = potencia activa y módulo de la tensión del terminal fijos. La simulación en el tiempo siempre usa la fuente de Thévenin.",
+        "example": "pv"
+      },
+      "Vset": {
+        "text": "Módulo de la tensión del terminal en los papeles slack y pv, en pu de Vn.",
+        "example": "1.02"
+      },
+      "Pg": {
+        "text": "Potencia activa trifásica entregada a la red en el papel pv (W).",
+        "example": "50e6"
+      },
+      "Qmin": {
+        "text": "Menor potencia reactiva entregada en el papel pv (var). Vacío: sin límite. En el límite, la barra pasa a PQ.",
+        "example": "-20e6"
+      },
+      "Qmax": {
+        "text": "Mayor potencia reactiva entregada en el papel pv (var). Vacío: sin límite. En el límite, la barra pasa a PQ.",
+        "example": "30e6"
       }
     },
     "notes": [

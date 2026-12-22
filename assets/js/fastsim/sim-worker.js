@@ -1,7 +1,7 @@
 // Worker de módulo do simulador rápido (docs/FAST-SIM.md). Recebe {type:'run', model, params} (ou {type:'script', role: 'init'|'post', model, params, result}: só aquele script, resposta {type:'scriptResult', output, figures, workspace}); responde
 // Com `msg.live = {names, chunkMs?}` (modo ao vivo) envia também {type:'chunk', t, signals, times, final} (times: instantes das amostras novas de cada sinal discreto) a cada ~100 ms (só os sinais escolhidos; sem
 // nomes válidos, probes e depois os primeiros sinais escalares gravados) e {type:'live', names} antes. Respostas: {type:'progress', fraction} | {type:'log', text} | {type:'result', t, signals, times, rates, figures, stats, output, workspace} (times/rates: sinais discretos, só as amostras) | {type:'error', message}.
-import { runModel, runScriptRole } from './runner.js';
+import { resolveComponents, runModel, runScriptRole } from './runner.js';
 import { workspaceRows } from './workspace-summary.js';
 import { initKernels } from '../core/wasm-kernels.js';
 
@@ -37,6 +37,15 @@ self.onmessage = async (ev) => {
       const lines = [];
       const r = await runScriptRole(msg.model, msg.role === 'post' ? 'post' : 'init', msg.params ?? {}, { onLog: (text) => lines.push(String(text)), result: msg.result ?? null });
       self.postMessage({ type: 'scriptResult', role: msg.role, output: lines, figures: r.figures, workspace: workspaceRows({ initVars: r.initVars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) });
+    } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }
+    return;
+  }
+  if (msg.type === 'flow') {   // operating point of drawn SEP regions (algebraic power flow, sep-flow.js): {model, params, regions} -> {type:'flowResult', results}, one per region
+    try {
+      await ensureKernels(msg.engine);
+      const { solveRegionFlow } = await import('./sep-flow.js');
+      const comps = await resolveComponents(msg.model, msg.params ?? {}, { onLog: (text) => self.postMessage({ type: 'log', text }) });
+      self.postMessage({ type: 'flowResult', results: msg.regions.map((r) => solveRegionFlow(comps, r)) });
     } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }
     return;
   }

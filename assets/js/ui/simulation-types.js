@@ -54,7 +54,7 @@ export function mountSimulationSummary(play, {root, read, config}) {
   return {refresh, destroy() { root.removeEventListener('input',refresh); root.removeEventListener('change',refresh); while(controls.firstChild) { if(controls.firstChild===element) element.remove(); else controls.before(controls.firstChild); } controls.remove(); }};
 }
 
-/** `unavailable`: optional `{type: () => tooltip}`; those types stay visible but aria-disabled (not selectable) and show the tooltip. */
+/** `unavailable`: optional `{type: () => tooltip}`; while the tooltip is not empty the type stays visible but aria-disabled (not selectable) and shows it (`refresh` after it changes). */
 export function mountSimulationTypes(select, {label = () => '', unavailable = {}} = {}) {
   const group = document.createElement('div'); group.className = 'ce-sim-types'; group.setAttribute('role', 'group');
   const buttons = new Map();
@@ -62,7 +62,7 @@ export function mountSimulationTypes(select, {label = () => '', unavailable = {}
     const option = [...select.options].find((entry) => entry.value === type); if (!option) continue;
     const button = document.createElement('button'); button.type = 'button'; button.className = 'ce-btn ce-icon-btn'; button.dataset.simType = type;
     button.append(strokeIcon('sim-' + type, {className:'ce-icon'}));
-    button.addEventListener('click', () => { if (select.disabled || unavailable[type] || select.value === type) return; select.value = type; select.dispatchEvent(new Event('change', {bubbles:true})); });
+    button.addEventListener('click', () => { if (select.disabled || unavailable[type]?.() || select.value === type) return; select.value = type; select.dispatchEvent(new Event('change', {bubbles:true})); });
     group.append(button); buttons.set(type, {button, option});
   }
   select.hidden = true; select.after(group);
