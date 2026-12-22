@@ -186,7 +186,9 @@ const fence = (f, pad) => {
   return [`${pad}${ticks}${f.lang} ${f.target}`, ...String(f.text).replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n').map((l) => (l.trim() ? pad + l : '')), `${pad}${ticks}`];
 };
 
-export function modelLines(model, { key, isRoot, subs, notes, depth }) {
+export function modelLines(model, { key, isRoot, subs: outer, notes, depth }) {
+  // a submodel's own library (`submodels` inside it) is written inside its block: the same scope, the inner name first
+  const own = isObj(model.submodels) ? model.submodels : {}, subs = isRoot ? outer : { ...outer, ...own };
   const pad = '  '.repeat(depth), I = (n) => '  '.repeat(depth + n), L = [];
   const name = isRoot ? identOf(model.name || 'model') : key;
   L.push(`${pad}model ${name}`);
@@ -296,7 +298,7 @@ export function modelLines(model, { key, isRoot, subs, notes, depth }) {
   }
   for (const w of ['init', 'functions', 'post']) { const t = String(model.scripts?.[w] ?? ''); if (t.trim()) fences.push({ lang: 'evls', target: w, text: t }); }
   for (const f of fences) { L.push(''); L.push(...fence(f, I(1))); }
-  if (isRoot) for (const [k, s] of Object.entries(subs)) { L.push(''); L.push(...modelLines(s, { key: k, isRoot: false, subs, notes, depth: depth + 1 })); }
+  for (const [k, s] of Object.entries(isRoot ? subs : own)) { L.push(''); L.push(...modelLines(s, { key: k, isRoot: false, subs, notes, depth: depth + 1 })); }
   L.push(`${pad}end`);
   return L;
 }

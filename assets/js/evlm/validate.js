@@ -9,7 +9,7 @@
  * @module evlm/validate
  */
 import { parseEvlm } from './parser.js';
-import { elaborateModels, findCycles, isDescriptorCall } from './resolve-models.js';
+import { elaborateModels, findCycles, isDescriptorCall, duplicateModels, uniqueModelNames } from './resolve-models.js';
 import { formatExpr } from './format.js';
 import { component, portsOf, componentTypes, closest } from './catalog.js';
 import { SECTION_CALLS, MODEL_LINES, LIBRARY_CALL, UNIVERSAL_ARGS, SUBMODEL_INSTANCE_ARGS, NETLIST_EXTENSIONS, NETLIST_LANGUAGE_COMPONENTS, VALUE_WORDS, MATH_FUNCTIONS,
@@ -334,7 +334,9 @@ export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {},
   const issues = tree.errors.map((e) => ({ ...e, severity: 'error' }));
   const requirements = [];
   const seen = new Set(issues.map((i) => `${i.code}:${i.line}:${i.col}`));
-  const add = (kind, at, params = {}) => {
+  const written = new Map();   // nome próprio -> nome no texto (uniqueModelNames)
+  const add = (kind, at, given = {}) => {
+    const params = written.size ? Object.fromEntries(Object.entries(given).map(([k, v]) => [k, written.get(v) ?? v])) : given;
     const code = CODE[kind], key = `${code}:${at?.line}:${at?.col}:${kind}${at?.evlmFile ? `:${at.evlmFile}:${at.evlmLine}` : ''}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -344,6 +346,10 @@ export function validateEvlm(text, { lang = 'pt-BR', engine = null, values = {},
     issues.push({ code, kind, severity: code[0] === 'W' ? 'warning' : 'error', line: at?.line ?? 1, col: at?.col ?? 1, params, ...inFile, message: at?.evlmFile ? `${at.evlmFile}:${at.evlmLine}: ${message}` : message });
   };
   if (tree.model && !tree.errors.some((e) => e.code === 'E113')) {
+    // peças de mesmo nome em modelos diferentes: um nome próprio para cada uma, e as mensagens com o nome escrito no texto
+    for (const d of duplicateModels(tree.model)) add('duplicateName', d.node, { name: d.name, line: d.line });
+    uniqueModelNames(tree.model);
+    (function names(m) { if (m.sourceName) written.set(m.name, m.sourceName); m.items.filter((i) => i.type === 'model').forEach(names); })(tree.model);
     // modelos substituíveis: as instâncias de um parâmetro de modelo passam a chamar o modelo escolhido (resolve-models.js)
     elaborateModels(tree, { values, add, engine, files, path, evaluate: (n, env) => { try { return tryEval(n, env); } catch { return undefined; } } });
     findCycles(tree, add);

@@ -18,6 +18,7 @@
  * @module evlm/edit
  */
 import { parseEvlm } from './parser.js';
+import { uniqueModelNames } from './resolve-models.js';
 import { formatExpr } from './format.js';
 import { applyEdits, lineRange, indentAt, lineBreakOf, argumentOf } from './source.js';
 import { evlmView, checkRevision, snapshotValues } from './fastsim-view.js';
@@ -216,12 +217,12 @@ const OPS = {
     if (!IDENT.test(to)) refuse('name', `${to} não é um nome de modelo.`);
     if (from === to) return { edits: [] };
     if (modelNode(tree, to)) refuse('duplicate', `${to} já existe.`);
-    const head = /^model\s+/.exec(text.slice(m.span[0]));
-    const edits = [{ span: [m.span[0] + head[0].length, m.span[0] + head[0].length + from.length], text: to }];
+    const head = /^model\s+/.exec(text.slice(m.span[0])), old = m.sourceName ?? from;   // o nome escrito no texto
+    const edits = [{ span: [m.span[0] + head[0].length, m.span[0] + head[0].length + old.length], text: to }];
     const walk = (n) => {
       if (!n || typeof n !== 'object') return;
       if (Array.isArray(n)) { n.forEach(walk); return; }
-      if (n.type === 'call' && n.callee === from && text.startsWith(from, n.span[0])) edits.push({ span: [n.span[0], n.span[0] + from.length], text: to });
+      if (n.type === 'call' && n.callee === from && text.startsWith(old, n.span[0])) edits.push({ span: [n.span[0], n.span[0] + old.length], text: to });
       for (const [k, v] of Object.entries(n)) if (k !== 'span' && v && typeof v === 'object') walk(v);
     };
     walk(tree.model);
@@ -387,6 +388,7 @@ export function createEvlmDocument(text, { lang = 'pt-BR', values, viewer = evlm
       const fn = OPS[op] ?? refuse('op', `operação desconhecida: ${op}`);
       if (!v.editable) refuse('syntax', 'o texto ficou com erro de sintaxe no meio da operação.');
       const tree = parseEvlm(v.text, { lang });
+      if (tree.model) uniqueModelNames(tree.model);   // os mesmos nomes da vista (view.ir.models)
       const r = fn(v, tree, v.text, args);
       info = { ...info, ...(r.info ?? {}) };
       const next = applyEdits(v.text, r.edits);
