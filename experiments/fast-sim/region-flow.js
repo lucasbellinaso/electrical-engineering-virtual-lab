@@ -1,9 +1,9 @@
-// Fluxo de potência das Regiões SEP na página do FastSim (Etapa D, docs/SEP-FLOW-CANVAS.md): guarda o último resultado de cada região, desenha as anotações sobre o circuito e
+// Fluxo de potência (docs/SEP-FLOW-CANVAS.md) e curto-circuito (docs/SEP-SHORT-CIRCUIT.md) das Regiões SEP na página do FastSim: guarda o último resultado de cada região, desenha as anotações sobre o circuito e
 // preenche o painel "Fluxo de potência". O cálculo é do Worker (fastsim/sep-flow.js) e os textos e posições de editor/region-flow-model.js.
-import {busNames, flowLabelPlan, flowSignature, flowTables} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
+import {busNames, flowLabelPlan, flowSignature, flowTables, isFaultStudy} from '../../assets/js/editor/region-flow-model.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 
-const NS = 'http://www.w3.org/2000/svg';
+const NS = 'http://www.w3.org/2000/svg', LEVELS = ['Scc', 'three', 'single', 'pair', 'pairGround', 'xr'], SC_COLUMNS = new Set(['fault', 'pre', ...LEVELS]);
 const svgText = (cls, x, y, text) => { const t = document.createElementNS(NS, 'text'); t.setAttribute('class', cls); t.setAttribute('x', String(x)); t.setAttribute('y', String(y)); t.textContent = text; return t; };
 const h = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v === null || v === undefined || v === false) continue; if (k === 'text') n.textContent = v; else n.setAttribute(k, v === true ? '' : String(v)); } n.append(...kids.flat().filter(Boolean)); return n; };
 
@@ -36,7 +36,7 @@ export function createRegionFlow(ctx) {
     for (const region of ctx.regions()) {
       const e = results.size ? entry(region) : null;
       if (!e?.result.ok || !region.showFlow.enabled) continue;
-      if (e.stale) { layer.append(svgText('fs-flow-stale', region.rect.x + 8, region.rect.y + 44, `⚠ ${tr('flow.staleShort')}`)); continue; }
+      if (e.stale) { layer.append(svgText('fs-flow-stale', region.rect.x + 8, region.rect.y + 44, `⚠ ${tr(isFaultStudy(region) ? 'sc.staleShort' : 'flow.staleShort')}`)); continue; }
       for (const l of flowLabelPlan(region, e.result, {state: doc.state, registry, report: ctx.reportOf(region), names: names(e.result), taken: (taken ??= occupied())})) {
         const g = document.createElementNS(NS, 'g');
         g.setAttribute('class', `fs-flow-label fs-flow-${l.kind}`); g.setAttribute('data-flow', l.key);
@@ -52,7 +52,8 @@ export function createRegionFlow(ctx) {
   const withNames = (d, map) => { const n = (id) => map.get(id)?.name ?? id; return {...d, ...(d.bus ? {bus: n(d.bus)} : {}), ...(d.buses ? {buses: d.buses.map(n)} : {})}; };
 
   function renderPanel(body, region) {
-    body.replaceChildren(h('h3', {class: 'fs-bases-title', text: tr('flow.title').replace('{id}', region.id)}));
+    const study = isFaultStudy(region);
+    body.replaceChildren(h('h3', {class: 'fs-bases-title', text: tr(study ? 'sc.title' : 'flow.title').replace('{id}', region.id)}));
     const box = (param, on, label, disabled = false) => {
       const i = h('input', {type: 'checkbox', checked: on, disabled, id: `sep-flow-${param}`});
       i.addEventListener('change', () => ctx.setParam(region.id, param, i.checked));
@@ -63,25 +64,32 @@ export function createRegionFlow(ctx) {
     const e = entry(region);
     if (!e) { body.append(h('p', {class: 'ce-hint', role: 'status', text: tr('flow.none')})); return; }
     const r = e.result, state = !r.ok ? 'failed' : e.stale ? 'stale' : 'ok';
-    body.append(h('p', {class: 'fs-flow-state', role: 'status', 'data-state': state, text: tr('flow.' + state).replace('{n}', r.iterations)}));
+    body.append(h('p', {class: 'fs-flow-state', role: 'status', 'data-state': state, text: tr(state !== 'ok' ? 'flow.' + state : study ? 'sc.ok' : r.method === 'sweep' ? 'flow.sweepOk' : 'flow.ok').replace('{n}', r.iterations)}));
     const list = messages(r);
     if (list.length) body.append(h('ul', {class: 'fs-bases-messages'}, list.map((m) => h('li', {'data-severity': m.severity}, h('strong', {text: tr(m.severity === 'error' ? 'bases.error' : 'bases.warning') + ': '}), m.text))));
     if (state !== 'ok') return;
     const t = flowTables(region, r, {report: ctx.reportOf(region), names: names(r)});
-    const head = (c) => tr('flow.col.' + c) + (t.units[c] ? ` (${t.units[c]})` : '');
+    const units = {...t.units}, head = (c) => tr((SC_COLUMNS.has(c) ? 'sc.col.' : 'flow.col.') + c) + (units[c] ? ` (${units[c]})` : '');
     const table = (id, caption, cols, rows) => h('table', {class: 'fs-bases-zones', id}, h('caption', {text: tr(caption)}), h('thead', {}, h('tr', {}, cols.map((c) => h('th', {scope: 'col', text: head(c)})))),
       h('tbody', {}, rows.map((cells) => h('tr', {}, cells.map((v, i) => h(i ? 'td' : 'th', {scope: i ? null : 'row', text: v}))))));
     const pu = region.units.voltage === 'pu', element = (x) => (x.kind === 'source' ? `${x.element} (${tr('flow.source')})` : x.element);
     /** Linhas por fase ou por sequência: o nome ocupa todas as linhas do grupo. */
     const grouped = (id, caption, cols, groups) => h('table', {class: 'fs-bases-zones', id}, h('caption', {text: tr(caption)}), h('thead', {}, h('tr', {}, cols.map((c) => h('th', {scope: 'col', text: head(c)})))),
       groups.map(({name, rows}) => h('tbody', {}, rows.map((cells, i) => h('tr', {}, i ? null : h('th', {scope: 'rowgroup', rowspan: rows.length, text: name}), cells.map((v) => h('td', {text: v})))))));
-    const totals = table('sep-flow-totals', 'flow.totals', ['total', 'P', 'Q'], ['source', 'load', 'loss'].map((k) => [tr('flow.total.' + k), t.totals[k].P, t.totals[k].Q]));
+    const totals = table('sep-flow-totals', 'flow.totals', ['total', 'P', 'Q'], ['source', 'load', 'loss', ...(t.totals.fault ? ['fault'] : [])].map((k) => [tr((k === 'fault' ? 'sc.total.' : 'flow.total.') + k), t.totals[k].P, t.totals[k].Q]));
     if (t.byPhase) {
       const kind = region.representation === '012' ? 'sequence' : 'phase';
-      body.append(grouped('sep-flow-buses', 'flow.busesPhase', pu ? ['bus', kind, 'V', 'angle'] : ['bus', kind, 'V', 'pu', 'angle'], t.buses.map((b) => ({name: b.name, rows: b.rows ? b.rows.map((x) => (pu ? [x.phase, x.V, x.angle] : [x.phase, x.V, x.pu, x.angle])) : [['', ...(pu ? ['—', '—'] : ['—', '—', '—'])]]}))),
+      if (study) {   // as correntes vêm antes das tensões e das potências: são o que se procura nesta análise
+        Object.assign(units, t.faultUnits);
+        if (t.faults.length) body.append(grouped('sep-flow-faults', 'sc.faults', ['fault', kind, 'I', 'angle'], t.faults.map((f) => ({name: `${f.id} (${f.type}) · ${f.bus}`, rows: f.rows.map((x) => [x.phase === 'ground' ? tr('sc.col.ground') : x.phase, x.I, x.angle])}))));
+        body.append(table('sep-flow-levels', 'sc.levels', ['bus', ...LEVELS], t.levels.map((l) => [l.bus, ...LEVELS.map((k) => l[k])])), h('p', {class: 'ce-hint', text: tr('sc.levelsHint')}));
+        units.I = t.units.I;
+      }
+      const columns = [...(study ? ['pre'] : []), 'V', ...(pu ? [] : ['pu']), 'angle'];
+      body.append(grouped('sep-flow-buses', study ? 'sc.busesPhase' : 'flow.busesPhase', ['bus', kind, ...columns], t.buses.map((b) => ({name: b.name, rows: b.rows ? b.rows.map((x) => [x.phase, ...columns.map((k) => x[k])]) : [['', ...columns.map(() => '—')]]}))),
         table('sep-flow-unbalance', 'flow.unbalance', ['bus', 'unbalance'], t.buses.filter((b) => b.rows).map((b) => [b.name, b.unbalance])),
         grouped('sep-flow-terminals', 'flow.terminals', ['element', kind, 'P', 'Q', 'I'], t.terminals.map((x) => ({name: `${element(x)} · ${x.bus}`, rows: x.rows ? x.rows.map((v) => [v.phase, v.P, v.Q, v.I]) : [['', x.P, x.Q, x.I]]}))),
-        h('p', {class: 'ce-hint', text: tr('flow.signs')}), totals);
+        h('p', {class: 'ce-hint', text: tr(study ? 'sc.signs' : 'flow.signs')}), totals);
       return;
     }
     body.append(table('sep-flow-buses', 'flow.buses', pu ? ['bus', 'V', 'angle'] : ['bus', 'V', 'pu', 'angle'], t.buses.map((b) => (pu ? [b.name, b.V, b.angle] : [b.name, b.V, b.pu, b.angle]))),
