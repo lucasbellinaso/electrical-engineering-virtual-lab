@@ -470,12 +470,20 @@ function openModelForLibrary() {
   if (path.length) return {label: path.at(-1), add: () => addToLibrary(path.at(-1))};
   return doc.state.components.some((c) => c.type === 'port') ? {label: model.name || tr('sub.rootModel'), add: () => addToLibrary(null)} : null;
 }
+/** Os trabalhos a citar do modelo aberto e dos submodelos que ele usa, para o botão Citar. */
+function worksToCite() {
+  captureContext();
+  const own = model.references?.length ? [{component: model.name || tr('sub.rootModel'), references: model.references}] : [];
+  return [...own, ...usedSubmodels(model.submodels ?? {}, null, model).map((k) => ({component: localText(model.submodels[k].title, lang, k), references: model.submodels[k].references ?? []}))];
+}
 /** Propriedades de um submodelo: a descrição dele e, se veio de uma biblioteca, de qual. */
 function subInfoPanel(comp) {
   const key = subKeyOf(comp.type), m = key === null ? null : model.submodels?.[key], about = localText(m?.description, lang), o = m?.provenance;
-  if (!about && !o) return null;
+  const works = m?.references ?? [];
+  if (!about && !o && !works.length) return null;
   const box = el('div', {class: 'fs-sub-info'});
   if (about) box.append(el('p', {class: 'eev-field-hint', 'data-about': ''}, about));
+  for (const work of works) box.append(el('p', {class: 'eev-field-hint', 'data-work': ''}, tr('lib.citeWork', {work})));
   if (o) box.append(el('p', {class: 'eev-field-hint', 'data-origin': ''}, [tr('lib.from', {component: o.component ?? key, title: o.title || o.library, version: o.version ?? '?'}), o.authors, o.license].filter(Boolean).join(' · ')));
   return box;
 }
@@ -1936,7 +1944,7 @@ async function boot() {
   document.addEventListener('languagechange', () => fontPicker.setValue(fontKey));
   registerPWA();
   setupOfflineButton({before: settingsSlot, translate: tr});
-  setupCiteButton({parent: document.querySelector('.ce-brand')}).catch(() => {});
+  setupCiteButton({parent: document.querySelector('.ce-brand'), works: worksToCite}).catch(() => {});
   translateStatic();
   baseLabelLayer = createBaseLabelLayer({svg: view.svg});
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});

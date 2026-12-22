@@ -47,7 +47,7 @@ import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 import {createLibraryStore} from '../../assets/js/component-library/store.js';
 import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js';
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
-import {localText} from '../../assets/js/component-library/format.js';
+import {localText, withTexts} from '../../assets/js/component-library/format.js';
 import {readSpiceComponent, placeSpiceComponent, componentFromSubckt, componentFromCircuit, originOf} from '../../assets/js/circuits/component-library.js';
 import {createLibraryPanel} from '../../assets/js/ui/component-library-panel.js?v=1.1.183';
 import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
@@ -213,7 +213,7 @@ function subcircuitNames() {
 function placeFromLibrary(entry, c, label, item) {
   const r = libraryComponent(c.text), lib = entry.library;
   if (!r.ok) { saying(libraryPanel.problemText(r.problems[0]), 'warn'); return; }
-  const origin = {library: entry.id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(Object.values(c.description).some(Boolean) ? {description: c.description} : {}), ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})};
+  const origin = {library: entry.id, title: localText(lib.title, lang, lib.name), version: lib.version, component: c.name, sha256: r.sha256, ...(Object.values(c.description).some(Boolean) ? {description: c.description} : {}), ...(c.references.length ? {references: c.references} : {}), ...(lib.authors.length ? {authors: lib.authors.join('; ')} : {}), ...(lib.license ? {license: lib.license} : {})};
   const params = placeSpiceComponent(r, {blocks: doc.state.components.filter((x) => x.type === SUBCKT).map((x) => x.params), taken: subcircuitNames(), origin});
   pendingLibrary = null; view.setTool('select');
   pendingLibrary = params; activeType = item;
@@ -221,12 +221,15 @@ function placeFromLibrary(entry, c, label, item) {
   markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true});
   saying(tr('lib.placing', {name: label}));
 }
+const worksOfBlock = (p) => { const r = originOf(p)?.references; return Array.isArray(r) ? r.filter((t) => typeof t === 'string') : []; };
+/** The works to cite of the library components of the circuit, for the Cite button. */
+const worksToCite = () => doc.state.components.filter((c) => c.type === SUBCKT).map((c) => ({component: c.params.subckt, references: worksOfBlock(c.params)}));
 /** «Adicionar à biblioteca» for a subcircuit block (its own definition, or the one of its folder file). */
 function blockToLibrary(comp) {
   const p = comp.params, files = libraryFiles() ?? {}, path = Object.keys(files).find((f) => f.split('/').pop().toLowerCase() === String(p.libraryFile ?? '').toLowerCase());
   const source = p.definition || (path ? files[path] : ''), from = originOf(p);
   libraryPanel.openAdd({name: p.subckt, title: libraries.entries.find((e) => e.id === from?.library)?.library?.components.find((c) => c.name === from.component)?.title ?? {},
-    make: (name, title) => componentFromSubckt({name, title, source, subckt: p.subckt, files, pins: p.pins})});
+    make: (name, title) => withTexts(componentFromSubckt({name, title, source, subckt: p.subckt, files, pins: p.pins}), {description: from?.description ?? {}, references: worksOfBlock(p)})});
 }
 /** The whole circuit as a component: its net labels are the pins, on the side of the box where they are in the drawing. */
 function circuitToLibrary() {
@@ -250,6 +253,7 @@ function subcktPanel(comp, api) {
   const box = el('div'); box.append(pins);
   const o = originOf(comp.params), about = localText(o?.description, lang);
   if (about) box.append(el('p', {class: 'eev-field-hint', 'data-about': ''}, about));
+  for (const work of worksOfBlock(comp.params)) box.append(el('p', {class: 'eev-field-hint', 'data-work': ''}, tr('lib.citeWork', {work})));
   if (o) box.append(el('p', {class: 'eev-field-hint', 'data-origin': ''}, [tr('lib.from', {component: o.component, title: o.title || o.library, version: o.version}), o.authors, o.license].filter(Boolean).join(' · ')));
   const b = el('button', {type: 'button', class: 'ce-btn', 'data-act': 'to-library'}, tr('lib.addTo'));
   b.addEventListener('click', () => blockToLibrary(doc.state.components.find((c) => c.id === comp.id) ?? comp));
@@ -804,4 +808,4 @@ async function boot() {
 }
 boot().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });
 // Botão "Citar" na barra (assets/js/cite-button.js).
-setupCiteButton({parent: document.querySelector('.ce-brand')}).catch(() => {});
+setupCiteButton({parent: document.querySelector('.ce-brand'), works: worksToCite}).catch(() => {});

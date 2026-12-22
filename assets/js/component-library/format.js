@@ -6,12 +6,12 @@
  *   printLibrary(library)              -> o texto; parseLibrary(printLibrary(x)) devolve o mesmo conteúdo
  *   newLibrary(name, {id, lang, taken})
  *   putComponent, removeComponent, renameComponent, moveComponent, withDetails -> uma biblioteca nova (a recebida não muda), com a versão ajustada
- *   componentInfo(text)                -> {name, title, description, simulators} de um bloco `model ... end`
+ *   componentInfo(text)                -> {name, title, description, references, simulators} de um bloco `model ... end`
  *   spiceFences(text)                  -> os textos das cercas ```spice do componente
  *   mergeModels(before, text)          -> `text` com o modelo do outro simulador que só `before` tem
  *   normalizedText(text), componentHash(text) -> a forma sem comentários, espaços nem procedência, e o SHA-256 dela
  *
- * Uma biblioteca é `{name, id, version, title, description, authors, license, components: [{name, title, description, simulators, text}]}`; `text` é o
+ * Uma biblioteca é `{name, id, version, title, description, authors, license, components: [{name, title, description, references, simulators, text}]}`; `text` é o
  * bloco `model ... end` como escrito (sem recuo), com os comentários. `simulators` diz para quais simuladores ele tem modelo: 'spice' quando traz
  * uma cerca ```spice; 'fastsim' quando traz qualquer outra coisa além dos dados (ou nada: um modelo vazio é um EVLM por escrever).
  * @module component-library/format
@@ -23,7 +23,7 @@ import { sha256Text } from '../evlm/sha256.js';
 
 export const LIBRARY_VERSION = 1;
 export const LIBRARY_EXTENSION = '.evlib';
-export const LIBRARY_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, components: 200, title: 80, description: 2000 });
+export const LIBRARY_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, components: 200, title: 80, description: 2000, references: 10, reference: 1000 });
 export const COMPONENT_NAME_RE = /^(?!.*__)[A-Za-z][A-Za-z0-9_]{0,47}$/;
 export const LIBRARY_ID_RE = /^(?=.{1,64}$)[a-z0-9]+(\.[a-z0-9_-]+)+$/;
 const VERSION_RE = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
@@ -32,6 +32,8 @@ const LANGS = ['pt-BR', 'en', 'es'];
 const isModel = (i) => i.type === 'model';
 
 /* ----------------------------- textos ----------------------------- */
+/** Os textos de `references = works('...', '...')`: os trabalhos a citar por quem usa o modelo. */
+const worksOf = (call) => (call?.type === 'call' && call.callee === 'works' ? call.args.filter((a) => a.type === 'string' && a.value.trim()).map((a) => a.value) : []);
 const quote = (t) => `'${String(t).replace(/[\r\n]+/g, ' ').replace(/'/g, "''")}'`;
 const textCall = (o) => `text(${LANGS.filter((l) => o?.[l]).map((l) => `${l.replace('-', '_')}=${quote(o[l])}`).join(', ')})`;
 /** O texto no idioma pedido; senão em inglês, em português, no que houver; senão `fallback`. */
@@ -46,7 +48,7 @@ export function identFrom(name, fallback = 'componente') {
 }
 
 const isSpice = (i) => i.type === 'fence' && i.lang === 'spice';
-const isData = (i) => i.type === 'statement' && (i.name === 'title' || i.name === 'description' || i.name === 'provenance');
+const isData = (i) => i.type === 'statement' && (i.name === 'title' || i.name === 'description' || i.name === 'references' || i.name === 'provenance');
 const simulatorsOf = (node) => { const spice = node.items.some(isSpice); return [...(!spice || node.items.some((i) => !isSpice(i) && !isData(i)) ? ['fastsim'] : []), ...(spice ? ['spice'] : [])]; };
 
 /* ----------------------------- leitura ----------------------------- */
@@ -84,7 +86,7 @@ export function parseLibrary(text, { lang = 'pt-BR' } = {}) {
     if (isModel(it)) {
       if (!COMPONENT_NAME_RE.test(it.name) || FORBIDDEN.has(it.name)) fail('componentName', it.line, { name: it.name });
       const words = (f) => { const v = it.items.find((i) => i.type === 'statement' && i.name === f)?.value; return v?.type === 'call' ? textOf(v) : {}; };
-      lib.components.push({ name: it.name, title: words('title'), description: words('description'), simulators: simulatorsOf(it), text: dedent(src.slice(it.span[0], it.span[1])) });
+      lib.components.push({ name: it.name, title: words('title'), description: words('description'), references: worksOf(it.items.find((i) => i.type === 'statement' && i.name === 'references')?.value), simulators: simulatorsOf(it), text: dedent(src.slice(it.span[0], it.span[1])) });
       continue;
     }
     if (it.type !== 'statement') { fail('onlyModels', it.line, { name: it.name ?? it.type }); continue; }
@@ -134,7 +136,7 @@ function componentNode(text) {
 }
 export function componentInfo(text) {
   const n = componentNode(text);
-  return { name: n.name, title: textOf(statementOf(n, 'title')?.value), description: textOf(statementOf(n, 'description')?.value), simulators: simulatorsOf(n) };
+  return { name: n.name, title: textOf(statementOf(n, 'title')?.value), description: textOf(statementOf(n, 'description')?.value), references: worksOf(statementOf(n, 'references')?.value), simulators: simulatorsOf(n) };
 }
 export const spiceFences = (text) => componentNode(text).items.filter(isSpice).map((f) => f.text);
 /** As linhas [primeira, última) das cercas ```spice do primeiro nível, no texto do bloco. */
@@ -148,21 +150,21 @@ export function mergeModels(before, text) {
   const lines = (t) => t.split('\n'), cut = (t) => { const L = lines(t); for (const [a, b] of spiceLines(t).reverse()) L.splice(a, b - a); return L; };
   const fences = (t) => spiceLines(t).flatMap(([a, b]) => lines(t).slice(a, b));
   const withFences = (L, f) => [...L.slice(0, -1), ...f, L.at(-1)].join('\n');
-  // a descrição de antes fica quando o modelo novo não traz a sua (o canvas não a edita)
-  const about = Object.values(now.description).some(Boolean) ? now.description : old.description;
-  if (has(old, 'spice') && !has(now, 'spice')) return withTexts(withFences(lines(text), fences(before)), { description: about });
-  if (has(old, 'fastsim') && !has(now, 'fastsim')) return withTexts(withFences(cut(before), fences(text)), { name: now.name, title: now.title, description: about });
-  return withTexts(text, { description: about });
+  // a descrição e os trabalhos de antes ficam quando o modelo novo não traz os seus (o canvas não os edita)
+  const kept = { description: Object.values(now.description).some(Boolean) ? now.description : old.description, references: now.references.length ? now.references : old.references };
+  if (has(old, 'spice') && !has(now, 'spice')) return withTexts(withFences(lines(text), fences(before)), kept);
+  if (has(old, 'fastsim') && !has(now, 'fastsim')) return withTexts(withFences(cut(before), fences(text)), { name: now.name, title: now.title, ...kept });
+  return withTexts(text, kept);
 }
 const statementOf = (n, field) => n.items.find((i) => i.type === 'statement' && i.name === field);
-/** O bloco com outro nome, título ou descrição (um texto vazio tira a linha; ausente, não muda); o resto fica como escrito. */
+/** O bloco com outro nome, título, descrição ou trabalhos a citar (um texto vazio tira a linha; ausente, não muda); o resto fica como escrito. */
 export function withTexts(text, { name, ...fields }) {
   const n = componentNode(text), edits = [], added = [];
   if (name !== undefined) { const head = /^model\s+/.exec(text)[0].length; edits.push([head, head + n.name.length, name]); }
-  for (const field of ['title', 'description']) {
+  for (const field of ['title', 'description', 'references']) {
     const value = fields[field];
     if (value === undefined) continue;
-    const st = statementOf(n, field), has = Object.values(value).some(Boolean), line = `${field} = ${textCall(value)}`;
+    const st = statementOf(n, field), has = Object.values(value).some(Boolean), line = `${field} = ${field === 'references' ? `works(${value.map(quote).join(', ')})` : textCall(value)}`;
     if (st) {
       let [a, b] = [st.span[0] - OFFSET, st.span[1] - OFFSET];
       if (!has) { while (a > 0 && text[a - 1] !== '\n') a--; const e = text.indexOf('\n', b); b = e < 0 ? text.length : e + 1; }
@@ -234,10 +236,14 @@ export function renameComponent(lib, from, { name, title }) {
   const components = lib.components.map((c) => (c.name === from ? { ...c, name, title, text: withNameAndTitle(c.text, { name, title }) } : c));
   return { ...lib, components, version: bumpVersion(lib.version, name === from ? 'patch' : 'major') };
 }
-/** A descrição de um componente, nos idiomas de `description`: o texto que a paleta e as propriedades mostram como ajuda. */
-export function describeComponent(lib, name, description) {
+/**
+ * A descrição de um componente, nos idiomas de `description` (o texto que a paleta e as propriedades mostram como ajuda), e os trabalhos a citar por
+ * quem o usa (`references`: uma citação completa por texto; quase sempre vazio).
+ */
+export function describeComponent(lib, name, { description, references }) {
   const clean = Object.fromEntries(Object.entries(description).map(([l, t]) => [l, String(t).replace(/\s+/g, ' ').trim().slice(0, LIBRARY_LIMITS.description)]).filter(([, t]) => t));
-  const components = lib.components.map((c) => (c.name === name ? { ...c, description: clean, text: withTexts(c.text, { description: clean }) } : c));
+  const works = [...new Set(references.map((t) => String(t).replace(/\s+/g, ' ').trim().slice(0, LIBRARY_LIMITS.reference)).filter(Boolean))].slice(0, LIBRARY_LIMITS.references);
+  const components = lib.components.map((c) => (c.name === name ? { ...c, description: clean, references: works, text: withTexts(c.text, { description: clean, references: works }) } : c));
   return { ...lib, components, version: bumpVersion(lib.version, 'patch') };
 }
 /** Autoria, licença e descrição: textos aparados, autores sem vazios nem repetidos. Sem mudança, devolve a mesma biblioteca. */

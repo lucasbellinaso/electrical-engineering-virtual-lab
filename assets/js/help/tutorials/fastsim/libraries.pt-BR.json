@@ -53,7 +53,8 @@
     {
       "title": "Organizar",
       "items": [
-        "**Descrição…** explica para que serve o componente. Aparece na dica da paleta e nas propriedades.",
+        "**Descrição e citação…** explica para que serve o componente. Aparece na dica da paleta e nas propriedades.",
+        "Se o componente foi proposto num trabalho, escreva a citação em **Trabalho a citar**. Quem usar o componente a encontra nas propriedades e no botão **Citar**. A maioria dos componentes não precisa disso.",
         "**Autoria e licença…** vale para a biblioteca toda e acompanha cada cópia.",
         "**Copiar para…** põe o mesmo componente em outra biblioteca.",
         "**Mostrar na paleta** esconde uma biblioteca sem apagá-la. Em **Grupos do EEVL na paleta**, o mesmo vale para os componentes do próprio EEVL: nada sai do simulador, e a busca ainda os encontra."

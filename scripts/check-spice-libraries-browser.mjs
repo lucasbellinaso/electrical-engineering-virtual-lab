@@ -30,6 +30,9 @@ try {
   await size(1366, 850); await open(); await language('pt-BR');
   assert.deepEqual(await cats(), []);
 
+  await wait(() => ev(`!!document.querySelector('.eevl-cite-btn')`), 'Cite button'); await ev(`document.querySelector('.eevl-cite-btn').click();true`);
+  assert.equal(await ev(`!!document.querySelector('dialog.eevl-cite')&&!document.querySelector('.works')`), true, 'no component with a work: the panel is the usual one'); await ev(`document.querySelector('dialog.eevl-cite').close();true`);
+
   // 1) the circuit on the canvas becomes a component
   await ev(`${T}.openNetlistText(${J(DIVIDER)},'d.cir');true`); await wait(() => ev(`${T}.doc.state.components.length>3`), 'divider open');
   await click('#palette-libraries'); await wait(() => ev(`document.querySelector('#library-dialog').open`), 'manager');
@@ -137,14 +140,19 @@ try {
   {
     await click('#palette-libraries'); await ev(`for(const d of document.querySelectorAll('.lib-item details'))d.open=true;true`); await sleep(50);
     await click('[data-component=Divisor_1_4] [data-act=about]'); assert.equal(await ev(`document.activeElement.id`), 'lib-about');
-    await type('#lib-about', 'Divide por <b>quatro</b>'); await click('[data-act=about-save]');
+    await type('#lib-about', 'Divide por <b>quatro</b>'); await type('#lib-works', 'SILVA, J. <i>Divisor</i>. 2020. DOI: 10.1234/ex.1.'); await click('[data-act=about-save]');
     await wait(() => ev(`document.querySelector('[data-component=Divisor_1_4] [data-about]')?.textContent==='Divide por <b>quatro</b>'`), 'description kept as text');
     assert.match(await ev(`document.querySelector('.lib-hint a').getAttribute('href')`), /help\.html#u-libraries$/); await shot('about');
     await ev(`document.querySelector('#library-dialog').close();true`);
     assert.match(await ev(`document.querySelector(${J(item)}).title`), /^Divide por <b>quatro<\/b>\n/);
     await click(item); await tapCanvas(150, 150); await ev(`${T}.view.setTool('select');(()=>{const c=${T}.doc.state.components.filter(c=>c.type==='spice_subckt').at(-1);${T}.view.selectComponents([c.id]);${T}.view.inspector.show(c.id)})();true`);
     await wait(() => ev(`document.querySelector('.eev-inspector [data-about]')?.textContent==='Divide por <b>quatro</b>'`), 'description in the properties');
-    await ev(`${T}.view.inspector.hide();true`);
+    assert.match(await ev(`document.querySelector('.eev-inspector [data-work]').textContent`), /^Ao usar, cite: SILVA, J\. <i>Divisor/);
+    await ev(`${T}.view.inspector.hide();document.querySelector('.eevl-cite-btn').click();true`);
+    await wait(() => ev(`!!document.querySelector('dialog.eevl-cite .works')`), 'the work in the Cite panel');
+    assert.match(await ev(`document.querySelector('.works').textContent`), /Divisor_1_4.*<i>Divisor<\/i>/s); assert.equal(await ev(`document.querySelectorAll('.works i').length`), 0);
+    assert.equal(await ev(`document.querySelector('.works a').href`), 'https://doi.org/10.1234/ex.1'); await shot('cite');
+    await ev(`document.querySelector('dialog.eevl-cite').close();true`);
     console.log('PASS  description: manager, tooltip and properties');
   }
 

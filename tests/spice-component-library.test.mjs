@@ -97,20 +97,23 @@ test('one component, two simulators: writing one model keeps the other', () => {
   assert.equal(readSpiceComponent(renameComponent(lib, 'divisor', {name: 'novo', title: {en: 'New'}}).components[0].text).name, 'novo');
 });
 
+const WORK = "SILVA, J. Um 'PLL' de exemplo. Revista X, 2020. DOI: 10.1234/ex.2020.1.";
 test('the description of a component: any language, kept when a model is written again, no effect on which simulators it has', () => {
   const about = {'pt-BR': "Divisor d'\u00e1gua", en: 'Divider'}, words = (l) => l.components[0].description;
   for (const start of [DIV, FAST, DIV.replace('model divisor\n', "model divisor\n  title = text(en='D')\n")]) {
     let lib = putComponent(newLibrary('x'), start);
     const sims = lib.components[0].simulators, title = lib.components[0].title;
-    lib = describeComponent(lib, 'divisor', about);
-    assert.deepEqual(words(lib), about); assert.equal(lib.version, '1.1.1');
+    lib = describeComponent(lib, 'divisor', {description: about, references: [` ${WORK}\t`, '', WORK]});
+    assert.deepEqual(words(lib), about); assert.deepEqual(lib.components[0].references, [WORK], 'trimmed, once'); assert.equal(lib.version, '1.1.1');
     const again = parseLibrary(printLibrary(lib));
     assert.equal(again.ok, true, JSON.stringify(again.errors)); assert.deepEqual(again.library.components, lib.components);
     assert.deepEqual([again.library.components[0].simulators, again.library.components[0].title], [sims, title]);
     assert.deepEqual(words(putComponent(lib, start, {replace: true})), about, 'the same simulator writes it again');
+    for (const next of [start, start === FAST ? DIV : FAST]) assert.deepEqual(putComponent(lib, next, {replace: true}).components[0].references, [WORK], 'the citation stays too');
+    assert.deepEqual(putComponent(lib, withTexts(start, {references: ['Other']}), {replace: true}).components[0].references, ['Other']);
     assert.deepEqual(words(putComponent(lib, start === FAST ? DIV : FAST, {replace: true})), about, 'the other simulator adds its model');
     assert.deepEqual(words(putComponent(lib, withTexts(start, {description: {en: 'New'}}), {replace: true})), {en: 'New'}, 'a model with its own description');
-    assert.equal(describeComponent(lib, 'divisor', {}).components[0].text, start, 'emptied: the block is as it was');
+    assert.equal(describeComponent(lib, 'divisor', {description: {}, references: []}).components[0].text, start, 'emptied: the block is as it was');
   }
 });
 

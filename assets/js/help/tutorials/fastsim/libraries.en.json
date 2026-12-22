@@ -53,7 +53,8 @@
     {
       "title": "Organise",
       "items": [
-        "**Description…** says what the component is for. It shows in the palette tooltip and in the properties.",
+        "**Description and citation…** says what the component is for. It shows in the palette tooltip and in the properties.",
+        "If the component was proposed in a work, write the citation in **Work to cite**. Whoever uses the component finds it in the properties and in the **Cite** button. Most components do not need this.",
         "**Authors and license…** applies to the whole library and goes with each copy.",
         "**Copy to…** puts the same component in another library.",
         "**Show in the palette** hides a library without deleting it. Under **EEVL groups in the palette**, the same applies to the components of EEVL itself: nothing leaves the simulator, and the search still finds them."

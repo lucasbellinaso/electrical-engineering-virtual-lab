@@ -77,6 +77,9 @@ Decisões de 22/12/2026 (valem sobre o texto anterior das seções seguintes):
 21. **Paleta menor sem mexer no motor** (substitui a camada B, PR 8): os grupos de componentes do próprio EEVL entram na janela **Bibliotecas…** com «Mostrar na paleta».
     Um grupo escondido sai só da paleta: os circuitos que o usam abrem e simulam igual. **Por ora, tudo vem ligado.**
 
+22. **Citação por componente.** Alguns componentes, poucos e específicos, são propostos num trabalho (por exemplo, a PLL de Cardoso, que ainda não existe no EEVL) e precisam
+    dizer o que citar. O campo é opcional, e o botão **Citar** só mostra essa parte quando o circuito usa um deles. Antecipa a parte da Decisão 20 que ficaria para depois.
+
 Todo o resto abaixo é *Proposta* ou *Questão aberta* (seção 16).
 
 ## 3. Estado atual (lido na `main`)
@@ -618,7 +621,7 @@ Cada PR é independente do ponto de vista de merge, com testes, i18n e documenta
 | A | **Correção no `.evlm`:** peça auxiliar vale só dentro do modelo que a contém (defeito descrito em 5.1); submodelos aninhados preservados ao salvar. **Feita.** | — |
 | 0 | **Medição de base** (seção 10) nos dois aplicativos: script de carga/paleta e relatório com ambiente e mediana. **Feita:** [carga-das-paginas.md](validation/carga-das-paginas.md), que recomenda não fazer a PR 8 | — |
 | 1 | **Núcleo compartilhado** `assets/js/component-library/`: leitor e gravador do `.evlib`, validação, forma normalizada, *hash*, semver, limites, armazenamento IndexedDB, contrato de adaptador; testes; `API.md`. **Feita.** | A |
-| 2 | **Feita** (falta a lista de componentes no botão Citar)**.** **Biblioteca personalizada no FastSim:** «Adicionar à biblioteca…», criar, organizar e exportar `.evlib` (seção 13, itens 1 a 5). **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
+| 2 | **Feita.** **Biblioteca personalizada no FastSim:** «Adicionar à biblioteca…», criar, organizar e exportar `.evlib` (seção 13, itens 1 a 5). **Gerenciador comum e adaptador FastSim, instalação por arquivo:** diálogo em `assets/js/ui/`, categoria `lib.<id>` na paleta do FastSim, cópia para `model.submodels` com chave válida em `KEY_RE`, `origin` e coexistência de versões (12.4), procedência no `.evlm` e no botão Citar (12.5), i18n, ajuda derivada | 1 |
 | 3 | **Feita.** **EEVL Spice:** modelo na cerca `spice`, categoria na paleta, bloco com a própria definição, procedência na linha `* @block`, circuito ou subcircuito para a biblioteca ([EVLIB.md](EVLIB.md), seção 4); reutiliza o gerenciador da PR 2 | 2 |
 | 4 | ~~Editor de componente~~ Sem efeito (Decisão 19) | — |
 | 5 | **Feita.** **Instalação por link:** ajuste de CSP **nas duas páginas**, busca segura, *hash* fixado, confirmação com resumo; testes de segurança | 2 |

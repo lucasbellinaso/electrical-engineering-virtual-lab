@@ -87,7 +87,7 @@ export function subcktBlockParamSchema() {
     sparams: {type: 'string', default: '', optional: true, omitDefault: true, validate: (s) => normalizeSparams(s) !== null},
     // carried by the block, not typed: the `.subckt` text (it goes into the netlist, not into `* @block`) and where the component came from
     definition: {type: 'string', default: '', optional: true, since: true, omitDefault: true, hiddenInspector: true, notInBlock: true, validate: (s) => s === '' || isDefinition(s)},
-    origin: {type: 'string', default: '', optional: true, since: true, omitDefault: true, hiddenInspector: true, validate: (s) => typeof s === 'string' && s.length <= 12000 && !/[\r\n]/.test(s)}
+    origin: {type: 'string', default: '', optional: true, since: true, omitDefault: true, hiddenInspector: true, validate: (s) => typeof s === 'string' && s.length <= 24000 && !/[\r\n]/.test(s)}
   };
 }
 export function checkSubcktBlockParams(params = {}) {

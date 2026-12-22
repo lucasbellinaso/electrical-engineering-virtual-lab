@@ -78,12 +78,14 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     form.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel(); } });
     return form;
   }
-  /** A descrição de um componente, no idioma atual: o que a dica da paleta e as propriedades mostram. */
+  /** A descrição de um componente, no idioma atual (o que a dica da paleta e as propriedades mostram), e o trabalho a citar, quando há. */
   function aboutForm(e, c, id) {
     const text = mk('textarea', {rows: 4, id: 'lib-about', maxlength: LIBRARY_LIMITS.description}); text.value = c.description[getLang()] ?? localText(c.description, getLang());
+    const works = mk('textarea', {rows: 2, id: 'lib-works'}); works.value = c.references.join('\n');
     const cancel = () => { focusKey = `${id}:about`; editing = null; render(); };
-    const save = () => { focusKey = `${id}:about`; run(() => catalog.edit(e.id, (lib) => describeComponent(lib, c.name, {...c.description, [getLang()]: text.value})), tr('lib.aboutSaved', {name: compTitle(c)})); };
+    const save = () => { focusKey = `${id}:about`; run(() => catalog.edit(e.id, (lib) => describeComponent(lib, c.name, {description: {...c.description, [getLang()]: text.value}, references: works.value.split('\n')})), tr('lib.aboutSaved', {name: compTitle(c)})); };
     const form = mk('div', {class: 'lib-details'}, mk('div', {class: 'fs-field'}, mk('label', {for: 'lib-about'}, tr('lib.aboutLabel')), text), mk('p', {class: 'ce-hint'}, tr('lib.aboutHint')),
+      mk('div', {class: 'fs-field'}, mk('label', {for: 'lib-works'}, tr('lib.worksLabel')), works), mk('p', {class: 'ce-hint'}, tr('lib.worksHint')),
       mk('div', {class: 'lib-actions'}, button(tr('lib.save'), 'about-save', save), button(tr('lib.cancel'), 'about-cancel', cancel)));
     form.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel(); } });
     return form;
@@ -108,6 +110,7 @@ export function createLibraryPanel({tr, getLang, catalog, groups = null, fetchLi
     if (!r) li.append(mk('span', {class: 'ce-hint'}, tr('lib.otherSimulator')));
     else if (!r.ok) li.append(mk('span', {class: 'fs-err'}, problemText(r.problems[0] ?? {kind: 'unusable'})));
     const about = localText(c.description, getLang()); if (about) li.append(mk('span', {class: 'ce-hint', 'data-about': true}, about));
+    for (const w of c.references) li.append(mk('span', {class: 'ce-hint', 'data-work': true}, tr('lib.citeWork', {work: w})));
     if (editing === `${id}:about`) { li.append(aboutForm(e, c, id)); return li; }
     const others = catalog.entries.filter((x) => x.id !== e.id && x.library);
     const bar = mk('div', {class: 'lib-actions'},

@@ -61,6 +61,24 @@ export function buildCitation(entry, citation, accessed = new Date()) {
   return { id: entry.id, title: entry.title, authors, version: v, year, url, doi, own, abnt, apa, bibtex: bib, platformTitle: platform.title };
 }
 
+/**
+ * Os trabalhos a citar pelos componentes usados num circuito. `items`: [{component, references: [citação completa]}]. O DOI é o que estiver
+ * escrito na citação; o mesmo trabalho (mesmo DOI ou mesmo texto) aparece uma vez, com os componentes que o pedem.
+ * Devolve [{text, doi, components, bibtex}]. O EEVL repete o que o autor do componente escreveu: não confere nem completa a citação.
+ */
+export function citedWorks(items) {
+  const out = new Map();
+  for (const { component, references } of items) for (const raw of references ?? []) {
+    const text = String(raw).trim();
+    if (!text) continue;
+    const doi = (/\b10\.\d{4,9}\/[^\s"<>]+/.exec(text)?.[0] ?? '').replace(/[.,;:)\]}]+$/, ''), key = doi ? doi.toLowerCase() : text.toLowerCase().replace(/\s+/g, ' ');
+    const w = out.get(key) ?? { text, doi, components: [] };
+    if (!w.components.includes(component)) w.components.push(component);
+    out.set(key, w);
+  }
+  return [...out.values()].map((w, i) => ({ ...w, bibtex: `@misc{eevlcomponent${i + 1},\n  note = {${bibEscape(w.text)}}${w.doi ? `,\n  doi = {${w.doi}},\n  url = {${doiUrl(w.doi)}}` : ''}\n}` }));
+}
+
 /** Entrada de citação do aplicativo cujo caminho é `path` (catálogo ou units com path), ou null. */
 export function findCitationEntry(path, catalog, citation, localize = (t) => (typeof t === 'string' ? t : t?.['pt-BR'] || t?.en || '')) {
   const app = catalog.find((s) => s.path === path && s.status === 'available');
