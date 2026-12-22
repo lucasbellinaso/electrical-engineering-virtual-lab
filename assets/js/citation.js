@@ -61,6 +61,15 @@ export function buildCitation(entry, citation, accessed = new Date()) {
   return { id: entry.id, title: entry.title, authors, version: v, year, url, doi, own, abnt, apa, bibtex: bib, platformTitle: platform.title };
 }
 
+/** O DOI escrito numa citação, ou ''. Um DOI pode ter e terminar em parênteses: do fim só saem a pontuação da frase e um fecho sem abertura nele. */
+function doiIn(text) {
+  let d = /\b10\.\d{4,9}\/[^\s"]+/.exec(text)?.[0] ?? '';
+  const count = (c) => d.split(c).length - 1, opens = { ')': '(', ']': '[', '}': '{', '>': '<' };
+  for (;;) {
+    const last = d.at(-1);
+    if (last && ('.,;:\''.includes(last) || (opens[last] && count(last) > count(opens[last])))) d = d.slice(0, -1); else return d;
+  }
+}
 /**
  * Os trabalhos a citar pelos componentes usados num circuito. `items`: [{component, references: [citação completa]}]. O DOI é o que estiver
  * escrito na citação; o mesmo trabalho (mesmo DOI ou mesmo texto) aparece uma vez, com os componentes que o pedem.
@@ -71,7 +80,7 @@ export function citedWorks(items) {
   for (const { component, references } of items) for (const raw of references ?? []) {
     const text = String(raw).trim();
     if (!text) continue;
-    const doi = (/\b10\.\d{4,9}\/[^\s"<>]+/.exec(text)?.[0] ?? '').replace(/[.,;:)\]}]+$/, ''), key = doi ? doi.toLowerCase() : text.toLowerCase().replace(/\s+/g, ' ');
+    const doi = doiIn(text), key = doi ? doi.toLowerCase() : text.toLowerCase().replace(/\s+/g, ' ');
     const w = out.get(key) ?? { text, doi, components: [] };
     if (!w.components.includes(component)) w.components.push(component);
     out.set(key, w);
