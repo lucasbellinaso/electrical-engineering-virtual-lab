@@ -14,8 +14,9 @@ test('todo tipo registrado está no catálogo SEP ou na lista neutra explícita 
   const unclassified = known.filter((t) => classifyType(t) === 'unclassified');
   assert.deepEqual(unclassified, [], `classifique em SEP_COMPAT ou SEP_NEUTRAL: ${unclassified.join(', ')}`);
 });
-test('a lista neutra só cita tipos registrados e nenhum tipo está no catálogo e na lista neutra', () => {
+test('a lista neutra só cita tipos registrados, sem repetição, e nenhum tipo está no catálogo e na lista neutra', () => {
   const set = new Set(known), neutral = Object.values(SEP_NEUTRAL).flat();
+  assert.deepEqual(neutral.filter((t, i) => neutral.indexOf(t) !== i), [], 'tipos repetidos na lista neutra');
   assert.deepEqual(neutral.filter((t) => !set.has(t)), []);
   const cat = new Set(SEP_COMPAT.flatMap(itemTypes));
   assert.deepEqual(neutral.filter((t) => cat.has(t)), []);

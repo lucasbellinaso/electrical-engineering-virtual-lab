@@ -353,7 +353,7 @@ export const SEP_NEUTRAL = Object.freeze({
   thermal: ['thermal_ground', 'ambient', 'thermal_resistor', 'thermal_capacitor', 'heat_source', 'heatsink', 'heat_meter', 'temp_sensor'],
   // elétricos fora do catálogo SEP: a região não os bloqueia (fronteira com eletrônica de potência e bipolos adicionais), sem afirmar suporte na análise
   electrical: ['vcontrolled', 'icontrolled', 'nl_resistor', 'diode_curve', 'sat_inductor', 'nl_capacitor', 'cinductor', 'transformer', 'transformer3', 'transformer4',
-    'transformer5', 'transformer6', 'vdc', 'idc', 'isine', 'isine3p', 'isinec', 'isine3pc', 'isine2p', 'isine2pc', 'isine2pc', 'vsine3', 'opamp', 'diode', 'igbt', 'mosfet',
+    'transformer5', 'transformer6', 'vdc', 'idc', 'isine', 'isine3p', 'isinec', 'isine3pc', 'isine2p', 'isine2pc', 'vsine3', 'opamp', 'diode', 'igbt', 'mosfet',
     'thyristor', 'dc_machine', 'pv_generator', 'pv_generatorc', 'cpl_ac3_core', 'cpl_ac1_core', 'capacitor3ph', 'inductor3ph', 'resistor3ph'],
 });
 const NEUTRAL_TYPES = new Set(Object.values(SEP_NEUTRAL).flat());
