@@ -85,35 +85,35 @@
         "example": "0"
       },
       "conn": {
-        "text": "Conexión de la carga trifásica: `delta` (tres fuentes de corriente en triángulo, sin neutro, por defecto) o `Y` (tres cargas monofásicas entre cada fase y el pin `n`, neutro; sin controles externos de P, Q ni FP).",
+        "text": "Conexión de la carga trifásica: `delta` (triángulo, sin neutro, el valor por defecto) o `Y` (tres cargas monofásicas entre cada fase y el pin `n`, neutro; sin controles externos de P, Q y FP).",
         "example": "Y"
       },
       "perphase": {
-        "text": "En `Y`: da a cada fase su $P$ y su $Q$ (cargas desequilibradas). Apagado, $P$ y $Q$ totales se dividen entre 3.",
+        "text": "Da a cada una de las tres cargas su $P$ y su $Q$ (cargas desequilibradas), sin controles externos de P, Q y FP. En `Y` las cargas están entre cada fase y el neutro; en `delta`, entre las fases ab, bc y ca. Desactivado, valen $P$ y $Q$ totales: en `Y` se dividen por 3; en `delta` vale el modelo trifásico equilibrado.",
         "example": "false"
       },
       "Pa": {
-        "text": "Potencia activa de la fase a (W, magnitud), con `Y` y por fase.",
+        "text": "Potencia activa de la carga de la fase a (en `Y`) o entre las fases ab (en `delta`), en W, magnitud; con `perphase`.",
         "example": "1000"
       },
       "Qa": {
-        "text": "Potencia reactiva de la fase a (var, magnitud; el sentido viene de `qdir`), con `Y` y por fase.",
+        "text": "Potencia reactiva de la carga de la fase a (en `Y`) o entre las fases ab (en `delta`), en var, magnitud (el sentido viene de `qdir`); con `perphase`.",
         "example": "300"
       },
       "Pb": {
-        "text": "Potencia activa de la fase b (W, magnitud), con `Y` y por fase.",
+        "text": "Potencia activa de la carga de la fase b (en `Y`) o entre las fases bc (en `delta`), en W, magnitud; con `perphase`.",
         "example": "1000"
       },
       "Qb": {
-        "text": "Potencia reactiva de la fase b (var, magnitud; el sentido viene de `qdir`), con `Y` y por fase.",
+        "text": "Potencia reactiva de la carga de la fase b (en `Y`) o entre las fases bc (en `delta`), en var, magnitud (el sentido viene de `qdir`); con `perphase`.",
         "example": "300"
       },
       "Pc": {
-        "text": "Potencia activa de la fase c (W, magnitud), con `Y` y por fase.",
+        "text": "Potencia activa de la carga de la fase c (en `Y`) o entre las fases ca (en `delta`), en W, magnitud; con `perphase`.",
         "example": "1000"
       },
       "Qc": {
-        "text": "Potencia reactiva de la fase c (var, magnitud; el sentido viene de `qdir`), con `Y` y por fase.",
+        "text": "Potencia reactiva de la carga de la fase c (en `Y`) o entre las fases ca (en `delta`), en var, magnitud (el sentido viene de `qdir`); con `perphase`.",
         "example": "300"
       }
     },
