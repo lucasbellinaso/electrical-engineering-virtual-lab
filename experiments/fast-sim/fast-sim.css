@@ -212,3 +212,13 @@
 .fs-link-actions { display:flex; gap:8px; justify-content:flex-end; }
 .fs-link-form .is-error { color:#b3261e; font-weight:600; }
 [data-theme="dark"] .fs-link-form .is-error { color:#ffb4ab; }
+.fs-share-out { display:flex; flex-direction:column; gap:8px; }
+.fs-share-out[hidden] { display:none; }
+.fs-share-out textarea { width:100%; font:12px/1.4 ui-monospace, Consolas, monospace; resize:vertical; overflow-wrap:anywhere; }
+.fs-share-notes { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:13px; overflow-wrap:anywhere; }
+.fs-share-notes li { padding-left:22px; position:relative; }
+.fs-share-notes li::before { position:absolute; left:2px; content:'✓'; color:#15803d; font-weight:700; }
+.fs-share-notes li[data-kind=warn]::before { content:'!'; left:6px; color:#b45309; }
+[data-theme="dark"] .fs-share-notes li::before { color:#7fd49a; } [data-theme="dark"] .fs-share-notes li[data-kind=warn]::before { color:#f0a96a; }
+.fs-share-pin { display:flex; gap:8px; align-items:center; } .fs-share-pin input { width:auto; min-height:0; }
+.fs-share-copy { display:flex; flex-wrap:wrap; gap:8px; }

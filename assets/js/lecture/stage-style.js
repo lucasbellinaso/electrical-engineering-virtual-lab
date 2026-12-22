@@ -26,4 +26,11 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content :is(caption, figcaption) { color: var(--lecture-muted); }
 .object-content img { display: block; max-width: 100%; height: auto; max-height: 440px; }
 .stage-object[data-positioned] > .object-content > img { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+.stage-object[data-free] { pointer-events: none; }
+.stage-object[data-free] > .object-content { padding: 0; overflow: visible; }
+.object-content [data-shape] { height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 10px; line-height: 1.25; }
+.object-content [data-shape] > svg { position: absolute; left: -2px; top: -2px; overflow: visible; }
+.object-content [data-shape] > svg > [data-hit] { fill: none; stroke: none; }
+.object-content .shape-label { position: relative; min-width: 0; pointer-events: auto; }
+.object-content :is([data-shape="line"], [data-shape="arrow"]) > .shape-label { background: var(--lecture-background); padding: 0 6px; }
 .object-content :is(a, [data-link]) { color: var(--lecture-accent); text-decoration: underline; }`;

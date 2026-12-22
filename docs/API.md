@@ -1360,7 +1360,8 @@ O componente também mantém os controles de nova aba e de lista fora da faixa r
 ## Arquivos abertos por link: assets/js/remote-file.js
 
 `parseLink(texto)` valida o endereço e o converte para o do conteúdo; `fetchLinkedText(link, {max})` baixa o texto com limite, sem credenciais, e confere `#sha256=`;
-`pageLink(página, parâmetro)` lê o link do endereço da página; `linkSource(url)` diz de quem é. Falhas são `LinkError`, com `kind` e `params`. Uso em
+`pageLink(página, parâmetro)` lê o link do endereço da página; `linkSource(url)` diz de quem é, `linkRevision(url)` se o endereço aponta um
+*commit* ou pode mudar, e `shareLink(página, url, {sha256})` monta o endereço que `pageLink` lê. Falhas são `LinkError`, com `kind` e `params`. Uso em
 [FAST-SIM.md](FAST-SIM.md), «Abrir por link», e em [EVLIB.md](EVLIB.md). As origens têm de estar no `connect-src` da página.
 
 ## Bibliotecas de componentes: assets/js/component-library/

@@ -1,6 +1,7 @@
 import { sha256Text } from '../evlm/sha256.js';
 import { serializeLecture } from './document.js';
 import { lecturePlayer } from './player.js';
+import { lectureShapeSource } from './shape.js';
 import { LECTURE_STAGE_RULES } from './stage-style.js';
 import { lectureThemeStylesheet } from './theme.js';
 
@@ -58,7 +59,7 @@ export function buildLecturePage(document, { views = '', equations = [] } = {}) 
   const lesson = serializeLecture(document);
   const theme = `\n${lectureThemeStylesheet(document, true)}\n`;
   const rules = `\n${LECTURE_STAGE_RULES}\n${PLAYER_RULES}\n`;
-  const script = `(${lecturePlayer})(document${views && `, (${views})(document)`});`;
+  const script = `(${lecturePlayer})(document, ${views ? `(${views})(document)` : '{}'}, ${lectureShapeSource()});`;
   if (/<\/script|<!-{2}/i.test(script)) throw new Error('O motor contém um delimitador de HTML.');
   const policy = ["default-src 'none'", "base-uri 'none'", "form-action 'none'", "img-src 'self' data:",
     `script-src ${cspHash(script)}`, `style-src ${cspHash(theme)} ${cspHash(rules)}`].join('; ');
