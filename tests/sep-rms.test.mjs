@@ -53,3 +53,21 @@ test('rejects unmodeled PV source and bad events',()=>{
   assert.throws(()=>simulateRms(n,opts),/PV bus without RMS machine/);
   assert.throws(()=>simulateRms(network,{...opts,events:[{time:0.1,type:'branch',id:'bad',enabled:false}]}),/branch event/);
 });
+test('trapezoidal (Tustin) method: equilibrium, exact event hits and agreement with ode45',()=>{
+  const events=[{time:0.021,type:'shunt',id:'gen',value:z(5)},{time:0.075,type:'shunt',id:'gen',value:z(0)}];
+  const ref=simulateRms(network,{...opts,tStop:0.5,events,maxStep:0.002,relTol:1e-9,absTol:1e-11});
+  const tr=simulateRms(network,{...opts,tStop:0.5,events,method:'trapezoidal',step:0.001});
+  const coarse=simulateRms(network,{...opts,tStop:0.5,events,method:'trapezoidal',step:0.004});
+  const err=r=>Math.abs(r.samples.at(-1).machines[0].delta-ref.samples.at(-1).machines[0].delta);
+  assert.ok(tr.stats.newtonIterations>0&&tr.stats.nfailed===0);
+  assert.ok(err(tr)<1e-4,`delta error ${err(tr)}`);
+  assert.ok(err(coarse)>err(tr),'second-order convergence in step');
+  assert.ok(err(coarse)/err(tr)>8,'ratio '+err(coarse)/err(tr)); // 4x step -> ~16x error
+  for(const e of events){
+    const l=tr.samples.find(s=>s.time===e.time&&s.side==='before'),r=tr.samples.find(s=>s.time===e.time&&s.side==='after');
+    assert.ok(l&&r);near(l.machines[0].delta,r.machines[0].delta);
+  }
+  const eq=simulateRms(network,{...opts,method:'trapezoidal',step:0.01});
+  for(const s of eq.samples){near(s.machines[0].speed,0);near(s.machines[0].pe,0.5);}
+  assert.throws(()=>simulateRms(network,{...opts,method:'tustin'}),/Invalid RMS method/);
+});

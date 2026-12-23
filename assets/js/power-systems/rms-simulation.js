@@ -3,6 +3,7 @@
 import { solveLoadFlow } from './load-flow.js';
 import { solvePhasorNetwork } from './phasor-network.js';
 import { ode45 } from '../core/ode.js';
+import { msolve } from '../core/matrix.js';
 import * as c from '../core/complex.js';
 
 const positive = (v,name) => {
@@ -24,7 +25,11 @@ function complex(v,name) {
  * admittance at the operating point, not a constant-power load.
  */
 export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
-    relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={} } = {}) {
+    relTol=1e-7, absTol=1e-9, maxSteps=100000, events=[], loadFlowOptions={},
+    method='ode45', step=0.005, newtonTol=1e-10, maxNewton=20 } = {}) {
+  if (method!=='ode45'&&method!=='trapezoidal') throw new RangeError('Invalid RMS method: '+method);
+  if (method==='trapezoidal'){positive(step,'step');positive(newtonTol,'newtonTol');
+    if(!Number.isInteger(maxNewton)||maxNewton<1)throw new RangeError('Invalid maxNewton');}
   positive(fNom,'fNom');positive(tStop,'tStop');positive(maxStep,'maxStep');
   positive(relTol,'relTol');positive(absTol,'absTol');
   if (!Number.isInteger(maxSteps)||maxSteps<1||!Array.isArray(machines)||!machines.length||!Array.isArray(events))
@@ -113,6 +118,36 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
   if(initialResidual>Math.max(1e-7,100*(loadFlowOptions.tolerance??1e-9)))
     throw new Error('Inconsistent RMS initial state: '+initialResidual);
   const samples=[],stats={nsteps:0,nfailed:0,nfevals:0};
+  if (method==='trapezoidal') stats.newtonIterations=0;
+  /** Implicit trapezoidal (Tustin) over [t,end] in equal steps no longer than `step`.
+   * Solves y1 = y0 + h/2 (f(y0)+f(y1)) by Newton with a finite-difference Jacobian
+   * of the network-eliminated derivative. Fixed step, so the event is hit exactly. */
+  const trapezoid=(t0,end,yStart,onStep)=>{
+    const n=Math.max(1,Math.ceil((end-t0)/step-1e-9)), h=(end-t0)/n, N=yStart.length;
+    let y=yStart.slice(),f0=rhs(t0,y);stats.nfevals++;
+    for(let k=1;k<=n;k++){
+      if(stats.nsteps+stats.nfailed>=maxSteps)throw new Error('RMS step budget exhausted');
+      const t1=k===n?end:t0+k*h;
+      let y1=y.map((v,i)=>v+h*f0[i]),f1,ok=false;
+      for(let it=0;it<maxNewton;it++){
+        f1=rhs(t1,y1);stats.nfevals++;
+        const g=y1.map((v,i)=>v-y[i]-h/2*(f0[i]+f1[i]));
+        const J=Array.from({length:N},(_,i)=>Array.from({length:N},(_,j)=>i===j?1:0));
+        for(let j=0;j<N;j++){
+          const d=1e-7*Math.max(1,Math.abs(y1[j])),yp=y1.slice();yp[j]+=d;
+          const fp=rhs(t1,yp);stats.nfevals++;
+          for(let i=0;i<N;i++)J[i][j]-=h/2*(fp[i]-f1[i])/d;
+        }
+        const dy=msolve(J,g.map(v=>[v])).map(r=>r[0]);
+        y1=y1.map((v,i)=>v-dy[i]);stats.newtonIterations++;
+        if(Math.max(...dy.map(Math.abs))<newtonTol){ok=true;break;}
+      }
+      if(!ok)throw new Error('RMS Newton did not converge at t='+t1);
+      f0=rhs(t1,y1);stats.nfevals++;stats.nsteps++;
+      y=y1;onStep(t1,y,k===n);
+    }
+    return y;
+  };
   const record=(time,y,side)=>{
     const {r,gen}=state(y);
     samples.push({time,side,buses:r.buses.filter(b=>physical.has(b.id)).map(b=>({id:b.id,voltage:b.voltage})),
@@ -130,6 +165,10 @@ export function simulateRms(network, { machines, fNom=60, tStop=1, maxStep=0.01,
     const end=eventList[at]?.time??tStop;
     const budget=maxSteps-stats.nsteps-stats.nfailed;
     if(budget<1)throw new Error('RMS step budget exhausted');
+    if(method==='trapezoidal'){
+      y=trapezoid(t,end,y,(tt,yy,last)=>record(tt,yy,last&&eventList[at]?.time===end?'before':'normal'));
+      t=end;continue;
+    }
     const r=ode45(rhs,[t,end],y,{MaxStep:maxStep,RelTol:relTol,AbsTol:absTol,Refine:1,MaxSteps:budget});
     Object.keys(stats).forEach(k=>stats[k]+=r.stats[k]);
     for(let j=1;j<r.t.length;j++){
