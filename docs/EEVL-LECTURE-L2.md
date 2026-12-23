@@ -6,7 +6,7 @@ O [editor experimental](../experiments/lecture-l2/index.html) abre e salva a [co
 
 - Criar, selecionar, ordenar e remover slides pela lista de miniaturas. O organizador em grade permite percorrer e reordenar as miniaturas.
 - Adicionar texto e incorporar imagens PNG, JPEG, GIF ou WebP. Editar textos, títulos, texto alternativo e conteúdo textual de uma célula existente no inspetor.
-- Selecionar, mover e redimensionar objetos por alças ou pelos campos do inspetor. No palco, as setas movem o objeto em uma unidade. Shift amplia o passo e, com foco na alça de tamanho, as setas redimensionam.
+- Selecionar, mover, redimensionar e girar objetos no slide ou pelos campos do inspetor, com os [gestos da interface](EEVL-LECTURE-UI.md#mover-redimensionar-e-girar). As setas movem o objeto em uma unidade, e Shift amplia o passo.
 - Salvar e reabrir o HTML. Quando o navegador oferece acesso de escrita ao arquivo selecionado pelo editor, Salvar grava nesse arquivo. No modo portátil ou em navegadores sem esse acesso, Salvar gera um download.
 - A geometria é mantida na marcação do documento. O [motor do L3](EEVL-LECTURE-L3.md) aplica essa geometria ao abrir o HTML salvo.
 

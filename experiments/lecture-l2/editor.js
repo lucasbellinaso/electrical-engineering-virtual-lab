@@ -5,7 +5,8 @@ import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import {
   flattenLectureCrop, LECTURE_CROP_ATTRIBUTES, lectureRecropLayout, readLectureCrop,
 } from '../../assets/js/lecture/crop.js';
-import { isLectureShape } from '../../assets/js/lecture/shape.js';
+import { isLectureLine, isLectureShape } from '../../assets/js/lecture/shape.js';
+import { turnLectureLayout } from '../../assets/js/lecture/placement.js';
 import { cleanLectureSvg } from '../../assets/js/lecture/svg.js';
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { blankLecture, createLectureEditor, nextLectureId } from '../../assets/js/lecture/editor-state.js';
@@ -58,13 +59,14 @@ const canvas = createLectureCanvas({
   workspace: get('workspace'), frame: get('sheet-frame'), sheet: get('sheet'),
   blocks: get('blocks'), title: get('current-title'), label, math,
   onSelect(id, cell) {
-    themes.show(false);
+    // A click beside the objects keeps the theme open.
+    if (id) themes.show(false);
     editor.endGroup();
     objectId = id;
     cellPath = cell;
     canvas.select(id, cell);
     inspector();
-    if (!inlineEdit.open) revealProperties();
+    if (id && !inlineEdit.open) revealProperties();
   },
   onEdit(id, cell) {
     const object = currentSlide().objects.find(item => item.id === id);
@@ -167,7 +169,7 @@ async function discardCropped(object) {
     const { src, vector } = await flattenLectureCrop({ src: attrs.src, attrs }, window);
     if (version !== loadVersion || revision !== editor.revision || slide !== slideId) return;
     // A vector becomes a larger bitmap: keep the size it has on the slide.
-    const layout = vector && !object.layout && object.content.tag === 'img' ? canvas.imageLayout(object.id) : null;
+    const layout = vector && !object.layout && object.content.tag === 'img' ? canvas.layoutOf(object.id) : null;
     edit(draft => {
       const target = changeObject(draft, object.id);
       const picture = pictureOf(target.content);
@@ -308,18 +310,23 @@ function inspector() {
   panel.append(makeElement('h3', '', label('position')));
   const grid = makeElement('div', 'dimensions');
   const layout = canvas.layoutOf(object.id);
-  for (const key of ['x', 'y', 'width', 'height', 'layer']) {
+  const turns = !isLectureLine(object.content.attrs['data-shape']);
+  for (const key of ['x', 'y', 'width', 'height', 'layer', ...(turns ? ['rotation'] : [])]) {
     const { field, element } = labeledInput(key.length === 1 ? key.toUpperCase() : label(key),
-      layout[key], { type: 'number', key });
+      layout[key] ?? 0, { type: 'number', key });
     element.addEventListener('change', () => {
       const value = element.valueAsNumber;
       if (!Number.isFinite(value) || ((key === 'width' || key === 'height') && value <= 0) ||
         (key === 'layer' && (!Number.isSafeInteger(value) || value < 0))) {
         say('error-layout', true);
-        element.value = canvas.layoutOf(object.id)[key];
+        element.value = canvas.layoutOf(object.id)[key] ?? 0;
         return;
       }
-      edit(draft => { changeObject(draft).layout = { ...canvas.layoutOf(object.id), [key]: value }; }, { preserveFields: true });
+      edit(draft => {
+        const now = canvas.layoutOf(object.id);
+        changeObject(draft).layout = key === 'rotation' ? turnLectureLayout(now, value) : { ...now, [key]: value };
+      }, { preserveFields: true });
+      if (key === 'rotation') element.value = canvas.layoutOf(object.id).rotation ?? 0;
     });
     grid.append(field);
   }

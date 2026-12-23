@@ -99,8 +99,11 @@ export function drawLectureShape(element, width, height, arrowHead) {
     const inset = pattern === 'none' ? 0 : Math.min(weight / 2, width / 2, height / 2);
     const [w, h] = [width - 2 * inset, height - 2 * inset];
     const radius = Math.min(Number(data('corner-radius') ?? 8), w / 2, h / 2);
-    paint(shape === 'box' ? make('rect', { x: inset, y: inset, width: w, height: h, rx: radius })
-      : make('ellipse', { cx: width / 2, cy: height / 2, rx: w / 2, ry: h / 2 }), fill === 'none' ? 'none' : color(fill));
+    const outline = attributes => shape === 'box' ? make('rect', { x: inset, y: inset, width: w, height: h, rx: radius, ...attributes })
+      : make('ellipse', { cx: width / 2, cy: height / 2, rx: w / 2, ry: h / 2, ...attributes });
+    paint(outline({}), fill === 'none' ? 'none' : color(fill));
+    // A thin line is hard to press: this one is wider and is not painted.
+    svg.append(outline({ 'stroke-width': Math.max(16, weight), 'data-hit': '' }));
   } else {
     const words = (data('direction') ?? 'right').split('-');
     const pair = (size, forward, backward) => words.includes(forward) ? [0, size] : words.includes(backward) ? [size, 0] : [size / 2, size / 2];

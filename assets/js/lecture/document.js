@@ -1,7 +1,7 @@
 import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
-import { isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
+import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
 import { LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
 export const LECTURE_VERSION = 1;
@@ -124,10 +124,11 @@ function validateNode(node, allowed, path, references, depth = 0, inLink = false
 }
 
 function validateLayout(layout, path) {
-  shape(layout, LECTURE_LAYOUT_FIELDS, path);
+  shape(layout, LECTURE_LAYOUT_FIELDS, path, ['rotation']);
   requireValue(LECTURE_LAYOUT_FIELDS.every(key => Number.isFinite(layout[key])) &&
     layout.width > 0 && layout.height > 0 && Number.isSafeInteger(layout.layer) && layout.layer >= 0,
   'invalid-layout', path, 'Posição e dimensões precisam ser finitas, com dimensões positivas e camada inteira não negativa.');
+  requireValue(!Object.hasOwn(layout, 'rotation') || Number.isFinite(layout.rotation), 'invalid-layout', path, 'A rotação é um número de graus.');
 }
 
 function validateTheme(owner, path) {
@@ -162,6 +163,8 @@ export function validateLecture(document) {
       requireValue(!isLectureShape(object.content) || Object.hasOwn(object, 'layout'), 'invalid-layout', objectPath,
         'Uma forma precisa dos cinco atributos de layout.');
       if (Object.hasOwn(object, 'layout')) validateLayout(object.layout, `${objectPath}.layout`);
+      requireValue(!object.layout?.rotation || !isLectureLine(object.content.attrs['data-shape']), 'invalid-layout', objectPath,
+        'Uma linha ou seta não tem rotação: mude as suas pontas.');
     }
   }
   for (const { id, path } of references) requireValue(ids.has(id), 'broken-reference', path, `Referência não encontrada: #${id}.`);
@@ -174,6 +177,7 @@ function serializeNode(node, object, depth) {
   const { tag, attrs, children } = node;
   const extra = object?.layout ? Object.fromEntries(LECTURE_LAYOUT_FIELDS.map(key =>
     [`data-layout-${key}`, String(object.layout[key])])) : {};
+  if (object?.layout?.rotation) extra['data-layout-rotation'] = String(object.layout.rotation);
   const attributes = Object.entries(object ? { id: object.id, ...attrs, ...extra } : attrs)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   const hidden = tag === 'aside' ? ' hidden' : '';

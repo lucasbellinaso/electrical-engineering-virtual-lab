@@ -6,6 +6,7 @@ const ELEMENT = 1;
 const TEXT = 3;
 const COMMENT = 8;
 const LAYOUT_ATTRIBUTES = LECTURE_LAYOUT_FIELDS.map(field => `data-layout-${field}`);
+const ROTATION_ATTRIBUTE = 'data-layout-rotation';
 const THEME_ATTRIBUTES = LECTURE_THEME_FIELDS.map(field => `data-theme-${field}`);
 const DERIVED = [['style', 'data-eevl-lecture-theme'], ['style', 'data-eevl-lecture-player'], ['script', 'data-eevl-lecture-player'],
   ['template', 'data-eevl-lecture-math']];
@@ -41,7 +42,7 @@ function readNode(element, path, objectRoot = false, depth = 0) {
   }
   const tag = element.localName;
   const attrs = Object.fromEntries(element.getAttributeNames().filter(name =>
-    !(objectRoot && (name === 'id' || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
+    !(objectRoot && (name === 'id' || name === ROTATION_ATTRIBUTE || LAYOUT_ATTRIBUTES.includes(name))) && !(tag === 'aside' && name === 'hidden'))
     .map(name => [name, element.getAttribute(name)]));
   const children = [];
   for (const child of element.childNodes) {
@@ -63,12 +64,17 @@ function readNode(element, path, objectRoot = false, depth = 0) {
 
 function readObject(element, path) {
   const result = { id: element.getAttribute('id'), content: readNode(element, path, true) };
-  if (LAYOUT_ATTRIBUTES.some(name => element.hasAttribute(name))) {
+  const rotation = element.getAttribute(ROTATION_ATTRIBUTE);
+  if (rotation !== null || LAYOUT_ATTRIBUTES.some(name => element.hasAttribute(name))) {
     const values = LAYOUT_ATTRIBUTES.map(name => element.getAttribute(name));
     if (values.some(value => value === null || !DECIMAL.test(value))) {
       throw new LectureFormatError('invalid-layout', path, 'Informe os cinco atributos decimais do layout.');
     }
     result.layout = Object.fromEntries(LECTURE_LAYOUT_FIELDS.map((field, index) => [field, Number(values[index])]));
+    if (rotation !== null && !DECIMAL.test(rotation)) {
+      throw new LectureFormatError('invalid-layout', path, 'Informe a rotação em graus, como número decimal.');
+    }
+    if (Number(rotation)) result.layout.rotation = Number(rotation);
   }
   return result;
 }

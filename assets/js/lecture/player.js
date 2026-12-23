@@ -36,7 +36,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   const layoutOf = element => {
     const [x, y, width, height, layer] = ['x', 'y', 'width', 'height', 'layer'].map(key =>
       element.hasAttribute(`data-layout-${key}`) ? Number(element.getAttribute(`data-layout-${key}`)) : NaN);
-    return Number.isFinite(x + y + width + height + layer) ? { x, y, width, height, layer } : null;
+    const rotation = Number(element.getAttribute('data-layout-rotation')) || 0;
+    return Number.isFinite(x + y + width + height + layer) ? { x, y, width, height, layer, rotation } : null;
   };
   const wrap = content => {
     const object = make('div', 'stage-object');
@@ -77,7 +78,12 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
           object.style.setProperty(name, `${value}px`);
         }
         object.style.setProperty('z-index', String(layout.layer));
-        bottom = Math.max(bottom, layout.y + layout.height);
+        const turn = layout.rotation * Math.PI / 180;
+        if (turn) {
+          object.style.setProperty('rotate', `${layout.rotation}deg`);
+          fixed = true;
+        }
+        bottom = Math.max(bottom, layout.y + (layout.height + Math.abs(layout.width * Math.sin(turn)) + Math.abs(layout.height * Math.cos(turn))) / 2);
       }
       if (free) {
         object.dataset.free = '';
@@ -149,7 +155,7 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
 
   function fit() {
     const { section, frame, sheet, fixed } = stages[active];
-    // Shapes point at places of the slide: on a narrow screen it keeps its layout, and can be zoomed.
+    // Shapes point at places of the slide, and a rotated object needs its box: on a narrow screen it keeps its layout, and can be zoomed.
     const flow = window.innerWidth < NARROW && !fixed;
     root.toggleAttribute('data-lecture-flow', flow);
     const place = value => {

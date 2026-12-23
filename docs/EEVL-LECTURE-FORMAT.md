@@ -35,6 +35,7 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 | Objeto | Elemento diretamente dentro do slide, com `id`. Elementos internos fazem parte do objeto. |
 | IDs e referências | IDs únicos em toda a aula, em minúsculas e separados por hífen. Não altere o ID ao renomear o título. O destino de `href="#id"` deve ser um slide ou objeto da mesma aula. |
 | Layout opcional | No elemento raiz do objeto, informe juntos `data-layout-x`, `data-layout-y`, `data-layout-width`, `data-layout-height` e `data-layout-layer`. Coordenadas no plano do slide, com dimensões positivas e camada inteira não negativa. A leitura em sequência segue a ordem da marcação. |
+| Rotação opcional | `data-layout-rotation`, junto dos cinco atributos de layout: graus no sentido horário, em torno do centro da caixa. `x`, `y`, largura e altura descrevem a caixa antes do giro. Sem o atributo, a rotação é zero. Linhas e setas não aceitam rotação: elas são definidas pelas duas pontas. |
 | Tema opcional | Atributos `data-theme-*` no `main` ou no `section`. Os campos e valores estão em [Temas](EEVL-LECTURE-L2B.md). |
 
 ## Objetos e marcação

@@ -98,20 +98,45 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .sheet-frame { margin-inline: auto; }
 /* The slide itself uses LECTURE_STAGE_RULES, shared with the presentation. */
 .sheet { border-radius: 9px; box-shadow: 0 0 0 1px #bfccda, 0 7px 21px #19375216; }
-.stage-object[data-selected] { border-color: #2380d5; }
+.stage-object { cursor: move; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.stage-object :is([contenteditable], textarea) { cursor: text; user-select: text; -webkit-user-select: text; }
+@media (hover: hover) { .stage-object:not([data-selected], [data-free]):hover { border-color: #2380d566; } }
+/* The box of an image is the image, also before it is moved. */
+.stage-object:not([data-positioned]):has(> .object-content > img) { width: fit-content; max-width: 100%; }
+/* A finger drags only the selected object. Over the others it scrolls the page. */
+.stage-object[data-selected], .stage-object[data-selected] * { touch-action: none; }
 .object-content :is(th, td) { cursor: pointer; }
 .object-content [data-cell-selected] { background: color-mix(in srgb, var(--lecture-accent) 16%, var(--lecture-background)); outline: 2px solid #357abd; outline-offset: -2px; }
 .object-content [data-image-placeholder] { background: var(--lecture-surface); color: var(--lecture-muted); display: block; padding: 1rem; }
-.grip { position: absolute; z-index: 2; scale: var(--grip-scale, 1); display: none; padding: 1px 7px; min-height: 29px; min-width: 29px; touch-action: none; background: #edf6ff; border-color: #397cbd; }
-.stage-object[data-selected] > .grip { display: block; }
-.grip[data-move] { top: -31px; right: 0; cursor: move; transform-origin: bottom right; }
-.grip[data-resize] { right: -16px; bottom: -16px; cursor: nwse-resize; transform-origin: 13px 13px; }
+.selection { position: absolute; z-index: 999; pointer-events: none; }
+/* The outline is thin, but a wider band around it drags the object. */
+.selection-edge { --band: calc(7px * var(--grip-scale, 1)); position: absolute; inset: calc(-1 * var(--band)); pointer-events: auto; cursor: move; touch-action: none; clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, calc(var(--band) + 2px) calc(var(--band) + 2px), calc(100% - var(--band) - 2px) calc(var(--band) + 2px), calc(100% - var(--band) - 2px) calc(100% - var(--band) - 2px), calc(var(--band) + 2px) calc(100% - var(--band) - 2px), calc(var(--band) + 2px) calc(var(--band) + 2px)); }
+.selection-edge::before { content: ""; position: absolute; inset: var(--band); border: calc(1.5px * var(--grip-scale, 1)) solid #2380d5; }
+.selection[data-line] > .selection-edge { display: none; }
+.grip { position: absolute; translate: -50% -50%; scale: var(--grip-scale, 1); width: 12px; height: 12px; min-width: 0; min-height: 0; padding: 0; border: 1.5px solid #2380d5; border-radius: 3px; background: #fff; box-shadow: 0 1px 3px #0003; pointer-events: auto; touch-action: none; }
+.grip:is(:hover, :active):not(:disabled) { background: #2380d5; border-color: #fff; }
+/* The area that can be pressed is larger, mostly outside of the object. */
+.grip::after { content: ""; position: absolute; inset: -4px; }
+.grip[data-rotate] { left: 50%; top: calc(-32px * var(--grip-scale, 1)); width: 16px; height: 16px; border-radius: 50%; cursor: grab; }
+.grip[data-rotate]:active { cursor: grabbing; }
+.grip[data-rotate][data-below] { top: calc(100% + 32px * var(--grip-scale, 1)); }
+.grip[data-rotate]::before { content: ""; position: absolute; left: calc(50% - .75px); top: 100%; width: 1.5px; height: 18px; background: #2380d5; pointer-events: none; }
+.grip[data-rotate][data-below]::before { top: auto; bottom: 100%; }
+.grip:is([data-start], [data-end]) { width: 18px; height: 18px; border-radius: 50%; border-width: 2px; cursor: crosshair; }
+@media (any-pointer: coarse) {
+  .grip::after { inset: -9px; }
+  .grip[data-resize*="n"]::after { top: -14px; bottom: -2px; }
+  .grip[data-resize*="s"]::after { bottom: -14px; top: -2px; }
+  .grip[data-resize*="w"]::after { left: -14px; right: -2px; }
+  .grip[data-resize*="e"]::after { right: -14px; left: -2px; }
+  .grip:is([data-rotate], [data-start], [data-end])::after { inset: -12px; }
+}
+.guide { position: absolute; z-index: 998; pointer-events: none; }
+.guide[data-axis="x"] { border-left: calc(1px * var(--grip-scale, 1)) dashed #d6336c; }
+.guide[data-axis="y"] { border-top: calc(1px * var(--grip-scale, 1)) dashed #d6336c; }
 
-.grip:is([data-start], [data-end]) { min-width: 18px; min-height: 18px; width: 18px; height: 18px; padding: 0; border-radius: 50%; border-width: 2px; translate: -50% -50%; cursor: crosshair; pointer-events: auto; }
-.stage-object[data-free] > .grip { pointer-events: auto; }
-.stage-object[data-free] svg > * { pointer-events: visiblePainted; cursor: pointer; }
+.stage-object[data-free] svg > * { pointer-events: visiblePainted; }
 .stage-object[data-free] svg > [data-hit] { pointer-events: stroke; }
-.stage-object[data-free][data-selected]:has(> [data-start]) { border-color: transparent; }
 .thumb-block[data-tag="div"] { height: .45rem; width: 25%; background: none; border: 1px solid var(--lecture-accent); }
 
 #import-dialog { width: min(44rem, calc(100% - 2rem)); max-height: 90vh; padding: 1.15rem; border: 1px solid #8ca6c2; border-radius: .7rem; color: #1e2c40; }

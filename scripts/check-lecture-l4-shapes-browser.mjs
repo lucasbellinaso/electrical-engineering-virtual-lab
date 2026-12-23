@@ -59,7 +59,7 @@ try {
   await set(field('text-1'), 'Cliente **NFS** $\\tau$', 'input');
   await page.wait(() => ev("!!document.querySelector('[data-object=\"forma-1\"] .shape-label svg')"), 'Equação no rótulo');
   assert.equal(await css('[data-object="forma-1"] .shape-label', 'color'), await css('#sheet', 'background-color'));
-  await drag('[data-object="forma-1"] [data-resize]', 40, 20);
+  await drag('.selection [data-resize="se"]', 40, 20);
   assert.deepEqual(await layout(), { x: 280, y: 120, width: 260, height: 116 });
   assert.equal(await ev("document.querySelector('[data-object=\"forma-1\"] [data-shape] > svg').getAttribute('width')"), '260');
   await click('#add-shape');
@@ -75,13 +75,13 @@ try {
   await set(field('x'), '410');
   await set(field('y'), '228');
   // The end crosses to the left and up, and the direction follows it.
-  await drag('[data-object="seta-1"] [data-end]', -300, -100);
+  await drag('.selection [data-end]', -300, -100);
   assert.deepEqual(await layout(), { x: 330, y: 136, width: 80, height: 100 });
   assert.equal(await ev("document.querySelector('[data-object=\"seta-1\"] [data-shape]').dataset.direction"), 'left-up');
   await click('#undo');
-  await drag('[data-object="seta-1"] [data-end]', 0, 104);
+  await drag('.selection [data-end]', 0, 104);
   assert.deepEqual(await layout(), { x: 410, y: 236, width: 220, height: 104 });
-  await ev("document.querySelector('[data-object=\"seta-1\"] [data-end]').focus()");
+  await ev("document.querySelector('.selection [data-end]').focus()");
   await press('ArrowDown', 40);
   assert.equal((await layout()).height, 105);
   assert.equal(await ev("document.activeElement.hasAttribute('data-end')"), true);
@@ -91,7 +91,7 @@ try {
   // The stage draws the tip exactly at the grip.
   const tip = await ev(`(() => { const path = document.querySelector('[data-object="seta-1"] svg path'), [, x, y] = / L (\\S+) (\\S+) L/.exec(path.getAttribute('d'));
     const point = new DOMPoint(Number(x), Number(y)).matrixTransform(path.getScreenCTM()); return { x: point.x, y: point.y }; })()`);
-  const grip = await center('[data-object="seta-1"] [data-end]');
+  const grip = await center('.selection [data-end]');
   assert.ok(Math.hypot(tip.x - grip.x, tip.y - grip.y) < 1, JSON.stringify({ tip, grip }));
   // Inside an unfilled shape the object below can be selected. On its line, the shape is.
   await click('#add-shape');

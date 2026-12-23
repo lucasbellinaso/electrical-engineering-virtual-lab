@@ -46,5 +46,5 @@ O roteiro usa uma imagem com quatro cores e confere pixels da tela no editor, na
 
 - Uma imagem vinculada por caminho mostra o recorte na apresentação, mas só pode ser ajustada no editor depois de incorporada.
 - Sem JavaScript, a imagem aparece inteira.
-- Rotação, ajuste de cores e recorte de formas ou de quadros de simuladores não fazem parte desta etapa.
+- Ajuste de cores e recorte de formas ou de quadros de simuladores não fazem parte desta etapa.
 - Verificado em Chrome. Firefox e Safari ainda requerem teste.

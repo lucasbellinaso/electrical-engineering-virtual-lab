@@ -3,6 +3,8 @@
 //   data-crop-shape="box | ellipse | polygon"
 //   data-crop-points="x y, x y, x y"   percentages of the cropped area, for a polygon
 
+import { LECTURE_IMAGE_FRAME, placeLectureBox } from './placement.js';
+
 export const LECTURE_CROP_SHAPES = Object.freeze(['box', 'ellipse', 'polygon']);
 export const LECTURE_CROP_ATTRIBUTES = Object.freeze(['data-crop', 'data-crop-shape', 'data-crop-points']);
 export const LECTURE_CROP_HANDLES = Object.freeze(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']);
@@ -119,20 +121,17 @@ export function removeLectureCropPoint(crop, index) {
   return crop.points.length > 3 ? { ...crop, points: crop.points.toSpliced(index, 1) } : crop;
 }
 
-// Border and padding of an object around its image, in slide units.
-const FRAME = { width: 20, height: 10 };
+const FRAME = LECTURE_IMAGE_FRAME;
 /** Layout that keeps the visible part of an image at the same place and scale after a new crop. */
 export function lectureRecropLayout(layout, before, after, size) {
   const width = part => part.width / 100 * size.width;
   const height = part => part.height / 100 * size.height;
   const inner = { width: Math.max(1, layout.width - FRAME.width), height: Math.max(1, layout.height - FRAME.height) };
   const scale = Math.min(inner.width / width(before), inner.height / height(before));
-  const left = layout.x + (inner.width - width(before) * scale) / 2 + (after.x - before.x) / 100 * size.width * scale;
-  const top = layout.y + (inner.height - height(before) * scale) / 2 + (after.y - before.y) / 100 * size.height * scale;
-  return {
-    x: round(Math.max(0, left)), y: round(Math.max(0, top)), width: round(Math.max(24, width(after) * scale + FRAME.width)),
-    height: round(Math.max(14, height(after) * scale + FRAME.height)), layer: layout.layer,
-  };
+  const left = (inner.width - width(before) * scale) / 2 + (after.x - before.x) / 100 * size.width * scale;
+  const top = (inner.height - height(before) * scale) / 2 + (after.y - before.y) / 100 * size.height * scale;
+  const box = { width: Math.max(24, width(after) * scale + FRAME.width), height: Math.max(14, height(after) * scale + FRAME.height) };
+  return placeLectureBox(layout, { x: left + (box.width - layout.width) / 2, y: top + (box.height - layout.height) / 2 }, box.width, box.height);
 }
 
 /**

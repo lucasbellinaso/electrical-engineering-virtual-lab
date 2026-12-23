@@ -69,7 +69,7 @@ Com `EDITOR_FILE=/caminho/editor.html`, os roteiros de navegador verificam o edi
 
 ## Limites
 
-- As setas não acompanham as formas quando elas são movidas. Não há rotação, agrupamento nem desenho à mão livre.
+- As setas não acompanham as formas quando elas são movidas. Não há agrupamento nem desenho à mão livre.
 - Um SVG importado mantém as próprias cores e pode ficar pouco visível em um tema escuro.
 - Sem JavaScript, aparecem os rótulos, mas não os desenhos.
 - No slide, a edição usa um campo com as mesmas marcas do inspetor, conforme a [interface do editor](EEVL-LECTURE-UI.md). O editor visual de equações pertence ao L4b.

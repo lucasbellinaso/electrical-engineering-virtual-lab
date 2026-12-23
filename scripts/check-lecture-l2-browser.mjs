@@ -46,11 +46,11 @@ try {
   await set('[data-field="text-1"]', '**4 — No cliente:** Leia o arquivo e explique o limite perdido.');
   assert.match(await page.ev("document.querySelector('[data-object=conferir-arquivo]').textContent"), /limite perdido/);
   const y = Number(await field('[data-field="y"]'));
-  await drag('[data-object="conferir-arquivo"] [data-move]', 20, 26);
+  await drag('[data-object="conferir-arquivo"]', 20, 26);
   const moved = Number(await field('[data-field="y"]'));
   assert.ok(moved > y);
   const width = Number(await field('[data-field="width"]'));
-  await drag('[data-object="conferir-arquivo"] [data-resize]', -90, 16);
+  await drag('.selection [data-resize="se"]', -90, 16);
   const resized = Number(await field('[data-field="width"]'));
   assert.ok(resized < width);
   await click('#undo');
