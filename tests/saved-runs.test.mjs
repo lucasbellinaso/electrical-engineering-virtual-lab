@@ -71,3 +71,12 @@ test('a run of a scenario takes the place and the star of the earlier one of the
   const second = store.save(data(), 'Novo nome', {origin: 'scenario:base'}).run;
   assert.deepEqual(store.list().map((r) => r.name), ['Base', 'Novo nome']); assert.equal(store.reference(), second.id); assert.ok(store.get(mine.id));
 });
+
+test('a copy already reduced is kept as it is: the same curves and the same count as a run saved at once', () => {
+  const n = 30000, x = Float64Array.from({length: n}, (_, i) => i);
+  for (const y of [x.map((i) => i % 2), new Float64Array(n).fill(5)]) {
+    const run = {series: [{label: 'a', x, y}], params: {k: 1}}, once = createSavedRuns().save(run, 'A').run, held = createSavedRuns().save(snapshotRun(run), 'A', {origin: 'scenario:a', reduced: true}).run;
+    assert.deepEqual(held.series, once.series); assert.equal(held.decimated, true); assert.equal(held.series[0].decimated, once.series[0].decimated); assert.ok(held.series[0].decimated > 0);
+    assert.equal(held.bytes, once.bytes); assert.deepEqual(held.params, once.params); assert.equal(held.origin, 'scenario:a');
+  }
+});

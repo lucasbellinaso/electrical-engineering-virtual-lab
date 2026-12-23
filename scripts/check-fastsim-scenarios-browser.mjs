@@ -128,6 +128,19 @@ try {
     await ev(`(${T}.savedRuns.clear(),true)`); await click('#tab-scenarios'); await ev("(document.querySelector('#run-status').textContent='',true)");
   }
   const kept2 = await ev(`${T}.modelEvlmText()`); await ev(`${T}.openModelText(${J(kept2)},'parcial2.evlm')`); await settle(); assert.deepEqual(await values(), LONGO); await open('sol'); assert.deepEqual(await values(), SOL);
+  // a SEP region in RMS goes to another solver, which this button does not have yet: said before the results on screen are taken out
+  const RMS = MODEL.replace('model painel', 'model rms').replace('  netlist\n', `  scenarios
+    a = scenario(label='A', values={G: 1})
+    b = scenario(label='B', values={G: 2})
+  end
+  netlist
+    EQ = equivalent_grid(as=sa, bs=sb, cs=sc, n=gnd, Vn=13800, Scc=500e6, xr=10)
+`).replace('  simulation', `  drawings
+    SEP1 = sep_region(members=['EQ'], mode='rms', analysis='rms-dynamics', representation='positive', S_base=10e6, rms_t_stop=1, x=0, y=0)
+  end
+  simulation`);
+  await ev(`${T}.openModelText(${J(RMS)},'rms.evlm')`); await settle(); await open('a'); await click('#scn-run-all'); await settle();
+  assert.match(await status(), /região SEP em RMS/); assert.equal(await ev(`${T}.scenarioState().running`), false); assert.equal(await ev(`${T}.savedRuns.list().length`), 0);
   // tabs: each project has its own
   await ev(`${T}.openModelText(${J(MODEL.replace('model painel', 'model outro'))},'outro.evlm')`); await settle(); assert.deepEqual(await cards(), []);
   await ev("document.querySelectorAll('#doc-tabs [role=tab]')[0].click()"); await settle(); assert.deepEqual((await cards()).map((x) => x[0]), ['sol']);

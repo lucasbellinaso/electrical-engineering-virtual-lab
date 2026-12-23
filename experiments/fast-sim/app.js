@@ -2069,6 +2069,7 @@ async function runAllScenarios() {
   if (running() || scnBusy) return;
   const st = scenarioState(); if (st.inSub || st.scenarios.length < 2) return;
   if (an.type !== 'tran' || contOn) { say(tr('scn.onlyTime')); return; }
+  if (rmsRegions().length) { say(tr('scn.noRms')); return; }   // Simulate sends it to another solver (runRegionRms)
   if (st.modified && !lock) { say(tr('scn.saveFirst')); return; }
   if (st.errors || !simValid()) { say(tr('run.invalid', {message: tr(st.errors ? 'tab.model' : 'tab.sim')})); return; }
   if (!st.active && !openScenario(st.scenarios.at(-1).name)) return;
@@ -2091,7 +2092,7 @@ async function runAllScenarios() {
         onProgress: ({done, fraction}) => { const pct = Math.round(fraction * 100); $('#run-progress').value = pct; say(tr('scn.progress', {done, n: jobs.length, pct})); },
         onLog: (s, text) => { if (!REC_LINE.test(text) && !DISPLAY_CUT.test(text)) log(`${s.label}: ${text}`, /^aviso: (sonda |partida em regime |máquina )/.test(text) ? 'warn' : 'info'); },
         onResult: (s, msg) => {   // reduced now: only the one on screen keeps every sample
-          results.set(s.name, {...runDataOf(msg), figures: figureSpecs(msg)}); const kept = snapshotRun(results.get(s.name)); results.set(s.name, kept);
+          results.set(s.name, {...runDataOf(msg), figures: figureSpecs(msg)}); const kept = snapshotRun(results.get(s.name), savedRuns.limits.maxPoints); results.set(s.name, kept);
           saveScenarioFiles(msg, s.name); if (s.name === shown) mine = msg;
         },
         onError: (s, msg) => fail(s, engineError(msg)),
@@ -2102,7 +2103,7 @@ async function runAllScenarios() {
       endRun();
     }
     const lost = [];
-    for (const s of list) if (results.has(s.name)) { const saved = savedRuns.save(results.get(s.name), s.label, {origin: `scenario:${s.name}`}); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label])); }
+    for (const s of list) if (results.has(s.name)) { const saved = savedRuns.save(results.get(s.name), s.label, {origin: `scenario:${s.name}`, reduced: true}); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label])); }
     if (mine) { if (mine.sigInfo) { sigInfo = mine.sigInfo; netMemo.state = null; view.refresh(); } showResults(mine); showStats(mine.stats, []); showWorkspace(mine); showChecks(mine.checks); window.__fastSimLastResult = mine; tourEvent('sim:finished'); }
     const text = [tr('scn.allDone', {n: results.size, ms: Math.round(performance.now() - t0)}), ...(failed.length ? [tr('scn.failed', {names: failed.join(', ')})] : []), ...(lost.length ? [tr('scn.dropped', {names: [...new Set(lost)].join(', ')})] : [])].join(' ');
     say(text); log(text, failed.length || lost.length ? 'warn' : 'info');
