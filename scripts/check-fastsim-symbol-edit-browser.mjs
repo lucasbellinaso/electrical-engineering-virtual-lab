@@ -57,6 +57,7 @@ try {
   // another project tab and back
   await ev(`(${T}.openModelText(${J(MAIN.replace('model t', 'model u'))},'u.evlm'),true)`); await sleep(200);
   assert.equal(await ev("document.querySelector('.fs-symbol-frame').childElementCount"), 0);
+  assert.equal(await ev(`${T}.openModelText('evlm 1\\nmodel e\\nend\\n','e.evlm').ok`), true, 'a model without that submodel opens too');
   await ev(`(${T}.projectTabs.switchTo(${T}.projectTabs.list()[0].id),true)`);
   await sleep(300);
   assert.deepEqual([await kinds(), (await symbol())?.label], [['line'], 'Buck'], 'the tab comes back in the symbol');

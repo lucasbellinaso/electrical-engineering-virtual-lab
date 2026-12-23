@@ -996,8 +996,9 @@ function loadModel(m, undoLabel, {silent = false} = {}) {
   try { if (m.diagram) loaded = fromJSON(m.diagram, registry); }   // throws EditorError with a readable message: nothing changes then
   catch (e) { registry.setSubmodels(previous); throw e; }
   model = {...m, submodels: subs, scripts: {...m.scripts}, simulation: {...m.simulation}};
-  path = []; symbolView = false; symbolMode?.leave();
+  path = []; symbolView = false;
   whileLoading(() => stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), undoLabel));
+  symbolMode?.leave();   // only now: the diagram and the types of the registry are of the same model
   stack.clearHistory();
   modelPanel.setModel(model); showSimFields();
   codeEditor?.setText(model.scripts[script] ?? '');

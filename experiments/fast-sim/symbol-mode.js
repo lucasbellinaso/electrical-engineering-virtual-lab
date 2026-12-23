@@ -74,6 +74,6 @@ export function createSymbolMode({view, doc, stack, tr, active, locked, key, sub
       const W = k * Math.max(1, r.width), H = k * Math.max(1, r.height);
       view.setViewBox({x: x + (w - W) / 2, y: y + (h - H) / 2, w: W, h: H});
     },
-    leave() { drag = null; view.setArtworkBase(null); draw(); },
+    leave() { drag = null; if (view.hasArtworkBase()) view.setArtworkBase(null); draw(); },
   };
 }
