@@ -43,7 +43,11 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content table[data-borders="outer"] { border-width: var(--table-weight, 1px); }
 .object-content table[data-borders="horizontal"] :is(th, td) { border-block-width: var(--table-weight, 1px); }
 .object-content table[data-borders="rules"], .object-content table[data-borders="rules"] > thead { border-block: var(--table-weight, 1px) solid var(--table-stroke, var(--lecture-line)); }
-.object-content :is(th, td) { padding: 6px 9px; text-align: start; }
+.object-content :is(th, td) { padding: 6px 9px; text-align: start; vertical-align: middle; }
+.object-content :is(th, td)[data-valign="top"] { vertical-align: top; }
+.object-content :is(th, td)[data-valign="bottom"] { vertical-align: bottom; }
+.stage-object[data-positioned]:has(> .object-content > table) { height: auto !important; }
+.stage-object[data-positioned] > .object-content:has(> table) { height: auto; overflow: visible; }
 .object-content :is(th, td):empty::before { content: "\\200b"; }
 .object-content th { background: var(--lecture-surface); }
 .object-content :is(aside, blockquote) { border-inline-start: 4px solid var(--lecture-line); color: var(--lecture-muted); padding-inline-start: 10px; }

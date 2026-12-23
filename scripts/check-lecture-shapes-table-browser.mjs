@@ -8,7 +8,7 @@ import { launchPage } from './lib/browser-page.mjs';
 const artifacts = fileURLToPath(new URL('../artifacts/', import.meta.url));
 await mkdir(artifacts, { recursive: true });
 const folder = await mkdtemp(join(artifacts, 'lecture-shapes-table-'));
-const [CTRL, SHIFT] = [2, 8];
+const [ALT, CTRL, SHIFT] = [1, 2, 8];
 let page;
 try {
   page = await launchPage({ shots: process.env.SHOTS });
@@ -25,27 +25,27 @@ try {
   const rect = selector => ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; })()`);
   const center = async selector => { const r = await rect(selector); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
   const spot = async (x, y) => { const r = await rect('#sheet'); return { x: r.x + x * r.width / 960, y: r.y + y * r.width / 960 }; };
-  const event = (type, at, button = 'left', clickCount = 1) => page.cdp('Input.dispatchMouseEvent', { type, ...at, clickCount, button, buttons: type === 'mouseReleased' ? 0 : button === 'right' ? 2 : 1 });
+  const event = (type, at, button = 'left', clickCount = 1, modifiers = 0) => page.cdp('Input.dispatchMouseEvent', { type, ...at, modifiers, clickCount, button, buttons: type === 'mouseReleased' ? 0 : button === 'right' ? 2 : 1 });
   const hover = async at => { await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...(typeof at === 'string' ? await center(at) : at), button: 'none', buttons: 0 }); await settle(); };
-  const mouse = async (at, { button = 'left', clicks = 1 } = {}) => {
+  const mouse = async (at, { button = 'left', clicks = 1, modifiers = 0 } = {}) => {
     if (typeof at === 'string') { await ev(`document.querySelector(${JSON.stringify(at)}).scrollIntoView({ block: 'nearest' })`); at = await center(at); }
     await hover(at);
     for (let count = 1; count <= clicks; count++) {
-      await event('mousePressed', at, button, count);
+      await event('mousePressed', at, button, count, modifiers);
       await page.sleep(90);
-      await event('mouseReleased', at, button, count);
+      await event('mouseReleased', at, button, count, modifiers);
     }
     await settle();
   };
-  const drag = async (from, dx, dy, hold) => {
+  const drag = async (from, dx, dy, hold, modifiers = 0) => {
     const k = (await rect('#sheet')).width / 960;
     if (typeof from === 'string') from = await center(from);
     await hover(from);
-    await event('mousePressed', from);
+    await event('mousePressed', from, 'left', 1, modifiers);
     await page.sleep(90);
-    for (const part of [.3, .7, 1]) await event('mouseMoved', { x: from.x + dx * k * part, y: from.y + dy * k * part });
+    for (const part of [.3, .7, 1]) await event('mouseMoved', { x: from.x + dx * k * part, y: from.y + dy * k * part }, 'left', 1, modifiers);
     if (hold) await hold();
-    await event('mouseReleased', { x: from.x + dx * k, y: from.y + dy * k });
+    await event('mouseReleased', { x: from.x + dx * k, y: from.y + dy * k }, 'left', 1, modifiers);
     await settle();
   };
   const codes = { Escape: 27, Enter: 13, Tab: 9, Delete: 46, End: 35, Home: 36, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39 };
@@ -72,7 +72,7 @@ try {
   const [button, panel] = [await rect('#add-shape'), await rect('.shape-gallery')];
   assert.ok(panel.y >= button.bottom - 1 && panel.x <= button.right && panel.right >= button.x, 'A galeria abre abaixo do botão');
   assert.equal(await ev("document.querySelector('#add-shape').getAttribute('aria-expanded')"), 'true');
-  assert.deepEqual(await ev("[...document.querySelectorAll('.shape-row')].map(x => [x.getAttribute('aria-label'), x.children.length])"), [['Básicas', 5], ['Triângulos', 8], ['Setas em bloco', 15], ['Linhas e conectores', 3]]);
+  assert.deepEqual(await ev("[...document.querySelectorAll('.shape-row')].map(x => [x.getAttribute('aria-label'), x.children.length])"), [['Básicas', 4], ['Quadriláteros', 5], ['Triângulos', 8], ['Setas em bloco', 15], ['Linhas e conectores', 3]]);
   const names = await ev("[...document.querySelectorAll('.shape-choice')].map(x => x.getAttribute('aria-label'))");
   assert.equal(new Set(names).size, names.length);
   for (const name of ['Retângulo', 'Retângulo com cantos arredondados', 'Círculo', 'Losango', 'Triângulo: para cima', 'Seta em bloco: para baixo e à esquerda']) assert.ok(names.includes(name), name);
@@ -86,7 +86,7 @@ try {
   // Only with the keyboard: Enter, arrows, Enter.
   await press('Enter');
   await press('ArrowDown'); await press('ArrowRight');
-  assert.equal(await ev('document.activeElement.dataset.choice'), 'triangle-down');
+  assert.equal(await ev('document.activeElement.dataset.choice'), 'parallelogram-right');
   await press('Home'); await press('ArrowRight'); await press('Enter');
   assert.deepEqual([await focused(), await ev("document.querySelector('[data-object=\"forma-1\"] [data-shape]').dataset.cornerRadius")], ['forma-1', '16']);
   await undo();
@@ -101,7 +101,7 @@ try {
     const own = await ev("document.querySelector('.stage-object[data-selected]').dataset.object");
     placed.push(own);
     const line = own.startsWith('seta');
-    for (const [name, value] of [['width', line ? 110 : 116], ['height', line ? 16 : 76], ['x', 10 + index % 7 * 126], ['y', 6 + Math.floor(index / 7) * 92]]) await set(name, value);
+    for (const [name, value] of [['width', line ? 110 : 116], ['height', line ? 16 : 76], ['x', 10 + index % 7 * 126], ['y', 4 + Math.floor(index / 7) * 84]]) await set(name, value);
     if (!line) { await set('fill', index % 3 ? 'surface' : 'accent'); await set('text-1', `${index + 1}`, 'input'); }
   }
   assert.equal(new Set(placed).size, all.length);
@@ -114,6 +114,57 @@ try {
   assert.deepEqual(await outside(), []);
   await page.shot('formas-todas');
   console.log(`OK: galeria com ${all.length} formas, por mouse e teclado, com nome, texto dentro da forma e um passo de desfazer.`);
+
+  // Shift and Ctrl, as in the drawings of the Canvas.
+  await free();
+  const field = async name => Number(await ev(`document.querySelector('[data-field="${name}"]').value`));
+  const own = async () => [await field('x'), await field('y'), await field('width'), await field('height')];
+  await mouse('#add-shape'); await mouse('[data-choice="ellipse"]');
+  await drag('.selection [data-resize="se"]', 90, 12, null, SHIFT);
+  assert.equal(await field('width'), await field('height'), 'Shift: círculo');
+  assert.ok(await field('width') > 260);
+  await undo();
+  await drag('.selection [data-resize="s"]', 0, 43, null, SHIFT | ALT);
+  assert.equal(await field('width'), await field('height'), 'Shift em um lado');
+  await undo();
+  // Ctrl: the sides go to multiples of 10 from the corner of the slide, where the rulers have their zero.
+  const zero = await ev("(() => { const s = document.querySelector('#sheet').getBoundingClientRect(), b = document.querySelector('#blocks').getBoundingClientRect(), k = s.width / 960; return [(b.x - s.x) / k, (b.y - s.y) / k]; })()");
+  const inGrid = (values, message) => values.forEach(value => near(Math.abs(value - Math.round(value / 10) * 10), 0, `${message} (${values})`, .05));
+  const edge = await (async () => { const r = await rect('.selection'); return { x: r.x + r.width * .25, y: r.y }; })();
+  await drag(edge, 37, 26, null, CTRL | ALT);
+  let [x, y, width, height] = await own();
+  inGrid([x + zero[0], y + zero[1]], 'Ctrl ao mover');
+  assert.equal(await count('.s-ctx'), 0, 'Ctrl e arrastar não abre o menu');
+  await undo();
+  await drag('.selection [data-resize="se"]', 33, 27, null, CTRL | ALT);
+  [x, y, width, height] = await own();
+  inGrid([x + width + zero[0], y + height + zero[1]], 'Ctrl ao redimensionar');
+  await undo();
+  // On a Mac, Ctrl with the button opens the menu: nothing is dragged then.
+  const before0 = await own();
+  const middle = await center('.selection [data-resize="se"]');
+  await hover(middle);
+  await event('mousePressed', middle, 'left', 1, CTRL);
+  await ev(`document.elementFromPoint(${middle.x}, ${middle.y}).dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, ctrlKey: true, button: 0, clientX: ${middle.x}, clientY: ${middle.y}, pointerType: 'mouse' }))`);
+  await event('mouseMoved', { x: middle.x + 60, y: middle.y + 60 }, 'left', 1, CTRL);
+  await event('mouseReleased', { x: middle.x + 60, y: middle.y + 60 }, 'left', 1, CTRL);
+  await press('Escape');
+  assert.deepEqual(await own(), before0);
+  // The end of an arrow: eight directions with Shift, the grid with Ctrl.
+  await mouse('#add-arrow');
+  for (const [dx, dy, expected] of [[-110, 97, 'right-down'], [-10, 13, 'right'], [-215, 120, 'down'], [-120, -80, 'right-up']]) {
+    await drag('.selection [data-end]', dx, dy, null, SHIFT | ALT);
+    const [, , w, h] = await own();
+    assert.equal(await ev("document.querySelector('.stage-object[data-selected] [data-shape]').dataset.direction ?? 'right'"), expected);
+    if (expected.includes('-')) near(w, h, `45 graus, ${expected}`, .05);
+    if (expected === 'right-down') await page.shot('seta-45');
+    await undo();
+  }
+  await drag('.selection [data-end]', -33, 58, null, CTRL | ALT);
+  [x, y, width, height] = await own();
+  inGrid([x + width + zero[0], y + height + zero[1]], 'Ctrl na ponta');
+  assert.deepEqual(errors(), []);
+  console.log('OK: Shift deixa a forma quadrada e a seta em 45 graus, e Ctrl usa a grade do slide, sem abrir o menu.');
 
   // One block arrow: text with a double click, resize, turn, colors and another shape.
   await free();
@@ -233,15 +284,16 @@ try {
   const sizes = () => ev(`[...document.querySelectorAll('${table} thead th')].map(x => x.offsetWidth)`);
   await mouse(`${table} tbody tr:nth-child(1) > td:nth-child(1)`);
   const start = await sizes();
-  const grip = '.column-grip';
-  await drag(grip, 80, 0, () => page.shot('tabela-coluna'));
+  // Not at the middle of the line, where it can cross the one of a row.
+  const line = async index => { const r = await rect(`.table-grip[data-axis="x"][data-index="${index}"]`); return { x: r.x + r.width / 2, y: r.y + 14 }; };
+  await drag(await line(0), 80, 0, () => page.shot('tabela-coluna'));
   const moved = await sizes();
   near(moved[0], start[0] + 80, 'Primeira coluna', 4); near(moved[1], start[1] - 80, 'Segunda coluna', 4); near(moved[3], start[3], 'Última coluna', 2);
   await undo();
   assert.equal(await ev(`document.querySelector('${table}').dataset.columns ?? null`), null);
-  await drag(grip, 80, 0, () => press('Escape'));
+  await drag(await line(0), 80, 0, () => press('Escape'));
   assert.deepEqual([await sizes(), await count(`${table} colgroup`)], [start, 0]);
-  await drag(grip, -900, 0);
+  await drag(await line(0), -900, 0);
   near((await sizes())[0], 24, 'Largura mínima', 2);
   await mouse('[data-table="table-equal"]');
   const equal = await sizes();
@@ -256,17 +308,141 @@ try {
   assert.deepEqual(errors(), []);
   console.log('OK: cor de fundo, alinhamento, texto, cabeçalho, bordas, linhas e larguras, com um passo em cada ação.');
 
-  // The table of an area does not grow while there is room.
-  const height = Number(await ev("document.querySelector('[data-field=\"height\"]').value"));
-  assert.equal(height, Number(await ev("document.querySelector('[data-area=\"content\"]').closest('.stage-object').offsetHeight")));
-  assert.ok(height > 300 && height < 420, `Altura ${height}`);
+  // Several cells: with the mouse, with Shift and a click, and with Shift and the arrows. The format is for all of them.
+  const chosen = () => ev(`[...document.querySelectorAll('${table} [data-cell-selected]')].map(x => x.textContent.replace(/\\s+/g, ' ').trim())`);
+  const body = (row, column) => `${table} tbody tr:nth-child(${row}) > :nth-child(${column})`;
+  const across = async (from, to, hold) => { const [a, b] = [await center(from), await center(to)]; const k = (await rect('#sheet')).width / 960; await drag(a, (b.x - a.x) / k, (b.y - a.y) / k, hold); };
+  const place = await own();
+  await across(body(1, 3), body(2, 4), () => page.shot('tabela-selecao'));
+  assert.deepEqual(await chosen(), ['12', 'V', '2,0', 'A']);
+  assert.deepEqual(await own(), place, 'Arrastar células não move a tabela');
+  assert.equal(await ev("document.querySelector('[data-field=\"table-part\"]').selectedOptions[0].text"), '4 células selecionadas');
+  assert.equal(await count('#object-properties [data-cell-input]'), 0);
+  await mouse(body(2, 1)); await mouse(body(3, 3), { modifiers: SHIFT });
+  assert.equal((await chosen()).length, 6);
+  await mouse(body(1, 1));
+  await press('ArrowRight', SHIFT); await press('ArrowDown', SHIFT);
+  assert.equal((await chosen()).length, 4);
+  await press('ArrowLeft', SHIFT);
+  assert.equal((await chosen()).length, 2);
+  await press('ArrowRight');
+  assert.equal((await chosen()).length, 1);
+  await mouse(body(3, 2)); await mouse(body(3, 4), { modifiers: SHIFT });
+  await set('table-fill', 'surface');
+  await mouse('#object-properties [data-align-choice="center"]');
+  await set('table-fill', 'theme');
+  await undo();
+  assert.deepEqual(await ev(`[...document.querySelectorAll('${table} tbody tr:nth-child(3) > td')].map(x => [x.dataset.fill ?? '', x.dataset.align ?? ''])`), [['', ''], ['surface', 'center'], ['surface', 'center'], ['surface', 'center']]);
+  assert.equal((await chosen()).length, 3, 'A seleção continua depois de formatar');
+
+  // Merge: the texts stay, one below the other. One step to undo, and split gives the cells back.
+  const structure = () => ev(`[...document.querySelectorAll('${table} tr')].map(row => [...row.cells].map(x => (x.textContent || '-') + (x.colSpan > 1 ? 'c' + x.colSpan : '') + (x.rowSpan > 1 ? 'r' + x.rowSpan : '')).join('|'))`);
+  const original = await structure();
+  await across(body(1, 3), body(2, 4));
+  await mouse('[data-table="menu-cells-join"]');
+  assert.equal((await structure())[1].split('|').at(-1), '12V2,0Ac2r2');
+  assert.equal(await count(`${body(1, 3)} br`), 3);
+  assert.equal((await chosen()).length, 1);
+  await undo();
+  assert.deepEqual(await structure(), original, 'Um passo de desfazer');
+  await mouse('#redo');
+  // From the right button, over the chosen cells: across the heading it is not possible.
+  await across(`${table} thead th:nth-child(1)`, body(1, 1));
+  assert.equal(await ev("document.querySelector('[data-table=\"menu-cells-join\"]').disabled"), true);
+  await across(body(2, 1), body(3, 1));
+  await mouse(body(3, 1), { button: 'right' });
+  assert.equal((await chosen()).length, 2, 'O botão direito mantém a seleção');
+  await page.shot('tabela-menu');
+  await mouse('.s-ctx [data-id="cells-join"]');
+  assert.match((await structure())[2], /^CorrentePotênciar2/);
+  // A joined cell crossed by a new row or column grows, and it comes whole to a selection.
+  await mouse(body(1, 1));
+  await mouse('[data-table="menu-row-below"]');
+  assert.match((await structure())[1], /c2r3$/);
+  await undo();
+  await mouse(`${table} thead th:nth-child(3)`);
+  await mouse('[data-table="menu-column-right"]');
+  assert.match((await structure())[1], /c3r2$/);
+  await mouse('[data-table="menu-column-delete"]');
+  assert.match((await structure())[1], /c2r2$/);
+  await undo(); await undo();
+  await across(body(1, 2), `${table} tbody tr:nth-child(1) > td:nth-child(3)`);
+  assert.equal((await chosen()).length, 3);
+  // Tab goes by the cells that exist.
+  await mouse(body(1, 2), { clicks: 2 });
+  await press('Tab');
+  assert.equal(await ev(`document.querySelector('${table} [data-cell-selected]').rowSpan`), 2);
+  await press('Tab'); await press('Tab');
+  assert.equal((await chosen())[0], 'I');
+  await press('Escape');
+  // The line between two columns is not over the joined cell that hides it.
+  const joined = await rect(`${table} [rowspan="2"][colspan="2"]`);
+  assert.equal(await ev(`(() => { const at = [...document.querySelectorAll('.table-grip[data-axis="x"][data-index="2"]')].map(x => x.getBoundingClientRect()); return at.some(r => r.y < ${joined.y + joined.height / 2} && r.bottom > ${joined.y + joined.height / 2}); })()`), false);
+  const wides = await sizes();
+  await drag(await line(2), 40, 0);
+  near((await sizes())[2], wides[2] + 40, 'Coluna sob a mesclagem', 4);
+  await undo();
+  console.log('OK: várias células por mouse, Shift e setas; mesclar e desfazer com os textos, linhas, colunas e Tab.');
+
+  // Heights: of a row by its line, of the table by its border, and in the properties. The text is never cut.
+  const rowsNow = () => ev(`[...document.querySelectorAll('${table} tr')].map(x => x.offsetHeight)`);
+  const start2 = await rowsNow();
+  await mouse(`${table} thead th:nth-child(1)`);
+  await drag('.table-grip[data-axis="y"][data-index="1"]', 0, 48, () => page.shot('tabela-linha'));
+  let now = await rowsNow();
+  near(now[1], start2[1] + 48, 'Altura da linha', 4); near(now[0], start2[0], 'Outra linha', 1);
+  await undo();
+  assert.deepEqual(await rowsNow(), start2);
+  await drag('.table-grip[data-axis="y"][data-index="0"]', 0, -300);
+  near((await rowsNow())[0], start2[0], 'O texto cabe', 1);
+  await set('table-height', '80');
+  near((await rowsNow())[0], 80, 'Altura no painel', 1);
+  const full = await field('height');
+  await drag('.selection [data-resize="s"]', 0, 100, null, ALT);
+  near(await field('height'), full + 100, 'Altura da tabela', 3);
+  now = await rowsNow();
+  assert.ok(now[0] > 90 && now[1] > start2[1], now.join());
+  near(await ev(`document.querySelector('.selection').offsetHeight`), await field('height'), 'Contorno na tabela', 1);
+  await drag('.selection [data-resize="s"]', 0, -900, null, ALT);
+  assert.equal(await ev(`[...document.querySelectorAll('${table} :is(th, td)')].every(x => x.scrollHeight <= x.offsetHeight + 1)`), true, 'Nenhum texto cortado');
+  await undo();
+  assert.deepEqual(await rowsNow(), now);
+  // The top moves and the bottom stays.
+  const low = (await rect('.selection')).bottom;
+  await drag('.selection [data-resize="n"]', 0, 30, null, ALT);
+  near((await rect('.selection')).bottom, low, 'Lado de baixo fixo', 1.5);
+  await undo();
+  await mouse(body(1, 1));
+  for (const [name, side] of [['valign-top', 'top'], ['valign-bottom', 'bottom']]) {
+    await mouse(`[data-table="${name}"]`);
+    assert.equal(await css(body(1, 1), 'vertical-align'), side);
+    // The text that is open is in the same place.
+    const text = () => ev(`(() => { const range = document.createRange(), x = document.querySelector('.rich-edit').textContent ? document.querySelector('.rich-edit') : document.querySelector('${body(1, 1)}'); range.selectNodeContents(x); return range.getBoundingClientRect().y; })()`);
+    const seen = await text();
+    await mouse(body(1, 1), { clicks: 2 });
+    near(await text(), seen, `Texto aberto, ${side}`, 1.5);
+    await press('Escape');
+  }
   await page.shot('tabela-editor');
+  // Delete takes the text of the chosen cells, and the whole table only when it is what is chosen.
+  await mouse(body(1, 1)); await press('Delete');
+  assert.match((await structure())[1], /^-/);
+  await undo();
+  await mouse(body(1, 1));
+  await press('Escape');
+  assert.equal((await chosen()).length, 0);
+  await press('Delete');
+  assert.equal(await count('#blocks table'), 0);
+  await undo();
+  await mouse('#blocks tbody td');
+  assert.deepEqual(errors(), []);
+  console.log('OK: altura das linhas e da tabela, alinhamento vertical e Delete.');
 
   // Saved, presented, printed and opened again with the same look.
   const look = scope => ev(`(() => {
     const sheet = document.querySelector('${scope}'), origin = sheet.getBoundingClientRect(), k = origin.width / 960;
     return [...sheet.querySelectorAll('table :is(th, td)')].map(x => { const r = x.getBoundingClientRect(), s = getComputedStyle(x);
-      return [Math.round((r.x - origin.x) / k), Math.round((r.y - origin.y) / k), Math.round(r.width / k), s.backgroundColor, s.color, s.textAlign, s.borderTopWidth]; });
+      return [Math.round((r.x - origin.x) / k), Math.round((r.y - origin.y) / k), Math.round(r.width / k), Math.round(r.height / k), x.colSpan, x.rowSpan, s.backgroundColor, s.color, s.textAlign, s.verticalAlign, s.borderTopWidth]; });
   })()`);
   await mouse(await spot(930, 520));
   await page.wait(() => ev("[...document.querySelectorAll('#blocks code[data-math]')].every(x => 'drawn' in x.dataset)"), 'Equações');
@@ -300,7 +476,7 @@ try {
   assert.deepEqual(errors(), [], 'Sem violação da CSP');
   const { data } = await page.cdp('Page.printToPDF', { preferCSSPageSize: true, printBackground: true });
   const pdf = Buffer.from(data, 'base64');
-  assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, 4);
+  assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, 5);
   if (process.env.SHOTS) await writeFile(join(process.env.SHOTS, 'formas-tabela.pdf'), pdf);
 
   await page.navigate('/experiments/lecture-l2/');
@@ -361,6 +537,21 @@ try {
   await touch('touchEnd');
   await page.sleep(60); await settle();
   assert.deepEqual([await count('#blocks table'), await count(`${table} :is(th, td)`)], [tables + 1, 12]);
+  // Several cells with the finger: the handle in the corner of the chosen one.
+  await press('Escape');
+  await tap('#toggle-inspector');
+  await ev(`document.querySelector('${table}').scrollIntoView({ block: 'center' })`);
+  await tap(`${table} tbody tr:nth-child(1) > td:nth-child(1)`);
+  await tap('#toggle-inspector');
+  await touch('touchStart', await center('.cell-handle'));
+  await page.sleep(90);
+  await touch('touchMove', await center(`${table} tbody tr:nth-child(1) > td:nth-child(2)`));
+  await touch('touchMove', await center(`${table} tbody tr:nth-child(2) > td:nth-child(2)`));
+  await page.sleep(60); await settle();
+  await page.shot('tabela-selecao-celular');
+  await touch('touchEnd');
+  await page.sleep(60); await settle();
+  assert.equal(await count(`${table} [data-cell-selected]`), 4, 'Seleção com o dedo');
   for (const value of ['en', 'es']) {
     await language(value);
     await tap('#insert-menu'); await tap('#add-shape');

@@ -1,4 +1,4 @@
-import { canEditLectureTable, LECTURE_TABLE_ACTIONS } from '../../assets/js/lecture/table.js';
+import { canEditLectureTable, canSplitLectureCells, LECTURE_TABLE_ACTIONS, lectureMergeProblem } from '../../assets/js/lecture/table.js';
 import { bindContextMenu, openContextMenu } from '../../assets/js/ui/figures/context-menu.js?v=1.1.57';
 
 const SEPARATOR = { separator: true };
@@ -11,7 +11,7 @@ const EDITING = '.inline-edit, .rich-layer, .rich-bar';
 export function createMenus({ workspace, slideList, sheet, rulers, label, actions }) {
   const item = (id, onSelect, options = {}) => ({ id, label: label(`menu-${id}`), onSelect, ...options });
 
-  function objectItems({ object, cell, text, app, reference, numbered, croppable, orders, automatic, full, empty, list }) {
+  function objectItems({ object, cell, end, text, app, reference, numbered, croppable, orders, automatic, full, empty, list }) {
     const table = object.content.tag === 'table' && cell;
     return [
       text && item('edit', actions.editText, { hint: 'Enter' }),
@@ -27,7 +27,9 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
       ...(list === undefined ? [] : [item('ul', () => actions.list('ul'), { hint: 'Ctrl+Shift+8', checked: list === 'ul' }),
         item('ol', () => actions.list('ol'), { hint: 'Ctrl+Shift+7', checked: list === 'ol' }), SEPARATOR]),
       ...(table ? [...LECTURE_TABLE_ACTIONS.map(action =>
-        item(action, () => actions.table(action), { disabled: !canEditLectureTable(object.content, cell, action) })), SEPARATOR] : []),
+        item(action, () => actions.table(action), { disabled: !canEditLectureTable(object.content, cell, action, end ?? cell) })), SEPARATOR,
+      item('cells-join', actions.joinCells, { disabled: !!lectureMergeProblem(object.content, cell, end ?? cell), disabledTip: label(lectureMergeProblem(object.content, cell, end ?? cell) === 'heading' ? 'table-join-heading' : 'table-join-one') }),
+      item('cells-split', actions.splitCells, { disabled: !canSplitLectureCells(object.content, cell, end ?? cell) }), SEPARATOR] : []),
       ...['front', 'forward', 'backward', 'back'].map(where => item(where, () => actions.arrange(where), { disabled: !orders[where] })),
       SEPARATOR,
       item('center-x', () => actions.center('x')),

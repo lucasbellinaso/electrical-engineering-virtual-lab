@@ -11,7 +11,10 @@ const along = (length, breadth) => direction => direction.includes('-') ? [128, 
 export const LECTURE_SHAPE_CATALOG = Object.freeze([
   { id: 'basic', items: [
     item('rectangle', 220, 96, 'box', { 'corner-radius': '0' }), item('rounded', 220, 96, 'box', { 'corner-radius': '16' }),
-    item('circle', 120, 120, 'ellipse'), item('ellipse', 200, 112, 'ellipse'), item('diamond', 160, 120, 'diamond'),
+    item('circle', 120, 120, 'ellipse'), item('ellipse', 200, 112, 'ellipse'),
+  ] },
+  { id: 'quadrilaterals', items: [
+    item('diamond', 160, 120, 'diamond'), ...pointing('parallelogram', ['right', 'left'], () => [180, 96]), ...pointing('trapezoid', ['up', 'down'], () => [180, 96]),
   ] },
   { id: 'triangles', items: [
     ...pointing('triangle', ['up', 'down', 'left', 'right'], along(120, 136)),

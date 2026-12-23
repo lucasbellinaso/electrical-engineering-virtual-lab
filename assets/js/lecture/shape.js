@@ -7,7 +7,7 @@ const ENDS = Object.freeze(['none', 'open', 'closed', 'dot']);
 export const LECTURE_SHAPE_COLORS = LECTURE_FILL_COLORS;
 const DIRECTIONS = Object.freeze(['right', 'left', 'down', 'up', 'right-down', 'right-up', 'left-down', 'left-up']);
 export const LECTURE_SHAPE_OPTIONS = Object.freeze({
-  shape: Object.freeze(['box', 'ellipse', 'diamond', 'triangle', 'right-triangle', 'block-arrow', 'double-arrow', 'quad-arrow', 'chevron', 'arrow', 'line']),
+  shape: Object.freeze(['box', 'ellipse', 'diamond', 'parallelogram', 'trapezoid', 'triangle', 'right-triangle', 'block-arrow', 'double-arrow', 'quad-arrow', 'chevron', 'arrow', 'line']),
   direction: DIRECTIONS,
   'stroke-style': Object.freeze(['solid', 'dashed', 'dotted', 'none']),
   'arrow-start': ENDS,
@@ -24,13 +24,16 @@ export const LECTURE_SHAPE_ATTRIBUTES = Object.freeze(['shape', ...Object.keys(L
 
 /**
  * Where each shape can point to. The first one is what it does without data-direction. In a right triangle it is the corner of the
- * right angle, and in a double arrow 'right' is horizontal and 'down' is vertical.
+ * right angle, in a double arrow 'right' is horizontal and 'down' is vertical, in a parallelogram it is the side to which it leans, and in
+ * a trapezoid it is the side of the short base.
  */
 export const LECTURE_SHAPE_DIRECTIONS = Object.freeze({
   arrow: DIRECTIONS, line: DIRECTIONS, 'block-arrow': DIRECTIONS,
   triangle: Object.freeze(['up', 'right', 'down', 'left']),
   'right-triangle': Object.freeze(['left-down', 'right-down', 'left-up', 'right-up']),
   'double-arrow': Object.freeze(['right', 'down']),
+  parallelogram: Object.freeze(['right', 'left']),
+  trapezoid: Object.freeze(['up', 'down', 'left', 'right']),
   chevron: Object.freeze(['right', 'left', 'up', 'down']),
 });
 export const lectureShapeDirection = attrs => attrs['data-direction'] ?? LECTURE_SHAPE_DIRECTIONS[attrs['data-shape']]?.[0] ?? 'right';
@@ -109,6 +112,10 @@ export function lectureShapeOutline(shape, direction, width, height) {
     ], text: [head, y - half, width - head, y + half] };
   }
   const words = direction.split('-');
+  if (shape === 'parallelogram') {
+    const lean = Math.min(height * .5, width * .3);
+    return { points: mirror([[lean, 0], [width, 0], [width - lean, height], [0, height]], direction === 'left'), text: [lean, 0, width - lean, height] };
+  }
   if (shape === 'right-triangle') {
     const turned = points => mirror(points, words.includes('right'), words.includes('up'));
     return { points: turned([[0, height], [0, 0], [width, height]]), text: boxOf(turned([[0, height / 2], [width / 2, height]])) };
@@ -126,6 +133,10 @@ export function lectureShapeOutline(shape, direction, width, height) {
   const turn = points => mirror(points.map(([along, across]) => upright ? [across, along] : [along, across]), direction === 'left', direction === 'up');
   const half = breadth / 2;
   if (shape === 'triangle') return { points: turn([[0, 0], [length, half], [0, breadth]]), text: boxOf(turn([[0, breadth / 4], [length / 2, 3 * breadth / 4]])) };
+  if (shape === 'trapezoid') {
+    const slope = Math.min(length * .5, breadth * .25);
+    return { points: turn([[0, 0], [length, slope], [length, breadth - slope], [0, breadth]]), text: boxOf(turn([[0, slope], [length, breadth - slope]])) };
+  }
   if (shape === 'chevron') {
     const notch = Math.min(breadth, length) * .4;
     return { points: turn([[0, 0], [length - notch, 0], [length, half], [length - notch, breadth], [0, breadth], [notch, half]]), text: boxOf(turn([[notch, 0], [length - notch, breadth]])) };
@@ -180,8 +191,8 @@ export function drawLectureShape(element, width, height, { arrowHead, outlineOf,
     const inset = pattern === 'none' ? 0 : Math.min(weight / 2, width / 2, height / 2);
     const [w, h] = [width - 2 * inset, height - 2 * inset];
     const radius = Math.min(Number(data('corner-radius') ?? 8), w / 2, h / 2);
-    // The two shapes that do not point to the right by themselves.
-    const drawn = outlineOf(shape, data('direction') ?? ({ triangle: 'up', 'right-triangle': 'left-down' }[shape] ?? 'right'), w, h);
+    // The shapes that do not point to the right by themselves.
+    const drawn = outlineOf(shape, data('direction') ?? ({ triangle: 'up', trapezoid: 'up', 'right-triangle': 'left-down' }[shape] ?? 'right'), w, h);
     room = drawn && [drawn.text[1] + inset, width - inset - drawn.text[2], height - inset - drawn.text[3], drawn.text[0] + inset];
     const path = drawn && `M ${drawn.points.map(point => point.map(value => Math.round((value + inset) * 100) / 100).join(' ')).join(' L ')} Z`;
     const outline = attributes => drawn ? make('path', { d: path, ...attributes }) : shape === 'box' ? make('rect', { x: inset, y: inset, width: w, height: h, rx: radius, ...attributes })

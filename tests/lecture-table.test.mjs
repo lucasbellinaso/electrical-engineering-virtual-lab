@@ -4,8 +4,8 @@ import { serializeLecture, validateLecture } from '../assets/js/lecture/document
 import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { lectureInkOver } from '../assets/js/lecture/fill.js';
 import {
-  editLectureTable, hasLectureHeading, lectureCellPaths, lectureCellsIn, lectureColumns, lectureTableProblem, lectureTableSource, moveLectureColumn,
-  newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading, shareLectureColumn,
+  canEditLectureTable, canSplitLectureCells, editLectureTable, hasLectureHeading, lectureArea, lectureCellBeside, lectureCellPaths, lectureCellsIn, lectureColumns, lectureGrid, lectureMergeProblem, lectureRowHeights, lectureTableProblem, lectureTableSource, moveLectureColumn,
+  newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading, setLectureRows, shareLectureColumn, mergeLectureCells, scaleLectureRows, splitLectureCells,
 } from '../assets/js/lecture/table.js';
 
 const lesson = content => {
@@ -105,14 +105,166 @@ test('Lecture tabela: o desenho incorporado é autocontido', () => {
   const made = [];
   const style = () => ({ set: {}, setProperty(name, value) { this.set[name] = value; } });
   const cell = { style: style(), getAttribute: () => '#ffff00' };
+  const line = { style: style(), getAttribute: name => name === 'data-height' ? '48' : null };
   const table = {
     ownerDocument: { createElement: tag => { const node = { tag, style: style(), children: [], append(child) { this.children.push(child); } }; made.push(node); return node; } },
-    style: style(), querySelector: () => null, querySelectorAll: () => [cell], prepend() {},
+    style: style(), querySelector: () => null, querySelectorAll: selector => selector === 'tr' ? [line] : [cell], prepend() {},
     getAttribute: name => ({ 'data-columns': '3 1', 'data-stroke': 'accent', 'data-stroke-width': '2' })[name] ?? null,
   };
   new Function(`return ${lectureTableSource()}`)()(table);
   assert.deepEqual(made.filter(({ tag }) => tag === 'col').map(col => col.style.set.width), ['75%', '25%']);
   assert.deepEqual(table.style.set, { '--table-stroke': 'var(--lecture-accent)', '--table-weight': '2px' });
+  assert.deepEqual(line.style.set, { height: '48px' });
   assert.deepEqual(cell.style.set, { 'background-color': '#ffff00', color: '#111111' });
   assert.deepEqual(['#102a49', 'accent', 'surface'].map(lectureInkOver), ['#ffffff', 'var(--lecture-background)', 'var(--lecture-text)']);
+});
+
+/** Table with a letter in each cell: a b c / d e f… */
+const lettered = (rows, columns) => {
+  const table = newLectureTable(rows, columns);
+  lectureGrid(table).cells.forEach(({ node }, index) => { node.children = [String.fromCharCode(97 + index)]; });
+  return table;
+};
+const textOf = node => node.children.map(child => typeof child === 'string' ? child : '/').join('');
+/** Grid as text: each place with the text of its cell. */
+const picture = table => lectureGrid(table).slots.map(line => Array.from(line, cell => cell ? textOf(cell.node) || '-' : '?').join(' ')).join(' | ');
+
+test('Lecture tabela: mesclar mantém os textos, e desfazer devolve as células', () => {
+  const table = lettered(4, 3);
+  assert.deepEqual(mergeLectureCells(table, [1, 0, 1], [1, 1, 2]), [1, 0, 1]);
+  assert.equal(picture(table), 'a b c | d e/f/h/i e/f/h/i | g e/f/h/i e/f/h/i | j k l');
+  const [cell] = lectureCellsIn(table, [1, 0, 1], 'cell');
+  assert.deepEqual([cell.attrs.colspan, cell.attrs.rowspan], ['2', '2']);
+  validateLecture(lesson(table));
+  assert.match(serializeLecture(lesson(table)), /<td colspan="2" rowspan="2">e<br>f<br>h<br>i<\/td>/);
+  assert.equal(canSplitLectureCells(table, [1, 0, 0]), false);
+  assert.equal(canSplitLectureCells(table, [1, 0, 1]), true);
+  cell.attrs['data-fill'] = 'accent';
+  assert.deepEqual(splitLectureCells(table, [1, 0, 1]), [1, 0, 1]);
+  assert.equal(picture(table), 'a b c | d e/f/h/i - | g - - | j k l');
+  assert.ok(lectureCellsIn(table, [1, 0, 1], 'cell', [1, 1, 2]).every(({ attrs }) => attrs['data-fill'] === 'accent' && !attrs.colspan && !attrs.rowspan));
+  // Empty cells add no line, and the heading and the body stay apart.
+  mergeLectureCells(table, [1, 0, 1], [1, 1, 1]);
+  assert.equal(picture(table), 'a b c | d e/f/h/i - | g e/f/h/i - | j k l');
+  assert.equal(lectureMergeProblem(table, [0, 0, 0], [1, 0, 0]), 'heading');
+  assert.equal(lectureMergeProblem(table, [0, 0, 0]), 'one');
+  const before = JSON.stringify(table);
+  mergeLectureCells(table, [0, 0, 0], [1, 0, 0]);
+  assert.equal(JSON.stringify(table), before);
+});
+
+test('Lecture tabela: a seleção abrange a célula mesclada inteira', () => {
+  const table = lettered(4, 4);
+  mergeLectureCells(table, [1, 0, 1], [1, 1, 2]);
+  const { top, left, bottom, right, cells } = lectureArea(table, [1, 0, 0], [1, 0, 1]);
+  assert.deepEqual([top, left, bottom, right, cells.length], [1, 0, 2, 2, 3]);
+  assert.deepEqual(['row', 'column', 'table'].map(part => lectureCellsIn(table, [1, 1, 0], part).length), [3, 4, 13]);
+  assert.deepEqual(lectureCellBeside(table, [1, 0, 0], 1, 0), [1, 0, 1]);
+  assert.deepEqual(lectureCellBeside(table, [1, 0, 1], 1, 0), [1, 0, 2]);
+  assert.deepEqual(lectureCellBeside(table, [1, 0, 1], 0, 1), [1, 2, 1]);
+  assert.deepEqual(lectureCellBeside(table, [1, 1, 1], -1, 0), [1, 0, 1]);
+  assert.equal(lectureCellBeside(table, [0, 0, 0], 0, -1), null);
+  assert.deepEqual(nextLectureCell(table, [1, 1, 0], 1), [1, 1, 1]);
+});
+
+test('Lecture tabela: linhas e colunas que atravessam uma célula mesclada', () => {
+  const table = lettered(4, 3);
+  setLectureColumns(table, [2, 1, 1]);
+  mergeLectureCells(table, [1, 0, 0], [1, 1, 1]);
+  editLectureTable(table, [1, 0, 1], 'row-below');
+  assert.equal(picture(table), 'a b c | d/e/g/h d/e/g/h f | d/e/g/h d/e/g/h - | d/e/g/h d/e/g/h i | j k l');
+  editLectureTable(table, [0, 0, 0], 'column-right');
+  assert.equal(picture(table), 'a - b c | d/e/g/h d/e/g/h d/e/g/h f | d/e/g/h d/e/g/h d/e/g/h - | d/e/g/h d/e/g/h d/e/g/h i | j - k l');
+  assert.equal(lectureColumns(table).length, 4);
+  // The first row of the joined cell goes away, and the cell stays with its text.
+  editLectureTable(table, [1, 0, 1], 'row-delete');
+  assert.equal(picture(table), 'a - b c | d/e/g/h d/e/g/h d/e/g/h - | d/e/g/h d/e/g/h d/e/g/h i | j - k l');
+  editLectureTable(table, [0, 0, 0], 'column-delete');
+  assert.equal(picture(table), '- b c | d/e/g/h d/e/g/h - | d/e/g/h d/e/g/h i | - k l');
+  // The place of a joined cell is all of its columns.
+  assert.equal(canEditLectureTable(table, [1, 0, 0], 'column-delete', [1, 0, 1]), false);
+  editLectureTable(table, [1, 0, 0], 'column-delete');
+  assert.equal(picture(table), 'c | - | i | l');
+  validateLecture(lesson(table));
+});
+
+test('Lecture tabela: cabeçalho leva as linhas presas por uma célula mesclada', () => {
+  const table = lettered(4, 2);
+  setLectureHeading(table, null, false);
+  mergeLectureCells(table, [0, 0, 0], [0, 1, 0]);
+  assert.deepEqual(setLectureHeading(table, [0, 2, 0], true), [1, 0, 0]);
+  assert.equal(shape(table), 'thead:th th/th|tbody:td td/td td');
+  validateLecture(lesson(table));
+  editLectureTable(table, [0, 0, 0], 'row-below');
+  assert.equal(shape(table), 'thead:th th/th|tbody:td td/td td/td td');
+  setLectureHeading(table, null, false);
+  assert.equal(shape(table), 'tbody:td td/td/td td/td td/td td');
+});
+
+test('Lecture tabela: o formato recusa mesclagens sobrepostas, fora da parte ou do limite, e alturas inválidas', () => {
+  const cell = (attrs = {}) => ({ tag: 'td', attrs, children: [] });
+  const of = (...rows) => ({ tag: 'table', attrs: {}, children: [{ tag: 'tbody', attrs: {}, children: rows.map(children => ({ tag: 'tr', attrs: {}, children })) }] });
+  for (const [name, table] of [
+    ['colspan', of([cell(), cell({ rowspan: '2' })], [cell({ colspan: '2' })])], ['rowspan', of([cell({ rowspan: '3' })], [cell()])],
+    ['colspan', of([cell({ colspan: '101' })])], ['colspan', of([cell({ colspan: '0' })])], ['rowspan', of([cell({ rowspan: '1.5' })])], ['colspan', of([cell({ colspan: '-1' })])],
+    ['data-valign', of([cell({ 'data-valign': 'baseline' })])],
+  ]) {
+    const error = (() => { try { validateLecture(lesson(table)); return null; } catch (problem) { return problem; } })();
+    assert.equal(error?.code, 'invalid-table', name);
+    assert.ok(error.path.endsWith(name), error.path);
+  }
+  validateLecture(lesson(of([cell({ rowspan: '2', colspan: '2' })], [])));
+  for (const value of ['0', '2001', '1e2', '-5', '10px', '']) {
+    const table = lettered(1, 1);
+    table.children[0].children[0].attrs['data-height'] = value;
+    assert.throws(() => validateLecture(lesson(table)), { code: 'invalid-table' }, value);
+  }
+  // A damaged tree is refused with its own mistake.
+  assert.throws(() => validateLecture(lesson({ tag: 'table', attrs: {}, children: ['x'] })), { code: 'unexpected-text' });
+});
+
+test('Lecture tabela: alturas das linhas e da tabela', () => {
+  const table = lettered(3, 2);
+  setLectureRows(table, [undefined, 48.456, 5000]);
+  assert.deepEqual(lectureRowHeights(table), [null, 48.46, 2000]);
+  editLectureTable(table, [1, 0, 0], 'row-below');
+  assert.deepEqual(lectureRowHeights(table), [null, 48.46, 48.46, 2000]);
+  setLectureRows(table, [null, null, null, null]);
+  assert.deepEqual(lectureRowHeights(table), [null, null, null, null]);
+  validateLecture(lesson(table));
+  assert.deepEqual(scaleLectureRows([40, 40, 80], [30, 30, 30], 320), [80, 80, 160]);
+  assert.deepEqual(scaleLectureRows([40, 40, 80], [38, 30, 30], 120), [38, 82 / 3, 164 / 3].map((_, at) => [38, 30, 52][at]));
+  assert.deepEqual(scaleLectureRows([40, 40], [30, 35], 10), [30, 35]);
+  // A row that is only of joined cells keeps the height that it had.
+  const joined = lettered(3, 2);
+  mergeLectureCells(joined, [1, 0, 0], [1, 1, 1], [40, 41, 42]);
+  assert.deepEqual(lectureRowHeights(joined), [null, 41, 42]);
+});
+
+test('Lecture tabela: sequências de ações mantêm a grade completa, válida e sem perder texto ao mesclar', () => {
+  let seed = 7;
+  const random = limit => { seed = (seed * 48271) % 2147483647; return seed % limit; };
+  for (let round = 0; round < 60; round++) {
+    const table = lettered(2 + random(4), 2 + random(4));
+    if (random(2)) setLectureColumns(table, Array.from({ length: lectureGrid(table).columns }, () => 1 + random(5)));
+    for (let step = 0; step < 14; step++) {
+      const paths = lectureCellPaths(table);
+      const [from, to] = [paths[random(paths.length)], paths[random(paths.length)]];
+      const words = () => lectureGrid(table).cells.map(({ node }) => textOf(node)).join('/').split('/').filter(Boolean).sort().join('');
+      const before = words();
+      const action = random(8);
+      let path;
+      if (action === 0) { path = mergeLectureCells(table, from, to); assert.equal(words(), before); } else if (action === 1) { path = splitLectureCells(table, from, to); assert.equal(words(), before); } else {
+        const name = ['row-above', 'row-below', 'column-left', 'column-right', 'row-delete', 'column-delete'][action - 2];
+        if (!canEditLectureTable(table, from, name, to) || lectureGrid(table).columns > 9) continue;
+        path = editLectureTable(table, from, name, to);
+        if (action < 6) assert.equal(words(), before, name);
+      }
+      validateLecture(lesson(table));
+      const { rows, columns, slots } = lectureGrid(table);
+      assert.ok(slots.every(line => line.length === columns && Array.from(line).every(cell => cell)), 'Grade completa');
+      assert.equal(slots.length, rows.length);
+      assert.ok(lectureCellPaths(table).some(item => item.join() === path.join()), `Célula escolhida existe: ${path}`);
+    }
+  }
 });
