@@ -1,0 +1,91 @@
+// Operations on whole objects and slides: copies, order in depth and place on the slide. No DOM here.
+import { nextLectureId } from './editor-state.js';
+
+const COPY_STEP = 16;
+const round = value => Math.round(value * 100) / 100 || 0;
+const prefixOf = id => String(id).replace(/-\d+$/, '').slice(0, 60).replace(/-+$/, '');
+
+/** Rewrites the links to places of the lesson. A link without a target becomes its text. */
+function relink(node, targetOf) {
+  if (typeof node === 'string') return [node];
+  const children = node.children.flatMap(child => relink(child, targetOf));
+  const { href } = node.attrs;
+  if (node.tag !== 'a' || href[0] !== '#') return [{ ...node, children }];
+  const target = targetOf(href.slice(1));
+  return target ? [{ ...node, attrs: { ...node.attrs, href: `#${target}` }, children }] : children;
+}
+
+/**
+ * Adds a copy of `source` ({ id, content, layout? }) to a slide, after the object `after` or at the end, and returns its id.
+ * A copy never covers exactly another object. The source may come from another lesson.
+ */
+export function addLectureCopy(lesson, slideId, source, after = null) {
+  const { objects } = lesson.slides.find(slide => slide.id === slideId);
+  const id = nextLectureId(lesson, prefixOf(source.id));
+  const known = new Set(lesson.slides.flatMap(slide => [slide.id, ...slide.objects.map(object => object.id)]));
+  const [content] = relink(structuredClone(source.content), target => target === source.id ? id : known.has(target) ? target : null);
+  const copy = { id, content };
+  if (source.layout) {
+    copy.layout = { ...source.layout };
+    while (objects.some(({ layout }) => layout?.x === copy.layout.x && layout.y === copy.layout.y)) {
+      copy.layout.x = round(copy.layout.x + COPY_STEP);
+      copy.layout.y = round(copy.layout.y + COPY_STEP);
+    }
+  }
+  const at = objects.findIndex(object => object.id === after);
+  objects.splice(at === -1 ? objects.length : at + 1, 0, copy);
+  return id;
+}
+
+/** Copies a slide after itself. The links between its objects point to the copies. Returns the id of the new slide. */
+export function duplicateLectureSlide(lesson, id) {
+  const index = lesson.slides.findIndex(slide => slide.id === id);
+  const copy = structuredClone(lesson.slides[index]);
+  const ids = new Map([[id, copy.id = nextLectureId(lesson, 'slide')]]);
+  lesson.slides.splice(index + 1, 0, { ...copy, objects: [] });
+  const target = lesson.slides[index + 1];
+  for (const object of copy.objects) {
+    const next = nextLectureId(lesson, prefixOf(object.id));
+    ids.set(object.id, next);
+    target.objects.push({ ...object, id: next });
+  }
+  for (const object of target.objects) [object.content] = relink(object.content, name => ids.get(name) ?? name);
+  return copy.id;
+}
+
+/**
+ * New layers to bring an object to another depth: a map of id to layer, only with what changes, or null when it is there already.
+ * `where`: 'front', 'forward', 'backward' or 'back'. One step passes the next object that it touches, or simply the next one.
+ * `touches(id)` says whether an object overlaps the one that moves. An object without a layout is painted as layer 0,
+ * in the order of the slide: when it needs another layer, the caller also gives it a layout.
+ */
+export function arrangeLectureObjects(objects, id, where, touches = () => true) {
+  const entries = objects.map((object, index) => ({ id: object.id, index, layer: object.layout?.layer ?? 0 }))
+    .sort((a, b) => a.layer - b.layer || a.index - b.index);
+  const at = entries.findIndex(entry => entry.id === id);
+  const others = entries.filter(entry => entry.id !== id);
+  let target = where === 'front' ? others.length : 0;
+  if (where === 'forward') {
+    const next = others.findIndex((entry, index) => index >= at && touches(entry.id));
+    target = Math.min(others.length, (next === -1 ? at : next) + 1);
+  } else if (where === 'backward') {
+    const next = others.findLastIndex((entry, index) => index < at && touches(entry.id));
+    target = Math.max(0, next === -1 ? at - 1 : next);
+  }
+  if (at === -1 || target === at) return null;
+  others.splice(target, 0, { ...entries[at], layer: 0 });
+  const result = new Map();
+  let before = { index: -1, layer: 0 };
+  for (const entry of others) {
+    const layer = Math.max(entry.layer, before.layer + (entry.index > before.index ? 0 : 1));
+    if (layer !== (objects[entry.index].layout?.layer ?? 0)) result.set(entry.id, layer);
+    before = { index: entry.index, layer };
+  }
+  return result;
+}
+
+/** The same layout with its center on the center of `area`, in one axis: 'x' or 'y'. The rotation does not move the center. */
+export function centerLectureLayout(layout, area, axis) {
+  const size = axis === 'x' ? 'width' : 'height';
+  return { ...layout, [axis]: round(area[axis] + (area[size] - layout[size]) / 2) };
+}

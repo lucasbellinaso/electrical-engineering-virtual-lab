@@ -2,7 +2,7 @@ import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureShape, paintLectureShape } from '../../assets/js/lecture/shape.js';
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
-import { contentView, makeElement } from './canvas.js';
+import { contentView, makeElement, paintBackground } from './canvas.js';
 
 // Inside a shadow root: the miniature repeats the slide without repeating its ids and selectors in the page.
 const style = new CSSStyleSheet();
@@ -31,12 +31,13 @@ export function createThumbnails({ label, math }) {
     if (layout.rotation) element.style.transform = `rotate(${layout.rotation}deg)`;
   }
 
-  function build(slide) {
+  function build(slide, image) {
     const host = makeElement('span', 'thumb');
     const root = host.attachShadow({ mode: 'open' });
     root.adoptedStyleSheets = [style];
     const sheet = makeElement('div', 'sheet');
     const blocks = makeElement('div', 'blocks');
+    paintBackground(sheet, image);
     sheet.append(makeElement('div', 'sheet-title', slide.title), blocks);
     root.append(sheet);
     for (const { content, layout } of slide.objects) {
@@ -76,13 +77,13 @@ export function createThumbnails({ label, math }) {
   }
 
   /** The same miniature is kept while the slide and its theme do not change. */
-  return function thumbnail(slide, theme, place = 'list') {
+  return function thumbnail(slide, theme, image, place = 'list') {
     const key = JSON.stringify([slide.title, slide.objects, theme, document.documentElement.lang]);
     const id = `${place}:${slide.id}`;
     let entry = cache.get(id);
-    if (entry?.key !== key) {
+    if (entry?.key !== key || entry.image !== image) {
       if (entry) observer.unobserve(entry.host);
-      cache.set(id, entry = { key, host: build(slide) });
+      cache.set(id, entry = { key, image, host: build(slide, image) });
     }
     return entry.host;
   };

@@ -8,7 +8,9 @@ export const LECTURE_THEME_FONTS = Object.freeze({
   mono: 'ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace',
 });
 export const LECTURE_THEME_RANGES = Object.freeze({ size: Object.freeze([16, 36]), spacing: Object.freeze([0, 40]) });
-export const LECTURE_THEME_FIELDS = Object.freeze(['base', ...LECTURE_THEME_COLORS, 'font', ...Object.keys(LECTURE_THEME_RANGES)]);
+export const LECTURE_THEME_FIELDS = Object.freeze(['base', ...LECTURE_THEME_COLORS, 'font', ...Object.keys(LECTURE_THEME_RANGES), 'image']);
+/** Value of `image` that hides the background image of the layer below. */
+export const LECTURE_NO_IMAGE = 'none';
 
 const preset = (colors, font = 'sans') => Object.freeze({
   ...Object.fromEntries(LECTURE_THEME_COLORS.map((name, index) => [name, colors[index]])), font, size: 21, spacing: 10,
@@ -23,6 +25,7 @@ export const LECTURE_DEFAULT_THEME = 'eevl-light';
 
 const COLOR = /^#[0-9a-f]{6}$/;
 const NUMBER = /^\d+$/;
+const IMAGE_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 /** Returns null for a valid theme or { field, message } for the first problem. */
 export function lectureThemeProblem(theme) {
@@ -40,6 +43,11 @@ export function lectureThemeProblem(theme) {
     } else if (field === 'font') {
       if (typeof value !== 'string' || !Object.hasOwn(LECTURE_THEME_FONTS, value)) {
         return problem(field, `Use uma fonte local: ${Object.keys(LECTURE_THEME_FONTS).join(', ')}.`);
+      }
+    } else if (field === 'image') {
+      // Only the id of an image of the lesson. No address or CSS is accepted here.
+      if (typeof value !== 'string' || value.length > 80 || !IMAGE_ID.test(value)) {
+        return problem(field, `Use o identificador de uma imagem de fundo da aula ou ${LECTURE_NO_IMAGE}.`);
       }
     } else if (Object.hasOwn(LECTURE_THEME_RANGES, field)) {
       const [low, high] = LECTURE_THEME_RANGES[field];
@@ -156,10 +164,11 @@ export function lectureThemeStylesheet({ theme, slides }, always = false) {
 
 const FILE_FORMAT = 'eevl-lecture-theme';
 
+/** A theme file has no images: the background image belongs to the lesson and is left out. */
 export function serializeLectureTheme(name, theme) {
   const problem = lectureThemeProblem(theme);
   if (problem) throw new TypeError(`${problem.field}: ${problem.message}`);
-  const ordered = Object.fromEntries(LECTURE_THEME_FIELDS.filter(field => Object.hasOwn(theme, field)).map(field => [field, theme[field]]));
+  const ordered = Object.fromEntries(LECTURE_THEME_FIELDS.filter(field => field !== 'image' && Object.hasOwn(theme, field)).map(field => [field, theme[field]]));
   return `${JSON.stringify({ format: FILE_FORMAT, version: 1, name, theme: ordered }, null, 2)}\n`;
 }
 
@@ -171,5 +180,6 @@ export function parseLectureTheme(source) {
   }
   const problem = lectureThemeProblem(data.theme);
   if (problem) throw new TypeError(`${problem.field}: ${problem.message}`);
+  if (Object.hasOwn(data.theme, 'image')) throw new TypeError('image: Um arquivo de tema não tem imagem de fundo.');
   return { name: data.name, theme: data.theme };
 }

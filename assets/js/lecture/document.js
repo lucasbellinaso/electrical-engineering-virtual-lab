@@ -2,7 +2,7 @@ import { escapeHtml } from '../util.js?v=1.1.183';
 import { validateFilePath } from '../virtual-files.js';
 import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
-import { LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
+import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
 export const LECTURE_VERSION = 1;
 export const LECTURE_LAYOUT_FIELDS = Object.freeze(['x', 'y', 'width', 'height', 'layer']);
@@ -131,27 +131,45 @@ function validateLayout(layout, path) {
   requireValue(!Object.hasOwn(layout, 'rotation') || Number.isFinite(layout.rotation), 'invalid-layout', path, 'A rotação é um número de graus.');
 }
 
-function validateTheme(owner, path) {
+/** Background images: each one is in the file once, and the themes refer to it by id. */
+function validateImages(document, ids) {
+  if (!Object.hasOwn(document, 'images')) return new Set();
+  requireValue(Array.isArray(document.images) && document.images.length > 0, 'invalid-model', 'aula.images', 'Imagens de fundo precisam ser uma lista.');
+  return new Set(document.images.map((image, index) => {
+    const path = `aula.images[${index}]`;
+    shape(image, ['id', 'src'], path);
+    addId(ids, image.id, `${path}.id`);
+    requireValue(image.id !== LECTURE_NO_IMAGE, 'invalid-id', `${path}.id`, `O identificador ${LECTURE_NO_IMAGE} é reservado.`);
+    requireValue(imageSource(image.src), 'invalid-image', path, 'Informe um caminho relativo ou dado de imagem aceito.');
+    return image.id;
+  }));
+}
+
+function validateTheme(owner, path, images) {
   if (!Object.hasOwn(owner, 'theme')) return;
   const problem = lectureThemeProblem(owner.theme);
   if (problem) throw new LectureFormatError('invalid-theme', [path, 'theme', problem.field].filter(Boolean).join('.'), problem.message);
+  const { image } = owner.theme;
+  requireValue(image === undefined || image === LECTURE_NO_IMAGE || images.has(image), 'broken-reference', `${path}.theme.image`,
+    `Imagem de fundo não encontrada: ${image}.`);
 }
 
 export function validateLecture(document) {
-  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme']);
+  shape(document, ['version', 'lang', 'title', 'slides'], 'aula', ['author', 'license', 'theme', 'images']);
   const { version, lang, title, slides } = document;
   requireValue(version === LECTURE_VERSION, 'unsupported-version', 'aula', `Versão ${String(version)} sem migração disponível.`);
   requireValue(typeof lang === 'string' && LOCALE.test(lang), 'invalid-language', 'aula.lang', 'Informe o idioma, como pt-BR.');
   text(title, 'aula.title', true);
   for (const key of ['author', 'license']) if (Object.hasOwn(document, key)) text(document[key], `aula.${key}`, true);
-  validateTheme(document, 'aula');
   requireValue(Array.isArray(slides) && slides.length > 0, 'empty-lesson', 'aula.slides', 'A aula precisa de ao menos um slide.');
   const ids = new Set();
+  const images = validateImages(document, ids);
+  validateTheme(document, 'aula', images);
   const references = [];
   for (const [index, slide] of slides.entries()) {
     const path = `aula.slides[${index}]`;
     shape(slide, ['id', 'title', 'objects'], path, ['theme']);
-    validateTheme(slide, path);
+    validateTheme(slide, path, images);
     addId(ids, slide.id, `${path}.id`);
     text(slide.title, `${path}.title`, true);
     requireValue(Array.isArray(slide.objects), 'invalid-model', `${path}.objects`, 'Objetos precisam ser uma lista.');
@@ -197,7 +215,7 @@ const themeAttributes = theme => LECTURE_THEME_FIELDS.filter(field => theme && O
 
 export function serializeLecture(document) {
   validateLecture(document);
-  const { version, lang, title, slides, theme } = document;
+  const { version, lang, title, slides, theme, images = [] } = document;
   const stylesheet = lectureThemeStylesheet(document);
   const style = stylesheet && `<style data-eevl-lecture-theme>\n${stylesheet}\n</style>\n`;
   const metadata = ['author', 'license'].filter(key => Object.hasOwn(document, key))
@@ -205,7 +223,8 @@ export function serializeLecture(document) {
   const body = slides.map(slide => [
     `  <section id="${slide.id}"${themeAttributes(slide.theme)}>`, `    <h2>${normalizedText(slide.title)}</h2>`,
     ...slide.objects.map(object => `    ${serializeNode(object.content, object, 2)}`), '  </section>',
-  ].join('\n')).join('\n');
+  ].join('\n')).concat(images.map(({ id, src }) =>
+    `  <img alt="" data-role="background" hidden id="${id}" src="${normalizedText(src)}">`)).join('\n');
   return `<!doctype html>
 <html lang="${lang}">
 <head>

@@ -95,6 +95,7 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .grid-arrows { display: flex; justify-content: flex-end; gap: .3rem; margin-top: .3rem; }
 
 .workspace { min-width: 0; overflow: auto; padding: 1.35rem; background: #e8eef5; }
+.workspace:focus-visible { outline-offset: -3px; }
 .sheet-frame { margin-inline: auto; }
 /* The slide itself uses LECTURE_STAGE_RULES, shared with the presentation. */
 .sheet { border-radius: 9px; box-shadow: 0 0 0 1px #bfccda, 0 7px 21px #19375216; }
@@ -177,6 +178,35 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 .rich-bar button { display: grid; place-items: center; min-width: 38px; min-height: 38px; padding: 4px; border-color: transparent; font-weight: 500; }
 .rich-bar button[aria-pressed="true"], .rich-bar button:active { background: #dcebfa; border-color: #1569a8; color: #0d5388; }
 @media (pointer: coarse) { .rich-bar button { min-width: 44px; min-height: 44px; } }
+
+#background-dialog { width: min(46rem, calc(100% - 2rem)); max-height: 94vh; overflow: auto; padding: 1.15rem; border: 1px solid #8ca6c2; border-radius: .7rem; color: #1e2c40; }
+#background-dialog::backdrop { background: #102a4988; }
+#background-dialog h3 { margin: 0 0 .5rem; font-size: .92rem; }
+.background-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.2rem; align-items: start; }
+.background-preview { display: grid; align-content: start; gap: .5rem; aspect-ratio: 16 / 9; padding: 7% 6%; overflow: hidden; border: 1px solid #aebed1; border-radius: .4rem; background: var(--lecture-background) center / cover no-repeat; color: var(--lecture-text); font-family: var(--lecture-font); }
+.background-preview strong { color: var(--lecture-heading); font-size: 1.4rem; line-height: 1.2; }
+.swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .35rem; }
+.swatches > .swatch { min-width: 0; min-height: 0; aspect-ratio: 1; padding: 0; border: 1px solid #8ca6c2; }
+.swatches > .swatch:hover { border-color: #15273c; }
+#background-dialog [aria-pressed="true"] { outline: 3px solid #1569a8; outline-offset: 1px; }
+.background-other { display: flex; align-items: center; gap: .6rem; margin: .7rem 0 1rem; font-size: .88rem; }
+.background-other input { width: 4rem; height: 2.5rem; padding: .15rem; cursor: pointer; }
+.background-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+#background-cancel { margin-inline-end: auto; }
+#background-note { min-height: 1.4em; }
+@media (max-width: 640px) { .background-body { grid-template-columns: minmax(0, 1fr); } }
+
+/* Look of the shared menu (assets/js/ui/figures/context-menu.js), as in assets/css/editor-shell.css. */
+.s-ctx { position: fixed; z-index: 70; display: flex; flex-direction: column; min-width: 13rem; max-width: min(22rem, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; padding: 5px; border: 1px solid #1569a8; border-radius: 8px; background: #fff; color: #15273c; box-shadow: 0 8px 28px #0005; font-size: 14px; }
+.s-ctx:focus { outline: none; }
+.s-ctx-item { display: flex; flex: none; align-items: center; gap: 10px; min-height: 30px; padding: 3px 10px; border-color: transparent; font-weight: 400; text-align: start; }
+.s-ctx-item:is(:hover, :focus-visible):not(.is-disabled) { background: #e6f1fb; border-color: transparent; }
+.s-ctx-item:focus-visible { outline-offset: -3px; }
+.s-ctx-item.is-disabled { opacity: .5; cursor: default; background: none; }
+.s-ctx-label { flex: 1 1 auto; }
+.s-ctx-hint { padding-inline-start: 12px; color: var(--muted); font-size: 12px; }
+.s-ctx-sep { flex: none; height: 1px; margin: 4px 2px; background: var(--line); }
+@media (max-width: 900px), (pointer: coarse) { .s-ctx-item { min-height: 44px; } }
 
 .inspector label { display: grid; margin-bottom: .65rem; gap: .25rem; font-size: .83rem; font-weight: 600; color: #385067; }
 .inspector :is(input, textarea) { width: 100%; min-width: 0; min-height: 2.35rem; padding: .42rem .48rem; }

@@ -70,7 +70,7 @@
       </div>
     </aside>
     <div class="split-rail" id="split-rail" data-aria="resize-rail"></div>
-    <main id="workspace" class="workspace" data-aria="stage">
+    <main id="workspace" class="workspace" data-aria="stage" tabindex="0">
       <div id="sheet-frame" class="sheet-frame">
         <article id="sheet" class="sheet">
           <h1 id="current-title" class="sheet-title"></h1>
@@ -93,6 +93,7 @@
         </select></label>
         <label><span data-label="theme-base"></span><select id="theme-base"></select></label>
         <p class="hint" id="theme-origin"></p>
+        <div class="theme-actions"><button type="button" id="open-background" data-label="menu-background"></button></div>
         <div class="theme-colors" id="theme-colors"></div>
         <label><span data-label="theme-font"></span><select id="theme-font"></select></label>
         <div class="dimensions" id="theme-numbers"></div>
@@ -127,6 +128,29 @@
     <div class="crop-actions">
       <button type="button" id="import-cancel" data-label="crop-cancel"></button>
       <button type="button" class="primary" id="import-accept" data-label="import-accept"></button>
+    </div>
+  </dialog>
+  <input type="file" id="background-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="background-dialog" aria-labelledby="background-title">
+    <h2 id="background-title" data-label="background"></h2>
+    <div class="background-body">
+      <div id="background-preview" class="background-preview" aria-hidden="true"><strong data-label="background-sample"></strong><span data-label="background-sample-text"></span></div>
+      <div>
+        <h3 data-label="background-color"></h3>
+        <div class="swatches" id="background-colors" role="group" data-aria="background-color"></div>
+        <label class="background-other"><span data-label="shape-custom"></span><input type="color" id="background-custom"></label>
+        <h3 data-label="background-image"></h3>
+        <div class="background-buttons">
+          <button type="button" id="background-choose" data-label="background-choose"></button>
+          <button type="button" id="background-remove" data-label="background-remove"></button>
+        </div>
+      </div>
+    </div>
+    <p class="hint" id="background-note" role="status"></p>
+    <div class="crop-actions">
+      <button type="button" id="background-cancel" data-label="crop-cancel"></button>
+      <button type="button" id="background-slide" data-label="background-slide"></button>
+      <button type="button" class="primary" id="background-all" data-label="background-all"></button>
     </div>
   </dialog>
   <dialog id="crop-dialog" aria-labelledby="crop-title">

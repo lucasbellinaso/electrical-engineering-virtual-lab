@@ -24,6 +24,12 @@ export function paintTheme(element, theme) {
   for (const [name, value] of Object.entries(lectureThemeProperties(theme))) element.style.setProperty(name, value);
 }
 
+/** The image behind the slide. A linked file cannot be read by the editor: only the color is shown. */
+export function paintBackground(sheet, src) {
+  if (src?.startsWith('data:')) sheet.style.setProperty('background-image', `url("${src}")`);
+  else sheet.style.removeProperty('background-image');
+}
+
 export function contentView(node, label, path = []) {
   if (typeof node === 'string') return document.createTextNode(node);
   if (node.tag === 'img' && !node.attrs.src.startsWith('data:')) {
@@ -113,6 +119,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   let views = new Map();
   let selected;
   let cell;
+  let background = null;
   let gesture;
   let pressed = null;
   const selection = createSelection(label);
@@ -487,10 +494,14 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
   return {
     fit,
     layoutOf,
+    slideArea,
     select,
-    render(slide, id, path, theme) {
+    /** A menu opened by a long press: the finger that is down does not drag. */
+    release() { if (!gesture?.started) gesture = null; },
+    render(slide, id, path, theme, image) {
       gesture = null;
       paintTheme(sheet, theme);
+      if (image !== background) paintBackground(sheet, background = image);
       title.textContent = slide.title;
       views = new Map(slide.objects.map(object => [object.id, makeView(object)]));
       blocks.replaceChildren(...Array.from(views.values(), view => view.slot));

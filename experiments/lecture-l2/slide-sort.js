@@ -4,8 +4,9 @@ const THRESHOLD = 6;
 /**
  * Drag of a miniature to another position. The mouse drags at once; a finger holds first, so the list still scrolls.
  * onMove(id, index): index of the slide after the move.
+ * onHold(id, { x, y }): a finger that held a miniature and left it in the same place.
  */
-export function bindSlideSort(list, { onMove }) {
+export function bindSlideSort(list, { onMove, onHold }) {
   let drag = null;
   let dragged = false;
 
@@ -38,7 +39,7 @@ export function bindSlideSort(list, { onMove }) {
 
   function end(keep) {
     if (!drag) return;
-    const { item, id, from, to, active, timer } = drag;
+    const { item, id, from, to, active, timer, touch, x, y } = drag;
     clearTimeout(timer);
     drag = null;
     delete item.dataset.dragging;
@@ -49,6 +50,7 @@ export function bindSlideSort(list, { onMove }) {
     setTimeout(() => { dragged = false; });
     const index = to > from ? to - 1 : to;
     if (keep && to !== null && index !== from) onMove(id, index);
+    else if (keep && touch && to === null) onHold?.(id, { x, y });
   }
 
   list.addEventListener('pointerdown', event => {
@@ -78,7 +80,12 @@ export function bindSlideSort(list, { onMove }) {
   window.addEventListener('pointerup', event => { if (drag?.pointer === event.pointerId) end(true); });
   window.addEventListener('pointercancel', event => { if (drag?.pointer === event.pointerId) end(false); });
   list.addEventListener('touchmove', event => { if (drag?.active) event.preventDefault(); }, { passive: false });
-  list.addEventListener('contextmenu', event => { if (drag?.touch) event.preventDefault(); });
+  list.addEventListener('contextmenu', event => {
+    if (!drag?.touch) return;
+    event.preventDefault();
+    // The finger may still move the miniature. The menu comes with onHold.
+    event.stopImmediatePropagation();
+  });
   list.addEventListener('dragstart', event => event.preventDefault());
   list.addEventListener('click', event => {
     if (!dragged) return;

@@ -1,6 +1,6 @@
 // Slide rules shared by the editor and by the presentation. A slide is laid out in a 960 x 540 plane.
 export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
-.sheet { width: 960px; min-height: 540px; padding: 38px 43px 40px; transform-origin: top left; background: var(--lecture-background); color: var(--lecture-text); font: var(--lecture-size)/1.4 var(--lecture-font); }
+.sheet { width: 960px; min-height: 540px; padding: 38px 43px 40px; transform-origin: top left; background: var(--lecture-background) center / cover no-repeat; color: var(--lecture-text); font: var(--lecture-size)/1.4 var(--lecture-font); }
 .sheet .sheet-title { color: var(--lecture-heading); font-size: calc(var(--lecture-size) * 1.762); font-weight: 700; line-height: 1.2; margin: 0 0 22px; overflow-wrap: anywhere; }
 .blocks { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lecture-spacing); align-content: start; }
 .object-slot { min-width: 0; }
@@ -28,6 +28,7 @@ export const LECTURE_STAGE_RULES = `.sheet, .sheet * { box-sizing: border-box; }
 .object-content :is(sub, sup) { line-height: 0; }
 .object-content table { border-collapse: collapse; width: 100%; font: inherit; }
 .object-content :is(th, td) { border: 1px solid var(--lecture-line); padding: 6px 9px; text-align: start; }
+.object-content :is(th, td):empty::before { content: "\\200b"; }
 .object-content th { background: var(--lecture-surface); }
 .object-content :is(aside, blockquote) { border-inline-start: 4px solid var(--lecture-line); color: var(--lecture-muted); padding-inline-start: 10px; }
 .object-content :is(caption, figcaption) { color: var(--lecture-muted); }

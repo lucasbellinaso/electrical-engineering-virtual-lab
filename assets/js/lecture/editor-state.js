@@ -5,7 +5,7 @@ export function blankLecture(lang, title, slideTitle) {
 }
 
 export function nextLectureId(lesson, prefix) {
-  const used = new Set(lesson.slides.flatMap(slide => [slide.id, ...slide.objects.map(object => object.id)]));
+  const used = new Set([...(lesson.images ?? []), ...lesson.slides.flatMap(slide => [slide, ...slide.objects])].map(({ id }) => id));
   let number = 1;
   while (used.has(`${prefix}-${number}`)) number++;
   return `${prefix}-${number}`;

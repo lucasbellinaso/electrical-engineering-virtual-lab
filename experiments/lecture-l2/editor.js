@@ -6,8 +6,10 @@ import {
   flattenLectureCrop, LECTURE_CROP_ATTRIBUTES, lectureRecropLayout, readLectureCrop,
 } from '../../assets/js/lecture/crop.js';
 import { isLectureLine, isLectureShape } from '../../assets/js/lecture/shape.js';
-import { turnLectureLayout } from '../../assets/js/lecture/placement.js';
-import { cleanLectureSvg } from '../../assets/js/lecture/svg.js';
+import { lectureBounds, turnLectureLayout } from '../../assets/js/lecture/placement.js';
+import { lectureBackgroundImage, pruneLectureImages, setLectureBackground } from '../../assets/js/lecture/background.js';
+import { addLectureCopy, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../../assets/js/lecture/objects.js';
+import { editLectureTable } from '../../assets/js/lecture/table.js';
 import { declaresLecture, parseLectureHtml } from '../../assets/js/lecture/html.js';
 import { blankLecture, createLectureEditor, nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { createLectureCanvas, makeElement, paintTheme } from './canvas.js';
@@ -18,6 +20,10 @@ import { createCropDialog } from './crop-dialog.js';
 import { createInlineEdit } from './inline-edit.js';
 import { createToolbar } from './toolbar.js';
 import { createImportDialog } from './import-dialog.js';
+import { createBackgroundDialog } from './background-dialog.js';
+import { createObjectClipboard } from './clipboard.js';
+import { createMenus } from './menus.js';
+import { readLectureImage } from './image-file.js';
 import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
 import { createThumbnails } from './thumbnail.js';
@@ -54,6 +60,7 @@ const textPanel = createTextPanel({ label, math, edit: (...change) => edit(...ch
 const shapePanel = createShapePanel({ label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(), labeledInput, bindLive, say });
 const cropDialog = createCropDialog({ label });
 const importDialog = createImportDialog({ label });
+const backgroundDialog = createBackgroundDialog({ label });
 const thumbnails = createThumbnails({ label, math });
 const canvas = createLectureCanvas({
   workspace: get('workspace'), frame: get('sheet-frame'), sheet: get('sheet'),
@@ -62,20 +69,10 @@ const canvas = createLectureCanvas({
     // A click beside the objects keeps the theme open.
     if (id) themes.show(false);
     editor.endGroup();
-    objectId = id;
-    cellPath = cell;
-    canvas.select(id, cell);
-    inspector();
+    selectObject(id, cell);
     if (id && !inlineEdit.open) revealProperties();
   },
-  onEdit(id, cell) {
-    const object = currentSlide().objects.find(item => item.id === id);
-    if (!object) return;
-    if (inlineEdit.object(object, cell)) return;
-    // Several texts, or an image: continue in the properties.
-    revealProperties();
-    get('object-properties').querySelector('textarea, input')?.focus();
-  },
+  onEdit: editText,
   onLayout(id, layout, focus, direction) {
     edit(draft => {
       const object = changeObject(draft, id);
@@ -95,6 +92,35 @@ const inlineEdit = createInlineEdit({
     if (refocus && id) canvas.focus(id);
   },
 });
+
+function selectObject(id, cell = null) {
+  objectId = id;
+  cellPath = cell;
+  canvas.select(id, cell);
+  inspector();
+}
+
+/** The keys of an object apply with the focus on the slide, and not in a field, a panel or a window. */
+function onStage() {
+  const { activeElement } = document;
+  return !inlineEdit.open && !document.querySelector('dialog[open]')
+    && (!activeElement || activeElement === document.body || get('workspace').contains(activeElement));
+}
+
+const currentObject = () => currentSlide().objects.find(({ id }) => id === objectId) ?? null;
+
+function showProperties() {
+  themes.show(false);
+  toolbar.showPanel('inspector', true);
+  get('object-properties').querySelector('textarea, input')?.focus();
+}
+
+function editText(id, cell) {
+  const object = currentSlide().objects.find(item => item.id === id);
+  // Several texts, or an image: continue in the properties.
+  if (object && !inlineEdit.object(object, cell)) showProperties();
+}
+
 get('current-title').addEventListener('dblclick', () => inlineEdit.title(currentSlide().title));
 const toolbar = createToolbar({ onLayout: () => canvas.fit() });
 const presentation = createPresentation({
@@ -159,6 +185,13 @@ function setCrop(object, attrs, size) {
   });
 }
 
+function openCrop(object) {
+  cropDialog.open(pictureOf(object.content).attrs, (attrs, size) => {
+    setCrop(object, attrs, size);
+    get('object-properties').querySelector('[data-crop="crop-open"]')?.focus();
+  });
+}
+
 async function discardCropped(object) {
   if (!window.confirm(label('crop-discard-question'))) return;
   const version = loadVersion;
@@ -197,10 +230,7 @@ function cropPanel(panel, object) {
     button.addEventListener('click', run);
     actions.append(button);
   };
-  action('crop-open', () => cropDialog.open(picture.attrs, (attrs, size) => {
-    setCrop(object, attrs, size);
-    get('object-properties').querySelector('[data-crop="crop-open"]')?.focus();
-  }));
+  action('crop-open', () => openCrop(object));
   if (picture.attrs['data-crop']) {
     action('crop-remove', async () => {
       const image = new Image();
@@ -216,6 +246,14 @@ function cropPanel(panel, object) {
   if (picture.attrs['data-crop']) panel.append(makeElement('p', 'hint', label('crop-hint')));
 }
 
+function goToSlide(id) {
+  editor.endGroup();
+  slideId = id;
+  clearSelection();
+  get('workspace').scrollTo(0, 0);
+  render();
+}
+
 function slideItem(slide, index, grid = false) {
   const item = makeElement('li');
   const button = makeElement('button', 'slide-choice');
@@ -223,18 +261,14 @@ function slideItem(slide, index, grid = false) {
   button.dataset.slide = slide.id;
   if (slide.id === slideId) button.setAttribute('aria-current', 'true');
   const theme = themes.resolve(slide);
-  const thumb = thumbnails(slide, theme, grid ? 'grid' : 'list');
+  const thumb = thumbnails(slide, theme, lectureBackgroundImage(lesson, theme), grid ? 'grid' : 'list');
   paintTheme(thumb, theme);
   thumb.setAttribute('aria-hidden', 'true');
   button.append(thumb, makeElement('span', 'slide-caption', `${index + 1} · ${slide.title}`));
   button.title = slide.title;
   button.addEventListener('click', () => {
-    editor.endGroup();
-    slideId = slide.id;
-    clearSelection();
     if (grid) get('slide-grid').close();
-    get('workspace').scrollTo(0, 0);
-    render();
+    goToSlide(slide.id);
     get('slide-list').querySelector(`[data-slide="${slide.id}"]`)?.focus();
   });
   item.append(button);
@@ -345,8 +379,11 @@ function render({ preserveFields = false } = {}) {
   lesson = editor.model;
   if (!currentSlide()) slideId = lesson.slides[0].id;
   if (!currentSlide().objects.some(object => object.id === objectId)) clearSelection();
+  // Undo can take away the row or the column of the selected cell.
+  if (cellPath?.reduce((node, index) => node?.children?.[index], currentObject().content) === undefined) cellPath = null;
   renderSlides();
-  canvas.render(currentSlide(), objectId, cellPath, themes.resolve(currentSlide()));
+  const theme = themes.resolve(currentSlide());
+  canvas.render(currentSlide(), objectId, cellPath, theme, lectureBackgroundImage(lesson, theme));
   inlineEdit.place();
   themes.render();
   status();
@@ -355,7 +392,7 @@ function render({ preserveFields = false } = {}) {
 
 function edit(operation, options = {}) {
   try {
-    if (!editor.change(operation, options.group)) return false;
+    if (!editor.change(draft => { operation(draft); pruneLectureImages(draft); }, options.group)) return false;
   } catch (error) {
     say('error-change', error);
     return false;
@@ -507,7 +544,7 @@ function moveSlide(id, index) {
     draft.slides.splice(index, 0, ...draft.slides.splice(from, 1));
   });
 }
-bindSlideSort(get('slide-list'), { onMove: moveSlide });
+bindSlideSort(get('slide-list'), { onMove: moveSlide, onHold: (id, at) => menus.slideAt(id, at) });
 get('slide-list').addEventListener('keydown', event => {
   const { slide } = event.target.dataset;
   const offset = { ArrowUp: -1, ArrowDown: 1 }[event.key];
@@ -590,74 +627,208 @@ get('present').addEventListener('click', () => void present());
 get('theme').addEventListener('click', () => { if (get('theme').getAttribute('aria-pressed') === 'true') toolbar.showPanel('inspector', true); });
 get('undo').addEventListener('click', () => { editor.undo(); render(); });
 get('redo').addEventListener('click', () => { editor.redo(); render(); });
-get('add-slide').addEventListener('click', () => {
+function addSlide() {
   const id = nextLectureId(lesson, 'slide');
+  const index = lesson.slides.indexOf(currentSlide());
   slideId = id;
   clearSelection();
-  edit(draft => draft.slides.push({ id, title: `${label('slide')} ${draft.slides.length + 1}`, objects: [] }));
+  // After the current one, as in the other presentation editors.
+  edit(draft => {
+    draft.slides.splice(index + 1, 0, { id, title: `${label('slide')} ${draft.slides.length + 1}`, objects: [] });
+  });
   themes.show(false);
   get('workspace').scrollTo(0, 0);
   revealProperties();
   get('slide-title').select();
-});
+}
+get('add-slide').addEventListener('click', addSlide);
 get('earlier').addEventListener('click', () => reorder(-1));
 get('later').addEventListener('click', () => reorder(1));
-get('delete-slide').addEventListener('click', () => {
+function deleteSlide() {
   if (lesson.slides.length < 2) return;
   const index = lesson.slides.indexOf(currentSlide());
   if (edit(draft => { draft.slides.splice(index, 1); })) {
     themes.show(false);
     get('slide-title').focus();
   }
-});
-get('add-text').addEventListener('click', () => addObject('texto', { tag: 'p', attrs: {}, children: [label('added-text')] }));
+}
+get('delete-slide').addEventListener('click', deleteSlide);
 function addList(tag) {
   addObject('lista', { tag, attrs: {}, children: [
     { tag: 'li', attrs: {}, children: [label('added-item')] },
   ] });
 }
-get('add-list').addEventListener('click', () => addList('ul'));
-get('add-numbered').addEventListener('click', () => addList('ol'));
-get('add-equation').addEventListener('click', () => addObject('equacao', { tag: 'p', attrs: {}, children: [
-  { tag: 'code', attrs: { 'data-math': 'display' }, children: ['v(t) = V_0\\, e^{-t/\\tau}'] },
-] }));
-get('add-code').addEventListener('click', () => addObject('codigo', { tag: 'pre', attrs: {}, children: [
-  { tag: 'code', attrs: {}, children: [label('added-code')] },
-] }));
 function addShape(prefix, shape, width, height) {
   const { objects } = currentSlide();
   const step = objects.filter(({ content }) => isLectureShape(content)).length % 8 * 24;
   const layer = Math.max(0, ...objects.map(({ layout }) => layout?.layer ?? 0));
   addObject(prefix, { tag: 'div', attrs: { 'data-shape': shape }, children: [] }, slideId, { x: 280 + step, y: 120 + step, width, height, layer });
 }
-get('add-shape').addEventListener('click', () => addShape('forma', 'box', 220, 96));
-get('add-arrow').addEventListener('click', () => addShape('seta', 'arrow', 220, 16));
-get('add-image').addEventListener('click', () => get('image-file').click());
-get('image-file').addEventListener('change', async event => {
+/** The same insertions in the toolbar and in the menu of the slide. */
+const insertions = {
+  text: () => addObject('texto', { tag: 'p', attrs: {}, children: [label('added-text')] }),
+  list: () => addList('ul'),
+  numbered: () => addList('ol'),
+  equation: () => addObject('equacao', { tag: 'p', attrs: {}, children: [
+    { tag: 'code', attrs: { 'data-math': 'display' }, children: ['v(t) = V_0\\, e^{-t/\\tau}'] },
+  ] }),
+  code: () => addObject('codigo', { tag: 'pre', attrs: {}, children: [
+    { tag: 'code', attrs: {}, children: [label('added-code')] },
+  ] }),
+  shape: () => addShape('forma', 'box', 220, 96),
+  arrow: () => addShape('seta', 'arrow', 220, 16),
+  image: () => get('image-file').click(),
+};
+for (const [kind, insert] of Object.entries(insertions)) get(`add-${kind}`).addEventListener('click', insert);
+get('image-file').addEventListener('change', event => {
   const [file] = event.target.files;
   event.target.value = '';
-  if (!file) return;
-  if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024) {
-    say('error-image', true);
-    return;
-  }
+  if (file) void addImage(file);
+});
+async function addImage(file) {
   const version = loadVersion;
   const slide = slideId;
-  const vector = file.type === 'image/svg+xml';
-  let removed = 0;
-  const reader = new FileReader();
-  reader.onload = () => {
-    if (version !== loadVersion) return;
-    addObject('imagem', { tag: 'img', attrs: { src: reader.result, alt: '' }, children: [] }, slide);
-    if (removed) say('svg-cleaned');
-  };
-  reader.onerror = () => { if (version === loadVersion) say('error-image', reader.error); };
-  if (!vector) { reader.readAsDataURL(file); return; }
   try {
-    const clean = cleanLectureSvg(await file.text(), window);
-    ({ removed } = clean);
-    reader.readAsDataURL(new Blob([clean.svg], { type: 'image/svg+xml' }));
+    const { src, removed } = await readLectureImage(file);
+    if (version !== loadVersion) return;
+    addObject('imagem', { tag: 'img', attrs: { src, alt: '' }, children: [] }, slide);
+    if (removed) say('svg-cleaned');
   } catch (error) { if (version === loadVersion) say('error-image', error); }
+}
+
+function removeObject(id = objectId) {
+  if (edit(draft => { const slide = changeSlide(draft); slide.objects = slide.objects.filter(object => object.id !== id); })) {
+    get('workspace').focus({ preventScroll: true });
+  }
+}
+
+function addCopy(source, after = null) {
+  let id;
+  if (!edit(draft => { id = addLectureCopy(draft, slideId, source, after); })) return;
+  themes.show(false);
+  selectObject(id);
+  canvas.focus(id);
+}
+
+/** Gives the selected object a layout. In the flow, it starts from the place where it is. */
+function placeObject(change) {
+  const id = objectId;
+  const layout = change(canvas.layoutOf(id));
+  if (edit(draft => { changeObject(draft, id).layout = layout; })) canvas.focus(id);
+}
+
+function newLayers(where) {
+  const own = lectureBounds(canvas.layoutOf(objectId));
+  return arrangeLectureObjects(currentSlide().objects, objectId, where, id => {
+    const box = lectureBounds(canvas.layoutOf(id));
+    return box.x < own.x + own.width && own.x < box.x + box.width && box.y < own.y + own.height && own.y < box.y + box.height;
+  });
+}
+
+function arrange(where) {
+  const id = objectId;
+  const layers = newLayers(where);
+  if (!layers) return;
+  // An object in the flow has no layer. It stays where it is, now with a layout.
+  const layouts = new Map(Array.from(layers, ([at, layer]) => [at, { ...canvas.layoutOf(at), layer }]));
+  if (edit(draft => { for (const [at, layout] of layouts) changeObject(draft, at).layout = layout; })) canvas.focus(id);
+}
+
+function changeTable(action) {
+  const [id, before] = [objectId, cellPath];
+  const rows = content => content.children.reduce((sum, { tag, children }) => sum + (tag === 'caption' ? 0 : children.length), 0);
+  let cell = before;
+  cellPath = null;
+  edit(draft => {
+    const { content, layout } = changeObject(draft, id);
+    const count = rows(content);
+    cell = editLectureTable(content, before, action);
+    // The box of a placed table follows the number of rows.
+    if (layout) layout.height = Math.round(layout.height * rows(content) / count);
+  });
+  selectObject(id, cell);
+  canvas.focus(id);
+}
+
+const clipboard = createObjectClipboard({
+  selected: currentObject,
+  textOf: id => get('blocks').querySelector(`[data-object="${id}"]`)?.innerText ?? '',
+  busy: () => inlineEdit.open || !!document.querySelector('dialog[open]'),
+  onStage, remove: removeObject, paste: addCopy,
+  pasteText(text) {
+    addCopy({ id: 'texto', content: { tag: 'p', attrs: {}, children: text.split(/\r\n?|\n/)
+      .flatMap((line, index) => [...(index ? [{ tag: 'br', attrs: {}, children: [] }] : []), ...(line ? [line] : [])]) } });
+  },
+  pasteImage: file => void addImage(file),
+});
+
+function openBackground() {
+  const [slide, version] = [slideId, loadVersion];
+  const theme = themes.resolve(currentSlide());
+  backgroundDialog.open(theme, lectureBackgroundImage(lesson, theme), (choice, all) => {
+    if (version !== loadVersion) return;
+    edit(draft => setLectureBackground(draft, choice, { slideId: all ? null : slide, defaults: themes.defaults() }));
+    get('workspace').focus({ preventScroll: true });
+  });
+}
+get('open-background').addEventListener('click', openBackground);
+
+const menus = createMenus({
+  workspace: get('workspace'), slideList: get('slide-list'), sheet: get('sheet'), label,
+  actions: {
+    /** Selects what is under the menu, and says what can be done with it. */
+    point(target, cell) {
+      canvas.release();
+      editor.endGroup();
+      const id = target.dataset.object ?? (target.matches('.selection') ? objectId : null);
+      const path = cell ? JSON.parse(cell.dataset.cell) : target.matches('.selection') ? cellPath : null;
+      if (id) themes.show(false);
+      selectObject(id, path);
+      const object = currentObject();
+      const state = { object, cell: path, full: clipboard.full, single: lesson.slides.length === 1 };
+      if (!object) return state;
+      const picture = pictureOf(object.content);
+      return {
+        ...state,
+        element: get('blocks').querySelector(`[data-object="${id}"]`),
+        text: object.content.tag !== 'img' && (object.content.tag !== 'table' || !!path),
+        croppable: picture?.attrs.src.startsWith('data:'),
+        orders: Object.fromEntries(['front', 'forward', 'backward', 'back'].map(where => [where, !!newLayers(where)])),
+        automatic: object.layout && !isLectureShape(object.content),
+      };
+    },
+    editText: () => editText(objectId, cellPath),
+    cut() { clipboard.copy(); removeObject(); },
+    copy: clipboard.copy,
+    paste: clipboard.paste,
+    duplicate: () => addCopy(currentObject(), objectId),
+    remove: () => removeObject(),
+    arrange,
+    center: axis => placeObject(layout => centerLectureLayout(layout, { ...canvas.slideArea(), height: 540 }, axis)),
+    automatic() {
+      const id = objectId;
+      if (edit(draft => { delete changeObject(draft, id).layout; })) canvas.focus(id);
+    },
+    crop: () => openCrop(currentObject()),
+    table: changeTable,
+    properties: showProperties,
+    insert: kind => insertions[kind](),
+    go(id) {
+      if (id !== slideId) goToSlide(id);
+      return { index: lesson.slides.indexOf(currentSlide()), count: lesson.slides.length };
+    },
+    newSlide: addSlide,
+    duplicateSlide() {
+      const source = slideId;
+      let id;
+      if (edit(draft => { id = duplicateLectureSlide(draft, source); })) goToSlide(id);
+      get('slide-list').querySelector(`[data-slide="${slideId}"]`)?.focus();
+    },
+    deleteSlide,
+    moveSlide: offset => reorder(offset),
+    background: openBackground,
+    theme() { themes.show(true); toolbar.showPanel('inspector', true); get('theme-base').focus(); },
+  },
 });
 
 bindTitle('lesson-title', 'lesson');
@@ -668,8 +839,19 @@ document.addEventListener('keydown', event => {
     void present();
     return;
   }
+  if ((event.key === 'Delete' || event.key === 'Backspace') && objectId && onStage()
+    && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+    event.preventDefault();
+    removeObject();
+    return;
+  }
   if ((!event.ctrlKey && !event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();
+  if (key === 'd' && !event.shiftKey && objectId && onStage()) {
+    event.preventDefault();
+    addCopy(currentObject(), objectId);
+    return;
+  }
   if (key === 's') { event.preventDefault(); void save(); return; }
   if (document.activeElement?.closest('input, textarea, select')) return;
   if (key === 'z' || key === 'y') {

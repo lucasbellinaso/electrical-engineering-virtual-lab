@@ -60,6 +60,26 @@ O título do slide, um bloco de código e um parágrafo só com uma equação us
 
 A geometria está no [módulo de posicionamento](../assets/js/lecture/placement.js), sem DOM. A rotação fica no atributo opcional `data-layout-rotation` da [convenção](EEVL-LECTURE-FORMAT.md) e aparece também no campo Rotação. Em tela estreita, um slide com objeto girado mantém o layout em escala, como o das formas. As miniaturas são esquemáticas e não mostram a rotação. Versões anteriores do editor recusam aulas que usam esse atributo.
 
+## Menu de contexto e teclas do objeto
+
+O botão direito, a tecla de menu, Shift+F10 ou um toque longo abrem o [menu](../experiments/lecture-l2/menus.js), feito com o componente compartilhado `assets/js/ui/figures/context-menu.js`. Durante a edição de um texto, o menu é o do navegador.
+
+| Lugar | Ações |
+| --- | --- |
+| Objeto | Editar texto, recortar, copiar, colar, duplicar, excluir, ordem em profundidade, centralizar, voltar à posição automática e propriedades. Em imagem incorporada, recortar a imagem. Em célula de tabela, inserir e excluir linha e coluna. |
+| Slide | Colar, inserir cada tipo de objeto, novo slide, duplicar, excluir, plano de fundo e tema |
+| Miniatura | Novo slide, duplicar, mover, plano de fundo e excluir. No toque, segure e solte no mesmo lugar; segurar e arrastar reordena. |
+
+Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D e Delete agem no objeto selecionado quando o foco está no slide, e não nos campos. Ctrl+V também cola imagem ou texto puro de outro programa, e objetos de outra aba do editor. Colar pelo menu usa o último objeto copiado nesta aba. O conteúdo colado passa pela validação do formato, e um link sem destino na aula vira texto.
+
+Um objeto na posição automática não tem camada. Quando a nova ordem exige uma camada maior que zero, ele ganha um layout no lugar em que já está. "Trazer para frente" e "Enviar para trás" passam pelo próximo objeto que se sobrepõe. Uma forma sem preenchimento só responde no contorno e no rótulo. O novo slide entra depois do atual. As operações estão nos módulos de [objetos](../assets/js/lecture/objects.js) e de [tabela](../assets/js/lecture/table.js), sem DOM.
+
+## Plano de fundo
+
+A [janela](../experiments/lecture-l2/background-dialog.js) abre pelo menu do slide ou pelo painel Tema. Ela oferece 24 cores, uma cor livre, uma imagem do computador e a volta ao fundo do tema, aplicados só ao slide atual ou a todos. Um aviso aparece quando o texto do tema fica pouco legível na cor escolhida; na imagem, o contraste não é calculado.
+
+A imagem cobre o slide e pode ter as bordas cortadas. Acima de 1 MB, uma foto é reduzida ao tamanho de uma tela de 1920 × 1080, e o resultado pode ter até 3 MB. Um GIF animado reduzido fica parado. O SVG é saneado como as demais imagens. O formato está em [Temas](EEVL-LECTURE-L2B.md#imagem-de-fundo).
+
 ## Início
 
 O editor começa com uma aula em branco, já com o tema do professor, se houver. O exemplo abre pelo menu Mais ou pelo endereço, com `?example=sistemas-arquivos`.
@@ -71,6 +91,8 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-usability-browser.mjs
 node --test tests/lecture-placement.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-gestures-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
+node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs
 ```
 
 O roteiro repete o percurso da PR #537: aula de dois slides, com a equação conferida no editor, na apresentação e no HTML reaberto. As medidas de celular são de janela e toque emulados no Chrome, sem aparelho físico. Firefox e Safari ainda requerem teste.

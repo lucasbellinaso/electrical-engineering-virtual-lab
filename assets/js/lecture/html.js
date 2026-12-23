@@ -96,6 +96,16 @@ function readSlide(element, index) {
   };
 }
 
+/** The background images come after the slides. */
+function readImage(element, index) {
+  const path = `aula.images[${index}]`;
+  attributes(element, ['alt', 'data-role', 'hidden', 'id', 'src'], path);
+  if (element.getAttribute('data-role') !== 'background') {
+    throw new LectureFormatError('unsupported-element', path, 'Uma imagem fora dos slides precisa de data-role="background".');
+  }
+  return { id: element.getAttribute('id'), src: element.getAttribute('src') };
+}
+
 /** True when the file says it is a lesson, valid or not. */
 export function declaresLecture(source, ownerDocument = globalThis.document) {
   const template = ownerDocument.createElement('template');
@@ -139,11 +149,14 @@ export function parseLectureHtml(source, ownerDocument = globalThis.document) {
       throw new LectureFormatError('unsupported-element', 'html', `Elemento fora do documento de aula: ${element.localName}.`);
     }
   }
-  const [title, ...slides] = structure(main, 'aula');
+  const [title, ...parts] = structure(main, 'aula');
+  const images = parts.filter(({ localName }) => localName === 'img');
+  const slides = parts.filter(({ localName }) => localName !== 'img');
   const metadata = Object.fromEntries(['author', 'license'].filter(key => main.hasAttribute(`data-${key}`))
     .map(key => [key, main.getAttribute(`data-${key}`)]));
   return validateLecture({
     version: LECTURE_VERSION, lang: main.getAttribute('lang'), title: heading(title, 'h1', 'aula'),
     slides: slides.map(readSlide), ...metadata, ...readTheme(main),
+    ...(images.length ? { images: images.map(readImage) } : {}),
   });
 }

@@ -46,6 +46,12 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     object.append(body);
     return object;
   };
+  // The background image is in the file once. A slide with its own base theme does not take the one of the lesson.
+  function backgroundOf(section) {
+    const owner = section.hasAttribute('data-theme-image') || section.hasAttribute('data-theme-base') ? section : main;
+    const image = document.getElementById(owner.getAttribute('data-theme-image') ?? '');
+    return image?.matches('main > img[data-role="background"]') ? image.getAttribute('src') : null;
+  }
   function prepare(section) {
     const [title, ...objects] = section.children;
     const frame = make('div', 'sheet-frame');
@@ -97,6 +103,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       blocks.append(slot);
     }
     blocks.style.setProperty('min-height', `${bottom}px`);
+    const background = backgroundOf(section);
+    if (background) sheet.style.setProperty('background-image', `url(${JSON.stringify(background)})`);
     sheet.append(title, blocks);
     frame.append(sheet);
     section.prepend(frame);
