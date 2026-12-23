@@ -233,7 +233,7 @@ test('Lecture tabela: alturas das linhas e da tabela', () => {
   assert.deepEqual(lectureRowHeights(table), [null, null, null, null]);
   validateLecture(lesson(table));
   assert.deepEqual(scaleLectureRows([40, 40, 80], [30, 30, 30], 320), [80, 80, 160]);
-  assert.deepEqual(scaleLectureRows([40, 40, 80], [38, 30, 30], 120), [38, 82 / 3, 164 / 3].map((_, at) => [38, 30, 52][at]));
+  assert.deepEqual(scaleLectureRows([40, 40, 80], [38, 30, 30], 120), [38, 30, 52]);
   assert.deepEqual(scaleLectureRows([40, 40], [30, 35], 10), [30, 35]);
   // A row that is only of joined cells keeps the height that it had.
   const joined = lettered(3, 2);
@@ -267,4 +267,26 @@ test('Lecture tabela: sequências de ações mantêm a grade completa, válida e
       assert.ok(lectureCellPaths(table).some(item => item.join() === path.join()), `Célula escolhida existe: ${path}`);
     }
   }
+});
+
+test('Lecture tabela: linha sem células aceita uma coluna nova, e o painel respeita a largura mínima', () => {
+  const row = (...cells) => ({ tag: 'tr', attrs: {}, children: cells });
+  for (const action of ['column-left', 'column-right']) {
+    const table = { tag: 'table', attrs: {}, children: [{ tag: 'tbody', attrs: {}, children: [row(), row({ tag: 'td', attrs: {}, children: ['a'] })] }] };
+    editLectureTable(table, [0, 1, 0], action);
+    assert.deepEqual(table.children[0].children.map(line => line.children.length), [2, 2], action);
+    // The short row is completed: a joined cell needs all the places of the grid.
+    assert.doesNotThrow(() => validateLecture(lesson(table)));
+  }
+  // The same with a joined cell: the row that it covers has no cells of its own.
+  const joined = lettered(3, 2);
+  mergeLectureCells(joined, [1, 0, 0], [1, 1, 1]);
+  editLectureTable(joined, [1, 0, 0], 'column-right');
+  assert.equal(picture(joined), 'a b - | c/d/e/f c/d/e/f - | c/d/e/f c/d/e/f -');
+  editLectureTable(joined, [0, 0, 0], 'column-right');
+  assert.equal(picture(joined), 'a - b - | c/d/e/f c/d/e/f c/d/e/f - | c/d/e/f c/d/e/f c/d/e/f -');
+  validateLecture(lesson(joined));
+  assert.equal(shareLectureColumn([100, 100, 100], 0, 5, 24), null, 'A coluna escolhida ficaria estreita');
+  assert.equal(shareLectureColumn([100, 100, 100], 0, 90, 24), null, 'As outras ficariam estreitas');
+  assert.deepEqual(shareLectureColumn([100, 100, 100], 0, 8, 24), [8, 46, 46]);
 });

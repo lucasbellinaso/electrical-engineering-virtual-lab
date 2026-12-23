@@ -1,5 +1,5 @@
 import {
-  canEditLectureTable, canSplitLectureCells, hasLectureHeading, LECTURE_ROW_RANGE, LECTURE_TABLE_ACTIONS, LECTURE_TABLE_DEFAULTS, LECTURE_TABLE_OPTIONS, LECTURE_VERTICAL, lectureArea,
+  canEditLectureTable, canSplitLectureCells, hasLectureHeading, LECTURE_COLUMN_MIN, LECTURE_ROW_RANGE, LECTURE_TABLE_ACTIONS, LECTURE_TABLE_DEFAULTS, LECTURE_TABLE_OPTIONS, LECTURE_VERTICAL, lectureArea,
   lectureCellPaths, lectureCellsIn, lectureMergeProblem, lectureRowHeights, setLectureColumns, setLectureRows, shareLectureColumn,
 } from '../../assets/js/lecture/table.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
@@ -127,17 +127,23 @@ export function createTablePanel({ label, edit, endGroup, labeledInput, say, ref
     const setColumns = sizes => { endGroup(); edit(draft => setLectureColumns(table(draft), sizes)); };
     const setRows = sizes => { endGroup(); edit(draft => setLectureRows(table(draft), sizes)); };
     const fields = makeElement('div', 'dimensions');
-    const number = (name, now, low, high, change) => {
+    const number = (name, now, low, high, read, write) => {
       const { field, element } = labeledInput(label(name), now, { type: 'number', key: name });
       [element.min, element.max] = [low, high];
       element.addEventListener('change', () => {
         const value = element.valueAsNumber;
-        if (value >= low && value <= high) { change(value); reopen(name); } else { say('error-layout', true); element.value = now; }
+        const next = value >= low && value <= high ? read(value) : null;
+        if (next) { write(next); reopen(name); } else { say('error-layout', true); element.value = now; }
       });
       fields.append(field);
     };
-    if (chosen && widths.length > 1) number('table-width', Math.round(widths[chosen.left] / total * 1000) / 10, 1, 100 - widths.length + 1, value => setColumns(shareLectureColumn(widths, chosen.left, value)));
-    if (chosen) number('table-height', heights[chosen.top], ...LECTURE_ROW_RANGE, value => setRows(heights.map((_, at) => at >= chosen.top && at <= chosen.bottom ? value : undefined)));
+    if (chosen && widths.length > 1) {
+      // The same narrowest column as with the drag of the lines.
+      const narrowest = Math.ceil(Math.min(LECTURE_COLUMN_MIN, widths[chosen.left]) / total * 1000) / 10;
+      const widest = Math.round((100 - narrowest * (widths.length - 1)) * 10) / 10;
+      number('table-width', Math.round(widths[chosen.left] / total * 1000) / 10, narrowest, widest, value => shareLectureColumn(widths, chosen.left, value, LECTURE_COLUMN_MIN), setColumns);
+    }
+    if (chosen) number('table-height', heights[chosen.top], ...LECTURE_ROW_RANGE, value => heights.map((_, at) => at >= chosen.top && at <= chosen.bottom ? value : undefined), setRows);
     const row = makeElement('div', 'table-columns');
     row.append(button('table-equal', () => setColumns(widths.map(() => 1)), { disabled: widths.length < 2 }), button('table-auto', () => setColumns(null), { disabled: !attrs['data-columns'] }),
       button('table-equal-rows', () => setRows(heights.map(() => Math.max(...heights))), { disabled: heights.length < 2 }),

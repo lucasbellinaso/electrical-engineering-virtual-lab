@@ -67,6 +67,10 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
   - `data-stroke`, na `table`: cor das bordas, uma cor do tema ou `#rrggbb` (padrão `line`). `data-stroke-width`: `1` (padrão), `2`, `3`, `4` ou `6`.
   - `data-columns`, na `table`: larguras relativas positivas, uma por coluna, separadas por espaço, como em `data-columns="2 1 1"`. Sem o atributo, o conteúdo define as larguras.
   - `data-fill`, em `td` e `th`: cor de fundo, uma cor do tema, `#rrggbb` ou `none`. A cor do texto acompanha o fundo.
+  - `data-valign`, em `td` e `th`: `top`, `middle` (padrão) ou `bottom`.
+  - `data-height`, em `tr`: altura da linha, de 1 a 2000 na unidade do slide. A linha nunca fica menor que o texto.
+  - `colspan` e `rowspan`, em `td` e `th`: células mescladas, de 1 a 100. Uma célula mesclada não se sobrepõe a outra e não passa do `thead` para o `tbody` nem do fim da tabela. Uma linha toda coberta por mesclagens é um `tr` vazio. `data-columns` conta as colunas da grade.
+  - A altura de uma tabela posicionada é a soma das suas linhas, e não a de `data-layout-height`.
 - **Imagem.** Use `img` ou `figure` com `img` e `figcaption`. Forneça `alt`, inclusive `alt=""` para imagem decorativa. `src` aceita caminho relativo dentro do projeto para PNG, APNG, JPEG, GIF, WebP ou SVG. PNG, JPEG, GIF, WebP e SVG também podem ser incorporados como dados Base64. Caminhos relativos usam barras `/`, sem parâmetros, fragmentos ou escapes percentuais. O recorte opcional usa os atributos `data-crop*` do [L4c](EEVL-LECTURE-L4C.md).
 - **Formas e setas.** `div` com `data-shape`, rótulo opcional e layout obrigatório. Os atributos estão no [L4](EEVL-LECTURE-L4.md#formas-e-setas).
 - **Aplicativo do EEVL.** `div` com `data-app` e um único link para o aplicativo no site. As regras estão no [L5](EEVL-LECTURE-L5.md).

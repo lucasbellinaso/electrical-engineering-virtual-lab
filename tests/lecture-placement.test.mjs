@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { lectureRecropLayout, readLectureCrop } from '../assets/js/lecture/crop.js';
 import { serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import {
-  alignLectureBox, LECTURE_IMAGE_FRAME, LECTURE_RESIZE_HANDLES, lectureBounds, lectureCenter, lectureGuides, resizeLectureLayout,
+  alignLectureBox, alignLectureResize, lectureGridPlace, lockLectureEnd, LECTURE_IMAGE_FRAME, LECTURE_RESIZE_HANDLES, lectureBounds, lectureCenter, lectureGuides, resizeLectureLayout,
   rotateLecturePoint, turnLectureLayout,
 } from '../assets/js/lecture/placement.js';
 
@@ -80,4 +80,45 @@ test('Lecture: o recorte de uma imagem girada fica no lugar', () => {
   // Turned by 90 degrees, the left half is the upper one.
   assert.deepEqual(lectureCenter(cropped), { x: 310, y: 65 });
   assert.deepEqual(lectureRecropLayout(cropped, part, whole, size), layout);
+});
+
+test('Lecture: Shift deixa a forma quadrada, com o lado oposto no lugar', () => {
+  for (const handle of LECTURE_RESIZE_HANDLES) for (const rotation of [0, 90, 30]) {
+    const start = turnLectureLayout(box, rotation);
+    const [sx, sy] = sides(handle);
+    const next = resizeLectureLayout(start, handle, 37, 81, { square: true });
+    assert.equal(next.width, next.height, handle);
+    const [fixed, after] = [spot(start, -sx, -sy), spot(next, -sx, -sy)];
+    assert.ok(Math.hypot(fixed.x - after.x, fixed.y - after.y) < .02, `${handle} ${rotation}`);
+  }
+  // The side on a guide leads, and never two at once.
+  const { layout, x, y } = alignLectureResize(box, 'se', 48, 10, { x: [350], y: [175] }, 6, { square: true, grid: 4 });
+  assert.deepEqual([layout.width, layout.height, x.at, y], [250, 250, 350, null]);
+});
+
+test('Lecture: Ctrl usa a grade do slide, contada do canto dele', () => {
+  assert.equal(lectureGridPlace(47, 10, 3), 43);
+  const origin = { x: -43, y: -38 };
+  const none = { x: [], y: [] };
+  for (const [handle, side] of [['e', ({ x, width }) => x + width], ['w', ({ x }) => x]]) {
+    const { layout } = alignLectureResize(box, handle, 33, 0, none, 6, { grid: 10, origin });
+    assert.equal(((side(layout) - origin.x) % 10 + 10) % 10, 0, handle);
+  }
+  // A guide near the side comes first.
+  assert.equal(alignLectureResize(box, 'e', 33, 0, { x: [331], y: [] }, 6, { grid: 10, origin }).layout.width, 231);
+});
+
+test('Lecture: Shift trava a ponta em oito direções', () => {
+  const from = { x: 100, y: 100 };
+  for (const [dx, dy, sx, sy] of [[90, 8, 1, 0], [-90, -8, -1, 0], [5, 70, 0, 1], [5, -70, 0, -1], [60, 80, 1, 1], [-60, 80, -1, 1], [60, -80, 1, -1], [-60, -80, -1, -1]]) {
+    const { end } = lockLectureEnd(from, { x: from.x + dx, y: from.y + dy });
+    assert.deepEqual([Math.sign(end.x - from.x), Math.sign(end.y - from.y)], [sx, sy]);
+    if (sx && sy) assert.equal(Math.abs(end.x - from.x), Math.abs(end.y - from.y));
+  }
+  const guided = lockLectureEnd(from, { x: 158, y: 166 }, { guides: { x: [160], y: [] }, tolerance: 6 });
+  assert.deepEqual([guided.end, guided.x.at, guided.y], [{ x: 160, y: 160 }, 160, null]);
+  const grid = lockLectureEnd(from, { x: 158, y: 166 }, { grid: 10, origin: { x: 3, y: 3 } });
+  assert.deepEqual(grid.end, { x: 163, y: 163 });
+  // The limit of the slide does not break the angle.
+  assert.deepEqual(lockLectureEnd(from, { x: -80, y: -90 }, { limit: { x: 40, y: 0 } }).end, { x: 40, y: 40 });
 });

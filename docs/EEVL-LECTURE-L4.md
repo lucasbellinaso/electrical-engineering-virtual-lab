@@ -47,11 +47,13 @@ Uma equação com erro fica sublinhada no slide, com a mensagem do KaTeX no insp
 
 | Atributo | Valor | Padrão |
 | --- | --- | --- |
-| `data-shape` | `box`, `ellipse`, `diamond`, `triangle`, `right-triangle`, `block-arrow`, `double-arrow`, `quad-arrow`, `chevron`, `arrow` ou `line` | obrigatório |
+| `data-shape` | `box`, `ellipse`, `diamond`, `parallelogram`, `trapezoid`, `triangle`, `right-triangle`, `block-arrow`, `double-arrow`, `quad-arrow`, `chevron`, `arrow` ou `line` | obrigatório |
 | `data-direction` | `arrow`, `line` e `block-arrow`: `right`, `left`, `down`, `up` ou diagonais como `right-down` | `right` |
 | | `chevron`: `right`, `left`, `up` ou `down` | `right` |
 | | `triangle`: para onde aponta, `up`, `right`, `down` ou `left` | `up` |
 | | `right-triangle`: canto do ângulo reto, `left-down`, `right-down`, `left-up` ou `right-up` | `left-down` |
+| | `parallelogram`: lado para onde se inclina, `right` ou `left` | `right` |
+| | `trapezoid`: lado da base menor, `up`, `down`, `left` ou `right` | `up` |
 | | `double-arrow`: `right` (horizontal) ou `down` (vertical) | `right` |
 | `data-stroke`, `data-fill` | Cor do tema (`accent`, `text`, `surface` e outras) ou `#rrggbb`; `data-fill` aceita `none` | `accent`, `none` |
 | `data-stroke-width`, `data-stroke-style` | 1 a 32; `solid`, `dashed`, `dotted` ou `none` | `3`, `solid` |

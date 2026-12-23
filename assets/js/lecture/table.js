@@ -102,12 +102,17 @@ export function moveLectureColumn(sizes, index, shift, least) {
   const moved = Math.max(low, Math.min(high, shift));
   return sizes.with(index, left + moved).with(index + 1, right - moved);
 }
-/** Gives a column a part of the table, in percent. The others share the rest as before. Returns null when it does not fit. */
-export function shareLectureColumn(sizes, index, percent) {
+/**
+ * Gives a column a part of the table, in percent. The others share the rest as before. Returns null when it does not fit,
+ * or when a column would get narrower than `least`, in the units of `sizes`. One that is narrower already can stay so.
+ */
+export function shareLectureColumn(sizes, index, percent, least = 0) {
   const total = sizes.reduce((sum, size) => sum + size, 0);
   const rest = total - sizes[index];
   if (sizes.length < 2 || !(percent >= 1 && percent <= 100 - (sizes.length - 1))) return null;
-  return sizes.map((size, at) => at === index ? percent : size / rest * (100 - percent));
+  const shares = sizes.map((size, at) => at === index ? percent : size / rest * (100 - percent));
+  // The percentage of the field has one decimal place.
+  return shares.some((share, at) => share * total / 100 < Math.min(least, sizes[at]) - total / 1000) ? null : shares;
 }
 
 const writeHeight = ({ attrs }, height) => {

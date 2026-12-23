@@ -22,7 +22,8 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
       item('copy', actions.copy, { hint: 'Ctrl+C' }),
       item('paste', actions.paste, { hint: 'Ctrl+V', disabled: !full }),
       item('duplicate', actions.duplicate, { hint: 'Ctrl+D' }),
-      item('delete', actions.remove, { hint: 'Delete' }),
+      // With a cell chosen, the key takes only its text.
+      item('delete', actions.remove, table ? { label: label('menu-table-delete') } : { hint: 'Delete' }),
       SEPARATOR,
       ...(list === undefined ? [] : [item('ul', () => actions.list('ul'), { hint: 'Ctrl+Shift+8', checked: list === 'ul' }),
         item('ol', () => actions.list('ol'), { hint: 'Ctrl+Shift+7', checked: list === 'ol' }), SEPARATOR]),

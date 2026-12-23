@@ -142,7 +142,7 @@ try {
   const mixed = await convert(page2(`<section class="slide"><h2>M</h2>
     <p>Seja \\(\\tau = RC\\) e <span class="katex"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x^2</annotation></semantics></math><span>x2</span></span>.</p><script type="math/tex; mode=display">\\int f</script>
     <ul><li>um<ul><li>dois</li></ul></li><li><p>três</p><p>quatro</p></li></ul>
-    <table><tr><th colspan="2">Junto</th></tr><tr><td rowspan="2">alto</td><td>x</td></tr><tr><td><ul><li>i</li><li>j</li></ul></td></tr></table>
+    <table><tr><th colspan="2">Junto</th></tr><tr><td rowspan="2">alto</td><td>x</td></tr><tr><td><ul><li>i</li><li>j</li></ul></td></tr></table><table><tr><td>s</td><td rowspan="2">t</td></tr><tr><td colspan="2">sobreposta</td></tr></table>
     <figure><img src="fig/a.png" alt="A"><figcaption>Legenda <b>forte</b> <ins>nova</ins> <strike>velha</strike></figcaption></figure><figure><pre>int  a;\n  b</pre><figcaption>Listagem</figcaption></figure>
     <details><summary>Dica</summary>texto solto <em>aqui</em></details><blockquote>cita</blockquote><dl><dt>termo</dt><dd>definição</dd></dl></section>`));
   assert.equal(mixed.error, undefined);
@@ -152,6 +152,11 @@ try {
   // The paragraph and the list after it are one text box.
   assert.match(mixed.html, /\\int f<\/code><\/p>\s*<ul>\s*<li>um/);
   assert.match(mixed.html, /<td>• i<br>• j<\/td>/);
+  // The joined cells stay joined. Only what goes over another one is adjusted, and reported.
+  assert.match(mixed.html, /<th colspan="2">Junto<\/th>/);
+  assert.match(mixed.html, /<td rowspan="2">alto<\/td>/);
+  assert.match(mixed.html, /<td>sobreposta<\/td>/);
+  assert.equal(codes(mixed.report).filter(code => code === 'table-span').length, 1);
   assert.match(mixed.html, /<pre[^>]*><code>int  a;\n  b<\/code><\/pre>/);
   assert.match(mixed.html, /<figcaption>Legenda <strong>forte<\/strong> <u>nova<\/u> <s>velha<\/s><\/figcaption>/);
   assert.ok(['table-span', 'image-linked'].every(wanted => codes(mixed.report).includes(wanted)));

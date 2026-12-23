@@ -355,6 +355,7 @@ export const messages = {
   'menu-column-left': ['Inserir coluna à esquerda', 'Insert column to the left', 'Insertar columna a la izquierda'],
   'menu-column-right': ['Inserir coluna à direita', 'Insert column to the right', 'Insertar columna a la derecha'],
   'menu-row-delete': ['Excluir linha', 'Delete row', 'Eliminar fila'],
+  'menu-table-delete': ['Excluir tabela', 'Delete table', 'Eliminar tabla'],
   'menu-cells-join': ['Mesclar células', 'Merge cells', 'Combinar celdas'],
   'menu-cells-split': ['Desfazer mesclagem', 'Split cells', 'Dividir celdas'],
   'menu-column-delete': ['Excluir coluna', 'Delete column', 'Eliminar columna'],

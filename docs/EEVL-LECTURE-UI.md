@@ -81,7 +81,7 @@ O título do slide, um bloco de código e um parágrafo só com uma equação us
 
 ## Formas
 
-O botão Adicionar forma abre, abaixo dele, a [galeria](../experiments/lecture-l2/insert-gallery.js) com quatro grupos: básicas, triângulos, setas em bloco e linhas. Ela também abre por "Inserir forma…", no botão direito do slide, e pelo menu Inserir em tela estreita. As setas percorrem as formas, Enter insere e Escape fecha. O botão Adicionar seta continua inserindo o conector direto.
+O botão Adicionar forma abre, abaixo dele, a [galeria](../experiments/lecture-l2/insert-gallery.js) com cinco grupos: básicas, quadriláteros, triângulos, setas em bloco e linhas. Ela também abre por "Inserir forma…", no botão direito do slide, e pelo menu Inserir em tela estreita. As setas percorrem as formas, Enter insere e Escape fecha. O botão Adicionar seta continua inserindo o conector direto.
 
 As propriedades trocam a forma e a direção e mantêm o texto, as cores e o tamanho. Os itens da galeria ficam no [catálogo](../assets/js/lecture/shape-catalog.js), e o desenho de cada ícone é o mesmo do slide.
 
@@ -93,14 +93,23 @@ O botão Adicionar tabela, ou "Inserir tabela…" no botão direito, mostra uma 
 | --- | --- |
 | Escrever | Duplo clique na célula, ou Enter com a tabela selecionada |
 | Próxima célula, anterior | Tab, Shift+Tab. Na última, Tab cria uma linha. |
-| Inserir e excluir linha ou coluna | Botões das propriedades ou botão direito na célula |
-| Fonte, alinhamento e cor de fundo | Propriedades. "Aplicar formatação a" escolhe a célula, a linha, a coluna ou a tabela inteira. |
+| Escolher várias células | Arrastar com o mouse, Shift+clique ou Shift+setas. No toque, arrastar o ponto no canto da célula escolhida. |
+| Célula ao lado | Setas, com uma célula escolhida. Escape volta à tabela inteira. |
+| Mover a tabela | Arrastar a borda ou, com a tabela inteira escolhida, as setas |
+| Mesclar, desfazer a mesclagem | Propriedades ou botão direito. Os textos ficam um abaixo do outro na célula mesclada e continuam nela ao desfazer. |
+| Inserir e excluir linha ou coluna | Propriedades ou botão direito. Excluir vale para todas as linhas ou colunas da seleção. Uma célula mesclada que é atravessada cresce ou diminui. |
+| Fonte, alinhamento horizontal e vertical, cor de fundo | Propriedades. "Aplicar formatação a" escolhe as células selecionadas, as suas linhas ou colunas, ou a tabela inteira. |
 | Cabeçalho, bordas, cor e espessura das bordas | Propriedades, para a tabela inteira |
-| Largura das colunas | Arrastar a linha entre duas colunas, ou o campo em porcentagem. Escape cancela o arraste e Alt desliga a grade. |
+| Largura das colunas | Arrastar a linha entre duas colunas, ou o campo em porcentagem, que é o da primeira coluna escolhida |
+| Altura das linhas | Arrastar a linha de baixo, ou o campo, que vale para as linhas escolhidas |
+| Altura da tabela | Arrastar as alças de cima ou de baixo, ou o campo Altura. As linhas mudam na mesma proporção. |
+| Apagar | Delete limpa o texto das células escolhidas. Com a tabela inteira escolhida, exclui a tabela. |
 
-Cada ação é um passo do histórico. A coluna nova recebe a aparência da vizinha. A caixa da tabela só cresce com as linhas quando não há mais espaço nela. Se a tabela não tem todas as bordas, o editor mostra as células com um tracejado enquanto ela está selecionada.
+Cada ação é um passo do histórico. Escape cancela um arraste, e Alt desliga o passo de quatro unidades. A coluna e a linha novas recebem a aparência da vizinha. Uma linha nunca fica menor que o texto, e o contorno da tabela acompanha as linhas. Se a tabela não tem todas as bordas, o editor mostra as células com um tracejado enquanto ela está selecionada.
 
-Não há células unidas, altura de linha, bordas por célula, alinhamento vertical nem seleção de várias células arrastando. As células não têm listas. Sem JavaScript, a tabela aparece com larguras automáticas e sem as cores escolhidas.
+Células do cabeçalho e do corpo não podem ser mescladas entre si. Se a primeira linha tem uma célula que desce para a seguinte, as duas viram cabeçalho juntas. Ao importar HTML, as mesclagens são mantidas; só as que se sobrepõem são ajustadas, com aviso.
+
+Não há bordas por célula. Copiar com várias células escolhidas copia a tabela inteira. As células não têm listas. Sem JavaScript, a tabela aparece com larguras automáticas e sem as cores escolhidas.
 
 ## Mover, redimensionar e girar
 
@@ -110,7 +119,8 @@ Não há células unidas, altura de linha, bordas por célula, alinhamento verti
 | Redimensionar | Oito alças. O lado oposto fica no lugar, também em um objeto girado. | Setas na alça do canto inferior direito |
 | Girar | Alça redonda acima do objeto, ou abaixo dele quando não há espaço | Setas na alça; Shift vai ao próximo múltiplo de 15° |
 
-- **Shift** ao mover mantém a horizontal ou a vertical, e ao girar encaixa em 15°. Em um canto, preserva a proporção; nas imagens ela já é preservada, e Shift a libera.
+- **Shift** ao mover mantém a horizontal ou a vertical, e ao girar encaixa em 15°. Em uma forma, a largura fica igual à altura, para um quadrado ou um círculo. Nas pontas de linhas e setas, a direção vai de 45° em 45°. Nos demais objetos, preserva a proporção em um canto; nas imagens ela já é preservada, e Shift a libera.
+- **Ctrl**, ou Cmd no Mac, encaixa em uma grade de 10 unidades, contada do canto do slide, ao mover, redimensionar e arrastar pontas. Uma guia próxima tem preferência; com Alt, só a grade vale. É a mesma lógica dos [desenhos do Canvas](VISUAL-EDITOR.md). No Mac, Ctrl+clique abre o menu, e o arraste usa Cmd.
 - **Encaixe.** Ao mover e ao redimensionar, os lados do objeto encaixam nas guias da aula, nas bordas e no centro do slide e nos lados e centros dos outros objetos. Ao mover, o centro do objeto também encaixa. Uma linha tracejada indica o alinhamento. As pontas de linhas e setas seguem a mesma regra. Um objeto girado fora dos ângulos retos só encaixa ao ser movido.
 - **Alt** desativa o encaixe e a grade de quatro unidades.
 - **Escape** durante o gesto o cancela. Cada gesto conta como uma ação no histórico.
