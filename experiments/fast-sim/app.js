@@ -21,6 +21,9 @@ import {sepLibrary, compatibility, defaultVariant, contextualSymbol, SEP_REGION_
 import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1.183';
 import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
+import {SEP_NEUTRAL} from '../../assets/js/editor/regions.js?v=1.1.183';
+import {rmsPlotGroups} from '../../assets/js/fastsim/sep-rms-plots.js?v=1.1.183';
+import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
@@ -382,6 +385,7 @@ let baseLabelLayer = null, baseLabelFrame = 0;
 /** Fluxo de potência das Regiões SEP (region-flow.js): resultados por região, anotações sobre o desenho e painel. */
 let regionFlow = null;
 const flowRegions = () => regionsOfState(doc.state).regions.filter(isFlowRegion);
+const rmsRegions = () => regionsOfState(doc.state).regions.filter((r) => r.mode === 'rms' && r.analysis === 'rms-dynamics');
 /** Região que o painel do fluxo mostra: a ativa ou, sem região ativa, a única do documento. */
 function flowPanelRegion() { const r = activeRegionObj(), all = r ? [] : flowRegions(); return r ? (isFlowRegion(r) ? r : null) : all.length === 1 ? all[0] : null; }
 function syncRegionFlow() {
@@ -915,6 +919,11 @@ function onlyFlowRegions() {
   return members.size > 0 && doc.state.components.every((c) => members.has(c.id) || c.type === SEP_REGION_TYPE || isDrawingType(c.type));
 }
 /** Desfaz a escolha automática do ponto de operação quando a condição dela deixa de valer: a região passou ao modo EMT, o desenho ganhou uma parte a simular no tempo, ou a aba é outra. A escolha da pessoa fica. */
+/** Todo componente do desenho pertence a uma região de dinâmica RMS: o Simular roda a RMS. */
+function onlyRmsRegions() {
+  const members = new Set(rmsRegions().flatMap((r) => r.members));
+  return members.size > 0 && doc.state.components.every((c) => members.has(c.id) || c.type === SEP_REGION_TYPE || isDrawingType(c.type) || SEP_NEUTRAL.annotation.includes(c.type));   // terra e rótulos de rede não são circuito
+}
 function leaveAutoOp() { if (an.type === 'op' && autoOp && !analysisPicked && !onlyFlowRegions()) { setAnalysisType('tran'); autoOp = false; } }
 /** O erro do motor com os nomes das portas desenhadas (a porta agrupada, não cada fase). */
 const engineError = (msg) => tr('run.error', {message: drawnPinMessage(msg.message ?? '?', (id) => doc.getComponent(id))});
@@ -1637,6 +1646,10 @@ async function runSimulation() {
   const check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   if (an.type === 'op') return runRegionFlow(m);
+  if (an.type === 'tran' && rmsRegions().length) {
+    if (onlyRmsRegions()) return runRegionRms(m);
+    const text = tr('rms.mixed'); say(text); log(text, 'warn'); return;
+  }
   if (!await compileSimpleCBlocks(m)) return;
   if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const prevSel = wsPanel.selected();
@@ -1734,6 +1747,42 @@ function runRegionFlow(m) {
     }
   };
   w.postMessage({...runMessage(m, m.diagram), type: 'flow', regions, engine: kernelEngine()});
+}
+/** Dinâmica RMS das regiões desenhadas (sep-rms.js no Worker): uma figura por grandeza (ângulo, frequência, potência e tensão). */
+function runRegionRms(m) {
+  clearSimulationResults({silent: true});
+  const regions = rmsRegions(), id = ++runId, t0 = performance.now();
+  runContinuous = false; liveRun = null; setRunning(true); $('#pause-sim').hidden = true; say(tr('run.starting')); log(tr('run.starting'));
+  let w;
+  const fail = (text) => { if (worker === w) endRun(); else setRunning(false); say(text); log(text, 'error'); };
+  try { w = new Worker(WORKER_URL, {type: 'module'}); } catch (e) { fail(tr('run.noWorker', {message: String(e?.message ?? e)})); return; }
+  worker = w;
+  w.onerror = (e) => { e.preventDefault?.(); if (worker === w) fail(tr('run.noWorker', {message: e.message || e.filename || '?'})); };
+  w.onmessage = ({data}) => {
+    if (worker !== w || id !== runId) return;
+    if (data.type === 'log') log(data.text);
+    else if (data.type === 'error') fail(engineError(data));
+    else if (data.type === 'rmsResult') {
+      endRun();
+      for (const r of data.results) for (const d of r.diagnostics) log(`${r.region}: ${regionMessage(d, lang)}`, d.severity === 'error' ? 'error' : 'warn');
+      const ok = data.results.filter((r) => r.ok);
+      for (const r of ok) showRmsFigures(r);
+      const text = ok.length === data.results.length ? tr('rms.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr('rms.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
+      say(text); log(text, ok.length === data.results.length ? 'info' : 'error'); tourEvent('sim:finished');
+    }
+  };
+  w.postMessage({...runMessage(m, m.diagram), type: 'rms', regions, engine: kernelEngine()});
+}
+function showRmsFigures(result) {
+  const close = shownFigs.map((id) => ({op: 'close', id})), ops = [];
+  if (close.length) figures.apply({type: 'fig', ops: close, current: 0});
+  shownFigs = []; wsFig = 0;
+  for (const g of rmsPlotGroups(result.signals)) {
+    const id = nextFig++;
+    const {spec} = tranWaveformSpec({nodes: g.names, time: result.time, nodeVoltages: result.signals, nodeTimes: {}}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: tr('rms.fig.' + g.key)}});
+    ops.push({op: 'set', id, spec: {...spec, id}}); shownFigs.push(id);
+  }
+  if (ops.length) figures.apply({type: 'fig', ops, current: ops.at(-1).id});
 }
 const csv = (t) => String(t ?? '').split(/[,\s;]+/).filter(Boolean);
 /** DC and AC sweeps: the Worker runs the model many times (analysis.js) and answers with the curves. */

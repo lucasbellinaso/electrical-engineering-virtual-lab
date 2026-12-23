@@ -11,11 +11,14 @@ export const REGION_MODES = Object.freeze(['emt', 'steady', 'rms']);
 export const REGION_REPRESENTATIONS = Object.freeze({emt: ['single', 'abc'], steady: ['single', 'positive', 'abc', '012'], rms: ['positive']});
 export const REGION_ANALYSES = Object.freeze({emt: ['transient'], steady: ['steady-state', 'power-flow', 'short-circuit'], rms: ['rms-dynamics']});
 /** Análises que já têm solucionador no motor puro (docs/SEP-REGION-ADAPTER.md); as demais são válidas no modelo, mas ainda indisponíveis. */
-export const AVAILABLE_ANALYSES = Object.freeze(['power-flow', 'short-circuit']);
+export const AVAILABLE_ANALYSES = Object.freeze(['power-flow', 'short-circuit', 'rms-dynamics']);
 export const UNITS = Object.freeze({power: ['VA', 'kVA', 'MVA', 'pu'], voltage: ['V', 'kV', 'pu'], impedance: ['ohm', 'pu']});
 /** Método do fluxo de potência: Newton ou varredura radial (docs/SEP-RADIAL-SWEEP.md), com tolerância em pu e limite de iterações. */
 export const FLOW_METHODS = Object.freeze(['newton', 'sweep']);
 export const FLOW_DEFAULTS = Object.freeze({method: 'newton', tolerance: 1e-9, maxIter: 100});
+/** Dinâmica RMS (docs/SEP-RMS-CANVAS.md): integração por Tustin implícito (passo fixo `step`, s) ou ode45, e duração `tStop` (s). */
+export const RMS_METHODS = Object.freeze(['trapezoidal', 'ode45']);
+export const RMS_DEFAULTS = Object.freeze({method: 'trapezoidal', step: 0.005, tStop: 5});
 export const INIT_MODES = Object.freeze(['existing', 'steady-state']);
 export const MIN_SIZE = Object.freeze({w: 120, h: 80});
 export const GRID = 10;
@@ -105,6 +108,10 @@ export function normalizeRegion(raw) {
   const rawSolver = isObj(raw.solver) ? raw.solver : {}, solver = {method: pick(rawSolver.method, FLOW_METHODS, FLOW_DEFAULTS.method, 'region-method-invalid'), tolerance: num(rawSolver.tolerance, FLOW_DEFAULTS.tolerance, 'region-tolerance-invalid'), maxIter: num(rawSolver.maxIter, FLOW_DEFAULTS.maxIter, 'region-iterations-invalid')};
   if (!isInt(solver.maxIter)) { diagnostics.push(diag('region-iterations-invalid', 'error', {id, value: solver.maxIter})); solver.maxIter = FLOW_DEFAULTS.maxIter; }
   if (Object.keys(FLOW_DEFAULTS).some((k) => solver[k] !== FLOW_DEFAULTS[k])) region.solver = solver;
+  const rawRms = isObj(raw.rms) ? raw.rms : {}, rms = {method: pick(rawRms.method, RMS_METHODS, RMS_DEFAULTS.method, 'region-rms-method-invalid'), step: num(rawRms.step, RMS_DEFAULTS.step, 'region-rms-step-invalid'), tStop: num(rawRms.tStop, RMS_DEFAULTS.tStop, 'region-rms-tstop-invalid')};
+  if (!(rms.step > 0)) { diagnostics.push(diag('region-rms-step-invalid', 'error', {id, value: rms.step})); rms.step = RMS_DEFAULTS.step; }
+  if (!(rms.tStop > 0)) { diagnostics.push(diag('region-rms-tstop-invalid', 'error', {id, value: rms.tStop})); rms.tStop = RMS_DEFAULTS.tStop; }
+  if (Object.keys(RMS_DEFAULTS).some((k) => rms[k] !== RMS_DEFAULTS[k])) region.rms = rms;
   if (conversions.length) region.conversions = conversions;
   if (base.phases !== BASE_DEFAULTS.phases || base.anchor || base.points.length || base.decisions.length) region.base = base;
   if (isObj(raw.extra)) region.extra = structuredClone(raw.extra);   // dados exclusivos de outros modos: nunca descartados

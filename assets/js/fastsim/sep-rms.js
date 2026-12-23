@@ -23,7 +23,7 @@ export const RMS_DEFAULTS = Object.freeze({ method: 'trapezoidal', step: 0.005, 
  *   Só a síncrona de campo externo (`wfsm`) é máquina da RMS; faltas trifásicas por tempo (`t_on`, `t_off`) são os eventos. Ver docs/SEP-RMS-CANVAS.md.
  */
 export function solveRegionRms(comps, region, options = {}) {
-  const opt = { ...RMS_DEFAULTS, ...options }, diagnostics = [];
+  const opt = { ...RMS_DEFAULTS, ...(region.rms ?? {}), ...options }, diagnostics = [];
   const say = (code, severity, details = {}) => diagnostics.push({ code, severity, region: region.id, ...details });
   const fail = (extra = {}) => ({ ok: false, region: region.id, diagnostics, method: opt.method, time: [], signals: {}, sides: [], machines: [], stats: null, ...extra });
   if (!RMS_METHODS.includes(opt.method)) { say('rms-method', 'error', { param: opt.method }); return fail(); }

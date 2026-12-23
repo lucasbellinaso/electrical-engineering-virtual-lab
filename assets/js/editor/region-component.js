@@ -1,7 +1,7 @@
 // A Região SEP como componente do documento do editor (sem portas, como desenhos e notas): o retângulo é a posição e `width`/`height`;
 // os dados são parâmetros do componente, portanto a ida e volta JSON do documento, o desfazer e o EVLM reutilizam os mesmos caminhos.
 // Os nomes dos parâmetros são os da linguagem EVLM (`f_nom`, `S_base`, `V_base`), para o texto e o componente coincidirem.
-import {BASE_PHASES, BASE_DEFAULTS, parsePinValue, formatPinValue, SEP_REGION_TYPE, SEP_REGION_PREFIX, REGION_MODES, REGION_DRAWINGS, REGION_REPRESENTATIONS, REGION_ANALYSES, UNITS, INIT_MODES, MIN_SIZE, REGION_DEFAULTS, normalizeRegion, checkRegionSettings, FLOW_DEFAULTS, FLOW_METHODS} from './regions.js?v=1.1.183';
+import {BASE_PHASES, BASE_DEFAULTS, parsePinValue, formatPinValue, SEP_REGION_TYPE, SEP_REGION_PREFIX, REGION_MODES, REGION_DRAWINGS, REGION_REPRESENTATIONS, REGION_ANALYSES, UNITS, INIT_MODES, MIN_SIZE, REGION_DEFAULTS, normalizeRegion, checkRegionSettings, FLOW_DEFAULTS, FLOW_METHODS, RMS_DEFAULTS, RMS_METHODS} from './regions.js?v=1.1.183';
 import {regionMessage} from './region-messages.js?v=1.1.183';
 import {parseConversion, formatConversion} from './region-conversions.js?v=1.1.183';
 
@@ -20,6 +20,9 @@ export const SEP_REGION_PARAMS = Object.freeze({
   representation: {type: 'enum', options: union(REGION_REPRESENTATIONS), default: REGION_DEFAULTS.representation},
   analysis: {type: 'enum', options: union(REGION_ANALYSES), default: REGION_DEFAULTS.analysis},
   flow_method: {type: 'enum', options: FLOW_METHODS, default: FLOW_DEFAULTS.method, since: true, when: {analysis: ['power-flow']}},
+  rms_method: {type: 'enum', options: RMS_METHODS, default: RMS_DEFAULTS.method, since: true, when: {analysis: ['rms-dynamics']}},
+  rms_step: {type: 'number', min: 1e-5, max: 1, default: RMS_DEFAULTS.step, unit: 's', since: true, when: {analysis: ['rms-dynamics'], rms_method: ['trapezoidal']}},
+  rms_t_stop: {type: 'number', min: 1e-3, max: 1e5, default: RMS_DEFAULTS.tStop, unit: 's', since: true, when: {analysis: ['rms-dynamics']}},
   flow_tolerance: {type: 'number', min: 1e-12, max: 1e-2, default: FLOW_DEFAULTS.tolerance, unit: 'pu', since: true, when: SWEEP},
   flow_iterations: {type: 'integer', min: 1, max: 10000, default: FLOW_DEFAULTS.maxIter, since: true, when: SWEEP},
   f_nom: {type: 'number', min: 1e-3, max: 1e4, default: REGION_DEFAULTS.fNom, unit: 'Hz'},
@@ -108,6 +111,7 @@ export function regionFromComponent(c) {
     units: {power: p.unit_power, voltage: p.unit_voltage, impedance: p.unit_impedance}, init: p.init,
     showFlow: {enabled: p.show_flow, buses: p.show_flow_buses, branches: p.show_flow_branches}, collapsed: p.collapsed, members, extra, base, conversions,
     solver: {method: p.flow_method, tolerance: p.flow_tolerance, maxIter: p.flow_iterations},
+    rms: {method: p.rms_method, step: p.rms_step, tStop: p.rms_t_stop},
   });
 }
 
@@ -115,7 +119,7 @@ export function regionFromComponent(c) {
 export function componentFromRegion(r) {
   return {
     type: SEP_REGION_TYPE, position: {x: r.rect.x, y: r.rect.y},
-    params: {label: r.name, width: r.rect.w, height: r.rect.h, mode: r.mode, drawing: r.drawing, representation: r.representation, analysis: r.analysis, flow_method: r.solver?.method ?? FLOW_DEFAULTS.method, flow_tolerance: r.solver?.tolerance ?? FLOW_DEFAULTS.tolerance, flow_iterations: r.solver?.maxIter ?? FLOW_DEFAULTS.maxIter, f_nom: r.fNom, S_base: r.Sbase,
+    params: {label: r.name, width: r.rect.w, height: r.rect.h, mode: r.mode, drawing: r.drawing, representation: r.representation, analysis: r.analysis, flow_method: r.solver?.method ?? FLOW_DEFAULTS.method, flow_tolerance: r.solver?.tolerance ?? FLOW_DEFAULTS.tolerance, flow_iterations: r.solver?.maxIter ?? FLOW_DEFAULTS.maxIter, rms_method: r.rms?.method ?? RMS_DEFAULTS.method, rms_step: r.rms?.step ?? RMS_DEFAULTS.step, rms_t_stop: r.rms?.tStop ?? RMS_DEFAULTS.tStop, f_nom: r.fNom, S_base: r.Sbase,
       V_base: r.Vbase ?? 0, unit_power: r.units.power, unit_voltage: r.units.voltage, unit_impedance: r.units.impedance, init: r.init,
       show_flow: r.showFlow.enabled, show_flow_buses: r.showFlow.buses, show_flow_branches: r.showFlow.branches, collapsed: r.collapsed,
       members: JSON.stringify(r.members), extra: r.extra ? JSON.stringify(r.extra) : '',

@@ -1,9 +1,9 @@
-# Dinâmica RMS de uma Região SEP desenhada (primeira etapa: adaptador)
+# Dinâmica RMS de uma Região SEP desenhada (adaptador e interface)
 
 `assets/js/fastsim/sep-rms.js` (`solveRegionRms(comps, region, options)`) liga o desenho ao motor [RMS](SEP-RMS.md).
-Ainda **não** há botão nem curvas no editor: o Worker responde à mensagem `rms` (`{model, params, regions, options}` →
+A interface está na seção "No editor". O Worker responde à mensagem `rms` (`{model, params, regions, options}` →
 `{type:'rmsResult', results}`), como a mensagem `flow` faz com o [fluxo](SEP-FLOW-CANVAS.md). A análise `rms-dynamics`
-continua fora de `AVAILABLE_ANALYSES` até a interface (próxima etapa).
+está em `AVAILABLE_ANALYSES`.
 
 ## O que o adaptador faz
 1. Monta a rede da região (`regionFlowNetwork`, sequência positiva) e resolve o **fluxo de partida** (`solveRegionFlow`).
@@ -27,3 +27,11 @@ continua fora de `AVAILABLE_ANALYSES` até a interface (próxima etapa).
 `node --test tests/sep-rms-region.test.mjs`: sem perturbação a RMS fica no ponto do fluxo; falta por tempo com eventos nos dois
 lados e concordância Tustin × ode45 apertado; recusas. Sem chaves de tempo (`tFlip`), sem controladores desenhados (AVR e regulador
 de velocidade via blocos de sinal: etapa seguinte), sem validação contra programa externo.
+
+## No editor (etapa B)
+A análise `rms-dynamics` (modo Fasorial RMS) está disponível. Propriedades da região: **Método de integração RMS**
+(`rms_method`: `trapezoidal` = Tustin implícito, padrão, ou `ode45`), **Passo** (`rms_step`, só no Tustin, padrão 5 ms) e **Duração**
+(`rms_t_stop`, padrão 5 s); entram em `region.rms` só quando diferem do padrão. **Simular** roda a RMS no Worker (mensagem `rms`) quando
+o circuito inteiro está em regiões RMS (terra, rótulos de rede e desenhos não contam) e mostra uma figura por grandeza: ângulo do rotor,
+frequência, potência (Pe e Pm) e tensão (`assets/js/fastsim/sep-rms-plots.js`). Com circuito fora das regiões RMS o Simular avisa e não roda.
+Os campos de tempo do Transitório não são usados. Verificação no navegador: `scripts/check-sep-rms-browser.mjs`.
