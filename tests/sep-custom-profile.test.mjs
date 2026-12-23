@@ -82,3 +82,31 @@ test('perfil misto: o par precisa ser uma região válida; o provedor entrega s�
   assert.equal(compatibility('sub.mix', region('short-circuit', 'positive')).ok, false, 'o cruzamento curto/positiva não foi declarado como par válido');
   assert.equal(compatibility('sub.only', region('short-circuit', 'single')).ok, false);
 });
+
+test('ligações do bloco: fase aberta, fase aterrada e ordem trocada são recusadas; bem ligado passa', () => {
+  const p = (id, type, params, ports = {}) => ({id, type, params, ports, position: {x: 0, y: 0}});
+  const ports = ['a', 'b', 'c'].map((n) => p('P' + n, 'port', {name: n, portKind: 'e'}, {p: n}));
+  const mkSub = (...pieces) => ({netlist: {components: [...pieces, ...ports]}, external: {ports: [], symbol: {}}, sep: {analyses: ['power-flow'], representations: ['abc']}});
+  const codes = (s) => checkSepProfile(s, {}).issues.map((i) => i.reason);
+  assert.deepEqual(codes(mkSub(p('R1', 'resistor3ph', {R: '1'}, {a: 'a', b: 'b', c: 'c'}))), []);
+  assert.deepEqual(codes(mkSub(p('R1', 'resistor3ph', {R: '1'}, {a: 'a', b: 'b', c: 'gnd'}))), ['flow-phase-grounded']);
+  assert.deepEqual(codes(mkSub(p('R1', 'resistor3ph', {R: '1'}, {a: 'a', b: 'b'}))), ['flow-open-phase']);
+  assert.deepEqual(codes(mkSub(p('R1', 'resistor3ph', {R: '1'}, {a: 'a', b: 'b', c: 'c'}), p('L1', 'inductor3ph', {L: '1e-3'}, {a: 'a', b: 'c', c: 'b'}))), ['flow-phase-order']);
+  assert.equal(checkSepProfile({...mkSub(p('R1', 'resistor3ph', {R: '1'}, {a: 'a', b: 'b', c: 'gnd'})), sep: {analyses: ['transient'], representations: ['abc']}}, {}).ok, true, 'em EMT as ligações não se conferem pelo fluxo');
+});
+
+test('ligações do bloco desenhado no editor (diagrama): fase aterrada é recusada, bem ligado passa', async () => {
+  const {createRegistry, createDocument} = await import('../assets/js/editor/document.js');
+  const {createCommandStack} = await import('../assets/js/editor/commands.js');
+  const {fastsimDomain} = await import('../assets/js/editor/domains/fastsim.js');
+  const build = (grounded) => {
+    const registry = createRegistry([fastsimDomain]), doc = createDocument({domain: fastsimDomain.id, registry}), s = createCommandStack(doc);
+    const r = s.addComponent({type: 'resistor3ph', position: {x: 200, y: 100}}), g = s.addComponent({type: 'ground', position: {x: 200, y: 300}});
+    const ps = ['a', 'b', 'c'].map((n, i) => s.addComponent({type: 'port', position: {x: 20, y: 60 + 40 * i}, params: {name: n, portKind: 'e'}}));
+    const pin = (comp, id) => ({componentId: comp, portId: id});
+    ['a', 'b', 'c'].forEach((n, i) => { if (grounded && n === 'c') s.addWire({from: pin(r, 'c'), to: pin(g, 'p')}); else s.addWire({from: pin(r, n), to: pin(ps[i], 'p')}); });
+    return {diagram: doc.toJSON(), sep: {analyses: ['power-flow'], representations: ['abc']}};
+  };
+  assert.equal(checkSepProfile(build(false), {}).ok, true, 'bem ligado');
+  assert.deepEqual(checkSepProfile(build(true), {}).issues.map((i) => i.reason), ['flow-phase-grounded']);
+});

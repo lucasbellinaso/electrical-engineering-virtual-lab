@@ -1,7 +1,9 @@
 // Perfil SEP de um componente personalizado (submodelo `sub.*`): as análises e representações de região em que ele declara poder ser usado.
 // A declaração é CONFERIDA (docs/SEP-REGION-CANVAS.md, "Perfil SEP declarado"): cada peça do submodelo precisa aceitar cada combinação declarada; uma declaração que as peças não sustentam é erro, não confiança no autor.
 // Módulo puro, sem DOM. A região consulta o resultado por `setSepProfileProvider` (regions.js).
-import {flowTerminals, METERS, SINGLE_PHASE, singlePole} from '../fastsim/sep-flow-network.js';
+import {flowTerminals, METERS, SINGLE_PHASE, singlePole, regionFlowNetwork} from '../fastsim/sep-flow-network.js';
+import {flattenModel} from '../fastsim/model.js';
+import {listSubPorts} from '../fastsim/submodel.js';
 import {compatibility, classifyType, checkRegionSettings, REGION_MODES, REGION_ANALYSES, REGION_REPRESENTATIONS} from './regions.js?v=1.1.183';
 import {isDrawingType} from './drawing.js?v=1.1.183';
 
@@ -37,6 +39,22 @@ export function declaredPairs(profile) {
  */
 const flowAccepts = (c, representation) => c.type === 'ground' || METERS.has(c.type) || !!flowTerminals(c.type, c.params ?? {}) || (representation !== 'positive' && (SINGLE_PHASE.has(c.type) || singlePole(c)));
 
+/** Diagnósticos de ligação do fluxo que a conferência exige limpos: o que depende só de como as peças do bloco estão ligadas. Fonte, carga e valores dependem do circuito onde o bloco entra. */
+const TOPOLOGY_CODES = new Set(['flow-open-phase', 'flow-phase-grounded', 'flow-phase-short', 'flow-phase-order']);
+/**
+ * Ligações das peças trifásicas do bloco, pelo mesmo solucionador (`regionFlowNetwork`): fase aberta, fase aterrada, fases em curto ou ordem das fases trocada entre peças ligadas.
+ * O bloco é achatado numa instância de prova com cada porta numa rede própria. Devolve os códigos achados (sem repetição); um bloco que não se achata não acusa nada aqui.
+ */
+function topologyCodes(sub, scope, representation) {
+  try {
+    const ports = listSubPorts(sub).ports.map((p) => p.id ?? p.name).filter(Boolean);
+    const model = {name: 'probe', netlist: {components: [{id: 'X', type: 'sub.probe', params: {}, ports: Object.fromEntries(ports.map((id) => [id, `n_${id}`]))}]}, submodels: {...scope, probe: sub}};
+    const flat = flattenModel(model);
+    const region = {id: 'probe', members: flat.components.map((c) => String(c.id).split('/')[0]), representation, fNom: 50, Sbase: 1e6, Vbase: null};
+    return [...new Set(regionFlowNetwork(flat.components, region).diagnostics.filter((d) => TOPOLOGY_CODES.has(d.code)).map((d) => d.code))];
+  } catch (e) { if (globalThis.__sepDebug) console.log(e); return []; }
+}
+
 /** Tipos que a conferência olha: os componentes elétricos e de controle do submodelo (desenhos e portas do submodelo não contam). */
 const isPiece = (c) => c && typeof c.type === 'string' && !isDrawingType(c.type) && !/^port(_[a-z]+)?$/.test(c.type);
 
@@ -68,6 +86,11 @@ export function checkSepProfile(sub, subs = {}, seen = new Set()) {
       if (!k.ok) flag({code: 'sep-profile-piece', type: c.type, analysis, representation, reason: k.reason});
       else if ((analysis === 'power-flow' || analysis === 'short-circuit') && !flowAccepts(c, representation)) flag({code: 'sep-profile-piece', type: c.type, analysis, representation, reason: 'flow-unsupported'});
     }
+  }
+  // ligações: só onde as peças já passaram (sem duplicar o motivo) e só nas análises de fluxo
+  if (!issues.length) for (const {analysis, representation} of pairs) {
+    if (analysis !== 'power-flow' && analysis !== 'short-circuit') continue;
+    for (const reason of topologyCodes(sub, scope, representation)) flag({code: 'sep-profile-topology', analysis, representation, reason});
   }
   return {ok: issues.length === 0, profile, issues};
 }
