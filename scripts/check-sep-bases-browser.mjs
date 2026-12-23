@@ -125,8 +125,10 @@ try {
   let box = await issuesBox();
   assert.equal(box.hidden, false, 'the incompatible value is flagged at once'); assert.match(box.text, /L1\.R/);
   assert.equal(await compParam('L1', 'R'), '0.05pu', 'the text is never rewritten as SI');
-  await ev(`${T}.runSimulation();true`); await sleep(700);
-  const stopped = await ev(`document.getElementById('run-status').textContent`);
+  await ev(`${T}.runSimulation();true`);
+  // waits for the run to answer: a busy machine can take longer than a fixed pause
+  let stopped = '';
+  for (let i = 0; i < 50; i++) { await sleep(200); stopped = await ev(`document.getElementById('run-status').textContent`); if (i >= 3 && !/^Iniciando/.test(stopped)) break; }
   assert.match(stopped, /precisa de uma Região SEP/, 'Simulate stops with the reason, not reading the number as SI: ' + stopped.slice(0, 300));
   await ev(`${T}.stack.undo();true`); await sleep(300);
   assert.equal((await issuesBox()).hidden, true, 'back in the region: the warning goes away');
