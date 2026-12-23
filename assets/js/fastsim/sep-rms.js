@@ -26,7 +26,8 @@ export const RMS_DEFAULTS = Object.freeze({ method: 'trapezoidal', step: 0.005, 
 export function solveRegionRms(comps, region, options = {}) {
   const opt = { ...RMS_DEFAULTS, ...(region.rms ?? {}), ...options }, diagnostics = [];
   const say = (code, severity, details = {}) => diagnostics.push({ code, severity, region: region.id, ...details });
-  const fail = (extra = {}) => ({ ok: false, region: region.id, diagnostics, method: opt.method, time: [], signals: {}, sides: [], machines: [], stats: null, ...extra });
+  let groups = null;   // grupos de controle vistos por esta região (ver claimOrphanControls)
+  const fail = (extra = {}) => ({ groups, ok: false, region: region.id, diagnostics, method: opt.method, time: [], signals: {}, sides: [], machines: [], stats: null, ...extra });
   if (!RMS_METHODS.includes(opt.method)) { say('rms-method', 'error', { param: opt.method }); return fail(); }
   if (region.representation !== 'positive') { say('rms-needs-positive', 'error'); return fail(); }
   const W = TAU * region.fNom, S = region.Sbase;
@@ -83,7 +84,7 @@ export function solveRegionRms(comps, region, options = {}) {
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
   const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi });
   diagnostics.push(...control.diagnostics.map((d) => ({ region: region.id, ...d })));
-  const reported = control.diagnostics.length;
+  const reported = control.diagnostics.length; groups = control.groups;
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
   let out;
@@ -108,7 +109,25 @@ export function solveRegionRms(comps, region, options = {}) {
       push(`${b.id}.V`, c.abs(b.voltage) * Vb); push(`${b.id}.angle`, ((c.arg(b.voltage) - (ref.get(b.id) ?? 0)) * 180 / Math.PI + 540) % 360 - 180);
     }
   }
-  return { ok: true, region: region.id, diagnostics, method: opt.method, time, signals, sides, machines, stats: out.stats };
+  return { groups, ok: true, region: region.id, diagnostics, method: opt.method, time, signals, sides, machines, stats: out.stats };
+}
+/**
+ * Com várias regiões no modelo, cada uma descarta os grupos de controle que não tocam as suas máquinas. Um grupo que nenhuma região reivindicou
+ * (por exemplo, um atuador com os terminais invertidos) não pode sumir em silêncio: vira erro `rms-control-unattached` em todas as regiões.
+ * Tira o campo interno `groups` dos resultados. Só confere se todas as regiões chegaram a ler os controles.
+ */
+export function claimOrphanControls(results) {
+  const key = (g) => g.join('|');
+  if (results.length > 1 && results.every((r) => r.groups)) {
+    const owned = new Set(results.flatMap((r) => r.groups.owned.map(key))), seen = new Set();
+    for (const g of results[0].groups.all) {
+      if (owned.has(key(g)) || seen.has(key(g))) continue;
+      seen.add(key(g));
+      for (const r of results) { r.ok = false; r.diagnostics.push({ code: 'rms-control-unattached', severity: 'error', region: r.region, component: g[0], components: g.join(', ') }); }
+    }
+  }
+  for (const r of results) delete r.groups;
+  return results;
 }
 /** Cópia da entrada do adaptador: os objetos complexos e as funções (`law`) são preservados por referência, só a estrutura é nova. */
 function cloneInput(input) {

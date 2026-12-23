@@ -48,6 +48,9 @@ export function compileRmsControl(comps, net, machines, scope = {}) {
   const byNet = new Map(), signalNets = (c) => (c.type === 'voltmeter' ? [c.ports.v] : c.type === 'speed_sensor' ? [c.ports.w] : c.type === 'vcontrolled' || c.type === 'shaft_torque' ? [c.ports.u] : Object.values(c.ports ?? {}).filter((v) => typeof v === 'string'));
   for (const c of ctl) for (const n of signalNets(c)) { if (byNet.has(n)) parent.set(root(c.id), root(byNet.get(n))); else byNet.set(n, c.id); }
   const mine = new Set(ctl.filter((c) => (SENSORS.includes(c.type) || ACTUATORS.includes(c.type)) && touches(c)).map((c) => root(c.id)));
+  const groups = new Map();   // grupo de sinais -> componentes (para o modelo conferir que algum grupo não ficou sem região)
+  for (const c of ctl) { const r = root(c.id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(c.id); }
+  const groupInfo = { all: [...groups.values()].map((ids) => ids.slice().sort()), owned: [...mine].map((r) => groups.get(r).slice().sort()) };
   const foreign = (c) => !!scope.multi && !mine.has(root(c.id));   // grupo de outra região: não é lido aqui
   const blocks = comps.filter((c) => RMS_CONTROL_BLOCKS.includes(c.type) && !foreign(c));
   const sensors = comps.filter((c) => SENSORS.includes(c.type) && !foreign(c)), actuators = comps.filter((c) => ACTUATORS.includes(c.type) && !foreign(c));
@@ -58,7 +61,7 @@ export function compileRmsControl(comps, net, machines, scope = {}) {
     say('rms-control-unsupported', { component: c.id, type: c.type });
   }
   const used = sensors.length + actuators.length + blocks.length;
-  if (!used || diagnostics.length) return { controller: null, diagnostics, handled };
+  if (!used || diagnostics.length) return { controller: null, diagnostics, handled, groups: groupInfo };
 
   /* sinais: rede -> produtor */
   const producer = new Map();
@@ -115,10 +118,10 @@ export function compileRmsControl(comps, net, machines, scope = {}) {
     if (node.out !== undefined) { produce(node.out, node); nodes.push(node); handled.add(c.id); }
   }
   for (const c of [...blocks]) if (!handled.has(c.id) && !diagnostics.some((d) => d.component === c.id)) say('rms-control-unsupported', { component: c.id, type: c.type });
-  if (diagnostics.length) return { controller: null, diagnostics, handled };
-  if (!actuator.length) { say('rms-control-no-actuator'); return { controller: null, diagnostics, handled }; }
+  if (diagnostics.length) return { controller: null, diagnostics, handled, groups: groupInfo };
+  if (!actuator.length) { say('rms-control-no-actuator'); return { controller: null, diagnostics, handled, groups: groupInfo }; }
   for (const node of [...nodes, ...actuator]) for (const n of node.inp ?? []) if (!producer.has(n)) say('rms-control-open-input', { component: node.id, net: n });
-  if (diagnostics.length) return { controller: null, diagnostics, handled };
+  if (diagnostics.length) return { controller: null, diagnostics, handled, groups: groupInfo };
 
   /* estados */
   let nx = 0;
@@ -202,5 +205,5 @@ export function compileRmsControl(comps, net, machines, scope = {}) {
       return { dx: e.dx, efd, pm };
     },
   };
-  return { controller, diagnostics, handled };
+  return { controller, diagnostics, handled, groups: groupInfo };
 }

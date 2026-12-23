@@ -6,7 +6,7 @@ import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {resolveComponents} from '../assets/js/fastsim/runner.js';
-import {solveRegionRms} from '../assets/js/fastsim/sep-rms.js';
+import {solveRegionRms, claimOrphanControls} from '../assets/js/fastsim/sep-rms.js';
 import {normalizeRegion} from '../assets/js/editor/regions.js';
 import {C, makeLoader, nearAbs as near} from './helpers/harness.mjs';
 
@@ -94,7 +94,7 @@ const rn = (parts, suf) => parts.map((p) => ({...p, id: p.id + suf, ports: Objec
 const runMany = async (groups, optsOf) => {
   const parts = groups.flatMap((g) => g.parts), comps = await resolveComponents(model(parts), {}, {loader});
   const regions = groups.map((g, i) => normalizeRegion({id: 'SEP' + (i + 1), rect: {x: 0, y: 0, w: 800, h: 400}, members: g.members, Sbase: 10e6, representation: 'positive', mode: 'rms', analysis: 'rms-dynamics'}).region);
-  return regions.map((r, i) => solveRegionRms(comps, r, {...optsOf[i], multi: regions.length > 1, otherMembers: regions.filter((o) => o !== r).flatMap((o) => o.members)}));
+  return claimOrphanControls(regions.map((r, i) => solveRegionRms(comps, r, {...optsOf[i], multi: regions.length > 1, otherMembers: regions.filter((o) => o !== r).flatMap((o) => o.members)})));
 };
 const vf0Of = async () => (await run([...REGION, ...avr(1, Vph)])).diagnostics.find((x) => x.code === 'rms-control-init-command').expected;
 const stepDrive = (vf0, t0, after = 2) => [C('ST', 'step', {y: 'vf'}, {t0, before: vf0, after: vf0 * after}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})];
@@ -153,4 +153,16 @@ test('sinais vetoriais em constante e degrau são recusados, nunca truncados', a
     assert.ok(vec(await run([...REGION, C('ST', 'step', {y: 'vf'}, {t0: 0.05, ...p}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})])), JSON.stringify(p));
   }
   assert.ok((await run([...REGION, C('K', 'constant', {y: 'vf'}, {value: [vf0]}), C('VC', 'vcontrolled', {p: 'f1', n: '0', u: 'vf'}, {gain: 1})], {tStop: 0.05})).ok);
+});
+
+test('com duas regiões, um controle que nenhuma reivindica (atuador invertido) é recusado em todas, e os dois controles válidos continuam rodando', async () => {
+  const vf0 = await vf0Of(), A = [...REGION, ...avr(vf0, Vph)], B = rn(A, '2'), mA = MEMBERS, mB = MEMBERS.map((i) => i + '2');
+  const inverted = [C('KI', 'constant', {y: 'ki'}, {value: vf0}), C('VI', 'vcontrolled', {p: '0', n: 'f1', u: 'ki'}, {gain: 1})];
+  const single = await run([...REGION, ...inverted], {tStop: 0.1});
+  assert.ok(single.diagnostics.some((d) => d.code === 'rms-control-actuator'), 'uma região já recusava');
+  const bad = await runMany([{parts: [...A, ...inverted], members: mA}, {parts: B, members: mB}], [{tStop: 0.1}, {tStop: 0.1}]);
+  for (const r of bad) assert.ok(!r.ok && r.diagnostics.some((d) => d.code === 'rms-control-unattached' && d.component === 'KI'), JSON.stringify(r.diagnostics));
+  assert.ok(bad.every((r) => !('groups' in r)));
+  const good = await runMany([{parts: A, members: mA}, {parts: B, members: mB}], [{tStop: 0.1}, {tStop: 0.1}]);
+  assert.ok(good.every((r) => r.ok && !r.diagnostics.some((d) => d.severity === 'error')), JSON.stringify(good.map((r) => r.diagnostics)));
 });
