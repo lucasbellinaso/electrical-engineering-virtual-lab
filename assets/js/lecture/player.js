@@ -307,7 +307,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     blank = make('div', 'lecture-blank');
     for (const [name, value] of [['position', 'fixed'], ['inset', '0'], ['z-index', '2147483647'], ['background', color]]) blank.style.setProperty(name, value);
     blank.addEventListener('click', uncover);
-    document.body.append(blank);
+    // Only what is inside the element in full screen is shown.
+    (document.fullscreenElement ?? document.body).append(blank);
   }
   // A slide number followed by Enter.
   let typed = '';
@@ -336,7 +337,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
       return;
     }
     if (event.shiftKey && key !== ' ') return;
-    if ((key === ' ' || key === 'Enter') && event.target.closest?.('button, a, summary')) return;
+    // Space and Enter press the control with the focus, unless a slide number was typed before.
+    if ((key === ' ' || (key === 'Enter' && !number)) && event.target.closest?.('button, a, summary')) return;
     if (key === 'Enter' && number) {
       event.preventDefault();
       show(Math.max(0, Math.min(Number(number), stages.length) - 1));

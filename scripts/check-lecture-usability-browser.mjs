@@ -139,6 +139,19 @@ try {
   await press('Escape');
   assert.equal(await inFrame("page.querySelectorAll('.lecture-blank').length"), 0);
   assert.equal(await ev("document.querySelector('#presentation').open"), true);
+  // The blank screen also covers the lesson in full screen.
+  const full = await ev("(() => { const f = document.querySelector('#presentation iframe'), a = f.getBoundingClientRect(), b = f.contentDocument.querySelector('[data-fullscreen]').getBoundingClientRect(); return { x: a.x + b.x + b.width / 2, y: a.y + b.y + b.height / 2 }; })()");
+  for (const kind of ['mousePressed', 'mouseReleased']) {
+    await page.cdp('Input.dispatchMouseEvent', { type: kind, ...full, button: 'left', clickCount: 1, buttons: kind === 'mousePressed' ? 1 : 0 });
+    if (kind === 'mousePressed') await page.sleep(90);
+  }
+  await page.wait(() => inFrame('!!page.fullscreenElement'), 'Tela cheia');
+  await press('.');
+  assert.equal(await inFrame("page.elementFromPoint(page.documentElement.clientWidth / 2, page.documentElement.clientHeight / 2).className"), 'lecture-blank');
+  await press('.');
+  assert.equal(await inFrame("page.querySelectorAll('.lecture-blank').length"), 0);
+  await inFrame('page.exitFullscreen()');
+  await page.wait(() => inFrame('!page.fullscreenElement'), 'Fim da tela cheia');
   await press('2'); await press('Enter');
   assert.equal(await slide(), 'slide-2');
   await press('F5');
