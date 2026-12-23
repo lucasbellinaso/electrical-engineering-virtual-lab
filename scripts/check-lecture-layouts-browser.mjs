@@ -36,6 +36,7 @@ try {
   const point = async (at, button) => {
     if (typeof at === 'string') at = await center(at);
     await mouse('mousePressed', at, button);
+    await page.sleep(90);
     await mouse('mouseReleased', at, button);
     await settle();
   };

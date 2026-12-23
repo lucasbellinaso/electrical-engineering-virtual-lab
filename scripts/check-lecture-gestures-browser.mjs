@@ -279,9 +279,9 @@ try {
   await page.size(1440, 940);
   await open('?example=sistemas-arquivos');
   const cell = '[data-object="mapa-nfs"] tbody td:nth-child(3)';
-  for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, await center(cell));
+  for (const type of ['mousePressed', 'mouseReleased']) { await mouse(type, await center(cell)); await page.sleep(90); }
   assert.equal(await ev(`document.querySelector('${cell}').hasAttribute('data-cell-selected')`), true);
-  for (const count of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, await center(cell), 0, count);
+  for (const count of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) { await mouse(type, await center(cell), 0, count); await page.sleep(90); }
   // A cell is edited formatted on the slide.
   assert.equal(await ev("document.querySelector('.rich-layer').hidden"), false);
   await press('Escape', 27);

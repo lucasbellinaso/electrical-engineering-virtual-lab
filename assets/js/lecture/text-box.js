@@ -5,7 +5,7 @@
 import { LECTURE_ALIGNMENTS } from './font.js';
 import { inlineOfUnits, richLinesOf, richTypeAt, setRichLines, toggleRichList, unitsOfInline } from './rich-text.js';
 import {
-  inlineToMarkdown, isLectureInline, isLectureList, isLectureShapeBlocks, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
+  inlineToMarkdown, isLectureInline, isLectureList, isLectureShapeBlocks, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, lectureTextBox, markdownToInline,
 } from './text.js';
 
 const ITEM = /^([ \t]*)(?:([-*•])|\d{1,3}[.)])(?: |$)/;
@@ -81,6 +81,14 @@ function writeBreaks(text) {
 const readBreaks = text => text.replace(/\\([^])/g, (pair, next) => next === '\n' ? '\n' : pair);
 
 const linesOf = source => blocksOf(source).map(({ type, depth, align, text }) => ({ type, depth, ...(align ? { align } : {}), units: unitsOfInline(markdownToInline(readBreaks(text))) }));
+
+/** Lines of rich-text.js as Markdown, and back. Returns null when they cannot be written without loss. */
+export function linesToMarkdown(lines) {
+  const content = lectureTextBox([]);
+  setRichLines(content, lines.map(line => ({ ...line, type: line.type ?? 'p' })));
+  return boxToMarkdown(content);
+}
+export const markdownToLines = linesOf;
 
 const suffixOf = (align, text) => align ? `${text ? ' ' : ''}{align=${align}}` : '';
 function write(blocks) {

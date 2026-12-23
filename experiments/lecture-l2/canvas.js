@@ -1,6 +1,7 @@
 import { LECTURE_STAGE_RULES } from '../../assets/js/lecture/stage-style.js';
 import { cropLectureImage, LECTURE_CROP_ATTRIBUTES } from '../../assets/js/lecture/crop.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, lectureHasFlow } from '../../assets/js/lecture/layouts.js';
+import { isLectureReference } from '../../assets/js/lecture/numbering.js';
 import { placeLectureMath } from '../../assets/js/lecture/math.js';
 import { isLectureApp } from '../../assets/js/lecture/app.js';
 import { isLectureLine, isLectureShape, lectureLineEnds, lectureLineLayout, paintLectureShape } from '../../assets/js/lecture/shape.js';
@@ -46,7 +47,13 @@ export function contentView(node, label, path = []) {
     return placeholder;
   }
   const element = makeElement(node.tag === 'a' ? 'span' : node.tag);
-  if (node.tag === 'a') element.dataset.link = '';
+  if (isLectureReference(node)) {
+    element.dataset.ref = node.attrs['data-ref'];
+    if (Object.hasOwn(node.attrs, 'data-missing')) {
+      element.dataset.missing = '';
+      element.title = label('ref-missing');
+    }
+  } else if (node.tag === 'a') element.dataset.link = '';
   if (node.tag === 'img') {
     element.alt = node.attrs.alt;
     element.src = node.attrs.src;
@@ -60,6 +67,7 @@ export function contentView(node, label, path = []) {
     element.dataset.hint = label('app-hint');
   }
   if (node.attrs['data-math']) element.dataset.math = node.attrs['data-math'];
+  if (node.attrs['data-number']) element.dataset.number = node.attrs['data-number'];
   if (node.tag === 'th' && node.attrs.scope) element.scope = node.attrs.scope;
   if (node.tag === 'td' || node.tag === 'th') element.dataset.cell = JSON.stringify(path);
   node.children.forEach((child, index) => element.append(contentView(child, label, [...path, index])));
@@ -74,9 +82,16 @@ export function styleTitle(element, { titleAttrs = {} }) {
   }
 }
 
+/** Number of the slide, given with the slide to be shown. */
+export function numberSheet(sheet, { number }) {
+  if (number) sheet.dataset.slideNumber = number;
+  else delete sheet.dataset.slideNumber;
+}
+
 /** Content of an object, with the role of its area, which the theme can style. */
-export function objectView({ content, area }, label) {
+export function objectView({ content, area, generated }, label) {
   const element = contentView(content, label);
+  if (generated) element.dataset.generated = 'references';
   if (area) element.dataset.area = area;
   return element;
 }
@@ -636,6 +651,7 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     render(slide, id, path, theme, image) {
       gesture = null;
       paintTheme(sheet, theme);
+      numberSheet(sheet, slide);
       if (image !== background) paintBackground(sheet, background = image);
       flow = lectureHasFlow(slide);
       blocks.toggleAttribute('data-placed', !flow);

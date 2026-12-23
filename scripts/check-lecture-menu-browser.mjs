@@ -40,12 +40,14 @@ try {
   const menuAt = async at => {
     if (typeof at === 'string') at = await center(at);
     await mouse('mousePressed', at, 'right');
+    await page.sleep(90);
     await mouse('mouseReleased', at, 'right');
     return items();
   };
   const choose = async id => {
     const at = await center(`.s-ctx [data-id="${id}"]`);
     await mouse('mousePressed', at);
+    await page.sleep(90);
     await mouse('mouseReleased', at);
     await settle();
     assert.equal(await ev("document.querySelector('.s-ctx')"), null);
@@ -72,7 +74,7 @@ try {
   await click('#add-shape');
   // Without a fill, the inside of a shape is not part of it.
   await set('[data-field="fill"]', 'surface');
-  assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'cut', 'copy', 'paste-', 'duplicate', 'delete', 'ul', 'ol', 'front', 'forward', 'backward-', 'back-',
+  assert.deepEqual(await menuAt('[data-object="texto-1"] p'), ['edit', 'reference', 'cut', 'copy', 'paste-', 'duplicate', 'delete', 'ul', 'ol', 'front', 'forward', 'backward-', 'back-',
     'center-x', 'center-y', 'automatic-', 'properties']);
   assert.equal(await selected(), 'texto-1');
   await page.shot('menu-objeto');
@@ -111,7 +113,7 @@ try {
 
   // The keys of the selected object, through the clipboard of the system.
   const shape = await center('[data-object="forma-1"]');
-  await mouse('mousePressed', shape); await mouse('mouseReleased', shape);
+  await mouse('mousePressed', shape); await page.sleep(90); await mouse('mouseReleased', shape);
   const [picked, x] = [await selected(), await field('x')];
   await keys.duplicate();
   assert.equal((await objects()).length, 4);
@@ -188,8 +190,8 @@ try {
   console.log('OK: ordem em profundidade, centralização e volta à posição automática.');
 
   // Slide and miniatures.
-  assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'code', 'image', 'shape', 'arrow', 'app',
-    'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'theme']);
+  assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'reference', 'code', 'image', 'shape', 'arrow', 'app',
+    'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'numbering', 'theme']);
   assert.equal(await selected(), null);
   await page.shot('menu-slide');
   await choose('numbered');
@@ -197,7 +199,7 @@ try {
   await menuAt(await spot(900, 500));
   await choose('duplicate-slide');
   assert.deepEqual([await slides(), await current(), await objects()], [['slide-1', 'slide-2'], 'slide-2', ['texto-3', 'forma-3', 'forma-4', 'texto-4']]);
-  assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'slide-up-', 'slide-down', 'layout', 'background', 'delete-slide']);
+  assert.deepEqual(await menuAt('[data-slide="slide-1"]'), ['new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'slide-up-', 'slide-down', 'layout', 'background', 'section', 'delete-slide']);
   await page.shot('menu-miniatura');
   assert.equal(await current(), 'slide-1');
   await choose('new-slide');

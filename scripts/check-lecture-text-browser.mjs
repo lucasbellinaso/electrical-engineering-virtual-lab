@@ -40,6 +40,7 @@ try {
   const mouse = async (at, clicks = 1) => {
     for (let clickCount = 1; clickCount <= clicks; clickCount++) for (const kind of ['mousePressed', 'mouseReleased']) {
       await page.cdp('Input.dispatchMouseEvent', { type: kind, ...at, button: 'left', clickCount, buttons: kind === 'mousePressed' ? 1 : 0 });
+      if (kind === 'mousePressed') await page.sleep(90);
     }
   };
   /** Center of a word, or of an element, in the window. */

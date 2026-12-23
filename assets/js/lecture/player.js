@@ -88,6 +88,8 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
     let bottom = placed && !title.hidden ? extent(placed) : 0;
     let fixed = !!placed?.rotation;
     if (section.dataset.layout) sheet.dataset.layout = section.dataset.layout;
+    const { numberSlides, numberCover } = main.dataset;
+    if (numberSlides && !(numberCover && section.dataset.layout === 'cover')) sheet.dataset.slideNumber = numberSlides === 'n' ? String(index + 1) : `${index + 1}/${slides.length}`;
     for (const element of objects) {
       // Teacher notes and empty areas of the layout stay hidden, outside the stage.
       if (element.localName === 'aside' || element.hidden) continue;
@@ -179,7 +181,16 @@ export function lecturePlayer(document, views = {}, drawShape = null, cropImage 
   full.dataset.fullscreen = '';
   const choice = make('select');
   choice.setAttribute('aria-label', goText);
-  stages.forEach(({ name }, index) => choice.add(new window.Option(`${index + 1}. ${name}`, String(index))));
+  let group = choice;
+  let sections = 0;
+  stages.forEach(({ name, section }, index) => {
+    if (section.dataset.section) {
+      group = make('optgroup');
+      group.label = `${++sections} · ${section.dataset.sectionTitle}`;
+      choice.append(group);
+    }
+    group.append(new window.Option(`${index + 1}. ${name}`, String(index)));
+  });
   const name = make('span', 'lecture-name', main.querySelector('h1').textContent);
   name.setAttribute('aria-hidden', 'true');
   const position = make('span', 'lecture-position');

@@ -37,7 +37,8 @@ export const LECTURE_LAYOUTS = Object.freeze({
 export const LECTURE_TITLE_BOX = TOP;
 
 const canBeEmpty = ({ tag, attrs }) => tag === 'pre' || tag === 'blockquote' || (tag === 'div' && attrs['data-role'] === 'text');
-const hasText = node => typeof node === 'string' ? !!node.trim() : node.children.some(hasText);
+// A reference has no children: its text is worked out, and it is content of the area.
+const hasText = node => typeof node === 'string' ? !!node.trim() : Object.hasOwn(node.attrs, 'data-ref') || node.children.some(hasText);
 
 /** An area without content. It is only a help of the editor: the lesson never shows it. */
 export function isLecturePlaceholder({ area: role, content }) {
