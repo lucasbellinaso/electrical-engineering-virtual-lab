@@ -97,7 +97,7 @@ test('AVR raises the internal emf during the fault and governor responds to spee
   const noAvr=simulateRms(network,{...ctlOpts,controllers:[gov]});
   const at=(r,t)=>r.samples.find(s=>Math.abs(s.time-t)<1e-9&&s.side!=='before')??r.samples.find(s=>s.time>=t);
   assert.ok(Math.max(...ref.samples.map(s=>s.machines[0].emf))>ref.samples[0].machines[0].emf+1e-3,'emf rises');
-  assert.ok(Math.max(...ref.samples.map(s=>s.machines[0].pmMech))!==0.5,'governor moves Pm');
+  assert.ok(Math.max(...ref.samples.map(s=>Math.abs(s.machines[0].pmMech-ref.samples[0].machines[0].pmMech)))>1e-3,'governor moves Pm');
   assert.ok(Math.abs(noAvr.samples.at(-1).machines[0].emf-noAvr.samples[0].machines[0].emf)<1e-12,'no AVR: constant emf');
   for(const q of ['delta','speed','emf','pmMech'])
     near(ref.samples.at(-1).machines[0][q],tu.samples.at(-1).machines[0][q],q==='delta'?1e-3:1e-4);

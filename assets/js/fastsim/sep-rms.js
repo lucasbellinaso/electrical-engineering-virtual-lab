@@ -73,7 +73,7 @@ export function solveRegionRms(comps, region, options = {}) {
     if (e.kind !== 'fault' || !e.live) continue;
     const x = net.members.find((m) => m.id === e.id), bus = e.terminals[0].bus;
     if (String(x.params.control ?? 'time') !== 'time') { say('rms-fault-control', 'error', { component: e.id }); continue; }
-    if (!['abc'].includes(e.fault.type)) { say('rms-fault-type', 'error', { component: e.id, param: e.fault.type }); continue; }
+    if (!['abc', 'abcg'].includes(e.fault.type)) { say('rms-fault-type', 'error', { component: e.id, param: e.fault.type }); continue; }
     if (faultBus.has(bus)) { say('rms-fault-overlap', 'error', { component: e.id, bus }); continue; }
     faultBus.add(bus);
     const y = c.scale(c.div(c.make(1), e.fault.path), Zb(bus)), on = num(x, 't_on', 0.1), off = num(x, 't_off', -1);

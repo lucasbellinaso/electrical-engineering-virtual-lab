@@ -21,7 +21,7 @@ import {sepLibrary, compatibility, defaultVariant, contextualSymbol, SEP_REGION_
 import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1.183';
 import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
-import {rmsPlotGroups} from '../../assets/js/fastsim/sep-rms-plots.js?v=1.1.183';
+import {planRmsFigures} from '../../assets/js/fastsim/sep-rms-plots.js?v=1.1.183';
 import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
@@ -1757,21 +1757,24 @@ function runRegionRms(m) {
       endRun();
       for (const r of data.results) for (const d of r.diagnostics) log(`${r.region}: ${regionMessage(d, lang)}`, d.severity === 'error' ? 'error' : 'warn');
       const ok = data.results.filter((r) => r.ok);
-      for (const r of ok) showRmsFigures(r);
+      showRmsFigures(ok);
       const text = ok.length === data.results.length ? tr('rms.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr('rms.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
       say(text); log(text, ok.length === data.results.length ? 'info' : 'error'); tourEvent('sim:finished');
     }
   };
   w.postMessage({...runMessage(m, m.diagram), type: 'rms', regions, engine: kernelEngine()});
 }
-function showRmsFigures(result) {
+function showRmsFigures(results) {
+  // fecha as figuras antigas uma só vez; depois cada região cria as suas, com a própria base de tempo
   const close = shownFigs.map((id) => ({op: 'close', id})), ops = [];
   if (close.length) figures.apply({type: 'fig', ops: close, current: 0});
   shownFigs = []; wsFig = 0;
-  for (const g of rmsPlotGroups(result.signals)) {
-    const id = nextFig++;
-    const {spec} = tranWaveformSpec({nodes: g.names, time: result.time, nodeVoltages: result.signals, nodeTimes: {}}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: tr('rms.fig.' + g.key)}});
-    ops.push({op: 'set', id, spec: {...spec, id}}); shownFigs.push(id);
+  const several = results.length > 1;
+  for (const p of planRmsFigures(results, nextFig)) {
+    nextFig = p.id + 1;
+    const title = tr('rms.fig.' + p.key) + (several ? ` — ${p.region}` : '');
+    const {spec} = tranWaveformSpec({nodes: p.names, time: p.time, nodeVoltages: p.signals, nodeTimes: {}}, {id: p.id, labels: {time: tr('run.timeAxis'), volt: '', title}});
+    ops.push({op: 'set', id: p.id, spec: {...spec, id: p.id}}); shownFigs.push(p.id);
   }
   if (ops.length) figures.apply({type: 'fig', ops, current: ops.at(-1).id});
 }

@@ -14,3 +14,16 @@ export function rmsPlotGroups(signals) {
   const names = Object.keys(signals ?? {}).filter((k) => typeof signals[k]?.[0] === 'number');
   return RMS_PLOT_GROUPS.map((g) => ({ key: g.key, names: names.filter((n) => g.suffixes.some((s) => n.endsWith(s) && (s !== '.V' || !n.endsWith('.Vt')))) })).filter((g) => g.names.length);
 }
+/**
+ * Plano das figuras de todas as regiões de uma execução: cada região ganha as suas figuras (ids consecutivos a partir de `firstId`),
+ * com a própria base de tempo e os próprios sinais. Só entram resultados `ok`.
+ * @returns {{id:number, region:string, key:string, names:string[], time:number[], signals:object}[]}
+ */
+export function planRmsFigures(results, firstId = 1) {
+  const plan = []; let id = firstId;
+  for (const r of results ?? []) {
+    if (!r?.ok) continue;
+    for (const g of rmsPlotGroups(r.signals)) plan.push({ id: id++, region: r.region, key: g.key, names: g.names, time: r.time, signals: r.signals });
+  }
+  return plan;
+}

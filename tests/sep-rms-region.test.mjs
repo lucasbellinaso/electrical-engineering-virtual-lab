@@ -55,3 +55,20 @@ test('recusas: máquina sem modelo RMS, método inválido, falta de outro tipo e
   const parts = [GRID, LINE, GEN];
   assert.ok(solveRegionRms(await comps(parts), regionOf(parts, {representation: 'abc'})).diagnostics.some((d) => d.code === 'rms-needs-positive'));
 });
+
+test('falta trifásica abc e abcg dão a mesma curva (sequência positiva), nos dois métodos', async () => {
+  const mk = (type) => [GRID, LINE, GEN, {...FAULT, params: {...FAULT.params, faultType: type}}];
+  for (const o of [{tStop: 0.5, step: 0.002}, {tStop: 0.5, method: 'ode45', maxStep: 0.002}]) {
+    const a = await run(mk('abc'), o), g = await run(mk('abcg'), o);
+    assert.ok(a.ok && g.ok, JSON.stringify([a.diagnostics, g.diagnostics]));
+    assert.equal(a.time.length, g.time.length);
+    for (const e of [0.2, 0.26]) for (const side of ['before', 'after']) {
+      const ia = a.time.findIndex((x, k) => x === e && a.sides[k] === side), ig = g.time.findIndex((x, k) => x === e && g.sides[k] === side);
+      assert.ok(ia >= 0 && ig >= 0, `amostra ${side} ${e}`);
+      near(g.signals['G.Vt'][ig], a.signals['G.Vt'][ia], 1e-6, `Vt ${side} ${e}`);
+    }
+    near(g.signals['G.delta'].at(-1), a.signals['G.delta'].at(-1), 1e-6, 'δ final');
+    const during = g.signals['G.Vt'].filter((_, k) => g.time[k] > 0.21 && g.time[k] < 0.25);
+    assert.ok(Math.max(...during) < 0.9 * g.signals['G.Vt'][0]);
+  }
+});
