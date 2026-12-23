@@ -41,6 +41,7 @@ As fontes são as do computador de quem abre a aula. Quando a escolhida não exi
 
 | Teclas | Ação |
 | --- | --- |
+| Alt+= | Equação no cursor |
 | Ctrl+B, Ctrl+I, Ctrl+U | Negrito, itálico, sublinhado |
 | Alt+Shift+5, Ctrl+Shift+X | Tachado |
 | Ctrl+Shift+8, Ctrl+Shift+7 | Marcadores, numeração |
@@ -52,7 +53,15 @@ As fontes são as do computador de quem abre a aula. Quando a escolhida não exi
 | Backspace no início da linha | Tira o marcador e, de novo, junta com a linha anterior |
 | Ctrl+Z, Ctrl+Y | Desfazer e refazer na edição aberta |
 
-Equações e código no meio do texto são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, abre seu texto com os sinais. A peça se fecha com Enter ou quando o cursor sai. Ao digitar `$x$` ou `` `x` ``, o texto vira equação ou código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro.
+### Equações no texto
+
+Ao digitar o segundo cifrão de `$x$`, o texto vira uma equação na linha. Com `$$x$$`, ela fica centralizada, em linha própria, dentro da mesma caixa. Ctrl+Z logo depois devolve o que foi digitado. O botão ∑ da barra do texto e Alt+= inserem uma equação no cursor; o texto selecionado vira o LaTeX dela.
+
+Um duplo clique em uma equação, com o texto aberto ou não, mostra o LaTeX em um campo abaixo do desenho, que muda enquanto se digita. Os botões "Em linha" e "Centralizada" trocam o tipo. Enter ou Escape voltam ao texto. Um LaTeX com erro é explicado no campo e continua no texto. Sem LaTeX, a equação some.
+
+Dinheiro continua texto, como em "R$ 10 e R$ 20": o cifrão que abre não vem depois de letra ou número nem antes de espaço, e o que fecha não vem depois de espaço nem antes de número. `\$` escreve um cifrão que nunca abre uma equação.
+
+Equações e código são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, a abre. O código abre como texto, com os sinais, e se fecha com Enter ou quando o cursor sai. Ao digitar `` `x` ``, o texto vira código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro.
 
 O navegador só digita e move o cursor. As marcas, linhas e exclusões são feitas no [modelo de texto](../assets/js/lecture/rich-text.js), e a página é redesenhada a partir dele. O HTML da área editável não é lido como marcação.
 
@@ -111,6 +120,7 @@ CHROME=/caminho/do/chrome node scripts/check-lecture-gestures-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-box-browser.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-style-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-equation-browser.mjs
 node --test tests/lecture-font.test.mjs
 node --test tests/lecture-objects.test.mjs tests/lecture-background.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-menu-browser.mjs

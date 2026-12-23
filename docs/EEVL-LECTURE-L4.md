@@ -9,7 +9,7 @@ O texto de cada objeto é editado no inspetor em Markdown, com botões de format
 | `**texto**`, `*texto*` | `strong`, `em` |
 | `++texto++`, `~~texto~~` | `u`, `s` |
 | `` `código` `` | `code` |
-| `$x$`, `$$x$$` | `code` com `data-math="inline"` ou `"display"` |
+| `$x$`, `$$x$$` | `code` com `data-math="inline"` ou `"display"`, que fica centralizado em linha própria |
 | `[texto](https://endereço)`, `[texto](#id)` | `a` |
 | `~texto~`, `^texto^` | `sub`, `sup` |
 | `[texto]{font=georgia size=28}` | `span` com `data-font`, `data-size` ou os dois, nessa ordem |

@@ -429,8 +429,8 @@ export function closeTypedLiteral(state) {
   while (from > 0 && !units[from - 1].node && !units[from - 1].raw) from--;
   const text = units.slice(from, offset).map(unit => unit.text).join('');
   for (let at = 0; at < text.length; at++) {
-    // The dollar of a price, as in R$5, does not open an equation.
-    if (!/[$`]/.test(text[at]) || /[\p{L}\p{N}$`\\]/u.test(text[at - 1] ?? '')) continue;
+    // Nor does a dollar that was typed as \$.
+    if (!/[$`]/.test(text[at]) || units[from + at].literal || /[\p{L}\p{N}$`\\]/u.test(text[at - 1] ?? '')) continue;
     const found = lectureLiteral(text, at);
     if (found?.end !== text.length) continue;
     const start = { line, offset: from + at };
@@ -439,8 +439,33 @@ export function closeTypedLiteral(state) {
   return null;
 }
 
+/** "\$" just typed is a dollar that never opens or closes an equation. Returns null when there is none. */
+export function closeTypedDollar(state) {
+  const { line, offset } = state.start;
+  const { units } = state.lines[line];
+  if (!isEmpty(state) || units[offset - 1]?.text !== '$' || units[offset - 2]?.text !== '\\' || units[offset - 1].raw) return null;
+  return insertRichUnits({ ...state, start: { line, offset: offset - 2 } }, [{ text: '$', marks: units[offset - 1].marks, literal: true }]);
+}
+
+const equation = (latex, mode) => ({ tag: 'code', attrs: { 'data-math': mode }, children: latex ? [latex] : [] });
+/** Puts an equation in the place of the selection, whose text becomes its LaTeX. The caret stays before it. */
+export function insertRichMath(state, mode = 'inline') {
+  const units = state.start.line === state.end.line ? selected(state) : [];
+  const latex = units.some(unit => unit.node) ? '' : units.map(({ text }) => text).join('').trim();
+  const base = isEmpty(state) || units.some(unit => unit.node) || state.start.line !== state.end.line ? caret(state.lines, state.end) : deleteRichRange(state);
+  const next = insertRichUnits(base, [{ node: equation(latex, mode), marks: base === state ? richMarksAt(state) : [] }]);
+  return caret(next.lines, base.start);
+}
+/** Changes the equation at a point. Without LaTeX, `end` takes it away. */
+export function setRichMath({ lines }, { line, offset }, latex, mode, end = false) {
+  const units = [...lines[line].units];
+  if (end && !latex.trim()) units.splice(offset, 1);
+  else units[offset] = { ...units[offset], node: equation(latex, mode) };
+  return caret(lines.with(line, { ...lines[line], units }), { line, offset: offset + (end && latex.trim() ? 1 : 0) });
+}
+
 let serial = 0;
-/** Opens the equation or code at `point` as text with its signs. Returns null when there is nothing to open. */
+/** Opens the code at `point` as text with its signs. Returns null when there is nothing to open. */
 export function openRichNode({ lines }, { line, offset }) {
   const unit = lines[line].units[offset];
   if (unit?.node?.tag !== 'code') return null;

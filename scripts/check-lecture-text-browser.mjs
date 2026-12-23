@@ -168,22 +168,31 @@ try {
   await page.wait(() => ev("document.querySelectorAll('.rich-edit code[data-math] svg').length === 2"), 'Equação digitada');
   await type(' Custa R$5 ou R$10');
   assert.equal(await field().then(text => text.endsWith('Custa R$5 ou R$10')), true);
-  // Open the equation as text, change it and leave with the arrow.
-  await mouse(await pointOf('.rich-edit [data-math]'));
+  // The code opens as text with its signs, and the arrow leaves it.
+  await mouse(await pointOf('.rich-edit code:not([data-math])'));
   assert.equal(await ev("document.querySelectorAll('.rich-edit [data-chosen]').length"), 1);
+  await press('Enter');
+  assert.equal(await ev("document.querySelector('.rich-edit [data-raw]').textContent"), '`ls -l`');
+  assert.equal(await chosen(), 'ls -l');
+  await type('ls -a');
+  await press('ArrowRight', 0, 2);
+  assert.equal(await ev("document.querySelector('.rich-edit [data-raw]')"), null);
+  assert.match(await field(), / e `ls -a` em /);
+  // The equation opens in its own field, below the drawing.
+  await mouse(await pointOf('.rich-edit [data-math]'));
   await page.shot('texto-equacao-escolhida');
   await press('Enter');
-  assert.equal(await ev("document.querySelector('.rich-edit [data-raw]').textContent"), '$\\tau = RC$');
-  assert.equal(await chosen(), '\\tau = RC');
+  assert.equal(await editing(), 'inline-edit is-code');
+  await press('a', CTRL);
   await type('\\tau = L/R');
   await page.shot('texto-equacao-aberta');
   assert.match(await field(), /^Seja \$\\tau = L\/R\$ e /);
-  await press('ArrowRight', 0, 2);
-  assert.equal(await ev("document.querySelector('.rich-edit [data-raw]')"), null);
+  await press('Enter');
+  assert.equal(await editing(), 'rich-edit');
   await type('!');
-  assert.match(await field(), /^Seja \$\\tau = L\/R\$! e `ls -l` em \[guia\]\(https:\/\/example\.com\/a\)/);
+  assert.match(await field(), /^Seja \$\\tau = L\/R\$! e `ls -[la]` em \[guia\]\(https:\/\/example\.com\/a\)/);
   await press('Backspace', 0, 2);
-  assert.match(await field(), /^Seja  e `ls -l`/);
+  assert.match(await field(), /^Seja  e `ls -[la]`/);
   await press('z', CTRL, 2);
   assert.match(await field(), /^Seja \$\\tau = L\/R\$/);
   // Paste: only the plain text.

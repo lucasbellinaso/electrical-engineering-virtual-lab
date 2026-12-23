@@ -5,7 +5,7 @@ import { blankLecture } from '../assets/js/lecture/editor-state.js';
 import { inlineToMarkdown, lectureTextBox, markdownToInline, toggleLectureMark } from '../assets/js/lecture/text.js';
 import { boxToMarkdown, lectureLineBounds, setBoxMarkdown } from '../assets/js/lecture/text-box.js';
 import {
-  closeTypedLiteral, deleteRichEdge, deleteRichRange, indentRichLines, inlineOfUnits, insertRichText, lectureUnits, openRichNode, richLinesOf,
+  closeTypedDollar, closeTypedLiteral, insertRichMath, setRichMath, deleteRichEdge, deleteRichRange, indentRichLines, inlineOfUnits, insertRichText, lectureUnits, openRichNode, richLinesOf,
   richMarksAt, richPlainText, richWordAt, setRichLines, setRichType, splitRichLine, startTypedList, toggleRichList, toggleRichMark, unitsOfInline, insertRichBreak,
 } from '../assets/js/lecture/rich-text.js';
 
@@ -172,7 +172,22 @@ test('Lecture: equação e código digitados, abertos como texto e copiados', ()
   assert.equal(markdown(typed('ganho $x^2$')), 'ganho $x^2$');
   assert.deepEqual(written(typed('use `ls -l`')).children, ['use ', node('code', ['ls -l'])]);
   assert.equal(typed('R$5 ou R$'), null);
-  assert.equal(typed('$$x$'), null);
+  for (const text of ['R$ 10 e R$', 'US$10 e US$', '$ x$', '$x $', 'a$x$', '$$', '$$x$', '$$ x$$']) assert.equal(typed(text), null, text);
+  assert.equal(markdown(typed('soma $$\\sum x$$')), 'soma $$\\sum x$$');
+  assert.deepEqual(written(typed('custa $5, ganho $x$')).children, ['custa $5, ganho ', node('code', ['x'], { 'data-math': 'inline' })]);
+  // "\\$" is a dollar, and it stays out of the equation that comes after it.
+  const units = lectureUnits('são \\$');
+  const dollar = closeTypedDollar({ ...paragraph(''), lines: [{ depth: 0, type: null, units }], start: { line: 0, offset: 6 }, end: { line: 0, offset: 6 } });
+  assert.equal(dollar.lines[0].units.map(({ text }) => text).join(''), 'são $');
+  const after = { ...dollar, lines: [{ ...dollar.lines[0], units: [...dollar.lines[0].units, ...lectureUnits('x$')] }], start: { line: 0, offset: 7 }, end: { line: 0, offset: 7 } };
+  assert.equal(closeTypedLiteral(after), null);
+  assert.equal(closeTypedDollar(paragraph('5 \\$', 3)), null);
+  // The button: the selected text becomes the LaTeX. Without LaTeX nothing is left.
+  const inserted = insertRichMath(paragraph('o ganho A_v é', 8, 11));
+  assert.deepEqual([markdown(inserted), inserted.start.offset], ['o ganho $A_v$ é', 8]);
+  assert.equal(markdown(setRichMath(inserted, inserted.start, 'A_i', 'display', true)), 'o ganho $$A_i$$ é');
+  assert.equal(markdown(setRichMath(inserted, inserted.start, ' ', 'inline', true)), 'o ganho  é');
+  assert.equal(inlineToMarkdown(['x', node('code', ['y'], { 'data-math': 'inline' })]), 'x\\|$y$');
   const opened = openRichNode(paragraph('a $x$ b'), { line: 0, offset: 2 });
   assert.deepEqual([opened.start.offset, opened.end.offset], [3, 4]);
   assert.equal(markdown(opened), 'a $x$ b');

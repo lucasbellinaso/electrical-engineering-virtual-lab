@@ -34,16 +34,15 @@ export function lectureLiteral(source, at) {
   }
   if (source[at] !== '$') return null;
   const mark = source.startsWith('$$', at) ? '$$' : '$';
+  // The dollar of a price, as in R$5, does not open an equation.
+  if (mark === '$' && /[\p{L}\p{N}]/u.test(source[at - 1] ?? '')) return null;
   const start = at + mark.length;
   if (!source[start] || /\s/.test(source[start])) return null;
   for (let end = start; end < source.length; end++) {
     if (source[end] === '\\') { end++; continue; }
     if (!source.startsWith(mark, end)) continue;
-    // Keep prices as text: "R$ 5" and "R$5 e R$10" are not equations.
-    if (end === start || /\s/.test(source[end - 1]) || (mark === '$' && /\d/.test(source[end + 1] ?? ''))) {
-      if (mark === '$') continue;
-      return null;
-    }
+    // Keep prices as text: "R$ 5" and "R$5 e R$10" are not equations. A dollar that cannot close does not belong to one either.
+    if (end === start || /\s/.test(source[end - 1]) || (mark === '$' && /\d/.test(source[end + 1] ?? ''))) return null;
     return { end: end + mark.length, node: node('code', [source.slice(start, end)], { 'data-math': mark === '$' ? 'inline' : 'display' }) };
   }
   return null;
@@ -146,7 +145,7 @@ function normalize(children) {
 
 function write(children, escape, separate) {
   // Two equal signs would be read as another mark, and $x$ before a digit as a price.
-  const join = (before, after) => separate && /([*~+^$])\n\1|\$\n\d/.test(`${before.at(-1)}\n${after[0]}`) ? `${before}\\|${after}` : before + after;
+  const join = (before, after) => separate && /([*~+^$])\n\1|\$\n\d|[\p{L}\p{N}]\n\$/u.test(`${before.at(-1) ?? ''}\n${after[0] ?? ''}`) ? `${before}\\|${after}` : before + after;
   return children.map(child => {
     if (typeof child === 'string') return escape ? child.replace(SPECIAL, '\\$&') : child;
     if (child.tag === 'br') return '\n';

@@ -35,7 +35,7 @@ test('Lecture L4: marcas de texto com ida e volta', () => {
 });
 
 test('Lecture L4: sinais comuns continuam sendo texto', () => {
-  for (const text of ['R$ 5 e R$ 10', 'R$5 e R$10', '2 * 3 * 4', '**aberto', '~/lab e ~/cache', 'a [b] (c)', 'C:\\pasta', '$', '']) {
+  for (const text of ['R$ 5 e R$ 10', 'R$5 e R$10', 'R$ 10 e R$ 20', 'US$5 e US$', 'R$5 e R$', 'entre $10 e $20', '$ x$', '$x $', 'x$y$', '$5 $', '2 * 3 * 4', '**aberto', '~/lab e ~/cache', 'a [b] (c)', 'C:\\pasta', '$', '']) {
     assert.deepEqual(markdownToInline(text), text ? [text] : [], text);
     assert.equal(inlineToMarkdown(text ? [text] : []), text);
   }

@@ -15,11 +15,22 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
   const field = document.createElement('textarea');
   field.className = 'inline-edit';
   field.hidden = true;
-  const rich = createRichEdit({ label, math, onChange: writeRich, onMove: () => { if (target) place(); }, onState });
+  const rich = createRichEdit({ label, math, onChange: writeRich, onMove: () => { if (target) place(); }, onState, onMath: editMath });
   const layer = makeElement('div', 'rich-layer object-content');
   layer.append(rich.host);
   layer.hidden = rich.bar.hidden = true;
-  sheet.append(field, layer, rich.bar);
+  // Equation in the middle of a text: the same field of the equation alone, below the drawing.
+  const mathBox = makeElement('div', 'math-edit');
+  const latexField = makeElement('textarea', 'inline-edit is-code');
+  latexField.setAttribute('aria-label', 'LaTeX');
+  latexField.spellcheck = false;
+  const mathModes = makeElement('div', 'math-modes');
+  const mathError = makeElement('p', 'math-problem');
+  mathError.setAttribute('role', 'status');
+  mathBox.append(latexField, mathModes, mathError);
+  mathBox.hidden = true;
+  let equation = null;
+  sheet.append(field, layer, rich.bar, mathBox);
   let target = null;
   let closing = false;
   // An equation is drawn after the text changes, and the object grows or shrinks then.
@@ -107,7 +118,68 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     const top = (box.y - origin.y) / scale - height - 10;
     bar.style.setProperty('left', `${Math.max(0, Math.min((box.x - origin.x) / scale, 960 - width))}px`);
     bar.style.setProperty('top', `${top >= 0 ? top : layer.offsetTop + layer.offsetHeight + 10}px`);
+    placeMath();
   }
+
+  function editMath(opened) {
+    equation = { ...opened, serial: 0 };
+    latexField.value = opened.latex;
+    mathModes.replaceChildren(...['inline', 'display'].map(mode => {
+      const button = makeElement('button', '', label(`math-${mode}`));
+      button.type = 'button';
+      button.dataset.mathMode = mode;
+      button.addEventListener('mousedown', event => event.preventDefault());
+      button.addEventListener('click', () => { equation.mode = mode; writeMath(); latexField.focus({ preventScroll: true }); });
+      return button;
+    }));
+    mathBox.hidden = false;
+    showMath();
+    latexField.focus({ preventScroll: true });
+    latexField.select();
+  }
+  function writeMath() {
+    equation.change(latexField.value, equation.mode);
+    showMath();
+  }
+  function showMath() {
+    for (const button of mathModes.children) button.setAttribute('aria-pressed', String(button.dataset.mathMode === equation.mode));
+    placeMath();
+    // The mistake is explained here, and what was typed stays in the text.
+    const [current, serial] = [equation, ++equation.serial];
+    const latex = latexField.value;
+    if (!latex.trim()) { mathError.textContent = ''; return; }
+    void Promise.resolve(math.request({ latex, mode: equation.mode })).then(({ error }) => {
+      if (equation === current && current.serial === serial) mathError.textContent = error ? `${label('math-error')} ${error}` : '';
+    });
+  }
+  function placeMath() {
+    const atom = equation?.element();
+    if (!atom) return;
+    const scale = scaleOf();
+    const [box, origin] = [atom.getBoundingClientRect(), sheet.getBoundingClientRect()];
+    const zoom = Math.max(1, 1 / scale);
+    mathBox.style.setProperty('scale', String(zoom));
+    mathBox.style.setProperty('max-width', `${960 / zoom}px`);
+    latexField.style.setProperty('height', '0');
+    latexField.style.setProperty('height', `${Math.max(40, latexField.scrollHeight + 4)}px`);
+    mathBox.style.setProperty('left', `${Math.max(0, Math.min((box.x - origin.x) / scale, 960 - mathBox.offsetWidth * zoom))}px`);
+    mathBox.style.setProperty('top', `${(box.bottom - origin.y) / scale + 6}px`);
+  }
+  function closeMath(focus) {
+    if (!equation) return;
+    const { close: done } = equation;
+    equation = null;
+    mathBox.hidden = true;
+    done(focus);
+    if (focus) place();
+  }
+  latexField.addEventListener('input', writeMath);
+  mathBox.addEventListener('keydown', event => {
+    if (event.key === 'F5') return;
+    event.stopPropagation();
+    if (event.isComposing) return;
+    if (event.key === 'Escape' || (event.key === 'Enter' && !event.shiftKey && event.target === latexField)) { event.preventDefault(); closeMath(true); }
+  });
 
   function writeRich(lines, box) {
     if (!target?.rich) return;
@@ -125,6 +197,7 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     if (!target || closing) return;
     closing = true;
     const { id } = target;
+    closeMath(false);
     if (target.rich) rich.close();
     target = null;
     observer.disconnect();
@@ -164,10 +237,11 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     } else if (event.currentTarget === rich.host && rich.key(event)) event.preventDefault();
   }
   const leave = event => {
-    if (![layer, rich.bar].some(part => part.contains(event.relatedTarget))) close(false);
+    if (equation && layer.contains(event.relatedTarget)) { closeMath(true); return; }
+    if (![layer, rich.bar, mathBox].some(part => part.contains(event.relatedTarget))) close(false);
   };
-  for (const part of [field, rich.host, rich.bar]) {
-    part.addEventListener('keydown', keydown);
+  for (const part of [field, rich.host, rich.bar, mathBox]) {
+    if (part !== mathBox) part.addEventListener('keydown', keydown);
     part.addEventListener('focusout', leave);
     for (const type of ['click', 'dblclick', 'pointerdown']) part.addEventListener(type, event => event.stopPropagation());
   }
@@ -222,6 +296,8 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     // The sample text of a new object is there to be replaced.
     const text = richPlainText({ lines, start: { line: 0, offset: 0 }, end: { line: lines.length - 1, offset: undefined } });
     rich.select([label('added-text'), label('added-item')].includes(text) ? null : wanted);
+    // A double click on an equation opens it.
+    if (wanted) rich.openEquation();
   }
 
   function show(value) {
