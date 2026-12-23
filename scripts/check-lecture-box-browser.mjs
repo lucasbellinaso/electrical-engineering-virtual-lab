@@ -259,7 +259,14 @@ try {
   await press('Enter');
   await type('https://a.org/x_y');
   await press('Escape');
-  const addresses = "[...document.querySelectorAll('#slide-list [aria-current] .thumb, #workspace .stage-object')].length && [...document.querySelectorAll('#workspace .stage-object a')].map(x => x.getAttribute('href')).join(' ')";
+  // The first cell of a new table is already open.
+  await click('#add-blank');
+  await mouse('#add-table');
+  await mouse('.table-grid > [data-rows="2"][data-columns="2"]');
+  await type('www.c.org');
+  await press('Escape');
+  assert.equal(await ev("[...document.querySelectorAll('#workspace .stage-object th [data-link]')].map(x => x.textContent).join()"), 'www.c.org');
+  await ev("document.querySelectorAll('.slide-choice')[2].click()");
   // On the slide of the editor a link is only its look.
   assert.equal(await ev("[...document.querySelectorAll('#workspace .stage-object [data-link]')].map(x => x.textContent).join(' ')"), 'www.eevl.org https://a.org/x_y');
   assert.equal(await ev("document.querySelectorAll('#workspace .stage-object a').length"), 0);
@@ -270,6 +277,7 @@ try {
     return [x.target, hit === x];
   })`), [['_blank', true], ['_blank', true]]);
   await page.shot('caixa-links');
+  assert.equal(await ev("document.querySelector('#presentation iframe').contentDocument.querySelector('th a')?.getAttribute('href')"), 'https://www.c.org');
   assert.deepEqual(page.runtimeErrors.filter(text => !text.includes('favicon.ico')), []);
   console.log('OK: caixa em layout, miniatura, arquivo, apresentação e reabertura.');
 } finally {

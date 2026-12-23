@@ -12,6 +12,13 @@ test('Lecture: endereço de Internet vira link sozinho, sem a pontuação em vol
   for (const source of ['a@www.b.com', 'xhttps://a.org', 'https://', 'www.', '`https://a.org`']) {
     assert.ok(markdownToInline(source).every(item => typeof item === 'string' || item.tag === 'code'), source);
   }
+  // Signs of the address stay, also when a mark surrounds it.
+  for (const address of ['https://a.org/wiki/C++', 'https://a.org/file~', 'https://a.org/?q=abc+', 'https://a.org/x[1]']) {
+    assert.deepEqual(markdownToInline(`${address}.`), [link(address), '.'], address);
+    assert.equal(inlineToMarkdown([link(address)]), address);
+    assert.deepEqual(markdownToInline(`*${address}*`), [{ tag: 'em', attrs: {}, children: [link(address)] }], address);
+  }
+  assert.deepEqual(markdownToInline('~~https://a.org~~ (ver [https://b.org])'), [{ tag: 's', attrs: {}, children: [link('https://a.org')] }, ' (ver [', link('https://b.org'), '])']);
   assert.deepEqual(markdownToInline('[site](https://a.org)'), [link('site', 'https://a.org')]);
 });
 

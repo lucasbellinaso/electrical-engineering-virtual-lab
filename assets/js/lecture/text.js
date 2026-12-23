@@ -25,13 +25,17 @@ const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
 const BARE = /(?<![\p{L}\p{N}@/.])(?:https?:\/\/|www\.)[^\s<>"]+/iuy;
 const hrefOf = address => /^www\./i.test(address) ? `https://${address}` : address;
 
-/** The address that starts at `at`, without the punctuation and the signs of a mark that follow it: { text, href }, or null. */
+/**
+ * The address that starts at `at`: { text, href }, or null. The punctuation of the sentence stays out, and so does a bracket
+ * that the address does not open. Signs that addresses use, as in C++ or in file~, stay: inside of a mark its closing sign is not read.
+ */
 function addressAt(source, at) {
   BARE.lastIndex = at;
   let text = BARE.exec(source)?.[0];
   if (!text) return null;
   const count = sign => text.split(sign).length - 1;
-  while (/[.,;:!?'*~^\]}|\\]$|\+\+$/.test(text) || (text.endsWith(')') && count(')') > count('('))) text = text.slice(0, -1);
+  const unopened = () => [['(', ')'], ['[', ']'], ['{', '}']].some(([open, close]) => text.endsWith(close) && count(close) > count(open));
+  while (/[.,;:!?'|\\]$/.test(text) || unopened()) text = text.slice(0, -1);
   const href = hrefOf(text);
   return /^(?:https?:\/\/|www\.)[\p{L}\p{N}[]/iu.test(text) && URL.canParse(href) ? { text, href } : null;
 }
