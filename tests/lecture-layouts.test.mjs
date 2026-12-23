@@ -216,3 +216,53 @@ test('Lecture layouts: qualquer tema funciona com qualquer layout, sem mudar pos
   assert.equal(body(themed), body(plain));
   assert.deepEqual(Object.keys(LECTURE_AREA_ROLES), ['subtitle', 'heading', 'content']);
 });
+
+/** Heading of each content, by the side of the slide: 'left' or 'right'. */
+const sides = slide => Object.fromEntries(slide.objects.filter(object => !isLecturePlaceholder(object))
+  .map(({ content, layout }) => [content.children[0], layout.x + LECTURE_LAYOUT_ORIGIN.x < 480 ? 'left' : 'right']));
+
+test('Lecture layouts: com áreas vazias, cada conteúdo fica na sua coluna e com o seu cabeçalho', () => {
+  const filled = [['USA', null, 'Brasil', 'Brasília'], ['USA', 'Washington', 'Brasil', null], [null, 'Washington', 'Brasil', 'Brasília'],
+    ['USA', 'Washington', null, 'Brasília'], [null, null, 'Brasil', 'Brasília'], [null, 'Washington', null, 'Brasília']];
+  for (const values of filled) {
+    for (const path of [['comparison'], ['two-columns', 'comparison'], ['two-columns', 'two-columns', 'comparison']]) {
+      const data = lesson('comparison');
+      const [slide] = data.slides;
+      write(slide, ...values);
+      const before = sides(slide);
+      const ids = Object.fromEntries(slide.objects.filter(object => !isLecturePlaceholder(object)).map(o => [o.content.children[0], o.id]));
+      for (const layout of path) {
+        applyLectureLayout(data, slide.id, layout);
+        validateLecture(data);
+        assert.deepEqual(sides(slide), before, `${values} ${path}`);
+      }
+      for (const [text, id] of Object.entries(ids)) assert.equal(slide.objects.find(o => o.id === id).content.children[0], text);
+    }
+  }
+  // Through a layout with one column, a content stays with its heading.
+  const data = lesson('comparison');
+  write(data.slides[0], 'USA', null, 'Brasil', 'Brasília');
+  applyLectureLayout(data, data.slides[0].id, 'title-content');
+  applyLectureLayout(data, data.slides[0].id, 'comparison');
+  assert.deepEqual(sides(data.slides[0]), { USA: 'left', Brasil: 'right', 'Brasília': 'right' });
+});
+
+test('Lecture layouts: muitos conteúdos numa área têm sempre altura positiva, e a troca é um passo', () => {
+  for (const count of [16, 17, 40, 400]) {
+    for (const heightOf of [() => null, () => 40, id => id.endsWith('2') ? 0.001 : 9000]) {
+      const data = newLecture('pt-BR', 'Aula');
+      data.slides = [{ id: 'slide-1', title: 'A', objects: Array.from({ length: count },
+        (_, index) => ({ id: `texto-${index + 1}`, content: p(`t${index}`) })) }];
+      const editor = createLectureEditor(data);
+      editor.change(draft => applyLectureLayout(draft, 'slide-1', 'cover', { heightOf }));
+      const [slide] = editor.model.slides;
+      validateLecture(editor.model);
+      serializeLecture(editor.model);
+      assert.equal(texts(slide).length, count);
+      assert.ok(slide.objects.every(({ layout }) => layout.height > 0 && slideBox(layout).y + layout.height <= 500.01), `${count}`);
+      editor.undo();
+      assert.deepEqual(editor.model, data);
+      assert.equal(editor.canUndo, false);
+    }
+  }
+});

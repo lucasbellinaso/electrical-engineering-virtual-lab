@@ -8,6 +8,8 @@ import {
 import { isLectureShape } from './shape.js';
 
 const GAP = 10;
+const MIN_HEIGHT = 8;
+const SLIDE_CENTER = 480;
 const round = value => Math.round(value * 100) / 100 || 0;
 const emptyContent = role => ({ tag: LECTURE_AREA_ROLES[role].tag, attrs: {}, children: [] });
 
@@ -83,27 +85,63 @@ function roleOf(object) {
   return object.content.tag === 'h3' ? 'heading' : 'content';
 }
 
-/** Several contents in one area: one below the other, each with its natural height while there is room. */
+/**
+ * Several contents in one area: one below the other, each with its natural height while there is room. With many of them the gaps
+ * and the heights shrink, and when not even the smallest height fits they overlap in cascade. A height is never zero or negative.
+ */
 function stack(items, box, heightOf) {
-  const room = box.height - GAP * (items.length - 1);
+  const count = items.length;
+  const gap = Math.min(GAP, box.height / 5 / (count - 1));
+  const room = box.height - gap * (count - 1);
   const natural = items.map(({ id }) => heightOf(id, box.width));
   const known = natural.every(height => height > 0);
-  const total = known ? natural.reduce((sum, height) => sum + height, 0) : items.length;
-  const scale = known && total <= room ? 1 : room / total;
+  const fits = known && natural.reduce((sum, height) => sum + Math.max(height, MIN_HEIGHT), 0) <= room;
+  const weights = known ? natural : items.map(() => 1);
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const crowded = room < MIN_HEIGHT * count;
   let y = box.y;
   items.forEach((object, index) => {
-    const last = index === items.length - 1;
-    const height = last ? box.y + box.height - y : (known ? natural[index] : 1) * scale;
+    if (crowded) y = box.y + index * (box.height - MIN_HEIGHT) / (count - 1);
+    const height = crowded ? MIN_HEIGHT : index === count - 1 ? box.y + box.height - y
+      : fits ? Math.max(natural[index], MIN_HEIGHT) : MIN_HEIGHT + (room - MIN_HEIGHT * count) * weights[index] / total;
     object.layout = lectureLayoutBox({ ...box, y: round(y), height: round(height) }, object.layout?.layer);
     object.layout.y = round(object.layout.y);
-    y += height + GAP;
+    y += height + gap;
   });
+}
+
+/** Position of an area among the areas of the same role: the column, in a layout with two of them. */
+const columnOf = (list, index) => list.slice(0, index).filter(({ role }) => role === list[index].role).length;
+
+/**
+ * Column of each object of a slide, when it has one. In a layout with columns it is the side where the object is, so that an empty
+ * area does not move the others. Elsewhere the headings, in reading order, keep the content that follows each one.
+ */
+function columnsOf(slide, contents) {
+  const columns = new Map();
+  const before = LECTURE_LAYOUTS[slide.layout]?.areas ?? [];
+  if (before.some((_, index) => columnOf(before, index))) {
+    for (const object of slide.objects) {
+      if (!object.area || !object.layout) continue;
+      const center = object.layout.x + LECTURE_LAYOUT_ORIGIN.x + object.layout.width / 2;
+      // A content that fills the whole width has no side.
+      if (Math.abs(center - SLIDE_CENTER) > 1) columns.set(object, center > SLIDE_CENTER ? 1 : 0);
+    }
+    return columns;
+  }
+  contents.filter(object => roleOf(object) === 'heading').forEach((heading, column) => {
+    columns.set(heading, column);
+    const next = contents[contents.indexOf(heading) + 1];
+    if (next && roleOf(next) === 'content') columns.set(next, column);
+  });
+  return columns;
 }
 
 /**
  * Changes the layout of a slide. No content is removed:
  * - the title goes to the place of the title, and stays where it is in a layout without one;
  * - each content goes to the next free area with the same role; a subtitle and a paragraph can take the place of each other;
+ * - in two columns, a content stays in its column, and so with its heading, even when another area is empty;
  * - contents without an area share the content area of the next content (a heading) or the last one, in reading order;
  *   without a content area they go to the `rest` of the layout or stay where they are;
  * - objects that are not in an area stay where they are;
@@ -113,6 +151,8 @@ function stack(items, box, heightOf) {
 export function applyLectureLayout(lesson, slideId, layoutId, { originY = LECTURE_LAYOUT_ORIGIN.y, heightOf = () => null } = {}) {
   const slide = lesson.slides.find(({ id }) => id === slideId);
   const target = LECTURE_LAYOUTS[layoutId];
+  // Taken before the change, with the places of the layout that the slide has now.
+  const columns = columnsOf(slide, slide.objects.filter(object => roleOf(object) && !isLecturePlaceholder(object)));
   leaveFlow(slide, layoutId, originY);
   slide.layout = layoutId;
   if (target.title) slide.titleLayout = lectureLayoutBox(target.title, slide.titleLayout?.layer);
@@ -121,10 +161,12 @@ export function applyLectureLayout(lesson, slideId, layoutId, { originY = LECTUR
 
   const empty = slide.objects.filter(isLecturePlaceholder);
   const contents = slide.objects.filter(object => roleOf(object) && !empty.includes(object));
-  const slots = target.areas.map(area => ({ ...area, items: [] }));
+  const paired = target.areas.some((_, index) => columnOf(target.areas, index));
+  const slots = target.areas.map((area, index) => ({ ...area, column: paired ? columnOf(target.areas, index) : null, items: [] }));
+  const inColumn = (object, { column }) => column === null || (columns.get(object) ?? column) === column;
   const rest = new Set(contents);
   const fill = (slot, fits) => {
-    const found = slot.items.length ? null : [...rest].find(fits);
+    const found = slot.items.length ? null : [...rest].find(object => fits(object) && inColumn(object, slot));
     if (!found) return;
     rest.delete(found);
     slot.items.push(found);
@@ -142,7 +184,8 @@ export function applyLectureLayout(lesson, slideId, layoutId, { originY = LECTUR
     const wait = [...rest].sort((a, b) => (roleOf(a) === 'heading') - (roleOf(b) === 'heading'));
     for (const object of wait) {
       const next = roleOf(object) === 'heading' && contents.slice(contents.indexOf(object) + 1).find(item => item.area !== 'heading' && placeOf(item));
-      (next ? placeOf(next) : places.at(-1)).items.push(object);
+      const own = places.length > 1 ? places[columns.get(object)] : null;
+      (own ?? (next ? placeOf(next) : places.at(-1))).items.push(object);
       object.area = roleOf(object);
     }
   }
@@ -151,7 +194,7 @@ export function applyLectureLayout(lesson, slideId, layoutId, { originY = LECTUR
   const text = JSON.stringify(lesson.slides);
   const spare = [];
   for (const object of empty) {
-    const slot = slots.find(({ role, items }) => role === object.area && !items.length);
+    const slot = slots.find(item => item.role === object.area && !item.items.length && inColumn(object, item));
     if (slot) {
       slot.items.push(object);
       object.content = emptyContent(slot.role);

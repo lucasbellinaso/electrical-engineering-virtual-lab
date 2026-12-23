@@ -26,7 +26,7 @@ As indicações das áreas vazias são desenhadas pela folha de estilo do editor
 
 1. O título vai para o lugar do título. Em branco, um título com texto fica onde está.
 2. Cada conteúdo vai para a próxima área livre com a mesma função, na ordem de leitura. O subtítulo da capa vira conteúdo, e um parágrafo pode virar subtítulo.
-3. Os excedentes dividem a última área de conteúdo, um abaixo do outro. O subtítulo de uma coluna acompanha o conteúdo que vem depois dele. Na Capa, os excedentes ficam abaixo do subtítulo. Em Somente título e Em branco, não saem do lugar.
+3. Os excedentes dividem a última área de conteúdo, um abaixo do outro. Na Capa, ficam abaixo do subtítulo. Em Somente título e Em branco, não saem do lugar. Em layouts de duas colunas, cada conteúdo permanece na sua coluna, junto do seu subtítulo, mesmo com áreas vazias. Quando são muitos, os intervalos e as alturas diminuem; se nem a altura mínima couber, sobrepõem-se em cascata.
 4. Objetos posicionados à mão fora das áreas, formas, setas e notas não mudam.
 5. Áreas vazias do layout anterior saem, e as do novo aparecem. Uma área vazia citada por um link permanece.
 
