@@ -561,3 +561,7 @@ footer { min-height: 1.9rem; padding-block: .15rem; border-top: 1px solid var(--
 .fs-folder .eevl-directory-action { width: 22px; }
 .fs-folder .ce-frow .eevl-directory-actions { gap: 0; padding-right: 0; }
 .fs-folder .ce-frow:hover .ce-fitem { gap: 3px; padding-inline: 2px; }
+
+/* Several slides chosen in the column. */
+#slide-list .slide-choice[data-selected] { border-color: #2b65a7; background: #dbeafd; }
+#slide-list .slide-choice[data-selected]:not([aria-current="true"]) { border-style: dashed; }

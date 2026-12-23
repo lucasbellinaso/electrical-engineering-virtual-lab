@@ -123,20 +123,24 @@ export function createMenus({ workspace, slideList, sheet, rulers, label, action
 
   function miniature(id) {
     // The slide of the menu is the current one: the miniature is drawn again, and takes the focus.
-    const { index, count, single, generated } = actions.go(id);
+    const { several, up, down, single, generated, full } = actions.go(id);
     return {
       label: label('slides'), returnFocus: slideList.querySelector(`[data-slide="${id}"]`),
       items: [
-        ...newItems(),
-        slideCopy(generated),
+        ...(several ? [] : newItems()),
+        item('cut', actions.cutSlides, { hint: 'Ctrl+X', disabled: single }),
+        item('copy', actions.copySlides, { hint: 'Ctrl+C' }),
+        item('paste', actions.pasteSlides, { hint: 'Ctrl+V', disabled: !full }),
+        several ? item('duplicate-slides', actions.duplicateSlide) : slideCopy(generated),
         SEPARATOR,
-        item('slide-up', () => actions.moveSlide(-1), { disabled: index === 0, hint: 'Ctrl+↑' }),
-        item('slide-down', () => actions.moveSlide(1), { disabled: index === count - 1, hint: 'Ctrl+↓' }),
+        item('slide-up', () => actions.moveSlide(-1), { disabled: !up, hint: 'Ctrl+↑' }),
+        item('slide-down', () => actions.moveSlide(1), { disabled: !down, hint: 'Ctrl+↓' }),
+        // With a finger there is no Ctrl to choose more than one.
+        ...(matchMedia('(any-pointer: coarse)').matches ? [item('pick-slides', actions.pickSlides)] : []),
         SEPARATOR,
-        item('layout', actions.layout),
-        item('background', actions.background),
-        item('section', actions.section),
-        item('delete-slide', actions.deleteSlide, { disabled: single }),
+        // Layout, background and section are of one slide.
+        ...(several ? [] : [item('layout', actions.layout), item('background', actions.background), item('section', actions.section)]),
+        item(several ? 'delete-slides' : 'delete-slide', actions.deleteSlide, { disabled: single }),
       ],
     };
   }

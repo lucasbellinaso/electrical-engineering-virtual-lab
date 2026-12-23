@@ -5,6 +5,7 @@ O [editor experimental](../experiments/lecture-l2/index.html) abre e salva a [co
 ## Autoria
 
 - Criar, selecionar, ordenar e remover slides pela lista de miniaturas. O organizador em grade permite percorrer e reordenar as miniaturas.
+- Selecionar vários slides na coluna (Ctrl+clique, Shift+clique, Shift+setas, Ctrl+A; no toque, pelo menu da miniatura) para movê-los juntos, copiar, recortar, colar, duplicar e excluir. Esc termina a seleção.
 - Adicionar texto e incorporar imagens PNG, JPEG, GIF ou WebP. Editar textos, títulos, texto alternativo e conteúdo textual de uma célula existente no inspetor.
 - Selecionar, mover, redimensionar e girar objetos no slide ou pelos campos do inspetor, com os [gestos da interface](EEVL-LECTURE-UI.md#mover-redimensionar-e-girar). As setas movem o objeto em uma unidade, e Shift amplia o passo.
 - Salvar e reabrir o HTML. Quando o navegador oferece acesso de escrita ao arquivo selecionado pelo editor, Salvar grava nesse arquivo. No modo portátil ou em navegadores sem esse acesso, Salvar gera um download.

@@ -3,10 +3,11 @@ const THRESHOLD = 6;
 
 /**
  * Drag of a miniature to another position. The mouse drags at once; a finger holds first, so the list still scrolls.
- * onMove(id, index): index of the slide after the move.
+ * onMove(id, index): the slide goes to before the one now at `index`.
+ * chosen(id): the slides that move together with this one.
  * onHold(id, { x, y }): a finger that held a miniature and left it in the same place.
  */
-export function bindSlideSort(list, { onMove, onHold }) {
+export function bindSlideSort(list, { onMove, onHold, chosen = id => [id] }) {
   let drag = null;
   let dragged = false;
 
@@ -33,32 +34,33 @@ export function bindSlideSort(list, { onMove, onHold }) {
   function start() {
     if (!drag || drag.active) return;
     drag.active = true;
-    drag.item.dataset.dragging = '';
+    for (const item of drag.items) item.dataset.dragging = '';
     list.setPointerCapture(drag.pointer);
   }
 
   function end(keep) {
     if (!drag) return;
-    const { item, id, from, to, active, timer, touch, x, y } = drag;
+    const { items: moved, id, from, to, active, timer, touch, x, y } = drag;
     clearTimeout(timer);
     drag = null;
-    delete item.dataset.dragging;
+    for (const item of moved) delete item.dataset.dragging;
     mark(-1);
     if (!active) return;
     dragged = true;
     // The click that follows the release does not select.
     setTimeout(() => { dragged = false; });
-    const index = to > from ? to - 1 : to;
-    if (keep && to !== null && index !== from) onMove(id, index);
+    // One slide released on either side of itself stays.
+    if (keep && to !== null && (moved.length > 1 || (to !== from && to !== from + 1))) onMove(id, to);
     else if (keep && touch && to === null) onHold?.(id, { x, y });
   }
 
   list.addEventListener('pointerdown', event => {
     const button = event.target.closest('.slide-choice');
-    if (!button || event.button !== 0 || !event.isPrimary) return;
+    if (!button || event.button !== 0 || !event.isPrimary || event.ctrlKey || event.metaKey || event.shiftKey) return;
     end(false);
     const item = button.parentElement;
-    drag = { pointer: event.pointerId, item, id: button.dataset.slide, from: items().indexOf(item), to: null,
+    const moved = chosen(button.dataset.slide);
+    drag = { pointer: event.pointerId, items: items().filter(other => moved.includes(other.querySelector('.slide-choice').dataset.slide)), id: button.dataset.slide, from: items().indexOf(item), to: null,
       x: event.clientX, y: event.clientY, active: false, touch: event.pointerType === 'touch' };
     if (drag.touch) drag.timer = setTimeout(start, HOLD);
   });

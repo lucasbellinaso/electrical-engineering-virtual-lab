@@ -9,7 +9,7 @@ import {
 import { isLectureLine, isLectureShape } from '../../assets/js/lecture/shape.js';
 import { lectureBounds, turnLectureLayout } from '../../assets/js/lecture/placement.js';
 import { lectureBackgroundImage, pruneLectureImages, setLectureBackground } from '../../assets/js/lecture/background.js';
-import { addLectureCopies, adoptLectureContent, arrangeLectureObjects, centerLectureLayout, duplicateLectureSlide } from '../../assets/js/lecture/objects.js';
+import { addLectureCopies, adoptLectureContent, arrangeLectureObjects, addLectureSlides, centerLectureLayout, duplicateLectureSlides, moveLectureSlides } from '../../assets/js/lecture/objects.js';
 import {
   editLectureTable, lectureArea, lectureCellPaths, lectureCellsIn, mergeLectureCells, newLectureTable, nextLectureCell, setLectureColumns, setLectureHeading, setLectureRows, splitLectureCells,
 } from '../../assets/js/lecture/table.js';
@@ -59,6 +59,7 @@ import { importLectureHtml } from '../../assets/js/lecture/import.js';
 import { createPresentation } from './presentation.js';
 import { createThumbnails } from './thumbnail.js';
 import { bindSlideSort } from './slide-sort.js';
+import { createSlideSelection } from './slide-selection.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { bindSplitter } from '../../assets/js/ui/panel-layout.js?v=1.1.138';
 import { prepareOfflineMath } from './offline-math.js';
@@ -355,9 +356,9 @@ function status() {
   get('save-lesson').disabled = busy;
   const index = lesson.slides.indexOf(currentSlide());
   get('position').textContent = `${label('slide')} ${index + 1} / ${lesson.slides.length}`;
-  get('earlier').disabled = index === 0;
-  get('later').disabled = index === lesson.slides.length - 1;
-  get('delete-slide').disabled = isOnlySlide();
+  get('earlier').disabled = !selection.canMove(-1);
+  get('later').disabled = !selection.canMove(1);
+  get('delete-slide').disabled = !selection.canRemove();
   const { broken } = numbers;
   get('broken-references').hidden = !broken.length;
   if (broken.length) get('broken-references').textContent = label(broken.length === 1 ? 'broken-one' : 'broken-many').replace('{n}', String(broken.length));
@@ -536,6 +537,7 @@ function readingPanel(panel) {
 
 function goToSlide(id) {
   editor.endGroup();
+  selection.clear();
   slideId = id;
   clearSelection();
   get('workspace').scrollTo(0, 0);
@@ -549,15 +551,16 @@ function slideItem(slide, index, grid = false) {
   button.type = 'button';
   button.dataset.slide = slide.id;
   if (slide.id === slideId) button.setAttribute('aria-current', 'true');
+  if (!grid && selection.several(slide.id)) { button.dataset.selected = ''; button.setAttribute('aria-pressed', 'true'); }
   const theme = themes.resolve(slide);
   const thumb = thumbnails(resolveLectureSlide(lesson, index, numbers), theme, lectureBackgroundImage(lesson, theme), grid ? 'grid' : 'list');
   paintTheme(thumb, theme);
   thumb.setAttribute('aria-hidden', 'true');
   button.append(thumb, makeElement('span', 'slide-caption', slide.title ? `${index + 1} · ${slide.title}` : `${index + 1}`));
   button.title = name;
-  button.addEventListener('click', () => {
+  button.addEventListener('click', event => {
     if (grid) get('slide-grid').close();
-    goToSlide(slide.id);
+    if (grid || !selection.click(slide.id, event)) goToSlide(slide.id);
     get('slide-list').querySelector(`[data-slide="${slide.id}"]`)?.focus();
   });
   if (slide.section) {
@@ -1085,6 +1088,7 @@ function bindTitle(id, property) {
 }
 
 function reorder(offset, id = slideId) {
+  if (selection.several(id)) { selection.move(offset); return; }
   const index = lesson.slides.findIndex(slide => slide.id === id);
   if (index === -1) return;
   if (index + offset < 0 || index + offset >= lesson.slides.length) return;
@@ -1092,28 +1096,48 @@ function reorder(offset, id = slideId) {
 }
 
 function moveSlide(id, index) {
-  edit(draft => {
-    const from = draft.slides.findIndex(slide => slide.id === id);
-    draft.slides.splice(index, 0, ...draft.slides.splice(from, 1));
-  });
+  edit(draft => moveLectureSlides(draft, selection.chosen(id), index));
 }
-bindSlideSort(get('slide-list'), { onMove: moveSlide, onHold: (id, at) => menus.slideAt(id, at) });
-get('slide-list').addEventListener('keydown', event => {
-  const { slide } = event.target.dataset;
-  // Delete on a slide of the column, as in the presentation programs. The focus stays there for the next one.
-  if (slide && (event.key === 'Delete' || event.key === 'Backspace') && !event.ctrlKey && !event.metaKey && !event.altKey) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (slide !== slideId) goToSlide(slide);
-    if (deleteSlide()) get('slide-list').querySelector(`[data-slide="${slideId}"]`)?.focus();
-    return;
-  }
-  const offset = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (!slide || !offset || !(event.ctrlKey || event.metaKey) || event.altKey) return;
-  event.preventDefault();
-  reorder(offset, slide);
+const selection = createSlideSelection({
+  list: get('slide-list'), lesson: () => lesson, current: () => slideId, origin: () => origin, label,
+  busy: () => inlineEdit.open || !!document.querySelector('dialog[open]'),
+  /** Makes a slide the current one, without forgetting the others that are chosen. */
+  show(id) {
+    editor.endGroup();
+    slideId = id;
+    clearSelection();
+    render();
+    get('slide-list').querySelector(`[data-slide="${id}"]`)?.focus();
+  },
+  redraw() { renderSlides(); status(); },
+  move(ids, index) { edit(draft => moveLectureSlides(draft, ids, index)); },
+  duplicate(ids) {
+    let added;
+    if (edit(draft => { added = duplicateLectureSlides(draft, ids); })) chooseSlides(added);
+  },
+  paste(slides, options) {
+    const after = lesson.slides.findLastIndex(slide => selection.ids().includes(slide.id));
+    let added;
+    if (edit(draft => { added = addLectureSlides(draft, slides, after + 1, options); })) chooseSlides(added);
+  },
+  remove: removeSlides,
 });
-
+/** The slides that arrive are the chosen ones, and the first is shown. */
+function chooseSlides(ids) {
+  goToSlide(ids[0]);
+  selection.choose(ids);
+  get('slide-list').querySelector(`[data-slide="${slideId}"]`)?.focus();
+}
+function removeSlides(ids) {
+  const gone = lesson.slides.filter(slide => ids.includes(slide.id));
+  const listed = gone.some(isReferencesSlide);
+  if (!edit(draft => { for (const { id } of gone) removeLectureSlide(draft, id); })) return false;
+  selection.clear();
+  if (listed) say('references-off');
+  themes.show(false);
+  return true;
+}
+bindSlideSort(get('slide-list'), { onMove: moveSlide, chosen: id => selection.chosen(id), onHold: (id, at) => menus.slideAt(id, at) });
 // The column of the slides is resized by its edge, and the miniatures follow.
 const RAIL = { min: 130, def: 200, max: 440 };
 const editorBox = document.querySelector('.editor');
@@ -1233,16 +1257,9 @@ for (const [id, change] of [['choose-layout', false], ['change-layout', true]]) 
 get('earlier').addEventListener('click', () => reorder(-1));
 get('later').addEventListener('click', () => reorder(1));
 function deleteSlide() {
-  if (isOnlySlide() || !window.confirm(label('delete-slide-question'))) return false;
-  const listed = isReferencesSlide(currentSlide());
-  const index = lesson.slides.indexOf(currentSlide());
-  if (edit(draft => removeLectureSlide(draft, lesson.slides[index].id))) {
-    if (listed) say('references-off');
-    themes.show(false);
-    get('slide-title').focus();
-    return true;
-  }
-  return false;
+  if (!selection.remove()) return false;
+  get('slide-title').focus();
+  return true;
 }
 get('delete-slide').addEventListener('click', deleteSlide);
 /**
@@ -1545,18 +1562,21 @@ const menus = createMenus({
     properties: showProperties,
     insert: (kind, at) => insertions[kind](at),
     go(id) {
-      if (id !== slideId) goToSlide(id);
-      return { index: lesson.slides.indexOf(currentSlide()), count: lesson.slides.length, single: isOnlySlide(), generated: isReferencesSlide(currentSlide()) };
+      if (id !== slideId) selection.several(id) ? selection.show(id) : goToSlide(id);
+      const several = selection.ids().length > 1;
+      return {
+        several, up: selection.canMove(-1), down: selection.canMove(1), single: !selection.canRemove(),
+        generated: !several && isReferencesSlide(currentSlide()), full: selection.full,
+      };
     },
     newSlide: addSlide,
     chooseSlide: () => openGallery(false),
     layout: () => openGallery(true),
-    duplicateSlide() {
-      const source = slideId;
-      let id;
-      if (edit(draft => { id = duplicateLectureSlide(draft, source); })) goToSlide(id);
-      get('slide-list').querySelector(`[data-slide="${slideId}"]`)?.focus();
-    },
+    duplicateSlide: () => selection.duplicate(),
+    copySlides: () => selection.copy(),
+    cutSlides: () => selection.cut(),
+    pasteSlides: () => selection.paste(),
+    pickSlides() { selection.pickMore(); say('pick-slides'); },
     deleteSlide,
     moveSlide: offset => reorder(offset),
     background: openBackground,
