@@ -13,6 +13,7 @@ import {defaultVariant, normalizeRegion} from '../assets/js/editor/regions.js';
 import {drawnPinMessage} from '../assets/js/editor/port-profile.js';
 import {flowLabelPlan} from '../assets/js/editor/region-flow-model.js';
 import {resolveComponents, runModel} from '../assets/js/fastsim/runner.js';
+import {AmpWindow, dampingConductance, expandCplAc} from '../assets/js/fastsim/cpl-ac.js';
 import {solveRegionFlow} from '../assets/js/fastsim/sep-flow.js';
 import {C, makeLoader, nearAbs as near} from './helpers/harness.mjs';
 
@@ -70,6 +71,35 @@ test('carga com ângulo próprio: por fase, em Δ, em Y, ZIP e geração, iguais
     const r = await flow(parts); assert.ok(r.ok, JSON.stringify(r.diagnostics)); assert.ok(r.buses[1].unbalance > 5e-3, name);
     const dt = 5e-6, {signals} = await runModel(model({netlist: {components: [...parts, ...probes('x')]}}, {simulation: {tStop: 0.3, dt, decimation: 1}}), {}, {loader}), b = r.buses.find((q) => q.pins.includes('CP.a'));
     PH.forEach((k, j) => { const e = phasor(signals[`v${k}`], dt); near(e.V / b.phases[j].V, 1, 2e-3, `${name} ${k}`); near(wrap(e.angle - b.phases[j].angle), 0, 0.15, `${name} ${k}`); });
+  }
+});
+
+test('ângulo próprio: a janela de um ciclo rejeita componente contínua e harmônicas das duas sequências', () => {
+  for (const N of [1200, 12000]) for (const [h, sign] of [[0, 1], [2, -1], [2, 1], [3, 1], [5, -1], [7, 1], [1, -1]]) {
+    const dt = 1 / 60 / N, w = new AmpWindow(dt, 60, 64, 1); let lo = Infinity, hi = 0;
+    for (let n = 1; n <= 3 * N; n++) { const t = 2 * Math.PI * n / N, V = w.pushVector(Math.cos(t + 0.3) + 0.1 * Math.cos(h * t), Math.sin(t + 0.3) + 0.1 * sign * Math.sin(h * t), t, 60); if (n > 2 * N) { lo = Math.min(lo, V); hi = Math.max(hi, V); near(w.delta, 0.3, 2e-4); } }
+    near(lo, 1, 2e-4, `N ${N}, ordem ${h * sign}`); near(hi, 1, 2e-4, `N ${N}, ordem ${h * sign}`);
+  }
+});
+test('ângulo próprio com tensão distorcida: a corrente harmônica e a contínua são só as da resistência de amortecimento, sem parcela em quadratura', async () => {
+  const V1 = 11268, load = {...CP, P: 1e6, Q: 5e5}, G = dampingConductance(load, V1, 3), dt = 5e-6;
+  for (const conn of ['delta', 'Y']) {
+    const add = (k, j) => [C(`S1${k}`, 'vsine', {p: `n1${k}`, n: `n2${k}`}, {Vpk: V1, f: 60, phase: -120 * j}), C(`S2${k}`, 'vsine', {p: `n2${k}`, n: `n3${k}`}, {Vpk: 0.1 * V1, f: 120, phase: 120 * j}), C(`S0${k}`, 'vdc', {p: `n3${k}`, n: '0'}, {V: [0.02, -0.01, -0.01][j] * V1}),
+      C(`A${k}`, 'ammeter', {p: `n1${k}`, n: `x${k}`, i: `i${k}`}), C(`P${k}`, 'probe', {u: `i${k}`}, {name: `i${k}`})];
+    const {signals} = await runModel(model({netlist: {components: [...PH.flatMap(add), C('CP', 'cpl_ac3', {...abc('x'), ...(conn === 'Y' ? {n: '0'} : {})}, {...load, conn})]}}, {simulation: {tStop: 0.15, dt, decimation: 1}}), {}, {loader});
+    PH.forEach((k, j) => {
+      const x = signals[`i${k}`], N = Math.round(1 / 60 / dt), at = (h, ph) => { let p = 0, q = 0; for (let n = x.length - N; n < x.length; n++) { const a = h * W * n * dt + ph * Math.PI / 180; p += x[n] * Math.sin(a); q += x[n] * Math.cos(a); } return [2 * p / N, 2 * q / N]; };
+      const [p2, q2] = at(2, 120 * j), [p1, q1] = at(1, -120 * j), dc = at(0, 90)[0] / 2;
+      near(p2 / (0.1 * V1 * G), 1, 0.01, `${conn} ${k} 2ª ordem em fase`); near(q2 / (0.1 * V1 * G), 0, 0.01, `${conn} ${k} 2ª ordem em quadratura`); near(dc / (0.02 * V1 * G), [1, -0.5, -0.5][j], 0.01, `${conn} ${k} contínua`);
+      near(1.5 * V1 * p1 / 1e6, 1, 2e-3); near(-1.5 * V1 * q1 / 5e5, 1, 5e-3);
+    });
+  }
+});
+test('ângulo próprio: Vn nula, negativa ou inválida é recusada, com o componente apontado', async () => {
+  for (const conn of ['delta', 'Y']) {
+    const parts = (Vn) => ({components: [C('CP', 'cpl_ac3', {...abc('x'), ...(conn === 'Y' ? {n: '0'} : {})}, {...CP, conn, Vn})], nets: []});
+    for (const Vn of [0, -13800, 'x', Infinity]) assert.throws(() => expandCplAc(parts(Vn)), /CP: Vn .*maior que zero/, `${conn} ${Vn}`);
+    assert.equal(expandCplAc(parts(13800)).components.filter((c) => c.type === 'resistor').length, 3);
   }
 });
 

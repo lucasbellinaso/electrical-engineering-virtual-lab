@@ -2186,7 +2186,7 @@ function cplRefPowers(s, ins) {
 function cplOwnAngle(p, c) {
   const f = Number(p.f ?? 60);
   if (!(f > 0 && Number.isFinite(f))) throw new Error(`fastsim: ${c.id}: f inválido`);
-  try { return { f, Gd: Number(p.Gd) || 0, win: new AmpWindow(c.dt, f), neg: new AmpWindow(c.dt, f) }; } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); }
+  try { return { f, Gd: Number(p.Gd) || 0, win: new AmpWindow(c.dt, f, 64, 1), neg: new AmpWindow(c.dt, f, 64, 1) }; } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); }
 }
 BLOCKS.cpl_ac3_core = {
   feedthrough: () => true, sampleTime: () => 0,
@@ -2229,7 +2229,7 @@ BLOCKS.cpl_ac1_core = {
     if (!(f > 0 && Number.isFinite(f))) throw new Error(`fastsim: ${c.id}: f inválido`);
     const Vnom = Number(p.Vnom ?? 311);
     if (ampsrc === 'nominal' && !(Vnom > 0 && Number.isFinite(Vnom))) throw new Error(`fastsim: ${c.id}: Vnom inválido`);
-    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, own: internalAngle(p), Gd: Number(p.Gd) || 0, extF: asOn(p.extF) && ampsrc === 'internal', warn: c.warn, warned: { rej: false, short: false }, win: ampsrc === 'internal' ? (() => { try { return new AmpWindow(c.dt, f); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); } })() : null, fEff: f };
+    const s = { ...cplRefSetup(p, c, ['v', ...cplAc1Inputs(p)]), ampsrc, f, Vnom, own: internalAngle(p), Gd: Number(p.Gd) || 0, extF: asOn(p.extF) && ampsrc === 'internal', warn: c.warn, warned: { rej: false, short: false }, win: ampsrc === 'internal' ? (() => { try { return new AmpWindow(c.dt, f, 64, internalAngle(p) ? 1 : 0.5); } catch (e) { throw new Error(`fastsim: ${c.id}: ${e.message}`); } })() : null, fEff: f };
     return s;
   },
   output: (s, ins, outs) => {
