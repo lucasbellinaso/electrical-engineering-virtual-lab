@@ -317,6 +317,7 @@ export const SEP_COMPAT = Object.freeze([
   item('induction_motor', 'generation', 'induction_motor', {symbol: 'machine'}),
   item('pmsm', 'generation', 'pmsm', {symbol: 'machine', variants: {pmsm: ALL, wfsm: ALL}}),
   item('line', 'lines', 'line', {scope: 'region'}),
+  item('phase_tap', 'lines', 'phase_tap', {scope: 'region'}),   // start of a single-phase or two-phase lateral (docs/SEP-LATERALS.md); refused in positive sequence by the flow (flow-lateral)
   item('transformer3ph', 'transformers', 'transformer3ph', {symbol: 'transformer'}),
   // Transformador de SEP (decisão de 22/12/2026): o mesmo `transformer3ph` por baixo, mas nasce no perfil unifilar com os dados de placa (`inputMode = plate`) e menos campos que o comum; só dentro de uma região
   item('sep_transformer', 'transformers', 'transformer3ph', {scope: 'region', symbol: 'transformer', preset: {inputMode: 'plate'}}),

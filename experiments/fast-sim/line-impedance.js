@@ -1,9 +1,10 @@
-// Impedância da linha: o fio agrupado (ABC) de uma Região SEP configurado como R + jX. Sem valor o fio é o conector comum (ligação ideal). Com valor, o trecho recebe em série o componente `line` no
+// Impedância da linha: o fio agrupado (ABC, ou as fases de um ramal) de uma Região SEP configurado como R + jX. Sem valor o fio é o conector comum (ligação ideal). Com valor, o trecho recebe em série o componente `line` no
 // modelo `impedance` (insertSeries, editor/commands.js), que a simulação temporal, o fluxo de potência e o texto EVLM já tratam; a janela só pede os números. Só o trecho clicado muda: numa
 // derivação cada ramo é um fio próprio.
 import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
 import {EditorError} from '../../assets/js/editor/document.js?v=1.1.183';
 import {parseBundleDomain} from '../../assets/js/editor/conductors.js?v=1.1.183';
+import {PHASE_SETS} from '../../assets/js/editor/phase-sets.js?v=1.1.183';
 import {groupsOf} from '../../assets/js/editor/port-profile.js?v=1.1.183';
 import {lineMatrices} from '../../assets/js/editor/line-parameters.js?v=1.1.183';
 import {resolveDropTarget} from '../../assets/js/editor/regions.js?v=1.1.183';
@@ -52,7 +53,7 @@ function middle(pts) {
  */
 export function createLineImpedance({doc, stack, tr, say, el, atRoot, refuse, reportOf, onInserted}) {
   const tools = createRegionTools(doc, stack);
-  /** `{ok:true, region, wireId}` para um fio que aceita impedância; `{ok:false, reason}` para um fio elétrico da região que não aceita (fase solta, conjunto sem as três fases); null nos demais. */
+  /** `{ok:true, region, wireId}` para um fio que aceita impedância; `{ok:false, reason}` para um fio elétrico da região que não aceita (fase solta, conjunto com neutro); null nos demais. */
   function target(wireId) {
     if (!atRoot() || !doc.state.wires.some((w) => w.id === wireId)) return null;
     const list = tools.regions();
@@ -62,7 +63,7 @@ export function createLineImpedance({doc, stack, tr, say, el, atRoot, refuse, re
     const region = list.find((r) => r.id === drop.id), net = doc.nets().find((n) => n.wires.includes(wireId));
     if (!region || !net) return null;
     const set = net.kind === 'bundle' ? parseBundleDomain(net.domain) : null;
-    if (set?.identified && set.set === 'ABC') return {ok: true, region, net, wireId};
+    if (set?.identified && PHASE_SETS.includes(set.set)) return {ok: true, region, net, wireId, phases: set.set};
     const electrical = set?.identified || net.ports.some((p) => { const q = doc.ports(p.componentId).find((x) => x.id === p.portId); return q?.kind === 'electrical' && q.domain === 'electrical'; });
     return electrical ? {ok: false, reason: 'limp.onlyGrouped'} : null;
   }
@@ -119,10 +120,10 @@ export function createLineImpedance({doc, stack, tr, say, el, atRoot, refuse, re
     return true;
   }
   /** Põe a impedância no trecho e a associa à região, num único passo de desfazer. Devolve o id do componente ou undefined. */
-  function insert({wireId, region}, params) {
+  function insert({wireId, region, phases = 'ABC'}, params) {
     try {
       const id = stack.transaction(tr('limp.title'), (s) => {
-        const cid = s.insertSeries(wireId, {type: 'line', params: {view: 'uni', lineModel: 'impedance', fX: String(region.fNom), ...params}, ports: PINS});
+        const cid = s.insertSeries(wireId, {type: 'line', params: {view: 'uni', lineModel: 'impedance', fX: String(region.fNom), ...(phases === 'ABC' ? {} : {phases}), ...params}, ports: PINS});
         const [p, q] = PINS.map((k) => doc.ports(cid).find((x) => x.id === k).position);
         tools.assertInserted('line', tools.assignOnInsert(s, cid, {x: (p.x + q.x) / 2, y: (p.y + q.y) / 2}));
         return cid;

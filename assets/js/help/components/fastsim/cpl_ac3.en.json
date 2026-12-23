@@ -212,6 +212,10 @@
       "Vn": {
         "text": "Rated **line, RMS** voltage in volts, only with `angle` = `int`. It is the reference $V_0$ of the ZIP model and sets the resistance that damps the load outside the fundamental.",
         "example": "13800"
+      },
+      "phases": {
+        "text": "Phases present: ABC (default) or, on a lateral, AB, BC, AC, A, B or C. Only the pins and the grouped port of those phases exist, with the same names (a phase-B lateral has only b). With one phase the load goes from the phase to neutral n; with two in delta, between them. P and Q are the totals, shared by the loads present. On a lateral there is no external control of P, Q and PF. Changing the phases of a wired part releases the wires of the pins that change; a new part without wires takes the phases of the grouped port it is connected to.",
+        "example": "A"
       }
     },
     "notes": [
@@ -237,7 +241,8 @@
     "pll",
     "abc2dq",
     "dq2abc",
-    "vsine3p"
+    "vsine3p",
+    "phase_tap"
   ],
   "todo": []
 }

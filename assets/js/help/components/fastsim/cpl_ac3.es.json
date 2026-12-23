@@ -212,6 +212,10 @@
       "Vn": {
         "text": "Tensión nominal de **línea, eficaz**, en voltios, solo con `angle` = `int`. Es la referencia $V_0$ del modelo ZIP y define la resistencia que amortigua la carga fuera de la fundamental.",
         "example": "13800"
+      },
+      "phases": {
+        "text": "Fases presentes: ABC (por defecto) o, en un ramal, AB, BC, AC, A, B o C. Solo existen los pines y el puerto agrupado de esas fases, con el mismo nombre (un ramal de la fase B tiene solo b). Con una fase, la carga va de la fase al neutro n; con dos en triángulo, entre las dos. P y Q son los totales y se reparten entre las cargas presentes. En un ramal no hay control externo de P, Q y FP. Cambiar las fases de un componente ya conectado suelta los cables de los pines que cambian; un componente nuevo, sin cables, adopta las fases del puerto agrupado al que se conecta.",
+        "example": "A"
       }
     },
     "notes": [
@@ -237,7 +241,8 @@
     "pll",
     "abc2dq",
     "dq2abc",
-    "vsine3p"
+    "vsine3p",
+    "phase_tap"
   ],
   "todo": []
 }

@@ -22,7 +22,7 @@ Uma Região SEP no modo estacionário, em ABC ou 012 e com a análise de curto-c
 ## Resultados
 
 - **Correntes nas faltas:** por fase ou por sequência, com ângulo, e a corrente de terra (soma das fases).
-- **Níveis por barra:** Scc = √3·Vn·I3φ e a maior corrente de fase das faltas trifásica, fase-terra, bifásica e bifásica com terra; X1/R1 vem da impedância de sequência positiva. Valem mesmo sem falta desenhada.
+- **Níveis por barra:** Scc = √3·Vn·I3φ e a maior corrente de fase das faltas trifásica, fase-terra, bifásica e bifásica com terra; X1/R1 vem da impedância de sequência positiva. Valem mesmo sem falta desenhada. Num [ramal](SEP-LATERALS.md) só há os tipos possíveis com as fases presentes; os outros aparecem como "—".
 - **Tensões:** com as faltas aplicadas, ao lado das pré-falta. No diagrama, a barra mostra as tensões e cada terminal a corrente de cada fase ou sequência.
 - **Rede sem caminho para a terra:** a falta fase-terra tem corrente nula e as fases sãs sobem para a tensão de linha.
 - **Barra presa a uma fonte ideal**, direto ou por elementos ideais: a corrente franca não tem limite e aparece como ∞. A fase-terra é finita se houver impedância no neutro e nula com o neutro isolado. Só uma impedância exatamente nula é ideal: uma pequena dá um nível finito. Há um limite numérico: uma impedância não nula menor que 10⁻⁹ da menor das linhas, transformadores, fontes e cargas da rede (na mesma tensão) é elevada a esse valor. Nenhuma dessas escalas usa a potência-base.

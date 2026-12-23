@@ -3,13 +3,13 @@
 import {portsOf, wirePoints} from './document.js?v=1.1.183';
 import {rectsIntersect} from './view/geometry.js?v=1.1.183';
 
-/** Portas desenhadas de cada lado de um elemento: `conv` (a da fase a) e `uni` (a porta agrupada), na ordem dos terminais de `flowTerminals` (fastsim/sep-flow-network.js). */
+/** Portas desenhadas de cada lado de um elemento: `conv` (a da fase a; num ramal sem a fase a, a da primeira presente) e `uni` (a porta agrupada), na ordem dos terminais de `flowTerminals` (fastsim/sep-flow-network.js). */
 const DRAWN = Object.freeze({
-  line: [['a', 'P'], ['a2', 'Q']], resistor3ph: [['a', 'P'], ['a2', 'Q']], inductor3ph: [['a', 'P'], ['a2', 'Q']], capacitor3ph: [['a', 'P'], ['a2', 'Q']],
-  transformer3ph: [['A', 'H'], ['a', 'X'], ['t1', 'T']], fault: [['a', 'F']],
-  switch: [['p', 'P'], ['n', 'Q']], switch_nc: [['p', 'P'], ['n', 'Q']],
+  line: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], resistor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], inductor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']], capacitor3ph: [['a', 'b', 'c', 'P'], ['a2', 'b2', 'c2', 'Q']],
+  transformer3ph: [['A', 'B', 'C', 'H'], ['a', 'b', 'c', 'X'], ['t1', 't2', 't3', 'T']], fault: [['a', 'b', 'c', 'F']],
+  switch: [['p', 'p2', 'p3', 'P'], ['n', 'n2', 'n3', 'Q']], switch_nc: [['p', 'p2', 'p3', 'P'], ['n', 'n2', 'n3', 'Q']],
 });
-const drawnPins = (type, side) => (DRAWN[type] ?? [['a', 'S']])[side] ?? [];
+const drawnPins = (type, side) => (DRAWN[type] ?? [['a', 'b', 'c', 'S']])[side] ?? [];
 
 /** Uma região que o tipo de simulação Ponto de operação resolve: fluxo de potência ou curto-circuito. */
 export const isFlowRegion = (region) => region.mode === 'steady' && ['power-flow', 'short-circuit'].includes(region.analysis);
@@ -61,15 +61,15 @@ function portOf(component, registry, side) {
   try { return portsOf(registry, component).find((p) => names.includes(p.id)) ?? null; } catch { return null; }
 }
 
-/** Valores por fase (ABC) ou por sequência (012) de uma barra ou de um terminal: `[[rótulo, valor]]`, ou null em sequência positiva e nos elementos monofásicos. */
+/** Valores por fase (ABC) ou por sequência (012) de uma barra ou de um terminal: `[[rótulo, valor]]`, ou null em sequência positiva e nos elementos monofásicos. Num ramal só há as fases presentes, e em 012 também se mostram as fases: sem as três não há componentes de sequência. */
 function perPhase(region, x) {
   if (!x.phases) return null;
-  return region.representation === '012' ? x.sequence.map((v, k) => [String(k), v]) : x.phases.map((v, k) => ['abc'[k], v]);
+  return region.representation === '012' && x.sequence ? x.sequence.map((v, k) => [String(k), v]) : x.phases.map((v, k) => ['abc'[k], v]).filter(([, v]) => v);
 }
 /** Tabelas do painel: em ABC e 012 cada barra e cada terminal traz `rows`, uma linha por fase ou sequência (tensões de fase à referência), e a barra o desequilíbrio |V2|/|V1|. Barras (nome, tensão, ângulo, carregamento em relação à nominal) e terminais (elemento, barra, P, Q, I) e os totais, com as unidades à parte. */
 export function flowTables(region, result, {report = null, names = new Map()} = {}) {
   const u = region.units ?? {}, name = (id) => names.get(id)?.name ?? id, S = region.Sbase;
-  const phaseRows = (b) => { const rows = perPhase(region, b), Vb = baseOf(b, report) / Math.sqrt(3); return rows ? {unbalance: b.unbalance === null ? '—' : `${digits(100 * (b.unbalance < 1e-6 ? 0 : b.unbalance), 3)} %`, rows: rows.map(([phase, v], k) => ({phase, ...(b.prefault ? {pre: formatFlowVoltage(perPhase(region, b.prefault)[k][1].V, u.voltage, Vb)} : {}), V: formatFlowVoltage(v.V, u.voltage, Vb), pu: formatFlowVoltage(v.V, 'pu', Vb), angle: formatFlowAngle(v.angle)}))} : {}; };
+  const phaseRows = (b) => { const rows = perPhase(region, b), Vb = baseOf(b, report) / Math.sqrt(3); return rows ? {unbalance: (b.unbalance ?? null) === null ? '—' : `${digits(100 * (b.unbalance < 1e-6 ? 0 : b.unbalance), 3)} %`, rows: rows.map(([phase, v], k) => ({phase, ...(b.prefault ? {pre: formatFlowVoltage(perPhase(region, b.prefault)[k][1].V, u.voltage, Vb)} : {}), V: formatFlowVoltage(v.V, u.voltage, Vb), pu: formatFlowVoltage(v.V, 'pu', Vb), angle: formatFlowAngle(v.angle)}))} : {}; };
   const buses = result.buses.map((b) => (b.live ? {id: b.id, name: name(b.id), live: true, ...phaseRows(b), V: formatFlowVoltage(b.V, u.voltage, baseOf(b, report)), pu: formatFlowVoltage(b.V, 'pu', baseOf(b, report)), angle: formatFlowAngle(b.angle)}
     : {id: b.id, name: name(b.id), live: false, V: '—', pu: '—', angle: '—'}));
   const terminals = result.elements.filter((e) => e.live).flatMap((e) => e.terminals.map((t) => {
@@ -81,11 +81,11 @@ export function flowTables(region, result, {report = null, names = new Map()} = 
 }
 /** Tabelas do curto-circuito, em kA: `faults` (uma linha por fase ou sequência e a corrente de terra) e `levels` (Scc na unidade de potência da região; ∞ na barra de fonte ideal). */
 function faultTables(region, {faults, levels}, name) {
-  const unit = region.units?.power, k = {VA: 1, kVA: 1e3, MVA: 1e6}[unit] ?? region.Sbase, I = formatFaultCurrent;
+  const unit = region.units?.power, k = {VA: 1, kVA: 1e3, MVA: 1e6}[unit] ?? region.Sbase, I = (v) => ((v ?? null) === null ? '—' : formatFaultCurrent(v));   // null: a barra do ramal não tem as fases desse tipo de falta
   return {faultUnits: {I: 'kA', ground: 'kA', three: 'kA', single: 'kA', pair: 'kA', pairGround: 'kA', Scc: unit ?? 'pu'},
     faults: faults.map((f) => ({id: f.id, type: f.type, bus: name(f.bus), rows: [...perPhase(region, f).map(([phase, v]) => ({phase, I: I(v.I), angle: v.I > 1e-3 ? formatFlowAngle(v.angle) : '—'})), {phase: 'ground', I: I(f.ground.I), angle: f.ground.I > 1e-3 ? formatFlowAngle(f.ground.angle) : '—'}]})),
-    levels: levels.map((l) => ({bus: name(l.bus), Scc: l.ideal ? '∞' : digits(l.Scc / k, 4), three: I(l.three), single: I(l.single), pair: I(l.pair), pairGround: I(l.pairGround),
-      xr: l.ideal ? '—' : l.Z1.re > 1e-9 * Math.abs(l.Z1.im) ? digits(l.Z1.im / l.Z1.re, 3) : '∞'}))};
+    levels: levels.map((l) => ({bus: name(l.bus), Scc: l.ideal ? '∞' : l.Scc === null ? '—' : digits(l.Scc / k, 4), three: I(l.three), single: I(l.single), pair: I(l.pair), pairGround: I(l.pairGround),
+      xr: l.ideal || !l.Z1 ? '—' : l.Z1.re > 1e-9 * Math.abs(l.Z1.im) ? digits(l.Z1.im / l.Z1.re, 3) : '∞'}))};
 }
 
 /** Caixa das portas de um componente: sem a tela, é o que se sabe do tamanho do símbolo. */

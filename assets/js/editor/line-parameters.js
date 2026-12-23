@@ -4,6 +4,8 @@
 // (decisão R6); R constante, sem efeito pelicular nem correção de retorno pelo solo dependente da frequência.
 // Linha transposta, por sequências: X_próprio = (X0 + 2·X1)/3 e X_mútuo = (X0 − X1)/3 para R, L e C (na matriz nodal de capacitâncias o mútuo é negativo, porque C0 < C1 numa linha real).
 
+import {phaseList} from './phase-sets.js?v=1.1.183';
+
 export class LineError extends Error {
   constructor(code, message, details = {}) { super(message); this.name = 'LineError'; this.code = code; this.details = details; }
 }
@@ -74,12 +76,27 @@ function impedanceMatrices({R1t = 0, X1t = 0, R0t = '', X0t = '', fX = 60}) {
   return {R: sequenceToPhase(R1, X1 === 0 ? R1 : R0), L: sequenceToPhase(X1 / w, X0 / w), C: null};
 }
 
+/** Submatriz das fases `idx`. */
+const pick = (M, idx) => idx.map((i) => idx.map((j) => M[i][j]));
+/** Inversa de uma matriz simétrica definida positiva pequena (Gauss–Jordan; os pivôs são positivos). */
+function invert(M) {
+  const n = M.length, A = M.map((r, i) => [...r, ...r.map((_, j) => (i === j ? 1 : 0))]);
+  for (let k = 0; k < n; k++) { const p = A[k][k]; A[k] = A[k].map((x) => x / p); for (let i = 0; i < n; i++) if (i !== k) { const f = A[i][k]; A[i] = A[i].map((x, j) => x - f * A[k][j]); } }
+  return A.map((r) => r.slice(n));
+}
 /**
- * Matrizes totais da linha. `input` = 'sequence' (R1, L1, C1, R0, L0, C0 por km) ou 'matrix' (Rm, Lm, Cm 3×3 por km, simétricas; Cm é a matriz NODAL, com mútuos ≤ 0).
+ * Matrizes da mesma linha só com os condutores das fases `idx` (docs/SEP-LATERALS.md). A corrente num condutor que não existe é zero: R e L são as submatrizes. A carga dele também é zero: a submatriz é a dos
+ * coeficientes de potencial, P = C⁻¹, e C = (P das fases presentes)⁻¹. Tirar só a linha e a coluna de C deixaria o condutor ausente aterrado e a capacitância maior do que é.
+ */
+export const reduceLine = ({R, L, C}, idx) => (idx.length === 3 ? {R, L, C} : {R: pick(R, idx), L: pick(L, idx), C: C && invert(pick(invert(C), idx))});
+
+/**
+ * Matrizes totais da linha, com uma linha e uma coluna por fase presente (`phases`, na ordem A, B, C). `input` = 'sequence' (R1, L1, C1, R0, L0, C0 por km) ou 'matrix' (Rm, Lm, Cm 3×3 por km, simétricas; Cm é a matriz NODAL, com mútuos ≤ 0).
  * `model` = 'pi' (com capacitâncias), 'series' (linha curta, sem capacitâncias: C não é lida) ou 'impedance' (impedância total em Ω, sem comprimento: impedanceMatrices).
  * @returns {{R:number[][], L:number[][], C:number[][]|null}}
  */
-export function lineMatrices({input = 'sequence', model = 'pi', len, R1, L1, C1, R0, L0, C0, Rm, Lm, Cm, ...total}) {
+export const lineMatrices = (p) => reduceLine(fullMatrices(p), phaseList(p));
+function fullMatrices({input = 'sequence', model = 'pi', len, R1, L1, C1, R0, L0, C0, Rm, Lm, Cm, ...total}) {
   if (model === 'impedance') return impedanceMatrices(total);
   if (input !== 'sequence' && input !== 'matrix') throw new LineError('line-invalid-input', `input deve ser sequence ou matrix (valor: ${input})`, {name: 'input'});
   if (model !== 'pi' && model !== 'series') throw new LineError('line-invalid-input', `model deve ser pi, series ou impedance (valor: ${model})`, {name: 'model'});

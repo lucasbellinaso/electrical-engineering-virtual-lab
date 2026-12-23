@@ -37,7 +37,7 @@ export function declaredPairs(profile) {
  * Peça que o solucionador de fluxo (`regionFlowNetwork`) representa: terminais trifásicos, terra, medidores e, por fase (abc/012), R, L e C monofásicos e a chave de um polo. Em sequência positiva um R monofásico
  * interno vira `flow-unsupported`: o bloco precisa de R/L/C trifásicos (resistor3ph...). É a mesma lista do solucionador, não só a permissão de desenho da região.
  */
-const flowAccepts = (c, representation) => c.type === 'ground' || METERS.has(c.type) || !!flowTerminals(c.type, c.params ?? {}) || (representation !== 'positive' && (SINGLE_PHASE.has(c.type) || singlePole(c)));
+const flowAccepts = (c, representation) => c.type === 'ground' || c.type === 'phase_tap' || METERS.has(c.type) || !!flowTerminals(c.type, c.params ?? {}) || (representation !== 'positive' && (SINGLE_PHASE.has(c.type) || singlePole(c)));
 
 /** Diagnósticos de ligação do fluxo que a conferência exige limpos: o que depende só de como as peças do bloco estão ligadas. Fonte, carga e valores dependem do circuito onde o bloco entra. */
 const TOPOLOGY_CODES = new Set(['flow-open-phase', 'flow-phase-grounded', 'flow-phase-short', 'flow-phase-order']);

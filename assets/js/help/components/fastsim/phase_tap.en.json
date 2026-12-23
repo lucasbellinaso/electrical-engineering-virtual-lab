@@ -1,0 +1,83 @@
+{
+  "schema": "eevl-help-component/0-draft",
+  "app": "fastsim",
+  "type": "phase_tap",
+  "lang": "en",
+  "status": "draft-for-review",
+  "title": "Phase tap (start of a lateral)",
+  "summary": "Start of a single-phase or two-phase lateral: connects the phases chosen in phases to those with the same name in a three-phase network. It is an ideal connection without impedance: both sides are the same bus. Port P (ABC) and port Q (the phases of the lateral), or pins a, b, c and a2, b2, c2 in the per-phase drawing.",
+  "ports": [
+    {
+      "id": "a",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a of the three-phase side (conductor A of port P).",
+      "example": "a=bus.A"
+    },
+    {
+      "id": "b",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b of the three-phase side (conductor B of port P).",
+      "example": "b=bus.B"
+    },
+    {
+      "id": "c",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c of the three-phase side (conductor C of port P).",
+      "example": "c=bus.C"
+    },
+    {
+      "id": "a2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase a of the lateral (conductor A of port Q). It exists only if the phase is in phases.",
+      "example": "a2=lat.A"
+    },
+    {
+      "id": "b2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase b of the lateral (conductor B of port Q). It exists only if the phase is in phases.",
+      "example": "b2=lat.B"
+    },
+    {
+      "id": "c2",
+      "kind": "electrical",
+      "var": "electrical node (potential)",
+      "unit": "V",
+      "text": "Phase c of the lateral (conductor C of port Q). It exists only if the phase is in phases.",
+      "example": "c2=lat.C"
+    }
+  ],
+  "variations": {},
+  "common": {
+    "params": {
+      "phases": {
+        "text": "Phases of the lateral: A, B, C, AB, BC or AC. Each conductor keeps its name, so a phase-B lateral still has conductor B.",
+        "example": "A"
+      }
+    },
+    "notes": [
+      "Grouped ports only connect to ports with the same phases. That is why a lateral starts here: the bus has ABC and the line of the lateral has only its own phases.",
+      "After the tap, use the same parts as in the three-phase network with the phases parameter: line, 3- or 4-pole switch, banks, load, fault and transformer. A new part takes the phases when it is connected to the lateral.",
+      "In the power flow and the short circuit, use the ABC or 012 representation: positive sequence cannot describe a lateral and is refused. The tables show only the phases that exist.",
+      "In the time simulation each phase is a 0 V source between the two sides, as in the zero-impedance line.",
+      "To measure a phase of the lateral, use Split with its set (conductors, for example A) and connect the voltmeter to the conductor. Model and limits: docs/SEP-LATERALS.md."
+    ]
+  },
+  "examples": [],
+  "seeAlso": [
+    "busbar",
+    "line",
+    "cpl_ac3",
+    "demux"
+  ],
+  "todo": []
+}

@@ -22,6 +22,7 @@ model t
     V = vdc(p=x, n=gnd, V=g)
     R1 = resistor(p=x, n=y, R=r)
     X = box(p=y, n=gnd)
+    L1 = inductor(p=y, n=gnd, L=1e-3)
   end
   probes
     vx = probe(net=R1.p)
@@ -104,6 +105,13 @@ try {
   assert.deepEqual(mine.vars, ['v'], 'no current: it would need a sensor in series');
   assert.equal(withMine.length, changed.length + 1, JSON.stringify({mine, changed, withMine, text: await ev(`${T}.evlmDoc.text`)})); assert.deepEqual(withMine.filter(([n]) => n === 'vx'), changed.filter(([n]) => n === 'vx'), 'the probe of the reader changes no signal');
   await flag(mine.name); assert.equal(await ev(`${T}.model.probes.length`), 1);
+  // the current of an inductor is read inside the engine: it can be measured, and changes nothing
+  await ev(`(${T}.addReaderProbe('L1.p'),true)`);
+  const coil = await ev(`${T}.model.probes.at(-1)`), withCoil = await run();
+  assert.deepEqual(coil.vars, ['v', 'i']);
+  assert.ok(withCoil.find(([n]) => n === `${coil.name}_i`)[1] > 0, JSON.stringify(withCoil));
+  assert.deepEqual(withCoil.filter(([n]) => !n.startsWith(`${coil.name}_`)), changed); assert.equal(await author(), before);
+  await flag(coil.name); assert.equal(await ev(`${T}.model.probes.length`), 1);
   // a value typed wrong stops the copy instead of being lost in it
   const open = await ev(`${T}.projectTabs.count`);
   await type(cell('k'), 'abc'); await ev("(document.querySelector('#lock-copy').click(),true)");

@@ -88,7 +88,7 @@ import '../../assets/js/fastsim/pu-guard.js';   // the editor refuses a pu value
 import {puIssues, regionsOf as puRegionsOf} from '../../assets/js/editor/region-pu-fields.js?v=1.1.183';
 import {conversionToSI, rebaseConversion, formatConversion} from '../../assets/js/editor/region-conversions.js?v=1.1.183';
 import {renderBasesPanel} from '../../assets/js/editor/view/region-bases-panel.js?v=1.1.183';
-import {PROBE_VARS, PROBE_FLOW_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
+import {PROBE_VARS, passiveProbeVars, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, probePin, freeName} from './probe-layer.js?v=1.1.183';
 import {createLineImpedance} from './line-impedance.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
@@ -641,7 +641,7 @@ function netOfHit(hit) {
 function pinProbe(hit) {
   const c = doc.getComponent(hit.componentId), port = c && componentPorts(registry, c).find((q) => q.id === hit.portId);
   const dom = c && !registry.getType(c.type).netLabel ? probeDomainOfPort(port) : null;
-  return dom ? {ref: `${hit.componentId}.${hit.portId}`, vars: PROBE_VARS[dom].filter((v) => !lock || !PROBE_FLOW_VARS[dom].includes(v))} : null;   // protected: a current needs a series sensor, which changes the circuit that is solved
+  return dom ? {ref: `${hit.componentId}.${hit.portId}`, vars: lock ? passiveProbeVars(dom, c.type) : [...PROBE_VARS[dom]], noCurrent: !!lock && dom === 'e' && !passiveProbeVars(dom, c.type).includes('i')} : null;   // protected: only what is read without a series sensor, which changes the circuit that is solved
 }
 /** Probe item of the palette: click a wire or a pin to put a probe there (the same probe as the wire menu "Probe this net"); stays armed until Esc. */
 function armProbeTool() {
@@ -661,7 +661,7 @@ function toggleProbeAt(netId, pin = null) {
   const list = probeList(), ex = pin ? list.find((p) => p.net === ref) : list.find((p) => !p.vars && netOfRef(probePin(p), doc)?.id === netId);
   if (ex) { removeProbe(ex.name); return; }
   const p = {net: ref, name: freeName(net, list), ...(pin?.vars ? {vars: pin.vars} : {})};
-  model.probes = [...list, p]; probeLayer.redraw(); say(tr(p.vars ? 'probe.addedVars' : 'probe.added', {name: p.name, net: ref, vars: p.vars?.join(', ')}));
+  model.probes = [...list, p]; probeLayer.redraw(); say(tr(p.vars ? 'probe.addedVars' : 'probe.added', {name: p.name, net: ref, vars: p.vars?.join(', ')}) + (pin?.noCurrent ? ` ${tr('lock.noCurrent')}` : ''));
   tourEvent('probe:added');
 }
 

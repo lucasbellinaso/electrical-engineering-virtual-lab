@@ -105,6 +105,8 @@ try {
   console.log(`PASS  download finished: ${count} resources cached`);
   offline = true;   // from here on the network does not answer
   const problems = [];
+  const POWER_FLOW = new Set(['distribution-feeder']);   // examples that open as an operating point: the result is the bus table of the region, not waveforms
+  const buses = "document.querySelectorAll('#sep-flow-buses tbody tr').length";
   for (const lang of ['en', 'pt-BR', 'es']) {
     await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `try{localStorage.setItem('eevl-language','${lang}')}catch{}`});
     for (const ex of EXAMPLES) {
@@ -115,6 +117,12 @@ try {
       await ev(`${T}.openExample(${JSON.stringify(ex.id)});true`);
       await wait(() => ev(`${T}.doc.state.components.length>0`), `${ex.id} open offline`);
       await ev(`${T}.runSimulation();true`);
+      if (POWER_FLOW.has(ex.id)) {
+        await wait(() => ev(`!document.querySelector('#run-sim').disabled && ${buses}>0`), `${ex.id} power flow offline`, 60000);
+        if (runtimeErrors.length) problems.push(`${ex.id} [${lang}]: ${runtimeErrors[0].slice(0, 200)}`);
+        console.log(`ok    offline ${ex.id} [${lang}]: power flow, ${await ev(buses)} buses`);
+        continue;
+      }
       await wait(() => ev(`!document.querySelector('#run-sim').disabled && !!window.__fastSimLastResult`), `${ex.id} run offline`, 60000);
       const info = await ev(`({points:(window.__fastSimLastResult.t||[]).length,figs:${T}.figures.snapshot().figures.length})`);
       if (!info.points || !info.figs) problems.push(`${ex.id} [${lang}]: no result offline`);
