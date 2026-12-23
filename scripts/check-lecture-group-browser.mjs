@@ -179,8 +179,12 @@ try {
   await tap(await spot(800, 60));
   await tap(at(B), 0, 2);
   assert.equal(await ev("document.activeElement.className"), 'rich-edit');
+  // While the text is open, Ctrl+A is of the text. A rectangle from an empty place closes it and keeps what was written.
+  await press('a', CTRL);
+  assert.equal(await ev("document.activeElement.className"), 'rich-edit');
   await page.cdp('Input.insertText', { text: 'dentro' });
-  await press('Escape');
+  await drag(await spot(700, 400), -250, -120);
+  assert.deepEqual([await selected(), await ev("document.querySelector('.rich-edit').offsetWidth")], [C, 0]);
   assert.equal(await ev(`document.querySelector('${at(B)}').innerText.trim()`), 'dentro');
   // One more object: one group, not one inside the other.
   await tap(await spot(800, 60));
