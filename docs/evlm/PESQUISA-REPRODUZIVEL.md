@@ -1,6 +1,6 @@
 # Pesquisa reproduzível: publicar, abrir por link, proteger e reproduzir
 
-Estado em 23/12/2026: **em andamento.** No FastSim já se abre, compartilha e protege um modelo; faltam a versão registrada, os metadados do trabalho, a análise do leitor,
+Estado em 23/12/2026: **em andamento.** No FastSim já se abre, compartilha e protege um modelo; faltam os metadados do trabalho, a análise do leitor,
 os experimentos e o EEVL Scripts. Pedido pelo autor em 22/12/2026, em três partes: publicação de modelos EVLM por link, proteção do modelo publicado e a mesma infraestrutura no EEVL Scripts.
 
 **Já implementado** (o uso está na ajuda, e não aqui):
@@ -11,6 +11,7 @@ os experimentos e o EEVL Scripts. Pedido pelo autor em 22/12/2026, em três part
 | R3 | janela **Compartilhar modelo**, com link fixo e textos para README e artigo | #679 |
 | P1, P2 | [Modo protegido](../FAST-SIM.md#modo-protegido), cópia, parâmetros liberados com `open=true`, Restaurar; exemplos protegidos | #690, #699 |
 | P4, em parte | corrente de indutor lida dentro do motor, sem sensor | #734 |
+| V1 | **Registrar versão testada**: versão do EEVL, data e todos os ajustes da simulação no modelo: [Abrir por link](../FAST-SIM.md#abrir-por-link) | #742 |
 
 O que falta está na [seção 13](#13-plano-de-implementação).
 
@@ -30,10 +31,10 @@ Continua as etapas 14, 15 e 17 do [plano da EVLM](PLANO.md) (bibliotecas locais 
 3. **Medir pode mudar o resultado.** Sondas de tensão não alteram nada, mas a de corrente entra em série e mudou sinais de dois exemplos do repositório, em até 8,3%
    (seção 2.3). A corrente de indutor já é lida de dentro do motor; as outras são recusadas no modelo protegido.
 4. **Um erro no script final descarta a simulação inteira.** A análise do leitor precisa rodar à parte, depois, com variáveis e figuras próprias.
-5. **O link de artigo fixa duas coisas:** o *commit* do arquivo e a versão do EEVL. A segunda só vale se a versão continuar publicada, e hoje só a versão
+5. **O link de artigo fixa o *commit* do arquivo; o modelo diz a versão do EEVL** e a data em que foi testado (**[Existe]**). Rodar naquela versão só vale se a versão continuar publicada, e hoje só a versão
    atual está no ar.
 6. **EEVL Scripts usa a mesma base:** link, proteção, metadados e citação. Muda só o que é próprio dele: Workspace, funções e arquivos.
-7. **Ordem do que falta:** fixar a versão e os ajustes, citar, isolar a análise do leitor e levar a base ao Scripts. Depois dependências, experimentos e comparação.
+7. **Ordem do que falta:** citar, isolar a análise do leitor e levar a base ao Scripts. Depois dependências, experimentos e comparação.
 
 ![Fluxo do link](../images/pesquisa-reproduzivel/fluxo.svg)
 
@@ -194,17 +195,17 @@ model boost_research
 
 `references` já significa «o que citar por quem usa o modelo» e continua assim.
 
-### 6.2 Metadados do trabalho (proposta)
+### 6.2 Metadados do trabalho (proposta, menos `tested`)
 
 ```
   authors = [person('Nome Sobrenome', orcid='0000-0000-0000-0000', institution='Universidade'), 'Outra Pessoa']
   version = '1.0.0'
   license = 'CC-BY-4.0'
   publication = paper(title='…', year=2027, venue='…', doi='…', url='…', repository='https://github.com/autor/repo')
-  tested = eevl(version='1.1.0', commit='…')
+  tested = eevl(version='1.0.0', date='2026-12-23')   % [Existe]
 ```
 
-`authors`, `version` e `license` têm o mesmo nome e sentido do `.evlib`, que passaria a aceitar `person(...)`. **São só duas linhas novas**: `publication` e `tested`. Tudo é opcional.
+`authors`, `version` e `license` têm o mesmo nome e sentido do `.evlib`, que passaria a aceitar `person(...)`. `tested` **[Existe]** (#742); a linha nova que falta é `publication`. Tudo é opcional.
 Campos vazios não aparecem, e o EEVL não completa nem confere a autoria.
 
 | Pedido | Campo |
@@ -213,7 +214,7 @@ Campos vazios não aparecem, e o EEVL não completa nem confere a autoria.
 | Título, ano, periódico, DOI e URL do trabalho; repositório | `publication` |
 | Autores, instituições, ORCID | `authors` |
 | Licença e versão do modelo | `license`, `version` |
-| Versão do simulador | `tested` |
+| Versão do simulador e data do teste | `tested` (existe) |
 | Bibliografia | `references` (existe) |
 
 O leitor atual **recusa** linhas desconhecidas no modelo (E102). Um EEVL sem rede e antigo não abriria um arquivo com esses campos, então o leitor
@@ -271,7 +272,7 @@ Comentários, para que MATLAB e GNU Octave leiam o arquivo sem mudança:
 % @author Nome Sobrenome; orcid=0000-0000-0000-0000; institution=Universidade
 % @license MIT
 % @publication title=…; year=2027; doi=…
-% @tested eevl=1.1.0
+% @tested eevl=1.0.0; date=2026-12-23
 % @file data/experimental.csv sha256=…
 rng(1);
 ```
@@ -290,7 +291,7 @@ Só o bloco de comentários do começo do arquivo é lido. O texto nunca é exec
 Para a versão fixa, o endereço precisa ter o *commit*. No GitHub, a tecla `y` na página do arquivo troca o ramo pelo *commit*; a janela explica isso. Consultar a API do GitHub
 faria sozinho, mas abre mais um endereço na CSP e tem limite de consultas (**D4**).
 
-**Leitor** (abrir, medir e copiar: **[Existe]**; autor, versão e análise própria: R4, V1 e P3)
+**Leitor** (abrir, medir e copiar: **[Existe]**; a barra mostra a versão testada; autor e análise própria: R4 e P3)
 
 1. Clica. Vê autor, origem, versão e resumo conferido.
 2. O modelo abre numa aba própria, protegido, sem executar nada.
@@ -315,7 +316,7 @@ Um cadeado pequeno na barra mostra o estado. O projeto próprio pode ser **trava
 
 ### Matriz de permissões
 
-Vale hoje no FastSim, menos as linhas de análise própria e de exportação com identificação, que dependem da P3 e da V1.
+Vale hoje no FastSim, menos as linhas de análise própria e de exportação com identificação, que dependem da P3 e da R4.
 
 | Ação | Protegido | Experimentação | Livre |
 |---|:-:|:-:|:-:|
@@ -402,10 +403,10 @@ A mesma proteção, com o Workspace no lugar do diagrama.
 | Informação | Hoje | Proposta |
 |---|---|---|
 | Versão da linguagem | `evlm 1` | igual |
-| Versão e revisão do EEVL | comentário livre | `tested`, preenchido ao compartilhar |
+| Versão do EEVL | `tested`, com versão e data, gravado por **Registrar versão testada**; Compartilhar avisa quando falta | igual |
 | Revisão do arquivo | nenhuma | *commit* e `sha256` no link |
 | Dependências | nenhuma na página | mesmo *commit*, ou `sha256` de cada uma |
-| Parâmetros, condições iniciais, passo, duração, integração, eventos | no arquivo, **sem os iguais ao padrão** | «Fixar ajustes» grava todos (V1) |
+| Parâmetros, condições iniciais, passo, duração, integração, eventos | parâmetros no arquivo, **sem os iguais ao padrão**; ajustes da simulação todos, depois do registro | os padrões dos componentes são cobertos por teste (abaixo) |
 | Amostragem dos blocos | no arquivo | idem |
 | Convergência e decimação | `maxSwitchIter`, `decimation` | idem |
 | Sementes | `random(seed=)`; `rng` nos scripts | avisar, ao compartilhar, se houver sorteio sem semente |
@@ -413,6 +414,9 @@ A mesma proteção, com o Workspace no lugar do diagrama.
 | Figuras | script final | experimentos (6.4) |
 | Unidades e sinais | `unit=` e convenção de cada componente | descrição obrigatória da coluna em dado experimental |
 | Tolerâncias | `checks` | `match` para curvas |
+
+**Ajustes e padrões não são a mesma garantia.** Os ajustes da simulação (passo, método, duração, decimação) ficam **gravados no arquivo** pelo registro. Os valores padrão dos componentes não ficam:
+o arquivo os omite, e `tests/fastsim-defaults.test.mjs` reprova uma mudança do EEVL que altere ou retire um deles. O teste protege a versão publicada seguinte; não registra nada no modelo.
 
 **Sobre igualdade.** Na mesma máquina e versão, repetir deu o mesmo resultado. Entre navegadores, não se promete: [WASM-KERNELS.md](../WASM-KERNELS.md) já registra que `Math.pow` depende da
 plataforma e que `Math.exp` e `Math.log` podem diferir. Conversores chaveados ampliam diferenças mínimas ao mudar o instante de uma comutação, como mostra a seção 2.3. Para eles, a comparação por
@@ -429,7 +433,8 @@ Todo resultado mostrado diz o que é: **calculado agora**, **referência guardad
 | Uso | aula e desenvolvimento | artigo, dissertação e tese |
 
 **Hoje há quatro números** para a versão: `1.0.0` no `package.json` e na única *tag* (`v1.0.0`), `1.1.183` nos endereços dos módulos, `2.0.0` na entrada de um aplicativo do catálogo e um resumo no
-service worker. O link científico precisa de **um**: a *tag* da versão publicada (**D5**).
+service worker. O link científico usa **um**: a versão publicada no GitHub, com DOI no Zenodo (**D5**), em `assets/js/eevl-version.js`. A página muda entre
+duas publicações sem mudar esse número, e por isso o registro leva também a data. Versão e data não identificam o *commit* exato da página.
 
 ### Manter versões antigas
 
@@ -494,7 +499,7 @@ que ela rode no futuro: navegadores mudam.
 | **R1** | Este documento | | feito |
 | **R2** | Leitor de links compartilhado; **Abrir de link** e `?model=`; aba própria com a origem; teste real das três origens | | **feito** (#670); falta o teste com a rede real |
 | **R3** | **Compartilhar modelo**: validar, versão atual ou fixa, `sha256`, copiar, texto para artigo e README | R2 | **feito** (#679) |
-| **V1** | Versão única do EEVL; «Fixar ajustes»; `tested`; aviso de sorteio sem semente | | falta |
+| **V1** | Versão única do EEVL; ajustes da simulação e `tested` gravados; padrões cobertos por teste | | **feito** (#742); falta o aviso de sorteio sem semente |
 | **R4** | `authors`, `version`, `license`, `publication`; botão Citar em três partes | V1 | falta |
 | **P1** | Política nos comandos e na escrita do modelo; cadeado; cópia editável; vale para exemplos e links | R2 | **feito** (#690) |
 | **P2** | Parâmetros liberados, restauração e estados | P1 | **feito** (#690, #699); faltam os estados exibidos da seção 7 |
@@ -504,14 +509,14 @@ que ela rode no futuro: navegadores mudam.
 | **S2** | EEVL Scripts: proteção, Workspace em duas partes, ações | P1, P3 | falta |
 | **S3** | EEVL Scripts: funções em outros arquivos e subpastas | | falta |
 | **R5** | Dependências relativas iguais por link e por pasta; pacote único | R2 | falta |
-| **R7** | Experimentos, figuras e painel | V1, R4 | falta |
+| **R7** | Experimentos, figuras e painel | V1, R4 | **em revisão, em parte**: cenários de simulação (#743, #745, #747) cobrem conjuntos de parâmetros, comparação e arquivos de resultado. Falta ligar cenário a figura e indicador do artigo |
 | **R8** | `match`, dados de referência e comparação | R7 | falta |
 | **R6** | Repositório de versões e diagnóstico de versão ausente | V1 | falta |
 | **E1** | Integridade e regressão dos exemplos oficiais | | falta |
 
-**Próxima: V1**, depois R4. P3 e S3 não dependem delas e podem andar em paralelo.
+**Próxima: R4.** P3 e S3 não dependem dela e podem andar em paralelo.
 
-**Mudanças na ordem pedida.** O versionamento foi dividido. **V1 vem antes** porque um link publicado com valores omitidos não tem conserto depois. A publicação de versões antigas (**R6**)
+**Mudanças na ordem pedida.** O versionamento foi dividido. **V1 veio antes** porque um link publicado com valores omitidos não tem conserto depois. A publicação de versões antigas (**R6**)
 vai para o fim, pois só faz diferença quando existir a segunda versão científica. **P1 vem cedo**: sem ela, o modelo aberto por link é uma cópia livre, útil, mas fácil de estragar.
 O primeiro pedaço da P3, não perder os sinais quando o script falha, serve a todos e pode sair antes.
 
@@ -579,10 +584,10 @@ O [MRAC Design](../MRAC-DESIGN.md) já existe no EEVL e deve ser a base do contr
 | | Decisão | Recomendação |
 |---|---|---|
 | **D1** | `?model=` ou `?url=` | **Feito:** `?model=` |
-| **D2** | Campos `publication`, `tested`, `person(...)` | como em 6.2 |
+| **D2** | Campos `publication`, `person(...)`, `authors`, `version` e `license` | como em 6.2. `tested` já existe (#742) |
 | **D3** | Permissão por `open=true` no parâmetro | **Decidido (22/12/2026): sim.** O leitor muda só o que o autor liberar |
 | **D4** | Buscar o *commit* pela API do GitHub | **Feito sem a API:** a janela explica a tecla `y` |
-| **D5** | Qual número identifica a versão do EEVL | a *tag* do Release |
+| **D5** | Qual número identifica a versão do EEVL | **Decidido (23/12/2026): o do Release arquivado no Zenodo**, mais a data do teste |
 | **D6** | Onde publicar versões antigas | repositório separado, só marcos |
 | **D7** | O leitor pode mudar o tempo de simulação no modo Experimentação? | **Decidido: só se o autor liberar**, com `open=true` em `transient(...)` |
 | **D8** | Exemplos oficiais passam a abrir protegidos | **Decidido: sim**, com «Criar cópia» a um toque |
@@ -591,4 +596,4 @@ O [MRAC Design](../MRAC-DESIGN.md) já existe no EEVL e deve ser a base do contr
 | **D11** | Zenodo como origem | testar antes; não prometer |
 | **D12** | Prefixo dos metadados em `.m` | `% @` |
 
-**Em aberto:** D2, D5, D6, D10, D11 e D12. A V1 precisa da D2 (`tested`) e da D5.
+**Em aberto:** D2, D6, D10, D11 e D12. A R4 precisa da D2.
