@@ -122,6 +122,13 @@ try {
   await keys.undo();
   assert.equal((await objects()).length, 3);
   await click('#add-slide');
+  // With the focus on a thumbnail or on the toolbar the keys change nothing.
+  for (const outside of ['#slide-list button', '#add-slide']) {
+    await ev(`document.querySelector('${outside}').focus()`);
+    await keys.paste();
+    await ev(`(() => { const data = new DataTransfer(); data.setData('text/plain', 'fora'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+    assert.equal((await objects()).length, 0);
+  }
   await ev('document.activeElement.blur()');
   await keys.paste();
   assert.equal((await objects()).length, 1);
