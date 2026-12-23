@@ -172,6 +172,10 @@
       "opening": {
         "text": "«Abertura» (NA e NF): immediate = o contato abre no instante do comando; zero = cada polo continua conduzindo até o primeiro zero da sua própria corrente, como um disjuntor. Exige 0 < Ron < Roff.",
         "example": "zero"
+      },
+      "flowState": {
+        "text": "«Estado no fluxo de potência» (NA e NF): auto = o estado que um comando constante impõe; closed ou open = o escolhido, sem ler o comando. Um comando que varia no tempo exige a escolha. Vale no fluxo de potência e no curto-circuito da Região SEP; a simulação temporal não o usa.",
+        "example": "closed"
       }
     },
     "equations": [

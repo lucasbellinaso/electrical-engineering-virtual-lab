@@ -53,9 +53,10 @@ try {
   await click(120 + 10, 200 + 10);
   assert.equal(await ev(`${T}.view.getActiveRegion()`), 'SEP1');
   assert.match(await ev(`document.getElementById('sep-context').textContent`), /região SEP1/);
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="switch"]').getAttribute('aria-disabled')==='true'`), true, 'switch (família sem variante válida em fluxo de potência) fica indisponível');
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="diode"]').getAttribute('aria-disabled')==='true'`), true, 'diode (família sem variante válida em fluxo de potência) fica indisponível');
   assert.equal(await ev(`document.querySelector('.fs-cat[data-cat="sep"] .ce-pal[data-type="sep_region"]').getAttribute('aria-disabled')==='true'`), true, 'no nesting');
   for (const t of ['mosfet', 'diode', 'igbt', 'thyristor']) assert.equal(await ev(`document.querySelector('.ce-pal[data-type="${t}"]').getAttribute('aria-disabled')==='true'`), true, `${t}: dispositivo de chaveamento só na região EMT`);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="switch"]').getAttribute('aria-disabled')==='true'`), false, 'chave habilitada na região de fluxo');
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="transformer3ph"]').getAttribute('aria-disabled')==='true'`), false, 'transformador habilitado na região de fluxo');
   for (const t of ['transformer', 'opamp', 'vcontrolled', 'vdc', 'pwm']) assert.equal(await ev(`document.querySelector('.ce-pal[data-type="${t}"]').getAttribute('aria-disabled')==='true'`), true, `${t}: não é de SEP, cinza na região de fluxo`);
   for (const t of ['resistor', 'vsine', 'voltmeter', 'induction_motor']) assert.equal(await ev(`document.querySelector('.ce-pal[data-type="${t}"]').getAttribute('aria-disabled')==='true'`), false, `${t}: de SEP, habilitado`);
@@ -71,7 +72,7 @@ try {
   assert.equal(await ev(`${T}.doc.getComponent('SEP1').params.drawing`), 'uni', 'Desenho padrão da região: unifilar');
   assert.equal(await ev(`document.querySelectorAll('.ce-pal[data-type="vsine"]').length`), 1, 'sem duplicatas: a fonte aparece só na categoria original');
   assert.deepEqual(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])')].map((b)=>b.dataset.type)`), ['busbar', 'equivalent_grid', 'line', 'fault'], 'a categoria SEP lista só a região e os itens exclusivos (os demais são futuros, sem tipo)');
-  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="switch"]').title`)).length > 5, 'reason as title');
+  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="diode"]').title`)).length > 5, 'reason as title');
   // o botão da família cpl_dc segue habilitado: há variantes CA válidas em fluxo de potência; a miniatura e a ferramenta usam a primeira delas
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false, 'família com variante compatível');
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').dataset.armType`), 'cpl_ac1');
@@ -91,15 +92,15 @@ try {
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="source"]').length`), 1);
   assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-unifilar]')`), true, 'miniatura da biblioteca com o símbolo do contexto');
   // L2c: o item indisponível continua no lugar e focável (aria-disabled, não `disabled`), explica o motivo ao ser ativado e não arma a inserção
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="switch"]').disabled`), false, 'botão focável');
-  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="switch"]').getAttribute('aria-description')`)).length > 5, 'motivo para tecnologias assistivas');
-  const posBefore = await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="switch"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`);
-  await ev(`document.querySelector('.ce-pal[data-type="switch"]').click();true`);
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="diode"]').disabled`), false, 'botão focável');
+  assert.ok((await ev(`document.querySelector('.ce-pal[data-type="diode"]').getAttribute('aria-description')`)).length > 5, 'motivo para tecnologias assistivas');
+  const posBefore = await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="diode"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`);
+  await ev(`document.querySelector('.ce-pal[data-type="diode"]').click();true`);
   assert.equal(await ev(`${T}.view.getTool?.() ?? 'select'`), 'select', 'a inserção não foi armada');
   assert.match(await ev(`document.getElementById('run-status').textContent`), /análise/);
   // a mudança de representação da região ativa também atualiza a paleta (a chave de atualização inclui a representação)
   await ev(`${T}.stack.setParam('SEP1','representation','abc');true`); await sleep(100);
-  assert.deepEqual(await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="switch"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), posBefore, 'posição do botão não muda com o contexto');
+  assert.deepEqual(await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type="diode"]').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), posBefore, 'posição do botão não muda com o contexto');
   await ev(`${T}.stack.setParam('SEP1','representation','positive');true`); await sleep(100);
   await shot('sep-6-contexto-regiao');
 

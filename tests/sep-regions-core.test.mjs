@@ -103,7 +103,7 @@ test('library: region-only items stay visible and disabled outside with reason; 
   assert.equal(flat(inside).find((i) => i.id === 'sep_region').reason, 'no-nesting');
   for (const id of ['voltage_regulator', 'recloser', 'relay']) assert.deepEqual([flat(outside).find((i) => i.id === id).enabled, flat(outside).find((i) => i.id === id).reason], [false, 'not-implemented'], id);
   // os itens compartilhados saíram da biblioteca visual, mas a compatibilidade deles continua a mesma
-  assert.equal(R.compatibility('switch', mk('A', 0, 0)).reason, 'analysis-incompatible');   // switch is not valid for power flow
+  assert.equal(R.compatibility('switch_spdt', mk('A', 0, 0)).reason, 'analysis-incompatible');   // the changeover contact has no power flow model
   assert.equal(R.compatibility('switch', null).ok, true);
   assert.deepEqual(outside.map((g) => g.group), ['region', 'buses', 'lines', 'transformers', 'switching', 'measurement'], 'só grupos com itens exclusivos');
 });
@@ -187,7 +187,7 @@ test('regression: null, zero, negative and non-finite fNom and Sbase are diagnos
 });
 test('transfer check explains the incompatibility and contextual symbol keeps identity', () => {
   const flow = mk('A', 0, 0);
-  const t = R.checkTransfer([{id: 'S1', type: 'switch'}, {id: 'R1', type: 'resistor'}], flow);
+  const t = R.checkTransfer([{id: 'S1', type: 'switch_spdt'}, {id: 'R1', type: 'resistor'}], flow);
   assert.equal(t.ok, false); assert.deepEqual(t.issues.map((i) => [i.component, i.code]), [['S1', 'analysis-incompatible']]);
   assert.equal(R.checkTransfer([{id: 'S1', type: 'switch'}], null).ok, true);
   assert.deepEqual(R.contextualSymbol('transformer3ph', flow), {context: 'unifilar', key: 'transformer'});

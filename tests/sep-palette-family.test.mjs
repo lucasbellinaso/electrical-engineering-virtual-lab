@@ -12,7 +12,8 @@ test('carga de potência constante: em fluxo de potência a família serve com a
   }
   assert.deepEqual(compatibleVariants('cpl_dc', region('transient')), ['cpl_dc', 'cpl_ac1', 'cpl_ac3']);
 });
-test('família sem variante válida (chave em fluxo de potência) fica indisponível com o motivo', () => {
-  assert.deepEqual(compatibleVariants('switch', region('power-flow')), []);
-  assert.equal(compatibility('switch', region('power-flow')).reason, 'analysis-incompatible');
+test('família sem variante válida (diodo em fluxo de potência) fica indisponível com o motivo', () => {
+  assert.deepEqual(compatibleVariants('diode', region('power-flow')), []);
+  assert.deepEqual(compatibleVariants('switch', region('power-flow')), ['switch', 'switch_nc']);
+  assert.equal(compatibility('switch_spdt', region('power-flow')).reason, 'analysis-incompatible');
 });

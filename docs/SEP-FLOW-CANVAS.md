@@ -36,6 +36,7 @@ O cálculo roda no Worker do FastSim (mensagem `flow`), uma vez para cada regiã
 | Bancos R, L e C | derivação (Y ou Δ) ou série, com `rser` e `rpar` |
 | Transformador trifásico | modelo T com 2 ou 3 enrolamentos, ligação, relógio, tap, magnetização e perdas no ferro |
 | Carga de potência constante e ZIP | P, Q e as frações ZIP, com `V0`; por fase, soma as três e avisa se forem desiguais |
+| Chave NA e NF, de 3 ou 4 polos | fechada: `Ron` por polo; aberta: não liga nada (a fuga de `Roff` é desprezada) e o trecho sem fonte depois dela fica sem tensão, com aviso. O estado vem do comando, se for uma constante, ou de "Estado no fluxo de potência"; um comando que varia exige a escolha (`flow-switch-command`). Atrasos e abertura no zero não atuam. Polos em estados diferentes (comando vetorial constante) só em ABC e 012. Com só o neutro fechado, o contato une os neutros das duas redes; se um lado não tem tensão, o contato só vale ligado direto à terra, e outro caminho desse lado até a terra é recusado (`flow-switch-neutral`); em sequência positiva são três fases abertas. A chave de um polo vale no neutro ou no aterramento, em ABC e 012. A de dois polos e a comutadora não têm modelo |
 | Falta | ignorada, com aviso: o ponto de operação é o do circuito são. Para aplicá-la, use a análise [curto-circuito](SEP-SHORT-CIRCUIT.md) |
 
 `Imax`, `Vmin` e `Slim` da carga atuam na simulação temporal. O fluxo resolve a carga sem eles e avisa quando a solução os ultrapassa.
@@ -73,6 +74,8 @@ linha π em três trechos); PV com limites, duas fontes, transformadores em para
 `tests/sep-flow-canvas-abc.test.mjs`: caso equilibrado igual ao de sequência positiva; oito circuitos desequilibrados comparados fase a fase com o EMT (0,2 % e 0,15°), com Δ–Y, neutro por resistor,
 núcleo acoplado, terciário em Δ e linha não transposta; cargas por fase em Y e Δ (0,05 %) e com ZIP (0,6 %). No EMT as três fases da carga usam o mesmo θ, e o teste desconta esse desvio de ângulo, exceto no ZIP.
 `node scripts/check-region-flow-browser.mjs --shots=<pasta>` confere a execução, os rótulos, o painel e a validade no navegador.
+
+`tests/sep-flow-switch.test.mjs`: chave fechada, monopolar aberta e no neutro contra o EMT; aberta contra a rede sem ela; varredura, curto-circuito e cada diagnóstico.
 
 ## Limites atuais
 

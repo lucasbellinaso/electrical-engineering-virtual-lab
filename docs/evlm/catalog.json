@@ -12441,6 +12441,20 @@
       "es": "Apertura"
      }
     },
+    "flowState": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "closed",
+      "open"
+     ],
+     "label": {
+      "pt-BR": "Estado no fluxo de potência",
+      "en": "State in the power flow",
+      "es": "Estado en el flujo de potencia"
+     }
+    },
     "view": {
      "kind": "choice",
      "default": "conv",
@@ -12581,6 +12595,20 @@
       "pt-BR": "Abertura",
       "en": "Opening",
       "es": "Apertura"
+     }
+    },
+    "flowState": {
+     "kind": "choice",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "closed",
+      "open"
+     ],
+     "label": {
+      "pt-BR": "Estado no fluxo de potência",
+      "en": "State in the power flow",
+      "es": "Estado en el flujo de potencia"
      }
     },
     "view": {

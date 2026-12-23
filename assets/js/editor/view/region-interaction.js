@@ -15,6 +15,8 @@ export const viewForRegion = (region) => (region ? (region.drawing ?? 'uni') : '
 export const isRegion = (c) => c?.type === SEP_REGION_TYPE;
 /** O banco trifásico que a paleta insere no lugar do elemento monofásico numa região unifilar. */
 export const BANK_OF = Object.freeze({resistor: 'resistor3ph', inductor: 'inductor3ph', capacitor: 'capacitor3ph'});
+/** Parâmetros de um tipo inserido no perfil unifilar: a chave só tem as portas agrupadas com três polos ou mais. */
+export const uniParams = (type) => (type === 'switch' || type === 'switch_nc' ? {view: 'uni', poles: '3'} : {view: 'uni'});
 
 export function createRegionTools(doc, stack) {
   const regions = () => regionsOfState(doc.state).regions;
@@ -67,7 +69,7 @@ export function createRegionTools(doc, stack) {
     const region = targetRegion(point);
     if (!region) return {};
     const view = viewForRegion(region);
-    return exclusive(type) || view === 'uni' ? {view} : {};
+    return view === 'uni' ? uniParams(type) : exclusive(type) ? {view} : {};
   }
   /** Item exclusivo (barra, linha, falta, rede equivalente) que não ficou em região alguma: lança `EditorError` e a inserção é desfeita. */
   function assertInserted(type, assigned) {

@@ -29,6 +29,7 @@ export function flowTerminals(type, params = {}) {
     case 'equivalent_grid': case 'vsine3': case 'vsine3p': case 'cpl_ac3': case 'fault': return [ABC];
     case 'line': return [ABC, ABC2];
     case 'resistor3ph': case 'inductor3ph': case 'capacitor3ph': return String(params.role) === 'series' ? [ABC, ABC2] : [ABC];
+    case 'switch': case 'switch_nc': return Number(params.poles) >= 3 ? [['p', 'p2', 'p3'], ['n', 'n2', 'n3']] : null;
     case 'transformer3ph': return WINDINGS.slice(0, String(params.windings ?? '2') === '3' ? 3 : 2);
     default: return null;
   }
@@ -45,8 +46,10 @@ function meterTies(x) {
 }
 /** Elementos monofásicos aceitos em ABC e 012, entre fases, neutros e a referência. */
 export const SINGLE_PHASE = new Set(['resistor', 'inductor', 'capacitor']);
+/** Chave de um polo: em ABC e 012, um elemento monofásico (o contato de um neutro ou de um aterramento). */
+const isSwitch = (x) => x.type === 'switch' || x.type === 'switch_nc', singlePole = (x) => isSwitch(x) && !(Number(x.params.poles) > 1);
 /** Pinos de neutro e de retorno e o lado (terminal trifásico) a que pertencem; o `n` do transformador é do lado 2. */
-const NEUTRAL_PINS = Object.freeze([['N', 0], ['tn', 2], ['n', 1], ['n', 0], ['g', 0], ['an', 0]]);
+const NEUTRAL_PINS = Object.freeze([['N', 0], ['tn', 2], ['n', 1], ['n', 0], ['g', 0], ['an', 0], ['p4', 0], ['n4', 1]]);
 const METERS = new Set(['voltmeter', 'ammeter', 'power_meter', 'power_split', 'harmonic_meter', 'probe', 'pll']);
 const topId = (id) => String(id).split('/')[0];
 const on = (v) => v === true || v === 1 || v === 'true' || v === '1';
@@ -87,6 +90,22 @@ export function regionFlowNetwork(comps, region) {
   }
   const refRoots = new Set([...reference].map(find)), net = (x, pin) => (x.ports[pin] === undefined ? undefined : find(x.ports[pin]));
 
+  /**
+   * Estado de cada contato de uma chave (true = fechado), na ordem dos polos: o escolhido em "Estado no fluxo" ou, em automático, o que o comando constante impõe. Um comando que varia no tempo não define um
+   * ponto de operação: é erro, e o estado tem de ser escolhido.
+   */
+  const contacts = (x) => {
+    const n = Math.max(1, Number(x.params.poles) || 1), chosen = String(x.params.flowState ?? 'auto');
+    if (chosen !== 'auto') return Array(n).fill(chosen === 'closed');
+    const from = x.ports.g === undefined ? null : comps.find((q) => q.type === 'constant' && q.ports.y !== undefined && find(q.ports.y) === find(x.ports.g)), vector = n > 1 && String(x.params.poleControl) === 'vector';
+    const value = from ? from.params.value ?? 1 : null, list = value === null ? [] : typeof value === 'object' && !ArrayBuffer.isView(value) && !Array.isArray(value) ? Array.from(value.re ?? value.data ?? []) : typeof value === 'object' ? Array.from(value).flat() : [value];
+    const command = (vector ? list : list.length === 1 ? Array(n).fill(list[0]) : []).map(Number);
+    if (command.length !== n || !command.every(Number.isFinite)) return null;
+    return command.map((g) => (g > 0.5) !== (x.type === 'switch_nc'));
+  };
+  const state = new Map(mine.filter((x) => isSwitch(x) && Number(x.params.poles) !== 2).map((x) => [x.id, contacts(x)]));
+  for (const x of mine) if (state.get(x.id) === null && !singlePole(x)) say('flow-switch-command', 'error', { component: x.id });
+
   /* barras: um trio ordenado de redes por terminal */
   const busOfNet = new Map(), buses = new Map(), sides = new Map();
   for (const x of mine) {
@@ -110,8 +129,8 @@ export function regionFlowNetwork(comps, region) {
   const circuit = new Map([...busOfNet].map(([n, v]) => [n, v.bus.id])), single = [];
   if (byPhase) {
     const own = (n, bus) => { if (n !== undefined && !refRoots.has(n) && !circuit.has(n)) { circuit.set(n, bus); return true; } return false; };
-    for (const x of mine) for (const [pin, side] of NEUTRAL_PINS) { const bus = sides.get(x.id)?.[side]; if (bus) own(net(x, pin), bus); }
-    const rest = mine.filter((x) => SINGLE_PHASE.has(x.type));
+    for (const x of mine) for (const [pin, side] of NEUTRAL_PINS) { const bus = pin === 'g' && isSwitch(x) ? null : sides.get(x.id)?.[side]; if (bus) own(net(x, pin), bus); }
+    const rest = mine.filter((x) => SINGLE_PHASE.has(x.type) || (singlePole(x) && state.get(x.id)?.[0]));
     for (let more = true; more;) {   // cadeias de elementos em série até o neutro ou a terra
       more = false;
       for (const x of rest) { const [p, n] = [net(x, 'p'), net(x, 'n')], bus = circuit.get(p) ?? circuit.get(n); if (bus && !single.includes(x)) { single.push(x); own(p, bus); own(n, bus); more = true; } }
@@ -123,7 +142,8 @@ export function regionFlowNetwork(comps, region) {
     const touches = Object.values(x.ports).some((n) => circuit.has(find(n)));
     if (!touches) continue;
     if (!members.has(topId(x.id))) say('flow-boundary', 'error', { component: topId(x.id) });
-    else if (!sides.has(x.id) && !idealLine(x) && !(byPhase && SINGLE_PHASE.has(x.type))) say('flow-unsupported', 'error', { component: x.id, type: x.type });
+    else if (byPhase && singlePole(x) && !state.get(x.id)) say('flow-switch-command', 'error', { component: x.id });
+    else if (!sides.has(x.id) && !idealLine(x) && !(byPhase && (SINGLE_PHASE.has(x.type) || singlePole(x)))) say('flow-unsupported', 'error', { component: x.id, type: x.type });
   }
   if (!buses.size) say('flow-empty', 'error');
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
@@ -227,6 +247,13 @@ export function regionFlowNetwork(comps, region) {
       spec.get(bus).loads.push({ id: x.id, P, Q, ...(zip ? { V0: zip.V0 * Math.sqrt(1.5), zip: { p: frac(zip.zp, zip.ip), q: frac(zip.zq, zip.iq) } } : {}) });
       elements.push({ id: x.id, type: x.type, kind: 'load', terminals: [{ bus, load: x.id }], load: { parts, zip }, limits: { Imax: num(x, 'Imax', Infinity), Vmin: num(x, 'Vmin', 0), Slim: num(x, 'Slim', 0) } });
     },
+    switch(x, [from, to]) {
+      const closed = state.get(x.id), ron = num(x, 'Ron', 1e-3), some = closed.slice(0, 3).some(Boolean);
+      if (!(ron > 0)) return say('flow-parameter', 'error', { component: x.id, param: 'Ron', value: x.params.Ron });
+      if (!byPhase && new Set(closed.slice(0, 3)).size > 1) return say('flow-switch-poles', 'error', { component: x.id });
+      if (some) branches.push({ id: x.id, kind: 'line', from, to, z: c.make(ron, 0) });
+      elements.push({ id: x.id, type: x.type, kind: 'switch', closed, open: !(byPhase ? closed : closed.slice(0, 3)).some(Boolean), terminals: [{ bus: from, branch: x.id, end: 'from' }, { bus: to, branch: x.id, end: 'to' }] });
+    },
     fault(x, [bus]) {
       if (!shortCircuit) return say('flow-fault-ignored', 'warning', { component: x.id });
       const p = x.params, m = /^(?:(abc|ab|bc|ca)(g?)|([abc])g)$/.exec(String(p.faultType ?? 'abcg')), bad = (k) => say('flow-parameter', 'error', { component: x.id, param: k, value: p[k] });
@@ -238,6 +265,7 @@ export function regionFlowNetwork(comps, region) {
       elements.push({ id: x.id, type: x.type, kind: 'fault', terminals: [{ bus }], fault: { type: m[0], phases: [...(m[1] ?? m[3])], grounded, path: c.make(v.Rf, W * v.Lf), ground: c.make(v.Rg, W * v.Lg) } });
     },
   };
+  build.switch_nc = build.switch;
   for (const x of mine) {
     const ends = sides.get(x.id);
     if (!ends) continue;
@@ -250,7 +278,11 @@ export function regionFlowNetwork(comps, region) {
     const on = ['p', 'n'].map((p) => busOfNet.get(net(x, p))?.bus.id).filter(Boolean), home = on[0] ?? circuit.get(net(x, 'p')) ?? circuit.get(net(x, 'n'));
     if (net(x, 'p') === undefined || net(x, 'n') === undefined) say('flow-open-phase', 'error', { component: x.id, pins: ['p', 'n'].filter((p) => net(x, p) === undefined).map((p) => `${x.id}.${p}`) });
     else if (new Set(on).size > 1) say('flow-unsupported', 'error', { component: x.id, type: x.type });   // um condutor só entre duas barras não é um ramo trifásico
-    else elements.push({ id: x.id, type: x.type, kind: 'shunt', single: true, terminals: [{ bus: home }] });
+    else elements.push({ id: x.id, type: x.type, kind: isSwitch(x) ? 'switch' : 'shunt', ...(isSwitch(x) ? { closed: [true], open: false } : {}), single: true, terminals: [{ bus: home }] });
+  }
+  if (byPhase) for (const x of mine) {   // chave de um polo aberta: não conduz, mas aparece com o seu estado
+    const bus = singlePole(x) && state.get(x.id)?.[0] === false ? ['p', 'n'].map((p) => circuit.get(net(x, p))).find(Boolean) : null;
+    if (bus) elements.push({ id: x.id, type: x.type, kind: 'switch', closed: [false], open: true, terminals: [{ bus }] });
   }
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
@@ -272,8 +304,20 @@ export function regionFlowNetwork(comps, region) {
   }
   if (islands.every((i) => i.reference === null)) { diagnostics.length = 0; say('flow-no-source', 'error', { buses: islands.flatMap((i) => i.buses) }); return fail(); }
 
+  const live = (id) => !dead.has(id);
+  /* só o neutro fechado, com um dos lados sem tensão: sem caminho até a terra o contato não conduz; com ele, esse lado aterra o neutro da rede viva, e o circuito dele não faz parte do cálculo */
+  for (const e of elements) {
+    if (e.kind !== 'switch' || e.open || e.single || e.closed.slice(0, 3).some(Boolean) || e.terminals.every((t) => live(t.bus)) || !e.terminals.some((t) => live(t.bus))) continue;
+    const x = mine.find((q) => q.id === e.id), start = net(x, live(e.terminals[0].bus) ? 'n4' : 'p4');
+    if (refRoots.has(start)) continue;   // aterrado direto: o contato é a ligação à terra
+    const seen = new Set([start]), out = (n) => refRoots.has(n) || (circuit.has(n) && live(circuit.get(n)));
+    for (const at of seen) if (!out(at)) for (const q of comps) { if (q.id === x.id || METERS.has(q.type)) continue; const nets = Object.values(q.ports).map(find); if (nets.includes(at)) nets.forEach((n) => seen.add(n)); }
+    if ([...seen].some(out)) { say('flow-switch-neutral', 'error', { component: x.id }); return fail(); }
+    e.open = true;
+  }
+
   /* entrada do adaptador puro (sep-region.js) */
-  const live = (id) => !dead.has(id), Zb = (id) => Vbase.get(id) ** 2 / region.Sbase;
+  const Zb = (id) => Vbase.get(id) ** 2 / region.Sbase;
   const input = { id: region.id, mode: 'flow', representation: 'positive', fNom: region.fNom, Sbase: region.Sbase,
     buses: [...spec.values()].filter((b) => live(b.id)).map((b) => {
       const s = b.source, out = { id: b.id, Vbase: Vbase.get(b.id), shunt: { value: b.shunt, unit: 'S' } };
@@ -291,7 +335,7 @@ export function regionFlowNetwork(comps, region) {
   startAngles(input, branches, spec);
   return { input, islands, diagnostics, members: mine, node: (x, pin) => { const n = net(x, pin); return n === undefined ? undefined : refRoots.has(n) ? null : n; },
     buses: [...buses.values()].map((b) => ({ id: b.id, pins: b.pins, nets: b.nets, live: live(b.id), Vnom: Vbase.get(b.id) ?? null, island: islands.findIndex((i) => i.buses.includes(b.id)) })),
-    elements: elements.map((e) => ({ ...e, live: live(e.terminals[0].bus) })) };
+    elements: elements.map((e) => ({ ...e, live: e.kind === 'switch' ? e.terminals.some((t) => live(t.bus)) : live(e.terminals[0].bus) })) };
 }
 /**
  * Primeira malha da rede desenhada: os elementos que a formam, ou null se a rede é radial. Cada elemento de vários terminais liga as suas barras; dois em paralelo já são uma malha.
@@ -306,7 +350,7 @@ export function findLoop(elements) {
     return [...ids];
   };
   for (const e of elements) {
-    if (!e.live || e.terminals.length < 2) continue;
+    if (!e.live || e.open || e.terminals.length < 2) continue;
     for (const { bus } of e.terminals.slice(1)) { const loop = e.terminals[0].bus === bus ? [] : path(e.terminals[0].bus, bus); if (loop) return [...new Set([...loop, e.id])].sort(); join(e.terminals[0].bus, bus, e.id); }
   }
   return null;
