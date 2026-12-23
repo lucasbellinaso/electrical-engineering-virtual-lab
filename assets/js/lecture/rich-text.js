@@ -166,6 +166,8 @@ export function richMarksAt(state) {
   const units = selected(state);
   const words = units.filter(unit => !unit.node && !isBlank(unit));
   const counted = words.length ? words : units;
+  // A selection of only the break between two items has no text.
+  if (!counted.length) return [];
   return counted[0].marks.filter(mark => counted.every(unit => unit.marks.includes(mark)));
 }
 

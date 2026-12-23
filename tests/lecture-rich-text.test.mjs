@@ -150,3 +150,15 @@ test('Lecture: equação e código digitados, abertos como texto e copiados', ()
   assert.equal(richPlainText(paragraph('a **b** $x$', 0, 5)), 'a b $x$');
   assert.deepEqual(richWordAt(paragraph('o ação total'), { line: 0, offset: 4 }).end, { line: 0, offset: 6 });
 });
+
+test('Lecture: seleção só da quebra entre itens não tem marcas e junta os itens', () => {
+  for (const [source, text, expected] of [['- A\n- B', 'X', 'AXB'], ['- \n- ', 'X', 'X']]) {
+    const lines = richLinesOf(markdownToList(source));
+    const state = { lines, start: { line: 0, offset: lines[0].units.length }, end: { line: 1, offset: 0 } };
+    assert.deepEqual(richMarksAt(state), []);
+    assert.deepEqual(toggleRichMark(state, 'strong').lines, lines);
+    const next = insertRichText(state, text, richMarksAt(state));
+    assert.equal(next.lines.length, 1);
+    assert.equal(next.lines[0].units.map(unit => unit.text ?? unit.char).join(''), expected);
+  }
+});
