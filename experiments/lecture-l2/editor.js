@@ -1,5 +1,6 @@
 import { resolveLanguage, storage, SUPPORTED_LANGUAGES } from '../../assets/js/i18n.js';
 import { downloadBlob } from '../../assets/js/util.js?v=1.1.183';
+import { askReload, isReloadKey, reloadConfirmed } from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import { createLectureMath } from '../../assets/js/lecture/math.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import {
@@ -161,6 +162,7 @@ function say(key, error) {
 }
 
 function beforeUnload(event) {
+  if (reloadConfirmed()) return;
   event.preventDefault();
   event.returnValue = '';
 }
@@ -960,6 +962,7 @@ const menus = createMenus({
 bindTitle('lesson-title', 'lesson');
 bindTitle('slide-title', 'slide');
 document.addEventListener('keydown', event => {
+  if (isReloadKey(event)) { askReload(event); return; }
   if (event.key === 'F5' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !document.querySelector('dialog[open]')) {
     event.preventDefault();
     void present();

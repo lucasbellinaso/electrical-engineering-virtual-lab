@@ -1,3 +1,4 @@
+import {askReload, isReloadKey} from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import {setupCiteButton} from '../../assets/js/cite-button.js';
 // EEVL Spice (experimental page; folder experiments/circuit-editor/): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
@@ -791,11 +792,10 @@ async function boot() {
   $('#act-example').addEventListener('click', openDividerExample);
   $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   // Ctrl+S saves the netlist, Ctrl+O opens a file, Ctrl+Shift+E exports the SVG (the browser's own save/open dialogs are not wanted here)
-  // F5 always simulates (as in EEVL Scripts) and Ctrl+R never reloads: nobody loses the drawing by pressing the usual "run" key.
-  // The page reloads only with the browser's own button or Shift+F5.
+  // F5 always simulates (as in EEVL Scripts) and Ctrl+R asks before reloading: nobody loses the drawing by accident.
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); const b = $('#run-op'); if (b && !b.disabled) b.click(); return; }
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r') { e.preventDefault(); return; }
+    if (isReloadKey(e)) { askReload(e); return; }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 's') { e.preventDefault(); saveNetlistFile(e.shiftKey); }

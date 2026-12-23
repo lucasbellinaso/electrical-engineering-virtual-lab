@@ -742,7 +742,7 @@ No FastSim os blocos ganho, somador, multiplicador e divisor têm pinos (hastes)
 - **Posicionando** R/L/C/diodo: Shift+R (computador) ou o botão 45° da barra de posicionamento (celular; barra principal no FastSim) inclinam o fantasma; o componente é inserido inclinado (`tilt`).
 - **Textos** (nome/valor) de um componente a 45° ficam nas duas diagonais do corpo (`ur`/`ll` para corpo "\\", `ul`/`lr` para corpo "/"), perto do meio do corpo.
 - Copiar/colar/recortar/duplicar/desfazer/selecionar tudo também funcionam com o foco na página (não só no canvas). Um item de desenho/texto que está num grupo seleciona o grupo todo (por projeto).
-- **F5** simula nos dois simuladores e no Scripts; **Ctrl+R** não recarrega a página (só o botão do navegador ou Shift+F5).
+- **F5** simula nos dois simuladores e no Scripts; **Ctrl+R** pergunta antes de recarregar, nos três e no Lecture (`assets/js/ui/reload-guard.js`).
 
 ## Miniaturas de estilo = símbolo real; setas; Op-amp; componente sobre fio
 
