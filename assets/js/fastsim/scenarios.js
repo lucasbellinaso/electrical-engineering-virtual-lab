@@ -14,8 +14,8 @@
  * @module fastsim/scenarios
  */
 export const STOP_TIME = '@tStop';   // a run setting among the parameters: not a name a parameter can have
-/** The run settings a scenario can have of its own, and their names among the values: a long test needs another step. */
-export const RUN_SETTINGS = Object.freeze({ [STOP_TIME]: 'tStop', '@dt': 'dt', '@decimation': 'decimation' });
+/** The run settings a scenario can have of its own, and their names among the values: a long test needs another step. Nothing inherited: a parameter may be named `constructor`. */
+export const RUN_SETTINGS = Object.freeze({ __proto__: null, [STOP_TIME]: 'tStop', '@dt': 'dt', '@decimation': 'decimation' });
 /** {tStop, dt, ...}: the run settings among some values. */
 export const settingsIn = (values) => Object.fromEntries(Object.entries(RUN_SETTINGS).filter(([k]) => values[k] !== undefined).map(([k, name]) => [name, values[k]]));
 export const MAX_SCENARIOS = 50;
@@ -100,14 +100,14 @@ export const matches = (s, current) => Object.entries(valuesOf(s)).every(([k, v]
 /** The scenario the model is in: the preferred one when it matches, else the first that does, else null. */
 export const activeScenario = (scenarios, current, preferred = null) => (scenarios ?? []).find((s) => s.name === preferred && matches(s, current)) ?? (scenarios ?? []).find((s) => matches(s, current)) ?? null;
 /** The value a name had in `base`: a component that was not there yet was not out of the simulation. */
-const was = (base, k) => (k in base ? base[k] : isOff(k) ? false : undefined);
+const was = (base, k) => (Object.hasOwn(base, k) ? base[k] : isOff(k) ? false : undefined);
 /** Names whose value is not the one of `base`. */
 export const changedFrom = (base, current) => (base ? Object.keys(current).filter((k) => was(base, k) !== undefined && !sameValue(was(base, k), current[k])) : []);
 
 /** Scenarios with what is new in `current` said by all: the others keep the value of `base`. */
 function widen(scenarios, current, base) {
   const known = new Set(controlled(scenarios)), fresh = changedFrom(base, current).filter((k) => !known.has(k));
-  const keys = [...known, ...fresh].filter((k) => k in current);
+  const keys = [...known, ...fresh].filter((k) => Object.hasOwn(current, k));
   return { keys, scenarios: scenarios.map((s) => withValues(s, { ...Object.fromEntries(fresh.map((k) => [k, was(base, k)])), ...valuesOf(s) })) };
 }
 /**
@@ -115,8 +115,8 @@ function widen(scenarios, current, base) {
  * opened, or the value would depend on the one opened before. A name that is not in the model is left alone.
  */
 export function complete(scenarios, written) {
-  const keys = controlled(scenarios).filter((k) => written[k] !== undefined);
-  return (scenarios ?? []).map((s) => { const own = valuesOf(s), left = keys.filter((k) => !(k in own)); return left.length ? withValues(s, { ...own, ...pick(written, left) }) : s; });
+  const keys = controlled(scenarios).filter((k) => Object.hasOwn(written, k) && written[k] !== undefined);
+  return (scenarios ?? []).map((s) => { const own = valuesOf(s), left = keys.filter((k) => !Object.hasOwn(own, k)); return left.length ? withValues(s, { ...own, ...pick(written, left) }) : s; });
 }
 const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
 

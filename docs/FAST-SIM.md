@@ -1099,7 +1099,7 @@ ganhos adaptativos iniciais, tempo da variação de irradiância nos degraus, ir
 | 400–625 W/m², 65 W/m²/s | 0,34 Wh | 0,273 Wh | 99,1 % | 100,1 % | 89,4 % | 100,1 % |
 | 100–250 W/m², 25 W/m²/s | 0,339 Wh | 0,167 Wh | 98,3 % | 100,1 % | 67,46 % | 100,1 % |
 
-As porcentagens têm incerteza de cerca de 0,1. A **energia disponível não é a do artigo**: aqui é a de uma rampa só de subida, na taxa informada, e o artigo não diz a duração nem se há descida. O PI daqui não perde energia nas
+As porcentagens têm incerteza de cerca de 0,1. O conversor médio não tem a ondulação do chaveamento, que tira cerca de 0,3 ponto: a rampa de 625 a 875 W/m² inteira, com o conversor chaveado, dá 99,7 % (MRAC) e 99,8 % (PI). A **energia disponível não é a do artigo**: aqui é a de uma rampa só de subida, na taxa informada, e o artigo não diz a duração nem se há descida. O PI daqui não perde energia nas
 rampas porque os ganhos não são os do artigo.
 
 Tempo de acomodação em 5 % (o artigo não informa a faixa) e maior desvio, sobre a média de quatro períodos de chaveamento. A 50 W/m² o PI oscila sem parar e o MRAC não, como na Fig. 7 do artigo. A maior diferença é o afundamento

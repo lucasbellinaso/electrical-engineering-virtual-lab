@@ -44,7 +44,7 @@ export function createScenarioPanel({host, tr, getState, actions}) {
       if (on || changed) head.append(el('span', {class: 'fs-scn-badge', 'data-kind': on ? 'open' : 'changed'}, tr(on ? 'scn.isOpen' : 'scn.isChanged')));
     }
     const {rows} = st, own = valuesOf(s), list = el('dl', {class: 'fs-scn-values'});
-    for (const {keys: [k], name, off} of rows) list.append(el('div', {}, el('dt', {}, nameOf(name)), el('dd', {}, !(k in own) ? tr('scn.unset') : off ? tr(own[k] ? 'grp.off' : 'grp.on') : shown(own[k]) + (RUN_SETTINGS[k] && k !== '@decimation' ? ' s' : ''))));
+    for (const {keys: [k], name, off} of rows) list.append(el('div', {}, el('dt', {}, nameOf(name)), el('dd', {}, !Object.hasOwn(own, k) ? tr('scn.unset') : off ? tr(own[k] ? 'grp.off' : 'grp.on') : shown(own[k]) + (RUN_SETTINGS[k] && k !== '@decimation' ? ' s' : ''))));
     const li = el('li', {class: 'fs-scn', 'data-name': s.name, 'data-on': on}, head, ...(rows.length ? [list] : []));
     if (!st.locked) {
       const save = el('input', {type: 'checkbox', disabled: busy}); save.checked = s.save === true; save.addEventListener('change', () => actions.save(s.name, save.checked));
