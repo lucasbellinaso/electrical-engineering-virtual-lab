@@ -235,6 +235,10 @@ export function editLectureListLines(value, start, end, action) {
       - (value.slice(end, offsetOf(first) + lines[first].length).length);
     return { value: next, start: caret, end: caret };
   }
+  // The object has one list: a change of type on a top item is a change of all of them.
+  if ((action === 'ul' || action === 'ol') && parts.slice(first, last + 1).some(({ width }) => width === parts[0].width)) {
+    for (const part of parts) if (part.width === parts[0].width) Object.assign(part, { type: action });
+  }
   for (let index = first; index <= last; index++) {
     const part = parts[index];
     if (action === 'indent') {

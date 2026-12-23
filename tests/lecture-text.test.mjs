@@ -149,3 +149,18 @@ test('Lecture: teclas de lista nas linhas selecionadas', () => {
   assert.equal(run('texto', 5, 'enter').value, 'texto\n');
   assert.equal(run('- a', 1, 'enter'), null);
 });
+
+test('Lecture: trocar o tipo num item do primeiro nível troca a lista, sem mexer nas sublistas', () => {
+  for (const [from, action, expected] of [
+    ['- A\n- B\n  - c', 'ol', '1. A\n2. B\n  - c'],
+    ['1. A\n2. B\n  1. c', 'ul', '- A\n- B\n  1. c'],
+  ]) {
+    const { value } = editLectureListLines(from, from.indexOf('B') + 1, from.indexOf('B') + 1, action);
+    assert.equal(value, expected);
+    const list = markdownToList(value);
+    assert.equal(list.tag, action);
+    assert.equal(lectureTextFields(list)[0].value, expected);
+    const html = serializeLecture(lesson(list));
+    assert.match(html, new RegExp(`<${action} id="texto">`));
+  }
+});
