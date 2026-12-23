@@ -40,6 +40,7 @@ A simulação roda como sem a opção, e o motivo aparece em Avisos:
 
 ## Limites
 
+- O comando de chave é conferido com os extremos do regime contínuo. Se a medida fica mais perto do limiar do que o erro do passo, a simulação ainda pode comutar. Exemplo: um RL de 1 µs com passo de 17 µs.
 - PLL, filtros e outros blocos de sinal partem dos próprios estados iniciais.
 - A síncrona com tensão desequilibrada parte sem as correntes de 2ª e 3ª ordem do rotor, e a velocidade parte do valor médio. Resta um pequeno transitório.
 - O regime do cálculo é contínuo. Com o passo `dt`, a simulação assenta a uma distância da ordem de `ω·dt`; no motor de indução, o acoplamento preditivo reduz essa diferença.
