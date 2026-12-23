@@ -131,6 +131,37 @@ try {
   await undo(); await undo(); await undo();
   assert.equal(await order(), list(a, b, c, d, e));
 
+  // A browser that refuses the copy: the cut slides still come back with Ctrl+V.
+  // The clipboard of the system still holds another slide, copied before.
+  await tap(thumb(a));
+  await press('c', CTRL, ['copy']);
+  await ev('window.copying = document.execCommand; document.execCommand = () => false');
+  await tap(thumb(b));
+  await tap(thumb(c), SHIFT);
+  const chosenAt = await center(thumb(c));
+  await mouse('mousePressed', chosenAt, 0, 1, 'right');
+  await page.sleep(90);
+  await mouse('mouseReleased', chosenAt, 0, 1, 'right');
+  await page.wait(() => ev("!!document.querySelector('.s-ctx')"), 'Menu');
+  await click('.s-ctx [data-id="cut"]');
+  await settle();
+  assert.equal(await order(), list(a, d, e));
+  await tap(thumb(e));
+  await press('v', CTRL, ['paste']);
+  assert.equal(await order(), list(a, d, e, b, c), 'Colar sem a área de transferência');
+  await ev('document.execCommand = window.copying');
+  await undo(); await undo();
+  assert.equal(await order(), list(a, b, c, d, e));
+
+  // Content that is not of slides changes nothing and raises nothing.
+  await tap(thumb(a));
+  await press('c', CTRL, ['copy']);
+  for (const bad of ['{', '{"slides":[null],"images":[]}', '{"slides":[{"id":"x"}],"images":[null]}', '{"slides":[{"id":"x","title":1,"objects":[{}]}],"images":[]}']) {
+    await ev(`(() => { const data = new DataTransfer(); data.setData('application/x-eevl-lecture-slides', ${JSON.stringify(bad)}); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+    await settle();
+    assert.equal(await order(), list(a, b, c, d, e), bad);
+  }
+
   // Ctrl+A, then the lesson keeps one slide.
   await tap(thumb(a));
   await press('a', CTRL);

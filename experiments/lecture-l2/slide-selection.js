@@ -10,6 +10,9 @@ export function createSlideSelection({ list, lesson, current, origin, label, bus
   let picking = false;
   let kept = null;
   let intended = false;
+  // The kept slides did not reach the clipboard of the system; and the text that went with them when they did.
+  let unsent = false;
+  let sent = null;
 
   const slides = () => lesson().slides;
   /** The chosen slides, in the order of the lesson. After an undo or another lesson, what is not there any more does not count. */
@@ -88,15 +91,20 @@ export function createSlideSelection({ list, lesson, current, origin, label, bus
   // In another lesson the same ids are of other things.
   const put = data => paste(data.slides, { images: data.images, foreign: data.origin !== origin() });
   function write(event) {
+    // Whatever is copied now takes the place of slides that stayed only here.
+    unsent = false;
     if (busy() || !(intended || inList())) return false;
     kept = take();
+    sent = kept.slides.map(slide => slide.title || `${label('slide')} ${slides().findIndex(({ id }) => id === slide.id) + 1}`).join('\n');
     event.clipboardData.setData(TYPE, JSON.stringify(kept));
-    event.clipboardData.setData('text/plain', kept.slides.map(slide => slide.title).join('\n'));
+    event.clipboardData.setData('text/plain', sent);
     event.preventDefault();
     return true;
   }
   function copy() {
     kept = take();
+    unsent = true;
+    sent = null;
     // Also for another tab, when the browser allows it.
     intended = true;
     try { document.execCommand('copy'); } finally { intended = false; }
@@ -116,8 +124,11 @@ export function createSlideSelection({ list, lesson, current, origin, label, bus
   document.addEventListener('paste', event => {
     if (busy() || !inList()) return;
     let data;
+    // A browser can refuse the copy, or keep only its text: the slides kept here are then the last ones.
+    const own = event.clipboardData.getData(TYPE);
+    const here = unsent || !own && sent !== null && event.clipboardData.getData('text/plain').replaceAll('\r', '') === sent;
     // What is pasted is only data, checked by the format before it enters the lesson.
-    try { data = JSON.parse(event.clipboardData.getData(TYPE)); } catch { return; }
+    try { data = here ? structuredClone(kept) : JSON.parse(own); } catch { return; }
     if (!Array.isArray(data?.slides) || !data.slides.length || !Array.isArray(data.images)) return;
     event.preventDefault();
     put(data);
