@@ -15,6 +15,7 @@
  * a port's, a probe's) joined, and the position of a symbol the automatic layout draws. The text is never rebuilt from the model.
  * @module evlm/fastsim-sync
  */
+import { tableText } from '../fastsim/signal-file.js?v=1.1.183';
 import { EvlmEditError } from './edit.js';
 import { toNetlist, portSpecs } from '../fastsim/model.js';
 import { STRING_PARAMS, createFastSimRegistry, subKeyOf, subTypeName, renameSubmodel } from '../fastsim/submodel.js';
@@ -23,7 +24,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { isVisualBlock, groupNetsOf } from '../fastsim/visual-blocks.js?v=1.1.183';
 import { groupsOf, hiddenPhysicalPins } from '../editor/port-profile.js?v=1.1.183';
-import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, literalText, quote, textMap, exprText, modelLines, SIDE_WORD, testedCall, scenarioCall } from './fastsim-print.js';
+import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, fileText, literalText, quote, textMap, exprText, modelLines, SIDE_WORD, testedCall, scenarioCall } from './fastsim-print.js';
 
 /** Parameters the view derives from the text (pin lists, code, function name): changed only in the text. */
 const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'parNames', 'fn', 'cSource', 'cWasm', 'cStamp']);
@@ -162,7 +163,8 @@ function levelSteps(view, key, base, ed, lang, steps, refused, notes) {
     const desc = FASTSIM_MODEL_TYPES[c.type] ?? null, irc = irModel?.components.find((x) => x.name === textName(id));
     for (const k of changed) {
       if (id.startsWith('PORT_') || DERIVED.has(k) || (k === 'args' && c.type === 'simple_c') || (desc && !desc.params?.[k] && subKeyOf(c.type) === null)) { refused.push(say(lang, 'derived', { id, name: k })); continue; }
-      steps.push(['setParam', { id, model: key, name: k, value: valueText(desc?.params?.[k], k, c.params[k], irc?.params?.[k]?.expr) }]);
+      if (c.type === 'from_file' && k === 'fileData' && !c.params[k] && !sources[id]?.index) { steps.push(['setFlag', { id, model: key, name: k, on: false }]); continue; }   // its table went to the files of the model
+      steps.push(['setParam', { id, model: key, name: k, value: c.type === 'from_file' && k === 'file' ? fileText(c.params[k]) : valueText(desc?.params?.[k], k, c.params[k], irc?.params?.[k]?.expr) }]);
     }
   }
   for (const { id, name, value } of marks.values()) {
@@ -361,6 +363,8 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const valueOf = (p) => (isObj(p) && 'value' in p ? p.value : p);
 const oneLine = (t) => String(t).replace(/\s*\n\s*/g, ' ');
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** The choices of a parameter: texts in quotes, the ones of a number as they are. */
+const choicesText = (p) => `[${p.choices.map((c) => (typeof valueOf(p) === 'string' && /^'/.test(valueOf(p)) ? quote(c) : c)).join(', ')}]`;
 /** A run setting as the text writes it (the printer's form). */
 const simValue = (v) => (typeof v === 'string' ? (IDENT_RE.test(v) ? v : quote(v)) : literalText(v));
 
@@ -379,7 +383,7 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     for (const k of Object.keys(bmap ?? {})) if (!(k in (emap ?? {}))) steps.push(['removeStatement', { model: key, section, name: k }]);
   };
   named('parameters', base.parameters, ed.parameters,
-    (k, p) => `${k} = param(${[literalText(valueOf(p)), ...(p?.unit ? [`unit=${quote(p.unit)}`] : []), ...(p?.description ? [`label=${quote(oneLine(p.description))}`] : []), ...(p?.open === true ? ['open=true'] : [])].join(', ')})`,
+    (k, p) => `${k} = param(${[literalText(valueOf(p)), ...(p?.unit ? [`unit=${quote(p.unit)}`] : []), ...(p?.description ? [`label=${quote(oneLine(p.description))}`] : []), ...(p?.choices?.length ? [`choices=${choicesText(p)}`] : []), ...(p?.open === true ? ['open=true'] : [])].join(', ')})`,
     (b, p, k) => {
       const args = {}, drop = [];
       if (JSON.stringify(valueOf(b)) !== JSON.stringify(valueOf(p))) {
@@ -390,6 +394,7 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
       }
       if ((b?.unit ?? '') !== (p?.unit ?? '')) { if (p?.unit) args.unit = quote(p.unit); else drop.push('unit'); }
       if ((b?.description ?? '') !== (p?.description ?? '')) { if (p?.description) args.label = quote(oneLine(p.description)); else drop.push('label'); }
+      if (JSON.stringify(b?.choices ?? []) !== JSON.stringify(p?.choices ?? [])) { if (p?.choices?.length) args.choices = choicesText(p); else drop.push('choices'); }
       if ((b?.open === true) !== (p?.open === true)) { if (p.open) args.open = 'true'; else drop.push('open'); }   // released to the reader of a protected model
       return Object.keys(args).length || drop.length ? { args, drop } : null;
     });
@@ -409,6 +414,9 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
   for (const w of ['init', 'functions', 'post']) {
     const b = String(base.scripts?.[w] ?? '').replace(/\s+$/, ''), e = String(ed.scripts?.[w] ?? '').replace(/\s+$/, '');
     if (b !== e) steps.push(['setFence', { model: key, lang: 'evls', target: w, code: e }]);
+  }
+  if (key === view.root) for (const f of new Set([...Object.keys(base.files ?? {}), ...Object.keys(ed.files ?? {})])) {
+    if (base.files?.[f] !== ed.files?.[f]) steps.push(['setFence', { model: key, lang: 'csv', file: f, code: tableText(ed.files?.[f]) }]);
   }
   if (key === view.root || isObj(ed.simulation) && Object.keys(ed.simulation).length) {
     const bs = isObj(base.simulation) ? base.simulation : {}, es = isObj(ed.simulation) ? ed.simulation : {};

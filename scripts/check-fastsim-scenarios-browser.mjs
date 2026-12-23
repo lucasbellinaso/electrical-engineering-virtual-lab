@@ -99,7 +99,7 @@ try {
   assert.match(await ev("document.querySelector('.fs-cmp-figs').textContent"), /Sombra, duas cargas.*Sol|Sol.*Sombra, duas cargas/, 'both curves in the figure of the script');
   assert.deepEqual(await values(), [10, 1, 5, 1e-3], 'the model is as it was');
   // the same samples as when it runs alone
-  const alone = async () => { await ev(`${T}.runSimulation()`); await wait(async () => /concluída/.test(await status()), 'run'); return ev('Array.from(window.__fastSimLastResult.signals.vx).join()'); };
+  const alone = async () => { await ev(`${T}.runSimulation()`); await wait(async () => /concluída/.test(await status()), 'run'); return ev('Array.from(window.__fastSimLastResult.signals.vx??[]).join()'); };
   const together = await ev(`(()=>{const r=${T}.savedRuns.list().find(r=>r.name==='Sombra, duas cargas').series.find(s=>s.label==='vx');return Array.from(r.y).join()})()`);
   await open('sombra_duas_cargas'); assert.equal(await alone(), together);
   assert.equal(await ev(`${T}.doc.state.components.filter(c=>c.type==='resistor').length`), 2, 'a structural parameter draws its circuit');
@@ -128,6 +128,27 @@ try {
     await ev(`(${T}.savedRuns.clear(),true)`); await click('#tab-scenarios'); await ev("(document.querySelector('#run-status').textContent='',true)");
   }
   const kept2 = await ev(`${T}.modelEvlmText()`); await ev(`${T}.openModelText(${J(kept2)},'parcial2.evlm')`); await settle(); assert.deepEqual(await values(), LONGO); await open('sol'); assert.deepEqual(await values(), SOL);
+  // the file a block reads, chosen by scenario
+  const FILES = `evlm 1
+model perfis
+  netlist
+    FF1 = from_file(y=u, file='sol.csv', fileData='0 10;1 10')
+    PU = probe(u=u, name='u')
+  end
+  simulation = transient(tStop=1e-3, dt=1e-5)
+end
+`;
+  await ev(`${T}.openModelText(${J(FILES)},'perfis.evlm')`); await settle(); await ev(`(${T}.view.selectComponents(['FF1']),${T}.view.inspector.show('FF1'),true)`); await settle();
+  await click('[data-act=several]'); await settle();
+  const file = () => ev("document.querySelector('select[aria-label=\"Arquivo lido\"]')?.value??null"), give = async (name, text) => { await ev(`(()=>{const i=document.querySelector('[data-act=add-file]').parentElement.querySelector('input[type=file]'),d=new DataTransfer();d.items.add(new File([${J('')}+${J('PLACE')}],${J('NAME')}));i.files=d.files;i.dispatchEvent(new Event('change'));return true})()`.replace(J('PLACE'), J(text)).replace(J('NAME'), J(name))); await sleep(250); };
+  assert.equal(await file(), 'sol.csv'); await click('#tab-scenarios'); await addAs('Dia de sol');
+  await give('dia nublado.csv', 't;G\n0;2,5\n1;2,5\n'); assert.equal(await file(), 'dia_nublado.csv'); await shot('arquivos'); await addAs('Dia nublado');
+  assert.deepEqual((await cards()).map((x) => x[2]), ['arquivo_FF1sol.csv', 'arquivo_FF1dia_nublado.csv']);
+  await click('[data-act=drop-file]'); await settle(); assert.equal(await file(), 'dia_nublado.csv', 'a file of a scenario stays'); 
+  await click('#scn-run-all'); await wait(async () => /2 cenários simulados/.test(await status()), 'files', 40000);
+  assert.deepEqual(await ev(`Object.fromEntries(${T}.savedRuns.list().map(r=>[r.name,r.series.find(s=>s.label==='u').y.at(-1)]))`), {'Dia de sol': 10, 'Dia nublado': 2.5});
+  const withCsv = await ev(`${T}.modelEvlmText()`); assert.match(withCsv, /```csv file=dia_nublado\.csv\n\s*0,2\.5\n\s*1,2\.5\n/); assert.match(withCsv, /file=arquivo_FF1/); assert.ok(!/fileData/.test(withCsv));
+  await ev(`${T}.openModelText(${J('TEXT')},'perfis2.evlm')`.replace(J('TEXT'), J(withCsv).replace(/\$/g, '$$$$'))); await settle(); await click('#tab-scenarios'); await open('dia_de_sol'); assert.equal(await alone().then(() => ev("window.__fastSimLastResult.signals.u.at(-1)")).catch(() => null), 10);
   // a SEP region in RMS goes to another solver, which this button does not have yet: said before the results on screen are taken out
   const RMS = MODEL.replace('model painel', 'model rms').replace('  netlist\n', `  scenarios
     a = scenario(label='A', values={G: 1})

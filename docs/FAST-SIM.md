@@ -1194,6 +1194,7 @@ neutro solto = nó flutuante) ou `D` (enrolamento da fase k à fase k+1). `n1:n2
 
 **Arquivos de sinais** (categoria "Entradas e saídas de sinais"; `assets/js/fastsim/signal-file.js`).
 - `from_file` (leitura): o botão nas propriedades lê um CSV, TSV ou texto em colunas (cabeçalho é ignorado; com `;` ou tabulação, a vírgula é decimal) e guarda a tabela no modelo (`fileData`, até cerca de 2 MB). `timeColumn` `yes`: a primeira coluna é o tempo, crescente; `no`: todas as colunas são sinais amostrados a cada `Ts`. `interp` `pwl` (linear) ou `steps` (degraus). Antes do primeiro instante vale a primeira amostra; depois do último, a última. A saída `y` é vetorial quando há mais de um sinal.
+- **Vários arquivos para um bloco:** **Usar vários arquivos**, nas propriedades, passa a tabela para os arquivos do modelo (`model.files`) e cria um parâmetro com o nome do arquivo lido. **Adicionar arquivos…** põe mais opções. Como é um parâmetro, cada [cenário](#cenários) pode usar o seu arquivo. No `.evlm`, cada arquivo é uma cerca ` ```csv file=nome.csv ` e o bloco diz `file=<parâmetro>`, ou `file='nome.csv'` para ler sempre o mesmo. Um arquivo que um cenário usa não pode ser removido. Copiar o bloco para outro projeto não leva os arquivos. Dentro de um submodelo, `file` só aceita o nome de um arquivo do modelo principal. Teste: `tests/fastsim-csv-files.test.mjs`.
 - `to_file` (gravação): a entrada `u` (vetorial com mais de um sinal) é registrada como um sinal; o CSV (`t` e uma coluna por sinal) é baixado ao terminar cada simulação (`save` = `on-run`) ou pelo botão (`button`). Só os blocos do diagrama principal baixam sozinhos.
 **Desenhos RL e RC.** Indutor e capacitor têm o estilo de símbolo `series-rl` / `series-rc`: o elemento com um pequeno zigue-zague, que
 representa a resistência série (parâmetro `rser`; o desenho não muda o circuito).
@@ -1353,7 +1354,8 @@ Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo p
 - **No script de saída**, `scenario` é o nome do cenário (texto vazio quando os valores não são de nenhum): `writematrix([t v], [scenario '.csv'])`. Os arquivos que o script escreve
   (`writematrix`, `writetable`, `csvwrite`, `dlmwrite`) são baixados ao fim da simulação. O navegador pode pedir permissão para baixar vários.
 - **Modelo protegido:** o leitor abre e simula os cenários do autor, também quando os parâmetros não têm `open=true`, e não os altera.
-- **Ainda não há:** trocar o arquivo de um bloco `from_file` por cenário, cenários na linha de comando e no EEVL Scripts.
+- **Arquivo de entrada por cenário:** o parâmetro que escolhe o arquivo de um `from_file` varia como os outros («Arquivos de sinais», «Vários arquivos para um bloco»).
+- **Ainda não há:** cenários na linha de comando e no EEVL Scripts.
 
 Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. `scenario-runs.js` cuida dos Workers. Testes: `tests/fastsim-scenarios.test.mjs`, `tests/fastsim-scenario-runs.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
 

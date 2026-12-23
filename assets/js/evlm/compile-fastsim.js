@@ -123,6 +123,7 @@ class Compiler {
       ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}), ...(p.open ? { open: true } : {}) }]));
     out.states = { ...m.states };
     if (m.scenarios) out.scenarios = structuredClone(m.scenarios);
+    if (m.tables) out.files = { ...m.tables };
     // checks are read after the run (evlm/checks.js); an argument written as an expression goes as its text, evaluated in the run's workspace
     // `at`: a net a check or a probe reads, as a pin on it (a drawn model has no net names; for a check the runner records that pin with a hidden probe)
     const pinOfNet = (name) => {

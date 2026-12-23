@@ -400,6 +400,9 @@ end
 - Instâncias `conv.<modelo>` usam o modelo do outro arquivo; mudanças lá valem para todas.
 - `files` traz `.h`, `.c` e `.wasm` de fora; `#include "limit.h"` e `blackbox(file='observer.wasm')` os acham pelo `name=`. Um nome
   se resolve primeiro numa cerca do próprio modelo, depois em `files`.
+- **Tabela no próprio modelo:** uma cerca ` ```csv file=sol.csv ` do modelo principal guarda um arquivo de sinais. `from_file(y=u, file='sol.csv')` lê esse arquivo; com
+  `file=entrada`, lê o que o parâmetro de texto `entrada` diz (`entrada = param('sol.csv', choices=['sol.csv', 'sombra.csv'])`), que um cenário pode trocar. Arquivo que
+  não existe é **E106**; tabela que não é numérica, **E123**.
 - Links: `https://...`, `github:dono/repo@versão/caminho` (público, ou privado com `auth='github'`) e link público do Google Drive.
   `raw.githubusercontent.com` funciona direto no navegador, sem GitHub Pages.
 - `@main` acompanha a última versão; `@v1.2` ou um commit congela, e aí `sha256=` trava o arquivo testado. A página escreve

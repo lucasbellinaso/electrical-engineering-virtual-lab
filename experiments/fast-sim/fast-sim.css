@@ -245,6 +245,8 @@
 /* Scenarios tab (scenario-panel.js) */
 .fs-scenarios{padding:10px}.fs-scenarios .fs-sub-h{margin:0 0 4px}.fs-scenarios p{margin:0 0 8px}
 .fs-scenarios input[type=text]{width:100%;box-sizing:border-box;min-height:32px;padding:4px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}
+.fs-files{flex-wrap:wrap;align-items:center;justify-content:flex-start}.fs-files select,.fs-files p{flex:1 0 100%;min-width:0;margin:0}
+.fs-files .eev-btn{flex:0 1 auto;max-width:100%;overflow-wrap:anywhere}
 .fs-scn-new{display:grid;gap:6px;margin:0 0 12px}.fs-scn-new label{font-size:12.5px;font-weight:600}
 .fs-scn-list{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}
 .fs-scn{border:1px solid var(--line);border-radius:7px;padding:8px}.fs-scn[data-on]{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}

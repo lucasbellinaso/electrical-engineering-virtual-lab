@@ -50,7 +50,7 @@ import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasPro
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
 import {commandNames, isCommandNet} from './wire-style.js?v=1.1.183';
 import {estimateMinTs} from '../../assets/js/fastsim/min-ts.js';
-import {parseSignalText, signalCsv} from '../../assets/js/fastsim/signal-file.js?v=1.1.183';
+import {parseSignalText, signalCsv, fileOf, tableName} from '../../assets/js/fastsim/signal-file.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
@@ -1168,6 +1168,7 @@ function deleteSub(key) {
 // ---------- signal files (blocks "from file" and "to file") ----------
 /** Properties of the file blocks: the button that loads a table, or the one that writes the CSV of the last run. */
 function buildFilePanel(comp, {h, t}) {
+  if (comp.type === 'from_file' && usesModelFiles(comp)) return modelFilesPanel(comp, {h, t});
   if (comp.type === 'from_file') {
     const input = h('input', {type: 'file', accept: '.csv,.txt,.tsv,.dat,text/csv,text/plain', hidden: true});
     const rows = String(comp.params.fileData ?? '').split(';').filter(Boolean);
@@ -1181,7 +1182,10 @@ function buildFilePanel(comp, {h, t}) {
         stack.setParam(comp.id, 'fileData', data); stack.setParam(comp.id, 'file', f.name);
       } catch (e) { info.textContent = t('file.error', {name: f.name, message: e.message}); info.setAttribute('role', 'alert'); }
     });
-    return h('div', {class: 'eev-actions'}, button, input, info);
+    if (!rows.length || path.length || lock) return h('div', {class: 'eev-actions fs-files'}, button, input, info);
+    const several = h('button', {type: 'button', class: 'eev-btn', 'data-act': 'several', title: t('file.severalTip'), text: t('file.several')});
+    several.addEventListener('click', () => useSeveralFiles(comp));
+    return h('div', {class: 'eev-actions fs-files'}, button, several, input, info);
   }
   if (comp.type === 'to_file') {
     const button = h('button', {type: 'button', class: 'eev-btn', text: t('file.download')});
@@ -1189,6 +1193,67 @@ function buildFilePanel(comp, {h, t}) {
     return h('div', {class: 'eev-actions'}, button);
   }
   return null;
+}
+/** Whether a "from file" block reads a file kept in the model (`model.files`) and not a table of its own. */
+const usesModelFiles = (comp) => !String(comp.params.fileData ?? '').trim() && (Object.hasOwn(model.parameters ?? {}, comp.params.file) || Object.hasOwn(model.files ?? {}, comp.params.file));
+/** Values and choices of parameters of the main model changed by the page: in the table, in the model, and out of date results. */
+function putParameters(change) {
+  Object.assign(model, modelPanel.getTables(model)); change(model.parameters); modelPanel.setModel(model);
+  invalidateSimulationResults(); if (!lock) projectTabs.markDirty();
+}
+const quoted = (name) => `'${name.replace(/'/g, "''")}'`;
+/** The table of the block goes to the files of the model, and a new parameter says which one it reads: that parameter is what a scenario changes. */
+function useSeveralFiles(comp) {
+  if (refuseLocked() || path.length || modelPanel.hasErrors()) return;
+  const file = freeFile(tableName(comp.params.file || comp.id + '.csv'), comp.params.fileData), taken = new Set([...Object.keys(modelPanel.getTables(model).parameters), ...Object.keys(model.constants ?? {}), ...doc.state.components.map((c) => c.id)]);
+  let name = `${tr('file.param')}_${comp.id}`.replace(/\W/g, '_'); while (taken.has(name)) name += '_';
+  model.files = {...model.files, [file]: comp.params.fileData};
+  putParameters((p) => { p[name] = {value: quoted(file), choices: [file], description: tr('file.paramLabel', {id: comp.id})}; });
+  if (scnBase) scnBase[name] = quoted(file);   // from here on a change of it is a change of a scenario
+  stack.transaction(tr('file.several'), (s) => { s.setParam(comp.id, 'fileData', ''); s.setParam(comp.id, 'file', name); });
+  view.inspector.refresh?.(true); say(tr('file.severalDone', {name}));
+}
+/** A name for a table among the files of the model: the same when the table is the same, another when it is not. */
+function freeFile(name, data) {
+  const all = model.files ?? {}, dot = name.lastIndexOf('.') > 0 ? name.lastIndexOf('.') : name.length;
+  let out = name; for (let n = 2; Object.hasOwn(all, out) && all[out] !== data; n++) out = `${name.slice(0, dot)}_${n}${name.slice(dot)}`;
+  return out;
+}
+/** Properties of a "from file" block that reads the files of the model: which one (the value of the parameter), one more, and one less. */
+function modelFilesPanel(comp, {h, t}) {
+  const key = comp.params.file, p = modelPanel.getTables(model).parameters[key] ?? model.parameters?.[key], file = fileOf(key, p ? {[key]: p.value} : {}), data = model.files?.[file], rows = String(data ?? '').split(';').filter(Boolean);
+  const info = h('p', {class: 'eev-field-hint', text: rows.length ? t('file.table', {rows: rows.length, columns: rows[0].trim().split(/\s+/).length}) : t('file.missing', {name: file})});
+  if (!p) return h('div', {class: 'eev-actions'}, h('p', {class: 'eev-field-hint', text: file}), info);
+  const list = h('select', {class: 'eev-input', 'aria-label': t('file.which')}), names = [...new Set([...(p.choices ?? []), file])], set = (value, choices = p.choices) => { putParameters((all) => { all[key] = {...all[key], value: quoted(value), ...(choices ? {choices} : {})}; }); view.inspector.refresh?.(true); };
+  for (const n of names) list.append(h('option', {value: n, text: n}));
+  list.value = file; list.disabled = !!lock && p.open !== true; list.addEventListener('change', () => set(list.value));
+  const box = h('div', {class: 'eev-actions fs-files'}, list), hint = h('p', {class: 'eev-field-hint', text: t('file.byScenario', {name: key})});
+  if (!lock && !path.length) {
+    const input = h('input', {type: 'file', multiple: true, accept: '.csv,.txt,.tsv,.dat,text/csv,text/plain', hidden: true}), add = h('button', {type: 'button', class: 'eev-btn', 'data-act': 'add-file', text: t('file.add')});
+    add.addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      const added = [];
+      for (const f of input.files ?? []) {
+        try { const {data: table} = parseSignalText(await f.text()), n = freeFile(tableName(f.name), table); model.files = {...model.files, [n]: table}; added.push(n); }
+        catch (e) { info.textContent = t('file.error', {name: f.name, message: e.message}); info.setAttribute('role', 'alert'); return; }
+      }
+      if (added.length) set(added.at(-1), [...new Set([...names, ...added])]);
+    });
+    box.append(add, input);
+    if (names.length > 1) {
+      const drop = h('button', {type: 'button', class: 'eev-btn', 'data-act': 'drop-file', text: t('file.drop', {name: file})});
+      drop.addEventListener('click', () => {
+        const used = (model.scenarios ?? []).filter((s) => fileOf(key, s.values) === file && Object.hasOwn(s.values, key));
+        if (used.length) { info.textContent = t('file.inScenario', {name: file, scenarios: used.map((s) => s.label).join(', ')}); info.setAttribute('role', 'alert'); return; }
+        const left = names.filter((n) => n !== file); set(left[0], left);
+        const read = new Set([...Object.values(model.parameters).flatMap((x) => [fileOf('v', {v: x.value}), ...(x.choices ?? [])]), ...[model, ...Object.values(model.submodels ?? {})].flatMap((m) => (m === model ? doc.state : m.diagram)?.components ?? []).filter((c) => c.type === 'from_file').map((c) => c.params.file)]);
+        if (!read.has(file)) { const {[file]: gone, ...rest} = model.files ?? {}; void gone; if (Object.keys(rest).length) model.files = rest; else delete model.files; }
+      });
+      box.append(drop);
+    }
+  }
+  box.append(info, hint);
+  return box;
 }
 /** Downloads the CSV of what the "to file" block `file` recorded in the last run; false when there is nothing. */
 function saveSignalFile(file, r = lastResult, scenario = '') {
