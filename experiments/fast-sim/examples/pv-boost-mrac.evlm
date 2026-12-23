@@ -253,7 +253,7 @@ model pv_boost_mrac
       u1=da,
       u2=ia,
       u3=va,
-      y1=sa,
+      y1=swa,
       y2=n4,
       y3=n5,
       Ts=2.5e-5,
@@ -266,7 +266,7 @@ model pv_boost_mrac
       disabled=true,
       group='Averaged converter',
     )
-    EA = vcontrolled(p=xa, n=gnd, u=sa, disabled=true, group='Averaged converter')
+    EA = vcontrolled(p=xa, n=gnd, u=swa, disabled=true, group='Averaged converter')
     PVB = pv_generatorc(p=n6, n=gnd, G=g, T=tc, Voc=95, Isc=8.33, Vmp=67, Imp=7.5, cells=144)
     CB = capacitor(p=n6, n=gnd, C=Cpv, v0=V1)
     VMB = voltmeter(p=n6, n=gnd, v=vb, symbolStyle='differential')
@@ -295,7 +295,7 @@ model pv_boost_mrac
       u1=db,
       u2=ib,
       u3=vb,
-      y1=sb,
+      y1=swb,
       Ts=2.5e-5,
       nin=3,
       nout=3,
@@ -306,7 +306,7 @@ model pv_boost_mrac
       disabled=true,
       group='Averaged converter',
     )
-    EB = vcontrolled(p=xb, n=gnd, u=sb, disabled=true, group='Averaged converter')
+    EB = vcontrolled(p=xb, n=gnd, u=swb, disabled=true, group='Averaged converter')
     MA = product(u1=va, u2=ia, y=n9)
     IA = integrator(u=n9, y=n10)
     PWRA = probe(u=n10, name='energy_mrac')
@@ -386,8 +386,8 @@ model pv_boost_mrac
     NA12 = net_label('da', x=220, y=1170, mirror=true)
     NA13 = net_label('ia', x=220, y=1190, mirror=true)
     NA14 = net_label('va', x=220, y=1210, mirror=true)
-    NA15 = net_label('sa', x=360, y=1170)
-    NA16 = net_label('sa', x=660, y=1190)
+    NA15 = net_label('swa', x=360, y=1170)
+    NA16 = net_label('swa', x=660, y=1190)
     NA17 = net_label('xa', x=610, y=1150, rot=270)
     NB1 = net_label('vb', x=490, y=740)
     NB2 = net_label('ib', x=590, y=730, rot=90)
@@ -403,8 +403,8 @@ model pv_boost_mrac
     NB12 = net_label('db', x=880, y=1170, mirror=true)
     NB13 = net_label('ib', x=880, y=1190, mirror=true)
     NB14 = net_label('vb', x=880, y=1210, mirror=true)
-    NB15 = net_label('sb', x=1020, y=1170)
-    NB16 = net_label('sb', x=1320, y=1190)
+    NB15 = net_label('swb', x=1020, y=1170)
+    NB16 = net_label('swb', x=1320, y=1190)
     NB17 = net_label('xb', x=1270, y=1150, rot=270)
     NS1 = net_label('g', x=480, y=950)
     NS2 = net_label('tc', x=740, y=950)

@@ -36,7 +36,7 @@ const FAST_CEILING = {
   'anti-windup.evlm': { throughBody: 2, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
   'inverter-motor.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },
   'pv-generator.evlm': { uTurns: 1 },   // automatic rebuild only; the stored layout of the example is hand arranged
-  'pv-boost-mrac.evlm': { uTurns: 1, crossings: 1, crossingsNearPin: 1 },   // automatic rebuild only; the stored layout is hand arranged, as in Fig. 1 of the paper
+  'pv-boost-mrac.evlm': { throughBody: 6, uTurns: 1, crossings: 5, crossingsNearPin: 4 },   // automatic rebuild only, measured again when the averaged converters and the energy measurement came in (twice the blocks); the stored drawing, hand arranged, has none of these (test below)
   'rectifier-12-pulse.json': { throughBody: 3, uTurns: 2 },   // measured when added (12 diodes, three-winding transformer, GridRouter)
   'rectifier-12-pulse-scr.json': { throughBody: 6, uTurns: 6, crossings: 1 }, // automatic rebuild only, without stored gate labels
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
@@ -112,7 +112,7 @@ test('FastSim examples (rebuilt from their netlists): legibility ceilings', () =
   }
 });
 
-for (const file of ['synchronous-generators.evlm', 'distribution-feeder.evlm']) test(`${file}: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing`, () => {
+for (const file of ['synchronous-generators.evlm', 'distribution-feeder.evlm', 'pv-boost-mrac.evlm']) test(`${file}: the stored drawing (layout + wires, hand arranged) is clean and is restored exactly, without re-routing`, () => {
   const parsed = parseExample(file);
   assert.ok(parsed.ok && parsed.warnings.length === 0, JSON.stringify([parsed.errors, parsed.warnings]));
   const merged = mergeTextIntoModel(null, parsed);
@@ -121,7 +121,7 @@ for (const file of ['synchronous-generators.evlm', 'distribution-feeder.evlm']) 
   const subs = merged.model.submodels, r = createFastSimRegistry(subs);
   const levels = [['main', merged.model.diagram], ...Object.entries(subs).map(([k, m]) => [k, m.diagram])];
   for (const [name, diagram] of levels) {
-    const state = fromJSON({ ...diagram, components: diagram.components.filter((c) => c.type !== 'sep_region') }, r).state;   // the region is the frame around its members, not an obstacle
+    const state = fromJSON({ ...diagram, components: diagram.components.filter((c) => c.type !== 'sep_region' && c.type !== 'note') }, r).state;   // the region is the frame around its members, and a note is a text: not obstacles
     const a = analyzeWires(state, r, { bodyOf: (k) => { const b = boxOf(k, sizeOf(k)); return { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }; } });
     assert.deepEqual([a.throughBody, a.uTurns, a.crossings, a.crossingsNearPin, a.pinsOnWire, a.overlaps, a.bodyOverlaps].map((l) => l.length), [0, 0, 0, 0, 0, 0, 0], `${name}: stored drawing`);
     // the shaft chain (machine, speed meter, torque source) and the nets of the shafts are straight, with no net label on them
