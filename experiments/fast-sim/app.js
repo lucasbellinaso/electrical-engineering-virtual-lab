@@ -1,3 +1,4 @@
+import {guardReload} from '../../assets/js/ui/reload-guard.js?v=1.1.183';
 import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import {createCCompiler} from '../../assets/js/c-compiler/index.js';
 import {simpleCSource, simpleCSignature, simpleCEntryPoints, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
@@ -21,6 +22,8 @@ import {sepLibrary, compatibility, defaultVariant, contextualSymbol, SEP_REGION_
 import {sepProfileProviderFor} from '../../assets/js/editor/sep-profile.js?v=1.1.183';
 import {INSERT_DEFAULTS, uniParams, viewForRegion} from '../../assets/js/editor/view/region-interaction.js?v=1.1.183';
 import {regionsOfState} from '../../assets/js/editor/region-component.js?v=1.1.183';
+import {planRmsFigures} from '../../assets/js/fastsim/sep-rms-plots.js?v=1.1.183';
+import {regionMessage} from '../../assets/js/editor/region-messages.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
@@ -37,6 +40,8 @@ import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
 import {createSavedRuns, snapshotRun, overlayRuns} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
+
+guardReload();
 import {createSavedRunsPanel} from '../../assets/js/ui/saved-runs-panel.js?v=1.1.183';
 import {createFigureGallery} from '../../assets/js/ui/figures/figure-gallery.js?v=1.1.183';
 import {createComparePanel} from '../../assets/js/ui/compare-panel.js?v=1.1.183';
@@ -386,6 +391,7 @@ let baseLabelLayer = null, baseLabelFrame = 0;
 /** Fluxo de potência das Regiões SEP (region-flow.js): resultados por região, anotações sobre o desenho e painel. */
 let regionFlow = null;
 const flowRegions = () => regionsOfState(doc.state).regions.filter(isFlowRegion);
+const rmsRegions = () => regionsOfState(doc.state).regions.filter((r) => r.mode === 'rms' && r.analysis === 'rms-dynamics');
 /** Região que o painel do fluxo mostra: a ativa ou, sem região ativa, a única do documento. */
 function flowPanelRegion() { const r = activeRegionObj(), all = r ? [] : flowRegions(); return r ? (isFlowRegion(r) ? r : null) : all.length === 1 ? all[0] : null; }
 function syncRegionFlow() {
@@ -1671,6 +1677,7 @@ async function runSimulation() {
   const check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   if (an.type === 'op') return runRegionFlow(m);
+  if (an.type === 'tran' && rmsRegions().length) return runRegionRms(m);   // o que está fora da região só pode ser controle (sep-rms-control.js); o resto é recusado com o motivo
   if (!await compileSimpleCBlocks(m)) return;
   if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const prevSel = wsPanel.selected();
@@ -1769,6 +1776,45 @@ function runRegionFlow(m) {
     }
   };
   w.postMessage({...runMessage(m, m.diagram), type: 'flow', regions, engine: kernelEngine()});
+}
+/** Dinâmica RMS das regiões desenhadas (sep-rms.js no Worker): uma figura por grandeza (ângulo, frequência, potência e tensão). */
+function runRegionRms(m) {
+  clearSimulationResults({silent: true});
+  const regions = rmsRegions(), id = ++runId, t0 = performance.now();
+  runContinuous = false; liveRun = null; setRunning(true); $('#pause-sim').hidden = true; say(tr('run.starting')); log(tr('run.starting'));
+  let w;
+  const fail = (text) => { if (worker === w) endRun(); else setRunning(false); say(text); log(text, 'error'); };
+  try { w = new Worker(WORKER_URL, {type: 'module'}); } catch (e) { fail(tr('run.noWorker', {message: String(e?.message ?? e)})); return; }
+  worker = w;
+  w.onerror = (e) => { e.preventDefault?.(); if (worker === w) fail(tr('run.noWorker', {message: e.message || e.filename || '?'})); };
+  w.onmessage = ({data}) => {
+    if (worker !== w || id !== runId) return;
+    if (data.type === 'log') log(data.text);
+    else if (data.type === 'error') fail(engineError(data));
+    else if (data.type === 'rmsResult') {
+      endRun();
+      for (const r of data.results) for (const d of r.diagnostics) log(`${r.region}: ${regionMessage(d, lang)}`, d.severity === 'error' ? 'error' : 'warn');
+      const ok = data.results.filter((r) => r.ok);
+      showRmsFigures(ok);
+      const text = ok.length === data.results.length ? tr('rms.done', {ms: Math.round(performance.now() - t0), regions: ok.map((r) => r.region).join(', ')}) : tr('rms.doneFailed', {regions: data.results.filter((r) => !r.ok).map((r) => r.region).join(', ')});
+      say(text); log(text, ok.length === data.results.length ? 'info' : 'error'); tourEvent('sim:finished');
+    }
+  };
+  w.postMessage({...runMessage(m, m.diagram), type: 'rms', regions, engine: kernelEngine()});
+}
+function showRmsFigures(results) {
+  // fecha as figuras antigas uma só vez; depois cada região cria as suas, com a própria base de tempo
+  const close = shownFigs.map((id) => ({op: 'close', id})), ops = [];
+  if (close.length) figures.apply({type: 'fig', ops: close, current: 0});
+  shownFigs = []; wsFig = 0;
+  const several = results.length > 1;
+  for (const p of planRmsFigures(results, nextFig)) {
+    nextFig = p.id + 1;
+    const title = tr('rms.fig.' + p.key) + (several ? ` — ${p.region}` : '');
+    const {spec} = tranWaveformSpec({nodes: p.names, time: p.time, nodeVoltages: p.signals, nodeTimes: {}}, {id: p.id, labels: {time: tr('run.timeAxis'), volt: '', title}});
+    ops.push({op: 'set', id: p.id, spec: {...spec, id: p.id}}); shownFigs.push(p.id);
+  }
+  if (ops.length) figures.apply({type: 'fig', ops, current: ops.at(-1).id});
 }
 const csv = (t) => String(t ?? '').split(/[,\s;]+/).filter(Boolean);
 /** DC and AC sweeps: the Worker runs the model many times (analysis.js) and answers with the curves. */
@@ -2518,7 +2564,6 @@ async function boot() {
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); runSimulation(); return; }   // as in EEVL Scripts
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r') { e.preventDefault(); return; }   // Ctrl+R never reloads (only the browser's button or Shift+F5)
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 's') { e.preventDefault(); saveModelFile(e.shiftKey); }

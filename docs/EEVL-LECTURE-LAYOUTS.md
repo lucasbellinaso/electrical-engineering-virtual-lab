@@ -16,7 +16,7 @@ Um layout organiza o início de um slide: onde ficam o título e as áreas de co
 - **Novo slide** insere o último layout utilizado, depois do slide selecionado. A seta ao lado abre a galeria. O botão com o retângulo vazio insere um slide em branco. As mesmas opções estão no menu do slide e no da miniatura.
 - Uma aula nova começa com a Capa. Enquanto nenhum layout é escolhido, o botão segue com Título e conteúdo. Ao abrir um arquivo, segue o último layout da aula, sem contar a capa.
 - **Layout do slide**, no painel Propriedades e nos menus, troca o layout do slide atual. Escolher de novo o mesmo layout devolve os conteúdos às áreas e repõe as áreas excluídas.
-- Um clique em uma área vazia começa a escrita. Os botões da área inserem texto, lista, equação, código ou imagem. A barra de ferramentas preenche a área selecionada ou, sem seleção, a primeira área de conteúdo livre. Sem área livre, insere um objeto como antes. Formas e setas não ocupam áreas.
+- Um clique em uma área vazia começa a escrita. Os botões da área inserem texto, lista, equação, código, imagem ou [aplicativo](EEVL-LECTURE-L5.md). A barra de ferramentas preenche a área selecionada ou, sem seleção, a primeira área de conteúdo livre. Sem área livre, insere um objeto como antes. Formas e setas não ocupam áreas.
 - O título também pode ser movido, redimensionado, girado e excluído. Um título excluído volta pelo campo Título do slide. A cópia de um título é um subtítulo, pois cada slide tem um só título.
 - No menu do objeto, "Voltar à posição automática" devolve o título ou o conteúdo ao lugar previsto no layout.
 
@@ -38,7 +38,7 @@ Nenhum conteúdo é removido, e a troca é um só passo do histórico. Um conte�
 - As [operações](../assets/js/lecture/slide-layout.js) de criar, trocar, mover o título e empilhar excedentes não usam DOM.
 - **Layout e tema são independentes.** O catálogo não tem cor, fonte nem fundo, e os [temas](EEVL-LECTURE-L2B.md) não têm posição. A ligação é a função da área, gravada em `data-area`: a folha do palco a usa para dar tamanho e cor com as variáveis do tema. Um tema da UFSM, do DERlab ou do EEVL poderá usar os mesmos layouts.
 - Uma área vazia é um objeto comum, sem texto. Por isso, seleção, alças, guias, teclado, cópia e histórico são os que já existiam.
-- A lista `offers` do catálogo diz o que uma área oferece. Tabelas, gráficos e aplicativos entram nela quando o editor puder inseri-los.
+- A lista `offers` do catálogo diz o que uma área oferece. Tabelas e gráficos entram nela quando o editor puder inseri-los.
 
 ## Formato
 

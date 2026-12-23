@@ -188,7 +188,7 @@ try {
   console.log('OK: ordem em profundidade, centralização e volta à posição automática.');
 
   // Slide and miniatures.
-  assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'code', 'image', 'shape', 'arrow',
+  assert.deepEqual(await menuAt(await spot(900, 500)), ['paste-', 'text', 'list', 'numbered', 'equation', 'code', 'image', 'shape', 'arrow', 'app',
     'new-slide', 'choose-slide', 'blank-slide', 'duplicate-slide', 'delete-slide-', 'layout', 'background', 'theme']);
   assert.equal(await selected(), null);
   await page.shot('menu-slide');
