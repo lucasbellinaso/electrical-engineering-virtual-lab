@@ -574,7 +574,7 @@ class ModelCheck {
         if (s.name === 'system') { this.checkSystem(s, call); continue; }
         this.checkCallShape(call, spec);
         if (s.name === 'analysis') this.checkAnalysis(call);
-        else call.kwargs.forEach((k) => { if (s.name !== 'title' && s.name !== 'description' && s.name !== 'provenance' && k.value.type !== 'name') this.checkExpr(k.value); });   // a bare word is an option (integration=tustin)
+        else call.kwargs.forEach((k) => { if (s.name !== 'title' && s.name !== 'description' && s.name !== 'provenance' && s.name !== 'tested' && k.value.type !== 'name') this.checkExpr(k.value); });   // a bare word is an option (integration=tustin)
         continue;
       }
       const sec = ModelCheck.sectionOf(call.callee);

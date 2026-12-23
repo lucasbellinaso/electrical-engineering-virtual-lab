@@ -15,7 +15,7 @@ const sha = createHash('sha256').update(TEXT).digest('hex');
 const MAIN = RAW.replace('a'.repeat(40), 'main'), WITH_FILE = MAIN.replace('research', 'arquivo');
 const BROKEN = TEXT.replace('R1 = resistor(', 'R1 = resistr('), DEPENDS = TEXT.replace('R = param(10)', "R = param(10)\nL = param(component('cargas/rl.evlm'))"), at = (u, n) => u.replace('research', n);
 const FILES = {[at(RAW, 'erro')]: [200, BROKEN], [at(MAIN, 'erro')]: [200, BROKEN], [at(RAW, 'arquivo')]: [200, DEPENDS], [RAW]: [200, TEXT], [MAIN]: [200, TEXT], [WITH_FILE]: [200, TEXT.replace('R = param(10)', "R = param(10)\nL = param(component('cargas/rl.evlm'))")], [RAW.replace('research', 'pagina')]: [200, '<!doctype html><title>x</title>']};
-const stub = `(()=>{const F=${J(FILES)},real=window.fetch;window.__asked=[];window.fetch=async(u,o)=>{if(!String(u).startsWith('https://raw.'))return real(u,o);window.__asked.push([String(u),o.credentials,o.referrerPolicy]);const f=F[u];const r=new Response(f?f[1]:'404',{status:f?f[0]:404});Object.defineProperty(r,'url',{value:String(u)});return r}})()`;
+const stub = `(()=>{const F=window.__files=${J(FILES)},real=window.fetch;window.__asked=[];window.fetch=async(u,o)=>{if(!String(u).startsWith('https://raw.'))return real(u,o);window.__asked.push([String(u),o.credentials,o.referrerPolicy]);const f=F[u];const r=new Response(f?f[1]:'404',{status:f?f[0]:404});Object.defineProperty(r,'url',{value:String(u)});return r}})()`;
 const open = async (query) => {
   await page.navigate(`/experiments/fast-sim/index.html?test=1${query}`);
   await wait(() => ev("document.documentElement.dataset.ready==='1' || !!document.documentElement.dataset.error"), 'fastsim ready');
@@ -73,7 +73,7 @@ try {
   const copy = async (what) => { await ev(`document.querySelector('[data-act=copy-${what}]').click()`); await wait(() => ev('window.__copied.length>0'), 'copied'); return ev('window.__copied.pop()'); };
   const written = await ev(`${T}.evlmDoc.text`);
   const fixed = await check(RAW.replace('raw.githubusercontent.com/ana/pesquisa/', 'github.com/ana/pesquisa/blob/'));
-  assert.deepEqual(fixed.notes.map((n) => n[0]), ['ok', 'ok', 'ok'], J(fixed)); assert.match(fixed.notes[1][1], /mesmo modelo/); assert.match(fixed.notes[2][1], /commit aaaaaaa/);
+  assert.deepEqual(fixed.notes.map((n) => n[0]), ['ok', 'ok', 'ok', 'warn'], J(fixed)); assert.match(fixed.notes[3][1], /não diz com que versão/); assert.match(fixed.notes[1][1], /mesmo modelo/); assert.match(fixed.notes[2][1], /commit aaaaaaa/);
   assert.equal(await ev(`${T}.evlmDoc.text`), written, 'checking does not write in the open document');
   await shot('compartilhar');
   const link = await copy('link');
@@ -104,6 +104,24 @@ try {
   await page.navigate(new URL(link).pathname + new URL(link).search + '&test=1');
   await wait(async () => { try { return (await ids()).includes('R1'); } catch { return false; } }, 'the shared link opens the model');
   console.log('PASS  share: fixed and current addresses, same or different model, texts, and the link opens the model again');
+
+  // the tested version: recorded only after a run of the model as it is, then shown by the share window, the text for a paper and the protected model
+  await open(''); await ev(`${T}.openModelText(${J(TEXT)},'research.evlm')`);
+  const press = () => ev("(document.querySelector('#menu-tested').click(),true)"), said = () => ev("document.querySelector('#run-status').textContent"), recorded = () => ev(`${T}.model.tested??null`);
+  await press(); assert.match(await said(), /Simule o modelo/); assert.equal(await recorded(), null);
+  await ev(`${T}.runSimulation()`); await wait(async () => /concluída|Erro|inválido/i.test(await said()), 'end of the run');
+  await press(); assert.match(await said(), /testado com o EEVL 1\.0\.0/); assert.match((await recorded()).date, /^\d{4}-\d\d-\d\d$/);
+  const kept = await ev(`${T}.modelEvlmText()`);
+  assert.match(kept, /tested = eevl\(version='1\.0\.0', date='/); assert.match(kept, /integration=tustin/); assert.match(kept, /eventCacheLimit=8192/);
+  for (const [text, kind, about] of [[kept, 'ok', /com todos os ajustes/], [kept.replace(', eventCacheLimit=8192', ''), 'warn', /eventCacheLimit/]]) {
+    await ev(`(window.__files[${J(RAW)}]=[200,${J(text)}],true)`);
+    await ev("document.querySelector('#menu-share-link').click()"); const r = await check(RAW);
+    assert.deepEqual(r.notes.at(-1)[0], kind, J(r)); assert.match(r.notes.at(-1)[1], about);
+    await ev("document.querySelector('.fs-link-win [data-act=close]').click()");
+  }
+  await ev(`${T}.openModelText(${J(kept.replace("version='1.0.0'", "version='0.9.0'"))},'antigo.evlm',null,null,{kind:'link',origin:${J(RAW)}})`);
+  assert.match(await ev("document.querySelector('.fs-lock-bar').textContent"), /Testado com o EEVL 0\.9\.0 .*esta página é a versão 1\.0\.0/); assert.equal(await ev("document.querySelector('#menu-tested').hidden"), true);
+  console.log('PASS  tested version: only after a run, every setting written, shown when sharing and when protected');
 
   await size(390, 780);
   await ev("document.querySelector('#menu-open-link').click()");

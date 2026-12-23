@@ -9,8 +9,8 @@ export const LECTURE_LAYOUT_ORIGIN = Object.freeze({ x: 43, y: 38 });
 export const LECTURE_AREA_ROLES = Object.freeze({
   subtitle: Object.freeze({ prefix: 'subtitulo', tag: 'p', offers: Object.freeze([]) }),
   heading: Object.freeze({ prefix: 'cabecalho', tag: 'h3', offers: Object.freeze([]) }),
-  // Tables, charts and applications join this list when the editor can insert them.
-  content: Object.freeze({ prefix: 'conteudo', tag: 'p', offers: Object.freeze(['text', 'list', 'equation', 'code', 'image']) }),
+  // Tables and charts join this list when the editor can insert them.
+  content: Object.freeze({ prefix: 'conteudo', tag: 'p', offers: Object.freeze(['text', 'list', 'equation', 'code', 'image', 'app']) }),
 });
 
 const box = (x, y, width, height) => Object.freeze({ x, y, width, height });

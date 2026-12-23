@@ -1,5 +1,6 @@
 // Converts HTML written without the Lecture convention into a lesson, with a report of every loss.
 // The source is read as inert data: no script runs, no resource is loaded and no element reaches the page.
+import { findLectureApp, lectureAppContent } from './app.js';
 import { LECTURE_VERSION, LectureFormatError, validateLecture } from './document.js';
 import { readOuterTags } from './html.js';
 import { cleanLectureSvg } from './svg.js';
@@ -96,7 +97,8 @@ function readPage(source, ownerDocument) {
   };
 }
 
-export function importLectureHtml(source, window = globalThis) {
+/** `apps` is the EEVL catalog: frames and links of its applications become applications of the lesson. */
+export function importLectureHtml(source, window = globalThis, { apps = [] } = {}) {
   if (typeof source !== 'string' || !source.trim() || source.includes('\0') || source.length > MAX_SOURCE) {
     throw new LectureFormatError('invalid-source', 'html', 'Forneça um arquivo HTML de texto, com até 40 MB.');
   }
@@ -188,6 +190,19 @@ export function importLectureHtml(source, window = globalThis) {
       return /^https?:$/.test(url.protocol) ? url.href : null;
     } catch { return null; }
   };
+  function application(url, element) {
+    const app = findLectureApp(url ?? '', apps);
+    if (!app) return null;
+    const content = lectureAppContent(app, lang);
+    // The words of the author stay as the title. An address written as text says nothing.
+    const words = (element.localName === 'a' ? element.textContent : element.title ?? '').replace(/\s+/g, ' ').trim();
+    if (words && !/^(?:https?:|www\.)\S*$/i.test(words)) content.children[0].children = [words];
+    note('app', textOf(content), false);
+    const { search, hash } = new URL(url);
+    if (search || hash) note('app-address', search + hash);
+    if (element.localName === 'a') useText(element);
+    return content;
+  }
   /** Visible mark for what could not be converted, with its address when there is one. */
   function placeholder(kind, element) {
     const link = address(element.getAttribute('src') ?? element.getAttribute('data') ?? element.querySelector?.('source[src]')?.getAttribute('src') ?? '');
@@ -390,7 +405,7 @@ export function importLectureHtml(source, window = globalThis) {
     return node('table', parts);
   }
 
-  const PREFIX = { p: 'texto', h3: 'subtitulo', ul: 'texto', ol: 'texto', pre: 'codigo', table: 'tabela', img: 'imagem', figure: 'figura', blockquote: 'citacao', aside: 'nota' };
+  const PREFIX = { p: 'texto', h3: 'subtitulo', ul: 'texto', ol: 'texto', pre: 'codigo', table: 'tabela', img: 'imagem', figure: 'figura', div: 'aplicativo', blockquote: 'citacao', aside: 'nota' };
 
   /** Objects of a slide, in reading order. Containers without a meaning in the format are opened. */
   function blocks(nodes, objects) {
@@ -446,8 +461,12 @@ export function importLectureHtml(source, window = globalThis) {
         const images = [...child.querySelectorAll('img, svg')];
         if (images.length && !child.textContent.trim()) blocks(images, objects);
         else {
-          const text = trimEnds(inline(child.childNodes));
-          if (hasContent(text)) add(node('p', text), child);
+          // A paragraph with nothing but the address of an application is the place of the application.
+          const [only] = child.children;
+          const app = child.children.length === 1 && only.localName === 'a' && only.textContent.trim() === child.textContent.trim() && application(only.getAttribute('href'), only);
+          const text = app ? [] : trimEnds(inline(child.childNodes));
+          if (app) add(app, child);
+          else if (hasContent(text)) add(node('p', text), child);
         }
       } else if (tag === 'ul' || tag === 'ol' || tag === 'menu') {
         const content = list(child);
@@ -497,7 +516,7 @@ export function importLectureHtml(source, window = globalThis) {
           }
         } else blocks(child.childNodes, objects);
       } else if (EMBEDS.has(tag)) {
-        add(placeholder(kinds[tag] ?? kinds.other, child), child);
+        add((tag === 'iframe' && application(child.getAttribute('src') ?? child.getAttribute('data-src'), child)) || placeholder(kinds[tag] ?? kinds.other, child), child);
       } else if (tag === 'hr') note('separator');
       else {
         if (tag === 'form' || tag === 'fieldset') note('form', child.textContent);

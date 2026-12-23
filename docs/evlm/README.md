@@ -67,6 +67,7 @@ model nome                                    ← o modelo principal; as portas 
   description = text(pt_BR='...')
   references = works('AUTOR. Título. Ano. DOI: ...')   ← os trabalhos a citar por quem usa o modelo; opcional, só informação
   provenance = source(library='...', ...)       ← de que biblioteca o modelo foi copiado (docs/EVLIB.md); só informação
+  tested = eevl(version='1.0.0', date='2026-12-23')   ← com que versão do EEVL o autor simulou o modelo, e quando; opcional, só informação
   lib = library('caminho.evlm')               ← outro .evlm usado por referência (arquivo ou link)
   files ... end                               ← .h, .c e .wasm por link
   ports ... end                               ← tipo de cada porta

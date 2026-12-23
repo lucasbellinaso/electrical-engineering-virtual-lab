@@ -1,7 +1,11 @@
+import { EEVL_SITE, mountLectureApp } from '../../assets/js/lecture/app.js';
 import { cropLectureImage } from '../../assets/js/lecture/crop.js';
 import { buildLecturePage } from '../../assets/js/lecture/page.js';
 import { lecturePlayer } from '../../assets/js/lecture/player.js';
 import { paintLectureShape } from '../../assets/js/lecture/shape.js';
+
+// Beside the applications, as on the site or in a local copy of it, the preview uses them. The saved file uses the site.
+const site = location.protocol.startsWith('http') ? new URL('../../', location.href).href : EEVL_SITE;
 
 /**
  * Presents the lesson being edited, without saving it. The page of the student is parsed as inert data and
@@ -42,7 +46,7 @@ export function createPresentation({ label, onClose }) {
       page.documentElement.lang = model.lang;
       page.title = model.title;
       page.body.replaceChildren(...[...source.body.children].filter(element => element.localName !== 'script').map(element => page.importNode(element, true)));
-      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage);
+      player = lecturePlayer(page, {}, paintLectureShape, cropLectureImage, element => mountLectureApp(element, EEVL_SITE, site));
       player.show(index);
 
       const back = page.createElement('button');

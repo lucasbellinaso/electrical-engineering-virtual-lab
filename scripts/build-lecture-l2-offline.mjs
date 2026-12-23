@@ -18,9 +18,13 @@ const hash = text => `'sha256-${createHash('sha256').update(text).digest('base64
 if (/<\/script/i.test(js)) throw new Error('O bundle contém um delimitador de script.');
 const main = reference.match(/<main\b[\s\S]*<\/main>/)?.[0];
 if (!main) throw new Error('Documento de referência inválido.');
-const policy = `default-src 'none'; script-src ${hash(js)}; style-src ${hash(css)} ${hash(katexCss)}; img-src data:; base-uri 'none'; form-action 'none'`;
+const site = 'https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/';
+const apps = JSON.stringify(JSON.parse(await readFile(new URL('../data/simulators.json', import.meta.url), 'utf8'))
+  .filter(app => app.status === 'available').map(({ id, title, description, keywords, path }) => ({ id, title, description, keywords, path }))).replaceAll('<', '\\u003c');
+const policy = `default-src 'none'; script-src ${hash(js)}; style-src ${hash(css)} ${hash(katexCss)}; img-src data: ${site}logoEEVL.svg; frame-src ${site}; base-uri 'none'; form-action 'none'`;
 const html = template.replace(/(<meta http-equiv="Content-Security-Policy" content=")[^"]+/, (_match, prefix) => prefix + policy)
+  .replace(/ *<link rel="icon"[^>]*>\n/, '')
   .replace('<link rel="stylesheet" href="./editor.css">', () => `<style>${css}</style>\n  <style>${katexCss}</style>`)
   .replace('<script type="module" src="./editor.js"></script>',
-    () => `<template id="lecture-reference">${main}</template>\n<script type="application/json" id="lecture-math-fonts">${fonts}</script>\n<script type="module">${js}</script>`);
+    () => `<template id="lecture-reference">${main}</template>\n<script type="application/json" id="lecture-apps">${apps}</script>\n<script type="application/json" id="lecture-math-fonts">${fonts}</script>\n<script type="module">${js}</script>`);
 await writeFile(output, html, 'utf8');

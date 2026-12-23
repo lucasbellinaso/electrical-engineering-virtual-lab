@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data: https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/logoEEVL.svg; frame-src 'self' https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/; base-uri 'none'; form-action 'none'">
   <title>EEVL Lecture</title>
+  <link rel="icon" href="../../assets/branding/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./editor.css">
 </head>
 <body>
@@ -43,6 +44,7 @@
         <button type="button" class="tool" id="add-image" data-icon="image"><span class="tool-name" data-label="add-image"></span></button>
         <button type="button" class="tool" id="add-shape" data-icon="shapes"><span class="tool-name" data-label="add-shape"></span></button>
         <button type="button" class="tool" id="add-arrow" data-icon="arrow"><span class="tool-name" data-label="add-arrow"></span></button>
+        <button type="button" class="tool" id="add-app" data-icon="app"><span class="tool-name" data-label="add-app"></span></button>
       </div>
     </div>
     <span class="separator" aria-hidden="true"></span>
@@ -129,6 +131,21 @@
   </dialog>
   <input type="file" id="lesson-file" accept=".html,.htm,text/html" hidden>
   <input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+  <dialog id="app-dialog" aria-labelledby="app-title">
+    <h2 id="app-title" data-label="add-app"></h2>
+    <label class="app-field"><span data-label="app-search"></span><input type="search" id="app-search" autocomplete="off"></label>
+    <p class="hint" id="app-count" role="status"></p>
+    <ul id="app-list"></ul>
+    <form id="app-link-form" novalidate>
+      <h3 data-label="app-external"></h3>
+      <label class="app-field"><span data-label="app-address"></span><input type="url" id="app-address" placeholder="https://"></label>
+      <label class="app-field"><span data-label="app-name"></span><input type="text" id="app-name"></label>
+      <div class="crop-actions">
+        <button type="button" id="app-cancel" data-label="crop-cancel"></button>
+        <button type="submit" class="primary" data-label="app-add-link"></button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="import-dialog" aria-labelledby="import-title">
     <h2 id="import-title" data-label="import-title"></h2>
     <p id="import-summary"></p>
