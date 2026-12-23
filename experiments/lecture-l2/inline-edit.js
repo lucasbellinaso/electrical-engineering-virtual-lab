@@ -74,12 +74,12 @@ export function createInlineEdit({ sheet, label, math, edit, endGroup, find, onC
     const set = (name, value) => layer.style.setProperty(name, value);
     // A turned object keeps its center: the editor takes the size before the rotation and turns with it.
     const turn = text.closest('.stage-object')?.style.rotate ?? '';
-    const width = turn ? text.offsetWidth : box.width / scale;
-    const height = turn ? text.offsetHeight : box.height / scale;
-    set('left', `${(box.x + box.width / 2 - origin.x) / scale - width / 2}px`);
-    set('top', `${(box.y + box.height / 2 - origin.y) / scale - height / 2}px`);
-    set('width', `${width}px`);
-    set('min-height', `${height}px`);
+    const boxWidth = turn ? text.offsetWidth : box.width / scale;
+    const boxHeight = turn ? text.offsetHeight : box.height / scale;
+    set('left', `${(box.x + box.width / 2 - origin.x) / scale - boxWidth / 2}px`);
+    set('top', `${(box.y + box.height / 2 - origin.y) / scale - boxHeight / 2}px`);
+    set('width', `${boxWidth}px`);
+    set('min-height', `${boxHeight}px`);
     set('rotate', turn || 'none');
     set('color', getComputedStyle(inked).color);
     for (const name of ['font-family', 'font-size', 'font-weight', 'font-style', 'text-align']) set(name, style.getPropertyValue(name));
