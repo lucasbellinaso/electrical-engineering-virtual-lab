@@ -145,13 +145,14 @@ export function effectiveFrequency(fNominal, fInput) {
  * ciclo (anula o termo de 2ω); insensível ao erro angular δ. A duração física da janela independe de dt: guarda-se a integral acumulada F(t) = ∫v·cosθ, ∫v·sinθ em
  * instantes de fronteira espaçados de W/`buckets` (memória limitada a `8·buckets` pontos, nunca proporcional a 1/dt) e a janela é F(t) − F(t − W), com interpolação
  * linear dentro do intervalo. Custo O(1) por amostra, também quando f varia continuamente (o ponteiro de busca só avança). Até a janela encher (`ready` falso) V̂ = 0.
- * Requer dt ≤ W/4 (senão o estimador não resolve o semiciclo): lança um erro explícito.
+ * `cycles` = 1 (carga com ângulo próprio): janela de um ciclo inteiro, que anula também a componente contínua e todas as harmônicas inteiras, nas duas sequências; a de meio ciclo só anula as que ficam em ordem par no eixo θ.
+ * Requer dt ≤ 1/(8f) (senão o estimador não resolve o semiciclo): lança um erro explícito.
  */
 export class AmpWindow {
-  constructor(dt, fNominal, buckets = 64) {
+  constructor(dt, fNominal, buckets = 64, cycles = 0.5) {
     if (!(dt > 0) || !(fNominal > 0)) throw new Error('AmpWindow: dt e f devem ser > 0');
     if (dt > 1 / (8 * fNominal)) throw new Error(`o passo dt = ${dt} s não resolve a janela de meio ciclo do estimador de amplitude (f = ${fNominal} Hz): use dt ≤ ${1 / (8 * fNominal)} s`);
-    this.dt = dt; this.fNominal = fNominal; this.M = buckets; this.rejectedF = 0; this.wasReady = false; this.shortWindow = false; this.cap = 8 * buckets;
+    this.cycles = cycles; this.dt = dt; this.fNominal = fNominal; this.M = buckets; this.rejectedF = 0; this.wasReady = false; this.shortWindow = false; this.cap = 8 * buckets;
     this.T = new Float64Array(this.cap); this.Fc = new Float64Array(this.cap); this.Fs = new Float64Array(this.cap);
     this.n = 1; this.first = 0;   // pontos guardados: números absolutos first … first+n−1 (ciclo no anel)
     this.t = 0; this.fc = 0; this.fs = 0; this.nextT = 0; this.lo = 0;
@@ -166,7 +167,7 @@ export class AmpWindow {
   add(xc, xs, f) {
     // frequência efetiva que o passo não resolve (dt > 1/(8f)): mantém a nominal e registra a última rejeitada (`rejectedF`) para o diagnóstico
     if (!this.resolves(f)) { this.rejectedF = f; f = this.fNominal; }
-    const dt = this.dt, W = 1 / (2 * f);
+    const dt = this.dt, W = this.cycles / f;
     this.t += dt; this.fc += xc * dt; this.fs += xs * dt;
     if (this.t >= this.nextT - 1e-12 * dt) {   // fronteira: guarda (t, F)
       const j = (this.first + this.n) % this.cap;
@@ -206,7 +207,7 @@ function refInputs(p) {
   return [...(mode !== 'qonly' && on(p.extP) ? ['P'] : []), ...(mode === 'pq' || mode === 'qonly' ? (on(p.extQ) ? ['Q'] : []) : []), ...(mode === 'pf' && on(p.extFP) ? ['FP'] : [])];
 }
 /**
- * `angle` = int no `cpl_ac3`: sem o pino `theta`. O núcleo acha o fasor da própria tensão na janela de meio ciclo (`AmpWindow`: `Vhat` e `delta`), contra um eixo que gira em `f`. No trifásico a janela
+ * `angle` = int no `cpl_ac3`: sem o pino `theta`. O núcleo acha o fasor da própria tensão na janela de um ciclo (`AmpWindow`: `Vhat` e `delta`), contra um eixo que gira em `f`. No trifásico a janela
  * anula a sequência negativa e a corrente é de sequência positiva, como no fluxo da Região SEP; nas cargas por fase, cada uma usa a tensão do seu ramo.
  *
  * A potência constante só vale para a fundamental. Fora dela (harmônicas, ressonâncias da linha, transitórios) a carga é a resistência de mesma potência aparente na tensão nominal `Vn` (`dampingConductance`),
@@ -214,7 +215,12 @@ function refInputs(p) {
  */
 export const internalAngle = (p) => p?.angle === 'int';
 /** Parâmetros do `cpl_ac3` com a tensão de referência do ZIP: com `angle` = int ela é a nominal de linha `Vn` (RMS), aqui em pico de fase. */
-export const cplAc3Params = (p = {}) => (internalAngle(p) && p.Vn !== undefined ? { ...p, V0: Number(p.Vn) * Math.sqrt(2 / 3) } : p);
+export const cplAc3Params = (p = {}) => (internalAngle(p) ? { ...p, V0: Number(p.Vn ?? 13800) * Math.sqrt(2 / 3) } : p);
+/** `Vn` do ângulo próprio: finita e positiva; sem ela não há amortecimento nem referência do ZIP. */
+function checkRated(c) {
+  const Vn = Number(c.params?.Vn ?? 13800);
+  if (internalAngle(c.params) && !(Vn > 0 && Number.isFinite(Vn))) throw new Error(`fastsim: ${c.id}: Vn (${c.params.Vn}) deve ser uma tensão de linha finita e maior que zero`);
+}
 /** Condutância (S) entre a fase e o ponto comum que absorve |P + jQ| com a tensão de pico `V` (n = 3: trifásica; 1: um ramo); 0 = sem amortecimento. */
 export function dampingConductance(p, V, n) {
   const mode = PQ_MODES.includes(p.pqmode) ? p.pqmode : 'pq', x = (k) => Math.abs(Number(p[k] ?? 0)) || 0, P = mode === 'qonly' ? 0 : x('P'), Q = mode === 'pq' || mode === 'qonly' ? x('Q') : 0;
@@ -251,6 +257,7 @@ const SPLIT = Object.freeze({
  * modo que trocar a ligação de uma carga equilibrada não muda a potência nem os limites. Não há controles externos de P, Q e FP. Devolve null: o componente é substituído.
  */
 function expandSplit(c, tag, net, add) {
+  checkRated(c);
   const p = cplAc3Params(c.params), wye = p.conn === 'Y', perphase = on(p.perphase), ports = c.ports, { ratio, branches } = wye ? SPLIT.Y : SPLIT.delta;
   const what = wye ? 'a ligação em estrela (conn = Y)' : 'o triângulo por fase (perphase)', back = wye ? 'volte a conn = delta' : 'desligue perphase';
   if (refInputs(p).length) throw new Error(`fastsim: ${c.id}: ${what} não aceita controle externo de ${refInputs(p).join(', ')}; ${back}, desligue ${refInputs(p).map((x) => 'ext' + x).join(', ')} e troque de novo (as ligações do componente ficam como estão)`);
@@ -294,6 +301,7 @@ export function expandCplAc(flat) {
     const tag = safe(c.id), net = (n) => `__cpl_${tag}_${n}`, three = c.type === 'cpl_ac3';
     if (three && cplAc3Split(c.params ?? {})) return expandSplit(c, tag, net, add);   // uma carga por fase: estrela com neutro ou triângulo por fase (Etapa Z2)
     if ((three ? ['a', 'b', 'c'] : ['a', 'an']).some((k) => c.ports[k] === undefined)) return c;   // a validação aponta a porta não conectada
+    if (three) checkRated(c);
     const params = { ...(three ? cplAc3Params(c.params) : c.params ?? {}) };
     if (params.Slim === '' || params.Slim === undefined) params.Slim = '0';   // vazio = sem limite de potência aparente (0 no bloco)
     const G = three && internalAngle(params) ? dampingConductance(params, Number(params.V0), 3) : 0;

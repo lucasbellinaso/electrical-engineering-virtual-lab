@@ -249,7 +249,7 @@ const projectTabs = createDocTabs({onChange: id => { activeOrigin = id ?? null; 
     script = snap.script; showScript();
     textEditor?.setText(snap.textDraft ?? ''); textDirty = snap.textDirty;
     evlmDoc = snap.evlmText == null ? null : createEvlmDocument(snap.evlmText, {lang}); evlmGenerated = !!snap.evlmGenerated;
-    setLock(snap.lock ?? null);
+    setLock(snap.lock ?? null); leaveAutoOp();
   },
   isPristine: () => !path.length && !doc.state.components.length && !model.netlist && !textDirty});
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
@@ -902,6 +902,8 @@ function onlyFlowRegions() {
   const members = new Set(flowRegions().flatMap((r) => r.members));
   return members.size > 0 && doc.state.components.every((c) => members.has(c.id) || c.type === SEP_REGION_TYPE || isDrawingType(c.type));
 }
+/** Desfaz a escolha automática do ponto de operação quando a condição dela deixa de valer: a região passou ao modo EMT, o desenho ganhou uma parte a simular no tempo, ou a aba é outra. A escolha da pessoa fica. */
+function leaveAutoOp() { if (an.type === 'op' && autoOp && !analysisPicked && !onlyFlowRegions()) { setAnalysisType('tran'); autoOp = false; } }
 /** O erro do motor com os nomes das portas desenhadas (a porta agrupada, não cada fase). */
 const engineError = (msg) => tr('run.error', {message: drawnPinMessage(msg.message ?? '?', (id) => doc.getComponent(id))});
 function setAnalysisType(type) {
@@ -1579,7 +1581,7 @@ async function runSimulation() {
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
   if (an.type === 'tran' && !analysisPicked && onlyFlowRegions()) { setAnalysisType('op'); autoOp = true; log(tr('an.opAuto')); }
-  else if (an.type === 'op' && autoOp && !analysisPicked && !flowRegions().length) { setAnalysisType('tran'); autoOp = false; }   // a região passou ao modo EMT
+  leaveAutoOp();
   if (an.type === 'op' && !flowRegions().length) { const m = tr('an.opNeedsRegion'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   // a tab with an .evlm document runs what the document compiles to (assets/js/evlm/fastsim-run.js): the diagram's pending changes go into

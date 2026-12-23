@@ -70,6 +70,18 @@ try {
   const rows = (id) => ev(`[...document.querySelectorAll('#${'${id}'} tbody tr')].map(r=>[...r.children].map(c=>c.textContent))`.replace('${id}', id));
   const state = () => ev(`document.querySelector('.fs-flow-state')?.dataset.state ?? ''`);
 
+  // nobody chose the type yet: Simulate solves the operating point only while the drawing has nothing else; a time-domain part added to it, or another tab, goes back to the simulation in time
+  const chosen = () => ev(`document.getElementById('sim-type').value`), circuit = () => ev(`(()=>{const s=${T}.stack,add=(id,type,x,y,params={})=>s.addComponent({id,type,position:{x,y},params});
+    add('V9','vdc',100,700,{V:'10'});add('R9','resistor',300,700);add('G9','ground',200,800);const at=(c,p)=>${T}.doc.ports(c).find((q)=>q.id===p).position,w=(a,p,b,q)=>{const A=at(a,p),B=at(b,q);s.addWire({from:{componentId:a,portId:p},to:{componentId:b,portId:q},vertices:A.x===B.x||A.y===B.y?[]:[{x:B.x,y:A.y}]});};
+    w('V9','p','R9','p');w('V9','n','G9','p');w('R9','n','G9','p');return true})()`);
+  await ev(`${T}.openModelText(${JSON.stringify(MODEL)}, 'fluxo.json');true`); await sleep(800); assert.equal(await chosen(), 'tran'); await run(); assert.equal(await chosen(), 'op'); assert.match(await status(), /Fluxo de potência concluído/);
+  await circuit(); await run(); assert.equal(await chosen(), 'tran', await status()); assert.doesNotMatch(await status(), /Fluxo de potência/);
+  await ev(`${T}.openModelText(${JSON.stringify(MODEL)}, 'fluxo.json');true`); await sleep(800); await run(); assert.equal(await chosen(), 'op');
+  await ev(`document.querySelector('.eev-tab-add').click();true`); await sleep(500); assert.equal(await ev(`${T}.doc.state.components.length`), 0); await circuit(); await run(); assert.equal(await chosen(), 'tran', await status()); assert.match(await status(), /Simulação concluída/);
+  const names = await ev(`[...document.querySelectorAll('.eev-tab')].map((t)=>t.textContent)`), flowTab = names.findLastIndex((n) => n.includes('fluxo')); assert.ok(flowTab >= 0, names.join());
+  await ev(`document.querySelectorAll('.eev-tab')[${flowTab}].click();true`); await sleep(800); await run(); assert.equal(await chosen(), 'op', await status());
+  await ev(`document.querySelectorAll('.eev-tab')[${names.length - 1}].click();true`); await sleep(500);
+
   // without a region the operating point is not offered
   await ev(`document.getElementById('sim-config').click();true`); await sleep(200);
   assert.equal(await type('op'), 'tran', 'no region: the operating point cannot be chosen');
