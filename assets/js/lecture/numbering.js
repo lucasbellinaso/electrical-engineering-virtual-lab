@@ -94,9 +94,13 @@ export function lectureNumbers(lesson) {
     }
   });
   const known = new Map(sources.map(source => [source.id, source]));
-  const cited = [...new Set(references.filter(({ note }) => !note).concat(references).map(({ id }) => known.get(id)).filter(Boolean))];
+  const cited = [...new Set(references.filter(({ note }) => !note).map(({ id }) => known.get(id)).filter(Boolean))];
   const pages = slides.flatMap(({ objects }) => objects.filter(({ generated }) => generated).flatMap(({ id, content }) => content.children.map(() => id)));
   cited.forEach((source, index) => targets.set(source.id, { kind: 'source', text: `[${index + 1}]`, href: source.link ?? (pages[index] ? `#${pages[index]}` : null) }));
+  // A source that only a note cites is not in the list: it has no number, and it is not missing either.
+  for (const { id, note } of references) {
+    if (note && known.has(id) && !targets.has(id)) targets.set(id, { kind: 'source', text: '[ ]', href: known.get(id).link ?? null });
+  }
   return { targets, sections, equations, cited, broken: references.filter(({ id }) => !targets.has(id)).map(({ note: _, ...item }) => item) };
 }
 
