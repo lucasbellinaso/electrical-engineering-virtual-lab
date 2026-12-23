@@ -82,14 +82,14 @@ export function solveRegionRms(comps, region, options = {}) {
     if (off > on && off <= opt.tStop) events.push({ time: off, type: 'shunt', id: bus, value: { re: 0, im: 0 } });
   }
   // controladores desenhados fora da região (sep-rms-control.js): blocos de sinal, sensores e atuadores ligados às máquinas
-  const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi });
+  const control = compileRmsControl(comps, net, info, { others: new Set(opt.otherMembers ?? []), multi: !!opt.multi, dt: opt.step });
   diagnostics.push(...control.diagnostics.map((d) => ({ region: region.id, ...d })));
   const reported = control.diagnostics.length; groups = control.groups;
   if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
   let out;
   try {
-    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controller ? [control.controller] : [], events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
+    ({ result: out } = runSepRegion({ ...input, mode: 'rms' }, { machines, controllers: control.controllers, events: [...events, ...(opt.events ?? [])], tStop: opt.tStop, method: opt.method, step: opt.step, maxStep: opt.maxStep, relTol: opt.relTol, absTol: opt.absTol }));
   } catch (e) {
     const later = control.diagnostics.slice(reported);   // a inicialização do controlador diz por quê (sep-rms-control.js)
     if (later.length) diagnostics.push(...later.map((d) => ({ region: region.id, ...d })));

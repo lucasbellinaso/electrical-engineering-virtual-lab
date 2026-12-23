@@ -1,0 +1,59 @@
+/**
+ * Motor de blocos do FastSim no passo da dinâmica RMS (docs/SEP-RMS-CONTROL.md): os grupos de sinais desenhados fora da região que usam blocos além dos que a RMS
+ * compila (zona morta, atraso, tabela, comparador, …) rodam no motor de blocos do FastSim, com o passo da RMS como passo do motor.
+ *
+ * Acoplamento AMOSTRADO: a cada passo do motor o controlador lê os sensores (tensão e velocidade do fim do passo anterior da rede) e escreve os atuadores,
+ * que ficam SEGURADOS (retentor de ordem zero) até o passo seguinte. Logo, a malha fechada tem um atraso de um passo em relação ao controlador compilado
+ * (contínuo, resolvido junto com a rede); com o passo pequeno perto da menor constante de tempo do regulador, o resultado se aproxima do contínuo.
+ * @module fastsim/sep-rms-blocks
+ */
+import { validateModel, compileModel, MODEL_FORMAT } from './model.js';
+import { BLOCKS, sigLength } from './blocks.js';
+
+/** Blocos que nunca rodam aqui: não são só sinais do controle (PWM e tempo de comutação, arquivos, scripts e código C pedem o motor completo). */
+export const ENGINE_DENY = Object.freeze(new Set(['pwm', 'deadtime', 'to_file', 'script', 'nlss', 'simple_c', 'probe', 'scope', 'blackbox']));
+/** Bloco de sinal do FastSim que o motor deste módulo executa. */
+export const isEngineBlock = (type) => !!BLOCKS[type] && !ENGINE_DENY.has(type);
+
+/**
+ * @param {object[]} blocks componentes de sinal do grupo (todos os blocos, inclusive os que a RMS também compila)
+ * @param {{id:string,out:string}[]} sensors sensores: a rede `out` recebe o valor medido
+ * @param {{id:string,inp:string}[]} actuators atuadores: a rede `inp` é o comando
+ * @param {number} dt passo do motor (o da RMS)
+ * @returns {{runner: {tick:(t:number,k:number,values:number[])=>number[]}|null, errors:string[]}}
+ */
+export function createBlockRunner(blocks, sensors, actuators, dt) {
+  const parts = [...blocks.map((b) => ({ id: b.id, type: b.type, params: b.params, ports: b.ports })),
+    ...sensors.map((s) => ({ id: '__s_' + s.id, type: 'constant', params: { value: 0 }, ports: { y: s.out } })),
+    ...actuators.map((a) => ({ id: '__a_' + a.id, type: 'probe', params: { name: '__a_' + a.id }, ports: { u: a.inp } }))];
+  const chk = validateModel({ format: MODEL_FORMAT, version: 1, name: 'rms-blocos', netlist: { components: parts }, simulation: { dt, tStop: dt } });
+  if (!chk.ok) return { runner: null, errors: chk.errors };
+  let plan;
+  try { plan = compileModel(chk.flat, {}); } catch (e) { return { runner: null, errors: [String(e.message ?? e)] }; }
+  const sigs = plan.signals.map((s) => new Float64Array(sigLength(s.width, s.dtype)));
+  const c = { t: 0, k: 0, dt, prevDt: dt, variable: false, dry: false };
+  const inst = [];
+  for (const b of plan.blocks) {
+    const B = BLOCKS[b.type];
+    const state = B.init(b.params, { id: b.id, dt, tStop: Infinity, clock: undefined, variable: false, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost: null, S0: b.S0, A: b.A, warn: () => {} });
+    inst.push({ B, state, ins: b.inSig.map((i) => sigs[i]), outs: b.outSig.map((i) => sigs[i]), type: b.type, id: b.id, pb: b });
+  }
+  const sensorSig = sensors.map((s) => inst.find((b) => b.id === '__s_' + s.id).outs[0]);
+  const actuatorSig = actuators.map((a) => inst.find((b) => b.id === '__a_' + a.id).ins[0]);
+  const run = inst.filter((b) => b.type !== 'probe' && !b.id.startsWith('__s_'));   // os sensores são escritos de fora
+  const updaters = run.filter((b) => b.B.update);
+  return {
+    errors: [],
+    runner: {
+      /** Um passo do motor: sensores -> saídas dos blocos na ordem do plano -> comandos dos atuadores (lidos antes de avançar o estado). */
+      tick(t, k, values) {
+        c.t = t; c.k = k;
+        values.forEach((v, i) => { sensorSig[i][0] = v; });
+        for (const b of run) b.B.output(b.state, b.ins, b.outs, c);
+        const cmd = actuatorSig.map((s) => s[0]);
+        for (const b of updaters) b.B.update(b.state, b.ins, c);
+        return cmd;
+      },
+    },
+  };
+}

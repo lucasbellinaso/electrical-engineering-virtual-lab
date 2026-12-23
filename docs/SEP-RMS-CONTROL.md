@@ -27,6 +27,18 @@ Constantes e degraus são escalares finitos (`rms-control-vector` para vetores).
 na saída) e integra até a esquerda dele com o comando antigo, então o Tustin não antecipa o efeito do degrau.
 Com várias regiões RMS no modelo, cada região lê só os grupos de sinal cujos sensores e atuadores tocam as suas máquinas.
 
+## Blocos fora do conjunto compilado: motor de blocos no passo da RMS
+Um grupo de sinais (blocos ligados entre si) que tem algum bloco de sinal do FastSim fora da lista acima (zona morta, atraso, tabela, comparador, …) roda
+**inteiro** no motor de blocos do FastSim (`sep-rms-blocks.js`), com o passo da RMS (`rms_step`) como passo do motor. O acoplamento é **amostrado**:
+a cada passo o motor lê os sensores (tensão e velocidade no fim do passo anterior da rede) e escreve os atuadores, que ficam segurados (retentor de ordem
+zero) até o passo seguinte. Por isso a malha fechada tem **um passo de atraso** em relação ao controlador compilado, que é contínuo e resolvido junto com a
+rede; a simulação avisa disso (`rms-control-sampled`, aviso, não erro) e, com o passo pequeno diante da menor constante de tempo do regulador, o resultado se
+aproxima do compilado. Os instantes do motor são pontos de parada da integração (Tustin e ode45), sem criar amostras extras na saída.
+Partida: o motor roda parado nas medidas iniciais até as saídas assentarem; elas têm de igualar o que o fluxo exige (senão `rms-control-init-command`,
+com o valor entregue e o esperado, como no controlador compilado). Continuam recusados PWM, tempo de comutação, arquivos, scripts e código C
+(`rms-control-unsupported`) e o que o motor não aceita (`rms-control-engine`, com o motivo). Grupos compilados e grupos do motor de blocos podem coexistir
+no mesmo modelo; cada máquina continua com um só atuador de campo e um de torque.
+
 ## Recusas, com o motivo
 Fora da região só entram sensores, atuadores e os blocos acima. Qualquer outro componente é recusado: circuito elétrico (vai para dentro da
 região), PWM e formas de onda (não existem em fasores) e blocos sem modelo ainda (`rms-control-unsupported`, com o tipo). Também são recusados sensor
@@ -36,6 +48,6 @@ O que a rede da região já recusa (por exemplo, elétrico ligado à região e f
 ## Verificação e limites
 `node --test tests/sep-rms-control.test.mjs`: AVR proporcional e com integrador, regulador de velocidade com atraso de turbina em `tf`, Tustin × ode45,
 partida sem transitório, recusas; `scripts/check-sep-rms-browser.mjs` desenha o AVR fora da região e roda no navegador com os dois métodos.
-Limites: sem os demais blocos do FastSim (para esses, uma etapa seguinte pode rodar o motor de blocos no passo da RMS, com acoplamento amostrado);
+Limites: os demais blocos do FastSim rodam amostrados, com um passo de atraso (seção acima);
 sem PSS dedicado (um PSS é um filtro `tf` sobre a velocidade somado à referência do AVR, e já cabe nos blocos acima); sem limitadores com anti-windup;
 só a máquina `wfsm`.
