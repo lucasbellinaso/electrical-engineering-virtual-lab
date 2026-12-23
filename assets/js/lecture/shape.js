@@ -125,8 +125,10 @@ export function drawLectureShape(element, width, height, arrowHead) {
     }
   }
   let label = element.querySelector(':scope > .shape-label');
-  if (!label && element.textContent.trim()) {
-    label = document.createElement('span');
+  // Paragraphs and lists make the label a block.
+  const blocks = !!element.querySelector(':scope > :is(p, h3, ul, ol)');
+  if (!label && (blocks || element.textContent.trim())) {
+    label = document.createElement(blocks ? 'div' : 'span');
     label.className = 'shape-label';
     label.append(...element.childNodes);
     element.append(label);

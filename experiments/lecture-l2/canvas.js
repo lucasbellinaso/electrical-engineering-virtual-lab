@@ -419,6 +419,28 @@ export function createLectureCanvas({ workspace, frame, sheet, blocks, title, la
     finish(false);
   }, { capture: true });
   window.addEventListener('pointerdown', event => { pressed = event.target; }, { capture: true });
+  // The edge of the selection is over the border of the object: a double click there writes, as in the rest of the object.
+  selection.grips.get('move').addEventListener('dblclick', () => { if (selected) onEdit(selected, null); });
+  // An empty shape lets the click through to what is below, but a double click inside the shape that was selected writes in it.
+  const insideShape = (view, { clientX, clientY }) => {
+    const box = view?.shape && !view.line ? view.element.getBoundingClientRect() : null;
+    if (!box) return false;
+    const [x, y] = [(clientX - box.x) / box.width * 2 - 1, (clientY - box.y) / box.height * 2 - 1];
+    return view.shape.dataset.shape === 'ellipse' ? x * x + y * y <= 1 : Math.abs(x) <= 1 && Math.abs(y) <= 1;
+  };
+  let chosenShape = null;
+  sheet.addEventListener('click', event => {
+    if (insideShape(views.get(selected), event)) chosenShape = { id: selected, at: event.timeStamp };
+    else if (chosenShape && event.timeStamp - chosenShape.at > 600) chosenShape = null;
+  }, { capture: true });
+  sheet.addEventListener('dblclick', event => {
+    if (!chosenShape || event.timeStamp - chosenShape.at > 800 || !insideShape(views.get(chosenShape.id), event)) return;
+    const { id } = chosenShape;
+    chosenShape = null;
+    event.stopPropagation();
+    onSelect(id, null);
+    onEdit(id, null);
+  }, { capture: true });
   workspace.addEventListener('click', event => {
     const keeps = '.stage-object, .selection, .sheet-title, .inline-edit';
     if (selected && !event.target.closest(keeps) && !pressed?.closest?.(keeps)) onSelect(null, null);

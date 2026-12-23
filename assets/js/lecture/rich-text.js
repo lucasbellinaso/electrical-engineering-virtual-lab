@@ -3,7 +3,7 @@
 // same text always gives the same markup, whatever the browser did while typing.
 import { LECTURE_FONT_KEYS, readLectureStyle, writeLectureStyle } from './font.js';
 import {
-  inlineToMarkdown, isLectureInline, isLectureList, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
+  inlineToMarkdown, isLectureInline, isLectureList, isLectureShapeBlocks, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
 } from './text.js';
 
 const ORDER = ['strong', 'em', 'u', 's', 'sub', 'sup'];
@@ -105,7 +105,7 @@ const aligned = ({ align: _, ...line }, align) => align ? { ...line, align } : l
  * 'p', 'h3', 'ul' or 'ol', and its `align`, if any. A single text is one line without a type. Returns null when the content has other structures.
  */
 export function richLinesOf(content) {
-  if (!isLectureTextBox(content)) {
+  if (!isLectureTextBox(content) && !isLectureShapeBlocks(content)) {
     if (!LECTURE_INLINE_CONTAINERS.has(content.tag) || !isLectureInline(content.children)) return null;
     return [{ depth: 0, type: null, units: unitsOfInline(content.children) }];
   }
@@ -133,7 +133,9 @@ export function richLinesOf(content) {
 
 /** Writes the lines in the node they came from. */
 export function setRichLines(content, lines) {
-  if (!lines[0].type) {
+  // The text of a shape stays plain, as in files that already exist, until it needs a list, a heading or an alignment.
+  const plain = !lines[0].type || (lines.length === 1 && lines[0].type === 'p' && !lines[0].align && Object.hasOwn(content.attrs ?? {}, 'data-shape'));
+  if (plain) {
     content.children = inlineOfUnits(lines[0].units);
     return;
   }

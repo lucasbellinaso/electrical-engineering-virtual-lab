@@ -5,7 +5,7 @@ import { LECTURE_CROP_ATTRIBUTES, lectureCropProblem } from './crop.js';
 import { LECTURE_FONT_ATTRIBUTES, LECTURE_STYLE_ATTRIBUTES, lectureStyleAttributes, lectureStyleProblem } from './font.js';
 import { isLecturePlaceholder, LECTURE_AREA_ROLES, LECTURE_LAYOUTS } from './layouts.js';
 import { isLectureLine, isLectureShape, LECTURE_SHAPE_ATTRIBUTES, lectureShapeProblem } from './shape.js';
-import { isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
+import { isLectureShapeBlocks, isLectureTextBox, isPlainTextBox, LECTURE_TEXT_BLOCKS } from './text.js';
 import { LECTURE_NO_IMAGE, LECTURE_THEME_FIELDS, lectureThemeProblem, lectureThemeStylesheet } from './theme.js';
 
 export const LECTURE_VERSION = 1;
@@ -128,6 +128,8 @@ function validateNode(node, allowed, path, references, depth = 0, inLink = false
   if (tag === 'pre') requireValue(children.length === 1 && children[0]?.tag === 'code', 'invalid-code', path,
     'Um bloco pre contém exatamente um elemento code.');
   const box = isLectureTextBox(node);
+  const blocks = box || isLectureShapeBlocks(node);
+  requireValue(!isLectureShapeBlocks(node) || children.every(child => typeof child === 'object'), 'invalid-text', path, 'Uma forma com blocos de texto não mistura blocos e texto solto.');
   requireValue(!box || children.length > 0, 'invalid-text', path, 'Uma caixa de texto tem ao menos um bloco.');
   for (const [index, child] of children.entries()) {
     const childPath = `${path}.children[${index}]`;
@@ -136,7 +138,7 @@ function validateNode(node, allowed, path, references, depth = 0, inLink = false
       text(child, childPath);
       continue;
     }
-    validateNode(child, box ? LECTURE_TEXT_BLOCKS : CHILDREN[tag], childPath, references, depth + 1, inLink || tag === 'a');
+    validateNode(child, blocks ? LECTURE_TEXT_BLOCKS : CHILDREN[tag], childPath, references, depth + 1, inLink || tag === 'a');
   }
 }
 

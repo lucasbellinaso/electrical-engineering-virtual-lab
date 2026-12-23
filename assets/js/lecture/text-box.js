@@ -5,7 +5,7 @@
 import { LECTURE_ALIGNMENTS } from './font.js';
 import { inlineOfUnits, richLinesOf, richTypeAt, setRichLines, toggleRichList, unitsOfInline } from './rich-text.js';
 import {
-  inlineToMarkdown, isLectureInline, isLectureList, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
+  inlineToMarkdown, isLectureInline, isLectureList, isLectureShapeBlocks, isLectureTextBox, LECTURE_INLINE_CONTAINERS, LECTURE_LIST_LEVELS, lectureLiteral, markdownToInline,
 } from './text.js';
 
 const ITEM = /^([ \t]*)(?:([-*•])|\d{1,3}[.)])(?: |$)/;
@@ -204,7 +204,7 @@ export function editBoxLines(value, start, end, action) {
 export function lectureTextFields(content, path = []) {
   const { tag, children } = content;
   if (tag === 'pre') return [{ path: [...path, 0], kind: 'code', value: children[0].children.join('') }];
-  if (isLectureTextBox(content)) {
+  if (isLectureTextBox(content) || isLectureShapeBlocks(content)) {
     const value = boxToMarkdown(content);
     if (value !== null) return [{ path, kind: 'box', value }];
   }

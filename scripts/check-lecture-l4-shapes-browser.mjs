@@ -105,6 +105,29 @@ try {
   assert.equal(await hit(at.line), 'forma-3');
   console.log('OK: formas e setas por ponteiro e teclado, direção, rótulo, estilo e seleção do que está abaixo.');
 
+  // The shape is a text box: a double click inside an unfilled shape that was selected writes in it, with paragraphs and lists.
+  const click2 = async (x, y, count) => { for (const type of ['mousePressed', 'mouseReleased']) await page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: count }); };
+  const key = async (name, code) => { for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: code, ...(name === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); };
+  await click('#add-shape');
+  for (const [name, value] of [['x', 600], ['y', 400], ['width', 300], ['height', 120]]) await set(field(name), String(value));
+  const middle = await center('[data-object="forma-4"]');
+  await click2(middle.x, middle.y, 1);
+  await click2(middle.x, middle.y, 2);
+  await page.wait(() => ev("document.activeElement.classList.contains('rich-edit')"), 'Texto da forma aberto com duplo clique no interior');
+  await page.cdp('Input.insertText', { text: 'Título' });
+  await key('Enter', 13);
+  await click('#add-list');
+  await page.cdp('Input.insertText', { text: 'um' });
+  await key('Enter', 13);
+  await page.cdp('Input.insertText', { text: 'dois' });
+  await key('Escape', 27);
+  await page.wait(() => ev("!!document.querySelector('[data-object=\"forma-4\"] .shape-label ul li:nth-child(2)')"), 'Lista na forma');
+  assert.equal(await ev("document.querySelector('[data-object=\"forma-4\"] .shape-label').localName"), 'div');
+  assert.equal(await ev("document.querySelector('[data-object=\"forma-4\"] .shape-label').innerText.replace(/\\s+/g, ' ')"), 'Título um dois');
+  await page.shot('forma-com-lista');
+  await click('#undo');
+  console.log('OK: texto da forma como caixa de texto, com duplo clique no interior da forma vazia.');
+
   const malicious = join(folder, 'circuito.svg');
   await writeFile(malicious, `<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "x">]>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 100" onload="parent.hacked=1">

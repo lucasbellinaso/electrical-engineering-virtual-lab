@@ -42,7 +42,9 @@ test('Lecture L4: recusa formas fora do contrato', () => {
   }
   assert.throws(() => validateLecture(lesson({ 'data-shape': 'box', style: 'x' })), { code: 'unsupported-attribute' });
   assert.throws(() => validateLecture(lesson({ 'data-shape': 'box' }, [], null)), { code: 'invalid-layout' });
-  assert.throws(() => validateLecture(lesson({ 'data-shape': 'box' }, [{ tag: 'p', attrs: {}, children: [] }])), { code: 'unsupported-element' });
+  assert.throws(() => validateLecture(lesson({ 'data-shape': 'box' }, [{ tag: 'img', attrs: { alt: '', src: 'a.png' }, children: [] }])), { code: 'unsupported-element' });
+  // The text of a shape takes blocks, but not blocks mixed with loose text.
+  assert.throws(() => validateLecture(lesson({ 'data-shape': 'box' }, [{ tag: 'p', attrs: {}, children: ['a'] }, 'solto'])), { code: 'invalid-text' });
 });
 
 test('Lecture L4: pontas da linha e caixa são equivalentes nas oito direções', () => {
@@ -85,4 +87,25 @@ test('Lecture L4: imagem SVG entra só como imagem', () => {
     data.slides[0].objects[0].content = image(src);
     assert.throws(() => validateLecture(data), { code: 'invalid-image' });
   }
+});
+
+test('Lecture L4: o texto da forma é uma caixa de texto, com parágrafos, listas e alinhamento', async () => {
+  const { isLectureShapeBlocks } = await import('../assets/js/lecture/text.js');
+  const { richLinesOf, setRichLines } = await import('../assets/js/lecture/rich-text.js');
+  const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
+  const blocks = [node('p', ['Título'], { 'data-align': 'left' }), node('ul', [node('li', ['um']), node('li', ['dois'])])];
+  const data = lesson({ 'data-shape': 'ellipse', 'data-fill': 'surface' }, blocks);
+  assert.doesNotThrow(() => validateLecture(data));
+  const html = serializeLecture(data);
+  assert.match(html, /<div [^>]*data-shape="ellipse"[^>]*>\s*<p data-align="left">Título<\/p>\s*<ul>\s*<li>um<\/li>/);
+  const [content] = [data.slides[0].objects.at(-1).content];
+  assert.equal(isLectureShapeBlocks(content), true);
+  const lines = richLinesOf(content);
+  assert.deepEqual(lines.map(({ type, depth }) => [type, depth]), [['p', 0], ['ul', 0], ['ul', 0]]);
+  // Alone and plain, the paragraph goes back to the text of the shape, as in the files that already exist.
+  setRichLines(content, [{ depth: 0, type: 'p', units: [...'Servidor'].map(text => ({ text, marks: [] })) }]);
+  assert.deepEqual(content.children, ['Servidor']);
+  setRichLines(content, [{ depth: 0, type: 'p', align: 'right', units: [...'Servidor'].map(text => ({ text, marks: [] })) }]);
+  assert.equal(content.children[0].tag, 'p');
+  assert.equal(content.children[0].attrs['data-align'], 'right');
 });
