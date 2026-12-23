@@ -1336,11 +1336,29 @@ Implementação: `experiments/fast-sim/protection.js`; `setGuard` em `assets/js/
 scripts, texto, submodelos, ajustes) confere o cadeado na página. O EEVL Spice não usa a guarda. Testes: `tests/fastsim-protected.test.mjs` e `scripts/check-fastsim-protected-browser.mjs`, que
 compara o modelo antes e depois de cada tentativa.
 
+## Cenários
+
+Aba **Cenários**, à esquerda: conjuntos de valores dos parâmetros do modelo principal, e do tempo total, para o mesmo circuito. Ficam no `.evlm` (`scenarios`, [linguagem](evlm/README.md)).
+
+- **Salvar como novo cenário** guarda os valores atuais da aba Modelo. **Abrir** um cenário põe os valores dele no modelo. **Atualizar** grava os valores atuais no cenário aberto.
+- **Um cenário guarda só o que varia.** Quando um parâmetro muda entre dois cenários, os anteriores passam a dizer o valor que tinham. Os outros parâmetros valem para todos; a aba avisa
+  quando um deles mudou. **×** em «Valores que mudam» devolve um parâmetro ao modelo.
+- Se os valores atuais não estão em nenhum cenário, abrir outro pede confirmação.
+- **Simular todos** roda um a um, com o circuito, os scripts e as figuras de cada um, guarda os resultados nas execuções salvas e abre a aba Comparar. O cenário aberto é o último, então
+  o modelo termina como estava. Para no primeiro que não terminar. Só na análise no tempo, sem o modo contínuo.
+- **Salvar resultados (CSV) ao simular** baixa `<modelo>-<cenário>.csv` com as sondas (ou, sem sondas, os sinais registrados).
+- **No script de saída**, `scenario` é o nome do cenário (texto vazio quando os valores não são de nenhum): `writematrix([t v], [scenario '.csv'])`. Os arquivos que o script escreve
+  (`writematrix`, `writetable`, `csvwrite`, `dlmwrite`) são baixados ao fim da simulação. O navegador pode pedir permissão para baixar vários.
+- **Modelo protegido:** o leitor abre e simula os cenários do autor, também quando os parâmetros não têm `open=true`, e não os altera.
+- **Ainda não há:** trocar o arquivo de um bloco `from_file` por cenário, rodar cenários ao mesmo tempo, cenários na linha de comando e no EEVL Scripts.
+
+Código: `assets/js/fastsim/scenarios.js` (regras, sem DOM) e `experiments/fast-sim/scenario-panel.js`. Testes: `tests/fastsim-scenarios.test.mjs` e `scripts/check-fastsim-scenarios-browser.mjs`.
+
 ## Execuções salvas e aba Compare
 
 O botão **Salvar execução** guarda, só na memória da aba do projeto, uma cópia decimada (≤ 20 000 pontos por curva, envelope mín/máx preservado) dos sinais, do workspace e dos parâmetros escalares da execução (`assets/js/ui/saved-runs.js`). As salvas marcadas na lista aparecem tracejadas nas figuras. A estrela ★ marca a **referência**.
 
-A lista **Execuções salvas** (renomear, ★, remover, limpar, contagem e tamanho) fica só na aba Comparar; o Workspace tem apenas o botão **Salvar execução**, na mesma linha das abas. A aba **Comparar** (ao lado de Workspace) mostra, por padrão, as **figuras** do painel Figuras (subplots, eixos e rótulos LaTeX) com as execuções marcadas sobrepostas: a atual em traço cheio e as salvas tracejadas, com a legenda `curva [execução]` (`Atual`, `Run 1`, `Run 2`…). Só se repetem curvas cujo nome é o de um sinal gravado (`compareFigureSpecs` em `compare-core.js`); as demais, como um gráfico x–y do script, aparecem só da execução atual. Abaixo vêm a referência (★ ou escolhida na lista), os parâmetros que diferem e as variáveis escalares do workspace (diferença e %, maiores mudanças primeiro). As **métricas de erro** não aparecem por padrão: o botão **Adicionar métrica** mostra um sinal à escolha, com a referência tracejada, a atual cheia e o erro `atual − referência` embaixo; **Remover métrica** as oculta de novo. A **métrica** vem de uma lista suspensa: erro máximo (com sinal), erro RMS ponderado no tempo e diferença do valor final. A referência é interpolada linearmente nos instantes da atual (retenção para sinais discretos), só para o cálculo, e a comparação vale na janela de tempo comum. O cálculo é puro e testável (`assets/js/ui/compare-core.js`, `tests/compare-core.test.mjs`); a tela está em `compare-panel.js`. Como as curvas salvas são decimadas, as métricas usam as curvas reduzidas. Overshoot e tempo de acomodação virão como novos itens da mesma lista; o Spice fica para depois.
+A lista **Execuções salvas** (renomear, ★, remover, limpar, contagem e tamanho) fica só na aba Comparar; o Workspace tem apenas o botão **Salvar execução**, na mesma linha das abas. A aba **Comparar** (ao lado de Workspace) mostra, por padrão, as **figuras** do painel Figuras (subplots, eixos e rótulos LaTeX) com as execuções marcadas sobrepostas: a atual em traço cheio e as salvas tracejadas, com a legenda `curva [execução]` (`Atual`, `Run 1`, `Run 2`…). Só se repetem curvas cujo nome é o de um sinal gravado (`compareFigureSpecs` em `compare-core.js`), menos nas execuções de cenários, que guardam as próprias figuras e repetem todas; as demais, como um gráfico x–y do script, aparecem só da execução atual. Abaixo vêm a referência (★ ou escolhida na lista), os parâmetros que diferem e as variáveis escalares do workspace (diferença e %, maiores mudanças primeiro). As **métricas de erro** não aparecem por padrão: o botão **Adicionar métrica** mostra um sinal à escolha, com a referência tracejada, a atual cheia e o erro `atual − referência` embaixo; **Remover métrica** as oculta de novo. A **métrica** vem de uma lista suspensa: erro máximo (com sinal), erro RMS ponderado no tempo e diferença do valor final. A referência é interpolada linearmente nos instantes da atual (retenção para sinais discretos), só para o cálculo, e a comparação vale na janela de tempo comum. O cálculo é puro e testável (`assets/js/ui/compare-core.js`, `tests/compare-core.test.mjs`); a tela está em `compare-panel.js`. Como as curvas salvas são decimadas, as métricas usam as curvas reduzidas. Overshoot e tempo de acomodação virão como novos itens da mesma lista; o Spice fica para depois.
 
 ## Lista "Análises" do script de saída
 

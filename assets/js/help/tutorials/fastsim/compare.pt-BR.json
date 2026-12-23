@@ -59,7 +59,7 @@
       "items": [
         "Tudo fica só na memória do navegador, separado por aba de projeto. Nada vai para o arquivo do modelo; fechar a aba do navegador apaga as execuções.",
         "Cada curva é guardada com no máximo cerca de 20 000 pontos. Uma curva mais longa é reduzida (decimada): o tempo é dividido em 10 000 trechos e de cada trecho ficam a amostra mínima e a máxima, mais a primeira e a última amostra do sinal. O envelope (picos e vales) é preservado; os pontos intermediários não. Curvas com até 20 000 pontos são guardadas inteiras. Passe o mouse sobre o nome da execução na lista: a dica mostra a hora, o tamanho e, se houve redução, «reduzida a ≤20 000 pontos por curva».",
-        "Cabem até 8 execuções por aba de projeto, somando no máximo 150 MB. Ao passar do limite, a execução mais antiga que não é a referência ★ é removida, com o aviso «Limite atingido: removida(s) …». Uma execução que sozinha passa de 150 MB não é salva.",
+        "Cabem até 16 execuções por aba de projeto, somando no máximo 150 MB. Ao passar do limite, a execução mais antiga que não é a referência ★ é removida, com o aviso «Limite atingido: removida(s) …». Uma execução que sozinha passa de 150 MB não é salva.",
         "Os nomes automáticos são `Run 1`, `Run 2`…; o título da lista mostra quantas execuções há (por exemplo 3/8) e quanta memória ocupam. **Limpar todas** apaga a lista."
       ]
     },

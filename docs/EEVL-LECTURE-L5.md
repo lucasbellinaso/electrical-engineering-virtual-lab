@@ -7,12 +7,13 @@ No editor, o aplicativo aparece como um quadro com o título e se move, gira, co
 ## Formato
 
 ```html
-<div id="aplicativo-1" data-app="entropy-coding">
+<div id="aplicativo-1" data-app="entropy-coding" data-app-view="compact">
   <a href="https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/simulators/digital-communications/entropy-coding/index.html">Codificação de entropia: Huffman e aritmética</a>
 </div>
 ```
 
 - `data-app` é o `id` do aplicativo em [`data/simulators.json`](../data/simulators.json).
+- `data-app-view="compact"` é opcional e pede o [modo compacto](LESSON-VIEW.md). Em um aplicativo que não o oferece, a aula abre a página inteira.
 - O conteúdo é um único link, no site do EEVL, sem parâmetros nem fragmento. O texto do link é o título mostrado.
 - Posição e tamanho são opcionais. Sem eles, o aplicativo ocupa a largura do slide e 380 px de altura.
 - O editor avisa quando o `id` e o endereço não são do mesmo aplicativo do catálogo.
@@ -43,9 +44,9 @@ O roteiro usa uma cópia local do site, que sai do ar durante o teste.
 ## Limites
 
 - A aula confere se o site responde, não se o aplicativo ainda existe. Se o endereço mudar, aparece a página de erro do site.
-- O aplicativo precisa de internet e aparece com a página inteira, inclusive o cabeçalho.
-- Abre com os parâmetros iniciais e no idioma do navegador ou da última escolha no site, não no idioma da aula.
+- O aplicativo precisa de internet e abre com os parâmetros iniciais.
+- Sem modo compacto, aparece a página inteira, com cabeçalho, no idioma do navegador ou da última escolha no site.
 - Com o foco dentro do aplicativo, as setas do teclado são dele. Os botões da aula continuam funcionando.
-- Fora da tela, uma simulação em andamento não é suspensa pela aula.
-- Inserir só uma parte do aplicativo, guardar parâmetros e suspender a execução dependem do contrato de montagem descrito no [plano](EEVL-LECTURE-PLAN.md).
+- Fora do palco, o Chrome para o desenho e reduz os temporizadores do aplicativo. Um cálculo em `Worker` continua. Entre os aplicativos do catálogo, isso importa em FastSim e EEVL Scripts, que ficam para as etapas L6 e L7.
+- Escolher a parte inicial do aplicativo, guardar parâmetros e obter uma imagem do estado dependem do contrato de montagem descrito no [plano](EEVL-LECTURE-PLAN.md).
 - Verificado em Chrome. Firefox e Safari ainda requerem teste.

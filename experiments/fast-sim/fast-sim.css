@@ -241,3 +241,17 @@
 .fs-limp-help{margin:0 0 10px;font-size:12.5px;color:var(--muted)}.fs-limp-zero summary{cursor:pointer;padding:6px 0;font-size:13px}
 .fs-limp-error{margin:6px 0 0;color:#ba3535;font-size:12.5px}.fs-limp-error:empty{display:none}
 @media (max-width:900px){.fs-limp .eev-field input[type=text],.fs-limp .eev-field select{font-size:16px;min-height:44px}.fs-limp .ce-btn{min-height:44px}}
+
+/* Scenarios tab (scenario-panel.js) */
+.fs-scenarios{padding:10px}.fs-scenarios .fs-sub-h{margin:0 0 4px}.fs-scenarios p{margin:0 0 8px}
+.fs-scenarios input[type=text]{width:100%;box-sizing:border-box;min-height:32px;padding:4px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}
+.fs-scn-new{display:grid;gap:6px;margin:0 0 12px}.fs-scn-new label{font-size:12.5px;font-weight:600}
+.fs-scn-list{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}
+.fs-scn{border:1px solid var(--line);border-radius:7px;padding:8px}.fs-scn[data-on]{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.fs-scn-head{display:flex;align-items:center;gap:8px}.fs-scn-open{flex:1 1 auto;min-width:0;text-align:left;justify-content:flex-start;font-weight:600;overflow-wrap:anywhere;white-space:normal}
+.fs-scn-badge{flex:0 0 auto;font-size:11.5px;padding:2px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}.fs-scn-badge[data-kind=changed]{color:var(--ink);border-style:dashed}
+.fs-scn-values{margin:6px 0 0;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12.5px}.fs-scn-values div{display:flex;gap:5px}.fs-scn-values dt{color:var(--muted)}.fs-scn-values dd{margin:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.fs-scn-save{display:flex;align-items:center;gap:8px;min-height:32px;margin-top:4px;font-size:12.5px}.fs-scn-save input{width:18px;height:18px;flex:0 0 auto}
+.fs-scn-tools,.fs-scn-keys{display:flex;flex-wrap:wrap;gap:6px}.fs-scn-tools .ce-btn,.fs-scn-keys .ce-btn{font-size:12.5px}.fs-scn-keys p{flex:1 0 100%;margin:10px 0 0}
+.fs-scn-lose{border:1px dashed var(--accent);border-radius:7px;padding:8px;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px}.fs-scn-lose p{flex:1 0 100%;margin:0;font-size:13px}
+@media (max-width:900px){.fs-scenarios input[type=text]{font-size:16px;min-height:44px}.fs-scenarios .ce-btn,.fs-scn-save{min-height:44px}}

@@ -21,12 +21,22 @@ const entropy = apps.find(app => app.id === 'entropy-coding');
 let online = true;
 const hits = [];
 const reports = [];
+const queries = new Map();
 let prying = false;
+let busy = false;
+const ticks = { frame: 0, timer: 0 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const server = http.createServer(async (request, response) => {
   if (!online) { request.socket.destroy(); return; }
   const { pathname, search } = new URL(request.url, 'http://x');
   hits.push(pathname);
+  if (search) queries.set(pathname, search);
+  if (pathname === '/tick') { ticks[search.slice(1)]++; response.writeHead(204).end(); return; }
+  // An application that never stops drawing nor counting.
+  if (busy && pathname.endsWith('/entropy-coding/index.html')) {
+    response.writeHead(200, { 'content-type': 'text/html' }).end(`<script>let count = 0; (function draw() { if (++count % 6 === 0) fetch('/tick?frame'); requestAnimationFrame(draw); })(); setInterval(() => fetch('/tick?timer'), 100);</script>`);
+    return;
+  }
   if (pathname === '/report') { reports.push(decodeURIComponent(search)); response.writeHead(204).end(); return; }
   // An application that tries to leave its frame.
   if (prying && pathname.endsWith('/entropy-coding/index.html')) {
@@ -75,6 +85,12 @@ try {
   assert.equal(await text('[data-object="aplicativo-1"] [data-app] [data-link]'), entropy.title['pt-BR']);
   assert.equal(await ev("document.querySelector('#blocks iframe')"), null);
   await page.shot('l5-editor');
+  // The compact view is a choice.
+  await page.wait(() => ev("document.querySelector('[data-app-compact]')?.closest('label').hidden === false"), 'Opção do modo compacto');
+  assert.equal(await ev("document.querySelector('[data-app-compact]').checked"), true);
+  await click('[data-app-compact]');
+  await page.wait(() => ev("document.querySelector('[data-app-compact]')?.checked === false"), 'Página inteira');
+  await click('#undo');
   // An address of the site becomes the application. Another one, a link.
   await click('#add-app');
   await page.wait(() => ev("document.querySelector('#app-dialog').open"), 'Galeria');
@@ -107,6 +123,8 @@ try {
   await page.wait(() => ev("document.querySelector('#app-dialog').open"), 'Troca');
   await click('[data-id="buck-steady"]');
   assert.equal(await ev(`${placed}.dataset.app`), 'buck-steady');
+  await page.sleep(100);
+  assert.equal(await ev("document.querySelector('[data-app-compact]').closest('label').hidden"), true);
   await click('#undo');
   console.log('OK: galeria com busca, endereço do EEVL como aplicativo, externo como link, área do layout e troca.');
 
@@ -158,7 +176,9 @@ try {
   await click('#present');
   const inFrame = code => ev(`(page => ${code})(document.querySelector('#presentation iframe').contentDocument)`);
   await page.wait(() => inFrame("page.querySelector('#aplicativo-1')?.dataset.appState === 'open'"), 'Aplicativo na prévia', 30000);
-  assert.match(await inFrame("page.querySelector('.app-frame').contentDocument.body.textContent"), /entrop/i);
+  const inApp = code => inFrame(`(app => ${code})(page.querySelector('.app-frame').contentDocument)`);
+  await page.wait(() => inApp("!!app.querySelector('.lesson-parts')"), 'Modo compacto');
+  assert.deepEqual(await inApp("[app.documentElement.lang, app.documentElement.dataset.theme, app.querySelector('.sim-header').getClientRects().length]"), ['pt-BR', 'light', 0]);
   await inFrame("page.querySelector('[data-next]').click()");
   await page.wait(() => inFrame("page.querySelector('#conteudo-1')?.dataset.appState === 'open'"), 'Aplicativo girado na prévia', 30000);
   assert.equal(await inFrame("page.querySelector('#conteudo-1').closest('.stage-object').style.rotate"), '5deg');
@@ -167,7 +187,7 @@ try {
   await inFrame("page.querySelector('[data-back]').click()");
   await click('#save-lesson');
   const saved = await page.wait(() => readFile(join(folder, 'aula.html'), 'utf8'), 'Aula salva');
-  assert.match(saved, /<div data-app="entropy-coding" id="aplicativo-1"><a href="https:\/\/lucasbellinaso\.github\.io\/[^"]+\/entropy-coding\/index\.html">/);
+  assert.match(saved, /<div data-app="entropy-coding" data-app-view="compact" id="aplicativo-1"><a href="https:\/\/lucasbellinaso\.github\.io\/[^"]+\/entropy-coding\/index\.html">/);
   assert.match(saved, /<div data-app="rc-rl-first-order" data-area="content" [^>]*data-layout-rotation="5"[^>]* id="conteudo-1">/);
   assert.match(saved, /<a href="https:\/\/phet\.colorado\.edu\/pt_BR\/simulations\/ohms-law">Lei de Ohm \(PhET\)<\/a>/);
   assert.doesNotMatch(/<main[\s\S]*<\/main>/.exec(saved)[0], /<iframe/);
@@ -213,6 +233,8 @@ try {
   assert.equal(hits.filter(path => path.endsWith('/entropy-coding/index.html')).length, 1);
   await ev("document.querySelector('[data-next]').click(); document.querySelector('[data-next]').click()");
   await page.wait(async () => await state('app-2') === 'open', 'Segundo aplicativo', 30000);
+  // Only the application that declares the compact view receives parameters.
+  assert.deepEqual([...queries].filter(([path]) => path.endsWith('.html')).map(([path, query]) => [path.split('/').at(-2), query]), [['entropy-coding', '?lesson=1&lang=pt-BR&theme=light']]);
   const { data } = await page.cdp('Page.printToPDF', { preferCSSPageSize: true, printBackground: true });
   assert.equal((Buffer.from(data, 'base64').toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length, 3);
   await page.cdp('Emulation.setEmulatedMedia', { media: 'print' });
@@ -224,6 +246,35 @@ try {
   assert.equal(await ev("(r => r.width <= innerWidth && r.height > 400)(document.querySelector('#app-2').getBoundingClientRect())"), true);
   await page.size(1366, 768);
   console.log('OK: aula do aluno com aviso sem internet, nova tentativa, estado preservado, impressão e celular.');
+
+  // A lesson written outside of the editor can ask for the compact view of an application without it, or mix two of them.
+  const asking = (id, address) => ({ tag: 'div', attrs: { 'data-app': id, 'data-app-view': 'compact' }, children: lectureAppContent(apps.find(app => app.id === address), 'pt-BR').children });
+  await writeFile(file, buildLecturePage({ ...lesson, slides: [['dft-spectrum', 'dft-spectrum'], ['entropy-coding', 'dft-spectrum'], ['entropy-coding', 'entropy-coding']]
+    .map(([id, address], index) => ({ id: `s${index}`, title: 'A', objects: [{ id: `app-${index + 1}`, content: asking(id, address) }] })) }, { site }));
+  await open();
+  const sources = [];
+  for (const id of ['app-1', 'app-2', 'app-3']) {
+    await page.wait(async () => await state(id) === 'open', id, 30000);
+    sources.push(await ev(`document.querySelector('#${id} .app-frame').getAttribute('src').split('/').slice(-2).join('/')`));
+    await click('[data-next]');
+  }
+  assert.deepEqual(sources, ['dft-spectrum/index.html', 'dft-spectrum/index.html', 'entropy-coding/index.html?lesson=1&lang=pt-BR&theme=light']);
+  await writeFile(file, buildLecturePage(lesson, { site }));
+  console.log('OK: o modo compacto só é pedido a quem o oferece, mesmo que a aula diga outra coisa.');
+
+  // Off the stage the browser stops an application that draws all the time, and it goes on when the slide returns.
+  busy = true;
+  await open();
+  await page.wait(async () => await state('app-1') === 'open', 'Aplicativo que não para');
+  const during = async () => { await page.sleep(700); Object.assign(ticks, { frame: 0, timer: 0 }); await page.sleep(2000); return { ...ticks }; };
+  const onStage = await during();
+  await click('[data-next]');
+  const offStage = await during();
+  await click('[data-previous]');
+  const back = await during();
+  assert.ok(onStage.frame > 5 && onStage.timer > 8 && offStage.frame === 0 && offStage.timer <= 3 && back.frame > 5 && back.timer > 8, JSON.stringify({ onStage, offStage, back }));
+  busy = false;
+  console.log('OK: fora do palco, desenho parado e temporizadores no mínimo; ao voltar, o aplicativo continua.');
 
   prying = true;
   await open();
@@ -252,7 +303,7 @@ try {
   // The words of the author are the titles.
   assert.deepEqual(await ev("[...document.querySelectorAll('#blocks [data-app] [data-link]')].map(x => x.textContent)"), ['Experimento da turma', 'Abra o laboratório']);
   assert.equal(await ev("document.querySelectorAll('#blocks p [data-link]').length"), 2);
-  // An identifier that does not match the address, as an assistant could write, is pointed out.
+  // An identifier that does not match the address, as an assistant could write, is pointed out. So is a compact view that does not exist.
   await click('#undo').catch(() => {});
   const mismatch = join(folder, 'trocado.html');
   await writeFile(mismatch, saved.replace('data-app="entropy-coding"', 'data-app="buck-steady"'));
@@ -261,6 +312,14 @@ try {
   await page.wait(() => ev("!!document.querySelector('[data-app=\"buck-steady\"]')"), 'Aula com troca');
   await click('[data-object="aplicativo-1"]');
   await page.wait(() => ev("document.querySelector('#object-properties .math-error')?.hidden === false"), 'Aviso de catálogo');
+  await writeFile(mismatch, saved.replace('data-app="rc-rl-first-order"', 'data-app="rc-rl-first-order" data-app-view="compact"'));
+  await setFile(mismatch);
+  await page.wait(() => ev("document.querySelector('#slide-list [data-slide=\"slide-2\"]') && !document.querySelector('[data-app=\"buck-steady\"]')"), 'Aula com modo inexistente');
+  await click('#slide-list [data-slide="slide-2"]');
+  await click('[data-object="conteudo-1"]');
+  await page.wait(() => ev("/não tem modo compacto/.test(document.querySelector('[data-app-compact]')?.closest('label:not([hidden])')?.textContent ?? '')"), 'Aviso do modo compacto');
+  await click('[data-app-compact]');
+  await page.wait(() => ev("document.querySelector('[data-app-compact]')?.closest('label').hidden === true"), 'Pedido retirado');
   assert.deepEqual(page.runtimeErrors.filter(message => !/favicon\.ico|ERR_EMPTY_RESPONSE|ERR_CONNECTION/.test(message)), []);
   console.log('OK: importação reconhece os aplicativos do EEVL, externos viram link e identificador trocado é avisado.');
 } finally {

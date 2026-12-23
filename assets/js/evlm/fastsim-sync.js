@@ -23,7 +23,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js?v=1.1.183';
 import { isVisualBlock, groupNetsOf } from '../fastsim/visual-blocks.js?v=1.1.183';
 import { groupsOf, hiddenPhysicalPins } from '../editor/port-profile.js?v=1.1.183';
-import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, literalText, quote, textMap, exprText, modelLines, SIDE_WORD, testedCall } from './fastsim-print.js';
+import { instanceLine, drawingLine, junctionValue, labelValue, blockValue, literalText, quote, textMap, exprText, modelLines, SIDE_WORD, testedCall, scenarioCall } from './fastsim-print.js';
 
 /** Parameters the view derives from the text (pin lists, code, function name): changed only in the text. */
 const DERIVED = new Set(['nin', 'nout', 'inNames', 'outNames', 'parNames', 'fn', 'cSource', 'cWasm', 'cStamp']);
@@ -416,6 +416,14 @@ function dataSteps(view, key, base, ed, steps, structural = []) {
     if (JSON.stringify(base[f] ?? {}) === JSON.stringify(ed[f] ?? {})) continue;
     const t = textMap(ed[f]);
     if (t) steps.push(['setTop', { model: key, name: f, value: `text(${t})` }]);
+  }
+  if (key === view.root) {
+    const of = (m) => new Map((m.scenarios ?? []).map((s) => [s.name, scenarioCall(s)])), bs = of(base), es = of(ed);
+    for (const n of bs.keys()) if (!es.has(n)) steps.push(['removeStatement', { model: key, section: 'scenarios', name: n }]);
+    for (const [n, call] of es) {
+      if (!bs.has(n)) steps.push(['addLine', { model: key, section: 'scenarios', line: `${n} = ${call}` }]);
+      else if (bs.get(n) !== call) steps.push(['setStatement', { model: key, section: 'scenarios', name: n, value: call }]);
+    }
   }
   const tested = testedCall(ed.tested);
   if (tested && tested !== testedCall(base.tested)) steps.push(['setTop', { model: key, name: 'tested', value: tested }]);

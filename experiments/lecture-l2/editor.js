@@ -278,10 +278,26 @@ function appPanel(panel, object) {
   button.addEventListener('click', () => changeApp(object));
   const actions = makeElement('div', 'theme-actions');
   actions.append(button);
-  panel.append(field, problem, actions, makeElement('p', 'hint', label('app-hint')));
+  const compact = makeElement('label', 'check');
+  const box = makeElement('input');
+  box.type = 'checkbox';
+  box.dataset.appCompact = '';
+  box.checked = object.content.attrs['data-app-view'] === 'compact';
+  box.addEventListener('change', () => edit(draft => {
+    const { attrs } = changeObject(draft, object.id).content;
+    if (box.checked) attrs['data-app-view'] = 'compact';
+    else delete attrs['data-app-view'];
+  }));
+  compact.append(box, ` ${label('app-compact')}`);
+  compact.hidden = true;
+  panel.append(field, problem, compact, actions, makeElement('p', 'hint', label('app-hint')));
   // An assistant can write the identifier and the address: both must be of the same application.
   void loadApps().then(apps => {
-    problem.hidden = findLectureApp(lectureAppLink(object.content).attrs.href, apps)?.id === object.content.attrs['data-app'];
+    const app = findLectureApp(lectureAppLink(object.content).attrs.href, apps);
+    problem.hidden = app?.id === object.content.attrs['data-app'];
+    compact.hidden = !app?.lessonView && !box.checked;
+    // Written outside of the editor: the lesson opens the whole page, and the mark can be taken away.
+    if (app && !app.lessonView && box.checked) compact.append(makeElement('span', 'math-error', label('app-compact-none')));
   }, () => {});
 }
 

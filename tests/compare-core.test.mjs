@@ -145,3 +145,14 @@ test('compareFigureSpecs: no matching signal leaves the figure as is; overlays t
   const out = compareFigureSpecs([drawn], [r], {currentName: 'Atual', allRuns: [r]});
   assert.deepEqual(out.specs[0].axes[0].traces.map((t) => t.name), ['a [Atual]', 'a [Run 1]']);
 });
+
+test('compareFigureSpecs: a run saved with the figures its script drew gives every curve of them, whatever the name, in the same place', () => {
+  const tr = (name, y, kind = 'line') => ({kind, name, x: [0, 1], y, lineStyle: '-', colorIndex: 0, marker: 'none'});
+  const fig = (...ts) => ({axes: [{traces: ts, legend: {show: false}}]}), cur = fig(tr('', [1, 1]), tr('eff', [2, 2]), tr('only now', [3, 3]));
+  const run = {name: 'Sombra', series: [{label: 'eff', x: [0, 1], y: [9, 9]}], figures: [fig(tr('', [5, 5]), tr('eff', [6, 6]))]};
+  const {specs, added} = compareFigureSpecs([cur], [run], {currentName: 'Atual'});
+  assert.equal(added, 2);
+  assert.deepEqual(specs[0].axes[0].traces.map((t) => [t.name, t.y[0]]), [['Atual', 1], ['eff [Atual]', 2], ['only now', 3], ['Sombra', 5], ['eff [Sombra]', 6]]);
+  assert.deepEqual(compareFigureSpecs([cur], [run]).specs[0].axes[0].traces.map((t) => t.name), ['only now', 'Sombra', 'eff [Sombra]']);
+  assert.equal(compareFigureSpecs([fig(tr('eff', [2, 2]))], [{...run, figures: [fig(tr('eff', [6, 6], 'bar'))]}]).specs[0].axes[0].traces[0].y[0], 9, 'another kind of curve: the signal of that name');
+});
