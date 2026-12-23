@@ -69,7 +69,7 @@ test('certificação pelo solucionador: bloco trifásico de R e L passa; monofá
   const single = checkSepProfile(sub(['resistor'], flow), {});
   assert.deepEqual(single.issues.map((i) => [i.code, i.type, i.reason]), [['sep-profile-piece', 'resistor', 'flow-unsupported']], 'o resistor monofásico vira flow-unsupported em sequência positiva');
   assert.equal(checkSepProfile(sub(['resistor', 'inductor'], {analyses: ['power-flow'], representations: ['abc']}), {}).ok, true, 'por fase o monofásico é aceito');
-  assert.equal(checkSepProfile(sub(['isine'], flow), {}).issues[0].reason, 'flow-unsupported', 'neutro elétrico (fonte de corrente) sem adaptador de fluxo');
+  assert.equal(checkSepProfile(sub(['isine'], flow), {}).issues[0].reason, 'analysis-incompatible', 'fonte de corrente CA: só na região EMT');
   assert.equal(checkSepProfile(sub(['resistor'], {analyses: ['transient'], representations: ['abc']}), {}).ok, true, 'em EMT vale a permissão de tipos');
 });
 

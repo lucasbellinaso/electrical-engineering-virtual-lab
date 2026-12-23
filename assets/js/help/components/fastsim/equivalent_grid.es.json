@@ -90,6 +90,10 @@
       "Qmax": {
         "text": "Mayor potencia reactiva entregada en el papel pv (var). Vacío: sin límite. En el límite, la barra pasa a PQ.",
         "example": "30e6"
+      },
+      "grounding": {
+        "text": "pin: la referencia sale en el pin n (Sn en el unifilar), que se conecta a tierra (predeterminado, dibujos antiguos); solid: conectada a tierra por dentro, sin pin (la red insertada en una Región SEP nace así). El cálculo es el mismo que con el pin conectado a tierra.",
+        "example": "solid"
       }
     },
     "notes": [

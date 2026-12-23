@@ -41,7 +41,9 @@ test('fora da região, entre regiões sobrepostas ou com análise incompatível:
   assert.throws(() => insert(k, 'line', {x: 400, y: 300}), (e) => e.code === 'ambiguous' && !/undefined|\{/.test(e.message));
   assert.ok(insert(k, 'resistor', {x: 900, y: 900}), 'os itens compartilhados continuam livres');
   assert.deepEqual(k.tools.insertParams('transformer3ph', {x: 400, y: 300}), {}, 'sobreposição: nada se decide pela ordem');
-  assert.deepEqual(k.tools.insertParams('transformer3ph', {x: 100, y: 100}), {view: 'uni'}, 'região de destino único (unifilar): o item compartilhado com perfil nasce uni');
+  const born = k.tools.insertParams('transformer3ph', {x: 100, y: 100});
+  assert.deepEqual([born.view, born.grounding1, born.n1, born.n2, born.lm], ['uni', 'solid', '69000', '13800', '0'], 'região de destino único (unifilar): o item compartilhado nasce uni, com placa de 69/13,8 kV');
+  assert.deepEqual(k.tools.insertParams('capacitor3ph', {x: 100, y: 100}), {view: 'uni'}, 'sem valores próprios de inserção, só o perfil');
 });
 
 test('arrastar para fora da região é recusado; dentro dela, não', () => {

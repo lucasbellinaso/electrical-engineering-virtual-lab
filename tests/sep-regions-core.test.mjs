@@ -142,9 +142,11 @@ test('constant-power load is ONE component with a type selector: every variant r
 test('regression: variants cpl_ac1 and cpl_ac3 get their own compatibility and the contextual symbol', () => {
   const flow = mk('A', 0, 0), emt = mk('B', 0, 0, {mode: 'emt', analysis: 'transient', representation: 'abc'});
   assert.equal(R.compatibility('cpl_dc', flow).reason, 'analysis-incompatible');   // a DC load does not take part in AC power flow
-  for (const t of ['cpl_ac1', 'cpl_ac3']) { assert.equal(R.compatibility(t, flow).ok, true, t); assert.equal(R.contextualSymbol(t, flow).key, 'load', t); }
+  assert.equal(R.compatibility('cpl_ac1', flow).reason, 'analysis-incompatible');   // the single-phase load has no flow model
+  for (const t of ['cpl_ac1', 'cpl_ac3']) { assert.equal(R.compatibility(t, emt).ok, true, t); assert.equal(R.contextualSymbol(t, flow).key, 'load', t); }
+  assert.equal(R.compatibility('cpl_ac3', flow).ok, true);
   assert.equal(R.compatibility('cpl_dc', emt).ok, true);
-  assert.deepEqual(R.compatibleVariants('cpl_dc', flow), ['cpl_ac1', 'cpl_ac3']);
+  assert.deepEqual(R.compatibleVariants('cpl_dc', flow), ['cpl_ac3']);
   assert.equal(R.checkTransfer([{id: 'C3', type: 'cpl_ac3'}, {id: 'C0', type: 'cpl_dc'}], flow).issues.map((i) => i.component).join(), 'C0');
 });
 test('catalog covers every type of each FastSim variant family it references', () => {

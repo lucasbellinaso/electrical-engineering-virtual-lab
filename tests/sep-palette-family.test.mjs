@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import {compatibleVariants, compatibility} from '../assets/js/editor/regions.js';
 
 const region = (analysis, representation = 'positive') => ({id: 'SEP1', analysis, mode: analysis === 'transient' ? 'emt' : 'steady', representation});
-test('carga de potência constante: em fluxo de potência a família serve com as variantes CA, não com a CC', () => {
+test('carga de potência constante: em fluxo de potência a família serve com a variante trifásica, não com a CC nem a monofásica', () => {
   for (const rep of ['positive', 'abc', '012']) {
-    assert.deepEqual(compatibleVariants('cpl_dc', region('power-flow', rep)), ['cpl_ac1', 'cpl_ac3'], rep);
+    assert.deepEqual(compatibleVariants('cpl_dc', region('power-flow', rep)), ['cpl_ac3'], rep);
+    assert.equal(compatibility('cpl_ac1', region('power-flow', rep)).ok, false);
     assert.equal(compatibility('cpl_dc', region('power-flow', rep)).ok, false);   // a instância CC continua recusada no destino
     assert.equal(compatibility('cpl_ac3', region('power-flow', rep)).ok, true);
   }

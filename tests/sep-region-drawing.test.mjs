@@ -25,7 +25,7 @@ test('componente da região: o Desenho vai e volta; a região recém-criada nasc
   st.addComponent({type: 'sep_region', id: 'SEP1', position: {x: 0, y: 0}, params: {width: 600, height: 400}});
   assert.equal(doc.getComponent('SEP1').params.drawing, 'uni');
   const tools = createRegionTools(doc, st), IN = {x: 100, y: 100};
-  assert.equal(tools.insertParams('transformer3ph', IN).view, 'uni'); assert.deepEqual(tools.insertParams('switch', IN), {view: 'uni', poles: '3'});
+  assert.equal(tools.insertParams('transformer3ph', IN).view, 'uni'); assert.deepEqual(tools.insertParams('switch', IN), {view: 'uni', poles: '3', symbolStyle: 'timed', opening: 'zero'});
   assert.equal(tools.insertTypeFor('resistor', IN), 'resistor3ph');
   st.setParam('SEP1', 'drawing', 'conv');
   assert.deepEqual(tools.insertParams('transformer3ph', IN), {}); assert.equal(tools.insertTypeFor('resistor', IN), 'resistor');
@@ -54,8 +54,8 @@ test('inserir um MOSFET numa região de fluxo de potência é recusado e desfeit
 
 test('na região de fluxo, o que é de SEP fica habilitado e o que não é de SEP fica cinza (classificação da paleta)', () => {
   const region = {id: 'R', analysis: 'power-flow', representation: 'positive', mode: 'steady'};
-  const on = ['resistor', 'inductor', 'capacitor', 'transformer3ph', 'vsine', 'isine', 'voltmeter', 'ammeter', 'power_meter', 'induction_motor', 'pmsm', 'cpl_ac3', 'capacitor3ph', 'resistor3ph', 'gain', 'sum', 'constant', 'inertia', 'thermal_resistor', 'switch', 'switch_nc'];
-  const off = ['transformer', 'vcontrolled', 'icontrolled', 'vdc', 'idc', 'opamp', 'diode', 'igbt', 'mosfet', 'thyristor', 'dc_machine', 'pwm', 'carrier', 'deadtime', 'switch_spdt', 'cpl_dc'];
+  const on = ['resistor', 'inductor', 'capacitor', 'transformer3ph', 'vsine3p', 'voltmeter', 'ammeter', 'power_meter', 'induction_motor', 'pmsm', 'cpl_ac3', 'capacitor3ph', 'resistor3ph', 'gain', 'sum', 'constant', 'inertia', 'thermal_resistor', 'switch', 'switch_nc'];
+  const off = ['transformer', 'vcontrolled', 'icontrolled', 'vdc', 'idc', 'opamp', 'diode', 'igbt', 'mosfet', 'thyristor', 'dc_machine', 'pwm', 'carrier', 'deadtime', 'switch_spdt', 'cpl_dc', 'cpl_ac1', 'vsine', 'vsine3pc', 'isine', 'isine3p'];
   for (const t of on) assert.equal(compatibility(t, region).ok, true, `${t} deve estar habilitado`);
   for (const t of off) assert.equal(compatibility(t, region).ok, false, `${t} deve estar cinza`);
   const emt = {id: 'R', analysis: 'transient', representation: 'abc', mode: 'emt'};

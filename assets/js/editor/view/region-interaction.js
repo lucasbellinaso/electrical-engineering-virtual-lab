@@ -9,10 +9,21 @@ import {regionsOfState, componentFromRegion} from '../region-component.js?v=1.1.
 import {regionMessage} from '../region-messages.js?v=1.1.183';
 
 const langOf = () => globalThis.document?.documentElement?.lang || 'pt-BR';
-/** Perfil de portas de uma região: representação `single` (unifilar) -> `uni`; qualquer outra, ou fora de região, `conv`. */
+/**
+ * Parâmetros com que um tipo nasce numa região quando diferem do padrão, que é o dos desenhos já salvos. Linha, rede equivalente, falta e estrelas do transformador nascem aterradas por dentro, sem
+ * pino nem símbolo de terra. Os valores formam um caso coerente: rede de 69 kV, transformador de 69/13,8 kV (10 MVA, 8 %, X/R = 10, sem magnetização) e carga de 1 MW.
+ */
+export const INSERT_DEFAULTS = Object.freeze({
+  line: {grounding: 'solid'}, fault: {grounding: 'solid'}, equivalent_grid: {grounding: 'solid', Vn: '69000'},
+  transformer3ph: {grounding1: 'solid', grounding2: 'solid', grounding3: 'solid', n1: '69000', n2: '13800', r1: '1.895', ll1: '0.05027', r2: '0.0758', ll2: '2.011e-3', lm: '0'},
+  switch: {symbolStyle: 'timed', opening: 'zero'}, switch_nc: {symbolStyle: 'timed', opening: 'zero'},
+  induction_motor: {Rs: '1.9', Rr: '1.9', Ls: '0.05', Lr: '0.05', Lm: '1.5', J: '56', B: '0', flowPm: '8e5'},
+  cpl_ac3: {angle: 'int', P: '1e6', Q: '3e5', Imax: '1e4'},
+});
+/** Parâmetro de frequência dos tipos que a leem: nasce com a frequência nominal da região. */
+const FREQUENCY = Object.freeze({equivalent_grid: 'f', vsine3p: 'f', vsine3pc: 'f', cpl_ac3: 'f', transformer3ph: 'fn', line: 'fX', capacitor3ph: 'fnom', inductor3ph: 'fnom'});
+const insertDefaults = (type, region) => ({...INSERT_DEFAULTS[type], ...(FREQUENCY[type] && region.fNom !== 60 ? {[FREQUENCY[type]]: String(region.fNom)} : {})});
 /** Perfil de portas dos componentes que nascem na região: o Desenho dela (`uni` por padrão). */
-/** Parâmetros com que um tipo nasce na inserção quando diferem do padrão, que é o dos desenhos já salvos: a linha tem a referência de terra interna, sem pino nem desenho de aterramento. */
-export const INSERT_DEFAULTS = {line: {grounding: 'solid'}};
 export const viewForRegion = (region) => (region ? (region.drawing ?? 'uni') : 'conv');
 export const isRegion = (c) => c?.type === SEP_REGION_TYPE;
 /** O banco trifásico que a paleta insere no lugar do elemento monofásico numa região unifilar. */
@@ -72,7 +83,7 @@ export function createRegionTools(doc, stack) {
     if (!region) return {};
     const view = viewForRegion(region);
     // `preset` (a SEP library item that starts a shared type with its own form, e.g. the SEP transformer with `inputMode = plate`) only applies inside a unifilar region
-    return view === 'uni' ? {...uniParams(type), ...INSERT_DEFAULTS[type], ...preset} : exclusive(type) ? {view, ...INSERT_DEFAULTS[type]} : {};
+    return view === 'uni' ? {...uniParams(type), ...insertDefaults(type, region), ...preset} : exclusive(type) ? {view, ...insertDefaults(type, region)} : {};
   }
   /** Item de biblioteca com `preset` (Transformador de SEP) solto onde o preset não se aplica (fora de região ou em região de desenho convencional): recusado em vez de virar, em silêncio, o componente comum. */
   function assertPreset(type, preset, params) {

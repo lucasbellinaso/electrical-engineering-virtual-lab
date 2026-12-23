@@ -36,7 +36,7 @@
       "kind": "entrada de señal",
       "var": "ángulo de la red",
       "unit": "rad",
-      "text": "Ángulo $\\theta$ de la red (a la izquierda, siempre existe). Con $v_a=V\\cos\\omega t$ vale $\\theta=\\omega t$: el eje $d$ queda en $\\theta$ medido desde la fase a y el eje $q$ adelantado de $90^\\circ$ (convención de los bloques `abc2dq` y `dq2abc`). No hay PLL interno.",
+      "text": "Ángulo $\\theta$ de la red (a la izquierda, siempre existe). Con $v_a=V\\cos\\omega t$ vale $\\theta=\\omega t$: el eje $d$ queda en $\\theta$ medido desde la fase a y el eje $q$ adelantado de $90^\\circ$ (convención de los bloques `abc2dq` y `dq2abc`). No hay PLL interno. No existe con `angle` = `int`.",
       "example": "theta=th"
     },
     {
@@ -204,10 +204,19 @@
       "Qc": {
         "text": "Potencia reactiva de la carga de la fase c (en `Y`) o entre las fases ca (en `delta`), en var, magnitud (el sentido viene de `qdir`); con `perphase`.",
         "example": "300"
+      },
+      "angle": {
+        "text": "Origen del ángulo de la red. `ext` (predeterminado): pin `theta`, como la salida de un PLL. `int`: el propio componente mide el fasor de la tensión fundamental, sin pin `theta` (la carga insertada en una Región SEP nace así). El flujo de potencia no usa el ángulo.",
+        "example": "int"
+      },
+      "Vn": {
+        "text": "Tensión nominal de **línea, eficaz**, en voltios, solo con `angle` = `int`. Es la referencia $V_0$ del modelo ZIP y define la resistencia que amortigua la carga fuera de la fundamental.",
+        "example": "13800"
       }
     },
     "notes": [
       "Implementación: dos voltímetros de línea (vab, vbc), un bloque que calcula las corrientes de referencia con las funciones de Clarke/Park compartidas (`transforms.js`, las mismas de los bloques `abc2dq`/`dq2abc`) y tres fuentes de corriente controladas en triángulo. Por eso la corriente **responde un paso después** de la tensión, como toda fuente controlada: el error de fase es $\\omega\\,dt$ (≈ 0,2° con dt = 10 µs a 60 Hz), que aparece como un error de $Q$ de alrededor de $P\\,\\omega\\,dt$.",
+      "**Ángulo propio** (`angle` = `int`): en una ventana de un ciclo a la frecuencia `f`, la carga mide el fasor de la componente fundamental de la tensión y absorbe $P$ y $Q$ en ella. En `delta` sin carga por fase el fasor es el de secuencia positiva; en `Y` y por fase, cada carga usa la tensión de su rama. Hasta que se llena la primera ventana, solo conduce la resistencia de amortiguamiento. La potencia constante vale solo para la fundamental: fuera de ella (armónicas, resonancias de la línea, transitorios) la carga es la resistencia que absorbe $|S|$ a la tensión `Vn`, ya descontada de la corriente fundamental. Sin eso, la resistencia incremental negativa de la potencia constante haría crecer la resonancia de una línea poco amortiguada. Es la opción para cargas de red; para estudiar un convertidor con PLL, use `ext`.",
       "**Triángulo por fase** (`delta` con `perphase`): tres cargas monofásicas entre las fases ab, bc y ca, cada una con su $P$ y su $Q$. `V0`, `Vmin` e `Imax` siguen siendo magnitudes de fase (tensión fase–neutro y corriente de línea, de pico): cada carga usa $\\sqrt3\\,V_0$, $\\sqrt3\\,V_{min}$ e $I_{max}/\\sqrt3$, de modo que una carga equilibrada tiene las mismas corrientes en `Y` y en `delta`. Con desequilibrio, la corriente de una línea puede llegar a $2I_{max}/\\sqrt3$. El ángulo de cada carga viene de $\\theta$ suponiendo secuencia positiva: si las tensiones de la red están desequilibradas en ángulo, $P$ y $Q$ de cada carga tienen el error correspondiente.",
       "Desequilibrio y armónicos: el modelo es de secuencia positiva equilibrada; con tensiones desequilibradas o distorsionadas la corriente sigue la proyección $V_d$ (alineada) o $\\underline v/|\\underline v|^2$ (exacta).",
       "No hay señal `mode` ni los modos de tensión constante en esta versión: el CA limita solo por corriente y potencia aparente.",

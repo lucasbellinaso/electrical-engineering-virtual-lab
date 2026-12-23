@@ -15,6 +15,9 @@ import {isSignalName, bboxOf, splitSignalName} from './meter-symbols.js?v=1.1.18
 export const CONTROLLED_SOURCE_TYPES = Object.freeze(['vcontrolled', 'icontrolled']);
 /** Styles of a controlled source (parameter `symbolStyle`); the first one is the default. */
 export const CONTROLLED_STYLES = Object.freeze(['pin', 'name']);
+/** Contact switches also take `timed`: no pin and no signal; the contacts start as `contact0` and change at the instants `tFlip` and `tBack`. */
+export const SWITCH_STYLES = Object.freeze([...CONTROLLED_STYLES, 'timed']);
+export const timedSwitch = (params) => params?.symbolStyle === 'timed';
 /** Styles in which each parameter is active (`when` of the schemas). */
 export const CONTROLLED_PARAM_STYLES = Object.freeze({signal: ['name']});
 const MEASURE_RE = /^([IV])\(([A-Za-z][A-Za-z0-9_.$:-]{0,63})\)$/i;

@@ -8,6 +8,7 @@ import {isInheritTs} from '../../fastsim/inherit-ts.js';
 import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
 import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex.js?v=1.1.183';
+import {returnPin} from '../port-profile.js?v=1.1.183';
 import {lineGroundPin, lineHasShunt} from '../line-parameters.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
@@ -101,10 +102,11 @@ export {rateReadoutLines};   // fs and ωs are shown by the inspector under the 
 /** Switch symbols: leads, blade, command down to the blade (`tip`) or written above, and the contact dots. With poles the same contact repeats every 40 px,
  *  tied to the first one by the dashed mechanical link. */
 function contactDrawing({path, add, text, p, spec}, blade, tip, dots, leads) {
+  if (p.symbolStyle === 'timed') blade = (p.contact0 ?? 'closed') === 'closed' ? 'M16 20H44' : 'M16 20L42 8';   // a breaker with its own command is drawn in its initial state
   const uni = spec.ports.some((q) => q.id === 'P'), poles = uni ? (spec.ports.some((q) => q.id === 'Pn') ? 2 : 1) : spec.ports.filter((q) => q.id.startsWith('p')).length || 1;
   if (uni) path('M5 25L9 15M8 25L12 15M11 25L15 15M46 25L50 15M49 25L53 15M52 25L56 15', {'stroke-width': 1});   // three conductors
-  const named = p.symbolStyle === 'name';
-  path(named ? leads + blade : `${leads}${blade}M30 0V${tip}`);
+  const named = p.symbolStyle === 'name', timed = p.symbolStyle === 'timed';
+  path(named || timed ? leads + blade : `${leads}${blade}M30 0V${tip}`);
   for (let k = 0; k < poles; k++) {
     if (k) path(leads + blade, {transform: `translate(0 ${40 * k})`});
     for (const [x, y] of dots) add('circle', {...dot([x, y + 40 * k], 2), 'class': 'fs-fill'});
@@ -164,12 +166,12 @@ const DRAW = {
       const a = [Math.min(k, 36), Math.max(0, k - 36)], b = [Math.max(0, k - (y1 - y0)), Math.min(k, y1 - y0)];
       hatch += `M${8 + a[0]} ${y0 + a[1]}L${8 + b[0]} ${y0 + b[1]}M${44 - a[0]} ${y0 + a[1]}L${44 - b[0]} ${y0 + b[1]}`;
     }
-    path(`M8 ${y0}H44V${y1}H8Z`); path(hatch, {'stroke-width': 0.8}); path(`${phaseLeads(spec, 16)}M30 ${y1}V80`);
+    path(`M8 ${y0}H44V${y1}H8Z`); path(hatch, {'stroke-width': 0.8}); path(`${phaseLeads(spec, 16)}${returnPin(p) ? `M30 ${y1}V80` : ''}`);
   },
   fault: ({path, spec, p}) => {   // raio: curto-circuito
     const uni = p.view === 'uni';
     if (!uni) path('M14 6V70');
-    path(`${phaseLeads(spec, uni ? 24 : 14)}${uni ? '' : 'M14 38H24'}M30 60V80`);
+    path(`${phaseLeads(spec, uni ? 24 : 14)}${uni ? '' : 'M14 38H24'}${returnPin(p) ? 'M30 60V80' : ''}`);
     path(uni ? 'M36 8L22 34H36L26 58' : 'M40 12L24 38H40L30 60'); path(uni ? 'M24 48L26 58L34 52M26 58H30V60' : 'M27 50L30 60L38 53');
   },
   line: ({path, spec, p, text}) => {   // unifilar: a linha é um traço cheio, com a derivação só quando há pino de terra; convencional: caixa com a letra do modelo
@@ -361,6 +363,10 @@ const DRAW = {
   },
   // constant-power load / generator (three-phase AC): rectangle with P and 3~; the arrow beside it shows the configured active-power direction (toward = load, away = generator)
   cpl_ac3: ({path, add, text, p, W, H, spec}) => {
+    if (p.view === 'uni' && !spec.ports.some((q) => q.kind !== 'bundle' && q.domain !== 'electrical')) {   // carga do unifilar: seta para fora da barra (gerador: para a barra)
+      path(`M20 0V${p.pdir === 'gen' ? 60 : 44}${p.conn === 'Y' ? 'M20 40H40' : ''}`); path(p.pdir === 'gen' ? 'M12 26L20 10L28 26Z' : 'M12 42H28L20 58Z', {fill: 'currentColor'});
+      return;
+    }
     cplInputLabels({text, spec});
     const cy = H / 2;
     add('rect', {x: 0, y: 10, width: W, height: H - 20, rx: 8, fill: 'none'});   // rounded corners; the terminals a, b, c (right) and the inputs (left) touch the edges

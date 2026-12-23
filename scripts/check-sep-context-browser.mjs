@@ -73,24 +73,24 @@ try {
   assert.equal(await ev(`document.querySelectorAll('.ce-pal[data-type="vsine"]').length`), 1, 'sem duplicatas: a fonte aparece só na categoria original');
   assert.deepEqual(await ev(`[...document.querySelectorAll('.fs-cat[data-cat="sep"] .ce-pal[data-type]:not([data-type=""]):not([data-type="sep_region"])')].map((b)=>b.dataset.type)`), ['busbar', 'mux', 'equivalent_grid', 'line', 'transformer3ph', 'fault'], 'a categoria SEP lista só a região e os itens exclusivos (os demais são futuros, sem tipo)');
   assert.ok((await ev(`document.querySelector('.ce-pal[data-type="diode"]').title`)).length > 5, 'reason as title');
-  // o botão da família cpl_dc segue habilitado: há variantes CA válidas em fluxo de potência; a miniatura e a ferramenta usam a primeira delas
+  // o botão da família cpl_dc segue habilitado: a variante trifásica vale no fluxo de potência; a miniatura e a ferramenta a usam
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').getAttribute('aria-disabled')==='true'`), false, 'família com variante compatível');
-  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').dataset.armType`), 'cpl_ac1');
+  assert.equal(await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').dataset.armType`), 'cpl_ac3');
   await ev(`document.querySelector('.ce-pal[data-type="cpl_dc"]').click();true`);
   assert.equal(await ev(`${T}.view.getTool()`), 'insert');
   await click(300, 300);
   const placed = await ev(`${T}.doc.state.components.filter(c=>/^cpl_ac/.test(c.type)).map(c=>c.type)`);
-  assert.deepEqual(placed, ['cpl_ac1'], 'inseriu a variante CA válida dentro da região');
-  // fluxo de potência em ABC: a variante trifásica também é inserida na região (e a CC continua recusada, já verificada acima)
+  assert.deepEqual(placed, ['cpl_ac3'], 'inseriu a variante trifásica dentro da região');
+  // fluxo de potência em ABC: a variante trifásica também é inserida na região
   await ev(`${T}.stack.setParam('SEP1','representation','abc');true`); await sleep(100);
   await ev(`${T}.view.setTool('insert',{type:'cpl_ac3',keep:false});true`); await click(420, 150);
-  assert.deepEqual(await ev(`${T}.doc.state.components.filter(c=>/^cpl_ac/.test(c.type)).map(c=>c.type).sort()`), ['cpl_ac1', 'cpl_ac3'], 'cpl_ac3 inserido em fluxo de potência ABC');
+  assert.deepEqual(await ev(`${T}.doc.state.components.filter(c=>/^cpl_ac/.test(c.type)).map(c=>c.type).sort()`), ['cpl_ac3', 'cpl_ac3'], 'cpl_ac3 inserido em fluxo de potência ABC');
   assert.ok((await members('SEP1')).length >= 4, 'a carga trifásica é membro da região');
   await ev(`${T}.stack.setParam('SEP1','representation','positive');true`); await sleep(100);
   await ev(`${T}.view.setTool('select');true`);
   // the member is drawn with the unifilar symbol, the non-member is not
   assert.equal(await ev(`document.querySelectorAll('#canvas [data-unifilar="source"]').length`), 1);
-  assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-unifilar]')`), true, 'miniatura da biblioteca com o símbolo do contexto');
+  assert.equal(await ev(`!!document.querySelector('.ce-pal[data-type="vsine"] svg [data-sym="vsine3p"] [data-pin="S"]')`), true, 'miniatura da fonte com a variante trifásica e a porta agrupada do contexto');
   // L2c: o item indisponível continua no lugar e focável (aria-disabled, não `disabled`), explica o motivo ao ser ativado e não arma a inserção
   assert.equal(await ev(`document.querySelector('.ce-pal[data-type="diode"]').disabled`), false, 'botão focável');
   assert.ok((await ev(`document.querySelector('.ce-pal[data-type="diode"]').getAttribute('aria-description')`)).length > 5, 'motivo para tecnologias assistivas');
@@ -134,7 +134,7 @@ try {
   assert.equal(await ev(`!!document.querySelector('.eev-drop-ok')`), false, 'preview cleared');
 
   // 5b. Esc cancels the drag: the preview (highlight and destination symbol) is gone and the component stays where it was
-  await ev(`${T}.stack.addComponent({id:'OUT3',type:'vsine',position:{x:700,y:300}});true`); await sleep(100);
+  await ev(`${T}.stack.addComponent({id:'OUT3',type:'vsine3p',position:{x:700,y:300}});true`); await sleep(100);
   const o3 = await comp('OUT3');
   { const a = await toClient(o3.x + 20, o3.y + 20), b = await toClient(300, 300);
     await mouse('mouseMoved', a); await mouse('mousePressed', a);

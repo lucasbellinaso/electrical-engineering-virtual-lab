@@ -35,10 +35,12 @@ const shuntProfile = (params = {}) => (String(params.role) === 'series'
   ? [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: null}, {group: 'Q', set: 'ABC', pins: ['a2', 'b2', 'c2'], neutral: null}]
   : [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: params.connection === 'Yg' ? neutralOf('N', 'n') : null}]);
 for (const t of ['capacitor3ph', 'inductor3ph', 'resistor3ph']) PROFILES[t] = {uni: shuntProfile};
-// rede equivalente (Etapa C5): terminais a, b, c e o neutro/terra de referência n; no perfil `uni`, a porta `S` e o pino elétrico `Sn`.
-PROFILES.equivalent_grid = {uni: () => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Sn', 'n')}]};
+/** O retorno `n` da rede equivalente e da falta é um pino? Com `grounding` = solid ele é ligado à terra por dentro, sem pino; `pin` é o padrão, também dos desenhos antigos. A mesma regra vale no editor e nos motores. */
+export const returnPin = (params = {}) => String(params?.grounding ?? 'pin') !== 'solid';
+// rede equivalente (Etapa C5): terminais a, b, c e o neutro/terra de referência n; no perfil `uni`, a porta `S` e o pino elétrico `Sn` (só com `grounding` = pin).
+PROFILES.equivalent_grid = {uni: (p) => [{group: 'S', set: 'ABC', pins: ['a', 'b', 'c'], neutral: returnPin(p) ? neutralOf('Sn', 'n') : null}]};
 // falta (Etapa C5): mesmos terminais da rede equivalente (a, b, c e a terra de referência n); no perfil `uni`, a porta `F` e o pino `Fn`.
-PROFILES.fault = {uni: () => [{group: 'F', set: 'ABC', pins: ['a', 'b', 'c'], neutral: neutralOf('Fn', 'n')}]};
+PROFILES.fault = {uni: (p) => [{group: 'F', set: 'ABC', pins: ['a', 'b', 'c'], neutral: returnPin(p) ? neutralOf('Fn', 'n') : null}]};
 // linha (Etapa C5): emissor a, b, c e receptor a2, b2, c2; no perfil `uni`, as portas `P` e `Q` (como no banco em série). O pino `g` (retorno das capacitâncias, só no modelo π com `grounding` = pin) é o `G`.
 PROFILES.line = {uni: (params = {}) => [{group: 'P', set: 'ABC', pins: ['a', 'b', 'c'], neutral: lineGroundPin(params) ? neutralOf('G', 'g') : null}, {group: 'Q', set: 'ABC', pins: ['a2', 'b2', 'c2'], neutral: null}]};
 
@@ -76,6 +78,24 @@ export function expandGroupPins(type, params, ports) {
     [...s.set].forEach((cond, i) => { out[s.pins[i]] = `${net}.${cond}`; });
   }
   return {ports: out, params: rest};
+}
+
+/**
+ * Mensagens do motor (`X.a: porta não conectada; X.b: …`) com os nomes das portas DESENHADAS: num componente do perfil `uni`, os pinos físicos de um lado viram a porta agrupada (`X.S`), uma vez só, e o
+ * retorno a porta de neutro. `find(id)`: o componente do desenho (`{type, params}`) ou null. Os demais trechos não mudam.
+ */
+export function drawnPinMessage(text, find) {
+  const seen = new Set(), named = (id, pin) => {
+    const c = find(id), side = c ? groupsOf(c.type, c.params).find((s) => s.pins.includes(pin) || s.neutral?.pins.includes(pin)) : null;
+    return side ? `${id}.${side.pins.includes(pin) ? side.group : side.neutral.id}` : null;
+  };
+  return String(text).split('; ').flatMap((part) => {
+    const m = /^(.*?)([^\s.:]+)\.(\w+)(: porta não conectada.*)$/s.exec(part), name = m && named(m[2], m[3]);
+    if (!name) return [part];
+    if (seen.has(name)) return [];
+    seen.add(name);
+    return [`${m[1]}${name}${m[4]}`];
+  }).join('; ');
 }
 
 /** Domínio da porta agrupada de um lado: 'b.e#ABC'. */

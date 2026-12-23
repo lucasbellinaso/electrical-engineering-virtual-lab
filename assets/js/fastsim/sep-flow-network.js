@@ -11,8 +11,10 @@ import * as c from '../core/complex.js';
 import { cadd, ceye, cinv, cmmul, cscale, csub } from '../core/cmatrix.js';
 import { gridImpedances } from '../editor/grid-equivalent.js?v=1.1.183';
 import { isIdealLine, lineMatrices, phaseToSequence } from '../editor/line-parameters.js?v=1.1.183';
+import { timedSwitch } from '../editor/controlled-source-symbols.js?v=1.1.183';
+import { returnPin } from '../editor/port-profile.js?v=1.1.183';
 import { clockPlan } from './clock.js';
-import { cplAc3Split, requestedPowers } from './cpl-ac.js';
+import { cplAc3Params, cplAc3Split, requestedPowers } from './cpl-ac.js';
 import { shuntBank } from './model.js';
 import { harmonicMeterInput, powerMeterInput } from './measure-pins.js';
 import { machineCurrent, phasorMachine } from './sep-machine.js';
@@ -78,6 +80,8 @@ export function cascadePi(z, y, n) {
  *   Em ABC e 012 a mesma entrada dá barras, ilhas e bases (os circuitos por fase são de sep-flow-abc.js); `node(x, pino)` é a rede de um pino (`null` = referência) e `members` os componentes.
  */
 export function regionFlowNetwork(comps, region) {
+  // retorno da rede equivalente e da falta ligado à terra por dentro (`grounding` = solid): o pino `n` é a referência
+  comps = comps.map((x) => ((x.type === 'equivalent_grid' || x.type === 'fault') && !returnPin(x.params) ? { ...x, ports: { ...x.ports, n: '0' } } : x));
   const diagnostics = [], say = (code, severity, details = {}) => { diagnostics.push({ code, severity, region: region.id, ...details }); };
   const fail = () => ({ input: null, buses: [], elements: [], islands: [], diagnostics });
   if (region.base?.phases === 'single') { say('flow-single-phase', 'error'); return fail(); }
@@ -99,6 +103,7 @@ export function regionFlowNetwork(comps, region) {
   const contacts = (x) => {
     const n = Math.max(1, Number(x.params.poles) || 1), chosen = String(x.params.flowState ?? 'auto');
     if (chosen !== 'auto') return Array(n).fill(chosen === 'closed');
+    if (timedSwitch(x.params)) return Array(n).fill(String(x.params.contact0 ?? 'closed') === 'closed');   // comando próprio: o estado inicial
     const from = x.ports.g === undefined ? null : comps.find((q) => q.type === 'constant' && q.ports.y !== undefined && find(q.ports.y) === find(x.ports.g)), vector = n > 1 && String(x.params.poleControl) === 'vector';
     const value = from ? from.params.value ?? 1 : null, list = value === null ? [] : typeof value === 'object' && !ArrayBuffer.isView(value) && !Array.isArray(value) ? Array.from(value.re ?? value.data ?? []) : typeof value === 'object' ? Array.from(value).flat() : [value];
     const command = (vector ? list : list.length === 1 ? Array(n).fill(list[0]) : []).map(Number);
@@ -239,7 +244,7 @@ export function regionFlowNetwork(comps, region) {
       elements.push({ id: x.id, type: x.type, kind: 'transformer', terminals: ends.map((bus, k) => ({ bus, branch: `${x.id}#${k + 1}`, end: k === 0 ? 'from' : 'to' })) });
     },
     cpl_ac3(x, [bus]) {
-      const p = x.params, mode = String(p.pqmode ?? 'pq'), cfg = { pqmode: mode, sigmaP: p.pdir === 'gen' ? -1 : 1, sigmaQ: p.qdir === 'cap' ? -1 : 1 };
+      const p = cplAc3Params(x.params), mode = String(p.pqmode ?? 'pq'), cfg = { pqmode: mode, sigmaP: p.pdir === 'gen' ? -1 : 1, sigmaQ: p.qdir === 'cap' ? -1 : 1 };
       const ext = cplAc3Split(p) ? [] : [['extP', mode !== 'qonly'], ['extQ', mode === 'pq' || mode === 'qonly'], ['extFP', mode === 'pf']].filter(([k, used]) => used && on(p[k])).map(([k]) => k);
       if (ext.length) return say('flow-load-external', 'error', { component: x.id, param: ext.join(', ') });
       const FP = mode === 'pf' ? num(x, 'FP', 1) : 1, per = on(p.perphase);

@@ -159,7 +159,7 @@
         "example": "0"
       },
       "poles": "Número de polos del NA y del NC: unipolar, bipolar, tripolar o tetrapolar (tres fases y neutro). Los polos extra aparecen como p2/n2, p3/n3, p4/n4, con el mismo comando o, con «Mando de los polos» = vector, un comando por polo.",
-      "symbolStyle": "«Mando»: «pin» (predeterminado, la señal entra por el pin g arriba) o «nombre» (sin pin; el comando es la señal escrita en «Señal», dibujada junto al símbolo).",
+      "symbolStyle": "«Mando»: «pin» (predeterminado, la señal entra por el pin g arriba) o «nombre» (sin pin; el comando es la señal escrita en «Señal», dibujada junto al símbolo). Los interruptores NA y NC tienen también «propio» (timed): sin pin y sin señal, los contactos empiezan en «Estado inicial» y cambian en los instantes dados; así nace el interruptor en una Región SEP.",
       "signal": {
         "text": "Nombre de la señal de comando con «Mando» = «nombre»: el nombre de una etiqueta de red o de un medidor con nombre (una letra, luego letras, dígitos o _). Medidas como I(X) o V(X) no se aceptan aquí.",
         "example": "cmd"
@@ -176,6 +176,18 @@
       "flowState": {
         "text": "«Estado en el flujo de potencia» (NA y NC): auto = el estado que impone un comando constante; closed u open = el elegido, sin leer el comando. Un comando que varía en el tiempo exige la elección. Vale en el flujo de potencia y el cortocircuito de la Región SEP; la simulación temporal no lo usa.",
         "example": "closed"
+      },
+      "contact0": {
+        "text": "Con «Mando» = «propio»: estado de los contactos al inicio, closed (cerrado) u open (abierto). Es también el estado en el flujo de potencia, en automático.",
+        "example": "closed"
+      },
+      "tFlip": {
+        "text": "Con «Mando» = «propio»: instante (s) en que los contactos cambian de estado. Negativo: nunca.",
+        "example": "0.1"
+      },
+      "tBack": {
+        "text": "Con «Mando» = «propio»: instante (s), mayor que el de la maniobra, en que los contactos vuelven al estado inicial, como en un reenganche. Negativo: nunca.",
+        "example": "-1"
       }
     },
     "equations": [

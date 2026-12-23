@@ -10,7 +10,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {canonicalSet, bundleDomain, parseBundleDomain} from '../conductors.js?v=1.1.183';
-import {neutralCarry} from '../port-profile.js?v=1.1.183';
+import {neutralCarry, returnPin} from '../port-profile.js?v=1.1.183';
 import {lineGroundPin, lineHasShunt} from '../line-parameters.js?v=1.1.183';
 import {evalConstant} from '../../fastsim/sample-rate.js';
 import {plateModelParams} from '../transformer-nameplate.js?v=1.1.183';
@@ -25,7 +25,7 @@ import {SEP_REGION_TYPE} from '../regions.js?v=1.1.183';
 import {PU_FIELD_PARAMS} from '../region-conversions.js?v=1.1.183';
 import {parsePuField, regionOfMember} from '../region-pu-fields.js?v=1.1.183';
 import {regionMessage} from '../region-messages.js?v=1.1.183';
-import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
+import {CONTROLLED_STYLES, SWITCH_STYLES, timedSwitch, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
 import {POWER_METER_OUTPUTS, powerMeterOutputs, powerMeterInput, powerMeterShownByDefault, powerSplitOutputs, powerSplitShownByDefault, POWER_SPLIT_ALL_OUTPUTS, harmonicMeterOutputs, harmonicMeterInput, harmonicMeterF1Pin, harmonicMeterShownByDefault, HARMONIC_METER_OUTPUTS, HARMONIC_METER_HMAX_LIST, RMS_MEAN_CHOICES, rmsMeanOutputs, rmsMeanPortCarry, pllOutputs, pllInputPin, pllShownByDefault, PLL_OUTPUTS, showParam} from '../../fastsim/measure-pins.js';
@@ -204,15 +204,15 @@ for (const [type, prefix, val, element, power, other] of [
 // `z0z1` = |Z0|/|Z1| ≥ 1 (and `xr0`, negative = `xr`) puts the zero-sequence difference in a neutral impedance Zn = (Z0 − Z1)/3 between the source neutral and pin `n` (the reference/ground).
 // Conventional pins a b c n; `view` = 'uni': grouped port `S` and the electrical pin `Sn`. Compiled by gridBank (model.js); numbers come from grid-equivalent.js.
 const gridLayout = (p) => (p.view === 'uni'
-  ? {W: 60, H: 80, ports: [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 60, y: 30}}, port('e', 'Sn', 30, 80)]}
-  : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 60, 15 + 25 * k)), port('e', 'n', 30, 80)]});
+  ? {W: 60, H: 80, ports: [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 60, y: 30}}, ...(returnPin(p) ? [port('e', 'Sn', 30, 80)] : [])]}
+  : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 60, 15 + 25 * k)), ...(returnPin(p) ? [port('e', 'n', 30, 80)] : [])]});
 // Role in the power flow only (docs/SEP-FLOW-CANVAS.md), the time simulation always uses the Thévenin source: `emf` = that same source, `slack` = terminal voltage Vset∠phase, `pv` = terminal
 // magnitude Vset (pu of Vn) and delivered power Pg, with optional reactive limits (empty = none).
 const GRID_HELD = {flowBus: ['slack', 'pv']}, GRID_PV = {flowBus: ['pv']};
 const GRID_FLOW = {flowBus: {type: 'enum', options: ['emf', 'slack', 'pv'], default: 'emf', since: true}, Vset: {...num('1', 'pu'), since: true, when: GRID_HELD}, Pg: {...num('50e6', 'W'), since: true, when: GRID_PV},
   Qmin: {...num('', 'var'), since: true, when: GRID_PV}, Qmax: {...num('', 'var'), since: true, when: GRID_PV}};
 def('equivalent_grid', {prefix: 'EQ', cat: 'variant', W: 60, H: 80, ports: gridLayout({}).ports, layout: gridLayout, portCarry: (b, a) => neutralCarry('equivalent_grid', b, a), val: ['Scc', 'VA'],
-  params: {Vn: num('13800', 'V'), Scc: num('250e6', 'VA'), xr: num('8', ''), f: num('60', 'Hz'), phase: num('0', '°'), z0z1: {...num('1', ''), since: true}, xr0: {...num('-1', ''), since: true}, ...GRID_FLOW, ...VIEW}});
+  params: {grounding: {type: 'enum', options: ['pin', 'solid'], default: 'pin', since: true}, Vn: num('13800', 'V'), Scc: num('250e6', 'VA'), xr: num('8', ''), f: num('60', 'Hz'), phase: num('0', '°'), z0z1: {...num('1', ''), since: true}, xr0: {...num('-1', ''), since: true}, ...GRID_FLOW, ...VIEW}});
 // Three-phase line of lumped parameters (Etapa C5): `sections` π cells with full 3×3 R, L and C matrices, given by sequence values per km (`input` = sequence: transposed line) or as matrices per km
 // (`input` = matrix: untransposed). `lineModel` = series drops the capacitances and the pin `g`; impedance is the total R + jX (Ω or pu) without length, drawn as a small box on the wire in the grouped profile:
 // it is what "line impedance" of a grouped wire of a SEP region inserts (editor/series-insert.js). `grounding` = solid ties the return of the capacitances to ground inside the part (no pin); pin (default, older drawings) brings it out as `g`. Compiled by lineElements (model.js); matrices checked in line-parameters.js.
@@ -250,11 +250,11 @@ const FAULT_TYPES = ['abc', 'abcg', 'ag', 'bg', 'cg', 'ab', 'bc', 'ca', 'abg', '
 const faultLayout = (p) => {
   const cmd = p.control === 'signal' || p.control === 'vector' ? [{...port('in', 'cmd', 30, 0), side: 't'}] : [];
   return p.view === 'uni'
-    ? {W: 60, H: 80, ports: [{id: 'F', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 0, y: 30}}, port('e', 'Fn', 30, 80), ...cmd]}
-    : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 15 + 25 * k)), port('e', 'n', 30, 80), ...cmd]};
+    ? {W: 60, H: 80, ports: [{id: 'F', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 0, y: 30}}, ...(returnPin(p) ? [port('e', 'Fn', 30, 80)] : []), ...cmd]}
+    : {W: 60, H: 80, ports: [...['a', 'b', 'c'].map((id, k) => port('e', id, 0, 15 + 25 * k)), ...(returnPin(p) ? [port('e', 'n', 30, 80)] : []), ...cmd]};
 };
 def('fault', {prefix: 'FLT', cat: 'variant', W: 60, H: 80, ports: faultLayout({}).ports, layout: faultLayout, portCarry: (b, a) => neutralCarry('fault', b, a), val: ['faultType', ''],
-  params: {control: {type: 'enum', options: ['time', 'signal', 'vector'], default: 'time', since: true}, faultType: {type: 'enum', options: FAULT_TYPES, default: 'abcg', since: true, when: {control: ['time', 'signal']}}, Rf: {...num('0.01', 'Ω'), since: true}, Rg: {...num('0.01', 'Ω'), since: true}, Lf: {...num('0', 'H'), since: true}, Lg: {...num('0', 'H'), since: true}, t_on: {...num('0.1', 's'), since: true, when: {control: ['time']}}, t_off: {...num('-1', 's'), since: true, when: {control: ['time']}}, ...VIEW}});
+  params: {control: {type: 'enum', options: ['time', 'signal', 'vector'], default: 'time', since: true}, faultType: {type: 'enum', options: FAULT_TYPES, default: 'abcg', since: true, when: {control: ['time', 'signal']}}, grounding: {type: 'enum', options: ['pin', 'solid'], default: 'pin', since: true}, Rf: {...num('0.01', 'Ω'), since: true}, Rg: {...num('0.01', 'Ω'), since: true}, Lf: {...num('0', 'H'), since: true}, Lg: {...num('0', 'H'), since: true}, t_on: {...num('0.1', 's'), since: true, when: {control: ['time']}}, t_off: {...num('-1', 's'), since: true, when: {control: ['time']}}, ...VIEW}});
 
 // ---- controlled sources: the shared drawing of EEVL Spice and FastSim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
@@ -442,22 +442,24 @@ def('vsine3', {prefix: 'VT', cat: 'legacy', W: 60, H: 60, ports: [port('e', 'a',
 const CONTACTS = {...family('contacts', [['no', 'switch', 'variant.switch.no'], ['nc', 'switch_nc', 'variant.switch.nc'], ['spdt', 'switch_spdt', 'variant.switch.spdt']]), byId: true};
 // NO and NC have 1 to 4 poles (up to three phases and neutral): pole 1 is p / n, the others p2 / n2 ... 40 px apart. One command works all of them, or (`poleControl` = vector) the pin g is a
 // vector with one command per pole. `opening` = zero: each pole opens at the next zero of its own current (switchBank, model.js).
+// `symbolStyle` = timed: a breaker with its own command, state `contact0` and change instants `tFlip` / `tBack` (< 0 = never).
 // `view` = 'uni' (port-profile.js), with three or four poles: grouped ports `P` and `Q` and, with four, the neutral pole `Pn` / `Qn`.
 export const SWITCH_POLES = Object.freeze(['1', '2', '3', '4']);
 const polePorts = (poles) => Array.from({length: Number(poles) - 1}, (_, k) => [port('e', `p${k + 2}`, 0, 60 + 40 * k), port('e', `n${k + 2}`, 60, 60 + 40 * k)]).flat();
 const poleSwitch = (type, cat) => {
   const lay = (p) => {
-    const n = Number(p.poles ?? 1), command = controlledStyle(p) === 'name' ? [] : [port('in', 'g', 30, 0)], g = (id, x) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y: 20}});
+    const n = Number(p.poles ?? 1), command = controlledStyle(p) === 'name' || timedSwitch(p) ? [] : [port('in', 'g', 30, 0)], g = (id, x) => ({id, kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x, y: 20}});
     if (p.view === 'uni' && n >= 3) return {W: 60, H: 40 * (n - 2), ports: [g('P', 0), g('Q', 60), ...command, ...(n === 4 ? [port('e', 'Pn', 0, 60), port('e', 'Qn', 60, 60)] : [])]};
     return {W: 60, H: 40 * n, ports: [...E2(), ...command, ...polePorts(n)]};
   };
-  def(type, {prefix: 'SW', variants: CONTACTS, cat, layout: lay, ...lay({poles: '1'}), portCarry: (b, a) => neutralCarry(type, b, a), params: {...switchParams(), poles: {type: 'enum', options: [...SWITCH_POLES], default: '1', since: true},
-    poleControl: {type: 'enum', options: ['common', 'vector'], default: 'common', since: true, when: {poles: ['2', '3', '4']}}, opening: {type: 'enum', options: ['immediate', 'zero'], default: 'immediate', since: true},
+  def(type, {prefix: 'SW', variants: CONTACTS, cat, layout: lay, ...lay({poles: '1'}), portCarry: (b, a) => neutralCarry(type, b, a), params: {...switchParams(SWITCH_STYLES), contact0: {type: 'enum', options: ['closed', 'open'], default: 'closed', since: true, when: {symbolStyle: ['timed']}}, tFlip: {...num('-1', 's'), since: true, when: {symbolStyle: ['timed']}}, tBack: {...num('-1', 's'), since: true, when: {symbolStyle: ['timed']}},
+    poles: {type: 'enum', options: [...SWITCH_POLES], default: '1', since: true},
+    poleControl: {type: 'enum', options: ['common', 'vector'], default: 'common', since: true, when: {poles: ['2', '3', '4'], symbolStyle: ['pin', 'name']}}, opening: {type: 'enum', options: ['immediate', 'zero'], default: 'immediate', since: true},
     flowState: {type: 'enum', options: ['auto', 'closed', 'open'], default: 'auto', since: true}, ...VIEW},
     check: (p) => validateControlledParams(p, {measures: false})});
 };
 const ANALYSIS_SWITCH = {analysisSwitch: {type: 'boolean', default: false, since: true}};   // records the command (0 / 1) at its change instants: `analysis_<id>_switch`
-const switchParams = () => ({...ANALYSIS_SWITCH, Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), tdOn: {...num('0', 's'), since: true}, tdOff: {...num('0', 's'), since: true}, symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
+const switchParams = (styles = CONTROLLED_STYLES) => ({...ANALYSIS_SWITCH, Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), tdOn: {...num('0', 's'), since: true}, tdOff: {...num('0', 's'), since: true}, symbolStyle: {type: 'enum', options: styles, default: CONTROLLED_STYLES[0], since: true},
   signal: {type: 'string', default: '', since: true, when: {symbolStyle: CONTROLLED_PARAM_STYLES.signal}, suggest: fastsimSignalChoices}});
 const contactSwitch = (type, cat, W, H, pins, gate, extra = []) => def(type, {prefix: 'SW', variants: CONTACTS, cat, W, H,
   layout: (p0) => ({W, H, ports: controlledStyle(p0) === 'name' ? [...pins(), ...extra] : [...pins(), gate(), ...extra]}),
@@ -567,6 +569,8 @@ function cplDcLayout(p) {
 const on = (v) => v === true || v === 'true';
 function cplAc3Layout(p) {
   const wye = p.conn === 'Y', ins = cplAc3Inputs(p), H = Math.max(wye ? 180 : 140, 60 + 30 * ins.length);
+  // Grouped profile without any signal input (`angle` = int, no external control): the load of a one-line diagram, an arrow hanging from the port `S`; the neutral `Sn` of a star on its side.
+  if (p.view === 'uni' && !ins.length) return {W: 40, H: 60, ports: [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, side: 't', offset: {x: 20, y: 0}}, ...(wye ? [port('e', 'Sn', 40, 40)] : [])]};
   // `view` = 'uni' (Etapa C3, port-profile.js): the three terminals become the grouped port `S` (b.e#ABC) at the middle one; the signal inputs stay.
   const terminals = p.view === 'uni' ? [{id: 'S', kind: 'bundle', domain: bundleDomain('ABC').domain, offset: {x: 80, y: 70}}, ...(wye ? [port('e', 'Sn', 80, 150)] : [])] : ['a', 'b', 'c'].map((id, k) => port('e', id, 80, 30 + 40 * k));
   return {W: 80, H, ports: [...terminals, ...(wye && p.view !== 'uni' ? [port('e', 'n', 80, 150)] : []), ...ins.map((id, k) => port('in', id, 0, 30 + 30 * k))]};
@@ -593,9 +597,13 @@ const CPL_AC3_PARAMS = {
   Slim: {...num('', 'VA'), since: true},
   Vmin: {...num('10', 'V'), since: true},
   priority: {type: 'enum', options: ['auto', 'P', 'Q', 'FP'], default: 'auto', since: true, when: {pqmode: ['pq', 'pf']}},
-  pqform: {type: 'enum', options: ['aligned', 'exact'], default: 'aligned', since: true},
+  // `angle` = ext: the angle of phase a comes from the pin `theta` (a PLL or a ramp); int: no pin, the load follows the angle of the measured voltage itself (cpl-ac.js)
+  // `Vn` (int): rated line voltage; reference of the ZIP model and of the resistance that the load is outside the fundamental
+  angle: {type: 'enum', options: ['ext', 'int'], default: 'ext', since: true},
+  Vn: {...num('13800', 'V'), since: true, when: {angle: ['int']}},
+  pqform: {type: 'enum', options: ['aligned', 'exact'], default: 'aligned', since: true, when: {angle: ['ext']}},
   f: {...num('60', 'Hz'), since: true},
-  ...ZIP_PARAMS,
+  ...ZIP_PARAMS, V0: {...ZIP_PARAMS.V0, when: {loadModel: ['zip'], angle: ['ext']}},
   // Etapa Z2 (R4): `conn = 'Y'` = three single-phase loads between each phase and the neutral pin `n` (expandCplAc); `perphase` gives each phase its own P and Q (unbalanced loads).
   // In delta, `perphase` = three single-phase loads ab, bc and ca (Pa/Qa is the one between a and b). Neither has external P/Q/FP controls (a delta load without `perphase` keeps them).
   conn: {type: 'enum', options: ['delta', 'Y'], default: 'delta', since: true},

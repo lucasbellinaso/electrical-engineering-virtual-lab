@@ -90,6 +90,10 @@
       "Qmax": {
         "text": "Maior potência reativa entregue no papel pv (var). Vazio: sem limite. No limite, a barra passa a PQ.",
         "example": "30e6"
+      },
+      "grounding": {
+        "text": "pin: a referência sai no pino n (Sn no unifilar), a ligar à terra (padrão, desenhos antigos); solid: ligada à terra por dentro, sem pino (a rede inserida numa Região SEP nasce assim). O cálculo é o mesmo do pino ligado à terra.",
+        "example": "solid"
       }
     },
     "notes": [
