@@ -1813,7 +1813,8 @@ async function runSweep(m) {
   const out0 = runMessage(m, m.diagram);
   w.postMessage({type: 'sweep', kind, spec, model: out0.model, params: out0.params, engine: kernelEngine()});
 }
-function stopSimulation() { if (!running()) return; runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
+function stopSimulation() { if (!running() && !$('#run-sim').disabled) return;   // also in the moment between the press and its Worker
+  runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
 
 // ---------- tabs (WAI-ARIA tablist, arrow keys) ----------
 const tabLists = {};
@@ -1964,10 +1965,14 @@ function scenarioState() {
   return {scenarios, active: active?.name ?? null, preferred: scnLast, modified: scenarios.length > 0 && !active, shared: scenarios.length ? changedFrom(scnBase, current).filter((k) => !known.has(k)) : [],
     locked: !!lock, inSub: path.length > 0, errors: modelPanel.hasErrors(), running: running() || scnBusy};
 }
-/** The scenarios changed (nothing of the circuit did): the file has something to save, and the results on screen stay good. */
-function setScenarios(list, said) {
+/**
+ * The scenarios changed (nothing of the circuit did): the file has something to save, and the results on screen stay good. `took`: the current values went into a
+ * scenario, so what changes is counted from here on; a new name, the CSV box or a removal leave the changes still to be saved as they were.
+ */
+function setScenarios(list, said = '', {took = false} = {}) {
   if (list.length) model.scenarios = list; else delete model.scenarios;
-  scnBase = currentValues(); projectTabs.markDirty(); if (said) say(said); refreshScenarios();
+  if (took) scnBase = currentValues();
+  projectTabs.markDirty(); if (said) say(said); refreshScenarios();
 }
 /** Puts the values of a scenario in the model. In a protected model too: the author wrote them. */
 function openScenario(name) {
@@ -1985,10 +1990,10 @@ const scenarioActions = {
     if (refuseLocked() || modelPanel.hasErrors()) return;
     if ((model.scenarios?.length ?? 0) >= MAX_SCENARIOS) { say(tr('scn.tooMany', {max: MAX_SCENARIOS})); return; }
     const r = addScenario(model.scenarios, {label, current: currentValues(), base: scnBase, reserved: reservedWord}), same = twin(r.scenarios, r.scenarios.at(-1));
-    scnLast = r.name; setScenarios(r.scenarios, tr('scn.added', {name: label.trim()}) + (same ? ' ' + tr('scn.twin', {name: same.label}) : ''));
+    scnLast = r.name; setScenarios(r.scenarios, tr('scn.added', {name: label.trim()}) + (same ? ' ' + tr('scn.twin', {name: same.label}) : ''), {took: true});
   },
   open: openScenario,
-  update(name) { if (refuseLocked() || modelPanel.hasErrors()) return; scnLast = name; setScenarios(updateScenario(model.scenarios, name, {current: currentValues(), base: scnBase}), tr('scn.updated', {name: model.scenarios.find((s) => s.name === name).label})); },
+  update(name) { if (refuseLocked() || modelPanel.hasErrors()) return; scnLast = name; setScenarios(updateScenario(model.scenarios, name, {current: currentValues(), base: scnBase}), tr('scn.updated', {name: model.scenarios.find((s) => s.name === name).label}), {took: true}); },
   rename(name, label) { if (!refuseLocked()) setScenarios(renameScenario(model.scenarios, name, label)); },
   remove(name) { if (!refuseLocked()) setScenarios(removeScenario(model.scenarios, name)); },
   release(key) { if (!refuseLocked()) setScenarios(releaseKey(model.scenarios, key)); },
@@ -2049,9 +2054,8 @@ async function runAllScenarios() {
       if (worker !== all) return;   // stopped, or the model changed
       endRun();
     }
-    for (const r of savedRuns.list()) if (list.some((s) => s.label === r.name)) savedRuns.remove(r.id);
     const lost = [];
-    for (const s of list) if (results.has(s.name)) { const saved = savedRuns.save(results.get(s.name), s.label); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label])); }
+    for (const s of list) if (results.has(s.name)) { const saved = savedRuns.save(results.get(s.name), s.label, {origin: `scenario:${s.name}`}); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label])); }
     if (mine) { if (mine.sigInfo) { sigInfo = mine.sigInfo; netMemo.state = null; view.refresh(); } showResults(mine); showStats(mine.stats, []); showWorkspace(mine); showChecks(mine.checks); window.__fastSimLastResult = mine; tourEvent('sim:finished'); }
     const text = [tr('scn.allDone', {n: results.size, ms: Math.round(performance.now() - t0)}), ...(failed.length ? [tr('scn.failed', {names: failed.join(', ')})] : []), ...(lost.length ? [tr('scn.dropped', {names: [...new Set(lost)].join(', ')})] : [])].join(' ');
     say(text); log(text, failed.length || lost.length ? 'warn' : 'info');

@@ -67,14 +67,28 @@ try {
   assert.match((await cards())[1][2], /G6/); await open('sol'); assert.equal((await values())[0], 10);
   console.log('PASS  saved from the Model tab, opened, shared values kept, a change not lost');
 
+  // a new name, the CSV box or a removal between a change and saving it do not lose what the other scenarios had
+  await ev(`${T}.openModelText(${J(MODEL.replace('model painel', 'model dois'))},'dois.evlm')`); await settle(); await addAs('Base'); await type(cell('L'), '20'); await settle();
+  await click('.fs-scn[data-name=base] .fs-scn-save input'); await settle(); await ev(`(${T}.scenarioActions.rename('base','Primeiro'),true)`); await settle();
+  assert.match(await ev("document.querySelector('.fs-scn-note').textContent"), /^L: não faz parte/); await addAs('Duplo');
+  await open('base'); assert.equal((await values())[2], 2); await open('duplo'); assert.equal((await values())[2], 20);
+  await ev("[...document.querySelectorAll('#doc-tabs [role=tab]')].find(t=>/painel/.test(t.textContent)).click()"); await settle(); assert.deepEqual((await cards()).map((x) => x[0]), ['sol', 'sombra_duas_cargas']);
+
   // the text, and nothing of the circuit in it changed
   const text = await ev(`${T}.modelEvlmText()`);
   assert.match(text, /sombra_duas_cargas = scenario\(label='Sombra, duas cargas', values=\{G: 6, n: 2\}\)/); assert.match(text, /R\(k\) = resistor/);
 
   // each scenario with its circuit, its result and its files
   await click('.fs-scn[data-name=sol] .fs-scn-save input'); await settle();
+  // a run the person saved, with the name of a scenario and the star, is not the scenario's to replace: neither when all run nor when the first is stopped
+  await ev(`${T}.runSimulation()`); await wait(async () => /concluída/.test(await status()), 'a run of the person');
+  await ev(`(()=>{const s=${T}.savedRuns,r=s.save({series:[{label:'minha',x:[0,1],y:[7,7]}]},'Sol').run;s.setReference(r.id);window.__mine=r.id;return true})()`);
+  const kept = () => ev(`(()=>{const s=${T}.savedRuns;return [s.reference()===window.__mine,!!s.get(window.__mine)]})()`);
+  await click('#scn-run-all'); await wait(() => ev("!document.querySelector('#stop-sim').hidden"), 'running'); await click('#stop-sim'); await sleep(400);
+  assert.deepEqual(await kept(), [true, true], 'stopped'); await open('sol'); await ev('(window.__saved.length=0,true)');
   await click('#scn-run-all');
   await wait(async () => /cenários simulados|Não terminaram/.test(await status()), 'the scenarios ran', 40000); assert.match(await status(), /2 cenários simulados/);
+  assert.deepEqual(await kept(), [true, true], 'all run'); await ev(`(${T}.savedRuns.remove(window.__mine),true)`);
   const runs = await ev(`${T}.savedRuns.list().map(r=>[r.name,r.series.find(s=>s.label==='vx').y.at(-1)])`);
   assert.deepEqual(Object.fromEntries(runs), {'Sombra, duas cargas': 6, Sol: 10}); assert.equal((await values())[0], 10, 'the open one stays open');
   const saved = await ev('window.__saved.map(([n,h])=>[n,window.__blobs[h]])');
