@@ -25,7 +25,7 @@ try {
   const rect = selector => ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; })()`);
   const css = (selector, name) => ev(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).getPropertyValue(${JSON.stringify(name)})`);
   const settle = () => ev('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
-  const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowRight: 39, ArrowLeft: 37, F5: 116 };
+  const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowRight: 39, ArrowLeft: 37, F5: 116, b: 66 };
   const press = async (key, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: codes[key], modifiers, ...(key === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) });
   };
@@ -82,8 +82,12 @@ try {
   assert.equal(await ev("document.querySelector('#current-title').textContent + '|' + document.querySelector('#slide-title').value"), 'Circuito RC|Circuito RC');
   await click('#add-text');
   await doubleClick('[data-object="texto-1"]');
-  assert.equal(await css('.inline-edit', 'display') !== 'none', true);
-  await type('Carga do **capacitor**');
+  // The text is edited as it looks. The Markdown stays in the side panel.
+  assert.equal(await ev('document.activeElement.className'), 'rich-edit');
+  await type('Carga do ');
+  await press('b', 2);
+  await type('capacitor');
+  assert.equal(await ev("document.querySelector('.rich-edit').textContent"), 'Carga do capacitor');
   await press('Escape');
   assert.equal(await ev("document.querySelector('[data-object=\"texto-1\"] p').innerHTML"), 'Carga do <strong>capacitor</strong>');
   assert.equal(await ev("document.activeElement.dataset.object + document.querySelector('[data-field=\"text-1\"]').value"), 'texto-1Carga do **capacitor**');

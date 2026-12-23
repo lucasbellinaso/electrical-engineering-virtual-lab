@@ -143,7 +143,7 @@ try {
     <p>Seja \\(\\tau = RC\\) e <span class="katex"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x^2</annotation></semantics></math><span>x2</span></span>.</p><script type="math/tex; mode=display">\\int f</script>
     <ul><li>um<ul><li>dois</li></ul></li><li><p>três</p><p>quatro</p></li></ul>
     <table><tr><th colspan="2">Junto</th></tr><tr><td rowspan="2">alto</td><td>x</td></tr><tr><td><ul><li>i</li><li>j</li></ul></td></tr></table>
-    <figure><img src="fig/a.png" alt="A"><figcaption>Legenda <b>forte</b></figcaption></figure><figure><pre>int  a;\n  b</pre><figcaption>Listagem</figcaption></figure>
+    <figure><img src="fig/a.png" alt="A"><figcaption>Legenda <b>forte</b> <ins>nova</ins> <strike>velha</strike></figcaption></figure><figure><pre>int  a;\n  b</pre><figcaption>Listagem</figcaption></figure>
     <details><summary>Dica</summary>texto solto <em>aqui</em></details><blockquote>cita</blockquote><dl><dt>termo</dt><dd>definição</dd></dl></section>`));
   assert.equal(mixed.error, undefined);
   assert.match(mixed.html, /Seja <code data-math="inline">\\tau = RC<\/code> e <code data-math="inline">x\^2<\/code>\./);
@@ -151,7 +151,7 @@ try {
   assert.match(mixed.html, /<li>um<ul>\s*<li>dois<\/li>\s*<\/ul><\/li>\s*<li>três<br>quatro<\/li>/);
   assert.match(mixed.html, /<td>• i<br>• j<\/td>/);
   assert.match(mixed.html, /<pre[^>]*><code>int  a;\n  b<\/code><\/pre>/);
-  assert.match(mixed.html, /<figcaption>Legenda <strong>forte<\/strong><\/figcaption>/);
+  assert.match(mixed.html, /<figcaption>Legenda <strong>forte<\/strong> <u>nova<\/u> <s>velha<\/s><\/figcaption>/);
   assert.ok(['table-span', 'image-linked'].every(wanted => codes(mixed.report).includes(wanted)));
   console.log('OK: página hostil sem execução, Reveal.js, página contínua, equações, tabelas e listas.');
 

@@ -1,15 +1,15 @@
 import {
-  convertLectureText, isNestedLectureList, LECTURE_TEXT_KINDS, lectureTextFields, setLectureTextField,
+  convertLectureText, isNestedLectureList, LECTURE_MARK_SIGNS, LECTURE_TEXT_KINDS, lectureTextFields, setLectureTextField, toggleLectureMark,
 } from '../../assets/js/lecture/text.js';
 import { lectureNodeAt } from '../../assets/js/lecture/editor-state.js';
 import { lectureEquations } from '../../assets/js/lecture/math.js';
 import { strokeIcon } from '../../assets/js/ui/icons.js?v=1.1.183';
 import { makeElement } from './canvas.js';
 import { applyListAction, createListKeys } from './list-keys.js';
+import { markOfKey, RICH_MARKS } from './rich-edit.js';
 
 const FORMATS = [
-  ['strong', 'B', '**', '**', 'b'], ['em', 'I', '*', '*', 'i'], ['code', '</>', '`', '`'], ['sub', 'x₂', '~', '~'],
-  ['sup', 'x²', '^', '^'], ['math', '∑', '$', '$'], ['link', '🔗', '[', '](https://)', 'k'],
+  ...RICH_MARKS.map(name => [name]), ['code', '</>', '`', '`'], ['sub', 'x₂'], ['sup', 'x²'], ['math', '∑', '$', '$'], ['link', '🔗', '[', '](https://)', 'k'],
 ];
 const LIST_ACTIONS = [['ul', 'list-ul'], ['ol', 'list-ol'], ['outdent', 'outdent'], ['indent', 'indent']];
 
@@ -17,10 +17,19 @@ const LIST_ACTIONS = [['ul', 'list-ul'], ['ol', 'list-ol'], ['outdent', 'outdent
 export function createTextPanel({ label, math, edit, endGroup, labeledInput, bindLive }) {
   function apply(field, [name, , before, after]) {
     const { selectionStart: start, selectionEnd: end, value } = field;
+    if (Object.hasOwn(LECTURE_MARK_SIGNS, name)) {
+      const next = toggleLectureMark(value, start, end, name, { list: field.dataset.kind === 'list', word: label('format-word') });
+      field.focus();
+      field.value = next.value;
+      field.setSelectionRange(next.start, next.end);
+      endGroup();
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
     const chosen = value.slice(start, end) || label('format-word');
     field.focus();
     field.setRangeText(before + chosen + after, start, end);
-    // The address is what is missing in a link. In the other marks, the text.
+    // The address is what is missing in a link. In the others, the text.
     const from = name === 'link' ? start + before.length + chosen.length + 2 : start + before.length;
     field.setSelectionRange(from, name === 'link' ? from + 8 : from + chosen.length);
     endGroup();
@@ -73,7 +82,8 @@ export function createTextPanel({ label, math, edit, endGroup, labeledInput, bin
       tools.setAttribute('role', 'group');
       tools.setAttribute('aria-label', label('format'));
       for (const format of FORMATS) {
-        const button = makeElement('button', '', format[1]);
+        const button = makeElement('button', '', format[1] ?? '');
+        if (!format[1]) button.append(makeElement(format[0], '', label(`sign-${format[0]}`)));
         button.type = 'button';
         button.dataset.format = format[0];
         button.title = label(`format-${format[0]}`);
@@ -126,8 +136,9 @@ export function createTextPanel({ label, math, edit, endGroup, labeledInput, bin
         last ??= element;
         element.addEventListener('focus', () => { last = element; });
         element.addEventListener('keydown', event => {
-          if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-          const format = FORMATS.find(([, , , , shortcut]) => shortcut && shortcut === event.key.toLowerCase());
+          const mark = markOfKey(event);
+          const command = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+          const format = FORMATS.find(([name, , , , shortcut]) => name === mark || (command && shortcut === event.key.toLowerCase()));
           if (!format) return;
           event.preventDefault();
           apply(element, format);

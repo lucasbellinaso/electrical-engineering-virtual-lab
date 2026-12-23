@@ -1,16 +1,19 @@
 // Inline text of a lesson as Markdown, and back to the nodes of the native format.
-// Marks: **strong**, *em*, `code`, $inline math$, $$display math$$, [text](address), ~sub~, ^sup^. A new line is a br.
+// Marks: **strong**, *em*, ++u++, ~~s~~, `code`, $inline math$, $$display math$$, [text](address), ~sub~, ^sup^.
+// A new line is a br. Between two marks that would be read as another one, \| separates them: **a**\|*b*.
 
-const SPECIAL = /[\\`*$[\]~^]/g;
-const MARKS = [['**', 'strong'], ['*', 'em'], ['~', 'sub'], ['^', 'sup']];
-const INLINE_CONTAINERS = new Set(['p', 'div', 'h3', 'li', 'td', 'th', 'caption', 'figcaption']);
-const INLINE = new Set(['a', 'br', 'code', 'em', 'strong', 'sub', 'sup']);
+const SPECIAL = /[\\`*$[\]~^]|\+(?=\+)|(?<=\+)\+/g;
+const ESCAPED = /[\\`*$[\]~^+]/;
+const MARKS = [['**', 'strong'], ['*', 'em'], ['~~', 's'], ['~', 'sub'], ['++', 'u'], ['^', 'sup']];
+export const LECTURE_MARK_SIGNS = Object.freeze(Object.fromEntries(MARKS.map(([sign, tag]) => [tag, sign])));
+export const LECTURE_INLINE_CONTAINERS = new Set(['p', 'div', 'h3', 'li', 'td', 'th', 'caption', 'figcaption']);
+const INLINE = new Set(['a', 'br', 'code', 'em', 's', 'strong', 'sub', 'sup', 'u']);
 const LINK = /^\]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/;
 const ADDRESS = /^(?:https?:\/\/[^\s]+|#[a-z][a-z0-9-]*)$/i;
 const node = (tag, children, attrs = {}) => ({ tag, attrs, children });
 
 /** Code or math starting at `at`. Their content is literal. */
-function literal(source, at) {
+export function lectureLiteral(source, at) {
   if (source[at] === '`') {
     const end = source.indexOf('`', at + 1);
     return end > at + 1 ? { end: end + 1, node: node('code', [source.slice(at + 1, end)]) } : null;
@@ -35,14 +38,16 @@ function literal(source, at) {
 function closing(source, mark, from) {
   for (let at = from; at < source.length; at++) {
     if (source[at] === '\\') { at++; continue; }
-    const skipped = literal(source, at);
+    const skipped = lectureLiteral(source, at);
     if (skipped) { at = skipped.end - 1; continue; }
-    if (mark === '*' && source.startsWith('**', at)) {
-      const end = closing(source, '**', at + 2);
+    if ((mark === '*' || mark === '~') && source.startsWith(mark + mark, at)) {
+      const end = closing(source, mark + mark, at + 2);
+      if (end === -1 && mark === '~') return at;
       at = end === -1 ? at + 1 : end + 1;
       continue;
     }
-    if (source.startsWith(mark, at)) return mark === '**' && source[at + 2] === '*' ? at + 1 : at;
+    // In ***, the inner mark closes first.
+    if (source.startsWith(mark, at)) return (mark === '**' || mark === '~~') && source[at + 2] === mark[0] ? at + 1 : at;
   }
   return -1;
 }
@@ -57,13 +62,14 @@ export function markdownToInline(source, inLink = false) {
   };
   for (let at = 0; at < source.length;) {
     const character = source[at];
-    if (character === '\\' && /[\\`*$[\]~^]/.test(source[at + 1] ?? '')) {
+    if (character === '\\' && source[at + 1] === '|') { at += 2; continue; }
+    if (character === '\\' && ESCAPED.test(source[at + 1] ?? '')) {
       text += source[at + 1];
       at += 2;
       continue;
     }
     if (character === '\n') { push(node('br', [])); at++; continue; }
-    const raw = literal(source, at);
+    const raw = lectureLiteral(source, at);
     if (raw) { push(raw.node); at = raw.end; continue; }
     if (character === '[' && !inLink) {
       const end = closing(source, ']', at + 1);
@@ -112,7 +118,9 @@ function normalize(children) {
   return result;
 }
 
-function write(children, escape) {
+function write(children, escape, separate) {
+  // Two equal signs would be read as another mark, and $x$ before a digit as a price.
+  const join = (before, after) => separate && /([*~+^$])\n\1|\$\n\d/.test(`${before.at(-1)}\n${after[0]}`) ? `${before}\\|${after}` : before + after;
   return children.map(child => {
     if (typeof child === 'string') return escape ? child.replace(SPECIAL, '\\$&') : child;
     if (child.tag === 'br') return '\n';
@@ -120,11 +128,11 @@ function write(children, escape) {
       const mark = { inline: '$', display: '$$' }[child.attrs['data-math']] ?? '`';
       return mark + child.children.join('') + mark;
     }
-    const content = write(child.children, escape);
+    const content = write(child.children, escape, separate);
     if (child.tag === 'a') return `[${content}](${child.attrs.href})`;
-    const mark = MARKS.find(([, tag]) => tag === child.tag)[0];
-    return mark + content + mark;
-  }).join('');
+    const mark = LECTURE_MARK_SIGNS[child.tag];
+    return join(join(mark, content), mark);
+  }).reduce(join, '');
 }
 
 /** Returns null when the nodes cannot be written in this subset without loss. */
@@ -132,16 +140,66 @@ export function inlineToMarkdown(children) {
   if (children.some(child => typeof child !== 'string' && !INLINE.has(child.tag))) return null;
   const expected = normalize(children);
   const wanted = JSON.stringify(expected);
-  for (const escape of [false, true]) {
-    const source = write(expected, escape);
+  for (const [escape, separate] of [[false, false], [true, false], [false, true], [true, true]]) {
+    const source = write(expected, escape, separate);
     if (JSON.stringify(normalize(markdownToInline(source))) === wanted) return source;
   }
   return null;
 }
 
-const isInline = children => children.every(child => typeof child === 'string' || INLINE.has(child.tag));
+/**
+ * Adds or removes a mark on the selected text of a Markdown field. A double click on Windows also selects the space
+ * after the word, and `*word *` is not a mark: the signs stay beside the words. Each line, and the text after the marker
+ * of a list item, is marked apart. `word` is used when there is nothing to mark.
+ */
+export function toggleLectureMark(value, start, end, tag, { list = false, word = '' } = {}) {
+  const sign = LECTURE_MARK_SIGNS[tag];
+  const parts = [];
+  let offset = 0;
+  for (const line of value.split('\n')) {
+    const first = offset + (list ? line.length - readItem(line).text.length : 0);
+    let from = Math.max(start, first);
+    let to = Math.min(end, offset + line.length);
+    while (from < to && /\s/.test(value[from])) from++;
+    while (to > from && /\s/.test(value[to - 1])) to--;
+    if (from < to) parts.push([from, to]);
+    offset += line.length + 1;
+  }
+  if (!parts.length) {
+    return { value: value.slice(0, end) + sign + word + sign + value.slice(end), start: end + sign.length, end: end + sign.length + word.length };
+  }
+  // How many signs touch a position. The runs of * and ~ hold two marks: ** and *.
+  const count = (at, step) => {
+    let total = 0;
+    while (value[at] === sign[0]) { total++; at += step; }
+    return step < 0 && value[at] === '\\' ? total - 1 : total;
+  };
+  const holds = total => sign.length === 2 ? total >= 2 : total % 2 === 1;
+  const found = parts.map(([from, to]) => {
+    if (holds(Math.min(count(from - 1, -1), count(to, 1)))) return 'outside';
+    const inside = Math.min(count(from, 1), count(to - 1, -1));
+    return holds(inside) && to - from > 2 * inside ? 'inside' : null;
+  });
+  const remove = found.every(Boolean);
+  let result = '';
+  let last = 0;
+  const range = [];
+  parts.forEach(([from, to], index) => {
+    const skip = remove ? sign.length : 0;
+    const [open, close] = found[index] === 'outside' ? [from - skip, to + skip] : [from, to];
+    const text = remove && found[index] === 'inside' ? value.slice(from + skip, to - skip) : value.slice(from, to);
+    const mark = remove || found[index] ? '' : sign;
+    result += value.slice(last, open) + mark;
+    range.push(result.length, result.length + text.length);
+    result += text + mark;
+    last = close;
+  });
+  return { value: result + value.slice(last), start: range[0], end: range.at(-1) };
+}
 
-const isList = name => name === 'ul' || name === 'ol';
+export const isLectureInline = children => children.every(child => typeof child === 'string' || INLINE.has(child.tag));
+
+export const isLectureList = name => name === 'ul' || name === 'ol';
 export const LECTURE_LIST_LEVELS = 9;
 // "- item" (also * and •) or "1. item" (also "1)"). The level comes from the indentation.
 const ITEM = /^([ \t]*)(?:(?:([-*•])|(\d{1,3})[.)])(?: |$))?(.*)$/;
@@ -155,11 +213,11 @@ function listToMarkdown(list, depth = 0) {
   const lines = [];
   for (const [index, item] of list.children.entries()) {
     if (item.tag !== 'li') return null;
-    let split = item.children.findIndex(child => typeof child !== 'string' && isList(child.tag));
+    let split = item.children.findIndex(child => typeof child !== 'string' && isLectureList(child.tag));
     if (split === -1) split = item.children.length;
     const text = inlineToMarkdown(item.children.slice(0, split));
     const nested = item.children.slice(split);
-    if (text === null || text.includes('\n') || nested.some(child => !isList(child.tag))) return null;
+    if (text === null || text.includes('\n') || nested.some(child => !isLectureList(child.tag))) return null;
     lines.push(`${'  '.repeat(depth)}${list.tag === 'ol' ? `${index + 1}.` : '-'} ${text}`);
     for (const child of nested) {
       const inner = listToMarkdown(child, depth + 1);
@@ -204,8 +262,8 @@ export function markdownToList(source, fallback = 'ul') {
 }
 
 /** A list without its levels would not be the same: true when some item has a sublist. */
-export const isNestedLectureList = content => isList(content.tag)
-  && content.children.some(item => item.children.some(child => typeof child !== 'string' && isList(child.tag)));
+export const isNestedLectureList = content => isLectureList(content.tag)
+  && content.children.some(item => item.children.some(child => typeof child !== 'string' && isLectureList(child.tag)));
 
 /**
  * Editing of the lines of a list field. `action`: 'indent', 'outdent', 'ul', 'ol' or 'enter'.
@@ -283,11 +341,11 @@ function renumber(value) {
 export function lectureTextFields(content, path = []) {
   const { tag, children } = content;
   if (tag === 'pre') return [{ path: [...path, 0], kind: 'code', value: children[0].children.join('') }];
-  if (isList(tag)) {
+  if (isLectureList(tag)) {
     const value = listToMarkdown(content);
     if (value !== null) return [{ path, kind: 'list', value }];
   }
-  if (INLINE_CONTAINERS.has(tag) && isInline(children)) {
+  if (LECTURE_INLINE_CONTAINERS.has(tag) && isLectureInline(children)) {
     const value = inlineToMarkdown(children);
     if (value !== null) return [{ path, kind: 'inline', value }];
   }
@@ -315,15 +373,15 @@ export const LECTURE_TEXT_KINDS = Object.freeze(['p', 'h3', 'ul', 'ol']);
 export function convertLectureText(content, tag) {
   if (![content.tag, tag].every(name => LECTURE_TEXT_KINDS.includes(name))) return null;
   // Between the two kinds of list, every level changes.
-  if (isList(content.tag) && isList(tag)) {
+  if (isLectureList(content.tag) && isLectureList(tag)) {
     const retag = list => node(tag, list.children.map(item => node('li', item.children.map(child =>
-      typeof child !== 'string' && isList(child.tag) ? retag(child) : child))));
+      typeof child !== 'string' && isLectureList(child.tag) ? retag(child) : child))));
     return retag(content);
   }
-  const items = isList(content.tag) ? content.children.map(item => item.children) : [content.children];
-  if (!items.every(isInline)) return null;
-  if (isList(content.tag) === isList(tag)) return node(tag, content.children);
-  if (isList(tag)) {
+  const items = isLectureList(content.tag) ? content.children.map(item => item.children) : [content.children];
+  if (!items.every(isLectureInline)) return null;
+  if (isLectureList(content.tag) === isLectureList(tag)) return node(tag, content.children);
+  if (isLectureList(tag)) {
     const lines = [[]];
     for (const child of items[0]) {
       if (child.tag === 'br') lines.push([]);

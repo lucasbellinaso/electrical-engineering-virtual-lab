@@ -7,9 +7,10 @@ const TEXT = 3;
 const ELEMENT = 1;
 const COMMENT = 8;
 const INLINE = { a: 'a', b: 'strong', strong: 'strong', i: 'em', em: 'em', cite: 'em', dfn: 'em', var: 'em', sub: 'sub', sup: 'sup',
+  u: 'u', ins: 'u', s: 's', strike: 's', del: 's',
   code: 'code', kbd: 'code', samp: 'code', tt: 'code', br: 'br' };
-const PLAIN_INLINE = new Set(['abbr', 'acronym', 'bdi', 'bdo', 'big', 'data', 'del', 'font', 'ins', 'label', 'mark', 'nobr', 'output', 'q', 'ruby',
-  's', 'small', 'span', 'strike', 'time', 'u', 'wbr']);
+const PLAIN_INLINE = new Set(['abbr', 'acronym', 'bdi', 'bdo', 'big', 'data', 'font', 'label', 'mark', 'nobr', 'output', 'q', 'ruby',
+  'small', 'span', 'time', 'wbr']);
 const IGNORED = new Set(['base', 'link', 'meta', 'noscript', 'script', 'style', 'template', 'title']);
 const CONTROLS = new Set(['button', 'datalist', 'input', 'meter', 'nav', 'progress', 'select', 'textarea']);
 const EMBEDS = new Set(['applet', 'audio', 'canvas', 'embed', 'iframe', 'object', 'video']);

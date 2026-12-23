@@ -88,7 +88,7 @@ const canvas = createLectureCanvas({
 });
 
 const inlineEdit = createInlineEdit({
-  sheet: get('sheet'), label, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(),
+  sheet: get('sheet'), label, math, edit: (...change) => edit(...change), endGroup: () => editor.endGroup(),
   find: (draft, id) => id === undefined ? changeSlide(draft) : changeObject(draft, id),
   onClose(id, refocus) {
     inspector();

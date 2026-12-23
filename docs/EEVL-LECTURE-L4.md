@@ -7,13 +7,14 @@ O texto de cada objeto é editado no inspetor em Markdown, com botões de format
 | No campo | No arquivo |
 | --- | --- |
 | `**texto**`, `*texto*` | `strong`, `em` |
+| `++texto++`, `~~texto~~` | `u`, `s` |
 | `` `código` `` | `code` |
 | `$x$`, `$$x$$` | `code` com `data-math="inline"` ou `"display"` |
 | `[texto](https://endereço)`, `[texto](#id)` | `a` |
 | `~texto~`, `^texto^` | `sub`, `sup` |
 | Nova linha | `br` ou novo item da lista |
 
-Uma barra invertida antes de um sinal mostra o próprio sinal. Valores como `R$ 5 e R$ 10` continuam sendo texto. Parágrafo, subtítulo e listas podem ser trocados entre si pelo Tipo de texto.
+Uma barra invertida antes de um sinal mostra o próprio sinal. Entre duas marcas que seriam lidas como outra, o editor escreve `\|`, que não aparece no texto: `*\|**a** b*`. Valores como `R$ 5 e R$ 10` continuam sendo texto. Parágrafo, subtítulo e listas podem ser trocados entre si pelo Tipo de texto.
 
 A [conversão](../assets/js/lecture/text.js) só é usada quando preserva a marcação do objeto. Nos demais casos, o editor mostra um campo para cada trecho de texto.
 
@@ -72,7 +73,7 @@ Com `EDITOR_FILE=/caminho/editor.html`, os roteiros de navegador verificam o edi
 - As setas não acompanham as formas quando elas são movidas. Não há agrupamento nem desenho à mão livre.
 - Um SVG importado mantém as próprias cores e pode ficar pouco visível em um tema escuro.
 - Sem JavaScript, aparecem os rótulos, mas não os desenhos.
-- No slide, a edição usa um campo com as mesmas marcas do inspetor, conforme a [interface do editor](EEVL-LECTURE-UI.md). O editor visual de equações pertence ao L4b.
+- No slide, o texto é editado já formatado, conforme a [interface do editor](EEVL-LECTURE-UI.md). O editor visual de equações pertence ao L4b.
 - O leitor de tela recebe o LaTeX como descrição da equação, sem MathML.
 - Sem JavaScript, as equações aparecem como LaTeX.
 - Macros próprias do EEVL ainda não estão definidas.

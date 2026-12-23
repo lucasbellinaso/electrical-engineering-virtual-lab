@@ -163,6 +163,20 @@ h2 { font-size: 1rem; margin: 0 0 .8rem; color: #163553; }
 
 .inline-edit { position: absolute; z-index: 1000; box-sizing: border-box; min-height: 0; margin: 0; padding: 3px 8px; resize: none; overflow: hidden; border: 2px solid #2380d5; border-radius: 4px; background: var(--lecture-background); color: var(--lecture-text); font-family: var(--lecture-font); line-height: 1.4; box-shadow: 0 6px 20px #0004; }
 .inline-edit.is-code { font-family: ui-monospace, monospace; }
+.object-content [data-editing] { color: transparent !important; }
+.object-content [data-editing] * { visibility: hidden; }
+/* The selected object or cell already shows where the text is. */
+.rich-layer { position: absolute; z-index: 1000; display: grid; align-content: start; }
+.rich-layer[data-middle] { align-content: center; }
+.rich-edit { min-width: 0; outline: none; white-space: pre-wrap; cursor: text; }
+.rich-edit [data-atom] { cursor: pointer; border-radius: 3px; }
+.rich-edit [data-atom]:hover { background: color-mix(in srgb, var(--lecture-accent) 12%, transparent); }
+.rich-edit [data-atom][data-chosen] { outline: 2px solid var(--lecture-accent); }
+.rich-edit [data-raw] { padding: 0 2px; background: var(--lecture-surface); font: .86em/1.35 ui-monospace, monospace; }
+.rich-bar { position: absolute; z-index: 1001; display: flex; flex-wrap: wrap; width: max-content; gap: 2px; padding: 4px; transform-origin: top left; background: #fff; border: 1px solid #aebed1; border-radius: 8px; box-shadow: 0 4px 16px #0003; color: #15273c; font: 16px/1.2 system-ui, sans-serif; }
+.rich-bar button { display: grid; place-items: center; min-width: 38px; min-height: 38px; padding: 4px; border-color: transparent; font-weight: 500; }
+.rich-bar button[aria-pressed="true"], .rich-bar button:active { background: #dcebfa; border-color: #1569a8; color: #0d5388; }
+@media (pointer: coarse) { .rich-bar button { min-width: 44px; min-height: 44px; } }
 
 .inspector label { display: grid; margin-bottom: .65rem; gap: .25rem; font-size: .83rem; font-weight: 600; color: #385067; }
 .inspector :is(input, textarea) { width: 100%; min-width: 0; min-height: 2.35rem; padding: .42rem .48rem; }

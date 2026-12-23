@@ -25,7 +25,24 @@ A [apresentação](../experiments/lecture-l2/presentation.js) monta a mesma pág
 
 ## Edição no slide
 
-Um duplo clique, ou Enter com o objeto selecionado, abre um [campo sobre o slide](../experiments/lecture-l2/inline-edit.js) para título, texto, célula, rótulo de forma e código. O campo usa as mesmas marcas do painel lateral. Em uma equação, ele mostra só o LaTeX e fica abaixo do desenho. Escape fecha o campo e mantém o que foi escrito. Um objeto com vários textos continua no painel lateral.
+Um duplo clique, ou Enter com o objeto selecionado, abre a [edição sobre o slide](../experiments/lecture-l2/inline-edit.js). O duplo clique seleciona a palavra, e Enter seleciona tudo. Escape fecha e mantém o que foi escrito. Um objeto com vários textos continua no painel lateral.
+
+Parágrafos, subtítulos, listas, células e rótulos de forma aparecem [já formatados](../experiments/lecture-l2/rich-edit.js), sem as marcas do painel lateral. Uma barra junto do texto traz negrito, itálico, sublinhado e tachado e, nas listas, marcador, número e nível.
+
+| Teclas | Ação |
+| --- | --- |
+| Ctrl+B, Ctrl+I, Ctrl+U | Negrito, itálico, sublinhado |
+| Alt+Shift+5, Ctrl+Shift+X | Tachado |
+| Tab, Shift+Tab | Nível do item |
+| Enter | Quebra de linha ou próximo item; em um item vazio, sobe um nível |
+| Backspace no início do item | Sobe um nível ou junta com o item anterior |
+| Ctrl+Z, Ctrl+Y | Desfazer e refazer na edição aberta |
+
+Equações e código no meio do texto são peças inteiras. Um clique seleciona a peça, e outro clique, ou Enter, abre seu texto com os sinais. A peça se fecha com Enter ou quando o cursor sai. Ao digitar `$x$` ou `` `x` ``, o texto vira equação ou código. O texto de um link é editável, e o endereço muda no painel lateral. A colagem insere só o texto puro.
+
+O navegador só digita e move o cursor. As marcas, linhas e exclusões são feitas no [modelo de texto](../assets/js/lecture/rich-text.js), e a página é redesenhada a partir dele. O HTML da área editável não é lido como marcação.
+
+O título do slide, um bloco de código e um parágrafo só com uma equação usam um campo de texto. Na equação, o campo mostra só o LaTeX e fica abaixo do desenho.
 
 ## Mover, redimensionar e girar
 
@@ -53,6 +70,7 @@ O editor começa com uma aula em branco, já com o tema do professor, se houver.
 CHROME=/caminho/do/chrome node scripts/check-lecture-usability-browser.mjs
 node --test tests/lecture-placement.test.mjs
 CHROME=/caminho/do/chrome node scripts/check-lecture-gestures-browser.mjs
+CHROME=/caminho/do/chrome node scripts/check-lecture-text-browser.mjs
 ```
 
 O roteiro repete o percurso da PR #537: aula de dois slides, com a equação conferida no editor, na apresentação e no HTML reaberto. As medidas de celular são de janela e toque emulados no Chrome, sem aparelho físico. Firefox e Safari ainda requerem teste.
