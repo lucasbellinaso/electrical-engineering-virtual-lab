@@ -33,15 +33,32 @@ export function lectureFileProblem(file) {
   return null;
 }
 
+/**
+ * What the hash of a link is computed from: the bytes of the file and, when it reads other files, also their paths and texts.
+ * `files`: { path: text }.
+ */
+export function lectureFileBytes(main, files = {}) {
+  const read = Object.keys(files).sort().map(path => [path, files[path]]);
+  if (!read.length) return new Uint8Array(main);
+  const rest = new TextEncoder().encode(`\0${JSON.stringify(read)}`);
+  const all = new Uint8Array(main.byteLength + rest.length);
+  all.set(new Uint8Array(main));
+  all.set(rest, main.byteLength);
+  return all;
+}
+
 /** Table of a delimited text. The first row is the heading. The fields stay as they were written. */
 export function lectureTableOfText(text) {
   const lines = splitLines(text.replaceAll('\0', '')).filter(line => line.trim());
   if (!lines.length) throw Object.assign(new Error(), { code: 'file-empty' });
   // The heading tells the separator. Without one there is a single column, and a comma below it is decimal.
   const delimiter = ['\t', ';', '|', ','].find(mark => splitFields(lines[0], mark).length > 1) ?? '\0';
+  // The rows are counted before they are split: a large file is refused at once.
+  const tooLarge = () => Object.assign(new Error(), { code: 'file-table-size' });
+  if (lines.length > LECTURE_FILE_LIMITS.rows) throw tooLarge();
   const rows = lines.map(line => splitFields(line, delimiter));
   const columns = Math.max(...rows.map(({ length }) => length));
-  if (rows.length > LECTURE_FILE_LIMITS.rows || columns > LECTURE_FILE_LIMITS.columns) throw Object.assign(new Error(), { code: 'file-table-size' });
+  if (columns > LECTURE_FILE_LIMITS.columns) throw tooLarge();
   const table = newLectureTable(rows.length, columns);
   table.children.flatMap(({ children }) => children).forEach((row, at) => row.children.forEach((cell, column) => {
     const field = rows[at][column];

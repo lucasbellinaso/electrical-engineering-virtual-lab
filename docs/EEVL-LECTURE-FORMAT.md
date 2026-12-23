@@ -77,7 +77,8 @@ O arquivo `.html` é a aula. O conteúdo editável fica na marcação do `main`.
 - **Arquivo vinculado.** Um objeto `img`, `pre` ou `table` pode ter `data-file`, `data-file-from` e `data-file-hash`, sempre os três. O conteúdo está inteiro na aula; os atributos só dizem ao editor onde procurar uma versão mais nova.
   - `data-file-from="folder"`: `data-file` é o caminho na pasta aberta, a começar pelo nome dela, como `Aula 1/figuras/onda.svg`.
   - `data-file-from="fast-sim"`: `data-file` é o nome de um modelo salvo pelo FastSim no navegador.
-  - `data-file-hash`: SHA-256, em hexadecimal, do arquivo que gerou o conteúdo.
+  - `data-file-hash`: SHA-256, em hexadecimal, do arquivo que gerou o conteúdo. Num circuito Spice de uma pasta, também dos caminhos e textos das bibliotecas e símbolos dela (`.lib`, `.inc`, `.mod`, `.sub`, `.subckt`, `.lb`, `.asy`), que mudam o desenho.
+  - A pasta é reconhecida pelo nome no arquivo da aula. Outra pasta com o mesmo nome, ou um navegador que ainda não a conhece, só atualiza os slides depois de uma confirmação.
 - **Nota do professor.** Use `<aside id="nota" data-role="speaker-note" hidden><p>…</p></aside>`. São as [anotações do apresentador](EEVL-LECTURE-UI.md#anotações-do-apresentador) do slide. Ao abrir, o editor junta várias notas de um slide em uma, na ordem de leitura, e retira a posição delas. O serializador preserva a nota e a mantém oculta na leitura. Quem recebe o HTML pode inspecionar seu conteúdo.
 
 ## Leitura, validação e salvamento

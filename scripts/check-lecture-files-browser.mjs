@@ -12,7 +12,11 @@ const svg = (color, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" view
 try {
   await page.size(1366, 768);
   // The checks do not answer the windows of the system: the picker gives a real handle of the private file system of the browser.
-  await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Aula 1');
+  await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.showDirectoryPicker = async () => {
+      let dir = await navigator.storage.getDirectory();
+      if (window.__other) dir = await dir.getDirectoryHandle('outra');
+      return dir.getDirectoryHandle('Aula 1');
+    };
     FileSystemHandle.prototype.queryPermission ??= async () => 'granted'; FileSystemHandle.prototype.requestPermission ??= async () => 'granted';` });
   await page.navigate('/experiments/lecture-l2/');
   const start = async () => {
@@ -220,6 +224,38 @@ try {
     assert.equal(await ev("document.querySelector('#tab-files').textContent"), tab);
     assert.ok(!/folder\.|file-/.test(await ev("document.querySelector('#rail-files').innerText + document.querySelector('#folder-pick').title")), 'Textos traduzidos');
   }
+  await ev(`(() => { const x = document.querySelector('#language'); x.value = 'pt-BR'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  // A circuit follows a change in a library alone.
+  await click('#tab-slides'); await click('#add-blank'); await click('#tab-files');
+  await write('divisor.lib', 'R2 out 0 5k\n');
+  await write('divisor.cir', 'Divisor\nV1 in 0 10\nR1 in out 1k\n.include divisor.lib\n.end\n');
+  await click('#folder-refresh');
+  await page.wait(() => ev(`!!document.querySelector(${JSON.stringify(file('divisor.cir'))})`), 'Circuito com biblioteca');
+  await click(file('divisor.cir'));
+  await click('.ce-ctx [data-id="file-link"]');
+  await appears(1, 'Circuito com biblioteca no slide');
+  const divider = () => ev("decodeURIComponent(escape(atob(document.querySelector('#blocks img').src.split(',')[1])))");
+  assert.ok((await divider()).includes('>5 kΩ<'), 'A biblioteca entra no desenho');
+  await write('divisor.lib', 'R2 out 0 7k\n');
+  await page.sleep(2100); await focus();
+  await page.wait(async () => (await divider()).includes('>7 kΩ<'), 'Só a biblioteca mudou');
+
+  // Another folder of the same name only changes the slide after a confirmation.
+  await ev(`(async () => {
+    const top = await (await navigator.storage.getDirectory()).getDirectoryHandle('outra', { create: true });
+    const dir = await top.getDirectoryHandle('Aula 1', { create: true });
+    const stream = await (await dir.getFileHandle('divisor.cir', { create: true })).createWritable();
+    await stream.write('Outro\\nV1 in 0 10\\nR1 in 0 9k\\n.end\\n'); await stream.close(); return true; })()`);
+  await ev("window.__asked = 0; window.confirm = () => { window.__asked++; return false; }; window.__other = true");
+  await click('#folder-pick');
+  await page.wait(async () => /não foram alterados/.test(await status()), 'Recusa mantém o slide');
+  assert.deepEqual([await ev('window.__asked'), (await divider()).includes('>7 kΩ<')], [1, true]);
+  await click('#blocks [data-object]:has(img)');
+  await ev('window.confirm = () => true');
+  await click('[data-file="file-update"]');
+  await page.wait(async () => (await divider()).includes('>9 kΩ<'), 'Confirmada, a outra pasta atualiza');
+  await ev('window.__other = false');
+
   assert.deepEqual(page.runtimeErrors, [], 'Sem erros no console');
   console.log('Lecture, arquivos: painel, arraste, cópia, vínculo, FastSim, Spice, tabela, código e idiomas verificados.');
 } finally { await page.close(); }

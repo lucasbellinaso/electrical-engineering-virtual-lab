@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isLectureSimulation, lectureCodeOfText, lectureFileKind, lectureFileProblem, lectureTableOfText, refreshLectureContent } from '../assets/js/lecture/files.js';
+import { isLectureSimulation, lectureCodeOfText, lectureFileBytes, lectureFileKind, lectureFileProblem, lectureTableOfText, refreshLectureContent } from '../assets/js/lecture/files.js';
 import { serializeLecture, validateLecture } from '../assets/js/lecture/document.js';
 import { addLectureCopy } from '../assets/js/lecture/objects.js';
 
@@ -21,6 +21,7 @@ test('a delimited text becomes a table with its fields as written', () => {
   assert.throws(() => lectureTableOfText(' \n'), { code: 'file-empty' });
   assert.throws(() => lectureTableOfText('1,2\n'.repeat(31)), { code: 'file-table-size' });
   assert.throws(() => lectureTableOfText('1,'.repeat(12)), { code: 'file-table-size' });
+  assert.throws(() => lectureTableOfText('1,2\n'.repeat(300000)), { code: 'file-table-size' }, 'A large file is refused without an error of the machine');
 });
 
 test('a code keeps its lines and has a limit', () => {
@@ -56,4 +57,13 @@ test('the link is checked, written and copied with its object', () => {
   const model = lesson(object);
   const id = addLectureCopy(model, 'slide-1', object);
   assert.deepEqual(model.slides[0].objects.find(item => item.id === id).file, file);
+});
+
+test('the hash of a circuit also covers the files that it reads', () => {
+  const main = new TextEncoder().encode('RC').buffer;
+  const bytes = files => [...lectureFileBytes(main, files)].join();
+  assert.equal(bytes({}), [...new Uint8Array(main)].join());
+  assert.notEqual(bytes({ 'a.lib': '1' }), bytes({ 'a.lib': '2' }));
+  assert.notEqual(bytes({ 'a.lib': '1' }), bytes({ 'b.lib': '1' }));
+  assert.equal(bytes({ 'a.lib': '1', 'b.lib': '2' }), bytes({ 'b.lib': '2', 'a.lib': '1' }));
 });

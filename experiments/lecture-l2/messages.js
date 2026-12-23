@@ -511,6 +511,8 @@ export const messages = {
   'file-updated': ['Atualizado do arquivo vinculado: {n}.', 'Updated from the linked file: {n}.', 'Actualizado desde el archivo vinculado: {n}.'],
   'file-current': ['O conteúdo já é o do arquivo.', 'The content is already the one in the file.', 'El contenido ya es el del archivo.'],
   'file-missing': ['Arquivo não encontrado. Abra a pasta “{name}” na aba Arquivos.', 'File not found. Open the folder “{name}” in the Files tab.', 'Archivo no encontrado. Abra la carpeta “{name}” en la pestaña Archivos.'],
+  'file-other-folder': ['A pasta “{name}” aberta não é a que este navegador usou nos vínculos: pode ser outra, com o mesmo nome. Atualizar os slides com os arquivos dela?', 'The open folder “{name}” is not the one that this browser used for the links: it may be another one with the same name. Update the slides with its files?', 'La carpeta “{name}” abierta no es la que este navegador usó en los vínculos: puede ser otra con el mismo nombre. ¿Actualizar las diapositivas con sus archivos?'],
+  'file-kept': ['Os slides não foram alterados.', 'The slides were not changed.', 'Las diapositivas no se han cambiado.'],
   'file-missing-fast-sim': ['O modelo não está mais neste navegador.', 'The model is no longer in this browser.', 'El modelo ya no está en este navegador.'],
   'file-error': ['Não foi possível usar {name}.', 'Could not use {name}.', 'No se pudo usar {name}.'],
   'file-unknown': ['Este tipo de arquivo não entra no slide.', 'This type of file does not go on a slide.', 'Este tipo de archivo no entra en la diapositiva.'],

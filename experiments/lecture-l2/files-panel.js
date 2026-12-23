@@ -1,8 +1,9 @@
-import { isLectureSimulation, LECTURE_FILE_EXTENSIONS, lectureCodeOfText, lectureFileKind, lectureTableOfText, refreshLectureContent } from '../../assets/js/lecture/files.js';
+import { isLectureSimulation, LECTURE_FILE_EXTENSIONS, lectureCodeOfText, lectureFileBytes, lectureFileKind, lectureTableOfText, refreshLectureContent } from '../../assets/js/lecture/files.js';
 import { nextLectureId } from '../../assets/js/lecture/editor-state.js';
 import { isLecturePlaceholder } from '../../assets/js/lecture/layouts.js';
 import { LECTURE_IMAGE_FRAME } from '../../assets/js/lecture/placement.js';
 import { imageMime } from '../../assets/js/project-directory.js?v=1.1.183';
+import { createFolderStore } from '../../assets/js/project-directory-store.js?v=1.1.183';
 import { createFolderPanel } from '../../assets/js/ui/folder-panel.js?v=1.1.183';
 import { openContextMenu } from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import { sha256Bytes } from '../../assets/js/virtual-files.js';
@@ -37,8 +38,32 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
     say('file-error', { message: reason }, { name });
   }
 
+  /** The files that a Spice circuit of the folder may read by name, { path: text }: a change in one of them changes its drawing. */
+  async function libraries(source) {
+    if (source.from !== 'disk' || lectureFileKind(source.name) !== 'spice') return {};
+    return Object.fromEntries((await folder.readFiles(name => LIBRARY.test(name))).map(({ path, text }) => [path, text]));
+  }
+  const hashOf = async (file, files) => sha256Bytes(lectureFileBytes(await file.arrayBuffer(), files));
+
+  /*
+   * The name of a folder does not tell which folder it is. The one of the links is kept in this browser, one for each name, and
+   * another one of the same name only changes the slides after the person says so.
+   */
+  const stores = new Map();
+  const storeOf = name => {
+    if (!stores.has(name)) stores.set(name, createFolderStore(globalThis.indexedDB, `${database}-linked-${name}`));
+    return stores.get(name);
+  };
+  async function isLinkedFolder(dir) {
+    try { return await (await storeOf(dir.name).load())?.isSameEntry(dir) === true; } catch { return false; }
+  }
+  async function keepFolder(dir) {
+    // Without a place to keep it, the next update asks again.
+    try { await storeOf(dir.name).save(dir); } catch { /* not kept */ }
+  }
+
   /** Content of a file for the slide: { content, size, removed }. */
-  async function read(source, file) {
+  async function read(source, file, files) {
     const kind = lectureFileKind(source.name);
     if (!kind) throw Object.assign(new Error(), { code: 'file-unknown' });
     if (kind === 'table') return { content: lectureTableOfText(await file.text()) };
@@ -51,7 +76,6 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
         const { decodeAscBytes } = await import('../../assets/js/editor/domains/ltspice-asc.js?v=1.1.183');
         text = decodeAscBytes(await file.arrayBuffer());
       } else text = await file.text();
-      const files = kind === 'spice' && source.from === 'disk' ? Object.fromEntries((await folder.readFiles(name => LIBRARY.test(name))).map(({ path, text }) => [path, text])) : {};
       let svg;
       try { svg = await circuitImage(text, { name: source.name, kind, lang: language(), files }); }
       catch (error) { throw error.code === 'empty' ? Object.assign(new Error(), { code: 'file-empty' }) : error; }
@@ -65,8 +89,8 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
       size: { width: image.naturalWidth || LARGEST.width, height: image.naturalHeight || LARGEST.height } };
   }
 
-  const linkOf = async (source, file) => ({
-    from: source.from === 'session' ? 'fast-sim' : 'folder', path: source.from === 'session' ? source.path : `${source.root}/${source.path}`, hash: await sha256Bytes(await file.arrayBuffer()),
+  const linkOf = async (source, file, files) => ({
+    from: source.from === 'session' ? 'fast-sim' : 'folder', path: source.from === 'session' ? source.path : `${source.root}/${source.path}`, hash: await hashOf(file, files),
   });
 
   /**
@@ -81,7 +105,8 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
       try {
         if (linked && !canLink) throw Object.assign(new Error(), { code: 'file-insecure' });
         const file = await source.read();
-        items.push({ ...await read(source, file), ...(linked ? { file: await linkOf(source, file) } : {}) });
+        const files = await libraries(source);
+        items.push({ ...await read(source, file, files), ...(linked ? { file: await linkOf(source, file, files) } : {}) });
       } catch (error) { fail(source.name, error); }
     }
     const { lesson, version: now } = state();
@@ -125,6 +150,7 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
     endGroup();
     if (state().slideId === slideId) onAdded(added.at(-1));
     if (problem) { get('status').textContent = problem; get('status').dataset.error = 'true'; } else if (items.some(({ removed }) => removed)) say('svg-cleaned');
+    for (const source of linked ? sources : []) if (source.dir) await keepFolder(source.dir);
   }
 
   /** Place of a point of the screen in the coordinates of the objects, and the empty area that is there. */
@@ -146,9 +172,10 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
     { id: 'file-link', label: label('file-link'), disabled: !canLink, run: () => void insert([source], { linked: true, at }) },
   ];
 
+  const database = `eevl-lecture:${new URL('../../', import.meta.url).pathname}`;
   const folder = createFolderPanel({
     host: get('rail-files').appendChild(makeElement('div')), tr: fill, extensions: LECTURE_FILE_EXTENSIONS, getLang: language,
-    dbName: `eevl-lecture:${new URL('../../', import.meta.url).pathname}`, sessionDb: 'eevl-fast-sim-files',
+    dbName: database, sessionDb: 'eevl-fast-sim-files',
     onChoose(source, button) {
       const box = button.getBoundingClientRect();
       openContextMenu({ x: box.x + 12, y: box.bottom, items: choices(source), label: source.name });
@@ -215,11 +242,13 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
           const file = await source.read();
           const stamp = `${file.lastModified}:${file.size}`;
           const seen = known.get(key);
-          if (!only && link.from === 'folder' && seen?.stamp === stamp) continue;
-          const hash = await sha256Bytes(await file.arrayBuffer());
+          // The stamp of a circuit says nothing about the files that it reads.
+          if (!only && link.from === 'folder' && lectureFileKind(source.name) !== 'spice' && seen?.stamp === stamp) continue;
+          const files = await libraries(source);
+          const hash = await hashOf(file, files);
           known.set(key, { stamp, hash });
           if (!only && seen?.hash === hash) continue;
-          if (wanted.some(({ object }) => keyOf(object.file) === key && object.file.hash !== hash)) fresh.set(key, { hash, content: (await read(source, file)).content });
+          if (wanted.some(({ object }) => keyOf(object.file) === key && object.file.hash !== hash)) fresh.set(key, { hash, dir: source.dir, content: (await read(source, file, files)).content });
         } catch (error) { failed = () => fail(source.name, error); failed(); if (only) return; }
       }
       if (only && missing) { say(missing.from === 'fast-sim' ? 'file-missing-fast-sim' : 'file-missing', { message: '' }, { name: missing.path.split('/')[0] }); return; }
@@ -227,6 +256,18 @@ export function createFilesPanel({ label, language, state, say, edit, endGroup, 
       if (!fresh.size) { if (only) say('file-current'); return; }
       // A text that is open or a window keeps its place: the change comes when it closes.
       if (!only && busy()) { for (const key of fresh.keys()) known.delete(key); setTimeout(() => void follow(), 1500); return; }
+      const dirs = new Map([...fresh.values()].filter(({ dir }) => dir).map(({ dir }) => [dir.name, dir]));
+      let kept = false;
+      for (const [name, dir] of dirs) {
+        if (await isLinkedFolder(dir)) continue;
+        if (window.confirm(fill('file-other-folder', { name }))) await keepFolder(dir);
+        else {
+          for (const [key, update] of fresh) if (update.dir === dir) fresh.delete(key);
+          kept = true;
+        }
+      }
+      if (opened !== state().version) return;
+      if (!fresh.size) { if (kept) say('file-kept'); return; }
       endGroup();
       let count = 0;
       const ids = new Set(wanted.map(({ object }) => object.id));

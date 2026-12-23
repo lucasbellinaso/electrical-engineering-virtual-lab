@@ -20,7 +20,7 @@ const SESSION_PREFIX = 'file:';
 /**
  * @param {{host:HTMLElement, tr:Function, extensions:string[], onOpen:(text:string,name:string,source:string)=>{ok:boolean,message?:string}|void,
  *   getSave:(currentName:string|null)=>({text:string,name:string}|null), getLang?:()=>string, dbName:string, picker?:Function, indexedDB?:IDBFactory}} o
- *   onChoose(source, button): what a click on a file does, in place of onOpen; source = {name, path, from: 'disk'|'session', root, read: () => Promise<File>}. dragType: the rows can also be
+ *   onChoose(source, button): what a click on a file does, in place of onOpen; source = {name, path, from: 'disk'|'session', root, dir (the handle of the folder), read: () => Promise<File>}. dragType: the rows can also be
  *   dragged, with this type and onDrag(source | null) telling what is in the hand. entryItems(source): items before the ones of the context menu. onRefresh(): the list was read again.
  *   sessionDb: session files of another application of the site. extensions: lower-case with the dot (['.json', '.evlm']); dbName: unique per application (folder handle and session files live under it).
  */
@@ -98,7 +98,7 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
     }
   }
   /* ---- files offered to another place (onChoose) ---- */
-  const diskSource = (e) => ({name: e.name, path: e.path, from: 'disk', root: dirHandle?.name ?? '', read: () => e.handle.getFile()});
+  const diskSource = (e) => ({name: e.name, path: e.path, from: 'disk', root: dirHandle?.name ?? '', dir: dirHandle, read: () => e.handle.getFile()});
   const sessionSource = (path) => ({name: path.split('/').pop(), path, from: 'session', root: '', async read() {
     const text = await sdb().read(SESSION_PREFIX + path);
     if (typeof text !== 'string') throw new Error('File not found');
