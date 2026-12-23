@@ -65,7 +65,7 @@
       </div>
     </div>
     <span class="tool-space"></span>
-    <button type="button" class="tool tool-primary" id="present" data-icon="play" aria-keyshortcuts="F5" data-keys="F5"><span class="tool-name" data-label="present"></span></button>
+    <button type="button" class="tool tool-primary" id="present" data-icon="play" aria-keyshortcuts="Shift+F5" data-keys="Shift+F5"><span class="tool-name" data-label="present"></span></button>
     <button type="button" class="tool" id="toggle-inspector" data-icon="panel-right" aria-pressed="true" aria-controls="inspector"><span class="tool-name" data-label="properties"></span></button>
   </div>
   <div class="editor">
@@ -81,11 +81,12 @@
         <button type="button" id="add-blank" data-aria="menu-blank-slide"></button>
       </div>
       <div class="split-button">
-        <button type="button" id="add-slide"><span aria-hidden="true">+</span> <span data-label="menu-new-slide"></span></button>
+        <button type="button" id="add-slide" aria-keyshortcuts="Control+M"><span aria-hidden="true">+</span> <span data-label="menu-new-slide"></span></button>
         <button type="button" id="choose-layout" data-aria="choose-layout" aria-haspopup="menu" aria-expanded="false"></button>
       </div>
       <ol id="slide-list"></ol>
       <div class="reorder">
+        <button type="button" id="add-after" data-aria="menu-new-slide" aria-keyshortcuts="Control+M">+</button>
         <button type="button" id="earlier" data-aria="earlier">↑</button>
         <button type="button" id="later" data-aria="later">↓</button>
         <button type="button" id="delete-slide" data-aria="delete-slide">×</button>
