@@ -71,6 +71,7 @@ export const ICON_PATHS = {
   parts: 'M2 12h4l2-5 3 10 2-5h1.5L15 12h7',
   netlist: 'M6 3h9l4 4v14H6ZM15 3v4h4M9 12h7M9 16h7M9 8h3',
   code: 'm8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
+  scenarios: 'M4 6h11M4 12h7M4 18h11M17 9l4 3-4 3Z',
   model: 'M4 5h16v6H4ZM4 13h7v6H4ZM14 13h6v6h-6Z',
   'folder-plus': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10.5v5M9.5 13h5',
   'file-open': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',

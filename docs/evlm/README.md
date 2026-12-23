@@ -75,6 +75,7 @@ model nome                                    ← o modelo principal; as portas 
   constants ... end                           ← valores fixos, fora da janela do bloco
   parameters ... end                          ← valores e campos da janela do bloco
   states ... end                              ← estados iniciais dos blocos script
+  scenarios ... end                           ← conjuntos de valores dos parâmetros, só no modelo principal
   probes ... end                              ← pontas de prova
   ```evls init ... ```                        ← script de inicialização
   ```evls functions ... ```                   ← funções usadas pelos blocos script/nlss
@@ -160,6 +161,19 @@ Argumentos nomeados de `param`: `unit`, `label`, `min`, `max`, `choices`, `group
 
 **Parâmetro liberado** (`open=true`): num modelo aberto protegido no FastSim, o leitor pode mudar o valor. Não muda a simulação. `simulation = transient(..., open=true)`
 libera do mesmo modo o tempo, o passo e o método. Vale só no modelo principal ([Modo protegido](../FAST-SIM.md#modo-protegido)). Um EEVL anterior a esta versão recusa o argumento.
+
+**Cenários** (`scenarios`, só no modelo principal): conjuntos de valores dos parâmetros para o mesmo circuito. O modelo simula com os valores de `parameters`; abrir um cenário no
+FastSim troca esses valores ([FAST-SIM.md](../FAST-SIM.md#cenários)). Não muda o circuito nem a simulação de quem lê o arquivo sem abrir um cenário.
+
+```
+  scenarios
+    sol    = scenario(label='Sol pleno', values={G: 1000, controle: 'pi'})
+    sombra = scenario(label='Sombra', values={G: 50, controle: 'mrac'}, tStop=0.2, save=true)
+  end
+```
+
+- `values`: número, texto, `true`, `false` ou matriz, sem depender de outros parâmetros (**E123**). Um nome que não é parâmetro é ignorado, com aviso (**W212**).
+- `tStop`: o tempo total desse cenário. `save=true`: grava os resultados num CSV ao simular. `label`: o nome mostrado.
 
 **Parâmetro estrutural** (`structural=true`): muda a topologia, como o número de fases `N` de um `for`. Mudar o valor monta a
 netlist de novo; os outros parâmetros só mudam valores e não reconstroem o modelo. Um `for` só pode usar parâmetros estruturais.

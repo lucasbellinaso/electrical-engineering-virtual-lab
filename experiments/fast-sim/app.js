@@ -64,6 +64,8 @@ import {createLibraryCatalog} from '../../assets/js/component-library/catalog.js
 import {fetchLibrary} from '../../assets/js/component-library/link.js';
 import {fetchLinkedText, linkRevision, linkSource, pageLink, shareLink} from '../../assets/js/remote-file.js';
 import {createOpenLinkDialog} from '../../assets/js/ui/open-link-dialog.js';
+import {MAX_SCENARIOS, STOP_TIME, activeScenario, addScenario, changedFrom, controlled, releaseKey, removeScenario, renameScenario, setSave, snapshot, twin, updateScenario, valuesOf} from '../../assets/js/fastsim/scenarios.js';
+import {createScenarioPanel} from './scenario-panel.js';
 import {EEVL_VERSION, testedLabel, testedNow} from '../../assets/js/eevl-version.js';
 import {createShareLinkDialog} from '../../assets/js/ui/share-link-dialog.js';
 import {classifyChange} from '../../assets/js/evlm/compile-fastsim.js';
@@ -202,7 +204,7 @@ function scheduleMinTs() {
   minTsTimer = setTimeout(() => { try { minTsEstimate = estimateMinTs(buildModel())?.Ts ?? null; } catch { minTsEstimate = null; } simulationSummary?.refresh(); }, 300);
 }
 function invalidateSimulationResults() {
-  scheduleMinTs(); syncRegionFlow();
+  scheduleMinTs(); refreshScenarios(); syncRegionFlow();
   if (worker || $('#run-sim').disabled) { clearSimulationResults(); return; }
   runId++;
   sigInfo = {}; netMemo.state = null;
@@ -980,6 +982,7 @@ async function runScriptTab() {
   scriptRunning = true; status.textContent = tr('scriptRun.running'); syncScriptRun();
   const out = runMessage(m, m.diagram);
   out.type = 'script'; out.role = role; out.engine = kernelEngine();
+  out.scenario = activeScenario(model.scenarios, currentValues(), scnLast)?.name ?? '';
   if (role === 'post') out.result = {t: lastResult.t, signals: lastResult.signals, times: lastResult.times ?? {}};
   const w = new Worker(WORKER_URL, {type: 'module'});
   const timer = setTimeout(() => { w.terminate(); stop(tr('run.error', {message: 'timeout'}), 'error'); }, 30000);   // an endless loop in the script must not freeze the page
@@ -991,6 +994,7 @@ async function runScriptTab() {
     if (msg.type !== 'scriptResult') return;
     done();
     for (const line of msg.output ?? []) log(line);
+    saveScenarioFiles({files: msg.files}, '');
     if (lastResult) { lastResult.workspace = msg.workspace; wsPanel.setRows([...msg.workspace, ...summarizeSignals(lastResult.t, lastResult.signals, lastResult.rates)]); }
     else wsPanel.setRows(msg.workspace);
     if (msg.figures?.length) { try { showResults({figures: msg.figures}); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); } if (mobile?.isPhone()) mobile.showPanel('ws'); }
@@ -1029,7 +1033,7 @@ function loadModel(m, undoLabel, {silent = false} = {}) {
   codeEditor?.setText(model.scripts[script] ?? '');
   buildPalette(); renderCrumb(); subPanel?.refresh(); probeLayer?.redraw(); syncBaseLabels();
   view.fitInitial(); view.svg.focus({preventScroll: true});
-  refreshTextState();
+  refreshTextState(); refreshScenarios();
 }
 
 // ---------- submodels: navigation, creation, rename, delete ----------
@@ -1268,7 +1272,7 @@ function setLock(next) {
   if (lock && view && view.tool !== 'select') view.setTool('select');
   codeEditor?.setReadOnly(!!lock); textEditor?.setReadOnly(!!lock);
   if (modelPanel) { modelPanel.refreshLabels(); showSimFields(); }
-  subPanel?.refresh(); symbolMode?.draw(); syncLock();
+  subPanel?.refresh(); symbolMode?.draw(); syncLock(); refreshScenarios();
 }
 function syncLock() {
   const released = Object.values(model.parameters ?? {}).filter((p) => p.open === true).length + (model.simulation?.open === true ? 1 : 0);
@@ -1323,6 +1327,7 @@ function openModelTextHere(text, name, protect = null) {
   lock = null;
   const r = readModelText(text, name);
   setLock(!r.ok ? previous : protect ? {...protect, text, name, probes: authorProbes()} : null);
+  if (r.ok) startScenarios();
   return r;
 }
 function readModelText(text, name) {
@@ -1352,7 +1357,7 @@ function readModelText(text, name) {
   say(tr('file.opened', {name})); log(tr('file.opened', {name}));
   return {ok: true};
 }
-function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { setLock(null); loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; evlmGenerated = false; return {ok: true}; }}); say(tr('file.newDone')); }
+function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { setLock(null); loadModel(newModel(), tr('file.newUndo')); evlmDoc = null; evlmGenerated = false; startScenarios(); return {ok: true}; }}); say(tr('file.newDone')); }
 async function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
   const name = tr('example.name.' + id);
@@ -1570,6 +1575,8 @@ function showStats(stats, recs) {
   box.hidden = !rows.length && !recs.length;
 }
 function setRunning(on) {
+  if (!on) runEnded?.();   // whoever waits goes on after the handler that ended the run has shown its results
+  refreshScenarios();
   $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#run-progress').hidden = !on || runContinuous;
   paused = false; syncPause(); syncSaveRun(); syncScriptRun();
   if (on) $('#run-progress').value = 0;
@@ -1628,6 +1635,7 @@ function showReferenceError(msg) {
 
 async function runSimulation() {
   if (running()) return;
+  if (!scnBusy && comparePanel) comparePanel.state.showCurrent = true;
   consolePanel.clearWarnings();   // the messages of an earlier run are not this run's
   if (FUTURE_ANALYSES.has(an.type)) { const m = tr('an.futureTip'); say(m); log(m, 'warn'); return; }
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
@@ -1699,12 +1707,13 @@ async function runSimulation() {
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
       if (!L || msg.figures?.length) showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
-      if (!path.length) saveRunFiles(msg);
+      if (!path.length) { saveRunFiles(msg); saveScenarioFiles(msg, ranScenario); }
       showChecks(msg.checks);
       window.__fastSimLastResult = msg;
     }
   };
-  const out = runMessage(m, m.diagram);
+  const ranScenario = activeScenario(model.scenarios, currentValues(), scnLast)?.name ?? '';
+  const out = runMessage(m, m.diagram); out.scenario = ranScenario;
   const tranRun = an.type === 'tran';
   runContinuous = tranRun && contOn;
   liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live
@@ -1935,6 +1944,86 @@ function wireInfo(wireId) {
   }
   return netMemo.byWire.get(wireId);
 }
+// ---------- scenarios (assets/js/fastsim/scenarios.js, docs/FAST-SIM.md "Cenários"): sets of values of the root parameters, kept in the model ----------
+// `scnBase`: the values when a scenario was last opened or saved (or the model was opened): what changed since then; `scnLast`: the scenario last opened.
+let scenarioPanel = null, scnBase = null, scnLast = null, scnBusy = false, scnFrame = 0, runEnded = null;
+const reservedWord = (n) => /^(end|for|if|while|function|case|variant|variants|model|true|false|inf|pi|none|inherit|continuous|auto|gnd)$/.test(n);
+const currentValues = () => snapshot({parameters: path.length ? model.parameters : modelPanel.getTables(model).parameters, simulation: model.simulation});
+function startScenarios() { scnBase = currentValues(); scnLast = activeScenario(model.scenarios, scnBase)?.name ?? null; scenarioPanel?.reset(); refreshScenarios(); }
+function refreshScenarios() { if (!scenarioPanel || $('#pane-scenarios').hidden) return; cancelAnimationFrame(scnFrame); scnFrame = requestAnimationFrame(() => scenarioPanel.render()); }
+function scenarioState() {
+  const scenarios = model.scenarios ?? [], current = currentValues(), active = activeScenario(scenarios, current, scnLast), known = new Set(controlled(scenarios));
+  return {scenarios, active: active?.name ?? null, preferred: scnLast, modified: scenarios.length > 0 && !active, shared: scenarios.length ? changedFrom(scnBase, current).filter((k) => !known.has(k)) : [],
+    locked: !!lock, inSub: path.length > 0, errors: modelPanel.hasErrors(), running: running() || scnBusy};
+}
+/** The scenarios changed (nothing of the circuit did): the file has something to save, and the results on screen stay good. */
+function setScenarios(list, said) {
+  if (list.length) model.scenarios = list; else delete model.scenarios;
+  scnBase = currentValues(); projectTabs.markDirty(); if (said) say(said); refreshScenarios();
+}
+/** Puts the values of a scenario in the model. In a protected model too: the author wrote them. */
+function openScenario(name) {
+  const s = model.scenarios?.find((x) => x.name === name); if (!s || path.length) return false;
+  const {[STOP_TIME]: tStop, ...values} = valuesOf(s), before = currentValues();
+  modelPanel.setValues(values); Object.assign(model.parameters, modelPanel.getTables(model).parameters);
+  if (tStop !== undefined) { model.simulation = {...model.simulation, tStop}; showSimFields(); }
+  scnBase = currentValues(); scnLast = name;
+  if (changedFrom(before, scnBase).length) { invalidateSimulationResults(); if (!lock) projectTabs.markDirty(); }
+  say(tr('scn.opened', {name: s.label})); refreshScenarios();
+  return true;
+}
+const scenarioActions = {
+  add(label) {
+    if (refuseLocked() || modelPanel.hasErrors()) return;
+    if ((model.scenarios?.length ?? 0) >= MAX_SCENARIOS) { say(tr('scn.tooMany', {max: MAX_SCENARIOS})); return; }
+    const r = addScenario(model.scenarios, {label, current: currentValues(), base: scnBase, reserved: reservedWord}), same = twin(r.scenarios, r.scenarios.at(-1));
+    scnLast = r.name; setScenarios(r.scenarios, tr('scn.added', {name: label.trim()}) + (same ? ' ' + tr('scn.twin', {name: same.label}) : ''));
+  },
+  open: openScenario,
+  update(name) { if (refuseLocked() || modelPanel.hasErrors()) return; scnLast = name; setScenarios(updateScenario(model.scenarios, name, {current: currentValues(), base: scnBase}), tr('scn.updated', {name: model.scenarios.find((s) => s.name === name).label})); },
+  rename(name, label) { if (!refuseLocked()) setScenarios(renameScenario(model.scenarios, name, label)); },
+  remove(name) { if (!refuseLocked()) setScenarios(removeScenario(model.scenarios, name)); },
+  release(key) { if (!refuseLocked()) setScenarios(releaseKey(model.scenarios, key)); },
+  save(name, on) { if (!refuseLocked()) setScenarios(setSave(model.scenarios, name, on)); },
+  runAll: runAllScenarios,
+};
+/** Runs the scenarios one after the other, keeps each result among the saved runs and shows them together. The one that is open goes last: the model ends as it was. */
+async function runAllScenarios() {
+  if (running() || scnBusy) return;
+  const st = scenarioState(); if (st.inSub || st.scenarios.length < 2) return;
+  if (an.type !== 'tran' || contOn) { say(tr('scn.onlyTime')); return; }
+  if (st.modified && !lock) { say(tr('scn.saveFirst')); return; }
+  const list = st.scenarios.filter((s) => s.name !== st.active); if (st.active) list.push(st.scenarios.find((s) => s.name === st.active));
+  for (const r of savedRuns.list()) if (list.some((s) => s.label === r.name)) savedRuns.remove(r.id);
+  const lost = []; scnBusy = true; refreshScenarios();
+  try {
+    for (const [i, s] of list.entries()) {
+      log(tr('scn.running', {i: i + 1, n: list.length, name: s.label}));
+      if (!openScenario(s.name)) return;
+      const ended = new Promise((done) => { runEnded = done; });
+      await runSimulation();
+      if (running()) await ended;
+      runEnded = null;
+      const data = !simStale && currentRunData();
+      if (!data) { const text = tr('scn.stopped', {name: s.label}); say(text); log(text, 'warn'); return; }
+      const drawn = figures.exportState().figures.filter((f) => shownFigs.includes(f.id)).map((f) => f.spec);
+      const saved = savedRuns.save({...data, figures: drawn}, s.label); lost.push(...saved.dropped, ...(saved.run ? [] : [s.label]));
+    }
+    const text = tr('scn.allDone', {n: list.length}) + (lost.length ? ' ' + tr('scn.dropped', {names: [...new Set(lost)].join(', ')}) : '');
+    say(text); log(text, lost.length ? 'warn' : 'info');
+    comparePanel.state.showCurrent = lost.length > 0;   // the current run is the last scenario: once is enough
+    setWsTab('cmp');
+  } finally { scnBusy = false; runEnded = null; refreshScenarios(); }
+}
+/** After a run: the files its output script wrote, and the results of the scenario when it asks for them. */
+function saveScenarioFiles(msg, name) {
+  for (const [file, text] of Object.entries(msg.files ?? {})) download(file.split('/').at(-1), 'text/csv', text);
+  if (!model.scenarios?.find((s) => s.name === name)?.save || !msg.t) return;
+  const probed = probeList().flatMap(probeSignalNames).filter((n) => msg.signals?.[n]), names = probed.length ? probed : Object.keys(msg.signals ?? {}).filter((n) => !n.includes('.'));
+  const columns = names.flatMap((n) => signalSeries(n, msg.signals[n]).map(({label, y}) => ({label, y, t: msg.times?.[n]})));
+  if (columns.length) download(`${fileStem(model)}-${name}.csv`, 'text/csv', signalCsv(msg.t, columns));
+}
+
 // ---------- saved runs (in memory, per tab): snapshots of a finished run to overlay on later ones ----------
 const savedRuns = createSavedRuns({onChange: () => { runsPanel?.render(); syncSaveRun(); renderCompare(); }});
 let runsPanel = null, comparePanel = null, wsTab = 'ws';
@@ -2281,6 +2370,8 @@ async function boot() {
   subPanel = createSubmodelPanel({host: $('#pane-model'), tr, getSubs: () => model.submodels, getPath: () => path, getContext: ctxModel, getDiagram: () => (symbolView ? ctxModel().diagram ?? null : doc.toJSON()),
     getSymbol: () => (symbolView ? doc.state.meta.symbol : null), setExternal: (patch) => { if (symbolView) symbolMode.change(patch, 'sym.frameUndo'); else projectTabs.markDirty(); },
     actions: {sepChanged: () => { projectTabs.markDirty(); applyPaletteContext(); }, create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, toLibrary: addToLibrary, users: (k) => submodelUsers(model, k)}, isLocked: () => !!lock});
+  scenarioPanel = createScenarioPanel({host: $('#pane-scenarios'), tr, getState: scenarioState, actions: scenarioActions});
+  startScenarios();
   symbolMode = createSymbolMode({view, doc, stack, tr, active: () => symbolView, locked: () => !!lock, key: () => path.at(-1), sub: ctxModel});
   lockBar = createLockBar({host: $('#lock-bar'), tr, onCopy: copyLocked, onRestore: restoreLocked, onUnlock: toggleOwnLock});
   $('#menu-lock').addEventListener('click', toggleOwnLock); syncLock();
@@ -2297,7 +2388,7 @@ async function boot() {
       title:type==='tran'&&dt?[tr('sim.summaryStep'),minTs>0&&tr('sim.summaryMinTs'),resolution&&tr(mode==='auto'?'sim.summaryEventsAuto':'sim.summaryEvents')].filter(Boolean).join('\n'):undefined};
   }});
   scheduleMinTs();
-  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-model') { if (!textDirty && !path.length && textEditor) { const text = modelEvlmText(); if (text !== null) textEditor.setText(text); } textEditor?.refresh?.(); } });
+  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-scenarios') scenarioPanel?.render(); if (t.id === 'tab-model') { if (!textDirty && !path.length && textEditor) { const text = modelEvlmText(); if (text !== null) textEditor.setText(text); } textEditor?.refresh?.(); } });
   $('#tab-parts')?.addEventListener('click', () => selectTab('edit', 'components'));   // phone navigation: Components / Model open that tab of the left column
   $('#tab-netlist')?.addEventListener('click', () => selectTab('edit', 'model'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
@@ -2340,6 +2431,7 @@ async function boot() {
   for (const b of document.querySelectorAll('#ws-tabs [role=tab]')) b.addEventListener('click', () => setWsTab(b.dataset.tab));
   runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, selectable: false});
   $('#ws-saverun').addEventListener('click', saveCurrentRun);
+  projectTabs.registerState('scenarios', {capture: () => ({base: scnBase, last: scnLast}), restore: (st) => { if (st) { scnBase = st.base; scnLast = st.last; scenarioPanel?.reset(); refreshScenarios(); } else startScenarios(); }});
   projectTabs.registerState('savedRuns', {capture: () => savedRuns.exportState(), restore: (st) => { savedRuns.importState(st); }, size: estimateBytes});
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
@@ -2358,7 +2450,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncRegionFlow(); syncPuIssues(); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); syncLock(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); syncSepBases(true); syncRegionFlow(); syncPuIssues(); syncSimIcon(); shell.refreshLabels(); renderCompare(); refreshScenarios(); folderSearch?.refreshLabels(); libraryPanel?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); syncLock(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));
@@ -2386,7 +2478,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
+    window.__fastSimTest = {libraries, get libraryPanel() { return libraryPanel; }, addToLibrary, projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, addReaderProbe: (ref) => { const [componentId, portId] = ref.split("."); toggleProbeAt(netOfHit({kind: "port", componentId, portId}).id, pinProbe({componentId, portId})); }, toggleOwnLock, openScenario, scenarioActions, scenarioState, get savedRuns() { return savedRuns; }, copyLocked, restoreLocked, get lock() { return lock; }, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, modelEvlmText, applyText, printEvlmModel, createEvlmDocument, get evlmDoc() { return evlmDoc; }};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   exampleLinks = createExampleLinks({anchor: $('#examples-btn'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});

@@ -26,6 +26,7 @@ export const SECTION_CALLS = Object.freeze({
   parameters: { param: { pos: [1, 1], kw: ['unit', 'label', 'min', 'max', 'choices', 'group', 'when', 'structural', 'interface', 'open'] } },
   requirements: { require: { pos: [1, 1], kw: ['message'] } },
   states: { state: { pos: [1, 1], kw: [] } },
+  scenarios: { scenario: { pos: [0, 0], kw: ['label', 'values', 'tStop', 'save'] } },   // sets of values of the root parameters (docs/FAST-SIM.md, "Cenários"): `values={G: 50, ctrl: 'pi'}`
   probes: { probe: { pos: [0, 0], kw: ['net', 'vars', 'label'] } },
   files: { remote: { pos: [1, 1], kw: ['name', 'auth', 'sha256', 'commit'] } },
   checks: {

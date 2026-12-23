@@ -3,6 +3,8 @@
 // A "run" here is any {series:[{label,x,y,discrete?}], workspace:[{name,kind,rows,cols,last}], params:{key:value}}.
 
 /** Linear interpolation of (xs, ys) at each xq (xs ascending). NaN outside [xs[0], xs.at(-1)]. `hold` keeps the last sample instead (discrete signals). */
+import {PALETTE_SIZE} from '../script/runtime/figures.js';
+
 export function resample(xs, ys, xq, hold = false) {
   const n = xs.length, out = new Float64Array(xq.length);
   for (let i = 0; i < xq.length; i++) {
@@ -79,7 +81,7 @@ export const metricValue = (id, cmp) => METRICS.find((m) => m.id === id)?.fn(cmp
 
 const texText = (v) => String(v).replace(/[\\{}$%&#_^~ ]/g, (c) => ({'\\': '\\backslash\\ ', '^': '\\^{}', '~': '\\sim\\ ', ' ': '\\ '}[c] ?? '\\' + c));
 /** Curve name "name [suffix]"; a curve drawn from a LaTeX name (`nameDisplay`, which the renderer prefers) keeps it and gets the suffix in upright type. */
-const suffixed = (t, suffix) => { t.name = `${t.name} [${suffix}]`; if (t.nameDisplay) t.nameDisplay = `${t.nameDisplay}\\,\\mathrm{[${texText(suffix)}]}`; };
+const suffixed = (t, suffix) => { t.name = t.name ? `${t.name} [${suffix}]` : suffix; if (t.nameDisplay) t.nameDisplay = `${t.nameDisplay}\\,\\mathrm{[${texText(suffix)}]}`; };
 const RUN_LINE_STYLES = ['--', ':', '-.'];   // line styles of the overlaid runs; the current run stays solid (same convention as saved-runs.js overlayRuns)
 
 /**
@@ -87,30 +89,35 @@ const RUN_LINE_STYLES = ['--', ':', '-.'];   // line styles of the overlaid runs
  * is repeated once per run in `runs`, in the colour of the curve with a distinct line style, and named "curve [run]". The current curve is named
  * "curve [currentName]" (omitted when `currentName` is falsy: the current run is not shown). The legend of an axes that gained curves is turned on.
  * Dashed curves of saved runs that the Figures panel already overlays (named "curve [run]") are dropped first (`allRuns`: every saved run). Curves whose name matches no saved signal (e.g. a script's own x-y plot) are kept as they are and are not repeated. Specs are never mutated.
+ * A run with `figures` (the specs its own scripts drew, saved with a scenario) gives its curves from them, whatever their names.
  * -> {specs, added}  (`added`: number of curves added to all figures)
  */
 export function compareFigureSpecs(specs, runs, {currentName = '', allRuns = runs} = {}) {
   let added = 0;
   const overlayNames = new Set((allRuns ?? []).flatMap((r) => (r.series ?? []).map((q) => `${q.label} [${r.name}]`)));   // dashed curves the Figures panel already overlays
-  const out = (specs ?? []).map((spec) => {
+  const out = (specs ?? []).map((spec, fi) => {
     const copy = structuredClone(spec);
-    for (const ax of copy.axes ?? []) {
+    for (const [ai, ax] of (copy.axes ?? []).entries()) {
       if (!ax || ax.dim3 || !Array.isArray(ax.traces)) continue;
       const base = ax.traces.filter((t) => !overlayNames.has(t.name)), extra = [], own = new Set();
       runs.forEach((run, k) => {
-        for (const cur of base) {
-          const s = run.series?.find((q) => q.label === cur.name); if (!s || !cur.name) continue;
+        for (const [ti, cur] of base.entries()) {
+          // the figures the run itself drew (a scenario), curve by curve in the same place; else the recorded signal of the curve's name
+          const drawn = run.figures?.[fi]?.axes?.[ai]?.traces?.[ti];
+          const s = drawn && drawn.kind === cur.kind && drawn.name === cur.name ? drawn : cur.name ? run.series?.find((q) => q.label === cur.name) : null;
+          if (!s) continue;
           const t = structuredClone(cur);
           suffixed(t, run.name);
-          Object.assign(t, {x: Array.from(s.x), y: Array.from(s.y), lineStyle: RUN_LINE_STYLES[k % RUN_LINE_STYLES.length], decimated: s.decimated});
+          Object.assign(t, {x: Array.from(s.x), y: Array.from(s.y), lineStyle: RUN_LINE_STYLES[k % RUN_LINE_STYLES.length], decimated: s.decimated ?? 0});
+          if (runs.length > RUN_LINE_STYLES.length) { t.colorIndex = (ti + k * base.length) % PALETTE_SIZE; delete t.color; }   // more runs than line styles: told apart by the colour too
           if (cur.kind === 'stem' || cur.lineStyle === 'none') Object.assign(t, {marker: cur.marker === 'none' ? '.' : cur.marker});
-          extra.push(t); own.add(cur.name);
+          extra.push(t); own.add(cur);
         }
       });
       if (!extra.length) { ax.traces = base; continue; }
       added += extra.length;
-      if (currentName) { for (const cur of base) if (own.has(cur.name)) suffixed(cur, currentName); }
-      ax.traces = (currentName ? base : base.filter((t) => !own.has(t.name))).concat(extra);
+      if (currentName) { for (const cur of base) if (own.has(cur)) suffixed(cur, currentName); }
+      ax.traces = (currentName ? base : base.filter((t) => !own.has(t))).concat(extra);
       ax.legend = {...(ax.legend ?? {}), show: true}; ax.nextColor = ax.traces.length;
     }
     return copy;

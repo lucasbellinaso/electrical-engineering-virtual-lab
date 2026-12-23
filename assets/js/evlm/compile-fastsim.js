@@ -122,6 +122,7 @@ class Compiler {
       ...(typeof p.min === 'number' ? { min: p.min } : {}), ...(typeof p.max === 'number' ? { max: p.max } : {}), ...(Array.isArray(p.choices) ? { choices: p.choices.map(String) } : {}),
       ...(typeof p.group === 'string' && p.group ? { group: p.group } : {}), ...(typeof p.when === 'string' && p.when ? { when: p.when } : {}), ...(p.structural ? { structural: true } : {}), ...(p.open ? { open: true } : {}) }]));
     out.states = { ...m.states };
+    if (m.scenarios) out.scenarios = structuredClone(m.scenarios);
     // checks are read after the run (evlm/checks.js); an argument written as an expression goes as its text, evaluated in the run's workspace
     // `at`: a net a check or a probe reads, as a pin on it (a drawn model has no net names; for a check the runner records that pin with a hidden probe)
     const pinOfNet = (name) => {
@@ -298,8 +299,8 @@ const mapValues = (o, f) => (isObj(o) ? Object.fromEntries(Object.entries(o).map
  */
 function meaning(ir) {
   const of = (m) => {
-    const { layout, wires, drawings, tested, ...rest } = m;
-    void layout; void wires; void drawings; void tested;
+    const { layout, wires, drawings, tested, scenarios, ...rest } = m;   // the record of a test and the scenarios are not the model that runs
+    void layout; void wires; void drawings; void tested; void scenarios;
     return {
       ...rest,
       parameters: mapValues(m.parameters, (e) => dropAt(e, [])),

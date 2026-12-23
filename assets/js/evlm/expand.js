@@ -14,7 +14,7 @@
  * The IR is plain JSON: a simulator compiles it (the FastSim in PR 8), the editor draws from it, an AI can read it.
  * @module evlm/expand
  */
-import { validateEvlm, validateMessage, tryEval, namesOf, codeOf } from './validate.js';
+import { validateEvlm, validateMessage, scenarioLiteral, tryEval, namesOf, codeOf } from './validate.js';
 import { formatExpr } from './format.js';
 import { canonicalSet, defaultConductors } from './conductors.js';
 import { isDescriptorCall, descriptorFromCall, descriptorFromValue, canonicalDescriptor, externalDescriptor, withChoicePins } from './resolve-models.js';
@@ -196,6 +196,12 @@ class ModelExpander {
       else if (f.target) ir.code.c[f.target] = f.text;
     }
     ir.states = Object.fromEntries(calls(this.section(items, 'states')).map((s) => [s.name, formatExpr(s.value.args[0])]));
+    const scenarios = calls(this.section(items, 'scenarios')).map((s) => {
+      const values = kwOf(s.value, 'values'), label = kwOf(s.value, 'label'), time = kwOf(s.value, 'tStop'), tStop = time ? scenarioLiteral(time) : undefined;
+      return { name: s.name, label: label?.type === 'string' && label.value.trim() ? label.value : s.name, ...(tStop !== undefined ? { tStop } : {}), ...(scenarioLiteral(kwOf(s.value, 'save')) === true ? { save: true } : {}),
+        values: Object.fromEntries((values?.type === 'map' ? values.entries : []).map((e) => [e.key, scenarioLiteral(e.value)]).filter(([, v]) => v !== undefined)) };
+    });
+    if (scenarios.length) ir.scenarios = scenarios;
     ir.probes = calls(this.section(items, 'probes')).map((s) => {
       const vars = kwOf(s.value, 'vars');
       return { name: s.name, net: formatExpr(kwOf(s.value, 'net') ?? { type: 'name', name: s.name }), ...(vars?.type === 'list' ? { vars: vars.rows.flat().map((v) => (v.type === 'string' ? v.value : formatExpr(v))) } : {}) };
