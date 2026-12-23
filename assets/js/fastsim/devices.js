@@ -231,12 +231,12 @@ export function createDcMachine(params) {
  *   própria Lf e indutância mútua de pico Maf com cada fase (Park invariante em amplitude: ψf = Lf if + 1,5 Maf id; ψ_k = … + Maf if cos(θe − φ_k)). O fluxo do ímã passa a
  *   λ_ef = λ + Maf if, de modo que as equações dq e o torque são as do ímã com λ → λ_ef (Te = 1,5 p [λ_ef iq + (Ld − Lq) id iq]) e aparecem as fem de transformação:
  *   no estator, e_k = −λ_ef ωe sen(θe − φ_k) + Maf (dif/dt) cos(θe − φ_k); no campo, e_f = 1,5 Maf did/dt (somada a Rf if + Lf dif/dt).
- *   As derivadas entram com o atraso de um passo (diferença para trás), como a saliência. e_f usa did/dt da corrente de eixo d (e não a soma das di_k/dt mais o termo de
- *   rotação 1,5 Maf ωe iq, que se cancelam em regime e deixariam um erro de fase ωe·h): em regime senoidal equilibrado id é constante e e_f = 0 sem erro de passo. Acoplamento explícito entre os dois enrolamentos: a recorrência tem raízes
- *   ±κ, com κ² = 1,5 Maf²/(Ld Lf) < 1 (condição física de matriz de indutâncias definida positiva, exigida na criação): estável para qualquer dt; perde precisão quando κ → 1.
- *   Com saliência os dois atrasos se somam no eixo d e a recorrência tem raízes 1 − μ, com μ os autovalores de [[Ld/L0, Maf/L0], [1,5 Maf/Lf, 1]]: o maior passa de 2 quando Lq < 1,5 Maf²/Lf = Ld − L'd, comum em
- *   polos salientes, e a simulação divergiria. Nesse caso a rede recebe as indutâncias L0 e Lf multiplicadas por `s` = μmáx/1,9 (`Lb`, `Lfb`) e a diferença volta na fem com a mesma derivada atrasada: as equações são as
- *   mesmas e as raízes ficam em (−0,9, 1). Fora disso `s` = 1.
+ *   **Na simulação** as fem da máquina com campo não usam derivadas atrasadas: `linkage(θ)` dá o fluxo que a rede não representa, N(θ)·i + Λ(θ), com i = [ia, ib, ic, if], e o motor de simulação acha a fem média do passo pela lei de
+ *   Faraday, com as correntes do fim do passo (engine.js, `coupledEmf`). Com derivadas atrasadas a máquina divergia em polos salientes (Lq < 1,5 Maf²/Lf) e com capacitância nos terminais (cabo, linha π), pois o atraso é uma resistência
+ *   negativa na ressonância. `emf` serve só para as saídas em t = 0.
+ *   Em `emf` as derivadas são diferenças para trás, como a saliência. e_f usa did/dt da corrente de eixo d (e não a soma das di_k/dt mais o termo de
+ *   rotação 1,5 Maf ωe iq, que se cancelam em regime e deixariam um erro de fase ωe·h): em regime senoidal equilibrado id é constante e e_f = 0 sem erro de passo. A criação exige
+ *   κ² = 1,5 Maf²/(Ld Lf) < 1 (condição física de matriz de indutâncias definida positiva).
  * Hipóteses: sem saturação (Ld, Lq, Maf constantes), fluxo do ímã/campo senoidal, sem enrolamentos amortecedores, Rc constante; sequência zero ignorada (estrela isolada; `rpar` nos indutores).
  * @param {{Rs:number, Ls?:number, Ld?:number, Lq?:number, lambda:number, p:number, theta0?:number, Rc?:number, field?:{Rf:number, Lf:number, Maf:number}}} params
  *   `Ld`/`Lq` ausentes ou 0 valem `Ls`; se só um é dado, o outro vale `Ls`.
@@ -255,12 +255,10 @@ export function createPmsm(params) {
   }
   const Maf = field ? field.Maf : 0;
   const L0 = 0.5 * (Ld + Lq), dL = 0.5 * (Ld - Lq), salient = dL !== 0;
-  const mu = field ? 1 + dL / (2 * L0) + Math.sqrt((dL / (2 * L0)) ** 2 + 1.5 * Maf * Maf / (L0 * field.Lf)) : 1, s = Math.max(1, mu / 1.9);
-  const Lb = s * L0, Lfb = field ? s * field.Lf : 0, split = s > 1;
   const PH = [0, 2 * Math.PI / 3, -2 * Math.PI / 3];
   const clarke = (i) => [(2 / 3) * (i[0] - 0.5 * i[1] - 0.5 * i[2]), (i[1] - i[2]) / S3];
   return {
-    params: { ...params }, nph: 3, Ld, Lq, L0, Lb, dL, Rc, hasField: !!field,
+    params: { ...params }, nph: 3, Ld, Lq, L0, dL, Rc, hasField: !!field,
     /** O motor avança θe (stepFlux) antes de calcular o torque: θe do fim do passo, como as correntes (reduz o erro de fase ωe·dt do torque). */
     lateTorque: true,
     initialState() { return { theta: theta0, ia: 0, ib: 0, dia: 0, dib: 0, idp: 0, did: 0, if: 0, dif: 0 }; },
@@ -270,12 +268,12 @@ export function createPmsm(params) {
         const n1 = `${prefix}_r${ph}`, n2 = `${prefix}_l${ph}`;
         out.push({ id: `${prefix}_R${ph}`, kind: 'R', a: nodes[ph], b: n1, value: Rs });
         if (Rc > 0) out.push({ id: `${prefix}_Rc${ph}`, kind: 'R', a: n1, b: star, value: Rc });
-        out.push({ id: `${prefix}_L${ph}`, kind: 'L', a: n1, b: n2, value: Lb, i0: 0, rpar });
+        out.push({ id: `${prefix}_L${ph}`, kind: 'L', a: n1, b: n2, value: L0, i0: 0, rpar });
         out.push({ id: `${prefix}_E${ph}`, kind: 'V', a: n2, b: star, input: inputIndexBase + k, gain: 1 });
       });
       if (field) {   // campo: Rf + Lf em série com a fem induzida (entrada 3), entre nodes.f e nodes.fn
         out.push({ id: `${prefix}_Rf`, kind: 'R', a: nodes.f, b: `${prefix}_rf`, value: field.Rf });
-        out.push({ id: `${prefix}_Lf`, kind: 'L', a: `${prefix}_rf`, b: `${prefix}_lf`, value: Lfb, i0: 0, rpar });
+        out.push({ id: `${prefix}_Lf`, kind: 'L', a: `${prefix}_rf`, b: `${prefix}_lf`, value: field.Lf, i0: 0, rpar });
         out.push({ id: `${prefix}_Ef`, kind: 'V', a: `${prefix}_lf`, b: nodes.fn, input: inputIndexBase + 3, gain: 1 });
       }
       return out;
@@ -288,19 +286,31 @@ export function createPmsm(params) {
     emf(state, wm, h = 0) {
       const we = p * wm, th = state.theta + 0.5 * we * h, lam = lambda + Maf * state.if;
       const e = PH.map((f) => -lam * we * Math.sin(th - f) + (field ? Maf * state.dif * Math.cos(th - f) : 0));
-      if (field) e.push(1.5 * Maf * state.did + (field.Lf - Lfb) * state.dif);   // fem induzida no campo pela corrente de eixo d do estator (derivada atrasada)
-      if (!salient && !split) return e;
+      if (field) e.push(1.5 * Maf * state.did);   // fem induzida no campo pela corrente de eixo d do estator (derivada atrasada)
+      if (!salient) return e;
       // e_sal = ΔL e^{j2θ} (j 2ωe conj(i) + conj(di/dt)),  w = wr + j wi
       const wr = 2 * we * state.ib + state.dia, wi = 2 * we * state.ia - state.dib;
       const c2 = Math.cos(2 * th), s2 = Math.sin(2 * th);
-      const ea = dL * (c2 * wr - s2 * wi) + (L0 - Lb) * state.dia, eb = dL * (c2 * wi + s2 * wr) + (L0 - Lb) * state.dib;
+      const ea = dL * (c2 * wr - s2 * wi), eb = dL * (c2 * wi + s2 * wr);
       const out = [e[0] + ea, e[1] - 0.5 * ea + (S3 / 2) * eb, e[2] - 0.5 * ea - (S3 / 2) * eb];
       return field ? [...out, e[3]] : out;
     },
+    /**
+     * Fluxo concatenado que a rede não representa (nela ficam L0 por fase e Lf): `N` (4×4, por linhas) e `L` (4), com fluxo = N·[ia, ib, ic, if] + L no ângulo elétrico `th`. Só com campo externo.
+     */
+    linkage: field ? (th, N, L) => {
+      const c2 = dL * Math.cos(2 * th), s2 = dL * Math.sin(2 * th);
+      for (let k = 0; k < 3; k++) {
+        const pa = Math.cos(PH[k]), pb = Math.sin(PH[k]), m = Math.cos(th - PH[k]);
+        for (let j = 0; j < 3; j++) { const ca = (2 / 3) * Math.cos(PH[j]), cb = (2 / 3) * Math.sin(PH[j]); N[4 * k + j] = pa * (c2 * ca + s2 * cb) + pb * (s2 * ca - c2 * cb); }
+        N[4 * k + 3] = Maf * m; N[12 + k] = Maf * m; L[k] = lambda * m;
+      }
+      N[15] = 0; L[3] = 0;
+    } : undefined,
     /** θe ← θe + p ω_m h (ω_m constante no passo; exato), mantido em [0, 2π); guarda i e di/dt (diferença para trás) para a fem de saliência. */
     stepFlux(state, i, wm, h) {
       const t = (state.theta + p * wm * h) % (2 * Math.PI); state.theta = t < 0 ? t + 2 * Math.PI : t;
-      if (salient || split) { const [ia, ib] = clarke(i); state.dia = (ia - state.ia) / h; state.dib = (ib - state.ib) / h; state.ia = ia; state.ib = ib; }
+      if (salient) { const [ia, ib] = clarke(i); state.dia = (ia - state.ia) / h; state.dib = (ib - state.ib) / h; state.ia = ia; state.ib = ib; }
       if (field) {
         let id = 0; for (let k = 0; k < 3; k++) id += (2 / 3) * i[k] * Math.cos(state.theta - PH[k]);
         state.did = (id - state.idp) / h; state.idp = id;

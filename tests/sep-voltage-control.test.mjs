@@ -82,10 +82,11 @@ test('EMT da máquina de polos salientes (Lq < Ld − L\'d) com carga nos termin
     const add = (a, b, k) => a.map((v, j) => v + k * b[j]), k1 = f(x), k2 = f(add(x, k1, h / 2)), k3 = f(add(x, k2, h / 2)), k4 = f(add(x, k3, h)); return x.map((v, j) => v + h / 6 * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]));
   };
   const reference = []; let x = [0, 0, 0, 0]; const h = 1e-5; for (let k = 0; k * h <= T + h / 2; k++) { reference.push(x[0] * Math.cos(W * k * h) - x[1] * Math.sin(W * k * h)); x = step(x, h); }
-  const emt = async (dt, extra = []) => (await runModel(model([C('E', 'vsine3p', {a: 'ea', b: 'eb', c: 'ec', an: '0', bn: '0', cn: '0'}, {Vpk: Vm, f: 60}), ...PH.map((k) => C(`R${k}`, 'resistor', {p: `e${k}`, n: `x${k}`}, {R: Rg})), ...extra,
+  const emt = async (dt, extra = [], sim = {}) => (await runModel(model([C('E', 'vsine3p', {a: 'ea', b: 'eb', c: 'ec', an: '0', bn: '0', cn: '0'}, {Vpk: Vm, f: 60}), ...PH.map((k) => C(`R${k}`, 'resistor', {p: `e${k}`, n: `x${k}`}, {R: Rg})), ...extra,
     C('M', 'wfsm', {...abc('x'), shaft: 'sh', f: 'f', fn: '0'}, {...p, p: 2, J: 1, B: 0, theta0: 0, w0: W / 2}), C('J', 'inertia', {p: 'sh'}, {J: 1e9, w0: W / 2}), C('VF', 'vdc', {p: 'f', n: '0'}, {V: Vf}), C('A', 'ammeter', {p: 'xa', n: 'z', i: 'ii'}), C('Z', 'resistor', {p: 'z', n: '0'}, {R: 1e7}),
-    ...PH.flatMap((k) => [C(`V${k}`, 'voltmeter', {p: `x${k}`, n: '0', v: `v${k}`}), C(`P${k}`, 'probe', {u: `v${k}`}, {name: `v${k}`})])], {simulation: {decimation: 1, tStop: T, dt}}), {}, {loader})).signals.va;
-  const top = Math.max(...reference.map(Math.abs)), worst = async (dt) => { const v = await emt(dt), n = Math.round(dt / h); let e = 0; for (let k = 0; k < v.length; k++) { const i = (Vm * Math.sin(W * k * dt) - v[k]) / Rg; e = Math.max(e, Math.abs(i - reference[k * n])); } return e / top; };
-  const [coarse, fine] = [await worst(4e-5), await worst(1e-5)]; assert.ok(fine < 0.01 && fine < coarse, `${coarse} ${fine}`);
-  for (const dt of [1e-5, 1e-4]) { const v = await emt(dt, [C('CC', 'capacitor3ph', abc('x'), {C: 1e-7}), C('RL', 'resistor3ph', abc('x'), {R: 200})]); assert.ok(v.every((q) => Math.abs(q) < 2 * Vm), `dt = ${dt}`); }
+    ...PH.flatMap((k) => [C(`V${k}`, 'voltmeter', {p: `x${k}`, n: '0', v: `v${k}`}), C(`P${k}`, 'probe', {u: `v${k}`}, {name: `v${k}`})])], {simulation: {decimation: 1, tStop: T, dt, ...sim}}), {}, {loader})).signals.va;
+  const top = Math.max(...reference.map(Math.abs)), worst = async (dt, sim) => { const v = await emt(dt, [], sim), n = Math.round(dt / h); let e = 0; for (let k = 0; k < v.length; k++) { const i = (Vm * Math.sin(W * k * dt) - v[k]) / Rg; e = Math.max(e, Math.abs(i - reference[k * n])); } return e / top; };
+  for (const [dt, sim] of [[4e-5], [1e-5], [4e-5, {switchingEvents: true}], [4e-5, {physicalCoupling: 'predictive'}]]) { const e = await worst(dt, sim); assert.ok(e < 1e-4, `${dt} ${JSON.stringify(sim)}: ${e}`); }
+  // capacitância nos terminais, com e sem carga: a ressonância com a máquina não cresce
+  for (const [dt, extra] of [[1e-5, []], [1e-4, []], [1e-5, [C('RL', 'resistor3ph', abc('x'), {R: 200})]]]) { const v = await emt(dt, [C('CC', 'capacitor3ph', abc('x'), {C: 1e-7}), ...extra], {tStop: 0.3}); assert.ok(v.every((q) => Math.abs(q) < 2 * Vm), `dt = ${dt}`); }
 });

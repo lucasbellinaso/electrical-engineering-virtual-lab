@@ -10,6 +10,7 @@
  */
 import { minSamplingPeriod } from './min-ts.js';
 import { BLOCKS, sigLength, sineFactor, sampleRate, latchNext, pairEdge } from './blocks.js';
+import { msolve } from '../core/matrix.js';
 import { recordingStride } from '../core/recording.js';
 import { createMultiStage } from './multistage.js';
 import { createPeriodAccumulator } from './period-analysis.js';
@@ -264,7 +265,7 @@ export function simulate(plan, opts = {}) {
 export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100, yieldMs = 0, continuous = false, bufferRows = 2048, analysisReservedNames = [] } = {}) {
   const t0 = now();
   const { sim } = plan;
-  const dt = sim.dt, N = continuous ? Infinity : Math.round(sim.tStop / dt);
+  const dt = sim.dt, baseStep = dt, N = continuous ? Infinity : Math.round(sim.tStop / dt);
   const recordInterval = sim.recordInterval ?? 0;
   const meterAnalyses = plan.analyses ?? [], switchAnalysis = plan.switchAnalysis ?? [];   // asked on the meters / switches themselves
   const analysisOn = meterAnalyses.length > 0 || switchAnalysis.length > 0;
@@ -371,6 +372,35 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       for (let j = 0; j < e.length; j++) ue[mo.m.base + j] = e[j];
     }
     for (let k = 0; k < sw.length; k++) sw[k] = (sigs[E.swSig[k]][0] > 0.5) !== !!E.swInv?.[k] ? 1 : 0;
+  };
+  /**
+   * Máquinas com campo externo: a fem média do passo vem da lei de Faraday com as correntes do fim dele, h·e = N(θ₁)·i₁ + Λ(θ₁) − fluxo atual, em que i₁ é afim na fem (`predict`). Uma só solução para todas,
+   * porque a fem de uma muda a corrente das outras. `flux` acumula h·e: se um diodo ou chave muda no passo, o desvio da previsão é corrigido no passo seguinte.
+   */
+  const coupled = motors.map((mo, k) => ({ mo, k, flux: null, N: new Float64Array(16), L: new Float64Array(4) })).filter(({ mo }) => mo.m.motor.linkage);
+  const coupledOuts = coupled.flatMap(({ mo }) => mo.m.iOut.slice(0, 4)), coupledIns = coupled.flatMap(({ mo }) => [0, 1, 2, 3].map((j) => mo.m.base + j));
+  const coupledEmf = (states) => {
+    const h = c.dt, n = coupledIns.length, S = Array.from({ length: n }, () => new Array(n).fill(0)), rhs = Array.from({ length: n }, () => [0]);
+    coupled.forEach((q, b) => {
+      const { motor, iOut } = q.mo.m;
+      if (!q.flux) { motor.linkage(q.mo.st.theta, q.N, q.L); q.flux = Float64Array.from(q.L, (v, i) => v + q.N[4 * i] * ye[iOut[0]] + q.N[4 * i + 1] * ye[iOut[1]] + q.N[4 * i + 2] * ye[iOut[2]] + q.N[4 * i + 3] * ye[iOut[3]]); }
+      motor.linkage(q.mo.st.theta + motor.params.p * wmOf(q.k, true) * h, q.N, q.L);
+      for (let i = 0; i < 4; i++) ue[coupledIns[4 * b + i]] = 0;
+    });
+    const { y, G } = st.e.predict(xe, ue, states, coupledOuts, coupledIns), part = h / baseStep;   // passo encurtado por um relógio: a resposta é proporcional ao tempo
+    coupled.forEach((q, b) => {
+      for (let i = 0; i < 4; i++) {
+        let v = q.L[i] - q.flux[i];
+        for (let j = 0; j < 4; j++) {
+          const o = 4 * b + j, m = q.N[4 * i + j];
+          v += m * (part === 1 ? y[o] : ye[coupledOuts[o]] + part * (y[o] - ye[coupledOuts[o]]));
+          for (let k = 0; k < n; k++) S[4 * b + i][k] -= m * part * G[o * n + k];
+        }
+        S[4 * b + i][4 * b + i] += h; rhs[4 * b + i][0] = v;
+      }
+    });
+    const e = msolve(S, rhs);
+    coupled.forEach((q, b) => { for (let i = 0; i < 4; i++) { const v = e[4 * b + i][0]; ue[coupledIns[4 * b + i]] = v; q.flux[i] += h * v; } });
   };
   const wmOf = (k, advance = false) => M ? (predictive && advance ? motors[k].speed.at(c.t + c.dt / 2) : ym[M.motors[k].wOut]) : 0;
   const fillMech = (advance = false) => {
@@ -797,6 +827,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
           for (let j = 0; j < next.length; j++) ue[base + j] = (ue[base + j] + next[j]) / 2;
         }
       }
+      if (coupled.length) coupledEmf(evMode ? null : sw);
       yePrev.set(ye);
       try {
         if (evMode) {
